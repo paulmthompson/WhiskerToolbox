@@ -466,10 +466,9 @@ void BM_RaggedTimeSeries_BulkTransfer(benchmark::State & state) {
         std::unordered_set<EntityId> to_move;
         to_move.reserve(n / 2);
         std::size_t idx = 0;
-        for (auto const & [t, entry]: source.elements()) {
-            (void) t;
+        for (auto const elem: source.elements()) {
             if ((idx++ % 2) == 0) {
-                to_move.insert(entry.entity_id);
+                to_move.insert(elem.id());
             }
         }
         state.ResumeTiming();
@@ -482,6 +481,33 @@ void BM_RaggedTimeSeries_BulkTransfer(benchmark::State & state) {
 BENCHMARK(BM_RaggedTimeSeries_BulkTransfer)
         ->RangeMultiplier(4)
         ->Range(64, 4096)
+        ->Complexity();
+
+// @covers RaggedTimeSeries::flat_iteration
+void BM_RaggedTimeSeries_FlatIteration(benchmark::State & state) {
+    auto const n = static_cast<std::size_t>(state.range(0));
+    constexpr std::size_t kPointsPerLine = 100;
+
+    EntityRegistry registry;
+    LineData lines;
+    lines.setIdentityContext("bench_flat_iter_lines", &registry);
+    for (std::size_t i = 0; i < n; ++i) {
+        std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{1.0f, 2.0f});
+        lines.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
+    }
+
+    for (auto _: state) {
+        float acc = 0.0f;
+        for (auto const elem: lines.elements()) {
+            acc += elem.data().begin()->x;
+        }
+        benchmark::DoNotOptimize(acc);
+    }
+    state.SetComplexityN(state.range(0));
+}
+BENCHMARK(BM_RaggedTimeSeries_FlatIteration)
+        ->RangeMultiplier(4)
+        ->Range(64, 16384)
         ->Complexity();
 
 // @covers RaggedTimeSeries::rebuild_entity_ids

@@ -739,13 +739,19 @@ MLCore::ClassificationPipelineConfig MLCoreWidget::_buildPipelineConfig() const 
     } else if (source_type == "groups") {
         MLCore::LabelFromTimeEntityGroups label_cfg;
         auto const group_ids = _label_panel->selectedGroupIds();
-        label_cfg.class_groups.assign(group_ids.begin(), group_ids.end());
+        label_cfg.class_groups.reserve(group_ids.size());
+        for (uint64_t const raw_id: group_ids) {
+            label_cfg.class_groups.emplace_back(raw_id);
+        }
         label_cfg.time_key = config.time_key_str;
         config.label_config = label_cfg;
     } else if (source_type == "entity_groups") {
         MLCore::LabelFromDataEntityGroups label_cfg;
         auto const group_ids = _label_panel->selectedGroupIds();
-        label_cfg.class_groups.assign(group_ids.begin(), group_ids.end());
+        label_cfg.class_groups.reserve(group_ids.size());
+        for (uint64_t const raw_id: group_ids) {
+            label_cfg.class_groups.emplace_back(raw_id);
+        }
         if (_state) {
             label_cfg.data_key = _state->labelDataKey();
         }
@@ -1335,13 +1341,19 @@ MLCoreWidget::_buildSupervisedDimReductionPipelineConfig() const {
     } else if (source_type == "groups") {
         MLCore::LabelFromTimeEntityGroups label_cfg;
         auto const group_ids = _dim_reduction_panel->selectedGroupIds();
-        label_cfg.class_groups.assign(group_ids.begin(), group_ids.end());
+        label_cfg.class_groups.reserve(group_ids.size());
+        for (uint64_t const raw_id: group_ids) {
+            label_cfg.class_groups.emplace_back(raw_id);
+        }
         label_cfg.time_key = config.time_key_str;
         config.label_config = label_cfg;
     } else if (source_type == "entity_groups") {
         MLCore::LabelFromDataEntityGroups label_cfg;
         auto const group_ids = _dim_reduction_panel->selectedGroupIds();
-        label_cfg.class_groups.assign(group_ids.begin(), group_ids.end());
+        label_cfg.class_groups.reserve(group_ids.size());
+        for (uint64_t const raw_id: group_ids) {
+            label_cfg.class_groups.emplace_back(raw_id);
+        }
         label_cfg.data_key = _dim_reduction_panel->labelDataKey();
         config.label_config = label_cfg;
     } else if (source_type == "events") {
@@ -1507,7 +1519,11 @@ void MLCoreWidget::_selectEntitiesInGroup(int group_id) {
         return;
     }
 
-    auto const entity_ids = egm->getEntitiesInGroup(static_cast<GroupId>(group_id));
+    if (group_id <= 0) {
+        return;
+    }
+
+    auto const entity_ids = egm->getEntitiesInGroup(GroupId{static_cast<std::uint64_t>(group_id)});
     if (entity_ids.empty()) {
         return;
     }

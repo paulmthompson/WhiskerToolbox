@@ -25,7 +25,7 @@
  *
  */
 
-#include "Entity/EntityId.hpp"
+#include "Entity/EntityTypes.hpp"
 
 #include <armadillo>
 
@@ -41,7 +41,6 @@ class EntityGroupManager;
 class EntityRegistry;
 class TimeFrame;
 struct TimeFrameIndex;
-using GroupId = std::uint64_t;
 
 namespace MLCore {
 

@@ -7,7 +7,14 @@
 
 #include <QDebug>
 
+#include <cstdint>
 #include <utility>
+
+namespace {
+[[nodiscard]] constexpr GroupId toEntityGroupId(int group_id) noexcept {
+    return group_id > 0 ? GroupId{static_cast<std::uint64_t>(group_id)} : GroupId{0};
+}
+}// namespace
 
 QVector<QColor> const GroupManager::DEFAULT_COLORS = {
         QColor(31, 119, 180), // Blue
@@ -33,7 +40,7 @@ GroupManager::GroupManager(EntityGroupManager * entity_group_manager, std::share
 
     // Initialize known groups set
     auto ids = m_entity_group_manager->getAllGroupIds();
-    for (auto gid: ids) m_known_group_ids.insert(static_cast<int>(gid));
+    for (auto gid: ids) m_known_group_ids.insert(static_cast<int>(gid.id));
 
     // Subscribe to bulk group change notifications
     m_groupObserverId = m_entity_group_manager->getGroupObservers().addObserver([this]() {
@@ -42,7 +49,7 @@ GroupManager::GroupManager(EntityGroupManager * entity_group_manager, std::share
             // Detect newly created groups and emit groupCreated for them
             auto current_ids = m_entity_group_manager->getAllGroupIds();
             QSet<int> current_set;
-            for (auto gid : current_ids) current_set.insert(static_cast<int>(gid));
+            for (auto gid : current_ids) current_set.insert(static_cast<int>(gid.id));
 
             // New groups = current - known
             for (int gid : current_set) {
@@ -84,7 +91,7 @@ int GroupManager::createGroup(QString const & name, QColor const & color) {
 
     GroupId const entity_group_id = m_entity_group_manager->createGroup(name.toStdString());
 
-    auto const group_id = static_cast<int>(entity_group_id);
+    auto const group_id = static_cast<int>(entity_group_id.id);
     m_group_colors[group_id] = color;
     m_group_visibility[group_id] = true;// Groups are visible by default
     // Track as known to avoid duplicate create on next observer notification
@@ -97,7 +104,7 @@ int GroupManager::createGroup(QString const & name, QColor const & color) {
 }
 
 bool GroupManager::removeGroup(int group_id) {
-    auto entity_group_id = static_cast<GroupId>(group_id);
+    GroupId const entity_group_id = toEntityGroupId(group_id);
 
     if (!m_entity_group_manager->deleteGroup(entity_group_id)) {
         return false;
@@ -114,7 +121,7 @@ bool GroupManager::removeGroup(int group_id) {
 }
 
 std::optional<GroupManager::Group> GroupManager::getGroup(int group_id) const {
-    auto entity_group_id = static_cast<GroupId>(group_id);
+    GroupId const entity_group_id = toEntityGroupId(group_id);
 
     auto descriptor = m_entity_group_manager->getGroupDescriptor(entity_group_id);
     if (!descriptor.has_value()) {
@@ -130,7 +137,7 @@ std::optional<GroupManager::Group> GroupManager::getGroup(int group_id) const {
 }
 
 bool GroupManager::setGroupName(int group_id, QString const & name) {
-    auto entity_group_id = static_cast<GroupId>(group_id);
+    GroupId const entity_group_id = toEntityGroupId(group_id);
 
     // Get current descriptor to preserve description
     auto descriptor = m_entity_group_manager->getGroupDescriptor(entity_group_id);
@@ -154,7 +161,7 @@ bool GroupManager::setGroupName(int group_id, QString const & name) {
 }
 
 bool GroupManager::setGroupColor(int group_id, QColor const & color) {
-    auto entity_group_id = static_cast<GroupId>(group_id);
+    GroupId const entity_group_id = toEntityGroupId(group_id);
 
     if (!m_entity_group_manager->hasGroup(entity_group_id)) {
         return false;
@@ -169,7 +176,7 @@ bool GroupManager::setGroupColor(int group_id, QColor const & color) {
 }
 
 bool GroupManager::setGroupVisibility(int group_id, bool visible) {
-    auto entity_group_id = static_cast<GroupId>(group_id);
+    GroupId const entity_group_id = toEntityGroupId(group_id);
 
     if (!m_entity_group_manager->hasGroup(entity_group_id)) {
         return false;
@@ -190,7 +197,7 @@ QMap<int, GroupManager::Group> GroupManager::getGroups() const {
     for (GroupId const entity_group_id: group_ids) {
         auto descriptor = m_entity_group_manager->getGroupDescriptor(entity_group_id);
         if (descriptor.has_value()) {
-            auto group_id = static_cast<int>(entity_group_id);
+            auto group_id = static_cast<int>(entity_group_id.id);
             Group const group(group_id,
                               QString::fromStdString(descriptor->name),
                               m_group_colors.value(group_id, QColor(128, 128, 128)),
@@ -204,7 +211,7 @@ QMap<int, GroupManager::Group> GroupManager::getGroups() const {
 
 // ===== EntityId-based API =====
 bool GroupManager::assignEntitiesToGroup(int group_id, std::unordered_set<EntityId> const & entity_ids) {
-    auto entity_group_id = static_cast<GroupId>(group_id);
+    GroupId const entity_group_id = toEntityGroupId(group_id);
 
     if (!m_entity_group_manager->hasGroup(entity_group_id)) {
         return false;
@@ -223,7 +230,7 @@ bool GroupManager::assignEntitiesToGroup(int group_id, std::unordered_set<Entity
 }
 
 bool GroupManager::removeEntitiesFromGroup(int group_id, std::unordered_set<EntityId> const & entity_ids) {
-    auto entity_group_id = static_cast<GroupId>(group_id);
+    GroupId const entity_group_id = toEntityGroupId(group_id);
 
     if (!m_entity_group_manager->hasGroup(entity_group_id)) {
         return false;
@@ -248,7 +255,7 @@ void GroupManager::ungroupEntities(std::unordered_set<EntityId> const & entity_i
     for (EntityId const entity_id: entity_ids) {
         auto group_ids = m_entity_group_manager->getGroupsContainingEntity(entity_id);
         for (GroupId const entity_group_id: group_ids) {
-            auto const group_id = static_cast<int>(entity_group_id);
+            auto const group_id = static_cast<int>(entity_group_id.id);
             affected_groups.insert(group_id);
 
             std::vector<EntityId> const single_entity = {entity_id};
@@ -269,7 +276,7 @@ int GroupManager::getEntityGroup(EntityId id) const {
 
     // Return the first group (assuming entities belong to at most one group for now)
     if (!group_ids.empty()) {
-        return static_cast<int>(group_ids[0]);
+        return static_cast<int>(group_ids[0].id);
     }
 
     return -1;// Not in any group
@@ -294,7 +301,7 @@ bool GroupManager::isEntityGroupVisible(EntityId id) const {
 }
 
 int GroupManager::getGroupMemberCount(int group_id) const {
-    auto entity_group_id = static_cast<GroupId>(group_id);
+    GroupId const entity_group_id = toEntityGroupId(group_id);
     return static_cast<int>(m_entity_group_manager->getGroupSize(entity_group_id));
 }
 
@@ -358,7 +365,7 @@ std::vector<std::pair<int, QString>> GroupManager::getGroupsForContextMenu() con
 
 bool GroupManager::mergeGroups(int target_group_id, std::vector<int> const & source_group_ids) {
     // Validate target group exists
-    auto target_entity_group_id = static_cast<GroupId>(target_group_id);
+    GroupId const target_entity_group_id = toEntityGroupId(target_group_id);
     if (!m_entity_group_manager->hasGroup(target_entity_group_id)) {
         qDebug() << "GroupManager: Target group" << target_group_id << "does not exist";
         return false;
@@ -371,7 +378,7 @@ bool GroupManager::mergeGroups(int target_group_id, std::vector<int> const & sou
             return false;
         }
 
-        auto source_entity_group_id = static_cast<GroupId>(source_group_id);
+        GroupId const source_entity_group_id = toEntityGroupId(source_group_id);
         if (!m_entity_group_manager->hasGroup(source_entity_group_id)) {
             qDebug() << "GroupManager: Source group" << source_group_id << "does not exist";
             return false;
@@ -381,7 +388,7 @@ bool GroupManager::mergeGroups(int target_group_id, std::vector<int> const & sou
     // Collect all entities from source groups
     std::unordered_set<EntityId> entities_to_merge;
     for (int source_group_id: source_group_ids) {
-        auto source_entity_group_id = static_cast<GroupId>(source_group_id);
+        GroupId const source_entity_group_id = toEntityGroupId(source_group_id);
         auto entities_in_group = m_entity_group_manager->getEntitiesInGroup(source_entity_group_id);
 
         for (EntityId entity_id: entities_in_group) {
@@ -397,7 +404,7 @@ bool GroupManager::mergeGroups(int target_group_id, std::vector<int> const & sou
 
     // Remove source groups
     for (int source_group_id: source_group_ids) {
-        auto source_entity_group_id = static_cast<GroupId>(source_group_id);
+        GroupId const source_entity_group_id = toEntityGroupId(source_group_id);
 
         // Remove all entities from source group first
         auto entities_in_group = m_entity_group_manager->getEntitiesInGroup(source_entity_group_id);
@@ -424,7 +431,7 @@ bool GroupManager::mergeGroups(int target_group_id, std::vector<int> const & sou
 }
 
 bool GroupManager::deleteGroupAndEntities(int group_id) {
-    auto entity_group_id = static_cast<GroupId>(group_id);
+    GroupId const entity_group_id = toEntityGroupId(group_id);
 
     if (!m_entity_group_manager->hasGroup(entity_group_id)) {
         return false;

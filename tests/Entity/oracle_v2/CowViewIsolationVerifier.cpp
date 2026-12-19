@@ -772,10 +772,10 @@ void MultiClockTimeEntityTracker::seedSessionTimeEntities(
     if (EntityGroupManager * gm = dm.getEntityGroupManager()) {
         std::size_t idx = 0;
         for (auto const & [_, id]: m_primary_time_entities) {
-            if ((idx % 2U) == 0U && session.group_alpha != 0U) {
+            if ((idx % 2U) == 0U && session.group_alpha.isValid()) {
                 gm->addEntityToGroup(session.group_alpha, id);
                 m_group_alpha_time_entities.push_back(id);
-            } else if (session.group_beta != 0U) {
+            } else if (session.group_beta.isValid()) {
                 gm->addEntityToGroup(session.group_beta, id);
                 m_group_beta_time_entities.push_back(id);
             }
@@ -783,10 +783,10 @@ void MultiClockTimeEntityTracker::seedSessionTimeEntities(
         }
         idx = 0;
         for (auto const & [_, id]: m_secondary_time_entities) {
-            if ((idx % 2U) == 0U && session.group_beta != 0U) {
+            if ((idx % 2U) == 0U && session.group_beta.isValid()) {
                 gm->addEntityToGroup(session.group_beta, id);
                 m_group_beta_time_entities.push_back(id);
-            } else if (session.group_alpha != 0U) {
+            } else if (session.group_alpha.isValid()) {
                 gm->addEntityToGroup(session.group_alpha, id);
                 m_group_alpha_time_entities.push_back(id);
             }
@@ -903,7 +903,7 @@ std::optional<std::string> MultiClockTimeEntityTracker::verifyInvariants(
     auto verify_group_clocks = [&](GroupId gid,
                                    std::vector<EntityId> const & expected_time_ids)
             -> std::optional<std::string> {
-        if (gid == 0U || !session.primary_clock || !session.secondary_clock) {
+        if (!gid.isValid() || !session.primary_clock || !session.secondary_clock) {
             return std::nullopt;
         }
         std::vector<TimeFrameIndex> exp_primary;

@@ -261,7 +261,7 @@ std::shared_ptr<LineData> lineKalmanGrouping(std::shared_ptr<LineData> line_data
         return line_data;
     }
 
-    std::sort(all_times.begin(), all_times.end());
+    std::ranges::sort(all_times);
     TimeFrameIndex start_frame = all_times.front();
     TimeFrameIndex end_frame = all_times.back();
 
@@ -555,8 +555,9 @@ std::shared_ptr<LineData> lineKalmanGrouping(std::shared_ptr<LineData> line_data
     }
 
     for (auto & [gid, frames]: group_to_anchor_frames) {
-        std::sort(frames.begin(), frames.end());
-        frames.erase(std::unique(frames.begin(), frames.end()), frames.end());
+        std::ranges::sort(frames);
+        auto const dup_range = std::ranges::unique(frames);
+        frames.erase(dup_range.begin(), dup_range.end());
     }
 
     // Count total groups we will process (with at least two anchors)
@@ -577,7 +578,7 @@ std::shared_ptr<LineData> lineKalmanGrouping(std::shared_ptr<LineData> line_data
         std::optional<GroupId> putative_group_id;
         if (params->write_to_putative_groups) {
             auto desc = group_manager->getGroupDescriptor(group_id);
-            std::string base_name = desc ? desc->name : std::string("Group ") + std::to_string(group_id);
+            std::string base_name = desc ? desc->name : std::string("Group ") + std::to_string(group_id.id);
             std::string putative_name = params->putative_group_prefix + base_name;
             putative_group_id = group_manager->createGroup(putative_name, "Putative labels from Kalman grouping");
         }

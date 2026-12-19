@@ -253,7 +253,7 @@ public:
                 _logger->debug("  Frame {}:", frame.getValue());
                 for (auto const & [group_id, entity_id]: group_entities) {
                     _logger->debug("    Group {}: Entity {}",
-                                   static_cast<unsigned long long>(group_id),
+                                   static_cast<unsigned long long>(group_id.id),
                                    static_cast<unsigned long long>(entity_id.id));
                 }
             }
@@ -347,7 +347,7 @@ private:
 
         if (_logger) {
             _logger->debug("Solving single segment flow over meta: group={} start=({}, {}) end=({}, {})",
-                           static_cast<unsigned long long>(group_id),
+                           static_cast<unsigned long long>(group_id.id),
                            segment.start_frame.getValue(), segment.start_entity.id,
                            segment.end_frame.getValue(), segment.end_entity.id);
         }
@@ -368,7 +368,7 @@ private:
         if (!pos_opt.has_value()) {
             if (_logger) {
                 _logger->error("Segment anchors not found in trimmed meta-nodes: group={} start=({}, {}) end=({}, {})",
-                               static_cast<unsigned long long>(group_id),
+                               static_cast<unsigned long long>(group_id.id),
                                segment.start_frame.getValue(), segment.start_entity.id,
                                segment.end_frame.getValue(), segment.end_entity.id);
             }
@@ -442,7 +442,7 @@ private:
             _diagnostics.noOptimalPathCount += 1;
             if (_logger) {
                 _logger->error("Min-cost flow failed for segment: group={} metaNodes={} arcs={} — falling back to anchors only",
-                               static_cast<unsigned long long>(group_id), num_meta, arcs.size());
+                               static_cast<unsigned long long>(group_id.id), num_meta, arcs.size());
             }
             // If start/end nodes overlap, split them and return only the anchor-containing clipped nodes
             auto resolved = resolveOverlappingAnchorNodes(meta_nodes_trimmed, start_meta_index, end_meta_index);
@@ -525,7 +525,7 @@ private:
                 if (trimmed.empty()) {
                     if (_logger) {
                         _logger->warn("No trimmed meta-nodes for segment: group={} start=({}, {}) end=({}, {})",
-                                      static_cast<unsigned long long>(gid),
+                                      static_cast<unsigned long long>(gid.id),
                                       seg.start_frame.getValue(), seg.start_entity.id,
                                       seg.end_frame.getValue(), seg.end_entity.id);
                     }
@@ -534,7 +534,7 @@ private:
 
                 if (_logger) {
                     _logger->debug("Solving segment: group={} start=({}, {}) end=({}, {})",
-                                   static_cast<unsigned long long>(gid),
+                                   static_cast<unsigned long long>(gid.id),
                                    seg.start_frame.getValue(), seg.start_entity.id,
                                    seg.end_frame.getValue(), seg.end_entity.id);
                 }

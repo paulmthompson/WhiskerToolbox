@@ -40,13 +40,14 @@ namespace {
     }
 
     if (group_id.has_value()) {
+        GroupId const gid{*group_id};
         auto const * gm = dm.getEntityGroupManager();
-        if (!gm || !gm->hasGroup(*group_id)) {
+        if (!gm || !gm->hasGroup(gid)) {
             out_error = "Group ID " + std::to_string(*group_id) +
                         " not found in EntityGroupManager";
             return false;
         }
-        auto const group_members = gm->getEntitiesInGroup(*group_id);
+        auto const group_members = gm->getEntitiesInGroup(gid);
         out_ids.reserve(group_members.size());
         for (EntityId const eid: group_members) {
             if (eid.isValid()) {

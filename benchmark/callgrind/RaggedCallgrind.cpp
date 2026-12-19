@@ -116,10 +116,9 @@ int main(int argc, char ** argv) {
         std::unordered_set<EntityId> to_move;
         to_move.reserve(kMoveCount);
         std::size_t seen = 0;
-        for (auto const & [t, entry]: source.elements()) {
-            (void) t;
+        for (auto const elem: source.elements()) {
             if (seen++ < kMoveCount) {
-                to_move.insert(entry.entity_id);
+                to_move.insert(elem.id());
             }
         }
 

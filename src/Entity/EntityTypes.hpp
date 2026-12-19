@@ -5,6 +5,8 @@
  *
  * This header defines the fundamental types used throughout the Entity library:
  * - EntityId: Opaque identifier for discrete elements, frames, containers, and clocks
+ * - GroupId: Opaque identifier for user-defined or statistical groups of entities
+ * - ConditionFactorId: Opaque identifier for mutually exclusive experimental Condition Factors
  * - VersionedEntityId: Pair of EntityId and 32-bit edit_version for provenance DAG edges
  * - EntityKind: Classification of entity types (elements, TimeEntity, ContainerEntity, TimeFrameEntity)
  */
@@ -17,13 +19,63 @@
 #include <compare>
 #include <cstdint>
 #include <functional>// std::hash
+#include <iosfwd>
 #include <optional>
 #include <string_view>
 
 /**
- * @brief Unique identifier for user-defined or statistical groups of entities.
+ * @brief Opaque 64-bit identifier for a user-defined or statistical group of entities
+ *        (`0` = null / unassigned sentinel).
  */
-using GroupId = std::uint64_t;
+struct GroupId {
+    constexpr GroupId() noexcept = default;
+
+    explicit constexpr GroupId(std::uint64_t value) noexcept
+        : id{value} {}
+
+    std::uint64_t id{0};
+
+    [[nodiscard]] constexpr bool isValid() const noexcept {
+        return id != 0;
+    }
+
+    [[nodiscard]] constexpr bool operator==(GroupId const & other) const noexcept = default;
+    [[nodiscard]] constexpr auto operator<=>(GroupId const & other) const noexcept = default;
+};
+
+/**
+ * @brief Opaque 64-bit identifier for an experimental Condition Factor grouping mutually
+ *        exclusive level groups (`0` = null / unassigned sentinel).
+ */
+struct ConditionFactorId {
+    constexpr ConditionFactorId() noexcept = default;
+
+    explicit constexpr ConditionFactorId(std::uint64_t value) noexcept
+        : id{value} {}
+
+    std::uint64_t id{0};
+
+    [[nodiscard]] constexpr bool isValid() const noexcept {
+        return id != 0;
+    }
+
+    [[nodiscard]] constexpr bool operator==(ConditionFactorId const & other) const noexcept = default;
+    [[nodiscard]] constexpr auto operator<=>(ConditionFactorId const & other) const noexcept = default;
+};
+
+template<typename CharT, typename Traits>
+std::basic_ostream<CharT, Traits> & operator<<(
+        std::basic_ostream<CharT, Traits> & os,
+        GroupId const & g) {
+    return os << g.id;
+}
+
+template<typename CharT, typename Traits>
+std::basic_ostream<CharT, Traits> & operator<<(
+        std::basic_ostream<CharT, Traits> & os,
+        ConditionFactorId const & f) {
+    return os << f.id;
+}
 
 /**
  * @brief Pair of session EntityId and monotonic 32-bit edit_version for provenance DAG edges
@@ -42,12 +94,27 @@ struct VersionedEntityId {
 };
 
 /**
- * @brief Hash function specializations for EntityId and VersionedEntityId in unordered containers.
+ * @brief Hash function specializations for EntityId, GroupId, ConditionFactorId, and
+ *        VersionedEntityId in unordered containers.
  */
 template<>
 struct std::hash<EntityId> {
     std::size_t operator()(EntityId const & e) const noexcept {
         return std::hash<std::uint64_t>{}(e.id);
+    }
+};
+
+template<>
+struct std::hash<GroupId> {
+    std::size_t operator()(GroupId const & g) const noexcept {
+        return std::hash<std::uint64_t>{}(g.id);
+    }
+};
+
+template<>
+struct std::hash<ConditionFactorId> {
+    std::size_t operator()(ConditionFactorId const & f) const noexcept {
+        return std::hash<std::uint64_t>{}(f.id);
     }
 };
 

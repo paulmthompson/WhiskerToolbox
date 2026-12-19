@@ -37,7 +37,7 @@ std::vector<std::string> buildClassNames(
     names.reserve(class_groups.size());
     for (auto gid: class_groups) {
         auto desc = groups.getGroupDescriptor(gid);
-        names.push_back(desc ? desc->name : "Class_" + std::to_string(gid));
+        names.push_back(desc ? desc->name : "Class_" + std::to_string(gid.id));
     }
     return names;
 }

@@ -1738,7 +1738,7 @@ TEST_CASE("Entity Track A [Step 2.3] - Randomized ShadowOracle v2 identity comma
                             .destination_key = dst_key,
                             .convert_clock = true};
                     if (use_group) {
-                        move_params.group_id = ((rng() & 1U) != 0U) ? group_a : group_b;
+                        move_params.group_id = (((rng() & 1U) != 0U) ? group_a : group_b).id;
                     } else {
                         std::vector<EntityId> picked;
                         for (EntityId const eid: src_elems) {
@@ -1781,7 +1781,7 @@ TEST_CASE("Entity Track A [Step 2.3] - Randomized ShadowOracle v2 identity comma
                     bool const use_group = ((rng() % 3U) == 0U);
                     commands::DeleteByEntityIdsParams del_params{.data_key = data_key};
                     if (use_group) {
-                        del_params.group_id = ((rng() & 1U) != 0U) ? group_a : group_b;
+                        del_params.group_id = (((rng() & 1U) != 0U) ? group_a : group_b).id;
                     } else {
                         std::vector<EntityId> picked;
                         for (EntityId const eid: elems) {

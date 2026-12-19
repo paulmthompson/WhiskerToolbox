@@ -1166,7 +1166,7 @@ void DimReductionPanel::_refreshGroupCombo() {
                                             .arg(desc.entity_count);
             ui->groupCombo->addItem(
                     display,
-                    QVariant::fromValue(static_cast<qulonglong>(desc.id)));
+                    QVariant::fromValue(static_cast<qulonglong>(desc.id.id)));
         }
     }
     ui->groupCombo->blockSignals(false);
@@ -1219,7 +1219,7 @@ void DimReductionPanel::_refreshDataGroupCombo() {
                                             .arg(desc.entity_count);
             ui->dataGroupCombo->addItem(
                     display,
-                    QVariant::fromValue(static_cast<qulonglong>(desc.id)));
+                    QVariant::fromValue(static_cast<qulonglong>(desc.id.id)));
         }
     }
     ui->dataGroupCombo->blockSignals(false);
@@ -1270,7 +1270,7 @@ void DimReductionPanel::_rebuildGroupClassList() {
     }
 
     for (auto const gid: _selected_group_ids) {
-        auto const desc = group_mgr->getGroupDescriptor(gid);
+        auto const desc = group_mgr->getGroupDescriptor(GroupId{gid});
         QString text;
         if (desc) {
             text = QStringLiteral("Class %1: \"%2\" (%3 entities)")
@@ -1300,7 +1300,7 @@ void DimReductionPanel::_rebuildDataGroupClassList() {
     }
 
     for (auto const gid: _selected_data_group_ids) {
-        auto const desc = group_mgr->getGroupDescriptor(gid);
+        auto const desc = group_mgr->getGroupDescriptor(GroupId{gid});
         QString text;
         if (desc) {
             text = QStringLiteral("Class %1: \"%2\" (%3 entities)")

@@ -621,10 +621,9 @@ TEST_CASE("LineData::moveByEntityIds transfers Line2D payloads without deep-copy
         source.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
     }
     std::size_t seen = 0;
-    for (auto const & [t, entry]: source.elements()) {
-        (void) t;
+    for (auto const elem: source.elements()) {
         if (seen++ < kMoveCount) {
-            to_move.insert(entry.entity_id);
+            to_move.insert(elem.id());
         }
     }
 
@@ -654,7 +653,7 @@ TEST_CASE("LineData::rebuildAllEntityIds assigns EntityIds in place without deep
 
     LineData lines(std::move(raw_lines));
     Line2D const * const data_buf_before = lines.getStorageCache().data_ptr;
-    Point2D<float> const * const first_pt_before = &*(*lines.elements().begin()).second.data.begin();
+    Point2D<float> const * const first_pt_before = &*(*lines.elements().begin()).data().begin();
 
     EntityRegistry registry;
     lines.setIdentityContext("bench_rebuild_lines", &registry);
@@ -666,12 +665,45 @@ TEST_CASE("LineData::rebuildAllEntityIds assigns EntityIds in place without deep
 
     // Pointer identity guarantees neither _data nor Line2D buffers were reallocated/copied (works even under ASan).
     CHECK(lines.getStorageCache().data_ptr == data_buf_before);
-    CHECK(&*(*lines.elements().begin()).second.data.begin() == first_pt_before);
+    CHECK(&*(*lines.elements().begin()).data().begin() == first_pt_before);
 
     if constexpr (kAllocationCountingSupported) {
         INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
                        << " (400 KB+ extra if Line2D payloads are deep-copied)");
         CHECK(stats.bytes_allocated <= kLines * pc::RaggedTimeSeries_rebuild_entity_ids::max_bytes_per_elem);
+    }
+}
+
+// @covers RaggedTimeSeries::flat_iteration
+TEST_CASE("LineData::elements() flat iteration yields zero-copy RaggedElement handles with zero allocations",
+          "[contracts][DataObjects][elements]") {
+    constexpr std::size_t kLines = 500;
+    constexpr std::size_t kPointsPerLine = 100;
+
+    EntityRegistry registry;
+    LineData lines;
+    lines.setIdentityContext("bench_flat_iter_lines", &registry);
+    for (std::size_t i = 0; i < kLines; ++i) {
+        std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{1.5f, 2.5f});
+        lines.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
+    }
+
+    Line2D const * const storage_first_line = &lines.getStorageCache().getData(0);
+
+    auto const stats = measureAllocations([&] {
+        float acc = 0.0f;
+        for (auto const elem: lines.elements()) {
+            acc += elem.data().begin()->x + static_cast<float>(elem.id().id & 0xFFU);
+        }
+        return acc;
+    });
+
+    // Even under ASan, pointer identity proves zero-copy direct reference into SoA storage.
+    CHECK(&(*lines.elements().begin()).data() == storage_first_line);
+
+    if constexpr (kAllocationCountingSupported) {
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+        CHECK(stats.alloc_count <= pc::RaggedTimeSeries_flat_iteration::max_allocs);
     }
 }
 

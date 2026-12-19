@@ -344,7 +344,7 @@ TEST_CASE("MoveByEntityIds supports explicit IDs, GroupIds, cross-clock conversi
             MoveByEntityIds reject_cmd(MoveByEntityIdsParams{
                     .source_key = "src_pts",
                     .destination_key = "dst_pts",
-                    .group_id = gid,
+                    .group_id = gid.id,
                     .convert_clock = false});
             REQUIRE_FALSE(reject_cmd.execute(ctx).success);
             CHECK(src->getTotalEntryCount() == 3U);
@@ -355,7 +355,7 @@ TEST_CASE("MoveByEntityIds supports explicit IDs, GroupIds, cross-clock conversi
         MoveByEntityIds move_cmd(MoveByEntityIdsParams{
                 .source_key = "src_pts",
                 .destination_key = "dst_pts",
-                .group_id = gid,
+                .group_id = gid.id,
                 .convert_clock = true});
         REQUIRE(move_cmd.execute(ctx).success);
         CHECK(src->getTotalEntryCount() == 1U);
@@ -471,7 +471,7 @@ TEST_CASE("DeleteByEntityIds deletes and restores across all 5 discrete containe
     std::vector<std::unique_ptr<ICommand>> undo_stack;
     for (std::string const & key: {"pts", "lines", "masks", "events", "intervals"}) {
         auto cmd = std::make_unique<DeleteByEntityIds>(
-                DeleteByEntityIdsParams{.data_key = key, .group_id = gid});
+                DeleteByEntityIdsParams{.data_key = key, .group_id = gid.id});
         REQUIRE(cmd->execute(ctx).success);
         undo_stack.push_back(std::move(cmd));
     }

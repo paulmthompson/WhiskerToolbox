@@ -84,7 +84,7 @@ void EntityGroupManager::_eraseReverseGroupLink(EntityId entity_id, GroupId grou
 
 void EntityGroupManager::_bumpGroupAndFactorVersion(GroupRecord & rec) {
     ++rec.edit_version;
-    if (rec.factor_id != 0U) {
+    if (rec.factor_id.isValid()) {
         if (auto fac_it = m_factors.find(rec.factor_id); fac_it != m_factors.end()) {
             ++fac_it->second.edit_version;
         }
@@ -113,7 +113,7 @@ void EntityGroupManager::_evictFromSiblingFactorLevels(
 GroupId EntityGroupManager::createGroup(
         std::string const & name,
         std::string const & description) {
-    GroupId const id = m_next_group_id++;
+    GroupId const id{m_next_group_id++};
     m_groups.emplace(
             id,
             GroupRecord{
@@ -122,7 +122,7 @@ GroupId EntityGroupManager::createGroup(
                     .entities = {},
                     .edit_version = 1U,
                     .role = GroupRole::Scratchpad,
-                    .factor_id = 0U,
+                    .factor_id = ConditionFactorId{0},
                     .cohort_data_type = DM_DataType::Unknown});
     return id;
 }
@@ -137,7 +137,7 @@ bool EntityGroupManager::deleteGroup(GroupId group_id) {
         _eraseReverseGroupLink(entity_id, group_id);
     }
 
-    if (it->second.factor_id != 0U) {
+    if (it->second.factor_id.isValid()) {
         auto fac_it = m_factors.find(it->second.factor_id);
         if (fac_it != m_factors.end()) {
             auto & levels = fac_it->second.level_group_ids;
@@ -213,7 +213,7 @@ std::vector<GroupDescriptor> EntityGroupManager::getAllGroupDescriptors() const 
 ConditionFactorId EntityGroupManager::createConditionFactor(
         std::string const & name,
         std::string const & description) {
-    ConditionFactorId const id = m_next_factor_id++;
+    ConditionFactorId const id{m_next_factor_id++};
     m_factors.emplace(
             id,
             ConditionFactorRecord{
@@ -245,7 +245,7 @@ bool EntityGroupManager::deleteConditionFactor(
                 m_groups.erase(g_it);
             }
         } else if (auto g_it = m_groups.find(gid); g_it != m_groups.end()) {
-            g_it->second.factor_id = 0U;
+            g_it->second.factor_id = ConditionFactorId{0};
             g_it->second.role = GroupRole::Scratchpad;
             ++g_it->second.edit_version;
         }
@@ -312,10 +312,10 @@ GroupId EntityGroupManager::createFactorLevelGroup(
         std::string const & description) {
     auto fac_it = m_factors.find(factor_id);
     if (fac_it == m_factors.end()) {
-        return 0U;
+        return GroupId{0};
     }
 
-    GroupId const gid = m_next_group_id++;
+    GroupId const gid{m_next_group_id++};
     m_groups.emplace(
             gid,
             GroupRecord{
@@ -331,7 +331,6 @@ GroupId EntityGroupManager::createFactorLevelGroup(
     return gid;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 bool EntityGroupManager::attachGroupToFactor(ConditionFactorId factor_id, GroupId group_id) {
     auto fac_it = m_factors.find(factor_id);
     auto grp_it = m_groups.find(group_id);
@@ -346,7 +345,7 @@ bool EntityGroupManager::attachGroupToFactor(ConditionFactorId factor_id, GroupI
     if (rec.factor_id == factor_id) {
         return true;
     }
-    if (rec.factor_id != 0U) {
+    if (rec.factor_id.isValid()) {
         return false;
     }
 
@@ -368,12 +367,12 @@ bool EntityGroupManager::attachGroupToFactor(ConditionFactorId factor_id, GroupI
 
 bool EntityGroupManager::detachGroupFromFactor(GroupId group_id) {
     auto grp_it = m_groups.find(group_id);
-    if (grp_it == m_groups.end() || grp_it->second.factor_id == 0U) {
+    if (grp_it == m_groups.end() || !grp_it->second.factor_id.isValid()) {
         return false;
     }
 
     ConditionFactorId const fid = grp_it->second.factor_id;
-    grp_it->second.factor_id = 0U;
+    grp_it->second.factor_id = ConditionFactorId{0};
     grp_it->second.role = GroupRole::Scratchpad;
     ++grp_it->second.edit_version;
 
@@ -388,10 +387,9 @@ bool EntityGroupManager::detachGroupFromFactor(GroupId group_id) {
 
 ConditionFactorId EntityGroupManager::getFactorForGroup(GroupId group_id) const {
     auto const it = m_groups.find(group_id);
-    return it != m_groups.end() ? it->second.factor_id : 0U;
+    return it != m_groups.end() ? it->second.factor_id : ConditionFactorId{0};
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 std::optional<GroupId> EntityGroupManager::getEntityFactorLevel(
         ConditionFactorId factor_id,
         EntityId entity_id) const {
@@ -417,7 +415,7 @@ GroupId EntityGroupManager::createContainerCohort(
         std::string const & name,
         DM_DataType expected_data_type,
         std::string const & description) {
-    GroupId const id = m_next_group_id++;
+    GroupId const id{m_next_group_id++};
     m_groups.emplace(
             id,
             GroupRecord{
@@ -426,7 +424,7 @@ GroupId EntityGroupManager::createContainerCohort(
                     .entities = {},
                     .edit_version = 1U,
                     .role = GroupRole::ContainerCohort,
-                    .factor_id = 0U,
+                    .factor_id = ConditionFactorId{0},
                     .cohort_data_type = expected_data_type});
     return id;
 }
@@ -513,7 +511,7 @@ std::size_t EntityGroupManager::_addEntitiesSpan(
     m_entity_groups.reserve(m_entity_groups.size() + entity_ids.size());
 
     ConditionFactorRecord * factor_ptr = nullptr;
-    if (rec.factor_id != 0U) {
+    if (rec.factor_id.isValid()) {
         if (auto fac_it = m_factors.find(rec.factor_id); fac_it != m_factors.end()) {
             factor_ptr = &fac_it->second;
         }
@@ -672,11 +670,16 @@ std::string EntityGroupManager::exportGroupsToJson(EntityRegistry const & regist
     doc.condition_factors.reserve(sorted_fids.size());
     for (ConditionFactorId const fid: sorted_fids) {
         ConditionFactorRecord const & frec = m_factors.at(fid);
+        std::vector<std::uint64_t> level_export_ids;
+        level_export_ids.reserve(frec.level_group_ids.size());
+        for (GroupId const lgid: frec.level_group_ids) {
+            level_export_ids.push_back(lgid.id);
+        }
         doc.condition_factors.push_back(SerializedConditionFactorEntry{
-                .export_id = fid,
+                .export_id = fid.id,
                 .name = frec.name,
                 .description = frec.description,
-                .level_group_export_ids = frec.level_group_ids});
+                .level_group_export_ids = std::move(level_export_ids)});
     }
 
     std::vector<GroupId> sorted_gids = getAllGroupIds();
@@ -685,11 +688,11 @@ std::string EntityGroupManager::exportGroupsToJson(EntityRegistry const & regist
     for (GroupId const gid: sorted_gids) {
         GroupRecord const & grec = m_groups.at(gid);
         SerializedGroupEntry g_entry{
-                .export_id = gid,
+                .export_id = gid.id,
                 .name = grec.name,
                 .description = grec.description,
                 .role = grec.role,
-                .factor_export_id = grec.factor_id,
+                .factor_export_id = grec.factor_id.id,
                 .cohort_data_type = grec.cohort_data_type,
                 .members = {}};
 
@@ -768,7 +771,7 @@ GroupImportResult EntityGroupManager::importGroupsFromJson(
                     g_entry.name, g_entry.cohort_data_type, g_entry.description);
         }
 
-        if (new_gid == 0U) {
+        if (!new_gid.isValid()) {
             new_gid = createGroup(g_entry.name, g_entry.description);
         }
         if (g_entry.export_id != 0U) {

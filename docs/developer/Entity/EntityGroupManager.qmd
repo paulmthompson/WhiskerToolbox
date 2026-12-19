@@ -5,7 +5,7 @@ description: "Per-group edit_version tracking, mutually exclusive Condition Fact
 
 ## Overview
 
-`EntityGroupManager` (`src/Entity/EntityGroupManager.hpp` / `.cpp`) manages `GroupId -> std::unordered_set<EntityId>` mappings and reverse `EntityId -> std::unordered_set<GroupId>` indexes across three semantic group roles (`GroupRole`):
+`EntityGroupManager` (`src/Entity/EntityGroupManager.hpp` / `.cpp`) manages `GroupId -> std::unordered_set<EntityId>` mappings and reverse `EntityId -> std::unordered_set<GroupId>` indexes using strongly-typed `GroupId` and `ConditionFactorId` handles (`src/Entity/EntityTypes.hpp`, `0` = invalid sentinel, `.isValid()`) across three semantic group roles (`GroupRole`):
 
 1. **`GroupRole::Scratchpad` (Default):** Ad-hoc, potentially overlapping working selections and staging buckets.
 2. **`GroupRole::ConditionLevel` (`ConditionFactorId`):** Mutually exclusive categorical levels of a named experimental Condition Factor (e.g., `"TrialChoice"` with levels `"Lick_Left"` and `"Lick_Right"`), formalizing condition framing for `MLCore::LabelAssembler`, Provenance DAG staleness (`OpInputRole::ConditionFactorGroup`), and Gotcha 4 diagnostics.
@@ -26,7 +26,7 @@ Every group and Condition Factor maintains an intrinsic 1-based `std::uint32_t e
 
 ## Mutually Exclusive Condition Factors
 
-When an `EntityId` is added to a `GroupRole::ConditionLevel` group (`factor_id != 0`):
+When an `EntityId` is added to a `GroupRole::ConditionLevel` group (`factor_id.isValid()`):
 
 1. `EntityGroupManager` inspects the entity's existing memberships (`O(groups of entity)`, typically 1–2).
 2. If the entity belongs to any sibling level in the same `ConditionFactorId`, it is automatically evicted from that sibling level, bumping `edit_version` on the evicted sibling level, the destination level, and the owning `ConditionFactorDescriptor`.

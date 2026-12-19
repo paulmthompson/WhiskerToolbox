@@ -15,12 +15,12 @@ TEST_CASE("EntityGroupManager - Group Management", "[entity][group][manager][cru
         GroupId const group2 = manager.createGroup("Test Group 2", "Second test group");
 
         REQUIRE(group1 != group2);
-        REQUIRE(group1 > 0);
-        REQUIRE(group2 > 0);
+        REQUIRE(group1.isValid());
+        REQUIRE(group2.isValid());
 
         REQUIRE(manager.hasGroup(group1));
         REQUIRE(manager.hasGroup(group2));
-        REQUIRE_FALSE(manager.hasGroup(999));
+        REQUIRE_FALSE(manager.hasGroup(GroupId{999}));
 
         auto desc1 = manager.getGroupDescriptor(group1);
         REQUIRE(desc1.has_value());
@@ -34,7 +34,7 @@ TEST_CASE("EntityGroupManager - Group Management", "[entity][group][manager][cru
         REQUIRE(desc2->name == "Test Group 2");
         REQUIRE(desc2->description == "Second test group");
 
-        auto invalid_desc = manager.getGroupDescriptor(999);
+        auto invalid_desc = manager.getGroupDescriptor(GroupId{999});
         REQUIRE_FALSE(invalid_desc.has_value());
     }
 
@@ -50,7 +50,7 @@ TEST_CASE("EntityGroupManager - Group Management", "[entity][group][manager][cru
         REQUIRE(desc->description == "Updated Description");
 
         // Try updating non-existent group
-        bool const failed_update = manager.updateGroup(999, "Should Fail");
+        bool const failed_update = manager.updateGroup(GroupId{999}, "Should Fail");
         REQUIRE_FALSE(failed_update);
     }
 
@@ -63,7 +63,7 @@ TEST_CASE("EntityGroupManager - Group Management", "[entity][group][manager][cru
         REQUIRE_FALSE(manager.hasGroup(group));
 
         // Try deleting non-existent group
-        bool const failed_delete = manager.deleteGroup(999);
+        bool const failed_delete = manager.deleteGroup(GroupId{999});
         REQUIRE_FALSE(failed_delete);
     }
 
@@ -114,7 +114,7 @@ TEST_CASE("EntityGroupManager - Entity Management", "[entity][group][manager][en
         REQUIRE_FALSE(manager.addEntityToGroup(group1, entity1));
 
         // Try adding to non-existent group
-        REQUIRE_FALSE(manager.addEntityToGroup(999, entity1));
+        REQUIRE_FALSE(manager.addEntityToGroup(GroupId{999}, entity1));
 
         REQUIRE(manager.isEntityInGroup(group1, entity1));
         REQUIRE(manager.isEntityInGroup(group1, entity2));
@@ -123,7 +123,7 @@ TEST_CASE("EntityGroupManager - Entity Management", "[entity][group][manager][en
 
         REQUIRE(manager.getGroupSize(group1) == 2);
         REQUIRE(manager.getGroupSize(group2) == 1);
-        REQUIRE(manager.getGroupSize(999) == 0);
+        REQUIRE(manager.getGroupSize(GroupId{999}) == 0);
     }
 
     SECTION("Add multiple entities to groups") {
@@ -137,7 +137,7 @@ TEST_CASE("EntityGroupManager - Entity Management", "[entity][group][manager][en
         REQUIRE(added_again == 0);
 
         // Try adding to non-existent group
-        size_t const failed_add = manager.addEntitiesToGroup(999, entities);
+        size_t const failed_add = manager.addEntitiesToGroup(GroupId{999}, entities);
         REQUIRE(failed_add == 0);
 
         REQUIRE(manager.getGroupSize(group1) == 3);
@@ -158,7 +158,7 @@ TEST_CASE("EntityGroupManager - Entity Management", "[entity][group][manager][en
         REQUIRE_FALSE(manager.removeEntityFromGroup(group1, EntityId(999)));
 
         // Try removing from non-existent group
-        REQUIRE_FALSE(manager.removeEntityFromGroup(999, entity1));
+        REQUIRE_FALSE(manager.removeEntityFromGroup(GroupId{999}, entity1));
     }
 
     SECTION("Remove multiple entities from groups") {
@@ -176,7 +176,7 @@ TEST_CASE("EntityGroupManager - Entity Management", "[entity][group][manager][en
         REQUIRE(manager.getGroupSize(group1) == 1);
 
         // Try removing from non-existent group
-        size_t const failed_remove = manager.removeEntitiesFromGroup(999, to_remove);
+        size_t const failed_remove = manager.removeEntitiesFromGroup(GroupId{999}, to_remove);
         REQUIRE(failed_remove == 0);
     }
 
@@ -196,7 +196,7 @@ TEST_CASE("EntityGroupManager - Entity Management", "[entity][group][manager][en
         REQUIRE(empty.empty());
 
         // Non-existent group
-        auto invalid = manager.getEntitiesInGroup(999);
+        auto invalid = manager.getEntitiesInGroup(GroupId{999});
         REQUIRE(invalid.empty());
     }
 
@@ -209,7 +209,7 @@ TEST_CASE("EntityGroupManager - Entity Management", "[entity][group][manager][en
         REQUIRE(manager.hasGroup(group1));// Group should still exist, just empty
 
         // Try clearing non-existent group
-        REQUIRE_FALSE(manager.clearGroup(999));
+        REQUIRE_FALSE(manager.clearGroup(GroupId{999}));
     }
 }
 
@@ -409,7 +409,7 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Per-group edit_version monotonici
     EntityGroupManager manager;
     GroupId const gid = manager.createGroup("Trials", "Initial");
     REQUIRE(manager.groupEditVersion(gid) == 1U);
-    REQUIRE(manager.groupEditVersion(999U) == 0U);
+    REQUIRE(manager.groupEditVersion(GroupId{999}) == 0U);
 
     // Clearing an already-empty group or updating with identical strings does not bump edit_version
     REQUIRE(manager.clearGroup(gid));
@@ -457,18 +457,18 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Mutually exclusive Condition Fact
 
     ConditionFactorId const choice_fid =
             manager.createConditionFactor("Choice", "Trial lick direction");
-    REQUIRE(choice_fid != 0U);
+    REQUIRE(choice_fid.isValid());
     REQUIRE(manager.hasConditionFactor(choice_fid));
     CHECK(manager.factorEditVersion(choice_fid) == 1U);
 
     GroupId const lick_left = manager.createFactorLevelGroup(choice_fid, "Lick_Left");
     GroupId const lick_right = manager.createFactorLevelGroup(choice_fid, "Lick_Right");
     GroupId const scratch = manager.createGroup("Flagged_Trials");
-    REQUIRE(lick_left != 0U);
-    REQUIRE(lick_right != 0U);
+    REQUIRE(lick_left.isValid());
+    REQUIRE(lick_right.isValid());
     CHECK(manager.getFactorForGroup(lick_left) == choice_fid);
     CHECK(manager.getFactorForGroup(lick_right) == choice_fid);
-    CHECK(manager.getFactorForGroup(scratch) == 0U);
+    CHECK(manager.getFactorForGroup(scratch) == ConditionFactorId{0});
 
     EntityId const trial_1{101};
     EntityId const trial_2{102};
@@ -510,8 +510,8 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Mutually exclusive Condition Fact
     REQUIRE(manager.detachGroupFromFactor(no_go));
     auto const no_go_desc = manager.getGroupDescriptor(no_go);
     REQUIRE(no_go_desc.has_value());
-    CHECK(no_go_desc->role == GroupRole::Scratchpad);// NOLINT(bugprone-unchecked-optional-access)
-    CHECK(no_go_desc->factor_id == 0U);              // NOLINT(bugprone-unchecked-optional-access)
+    CHECK(no_go_desc->role == GroupRole::Scratchpad);    // NOLINT(bugprone-unchecked-optional-access)
+    CHECK(no_go_desc->factor_id == ConditionFactorId{0});// NOLINT(bugprone-unchecked-optional-access)
     CHECK(manager.isEntityInGroup(no_go, trial_1));
 
     // Deleting factor with delete_level_groups=false detaches remaining levels to Scratchpad
@@ -519,7 +519,7 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Mutually exclusive Condition Fact
     CHECK_FALSE(manager.hasConditionFactor(choice_fid));
     CHECK(manager.hasGroup(lick_left));
     CHECK(manager.hasGroup(lick_right));
-    CHECK(manager.getFactorForGroup(lick_right) == 0U);
+    CHECK(manager.getFactorForGroup(lick_right) == ConditionFactorId{0});
 }
 
 TEST_CASE("EntityGroupManager v2 [Step 2.4a] - ContainerEntity cohorts and liveness filtering",

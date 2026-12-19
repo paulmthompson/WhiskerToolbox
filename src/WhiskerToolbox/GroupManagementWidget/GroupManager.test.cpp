@@ -20,8 +20,8 @@ TEST_CASE("GroupManager - Group CRUD", "[groupmanager][groups][crud]") {
         REQUIRE(g1 != g2);
 
         // Verify presence through EntityGroupManager
-        REQUIRE(egm.hasGroup(static_cast<GroupId>(g1)));
-        REQUIRE(egm.hasGroup(static_cast<GroupId>(g2)));
+        REQUIRE(egm.hasGroup(GroupId{static_cast<std::uint64_t>(g1)}));
+        REQUIRE(egm.hasGroup(GroupId{static_cast<std::uint64_t>(g2)}));
 
         // Verify GroupManager view
         auto groups = gm.getGroups();
@@ -40,7 +40,7 @@ TEST_CASE("GroupManager - Group CRUD", "[groupmanager][groups][crud]") {
         REQUIRE(gm.setGroupName(g, QString("NewName")));
 
         // Verify via descriptor in EntityGroupManager
-        auto desc = egm.getGroupDescriptor(static_cast<GroupId>(g));
+        auto desc = egm.getGroupDescriptor(GroupId{static_cast<std::uint64_t>(g)});
         REQUIRE(desc.has_value());
         REQUIRE(desc->name == std::string("NewName"));
 
@@ -55,7 +55,7 @@ TEST_CASE("GroupManager - Group CRUD", "[groupmanager][groups][crud]") {
     SECTION("Remove groups") {
         int g = gm.createGroup(QString("ToRemove"));
         REQUIRE(gm.removeGroup(g));
-        REQUIRE_FALSE(egm.hasGroup(static_cast<GroupId>(g)));
+        REQUIRE_FALSE(egm.hasGroup(GroupId{static_cast<std::uint64_t>(g)}));
 
         // Removing again should fail
         REQUIRE_FALSE(gm.removeGroup(g));
@@ -68,7 +68,7 @@ TEST_CASE("GroupManager - Assign and Remove Entities", "[groupmanager][entities]
     GroupManager gm(&egm, dm);
 
     int g = gm.createGroup(QString("Members"));
-    GroupId gid = static_cast<GroupId>(g);
+    GroupId const gid{static_cast<std::uint64_t>(g)};
 
     SECTION("Assign unique entities") {
         std::unordered_set<EntityId> ids = {EntityId(1), EntityId(2), EntityId(3), EntityId(4), EntityId(5)};
@@ -100,7 +100,7 @@ TEST_CASE("GroupManager - Assign and Remove Entities", "[groupmanager][entities]
 
     SECTION("Ungroup entities across multiple groups") {
         int g2 = gm.createGroup(QString("Other"));
-        GroupId gid2 = static_cast<GroupId>(g2);
+        GroupId const gid2{static_cast<std::uint64_t>(g2)};
 
         // Entity 7 belongs to both groups; 8 only to g
         std::unordered_set<EntityId> ids_g = {EntityId(7), EntityId(8)};
@@ -188,9 +188,9 @@ TEST_CASE("GroupManager - Group Merge", "[groupmanager][merge]") {
     int g1 = gm.createGroup(QString("Group1"));
     int g2 = gm.createGroup(QString("Group2"));
     int g3 = gm.createGroup(QString("Group3"));
-    GroupId gid1 = static_cast<GroupId>(g1);
-    GroupId gid2 = static_cast<GroupId>(g2);
-    GroupId gid3 = static_cast<GroupId>(g3);
+    GroupId const gid1{static_cast<std::uint64_t>(g1)};
+    GroupId const gid2{static_cast<std::uint64_t>(g2)};
+    GroupId const gid3{static_cast<std::uint64_t>(g3)};
 
     SECTION("Merge two groups") {
         // Add entities to both groups

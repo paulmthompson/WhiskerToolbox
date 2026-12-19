@@ -83,7 +83,7 @@ void ClusterOutputPanel::setOutputKeys(
         std::vector<std::string> const & interval_keys,
         std::vector<std::string> const & probability_keys,
         std::vector<std::string> const & cluster_names,
-        std::vector<uint64_t> const & group_ids) {
+        std::vector<GroupId> const & group_ids) {
 
     ui->outputKeysListWidget->clear();
     _last_putative_group_ids = group_ids;
@@ -95,17 +95,17 @@ void ClusterOutputPanel::setOutputKeys(
                                          : "Cluster " + std::to_string(i);
         QString const label = QStringLiteral("Group: %1 (id %2)")
                                       .arg(QString::fromStdString(name))
-                                      .arg(group_ids[i]);
+                                      .arg(group_ids[i].id);
         auto * item = new QListWidgetItem(label, ui->outputKeysListWidget);
         // Store the group name for display reference
         item->setData(Qt::UserRole, QString::fromStdString(name));
         // Store group_id for entity selection on click
-        item->setData(Qt::UserRole + 1, static_cast<int>(group_ids[i]));
+        item->setData(Qt::UserRole + 1, static_cast<int>(group_ids[i].id));
         item->setToolTip(QStringLiteral("Putative entity group — click to select entities"));
 
         // Show color swatch from GroupManager if available
         if (_group_manager) {
-            auto group = _group_manager->getGroup(static_cast<int>(group_ids[i]));
+            auto group = _group_manager->getGroup(static_cast<int>(group_ids[i].id));
             if (group.has_value()) {
                 QPixmap swatch(12, 12);
                 swatch.fill(group->color);

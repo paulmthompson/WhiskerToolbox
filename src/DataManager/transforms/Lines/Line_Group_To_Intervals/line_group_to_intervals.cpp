@@ -81,7 +81,7 @@ std::shared_ptr<DigitalIntervalSeries> lineGroupToIntervals(
 std::shared_ptr<DigitalIntervalSeries> lineGroupToIntervals(
         std::shared_ptr<LineData> const & line_data,
         LineGroupToIntervalsParameters const * params,
-        ProgressCallback progressCallback) {
+        ProgressCallback const & progressCallback) {
 
     // Validate inputs
     if (!line_data || !params) {
@@ -94,7 +94,7 @@ std::shared_ptr<DigitalIntervalSeries> lineGroupToIntervals(
         return nullptr;
     }
 
-    if (params->target_group_id == 0) {
+    if (!params->target_group_id.isValid()) {
         std::cerr << "lineGroupToIntervals: Invalid target_group_id (0)" << std::endl;
         return nullptr;
     }

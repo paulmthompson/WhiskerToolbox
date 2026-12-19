@@ -157,7 +157,7 @@ void MultiFeatureKalmanFilter::buildStateMappings() {
     for (std::size_t i = 0; i < feature_template_.getFeatureCount(); ++i) {
         auto const & desc = feature_template_.getFeatureDescriptor(i);
 
-        StateMapping mapping;
+        StateMapping mapping{};
         mapping.position_start = total_state_size_;
         mapping.has_derivatives = desc.has_derivatives &&
                                   config_.include_derivatives.at(desc.type);
@@ -407,7 +407,7 @@ FeaturePrediction GroupTracker::predictGroup(GroupId group_id, double dt) {
 void GroupTracker::updateGroup(GroupId group_id, FeatureVector const & observed_features, double dt) {
     auto it = group_filters_.find(group_id);
     if (it == group_filters_.end() || !it->second->isInitialized()) {
-        throw std::runtime_error("Group " + std::to_string(group_id) + " is not being tracked");
+        throw std::runtime_error("Group " + std::to_string(group_id.id) + " is not being tracked");
     }
 
     it->second->update(observed_features, dt);

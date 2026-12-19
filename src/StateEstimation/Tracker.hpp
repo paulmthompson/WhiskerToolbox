@@ -170,7 +170,7 @@ public:
 
                     _logger->debug("iter {} metrics: group={} frames={} mean_pos_delta={:.4f} max_pos_delta={:.4f} snapped_changes={}",
                                    iter,
-                                   static_cast<unsigned long long>(gid),
+                                   static_cast<unsigned long long>(gid.id),
                                    static_cast<unsigned long long>(n),
                                    mean_pos_delta,
                                    max_pos_delta,
@@ -367,7 +367,7 @@ private:
                         if (_logger) {
                             _logger->debug("frame {} anchor init: group={} entity={}",
                                            f.getValue(),
-                                           static_cast<unsigned long long>(group_id),
+                                           static_cast<unsigned long long>(group_id.id),
                                            static_cast<unsigned long long>(entity_id.id));
                         }
                     } else {
@@ -395,7 +395,7 @@ private:
                                 if (_logger) {
                                     _logger->warn("frame {} anchor MISMATCH: group={} prediction would pick {} but ground truth is {}",
                                                   f.getValue(),
-                                                  static_cast<unsigned long long>(group_id),
+                                                  static_cast<unsigned long long>(group_id.id),
                                                   static_cast<unsigned long long>(predicted_pick.id),
                                                   static_cast<unsigned long long>(entity_id.id));
                                 }
@@ -413,7 +413,7 @@ private:
                             if (_logger) {
                                 _logger->debug("frame {} anchor REINITIALIZED due to mismatch: group={} entity={}",
                                                f.getValue(),
-                                               static_cast<unsigned long long>(group_id),
+                                               static_cast<unsigned long long>(group_id.id),
                                                static_cast<unsigned long long>(entity_id.id));
                             }
                         } else {
@@ -424,7 +424,7 @@ private:
                         if (_logger) {
                             _logger->debug("frame {} anchor update: group={} entity={}",
                                            f.getValue(),
-                                           static_cast<unsigned long long>(group_id),
+                                           static_cast<unsigned long long>(group_id.id),
                                            static_cast<unsigned long long>(entity_id.id));
                         }
                     }
@@ -484,7 +484,7 @@ private:
 
                                 if (_logger) {
                                     _logger->debug("  group {} using SMOOTHED prediction from frame {}: pos=({:.2f}, {:.2f})",
-                                                   static_cast<unsigned long long>(group_id),
+                                                   static_cast<unsigned long long>(group_id.id),
                                                    hist.frames[prev_idx].getValue(),
                                                    pred.state_mean(0), pred.state_mean(1));
                                 }
@@ -503,7 +503,7 @@ private:
                     last_pred_by_group[group_id] = pred;
                     if (_logger && pred.state_mean.size() >= 2 && !used_smoothed) {
                         _logger->debug("  group {} predicts: pos=({:.2f}, {:.2f}) vel=({:.2f}, {:.2f})",
-                                       static_cast<unsigned long long>(group_id),
+                                       static_cast<unsigned long long>(group_id.id),
                                        pred.state_mean(0), pred.state_mean(1),
                                        pred.state_mean.size() > 2 ? pred.state_mean(2) : 0.0,
                                        pred.state_mean.size() > 3 ? pred.state_mean(3) : 0.0);
@@ -519,7 +519,7 @@ private:
                         auto const * data = std::get<0>(item);
 
                         _logger->debug("  entity {} at",
-                                       static_cast<unsigned long long>(eid));
+                                       static_cast<unsigned long long>(eid.id));
                     }
                 }
                 // First, apply planned/snapped assignments for this frame (fixed updates)
@@ -555,7 +555,7 @@ private:
                     if (_logger) {
                         _logger->debug("frame {} snapped: group={} <- entity={} (planned)",
                                        f.getValue(),
-                                       static_cast<unsigned long long>(preds[pidx].group_id),
+                                       static_cast<unsigned long long>(preds[pidx].group_id.id),
                                        static_cast<unsigned long long>(planned_entity.id));
                     }
                 }
@@ -617,7 +617,7 @@ private:
                     if (_logger) {
                         _logger->debug("frame {} assign: group={} <- entity={} (obs_idx={} pred_idx={})",
                                        f.getValue(),
-                                       static_cast<unsigned long long>(chosen_pred.group_id),
+                                       static_cast<unsigned long long>(chosen_pred.group_id.id),
                                        static_cast<unsigned long long>(chosen_obs.entity_id.id),
                                        static_cast<unsigned long long>(obs_idx),
                                        static_cast<unsigned long long>(pred_idx));
@@ -646,7 +646,7 @@ private:
             auto smooth_states = tmp->smooth(hist.forward_states);
             hist.forward_states = smooth_states;
             if (_logger) {
-                _logger->debug("smoothing: group={} states={}", static_cast<unsigned long long>(group_id), static_cast<unsigned long long>(hist.forward_states.size()));
+                _logger->debug("smoothing: group={} states={}", static_cast<unsigned long long>(group_id.id), static_cast<unsigned long long>(hist.forward_states.size()));
             }
         }
         return smoothed;
@@ -667,7 +667,7 @@ private:
                     for (auto gid: groups) {
                         _logger->debug("anchor mismatch detected at frame {} for group {} - triggering re-iteration",
                                        frame.getValue(),
-                                       static_cast<unsigned long long>(gid));
+                                       static_cast<unsigned long long>(gid.id));
                     }
                 }
             }
@@ -735,7 +735,7 @@ private:
                     if (_logger) {
                         _logger->debug("frame {} inconsistency: group={} forward-assigned {} but smoothed-prediction picks {}",
                                        frame.getValue(),
-                                       static_cast<unsigned long long>(group_id),
+                                       static_cast<unsigned long long>(group_id.id),
                                        static_cast<unsigned long long>((*forward_assigned).id),
                                        static_cast<unsigned long long>(smoothed_picked.id));
                     }
@@ -779,7 +779,7 @@ private:
                     if (_logger) {
                         _logger->debug("anchor check frame {}: group={} predicted->{} != truth {}",
                                        frame.getValue(),
-                                       static_cast<unsigned long long>(group_id),
+                                       static_cast<unsigned long long>(group_id.id),
                                        static_cast<unsigned long long>(picked.id),
                                        static_cast<unsigned long long>(true_entity.id));
                     }
@@ -787,7 +787,7 @@ private:
                     if (_logger) {
                         _logger->debug("anchor check frame {}: group={} predicted matches {}",
                                        frame.getValue(),
-                                       static_cast<unsigned long long>(group_id),
+                                       static_cast<unsigned long long>(group_id.id),
                                        static_cast<unsigned long long>(true_entity.id));
                     }
                 }
@@ -808,7 +808,7 @@ private:
                             if (_logger) {
                                 _logger->debug("anchor check frame {}: group={} SMOOTHED-prediction from prev frame->{} != truth {}",
                                                frame.getValue(),
-                                               static_cast<unsigned long long>(group_id),
+                                               static_cast<unsigned long long>(group_id.id),
                                                static_cast<unsigned long long>(smoothed_picked.id),
                                                static_cast<unsigned long long>(true_entity.id));
                             }

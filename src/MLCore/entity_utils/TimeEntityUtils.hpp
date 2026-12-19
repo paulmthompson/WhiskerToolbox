@@ -27,7 +27,6 @@ class DigitalIntervalSeries;
 class EntityGroupManager;
 class EntityRegistry;
 class TimeKey;
-using GroupId = std::uint64_t;
 
 namespace MLCore {
 

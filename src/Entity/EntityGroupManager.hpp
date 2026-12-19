@@ -26,12 +26,6 @@
 class EntityRegistry;
 
 /**
- * @brief Identifier for an experimental Condition Factor grouping mutually exclusive level groups
- *        (`0` is reserved for invalid / unassigned).
- */
-using ConditionFactorId = std::uint64_t;
-
-/**
  * @brief Logical semantic role of a group in `EntityGroupManager`.
  */
 enum class GroupRole : std::uint8_t {
@@ -437,8 +431,8 @@ private:
     std::unordered_map<ConditionFactorId, ConditionFactorRecord> m_factors;
     std::unordered_map<EntityId, std::unordered_set<GroupId>> m_entity_groups;
 
-    GroupId m_next_group_id{1};
-    ConditionFactorId m_next_factor_id{1};
+    std::uint64_t m_next_group_id{1};
+    std::uint64_t m_next_factor_id{1};
 
     ObserverData m_group_observers;
     uint64_t m_generation{0};

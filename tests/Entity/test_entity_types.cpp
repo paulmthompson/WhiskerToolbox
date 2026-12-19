@@ -1,6 +1,6 @@
 /**
  * @file test_entity_types.cpp
- * @brief Unit tests for EntityId, VersionedEntityId, and EntityKind types.
+ * @brief Unit tests for EntityId, GroupId, ConditionFactorId, VersionedEntityId, and EntityKind.
  */
 
 #include <catch2/catch_test_macros.hpp>
@@ -9,14 +9,31 @@
 
 #include <limits>
 #include <set>
+#include <sstream>
 #include <type_traits>
 #include <unordered_set>
 
 static_assert(sizeof(EntityId) == sizeof(std::uint64_t));
+static_assert(sizeof(GroupId) == sizeof(std::uint64_t));
+static_assert(sizeof(ConditionFactorId) == sizeof(std::uint64_t));
 static_assert(std::is_trivially_copyable_v<EntityId>);
+static_assert(std::is_trivially_copyable_v<GroupId>);
+static_assert(std::is_trivially_copyable_v<ConditionFactorId>);
 static_assert(std::is_trivially_copyable_v<VersionedEntityId>);
 static_assert(!EntityId{}.isValid());
 static_assert(EntityId{1}.isValid());
+static_assert(!GroupId{}.isValid());
+static_assert(GroupId{1}.isValid());
+static_assert(!ConditionFactorId{}.isValid());
+static_assert(ConditionFactorId{1}.isValid());
+static_assert(!std::is_convertible_v<std::uint64_t, EntityId>);
+static_assert(!std::is_convertible_v<std::uint64_t, GroupId>);
+static_assert(!std::is_convertible_v<std::uint64_t, ConditionFactorId>);
+static_assert(!std::is_convertible_v<EntityId, GroupId>);
+static_assert(!std::is_convertible_v<GroupId, EntityId>);
+static_assert(!std::is_convertible_v<GroupId, ConditionFactorId>);
+static_assert(!std::is_convertible_v<ConditionFactorId, GroupId>);
+static_assert(!std::is_convertible_v<EntityId, ConditionFactorId>);
 static_assert(!VersionedEntityId{}.isValid());
 static_assert(VersionedEntityId{.id = EntityId{1}, .version = 1U}.isValid());
 static_assert(VersionedEntityId{.id = EntityId{1}, .version = 2U} < VersionedEntityId{.id = EntityId{1}, .version = 3U});
@@ -96,6 +113,43 @@ TEST_CASE("EntityTypes - EntityId strong type, ordering, and hashing", "[entityt
     id_set.insert(EntityId{2});
     id_set.insert(EntityId{1});
     REQUIRE(id_set.size() == 2);
+}
+
+TEST_CASE("EntityTypes - GroupId and ConditionFactorId strong types, ordering, hashing, and streaming",
+          "[entitytypes][groupid][conditionfactorid]") {
+    GroupId const g_zero{};
+    REQUIRE_FALSE(g_zero.isValid());
+    REQUIRE(g_zero.id == 0U);
+
+    GroupId const g1{7};
+    GroupId const g2{8};
+    REQUIRE(g1.isValid());
+    REQUIRE(g1 == GroupId{7});
+    REQUIRE(g1 != g2);
+    REQUIRE(g1 < g2);
+
+    std::unordered_set<GroupId> group_set{g1, g2, GroupId{7}};
+    REQUIRE(group_set.size() == 2U);
+    REQUIRE(group_set.contains(g1));
+
+    ConditionFactorId const f_zero{};
+    REQUIRE_FALSE(f_zero.isValid());
+    REQUIRE(f_zero.id == 0U);
+
+    ConditionFactorId const f1{3};
+    ConditionFactorId const f2{5};
+    REQUIRE(f1.isValid());
+    REQUIRE(f1 == ConditionFactorId{3});
+    REQUIRE(f1 != f2);
+    REQUIRE(f1 < f2);
+
+    std::unordered_set<ConditionFactorId> factor_set{f1, f2, ConditionFactorId{3}};
+    REQUIRE(factor_set.size() == 2U);
+    REQUIRE(factor_set.contains(f1));
+
+    std::ostringstream oss;
+    oss << g1 << ":" << f1;
+    REQUIRE(oss.str() == "7:3");
 }
 
 TEST_CASE("EntityTypes - VersionedEntityId construction, ordering, and hashing",

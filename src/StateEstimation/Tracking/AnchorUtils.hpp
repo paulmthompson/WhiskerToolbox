@@ -37,7 +37,7 @@ struct ArcChain {
      * Each pair represents consecutive ground truth labels for a group.
      */
 struct GroundTruthSegment {
-    GroupId group_id = 0;
+    GroupId group_id{0};
     TimeFrameIndex start_frame = TimeFrameIndex(0);
     EntityId start_entity = EntityId(0);
     TimeFrameIndex end_frame = TimeFrameIndex(0);

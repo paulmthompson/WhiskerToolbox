@@ -42,6 +42,8 @@
  * @see MLCore::MultiClassMetrics for the multi-class metrics type
  */
 
+#include "Entity/EntityTypes.hpp"
+
 #include <QWidget>
 
 #include <cstddef>
@@ -140,7 +142,7 @@ public:
     void setOutputKeys(std::vector<std::string> const & interval_keys,
                        std::vector<std::string> const & probability_keys,
                        std::vector<std::string> const & class_names,
-                       std::vector<uint64_t> const & putative_group_ids = {});
+                       std::vector<GroupId> const & putative_group_ids = {});
 
     /**
      * @brief Clear all displayed results and return to the placeholder state
@@ -233,7 +235,7 @@ private:
 
     Ui::ResultsPanel * ui;
     GroupManager * _group_manager = nullptr;
-    std::vector<uint64_t> _last_putative_group_ids;
+    std::vector<GroupId> _last_putative_group_ids;
     std::vector<QWidget *> _validation_widgets;///< Dynamically created validation metric widgets
     std::vector<QWidget *> _cv_widgets;        ///< Dynamically created CV metric widgets
     bool _has_results = false;

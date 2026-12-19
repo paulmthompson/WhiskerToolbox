@@ -492,7 +492,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
     SECTION("Invalid group ID") {
         LineGroupToIntervalsParameters params;
         params.group_manager = group_manager.get();
-        params.target_group_id = 9999;// Non-existent group
+        params.target_group_id = GroupId{9999};// Non-existent group
 
         auto result = runLineGroupToIntervals(line_data, &params);
 
@@ -515,7 +515,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
     SECTION("Zero target_group_id") {
         LineGroupToIntervalsParameters params;
         params.group_manager = group_manager.get();
-        params.target_group_id = 0;
+        params.target_group_id = GroupId{0};
 
         auto result = runLineGroupToIntervals(line_data, &params);
 
@@ -553,7 +553,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
         auto * typed_params = dynamic_cast<LineGroupToIntervalsParameters *>(params.get());
         REQUIRE(typed_params != nullptr);
         REQUIRE(typed_params->group_manager == nullptr);
-        REQUIRE(typed_params->target_group_id == 0);
+        REQUIRE(typed_params->target_group_id == GroupId{0});
         REQUIRE(typed_params->track_presence == true);
     }
 

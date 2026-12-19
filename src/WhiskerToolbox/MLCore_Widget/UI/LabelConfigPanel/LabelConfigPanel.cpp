@@ -493,7 +493,8 @@ void LabelConfigPanel::_registerObservers() {
     // DataManager observer — refreshes interval and data key combos
     _dm_observer_id = _data_manager->addObserver([this]() {
         QTimer::singleShot(0, this, &LabelConfigPanel::refreshAll);
-    }, "LabelConfigPanel");
+    },
+                                                 "LabelConfigPanel");
 
     // EntityGroupManager observer — refreshes group combos
     auto * group_mgr = _data_manager->getEntityGroupManager();
@@ -534,10 +535,10 @@ void LabelConfigPanel::_refreshIntervalCombo() {
     for (auto const & key: keys) {
         auto series = _data_manager->getData<DigitalIntervalSeries>(key);
         QString const display = series
-                                  ? QStringLiteral("%1 (%2 intervals)")
-                                            .arg(QString::fromStdString(key))
-                                            .arg(series->size())
-                                  : QString::fromStdString(key);
+                                        ? QStringLiteral("%1 (%2 intervals)")
+                                                  .arg(QString::fromStdString(key))
+                                                  .arg(series->size())
+                                        : QString::fromStdString(key);
         ui->intervalComboBox->addItem(display, QString::fromStdString(key));
     }
 
@@ -579,9 +580,10 @@ void LabelConfigPanel::_refreshGroupCombo() {
 
     for (auto const & desc: descriptors) {
         QString const display = QStringLiteral("%1 (%2 entities)")
-                                  .arg(QString::fromStdString(desc.name))
-                                  .arg(desc.entity_count);
-        ui->groupComboBox->addItem(display, QVariant::fromValue(desc.id));
+                                        .arg(QString::fromStdString(desc.name))
+                                        .arg(desc.entity_count);
+        ui->groupComboBox->addItem(
+                display, QVariant::fromValue(static_cast<qulonglong>(desc.id.id)));
     }
 
     ui->groupComboBox->blockSignals(false);
@@ -643,9 +645,10 @@ void LabelConfigPanel::_refreshDataGroupCombo() {
 
     for (auto const & desc: descriptors) {
         QString const display = QStringLiteral("%1 (%2 entities)")
-                                  .arg(QString::fromStdString(desc.name))
-                                  .arg(desc.entity_count);
-        ui->dataGroupComboBox->addItem(display, QVariant::fromValue(desc.id));
+                                        .arg(QString::fromStdString(desc.name))
+                                        .arg(desc.entity_count);
+        ui->dataGroupComboBox->addItem(
+                display, QVariant::fromValue(static_cast<qulonglong>(desc.id.id)));
     }
 
     ui->dataGroupComboBox->blockSignals(false);
@@ -673,10 +676,10 @@ void LabelConfigPanel::_refreshEventCombo() {
     for (auto const & key: keys) {
         auto series = _data_manager->getData<DigitalEventSeries>(key);
         QString const display = series
-                                  ? QStringLiteral("%1 (%2 events)")
-                                            .arg(QString::fromStdString(key))
-                                            .arg(series->size())
-                                  : QString::fromStdString(key);
+                                        ? QStringLiteral("%1 (%2 events)")
+                                                  .arg(QString::fromStdString(key))
+                                                  .arg(series->size())
+                                        : QString::fromStdString(key);
         ui->eventComboBox->addItem(display, QString::fromStdString(key));
     }
 
@@ -715,7 +718,7 @@ void LabelConfigPanel::_rebuildClassList() {
 
     for (std::size_t i = 0; i < _selected_group_ids.size(); ++i) {
         auto gid = _selected_group_ids[i];
-        auto desc = group_mgr->getGroupDescriptor(gid);
+        auto desc = group_mgr->getGroupDescriptor(GroupId{gid});
         QString text;
         if (desc) {
             text = QStringLiteral("Class %1: \"%2\" (%3 entities)")
@@ -740,7 +743,7 @@ void LabelConfigPanel::_rebuildDataClassList() {
 
     for (std::size_t i = 0; i < _selected_data_group_ids.size(); ++i) {
         auto gid = _selected_data_group_ids[i];
-        auto desc = group_mgr->getGroupDescriptor(gid);
+        auto desc = group_mgr->getGroupDescriptor(GroupId{gid});
         QString text;
         if (desc) {
             text = QStringLiteral("Class %1: \"%2\" (%3 entities)")

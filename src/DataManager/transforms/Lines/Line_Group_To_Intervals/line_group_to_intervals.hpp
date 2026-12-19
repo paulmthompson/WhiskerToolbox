@@ -1,9 +1,9 @@
 #ifndef LINE_GROUP_TO_INTERVALS_HPP
 #define LINE_GROUP_TO_INTERVALS_HPP
 
-#include "transforms/data_transforms.hpp"
-#include "Entity/EntityTypes.hpp"
 #include "Entity/EntityGroupManager.hpp"
+#include "Entity/EntityTypes.hpp"
+#include "transforms/data_transforms.hpp"
 
 #include <memory>
 #include <string>
@@ -32,7 +32,7 @@ struct LineGroupToIntervalsParameters : public TransformParametersBase {
      * This is required to query which entities belong to the target group.
      * Must be set before execution.
      */
-    EntityGroupManager* group_manager = nullptr;
+    EntityGroupManager * group_manager = nullptr;
 
     /**
      * @brief The GroupId to track across frames
@@ -40,7 +40,7 @@ struct LineGroupToIntervalsParameters : public TransformParametersBase {
      * The transformation will check each TimeFrameIndex for lines that
      * are members of this group.
      */
-    GroupId target_group_id = 0;
+    GroupId target_group_id{0};
 
     /**
      * @brief If true, create intervals where group is PRESENT; if false, where ABSENT
@@ -91,16 +91,16 @@ struct LineGroupToIntervalsParameters : public TransformParametersBase {
  * @return A new DigitalIntervalSeries representing the group presence/absence
  */
 std::shared_ptr<DigitalIntervalSeries> lineGroupToIntervals(
-    std::shared_ptr<LineData> const & line_data,
-    LineGroupToIntervalsParameters const * params);
+        std::shared_ptr<LineData> const & line_data,
+        LineGroupToIntervalsParameters const * params);
 
 /**
  * @brief Overload with progress callback support
  */
 std::shared_ptr<DigitalIntervalSeries> lineGroupToIntervals(
-    std::shared_ptr<LineData> const & line_data,
-    LineGroupToIntervalsParameters const * params,
-    ProgressCallback progressCallback);
+        std::shared_ptr<LineData> const & line_data,
+        LineGroupToIntervalsParameters const * params,
+        const ProgressCallback& progressCallback);
 
 /**
  * @brief Transform operation for converting line group membership to intervals
@@ -128,4 +128,4 @@ public:
                             ProgressCallback progressCallback) override;
 };
 
-#endif // LINE_GROUP_TO_INTERVALS_HPP
+#endif// LINE_GROUP_TO_INTERVALS_HPP

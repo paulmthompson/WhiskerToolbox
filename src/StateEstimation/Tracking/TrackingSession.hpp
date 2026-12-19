@@ -123,7 +123,7 @@ private:
     std::unique_ptr<GroupTracker> group_tracker_;
     std::unique_ptr<AssignmentProblem> assignment_algorithm_;
     double current_time_;
-    GroupId next_new_group_id_;
+    std::uint64_t next_new_group_id_;
 
     /**
      * @brief Create new groups for unassigned observations

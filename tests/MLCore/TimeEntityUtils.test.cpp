@@ -352,7 +352,7 @@ TEST_CASE("timeEntitiesToIntervals - nonexistent group returns nullptr",
     auto dm = makeDM("camera", 100);
 
     // GroupId 999 does not exist
-    auto result = MLCore::timeEntitiesToIntervals(*dm, 999, "camera");
+    auto result = MLCore::timeEntitiesToIntervals(*dm, GroupId{999}, "camera");
     REQUIRE(result == nullptr);
 }
 

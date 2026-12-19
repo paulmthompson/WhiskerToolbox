@@ -69,7 +69,7 @@ std::shared_ptr<LineData> lineProximityGrouping(std::shared_ptr<LineData> line_d
 
 std::shared_ptr<LineData> lineProximityGrouping(std::shared_ptr<LineData> line_data,
                                                LineProximityGroupingParameters const* params,
-                                               ProgressCallback progressCallback);
+                                               const ProgressCallback& progressCallback);
 
 /**
  * @brief Transform operation for grouping lines by proximity

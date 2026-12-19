@@ -19,6 +19,8 @@
  * fresh putative groups without destroying previous labels or predictions.
  */
 
+#include "Entity/EntityTypes.hpp"
+
 #include <armadillo>
 
 #include <cstddef>
@@ -31,9 +33,7 @@ class DataManager;
 class EntityGroupManager;
 class EntityRegistry;
 struct TimeFrameIndex;
-struct EntityId;
 class TimeKey;
-using GroupId = std::uint64_t;
 
 namespace MLCore {
 

@@ -1479,14 +1479,14 @@ TEST_CASE("OutlierDetection with LineLengthExtractor", "[OutlierDetection]") {
     outlier_detector.process(data_source, group_manager, TimeFrameIndex(0), TimeFrameIndex(10), nullptr, {group1});
 
     // 3. --- ASSERTIONS ---
-    GroupId outlier_group_id = 0;
+    GroupId outlier_group_id{0};
     for (auto const & descriptor: group_manager.getAllGroupDescriptors()) {
         if (descriptor.name == "outlier") {
             outlier_group_id = descriptor.id;
             break;
         }
     }
-    REQUIRE(outlier_group_id != 0);
+    REQUIRE(outlier_group_id.isValid());
 
     auto outlier_entities = group_manager.getEntitiesInGroup(outlier_group_id);
 

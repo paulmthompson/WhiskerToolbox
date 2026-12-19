@@ -1,9 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
-#include "Tracking/Tracklet.hpp"
-#include "Tracking/AnchorUtils.hpp"
-#include "TimeFrame/TimeFrame.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "TimeFrame/TimeFrame.hpp"
+#include "Tracking/AnchorUtils.hpp"
+#include "Tracking/Tracklet.hpp"
 
 using namespace StateEstimation;
 
@@ -12,7 +12,7 @@ namespace {
 MetaNode makeMetaNode(std::vector<std::pair<long long, EntityId>> const & frame_entity_pairs) {
     MetaNode mn;
     mn.members.reserve(frame_entity_pairs.size());
-    for (auto const & fe : frame_entity_pairs) {
+    for (auto const & fe: frame_entity_pairs) {
         mn.members.push_back(NodeInfo{TimeFrameIndex(static_cast<int>(fe.first)), fe.second});
     }
     if (!mn.members.empty()) {
@@ -24,7 +24,7 @@ MetaNode makeMetaNode(std::vector<std::pair<long long, EntityId>> const & frame_
     return mn;
 }
 
-}
+}// namespace
 
 TEST_CASE("StateEstimation - MinCostFlowTracker - findAnchorMetaNodeIndices finds correct meta-node indices across nodes", "[MinCostFlowTracker][anchors]") {
     // Build mock meta-nodes across frames with entity labels
@@ -39,7 +39,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - findAnchorMetaNodeIndices find
     // Start anchor at (frame 11, entity 1001) inside meta 0
     // End anchor at (frame 16, entity 3001) inside meta 2
     auto const [start_idx, end_idx] = findAnchorMetaNodeIndices(
-        meta_nodes, TimeFrameIndex(11), static_cast<EntityId>(1001), TimeFrameIndex(16), static_cast<EntityId>(3001));
+            meta_nodes, TimeFrameIndex(11), static_cast<EntityId>(1001), TimeFrameIndex(16), static_cast<EntityId>(3001));
 
     REQUIRE(start_idx == 0);
     REQUIRE(end_idx == 2);
@@ -88,7 +88,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - sliceMetaNodesToSegment trims 
 
     // anchors at 12 and 18
     GroundTruthSegment seg;
-    seg.group_id = static_cast<GroupId>(1);
+    seg.group_id = GroupId{1};
     seg.start_frame = TimeFrameIndex(12);
     seg.start_entity = EntityId(1002);
     seg.end_frame = TimeFrameIndex(18);
@@ -105,12 +105,12 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - sliceMetaNodesToSegment trims 
     // Start meta spans before start anchor, end meta spans after end anchor
     // Interior node lies strictly within segment and should be kept entirely
     std::vector<MetaNode> meta_nodes;
-    meta_nodes.push_back(makeMetaNode({{5, EntityId(1000)}, {6, EntityId(1001)}, {7, EntityId(1002)}, {8, EntityId(1003)}}));      // start meta
-    meta_nodes.push_back(makeMetaNode({{9, EntityId(2000)}, {10, EntityId(2001)}}));                             // interior
-    meta_nodes.push_back(makeMetaNode({{11, EntityId(3000)}, {12, EntityId(3001)}, {13, EntityId(3002)}}));                // end meta
+    meta_nodes.push_back(makeMetaNode({{5, EntityId(1000)}, {6, EntityId(1001)}, {7, EntityId(1002)}, {8, EntityId(1003)}}));// start meta
+    meta_nodes.push_back(makeMetaNode({{9, EntityId(2000)}, {10, EntityId(2001)}}));                                         // interior
+    meta_nodes.push_back(makeMetaNode({{11, EntityId(3000)}, {12, EntityId(3001)}, {13, EntityId(3002)}}));                  // end meta
 
     GroundTruthSegment seg;
-    seg.group_id = static_cast<GroupId>(1);
+    seg.group_id = GroupId{1};
     seg.start_frame = TimeFrameIndex(7);
     seg.start_entity = EntityId(1002);
     seg.end_frame = TimeFrameIndex(12);
@@ -136,14 +136,14 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - sliceMetaNodesToSegment trims 
 TEST_CASE("StateEstimation - MinCostFlowTracker - sliceMetaNodesToSegment excludes crossing nodes without anchors", "[MinCostFlowTracker][slice]") {
     // Build nodes such that one crosses a boundary but does not contain anchors
     std::vector<MetaNode> meta_nodes;
-    meta_nodes.push_back(makeMetaNode({{5, EntityId(1000)}, {6, EntityId(1001)}, {7, EntityId(1002)}}));                  // start meta (anchor at 7)
-    meta_nodes.push_back(makeMetaNode({{8, EntityId(2100)}, {9, EntityId(2101)}, {10, EntityId(2102)}}));                 // interior
-    meta_nodes.push_back(makeMetaNode({{11, EntityId(2200)}, {12, EntityId(2201)}}));                           // interior
-    meta_nodes.push_back(makeMetaNode({{12, EntityId(2300)}, {13, EntityId(2301)}}));                           // crosses end boundary but will not be included
-    meta_nodes.push_back(makeMetaNode({{12, EntityId(3000)}, {13, EntityId(3001)}, {14, EntityId(3002)}}));               // end meta (anchor at 13)
+    meta_nodes.push_back(makeMetaNode({{5, EntityId(1000)}, {6, EntityId(1001)}, {7, EntityId(1002)}}));   // start meta (anchor at 7)
+    meta_nodes.push_back(makeMetaNode({{8, EntityId(2100)}, {9, EntityId(2101)}, {10, EntityId(2102)}}));  // interior
+    meta_nodes.push_back(makeMetaNode({{11, EntityId(2200)}, {12, EntityId(2201)}}));                      // interior
+    meta_nodes.push_back(makeMetaNode({{12, EntityId(2300)}, {13, EntityId(2301)}}));                      // crosses end boundary but will not be included
+    meta_nodes.push_back(makeMetaNode({{12, EntityId(3000)}, {13, EntityId(3001)}, {14, EntityId(3002)}}));// end meta (anchor at 13)
 
     GroundTruthSegment seg;
-    seg.group_id = static_cast<GroupId>(2);
+    seg.group_id = GroupId{2};
     seg.start_frame = TimeFrameIndex(7);
     seg.start_entity = EntityId(1002);
     seg.end_frame = TimeFrameIndex(13);
@@ -192,7 +192,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - sliceMetaNodesToSegment with m
     meta_nodes.push_back(makeMetaNode({{15, EntityId(3100)}, {16, EntityId(3101)}, {17, EntityId(3102)}}));
 
     GroundTruthSegment seg;
-    seg.group_id = static_cast<GroupId>(3);
+    seg.group_id = GroupId{3};
     seg.start_frame = TimeFrameIndex(10);
     seg.start_entity = EntityId(1102);
     seg.end_frame = TimeFrameIndex(16);
@@ -251,11 +251,11 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - anchors on a long spanning nod
 
     // Anchors are on L2 at frames 10 and 16
     GroundTruthSegment seg;
-    seg.group_id = static_cast<GroupId>(4);
+    seg.group_id = GroupId{4};
     seg.start_frame = TimeFrameIndex(10);
-    seg.start_entity = EntityId(9101); // 9100 + (10-9)
+    seg.start_entity = EntityId(9101);// 9100 + (10-9)
     seg.end_frame = TimeFrameIndex(16);
-    seg.end_entity = EntityId(9107);   // 9100 + (16-9)
+    seg.end_entity = EntityId(9107);// 9100 + (16-9)
 
     auto trimmed = sliceMetaNodesToSegment(meta_nodes, seg);
 
@@ -269,12 +269,12 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - anchors on a long spanning nod
 TEST_CASE("StateEstimation - MinCostFlowTracker - fallback path concatenates start and end trimmed nodes", "[MinCostFlowTracker][fallback]") {
     // Create trimmed meta-nodes for a segment where solver would fail; verify fallback concatenation
     std::vector<MetaNode> meta_nodes;
-    meta_nodes.push_back(makeMetaNode({{10, EntityId(1100)}, {11, EntityId(1101)}, {12, EntityId(1102)}})); // start node (anchor at 11)
-    meta_nodes.push_back(makeMetaNode({{12, EntityId(2100)}, {13, EntityId(2101)}}));              // interior
-    meta_nodes.push_back(makeMetaNode({{14, EntityId(3100)}, {15, EntityId(3101)}}));              // end node (anchor at 15)
+    meta_nodes.push_back(makeMetaNode({{10, EntityId(1100)}, {11, EntityId(1101)}, {12, EntityId(1102)}}));// start node (anchor at 11)
+    meta_nodes.push_back(makeMetaNode({{12, EntityId(2100)}, {13, EntityId(2101)}}));                      // interior
+    meta_nodes.push_back(makeMetaNode({{14, EntityId(3100)}, {15, EntityId(3101)}}));                      // end node (anchor at 15)
 
     GroundTruthSegment seg;
-    seg.group_id = static_cast<GroupId>(5);
+    seg.group_id = GroupId{5};
     seg.start_frame = TimeFrameIndex(11);
     seg.start_entity = EntityId(1101);
     seg.end_frame = TimeFrameIndex(15);
@@ -306,7 +306,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - fallback across consecutive se
     // Start node for segment 1: many frames up to 99 with unique entity ids; ensures frame 99 is present
     {
         std::vector<std::pair<long long, EntityId>> fe;
-        for (long long f = 1; f <= 99; ++f) fe.push_back({f, EntityId(100 + f)}); // eid = 100+f; frame 99 -> eid 199
+        for (long long f = 1; f <= 99; ++f) fe.push_back({f, EntityId(100 + f)});// eid = 100+f; frame 99 -> eid 199
         meta_nodes.push_back(makeMetaNode(fe));
     }
 
@@ -325,7 +325,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - fallback across consecutive se
 
     // Segment 1 anchors
     GroundTruthSegment seg1;
-    seg1.group_id = static_cast<GroupId>(6);
+    seg1.group_id = GroupId{6};
     seg1.start_frame = TimeFrameIndex(1);
     seg1.start_entity = EntityId(101);
     seg1.end_frame = TimeFrameIndex(100);
@@ -333,7 +333,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - fallback across consecutive se
 
     // Segment 2 anchors
     GroundTruthSegment seg2;
-    seg2.group_id = static_cast<GroupId>(6);
+    seg2.group_id = GroupId{6};
     seg2.start_frame = TimeFrameIndex(100);
     seg2.start_entity = EntityId(20100);
     seg2.end_frame = TimeFrameIndex(200);
@@ -367,14 +367,15 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - fallback across consecutive se
 
     // Expect that frame 100 is present exactly once and frame 200 is present
     int count100 = 0;
-    for (auto const & n : combined) if (n.frame == TimeFrameIndex(100)) ++count100;
+    for (auto const & n: combined)
+        if (n.frame == TimeFrameIndex(100)) ++count100;
     REQUIRE(count100 == 1);
     REQUIRE(combined.back().frame == TimeFrameIndex(200));
 
     // Specifically ensure frame 99 is present with the expected entity id from the spliced start node
     bool found99 = false;
     EntityId eid99 = EntityId(0);
-    for (auto const & n : fb1) {
+    for (auto const & n: fb1) {
         if (n.frame == TimeFrameIndex(99)) {
             found99 = true;
             eid99 = n.entity_id;
@@ -403,16 +404,16 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - overlapping long tracklets wit
     }
 
     GroundTruthSegment seg1;
-    seg1.group_id = static_cast<GroupId>(7);
+    seg1.group_id = GroupId{7};
     seg1.start_frame = TimeFrameIndex(1);
     seg1.start_entity = EntityId(10001);
     seg1.end_frame = TimeFrameIndex(100);
-    seg1.end_entity = EntityId(10100); // from node A
+    seg1.end_entity = EntityId(10100);// from node A
 
     GroundTruthSegment seg2;
-    seg2.group_id = static_cast<GroupId>(7);
+    seg2.group_id = GroupId{7};
     seg2.start_frame = TimeFrameIndex(100);
-    seg2.start_entity = EntityId(10100); // from node A
+    seg2.start_entity = EntityId(10100);// from node A
     seg2.end_frame = TimeFrameIndex(200);
     seg2.end_entity = EntityId(20200);
 
@@ -443,7 +444,8 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - overlapping long tracklets wit
     // Verify coverage: frames 1..200 present; 1..99 from A, 100..200 from B
     // Check a few representative frames
     auto find_entity = [&](int frame) -> std::optional<EntityId> {
-        for (auto const & n : combined) if (n.frame == TimeFrameIndex(frame)) return n.entity_id;
+        for (auto const & n: combined)
+            if (n.frame == TimeFrameIndex(frame)) return n.entity_id;
         return std::nullopt;
     };
 
@@ -457,7 +459,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - overlapping long tracklets wit
     REQUIRE(find_entity(1).value() == EntityId(10001));
     REQUIRE(find_entity(99).value() == EntityId(10099));
     REQUIRE(find_entity(100).value() == EntityId(10100));
-    REQUIRE(find_entity(150).value() == EntityId(10150)); 
+    REQUIRE(find_entity(150).value() == EntityId(10150));
     REQUIRE(find_entity(180).value() == EntityId(20180));
     REQUIRE(find_entity(200).value() == EntityId(20200));
 }

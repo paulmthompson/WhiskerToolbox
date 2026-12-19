@@ -610,7 +610,7 @@ TEST_CASE("LabelAssembler: getClassNamesFromGroups fallback for missing groups",
     EntityGroupManager groups;
 
     auto g1 = groups.createGroup("Existing");
-    GroupId const nonexistent_id = 9999;
+    GroupId const nonexistent_id{9999};
 
     auto names = MLCore::getClassNamesFromGroups(groups, {g1, nonexistent_id});
 
@@ -938,8 +938,8 @@ TEST_CASE("LabelAssembler: RowType::EntityId labels Gotcha 8 ContainerEntity spi
     ConditionFactorId const region_factor = groups.createConditionFactor("Region");
     GroupId const g_s1 = groups.createFactorLevelGroup(region_factor, "S1");
     GroupId const g_m1 = groups.createFactorLevelGroup(region_factor, "M1");
-    REQUIRE(g_s1 != 0U);
-    REQUIRE(g_m1 != 0U);
+    REQUIRE(g_s1.isValid());
+    REQUIRE(g_m1.isValid());
 
     groups.addEntityToGroup(g_s1, u_s1_a);
     groups.addEntityToGroup(g_s1, u_s1_b);

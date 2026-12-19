@@ -41,28 +41,31 @@ graph TB
 Located in `Entity/EntityId.hpp` and `Entity/EntityTypes.hpp`, defines the fundamental types:
 
 -   **`EntityId`**: Strongly-typed 64-bit session identifier (`0` = null / unregistered sentinel; `isValid()` checks `id != 0`)
+-   **`GroupId`**: Strongly-typed 64-bit group identifier (`0` = null / unassigned sentinel; `isValid()`, `operator==`, `operator<=>`, `operator<<`, `std::hash<GroupId>`) preventing accidental conversion or argument swaps with `EntityId` or `ConditionFactorId`
+-   **`ConditionFactorId`**: Strongly-typed 64-bit experimental Condition Factor identifier (`0` = null / unassigned sentinel; `isValid()`, `operator==`, `operator<=>`, `operator<<`, `std::hash<ConditionFactorId>`)
 -   **`VersionedEntityId`**: Pair `{EntityId id; uint32_t version;}` (`constexpr` ordered and hashable) for provenance DAG edges and staleness-checked handles
 -   **`EntityKind`**: Enumeration of all entity categories:
     -   Discrete data-element kinds (`isDiscreteElementEntityKind(kind) == true`): `PointEntity` (`0`), `LineEntity` (`1`), `EventEntity` (`2`), `IntervalEntity` (`3`), `MaskEntity` (`4`)
     -   Frame-level clock index kind: `TimeEntity` (`5`)
     -   Container & clock kinds (`isContainerLevelEntityKind(kind) == true`): `ContainerEntity` (`6`, for all 8 `DataObject` types) and `TimeFrameEntity` (`7`, for `TimeFrame` clocks)
--   **`entityKindToString(EntityKind)`**: `constexpr` helper returning the canonical enumerator string name via an exhaustive `switch`
--   **`EntityDescriptor`**: Combines `data_key`, `kind`, `time_value`, and `local_index`
--   **`EntityTupleKey`**: Composite key for entity registry lookups
--   **`DataEntry<T>`**: Template wrapper pairing data with `EntityId`
+-   **`entityKindToString(EntityKind)` / `entityKindFromString(std::string_view)`**: `constexpr` helpers converting between enumerators and canonical string names via a single authoritative table
 
 ``` cpp
 #include "Entity/EntityTypes.hpp"
 
-// EntityId requires explicit construction; 0 is the invalid/unregistered sentinel
+// EntityId, GroupId, and ConditionFactorId require explicit construction (0 = invalid sentinel)
 EntityId const id{42};
-bool const valid = id.isValid(); // true
+GroupId const gid{7};
+ConditionFactorId const fid{3};
+bool const valid = id.isValid() && gid.isValid() && fid.isValid(); // true
 
 // VersionedEntityId pairs an EntityId with a 32-bit edit_version
 VersionedEntityId const rev{.id = id, .version = 1U};
 
-// Both EntityId and VersionedEntityId are constexpr-comparable and hashable
+// All strong ID types are constexpr-comparable and hashable
 std::unordered_set<EntityId> entity_set{id};
+std::unordered_set<GroupId> group_set{gid};
+std::unordered_set<ConditionFactorId> factor_set{fid};
 std::unordered_set<VersionedEntityId> versioned_set{rev};
 
 // EntityKind enumeration & classification predicates
@@ -77,7 +80,11 @@ std::string_view const name = entityKindToString(kind);      // "ContainerEntity
 Thread-safe flat-arena registry (`src/Entity/EntityRegistry.hpp`) storing every session `EntityId` directly at `m_slots[id.id]` in a 24-byte `EntitySlot` vector (`static_assert(sizeof(EntitySlot) == 24)`), interning logical string keys once (`DataKeyId`), cataloging `ContainerMeta` entries (including `live_element_count`) for `DataObject`s (`ContainerEntity`) and `TimeFrame`s (`TimeFrameEntity`), and indexing live tuples via a compact open-addressed table (`~8 MB` total RAM for 200,000 entities):
 
 - **Zero-allocation `std::string_view` & `EntityId`-addressed overloads:** `ensureId` and all batch `ensureIds*` methods accept either a `std::string_view` key (interned via heterogeneous transparent hashing) or an `EntityId owner_container_id` (`ContainerEntity` / `TimeFrameEntity`) directly.
-- **Zero-string `getSlot(EntityId)` lookup:** Returns the 24-byte `EntitySlot` by value without materializing an `EntityDescriptor` `std::string`.
+- **Zero-Allocation, Misuse-Resistant Live vs. Historical Lookups (`trivially_copyable`):**
+  - `getSlotIfAlive(EntityId)` (`O(1)`, `0` allocations): returns `std::nullopt` when unknown or tombstoned (`!isAlive`).
+  - `findLiveStorageLocation(EntityId)` (`O(1)`, `0` allocations): returns `std::optional<ClockScopedStorageLocation>` (`{owner_container_id, clock_entity_id, owner_key_id, kind, storage_frame_index, local_index, edit_version}`) **only** for live temporal entities (`Point`, `Line`, `Mask`, `Event`, `Interval`, `TimeEntity`)—returning `std::nullopt` automatically on tombstoned IDs, `ContainerEntity`, and `TimeFrameEntity` so container/clock slots can never masquerade as frame `0`. (External callers resolving physical timestamps use `IPayloadProvider::resolveEntityClockTicks(EntityId)` to receive `ClockTicks` without touching `TimeFrameIndex`.)
+  - `findInternedKeyId(std::string_view)` / `findLiveOwnerKeyId(EntityId)` (`O(1)`, `0` allocations): non-mutating interned `DataKeyId` resolution so hot loops match owner keys via a single 32-bit integer comparison (`keyName(DataKeyId)` allocates a `std::string` only at JSON/diagnostic formatting boundaries).
+  - `getHistorical(EntityId)` (`O(1)`, `0` allocations): explicitly tombstone-inclusive audit query returning `trivially_copyable` `HistoricalEntityRecord` (`bool is_alive`, `DataKeyId current_owner_key_id`, and `std::optional<TimeFrameIndex> storage_frame_index`, `std::nullopt` on containers/clocks), alongside raw `getSlot(EntityId)`.
 - **Authoritative Container/Clock Naming, Key History, & Catalog Observers:** `EntityRegistry` is the single source of truth for container and clock aliases (`renameContainer(id, new_key)` returning `bool` with live collision rejection, `containerName(id)`, `findContainerByKey(key)` / `findTimeFrameByKey(key)`, `historicalContainersForKey(key)` / `historicalTimeFramesForKey(key)`, and narrow `m_containers`-only `liveContainers(filter_type)` / `liveTimeFrames()`). Container/clock catalog mutations notify `catalogObservers()` **outside** `m_mutex` (which `DataManager` forwards to UI observers), while element-level operations never fire catalog observers.
 - **Single-lock batch registration & fresh contiguous `[base_id, base_id + N)` fast path:** `ensureIds()`, `ensureIdsGroupedByTime()`, `ensureIdsAtTime()`, and `ensureSequentialIds()` acquire `m_mutex` **once** per bulk call (`mutexLockCount()` tracks acquisitions via relaxed atomic). Whenever the target container has `live_element_count == 0` (newly created or fully cleared) and input tuples are strictly increasing/unique, `EntityRegistry` resizes `m_slots` once (`[base_id, base_id + N)`) and pre-reserves `m_tuple_buckets` in a single pass with zero per-element hash-lookup probes.
 
@@ -102,9 +109,9 @@ registry.ensureIdsGroupedByTime(mask_container, EntityKind::MaskEntity,
 EntityId const id = registry.ensureId(mask_container, EntityKind::MaskEntity,
                                       TimeFrameIndex{10}, 0); // == batch_ids[0]
 
-// Direct O(1) slot (zero string copy), descriptor, & owner lookup
-auto const slot = registry.getSlot(id);
-auto const desc = registry.get(id);
+// Zero-allocation live vs. historical O(1) lookups
+auto const slot = registry.getSlotIfAlive(id);
+auto const loc = registry.findLiveStorageLocation(id);       // Clock-paired storage location (nullopt on containers/dead)
 EntityId const owner = registry.ownerContainer(id);          // mask_container
 std::uint32_t const ver = registry.editVersion(id);          // 1
 
@@ -116,7 +123,8 @@ auto const live_masks = registry.liveContainers(DM_DataType::Mask); // {mask_con
 // Atomic element ownership + local_index rebind and non-resurrecting tombstoning
 registry.rebindOwnerAndIndex(id, "other_masks", TimeFrameIndex{10}, 2);
 registry.bumpVersion(id);
-registry.markDeleted(id);                                    // isAlive(id) == false; get(id) preserved
+registry.markDeleted(id);                                    // findLiveStorageLocation(id) == nullopt; getHistorical(id) preserved
+auto const hist = registry.getHistorical(id);                // hist->is_alive == false
 
 // Clear all entities, containers, and interned keys (session reset)
 registry.clear();
@@ -657,8 +665,9 @@ auto ids = resolver.resolveToSource("derived", TimeFrameIndex(10));
 ## See Also
 
 -   [ContainerIdentity](ContainerIdentity.qmd) - Intrinsic container/clock identity, weak `EntityRegistry` lifecycle, & detached preview reuse
--   [Entity & Lineage v2 Roadmap](entity_lineage_v2_roadmap.md) - Two-track Relational Container-ECS & Provenance DAG architecture
--   [`ShadowOracle` v2 Roadmap](shadow_oracle_v2_roadmap.md) - Declarative `IdentityContract` buckets, `ParameterSchema` synthesis, & metamorphic lineage testing
+-   [Entity & Lineage v2 Roadmap](entity_lineage_v2_roadmap.md) - Active Track A Phase 3 & Track B Provenance DAG implementation plan
+-   [`ShadowOracle` v2 Roadmap](shadow_oracle_v2_roadmap.md) - Active Phases S3–S5 `ParameterSchema` synthesis & metamorphic lineage testing plan
+-   [Entity & Lineage v2 Completed Diary](entity_lineage_v2_completed.md) - Historical v1 audit, decision rationale, and verification receipts for completed Phases 0–2 & S1–S2
 -   [Entity Invariant Checker](../DataManager/Entity/EntityInvariantChecker.qmd) - `validateEntityInvariants()` & baseline `ShadowOracle` v1 harness
 -   [Transform Pipeline](../transforms/index.qmd) - Data transformation system
 -   [DataManager](../data_manager.qmd) - Central data storage

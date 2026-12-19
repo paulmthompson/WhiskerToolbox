@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 namespace StateEstimation {
 
@@ -85,7 +86,7 @@ TrackingUpdateResult TrackingSession::processObservations(
 
     for (auto group_id: tracked_groups) {
         // Skip groups that already received ground truth updates
-        if (std::find(result.updated_groups.begin(), result.updated_groups.end(), group_id) != result.updated_groups.end()) {
+        if (std::ranges::find(result.updated_groups, group_id) != result.updated_groups.end()) {
             continue;
         }
 
@@ -267,7 +268,7 @@ std::vector<GroupId> TrackingSession::createNewGroups(std::vector<FeatureVector>
 }
 
 GroupId TrackingSession::generateNewGroupId() {
-    return next_new_group_id_++;
+    return GroupId{next_new_group_id_++};
 }
 
 // ========== DataTrackingBridge Implementation ==========
@@ -277,7 +278,7 @@ DataTrackingBridge<DataType>::DataTrackingBridge(
         std::unique_ptr<FeatureExtractor<DataType>> feature_extractor,
         TrackingSessionConfig config)
     : feature_extractor_(std::move(feature_extractor)),
-      tracking_session_(config) {}
+      tracking_session_(std::move(config)) {}
 
 template<typename DataType>
 TrackingUpdateResult DataTrackingBridge<DataType>::processTimeFrame(
