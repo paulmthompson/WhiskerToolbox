@@ -12,9 +12,12 @@
 #include "Entity/LazyEntityIdIndex.hpp"
 #include "TimeFrame/interval_data.hpp"
 
+#include <atomic>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // =============================================================================
@@ -188,11 +191,13 @@ public:
     /**
      * @brief Get index range of intervals overlapping [start, end].
      *
-     * **Disjoint fast path** (`assumeDisjointIntervals() == true`): O(log n) binary search
-     * on sorted starts and ends. Requires pairwise non-overlapping intervals.
+     * **Disjoint fast path** (`assumeDisjointIntervals() && isKnownPairwiseDisjoint()`):
+     * O(log n) binary search on sorted starts and ends with zero extra memory.
      *
-     * **Overlapping fallback** (`assumeDisjointIntervals() == false`): O(n) linear scan;
-     * correct when intervals may overlap.
+     * **Overlapping path**: O(log n) `upper_bound` on `start <= end` + O(log n) `lower_bound`
+     * on lazy thread-safe `_prefix_max_end` (`prefix_max_end[i] = max_{j <= i} end_j`), followed
+     * by a bounded backward trim to locate the exact `[first_overlapping, last_overlapping + 1)`
+     * bounds without touching `[0, first_overlapping)` or `[hi, size())`.
      *
      * @see setAssumeDisjointIntervals()
      * @see ViewDigitalIntervalStorage::getOverlappingRangeImpl()
@@ -231,7 +236,59 @@ public:
 
     [[nodiscard]] LazyEntityIdIndex const & entityIndex() const noexcept { return _entity_index; }
 
+    [[nodiscard]] bool isPrefixMaxEndReady() const noexcept {
+        return _prefix_max_end.ready.load(std::memory_order_acquire);
+    }
+
 private:
+    struct LazyPrefixMaxEndCache {
+        LazyPrefixMaxEndCache() noexcept = default;
+        ~LazyPrefixMaxEndCache() = default;
+
+        // CoW copy resets the lazy cache without reading `other.values`, keeping concurrent
+        // `const` queries + CoW detach cloning lock-free and data-race-free.
+        LazyPrefixMaxEndCache(LazyPrefixMaxEndCache const &) noexcept {}
+
+        LazyPrefixMaxEndCache & operator=(LazyPrefixMaxEndCache const & other) noexcept {
+            if (this != &other) {
+                invalidate();
+                values.clear();
+            }
+            return *this;
+        }
+
+        LazyPrefixMaxEndCache(LazyPrefixMaxEndCache && other) noexcept
+            : ready(other.ready.load(std::memory_order_relaxed)),
+              values(std::move(other.values)) {
+            other.resetEmpty();
+        }
+
+        LazyPrefixMaxEndCache & operator=(LazyPrefixMaxEndCache && other) noexcept {
+            if (this != &other) {
+                ready.store(other.ready.load(std::memory_order_relaxed), std::memory_order_relaxed);
+                values = std::move(other.values);
+                other.resetEmpty();
+            }
+            return *this;
+        }
+
+        void invalidate() noexcept {
+            ready.store(false, std::memory_order_relaxed);
+        }
+
+        void resetEmpty() noexcept {
+            ready.store(false, std::memory_order_relaxed);
+            values.clear();
+        }
+
+        [[nodiscard]] std::span<TimeFrameIndex const> ensureBuilt(
+                std::span<TimeFrameInterval const> intervals) const;
+
+        mutable std::atomic<bool> ready{false};
+        mutable std::mutex build_mutex{};
+        mutable std::vector<TimeFrameIndex> values{};
+    };
+
     void _sortIntervals();
 
     void _sortIntervalsWithEntityIds();
@@ -241,6 +298,7 @@ private:
     std::vector<TimeFrameInterval> _intervals;
     std::vector<EntityId> _entity_ids;
     LazyEntityIdIndex _entity_index;
+    LazyPrefixMaxEndCache _prefix_max_end;
     bool _assume_disjoint_intervals{true};
     bool _known_pairwise_disjoint{true};
 };

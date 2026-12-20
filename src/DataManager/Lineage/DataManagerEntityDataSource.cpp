@@ -17,7 +17,6 @@
 #include <cstddef>
 #include <optional>
 #include <ranges>
-#include <span>
 
 namespace Neuralyzer::Lineage {
 
@@ -134,84 +133,10 @@ template<typename T>
     return {lo, hi};
 }
 
-/**
- * @brief Pure O(log N) stabbing lookup on a Disjoint DigitalIntervalSeries (sorted by start and end).
- */
-[[nodiscard]] std::optional<std::size_t> findDisjointIntervalContaining(
-        DigitalIntervalSeries const & series,
-        TimeFrameIndex time) {
-    std::size_t const n = series.size();
-    if (n == 0) {
-        return std::nullopt;
-    }
-
-    auto const idx_range = std::views::iota(std::size_t{0}, n);
-    auto const hi_it = std::ranges::upper_bound(
-            idx_range, time, {}, [&](std::size_t idx) {
-                return series.getStoredInterval(idx).start;
-            });
-    auto const hi = static_cast<std::size_t>(std::ranges::distance(idx_range.begin(), hi_it));
-    if (hi == 0) {
-        return std::nullopt;
-    }
-
-    std::size_t const cand = hi - 1U;
-    if (series.getStoredInterval(cand).end >= time) {
-        return cand;
-    }
-    return std::nullopt;
-}
-
 }// anonymous namespace
 
 DataManagerEntityDataSource::DataManagerEntityDataSource(DataManager * dm)
     : _dm(dm) {
-}
-
-std::pair<std::size_t, std::size_t> DataManagerEntityDataSource::getOverlappingCandidateBounds(
-        std::string const & data_key,
-        DigitalIntervalSeries const & series,
-        TimeFrameIndex time) const {
-    std::size_t const n = series.size();
-    if (n == 0) {
-        return {0, 0};
-    }
-    if (series.isLazy()) {
-        return {0, n};
-    }
-
-    auto const idx_range = std::views::iota(std::size_t{0}, n);
-    auto const hi_it = std::ranges::upper_bound(
-            idx_range, time, {}, [&](std::size_t idx) {
-                return series.getStoredInterval(idx).start;
-            });
-    auto const hi = static_cast<std::size_t>(std::ranges::distance(idx_range.begin(), hi_it));
-    if (hi == 0) {
-        return {0, 0};
-    }
-
-    std::scoped_lock const lock(_cache_mutex);
-    OverlappingIntervalCache & entry = _overlapping_cache[data_key];
-    if (entry.series_ptr != &series || entry.version != series.version() || entry.size != n) {
-        entry.series_ptr = &series;
-        entry.version = series.version();
-        entry.size = n;
-        entry.prefix_max_end.resize(n, TimeFrameIndex{0});
-        TimeFrameIndex running_max = series.getStoredInterval(0).end;
-        entry.prefix_max_end[0] = running_max;
-        for (std::size_t i = 1; i < n; ++i) {
-            TimeFrameIndex const e = series.getStoredInterval(i).end;
-            if (e > running_max) {
-                running_max = e;
-            }
-            entry.prefix_max_end[i] = running_max;
-        }
-    }
-
-    std::span<TimeFrameIndex const> const prefix_span(entry.prefix_max_end.data(), hi);
-    auto const lo_it = std::ranges::lower_bound(prefix_span, time);
-    auto const lo = static_cast<std::size_t>(std::ranges::distance(prefix_span.begin(), lo_it));
-    return {lo, hi};
 }
 
 std::vector<EntityId> DataManagerEntityDataSource::getEntityIds(
@@ -260,23 +185,15 @@ std::vector<EntityId> DataManagerEntityDataSource::getEntityIds(
 
         case DM_DataType::DigitalInterval:
             if (auto const data = _dm->getData<DigitalIntervalSeries>(data_key)) {
-                if (data->layout() == IntervalLayout::Disjoint && !data->isLazy()) {
-                    if (local_index == 0) {
-                        if (auto const idx = findDisjointIntervalContaining(*data, time)) {
-                            return {data->getStoredEntityId(*idx)};
+                auto const [lo, hi] = data->getStoredOverlappingRange(time, time);
+                std::size_t match_ord = 0;
+                for (std::size_t i = lo; i < hi; ++i) {
+                    TimeFrameInterval const iv = data->getStoredInterval(i);
+                    if (iv.start <= time && time <= iv.end) {
+                        if (match_ord == local_index) {
+                            return {data->getStoredEntityId(i)};
                         }
-                    }
-                } else {
-                    auto const [lo, hi] = getOverlappingCandidateBounds(data_key, *data, time);
-                    std::size_t match_ord = 0;
-                    for (std::size_t i = lo; i < hi; ++i) {
-                        TimeFrameInterval const iv = data->getStoredInterval(i);
-                        if (iv.start <= time && time <= iv.end) {
-                            if (match_ord == local_index) {
-                                return {data->getStoredEntityId(i)};
-                            }
-                            ++match_ord;
-                        }
+                        ++match_ord;
                     }
                 }
             }
@@ -337,13 +254,7 @@ std::vector<EntityId> DataManagerEntityDataSource::getAllEntityIdsAtTime(
 
         case DM_DataType::DigitalInterval:
             if (auto const data = _dm->getData<DigitalIntervalSeries>(data_key)) {
-                if (data->layout() == IntervalLayout::Disjoint && !data->isLazy()) {
-                    if (auto const idx = findDisjointIntervalContaining(*data, time)) {
-                        return {data->getStoredEntityId(*idx)};
-                    }
-                    return {};
-                }
-                auto const [lo, hi] = getOverlappingCandidateBounds(data_key, *data, time);
+                auto const [lo, hi] = data->getStoredOverlappingRange(time, time);
                 std::vector<EntityId> result;
                 for (std::size_t i = lo; i < hi; ++i) {
                     TimeFrameInterval const iv = data->getStoredInterval(i);
@@ -463,10 +374,7 @@ std::size_t DataManagerEntityDataSource::getElementCount(
 
         case DM_DataType::DigitalInterval:
             if (auto const data = _dm->getData<DigitalIntervalSeries>(data_key)) {
-                if (data->layout() == IntervalLayout::Disjoint && !data->isLazy()) {
-                    return findDisjointIntervalContaining(*data, time).has_value() ? 1U : 0U;
-                }
-                auto const [lo, hi] = getOverlappingCandidateBounds(data_key, *data, time);
+                auto const [lo, hi] = data->getStoredOverlappingRange(time, time);
                 std::size_t count = 0;
                 for (std::size_t i = lo; i < hi; ++i) {
                     TimeFrameInterval const iv = data->getStoredInterval(i);

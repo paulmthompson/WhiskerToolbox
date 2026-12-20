@@ -229,6 +229,23 @@ public:
     }
 
     /**
+     * @brief Return the half-open index range `[lo, hi)` of stored intervals overlapping `[start, end]`.
+     *
+     * Operates directly in the series' internal `TimeFrameIndex` space without requiring an
+     * attached `TimeFrame`. Uses $O(\log n)$ binary search on disjoint series (`0` extra memory)
+     * and $O(\log n)$ `prefix_max_end` binary search on overlapping series.
+     *
+     * @note For `IntervalLayout::Overlapping`, `[lo, hi)` is the tight bounding index range
+     *       `[first_overlapping, last_overlapping + 1)`; interior indices `i` in `(lo, hi - 1)`
+     *       may end before @p start if enclosed by an earlier wider interval.
+     */
+    [[nodiscard]] std::pair<size_t, size_t> getStoredOverlappingRange(
+            TimeFrameIndex start,
+            TimeFrameIndex end) const {
+        return _storage.getOverlappingRange(start, end);
+    }
+
+    /**
      * @brief Get the stored EntityId at a flat storage index.
      *
      * @param index Flat index in [0, size())
@@ -803,10 +820,11 @@ private:
 
         std::vector<TimeFrameInterval> result;
 
-        for (size_t i = 0; i < _storage.size(); ++i) {
+        auto const [lo, hi] = _storage.getOverlappingRange(start_time, stop_time);
+        for (size_t i = lo; i < hi; ++i) {
             TimeFrameInterval const interval = _storage.getInterval(i);
 
-            // Skip if not overlapping
+            // Skip interior non-overlapping holes in IntervalLayout::Overlapping
             if (interval.end < start_time || interval.start > stop_time)
                 continue;
 
@@ -896,13 +914,7 @@ private:
      * @return true if any interval contains the time
      */
     [[nodiscard]] bool _hasIntervalAtTime(TimeFrameIndex time) const {
-        for (size_t i = 0; i < _storage.size(); ++i) {
-            TimeFrameInterval const & interval = _storage.getInterval(i);
-            if (interval.start <= time && time <= interval.end) {
-                return true;
-            }
-        }
-        return false;
+        return _storage.hasIntervalAtTime(time);
     }
 };
 

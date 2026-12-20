@@ -10,15 +10,11 @@
 #include "TimeFrame/TimeFrameIndex.hpp"
 
 #include <cstddef>
-#include <cstdint>
-#include <mutex>
 #include <string>
-#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 class DataManager;
-class DigitalIntervalSeries;
 
 namespace Neuralyzer::Lineage {
 
@@ -102,25 +98,7 @@ public:
             TimeFrameIndex time) const override;
 
 private:
-    /**
-     * @brief Version-keyed prefix-max-end cache enabling O(log N + k) stabbing queries
-     *        on IntervalLayout::Overlapping DigitalIntervalSeries without mutating the series.
-     */
-    struct OverlappingIntervalCache {
-        DigitalIntervalSeries const * series_ptr{nullptr};
-        std::uint32_t version{0};
-        std::size_t size{0};
-        std::vector<TimeFrameIndex> prefix_max_end;
-    };
-
-    [[nodiscard]] std::pair<std::size_t, std::size_t> getOverlappingCandidateBounds(
-            std::string const & data_key,
-            DigitalIntervalSeries const & series,
-            TimeFrameIndex time) const;
-
     DataManager * _dm;
-    mutable std::mutex _cache_mutex;
-    mutable std::unordered_map<std::string, OverlappingIntervalCache> _overlapping_cache;
 };
 
 }// namespace Neuralyzer::Lineage

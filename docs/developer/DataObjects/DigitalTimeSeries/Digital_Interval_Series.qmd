@@ -37,17 +37,17 @@ Layout propagates through `materialize()` and `createView()`. Owning storage's d
 - **Tier 1 (`ContiguousBase`):** `0` heap bytes and $O(1)$ subtraction (`id.id - base_id`) after `DataManager` registration (`setEntityIds`).
 - **Tier 2 (`LazyFlatHash`):** $O(1)$ dirty invalidation on out-of-order inserts, coalescing, or middle erasures; materializes an open-addressed flat table on demand if `findByEntityId()` is subsequently called.
 
-## Storage range queries (`getOverlappingRange`)
+## Storage range queries (`getOverlappingRange` & `hasIntervalAtTime`)
 
-All backends return indices `[start_idx, end_idx)` where each interval satisfies `interval.start <= end && interval.end >= start`. **Implementation differs by backend and layout:**
+Owning and view backends return the tight bounding half-open range `[start_idx, end_idx)` (`[first_overlapping, last_overlapping + 1)`):
 
-| Backend | Disjoint fast path | Overlapping fallback | Notes |
+| Backend | Disjoint fast path (`0` extra memory) | Overlapping path (`prefix_max_end`) | Notes |
 |---------|-------------------|----------------------|-------|
-| `OwningDigitalIntervalStorage` | O(log n) binary search when `assumeDisjointIntervals()` is true | O(n) linear scan when false | Hint set from `IntervalLayout` via `_syncStorageDisjointHint()` |
-| `ViewDigitalIntervalStorage` | O(log n) when `source()->assumeDisjointIntervals()` | O(n) via `filterByOverlappingRangeLinear()` | `filterByOverlappingRange()` picks path from source hint |
+| `OwningDigitalIntervalStorage` | $O(\log n)$ binary search on sorted starts & ends when `assumeDisjointIntervals() && isKnownPairwiseDisjoint()` | $O(\log n)$ `upper_bound(starts)` + `lower_bound(prefix_max_end[0..hi))` (+ bounded backward trim for `getOverlappingRange`; pure $O(\log n)$ `lo < hi` for `hasIntervalAtTime` and `containsInterval`) | Thread-safe lazy `_prefix_max_end` (`acquire`/`release` + double-checked mutex; invalidated in $O(1)$ on interval mutation; never allocated on disjoint series) |
+| `ViewDigitalIntervalStorage` | $O(\log n)$ clamp against source bounds | $O(\log n + k_{\text{window}})$ narrowed to `[src_start, src_end)`; stays in $O(1)$ contiguous-range mode (`0` index-vector allocations) whenever `[src_start, src_end)` has zero interior holes | Sparse `EntityId` views scan only the subset `_indices` |
 | `LazyDigitalIntervalStorage` | **Not available** | **Always O(n) linear scan** | See limitation below |
 
-Doxygen `@see` links on each `getOverlappingRangeImpl()` cross-reference the other backends.
+Doxygen `@see` links on each `getOverlappingRangeImpl()` cross-reference the other backends. `DigitalIntervalSeries::getStoredOverlappingRange(start, end)` exposes the index-space `[lo, hi)` bounds directly without requiring an attached `TimeFrame`.
 
 ### Lazy storage limitation
 
@@ -55,6 +55,6 @@ Doxygen `@see` links on each `getOverlappingRangeImpl()` cross-reference the oth
 
 This is acceptable for current use (`createFromView()` + `IntervalLayout::Overlapping` intermediates) where overlaps are possible and range queries are infrequent. If disjoint lazy views become hot paths, add an `assumeDisjointIntervals()` hook to lazy storage mirroring owning storage.
 
-### Why the fast path requires disjoint intervals
+### Why overlapping intervals use `prefix_max_end`
 
-The O(log n) optimization assumes sorted-by-start intervals are also sorted-by-end (true only when intervals are pairwise non-overlapping). With overlaps such as `[0, 100]` and `[50, 60]`, binary search on end times can return incorrect index bounds; the linear fallback avoids that.
+The zero-memory disjoint fast path assumes sorted-by-start intervals are also sorted-by-end (true only when intervals are pairwise non-overlapping). With nested overlaps such as `[0, 100]`, `[10, 20]`, and `[50, 60]`, end times are non-monotonic, **but** `prefix_max_end[i] = max_{j <= i} end_j` *is* monotonically non-decreasing. Binary searching `upper_bound(starts, end)` for `hi` and `lower_bound(prefix_max_end[0..hi), start)` for `lo` finds the exact first overlapping interval `lo` in $O(\log n)$ (`lo == hi` proves zero intervals overlap).

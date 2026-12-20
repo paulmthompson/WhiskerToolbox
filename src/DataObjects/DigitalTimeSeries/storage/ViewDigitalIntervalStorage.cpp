@@ -44,7 +44,7 @@ void ViewDigitalIntervalStorage::filterByOverlappingRange(TimeFrameIndex start, 
         return;
     }
 
-    if (_source->assumeDisjointIntervals()) {
+    if (_source->assumeDisjointIntervals() && _source->isKnownPairwiseDisjoint()) {
         auto const [src_start, src_end] = _source->getOverlappingRange(start, end);
         if (src_start >= src_end) {
             setContiguousRange(0, 0);
@@ -57,17 +57,39 @@ void ViewDigitalIntervalStorage::filterByOverlappingRange(TimeFrameIndex start, 
 }
 
 void ViewDigitalIntervalStorage::filterByOverlappingRangeLinear(TimeFrameIndex start, TimeFrameIndex end) {
+    if (start > end) {
+        setContiguousRange(0, 0);
+        return;
+    }
+
+    auto const [src_start, src_end] = _source->getOverlappingRange(start, end);
+    if (src_start >= src_end) {
+        setContiguousRange(0, 0);
+        return;
+    }
+
+    // Every i < src_end already satisfies interval.start <= end; check for any interior
+    // non-overlapping hole (`interval.end < start`) so hole-free windows stay O(1) contiguous!
+    bool has_hole = false;
+    for (size_t i = src_start + 1U; (i + 1U) < src_end; ++i) {
+        if (_source->getInterval(i).end < start) {
+            has_hole = true;
+            break;
+        }
+    }
+    if (!has_hole) {
+        setContiguousRange(src_start, src_end);
+        return;
+    }
+
     _is_contiguous_range = false;
     _range_start = 0;
     _range_end = 0;
     _indices.clear();
-
-    if (start <= end) {
-        for (size_t i = 0; i < _source->size(); ++i) {
-            TimeFrameInterval const & interval = _source->getInterval(i);
-            if (interval.start <= end && interval.end >= start) {
-                _indices.push_back(i);
-            }
+    _indices.reserve(src_end - src_start);
+    for (size_t i = src_start; i < src_end; ++i) {
+        if (_source->getInterval(i).end >= start) {
+            _indices.push_back(i);
         }
     }
 
@@ -167,13 +189,15 @@ bool ViewDigitalIntervalStorage::hasIntervalAtTimeImpl(TimeFrameIndex time) cons
         if (_range_start == _range_end) {
             return false;
         }
-        if (_source->assumeDisjointIntervals()) {
+        if (_source->assumeDisjointIntervals() && _source->isKnownPairwiseDisjoint()) {
             auto const [s, e] = getOverlappingRangeImpl(time, time);
             return s < e;
         }
-        for (size_t i = _range_start; i < _range_end; ++i) {
-            TimeFrameInterval const & interval = _source->getInterval(i);
-            if (interval.start <= time && time <= interval.end) {
+        auto const [src_start, src_end] = _source->getOverlappingRange(time, time);
+        size_t const lo = std::max(src_start, _range_start);
+        size_t const hi = std::min(src_end, _range_end);
+        for (size_t i = lo; i < hi; ++i) {
+            if (_source->getInterval(i).end >= time) {
                 return true;
             }
         }
@@ -192,7 +216,7 @@ std::pair<size_t, size_t> ViewDigitalIntervalStorage::getOverlappingRangeImpl(Ti
     }
 
     if (_is_contiguous_range) {
-        if (_source->assumeDisjointIntervals()) {
+        if (_source->assumeDisjointIntervals() && _source->isKnownPairwiseDisjoint()) {
             auto const [src_start, src_end] = _source->getOverlappingRange(start, end);
             size_t const clamped_start = std::clamp(src_start, _range_start, _range_end);
             size_t const clamped_end = std::clamp(src_end, _range_start, _range_end);
@@ -202,21 +226,22 @@ std::pair<size_t, size_t> ViewDigitalIntervalStorage::getOverlappingRangeImpl(Ti
             return {clamped_start - _range_start, clamped_end - _range_start};
         }
 
-        size_t const len = _range_end - _range_start;
-        size_t start_idx = len;
-        size_t end_idx = 0;
-        for (size_t i = _range_start; i < _range_end; ++i) {
-            TimeFrameInterval const & interval = _source->getInterval(i);
-            if (interval.start <= end && interval.end >= start) {
-                size_t const local_i = i - _range_start;
-                start_idx = std::min(start_idx, local_i);
-                end_idx = std::max(end_idx, local_i + 1);
-            }
+        auto const [src_start, src_end] = _source->getOverlappingRange(start, end);
+        size_t lo = std::max(src_start, _range_start);
+        size_t hi = std::min(src_end, _range_end);
+        while (lo < hi && _source->getInterval(lo).end < start) {
+            ++lo;
         }
-        return start_idx <= end_idx ? std::pair{start_idx, end_idx} : std::pair<size_t, size_t>{0, 0};
+        while (hi > lo && _source->getInterval(hi - 1U).end < start) {
+            --hi;
+        }
+        if (lo >= hi) {
+            return {0, 0};
+        }
+        return {lo - _range_start, hi - _range_start};
     }
 
-    if (!_source->assumeDisjointIntervals()) {
+    if (!_source->assumeDisjointIntervals() || !_source->isKnownPairwiseDisjoint()) {
         size_t start_idx = _indices.size();
         size_t end_idx = 0;
         for (size_t i = 0; i < _indices.size(); ++i) {

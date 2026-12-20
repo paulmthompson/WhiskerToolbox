@@ -50,6 +50,7 @@ bool OwningDigitalIntervalStorage::addInterval(TimeFrameInterval const & interva
     _intervals.insert(it, interval);
     _entity_ids.insert(_entity_ids.begin() + static_cast<std::ptrdiff_t>(idx), entity_id);
     _entity_index.onInsertAt(idx, entity_id, _entity_ids.size());
+    _prefix_max_end.invalidate();
 
     if (_known_pairwise_disjoint) {
         if (interval.start > interval.end ||
@@ -109,6 +110,7 @@ size_t OwningDigitalIntervalStorage::removeByEntityIds(std::unordered_set<Entity
     _intervals.erase(_intervals.begin() + erase_from, _intervals.end());
     _entity_ids.erase(_entity_ids.begin() + erase_from, _entity_ids.end());
     _entity_index.rebuildMetadataFromSpan(_entity_ids);
+    _prefix_max_end.invalidate();
     if (_intervals.size() <= 1U) {
         _recomputeKnownPairwiseDisjoint();
     }
@@ -144,6 +146,7 @@ size_t OwningDigitalIntervalStorage::removeBySortedIndices(std::span<size_t cons
     _intervals.erase(_intervals.begin() + erase_from, _intervals.end());
     _entity_ids.erase(_entity_ids.begin() + erase_from, _entity_ids.end());
     _entity_index.rebuildMetadataFromSpan(_entity_ids);
+    _prefix_max_end.invalidate();
     if (_intervals.size() <= 1U) {
         _recomputeKnownPairwiseDisjoint();
     }
@@ -154,6 +157,7 @@ void OwningDigitalIntervalStorage::clear() {
     _intervals.clear();
     _entity_ids.clear();
     _entity_index.resetEmpty();
+    _prefix_max_end.resetEmpty();
     _known_pairwise_disjoint = true;
 }
 
@@ -193,6 +197,7 @@ void OwningDigitalIntervalStorage::setInterval(size_t idx, TimeFrameInterval int
         throw std::out_of_range("Index out of range");
     }
     _intervals[idx] = interval;
+    _prefix_max_end.invalidate();
     if (_known_pairwise_disjoint) {
         if (interval.start > interval.end ||
             (idx > 0U && _intervals[idx - 1U].end >= interval.start) ||
@@ -213,6 +218,7 @@ void OwningDigitalIntervalStorage::removeAt(size_t idx) {
     _intervals.erase(_intervals.begin() + static_cast<std::ptrdiff_t>(idx));
     _entity_ids.erase(_entity_ids.begin() + static_cast<std::ptrdiff_t>(idx));
     _entity_index.onEraseAt(idx, _entity_ids);
+    _prefix_max_end.invalidate();
     if (_intervals.size() <= 1U) {
         _recomputeKnownPairwiseDisjoint();
     }
@@ -224,10 +230,11 @@ void OwningDigitalIntervalStorage::removeAt(size_t idx) {
 void OwningDigitalIntervalStorage::sort() {
     _sortIntervalsWithEntityIds();
     _entity_index.rebuildMetadataFromSpan(_entity_ids);
+    _prefix_max_end.invalidate();
 }
 
 bool OwningDigitalIntervalStorage::containsInterval(TimeFrameInterval const & target) const {
-    if (_intervals.empty()) {
+    if (_intervals.empty() || target.start > target.end) {
         return false;
     }
 
@@ -241,12 +248,12 @@ bool OwningDigitalIntervalStorage::containsInterval(TimeFrameInterval const & ta
         return std::prev(it)->end >= target.end;
     }
 
-    for (auto check = _intervals.begin(); check != it; ++check) {
-        if (check->end >= target.end) {
-            return true;
-        }
-    }
-    return false;
+    auto const hi = static_cast<size_t>(std::distance(_intervals.begin(), it));
+    auto const prefix_all = _prefix_max_end.ensureBuilt(_intervals);
+    std::span<TimeFrameIndex const> const prefix_hi(prefix_all.data(), hi);
+    auto const lo_it = std::ranges::lower_bound(prefix_hi, target.end);
+    auto const lo = static_cast<size_t>(std::distance(prefix_hi.begin(), lo_it));
+    return lo < hi;
 }
 
 std::pair<size_t, size_t> OwningDigitalIntervalStorage::getDisjointMergeCandidateRange(
@@ -289,20 +296,27 @@ std::optional<size_t> OwningDigitalIntervalStorage::findByEntityIdImpl(EntityId 
 }
 
 bool OwningDigitalIntervalStorage::hasIntervalAtTimeImpl(TimeFrameIndex time) const {
-    // Binary search to find intervals that might contain this time
-    // An interval contains time if interval.start <= time <= interval.end
-
-    // Find first interval where start > time (all previous could contain time)
-    auto it = std::ranges::upper_bound(_intervals, time, {},
-                                       [](TimeFrameInterval const & i) { return i.start; });
-
-    // Check intervals from beginning up to it
-    for (auto check = _intervals.begin(); check != it; ++check) {
-        if (check->end >= time) {
-            return true;
-        }
+    if (_intervals.empty()) {
+        return false;
     }
-    return false;
+
+    // First interval where start > time (all previous satisfy start <= time)
+    auto const it_hi = std::ranges::upper_bound(
+            _intervals, time, {}, [](TimeFrameInterval const & i) { return i.start; });
+    if (it_hi == _intervals.begin()) {
+        return false;
+    }
+
+    if (_known_pairwise_disjoint) {
+        return std::prev(it_hi)->end >= time;
+    }
+
+    auto const hi = static_cast<size_t>(std::distance(_intervals.begin(), it_hi));
+    auto const prefix_all = _prefix_max_end.ensureBuilt(_intervals);
+    std::span<TimeFrameIndex const> const prefix_hi(prefix_all.data(), hi);
+    auto const it_lo = std::ranges::lower_bound(prefix_hi, time);
+    auto const lo = static_cast<size_t>(std::distance(prefix_hi.begin(), it_lo));
+    return lo < hi;
 }
 
 std::pair<size_t, size_t> OwningDigitalIntervalStorage::getOverlappingRangeImpl(TimeFrameIndex start, TimeFrameIndex end) const {
@@ -310,41 +324,40 @@ std::pair<size_t, size_t> OwningDigitalIntervalStorage::getOverlappingRangeImpl(
         return {0, 0};
     }
 
-    if (!_assume_disjoint_intervals) {
-        size_t start_idx = _intervals.size();
-        size_t end_idx = 0;
-        for (size_t i = 0; i < _intervals.size(); ++i) {
-            TimeFrameInterval const & interval = _intervals[i];
-            if (interval.start <= end && interval.end >= start) {
-                start_idx = std::min(start_idx, i);
-                end_idx = std::max(end_idx, i + 1);
-            }
-        }
-        return start_idx <= end_idx ? std::pair{start_idx, end_idx} : std::pair<size_t, size_t>{0, 0};
+    // 1. Find STOP index (Upper Bound on Start Time): first interval with interval.start > end
+    auto const it_end = std::ranges::upper_bound(
+            _intervals, end, {}, [](TimeFrameInterval const & i) { return i.start; });
+    if (it_end == _intervals.begin()) {
+        return {0, 0};
     }
 
-    // An interval overlaps [start, end] if interval.start <= end && interval.end >= start
-    //
-    // Key insight: Since intervals are disjoint (merged on insertion) and sorted by start,
-    // they are ALSO sorted by end. This enables O(log n) binary search for both bounds.
+    if (_assume_disjoint_intervals && _known_pairwise_disjoint) {
+        // Disjoint intervals sorted by start are also sorted by end -> O(log n), 0 extra memory
+        auto const it_start = std::ranges::lower_bound(
+                _intervals.begin(), it_end, start, {}, [](TimeFrameInterval const & i) { return i.end; });
+        return {static_cast<size_t>(std::distance(_intervals.begin(), it_start)),
+                static_cast<size_t>(std::distance(_intervals.begin(), it_end))};
+    }
 
-    // 1. Find the STOP index (Upper Bound on Start Time)
-    // We want the first interval that starts strictly AFTER our range ends.
-    // Everything before this is a candidate.
-    auto it_end = std::ranges::upper_bound(_intervals, end, {},
-                                           [](TimeFrameInterval const & i) { return i.start; });
+    // Overlapping path: prefix_max_end[i] = max_{j <= i} _intervals[j].end is monotonically
+    // non-decreasing, so lower_bound(prefix_max_end[0..hi), start) locates the exact first
+    // overlapping index `lo` in O(log n)!
+    auto const hi = static_cast<size_t>(std::distance(_intervals.begin(), it_end));
+    auto const prefix_all = _prefix_max_end.ensureBuilt(_intervals);
+    std::span<TimeFrameIndex const> const prefix_hi(prefix_all.data(), hi);
+    auto const it_lo = std::ranges::lower_bound(prefix_hi, start);
+    auto const lo = static_cast<size_t>(std::distance(prefix_hi.begin(), it_lo));
+    if (lo >= hi) {
+        return {0, 0};
+    }
+    assert(_intervals[lo].start <= end && _intervals[lo].end >= start &&
+           "OwningDigitalIntervalStorage::getOverlappingRangeImpl: prefix_max_end lower_bound must overlap");
 
-    // 2. Find the START index (Lower Bound on End Time)
-    // We want the first interval that ends at or after our range starts.
-    // Since disjoint intervals sorted by start are also sorted by end,
-    // we can binary search this!
-    auto it_start = std::ranges::lower_bound(_intervals.begin(), it_end, start, {},
-                                             [](TimeFrameInterval const & i) { return i.end; });
-
-    auto const start_idx = static_cast<size_t>(std::distance(_intervals.begin(), it_start));
-    auto const end_idx = static_cast<size_t>(std::distance(_intervals.begin(), it_end));
-
-    return {start_idx, end_idx};
+    size_t last = hi - 1U;
+    while (last > lo && _intervals[last].end < start) {
+        --last;
+    }
+    return {lo, last + 1U};
 }
 
 std::pair<size_t, size_t> OwningDigitalIntervalStorage::getContainedRangeImpl(TimeFrameIndex start, TimeFrameIndex end) const {
@@ -418,4 +431,27 @@ void OwningDigitalIntervalStorage::_recomputeKnownPairwiseDisjoint() noexcept {
             return;
         }
     }
+}
+
+std::span<TimeFrameIndex const> OwningDigitalIntervalStorage::LazyPrefixMaxEndCache::ensureBuilt(
+        std::span<TimeFrameInterval const> intervals) const {
+    if (!ready.load(std::memory_order_acquire)) {
+        std::scoped_lock const lock(build_mutex);
+        if (!ready.load(std::memory_order_relaxed)) {
+            values.clear();
+            values.reserve(intervals.size());
+            if (!intervals.empty()) {
+                TimeFrameIndex running_max = intervals[0].end;
+                values.push_back(running_max);
+                for (size_t i = 1U; i < intervals.size(); ++i) {
+                    if (intervals[i].end > running_max) {
+                        running_max = intervals[i].end;
+                    }
+                    values.push_back(running_max);
+                }
+            }
+            ready.store(true, std::memory_order_release);
+        }
+    }
+    return values;
 }

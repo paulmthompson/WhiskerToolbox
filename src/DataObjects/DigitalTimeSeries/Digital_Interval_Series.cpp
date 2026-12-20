@@ -866,7 +866,9 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createView(
         auto shared_owning = parent_view->source();
         ViewDigitalIntervalStorage view{shared_owning};
 
-        if (parent_view->isContiguousRange() && shared_owning->assumeDisjointIntervals()) {
+        if (parent_view->isContiguousRange() &&
+            shared_owning->assumeDisjointIntervals() &&
+            shared_owning->isKnownPairwiseDisjoint()) {
             if (start > end) {
                 view.setContiguousRange(0, 0);
             } else {
@@ -880,21 +882,47 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createView(
                 }
             }
         } else if (parent_view->isContiguousRange()) {
-            std::vector<size_t> filtered_indices;
-            if (start <= end) {
-                for (size_t i = parent_view->rangeStart(); i < parent_view->rangeEnd(); ++i) {
-                    TimeFrameInterval const & interval = shared_owning->getInterval(i);
-                    if (interval.start <= end && interval.end >= start) {
-                        filtered_indices.push_back(i);
+            if (start > end) {
+                view.setContiguousRange(0, 0);
+            } else {
+                auto const [src_start, src_end] = shared_owning->getOverlappingRange(start, end);
+                size_t lo = std::clamp(src_start, parent_view->rangeStart(), parent_view->rangeEnd());
+                size_t hi = std::clamp(src_end, parent_view->rangeStart(), parent_view->rangeEnd());
+                while (lo < hi && shared_owning->getInterval(lo).end < start) {
+                    ++lo;
+                }
+                while (hi > lo && shared_owning->getInterval(hi - 1U).end < start) {
+                    --hi;
+                }
+                if (lo >= hi) {
+                    view.setContiguousRange(0, 0);
+                } else {
+                    bool has_hole = false;
+                    for (size_t i = lo + 1U; (i + 1U) < hi; ++i) {
+                        if (shared_owning->getInterval(i).end < start) {
+                            has_hole = true;
+                            break;
+                        }
+                    }
+                    if (!has_hole) {
+                        view.setContiguousRange(lo, hi);
+                    } else {
+                        std::vector<size_t> filtered_indices;
+                        filtered_indices.reserve(hi - lo);
+                        for (size_t i = lo; i < hi; ++i) {
+                            if (shared_owning->getInterval(i).end >= start) {
+                                filtered_indices.push_back(i);
+                            }
+                        }
+                        view.setIndices(std::move(filtered_indices));
                     }
                 }
             }
-            view.setIndices(std::move(filtered_indices));
         } else {
             std::vector<size_t> filtered_indices;
             if (start <= end) {
                 auto const & parent_indices = parent_view->indices();
-                if (shared_owning->assumeDisjointIntervals()) {
+                if (shared_owning->assumeDisjointIntervals() && shared_owning->isKnownPairwiseDisjoint()) {
                     auto const [local_start, local_end] = parent_view->getOverlappingRange(start, end);
                     filtered_indices.reserve(local_end - local_start);
                     for (size_t i = local_start; i < local_end; ++i) {

@@ -20,7 +20,11 @@
 #include "TimeFrame/TimeFrame.hpp"
 #include "fixtures/UniformIntervalTestTimeFrame.hpp"
 
+#include <atomic>
+#include <chrono>
+#include <latch>
 #include <ranges>
+#include <thread>
 #include <unordered_set>
 #include <vector>
 
@@ -1581,5 +1585,149 @@ TEST_CASE("DigitalIntervalSeries Step 3.1c LazyEntityIdIndex tiers, direct bulk 
         CHECK(series->findStartTimeByEntityId(eid1) == TimeFrameIndex{40});
         CHECK(series->findStoredIntervalByEntityId(eid1) ==
               TimeFrameInterval{TimeFrameIndex{40}, TimeFrameIndex{55}});
+    }
+}
+
+TEST_CASE("DigitalIntervalSeries Step 3.1d prefix_max_end overlapping queries, interior holes, and 100k latency",
+          "[DigitalIntervalStorage][DigitalIntervalSeries][prefix_max_end]") {
+    SECTION("Disjoint storage never materializes prefix_max_end") {
+        OwningDigitalIntervalStorage disjoint({TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}},
+                                               TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}},
+                                               TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}}});
+        CHECK_FALSE(disjoint.isPrefixMaxEndReady());
+        CHECK(disjoint.hasIntervalAtTime(TimeFrameIndex{35}));
+        CHECK_FALSE(disjoint.hasIntervalAtTime(TimeFrameIndex{25}));
+        CHECK(disjoint.getOverlappingRange(TimeFrameIndex{15}, TimeFrameIndex{55}) ==
+              std::pair<size_t, size_t>{0U, 3U});
+        CHECK_FALSE(disjoint.isPrefixMaxEndReady());
+    }
+
+    SECTION("Interior holes, backward bounds trim, and hole-free contiguous overlapping views") {
+        auto tf = makeTestTimeFrame(200);
+        // [0, 100] encloses shorter [10, 20] (hole for [50, 60]!) and [50, 60], plus trailing [120, 140]
+        auto with_hole = DigitalIntervalSeries::createOverlapping(
+                {TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{100}},
+                 TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}},
+                 TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}},
+                 TimeFrameInterval{TimeFrameIndex{120}, TimeFrameIndex{140}}},
+                tf);
+
+        CHECK(with_hole->hasIntervalAtTime(TimeFrameIndex{35}, *tf));// Covered only by [0, 100] after [10, 20]
+        CHECK_FALSE(with_hole->hasIntervalAtTime(TimeFrameIndex{110}, *tf));
+        CHECK(with_hole->getStoredOverlappingRange(TimeFrameIndex{50}, TimeFrameIndex{60}) ==
+              std::pair<size_t, size_t>{0U, 3U});
+        CHECK(with_hole->getStoredOverlappingRange(TimeFrameIndex{62}, TimeFrameIndex{65}) ==
+              std::pair<size_t, size_t>{0U, 1U});
+
+        // View over [50, 60] drops interior hole [10, 20], keeping [0, 100] and [50, 60]
+        auto const shared_with_hole = std::const_pointer_cast<DigitalIntervalSeries const>(with_hole);
+        auto hole_view = DigitalIntervalSeries::createView(shared_with_hole, TimeFrameIndex{50}, TimeFrameIndex{60});
+        REQUIRE(hole_view->size() == 2U);
+        CHECK(hole_view->getStoredInterval(0) == TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{100}});
+        CHECK(hole_view->getStoredInterval(1) == TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
+
+        // Sliding fixed-duration overlapping windows have zero interior holes -> stay O(1) contiguous!
+        auto sliding = DigitalIntervalSeries::createOverlapping(
+                {TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{20}},
+                 TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{30}},
+                 TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{40}},
+                 TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{50}}},
+                tf);
+        auto const shared_sliding = std::const_pointer_cast<DigitalIntervalSeries const>(sliding);
+        auto contig_view = DigitalIntervalSeries::createView(shared_sliding, TimeFrameIndex{15}, TimeFrameIndex{25});
+        REQUIRE(contig_view->size() == 3U);
+        CHECK(contig_view->getStorageCache().isValid());
+        CHECK(contig_view->hasIntervalAtTime(TimeFrameIndex{35}, *tf));
+        CHECK_FALSE(contig_view->hasIntervalAtTime(TimeFrameIndex{45}, *tf));
+
+        // View-of-a-view over contiguous overlapping view stays contiguous when hole-free
+        auto const shared_contig_view = std::const_pointer_cast<DigitalIntervalSeries const>(contig_view);
+        auto nested_contig = DigitalIntervalSeries::createView(shared_contig_view, TimeFrameIndex{22}, TimeFrameIndex{25});
+        REQUIRE(nested_contig->size() == 2U);
+        CHECK(nested_contig->getStorageCache().isValid());
+        CHECK(nested_contig->getStoredInterval(0) == TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{30}});
+        CHECK(nested_contig->getStoredInterval(1) == TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{40}});
+    }
+
+    SECTION("Mutation invalidation and 8-thread concurrent const-reader + CoW copy safety") {
+        OwningDigitalIntervalStorage owning({TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{80}},
+                                             TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}},
+                                             TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}}});
+        owning.setAssumeDisjointIntervals(false);
+        REQUIRE_FALSE(owning.isPrefixMaxEndReady());
+        CHECK(owning.hasIntervalAtTime(TimeFrameIndex{75}));
+        REQUIRE(owning.isPrefixMaxEndReady());
+
+        owning.addInterval(TimeFrameInterval{TimeFrameIndex{90}, TimeFrameIndex{110}}, EntityId{0});
+        CHECK_FALSE(owning.isPrefixMaxEndReady());
+
+        OwningDigitalIntervalStorage const & const_ref = owning;
+        constexpr std::size_t kThreads = 8U;
+        std::latch start_gate(static_cast<std::ptrdiff_t>(kThreads));
+        std::atomic<std::size_t> errors{0U};
+        std::vector<std::thread> workers;
+        workers.reserve(kThreads);
+        for (std::size_t t = 0; t < kThreads; ++t) {
+            workers.emplace_back([&, t]() {
+                start_gate.arrive_and_wait();
+                if ((t % 3U) == 0U) {
+                    OwningDigitalIntervalStorage clone(const_ref);
+                    if (!clone.hasIntervalAtTime(TimeFrameIndex{75}) ||
+                        !clone.hasIntervalAtTime(TimeFrameIndex{100})) {
+                        errors.fetch_add(1U, std::memory_order_relaxed);
+                    }
+                    clone.clear();
+                } else {
+                    if (!const_ref.hasIntervalAtTime(TimeFrameIndex{75}) ||
+                        const_ref.hasIntervalAtTime(TimeFrameIndex{85}) ||
+                        const_ref.getOverlappingRange(TimeFrameIndex{95}, TimeFrameIndex{105}) !=
+                                std::pair<size_t, size_t>{3U, 4U}) {
+                        errors.fetch_add(1U, std::memory_order_relaxed);
+                    }
+                }
+            });
+        }
+        for (auto & w: workers) {
+            w.join();
+        }
+        CHECK(errors.load() == 0U);
+        CHECK(const_ref.isPrefixMaxEndReady());
+    }
+
+    SECTION("100k overlapping intervals O(log N) stabbing and window latency gate") {
+        constexpr std::size_t kCount = 100000U;
+        std::vector<TimeFrameInterval> ivs;
+        ivs.reserve(kCount);
+        for (std::size_t i = 0; i < kCount; ++i) {
+            auto const s = static_cast<std::int64_t>(i * 2U);
+            ivs.push_back(TimeFrameInterval{TimeFrameIndex{s}, TimeFrameIndex{s + 9}});
+        }
+        auto series = DigitalIntervalSeries::createOverlapping(
+                std::move(ivs), makeTestTimeFrame(static_cast<int64_t>(kCount * 2U + 32U)));
+        auto const shared_series = std::const_pointer_cast<DigitalIntervalSeries const>(series);
+        TimeFrame const & tf = *series->getTimeFrame();
+
+        // Warm lazy prefix_max_end cache once
+        REQUIRE(series->hasIntervalAtTime(TimeFrameIndex{50}, tf));
+
+        constexpr int kQueries = 1000;
+        auto const t0 = std::chrono::steady_clock::now();
+        std::size_t accum = 0;
+        for (int q = 0; q < kQueries; ++q) {
+            TimeFrameIndex const probe{static_cast<std::int64_t>((q * 397) % 199900)};
+            accum += series->hasIntervalAtTime(probe, tf) ? 1U : 0U;
+            auto const [lo, hi] = series->getStoredOverlappingRange(probe, probe + TimeFrameIndex{5});
+            accum += (hi - lo);
+            auto subview = DigitalIntervalSeries::createView(shared_series, probe, probe + TimeFrameIndex{5});
+            accum += subview->size();
+        }
+        auto const elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                                        std::chrono::steady_clock::now() - t0)
+                                        .count();
+        double const ns_per_op =
+                (static_cast<double>(elapsed_us) * 1000.0) / static_cast<double>(kQueries * 3);
+        INFO("100k overlapping interval query/view latency: " << ns_per_op << " ns/op");
+        CHECK(accum > 0U);
+        CHECK(ns_per_op < 15000.0);
     }
 }
