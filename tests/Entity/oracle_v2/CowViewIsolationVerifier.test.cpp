@@ -27,6 +27,8 @@
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
@@ -144,6 +146,44 @@ TEST_CASE("ShadowOracle v2 [Step S2.2] - FrozenCowViewPool verifies CoW detach a
         std::array<float, 2> const row_b{-123.0f, -456.0f};
         ten_ord->setRow(0U, row_b);
         REQUIRE_FALSE(pool.verifyAllPinnedViews(12U).has_value());
+    }
+
+    SECTION("Pinned PointData, LineData, and MaskData CoW views survive in-place mutation, scaling, and clearAll") {
+        FrozenCowViewPool pool(6U);
+
+        auto pts = dm.getData<PointData>("pts_a");
+        auto lin = dm.getData<LineData>("line_a");
+        auto msk = dm.getData<MaskData>("mask_a");
+        REQUIRE(pts != nullptr);
+        REQUIRE(lin != nullptr);
+        REQUIRE(msk != nullptr);
+
+        pool.pinPointView(PointData::createFullView(pts), "pts_a", "PointData::createFullView", 1U);
+        pool.pinLineView(
+                LineData::createView(lin, TimeFrameIndex{0}, TimeFrameIndex{20}),
+                "line_a",
+                "LineData::createView(range)",
+                2U);
+        pool.pinMaskView(
+                MaskData::withTimeFrame(msk, session.secondary_clock),
+                "mask_a",
+                "MaskData::withTimeFrame",
+                3U);
+        REQUIRE(pool.size() == 3U);
+
+        pts->setImageSize(ImageSize{.width = 16, .height = 16});
+        pts->changeImageSize(ImageSize{.width = 64, .height = 64});
+        pts->clearAll(NotifyObservers::No);
+
+        lin->setImageSize(ImageSize{.width = 16, .height = 16});
+        lin->changeImageSize(ImageSize{.width = 32, .height = 32});
+        lin->clearAll(NotifyObservers::No);
+
+        msk->setImageSize(ImageSize{.width = 16, .height = 16});
+        msk->changeImageSize(ImageSize{.width = 32, .height = 32});
+        msk->clearAll(NotifyObservers::No);
+
+        REQUIRE_FALSE(pool.verifyAllPinnedViews(10U).has_value());
     }
 
     SECTION("Synthetic 1-ULP and +0.0f -> -0.0f shared-buffer leaks immediately trip Law A3 with step diagnostics") {

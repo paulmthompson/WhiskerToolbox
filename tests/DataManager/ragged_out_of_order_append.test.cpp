@@ -12,7 +12,7 @@
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
-#include "RaggedTimeSeries/RaggedStorage.hpp"
+#include "RaggedTimeSeries/storage/RaggedStorage.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "fixtures/RaggedTestTraits.hpp"
 
@@ -152,7 +152,7 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - out-of-order append preserves getAtTime c
 
     SECTION("NeuroSAM workflow: label frame 50 then batch-write frames 1-100") {
         Traits::add(data, TimeFrameIndex(50), Traits::sample1(), NotifyObservers::No);
-        appendBatchFramesAscending<Traits>(data, InclusiveFrameRange{1, 100});
+        appendBatchFramesAscending<Traits>(data, InclusiveFrameRange{.start_frame = 1, .end_frame = 100});
 
         REQUIRE(data.getTotalEntryCount() == 101);
         REQUIRE(std::ranges::distance(data.getAtTime(TimeFrameIndex(50))) == 2);
@@ -172,7 +172,7 @@ TEMPLATE_TEST_CASE(
     TestType data;
 
     Traits::add(data, TimeFrameIndex(50), Traits::sample1(), NotifyObservers::No);
-    appendBatchFramesAscending<Traits>(data, InclusiveFrameRange{1, 100});
+    appendBatchFramesAscending<Traits>(data, InclusiveFrameRange{.start_frame = 1, .end_frame = 100});
 
     for (auto const time: data.getTimesWithData()) {
         std::size_t const range_count = std::ranges::distance(data.getAtTime(time));

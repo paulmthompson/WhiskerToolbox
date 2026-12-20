@@ -345,6 +345,10 @@ target_link_libraries(test_cow_view_safety PRIVATE
         Catch2::Catch2WithMain
         AnalogTimeSeries
         DigitalTimeSeries
+        PointData
+        LineData
+        MaskData
+        RaggedTimeSeries
         TensorData
         Entity
         TimeFrame

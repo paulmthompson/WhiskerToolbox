@@ -1,6 +1,6 @@
 /**
  * @file ragged_storage_test.cpp
- * @brief Unit tests for RaggedStorage CRTP + Variant implementation
+ * @brief Unit tests for RaggedStorage CRTP backends and Copy-on-Write RaggedStorageWrapper
  */
 
 #include <catch2/catch_test_macros.hpp>
@@ -12,8 +12,9 @@
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
-#include "RaggedTimeSeries/RaggedStorage.hpp"
 #include "RaggedTimeSeries/RaggedTimeSeries.hpp"
+#include "RaggedTimeSeries/storage/LazyRaggedStorage.hpp"
+#include "RaggedTimeSeries/storage/RaggedStorage.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <atomic>
@@ -204,74 +205,6 @@ TEST_CASE("ViewRaggedStorage basic operations", "[RaggedStorage]") {
 
         // Data should reference same memory
         CHECK(&view.getData(0) == &source->getData(0));
-    }
-}
-
-TEST_CASE("RaggedStorageVariant operations", "[RaggedStorage]") {
-    SECTION("Default construct is owning") {
-        RaggedStorageVariant<Point2D<float>> const variant;
-
-        CHECK(variant.isOwning());
-        CHECK_FALSE(variant.isView());
-        CHECK(variant.empty());
-    }
-
-    SECTION("Owning variant operations") {
-        OwningRaggedStorage<Point2D<float>> storage;
-        storage.append(TimeFrameIndex{10}, Point2D<float>{1.0f, 2.0f}, EntityId{100});
-        storage.append(TimeFrameIndex{20}, Point2D<float>{3.0f, 4.0f}, EntityId{101});
-
-        RaggedStorageVariant<Point2D<float>> const variant(std::move(storage));
-
-        CHECK(variant.size() == 2);
-        CHECK(variant.getTime(0) == TimeFrameIndex{10});
-        CHECK(variant.getData(0).x == 1.0f);
-        CHECK(variant.getEntityId(1) == EntityId{101});
-
-        auto idx = variant.findByEntityId(EntityId{100});
-        REQUIRE(idx.has_value());
-        if (idx.has_value()) {
-            CHECK(*idx == 0);
-        }
-    }
-
-    SECTION("View variant operations") {
-        auto source = std::make_shared<OwningRaggedStorage<Point2D<float>>>();
-        source->append(TimeFrameIndex{10}, Point2D<float>{1.0f, 2.0f}, EntityId{100});
-        source->append(TimeFrameIndex{20}, Point2D<float>{3.0f, 4.0f}, EntityId{101});
-        source->append(TimeFrameIndex{30}, Point2D<float>{5.0f, 6.0f}, EntityId{102});
-
-        ViewRaggedStorage<Point2D<float>> view(source);
-        view.filterByTimeRange(TimeFrameIndex{10}, TimeFrameIndex{20});
-
-        RaggedStorageVariant<Point2D<float>> const variant(std::move(view));
-
-        CHECK(variant.size() == 2);
-        CHECK(variant.isView());
-        CHECK_FALSE(variant.isOwning());
-
-        // Access through unified interface
-        CHECK(variant.getData(0).x == 1.0f);
-        CHECK(variant.getData(1).x == 3.0f);
-    }
-
-    SECTION("Visit pattern") {
-        OwningRaggedStorage<Point2D<float>> storage;
-        storage.append(TimeFrameIndex{10}, Point2D<float>{1.0f, 2.0f}, EntityId{100});
-        storage.append(TimeFrameIndex{20}, Point2D<float>{3.0f, 4.0f}, EntityId{101});
-
-        RaggedStorageVariant<Point2D<float>> variant(std::move(storage));
-
-        // Sum all x values using visit
-        float const sum = variant.visit([](auto const & s) {
-            float total = 0;
-            for (size_t i = 0; i < s.size(); ++i) {
-                total += s.getData(i).x;
-            }
-            return total;
-        });
-
-        CHECK(sum == 4.0f);
     }
 }
 
@@ -1151,183 +1084,4 @@ TEST_CASE("RaggedTimeSeries::findTimeByEntityId resolves live elements across Po
     m.push_back({4U, 5U});
     EntityId const m0 = masks.addAtTime(TimeFrameIndex{99}, std::move(m), NotifyObservers::No);
     CHECK(masks.findTimeByEntityId(m0) == TimeFrameIndex{99});
-}
-
-// =============================================================================
-// Step 3.2b: Per-Frame Monotonic Generation Stamps (versionAtTime)
-// =============================================================================
-
-TEST_CASE("OwningRaggedStorage versionAtTime preserves untouched frames and prevents clear/reinsert collisions",
-          "[RaggedStorage][versionAtTime]") {
-    OwningRaggedStorage<Point2D<float>> storage;
-
-    CHECK(storage.versionAtTime(TimeFrameIndex{0}) == 0U);
-    CHECK(storage.versionAtTime(TimeFrameIndex{10}) == 0U);
-
-    // Monotonic and same-time appends
-    storage.append(TimeFrameIndex{10}, Point2D<float>{1.0f, 0.0f}, EntityId{1});
-    std::uint32_t const v10_a = storage.versionAtTime(TimeFrameIndex{10});
-    CHECK(v10_a > 0U);
-    CHECK(storage.versionAtTime(TimeFrameIndex{20}) == 0U);
-
-    storage.append(TimeFrameIndex{20}, Point2D<float>{2.0f, 0.0f}, EntityId{2});
-    std::uint32_t const v20_a = storage.versionAtTime(TimeFrameIndex{20});
-    CHECK(v20_a > v10_a);
-    CHECK(storage.versionAtTime(TimeFrameIndex{10}) == v10_a);
-
-    // Out-of-order new frame t=5 and revisiting t=10 (shifts t=20's storage offsets without changing t=20's stamp!)
-    storage.append(TimeFrameIndex{5}, Point2D<float>{0.5f, 0.0f}, EntityId{3});
-    std::uint32_t const v5_a = storage.versionAtTime(TimeFrameIndex{5});
-    CHECK(v5_a > v20_a);
-    CHECK(storage.versionAtTime(TimeFrameIndex{10}) == v10_a);
-    CHECK(storage.versionAtTime(TimeFrameIndex{20}) == v20_a);
-
-    storage.append(TimeFrameIndex{10}, Point2D<float>{1.5f, 0.0f}, EntityId{4});
-    std::uint32_t const v10_b = storage.versionAtTime(TimeFrameIndex{10});
-    CHECK(v10_b > v5_a);
-    CHECK(storage.versionAtTime(TimeFrameIndex{5}) == v5_a);
-    CHECK(storage.versionAtTime(TimeFrameIndex{20}) == v20_a);
-
-    // Partial removal at t=10 via removeByEntityId bumps only t=10
-    REQUIRE(storage.removeByEntityId(EntityId{1}));
-    std::uint32_t const v10_c = storage.versionAtTime(TimeFrameIndex{10});
-    CHECK(v10_c > v10_b);
-    CHECK(storage.versionAtTime(TimeFrameIndex{5}) == v5_a);
-    CHECK(storage.versionAtTime(TimeFrameIndex{20}) == v20_a);
-
-    // Same-batch removeAtTime(10) + append(10) must strictly exceed pre-clear cached stamp v10_c
-    REQUIRE(storage.removeAtTime(TimeFrameIndex{10}) == 1U);
-    CHECK(storage.versionAtTime(TimeFrameIndex{10}) == 0U);
-    CHECK(storage.versionAtTime(TimeFrameIndex{5}) == v5_a);
-    CHECK(storage.versionAtTime(TimeFrameIndex{20}) == v20_a);
-
-    storage.append(TimeFrameIndex{10}, Point2D<float>{9.0f, 0.0f}, EntityId{5});
-    std::uint32_t const v10_recreated = storage.versionAtTime(TimeFrameIndex{10});
-    CHECK(v10_recreated > v10_c);
-    CHECK(storage.versionAtTime(TimeFrameIndex{5}) == v5_a);
-    CHECK(storage.versionAtTime(TimeFrameIndex{20}) == v20_a);
-
-    // Bulk removeByEntityIds across out-of-order blocks:
-    // add second entry at t=20 (id=6), then remove id=3 (empties t=5) and id=2 (partially shrinks t=20), leaving t=10 untouched!
-    storage.append(TimeFrameIndex{20}, Point2D<float>{2.5f, 0.0f}, EntityId{6});
-    std::uint32_t const v20_b = storage.versionAtTime(TimeFrameIndex{20});
-    CHECK(v20_b > v10_recreated);
-    CHECK(storage.versionAtTime(TimeFrameIndex{10}) == v10_recreated);
-
-    std::unordered_set<EntityId> const bulk_drop{EntityId{3}, EntityId{2}};
-    REQUIRE(storage.removeByEntityIds(bulk_drop) == 2U);
-    CHECK(storage.versionAtTime(TimeFrameIndex{5}) == 0U);
-    CHECK(storage.versionAtTime(TimeFrameIndex{10}) == v10_recreated);// Untouched bystander frame!
-    std::uint32_t const v20_c = storage.versionAtTime(TimeFrameIndex{20});
-    CHECK(v20_c > v20_b);// Partially shrunk frame bumped!
-
-    // Full storage.clear() + re-insert at t=20 must also strictly exceed v20_c
-    storage.clear();
-    CHECK(storage.versionAtTime(TimeFrameIndex{20}) == 0U);
-    storage.append(TimeFrameIndex{20}, Point2D<float>{7.0f, 0.0f}, EntityId{7});
-    CHECK(storage.versionAtTime(TimeFrameIndex{20}) > v20_c);
-}
-
-TEST_CASE("RaggedTimeSeries versionAtTime tracks DataModifier, changeImageSize, rebuildAllEntityIds, and views",
-          "[RaggedTimeSeries][versionAtTime]") {
-    EntityRegistry registry;
-    std::vector<int> const clock_ticks{0, 10, 20, 30, 40, 50};
-    auto tf = std::make_shared<TimeFrame>(clock_ticks);
-
-    SECTION("PointData DataModifier, clearAtTime + addAtTime, changeImageSize, and rebuildAllEntityIds") {
-        PointData pts;
-        pts.setTimeFrame(tf);
-        pts.setImageSize(ImageSize{.width = 16, .height = 16});
-        pts.setIdentityContext("ver_pts", &registry);
-
-        EntityId const p1 = pts.addAtTime(TimeFrameIndex{1}, Point2D<float>{2.0f, 4.0f}, NotifyObservers::No);
-        EntityId const p3 = pts.addAtTime(TimeFrameIndex{3}, Point2D<float>{6.0f, 8.0f}, NotifyObservers::No);
-        std::uint32_t const v1_init = pts.versionAtTime(TimeFrameIndex{1});
-        std::uint32_t const v3_init = pts.versionAtTime(TimeFrameIndex{3});
-        CHECK(v1_init > 0U);
-        CHECK(v3_init > v1_init);
-        CHECK(pts.versionAtTime(TimeFrameIndex{2}) == 0U);
-
-        // DataModifier bumps only the modified element's frame on destruction
-        {
-            auto mod = pts.getMutableData(p1, NotifyObservers::No);
-            REQUIRE(mod.has_value());
-            if (mod.has_value()) {
-                (*mod)->x = 5.0f;
-            }
-        }
-        std::uint32_t const v1_after_mod = pts.versionAtTime(TimeFrameIndex{1});
-        CHECK(v1_after_mod > v1_init);
-        CHECK(pts.versionAtTime(TimeFrameIndex{3}) == v3_init);
-
-        // No-op changeImageSize (identical dimensions) preserves all frame stamps
-        pts.changeImageSize(ImageSize{.width = 16, .height = 16});
-        CHECK(pts.versionAtTime(TimeFrameIndex{1}) == v1_after_mod);
-        CHECK(pts.versionAtTime(TimeFrameIndex{3}) == v3_init);
-
-        // Real changeImageSize bumps all active frames and leaves empty frames at 0
-        pts.changeImageSize(ImageSize{.width = 32, .height = 32});
-        std::uint32_t const v1_after_scale = pts.versionAtTime(TimeFrameIndex{1});
-        std::uint32_t const v3_after_scale = pts.versionAtTime(TimeFrameIndex{3});
-        CHECK(v1_after_scale > v1_after_mod);
-        CHECK(v3_after_scale > v3_init);
-        CHECK(pts.versionAtTime(TimeFrameIndex{2}) == 0U);
-
-        // Same-batch clearAtTime(1) + addAtTime(1) strictly exceeds v1_after_scale
-        REQUIRE(pts.clearAtTime(TimeIndexAndFrame{TimeFrameIndex{1}, tf.get()}, NotifyObservers::No));
-        CHECK(pts.versionAtTime(TimeFrameIndex{1}) == 0U);
-        CHECK(pts.versionAtTime(TimeFrameIndex{3}) == v3_after_scale);
-
-        (void) pts.addAtTime(TimeFrameIndex{1}, Point2D<float>{9.0f, 9.0f}, NotifyObservers::No);
-        std::uint32_t const v1_readded = pts.versionAtTime(TimeFrameIndex{1});
-        CHECK(v1_readded > v1_after_scale);
-        CHECK(pts.versionAtTime(TimeFrameIndex{3}) == v3_after_scale);
-        (void) p3;
-
-        // rebuildAllEntityIds bumps all active frames
-        pts.rebuildAllEntityIds();
-        CHECK(pts.versionAtTime(TimeFrameIndex{1}) > v1_readded);
-        CHECK(pts.versionAtTime(TimeFrameIndex{3}) > v3_after_scale);
-        CHECK(pts.versionAtTime(TimeFrameIndex{2}) == 0U);
-    }
-
-    SECTION("LineData and MaskData changeImageSize bump active frame stamps") {
-        LineData lines;
-        lines.setImageSize(ImageSize{.width = 10, .height = 10});
-        (void) lines.addAtTime(
-                TimeFrameIndex{2},
-                Line2D{std::vector<float>{1.0f, 2.0f}, std::vector<float>{1.0f, 2.0f}},
-                NotifyObservers::No);
-        std::uint32_t const vl_before = lines.versionAtTime(TimeFrameIndex{2});
-        lines.changeImageSize(ImageSize{.width = 20, .height = 20});
-        CHECK(lines.versionAtTime(TimeFrameIndex{2}) > vl_before);
-        CHECK(lines.versionAtTime(TimeFrameIndex{4}) == 0U);
-
-        MaskData masks;
-        masks.setImageSize(ImageSize{.width = 10, .height = 10});
-        Mask2D m;
-        m.push_back({2U, 3U});
-        (void) masks.addAtTime(TimeFrameIndex{4}, std::move(m), NotifyObservers::No);
-        std::uint32_t const vm_before = masks.versionAtTime(TimeFrameIndex{4});
-        masks.changeImageSize(ImageSize{.width = 20, .height = 20});
-        CHECK(masks.versionAtTime(TimeFrameIndex{4}) > vm_before);
-        CHECK(masks.versionAtTime(TimeFrameIndex{2}) == 0U);
-    }
-
-    SECTION("ViewRaggedStorage and LazyRaggedStorage report 0 for excluded frames and > 0 for included frames") {
-        auto src = std::make_shared<OwningRaggedStorage<Point2D<float>>>();
-        src->append(TimeFrameIndex{10}, Point2D<float>{1.0f, 2.0f}, EntityId{10});
-        src->append(TimeFrameIndex{20}, Point2D<float>{3.0f, 4.0f}, EntityId{20});
-
-        ViewRaggedStorage<Point2D<float>> view(src);
-        view.filterByTimeRange(TimeFrameIndex{10}, TimeFrameIndex{10});
-        CHECK(view.versionAtTime(TimeFrameIndex{10}) == src->versionAtTime(TimeFrameIndex{10}));
-        CHECK(view.versionAtTime(TimeFrameIndex{20}) == 0U);
-
-        std::vector<std::tuple<TimeFrameIndex, EntityId, Point2D<float>>> const tuples{
-                {TimeFrameIndex{15}, EntityId{1}, Point2D<float>{1.0f, 1.0f}}};
-        auto lazy = RaggedTimeSeries<Point2D<float>>::createFromView(tuples | std::views::all, tf);
-        CHECK(lazy->versionAtTime(TimeFrameIndex{15}) == 1U);
-        CHECK(lazy->versionAtTime(TimeFrameIndex{10}) == 0U);
-    }
 }

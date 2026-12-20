@@ -148,7 +148,7 @@ The overall structure of the project is divided into several static and dynamic 
 - **Data Object Libraries (`src/DataObjects`)**: Individual static/interface libraries for each data type, extracted from the former monolithic DataManager:
   - **`DataTypeEnum` (`src/DataObjects/DataTypeEnum`)**: Interface library providing the `DM_DataType` enum. No dependencies.
   - **`DataTypeTraits` (`src/DataObjects/TypeTraits`)**: Interface library providing compile-time type traits for data objects. No dependencies.
-  - **`RaggedTimeSeries` (`src/DataObjects/RaggedTimeSeries`)**: Interface library defining ragged (variable-length-per-frame) time series. Depends on `NEURALYZER_GEOMETRY`, `ObserverData`, `TimeFrame`, `Entity`, `DataTypeTraits`.
+  - **`RaggedTimeSeries` (`src/DataObjects/RaggedTimeSeries`)**: Static library defining ragged (variable-length-per-frame) time series (`RaggedTimeSeries`, modular `storage/` backends `OwningRaggedStorage`, `ViewRaggedStorage`, `LazyRaggedStorage`, and Copy-on-Write `RaggedStorageWrapper`) with `extern template` instantiations for `Point2D<float>`, `Line2D`, and `Mask2D`. Depends on `NEURALYZER_GEOMETRY`, `ObserverData`, `TimeFrame`, `Entity`, `DataTypeTraits`.
   - **`AnalogTimeSeries` (`src/DataObjects/AnalogTimeSeries`)**: Analog time series with standard and memory-mapped storage backends and statistics utilities. Depends on `ObserverData`, `TimeFrame`, `Entity`, `DataTypeTraits`.
   - **`DigitalTimeSeries` (`src/DataObjects/DigitalTimeSeries`)**: Digital event and interval series with multiple storage backends (Owning, View, Lazy). Depends on `ObserverData`, `TimeFrame`, `Entity`.
   - **`LineData` (`src/DataObjects/Lines`)**: Line data with utilities. Depends on `NEURALYZER_GEOMETRY`, `RaggedTimeSeries`.

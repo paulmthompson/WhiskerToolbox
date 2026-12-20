@@ -7,8 +7,8 @@
 #ifndef RAGGED_TIME_SERIES_HPP
 #define RAGGED_TIME_SERIES_HPP
 
-#include "RaggedStorage.hpp"
-#include "map_timeseries.hpp"
+#include "RaggedTimeSeries/storage/LazyRaggedStorage.hpp"
+#include "RaggedTimeSeries/storage/RaggedStorage.hpp"
 
 #include "CoreGeometry/ImageSize.hpp"
 #include "CoreGeometry/lines.hpp"
@@ -25,11 +25,13 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <concepts>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <ranges>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -122,7 +124,8 @@ public:
                   "RaggedElement must remain a zero-copy trivially copyable handle");
 
     // ========== Constructors ==========
-    RaggedTimeSeries() = default;
+    RaggedTimeSeries()
+        : _cached_storage(_storage.tryGetCache()) {}
 
     virtual ~RaggedTimeSeries() = default;
 
@@ -267,6 +270,223 @@ public:
         return result;
     }
 
+    /**
+     * @brief Create a zero-copy Copy-on-Write view over `[start_time, end_time]` (inclusive).
+     *
+     * For owning or existing view backends, returns an $O(\log T)$ contiguous slice (or sparse
+     * index subset if the source has discontiguous out-of-order timestamp blocks) sharing
+     * immutable ownership of the underlying `OwningRaggedStorage`. Nested views (view-of-a-view)
+     * flatten directly to depth 1. Subsequent mutations on @p source detach via Copy-on-Write
+     * without affecting any live view.
+     *
+     * For lazy backends, materializes the source once before slicing.
+     *
+     * @tparam SourceDerived Concrete `RaggedTimeSeries` or derived type (`PointData`, `LineData`, `MaskData`).
+     * @param source Source series to slice (`nullptr` returns `nullptr`).
+     * @param start_time Start `TimeFrameIndex` (inclusive).
+     * @param end_time End `TimeFrameIndex` (inclusive).
+     * @return Read-only view with unbound `ContainerIdentity` (`EntityId{0}`) sharing @p source's `TimeFrame` and `ImageSize`.
+     *
+     * @perf_role RaggedTimeSeries::zero_copy_view
+     * @perf_time (1)
+     * @perf_alloc max_bytes=4096
+     */
+    template<typename SourceDerived>
+        requires std::derived_from<std::remove_const_t<SourceDerived>, RaggedTimeSeries<TData>> &&
+                 std::default_initializable<std::remove_const_t<SourceDerived>>
+    [[nodiscard]] static std::shared_ptr<std::remove_const_t<SourceDerived>> createView(
+            std::shared_ptr<SourceDerived> const & source,
+            TimeFrameIndex start_time,
+            TimeFrameIndex end_time) {
+        using Derived = std::remove_const_t<SourceDerived>;
+        if (!source) {
+            return nullptr;
+        }
+
+        if (auto const * parent_view = source->_storage.template tryGet<ViewRaggedStorage<TData>>()) {
+            auto shared_storage = parent_view->source();
+            auto view_storage = ViewRaggedStorage<TData>{shared_storage};
+            if (!shared_storage || start_time > end_time || parent_view->empty()) {
+                view_storage.setContiguousTimeSlice(0U, 0U, 0U, 0U);
+            } else if (parent_view->isContiguousRange() && parent_view->hasContiguousTimeSubspan()) {
+                view_storage.filterSubspanByTimeRange(
+                        parent_view->timeRangeSubspanStart(),
+                        parent_view->timeRangeSubspanEnd(),
+                        start_time,
+                        end_time);
+            } else {
+                std::vector<size_t> matched;
+                for (size_t i = 0; i < parent_view->size(); ++i) {
+                    TimeFrameIndex const t = parent_view->getTime(i);
+                    if (t >= start_time && t <= end_time) {
+                        matched.push_back(parent_view->sourceIndex(i));
+                    }
+                }
+                view_storage.setIndices(std::move(matched));
+            }
+
+            auto result = std::make_shared<Derived>();
+            result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
+            result->_time_frame = source->_time_frame;
+            result->_image_size = source->_image_size;
+            result->_updateStorageCache();
+            return result;
+        }
+
+        auto shared_storage = source->_storage.getSharedOwningStorage();
+        std::shared_ptr<Derived> materialized_holder;
+        if (!shared_storage) {
+            materialized_holder = source->template _materializeAs<Derived>();
+            shared_storage = materialized_holder->_storage.getSharedOwningStorage();
+        }
+
+        auto view_storage = ViewRaggedStorage<TData>{std::move(shared_storage)};
+        view_storage.filterByTimeRange(start_time, end_time);
+
+        auto result = std::make_shared<Derived>();
+        result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
+        result->_time_frame = source->_time_frame;
+        result->_image_size = source->_image_size;
+        result->_updateStorageCache();
+        return result;
+    }
+
+    /**
+     * @brief Create a Copy-on-Write view filtered to entries matching @p entity_ids.
+     *
+     * Flattens view-of-a-view to depth 1 and resolves matching `EntityId`s in $O(K \log K)$
+     * without copying `TData` payloads.
+     */
+    template<typename SourceDerived>
+        requires std::derived_from<std::remove_const_t<SourceDerived>, RaggedTimeSeries<TData>> &&
+                 std::default_initializable<std::remove_const_t<SourceDerived>>
+    [[nodiscard]] static std::shared_ptr<std::remove_const_t<SourceDerived>> createView(
+            std::shared_ptr<SourceDerived> const & source,
+            std::unordered_set<EntityId> const & entity_ids) {
+        using Derived = std::remove_const_t<SourceDerived>;
+        if (!source) {
+            return nullptr;
+        }
+
+        if (auto const * parent_view = source->_storage.template tryGet<ViewRaggedStorage<TData>>()) {
+            auto shared_storage = parent_view->source();
+            std::vector<size_t> matched;
+            matched.reserve(std::min(entity_ids.size(), parent_view->size()));
+            for (EntityId const & eid: entity_ids) {
+                if (auto const local_idx = parent_view->findByEntityId(eid)) {
+                    matched.push_back(parent_view->sourceIndex(*local_idx));
+                }
+            }
+            std::ranges::sort(matched);
+            auto const u = std::ranges::unique(matched).begin();
+            matched.erase(u, matched.end());
+
+            auto view_storage = ViewRaggedStorage<TData>{std::move(shared_storage)};
+            view_storage.setIndices(std::move(matched));
+
+            auto result = std::make_shared<Derived>();
+            result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
+            result->_time_frame = source->_time_frame;
+            result->_image_size = source->_image_size;
+            result->_updateStorageCache();
+            return result;
+        }
+
+        auto shared_storage = source->_storage.getSharedOwningStorage();
+        std::shared_ptr<Derived> materialized_holder;
+        if (!shared_storage) {
+            materialized_holder = source->template _materializeAs<Derived>();
+            shared_storage = materialized_holder->_storage.getSharedOwningStorage();
+        }
+
+        auto view_storage = ViewRaggedStorage<TData>{std::move(shared_storage)};
+        view_storage.filterByEntityIds(entity_ids);
+
+        auto result = std::make_shared<Derived>();
+        result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
+        result->_time_frame = source->_time_frame;
+        result->_image_size = source->_image_size;
+        result->_updateStorageCache();
+        return result;
+    }
+
+    /**
+     * @brief Create an $O(1)$ zero-copy full-series Copy-on-Write snapshot view.
+     *
+     * Returns @p source directly with `0` allocations when @p source is already a view;
+     * materializes lazy sources into an independent owning snapshot.
+     */
+    template<typename SourceDerived>
+        requires std::derived_from<std::remove_const_t<SourceDerived>, RaggedTimeSeries<TData>> &&
+                 std::default_initializable<std::remove_const_t<SourceDerived>>
+    [[nodiscard]] static std::shared_ptr<std::remove_const_t<SourceDerived> const> createFullView(
+            std::shared_ptr<SourceDerived> const & source) {
+        using Derived = std::remove_const_t<SourceDerived>;
+        if (!source) {
+            return nullptr;
+        }
+        if (source->isView()) {
+            return source;
+        }
+
+        auto shared_storage = source->_storage.getSharedOwningStorage();
+        if (!shared_storage) {
+            return source->template _materializeAs<Derived>();
+        }
+
+        auto view_storage = ViewRaggedStorage<TData>{std::move(shared_storage)};
+        view_storage.setAllIndices();
+
+        auto result = std::make_shared<Derived>();
+        result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
+        result->_time_frame = source->_time_frame;
+        result->_image_size = source->_image_size;
+        result->_updateStorageCache();
+        return result;
+    }
+
+    /**
+     * @brief Create an $O(1)$ zero-copy Copy-on-Write view sharing @p source's storage while
+     *        binding @p time_frame (e.g., for clock-perturbation overlays without copying geometry).
+     */
+    template<typename SourceDerived>
+        requires std::derived_from<std::remove_const_t<SourceDerived>, RaggedTimeSeries<TData>> &&
+                 std::default_initializable<std::remove_const_t<SourceDerived>>
+    [[nodiscard]] static std::shared_ptr<std::remove_const_t<SourceDerived>> withTimeFrame(
+            std::shared_ptr<SourceDerived> const & source,
+            std::shared_ptr<TimeFrame> time_frame) {
+        using Derived = std::remove_const_t<SourceDerived>;
+        if (!source) {
+            return nullptr;
+        }
+
+        if (source->isView()) {
+            auto result = std::make_shared<Derived>();
+            result->_storage = source->_storage;
+            result->_time_frame = std::move(time_frame);
+            result->_image_size = source->_image_size;
+            result->_updateStorageCache();
+            return result;
+        }
+
+        auto shared_storage = source->_storage.getSharedOwningStorage();
+        if (!shared_storage) {
+            auto result = source->template _materializeAs<Derived>();
+            result->_time_frame = std::move(time_frame);
+            return result;
+        }
+
+        auto view_storage = ViewRaggedStorage<TData>{std::move(shared_storage)};
+        view_storage.setAllIndices();
+
+        auto result = std::make_shared<Derived>();
+        result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
+        result->_time_frame = std::move(time_frame);
+        result->_image_size = source->_image_size;
+        result->_updateStorageCache();
+        return result;
+    }
+
     // ========== Lazy Transform Factory Methods ==========
 
     /**
@@ -332,60 +552,6 @@ public:
         return result;
     }
 
-    /**
-     * @brief Create RaggedTimeSeries from a lazy view with new EntityIds
-     * 
-     * Same as createFromView(), but generates new EntityIds for each element
-     * using the provided EntityRegistry. This is useful when creating transformed
-     * data that should have distinct entity identities from the source.
-     * 
-     * @tparam ViewType Random-access range type yielding (TimeFrameIndex, TData) pairs
-     * @param view Random-access range view yielding (TimeFrameIndex, TData) pairs
-     * @param time_frame Shared time frame
-     * @param data_key Data key for EntityRegistry
-     * @param registry EntityRegistry for generating new EntityIds
-     * @param image_size Optional image size metadata
-     * @return std::shared_ptr<RaggedTimeSeries<TData>> Materialized (owning) time series with new EntityIds
-     * 
-     * @note This materializes the view immediately since EntityIds must be generated
-     *       at construction time. For lazy evaluation, use createFromView() with
-     *       pre-assigned EntityIds.
-     */
-    template<std::ranges::input_range ViewType>
-    [[nodiscard]] static std::shared_ptr<RaggedTimeSeries<TData>> createFromViewWithNewIds(
-            ViewType view,
-            std::shared_ptr<TimeFrame> time_frame,
-            std::string const & data_key,
-            EntityRegistry * registry,
-            ImageSize image_size = ImageSize{}) {
-        auto result = std::make_shared<RaggedTimeSeries<TData>>();
-        result->_time_frame = std::move(time_frame);
-        result->_image_size = image_size;
-        result->setIdentityContext(data_key, registry);
-
-        // Materialize immediately with new EntityIds
-        for (auto && element: view) {
-            if constexpr (requires { std::get<0>(element); std::get<1>(element); }) {
-                // Tuple or pair: (TimeFrameIndex, TData)
-                auto time = std::get<0>(element);
-                auto const & data = std::get<1>(element);
-                result->addAtTime(time, data, NotifyObservers::No);
-            } else {
-                // Structured binding style
-                auto const & [time, data] = element;
-                result->addAtTime(time, data, NotifyObservers::No);
-            }
-        }
-
-        if (!result->_storage.empty()) {
-            result->notifyObservers();
-        }
-        result->_identity.edit_version = 1U;
-        result->_identity.syncVersionToRegistry();
-
-        return result;
-    }
-
     // ========== Time Frame ==========
     /**
      * @brief Set the time frame for this data structure
@@ -431,17 +597,6 @@ public:
      *       version slots). Unchanged by no-op mutations.
      */
     [[nodiscard]] std::uint32_t version() const noexcept { return _identity.edit_version; }
-
-    /**
-     * @brief Monotonically increasing per-frame generation stamp (`0` when @p time currently has no entries).
-     *
-     * Stamped from a container-monotonic generation counter on every mutation touching @p time so
-     * single-frame render caches (`Media_Widget`) skip re-uploading untouched frames while never
-     * colliding across same-batch clear-and-reinsert sequences.
-     */
-    [[nodiscard]] std::uint32_t versionAtTime(TimeFrameIndex time) const {
-        return _storage.versionAtTime(time);
-    }
 
     /**
      * @brief Return the `ContainerEntity` ID assigned to this series (`EntityId{0}` if unbound).
@@ -524,6 +679,7 @@ public:
             return res;
         }
 
+        _invalidateStorageCache();
         auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>();
         assert(owning != nullptr);
         std::uint32_t const target_version = _identity.edit_version + 1U;
@@ -542,8 +698,8 @@ public:
                             NotifyObservers::No);
                     return res.status == FreshContainerBindStatus::RegisteredFresh;
                 });
+        _updateStorageCache();
         if (registered) {
-            _updateStorageCache();
             bindContainerIdentityToRegistry(
                     _identity, registry, res.container_id, false, res.synced_version);
         }
@@ -559,6 +715,7 @@ public:
                                  std::uint32_t synced_version,
                                  std::span<EntityId const> assigned_ids) {
         _ensureOwningStorage();
+        _invalidateStorageCache();
         auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>();
         assert(owning != nullptr);
         assert(assigned_ids.size() == owning->size());
@@ -568,14 +725,14 @@ public:
     }
 
     [[nodiscard]] std::span<TimeFrameIndex const> owningGroupedTimesSpan() const noexcept {
-        if (auto const * owning = _storage.template tryGet<OwningRaggedStorage<TData>>()) {
+        if (auto const * owning = _storage.tryGetOwning()) {
             return owning->timesSpan();
         }
         return {};
     }
 
     [[nodiscard]] std::span<EntityId const> owningEntityIdsSpan() const noexcept {
-        if (auto const * owning = _storage.template tryGet<OwningRaggedStorage<TData>>()) {
+        if (auto const * owning = _storage.tryGetOwning()) {
             return owning->entityIdsSpan();
         }
         return {};
@@ -604,6 +761,7 @@ public:
             return cid;
         }
 
+        _invalidateStorageCache();
         auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>();
         assert(owning != nullptr);
         ++_identity.edit_version;
@@ -663,7 +821,10 @@ public:
 
         // Fast in-place path for owning storage: leaves _times, _data, and _time_ranges
         // untouched (zero TData payload copies, zero temporary maps, 1 EntityRegistry mutex lock).
-        if (auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>()) {
+        if (_storage.tryGetOwning() != nullptr) {
+            _invalidateStorageCache();
+            auto * owning = _storage.tryGetMutableOwning();
+            assert(owning != nullptr);
             if (reg) {
                 owning->rebuildEntityIdsBatch(
                         [&](std::span<TimeFrameIndex const> times,
@@ -715,6 +876,9 @@ public:
      * @param notify If true, observers will be notified of the change
      */
     void addEntryAtTime(TimeFrameIndex time, TData const & data, EntityId entity_id, NotifyObservers notify) {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot add entries to view or lazy storage");
+        }
         _invalidateStorageCache();
         _storage.append(time, data, entity_id);
         _identity.bumpVersion();
@@ -729,8 +893,7 @@ public:
      *
      * Copies all entries that match the given EntityIds to the target.
      * The copied entries will get new EntityIds in the target based on the target's
-     * identity context. Uses the copy_by_entity_ids helper function which properly
-     * handles the differences in addAtTime APIs across derived classes.
+     * identity context.
      *
      * @tparam DerivedTarget The derived class type (LineData, MaskData, or PointData)
      * @param target The target to copy entries to
@@ -762,7 +925,6 @@ public:
      *
      * Moves all entries that match the given EntityIds to the target.
      * The moved entries will keep the same EntityIds in the target and be removed from source.
-     * Uses the move_by_entity_ids helper function.
      *
      * @tparam DerivedTarget The derived class type (LineData, MaskData, or PointData)
      * @param target The target to move entries to
@@ -778,6 +940,9 @@ public:
                                 std::unordered_set<EntityId> const & entity_ids,
                                 NotifyObservers notify) {
         RaggedTimeSeries<TData> & target_base = target;
+        if (!isStorageContiguous() || !target_base.isStorageContiguous()) {
+            throw std::runtime_error("Cannot move entries to or from view or lazy storage");
+        }
         if (entity_ids.empty() || &target_base == this) {
             return 0;
         }
@@ -884,11 +1049,11 @@ public:
             std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
             NotifyObservers notify) {
         RaggedTimeSeries<TData> & target_base = target;
-        if (target_times_by_id.empty() || &target_base == this) {
-            return 0;
-        }
         if (!isStorageContiguous() || !target_base.isStorageContiguous()) {
             throw std::runtime_error("Cannot move entries to or from view or lazy storage");
+        }
+        if (target_times_by_id.empty() || &target_base == this) {
+            return 0;
         }
 
         _invalidateStorageCache();
@@ -1221,22 +1386,21 @@ public:
      * @return Optional containing a DataModifier handle if found, std::nullopt otherwise
      */
     [[nodiscard]] std::optional<DataModifier> getMutableData(EntityId entity_id, NotifyObservers notify) {
-        // Use O(1) storage lookup
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot getMutableData on view or lazy storage");
+        }
+        // Check existence before CoW detach so missing EntityIds perform zero clones
         auto idx_opt = _storage.findByEntityId(entity_id);
         if (!idx_opt.has_value()) {
             return std::nullopt;
         }
 
-        TimeFrameIndex const modified_time = _storage.getTime(*idx_opt);
+        _invalidateStorageCache();
         TData & data_ref = _storage.getMutableData(*idx_opt);
+        _updateStorageCache();
 
-        return DataModifier(data_ref, [this, entity_id, modified_time, notify]() {
+        return DataModifier(data_ref, [this, entity_id, notify]() {
             this->_identity.bumpVersion();
-            if (auto const cur_time = this->findTimeByEntityId(entity_id)) {
-                (void) this->_storage.bumpVersionAtTime(*cur_time);
-            } else if (this->isStorageContiguous()) {
-                (void) this->_storage.bumpVersionAtTime(modified_time);
-            }
             if (entity_id != EntityId(0)) {
                 if (LockedEntityRegistry const reg = acquireContainerRegistry(this->_identity)) {
                     reg->bumpVersion(entity_id);
@@ -1259,6 +1423,9 @@ public:
      * @return true if the data was found and cleared, false otherwise
      */
     bool clearByEntityId(EntityId entity_id, NotifyObservers notify) {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot clear entries from view or lazy storage");
+        }
         if (entity_id == EntityId(0)) {
             return false;
         }
@@ -1300,6 +1467,9 @@ public:
      * @return Number of entries actually removed
      */
     size_t clearByEntityIds(std::unordered_set<EntityId> const & entity_ids, NotifyObservers notify) {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot clear entries from view or lazy storage");
+        }
         if (entity_ids.empty()) {
             return 0;
         }
@@ -1344,6 +1514,29 @@ public:
     }
 
     /**
+     * @brief Clear all entries in $O(1)$ without cloning shared CoW buffers when views are live.
+     */
+    void clearAll(NotifyObservers notify = NotifyObservers::Yes) {
+        auto const * owning_const = _storage.tryGetOwning();
+        if (!owning_const) {
+            throw std::runtime_error("Cannot clear view or lazy storage");
+        }
+        if (owning_const->empty()) {
+            return;
+        }
+        if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
+            reg->markDeletedBatch(owning_const->entityIdsSpan(), NotifyObservers::No);
+        }
+        _invalidateStorageCache();
+        _storage.clear();
+        _identity.bumpVersion();
+        _updateStorageCache();
+        if (notify == NotifyObservers::Yes) {
+            notifyObservers();
+        }
+    }
+
+    /**
      * @brief Clear all data at a specific time with timeframe conversion
      * 
      * Removes all data entries at the specified time. If the time is from a different
@@ -1374,6 +1567,9 @@ public:
      * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
      */
     EntityId addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify) {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot add entries to view or lazy storage");
+        }
         EntityId entity_id = EntityId(0);
         if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
             auto const [start, end] = _storage.getTimeRange(time);
@@ -1420,6 +1616,9 @@ public:
      * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
      */
     EntityId addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify) {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot add entries to view or lazy storage");
+        }
         EntityId entity_id = EntityId(0);
         if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
             auto const [start, end] = _storage.getTimeRange(time);
@@ -1467,6 +1666,9 @@ public:
      */
     template<typename... TDataArgs>
     void emplaceAtTime(TimeFrameIndex time, TDataArgs &&... args) {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot add entries to view or lazy storage");
+        }
         EntityId entity_id = EntityId(0);
         if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
             auto const [start, end] = _storage.getTimeRange(time);
@@ -1494,6 +1696,9 @@ public:
      * @perf_alloc linear_bytes linear_transfers
      */
     void addAtTime(TimeFrameIndex time, std::vector<TData> const & data_to_add, NotifyObservers notify) {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot add entries to view or lazy storage");
+        }
         if (data_to_add.empty()) {
             return;
         }
@@ -1539,6 +1744,9 @@ public:
      * @param notify Whether to notify observers after the operation
      */
     void addAtTime(TimeFrameIndex time, std::vector<TData> && data_to_add, NotifyObservers notify) {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot add entries to view or lazy storage");
+        }
         if (data_to_add.empty()) {
             return;
         }
@@ -1813,9 +2021,7 @@ public:
      * @return RaggedStorageCache<TData> with valid pointers if storage is contiguous
      */
     [[nodiscard]] RaggedStorageCache<TData> const & getStorageCache() const {
-        if (!_cached_storage.isValid() && !_storage.empty()) {
-            _updateStorageCache();
-        }
+        _assertCacheCoherent();
         return _cached_storage;
     }
 
@@ -1829,6 +2035,20 @@ public:
      */
     [[nodiscard]] bool isStorageContiguous() const {
         return _storage.getStorageType() == RaggedStorageType::Owning;
+    }
+
+    /**
+     * @brief Check if storage is a read-only `ViewRaggedStorage` slice/subset.
+     */
+    [[nodiscard]] bool isView() const noexcept {
+        return _storage.isView();
+    }
+
+    /**
+     * @brief Check if the underlying storage block is currently shared with any live view.
+     */
+    [[nodiscard]] bool isStorageShared() const noexcept {
+        return _storage.isStorageShared();
     }
 
     /**
@@ -1884,30 +2104,33 @@ public:
      * @endcode
      */
     [[nodiscard]] std::shared_ptr<RaggedTimeSeries<TData>> materialize() const {
-        auto result = std::make_shared<RaggedTimeSeries<TData>>();
-        result->setImageSize(_image_size);
-        result->setTimeFrame(_time_frame);
-
-        // Reserve space for efficiency
-        if (!_storage.empty()) {
-            result->_storage.reserve(_storage.size());
-        }
-
-        // Copy all elements with their EntityIds preserved as an unbound detached snapshot
-        for (size_t i = 0; i < _storage.size(); ++i) {
-            result->addEntryAtTime(
-                    _storage.getTime(i),
-                    _storage.getData(i),
-                    _storage.getEntityId(i),
-                    NotifyObservers::No);
-        }
-        result->_identity.edit_version = 1U;
-
-        return result;
+        return _materializeAs<RaggedTimeSeries<TData>>();
     }
 
 
 protected:
+    template<typename Derived>
+        requires std::derived_from<Derived, RaggedTimeSeries<TData>> &&
+                 std::default_initializable<Derived>
+    [[nodiscard]] std::shared_ptr<Derived> _materializeAs() const {
+        auto result = std::make_shared<Derived>();
+        result->setImageSize(_image_size);
+        result->setTimeFrame(_time_frame);
+
+        if (!_storage.empty()) {
+            result->_invalidateStorageCache();
+            result->_storage.reserve(_storage.size());
+            for (size_t i = 0; i < _storage.size(); ++i) {
+                result->_storage.append(
+                        _storage.getTime(i),
+                        _storage.getData(i),
+                        _storage.getEntityId(i));
+            }
+            result->_updateStorageCache();
+        }
+        result->_identity.edit_version = 1U;
+        return result;
+    }
     [[nodiscard]] static constexpr DM_DataType getDmDataType() {
         if constexpr (std::is_same_v<TData, Line2D>) {
             return DM_DataType::Line;
@@ -2045,6 +2268,9 @@ protected:
      * @return true if data was found and cleared, false otherwise
      */
     bool _clearAtTime(TimeFrameIndex time, NotifyObservers notify) {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot clear entries from view or lazy storage");
+        }
         LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
         std::vector<EntityId> removed_ids;
         if (reg) {
@@ -2084,8 +2310,8 @@ protected:
     RaggedStorageWrapper<TData> _storage;
 
     /// Cached pointers for fast-path iteration when storage is contiguous
-    /// This cache is invalidated when storage is modified
-    mutable RaggedStorageCache<TData> _cached_storage;
+    /// This cache is invalidated and refreshed eagerly on every mutation
+    RaggedStorageCache<TData> _cached_storage;
 
     /// Image size metadata
     ImageSize _image_size;
@@ -2100,10 +2326,10 @@ protected:
      * @brief Update the cached storage pointers
      * 
      * Called after any modification to the storage to update the cache.
-     * If storage is contiguous (owning), the cache will be valid.
-     * If storage is non-contiguous (view), the cache will be invalid.
+     * If storage is contiguous (owning or contiguous view), the cache will be valid.
+     * If storage is non-contiguous (sparse view or lazy), the cache will be invalid.
      */
-    void _updateStorageCache() const {
+    void _updateStorageCache() {
         _cached_storage = _storage.tryGetCache();
     }
 
@@ -2112,8 +2338,24 @@ protected:
      * 
      * Called before modifications to ensure cache is refreshed after.
      */
-    void _invalidateStorageCache() const {
+    void _invalidateStorageCache() {
         _cached_storage = RaggedStorageCache<TData>{};
+    }
+
+    void _assertCacheCoherent() const {
+#ifndef NDEBUG
+        auto const fresh = _storage.tryGetCache();
+        assert(_cached_storage.is_contiguous == fresh.is_contiguous &&
+               "RaggedTimeSeries: _cached_storage.is_contiguous out of sync with _storage");
+        assert(_cached_storage.cache_size == fresh.cache_size &&
+               "RaggedTimeSeries: _cached_storage.cache_size out of sync with _storage");
+        assert(_cached_storage.times_ptr == fresh.times_ptr &&
+               "RaggedTimeSeries: _cached_storage.times_ptr out of sync with _storage");
+        assert(_cached_storage.data_ptr == fresh.data_ptr &&
+               "RaggedTimeSeries: _cached_storage.data_ptr out of sync with _storage");
+        assert(_cached_storage.entity_ids_ptr == fresh.entity_ids_ptr &&
+               "RaggedTimeSeries: _cached_storage.entity_ids_ptr out of sync with _storage");
+#endif
     }
 };
 
@@ -2171,5 +2413,13 @@ template<typename TData>
 auto RaggedTimeSeries<TData>::view() const {
     return RaggedTimeSeriesView<TData>(*this);
 }
+
+extern template class RaggedTimeSeries<Point2D<float>>;
+extern template class RaggedTimeSeries<Line2D>;
+extern template class RaggedTimeSeries<Mask2D>;
+
+extern template class RaggedTimeSeriesView<Point2D<float>>;
+extern template class RaggedTimeSeriesView<Line2D>;
+extern template class RaggedTimeSeriesView<Mask2D>;
 
 #endif// RAGGED_TIME_SERIES_HPP

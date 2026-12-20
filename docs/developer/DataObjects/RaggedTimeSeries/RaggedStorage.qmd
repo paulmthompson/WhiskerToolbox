@@ -18,7 +18,17 @@ In `OwningRaggedStorage`, reverse `EntityId -> size_t` lookup (`findByEntityId`,
 - **Tier 1 (`ContiguousBase`):** `0` heap bytes and `O(1)` base-offset subtraction (`id.id - base`) across sequential appends, `DataManager::setData` batch registrations (`rebuildEntityIdsBatch`), and head/tail single-element or full-frame erasures (`onEraseAt` / `onEraseRange`).
 - **Tier 2 (`LazyFlatHash`):** Out-of-order middle inserts and interior removals mark the flat open-addressed index dirty in `O(1)` without per-element hash-bucket shift loops, building a contiguous power-of-2 flat table only on demand (thread-safe for concurrent `const` readers).
 
-Implementation: `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedStorage.hpp`
+## Header & Compilation Structure
+
+`RaggedTimeSeries` is built as a `STATIC` library with modular headers under `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/storage/` (mirroring `DigitalTimeSeries/storage/` and `AnalogTimeSeries/storage/`):
+
+- `storage/RaggedStorageCache.hpp` — `RaggedStorageType`, `RaggedTimeRangeEntry`, and `RaggedStorageCache<TData>`.
+- `storage/RaggedStorageBase.hpp` — `RaggedStorageBase<Derived, TData>` CRTP interface.
+- `storage/OwningRaggedStorage.hpp` — `OwningRaggedStorage<TData>` SoA owning backend.
+- `storage/ViewRaggedStorage.hpp` — `ViewRaggedStorage<TData>` zero-copy contiguous-slice / sparse-subset view backend.
+- `storage/LazyRaggedStorage.hpp` — `LazyRaggedStorage<TData, ViewType>` on-demand range-view backend (`createFromView`).
+- `storage/RaggedStorage.hpp` — `RaggedStorageWrapper<TData>` Copy-on-Write type-erased wrapper.
+- `src/RaggedTimeSeries.cpp` — Explicit `template class` instantiations (`extern template` in headers) of `OwningRaggedStorage`, `ViewRaggedStorage`, `RaggedStorageWrapper`, `RaggedTimeSeries`, and `RaggedTimeSeriesView` for `Point2D<float>`, `Line2D`, and `Mask2D`.
 
 ## Append & Removal Behavior
 
@@ -30,7 +40,7 @@ Implementation: `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/Ragge
 | Revisit earlier time after interleaving | `O(N)` vector shift, `O(1)` index invalidation | Insert at block end, shift `_time_ranges` blocks with `range.first >= insert_idx`, `onInsertAt` |
 | `removeByEntityId` | `O(N)` vector shift, `O(T)` `_time_ranges` shift, `O(1)` `onEraseAt` | Shrink or erase frame block, decrement blocks with `range.first > idx` |
 | `removeAtTime` | `O(N)` slice erase, `O(T)` `_time_ranges` shift, `O(1)` `onEraseRange` | Erase `[start, end)`, subtract `end - start` from blocks with `range.first >= end` |
-| `removeByEntityIds` | `O(N)` single-pass compaction | `_updateTimeRangesAndVersionsAfterCompaction` + `rebuildMetadataFromSpan` (`0` heap allocations) |
+| `removeByEntityIds` | `O(N)` single-pass compaction | `_rebuildTimeRangesOnly()` + `rebuildMetadataFromSpan` (`0` hash allocations) |
 
 Out-of-order append is **supported**. Callers always use `append` / `addAtTime`;
 storage inserts at the end of the existing per-frame block when revisiting a
@@ -40,37 +50,28 @@ out-of-order timestamps append their contiguous block at the back of `_times`,
 incremental index shifts test `range.first > idx` / `range.first >= end` across
 all `_time_ranges` entries.
 
-## Per-Frame Generation Stamps (`versionAtTime`)
+## Copy-on-Write (`RaggedStorageWrapper`) & Zero-Copy Views (`ViewRaggedStorage`)
 
-`OwningRaggedStorage` maintains a parallel `std::vector<std::uint32_t> _time_range_versions`
-(kept 1:1 with `_time_ranges`, preserving `RaggedTimeRangeEntry` structured bindings) driven
-by a container-monotonic `std::uint32_t _frame_generation` counter:
+`RaggedStorageWrapper<TData>` holds a shared `std::shared_ptr<StorageConcept> _impl` enabling $O(1)$ zero-copy snapshot views (`<= 4 KB`, unbound `ContainerIdentity`) across `PointData`, `LineData`, and `MaskData`:
 
-- `versionAtTime(time)` returns **`0`** when `time` has no entries, and a strictly positive
-  (`>= 1`) generation stamp otherwise (`O(log T)` lookup).
-- Because stamps come from a container-monotonic counter (which also advances on non-empty
-  `clear()` and `removeAtTime(time)`), clearing a frame and inserting different geometry at
-  that same frame within one batch strictly exceeds any previously cached frame stamp.
-- `append`, `removeByEntityId`, `removeAtTime`, and `RaggedTimeSeries::getMutableData`
-  (`DataModifier` RAII completion callback) update only the touched frame, leaving bystander
-  frames' stamps unchanged even when middle insertions shift storage offsets.
-- `removeByEntityIds` preserves existing stamps on untouched surviving frames, assigns a new
-  stamp to frames that lost a subset of their elements, and erases emptied frames in zero heap
-  allocations.
-- Container-wide payload/ID mutations (`rebuildEntityIds*`, `setEntityIdsInPlace`,
-  `clearEntityIdsInPlace`, and `PointData`/`LineData`/`MaskData::changeImageSize`) call
-  `bumpAllTimeVersions()` across all active frames.
+- **Contiguous Time-Slice Mode (`ViewRaggedStorage`):** When `_source->areTimeBlocksChronological()` holds (or when all blocks in `[start, end]` are adjacent in `_source`), `filterByTimeRange` / `filterSubspanByTimeRange` records `(elem_start, elem_end, tr_start, tr_end)` in $O(\log T)$ with `0` index-vector allocations, delegates `getTimeRange()` to `_source->timeRanges().subspan(tr_start, tr_end - tr_start)` with `- elem_start` rebasing, and exposes a contiguous `RaggedStorageCache<TData>`.
+- **Sparse Subset Mode (`filterByEntityIds` & Discontiguous Out-of-Order Blocks):** Stores sorted source `_indices`, flat sorted `_local_time_ranges` (`O(log T)` lookup), and `LazyEntityIdIndex _local_entity_index` (`O(1)` lookup, thread-safe lazy Tier-2 flat hash).
+- **Flat Depth-1 Views:** `createView(source, start, end)`, `createView(source, entity_ids)`, `createFullView(source)`, and `withTimeFrame(source, time_frame)` always flatten view-of-a-view directly onto the root `OwningRaggedStorage<TData> const`.
+- **Copy-on-Write Detach & Cache Coherence:** Every mutator on `RaggedTimeSeries` and derived `changeImageSize()` rejects non-owning (`View` / `Lazy`) backends with `std::runtime_error`, checks no-ops before detaching (`clearAll()` resets shared `_impl` in $O(1)$ without cloning; `0`-match removals and missing `getMutableData()` perform `0` clones), and eagerly refreshes non-`mutable` `_cached_storage` (verified by `_assertCacheCoherent()` in debug builds) so concurrent `const` view readers remain lock-free and data-race-free.
 
 ## Invariants
 
-For every `(time, [start, end))` at index `k` in `_time_ranges`:
+For every `(time, [start, end))` in `_time_ranges`:
 
 - `start < end`
 - `_times[i] == time` for all `i` in `[start, end)`
-- `_time_range_versions[k] > 0`
 
 ## Tests
 
 - `tests/DataManager/ragged_storage_test.cpp`
+- `tests/DataManager/cow_view_safety.test.cpp` (`[cow][step3_2b][RaggedTimeSeries]`)
+- `benchmark/contracts/DataObjectsContracts.test.cpp` (`RaggedTimeSeries::zero_copy_view`)
+- `benchmark/contracts/CowViewContracts.test.cpp` (`[cow][phase6]`)
+- `tests/Entity/oracle_v2/CowViewIsolationVerifier.test.cpp` (`Law A3`)
 - `tests/DataManager/ragged_out_of_order_append.test.cpp`
 - `tests/DataManager/ragged_analog_storage_test.cpp` (`[out_of_order]`)

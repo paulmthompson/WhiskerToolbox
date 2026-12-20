@@ -5,9 +5,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "DataManager.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "CoreGeometry/masks.hpp"
+#include "DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Lines/Line_Data.hpp"
@@ -30,7 +30,10 @@ namespace {
 template<typename T>
 [[nodiscard]] std::shared_ptr<T> requireSubsetPtr(std::optional<DataTypeVariant> const & result) {
     REQUIRE(result.has_value());
-    auto const & ptr = std::get<std::shared_ptr<T>>(result.value());
+    if (!result.has_value()) {
+        return nullptr;
+    }
+    auto const & ptr = std::get<std::shared_ptr<T>>(*result);
     REQUIRE(ptr != nullptr);
     return ptr;
 }
@@ -113,7 +116,8 @@ TEST_CASE("createTemporalSubset - MaskData zero-copy payload", "[TemporalSubset]
     REQUIRE(std::ranges::distance(subset_at_20) == 1);
 
     Mask2D const & view_mask = *std::ranges::begin(subset_at_20);
-    REQUIRE(subset->isLazy());
+    REQUIRE(subset->isView());
+    CHECK(&view_mask == &stored_mask_b);
     REQUIRE(view_mask.size() == stored_mask_b.size());
     REQUIRE(view_mask[0].x == stored_mask_b[0].x);
     REQUIRE(view_mask[0].y == stored_mask_b[0].y);

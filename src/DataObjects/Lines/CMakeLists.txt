@@ -16,7 +16,7 @@ add_library(LineData STATIC ${LINEDATA_SOURCES})
 
 # Set up include directories
 target_include_directories(LineData PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>  # For DataManager/utils/map_timeseries.hpp and other utils
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>  # For DataObjects sibling headers
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>     # For IO subdirectories
     $<INSTALL_INTERFACE:include>
 )

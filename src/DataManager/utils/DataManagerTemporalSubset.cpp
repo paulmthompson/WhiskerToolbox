@@ -19,35 +19,11 @@
 #include <spdlog/spdlog.h>
 
 #include <string>
-#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace {
-
-template<typename TSeries, typename TData>
-[[nodiscard]] std::shared_ptr<TSeries>
-createRaggedTemporalSubset(std::shared_ptr<TSeries const> const & source,
-                           TimeFrameInterval const & interval) {
-    using EntryTuple = std::tuple<TimeFrameIndex,
-                                  EntityId,
-                                  std::reference_wrapper<TData const>>;
-
-    std::vector<EntryTuple> entries;
-    for (auto const & element: source->getElementsInRange(interval)) {
-        entries.emplace_back(
-                std::get<0>(element),
-                std::get<1>(element),
-                std::get<2>(element));
-    }
-
-    auto const subset = TSeries::template createFromView<TSeries>(
-            std::move(entries),
-            source->getTimeFrame(),
-            source->getImageSize());
-    return subset;
-}
 
 [[nodiscard]] std::shared_ptr<RaggedAnalogTimeSeries>
 createRaggedAnalogTemporalSubset(std::shared_ptr<RaggedAnalogTimeSeries const> const & source,
@@ -98,12 +74,10 @@ createTemporalSubsetImpl(DataTypeVariant const & source,
                             ptr,
                             interval.start,
                             interval.end);
-                } else if constexpr (std::is_same_v<T, MaskData>) {
-                    return createRaggedTemporalSubset<MaskData, Mask2D>(ptr, interval);
-                } else if constexpr (std::is_same_v<T, LineData>) {
-                    return createRaggedTemporalSubset<LineData, Line2D>(ptr, interval);
-                } else if constexpr (std::is_same_v<T, PointData>) {
-                    return createRaggedTemporalSubset<PointData, Point2D<float>>(ptr, interval);
+                } else if constexpr (std::is_same_v<T, MaskData> ||
+                                     std::is_same_v<T, LineData> ||
+                                     std::is_same_v<T, PointData>) {
+                    return T::createView(ptr, interval.start, interval.end);
                 } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
                     return createRaggedAnalogTemporalSubset(ptr, interval);
                 } else {

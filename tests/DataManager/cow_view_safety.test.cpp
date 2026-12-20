@@ -29,6 +29,10 @@
 #include "DigitalTimeSeries/storage/ViewDigitalIntervalStorage.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "GatherResult/GatherResult.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "RaggedTimeSeries/storage/RaggedStorage.hpp"
 #include "Tensors/TensorData.hpp"
 #include "Tensors/storage/DenseTensorStorage.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -40,6 +44,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <latch>
 #include <memory>
 #include <numeric>
 #include <stdexcept>
@@ -705,8 +710,11 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries nested view-of-a-view and sparse E
     CHECK(sparse_view->view()[0].entity_id == id_2);
     CHECK(sparse_view->view()[1].entity_id == id_9);
     CHECK(sparse_view->view()[2].entity_id == id_17);
-    CHECK(sparse_view->getIntervalByEntityId(id_9).has_value());
-    CHECK(sparse_view->getIntervalByEntityId(id_9)->start == ClockTicks{1000});
+    auto const iv_9 = sparse_view->getIntervalByEntityId(id_9);
+    CHECK(iv_9.has_value());
+    if (iv_9.has_value()) {
+        CHECK(iv_9->start == ClockTicks{1000});
+    }
 }
 
 TEST_CASE("CoW Phase 2: DigitalIntervalStorageWrapper CoW invariants",
@@ -1194,12 +1202,12 @@ TEST_CASE("CoW Phase 3a: MemoryMappedAnalogDataStorage edge cases (aligned heade
         REQUIRE(view->getNumSamples() == 15);
         CHECK(view->getAnalogTimeSeries().data() == root_ptr + 11);
         CHECK(view->getAnalogTimeSeries()[0] == Catch::Approx(55.0f));
-        CHECK(view->getAtTime(TimeFrameIndex{110}).value() == Catch::Approx(55.0f));
-        CHECK(view->getAtTime(TimeFrameIndex{250}).value() == Catch::Approx(125.0f));
+        CHECK(view->getAtTime(TimeFrameIndex{110}).value_or(0.0f) == Catch::Approx(55.0f));
+        CHECK(view->getAtTime(TimeFrameIndex{250}).value_or(0.0f) == Catch::Approx(125.0f));
         CHECK_FALSE(view->getAtTime(TimeFrameIndex{100}).has_value());
 
         mmap_series.reset();
-        CHECK(view->getAtTime(TimeFrameIndex{200}).value() == Catch::Approx(100.0f));
+        CHECK(view->getAtTime(TimeFrameIndex{200}).value_or(0.0f) == Catch::Approx(100.0f));
 
         view.reset();
         std::error_code ec;
@@ -1427,14 +1435,14 @@ TEST_CASE("CoW Phase 3b: TensorData insertRow, DenseTensorStorage, version(), po
         auto ch1 = AnalogTimeSeries::createFromStorage(
                 AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 1)), time_storage);
         REQUIRE(tensor->isStorageShared());
-        REQUIRE(ch1->getAtTime(TimeFrameIndex{10}).value() == Catch::Approx(100.0f));
+        REQUIRE(ch1->getAtTime(TimeFrameIndex{10}).value_or(0.0f) == Catch::Approx(100.0f));
 
         std::vector<float> const modified{0.0f, -888.0f, 0.0f, 0.0f};
         tensor->setRow(10, modified);
 
         CHECK(tensor->at(std::array<std::size_t, 2>{10, 1}) == Catch::Approx(-888.0f));
         CHECK(ch1->getNumSamples() == kRows);
-        CHECK(ch1->getAtTime(TimeFrameIndex{10}).value() == Catch::Approx(100.0f));
+        CHECK(ch1->getAtTime(TimeFrameIndex{10}).value_or(0.0f) == Catch::Approx(100.0f));
     }
 
     SECTION("Unshared and post-view-destruction setRow mutate in place without reallocating") {
@@ -1723,12 +1731,14 @@ TEST_CASE("CoW Phase 5: EntityRegistry rebindDataKey and markDeleted integrate w
     CHECK(registry.isAlive(id_2000));
     auto const moved_loc = registry.findLiveStorageLocation(id_2000);
     REQUIRE(moved_loc.has_value());
-    CHECK(moved_loc->owner_key_id == registry.findInternedKeyId("spikes_cluster_b"));
-    // Re-ensuring on new key returns same id; old key gets a fresh id
-    CHECK(registry.ensureId("spikes_cluster_b", EntityKind::EventEntity, TimeFrameIndex{2000},
-                            moved_loc->local_index) == id_2000);
-    CHECK(registry.ensureId("spikes_all", EntityKind::EventEntity, TimeFrameIndex{2000},
-                            moved_loc->local_index) != id_2000);
+    if (moved_loc.has_value()) {
+        CHECK(moved_loc->owner_key_id == registry.findInternedKeyId("spikes_cluster_b"));
+        // Re-ensuring on new key returns same id; old key gets a fresh id
+        CHECK(registry.ensureId("spikes_cluster_b", EntityKind::EventEntity, TimeFrameIndex{2000},
+                                moved_loc->local_index) == id_2000);
+        CHECK(registry.ensureId("spikes_all", EntityKind::EventEntity, TimeFrameIndex{2000},
+                                moved_loc->local_index) != id_2000);
+    }
 
     // Delete id_1000 from spikes_all -> tombstoned, zero-alloc historical record preserved, no resurrection
     REQUIRE(source->deleteByEntityIds({id_1000}, NotifyObservers::No) == 1);
@@ -1736,9 +1746,11 @@ TEST_CASE("CoW Phase 5: EntityRegistry rebindDataKey and markDeleted integrate w
     CHECK_FALSE(registry.findLiveStorageLocation(id_1000).has_value());
     auto const deleted_hist = registry.getHistorical(id_1000);
     REQUIRE(deleted_hist.has_value());
-    CHECK_FALSE(deleted_hist->is_alive);
-    CHECK(deleted_hist->current_owner_key_id == registry.findInternedKeyId("spikes_all"));
-    CHECK(deleted_hist->storage_frame_index == TimeFrameIndex{1000});
+    if (deleted_hist.has_value()) {
+        CHECK_FALSE(deleted_hist->is_alive);
+        CHECK(deleted_hist->current_owner_key_id == registry.findInternedKeyId("spikes_all"));
+        CHECK(deleted_hist->storage_frame_index == TimeFrameIndex{1000});
+    }
 
     // Adding a new event at t=1000 allocates a fresh EntityId rather than resurrecting id_1000
     source->addEvent(TimeFrameIndex{1000});
@@ -1858,19 +1870,22 @@ TEST_CASE("CoW Phase 5: GatherResult alignmentEntityIdAt, reorder(), isStale(), 
     for (std::size_t i = 0; i < 10; ++i) {
         auto const eid = gathered.alignmentEntityIdAt(i);
         REQUIRE(eid.has_value());
-        CHECK(eid->id != static_cast<std::uint64_t>((i + 1) * 1000));
-        CHECK(*eid == spikes->getStoredEntityId(i));
-        real_ids.push_back(*eid);
+        if (eid.has_value()) {
+            CHECK(eid->id != static_cast<std::uint64_t>((i + 1) * 1000));
+            CHECK(*eid == spikes->getStoredEntityId(i));
+            real_ids.push_back(*eid);
+        }
     }
+    REQUIRE(real_ids.size() == 10);
 
     // Reorder in reverse and verify alignmentEntityIdAt & alignmentTimeAt follow display order
     std::vector<std::size_t> const reverse_order{9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
     auto reordered = gathered.reorder(reverse_order);
     CHECK_FALSE(reordered.isStale());
     REQUIRE(reordered.alignmentEntityIdAt(0).has_value());
-    CHECK(*reordered.alignmentEntityIdAt(0) == real_ids[9]);
+    CHECK(reordered.alignmentEntityIdAt(0) == real_ids[9]);
     CHECK(reordered.alignmentTimeAt(0) == ClockTicks{10000});
-    CHECK(*reordered.alignmentEntityIdAt(9) == real_ids[0]);
+    CHECK(reordered.alignmentEntityIdAt(9) == real_ids[0]);
     CHECK(reordered.alignmentTimeAt(9) == ClockTicks{1000});
 
     // Spike-sorting workflow: delete trials 0 & 3 as noise, move trials 1 & 2 to cluster_b
@@ -1883,8 +1898,8 @@ TEST_CASE("CoW Phase 5: GatherResult alignmentEntityIdAt, reorder(), isStale(), 
     CHECK(gathered.isStale());
     CHECK(reordered.isStale());
     CHECK(gathered.alignmentPoints()->size() == 10);
-    CHECK(*gathered.alignmentEntityIdAt(0) == real_ids[0]);
-    CHECK(*reordered.alignmentEntityIdAt(9) == real_ids[0]);
+    CHECK(gathered.alignmentEntityIdAt(0) == real_ids[0]);
+    CHECK(reordered.alignmentEntityIdAt(9) == real_ids[0]);
 
     // EntityRegistry reflects deletions and data_key rebind
     CHECK_FALSE(registry.isAlive(real_ids[0]));
@@ -1897,10 +1912,358 @@ TEST_CASE("CoW Phase 5: GatherResult alignmentEntityIdAt, reorder(), isStale(), 
     REQUIRE(iv_gathered.size() == 10);
     CHECK_FALSE(iv_gathered.isStale());
     REQUIRE(iv_gathered.alignmentEntityIdAt(0).has_value());
-    CHECK(*iv_gathered.alignmentEntityIdAt(0) == windows->getStoredEntityId(0));
+    CHECK(iv_gathered.alignmentEntityIdAt(0) == windows->getStoredEntityId(0));
 
     // Mutating windows marks iv_gathered stale while keeping frozen snapshot size 10
     windows->removeInterval(win_vec[0]);
     CHECK(iv_gathered.isStale());
     CHECK(iv_gathered.windows()->size() == 10);
+}
+
+// =============================================================================
+// Phase 6 (Step 3.2b): RaggedTimeSeries (PointData / LineData / MaskData) CoW Views
+// =============================================================================
+
+TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen across all parent mutations",
+          "[cow][step3_2b][RaggedTimeSeries]") {
+    auto tf = makeIdentityTimeFrame(10000);
+    std::vector<int> alt_times(10000);
+    for (int i = 0; i < 10000; ++i) {
+        alt_times[static_cast<std::size_t>(i)] = i * 2;
+    }
+    auto alt_tf = std::make_shared<TimeFrame>(std::move(alt_times));
+    EntityRegistry registry;
+
+    SECTION("PointData contiguous range, EntityId subset, nested view-of-view, full view, and withTimeFrame") {
+        auto pts = std::make_shared<PointData>();
+        pts->setTimeFrame(tf);
+        pts->setImageSize(ImageSize{.width = 100, .height = 200});
+        pts->setIdentityContext("cow_points_root", &registry);
+
+        std::vector<EntityId> all_ids;
+        // 10 timestamps (100..1000), 2 points per timestamp = 20 points
+        for (int f = 1; f <= 10; ++f) {
+            TimeFrameIndex const t{static_cast<std::int64_t>(f * 100)};
+            all_ids.push_back(pts->addAtTime(
+                    t, Point2D<float>{static_cast<float>(f * 10), 1.0f}, NotifyObservers::No));
+            all_ids.push_back(pts->addAtTime(
+                    t, Point2D<float>{static_cast<float>(f * 10), 2.0f}, NotifyObservers::No));
+        }
+        REQUIRE(pts->getTotalEntryCount() == 20);
+        REQUIRE_FALSE(pts->isView());
+        REQUIRE_FALSE(pts->isStorageShared());
+
+        auto range_view = PointData::createView(pts, TimeFrameIndex{300}, TimeFrameIndex{700});
+        REQUIRE(range_view != nullptr);
+        CHECK(range_view->isView());
+        CHECK_FALSE(range_view->isStorageContiguous());
+        CHECK(range_view->containerId() == EntityId{0});
+        CHECK(range_view->version() == 1U);
+        CHECK(range_view->getTotalEntryCount() == 10);
+        CHECK(range_view->getTimeCount() == 5);
+        CHECK(pts->isStorageShared());
+
+        // Nested view-of-a-view where intermediate view1 is destroyed immediately
+        std::shared_ptr<PointData> nested_view;
+        {
+            auto view1 = PointData::createView(pts, TimeFrameIndex{200}, TimeFrameIndex{900});
+            nested_view = PointData::createView(view1, TimeFrameIndex{400}, TimeFrameIndex{600});
+        }
+        REQUIRE(nested_view->getTotalEntryCount() == 6);
+        CHECK(nested_view->getTimeCount() == 3);
+
+        // Sparse EntityId-subset view & nested EntityId-from-range view
+        std::unordered_set<EntityId> const subset_ids{all_ids[0], all_ids[9], all_ids[19]};
+        auto eid_view = PointData::createView(pts, subset_ids);
+        REQUIRE(eid_view->getTotalEntryCount() == 3);
+        auto nested_eid_view = PointData::createView(range_view, subset_ids);
+        REQUIRE(nested_eid_view->getTotalEntryCount() == 1);// Only all_ids[9] (t=500) lies inside [300, 700]
+        CHECK(nested_eid_view->findTimeByEntityId(all_ids[9]) == TimeFrameIndex{500});
+
+        // Full view & withTimeFrame overlay view
+        auto full_view = PointData::createFullView(pts);
+        REQUIRE(full_view->getTotalEntryCount() == 20);
+        CHECK(PointData::createFullView(full_view).get() == full_view.get());
+
+        auto tf_view = PointData::withTimeFrame(pts, alt_tf);
+        REQUIRE(tf_view->isView());
+        CHECK(tf_view->getTimeFrame() == alt_tf);
+        CHECK(tf_view->containerId() == EntityId{0});
+        CHECK(tf_view->getTotalEntryCount() == 20);
+
+        // No-op mutations must NOT detach shared storage
+        Point2D<float> const * const shared_data_ptr = pts->getStorageCache().data_ptr;
+        std::uint32_t const ver_before_noops = pts->version();
+        CHECK_FALSE(pts->clearByEntityId(EntityId{999999}, NotifyObservers::No));
+        CHECK(pts->clearByEntityIds({EntityId{999999}}, NotifyObservers::No) == 0);
+        CHECK_FALSE(pts->clearAtTime(TimeIndexAndFrame{TimeFrameIndex{9999}, tf.get()}, NotifyObservers::No));
+        CHECK_FALSE(pts->getMutableData(EntityId{999999}, NotifyObservers::No).has_value());
+        PointData other_pts;
+        CHECK(pts->moveByEntityIds(other_pts, {EntityId{999999}}, NotifyObservers::No) == 0);
+        pts->changeImageSize(ImageSize{.width = 100, .height = 200});
+        CHECK(pts->version() == ver_before_noops);
+        CHECK(pts->isStorageShared());
+        CHECK(pts->getStorageCache().data_ptr == shared_data_ptr);
+
+        // Read-only view must reject every mutation with std::runtime_error without registry side effects
+        std::size_t const entity_count_before = registry.slotCount();
+        CHECK_THROWS_AS(range_view->addAtTime(TimeFrameIndex{300}, Point2D<float>{9.0f, 9.0f}, NotifyObservers::No),
+                        std::runtime_error);
+        CHECK_THROWS_AS(range_view->emplaceAtTime(TimeFrameIndex{300}, 9.0f, 9.0f), std::runtime_error);
+        CHECK_THROWS_AS(range_view->addEntryAtTime(TimeFrameIndex{300}, Point2D<float>{9.0f, 9.0f}, EntityId{0},
+                                                   NotifyObservers::No),
+                        std::runtime_error);
+        CHECK_THROWS_AS(range_view->clearByEntityId(all_ids[5], NotifyObservers::No), std::runtime_error);
+        CHECK_THROWS_AS(range_view->clearByEntityIds({all_ids[5]}, NotifyObservers::No), std::runtime_error);
+        CHECK_THROWS_AS(range_view->clearAtTime(TimeIndexAndFrame{TimeFrameIndex{300}, tf.get()}, NotifyObservers::No),
+                        std::runtime_error);
+        CHECK_THROWS_AS(range_view->clearAll(NotifyObservers::No), std::runtime_error);
+        CHECK_THROWS_AS((void) range_view->getMutableData(all_ids[5], NotifyObservers::No), std::runtime_error);
+        CHECK_THROWS_AS(range_view->changeImageSize(ImageSize{.width = 200, .height = 400}), std::runtime_error);
+        CHECK_THROWS_AS(range_view->moveByEntityIds(other_pts, {all_ids[5]}, NotifyObservers::No), std::runtime_error);
+        CHECK_THROWS_AS(pts->moveByEntityIds(*range_view, {all_ids[5]}, NotifyObservers::No), std::runtime_error);
+        CHECK(registry.slotCount() == entity_count_before);
+
+        // Mutate parent across getMutableData, changeImageSize, deletes, reallocating inserts, move, rebuild, clearAll
+        {
+            auto mod = pts->getMutableData(all_ids[8], NotifyObservers::No);// t=500 first point
+            REQUIRE(mod.has_value());
+            if (mod.has_value()) {
+                (*mod)->x = -777.0f;
+            }
+            // _cached_storage must ALREADY point to the detached buffer even while DataModifier is in scope!
+            CHECK_FALSE(pts->isStorageShared());
+            CHECK(pts->getStorageCache().data_ptr != shared_data_ptr);
+        }
+        auto const pt8_root = pts->getDataByEntityId(all_ids[8]);
+        auto const pt8_view = range_view->getDataByEntityId(all_ids[8]);
+        REQUIRE(pt8_root.has_value());
+        REQUIRE(pt8_view.has_value());
+        if (pt8_root.has_value() && pt8_view.has_value()) {
+            CHECK(pt8_root->get().x == Catch::Approx(-777.0f));
+            CHECK(pt8_view->get().x == Catch::Approx(50.0f));
+        }
+
+        pts->changeImageSize(ImageSize{.width = 200, .height = 400});
+        auto const pt9_root = pts->getDataByEntityId(all_ids[9]);
+        auto const pt9_view = range_view->getDataByEntityId(all_ids[9]);
+        REQUIRE(pt9_root.has_value());
+        REQUIRE(pt9_view.has_value());
+        if (pt9_root.has_value() && pt9_view.has_value()) {
+            CHECK(pt9_root->get().x == Catch::Approx(100.0f));
+            CHECK(pt9_view->get().x == Catch::Approx(50.0f));
+        }
+        CHECK(range_view->getImageSize().width == 100);
+
+        REQUIRE(pts->clearByEntityId(all_ids[0], NotifyObservers::No));
+        REQUIRE(pts->clearAtTime(TimeIndexAndFrame{TimeFrameIndex{500}, tf.get()}, NotifyObservers::No));
+        other_pts.setTimeFrame(tf);
+        REQUIRE(pts->moveByEntityIds(other_pts, {all_ids[10]}, NotifyObservers::No) == 1);
+        for (int extra = 0; extra < 2000; ++extra) {
+            pts->addAtTime(TimeFrameIndex{2000 + extra}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
+        }
+        pts->rebuildAllEntityIds();
+        pts->clearAll(NotifyObservers::No);
+        REQUIRE(pts->getTotalEntryCount() == 0);
+
+        // Every pinned view still sees its exact original frozen snapshot
+        CHECK(range_view->getTotalEntryCount() == 10);
+        CHECK(nested_view->getTotalEntryCount() == 6);
+        CHECK(eid_view->getTotalEntryCount() == 3);
+        CHECK(full_view->getTotalEntryCount() == 20);
+        CHECK(tf_view->getTotalEntryCount() == 20);
+        CHECK(range_view->findTimeByEntityId(all_ids[8]) == TimeFrameIndex{500});
+        auto const pt8_frozen = range_view->getDataByEntityId(all_ids[8]);
+        auto const pt0_frozen = eid_view->getDataByEntityId(all_ids[0]);
+        REQUIRE(pt8_frozen.has_value());
+        REQUIRE(pt0_frozen.has_value());
+        if (pt8_frozen.has_value() && pt0_frozen.has_value()) {
+            CHECK(pt8_frozen->get().x == Catch::Approx(50.0f));
+            CHECK(pt0_frozen->get().x == Catch::Approx(10.0f));
+        }
+    }
+
+    SECTION("LineData and MaskData out-of-order block views, lazy materialization views, and image scaling") {
+        // Out-of-order LineData: append t=300, then t=100, then t=200
+        auto lines = std::make_shared<LineData>();
+        lines->setTimeFrame(tf);
+        lines->setImageSize(ImageSize{.width = 64, .height = 64});
+        lines->setIdentityContext("cow_lines_ooo", &registry);
+        EntityId const l_300 = lines->addAtTime(
+                TimeFrameIndex{300}, Line2D{{3.0f, 6.0f}, {3.0f, 6.0f}}, NotifyObservers::No);
+        EntityId const l_100 = lines->addAtTime(
+                TimeFrameIndex{100}, Line2D{{1.0f, 2.0f}, {1.0f, 2.0f}}, NotifyObservers::No);
+        EntityId const l_200 = lines->addAtTime(
+                TimeFrameIndex{200}, Line2D{{2.0f, 4.0f}, {2.0f, 4.0f}}, NotifyObservers::No);
+
+        auto full_lines = LineData::createFullView(lines);
+        // Sub-view [200, 300] over out-of-order blocks (t=200 at idx 2, t=300 at idx 0 -> discontiguous!)
+        auto sub_lines = LineData::createView(full_lines, TimeFrameIndex{200}, TimeFrameIndex{300});
+        REQUIRE(sub_lines->getTotalEntryCount() == 2);
+        CHECK(sub_lines->findTimeByEntityId(l_200) == TimeFrameIndex{200});
+        CHECK(sub_lines->findTimeByEntityId(l_300) == TimeFrameIndex{300});
+        CHECK_FALSE(sub_lines->findTimeByEntityId(l_100).has_value());
+
+        lines->changeImageSize(ImageSize{.width = 128, .height = 128});
+        auto const l200_root = lines->getDataByEntityId(l_200);
+        auto const l200_sub = sub_lines->getDataByEntityId(l_200);
+        REQUIRE(l200_root.has_value());
+        REQUIRE(l200_sub.has_value());
+        if (l200_root.has_value() && l200_sub.has_value()) {
+            CHECK(l200_root->get().front().x == Catch::Approx(4.0f));
+            CHECK(l200_sub->get().front().x == Catch::Approx(2.0f));
+        }
+
+        // MaskData CoW detach on resize_mask + clearAll
+        auto masks = std::make_shared<MaskData>();
+        masks->setTimeFrame(tf);
+        masks->setImageSize(ImageSize{.width = 32, .height = 32});
+        masks->setIdentityContext("cow_masks_root", &registry);
+        EntityId const m0 = masks->addAtTime(
+                TimeFrameIndex{50}, Mask2D{{2U, 3U}, {4U, 5U}}, NotifyObservers::No);
+        EntityId const m1 = masks->addAtTime(
+                TimeFrameIndex{150}, Mask2D{{10U, 12U}}, NotifyObservers::No);
+
+        auto mask_view = MaskData::createView(masks, TimeFrameIndex{0}, TimeFrameIndex{100});
+        REQUIRE(mask_view->getTotalEntryCount() == 1);
+        auto mask_tf_view = MaskData::withTimeFrame(mask_view, alt_tf);
+        REQUIRE(mask_tf_view->getTotalEntryCount() == 1);
+        CHECK(mask_tf_view->getTimeFrame() == alt_tf);
+
+        masks->changeImageSize(ImageSize{.width = 64, .height = 64});
+        masks->clearAll(NotifyObservers::No);
+        CHECK(masks->getTotalEntryCount() == 0);
+        CHECK_FALSE(registry.isAlive(m0));
+        CHECK_FALSE(registry.isAlive(m1));
+
+        // View still retains exact original Mask2D pixels
+        auto const frozen_mask = mask_view->getDataByEntityId(m0);
+        REQUIRE(frozen_mask.has_value());
+        if (frozen_mask.has_value()) {
+            REQUIRE(frozen_mask->get().size() == 2U);
+            CHECK(frozen_mask->get().points()[0].x == 2U);
+            CHECK(frozen_mask->get().points()[0].y == 3U);
+        }
+    }
+}
+
+TEST_CASE("CoW Step 3.2b: 8-thread concurrent const readers on LineData views while parent mutates and detaches",
+          "[cow][step3_2b][RaggedTimeSeries][concurrency]") {
+    constexpr std::size_t kFrames = 256;
+    constexpr std::size_t kThreads = 8;
+    auto tf = makeIdentityTimeFrame(4096);
+    EntityRegistry registry;
+
+    auto root = std::make_shared<LineData>();
+    root->setTimeFrame(tf);
+    root->setImageSize(ImageSize{.width = 128, .height = 128});
+    root->setIdentityContext("cow_concurrent_lines", &registry);
+
+    std::vector<EntityId> root_ids;
+    root_ids.reserve(kFrames * 2);
+    for (std::size_t f = 0; f < kFrames; ++f) {
+        TimeFrameIndex const t{static_cast<std::int64_t>(f * 10)};
+        root_ids.push_back(root->addAtTime(
+                t,
+                Line2D{{static_cast<float>(f), static_cast<float>(f) + 0.5f}, {1.0f, 2.0f}},
+                NotifyObservers::No));
+        root_ids.push_back(root->addAtTime(
+                t,
+                Line2D{{static_cast<float>(f) * 2.0f, static_cast<float>(f) * 2.0f + 0.5f}, {3.0f, 4.0f}},
+                NotifyObservers::No));
+    }
+
+    // Contiguous range view [200, 1800] -> frames 20..180 (161 frames, 322 lines)
+    std::shared_ptr<LineData const> const contig_view =
+            LineData::createView(root, TimeFrameIndex{200}, TimeFrameIndex{1800});
+    REQUIRE(contig_view->getTotalEntryCount() == 322);
+
+    // Sparse EntityId view (forces Tier 2 LazyEntityIdIndex flat-hash build under concurrent const readers!)
+    std::unordered_set<EntityId> sparse_filter;
+    std::vector<EntityId> expected_sparse_ids;
+    for (std::size_t idx = 3; idx < root_ids.size(); idx += 7) {
+        sparse_filter.insert(root_ids[idx]);
+        expected_sparse_ids.push_back(root_ids[idx]);
+    }
+    std::shared_ptr<LineData const> const sparse_view = LineData::createView(root, sparse_filter);
+    REQUIRE(sparse_view->getTotalEntryCount() == expected_sparse_ids.size());
+
+    double expected_contig_sum = 0.0;
+    for (auto const elem: contig_view->elements()) {
+        expected_contig_sum += static_cast<double>(elem.data().front().x) +
+                               static_cast<double>(elem.time().getValue());
+    }
+
+    std::latch start_gate(static_cast<std::ptrdiff_t>(kThreads + 1));
+    std::atomic<std::size_t> failures{0};
+    std::vector<std::thread> readers;
+    readers.reserve(kThreads);
+
+    for (std::size_t tid = 0; tid < kThreads; ++tid) {
+        readers.emplace_back([&, tid] {
+            start_gate.arrive_and_wait();
+            for (int iter = 0; iter < 40; ++iter) {
+                double sum = 0.0;
+                for (auto const elem: contig_view->elements()) {
+                    sum += static_cast<double>(elem.data().front().x) +
+                           static_cast<double>(elem.time().getValue());
+                }
+                if (sum != expected_contig_sum) {
+                    failures.fetch_add(1, std::memory_order_relaxed);
+                }
+
+                // Exercise lazy rebased timeRanges(), getStorageCache(), and findByEntityId concurrently
+                auto const & cache = contig_view->getStorageCache();
+                if (!cache.isValid() || cache.cache_size != 322U) {
+                    failures.fetch_add(1, std::memory_order_relaxed);
+                }
+                if (contig_view->getTimeCount() != 161U) {
+                    failures.fetch_add(1, std::memory_order_relaxed);
+                }
+                std::size_t tr_count = 0;
+                for (auto const t: contig_view->getTimesWithData()) {
+                    (void) t;
+                    ++tr_count;
+                }
+                if (tr_count != 161U) {
+                    failures.fetch_add(1, std::memory_order_relaxed);
+                }
+
+                // Exercise Tier 2 lazy flat-hash lookup on sparse_view concurrently
+                EntityId const probe_id = expected_sparse_ids[(tid + static_cast<std::size_t>(iter)) %
+                                                              expected_sparse_ids.size()];
+                if (!sparse_view->getDataByEntityId(probe_id).has_value() ||
+                    !sparse_view->findTimeByEntityId(probe_id).has_value()) {
+                    failures.fetch_add(1, std::memory_order_relaxed);
+                }
+                (void) sparse_view->getStorageCache();
+            }
+        });
+    }
+
+    // Main thread concurrently mutates, detaches, scales, clears, and repopulates root
+    start_gate.arrive_and_wait();
+    for (std::size_t step = 0; step < 64; ++step) {
+        if (step < root_ids.size()) {
+            if (auto mod = root->getMutableData(root_ids[step], NotifyObservers::No)) {
+                (*mod)->begin()->x = -9999.0f;
+            }
+            (void) root->clearByEntityId(root_ids[step], NotifyObservers::No);
+        }
+        root->addAtTime(
+                TimeFrameIndex{static_cast<std::int64_t>(2600 + step)},
+                Line2D{{-1.0f, -2.0f}, {-3.0f, -4.0f}},
+                NotifyObservers::No);
+        if (step == 20U) {
+            root->changeImageSize(ImageSize{.width = 256, .height = 256});
+        }
+        if (step == 45U) {
+            root->clearAll(NotifyObservers::No);
+        }
+    }
+
+    for (auto & th: readers) {
+        th.join();
+    }
+    CHECK(failures.load() == 0U);
 }

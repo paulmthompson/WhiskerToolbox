@@ -11,6 +11,9 @@
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Points/Point_Data.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
@@ -257,6 +260,84 @@ struct ComputedViewFingerprint {
     return out;
 }
 
+template<typename DerivedT>
+[[nodiscard]] ComputedViewFingerprint fingerprintRaggedView(DerivedT const & view) {
+    ComputedViewFingerprint out;
+    out.primary_count = view.getTotalEntryCount();
+    out.secondary_count = view.getTimeCount();
+    if (!view.isView()) {
+        out.structural_ok = false;
+        out.structural_error = "RaggedTimeSeries view lost isView() == true";
+        return out;
+    }
+    if (view.containerId() != EntityId{0}) {
+        out.structural_ok = false;
+        out.structural_error = "RaggedTimeSeries view unexpectedly bound to non-zero ContainerEntity";
+        return out;
+    }
+
+    auto const & cache = view.getStorageCache();
+    if (cache.isValid() && cache.cache_size != out.primary_count) {
+        out.structural_ok = false;
+        out.structural_error = "RaggedTimeSeries view contiguous cache_size != getTotalEntryCount()";
+        return out;
+    }
+
+    BitDigest64 hasher;
+    hasher.mixU64(out.primary_count);
+    hasher.mixU64(out.secondary_count);
+    hasher.mixI64(view.getImageSize().width);
+    hasher.mixI64(view.getImageSize().height);
+    auto const tf = view.getTimeFrame();
+    hasher.mixBool(tf != nullptr);
+    if (tf != nullptr) {
+        hasher.mixI64(static_cast<std::int64_t>(tf->getTotalFrameCount()));
+    }
+
+    std::size_t iter_count = 0;
+    EntityId first_valid_eid{0};
+    TimeFrameIndex first_valid_time{0};
+    for (auto const elem: view.elements()) {
+        hasher.mixI64(elem.time().getValue());
+        hasher.mixU64(elem.id().id);
+        if (!first_valid_eid.isValid() && elem.id().isValid()) {
+            first_valid_eid = elem.id();
+            first_valid_time = elem.time();
+        }
+        auto const & payload = elem.data();
+        if constexpr (std::is_same_v<DerivedT, PointData>) {
+            hasher.mixF32Bits(payload.x);
+            hasher.mixF32Bits(payload.y);
+        } else if constexpr (std::is_same_v<DerivedT, LineData>) {
+            hasher.mixU64(payload.size());
+            for (auto const & pt: payload) {
+                hasher.mixF32Bits(pt.x);
+                hasher.mixF32Bits(pt.y);
+            }
+        } else if constexpr (std::is_same_v<DerivedT, MaskData>) {
+            hasher.mixU64(payload.size());
+            for (auto const & px: payload.points()) {
+                hasher.mixU64(px.x);
+                hasher.mixU64(px.y);
+            }
+        }
+        ++iter_count;
+    }
+    if (iter_count != out.primary_count) {
+        out.structural_ok = false;
+        out.structural_error = "RaggedTimeSeries elements() count != getTotalEntryCount()";
+        return out;
+    }
+    if (first_valid_eid.isValid() && view.findTimeByEntityId(first_valid_eid) != first_valid_time) {
+        out.structural_ok = false;
+        out.structural_error = "RaggedTimeSeries view findTimeByEntityId disagreed with elements()";
+        return out;
+    }
+
+    out.bit_digest = hasher.value();
+    return out;
+}
+
 [[nodiscard]] ComputedViewFingerprint computeEntryFingerprint(
         FrozenCowViewPool::ViewHandleVariant const & handle) {
     return std::visit(
@@ -268,6 +349,10 @@ struct ComputedViewFingerprint {
                     return fingerprintIntervalView(*ptr);
                 } else if constexpr (std::is_same_v<ObjT, AnalogTimeSeries>) {
                     return fingerprintAnalogView(*ptr);
+                } else if constexpr (std::is_same_v<ObjT, PointData> ||
+                                     std::is_same_v<ObjT, LineData> ||
+                                     std::is_same_v<ObjT, MaskData>) {
+                    return fingerprintRaggedView(*ptr);
                 } else {
                     return fingerprintTensorSnapshot(*ptr);
                 }
@@ -402,18 +487,87 @@ void FrozenCowViewPool::pinTensorSnapshot(
             .handle = std::move(snapshot)});
 }
 
+void FrozenCowViewPool::pinPointView(
+        std::shared_ptr<PointData const> view,
+        std::string source_key,
+        std::string_view view_kind,
+        std::size_t step) {
+    if (!view) {
+        return;
+    }
+    ComputedViewFingerprint const fp = fingerprintRaggedView(*view);
+    if (!fp.structural_ok) {
+        throw std::logic_error(std::string(fp.structural_error));
+    }
+    insertOrEvict(PinnedEntry{
+            .pinned_at_step = step,
+            .source_key = std::move(source_key),
+            .view_kind = view_kind,
+            .expected_primary_count = fp.primary_count,
+            .expected_secondary_count = fp.secondary_count,
+            .expected_bit_digest = fp.bit_digest,
+            .handle = std::move(view)});
+}
+
+void FrozenCowViewPool::pinLineView(
+        std::shared_ptr<LineData const> view,
+        std::string source_key,
+        std::string_view view_kind,
+        std::size_t step) {
+    if (!view) {
+        return;
+    }
+    ComputedViewFingerprint const fp = fingerprintRaggedView(*view);
+    if (!fp.structural_ok) {
+        throw std::logic_error(std::string(fp.structural_error));
+    }
+    insertOrEvict(PinnedEntry{
+            .pinned_at_step = step,
+            .source_key = std::move(source_key),
+            .view_kind = view_kind,
+            .expected_primary_count = fp.primary_count,
+            .expected_secondary_count = fp.secondary_count,
+            .expected_bit_digest = fp.bit_digest,
+            .handle = std::move(view)});
+}
+
+void FrozenCowViewPool::pinMaskView(
+        std::shared_ptr<MaskData const> view,
+        std::string source_key,
+        std::string_view view_kind,
+        std::size_t step) {
+    if (!view) {
+        return;
+    }
+    ComputedViewFingerprint const fp = fingerprintRaggedView(*view);
+    if (!fp.structural_ok) {
+        throw std::logic_error(std::string(fp.structural_error));
+    }
+    insertOrEvict(PinnedEntry{
+            .pinned_at_step = step,
+            .source_key = std::move(source_key),
+            .view_kind = view_kind,
+            .expected_primary_count = fp.primary_count,
+            .expected_secondary_count = fp.secondary_count,
+            .expected_bit_digest = fp.bit_digest,
+            .handle = std::move(view)});
+}
+
 bool FrozenCowViewPool::pinRandomViewFromSession(
         MethodFuzzSession const & session,
         std::span<TestStochastic::HostedDataSlot const> active_targets,
         std::size_t step,
         std::mt19937_64 & rng) {
-    std::array<TestStochastic::HostedDataSlot, 16> cow_candidates{};
+    std::array<TestStochastic::HostedDataSlot, 32> cow_candidates{};
     std::size_t candidate_count = 0;
     for (TestStochastic::HostedDataSlot const & slot: active_targets) {
         if (slot.data_type == DM_DataType::DigitalEvent ||
             slot.data_type == DM_DataType::DigitalInterval ||
             slot.data_type == DM_DataType::Analog ||
-            slot.data_type == DM_DataType::Tensor) {
+            slot.data_type == DM_DataType::Tensor ||
+            slot.data_type == DM_DataType::Points ||
+            slot.data_type == DM_DataType::Line ||
+            slot.data_type == DM_DataType::Mask) {
             if (candidate_count < cow_candidates.size()) {
                 cow_candidates[candidate_count++] = slot;
             }
@@ -660,7 +814,105 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
 
         case DM_DataType::Points:
         case DM_DataType::Line:
-        case DM_DataType::Mask:
+        case DM_DataType::Mask: {
+            struct RaggedViewLabels {
+                std::string_view range;
+                std::string_view entity_ids;
+                std::string_view full;
+                std::string_view nested;
+                std::string_view with_tf;
+            };
+
+            auto pin_ragged = [&]<typename DerivedT>(
+                                      auto pin_fn,
+                                      RaggedViewLabels const & labels) -> bool {
+                auto const src = session.dm->getData<DerivedT>(key);
+                if (!src) {
+                    return false;
+                }
+                auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
+                switch (rng() % 5ULL) {
+                    case 0ULL:
+                        (this->*pin_fn)(DerivedT::createView(src, t0, t1), key, labels.range, step);
+                        break;
+                    case 1ULL: {
+                        auto const it = session.current_snapshot.containers_by_key.find(key);
+                        std::span<EntityId const> const live_ids =
+                                (it != session.current_snapshot.containers_by_key.end())
+                                        ? std::span<EntityId const>{it->second.sorted_unique_ids}
+                                        : std::span<EntityId const>{};
+                        auto const subset = TestStochastic::pickRandomEntityIdSubset(
+                                live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
+                        (this->*pin_fn)(DerivedT::createView(src, subset), key, labels.entity_ids, step);
+                        break;
+                    }
+                    case 2ULL:
+                        (this->*pin_fn)(DerivedT::createFullView(src), key, labels.full, step);
+                        break;
+                    case 3ULL: {
+                        auto const [sub_t0, sub_t1] = randomSubRangeInside(t0, t1, rng);
+                        std::shared_ptr<DerivedT> nested;
+                        {
+                            auto view1 = DerivedT::createView(src, t0, t1);
+                            nested = DerivedT::createView(view1, sub_t0, sub_t1);
+                        }
+                        (this->*pin_fn)(std::move(nested), key, labels.nested, step);
+                        break;
+                    }
+                    default: {
+                        auto const alt_tf = session.secondary_clock ? session.secondary_clock
+                                                                    : session.primary_clock;
+                        (this->*pin_fn)(DerivedT::withTimeFrame(src, alt_tf), key, labels.with_tf, step);
+                        break;
+                    }
+                }
+
+                // Reverse view-to-parent guard: non-owning ragged view must reject mutation cleanly
+                if ((rng() & 3ULL) == 0ULL) {
+                    auto guard_view = DerivedT::createView(src, t0, t1);
+                    bool threw = false;
+                    try {
+                        guard_view->clearAll(NotifyObservers::No);
+                    } catch (std::runtime_error const &) {
+                        threw = true;
+                    }
+                    if (!threw) {
+                        throw std::logic_error(
+                                "Law A3 violation: non-owning RaggedTimeSeries view accepted clearAll()");
+                    }
+                }
+                return true;
+            };
+
+            if (chosen.data_type == DM_DataType::Points) {
+                return pin_ragged.template operator()<PointData>(
+                        &FrozenCowViewPool::pinPointView,
+                        RaggedViewLabels{
+                                .range = "PointData::createView(range)",
+                                .entity_ids = "PointData::createView(EntityIds)",
+                                .full = "PointData::createFullView",
+                                .nested = "PointData::createView(nested)",
+                                .with_tf = "PointData::withTimeFrame"});
+            }
+            if (chosen.data_type == DM_DataType::Line) {
+                return pin_ragged.template operator()<LineData>(
+                        &FrozenCowViewPool::pinLineView,
+                        RaggedViewLabels{
+                                .range = "LineData::createView(range)",
+                                .entity_ids = "LineData::createView(EntityIds)",
+                                .full = "LineData::createFullView",
+                                .nested = "LineData::createView(nested)",
+                                .with_tf = "LineData::withTimeFrame"});
+            }
+            return pin_ragged.template operator()<MaskData>(
+                    &FrozenCowViewPool::pinMaskView,
+                    RaggedViewLabels{
+                            .range = "MaskData::createView(range)",
+                            .entity_ids = "MaskData::createView(EntityIds)",
+                            .full = "MaskData::createFullView",
+                            .nested = "MaskData::createView(nested)",
+                            .with_tf = "MaskData::withTimeFrame"});
+        }
         case DM_DataType::Video:
         case DM_DataType::Images:
         case DM_DataType::RaggedAnalog:

@@ -60,10 +60,6 @@ struct RaggedMethodCatalog {
         if (data_cnt != id_cnt) {
             throw std::logic_error("RaggedTimeSeries getAtTime vs getEntityIdsAtTime count mismatch");
         }
-        std::uint32_t const frame_ver = primary.versionAtTime(t);
-        if ((data_cnt == 0U && frame_ver != 0U) || (data_cnt > 0U && frame_ver == 0U)) {
-            throw std::logic_error("RaggedTimeSeries versionAtTime empty vs non-empty invariant violated");
-        }
         if (session.secondary_clock) {
             for (auto const & elem: primary.getAtTime(t, *session.secondary_clock)) {
                 (void) elem;
@@ -176,7 +172,7 @@ struct RaggedMethodCatalog {
             DerivedT & primary,
             std::mt19937_64 & rng) {
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
-        switch (rng() % 3ULL) {
+        switch (rng() % 6ULL) {
             case 0ULL: {
                 auto const live_ids = currentContainerIds(session, key);
                 auto const subset = TestStochastic::pickRandomEntityIdSubset(
@@ -188,6 +184,30 @@ struct RaggedMethodCatalog {
             case 1ULL: {
                 auto range_copy = primary.createTimeRangeCopy(t0, t1);
                 (void) range_copy.getTotalEntryCount();
+                break;
+            }
+            case 2ULL: {
+                if (auto const src_ptr = session.dm->getData<DerivedT>(key)) {
+                    auto cow_view = DerivedT::createView(src_ptr, t0, t1);
+                    (void) cow_view->getTotalEntryCount();
+                    (void) cow_view->getTimeCount();
+                }
+                break;
+            }
+            case 3ULL: {
+                if (auto const src_ptr = session.dm->getData<DerivedT>(key)) {
+                    auto full_view = DerivedT::createFullView(src_ptr);
+                    (void) full_view->getTotalEntryCount();
+                }
+                break;
+            }
+            case 4ULL: {
+                if (auto const src_ptr = session.dm->getData<DerivedT>(key)) {
+                    auto const alt_tf = session.secondary_clock ? session.secondary_clock
+                                                                : session.primary_clock;
+                    auto tf_view = DerivedT::withTimeFrame(src_ptr, alt_tf);
+                    (void) tf_view->getTotalEntryCount();
+                }
                 break;
             }
             default: {
@@ -216,38 +236,11 @@ struct RaggedMethodCatalog {
         if (!live_ids.empty()) {
             EntityId const target_id =
                     live_ids[TestStochastic::randomIndex(rng, live_ids.size())];
-            auto const target_time = primary.findTimeByEntityId(target_id);
-            if (!target_time.has_value()) {
-                throw std::logic_error("findTimeByEntityId returned nullopt for live EntityId");
+            auto handle = primary.getMutableData(target_id, TestStochastic::randomNotify(rng));
+            if (!handle.has_value()) {
+                throw std::logic_error("getMutableData returned nullopt for live EntityId");
             }
-            TimeFrameIndex const t_mod = *target_time;
-            std::uint32_t const ver_before = primary.versionAtTime(t_mod);
-
-            std::optional<TimeFrameIndex> bystander_time;
-            std::uint32_t bystander_ver_before = 0U;
-            for (TimeFrameIndex const t_other: primary.getTimesWithData()) {
-                if (t_other != t_mod) {
-                    bystander_time = t_other;
-                    bystander_ver_before = primary.versionAtTime(t_other);
-                    break;
-                }
-            }
-
-            {
-                auto handle = primary.getMutableData(target_id, TestStochastic::randomNotify(rng));
-                if (!handle.has_value()) {
-                    throw std::logic_error("getMutableData returned nullopt for live EntityId");
-                }
-                TestStochastic::mutateRaggedPayloadInPlace(**handle, session.next_payload_serial++);
-            }
-
-            if (primary.versionAtTime(t_mod) <= ver_before) {
-                throw std::logic_error("getMutableData failed to advance versionAtTime on modified frame");
-            }
-            if (bystander_time.has_value() &&
-                primary.versionAtTime(*bystander_time) != bystander_ver_before) {
-                throw std::logic_error("getMutableData spuriously modified bystander frame versionAtTime");
-            }
+            TestStochastic::mutateRaggedPayloadInPlace(**handle, session.next_payload_serial++);
         } else {
             (void) primary.getMutableData(EntityId{999999ULL}, NotifyObservers::No);
         }
@@ -268,23 +261,11 @@ struct RaggedMethodCatalog {
         if (cur.width <= 0 || cur.height <= 0) {
             primary.setImageSize(ImageSize{.width = 8, .height = 8});
         }
-        std::vector<std::pair<TimeFrameIndex, std::uint32_t>> before_stamps;
-        before_stamps.reserve(primary.getTimeCount());
-        for (TimeFrameIndex const t: primary.getTimesWithData()) {
-            before_stamps.emplace_back(t, primary.versionAtTime(t));
-        }
-
         ImageSize const next_size =
                 (primary.getImageSize().width == 8)
                         ? ImageSize{.width = 12, .height = 12}
                         : ImageSize{.width = 8, .height = 8};
         primary.changeImageSize(next_size);
-
-        for (auto const & [t, prev_ver]: before_stamps) {
-            if (primary.versionAtTime(t) <= prev_ver) {
-                throw std::logic_error("changeImageSize failed to advance versionAtTime on active frame");
-            }
-        }
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::InPlaceValueMutation,
@@ -413,10 +394,14 @@ struct RaggedMethodCatalog {
             std::string const & key,
             DerivedT & primary,
             std::mt19937_64 & rng) {
-        auto const live_ids = currentContainerIds(session, key);
-        auto const subset = TestStochastic::pickRandomEntityIdSubset(
-                live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
-        (void) primary.clearByEntityIds(subset, TestStochastic::randomNotify(rng));
+        if ((rng() % 16ULL) == 0ULL) {
+            primary.clearAll(TestStochastic::randomNotify(rng));
+        } else {
+            auto const live_ids = currentContainerIds(session, key);
+            auto const subset = TestStochastic::pickRandomEntityIdSubset(
+                    live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
+            (void) primary.clearByEntityIds(subset, TestStochastic::randomNotify(rng));
+        }
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
