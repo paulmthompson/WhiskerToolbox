@@ -195,6 +195,12 @@ void auditGlobalSnapshotSanity(
                         addViolation(report, oss.str());
                     }
                 }
+                if (isDiscreteElementEntityKind(slot->kind)) {
+                    // Discrete elements are uniquely owned inside their authoritative DataObject
+                    // containers (checked above via sorted_owning_container_live_ids) and no longer
+                    // store duplicated (time_value, local_index) tuples in EntityRegistry.
+                    continue;
+                }
                 if (isContainerLevelEntityKind(slot->kind) && after.registryOwnerKey(id).empty()) {
                     continue;
                 }
@@ -331,20 +337,14 @@ void auditTargetRegistrySlots(
                 << elem.id.id << " with mismatched EntityKind in EntityRegistry";
             addViolation(report, oss.str());
         }
-        if (slot->time_value != elem.time_value) {
+        if (slot->time_value != 0 || slot->local_index != 0) {
             std::ostringstream oss;
-            oss << "Container '" << key << "' element[" << i << "] EntityId " << elem.id.id
-                << " has stored time_value=" << elem.time_value
-                << " != EntityRegistry descriptor time_value=" << slot->time_value;
+            oss << "Container '" << key << "' discrete element[" << i << "] EntityId "
+                << elem.id.id << " unexpectedly carries non-zero registry time_value="
+                << slot->time_value << " / local_index=" << slot->local_index;
             addViolation(report, oss.str());
         }
-        if (scope.check_registry_local_index && slot->local_index != elem.local_index) {
-            std::ostringstream oss;
-            oss << "Container '" << key << "' element[" << i << "] EntityId " << elem.id.id
-                << " has local_index=" << elem.local_index
-                << " != EntityRegistry descriptor local_index=" << slot->local_index;
-            addViolation(report, oss.str());
-        }
+        (void) scope;
     }
 }
 

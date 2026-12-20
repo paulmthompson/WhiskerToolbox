@@ -44,7 +44,7 @@ add_executable(test_MLCore
 )
 
 target_link_libraries(test_MLCore PRIVATE Catch2::Catch2WithMain MLCore)
-target_link_libraries(test_MLCore PRIVATE DataManager TensorData)
+target_link_libraries(test_MLCore PRIVATE DataManager TensorData LineData PointData MaskData)
 
 target_include_directories(test_MLCore PRIVATE
         "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/MLCore>"

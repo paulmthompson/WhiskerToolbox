@@ -7,16 +7,17 @@
 #include "Entity/EntityTypes.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Points/Point_Data.hpp"
-#include "fixtures/entity_id.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "fixtures/entity_id.hpp"
 #include "utils/TableView/TableRegistry.hpp"
-#include "utils/TableView/computers/LineSamplingMultiComputer.h"
 #include "utils/TableView/computers/IntervalOverlapComputer.h"
+#include "utils/TableView/computers/LineSamplingMultiComputer.h"
 #include "utils/TableView/core/TableViewBuilder.h"
 #include "utils/TableView/interfaces/IRowSelector.h"
 #include "utils/TableView/transforms/PCATransform.hpp"
 
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -91,7 +92,7 @@ protected:
         line_data->addAtTime(TimeFrameIndex(30), line1_t3, NotifyObservers::No);
 
         // Set image size
-        line_data->setImageSize({800, 600});
+        line_data->setImageSize({.width = 800, .height = 600});
 
         // Add to DataManager
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("test_time"));
@@ -101,7 +102,7 @@ protected:
         REQUIRE(entity_registry != nullptr);
 
         // Debug: Test EntityRegistry directly
-        EntityId test_id = entity_registry->ensureId("test", EntityKind::LineEntity, TimeFrameIndex(10), 0);
+        EntityId test_id = entity_registry->mintElementId("test", EntityKind::LineEntity);
         INFO("Direct EntityRegistry test ID: " << test_id.id);
         REQUIRE(test_id != EntityId(0));
 
@@ -179,8 +180,8 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         }
 
         // Verify no duplicate EntityIds
-        std::sort(all_entity_ids.begin(), all_entity_ids.end());
-        auto unique_end = std::unique(all_entity_ids.begin(), all_entity_ids.end());
+        std::ranges::sort(all_entity_ids);
+        auto unique_end = std::ranges::unique(all_entity_ids).begin();
         REQUIRE(unique_end == all_entity_ids.end());// No duplicates
     }
 }
@@ -229,22 +230,22 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         auto middle_entities = group_manager->getEntitiesInGroup(middle_group);
         auto mixed_retrieved = group_manager->getEntitiesInGroup(mixed_group);
 
-        std::sort(early_entities.begin(), early_entities.end());
+        std::ranges::sort(early_entities);
 
         std::vector<EntityId> entity_ids_t10_copy(entity_ids_t10.begin(), entity_ids_t10.end());
-        std::sort(entity_ids_t10_copy.begin(), entity_ids_t10_copy.end());
+        std::ranges::sort(entity_ids_t10_copy);
 
         REQUIRE(early_entities == entity_ids_t10_copy);
 
-        std::sort(middle_entities.begin(), middle_entities.end());
+        std::ranges::sort(middle_entities);
 
         std::vector<EntityId> entity_ids_t20_copy(entity_ids_t20.begin(), entity_ids_t20.end());
-        std::sort(entity_ids_t20_copy.begin(), entity_ids_t20_copy.end());
+        std::ranges::sort(entity_ids_t20_copy);
 
         REQUIRE(middle_entities == entity_ids_t20_copy);
 
-        std::sort(mixed_retrieved.begin(), mixed_retrieved.end());
-        std::sort(mixed_entities.begin(), mixed_entities.end());
+        std::ranges::sort(mixed_retrieved);
+        std::ranges::sort(mixed_entities);
         REQUIRE(mixed_retrieved == mixed_entities);
     }
 
@@ -267,8 +268,8 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         auto groups_for_second_entity = group_manager->getGroupsContainingEntity(entity_ids_t10[1]);
 
         REQUIRE(groups_for_first_entity.size() == 2);
-        REQUIRE(std::find(groups_for_first_entity.begin(), groups_for_first_entity.end(), group1) != groups_for_first_entity.end());
-        REQUIRE(std::find(groups_for_first_entity.begin(), groups_for_first_entity.end(), group2) != groups_for_first_entity.end());
+        REQUIRE(std::ranges::find(groups_for_first_entity, group1) != groups_for_first_entity.end());
+        REQUIRE(std::ranges::find(groups_for_first_entity, group2) != groups_for_first_entity.end());
 
         REQUIRE(groups_for_second_entity.size() == 1);
         REQUIRE(groups_for_second_entity[0] == group1);
@@ -304,9 +305,8 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
             REQUIRE(line.get().size() == 3);// All test lines have 3 points
 
             // Verify this EntityId was in our original list
-            REQUIRE(std::find(entity_ids_t10.begin(), entity_ids_t10.end(), entity_id) != entity_ids_t10.end());
+            REQUIRE(std::ranges::find(entity_ids_t10, entity_id) != entity_ids_t10.end());
         }
-
     }
 
     SECTION("Complete workflow: Group -> EntityIds -> LineData") {
@@ -432,12 +432,12 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
 
                 if (is_selected) {
                     INFO("Entity " << entity_id.id << " is SELECTED (should render differently)");
-                    REQUIRE(std::find(groups_containing_entity.begin(), groups_containing_entity.end(), selected_group) != groups_containing_entity.end());
+                    REQUIRE(std::ranges::find(groups_containing_entity, selected_group) != groups_containing_entity.end());
                 }
 
                 if (is_highlighted) {
                     INFO("Entity " << entity_id.id << " is HIGHLIGHTED (should render differently)");
-                    REQUIRE(std::find(groups_containing_entity.begin(), groups_containing_entity.end(), highlighted_group) != groups_containing_entity.end());
+                    REQUIRE(std::ranges::find(groups_containing_entity, highlighted_group) != groups_containing_entity.end());
                 }
 
                 if (!is_selected && !is_highlighted) {
@@ -457,15 +457,15 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         // Check which entities from time 10 are in selected group
         auto selected_entities_t10 = group_manager->getEntitiesInGroup(selected_group);
         std::vector<EntityId> selected_at_t10;
-        std::set_intersection(entities_at_t10.begin(), entities_at_t10.end(),
-                              selected_entities_t10.begin(), selected_entities_t10.end(),
-                              std::back_inserter(selected_at_t10));
+        std::ranges::set_intersection(entities_at_t10,
+                                      selected_entities_t10,
+                                      std::back_inserter(selected_at_t10));
 
         INFO("At time 10: " << selected_at_t10.size() << " entities are selected");
 
         // Verify that we have expected selections
         if (entities_at_t10.size() >= 2) {
-            REQUIRE(selected_at_t10.size() >= 1);// Should have at least one selected entity at t10
+            REQUIRE(!selected_at_t10.empty());// Should have at least one selected entity at t10
         }
 
         INFO("Successfully simulated MediaWindow group membership checking workflow");
@@ -557,7 +557,7 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         }
 
         // Set image size
-        point_data->setImageSize({800, 600});
+        point_data->setImageSize({.width = 800, .height = 600});
 
         // Set up identity context BEFORE adding to DataManager
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
@@ -651,7 +651,7 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
 
         // Verify batch results by iterating
         size_t batch_idx = 0;
-        for (auto const & [entity_id, point_ref] : batch_points) {
+        for (auto const & [entity_id, point_ref]: batch_points) {
             if (batch_idx == 0) {
                 REQUIRE(entity_id == entities_t10[0]);
                 REQUIRE(point_ref.get().x == Catch::Approx(10.0f));
@@ -734,7 +734,7 @@ TEST_CASE("EntityGroupManager Integration - DigitalIntervalSeries Entity Lookup"
         std::vector<EntityId> short_entities;
         std::vector<EntityId> long_entities;
 
-        for (auto const & entity_id : all_entity_ids) {
+        for (auto const & entity_id: all_entity_ids) {
             auto interval = interval_data->getIntervalByEntityId(entity_id.id());
             REQUIRE(interval.has_value());
 
@@ -782,8 +782,8 @@ TEST_CASE("EntityGroupManager Integration - DigitalIntervalSeries Entity Lookup"
 
         // Test batch operations
         std::vector<EntityId> batch_entities = {all_entity_ids[0].id(),
-             all_entity_ids[2].id(), 
-             all_entity_ids[4].id()};
+                                                all_entity_ids[2].id(),
+                                                all_entity_ids[4].id()};
         auto batch_intervals = interval_data->getIntervalsByEntityIds(batch_entities);
 
         REQUIRE(batch_intervals.size() == 3);
@@ -805,13 +805,13 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
                  "EntityGroupManager Integration - PCA Transform Entity Preservation",
                  "[integration][entity][group][datamanager][pca][transform]") {
 
-    std::cout << "CTEST_FULL_OUTPUT" << std::endl; // To show output in CTest logs
+    std::cout << "CTEST_FULL_OUTPUT" << std::endl;// To show output in CTest logs
 
     SECTION("EntityIDs are preserved through PCA transformation") {
         // This test verifies that the new EntityID API correctly retrieves EntityIDs
         // from column computers rather than row selectors, and that these are properly
         // preserved through PCA transformation
-        
+
         auto * table_registry = data_manager->getTableRegistry();
         std::string table_key = "pca_test_table";
 
@@ -823,7 +823,7 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         REQUIRE(data_manager_extension != nullptr);
 
         auto timeFrame = data_manager->getTime(TimeKey("test_time"));
-        // Create row selector with timestamps 
+        // Create row selector with timestamps
         std::vector<TimeFrameIndex> timestamps = {
                 TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
         auto row_selector = std::make_unique<TimestampSelector>(timestamps, timeFrame);
@@ -852,7 +852,7 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         auto column_6 = original_table.getColumnValues<double>("Line.y@0.667");
         auto column_7 = original_table.getColumnValues<double>("Line.x@1.000");
         auto column_8 = original_table.getColumnValues<double>("Line.y@1.000");
-        
+
         // Verify we have numerical columns for PCA
         auto column_names = original_table.getColumnNames();
         REQUIRE(column_names.size() == 8);         // 4 sample points * 2 coordinates = 8 columns
@@ -862,18 +862,18 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         // This tests the new API where EntityIDs come from column computers
         auto original_entity_ids_variant = original_table.getColumnEntityIds(column_names[0]);
         auto original_entity_ids = std::get<std::vector<EntityId>>(original_entity_ids_variant);
-        
+
         REQUIRE(original_entity_ids.size() == 5);
 
         // Verify EntityIds are valid (non-zero) and come from LineData
         std::set<EntityId> expected_entity_ids;
-        for (EntityId id : get_all_entity_ids(*line_data)) {
+        for (EntityId id: get_all_entity_ids(*line_data)) {
             expected_entity_ids.insert(id);
         }
-        
-        for (EntityId id : original_entity_ids) {
+
+        for (EntityId id: original_entity_ids) {
             REQUIRE(id != EntityId(0));
-            REQUIRE(expected_entity_ids.count(id) > 0); // Should be from LineData
+            REQUIRE(expected_entity_ids.count(id) > 0);// Should be from LineData
         }
 
         // Test per-row EntityID access
@@ -917,11 +917,11 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         // Test that we can still trace back to original LineData using preserved EntityIds
         auto group_manager = data_manager->getEntityGroupManager();
         GroupId pca_group = group_manager->createGroup("PCA Results");
-        
+
         //Flatten transformed_entity_ids to unique
         std::set<EntityId> unique_transformed_ids;
-        for (auto row_entity_ids : transformed_entity_ids) {
-            for (auto id : row_entity_ids) {
+        for (auto const & row_entity_ids: transformed_entity_ids) {
+            for (auto id: row_entity_ids) {
                 unique_transformed_ids.insert(id);
             }
         }
@@ -931,10 +931,9 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         group_manager->addEntitiesToGroup(pca_group, unique_transformed_ids_vec);
 
         // Verify we can trace back to original LineData using these EntityIds
-        for (EntityId entity_id : unique_transformed_ids_vec) {
+        for (EntityId entity_id: unique_transformed_ids_vec) {
             auto original_line = line_data->getDataByEntityId(entity_id);
             REQUIRE(original_line.has_value());
-
         }
 
         // Verify transformed table has PCA columns
@@ -952,5 +951,4 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         INFO("Original table: " << column_names.size() << " columns, " << original_entity_ids.size() << " rows");
         INFO("Transformed table: " << transformed_column_names.size() << " columns, " << transformed_row_count << " rows");
     }
-
 }

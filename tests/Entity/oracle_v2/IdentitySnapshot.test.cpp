@@ -1929,7 +1929,7 @@ TEST_CASE("Entity Track A [Step 2.4a] - DataManager cross-session logical group 
     CHECK(snap1.groups_by_id.at(right1).edit_version == gm1->groupEditVersion(right1));
     CHECK(snap1.groups_by_id.at(left1).edit_version > 1U);
 
-    std::string const saved_groups_json = gm1->exportGroupsToJson(*reg1);
+    std::string const saved_groups_json = gm1->exportGroupsToJson(dm1);
 
     // Session 2: register containers in different order (and with only 2 of the 3 points on disk)
     DataManager dm2;
@@ -1948,7 +1948,7 @@ TEST_CASE("Entity Track A [Step 2.4a] - DataManager cross-session logical group 
     dm2.setData("whisker_pts", pts2, TimeKey("cam_clk"));
 
     GroupImportResult const imp = dm2.getEntityGroupManager()->importGroupsFromJson(
-            *dm2.getEntityRegistry(), saved_groups_json, /*clear_existing=*/true);
+            dm2, saved_groups_json, /*clear_existing=*/true);
     INFO(imp.error_message);
     REQUIRE(imp.success);
     CHECK(imp.members_resolved == 5U);

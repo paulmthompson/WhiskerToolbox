@@ -3,11 +3,15 @@
 
 #include "features/LabelAssembler.hpp"
 
+#include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Points/Point_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <memory>
@@ -64,7 +68,7 @@ std::vector<EntityId> registerTimeEntitiesInGroup(
     std::vector<EntityId> ids;
     ids.reserve(time_values.size());
     for (auto tv: time_values) {
-        auto eid = registry.ensureId(time_key, EntityKind::TimeEntity, TimeFrameIndex(tv), 0);
+        auto eid = registry.ensureTimeEntityId(time_key, TimeFrameIndex(tv));
         ids.push_back(eid);
         groups.addEntityToGroup(group_id, eid);
     }
@@ -72,21 +76,28 @@ std::vector<EntityId> registerTimeEntitiesInGroup(
 }
 
 /**
- * @brief Register data entities and add them to a group
+ * @brief Ensure a LineData container exists in @p dm at @p data_key, append lines at @p time_values,
+ *        and add their container-authoritative `LineEntity` IDs to @p group_id.
  */
-std::vector<EntityId> registerDataEntitiesInGroup(
-        EntityRegistry & registry,
-        EntityGroupManager & groups,
+std::vector<EntityId> registerLineEntitiesInGroup(
+        DataManager & dm,
         GroupId group_id,
         std::string const & data_key,
-        EntityKind kind,
         std::vector<int64_t> const & time_values) {
+    auto lines = dm.getData<LineData>(data_key);
+    if (!lines) {
+        lines = std::make_shared<LineData>();
+        dm.setData(data_key, lines, TimeKey("time"));
+        lines = dm.getData<LineData>(data_key);
+    }
+    auto * groups = dm.getEntityGroupManager();
     std::vector<EntityId> ids;
     ids.reserve(time_values.size());
-    for (auto tv: time_values) {
-        auto eid = registry.ensureId(data_key, kind, TimeFrameIndex(tv), 0);
+    Line2D const sample_line{std::vector<float>{1.0f, 2.0f}, std::vector<float>{3.0f, 4.0f}};
+    for (auto const tv: time_values) {
+        EntityId const eid = lines->addAtTime(TimeFrameIndex(tv), sample_line, NotifyObservers::No);
         ids.push_back(eid);
-        groups.addEntityToGroup(group_id, eid);
+        groups->addEntityToGroup(group_id, eid);
     }
     return ids;
 }
@@ -319,8 +330,8 @@ TEST_CASE("LabelAssembler: time entity groups ignores different time_key", "[Lab
     auto g0 = groups.createGroup("ClassA");
 
     // Register entities with different time keys
-    auto eid_camera = registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(10), 0);
-    auto eid_ephys = registry.ensureId("ephys", EntityKind::TimeEntity, TimeFrameIndex(10), 0);
+    auto eid_camera = registry.ensureTimeEntityId("camera", TimeFrameIndex(10));
+    auto eid_ephys = registry.ensureTimeEntityId("ephys", TimeFrameIndex(10));
     groups.addEntityToGroup(g0, eid_camera);
     groups.addEntityToGroup(g0, eid_ephys);
 
@@ -344,9 +355,9 @@ TEST_CASE("LabelAssembler: time entity groups ignores non-TimeEntity kinds", "[L
 
     auto g0 = groups.createGroup("ClassA");
 
-    // Register a TimeEntity and a LineEntity at the same time_key/time_value
-    auto time_eid = registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(10), 0);
-    auto line_eid = registry.ensureId("camera", EntityKind::LineEntity, TimeFrameIndex(10), 0);
+    // Register a TimeEntity and a LineEntity at the same key
+    auto time_eid = registry.ensureTimeEntityId("camera", TimeFrameIndex(10));
+    auto line_eid = registry.mintElementId("camera", EntityKind::LineEntity);
     groups.addEntityToGroup(g0, time_eid);
     groups.addEntityToGroup(g0, line_eid);
 
@@ -375,7 +386,7 @@ TEST_CASE("LabelAssembler: time entity groups first group wins on collision", "[
     // Frame 10 is in both groups — g0 (label 0) should win
     registerTimeEntitiesInGroup(registry, groups, g0, time_key, {10});
     // Same entity in g1 — the entity already exists, so ensureId returns the same ID
-    auto eid = registry.ensureId(time_key, EntityKind::TimeEntity, TimeFrameIndex(10), 0);
+    auto eid = registry.ensureTimeEntityId(time_key, TimeFrameIndex(10));
     groups.addEntityToGroup(g1, eid);
 
     auto row_times = makeRowTimes({10});
@@ -426,16 +437,16 @@ TEST_CASE("LabelAssembler: time entity groups throws on empty row_times", "[Labe
 // ============================================================================
 
 TEST_CASE("LabelAssembler: data entity groups basic", "[LabelAssembler]") {
-    EntityRegistry registry;
-    EntityGroupManager groups;
+    DataManager dm;
+    auto & groups = *dm.getEntityGroupManager();
 
     std::string const data_key = "whisker0";
     auto g0 = groups.createGroup("Protraction");
     auto g1 = groups.createGroup("Retraction");
 
-    // Register LineEntity entities at specific times
-    registerDataEntitiesInGroup(registry, groups, g0, data_key, EntityKind::LineEntity, {10, 20, 30});
-    registerDataEntitiesInGroup(registry, groups, g1, data_key, EntityKind::LineEntity, {40, 50, 60});
+    // Register LineEntity entities in hosted container at specific times
+    registerLineEntitiesInGroup(dm, g0, data_key, {10, 20, 30});
+    registerLineEntitiesInGroup(dm, g1, data_key, {40, 50, 60});
 
     auto row_times = makeRowTimes({10, 20, 30, 40, 50, 60});
 
@@ -443,7 +454,7 @@ TEST_CASE("LabelAssembler: data entity groups basic", "[LabelAssembler]") {
     config.data_key = data_key;
     config.class_groups = {g0, g1};
 
-    auto result = MLCore::assembleLabelsFromDataEntityGroups(groups, registry, row_times, config);
+    auto result = MLCore::assembleLabelsFromDataEntityGroups(groups, dm, row_times, config);
 
     REQUIRE(result.num_classes == 2);
     REQUIRE(result.labels.n_elem == 6);
@@ -462,34 +473,32 @@ TEST_CASE("LabelAssembler: data entity groups basic", "[LabelAssembler]") {
 }
 
 TEST_CASE("LabelAssembler: data entity groups ignores different data_key", "[LabelAssembler]") {
-    EntityRegistry registry;
-    EntityGroupManager groups;
+    DataManager dm;
+    auto & groups = *dm.getEntityGroupManager();
 
     auto g0 = groups.createGroup("ClassA");
 
-    // Register entities with different data keys
-    registerDataEntitiesInGroup(registry, groups, g0, "whisker0", EntityKind::LineEntity, {10});
-    registerDataEntitiesInGroup(registry, groups, g0, "whisker1", EntityKind::LineEntity, {10});
+    registerLineEntitiesInGroup(dm, g0, "whisker0", {10});
+    registerLineEntitiesInGroup(dm, g0, "whisker1", {10});
 
     auto row_times = makeRowTimes({10});
 
-    // Only match "whisker0" entities
     MLCore::LabelFromDataEntityGroups config;
     config.data_key = "whisker0";
     config.class_groups = {g0};
 
-    auto result = MLCore::assembleLabelsFromDataEntityGroups(groups, registry, row_times, config);
+    auto result = MLCore::assembleLabelsFromDataEntityGroups(groups, dm, row_times, config);
 
     CHECK(result.labels(0) == 0);
     CHECK(result.unlabeled_count == 0);
 }
 
 TEST_CASE("LabelAssembler: data entity groups with unlabeled rows", "[LabelAssembler]") {
-    EntityRegistry registry;
-    EntityGroupManager groups;
+    DataManager dm;
+    auto & groups = *dm.getEntityGroupManager();
 
     auto g0 = groups.createGroup("Labeled");
-    registerDataEntitiesInGroup(registry, groups, g0, "whisker0", EntityKind::LineEntity, {10, 20});
+    registerLineEntitiesInGroup(dm, g0, "whisker0", {10, 20});
 
     auto row_times = makeRowTimes({5, 10, 15, 20, 25});
 
@@ -497,7 +506,7 @@ TEST_CASE("LabelAssembler: data entity groups with unlabeled rows", "[LabelAssem
     config.data_key = "whisker0";
     config.class_groups = {g0};
 
-    auto result = MLCore::assembleLabelsFromDataEntityGroups(groups, registry, row_times, config);
+    auto result = MLCore::assembleLabelsFromDataEntityGroups(groups, dm, row_times, config);
 
     CHECK(result.unlabeled_count == 3);// frames 5, 15, 25
     CHECK(result.labels(0) == 1);      // sentinel = num_classes = 1
@@ -507,51 +516,62 @@ TEST_CASE("LabelAssembler: data entity groups with unlabeled rows", "[LabelAssem
     CHECK(result.labels(4) == 1);      // sentinel
 }
 
-TEST_CASE("LabelAssembler: data entity groups accepts mixed entity kinds", "[LabelAssembler]") {
-    EntityRegistry registry;
-    EntityGroupManager groups;
+TEST_CASE("LabelAssembler: data entity groups supports PointData, DigitalEventSeries, and DigitalIntervalSeries containers",
+          "[LabelAssembler]") {
+    DataManager dm;
+    auto & groups = *dm.getEntityGroupManager();
+    auto const g0 = groups.createGroup("Positive");
 
-    auto g0 = groups.createGroup("Mixed");
+    auto pts = std::make_shared<PointData>();
+    dm.setData("pts_key", pts, TimeKey("time"));
+    EntityId const p_eid =
+            dm.getData<PointData>("pts_key")->addAtTime(TimeFrameIndex(10), Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+    groups.addEntityToGroup(g0, p_eid);
 
-    // Register entities of different kinds but same data_key
-    auto eid1 = registry.ensureId("mydata", EntityKind::LineEntity, TimeFrameIndex(10), 0);
-    auto eid2 = registry.ensureId("mydata", EntityKind::PointEntity, TimeFrameIndex(20), 0);
-    auto eid3 = registry.ensureId("mydata", EntityKind::EventEntity, TimeFrameIndex(30), 0);
-    groups.addEntityToGroup(g0, eid1);
-    groups.addEntityToGroup(g0, eid2);
-    groups.addEntityToGroup(g0, eid3);
+    auto ev = std::make_shared<DigitalEventSeries>();
+    dm.setData("ev_key", ev, TimeKey("time"));
+    dm.getData<DigitalEventSeries>("ev_key")->addEvent(TimeFrameIndex(20));
+    groups.addEntityToGroup(g0, dm.getData<DigitalEventSeries>("ev_key")->getStoredEntityId(0));
 
-    auto row_times = makeRowTimes({10, 20, 30});
+    auto iv = std::make_shared<DigitalIntervalSeries>();
+    dm.setData("iv_key", iv, TimeKey("time"));
+    dm.getData<DigitalIntervalSeries>("iv_key")->addEvent(
+            TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(35)});
+    groups.addEntityToGroup(g0, dm.getData<DigitalIntervalSeries>("iv_key")->getStoredEntityId(0));
 
-    MLCore::LabelFromDataEntityGroups config;
-    config.data_key = "mydata";
-    config.class_groups = {g0};
+    auto const row_times = makeRowTimes({10, 20, 30});
 
-    auto result = MLCore::assembleLabelsFromDataEntityGroups(groups, registry, row_times, config);
-
-    // All should be labeled as class 0 (discrete element kinds)
-    CHECK(result.labels(0) == 0);
-    CHECK(result.labels(1) == 0);
-    CHECK(result.labels(2) == 0);
-    CHECK(result.unlabeled_count == 0);
+    CHECK(MLCore::assembleLabelsFromDataEntityGroups(
+                  groups, dm, row_times, MLCore::LabelFromDataEntityGroups{"pts_key", {g0}})
+                  .labels(0) == 0);
+    CHECK(MLCore::assembleLabelsFromDataEntityGroups(
+                  groups, dm, row_times, MLCore::LabelFromDataEntityGroups{"ev_key", {g0}})
+                  .labels(1) == 0);
+    CHECK(MLCore::assembleLabelsFromDataEntityGroups(
+                  groups, dm, row_times, MLCore::LabelFromDataEntityGroups{"iv_key", {g0}})
+                  .labels(2) == 0);
 }
 
 TEST_CASE("LabelAssembler: data entity groups ignores TimeEntity, ContainerEntity, and TimeFrameEntity",
           "[LabelAssembler]") {
-    EntityRegistry registry;
-    EntityGroupManager groups;
+    DataManager dm;
+    REQUIRE(dm.setTime(TimeKey("camera"), createLinearTimeFrame(50)));
+    auto & groups = *dm.getEntityGroupManager();
+    auto & registry = *dm.getEntityRegistry();
 
     auto const g0 = groups.createGroup("OnlyDiscreteElements");
 
     // Non-element entities sharing the exact same key ("camera") must NOT label frames 0 or 5
-    auto const container_eid =
-            registry.ensureId("camera", EntityKind::ContainerEntity, TimeFrameIndex(0), 0);
-    auto const clock_eid =
-            registry.ensureId("camera", EntityKind::TimeFrameEntity, TimeFrameIndex(0), 0);
-    auto const time_eid =
-            registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(5), 0);
-    auto const mask_eid =
-            registry.ensureId("camera", EntityKind::MaskEntity, TimeFrameIndex(10), 0);
+    auto masks = std::make_shared<MaskData>();
+    dm.setData("camera", masks, TimeKey("camera"));
+    auto hosted_masks = dm.getData<MaskData>("camera");
+    EntityId const mask_eid = hosted_masks->addAtTime(
+            TimeFrameIndex(10),
+            Mask2D{std::vector<std::uint32_t>{1U}, std::vector<std::uint32_t>{1U}},
+            NotifyObservers::No);
+    EntityId const container_eid = hosted_masks->containerId();
+    EntityId const clock_eid = dm.resolveTimeKey(TimeKey("camera"));
+    EntityId const time_eid = registry.ensureTimeEntityId(clock_eid, TimeFrameIndex(5));
 
     groups.addEntityToGroup(g0, container_eid);
     groups.addEntityToGroup(g0, clock_eid);
@@ -564,7 +584,7 @@ TEST_CASE("LabelAssembler: data entity groups ignores TimeEntity, ContainerEntit
     config.data_key = "camera";
     config.class_groups = {g0};
 
-    auto const result = MLCore::assembleLabelsFromDataEntityGroups(groups, registry, row_times, config);
+    auto const result = MLCore::assembleLabelsFromDataEntityGroups(groups, dm, row_times, config);
 
     CHECK(result.unlabeled_count == 2);// frames 0 and 5 remain unlabeled (sentinel = 1)
     CHECK(result.labels(0) == 1);
@@ -573,8 +593,8 @@ TEST_CASE("LabelAssembler: data entity groups ignores TimeEntity, ContainerEntit
 }
 
 TEST_CASE("LabelAssembler: data entity groups throws on empty class_groups", "[LabelAssembler]") {
-    EntityRegistry const registry;
-    EntityGroupManager const groups;
+    DataManager const dm;
+    auto const & groups = *dm.getEntityGroupManager();
 
     auto row_times = makeRowTimes({10});
 
@@ -583,7 +603,7 @@ TEST_CASE("LabelAssembler: data entity groups throws on empty class_groups", "[L
     config.class_groups = {};
 
     CHECK_THROWS_AS(
-            MLCore::assembleLabelsFromDataEntityGroups(groups, registry, row_times, config),
+            MLCore::assembleLabelsFromDataEntityGroups(groups, dm, row_times, config),
             std::invalid_argument);
 }
 
@@ -898,13 +918,13 @@ TEST_CASE("LabelAssembler: RowType::EntityId resolves multiple whiskers at the s
     GroupId const g_c1 = groups.createGroup("Whisker_C1");
     GroupId const g_c2 = groups.createGroup("Whisker_C2");
 
-    // Two distinct LineEntity whiskers living at the EXACT same frame TimeFrameIndex(42)!
+    // Two distinct LineEntity whiskers living at the EXACT same frame!
     EntityId const w1_f42 =
-            registry.ensureId("whiskers", EntityKind::LineEntity, TimeFrameIndex{42}, 0);
+            registry.mintElementId("whiskers", EntityKind::LineEntity);
     EntityId const w2_f42 =
-            registry.ensureId("whiskers", EntityKind::LineEntity, TimeFrameIndex{42}, 1);
+            registry.mintElementId("whiskers", EntityKind::LineEntity);
     EntityId const w_unlabeled_f42 =
-            registry.ensureId("whiskers", EntityKind::LineEntity, TimeFrameIndex{42}, 2);
+            registry.mintElementId("whiskers", EntityKind::LineEntity);
 
     groups.addEntityToGroup(g_c1, w1_f42);
     groups.addEntityToGroup(g_c2, w2_f42);

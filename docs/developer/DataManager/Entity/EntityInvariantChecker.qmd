@@ -17,18 +17,17 @@ For every owning discrete container registered in `DataManager` (`PointData`, `L
 
 1. **Non-Zero Registration (`check_registered_nonzero`):** Every stored element has `id != EntityId{0}` and `EntityRegistry::getHistorical(id).has_value() == true`.
 2. **Single-Owner Uniqueness (`check_unique_single_owner`):** No `EntityId` appears twice inside the same owning container or simultaneously across two distinct owning containers.
-3. **Container Reverse-Lookup Coherence (`check_container_lookup_roundtrip`):** `getDataByEntityId(id)`, `getTimeByEntityId(id)`, and `getIntervalByEntityId(id)` round-trip back to the stored element and `TimeFrameIndex`.
-4. **Registry Liveness & Ownership (`check_registry_liveness_and_owner`):** Every live stored element satisfies `HistoricalEntityRecord::is_alive == true` and matches interned `current_owner_key_id`, `owner_container_id`, `EntityKind`, and `storage_frame_index` (`TimeFrameIndex`) with zero per-element heap allocations, while every `EntityId` in `expected_deleted_ids` satisfies `isAlive(id) == false` and appears in zero owning containers.
-5. **Within-Time `local_index` Coherence (`check_local_index_coherence`):** Verifies that each stored element's `HistoricalEntityRecord::local_index` matches its current within-frame ordinal index.
+3. **Container Reverse-Lookup Coherence (`check_container_lookup_roundtrip`):** `getDataByEntityId(id)`, `getTimeByEntityId(id)` / `findTimeByEntityId(id)`, and `getIntervalByEntityId(id)` / `findStartTimeByEntityId(id)` round-trip back to the stored element and `TimeFrameIndex`.
+4. **Registry Liveness & Ownership (`check_registry_liveness_and_owner`):** Every live stored discrete element satisfies `HistoricalEntityRecord::is_alive == true`, matches interned `current_owner_key_id`, `owner_container_id`, and `EntityKind` with zero per-element heap allocations, and carries `!time_entity_frame.has_value()` (`EntityRegistry` stores no duplicate discrete-element timestamps or intra-frame `local_index` ordinals; owning containers are the sole temporal/ordinal authority), while every `EntityId` in `expected_deleted_ids` satisfies `isAlive(id) == false` and appears in zero owning containers.
 
 ---
 
 ## 2. Known-Bug Regression Suite (`tests/Entity/oracle_v2/KnownBugsRegression.test.cpp`)
 
 `KnownBugsRegression.test.cpp` expresses each v1 entity/storage and lineage bug directly in its final post-fix form (`REQUIRE(report.ok())` via `IdentityContractVerifier` or `EntityResolver`):
-  - **✅ Fixed in Track A Step 1.3 (Active Green Regression Gates — 17 Test Cases):**
-    - **Bug A (`RaggedTimeSeries.hpp`):** Same-frame `delete-then-addAtTime` duplicate `EntityId` collision — fixed via `markDeleted()` + `_compactSameFrameOrdinals()` across `PointData`, `LineData`, and `MaskData`.
-    - **Bugs B1 & B2 (`RaggedTimeSeries.hpp` & `EntityRegistry.cpp`):** `moveByEntityIds` onto an already-occupied destination timestamp — fixed via `rebindOwnerAndIndex()` assigning destination 0-based ordinals and compacting surviving source siblings.
+  - **✅ Fixed in Track A Step 1.3 & Simplified in Step 3.3 (Active Green Regression Gates — 17 Test Cases):**
+    - **Bug A (`RaggedTimeSeries.hpp`):** Same-frame `delete-then-addAtTime` duplicate `EntityId` collision — eliminated permanently by `markDeleted()` tombstoning + monotonic coordinate-free `mintElementId()` / `mintElementIds()` across `PointData`, `LineData`, and `MaskData`.
+    - **Bugs B1 & B2 (`RaggedTimeSeries.hpp` & `EntityRegistry.cpp`):** `moveByEntityIds` onto an already-occupied destination timestamp — transfers element ownership cleanly via `rebindOwners()` without any duplicate tuple collisions in `EntityRegistry`.
     - **Bug C (`Digital_Event_Series.cpp`):** `rebuildAllEntityIds()` passing flat array index `i` instead of `owning->getEvent(i)` and `addEvent()` passing `owning->size()` instead of `0` as `local_index` — fixed to use `owning->getEvent(i)` and `local_index = 0`.
     - **Bugs D1–D5 (`DigitalEventSeries`, `DigitalIntervalSeries`, `RaggedTimeSeries`):** `DigitalEventSeries::removeEvent()` / `clear()`, `RaggedTimeSeries::clearByEntityId()` / `clearByEntityIds()` / `clearAtTime()`, and `DigitalIntervalSeries::removeInterval()` / `removeIntervals()` / disjoint coalescing now tombstone removed/absorbed `EntityId`s via `markDeleted()` while preserving Copy-on-Write view isolation.
     - **Bug F (`Digital_Event_Series.cpp`):** `DigitalEventSeries::moveByEntityIds()` onto an already-occupied destination timestamp now **skips / leaves colliding timestamps in `source` by default**, returning only the count actually moved and preserving `PartitionTransfer` identity conservation.

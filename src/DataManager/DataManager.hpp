@@ -174,6 +174,9 @@ public:
     [[nodiscard]] EntityRegistry const * entityRegistry() const noexcept override {
         return _entity_registry.get();
     }
+    [[nodiscard]] EntityRegistry * mutableEntityRegistry() const noexcept override {
+        return _entity_registry.get();
+    }
     using IPayloadProvider::getClock;
 
     template<typename T>

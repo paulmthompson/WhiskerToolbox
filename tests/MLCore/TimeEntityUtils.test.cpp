@@ -1,4 +1,5 @@
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 
 #include "entity_utils/TimeEntityUtils.hpp"
@@ -57,7 +58,7 @@ std::shared_ptr<DigitalIntervalSeries> makeIntervalSeries(
     int64_t max_end = 0;
     for (auto const & [s, e]: intervals_vec) {
         series->addEvent(TimeFrameIndex(s), TimeFrameIndex(e));
-        max_end = std::max(max_end, std::max(s, e));
+        max_end = std::max({max_end, s, e});
     }
     series->setTimeFrame(createLinearTimeFrame(static_cast<std::size_t>(max_end + 1)));
     return series;
@@ -165,12 +166,10 @@ TEST_CASE("registerTimeEntities - descriptors are correct",
     auto ids = MLCore::registerTimeEntities(*dm, "camera", frames);
     REQUIRE(ids.size() == 1);
 
-    auto const loc = dm->getEntityRegistry()->findLiveStorageLocation(ids[0]);
+    auto const loc = dm->getEntityRegistry()->findLiveTimeEntity(ids[0]);
     REQUIRE(loc.has_value());
-    REQUIRE(loc->owner_key_id == dm->getEntityRegistry()->findInternedKeyId("camera"));
-    REQUIRE(loc->kind == EntityKind::TimeEntity);
-    REQUIRE(loc->storage_frame_index == TimeFrameIndex{42});
-    REQUIRE(loc->local_index == 0);
+    REQUIRE(loc->clock_key_id == dm->getEntityRegistry()->findInternedKeyId("camera"));
+    REQUIRE(loc->frame_index == TimeFrameIndex{42});
 }
 
 // ============================================================================
@@ -483,9 +482,9 @@ TEST_CASE("Round-trip: entities → intervals → entities",
 
     // Sort both for comparison
     auto sorted_original = original_ids;
-    std::sort(sorted_original.begin(), sorted_original.end());
+    std::ranges::sort(sorted_original);
     auto sorted_recovered = recovered_ids;
-    std::sort(sorted_recovered.begin(), sorted_recovered.end());
+    std::ranges::sort(sorted_recovered);
 
     REQUIRE(sorted_original == sorted_recovered);
 }

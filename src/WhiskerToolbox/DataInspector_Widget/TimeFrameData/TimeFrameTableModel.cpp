@@ -17,8 +17,8 @@ void TimeFrameTableModel::setTimeValues(std::vector<ClockTicks> const & times,
     std::vector<EntityId> frame_ids;
     if (registry && !time_key.empty() && !times.empty()) {
         frame_ids.resize(times.size(), EntityId{0});
-        registry->ensureSequentialIds(
-                time_key, EntityKind::TimeEntity, TimeFrameIndex{0}, frame_ids);
+        registry->ensureSequentialTimeEntityIds(
+                time_key, TimeFrameIndex{0}, frame_ids);
     }
 
     for (size_t i = 0; i < times.size(); ++i) {

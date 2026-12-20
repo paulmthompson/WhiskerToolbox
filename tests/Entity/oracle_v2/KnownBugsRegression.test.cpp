@@ -151,12 +151,12 @@ TEST_CASE("KnownBug [Step 1.3 Bug B2] - EntityRegistry rebind onto occupied time
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
     REQUIRE(src->moveByEntityIds(*dst, {id_src}, NotifyObservers::No) == 1);
-    dm.getEntityRegistry()->rebindDataKey(id_src, "dst");
+    dm.getEntityRegistry()->rebindOwner(id_src, dst->containerId());
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
     auto const report = verifyContractTransition(
             IdentityContract::PartitionTransfer,
-            ContractTargetScope::forTransfer("src", "dst", "EntityRegistry::rebindDataKey"),
+            ContractTargetScope::forTransfer("src", "dst", "EntityRegistry::rebindOwner"),
             before,
             after,
             ledger);

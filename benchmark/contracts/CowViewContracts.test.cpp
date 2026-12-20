@@ -18,6 +18,10 @@
 #include "DigitalTimeSeries/storage/OwningDigitalIntervalStorage.hpp"
 #include "DigitalTimeSeries/storage/ViewDigitalIntervalStorage.hpp"
 #include "Entity/EntityRegistry.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "RaggedTimeSeries/storage/RaggedStorage.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
@@ -497,4 +501,147 @@ TEST_CASE("CoW Phase 5 Contract: DigitalEventSeries and DigitalIntervalSeries cr
     CHECK(iv_snap_2.get() == iv_snap.get());
     CHECK(iv_view_stats.alloc_count == 0);
     CHECK(iv_view_stats.bytes_allocated == 0);
+}
+
+// =============================================================================
+// Phase 6: RaggedTimeSeries / RaggedStorageWrapper CoW Contracts
+// =============================================================================
+
+TEST_CASE("CoW Phase 6 Contract: RaggedTimeSeries clearAll() while view alive is O(1) without cloning payloads",
+          "[contracts][cow][phase6][RaggedTimeSeries]") {
+    using wt_benchmark::CountedValue;
+
+    constexpr std::size_t kElements = 20'000;
+    OwningRaggedStorage<CountedValue> owning;
+    owning.reserve(kElements);
+    for (std::size_t i = 0; i < kElements; ++i) {
+        owning.append(
+                TimeFrameIndex{static_cast<std::int64_t>(i * 10)},
+                CountedValue{static_cast<std::int64_t>(i)},
+                EntityId{i + 1});
+    }
+    RaggedStorageWrapper<CountedValue> wrapper{std::move(owning)};
+    ViewRaggedStorage<CountedValue> view{wrapper.getSharedOwningStorage()};
+    view.filterByTimeRange(TimeFrameIndex{20'000}, TimeFrameIndex{150'000});
+    REQUIRE(view.size() == 13'001);
+    REQUIRE(wrapper.isStorageShared());
+
+    CountedValue::resetCounts();
+    auto const stats = measureAllocations([&] {
+        wrapper.clear();
+        return wrapper.size();
+    });
+
+    CHECK(wrapper.empty());
+    CHECK_FALSE(wrapper.isStorageShared());
+    CHECK(view.size() == 13'001);
+    // Deterministic even under ASan: zero payload copies during shared clear()
+    CHECK(CountedValue::copies == 0);
+    if constexpr (kAllocationCountingSupported) {
+        CHECK(stats.bytes_allocated <= 4096);
+    }
+}
+
+TEST_CASE("CoW Phase 6 Contract: LineData no-op mutations, single-detach bursts, and post-view mutations",
+          "[contracts][cow][phase6][LineData]") {
+    using wt_benchmark::CountedValue;
+
+    constexpr std::size_t kLines = 5'000;
+    EntityRegistry registry;
+    auto source = std::make_shared<LineData>();
+    source->setImageSize(ImageSize{.width = 640, .height = 480});
+    source->setIdentityContext("cow_contract_lines", &registry);
+    std::vector<EntityId> ids;
+    ids.reserve(kLines);
+    for (std::size_t i = 0; i < kLines; ++i) {
+        std::vector<Point2D<float>> pts(16, Point2D<float>{1.0f, 2.0f});
+        ids.push_back(source->addAtTime(
+                TimeFrameIndex{static_cast<std::int64_t>((i + 1) * 10)},
+                Line2D{std::move(pts)},
+                NotifyObservers::No));
+    }
+
+    SECTION("No-op mutations while view alive perform zero CoW clones") {
+        auto view = LineData::createView(source, TimeFrameIndex{1'000}, TimeFrameIndex{40'000});
+        REQUIRE(source->isStorageShared());
+        Line2D const * const shared_ptr = source->getStorageCache().data_ptr;
+
+        auto target = std::make_shared<LineData>();
+        std::unordered_set<EntityId> const missing_ids{EntityId{999'999'999}};
+        TimeFrame const tf(std::vector<int>{0, 10, 20});
+
+        auto const stats = measureAllocations([&] {
+            bool const c1 = source->clearByEntityId(EntityId{999'999'999}, NotifyObservers::No);
+            auto const c2 = source->clearByEntityIds(missing_ids, NotifyObservers::No);
+            bool const c3 = source->clearAtTime(
+                    TimeIndexAndFrame{TimeFrameIndex{9'999'999}, &tf}, NotifyObservers::No);
+            auto const m1 = source->getMutableData(EntityId{999'999'999}, NotifyObservers::No);
+            auto const mv = source->moveByEntityIds(*target, missing_ids, NotifyObservers::No);
+            source->changeImageSize(ImageSize{.width = 640, .height = 480});
+            return static_cast<std::size_t>(c1) + c2 + static_cast<std::size_t>(c3) +
+                   static_cast<std::size_t>(m1.has_value()) + mv;
+        });
+
+        CHECK(source->isStorageShared());
+        CHECK(source->getStorageCache().data_ptr == shared_ptr);
+        if constexpr (kAllocationCountingSupported) {
+            CHECK(stats.bytes_allocated <= 1024);
+        }
+    }
+
+    SECTION("Burst of 50 deletes detaches only once on the first delete") {
+        OwningRaggedStorage<CountedValue> owning;
+        owning.reserve(kLines);
+        for (std::size_t i = 0; i < kLines; ++i) {
+            owning.append(
+                    TimeFrameIndex{static_cast<std::int64_t>((i + 1) * 10)},
+                    CountedValue{static_cast<std::int64_t>(i)},
+                    EntityId{i + 1});
+        }
+        RaggedStorageWrapper<CountedValue> wrapper{std::move(owning)};
+        ViewRaggedStorage<CountedValue> view{wrapper.getSharedOwningStorage()};
+        view.setAllIndices();
+
+        CountedValue::resetCounts();
+        REQUIRE(wrapper.removeByEntityId(EntityId{1}));
+        CHECK(CountedValue::copies == kLines);
+        CHECK_FALSE(wrapper.isStorageShared());
+
+        CountedValue::resetCounts();
+        auto const next_49 = measureAllocations([&] {
+            std::size_t removed = 0;
+            for (std::uint64_t id = 2; id <= 50; ++id) {
+                if (wrapper.removeByEntityId(EntityId{id})) {
+                    ++removed;
+                }
+            }
+            return removed;
+        });
+        CHECK(CountedValue::copies == 0);
+        CHECK(view.size() == kLines);
+        CHECK(wrapper.size() == kLines - 50);
+        if constexpr (kAllocationCountingSupported) {
+            CHECK(next_49.alloc_count == 0);
+            CHECK(next_49.bytes_allocated == 0);
+        }
+    }
+
+    SECTION("Mutation after view destruction performs zero CoW clones") {
+        Line2D const * const original_ptr = source->getStorageCache().data_ptr;
+        {
+            auto view = LineData::createView(source, TimeFrameIndex{1'000}, TimeFrameIndex{20'000});
+            REQUIRE(source->isStorageShared());
+        }
+        REQUIRE_FALSE(source->isStorageShared());
+
+        auto const stats = measureAllocations([&] {
+            return source->clearByEntityId(ids.back(), NotifyObservers::No);
+        });
+        CHECK(source->getTotalEntryCount() == kLines - 1);
+        CHECK(source->getStorageCache().data_ptr == original_ptr);
+        if constexpr (kAllocationCountingSupported) {
+            CHECK(stats.alloc_count == 0);
+            CHECK(stats.bytes_allocated == 0);
+        }
+    }
 }

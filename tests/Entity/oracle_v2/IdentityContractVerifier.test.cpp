@@ -434,22 +434,23 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 2 (PureMint) enforces fresh disj
         CHECK_FALSE(r_bor.ok());
         CHECK(reportContains(r_bor, "simultaneously owned"));
 
-        // 4. Fresh ID minted, but EntityRegistry descriptor stores wrong time_value (Bug C class)
+        // 4. Fresh ID minted, but EntityRegistry slot carries mismatched EntityKind / leaked TimeEntity time_value
         EntityId const fresh_id{s1.max_allocated_entity_id.id + 1U};
-        IdentitySnapshot bad_time = s1;
-        bad_time.containers_by_key.at("events_a").elements.push_back(ElementIdentityRecord{.id = fresh_id, .time_value = 75, .end_time_value = 75, .local_index = 0});
+        IdentitySnapshot bad_slot = s1;
+        bad_slot.containers_by_key.at("events_a").elements.push_back(ElementIdentityRecord{.id = fresh_id, .time_value = 75, .end_time_value = 75, .local_index = 0});
         registerSyntheticSlot(
-                bad_time, fresh_id, EntityKind::EventEntity, "events_a", /*wrong time_value=*/0);
-        bad_time.rebuildDerivedIndexes();
-        TombstoneLedger l_time = ledger;
-        auto const r_time = verifyContractTransition(
+                bad_slot, fresh_id, EntityKind::MaskEntity, "events_a", /*leaked time_value=*/99);
+        bad_slot.rebuildDerivedIndexes();
+        TombstoneLedger l_slot = ledger;
+        auto const r_slot = verifyContractTransition(
                 IdentityContract::PureMint,
                 ContractTargetScope::forTarget("events_a"),
                 s1,
-                bad_time,
-                l_time);
-        CHECK_FALSE(r_time.ok());
-        CHECK(reportContains(r_time, "time_value"));
+                bad_slot,
+                l_slot);
+        CHECK_FALSE(r_slot.ok());
+        CHECK(reportContains(r_slot, "EntityKind"));
+        CHECK(reportContains(r_slot, "time_value"));
     }
 }
 
@@ -645,7 +646,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 4 (PartitionTransfer) enforces s
             }
         }
         mint_del.registry_slots_by_id.at(fix.ea_20.id).alive = false;
-        registerSyntheticSlot(mint_del, fake_mint, EntityKind::EventEntity, "events_b", 20);
+        registerSyntheticSlot(mint_del, fake_mint, EntityKind::EventEntity, "events_b", 0);
         mint_del.rebuildDerivedIndexes();
         TombstoneLedger l4;
         auto const r4 = verifyContractTransition(
@@ -677,7 +678,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 5 (CoalesceOrBranch) & Bucket 6 
                         .local_index = 0}};
         coalesced.registry_slots_by_id.at(fix.iv_0.id).alive = false;
         coalesced.registry_slots_by_id.at(fix.iv_1.id).alive = false;
-        registerSyntheticSlot(coalesced, merged_id, EntityKind::IntervalEntity, "intervals", 10, 0, true);
+        registerSyntheticSlot(coalesced, merged_id, EntityKind::IntervalEntity, "intervals", 0, 0, true);
         coalesced.rebuildDerivedIndexes();
 
         TombstoneLedger ledger;
@@ -735,7 +736,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 5 (CoalesceOrBranch) & Bucket 6 
                 ElementIdentityRecord{.id = d0, .time_value = 5, .end_time_value = 5, .local_index = 0}};
         derived.containers_by_key.emplace("derived_masks", std::move(out_c));
         registerSyntheticSlot(derived, c_derived, EntityKind::ContainerEntity, "derived_masks", 0, 0, true);
-        registerSyntheticSlot(derived, d0, EntityKind::MaskEntity, "derived_masks", 5, 0, true);
+        registerSyntheticSlot(derived, d0, EntityKind::MaskEntity, "derived_masks", 0, 0, true);
         derived.rebuildDerivedIndexes();
 
         TombstoneLedger ledger;

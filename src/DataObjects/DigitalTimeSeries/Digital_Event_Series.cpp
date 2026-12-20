@@ -41,14 +41,10 @@ void DigitalEventSeries::addEvent(TimeFrameIndex const event_time) {
 
     auto * owning = _storage.tryGetMutableOwning();
 
-    // Generate EntityId if bound to an EntityRegistry (DigitalEventSeries has unique timestamps -> local_index = 0)
+    // Generate EntityId if bound to an EntityRegistry
     EntityId entity_id{0};
     if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
-        entity_id = reg->ensureId(
-                _identity.container_id,
-                EntityKind::EventEntity,
-                event_time,
-                0);
+        entity_id = reg->mintElementId(_identity.container_id, EntityKind::EventEntity);
     }
 
     bool const added = owning->addEvent(event_time, entity_id);
@@ -175,28 +171,30 @@ std::size_t DigitalEventSeries::moveByEntityIds(
     // Add to target (preserving EntityIds; target detaches at most once for the whole batch)
     std::vector<size_t> moved_src_indices;
     moved_src_indices.reserve(to_move.size());
+    std::vector<EntityId> moved_ids;
+    moved_ids.reserve(to_move.size());
     for (auto const & entry: to_move) {
         target.addEvent(entry.time, entry.id, NotifyObservers::No);
         moved_src_indices.push_back(entry.src_idx);
+        if (entry.id.isValid()) {
+            moved_ids.push_back(entry.id);
+        }
     }
 
     // Detach source once for the entire batch, compact moved entries in one O(n) pass, and rebind owners
     auto * owning = _storage.tryGetMutableOwning();
     owning->removeBySortedIndices(moved_src_indices);
 
-    LockedEntityRegistry const src_reg = acquireContainerRegistry(_identity);
-    LockedEntityRegistry const dst_reg = acquireContainerRegistry(target._identity);
-    bool const same_live_registry =
-            src_reg && dst_reg && (src_reg.get() == dst_reg.get()) && target.containerId().isValid();
-    for (auto const & entry: to_move) {
-        if (entry.id != EntityId{0}) {
-            if (same_live_registry) {
-                src_reg->rebindOwnerAndIndex(entry.id, target.containerId(), entry.time, 0);
-            } else if (src_reg) {
-                src_reg->rebindOwnerAndIndex(entry.id, std::string_view{}, entry.time, 0);
-            } else if (dst_reg && target.containerId().isValid()) {
-                dst_reg->rebindOwnerAndIndex(entry.id, target.containerId(), entry.time, 0);
+    if (!moved_ids.empty()) {
+        LockedEntityRegistry const src_reg = acquireContainerRegistry(_identity);
+        LockedEntityRegistry const dst_reg = acquireContainerRegistry(target._identity);
+        if (dst_reg && target.containerId().isValid()) {
+            if (src_reg && src_reg.get() != dst_reg.get()) {
+                src_reg->rebindOwners(moved_ids, EntityId{0});
             }
+            dst_reg->rebindOwners(moved_ids, target.containerId());
+        } else if (src_reg) {
+            src_reg->rebindOwners(moved_ids, EntityId{0});
         }
     }
     _identity.bumpVersion();
@@ -255,27 +253,29 @@ std::size_t DigitalEventSeries::moveByEntityIdsAtTimes(
 
     std::vector<size_t> moved_src_indices;
     moved_src_indices.reserve(to_move.size());
+    std::vector<EntityId> moved_ids;
+    moved_ids.reserve(to_move.size());
     for (auto const & entry: to_move) {
         target.addEvent(entry.dst_time, entry.id, NotifyObservers::No);
         moved_src_indices.push_back(entry.src_idx);
+        if (entry.id.isValid()) {
+            moved_ids.push_back(entry.id);
+        }
     }
 
     auto * owning = _storage.tryGetMutableOwning();
     owning->removeBySortedIndices(moved_src_indices);
 
-    LockedEntityRegistry const src_reg = acquireContainerRegistry(_identity);
-    LockedEntityRegistry const dst_reg = acquireContainerRegistry(target._identity);
-    bool const same_live_registry =
-            src_reg && dst_reg && (src_reg.get() == dst_reg.get()) && target.containerId().isValid();
-    for (auto const & entry: to_move) {
-        if (entry.id != EntityId{0}) {
-            if (same_live_registry) {
-                src_reg->rebindOwnerAndIndex(entry.id, target.containerId(), entry.dst_time, 0);
-            } else if (src_reg) {
-                src_reg->rebindOwnerAndIndex(entry.id, std::string_view{}, entry.dst_time, 0);
-            } else if (dst_reg && target.containerId().isValid()) {
-                dst_reg->rebindOwnerAndIndex(entry.id, target.containerId(), entry.dst_time, 0);
+    if (!moved_ids.empty()) {
+        LockedEntityRegistry const src_reg = acquireContainerRegistry(_identity);
+        LockedEntityRegistry const dst_reg = acquireContainerRegistry(target._identity);
+        if (dst_reg && target.containerId().isValid()) {
+            if (src_reg && src_reg.get() != dst_reg.get()) {
+                src_reg->rebindOwners(moved_ids, EntityId{0});
             }
+            dst_reg->rebindOwners(moved_ids, target.containerId());
+        } else if (src_reg) {
+            src_reg->rebindOwners(moved_ids, EntityId{0});
         }
     }
     _identity.bumpVersion();
@@ -444,7 +444,6 @@ FreshContainerBindResult DigitalEventSeries::tryBindFreshContainer(
                 false,
                 EntityKind::EventEntity,
                 {},
-                {},
                 NotifyObservers::No);
         if (res.status == FreshContainerBindStatus::RegisteredFresh) {
             bindContainerIdentityToRegistry(
@@ -462,7 +461,6 @@ FreshContainerBindResult DigitalEventSeries::tryBindFreshContainer(
             preview_cid,
             true,
             EntityKind::EventEntity,
-            owning_const->eventsSpan(),
             new_ids,
             NotifyObservers::No);
     if (res.status == FreshContainerBindStatus::RegisteredFresh) {
@@ -513,13 +511,12 @@ EntityId DigitalEventSeries::bindAndRebuildEntityIds(
     auto * owning = _storage.tryGetMutableOwning();
     std::vector<EntityId> new_ids(owning->size(), EntityId{0});
     ++_identity.edit_version;
-    EntityId const cid = registry->registerContainerWithGroupedElements(
+    EntityId const cid = registry->registerContainerWithElements(
             data_key,
             DataTraits::dm_data_type,
             clock_entity_id,
             _identity.edit_version,
             EntityKind::EventEntity,
-            owning->eventsSpan(),
             new_ids,
             NotifyObservers::No);
     owning->setEntityIds(std::move(new_ids));
@@ -559,11 +556,11 @@ void DigitalEventSeries::rebuildAllEntityIds() {
         return;
     }
 
-    std::vector<EntityId> new_ids(owning->size(), EntityId{0});
-    reg->ensureIdsGroupedByTime(
+    auto const existing_span = owning->entityIdsSpan();
+    std::vector<EntityId> new_ids(existing_span.begin(), existing_span.end());
+    reg->ensureContainerElementIds(
             _identity.container_id,
             EntityKind::EventEntity,
-            owning->eventsSpan(),
             new_ids);
 
     owning->setEntityIds(std::move(new_ids));

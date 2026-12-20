@@ -101,8 +101,8 @@ TEST_CASE("DataManager::resolveTimeEntity - non-TimeEntity returns nullopt", "[d
     DataManager const dm;
 
     // Register a PointEntity directly through the registry
-    EntityId const point_id = dm.getEntityRegistry()->ensureId(
-            "some_data", EntityKind::PointEntity, TimeFrameIndex(50), 0);
+    EntityId const point_id = dm.getEntityRegistry()->mintElementId(
+            "some_data", EntityKind::PointEntity);
 
     auto result = Neuralyzer::Entity::resolveTimeEntity(dm, point_id);
     REQUIRE_FALSE(result.has_value());
@@ -130,8 +130,8 @@ TEST_CASE("DataManager time entities - coexist with data entities", "[datamanage
     EntityId time_id = Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("time"), TimeFrameIndex(50));
 
     // Create a data entity through the registry
-    EntityId data_id = dm.getEntityRegistry()->ensureId(
-            "lines", EntityKind::LineEntity, TimeFrameIndex(50), 0);
+    EntityId data_id = dm.getEntityRegistry()->mintElementId(
+            "lines", EntityKind::LineEntity);
 
     // They should be different entities
     REQUIRE(time_id != data_id);

@@ -10,6 +10,7 @@ add_library(Entity STATIC
     ContainerIdentity.hpp
     ContainerRegistration.hpp
     EntityTypes.hpp
+    IElementCoordinateResolver.hpp
     EntityRegistry.hpp
     EntityRegistry.cpp
     EntityGroupManager.hpp
