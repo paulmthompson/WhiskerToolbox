@@ -214,13 +214,13 @@ TEST_CASE("EntityRegistry v2 - ContainerMeta catalog, clock namespace isolation,
     CHECK(registry.findLiveOwnerKeyId(detached_a) == DataKeyId{0});
     CHECK(registry.containerName(detached_a).empty());
 
-    registry.rebindContainerKey(detached_a, "psth_1");
+    REQUIRE(registry.renameContainer(detached_a, "psth_1"));
     CHECK(registry.findContainerByKey("psth_1") == detached_a);
     CHECK(registry.containerName(detached_a) == "psth_1");
     CHECK(registry.editVersion(detached_a) == 1U);
 
     // O(1) rename of a container updates all owned element owner_key_id without touching element slots
-    registry.rebindContainerKey(cam_masks, "whisker_masks_renamed");
+    REQUIRE(registry.renameContainer(cam_masks, "whisker_masks_renamed"));
     CHECK(registry.findContainerByKey("camera") == EntityId{0});
     CHECK(registry.findContainerByKey("whisker_masks_renamed") == cam_masks);
     CHECK(registry.findTimeFrameByKey("camera") == cam_clock);

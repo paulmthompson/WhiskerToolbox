@@ -1413,13 +1413,6 @@ bool EntityRegistry::renameContainer(
     return true;
 }
 
-bool EntityRegistry::rebindContainerKey(
-        EntityId container_id,
-        std::string_view new_key,
-        NotifyObservers notify) {
-    return renameContainer(container_id, new_key, notify);
-}
-
 // ============================================================================
 // Tombstoning, Revisions, & Diagnostics
 // ============================================================================

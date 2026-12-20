@@ -490,13 +490,6 @@ public:
                                        std::string_view new_key,
                                        NotifyObservers notify = NotifyObservers::Yes);
 
-    /**
-     * @brief Compatibility alias for `renameContainer(container_id, new_key, notify)`.
-     */
-    bool rebindContainerKey(EntityId container_id,
-                            std::string_view new_key,
-                            NotifyObservers notify = NotifyObservers::Yes);
-
     // ======= Tombstoning, Revisions, & Diagnostics =======
 
     /**
