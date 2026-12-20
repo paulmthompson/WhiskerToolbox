@@ -1,0 +1,125 @@
+/**
+ * @file RegistryCommandFuzzer.hpp
+ * @brief Registry-driven ICommand auto-discovery, contract resolution, failure-atomicity, and LIFO undo fuzzer
+ *
+ * Implements Phase S3 Step S3a of the ShadowOracle v2 roadmap:
+ * - Auto-discovers all enrolled commands (`CommandInfo::contract_spec.has_value()`) from `CommandRegistry`
+ *   with zero hardcoded command names.
+ * - Resolves `(CommandInfo, params_json, S_before) -> ResolvedCommandContract` declaratively from
+ *   `CommandContractSpec` and `ParameterSchema`.
+ * - Verifies:
+ *   1. Declared `IdentityContract` + `validateEntityInvariants(dm)` + `TombstoneLedger` non-resurrection
+ *      when `CommandResult::success == true`.
+ *   2. Universal Failure-Atomicity Law: `!result.success ==> Bucket 0: IdentityInvariant` (`S_after == S_before`).
+ *   3. `Law A1` (`execute() + undo()` round-trip) across interleaved mid-stream pops and full LIFO stack drains.
+ */
+#ifndef NEURALYZER_TESTS_ENTITY_ORACLE_V2_REGISTRY_COMMAND_FUZZER_HPP
+#define NEURALYZER_TESTS_ENTITY_ORACLE_V2_REGISTRY_COMMAND_FUZZER_HPP
+
+#include "Commands/Core/CommandInfo.hpp"
+#include "Commands/Core/CommandRegistry.hpp"
+#include "oracle_v2/IdentityContractVerifier.hpp"
+#include "oracle_v2/IdentitySnapshot.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <span>
+#include <string>
+#include <vector>
+
+class DataManager;
+
+namespace Neuralyzer::Entity::OracleV2 {
+
+/**
+ * @brief Pre-execution resolved forward and reverse (`undo`) contract expectations for a command call.
+ */
+struct ResolvedCommandContract {
+    IdentityContract exec_contract{IdentityContract::IdentityInvariant};
+    ContractTargetScope exec_scope{};
+    IdentityContract undo_contract{IdentityContract::IdentityInvariant};
+    ContractTargetScope undo_scope{};
+};
+
+/**
+ * @brief Configuration for `runRegistryCommandFuzzer()`.
+ */
+struct CommandFuzzConfig {
+    /// Number of independent randomized multi-command workspace seeds to execute.
+    std::size_t num_seeds = 1000;
+    /// Number of command / mid-stream undo operations executed per seed prior to final LIFO undo drain.
+    std::size_t steps_per_seed = 24;
+    /// Deterministic base seed (`seed = base_seed + seed_index`).
+    std::uint64_t base_seed = 0x53A00000ULL;
+    /// Probability `[0, 1]` of injecting a negative domain/collision fault to exercise failure atomicity.
+    double negative_fault_probability = 0.18;
+    /// Probability `[0, 1]` of popping a mid-stream LIFO `undo()` when `undo_stack` is non-empty.
+    double mid_stream_undo_probability = 0.25;
+    /// Stride (in steps) at which full live `validateEntityInvariants(dm)` is audited (plus end-of-seed).
+    std::size_t live_invariant_stride = 6;
+    /// Worker thread count (`0` = hardware concurrency capped at 8; `1` = deterministic single-threaded).
+    std::size_t max_threads = 0;
+    /// Drain the remaining LIFO `undo_stack` at the end of every seed and verify every reverse transition.
+    bool drain_undo_at_seed_end = true;
+};
+
+/**
+ * @brief Aggregate diagnostics and coverage histogram returned by `runRegistryCommandFuzzer()`.
+ */
+struct CommandFuzzReport {
+    bool ok = true;
+    std::size_t enrolled_command_count = 0;
+    std::size_t seeds_completed = 0;
+    std::size_t total_exec_attempts = 0;
+    std::size_t succeeded_exec_count = 0;
+    std::size_t failed_atomic_exec_count = 0;
+    std::size_t undo_verifications_run = 0;
+    std::size_t live_invariant_audits_run = 0;
+    double elapsed_ms = 0.0;
+
+    std::map<std::string, std::size_t> succeeded_by_command;
+    std::map<std::string, std::size_t> failed_atomic_by_command;
+    std::map<std::string, std::size_t> undone_by_command;
+
+    std::uint64_t failing_seed = 0;
+    std::size_t failing_step = 0;
+    std::string failure_report;
+    std::vector<std::string> failing_seed_trace;
+};
+
+/**
+ * @brief Return all commands registered in @p registry that carry an active `CommandContractSpec`,
+ *        sorted lexicographically by `CommandInfo::name`.
+ */
+[[nodiscard]] std::vector<commands::CommandInfo> discoverEnrolledCommands(
+        commands::CommandRegistry const & registry = commands::CommandRegistry::instance());
+
+/**
+ * @brief Validate that every enrolled command's `CommandContractSpec` field references exist in its
+ *        `ParameterSchema` and match its `ContractScopeKind`.
+ *
+ * @return Empty vector when all specs are structurally valid; descriptive violation strings otherwise.
+ */
+[[nodiscard]] std::vector<std::string> validateEnrolledCommandSpecs(
+        std::span<commands::CommandInfo const> enrolled_commands);
+
+/**
+ * @brief Resolve forward (`execute`) and reverse (`undo`) contract expectations for @p info
+ *        given @p params_json and pre-execution snapshot @p before.
+ */
+[[nodiscard]] ResolvedCommandContract resolveCommandContract(
+        commands::CommandInfo const & info,
+        std::string const & params_json,
+        IdentitySnapshot const & before);
+
+/**
+ * @brief Run the multi-seed `CommandRegistry`-driven state-machine, failure-atomicity, and LIFO `undo()` fuzzer.
+ */
+[[nodiscard]] CommandFuzzReport runRegistryCommandFuzzer(
+        CommandFuzzConfig const & config = {},
+        commands::CommandRegistry const & registry = commands::CommandRegistry::instance());
+
+}// namespace Neuralyzer::Entity::OracleV2
+
+#endif// NEURALYZER_TESTS_ENTITY_ORACLE_V2_REGISTRY_COMMAND_FUZZER_HPP

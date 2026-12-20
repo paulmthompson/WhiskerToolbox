@@ -9,16 +9,20 @@ provides compile-time parameter schema extraction for reflect-cpp structs. It is
 dependency used by both **TransformsV2** (for transform parameter forms) and the
 **Command Architecture** (for command introspection and guided pipeline editors).
 
-The library has no Qt dependency and depends only on reflect-cpp and the C++ standard library.
+The library has no Qt dependency and depends only on reflect-cpp, the zero-dependency
+`DataTypeEnum` header, and the C++ standard library.
 
 ## Source Location
 
 ```
 src/ParameterSchema/
 ├── CMakeLists.txt
-├── PathFieldKind.hpp            — PathFieldKind enum (None, FilePath, DirectoryPath)
-├── ParameterSchema.hpp          — Lightweight runtime schema types, ParameterUIHints<T>, and string helpers (no reflect-cpp)
-├── ExtractParameterSchema.hpp   — Compile-time reflect-cpp extraction (parameter_schema::detail and legacy extractParameterSchema<T>())
+├── PathFieldKind.hpp            — PathFieldKind enum (None, FilePath, SaveFilePath, DirectoryPath)
+├── ParameterSchema.hpp          — Lightweight runtime schema types, SchemaFieldSemantic, and string helpers (no reflect-cpp)
+├── ParameterPerturbation.hpp    — Quasi-Monte Carlo (Sobol) local parameter perturbation declarations (no reflect-cpp)
+├── ParameterPerturbation.cpp    — Joe & Kuo Sobol hypercube sampler and knob discovery over ParameterSchema + JSON
+├── FieldTypes.hpp               — Self-describing strong field types
+├── ExtractParameterSchema.hpp   — Compile-time reflect-cpp extraction (parameter_schema::detail)
 └── ParameterSchema.cpp          — Non-template helper implementations
 ```
 
@@ -57,6 +61,23 @@ Describes a single field in a parameter struct at runtime:
 | `is_variant` | `bool` | True for `rfl::TaggedUnion` fields |
 | `variant_discriminator` | `std::string` | Tag field name (e.g. `"model"`) |
 | `variant_alternatives` | `std::vector<VariantAlternative>` | One entry per union alternative |
+| `semantic` | `SchemaFieldSemantic` | Semantic binding role (`PlainValue`, `ExistingDataKey`, `TargetDataKey`, `ExistingTimeKey`, `NewTimeKey`, `EntityGroupId`, `EntityIdList`, `FrameIndex`, `ScratchFilePath`) |
+| `allowed_data_types` | `std::vector<DM_DataType>` | Permitted `DM_DataType` filter for `ExistingDataKey` / `TargetDataKey` fields (empty = all hosted container types) |
+| `related_field` | `std::string` | Optional sibling field providing type/clock matching (`ExistingDataKey`) or container ownership scope (`EntityIdList`) |
+| `target_must_not_exist` | `bool` | For `TargetDataKey`: valid draws must mint a fresh non-colliding key (e.g. `RenameData::new_key`) |
+| `prefer_distinct_from_related` | `bool` | For `ExistingDataKey` / `TargetDataKey`: prefer a distinct container key from `related_field` |
+| `cross_clock_flag_field` | `std::string` | Optional boolean sibling field enabling cross-clock container pairing (e.g. `"convert_clock"` on `MoveByEntityIds`) |
+| `is_physical_constant` | `bool` | Marks hardware/unit constants (e.g. `sampling_rate_hz`, `pixel_um`) excluded from `LocalSobolHypercube` sensitivity sweeps |
+
+### Quasi-Monte Carlo Parameter Perturbation (`ParameterPerturbation.hpp`)
+
+`parameter_schema::discoverPerturbableKnobs()` and `parameter_schema::generateSobolPerturbations()`
+implement the `LocalSobolHypercube(±x%)` sampler shared between `ShadowOracle` v2 (`Phase S3`)
+and Gotcha 9 pipeline sensitivity auditing (`Diagnostics Step D3.2`):
+
+- Walks top-level fields, `nested_schema` structs, active `variant_alternatives` branches, and numeric `std::vector` elements.
+- Automatically excludes `is_physical_constant`, `is_bound`, `is_hidden`, `path_field_kind != PathFieldKind::None`, `semantic != SchemaFieldSemantic::PlainValue`, and `allowed_values` / enum fields.
+- Clamps every perturbed coordinate to `[min_value, max_value]` (honoring `is_exclusive_min` and `is_exclusive_max`) and preserves exact integer serialization for `"int"` schema fields.
 
 ### `ParameterSchema`
 

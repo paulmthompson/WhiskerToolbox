@@ -1,7 +1,7 @@
 # `ShadowOracle` v2 — Active Roadmap (`Phases S3–S5`)
 
-> **Status:** Phases `S1` & `S2` (`Steps S1.1–S1.3, S2.1–S2.2`) are **complete, live in `tests/Entity/oracle_v2/`, and archived** in [entity_lineage_v2_completed.md](entity_lineage_v2_completed.md) (`ShadowOracle` v1 retired).  
-> **Active Next Step (`🟢 Wave 1 Ready Today`):** **Phase S3 (`Steps S3.1–S3.3`)** — runs **in parallel** with [Entity Track B `Phase 4` & `Steps 6.1a/6.2a`](entity_lineage_v2_roadmap.md#phase-4-compact-soa-lineage-shortcuts--temporal-couplingstencil-primitives--wave-1--ready-immediately-in-parallel) and [Diagnostics `Phase D1`](../architecture/uncertainty_and_diagnostics_roadmap.md#phase-d1-wave-1---ready-immediately-in-parallel-interrogation-contracts-4-trap-scenarios-headless-tensordata-summaries-closed-form-single-table-audits--early-export-part-1).  
+> **Status:** Phases `S1` & `S2` (`Steps S1.1–S1.3, S2.1–S2.2`) and Phase `S3` **`Step S3a`** (`Cohort 1`: `6 / 21` commands + dual-mode `SchemaParamSynthesizer` + `RegistryCommandFuzzer`) are **complete and live in `tests/Entity/oracle_v2/`** (`Phases S1–S2` archived in [entity_lineage_v2_completed.md](entity_lineage_v2_completed.md)).  
+> **Active Next Step (`🟢 Wave 1 Ready Today`):** **Phase S3 `Step S3b` (`Cohort 2`: `15 / 21` commands)** — runs **in parallel** with [Entity Track B `Phase 4` & `Steps 6.1a/6.2a`](entity_lineage_v2_roadmap.md#phase-4-compact-soa-lineage-shortcuts--temporal-couplingstencil-primitives--wave-1--ready-immediately-in-parallel) and [Diagnostics `Phase D1`](../architecture/uncertainty_and_diagnostics_roadmap.md#phase-d1-wave-1---ready-immediately-in-parallel-interrogation-contracts-4-trap-scenarios-headless-tensordata-summaries-closed-form-single-table-audits--early-export-part-1).  
 > **Related Docs:** [Entity Invariant Checker & `ShadowOracle` Reference (`../DataManager/Entity/EntityInvariantChecker.qmd`)](../DataManager/Entity/EntityInvariantChecker.qmd) · [Entity & Lineage System v2 Roadmap](entity_lineage_v2_roadmap.md) · [Diagnostics & Uncertainty Roadmap (`../architecture/uncertainty_and_diagnostics_roadmap.md`)](../architecture/uncertainty_and_diagnostics_roadmap.md) · [C++26 Static Reflection Opportunities (`../architecture/cpp26_reflection_opportunities.qmd`)](../architecture/cpp26_reflection_opportunities.qmd)
 
 ---
@@ -46,40 +46,59 @@ Detailed verification receipts are archived in [entity_lineage_v2_completed.md](
 
 ## 3. Active Implementation Plan (`Phases S3–S5`)
 
-### Phase S3: Registry `IdentityContract` Tags, Dual-Mode `ParameterSchema` Synthesizer, & Auto-Fuzzed `ICommand`s (`🟢 Wave 1 — Ready Now`)
-* **Behavioral Risk:** 🟢 **Low** (additive metadata fields on `CommandInfo` and `ParameterFieldDescriptor`).
+### Phase S3: Registry `IdentityContract` Tags, Dual-Mode `ParameterSchema` Synthesizer, & Iterative 4-Cohort `ICommand` Auto-Fuzzing (`🟢 Wave 1 — Ready Now`)
+* **Behavioral Risk:** 🟢 **Low** (additive metadata fields on `CommandInfo` and `ParameterFieldDescriptor`; incremental opt-in command enrollment).
 * **Parallel Co-Execution:** Unblocked today by completed Entity Track A. Executes **in parallel** with [Entity Track B `Phase 4` (`Steps 4.1–4.2`)](entity_lineage_v2_roadmap.md#phase-4-compact-soa-lineage-shortcuts--temporal-couplingstencil-primitives--wave-1--ready-immediately-in-parallel) and [Diagnostics `Phase D1` (`Steps D1.1–D1.5`)](../architecture/uncertainty_and_diagnostics_roadmap.md#phase-d1-wave-1---ready-immediately-in-parallel-interrogation-contracts-4-trap-scenarios-headless-tensordata-summaries-closed-form-single-table-audits--early-export-part-1), and feeds `OpInputEdge` `{param_field_idx, vector_elem_idx}` (`Entity Step 5.1`) plus Gotcha 9 Sobol knob sampling (`Diagnostics Step D3.2`).
 
-#### Step S3.1 — Add `IdentityContract` to `CommandInfo` & `SchemaFieldSemantic` to `ParameterFieldDescriptor`
+#### Core Design for Incremental Enrollment & Variable/Polymorphic Commands
+
+There are **21 registered `ICommand`s** across the codebase (`18` in `src/Commands/register_core_commands.cpp`, `1` in `src/DataSynthesizer/register_datasynthesizer_commands.cpp`, and `2` in `src/TransformsV2/register_transformsv2_commands.cpp`). Rather than enrolling all 21 in one monolithic step or forcing state-dependent commands into a single rigid enum:
+
+1. **Opt-In Enrollment With a Monotonic Ratchet (`std::optional<CommandContractSpec>` on `CommandInfo`):**
+   - `RegistryCommandFuzzer` automatically discovers and fuzzes every `CommandRegistry` entry whose `CommandInfo` carries a contract spec, deriving `ContractTargetScope` (`primary_key`, `secondary_key`) from its `SchemaFieldSemantic` field tags.
+   - A monotonic ratchet assertion (`enrolled_commands.size() >= K`: `6 -> 15 -> 18 -> 21`) guards against regressions across `Steps S3a–S3c` and flips to a **100% `CommandRegistry` Completeness Gate** in `Step S3d`.
+2. **Pre-Execution `(params_json, S_before) -> ResolvedCommandContract` Resolution:**
+   - The ~15 single-mode commands use a fixed declarative `IdentityContract`.
+   - State-dependent commands (`RunTransformsV2Pipeline`, `RunTransformsV2PipelineAtTime`, `AddInterval` with `create_if_missing`, `UpsampleTimeFrame` with `overwrite`, `LoadData`, `SynthesizeData`) provide an optional lightweight pre-execution resolver inspecting `(params_json, S_before)` **before** `execute()` to select the exact strict contract:
+     - *`RunTransformsV2Pipeline` (`storePipelineOutputReplace`):* **`Bucket 6: DerivedTransformMapping`** when `output_key` is absent from `S_before`; **Mode 3 `WholesaleReplacement`** (old `ContainerEntity` + old owned elements tombstoned, fresh IDs minted, `input_key` untouched when `!= output_key`) when `output_key` already exists with matching `DM_DataType`.
+     - *`RunTransformsV2PipelineAtTime` (`storePipelineOutputMerged`):* **`Bucket 6: DerivedTransformMapping`** when `output_key` is new; **`Bucket 5: CoalesceOrBranch`** when `output_key` exists and `mergeOverwriteTo` replaces/tombstones only elements at frame `time` while preserving all elements at frames `t' != time`.
+3. **Universal Failure-Atomicity Law (`!result.success ==> Bucket 0: IdentityInvariant`):**
+   - Whenever *any* command returns `CommandResult::success == false` (e.g., key collision on `RenameData`, cross-clock `MoveByEntityIds` with `convert_clock == false`, or type-mismatched existing `output_key` on `RunTransformsV2Pipeline`), the oracle asserts **`Bucket 0: IdentityInvariant` (`S_after == S_before`)** — proving failed executions never leak `EntityRegistry` slots or half-applied mutations.
+4. **Compositional Verification for Meta-Commands (`ForEachKey`):**
+   - `ForEachKey` can wrap arbitrary sub-commands and is tagged `CompositeMetaCommand`: each expanded inner `CommandDescriptor` (after `${variable}` substitution) is verified against *its own* resolved contract as `SequenceExecution` dispatches it (`S_i -> S_{i+1}`), while the outer `ForEachKey` call verifies `TombstoneLedger` monotonicity, `validateEntityInvariants(dm)`, and full `Law A1` `undo()` when sub-commands are undoable.
+5. **Decoupling Inner Pipeline Math (`Phase S3`) From Lineage Counterfactuals (`Phase S4`):**
+   - Because `executePipeline(input_variant, pipeline)` runs on an unbound temporary `DataTypeVariant`, `EntityRegistry` is touched only at `storePipelineOutputReplace` / `storePipelineOutputMerged`. `Step S3d` synthesizes genuinely varied 1–3 step type-chained scratch pipeline JSONs via `TypeChainResolver` + `SchemaParamSynthesizer` to verify container/element identity across all target regimes, while `Phase S4` adds counterfactual ancestor checks (`Laws M1/M2`).
+
+| Sub-Step | Infrastructure Added | Commands Enrolled (Cumulative) | Undoable (`Law A1`) |
+| :--- | :--- | :--- | :---: |
+| **`Step S3a`** *(Cohort 1 — ✅ Done)* | `CommandContractSpec`, `SchemaFieldSemantic`, `allowed_data_types`, `is_physical_constant`, dual-mode `SchemaParamSynthesizer` (Fuzz + Sobol), `RegistryCommandFuzzer`, failure-atomicity check | `RenameData`, `RenameTimeFrame`, `SetTimeFrame`, `DeleteData`, `MoveByEntityIds`, `DeleteByEntityIds` (**6 / 21**) | **6 / 6** |
+| **`Step S3b`** *(Cohort 2)* | `FrameIndex` (`start_frame <= end_frame` & `${current_frame}`), pre-execution `(params, S_before)` resolver for `create_if_missing` / `overwrite` | + `MoveByTimeRange`, `CopyByTimeRange`, `AddInterval`, `SetEventAtTime`, `FlipEventAtTime`, `ClearLineDataAtTime`, `ChangeImageSize`, `UpsampleTimeFrame`, `AdvanceFrame` (**15 / 21**) | + `MoveByTimeRange` (**7 / 15**) |
+| **`Step S3c`** *(Cohort 3)* | Ephemeral `/tmp` `ScratchFilePath` pool (`SaveData -> LoadData` pairing) & dynamic `GeneratorRegistry` sub-schema lookup | + `SynthesizeData`, `SaveData`, `LoadData` (**18 / 21**) | + `LoadData` (**8 / 18**) |
+| **`Step S3d`** *(Cohort 4)* | `TypeChainResolver` 1–3 step scratch pipeline synthesizer, compositional `ForEachKey` checking, **100% Completeness Gate**, & debug `CommandContractGuard` | + `ForEachKey`, `RunTransformsV2Pipeline`, `RunTransformsV2PipelineAtTime` (**21 / 21 = 100%**) | + `ForEachKey` (when inner undoable) |
+
+---
+
+#### Step S3a — Core Schema/Contract Metadata, Dual-Mode `SchemaParamSynthesizer`, & Cohort 1 (`6` Identity Commands) (`✅ Done`)
+* **Completed & Verified:**
+  1. Promoted `Neuralyzer::Entity::IdentityContract` to `src/Entity/IdentityContract.hpp` and added `CommandContractSpec` (`std::optional<CommandContractSpec> contract_spec`) to `commands::CommandInfo` (`src/Commands/Core/CommandContractSpec.hpp`, `src/Commands/Core/CommandInfo.hpp`).
+  2. Added `SchemaFieldSemantic`, `allowed_data_types`, `related_field`, `target_must_not_exist`, `prefer_distinct_from_related`, `cross_clock_flag_field`, and `is_physical_constant` to `ParameterFieldDescriptor` (`src/ParameterSchema/ParameterSchema.hpp`).
+  3. Implemented production Joe & Kuo Sobol quasi-Monte Carlo perturbation (`src/ParameterSchema/ParameterPerturbation.hpp/.cpp`), dual-mode `SchemaParamSynthesizer` (`tests/shared/stochastic/SchemaParamSynthesizer.hpp/.cpp`), and `RegistryCommandFuzzer` (`tests/Entity/oracle_v2/RegistryCommandFuzzer.hpp/.cpp`), enrolling all 6 Cohort 1 commands (`enrolled >= 6`).
+  4. Caught and fixed a Mode 2 `InPlaceRevision` pointer-swap observer notification & subscription migration bug in `DataManager::_reviseHostedContainerInPlace` and `TensorColumnBuilders::buildInvalidationWiringFnForEntities`; 1,000-seed ASan `RegistryCommandFuzzer` (`2.86 s`), `Law A2` lazy `TensorDesign` rename immunity, and 32-sample `LocalSobolHypercube(±10%)` checks all pass.
+
+#### Step S3b — Cohort 2 Enrollment: Frame-Range, Interval Coalesce/Split, TimeFrame, & Navigation Commands (`15 / 21`)
+* **Work:** Extend `SchemaParamSynthesizer` with ordered `FrameIndex` range synthesis (`start_frame <= end_frame` and `${current_frame}` context) and `(params_json, S_before)` pre-execution contract resolution (`create_if_missing` / `overwrite`), enrolling `MoveByTimeRange` (`Law A1` `undo`), `CopyByTimeRange`, `AddInterval`, `SetEventAtTime`, `FlipEventAtTime`, `ClearLineDataAtTime`, `ChangeImageSize`, `UpsampleTimeFrame`, and `AdvanceFrame` (ratchet `enrolled >= 15`).
+* **Exit Gate:** All 15 in-memory commands pass 1,000-seed mixed-stream fuzzing (including `Bucket 5: CoalesceOrBranch` interval coalescing/splitting and failure atomicity).
+
+#### Step S3c — Cohort 3 Enrollment: Generator Synthesis & Scratch Persistence Round-Trips (`18 / 21`)
+* **Work:** Add ephemeral RAII `/tmp` `ScratchFilePath` pool management (pairing `SaveData` outputs with compatible `LoadData` format/type inputs) and dynamic `GeneratorRegistry` parameter-schema lookup for `SynthesizeData`, enrolling `SynthesizeData`, `SaveData`, and `LoadData` (`Law A1` `undo`; ratchet `enrolled >= 18`).
+* **Exit Gate:** 18/21 commands fuzz cleanly with zero `/tmp` file leaks, verifying `SaveData` (`Bucket 0`), `LoadData` (`PureMint` / `WholesaleReplacement` + `undo()`), and `SynthesizeData`.
+
+#### Step S3d — Cohort 4 Enrollment (`ForEachKey`, `RunTransformsV2Pipeline*`), 100% Completeness Gate, & Debug `CommandContractGuard` (`21 / 21`)
 * **Work:**
-  1. Add `IdentityContract identity_contract` to `commands::CommandInfo` (`src/Commands/Core/CommandInfo.hpp`).
-  2. Add `SchemaFieldSemantic`, optional `allowed_data_types` (`DM_DataType` bitmask/filter for scalar and `std::vector<std::string>` `ExistingDataKey` / `TargetDataKey` fields, plus same-type / same-clock relation hints where needed such as `MoveByEntityIds`), and `bool is_physical_constant = false` to `ParameterFieldDescriptor` (`src/ParameterSchema/ParameterSchema.hpp`):
-     ```cpp
-     enum class SchemaFieldSemantic : std::uint8_t {
-         PlainValue = 0,       ///< Numeric/bool/enum/string synthesized from min/max/allowed_values
-         ExistingDataKey = 1,  ///< Bind to a live DataManager key (filtered by allowed_data_types when non-empty)
-         TargetDataKey = 2,    ///< Bind to a compatible existing target key or fresh output key
-         ExistingTimeKey = 3,  ///< Bind to a registered TimeKey in DataManager
-         NewTimeKey = 4,       ///< Mint a fresh TimeKey name
-         EntityGroupId = 5,    ///< Bind to a live GroupId in EntityGroupManager
-         FrameIndex = 6,       ///< Synthesize within active TimeFrame range [0, max_frame]
-         ScratchFilePath = 7   ///< Bind to an ephemeral /tmp scratch path (SaveData / LoadData round-trips)
-     };
-     ```
-     *(Simultaneously drives `SchemaParamSynthesizer`, type-filtered `AutoParamWidget` key dropdowns, Gotcha 9 `is_physical_constant` knob exclusion, and Track B `OpInputEdge` `{param_field_idx, vector_elem_idx}` rename-immune DAG input binding.)*
-  3. Annotate registered commands in `CommandUIHints.hpp` / `register_core_commands.cpp`, and add a **Registry Completeness Gate** asserting every `CommandRegistry` entry declares an explicit `IdentityContract` (or documented filesystem opt-out).
-* **Exit Gate:** 100% of registered commands in `CommandRegistry` carry valid `IdentityContract` and `ParameterSchema` field-role annotations.
-
-#### Step S3.2 — Build Dual-Mode `SchemaParamSynthesizer` & Auto-Fuzz All Registered `ICommand`s (`Law A1` & `Law A2`)
-* **Shared With Diagnostics Gotcha 9:** Build `SchemaParamSynthesizer` (~150 lines in a shared Qt-free utility) supporting **two sampling modes** over the same `ParameterSchema` walker (`min_value`/`max_value`, `is_exclusive_min`, `allowed_values`, `allowed_data_types`, `is_physical_constant`, `is_optional`, `is_vector`, `nested_schema`, `variant_alternatives`):
-  1. **`FullRangeContractFuzz`:** Synthesizes random valid JSON arguments (binding live `EntityRegistry` / `DataManager` keys, clocks, and groups) for `Phase S3` `ICommand` fuzzing and `Phase S4` `TransformsV2` pipeline fuzzing.
-  2. **`LocalSobolHypercube(±x%)`:** Perturbs non-constant numeric knobs (`!is_bound && !is_hidden && path_field_kind == None && !is_physical_constant`) around a user's baseline JSON via low-discrepancy Sobol/Morris vectors, consumed directly by [Diagnostics `Step D3.2` (Gotcha 9 Pipeline Fuzzing)](../architecture/uncertainty_and_diagnostics_roadmap.md#step-d32--first-shadowdagevaluator-client-parameterschema-driven-joint-pipeline-fuzzing-gotcha-9).
-* **Work:** Randomly invoke commands from `CommandRegistry`, verify their declared `IdentityContract`, test `execute() + undo()` round-trips (`Law A1`) on every undoable command, and test `RenameData` / `RenameTimeFrame` commutativity + key-history + lazy `TensorDesign` column immunity (`Law A2`, plus `SavePathResolver` `FileOrigin` preservation once `Entity Step 5.1` moves `FileOrigin` onto `ContainerEntity`).
-* **Exit Gate:** Adding any new `ICommand` to `CommandRegistry` automatically enrolls it in 1,000-seed fuzzing + `undo()` verification with **zero** test-harness edits.
-
-#### Step S3.3 — Optional Debug-Build `CommandContractGuard` in `SequenceExecution`
-* **Work:** Add an opt-in `#ifndef NDEBUG` guard inside `commands::executeSingleCommand()` (`SequenceExecution.cpp`) verifying `CommandInfo::identity_contract` + `validateEntityInvariants(dm)` during debug test runs and interactive GUI sessions.
-* **Exit Gate:** Existing `Commands` unit/integration tests pass with `CommandContractGuard` enabled.
+  1. Add a `TypeChainResolver`-backed 1–3 step scratch pipeline JSON generator (sampling type-compatible steps from `ElementRegistry` / `ContainerRegistry` matched to `dm.getType(input_key)` and sampling `output_key` across fresh, existing same-type `!= input_key`, `output_key == input_key`, and wrong-type failure-atomicity regimes) to enroll `RunTransformsV2Pipeline` and `RunTransformsV2PipelineAtTime`.
+  2. Enroll `ForEachKey` via compositional inner-dispatch verification (`CompositeMetaCommand`).
+  3. Flip the ratchet to the **100% `CommandRegistry` Completeness Gate** (`every registered command has contract_spec.has_value()`) and add an opt-in `#ifndef NDEBUG` **`CommandContractGuard`** inside `commands::executeSingleCommand()` (`SequenceExecution.cpp`) verifying resolved contracts + failure atomicity + `validateEntityInvariants(dm)` across debug test runs and interactive GUI sessions.
+* **Exit Gate:** 21/21 (`100%`) registered commands auto-fuzz cleanly; adding any unannotated `ICommand` to `CommandRegistry` fails the completeness gate immediately; all existing `Commands` tests pass with `CommandContractGuard` enabled.
 
 ---
 
@@ -118,6 +137,6 @@ Detailed verification receipts are archived in [entity_lineage_v2_completed.md](
 | Wave | `ShadowOracle` v2 Phase | Parallel Partner Work Across Entity & Diagnostics | Risk | Net Test-Code Scaling |
 | :---: | :--- | :--- | :---: | :--- |
 | **Done** | **Phases S1–S2 (Done)** | Entity Track A Phases 0–3 (`EntityRegistry` 12B arena, `LazyEntityIdIndex`, `ContainerIdentity`, CoW `Law A3`) | 🟢 Low | Archived in [entity_lineage_v2_completed.md](entity_lineage_v2_completed.md) |
-| **Wave 1**<br>*(Now)* | **Phase S3** | **Parallel with:** Entity `Phase 4` (`4.1–4.2`) + Entity `6.1a/6.2a` + [Diagnostics `Phase D1` (`D1.1–D1.5`)](../architecture/uncertainty_and_diagnostics_roadmap.md#cross-roadmap-co-execution-matrix-waves-14); shares Sobol sampler with `Step D3.2` (Gotcha 9) | 🟢 Low | **$0$ lines per new `ICommand`** |
+| **Wave 1**<br>*(Now)* | **Phase S3 (`Steps S3a–S3d`)** | **Parallel with:** Entity `Phase 4` (`4.1–4.2`) + Entity `6.1a/6.2a` + [Diagnostics `Phase D1` (`D1.1–D1.5`)](../architecture/uncertainty_and_diagnostics_roadmap.md#cross-roadmap-co-execution-matrix-waves-14); `Step S3a` already delivers `SchemaFieldSemantic` (`Step 5.1`) & Sobol sampler (`Step D3.2` Gotcha 9) | 🟢 Low | **$0$ lines per new `ICommand`** (4-cohort ratchet `6 -> 15 -> 18 -> 21/21`) |
 | **Wave 2** | **Phase S4** *(after `5.2`)* | **Parallel with:** Entity `Step 5.3` + [Diagnostics `Phase D2` (`D2.1–D2.4`)](../architecture/uncertainty_and_diagnostics_roadmap.md#phase-d2-wave-2---unlocks-once-entity-steps-5152-land-upstream-opnode-context-retention-audits--2-ms-zero-monte-carlo) | 🟢 Low | **$0$ lines per new `TransformsV2` algorithm** |
 | **Wave 3** | **Phase S5** | **Parallel with:** [Diagnostics `Phase D3` (`ShadowDagEvaluator` `D3.1–D3.5`)](../architecture/uncertainty_and_diagnostics_roadmap.md#phase-d3-wave-3---unlocks-once-entity-steps-5152-land-parallel-shadowdagevaluator-gotcha-9-pipeline-fuzzing-propagated-error--upstream-surrogates) | 🟢 Low | ~120 lines `FUZZ_TEST` adapter |

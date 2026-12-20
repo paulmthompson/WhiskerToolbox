@@ -139,50 +139,84 @@ inline void annotateChangeImageSizeSchema(ParameterSchema & schema) {
 inline void annotateRenameDataSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "old_key").tooltip =
-            "Existing DataManager key of the container to rename";
-    requireField(schema, "new_key").tooltip =
-            "New logical alias for the container (must not collide with an existing key)";
+    auto & old_key = requireField(schema, "old_key");
+    old_key.tooltip = "Existing DataManager key of the container to rename";
+    old_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+
+    auto & new_key = requireField(schema, "new_key");
+    new_key.tooltip = "New logical alias for the container (must not collide with an existing key)";
+    new_key.semantic = SchemaFieldSemantic::TargetDataKey;
+    new_key.related_field = "old_key";
+    new_key.target_must_not_exist = true;
 }
 
 inline void annotateRenameTimeFrameSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "old_time_key").tooltip =
-            "Existing TimeFrame clock key in DataManager to rename";
-    requireField(schema, "new_time_key").tooltip =
+    auto & old_time_key = requireField(schema, "old_time_key");
+    old_time_key.tooltip = "Existing TimeFrame clock key in DataManager to rename";
+    old_time_key.semantic = SchemaFieldSemantic::ExistingTimeKey;
+
+    auto & new_time_key = requireField(schema, "new_time_key");
+    new_time_key.tooltip =
             "New logical alias for the TimeFrame clock (must not collide with an existing clock key)";
+    new_time_key.semantic = SchemaFieldSemantic::NewTimeKey;
+    new_time_key.related_field = "old_time_key";
 }
 
 inline void annotateSetTimeFrameSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "data_key").tooltip =
+    auto & data_key = requireField(schema, "data_key");
+    data_key.tooltip =
             "DataManager key of the container whose TimeFrame clock should be rebound";
-    requireField(schema, "time_key").tooltip =
-            "Target TimeFrame clock key in DataManager";
+    data_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+
+    auto & time_key = requireField(schema, "time_key");
+    time_key.tooltip = "Target TimeFrame clock key in DataManager";
+    time_key.semantic = SchemaFieldSemantic::ExistingTimeKey;
 }
 
 inline void annotateDeleteDataSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "data_key").tooltip =
-            "DataManager key of the hosted container to delete";
+    auto & data_key = requireField(schema, "data_key");
+    data_key.tooltip = "DataManager key of the hosted container to delete";
+    data_key.semantic = SchemaFieldSemantic::ExistingDataKey;
 }
 
 inline void annotateMoveByEntityIdsSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "source_key").tooltip =
-            "Data key of the source discrete container to move entities from";
-    requireField(schema, "destination_key").tooltip =
-            "Data key of the destination discrete container to move entities to";
+    auto & source_key = requireField(schema, "source_key");
+    source_key.tooltip = "Data key of the source discrete container to move entities from";
+    source_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+    source_key.allowed_data_types = {
+            DM_DataType::Points,
+            DM_DataType::Line,
+            DM_DataType::Mask,
+            DM_DataType::DigitalEvent};
+
+    auto & destination_key = requireField(schema, "destination_key");
+    destination_key.tooltip = "Data key of the destination discrete container to move entities to";
+    destination_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+    destination_key.allowed_data_types = {
+            DM_DataType::Points,
+            DM_DataType::Line,
+            DM_DataType::Mask,
+            DM_DataType::DigitalEvent};
+    destination_key.related_field = "source_key";
+    destination_key.prefer_distinct_from_related = true;
+    destination_key.cross_clock_flag_field = "convert_clock";
 
     auto & entity_ids = requireField(schema, "entity_ids");
     entity_ids.tooltip = "Optional explicit list of EntityIds to move";
+    entity_ids.semantic = SchemaFieldSemantic::EntityIdList;
+    entity_ids.related_field = "source_key";
 
     auto & group_id = requireField(schema, "group_id");
     group_id.tooltip = "Optional EntityGroupManager GroupId whose members should be moved";
+    group_id.semantic = SchemaFieldSemantic::EntityGroupId;
 
     auto & convert_clock = requireField(schema, "convert_clock");
     convert_clock.tooltip =
@@ -193,14 +227,24 @@ inline void annotateMoveByEntityIdsSchema(ParameterSchema & schema) {
 inline void annotateDeleteByEntityIdsSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "data_key").tooltip =
-            "Data key of the discrete container to delete entities from";
+    auto & data_key = requireField(schema, "data_key");
+    data_key.tooltip = "Data key of the discrete container to delete entities from";
+    data_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+    data_key.allowed_data_types = {
+            DM_DataType::Points,
+            DM_DataType::Line,
+            DM_DataType::Mask,
+            DM_DataType::DigitalEvent,
+            DM_DataType::DigitalInterval};
 
     auto & entity_ids = requireField(schema, "entity_ids");
     entity_ids.tooltip = "Optional explicit list of EntityIds to delete";
+    entity_ids.semantic = SchemaFieldSemantic::EntityIdList;
+    entity_ids.related_field = "data_key";
 
     auto & group_id = requireField(schema, "group_id");
     group_id.tooltip = "Optional EntityGroupManager GroupId whose members should be deleted";
+    group_id.semantic = SchemaFieldSemantic::EntityGroupId;
 }
 
 }// namespace commands

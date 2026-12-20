@@ -1231,11 +1231,15 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
 
     ContainerWriteResult write_res{};
     bool applied_ok = false;
+    std::shared_ptr<ObserverData> replaced_observer_target;
 
     std::visit(
             [&](auto & new_ptr) {
                 using DataT = std::decay_t<decltype(*new_ptr)>;
                 auto & old_ptr = std::get<std::shared_ptr<DataT>>(existing_it->second);
+                if (new_ptr != old_ptr) {
+                    replaced_observer_target = std::static_pointer_cast<ObserverData>(old_ptr);
+                }
 
                 DM_DataType expected_dt = DM_DataType::Unknown;
                 if constexpr (std::is_same_v<DataT, MediaData>) {
@@ -1468,6 +1472,9 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
 
     if (applied_ok) {
         existing_it->second = std::move(revised_data);
+        if (replaced_observer_target) {
+            replaced_observer_target->notifyObservers();
+        }
         _notifyObservers();
     }
     return write_res;

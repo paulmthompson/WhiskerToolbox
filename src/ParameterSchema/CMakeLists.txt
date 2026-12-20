@@ -3,6 +3,8 @@ find_package(reflectcpp CONFIG REQUIRED)
 add_library(ParameterSchema STATIC
     PathFieldKind.hpp
     ParameterSchema.hpp
+    ParameterPerturbation.hpp
+    ParameterPerturbation.cpp
     FieldTypes.hpp
     ExtractParameterSchema.hpp
     ParameterSchema.cpp
@@ -19,5 +21,5 @@ target_include_directories(ParameterSchema PUBLIC
 
 set_target_compiler_warnings(ParameterSchema)
 
-target_link_libraries(ParameterSchema PUBLIC reflectcpp::reflectcpp)
+target_link_libraries(ParameterSchema PUBLIC reflectcpp::reflectcpp DataTypeEnum)
 enable_whiskertoolbox_shared_pch(ParameterSchema)

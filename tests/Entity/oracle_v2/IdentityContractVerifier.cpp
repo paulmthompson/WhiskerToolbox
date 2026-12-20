@@ -9,30 +9,6 @@
 #include <sstream>
 #include <unordered_map>
 
-namespace Neuralyzer::Entity {
-
-std::string_view identityContractName(IdentityContract contract) noexcept {
-    switch (contract) {
-        case IdentityContract::IdentityInvariant:
-            return "IdentityInvariant";
-        case IdentityContract::InPlaceValueMutation:
-            return "InPlaceValueMutation";
-        case IdentityContract::PureMint:
-            return "PureMint";
-        case IdentityContract::MonotonicTombstone:
-            return "MonotonicTombstone";
-        case IdentityContract::PartitionTransfer:
-            return "PartitionTransfer";
-        case IdentityContract::CoalesceOrBranch:
-            return "CoalesceOrBranch";
-        case IdentityContract::DerivedTransformMapping:
-            return "DerivedTransformMapping";
-    }
-    return "UnknownIdentityContract";
-}
-
-}// namespace Neuralyzer::Entity
-
 namespace Neuralyzer::Entity::OracleV2 {
 
 namespace {

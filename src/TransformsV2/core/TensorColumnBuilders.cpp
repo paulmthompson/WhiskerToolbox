@@ -742,6 +742,42 @@ namespace {
             *var);
 }
 
+struct ColumnSubscriptionState {
+    std::weak_ptr<ObserverData> target;
+    int cb_id = -1;
+};
+
+void attachColumnObserver(
+        DataManager & dm,
+        EntityId src_id,
+        std::size_t col,
+        std::weak_ptr<LazyInvalidationRelay> const & weak_relay,
+        std::shared_ptr<ColumnSubscriptionState> const & sub_state,
+        std::shared_ptr<ObserverData> const & obs_target) {
+    if (!obs_target || !sub_state) {
+        return;
+    }
+    if (auto prev = sub_state->target.lock()) {
+        if (sub_state->cb_id >= 0) {
+            prev->removeObserver(sub_state->cb_id);
+        }
+    }
+    sub_state->target = obs_target;
+    sub_state->cb_id = obs_target->addObserver([&dm, src_id, col, weak_relay, sub_state]() {
+        auto live_relay = weak_relay.lock();
+        if (!live_relay) {
+            return;
+        }
+        live_relay->triggerColumnInvalidation(col);
+        // If Mode 2 InPlaceRevision swapped a new DataObject instance onto the same ContainerEntity ID,
+        // seamlessly migrate this column's observer subscription to the revised instance.
+        auto latest_target = resolveObserverTarget(dm, src_id);
+        if (latest_target && latest_target != sub_state->target.lock()) {
+            attachColumnObserver(dm, src_id, col, weak_relay, sub_state, latest_target);
+        }
+    });
+}
+
 }// anonymous namespace
 
 InvalidationWiringFn buildInvalidationWiringFnForEntities(
@@ -768,17 +804,16 @@ InvalidationWiringFn buildInvalidationWiringFnForEntities(
                 continue;
             }
 
-            int const cb_id = obs_target->addObserver([weak_relay, col]() {
-                if (auto live_relay = weak_relay.lock()) {
-                    live_relay->triggerColumnInvalidation(col);
-                }
-            });
+            auto sub_state = std::make_shared<ColumnSubscriptionState>();
+            attachColumnObserver(dm, src_id, col, weak_relay, sub_state, obs_target);
 
-            if (cb_id >= 0) {
-                std::weak_ptr<ObserverData> const weak_target = obs_target;
-                relay->addCleanup([weak_target, cb_id]() {
-                    if (auto live_target = weak_target.lock()) {
-                        live_target->removeObserver(cb_id);
+            if (sub_state->cb_id >= 0) {
+                relay->addCleanup([sub_state]() {
+                    if (auto live_target = sub_state->target.lock()) {
+                        if (sub_state->cb_id >= 0) {
+                            live_target->removeObserver(sub_state->cb_id);
+                            sub_state->cb_id = -1;
+                        }
                     }
                 });
             }

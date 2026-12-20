@@ -14,6 +14,7 @@
 #define NEURALYZER_TESTS_ENTITY_ORACLE_V2_IDENTITY_CONTRACT_VERIFIER_HPP
 
 #include "Entity/EntityInvariantChecker.hpp"
+#include "Entity/IdentityContract.hpp"
 #include "oracle_v2/IdentitySnapshot.hpp"
 
 #include <cstddef>
@@ -25,31 +26,6 @@
 #include <vector>
 
 class DataManager;
-
-namespace Neuralyzer::Entity {
-
-/**
- * @brief Declarative identity/ownership contract category for an operation.
- *
- * Placed in Neuralyzer::Entity so promotion to src/Entity/IdentityContract.hpp in
- * Phase S3 (CommandInfo / TransformMetadata tagging) preserves the exact qualified name.
- */
-enum class IdentityContract : std::uint8_t {
-    IdentityInvariant = 0,     ///< Read queries, CoW views, exporters, RenameData, RenameTimeFrame
-    InPlaceValueMutation = 1,  ///< Mutable geometry handles, ChangeImageSize, Mode 2 1:1 in-place transforms
-    PureMint = 2,              ///< addAtTime, addEvent, LoadData, SynthesizeData, Copy, CloneData
-    MonotonicTombstone = 3,    ///< clearByEntityIds, clearAtTime, deleteByEntityIds, removeEvent, clear, DeleteData
-    PartitionTransfer = 4,     ///< moveByEntityIds(A -> B), MoveByTimeRange(A -> B)
-    CoalesceOrBranch = 5,      ///< Overlapping interval coalescing, 1:k split/merge in place
-    DerivedTransformMapping = 6///< Out-of-place TransformsV2 pipelines & TensorDesignBuilder
-};
-
-/**
- * @brief Return the canonical enum identifier string for @p contract.
- */
-[[nodiscard]] std::string_view identityContractName(IdentityContract contract) noexcept;
-
-}// namespace Neuralyzer::Entity
 
 namespace Neuralyzer::Entity::OracleV2 {
 

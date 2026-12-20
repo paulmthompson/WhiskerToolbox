@@ -12,12 +12,59 @@
 #ifndef NEURALYZER_V2_PARAMETER_SCHEMA_HPP
 #define NEURALYZER_V2_PARAMETER_SCHEMA_HPP
 
+#include "DataTypeEnum/DM_DataType.hpp"
 #include "ParameterSchema/PathFieldKind.hpp"
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
+
+/**
+ * @brief Semantic role of a ParameterSchema field for automated synthesis,
+ *        type-filtered UI dropdowns, and rename-immune provenance DAG binding.
+ */
+enum class SchemaFieldSemantic : std::uint8_t {
+    PlainValue = 0,     ///< Numeric/bool/enum/string synthesized from min/max/allowed_values
+    ExistingDataKey = 1,///< Bind to a live DataManager key (filtered by allowed_data_types when non-empty)
+    TargetDataKey = 2,  ///< Bind to a compatible existing target key or fresh output key
+    ExistingTimeKey = 3,///< Bind to a registered TimeKey in DataManager
+    NewTimeKey = 4,     ///< Mint a fresh non-colliding TimeKey name (or occasional collision test)
+    EntityGroupId = 5,  ///< Bind to a live GroupId in EntityGroupManager
+    EntityIdList = 6,   ///< Sample live EntityIds from the bound container (or cross-container negative test)
+    FrameIndex = 7,     ///< Synthesize within active TimeFrame range [0, max_frame]
+    ScratchFilePath = 8 ///< Bind to an ephemeral /tmp scratch path (SaveData / LoadData / pipeline JSON)
+};
+
+/**
+ * @brief Return the canonical enum identifier string for @p semantic.
+ */
+[[nodiscard]] constexpr std::string_view schemaFieldSemanticName(
+        SchemaFieldSemantic semantic) noexcept {
+    switch (semantic) {
+        case SchemaFieldSemantic::PlainValue:
+            return "PlainValue";
+        case SchemaFieldSemantic::ExistingDataKey:
+            return "ExistingDataKey";
+        case SchemaFieldSemantic::TargetDataKey:
+            return "TargetDataKey";
+        case SchemaFieldSemantic::ExistingTimeKey:
+            return "ExistingTimeKey";
+        case SchemaFieldSemantic::NewTimeKey:
+            return "NewTimeKey";
+        case SchemaFieldSemantic::EntityGroupId:
+            return "EntityGroupId";
+        case SchemaFieldSemantic::EntityIdList:
+            return "EntityIdList";
+        case SchemaFieldSemantic::FrameIndex:
+            return "FrameIndex";
+        case SchemaFieldSemantic::ScratchFilePath:
+            return "ScratchFilePath";
+    }
+    return "UnknownSchemaFieldSemantic";
+}
 
 // ============================================================================
 // ParameterFieldDescriptor — Runtime schema for a single parameter field
@@ -131,6 +178,25 @@ struct ParameterFieldDescriptor {
     bool is_variant = false;                             ///< True for rfl::TaggedUnion fields
     std::string variant_discriminator;                   ///< Discriminator field name (e.g., "model")
     std::vector<VariantAlternative> variant_alternatives;///< One entry per union alternative
+
+    // Semantic, relational, & uncertainty-sensitivity metadata (Phase S3 / Track B / Diagnostics)
+    SchemaFieldSemantic semantic = SchemaFieldSemantic::PlainValue;
+    /// Permitted DM_DataType values for ExistingDataKey / TargetDataKey (empty = all hosted container types)
+    std::vector<DM_DataType> allowed_data_types;
+    /// Optional sibling field name providing relational context:
+    /// - ExistingDataKey / TargetDataKey: match DM_DataType (and optionally clock) of sibling key field
+    /// - EntityIdList: sample live EntityIds owned by the container named in this sibling key field
+    /// - FrameIndex: bound against a sibling start_frame or container TimeFrame
+    std::string related_field;
+    /// For TargetDataKey: when true, valid calls must mint a fresh key not currently hosted (e.g. RenameData::new_key)
+    bool target_must_not_exist = false;
+    /// For ExistingDataKey / TargetDataKey: when true, valid draws prefer a distinct key from `related_field`
+    bool prefer_distinct_from_related = false;
+    /// Optional boolean sibling field name enabling cross-clock pairing (e.g. "convert_clock" on MoveByEntityIds)
+    std::string cross_clock_flag_field;
+    /// True when this numeric field is a physical/hardware constant (e.g. sampling_rate_hz, pixel_um)
+    /// that must remain fixed during LocalSobolHypercube pipeline sensitivity sweeps (Gotcha 9).
+    bool is_physical_constant = false;
 };
 
 // ============================================================================
