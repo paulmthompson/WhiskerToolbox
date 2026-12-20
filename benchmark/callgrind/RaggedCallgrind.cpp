@@ -18,7 +18,7 @@
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Lines/Line_Data.hpp"
-#include "RaggedTimeSeries/RaggedStorage.hpp"
+#include "RaggedTimeSeries/storage/RaggedStorage.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <cstddef>
