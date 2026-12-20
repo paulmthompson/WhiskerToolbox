@@ -6,6 +6,7 @@ find_package(reflectcpp CONFIG REQUIRED)
 add_library(Entity STATIC
     # Core types
     EntityId.hpp
+    LazyEntityIdIndex.hpp
     ContainerIdentity.hpp
     ContainerRegistration.hpp
     EntityTypes.hpp
