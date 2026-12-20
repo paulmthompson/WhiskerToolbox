@@ -8,12 +8,13 @@
 #include "Entity/EntityTypes.hpp"     // EntityId
 #include "TimeFrame/interval_data.hpp"// Interval
 
-#include <cstddef>  // int64_t, size_t
-#include <memory>   // std::shared_ptr
-#include <optional> // std::optional
-#include <stdexcept>// std::runtime_error
-#include <utility>  // std::pair
-#include <vector>   // std::vector
+#include <cstddef>      // int64_t, size_t
+#include <memory>       // std::shared_ptr
+#include <optional>     // std::optional
+#include <stdexcept>    // std::runtime_error
+#include <unordered_set>// std::unordered_set
+#include <utility>      // std::pair
+#include <vector>       // std::vector
 
 /**
  * @brief Hash specialization for Interval to allow use in unordered containers
@@ -119,6 +120,8 @@ public:
 
     bool removeByEntityId(EntityId id);
 
+    size_t removeByEntityIds(std::unordered_set<EntityId> const & ids);
+
     void reserve(size_t capacity);
 
     void clear();
@@ -181,21 +184,22 @@ private:
     struct StorageConcept {
         virtual ~StorageConcept() = default;
 
-        virtual size_t size() const = 0;
-        virtual TimeFrameInterval const & getInterval(size_t idx) const = 0;
-        virtual EntityId getEntityId(size_t idx) const = 0;
-        virtual std::optional<size_t> findByInterval(TimeFrameInterval const & interval) const = 0;
-        virtual std::optional<size_t> findByEntityId(EntityId id) const = 0;
-        virtual bool hasIntervalAtTime(TimeFrameIndex time) const = 0;
-        virtual std::pair<size_t, size_t> getOverlappingRange(TimeFrameIndex start, TimeFrameIndex end) const = 0;
-        virtual std::pair<size_t, size_t> getContainedRange(TimeFrameIndex start, TimeFrameIndex end) const = 0;
-        virtual DigitalIntervalStorageType getStorageType() const = 0;
-        virtual DigitalIntervalStorageCache tryGetCache() const = 0;
+        [[nodiscard]] virtual size_t size() const = 0;
+        [[nodiscard]] virtual TimeFrameInterval const & getInterval(size_t idx) const = 0;
+        [[nodiscard]] virtual EntityId getEntityId(size_t idx) const = 0;
+        [[nodiscard]] virtual std::optional<size_t> findByInterval(TimeFrameInterval const & interval) const = 0;
+        [[nodiscard]] virtual std::optional<size_t> findByEntityId(EntityId id) const = 0;
+        [[nodiscard]] virtual bool hasIntervalAtTime(TimeFrameIndex time) const = 0;
+        [[nodiscard]] virtual std::pair<size_t, size_t> getOverlappingRange(TimeFrameIndex start, TimeFrameIndex end) const = 0;
+        [[nodiscard]] virtual std::pair<size_t, size_t> getContainedRange(TimeFrameIndex start, TimeFrameIndex end) const = 0;
+        [[nodiscard]] virtual DigitalIntervalStorageType getStorageType() const = 0;
+        [[nodiscard]] virtual DigitalIntervalStorageCache tryGetCache() const = 0;
 
         // Mutation
         virtual bool addInterval(TimeFrameInterval const & interval, EntityId entity_id) = 0;
         virtual bool removeInterval(TimeFrameInterval const & interval) = 0;
         virtual bool removeByEntityId(EntityId id) = 0;
+        virtual size_t removeByEntityIds(std::unordered_set<EntityId> const & ids) = 0;
         virtual void reserve(size_t capacity) = 0;
         virtual void clear() = 0;
         virtual void setEntityIds(std::vector<EntityId> ids) = 0;
@@ -208,41 +212,41 @@ private:
         explicit StorageModel(StorageImpl storage)
             : _storage(std::move(storage)) {}
 
-        size_t size() const override { return _storage.size(); }
+        [[nodiscard]] size_t size() const override { return _storage.size(); }
 
-        TimeFrameInterval const & getInterval(size_t idx) const override {
+        [[nodiscard]] TimeFrameInterval const & getInterval(size_t idx) const override {
             return _storage.getInterval(idx);
         }
 
-        EntityId getEntityId(size_t idx) const override {
+        [[nodiscard]] EntityId getEntityId(size_t idx) const override {
             return _storage.getEntityId(idx);
         }
 
-        std::optional<size_t> findByInterval(TimeFrameInterval const & interval) const override {
+        [[nodiscard]] std::optional<size_t> findByInterval(TimeFrameInterval const & interval) const override {
             return _storage.findByInterval(interval);
         }
 
-        std::optional<size_t> findByEntityId(EntityId id) const override {
+        [[nodiscard]] std::optional<size_t> findByEntityId(EntityId id) const override {
             return _storage.findByEntityId(id);
         }
 
-        bool hasIntervalAtTime(TimeFrameIndex time) const override {
+        [[nodiscard]] bool hasIntervalAtTime(TimeFrameIndex time) const override {
             return _storage.hasIntervalAtTime(time);
         }
 
-        std::pair<size_t, size_t> getOverlappingRange(TimeFrameIndex start, TimeFrameIndex end) const override {
+        [[nodiscard]] std::pair<size_t, size_t> getOverlappingRange(TimeFrameIndex start, TimeFrameIndex end) const override {
             return _storage.getOverlappingRange(start, end);
         }
 
-        std::pair<size_t, size_t> getContainedRange(TimeFrameIndex start, TimeFrameIndex end) const override {
+        [[nodiscard]] std::pair<size_t, size_t> getContainedRange(TimeFrameIndex start, TimeFrameIndex end) const override {
             return _storage.getContainedRange(start, end);
         }
 
-        DigitalIntervalStorageType getStorageType() const override {
+        [[nodiscard]] DigitalIntervalStorageType getStorageType() const override {
             return _storage.getStorageType();
         }
 
-        DigitalIntervalStorageCache tryGetCache() const override {
+        [[nodiscard]] DigitalIntervalStorageCache tryGetCache() const override {
             if constexpr (requires { _storage.tryGetCache(); }) {
                 return _storage.tryGetCache();
             } else {
@@ -272,6 +276,14 @@ private:
                 return _storage.removeByEntityId(id);
             } else {
                 throw std::runtime_error("removeByEntityId() not supported for view/lazy storage");
+            }
+        }
+
+        size_t removeByEntityIds(std::unordered_set<EntityId> const & ids) override {
+            if constexpr (requires { _storage.removeByEntityIds(ids); }) {
+                return _storage.removeByEntityIds(ids);
+            } else {
+                throw std::runtime_error("removeByEntityIds() not supported for view/lazy storage");
             }
         }
 

@@ -1,3 +1,7 @@
+/**
+ * @file OwningDigitalIntervalStorage.hpp
+ * @brief Owning digital interval storage backend with LazyEntityIdIndex acceleration.
+ */
 #ifndef OWNING_DIGITAL_INTERVAL_STORAGE_HPP
 #define OWNING_DIGITAL_INTERVAL_STORAGE_HPP
 
@@ -5,11 +9,12 @@
 #include "DigitalIntervalStorageCache.hpp"
 
 #include "Entity/EntityTypes.hpp"
+#include "Entity/LazyEntityIdIndex.hpp"
 #include "TimeFrame/interval_data.hpp"
 
 #include <optional>
 #include <span>
-#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 // =============================================================================
@@ -69,6 +74,25 @@ public:
     bool removeByEntityId(EntityId id);
 
     /**
+     * @brief Remove multiple intervals matching @p ids in a single O(n) compaction pass.
+     *
+     * Sentinel `EntityId{0}` entries are never removed.
+     *
+     * @param ids Set of non-zero EntityIds to remove.
+     * @return Number of intervals actually removed.
+     */
+    size_t removeByEntityIds(std::unordered_set<EntityId> const & ids);
+
+    /**
+     * @brief Remove intervals at strictly ascending storage indices in a single zero-allocation O(n) pass.
+     *
+     * @pre @p sorted_indices must be strictly ascending and every element `< size()`.
+     * @param sorted_indices Strictly ascending 0-based indices to erase.
+     * @return Number of intervals removed (`sorted_indices.size()`).
+     */
+    size_t removeBySortedIndices(std::span<size_t const> sorted_indices);
+
+    /**
      * @brief Clear all intervals
      */
     void clear();
@@ -125,6 +149,26 @@ public:
      */
     [[nodiscard]] bool assumeDisjointIntervals() const { return _assume_disjoint_intervals; }
 
+    /**
+     * @brief Whether stored intervals are verified strictly pairwise disjoint (`prev.end < next.start`).
+     */
+    [[nodiscard]] bool isKnownPairwiseDisjoint() const noexcept { return _known_pairwise_disjoint; }
+
+    /**
+     * @brief Check whether any stored interval completely contains @p target (`existing.start <= target.start && existing.end >= target.end`).
+     *
+     * Runs in O(log n) when @ref isKnownPairwiseDisjoint() is true.
+     */
+    [[nodiscard]] bool containsInterval(TimeFrameInterval const & target) const;
+
+    /**
+     * @brief Return candidate index range `[first, last)` for intervals overlapping or contiguous with @p target.
+     *
+     * When @ref isKnownPairwiseDisjoint() is true, returns the exact merge range in O(log n);
+     * otherwise returns `{0, size()}` as a safe superset.
+     */
+    [[nodiscard]] std::pair<size_t, size_t> getDisjointMergeCandidateRange(TimeFrameInterval const & target) const;
+
     // ========== CRTP Implementation ==========
 
     [[nodiscard]] size_t sizeImpl() const { return _intervals.size(); }
@@ -158,7 +202,7 @@ public:
 
     [[nodiscard]] std::pair<size_t, size_t> getContainedRangeImpl(TimeFrameIndex start, TimeFrameIndex end) const;
 
-    [[nodiscard]] DigitalIntervalStorageType getStorageTypeImpl() const {
+    [[nodiscard]] static DigitalIntervalStorageType getStorageTypeImpl() {
         return DigitalIntervalStorageType::Owning;
     }
 
@@ -170,10 +214,10 @@ public:
      */
     [[nodiscard]] DigitalIntervalStorageCache tryGetCacheImpl() const {
         return DigitalIntervalStorageCache{
-                _intervals.data(),
-                _entity_ids.data(),
-                _intervals.size(),
-                true// is_contiguous
+                .intervals_ptr = _intervals.data(),
+                .entity_ids_ptr = _entity_ids.data(),
+                .cache_size = _intervals.size(),
+                .is_contiguous = true// is_contiguous
         };
     }
 
@@ -185,22 +229,20 @@ public:
     [[nodiscard]] std::span<TimeFrameInterval const> intervalsSpan() const { return _intervals; }
     [[nodiscard]] std::span<EntityId const> entityIdsSpan() const { return _entity_ids; }
 
+    [[nodiscard]] LazyEntityIdIndex const & entityIndex() const noexcept { return _entity_index; }
+
 private:
     void _sortIntervals();
 
     void _sortIntervalsWithEntityIds();
 
-    void _rebuildEntityIdIndex() {
-        _entity_id_to_index.clear();
-        for (size_t i = 0; i < _entity_ids.size(); ++i) {
-            _entity_id_to_index[_entity_ids[i]] = i;
-        }
-    }
+    void _recomputeKnownPairwiseDisjoint() noexcept;
 
     std::vector<TimeFrameInterval> _intervals;
     std::vector<EntityId> _entity_ids;
-    std::unordered_map<EntityId, size_t> _entity_id_to_index;
+    LazyEntityIdIndex _entity_index;
     bool _assume_disjoint_intervals{true};
+    bool _known_pairwise_disjoint{true};
 };
 
 

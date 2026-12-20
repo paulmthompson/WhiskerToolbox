@@ -26,6 +26,16 @@ Layout propagates through `materialize()` and `createView()`. Owning storage's d
 
 - `setEventAtTime()` / `setEventsAtTimes()` require `Disjoint` layout (debug `assert`).
 - Overlapping series support read/query APIs (`view()`, `viewInRange()`, `hasIntervalAtTime()`, etc.) and `addEvent()` without merging.
+- Bulk constructors (`DigitalIntervalSeries(std::vector<TimeFrameInterval>)` and `createOverlapping()`) construct `OwningDigitalIntervalStorage` directly via in-place sort + exact `(start, end)` deduplication (`0` hash-table allocations in Tier 0).
+- On verified pairwise-disjoint storage (`OwningDigitalIntervalStorage::isKnownPairwiseDisjoint()`), `addEvent()` and `setEventAtTime(..., false)` resolve containment pre-checks and merge candidate bounds in $O(\log n)$ binary search, and `deleteByEntityIds()` / `removeIntervals()` compact survivors in a single $O(n)$ pass (`removeBySortedIndices`).
+
+## EntityId lookup (`LazyEntityIdIndex`)
+
+`OwningDigitalIntervalStorage` backs `findByEntityId()` (and container-level `findStoredIntervalByEntityId()`, `findStartTimeByEntityId()`, and `getIntervalByEntityId()`) with `LazyEntityIdIndex`:
+
+- **Tier 0 (`UnboundOrEmpty`):** `0` heap bytes and `0` locks when all IDs are `EntityId{0}`.
+- **Tier 1 (`ContiguousBase`):** `0` heap bytes and $O(1)$ subtraction (`id.id - base_id`) after `DataManager` registration (`setEntityIds`).
+- **Tier 2 (`LazyFlatHash`):** $O(1)$ dirty invalidation on out-of-order inserts, coalescing, or middle erasures; materializes an open-addressed flat table on demand if `findByEntityId()` is subsequently called.
 
 ## Storage range queries (`getOverlappingRange`)
 

@@ -52,8 +52,14 @@ struct IntervalMethodCatalog {
             throw std::logic_error("DigitalIntervalSeries view() count != size()");
         }
         if (count > 0U) {
-            (void) primary.getStoredInterval(0U);
-            (void) primary.getStoredEntityId(0U);
+            TimeFrameInterval const iv0 = primary.getStoredInterval(0U);
+            EntityId const eid0 = primary.getStoredEntityId(0U);
+            if (primary.findStoredIntervalByEntityId(eid0) != iv0) {
+                throw std::logic_error("DigitalIntervalSeries findStoredIntervalByEntityId mismatch on stored interval");
+            }
+            if (primary.findStartTimeByEntityId(eid0) != iv0.start) {
+                throw std::logic_error("DigitalIntervalSeries findStartTimeByEntityId mismatch on stored interval");
+            }
         }
         (void) primary.layout();
         (void) primary.version();

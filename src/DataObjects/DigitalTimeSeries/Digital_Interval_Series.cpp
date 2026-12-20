@@ -20,14 +20,6 @@
 
 namespace {
 
-constexpr auto intervalLessByStartThenEnd =
-        [](TimeFrameInterval const & a, TimeFrameInterval const & b) noexcept {
-            if (a.start != b.start) {
-                return a.start < b.start;
-            }
-            return a.end < b.end;
-        };
-
 /**
  * @brief Return `[first, last)` index range of intervals in sorted @p owning whose start equals @p start_time.
  */
@@ -105,17 +97,8 @@ void compactIntervalOrdinalsAtStart(
 
 // ========== Constructors ==========
 
-DigitalIntervalSeries::DigitalIntervalSeries(std::vector<TimeFrameInterval> digital_vector) {
-    // Sort canonically by (start, end)
-    std::ranges::sort(digital_vector, intervalLessByStartThenEnd);
-
-    // Build owning storage directly
-    OwningDigitalIntervalStorage new_storage;
-    new_storage.reserve(digital_vector.size());
-    for (auto const & interval: digital_vector) {
-        new_storage.addInterval(interval, EntityId{0});
-    }
-    _storage = DigitalIntervalStorageWrapper{std::move(new_storage)};
+DigitalIntervalSeries::DigitalIntervalSeries(std::vector<TimeFrameInterval> digital_vector)
+    : _storage(OwningDigitalIntervalStorage{std::move(digital_vector)}) {
     _cacheOptimizationPointers();
     _syncStorageDisjointHint();
 }
@@ -127,15 +110,7 @@ DigitalIntervalSeries::DigitalIntervalSeries(std::vector<std::pair<float, float>
         intervals.emplace_back(TimeFrameInterval{TimeFrameIndex{static_cast<int64_t>(interval.first)},
                                                  TimeFrameIndex{static_cast<int64_t>(interval.second)}});
     }
-    std::ranges::sort(intervals, intervalLessByStartThenEnd);
-
-    // Build owning storage directly
-    OwningDigitalIntervalStorage new_storage;
-    new_storage.reserve(intervals.size());
-    for (auto const & interval: intervals) {
-        new_storage.addInterval(interval, EntityId{0});
-    }
-    _storage = DigitalIntervalStorageWrapper{std::move(new_storage)};
+    _storage = DigitalIntervalStorageWrapper{OwningDigitalIntervalStorage{std::move(intervals)}};
     _cacheOptimizationPointers();
     _syncStorageDisjointHint();
 }
@@ -147,12 +122,7 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createOverlapping(
     result->_layout = IntervalLayout::Overlapping;
     result->_time_frame = std::move(time_frame);
 
-    std::ranges::sort(intervals, intervalLessByStartThenEnd);
-    OwningDigitalIntervalStorage new_storage;
-    new_storage.reserve(intervals.size());
-    for (auto const & interval: intervals) {
-        new_storage.addInterval(interval, EntityId{0});
-    }
+    OwningDigitalIntervalStorage new_storage{std::move(intervals)};
     new_storage.setAssumeDisjointIntervals(false);
     result->_storage = DigitalIntervalStorageWrapper{std::move(new_storage)};
     result->_cacheOptimizationPointers();
@@ -186,14 +156,10 @@ void DigitalIntervalSeries::addEvent(TimeFrameInterval new_interval) {
                 notifyObservers();
                 return;
             }
-        } else {
-            for (size_t i = 0; i < owning_const->size(); ++i) {
-                if (is_contained(owning_const->getInterval(i), new_interval)) {
-                    _assertCacheCoherent();
-                    notifyObservers();
-                    return;
-                }
-            }
+        } else if (owning_const->containsInterval(new_interval)) {
+            _assertCacheCoherent();
+            notifyObservers();
+            return;
         }
     }
 
@@ -231,12 +197,8 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
             if (owning_const->findByInterval(new_interval).has_value()) {
                 return std::nullopt;
             }
-        } else {
-            for (size_t i = 0; i < owning_const->size(); ++i) {
-                if (is_contained(owning_const->getInterval(i), new_interval)) {
-                    return std::nullopt;
-                }
-            }
+        } else if (owning_const->containsInterval(new_interval)) {
+            return std::nullopt;
         }
     }
 
@@ -260,12 +222,13 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
         return std::nullopt;
     }
 
-    // Collect indices of overlapping/contiguous intervals to merge
+    // Collect ascending indices of overlapping/contiguous intervals to merge
     std::vector<size_t> indices_to_remove;
     EntityId inherited_id{0};
     int64_t min_start = std::numeric_limits<int64_t>::max();
 
-    for (size_t i = 0; i < owning->size(); ++i) {
+    auto const [cand_begin, cand_end] = owning->getDisjointMergeCandidateRange(new_interval);
+    for (size_t i = cand_begin; i < cand_end; ++i) {
         TimeFrameInterval const existing = owning->getInterval(i);
         if (indices_to_remove.empty() && is_contained(existing, new_interval)) {
             // The new interval is completely contained within an existing interval, so we do nothing.
@@ -285,14 +248,15 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
         }
     }
 
-    // Remove merged intervals in reverse order, tombstoning absorbed non-surviving EntityIds
-    std::ranges::sort(indices_to_remove, std::greater<>{});
-    for (size_t const idx: indices_to_remove) {
-        EntityId const absorbed_id = owning->getEntityId(idx);
-        if (reg && absorbed_id != EntityId{0} && absorbed_id != inherited_id) {
-            reg->markDeleted(absorbed_id);
+    // Tombstone absorbed non-surviving EntityIds, then compact merged intervals in one O(n) pass
+    if (!indices_to_remove.empty()) {
+        for (size_t const idx: indices_to_remove) {
+            EntityId const absorbed_id = owning->getEntityId(idx);
+            if (reg && absorbed_id != EntityId{0} && absorbed_id != inherited_id) {
+                reg->markDeleted(absorbed_id);
+            }
         }
-        owning->removeAt(idx);
+        owning->removeBySortedIndices(indices_to_remove);
     }
 
     if (reg) {
@@ -367,11 +331,8 @@ size_t DigitalIntervalSeries::removeIntervals(std::vector<TimeFrameInterval> con
     // Collect matching indices via read-only access first so empty matches never detach
     std::vector<size_t> indices_to_remove;
     for (auto const & interval: intervals) {
-        for (size_t i = 0; i < _storage.size(); ++i) {
-            if (_storage.getInterval(i) == interval) {
-                indices_to_remove.push_back(i);
-                break;
-            }
+        if (auto const idx = _storage.findByInterval(interval)) {
+            indices_to_remove.push_back(*idx);
         }
     }
 
@@ -385,8 +346,8 @@ size_t DigitalIntervalSeries::removeIntervals(std::vector<TimeFrameInterval> con
         return 0;
     }
 
-    // Deduplicate and remove in reverse order so indices stay valid and sorted order is preserved
-    std::ranges::sort(indices_to_remove, std::greater<>{});
+    // Sort ascending and deduplicate for single-pass O(n) compaction
+    std::ranges::sort(indices_to_remove);
     auto const unique_end = std::ranges::unique(indices_to_remove).begin();
     indices_to_remove.erase(unique_end, indices_to_remove.end());
 
@@ -396,20 +357,16 @@ size_t DigitalIntervalSeries::removeIntervals(std::vector<TimeFrameInterval> con
     if (reg) {
         removed_ids.reserve(indices_to_remove.size());
         affected_starts.reserve(indices_to_remove.size());
-    }
-
-    size_t removed_count = 0;
-    for (size_t const idx: indices_to_remove) {
-        if (reg) {
+        for (size_t const idx: indices_to_remove) {
             EntityId const eid = owning->getEntityId(idx);
             if (eid != EntityId{0}) {
                 removed_ids.push_back(eid);
             }
             affected_starts.push_back(owning->getInterval(idx).start);
         }
-        owning->removeAt(idx);
-        ++removed_count;
     }
+
+    size_t const removed_count = owning->removeBySortedIndices(indices_to_remove);
 
     if (removed_count > 0) {
         if (reg) {
@@ -442,10 +399,20 @@ bool DigitalIntervalSeries::_setEventAtTimeInternal(TimeFrameIndex time, bool co
 bool DigitalIntervalSeries::_removeEventAtTimeInternal(TimeFrameIndex const time) {
     // Check read-only first so removing a time outside any interval never detaches
     std::optional<size_t> match_idx;
-    for (size_t i = 0; i < _storage.size(); ++i) {
-        if (is_contained(_storage.getInterval(i), time)) {
-            match_idx = i;
-            break;
+    if (auto const * owning_const = _storage.tryGetOwning();
+        owning_const != nullptr && owning_const->isKnownPairwiseDisjoint()) {
+        auto const spans = owning_const->intervalsSpan();
+        auto const it = std::ranges::upper_bound(
+                spans, time, {}, [](TimeFrameInterval const & iv) { return iv.start; });
+        if (it != spans.begin() && is_contained(*std::prev(it), time)) {
+            match_idx = static_cast<size_t>(std::distance(spans.begin(), std::prev(it)));
+        }
+    } else {
+        for (size_t i = 0; i < _storage.size(); ++i) {
+            if (is_contained(_storage.getInterval(i), time)) {
+                match_idx = i;
+                break;
+            }
         }
     }
     if (!match_idx.has_value()) {
@@ -738,20 +705,16 @@ std::size_t DigitalIntervalSeries::deleteByEntityIds(
     if (reg) {
         removed_ids.reserve(indices_to_remove.size());
         affected_starts.reserve(indices_to_remove.size());
-    }
-
-    size_t removed_count = 0;
-    for (size_t const idx: std::views::reverse(indices_to_remove)) {
-        if (reg) {
+        for (size_t const idx: indices_to_remove) {
             EntityId const eid = owning->getEntityId(idx);
             if (eid != EntityId{0}) {
                 removed_ids.push_back(eid);
             }
             affected_starts.push_back(owning->getInterval(idx).start);
         }
-        owning->removeAt(idx);
-        ++removed_count;
     }
+
+    size_t const removed_count = owning->removeBySortedIndices(indices_to_remove);
 
     if (removed_count > 0) {
         if (reg) {
@@ -776,6 +739,23 @@ std::size_t DigitalIntervalSeries::deleteByEntityIds(
 }
 
 // ========== Entity Lookup Methods ==========
+
+std::optional<TimeFrameInterval> DigitalIntervalSeries::findStoredIntervalByEntityId(EntityId entity_id) const {
+    if (!entity_id.isValid()) {
+        return std::nullopt;
+    }
+    if (auto const idx = _storage.findByEntityId(entity_id)) {
+        return _storage.getInterval(*idx);
+    }
+    return std::nullopt;
+}
+
+std::optional<TimeFrameIndex> DigitalIntervalSeries::findStartTimeByEntityId(EntityId entity_id) const {
+    if (auto const interval = findStoredIntervalByEntityId(entity_id)) {
+        return interval->start;
+    }
+    return std::nullopt;
+}
 
 std::optional<ClockTicksInterval> DigitalIntervalSeries::getIntervalByEntityId(EntityId entity_id) const {
     if (entity_id == EntityId{0} || !_time_frame) {

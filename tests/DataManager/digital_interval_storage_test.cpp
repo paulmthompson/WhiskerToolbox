@@ -1490,3 +1490,96 @@ TEST_CASE("DigitalIntervalSeries::createView view-of-a-view strictly intersects 
         CHECK(view2->view()[0].interval.start == ClockTicks{50});
     }
 }
+
+TEST_CASE("DigitalIntervalSeries Step 3.1c LazyEntityIdIndex tiers, direct bulk init, containment, and batch erase",
+          "[DigitalIntervalStorage][DigitalIntervalSeries][LazyEntityIdIndex]") {
+    SECTION("Bulk construction deduplicates exact duplicates and stays in Tier 0 with zero hash buckets") {
+        OwningDigitalIntervalStorage unbound({TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}},
+                                              TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}},
+                                              TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}}});
+        REQUIRE(unbound.size() == 2U);
+        CHECK(unbound.isKnownPairwiseDisjoint());
+        CHECK(unbound.entityIndex().tier() == EntityIdIndexTier::UnboundOrEmpty);
+        CHECK(unbound.entityIndex().flatBucketCapacity() == 0U);
+        CHECK_FALSE(unbound.findByEntityId(EntityId{0}).has_value());
+
+        auto overlap_series = DigitalIntervalSeries::createOverlapping({TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{100}},
+                                                                        TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{50}},
+                                                                        TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{50}}});
+        REQUIRE(overlap_series->size() == 2U);
+        CHECK(overlap_series->getStoredInterval(0) == TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{100}});
+        CHECK(overlap_series->getStoredInterval(1) == TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{50}});
+    }
+
+    SECTION("Contiguous setEntityIds stays Tier 1 with zero buckets; non-contiguous builds lazily") {
+        OwningDigitalIntervalStorage owning({TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{15}},
+                                             TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{25}},
+                                             TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{35}}});
+        owning.setEntityIds({EntityId{800}, EntityId{801}, EntityId{802}});
+        CHECK(owning.entityIndex().tier() == EntityIdIndexTier::ContiguousBase);
+        CHECK(owning.entityIndex().flatBucketCapacity() == 0U);
+        CHECK(owning.findByEntityId(EntityId{801}) == std::optional<size_t>{1});
+        CHECK(owning.entityIndex().flatBucketCapacity() == 0U);
+
+        // Non-contiguous overwrite defers flat-table allocation until queried
+        owning.setEntityId(1U, EntityId{999});
+        CHECK(owning.entityIndex().tier() == EntityIdIndexTier::LazyFlatHash);
+        CHECK_FALSE(owning.entityIndex().isFlatTableReady());
+        CHECK(owning.findByEntityId(EntityId{999}) == std::optional<size_t>{1});
+        CHECK(owning.entityIndex().isFlatTableReady());
+    }
+
+    SECTION("containsInterval and getDisjointMergeCandidateRange handle both disjoint and unmerged overlapping inputs") {
+        OwningDigitalIntervalStorage disjoint({TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}},
+                                               TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}},
+                                               TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}}});
+        REQUIRE(disjoint.isKnownPairwiseDisjoint());
+        CHECK(disjoint.containsInterval(TimeFrameInterval{TimeFrameIndex{32}, TimeFrameIndex{38}}));
+        CHECK_FALSE(disjoint.containsInterval(TimeFrameInterval{TimeFrameIndex{32}, TimeFrameIndex{41}}));
+        CHECK(disjoint.getDisjointMergeCandidateRange(TimeFrameInterval{TimeFrameIndex{21}, TimeFrameIndex{29}}) ==
+              std::pair<size_t, size_t>{0U, 2U});
+
+        // Unmerged overlapping intervals fall back safely without missing outer containing interval [0, 100]
+        OwningDigitalIntervalStorage unmerged_overlap({TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{100}},
+                                                       TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{55}}});
+        REQUIRE_FALSE(unmerged_overlap.isKnownPairwiseDisjoint());
+        CHECK(unmerged_overlap.containsInterval(TimeFrameInterval{TimeFrameIndex{60}, TimeFrameIndex{70}}));
+    }
+
+    SECTION("Batch removeByEntityIds compacts in one pass with CoW zero-match no-detach and entity lookups") {
+        DigitalIntervalStorageWrapper wrapper(OwningDigitalIntervalStorage(
+                {TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{15}},
+                 TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{25}},
+                 TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{35}},
+                 TimeFrameInterval{TimeFrameIndex{40}, TimeFrameIndex{45}}},
+                {EntityId{31}, EntityId{32}, EntityId{33}, EntityId{34}}));
+        auto const shared_before = wrapper.getSharedOwningStorage();
+        REQUIRE(wrapper.isStorageShared());
+
+        CHECK(wrapper.removeByEntityIds({EntityId{0}, EntityId{777}}) == 0U);
+        CHECK(wrapper.getSharedOwningStorage().get() == shared_before.get());
+
+        CHECK(wrapper.removeByEntityIds({EntityId{31}, EntityId{33}}) == 2U);
+        CHECK(shared_before->size() == 4U);
+        CHECK(wrapper.size() == 2U);
+        CHECK(wrapper.findByEntityId(EntityId{32}) == std::optional<size_t>{0});
+        CHECK(wrapper.findByEntityId(EntityId{34}) == std::optional<size_t>{1});
+
+        auto tf = makeTestTimeFrame(100);
+        auto reg = std::make_shared<EntityRegistry>();
+        EntityId const clock_id = reg->registerTimeFrame("iv_clock");
+        tf->bindContainerIdentity(reg, clock_id);
+
+        auto series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex{12}, TimeFrameIndex{18}},
+                TimeFrameInterval{TimeFrameIndex{40}, TimeFrameIndex{55}}});
+        series->setTimeFrame(tf);
+        (void) series->bindAndRebuildEntityIds("bouts", reg, clock_id);
+
+        EntityId const eid1 = series->getStoredEntityId(1);
+        CHECK_FALSE(series->findStartTimeByEntityId(EntityId{0}).has_value());
+        CHECK(series->findStartTimeByEntityId(eid1) == TimeFrameIndex{40});
+        CHECK(series->findStoredIntervalByEntityId(eid1) ==
+              TimeFrameInterval{TimeFrameIndex{40}, TimeFrameIndex{55}});
+    }
+}

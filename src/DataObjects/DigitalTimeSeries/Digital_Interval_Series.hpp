@@ -512,6 +512,27 @@ public:
     // ========== Entity Lookup Methods ==========
 
     /**
+     * @brief Resolve a non-zero @p entity_id to its internal stored `TimeFrameInterval` (`[start, end]` indices).
+     *
+     * Operates in $O(1)$ (`0` locks, `0` hash allocations) via @ref LazyEntityIdIndex Tier 1
+     * on contiguous owning/view series and lazy Tier 2 flat hashing after out-of-order edits,
+     * without requiring an attached `TimeFrame`.
+     *
+     * @param entity_id IntervalEntity ID to look up
+     * @return Stored `TimeFrameInterval`, or `std::nullopt` if sentinel `EntityId{0}` or absent
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> findStoredIntervalByEntityId(EntityId entity_id) const;
+
+    /**
+     * @brief Resolve a non-zero @p entity_id to its internal stored interval start `TimeFrameIndex`.
+     *
+     * @param entity_id IntervalEntity ID to look up
+     * @return Stored start `TimeFrameIndex`, or `std::nullopt` if sentinel `EntityId{0}` or absent
+     * @see getIntervalByEntityId for physical `ClockTicksInterval` resolution
+     */
+    [[nodiscard]] std::optional<TimeFrameIndex> findStartTimeByEntityId(EntityId entity_id) const;
+
+    /**
      * @brief Find the interval data associated with a specific EntityId.
      * 
      * This method provides reverse lookup from EntityId to the actual interval data,
