@@ -63,42 +63,6 @@ void init_entity(py::module_ & m) {
             .def(py::self != py::self)
             .def(py::self < py::self);
 
-    // --- GroupId ---
-    py::class_<GroupId>(m, "GroupId",
-        "Opaque identifier for an entity group (0 = invalid sentinel)")
-        .def(py::init<>())
-        .def(py::init<uint64_t>(), py::arg("value"))
-        .def_readonly("id", &GroupId::id)
-        .def("isValid", &GroupId::isValid)
-        .def("__int__", [](GroupId const & g) { return g.id; })
-        .def("__repr__", [](GroupId const & g) {
-            return "GroupId(" + std::to_string(g.id) + ")";
-        })
-        .def("__hash__", [](GroupId const & g) {
-            return std::hash<GroupId>{}(g);
-        })
-        .def(py::self == py::self)
-        .def(py::self != py::self)
-        .def(py::self < py::self);
-
-    // --- ConditionFactorId ---
-    py::class_<ConditionFactorId>(m, "ConditionFactorId",
-        "Opaque identifier for a mutually exclusive Condition Factor (0 = invalid sentinel)")
-        .def(py::init<>())
-        .def(py::init<uint64_t>(), py::arg("value"))
-        .def_readonly("id", &ConditionFactorId::id)
-        .def("isValid", &ConditionFactorId::isValid)
-        .def("__int__", [](ConditionFactorId const & f) { return f.id; })
-        .def("__repr__", [](ConditionFactorId const & f) {
-            return "ConditionFactorId(" + std::to_string(f.id) + ")";
-        })
-        .def("__hash__", [](ConditionFactorId const & f) {
-            return std::hash<ConditionFactorId>{}(f);
-        })
-        .def(py::self == py::self)
-        .def(py::self != py::self)
-        .def(py::self < py::self);
-
     // --- GroupDescriptor ---
     py::class_<GroupDescriptor>(m, "GroupDescriptor",
                                 "Metadata for an entity group")
