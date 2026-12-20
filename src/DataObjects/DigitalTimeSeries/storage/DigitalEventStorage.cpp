@@ -54,6 +54,26 @@ bool DigitalEventStorageWrapper::removeByEntityId(EntityId id) {
     return _impl->removeByEntityId(id);
 }
 
+size_t DigitalEventStorageWrapper::removeByEntityIds(std::unordered_set<EntityId> const & ids) {
+    if (auto const * owning = tryGetOwning()) {
+        if (ids.empty() || owning->empty()) {
+            return 0;
+        }
+        bool any_match = false;
+        for (EntityId const eid: owning->entityIdsSpan()) {
+            if (eid.isValid() && ids.contains(eid)) {
+                any_match = true;
+                break;
+            }
+        }
+        if (!any_match) {
+            return 0;// Zero matches is a no-op; avoid spurious CoW clone
+        }
+        _detachOwningIfShared();
+    }
+    return _impl->removeByEntityIds(ids);
+}
+
 void DigitalEventStorageWrapper::reserve(size_t capacity) {
     if (auto const * owning = tryGetOwning()) {
         if (owning->events().capacity() >= capacity) {

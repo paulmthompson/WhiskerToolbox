@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -120,6 +121,8 @@ public:
 
     bool removeByEntityId(EntityId id);
 
+    size_t removeByEntityIds(std::unordered_set<EntityId> const & ids);
+
     void reserve(size_t capacity);
 
     void clear();
@@ -182,23 +185,24 @@ private:
     struct StorageConcept {
         virtual ~StorageConcept() = default;
 
-        virtual size_t size() const = 0;
-        virtual TimeFrameIndex getEvent(size_t idx) const = 0;
-        virtual EntityId getEntityId(size_t idx) const = 0;
-        virtual std::optional<size_t> findByTime(TimeFrameIndex time) const = 0;
-        virtual std::optional<size_t> findByEntityId(EntityId id) const = 0;
-        virtual std::pair<size_t, size_t> getTimeRange(TimeFrameIndex start, TimeFrameIndex end) const = 0;
-        virtual DigitalEventTimeDomain getTimeDomain() const = 0;
-        virtual ClockTicks getRelativeEvent(size_t idx) const = 0;
-        virtual std::optional<size_t> findByRelativeTime(ClockTicks time) const = 0;
-        virtual std::pair<size_t, size_t> getRelativeTimeRange(ClockTicks start, ClockTicks end) const = 0;
-        virtual DigitalEventStorageType getStorageType() const = 0;
-        virtual DigitalEventStorageCache tryGetCache() const = 0;
+        [[nodiscard]] virtual size_t size() const = 0;
+        [[nodiscard]] virtual TimeFrameIndex getEvent(size_t idx) const = 0;
+        [[nodiscard]] virtual EntityId getEntityId(size_t idx) const = 0;
+        [[nodiscard]] virtual std::optional<size_t> findByTime(TimeFrameIndex time) const = 0;
+        [[nodiscard]] virtual std::optional<size_t> findByEntityId(EntityId id) const = 0;
+        [[nodiscard]] virtual std::pair<size_t, size_t> getTimeRange(TimeFrameIndex start, TimeFrameIndex end) const = 0;
+        [[nodiscard]] virtual DigitalEventTimeDomain getTimeDomain() const = 0;
+        [[nodiscard]] virtual ClockTicks getRelativeEvent(size_t idx) const = 0;
+        [[nodiscard]] virtual std::optional<size_t> findByRelativeTime(ClockTicks time) const = 0;
+        [[nodiscard]] virtual std::pair<size_t, size_t> getRelativeTimeRange(ClockTicks start, ClockTicks end) const = 0;
+        [[nodiscard]] virtual DigitalEventStorageType getStorageType() const = 0;
+        [[nodiscard]] virtual DigitalEventStorageCache tryGetCache() const = 0;
 
         // Mutation
         virtual bool addEvent(TimeFrameIndex time, EntityId entity_id) = 0;
         virtual bool removeEvent(TimeFrameIndex time) = 0;
         virtual bool removeByEntityId(EntityId id) = 0;
+        virtual size_t removeByEntityIds(std::unordered_set<EntityId> const & ids) = 0;
         virtual void reserve(size_t capacity) = 0;
         virtual void clear() = 0;
         virtual void setEntityIds(std::vector<EntityId> ids) = 0;
@@ -211,49 +215,49 @@ private:
         explicit StorageModel(StorageImpl storage)
             : _storage(std::move(storage)) {}
 
-        size_t size() const override { return _storage.size(); }
+        [[nodiscard]] size_t size() const override { return _storage.size(); }
 
-        TimeFrameIndex getEvent(size_t idx) const override {
+        [[nodiscard]] TimeFrameIndex getEvent(size_t idx) const override {
             return _storage.getEvent(idx);
         }
 
-        EntityId getEntityId(size_t idx) const override {
+        [[nodiscard]] EntityId getEntityId(size_t idx) const override {
             return _storage.getEntityId(idx);
         }
 
-        std::optional<size_t> findByTime(TimeFrameIndex time) const override {
+        [[nodiscard]] std::optional<size_t> findByTime(TimeFrameIndex time) const override {
             return _storage.findByTime(time);
         }
 
-        std::optional<size_t> findByEntityId(EntityId id) const override {
+        [[nodiscard]] std::optional<size_t> findByEntityId(EntityId id) const override {
             return _storage.findByEntityId(id);
         }
 
-        std::pair<size_t, size_t> getTimeRange(TimeFrameIndex start, TimeFrameIndex end) const override {
+        [[nodiscard]] std::pair<size_t, size_t> getTimeRange(TimeFrameIndex start, TimeFrameIndex end) const override {
             return _storage.getTimeRange(start, end);
         }
 
-        DigitalEventTimeDomain getTimeDomain() const override {
+        [[nodiscard]] DigitalEventTimeDomain getTimeDomain() const override {
             return _storage.getTimeDomain();
         }
 
-        ClockTicks getRelativeEvent(size_t idx) const override {
+        [[nodiscard]] ClockTicks getRelativeEvent(size_t idx) const override {
             return _storage.getRelativeEvent(idx);
         }
 
-        std::optional<size_t> findByRelativeTime(ClockTicks time) const override {
+        [[nodiscard]] std::optional<size_t> findByRelativeTime(ClockTicks time) const override {
             return _storage.findByRelativeTime(time);
         }
 
-        std::pair<size_t, size_t> getRelativeTimeRange(ClockTicks start, ClockTicks end) const override {
+        [[nodiscard]] std::pair<size_t, size_t> getRelativeTimeRange(ClockTicks start, ClockTicks end) const override {
             return _storage.getRelativeTimeRange(start, end);
         }
 
-        DigitalEventStorageType getStorageType() const override {
+        [[nodiscard]] DigitalEventStorageType getStorageType() const override {
             return _storage.getStorageType();
         }
 
-        DigitalEventStorageCache tryGetCache() const override {
+        [[nodiscard]] DigitalEventStorageCache tryGetCache() const override {
             if constexpr (requires { _storage.tryGetCache(); }) {
                 return _storage.tryGetCache();
             } else {
@@ -280,6 +284,13 @@ private:
                 return _storage.removeByEntityId(id);
             }
             throw std::runtime_error("removeByEntityId() not supported for view/lazy storage");
+        }
+
+        size_t removeByEntityIds(std::unordered_set<EntityId> const & ids) override {
+            if constexpr (requires { _storage.removeByEntityIds(ids); }) {
+                return _storage.removeByEntityIds(ids);
+            }
+            throw std::runtime_error("removeByEntityIds() not supported for view/lazy storage");
         }
 
         void reserve(size_t capacity) override {

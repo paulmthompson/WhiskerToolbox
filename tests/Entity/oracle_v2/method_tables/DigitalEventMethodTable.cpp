@@ -49,8 +49,14 @@ struct EventMethodCatalog {
             throw std::logic_error("DigitalEventSeries view() count != size()");
         }
         if (count > 0U) {
-            (void) primary.getStoredEvent(0U);
-            (void) primary.getStoredEntityId(0U);
+            TimeFrameIndex const t0 = primary.getStoredEvent(0U);
+            EntityId const eid0 = primary.getStoredEntityId(0U);
+            if (primary.findTimeByEntityId(eid0) != t0) {
+                throw std::logic_error("DigitalEventSeries findTimeByEntityId mismatch on stored event");
+            }
+            if (primary.getTimeFrame() && !primary.getEventByEntityId(eid0).has_value()) {
+                throw std::logic_error("DigitalEventSeries getEventByEntityId returned nullopt on live event");
+            }
         }
         (void) primary.version();
         (void) primary.isView();

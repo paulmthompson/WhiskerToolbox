@@ -15,11 +15,11 @@ It pairs with **`ShadowOracle` v2** (`tests/Entity/oracle_v2/`, see [ShadowOracl
 
 For every owning discrete container registered in `DataManager` (`PointData`, `LineData`, `MaskData`, `DigitalEventSeries`, `DigitalIntervalSeries` — skipping read-only Copy-on-Write views and lazy views that intentionally borrow parent `EntityId`s):
 
-1. **Non-Zero Registration (`check_registered_nonzero`):** Every stored element has `id != EntityId{0}` and `EntityRegistry::get(id).has_value() == true`.
+1. **Non-Zero Registration (`check_registered_nonzero`):** Every stored element has `id != EntityId{0}` and `EntityRegistry::getHistorical(id).has_value() == true`.
 2. **Single-Owner Uniqueness (`check_unique_single_owner`):** No `EntityId` appears twice inside the same owning container or simultaneously across two distinct owning containers.
 3. **Container Reverse-Lookup Coherence (`check_container_lookup_roundtrip`):** `getDataByEntityId(id)`, `getTimeByEntityId(id)`, and `getIntervalByEntityId(id)` round-trip back to the stored element and `TimeFrameIndex`.
-4. **Registry Liveness & Ownership (`check_registry_liveness_and_owner`):** Every live stored element satisfies `EntityRegistry::isAlive(id) == true` and matches `data_key`, `EntityKind`, and `time_value`, while every `EntityId` in `expected_deleted_ids` satisfies `isAlive(id) == false` and appears in zero owning containers.
-5. **Within-Time `local_index` Coherence (`check_local_index_coherence`):** Verifies that each stored element's `EntityDescriptor::local_index` matches its current within-frame ordinal index.
+4. **Registry Liveness & Ownership (`check_registry_liveness_and_owner`):** Every live stored element satisfies `HistoricalEntityRecord::is_alive == true` and matches interned `current_owner_key_id`, `owner_container_id`, `EntityKind`, and `storage_frame_index` (`TimeFrameIndex`) with zero per-element heap allocations, while every `EntityId` in `expected_deleted_ids` satisfies `isAlive(id) == false` and appears in zero owning containers.
+5. **Within-Time `local_index` Coherence (`check_local_index_coherence`):** Verifies that each stored element's `HistoricalEntityRecord::local_index` matches its current within-frame ordinal index.
 
 ---
 

@@ -355,6 +355,33 @@ public:
     std::size_t deleteByEntityIds(std::unordered_set<EntityId> const & entity_ids,
                                   NotifyObservers notify);
 
+    // ========== Entity Lookup Methods ==========
+
+    /**
+     * @brief Resolve a non-zero @p entity_id to its internal stored `TimeFrameIndex`.
+     *
+     * Operates in $O(1)$ (`0` locks, `0` hash allocations) via @ref LazyEntityIdIndex Tier 1
+     * on contiguous owning/view series and lazy Tier 2 flat hashing after out-of-order edits.
+     * Returns `std::nullopt` for sentinel `EntityId{0}`, absent IDs, or relative-time series.
+     *
+     * @param entity_id EventEntity ID to look up
+     * @return Internal `TimeFrameIndex`, or `std::nullopt` if absent or relative-time
+     * @see getEventByEntityId for physical `ClockTicks` resolution
+     */
+    [[nodiscard]] std::optional<TimeFrameIndex> findTimeByEntityId(EntityId entity_id) const;
+
+    /**
+     * @brief Resolve a non-zero @p entity_id to its physical (or trial-relative) `ClockTicks`.
+     *
+     * For absolute-time series, maps the stored `TimeFrameIndex` through @ref getTimeFrame()
+     * (returns `std::nullopt` if no `TimeFrame` is attached). For relative-time series,
+     * returns the stored relative `ClockTicks` directly.
+     *
+     * @param entity_id EventEntity ID to look up
+     * @return `ClockTicks` timestamp of the event, or `std::nullopt` if absent
+     */
+    [[nodiscard]] std::optional<ClockTicks> getEventByEntityId(EntityId entity_id) const;
+
     // ========== Range Queries (Public - Require TimeFrame) ==========
 
     /**

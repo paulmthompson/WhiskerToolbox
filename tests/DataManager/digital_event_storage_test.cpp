@@ -17,6 +17,7 @@
 #include "DigitalTimeSeries/storage/OwningDigitalEventStorage.hpp"
 #include "DigitalTimeSeries/storage/RelativeOwningDigitalEventStorage.hpp"
 #include "DigitalTimeSeries/storage/ViewDigitalEventStorage.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "fixtures/UniformIntervalTestTimeFrame.hpp"
@@ -1508,5 +1509,92 @@ TEST_CASE("DigitalEventSeries::createView view-of-a-view strictly intersects par
         auto view2 = DigitalEventSeries::createView(view1, filter);
         REQUIRE(view2->size() == 1);
         CHECK(view2->view()[0].time() == ClockTicks{40});
+    }
+}
+
+TEST_CASE("DigitalEventSeries Step 3.1b LazyEntityIdIndex tiers, batch erase, and entity lookups",
+          "[DigitalEventStorage][DigitalEventSeries][LazyEntityIdIndex]") {
+    SECTION("Unbound Owning and RelativeOwning storage stay in Tier 0 with zero hash buckets") {
+        OwningDigitalEventStorage unbound_owning({TimeFrameIndex{30}, TimeFrameIndex{10}, TimeFrameIndex{20}});
+        CHECK(unbound_owning.entityIndex().tier() == EntityIdIndexTier::UnboundOrEmpty);
+        CHECK(unbound_owning.entityIndex().flatBucketCapacity() == 0U);
+        CHECK_FALSE(unbound_owning.findByEntityId(EntityId{0}).has_value());
+        CHECK_FALSE(unbound_owning.findByEntityId(EntityId{1}).has_value());
+
+        RelativeOwningDigitalEventStorage unbound_rel({ClockTicks{-10}, ClockTicks{0}, ClockTicks{15}});
+        CHECK(unbound_rel.entityIndex().tier() == EntityIdIndexTier::UnboundOrEmpty);
+        CHECK(unbound_rel.entityIndex().flatBucketCapacity() == 0U);
+        CHECK_FALSE(unbound_rel.findByEntityId(EntityId{0}).has_value());
+    }
+
+    SECTION("Contiguous setEntityIds and RelativeOwning stay in Tier 1; non-contiguous builds lazily") {
+        OwningDigitalEventStorage owning({TimeFrameIndex{10}, TimeFrameIndex{20}, TimeFrameIndex{30}, TimeFrameIndex{40}});
+        owning.setEntityIds({EntityId{500}, EntityId{501}, EntityId{502}, EntityId{503}});
+        CHECK(owning.entityIndex().tier() == EntityIdIndexTier::ContiguousBase);
+        CHECK(owning.entityIndex().flatBucketCapacity() == 0U);
+        CHECK(owning.findByEntityId(EntityId{502}) == std::optional<size_t>{2});
+        CHECK(owning.entityIndex().flatBucketCapacity() == 0U);
+
+        // RelativeOwning with non-contiguous IDs allocates zero buckets until findByEntityId is called
+        RelativeOwningDigitalEventStorage rel(
+                {ClockTicks{10}, ClockTicks{-5}, ClockTicks{25}},
+                {EntityId{101}, EntityId{100}, EntityId{109}});
+        CHECK(rel.entityIndex().tier() == EntityIdIndexTier::LazyFlatHash);
+        CHECK_FALSE(rel.entityIndex().isFlatTableReady());
+        CHECK(rel.entityIndex().flatBucketCapacity() == 0U);
+        CHECK(rel.findByEntityId(EntityId{109}) == std::optional<size_t>{2});
+        CHECK(rel.entityIndex().isFlatTableReady());
+    }
+
+    SECTION("Batch removeByEntityIds compacts in one pass and respects CoW zero-match no-detach") {
+        DigitalEventStorageWrapper wrapper(OwningDigitalEventStorage(
+                {TimeFrameIndex{10}, TimeFrameIndex{20}, TimeFrameIndex{30}, TimeFrameIndex{40}, TimeFrameIndex{50}},
+                {EntityId{11}, EntityId{12}, EntityId{13}, EntityId{14}, EntityId{15}}));
+        auto const shared_before = wrapper.getSharedOwningStorage();
+        REQUIRE(wrapper.isStorageShared());
+
+        // Zero matches (including sentinel 0) must not detach shared owning storage
+        CHECK(wrapper.removeByEntityIds({EntityId{0}, EntityId{999}}) == 0U);
+        CHECK(wrapper.getSharedOwningStorage().get() == shared_before.get());
+
+        // Matching batch detaches once, preserves shared snapshot, and updates survivor indices
+        CHECK(wrapper.removeByEntityIds({EntityId{12}, EntityId{14}}) == 2U);
+        CHECK(shared_before->size() == 5U);
+        CHECK(wrapper.size() == 3U);
+        CHECK(wrapper.findByEntityId(EntityId{11}) == std::optional<size_t>{0});
+        CHECK(wrapper.findByEntityId(EntityId{13}) == std::optional<size_t>{1});
+        CHECK(wrapper.findByEntityId(EntityId{15}) == std::optional<size_t>{2});
+        CHECK_FALSE(wrapper.findByEntityId(EntityId{12}).has_value());
+    }
+
+    SECTION("findTimeByEntityId and getEventByEntityId work across Owning, View, and RelativeOwning") {
+        auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300, 400, 500});
+        auto reg = std::make_shared<EntityRegistry>();
+        EntityId const clock_id = reg->registerTimeFrame("ev_clock");
+        tf->bindContainerIdentity(reg, clock_id);
+
+        auto series = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{1}, TimeFrameIndex{3}, TimeFrameIndex{5}});
+        series->setTimeFrame(tf);
+        (void) series->bindAndRebuildEntityIds("spikes", reg, clock_id);
+
+        EntityId const e0 = series->getStoredEntityId(0);
+        EntityId const e1 = series->getStoredEntityId(1);
+        EntityId const e2 = series->getStoredEntityId(2);
+
+        CHECK_FALSE(series->findTimeByEntityId(EntityId{0}).has_value());
+        CHECK(series->findTimeByEntityId(e1) == TimeFrameIndex{3});
+        CHECK(series->getEventByEntityId(e1) == ClockTicks{300});
+
+        auto subview = DigitalEventSeries::createView(series, TimeFrameIndex{2}, TimeFrameIndex{5});
+        CHECK_FALSE(subview->findTimeByEntityId(e0).has_value());
+        CHECK(subview->findTimeByEntityId(e2) == TimeFrameIndex{5});
+        CHECK(subview->getEventByEntityId(e2) == ClockTicks{500});
+
+        auto rel = DigitalEventSeries::createFromRelativeClockTicks(
+                {ClockTicks{-25}, ClockTicks{50}},
+                {EntityId{701}, EntityId{702}});
+        CHECK_FALSE(rel->findTimeByEntityId(EntityId{702}).has_value());
+        CHECK(rel->getEventByEntityId(EntityId{702}) == ClockTicks{50});
     }
 }

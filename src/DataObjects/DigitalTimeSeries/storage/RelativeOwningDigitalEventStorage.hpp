@@ -10,11 +10,11 @@
 #include "DigitalEventStorageCache.hpp"
 
 #include "Entity/EntityTypes.hpp"
+#include "Entity/LazyEntityIdIndex.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 
 #include <optional>
 #include <span>
-#include <unordered_map>
 #include <vector>
 
 // =============================================================================
@@ -51,19 +51,19 @@ public:
 
     [[nodiscard]] size_t sizeImpl() const { return _events.size(); }
 
-    [[nodiscard]] static TimeFrameIndex getEventImpl(size_t idx) ;
+    [[nodiscard]] static TimeFrameIndex getEventImpl(size_t idx);
 
     [[nodiscard]] EntityId getEntityIdImpl(size_t idx) const {
         return idx < _entity_ids.size() ? _entity_ids[idx] : EntityId{0};
     }
 
-    [[nodiscard]] static std::optional<size_t> findByTimeImpl(TimeFrameIndex time) ;
+    [[nodiscard]] static std::optional<size_t> findByTimeImpl(TimeFrameIndex time);
 
     [[nodiscard]] std::optional<size_t> findByEntityIdImpl(EntityId id) const;
 
-    [[nodiscard]] static std::pair<size_t, size_t> getTimeRangeImpl(TimeFrameIndex start, TimeFrameIndex end) ;
+    [[nodiscard]] static std::pair<size_t, size_t> getTimeRangeImpl(TimeFrameIndex start, TimeFrameIndex end);
 
-    [[nodiscard]] DigitalEventTimeDomain getTimeDomainImpl() const {
+    [[nodiscard]] static DigitalEventTimeDomain getTimeDomainImpl() {
         return DigitalEventTimeDomain::RelativeClockTicks;
     }
 
@@ -73,7 +73,7 @@ public:
 
     [[nodiscard]] std::pair<size_t, size_t> getRelativeTimeRangeImpl(ClockTicks start, ClockTicks end) const;
 
-    [[nodiscard]] DigitalEventStorageType getStorageTypeImpl() const {
+    [[nodiscard]] static DigitalEventStorageType getStorageTypeImpl() {
         return DigitalEventStorageType::RelativeOwning;
     }
 
@@ -82,12 +82,12 @@ public:
      */
     [[nodiscard]] DigitalEventStorageCache tryGetCacheImpl() const {
         return DigitalEventStorageCache{
-                DigitalEventTimeDomain::RelativeClockTicks,
-                nullptr,
-                _events.data(),
-                _entity_ids.data(),
-                _events.size(),
-                true};
+                .time_domain = DigitalEventTimeDomain::RelativeClockTicks,
+                .events_ptr = nullptr,
+                .relative_events_ptr = _events.data(),
+                .entity_ids_ptr = _entity_ids.data(),
+                .cache_size = _events.size(),
+                .is_contiguous = true};
     }
 
     // ========== Direct Array Access ==========
@@ -98,21 +98,16 @@ public:
     [[nodiscard]] std::span<ClockTicks const> eventsSpan() const { return _events; }
     [[nodiscard]] std::span<EntityId const> entityIdsSpan() const { return _entity_ids; }
 
+    [[nodiscard]] LazyEntityIdIndex const & entityIndex() const noexcept { return _entity_index; }
+
 private:
     void _sortEvents();
 
     void _sortEventsWithEntityIds();
 
-    void _rebuildEntityIdIndex() {
-        _entity_id_to_index.clear();
-        for (size_t i = 0; i < _entity_ids.size(); ++i) {
-            _entity_id_to_index[_entity_ids[i]] = i;
-        }
-    }
-
     std::vector<ClockTicks> _events;
     std::vector<EntityId> _entity_ids;
-    std::unordered_map<EntityId, size_t> _entity_id_to_index;
+    LazyEntityIdIndex _entity_index;
 };
 
 #endif// RELATIVE_OWNING_DIGITAL_EVENT_STORAGE_HPP

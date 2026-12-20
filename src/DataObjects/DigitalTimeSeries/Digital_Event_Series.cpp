@@ -151,6 +151,7 @@ std::size_t DigitalEventSeries::moveByEntityIds(
     // Collect events to move, skipping timestamps already occupied in target so colliding
     // events remain intact in source rather than becoming orphaned ghosts.
     struct EventEntry {
+        size_t src_idx;
         TimeFrameIndex time;
         EntityId id;
     };
@@ -158,10 +159,10 @@ std::size_t DigitalEventSeries::moveByEntityIds(
 
     for (size_t i = 0; i < src_owning_const->size(); ++i) {
         EntityId const eid = src_owning_const->getEntityId(i);
-        if (entity_ids.contains(eid)) {
+        if (eid.isValid() && entity_ids.contains(eid)) {
             TimeFrameIndex const event_time = src_owning_const->getEvent(i);
             if (!dst_owning_const->findByTime(event_time).has_value()) {
-                to_move.push_back({event_time, eid});
+                to_move.push_back({i, event_time, eid});
             }
         }
     }
@@ -172,18 +173,22 @@ std::size_t DigitalEventSeries::moveByEntityIds(
     }
 
     // Add to target (preserving EntityIds; target detaches at most once for the whole batch)
+    std::vector<size_t> moved_src_indices;
+    moved_src_indices.reserve(to_move.size());
     for (auto const & entry: to_move) {
         target.addEvent(entry.time, entry.id, NotifyObservers::No);
+        moved_src_indices.push_back(entry.src_idx);
     }
 
-    // Detach source once for the entire batch, then remove all moved EntityIds and rebind owners
+    // Detach source once for the entire batch, compact moved entries in one O(n) pass, and rebind owners
     auto * owning = _storage.tryGetMutableOwning();
+    owning->removeBySortedIndices(moved_src_indices);
+
     LockedEntityRegistry const src_reg = acquireContainerRegistry(_identity);
     LockedEntityRegistry const dst_reg = acquireContainerRegistry(target._identity);
     bool const same_live_registry =
             src_reg && dst_reg && (src_reg.get() == dst_reg.get()) && target.containerId().isValid();
     for (auto const & entry: to_move) {
-        owning->removeByEntityId(entry.id);
         if (entry.id != EntityId{0}) {
             if (same_live_registry) {
                 src_reg->rebindOwnerAndIndex(entry.id, target.containerId(), entry.time, 0);
@@ -219,6 +224,7 @@ std::size_t DigitalEventSeries::moveByEntityIdsAtTimes(
     }
 
     struct EventEntry {
+        size_t src_idx;
         TimeFrameIndex dst_time;
         EntityId id;
     };
@@ -229,12 +235,15 @@ std::size_t DigitalEventSeries::moveByEntityIdsAtTimes(
 
     for (size_t i = 0; i < src_owning_const->size(); ++i) {
         EntityId const eid = src_owning_const->getEntityId(i);
+        if (!eid.isValid()) {
+            continue;
+        }
         auto const map_it = target_times_by_id.find(eid);
         if (map_it != target_times_by_id.end()) {
             TimeFrameIndex const dst_time = map_it->second;
             if (!dst_owning_const->findByTime(dst_time).has_value() &&
                 claimed_dst_times.insert(dst_time).second) {
-                to_move.push_back({dst_time, eid});
+                to_move.push_back({i, dst_time, eid});
             }
         }
     }
@@ -244,17 +253,21 @@ std::size_t DigitalEventSeries::moveByEntityIdsAtTimes(
         return 0;
     }
 
+    std::vector<size_t> moved_src_indices;
+    moved_src_indices.reserve(to_move.size());
     for (auto const & entry: to_move) {
         target.addEvent(entry.dst_time, entry.id, NotifyObservers::No);
+        moved_src_indices.push_back(entry.src_idx);
     }
 
     auto * owning = _storage.tryGetMutableOwning();
+    owning->removeBySortedIndices(moved_src_indices);
+
     LockedEntityRegistry const src_reg = acquireContainerRegistry(_identity);
     LockedEntityRegistry const dst_reg = acquireContainerRegistry(target._identity);
     bool const same_live_registry =
             src_reg && dst_reg && (src_reg.get() == dst_reg.get()) && target.containerId().isValid();
     for (auto const & entry: to_move) {
-        owning->removeByEntityId(entry.id);
         if (entry.id != EntityId{0}) {
             if (same_live_registry) {
                 src_reg->rebindOwnerAndIndex(entry.id, target.containerId(), entry.dst_time, 0);
@@ -299,15 +312,22 @@ std::size_t DigitalEventSeries::copyByEntityIds(
 std::size_t DigitalEventSeries::deleteByEntityIds(
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify) {
-    if (!_storage.tryGetOwning()) {
+    auto const * owning_const = _storage.tryGetOwning();
+    if (!owning_const) {
         throw std::runtime_error("Cannot delete events from view or lazy storage");
     }
+    if (entity_ids.empty() || owning_const->empty()) {
+        _assertCacheCoherent();
+        return 0;
+    }
 
-    // Collect EntityIds to delete (avoid modifying while iterating)
+    // Collect matching sorted indices and EntityIds read-only so zero-match calls never trigger CoW detach
+    std::vector<size_t> indices_to_delete;
     std::vector<EntityId> to_delete;
-    for (size_t i = 0; i < _storage.size(); ++i) {
-        EntityId const eid = _storage.getEntityId(i);
-        if (entity_ids.contains(eid)) {
+    for (size_t i = 0; i < owning_const->size(); ++i) {
+        EntityId const eid = owning_const->getEntityId(i);
+        if (eid.isValid() && entity_ids.contains(eid)) {
+            indices_to_delete.push_back(i);
             to_delete.push_back(eid);
         }
     }
@@ -317,11 +337,9 @@ std::size_t DigitalEventSeries::deleteByEntityIds(
         return 0;
     }
 
-    // Detach once for the entire batch, then remove all matched EntityIds in place
+    // Detach once for the entire batch, then compact in a single O(n) pass
     auto * owning = _storage.tryGetMutableOwning();
-    for (auto const & eid: to_delete) {
-        owning->removeByEntityId(eid);
-    }
+    owning->removeBySortedIndices(indices_to_delete);
     if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
         reg->markDeletedBatch(to_delete, NotifyObservers::No);
     }
@@ -332,6 +350,33 @@ std::size_t DigitalEventSeries::deleteByEntityIds(
         notifyObservers();
     }
     return to_delete.size();
+}
+
+std::optional<TimeFrameIndex> DigitalEventSeries::findTimeByEntityId(EntityId entity_id) const {
+    if (!entity_id.isValid() || storesRelativeTimes()) {
+        return std::nullopt;
+    }
+    if (auto const idx = _storage.findByEntityId(entity_id)) {
+        return _storage.getEvent(*idx);
+    }
+    return std::nullopt;
+}
+
+std::optional<ClockTicks> DigitalEventSeries::getEventByEntityId(EntityId entity_id) const {
+    if (!entity_id.isValid()) {
+        return std::nullopt;
+    }
+    auto const idx = _storage.findByEntityId(entity_id);
+    if (!idx.has_value()) {
+        return std::nullopt;
+    }
+    if (storesRelativeTimes()) {
+        return _storage.getRelativeEvent(*idx);
+    }
+    if (!_time_frame) {
+        return std::nullopt;
+    }
+    return _time_frame->getTimeAtIndex(_storage.getEvent(*idx));
 }
 
 void DigitalEventSeries::_cacheOptimizationPointers() {

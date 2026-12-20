@@ -10,11 +10,12 @@
 #include "DigitalEventStorageCache.hpp"
 
 #include "Entity/EntityTypes.hpp"
+#include "Entity/LazyEntityIdIndex.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <optional>
 #include <span>
-#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 // =============================================================================
@@ -74,6 +75,25 @@ public:
     bool removeByEntityId(EntityId id);
 
     /**
+     * @brief Remove multiple events matching @p ids in a single O(n) compaction pass.
+     *
+     * Sentinel `EntityId{0}` entries are never removed.
+     *
+     * @param ids Set of non-zero EntityIds to remove.
+     * @return Number of events actually removed.
+     */
+    size_t removeByEntityIds(std::unordered_set<EntityId> const & ids);
+
+    /**
+     * @brief Remove events at strictly ascending storage indices in a single zero-allocation O(n) pass.
+     *
+     * @pre @p sorted_indices must be strictly ascending and every element `< size()`.
+     * @param sorted_indices Strictly ascending 0-based indices to erase.
+     * @return Number of events removed (`sorted_indices.size()`).
+     */
+    size_t removeBySortedIndices(std::span<size_t const> sorted_indices);
+
+    /**
      * @brief Clear all events.
      */
     void clear();
@@ -104,11 +124,11 @@ public:
 
     [[nodiscard]] std::pair<size_t, size_t> getTimeRangeImpl(TimeFrameIndex start, TimeFrameIndex end) const;
 
-    [[nodiscard]] DigitalEventTimeDomain getTimeDomainImpl() const {
+    [[nodiscard]] static DigitalEventTimeDomain getTimeDomainImpl() {
         return DigitalEventTimeDomain::TimeFrameIndex;
     }
 
-    [[nodiscard]] DigitalEventStorageType getStorageTypeImpl() const {
+    [[nodiscard]] static DigitalEventStorageType getStorageTypeImpl() {
         return DigitalEventStorageType::Owning;
     }
 
@@ -120,12 +140,12 @@ public:
      */
     [[nodiscard]] DigitalEventStorageCache tryGetCacheImpl() const {
         return DigitalEventStorageCache{
-                DigitalEventTimeDomain::TimeFrameIndex,
-                _events.data(),
-                nullptr,
-                _entity_ids.data(),
-                _events.size(),
-                true};// is_contiguous
+                .time_domain = DigitalEventTimeDomain::TimeFrameIndex,
+                .events_ptr = _events.data(),
+                .relative_events_ptr = nullptr,
+                .entity_ids_ptr = _entity_ids.data(),
+                .cache_size = _events.size(),
+                .is_contiguous = true};// is_contiguous
     }
 
     // ========== Direct Array Access ==========
@@ -136,21 +156,16 @@ public:
     [[nodiscard]] std::span<TimeFrameIndex const> eventsSpan() const { return _events; }
     [[nodiscard]] std::span<EntityId const> entityIdsSpan() const { return _entity_ids; }
 
+    [[nodiscard]] LazyEntityIdIndex const & entityIndex() const noexcept { return _entity_index; }
+
 private:
     void _sortEvents();
 
     void _sortEventsWithEntityIds();
 
-    void _rebuildEntityIdIndex() {
-        _entity_id_to_index.clear();
-        for (size_t i = 0; i < _entity_ids.size(); ++i) {
-            _entity_id_to_index[_entity_ids[i]] = i;
-        }
-    }
-
     std::vector<TimeFrameIndex> _events;
     std::vector<EntityId> _entity_ids;
-    std::unordered_map<EntityId, size_t> _entity_id_to_index;
+    LazyEntityIdIndex _entity_index;
 };
 
 #endif// OWNING_DIGITAL_EVENT_STORAGE_HPP

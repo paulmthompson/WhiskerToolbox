@@ -23,7 +23,7 @@ RelativeOwningDigitalEventStorage::RelativeOwningDigitalEventStorage(std::vector
         throw std::invalid_argument("Events and entity_ids must have same size");
     }
     _sortEventsWithEntityIds();
-    _rebuildEntityIdIndex();
+    _entity_index.rebuildMetadataFromSpan(_entity_ids);
 }
 
 TimeFrameIndex RelativeOwningDigitalEventStorage::getEventImpl(size_t /*idx*/) {
@@ -37,8 +37,7 @@ std::optional<size_t> RelativeOwningDigitalEventStorage::findByTimeImpl(TimeFram
 }
 
 std::optional<size_t> RelativeOwningDigitalEventStorage::findByEntityIdImpl(EntityId id) const {
-    auto it = _entity_id_to_index.find(id);
-    return it != _entity_id_to_index.end() ? std::optional{it->second} : std::nullopt;
+    return _entity_index.find(id, _entity_ids);
 }
 
 std::pair<size_t, size_t> RelativeOwningDigitalEventStorage::getTimeRangeImpl(TimeFrameIndex /*start*/,
@@ -72,7 +71,7 @@ void RelativeOwningDigitalEventStorage::_sortEvents() {
 
 void RelativeOwningDigitalEventStorage::_sortEventsWithEntityIds() {
     std::vector<size_t> indices(_events.size());
-    std::iota(indices.begin(), indices.end(), 0);
+    std::ranges::iota(indices, 0);
 
     std::ranges::sort(indices, [this](size_t a, size_t b) { return _events[a] < _events[b]; });
 
