@@ -13,6 +13,7 @@
 
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "Entity/ContainerIdentity.hpp"
+#include "Entity/ContainerRegistration.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
@@ -36,13 +37,16 @@
 using DataKeyId = std::uint32_t;
 
 /**
- * @brief Outcome of an atomic Mode 2 in-place container revision in `EntityRegistry`.
+ * @brief Outcome of an atomic in-place container revision in `EntityRegistry`.
+ *
+ * @see EntityRegistry::applyContainerRevision
+ * @see DataManager::reviseDataInPlace
  */
 enum class RevisionApplyStatus : std::uint8_t {
     Applied = 0,
     TargetNotAlive = 1,
     DataTypeMismatch = 2,
-    ProtectedInMemoryRoot = 3
+    ProtectedManualOrigin = 3
 };
 
 /**
@@ -51,7 +55,7 @@ enum class RevisionApplyStatus : std::uint8_t {
 struct RevisionApplyResult {
     RevisionApplyStatus status{RevisionApplyStatus::TargetNotAlive};
     std::uint32_t new_version{0};
-    AnchorState effective_anchor_state{AnchorState::LiveInMemory};
+    ContainerOrigin effective_origin{ContainerOrigin::Derived};
 };
 
 /**
@@ -100,15 +104,15 @@ static_assert(std::is_trivially_copyable_v<HistoricalEntityRecord>,
  * @brief Session catalog entry for a DataObject (`ContainerEntity`) or TimeFrame (`TimeFrameEntity`).
  */
 struct ContainerMeta {
-    EntityId container_id{0};                              ///< Back-link to ContainerEntity/TimeFrameEntity slot (0 if implicit key-only)
-    DataKeyId current_key_id{0};                           ///< Current interned DataManager alias (`0` if unbound/detached)
-    DM_DataType data_type{DM_DataType::Unknown};           ///< DataObject runtime category (`DM_DataType::Time` for clocks)
-    EntityId clock_entity_id{0};                           ///< Associated TimeFrameEntity ID (`0` if unset)
-    AnchorState anchor_state{AnchorState::LiveInMemory};   ///< Materialization / DAG anchor state
-    std::uint32_t head_op_id{0};                           ///< Latest incoming OpNode index in provenance arena (Phase 5)
-    std::uint64_t merkle_hash{0};                          ///< Current revision Merkle hash (Phase 5)
-    std::size_t live_element_count{0};                     ///< Live non-container element/frame slots owned by this meta
-    EntityKind container_kind{EntityKind::ContainerEntity};///< `ContainerEntity` or `TimeFrameEntity`
+    EntityId container_id{0};                               ///< Back-link to ContainerEntity/TimeFrameEntity slot (0 if implicit key-only)
+    DataKeyId current_key_id{0};                            ///< Current interned DataManager alias (`0` if unbound/detached)
+    DM_DataType data_type{DM_DataType::Unknown};            ///< DataObject runtime category (`DM_DataType::Time` for clocks)
+    EntityId clock_entity_id{0};                            ///< Associated TimeFrameEntity ID (`0` if unset)
+    ContainerOrigin origin{ContainerOrigin::ManualInMemory};///< How this container/clock entered the session
+    std::uint32_t head_op_id{0};                            ///< Latest incoming OpNode index in provenance arena (Phase 5)
+    std::uint64_t merkle_hash{0};                           ///< Current revision Merkle hash (Phase 5)
+    std::size_t live_element_count{0};                      ///< Live non-container element/frame slots owned by this meta
+    EntityKind container_kind{EntityKind::ContainerEntity}; ///< `ContainerEntity` or `TimeFrameEntity`
 };
 
 /**
@@ -299,12 +303,13 @@ public:
      * @param initial_version Initial 1-based `edit_version` when minting a new container slot.
      * @note Thread-safe (`catalogObservers()` fires after releasing `m_mutex`)
      */
-    [[nodiscard]] EntityId registerContainer(std::string_view data_key,
-                                             DM_DataType data_type,
-                                             EntityId clock_entity_id = EntityId{0},
-                                             AnchorState anchor_state = AnchorState::LiveInMemory,
-                                             NotifyObservers notify = NotifyObservers::Yes,
-                                             std::uint32_t initial_version = 1U);
+    [[nodiscard]] EntityId registerContainer(
+            std::string_view data_key,
+            DM_DataType data_type,
+            EntityId clock_entity_id = EntityId{0},
+            NotifyObservers notify = NotifyObservers::Yes,
+            std::uint32_t initial_version = 1U,
+            ContainerOrigin origin = ContainerOrigin::ManualInMemory);
 
     /**
      * @brief Atomically register (or promote) a `ContainerEntity` and batch-register its
@@ -320,23 +325,25 @@ public:
             std::string_view data_key,
             DM_DataType data_type,
             EntityId clock_entity_id,
-            AnchorState anchor_state,
             std::uint32_t initial_version,
             EntityKind element_kind,
             std::span<TimeFrameIndex const> grouped_times,
             std::span<EntityId> out_element_ids,
-            NotifyObservers notify = NotifyObservers::Yes);
+            NotifyObservers notify = NotifyObservers::Yes,
+            ContainerOrigin origin = ContainerOrigin::ManualInMemory);
 
     /**
      * @brief Register (or promote an implicit clock-key entry to) a `TimeFrameEntity` catalog slot.
      * @param notify Whether to notify `catalogObservers()` outside `m_mutex` when catalog state changes.
      * @param initial_version Initial 1-based `edit_version` when minting a new clock slot.
+     * @param origin Provenance category assigned by the creating host/loader.
      * @note Thread-safe (`catalogObservers()` fires after releasing `m_mutex`)
      */
-    [[nodiscard]] EntityId registerTimeFrame(std::string_view time_key,
-                                             AnchorState anchor_state = AnchorState::LiveInMemory,
-                                             NotifyObservers notify = NotifyObservers::Yes,
-                                             std::uint32_t initial_version = 1U);
+    [[nodiscard]] EntityId registerTimeFrame(
+            std::string_view time_key,
+            ContainerOrigin origin = ContainerOrigin::ManualInMemory,
+            NotifyObservers notify = NotifyObservers::Yes,
+            std::uint32_t initial_version = 1U);
 
     /**
      * @brief Lookup the raw 24-byte `EntitySlot` ONLY if @p id is currently alive (`0` allocations).
@@ -583,54 +590,57 @@ public:
     void setContainerClock(EntityId container_id, EntityId clock_entity_id);
 
     /**
-     * @brief Query `ContainerMeta::anchor_state` for a container, clock, or owned element ID.
+     * @brief Query `ContainerMeta::origin` for a container, clock, or owned element ID.
      * @note Thread-safe
+     * @see ContainerOrigin
      */
-    [[nodiscard]] std::optional<AnchorState> anchorState(EntityId id) const;
+    [[nodiscard]] std::optional<ContainerOrigin> containerOrigin(EntityId id) const;
 
     /**
-     * @brief Update `ContainerMeta::anchor_state` for a live `ContainerEntity` or `TimeFrameEntity`.
+     * @brief Update `ContainerMeta::origin` for a live `ContainerEntity` or `TimeFrameEntity`.
      * @note Thread-safe (`catalogObservers()` fires outside `m_mutex` when `notify == NotifyObservers::Yes`)
+     * @see ContainerOrigin
      */
-    void setAnchorState(EntityId container_id,
-                        AnchorState anchor_state,
-                        NotifyObservers notify = NotifyObservers::No);
+    void setContainerOrigin(EntityId container_id,
+                            ContainerOrigin origin,
+                            NotifyObservers notify = NotifyObservers::No);
 
     /**
-     * @brief Single-lock fast path for `DataManager` to resolve @p time_key, check whether
-     *        @p data_key already maps to a live hosted container, and—when fresh—atomically
-     *        register (or promote) the `ContainerEntity` and its `grouped_times` elements.
+     * @brief Single-lock fast path for `DataManager::writeData()` to resolve `request.time_key`,
+     *        check whether `request.data_key` already maps to a live resident container, and—when
+     *        fresh—atomically register (or promote) the `ContainerEntity` and its `grouped_times`
+     *        elements.
      *
      * Acquires `m_mutex` **once** even for 200,000-element datasets.
+     *
+     * @see FreshContainerBindRequest
+     * @see DataManager::writeData
      */
-    [[nodiscard]] HostedRegistrationResult tryRegisterFreshHostedContainer(
-            std::string_view data_key,
-            std::string_view time_key,
+    [[nodiscard]] FreshContainerBindResult tryRegisterFreshContainer(
+            FreshContainerBindRequest const & request,
             DM_DataType data_type,
-            AnchorState anchor_state,
             std::uint32_t initial_version,
             EntityId detached_preview_id,
             bool has_discrete_elements,
             EntityKind element_kind,
             std::span<TimeFrameIndex const> grouped_times,
             std::span<EntityId> out_element_ids,
-            bool (*is_clock_hosted)(void const *, EntityId) noexcept,
-            bool (*is_container_hosted)(void const *, EntityId) noexcept,
-            void const * host_ctx,
             NotifyObservers notify = NotifyObservers::No);
 
     /**
-     * @brief Atomically apply a Mode 2 (`InPlaceRevision`) transition to @p container_id under
-     *        a single `m_mutex` lock: enforces `AnchorState::InMemoryRoot` protection unless
-     *        @p allow_destructive_in_memory_root_overwrite is true, tombstones @p dropped_element_ids,
+     * @brief Atomically apply an in-place container revision to @p container_id under a single
+     *        `m_mutex` lock: enforces `ContainerOrigin::ManualInMemory` protection unless
+     *        @p allow_destructive_manual_overwrite is true, tombstones @p dropped_element_ids,
      *        rebinds/bumps surviving carried-forward element IDs, mints fresh IDs for `EntityId{0}`
      *        entries in @p in_out_element_ids, and increments @p container_id's `edit_version`.
+     *
+     * @see DataManager::reviseDataInPlace
      */
     [[nodiscard]] RevisionApplyResult applyContainerRevision(
             EntityId container_id,
             DM_DataType expected_data_type,
             EntityId new_clock_id,
-            bool allow_destructive_in_memory_root_overwrite,
+            bool allow_destructive_manual_overwrite,
             bool has_discrete_elements,
             EntityKind element_kind,
             std::span<EntityId const> dropped_element_ids,
@@ -768,7 +778,7 @@ private:
                                                             EntityKind container_kind,
                                                             DM_DataType data_type,
                                                             EntityId clock_entity_id,
-                                                            AnchorState anchor_state,
+                                                            ContainerOrigin origin,
                                                             std::uint32_t initial_version,
                                                             bool & out_catalog_changed);
     [[nodiscard]] bool markDeletedSingleUnlocked(EntityId id);

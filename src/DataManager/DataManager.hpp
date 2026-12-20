@@ -48,14 +48,18 @@ enum class ContainerWriteMode : std::uint8_t {
 
 /**
  * @brief Options controlling `DataManager::writeData()` and `DataManager::reviseDataInPlace()`.
+ *
+ * @see ContainerOrigin
+ * @see DataManager::writeData
+ * @see DataManager::reviseDataInPlace
  */
 struct ContainerWriteOptions {
     ContainerWriteMode mode{ContainerWriteMode::WholesaleReplacement};
-    AnchorState anchor_state{AnchorState::InMemoryRoot};
-    /// Optional strictly-increasing surviving source element indices (`[0, N_old)`) for Mode 2 filtered revisions.
+    ContainerOrigin origin{ContainerOrigin::ManualInMemory};
+    /// Optional strictly-increasing surviving source element indices (`[0, N_old)`) for filtered in-place revisions.
     std::span<std::size_t const> surviving_source_indices{};
-    /// Guardrail (Gap 5): when false, Mode 2 refuses destructive overwrite of an `AnchorState::InMemoryRoot` container.
-    bool allow_destructive_in_memory_root_overwrite{false};
+    /// When false, `InPlaceRevision` refuses to overwrite a `ContainerOrigin::ManualInMemory` container that has no upstream recipe.
+    bool allow_destructive_manual_overwrite{false};
 };
 
 /**
@@ -66,10 +70,10 @@ enum class ContainerWriteStatus : std::uint8_t {
     InvalidInput = 1,
     ClockNotFound = 2,
     DuplicateObjectPointer = 3,
-    KeyAlreadyExists = 4,    ///< Mode 1 requested on an already-populated key
-    TargetNotFound = 5,      ///< Mode 2 requested on a missing key / container_id
-    DataTypeMismatch = 6,    ///< Mode 2 requested with incompatible DM_DataType
-    ProtectedInMemoryRoot = 7///< Mode 2 refused to overwrite unbacked InMemoryRoot
+    KeyAlreadyExists = 4,    ///< `NewContainer` requested on an already-populated key
+    TargetNotFound = 5,      ///< `InPlaceRevision` requested on a missing key / container_id
+    DataTypeMismatch = 6,    ///< `InPlaceRevision` requested with incompatible DM_DataType
+    ProtectedManualOrigin = 7///< `InPlaceRevision` refused to overwrite unbacked `ContainerOrigin::ManualInMemory`
 };
 
 /**
@@ -88,9 +92,9 @@ struct ContainerWriteResult {
 /**
  * @brief Materialized `DataObject` payload and `TimeFrame` clock store implementing `IPayloadProvider`.
  *
- * `EntityRegistry` is the single source of truth for container/clock identity, naming, `AnchorState`,
+ * `EntityRegistry` is the single source of truth for container/clock identity, naming, `ContainerOrigin`,
  * and key history; `DataManager` owns live resident `std::shared_ptr` payloads (`_data_by_id`) and
- * clocks (`_times_by_id`), binds `TimeFrame` pointers onto hosted containers, coordinates Modes 1–3
+ * clocks (`_times_by_id`), binds `TimeFrame` pointers onto hosted containers, coordinates container
  * writes, and notifies workspace observers.
  */
 class DataManager : public IPayloadProvider {
@@ -105,7 +109,7 @@ public:
     bool setTime(TimeKey const & key,
                  std::shared_ptr<TimeFrame> timeframe,
                  bool overwrite = false,
-                 AnchorState anchor_state = AnchorState::InMemoryRoot);
+                 ContainerOrigin origin = ContainerOrigin::ManualInMemory);
 
     [[nodiscard]] std::shared_ptr<TimeFrame> getTime() const;
     [[nodiscard]] std::shared_ptr<TimeFrame> getTime(TimeKey const & key) const;

@@ -106,7 +106,7 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
 
         bool const allow_overwrite = _params.overwrite.value_or(true);
         if (!ctx.data_manager->setTime(
-                    key, std::move(tf), allow_overwrite, AnchorState::DiskBackedAnchor)) {
+                    key, std::move(tf), allow_overwrite, ContainerOrigin::LoadedFromFile)) {
             _previous_time_frame.reset();
             return CommandResult::error(
                     "TimeFrame key '" + _params.data_key + "' already exists and overwrite is false");
@@ -172,7 +172,7 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
                     target_time_key,
                     ContainerWriteOptions{
                             .mode = ContainerWriteMode::WholesaleReplacement,
-                            .anchor_state = AnchorState::DiskBackedAnchor}));
+                            .origin = ContainerOrigin::LoadedFromFile}));
             recordOrigin(key, item_type_name);
             _loaded_keys.push_back(std::move(key));
         }
@@ -203,7 +203,7 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
             target_time_key,
             ContainerWriteOptions{
                     .mode = ContainerWriteMode::WholesaleReplacement,
-                    .anchor_state = AnchorState::DiskBackedAnchor}));
+                    .origin = ContainerOrigin::LoadedFromFile}));
     recordOrigin(_params.data_key, _params.data_type);
 
     _loaded_keys.push_back(_params.data_key);

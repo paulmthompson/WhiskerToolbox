@@ -75,7 +75,7 @@ void recordLoadedFileSource(
     if (EntityRegistry * reg = dm->getEntityRegistry()) {
         EntityId const cid = dm->resolveDataKey(data_key);
         if (cid.isValid()) {
-            reg->setAnchorState(cid, AnchorState::DiskBackedAnchor, NotifyObservers::No);
+            reg->setContainerOrigin(cid, ContainerOrigin::LoadedFromFile, NotifyObservers::No);
         }
     }
 }
@@ -194,7 +194,7 @@ bool tryRegistryThenLegacyLoad(
                     case DM_DataType::Time: {
                         if (std::holds_alternative<std::shared_ptr<TimeFrame>>(result.data)) {
                             auto timeframe = std::get<std::shared_ptr<TimeFrame>>(result.data);
-                            dm->setTime(TimeKey(name), timeframe, true, AnchorState::DiskBackedAnchor);
+                            dm->setTime(TimeKey(name), timeframe, true, ContainerOrigin::LoadedFromFile);
                         }
                         break;
                     }

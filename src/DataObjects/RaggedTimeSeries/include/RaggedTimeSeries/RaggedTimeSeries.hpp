@@ -462,7 +462,6 @@ public:
                 data_key,
                 getDmDataType(),
                 clock_id,
-                AnchorState::LiveInMemory,
                 NotifyObservers::No,
                 _identity.edit_version);
         bindContainerIdentityToRawRegistry(_identity, registry, cid, false);
@@ -478,17 +477,15 @@ public:
     }
 
     /**
-     * @brief Single-lock hosted registration probe + batch element `EntityId` assignment
+     * @brief Single-lock fresh container registration probe + batch element `EntityId` assignment
      *        for `DataManager::writeData()`.
+     *
+     * @see FreshContainerBindRequest
+     * @see EntityRegistry::tryRegisterFreshContainer
      */
-    [[nodiscard]] HostedRegistrationResult tryBindAndRegisterHosted(
-            std::string_view data_key,
-            std::string_view time_key,
+    [[nodiscard]] FreshContainerBindResult tryBindFreshContainer(
             std::shared_ptr<EntityRegistry> const & registry,
-            AnchorState anchor_state,
-            bool (*is_clock_hosted)(void const *, EntityId) noexcept,
-            bool (*is_container_hosted)(void const *, EntityId) noexcept,
-            void const * host_ctx) {
+            FreshContainerBindRequest const & request) {
         if (!registry) {
             return {};
         }
@@ -499,22 +496,17 @@ public:
                         : EntityId{0};
 
         if (_storage.empty() || !isStorageContiguous()) {
-            HostedRegistrationResult const res = registry->tryRegisterFreshHostedContainer(
-                    data_key,
-                    time_key,
+            FreshContainerBindResult const res = registry->tryRegisterFreshContainer(
+                    request,
                     getDmDataType(),
-                    anchor_state,
                     _identity.edit_version,
                     preview_cid,
                     false,
                     getEntityKind(),
                     {},
                     {},
-                    is_clock_hosted,
-                    is_container_hosted,
-                    host_ctx,
                     NotifyObservers::No);
-            if (res.outcome == HostedRegistrationOutcome::RegisteredFresh) {
+            if (res.status == FreshContainerBindStatus::RegisteredFresh) {
                 bindContainerIdentityToRegistry(
                         _identity, registry, res.container_id, false, res.synced_version);
             }
@@ -524,25 +516,20 @@ public:
         auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>();
         assert(owning != nullptr);
         std::uint32_t const target_version = _identity.edit_version + 1U;
-        HostedRegistrationResult res{};
+        FreshContainerBindResult res{};
         bool const registered = owning->tryRebuildEntityIdsBatch(
                 [&](std::span<TimeFrameIndex const> times, std::span<EntityId> out_ids) {
-                    res = registry->tryRegisterFreshHostedContainer(
-                            data_key,
-                            time_key,
+                    res = registry->tryRegisterFreshContainer(
+                            request,
                             getDmDataType(),
-                            anchor_state,
                             target_version,
                             preview_cid,
                             true,
                             getEntityKind(),
                             times,
                             out_ids,
-                            is_clock_hosted,
-                            is_container_hosted,
-                            host_ctx,
                             NotifyObservers::No);
-                    return res.outcome == HostedRegistrationOutcome::RegisteredFresh;
+                    return res.status == FreshContainerBindStatus::RegisteredFresh;
                 });
         if (registered) {
             _updateStorageCache();
@@ -600,7 +587,6 @@ public:
                     data_key,
                     getDmDataType(),
                     clock_entity_id,
-                    AnchorState::LiveInMemory,
                     NotifyObservers::No,
                     _identity.edit_version);
             bindContainerIdentityToRegistry(_identity, registry, cid, false);
@@ -617,7 +603,6 @@ public:
                             data_key,
                             getDmDataType(),
                             clock_entity_id,
-                            AnchorState::LiveInMemory,
                             _identity.edit_version,
                             getEntityKind(),
                             times,

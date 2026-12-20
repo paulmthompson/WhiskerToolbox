@@ -164,8 +164,8 @@ struct TimeOrdinalKeyHash {
             return ContainerWriteStatus::TargetNotFound;
         case RevisionApplyStatus::DataTypeMismatch:
             return ContainerWriteStatus::DataTypeMismatch;
-        case RevisionApplyStatus::ProtectedInMemoryRoot:
-            return ContainerWriteStatus::ProtectedInMemoryRoot;
+        case RevisionApplyStatus::ProtectedManualOrigin:
+            return ContainerWriteStatus::ProtectedManualOrigin;
     }
     return ContainerWriteStatus::InvalidInput;
 }
@@ -257,7 +257,7 @@ void DataManager::_createDefaultSessionEntities() {
     auto default_tf = std::make_shared<TimeFrame>();
     EntityId const time_clock_id = _entity_registry->registerTimeFrame(
             "time",
-            AnchorState::InMemoryRoot,
+            ContainerOrigin::ManualInMemory,
             NotifyObservers::No,
             default_tf->version());
     std::uint32_t const synced_tf_ver = _entity_registry->editVersion(time_clock_id);
@@ -274,9 +274,9 @@ void DataManager::_createDefaultSessionEntities() {
             "media",
             default_media->dmDataType(),
             time_clock_id,
-            AnchorState::InMemoryRoot,
             NotifyObservers::No,
-            default_media->version());
+            default_media->version(),
+            ContainerOrigin::ManualInMemory);
     std::uint32_t const synced_media_ver = _entity_registry->editVersion(media_cid);
     default_media->bindContainerIdentity(_entity_registry, media_cid, synced_media_ver);
     _data_by_id[media_cid] = std::move(default_media);
@@ -392,7 +392,7 @@ bool DataManager::setTime(
         TimeKey const & key,
         std::shared_ptr<TimeFrame> timeframe,
         bool overwrite,
-        AnchorState anchor_state) {
+        ContainerOrigin origin) {
     if (!timeframe) {
         std::cerr << "Error: Cannot register a nullptr TimeFrame for key: " << key << std::endl;
         return false;
@@ -418,10 +418,10 @@ bool DataManager::setTime(
     if (_entity_registry) {
         clock_id = _entity_registry->registerTimeFrame(
                 key.str(),
-                anchor_state,
+                origin,
                 NotifyObservers::No,
                 timeframe->version());
-        _entity_registry->setAnchorState(clock_id, anchor_state, NotifyObservers::No);
+        _entity_registry->setContainerOrigin(clock_id, origin, NotifyObservers::No);
         if (existed && !same_ptr) {
             _entity_registry->bumpVersion(clock_id);
         }
@@ -896,7 +896,7 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                             container_id,
                             expected_dt,
                             target_clock_id,
-                            options.allow_destructive_in_memory_root_overwrite,
+                            options.allow_destructive_manual_overwrite,
                             false,
                             EntityKind::ContainerEntity,
                             {},
@@ -950,7 +950,7 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                             container_id,
                             expected_dt,
                             target_clock_id,
-                            options.allow_destructive_in_memory_root_overwrite,
+                            options.allow_destructive_manual_overwrite,
                             true,
                             kElemKind,
                             dropped_ids,
@@ -1008,7 +1008,7 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                             container_id,
                             expected_dt,
                             target_clock_id,
-                            options.allow_destructive_in_memory_root_overwrite,
+                            options.allow_destructive_manual_overwrite,
                             true,
                             EntityKind::EventEntity,
                             dropped_ids,
@@ -1068,7 +1068,7 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                             container_id,
                             expected_dt,
                             target_clock_id,
-                            options.allow_destructive_in_memory_root_overwrite,
+                            options.allow_destructive_manual_overwrite,
                             true,
                             EntityKind::IntervalEntity,
                             dropped_ids,
@@ -1095,7 +1095,7 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                             container_id,
                             expected_dt,
                             target_clock_id,
-                            options.allow_destructive_in_memory_root_overwrite,
+                            options.allow_destructive_manual_overwrite,
                             false,
                             EntityKind::ContainerEntity,
                             {},
@@ -1187,23 +1187,24 @@ ContainerWriteResult DataManager::writeData(
         }
     }
 
-    auto try_register_once = [&]() -> HostedRegistrationResult {
+    FreshContainerBindRequest const bind_request{
+            .data_key = key,
+            .time_key = time_key.str(),
+            .origin = options.origin,
+            .is_clock_resident = &isClockHostedCallback,
+            .is_container_resident = &isContainerHostedCallback,
+            .host_ctx = this};
+
+    auto try_register_once = [&]() -> FreshContainerBindResult {
         return std::visit(
-                [&](auto & ptr) -> HostedRegistrationResult {
+                [&](auto & ptr) -> FreshContainerBindResult {
                     using DataT = std::decay_t<decltype(*ptr)>;
                     if constexpr (std::is_same_v<DataT, PointData> ||
                                   std::is_same_v<DataT, LineData> ||
                                   std::is_same_v<DataT, MaskData> ||
                                   std::is_same_v<DataT, DigitalEventSeries> ||
                                   std::is_same_v<DataT, DigitalIntervalSeries>) {
-                        return ptr->tryBindAndRegisterHosted(
-                                key,
-                                time_key.str(),
-                                _entity_registry,
-                                options.anchor_state,
-                                &isClockHostedCallback,
-                                &isContainerHostedCallback,
-                                this);
+                        return ptr->tryBindFreshContainer(_entity_registry, bind_request);
                     } else {
                         DM_DataType expected_dt = DM_DataType::Unknown;
                         if constexpr (std::is_same_v<DataT, MediaData>) {
@@ -1216,23 +1217,18 @@ ContainerWriteResult DataManager::writeData(
                                  ptr->containerId().isValid())
                                         ? ptr->containerId()
                                         : EntityId{0};
-                        HostedRegistrationResult const r =
-                                _entity_registry->tryRegisterFreshHostedContainer(
-                                        key,
-                                        time_key.str(),
+                        FreshContainerBindResult const r =
+                                _entity_registry->tryRegisterFreshContainer(
+                                        bind_request,
                                         expected_dt,
-                                        options.anchor_state,
                                         ptr->version(),
                                         preview_cid,
                                         false,
                                         EntityKind::ContainerEntity,
                                         {},
                                         {},
-                                        &isClockHostedCallback,
-                                        &isContainerHostedCallback,
-                                        this,
                                         NotifyObservers::No);
-                        if (r.outcome == HostedRegistrationOutcome::RegisteredFresh) {
+                        if (r.status == FreshContainerBindStatus::RegisteredFresh) {
                             ptr->bindContainerIdentity(
                                     _entity_registry, r.container_id, r.synced_version);
                         }
@@ -1242,13 +1238,13 @@ ContainerWriteResult DataManager::writeData(
                 data);
     };
 
-    HostedRegistrationResult reg_res = try_register_once();
-    if (reg_res.outcome == HostedRegistrationOutcome::ClockNotFound) {
+    FreshContainerBindResult reg_res = try_register_once();
+    if (reg_res.status == FreshContainerBindStatus::TimeFrameNotFound) {
         std::cerr << "Error: Time key not found in DataManager: " << time_key << std::endl;
         return {.status = ContainerWriteStatus::ClockNotFound};
     }
 
-    if (reg_res.outcome == HostedRegistrationOutcome::ExistingHostedKey) {
+    if (reg_res.status == FreshContainerBindStatus::KeyAlreadyExists) {
         if (options.mode == ContainerWriteMode::NewContainer) {
             return {.status = ContainerWriteStatus::KeyAlreadyExists,
                     .container_id = reg_res.container_id,
@@ -1264,7 +1260,7 @@ ContainerWriteResult DataManager::writeData(
         _notifyObservers();
 
         reg_res = try_register_once();
-        if (reg_res.outcome != HostedRegistrationOutcome::RegisteredFresh) {
+        if (reg_res.status != FreshContainerBindStatus::RegisteredFresh) {
             return {.status = ContainerWriteStatus::InvalidInput};
         }
     }
@@ -1286,7 +1282,7 @@ void DataManager::setData(std::string const & key, DataTypeVariant data, TimeKey
             time_key,
             ContainerWriteOptions{
                     .mode = ContainerWriteMode::WholesaleReplacement,
-                    .anchor_state = AnchorState::InMemoryRoot}));
+                    .origin = ContainerOrigin::ManualInMemory}));
 }
 
 bool DataManager::deleteData(EntityId container_id) {

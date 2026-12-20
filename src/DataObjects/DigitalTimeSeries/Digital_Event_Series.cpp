@@ -365,7 +365,6 @@ void DigitalEventSeries::setIdentityContext(std::string const & data_key, Entity
             data_key,
             DataTraits::dm_data_type,
             clock_id,
-            AnchorState::LiveInMemory,
             NotifyObservers::No,
             _identity.edit_version);
     bindContainerIdentityToRawRegistry(_identity, registry, cid, false);
@@ -378,14 +377,9 @@ void DigitalEventSeries::bindContainerIdentity(
     bindContainerIdentityToRegistry(_identity, registry, container_id, false, synced_version);
 }
 
-HostedRegistrationResult DigitalEventSeries::tryBindAndRegisterHosted(
-        std::string_view data_key,
-        std::string_view time_key,
+FreshContainerBindResult DigitalEventSeries::tryBindFreshContainer(
         std::shared_ptr<EntityRegistry> const & registry,
-        AnchorState anchor_state,
-        bool (*is_clock_hosted)(void const *, EntityId) noexcept,
-        bool (*is_container_hosted)(void const *, EntityId) noexcept,
-        void const * host_ctx) {
+        FreshContainerBindRequest const & request) {
     if (!registry) {
         return {};
     }
@@ -397,22 +391,17 @@ HostedRegistrationResult DigitalEventSeries::tryBindAndRegisterHosted(
 
     auto const * owning_const = storesRelativeTimes() ? nullptr : _storage.tryGetOwning();
     if (!owning_const || owning_const->empty()) {
-        HostedRegistrationResult const res = registry->tryRegisterFreshHostedContainer(
-                data_key,
-                time_key,
+        FreshContainerBindResult const res = registry->tryRegisterFreshContainer(
+                request,
                 DataTraits::dm_data_type,
-                anchor_state,
                 _identity.edit_version,
                 preview_cid,
                 false,
                 EntityKind::EventEntity,
                 {},
                 {},
-                is_clock_hosted,
-                is_container_hosted,
-                host_ctx,
                 NotifyObservers::No);
-        if (res.outcome == HostedRegistrationOutcome::RegisteredFresh) {
+        if (res.status == FreshContainerBindStatus::RegisteredFresh) {
             bindContainerIdentityToRegistry(
                     _identity, registry, res.container_id, false, res.synced_version);
         }
@@ -421,22 +410,17 @@ HostedRegistrationResult DigitalEventSeries::tryBindAndRegisterHosted(
 
     std::vector<EntityId> new_ids(owning_const->size(), EntityId{0});
     std::uint32_t const target_version = _identity.edit_version + 1U;
-    HostedRegistrationResult const res = registry->tryRegisterFreshHostedContainer(
-            data_key,
-            time_key,
+    FreshContainerBindResult const res = registry->tryRegisterFreshContainer(
+            request,
             DataTraits::dm_data_type,
-            anchor_state,
             target_version,
             preview_cid,
             true,
             EntityKind::EventEntity,
             owning_const->eventsSpan(),
             new_ids,
-            is_clock_hosted,
-            is_container_hosted,
-            host_ctx,
             NotifyObservers::No);
-    if (res.outcome == HostedRegistrationOutcome::RegisteredFresh) {
+    if (res.status == FreshContainerBindStatus::RegisteredFresh) {
         auto * owning = _storage.tryGetMutableOwning();
         owning->setEntityIds(std::move(new_ids));
         _cacheOptimizationPointers();
@@ -475,7 +459,6 @@ EntityId DigitalEventSeries::bindAndRebuildEntityIds(
                 data_key,
                 DataTraits::dm_data_type,
                 clock_entity_id,
-                AnchorState::LiveInMemory,
                 NotifyObservers::No,
                 _identity.edit_version);
         bindContainerIdentityToRegistry(_identity, registry, cid, false);
@@ -489,7 +472,6 @@ EntityId DigitalEventSeries::bindAndRebuildEntityIds(
             data_key,
             DataTraits::dm_data_type,
             clock_entity_id,
-            AnchorState::LiveInMemory,
             _identity.edit_version,
             EntityKind::EventEntity,
             owning->eventsSpan(),

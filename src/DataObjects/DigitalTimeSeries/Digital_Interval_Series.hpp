@@ -82,6 +82,8 @@
 
 
 class EntityRegistry;
+struct FreshContainerBindRequest;
+struct FreshContainerBindResult;
 template<typename T>
 inline constexpr bool always_false_v = false;
 
@@ -484,14 +486,9 @@ public:
                                EntityId container_id,
                                std::uint32_t synced_version = 0U) noexcept;
 
-    [[nodiscard]] HostedRegistrationResult tryBindAndRegisterHosted(
-            std::string_view data_key,
-            std::string_view time_key,
+    [[nodiscard]] FreshContainerBindResult tryBindFreshContainer(
             std::shared_ptr<EntityRegistry> const & registry,
-            AnchorState anchor_state,
-            bool (*is_clock_hosted)(void const *, EntityId) noexcept,
-            bool (*is_container_hosted)(void const *, EntityId) noexcept,
-            void const * host_ctx);
+            FreshContainerBindRequest const & request);
 
     void assignRevisionEntityIds(std::shared_ptr<EntityRegistry> const & registry,
                                  EntityId container_id,

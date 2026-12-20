@@ -126,7 +126,7 @@ std::uint32_t EntityRegistry::ensureOrGetOwnerMetaForKeyUnlocked(DataKeyId key_i
             .current_key_id = key_id,
             .data_type = is_clock ? DM_DataType::Time : DM_DataType::Unknown,
             .clock_entity_id = EntityId{0},
-            .anchor_state = AnchorState::LiveInMemory,
+            .origin = ContainerOrigin::ManualInMemory,
             .head_op_id = 0U,
             .merkle_hash = 0ULL,
             .live_element_count = 0U,
@@ -826,7 +826,7 @@ EntityId EntityRegistry::registerContainerOrClockUnlocked(
         EntityKind container_kind,
         DM_DataType data_type,
         EntityId clock_entity_id,
-        AnchorState anchor_state,
+        ContainerOrigin origin,
         std::uint32_t initial_version,
         bool & out_catalog_changed) {
     assert(isContainerLevelEntityKind(container_kind));
@@ -846,10 +846,10 @@ EntityId EntityRegistry::registerContainerOrClockUnlocked(
                         clock_entity_id.isValid() ? clock_entity_id : existing_meta.clock_entity_id;
                 if (existing_meta.data_type != data_type ||
                     existing_meta.clock_entity_id != target_clock ||
-                    existing_meta.anchor_state != anchor_state) {
+                    existing_meta.origin != origin) {
                     existing_meta.data_type = data_type;
                     existing_meta.clock_entity_id = target_clock;
-                    existing_meta.anchor_state = anchor_state;
+                    existing_meta.origin = origin;
                     out_catalog_changed = true;
                 }
                 recordKeyHistoryUnlocked(key_id, existing_meta.container_id, is_clock);
@@ -870,7 +870,7 @@ EntityId EntityRegistry::registerContainerOrClockUnlocked(
                 .current_key_id = key_id,
                 .data_type = data_type,
                 .clock_entity_id = clock_entity_id,
-                .anchor_state = anchor_state,
+                .origin = origin,
                 .head_op_id = 0U,
                 .merkle_hash = 0ULL,
                 .live_element_count = 0U,
@@ -882,7 +882,7 @@ EntityId EntityRegistry::registerContainerOrClockUnlocked(
         ContainerMeta & promoted = m_containers[meta_idx];
         promoted.data_type = data_type;
         promoted.clock_entity_id = clock_entity_id;
-        promoted.anchor_state = anchor_state;
+        promoted.origin = origin;
         promoted.container_kind = container_kind;
     }
 
@@ -914,9 +914,9 @@ EntityId EntityRegistry::registerContainerOrClockUnlocked(
 EntityId EntityRegistry::registerContainer(std::string_view data_key,
                                            DM_DataType data_type,
                                            EntityId clock_entity_id,
-                                           AnchorState anchor_state,
                                            NotifyObservers notify,
-                                           std::uint32_t initial_version) {
+                                           std::uint32_t initial_version,
+                                           ContainerOrigin origin) {
     bool catalog_changed = false;
     EntityId id{0};
     {
@@ -927,7 +927,7 @@ EntityId EntityRegistry::registerContainer(std::string_view data_key,
                 EntityKind::ContainerEntity,
                 data_type,
                 clock_entity_id,
-                anchor_state,
+                origin,
                 initial_version,
                 catalog_changed);
     }
@@ -941,12 +941,12 @@ EntityId EntityRegistry::registerContainerWithGroupedElements(
         std::string_view data_key,
         DM_DataType data_type,
         EntityId clock_entity_id,
-        AnchorState anchor_state,
         std::uint32_t initial_version,
         EntityKind element_kind,
         std::span<TimeFrameIndex const> grouped_times,
         std::span<EntityId> out_element_ids,
-        NotifyObservers notify) {
+        NotifyObservers notify,
+        ContainerOrigin origin) {
     assert(grouped_times.size() == out_element_ids.size());
     assert(isDiscreteElementEntityKind(element_kind));
 
@@ -960,7 +960,7 @@ EntityId EntityRegistry::registerContainerWithGroupedElements(
                 EntityKind::ContainerEntity,
                 data_type,
                 clock_entity_id,
-                anchor_state,
+                origin,
                 initial_version,
                 catalog_changed);
         if (id.isValid() && id.id < m_slots.size() && m_slots[id.id].isAlive()) {
@@ -979,7 +979,7 @@ EntityId EntityRegistry::registerContainerWithGroupedElements(
 }
 
 EntityId EntityRegistry::registerTimeFrame(std::string_view time_key,
-                                           AnchorState anchor_state,
+                                           ContainerOrigin origin,
                                            NotifyObservers notify,
                                            std::uint32_t initial_version) {
     bool catalog_changed = false;
@@ -992,7 +992,7 @@ EntityId EntityRegistry::registerTimeFrame(std::string_view time_key,
                 EntityKind::TimeFrameEntity,
                 DM_DataType::Time,
                 EntityId{0},
-                anchor_state,
+                origin,
                 initial_version,
                 catalog_changed);
     }
@@ -1632,7 +1632,7 @@ void EntityRegistry::setContainerClock(EntityId container_id, EntityId clock_ent
     m_containers[slot.owner_or_meta_idx].clock_entity_id = clock_entity_id;
 }
 
-std::optional<AnchorState> EntityRegistry::anchorState(EntityId id) const {
+std::optional<ContainerOrigin> EntityRegistry::containerOrigin(EntityId id) const {
     std::scoped_lock const lock(m_mutex);
     recordLockAcquiredUnlocked();
 
@@ -1643,12 +1643,12 @@ std::optional<AnchorState> EntityRegistry::anchorState(EntityId id) const {
     if (meta_idx == 0U || meta_idx >= m_containers.size()) {
         return std::nullopt;
     }
-    return m_containers[meta_idx].anchor_state;
+    return m_containers[meta_idx].origin;
 }
 
-void EntityRegistry::setAnchorState(
+void EntityRegistry::setContainerOrigin(
         EntityId container_id,
-        AnchorState anchor_state,
+        ContainerOrigin origin,
         NotifyObservers notify) {
     bool catalog_changed = false;
     {
@@ -1659,8 +1659,8 @@ void EntityRegistry::setAnchorState(
             EntitySlot const & slot = m_slots[container_id.id];
             if (isContainerLevelEntityKind(slot.kind) && slot.isAlive()) {
                 ContainerMeta & meta = m_containers[slot.owner_or_meta_idx];
-                if (meta.anchor_state != anchor_state) {
-                    meta.anchor_state = anchor_state;
+                if (meta.origin != origin) {
+                    meta.origin = origin;
                     catalog_changed = true;
                 }
             }
@@ -1671,32 +1671,26 @@ void EntityRegistry::setAnchorState(
     }
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-HostedRegistrationResult EntityRegistry::tryRegisterFreshHostedContainer(
-        std::string_view data_key,
-        std::string_view time_key,
+FreshContainerBindResult EntityRegistry::tryRegisterFreshContainer(
+        FreshContainerBindRequest const & request,
         DM_DataType data_type,
-        AnchorState anchor_state,
         std::uint32_t initial_version,
         EntityId detached_preview_id,
         bool has_discrete_elements,
         EntityKind element_kind,
         std::span<TimeFrameIndex const> grouped_times,
         std::span<EntityId> out_element_ids,
-        bool (*is_clock_hosted)(void const *, EntityId) noexcept,
-        bool (*is_container_hosted)(void const *, EntityId) noexcept,
-        void const * host_ctx,
         NotifyObservers notify) {
     assert(grouped_times.size() == out_element_ids.size());
 
     bool catalog_changed = false;
-    HostedRegistrationResult result{};
+    FreshContainerBindResult result{};
     {
         std::scoped_lock const lock(m_mutex);
         recordLockAcquiredUnlocked();
 
-        // 1. Resolve and validate hosted TimeFrameEntity clock
-        auto const tk_id = findKeyIdUnlocked(time_key);
+        // 1. Resolve and validate resident TimeFrameEntity clock
+        auto const tk_id = findKeyIdUnlocked(request.time_key);
         if (!tk_id.has_value()) {
             return result;
         }
@@ -1707,22 +1701,23 @@ HostedRegistrationResult EntityRegistry::tryRegisterFreshHostedContainer(
         EntityId const clock_id = m_containers[clk_it->second].container_id;
         if (!clock_id.isValid() || clock_id.id >= m_slots.size() ||
             !m_slots[clock_id.id].isAlive() ||
-            (is_clock_hosted != nullptr && !is_clock_hosted(host_ctx, clock_id))) {
+            (request.is_clock_resident != nullptr &&
+             !request.is_clock_resident(request.host_ctx, clock_id))) {
             return result;
         }
         result.clock_id = clock_id;
 
-        // 2. Check whether data_key already maps to a live hosted ContainerEntity
-        if (!data_key.empty()) {
-            if (auto const dk_id = findKeyIdUnlocked(data_key); dk_id.has_value()) {
+        // 2. Check whether data_key already maps to a live resident ContainerEntity
+        if (!request.data_key.empty()) {
+            if (auto const dk_id = findKeyIdUnlocked(request.data_key); dk_id.has_value()) {
                 if (auto const c_it = m_data_key_to_meta.find(*dk_id);
                     c_it != m_data_key_to_meta.end()) {
                     EntityId const existing_cid = m_containers[c_it->second].container_id;
                     if (existing_cid.isValid() && existing_cid.id < m_slots.size() &&
                         m_slots[existing_cid.id].isAlive() &&
-                        is_container_hosted != nullptr &&
-                        is_container_hosted(host_ctx, existing_cid)) {
-                        result.outcome = HostedRegistrationOutcome::ExistingHostedKey;
+                        request.is_container_resident != nullptr &&
+                        request.is_container_resident(request.host_ctx, existing_cid)) {
+                        result.status = FreshContainerBindStatus::KeyAlreadyExists;
                         result.container_id = existing_cid;
                         result.synced_version = m_slots[existing_cid.id].edit_version;
                         return result;
@@ -1738,11 +1733,12 @@ HostedRegistrationResult EntityRegistry::tryRegisterFreshHostedContainer(
                 std::uint32_t const pmeta_idx = pslot.owner_or_meta_idx;
                 ContainerMeta & pmeta = m_containers[pmeta_idx];
                 if (pmeta.current_key_id == 0U) {
-                    DataKeyId const target_key_id = internKeyUnlocked(data_key);
+                    DataKeyId const target_key_id = internKeyUnlocked(request.data_key);
                     if (target_key_id == 0U || !m_data_key_to_meta.contains(target_key_id)) {
                         pmeta.current_key_id = target_key_id;
                         pmeta.data_type = data_type;
                         pmeta.clock_entity_id = clock_id;
+                        pmeta.origin = request.origin;
                         if (target_key_id != 0U) {
                             m_data_key_to_meta[target_key_id] = pmeta_idx;
                             recordKeyHistoryUnlocked(target_key_id, detached_preview_id, false);
@@ -1753,7 +1749,7 @@ HostedRegistrationResult EntityRegistry::tryRegisterFreshHostedContainer(
                                     pmeta_idx, element_kind, grouped_times, out_element_ids);
                         }
                         catalog_changed = true;
-                        result.outcome = HostedRegistrationOutcome::RegisteredFresh;
+                        result.status = FreshContainerBindStatus::RegisteredFresh;
                         result.container_id = detached_preview_id;
                         result.synced_version = m_slots[detached_preview_id.id].edit_version;
                     }
@@ -1762,25 +1758,25 @@ HostedRegistrationResult EntityRegistry::tryRegisterFreshHostedContainer(
         }
 
         // 4. Standard fresh container registration + single-lock batch element allocation
-        if (result.outcome != HostedRegistrationOutcome::RegisteredFresh) {
+        if (result.status != FreshContainerBindStatus::RegisteredFresh) {
             EntityId const cid = registerContainerOrClockUnlocked(
-                    data_key,
+                    request.data_key,
                     EntityKind::ContainerEntity,
                     data_type,
                     clock_id,
-                    anchor_state,
+                    request.origin,
                     initial_version,
                     catalog_changed);
             if (cid.isValid() && cid.id < m_slots.size() && m_slots[cid.id].isAlive()) {
                 m_slots[cid.id].edit_version = std::max(1U, initial_version);
                 std::uint32_t const meta_idx = m_slots[cid.id].owner_or_meta_idx;
                 m_containers[meta_idx].clock_entity_id = clock_id;
-                m_containers[meta_idx].anchor_state = anchor_state;
+                m_containers[meta_idx].origin = request.origin;
                 if (has_discrete_elements && !grouped_times.empty()) {
                     ensureIdsGroupedByTimeForMetaUnlocked(
                             meta_idx, element_kind, grouped_times, out_element_ids);
                 }
-                result.outcome = HostedRegistrationOutcome::RegisteredFresh;
+                result.status = FreshContainerBindStatus::RegisteredFresh;
                 result.container_id = cid;
                 result.synced_version = m_slots[cid.id].edit_version;
             }
@@ -1798,7 +1794,7 @@ RevisionApplyResult EntityRegistry::applyContainerRevision(
         EntityId container_id,
         DM_DataType expected_data_type,
         EntityId new_clock_id,
-        bool allow_destructive_in_memory_root_overwrite,
+        bool allow_destructive_manual_overwrite,
         bool has_discrete_elements,
         EntityKind element_kind,
         std::span<EntityId const> dropped_element_ids,
@@ -1823,25 +1819,23 @@ RevisionApplyResult EntityRegistry::applyContainerRevision(
     if (meta.data_type != expected_data_type) {
         result.status = RevisionApplyStatus::DataTypeMismatch;
         result.new_version = cslot_check.edit_version;
-        result.effective_anchor_state = meta.anchor_state;
+        result.effective_origin = meta.origin;
         return result;
     }
 
-    if (meta.anchor_state == AnchorState::InMemoryRoot &&
-        !allow_destructive_in_memory_root_overwrite) {
-        result.status = RevisionApplyStatus::ProtectedInMemoryRoot;
+    if (meta.origin == ContainerOrigin::ManualInMemory &&
+        !allow_destructive_manual_overwrite) {
+        result.status = RevisionApplyStatus::ProtectedManualOrigin;
         result.new_version = cslot_check.edit_version;
-        result.effective_anchor_state = meta.anchor_state;
+        result.effective_origin = meta.origin;
         return result;
     }
 
-    AnchorState effective_anchor = AnchorState::LiveInMemory;
-    if (meta.anchor_state == AnchorState::InMemoryRoot) {
-        effective_anchor = AnchorState::InMemoryRoot;
-    } else if (meta.anchor_state == AnchorState::PinnedByConsumer) {
-        effective_anchor = AnchorState::PinnedByConsumer;
-    }
-    meta.anchor_state = effective_anchor;
+    ContainerOrigin const effective_origin =
+            (meta.origin == ContainerOrigin::ManualInMemory)
+                    ? ContainerOrigin::ManualInMemory
+                    : ContainerOrigin::Derived;
+    meta.origin = effective_origin;
     if (new_clock_id.isValid()) {
         meta.clock_entity_id = new_clock_id;
     }
@@ -1933,7 +1927,7 @@ RevisionApplyResult EntityRegistry::applyContainerRevision(
     std::uint32_t const next_ver = ++m_slots[container_id.id].edit_version;
     result.status = RevisionApplyStatus::Applied;
     result.new_version = next_ver;
-    result.effective_anchor_state = effective_anchor;
+    result.effective_origin = effective_origin;
     return result;
 }
 
@@ -2152,9 +2146,9 @@ EntityId registerDetachedPreviewContainer(
             "",
             data_type,
             clock_entity_id,
-            AnchorState::LiveInMemory,
             NotifyObservers::No,
-            identity.edit_version);
+            identity.edit_version,
+            ContainerOrigin::Derived);
     bindContainerIdentityToRegistry(identity, registry, cid, /*owns_detached_preview_slot=*/true);
     return cid;
 }

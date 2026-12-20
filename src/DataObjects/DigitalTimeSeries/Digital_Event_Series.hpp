@@ -81,6 +81,8 @@
 #include <vector>
 
 class EntityRegistry;
+struct FreshContainerBindRequest;
+struct FreshContainerBindResult;
 
 
 /**
@@ -474,16 +476,14 @@ public:
                                std::uint32_t synced_version = 0U) noexcept;
 
     /**
-     * @brief Single-lock hosted registration probe + batch `EventEntity` assignment.
+     * @brief Single-lock fresh container registration probe + batch `EventEntity` assignment.
+     *
+     * @see FreshContainerBindRequest
+     * @see EntityRegistry::tryRegisterFreshContainer
      */
-    [[nodiscard]] HostedRegistrationResult tryBindAndRegisterHosted(
-            std::string_view data_key,
-            std::string_view time_key,
+    [[nodiscard]] FreshContainerBindResult tryBindFreshContainer(
             std::shared_ptr<EntityRegistry> const & registry,
-            AnchorState anchor_state,
-            bool (*is_clock_hosted)(void const *, EntityId) noexcept,
-            bool (*is_container_hosted)(void const *, EntityId) noexcept,
-            void const * host_ctx);
+            FreshContainerBindRequest const & request);
 
     /**
      * @brief Assign Mode 2 (`InPlaceRevision`) `EventEntity` IDs and bind to @p container_id.

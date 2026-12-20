@@ -707,7 +707,7 @@ TEST_CASE("Entity Track A [Step 2.1] - ContainerIdentity embedding, zero-registr
     }
 }
 
-TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadProvider, AnchorState, and Three Write Modes",
+TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadProvider, ContainerOrigin, and Three Write Modes",
           "[entity][oracle_v2][step2_2]") {
     using Neuralyzer::Entity::IdentityContract;
     using Neuralyzer::Entity::OracleV2::ContractTargetScope;
@@ -724,13 +724,13 @@ TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadPro
             TimeKey("cam_clk"),
             std::make_shared<TimeFrame>(cam_ticks),
             /*overwrite=*/false,
-            AnchorState::DiskBackedAnchor));
+            ContainerOrigin::LoadedFromFile));
     EntityId const cam_clock_id = dm.resolveTimeKey(TimeKey("cam_clk"));
     REQUIRE(cam_clock_id.isValid());
     CHECK(dm.hasTime(cam_clock_id));
     CHECK(dm.hasTime(TimeKey("cam_clk")));
     CHECK(dm.getTime(cam_clock_id) == dm.getTime(TimeKey("cam_clk")));
-    CHECK(reg->anchorState(cam_clock_id) == AnchorState::DiskBackedAnchor);
+    CHECK(reg->containerOrigin(cam_clock_id) == ContainerOrigin::LoadedFromFile);
 
     // Register a TimeEntity on cam_clk so clock rename also tests TimeEntity dynamic owner resolution
     EntityId const cam_te_5 = Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("cam_clk"), TimeFrameIndex{5});
@@ -751,12 +751,12 @@ TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadPro
                 TimeKey("cam_clk"),
                 ContainerWriteOptions{
                         .mode = ContainerWriteMode::NewContainer,
-                        .anchor_state = AnchorState::DiskBackedAnchor});
+                        .origin = ContainerOrigin::LoadedFromFile});
         REQUIRE(w1.ok());
         REQUIRE(w1.container_id == pts->containerId());
         CHECK(w1.version == pts->version());
         CHECK(w1.version == reg->editVersion(w1.container_id));
-        CHECK(reg->anchorState(w1.container_id) == AnchorState::DiskBackedAnchor);
+        CHECK(reg->containerOrigin(w1.container_id) == ContainerOrigin::LoadedFromFile);
 
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
         auto r_mint = verifyLiveContractTransition(
@@ -860,15 +860,15 @@ TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadPro
         CHECK_FALSE(dm.hasData(w1.container_id));
     }
 
-    SECTION("Mode 2 (InPlaceRevision), InMemoryRoot protection, BitmaskSurvivor1To1 drops, IPayloadProvider, and Mode 3") {
-        // 1. Unbacked InMemoryRoot container is protected from accidental destructive Mode 2 overwrite
+    SECTION("Mode 2 (InPlaceRevision), ManualInMemory protection, BitmaskSurvivor1To1 drops, IPayloadProvider, and Mode 3") {
+        // 1. Unbacked ManualInMemory container is protected from accidental destructive Mode 2 overwrite
         auto mem_analog = std::make_shared<AnalogTimeSeries>(
                 std::vector<float>{1.0f, 2.0f, 3.0f},
                 std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}});
         dm.setData("raw_mem_analog", mem_analog, TimeKey("cam_clk"));
         EntityId const mem_cid = mem_analog->containerId();
         REQUIRE(mem_cid.isValid());
-        CHECK(reg->anchorState(mem_cid) == AnchorState::InMemoryRoot);
+        CHECK(reg->containerOrigin(mem_cid) == ContainerOrigin::ManualInMemory);
 
         auto filtered_analog = std::make_shared<AnalogTimeSeries>(
                 std::vector<float>{0.5f, 1.5f, 2.5f},
@@ -877,11 +877,11 @@ TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadPro
                 mem_cid,
                 filtered_analog,
                 ContainerWriteOptions{.mode = ContainerWriteMode::InPlaceRevision});
-        CHECK(blocked_rev.status == ContainerWriteStatus::ProtectedInMemoryRoot);
+        CHECK(blocked_rev.status == ContainerWriteStatus::ProtectedManualOrigin);
         CHECK(dm.getData<AnalogTimeSeries>(mem_cid) == mem_analog);
         CHECK(mem_analog->version() == 1U);
 
-        // Explicit opt-in allows InMemoryRoot destructive revision and preserves historical v=1 in OverlayPayloadProvider
+        // Explicit opt-in allows ManualInMemory destructive revision and preserves historical v=1 in OverlayPayloadProvider
         OverlayPayloadProvider overlay(&dm);
         auto const v1_snapshot_payload = dm.getPayload(VersionedEntityId{.id = mem_cid, .version = 1U});
         REQUIRE(v1_snapshot_payload.has_value());
@@ -892,14 +892,14 @@ TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadPro
                 filtered_analog,
                 ContainerWriteOptions{
                         .mode = ContainerWriteMode::InPlaceRevision,
-                        .allow_destructive_in_memory_root_overwrite = true});
+                        .allow_destructive_manual_overwrite = true});
         REQUIRE(allowed_rev.ok());
         CHECK(allowed_rev.container_id == mem_cid);
         CHECK(allowed_rev.version == 2U);
         CHECK(filtered_analog->containerId() == mem_cid);
         CHECK(filtered_analog->version() == 2U);
-        // Gap 5: An opted-in destructive revision of an unbacked InMemoryRoot becomes the new InMemoryRoot
-        CHECK(reg->anchorState(mem_cid) == AnchorState::InMemoryRoot);
+        // Gap 5: An opted-in destructive revision of an unbacked ManualInMemory container remains ManualInMemory
+        CHECK(reg->containerOrigin(mem_cid) == ContainerOrigin::ManualInMemory);
 
         // DataManager IPayloadProvider checks exact version match
         CHECK_FALSE(dm.getPayload(VersionedEntityId{.id = mem_cid, .version = 1U}).has_value());
@@ -931,7 +931,7 @@ TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadPro
                 TimeKey("cam_clk"),
                 ContainerWriteOptions{
                         .mode = ContainerWriteMode::NewContainer,
-                        .anchor_state = AnchorState::DiskBackedAnchor});
+                        .origin = ContainerOrigin::LoadedFromFile});
         REQUIRE(w_lines.ok());
         EntityId const lines_cid = w_lines.container_id;
 
@@ -958,8 +958,8 @@ TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadPro
         REQUIRE(rev_1to1.ok());
         CHECK(rev_1to1.version == w_lines.version + 1U);
         CHECK(smoothed_lines->version() == rev_1to1.version);
-        // Revising a DiskBackedAnchor in place transitions its RAM state to LiveInMemory
-        CHECK(reg->anchorState(lines_cid) == AnchorState::LiveInMemory);
+        // Revising a LoadedFromFile container in place transitions its current origin to Derived
+        CHECK(reg->containerOrigin(lines_cid) == ContainerOrigin::Derived);
         IdentitySnapshot const s_lines_v2 = captureIdentitySnapshot(dm);
 
         ContractTargetScope rev1_scope =
@@ -1030,13 +1030,13 @@ TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadPro
                 TimeKey("cam_clk"),
                 ContainerWriteOptions{
                         .mode = ContainerWriteMode::WholesaleReplacement,
-                        .anchor_state = AnchorState::GeneratorAnchor});
+                        .origin = ContainerOrigin::Synthesized});
         REQUIRE(w_mode3.ok());
         CHECK(w_mode3.container_id != lines_cid);
         CHECK(w_mode3.version == replacement_lines->version());
         CHECK(w_mode3.version == reg->editVersion(w_mode3.container_id));
         CHECK_FALSE(reg->isAlive(lines_cid));
-        CHECK(reg->anchorState(w_mode3.container_id) == AnchorState::GeneratorAnchor);
+        CHECK(reg->containerOrigin(w_mode3.container_id) == ContainerOrigin::Synthesized);
 
         IdentitySnapshot const s_lines_mode3 = captureIdentitySnapshot(dm);
         auto r_mode3 = verifyLiveContractTransition(
@@ -1078,7 +1078,7 @@ TEST_CASE("Entity Track A [Step 2.2] - Randomized ShadowOracle v2 multi-step wri
                 TimeKey(current_aux_clock),
                 std::make_shared<TimeFrame>(aux_ticks),
                 /*overwrite=*/false,
-                AnchorState::DiskBackedAnchor));
+                ContainerOrigin::LoadedFromFile));
         EntityId const aux_clock_id = dm.resolveTimeKey(TimeKey(current_aux_clock));
         REQUIRE(aux_clock_id.isValid());
         (void) Neuralyzer::Entity::ensureTimeEntityIds(dm, TimeKey(current_aux_clock), TimeFrameIndex{0}, TimeFrameIndex{7});
@@ -1166,10 +1166,10 @@ TEST_CASE("Entity Track A [Step 2.2] - Randomized ShadowOracle v2 multi-step wri
                 DM_DataType::DigitalInterval,
                 DM_DataType::Analog,
                 DM_DataType::Tensor};
-        constexpr std::array<AnchorState, 3> kAnchors{
-                AnchorState::InMemoryRoot,
-                AnchorState::DiskBackedAnchor,
-                AnchorState::GeneratorAnchor};
+        constexpr std::array<ContainerOrigin, 3> kOrigins{
+                ContainerOrigin::ManualInMemory,
+                ContainerOrigin::LoadedFromFile,
+                ContainerOrigin::Synthesized};
 
         TombstoneLedger ledger;
         IdentitySnapshot s_before;
@@ -1203,7 +1203,7 @@ TEST_CASE("Entity Track A [Step 2.2] - Randomized ShadowOracle v2 multi-step wri
 
                 std::string const new_key = "c_" + std::to_string(++key_serial);
                 TimeKey const tk((rng() & 1U) != 0U ? current_aux_clock : std::string("time"));
-                AnchorState const anchor = kAnchors[rng() % kAnchors.size()];
+                ContainerOrigin const origin = kOrigins[rng() % kOrigins.size()];
 
                 ContainerWriteResult const res = dm.writeData(
                         new_key,
@@ -1211,7 +1211,7 @@ TEST_CASE("Entity Track A [Step 2.2] - Randomized ShadowOracle v2 multi-step wri
                         tk,
                         ContainerWriteOptions{
                                 .mode = ContainerWriteMode::NewContainer,
-                                .anchor_state = anchor});
+                                .origin = origin});
                 REQUIRE(res.ok());
                 live_cids.push_back(res.container_id);
 
@@ -1235,7 +1235,8 @@ TEST_CASE("Entity Track A [Step 2.2] - Randomized ShadowOracle v2 multi-step wri
                 EntityId const cid = live_cids[rng() % live_cids.size()];
                 std::string const key = reg->containerName(cid);
                 DM_DataType const dt = dm.getType(cid);
-                bool const was_in_mem_root = (reg->anchorState(cid) == AnchorState::InMemoryRoot);
+                bool const was_manual_origin =
+                        (reg->containerOrigin(cid) == ContainerOrigin::ManualInMemory);
 
                 DataTypeVariant next_payload;
                 if (dt == DM_DataType::Points) {
@@ -1271,22 +1272,22 @@ TEST_CASE("Entity Track A [Step 2.2] - Randomized ShadowOracle v2 multi-step wri
                     next_payload = make_random_container(dt, cur_n);
                 }
 
-                if (was_in_mem_root && (rng() & 1U) == 0U) {
-                    // Verify protection blocks unopted InMemoryRoot overwrite with zero side effects
+                if (was_manual_origin && (rng() & 1U) == 0U) {
+                    // Verify protection blocks unopted ManualInMemory overwrite with zero side effects
                     ContainerWriteResult const blocked = dm.reviseDataInPlace(
                             cid,
                             std::move(next_payload),
                             ContainerWriteOptions{.mode = ContainerWriteMode::InPlaceRevision});
-                    REQUIRE(blocked.status == ContainerWriteStatus::ProtectedInMemoryRoot);
+                    REQUIRE(blocked.status == ContainerWriteStatus::ProtectedManualOrigin);
                     contract = IdentityContract::IdentityInvariant;
-                    scope = ContractTargetScope::readOnly("ProtectedInMemoryRootNoOp");
+                    scope = ContractTargetScope::readOnly("ProtectedManualOriginNoOp");
                 } else {
                     ContainerWriteResult const ok_rev = dm.reviseDataInPlace(
                             cid,
                             std::move(next_payload),
                             ContainerWriteOptions{
                                     .mode = ContainerWriteMode::InPlaceRevision,
-                                    .allow_destructive_in_memory_root_overwrite = true});
+                                    .allow_destructive_manual_overwrite = true});
                     REQUIRE(ok_rev.ok());
                     contract = IdentityContract::InPlaceValueMutation;
                     scope = ContractTargetScope::forTarget(key, "reviseDataInPlace(1:1)");
@@ -1344,7 +1345,7 @@ TEST_CASE("Entity Track A [Step 2.2] - Randomized ShadowOracle v2 multi-step wri
                             ContainerWriteOptions{
                                     .mode = ContainerWriteMode::InPlaceRevision,
                                     .surviving_source_indices = survivors,
-                                    .allow_destructive_in_memory_root_overwrite = true});
+                                    .allow_destructive_manual_overwrite = true});
                     REQUIRE(rev.ok());
                     contract = IdentityContract::MonotonicTombstone;
                     scope = ContractTargetScope::forTarget(key, "reviseDataInPlace(survivors)");
@@ -1367,7 +1368,7 @@ TEST_CASE("Entity Track A [Step 2.2] - Randomized ShadowOracle v2 multi-step wri
                         tk,
                         ContainerWriteOptions{
                                 .mode = ContainerWriteMode::WholesaleReplacement,
-                                .anchor_state = kAnchors[rng() % kAnchors.size()]});
+                                .origin = kOrigins[rng() % kOrigins.size()]});
                 REQUIRE(rep_res.ok());
                 REQUIRE(rep_res.container_id != old_cid);
                 live_cids[slot_idx] = rep_res.container_id;
@@ -1453,12 +1454,12 @@ TEST_CASE("Entity Track A [Step 2.3] - Randomized ShadowOracle v2 identity comma
                 TimeKey("time"),
                 std::make_shared<TimeFrame>(fast_ticks),
                 /*overwrite=*/true,
-                AnchorState::DiskBackedAnchor));
+                ContainerOrigin::LoadedFromFile));
         REQUIRE(dm.setTime(
                 TimeKey("aux_clk_0"),
                 std::make_shared<TimeFrame>(slow_ticks),
                 /*overwrite=*/false,
-                AnchorState::DiskBackedAnchor));
+                ContainerOrigin::LoadedFromFile));
         EntityId const primary_clock_id = dm.resolveTimeKey(TimeKey("time"));
         EntityId const aux_clock_id = dm.resolveTimeKey(TimeKey("aux_clk_0"));
         REQUIRE(primary_clock_id.isValid());

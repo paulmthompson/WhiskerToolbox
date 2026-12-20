@@ -262,7 +262,7 @@ TEST_CASE("DeleteData tombstones container and elements and restores under fresh
                 TimeKey("cam_clk"),
                 ContainerWriteOptions{
                         .mode = ContainerWriteMode::NewContainer,
-                        .anchor_state = AnchorState::DiskBackedAnchor});
+                        .origin = ContainerOrigin::LoadedFromFile});
         REQUIRE(w.ok());
         old_cid = w.container_id;
         for (auto const e: lines->elementsView()) {
@@ -280,13 +280,14 @@ TEST_CASE("DeleteData tombstones container and elements and restores under fresh
     }
     requireWorkspaceInvariants(*dm);
 
-    // Undo restores payload, clock, and DiskBackedAnchor under brand-new non-resurrected EntityIds
+    // Undo restores payload, clock, and ContainerOrigin under brand-new non-resurrected EntityIds
     REQUIRE(del_cmd.undo(ctx).success);
     EntityId const restored_cid = dm->resolveDataKey("disk_lines");
     REQUIRE(restored_cid.isValid());
     CHECK(restored_cid != old_cid);
     CHECK(dm->getTimeKey(restored_cid) == TimeKey("cam_clk"));
-    CHECK(dm->getEntityRegistry()->anchorState(restored_cid) == AnchorState::DiskBackedAnchor);
+    CHECK(dm->getEntityRegistry()->containerOrigin(restored_cid) ==
+          ContainerOrigin::LoadedFromFile);
 
     auto const restored_lines = dm->getData<LineData>(restored_cid);
     REQUIRE(restored_lines != nullptr);

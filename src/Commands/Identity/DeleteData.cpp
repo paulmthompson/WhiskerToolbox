@@ -51,7 +51,8 @@ CommandResult DeleteData::execute(CommandContext const & ctx) {
 
     EntityId const clock_id = ctx.data_manager->getClockId(cid);
     TimeKey const tk = ctx.data_manager->getTimeKey(cid);
-    AnchorState const anchor = reg->anchorState(cid).value_or(AnchorState::InMemoryRoot);
+    ContainerOrigin const origin =
+            reg->containerOrigin(cid).value_or(ContainerOrigin::ManualInMemory);
 
     CommandGuard const guard;
     if (!ctx.data_manager->deleteData(cid)) {
@@ -62,7 +63,7 @@ CommandResult DeleteData::execute(CommandContext const & ctx) {
     _saved_variant = std::move(variant_opt);
     _saved_clock_id = clock_id;
     _saved_time_key = tk;
-    _saved_anchor_state = anchor;
+    _saved_origin = origin;
     _executed = true;
     return CommandResult::ok({_params.data_key});
 }
@@ -100,7 +101,7 @@ CommandResult DeleteData::undo(CommandContext const & ctx) {
             restore_tk,
             ContainerWriteOptions{
                     .mode = ContainerWriteMode::NewContainer,
-                    .anchor_state = _saved_anchor_state});
+                    .origin = _saved_origin});
     if (!res.ok()) {
         return CommandResult::error(
                 "Cannot undo DeleteData for '" + _params.data_key +

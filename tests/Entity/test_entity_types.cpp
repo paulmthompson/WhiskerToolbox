@@ -69,6 +69,18 @@ consteval bool verifyEntityKindStringRoundTrip() {
 }
 static_assert(verifyEntityKindStringRoundTrip());
 
+consteval bool verifyContainerOriginStringRoundTrip() {
+    for (ContainerOrigin const origin: kAllContainerOrigins) {
+        auto const parsed = containerOriginFromString(containerOriginToString(origin));
+        if (!parsed.has_value() || *parsed != origin) {
+            return false;
+        }
+    }
+    return !containerOriginFromString("").has_value() &&
+           !containerOriginFromString("UnknownContainerOrigin").has_value();
+}
+static_assert(verifyContainerOriginStringRoundTrip());
+
 TEST_CASE("EntityTypes - EntityKind enum values and helpers", "[entitytypes][enum]") {
     REQUIRE(static_cast<std::uint8_t>(EntityKind::PointEntity) == 0);
     REQUIRE(static_cast<std::uint8_t>(EntityKind::LineEntity) == 1);
@@ -92,6 +104,15 @@ TEST_CASE("EntityTypes - EntityKind enum values and helpers", "[entitytypes][enu
         REQUIRE(entityKindFromString(entityKindToString(kind)) == kind);
     }
     REQUIRE_FALSE(entityKindFromString("UnknownEntityKind").has_value());
+
+    REQUIRE(containerOriginToString(ContainerOrigin::ManualInMemory) == "ManualInMemory");
+    REQUIRE(containerOriginToString(ContainerOrigin::LoadedFromFile) == "LoadedFromFile");
+    REQUIRE(containerOriginToString(ContainerOrigin::Synthesized) == "Synthesized");
+    REQUIRE(containerOriginToString(ContainerOrigin::Derived) == "Derived");
+    for (ContainerOrigin const origin: kAllContainerOrigins) {
+        REQUIRE(containerOriginFromString(containerOriginToString(origin)) == origin);
+    }
+    REQUIRE_FALSE(containerOriginFromString("UnknownContainerOrigin").has_value());
 }
 
 TEST_CASE("EntityTypes - EntityId strong type, ordering, and hashing", "[entitytypes][entityid]") {

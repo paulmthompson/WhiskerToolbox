@@ -7,6 +7,7 @@ add_library(Entity STATIC
     # Core types
     EntityId.hpp
     ContainerIdentity.hpp
+    ContainerRegistration.hpp
     EntityTypes.hpp
     EntityRegistry.hpp
     EntityRegistry.cpp

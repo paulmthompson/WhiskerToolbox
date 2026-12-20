@@ -130,7 +130,7 @@ CommandResult SynthesizeData::execute(CommandContext const & ctx) {
             time_key,
             ContainerWriteOptions{
                     .mode = ContainerWriteMode::WholesaleReplacement,
-                    .anchor_state = AnchorState::GeneratorAnchor}));
+                    .origin = ContainerOrigin::Synthesized}));
 
     return CommandResult::ok({_params.output_key});
 }

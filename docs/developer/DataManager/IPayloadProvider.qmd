@@ -6,7 +6,7 @@ title: "EntityId-Primary DataManager, IPayloadProvider & Container Write Modes"
 
 `src/DataManager/IPayloadProvider.hpp` and `src/DataManager/DataManager.hpp` decouple container naming and provenance identity from materialized payload residency:
 
-- **`EntityRegistry`** is the single source of truth for container and clock identity (`ContainerEntity`, `TimeFrameEntity`), user-facing string names (`containerName`, `findContainerByKey`, `findTimeFrameByKey`, `renameContainer`), historical key collisions (`historicalContainersForKey`), temporal clock links (`ContainerMeta::clock_entity_id`), and root reproducibility anchors (`AnchorState`).
+- **`EntityRegistry`** is the single source of truth for container and clock identity (`ContainerEntity`, `TimeFrameEntity`), user-facing string names (`containerName`, `findContainerByKey`, `findTimeFrameByKey`, `renameContainer`), historical key collisions (`historicalContainersForKey`), temporal clock links (`ContainerMeta::clock_entity_id`), and provenance origin (`ContainerOrigin`).
 - **`DataManager`** stores live materialized payloads and clocks exclusively by integer `EntityId` (`_data_by_id` and `_times_by_id` — zero duplicate string keys stored in `DataManager`), while delegating string-key resolution to `EntityRegistry` so renaming a container or clock in `EntityRegistry` updates every `DataManager` lookup in $O(1)$ with zero drift.
 - **`IPayloadProvider`** exposes a minimal read-only interface (`getPayload(VersionedEntityId)`, `getLatestPayload(EntityId)`, `getClock(EntityId)`, `getClock(VersionedEntityId)`, `entityRegistry()`, `resolveEntityClockTicks(EntityId)`) implemented by both `DataManager` and lightweight thread-local `OverlayPayloadProvider` instances.
 
@@ -24,18 +24,18 @@ title: "EntityId-Primary DataManager, IPayloadProvider & Container Write Modes"
   - Wraps an optional read-only base `IPayloadProvider const *` (such as `DataManager`) with a thread-local `std::unordered_map<VersionedEntityId, DataTypeVariant>` and `std::unordered_map<EntityId, std::shared_ptr<TimeFrame>>`.
   - Can hold multiple historical or Monte Carlo-perturbed revisions (`(C, v=1)` and `(C, v=2)`) simultaneously while falling back to the base provider for unperturbed upstream inputs and clocks.
 
-## `AnchorState` & Reproducibility Guardrails
+## `ContainerOrigin` & Reproducibility Guardrails
 
-Each `ContainerMeta` entry in `EntityRegistry` tracks an `AnchorState` (`src/Entity/EntityTypes.hpp`):
+Each `ContainerMeta` entry in `EntityRegistry` tracks a `ContainerOrigin` (`src/Entity/EntityTypes.hpp`) assigned by the creating command or `DataManager` (individual `DataObject` implementations never manage or inspect `ContainerOrigin`, payload residency is tracked directly by `DataManager`, and consumer checkpoints use `std::shared_ptr` ownership):
 
-| `AnchorState` | Meaning | Typical Origin |
+| `ContainerOrigin` | Meaning | Assigned By |
 | :--- | :--- | :--- |
-| `InMemoryRoot` | Created directly in RAM with no upstream file, generator seed, or DAG recipe | Interactive painting, Python/test `setData`, unbacked `writeData` |
-| `DiskBackedAnchor` | Reproducible by reloading a recorded file source | `LoadData` command, `DataManager` JSON configuration loaders |
-| `GeneratorAnchor` | Reproducible from deterministic `DataSynthesizer` parameters | `SynthesizeData` command |
-| `LiveInMemory` | Derived or revised in-memory payload | Mode 2 in-place revision of an anchored container |
-| `PinnedByConsumer` | Materialized intermediate pinned by an active widget consumer | Interactive slider/plot caching |
-| `EvictedEphemeral` | Payload evicted from RAM while `ContainerMeta` provenance remains in `EntityRegistry` | Transient pipeline intermediates |
+| `ManualInMemory` | Created directly in RAM with no upstream file, generator, or DAG recipe | Interactive painting, Python/test `setData`, unbacked `writeData` |
+| `LoadedFromFile` | Reproducible by reloading a recorded file source | `LoadData` command, `DataManager` JSON configuration loaders |
+| `Synthesized` | Reproducible from deterministic `DataSynthesizer` parameters | `SynthesizeData` command |
+| `Derived` | Computed from upstream inputs via a transform or `TensorDesign` recipe | `TransformsV2`, `TensorDesign`, or in-place revision of a reproducible container |
+
+Single-lock fresh container registration between `DataManager::writeData()`, discrete `DataObject::tryBindFreshContainer()`, and `EntityRegistry::tryRegisterFreshContainer()` uses the internal `FreshContainerBindRequest` / `FreshContainerBindResult` handshake in `src/Entity/ContainerRegistration.hpp`.
 
 ## Three Explicit Container Write Modes
 
@@ -45,7 +45,7 @@ Each `ContainerMeta` entry in `EntityRegistry` tracks an `AnchorState` (`src/Ent
    - Requires an unpopulated `key` (returns `ContainerWriteStatus::KeyAlreadyExists` without mutating existing state on collision).
    - Registers a fresh `ContainerEntity(v=1)` (or promotes a pre-bound `bindDetachedPreview` container in place without reallocating its `ContainerEntity` slot) and bulk-assigns contiguous element `EntityId`s under **1 `EntityRegistry` mutex lock**.
 2. **Mode 2 — `ContainerWriteMode::InPlaceRevision`:**
-   - Refuses destructive overwrite of an unbacked `AnchorState::InMemoryRoot` container (`ContainerWriteStatus::ProtectedInMemoryRoot`) unless `options.allow_destructive_in_memory_root_overwrite == true` (when explicitly opted in, the new revision remains `AnchorState::InMemoryRoot`; revising a `DiskBackedAnchor` or `GeneratorAnchor` transitions its RAM state to `LiveInMemory`).
+   - Refuses destructive overwrite of an unbacked `ContainerOrigin::ManualInMemory` container (`ContainerWriteStatus::ProtectedManualOrigin`) unless `options.allow_destructive_manual_overwrite == true` (when explicitly opted in, the new revision remains `ContainerOrigin::ManualInMemory`; revising a `LoadedFromFile` or `Synthesized` container transitions its current revision origin to `ContainerOrigin::Derived`).
    - Preserves the target `ContainerEntity` ID, increments `version()` (`v -> v + 1`), and carries forward surviving discrete element `EntityId`s (preserving `EntityGroupManager` weak-handle memberships while tombstoning only dropped elements in `EntityRegistry`):
      - **1:1 `Affine1To1` / `(time, local_index)` carry-forward** when `surviving_source_indices` is omitted;
      - **Filtered `BitmaskSurvivor1To1` carry-forward** when `surviving_source_indices` specifies strictly increasing surviving source indices `[0, N_old)`, rebinding shifted sibling `(time, local_index)` tuples conflict-free in two passes inside `EntityRegistry::applyContainerRevision`.

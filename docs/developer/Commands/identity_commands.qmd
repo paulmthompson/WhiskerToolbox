@@ -50,7 +50,7 @@ struct RenameDataParams {
 
 ### `RenameTimeFrame`
 
-Updates a hosted `TimeFrameEntity` clock's active alias in `EntityRegistry` in $O(1)$. Because hosted containers store `clock_entity_id` (`EntityId`) and `TimeEntity` slots point to the `TimeFrameEntity`'s `ContainerMeta`, every associated container's `DataManager::getTimeKey(...)` and `EntityDescriptor::data_key` reflects the new clock name immediately in $O(1)$.
+Updates a hosted `TimeFrameEntity` clock's active alias in `EntityRegistry` in $O(1)$. Because hosted containers store `clock_entity_id` (`EntityId`) and `TimeEntity` slots point to the `TimeFrameEntity`'s `ContainerMeta`, every associated container's `DataManager::getTimeKey(...)` and `EntityRegistry::containerName(...)` / `owner_key_id` reflects the new clock name immediately in $O(1)$.
 
 ```cpp
 struct RenameTimeFrameParams {
@@ -72,7 +72,7 @@ struct SetTimeFrameParams {
 
 ### `DeleteData`
 
-Deletes a hosted container from `DataManager` (`DataManager::deleteData(EntityId)`), batch-tombstoning its `ContainerEntity` and all owned discrete elements in `EntityRegistry` while retaining the `DataTypeVariant` `shared_ptr`, `TimeFrameEntity` clock ID, and `AnchorState` inside the command object.
+Deletes a hosted container from `DataManager` (`DataManager::deleteData(EntityId)`), batch-tombstoning its `ContainerEntity` and all owned discrete elements in `EntityRegistry` while retaining the `DataTypeVariant` `shared_ptr`, `TimeFrameEntity` clock ID, and `ContainerOrigin` inside the command object.
 
 To obey `TombstoneLedger` non-resurrection (`Law A1`), `undo()` restores the retained payload via `DataManager::writeData(..., ContainerWriteMode::NewContainer)`, minting a fresh `ContainerEntity` and overwriting `_entity_ids` in place with fresh contiguous `EntityId`s (zero payload deep-copy, zero resurrected `EntityId`s).
 

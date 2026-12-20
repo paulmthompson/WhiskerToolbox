@@ -38,7 +38,7 @@ private:
     std::optional<DataTypeVariant> _saved_variant;
     EntityId _saved_clock_id{0};
     TimeKey _saved_time_key{""};
-    AnchorState _saved_anchor_state{AnchorState::InMemoryRoot};
+    ContainerOrigin _saved_origin{ContainerOrigin::ManualInMemory};
     bool _executed{false};
 };
 

@@ -8,6 +8,7 @@
  * - GroupId: Opaque identifier for user-defined or statistical groups of entities
  * - ConditionFactorId: Opaque identifier for mutually exclusive experimental Condition Factors
  * - VersionedEntityId: Pair of EntityId and 32-bit edit_version for provenance DAG edges
+ * - ContainerOrigin: Provenance category recording how a container/clock entered the session
  * - EntityKind: Classification of entity types (elements, TimeEntity, ContainerEntity, TimeFrameEntity)
  */
 #ifndef ENTITYTYPES_HPP
@@ -128,36 +129,68 @@ struct std::hash<VersionedEntityId> {
 };
 
 /**
- * @brief Materialization / lifecycle state of a ContainerEntity or TimeFrameEntity in EntityRegistry.
+ * @brief Provenance category recording how a `ContainerEntity` or `TimeFrameEntity` entered
+ *        the session and whether its contents can be regenerated from an upstream recipe.
+ *
+ * Lifecycle responsibility: Assigned by the creating subsystem (`commands::LoadData`,
+ * `commands::SynthesizeData`, `TransformsV2` / `TensorDesign`, or direct `DataManager::setData` /
+ * `DataManager::writeData`) and stored in `EntityRegistry` catalog metadata (`ContainerMeta::origin`).
+ * Individual `DataObject` classes only manage their own buffer backing (e.g. `Vector` vs.
+ * `MemoryMapped`) and never inspect or mutate `ContainerOrigin`.
+ *
+ * Payload residency (whether a `std::shared_ptr<DataObject>` is currently loaded in RAM) is
+ * tracked separately by `DataManager`, and consumer retention is managed via `std::shared_ptr`
+ * ownership rather than overloading `ContainerOrigin`.
+ *
+ * @see EntityRegistry::containerOrigin
+ * @see EntityRegistry::setContainerOrigin
+ * @see DataManager::writeData
+ * @see DataManager::reviseDataInPlace
  */
-enum class AnchorState : std::uint8_t {
-    LiveInMemory = 0,    ///< Materialized derived container (or live detached DataObject)
-    PinnedByConsumer = 1,///< Retained in memory as an active consumer checkpoint
-    DiskBackedAnchor = 2,///< Root container backed by a reproducible file on disk
-    GeneratorAnchor = 3, ///< Root container synthesized deterministically from parameters
-    EvictedEphemeral = 4,///< Unloaded intermediate container whose provenance recipe remains in DAG
-    InMemoryRoot = 5     ///< Root container created purely in RAM with no disk/generator recipe
+enum class ContainerOrigin : std::uint8_t {
+    ManualInMemory = 0,///< Created directly in RAM (painted masks, Python, raw setData) with no upstream recipe; protected from accidental in-place overwrite
+    LoadedFromFile = 1,///< Loaded from disk (`LoadData` / JSON config); reproducible from file path and loader parameters
+    Synthesized = 2,   ///< Generated deterministically via `DataSynthesizer`; reproducible from generator name and parameters
+    Derived = 3        ///< Computed from upstream inputs via a transform or `TensorDesign` recipe in the provenance DAG
 };
 
 /**
- * @brief Convert an AnchorState enumerator to its canonical string name.
+ * @brief Convert a `ContainerOrigin` enumerator to its canonical string name.
  */
-[[nodiscard]] constexpr std::string_view anchorStateToString(AnchorState state) noexcept {
-    switch (state) {
-        case AnchorState::LiveInMemory:
-            return "LiveInMemory";
-        case AnchorState::PinnedByConsumer:
-            return "PinnedByConsumer";
-        case AnchorState::DiskBackedAnchor:
-            return "DiskBackedAnchor";
-        case AnchorState::GeneratorAnchor:
-            return "GeneratorAnchor";
-        case AnchorState::EvictedEphemeral:
-            return "EvictedEphemeral";
-        case AnchorState::InMemoryRoot:
-            return "InMemoryRoot";
+[[nodiscard]] constexpr std::string_view containerOriginToString(ContainerOrigin origin) noexcept {
+    switch (origin) {
+        case ContainerOrigin::ManualInMemory:
+            return "ManualInMemory";
+        case ContainerOrigin::LoadedFromFile:
+            return "LoadedFromFile";
+        case ContainerOrigin::Synthesized:
+            return "Synthesized";
+        case ContainerOrigin::Derived:
+            return "Derived";
     }
-    return "UnknownAnchorState";
+    return "UnknownContainerOrigin";
+}
+
+/**
+ * @brief Canonical array of all `ContainerOrigin` enumerators.
+ */
+inline constexpr std::array<ContainerOrigin, 4> kAllContainerOrigins{
+        ContainerOrigin::ManualInMemory,
+        ContainerOrigin::LoadedFromFile,
+        ContainerOrigin::Synthesized,
+        ContainerOrigin::Derived};
+
+/**
+ * @brief Parse a canonical `ContainerOrigin` string name back into a `ContainerOrigin` enumerator.
+ */
+[[nodiscard]] constexpr std::optional<ContainerOrigin> containerOriginFromString(
+        std::string_view str) noexcept {
+    for (ContainerOrigin const origin: kAllContainerOrigins) {
+        if (containerOriginToString(origin) == str) {
+            return origin;
+        }
+    }
+    return std::nullopt;
 }
 
 /**
@@ -266,24 +299,5 @@ inline constexpr std::array<EntityKind, 8> kAllEntityKinds{
     }
     return false;
 }
-
-/**
- * @brief Outcome of a single-lock hosted container registration probe in `EntityRegistry`.
- */
-enum class HostedRegistrationOutcome : std::uint8_t {
-    RegisteredFresh = 0, ///< Registered new (or promoted pre-registered/preview) container in 1 lock
-    ClockNotFound = 1,   ///< `time_key` did not resolve to a hosted `TimeFrameEntity`
-    ExistingHostedKey = 2///< `data_key` already maps to a live hosted `ContainerEntity` (Mode 2/3 path)
-};
-
-/**
- * @brief Result returned by `EntityRegistry::tryRegisterFreshHostedContainer()`.
- */
-struct HostedRegistrationResult {
-    HostedRegistrationOutcome outcome{HostedRegistrationOutcome::ClockNotFound};
-    EntityId clock_id{0};
-    EntityId container_id{0};
-    std::uint32_t synced_version{0};
-};
 
 #endif// ENTITYTYPES_HPP
