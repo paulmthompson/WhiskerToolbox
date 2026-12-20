@@ -1,0 +1,65 @@
+---
+title: "Diagnostics Library"
+---
+
+## Overview
+
+`Diagnostics` (`WhiskerToolbox::Diagnostics`, `src/Diagnostics/`) is a Qt-free static library
+for pre-analytical specimen quality-control (QC) checks, propagated measurement uncertainty,
+and pipeline parameter sensitivity auditing (see
+[Experimental Gotchas & Design-Matrix Diagnostics](../architecture/experimental_gotchas_and_uncertainty.qmd)
+and the [Uncertainty & Diagnostics Roadmap](../architecture/uncertainty_and_diagnostics_roadmap.md)).
+
+It sits cleanly **above** declarative libraries such as [ParameterSchema](../ParameterSchema/index.qmd)
+so foundational reflection and data-model headers remain purely declarative and free of
+sampling or sensitivity-analysis policies.
+
+## Source Location
+
+```
+src/Diagnostics/
+├── CMakeLists.txt
+└── Sampling/
+    ├── SobolSequence.hpp          — Pure [0, 1)^D quasi-Monte Carlo Sobol sequence generator
+    ├── SobolSequence.cpp          — Joe & Kuo (2008) GF(2) direction tables + digital-shift scrambling
+    ├── ParameterPerturbation.hpp  — ParameterSchema-driven knob discovery & ±x% perturbation policy
+    └── ParameterPerturbation.cpp  — Strategy-agnostic unit-hypercube and Sobol JSON perturbation
+```
+
+## Components
+
+### `SobolSequence` (`Diagnostics/Sampling/SobolSequence.hpp`)
+
+Pure numerical low-discrepancy generator producing points in the unit hypercube $[0, 1)^D$
+with zero knowledge of schemas or JSON:
+
+- `sobolCoordinate(sample_index, dimension, scramble_seed)` evaluates coordinate `dimension`
+  of point `sample_index` using Joe & Kuo primitive polynomials over $\mathrm{GF}(2)$ for
+  dimensions `0..16` (falling back to irrational Weyl/Kronecker quasi-random coordinates for
+  `dimension >= 17`) with optional SplitMix64 digital-shift XOR scrambling.
+- `fillSobolPoint(sample_index, out_coords, scramble_seed)` populates a `std::span<double>`
+  in a single pass.
+- Power-of-two prefixes ($K = 16 \to 32 \to 64$) progressively refine existing points without
+  clumping or discarding prior pipeline evaluations.
+
+### `ParameterPerturbation` (`Diagnostics/Sampling/ParameterPerturbation.hpp`)
+
+Consumes declarative `ParameterSchema` metadata to perturb tunable researcher degrees of
+freedom around a baseline JSON object (supporting Gotcha 9 pipeline sensitivity sweeps in
+`Step D3.2`):
+
+- **`discoverPerturbableKnobs(schema, baseline_json, window)`**: Recursively walks top-level
+  fields, `nested_schema` structs, active `variant_alternatives` branches (matched via
+  `variant_discriminator`), and numeric `std::vector` elements, while strictly excluding
+  `is_physical_constant`, `is_bound`, `is_hidden`, `path_field_kind != PathFieldKind::None`,
+  `semantic != SchemaFieldSemantic::PlainValue`, and `allowed_values` / enum fields.
+- **`applyUnitHypercubePerturbation(schema, baseline_json, unit_coords, window)`**: Maps any
+  strategy-supplied unit vector $u \in [0, 1]^D$ (Sobol, Morris one-at-a-time steps, Latin
+  Hypercube, or uniform PRNG) onto clamped `[min_value, max_value]` values while preserving
+  exact integer JSON tokens for `"int"` schema fields.
+- **`generateSobolPerturbations(schema, baseline_json, options)`**: Convenience driver combining
+  `fillSobolPoint` with `ParameterPerturbation`.
+
+## Tests
+
+- `tests/Diagnostics/ParameterPerturbation.test.cpp` (`test_diagnostics`)

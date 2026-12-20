@@ -868,11 +868,4 @@ SynthesizedParamDraw SchemaParamSynthesizer::synthesizeContractFuzz(
     return draw;
 }
 
-std::vector<std::string> SchemaParamSynthesizer::synthesizeSobolHypercube(
-        ParameterSchema const & schema,
-        std::string const & baseline_json,
-        parameter_schema::SobolPerturbationOptions const & options) {
-    return parameter_schema::generateSobolPerturbations(schema, baseline_json, options);
-}
-
 }// namespace Neuralyzer::TestStochastic
