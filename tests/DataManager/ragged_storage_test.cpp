@@ -5,15 +5,25 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/points.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Points/Point_Data.hpp"
 #include "RaggedTimeSeries/RaggedStorage.hpp"
 #include "RaggedTimeSeries/RaggedTimeSeries.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
+#include <atomic>
 #include <cstddef>
+#include <cstdint>
+#include <latch>
 #include <ranges>
+#include <thread>
 #include <unordered_set>
+#include <vector>
 
 TEST_CASE("OwningRaggedStorage basic operations", "[RaggedStorage]") {
     OwningRaggedStorage<Point2D<float>> storage;
@@ -76,8 +86,8 @@ TEST_CASE("OwningRaggedStorage basic operations", "[RaggedStorage]") {
 
         auto idx = storage.findByEntityId(EntityId{101});
         REQUIRE(idx.has_value());
-        CHECK(*idx == 1);
-        CHECK(storage.getData(*idx).x == 3.0f);
+        CHECK(idx.value() == 1);
+        CHECK(storage.getData(idx.value()).x == 3.0f);
 
         CHECK_FALSE(storage.findByEntityId(EntityId{999}).has_value());
     }
@@ -96,8 +106,8 @@ TEST_CASE("OwningRaggedStorage basic operations", "[RaggedStorage]") {
         auto idx2 = storage.findByEntityId(EntityId{102});
         REQUIRE(idx0.has_value());
         REQUIRE(idx2.has_value());
-        CHECK(storage.getData(*idx0).x == 1.0f);
-        CHECK(storage.getData(*idx2).x == 5.0f);
+        CHECK(storage.getData(idx0.value()).x == 1.0f);
+        CHECK(storage.getData(idx2.value()).x == 5.0f);
     }
 
     SECTION("Remove last and sole entries without out-of-bounds range checks") {
@@ -168,8 +178,8 @@ TEST_CASE("ViewRaggedStorage basic operations", "[RaggedStorage]") {
         auto idx3 = view.findByEntityId(EntityId{103});
         REQUIRE(idx0.has_value());
         REQUIRE(idx3.has_value());
-        CHECK(view.getData(*idx0).x == 1.0f);
-        CHECK(view.getData(*idx3).x == 7.0f);
+        CHECK(view.getData(idx0.value()).x == 1.0f);
+        CHECK(view.getData(idx3.value()).x == 7.0f);
     }
 
     SECTION("Filter by time range") {
@@ -214,7 +224,7 @@ TEST_CASE("RaggedStorageVariant operations", "[RaggedStorage]") {
 
         auto idx = variant.findByEntityId(EntityId{100});
         REQUIRE(idx.has_value());
-        CHECK(*idx == 0);
+        CHECK(idx.value() == 0);
     }
 
     SECTION("View variant operations") {
@@ -292,8 +302,8 @@ TEST_CASE("RaggedStorage with Mask2D", "[RaggedStorage]") {
         auto idx3 = view.findByEntityId(EntityId{3});
         REQUIRE(idx1.has_value());
         REQUIRE(idx3.has_value());
-        CHECK(view.getData(*idx1).points()[0].x == 1);
-        CHECK(view.getData(*idx3).points()[0].x == 3);
+        CHECK(view.getData(idx1.value()).points()[0].x == 1);
+        CHECK(view.getData(idx3.value()).points()[0].x == 3);
     }
 }
 
@@ -420,7 +430,7 @@ TEST_CASE("RaggedStorageWrapper - Basic operations with owning storage", "[Ragge
     SECTION("EntityId lookup") {
         auto idx = wrapper.findByEntityId(EntityId{101});
         REQUIRE(idx.has_value());
-        CHECK(*idx == 1);
+        CHECK(idx.value() == 1);
 
         CHECK_FALSE(wrapper.findByEntityId(EntityId{999}).has_value());
     }
@@ -599,8 +609,8 @@ TEST_CASE("LazyRaggedStorage basic operations", "[RaggedStorage][lazy]") {
     SECTION("EntityId lookup") {
         auto idx = lazy_storage.findByEntityId(EntityId{102});
         REQUIRE(idx.has_value());
-        CHECK(*idx == 2);
-        CHECK(lazy_storage.getData(*idx).x == 10.0f);
+        CHECK(idx.value() == 2);
+        CHECK(lazy_storage.getData(idx.value()).x == 10.0f);
 
         CHECK_FALSE(lazy_storage.findByEntityId(EntityId{999}).has_value());
     }
@@ -654,7 +664,7 @@ TEST_CASE("LazyRaggedStorage through wrapper", "[RaggedStorage][lazy][wrapper]")
 
         auto idx = wrapper.findByEntityId(EntityId{102});
         REQUIRE(idx.has_value());
-        CHECK(*idx == 2);
+        CHECK(idx.value() == 2);
     }
 
     SECTION("Cache through wrapper is invalid") {
@@ -768,8 +778,8 @@ TEST_CASE("RaggedTimeSeries::createFromView basic usage", "[RaggedTimeSeries][la
 
         auto data = lazy_series->getDataByEntityId(EntityId{102});
         REQUIRE(data.has_value());
-        CHECK(data->get().x == 10.0f);// 5.0 * 2
-        CHECK(data->get().y == 12.0f);// 6.0 * 2
+        CHECK(data.value().get().x == 10.0f);// 5.0 * 2
+        CHECK(data.value().get().y == 12.0f);// 6.0 * 2
 
         // Non-existent EntityId
         CHECK_FALSE(lazy_series->getDataByEntityId(EntityId{999}).has_value());
@@ -814,8 +824,8 @@ TEST_CASE("RaggedTimeSeries::materialize converts to owning", "[RaggedTimeSeries
 
             REQUIRE(lazy_data.has_value());
             REQUIRE(mat_data.has_value());
-            CHECK(lazy_data->get().x == mat_data->get().x);
-            CHECK(lazy_data->get().y == mat_data->get().y);
+            CHECK(lazy_data.value().get().x == mat_data.value().get().x);
+            CHECK(lazy_data.value().get().y == mat_data.value().get().y);
         }
     }
 
@@ -928,4 +938,197 @@ TEST_CASE("RaggedTimeSeries transform round-trip", "[RaggedTimeSeries][lazy]") {
         CHECK(mat_cache.isValid());
         CHECK(mat_cache.cache_size == 4);
     }
+}
+
+// =============================================================================
+// Step 3.2a: LazyEntityIdIndex Tiers, Out-of-Order Incremental Removals, & findTimeByEntityId
+// =============================================================================
+
+TEST_CASE("OwningRaggedStorage LazyEntityIdIndex Tier 0/1/2 transitions and incremental removals",
+          "[RaggedStorage][EntityId][LazyEntityIdIndex]") {
+    OwningRaggedStorage<Point2D<float>> storage;
+
+    SECTION("Tier 0 unbound sentinel appends and clearEntityIdsInPlace build zero flat buckets") {
+        CHECK(storage.entityIndexTier() == EntityIdIndexTier::UnboundOrEmpty);
+        for (std::int64_t t = 0; t < 32; ++t) {
+            storage.append(TimeFrameIndex{t}, Point2D<float>{static_cast<float>(t), 1.0f}, EntityId{0});
+        }
+        CHECK(storage.entityIndexTier() == EntityIdIndexTier::UnboundOrEmpty);
+        CHECK_FALSE(storage.isEntityIndexFlatTableReady());
+        CHECK_FALSE(storage.findByEntityId(EntityId{0}).has_value());
+        CHECK_FALSE(storage.findByEntityId(EntityId{1}).has_value());
+
+        storage.rebuildEntityIdsInPlace([](std::size_t idx, TimeFrameIndex, int) {
+            return EntityId{500U + idx};
+        });
+        CHECK(storage.entityIndexTier() == EntityIdIndexTier::ContiguousBase);
+        CHECK(storage.contiguousBaseEntityId() == EntityId{500U});
+        CHECK_FALSE(storage.isEntityIndexFlatTableReady());
+        CHECK(storage.findByEntityId(EntityId{517U}) == 17U);
+
+        storage.clearEntityIdsInPlace();
+        CHECK(storage.entityIndexTier() == EntityIdIndexTier::UnboundOrEmpty);
+        CHECK_FALSE(storage.findByEntityId(EntityId{517U}).has_value());
+    }
+
+    SECTION("Tier 1 preserved across sequential appends, head/tail removeByEntityId, and head/tail removeAtTime") {
+        // Frame 10: IDs 100, 101; Frame 20: IDs 102, 103; Frame 30: IDs 104, 105
+        storage.append(TimeFrameIndex{10}, Point2D<float>{0.0f, 0.0f}, EntityId{100});
+        storage.append(TimeFrameIndex{10}, Point2D<float>{1.0f, 0.0f}, EntityId{101});
+        storage.append(TimeFrameIndex{20}, Point2D<float>{2.0f, 0.0f}, EntityId{102});
+        storage.append(TimeFrameIndex{20}, Point2D<float>{3.0f, 0.0f}, EntityId{103});
+        storage.append(TimeFrameIndex{30}, Point2D<float>{4.0f, 0.0f}, EntityId{104});
+        storage.append(TimeFrameIndex{30}, Point2D<float>{5.0f, 0.0f}, EntityId{105});
+
+        REQUIRE(storage.entityIndexTier() == EntityIdIndexTier::ContiguousBase);
+        REQUIRE(storage.contiguousBaseEntityId() == EntityId{100});
+        CHECK_FALSE(storage.isEntityIndexFlatTableReady());
+
+        // Erase head element (ID 100 at index 0) -> shifts contiguous base to 101
+        REQUIRE(storage.removeByEntityId(EntityId{100}));
+        CHECK(storage.entityIndexTier() == EntityIdIndexTier::ContiguousBase);
+        CHECK(storage.contiguousBaseEntityId() == EntityId{101});
+        CHECK(storage.getTimeRange(TimeFrameIndex{10}) == std::pair<std::size_t, std::size_t>{0U, 1U});
+        CHECK(storage.getTimeRange(TimeFrameIndex{20}) == std::pair<std::size_t, std::size_t>{1U, 3U});
+        CHECK(storage.getTimeRange(TimeFrameIndex{30}) == std::pair<std::size_t, std::size_t>{3U, 5U});
+
+        // Erase remaining head frame (TimeFrameIndex{10}, ID 101) via removeAtTime -> shifts base to 102
+        REQUIRE(storage.removeAtTime(TimeFrameIndex{10}) == 1U);
+        CHECK(storage.entityIndexTier() == EntityIdIndexTier::ContiguousBase);
+        CHECK(storage.contiguousBaseEntityId() == EntityId{102});
+        CHECK(storage.getTimeRange(TimeFrameIndex{10}) == std::pair<std::size_t, std::size_t>{0U, 0U});
+        CHECK(storage.getTimeRange(TimeFrameIndex{20}) == std::pair<std::size_t, std::size_t>{0U, 2U});
+        CHECK(storage.getTimeRange(TimeFrameIndex{30}) == std::pair<std::size_t, std::size_t>{2U, 4U});
+
+        // Erase tail frame (TimeFrameIndex{30}, IDs 104, 105) via removeAtTime -> stays Tier 1 with base 102
+        REQUIRE(storage.removeAtTime(TimeFrameIndex{30}) == 2U);
+        CHECK(storage.entityIndexTier() == EntityIdIndexTier::ContiguousBase);
+        CHECK(storage.contiguousBaseEntityId() == EntityId{102});
+        CHECK_FALSE(storage.isEntityIndexFlatTableReady());
+        CHECK(storage.findByEntityId(EntityId{102}) == 0U);
+        CHECK(storage.findByEntityId(EntityId{103}) == 1U);
+        CHECK_FALSE(storage.findByEntityId(EntityId{104}).has_value());
+    }
+
+    SECTION("Out-of-order block offsets remain coherent across middle insert, removeByEntityId, removeAtTime, and removeByEntityIds") {
+        // Append t=50 first (offset 0), then t=10 (offset 1), then t=30 (offset 2), then revisit t=50 (inserted at offset 1!)
+        storage.append(TimeFrameIndex{50}, Point2D<float>{50.0f, 1.0f}, EntityId{10});
+        storage.append(TimeFrameIndex{10}, Point2D<float>{10.0f, 1.0f}, EntityId{20});
+        storage.append(TimeFrameIndex{30}, Point2D<float>{30.0f, 1.0f}, EntityId{30});
+        storage.append(TimeFrameIndex{50}, Point2D<float>{50.0f, 2.0f}, EntityId{40});
+        storage.append(TimeFrameIndex{10}, Point2D<float>{10.0f, 2.0f}, EntityId{50});
+
+        // Layout in _times is now: [50 (id=10), 50 (id=40), 10 (id=20), 10 (id=50), 30 (id=30)]
+        // Notice t=50 sits at [0, 2) BEFORE t=10 at [2, 4) and t=30 at [4, 5), even though 50 > 30 > 10!
+        CHECK(storage.entityIndexTier() == EntityIdIndexTier::LazyFlatHash);
+        CHECK_FALSE(storage.isEntityIndexFlatTableReady());
+
+        CHECK(storage.getTimeRange(TimeFrameIndex{50}) == std::pair<std::size_t, std::size_t>{0U, 2U});
+        CHECK(storage.getTimeRange(TimeFrameIndex{10}) == std::pair<std::size_t, std::size_t>{2U, 4U});
+        CHECK(storage.getTimeRange(TimeFrameIndex{30}) == std::pair<std::size_t, std::size_t>{4U, 5U});
+
+        // Remove one element of t=50 (id=10 at offset 0): blocks at higher offsets (t=10 and t=30) must shift left by 1!
+        REQUIRE(storage.removeByEntityId(EntityId{10}));
+        CHECK_FALSE(storage.findByEntityId(EntityId{10}).has_value());
+        CHECK(storage.getTimeRange(TimeFrameIndex{50}) == std::pair<std::size_t, std::size_t>{0U, 1U});
+        CHECK(storage.getTimeRange(TimeFrameIndex{10}) == std::pair<std::size_t, std::size_t>{1U, 3U});
+        CHECK(storage.getTimeRange(TimeFrameIndex{30}) == std::pair<std::size_t, std::size_t>{3U, 4U});
+        CHECK(storage.findByEntityId(EntityId{40}) == 0U);
+        CHECK(storage.findByEntityId(EntityId{20}) == 1U);
+        CHECK(storage.findByEntityId(EntityId{50}) == 2U);
+        CHECK(storage.findByEntityId(EntityId{30}) == 3U);
+
+        // Remove entire frame t=50 (which sits at offset [0, 1)) via removeAtTime: t=10 and t=30 must shift left by 1!
+        REQUIRE(storage.removeAtTime(TimeFrameIndex{50}) == 1U);
+        CHECK(storage.getTimeCount() == 2U);
+        CHECK_FALSE(storage.findByEntityId(EntityId{40}).has_value());
+        CHECK(storage.getTimeRange(TimeFrameIndex{10}) == std::pair<std::size_t, std::size_t>{0U, 2U});
+        CHECK(storage.getTimeRange(TimeFrameIndex{30}) == std::pair<std::size_t, std::size_t>{2U, 3U});
+        CHECK(storage.findByEntityId(EntityId{20}) == 0U);
+        CHECK(storage.findByEntityId(EntityId{50}) == 1U);
+        CHECK(storage.findByEntityId(EntityId{30}) == 2U);
+
+        // Bulk remove id=20 and id=30 via removeByEntityIds -> leaves sole survivor id=50 (promotes back to Tier 1!)
+        std::unordered_set<EntityId> const to_remove{EntityId{20}, EntityId{30}};
+        REQUIRE(storage.removeByEntityIds(to_remove) == 2U);
+        CHECK(storage.size() == 1U);
+        CHECK(storage.entityIndexTier() == EntityIdIndexTier::ContiguousBase);
+        CHECK(storage.findByEntityId(EntityId{50}) == 0U);
+        CHECK(storage.getTime(0U) == TimeFrameIndex{10});
+    }
+}
+
+TEST_CASE("OwningRaggedStorage concurrent const findByEntityId in Tier 2 is thread-safe",
+          "[RaggedStorage][EntityId][concurrency]") {
+    constexpr std::size_t kCount = 1024U;
+    constexpr std::size_t kThreads = 8U;
+
+    OwningRaggedStorage<Point2D<float>> storage;
+    for (std::size_t i = 0; i < kCount; ++i) {
+        // Non-contiguous IDs force Tier 2 lazy flat-hash construction on first const lookup
+        storage.append(
+                TimeFrameIndex{static_cast<std::int64_t>(i / 2U)},
+                Point2D<float>{static_cast<float>(i), 0.0f},
+                EntityId{1000U + i * 5U});
+    }
+    REQUIRE(storage.entityIndexTier() == EntityIdIndexTier::LazyFlatHash);
+    REQUIRE_FALSE(storage.isEntityIndexFlatTableReady());
+
+    OwningRaggedStorage<Point2D<float>> const & const_storage = storage;
+    std::latch gate(static_cast<std::ptrdiff_t>(kThreads));
+    std::atomic<std::size_t> failures{0U};
+
+    std::vector<std::thread> threads;
+    threads.reserve(kThreads);
+    for (std::size_t t = 0; t < kThreads; ++t) {
+        threads.emplace_back([&, t]() {
+            gate.arrive_and_wait();
+            for (std::size_t i = t; i < kCount; i += 3U) {
+                if (const_storage.findByEntityId(EntityId{1000U + i * 5U}) != i) {
+                    failures.fetch_add(1U, std::memory_order_relaxed);
+                }
+            }
+            if (const_storage.findByEntityId(EntityId{0}).has_value() ||
+                const_storage.findByEntityId(EntityId{9999999U}).has_value()) {
+                failures.fetch_add(1U, std::memory_order_relaxed);
+            }
+        });
+    }
+    for (auto & th: threads) {
+        th.join();
+    }
+
+    CHECK(failures.load() == 0U);
+    CHECK(const_storage.isEntityIndexFlatTableReady());
+}
+
+TEST_CASE("RaggedTimeSeries::findTimeByEntityId resolves live elements across PointData, LineData, and MaskData",
+          "[RaggedTimeSeries][EntityId]") {
+    EntityRegistry registry;
+
+    PointData pts;
+    pts.setIdentityContext("pts", &registry);
+    EntityId const p0 = pts.addAtTime(TimeFrameIndex{12}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+    EntityId const p1 = pts.addAtTime(TimeFrameIndex{45}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+    CHECK(pts.findTimeByEntityId(p0) == TimeFrameIndex{12});
+    CHECK(pts.findTimeByEntityId(p1) == TimeFrameIndex{45});
+    CHECK_FALSE(pts.findTimeByEntityId(EntityId{0}).has_value());
+    REQUIRE(pts.clearByEntityId(p0, NotifyObservers::No));
+    CHECK_FALSE(pts.findTimeByEntityId(p0).has_value());
+    CHECK(pts.findTimeByEntityId(p1) == TimeFrameIndex{45});
+
+    LineData lines;
+    lines.setIdentityContext("lines", &registry);
+    EntityId const l0 = lines.addAtTime(
+            TimeFrameIndex{77},
+            Line2D{std::vector<float>{0.0f, 1.0f}, std::vector<float>{0.0f, 1.0f}},
+            NotifyObservers::No);
+    CHECK(lines.findTimeByEntityId(l0) == TimeFrameIndex{77});
+
+    MaskData masks;
+    masks.setIdentityContext("masks", &registry);
+    Mask2D m;
+    m.push_back({4U, 5U});
+    EntityId const m0 = masks.addAtTime(TimeFrameIndex{99}, std::move(m), NotifyObservers::No);
+    CHECK(masks.findTimeByEntityId(m0) == TimeFrameIndex{99});
 }

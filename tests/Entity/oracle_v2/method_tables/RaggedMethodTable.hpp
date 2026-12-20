@@ -91,15 +91,20 @@ struct RaggedMethodCatalog {
         if (!live_ids.empty()) {
             EntityId const live_id =
                     live_ids[TestStochastic::randomIndex(rng, live_ids.size())];
+            auto const by_get_time = primary.getTimeByEntityId(live_id);
+            auto const by_find_time = primary.findTimeByEntityId(live_id);
             if (!primary.getDataByEntityId(live_id).has_value() ||
-                !primary.getTimeByEntityId(live_id).has_value()) {
+                !by_get_time.has_value() ||
+                by_find_time != by_get_time) {
                 throw std::logic_error("RaggedTimeSeries failed reverse lookup for live EntityId");
             }
             query_ids.push_back(live_id);
         }
         EntityId const missing_id{session.current_snapshot.max_allocated_entity_id.id + 5ULL};
-        if (primary.getDataByEntityId(missing_id).has_value()) {
-            throw std::logic_error("RaggedTimeSeries returned value for unallocated EntityId");
+        if (primary.getDataByEntityId(missing_id).has_value() ||
+            primary.findTimeByEntityId(missing_id).has_value() ||
+            primary.findTimeByEntityId(EntityId{0}).has_value()) {
+            throw std::logic_error("RaggedTimeSeries returned value for unallocated or sentinel EntityId");
         }
         query_ids.push_back(missing_id);
 

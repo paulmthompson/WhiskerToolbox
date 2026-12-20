@@ -7,6 +7,7 @@
 #define RAGGED_STORAGE_HPP
 
 #include "Entity/EntityTypes.hpp"
+#include "Entity/LazyEntityIdIndex.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
 #include <algorithm>
@@ -229,6 +230,10 @@ public:
 
 protected:
     ~RaggedStorageBase() = default;
+
+private:
+    RaggedStorageBase() = default;
+    friend Derived;
 };
 
 // =============================================================================
@@ -244,8 +249,8 @@ protected:
  * - _entity_ids[i] - EntityId for entry i
  * 
  * Maintains acceleration structures:
- * - _entity_to_index: O(1) EntityId lookup
- * - _time_ranges: O(log n) time range lookup
+ * - _entity_index: Three-tier O(1) EntityId lookup (Tier 0 unbound, Tier 1 contiguous base, Tier 2 lazy flat hash)
+ * - _time_ranges: O(log T) flat sorted time-range lookup
  * 
  * @tparam TData The data type stored (e.g., Mask2D, Line2D, Point2D<float>)
  */
@@ -295,7 +300,7 @@ public:
         _times.clear();
         _data.clear();
         _entity_ids.clear();
-        _entity_to_index.clear();
+        _entity_index.resetEmpty();
         _time_ranges.clear();
     }
 
@@ -304,28 +309,42 @@ public:
      * @param entity_id The EntityId to remove
      * @return true if found and removed, false otherwise
      * 
-     * @note This is O(n) due to vector erasure. For bulk removal, 
-     * consider collecting indices and using removeByIndices().
+     * @note O(n) due to vector erasure; updates LazyEntityIdIndex in O(1) and _time_ranges incrementally in O(T).
      */
     bool removeByEntityId(EntityId entity_id) {
-        if (entity_id == EntityId(0)) {
-            return false;
-        }
-        auto it = _entity_to_index.find(entity_id);
-        if (it == _entity_to_index.end()) {
+        auto const idx_opt = _entity_index.find(entity_id, _entity_ids);
+        if (!idx_opt.has_value()) {
             return false;
         }
 
-        size_t const idx = it->second;
+        size_t const idx = *idx_opt;
         assert(idx < _times.size() && _entity_ids[idx] == entity_id);
+        TimeFrameIndex const time = _times[idx];
 
-        // Erase from arrays
-        _times.erase(_times.begin() + static_cast<std::ptrdiff_t>(idx));
-        _data.erase(_data.begin() + static_cast<std::ptrdiff_t>(idx));
-        _entity_ids.erase(_entity_ids.begin() + static_cast<std::ptrdiff_t>(idx));
+        auto const range_it = _lowerBoundTimeRange(time);
+        assert(range_it != _time_ranges.end() && range_it->first == time);
+        _assertValidRange(time, range_it->second);
+        assert(idx >= range_it->second.first && idx < range_it->second.second);
 
-        // Rebuild acceleration structures (indices shifted)
-        _rebuildAccelerationStructures();
+        auto const erase_pos = static_cast<std::ptrdiff_t>(idx);
+        _times.erase(_times.begin() + erase_pos);
+        _data.erase(_data.begin() + erase_pos);
+        _entity_ids.erase(_entity_ids.begin() + erase_pos);
+
+        _entity_index.onEraseAt(idx, _entity_ids);
+
+        if (range_it->second.second - range_it->second.first == 1U) {
+            _time_ranges.erase(range_it);
+        } else {
+            --range_it->second.second;
+        }
+        for (auto & [entry_time, range]: _time_ranges) {
+            (void) entry_time;
+            if (range.first > idx) {
+                --range.first;
+                --range.second;
+            }
+        }
 
         return true;
     }
@@ -367,7 +386,8 @@ public:
         _times.erase(_times.begin() + erase_from, _times.end());
         _data.erase(_data.begin() + erase_from, _data.end());
         _entity_ids.erase(_entity_ids.begin() + erase_from, _entity_ids.end());
-        _rebuildAccelerationStructures();
+        _rebuildTimeRangesOnly();
+        _entity_index.rebuildMetadataFromSpan(_entity_ids);
         return removed;
     }
 
@@ -376,7 +396,7 @@ public:
      * @param time The TimeFrameIndex to remove all entries for
      * @return Number of entries removed
      * 
-     * @note More efficient than calling removeByEntityId multiple times
+     * @note Erases the contiguous frame slice once and updates _time_ranges in O(T) and LazyEntityIdIndex in O(1).
      */
     size_t removeAtTime(TimeFrameIndex time) {
         auto const it = _lowerBoundTimeRange(time);
@@ -385,7 +405,7 @@ public:
         }
 
         _assertValidRange(time, it->second);
-        auto [start, end] = it->second;
+        auto const [start, end] = it->second;
         size_t const count = end - start;
 
         // Erase the range from all vectors
@@ -396,8 +416,15 @@ public:
         _entity_ids.erase(_entity_ids.begin() + static_cast<std::ptrdiff_t>(start),
                           _entity_ids.begin() + static_cast<std::ptrdiff_t>(end));
 
-        // Rebuild acceleration structures
-        _rebuildAccelerationStructures();
+        _time_ranges.erase(it);
+        for (auto & [entry_time, range]: _time_ranges) {
+            (void) entry_time;
+            if (range.first >= end) {
+                range.first -= count;
+                range.second -= count;
+            }
+        }
+        _entity_index.onEraseRange(start, count, _entity_ids);
 
         return count;
     }
@@ -413,15 +440,9 @@ public:
     [[nodiscard]] EntityId getEntityIdImpl(size_t idx) const { return _entity_ids[idx]; }
 
     [[nodiscard]] std::optional<size_t> findByEntityIdImpl(EntityId id) const {
-        if (id == EntityId(0)) {
-            return std::nullopt;
-        }
-        auto it = _entity_to_index.find(id);
-        if (it == _entity_to_index.end()) {
-            return std::nullopt;
-        }
-        assert(it->second < _times.size() && _entity_ids[it->second] == id);
-        return it->second;
+        auto const idx = _entity_index.find(id, _entity_ids);
+        assert(!idx.has_value() || (*idx < _times.size() && _entity_ids[*idx] == id));
+        return idx;
     }
 
     [[nodiscard]] std::pair<size_t, size_t> getTimeRangeImpl(TimeFrameIndex time) const {
@@ -484,8 +505,6 @@ public:
     template<typename IdGenerator>
     void rebuildEntityIdsInPlace(IdGenerator && gen) {
         assert(_times.size() == _entity_ids.size());
-        _entity_to_index.clear();
-        _entity_to_index.reserve(_entity_ids.size());
 
         int local_index = 0;
         for (size_t i = 0; i < _times.size(); ++i) {
@@ -495,16 +514,13 @@ public:
             } else {
                 local_index = 0;
             }
-            EntityId const eid = gen(i, time, local_index);
-            _entity_ids[i] = eid;
-            if (eid != EntityId(0)) {
-                _entity_to_index[eid] = i;
-            }
+            _entity_ids[i] = gen(i, time, local_index);
         }
+        _entity_index.rebuildMetadataFromSpan(_entity_ids);
     }
 
     /**
-     * @brief Populate `_entity_ids` in a single batch callback and rebuild `_entity_to_index` once.
+     * @brief Populate `_entity_ids` in a single batch callback and refresh `LazyEntityIdIndex` metadata once.
      *
      * @tparam BatchPopulator Callable taking `(std::span<TimeFrameIndex const> times, std::span<EntityId> out_ids)`
      */
@@ -512,11 +528,11 @@ public:
     void rebuildEntityIdsBatch(BatchPopulator && populate_batch) {
         assert(_times.size() == _entity_ids.size());
         populate_batch(std::span<TimeFrameIndex const>{_times}, std::span<EntityId>{_entity_ids});
-        _rebuildEntityToIndexOnly();
+        _entity_index.rebuildMetadataFromSpan(_entity_ids);
     }
 
     /**
-     * @brief Conditionally populate `_entity_ids` in place; only rebuilds `_entity_to_index` when @p populate_batch returns true.
+     * @brief Conditionally populate `_entity_ids` in place; only refreshes `LazyEntityIdIndex` metadata when @p populate_batch returns true.
      */
     template<typename ConditionalBatchPopulator>
     [[nodiscard]] bool tryRebuildEntityIdsBatch(ConditionalBatchPopulator && populate_batch) {
@@ -525,22 +541,36 @@ public:
                             std::span<EntityId>{_entity_ids})) {
             return false;
         }
-        _rebuildEntityToIndexOnly();
+        _entity_index.rebuildMetadataFromSpan(_entity_ids);
         return true;
     }
 
     void setEntityIdsInPlace(std::span<EntityId const> new_ids) {
         assert(new_ids.size() == _entity_ids.size());
         std::ranges::copy(new_ids, _entity_ids.begin());
-        _rebuildEntityToIndexOnly();
+        _entity_index.rebuildMetadataFromSpan(_entity_ids);
     }
 
     /**
      * @brief Reset all EntityIds to EntityId(0) in place without copying data or rebuilding _time_ranges.
      */
     void clearEntityIdsInPlace() {
-        std::fill(_entity_ids.begin(), _entity_ids.end(), EntityId(0));
-        _entity_to_index.clear();
+        std::ranges::fill(_entity_ids, EntityId(0));
+        _entity_index.resetEmpty();
+    }
+
+    // ========== EntityId Index Diagnostics ==========
+
+    [[nodiscard]] EntityIdIndexTier entityIndexTier() const noexcept {
+        return _entity_index.tier();
+    }
+
+    [[nodiscard]] std::optional<EntityId> contiguousBaseEntityId() const noexcept {
+        return _entity_index.contiguousBaseId();
+    }
+
+    [[nodiscard]] bool isEntityIndexFlatTableReady() const noexcept {
+        return _entity_index.isFlatTableReady();
     }
 
     /**
@@ -551,16 +581,6 @@ public:
     }
 
 private:
-    void _rebuildEntityToIndexOnly() {
-        _entity_to_index.clear();
-        _entity_to_index.reserve(_entity_ids.size());
-        for (size_t i = 0; i < _entity_ids.size(); ++i) {
-            EntityId const eid = _entity_ids[i];
-            if (eid != EntityId(0)) {
-                _entity_to_index[eid] = i;
-            }
-        }
-    }
     void _assertValidRange([[maybe_unused]] TimeFrameIndex time,
                            [[maybe_unused]] std::pair<size_t, size_t> range) const {
         assert(range.first < range.second);
@@ -595,9 +615,7 @@ private:
             _times.push_back(time);
             _data.push_back(std::move(data));
             _entity_ids.push_back(entity_id);
-            if (entity_id != EntityId(0)) {
-                _entity_to_index[entity_id] = insert_idx;
-            }
+            _entity_index.onAppendBack(entity_id, _entity_ids.size());
             _time_ranges.emplace_back(time, std::pair<size_t, size_t>{insert_idx, insert_idx + 1});
             assert(_times[insert_idx] == time);
             assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
@@ -610,9 +628,7 @@ private:
             _times.push_back(time);
             _data.push_back(std::move(data));
             _entity_ids.push_back(entity_id);
-            if (entity_id != EntityId(0)) {
-                _entity_to_index[entity_id] = insert_idx;
-            }
+            _entity_index.onAppendBack(entity_id, _entity_ids.size());
             _time_ranges.back().second.second = insert_idx + 1;
             assert(_times[insert_idx] == time);
             assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
@@ -626,9 +642,7 @@ private:
             _times.push_back(time);
             _data.push_back(std::move(data));
             _entity_ids.push_back(entity_id);
-            if (entity_id != EntityId(0)) {
-                _entity_to_index[entity_id] = insert_idx;
-            }
+            _entity_index.onAppendBack(entity_id, _entity_ids.size());
             _time_ranges.emplace(it, time, std::pair<size_t, size_t>{insert_idx, insert_idx + 1});
             assert(_times[insert_idx] == time);
         } else {
@@ -638,9 +652,7 @@ private:
                 _times.push_back(time);
                 _data.push_back(std::move(data));
                 _entity_ids.push_back(entity_id);
-                if (entity_id != EntityId(0)) {
-                    _entity_to_index[entity_id] = insert_idx;
-                }
+                _entity_index.onAppendBack(entity_id, _entity_ids.size());
                 it->second.second = insert_idx + 1;
                 assert(_times[insert_idx] == time);
             } else {
@@ -651,14 +663,7 @@ private:
                 auto const entity_it = _entity_ids.begin() + static_cast<std::ptrdiff_t>(insert_idx);
                 _entity_ids.insert(entity_it, entity_id);
 
-                for (auto & [eid, idx]: _entity_to_index) {
-                    if (idx >= insert_idx) {
-                        ++idx;
-                    }
-                }
-                if (entity_id != EntityId(0)) {
-                    _entity_to_index[entity_id] = insert_idx;
-                }
+                _entity_index.onInsertAt(insert_idx, entity_id, _entity_ids.size());
 
                 for (auto & [unused_time, range]: _time_ranges) {
                     (void) unused_time;
@@ -676,35 +681,17 @@ private:
         assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
     }
 
-    void _rebuildAccelerationStructures() {
+    void _rebuildTimeRangesOnly() {
         assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
-
-        _entity_to_index.clear();
         _time_ranges.clear();
-
-        bool entity_map_reserved = false;
-        auto index_entity = [this, &entity_map_reserved](size_t idx) {
-            EntityId const eid = _entity_ids[idx];
-            if (eid != EntityId(0)) {
-                if (!entity_map_reserved) {
-                    if (_entity_to_index.bucket_count() < _times.size()) {
-                        _entity_to_index.reserve(_times.size());
-                    }
-                    entity_map_reserved = true;
-                }
-                _entity_to_index[eid] = idx;
-            }
-        };
 
         bool is_sorted = true;
         size_t i = 0;
         while (i < _times.size()) {
             TimeFrameIndex const time = _times[i];
             size_t const start = i;
-            index_entity(i);
             ++i;
             while (i < _times.size() && _times[i] == time) {
-                index_entity(i);
                 ++i;
             }
             if (!_time_ranges.empty() && time <= _time_ranges.back().first) {
@@ -733,7 +720,7 @@ private:
     std::vector<TimeFrameIndex> _times;
     std::vector<TData> _data;
     std::vector<EntityId> _entity_ids;
-    std::unordered_map<EntityId, size_t> _entity_to_index;
+    LazyEntityIdIndex _entity_index;
     std::vector<RaggedTimeRangeEntry> _time_ranges;
 };
 
@@ -967,7 +954,7 @@ public:
         }
 
         // Sort for cache-friendly access
-        std::sort(_indices.begin(), _indices.end());
+        std::ranges::sort(_indices);
         _rebuildLocalEntityIndex();
     }
 
@@ -1509,23 +1496,23 @@ private:
         virtual ~StorageConcept() = default;
 
         // Size & bounds
-        virtual size_t size() const = 0;
+        [[nodiscard]] virtual size_t size() const = 0;
 
         // Element access (const)
-        virtual TimeFrameIndex getTime(size_t idx) const = 0;
-        virtual TData const & getData(size_t idx) const = 0;
-        virtual EntityId getEntityId(size_t idx) const = 0;
+        [[nodiscard]] virtual TimeFrameIndex getTime(size_t idx) const = 0;
+        [[nodiscard]] virtual TData const & getData(size_t idx) const = 0;
+        [[nodiscard]] virtual EntityId getEntityId(size_t idx) const = 0;
 
         // Lookups
-        virtual std::optional<size_t> findByEntityId(EntityId id) const = 0;
-        virtual std::pair<size_t, size_t> getTimeRange(TimeFrameIndex time) const = 0;
-        virtual size_t getTimeCount() const = 0;
+        [[nodiscard]] virtual std::optional<size_t> findByEntityId(EntityId id) const = 0;
+        [[nodiscard]] virtual std::pair<size_t, size_t> getTimeRange(TimeFrameIndex time) const = 0;
+        [[nodiscard]] virtual size_t getTimeCount() const = 0;
 
         // Type identification
-        virtual RaggedStorageType getStorageType() const = 0;
+        [[nodiscard]] virtual RaggedStorageType getStorageType() const = 0;
 
         // Cache optimization
-        virtual RaggedStorageCache<TData> tryGetCache() const = 0;
+        [[nodiscard]] virtual RaggedStorageCache<TData> tryGetCache() const = 0;
 
         // Mutation operations (may throw for read-only storage types)
         virtual void append(TimeFrameIndex time, TData && data, EntityId entity_id) = 0;
@@ -1535,8 +1522,8 @@ private:
         virtual bool removeByEntityId(EntityId entity_id) = 0;
         virtual size_t removeByEntityIds(std::unordered_set<EntityId> const & entity_ids) = 0;
         virtual size_t removeAtTime(TimeFrameIndex time) = 0;
-        virtual TData & getMutableData(size_t idx) = 0;
-        virtual std::span<RaggedTimeRangeEntry const> timeRanges() const = 0;
+        [[nodiscard]] virtual TData & getMutableData(size_t idx) = 0;
+        [[nodiscard]] virtual std::span<RaggedTimeRangeEntry const> timeRanges() const = 0;
     };
 
     /**
@@ -1551,39 +1538,39 @@ private:
         explicit StorageModel(StorageImpl storage)
             : _storage(std::move(storage)) {}
 
-        size_t size() const override {
+        [[nodiscard]] size_t size() const override {
             return _storage.size();
         }
 
-        TimeFrameIndex getTime(size_t idx) const override {
+        [[nodiscard]] TimeFrameIndex getTime(size_t idx) const override {
             return _storage.getTime(idx);
         }
 
-        TData const & getData(size_t idx) const override {
+        [[nodiscard]] TData const & getData(size_t idx) const override {
             return _storage.getData(idx);
         }
 
-        EntityId getEntityId(size_t idx) const override {
+        [[nodiscard]] EntityId getEntityId(size_t idx) const override {
             return _storage.getEntityId(idx);
         }
 
-        std::optional<size_t> findByEntityId(EntityId id) const override {
+        [[nodiscard]] std::optional<size_t> findByEntityId(EntityId id) const override {
             return _storage.findByEntityId(id);
         }
 
-        std::pair<size_t, size_t> getTimeRange(TimeFrameIndex time) const override {
+        [[nodiscard]] std::pair<size_t, size_t> getTimeRange(TimeFrameIndex time) const override {
             return _storage.getTimeRange(time);
         }
 
-        size_t getTimeCount() const override {
+        [[nodiscard]] size_t getTimeCount() const override {
             return _storage.getTimeCount();
         }
 
-        RaggedStorageType getStorageType() const override {
+        [[nodiscard]] RaggedStorageType getStorageType() const override {
             return _storage.getStorageType();
         }
 
-        RaggedStorageCache<TData> tryGetCache() const override {
+        [[nodiscard]] RaggedStorageCache<TData> tryGetCache() const override {
             // Use if-constexpr to call tryGetCache if it exists,
             // otherwise return invalid cache
             if constexpr (requires { _storage.tryGetCache(); }) {
@@ -1649,7 +1636,7 @@ private:
             }
         }
 
-        TData & getMutableData(size_t idx) override {
+        [[nodiscard]] TData & getMutableData(size_t idx) override {
             if constexpr (requires { _storage.getMutableData(idx); }) {
                 return _storage.getMutableData(idx);
             } else {
@@ -1657,7 +1644,7 @@ private:
             }
         }
 
-        std::span<RaggedTimeRangeEntry const> timeRanges() const override {
+        [[nodiscard]] std::span<RaggedTimeRangeEntry const> timeRanges() const override {
             if constexpr (requires { _storage.timeRanges(); }) {
                 return _storage.timeRanges();
             } else {

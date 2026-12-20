@@ -1,27 +1,44 @@
 ---
-title: "Ragged Storage Append Semantics"
+title: "Ragged Storage Append & Lookup Semantics"
 ---
 
 ## Overview
 
-`OwningRaggedStorage` (LineData, MaskData, PointData) and `OwningRaggedAnalogStorage`
-store ragged entries in a contiguous Structure-of-Arrays (SoA) layout. Each
-`TimeFrameIndex` maps to **one contiguous index block** in the parallel `_times`
-array, enabling O(1) `getAtTime()` via `[start, end)` range lookup.
+`OwningRaggedStorage` (`LineData`, `MaskData`, `PointData`) and `OwningRaggedAnalogStorage`
+store ragged entries in a contiguous Structure-of-Arrays (SoA) layout (`_times`, `_data`,
+`_entity_ids`). Each `TimeFrameIndex` maps to **one contiguous index block** `[start, end)`
+in `_times`, indexed by a flat sorted `std::vector<RaggedTimeRangeEntry> _time_ranges`
+for `O(log T)` `getAtTime()` range lookup.
+
+In `OwningRaggedStorage`, reverse `EntityId -> size_t` lookup (`findByEntityId`,
+`RaggedTimeSeries::getDataByEntityId`, `RaggedTimeSeries::getTimeByEntityId`, and
+`RaggedTimeSeries::findTimeByEntityId`) is accelerated by `LazyEntityIdIndex`:
+
+- **Tier 0 (`UnboundOrEmpty`):** `0` heap bytes and `0` hash work when all entries carry sentinel `EntityId{0}`.
+- **Tier 1 (`ContiguousBase`):** `0` heap bytes and `O(1)` base-offset subtraction (`id.id - base`) across sequential appends, `DataManager::setData` batch registrations (`rebuildEntityIdsBatch`), and head/tail single-element or full-frame erasures (`onEraseAt` / `onEraseRange`).
+- **Tier 2 (`LazyFlatHash`):** Out-of-order middle inserts and interior removals mark the flat open-addressed index dirty in `O(1)` without per-element hash-bucket shift loops, building a contiguous power-of-2 flat table only on demand (thread-safe for concurrent `const` readers).
 
 Implementation: `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedStorage.hpp`
 
-## Append behavior
+## Append & Removal Behavior
 
-| Case | Complexity | Behavior |
-|------|------------|----------|
-| New time at tail | O(1) | `push_back` |
-| Same time, consecutive tail | O(1) | Extend existing block |
-| Revisit time after interleaving | O(n) | Insert at block end, shift tail |
+| Operation | Complexity | Behavior |
+|-----------|------------|----------|
+| New time at tail | `O(1)` amortized | `push_back` + `LazyEntityIdIndex::onAppendBack` |
+| Same time, consecutive tail | `O(1)` amortized | Extend tail block + `onAppendBack` |
+| New time out of chronological order | `O(T)` `_time_ranges` insert | Append block at `_times.size()` + `onAppendBack` |
+| Revisit earlier time after interleaving | `O(N)` vector shift, `O(1)` index invalidation | Insert at block end, shift `_time_ranges` blocks with `range.first >= insert_idx`, `onInsertAt` |
+| `removeByEntityId` | `O(N)` vector shift, `O(T)` `_time_ranges` shift, `O(1)` `onEraseAt` | Shrink or erase frame block, decrement blocks with `range.first > idx` |
+| `removeAtTime` | `O(N)` slice erase, `O(T)` `_time_ranges` shift, `O(1)` `onEraseRange` | Erase `[start, end)`, subtract `end - start` from blocks with `range.first >= end` |
+| `removeByEntityIds` | `O(N)` single-pass compaction | `_rebuildTimeRangesOnly()` + `rebuildMetadataFromSpan` (`0` hash allocations) |
 
 Out-of-order append is **supported**. Callers always use `append` / `addAtTime`;
 storage inserts at the end of the existing per-frame block when revisiting a
-frame (e.g. label frame 50, then batch-write frames 1–100).
+frame (e.g. label frame 50, then batch-write frames 1–100). Because brand-new
+out-of-order timestamps append their contiguous block at the back of `_times`,
+`_time_ranges` is sorted by `TimeFrameIndex` rather than by `range.first`, so
+incremental index shifts test `range.first > idx` / `range.first >= end` across
+all `_time_ranges` entries.
 
 ## Invariants
 
@@ -30,17 +47,8 @@ For every `(time, [start, end))` in `_time_ranges`:
 - `start < end`
 - `_times[i] == time` for all `i` in `[start, end)`
 
-Debug builds call `validateTimeRanges()` after mutations to catch implementation
-regressions.
-
-## Legacy corrupted state
-
-If in-memory data predating the insert-at-block-end fix has interleaved entries
-(e.g. frame 50 at indices 0 and 50 with frames 1–49 between), `_rebuildAccelerationStructures`
-detects invalid ranges and runs `_compactTimeBlocks()` (stable group-by-time)
-before rebuilding maps.
-
 ## Tests
 
+- `tests/DataManager/ragged_storage_test.cpp`
 - `tests/DataManager/ragged_out_of_order_append.test.cpp`
 - `tests/DataManager/ragged_analog_storage_test.cpp` (`[out_of_order]`)

@@ -1138,6 +1138,19 @@ public:
     }
 
     /**
+     * @brief Resolve the internal storage `TimeFrameIndex` for @p entity_id if present in this container.
+     *
+     * Unified discrete-container lookup entry point paired with
+     * `DigitalEventSeries::findTimeByEntityId` and `DigitalIntervalSeries::findStartTimeByEntityId`.
+     *
+     * @param entity_id Element `EntityId` to look up (`EntityId{0}` always returns `std::nullopt`).
+     * @return Owning frame's `TimeFrameIndex` if @p entity_id is live in this container, `std::nullopt` otherwise.
+     */
+    [[nodiscard]] std::optional<TimeFrameIndex> findTimeByEntityId(EntityId entity_id) const {
+        return getTimeByEntityId(entity_id);
+    }
+
+    /**
      * @brief Get all data that match the given EntityIds as a lazy view.
      * 
      * This method returns a lazy range that performs O(1) lookups for each EntityId
@@ -1859,8 +1872,8 @@ public:
         result->setTimeFrame(_time_frame);
 
         // Reserve space for efficiency
-        if (_storage.size() > 0) {
-            // Can't reserve on wrapper, but it will grow efficiently
+        if (!_storage.empty()) {
+            result->_storage.reserve(_storage.size());
         }
 
         // Copy all elements with their EntityIds preserved as an unbound detached snapshot

@@ -132,6 +132,21 @@ TEST_CASE("LazyEntityIdIndex Tier 1 contiguous base fast path", "[entity][index]
         REQUIRE(index.contiguousBaseId() == EntityId{10U});
         CHECK_FALSE(index.find(EntityId{19U}, ids).has_value());
         CHECK(index.find(EntityId{18U}, ids) == 8U);
+
+        // Erasing head and tail ranges via onEraseRange preserves Tier 1 in O(1)
+        ids.erase(ids.begin(), ids.begin() + 3);
+        index.onEraseRange(0U, 3U, ids);
+        REQUIRE(index.tier() == EntityIdIndexTier::ContiguousBase);
+        REQUIRE(index.contiguousBaseId() == EntityId{13U});
+        CHECK_FALSE(index.find(EntityId{12U}, ids).has_value());
+        CHECK(index.find(EntityId{13U}, ids) == 0U);
+
+        ids.erase(ids.end() - 2, ids.end());
+        index.onEraseRange(ids.size(), 2U, ids);
+        REQUIRE(index.tier() == EntityIdIndexTier::ContiguousBase);
+        REQUIRE(index.contiguousBaseId() == EntityId{13U});
+        CHECK_FALSE(index.find(EntityId{17U}, ids).has_value());
+        CHECK(index.find(EntityId{16U}, ids) == 3U);
         CHECK(index.flatBucketCapacity() == 0U);
     }
 
@@ -199,7 +214,7 @@ TEST_CASE("LazyEntityIdIndex randomized state-machine parity with oracle", "[ent
     std::uint64_t next_mint = 100U;
 
     for (int step = 0; step < 2000; ++step) {
-        std::uint64_t const action = rng() % 9U;
+        std::uint64_t const action = rng() % 10U;
         if (action == 0U) {
             // Append sequential or random or sentinel 0
             EntityId const eid{(rng() % 5U == 0U) ? 0U : next_mint++};
@@ -251,6 +266,13 @@ TEST_CASE("LazyEntityIdIndex randomized state-machine parity with oracle", "[ent
         } else if (action == 8U && (rng() % 8U == 0U)) {
             ids.clear();
             index.resetEmpty();
+        } else if (action == 9U && !ids.empty()) {
+            std::size_t const start = static_cast<std::size_t>(rng() % ids.size());
+            std::size_t const max_len = ids.size() - start;
+            std::size_t const count = 1U + static_cast<std::size_t>(rng() % max_len);
+            ids.erase(ids.begin() + static_cast<std::ptrdiff_t>(start),
+                      ids.begin() + static_cast<std::ptrdiff_t>(start + count));
+            index.onEraseRange(start, count, ids);
         }
 
         // Verify sentinel 0, every present ID, and random absent probes against ground-truth oracle

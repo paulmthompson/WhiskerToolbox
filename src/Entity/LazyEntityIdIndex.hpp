@@ -260,29 +260,35 @@ public:
     }
 
     /**
-     * @brief Notify that the element formerly at @p erased_idx was erased (`remaining_ids.size() == new_size`).
-     * @pre `erased_idx <= remaining_ids.size()`
+     * @brief Notify that a contiguous slice `[start, start + count)` was erased (`remaining_ids.size() == new_size`).
+     * @pre `start <= remaining_ids.size()`
      */
-    void onEraseAt(std::size_t erased_idx, std::span<EntityId const> remaining_ids) noexcept {
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    void onEraseRange(
+            std::size_t start,
+            std::size_t count,
+            std::span<EntityId const> remaining_ids) noexcept {
         std::size_t const new_size = remaining_ids.size();
-        assert(erased_idx <= new_size && "LazyEntityIdIndex::onEraseAt: erased_idx out of bounds");
+        assert(start <= new_size && "LazyEntityIdIndex::onEraseRange: start out of bounds");
 
+        if (count == 0U) {
+            return;
+        }
         if (new_size == 0U) {
             resetEmpty();
             return;
         }
-
         if (!_has_nonzero_ids) {
             return;
         }
 
         if (_contiguous_base_id.has_value()) {
-            if (erased_idx == new_size) {
-                return;// Erased tail: [base, base + new_size) stays contiguous
+            if (start == new_size) {
+                return;// Erased tail slice: [base, base + new_size) stays contiguous
             }
-            if (erased_idx == 0U) {
-                _contiguous_base_id = EntityId{_contiguous_base_id->id + 1U};
-                return;// Erased head: [base + 1, base + 1 + new_size) stays contiguous
+            if (start == 0U) {
+                _contiguous_base_id = EntityId{_contiguous_base_id->id + count};
+                return;// Erased head slice: [base + count, base + count + new_size) stays contiguous
             }
             _contiguous_base_id.reset();
             _flat_ready.store(false, std::memory_order_relaxed);
@@ -295,6 +301,14 @@ public:
         }
 
         _flat_ready.store(false, std::memory_order_relaxed);
+    }
+
+    /**
+     * @brief Notify that the element formerly at @p erased_idx was erased (`remaining_ids.size() == new_size`).
+     * @pre `erased_idx <= remaining_ids.size()`
+     */
+    void onEraseAt(std::size_t erased_idx, std::span<EntityId const> remaining_ids) noexcept {
+        onEraseRange(erased_idx, 1U, remaining_ids);
     }
 
     /**
