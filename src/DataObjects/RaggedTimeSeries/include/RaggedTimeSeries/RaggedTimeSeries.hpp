@@ -433,6 +433,17 @@ public:
     [[nodiscard]] std::uint32_t version() const noexcept { return _identity.edit_version; }
 
     /**
+     * @brief Monotonically increasing per-frame generation stamp (`0` when @p time currently has no entries).
+     *
+     * Stamped from a container-monotonic generation counter on every mutation touching @p time so
+     * single-frame render caches (`Media_Widget`) skip re-uploading untouched frames while never
+     * colliding across same-batch clear-and-reinsert sequences.
+     */
+    [[nodiscard]] std::uint32_t versionAtTime(TimeFrameIndex time) const {
+        return _storage.versionAtTime(time);
+    }
+
+    /**
      * @brief Return the `ContainerEntity` ID assigned to this series (`EntityId{0}` if unbound).
      */
     [[nodiscard]] EntityId containerId() const noexcept { return _identity.container_id; }
@@ -1216,10 +1227,16 @@ public:
             return std::nullopt;
         }
 
+        TimeFrameIndex const modified_time = _storage.getTime(*idx_opt);
         TData & data_ref = _storage.getMutableData(*idx_opt);
 
-        return DataModifier(data_ref, [this, entity_id, notify]() {
+        return DataModifier(data_ref, [this, entity_id, modified_time, notify]() {
             this->_identity.bumpVersion();
+            if (auto const cur_time = this->findTimeByEntityId(entity_id)) {
+                (void) this->_storage.bumpVersionAtTime(*cur_time);
+            } else if (this->isStorageContiguous()) {
+                (void) this->_storage.bumpVersionAtTime(modified_time);
+            }
             if (entity_id != EntityId(0)) {
                 if (LockedEntityRegistry const reg = acquireContainerRegistry(this->_identity)) {
                     reg->bumpVersion(entity_id);

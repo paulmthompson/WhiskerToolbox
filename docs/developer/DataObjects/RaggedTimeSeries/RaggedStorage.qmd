@@ -30,7 +30,7 @@ Implementation: `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/Ragge
 | Revisit earlier time after interleaving | `O(N)` vector shift, `O(1)` index invalidation | Insert at block end, shift `_time_ranges` blocks with `range.first >= insert_idx`, `onInsertAt` |
 | `removeByEntityId` | `O(N)` vector shift, `O(T)` `_time_ranges` shift, `O(1)` `onEraseAt` | Shrink or erase frame block, decrement blocks with `range.first > idx` |
 | `removeAtTime` | `O(N)` slice erase, `O(T)` `_time_ranges` shift, `O(1)` `onEraseRange` | Erase `[start, end)`, subtract `end - start` from blocks with `range.first >= end` |
-| `removeByEntityIds` | `O(N)` single-pass compaction | `_rebuildTimeRangesOnly()` + `rebuildMetadataFromSpan` (`0` hash allocations) |
+| `removeByEntityIds` | `O(N)` single-pass compaction | `_updateTimeRangesAndVersionsAfterCompaction` + `rebuildMetadataFromSpan` (`0` heap allocations) |
 
 Out-of-order append is **supported**. Callers always use `append` / `addAtTime`;
 storage inserts at the end of the existing per-frame block when revisiting a
@@ -40,12 +40,34 @@ out-of-order timestamps append their contiguous block at the back of `_times`,
 incremental index shifts test `range.first > idx` / `range.first >= end` across
 all `_time_ranges` entries.
 
+## Per-Frame Generation Stamps (`versionAtTime`)
+
+`OwningRaggedStorage` maintains a parallel `std::vector<std::uint32_t> _time_range_versions`
+(kept 1:1 with `_time_ranges`, preserving `RaggedTimeRangeEntry` structured bindings) driven
+by a container-monotonic `std::uint32_t _frame_generation` counter:
+
+- `versionAtTime(time)` returns **`0`** when `time` has no entries, and a strictly positive
+  (`>= 1`) generation stamp otherwise (`O(log T)` lookup).
+- Because stamps come from a container-monotonic counter (which also advances on non-empty
+  `clear()` and `removeAtTime(time)`), clearing a frame and inserting different geometry at
+  that same frame within one batch strictly exceeds any previously cached frame stamp.
+- `append`, `removeByEntityId`, `removeAtTime`, and `RaggedTimeSeries::getMutableData`
+  (`DataModifier` RAII completion callback) update only the touched frame, leaving bystander
+  frames' stamps unchanged even when middle insertions shift storage offsets.
+- `removeByEntityIds` preserves existing stamps on untouched surviving frames, assigns a new
+  stamp to frames that lost a subset of their elements, and erases emptied frames in zero heap
+  allocations.
+- Container-wide payload/ID mutations (`rebuildEntityIds*`, `setEntityIdsInPlace`,
+  `clearEntityIdsInPlace`, and `PointData`/`LineData`/`MaskData::changeImageSize`) call
+  `bumpAllTimeVersions()` across all active frames.
+
 ## Invariants
 
-For every `(time, [start, end))` in `_time_ranges`:
+For every `(time, [start, end))` at index `k` in `_time_ranges`:
 
 - `start < end`
 - `_times[i] == time` for all `i` in `[start, end)`
+- `_time_range_versions[k] > 0`
 
 ## Tests
 

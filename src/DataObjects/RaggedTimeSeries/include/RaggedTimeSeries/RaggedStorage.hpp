@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
@@ -197,6 +198,13 @@ public:
         return static_cast<Derived const *>(this)->getTimeCountImpl();
     }
 
+    /**
+     * @brief Get the 1-based monotonic generation stamp for @p time (`0` when @p time has no entries).
+     */
+    [[nodiscard]] std::uint32_t versionAtTime(TimeFrameIndex time) const {
+        return static_cast<Derived const *>(this)->versionAtTimeImpl(time);
+    }
+
     // ========== Storage Type ==========
 
     /**
@@ -291,17 +299,22 @@ public:
         _data.reserve(capacity);
         _entity_ids.reserve(capacity);
         _time_ranges.reserve(capacity);
+        _time_range_versions.reserve(capacity);
     }
 
     /**
-     * @brief Clear all data
+     * @brief Clear all data (advances `_frame_generation` when non-empty so subsequent re-insertions never collide with prior cached frame stamps).
      */
     void clear() {
+        if (!_times.empty()) {
+            (void) _nextFrameGeneration();
+        }
         _times.clear();
         _data.clear();
         _entity_ids.clear();
         _entity_index.resetEmpty();
         _time_ranges.clear();
+        _time_range_versions.clear();
     }
 
     /**
@@ -312,6 +325,7 @@ public:
      * @note O(n) due to vector erasure; updates LazyEntityIdIndex in O(1) and _time_ranges incrementally in O(T).
      */
     bool removeByEntityId(EntityId entity_id) {
+        assert(_time_ranges.size() == _time_range_versions.size());
         auto const idx_opt = _entity_index.find(entity_id, _entity_ids);
         if (!idx_opt.has_value()) {
             return false;
@@ -325,6 +339,7 @@ public:
         assert(range_it != _time_ranges.end() && range_it->first == time);
         _assertValidRange(time, range_it->second);
         assert(idx >= range_it->second.first && idx < range_it->second.second);
+        auto const range_offset = range_it - _time_ranges.begin();
 
         auto const erase_pos = static_cast<std::ptrdiff_t>(idx);
         _times.erase(_times.begin() + erase_pos);
@@ -333,10 +348,13 @@ public:
 
         _entity_index.onEraseAt(idx, _entity_ids);
 
+        std::uint32_t const next_gen = _nextFrameGeneration();
         if (range_it->second.second - range_it->second.first == 1U) {
             _time_ranges.erase(range_it);
+            _time_range_versions.erase(_time_range_versions.begin() + range_offset);
         } else {
             --range_it->second.second;
+            _time_range_versions[static_cast<std::size_t>(range_offset)] = next_gen;
         }
         for (auto & [entry_time, range]: _time_ranges) {
             (void) entry_time;
@@ -345,6 +363,7 @@ public:
                 --range.second;
             }
         }
+        assert(_time_ranges.size() == _time_range_versions.size());
 
         return true;
     }
@@ -360,6 +379,7 @@ public:
      * @perf_alloc linear_transfers
      */
     size_t removeByEntityIds(std::unordered_set<EntityId> const & entity_ids) {
+        assert(_time_ranges.size() == _time_range_versions.size());
         if (entity_ids.empty()) {
             return 0;
         }
@@ -386,7 +406,7 @@ public:
         _times.erase(_times.begin() + erase_from, _times.end());
         _data.erase(_data.begin() + erase_from, _data.end());
         _entity_ids.erase(_entity_ids.begin() + erase_from, _entity_ids.end());
-        _rebuildTimeRangesOnly();
+        _updateTimeRangesAndVersionsAfterCompaction(_nextFrameGeneration());
         _entity_index.rebuildMetadataFromSpan(_entity_ids);
         return removed;
     }
@@ -399,6 +419,7 @@ public:
      * @note Erases the contiguous frame slice once and updates _time_ranges in O(T) and LazyEntityIdIndex in O(1).
      */
     size_t removeAtTime(TimeFrameIndex time) {
+        assert(_time_ranges.size() == _time_range_versions.size());
         auto const it = _lowerBoundTimeRange(time);
         if (it == _time_ranges.end() || it->first != time) {
             return 0;
@@ -407,6 +428,7 @@ public:
         _assertValidRange(time, it->second);
         auto const [start, end] = it->second;
         size_t const count = end - start;
+        auto const range_offset = it - _time_ranges.begin();
 
         // Erase the range from all vectors
         _times.erase(_times.begin() + static_cast<std::ptrdiff_t>(start),
@@ -416,7 +438,9 @@ public:
         _entity_ids.erase(_entity_ids.begin() + static_cast<std::ptrdiff_t>(start),
                           _entity_ids.begin() + static_cast<std::ptrdiff_t>(end));
 
+        (void) _nextFrameGeneration();
         _time_ranges.erase(it);
+        _time_range_versions.erase(_time_range_versions.begin() + range_offset);
         for (auto & [entry_time, range]: _time_ranges) {
             (void) entry_time;
             if (range.first >= end) {
@@ -425,6 +449,7 @@ public:
             }
         }
         _entity_index.onEraseRange(start, count, _entity_ids);
+        assert(_time_ranges.size() == _time_range_versions.size());
 
         return count;
     }
@@ -455,6 +480,43 @@ public:
     }
 
     [[nodiscard]] size_t getTimeCountImpl() const { return _time_ranges.size(); }
+
+    [[nodiscard]] std::uint32_t versionAtTimeImpl(TimeFrameIndex time) const noexcept {
+        assert(_time_ranges.size() == _time_range_versions.size());
+        auto const it = _lowerBoundTimeRange(time);
+        if (it == _time_ranges.end() || it->first != time) {
+            return 0U;
+        }
+        auto const offset = static_cast<std::size_t>(it - _time_ranges.begin());
+        assert(_time_range_versions[offset] > 0U);
+        return _time_range_versions[offset];
+    }
+
+    /**
+     * @brief Advance the per-frame generation stamp for @p time when an element at @p time is mutated in place.
+     * @return `true` if @p time exists and was stamped; `false` if @p time has no entries.
+     */
+    bool bumpVersionAtTime(TimeFrameIndex time) noexcept {
+        assert(_time_ranges.size() == _time_range_versions.size());
+        auto const it = _lowerBoundTimeRange(time);
+        if (it == _time_ranges.end() || it->first != time) {
+            return false;
+        }
+        auto const offset = static_cast<std::size_t>(it - _time_ranges.begin());
+        _time_range_versions[offset] = _nextFrameGeneration();
+        return true;
+    }
+
+    /**
+     * @brief Advance the per-frame generation stamp across all non-empty frames (e.g., global geometry scale or bulk ID reassignment).
+     */
+    void bumpAllTimeVersions() noexcept {
+        assert(_time_ranges.size() == _time_range_versions.size());
+        if (_time_range_versions.empty()) {
+            return;
+        }
+        std::ranges::fill(_time_range_versions, _nextFrameGeneration());
+    }
 
     [[nodiscard]] RaggedStorageType getStorageTypeImpl() const { return RaggedStorageType::Owning; }
 
@@ -517,6 +579,7 @@ public:
             _entity_ids[i] = gen(i, time, local_index);
         }
         _entity_index.rebuildMetadataFromSpan(_entity_ids);
+        bumpAllTimeVersions();
     }
 
     /**
@@ -529,6 +592,7 @@ public:
         assert(_times.size() == _entity_ids.size());
         populate_batch(std::span<TimeFrameIndex const>{_times}, std::span<EntityId>{_entity_ids});
         _entity_index.rebuildMetadataFromSpan(_entity_ids);
+        bumpAllTimeVersions();
     }
 
     /**
@@ -542,6 +606,7 @@ public:
             return false;
         }
         _entity_index.rebuildMetadataFromSpan(_entity_ids);
+        bumpAllTimeVersions();
         return true;
     }
 
@@ -549,6 +614,7 @@ public:
         assert(new_ids.size() == _entity_ids.size());
         std::ranges::copy(new_ids, _entity_ids.begin());
         _entity_index.rebuildMetadataFromSpan(_entity_ids);
+        bumpAllTimeVersions();
     }
 
     /**
@@ -557,6 +623,7 @@ public:
     void clearEntityIdsInPlace() {
         std::ranges::fill(_entity_ids, EntityId(0));
         _entity_index.resetEmpty();
+        bumpAllTimeVersions();
     }
 
     // ========== EntityId Index Diagnostics ==========
@@ -605,10 +672,19 @@ private:
                 [](RaggedTimeRangeEntry const & entry, TimeFrameIndex t) { return entry.first < t; });
     }
 
+    [[nodiscard]] std::uint32_t _nextFrameGeneration() noexcept {
+        ++_frame_generation;
+        if (_frame_generation == 0U) {
+            _frame_generation = 1U;
+        }
+        return _frame_generation;
+    }
+
     /**
      * @brief Insert one entry, preserving one contiguous block per time.
      */
     void _insertEntry(TimeFrameIndex time, TData && data, EntityId entity_id) {
+        assert(_time_ranges.size() == _time_range_versions.size());
         // Fast path 1: strictly monotonic new timestamp (O(1) amortized, zero binary search)
         if (_time_ranges.empty() || time > _time_ranges.back().first) {
             size_t const insert_idx = _times.size();
@@ -617,8 +693,10 @@ private:
             _entity_ids.push_back(entity_id);
             _entity_index.onAppendBack(entity_id, _entity_ids.size());
             _time_ranges.emplace_back(time, std::pair<size_t, size_t>{insert_idx, insert_idx + 1});
+            _time_range_versions.push_back(_nextFrameGeneration());
             assert(_times[insert_idx] == time);
             assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
+            assert(_time_ranges.size() == _time_range_versions.size());
             return;
         }
 
@@ -630,13 +708,16 @@ private:
             _entity_ids.push_back(entity_id);
             _entity_index.onAppendBack(entity_id, _entity_ids.size());
             _time_ranges.back().second.second = insert_idx + 1;
+            _time_range_versions.back() = _nextFrameGeneration();
             assert(_times[insert_idx] == time);
             assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
+            assert(_time_ranges.size() == _time_range_versions.size());
             return;
         }
 
         // General path: out-of-order new timestamp or revisiting an earlier timestamp
         auto const it = _lowerBoundTimeRange(time);
+        auto const range_pos = it - _time_ranges.begin();
         if (it == _time_ranges.end() || it->first != time) {
             size_t const insert_idx = _times.size();
             _times.push_back(time);
@@ -644,6 +725,8 @@ private:
             _entity_ids.push_back(entity_id);
             _entity_index.onAppendBack(entity_id, _entity_ids.size());
             _time_ranges.emplace(it, time, std::pair<size_t, size_t>{insert_idx, insert_idx + 1});
+            _time_range_versions.insert(_time_range_versions.begin() + range_pos,
+                                        _nextFrameGeneration());
             assert(_times[insert_idx] == time);
         } else {
             _assertValidRange(time, it->second);
@@ -654,6 +737,7 @@ private:
                 _entity_ids.push_back(entity_id);
                 _entity_index.onAppendBack(entity_id, _entity_ids.size());
                 it->second.second = insert_idx + 1;
+                _time_range_versions[static_cast<std::size_t>(range_pos)] = _nextFrameGeneration();
                 assert(_times[insert_idx] == time);
             } else {
                 auto const times_it = _times.begin() + static_cast<std::ptrdiff_t>(insert_idx);
@@ -664,6 +748,7 @@ private:
                 _entity_ids.insert(entity_it, entity_id);
 
                 _entity_index.onInsertAt(insert_idx, entity_id, _entity_ids.size());
+                _time_range_versions[static_cast<std::size_t>(range_pos)] = _nextFrameGeneration();
 
                 for (auto & [unused_time, range]: _time_ranges) {
                     (void) unused_time;
@@ -679,42 +764,79 @@ private:
             }
         }
         assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
+        assert(_time_ranges.size() == _time_range_versions.size());
     }
 
-    void _rebuildTimeRangesOnly() {
+    /**
+     * @brief Zero-allocation post-compaction update of `_time_ranges` and `_time_range_versions`.
+     *
+     * Preserves existing generation stamps on untouched surviving frames, assigns @p mutated_gen
+     * to frames that lost a subset of their elements, and removes emptied frames.
+     */
+    void _updateTimeRangesAndVersionsAfterCompaction(std::uint32_t mutated_gen) noexcept {
         assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
-        _time_ranges.clear();
+        assert(_time_ranges.size() == _time_range_versions.size());
 
-        bool is_sorted = true;
-        size_t i = 0;
+        if (_times.empty()) {
+            _time_ranges.clear();
+            _time_range_versions.clear();
+            return;
+        }
+
+        // Step A: stash each frame's pre-compaction element count in `range.first` and mark `range.second = 0` ("unvisited")
+        for (auto & [entry_time, range]: _time_ranges) {
+            (void) entry_time;
+            range = {range.second - range.first, 0U};
+        }
+
+        // Step B: walk contiguous surviving frame blocks in `_times`
+        std::size_t cursor = 0U;
+        std::size_t i = 0U;
         while (i < _times.size()) {
             TimeFrameIndex const time = _times[i];
-            size_t const start = i;
+            std::size_t const new_start = i;
             ++i;
             while (i < _times.size() && _times[i] == time) {
                 ++i;
             }
-            if (!_time_ranges.empty() && time <= _time_ranges.back().first) {
-                is_sorted = false;
+            std::size_t const new_end = i;
+            std::size_t const new_count = new_end - new_start;
+
+            while (cursor < _time_ranges.size() && _time_ranges[cursor].first < time) {
+                ++cursor;
             }
-            _time_ranges.emplace_back(time, std::pair<size_t, size_t>{start, i});
+            std::size_t k = cursor;
+            if (k >= _time_ranges.size() || _time_ranges[k].first != time) {
+                auto const it = _lowerBoundTimeRange(time);
+                assert(it != _time_ranges.end() && it->first == time);
+                k = static_cast<std::size_t>(it - _time_ranges.begin());
+            } else {
+                ++cursor;
+            }
+
+            std::size_t const old_count = _time_ranges[k].second.first;
+            if (new_count != old_count) {
+                _time_range_versions[k] = mutated_gen;
+            }
+            _time_ranges[k].second = {new_start, new_end};
         }
 
-        if (!is_sorted) {
-            std::sort(
-                    _time_ranges.begin(),
-                    _time_ranges.end(),
-                    [](RaggedTimeRangeEntry const & a, RaggedTimeRangeEntry const & b) {
-                        return a.first < b.first;
-                    });
-            assert(std::adjacent_find(
-                           _time_ranges.begin(),
-                           _time_ranges.end(),
-                           [](RaggedTimeRangeEntry const & a, RaggedTimeRangeEntry const & b) {
-                               return a.first == b.first;
-                           }) == _time_ranges.end() &&
-                   "Time blocks in OwningRaggedStorage must be contiguous");
+        // Step C: compact away frames whose `range.second` remained 0 (emptied frames)
+        std::size_t write = 0U;
+        for (std::size_t read = 0U; read < _time_ranges.size(); ++read) {
+            if (_time_ranges[read].second.second > 0U) {
+                if (write != read) {
+                    _time_ranges[write] = _time_ranges[read];
+                    _time_range_versions[write] = _time_range_versions[read];
+                }
+                ++write;
+            }
         }
+        auto const erase_from = static_cast<std::ptrdiff_t>(write);
+        _time_ranges.erase(_time_ranges.begin() + erase_from, _time_ranges.end());
+        _time_range_versions.erase(_time_range_versions.begin() + erase_from,
+                                   _time_range_versions.end());
+        assert(_time_ranges.size() == _time_range_versions.size());
     }
 
     std::vector<TimeFrameIndex> _times;
@@ -722,6 +844,8 @@ private:
     std::vector<EntityId> _entity_ids;
     LazyEntityIdIndex _entity_index;
     std::vector<RaggedTimeRangeEntry> _time_ranges;
+    std::vector<std::uint32_t> _time_range_versions;
+    std::uint32_t _frame_generation{0U};
 };
 
 // =============================================================================
@@ -819,6 +943,10 @@ public:
     }
 
     [[nodiscard]] size_t getTimeCountImpl() const { return _time_ranges.size(); }
+
+    [[nodiscard]] std::uint32_t versionAtTimeImpl(TimeFrameIndex time) const {
+        return _time_ranges.contains(time) ? 1U : 0U;
+    }
 
     [[nodiscard]] RaggedStorageType getStorageTypeImpl() const { return RaggedStorageType::Lazy; }
 
@@ -1024,6 +1152,13 @@ public:
 
     [[nodiscard]] size_t getTimeCountImpl() const { return _local_time_ranges.size(); }
 
+    [[nodiscard]] std::uint32_t versionAtTimeImpl(TimeFrameIndex time) const {
+        if (!_local_time_ranges.contains(time)) {
+            return 0U;
+        }
+        return _source ? _source->versionAtTime(time) : 1U;
+    }
+
     [[nodiscard]] RaggedStorageType getStorageTypeImpl() const { return RaggedStorageType::View; }
 
     /**
@@ -1190,6 +1325,10 @@ public:
         return std::visit([](auto const & s) { return s.getTimeCount(); }, _storage);
     }
 
+    [[nodiscard]] std::uint32_t versionAtTime(TimeFrameIndex time) const {
+        return std::visit([time](auto const & s) { return s.versionAtTime(time); }, _storage);
+    }
+
     [[nodiscard]] RaggedStorageType getStorageType() const {
         return std::visit([](auto const & s) { return s.getStorageType(); }, _storage);
     }
@@ -1341,6 +1480,10 @@ public:
         return _impl->getTimeCount();
     }
 
+    [[nodiscard]] std::uint32_t versionAtTime(TimeFrameIndex time) const {
+        return _impl->versionAtTime(time);
+    }
+
     [[nodiscard]] RaggedStorageType getStorageType() const {
         return _impl->getStorageType();
     }
@@ -1456,6 +1599,14 @@ public:
         return _impl->getMutableData(idx);
     }
 
+    bool bumpVersionAtTime(TimeFrameIndex time) {
+        return _impl->bumpVersionAtTime(time);
+    }
+
+    void bumpAllTimeVersions() {
+        _impl->bumpAllTimeVersions();
+    }
+
     /**
      * @brief Get the sorted flat time ranges span for iteration (owning storage only)
      *
@@ -1507,6 +1658,7 @@ private:
         [[nodiscard]] virtual std::optional<size_t> findByEntityId(EntityId id) const = 0;
         [[nodiscard]] virtual std::pair<size_t, size_t> getTimeRange(TimeFrameIndex time) const = 0;
         [[nodiscard]] virtual size_t getTimeCount() const = 0;
+        [[nodiscard]] virtual std::uint32_t versionAtTime(TimeFrameIndex time) const = 0;
 
         // Type identification
         [[nodiscard]] virtual RaggedStorageType getStorageType() const = 0;
@@ -1523,6 +1675,8 @@ private:
         virtual size_t removeByEntityIds(std::unordered_set<EntityId> const & entity_ids) = 0;
         virtual size_t removeAtTime(TimeFrameIndex time) = 0;
         [[nodiscard]] virtual TData & getMutableData(size_t idx) = 0;
+        virtual bool bumpVersionAtTime(TimeFrameIndex time) = 0;
+        virtual void bumpAllTimeVersions() = 0;
         [[nodiscard]] virtual std::span<RaggedTimeRangeEntry const> timeRanges() const = 0;
     };
 
@@ -1564,6 +1718,10 @@ private:
 
         [[nodiscard]] size_t getTimeCount() const override {
             return _storage.getTimeCount();
+        }
+
+        [[nodiscard]] std::uint32_t versionAtTime(TimeFrameIndex time) const override {
+            return _storage.versionAtTime(time);
         }
 
         [[nodiscard]] RaggedStorageType getStorageType() const override {
@@ -1641,6 +1799,22 @@ private:
                 return _storage.getMutableData(idx);
             } else {
                 throw std::runtime_error("getMutableData() not supported for view/lazy storage");
+            }
+        }
+
+        bool bumpVersionAtTime(TimeFrameIndex time) override {
+            if constexpr (requires { _storage.bumpVersionAtTime(time); }) {
+                return _storage.bumpVersionAtTime(time);
+            } else {
+                throw std::runtime_error("bumpVersionAtTime() not supported for view/lazy storage");
+            }
+        }
+
+        void bumpAllTimeVersions() override {
+            if constexpr (requires { _storage.bumpAllTimeVersions(); }) {
+                _storage.bumpAllTimeVersions();
+            } else {
+                throw std::runtime_error("bumpAllTimeVersions() not supported for view/lazy storage");
             }
         }
 

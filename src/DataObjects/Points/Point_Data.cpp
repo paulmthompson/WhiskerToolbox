@@ -48,5 +48,6 @@ void PointData::changeImageSize(ImageSize const & image_size) {
         point.y *= scale_y;
     }
     _image_size = image_size;
+    _storage.bumpAllTimeVersions();
     _identity.bumpVersion();
 }

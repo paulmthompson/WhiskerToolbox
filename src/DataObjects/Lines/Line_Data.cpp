@@ -43,5 +43,6 @@ void LineData::changeImageSize(ImageSize const & image_size) {
         }
     }
     _image_size = image_size;
+    _storage.bumpAllTimeVersions();
     _identity.bumpVersion();
 }

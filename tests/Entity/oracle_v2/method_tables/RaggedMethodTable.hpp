@@ -60,6 +60,10 @@ struct RaggedMethodCatalog {
         if (data_cnt != id_cnt) {
             throw std::logic_error("RaggedTimeSeries getAtTime vs getEntityIdsAtTime count mismatch");
         }
+        std::uint32_t const frame_ver = primary.versionAtTime(t);
+        if ((data_cnt == 0U && frame_ver != 0U) || (data_cnt > 0U && frame_ver == 0U)) {
+            throw std::logic_error("RaggedTimeSeries versionAtTime empty vs non-empty invariant violated");
+        }
         if (session.secondary_clock) {
             for (auto const & elem: primary.getAtTime(t, *session.secondary_clock)) {
                 (void) elem;
@@ -212,11 +216,38 @@ struct RaggedMethodCatalog {
         if (!live_ids.empty()) {
             EntityId const target_id =
                     live_ids[TestStochastic::randomIndex(rng, live_ids.size())];
-            auto handle = primary.getMutableData(target_id, TestStochastic::randomNotify(rng));
-            if (!handle.has_value()) {
-                throw std::logic_error("getMutableData returned nullopt for live EntityId");
+            auto const target_time = primary.findTimeByEntityId(target_id);
+            if (!target_time.has_value()) {
+                throw std::logic_error("findTimeByEntityId returned nullopt for live EntityId");
             }
-            TestStochastic::mutateRaggedPayloadInPlace(**handle, session.next_payload_serial++);
+            TimeFrameIndex const t_mod = *target_time;
+            std::uint32_t const ver_before = primary.versionAtTime(t_mod);
+
+            std::optional<TimeFrameIndex> bystander_time;
+            std::uint32_t bystander_ver_before = 0U;
+            for (TimeFrameIndex const t_other: primary.getTimesWithData()) {
+                if (t_other != t_mod) {
+                    bystander_time = t_other;
+                    bystander_ver_before = primary.versionAtTime(t_other);
+                    break;
+                }
+            }
+
+            {
+                auto handle = primary.getMutableData(target_id, TestStochastic::randomNotify(rng));
+                if (!handle.has_value()) {
+                    throw std::logic_error("getMutableData returned nullopt for live EntityId");
+                }
+                TestStochastic::mutateRaggedPayloadInPlace(**handle, session.next_payload_serial++);
+            }
+
+            if (primary.versionAtTime(t_mod) <= ver_before) {
+                throw std::logic_error("getMutableData failed to advance versionAtTime on modified frame");
+            }
+            if (bystander_time.has_value() &&
+                primary.versionAtTime(*bystander_time) != bystander_ver_before) {
+                throw std::logic_error("getMutableData spuriously modified bystander frame versionAtTime");
+            }
         } else {
             (void) primary.getMutableData(EntityId{999999ULL}, NotifyObservers::No);
         }
@@ -237,11 +268,23 @@ struct RaggedMethodCatalog {
         if (cur.width <= 0 || cur.height <= 0) {
             primary.setImageSize(ImageSize{.width = 8, .height = 8});
         }
+        std::vector<std::pair<TimeFrameIndex, std::uint32_t>> before_stamps;
+        before_stamps.reserve(primary.getTimeCount());
+        for (TimeFrameIndex const t: primary.getTimesWithData()) {
+            before_stamps.emplace_back(t, primary.versionAtTime(t));
+        }
+
         ImageSize const next_size =
                 (primary.getImageSize().width == 8)
                         ? ImageSize{.width = 12, .height = 12}
                         : ImageSize{.width = 8, .height = 8};
         primary.changeImageSize(next_size);
+
+        for (auto const & [t, prev_ver]: before_stamps) {
+            if (primary.versionAtTime(t) <= prev_ver) {
+                throw std::logic_error("changeImageSize failed to advance versionAtTime on active frame");
+            }
+        }
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::InPlaceValueMutation,
