@@ -6,7 +6,8 @@
 #include "SavePathResolver.hpp"
 
 #include "DataManager/DataManager.hpp"
-#include "Entity/Lineage/LineageRegistry.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 
 #include <filesystem>
 #include <nlohmann/json.hpp>
@@ -17,20 +18,27 @@ namespace {
 
 /**
  * @brief Check whether a file-origin record describes a multi-file load.
- * @param origin File-origin metadata from the lineage registry.
- * @return true when multi_file is set in the source config or the path is a directory.
+ * @param origin File-origin metadata attached to the container entity.
+ * @return true when multi_file is set in the load config or the path is a directory.
  */
-[[nodiscard]] bool isMultiFileOrigin(Neuralyzer::Entity::Lineage::FileOrigin const & origin) {
-    if (origin.m_source_config_json.has_value()) {
+[[nodiscard]] bool isMultiFileOrigin(Neuralyzer::Entity::Lineage::FileOriginRecord const & origin) {
+    if (!origin.load_params_json.empty()) {
         auto const config = nlohmann::json::parse(
-                *origin.m_source_config_json, nullptr, false);
-        if (!config.is_discarded() && config.value("multi_file", false)) {
-            return true;
+                origin.load_params_json, nullptr, false);
+        if (!config.is_discarded() && config.is_object()) {
+            if (config.value("multi_file", false)) {
+                return true;
+            }
+            if (config.contains("format_options") &&
+                config["format_options"].is_object() &&
+                config["format_options"].value("multi_file", false)) {
+                return true;
+            }
         }
     }
 
     std::error_code ec;
-    return std::filesystem::is_directory(origin.m_path, ec);
+    return std::filesystem::is_directory(origin.filepath, ec);
 }
 
 /**
@@ -59,10 +67,12 @@ SavePathResolution resolveDefaultSavePath(
         std::string const & data_key,
         std::string const & requested_format,
         std::string const & fallback_filename) {
-    if (auto const * registry = data_manager.getLineageRegistry()) {
-        if (auto origin = registry->getFileOrigin(data_key);
-            origin && origin->m_format == requested_format && !origin->m_path.empty()) {
-            auto const origin_path = std::filesystem::path(origin->m_path);
+    EntityId const cid = data_manager.resolveDataKey(data_key);
+    if (EntityRegistry const * registry = data_manager.getEntityRegistry();
+        registry != nullptr && cid.isValid()) {
+        if (auto const origin = registry->fileOrigin(cid);
+            origin && origin->format == requested_format && !origin->filepath.empty()) {
+            auto const origin_path = std::filesystem::path(origin->filepath);
             return SavePathResolution{
                     .m_path = origin_path.string(),
                     .m_parent_dir = origin_path.parent_path().string(),
@@ -93,12 +103,14 @@ MultiFileSavePathResolution resolveDefaultMultiFileSaveDir(
         std::string const & data_key,
         std::string const & requested_format,
         std::string const & fallback_parent_dir) {
-    if (auto const * registry = data_manager.getLineageRegistry()) {
-        if (auto origin = registry->getFileOrigin(data_key);
-            origin && matchesMultiFileFormat(origin->m_format, requested_format) &&
-            !origin->m_path.empty() && isMultiFileOrigin(*origin)) {
+    EntityId const cid = data_manager.resolveDataKey(data_key);
+    if (EntityRegistry const * registry = data_manager.getEntityRegistry();
+        registry != nullptr && cid.isValid()) {
+        if (auto const origin = registry->fileOrigin(cid);
+            origin && matchesMultiFileFormat(origin->format, requested_format) &&
+            !origin->filepath.empty() && isMultiFileOrigin(*origin)) {
             return MultiFileSavePathResolution{
-                    .m_parent_dir = origin->m_path,
+                    .m_parent_dir = origin->filepath,
                     .m_using_file_origin = true};
         }
     }

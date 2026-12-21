@@ -1,6 +1,14 @@
 /**
  * @file LoadData.hpp
- * @brief Command to load data from disk into DataManager via the LoaderRegistry
+ * @brief Undoable command that loads disk-backed containers or `TimeFrame` clocks into `DataManager`
+ *
+ * Dispatches format-specific loading through `LoaderRegistry`, registers resulting containers or
+ * clocks with `ContainerOrigin::LoadedFromFile` and `EntityId`-keyed `FileOriginRecord` provenance
+ * anchors in `EntityRegistry`, and captures any overwritten container/clock state so `undo()`
+ * restores both payload residency and upstream provenance metadata.
+ *
+ * @note Owns command-level load execution and undo snapshots; format parsing and file I/O reside
+ *       in `LoaderRegistry` plugins.
  */
 
 #ifndef LOAD_DATA_COMMAND_HPP
@@ -10,6 +18,7 @@
 #include "Core/ICommand.hpp"
 #include "DataManager/DataManagerTypes.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 
 #include <memory>
@@ -52,6 +61,9 @@ private:
         EntityId previous_clock_id{0};
         TimeKey previous_time_key{""};
         ContainerOrigin previous_origin{ContainerOrigin::ManualInMemory};
+        std::optional<Neuralyzer::Entity::Lineage::FileOriginRecord> previous_file_origin{};
+        std::optional<Neuralyzer::Entity::Lineage::GeneratorRecipeRecord>
+                previous_generator_recipe{};
     };
 
     LoadDataParams _params;
@@ -61,6 +73,7 @@ private:
     EntityId _loaded_clock_id{0};
     std::shared_ptr<TimeFrame> _previous_time_frame;
     ContainerOrigin _previous_time_origin{ContainerOrigin::ManualInMemory};
+    std::optional<Neuralyzer::Entity::Lineage::FileOriginRecord> _previous_time_file_origin{};
 };
 
 }// namespace commands

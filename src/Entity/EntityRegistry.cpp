@@ -8,9 +8,12 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstdio>
 #include <limits>
 #include <mutex>
 #include <ranges>
+#include <sstream>
+#include <unordered_set>
 #include <utility>
 
 namespace {
@@ -70,6 +73,13 @@ void EntityRegistry::resetUnlocked() {
 
     m_time_slot_buckets.clear();
     m_time_slot_count = 0U;
+
+    m_op_nodes.clear();
+    m_op_nodes.push_back(Neuralyzer::Entity::Lineage::OpNode{});// OpNodeId 0 reserved sentinel
+    m_producer_by_versioned_target.clear();
+    m_merkle_by_versioned_entity.clear();
+    m_file_origins.clear();
+    m_generator_recipes.clear();
 }
 
 std::size_t EntityRegistry::hashTimeEntityForward(
@@ -772,6 +782,7 @@ EntityId EntityRegistry::registerContainerOrClockUnlocked(
                     existing_meta.data_type = data_type;
                     existing_meta.clock_entity_id = target_clock;
                     existing_meta.origin = origin;
+                    syncAnchorOriginsUnlocked(existing_meta.container_id, origin);
                     out_catalog_changed = true;
                 }
                 recordKeyHistoryUnlocked(key_id, existing_meta.container_id, is_clock);
@@ -1530,6 +1541,7 @@ void EntityRegistry::setContainerOrigin(
             EntitySlot const & slot = m_slots[container_id.id];
             if (isContainerLevelEntityKind(slot.kind) && slot.isAlive()) {
                 ContainerMeta & meta = m_containers[slot.owner_or_meta_idx];
+                syncAnchorOriginsUnlocked(container_id, origin);
                 if (meta.origin != origin) {
                     meta.origin = origin;
                     catalog_changed = true;
@@ -1607,6 +1619,7 @@ FreshContainerBindResult EntityRegistry::tryRegisterFreshContainer(
                         pmeta.data_type = data_type;
                         pmeta.clock_entity_id = clock_id;
                         pmeta.origin = request.origin;
+                        syncAnchorOriginsUnlocked(detached_preview_id, request.origin);
                         if (target_key_id != 0U) {
                             m_data_key_to_meta[target_key_id] = pmeta_idx;
                             recordKeyHistoryUnlocked(target_key_id, detached_preview_id, false);
@@ -1639,6 +1652,7 @@ FreshContainerBindResult EntityRegistry::tryRegisterFreshContainer(
                 std::uint32_t const meta_idx = m_slots[cid.id].owner_or_meta_idx;
                 m_containers[meta_idx].clock_entity_id = clock_id;
                 m_containers[meta_idx].origin = request.origin;
+                syncAnchorOriginsUnlocked(cid, request.origin);
                 if (has_discrete_elements && !out_element_ids.empty()) {
                     mintElementIdsForMetaUnlocked(meta_idx, element_kind, out_element_ids);
                 }
@@ -1699,6 +1713,7 @@ RevisionApplyResult EntityRegistry::applyContainerRevision(
                     ? ContainerOrigin::ManualInMemory
                     : ContainerOrigin::Derived;
     meta.origin = effective_origin;
+    syncAnchorOriginsUnlocked(container_id, effective_origin);
     if (new_clock_id.isValid()) {
         meta.clock_entity_id = new_clock_id;
     }
@@ -1789,6 +1804,891 @@ void EntityRegistry::bumpVersions(std::span<EntityId const> ids) {
     }
 }
 
+// ============================================================================
+// Provenance Arena, Root Anchors, Multi-Hop Resolution, & Exporters
+// ============================================================================
+
+namespace {
+
+std::string escapeJsonString(std::string_view sv) {
+    std::string out;
+    out.reserve(sv.size() + 4U);
+    for (char const ch: sv) {
+        switch (ch) {
+            case '"':
+                out += "\\\"";
+                break;
+            case '\\':
+                out += "\\\\";
+                break;
+            case '\b':
+                out += "\\b";
+                break;
+            case '\f':
+                out += "\\f";
+                break;
+            case '\n':
+                out += "\\n";
+                break;
+            case '\r':
+                out += "\\r";
+                break;
+            case '\t':
+                out += "\\t";
+                break;
+            default:
+                if (static_cast<unsigned char>(ch) < 0x20U) {
+                    std::array<char, 8> buf{};
+                    std::snprintf(buf.data(), buf.size(), "\\u%04x",
+                                  static_cast<unsigned int>(static_cast<unsigned char>(ch)));
+                    out += buf.data();
+                } else {
+                    out.push_back(ch);
+                }
+                break;
+        }
+    }
+    return out;
+}
+
+std::string escapeMermaidLabel(std::string_view sv) {
+    std::string out;
+    out.reserve(sv.size());
+    for (char const ch: sv) {
+        if (ch == '"' || ch == '\n' || ch == '\r') {
+            out.push_back(' ');
+        } else {
+            out.push_back(ch);
+        }
+    }
+    return out;
+}
+
+std::string_view mappingVariantName(
+        Neuralyzer::Entity::Lineage::MappingDescriptor const & mapping) noexcept {
+    using namespace Neuralyzer::Entity::Lineage;
+    if (std::holds_alternative<AffineBijection1To1>(mapping)) {
+        return "AffineBijection1To1";
+    }
+    if (std::holds_alternative<BitmaskSurvivor1To1>(mapping)) {
+        return "BitmaskSurvivor1To1";
+    }
+    if (std::holds_alternative<PiecewiseRunMap>(mapping)) {
+        return "PiecewiseRunMap";
+    }
+    return "TimeGroupedMapping";
+}
+
+std::string_view stencilVariantName(
+        Neuralyzer::Entity::Lineage::CouplingStencil const & stencil) noexcept {
+    using namespace Neuralyzer::Entity::Lineage;
+    if (std::holds_alternative<PointwiseCoupling>(stencil)) {
+        return "PointwiseCoupling";
+    }
+    if (std::holds_alternative<WindowStencil>(stencil)) {
+        return "WindowStencil";
+    }
+    if (std::holds_alternative<IntervalWindowCoupling>(stencil)) {
+        return "IntervalWindowCoupling";
+    }
+    return "GlobalMomentCoupling";
+}
+
+struct VersionedFlatPairHash {
+    [[nodiscard]] std::size_t operator()(
+            std::pair<VersionedEntityId, std::size_t> const & p) const noexcept {
+        std::size_t const h1 = std::hash<VersionedEntityId>{}(p.first);
+        std::size_t const h2 = std::hash<std::size_t>{}(p.second);
+        return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6U) + (h1 >> 2U));
+    }
+};
+
+}// namespace
+
+void EntityRegistry::syncAnchorOriginsUnlocked(EntityId container_id, ContainerOrigin new_origin) {
+    if (!container_id.isValid()) {
+        return;
+    }
+    if (new_origin != ContainerOrigin::LoadedFromFile) {
+        m_file_origins.erase(container_id);
+    }
+    if (new_origin != ContainerOrigin::Synthesized) {
+        m_generator_recipes.erase(container_id);
+    }
+}
+
+VersionedEntityId EntityRegistry::normalizeVersionedIdUnlocked(
+        VersionedEntityId vid) const noexcept {
+    if (!vid.id.isValid()) {
+        return VersionedEntityId{};
+    }
+    if (vid.version != 0U) {
+        return vid;
+    }
+    if (vid.id.id < m_slots.size()) {
+        return VersionedEntityId{.id = vid.id, .version = m_slots[vid.id.id].edit_version};
+    }
+    return VersionedEntityId{.id = vid.id, .version = 1U};
+}
+
+std::uint64_t EntityRegistry::lookupOrComputeRevisionMerkleUnlocked(
+        VersionedEntityId vid) const noexcept {
+    if (auto const it = m_merkle_by_versioned_entity.find(vid);
+        it != m_merkle_by_versioned_entity.end()) {
+        return it->second;
+    }
+    return Neuralyzer::Entity::Lineage::computeBaselineRevisionMerkleHash(vid);
+}
+
+bool EntityRegistry::wouldCreateProvenanceCycleUnlocked(
+        std::span<Neuralyzer::Entity::Lineage::OpInputEdge const> inputs,
+        std::span<Neuralyzer::Entity::Lineage::OpOutputEdge const> outputs) const {
+    std::unordered_set<VersionedEntityId> output_set;
+    output_set.reserve(outputs.size());
+    for (auto const & out_edge: outputs) {
+        if (!out_edge.target.isValid()) {
+            return true;
+        }
+        if (!output_set.insert(out_edge.target).second) {
+            return true;// Duplicate output target on same OpNode
+        }
+    }
+
+    std::vector<VersionedEntityId> stack;
+    std::unordered_set<VersionedEntityId> visited;
+    stack.reserve(inputs.size() * 2U);
+
+    for (auto const & in_edge: inputs) {
+        if (!in_edge.source.isValid()) {
+            continue;
+        }
+        if (in_edge.role == Neuralyzer::Entity::Lineage::OpInputRole::ConditionFactorGroup) {
+            continue;
+        }
+        if (output_set.contains(in_edge.source)) {
+            return true;// Direct self-loop on identical (id, version)
+        }
+        if (visited.insert(in_edge.source).second) {
+            stack.push_back(in_edge.source);
+        }
+    }
+
+    while (!stack.empty()) {
+        VersionedEntityId const curr = stack.back();
+        stack.pop_back();
+
+        auto const prod_it = m_producer_by_versioned_target.find(curr);
+        if (prod_it == m_producer_by_versioned_target.end() ||
+            prod_it->second == 0U ||
+            prod_it->second >= m_op_nodes.size()) {
+            continue;
+        }
+        auto const & upstream_op = m_op_nodes[prod_it->second];
+        for (auto const & up_in: upstream_op.inputs) {
+            if (!up_in.source.isValid() ||
+                up_in.role == Neuralyzer::Entity::Lineage::OpInputRole::ConditionFactorGroup) {
+                continue;
+            }
+            if (output_set.contains(up_in.source)) {
+                return true;
+            }
+            if (visited.insert(up_in.source).second) {
+                stack.push_back(up_in.source);
+            }
+        }
+    }
+    return false;
+}
+
+Neuralyzer::Entity::Lineage::OpNodeId EntityRegistry::commitOpNode(
+        Neuralyzer::Entity::Lineage::OpNode node) {
+    using namespace Neuralyzer::Entity::Lineage;
+    if (node.outputs.empty()) {
+        return 0U;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    for (OpInputEdge & in_edge: node.inputs) {
+        if (!in_edge.source.isValid()) {
+            return 0U;
+        }
+        if (in_edge.role != OpInputRole::ConditionFactorGroup) {
+            in_edge.source = normalizeVersionedIdUnlocked(in_edge.source);
+        } else if (in_edge.source.version == 0U) {
+            in_edge.source.version = 1U;
+        }
+    }
+
+    for (OpOutputEdge & out_edge: node.outputs) {
+        if (!out_edge.target.isValid()) {
+            return 0U;
+        }
+        out_edge.target = normalizeVersionedIdUnlocked(out_edge.target);
+    }
+
+    if (wouldCreateProvenanceCycleUnlocked(node.inputs, node.outputs)) {
+        return 0U;
+    }
+
+    std::vector<std::uint64_t> input_hashes;
+    input_hashes.reserve(node.inputs.size());
+    for (OpInputEdge const & in_edge: node.inputs) {
+        if (in_edge.role == OpInputRole::ConditionFactorGroup) {
+            input_hashes.push_back(computeBaselineRevisionMerkleHash(in_edge.source));
+        } else {
+            input_hashes.push_back(lookupOrComputeRevisionMerkleUnlocked(in_edge.source));
+        }
+    }
+
+    node.merkle_hash = computeOpNodeMerkleHash(node, input_hashes);
+
+    // Single-slot detached preview reuse: if the sole target is a live unnamed container
+    // whose previous terminal OpNode also solely targeted it, update that OpNode in place.
+    OpNodeId assigned_id = 0U;
+    if (node.outputs.size() == 1U) {
+        EntityId const target_cid = node.outputs[0].target.id;
+        if (target_cid.id > 0U && target_cid.id < m_slots.size()) {
+            EntitySlot const & tslot = m_slots[target_cid.id];
+            if (tslot.isAlive() && isContainerLevelEntityKind(tslot.kind)) {
+                ContainerMeta const & tmeta = m_containers[tslot.owner_or_meta_idx];
+                if (tmeta.current_key_id == 0U &&
+                    tmeta.head_op_id > 0U &&
+                    tmeta.head_op_id < m_op_nodes.size() &&
+                    m_op_nodes[tmeta.head_op_id].outputs.size() == 1U &&
+                    m_op_nodes[tmeta.head_op_id].outputs[0].target.id == target_cid) {
+                    assigned_id = tmeta.head_op_id;
+                    VersionedEntityId const prev_vid =
+                            m_op_nodes[assigned_id].outputs[0].target;
+                    if (prev_vid != node.outputs[0].target) {
+                        m_producer_by_versioned_target.erase(prev_vid);
+                        m_merkle_by_versioned_entity.erase(prev_vid);
+                    }
+                }
+            }
+        }
+    }
+
+    if (assigned_id == 0U) {
+        assert(m_op_nodes.size() < static_cast<std::size_t>(std::numeric_limits<OpNodeId>::max()));
+        assigned_id = static_cast<OpNodeId>(m_op_nodes.size());
+        node.op_id = assigned_id;
+        m_op_nodes.push_back(node);
+    } else {
+        node.op_id = assigned_id;
+        m_op_nodes[assigned_id] = node;
+    }
+
+    OpNode const & stored = m_op_nodes[assigned_id];
+    for (OpOutputEdge const & out_edge: stored.outputs) {
+        m_producer_by_versioned_target[out_edge.target] = assigned_id;
+        m_merkle_by_versioned_entity[out_edge.target] = stored.merkle_hash;
+
+        EntityId const cid = out_edge.target.id;
+        if (cid.id > 0U && cid.id < m_slots.size()) {
+            EntitySlot const & slot = m_slots[cid.id];
+            if (isContainerLevelEntityKind(slot.kind) &&
+                slot.owner_or_meta_idx > 0U &&
+                slot.owner_or_meta_idx < m_containers.size() &&
+                out_edge.target.version >= slot.edit_version) {
+                ContainerMeta & meta = m_containers[slot.owner_or_meta_idx];
+                meta.head_op_id = assigned_id;
+                meta.merkle_hash = stored.merkle_hash;
+            }
+        }
+    }
+
+    return assigned_id;
+}
+
+std::optional<Neuralyzer::Entity::Lineage::OpNode> EntityRegistry::findOpNode(
+        Neuralyzer::Entity::Lineage::OpNodeId op_id) const {
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (op_id == 0U || op_id >= m_op_nodes.size()) {
+        return std::nullopt;
+    }
+    return m_op_nodes[op_id];
+}
+
+std::optional<Neuralyzer::Entity::Lineage::OpNode> EntityRegistry::findProducerOp(
+        VersionedEntityId target) const {
+    if (!target.isValid()) {
+        return std::nullopt;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    VersionedEntityId const norm = normalizeVersionedIdUnlocked(target);
+    auto const it = m_producer_by_versioned_target.find(norm);
+    if (it == m_producer_by_versioned_target.end() ||
+        it->second == 0U ||
+        it->second >= m_op_nodes.size()) {
+        return std::nullopt;
+    }
+    return m_op_nodes[it->second];
+}
+
+std::size_t EntityRegistry::opNodeCount() const {
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    return m_op_nodes.size() > 1U ? (m_op_nodes.size() - 1U) : 0U;
+}
+
+std::uint64_t EntityRegistry::revisionMerkleHash(VersionedEntityId entity) const {
+    if (!entity.isValid()) {
+        return 0ULL;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    VersionedEntityId const norm = normalizeVersionedIdUnlocked(entity);
+    return lookupOrComputeRevisionMerkleUnlocked(norm);
+}
+
+void EntityRegistry::setFileOrigin(
+        EntityId container_id,
+        Neuralyzer::Entity::Lineage::FileOriginRecord origin) {
+    if (!container_id.isValid()) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (container_id.id >= m_slots.size()) {
+        return;
+    }
+    EntitySlot const & slot = m_slots[container_id.id];
+    if (!isContainerLevelEntityKind(slot.kind) || !slot.isAlive()) {
+        return;
+    }
+
+    m_generator_recipes.erase(container_id);
+    VersionedEntityId const vid{.id = container_id, .version = slot.edit_version};
+    std::uint64_t const h =
+            Neuralyzer::Entity::Lineage::computeFileOriginMerkleHash(vid, origin);
+    m_file_origins[container_id] = std::move(origin);
+    m_merkle_by_versioned_entity[vid] = h;
+
+    ContainerMeta & meta = m_containers[slot.owner_or_meta_idx];
+    meta.origin = ContainerOrigin::LoadedFromFile;
+    meta.merkle_hash = h;
+}
+
+std::optional<Neuralyzer::Entity::Lineage::FileOriginRecord> EntityRegistry::fileOrigin(
+        EntityId container_id) const {
+    if (!container_id.isValid()) {
+        return std::nullopt;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (auto const it = m_file_origins.find(container_id); it != m_file_origins.end()) {
+        return it->second;
+    }
+    return std::nullopt;
+}
+
+void EntityRegistry::clearFileOrigin(EntityId container_id) {
+    if (!container_id.isValid()) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+    m_file_origins.erase(container_id);
+}
+
+void EntityRegistry::setGeneratorRecipe(
+        EntityId container_id,
+        Neuralyzer::Entity::Lineage::GeneratorRecipeRecord recipe) {
+    if (!container_id.isValid()) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (container_id.id >= m_slots.size()) {
+        return;
+    }
+    EntitySlot const & slot = m_slots[container_id.id];
+    if (!isContainerLevelEntityKind(slot.kind) || !slot.isAlive()) {
+        return;
+    }
+
+    m_file_origins.erase(container_id);
+    VersionedEntityId const vid{.id = container_id, .version = slot.edit_version};
+    std::uint64_t const h =
+            Neuralyzer::Entity::Lineage::computeGeneratorRecipeMerkleHash(vid, recipe);
+    m_generator_recipes[container_id] = std::move(recipe);
+    m_merkle_by_versioned_entity[vid] = h;
+
+    ContainerMeta & meta = m_containers[slot.owner_or_meta_idx];
+    meta.origin = ContainerOrigin::Synthesized;
+    meta.merkle_hash = h;
+}
+
+std::optional<Neuralyzer::Entity::Lineage::GeneratorRecipeRecord> EntityRegistry::generatorRecipe(
+        EntityId container_id) const {
+    if (!container_id.isValid()) {
+        return std::nullopt;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (auto const it = m_generator_recipes.find(container_id); it != m_generator_recipes.end()) {
+        return it->second;
+    }
+    return std::nullopt;
+}
+
+void EntityRegistry::clearGeneratorRecipe(EntityId container_id) {
+    if (!container_id.isValid()) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+    m_generator_recipes.erase(container_id);
+}
+
+std::vector<std::pair<VersionedEntityId, std::size_t>> EntityRegistry::resolveElementToRoots(
+        VersionedEntityId target_container,
+        std::size_t target_flat_index) const {
+    using namespace Neuralyzer::Entity::Lineage;
+    if (!target_container.isValid()) {
+        return {};
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (target_container.version == 0U &&
+        (target_container.id.id >= m_slots.size() ||
+         !isContainerLevelEntityKind(m_slots[target_container.id.id].kind))) {
+        return {};
+    }
+    VersionedEntityId const start_vid = normalizeVersionedIdUnlocked(target_container);
+
+    std::vector<std::pair<VersionedEntityId, std::size_t>> queue;
+    queue.emplace_back(start_vid, target_flat_index);
+
+    std::unordered_set<std::pair<VersionedEntityId, std::size_t>, VersionedFlatPairHash> visited;
+    visited.insert(queue.front());
+
+    std::vector<std::pair<VersionedEntityId, std::size_t>> roots;
+    std::unordered_set<std::pair<VersionedEntityId, std::size_t>, VersionedFlatPairHash> root_seen;
+
+    for (std::size_t head = 0U; head < queue.size(); ++head) {
+        auto const [curr_vid, curr_idx] = queue[head];
+        auto const prod_it = m_producer_by_versioned_target.find(curr_vid);
+        if (prod_it == m_producer_by_versioned_target.end() ||
+            prod_it->second == 0U ||
+            prod_it->second >= m_op_nodes.size()) {
+            if (root_seen.insert({curr_vid, curr_idx}).second) {
+                roots.emplace_back(curr_vid, curr_idx);
+            }
+            continue;
+        }
+
+        OpNode const & op = m_op_nodes[prod_it->second];
+        OpOutputEdge const * matching_out = nullptr;
+        for (OpOutputEdge const & out_edge: op.outputs) {
+            if (out_edge.target == curr_vid) {
+                matching_out = &out_edge;
+                break;
+            }
+        }
+        if (matching_out == nullptr) {
+            if (root_seen.insert({curr_vid, curr_idx}).second) {
+                roots.emplace_back(curr_vid, curr_idx);
+            }
+            continue;
+        }
+
+        std::vector<std::size_t> src_indices;
+        if (!tryMapDstToSrcIndices(matching_out->mapping, curr_idx, src_indices)) {
+            if (auto const * tg = std::get_if<TimeGroupedMapping>(&matching_out->mapping)) {
+                if (tg->kind == TimeGroupKind::AllToOneByTime &&
+                    !tg->retained_src_frame_rle.empty()) {
+                    std::size_t frame_cursor = 0U;
+                    std::size_t flat_cursor = 0U;
+                    for (RleFrameBoundary const & run: tg->retained_src_frame_rle) {
+                        if (run.frame_run_length == 0U || run.elements_per_frame == 0U) {
+                            continue;
+                        }
+                        auto const run_frames = static_cast<std::size_t>(run.frame_run_length);
+                        auto const per_frame = static_cast<std::size_t>(run.elements_per_frame);
+                        if (curr_idx < frame_cursor + run_frames) {
+                            std::size_t const local_frame = curr_idx - frame_cursor;
+                            std::size_t const begin_idx = flat_cursor + local_frame * per_frame;
+                            src_indices.reserve(per_frame);
+                            for (std::size_t k = 0U; k < per_frame; ++k) {
+                                src_indices.push_back(begin_idx + k);
+                            }
+                            break;
+                        }
+                        frame_cursor += run_frames;
+                        flat_cursor += run_frames * per_frame;
+                    }
+                }
+            }
+        }
+        if (src_indices.empty()) {
+            continue;
+        }
+
+        for (OpInputEdge const & in_edge: op.inputs) {
+            if (!isDataContainerInputRole(in_edge.role)) {
+                continue;
+            }
+            if (matching_out->mapping_input_slot != kAllElementInputSlots &&
+                in_edge.input_slot_idx != matching_out->mapping_input_slot) {
+                continue;
+            }
+            for (std::size_t const src_idx: src_indices) {
+                std::pair<VersionedEntityId, std::size_t> const next{in_edge.source, src_idx};
+                if (visited.insert(next).second) {
+                    queue.push_back(next);
+                }
+            }
+        }
+    }
+
+    return roots;
+}
+
+Neuralyzer::Entity::Lineage::ClockTicksWindow EntityRegistry::resolveInfluenceWindow(
+        VersionedEntityId target_container,
+        Neuralyzer::Entity::Lineage::ClockTicksWindow query,
+        std::function<std::shared_ptr<TimeFrame const>(EntityId)> const & clock_lookup) const {
+    using namespace Neuralyzer::Entity::Lineage;
+    ClockTicksWindow normalized_query = query;
+    if (normalized_query.end < normalized_query.start) {
+        std::swap(normalized_query.start, normalized_query.end);
+    }
+    if (!target_container.isValid() || normalized_query.couples_entire_session) {
+        return normalized_query;
+    }
+
+    struct HopSnapshot {
+        VersionedEntityId target{};
+        EntityId step_clock_id{0};
+        CouplingStencil stencil{PointwiseCoupling{}};
+        std::vector<VersionedEntityId> upstream_data_inputs;
+    };
+
+    VersionedEntityId start_vid{};
+    std::unordered_map<VersionedEntityId, HopSnapshot> hops;
+    {
+        std::scoped_lock const lock(m_mutex);
+        recordLockAcquiredUnlocked();
+
+        start_vid = normalizeVersionedIdUnlocked(target_container);
+
+        auto resolve_clock_for_entity = [this](EntityId id) noexcept -> EntityId {
+            if (id.id == 0U || id.id >= m_slots.size()) {
+                return EntityId{0};
+            }
+            EntitySlot const & slot = m_slots[id.id];
+            if (slot.kind == EntityKind::TimeFrameEntity) {
+                return id;
+            }
+            if (slot.owner_or_meta_idx > 0U && slot.owner_or_meta_idx < m_containers.size()) {
+                return m_containers[slot.owner_or_meta_idx].clock_entity_id;
+            }
+            return EntityId{0};
+        };
+
+        std::vector<VersionedEntityId> stack{start_vid};
+        while (!stack.empty()) {
+            VersionedEntityId const curr = stack.back();
+            stack.pop_back();
+            if (hops.contains(curr)) {
+                continue;
+            }
+            auto const prod_it = m_producer_by_versioned_target.find(curr);
+            if (prod_it == m_producer_by_versioned_target.end() ||
+                prod_it->second == 0U ||
+                prod_it->second >= m_op_nodes.size()) {
+                continue;
+            }
+            OpNode const & op = m_op_nodes[prod_it->second];
+            OpOutputEdge const * matching_out = nullptr;
+            for (OpOutputEdge const & out_edge: op.outputs) {
+                if (out_edge.target == curr) {
+                    matching_out = &out_edge;
+                    break;
+                }
+            }
+            if (matching_out == nullptr) {
+                continue;
+            }
+
+            HopSnapshot snap;
+            snap.target = curr;
+            snap.stencil = matching_out->stencil;
+            snap.step_clock_id = resolve_clock_for_entity(curr.id);
+
+            for (OpInputEdge const & in_edge: op.inputs) {
+                if (!snap.step_clock_id.isValid() &&
+                    in_edge.role == OpInputRole::TimeFrameClock) {
+                    snap.step_clock_id = in_edge.source.id;
+                }
+                if (isDataContainerInputRole(in_edge.role)) {
+                    if (!snap.step_clock_id.isValid()) {
+                        snap.step_clock_id = resolve_clock_for_entity(in_edge.source.id);
+                    }
+                    snap.upstream_data_inputs.push_back(in_edge.source);
+                    if (!hops.contains(in_edge.source)) {
+                        stack.push_back(in_edge.source);
+                    }
+                }
+            }
+            hops.emplace(curr, std::move(snap));
+        }
+    }
+
+    if (hops.empty()) {
+        return normalized_query;
+    }
+
+    std::unordered_map<EntityId, std::shared_ptr<TimeFrame const>> clock_cache;
+    auto get_clock = [&](EntityId clk_id) -> TimeFrame const * {
+        if (!clk_id.isValid() || !clock_lookup) {
+            return nullptr;
+        }
+        auto const it = clock_cache.find(clk_id);
+        if (it != clock_cache.end()) {
+            return it->second.get();
+        }
+        std::shared_ptr<TimeFrame const> tf = clock_lookup(clk_id);
+        TimeFrame const * raw = tf.get();
+        clock_cache.emplace(clk_id, std::move(tf));
+        return raw;
+    };
+
+    std::vector<std::pair<VersionedEntityId, ClockTicksWindow>> worklist;
+    worklist.emplace_back(start_vid, normalized_query);
+
+    bool has_leaf_window = false;
+    ClockTicksWindow envelope = normalized_query;
+
+    while (!worklist.empty()) {
+        auto const [curr_vid, curr_win] = worklist.back();
+        worklist.pop_back();
+
+        auto const hop_it = hops.find(curr_vid);
+        if (hop_it == hops.end()) {
+            if (!has_leaf_window) {
+                envelope = curr_win;
+                has_leaf_window = true;
+            } else {
+                envelope.start = std::min(envelope.start, curr_win.start);
+                envelope.end = std::max(envelope.end, curr_win.end);
+                envelope.couples_entire_session =
+                        envelope.couples_entire_session || curr_win.couples_entire_session;
+            }
+            continue;
+        }
+
+        HopSnapshot const & hop = hop_it->second;
+        ClockTicksWindow const dilated = dilateBackwardSupport(
+                curr_win,
+                hop.stencil,
+                get_clock(hop.step_clock_id));
+        if (dilated.couples_entire_session) {
+            envelope.couples_entire_session = true;
+        }
+        if (hop.upstream_data_inputs.empty()) {
+            if (!has_leaf_window) {
+                envelope = dilated;
+                has_leaf_window = true;
+            } else {
+                envelope.start = std::min(envelope.start, dilated.start);
+                envelope.end = std::max(envelope.end, dilated.end);
+                envelope.couples_entire_session =
+                        envelope.couples_entire_session || dilated.couples_entire_session;
+            }
+            continue;
+        }
+        for (VersionedEntityId const up_vid: hop.upstream_data_inputs) {
+            worklist.emplace_back(up_vid, dilated);
+        }
+    }
+
+    return envelope;
+}
+
+std::string EntityRegistry::exportProvenanceMermaid() const {
+    using namespace Neuralyzer::Entity::Lineage;
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    std::ostringstream oss;
+    oss << "flowchart LR\n";
+
+    std::unordered_set<VersionedEntityId> declared_entities;
+    auto declare_entity = [&](VersionedEntityId vid, OpInputRole role_hint) {
+        if (!declared_entities.insert(vid).second) {
+            return;
+        }
+        if (role_hint == OpInputRole::ConditionFactorGroup) {
+            oss << "  F_" << vid.id.id << "_v" << vid.version
+                << "[\"ConditionFactor #" << vid.id.id << " (v" << vid.version << ")\"]\n";
+            return;
+        }
+        std::string label;
+        if (vid.id.id > 0U && vid.id.id < m_slots.size()) {
+            std::uint32_t const meta_idx = m_slots[vid.id.id].owner_or_meta_idx;
+            if (meta_idx > 0U && meta_idx < m_containers.size()) {
+                ContainerMeta const & meta = m_containers[meta_idx];
+                std::string const name = escapeMermaidLabel(m_key_names[meta.current_key_id]);
+                label = name.empty() ? ("detached#" + std::to_string(vid.id.id)) : name;
+                label += " (#" + std::to_string(vid.id.id) + " v" +
+                         std::to_string(vid.version) + ", " +
+                         std::string(containerOriginToString(meta.origin)) + ")";
+            }
+        }
+        if (label.empty()) {
+            label = "entity#" + std::to_string(vid.id.id) + " (v" +
+                    std::to_string(vid.version) + ")";
+        }
+        oss << "  E_" << vid.id.id << "_v" << vid.version << "[\"" << label << "\"]\n";
+    };
+
+    for (std::size_t idx = 1U; idx < m_op_nodes.size(); ++idx) {
+        OpNode const & op = m_op_nodes[idx];
+        std::string step_summary;
+        for (std::size_t s = 0U; s < op.steps.size(); ++s) {
+            if (s > 0U) {
+                step_summary += " -> ";
+            }
+            step_summary += escapeMermaidLabel(op.steps[s].operation_name);
+        }
+        if (step_summary.empty()) {
+            step_summary = "OpNode";
+        }
+        oss << "  OP_" << op.op_id << "{{\"Op #" << op.op_id << ": " << step_summary << "\"}}\n";
+
+        for (OpInputEdge const & in_edge: op.inputs) {
+            declare_entity(in_edge.source, in_edge.role);
+            std::string const prefix =
+                    (in_edge.role == OpInputRole::ConditionFactorGroup) ? "F_" : "E_";
+            oss << "  " << prefix << in_edge.source.id.id << "_v" << in_edge.source.version
+                << " -->|\"" << opInputRoleToString(in_edge.role) << "[" << in_edge.input_slot_idx
+                << "]\"| OP_" << op.op_id << "\n";
+        }
+        for (OpOutputEdge const & out_edge: op.outputs) {
+            declare_entity(out_edge.target, OpInputRole::PrimarySignal);
+            oss << "  OP_" << op.op_id << " -->|\"" << mappingVariantName(out_edge.mapping)
+                << " / " << stencilVariantName(out_edge.stencil) << "\"| E_"
+                << out_edge.target.id.id << "_v" << out_edge.target.version << "\n";
+        }
+    }
+
+    return oss.str();
+}
+
+std::string EntityRegistry::exportProvenanceJson() const {
+    using namespace Neuralyzer::Entity::Lineage;
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    std::ostringstream oss;
+    oss << R"({"file_origins":[)";
+    std::vector<EntityId> file_ids;
+    file_ids.reserve(m_file_origins.size());
+    for (auto const & [cid, _]: m_file_origins) {
+        file_ids.push_back(cid);
+    }
+    std::ranges::sort(file_ids);
+    for (std::size_t i = 0U; i < file_ids.size(); ++i) {
+        if (i > 0U) {
+            oss << ',';
+        }
+        EntityId const cid = file_ids[i];
+        FileOriginRecord const & rec = m_file_origins.at(cid);
+        oss << R"({"container_id":)" << cid.id
+            << R"(,"filepath":")" << escapeJsonString(rec.filepath)
+            << R"(","format":")" << escapeJsonString(rec.format)
+            << R"(","data_type":")" << escapeJsonString(rec.data_type)
+            << R"(","load_params_json":")" << escapeJsonString(rec.load_params_json) << R"("})";
+    }
+
+    oss << R"(],"generator_recipes":[)";
+    std::vector<EntityId> gen_ids;
+    gen_ids.reserve(m_generator_recipes.size());
+    for (auto const & [cid, _]: m_generator_recipes) {
+        gen_ids.push_back(cid);
+    }
+    std::ranges::sort(gen_ids);
+    for (std::size_t i = 0U; i < gen_ids.size(); ++i) {
+        if (i > 0U) {
+            oss << ',';
+        }
+        EntityId const cid = gen_ids[i];
+        GeneratorRecipeRecord const & rec = m_generator_recipes.at(cid);
+        oss << R"({"container_id":)" << cid.id
+            << R"(,"generator_name":")" << escapeJsonString(rec.generator_name)
+            << R"(","output_type":")" << escapeJsonString(rec.output_type)
+            << R"(","params_json":")" << escapeJsonString(rec.params_json) << R"("})";
+    }
+
+    oss << R"(],"op_nodes":[)";
+    for (std::size_t idx = 1U; idx < m_op_nodes.size(); ++idx) {
+        if (idx > 1U) {
+            oss << ',';
+        }
+        OpNode const & op = m_op_nodes[idx];
+        oss << R"({"op_id":)" << op.op_id
+            << R"(,"merkle_hash":)" << op.merkle_hash
+            << R"(,"inputs":[)";
+        for (std::size_t i = 0U; i < op.inputs.size(); ++i) {
+            if (i > 0U) {
+                oss << ',';
+            }
+            OpInputEdge const & in_edge = op.inputs[i];
+            oss << R"({"id":)" << in_edge.source.id.id
+                << R"(,"version":)" << in_edge.source.version
+                << R"(,"role":")" << opInputRoleToString(in_edge.role)
+                << R"(","slot":)" << in_edge.input_slot_idx << '}';
+        }
+        oss << R"(],"outputs":[)";
+        for (std::size_t i = 0U; i < op.outputs.size(); ++i) {
+            if (i > 0U) {
+                oss << ',';
+            }
+            OpOutputEdge const & out_edge = op.outputs[i];
+            oss << R"({"id":)" << out_edge.target.id.id
+                << R"(,"version":)" << out_edge.target.version
+                << R"(,"mapping":")" << mappingVariantName(out_edge.mapping)
+                << R"(","stencil":")" << stencilVariantName(out_edge.stencil) << R"("})";
+        }
+        oss << R"(],"steps":[)";
+        for (std::size_t i = 0U; i < op.steps.size(); ++i) {
+            if (i > 0U) {
+                oss << ',';
+            }
+            StepRecipe const & step = op.steps[i];
+            oss << R"({"operation_name":")" << escapeJsonString(step.operation_name)
+                << R"(","params_json":")" << escapeJsonString(step.params_json) << R"("})";
+        }
+        oss << "]}";
+    }
+    oss << "]}";
+    return oss.str();
+}
+
 std::size_t EntityRegistry::slotCount() const {
     std::scoped_lock const lock(m_mutex);
     recordLockAcquiredUnlocked();
@@ -1834,6 +2734,30 @@ std::size_t EntityRegistry::memoryUsageBytes() const {
         bytes += sizeof(std::pair<DataKeyId const, std::vector<EntityId>>) + 16U +
                  vec.capacity() * sizeof(EntityId);
     }
+    bytes += m_op_nodes.capacity() * sizeof(Neuralyzer::Entity::Lineage::OpNode);
+    for (auto const & op: m_op_nodes) {
+        bytes += op.inputs.capacity() * sizeof(Neuralyzer::Entity::Lineage::OpInputEdge);
+        bytes += op.outputs.capacity() * sizeof(Neuralyzer::Entity::Lineage::OpOutputEdge);
+        bytes += op.steps.capacity() * sizeof(Neuralyzer::Entity::Lineage::StepRecipe);
+    }
+    bytes += m_producer_by_versioned_target.bucket_count() * sizeof(void *) +
+             m_producer_by_versioned_target.size() *
+                     (sizeof(std::pair<VersionedEntityId const,
+                                       Neuralyzer::Entity::Lineage::OpNodeId>) +
+                      16U);
+    bytes += m_merkle_by_versioned_entity.bucket_count() * sizeof(void *) +
+             m_merkle_by_versioned_entity.size() *
+                     (sizeof(std::pair<VersionedEntityId const, std::uint64_t>) + 16U);
+    bytes += m_file_origins.bucket_count() * sizeof(void *) +
+             m_file_origins.size() *
+                     (sizeof(std::pair<EntityId const,
+                                       Neuralyzer::Entity::Lineage::FileOriginRecord>) +
+                      16U);
+    bytes += m_generator_recipes.bucket_count() * sizeof(void *) +
+             m_generator_recipes.size() *
+                     (sizeof(std::pair<EntityId const,
+                                       Neuralyzer::Entity::Lineage::GeneratorRecipeRecord>) +
+                      16U);
     return bytes;
 }
 

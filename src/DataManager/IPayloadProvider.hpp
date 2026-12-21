@@ -1,7 +1,15 @@
 /**
  * @file IPayloadProvider.hpp
- * @brief Minimal read-only payload and clock resolution interface (`IPayloadProvider`)
- *        implemented by `DataManager` and thread-local `OverlayPayloadProvider` replay overlays.
+ * @brief Minimal read-only payload, clock, and provenance element resolution interface
+ *        implemented by `DataManager` and thread-local `OverlayPayloadProvider` replay overlays
+ *
+ * Decouples consumers that read materialized container payloads, `TimeFrame` clocks, or root
+ * element ancestry by `VersionedEntityId` / `EntityId` from mutable `DataManager` session state.
+ * `OverlayPayloadProvider` layers thread-local historical or counterfactual container revisions
+ * on top of a read-only base provider with zero session locks or observer side effects.
+ *
+ * @note Read-only query boundary; container registration, mutation, and `OpNode` recording belong
+ *       to `DataManager`, `EntityRegistry`, and mutating commands/pipelines.
  */
 #ifndef NEURALYZER_DATAMANAGER_IPAYLOAD_PROVIDER_HPP
 #define NEURALYZER_DATAMANAGER_IPAYLOAD_PROVIDER_HPP
@@ -12,11 +20,13 @@
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <span>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 class EntityRegistry;
 class TimeFrame;
@@ -141,6 +151,49 @@ public:
      */
     [[nodiscard]] std::optional<ClockTicks>
     resolveEntityClockTicks(EntityId entity_id) const;
+
+    /**
+     * @brief Resolve the 0-based flat storage index of a live discrete element @p element_id
+     *        inside its authoritative owning container (`std::nullopt` if unknown or not discrete).
+     */
+    [[nodiscard]] std::optional<std::size_t>
+    resolveElementFlatIndex(EntityId element_id) const;
+
+    /**
+     * @brief Resolve the discrete element `EntityId` stored at 0-based @p flat_index inside
+     *        @p container (`container.version == 0` queries latest payload; returns `EntityId{0}`
+     *        for non-discrete containers or out-of-range indices).
+     */
+    [[nodiscard]] EntityId
+    resolveEntityIdAtFlatIndex(VersionedEntityId container, std::size_t flat_index) const;
+
+    /**
+     * @brief Resolve the 0-based flat storage index at `(storage_frame_index, local_index)`
+     *        inside @p container (`container.version == 0` queries latest payload).
+     */
+    [[nodiscard]] std::optional<std::size_t>
+    resolveFlatIndexAtTime(
+            VersionedEntityId container,
+            TimeFrameIndex storage_frame_index,
+            std::size_t local_index = 0U) const;
+
+    /**
+     * @brief Trace a live discrete element @p element_id across `EntityRegistry` `OpNode`
+     *        index mappings back to all upstream root discrete `EntityId`s in O(M).
+     */
+    [[nodiscard]] std::vector<EntityId>
+    resolveEntityToRootIds(EntityId element_id) const;
+
+    /**
+     * @brief Trace the element/sample at `(storage_frame_index, local_index)` inside @p container
+     *        across `EntityRegistry` `OpNode` index mappings back to all upstream root discrete
+     *        `EntityId`s in O(M + log N).
+     */
+    [[nodiscard]] std::vector<EntityId>
+    resolveTimeElementToRootIds(
+            VersionedEntityId container,
+            TimeFrameIndex storage_frame_index,
+            std::size_t local_index = 0U) const;
 };
 
 /**

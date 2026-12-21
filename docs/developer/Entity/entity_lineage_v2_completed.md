@@ -119,6 +119,12 @@
   - Implemented `CouplingStencil` (`PointwiseCoupling`, `WindowStencil` with closed-form `fromSymmetricBoxcar` / `fromTruncatedGaussian` / `fromCausalExponential` moments, `IntervalWindowCoupling`, `GlobalMomentCoupling`) and cross-clock `ClockTicksWindow` operators (`dilateBackwardSupport`, `dilateForwardTaint`, `dilateChainBackwardSupport`, `dilateChainForwardTaint`) satisfying exact Adjoint Duality on uniform and irregular TTL `TimeFrame` clocks (`src/Entity/Lineage/CouplingStencil.hpp/.cpp`).
   - Added external `TransformCouplingCatalog` sidecar in `src/TransformsV2/core/TransformCouplingCatalog.hpp/.cpp` (`0` edits to transform algorithm headers or `TransformMetadata`), pre-populating parameter-aware extractors across finite differences, neighbor lags/leads, sinc interpolation, lockout/duration thresholds, event/waveform windows, interval reductions, Z-score normalization, Hilbert phase, Swindale spike detection, and PCA/ICA/RobustPCA/Whitening/t-SNE.
 
+### Phase 5: Bipartite `OpNode` Provenance Arena, Batched `TransformsV2` Wiring, & v1 `Lineage*` Retirement
+
+- **Step 5.1 — `ProvenanceDag` `OpNode` Arena, `EntityId`-Keyed Root Anchors, & v1 `Lineage*` Deletion (`✅ Complete`):**
+  - Implemented `src/Entity/Lineage/ProvenanceDag.hpp/.cpp` (`OpInputRole`, `OpInputEdge`, `OpOutputEdge` with `mapping_input_slot`, `StepRecipe`, `OpNode`, `FileOriginRecord`, `GeneratorRecipeRecord`, and deterministic 64-bit Merkle hash composition) and integrated the acyclic versioned bipartite `OpNode` arena into `EntityRegistry` (with zero-growth in-place terminal `OpNode` reuse for unnamed `bindDetachedPreview` slots, $O(M)$ `resolveElementToRoots` and deadlock-free cross-clock `resolveInfluenceWindow`, and `exportProvenanceMermaid()` / `exportProvenanceJson()`).
+  - Added `IPayloadProvider` flat-index and root-`EntityId` resolvers (`resolveElementFlatIndex`, `resolveEntityIdAtFlatIndex`, `resolveFlatIndexAtTime`, `resolveEntityToRootIds`, `resolveTimeElementToRootIds`), migrated `LoadData` (including undo restoration), `SynthesizeData`, `JsonConfigLoading`, and `RenameData`-safe `SavePathResolver`, deleted the entire ~1,500-line v1 `LineageTypes` / `LineageRegistry` / `LineageResolver` / `EntityResolver` / `LineageRecorder` / `DataManagerEntityDataSource` stack, and turned `Bugs E1, E2, E3` into active green regression tests in `KnownBugsRegression.test.cpp`.
+
 ---
 
 ## 4. Completed `ShadowOracle` v2 (`Phases S1–S3`) & Decoupled `ParameterSchema` / `Diagnostics` Diary

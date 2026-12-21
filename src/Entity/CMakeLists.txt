@@ -21,12 +21,8 @@ add_library(Entity STATIC
     Lineage/IndexMappings.cpp
     Lineage/CouplingStencil.hpp
     Lineage/CouplingStencil.cpp
-    Lineage/LineageTypes.hpp
-    Lineage/LineageRegistry.hpp
-    Lineage/LineageRegistry.cpp
-    # Abstract lineage resolver interface and implementation
-    Lineage/LineageResolver.hpp
-    Lineage/LineageResolver.cpp
+    Lineage/ProvenanceDag.hpp
+    Lineage/ProvenanceDag.cpp
 )
 
 # Set up include directories

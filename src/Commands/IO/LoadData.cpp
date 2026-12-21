@@ -9,8 +9,8 @@
 
 #include "DataManager/DataManager.hpp"
 #include "DataManager/DataManagerTypes.hpp"
-#include "DataManager/Lineage/LineageRecorder.hpp"
 #include "Entity/EntityRegistry.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
@@ -101,7 +101,12 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
     _loaded_clock_id = EntityId{0};
     _previous_time_frame.reset();
     _previous_time_origin = ContainerOrigin::ManualInMemory;
+    _previous_time_file_origin.reset();
     _data_was_loaded = false;
+
+    auto const resolved_path =
+            std::filesystem::absolute(_params.filepath).lexically_normal().string();
+    auto const serialized_config = toJson();
 
     // Special handling for TimeFrame registration via DataManager::setTime()
     if (*io_type == DM_DataType::Time) {
@@ -128,21 +133,32 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
         EntityId const prev_clock_id = ctx.data_manager->resolveTimeKey(key);
         _previous_time_frame = ctx.data_manager->getTime(key);
         if (prev_clock_id.isValid() && ctx.data_manager->getEntityRegistry() != nullptr) {
+            auto const * entity_reg = ctx.data_manager->getEntityRegistry();
             _previous_time_origin =
-                    ctx.data_manager->getEntityRegistry()
-                            ->containerOrigin(prev_clock_id)
+                    entity_reg->containerOrigin(prev_clock_id)
                             .value_or(ContainerOrigin::ManualInMemory);
+            _previous_time_file_origin = entity_reg->fileOrigin(prev_clock_id);
         }
 
         if (!ctx.data_manager->setTime(
                     key, std::move(tf), allow_overwrite, ContainerOrigin::LoadedFromFile)) {
             _previous_time_frame.reset();
+            _previous_time_file_origin.reset();
             return CommandResult::error(
                     "TimeFrame key '" + _params.data_key + "' already exists and overwrite is false");
         }
 
         _loaded_time_key = _params.data_key;
         _loaded_clock_id = ctx.data_manager->resolveTimeKey(key);
+        if (_loaded_clock_id.isValid() && ctx.data_manager->getEntityRegistry() != nullptr) {
+            ctx.data_manager->getEntityRegistry()->setFileOrigin(
+                    _loaded_clock_id,
+                    Neuralyzer::Entity::Lineage::FileOriginRecord{
+                            .filepath = resolved_path,
+                            .format = _params.format,
+                            .data_type = "TimeFrame",
+                            .load_params_json = serialized_config});
+        }
         _data_was_loaded = true;
         return CommandResult::ok({_params.data_key});
     }
@@ -156,19 +172,16 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
                 "Target TimeFrame '" + target_time_key.str() + "' not found in DataManager");
     }
 
-    auto const resolved_path =
-            std::filesystem::absolute(_params.filepath).lexically_normal().string();
-    auto const serialized_config = toJson();
-
-    auto recordOrigin = [&](std::string const & key, std::string const & type_name) {
-        if (auto * lineage = ctx.data_manager->getLineageRegistry()) {
-            Neuralyzer::Entity::Lineage::FileOrigin origin{
-                    .m_path = resolved_path,
-                    .m_format = _params.format,
-                    .m_data_type = type_name,
-                    .m_source_config_json = serialized_config};
-            Neuralyzer::Entity::Lineage::LineageRecorder::recordFileSource(
-                    *lineage, key, std::move(origin));
+    auto recordOrigin = [&](EntityId container_id, std::string const & type_name) {
+        if (auto * entity_reg = ctx.data_manager->getEntityRegistry();
+            entity_reg != nullptr && container_id.isValid()) {
+            entity_reg->setFileOrigin(
+                    container_id,
+                    Neuralyzer::Entity::Lineage::FileOriginRecord{
+                            .filepath = resolved_path,
+                            .format = _params.format,
+                            .data_type = type_name,
+                            .load_params_json = serialized_config});
         }
     };
 
@@ -185,6 +198,8 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
             if (auto const * reg = ctx.data_manager->getEntityRegistry()) {
                 rec.previous_origin =
                         reg->containerOrigin(prev_cid).value_or(ContainerOrigin::ManualInMemory);
+                rec.previous_file_origin = reg->fileOrigin(prev_cid);
+                rec.previous_generator_recipe = reg->generatorRecipe(prev_cid);
             }
         }
         ContainerWriteResult const write_res = ctx.data_manager->writeData(
@@ -198,7 +213,7 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
             return false;
         }
         rec.loaded_container_id = write_res.container_id;
-        recordOrigin(key, type_name);
+        recordOrigin(write_res.container_id, type_name);
         _loaded_containers.push_back(std::move(rec));
         return true;
     };
@@ -278,7 +293,7 @@ CommandResult LoadData::undo(CommandContext const & ctx) {
         return CommandResult::error("LoadData was not executed successfully");
     }
 
-    auto const * reg = ctx.data_manager->getEntityRegistry();
+    auto * reg = ctx.data_manager->getEntityRegistry();
 
     if (_loaded_time_key.has_value()) {
         std::string live_tk = *_loaded_time_key;
@@ -293,6 +308,11 @@ CommandResult LoadData::undo(CommandContext const & ctx) {
         if (_previous_time_frame) {
             ctx.data_manager->setTime(
                     key, std::move(_previous_time_frame), true, _previous_time_origin);
+            EntityId const restored_clk = ctx.data_manager->resolveTimeKey(key);
+            if (reg != nullptr && restored_clk.isValid() &&
+                _previous_time_file_origin.has_value()) {
+                reg->setFileOrigin(restored_clk, std::move(*_previous_time_file_origin));
+            }
         } else if (_loaded_clock_id.isValid() && ctx.data_manager->hasTime(_loaded_clock_id)) {
             ctx.data_manager->removeTime(_loaded_clock_id);
         } else {
@@ -301,6 +321,7 @@ CommandResult LoadData::undo(CommandContext const & ctx) {
         _loaded_time_key.reset();
         _loaded_clock_id = EntityId{0};
         _previous_time_frame.reset();
+        _previous_time_file_origin.reset();
         _data_was_loaded = false;
         return CommandResult::ok({std::move(live_tk)});
     }
@@ -333,13 +354,23 @@ CommandResult LoadData::undo(CommandContext const & ctx) {
                 restore_tk = rec.previous_time_key;
             }
             if (!restore_tk.empty()) {
-                static_cast<void>(ctx.data_manager->writeData(
+                ContainerWriteResult const restored_res = ctx.data_manager->writeData(
                         live_key,
                         *rec.previous_variant,
                         restore_tk,
                         ContainerWriteOptions{
                                 .mode = ContainerWriteMode::NewContainer,
-                                .origin = rec.previous_origin}));
+                                .origin = rec.previous_origin});
+                if (reg != nullptr && restored_res.ok()) {
+                    if (rec.previous_file_origin.has_value()) {
+                        reg->setFileOrigin(
+                                restored_res.container_id, std::move(*rec.previous_file_origin));
+                    } else if (rec.previous_generator_recipe.has_value()) {
+                        reg->setGeneratorRecipe(
+                                restored_res.container_id,
+                                std::move(*rec.previous_generator_recipe));
+                    }
+                }
             }
         }
         undone_keys.push_back(std::move(live_key));

@@ -1,7 +1,14 @@
 /**
  * @file DataManager.hpp
  * @brief `EntityId`-primary materialized payload and `TimeFrame` clock store (`IPayloadProvider`)
- *        with explicit three-mode container writes coordinated against `EntityRegistry`.
+ *        with explicit three-mode container writes coordinated against `EntityRegistry`
+ *
+ * Hosts materialized `DataObject` containers and `TimeFrame` clocks indexed directly by session
+ * `EntityId`, delegating logical key aliasing, element ownership, and `OpNode` provenance graphs
+ * to `EntityRegistry` and entity grouping to `EntityGroupManager`.
+ *
+ * @note Owns live in-memory payload residency and table/observer coordination; identity minting,
+ *       provenance DAG storage, and group partitions reside in `EntityRegistry` and `EntityGroupManager`.
  */
 #ifndef DATAMANAGER_HPP
 #define DATAMANAGER_HPP
@@ -32,10 +39,6 @@ class EntityGroupManager;
 class TableRegistry;
 struct TableEvent;
 class TimeFrame;
-
-namespace Neuralyzer::Entity::Lineage {
-class LineageRegistry;
-}
 
 /**
  * @brief Explicit container write modes for `DataManager` (Decision 4).
@@ -250,10 +253,6 @@ public:
         return _entity_group_manager.get();
     }
 
-    [[nodiscard]] Neuralyzer::Entity::Lineage::LineageRegistry * getLineageRegistry() const {
-        return _lineage_registry.get();
-    }
-
     TableRegistry * getTableRegistry();
     TableRegistry const * getTableRegistry() const;
 
@@ -277,7 +276,6 @@ private:
     std::string _output_path;
 
     void _notifyObservers();
-    void _removeLineageForKey(std::string const & key);
     void _createDefaultSessionEntities();
     void _retireContainerInRegistry(DataTypeVariant const & variant);
     [[nodiscard]] std::string _containerKeyName(EntityId container_id) const;
@@ -292,7 +290,6 @@ private:
     int _next_table_observer_id{1};
 
     std::unique_ptr<EntityGroupManager> _entity_group_manager;
-    std::unique_ptr<Neuralyzer::Entity::Lineage::LineageRegistry> _lineage_registry;
 };
 
 extern template std::shared_ptr<AnalogTimeSeries> DataManager::getData<AnalogTimeSeries>(std::string const & key);
