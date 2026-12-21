@@ -1,5 +1,6 @@
 #include <Eigen/Dense>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdint>
 #include <iostream>
 #include <set>
 #include <sstream>
@@ -116,17 +117,19 @@ TEST_CASE("StateEstimator - tracking and smoothing", "[StateEstimator][Smoothing
     GroupId group2 = group_manager.createGroup("Group 2");
 
     for (int i = 0; i <= 10; ++i) {
+        auto const id1 = EntityId(static_cast<std::uint64_t>(i));
+        auto const id2 = EntityId(static_cast<std::uint64_t>(i + 100));
         // Line 1 moves from (10,10) to (60,60)
-        TestLine2D line1 = {(EntityId) i, {10.0 + i * 5.0, 10.0 + i * 5.0}, {10.0 + i * 5.0, 10.0 + i * 5.0}};
+        TestLine2D line1 = {id1, {10.0 + i * 5.0, 10.0 + i * 5.0}, {10.0 + i * 5.0, 10.0 + i * 5.0}};
         // Line 2 moves from (100,50) to (50,50)
-        TestLine2D line2 = {(EntityId) (i + 100), {100.0 - i * 5.0, 50.0}, {100.0 - i * 5.0, 50.0}};
+        TestLine2D line2 = {id2, {100.0 - i * 5.0, 50.0}, {100.0 - i * 5.0, 50.0}};
 
-        data_source.emplace_back(line1, (EntityId) i, TimeFrameIndex(i));
-        data_source.emplace_back(line2, (EntityId) (i + 100), TimeFrameIndex(i));
+        data_source.emplace_back(line1, id1, TimeFrameIndex(i));
+        data_source.emplace_back(line2, id2, TimeFrameIndex(i));
 
         // Add all entities to their groups
-        group_manager.addEntityToGroup(group1, (EntityId) i);
-        group_manager.addEntityToGroup(group2, (EntityId) (i + 100));
+        group_manager.addEntityToGroup(group1, id1);
+        group_manager.addEntityToGroup(group2, id2);
     }
 
     // 2. --- EXECUTION ---
@@ -199,14 +202,14 @@ TEST_CASE("StateEstimator smoothing and outlier detection", "[StateEstimator]") 
     GroupId group1 = group_manager.createGroup("Group1");
     GroupId group2 = group_manager.createGroup("Group2");
 
-    auto makeA = [](int frame, double x, double y) {
+    auto makeA = [](int /*frame*/, double x, double y) {
         TestLine2D line;
         line.p1 = Eigen::Vector2d(x - 1.0, y);
         line.p2 = Eigen::Vector2d(x + 1.0, y);
         return line;
     };
 
-    auto makeB = [](int frame, double x, double y) {
+    auto makeB = [](int /*frame*/, double x, double y) {
         TestLine2D line;
         line.p1 = Eigen::Vector2d(x - 1.0, y);
         line.p2 = Eigen::Vector2d(x + 1.0, y);
@@ -219,14 +222,14 @@ TEST_CASE("StateEstimator smoothing and outlier detection", "[StateEstimator]") 
     // Group 1: Moving right (x increases) - but skip frame 5 initially
     for (int i = 0; i <= 10; ++i) {
         if (i == 5) continue;// Skip frame 5, we'll add an outlier there
-        EntityId entity_id = EntityId(1000 + i);
+        EntityId entity_id = EntityId(static_cast<std::uint64_t>(1000 + i));
         data_source.emplace_back(makeA(i, 10.0 + i * 2.0, 10.0), entity_id, TimeFrameIndex(i));
         group_manager.addEntityToGroup(group1, entity_id);
     }
 
     // Group 2: Moving left (x decreases)
     for (int i = 0; i <= 10; ++i) {
-        EntityId entity_id = EntityId(2000 + i);
+        EntityId entity_id = EntityId(static_cast<std::uint64_t>(2000 + i));
         data_source.emplace_back(makeB(i, 50.0 - i * 2.0, 10.0), entity_id, TimeFrameIndex(i));
         group_manager.addEntityToGroup(group2, entity_id);
     }
@@ -310,7 +313,7 @@ TEST_CASE("StateEstimator - multiple outliers with large jumps", "[StateEstimato
     GroupId track1 = group_manager.createGroup("Track1");
     GroupId track2 = group_manager.createGroup("Track2");
 
-    auto makeLine = [](int frame, double x, double y, EntityId id) {
+    auto makeLine = [](int /*frame*/, double x, double y, EntityId id) {
         TestLine2D line;
         line.id = id;
         line.p1 = Eigen::Vector2d(x - 1.0, y);
@@ -323,7 +326,7 @@ TEST_CASE("StateEstimator - multiple outliers with large jumps", "[StateEstimato
     // Track 1: Moving smoothly from (0,0) to (30,30) with THREE large error jumps
     std::vector<EntityId> track1_outlier_ids;
     for (int i = 0; i <= 30; ++i) {
-        EntityId eid = EntityId(1000 + i);
+        EntityId eid = EntityId(static_cast<std::uint64_t>(1000 + i));
         double x = i * 1.0;
         double y = i * 1.0;
 
@@ -350,7 +353,7 @@ TEST_CASE("StateEstimator - multiple outliers with large jumps", "[StateEstimato
     // Track 2: Moving from (50,10) to (50,40) with TWO outliers
     std::vector<EntityId> track2_outlier_ids;
     for (int i = 0; i <= 30; ++i) {
-        EntityId eid = EntityId(2000 + i);
+        EntityId eid = EntityId(static_cast<std::uint64_t>(2000 + i));
         double x = 50.0;
         double y = 10.0 + i * 1.0;
 
@@ -539,7 +542,7 @@ TEST_CASE("StateEstimator - outlier detection with varying error magnitudes", "[
 
     // Create a smooth trajectory with injected errors of varying magnitude
     for (int i = 0; i <= 40; ++i) {
-        EntityId eid = EntityId(3000 + i);
+        EntityId eid = EntityId(static_cast<std::uint64_t>(3000 + i));
         double x = i * 1.0;
         double y = i * 0.5;
 
@@ -665,10 +668,10 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - blackout crossing", "[MinCostF
     GroupId group2 = group_manager.createGroup("Group 2");
 
     auto makeA = [](int frame, double x, double y) {
-        return TestLine2D{EntityId(1000 + frame), {x, y}, {x, y}};
+        return TestLine2D{EntityId(static_cast<std::uint64_t>(1000 + frame)), {x, y}, {x, y}};
     };
     auto makeB = [](int frame, double x, double y) {
-        return TestLine2D{EntityId(2000 + frame), {x, y}, {x, y}};
+        return TestLine2D{EntityId(static_cast<std::uint64_t>(2000 + frame)), {x, y}, {x, y}};
     };
 
     // Frame 0: Ground truth anchors
@@ -717,12 +720,12 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - blackout crossing", "[MinCostF
     auto transition_cost = createDynamicsAwareCostFunction(H, R, index_map, dt, 1.0, 0.25, 0.05);
     tracker.setTransitionCostFunction(transition_cost);
     tracker.setLookaheadThreshold(std::numeric_limits<double>::infinity());
-    tracker.process(data_source,
-                    group_manager,
-                    ground_truth,
-                    TimeFrameIndex(0),
-                    TimeFrameIndex(11),
-                    [](int) { /* no progress reporting */ });
+    static_cast<void>(tracker.process(data_source,
+                                      group_manager,
+                                      ground_truth,
+                                      TimeFrameIndex(0),
+                                      TimeFrameIndex(11),
+                                      [](int) { /* no progress reporting */ }));
 
     // 3. --- ASSERTIONS ---
     REQUIRE(group_manager.hasGroup(group1));
@@ -919,7 +922,7 @@ TEST_CASE("StateEstimator - cross-correlated features with MinCostFlow", "[State
     auto makeLine = [](int frame, double x, double y, double length) {
         Eigen::Vector2d p1(x - length / 2, y);
         Eigen::Vector2d p2(x + length / 2, y);
-        return TestLine2D{EntityId(1000 + frame), p1, p2};
+        return TestLine2D{EntityId(static_cast<std::uint64_t>(1000 + frame)), p1, p2};
     };
 
     // Simulate camera edge effect: as line moves right, it gets clipped shorter
@@ -927,7 +930,7 @@ TEST_CASE("StateEstimator - cross-correlated features with MinCostFlow", "[State
         double x = 10.0 + i * 5.0;
         double y = 50.0;
         double length = 100.0 - i * 2.0;// Length decreases as x increases
-        data_source.emplace_back(makeLine(i, x, y, length), EntityId(1000 + i), TimeFrameIndex(i));
+        data_source.emplace_back(makeLine(i, x, y, length), EntityId(static_cast<std::uint64_t>(1000 + i)), TimeFrameIndex(i));
     }
 
     // Ground truth anchors - add them to the group manager
@@ -1184,25 +1187,27 @@ TEST_CASE("MinCostFlowTracker - bouncing balls fixture tracking", "[MinCostFlowT
 
     // Create observations with unique IDs per frame per track
     for (int f = 0; f <= num_frames; ++f) {
+        auto const idx = static_cast<size_t>(f);
         // Track 1
-        EntityId id1 = EntityId(1000 + f);
-        ObsPoint2D p1{id1, gt0[f].p.x, gt0[f].p.y};
+        EntityId id1 = EntityId(static_cast<std::uint64_t>(1000 + f));
+        ObsPoint2D p1{id1, gt0[idx].p.x, gt0[idx].p.y};
         data_source.emplace_back(p1, id1, TimeFrameIndex(f));
         // Track 2
-        EntityId id2 = EntityId(2000 + f);
-        ObsPoint2D p2{id2, gt1[f].p.x, gt1[f].p.y};
+        EntityId id2 = EntityId(static_cast<std::uint64_t>(2000 + f));
+        ObsPoint2D p2{id2, gt1[idx].p.x, gt1[idx].p.y};
         data_source.emplace_back(p2, id2, TimeFrameIndex(f));
     }
 
     // Set anchors at first and last frames
     ground_truth[TimeFrameIndex(0)] = {{g1, EntityId(1000)}, {g2, EntityId(2000)}};
-    ground_truth[TimeFrameIndex(num_frames)] = {{g1, EntityId(1000 + num_frames)}, {g2, EntityId(2000 + num_frames)}};
+    ground_truth[TimeFrameIndex(num_frames)] = {{g1, EntityId(static_cast<std::uint64_t>(1000 + num_frames))},
+                                                {g2, EntityId(static_cast<std::uint64_t>(2000 + num_frames))}};
 
     // Pre-add anchor entities to groups (required for MCF)
-    group_manager.addEntityToGroup(g1, (EntityId) 1000);
-    group_manager.addEntityToGroup(g1, (EntityId) (1000 + num_frames));
-    group_manager.addEntityToGroup(g2, (EntityId) 2000);
-    group_manager.addEntityToGroup(g2, (EntityId) (2000 + num_frames));
+    group_manager.addEntityToGroup(g1, EntityId(1000));
+    group_manager.addEntityToGroup(g1, EntityId(static_cast<std::uint64_t>(1000 + num_frames)));
+    group_manager.addEntityToGroup(g2, EntityId(2000));
+    group_manager.addEntityToGroup(g2, EntityId(static_cast<std::uint64_t>(2000 + num_frames)));
 
     // Kalman filter matrices (CV model)
     Eigen::Matrix<double, 4, 4> F;
@@ -1245,18 +1250,18 @@ TEST_CASE("MinCostFlowTracker - bouncing balls fixture tracking", "[MinCostFlowT
 
 
     // Process
-    tracker.process(data_source,
-                    group_manager,
-                    ground_truth,
-                    TimeFrameIndex(0),
-                    TimeFrameIndex(num_frames),
-                    [](int) { /* no progress reporting */ });
+    static_cast<void>(tracker.process(data_source,
+                                      group_manager,
+                                      ground_truth,
+                                      TimeFrameIndex(0),
+                                      TimeFrameIndex(num_frames),
+                                      [](int) { /* no progress reporting */ }));
 
     // Assertions: ensure both groups contain the expected entity IDs in order
     std::vector<EntityId> expected_g1, expected_g2;
     for (int f = 0; f <= num_frames; ++f) {
-        expected_g1.push_back((EntityId) (1000 + f));
-        expected_g2.push_back((EntityId) (2000 + f));
+        expected_g1.push_back(EntityId(static_cast<std::uint64_t>(1000 + f)));
+        expected_g2.push_back(EntityId(static_cast<std::uint64_t>(2000 + f)));
     }
 
     auto got_g1 = group_manager.getEntitiesInGroup(g1);
@@ -1311,17 +1316,19 @@ TEST_CASE("MinCostFlowTracker - bouncing balls fixture tracking", "[MinCostFlowT
         if (end >= static_cast<int>(expected_g1.size())) end = static_cast<int>(expected_g1.size()) - 1;
         msg << "; window GT around mismatch:";
         for (int i = start; i <= end; ++i) {
-            auto const & s0 = gt0[i];
+            auto const idx = static_cast<size_t>(i);
+            auto const & s0 = gt0[idx];
             msg << " [i=" << i
                 << ", expId=" << (1000 + i)
-                << ", gotId=" << (i < static_cast<int>(got_g1.size()) ? got_g1[i].id : EntityId(0).id)
+                << ", gotId=" << (idx < got_g1.size() ? got_g1[idx].id : EntityId(0).id)
                 << ", gt0=(" << s0.p.x << "," << s0.p.y << ") v=(" << s0.v.vx << "," << s0.v.vy << ")]";
         }
         for (int i = start; i <= end; ++i) {
-            auto const & s1 = gt1[i];
+            auto const idx = static_cast<size_t>(i);
+            auto const & s1 = gt1[idx];
             msg << " [i=" << i
                 << ", expId=" << (2000 + i)
-                << ", gotId=" << (i < static_cast<int>(got_g2.size()) ? got_g2[i].id : EntityId(0).id)
+                << ", gotId=" << (idx < got_g2.size() ? got_g2[idx].id : EntityId(0).id)
                 << ", gt1=(" << s1.p.x << "," << s1.p.y << ") v=(" << s1.v.vx << "," << s1.v.vy << ")]";
         }
         FAIL(msg.str());
@@ -1371,10 +1378,11 @@ TEST_CASE("MinCostFlowTracker - bouncing balls fixture tracking", "[MinCostFlowT
         if (end >= static_cast<int>(expected_g2.size())) end = static_cast<int>(expected_g2.size()) - 1;
         msg << "; window GT around mismatch:";
         for (int i = start; i <= end; ++i) {
-            auto const & s1 = gt1[i];
+            auto const idx = static_cast<size_t>(i);
+            auto const & s1 = gt1[idx];
             msg << " [i=" << i
                 << ", expId=" << (2000 + i)
-                << ", gotId=" << (i < static_cast<int>(got_g2.size()) ? got_g2[i].id : EntityId(0).id)
+                << ", gotId=" << (idx < got_g2.size() ? got_g2[idx].id : EntityId(0).id)
                 << ", gt1=(" << s1.p.x << "," << s1.p.y << ") v=(" << s1.v.vx << "," << s1.v.vy << ")]";
         }
         FAIL(msg.str());
@@ -1467,10 +1475,10 @@ TEST_CASE("OutlierDetection with LineLengthExtractor", "[OutlierDetection]") {
     for (int i = 0; i <= 10; ++i) {
         TestLine line;
         double length = (i == 5) ? 100.0 : 10.0;// Outlier at frame 5
-        line.points.push_back({(double) i, 0.0});
-        line.points.push_back({(double) i, length});
+        line.points.push_back({static_cast<double>(i), 0.0});
+        line.points.push_back({static_cast<double>(i), length});
 
-        EntityId entity_id = (EntityId) i;
+        EntityId entity_id = EntityId(static_cast<std::uint64_t>(i));
         data_source.emplace_back(line, entity_id, TimeFrameIndex(i));
         group_manager.addEntityToGroup(group1, entity_id);
     }
