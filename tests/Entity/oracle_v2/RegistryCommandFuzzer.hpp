@@ -2,11 +2,12 @@
  * @file RegistryCommandFuzzer.hpp
  * @brief Registry-driven ICommand auto-discovery, contract resolution, failure-atomicity, and LIFO undo fuzzer
  *
- * Implements Phase S3 Step S3a of the ShadowOracle v2 roadmap:
- * - Auto-discovers all enrolled commands (`CommandInfo::contract_spec.has_value()`) from `CommandRegistry`
- *   with zero hardcoded command names.
- * - Resolves `(CommandInfo, params_json, S_before) -> ResolvedCommandContract` declaratively from
- *   `CommandContractSpec` and `ParameterSchema`.
+ * Implements Phase S3 of the ShadowOracle v2 roadmap using an injected `CommandFuzzCatalog`
+ * sidecar (`tests/Entity/oracle_v2/CommandFuzzCatalog.hpp`), keeping `ParameterSchema` and
+ * `Commands` completely decoupled from test-oracle contracts and fuzzing metadata:
+ * - Auto-discovers all enrolled commands (`catalog.findCommand(info.name) != nullptr`) from `CommandRegistry`.
+ * - Validates every sidecar field reference against the live `CommandInfo::parameter_schema`.
+ * - Resolves `(CommandInfo, params_json, S_before, catalog) -> ResolvedCommandContract`.
  * - Verifies:
  *   1. Declared `IdentityContract` + `validateEntityInvariants(dm)` + `TombstoneLedger` non-resurrection
  *      when `CommandResult::success == true`.
@@ -18,6 +19,7 @@
 
 #include "Commands/Core/CommandInfo.hpp"
 #include "Commands/Core/CommandRegistry.hpp"
+#include "oracle_v2/CommandFuzzCatalog.hpp"
 #include "oracle_v2/IdentityContractVerifier.hpp"
 #include "oracle_v2/IdentitySnapshot.hpp"
 
@@ -89,36 +91,40 @@ struct CommandFuzzReport {
 };
 
 /**
- * @brief Return all commands registered in @p registry that carry an active `CommandContractSpec`,
+ * @brief Return all commands registered in @p registry that have an entry in @p catalog,
  *        sorted lexicographically by `CommandInfo::name`.
  */
 [[nodiscard]] std::vector<commands::CommandInfo> discoverEnrolledCommands(
-        commands::CommandRegistry const & registry = commands::CommandRegistry::instance());
+        commands::CommandRegistry const & registry = commands::CommandRegistry::instance(),
+        CommandFuzzCatalog const & catalog = defaultCommandFuzzCatalog());
 
 /**
- * @brief Validate that every enrolled command's `CommandContractSpec` field references exist in its
- *        `ParameterSchema` and match its `ContractScopeKind`.
+ * @brief Validate that every enrolled command's `CommandFuzzSpec` (`contract_spec` and
+ *        `field_bindings`) matches field names present in its live `ParameterSchema`.
  *
  * @return Empty vector when all specs are structurally valid; descriptive violation strings otherwise.
  */
 [[nodiscard]] std::vector<std::string> validateEnrolledCommandSpecs(
-        std::span<commands::CommandInfo const> enrolled_commands);
+        std::span<commands::CommandInfo const> enrolled_commands,
+        CommandFuzzCatalog const & catalog = defaultCommandFuzzCatalog());
 
 /**
  * @brief Resolve forward (`execute`) and reverse (`undo`) contract expectations for @p info
- *        given @p params_json and pre-execution snapshot @p before.
+ *        given @p params_json, pre-execution snapshot @p before, and sidecar @p catalog.
  */
 [[nodiscard]] ResolvedCommandContract resolveCommandContract(
         commands::CommandInfo const & info,
         std::string const & params_json,
-        IdentitySnapshot const & before);
+        IdentitySnapshot const & before,
+        CommandFuzzCatalog const & catalog = defaultCommandFuzzCatalog());
 
 /**
  * @brief Run the multi-seed `CommandRegistry`-driven state-machine, failure-atomicity, and LIFO `undo()` fuzzer.
  */
 [[nodiscard]] CommandFuzzReport runRegistryCommandFuzzer(
         CommandFuzzConfig const & config = {},
-        commands::CommandRegistry const & registry = commands::CommandRegistry::instance());
+        commands::CommandRegistry const & registry = commands::CommandRegistry::instance(),
+        CommandFuzzCatalog const & catalog = defaultCommandFuzzCatalog());
 
 }// namespace Neuralyzer::Entity::OracleV2
 

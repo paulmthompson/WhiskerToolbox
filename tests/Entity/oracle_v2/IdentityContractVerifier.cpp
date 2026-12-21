@@ -234,6 +234,95 @@ void insertSortedUnique(std::vector<EntityId> & vec, EntityId id) {
 }
 
 /**
+ * @brief Verify that TimeFrame clocks are unchanged except for an optional companion clock
+ *        created or updated in-place (e.g. `SynthesizeData` `time_frame_mode`).
+ */
+void auditClockTransitions(
+        ContractTargetScope const & scope,
+        IdentitySnapshot const & before,
+        IdentitySnapshot const & after,
+        SnapshotDiff const & diff,
+        TombstoneLedger const & ledger_through_before,
+        ContractVerificationReport & report) {
+    if (!scope.allowed_companion_clock_key.has_value() ||
+        scope.allowed_companion_clock_key->empty()) {
+        if (!diff.clocks_unchanged) {
+            addViolation(report, "Operation unexpectedly altered TimeFrame clocks");
+        }
+        return;
+    }
+
+    std::string const & companion_tk = *scope.allowed_companion_clock_key;
+    for (auto const & [tk, clk_before]: before.clocks_by_key) {
+        if (tk == companion_tk) {
+            continue;
+        }
+        auto const it_other = after.clocks_by_key.find(tk);
+        if (it_other == after.clocks_by_key.end() || it_other->second != clk_before) {
+            std::ostringstream oss;
+            oss << "Operation altered bystander TimeFrame clock '" << tk << "'";
+            addViolation(report, oss.str());
+        }
+    }
+    for (auto const & [tk, _]: after.clocks_by_key) {
+        if (tk != companion_tk && !before.clocks_by_key.contains(tk)) {
+            std::ostringstream oss;
+            oss << "Operation created unexpected bystander TimeFrame clock '" << tk << "'";
+            addViolation(report, oss.str());
+        }
+    }
+
+    auto const it_comp_a = after.clocks_by_key.find(companion_tk);
+    if (it_comp_a == after.clocks_by_key.end()) {
+        std::ostringstream oss;
+        oss << "Expected companion TimeFrame clock '" << companion_tk << "' missing in S_after";
+        addViolation(report, oss.str());
+        return;
+    }
+    ClockIdentitySnapshot const & clk_after = it_comp_a->second;
+    auto const it_comp_b = before.clocks_by_key.find(companion_tk);
+    if (it_comp_b == before.clocks_by_key.end()) {
+        if (clk_after.clock_entity_id.isValid()) {
+            if (ledger_through_before.wasEverSeen(clk_after.clock_entity_id)) {
+                std::ostringstream oss;
+                oss << "Companion clock '" << companion_tk
+                    << "' reused historical TimeFrameEntity " << clk_after.clock_entity_id.id;
+                addViolation(report, oss.str());
+            }
+            if (!after.registry_slots_by_id.empty()) {
+                RegistrySlotSnapshot const * clk_slot =
+                        after.findRegistrySlot(clk_after.clock_entity_id);
+                if (clk_slot == nullptr || !clk_slot->alive ||
+                    clk_slot->kind != EntityKind::TimeFrameEntity ||
+                    after.registryOwnerKey(clk_after.clock_entity_id) != companion_tk) {
+                    std::ostringstream oss;
+                    oss << "Companion clock '" << companion_tk
+                        << "' registered invalid TimeFrameEntity slot "
+                        << clk_after.clock_entity_id.id;
+                    addViolation(report, oss.str());
+                }
+            }
+        }
+    } else {
+        if (!scope.allow_companion_clock_overwrite) {
+            std::ostringstream oss;
+            oss << "Companion clock '" << companion_tk
+                << "' already existed in S_before when overwrite was not permitted";
+            addViolation(report, oss.str());
+        }
+        ClockIdentitySnapshot const & clk_before = it_comp_b->second;
+        if (clk_after.clock_entity_id != clk_before.clock_entity_id ||
+            clk_after.edit_version < clk_before.edit_version ||
+            clk_after.registered_time_entities != clk_before.registered_time_entities) {
+            std::ostringstream oss;
+            oss << "Overwritten companion clock '" << companion_tk
+                << "' failed to preserve TimeFrameEntity ID, version monotonicity, or TimeEntities";
+            addViolation(report, oss.str());
+        }
+    }
+}
+
+/**
  * @brief Audit EntityRegistry slot descriptors against target container @p key (container slot + stored elements).
  */
 void auditTargetRegistrySlots(
@@ -958,9 +1047,7 @@ void verifyBucket2PureMint(
     if (!diff.newly_tombstoned_in_registry.empty()) {
         addViolation(report, "PureMint unexpectedly tombstoned EntityIds in EntityRegistry");
     }
-    if (!diff.clocks_unchanged) {
-        addViolation(report, "PureMint unexpectedly altered TimeFrame clocks");
-    }
+    auditClockTransitions(scope, before, after, diff, ledger_through_before, report);
     if (!diff.groups_unchanged) {
         addViolation(report, "PureMint unexpectedly altered EntityGroupManager memberships");
     }
@@ -980,6 +1067,56 @@ void verifyBucket3MonotonicTombstone(
     std::string const & target_key = scope.primary_key;
     if (target_key.empty()) {
         addViolation(report, "MonotonicTombstone requires non-empty scope.primary_key");
+        return;
+    }
+
+    if (scope.target_is_clock) {
+        auto const it_clk_b = before.clocks_by_key.find(target_key);
+        if (it_clk_b == before.clocks_by_key.end()) {
+            addViolation(
+                    report,
+                    "MonotonicTombstone target clock '" + target_key + "' missing in S_before");
+            return;
+        }
+        if (after.clocks_by_key.contains(target_key)) {
+            addViolation(
+                    report,
+                    "MonotonicTombstone target clock '" + target_key + "' still present in S_after");
+        }
+        if (!scope.allow_primary_container_removal) {
+            addViolation(
+                    report,
+                    "MonotonicTombstone removed clock '" + target_key +
+                            "' with allow_primary_container_removal == false");
+        }
+        auditBystanderContainersUnchanged(before, after, {}, {}, report);
+        for (auto const & [tk, clk_before]: before.clocks_by_key) {
+            if (tk == target_key) {
+                continue;
+            }
+            auto const it_other = after.clocks_by_key.find(tk);
+            if (it_other == after.clocks_by_key.end() || it_other->second != clk_before) {
+                std::ostringstream oss;
+                oss << "MonotonicTombstone on clock '" << target_key
+                    << "' altered bystander clock '" << tk << "'";
+                addViolation(report, oss.str());
+            }
+        }
+        EntityId const dead_clk_id = it_clk_b->second.clock_entity_id;
+        if (dead_clk_id.isValid() && !after.registry_slots_by_id.empty() &&
+            !std::ranges::binary_search(diff.newly_tombstoned_in_registry, dead_clk_id)) {
+            std::ostringstream oss;
+            oss << "MonotonicTombstone removed clock '" << target_key
+                << "' without tombstoning TimeFrameEntity " << dead_clk_id.id;
+            addViolation(report, oss.str());
+        }
+        if (after.max_allocated_entity_id > before.max_allocated_entity_id ||
+            !diff.groups_unchanged) {
+            addViolation(
+                    report,
+                    "MonotonicTombstone on clock '" + target_key +
+                            "' unexpectedly minted EntityIds or altered groups");
+        }
         return;
     }
 
@@ -1347,9 +1484,7 @@ void verifyBucket6DerivedTransformMapping(
         }
     }
 
-    if (!diff.clocks_unchanged) {
-        addViolation(report, "DerivedTransformMapping unexpectedly altered TimeFrame clocks");
-    }
+    auditClockTransitions(scope, before, after, diff, ledger_through_before, report);
     auditGroupMembershipBounds(before, after, replaced_lost_ids, {}, report);
     auditTargetRegistrySlots(after, output_key, it_out_a->second, scope, report);
 }

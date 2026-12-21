@@ -10,11 +10,13 @@
 #include "DataManager/DataManager.hpp"
 #include "DataManager/DataManagerTypes.hpp"
 #include "DataManager/Lineage/LineageRecorder.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <filesystem>
 #include <nlohmann/json.hpp>
+#include <ranges>
 #include <utility>
 
 #include <rfl/json.hpp>
@@ -56,6 +58,19 @@ std::string LoadData::toJson() const { return rfl::json::write(_params); }
 bool LoadData::isUndoable() const { return true; }
 
 CommandResult LoadData::execute(CommandContext const & ctx) {
+    if (!ctx.data_manager) {
+        return CommandResult::error("LoadData requires CommandContext::data_manager");
+    }
+    if (_params.data_key.empty()) {
+        return CommandResult::error("LoadData requires a non-empty data_key");
+    }
+    if (_params.format.empty()) {
+        return CommandResult::error("LoadData requires a non-empty format");
+    }
+    if (_params.filepath.empty()) {
+        return CommandResult::error("LoadData requires a non-empty filepath");
+    }
+
     auto const io_type = parseDataTypeName(_params.data_type);
     if (!io_type || *io_type == DM_DataType::Video || *io_type == DM_DataType::Images) {
         return CommandResult::error(
@@ -81,13 +96,22 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
     auto & registry = LoaderRegistry::getInstance();
 
     // Reset state in case command is re-executed
-    _loaded_keys.clear();
+    _loaded_containers.clear();
     _loaded_time_key.reset();
+    _loaded_clock_id = EntityId{0};
     _previous_time_frame.reset();
+    _previous_time_origin = ContainerOrigin::ManualInMemory;
     _data_was_loaded = false;
 
     // Special handling for TimeFrame registration via DataManager::setTime()
     if (*io_type == DM_DataType::Time) {
+        TimeKey const key(_params.data_key);
+        bool const allow_overwrite = _params.overwrite.value_or(true);
+        if (ctx.data_manager->hasTime(key) && !allow_overwrite) {
+            return CommandResult::error(
+                    "TimeFrame key '" + _params.data_key + "' already exists and overwrite is false");
+        }
+
         auto result = registry.tryLoad(_params.format, DM_DataType::Time, _params.filepath, config);
         if (!result.success) {
             return CommandResult::error(result.error_message);
@@ -101,10 +125,15 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
             return CommandResult::error("Loaded TimeFrame is null");
         }
 
-        TimeKey const key(_params.data_key);
+        EntityId const prev_clock_id = ctx.data_manager->resolveTimeKey(key);
         _previous_time_frame = ctx.data_manager->getTime(key);
+        if (prev_clock_id.isValid() && ctx.data_manager->getEntityRegistry() != nullptr) {
+            _previous_time_origin =
+                    ctx.data_manager->getEntityRegistry()
+                            ->containerOrigin(prev_clock_id)
+                            .value_or(ContainerOrigin::ManualInMemory);
+        }
 
-        bool const allow_overwrite = _params.overwrite.value_or(true);
         if (!ctx.data_manager->setTime(
                     key, std::move(tf), allow_overwrite, ContainerOrigin::LoadedFromFile)) {
             _previous_time_frame.reset();
@@ -113,11 +142,20 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
         }
 
         _loaded_time_key = _params.data_key;
+        _loaded_clock_id = ctx.data_manager->resolveTimeKey(key);
         _data_was_loaded = true;
         return CommandResult::ok({_params.data_key});
     }
 
+    if (_params.time_key.has_value() && _params.time_key->empty()) {
+        return CommandResult::error("LoadData time_key must not be empty when specified");
+    }
     TimeKey const target_time_key(_params.time_key.value_or("time"));
+    if (!ctx.data_manager->hasTime(target_time_key)) {
+        return CommandResult::error(
+                "Target TimeFrame '" + target_time_key.str() + "' not found in DataManager");
+    }
+
     auto const resolved_path =
             std::filesystem::absolute(_params.filepath).lexically_normal().string();
     auto const serialized_config = toJson();
@@ -134,6 +172,37 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
         }
     };
 
+    auto storeLoadedContainer = [&](std::string const & key,
+                                    DataTypeVariant && dm_variant,
+                                    std::string const & type_name) -> bool {
+        LoadedContainerUndoRecord rec;
+        rec.key = key;
+        EntityId const prev_cid = ctx.data_manager->resolveDataKey(key);
+        if (prev_cid.isValid()) {
+            rec.previous_variant = ctx.data_manager->getDataVariant(prev_cid);
+            rec.previous_clock_id = ctx.data_manager->getClockId(prev_cid);
+            rec.previous_time_key = ctx.data_manager->getTimeKey(prev_cid);
+            if (auto const * reg = ctx.data_manager->getEntityRegistry()) {
+                rec.previous_origin =
+                        reg->containerOrigin(prev_cid).value_or(ContainerOrigin::ManualInMemory);
+            }
+        }
+        ContainerWriteResult const write_res = ctx.data_manager->writeData(
+                key,
+                std::move(dm_variant),
+                target_time_key,
+                ContainerWriteOptions{
+                        .mode = ContainerWriteMode::WholesaleReplacement,
+                        .origin = ContainerOrigin::LoadedFromFile});
+        if (!write_res.ok()) {
+            return false;
+        }
+        rec.loaded_container_id = write_res.container_id;
+        recordOrigin(key, type_name);
+        _loaded_containers.push_back(std::move(rec));
+        return true;
+    };
+
     // Use batch loading when supported by the registered format loader
     if (registry.isBatchLoadingSupported(_params.format, *io_type)) {
         auto batch = registry.tryLoadBatch(_params.format, *io_type, _params.filepath, config);
@@ -147,6 +216,7 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
         bool const single_result =
                 batch.results.size() == 1 && batch.results[0].name != "__tensor__";
 
+        std::vector<std::string> affected_keys;
         for (std::size_t i = 0; i < batch.results.size(); ++i) {
             auto & item = batch.results[i];
             auto const item_type_name = loadedVariantTypeName(item.data, _params.data_type);
@@ -166,23 +236,17 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
                 key = _params.data_key + "_" + std::to_string(i);
             }
 
-            static_cast<void>(ctx.data_manager->writeData(
-                    key,
-                    std::move(*dm_variant),
-                    target_time_key,
-                    ContainerWriteOptions{
-                            .mode = ContainerWriteMode::WholesaleReplacement,
-                            .origin = ContainerOrigin::LoadedFromFile}));
-            recordOrigin(key, item_type_name);
-            _loaded_keys.push_back(std::move(key));
+            if (storeLoadedContainer(key, std::move(*dm_variant), item_type_name)) {
+                affected_keys.push_back(std::move(key));
+            }
         }
 
-        if (_loaded_keys.empty()) {
+        if (_loaded_containers.empty()) {
             return CommandResult::error("Loaded batch objects could not be stored in DataManager");
         }
 
         _data_was_loaded = true;
-        return CommandResult::ok(_loaded_keys);
+        return CommandResult::ok(std::move(affected_keys));
     }
 
     // Single-object load path
@@ -197,45 +261,91 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
                 "Loaded data type cannot be stored in DataManager");
     }
 
-    static_cast<void>(ctx.data_manager->writeData(
-            _params.data_key,
-            std::move(*dm_variant),
-            target_time_key,
-            ContainerWriteOptions{
-                    .mode = ContainerWriteMode::WholesaleReplacement,
-                    .origin = ContainerOrigin::LoadedFromFile}));
-    recordOrigin(_params.data_key, _params.data_type);
+    if (!storeLoadedContainer(_params.data_key, std::move(*dm_variant), _params.data_type)) {
+        return CommandResult::error(
+                "Failed to store loaded data for key '" + _params.data_key + "'");
+    }
 
-    _loaded_keys.push_back(_params.data_key);
     _data_was_loaded = true;
-
-    return CommandResult::ok(_loaded_keys);
+    return CommandResult::ok({_params.data_key});
 }
 
 CommandResult LoadData::undo(CommandContext const & ctx) {
+    if (!ctx.data_manager) {
+        return CommandResult::error("LoadData::undo requires CommandContext::data_manager");
+    }
     if (!_data_was_loaded) {
         return CommandResult::error("LoadData was not executed successfully");
     }
 
+    auto const * reg = ctx.data_manager->getEntityRegistry();
+
     if (_loaded_time_key.has_value()) {
-        TimeKey const key(*_loaded_time_key);
+        std::string live_tk = *_loaded_time_key;
+        if (_loaded_clock_id.isValid() && ctx.data_manager->hasTime(_loaded_clock_id) &&
+            reg != nullptr) {
+            std::string const resolved_name = reg->containerName(_loaded_clock_id);
+            if (!resolved_name.empty()) {
+                live_tk = resolved_name;
+            }
+        }
+        TimeKey const key(live_tk);
         if (_previous_time_frame) {
-            ctx.data_manager->setTime(key, std::move(_previous_time_frame), true);
+            ctx.data_manager->setTime(
+                    key, std::move(_previous_time_frame), true, _previous_time_origin);
+        } else if (_loaded_clock_id.isValid() && ctx.data_manager->hasTime(_loaded_clock_id)) {
+            ctx.data_manager->removeTime(_loaded_clock_id);
         } else {
             ctx.data_manager->removeTime(key);
         }
-        auto undone_key = std::move(*_loaded_time_key);
         _loaded_time_key.reset();
+        _loaded_clock_id = EntityId{0};
         _previous_time_frame.reset();
         _data_was_loaded = false;
-        return CommandResult::ok({std::move(undone_key)});
+        return CommandResult::ok({std::move(live_tk)});
     }
 
-    for (auto const & key: _loaded_keys) {
-        ctx.data_manager->deleteData(key);
+    std::vector<std::string> undone_keys;
+    undone_keys.reserve(_loaded_containers.size());
+    for (auto & rec: std::ranges::reverse_view(_loaded_containers)) {
+        std::string live_key = rec.key;
+        if (rec.loaded_container_id.isValid() &&
+            ctx.data_manager->hasData(rec.loaded_container_id)) {
+            if (reg != nullptr) {
+                std::string const cur_name = reg->containerName(rec.loaded_container_id);
+                if (!cur_name.empty()) {
+                    live_key = cur_name;
+                }
+            }
+            ctx.data_manager->deleteData(rec.loaded_container_id);
+        } else {
+            ctx.data_manager->deleteData(rec.key);
+        }
+
+        if (rec.previous_variant.has_value()) {
+            TimeKey restore_tk{""};
+            if (rec.previous_clock_id.isValid() &&
+                ctx.data_manager->hasTime(rec.previous_clock_id) && reg != nullptr) {
+                restore_tk = TimeKey(reg->containerName(rec.previous_clock_id));
+            }
+            if (restore_tk.empty() && !rec.previous_time_key.empty() &&
+                ctx.data_manager->hasTime(rec.previous_time_key)) {
+                restore_tk = rec.previous_time_key;
+            }
+            if (!restore_tk.empty()) {
+                static_cast<void>(ctx.data_manager->writeData(
+                        live_key,
+                        *rec.previous_variant,
+                        restore_tk,
+                        ContainerWriteOptions{
+                                .mode = ContainerWriteMode::NewContainer,
+                                .origin = rec.previous_origin}));
+            }
+        }
+        undone_keys.push_back(std::move(live_key));
     }
 
-    auto undone_keys = std::exchange(_loaded_keys, {});
+    _loaded_containers.clear();
     _data_was_loaded = false;
 
     return CommandResult::ok(std::move(undone_keys));

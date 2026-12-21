@@ -12,59 +12,81 @@
 #ifndef NEURALYZER_V2_PARAMETER_SCHEMA_HPP
 #define NEURALYZER_V2_PARAMETER_SCHEMA_HPP
 
-#include "DataTypeEnum/DM_DataType.hpp"
 #include "ParameterSchema/PathFieldKind.hpp"
 
-#include <cstdint>
+#include <any>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
+#include <type_traits>
+#include <typeindex>
+#include <utility>
 #include <vector>
 
 /**
- * @brief Semantic role of a ParameterSchema field for automated synthesis,
- *        type-filtered UI dropdowns, and rename-immune provenance DAG binding.
+ * @brief Open, type-indexed annotation bag attached to a ParameterFieldDescriptor.
+ *
+ * Allows strong domain field types (`FieldTypes.hpp`) and upper-layer subsystems
+ * to attach and query typed metadata tags (`set<MyTag>(...)` / `get<MyTag>()`)
+ * without coupling `ParameterSchema.hpp` to subsystem-specific enums or flags.
  */
-enum class SchemaFieldSemantic : std::uint8_t {
-    PlainValue = 0,     ///< Numeric/bool/enum/string synthesized from min/max/allowed_values
-    ExistingDataKey = 1,///< Bind to a live DataManager key (filtered by allowed_data_types when non-empty)
-    TargetDataKey = 2,  ///< Bind to a compatible existing target key or fresh output key
-    ExistingTimeKey = 3,///< Bind to a registered TimeKey in DataManager
-    NewTimeKey = 4,     ///< Mint a fresh non-colliding TimeKey name (or occasional collision test)
-    EntityGroupId = 5,  ///< Bind to a live GroupId in EntityGroupManager
-    EntityIdList = 6,   ///< Sample live EntityIds from the bound container (or cross-container negative test)
-    FrameIndex = 7,     ///< Synthesize within active TimeFrame range [0, max_frame]
-    ScratchFilePath = 8 ///< Bind to an ephemeral /tmp scratch path (SaveData / LoadData / pipeline JSON)
-};
+class FieldAnnotations {
+public:
+    FieldAnnotations() = default;
 
-/**
- * @brief Return the canonical enum identifier string for @p semantic.
- */
-[[nodiscard]] constexpr std::string_view schemaFieldSemanticName(
-        SchemaFieldSemantic semantic) noexcept {
-    switch (semantic) {
-        case SchemaFieldSemantic::PlainValue:
-            return "PlainValue";
-        case SchemaFieldSemantic::ExistingDataKey:
-            return "ExistingDataKey";
-        case SchemaFieldSemantic::TargetDataKey:
-            return "TargetDataKey";
-        case SchemaFieldSemantic::ExistingTimeKey:
-            return "ExistingTimeKey";
-        case SchemaFieldSemantic::NewTimeKey:
-            return "NewTimeKey";
-        case SchemaFieldSemantic::EntityGroupId:
-            return "EntityGroupId";
-        case SchemaFieldSemantic::EntityIdList:
-            return "EntityIdList";
-        case SchemaFieldSemantic::FrameIndex:
-            return "FrameIndex";
-        case SchemaFieldSemantic::ScratchFilePath:
-            return "ScratchFilePath";
+    /**
+     * @brief Attach or replace the annotation value of type @tparam Tag.
+     */
+    template<typename Tag>
+    void set(Tag value) {
+        static_assert(!std::is_reference_v<Tag>, "FieldAnnotations Tag must be a value type");
+        static_assert(!std::is_const_v<Tag>, "FieldAnnotations Tag must be unqualified");
+        std::type_index const key{typeid(Tag)};
+        for (Entry & entry: _entries) {
+            if (entry.type == key) {
+                entry.payload = std::move(value);
+                return;
+            }
+        }
+        _entries.push_back(Entry{.type = key, .payload = std::move(value)});
     }
-    return "UnknownSchemaFieldSemantic";
-}
+
+    /**
+     * @brief Retrieve a pointer to the stored annotation of type @tparam Tag, or nullptr if absent.
+     */
+    template<typename Tag>
+    [[nodiscard]] Tag const * get() const noexcept {
+        static_assert(!std::is_reference_v<Tag>, "FieldAnnotations Tag must be a value type");
+        static_assert(!std::is_const_v<Tag>, "FieldAnnotations Tag must be unqualified");
+        std::type_index const key{typeid(Tag)};
+        for (Entry const & entry: _entries) {
+            if (entry.type == key) {
+                return std::any_cast<Tag>(&entry.payload);
+            }
+        }
+        return nullptr;
+    }
+
+    /**
+     * @brief Return true if an annotation of type @tparam Tag is present.
+     */
+    template<typename Tag>
+    [[nodiscard]] bool has() const noexcept {
+        return get<Tag>() != nullptr;
+    }
+
+    [[nodiscard]] bool empty() const noexcept { return _entries.empty(); }
+    [[nodiscard]] std::size_t size() const noexcept { return _entries.size(); }
+    void clear() noexcept { _entries.clear(); }
+
+private:
+    struct Entry {
+        std::type_index type;
+        std::any payload;
+    };
+    std::vector<Entry> _entries;
+};
 
 // ============================================================================
 // ParameterFieldDescriptor — Runtime schema for a single parameter field
@@ -179,24 +201,8 @@ struct ParameterFieldDescriptor {
     std::string variant_discriminator;                   ///< Discriminator field name (e.g., "model")
     std::vector<VariantAlternative> variant_alternatives;///< One entry per union alternative
 
-    // Semantic, relational, & uncertainty-sensitivity metadata (Phase S3 / Track B / Diagnostics)
-    SchemaFieldSemantic semantic = SchemaFieldSemantic::PlainValue;
-    /// Permitted DM_DataType values for ExistingDataKey / TargetDataKey (empty = all hosted container types)
-    std::vector<DM_DataType> allowed_data_types;
-    /// Optional sibling field name providing relational context:
-    /// - ExistingDataKey / TargetDataKey: match DM_DataType (and optionally clock) of sibling key field
-    /// - EntityIdList: sample live EntityIds owned by the container named in this sibling key field
-    /// - FrameIndex: bound against a sibling start_frame or container TimeFrame
-    std::string related_field;
-    /// For TargetDataKey: when true, valid calls must mint a fresh key not currently hosted (e.g. RenameData::new_key)
-    bool target_must_not_exist = false;
-    /// For ExistingDataKey / TargetDataKey: when true, valid draws prefer a distinct key from `related_field`
-    bool prefer_distinct_from_related = false;
-    /// Optional boolean sibling field name enabling cross-clock pairing (e.g. "convert_clock" on MoveByEntityIds)
-    std::string cross_clock_flag_field;
-    /// True when this numeric field is a physical/hardware constant (e.g. sampling_rate_hz, pixel_um)
-    /// that must remain fixed during LocalSobolHypercube pipeline sensitivity sweeps (Gotcha 9).
-    bool is_physical_constant = false;
+    // Open type-indexed annotations (populated by strong FieldTypes or upper-layer subsystems)
+    FieldAnnotations annotations;
 };
 
 // ============================================================================

@@ -8,7 +8,6 @@ set(COMMAND_SOURCES
 
     Core/CommandResult.hpp
     Core/CommandContext.hpp
-    Core/CommandContractSpec.hpp
     Core/CommandDescriptor.hpp
     Core/CommandInfo.hpp
     Core/ICommand.hpp

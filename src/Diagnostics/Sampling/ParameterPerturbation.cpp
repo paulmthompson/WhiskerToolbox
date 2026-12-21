@@ -1,11 +1,13 @@
 /**
  * @file ParameterPerturbation.cpp
- * @brief Implementation of ParameterSchema-driven knob discovery and unit-hypercube / Sobol perturbation.
+ * @brief Implementation of ParameterSchema-driven knob discovery, intrinsic FieldTypes handling,
+ *        and TransformSensitivityRegistry custom overrides.
  */
 #include "Diagnostics/Sampling/ParameterPerturbation.hpp"
 
 #include "Diagnostics/Sampling/SobolSequence.hpp"
 
+#include <algorithm>
 #include <rfl/Generic.hpp>
 #include <rfl/json.hpp>
 
@@ -25,14 +27,47 @@ namespace {
     return type_name == "float" || type_name == "double" || type_name == "int";
 }
 
-[[nodiscard]] bool isEligibleKnobField(ParameterFieldDescriptor const & field) noexcept {
-    if (field.is_bound || field.is_hidden || field.is_physical_constant) {
+[[nodiscard]] bool isIntrinsicNonTunableRole(ParameterFieldDescriptor const & field) noexcept {
+    using parameter_schema::IntrinsicFieldRole;
+    using parameter_schema::IntrinsicFieldRoleTag;
+
+    if (field.annotations.has<FixedParameterTag>()) {
+        return true;
+    }
+    auto const * role_tag = field.annotations.get<IntrinsicFieldRoleTag>();
+    if (role_tag == nullptr) {
+        return false;
+    }
+    switch (role_tag->role) {
+        case IntrinsicFieldRole::PhysicalConstant:
+        case IntrinsicFieldRole::StructuralSelector:
+        case IntrinsicFieldRole::RandomSeed:
+            return true;
+        case IntrinsicFieldRole::PositiveScale:
+            return false;
+    }
+    return false;
+}
+
+[[nodiscard]] bool isPositiveScaleField(ParameterFieldDescriptor const & field) noexcept {
+    using parameter_schema::IntrinsicFieldRole;
+    using parameter_schema::IntrinsicFieldRoleTag;
+
+    auto const * role_tag = field.annotations.get<IntrinsicFieldRoleTag>();
+    return role_tag != nullptr && role_tag->role == IntrinsicFieldRole::PositiveScale;
+}
+
+[[nodiscard]] bool isEligibleKnobField(
+        ParameterFieldDescriptor const & field,
+        std::string const & json_path,
+        PerturbationWindowOptions const & window) noexcept {
+    if (field.is_bound || field.is_hidden || isIntrinsicNonTunableRole(field)) {
+        return false;
+    }
+    if (window.excluded_json_paths.contains(json_path)) {
         return false;
     }
     if (field.path_field_kind != PathFieldKind::None) {
-        return false;
-    }
-    if (field.semantic != SchemaFieldSemantic::PlainValue) {
         return false;
     }
     if (!field.is_variant && !field.allowed_values.empty()) {
@@ -105,17 +140,33 @@ void computeClampedWindow(
     }
 
     double const rel = std::max(0.0, window.relative_half_width);
-    double delta = 0.0;
-    if (std::abs(baseline) > 1e-12) {
-        delta = std::abs(baseline) * rel;
-    } else if (std::isfinite(schema_min) && std::isfinite(schema_max) && schema_max > schema_min) {
-        delta = (schema_max - schema_min) * rel;
+    bool const use_log = !is_integer &&
+                         window.use_log_scale_for_positive_scales &&
+                         isPositiveScaleField(field) &&
+                         baseline > 1e-12;
+
+    double lo = baseline;
+    double hi = baseline;
+    if (use_log) {
+        double const factor = 1.0 + rel;
+        lo = std::max({baseline / factor, 1e-12, schema_min});
+        hi = std::min(baseline * factor, schema_max);
+        out_desc.scale = KnobPerturbationScale::MultiplicativeLog;
     } else {
-        delta = std::max(0.0, window.zero_baseline_fallback_delta);
+        double delta = 0.0;
+        if (std::abs(baseline) > 1e-12) {
+            delta = std::abs(baseline) * rel;
+        } else if (std::isfinite(schema_min) && std::isfinite(schema_max) &&
+                   schema_max > schema_min) {
+            delta = (schema_max - schema_min) * rel;
+        } else {
+            delta = std::max(0.0, window.zero_baseline_fallback_delta);
+        }
+        lo = std::max(baseline - delta, schema_min);
+        hi = std::min(baseline + delta, schema_max);
+        out_desc.scale = KnobPerturbationScale::Additive;
     }
 
-    double lo = std::max(baseline - delta, schema_min);
-    double hi = std::min(baseline + delta, schema_max);
     if (lo > hi) {
         double const clamped_base = std::clamp(baseline, schema_min, schema_max);
         lo = clamped_base;
@@ -248,7 +299,7 @@ void setGenericAtPath(
 
         if (field.type_name == "struct" && field.nested_schema) {
             if (auto const * sub_obj = std::get_if<rfl::Generic::Object>(&slot_ptr->get())) {
-                if (isEligibleKnobField(field)) {
+                if (isEligibleKnobField(field, path, window)) {
                     rfl::Generic::Object norm_sub = normalizeAndDiscoverTree(
                             *field.nested_schema,
                             *sub_obj,
@@ -264,7 +315,7 @@ void setGenericAtPath(
 
         if (field.is_variant && !field.variant_alternatives.empty()) {
             if (auto const * sub_obj = std::get_if<rfl::Generic::Object>(&slot_ptr->get())) {
-                if (isEligibleKnobField(field)) {
+                if (isEligibleKnobField(field, path, window)) {
                     std::string active_tag;
                     for (auto const & [k, v]: *sub_obj) {
                         if (k == field.variant_discriminator) {
@@ -292,7 +343,7 @@ void setGenericAtPath(
             continue;
         }
 
-        if (!isEligibleKnobField(field)) {
+        if (!isEligibleKnobField(field, path, window)) {
             continue;
         }
 
@@ -300,9 +351,13 @@ void setGenericAtPath(
             if (auto const * arr = std::get_if<rfl::Generic::Array>(&slot_ptr->get())) {
                 bool const elem_is_int = (field.vector_element_type == "int");
                 for (std::size_t idx = 0U; idx < arr->size(); ++idx) {
+                    std::string const elem_path = path + "[" + std::to_string(idx) + "]";
+                    if (window.excluded_json_paths.contains(elem_path)) {
+                        continue;
+                    }
                     if (auto const num = readGenericNumber((*arr)[idx])) {
                         PerturbableKnobDescriptor desc;
-                        desc.json_path = path + "[" + std::to_string(idx) + "]";
+                        desc.json_path = elem_path;
                         computeClampedWindow(field, elem_is_int, *num, window, desc);
                         std::vector<JsonPathStep> elem_steps = field_steps;
                         elem_steps.push_back(
@@ -339,8 +394,18 @@ void writeUnitPointIntoWorkingObject(
     for (std::size_t d = 0U; d < bindings.size(); ++d) {
         KnobBinding const & knob = bindings[d];
         double const u = std::clamp(unit_coords[d], 0.0, 1.0);
-        double const val = knob.descriptor.window_min +
-                           (u * (knob.descriptor.window_max - knob.descriptor.window_min));
+        double val = knob.descriptor.window_min;
+        if (knob.descriptor.scale == KnobPerturbationScale::MultiplicativeLog &&
+            knob.descriptor.window_min > 0.0 &&
+            knob.descriptor.window_max > knob.descriptor.window_min) {
+            double const log_lo = std::log(knob.descriptor.window_min);
+            double const log_hi = std::log(knob.descriptor.window_max);
+            val = std::exp(log_lo + (u * (log_hi - log_lo)));
+        } else {
+            val = knob.descriptor.window_min +
+                  (u * (knob.descriptor.window_max - knob.descriptor.window_min));
+        }
+
         rfl::Generic next_val =
                 knob.descriptor.is_integer
                         ? makeClampedIntegerGeneric(std::clamp(
@@ -448,6 +513,64 @@ std::vector<std::string> generateSobolPerturbations(
         samples.push_back(rfl::json::write(rfl::Generic{working_obj}));
     }
 
+    return samples;
+}
+
+void TransformSensitivityRegistry::registerCustomSpec(
+        std::string operation_key,
+        CustomPerturbationSpec spec) {
+    _custom_specs[std::move(operation_key)] = std::move(spec);
+}
+
+CustomPerturbationSpec const * TransformSensitivityRegistry::findCustomSpec(
+        std::string_view operation_key) const noexcept {
+    auto const it = _custom_specs.find(std::string{operation_key});
+    return (it != _custom_specs.end()) ? &it->second : nullptr;
+}
+
+std::optional<std::string> TransformSensitivityRegistry::applyOperationPerturbation(
+        std::string_view operation_key,
+        ParameterSchema const & schema,
+        std::string const & baseline_json,
+        std::span<double const> unit_coords,
+        PerturbationWindowOptions const & window) const {
+    if (CustomPerturbationSpec const * custom = findCustomSpec(operation_key)) {
+        if (!custom->apply_fn || unit_coords.size() < custom->dimension) {
+            return std::nullopt;
+        }
+        return custom->apply_fn(baseline_json, unit_coords.subspan(0U, custom->dimension), window);
+    }
+    return applyUnitHypercubePerturbation(schema, baseline_json, unit_coords, window);
+}
+
+std::vector<std::string> TransformSensitivityRegistry::generateOperationSobolPerturbations(
+        std::string_view operation_key,
+        ParameterSchema const & schema,
+        std::string const & baseline_json,
+        SobolPerturbationOptions const & options) const {
+    if (options.num_samples == 0U) {
+        return {};
+    }
+    CustomPerturbationSpec const * custom = findCustomSpec(operation_key);
+    if (custom == nullptr) {
+        return generateSobolPerturbations(schema, baseline_json, options);
+    }
+    if (!custom->apply_fn) {
+        return {};
+    }
+
+    std::vector<std::string> samples;
+    samples.reserve(options.num_samples);
+    std::vector<double> unit_coords(custom->dimension, 0.0);
+    for (std::size_t s = 0U; s < options.num_samples; ++s) {
+        if (custom->dimension > 0U) {
+            auto const seq_idx = static_cast<std::uint32_t>(options.start_index + s);
+            fillSobolPoint(seq_idx, unit_coords, options.scramble_seed);
+        }
+        if (auto out_json = custom->apply_fn(baseline_json, unit_coords, options.window)) {
+            samples.push_back(std::move(*out_json));
+        }
+    }
     return samples;
 }
 

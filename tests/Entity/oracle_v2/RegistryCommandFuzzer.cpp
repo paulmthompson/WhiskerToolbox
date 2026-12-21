@@ -1,15 +1,18 @@
 /**
  * @file RegistryCommandFuzzer.cpp
- * @brief Implementation of CommandRegistry auto-discovery, declarative contract resolution, and fuzzing
+ * @brief Implementation of CommandRegistry auto-discovery, sidecar contract resolution, and fuzzing
  */
 #include "oracle_v2/RegistryCommandFuzzer.hpp"
 
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/ICommand.hpp"
 #include "Commands/Core/VariableSubstitution.hpp"
 #include "Commands/MutationGuard.hpp"
 #include "DataManager.hpp"
 #include "DataManager/Entity/TimeEntityGroupQueries.hpp"
+#include "DataSynthesizer/GeneratorRegistry.hpp"
+#include "DataSynthesizer/register_datasynthesizer_commands.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
@@ -17,10 +20,12 @@
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
+#include "Tensors/TensorData.hpp"
 #include "TimeController/TimeController.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/SchemaParamSynthesizer.hpp"
+#include "stochastic/ScratchArtifactPool.hpp"
 #include "stochastic/StochasticWorkspaceSeeder.hpp"
 
 #include <rfl/Generic.hpp>
@@ -90,7 +95,6 @@ void seedFuzzWorkspace(DataManager & dm, std::mt19937_64 & rng) {
     using Neuralyzer::TestStochastic::seedWorkspaceFamily;
 
     auto const clocks = seedTwoClockWorkspace(dm);
-    // Register a couple of TimeEntities on both clocks so RenameTimeFrame audits TimeEntity ownership!
     (void) Neuralyzer::Entity::ensureTimeEntityIds(
             dm, TimeKey("time"), TimeFrameIndex{0}, TimeFrameIndex{2});
     (void) Neuralyzer::Entity::ensureTimeEntityIds(
@@ -111,8 +115,6 @@ void seedFuzzWorkspace(DataManager & dm, std::mt19937_64 & rng) {
                 dm, family, clocks.primary_clock, rng, next_payload_serial, slots);
     }
 
-    // Bind half of the "_b" sibling containers onto "fast_clk" so cross-clock SetTimeFrame and
-    // cross-clock MoveByEntityIds (both convert_clock=true and convert_clock=false fault) are exercised!
     for (char const * fast_key: {"pts_b", "line_b", "ev_b", "ana_sparse"}) {
         EntityId const cid = dm.resolveDataKey(fast_key);
         EntityId const fast_clk_id = dm.resolveTimeKey(TimeKey("fast_clk"));
@@ -121,7 +123,6 @@ void seedFuzzWorkspace(DataManager & dm, std::mt19937_64 & rng) {
         }
     }
 
-    // Seed two EntityGroupManager groups populated with a random subset of discrete elements
     auto * gm = dm.getEntityGroupManager();
     if (gm != nullptr) {
         GroupId const group_a = gm->createGroup("s3_group_a");
@@ -131,19 +132,22 @@ void seedFuzzWorkspace(DataManager & dm, std::mt19937_64 & rng) {
             if (auto const pts = dm.getData<PointData>(cid)) {
                 for (auto const elem: pts->elementsView()) {
                     if ((rng() & 1ULL) != 0ULL) {
-                        gm->addEntityToGroup(((rng() & 1ULL) != 0ULL) ? group_a : group_b, elem.id());
+                        gm->addEntityToGroup(
+                                ((rng() & 1ULL) != 0ULL) ? group_a : group_b, elem.id());
                     }
                 }
             } else if (auto const lines = dm.getData<LineData>(cid)) {
                 for (auto const elem: lines->elementsView()) {
                     if ((rng() & 1ULL) != 0ULL) {
-                        gm->addEntityToGroup(((rng() & 1ULL) != 0ULL) ? group_a : group_b, elem.id());
+                        gm->addEntityToGroup(
+                                ((rng() & 1ULL) != 0ULL) ? group_a : group_b, elem.id());
                     }
                 }
             } else if (auto const masks = dm.getData<MaskData>(cid)) {
                 for (auto const elem: masks->elementsView()) {
                     if ((rng() & 1ULL) != 0ULL) {
-                        gm->addEntityToGroup(((rng() & 1ULL) != 0ULL) ? group_a : group_b, elem.id());
+                        gm->addEntityToGroup(
+                                ((rng() & 1ULL) != 0ULL) ? group_a : group_b, elem.id());
                     }
                 }
             } else if (auto const ev = dm.getData<DigitalEventSeries>(cid)) {
@@ -174,47 +178,61 @@ void seedFuzzWorkspace(DataManager & dm, std::mt19937_64 & rng) {
 }// namespace
 
 std::vector<commands::CommandInfo> discoverEnrolledCommands(
-        commands::CommandRegistry const & registry) {
+        commands::CommandRegistry const & registry,
+        CommandFuzzCatalog const & catalog) {
     std::vector<commands::CommandInfo> enrolled;
     for (commands::CommandInfo & info: registry.availableCommands()) {
-        if (info.contract_spec.has_value()) {
+        if (catalog.findCommand(info.name) != nullptr) {
             enrolled.push_back(std::move(info));
         }
     }
-    std::ranges::sort(enrolled, [](commands::CommandInfo const & a, commands::CommandInfo const & b) {
-        return a.name < b.name;
-    });
+    std::ranges::sort(
+            enrolled, [](commands::CommandInfo const & a, commands::CommandInfo const & b) {
+                return a.name < b.name;
+            });
     return enrolled;
 }
 
 std::vector<std::string> validateEnrolledCommandSpecs(
-        std::span<commands::CommandInfo const> enrolled_commands) {
-    using commands::CommandContractKind;
-    using commands::ContractScopeKind;
-
+        std::span<commands::CommandInfo const> enrolled_commands,
+        CommandFuzzCatalog const & catalog) {
     std::vector<std::string> errors;
     for (commands::CommandInfo const & info: enrolled_commands) {
-        if (!info.contract_spec.has_value()) {
-            errors.push_back("Command '" + info.name + "' is missing contract_spec");
+        CommandFuzzSpec const * fuzz_spec = catalog.findCommand(info.name);
+        if (fuzz_spec == nullptr) {
+            errors.push_back("Command '" + info.name + "' is missing from CommandFuzzCatalog");
             continue;
         }
-        commands::CommandContractSpec const & spec = *info.contract_spec;
-        if (spec.kind == CommandContractKind::CompositeMetaCommand) {
-            continue;
-        }
+        CommandContractSpec const & spec = fuzz_spec->contract_spec;
 
         auto require_schema_field = [&](std::string const & field_name, char const * role_label) {
             if (field_name.empty()) {
                 errors.push_back(
-                        "Command '" + info.name + "' contract_spec has empty " + role_label);
+                        "Command '" + info.name + "' CommandFuzzSpec has empty " + role_label);
                 return;
             }
             if (info.parameter_schema.field(field_name) == nullptr) {
                 errors.push_back(
-                        "Command '" + info.name + "' contract_spec " + role_label + "='" +
+                        "Command '" + info.name + "' CommandFuzzSpec " + role_label + "='" +
                         field_name + "' does not exist in ParameterSchema");
             }
         };
+
+        // Validate every field_bindings key & sibling references against live ParameterSchema
+        for (auto const & [bound_field, binding]: fuzz_spec->field_bindings) {
+            require_schema_field(bound_field, "field_bindings.key");
+            if (!binding.related_field.empty()) {
+                require_schema_field(binding.related_field, "field_bindings.related_field");
+            }
+            if (!binding.cross_clock_flag_field.empty()) {
+                require_schema_field(
+                        binding.cross_clock_flag_field, "field_bindings.cross_clock_flag_field");
+            }
+        }
+
+        if (spec.kind == CommandContractKind::CompositeMetaCommand) {
+            continue;
+        }
 
         switch (spec.scope_kind) {
             case ContractScopeKind::ReadOnly:
@@ -238,6 +256,15 @@ std::vector<std::string> validateEnrolledCommandSpecs(
                 }
                 break;
         }
+        if (!spec.dynamic_data_type_field.empty()) {
+            require_schema_field(spec.dynamic_data_type_field, "dynamic_data_type_field");
+        }
+        if (!spec.companion_time_key_field.empty()) {
+            require_schema_field(spec.companion_time_key_field, "companion_time_key_field");
+        }
+        if (!spec.companion_time_mode_field.empty()) {
+            require_schema_field(spec.companion_time_mode_field, "companion_time_mode_field");
+        }
     }
     return errors;
 }
@@ -245,17 +272,17 @@ std::vector<std::string> validateEnrolledCommandSpecs(
 ResolvedCommandContract resolveCommandContract(
         commands::CommandInfo const & info,
         std::string const & params_json,
-        IdentitySnapshot const & before) {
-    using commands::ContractScopeKind;
-
+        IdentitySnapshot const & before,
+        CommandFuzzCatalog const & catalog) {
     ResolvedCommandContract out;
-    if (!info.contract_spec.has_value()) {
+    CommandFuzzSpec const * fuzz_spec = catalog.findCommand(info.name);
+    if (fuzz_spec == nullptr) {
         out.exec_scope = ContractTargetScope::readOnly(info.name);
         out.undo_scope = ContractTargetScope::readOnly("Undo(" + info.name + ")");
         return out;
     }
 
-    commands::CommandContractSpec const & spec = *info.contract_spec;
+    CommandContractSpec const & spec = fuzz_spec->contract_spec;
     auto const parsed = rfl::json::read<rfl::Generic>(params_json.empty() ? "{}" : params_json);
     rfl::Generic::Object const * obj =
             parsed ? std::get_if<rfl::Generic::Object>(&parsed->get()) : nullptr;
@@ -263,22 +290,43 @@ ResolvedCommandContract resolveCommandContract(
     std::string const primary_val = extractJsonStringField(obj, spec.primary_key_field);
     std::string const secondary_val = extractJsonStringField(obj, spec.secondary_key_field);
 
+    ContractScopeKind effective_scope = spec.scope_kind;
+    bool const dynamic_is_clock =
+            !spec.dynamic_data_type_field.empty() &&
+            extractJsonStringField(obj, spec.dynamic_data_type_field) == "TimeFrame";
+    if (dynamic_is_clock) {
+        effective_scope = ContractScopeKind::SingleClock;
+    }
+
     bool const primary_exists =
-            (spec.scope_kind == ContractScopeKind::SingleClock ||
-             spec.scope_kind == ContractScopeKind::ClockRename)
+            (effective_scope == ContractScopeKind::SingleClock ||
+             effective_scope == ContractScopeKind::ClockRename)
                     ? before.clocks_by_key.contains(primary_val)
                     : before.containers_by_key.contains(primary_val);
 
-    out.exec_contract = spec.contract;
-    if (!primary_exists && spec.contract_if_primary_missing.has_value()) {
-        out.exec_contract = *spec.contract_if_primary_missing;
-    } else if (primary_exists && spec.contract_if_primary_exists.has_value()) {
-        out.exec_contract = *spec.contract_if_primary_exists;
+    if (dynamic_is_clock) {
+        out.exec_contract = primary_exists ? IdentityContract::InPlaceValueMutation
+                                           : IdentityContract::PureMint;
+        out.undo_contract = primary_exists ? IdentityContract::InPlaceValueMutation
+                                           : IdentityContract::MonotonicTombstone;
+    } else {
+        out.exec_contract = spec.contract;
+        if (!primary_exists && spec.contract_if_primary_missing.has_value()) {
+            out.exec_contract = *spec.contract_if_primary_missing;
+        } else if (primary_exists && spec.contract_if_primary_exists.has_value()) {
+            out.exec_contract = *spec.contract_if_primary_exists;
+        }
+
+        out.undo_contract = spec.undo_contract.value_or(spec.contract);
+        if (!primary_exists && spec.undo_contract_if_primary_missing.has_value()) {
+            out.undo_contract = *spec.undo_contract_if_primary_missing;
+        } else if (primary_exists && spec.undo_contract_if_primary_exists.has_value()) {
+            out.undo_contract = *spec.undo_contract_if_primary_exists;
+        }
     }
-    out.undo_contract = spec.undo_contract.value_or(spec.contract);
 
     std::string const undo_label = "Undo(" + info.name + ")";
-    switch (spec.scope_kind) {
+    switch (effective_scope) {
         case ContractScopeKind::ReadOnly:
             out.exec_scope = ContractTargetScope::readOnly(info.name);
             out.undo_scope = ContractTargetScope::readOnly(undo_label);
@@ -294,6 +342,9 @@ ResolvedCommandContract resolveCommandContract(
         case ContractScopeKind::SingleClock:
             out.exec_scope = ContractTargetScope::forClock(primary_val, info.name);
             out.undo_scope = ContractTargetScope::forClock(primary_val, undo_label);
+            if (!primary_exists && out.undo_contract == IdentityContract::MonotonicTombstone) {
+                out.undo_scope.allow_primary_container_removal = true;
+            }
             break;
         case ContractScopeKind::ContainerRename:
             out.exec_scope =
@@ -347,38 +398,82 @@ ResolvedCommandContract resolveCommandContract(
         }
     }
 
+    if (!spec.companion_time_key_field.empty()) {
+        std::string comp_mode = extractJsonStringField(obj, spec.companion_time_mode_field);
+        if (comp_mode.empty()) {
+            comp_mode = "create_new";
+        }
+        std::string comp_tk = extractJsonStringField(obj, spec.companion_time_key_field);
+        if (comp_tk.empty() && !primary_val.empty()) {
+            comp_tk = primary_val + "_time";
+        }
+        if (comp_mode == "create_new") {
+            out.exec_scope.allowed_companion_clock_key = std::move(comp_tk);
+            out.exec_scope.allow_companion_clock_overwrite = false;
+        } else if (comp_mode == "overwrite") {
+            out.exec_scope.allowed_companion_clock_key = std::move(comp_tk);
+            out.exec_scope.allow_companion_clock_overwrite = true;
+        }
+    }
+
     return out;
 }
 
 CommandFuzzReport runRegistryCommandFuzzer(
         CommandFuzzConfig const & config,
-        commands::CommandRegistry const & registry) {
+        commands::CommandRegistry const & registry,
+        CommandFuzzCatalog const & catalog) {
     using Neuralyzer::TestStochastic::ContractFuzzSynthesisOptions;
+    using Neuralyzer::TestStochastic::DynamicGeneratorSpec;
+    using Neuralyzer::TestStochastic::FuzzFieldRole;
     using Neuralyzer::TestStochastic::randomIndex;
     using Neuralyzer::TestStochastic::SchemaParamSynthesizer;
+    using Neuralyzer::TestStochastic::ScratchArtifactPool;
 
     auto const t_start = std::chrono::steady_clock::now();
 
-    // Warm up DataManager once on the calling thread so static format-loader registration
-    // completes before worker threads spawn concurrently.
     {
         commands::CommandGuard const warm_guard;
         DataManager const warm_dm;
         (void) warm_dm;
     }
 
-    auto const enrolled = discoverEnrolledCommands(registry);
+    std::vector<DynamicGeneratorSpec> generator_catalog;
+    {
+        auto const & gen_reg = Neuralyzer::DataSynthesizer::GeneratorRegistry::instance();
+        for (std::string const & gen_name: gen_reg.listAllGenerators()) {
+            if (auto meta = gen_reg.getMetadata(gen_name)) {
+                TestStochastic::FuzzFieldBindingMap gen_bindings;
+                if (auto const * found_b = catalog.findGeneratorBindings(gen_name)) {
+                    gen_bindings = *found_b;
+                }
+                generator_catalog.push_back(DynamicGeneratorSpec{
+                        .generator_name = gen_name,
+                        .output_type = std::move(meta->output_type),
+                        .parameter_schema = std::move(meta->parameter_schema),
+                        .field_bindings = std::move(gen_bindings)});
+            }
+        }
+    }
+
+    auto const enrolled = discoverEnrolledCommands(registry, catalog);
     CommandFuzzReport final_report;
     final_report.enrolled_command_count = enrolled.size();
     if (enrolled.empty() || config.num_seeds == 0U) {
         return final_report;
     }
 
-    auto const spec_errors = validateEnrolledCommandSpecs(enrolled);
+    auto const spec_errors = validateEnrolledCommandSpecs(enrolled, catalog);
     if (!spec_errors.empty()) {
         final_report.ok = false;
         final_report.failure_report = spec_errors.front();
         return final_report;
+    }
+
+    std::vector<CommandFuzzSpec const *> enrolled_specs;
+    enrolled_specs.reserve(enrolled.size());
+    for (commands::CommandInfo const & info: enrolled) {
+        enrolled_specs.push_back(catalog.findCommand(info.name));
     }
 
     std::size_t num_workers = config.max_threads;
@@ -439,6 +534,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
         ContractFuzzSynthesisOptions synth_opts;
         synth_opts.negative_fault_probability = config.negative_fault_probability;
         synth_opts.allow_runtime_frame_variables = true;
+        synth_opts.available_generators = &generator_catalog;
 
         std::uniform_real_distribution<double> u01(0.0, 1.0);
 
@@ -451,6 +547,9 @@ CommandFuzzReport runRegistryCommandFuzzer(
             std::mt19937_64 rng(seed);
             std::uint64_t symbol_serial = 1ULL;
             seed_trace.clear();
+
+            ScratchArtifactPool scratch_pool("seed_" + std::to_string(seed));
+            synth_opts.scratch_pool = &scratch_pool;
 
             auto dm = std::make_shared<DataManager>();
             seedFuzzWorkspace(*dm, rng);
@@ -540,6 +639,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
 
                 std::size_t const cmd_idx = randomIndex(rng, enrolled.size());
                 commands::CommandInfo const & info = enrolled[cmd_idx];
+                CommandFuzzSpec const & fuzz_spec = *enrolled_specs[cmd_idx];
 
                 std::int64_t const raw_cur_frame = time_controller.currentTimeIndex().getValue();
                 std::int64_t const clamped_cur_frame =
@@ -552,6 +652,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
                 ctx.runtime_variables["current_frame"] = std::to_string(clamped_cur_frame);
                 ctx.runtime_variables["mark_frame"] = std::to_string(mark_frame);
 
+                synth_opts.field_bindings = &fuzz_spec.field_bindings;
                 auto const draw = SchemaParamSynthesizer::synthesizeContractFuzz(
                         info.parameter_schema, *dm, rng, symbol_serial, synth_opts);
                 std::string const effective_params_json = commands::normalizeJsonNumbers(
@@ -572,13 +673,12 @@ CommandFuzzReport runRegistryCommandFuzzer(
                 }
 
                 ResolvedCommandContract resolved =
-                        resolveCommandContract(info, effective_params_json, s_before);
+                        resolveCommandContract(info, effective_params_json, s_before, catalog);
 
                 commands::CommandContext step_ctx = ctx;
                 if (!draw.injected_negative_fault &&
-                    info.contract_spec->scope_kind == commands::ContractScopeKind::ReadOnly &&
+                    fuzz_spec.contract_spec.scope_kind == ContractScopeKind::ReadOnly &&
                     u01(rng) < config.negative_fault_probability) {
-                    // Exercise missing-controller failure atomicity on navigation commands (e.g. AdvanceFrame)
                     step_ctx.time_controller = nullptr;
                 }
 
@@ -588,14 +688,14 @@ CommandFuzzReport runRegistryCommandFuzzer(
                 {
                     std::ostringstream oss;
                     oss << "step " << step << ": " << info.name << "(" << effective_params_json
-                        << ") -> " << (exec_res.success ? "OK" : ("FAIL: " + exec_res.error_message));
+                        << ") -> "
+                        << (exec_res.success ? "OK" : ("FAIL: " + exec_res.error_message));
                     seed_trace.push_back(oss.str());
                 }
 
                 captureIdentitySnapshotInto(*dm, s_after);
 
                 if (!exec_res.success) {
-                    // Universal Failure-Atomicity Law: !result.success ==> Bucket 0: IdentityInvariant
                     ++out.failed_atomic_exec_count;
                     ++out.failed_counts[cmd_idx];
                     ContractTargetScope const fail_scope =
@@ -646,6 +746,43 @@ CommandFuzzReport runRegistryCommandFuzzer(
                 std::swap(s_before, s_after);
 
                 if (exec_res.success) {
+                    for (ParameterFieldDescriptor const & f: info.parameter_schema.fields) {
+                        auto const it_b = fuzz_spec.field_bindings.find(f.name);
+                        if (it_b != fuzz_spec.field_bindings.end() &&
+                            it_b->second.role == FuzzFieldRole::ScratchFilePath &&
+                            f.path_field_kind == PathFieldKind::SaveFilePath &&
+                            !it_b->second.related_field.empty()) {
+                            auto const parsed_exec =
+                                    rfl::json::read<rfl::Generic>(effective_params_json);
+                            auto const * exec_obj =
+                                    parsed_exec
+                                            ? std::get_if<rfl::Generic::Object>(&parsed_exec->get())
+                                            : nullptr;
+                            std::string const saved_path = extractJsonStringField(exec_obj, f.name);
+                            std::string const saved_key =
+                                    extractJsonStringField(exec_obj, it_b->second.related_field);
+                            std::string const saved_fmt =
+                                    extractJsonStringField(exec_obj, "format");
+                            auto const it_saved = s_after.containers_by_key.find(saved_key);
+                            if (!saved_path.empty() && it_saved != s_after.containers_by_key.end()) {
+                                bool has_rows = it_saved->second.element_count > 0U;
+                                if (!has_rows) {
+                                    if (auto const ana = dm->getData<AnalogTimeSeries>(saved_key)) {
+                                        has_rows = ana->getNumSamples() > 0U;
+                                    } else if (auto const ten = dm->getData<TensorData>(saved_key)) {
+                                        has_rows = ten->numRows() > 0U;
+                                    }
+                                }
+                                scratch_pool.recordSavedArtifact(
+                                        saved_path,
+                                        saved_fmt.empty() ? "csv" : saved_fmt,
+                                        it_saved->second.data_type,
+                                        has_rows);
+                            }
+                            break;
+                        }
+                    }
+
                     if (info.supports_undo && cmd->isUndoable()) {
                         undo_stack.push_back(IndexedUndoFrame{
                                 .cmd_idx = cmd_idx,
@@ -654,9 +791,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
                                         .cmd_name = info.name,
                                         .undo_contract = resolved.undo_contract,
                                         .undo_scope = std::move(resolved.undo_scope)}});
-                    } else if (info.contract_spec->scope_kind !=
-                               commands::ContractScopeKind::ReadOnly) {
-                        // A non-undoable workspace mutation establishes a new undo checkpoint
+                    } else if (fuzz_spec.contract_spec.scope_kind != ContractScopeKind::ReadOnly) {
                         undo_stack.clear();
                     }
                 }
@@ -677,7 +812,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
                     out.failing_seed = seed;
                     out.failing_step = drain_step;
                     out.failure_report =
-                            "[Post-Undo-Drain EntityInvariantChecker] " +
+                            "[EntityInvariantChecker post-undo drain] " +
                             final_inv.violations.front();
                     out.failing_seed_trace = seed_trace;
                     return;
@@ -688,20 +823,24 @@ CommandFuzzReport runRegistryCommandFuzzer(
         }
     };
 
-    if (num_workers == 1U) {
+    if (num_workers <= 1U) {
         run_worker(WorkerSlice{.worker_idx = 0U, .s_begin = 0U, .s_end = config.num_seeds});
     } else {
-        std::vector<std::thread> threads;
-        threads.reserve(num_workers);
+        std::vector<std::thread> pool;
+        pool.reserve(num_workers);
+        std::size_t const chunk = (config.num_seeds + num_workers - 1U) / num_workers;
         for (std::size_t w = 0U; w < num_workers; ++w) {
-            std::size_t const s_begin = (w * config.num_seeds) / num_workers;
-            std::size_t const s_end = ((w + 1U) * config.num_seeds) / num_workers;
-            threads.emplace_back(
+            std::size_t const s_begin = w * chunk;
+            std::size_t const s_end = std::min(config.num_seeds, s_begin + chunk);
+            if (s_begin >= s_end) {
+                break;
+            }
+            pool.emplace_back(
                     run_worker,
                     WorkerSlice{.worker_idx = w, .s_begin = s_begin, .s_end = s_end});
         }
-        for (std::thread & th: threads) {
-            th.join();
+        for (std::thread & t: pool) {
+            t.join();
         }
     }
 
@@ -712,21 +851,18 @@ CommandFuzzReport runRegistryCommandFuzzer(
         final_report.failed_atomic_exec_count += wr.failed_atomic_exec_count;
         final_report.undo_verifications_run += wr.undo_verifications_run;
         final_report.live_invariant_audits_run += wr.live_invariant_audits_run;
-
         for (std::size_t i = 0U; i < enrolled.size(); ++i) {
-            std::string const & name = enrolled[i].name;
             if (wr.succeeded_counts[i] > 0U) {
-                final_report.succeeded_by_command[name] += wr.succeeded_counts[i];
+                final_report.succeeded_by_command[enrolled[i].name] += wr.succeeded_counts[i];
             }
             if (wr.failed_counts[i] > 0U) {
-                final_report.failed_atomic_by_command[name] += wr.failed_counts[i];
+                final_report.failed_atomic_by_command[enrolled[i].name] += wr.failed_counts[i];
             }
             if (wr.undone_counts[i] > 0U) {
-                final_report.undone_by_command[name] += wr.undone_counts[i];
+                final_report.undone_by_command[enrolled[i].name] += wr.undone_counts[i];
             }
         }
-
-        if (!wr.ok && (final_report.ok || wr.failing_seed < final_report.failing_seed)) {
+        if (!wr.ok && final_report.ok) {
             final_report.ok = false;
             final_report.failing_seed = wr.failing_seed;
             final_report.failing_step = wr.failing_step;
@@ -736,7 +872,8 @@ CommandFuzzReport runRegistryCommandFuzzer(
     }
 
     auto const t_end = std::chrono::steady_clock::now();
-    final_report.elapsed_ms = std::chrono::duration<double, std::milli>(t_end - t_start).count();
+    final_report.elapsed_ms =
+            std::chrono::duration<double, std::milli>(t_end - t_start).count();
     return final_report;
 }
 

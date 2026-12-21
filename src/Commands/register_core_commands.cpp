@@ -37,8 +37,6 @@ void register_core_commands() {
         return;
     }
 
-    using Neuralyzer::Entity::IdentityContract;
-
     registerTypedCommand<MoveByTimeRange, MoveByTimeRangeParams>(
             reg,
             "MoveByTimeRange",
@@ -47,12 +45,7 @@ void register_core_commands() {
              .category = "data_mutation",
              .supports_undo = true,
              .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::PartitionTransfer,
-                     .undo_contract = IdentityContract::PartitionTransfer,
-                     .scope_kind = ContractScopeKind::TransferPair,
-                     .primary_key_field = "source_key",
-                     .secondary_key_field = "destination_key"}},
+             .parameter_schema = {}},
             annotateMoveByTimeRangeSchema);
 
     registerTypedCommand<CopyByTimeRange, CopyByTimeRangeParams>(
@@ -63,11 +56,7 @@ void register_core_commands() {
              .category = "data_mutation",
              .supports_undo = false,
              .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::PureMint,
-                     .scope_kind = ContractScopeKind::CopyPair,
-                     .primary_key_field = "destination_key",
-                     .secondary_key_field = "source_key"}},
+             .parameter_schema = {}},
             annotateCopyByTimeRangeSchema);
 
     registerTypedCommand<AddInterval, AddIntervalParams>(
@@ -78,11 +67,7 @@ void register_core_commands() {
              .category = "data_mutation",
              .supports_undo = false,
              .supported_data_types = {"DigitalIntervalSeries"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::CoalesceOrBranch,
-                     .contract_if_primary_missing = IdentityContract::PureMint,
-                     .scope_kind = ContractScopeKind::SingleContainer,
-                     .primary_key_field = "interval_key"}},
+             .parameter_schema = {}},
             annotateAddIntervalSchema);
 
     registerTypedCommand<AdvanceFrame, AdvanceFrameParams>(
@@ -93,9 +78,7 @@ void register_core_commands() {
              .category = "navigation",
              .supports_undo = false,
              .supported_data_types = {},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::IdentityInvariant,
-                     .scope_kind = ContractScopeKind::ReadOnly}},
+             .parameter_schema = {}},
             annotateAdvanceFrameSchema);
 
     registerTypedCommand<SetEventAtTime, SetEventAtTimeParams>(
@@ -106,10 +89,7 @@ void register_core_commands() {
              .category = "data_mutation",
              .supports_undo = false,
              .supported_data_types = {"DigitalIntervalSeries"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::CoalesceOrBranch,
-                     .scope_kind = ContractScopeKind::SingleContainer,
-                     .primary_key_field = "data_key"}},
+             .parameter_schema = {}},
             annotateSetEventAtTimeSchema);
 
     registerTypedCommand<ClearLineDataAtTime, ClearLineDataAtTimeParams>(
@@ -120,11 +100,7 @@ void register_core_commands() {
              .category = "data_mutation",
              .supports_undo = false,
              .supported_data_types = {"LineData"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::MonotonicTombstone,
-                     .scope_kind = ContractScopeKind::SingleContainer,
-                     .primary_key_field = "data_key",
-                     .allow_primary_container_removal = false}},
+             .parameter_schema = {}},
             annotateClearLineDataAtTimeSchema);
 
     registerTypedCommand<FlipEventAtTime, FlipEventAtTimeParams>(
@@ -135,10 +111,7 @@ void register_core_commands() {
              .category = "data_mutation",
              .supports_undo = false,
              .supported_data_types = {"DigitalIntervalSeries"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::CoalesceOrBranch,
-                     .scope_kind = ContractScopeKind::SingleContainer,
-                     .primary_key_field = "data_key"}},
+             .parameter_schema = {}},
             annotateFlipEventAtTimeSchema);
 
     registerTypedCommand<ForEachKey, ForEachKeyParams>(
@@ -148,7 +121,8 @@ void register_core_commands() {
              .description = "Iterate a list of values, binding each to a template variable and executing sub-commands",
              .category = "meta",
              .supports_undo = false,
-             .supported_data_types = {}},
+             .supported_data_types = {},
+             .parameter_schema = {}},
             annotateForEachKeySchema);
 
     registerTypedCommand<SaveData, SaveDataParams>(
@@ -158,7 +132,8 @@ void register_core_commands() {
              .description = "Save a data object from DataManager to disk via the LoaderRegistry",
              .category = "persistence",
              .supports_undo = false,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData"},
+             .parameter_schema = {}},
             annotateSaveDataSchema);
 
     registerTypedCommand<LoadData, LoadDataParams>(
@@ -168,7 +143,8 @@ void register_core_commands() {
              .description = "Load data from disk into DataManager via the LoaderRegistry",
              .category = "persistence",
              .supports_undo = true,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "TimeFrame"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "TimeFrame"},
+             .parameter_schema = {}},
             annotateLoadDataSchema);
 
     registerTypedCommand<ChangeImageSize, ChangeImageSizeParams>(
@@ -179,10 +155,7 @@ void register_core_commands() {
              .category = "data_mutation",
              .supports_undo = false,
              .supported_data_types = {"PointData", "LineData", "MaskData"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::InPlaceValueMutation,
-                     .scope_kind = ContractScopeKind::SingleContainer,
-                     .primary_key_field = "data_key"}},
+             .parameter_schema = {}},
             annotateChangeImageSizeSchema);
 
     registerTypedCommand<UpsampleTimeFrame, UpsampleTimeFrameParams>(
@@ -193,11 +166,7 @@ void register_core_commands() {
              .category = "timeframe",
              .supports_undo = false,
              .supported_data_types = {},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::PureMint,
-                     .contract_if_primary_exists = IdentityContract::InPlaceValueMutation,
-                     .scope_kind = ContractScopeKind::SingleClock,
-                     .primary_key_field = "output_time_key"}},
+             .parameter_schema = {}},
             annotateUpsampleTimeFrameSchema);
 
     registerTypedCommand<RenameData, RenameDataParams>(
@@ -208,12 +177,7 @@ void register_core_commands() {
              .category = "identity",
              .supports_undo = true,
              .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "MediaData"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::IdentityInvariant,
-                     .undo_contract = IdentityContract::IdentityInvariant,
-                     .scope_kind = ContractScopeKind::ContainerRename,
-                     .primary_key_field = "old_key",
-                     .secondary_key_field = "new_key"}},
+             .parameter_schema = {}},
             annotateRenameDataSchema);
 
     registerTypedCommand<RenameTimeFrame, RenameTimeFrameParams>(
@@ -224,12 +188,7 @@ void register_core_commands() {
              .category = "identity",
              .supports_undo = true,
              .supported_data_types = {"TimeFrame"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::IdentityInvariant,
-                     .undo_contract = IdentityContract::IdentityInvariant,
-                     .scope_kind = ContractScopeKind::ClockRename,
-                     .primary_key_field = "old_time_key",
-                     .secondary_key_field = "new_time_key"}},
+             .parameter_schema = {}},
             annotateRenameTimeFrameSchema);
 
     registerTypedCommand<SetTimeFrame, SetTimeFrameParams>(
@@ -240,12 +199,7 @@ void register_core_commands() {
              .category = "identity",
              .supports_undo = true,
              .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "MediaData"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::InPlaceValueMutation,
-                     .undo_contract = IdentityContract::InPlaceValueMutation,
-                     .scope_kind = ContractScopeKind::ClockRebind,
-                     .primary_key_field = "data_key",
-                     .secondary_key_field = "time_key"}},
+             .parameter_schema = {}},
             annotateSetTimeFrameSchema);
 
     registerTypedCommand<DeleteData, DeleteDataParams>(
@@ -256,12 +210,7 @@ void register_core_commands() {
              .category = "identity",
              .supports_undo = true,
              .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "MediaData"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::MonotonicTombstone,
-                     .undo_contract = IdentityContract::PureMint,
-                     .scope_kind = ContractScopeKind::SingleContainer,
-                     .primary_key_field = "data_key",
-                     .allow_primary_container_removal = true}},
+             .parameter_schema = {}},
             annotateDeleteDataSchema);
 
     registerTypedCommand<MoveByEntityIds, MoveByEntityIdsParams>(
@@ -272,12 +221,7 @@ void register_core_commands() {
              .category = "data_mutation",
              .supports_undo = true,
              .supported_data_types = {"PointData", "LineData", "MaskData", "DigitalEventSeries"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::PartitionTransfer,
-                     .undo_contract = IdentityContract::PartitionTransfer,
-                     .scope_kind = ContractScopeKind::TransferPair,
-                     .primary_key_field = "source_key",
-                     .secondary_key_field = "destination_key"}},
+             .parameter_schema = {}},
             annotateMoveByEntityIdsSchema);
 
     registerTypedCommand<DeleteByEntityIds, DeleteByEntityIdsParams>(
@@ -288,12 +232,7 @@ void register_core_commands() {
              .category = "data_mutation",
              .supports_undo = true,
              .supported_data_types = {"PointData", "LineData", "MaskData", "DigitalEventSeries", "DigitalIntervalSeries"},
-             .contract_spec = CommandContractSpec{
-                     .contract = IdentityContract::MonotonicTombstone,
-                     .undo_contract = IdentityContract::PureMint,
-                     .scope_kind = ContractScopeKind::SingleContainer,
-                     .primary_key_field = "data_key",
-                     .allow_primary_container_removal = false}},
+             .parameter_schema = {}},
             annotateDeleteByEntityIdsSchema);
 }
 

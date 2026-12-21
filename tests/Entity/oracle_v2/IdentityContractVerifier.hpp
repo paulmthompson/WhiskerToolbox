@@ -14,7 +14,7 @@
 #define NEURALYZER_TESTS_ENTITY_ORACLE_V2_IDENTITY_CONTRACT_VERIFIER_HPP
 
 #include "Entity/EntityInvariantChecker.hpp"
-#include "Entity/IdentityContract.hpp"
+#include "oracle_v2/IdentityContract.hpp"
 #include "oracle_v2/IdentitySnapshot.hpp"
 
 #include <cstddef>
@@ -69,6 +69,13 @@ struct ContractTargetScope {
     /// True when primary_key identifies a TimeFrame clock (TimeKey) rather than a DataObject container
     /// (e.g. DataManager::ensureTimeEntityId / ensureTimeEntityIds under Bucket 2 PureMint).
     bool target_is_clock{false};
+
+    /// Optional companion TimeFrame clock key created (or overwritten when `allow_companion_clock_overwrite`)
+    /// alongside the primary container (e.g. `SynthesizeData` with `time_frame_mode = "create_new"` / `"overwrite"`).
+    std::optional<std::string> allowed_companion_clock_key{};
+
+    /// True when `allowed_companion_clock_key` may already exist in S_before and be updated in-place.
+    bool allow_companion_clock_overwrite{false};
 
     [[nodiscard]] static ContractTargetScope readOnly(std::string label = {}) {
         ContractTargetScope s;

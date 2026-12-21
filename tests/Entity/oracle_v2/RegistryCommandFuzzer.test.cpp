@@ -1,8 +1,8 @@
 /**
  * @file RegistryCommandFuzzer.test.cpp
- * @brief Phase S3 (Steps S3a & S3b) verification suite: Cohort 1+2 command ratchet (15/21),
- *        1,000-seed randomized RegistryCommandFuzzer (failure atomicity + Law A1 LIFO undo),
- *        Law A2 lazy TensorDesign rename immunity, and Cohort 2 state-dependent/template transitions.
+ * @brief Phase S3 (Steps S3a–S3c) verification suite: Cohort 1+2+3 command ratchet (18/21),
+ *        1,000-seed randomized RegistryCommandFuzzer (failure atomicity + Law A1 LIFO undo + zero /tmp leaks),
+ *        Law A2 lazy TensorDesign rename immunity, Cohort 2 transitions, and Cohort 3 synthesis/persistence.
  */
 #include "oracle_v2/RegistryCommandFuzzer.hpp"
 
@@ -14,10 +14,13 @@
 #include "Commands/register_core_commands.hpp"
 #include "DataManager.hpp"
 #include "DataManager/Entity/TimeEntityGroupQueries.hpp"
+#include "DataSynthesizer/GeneratorRegistry.hpp"
+#include "DataSynthesizer/register_datasynthesizer_commands.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Lines/Line_Data.hpp"
+#include "Points/Point_Data.hpp"
 #include "TensorDesign/TensorDesignBuilder.hpp"
 #include "TensorDesign/TensorDesignSpec.hpp"
 #include "Tensors/TensorData.hpp"
@@ -26,28 +29,56 @@
 #include "TimeController/TimeController.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "stochastic/ScratchArtifactPool.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <filesystem>
 #include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
-TEST_CASE("ShadowOracle v2 [Step S3b] - Cohort 1+2 CommandRegistry enrollment ratchet (15/21) and schema metadata validation",
-          "[entity][oracle_v2][step_s3a][step_s3b][ratchet]") {
+namespace {
+
+[[nodiscard]] std::set<std::string> collectScratchTempDirs() {
+    std::set<std::string> found;
+    std::error_code ec;
+    auto const tmp_root = std::filesystem::temp_directory_path(ec);
+    if (ec || !std::filesystem::exists(tmp_root, ec)) {
+        return found;
+    }
+    for (auto const & entry: std::filesystem::directory_iterator(tmp_root, ec)) {
+        std::string const fname = entry.path().filename().string();
+        if (fname.starts_with("wt_s3c_")) {
+            found.insert(fname);
+        }
+    }
+    return found;
+}
+
+}// namespace
+
+TEST_CASE("ShadowOracle v2 [Step S3c] - Cohort 1+2+3 CommandRegistry enrollment ratchet (18/21) and schema metadata validation",
+          "[entity][oracle_v2][step_s3a][step_s3b][step_s3c][ratchet]") {
     using Neuralyzer::Entity::IdentityContract;
+    using Neuralyzer::Entity::OracleV2::defaultCommandFuzzCatalog;
     using Neuralyzer::Entity::OracleV2::discoverEnrolledCommands;
     using Neuralyzer::Entity::OracleV2::validateEnrolledCommandSpecs;
+    using Neuralyzer::TestStochastic::FuzzFieldRole;
 
     commands::register_core_commands();
+    Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
+    CHECK(Neuralyzer::DataSynthesizer::GeneratorRegistry::instance().size() >= 20U);
+
     auto const & reg = commands::CommandRegistry::instance();
-    auto const enrolled = discoverEnrolledCommands(reg);
+    auto const & catalog = defaultCommandFuzzCatalog();
+    auto const enrolled = discoverEnrolledCommands(reg, catalog);
 
-    // Phase S3 Cohort 2 monotonic ratchet: >= 15 enrolled in-memory core commands
-    REQUIRE(enrolled.size() >= 15U);
+    // Phase S3 Cohort 3 monotonic ratchet: >= 18 enrolled commands (8 undoable)
+    REQUIRE(enrolled.size() >= 18U);
 
-    auto const spec_errors = validateEnrolledCommandSpecs(enrolled);
+    auto const spec_errors = validateEnrolledCommandSpecs(enrolled, catalog);
     if (!spec_errors.empty()) {
         UNSCOPED_INFO("First spec validation error: " << spec_errors.front());
     }
@@ -71,25 +102,27 @@ TEST_CASE("ShadowOracle v2 [Step S3b] - Cohort 1+2 CommandRegistry enrollment ra
                  "DeleteByEntityIds",
                  "DeleteData",
                  "FlipEventAtTime",
+                 "LoadData",
                  "MoveByEntityIds",
                  "MoveByTimeRange",
                  "RenameData",
                  "RenameTimeFrame",
+                 "SaveData",
                  "SetEventAtTime",
                  "SetTimeFrame",
+                 "SynthesizeData",
                  "UpsampleTimeFrame"}) {
-        INFO("Checking Cohort 1+2 command enrollment: " << expected);
+        INFO("Checking Cohort 1+2+3 command enrollment: " << expected);
         REQUIRE(enrolled_names.contains(expected));
         auto const info = reg.commandInfo(expected);
         REQUIRE(info.has_value());
-        if (info.has_value()) {
-            REQUIRE(info->contract_spec.has_value());
-        }
+        REQUIRE(catalog.findCommand(expected) != nullptr);
     }
 
     for (char const * undoable_expected: {
                  "DeleteByEntityIds",
                  "DeleteData",
+                 "LoadData",
                  "MoveByEntityIds",
                  "MoveByTimeRange",
                  "RenameData",
@@ -102,64 +135,58 @@ TEST_CASE("ShadowOracle v2 [Step S3b] - Cohort 1+2 CommandRegistry enrollment ra
         }
     }
 
-    // Spot-check key SchemaFieldSemantic tags driving automated synthesis and future OpInputEdge binding
-    auto const move_info = reg.commandInfo("MoveByEntityIds");
-    REQUIRE(move_info.has_value());
-    if (move_info.has_value()) {
-        REQUIRE(move_info->parameter_schema.field("source_key") != nullptr);
-        CHECK(move_info->parameter_schema.field("source_key")->semantic ==
-              SchemaFieldSemantic::ExistingDataKey);
-        CHECK(move_info->parameter_schema.field("source_key")->allowed_data_types.size() == 4U);
-        CHECK(move_info->parameter_schema.field("destination_key")->related_field == "source_key");
-        CHECK(move_info->parameter_schema.field("destination_key")->cross_clock_flag_field ==
-              "convert_clock");
-        CHECK(move_info->parameter_schema.field("entity_ids")->semantic ==
-              SchemaFieldSemantic::EntityIdList);
-        CHECK(move_info->parameter_schema.field("group_id")->semantic ==
-              SchemaFieldSemantic::EntityGroupId);
-    }
+    // Spot-check sidecar CommandFuzzCatalog bindings & contracts (decoupled from ParameterSchema)
+    auto const * move_spec = catalog.findCommand("MoveByEntityIds");
+    REQUIRE(move_spec != nullptr);
+    CHECK(move_spec->field_bindings.at("source_key").role == FuzzFieldRole::ExistingDataKey);
+    CHECK(move_spec->field_bindings.at("source_key").allowed_data_types.size() == 4U);
+    CHECK(move_spec->field_bindings.at("destination_key").related_field == "source_key");
+    CHECK(move_spec->field_bindings.at("destination_key").cross_clock_flag_field ==
+          "convert_clock");
+    CHECK(move_spec->field_bindings.at("entity_ids").role == FuzzFieldRole::EntityIdList);
+    CHECK(move_spec->field_bindings.at("group_id").role == FuzzFieldRole::EntityGroupId);
 
-    auto const add_iv_info = reg.commandInfo("AddInterval");
-    REQUIRE(add_iv_info.has_value());
-    if (add_iv_info.has_value() && add_iv_info->contract_spec.has_value()) {
-        CHECK(add_iv_info->contract_spec->contract == IdentityContract::CoalesceOrBranch);
-        CHECK(add_iv_info->contract_spec->contract_if_primary_missing == IdentityContract::PureMint);
-        CHECK(add_iv_info->parameter_schema.field("start_frame")->semantic ==
-              SchemaFieldSemantic::FrameIndex);
-        CHECK(add_iv_info->parameter_schema.field("end_frame")->related_field == "start_frame");
-    }
+    auto const * add_iv_spec = catalog.findCommand("AddInterval");
+    REQUIRE(add_iv_spec != nullptr);
+    CHECK(add_iv_spec->contract_spec.contract == IdentityContract::CoalesceOrBranch);
+    CHECK(add_iv_spec->contract_spec.contract_if_primary_missing == IdentityContract::PureMint);
+    CHECK(add_iv_spec->field_bindings.at("start_frame").role == FuzzFieldRole::FrameIndex);
+    CHECK(add_iv_spec->field_bindings.at("end_frame").related_field == "start_frame");
 
-    auto const upsample_info = reg.commandInfo("UpsampleTimeFrame");
-    REQUIRE(upsample_info.has_value());
-    if (upsample_info.has_value() && upsample_info->contract_spec.has_value()) {
-        CHECK(upsample_info->contract_spec->contract == IdentityContract::PureMint);
-        CHECK(upsample_info->contract_spec->contract_if_primary_exists ==
-              IdentityContract::InPlaceValueMutation);
-        CHECK(upsample_info->contract_spec->scope_kind == commands::ContractScopeKind::SingleClock);
-    }
+    auto const * load_spec = catalog.findCommand("LoadData");
+    REQUIRE(load_spec != nullptr);
+    CHECK(load_spec->contract_spec.contract == IdentityContract::PureMint);
+    CHECK(load_spec->contract_spec.contract_if_primary_exists ==
+          IdentityContract::DerivedTransformMapping);
+    CHECK(load_spec->contract_spec.undo_contract == IdentityContract::MonotonicTombstone);
+    CHECK(load_spec->contract_spec.undo_contract_if_primary_exists ==
+          IdentityContract::DerivedTransformMapping);
+    CHECK(load_spec->contract_spec.dynamic_data_type_field == "data_type");
 
-    auto const del_data_info = reg.commandInfo("DeleteData");
-    REQUIRE(del_data_info.has_value());
-    if (del_data_info.has_value() && del_data_info->contract_spec.has_value()) {
-        CHECK(del_data_info->contract_spec->contract == IdentityContract::MonotonicTombstone);
-        CHECK(del_data_info->contract_spec->undo_contract == IdentityContract::PureMint);
-        CHECK(del_data_info->contract_spec->allow_primary_container_removal);
-    }
+    auto const * synth_spec = catalog.findCommand("SynthesizeData");
+    REQUIRE(synth_spec != nullptr);
+    CHECK(synth_spec->field_bindings.at("generator_name").role == FuzzFieldRole::GeneratorName);
+    CHECK(synth_spec->field_bindings.at("parameters").role == FuzzFieldRole::DynamicSubParams);
+    CHECK(synth_spec->contract_spec.companion_time_key_field == "time_key");
+    CHECK(synth_spec->contract_spec.companion_time_mode_field == "time_frame_mode");
 }
 
-TEST_CASE("ShadowOracle v2 [Step S3b] - 1000-seed randomized RegistryCommandFuzzer across 15 Cohort 1+2 commands",
-          "[entity][oracle_v2][step_s3a][step_s3b][fuzz]") {
+TEST_CASE("ShadowOracle v2 [Step S3c] - 1000-seed randomized RegistryCommandFuzzer across 18 Cohort 1+2+3 commands with zero /tmp leaks",
+          "[entity][oracle_v2][step_s3a][step_s3b][step_s3c][fuzz]") {
     using Neuralyzer::Entity::OracleV2::CommandFuzzConfig;
     using Neuralyzer::Entity::OracleV2::runRegistryCommandFuzzer;
 
     commands::register_core_commands();
+    Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
+
+    auto const pre_tmp_dirs = collectScratchTempDirs();
 
     CommandFuzzConfig cfg;
     cfg.num_seeds = 1000U;
-    cfg.steps_per_seed = 28U;
+    cfg.steps_per_seed = 32U;
     cfg.negative_fault_probability = 0.18;
     cfg.mid_stream_undo_probability = 0.25;
-    cfg.live_invariant_stride = 7U;
+    cfg.live_invariant_stride = 8U;
     cfg.drain_undo_at_seed_end = true;
 
     auto const report = runRegistryCommandFuzzer(cfg);
@@ -176,13 +203,20 @@ TEST_CASE("ShadowOracle v2 [Step S3b] - 1000-seed randomized RegistryCommandFuzz
 
     REQUIRE(report.ok);
     CHECK(report.seeds_completed == 1000U);
-    CHECK(report.enrolled_command_count >= 15U);
-    CHECK(report.succeeded_exec_count > 8000U);
-    CHECK(report.failed_atomic_exec_count > 1000U);
+    CHECK(report.enrolled_command_count >= 18U);
+    CHECK(report.succeeded_exec_count > 10000U);
+    CHECK(report.failed_atomic_exec_count > 1200U);
     CHECK(report.undo_verifications_run > 2500U);
     CHECK(report.live_invariant_audits_run >= 1000U);
 
-    // Every enrolled Cohort 1+2 command must have exercised valid contract execution
+    // Zero /tmp scratch directory leaks after 1,000 seeds!
+    auto const post_tmp_dirs = collectScratchTempDirs();
+    for (std::string const & dir_name: post_tmp_dirs) {
+        INFO("Leaked /tmp scratch directory: " << dir_name);
+        CHECK(pre_tmp_dirs.contains(dir_name));
+    }
+
+    // Every enrolled Cohort 1+2+3 command must have exercised valid contract execution
     // and failure-atomic rejection (!result.success ==> Bucket 0)!
     for (char const * cmd_name: {
                  "AddInterval",
@@ -193,22 +227,26 @@ TEST_CASE("ShadowOracle v2 [Step S3b] - 1000-seed randomized RegistryCommandFuzz
                  "DeleteByEntityIds",
                  "DeleteData",
                  "FlipEventAtTime",
+                 "LoadData",
                  "MoveByEntityIds",
                  "MoveByTimeRange",
                  "RenameData",
                  "RenameTimeFrame",
+                 "SaveData",
                  "SetEventAtTime",
                  "SetTimeFrame",
+                 "SynthesizeData",
                  "UpsampleTimeFrame"}) {
         INFO("Checking 1000-seed execution & failure-atomicity coverage for " << cmd_name);
         CHECK(report.succeeded_by_command.contains(cmd_name));
         CHECK(report.failed_atomic_by_command.contains(cmd_name));
     }
 
-    // All 7 undoable commands (Cohort 1 + MoveByTimeRange) must have exercised Law A1 LIFO undo()!
+    // All 8 undoable commands (Cohort 1 + MoveByTimeRange + LoadData) must have exercised Law A1 LIFO undo()!
     for (char const * undo_cmd: {
                  "DeleteByEntityIds",
                  "DeleteData",
+                 "LoadData",
                  "MoveByEntityIds",
                  "MoveByTimeRange",
                  "RenameData",
@@ -628,4 +666,206 @@ TEST_CASE("ShadowOracle v2 [Step S3b] - Cohort 2 template variables, interval sp
     CHECK(ev_src->size() == 3U);
     REQUIRE(ev_dst->size() == 1U);
     CHECK(ev_dst->getStoredEntityId(0) == ev_dst_pre_t4);
+}
+
+TEST_CASE("ShadowOracle v2 [Step S3c] - SynthesizeData companion clocks, SaveData -> LoadData round-trips, Mode 3 overwrite undo, & RAII /tmp cleanup",
+          "[entity][oracle_v2][step_s3c][cohort3]") {
+    using Neuralyzer::Entity::IdentityContract;
+    using Neuralyzer::Entity::OracleV2::captureIdentitySnapshot;
+    using Neuralyzer::Entity::OracleV2::ContractTargetScope;
+    using Neuralyzer::Entity::OracleV2::IdentitySnapshot;
+    using Neuralyzer::Entity::OracleV2::resolveCommandContract;
+    using Neuralyzer::Entity::OracleV2::TombstoneLedger;
+    using Neuralyzer::Entity::OracleV2::verifyLiveContractTransition;
+    using Neuralyzer::TestStochastic::ScratchArtifactPool;
+
+    commands::register_core_commands();
+    Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
+    auto const & cmd_reg = commands::CommandRegistry::instance();
+    commands::CommandGuard const guard;
+
+    std::filesystem::path pool_dir_copy;
+    {
+        ScratchArtifactPool pool("unit_s3c");
+        pool_dir_copy = pool.rootDir();
+        REQUIRE(std::filesystem::exists(pool_dir_copy));
+
+        auto dm = std::make_shared<DataManager>();
+        auto base_tf = std::make_shared<TimeFrame>(
+                std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+                                 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31});
+        REQUIRE(dm->setTime(TimeKey("time"), base_tf, /*overwrite=*/true));
+
+        commands::CommandContext ctx;
+        ctx.data_manager = dm;
+
+        TombstoneLedger ledger;
+        IdentitySnapshot s_before = captureIdentitySnapshot(*dm);
+
+        struct Cohort3StepSpec {
+            std::string cmd_name;
+            std::string json;
+            bool expect_success = true;
+            IdentityContract expected_contract = IdentityContract::IdentityInvariant;
+        };
+
+        auto run_step = [&](Cohort3StepSpec const & spec) -> std::unique_ptr<commands::ICommand> {
+            auto const info = cmd_reg.commandInfo(spec.cmd_name);
+            REQUIRE(info.has_value());
+            auto cmd = cmd_reg.create(spec.cmd_name, spec.json);
+            REQUIRE(cmd != nullptr);
+
+            auto const resolved = resolveCommandContract(*info, spec.json, s_before);
+            if (spec.expect_success) {
+                CHECK(resolved.exec_contract == spec.expected_contract);
+            }
+
+            commands::CommandResult const res = cmd->execute(ctx);
+            INFO("Command " << spec.cmd_name << "(" << spec.json << ") error=" << res.error_message);
+            REQUIRE(res.success == spec.expect_success);
+
+            IdentitySnapshot s_after = captureIdentitySnapshot(*dm);
+            auto const rep = spec.expect_success
+                                     ? verifyLiveContractTransition(
+                                               *dm,
+                                               resolved.exec_contract,
+                                               resolved.exec_scope,
+                                               s_before,
+                                               s_after,
+                                               ledger)
+                                     : verifyLiveContractTransition(
+                                               *dm,
+                                               IdentityContract::IdentityInvariant,
+                                               ContractTargetScope::readOnly("ExpectedFailure"),
+                                               s_before,
+                                               s_after,
+                                               ledger);
+            INFO(rep.formatReport());
+            REQUIRE(rep.ok());
+            s_before = std::move(s_after);
+            return cmd;
+        };
+
+        // 1. SynthesizeData: SineWave with create_new companion TimeFrame -> PureMint;
+        //    colliding create_new on "sine_clk" -> failure-atomic IdentityInvariant.
+        (void) run_step({.cmd_name = "SynthesizeData",
+                         .json = R"({"output_key":"sine_rate","generator_name":"SineWave","output_type":"AnalogTimeSeries","parameters":{"num_samples":16,"amplitude":1.0,"num_cycles":2.0,"dc_offset":1.5},"time_key":"sine_clk","time_frame_mode":"create_new"})",
+                         .expect_success = true,
+                         .expected_contract = IdentityContract::PureMint});
+        REQUIRE(dm->hasTime(TimeKey("sine_clk")));
+
+        (void) run_step({.cmd_name = "SynthesizeData",
+                         .json = R"({"output_key":"should_not_exist","generator_name":"SineWave","output_type":"AnalogTimeSeries","parameters":{"num_samples":16},"time_key":"sine_clk","time_frame_mode":"create_new"})",
+                         .expect_success = false});
+        CHECK_FALSE(dm->hasData("should_not_exist"));
+
+        // 2. SynthesizeData: MovingPoint TaggedUnion Brownian motion on existing "time" clock -> PureMint
+        (void) run_step({.cmd_name = "SynthesizeData",
+                         .json = R"({"output_key":"synth_pts","generator_name":"MovingPoint","output_type":"PointData","parameters":{"start_x":10.0,"start_y":20.0,"num_frames":8,"motion":{"model":"BrownianMotionParams","diffusion":1.5,"seed":7}},"time_key":"time","time_frame_mode":"use_existing"})",
+                         .expect_success = true,
+                         .expected_contract = IdentityContract::PureMint});
+        auto synth_pts = dm->getData<PointData>("synth_pts");
+        REQUIRE(synth_pts != nullptr);
+        CHECK(synth_pts->getTotalEntryCount() == 8U);
+
+        // 3. SaveData exports "synth_pts" to scratch CSV (Bucket 0 IdentityInvariant) + backup_existing overwrite
+        std::string const csv_path = (pool.rootDir() / "synth_pts_export.csv").string();
+        (void) run_step({.cmd_name = "SaveData",
+                         .json = std::string{R"({"data_key":"synth_pts","format":"csv","path":")"} +
+                                 csv_path +
+                                 R"(","format_options":{"delimiter":",","has_header":false},"backup_existing":true})",
+                         .expect_success = true,
+                         .expected_contract = IdentityContract::IdentityInvariant});
+        REQUIRE(std::filesystem::exists(csv_path));
+
+        // 4. LoadData onto a fresh key ("loaded_fresh") -> PureMint, then undo() -> MonotonicTombstone
+        auto load_fresh_cmd = run_step({.cmd_name = "LoadData",
+                                        .json = std::string{R"({"data_key":"loaded_fresh","data_type":"PointData","filepath":")"} +
+                                                csv_path +
+                                                R"(","format":"csv","format_options":{"delimiter":","},"time_key":"time"})",
+                                        .expect_success = true,
+                                        .expected_contract = IdentityContract::PureMint});
+        REQUIRE(dm->getData<PointData>("loaded_fresh") != nullptr);
+        CHECK(dm->getData<PointData>("loaded_fresh")->getTotalEntryCount() == 8U);
+
+        REQUIRE(load_fresh_cmd->undo(ctx).success);
+        {
+            IdentitySnapshot s_after_undo = captureIdentitySnapshot(*dm);
+            ContractTargetScope undo_scope =
+                    ContractTargetScope::forTarget("loaded_fresh", "Undo(LoadData fresh)");
+            undo_scope.allow_primary_container_removal = true;
+            auto const rep = verifyLiveContractTransition(
+                    *dm,
+                    IdentityContract::MonotonicTombstone,
+                    undo_scope,
+                    s_before,
+                    s_after_undo,
+                    ledger);
+            INFO(rep.formatReport());
+            REQUIRE(rep.ok());
+            s_before = std::move(s_after_undo);
+        }
+        CHECK_FALSE(dm->hasData("loaded_fresh"));
+
+        // 5. LoadData overwriting an existing container ("sine_rate" AnalogTimeSeries overwritten by 3-point seed CSV!)
+        //    -> DerivedTransformMapping (Mode 3 WholesaleReplacement), and undo() restores "sine_rate" AnalogTimeSeries!
+        std::string const seed_pts_csv = pool.artifacts()[0].filepath;
+        auto load_overwrite_cmd = run_step({.cmd_name = "LoadData",
+                                            .json = std::string{R"({"data_key":"sine_rate","data_type":"PointData","filepath":")"} +
+                                                    seed_pts_csv +
+                                                    R"(","format":"csv","format_options":{"delimiter":","},"time_key":"time"})",
+                                            .expect_success = true,
+                                            .expected_contract = IdentityContract::DerivedTransformMapping});
+        CHECK(dm->getType("sine_rate") == DM_DataType::Points);
+
+        REQUIRE(load_overwrite_cmd->undo(ctx).success);
+        {
+            IdentitySnapshot s_after_undo = captureIdentitySnapshot(*dm);
+            auto const rep = verifyLiveContractTransition(
+                    *dm,
+                    IdentityContract::DerivedTransformMapping,
+                    ContractTargetScope::forTarget("sine_rate", "Undo(LoadData overwrite)"),
+                    s_before,
+                    s_after_undo,
+                    ledger);
+            INFO(rep.formatReport());
+            REQUIRE(rep.ok());
+            s_before = std::move(s_after_undo);
+        }
+        CHECK(dm->getType("sine_rate") == DM_DataType::Analog);
+        REQUIRE(dm->getData<AnalogTimeSeries>("sine_rate") != nullptr);
+        CHECK(dm->getData<AnalogTimeSeries>("sine_rate")->getNumSamples() == 16U);
+
+        // 6. LoadData loading a TimeFrame ("loaded_clk") -> PureMint on SingleClock, and undo() -> MonotonicTombstone
+        std::string const seed_clk_bin = pool.artifacts()[1].filepath;
+        auto load_clk_cmd = run_step({.cmd_name = "LoadData",
+                                      .json = std::string{R"({"data_key":"loaded_clk","data_type":"TimeFrame","filepath":")"} +
+                                              seed_clk_bin +
+                                              R"(","format":"uint16_length","overwrite":false})",
+                                      .expect_success = true,
+                                      .expected_contract = IdentityContract::PureMint});
+        REQUIRE(dm->hasTime(TimeKey("loaded_clk")));
+
+        REQUIRE(load_clk_cmd->undo(ctx).success);
+        {
+            IdentitySnapshot s_after_undo = captureIdentitySnapshot(*dm);
+            ContractTargetScope undo_clk_scope =
+                    ContractTargetScope::forClock("loaded_clk", "Undo(LoadData clock)");
+            undo_clk_scope.allow_primary_container_removal = true;
+            auto const rep = verifyLiveContractTransition(
+                    *dm,
+                    IdentityContract::MonotonicTombstone,
+                    undo_clk_scope,
+                    s_before,
+                    s_after_undo,
+                    ledger);
+            INFO(rep.formatReport());
+            REQUIRE(rep.ok());
+            s_before = std::move(s_after_undo);
+        }
+        CHECK_FALSE(dm->hasTime(TimeKey("loaded_clk")));
+    }
+
+    // RAII ScratchArtifactPool destructor must have removed the entire scratch directory tree
+    CHECK_FALSE(std::filesystem::exists(pool_dir_copy));
 }

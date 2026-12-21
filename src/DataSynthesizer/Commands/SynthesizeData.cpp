@@ -20,32 +20,57 @@
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
+#include <algorithm>
 #include <numeric>
 #include <rfl/json.hpp>
 
-#include <numeric>
 #include <utility>
 #include <vector>
 
 namespace {
 
-/// @brief Extract the sample count from a generated DataTypeVariant
-/// @return The number of samples, or 0 if the type is not recognized
+/// @brief Extract the required TimeFrame length for a generated DataTypeVariant
+/// @return Required frame count covering all generated indices, or 0 if empty/unrecognized
 std::size_t getSampleCount(DataTypeVariant const & data) {
     return std::visit([](auto const & ptr) -> std::size_t {
+        if (!ptr) {
+            return 0;
+        }
         using T = std::decay_t<decltype(*ptr)>;
         if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
             return ptr->getNumSamples();
         } else if constexpr (std::is_same_v<T, DigitalEventSeries>) {
-            return ptr->size();
+            if (ptr->size() == 0U || ptr->storesRelativeTimes()) {
+                return ptr->size();
+            }
+            std::int64_t const max_idx = ptr->getStoredEvent(ptr->size() - 1U).getValue();
+            return std::max<std::size_t>(
+                    ptr->size(),
+                    (max_idx >= 0) ? static_cast<std::size_t>(max_idx + 1) : 0U);
         } else if constexpr (std::is_same_v<T, DigitalIntervalSeries>) {
-            return ptr->size();
-        } else if constexpr (std::is_same_v<T, MaskData>) {
-            return ptr->getTimeCount();
-        } else if constexpr (std::is_same_v<T, PointData>) {
-            return ptr->getTimeCount();
-        } else if constexpr (std::is_same_v<T, LineData>) {
-            return ptr->getTimeCount();
+            if (auto const tf = ptr->getTimeFrame(); tf && tf->getTotalFrameCount() > 0) {
+                return static_cast<std::size_t>(tf->getTotalFrameCount());
+            }
+            if (ptr->size() == 0U) {
+                return 0U;
+            }
+            std::int64_t max_end = 0;
+            for (std::size_t i = 0U; i < ptr->size(); ++i) {
+                max_end = std::max(max_end, ptr->getStoredInterval(i).end.getValue() + 1);
+            }
+            return std::max<std::size_t>(ptr->size(), static_cast<std::size_t>(max_end));
+        } else if constexpr (std::is_same_v<T, MaskData> ||
+                             std::is_same_v<T, PointData> ||
+                             std::is_same_v<T, LineData>) {
+            std::size_t max_frames = ptr->getTimeCount();
+            for (auto const elem: ptr->elementsView()) {
+                if (elem.time().getValue() >= 0) {
+                    max_frames = std::max(
+                            max_frames,
+                            static_cast<std::size_t>(elem.time().getValue() + 1));
+                }
+            }
+            return max_frames;
         }
         return 0;
     },
@@ -71,11 +96,40 @@ std::string SynthesizeData::commandName() const { return "SynthesizeData"; }
 std::string SynthesizeData::toJson() const { return rfl::json::write(_params); }
 
 CommandResult SynthesizeData::execute(CommandContext const & ctx) {
+    if (!ctx.data_manager) {
+        return CommandResult::error("SynthesizeData requires CommandContext::data_manager");
+    }
+    if (_params.output_key.empty()) {
+        return CommandResult::error("SynthesizeData requires a non-empty output_key");
+    }
+    if (_params.time_key.has_value() && _params.time_key->empty()) {
+        return CommandResult::error("SynthesizeData time_key must not be empty when specified");
+    }
+
     auto & registry = Neuralyzer::DataSynthesizer::GeneratorRegistry::instance();
 
     if (!registry.hasGenerator(_params.generator_name)) {
         return CommandResult::error(
                 "Unknown generator: '" + _params.generator_name + "'");
+    }
+
+    auto const mode = _params.time_frame_mode.value_or("create_new");
+    if (mode != "use_existing" && mode != "overwrite" && mode != "create_new") {
+        return CommandResult::error(
+                "Unknown time_frame_mode: '" + mode + "'. Valid modes: create_new, use_existing, overwrite");
+    }
+
+    auto const time_key_str = _params.time_key.value_or(_params.output_key + "_time");
+    auto const time_key = TimeKey(time_key_str);
+
+    if (mode == "create_new" && ctx.data_manager->hasTime(time_key)) {
+        return CommandResult::error(
+                "TimeFrame '" + time_key_str + "' already exists (mode=create_new). "
+                                               "Use 'overwrite' or 'use_existing' instead.");
+    }
+    if (mode == "use_existing" && !ctx.data_manager->hasTime(time_key)) {
+        return CommandResult::error(
+                "TimeFrame '" + time_key_str + "' does not exist (mode=use_existing)");
     }
 
     auto const params_json = rfl::json::write(_params.parameters);
@@ -88,10 +142,7 @@ CommandResult SynthesizeData::execute(CommandContext const & ctx) {
                 "Generator '" + _params.generator_name + "' failed to produce data");
     }
 
-    auto const time_key_str = _params.time_key.value_or(_params.output_key + "_time");
-    auto const time_key = TimeKey(time_key_str);
     auto const num_samples = getSampleCount(*result);
-    auto const mode = _params.time_frame_mode.value_or("create_new");
 
     if (mode == "use_existing") {
         auto existing_tf = ctx.data_manager->getTime(time_key);
@@ -104,33 +155,39 @@ CommandResult SynthesizeData::execute(CommandContext const & ctx) {
                     "TimeFrame '" + time_key_str + "' has " + std::to_string(existing_tf->getTotalFrameCount()) + " frames but data requires " + std::to_string(num_samples) + " (mode=use_existing)");
         }
     } else if (mode == "overwrite") {
-        if (num_samples > 0) {
+        std::size_t const tf_len =
+                (num_samples > 0U) ? num_samples : (ctx.data_manager->hasTime(time_key) ? 0U : 1U);
+        if (tf_len > 0U) {
             ctx.data_manager->setTime(
-                    time_key, createIdentityTimeFrame(num_samples), /*overwrite=*/true);
+                    time_key,
+                    createIdentityTimeFrame(tf_len),
+                    /*overwrite=*/true,
+                    ContainerOrigin::Synthesized);
         }
     } else if (mode == "create_new") {
-        if (num_samples > 0) {
-            auto existing_tf = ctx.data_manager->getTime(time_key);
-            if (existing_tf && existing_tf->getTotalFrameCount() > 0) {
-                return CommandResult::error(
-                        "TimeFrame '" + time_key_str + "' already exists (mode=create_new). "
-                                                       "Use 'overwrite' or 'use_existing' instead.");
-            }
-            ctx.data_manager->setTime(
-                    time_key, createIdentityTimeFrame(num_samples), /*overwrite=*/true);
+        std::size_t const tf_len = std::max<std::size_t>(num_samples, 1U);
+        if (!ctx.data_manager->setTime(
+                    time_key,
+                    createIdentityTimeFrame(tf_len),
+                    /*overwrite=*/false,
+                    ContainerOrigin::Synthesized)) {
+            return CommandResult::error(
+                    "TimeFrame '" + time_key_str + "' already exists (mode=create_new). "
+                                                   "Use 'overwrite' or 'use_existing' instead.");
         }
-    } else {
-        return CommandResult::error(
-                "Unknown time_frame_mode: '" + mode + "'. Valid modes: create_new, use_existing, overwrite");
     }
 
-    static_cast<void>(ctx.data_manager->writeData(
+    ContainerWriteResult const write_res = ctx.data_manager->writeData(
             _params.output_key,
             std::move(*result),
             time_key,
             ContainerWriteOptions{
                     .mode = ContainerWriteMode::WholesaleReplacement,
-                    .origin = ContainerOrigin::Synthesized}));
+                    .origin = ContainerOrigin::Synthesized});
+    if (!write_res.ok()) {
+        return CommandResult::error(
+                "SynthesizeData failed to store '" + _params.output_key + "'");
+    }
 
     return CommandResult::ok({_params.output_key});
 }

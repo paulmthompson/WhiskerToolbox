@@ -19,11 +19,35 @@
 
 #include <cmath>
 #include <compare>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
 
 namespace parameter_schema {
+
+/**
+ * @brief Intrinsic mathematical or physical role of a self-describing domain field type.
+ *
+ * Stored inside `ParameterFieldDescriptor::annotations` via `IntrinsicFieldRoleTag` so
+ * downstream consumers (UI widgets, validation, sensitivity/uncertainty analysis) can
+ * inspect what a numeric quantity *intrinsically represents* without adding engine-specific
+ * flags to `ParameterFieldDescriptor`.
+ */
+enum class IntrinsicFieldRole : std::uint8_t {
+    PhysicalConstant = 0,  ///< Fixed measurement/hardware quantity (e.g. sampling rate Hz, pixel size um)
+    StructuralSelector = 1,///< 0-based stream/channel/column index selecting data structure layout
+    RandomSeed = 2,        ///< Deterministic PRNG seed controlling realization draws
+    PositiveScale = 3      ///< Strictly positive scale hyperparameter (> 0, multiplicative/log geometry)
+};
+
+/**
+ * @brief Typed annotation tag attached to `ParameterFieldDescriptor::annotations` by domain `FieldTypes`.
+ */
+struct IntrinsicFieldRoleTag {
+    IntrinsicFieldRole role{IntrinsicFieldRole::PositiveScale};
+    std::string_view unit{};
+};
 
 /**
  * @brief CSV/tabular column delimiter with human-readable UI labels.
@@ -250,6 +274,170 @@ struct NonNegativeFloat {
     }
 
     [[nodiscard]] constexpr bool operator==(NonNegativeFloat const &) const = default;
+};
+
+/**
+ * @brief Strictly positive finite double (> 0.0) for scale hyperparameters (bandwidth, sigma, cutoff).
+ *
+ * Serializes as a plain JSON number and tags `IntrinsicFieldRole::PositiveScale`.
+ */
+struct PositiveDouble {
+    using ReflectionType = double;
+
+    double value = 1.0;
+
+    PositiveDouble() = default;
+    constexpr PositiveDouble(double v) noexcept
+        : value(v) {}
+
+    [[nodiscard]] constexpr ReflectionType reflection() const noexcept { return value; }
+    [[nodiscard]] bool isValid() const noexcept { return std::isfinite(value) && value > 0.0; }
+
+    [[nodiscard]] std::string validationError(std::string_view field_name) const {
+        return std::string(field_name) + " must be finite and > 0.0 (got " +
+               std::to_string(value) + ")";
+    }
+
+    static void describeField(ParameterFieldDescriptor & desc) {
+        desc.type_name = "double";
+        desc.min_value = 0.0;
+        desc.is_exclusive_min = true;
+        desc.annotations.set(IntrinsicFieldRoleTag{
+                .role = IntrinsicFieldRole::PositiveScale,
+                .unit = {}});
+    }
+
+    [[nodiscard]] constexpr bool operator==(PositiveDouble const &) const = default;
+};
+
+/**
+ * @brief Strictly positive finite float (> 0.0f) for scale hyperparameters.
+ *
+ * Serializes as a plain JSON number and tags `IntrinsicFieldRole::PositiveScale`.
+ */
+struct PositiveFloat {
+    using ReflectionType = float;
+
+    float value = 1.0f;
+
+    PositiveFloat() = default;
+    constexpr PositiveFloat(float v) noexcept
+        : value(v) {}
+
+    [[nodiscard]] constexpr ReflectionType reflection() const noexcept { return value; }
+    [[nodiscard]] bool isValid() const noexcept { return std::isfinite(value) && value > 0.0f; }
+
+    [[nodiscard]] std::string validationError(std::string_view field_name) const {
+        return std::string(field_name) + " must be finite and > 0.0 (got " +
+               std::to_string(value) + ")";
+    }
+
+    static void describeField(ParameterFieldDescriptor & desc) {
+        desc.type_name = "float";
+        desc.min_value = 0.0;
+        desc.is_exclusive_min = true;
+        desc.annotations.set(IntrinsicFieldRoleTag{
+                .role = IntrinsicFieldRole::PositiveScale,
+                .unit = {}});
+    }
+
+    [[nodiscard]] constexpr bool operator==(PositiveFloat const &) const = default;
+};
+
+/**
+ * @brief Acquisition sampling frequency in Hz (> 0.0), an intrinsic physical constant.
+ *
+ * Serializes as a plain JSON number and tags `IntrinsicFieldRole::PhysicalConstant` (`unit = "Hz"`).
+ */
+struct SampleRateHz {
+    using ReflectionType = double;
+
+    double value = 1000.0;
+
+    SampleRateHz() = default;
+    constexpr SampleRateHz(double v) noexcept
+        : value(v) {}
+
+    [[nodiscard]] constexpr ReflectionType reflection() const noexcept { return value; }
+    [[nodiscard]] bool isValid() const noexcept { return std::isfinite(value) && value > 0.0; }
+
+    [[nodiscard]] std::string validationError(std::string_view field_name) const {
+        return std::string(field_name) + " must be finite and > 0.0 Hz (got " +
+               std::to_string(value) + ")";
+    }
+
+    static void describeField(ParameterFieldDescriptor & desc) {
+        desc.type_name = "double";
+        desc.min_value = 0.0;
+        desc.is_exclusive_min = true;
+        desc.annotations.set(IntrinsicFieldRoleTag{
+                .role = IntrinsicFieldRole::PhysicalConstant,
+                .unit = "Hz"});
+    }
+
+    [[nodiscard]] constexpr bool operator==(SampleRateHz const &) const = default;
+};
+
+/**
+ * @brief 0-based channel / column selector (`>= 0`), an intrinsic structural selector.
+ *
+ * Serializes as a plain JSON integer and tags `IntrinsicFieldRole::StructuralSelector`.
+ */
+struct ChannelIndex {
+    using ReflectionType = int;
+
+    int value = 0;
+
+    ChannelIndex() = default;
+    constexpr ChannelIndex(int v) noexcept
+        : value(v) {}
+
+    [[nodiscard]] constexpr ReflectionType reflection() const noexcept { return value; }
+    [[nodiscard]] constexpr bool isValid() const noexcept { return value >= 0; }
+
+    [[nodiscard]] std::string validationError(std::string_view field_name) const {
+        return std::string(field_name) + " channel index must be >= 0 (got " +
+               std::to_string(value) + ")";
+    }
+
+    static void describeField(ParameterFieldDescriptor & desc) {
+        desc.type_name = "int";
+        desc.min_value = 0.0;
+        desc.annotations.set(IntrinsicFieldRoleTag{
+                .role = IntrinsicFieldRole::StructuralSelector,
+                .unit = {}});
+    }
+
+    constexpr auto operator<=>(ChannelIndex const &) const = default;
+};
+
+/**
+ * @brief Deterministic PRNG seed (`>= 0`), tagged `IntrinsicFieldRole::RandomSeed`.
+ *
+ * Serializes as a plain JSON integer and prevents uncertainty engines from treating
+ * stochastic realization seeds as analytical model hyperparameters.
+ */
+struct RandomSeed {
+    using ReflectionType = std::uint64_t;
+
+    std::uint64_t value = 42ULL;
+
+    RandomSeed() = default;
+    constexpr RandomSeed(std::uint64_t v) noexcept
+        : value(v) {}
+
+    [[nodiscard]] constexpr ReflectionType reflection() const noexcept { return value; }
+    [[nodiscard]] constexpr bool isValid() const noexcept { return true; }
+
+    static void describeField(ParameterFieldDescriptor & desc) {
+        desc.type_name = "int";
+        desc.min_value = 0.0;
+        desc.annotations.set(IntrinsicFieldRoleTag{
+                .role = IntrinsicFieldRole::RandomSeed,
+                .unit = {}});
+    }
+
+    constexpr auto operator<=>(RandomSeed const &) const = default;
 };
 
 }// namespace parameter_schema

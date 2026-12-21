@@ -8,6 +8,9 @@
 
 #include "Core/CommandResult.hpp"
 #include "Core/ICommand.hpp"
+#include "DataManager/DataManagerTypes.hpp"
+#include "Entity/EntityTypes.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
 
 #include <memory>
 #include <optional>
@@ -42,11 +45,22 @@ public:
     CommandResult undo(CommandContext const & ctx) override;
 
 private:
+    struct LoadedContainerUndoRecord {
+        std::string key;
+        EntityId loaded_container_id{0};
+        std::optional<DataTypeVariant> previous_variant{};
+        EntityId previous_clock_id{0};
+        TimeKey previous_time_key{""};
+        ContainerOrigin previous_origin{ContainerOrigin::ManualInMemory};
+    };
+
     LoadDataParams _params;
     bool _data_was_loaded = false;
-    std::vector<std::string> _loaded_keys;
+    std::vector<LoadedContainerUndoRecord> _loaded_containers;
     std::optional<std::string> _loaded_time_key;
+    EntityId _loaded_clock_id{0};
     std::shared_ptr<TimeFrame> _previous_time_frame;
+    ContainerOrigin _previous_time_origin{ContainerOrigin::ManualInMemory};
 };
 
 }// namespace commands

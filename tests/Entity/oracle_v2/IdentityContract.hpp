@@ -1,17 +1,15 @@
 /**
  * @file IdentityContract.hpp
- * @brief Declarative identity and ownership contract categories (Buckets 0-6) for DataObjects,
- *        ICommands, and TransformsV2 algorithms.
+ * @brief Declarative identity and ownership contract categories (Buckets 0-6) for ShadowOracle v2.
  *
- * Promoted from ShadowOracle v2 in Phase S3 so CommandInfo and TransformMetadata can declare
- * their compile-time / registration-time identity guarantees in production headers with zero
- * test-harness dependencies.
+ * Lives strictly inside `tests/Entity/oracle_v2/` so production headers (`ParameterSchema`,
+ * `Entity`, `Commands`, `TransformsV2`) remain completely decoupled from test-oracle contracts.
  *
- * @see commands::CommandContractSpec
+ * @see Neuralyzer::Entity::OracleV2::CommandFuzzCatalog
  * @see Neuralyzer::Entity::validateEntityInvariants
  */
-#ifndef NEURALYZER_ENTITY_IDENTITY_CONTRACT_HPP
-#define NEURALYZER_ENTITY_IDENTITY_CONTRACT_HPP
+#ifndef NEURALYZER_TESTS_ENTITY_ORACLE_V2_IDENTITY_CONTRACT_HPP
+#define NEURALYZER_TESTS_ENTITY_ORACLE_V2_IDENTITY_CONTRACT_HPP
 
 #include <cstdint>
 #include <string_view>
@@ -56,4 +54,4 @@ enum class IdentityContract : std::uint8_t {
 
 }// namespace Neuralyzer::Entity
 
-#endif// NEURALYZER_ENTITY_IDENTITY_CONTRACT_HPP
+#endif// NEURALYZER_TESTS_ENTITY_ORACLE_V2_IDENTITY_CONTRACT_HPP

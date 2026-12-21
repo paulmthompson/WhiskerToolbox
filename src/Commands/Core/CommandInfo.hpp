@@ -6,10 +6,8 @@
 #ifndef COMMAND_INFO_HPP
 #define COMMAND_INFO_HPP
 
-#include "Core/CommandContractSpec.hpp"
 #include "ParameterSchema/ParameterSchema.hpp"
 
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -52,15 +50,6 @@ struct CommandInfo {
      * when registering via CommandRegistry::registerCommand().
      */
     ParameterSchema parameter_schema;
-
-    /**
-     * @brief Optional declarative identity/ownership contract specification.
-     *
-     * Commands carrying a populated `contract_spec` are automatically discovered and
-     * fuzzed by ShadowOracle v2 (`RegistryCommandFuzzer`). Enrolled iteratively across
-     * Phase S3 (`Steps S3a-S3d`) up to a 100% CommandRegistry completeness gate.
-     */
-    std::optional<CommandContractSpec> contract_spec{};
 };
 
 }// namespace commands

@@ -19,5 +19,5 @@ target_include_directories(ParameterSchema PUBLIC
 
 set_target_compiler_warnings(ParameterSchema)
 
-target_link_libraries(ParameterSchema PUBLIC reflectcpp::reflectcpp DataTypeEnum)
+target_link_libraries(ParameterSchema PUBLIC reflectcpp::reflectcpp)
 enable_whiskertoolbox_shared_pch(ParameterSchema)
