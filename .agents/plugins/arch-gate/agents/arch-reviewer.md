@@ -44,6 +44,7 @@ Block the build (`BLOCK`) **only** when you find a genuine violation in one of t
 5. **Header Doxygen Architecture Contracts (Prevent Double Rebuilds):**
    - Every new `.hpp` file must start with an `@file` and `@brief` Doxygen comment.
    - New or modified public structs, classes, and non-trivial public functions in `.hpp` files must carry clear, accurate Doxygen (`@brief`, plus `@pre`/`@post`, pointer ownership, or thread-safety notes when not already obvious from strong types)—getting header documentation right *before* compiling once.
+   - **Timeless Comments Only:** Block ephemeral roadmap, milestone, or refactor-history scaffolding in Doxygen, inline comments, `static_assert` strings, or `CMakeLists.txt` (e.g., `"Phase 5"`, `"Phase S3"`, `"Step 3.3"`, `"Cohort 2"`, `"Wave 1"`, `"Track B"`, `"moved from X in Phase 2"`). Headers must read as timeless API contracts; git history and roadmaps own milestones. (Do not confuse domain terms like `"oscillator phase"` or `"pipeline step"` with roadmap labels.)
 
 ---
 

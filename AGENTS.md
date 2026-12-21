@@ -134,7 +134,7 @@ Specialized workflows live in version-controlled workspace skills under `.agents
 - **Benchmarking, profiling, & deep static analysis:** Read `.agents/skills/benchmarking-and-profiling/SKILL.md` (Google Benchmark, `perf`/Hotspot, Heaptrack, `llvm-mca`, Coz, ClangBuildAnalyzer, IWYU, `cppcheck`, Infer).
 
 ### Adding a New Feature
-1. **Doxygen Headers:** Every new C++ file (`.hpp`/`.cpp`) must start with an `@file` Doxygen comment describing its purpose.
+1. **Doxygen Headers:** Every new C++ file (`.hpp`/`.cpp`) must start with an `@file` Doxygen comment describing its purpose. Write timeless comments describing what the code is and its current contract—never include ephemeral roadmap, phase, step, cohort, wave, or refactor-history labels (e.g., `"Phase S3"`, `"Step 3.3"`, `"Track B"`, `"moved from X in Phase 2"`) in Doxygen, inline comments, `static_assert` messages, `CMakeLists.txt`, or `TEST_CASE` names; git history and roadmaps own milestones.
 2. **Auto-Formatting:** Run `clang-format -i` **only** on the C++ files you created or modified (never format the entire repo).
 3. **Linting (`clang-tidy`):** **Do not skip this step.** Run `clang-tidy` on every touched C++ file:
    ```bash

@@ -66,8 +66,9 @@ For every public method and free function in the files under review:
 - **Temporal strong types:** Check for off-by-one errors in interval bounds and `TimeFrameIndex` arithmetic, and flag any cross-object API passing raw `TimeFrameIndex` across potentially distinct `TimeFrame` clocks instead of `ClockTicks`.
 - For numerical/statistical code, check NaN/Inf handling, zero-variance denominators, and float precision loss.
 
-## 7. API Design
+## 7. API Design & Comment Hygiene
 
 - Does the function name accurately reflect behavior and cost?
 - Flag functions mixing read queries with hidden state mutation.
 - Check whether default parameter values are safe or could mask bugs (e.g., silent clock mismatches).
+- **Timeless Doxygen & Comments:** Flag ephemeral roadmap, milestone, or refactor-history labels (`"Phase S3"`, `"Step 2.4a"`, `"Cohort 3"`, `"Wave 1"`, `"Track B"`, `"moved from X in Phase 2"`) in Doxygen comments, inline comments, `static_assert` strings, `CMakeLists.txt`, and `TEST_CASE` titles. Comments must describe timeless behavior and invariants rather than implementation timelines.
