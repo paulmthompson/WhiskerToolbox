@@ -42,23 +42,36 @@ with zero knowledge of schemas or JSON:
 - Power-of-two prefixes ($K = 16 \to 32 \to 64$) progressively refine existing points without
   clumping or discarding prior pipeline evaluations.
 
-### `ParameterPerturbation` (`Diagnostics/Sampling/ParameterPerturbation.hpp`)
+### `ParameterPerturbation` & `TransformSensitivityRegistry` (`Diagnostics/Sampling/ParameterPerturbation.hpp`)
 
-Consumes declarative `ParameterSchema` metadata to perturb tunable researcher degrees of
-freedom around a baseline JSON object (supporting Gotcha 9 pipeline sensitivity sweeps in
-`Step D3.2`):
+Consumes declarative `ParameterSchema` metadata and open `FieldAnnotations` tags to perturb
+tunable researcher degrees of freedom around a baseline JSON object (supporting Gotcha 9
+pipeline sensitivity sweeps in `Step D3.2`) without coupling `ParameterSchema` or
+`TransformsV2` to `Diagnostics`:
 
 - **`discoverPerturbableKnobs(schema, baseline_json, window)`**: Recursively walks top-level
   fields, `nested_schema` structs, active `variant_alternatives` branches (matched via
-  `variant_discriminator`), and numeric `std::vector` elements, while strictly excluding
-  `is_physical_constant`, `is_bound`, `is_hidden`, `path_field_kind != PathFieldKind::None`,
-  `semantic != SchemaFieldSemantic::PlainValue`, and `allowed_values` / enum fields.
+  `variant_discriminator`), and numeric `std::vector` elements, while automatically excluding:
+  - Intrinsic `FieldTypes.hpp` domain roles (`IntrinsicFieldRole::PhysicalConstant` on
+    `SampleRateHz`, `StructuralSelector` on `ChannelIndex`, and `RandomSeed` on `RandomSeed`),
+  - Fields annotated with `Diagnostics::FixedParameterTag` in `field.annotations`,
+  - Caller-injected `window.excluded_json_paths`,
+  - `is_bound`, `is_hidden`, `path_field_kind != PathFieldKind::None`, non-numeric strings/bools,
+    and `allowed_values` / enum fields.
+  - Positive scale hyperparameters (`PositiveDouble`, `PositiveFloat` carrying
+    `IntrinsicFieldRole::PositiveScale`) automatically default to symmetric log-space ratio
+    windows (`[baseline / (1 + rel), baseline * (1 + rel)]`).
 - **`applyUnitHypercubePerturbation(schema, baseline_json, unit_coords, window)`**: Maps any
   strategy-supplied unit vector $u \in [0, 1]^D$ (Sobol, Morris one-at-a-time steps, Latin
   Hypercube, or uniform PRNG) onto clamped `[min_value, max_value]` values while preserving
   exact integer JSON tokens for `"int"` schema fields.
 - **`generateSobolPerturbations(schema, baseline_json, options)`**: Convenience driver combining
   `fillSobolPoint` with `ParameterPerturbation`.
+- **`TransformSensitivityRegistry`**: External sidecar ("typeclass") registry mapping operation
+  or parameter-struct names to `CustomPerturbationSpec` whole-struct overrides for coupled
+  multi-parameter physics (e.g. `BandpassFilter` perturbing `(center_freq, bandwidth)` in
+  log-space so `0 < low_cut < high_cut < Nyquist` always holds), falling back seamlessly to
+  generic `ParameterSchema` + `FieldTypes` perturbation for standard independent-knob transforms.
 
 ## Tests
 
