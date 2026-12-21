@@ -29,6 +29,7 @@ Compiling and configuring generates many warnings and mountains of text. **Do NO
 
 - **Never run `ninja` or `make` directly in the build directory.**
 - **Never modify or delete files in `out/build/`.** Doing so can invalidate the CMake cache and trigger a full rebuild.
+- **Pre-Build Architecture & Header Gate (`arch-gate`):** Whenever `src/**/*.hpp` headers or `CMakeLists.txt` files have uncommitted changes, `cmake --build` runs `tools/static_analysis/check_architecture_layers.py` and requires a fresh-context `arch-reviewer` subagent stamp auditing 4-tier boundaries, coupling/DI seams, and Doxygen contracts before compilation starts.
 
 ## Running Tests
 
