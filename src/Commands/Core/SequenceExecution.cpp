@@ -15,6 +15,7 @@
 #include "DataManager/Commands/MutationGuard.hpp"
 
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <rfl/json.hpp>
 #include <utility>
 #include <vector>
@@ -184,9 +185,14 @@ SequenceResult executeSequence(
             continue;
         }
 
+        std::optional<std::string_view> dispatch_description;
+        if (desc.description.has_value()) {
+            dispatch_description = *desc.description;
+        }
         CommandDispatchInfo const dispatch_info{
                 .command_name = resolved_name,
                 .effective_params_json = resolved_json,
+                .description = dispatch_description,
                 .sequence_index = static_cast<std::size_t>(i),
                 .nesting_depth = ctx.nesting_depth};
         if (ctx.observer != nullptr) {
@@ -204,6 +210,11 @@ SequenceResult executeSequence(
             ctx.observer->afterExecute(dispatch_info, *cmd, cmd_result, ctx);
         }
 
+        if (effective_recorder != nullptr &&
+            static_cast<ICommandObserver const *>(effective_recorder) != ctx.observer) {
+            effective_recorder->afterExecute(dispatch_info, *cmd, cmd_result, ctx);
+        }
+
         if (!cmd_result.success) {
             seq_result.result = CommandResult::error(
                     "Command '" + resolved_name + "' failed (index " +
@@ -214,21 +225,6 @@ SequenceResult executeSequence(
                 seq_result.executed_commands.push_back(std::move(cmd));
                 return seq_result;
             }
-        }
-
-        // Record the resolved descriptor on top-level success
-        if (cmd_result.success && effective_recorder != nullptr && ctx.nesting_depth == 0U) {
-            CommandDescriptor resolved_desc;
-            resolved_desc.command_name = resolved_name;
-            resolved_desc.description = desc.description;
-            // Parse the resolved JSON to rfl::Generic for storage in the descriptor.
-            // This may convert integers to doubles, but createCommandFromJson()
-            // applies normalizeJsonNumbers() on replay, so the round-trip is safe.
-            auto parsed_for_record = rfl::json::read<rfl::Generic>(resolved_json);
-            if (parsed_for_record) {
-                resolved_desc.parameters = std::move(parsed_for_record.value());
-            }
-            effective_recorder->record(std::move(resolved_desc));
         }
 
         all_affected_keys.insert(

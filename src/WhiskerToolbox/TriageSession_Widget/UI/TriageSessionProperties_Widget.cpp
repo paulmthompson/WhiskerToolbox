@@ -7,6 +7,7 @@
 
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandRecorder.hpp"
 #include "Commands/Core/Validation.hpp"
 #include "Core/TriageSessionState.hpp"
 #include "DataManager/DataManager.hpp"

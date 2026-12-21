@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -25,6 +26,8 @@ struct CommandDispatchInfo {
     std::string_view command_name{};
     /// Post-substitution JSON payload passed to command creation or serialized from `toJson()`.
     std::string_view effective_params_json{};
+    /// Optional human-readable description from the originating `CommandDescriptor`.
+    std::optional<std::string_view> description{};
     /// 0-based index of this command within the enclosing sequence.
     std::size_t sequence_index = 0;
     /// Active nesting depth (`0` for top-level sequences; `> 0` for composite sub-sequences).

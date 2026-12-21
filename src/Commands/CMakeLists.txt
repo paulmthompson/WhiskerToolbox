@@ -90,6 +90,7 @@ target_link_libraries(Commands PUBLIC
     reflectcpp::reflectcpp
     WhiskerToolbox::ParameterSchema
     WhiskerToolbox::Entity
+    WhiskerToolbox::ObserverData
     DataTypeEnum
 )
 
