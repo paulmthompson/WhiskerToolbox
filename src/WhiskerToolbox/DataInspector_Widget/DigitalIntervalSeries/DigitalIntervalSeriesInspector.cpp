@@ -45,7 +45,7 @@ DigitalIntervalSeriesInspector::DigitalIntervalSeriesInspector(
     ui->start_frame_label->setVisible(false);
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::DigitalInterval, dataManager(), commandRecorder(), ui->export_section);
+            DM_DataType::DigitalInterval, dataManager(), commandDispatcher(), ui->export_section);
     auto * export_layout = new QVBoxLayout();
     export_layout->setContentsMargins(0, 0, 0, 0);
     export_layout->addWidget(_saver_widget);
@@ -90,10 +90,10 @@ void DigitalIntervalSeriesInspector::setActiveKey(std::string const & key) {
     }
 }
 
-void DigitalIntervalSeriesInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
-    BaseInspector::setCommandRecorder(recorder);
+void DigitalIntervalSeriesInspector::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    BaseInspector::setCommandDispatcher(dispatcher);
     if (_saver_widget) {
-        _saver_widget->setCommandRecorder(recorder);
+        _saver_widget->setCommandDispatcher(dispatcher);
     }
 }
 

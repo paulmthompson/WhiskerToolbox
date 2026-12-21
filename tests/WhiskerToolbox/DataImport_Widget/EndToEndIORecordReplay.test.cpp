@@ -8,6 +8,7 @@
 #include "AutoParamWidget/AutoParamWidget.hpp"
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/CommandRecorder.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
 #include "Commands/register_core_commands.hpp"
@@ -166,11 +167,13 @@ TEST_CASE("End-to-end GUI import/scale/save recording replays identically via GU
     auto dm_orig = std::make_shared<DataManager>();
     dm_orig->setOutputPath(export_dir.string());
     commands::CommandRecorder recorder;
+    commands::CommandDispatcher dispatcher(dm_orig);
+    dispatcher.addObserver(&recorder);
 
     // 1a. Import TimeFrame via GenericDataImport_Widget
     {
         GenericDataImport_Widget tf_importer(
-                DM_DataType::Time, QStringLiteral("TimeFrame"), dm_orig, &recorder);
+                DM_DataType::Time, QStringLiteral("TimeFrame"), dm_orig, &dispatcher);
         REQUIRE(tf_importer.selectFormat(QStringLiteral("uint16_length")));
         tf_importer.setDataKey(QStringLiteral("master_clock"));
         tf_importer.setFilePath(QString::fromStdString(clock_path.string()));
@@ -180,7 +183,7 @@ TEST_CASE("End-to-end GUI import/scale/save recording replays identically via GU
     // 1b. Import PointData bound to custom TimeKey + Scaling_Widget (100x100 -> 200x400)
     {
         GenericDataImport_Widget pt_importer(
-                DM_DataType::Points, QStringLiteral("PointData"), dm_orig, &recorder);
+                DM_DataType::Points, QStringLiteral("PointData"), dm_orig, &dispatcher);
         REQUIRE(pt_importer.selectFormat(QStringLiteral("csv")));
         REQUIRE(pt_importer.setTimeKey(QStringLiteral("master_clock")));
         pt_importer.setDataKey(QStringLiteral("whisker_pts"));
@@ -212,7 +215,7 @@ TEST_CASE("End-to-end GUI import/scale/save recording replays identically via GU
     // 1c. Batch-import 2-channel binary AnalogTimeSeries bound to custom TimeKey
     {
         GenericDataImport_Widget analog_importer(
-                DM_DataType::Analog, QStringLiteral("AnalogTimeSeries"), dm_orig, &recorder);
+                DM_DataType::Analog, QStringLiteral("AnalogTimeSeries"), dm_orig, &dispatcher);
         REQUIRE(analog_importer.selectFormat(QStringLiteral("binary")));
         REQUIRE(analog_importer.setTimeKey(QStringLiteral("master_clock")));
         analog_importer.setDataKey(QStringLiteral("ephys"));
@@ -224,7 +227,7 @@ TEST_CASE("End-to-end GUI import/scale/save recording replays identically via GU
 
     // 1d. Save scaled PointData via GenericDataSaver_Widget
     {
-        GenericDataSaver_Widget pt_saver(DM_DataType::Points, dm_orig, &recorder);
+        GenericDataSaver_Widget pt_saver(DM_DataType::Points, dm_orig, &dispatcher);
         REQUIRE(pt_saver.selectFormat(QStringLiteral("csv")));
         pt_saver.setActiveKey("whisker_pts");
         pt_saver.setPath(QString::fromStdString(exported_points_path.string()));

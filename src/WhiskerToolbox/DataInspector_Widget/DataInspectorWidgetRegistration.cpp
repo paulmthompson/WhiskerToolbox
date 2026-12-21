@@ -82,7 +82,7 @@ void registerIntervalActions(KeymapSystem::KeymapManager * km) {
 void registerTypes(EditorRegistry * registry,
                    std::shared_ptr<DataManager> const & data_manager,
                    GroupManager * group_manager,
-                   commands::CommandRecorder * recorder,
+                   commands::CommandDispatcher * dispatcher,
                    KeymapSystem::KeymapManager * keymap_manager,
                    QString const & pipeline_config_dir) {
 
@@ -97,7 +97,7 @@ void registerTypes(EditorRegistry * registry,
     // Capture dependencies for lambdas
     auto const & dm = data_manager;
     auto gm = group_manager;
-    auto cr = recorder;
+    auto * cd = dispatcher;
     auto * km = keymap_manager;
     auto const & pipeline_dir = pipeline_config_dir;
 
@@ -129,7 +129,7 @@ void registerTypes(EditorRegistry * registry,
                             },
 
                             // Properties factory - creates DataInspectorPropertiesWidget (Right zone)
-                            .create_properties = [dm, gm, cr, km, pipeline_dir](
+                            .create_properties = [dm, gm, cd, km, pipeline_dir](
                                                          std::shared_ptr<EditorState> const & state) -> QWidget * {
                                 auto inspector_state = std::dynamic_pointer_cast<DataInspectorState>(state);
                                 if (!inspector_state) {
@@ -139,7 +139,7 @@ void registerTypes(EditorRegistry * registry,
 
                                 auto * widget = new DataInspectorPropertiesWidget(dm, gm);
                                 widget->setState(inspector_state);
-                                widget->setCommandRecorder(cr);
+                                widget->setCommandDispatcher(cd);
                                 widget->setKeymapManager(km);
                                 widget->setPipelineLibraryConfigDir(pipeline_dir);
                                 return widget;
@@ -147,7 +147,7 @@ void registerTypes(EditorRegistry * registry,
 
                             // Custom editor creation for complex view/properties coupling
                             // Ensures both widgets share the same state and SelectionContext
-                            .create_editor_custom = [dm, gm, cr, km, pipeline_dir](EditorRegistry * reg)
+                            .create_editor_custom = [dm, gm, cd, km, pipeline_dir](EditorRegistry * reg)
                                     -> EditorRegistry::EditorInstance {
                                 // Create the shared state
                                 auto state = std::make_shared<DataInspectorState>();
@@ -159,7 +159,7 @@ void registerTypes(EditorRegistry * registry,
                                 // Create the properties widget (Right zone)
                                 auto * props = new DataInspectorPropertiesWidget(dm, gm);
                                 props->setState(state);
-                                props->setCommandRecorder(cr);
+                                props->setCommandDispatcher(cd);
                                 props->setKeymapManager(km);
                                 props->setPipelineLibraryConfigDir(pipeline_dir);
 

@@ -49,13 +49,14 @@
  * @see DataFocusAware for passive awareness pattern
  */
 
+#include <functional>
 #include <memory>
 
 class DataManager;
 class EditorRegistry;
 
 namespace commands {
-class CommandRecorder;
+class CommandDispatcher;
 }// namespace commands
 
 namespace DataImportWidgetModule {
@@ -73,11 +74,13 @@ namespace DataImportWidgetModule {
  * 
  * @param registry The EditorRegistry to register types with
  * @param data_manager Shared DataManager for widget construction
- * @param recorder Optional non-owning CommandRecorder for recording import commands
+ * @param dispatcher Optional non-owning CommandDispatcher for executing import commands
+ * @param on_export_load_config Optional callback invoked when the Export Load Config button is clicked
  */
 void registerTypes(EditorRegistry * registry,
                    std::shared_ptr<DataManager> const & data_manager,
-                   commands::CommandRecorder * recorder = nullptr);
+                   commands::CommandDispatcher * dispatcher = nullptr,
+                   std::function<void()> on_export_load_config = {});
 
 }// namespace DataImportWidgetModule
 

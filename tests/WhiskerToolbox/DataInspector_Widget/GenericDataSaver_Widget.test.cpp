@@ -5,6 +5,7 @@
 
 #include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "AutoParamWidget/AutoParamWidget.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/CommandRecorder.hpp"
 #include "Common/Collapsible_Widget/Section.hpp"
 #include "DataInspector_Widget/AnalogTimeSeries/AnalogTimeSeriesInspector.hpp"
@@ -109,7 +110,9 @@ TEST_CASE("GenericDataSaver_Widget uses SavePathResolver provenance, backup, and
             *dm->getLineageRegistry(), "pts", std::move(origin));
 
     commands::CommandRecorder recorder;
-    GenericDataSaver_Widget widget(DM_DataType::Points, dm, &recorder);
+    commands::CommandDispatcher dispatcher(dm);
+    dispatcher.addObserver(&recorder);
+    GenericDataSaver_Widget widget(DM_DataType::Points, dm, &dispatcher);
     REQUIRE(widget.selectFormat(QStringLiteral("csv")));
     widget.setActiveKey("pts");
 
@@ -152,8 +155,10 @@ TEST_CASE("TensorInspector saves TensorData via GenericDataSaver_Widget and reco
     dm->setData<TensorData>("my_tensor", tensor, TimeKey("time"));
 
     commands::CommandRecorder recorder;
+    commands::CommandDispatcher dispatcher(dm);
+    dispatcher.addObserver(&recorder);
     TensorInspector inspector(dm, nullptr, nullptr);
-    inspector.setCommandRecorder(&recorder);
+    inspector.setCommandDispatcher(&dispatcher);
     inspector.setActiveKey("my_tensor");
 
     auto * saver = inspector.findChild<GenericDataSaver_Widget *>();

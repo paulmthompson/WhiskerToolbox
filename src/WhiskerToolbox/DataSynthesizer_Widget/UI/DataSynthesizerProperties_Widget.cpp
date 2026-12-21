@@ -13,6 +13,7 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
 #include "DataSynthesizer/Commands/SynthesizeData.hpp"
 
@@ -237,11 +238,14 @@ void DataSynthesizerProperties_Widget::_onGenerateClicked() {
 
     auto const params_json = rfl::json::write(cmd_params);
 
-    commands::CommandContext ctx;
-    ctx.data_manager = _data_manager;
-    ctx.recorder = _command_recorder;
-
-    auto result = commands::executeSingleCommand("SynthesizeData", params_json, ctx);
+    commands::CommandResult result;
+    if (_command_dispatcher != nullptr) {
+        result = _command_dispatcher->dispatchSingle("SynthesizeData", params_json);
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = _data_manager;
+        result = commands::executeSingleCommand("SynthesizeData", params_json, ctx);
+    }
     if (result.success) {
         _status_label->setText(
                 QStringLiteral("Generated '%1' successfully.")

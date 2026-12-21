@@ -32,7 +32,7 @@ MaskInspector::MaskInspector(
     ui->setupUi(this);
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::Mask, dataManager(), commandRecorder(), ui->export_section);
+            DM_DataType::Mask, dataManager(), commandDispatcher(), ui->export_section);
     auto * export_layout = new QVBoxLayout();
     export_layout->setContentsMargins(0, 0, 0, 0);
     export_layout->addWidget(_saver_widget);
@@ -90,10 +90,10 @@ void MaskInspector::setActiveKey(std::string const & key) {
     }
 }
 
-void MaskInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
-    BaseInspector::setCommandRecorder(recorder);
+void MaskInspector::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    BaseInspector::setCommandDispatcher(dispatcher);
     if (_saver_widget) {
-        _saver_widget->setCommandRecorder(recorder);
+        _saver_widget->setCommandDispatcher(dispatcher);
     }
 }
 

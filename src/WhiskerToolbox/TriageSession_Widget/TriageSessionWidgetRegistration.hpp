@@ -12,7 +12,7 @@ class EditorRegistry;
 class DataManager;
 
 namespace commands {
-class CommandRecorder;
+class CommandDispatcher;
 }// namespace commands
 
 namespace KeymapSystem {
@@ -23,7 +23,7 @@ namespace TriageSessionWidgetModule {
 
 void registerTypes(EditorRegistry * registry,
                    std::shared_ptr<DataManager> const & data_manager,
-                   commands::CommandRecorder * recorder = nullptr,
+                   commands::CommandDispatcher * dispatcher = nullptr,
                    KeymapSystem::KeymapManager * keymap_manager = nullptr);
 
 }// namespace TriageSessionWidgetModule

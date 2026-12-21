@@ -23,6 +23,7 @@ class QPushButton;
 class QLabel;
 
 namespace commands {
+class CommandDispatcher;
 class CommandRecorder;
 }// namespace commands
 
@@ -44,10 +45,12 @@ public:
      * @param recorder Non-owning pointer to the shared CommandRecorder (may be nullptr)
      * @param data_manager Shared DataManager used for replaying command sequences (optional)
      * @param parent Parent QWidget
+     * @param dispatcher Optional session CommandDispatcher used for Replay JSON
      */
     explicit CommandLogWidget(commands::CommandRecorder * recorder,
                               std::shared_ptr<DataManager> data_manager = nullptr,
-                              QWidget * parent = nullptr);
+                              QWidget * parent = nullptr,
+                              commands::CommandDispatcher * dispatcher = nullptr);
 
     /**
      * @brief Destroy the Command Log widget and unregister from CommandRecorder.
@@ -72,6 +75,7 @@ private:
     commands::CommandRecorder * _recorder{nullptr};
     ObserverData::CallbackID _recorder_cb_id{0};
     std::shared_ptr<DataManager> _data_manager;
+    commands::CommandDispatcher * _dispatcher{nullptr};
     QListWidget * _command_list{};
     QPushButton * _copy_btn{};
     QPushButton * _save_btn{};

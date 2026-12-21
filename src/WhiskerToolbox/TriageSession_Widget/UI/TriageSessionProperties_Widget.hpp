@@ -28,7 +28,7 @@ class QTextEdit;
 class TriageSessionState;
 
 namespace commands {
-class CommandRecorder;
+class CommandDispatcher;
 struct CommandSequenceDescriptor;
 }// namespace commands
 
@@ -63,10 +63,12 @@ public:
     ~TriageSessionProperties_Widget() override;
 
     /**
-     * @brief Set the CommandRecorder for recording command executions
-     * @param recorder Non-owning pointer to the CommandRecorder (can be nullptr)
+     * @brief Set the CommandDispatcher for executing triage commits and sequence slots
+     * @param dispatcher Non-owning pointer to the CommandDispatcher (can be nullptr)
      */
-    void setCommandRecorder(commands::CommandRecorder * recorder) { _command_recorder = recorder; }
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+        _command_dispatcher = dispatcher;
+    }
 
     /**
      * @brief Connect this widget to the KeymapManager for keymap-driven actions
@@ -137,7 +139,7 @@ private:
     // Tracked regions
     QLabel * _tracked_summary_label = nullptr;
 
-    commands::CommandRecorder * _command_recorder{nullptr};
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
 
     KeymapSystem::KeymapManager * _keymap_manager = nullptr;
     KeymapSystem::KeyActionAdapter * _key_adapter{nullptr};

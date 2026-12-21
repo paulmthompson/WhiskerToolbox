@@ -6,6 +6,7 @@
 
 #include "AutoParamWidget/AutoParamWidget.hpp"
 #include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
 #include "Commands/IO/SaveData.hpp"
 #include "Commands/IO/SavePathResolver.hpp"
@@ -76,12 +77,12 @@ std::string defaultExtensionForFormat(std::string const & format) {
 
 GenericDataSaver_Widget::GenericDataSaver_Widget(DM_DataType dm_data_type,
                                                  std::shared_ptr<DataManager> data_manager,
-                                                 commands::CommandRecorder * recorder,
+                                                 commands::CommandDispatcher * dispatcher,
                                                  QWidget * parent)
     : QWidget(parent),
       _dm_data_type(dm_data_type),
       _data_manager(std::move(data_manager)),
-      _command_recorder(recorder) {
+      _command_dispatcher(dispatcher) {
     _buildUi();
     refreshFormats();
 }
@@ -534,11 +535,15 @@ bool GenericDataSaver_Widget::executeSave(bool show_error_dialog) {
 
     commands::register_core_commands();
 
-    commands::CommandContext ctx;
-    ctx.data_manager = _data_manager;
-    ctx.recorder = _command_recorder;
-
-    auto const result = commands::executeSingleCommand("SaveData", rfl::json::write(params), ctx);
+    auto const params_json = rfl::json::write(params);
+    commands::CommandResult result;
+    if (_command_dispatcher != nullptr) {
+        result = _command_dispatcher->dispatchSingle("SaveData", params_json);
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = _data_manager;
+        result = commands::executeSingleCommand("SaveData", params_json, ctx);
+    }
     if (!result.success) {
         return reportError(
                 tr("Failed to save '%1': %2")

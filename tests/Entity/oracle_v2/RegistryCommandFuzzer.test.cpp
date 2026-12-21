@@ -907,10 +907,10 @@ TEST_CASE("ShadowOracle - ICommandObserver/CommandObserverHub, RunTransformsV2Pi
     hub.addObserver(&depth_counter);
 
     commands::CommandRecorder recorder;
+    hub.addObserver(&recorder);
     commands::CommandContext ctx;
     ctx.data_manager = dm;
     ctx.time_controller = &tc;
-    ctx.recorder = &recorder;
     ctx.observer = &hub;
     ctx.runtime_variables["current_frame"] = "5";
 

@@ -37,7 +37,7 @@ class GroupManager;
 class DataInspectorState;
 
 namespace commands {
-class CommandRecorder;
+class CommandDispatcher;
 }// namespace commands
 
 /**
@@ -96,10 +96,12 @@ public:
     [[nodiscard]] GroupManager * groupManager() const { return _group_manager; }
 
     /**
-     * @brief Set the CommandRecorder for recording command executions
-     * @param recorder Non-owning pointer to the CommandRecorder (can be nullptr)
+     * @brief Set the CommandDispatcher for executing inspector commands
+     * @param dispatcher Non-owning pointer to the CommandDispatcher (can be nullptr)
      */
-    virtual void setCommandRecorder(commands::CommandRecorder * recorder) { _command_recorder = recorder; }
+    virtual void setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+        _command_dispatcher = dispatcher;
+    }
 
     // =========================================================================
     // State Access
@@ -135,10 +137,12 @@ protected:
     [[nodiscard]] std::shared_ptr<DataManager> dataManager() const { return _data_manager; }
 
     /**
-     * @brief Get the CommandRecorder for recording command executions
-     * @return Non-owning pointer to the CommandRecorder, or nullptr if not set
+     * @brief Get the CommandDispatcher for executing inspector commands
+     * @return Non-owning pointer to the CommandDispatcher, or nullptr if not set
      */
-    [[nodiscard]] commands::CommandRecorder * commandRecorder() const { return _command_recorder; }
+    [[nodiscard]] commands::CommandDispatcher * commandDispatcher() const {
+        return _command_dispatcher;
+    }
 
     /**
      * @brief Helper to remove a callback from data
@@ -163,7 +167,7 @@ private:
     std::shared_ptr<DataManager> _data_manager;
     GroupManager * _group_manager{nullptr};
     std::shared_ptr<DataInspectorState> _state;
-    commands::CommandRecorder * _command_recorder{nullptr};
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
 };
 
 #endif// BASE_INSPECTOR_HPP

@@ -32,7 +32,7 @@ class QPushButton;
 class QTimer;
 
 namespace commands {
-class CommandRecorder;
+class CommandDispatcher;
 }// namespace commands
 
 /**
@@ -44,7 +44,7 @@ class CommandRecorder;
  * LoaderInfo::file_filter and LoaderInfo::is_directory, optionally displays
  * Scaling_Widget for spatial data types (Points, Line, Mask), and executes all
  * imports through commands::LoadData (plus commands::ChangeImageSize when
- * scaling is enabled) with optional CommandRecorder capture.
+ * scaling is enabled) via an optional session CommandDispatcher.
  */
 class GenericDataImport_Widget : public QWidget {
     Q_OBJECT
@@ -56,13 +56,13 @@ public:
      * @param dm_data_type    DM_DataType enum value queried in LoaderRegistry
      * @param data_type_name  Canonical Command data_type string (e.g., "PointData", "TimeFrame")
      * @param data_manager    Shared DataManager instance
-     * @param recorder        Optional non-owning CommandRecorder pointer for recording imports
+     * @param dispatcher      Optional non-owning CommandDispatcher pointer for dispatching imports
      * @param parent          Optional parent QWidget
      */
     GenericDataImport_Widget(DM_DataType dm_data_type,
                              QString data_type_name,
                              std::shared_ptr<DataManager> data_manager,
-                             commands::CommandRecorder * recorder = nullptr,
+                             commands::CommandDispatcher * dispatcher = nullptr,
                              QWidget * parent = nullptr);
 
     ~GenericDataImport_Widget() override;
@@ -70,10 +70,12 @@ public:
     // === Configuration & Introspection ===
 
     /**
-     * @brief Update the CommandRecorder used when executing import commands.
-     * @param recorder Non-owning pointer to CommandRecorder (may be nullptr)
+     * @brief Update the CommandDispatcher used when executing import commands.
+     * @param dispatcher Non-owning pointer to CommandDispatcher (may be nullptr)
      */
-    void setCommandRecorder(commands::CommandRecorder * recorder) { _command_recorder = recorder; }
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+        _command_dispatcher = dispatcher;
+    }
 
     /**
      * @brief Re-query LoaderRegistry for supported formats of this data type.
@@ -227,7 +229,7 @@ private:
     DM_DataType _dm_data_type;
     QString _data_type_name{};
     std::shared_ptr<DataManager> _data_manager;
-    commands::CommandRecorder * _command_recorder{nullptr};
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
     int _dm_observer_id{-1};
 
     std::vector<LoaderInfo> _loaders{};

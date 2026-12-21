@@ -35,6 +35,10 @@ class DataManager;
 class EditorRegistry;
 class QEvent;
 
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
+
 namespace KeymapSystem {
 
 class KeyActionAdapter;
@@ -95,6 +99,12 @@ public:
      * @param dm Shared DataManager from MainWindow (typically); null clears the pointer
      */
     void setDataManager(std::shared_ptr<DataManager> dm);
+
+    /**
+     * @brief Set the session CommandDispatcher used to execute hotkey command sequences.
+     * @param dispatcher Non-owning pointer to CommandDispatcher (must outlive KeymapManager; may be nullptr)
+     */
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher);
 
     // --- Registration (called during widget type setup) ---
 
@@ -300,6 +310,9 @@ private:
 
     /// Application DataManager — set by MainWindow for executeSequence command actions
     std::shared_ptr<DataManager> _data_manager;
+
+    /// Non-owning session CommandDispatcher for observer/undo-aware hotkey execution
+    commands::CommandDispatcher * _command_dispatcher = nullptr;
 
     /// Check if the currently focused widget is a text-input widget
     [[nodiscard]] static bool _isTextInputWidget(QWidget * widget);

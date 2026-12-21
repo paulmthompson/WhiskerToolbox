@@ -5,6 +5,7 @@
 
 #include "DataImport_Widget/GenericDataImport_Widget.hpp"
 #include "AutoParamWidget/AutoParamWidget.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/CommandRecorder.hpp"
 #include "DataImport_Widget/DataImportViewWidget.hpp"
 #include "DataImport_Widget/DataImportWidgetRegistration.hpp"
@@ -26,6 +27,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -139,9 +141,11 @@ TEST_CASE("GenericDataImport_Widget imports TimeFrame and records LoadData comma
 
     auto dm = std::make_shared<DataManager>();
     commands::CommandRecorder recorder;
+    commands::CommandDispatcher dispatcher(dm);
+    dispatcher.addObserver(&recorder);
 
     GenericDataImport_Widget widget(
-            DM_DataType::Time, QStringLiteral("TimeFrame"), dm, &recorder);
+            DM_DataType::Time, QStringLiteral("TimeFrame"), dm, &dispatcher);
     REQUIRE(widget.selectFormat(QStringLiteral("uint16_length")));
     widget.setDataKey(QStringLiteral("master_clock"));
     widget.setFilePath(QString::fromStdString(bin_path.string()));
@@ -176,9 +180,11 @@ TEST_CASE("GenericDataImport_Widget imports PointData with custom TimeKey and Ch
     auto dm = std::make_shared<DataManager>();
     REQUIRE(dm->setTime(TimeKey("cam"), std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20})));
     commands::CommandRecorder recorder;
+    commands::CommandDispatcher dispatcher(dm);
+    dispatcher.addObserver(&recorder);
 
     GenericDataImport_Widget widget(
-            DM_DataType::Points, QStringLiteral("PointData"), dm, &recorder);
+            DM_DataType::Points, QStringLiteral("PointData"), dm, &dispatcher);
     REQUIRE(widget.selectFormat(QStringLiteral("csv")));
     REQUIRE(widget.setTimeKey(QStringLiteral("cam")));
     widget.setDataKey(QStringLiteral("whisker_tip"));
@@ -240,8 +246,10 @@ TEST_CASE("DataImport_Widget routes standard types to GenericDataImport_Widget a
     auto state = std::make_shared<DataImportWidgetState>();
     SelectionContext selection_context;
     commands::CommandRecorder recorder;
+    commands::CommandDispatcher dispatcher(dm);
+    dispatcher.addObserver(&recorder);
 
-    DataImport_Widget const container(state, dm, &selection_context, nullptr, &recorder);
+    DataImport_Widget const container(state, dm, &selection_context, nullptr, &dispatcher);
     state->setSelectedImportType(QStringLiteral("AnalogTimeSeries"));
 
     auto * generic = container.currentGenericWidget();
@@ -374,7 +382,9 @@ TEST_CASE("GenericDataImport_Widget testParameters populates DataImportViewWidge
     auto dm = std::make_shared<DataManager>();
     auto const initial_key_count = dm->getAllKeys().size();
     commands::CommandRecorder recorder;
-    GenericDataImport_Widget widget(DM_DataType::Points, QStringLiteral("PointData"), dm, &recorder);
+    commands::CommandDispatcher dispatcher(dm);
+    dispatcher.addObserver(&recorder);
+    GenericDataImport_Widget widget(DM_DataType::Points, QStringLiteral("PointData"), dm, &dispatcher);
     DataImportViewWidget view;
 
     QObject::connect(&widget, &GenericDataImport_Widget::testResultReady,
@@ -439,8 +449,10 @@ TEST_CASE("DataImportWidgetModule registers Center View + Right Properties split
     registerInternalLoaders();
     auto dm = std::make_shared<DataManager>();
     commands::CommandRecorder recorder;
+    commands::CommandDispatcher dispatcher(dm);
+    dispatcher.addObserver(&recorder);
     EditorRegistry registry;
-    DataImportWidgetModule::registerTypes(&registry, dm, &recorder);
+    DataImportWidgetModule::registerTypes(&registry, dm, &dispatcher);
 
     auto const type_info = registry.typeInfo(EditorLib::EditorTypeId(QStringLiteral("DataImportWidget")));
     CHECK(type_info.preferred_zone == Zone::Center);
@@ -482,7 +494,9 @@ TEST_CASE("DataImport_Widget and DataImportViewWidget pass LayoutSanityChecker",
     };
 
     // Right-dock properties widget at realistic width/height
-    DataImport_Widget props(state, dm, &selection_context, nullptr, &recorder);
+    commands::CommandDispatcher dispatcher(dm);
+    dispatcher.addObserver(&recorder);
+    DataImport_Widget props(state, dm, &selection_context, nullptr, &dispatcher);
     state->setSelectedImportType(QStringLiteral("PointData"));
     props.resize(420, 720);
     props.show();
@@ -518,4 +532,27 @@ TEST_CASE("DataImport_Widget and DataImportViewWidget pass LayoutSanityChecker",
                                                          << ", expected: " << v.expected.width() << "x" << v.expected.height() << ")");
     }
     CHECK(view_violations.empty());
+}
+
+TEST_CASE("DataImport_Widget invokes on_export_load_config callback when footer button is clicked",
+          "[DataImport_Widget][ExportLoadConfig]") {
+    auto dm = std::make_shared<DataManager>();
+    auto state = std::make_shared<DataImportWidgetState>();
+    SelectionContext selection_context;
+
+    // Without callback, export button is disabled
+    DataImport_Widget without_cb(state, dm, &selection_context);
+    auto * disabled_btn = without_cb.findChild<QPushButton *>(QStringLiteral("exportLoadConfigButton"));
+    REQUIRE(disabled_btn != nullptr);
+    CHECK_FALSE(disabled_btn->isEnabled());
+
+    // With callback, export button is enabled and invokes the callback
+    int clicks = 0;
+    DataImport_Widget with_cb(
+            state, dm, &selection_context, nullptr, nullptr, [&clicks]() { ++clicks; });
+    auto * enabled_btn = with_cb.findChild<QPushButton *>(QStringLiteral("exportLoadConfigButton"));
+    REQUIRE(enabled_btn != nullptr);
+    CHECK(enabled_btn->isEnabled());
+    enabled_btn->click();
+    CHECK(clicks == 1);
 }

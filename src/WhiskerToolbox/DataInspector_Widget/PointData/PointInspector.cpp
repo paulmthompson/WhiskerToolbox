@@ -34,7 +34,7 @@ PointInspector::PointInspector(
     ui->setupUi(this);
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::Points, dataManager(), commandRecorder(), ui->export_section);
+            DM_DataType::Points, dataManager(), commandDispatcher(), ui->export_section);
     auto * export_layout = new QVBoxLayout();
     export_layout->setContentsMargins(0, 0, 0, 0);
     export_layout->addWidget(_saver_widget);
@@ -159,10 +159,10 @@ void PointInspector::setActiveKey(std::string const & key) {
     }
 }
 
-void PointInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
-    BaseInspector::setCommandRecorder(recorder);
+void PointInspector::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    BaseInspector::setCommandDispatcher(dispatcher);
     if (_saver_widget) {
-        _saver_widget->setCommandRecorder(recorder);
+        _saver_widget->setCommandDispatcher(dispatcher);
     }
 }
 

@@ -146,7 +146,8 @@ TEST_CASE("executeSequence records commands to CommandRecorder on success",
     ctx.runtime_variables = {{"start", "10"}, {"end", "20"}};
 
     CommandRecorder recorder;
-    auto result = executeSequence(seq, ctx, true, &recorder);
+    ctx.observer = &recorder;
+    auto result = executeSequence(seq, ctx, true);
 
     INFO("Error: " << result.result.error_message);
     REQUIRE(result.result.success);
@@ -175,7 +176,8 @@ TEST_CASE("executeSequence does not record failed commands",
     ctx.runtime_variables = {{"start", "10"}, {"end", "20"}};
 
     CommandRecorder recorder;
-    auto result = executeSequence(seq, ctx, true, &recorder);
+    ctx.observer = &recorder;
+    auto result = executeSequence(seq, ctx, true);
 
     // The command should fail because "nonexistent_key" doesn't exist
     // (and create_if_missing is false)
@@ -183,7 +185,7 @@ TEST_CASE("executeSequence does not record failed commands",
     REQUIRE(recorder.empty());
 }
 
-TEST_CASE("executeSequence without recorder still works (nullptr)",
+TEST_CASE("executeSequence without observer still works (nullptr)",
           "[commands][recorder]") {
     auto dm = std::make_shared<DataManager>();
     dm->setData<DigitalIntervalSeries>("intervals", TimeKey("time"));
@@ -204,70 +206,9 @@ TEST_CASE("executeSequence without recorder still works (nullptr)",
     ctx.data_manager = dm;
     ctx.runtime_variables = {{"start", "10"}, {"end", "20"}};
 
-    // Pass nullptr explicitly — should behave exactly as before
-    auto result = executeSequence(seq, ctx, true, nullptr);
+    // No observer attached — should succeed cleanly
+    auto result = executeSequence(seq, ctx, true);
     REQUIRE(result.result.success);
-}
-
-TEST_CASE("executeSequence uses ctx.recorder as fallback when no explicit recorder is passed",
-          "[commands][recorder]") {
-    auto dm = std::make_shared<DataManager>();
-    dm->setData<DigitalIntervalSeries>("intervals", TimeKey("time"));
-
-    CommandSequenceDescriptor seq;
-    CommandDescriptor desc;
-    desc.command_name = "AddInterval";
-    auto const params_json = R"({
-        "interval_key": "intervals",
-        "start_frame": 10,
-        "end_frame": 20,
-        "create_if_missing": true
-    })";
-    desc.parameters = rfl::json::read<rfl::Generic>(params_json).value();
-    seq.commands.push_back(desc);
-
-    CommandRecorder recorder;
-    CommandContext ctx;
-    ctx.data_manager = dm;
-    ctx.recorder = &recorder;
-
-    // No explicit recorder parameter — should fall back to ctx.recorder
-    auto result = executeSequence(seq, ctx);
-    INFO("Error: " << result.result.error_message);
-    REQUIRE(result.result.success);
-    REQUIRE(recorder.size() == 1);
-    REQUIRE(recorder.trace()[0].command_name == "AddInterval");
-}
-
-TEST_CASE("executeSequence explicit recorder overrides ctx.recorder",
-          "[commands][recorder]") {
-    auto dm = std::make_shared<DataManager>();
-    dm->setData<DigitalIntervalSeries>("intervals", TimeKey("time"));
-
-    CommandSequenceDescriptor seq;
-    CommandDescriptor desc;
-    desc.command_name = "AddInterval";
-    auto const params_json = R"({
-        "interval_key": "intervals",
-        "start_frame": 10,
-        "end_frame": 20,
-        "create_if_missing": true
-    })";
-    desc.parameters = rfl::json::read<rfl::Generic>(params_json).value();
-    seq.commands.push_back(desc);
-
-    CommandRecorder ctx_recorder;
-    CommandRecorder explicit_recorder;
-    CommandContext ctx;
-    ctx.data_manager = dm;
-    ctx.recorder = &ctx_recorder;
-
-    // Pass explicit recorder — should override ctx.recorder
-    auto result = executeSequence(seq, ctx, true, &explicit_recorder);
-    INFO("Error: " << result.result.error_message);
-    REQUIRE(result.result.success);
-    REQUIRE(explicit_recorder.size() == 1);
-    REQUIRE(ctx_recorder.empty());
 }
 
 // =============================================================================
@@ -504,34 +445,6 @@ TEST_CASE("CommandRecorder records ForEachKey once at depth 0 via CommandObserve
     REQUIRE(recorder.size() == 1U);
     REQUIRE(recorder.trace()[0].command_name == "ForEachKey");
     REQUIRE(recorder.trace()[0].description == std::optional<std::string>{"Batch add intervals"});
-}
-
-TEST_CASE("CommandRecorder does not double-record when attached to both ctx.observer and ctx.recorder",
-          "[commands][recorder][observer]") {
-    auto dm = std::make_shared<DataManager>();
-    dm->setData<DigitalIntervalSeries>("intervals", TimeKey("time"));
-
-    CommandSequenceDescriptor seq;
-    CommandDescriptor desc;
-    desc.command_name = "AddInterval";
-    auto const params_json = R"({
-        "interval_key": "intervals",
-        "start_frame": 2,
-        "end_frame": 8,
-        "create_if_missing": true
-    })";
-    desc.parameters = rfl::json::read<rfl::Generic>(params_json).value();
-    seq.commands.push_back(desc);
-
-    CommandRecorder recorder;
-    CommandContext ctx;
-    ctx.data_manager = dm;
-    ctx.recorder = &recorder;
-    ctx.observer = &recorder;
-
-    auto const result = executeSequence(seq, ctx);
-    REQUIRE(result.result.success);
-    REQUIRE(recorder.size() == 1U);
 }
 
 TEST_CASE("CommandRecorder notifies observers synchronously on record, afterExecute, and clear",

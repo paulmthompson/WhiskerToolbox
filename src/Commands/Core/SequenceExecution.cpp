@@ -7,7 +7,6 @@
 
 #include "CommandDescriptor.hpp"
 #include "CommandFactory.hpp"
-#include "CommandRecorder.hpp"
 #include "ICommand.hpp"
 #include "ICommandObserver.hpp"
 #include "VariableSubstitution.hpp"
@@ -133,11 +132,7 @@ CommandSequenceDescriptor transformSequencePaths(CommandSequenceDescriptor const
 SequenceResult executeSequence(
         CommandSequenceDescriptor const & seq,
         CommandContext const & ctx,
-        bool stop_on_error,
-        CommandRecorder * recorder) {
-
-    // Fall back to the recorder embedded in the context if none was passed explicitly
-    auto * effective_recorder = recorder != nullptr ? recorder : ctx.recorder;
+        bool stop_on_error) {
 
     SequenceResult seq_result;
     std::vector<std::string> all_affected_keys;
@@ -208,11 +203,6 @@ SequenceResult executeSequence(
 
         if (ctx.observer != nullptr) {
             ctx.observer->afterExecute(dispatch_info, *cmd, cmd_result, ctx);
-        }
-
-        if (effective_recorder != nullptr &&
-            static_cast<ICommandObserver const *>(effective_recorder) != ctx.observer) {
-            effective_recorder->afterExecute(dispatch_info, *cmd, cmd_result, ctx);
         }
 
         if (!cmd_result.success) {

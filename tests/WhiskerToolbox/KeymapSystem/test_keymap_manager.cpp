@@ -6,6 +6,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/CommandRecorder.hpp"
 #include "DataManager/DataManager.hpp"
 #include "EditorState/EditorRegistry.hpp"
 #include "KeymapSystem/KeyAction.hpp"
@@ -1390,6 +1392,36 @@ TEST_CASE("executeCommandSequenceFromRegistry resolves current_frame runtime var
     REQUIRE(out.result.success);
     REQUIRE(registry.timeController() != nullptr);
     CHECK(registry.timeController()->currentTimeIndex().getValue() == 24);
+}
+
+TEST_CASE("executeCommandSequenceFromRegistry routes through CommandDispatcher to record and forward undoable commands",
+          "[keymap][commands][dispatcher]") {
+    EditorRegistry registry;
+    auto dm = std::make_shared<DataManager>();
+    registry.setCurrentTime(TimeFrameIndex(3), nullptr);
+
+    commands::CommandRecorder recorder;
+    commands::CommandDispatcher dispatcher(dm, registry.timeController());
+    dispatcher.addObserver(&recorder);
+
+    std::vector<std::unique_ptr<commands::ICommand>> undo_commands;
+    dispatcher.setUndoableCommandSink([&undo_commands](std::unique_ptr<commands::ICommand> cmd) {
+        undo_commands.push_back(std::move(cmd));
+    });
+
+    commands::CommandSequenceDescriptor seq;
+    commands::CommandDescriptor step;
+    step.command_name = "AdvanceFrame";
+    step.parameters = rfl::json::read<rfl::Generic>(R"({"delta": 2})").value();
+    seq.commands = {step};
+
+    auto const out = executeCommandSequenceFromRegistry(dm, &registry, seq, &dispatcher);
+    REQUIRE(out.result.success);
+    CHECK(registry.timeController()->currentTimeIndex().getValue() == 5);
+    REQUIRE(recorder.size() == 1U);
+    CHECK(recorder.trace()[0].command_name == "AdvanceFrame");
+    // AdvanceFrame is non-undoable, so undo sink remains empty
+    CHECK(undo_commands.empty());
 }
 
 TEST_CASE("triage sequence slot actions register with editor-focused scope and digit defaults",

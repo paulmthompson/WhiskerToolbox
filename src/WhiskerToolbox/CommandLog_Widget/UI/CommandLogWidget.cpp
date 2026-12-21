@@ -7,6 +7,7 @@
 
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/CommandRecorder.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
 #include "Commands/register_core_commands.hpp"
@@ -31,10 +32,12 @@
 
 CommandLogWidget::CommandLogWidget(commands::CommandRecorder * recorder,
                                    std::shared_ptr<DataManager> data_manager,
-                                   QWidget * parent)
+                                   QWidget * parent,
+                                   commands::CommandDispatcher * dispatcher)
     : QWidget(parent),
       _recorder(recorder),
-      _data_manager(std::move(data_manager)) {
+      _data_manager(std::move(data_manager)),
+      _dispatcher(dispatcher) {
     auto * layout = new QVBoxLayout(this);
 
     // Title
@@ -69,7 +72,7 @@ CommandLogWidget::CommandLogWidget(commands::CommandRecorder * recorder,
 
     _replay_btn = new QPushButton(QStringLiteral("Replay JSON..."), this);
     _replay_btn->setToolTip(QStringLiteral("Load and execute a saved CommandSequenceDescriptor JSON file"));
-    _replay_btn->setEnabled(_data_manager != nullptr);
+    _replay_btn->setEnabled(_dispatcher != nullptr || _data_manager != nullptr);
     button_layout->addWidget(_replay_btn, 1, 0);
 
     _clear_btn = new QPushButton(QStringLiteral("Clear"), this);
@@ -222,7 +225,7 @@ void CommandLogWidget::_onSaveJsonClicked() {
 }
 
 void CommandLogWidget::_onReplayJsonClicked() {
-    if (!_data_manager) {
+    if (_dispatcher == nullptr && !_data_manager) {
         QMessageBox::warning(this,
                              QStringLiteral("Replay Command Sequence"),
                              QStringLiteral("No DataManager is connected to replay commands."));
@@ -264,11 +267,16 @@ void CommandLogWidget::_onReplayJsonClicked() {
             commands::resolveSequenceRelativePaths(parsed_seq.value(), in_path.parent_path());
 
     commands::register_core_commands();
-    commands::CommandContext ctx;
-    ctx.data_manager = _data_manager;
-    ctx.recorder = _recorder;
 
-    auto const seq_result = commands::executeSequence(resolved_seq, ctx, /*stop_on_error=*/true);
+    commands::SequenceResult seq_result;
+    if (_dispatcher != nullptr) {
+        seq_result = _dispatcher->dispatchSequence(resolved_seq, /*stop_on_error=*/true);
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = _data_manager;
+        ctx.observer = _recorder;
+        seq_result = commands::executeSequence(resolved_seq, ctx, /*stop_on_error=*/true);
+    }
 
     if (!seq_result.result.success) {
         QMessageBox::warning(

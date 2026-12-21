@@ -29,6 +29,7 @@ class DataManager;
 class EditorRegistry;
 
 namespace commands {
+class CommandDispatcher;
 class CommandRecorder;
 }// namespace commands
 
@@ -45,10 +46,12 @@ namespace CommandLogWidgetModule {
  * @param registry The EditorRegistry to register types with
  * @param recorder Non-owning pointer to the shared CommandRecorder
  * @param data_manager Shared DataManager for replaying command sequences (optional)
+ * @param dispatcher Optional session CommandDispatcher used for JSON sequence replay
  */
 void registerTypes(EditorRegistry * registry,
                    commands::CommandRecorder * recorder,
-                   std::shared_ptr<DataManager> const & data_manager = nullptr);
+                   std::shared_ptr<DataManager> const & data_manager = nullptr,
+                   commands::CommandDispatcher * dispatcher = nullptr);
 
 }// namespace CommandLogWidgetModule
 

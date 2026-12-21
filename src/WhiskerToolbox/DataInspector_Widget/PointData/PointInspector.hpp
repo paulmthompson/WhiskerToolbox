@@ -62,7 +62,7 @@ public:
     // =========================================================================
 
     void setActiveKey(std::string const & key) override;
-    void setCommandRecorder(commands::CommandRecorder * recorder) override;
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher) override;
     void removeCallbacks() override;
     void updateView() override;
 

@@ -13,6 +13,8 @@ set(COMMAND_SOURCES
     Core/ICommand.hpp
     Core/ICommandObserver.hpp
     Core/ICommandObserver.cpp
+    Core/CommandDispatcher.hpp
+    Core/CommandDispatcher.cpp
     Core/CommandFactory.hpp
     Core/CommandFactory.cpp
     Core/CommandRegistry.hpp

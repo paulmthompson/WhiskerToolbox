@@ -11,12 +11,14 @@
 #include <QObject>
 
 #include <iostream>
+#include <utility>
 
 namespace DataImportWidgetModule {
 
 void registerTypes(EditorRegistry * registry,
                    std::shared_ptr<DataManager> const & data_manager,
-                   commands::CommandRecorder * recorder) {
+                   commands::CommandDispatcher * dispatcher,
+                   std::function<void()> on_export_load_config) {
 
     if (!registry) {
         std::cerr << "DataImportWidgetModule::registerTypes: registry is null" << std::endl;
@@ -24,7 +26,8 @@ void registerTypes(EditorRegistry * registry,
     }
 
     // Capture dependencies for lambdas
-    auto * cr = recorder;
+    auto * cd = dispatcher;
+    auto export_cb = std::move(on_export_load_config);
 
     registry->registerType({.type_id = QStringLiteral("DataImportWidget"),
                             .display_name = QStringLiteral("Data Import"),
@@ -50,14 +53,14 @@ void registerTypes(EditorRegistry * registry,
                             .create_properties = nullptr,
 
                             // Custom editor creation wires Center preview <-> Right properties panel
-                            .create_editor_custom = [data_manager, cr](EditorRegistry * reg)
+                            .create_editor_custom = [data_manager, cd, export_cb](EditorRegistry * reg)
                                     -> EditorRegistry::EditorInstance {
                                 auto state = std::make_shared<DataImportWidgetState>();
                                 auto * selection_context = reg->selectionContext();
 
                                 auto * view = new DataImportViewWidget();
                                 auto * properties = new DataImport_Widget(
-                                        state, data_manager, selection_context, nullptr, cr);
+                                        state, data_manager, selection_context, nullptr, cd, export_cb);
 
                                 properties->setMinimumSize(300, 400);
                                 properties->setSizePolicy(

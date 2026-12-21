@@ -78,13 +78,13 @@ void registerEditorActions(KeymapSystem::KeymapManager * km) {
 
 void registerTypes(EditorRegistry * registry,
                    std::shared_ptr<DataManager> const & data_manager,
-                   commands::CommandRecorder * recorder,
+                   commands::CommandDispatcher * dispatcher,
                    KeymapSystem::KeymapManager * keymap_manager) {
     if (!registry) {
         return;
     }
     auto const & dm = data_manager;
-    auto cr = recorder;
+    auto * cd = dispatcher;
     auto * km = keymap_manager;
 
     registerEditorActions(km);
@@ -112,12 +112,12 @@ void registerTypes(EditorRegistry * registry,
             .create_properties = nullptr,
 
             // Custom editor: provides EditorRegistry for time tracking
-            .create_editor_custom = [dm, cr, km](EditorRegistry * reg)
+            .create_editor_custom = [dm, cd, km](EditorRegistry * reg)
                     -> EditorRegistry::EditorInstance {
                 auto state = std::make_shared<TriageSessionState>(dm);
 
                 auto * widget = new TriageSessionProperties_Widget(state, reg);
-                widget->setCommandRecorder(cr);
+                widget->setCommandDispatcher(cd);
                 widget->setKeymapManager(km);
                 widget->setMinimumSize(300, 200);
 

@@ -6,6 +6,7 @@
 #include "KeymapSystem/KeymapCommandBridge.hpp"
 
 #include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
 
 #include "DataManager/DataManager.hpp"
@@ -14,6 +15,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <map>
 #include <string>
 
 namespace KeymapSystem {
@@ -21,7 +23,17 @@ namespace KeymapSystem {
 commands::SequenceResult executeCommandSequenceFromRegistry(
         std::shared_ptr<DataManager> data_manager,
         EditorRegistry * registry,
-        commands::CommandSequenceDescriptor const & seq) {
+        commands::CommandSequenceDescriptor const & seq,
+        commands::CommandDispatcher * dispatcher) {
+
+    if (dispatcher != nullptr) {
+        if (dispatcher->timeController() == nullptr && registry != nullptr) {
+            dispatcher->setTimeController(registry->timeController());
+        }
+        if (dispatcher->dataManager()) {
+            return dispatcher->dispatchSequence(seq, /*stop_on_error=*/true);
+        }
+    }
 
     commands::SequenceResult failure{};
     failure.result =

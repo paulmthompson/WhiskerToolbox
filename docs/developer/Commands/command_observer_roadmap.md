@@ -1,6 +1,6 @@
 # Command Observer & Session Dispatch Decoupling Roadmap
 
-> **Status:** In Progress (`✅ Phases C1–C2 Complete — Phase C3 Ready Now`).  
+> **Status:** In Progress (`✅ Phases C1–C3 Complete — Phase C4 Ready Now`).  
 > **Foundation (`Phase 0` — ✅ Complete):** [`ShadowOracle` v2 `Step S3d`](../Entity/entity_lineage_v2_completed.md) landed the zero-Qt Tier-2 `ICommandObserver`, `CommandDispatchInfo` (`nesting_depth`), `CommandObserverHub`, `undoCommand()`, and `ForEachKey` delegation through `executeSequence()`.  
 > **Related Docs:** [Command Architecture (`index.qmd`)](index.qmd) · [Sequence Execution (`sequence_execution.qmd`)](sequence_execution.qmd) · [Command Log Widget (`command_log_widget.qmd`)](command_log_widget.qmd) · [`ShadowOracle` v2 Roadmap (`../Entity/shadow_oracle_v2_roadmap.md`)](../Entity/shadow_oracle_v2_roadmap.md)
 
@@ -165,7 +165,7 @@ private:
 
 ---
 
-### Phase C3: Session `CommandDispatcher` Across `KeymapCommandBridge` & GUI Widgets + Removing `ctx.recorder` (`Tier 2` + `Tier 3`)
+### Phase C3: Session `CommandDispatcher` Across `KeymapCommandBridge` & GUI Widgets + Removing `ctx.recorder` (`Tier 2` + `Tier 3`) — ✅ Complete
 
 #### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tiers:**

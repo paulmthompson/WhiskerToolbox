@@ -29,6 +29,14 @@ namespace commands {
  */
 class CommandRecorder final : public ICommandObserver {
 public:
+    CommandRecorder() = default;
+    ~CommandRecorder() override = default;
+
+    CommandRecorder(CommandRecorder const &) = delete;
+    CommandRecorder & operator=(CommandRecorder const &) = delete;
+    CommandRecorder(CommandRecorder &&) = delete;
+    CommandRecorder & operator=(CommandRecorder &&) = delete;
+
     /**
      * @brief Lifecycle observer hook invoked after command execution.
      *

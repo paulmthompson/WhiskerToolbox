@@ -60,10 +60,10 @@ void TensorInspector::setActiveKey(std::string const & key) {
     _updateSectionVisibility();
 }
 
-void TensorInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
-    BaseInspector::setCommandRecorder(recorder);
+void TensorInspector::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    BaseInspector::setCommandDispatcher(dispatcher);
     if (_saver_widget) {
-        _saver_widget->setCommandRecorder(recorder);
+        _saver_widget->setCommandDispatcher(dispatcher);
     }
 }
 
@@ -160,7 +160,7 @@ void TensorInspector::_setupDesignerUi() {
     export_layout->setContentsMargins(0, 0, 0, 0);
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::Tensor, dataManager(), commandRecorder(), _export_section);
+            DM_DataType::Tensor, dataManager(), commandDispatcher(), _export_section);
     export_layout->addWidget(_saver_widget);
 
     _export_section->setContentLayout(*export_layout);

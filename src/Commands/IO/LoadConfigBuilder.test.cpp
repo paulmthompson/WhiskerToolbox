@@ -321,7 +321,7 @@ TEST_CASE("LoadConfigBuilder live DataManager reconciliation and full replay rou
     CommandRecorder recorder;
     CommandContext ctx;
     ctx.data_manager = dm;
-    ctx.recorder = &recorder;
+    ctx.observer = &recorder;
 
     // 1. Load TimeFrame
     REQUIRE(executeSingleCommand(

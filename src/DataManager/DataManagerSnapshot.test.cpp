@@ -445,7 +445,8 @@ TEST_CASE("golden trace: CommandRecorder captures trace for snapshot verificatio
     CommandContext ctx;
     ctx.data_manager = dm;
     CommandRecorder recorder;
-    auto result = executeSequence(seq, ctx, true, &recorder);
+    ctx.observer = &recorder;
+    auto result = executeSequence(seq, ctx, true);
     REQUIRE(result.result.success);
 
     // Re-create DataManager, replay from recorder's trace

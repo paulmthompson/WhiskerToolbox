@@ -42,7 +42,7 @@ LineInspector::LineInspector(
     _setupUi();
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::Line, dataManager(), commandRecorder(), _ui->export_section);
+            DM_DataType::Line, dataManager(), commandDispatcher(), _ui->export_section);
     auto * export_layout = new QVBoxLayout();
     export_layout->setContentsMargins(0, 0, 0, 0);
     export_layout->addWidget(_saver_widget);
@@ -99,10 +99,10 @@ void LineInspector::setActiveKey(std::string const & key) {
     _updateImageSizeDisplay();
 }
 
-void LineInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
-    BaseInspector::setCommandRecorder(recorder);
+void LineInspector::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    BaseInspector::setCommandDispatcher(dispatcher);
     if (_saver_widget) {
-        _saver_widget->setCommandRecorder(recorder);
+        _saver_widget->setCommandDispatcher(dispatcher);
     }
 }
 

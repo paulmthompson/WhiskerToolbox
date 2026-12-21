@@ -25,7 +25,7 @@ class QLabel;
 class QLineEdit;
 
 namespace commands {
-class CommandRecorder;
+class CommandDispatcher;
 }// namespace commands
 
 /**
@@ -46,10 +46,12 @@ public:
     ~DataSynthesizerProperties_Widget() override = default;
 
     /**
-     * @brief Set the CommandRecorder for recording command executions
-     * @param recorder Non-owning pointer to the CommandRecorder (can be nullptr)
+     * @brief Set the CommandDispatcher for executing synthesis commands
+     * @param dispatcher Non-owning pointer to the CommandDispatcher (can be nullptr)
      */
-    void setCommandRecorder(commands::CommandRecorder * recorder) { _command_recorder = recorder; }
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+        _command_dispatcher = dispatcher;
+    }
 
 signals:
     /**
@@ -84,7 +86,7 @@ private:
     QComboBox * _time_frame_mode_combo = nullptr;
     QLabel * _status_label = nullptr;
 
-    commands::CommandRecorder * _command_recorder{nullptr};
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
 
     bool _restoring = false;///< Guard against recursive updates during restore
 };

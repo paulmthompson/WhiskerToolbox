@@ -17,7 +17,6 @@
 
 namespace commands {
 
-class CommandRecorder;
 struct CommandSequenceDescriptor;
 
 /**
@@ -45,31 +44,28 @@ struct SequenceResult {
  *   1. Static pass from CommandSequenceDescriptor::variables
  *   2. Runtime pass from CommandContext::runtime_variables
  *
- * Then creates and executes each command in order.
+ * Then creates and executes each command in order, notifying any
+ * `ICommandObserver` attached to @p ctx (`beforeExecute` / `afterExecute`).
  *
  * @param seq The command sequence descriptor (JSON-deserialized).
- * @param ctx Runtime context with DataManager and runtime variables.
+ * @param ctx Runtime context with DataManager, runtime variables, and optional observer.
  * @param stop_on_error If true, stop on the first command failure (default: true).
- * @param recorder Optional CommandRecorder to record each successfully executed command's
- *        descriptor. Pass nullptr (default) to disable recording. Falls back to
- *        ctx.recorder when nullptr.
  * @return SequenceResult containing the overall result, executed commands, and failure index.
  */
 SequenceResult executeSequence(
         CommandSequenceDescriptor const & seq,
         CommandContext const & ctx,
-        bool stop_on_error = true,
-        CommandRecorder * recorder = nullptr);
+        bool stop_on_error = true);
 
 /**
  * @brief Execute a single command through the sequence execution pipeline.
  *
  * Convenience wrapper that routes a single command through executeSequence(),
- * enabling recording (via ctx.recorder) and MutationGuard support.
+ * enabling lifecycle observer notifications (via ctx.observer) and MutationGuard support.
  *
  * @param command_name The command factory name (e.g., "SaveData", "SynthesizeData").
  * @param params_json JSON-serialized command parameters.
- * @param ctx Runtime context with DataManager, runtime variables, and optional recorder.
+ * @param ctx Runtime context with DataManager, runtime variables, and optional observer.
  * @return CommandResult indicating success or failure.
  */
 CommandResult executeSingleCommand(

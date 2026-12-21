@@ -29,7 +29,7 @@ class DataManager;
 class EditorRegistry;
 
 namespace commands {
-class CommandRecorder;
+class CommandDispatcher;
 }// namespace commands
 
 namespace DataSynthesizerWidgetModule {
@@ -45,11 +45,11 @@ namespace DataSynthesizerWidgetModule {
  *
  * @param registry The EditorRegistry to register types with
  * @param data_manager Shared DataManager instance
- * @param recorder Optional CommandRecorder for recording executed commands (can be nullptr)
+ * @param dispatcher Optional CommandDispatcher for executing synthesis commands (can be nullptr)
  */
 void registerTypes(EditorRegistry * registry,
                    std::shared_ptr<DataManager> const & data_manager,
-                   commands::CommandRecorder * recorder = nullptr);
+                   commands::CommandDispatcher * dispatcher = nullptr);
 
 }// namespace DataSynthesizerWidgetModule
 
