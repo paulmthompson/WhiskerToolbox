@@ -22,6 +22,7 @@ graph TB
         EGM["EntityGroupManager<br/>(grouping)"]
         
         subgraph Lineage["Lineage Subsystem"]
+            IM["IndexMappings.hpp<br/>(Affine, 512b Rank/Select Bitmask, Runs, RLE)"]
             LT["LineageTypes.hpp<br/>(variant types)"]
             LReg["LineageRegistry<br/>(metadata storage)"]
             LRes["LineageResolver<br/>(resolution logic)"]

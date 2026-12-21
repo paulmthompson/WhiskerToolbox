@@ -17,6 +17,8 @@ add_library(Entity STATIC
     EntityGroupManager.cpp
     
     # Lineage subsystem
+    Lineage/IndexMappings.hpp
+    Lineage/IndexMappings.cpp
     Lineage/LineageTypes.hpp
     Lineage/LineageRegistry.hpp
     Lineage/LineageRegistry.cpp

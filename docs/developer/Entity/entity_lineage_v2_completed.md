@@ -111,6 +111,11 @@
 - **Step 3.3 — Deduplicate Discrete-Element `(time_value, local_index)` From `EntityRegistry` (`24 B -> 12 B` `EntitySlot`) (`✅ Complete`):**
   - Removed discrete-element `time_value`, `local_index`, `ClockScopedStorageLocation`, `rebindKey`, sibling ordinal compaction loops, and discrete-element tuple hashing from `EntityRegistry` (`static_assert(sizeof(EntitySlot) == 12)`, `0` hash inserts and `1` lock for 200k batch-minted masks in `~3 MB`). Kept sparse `(clock_entity_id, TimeFrameIndex) <-> EntityId` interning strictly for `EntityKind::TimeEntity`, and routed `IPayloadProvider::resolveEntityClockTicks`, `BuildScatterPoints`, `LabelAssembler`, and `EntityGroupManager` JSON save/load (`IElementCoordinateResolver`) directly through owning containers (`100%` coherent under timestamp realignment and `OverlayPayloadProvider` jitter draws).
 
+### Phase 4: Compact SoA Lineage Shortcuts & Temporal `CouplingStencil` Primitives
+
+- **Step 4.1 — Compact Bidirectional SoA Flat-Index Mappings (`src/Entity/Lineage/IndexMappings.hpp/.cpp`) (`✅ Complete`):**
+  - Implemented `AffineBijection1To1` (`constexpr` overflow/underflow-safe `16 B` `1:1` bijection), `BitmaskSurvivor1To1` + streaming `BitmaskSurvivorBuilder` (`512`-bit exclusive prefix `popcount` `rank1`/`select1` survivor bitmask occupying `26,564 B <= 27 KB` at $N = 200{,}000$ vs. `> 15 MB` for per-element hash tables), `PiecewiseRunMap` ($O(\log R + \log K + \text{matches})$ bidirectional run + merge/split outlier lookup with automatic disjoint-run fast path and `prefix_max_end` overlap pruning), `TimeGroupedMapping` RLE frame-count compression/lookup (`encodeFrameCountsRle`, `resolveRetainedSrcFlatRangeAtFrame`, `resolveRetainedFrameForSrcFlatIndex`), and `MappingDescriptor` variant dispatch helpers (`tryMapDstToSrcIndices`, `tryMapSrcToDstIndices`).
+
 ---
 
 ## 4. Completed `ShadowOracle` v2 (`Phases S1–S3`) & Decoupled `ParameterSchema` / `Diagnostics` Diary

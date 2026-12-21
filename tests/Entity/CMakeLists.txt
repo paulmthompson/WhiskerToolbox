@@ -20,6 +20,7 @@ add_executable(test_entity
 
     ${CMAKE_SOURCE_DIR}/src/Entity/EntityGroupManager.test.cpp
 
+    ${CMAKE_SOURCE_DIR}/src/Entity/Lineage/IndexMappings.test.cpp
     ${CMAKE_SOURCE_DIR}/src/Entity/Lineage/LineageRegistry.test.cpp
     ${CMAKE_SOURCE_DIR}/src/Entity/Lineage/LineageResolver.test.cpp
 )

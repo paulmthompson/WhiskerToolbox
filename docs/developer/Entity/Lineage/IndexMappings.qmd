@@ -1,0 +1,60 @@
+---
+title: "Compact SoA Lineage Index Mappings"
+format: html
+---
+
+# Compact SoA Lineage Index Mappings (`IndexMappings.hpp`)
+
+`src/Entity/Lineage/IndexMappings.hpp` (`Neuralyzer::Entity::Lineage`) defines compact, zero-`EntityId` bidirectional flat-index mappings (`src_idx <-> dst_idx`) between ordered structure-of-arrays (`SoA`) containers.
+
+## Motivation & Complexity Envelope
+
+Ordered `DataObject` storage backends (`OwningRaggedStorage`, `OwningDigitalEventStorage`, `OwningDigitalIntervalStorage`, `AnalogTimeSeries`, `TensorData`) store elements in deterministic `0 .. N-1` flat arrays. Recording provenance via per-element `std::unordered_map<EntityId, std::vector<EntityId>>` hash tables allocates hundreds of thousands of heap nodes (`> 15 MB` at $N = 200{,}000$), whereas naive `1:1` positional inference misaligns as soon as a transform drops a single filtered or degenerate element.
+
+`MappingDescriptor` models the index relation directly in four variants:
+
+| Variant | Heap Footprint ($N = 200{,}000$) | `dst -> src` / `src -> dst` Complexity | Representative Cross-Tier Operations |
+| :--- | :---: | :---: | :--- |
+| **`AffineBijection1To1`** | **`0 B`** (`16 B` inline) | **$O(1)$** (`constexpr` add/subtract) | Total `1:1` element transforms (`MaskArea`, `LineSmooth`), `CloneData`, single contiguous slice |
+| **`BitmaskSurvivor1To1`** | **`~26.0 KB`** (`0.13 B/elem`) | **$O(1)$** `rank1` / $O(\log(N/512))$ `select1` (`< 25 ns` Release) | Order-preserving `1:0 / 1:1` transforms with dropped elements (`MaskToLine` speckle drops, threshold/quality filters) |
+| **`PiecewiseRunMap`** | **`24 * R` B** (+ `16 * K` B outliers) | **$O(\log R + \log K + \text{matches})$** | `CopyByTimeRange`, `MoveByTimeRange`, `DigitalIntervalSeries` split (`1:2`) & disjoint coalesce (`K:1`) |
+| **`TimeGroupedMapping`** | **`0 B`** live (`16 * R_f` B RLE if evicted) | **$O(1)$** frame join (or $O(R_f)$ RLE scan) | Frame reductions (`AllToOneByTime`), broadcasts (`OneToAllByTime`), and `GatherResult` trial windows (`IntervalWindowGather`) |
+
+---
+
+## Core Types
+
+### 1. `AffineBijection1To1`
+Maps `dst_idx in [0, element_count)` to `src_idx = dst_idx + src_offset` with overflow- and underflow-safe `constexpr` bounds checks.
+
+### 2. `BitmaskSurvivor1To1` & `BitmaskSurvivorBuilder`
+Packs 1 survival bit per source element into 64-bit words (`_words[src_idx >> 6]`) paired with an exclusive prefix `std::popcount` table every 8 words (`512` bits, `_block512_rank_sums`):
+
+- **`mapSrcToDst(src_idx)` (`rank1`):** Tests survival bit; if set, adds `_block512_rank_sums[word_idx >> 3]` to at most 7 full-word `std::popcount`s plus the masked intra-word `std::popcount`.
+- **`mapDstToSrc(dst_idx)` (`select1`):** Binary-searches `_block512_rank_sums` via `upper_bound` to locate the enclosing 512-bit block, scans at most 8 words via `std::popcount`, and isolates the residual set bit via `v &= (v - 1ULL)` + `std::countr_zero(v)`.
+- **`BitmaskSurvivorBuilder`:** Single-pass streaming builder (`push(bool)` $\to$ `std::move(builder).finish()`) avoiding temporary boolean vector allocations during batched pipeline execution.
+
+### 3. `PiecewiseRunMap`
+Stores sorted, zero-stripped `ContiguousIndexRun`s (`{dst_start, src_start, count}`) plus optional deduplicated `SparseIndexOutlier` pairs (`{dst_idx, src_idx}`). Automatically detects disjoint monotonic runs for zero-overhead binary search, falling back to a `prefix_max_end` range bound and source-order permutation only when runs overlap or reorder.
+
+### 4. `TimeGroupedMapping` & `RleFrameBoundary`
+Describes frame-grouped (`AllToOneByTime`, `OneToAllByTime`) and window-grouped (`IntervalWindowGather`) aggregations. When an intermediate ragged container is unloaded from memory, `TimeGroupedMapping::encodeFrameCountsRle` retains compact `(start_frame, frame_run_length, elements_per_frame)` runs supporting `resolveRetainedSrcFlatRangeAtFrame(frame)` and `resolveRetainedFrameForSrcFlatIndex(src_flat_idx)`.
+
+---
+
+## Cross-Tier Workflow Example
+
+When a user clicks an outlier point in `ScatterPlotWidget` backed by a derived `TensorData` row (`PCA <- TensorData <- LineCurvature <- MaskToLine` where `8%` of noisy masks were dropped during skeletonization):
+
+1. `ScatterPlotWidget` reads the row's `EntityId` (or flat row index `r`).
+2. `OpNode` edges compose `AffineBijection1To1` (`LineCurvature`) with `BitmaskSurvivor1To1::mapDstToSrc` (`MaskToLine`) in `< 100 ns` to recover the exact root flat index `src_idx` in the `MaskData` container—without off-by-one shifts from dropped masks.
+3. The owning `MaskData` container resolves `src_idx` to its `MaskEntity` `EntityId` and `TimeFrameIndex` for `Media_Widget` inspection.
+
+## Verification
+
+Tested in `src/Entity/Lineage/IndexMappings.test.cpp` (`test_entity`):
+
+- `constexpr` bijection and `PTRDIFF_MIN` / `SIZE_MAX` overflow guards on `AffineBijection1To1`.
+- Exhaustive word and 512-bit block boundary matrix ($N \in \{0, 1, 2, 63, 64, 65, 127, 128, 511, 512, 513, 2049\} \times 7$ survival rates from `0%` to `100%`) across `fromByteFlags`, `fromSurvivorIndices`, and `BitmaskSurvivorBuilder`.
+- $N = 200{,}000$ scaling & memory gate (`allocatedBytes() <= 27 KB`).
+- Disjoint, out-of-order, overlapping, and `2:1` coalesce / `1:2` split outlier resolution on `PiecewiseRunMap`, plus `TimeGroupedMapping` RLE round-trips.
