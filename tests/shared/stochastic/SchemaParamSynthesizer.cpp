@@ -1520,7 +1520,7 @@ void synthesizeObjectFromSchema(
                     .kind = FaultCandidate::NonexistentScratchOpenFile,
                     .field_a = field.name,
                     .field_b = {},
-                    .payload = "/tmp/__wt_definitely_missing_s3c_file_999999__.bin"});
+                    .payload = "/tmp/__wt_definitely_missing_scratch_file_999999__.bin"});
         } else if (binding.role == FuzzFieldRole::EntityIdList && field.is_optional) {
             has_opt_entity_list = true;
             entity_list_name = field.name;

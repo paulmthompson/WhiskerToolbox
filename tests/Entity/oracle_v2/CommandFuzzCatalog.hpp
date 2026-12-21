@@ -128,7 +128,7 @@ private:
 };
 
 /**
- * @brief Return the canonical ShadowOracle v2 sidecar catalog covering Cohorts 1–3 (`18 / 21` commands).
+ * @brief Return the canonical ShadowOracle sidecar catalog for registered `ICommand` fuzzing.
  */
 [[nodiscard]] CommandFuzzCatalog const & defaultCommandFuzzCatalog();
 

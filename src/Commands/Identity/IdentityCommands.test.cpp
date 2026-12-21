@@ -1,6 +1,6 @@
 /**
  * @file IdentityCommands.test.cpp
- * @brief Unit tests for Step 2.3 Container & Ownership Identity Commands:
+ * @brief Unit tests for Container & Ownership Identity Commands:
  *        RenameData, RenameTimeFrame, SetTimeFrame, DeleteData, MoveByEntityIds, DeleteByEntityIds
  */
 
@@ -65,7 +65,7 @@ CommandDescriptor makeDesc(std::string const & name, std::string const & json) {
 
 }// namespace
 
-TEST_CASE("Step 2.3 Identity Commands are registered with schemas and undo metadata",
+TEST_CASE("Identity Commands are registered with schemas and undo metadata",
           "[commands][identity][registry]") {
     auto & reg = CommandRegistry::instance();
     for (std::string const & name:
@@ -506,7 +506,7 @@ TEST_CASE("DeleteByEntityIds deletes and restores across all 5 discrete containe
     requireWorkspaceInvariants(*dm);
 }
 
-TEST_CASE("validateSequence validates Step 2.3 identity commands",
+TEST_CASE("validateSequence validates container and element identity commands",
           "[commands][identity][validation]") {
     auto dm = std::make_shared<DataManager>();
     {

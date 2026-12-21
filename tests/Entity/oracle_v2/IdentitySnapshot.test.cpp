@@ -73,7 +73,7 @@ Mask2D sampleMask(std::uint32_t x0) {
 
 }// namespace
 
-TEST_CASE("ShadowOracle v2 [Step S1.1] - captureIdentitySnapshot is non-mutating and idempotent across all DataObjects",
+TEST_CASE("ShadowOracle - captureIdentitySnapshot is non-mutating and idempotent across all DataObjects",
           "[entity][oracle_v2][snapshot]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -175,7 +175,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.1] - captureIdentitySnapshot is non-mutating
     CHECK(s1.groups_by_id.at(gid).sorted_member_ids.size() == 5);
 }
 
-TEST_CASE("ShadowOracle v2 [Step S1.1] - diffIdentitySnapshots captures PureMint, Tombstone, PartitionTransfer, and InPlace transitions",
+TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, PartitionTransfer, and InPlace transitions",
           "[entity][oracle_v2][snapshot]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -316,7 +316,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.1] - diffIdentitySnapshots captures PureMint
     }
 }
 
-TEST_CASE("ShadowOracle v2 [Step S1.1] - TombstoneLedger enforces monotonic lifecycle and catches resurrection",
+TEST_CASE("ShadowOracle - TombstoneLedger enforces monotonic lifecycle and catches resurrection",
           "[entity][oracle_v2][ledger]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -368,7 +368,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.1] - TombstoneLedger enforces monotonic life
     CHECK_FALSE(violations.empty());
 }
 
-TEST_CASE("ShadowOracle v2 [Step S1.1] - 1000-element multi-container snapshot + diff completes under 0.2 ms budget",
+TEST_CASE("ShadowOracle - 1000-element multi-container snapshot + diff completes under 0.2 ms budget",
           "[entity][oracle_v2][snapshot][perf]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -439,8 +439,8 @@ TEST_CASE("ShadowOracle v2 [Step S1.1] - 1000-element multi-container snapshot +
 #endif
 }
 
-TEST_CASE("Entity Track A [Step 2.1] - ContainerIdentity embedding, zero-registry construction, preview reuse, and outliving DataManager safety",
-          "[entity][container_identity][step2_1]") {
+TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview reuse, and outliving DataManager safety",
+          "[entity][container_identity]") {
     commands::CommandGuard const command_guard;
 
     SECTION("Zero-registry default construction, copy non-aliasing, move transfer, and CoW views") {
@@ -707,8 +707,8 @@ TEST_CASE("Entity Track A [Step 2.1] - ContainerIdentity embedding, zero-registr
     }
 }
 
-TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadProvider, ContainerOrigin, and Three Write Modes",
-          "[entity][oracle_v2][step2_2]") {
+TEST_CASE("DataManager - EntityId-primary lookup, IPayloadProvider, ContainerOrigin, and Three Write Modes",
+          "[entity][oracle_v2][write_modes]") {
     using Neuralyzer::Entity::IdentityContract;
     using Neuralyzer::Entity::OracleV2::ContractTargetScope;
     using Neuralyzer::Entity::OracleV2::verifyLiveContractTransition;
@@ -1054,8 +1054,8 @@ TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadPro
     }
 }
 
-TEST_CASE("Entity Track A [Step 2.2] - Randomized ShadowOracle v2 multi-step write/revise/rename/delete/promote fuzzer",
-          "[entity][oracle_v2][step2_2][fuzz]") {
+TEST_CASE("DataManager - Randomized ShadowOracle multi-step write/revise/rename/delete/promote fuzzer",
+          "[entity][oracle_v2][write_modes][fuzz]") {
     using Neuralyzer::Entity::IdentityContract;
     using Neuralyzer::Entity::OracleV2::captureIdentitySnapshotInto;
     using Neuralyzer::Entity::OracleV2::ContractTargetScope;
@@ -1413,8 +1413,8 @@ TEST_CASE("Entity Track A [Step 2.2] - Randomized ShadowOracle v2 multi-step wri
     }
 }
 
-TEST_CASE("Entity Track A [Step 2.3] - Randomized ShadowOracle v2 identity command and LIFO undo fuzzer",
-          "[entity][oracle_v2][step2_3][fuzz]") {
+TEST_CASE("IdentityCommands - Randomized ShadowOracle identity command and LIFO undo fuzzer",
+          "[entity][oracle_v2][identity_commands][fuzz]") {
     using Neuralyzer::Entity::IdentityContract;
     using Neuralyzer::Entity::OracleV2::captureIdentitySnapshotInto;
     using Neuralyzer::Entity::OracleV2::ContractTargetScope;
@@ -1876,8 +1876,8 @@ TEST_CASE("Entity Track A [Step 2.3] - Randomized ShadowOracle v2 identity comma
     }
 }
 
-TEST_CASE("Entity Track A [Step 2.4a] - DataManager cross-session logical group round-trip preserves entity invariants",
-          "[entity][oracle_v2][step2_4a]") {
+TEST_CASE("EntityGroupManager - DataManager cross-session logical group round-trip preserves entity invariants",
+          "[entity][oracle_v2][group_roundtrip]") {
     commands::CommandGuard const guard;
 
     DataManager dm1;
@@ -1962,8 +1962,8 @@ TEST_CASE("Entity Track A [Step 2.4a] - DataManager cross-session logical group 
     REQUIRE(inv.ok());
 }
 
-TEST_CASE("Step 2.4b: TensorData RowType::EntityId foreign keys are never tombstoned or rebound on mutate, overwrite, or DeleteData",
-          "[entity][oracle_v2][step2_4b][tensor_entity_id]") {
+TEST_CASE("TensorData - RowType::EntityId foreign keys are never tombstoned or rebound on mutate, overwrite, or DeleteData",
+          "[entity][oracle_v2][tensor_entity_id]") {
     auto dm = std::make_shared<DataManager>();
     REQUIRE(dm->setTime(TimeKey("cam_clk"), std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30})));
 

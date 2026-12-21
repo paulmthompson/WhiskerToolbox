@@ -111,14 +111,6 @@ public:
          * @return TData const& Reference to the element data
          */
         [[nodiscard]] TData const & value() const noexcept { return *_data_ptr; }
-
-        // ========== Legacy Accessors (for backward compatibility) ==========
-
-        /**
-         * @brief Get the entity_id (legacy accessor)
-         * @return EntityId The entity identifier
-         */
-        [[nodiscard]] constexpr EntityId entity_id() const noexcept { return _entity_id; }
     };
     static_assert(std::is_trivially_copyable_v<RaggedElement>,
                   "RaggedElement must remain a zero-copy trivially copyable handle");

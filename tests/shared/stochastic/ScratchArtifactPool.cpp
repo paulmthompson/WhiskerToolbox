@@ -22,7 +22,7 @@ std::atomic<std::uint64_t> g_scratch_pool_instance_counter{0ULL};
 ScratchArtifactPool::ScratchArtifactPool(std::string_view unique_tag, bool seed_baseline) {
     std::uint64_t const instance_id =
             g_scratch_pool_instance_counter.fetch_add(1ULL, std::memory_order_relaxed) + 1ULL;
-    std::string dir_name = "wt_s3c_";
+    std::string dir_name = "wt_scratch_";
     dir_name.append(unique_tag);
     dir_name.push_back('_');
     dir_name.append(std::to_string(instance_id));
@@ -113,7 +113,7 @@ std::string ScratchArtifactPool::allocateSavePath(
 }
 
 std::string ScratchArtifactPool::nonexistentPath(std::uint64_t & serial) const {
-    return (_root_dir / ("__missing_s3c_" + std::to_string(++serial) + ".bin")).string();
+    return (_root_dir / ("__missing_scratch_" + std::to_string(++serial) + ".bin")).string();
 }
 
 void ScratchArtifactPool::recordSavedArtifact(

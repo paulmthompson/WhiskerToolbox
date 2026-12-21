@@ -3,7 +3,7 @@
  * @brief Ephemeral RAII `/tmp` scratch directory and `SaveData -> LoadData` artifact pool
  *
  * Manages an isolated temporary directory under `std::filesystem::temp_directory_path()` for
- * `ShadowOracle` v2 contract fuzzing (`Phase S3 Step S3c` & `Step S3d`). Tracks saved files
+ * `ShadowOracle` contract fuzzing of persistence round-trips. Tracks saved files
  * alongside their compatible `LoadData` format/type/options metadata and unconditionally
  * removes the entire scratch directory tree on destruction (`0` `/tmp` file leaks).
  */

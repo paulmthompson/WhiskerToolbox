@@ -62,7 +62,7 @@ namespace {
             DM_DataType::Tensor};
 
     // ========================================================================
-    // Cohort 1 (6 / 21): Core Identity, Ownership, & Clock Commands
+    // Core Identity, Ownership, & Clock Commands
     // ========================================================================
 
     cat.registerCommand(CommandFuzzSpec{
@@ -171,7 +171,7 @@ namespace {
                     {"group_id", FuzzFieldBinding{.role = FuzzFieldRole::EntityGroupId}}}});
 
     // ========================================================================
-    // Cohort 2 (15 / 21): Frame-Range, Interval, Clock Upsample, & Navigation
+    // Frame-Range, Interval, Clock Upsample, & Navigation Commands
     // ========================================================================
 
     cat.registerCommand(CommandFuzzSpec{
@@ -330,7 +330,7 @@ namespace {
             .field_bindings = {}});
 
     // ========================================================================
-    // Cohort 3 (18 / 21): Generator Synthesis & Scratch Persistence Round-Trips
+    // Generator Synthesis & Scratch Persistence Commands
     // ========================================================================
 
     cat.registerCommand(CommandFuzzSpec{

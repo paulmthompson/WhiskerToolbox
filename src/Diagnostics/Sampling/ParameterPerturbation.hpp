@@ -4,7 +4,7 @@
  *        external TransformSensitivityRegistry overrides.
  *
  * Sits in the `Diagnostics` library *above* declarative `ParameterSchema` metadata to drive
- * Gotcha 9 researcher-degrees-of-freedom pipeline sensitivity auditing (`Step D3.2`).
+ * researcher-degrees-of-freedom pipeline sensitivity auditing.
  *
  * Architectural separation of concerns:
  * - `ParameterSchema` remains pure structural & constraint metadata with an open `FieldAnnotations` bag.

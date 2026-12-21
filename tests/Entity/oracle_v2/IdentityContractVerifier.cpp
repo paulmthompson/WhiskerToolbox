@@ -1386,7 +1386,7 @@ void verifyBucket5CoalesceOrBranch(
 }
 
 // ============================================================================
-// Bucket 6: DerivedTransformMapping (Structural Identity Half; Laws M1/M2 in Phase S4)
+// Bucket 6: DerivedTransformMapping (Structural Identity Invariants)
 // ============================================================================
 void verifyBucket6DerivedTransformMapping(
         ContractTargetScope const & scope,

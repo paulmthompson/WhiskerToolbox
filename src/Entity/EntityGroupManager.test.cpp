@@ -404,8 +404,8 @@ TEST_CASE("EntityGroupManager - Performance Scenarios", "[entity][group][manager
     }
 }
 
-TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Per-group edit_version monotonicity and no-op invariance",
-          "[entity][group][manager][step2_4a][version]") {
+TEST_CASE("EntityGroupManager - Per-group edit_version monotonicity and no-op invariance",
+          "[entity][group][manager][version]") {
     EntityGroupManager manager;
     GroupId const gid = manager.createGroup("Trials", "Initial");
     REQUIRE(manager.groupEditVersion(gid) == 1U);
@@ -451,8 +451,8 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Per-group edit_version monotonici
     CHECK(manager.groupEditVersion(gid) == 8U);
 }
 
-TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Mutually exclusive Condition Factors",
-          "[entity][group][manager][step2_4a][condition_factor]") {
+TEST_CASE("EntityGroupManager - Mutually exclusive Condition Factors",
+          "[entity][group][manager][condition_factor]") {
     EntityGroupManager manager;
 
     ConditionFactorId const choice_fid =
@@ -522,8 +522,8 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Mutually exclusive Condition Fact
     CHECK(manager.getFactorForGroup(lick_right) == ConditionFactorId{0});
 }
 
-TEST_CASE("EntityGroupManager v2 [Step 2.4a] - ContainerEntity cohorts and liveness filtering",
-          "[entity][group][manager][step2_4a][cohort]") {
+TEST_CASE("EntityGroupManager - ContainerEntity cohorts and liveness filtering",
+          "[entity][group][manager][container_cohort]") {
     EntityRegistry reg;
     EntityGroupManager manager;
 
@@ -573,8 +573,8 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - ContainerEntity cohorts and liven
           std::vector<EntityId>{unit_2, unit_3, pts_cid, spike_elem});
 }
 
-TEST_CASE("EntityGroupManager v2 [Step 2.4a & Step 3.3] - Container-authoritative logical JSON export/import",
-          "[entity][group][manager][step2_4a][step3_3][json]") {
+TEST_CASE("EntityGroupManager - Container-authoritative logical JSON export/import",
+          "[entity][group][manager][json]") {
     struct MockContainerCoordResolver final : IElementCoordinateResolver {
         explicit MockContainerCoordResolver(EntityRegistry & reg) noexcept
             : m_reg(&reg) {}

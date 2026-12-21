@@ -1650,7 +1650,7 @@ TEST_CASE("serializeDesignJson round-trips pipeline_value_bindings", "[TensorDes
 }
 
 // =============================================================================
-// Step 2.5 Red->Green TDD: Lazy TensorColumnBuilders ContainerEntity Binding
+// Lazy TensorColumnBuilders ContainerEntity Binding & Overlay Evaluation
 // =============================================================================
 
 namespace {
@@ -1963,8 +1963,8 @@ TEST_CASE("buildProviderFromRecipe evaluates against OverlayPayloadProvider with
                WithinAbs(10.0, 1e-4));
 }
 
-TEST_CASE("resolveEntityClockTicks is container-authoritative across clock and element-timestamp overlays [Step 2.5 & Step 3.3]",
-          "[TensorDesign][Entity][Step2_5][Step3_3]") {
+TEST_CASE("resolveEntityClockTicks is container-authoritative across clock and element-timestamp overlays",
+          "[TensorDesign][Entity][Overlay]") {
     DataManager dm;
     REQUIRE(dm.setTime(TimeKey("camera_clk"), createTimeFrameFromTimes({0, 60, 120, 180, 240}), true));
     EntityId const camera_clock_id = dm.resolveTimeKey(TimeKey("camera_clk"));
@@ -2001,7 +2001,7 @@ TEST_CASE("resolveEntityClockTicks is container-authoritative across clock and e
     CHECK(overlay.resolveEntityClockTicks(pt_frame3_id) == ClockTicks{185});
     CHECK(dm.resolveEntityClockTicks(pt_frame3_id) == ClockTicks{180});
 
-    // 2. Step 3.3 Exit Gate: Jittered/realigned element timestamps in an overlay container (preserving
+    // 2. Jittered/realigned element timestamps in an overlay container (preserving
     //    the exact same EntityIds) resolve perturbed ClockTicks on the overlay while leaving BOTH dm
     //    and EntityRegistry 100% untouched (0 mutex locks for mutation, 0 new slots)!
     std::size_t const slots_before_overlay = reg->slotCount();

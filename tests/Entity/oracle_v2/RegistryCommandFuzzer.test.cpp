@@ -1,8 +1,8 @@
 /**
  * @file RegistryCommandFuzzer.test.cpp
- * @brief Phase S3 (Steps S3a–S3c) verification suite: Cohort 1+2+3 command ratchet (18/21),
- *        1,000-seed randomized RegistryCommandFuzzer (failure atomicity + Law A1 LIFO undo + zero /tmp leaks),
- *        Law A2 lazy TensorDesign rename immunity, Cohort 2 transitions, and Cohort 3 synthesis/persistence.
+ * @brief RegistryCommandFuzzer verification suite: CommandRegistry enrollment ratchet,
+ *        1,000-seed randomized contract fuzzer (failure atomicity + Law A1 LIFO undo + zero /tmp leaks),
+ *        Law A2 lazy TensorDesign rename immunity, frame-range/interval transitions, and synthesis/persistence.
  */
 #include "oracle_v2/RegistryCommandFuzzer.hpp"
 
@@ -50,7 +50,7 @@ namespace {
     }
     for (auto const & entry: std::filesystem::directory_iterator(tmp_root, ec)) {
         std::string const fname = entry.path().filename().string();
-        if (fname.starts_with("wt_s3c_")) {
+        if (fname.starts_with("wt_scratch_")) {
             found.insert(fname);
         }
     }
@@ -59,8 +59,8 @@ namespace {
 
 }// namespace
 
-TEST_CASE("ShadowOracle v2 [Step S3c] - Cohort 1+2+3 CommandRegistry enrollment ratchet (18/21) and schema metadata validation",
-          "[entity][oracle_v2][step_s3a][step_s3b][step_s3c][ratchet]") {
+TEST_CASE("ShadowOracle - CommandRegistry enrollment ratchet and schema metadata validation",
+          "[entity][oracle_v2][command_fuzzer][ratchet]") {
     using Neuralyzer::Entity::IdentityContract;
     using Neuralyzer::Entity::OracleV2::defaultCommandFuzzCatalog;
     using Neuralyzer::Entity::OracleV2::discoverEnrolledCommands;
@@ -75,7 +75,7 @@ TEST_CASE("ShadowOracle v2 [Step S3c] - Cohort 1+2+3 CommandRegistry enrollment 
     auto const & catalog = defaultCommandFuzzCatalog();
     auto const enrolled = discoverEnrolledCommands(reg, catalog);
 
-    // Phase S3 Cohort 3 monotonic ratchet: >= 18 enrolled commands (8 undoable)
+    // Monotonic enrollment ratchet: >= 18 enrolled commands (8 undoable)
     REQUIRE(enrolled.size() >= 18U);
 
     auto const spec_errors = validateEnrolledCommandSpecs(enrolled, catalog);
@@ -112,7 +112,7 @@ TEST_CASE("ShadowOracle v2 [Step S3c] - Cohort 1+2+3 CommandRegistry enrollment 
                  "SetTimeFrame",
                  "SynthesizeData",
                  "UpsampleTimeFrame"}) {
-        INFO("Checking Cohort 1+2+3 command enrollment: " << expected);
+        INFO("Checking CommandFuzzCatalog enrollment: " << expected);
         REQUIRE(enrolled_names.contains(expected));
         auto const info = reg.commandInfo(expected);
         REQUIRE(info.has_value());
@@ -171,8 +171,8 @@ TEST_CASE("ShadowOracle v2 [Step S3c] - Cohort 1+2+3 CommandRegistry enrollment 
     CHECK(synth_spec->contract_spec.companion_time_mode_field == "time_frame_mode");
 }
 
-TEST_CASE("ShadowOracle v2 [Step S3c] - 1000-seed randomized RegistryCommandFuzzer across 18 Cohort 1+2+3 commands with zero /tmp leaks",
-          "[entity][oracle_v2][step_s3a][step_s3b][step_s3c][fuzz]") {
+TEST_CASE("ShadowOracle - 1000-seed randomized RegistryCommandFuzzer across enrolled commands with zero /tmp leaks",
+          "[entity][oracle_v2][command_fuzzer][fuzz]") {
     using Neuralyzer::Entity::OracleV2::CommandFuzzConfig;
     using Neuralyzer::Entity::OracleV2::runRegistryCommandFuzzer;
 
@@ -216,7 +216,7 @@ TEST_CASE("ShadowOracle v2 [Step S3c] - 1000-seed randomized RegistryCommandFuzz
         CHECK(pre_tmp_dirs.contains(dir_name));
     }
 
-    // Every enrolled Cohort 1+2+3 command must have exercised valid contract execution
+    // Every enrolled command must have exercised valid contract execution
     // and failure-atomic rejection (!result.success ==> Bucket 0)!
     for (char const * cmd_name: {
                  "AddInterval",
@@ -242,7 +242,7 @@ TEST_CASE("ShadowOracle v2 [Step S3c] - 1000-seed randomized RegistryCommandFuzz
         CHECK(report.failed_atomic_by_command.contains(cmd_name));
     }
 
-    // All 8 undoable commands (Cohort 1 + MoveByTimeRange + LoadData) must have exercised Law A1 LIFO undo()!
+    // All 8 undoable commands must have exercised Law A1 LIFO undo()!
     for (char const * undo_cmd: {
                  "DeleteByEntityIds",
                  "DeleteData",
@@ -257,8 +257,8 @@ TEST_CASE("ShadowOracle v2 [Step S3c] - 1000-seed randomized RegistryCommandFuzz
     }
 }
 
-TEST_CASE("ShadowOracle v2 [Step S3a] - Law A2 RenameData/RenameTimeFrame commutativity, key history, & lazy TensorDesign immunity",
-          "[entity][oracle_v2][step_s3a][law_a2]") {
+TEST_CASE("ShadowOracle - Law A2 RenameData/RenameTimeFrame commutativity, key history, & lazy TensorDesign immunity",
+          "[entity][oracle_v2][command_fuzzer][law_a2]") {
     using Neuralyzer::Entity::IdentityContract;
     using Neuralyzer::Entity::OracleV2::captureIdentitySnapshot;
     using Neuralyzer::Entity::OracleV2::ContractTargetScope;
@@ -452,8 +452,8 @@ TEST_CASE("ShadowOracle v2 [Step S3a] - Law A2 RenameData/RenameTimeFrame commut
     CHECK(dm->hasTime(TimeKey("time")));
 }
 
-TEST_CASE("ShadowOracle v2 [Step S3b] - Cohort 2 template variables, interval split/coalesce, self-copy, clock overwrite, & MoveByTimeRange collision undo",
-          "[entity][oracle_v2][step_s3b][cohort2]") {
+TEST_CASE("ShadowOracle - Template variables, interval split/coalesce, self-copy, clock overwrite, & MoveByTimeRange collision undo",
+          "[entity][oracle_v2][command_fuzzer][time_range]") {
     using Neuralyzer::Entity::IdentityContract;
     using Neuralyzer::Entity::OracleV2::captureIdentitySnapshot;
     using Neuralyzer::Entity::OracleV2::ContractTargetScope;
@@ -500,14 +500,14 @@ TEST_CASE("ShadowOracle v2 [Step S3b] - Cohort 2 template variables, interval sp
     TombstoneLedger ledger;
     IdentitySnapshot s_before = captureIdentitySnapshot(*dm);
 
-    struct Cohort2StepSpec {
+    struct FrameCommandStepSpec {
         std::string cmd_name;
         std::string raw_json;
         bool expect_success = true;
         IdentityContract expected_contract_when_ok = IdentityContract::IdentityInvariant;
     };
 
-    auto run_step = [&](Cohort2StepSpec const & spec)
+    auto run_step = [&](FrameCommandStepSpec const & spec)
             -> std::unique_ptr<commands::ICommand> {
         ctx.runtime_variables["current_frame"] =
                 std::to_string(tc.currentTimeIndex().getValue());
@@ -668,8 +668,8 @@ TEST_CASE("ShadowOracle v2 [Step S3b] - Cohort 2 template variables, interval sp
     CHECK(ev_dst->getStoredEntityId(0) == ev_dst_pre_t4);
 }
 
-TEST_CASE("ShadowOracle v2 [Step S3c] - SynthesizeData companion clocks, SaveData -> LoadData round-trips, Mode 3 overwrite undo, & RAII /tmp cleanup",
-          "[entity][oracle_v2][step_s3c][cohort3]") {
+TEST_CASE("ShadowOracle - SynthesizeData companion clocks, SaveData -> LoadData round-trips, Mode 3 overwrite undo, & RAII /tmp cleanup",
+          "[entity][oracle_v2][command_fuzzer][persistence]") {
     using Neuralyzer::Entity::IdentityContract;
     using Neuralyzer::Entity::OracleV2::captureIdentitySnapshot;
     using Neuralyzer::Entity::OracleV2::ContractTargetScope;
@@ -686,7 +686,7 @@ TEST_CASE("ShadowOracle v2 [Step S3c] - SynthesizeData companion clocks, SaveDat
 
     std::filesystem::path pool_dir_copy;
     {
-        ScratchArtifactPool pool("unit_s3c");
+        ScratchArtifactPool pool("unit_scratch");
         pool_dir_copy = pool.rootDir();
         REQUIRE(std::filesystem::exists(pool_dir_copy));
 
@@ -702,14 +702,14 @@ TEST_CASE("ShadowOracle v2 [Step S3c] - SynthesizeData companion clocks, SaveDat
         TombstoneLedger ledger;
         IdentitySnapshot s_before = captureIdentitySnapshot(*dm);
 
-        struct Cohort3StepSpec {
+        struct PersistenceStepSpec {
             std::string cmd_name;
             std::string json;
             bool expect_success = true;
             IdentityContract expected_contract = IdentityContract::IdentityInvariant;
         };
 
-        auto run_step = [&](Cohort3StepSpec const & spec) -> std::unique_ptr<commands::ICommand> {
+        auto run_step = [&](PersistenceStepSpec const & spec) -> std::unique_ptr<commands::ICommand> {
             auto const info = cmd_reg.commandInfo(spec.cmd_name);
             REQUIRE(info.has_value());
             auto cmd = cmd_reg.create(spec.cmd_name, spec.json);

@@ -134,8 +134,8 @@ struct ContainerMeta {
     DM_DataType data_type{DM_DataType::Unknown};            ///< DataObject runtime category (`DM_DataType::Time` for clocks)
     EntityId clock_entity_id{0};                            ///< Associated TimeFrameEntity ID (`0` if unset)
     ContainerOrigin origin{ContainerOrigin::ManualInMemory};///< How this container/clock entered the session
-    std::uint32_t head_op_id{0};                            ///< Latest incoming OpNode index in provenance arena (Phase 5)
-    std::uint64_t merkle_hash{0};                           ///< Current revision Merkle hash (Phase 5)
+    std::uint32_t head_op_id{0};                            ///< Latest incoming OpNode index in provenance arena (`0` if root)
+    std::uint64_t merkle_hash{0};                           ///< Current revision content/provenance Merkle hash
     std::size_t live_element_count{0};                      ///< Live non-container element/frame slots owned by this meta
     EntityKind container_kind{EntityKind::ContainerEntity}; ///< `ContainerEntity` or `TimeFrameEntity`
 };
@@ -157,7 +157,7 @@ struct EntitySlot {
     }
 };
 static_assert(sizeof(EntitySlot) == 12, "EntitySlot must remain exactly 12 bytes");
-static_assert(sizeof(EntitySlot) <= 16, "Step 3.3 exit gate: EntitySlot must be <= 16 bytes");
+static_assert(sizeof(EntitySlot) <= 16, "EntitySlot must not exceed 16 bytes");
 
 /**
  * @brief Central thread-safe flat-arena registry of session-scoped entity, container, and clock IDs.

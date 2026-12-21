@@ -384,7 +384,7 @@ TEST_CASE("DataManagerEntityDataSource - Multiple Containers", "[lineage][dataso
 }
 
 // =============================================================================
-// Overlapping Intervals, Relative Events, & local_index Bounds (Step 0.2)
+// Overlapping Intervals, Relative Events, & local_index Bounds
 // =============================================================================
 
 TEST_CASE("DataManagerEntityDataSource - Overlapping Intervals and Cache Coherence",

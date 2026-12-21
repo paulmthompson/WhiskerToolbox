@@ -1,8 +1,8 @@
 /**
  * @file CowViewIsolationVerifier.test.cpp
- * @brief Unit, synthetic shared-buffer corruption, multi-clock TimeEntity, and 1,000-seed fuzz tests for Step S2.2
+ * @brief Unit, synthetic shared-buffer corruption, multi-clock TimeEntity, and 1,000-seed fuzz tests
  *
- * Verifies Phase S2 Step S2.2 of the ShadowOracle v2 roadmap:
+ * Verifies Copy-on-Write view isolation and multi-clock TimeEntity contracts:
  * 1. Law A3 (Frozen Copy-on-Write View Isolation): live pinned CoW views across DigitalEventSeries,
  *    DigitalIntervalSeries (Disjoint & Overlapping), AnalogTimeSeries, TensorColumnAnalogStorage,
  *    nested views-of-views, and shallow-copied TensorData stay bit-for-bit invariant across
@@ -65,8 +65,8 @@ using Neuralyzer::Entity::OracleV2::runMethodTableFuzzSuite;
 using Neuralyzer::Entity::OracleV2::TombstoneLedger;
 using Neuralyzer::Entity::OracleV2::verifyContractTransition;
 
-TEST_CASE("ShadowOracle v2 [Step S2.2] - FrozenCowViewPool verifies CoW detach and catches 1-ULP or sign-bit shared-buffer leaks",
-          "[entity][oracle_v2][cow][law_a3][step_s2_2]") {
+TEST_CASE("ShadowOracle - FrozenCowViewPool verifies CoW detach and catches 1-ULP or sign-bit shared-buffer leaks",
+          "[entity][oracle_v2][cow][law_a3]") {
     commands::CommandGuard const guard;
     MethodFuzzSession session = createSeededMethodFuzzSession(0xC0FF'EE22ULL);
     DataManager & dm = *session.dm;
@@ -230,8 +230,8 @@ TEST_CASE("ShadowOracle v2 [Step S2.2] - FrozenCowViewPool verifies CoW detach a
     }
 }
 
-TEST_CASE("ShadowOracle v2 [Step S2.2] - Multi-clock TimeEntity namespace isolation, mixed-group conversion, and tombstone safety",
-          "[entity][oracle_v2][time_entity][multi_clock][step_s2_2]") {
+TEST_CASE("ShadowOracle - Multi-clock TimeEntity namespace isolation, mixed-group conversion, and tombstone safety",
+          "[entity][oracle_v2][time_entity][multi_clock]") {
     commands::CommandGuard const guard;
     MethodFuzzSession session = createSeededMethodFuzzSession(0x5220'71AEULL);
     std::mt19937_64 rng(0x5220'71AEULL);// NOLINT(cert-msc51-cpp)
@@ -317,8 +317,8 @@ TEST_CASE("ShadowOracle v2 [Step S2.2] - Multi-clock TimeEntity namespace isolat
     CHECK_THAT(bad_local_idx_report.formatReport(), ContainsSubstring("non-zero local_index"));
 }
 
-TEST_CASE("ShadowOracle v2 [Step S2.2] - 1000-seed fuzzer enforces Law A3 CoW view isolation and multi-clock TimeEntity invariants under 1.5s budget",
-          "[entity][oracle_v2][cow][time_entity][fuzz][step_s2_2]") {
+TEST_CASE("ShadowOracle - 1000-seed fuzzer enforces Law A3 CoW view isolation and multi-clock TimeEntity invariants under 1.5s budget",
+          "[entity][oracle_v2][cow][time_entity][fuzz]") {
     MethodFuzzConfig const config{
             .start_seed = 1001ULL,
             .num_seeds = 1000U,

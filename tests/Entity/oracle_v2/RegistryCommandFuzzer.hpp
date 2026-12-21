@@ -2,9 +2,8 @@
  * @file RegistryCommandFuzzer.hpp
  * @brief Registry-driven ICommand auto-discovery, contract resolution, failure-atomicity, and LIFO undo fuzzer
  *
- * Implements Phase S3 of the ShadowOracle v2 roadmap using an injected `CommandFuzzCatalog`
- * sidecar (`tests/Entity/oracle_v2/CommandFuzzCatalog.hpp`), keeping `ParameterSchema` and
- * `Commands` completely decoupled from test-oracle contracts and fuzzing metadata:
+ * Uses an injected `CommandFuzzCatalog` sidecar (`tests/Entity/oracle_v2/CommandFuzzCatalog.hpp`),
+ * keeping `ParameterSchema` and `Commands` completely decoupled from test-oracle contracts and fuzzing metadata:
  * - Auto-discovers all enrolled commands (`catalog.findCommand(info.name) != nullptr`) from `CommandRegistry`.
  * - Validates every sidecar field reference against the live `CommandInfo::parameter_schema`.
  * - Resolves `(CommandInfo, params_json, S_before, catalog) -> ResolvedCommandContract`.

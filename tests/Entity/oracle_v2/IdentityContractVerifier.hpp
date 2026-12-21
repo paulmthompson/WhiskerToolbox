@@ -2,7 +2,7 @@
  * @file IdentityContractVerifier.hpp
  * @brief Declarative IdentityContract buckets (0-6) and universal pre/post transition verifiers
  *
- * Implements Phase S1 Step S1.2 of the ShadowOracle v2 roadmap:
+ * Contract-bucket verification engine:
  * - IdentityContract: 1-byte declarative contract category tagging DataObject methods,
  *   ICommands, and TransformsV2 algorithms.
  * - verifyContractTransition(): O(N) flat-vector set-algebra transition verifier checking

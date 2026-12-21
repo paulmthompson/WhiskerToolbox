@@ -2,7 +2,7 @@
  * @file DataObjectMethodTable.hpp
  * @brief Declarative DataObjectMethodTable<T> binding DataObject C++ methods to IdentityContract buckets
  *
- * Implements the declarative catalog contract for Phase S2 Step S2.1 of the ShadowOracle v2 roadmap:
+ * Declarative method-to-contract catalog architecture:
  * - DataObjectMethodTable<ContainerT>: compact declarative tables binding every public C++
  *   query and mutator on PointData, LineData, MaskData, DigitalEventSeries,
  *   DigitalIntervalSeries, AnalogTimeSeries, and TensorData to its IdentityContract bucket

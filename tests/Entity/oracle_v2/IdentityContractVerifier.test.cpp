@@ -140,7 +140,7 @@ void registerSyntheticSlot(
 
 }// namespace
 
-TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 0 (IdentityInvariant) accepts queries/renames and rejects mutations",
+TEST_CASE("ShadowOracle - Bucket 0 (IdentityInvariant) accepts queries/renames and rejects mutations",
           "[entity][oracle_v2][contract][bucket0]") {
     MultiContainerFixture fix;
     IdentitySnapshot const before = captureIdentitySnapshot(fix.dm);
@@ -252,7 +252,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 0 (IdentityInvariant) accepts qu
     }
 }
 
-TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 1 (InPlaceValueMutation) preserves EntityIds and catches silent replacements",
+TEST_CASE("ShadowOracle - Bucket 1 (InPlaceValueMutation) preserves EntityIds and catches silent replacements",
           "[entity][oracle_v2][contract][bucket1]") {
     MultiContainerFixture fix;
     auto pts = fix.dm.getData<PointData>("pts");
@@ -331,7 +331,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 1 (InPlaceValueMutation) preserv
     }
 }
 
-TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 2 (PureMint) enforces fresh disjoint EntityIds and catches collisions/resurrections",
+TEST_CASE("ShadowOracle - Bucket 2 (PureMint) enforces fresh disjoint EntityIds and catches collisions/resurrections",
           "[entity][oracle_v2][contract][bucket2]") {
     MultiContainerFixture fix;
     auto pts = fix.dm.getData<PointData>("pts");
@@ -454,7 +454,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 2 (PureMint) enforces fresh disj
     }
 }
 
-TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 3 (MonotonicTombstone) catches missing tombstones, spurious tombstones, and unauthorized deletes",
+TEST_CASE("ShadowOracle - Bucket 3 (MonotonicTombstone) catches missing tombstones, spurious tombstones, and unauthorized deletes",
           "[entity][oracle_v2][contract][bucket3]") {
     MultiContainerFixture fix;
     auto events_a = fix.dm.getData<DigitalEventSeries>("events_a");
@@ -567,7 +567,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 3 (MonotonicTombstone) catches m
     }
 }
 
-TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 4 (PartitionTransfer) enforces set conservation and catches leaked owners",
+TEST_CASE("ShadowOracle - Bucket 4 (PartitionTransfer) enforces set conservation and catches leaked owners",
           "[entity][oracle_v2][contract][bucket4]") {
     MultiContainerFixture fix;
     auto events_a = fix.dm.getData<DigitalEventSeries>("events_a");
@@ -660,7 +660,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 4 (PartitionTransfer) enforces s
     }
 }
 
-TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 5 (CoalesceOrBranch) & Bucket 6 (DerivedTransformMapping) verifiers",
+TEST_CASE("ShadowOracle - Bucket 5 (CoalesceOrBranch) & Bucket 6 (DerivedTransformMapping) verifiers",
           "[entity][oracle_v2][contract][bucket5][bucket6]") {
     MultiContainerFixture fix;
     IdentitySnapshot const before = captureIdentitySnapshot(fix.dm);

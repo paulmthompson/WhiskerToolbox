@@ -15,8 +15,8 @@
 #include <string>
 #include <vector>
 
-static_assert(sizeof(EntitySlot) == 12, "Step 3.3 exit gate: EntitySlot must be 12 bytes");
-static_assert(sizeof(EntitySlot) <= 16, "Step 3.3 exit gate: EntitySlot must be <= 16 bytes");
+static_assert(sizeof(EntitySlot) == 12, "EntitySlot must remain exactly 12 bytes");
+static_assert(sizeof(EntitySlot) <= 16, "EntitySlot must not exceed 16 bytes");
 
 TEST_CASE("EntityRegistry - Basic coordinate-free element ID minting", "[entityregistry][basic]") {
     EntityRegistry registry;
@@ -237,8 +237,8 @@ TEST_CASE("EntityRegistry v2 - ContainerMeta catalog, clock namespace isolation,
     CHECK(l0 != m0);
 }
 
-TEST_CASE("EntityRegistry v2 [Step 3.3] - Pure rebindOwner/rebindOwners and edit_version tracking",
-          "[entityregistry][v2][rebind][version][step3_3]") {
+TEST_CASE("EntityRegistry - Pure rebindOwner/rebindOwners and edit_version tracking",
+          "[entityregistry][rebind][version]") {
     EntityRegistry registry;
 
     EntityId const src_c = registry.registerContainer("src", DM_DataType::Points);
@@ -284,8 +284,8 @@ TEST_CASE("EntityRegistry v2 [Step 3.3] - Pure rebindOwner/rebindOwners and edit
     CHECK(registry.timeEntityTableBucketCount() == 0U);
 }
 
-TEST_CASE("EntityRegistry v2 [Step 3.3 Exit Gate] - 200k-mask batch minting uses 12-byte slots, 1 lock, 0 hash inserts, and <= 4 MB arena",
-          "[entityregistry][v2][scale][memory][batch][step3_3]") {
+TEST_CASE("EntityRegistry - 200k-mask batch minting uses 12-byte slots, 1 lock, 0 hash inserts, and <= 4 MB arena",
+          "[entityregistry][scale][memory][batch]") {
     EntityRegistry registry;
     EntityId const mask_container =
             registry.registerContainer("whisker_masks_left_camera", DM_DataType::Mask);
@@ -298,7 +298,7 @@ TEST_CASE("EntityRegistry v2 [Step 3.3 Exit Gate] - 200k-mask batch minting uses
     registry.mintElementIds(mask_container, EntityKind::MaskEntity, out_ids);
     std::uint64_t const locks_delta = registry.mutexLockCount() - locks_before;
 
-    // Step 3.3 Exit Gates:
+    // Performance & memory invariants:
     // 1. 1 mutex lock for 200k discrete elements
     REQUIRE(locks_delta == 1U);
     // 2. 0 hash-table buckets/inserts when minting 200k discrete elements
@@ -330,9 +330,9 @@ TEST_CASE("EntityRegistry v2 [Step 3.3 Exit Gate] - 200k-mask batch minting uses
     CHECK(registry.containerMeta(mask_container).value().live_element_count == kNumMasks);
     CHECK(registry.slotCount() == kNumMasks + 1U);
 
-    // Step 3.3 memory win: 200k 12-byte slots + 0 hash buckets drops from ~8 MB to ~2.4-3.5 MB!
+    // 200k 12-byte slots + 0 hash buckets fit comfortably under 4 MB
     std::size_t const used_bytes = registry.memoryUsageBytes();
-    INFO("EntityRegistry 200k Step 3.3 memoryUsageBytes = " << used_bytes);
+    INFO("EntityRegistry 200k memoryUsageBytes = " << used_bytes);
     CHECK(used_bytes <= 4ULL * 1024ULL * 1024ULL);
 }
 
