@@ -40,8 +40,8 @@ src/WhiskerToolbox/CommandLog_Widget/
   and executes the sequence against the injected `DataManager` via
   `commands::executeSequence()`.
 - **Clear**: Resets the recorder and clears the displayed list.
-- **Auto-refresh**: A 500ms poll timer incrementally appends new entries
-  without rebuilding the entire list.
+- **Auto-refresh**: Subscribes to `CommandRecorder::addObserver()` so new
+  entries and clears update the list synchronously without polling.
 
 ## Access
 
@@ -55,7 +55,8 @@ The widget follows the standard EditorState registration pattern:
   persistent configuration beyond instance identity.
 - `CommandLogWidget` takes a non-owning `CommandRecorder*` and an optional
   `std::shared_ptr<DataManager>` (from `MainWindow`) for sequence replay, and
-  polls the recorder for new entries.
+  reacts synchronously to `CommandRecorder` observer notifications (unregistering
+  its `ObserverData::CallbackID` in `~CommandLogWidget()`).
 - Registration uses `Zone::Right`, single-instance, no properties panel.
 
 ## Relationship to Action Journal

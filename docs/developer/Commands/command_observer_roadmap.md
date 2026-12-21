@@ -1,6 +1,6 @@
 # Command Observer & Session Dispatch Decoupling Roadmap
 
-> **Status:** In Progress (`✅ Phase C1 Complete — Phase C2 Ready Now`).  
+> **Status:** In Progress (`✅ Phases C1–C2 Complete — Phase C3 Ready Now`).  
 > **Foundation (`Phase 0` — ✅ Complete):** [`ShadowOracle` v2 `Step S3d`](../Entity/entity_lineage_v2_completed.md) landed the zero-Qt Tier-2 `ICommandObserver`, `CommandDispatchInfo` (`nesting_depth`), `CommandObserverHub`, `undoCommand()`, and `ForEachKey` delegation through `executeSequence()`.  
 > **Related Docs:** [Command Architecture (`index.qmd`)](index.qmd) · [Sequence Execution (`sequence_execution.qmd`)](sequence_execution.qmd) · [Command Log Widget (`command_log_widget.qmd`)](command_log_widget.qmd) · [`ShadowOracle` v2 Roadmap (`../Entity/shadow_oracle_v2_roadmap.md`)](../Entity/shadow_oracle_v2_roadmap.md)
 
@@ -120,7 +120,7 @@ public:
 
 ---
 
-### Phase C2: Reactive `CommandLogWidget` — Eliminating the 500 ms `QTimer` Poll (`Tier 3`)
+### Phase C2: Reactive `CommandLogWidget` — Eliminating the 500 ms `QTimer` Poll (`Tier 3`) — ✅ Complete
 
 #### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Module & Tier:** **`WhiskerToolbox` (`Tier 3` — `src/WhiskerToolbox/CommandLog_Widget/UI/CommandLogWidget.hpp/.cpp`):** Owns Qt list rendering of `CommandRecorder::trace()` driven synchronously by `CommandRecorder::addObserver` (`ObserverData::CallbackID` unregistered in `~CommandLogWidget()`). `refresh()` handles both incremental appends (`current_size > _last_known_size`) and external clears (`current_size < _last_known_size`).

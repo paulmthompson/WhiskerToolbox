@@ -22,7 +22,6 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QTimer>
 #include <QVBoxLayout>
 
 #include <filesystem>
@@ -89,16 +88,25 @@ CommandLogWidget::CommandLogWidget(commands::CommandRecorder * recorder,
     connect(_clear_btn, &QPushButton::clicked,
             this, &CommandLogWidget::_onClearClicked);
 
-    // Poll for new commands every 500ms
-    auto * poll_timer = new QTimer(this);
-    connect(poll_timer, &QTimer::timeout, this, &CommandLogWidget::refresh);
-    poll_timer->start(500);
+    // Subscribe to recorder mutations for synchronous push updates
+    if (_recorder != nullptr) {
+        _recorder_cb_id = _recorder->addObserver(
+                [this]() { refresh(); },
+                "CommandLogWidget");
+    }
 
     refresh();
 }
 
+CommandLogWidget::~CommandLogWidget() {
+    if (_recorder != nullptr && _recorder_cb_id != 0) {
+        _recorder->removeObserver(_recorder_cb_id);
+        _recorder_cb_id = 0;
+    }
+}
+
 void CommandLogWidget::refresh() {
-    if (!_recorder) {
+    if (_recorder == nullptr) {
         return;
     }
 
@@ -107,10 +115,15 @@ void CommandLogWidget::refresh() {
         return;
     }
 
+    if (current_size < _last_known_size) {
+        _command_list->clear();
+        _last_known_size = 0;
+    }
+
     auto const & trace = _recorder->trace();
 
     // Append only new entries for efficiency
-    for (size_t i = _last_known_size; i < trace.size(); ++i) {
+    for (std::size_t i = _last_known_size; i < trace.size(); ++i) {
         auto const & desc = trace[i];
         QString display_text = QString::fromStdString(desc.command_name);
         if (desc.description) {
@@ -256,7 +269,6 @@ void CommandLogWidget::_onReplayJsonClicked() {
     ctx.recorder = _recorder;
 
     auto const seq_result = commands::executeSequence(resolved_seq, ctx, /*stop_on_error=*/true);
-    refresh();
 
     if (!seq_result.result.success) {
         QMessageBox::warning(
@@ -275,12 +287,9 @@ void CommandLogWidget::_onReplayJsonClicked() {
 }
 
 void CommandLogWidget::_onClearClicked() {
-    if (!_recorder) {
+    if (_recorder == nullptr) {
         return;
     }
 
     _recorder->clear();
-    _command_list->clear();
-    _last_known_size = 0;
-    _count_label->setText(QStringLiteral("0 commands recorded"));
 }
