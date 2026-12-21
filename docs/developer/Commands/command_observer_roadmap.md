@@ -1,7 +1,7 @@
 # Command Observer & Session Dispatch Decoupling Roadmap
 
-> **Status:** Planned (`Unlocks Immediately After ShadowOracle Phase S3 Step S3d`).  
-> **Foundation (`Phase 0`):** [`ShadowOracle` v2 `Step S3d`](../Entity/shadow_oracle_v2_roadmap.md#phase-s3-step-s3d-icommandobserver-dispatch-seam-unified-s3as3d-executesequence-routing-foreachkey--runtransformsv2pipeline-enrollment--100-completeness-gate--wave-1--ready-now) lands the zero-Qt Tier-2 `ICommandObserver`, `CommandDispatchInfo` (`nesting_depth`), `CommandObserverHub`, `undoCommand()`, and `ForEachKey` delegation through `executeSequence()`.  
+> **Status:** Ready Immediately (`🟢 Foundation Complete — Phase C1 Ready Now`).  
+> **Foundation (`Phase 0` — ✅ Complete):** [`ShadowOracle` v2 `Step S3d`](../Entity/entity_lineage_v2_completed.md) landed the zero-Qt Tier-2 `ICommandObserver`, `CommandDispatchInfo` (`nesting_depth`), `CommandObserverHub`, `undoCommand()`, and `ForEachKey` delegation through `executeSequence()`.  
 > **Related Docs:** [Command Architecture (`index.qmd`)](index.qmd) · [Sequence Execution (`sequence_execution.qmd`)](sequence_execution.qmd) · [Command Log Widget (`command_log_widget.qmd`)](command_log_widget.qmd) · [State Management Roadmap (`../STATE_MANAGEMENT_ROADMAP.md`)](../STATE_MANAGEMENT_ROADMAP.md) · [`ShadowOracle` v2 Roadmap (`../Entity/shadow_oracle_v2_roadmap.md`)](../Entity/shadow_oracle_v2_roadmap.md)
 
 ---

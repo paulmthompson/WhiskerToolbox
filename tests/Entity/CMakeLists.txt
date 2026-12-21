@@ -78,6 +78,8 @@ add_executable(test_entity_state_machine
     oracle_v2/DataObjectMethodTable.test.cpp
     oracle_v2/KnownBugsRegression.test.cpp
     oracle_v2/CommandFuzzCatalog.cpp
+    oracle_v2/ScratchPipelineSynthesizer.cpp
+    oracle_v2/CommandContractGuard.cpp
     oracle_v2/RegistryCommandFuzzer.cpp
     oracle_v2/RegistryCommandFuzzer.test.cpp
 )
@@ -101,12 +103,20 @@ target_link_libraries(test_entity_state_machine PRIVATE
 )
 
 if(APPLE)
-    target_link_libraries(test_entity_state_machine PRIVATE -Wl,-force_load,$<TARGET_FILE:DataSynthesizer>)
+    target_link_libraries(test_entity_state_machine PRIVATE
+        -Wl,-force_load,$<TARGET_FILE:DataSynthesizer>
+        -Wl,-force_load,$<TARGET_FILE:TransformsV2>
+    )
 elseif(MSVC)
-    target_link_options(test_entity_state_machine PRIVATE /WHOLEARCHIVE:DataSynthesizer)
-    target_link_libraries(test_entity_state_machine PRIVATE DataSynthesizer)
+    target_link_options(test_entity_state_machine PRIVATE
+        /WHOLEARCHIVE:DataSynthesizer
+        /WHOLEARCHIVE:TransformsV2
+    )
+    target_link_libraries(test_entity_state_machine PRIVATE DataSynthesizer TransformsV2)
 else()
-    target_link_libraries(test_entity_state_machine PRIVATE -Wl,--whole-archive DataSynthesizer -Wl,--no-whole-archive)
+    target_link_libraries(test_entity_state_machine PRIVATE
+        -Wl,--whole-archive DataSynthesizer TransformsV2 -Wl,--no-whole-archive
+    )
 endif()
 
 target_include_directories(test_entity_state_machine PRIVATE

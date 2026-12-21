@@ -591,6 +591,10 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
         std::shared_ptr<DigitalEventSeries const> const & source,
         TimeFrameIndex start,
         TimeFrameIndex end) {
+    if (source->storesRelativeTimes()) {
+        throw std::runtime_error(
+                "DigitalEventSeries::createView(TimeFrameIndex, TimeFrameIndex) requires absolute-time series");
+    }
     // View-of-a-view: intersect with parent view's active subset while staying flat (depth 1)
     if (auto const * parent_view = source->_storage.tryGet<ViewDigitalEventStorage>()) {
         auto shared_storage = parent_view->source();
@@ -632,9 +636,11 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
     // Get shared owning storage from source (zero-copy)
     auto shared_storage = source->_storage.getSharedOwningStorage();
     if (!shared_storage) {
-        // Source is lazy storage - materialize first
-        auto materialized = source->materialize();
-        return createView(materialized, start, end);
+        // Source is lazy storage - materialize first into owning storage without recursion
+        auto const materialized = source->materialize();
+        shared_storage = materialized->_storage.getSharedOwningStorage();
+        assert(shared_storage != nullptr &&
+               "DigitalEventSeries::createView: materialized absolute-time series must be owning");
     }
 
     // Create view storage referencing the shared source (no copy!)
@@ -652,6 +658,18 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
 std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
         std::shared_ptr<DigitalEventSeries const> const & source,
         std::unordered_set<EntityId> const & entity_ids) {
+    if (source->storesRelativeTimes()) {
+        std::vector<ClockTicks> filtered_events;
+        std::vector<EntityId> filtered_ids;
+        for (size_t i = 0; i < source->_storage.size(); ++i) {
+            EntityId const eid = source->_storage.getEntityId(i);
+            if (entity_ids.contains(eid)) {
+                filtered_events.push_back(source->_storage.getRelativeEvent(i));
+                filtered_ids.push_back(eid);
+            }
+        }
+        return createFromRelativeClockTicks(std::move(filtered_events), std::move(filtered_ids));
+    }
     // View-of-a-view: intersect with parent view's active subset while staying flat (depth 1)
     if (auto const * parent_view = source->_storage.tryGet<ViewDigitalEventStorage>()) {
         auto shared_storage = parent_view->source();
@@ -684,9 +702,11 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
     // Get shared owning storage from source (zero-copy)
     auto shared_storage = source->_storage.getSharedOwningStorage();
     if (!shared_storage) {
-        // Source is lazy storage - materialize first
-        auto materialized = source->materialize();
-        return createView(materialized, entity_ids);
+        // Source is lazy storage - materialize first into owning storage without recursion
+        auto const materialized = source->materialize();
+        shared_storage = materialized->_storage.getSharedOwningStorage();
+        assert(shared_storage != nullptr &&
+               "DigitalEventSeries::createView: materialized absolute-time series must be owning");
     }
 
     // Create view storage referencing the shared source (no copy!)

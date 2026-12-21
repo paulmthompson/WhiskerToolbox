@@ -61,6 +61,25 @@ namespace {
             DM_DataType::DigitalInterval,
             DM_DataType::Tensor};
 
+    std::vector<DM_DataType> const kPipelineFullContainerTypes = {
+            DM_DataType::Points,
+            DM_DataType::Line,
+            DM_DataType::Mask,
+            DM_DataType::Analog,
+            DM_DataType::RaggedAnalog,
+            DM_DataType::DigitalEvent,
+            DM_DataType::DigitalInterval,
+            DM_DataType::Tensor};
+
+    std::vector<DM_DataType> const kPipelineAtTimeContainerTypes = {
+            DM_DataType::Points,
+            DM_DataType::Line,
+            DM_DataType::Mask,
+            DM_DataType::Analog,
+            DM_DataType::RaggedAnalog,
+            DM_DataType::DigitalEvent,
+            DM_DataType::DigitalInterval};
+
     // ========================================================================
     // Core Identity, Ownership, & Clock Commands
     // ========================================================================
@@ -418,6 +437,67 @@ namespace {
                      FuzzFieldBinding{
                              .role = FuzzFieldRole::NewTimeKey,
                              .related_field = "time_frame_mode"}}}});
+
+    // ========================================================================
+    // TransformsV2 Pipeline & Composite Meta-Commands
+    // ========================================================================
+
+    cat.registerCommand(CommandFuzzSpec{
+            .command_name = "RunTransformsV2Pipeline",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::DerivedTransformMapping,
+                            .scope_kind = ContractScopeKind::DerivedOutput,
+                            .primary_key_field = "output_key",
+                            .upstream_key_fields = {"input_key"}},
+            .field_bindings = {
+                    {"input_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::ExistingDataKey,
+                             .allowed_data_types = kPipelineFullContainerTypes}},
+                    {"output_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::TargetDataKey,
+                             .related_field = "input_key"}},
+                    {"pipeline_path",
+                     FuzzFieldBinding{.role = FuzzFieldRole::ScratchFilePath}},
+                    {"output_time_key",
+                     FuzzFieldBinding{.role = FuzzFieldRole::ExistingTimeKey}}}});
+
+    cat.registerCommand(CommandFuzzSpec{
+            .command_name = "RunTransformsV2PipelineAtTime",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::DerivedTransformMapping,
+                            .contract_if_primary_missing =
+                                    IdentityContract::DerivedTransformMapping,
+                            .contract_if_primary_exists = IdentityContract::CoalesceOrBranch,
+                            .scope_kind = ContractScopeKind::DerivedOutput,
+                            .primary_key_field = "output_key",
+                            .upstream_key_fields = {"input_key"},
+                            .coalesce_only_when_primary_mergeable = true},
+            .field_bindings = {
+                    {"input_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::ExistingDataKey,
+                             .allowed_data_types = kPipelineAtTimeContainerTypes}},
+                    {"output_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::TargetDataKey,
+                             .related_field = "input_key"}},
+                    {"time", FuzzFieldBinding{.role = FuzzFieldRole::FrameIndex}},
+                    {"pipeline_path",
+                     FuzzFieldBinding{.role = FuzzFieldRole::ScratchFilePath}}}});
+
+    cat.registerCommand(CommandFuzzSpec{
+            .command_name = "ForEachKey",
+            .contract_spec =
+                    CommandContractSpec{
+                            .kind = CommandContractKind::CompositeMetaCommand,
+                            .contract = IdentityContract::IdentityInvariant,
+                            .scope_kind = ContractScopeKind::ReadOnly},
+            .field_bindings = {
+                    {"variable", FuzzFieldBinding{.role = FuzzFieldRole::PlainValue}}}});
 
     // ========================================================================
     // DataSynthesizer Generator Field Bindings (DataManager-coupled generators)

@@ -970,17 +970,18 @@ void verifyBucket2PureMint(
         return;
     }
     ContainerIdentitySnapshot const & c_after = it_a->second;
-    if (!c_after.is_owning) {
-        addViolation(
-                report,
-                "PureMint target container '" + target_key + "' must be an owning DataObject");
-    }
 
     auditBystanderContainersUnchanged(before, after, target_key, {}, report);
 
     std::vector<EntityId> minted_ids;
     auto const it_b = before.containers_by_key.find(target_key);
     if (it_b != before.containers_by_key.end()) {
+        if (!c_after.is_owning) {
+            addViolation(
+                    report,
+                    "PureMint mutating existing container '" + target_key +
+                            "' requires an owning DataObject");
+        }
         ContainerIdentitySnapshot const & c_before = it_b->second;
         verifyContainerMetadataPreserved(target_key, c_before, c_after, report);
 
@@ -998,7 +999,9 @@ void verifyBucket2PureMint(
                 << " pre-existing EntityId(s) (first=" << delta.lost_ids.front().id << ")";
             addViolation(report, oss.str());
         }
-        minted_ids = delta.gained_ids;
+        if (c_after.is_owning) {
+            minted_ids = delta.gained_ids;
+        }
 
         if (c_after.is_owning && isDiscreteEntityBearingType(c_after.data_type) &&
             c_after.element_count >= c_before.element_count) {
@@ -1012,7 +1015,9 @@ void verifyBucket2PureMint(
             }
         }
     } else {
-        minted_ids = c_after.sorted_unique_ids;
+        if (c_after.is_owning) {
+            minted_ids = c_after.sorted_unique_ids;
+        }
         RegistrySlotSnapshot const * prev_c_slot = before.findRegistrySlot(c_after.container_id);
         bool const was_live_unnamed_preview =
                 prev_c_slot != nullptr &&
@@ -1140,7 +1145,9 @@ void verifyBucket3MonotonicTombstone(
                     "MonotonicTombstone unexpectedly removed entire container '" + target_key +
                             "' (allow_primary_container_removal == false)");
         }
-        removed_ids = c_before.sorted_unique_ids;
+        if (c_before.is_owning) {
+            removed_ids = c_before.sorted_unique_ids;
+        }
         insertSortedUnique(removed_ids, c_before.container_id);
     } else {
         ContainerIdentitySnapshot const & c_after = it_a->second;
@@ -1430,7 +1437,9 @@ void verifyBucket6DerivedTransformMapping(
     std::vector<EntityId> replaced_lost_ids;
     auto const it_out_b = before.containers_by_key.find(output_key);
     if (it_out_b == before.containers_by_key.end()) {
-        minted_ids = it_out_a->second.sorted_unique_ids;
+        if (it_out_a->second.is_owning) {
+            minted_ids = it_out_a->second.sorted_unique_ids;
+        }
         RegistrySlotSnapshot const * prev_c_slot = before.findRegistrySlot(it_out_a->second.container_id);
         bool const was_live_unnamed_preview =
                 prev_c_slot != nullptr &&
@@ -1448,9 +1457,12 @@ void verifyBucket6DerivedTransformMapping(
         }
     } else {
         // Mode 3 wholesale overwrite of existing output_key
-        ContainerSnapshotDelta const & delta = diff.container_deltas.at(output_key);
-        minted_ids = delta.gained_ids;
-        replaced_lost_ids = delta.lost_ids;
+        if (it_out_a->second.is_owning) {
+            minted_ids = it_out_a->second.sorted_unique_ids;
+        }
+        if (it_out_b->second.is_owning) {
+            replaced_lost_ids = it_out_b->second.sorted_unique_ids;
+        }
         if (it_out_a->second.container_id != it_out_b->second.container_id) {
             RegistrySlotSnapshot const * prev_c_slot =
                     before.findRegistrySlot(it_out_a->second.container_id);
@@ -1470,6 +1482,14 @@ void verifyBucket6DerivedTransformMapping(
                 std::ostringstream oss;
                 oss << "DerivedTransformMapping overwriting '" << output_key
                     << "' failed to tombstone replaced EntityId " << lost_id.id;
+                addViolation(report, oss.str());
+            }
+        }
+        for (EntityId const tomb_id: diff.newly_tombstoned_in_registry) {
+            if (!std::ranges::binary_search(replaced_lost_ids, tomb_id)) {
+                std::ostringstream oss;
+                oss << "DerivedTransformMapping overwriting '" << output_key
+                    << "' unexpectedly tombstoned borrowed/bystander EntityId " << tomb_id.id;
                 addViolation(report, oss.str());
             }
         }

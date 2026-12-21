@@ -93,6 +93,11 @@ struct CommandContractSpec {
 
     /// Optional companion `TimeFrame` lifecycle mode field (`"create_new"`, `"use_existing"`, `"overwrite"`).
     std::string companion_time_mode_field{};
+
+    /// When true (`RunTransformsV2PipelineAtTime`), `contract_if_primary_exists = CoalesceOrBranch`
+    /// applies only when the existing primary container is a mergeable ragged spatial type
+    /// (`Points`, `Line`, `Mask`); non-mergeable existing types take Mode 3 `DerivedTransformMapping`.
+    bool coalesce_only_when_primary_mergeable = false;
 };
 
 /**

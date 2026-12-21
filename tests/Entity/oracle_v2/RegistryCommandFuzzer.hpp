@@ -98,6 +98,14 @@ struct CommandFuzzReport {
         CommandFuzzCatalog const & catalog = defaultCommandFuzzCatalog());
 
 /**
+ * @brief Return the sorted names of any commands registered in @p registry that do NOT have
+ *        an entry in @p catalog (empty when 100% of registered commands are enrolled).
+ */
+[[nodiscard]] std::vector<std::string> findUnenrolledRegistryCommands(
+        commands::CommandRegistry const & registry = commands::CommandRegistry::instance(),
+        CommandFuzzCatalog const & catalog = defaultCommandFuzzCatalog());
+
+/**
  * @brief Validate that every enrolled command's `CommandFuzzSpec` (`contract_spec` and
  *        `field_bindings`) matches field names present in its live `ParameterSchema`.
  *

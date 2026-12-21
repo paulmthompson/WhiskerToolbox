@@ -27,15 +27,17 @@
 
 namespace {
 
-/// @brief Assign target identity to transient pipeline output before merge.
-/// @pre @p src_ptr is non-null and not registered in DataManager
-/// @post Source entries have registry-backed EntityIds for @p target_key
+/// @brief Mint target-container-owned EntityIds onto transient pipeline output before merge
+///        without re-registering or overwriting the target container's ContainerOrigin metadata.
+/// @pre @p src_ptr and @p dst_ptr are non-null and @p src_ptr is not hosted in DataManager
+/// @post Source entries carry registry-backed EntityIds owned by `dst_ptr->containerId()`
 template<typename DataT>
 void assignTargetIdentityToTransientSource(std::shared_ptr<DataT> const & src_ptr,
-                                           std::string const & target_key,
+                                           std::shared_ptr<DataT> const & dst_ptr,
                                            DataManager & dm) {
-    src_ptr->setIdentityContext(target_key, dm.getEntityRegistry());
+    src_ptr->bindContainerIdentity(dm.getEntityRegistryShared(), dst_ptr->containerId());
     src_ptr->rebuildAllEntityIds();
+    src_ptr->setIdentityContext("", nullptr);
 }
 
 
@@ -105,7 +107,7 @@ mergeOverwriteDataImpl(DataManager & dm,
                                     target_time_key.str());
                         }
                     } else {
-                        assignTargetIdentityToTransientSource(src_ptr, target_key, dm);
+                        assignTargetIdentityToTransientSource(src_ptr, dst_ptr, dm);
                     }
 
                     auto const merged =

@@ -15,6 +15,7 @@
 #include <numeric>
 #include <regex>
 #include <sstream>
+#include <utility>
 
 namespace {
 
@@ -37,7 +38,7 @@ void assignIdentityTimeFrameForStoredEvents(DigitalEventSeries & series) {
     }
 
     std::vector<int> times(static_cast<std::size_t>(max_index) + 1);
-    std::iota(times.begin(), times.end(), 0);
+    std::ranges::iota(times, 0);
     series.setTimeFrame(std::make_shared<TimeFrame>(times));
 }
 
@@ -109,7 +110,7 @@ std::vector<std::shared_ptr<DigitalEventSeries>> load(std::string const & filepa
         int const required_columns = std::max(format.event_column.value,
                                               has_identifier_column ? format.identifier_column : -1) +
                                      1;
-        if (static_cast<int>(tokens.size()) < required_columns) {
+        if (std::cmp_less(tokens.size(), required_columns)) {
             std::cerr << "Warning: Line has insufficient columns (expected at least "
                       << required_columns << ", got " << tokens.size() << "): " << line << std::endl;
             continue;
@@ -232,7 +233,7 @@ std::vector<CSVEventMultiFileLoadEntry> load(std::string const & parent_dir,
         return result;
     }
 
-    std::sort(matched_files.begin(), matched_files.end());
+    std::ranges::sort(matched_files);
 
     CSVEventLoadFormat single_fmt;
     single_fmt.delimiter = format.delimiter;
@@ -273,6 +274,11 @@ bool save(std::string const & filepath,
           DigitalEventSeries const * event_data,
           CSVEventSaveFormat const & format) {
     assert(event_data && "save: event_data must not be null");
+    if (event_data->storesRelativeTimes()) {
+        std::cerr << "Error: CSV DigitalEventSeries saver requires absolute TimeFrameIndex events"
+                  << std::endl;
+        return false;
+    }
 
     std::filesystem::path const target_path(filepath);
 

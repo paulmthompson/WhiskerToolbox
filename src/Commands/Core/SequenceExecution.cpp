@@ -9,6 +9,7 @@
 #include "CommandFactory.hpp"
 #include "CommandRecorder.hpp"
 #include "ICommand.hpp"
+#include "ICommandObserver.hpp"
 #include "VariableSubstitution.hpp"
 
 #include "DataManager/Commands/MutationGuard.hpp"
@@ -183,12 +184,26 @@ SequenceResult executeSequence(
             continue;
         }
 
+        CommandDispatchInfo const dispatch_info{
+                .command_name = resolved_name,
+                .effective_params_json = resolved_json,
+                .sequence_index = static_cast<std::size_t>(i),
+                .nesting_depth = ctx.nesting_depth};
+        if (ctx.observer != nullptr) {
+            ctx.observer->beforeExecute(dispatch_info, ctx);
+        }
+
         // Execute the command inside a CommandGuard scope
         CommandResult cmd_result;
         {
             [[maybe_unused]] CommandGuard const guard;
             cmd_result = cmd->execute(ctx);
         }
+
+        if (ctx.observer != nullptr) {
+            ctx.observer->afterExecute(dispatch_info, *cmd, cmd_result, ctx);
+        }
+
         if (!cmd_result.success) {
             seq_result.result = CommandResult::error(
                     "Command '" + resolved_name + "' failed (index " +
@@ -201,8 +216,8 @@ SequenceResult executeSequence(
             }
         }
 
-        // Record the resolved descriptor on success
-        if (cmd_result.success && effective_recorder != nullptr) {
+        // Record the resolved descriptor on top-level success
+        if (cmd_result.success && effective_recorder != nullptr && ctx.nesting_depth == 0U) {
             CommandDescriptor resolved_desc;
             resolved_desc.command_name = resolved_name;
             resolved_desc.description = desc.description;
@@ -236,7 +251,7 @@ SequenceResult executeSequence(
 }
 
 CommandResult executeSingleCommand(
-        std::string const & command_name,
+        std::string const & command_name,// NOLINT(bugprone-easily-swappable-parameters)
         std::string const & params_json,
         CommandContext const & ctx) {
 
@@ -255,6 +270,35 @@ CommandResult executeSingleCommand(
 
     auto seq_result = executeSequence(seq, ctx);
     return seq_result.result;
+}
+
+CommandResult undoCommand(
+        ICommand & command,
+        CommandContext const & ctx,
+        std::size_t const sequence_index) {
+    std::string const cmd_name = command.commandName();
+    std::string const params_json = command.toJson();
+    CommandDispatchInfo const dispatch_info{
+            .command_name = cmd_name,
+            .effective_params_json = params_json,
+            .sequence_index = sequence_index,
+            .nesting_depth = ctx.nesting_depth};
+
+    if (ctx.observer != nullptr) {
+        ctx.observer->beforeUndo(dispatch_info, command, ctx);
+    }
+
+    CommandResult undo_result;
+    {
+        [[maybe_unused]] CommandGuard const guard;
+        undo_result = command.undo(ctx);
+    }
+
+    if (ctx.observer != nullptr) {
+        ctx.observer->afterUndo(dispatch_info, command, undo_result, ctx);
+    }
+
+    return undo_result;
 }
 
 CommandSequenceDescriptor resolveSequenceRelativePaths(

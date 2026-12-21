@@ -113,7 +113,7 @@
 
 ---
 
-## 4. Completed `ShadowOracle` v2 (`Phases S1–S2` + `Steps S3a–S3c`) & Decoupled `ParameterSchema` / `Diagnostics` Diary
+## 4. Completed `ShadowOracle` v2 (`Phases S1–S3`) & Decoupled `ParameterSchema` / `Diagnostics` Diary
 
 *(Motivation: Replaced the 1,370-line operational `ShadowOracle` v1 model—whose duplicate shadow math scaled $O(N_{\text{methods}})$—with a zero-shadow-state pre/post snapshot + 7-bucket algebraic contract architecture that scales in $O(1)$ harness code.)*
 
@@ -136,3 +136,7 @@
 - **Post-S3c Decoupling Refactor — Evicting Test/Consumer Enums From `Tier 0` `ParameterSchema` & `Tier 2` `Commands` (`✅ Complete`):**
   - *Decision & Rejected Alternative:* Adding `SchemaFieldSemantic` (`ScratchFilePath`, `GeneratorName`, `EntityGroupId`), relational fuzzer strings, and `is_physical_constant` onto Tier-0 `ParameterFieldDescriptor`—and `CommandContractSpec` onto Tier-2 `CommandInfo`—inverted the `Tier 3 -> 2 -> 1 -> 0` dependency DAG and forced full-repo rebuilds on test-fuzzer edits (codified as Mandatory Architectural Stop-Rules #1–#3 in `AGENTS.md`).
   - *Resolution:* Evicted `IdentityContract` and `CommandFuzzCatalog` (`CommandContractSpec` + `FuzzFieldBindingMap`) strictly into `tests/Entity/oracle_v2/`, removed `DataTypeEnum` from `ParameterSchema`, added a 35-line open type-indexed `FieldAnnotations` bag to `ParameterFieldDescriptor` + self-describing intrinsic quantities (`SampleRateHz`, `PositiveDouble`, `PositiveFloat`, `ChannelIndex`, `RandomSeed`) in `FieldTypes.hpp`, and added `TransformSensitivityRegistry` coupled multi-parameter overrides (`0 < low_cut < high_cut < Nyquist`) in `Diagnostics::ParameterPerturbation`.
+- **Step S3d — `ICommandObserver` Dispatch Seam, Unified `executeSequence` Routing, `ForEachKey` / `RunTransformsV2Pipeline*`, & 100% Completeness Gate (`21 / 21`) (`✅ Complete`):**
+  - Landed Tier-2 `ICommandObserver`, `CommandDispatchInfo` (`nesting_depth`), and `CommandObserverHub` (`src/Commands/Core/ICommandObserver.hpp/.cpp`), `undoCommand()` (`SequenceExecution.hpp/.cpp`), top-level-only `CommandRecorder` auto-recording (`nesting_depth == 0`), and `ForEachKey` delegation through `executeSequence()` / `undoCommand()` at `nesting_depth + 1` (tightening `ForEachKey::isUndoable()` to require non-empty all-undoable sub-commands).
+  - Built `ScratchPipelineSynthesizer` (`1–3` step `TransformsV2` pipeline JSON synthesis via `TypeChainResolver` + `ElementRegistry`), `CommandContractGuard` (`final : public commands::ICommandObserver`), unified `RegistryCommandFuzzer` onto `executeSequence()` / `undoCommand()`, and activated the **100% `CommandRegistry` Completeness Gate (`21 / 21` commands, `9 / 21` undoable)** across 1,000 ASan seeds (`6.02 s`, `0` `/tmp` leaks).
+  - Caught and fixed two production bugs: (1) `DataManagerMerge::assignTargetIdentityToTransientSource` overwriting `ContainerOrigin` on `target_key` during `RunTransformsV2PipelineAtTime` merges, and (2) an infinite-recursion stack overflow in `DigitalEventSeries::createView()` on relative-time `RelativeOwningDigitalEventStorage` outputs (`NormalizeDigitalEventSeriesRelative`) alongside non-throwing relative-time guards in `createTemporalSubset()`, `getEntityIdsInRange()`, and CSV event saving.

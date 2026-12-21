@@ -226,18 +226,16 @@ struct ForEachKeyParams {
 
 For each item in `items`:
 
-1. Builds a substitution map: `{variable → item}`
-2. For each sub-command descriptor:
-   - Serializes the descriptor parameters to JSON
-   - Applies `substituteVariables()` to resolve `${variable}` references
-   - Deserializes back and creates the command via `createCommand()`
-   - Executes the command
+1. Clones `CommandContext` with `runtime_variables[variable] = item` and `nesting_depth = ctx.nesting_depth + 1`
+2. Delegates `_params.commands` directly to `executeSequence(sub_seq, inner_ctx, /*stop_on_error=*/true)`:
+   - Resolves `${variable}` alongside outer `runtime_variables` (such as `${mark_frame}` and `${current_frame}`)
+   - Notifies `ctx.observer` (`beforeExecute` / `afterExecute`) for each leaf sub-command at `nesting_depth + 1` while keeping `CommandRecorder` auto-recording scoped strictly to top-level (`nesting_depth == 0`)
+   - Collects instantiated leaf commands into `_executed_commands`
 3. Stops on first error (if any sub-command fails)
 
 ### Undo
 
-`isUndoable()` returns `true` if any executed sub-command is undoable. Undo iterates the
-stored sub-commands in **reverse order**, calling `undo()` on each undoable command.
+`isUndoable()` returns `true` when `_executed_commands` is non-empty and all executed sub-commands support undo. `undo()` iterates `_executed_commands` in **reverse order**, dispatching each command through `undoCommand(*cmd, inner_ctx, undo_index++)` at `ctx.nesting_depth + 1`.
 
 ### Example
 

@@ -13,8 +13,9 @@ applying substitution and executing each command in order.
 **Source files:**
 
 - `src/Commands/Core/VariableSubstitution.hpp` / `.cpp` — `${variable}` string substitution
-- `src/Commands/Core/SequenceExecution.hpp` / `.cpp` — `executeSequence()` and `SequenceResult`
-- `src/Commands/Core/VariableSubstitution.test.cpp` — Tests for both features
+- `src/Commands/Core/SequenceExecution.hpp` / `.cpp` — `executeSequence()`, `executeSingleCommand()`, `undoCommand()`, and `SequenceResult`
+- `src/Commands/Core/ICommandObserver.hpp` / `.cpp` — Pre/post execute and undo lifecycle observer interface and `CommandObserverHub`
+- `src/Commands/Core/VariableSubstitution.test.cpp` — Tests for substitution and sequence execution
 
 All code lives in the `commands` namespace with no Qt dependency.
 
@@ -78,8 +79,20 @@ Execution steps for each command descriptor:
 4. Deserialize substituted JSON back to `rfl::Generic`
 5. Apply same two-pass substitution to the command name
 6. Call `createCommand()` to instantiate the concrete command
-7. Call `command->execute(ctx)`
-8. Collect the executed command for undo support
+7. Notify `ctx.observer->beforeExecute(dispatch_info, ctx)` (when `ctx.observer != nullptr`), enter `CommandGuard`, call `command->execute(ctx)`, and notify `ctx.observer->afterExecute(dispatch_info, *command, cmd_result, ctx)`
+8. Auto-record successful top-level commands (`ctx.nesting_depth == 0`) when a `CommandRecorder` is provided
+9. Collect the executed command in `SequenceResult::executed_commands` for undo support
+
+### undoCommand()
+
+```cpp
+CommandResult undoCommand(
+    ICommand & command,
+    CommandContext const & ctx,
+    std::size_t sequence_index = 0);
+```
+
+Executes `command.undo(ctx)` inside a `CommandGuard` scope while notifying `ctx.observer->beforeUndo(...)` and `ctx.observer->afterUndo(...)` with `CommandDispatchInfo` at `ctx.nesting_depth`. Composite commands such as `ForEachKey::undo()` delegate reverse sub-command undo through `undoCommand()` at `ctx.nesting_depth + 1`.
 
 ### Error Handling
 

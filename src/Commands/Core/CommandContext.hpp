@@ -6,6 +6,7 @@
 #ifndef COMMAND_CONTEXT_HPP
 #define COMMAND_CONTEXT_HPP
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -17,6 +18,7 @@ class TimeController;
 namespace commands {
 
 class CommandRecorder;
+class ICommandObserver;
 
 /**
  * @brief Runtime context provided to every command at execution time.
@@ -59,6 +61,16 @@ struct CommandContext {
      * Used by executeSequence() as a fallback when no explicit recorder is passed.
      */
     CommandRecorder * recorder = nullptr;
+
+    /**
+     * @brief Optional non-owning lifecycle observer notified around command execution and undo.
+     */
+    ICommandObserver * observer = nullptr;
+
+    /**
+     * @brief Active sequence nesting depth (0 for top-level sequences; incremented by composite commands).
+     */
+    std::uint32_t nesting_depth = 0;
 };
 
 }// namespace commands

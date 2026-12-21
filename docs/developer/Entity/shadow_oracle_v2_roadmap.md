@@ -1,7 +1,7 @@
-# `ShadowOracle` v2 — Active Roadmap (`Step S3d` & `Phases S4–S5`)
+# `ShadowOracle` v2 — Active Roadmap (`Phases S4–S5`)
 
-> **Status:** Phases `S1` & `S2` (`Steps S1.1–S1.3, S2.1–S2.2`) and Phase `S3` **`Steps S3a–S3c`** (`Cohorts 1–3`: `18 / 21` commands, `8 / 18` undoable + `CommandFuzzCatalog` sidecar + `SchemaParamSynthesizer` + `ScratchArtifactPool`) are **complete** and archived in [entity_lineage_v2_completed.md](entity_lineage_v2_completed.md).  
-> **Active Next Step (`🟢 Wave 1 Ready Today`):** **Phase S3 `Step S3d` (`21 / 21` = 100% completeness gate + `ICommandObserver` dispatch seam & unified `S3a–S3d` `executeSequence` routing)** — runs **in parallel** with [Entity Track B `Phase 4` & `Steps 6.1a/6.2a`](entity_lineage_v2_roadmap.md#phase-4-compact-soa-lineage-shortcuts--temporal-couplingstencil-primitives--wave-1--ready-immediately-in-parallel) and [Diagnostics `Phase D1`](../architecture/uncertainty_and_diagnostics_roadmap.md#phase-d1-wave-1---ready-immediately-in-parallel-interrogation-contracts-4-trap-scenarios-headless-tensordata-summaries-closed-form-single-table-audits--early-export-part-1).  
+> **Status:** Phases `S1`, `S2`, & **`S3` (`Steps S1.1–S1.3, S2.1–S2.2, S3a–S3d`: `21 / 21` = 100% `CommandRegistry` completeness gate + `ICommandObserver` / `CommandContractGuard` `executeSequence` routing)** are **complete** and archived in [entity_lineage_v2_completed.md](entity_lineage_v2_completed.md).  
+> **Active Next Step (`⏳ Wave 2 — Unlocks After Entity Steps 5.1–5.2`):** **Phase S4 (`TransformsV2` Auto-Fuzzer & Metamorphic Counterfactual Lineage Oracle `Laws M1 & M2`)**, while Wave 1 tracks ([Entity Track B `Phase 4` & `Steps 6.1a/6.2a`](entity_lineage_v2_roadmap.md#phase-4-compact-soa-lineage-shortcuts--temporal-couplingstencil-primitives--wave-1--ready-immediately-in-parallel), [Diagnostics `Phase D1`](../architecture/uncertainty_and_diagnostics_roadmap.md#phase-d1-wave-1---ready-immediately-in-parallel-interrogation-contracts-4-trap-scenarios-headless-tensordata-summaries-closed-form-single-table-audits--early-export-part-1), and [Command Observer `Phases C1–C4`](../Commands/command_observer_roadmap.md)) are **ready immediately**.  
 > **Related Docs:** [Entity Invariant Checker & `ShadowOracle` Reference (`../DataManager/Entity/EntityInvariantChecker.qmd`)](../DataManager/Entity/EntityInvariantChecker.qmd) · [Command Observer & Dispatch Decoupling Roadmap (`../Commands/command_observer_roadmap.md`)](../Commands/command_observer_roadmap.md) · [Entity & Lineage System v2 Roadmap](entity_lineage_v2_roadmap.md) · [Diagnostics & Uncertainty Roadmap (`../architecture/uncertainty_and_diagnostics_roadmap.md`)](../architecture/uncertainty_and_diagnostics_roadmap.md) · [Completed Diary (`entity_lineage_v2_completed.md`)](entity_lineage_v2_completed.md)
 
 ---
@@ -28,7 +28,7 @@
 
 ---
 
-## 2. Completed Phases Summary (`Phases S1–S2` & `Steps S3a–S3c` — Archived)
+## 2. Completed Phases Summary (`Phases S1–S3` — Archived)
 
 Detailed verification receipts and architectural rationale are archived in [entity_lineage_v2_completed.md](entity_lineage_v2_completed.md):
 
@@ -37,183 +37,11 @@ Detailed verification receipts and architectural rationale are archived in [enti
 - [x] **Step S3a (Cohort 1 `6 / 21` Identity Commands + `SchemaParamSynthesizer` + `Diagnostics` Sampling)** — `RenameData`, `RenameTimeFrame`, `SetTimeFrame`, `DeleteData`, `MoveByEntityIds`, `DeleteByEntityIds` (`6 / 6` undoable).
 - [x] **Step S3b (Cohort 2 `15 / 21` Frame-Range, Interval, Clock Upsample, & Navigation Commands)** — `${current_frame}` / `${mark_frame}` substitution, `TimeController`, and 6 production storage/command bug fixes (`7 / 15` undoable).
 - [x] **Step S3c + Post-S3c Decoupling (Cohort 3 `18 / 21` Generator & Persistence Round-Trips + `CommandFuzzCatalog` Sidecar)** — RAII `/tmp` `ScratchArtifactPool` (`0` leaks), 20-generator `SynthesizeData` synthesis, `ContainerEntity`-addressed `LoadData::undo()` (`8 / 18` undoable), and eviction of all fuzzer/contract enums out of `src/` into `tests/Entity/oracle_v2/CommandFuzzCatalog.hpp`.
+- [x] **Step S3d (`ICommandObserver` Dispatch Seam, Unified `executeSequence` Routing, `ForEachKey` / `RunTransformsV2Pipeline*`, & `21 / 21` = 100% Completeness Gate)** — Landed Tier-2 `ICommandObserver` / `CommandObserverHub` / `undoCommand()`, `ForEachKey` nested `executeSequence()` delegation (`nesting_depth + 1`), `ScratchPipelineSynthesizer`, and `CommandContractGuard`, catching and fixing `DataManagerMerge` `ContainerOrigin` clobbering and `DigitalEventSeries::createView` relative-time infinite recursion (`1,000` ASan seeds in `6.02 s`).
 
 ---
 
-## 3. Active Implementation Plan (`Step S3d` & `Phases S4–S5`)
-
-### Phase S3 (`Step S3d`): `ICommandObserver` Dispatch Seam, Unified `S3a–S3d` `executeSequence` Routing, `ForEachKey` / `RunTransformsV2Pipeline*` Enrollment, & 100% Completeness Gate (`🟢 Wave 1 — Ready Now`)
-
-> **Production Follow-Up Outside `ShadowOracle`:** The `ICommandObserver` / `CommandObserverHub` seam landed here in `Step S3d` also serves as the dependency-injection foundation for production command consumers (`CommandRecorder`, reactive `CommandLogWidget`, `KeymapCommandBridge`, `TriageSession`, `WorkspaceManager`, and `ActionJournal`). Those non-oracle refactors are tracked separately in [Command Observer & Dispatch Decoupling Roadmap (`../Commands/command_observer_roadmap.md`)](../Commands/command_observer_roadmap.md).
-
-#### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
-* **Owning Modules & Tiers:**
-  * **`Commands` (`Tier 2` — `src/Commands/Core/` & `src/Commands/ForEachKey.cpp`):** Owns a generic, zero-mutation `ICommandObserver` lifecycle interface (`beforeExecute`, `afterExecute`, `beforeUndo`, `afterUndo` carrying `CommandDispatchInfo` with `nesting_depth`), a composite `CommandObserverHub` fan-out adapter, `undoCommand(ICommand &, CommandContext const &)`, and `ForEachKey` delegation through `executeSequence()` / `undoCommand()` at `nesting_depth + 1` (eliminating `ForEachKey.cpp`'s direct `cmd->execute()` + `rfl::Generic` round-trip bypass).
-  * **`test_entity_state_machine` (`Test` — `tests/Entity/oracle_v2/`):** Owns `CommandFuzzCatalog` (`21 / 21` = `100%` `CommandRegistry` completeness gate), `ScratchPipelineSynthesizer` (building 1–3 step `TransformsV2` pipeline JSON files in `ScratchArtifactPool`), and `CommandContractGuard` (`final : public commands::ICommandObserver`). Refactors `RegistryCommandFuzzer` (`Steps S3a–S3d`) and `RegistryCommandFuzzer.test.cpp` to dispatch all forward and `undo()` steps through `executeSequence()` / `undoCommand()` with `ctx.observer = &contract_guard` instead of bypassing `SequenceExecution` via hand-rolled `cmd->execute()` loops.
-* **Non-Goals / Forbidden Knowledge:**
-  * `Commands` (`Tier 2`), `TransformsV2` (`Tier 2`), `Entity` (`Tier 1`), and `ParameterSchema` (`Tier 0`) must **never** include or name `IdentityContract`, `IdentitySnapshot`, `TombstoneLedger`, or `CommandFuzzCatalog` (Mandatory Stop-Rule #1: Test / Production Firewall).
-  * Existing production `CommandRecorder`, `CommandLogWidget`, `KeymapCommandBridge`, and GUI widget signatures remain backward-compatible during `Step S3d` and migrate separately per [command_observer_roadmap.md](../Commands/command_observer_roadmap.md).
-
-#### 2. Layering & Build-Graph Delta Table (LLVM)
-
-| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
-| :--- | :---: | :--- | :--- | :--- |
-| `Commands` | `Tier 2` | `Core/ICommandObserver.hpp` (`CommandDispatchInfo`, `ICommandObserver`, `CommandObserverHub`, `0` `<rfl/...>` includes); `ICommandObserver * observer = nullptr` & `std::uint32_t nesting_depth = 0` on `CommandContext.hpp`; `undoCommand(...)` on `SequenceExecution.hpp` | `None` | `Commands` + command callers (`0` Tier 0/1 impact) |
-| `test_entity_state_machine` | `Test` | `oracle_v2/ScratchPipelineSynthesizer.hpp`, `oracle_v2/CommandContractGuard.hpp`; 3 remaining entries in `oracle_v2/CommandFuzzCatalog.cpp`; unified `executeSequence` / `undoCommand` dispatch in `oracle_v2/RegistryCommandFuzzer.cpp` & `.test.cpp` | `+ --whole-archive TransformsV2` + `register_transformsv2_commands` | Single leaf test binary |
-
-* **DAG & Memory Check:** `Commands` stays `Tier 2`; `0` `tests/` vocabulary enters `src/`; `0 B` added to any `DataObject` or `EntitySlot`; `0` heap allocations on the dispatch hot path when `ctx.observer == nullptr`.
-
-#### 3. Literal C++ Header Sketches Grouped by Exact File Path (Google)
-
-```cpp
-// NEW: src/Commands/Core/ICommandObserver.hpp
-// Generic pre/post execute & undo lifecycle observer; production Commands knows nothing about ShadowOracle.
-namespace commands {
-struct CommandContext;
-struct CommandResult;
-class ICommand;
-
-struct CommandDispatchInfo {
-    std::string_view command_name;          ///< Post-substitution command name
-    std::string_view effective_params_json; ///< Post-substitution JSON passed to factory / command
-    std::size_t sequence_index = 0;         ///< 0-based index within current sequence
-    std::uint32_t nesting_depth = 0;        ///< 0 = top-level; >0 = nested sub-sequence (e.g. ForEachKey)
-};
-
-class ICommandObserver {
-public:
-    virtual ~ICommandObserver() = default;
-
-    virtual void beforeExecute(
-            CommandDispatchInfo const & /*info*/,
-            CommandContext const & /*ctx*/) {}
-
-    virtual void afterExecute(
-            CommandDispatchInfo const & /*info*/,
-            ICommand const & /*command*/,
-            CommandResult const & /*result*/,
-            CommandContext const & /*ctx*/) {}
-
-    virtual void beforeUndo(
-            CommandDispatchInfo const & /*info*/,
-            ICommand const & /*command*/,
-            CommandContext const & /*ctx*/) {}
-
-    virtual void afterUndo(
-            CommandDispatchInfo const & /*info*/,
-            ICommand const & /*command*/,
-            CommandResult const & /*result*/,
-            CommandContext const & /*ctx*/) {}
-};
-
-/// Composite fan-out observer allowing multiple non-owning listeners (e.g. CommandRecorder,
-/// CommandLogWidget, CommandContractGuard) to coexist on CommandContext::observer.
-class CommandObserverHub final : public ICommandObserver {
-public:
-    void addObserver(ICommandObserver * observer);
-    void removeObserver(ICommandObserver * observer) noexcept;
-    [[nodiscard]] bool empty() const noexcept;
-
-    void beforeExecute(CommandDispatchInfo const & info, CommandContext const & ctx) override;
-    void afterExecute(
-            CommandDispatchInfo const & info,
-            ICommand const & command,
-            CommandResult const & result,
-            CommandContext const & ctx) override;
-    void beforeUndo(
-            CommandDispatchInfo const & info,
-            ICommand const & command,
-            CommandContext const & ctx) override;
-    void afterUndo(
-            CommandDispatchInfo const & info,
-            ICommand const & command,
-            CommandResult const & result,
-            CommandContext const & ctx) override;
-};
-} // namespace commands
-
-// MODIFY: src/Commands/Core/CommandContext.hpp
-namespace commands {
-class ICommandObserver;
-
-struct CommandContext {
-    // ... existing data_manager, time_controller, runtime_variables, on_progress, recorder ...
-    /// Optional non-owning dispatch lifecycle observer (nullptr = zero overhead).
-    ICommandObserver * observer = nullptr;
-    /// Current sequence nesting depth (0 = top-level; incremented by composite commands like ForEachKey).
-    std::uint32_t nesting_depth = 0;
-};
-} // namespace commands
-
-// MODIFY: src/Commands/Core/SequenceExecution.hpp
-namespace commands {
-/// Execute command.undo(ctx) inside a CommandGuard scope while notifying ctx.observer
-/// (beforeUndo / afterUndo) at ctx.nesting_depth.
-CommandResult undoCommand(
-        ICommand & command,
-        CommandContext const & ctx,
-        std::size_t sequence_index = 0);
-} // namespace commands
-
-// NEW: tests/Entity/oracle_v2/ScratchPipelineSynthesizer.hpp
-namespace Neuralyzer::Entity::OracleV2 {
-/// Synthesizes 1-to-3 step type-compatible TransformsV2 pipeline JSON files in ScratchArtifactPool
-/// via TypeChainResolver + ElementRegistry/ContainerRegistry schemas for RunTransformsV2Pipeline*.
-[[nodiscard]] std::string synthesizeScratchPipelineJsonFile(
-        DM_DataType input_data_type,
-        DataManager & dm,
-        TestStochastic::ScratchArtifactPool & scratch_pool,
-        std::mt19937_64 & rng,
-        std::uint64_t & next_symbol_serial);
-} // namespace Neuralyzer::Entity::OracleV2
-
-// NEW: tests/Entity/oracle_v2/CommandContractGuard.hpp
-namespace Neuralyzer::Entity::OracleV2 {
-/// Test-owned ICommandObserver verifying pre/post IdentitySnapshot contracts, failure atomicity
-/// (!result.success ==> IdentityInvariant), Law A1 undo() transitions, and nested ForEachKey leaf steps.
-/// Attachable in 2 lines (`ctx.observer = &guard`) to RegistryCommandFuzzer or any existing command test.
-class CommandContractGuard final : public commands::ICommandObserver {
-public:
-    explicit CommandContractGuard(
-            TombstoneLedger & ledger,
-            CommandFuzzCatalog const & catalog = defaultCommandFuzzCatalog());
-
-    void beforeExecute(
-            commands::CommandDispatchInfo const & info,
-            commands::CommandContext const & ctx) override;
-    void afterExecute(
-            commands::CommandDispatchInfo const & info,
-            commands::ICommand const & command,
-            commands::CommandResult const & result,
-            commands::CommandContext const & ctx) override;
-    void beforeUndo(
-            commands::CommandDispatchInfo const & info,
-            commands::ICommand const & command,
-            commands::CommandContext const & ctx) override;
-    void afterUndo(
-            commands::CommandDispatchInfo const & info,
-            commands::ICommand const & command,
-            commands::CommandResult const & result,
-            commands::CommandContext const & ctx) override;
-
-    [[nodiscard]] bool ok() const noexcept;
-    [[nodiscard]] std::vector<std::string> const & violations() const noexcept;
-};
-} // namespace Neuralyzer::Entity::OracleV2
-```
-
-#### 4. Alternatives Considered & Exit Gate
-* **Alternatives Considered:**
-  * *Selected:* Generic `ICommandObserver` + `CommandObserverHub` + `undoCommand()` on `Commands` (`Tier 2`) paired with `ForEachKey` delegating to `executeSequence()` / `undoCommand()` (`nesting_depth + 1`) and `RegistryCommandFuzzer` (`S3a–S3d`) dispatching through `executeSequence()` / `undoCommand()`. Unifies all 4 hand-rolled snapshot-verify loops in `RegistryCommandFuzzer` onto one `CommandContractGuard`, places `SequenceExecution` itself under 1,000-seed fuzzing, makes `CommandContractGuard` attachable to any pipeline/UI test in 2 lines, and lays the exact seam needed by [command_observer_roadmap.md](../Commands/command_observer_roadmap.md).
-  * *Rejected:* (a) Leaving `S3a–S3c` calling `cmd->execute()` directly while only using a hook for `ForEachKey` (duplicates snapshot-verify logic in 4 places and leaves `SequenceExecution` unfuzzed); (b) execute-only `ICommandInterceptor` without `undo` hooks or `nesting_depth` (cannot verify `Law A1` `undo()` or distinguish top-level `ForEachKey` recording from leaf verification); (c) compiling `#ifndef NDEBUG` `IdentitySnapshot` checks inside `SequenceExecution.cpp` (violates Mandatory Stop-Rule #1).
-* **Exit Gate (`Step S3d`):**
-  1. `ForEachKey` routes inner sub-commands and reverse `undo()` through `executeSequence()` / `undoCommand()` at `ctx.nesting_depth + 1` (preserving top-level-only `CommandRecorder` behavior at `nesting_depth == 0`).
-  2. `RegistryCommandFuzzer` (`Steps S3a–S3d`) and deterministic suites in `RegistryCommandFuzzer.test.cpp` dispatch via `executeSequence()` / `undoCommand()` with `CommandContractGuard` attached on `CommandContext::observer`.
-  3. `RunTransformsV2Pipeline` (`Bucket 6: DerivedTransformMapping` across fresh `output_key`, Mode 3 `WholesaleReplacement` on existing same-type `output_key` including `output_key == input_key`, and failure atomicity on wrong-type `output_key`), `RunTransformsV2PipelineAtTime` (`DerivedTransformMapping` when missing; `Bucket 5: CoalesceOrBranch` preserving frames `t' != time` when existing), and `ForEachKey` enrolled in `CommandFuzzCatalog`.
-  4. **100% `CommandRegistry` Completeness Gate** active: every command in `CommandRegistry::instance().availableCommands()` exists in `defaultCommandFuzzCatalog()` (`21 / 21`).
-  5. 1,000-seed ASan `RegistryCommandFuzzer` + `CommandContractGuard`-instrumented `SequenceExecution` tests pass with `0` `/tmp` leaks and `0` `clang-tidy` warnings.
-
----
+## 3. Active Implementation Plan (`Phases S4–S5`)
 
 ### Phase S4: Registry-Driven `TransformsV2` Auto-Fuzzer & Metamorphic Counterfactual Lineage Oracle (`Wave 2 — Unlocks After Entity Steps 5.1–5.2`)
 
