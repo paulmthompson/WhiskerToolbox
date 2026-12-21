@@ -10,16 +10,17 @@ add_library(Entity STATIC
     ContainerIdentity.hpp
     ContainerRegistration.hpp
     EntityTypes.hpp
+    IElementCoordinateResolver.hpp
     EntityRegistry.hpp
     EntityRegistry.cpp
     EntityGroupManager.hpp
     EntityGroupManager.cpp
     
-    # Lineage subsystem (moved from DataManager in Phase 2)
+    # Lineage subsystem
     Lineage/LineageTypes.hpp
     Lineage/LineageRegistry.hpp
     Lineage/LineageRegistry.cpp
-    # Abstract resolver interface and implementation (Phase 3)
+    # Abstract lineage resolver interface and implementation
     Lineage/LineageResolver.hpp
     Lineage/LineageResolver.cpp
 )

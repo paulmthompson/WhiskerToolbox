@@ -35,6 +35,7 @@ add_subdirectory(TransformsV2)
 add_subdirectory(TensorDesign)
 add_subdirectory(GatherResult)
 add_subdirectory(PlotDataExport)
+add_subdirectory(Diagnostics)
 
 add_subdirectory(MLCore)
 

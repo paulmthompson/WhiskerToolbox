@@ -315,7 +315,7 @@ SupervisedDimReductionPipelineResult runSupervisedDimReductionPipeline(
                                     *groups, *reg, valid_row_entity_ids, label_cfg);
                         }
                         return assembleLabelsFromDataEntityGroups(
-                                *groups, *reg, valid_row_times, label_cfg);
+                                *groups, dm, valid_row_times, label_cfg);
 
                     } else if constexpr (std::is_same_v<T, LabelFromEvents>) {
                         auto event_series =

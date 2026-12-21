@@ -39,6 +39,7 @@ class DigitalEventSeries;
 class DigitalIntervalSeries;
 class EntityGroupManager;
 class EntityRegistry;
+class IPayloadProvider;
 class TimeFrame;
 struct TimeFrameIndex;
 
@@ -183,7 +184,7 @@ struct AssembledLabels {
 /**
  * @brief Assemble multi-class labels from TimeEntity groups
  *
- * Retrieves entities from each group, resolves their live `ClockScopedStorageLocation` in the
+ * Retrieves entities from each group, resolves their live `TimeEntityLocation` in the
  * registry, and builds a mapping from `TimeFrameIndex` value → class label.
  * Only entities matching the configured time_key and EntityKind::TimeEntity
  * are considered.
@@ -208,15 +209,17 @@ struct AssembledLabels {
         LabelFromTimeEntityGroups const & config);
 
 /**
- * @brief Assemble multi-class labels from data-object entity groups
+ * @brief Assemble multi-class labels from data-object entity groups projected onto `row_times`
  *
- * Similar to assembleLabelsFromTimeEntityGroups but matches entities by
- * data_key rather than time_key. Accepts discrete data-element EntityKinds
- * (LineEntity, PointEntity, EventEntity, IntervalEntity, MaskEntity) whose
- * data_key matches, ignoring TimeEntity, ContainerEntity, and TimeFrameEntity.
+ * Resolves the owning discrete container (`PointData`, `LineData`, `MaskData`, `DigitalEventSeries`,
+ * or `DigitalIntervalSeries`) for `config.data_key` once via @p provider (`IPayloadProvider`),
+ * then looks up each grouped element's authoritative `TimeFrameIndex` directly from that container
+ * (`0` per-element `EntityRegistry` mutex locks; automatically coherent with timestamp edits and
+ * `OverlayPayloadProvider` shadow worker overlays). Non-element entities (`TimeEntity`,
+ * `ContainerEntity`, `TimeFrameEntity`) and entities outside `config.data_key` are ignored.
  *
  * @param groups The entity group manager
- * @param registry The entity registry (for descriptor lookup)
+ * @param provider Payload provider (`DataManager` or `OverlayPayloadProvider`) hosting the container
  * @param row_times The time indices of each feature tensor row
  * @param config Configuration with data key and group IDs
  * @return Multi-class labels aligned with row_times
@@ -227,7 +230,7 @@ struct AssembledLabels {
  */
 [[nodiscard]] AssembledLabels assembleLabelsFromDataEntityGroups(
         EntityGroupManager const & groups,
-        EntityRegistry const & registry,
+        IPayloadProvider const & provider,
         std::span<TimeFrameIndex const> row_times,
         LabelFromDataEntityGroups const & config);
 

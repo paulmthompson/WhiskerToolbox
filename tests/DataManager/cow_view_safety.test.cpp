@@ -379,9 +379,9 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries rebuildAllEntityIds while view is ali
     REQUIRE(view->view()[0].id() == old_id_0);
 
     // Pre-allocate offset IDs in reg2 so rebuilt IDs differ from old_id_0
-    (void) reg2.ensureId("dummy", EntityKind::EventEntity, TimeFrameIndex{1}, 0);
-    (void) reg2.ensureId("dummy", EntityKind::EventEntity, TimeFrameIndex{2}, 0);
-    (void) reg2.ensureId("dummy", EntityKind::EventEntity, TimeFrameIndex{3}, 0);
+    (void) reg2.mintElementId("dummy", EntityKind::EventEntity);
+    (void) reg2.mintElementId("dummy", EntityKind::EventEntity);
+    (void) reg2.mintElementId("dummy", EntityKind::EventEntity);
 
     source->setIdentityContext("key_v2", &reg2);
     source->rebuildAllEntityIds();
@@ -607,8 +607,8 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries rebuildAllEntityIds updates owning
     auto view = DigitalIntervalSeries::createView(source, TimeFrameIndex{0}, TimeFrameIndex{500});
     REQUIRE(view->view()[0].entity_id == old_id_0);
 
-    (void) reg2.ensureId("dummy", EntityKind::IntervalEntity, TimeFrameIndex{1}, 2);
-    (void) reg2.ensureId("dummy", EntityKind::IntervalEntity, TimeFrameIndex{3}, 4);
+    (void) reg2.mintElementId("dummy", EntityKind::IntervalEntity);
+    (void) reg2.mintElementId("dummy", EntityKind::IntervalEntity);
     source->setIdentityContext("iv_key_2", &reg2);
     source->rebuildAllEntityIds();
 
@@ -1701,7 +1701,7 @@ TEST_CASE("CoW Phase 5: GatherResult with view-backed alignment subset survives 
     }
 }
 
-TEST_CASE("CoW Phase 5: EntityRegistry rebindDataKey and markDeleted integrate with DigitalEventSeries",
+TEST_CASE("CoW Phase 5: EntityRegistry rebindOwners and markDeleted integrate with DigitalEventSeries",
           "[cow][phase5][EntityRegistry]") {
     auto tf = makeIdentityTimeFrame(20000);
     EntityRegistry registry;
@@ -1729,27 +1729,26 @@ TEST_CASE("CoW Phase 5: EntityRegistry rebindDataKey and markDeleted integrate w
     // Move id_2000 from spikes_all to spikes_cluster_b
     REQUIRE(source->moveByEntityIds(*cluster_b, {id_2000}, NotifyObservers::No) == 1);
     CHECK(registry.isAlive(id_2000));
-    auto const moved_loc = registry.findLiveStorageLocation(id_2000);
-    REQUIRE(moved_loc.has_value());
-    if (moved_loc.has_value()) {
-        CHECK(moved_loc->owner_key_id == registry.findInternedKeyId("spikes_cluster_b"));
-        // Re-ensuring on new key returns same id; old key gets a fresh id
-        CHECK(registry.ensureId("spikes_cluster_b", EntityKind::EventEntity, TimeFrameIndex{2000},
-                                moved_loc->local_index) == id_2000);
-        CHECK(registry.ensureId("spikes_all", EntityKind::EventEntity, TimeFrameIndex{2000},
-                                moved_loc->local_index) != id_2000);
+    auto const moved_own = registry.findLiveOwnership(id_2000);
+    REQUIRE(moved_own.has_value());
+    if (moved_own.has_value()) {
+        CHECK(moved_own->owner_container_id == cluster_b->containerId());
+        CHECK(moved_own->owner_key_id == registry.findInternedKeyId("spikes_cluster_b"));
     }
+    CHECK_FALSE(source->findTimeByEntityId(id_2000).has_value());
+    CHECK(cluster_b->findTimeByEntityId(id_2000) == TimeFrameIndex{2000});
 
     // Delete id_1000 from spikes_all -> tombstoned, zero-alloc historical record preserved, no resurrection
     REQUIRE(source->deleteByEntityIds({id_1000}, NotifyObservers::No) == 1);
     CHECK_FALSE(registry.isAlive(id_1000));
-    CHECK_FALSE(registry.findLiveStorageLocation(id_1000).has_value());
+    CHECK_FALSE(registry.findLiveOwnership(id_1000).has_value());
+    CHECK_FALSE(source->findTimeByEntityId(id_1000).has_value());
     auto const deleted_hist = registry.getHistorical(id_1000);
     REQUIRE(deleted_hist.has_value());
     if (deleted_hist.has_value()) {
         CHECK_FALSE(deleted_hist->is_alive);
         CHECK(deleted_hist->current_owner_key_id == registry.findInternedKeyId("spikes_all"));
-        CHECK(deleted_hist->storage_frame_index == TimeFrameIndex{1000});
+        CHECK_FALSE(deleted_hist->time_entity_frame.has_value());
     }
 
     // Adding a new event at t=1000 allocates a fresh EntityId rather than resurrecting id_1000

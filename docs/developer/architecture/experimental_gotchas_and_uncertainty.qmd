@@ -1,0 +1,739 @@
+---
+title: "Experimental Gotchas & Design-Matrix Diagnostics"
+description: "Catalog of measurement-error and feature-design pathologies in neural data analysis—especially those immune to cross-validation—and architectural systems in Neuralyzer to detect or prevent them"
+format: html
+---
+
+## Motivation: Errors That Cross-Validation Cannot Catch
+
+Standard machine learning validation—including held-out test sets and leave-one-interval-out cross-validation (see [Validation & Cross-Validation](../MLCore/validation_cross_validation.qmd))—answers only one narrow question:
+
+> *Does a fitted relationship generalize to new rows drawn from the **same** constructed design distribution $P_{\mathrm{design}}(X, Y)$?*
+
+In experimental systems neuroscience, however, `X` and `Y` are rarely raw truths. They are assembled across clocks (`TimeFrame`), gated by noisy behavioral annotations (`DigitalIntervalSeries`), derived from tracked geometry (`PointData`, `LineData`), and paired with thresholded point processes (`DigitalEventSeries`).
+
+When measurement error or state-gating error is **baked into the construction of the design matrix itself**, $P_{\mathrm{design}}(X, Y)$ diverges systematically from the scientific estimand $P_{\mathrm{true}}(Y \mid X, \text{condition})$. Because the exact same constructive distortion is present in both training folds and held-out test folds, **cross-validation rewards the artifact**: a model exploiting measurement leakage achieves genuinely higher held-out log-likelihood and AUC than the true null model.
+
+Because Neuralyzer retains the **upstream `DataManager` context, `TimeFrame` clocks, `LineageRegistry`, and `TensorDesign` recipes**—rather than receiving an already-flattened CSV table that has forgotten how its rows were selected—it has a unique opportunity to catch these pathologies *before* or *during* design-matrix materialization.
+
+> **Implementation Plan:** See [Propagated Uncertainty & Pre-Analytical Diagnostics — TDD Roadmap](uncertainty_and_diagnostics_roadmap.md) for the test-driven phased implementation plan, shared synthetic scenario fixtures, and Phase 0 interrogation contracts.
+
+---
+
+## Catalog of Experimental Gotchas
+
+### Gotcha 1: Noisy Interval Gating + Heteroskedastic Covariates ("State-Boundary Leakage")
+
+#### Experimental Scenario
+
+- **Neural signal (`Spikes`, `DigitalEventSeries`):** A neuron fires *only* during periods of true physical whisker contact ($C_t = 1$), with baseline firing rate near zero outside contact ($C_t = 0$).
+- **True within-contact tuning:** **None.** Conditional on true contact ($C_t = 1$), firing is uncorrelated with whisker bending curvature $X_t$:
+  $$Y_t \perp\!\!\!\perp X_t \;\big|\; C_t = 1, \qquad P(Y_t = 1 \mid C_t = 1, X_t) = p_1 > 0$$
+- **Covariate structure (`Curvature`, `AnalogTimeSeries`):** Heteroskedastic and regime-dependent across contact vs. non-contact:
+  - Outside contact ($C_t = 0$): bending is low with tight variance near the noise floor ($\mu_0 \approx 0$, $\sigma_0^2$ small), and the neuron does not fire ($P(Y_t = 1 \mid C_t = 0) = 0$).
+  - During true contact ($C_t = 1$): bending exhibits much larger spread and/or magnitude ($\sigma_1^2 \gg \sigma_0^2$; sometimes firing occurs during large bends, sometimes during small bends).
+- **Measurement error (`Contact`, `DigitalIntervalSeries`):** Contact intervals $\hat{C}_t \in \{0, 1\}$ are annotated (manually or via an upstream classifier/HMM) with frame-level uncertainty—e.g., $\pm \Delta t$ frame errors on onset/offset boundaries, or brief false-positive intervals during near-miss whisks.
+
+```mermaid
+flowchart TD
+    TrueC["True Latent Contact C_t in {0, 1}"]
+    NoisyC["Annotated Contact Intervals C_hat_t = 1\n(includes boundary / false-positive C_t = 0 frames)"]
+    Bend["Whisker Bending X_t\nC_t = 0: low mean, tight variance\nC_t = 1: high variance / heteroskedastic"]
+    Spikes["Spikes Y_t\nC_t = 0: Y_t = 0\nC_t = 1: Bernoulli(p_1), independent of X_t"]
+    Design["Design Matrix Restricted to C_hat_t = 1\n(X_t, Y_t)"]
+    LogReg["Naive Logistic Regression\nStrong spurious beta_1 != 0"]
+
+    TrueC -->|"onset/offset frame error"| NoisyC
+    TrueC -->|"modulates variance & floor"| Bend
+    TrueC -->|"gates firing"| Spikes
+    NoisyC -->|"row_source selection"| Design
+    Bend --> Design
+    Spikes --> Design
+    Design --> LogReg
+```
+
+#### Mathematical Mechanism: Why False Significance Emerges
+
+Even when the analyst explicitly restricts rows to annotated contact intervals ($\hat{C}_t = 1$) to test within-contact coding, noisy annotation means the selected rows are a **latent mixture** with contamination fraction $1 - \pi = P(C_t = 0 \mid \hat{C}_t = 1) > 0$.
+
+By the law of total probability, the conditional spike probability in the constructed design matrix is:
+
+$$
+P(Y_t = 1 \mid X_t = x, \hat{C}_t = 1)
+= p_1 \cdot P(C_t = 1 \mid X_t = x, \hat{C}_t = 1)
+$$
+
+Applying Bayes' rule to the posterior probability that an annotated frame is *truly* in contact given covariate value $x$:
+
+$$
+P(C_t = 1 \mid X_t = x, \hat{C}_t = 1)
+= \frac{\pi \, f_1(x)}{\pi \, f_1(x) + (1 - \pi) \, f_0(x)}
+$$
+
+where $f_0(x)$ is narrow and concentrated at low bending values ($\sigma_0 \ll \sigma_1$) while $f_1(x)$ is broad/elevated:
+
+1. **Inside the non-contact noise floor ($x$ small):** $f_0(x)$ is large, pulling $P(C_t = 1 \mid x, \hat{C}_t = 1)$ well below $1$, which depresses $P(Y_t = 1 \mid x, \hat{C}_t = 1)$ toward $0$.
+2. **Outside the non-contact noise floor ($x$ moderate or large):** $f_0(x) \approx 0$, so $P(C_t = 1 \mid x, \hat{C}_t = 1) \to 1$ and $P(Y_t = 1 \mid x, \hat{C}_t = 1) \to p_1$.
+
+Consequently, logistic regression $\operatorname{logit} P(Y_t = 1 \mid X_t) = \beta_0 + \beta_1 X_t$ fits a highly significant positive slope $\hat{\beta}_1$ (or quadratic/nonlinear term in GLMs and tree models). **The model has not discovered neural tuning to bending—it is using $X_t$ to denoise the sloppy interval label $\hat{C}_t$.** Worse, *every* covariate whose distribution shifts or widens during contact will exhibit a strong spurious relationship with spiking.
+
+#### Why Cross-Validation Fails
+
+Held-out folds—even block-wise **leave-one-interval-out cross-validation**—contain annotated intervals $\hat{C}_{\mathrm{test}}$ generated by the exact same noisy human or automated annotator. In the test fold, rows with low $X_t$ are *also* enriched for mislabeled $C_t = 0$ frames where $Y_t = 0$. Thus $\hat{\beta}_1 > 0$ genuinely improves out-of-sample log-likelihood on $\hat{C}_{\mathrm{test}} = 1$.
+
+---
+
+#### Candidate Systems to Catch Gotcha 1 in Neuralyzer
+
+Because `TensorDesign` ([column_row_pipeline.qmd](../TensorDesign/column_row_pipeline.qmd)) separates **row selection** (`row_source` + `row_pipeline_json`) from **column feature extraction** (`pipeline_json`), and `DataManager` retains the complement frames ($\hat{C}_t = 0$) on the shared `TimeFrame`, four complementary mechanisms can detect this before or at model-fit time:
+
+##### 1. Row-Source Boundary Erosion & Perturbation Sweep ("Boundary Stress Test")
+* **Principle:** Contamination from onset/offset frame misidentification concentrates near interval edges $[t_{\mathrm{start}}, t_{\mathrm{start}} + k)$ and $(t_{\mathrm{end}} - k, t_{\mathrm{end}}]$.
+* **Test:** Automatically evaluate the target estimator $\hat{\beta}_1(k)$ across progressive inward erosions $k \in \{0, 1, 2, \dots, K_{\max}\}$ of the `row_source` `DigitalIntervalSeries` (or under Monte Carlo boundary jitter sampled from an interval uncertainty model).
+* **Diagnostic signature:**
+  * *True within-state tuning:* Removing noisy boundary frames reduces label dilution, so $|\hat{\beta}_1(k)|$ stays stable or **increases** slightly for small $k$ (while confidence intervals widen modestly from smaller $N$).
+  * *State-boundary leakage (Gotcha 1):* $|\hat{\beta}_1(k)|$ **collapses toward zero** as soon as $k$ exceeds the annotation boundary error radius $\Delta t$.
+* **Architectural hook:** Expressible directly as an automated `row_pipeline_json` erosion/trim transform step over `TensorDesignSpec` without touching feature columns.
+
+##### 2. Full-TimeFrame State-Contrast & Non-Specificity Audit
+* **Principle:** Once a table is exported to CSV, the non-contact rows ($\hat{C}_t = 0$) are gone. Inside Neuralyzer, `DataManager` still holds both `Curvature` across the entire `TimeFrame` and the gating `Contact` `DigitalIntervalSeries`.
+* **Test:** At `TensorDesign` / `MLCore` feature-validation time, compute for each covariate column $X_j$:
+  1. Its **regime contrast** between $\hat{C}_t = 1$ and $\hat{C}_t = 0$ (e.g., variance ratio $\sigma_{1,j}^2 / \sigma_{0,j}^2$, density overlap, or $\operatorname{AUC}(X_j \to \hat{C})$).
+  2. For each row inside $\hat{C}_t = 1$, the log-density ratio $\ell_j(x) = \log \hat{f}_1(x) - \log \hat{f}_0(x)$ estimating how "contact-like" $x$ looks.
+* **Diagnostic signature:**
+  * If $Y_t$ is conditionally independent of $X_j$ after controlling for a low-dimensional "contact-likeness" gate (or after excluding the high-$f_0(x)$ overlap zone where $f_0(x) / f_1(x) > \tau$), or if *multiple unrelated covariates* show effect sizes proportional to their $\hat{C}=1$ vs. $\hat{C}=0$ regime contrast, flag **probable state-gating contamination**.
+
+##### 3. Distance-to-Boundary Stratification & Plateau / Hurdle Null Comparison
+* **Principle:** Under Gotcha 1, $P(Y = 1 \mid X = x, \hat{C} = 1)$ does not follow a smooth logistic curve across the interior support of $X$; it exhibits a **dead zone** near the $C=0$ noise floor followed by a **flat plateau** at $p_1$, and the deficit of spikes is localized to small signed boundary distance $d_{\mathrm{edge}}(t) = \min(t - t_{\mathrm{start}},\, t_{\mathrm{end}} - t)$ or ultra-short false-positive intervals.
+* **Test:**
+  * Compare the logistic fit against a two-regime **gate-plus-constant-rate** model, and check whether the slope $\hat{\beta}_1$ vanishes on the upper half of the covariate support ($|X_t| > \operatorname{median}(|X| \mid \hat{C}=1)$) or on interior core frames ($d_{\mathrm{edge}}(t) > \delta$).
+  * At the interval summary level, run a **hurdle check**: separate $P(\text{spike count} > 0 \mid \bar{X}_{\text{interval}})$ (which detects false-positive contact intervals) from firing rate conditional on $\text{spike count} > 0$ (which isolates active-contact intervals).
+
+##### 4. Counterfactual Null-Spike Litmus Test (`DataSynthesizer` Integration)
+* **Principle:** Verify whether the *design geometry alone* manufactures significance when true within-contact tuning is known to be zero.
+* **Test:** Keep the user's actual covariate series $X_t$ and annotated intervals $\hat{C}_t$, but replace `Spikes` with $M$ synthetic null realizations generated either by:
+  * permuting observed spike counts/timestamps **strictly across interior core frames** ($d_{\mathrm{edge}} > \delta$), or
+  * drawing homogeneous rate-$p_1$ Poisson spikes strictly inside mildly jittered/eroded sub-intervals of $\hat{C}_t$ (simulating realistic annotation overshoot with $\beta_{\mathrm{true}} \equiv 0$).
+* **Diagnostic signature:** Running the exact `TensorDesign` + `MLCore` logistic pipeline on these synthetic null spikes reproduces $\hat{\beta}_1 \neq 0$, proving directly on the user's own dataset that the pipeline yields false positives under the null.
+
+---
+
+### Gotcha 2: Terminal-Stage Shuffling After Multi-Step Time-Series Pipelines ("Strawman Nulls" vs. Surgical Link-Severing)
+
+#### Experimental Scenario
+
+An analyst executes a multi-stage time-series pipeline—filtering, phase/rate estimation, cross-clock alignment, temporal lag expansion (`TensorTemporalNeighbors`), or overlapping trial/event gathering (`GatherResult` / `TensorDesign`)—and obtains a summary test statistic $S(X_{\mathrm{out}}, Y_{\mathrm{out}})$ (e.g., correlation, mutual information, GLM deviance reduction, or classifier decoding accuracy).
+
+To compute a $p$-value, they **shuffle at the terminal stage** (permuting rows of $Y_{\mathrm{out}}$ or naively shuffling binned spike counts) and observe that $S_{\mathrm{obs}}$ lies many standard deviations outside the shuffled distribution.
+
+```mermaid
+flowchart LR
+    subgraph Wrong["Common Anti-Pattern: Terminal Shuffle"]
+        RawW["Raw X_t, Y_t\n(autocorrelated, bout-gated)"] --> PipeW["Multi-Step Pipeline\n(filter, smooth, overlap-gather)"]
+        PipeW --> MatW["Final Matrix (X_out, Y_out)"]
+        MatW -->|"shuffle rows at end\n(destroys ACF, bouts, & pipeline overlap)"| Straw["Strawman Null S_shuf"]
+    end
+
+    subgraph Right["Target Pattern: Upstream Link-Severing + DAG Replay"]
+        RawR["Raw X_t, Y_t + Gating Intervals"] -->|"sever ONLY X <-> Y link\n(preserve ACF, spectrum, ISI, bout rate)"| Surr["Constrained Upstream Surrogate Y_tilde"]
+        Surr --> PipeR["Replay Exact Same Pipeline DAG"]
+        PipeR --> Valid["Calibrated Null S_surr"]
+    end
+```
+
+#### Mathematical & Epistemological Mechanism: What Was Actually Rejected?
+
+A hypothesis test rejects the **conjunction** of every assumption inside the null model. When a terminal shuffle destroys intrinsic structure, rejecting it only proves *"this strawman null cannot generate data that looks like yours"*—**not** *"the hypothesized causal/statistical link $X \leftrightarrow Y$ exists"*:
+
+1. **Destruction of Temporal Autocorrelation & Effective Degrees of Freedom (Yule's Nonsense Correlations):**
+   If $X_t$ and $Y_t$ are two *completely independent* autocorrelated series of length $N$ (e.g., slow neural drift + behavioral rhythms), the true null variance of their sample correlation scales with the integrated autocorrelation product:
+   $$
+   \operatorname{Var}_{H_0}(r) \approx \frac{1}{N} \sum_{k = -(N-1)}^{N-1} \rho_X(k)\,\rho_Y(k) \;\sim\; \frac{\tau_{\mathrm{eff}}}{N} \gg \frac{1}{N}
+   $$
+   Permuting $Y_{\mathrm{out}}$ sets $\rho_{\tilde{Y}}(k) = 0$ for all $k \neq 0$, collapsing the null variance back to $1/N$ (often shrinking null standard deviation by $5\times\text{–}20\times$ at 500–2000 Hz video/ephys rates) and producing extreme false-positive $z$-scores on independent processes.
+2. **Destruction of Pipeline-Induced Structure:**
+   Multi-step routines in `TransformsV2` and `TensorDesign` *actively inject* cross-row structure: low-pass/Gaussian smoothing, `AnalogHilbertPhase`, `TensorWhitening`, `TensorTemporalNeighbors`, and overlapping `EventToInterval` gather windows cause adjacent rows of $(X_{\mathrm{out}}, Y_{\mathrm{out}})$ to share raw samples. Shuffling after the pipeline breaks structure that **the pipeline itself created**.
+3. **Destruction of Shared Behavioral-Bout Non-Stationarity (Why Even `circshift` Can Fail):**
+   Even circular time-shifting—which preserves whole-session autocorrelation—breaks down when both $X_t$ and $Y_t$ are gated by episodic behavioral states (e.g., active whisking bouts vs. long quiescent epochs; see [HMM Whisker Contact Analysis](../MLCore/HMM_WhiskerContact_Analysis.md)). A 30 s circular shift misaligns active bouts against quiescent periods, testing *"are both signals higher during active behavior?"* rather than *"does $X_t$ drive $Y_t$ within active behavior?"*
+
+---
+
+#### Candidate Systems to Catch & Replace Gotcha 2 in Neuralyzer
+
+Because Neuralyzer represents transformations and tensor recipes as an explicit **executable DAG** over `DataManager` rather than opaque imperative code, it can turn null testing from *"shuffle the final array"* into **"sever a specified edge in the Lineage DAG, synthesize structure-matched upstream surrogates, and replay the pipeline"**:
+
+##### 1. Upstream Edge-Severing & Shadow-DAG Pipeline Replay
+* **Principle:** Never permute downstream of a stateful, temporal, or overlapping-window operation. Surrogates must enter **upstream** of `TransformsV2` and `TensorDesign`, then traverse the exact same pipeline steps (including `PipelineValueStore` pre-reductions like Z-scoring).
+* **Guardrail:** If a user requests permutation/shuffle significance on a `TensorData` whose `LineageRegistry` / `TensorDesignSpec` includes temporal filters, `TensorTemporalNeighbors`, overlapping `DigitalIntervalSeries` windows, or high row autocorrelation, Neuralyzer warns against terminal row shuffling and offers **Upstream DAG Replay** on the root source key instead.
+
+##### 2. Structure-Preserving Surrogate Registry (Matched to `DataObject` Semantics)
+Instead of a single generic row permutation, provide typed upstream surrogate operators (extending `DataSynthesizer`) tailored to which nuisance structures must remain intact when severing $X \leftrightarrow Y$:
+* **`AnalogTimeSeries` (continuous covariates):**
+  * *IAAFT (Iterative Amplitude Adjusted Fourier Transform) / Phase Randomization:* Preserves both the exact empirical power spectrum (all autocorrelation lags) and marginal amplitude distribution while randomizing phases.
+  * *Interval-Conditioned Block / Trial Permutation:* Swaps trajectories across duration-matched or condition-matched behavioral bouts (`DigitalIntervalSeries` / `EntityGroupManager`).
+* **`DigitalEventSeries` (spike trains):**
+  * *Local Window Spike Jitter ($\pm \Delta$):* Preserves slow firing-rate fluctuations, burst structure slower than $\Delta$, and trial-by-trial rate variability while testing fine-timescale locking faster than $\Delta$.
+  * *Conditioned Inhomogeneous Renewal / GLM-Null Resampling:* Fits a baseline intensity $\hat{\lambda}_0(t \mid \text{bout, history})$ *excluding* covariate $X$ and draws spike trains via thinning (`InhomogeneousPoissonEvents`), preserving both refractory/ISI structure and state-dependent rate envelopes.
+
+##### 3. Intrinsic-Structure Preservation Audit ("Did Your Shuffle Break Your Data?")
+* **Principle:** Before trusting a surrogate distribution $\{S(X, \tilde{Y}^{(m)})\}$, automatically check whether $\tilde{Y}^{(m)}$ still looks like $Y$ on **univariate intrinsic metrics** that link-severing should *not* destroy:
+  * Autocorrelation decay time $\tau_{\mathrm{ACF}}$ (reusing `ACFWidget` / `AnalogTimeSeries` stats),
+  * Spectral slope / band power,
+  * Spike-train ISI coefficient of variation, refractory violations, and Fano factor,
+  * Bout/interval-aligned mean rate envelope (`PSTHWidget` rate profile).
+* **Diagnostic signature:** If $\tilde{Y}^{(m)}$ deviates drastically from $Y$ on its *own* univariate autocorrelation or bout occupancy (e.g., $\operatorname{ACF}_1(Y) = 0.88$ vs. $\operatorname{ACF}_1(\tilde{Y}) = 0.01$), flag an **Unmatched Null Warning**: *"Surrogate destroys intrinsic temporal structure of `Y` (effective sample size inflated ~15×); null rejection is not specific to `X`."*
+
+##### 4. Generative Two-Sided Calibration ("Generate Data With & Without the Link and Test the Test")
+* **Principle:** Operationalize the gold-standard scientific check: *build a generative model where the hypothesized link can be toggled off ($\theta = 0$) and on ($\theta > 0$) atop realistic nuisance structure, and verify that the test actually works.*
+* **Workflow via `DataSynthesizer` + Shadow DAG:**
+  1. **Type-I Error Check ($\theta = 0$, nuisance structure ON):** Synthesize $M$ independent upstream pairs $(\tilde{X}, \tilde{Y})$ matched to the real data's AR/spectral autocorrelation and shared bout gating (`Contact`), with **zero** cross-coupling. Run the user's full pipeline + chosen null test. A valid null procedure must produce a uniform $p$-value distribution (false-positive rate $\approx \alpha$); a naive terminal shuffle will immediately fail (e.g., 60–95% false-positive rate), visibly disqualifying itself.
+  2. **Power Check ($\theta > 0$):** Inject a known synthetic coupling $\theta$ into the generator and confirm the structure-preserving null still detects it (ensuring the null was not *over*-conditioned to the point of erasing the signal of interest).
+
+---
+
+### Gotcha 3: "Double Averaging" + Overparameterized Shape Claims on Coarse Grids (*Ecological $R^2$ Inflation & Unjustified Parametric Complexity*)
+
+#### Experimental Scenario
+
+Neural activity is recorded across orthogonal task or spatial conditions. Rather than modeling single-trial spike counts (`DigitalEventSeries`) directly:
+
+1. **First average (temporal smoothing & collapsing):** Spikes are converted into a continuous smoothed "firing rate" trace (low-pass filtering / kernel smoothing in time) and averaged over time windows.
+2. **Second average (condition / spatial binning):** Observations are binned onto a coarse 2D grid (e.g., $6 \times 6 = 36$ spatial bins) and collapsed across all trials/visits into a single cell mean $\bar{Y}_{i,j}$—discarding both trial-to-trial variance and unequal bin occupancy $n_{i,j}$.
+3. **Overparameterized curve fit without simpler baselines:** A 6- or 7-parameter 2D Gaussian surface ($b, A, \mu_x, \mu_y, \sigma_x, \sigma_y, \rho$) is fit to the $36$ smoothed bin means, yielding $R^2 = 0.97$ despite noisy underlying single-trial spiking. The analyst concludes both *"space explains 97% of neural activity"* and *"the neuron has a 2D Gaussian tuning field"*—without testing whether a 3-parameter planar ramp ($b + \beta_x x + \beta_y y$) fits equally well out of sample.
+
+```mermaid
+flowchart LR
+    Raw["Noisy Single-Trial Spikes\n(95% trial-to-trial variance)"]
+    Avg1["1. Temporal Smoothing\n(induces temporal/spatial correlation)"]
+    Avg2["2. Trial & Spatial Bin Mean\n(6x6 = 36 bins; erases trial variance\nand unequal occupancy n_ij)"]
+    Fit["Fit 7-Param 2D Gaussian\nto ~10-15 Effective DOFs"]
+    Claim["False Conclusions:\n1. 'R^2 = 0.97!' (ecological fallacy)\n2. 'It is a 2D Gaussian!' (no linear baseline)"]
+
+    Raw --> Avg1 --> Avg2 --> Fit --> Claim
+```
+
+#### Mathematical Mechanism: Four Compounding Errors
+
+1. **Variance Erasure (The Ecological $R^2$ Fallacy):**
+   By the law of total variance, single-trial neural variance decomposes into tuning signal plus within-condition trial noise:
+   $$
+   \operatorname{Var}(Y_{i,j,k}) = \underbrace{\operatorname{Var}_{i,j}(\mu_{i,j})}_{\sigma_{\mathrm{signal}}^2} + \underbrace{\mathbb{E}_{i,j}\!\left[\operatorname{Var}_k(Y_{i,j,k} \mid i, j)\right]}_{\sigma_{\mathrm{trial}}^2}
+   $$
+   Averaging $n$ trials per bin shrinks the noise term in $\operatorname{Var}(\bar{Y}_{i,j})$ to $\sigma_{\mathrm{trial}}^2 / n$ while leaving $\sigma_{\mathrm{signal}}^2$ intact:
+   $$
+   R_{\mathrm{bin\text{-}mean}}^2 \approx \frac{\sigma_{\mathrm{signal}}^2}{\sigma_{\mathrm{signal}}^2 + \sigma_{\mathrm{trial}}^2 / n} \xrightarrow{n \to \infty} 1
+   $$
+   even when true single-trial $R_{\mathrm{single\text{-}trial}}^2 = \sigma_{\mathrm{signal}}^2 / (\sigma_{\mathrm{signal}}^2 + \sigma_{\mathrm{trial}}^2)$ is only $0.03$! Reporting $R_{\mathrm{bin\text{-}mean}}^2 = 0.97$ conflates *precision of the group mean* with *strength of neural encoding*.
+2. **Smoothing-Induced Effective DOF Collapse ($p$ vs. $N_{\mathrm{eff}}$):**
+   Temporal rate smoothing (coupled with smooth trajectories across space) correlates adjacent bins on the $6 \times 6$ grid. Thus $36$ nominal pixels may represent only $N_{\mathrm{eff}} \approx 10\text{–}15$ independent spatial degrees of freedom—against which a $p = 7$ parameter 2D Gaussian severely overfits (and if someone cross-validates by holding out *bins* of the smoothed heatmap rather than holding out *raw trials*, smoothing leaks across neighboring bins!).
+3. **Confusing Fit Quality With Functional Shape Identification (The Gaussian-Tail Ramp Degeneracy):**
+   When a 2D Gaussian's center $(\mu_x, \mu_y)$ is placed near or outside the boundary of a $6 \times 6$ arena and $\sigma_x, \sigma_y$ are large relative to the arena span $L$, its Taylor expansion over $[0, L]^2$ degenerates into a **3-parameter linear plane** ($b + \beta_x x + \beta_y y$) or mild quadratic. Achieving $R^2 = 0.97$ with $p = 7$ parameters when a $p = 3$ linear ramp achieves $R^2 = 0.95$ provides **zero statistical evidence for a localized Gaussian bump**—it merely spends 4 redundant parameters fitting finite-trial noise.
+4. **Discarding Occupancy Heteroskedasticity & Count Likelihood:**
+   Unweighted least-squares on $\bar{Y}_{i,j}$ treats a peripheral bin visited $n_{i,j} = 2$ times identically to a central bin visited $n_{i,j} = 80$ times, and ignores Poisson/Negative-Binomial mean-variance scaling ($\operatorname{Var} \propto \mu$).
+
+---
+
+#### Candidate Systems to Catch Gotcha 3 in Neuralyzer
+
+In standalone curve-fitting libraries (`scipy.optimize.curve_fit`), the optimizer receives only a $6 \times 6$ matrix of numbers—it has no way of knowing those 36 numbers came from double-averaging noisy spike trains. In Neuralyzer, **`LineageRegistry`, `GatherResult`, and `RateEstimateWithTrials`** ([rate_estimation_redesign.md](../ui/Plots/Common/EventRateEstimation/rate_estimation_redesign.md#L103-L125)) know the full reduction history:
+
+##### 1. Reduction-Lineage Variance Audit (Automatic Single-Trial & Noise-Ceiling Context)
+* **Principle:** Whenever a regression or surface fit targets a container whose `LineageRegistry` chain traverses temporal smoothing + trial/range reductions (`AllToOneByTime` / `MeanValue`), never report naked group-mean $R^2$ in isolation.
+* **Automatic Dual Reporting:** Project the fitted surface $\hat{f}(x, y)$ back through the lineage link onto the uncollapsed single-trial `GatherResult` / `PerTrialData` and display three numbers side-by-side:
+  1. **$R_{\mathrm{single\text{-}trial}}^2$ (or Single-Trial Poisson Deviance Explained):** How much trial-by-trial neural variability the tuning curve actually accounts for (e.g., `4.2%`).
+  2. **Explainable Variance Ceiling ($R_{\mathrm{ceiling}}^2$) & Fraction of Explainable Variance ($\mathrm{FEV}$):** Computed via odd/even trial split-half reliability of the bin means (Sahani & Linden), separating repeatable spatial tuning from finite-trial noise.
+  3. **Effective DOF Ratio ($p / N_{\mathrm{eff}}$) & $\text{AIC}_{\mathrm{c}}$:** Estimate spatial residual autocorrelation (or propagate upstream kernel bandwidth) to compute $N_{\mathrm{eff}}$ and warn whenever $N_{\mathrm{eff}} / p < 5$.
+
+##### 2. Mandatory Nested Baseline Ladder Evaluated by Trial-Split Cross-Validation
+* **Principle:** A complex functional shape claim ("2D Gaussian") is only meaningful relative to simpler nested hypotheses evaluated on **held-out raw trials** (fitting parameters on training trials and scoring log-likelihood on unsmoothed spike counts or per-trial rates of held-out trials):
+  * $M_0$ (**Constant**, $p=1$) $\subset$ $M_1$ (**Linear Plane**, $p=3$) $\subset$ $M_2$ (**Additive Quadratic / Separable**, $p=5$) $\subset$ $M_3$ (**Full 2D Gaussian**, $p=7$).
+* **Diagnostic signature:** Report $\Delta \text{CV Log-Likelihood}$ and $\Delta \text{AIC}_{\mathrm{c}}$ relative to $M_0$ and $M_1$. If $M_3$ fails to beat $M_1$ on held-out trials ($\Delta \text{CV-LL}_{M_3 - M_1} \le 0$), Neuralyzer explicitly labels $M_1$ (Linear Gradient) as the parsimonious model and flags $M_3$ as overparameterized.
+
+##### 3. Parameter Identifiability & Domain-Containment Check via Propagated Uncertainty
+* **Principle:** Turn on trial-bootstrap + upstream measurement perturbation across $K$ realizations and inspect the **parameter ensemble** $\{(\hat{\mu}_x^{(k)}, \hat{\mu}_y^{(k)}, \hat{\sigma}_x^{(k)}, \hat{\sigma}_y^{(k)})\}_{k=1}^K$.
+* **Diagnostic signature:** When a 2D Gaussian is fit to what is really a noisy linear gradient on a $6 \times 6$ grid, $(\hat{\mu}_x^{(k)}, \hat{\mu}_y^{(k)})$ scatters wildly outside the sampled coordinate bounds and $\hat{\sigma}^{(k)} \gg L$. Flag an **Unidentifiable Peak Warning** whenever the 95% credible region of $(\mu_x, \mu_y)$ exits the experimental domain or $\hat{\sigma}$ exceeds arena span.
+
+##### 4. Precision-Weighted / Single-Trial Count Likelihood by Default
+* **Principle:** Retain `(sum_spikes, exposure_time, trial_count, per_trial_variance)` per condition/bin (via `GatherResult` / `TensorDesign` multi-column presets) rather than bare float means, fitting Poisson/Negative-Binomial GLMs with $\log(\text{exposure})$ offset directly to raw unsmoothed trial spike counts—or at minimum weighting bin means by inverse variance $w_{i,j} = n_{i,j} / s_{i,j}^2$.
+
+---
+
+### Gotcha 4: Unsubtracted Condition Stereotypy Masquerading as Instantaneous Kinematic Coding (*Between-Condition Variance Confounding*)
+
+#### Experimental Scenario
+
+A neuron is recorded during a categorized behavioral task with distinct action classes—e.g., `Lick Left` vs. `Lick Right`, or center-out reaching toward $8$ directions ($c \in \{1, \dots, C\}$). Classically, trial-averaging within each category reveals robust category or preferred-direction selectivity.
+
+With modern markerless pose tracking (tongue tip or hand position/velocity), the analyst instead bins both spike counts and kinematics into short time bins (e.g., $\Delta t = 20\text{ ms}$) across all trials and conditions, stacks them into one large `TensorData` matrix, and regresses or correlates binned spiking $Y_{k}(\tau)$ against instantaneous kinematics $X_{k}(\tau)$—**without subtracting the condition- and time-aligned mean trajectories $(\bar{X}_c(\tau), \bar{Y}_c(\tau))$**. They observe a strong correlation (and strong trial-level cross-validated decoding) and conclude that the neuron encodes *instant-by-instant kinematic fluctuations*.
+
+```mermaid
+flowchart TD
+    Cond["Categorical Trial Condition c & Relative Time tau\n(e.g., Lick Left vs Lick Right, 8 Reach Directions)"]
+    MeanX["Stereotyped Mean Trajectory X_bar_c(tau)"]
+    MeanY["Stereotyped Condition PSTH Y_bar_c(tau)"]
+    ResX["Single-Trial Kinematic Residual dX_k(tau)"]
+    ResY["Single-Trial Neural Residual dY_k(tau)\n(True residual coupling dX <-> dY = 0)"]
+    Pool["Pooled 20 ms Design Matrix (X_k(tau), Y_k(tau))\nwithout Condition-Time Demeaning"]
+    FalseClaim["Spurious 'Instantaneous Kinematic Tuning'\n(100% driven by categorical PSTH separation)"]
+
+    Cond --> MeanX --> Pool
+    Cond --> MeanY --> Pool
+    ResX --> Pool
+    ResY --> Pool
+    Pool --> FalseClaim
+```
+
+#### Mathematical Mechanism: Law of Total Covariance Across Conditions & Trial Time
+
+Decompose both kinematics and neural activity on trial $k$ of condition $c$ at trial-relative time $\tau$ into their **condition-time mean** plus **single-trial residual**:
+
+$$
+X_k(\tau) = \bar{X}_c(\tau) + \delta X_k(\tau), \qquad Y_k(\tau) = \bar{Y}_c(\tau) + \delta Y_k(\tau)
+$$
+
+By the law of total covariance, the pooled instantaneous covariance across the giant binned matrix is:
+
+$$
+\operatorname{Cov}\!\big(X_k(\tau), Y_k(\tau)\big)
+= \underbrace{\operatorname{Cov}_{c,\tau}\!\big(\bar{X}_c(\tau),\, \bar{Y}_c(\tau)\big)}_{\text{Categorical + stereotyped temporal trajectory effect}}
++ \underbrace{\mathbb{E}_{c,\tau}\!\left[\operatorname{Cov}_k\!\big(\delta X_k(\tau),\, \delta Y_k(\tau) \mid c, \tau\big)\right]}_{\text{True single-trial instantaneous kinematic sensitivity}}
+$$
+
+1. **Categorical dominance:** If a neuron is purely a categorical action-plan unit ($\bar{Y}_{\mathrm{Left}} = 25\text{ Hz}$, $\bar{Y}_{\mathrm{Right}} = 2\text{ Hz}$) with zero sensitivity to within-condition trajectory variability ($\delta Y_k \perp\!\!\!\perp \delta X_k \mid c, \tau$), the first term is huge because tongue position $\bar{X}_c$ also separates Left ($-4\text{ mm}$) from Right ($+4\text{ mm}$).
+2. **Temporal-envelope dominance even within one condition:** Even restricting to `Lick Left` trials alone, if $\bar{X}_{\mathrm{Left}}(\tau)$ and $\bar{Y}_{\mathrm{Left}}(\tau)$ both rise during protrusion ($\tau = 50\text{ ms}$) and fall during retraction ($\tau = 150\text{ ms}$), pooling across $\tau$ without subtracting the time-aligned PSTH confounds shared movement-phase stereotypy with moment-to-moment feedback/kinematic tracking.
+3. **Complete immunity to trial-split Cross-Validation:** Holding out entire trials still leaves `Lick Left` and `Lick Right` separated in the test fold, so $X_k(\tau)$ predicts $Y_k(\tau)$ out-of-sample with high accuracy purely by acting as a noisy readout of trial category $c$ and phase $\tau$.
+
+---
+
+#### Candidate Systems to Catch Gotcha 4 in Neuralyzer
+
+Because Neuralyzer organizes trials via `DigitalIntervalSeries` + `GatherResult` and condition labels via `EntityGroupManager` (or categorical columns), it knows $(c, \tau)$ for every 20 ms row:
+
+##### 1. Automatic Hierarchical Variance Partitioning (Condition-PSTH Baseline vs. Residual Gain)
+* **Principle:** Any claim of *instantaneous* continuous encoding on trial-structured data must demonstrate predictive gain **above** the categorical condition-by-time PSTH $\bar{Y}_c(\tau)$.
+* **Test:** Automatically fit and report the two-stage decomposition:
+  1. $M_{\mathrm{PSTH}}$: Predict $Y_k(\tau)$ from condition + relative trial time $(c, \tau)$ alone (no single-trial kinematics).
+  2. $M_{\mathrm{PSTH + kin}}$: Add residual kinematics $\delta X_k(\tau) = X_k(\tau) - \bar{X}_c(\tau)$.
+* **Diagnostic signature:** Report $\Delta R_{\mathrm{CV}}^2$ (or $\Delta \text{CV Log-Likelihood}$) and the within-condition noise/residual correlation $\operatorname{Corr}(\delta X_k(\tau), \delta Y_k(\tau) \mid c, \tau)$. Flag **Zero Incremental Kinematic Information** whenever $M_{\mathrm{PSTH + kin}}$ fails to improve held-out log-likelihood over $M_{\mathrm{PSTH}}$.
+
+##### 2. Within-Condition Trial-Swap Surrogate (Surgical Link-Severing for Trial Structure)
+* **Principle:** Permute kinematic trajectories $X_{k}(\tau) \mapsto X_{\pi(k)}(\tau)$ **strictly across trials $k$ belonging to the same condition $c$ at aligned relative time $\tau$**.
+* **Diagnostic signature:** This surrogate preserves 100% of $\operatorname{Cov}_{c,\tau}(\bar{X}_c(\tau), \bar{Y}_c(\tau))$ and 100% of kinematic smoothness, while severing only single-trial fluctuations $\delta X_k \leftrightarrow \delta Y_k$. A purely categorical neuron yields an observed correlation indistinguishable from the within-condition trial-swapped ensemble.
+
+##### 3. Built-In Condition-Time Residualization Preset in `TensorDesign` / `GatherResult`
+* **Principle:** Provide a first-class **"Subtract Condition-Aligned Mean ($\delta X = X - \bar{X}_{c,\tau}$)"** column recipe in `TensorDesign` (keyed by trial `EntityGroupManager` groups) so building residualized single-trial design matrices is a one-click operation rather than error-prone manual scripting.
+
+---
+
+### Gotcha 5: Small-Bin Spike Quantization, Zero-Inflation, & Heteroskedastic Rate Error (*"The 10 Hz Neuron in 20 ms Bins Trap"*)
+
+#### Experimental Scenario
+
+Pursuing "instantaneous" temporal resolution without trial averaging, an analyst bins a moderately firing neuron (e.g., $\bar{\lambda} = 10\text{ Hz}$) into narrow bins ($\Delta t = 20\text{ ms}$), divides by $\Delta t$ to obtain an "instantaneous firing rate" column $\hat{r}_t = N_t / \Delta t$, and feeds $\hat{r}_t$ directly into Pearson correlation, OLS regression, PCA, or population feature rankings alongside continuous kinematics.
+
+```mermaid
+flowchart LR
+    TrueRate["True Underlying Rate lambda_t ~ 10 Hz\n(smooth continuous modulation)"]
+    Pois["20 ms Single-Trial Binning\n(expected count mu = 0.20 spikes/bin)"]
+    Quant["Quantized 'Rate' r_hat_t = N_t / 0.02s\n81.9% zeros (0 Hz), 16.4% ones (50 Hz),\nSD = 22.4 Hz (CV = 224%), Var = lambda_t / dt"]
+    Distort["Downstream Distortions:\n1. Correlation crushed by Poisson ceiling\n2. Severe heteroskedasticity (Var proportional to mean)\n3. Population bias: buries 3-10 Hz units under 50 Hz units"]
+
+    TrueRate --> Pois --> Quant --> Distort
+```
+
+#### Mathematical Mechanism: Shot-Noise Explosion & Mean-Coupled Heteroskedasticity
+
+For a point process with instantaneous rate $\lambda_t$ binned at width $\Delta t$ without trial averaging, expected count per bin is $\mu_t = \lambda_t \Delta t$. At $\lambda = 10\text{ Hz}$ and $\Delta t = 0.02\text{ s}$ ($\mu = 0.20$):
+
+* **Extreme zero-inflation & discrete quantization:** Under Poisson counting, $P(N_t = 0) = e^{-0.20} \approx \mathbf{81.9\%}$ (`0 Hz`), $P(N_t = 1) \approx \mathbf{16.4\%}$ (`50 Hz`), and $P(N_t = 2) \approx \mathbf{1.6\%}$ (`100 Hz`). The estimator $\hat{r}_t$ *can never even take the value $10\text{ Hz}$*, and its single-bin standard error exceeds the mean by more than $2\times$:
+  $$
+  \operatorname{SD}(\hat{r}_t \mid \lambda_t) = \sqrt{\frac{\lambda_t}{\Delta t}} = 22.4\text{ Hz}, \qquad \mathrm{CV}(\hat{r}_t) = \frac{1}{\sqrt{\lambda_t \Delta t}} = 2.24 \xrightarrow{\Delta t \to 0} \infty
+  $$
+* **Severe mean-coupled heteroskedasticity:** $\operatorname{Var}(\hat{r}_t \mid \lambda_t) = \lambda_t / \Delta t$ scales linearly with the true rate. Epochs where the neuron fires at $40\text{ Hz}$ have **$20\times$ larger error variance** ($2000\text{ Hz}^2$) than epochs at $2\text{ Hz}$ ($100\text{ Hz}^2$), violating homoskedastic Gaussian assumptions in OLS, invalidating standard errors, and giving high-rate bursts extreme leverage.
+* **Hard attenuation ceiling & population firing-rate bias (hiding real findings!):**
+  * When $\hat{r}_t$ is correlated with a kinematic covariate $X_t$, shot noise caps the maximum achievable Pearson correlation even for a *perfect* linear encoder:
+    $$
+    r_{\max}(\Delta t) = \left(1 + \frac{\mathbb{E}[\lambda_t]}{\Delta t\,\operatorname{Var}(\lambda_t)}\right)^{-1/2} \xrightarrow{\Delta t \to 0} 0
+    $$
+  * When $\hat{r}_t$ is used as a *predictor/feature* (neural decoding, neuron-to-neuron partial correlation, dimensionality reduction), errors-in-variables attenuates weights by $\frac{\operatorname{Var}(\lambda_t)}{\operatorname{Var}(\lambda_t) + \mathbb{E}[\lambda_t]/\Delta t}$. Across a recorded population, **a strongly tuned $3\text{ Hz}$ neuron is buried by $20\text{ ms}$ shot-noise attenuation ($\mathrm{CV} = 4.1$) while a weakly tuned $50\text{ Hz}$ neuron ($\mathrm{CV} = 1.0$) "bubbles to the top"**—systematically hiding real sparse-coding results!
+
+---
+
+#### Candidate Systems to Catch & Fix Gotcha 5 in Neuralyzer
+
+Because `LineageRegistry` and `TensorDesign` know whenever a continuous float column originated from `DigitalEventSeries` binning at step width $\Delta t$:
+
+##### 1. Bin-Occupancy ($\bar{\mu} = \bar{\lambda}\Delta t$) & Shot-Noise Ceiling Pre-Flight Audit
+* **Principle:** Inspect $\bar{\mu} = \bar{\lambda}\Delta t$, zero fraction $f_0 = P(N_t = 0)$, and single-bin $\mathrm{CV} = 1/\sqrt{\bar{\mu}}$ whenever an event-count/rate column enters correlation, OLS, or feature matrices without trial averaging.
+* **Diagnostic signature:** Flag a **Sparse-Bin Quantization Warning** whenever $\bar{\mu} < 1.0$ (or $f_0 > 0.5$) and Gaussian/homoskedastic loss or unregularized predictor regression is selected—displaying the exact single-bin $\mathrm{CV}$ (e.g., `224%`) and estimated **Poisson correlation ceiling** $\hat{r}_{\max}(\Delta t)$.
+
+##### 2. Point-Process Excess-Variance De-Attenuation (Rescuing Low-Rate Neurons Across Populations)
+* **Principle:** Separate true underlying rate variance $\operatorname{Var}(\lambda_t)$ from Poisson shot-noise variance $\mathbb{E}[\lambda_t]/\Delta t$ using the exact point-process moment identity on raw bin counts $N_t$:
+  $$
+  \widehat{\operatorname{Var}}(\lambda_t) = \max\!\left(0,\; \frac{\operatorname{Var}(N_t) - \mathbb{E}[N_t]}{\Delta t^2}\right)
+  $$
+* **Payoff:** Report **explainable rate correlation** $r_{\mathrm{de\text{-}attenuated}} = \operatorname{Cov}(X_t, \hat{r}_t) / \sqrt{\operatorname{Var}(X_t)\,\widehat{\operatorname{Var}}(\lambda_t)}$ (with propagated bootstrap confidence intervals so low-$\widehat{\operatorname{Var}}(\lambda_t)$ units show honest uncertainty rather than unstable division) alongside a multi-timescale $\Delta t \in \{5, 10, 20, 50, 100, 250\}\text{ ms}$ sensitivity curve. Strongly modulated $3\text{ Hz}$ neurons are placed on an equal footing with $50\text{ Hz}$ neurons.
+
+##### 3. Point-Process Likelihood Routing instead of Gaussian OLS on Rates
+* **Principle:** Keep `DigitalEventSeries` targets as discrete counts $N_t$ with exposure $\Delta t$ and route regression/GLM fits to **Poisson / Bernoulli-logit point-process log-likelihood** ($\log \lambda_t = \beta_0 + \boldsymbol{\beta}^\top \mathbf{x}_t + \text{spike history}$). Unlike Gaussian regression on $N_t / \Delta t$—whose noise variance diverges as $1/\Delta t$—the point-process log-likelihood **converges smoothly** as $\Delta t \to 0$ to the exact continuous-time spike-train likelihood, naturally weighting high- and low-rate epochs by their exact Fisher information! (When linear exploratory methods like PCA are required, offer variance-stabilizing Anscombe / square-root transforms $\sqrt{N_t + 3/8}$ with explicit resolution tradeoffs.)
+
+---
+
+### Gotcha 6: Smoothing as a "Free Upgrade" + Post-Smoothing Bump Hunting (*Why Propagated Variance Alone Misses Smoothing Bias*)
+
+#### Experimental Scenario
+
+Faced with noisy single-trial or binned firing rates ($Y(t) = f(t) + \varepsilon(t)$), an analyst applies heavy temporal or spatial smoothing $\hat{f}_h(t) = (K_h * Y)(t)$ (e.g., a broad symmetric Gaussian kernel `GaussianKernelParams` or zero-phase low-pass filter `ZeroPhaseDecorator`) treating bandwidth $h$ as a "free upgrade" in estimate quality. They then scan across the smoothed curve or heatmap ("bump hunting") looking for peaks, troughs, or pre-event onset latencies where $\hat{f}_h(t)$ departs from baseline by $> 2\,\mathrm{SEM}$.
+
+```mermaid
+flowchart LR
+    Raw["True Sharp Signal f(t) + Noise\n(e.g., sharp post-event peak at +15 ms)"]
+    Smooth["Broad Symmetric Smoothing K_h\n(variance shrinks as 1/h;\nbias grows as h^2 * f''(t))"]
+    Band["Naive Propagated / Bootstrap CI\n(measures spread around BLURRED K_h * f,\nZERO sensitivity to deterministic bias!)"]
+    Hunt["Post-Smoothing 'Bump Hunting'\n1. Razor-thin CI misses true peak height (0% coverage)\n2. Symmetric smear invents 'pre-event' onset at t < 0\n3. Filtered noise creates correlated multi-bin bumps"]
+
+    Raw --> Smooth --> Band --> Hunt
+```
+
+#### Mathematical Mechanism: Why Standard Uncertainty Propagation Does *Not* Cover Bias
+
+A critical question arises here: **if Neuralyzer propagates measurement and trial uncertainty through the smoothing step, do the resulting error bars automatically account for over-smoothing?**
+
+**No—propagating variance alone makes the visual illusion *worse*.** At any evaluation point $t$, the total mean-squared error of $\hat{f}_h(t)$ decomposes into **variance** plus **squared deterministic bias**:
+
+$$
+\operatorname{MSE}\!\big(\hat{f}_h(t)\big)
+= \underbrace{\operatorname{Var}\!\big(\hat{f}_h(t)\big)}_{\propto\; \frac{\sigma^2}{n h}\;\text{(captured by bootstrap / MC)}}
++ \underbrace{\Big(\mathbb{E}[\hat{f}_h(t)] - f(t)\Big)^2}_{\approx\; \left(\frac{1}{2} h^2 \mu_2(K)\, f''(t)\right)^2\;\text{(invisible to fixed-}h\text{ MC!)}}
+$$
+
+1. **The "Shrink-Wrapped Lie" (Confidence Band for $K_h * f$, Not $f$):**
+   Every bootstrap or Monte Carlo perturbation draw $\hat{f}_h^{(k)} = K_h * Y^{(k)}$ fluctuates around the **already-blurred expectation** $\mathbb{E}[\hat{f}_h] = K_h * f$. As the user cranks bandwidth $h$ wider, $\operatorname{Var}(\hat{f}_h)$ shrinks like $1/h$ (or $1/h^2$ in 2D), producing razor-thin error ribbons—while deterministic bias $B_h(t) \approx \frac{1}{2} h^2 \mu_2(K) f''(t)$ grows quadratically at peaks ($f'' < 0$, crushing peak height), troughs ($f'' > 0$, filling silent valleys), and sharp step transitions. At the sharpest features of interest, **true coverage of $f(t)$ drops toward $0\%$**.
+2. **Acausal Pre-Event Smearing (Fake Anticipatory Signals):**
+   When a symmetric kernel (`GaussianKernelParams`, `filtfilt`) of width $\sigma$ crosses an alignment boundary $t = 0$ (e.g., stimulus or contact onset), a purely evoked burst at $t = +15\text{ ms}$ bleeds backward across $t = 0$ into $[-2\sigma, 0)$. Combined with the $1/\sqrt{h}$-shrunk error bar, threshold crossings systematically manufacture **"statistically significant pre-stimulus ramping"** at $t < 0$.
+3. **Post-Smoothing Bump Hunting (Filtered Noise & Multiple-Testing Excursions):**
+   Convolving white or Poisson noise with $K_h$ produces smooth, quasi-periodic bumps spaced by $\sim \pi h \sqrt{2}$ (the Slutsky–Yule effect). Testing pointwise $\pm 1.96\,\mathrm{SEM}$ across hundreds of correlated evaluation points guarantees false excursions—and counting *"25 consecutive 1 ms bins with $p < 0.05$"* inside a $\sigma = 30\text{ ms}$ smoothed trace mistakes **1 kernel footprint** ($1$ effective DOF) for $25$ independent replications. Meanwhile, two real bursts separated by $< 2h$ merge into a single phantom peak at an intermediate latency where the neuron never fired.
+
+---
+
+#### Candidate Systems to Catch & Track Smoothing Bias in Neuralyzer
+
+Because Neuralyzer owns the smoothing operator $K_h$ in `TransformsV2` and `EventRateEstimation` ([rate_estimation_redesign.md](../ui/Plots/Common/EventRateEstimation/rate_estimation_redesign.md#L138-L149)), it can track **deterministic bias** alongside variance automatically:
+
+##### 1. Double-Smoothing ("Twicing") / Half-Bandwidth Bias Estimator + Total RMSE Ribbons
+* **Principle:** Estimate local smoothing bias $\hat{B}_h(t)$ directly at negligible cost—either by comparing bandwidth $h$ against an undersmoothed reference $h/2$ ($\hat{B}_h(t) \approx \frac{4}{3}[\hat{f}_h(t) - \hat{f}_{h/2}(t)]$), or via **double-smoothing** ($\hat{B}_h(t) \approx (K_h * \hat{f}_h)(t) - \hat{f}_h(t)$, applying $K_h$ a second time to measure how much one pass of $K_h$ crushes local curvature).
+* **Visual payoff:** Display (or flag whenever $|\hat{B}_h(t)| > \mathrm{SE}(t)$) **Total RMSE Uncertainty**:
+  $$
+  \mathrm{RMSE}(t) = \sqrt{\operatorname{Var}\!\big(\hat{f}_h(t)\big) + \hat{B}_h(t)^2}
+  $$
+  As a user drags a smoothing slider wider, the inner variance band narrows while the **outer bias halo blooms wide at peaks and sharp onsets**—making the bias–variance tradeoff immediately visible instead of rewarding over-smoothing with thinner error bars.
+
+##### 2. Acausal Boundary-Bleed Guardrail Across Alignment Events (`t = 0`)
+* **Principle:** In `PSTHWidget` and event-aligned `GatherResult` views, any symmetric kernel with footprint $\pm 2h$ cannot resolve timing within $[-2h, 0)$ when a jump occurs at $t \ge 0$.
+* **Diagnostic signature:** Compare the symmetric estimate on $[-2h, 0)$ against a **boundary-stopped / split-at-zero** or causal kernel (`CausalExponentialParams`). If pre-event elevation vanishes when the kernel is prevented from crossing $t = 0$, flag **Smoothing Bleed Across Alignment Boundary** and shade $[-2h, 0)$ as a kernel-footprint zone.
+
+##### 3. Simultaneous Max-Excursion Bands for Bump Hunting (Replacing Pointwise $\pm 2\,\mathrm{SEM}$)
+* **Principle:** Push $M$ upstream null/surrogate draws through the **exact same smoothing kernel $K_h$** in the Shadow DAG and compute the distribution of the **window-wide supremum** $T_{\max}^{(m)} = \max_{t \in [T_0, T_1]} |\tilde{f}_h^{(m)}(t) - \bar{f}| / \mathrm{SE}(t)$ (Gaussian Random Field / simultaneous excursion band).
+* **Payoff:** Automatically widens the "bump-hunting" reference threshold to account for multiple comparisons across the search window *and* local smoothness $L / h$, eliminating false multi-bin excursions from filtered noise. (Multi-scale derivative persistence across $h$—*SiZer*—can further confirm whether a bump is real across scales.)
+
+##### 4. Trial-Split Cross-Validated Bandwidth Anchor ($h_{\mathrm{CV}}^*$)
+* **Principle:** Using `PerTrialData` / `GatherResult`, leave-one-trial-out Poisson log-likelihood (or integrated squared error) peaks at the empirical bias–variance optimum $h_{\mathrm{CV}}^*$. Display $h_{\mathrm{CV}}^*$ beside any manual bandwidth control and warn when user-selected $h \gg h_{\mathrm{CV}}^*$.
+
+---
+
+### Gotcha 7: The "40-Sigma" Fiber Photometry Trial Average (*Baseline Variance Collapse in Temporally Smooth Signals*)
+
+#### Experimental Scenario
+
+A slow, temporally smooth neural signal—classically fiber photometry ($\Delta F/F$ from GCaMP, dLight, or GRAB sensors loaded via `AnalogTimeSeries`)—is aligned to behavioral events across $N$ trials. The resulting peri-event plot reports a peak response of **$+30\,Z$ to $+50\,Z$** ("40 standard deviations above baseline!"), even though visual inspection of the raw continuous session trace shows ordinary physiological transients of comparable height occurring routinely every few seconds.
+
+*(As in the famous 2007 financial-crisis remark about "seeing 25-sigma market moves several days in a row": if a "40-sigma" event—Gaussian $p \approx 10^{-348}$—happens every 10 seconds in an awake mouse, the denominator is not the standard deviation of neural activity.)*
+
+```mermaid
+flowchart LR
+    Raw["Continuous Photometry F(t)\n(GCaMP decay tau ~ 1s + 3 Hz low-pass;\nwhole-session SD ~ 1.5% dF/F)"]
+    Collapse["Three Compounding Denominator Collapses:\n1. Trial-average N=100 trials BEFORE taking baseline SD (1/sqrt(N) = 10x)\n2. Short pre-cue window T_base <= tau_GCaMP (local wiggle << marginal SD)\n3. Behavioral 'quiet hold' ITI censors real transients (measures LED thermal floor)"]
+    FakeZ["Reported Peak: '+40 Z'\n(Actual whole-session amplitude: ~1.5 SD / 94th percentile)"]
+
+    Raw --> Collapse --> FakeZ
+```
+
+#### Mathematical Mechanism: How an Ordinary $1.5\,\sigma$ Transient Becomes "$+40\,Z$"
+
+Three distinct denominator bugs—often stacked together in standard photometry scripts—shrink the estimated baseline standard deviation $\hat{\sigma}_{\mathrm{base}}$ by $10\times\text{–}40\times$:
+
+1. **Order-of-Operations Collapse ($\sqrt{N_{\mathrm{trials}}}$ Multiplier — Confusing a $t$-Statistic With an Effect Size):**
+   Instead of normalizing by single-trial variability, the script **averages $N$ trials first** ($\bar{F}(t) = \frac{1}{N}\sum_{k=1}^N F_k(t)$) and then computes the temporal standard deviation across the pre-cue window $t \in [-T_{\mathrm{base}}, 0)$ *of that averaged trace*:
+   $$
+   \hat{\sigma}_{\mathrm{avg\text{-}base}} = \operatorname{SD}_{t \in [-T_{\mathrm{base}}, 0)}\!\big(\bar{F}(t)\big) \;\approx\; \frac{\sigma_{\mathrm{single\text{-}base}}}{\sqrt{N}}
+   $$
+   Dividing $\bar{F}(t)$ by $\hat{\sigma}_{\mathrm{avg\text{-}base}}$ inflates the y-axis by $\sqrt{N}$ ($N = 100 \implies 10\times$ inflation). Worse, the reported "Z-score" now scales with trial count: recording 400 trials instead of 100 doubles the y-axis from `40 Z` to `80 Z` for the exact same biological response! *(Note: care is also needed in `EventRateEstimation`—see `RateNormalization.cpp`—to distinguish whole-window shape scaling from baseline Z-scoring.)*
+2. **Short-Window Autocorrelation Collapse ($T_{\mathrm{base}} \lesssim \tau_{\mathrm{indicator}}$) & Reciprocal Blow-Up:**
+   Even when an analyst Z-scores *each trial individually* ($Z_k(t) = [F_k(t) - \hat{\mu}_{k,\mathrm{base}}] / \hat{\sigma}_{k,\mathrm{base}}$) before averaging, indicator decay kinetics ($\tau \approx 0.5\text{–}1.5\text{ s}$) plus hardware low-pass filtering ($2\text{–}10\text{ Hz}$) make $F_k(t)$ nearly linear over a short pre-cue window ($T_{\mathrm{base}} = 0.5\text{–}1.5\text{ s}$, effective DOFs $N_{\mathrm{eff}} \approx 1\text{–}2$). For any positively autocorrelated process with marginal variance $\sigma_\infty^2$:
+   $$
+   \mathbb{E}\!\left[\hat{\sigma}_{k,\mathrm{base}}^2\right] = \sigma_\infty^2 \left(1 - \frac{1}{T_{\mathrm{base}}^2}\int_0^{T_{\mathrm{base}}}\!\!\int_0^{T_{\mathrm{base}}} \rho(|u - v|)\,du\,dv\right) \ll \sigma_\infty^2
+   $$
+   Slow fluctuations are absorbed into the per-trial mean $\hat{\mu}_{k,\mathrm{base}}$, leaving only residual high-frequency ripple in $\hat{\sigma}_{k,\mathrm{base}}$. Worse, because $x \mapsto 1/x$ is convex on $(0, \infty)$, Jensen's inequality ($\mathbb{E}[1/\hat{\sigma}_{k,\mathrm{base}}] \gg 1/\sqrt{\mathbb{E}[\hat{\sigma}_{k,\mathrm{base}}^2]}$) causes a handful of flat single trials ($\hat{\sigma}_{k,\mathrm{base}} \approx 0$) to produce $+200\,Z$ spikes that dominate the trial average.
+3. **Behavioral "Quiet-Hold" Censorship (Calibrating Risk on Calm Days):**
+   Operant tasks routinely require the animal to withhold movement/licking for $1\text{–}2\text{ s}$ before cue delivery to initiate a trial. That task rule **actively censors neural transients out of $[-T_{\mathrm{base}}, 0)$**, so $\hat{\sigma}_{\mathrm{base}}$ measures only lock-in photodetector / shot noise rather than biological neural variability.
+
+---
+
+#### Candidate Systems to Catch & Fix Gotcha 7 in Neuralyzer
+
+Because `DataManager` holds the **entire continuous `AnalogTimeSeries`** across the session alongside the event triggers, Neuralyzer has an immediate ground-truth reference that cropped trial matrices lack:
+
+##### 1. The "15-Sigma Every Day" Empirical Exceedance Audit (Full-Session Percentile Check)
+* **Principle:** Compare the physical $\Delta F/F$ (or raw voltage) amplitude of the peri-event peak against the **empirical cumulative distribution of the entire uncropped `AnalogTimeSeries`** in `DataManager`.
+* **Diagnostic signature:** If a peri-event trace reports $+38\,Z$, yet the raw session trace exceeds that exact physical amplitude during $6\%$ of the recording (94th percentile, empirical $Z_{\mathrm{session}} \approx +1.55$), immediately flag **Baseline SD Collapse** and display the empirical session percentile alongside the baseline Z-score.
+
+##### 2. Pooled Single-Trial / Whole-Session Denominators (Banning Silent Post-Average Temporal SD)
+* **Principle:** Never divide a trial-averaged mean by the temporal SD of the trial-averaged baseline and call the result a `"Z-score"` (if uncertainty of the mean is desired, label it explicitly as a **$t$-statistic / SEM ribbon**).
+* **Safe defaults for effect-size Z-scoring:**
+  * **Whole-session (or full-ITI) marginal SD / robust MAD** ($1.4826 \times \operatorname{MAD}(F_{\mathrm{session}})$), immune to short-window autocorrelation collapse and heavy-tailed transient skew; or
+  * **Root-mean-square pooled single-trial baseline SD** $\sigma_{\mathrm{pooled}} = \sqrt{\frac{1}{K}\sum_{k=1}^K \hat{\sigma}_{k,\mathrm{base}}^2}$ (pooling variances *before* taking the reciprocal, preventing both $\sqrt{N}$ inflation and single-trial $1/\hat{\sigma}_k$ blow-up).
+
+##### 3. Baseline Window vs. Autocorrelation Decay Check ($T_{\mathrm{base}} / \tau_{\mathrm{ACF}}$)
+* **Principle:** Estimate the signal's autocorrelation time $\tau_{\mathrm{ACF}}$ directly from the `AnalogTimeSeries`. Whenever $T_{\mathrm{base}} < 3\,\tau_{\mathrm{ACF}}$ ($N_{\mathrm{eff}} < 1.5$ per trial window), warn that within-trial local SD underestimates biological variance due to slow sensor kinetics and automatically recommend whole-session or pooled cross-trial baseline variance.
+
+---
+
+### Gotcha 8: Population "Significance Counting" (`X of 400 Neurons`) vs. Noise-Aware Mixture Deconvolution (*Power-Confounded Subpopulation & Conjunctive Proportions*)
+
+#### Experimental Scenario
+
+Using high-density recordings (e.g., Neuropixels or 2-photon imaging), an investigator records $M = 400$ neurons simultaneously and asks what fraction of the population encodes Stimulus $Y$ (or both Stimulus $Y$ and Movement $Z$). Their **actual scientific hypothesis** is a **population mixture**: a true subpopulation of non-responders ($\theta_i \approx 0$, proportion $\pi_0$) coexisting alongside one or more responder subpopulations ($\theta_i \sim G_1$, proportion $1 - \pi_0$).
+
+Instead of fitting a mixture model—which most experimentalists have never been handed as a turnkey tool—they run $400$ separate null-hypothesis tests ($H_{0,i}: \theta_i = 0$), count how many cross $p_i < 0.05$ (`"74 of 400 neurons [18.5%] were stimulus-selective"`), draw Venn diagrams of single vs. conjunctive ("mixed-selective") counts, and average $|\hat{\theta}_i|$ across the $74$ "significant" units.
+
+```mermaid
+flowchart LR
+    TrueMix["True Population Mixture (M = 400 units)\n65% Non-Responders (theta_i = 0)\n35% True Responders (theta_i ~ G_1)"]
+    HetNoise["Heterogeneous Per-Neuron Uncertainty s_i\n(3 Hz sparse units: huge s_i, low power;\n40 Hz fast units: small s_i, high power;\nshared probe-wide drift mu_0)"]
+    HardCut["Hard Threshold Counting: p_i < 0.05\nE[count/M] = pi_0 * alpha + (1 - pi_0) * MeanPower(s_i)"]
+    Errors["Four Systematic Distortions:\n1. '18.5% responders!' (merely measures recording duration & firing rate)\n2. Fake 'conjunctive X+Y enrichment' (high-rate units pass BOTH cutoffs)\n3. Winner's Curse inflates mean effect of selected units\n4. Ignores the 260 non-responders as an internal negative-control baseline"]
+
+    TrueMix --> HetNoise --> HardCut --> Errors
+```
+
+#### Mathematical Mechanism: Four Failures of Threshold Counting Across Heterogeneous Neurons
+
+For each neuron $i \in \{1, \dots, M\}$, Neuralyzer observes an estimated effect $\hat{\theta}_i$ with **neuron-specific propagated standard error $s_i$** ($\hat{\theta}_i \mid \theta_i \sim \mathcal{N}(\theta_i, s_i^2)$). Counting threshold crossings $\hat{p}_{\mathrm{sig}} = \frac{1}{M}\sum_{i=1}^M \mathbf{1}(|\hat{\theta}_i / s_i| > z_{\alpha/2})$ does **not** estimate the responder proportion $1 - \pi_0$:
+
+$$
+\mathbb{E}[\hat{p}_{\mathrm{sig}}]
+= \pi_0 \, \alpha + (1 - \pi_0) \cdot \frac{1}{M}\sum_{i=1}^M \operatorname{Power}(\theta_i, s_i)
+$$
+
+1. **Confounding True Subpopulation Size With Recording Duration & Firing Rate:**
+   Record the *same* brain area for $15$ minutes ($\overline{\mathrm{Power}} = 0.25$) vs. $60$ minutes ($\overline{\mathrm{Power}} = 0.80$), and the reported "subpopulation size" jumps from `12%` to `30%`. Compare Brain Area A (mean firing rate $25\text{ Hz} \implies$ small $s_i$) against Brain Area B (mean firing rate $3\text{ Hz} \implies$ large $s_i$, Gotcha 5) with the **exact same true $35\%$ responder fraction**, and `p < 0.05` counting yields `"31% in Area A vs. 9% in Area B (p < 0.0001)"`—a completely spurious anatomical difference.
+2. **Spurious Conjunctive / "Mixed-Selectivity" Overlap Proportions:**
+   Even when true tuning to $X$ and true tuning to $Y$ are **statistically independent** across neurons ($\theta_{i,X} \perp\!\!\!\perp \theta_{i,Y}$), per-neuron firing rate and SNR couple the standard errors $(s_{i,X}, s_{i,Y})$. High-firing-rate neurons have high statistical power on *both* tests simultaneously while low-firing-rate neurons fail *both*, inducing strong positive correlation between $\mathbf{1}(p_{i,X} < 0.05)$ and $\mathbf{1}(p_{i,Y} < 0.05)$! Standard $2 \times 2$ Fisher/Chi-square tests on Venn diagrams therefore manufacture false *"statistically significant enrichment of conjunctive $X+Y$ neurons"* (while squaring low power $\mathrm{Power}_X \times \mathrm{Power}_Y$ undercounts true sparse conjunctive units).
+3. **Throwing Away the Non-Responders as an Internal Negative Control (Efron's Empirical Null):**
+   Simultaneously recorded non-responders experienced the **exact same session drift, movement artifacts, and global arousal shifts** as the responders. If unmodeled session drift shifts or widens the true non-responder distribution from theoretical $\mathcal{N}(0, s_i^2)$ to empirical $\mathcal{N}(\mu_0, \tau_0^2 + s_i^2)$, naive $H_0: \theta_i = 0$ testing misclassifies dozens of drifting non-responders as "stimulus-tuned"—whereas interpreting responders *in light of the simultaneous non-responder bulk* immediately calibrates $(\mu_0, \tau_0)$.
+4. **Winner's Curse on Subpopulation Effect Sizes:**
+   Averaging $|\hat{\theta}_i|$ over only units that cleared $|\hat{\theta}_i| > 1.96\,s_i$ conditions on upward noise fluctuations, severely overestimating true responder magnitude.
+
+---
+
+#### Candidate Systems to Catch & Fix Gotcha 8 in Neuralyzer (Without Exposing Mixture-Model Complexity)
+
+Once Neuralyzer propagates per-neuron `(estimate, s_i)` pairs across a multi-unit session, **Empirical Bayes Spike-and-Slab / Scale-Mixture Deconvolution** (Stephens' Adaptive Shrinkage `ashr` / Efron's `locfdr`) turns into a tiny convex EM problem over fixed scale grids ($\hat{\theta}_i \sim \pi_0 \mathcal{N}(\mu_0, \tau_0^2 + s_i^2) + \sum_{m=1}^L \pi_m \mathcal{N}(\mu_m, \omega_m^2 + s_i^2)$) that solves for $M = 400$ neurons in **$< 1\text{ ms}$ in C++/Armadillo** (`MLCore` already links Armadillo/mlpack GMMs and writes putative `EntityGroupManager` groups):
+
+##### 1. Automatic Noise-Deconvolved Subpopulation Proportions (Alongside Raw Threshold Counts)
+* **Principle:** Deconvolve each neuron's known propagated error variance $s_i^2$ out of the population histogram $\{\hat{\theta}_i\}_{i=1}^M$ by default whenever a summary statistic is evaluated across a multi-unit group.
+* **Low-tech output:** Report **`Estimated Responsive Subpopulation: 34% [27% – 41%]`** *(corrected for per-neuron noise/trial count)* right next to **`Individually clear threshold at current trial count: 74 / 400 (18.5%)`**, eliminating sample-duration and firing-rate bias across brain regions.
+
+##### 2. Simultaneous Non-Responder Baseline Calibration ("Internal Probe Control")
+* **Principle:** Estimate the central non-responder mode $(\hat{\mu}_0, \hat{\tau}_0)$ directly from the population bulk before scoring responder posterior probabilities $P(\text{responder} \mid \hat{\theta}_i, s_i)$.
+* **Diagnostic signature:** If $\hat{\mu}_0 \neq 0$ or empirical null dispersion exceeds propagated $s_i$ ($\hat{\tau}_0 > 0$), flag a **Probe-Wide Background Shift** warning (*"Even the ~66% baseline non-responder population shifted by +0.18; responder probabilities calibrated against simultaneous background units"*).
+
+##### 3. Joint 2D Mixture Deconvolution for Conjunctive / Venn Proportions
+* **Principle:** For two features $(X, Y)$, fit the 4-component noise-aware mixture (`Null`, `X-only`, `Y-only`, `Conjunctive X+Y`) taking each neuron's $(s_{i,X}^2, s_{i,Y}^2)$ into account, testing whether $\hat{\pi}_{XY} > \hat{\pi}_{X}\hat{\pi}_{Y}$ **after** removing shared firing-rate power correlation.
+
+##### 4. Posterior Shrinkage & Putative Group Assignment (`EntityGroupManager`)
+* **Principle:** Replace hard binary `p < 0.05` cutoffs and Winner's-Curse-inflated means with shrunk posterior estimates $\mathbb{E}[\theta_i \mid \hat{\theta}_i, s_i, \hat{G}]$ and local false sign rates, populating `EntityGroupManager` putative groups (e.g., `Responder (>90% posterior)`) and mapping certainty smoothly to glyph opacity via `CorePlotting::FeatureColor`.
+
+---
+
+### Gotcha 9: Pipeline Parameter Fragility & Cross-Step Knob Interactions (*"Scientific Pipeline Fuzzing" / Multiverse Sensitivity*)
+
+#### Experimental Scenario
+
+A multi-step analysis pipeline chains several parameterized transforms—for example, bandpass filtering an `AnalogTimeSeries` (`low_cut`, `high_cut`), thresholding events (`threshold`, `refractory_ms`), skeletonizing and clipping a whisker `MaskData` / `LineData` (`clip_dist`, `poly_order`), and gathering onset windows (`post_expansion`).
+
+An investigator tunes parameters interactively until a visualization looks clean, locks in a single point $\boldsymbol{\phi}_0 \in \mathbb{R}^d$ in that $d$-dimensional parameter space, and reports the resulting effect size $\hat{Y}(\boldsymbol{\phi}_0)$ with a tight trial-level SEM (`0.42 ± 0.03`). Yet another user—or the same user a week later—changes a single threshold or window parameter by $5\text{–}10\%$ and sees a qualitatively different result, or misses a sharp **cross-step interaction cliff** where two seemingly benign parameter nudges combine nonlinearly to flip the outcome.
+
+```mermaid
+flowchart LR
+    Data["Fixed Real Experimental Data X_obs"]
+    Knobs["Multi-Step Pipeline Knobs phi in R^d\n(inspected automatically via ParameterSchema:\nnumeric bounds, enums, non-bound fields)"]
+    Fuzz["Joint Space-Filling Perturbation (+/- x%)\n(Quasi-Monte Carlo Sobol / Latin Hypercube\ncaptures cross-step knob interactions)"]
+    Out["Dual Uncertainty & Tornado Attribution:\n1. Data uncertainty sigma_data (fixed knobs)\n2. Specification uncertainty sigma_pipeline (fuzzed knobs)\n3. Top main effects & interaction drivers (Sobol / Morris)"]
+
+    Data --> Fuzz
+    Knobs --> Fuzz --> Out
+```
+
+#### Mathematical Mechanism: Epistemic Specification Uncertainty & Cross-Step Interactions
+
+Every downstream estimate $\hat{Y} = F(X_{\mathrm{obs}};\, \boldsymbol{\phi})$ carries **two orthogonal uncertainty components**:
+
+$$
+\operatorname{Var}_{\mathrm{total}}(\hat{Y})
+= \underbrace{\mathbb{E}_{\boldsymbol{\phi}}\!\left[\operatorname{Var}_{X}(\hat{Y} \mid \boldsymbol{\phi})\right]}_{\text{Measurement + trial variance }\sigma_{\mathrm{data}}^2}
++ \underbrace{\operatorname{Var}_{\boldsymbol{\phi}}\!\left(\mathbb{E}_{X}[\hat{Y} \mid \boldsymbol{\phi}]\right)}_{\text{Pipeline-knob / specification variance }\sigma_{\mathrm{pipeline}}^2}
+$$
+
+1. **Threshold & Bifurcation Cliffs (Discontinuous Sensitivity):**
+   Many neuroscience transforms (`AnalogEventThreshold`, `AnalogIntervalThreshold`, connected-component area cutoffs, `EventToInterval` window edges) are non-smooth step functions of their parameters. Trial-bootstrap error bars ($\sigma_{\mathrm{data}}$) can be tiny right next to a parameter cliff where $\pm 5\%$ in $\boldsymbol{\phi}$ causes $\sigma_{\mathrm{pipeline}} \gg \sigma_{\mathrm{data}}$.
+2. **Why One-At-A-Time (OAT) Tweaking Misses Cross-Step Interactions:**
+   In a variance-based Sobol decomposition over a $\pm x\%$ parameter hypercube $\mathcal{H}_x(\boldsymbol{\phi}_0)$:
+   $$
+   \operatorname{Var}_{\boldsymbol{\phi}}(\hat{Y}) = \sum_{j=1}^d V_j + \sum_{j < \ell} V_{j\ell} + \cdots
+   $$
+   Varying bandpass `high_cut` by $+10\%$ alone ($V_1$ small) or lowering spike `threshold` by $-10\%$ alone ($V_2$ small) may look harmless—yet **jointly** widening filter bandwidth *while* lowering detection threshold crosses an SNR floor ($V_{12}$ huge!), flooding downstream correlation or interval gating with false-positive detections.
+
+---
+
+#### Candidate Systems to Automate "Pipeline Sensitivity Fuzzing" in Neuralyzer
+
+In Python/MATLAB scripts, arbitrary tuning parameters are buried as hardcoded magic literals across disparate files, making automated multiverse/sensitivity analysis painful. In Neuralyzer, **[ParameterSchema](../ParameterSchema/index.qmd) (`ExtractParameterSchema.hpp`) already introspects every step's reflect-cpp parameter struct at compile time** (`type_name`, `min_value`, `max_value`, `allowed_values`, `is_bound`, `path_field_kind`):
+
+##### 1. Zero-Config Schema-Driven Knob Discovery (`ParameterSchema` + `LineageRegistry`)
+* **Principle:** Given any derived target in `DataManager`, walk its upstream `LineageRegistry` DAG, extract the `ParameterSchema` of every transform/recipe step, and automatically collect all tunable analytical parameters:
+  * Numeric fields (`"float"`, `"double"`, `"int"`) where `!is_bound && !is_hidden && path_field_kind == None` $\to$ perturb within $[\max(\text{min\_value}, (1 - x\%)\phi_j),\; \min(\text{max\_value}, (1 + x\%)\phi_j)]$.
+  * Optional `ParameterUIHints<T>` annotation (e.g., `is_physical_constant = true` on hardware `sampling_rate`) excludes fixed experimental constants while leaving analytical knobs active.
+
+##### 2. Joint Quasi-Monte Carlo / Morris Pipeline Fuzzing on the Shadow DAG
+* **Principle:** Avoid exponential grid explosion ($3^{10} = 59{,}049$ runs for $10$ knobs). Sample $K = 32\text{–}64$ joint parameter vectors across the $\pm x\%$ hypercube (default $\pm 10\%$) using **low-discrepancy Sobol / Latin Hypercube sequences** or **Morris Elementary Effects trajectories**, and evaluate them in parallel on the exact same C++ **Shadow-DAG runner** used for measurement-error propagation.
+* **Payoff:** Captures both main effects and pairwise/higher-order cross-step interactions across the *entire* pipeline in sub-second to few-second C++ wall time on real data.
+
+##### 3. Low-Tech Visuals: Specification Band + Parameter Tornado Attribution
+* **Principle:** Display the **Pipeline Sensitivity Range (`±10% settings`)** alongside the data error bar, and flag whenever $\sigma_{\mathrm{pipeline}} > \sigma_{\mathrm{data}}$ or when the estimate changes sign inside the $\pm 10\%$ hypercube.
+* **Tornado / Interaction Readout:** Rank which upstream knob (or knob pair) drives the variance—e.g., `AnalogEventThreshold.threshold × Bandpass.high_cut (71% of sensitivity)`—so the user immediately sees *which* step needs calibration or principled selection.
+* **Export to R (Specification Curve / Multiverse Table):** Export the tidy $K$-run sensitivity table (`run_id, step1_paramA, ..., estimate, se_data`) so users can plot publication-ready **Specification Curves** in `ggplot2` or average over specification uncertainty in R.
+
+---
+
+## Architectural Convergence: One Engine Across All Nine Problems
+
+All nine cataloged gotchas—together with **Propagated Measurement Uncertainty**—are solvable precisely because Neuralyzer **retains the typed upstream `DataManager` graph (`AnalogTimeSeries`, `DigitalEventSeries`, `DigitalIntervalSeries`, `EntityGroupManager`, `TimeFrame`, `GatherResult`), introspectable `ParameterSchema` knobs, and simultaneous multi-unit ensembles behind every derived view or `TensorData` matrix**:
+
+```mermaid
+flowchart TD
+    Root["Upstream DataManager Context + ParameterSchema Introspection\n(Full-Session Analog, Multi-Unit Spikes, Kinematics, Intervals, Pipeline Knobs)"]
+    PreFlight["Pre-Flight Lineage & Operator Audit\n- Interval vs complement density overlap (Gotcha 1)\n- Effective DOFs N_eff/p & reduction history (Gotcha 3)\n- Condition-PSTH variance share (Gotcha 4)\n- Bin expected count lambda*dt & Poisson ceiling (Gotcha 5)\n- Smoothing bias B_hat_h & t=0 bleed zone (Gotcha 6)\n- Full-session percentile vs baseline SD & T_base/tau_ACF (Gotcha 7)"]
+    Shadow["Parallel Shadow-DAG Ensemble Evaluator\n- Data measurement error perturbation (Error bars, SIMEX, & Gotcha 8)\n- Joint +/- x% ParameterSchema pipeline fuzzing (Sobol/Morris, Gotcha 9)\n- Interval boundary erosion / jitter sweep (Gotcha 1)\n- Structure- & condition-preserving upstream surrogates (Gotchas 2 & 4)\n- Raw-trial CV splits, Nested Baselines & Optimal h* (Gotchas 3 & 6)\n- Simultaneous window-wide max-excursion bands (Gotcha 6)"]
+    Pop["Population Empirical-Bayes Summary (< 1 ms EM)\n- Noise-corrected responder & conjunctive proportions (Gotcha 8)\n- Non-responder internal negative-control calibration (Gotcha 8)"]
+    Report["Calibrated Exploratory Visuals + Lossless R Handoff\n(Data CI + Pipeline Sensitivity Band + Tidy CSV/SEs + .R Starter)"]
+
+    Root --> PreFlight --> Shadow --> Pop --> Report
+```
+
+---
+
+## UX & Product Philosophy: The Clinical Lab Report Paradigm ("Hard Statistics by Default, Low-Tech Outputs")
+
+Neuralyzer originally chose C++ ([Developer Documentation](../index.qmd)) to hide software-engineering friction from experimental neuroscientists so multi-modal analysis *"just works."* The exact same principle applies here: **statistical safeguards fail if they ask experimentalists to "get better at statistics."**
+
+If catching heteroskedastic state-boundary leakage requires the user to already know the phrase *"heteroskedastic differential measurement error"* and manually open a specialized diagnostic menu, almost no one will ever run it.
+
+### The Hospital Lab Report Analogy
+
+When a physician reviews a hospital lab panel (e.g., C-reactive protein or serum potassium), the report does not require memorizing assay calibration curves or red-blood-cell lysis kinetics:
+
+1. **Value + Uncertainty + Calibrated Reference Range Appear Side-by-Side:** `CRP: 4.2 mg/dL [Ref: 0.0 – 0.8] ▲ HIGH`. The clinician immediately sees both the measurement and the honest reference interval.
+2. **Pre-Analytical Specimen QC Runs Automatically by Default:** In clinical pathology, most errors are *pre-analytical* (before the analyzer runs). If a blood sample hemolyzed in the collection tube, the analyzer automatically measures the hemolysis index upstream and prints an ambient, plain-language flag beside the potassium value: `K+: 6.4 mmol/L — Specimen hemolyzed; likely falsely elevated`—or if a concentration falls below the **Lower Limit of Quantification (LLOQ)**, it flags `< LLOQ` rather than printing shot-noise ratios as precise numbers.
+
+### Three UX Rules for Neuralyzer Diagnostics
+
+1. **Attach Pre-Analytical QC *by Default* to Ordinary Verbs:** Run lineage audits and lightweight Shadow-DAG perturbations automatically whenever a user builds a `TensorData`, plots a `PSTH` / `ScatterPlot`, or fits an `MLCore` model—silently preserving upstream metadata (DLC `likelihood`, spike SNR, `GatherResult` per-trial counts) at load time.
+2. **Surface "Low-Tech" Visuals & Plain-Language Experimental Flags (Zero Jargon):**
+   * Always pair point estimates with **propagated error bars** *and* **structure-matched reference bands** (drawn directly on plots as shaded gray null bands and confidence ribbons).
+   * Translate every statistical pathology into **concrete experimental terms naming the user's own data keys**, paired with a **one-click remedy**:
+
+| Gotcha | Clinical Lab Analogy | Jargon to *Avoid* in UI | Empowering "Low-Tech" UI Output & One-Click Action |
+| :- | :--- | :--- | :--- |
+| **1** | **Hemolyzed Specimen** (sample contaminated at collection boundary) | *"Heteroskedastic latent-mixture confounding"* | **Edge-Frame Sensitivity:** *"Effect drops from `1.42` to `0.04 [ns]` when trimming 2 frames (4 ms) off `Contact` start/end. May reflect contact-timing uncertainty."* → `[Preview 2-frame trim]` |
+| **2** | **Wrong Reference Range** (adult lab compared to neonate range) | *"Autocorrelation-induced Type-I inflation under i.i.d. permutation"* | **Reference Band Side-by-Side:** `r = 0.31 [0.24 – 0.38]` vs. `Chance range (matched timing): [-0.29 – +0.29]` *(computed automatically via upstream surrogates instead of row shuffles)* |
+| **3** | **Assay Precision Mistaken for Clinical Effect Size** | *"Ecological R² fallacy & AICc failure vs. M₁"* | **Average vs. Single-Trial Fit:** `Bin-average fit: 0.97` \| `Single-trial variability explained: 4% (Ceiling: 5%)`. *"Note: A simple linear tilt fits held-out trials equally well."* |
+| **4** | **Unadjusted Baseline State** | *"Between-stratum covariance confounding"* | **Driven by Trial Category:** *"96% of this correlation comes from `Lick Left` vs `Lick Right` averages. Within-condition moment-to-moment r = `0.02 [-0.03 – 0.07]`."* → `[Subtract condition averages]` |
+| **5** | **Below Lower Limit of Quantification (`< LLOQ`)** | *"Poisson shot-noise heteroskedasticity & EIV attenuation"* | **Bins Too Narrow for Firing Rate:** *"82% of 20 ms bins have 0 spikes (10 Hz avg → ±22 Hz bin noise), capping measurable r at `0.38` and underestimating low-rate neurons."* → `[Use Spike-Count Mode]` |
+| **6** | **Damped Arterial Line Waveform** (over-damped catheter crushes systolic peak & smears timing while looking "clean") | *"Nonparametric kernel bias $O(h^2 f'')$ & GRF excursion inflation"* | **Over-Smoothing Distortion:** *"50 ms smoothing attenuates peak height by ~38% (recommended: 14 ms) and smears post-event spikes into `[-100, 0] ms`."* → `[Show Bias Halo]` `[Split Kernel at t=0]` |
+| **7** | **Wrong Units / Blank-Noise Denominator** (dividing signal by instrument blank noise instead of physiological reference range) | *"Post-averaging SEM conflation, Jensen reciprocal bias & AR(1) short-window variance bias"* | **Inflated Baseline Z (`40 Z` vs. 94th Session Percentile):** *"Peak (`+1.8% ΔF/F`) is `1.6 SD` of whole-session activity. Pre-cue baseline SD was shrunk ~25× by trial-averaging ($N=100$) and slow GCaMP decay."* → `[Use Whole-Session SD]` |
+| **8** | **Raw Positivity Rate vs. Sensitivity-Adjusted Disease Prevalence (+ Internal Plate Controls)** | *"Empirical Bayes heteroskedastic spike-and-slab deconvolution (`ashr`/`locfdr`)"* | **Responsive Subpopulation:** `Estimated: 34% [27% – 41%]` *(corrected for per-unit noise; `18.5%` individually clear cutoff today; ~15% low-rate units underpowered)*. **Probe Baseline:** `264 background units centered at +0.01 ✓` |
+| **9** | **Reagent Lot / Assay-Protocol Sensitivity** (result flips under minor temperature/incubation tolerance variation) | *"Global Sobol interaction variance & multiverse specification fragility"* | **Fragile to Pipeline Settings (`±10%`):** *"Estimate swings across `[-0.04 – +0.48]` when varying pipeline knobs ±10% (71% driven by `Threshold` × `Bandpass` interaction)."* → `[Show Parameter Tornado]` |
+
+3. **Three-Tier Progressive Disclosure:**
+   * **Tier 0 (Ambient Default):** Clean plot with propagated error bars, honest gray reference band, opacity scaled by precision, and a quiet status pill (`QC Passed` or an amber flag).
+   * **Tier 1 (Click Badge):** Two-sentence plain-English explanation naming the exact `DataManager` keys + a one-click visual toggle comparing before/after.
+   * **Tier 2 (Methods Export):** Full statistical specification (perturbation model, surrogate type, effective DOFs, seed, lineage DAG) exported automatically for manuscript Methods sections.
+
+---
+
+## Strategic Scope & Division of Labor: Neuralyzer (C++) $\to$ R / Bayesian Ecosystem
+
+A critical architectural boundary keeps Neuralyzer focused and sustainable: **the goal is *not* to have users "do their formal statistics inside Neuralyzer," nor to chase parity with R, Stan, `brms`, `mgcv`, `ashr`, or JAX/NumPyro inside a compiled C++/Qt GUI.**
+
+The modern statistical ecosystem in R evolves too rapidly—and offers too much expressive power in hierarchical Bayesian modeling, custom likelihoods, splines, and posterior predictive checks—for any GUI windowing layer to replicate without lagging years behind.
+
+### Why Neither Side Can Solve This Alone
+
+Today, R *already* has concise, battle-tested syntax for almost every statistical remedy discussed in this document:
+
+* `brms` measurement-error predictors (`y ~ me(x, x_meas_sd)`), known outcome standard errors (`y | se(y_sd, sigma = TRUE) ~ ...`), and non-Gaussian realization pooling (`brm_multiple()`);
+* `brms` / `glmmTMB` / `mgcv` count likelihoods with exposure offsets (`spike_count ~ ... + offset(log(exposure_sec))`);
+* `ashr` Empirical Bayes mixture deconvolution (`ashr::ash(effect_est, effect_se)`).
+
+**Yet neuroscientists rarely use them, because by the time data arrives in R as `df.csv`, the upstream measurement uncertainties and structural metadata have already been destroyed.** Once raw 500 Hz video heatmaps, nonlinear 3D `arccos` geometry near $0^\circ$, 30 kHz spike-sorting SNR, cross-clock `TimeFrame` alignment, and `Contact` boundary distances are collapsed into bare point-estimate floats, not even Stan can recover the lost measurement variance.
+
+Neuralyzer and R therefore occupy complementary halves of the scientific pipeline:
+
+```mermaid
+flowchart LR
+    subgraph Neuralyzer["Neuralyzer (C++23): Calibrated Instrument & Propagation Engine"]
+        Raw["Raw Multi-Clock Modalities\n(Video, Keypoints, 30 kHz Spikes, Photometry)"]
+        Prop["Forward Error, Bias & Knob-Sensitivity Propagation\n+ Pre-Analytical Design-Matrix QC\n(No '40 Z', honest ribbons & bias halos)"]
+        Export["Uncertainty-Preserving Export\n(PlotDataExport / Tidy CSV + Propagated SEs\n+ Multiverse Table + .R Starter Script)"]
+        Raw --> Prop --> Export
+    end
+
+    subgraph RStack["R / Stan / JAX: Formal Statistical Inference"]
+        Models["brms / cmdstanr / mgcv / glmmTMB / ashr\n(Hierarchical Bayes, me(x, sdx), count offsets,\nmixture deconvolution, specification curves)"]
+    end
+
+    Export --> Models
+```
+
+### Priority Hierarchy for Implementation
+
+1. **Priority 1 (Primary): Honest Exploratory Visualization & Error/Bias Calibration by Default**
+   * Ensure exploratory findings in Neuralyzer are trustworthy at a glance—never manufacturing `40 Z` photometry plots or hiding trial noise.
+   * Render **propagated measurement uncertainty**, **trial-to-trial variability**, **pipeline-knob sensitivity bands (`±x%`)**, **double-smoothing bias halos**, and **structure-matched reference bands** natively in `PSTHWidget`, `LinePlotWidget`, `HeatmapWidget`, and `ScatterPlotWidget`, accompanied by quiet pre-analytical QC flags (`< LLOQ` narrow bins, interval-edge sensitivity, condition-mean dominance, hyperparameter cliffs).
+2. **Priority 2 (Secondary): Uncertainty- & Sufficiency-Preserving Export (`PlotDataExport` & `TensorData`)**
+   * Extend [PlotDataExport](../PlotDataExport/index.qmd) and tensor savers with two tidy export targets:
+     * **Figure-ready export** (for `ggplot2::geom_ribbon` / `geom_errorbar` / specification curves): `value`, `ci_lower`, `ci_upper`, `se_measurement`, `se_trial`, `pipeline_fuzz_low`, `pipeline_fuzz_high`, `smoothing_bias`, `ref_null_lower`, `ref_null_upper`, `n_trials`.
+     * **Inference-ready export** (for `brms` / `mgcv` / `ashr`): preserve **uncollapsed sufficient statistics** (`spike_count` + `exposure_sec` instead of lossy `rate_hz`), **propagated measurement SE columns** (`<feature>_meas_sd`, plus optional $K$-draw data/pipeline-fuzz realization tables for `brms::brm_multiple()` or multiverse analysis), and **structural lineage columns** (`trial_id`, `condition`, `unit_id`, `dist_to_interval_edge_ms`).
+3. **Priority 3 (Tertiary): Lineage-Driven `.R` Companion Starter Scripts**
+   * Pair exported CSVs with an optional, deterministically templated `.R` starter script assembled from the dataset's `LineageRegistry`, `TensorDesignSpec`, and active QC flags—giving users concrete, copy-pasteable `brms` / `mgcv` / `ashr` code tailored to their exact column types and flagged gotchas (e.g., *"~34% of your population covaries with X under a preliminary mixture check; use `ashr::ash(df$est, df$se)` or hierarchical partial pooling in `brms` as below"*).
+4. **Priority 4 (Low Priority / Explicit Non-Goal): Full Formal Statistical Modeling Inside Neuralyzer**
+   * Avoid rebuilding mixed-effects GLMM solvers, MCMC samplers, or a sprawling zoo of hypothesis tests in C++. Lightweight in-app estimators (such as $< 1\text{ ms}$ 1D Empirical Bayes mixture summaries or pre-flight variance ratios) exist strictly to power honest visual defaults, QC badges, and better R handoff—never to replace R.
+
+---
+
+## Summary Matrix: Gotchas vs. Neuralyzer Detection Systems
+
+*(Living table — expanded as additional experimental gotchas are cataloged.)*
+
+| # | Experimental Gotcha | Root Mechanism | Survives CV? | Primary Neuralyzer Systems to Catch It |
+| :- | :--- | :--- | :---: | :--- |
+| **1** | **Noisy Interval Gating + Heteroskedastic Covariates** (*State-Boundary Leakage*) | Frame errors in gating intervals (`DigitalIntervalSeries`) mix zero-rate, low-variance out-of-state frames ($C=0$) into the design matrix; covariates act as proxy detectors for $P(C=1 \mid X, \hat{C}=1)$. | **Yes** (same label noise in held-out intervals) | 1. `TensorDesign` row-source boundary erosion / jitter sweep<br>2. `DataManager` full-`TimeFrame` $\hat{C}=1$ vs. $\hat{C}=0$ density-overlap audit<br>3. Distance-to-edge ($d_{\mathrm{edge}}$) & high-support plateau check<br>4. `DataSynthesizer` interior-shuffled / boundary-jittered null-spike litmus test |
+| **2** | **Terminal-Stage Shuffling After Multi-Step Pipelines** (*Strawman Nulls*) | Shuffling rows/bins at the end of a pipeline destroys autocorrelation, pipeline-induced smoothing/window overlap, and shared bout gating—collapsing null variance and testing *"is my data white noise?"* rather than *"does link $X \leftrightarrow Y$ exist?"* | **N/A** (hypothesis-testing failure; often pairs with CV inflation when autocorrelated rows leak across splits) | 1. Upstream DAG edge-severing + full Shadow-DAG pipeline replay<br>2. Typed structure-preserving surrogates (IAAFT/phase-randomized `AnalogTimeSeries`, local-jitter / bout-conditioned renewal `DigitalEventSeries`)<br>3. Univariate intrinsic-structure audit ($\operatorname{ACF}$, PSD, ISI, bout PSTH of $\tilde{Y}$ vs. $Y$)<br>4. `DataSynthesizer` Type-I ($\theta=0$) & Power ($\theta>0$) test calibration |
+| **3** | **"Double Averaging" + Overparameterized Shape Fits on Coarse Grids** (*Ecological $R^2$ & Unjustified Complexity*) | Temporal smoothing + averaging across trials onto a $6 \times 6$ bin grid erases single-trial variance ($\sigma_{\mathrm{trial}}^2 / n \to 0$), collapses effective DOFs ($N_{\mathrm{eff}} \ll 36$), discards occupancy $n_{i,j}$, and lets a 7-param 2D Gaussian claim $R^2=0.97$ where a 3-param plane fits equally well. | **Yes, if CV is done on bins** (fails only under **raw-trial** CV against nested simpler baselines) | 1. Reduction-lineage variance audit: report single-trial $R^2$, split-half ceiling ($\mathrm{FEV}$), and $N_{\mathrm{eff}}/p$ alongside bin-mean $R^2$<br>2. Mandatory nested baseline ladder (Constant $\to$ Linear Plane $\to$ Quadratic $\to$ 2D Gaussian) scored on **held-out raw trials** + $\text{AIC}_{\mathrm{c}}$<br>3. Propagated parameter identifiability check (flag $\hat{\mu}$ exiting arena bounds or $\hat{\sigma} \gg L$ across trial/noise bootstrap)<br>4. Exposure-offset single-trial count GLM or inverse-variance bin weighting ($n_{i,j}/s_{i,j}^2$) |
+| **4** | **Unsubtracted Condition Stereotypy in Instantaneous Regressions** (*Between-Condition Variance Confounding*) | Stacking 20 ms bins across conditions (`Lick Left` vs `Lick Right`, 8 reach targets) or movement phases without subtracting condition-time means $(\bar{X}_c(\tau), \bar{Y}_c(\tau))$ lets categorical PSTH separation dominate $\operatorname{Cov}(X, Y)$ even when single-trial residual coupling $\operatorname{Cov}(\delta X, \delta Y) = 0$. | **Yes** (held-out trials still separate categories $c$ and phases $\tau$) | 1. Hierarchical variance partitioning: report incremental $\Delta R_{\mathrm{CV}}^2$ / $\Delta \text{LL}$ **above** condition-time PSTH baseline $M_{\mathrm{PSTH}}$<br>2. Within-condition trial-swap surrogate ($X_k(\tau) \mapsto X_{\pi(k)}(\tau)$ within same $c$ at aligned $\tau$)<br>3. Built-in `TensorDesign` / `GatherResult` condition-group residualization preset ($\delta X = X - \bar{X}_{c,\tau}$) |
+| **5** | **Small-Bin Spike Quantization, Zero-Inflation, & Heteroskedastic Shot Noise** (*"10 Hz in 20 ms Bins"*) | At $\lambda = 10\text{ Hz}$ and $\Delta t = 20\text{ ms}$ ($\mu = 0.20$), $\hat{r}_t = N_t/\Delta t$ is $82\%$ zeros (`0 Hz`) and $16\%$ `50 Hz` ($\mathrm{CV} = 224\%$), with heteroskedastic variance $\lambda_t/\Delta t$ that crushes correlations and systematically buries low-rate tuned neurons beneath high-rate neurons. | **Yes — as systematic bias/attenuation** (warps population rank order & crushes true sparse coders across all folds) | 1. Pre-flight bin-occupancy ($\bar{\lambda}\Delta t < 1$) & zero-inflation warning with exact single-bin $\mathrm{CV}$ and Poisson correlation ceiling $r_{\max}(\Delta t)$<br>2. Excess-variance point-process de-attenuation ($\widehat{\operatorname{Var}}(\lambda) = (\operatorname{Var}(N) - \mathbb{E}[N])/\Delta t^2$) + $\Delta t$-scaling sweep to rescue low-rate neurons<br>3. Lineage-aware routing of `DigitalEventSeries` targets to continuous-time-consistent Poisson/Bernoulli GLM likelihoods instead of homoskedastic OLS |
+| **6** | **Over-Smoothing ("Free Upgrade") + Post-Smoothing Bump Hunting** (*Unpropagated Smoothing Bias & Excursion Inflation*) | Smoothing $\hat{f}_h = K_h * Y$ shrinks variance as $1/h$ while injecting deterministic bias $\propto h^2 f''(t)$ (crushing peaks & smearing post-event bursts into $t < 0$); fixed-$h$ bootstrap/MC only measures spread around $K_h * f$, and pointwise $\pm 2\,\mathrm{SEM}$ bump-hunting misses window-wide excursion multiplicity. | **No for trial-CV on raw counts; Yes if CV targets smoothed curves** | 1. Double-smoothing ($K_h * \hat{f}_h - \hat{f}_h$) / $h$-vs-$h/2$ local bias estimator + Total $\mathrm{RMSE} = \sqrt{\operatorname{Var} + \hat{B}_h^2}$ halo<br>2. Alignment-boundary ($t=0$) acausal bleed detector (symmetric vs split-at-zero/causal kernel)<br>3. Simultaneous window-wide max-excursion bands ($\max_t |\tilde{f}_h(t)|/\mathrm{SE}$) via smoothed upstream surrogates<br>4. Leave-one-trial-out CV-optimal bandwidth anchor $h_{\mathrm{CV}}^*$ |
+| **7** | **"40-Sigma" Fiber Photometry Trial Averages** (*Baseline Variance Collapse in Smooth Signals*) | 1) Taking pre-cue temporal SD *after* averaging $N$ trials shrinks denominator by $\sqrt{N}$ (turning effect size into a $t$-stat); 2) Short baseline windows $T_{\mathrm{base}} \lesssim \tau_{\mathrm{GCaMP}}$ + per-trial $1/\hat{\sigma}_k$ blow-up collapse slow-wave variance; 3) Quiet-hold ITIs censor real transients, measuring detector floor instead of neural SD. | **N/A** (unit/scaling distortion; warps cross-session & cross-animal effect comparisons when $N$ or filter bandwidth differs) | 1. Empirical full-session exceedance check ("40 Z" vs actual 94th percentile of uncropped `AnalogTimeSeries` in `DataManager`)<br>2. Default to whole-session robust SD/MAD or pooled single-trial baseline variance $\sqrt{\frac{1}{K}\sum \hat{\sigma}_k^2}$ (never post-average temporal SD)<br>3. Pre-flight $T_{\mathrm{base}} / \tau_{\mathrm{ACF}}$ ratio check flagging short baseline windows on slow indicators |
+| **8** | **Population "Significance Counting" (`X of 400 Neurons`)** (*Power-Confounded Subpopulation & Conjunctive Proportions*) | Counting $p_i < 0.05$ estimates $\pi_0\alpha + (1-\pi_0)\overline{\mathrm{Power}}(s_i)$ rather than true responder share $1-\pi_0$; conflates region proportions with firing rate/duration, manufactures fake "conjunctive $X+Y$" enrichment (high-rate units have high power on both tests), inflates Winner's-Curse means, and ignores non-responders as an internal negative control. | **Yes** (even cross-validated per-neuron scores have heterogeneous $s_i$ across low- vs high-rate units) | 1. Fast ($<1\text{ ms}$) Empirical Bayes scale-mixture deconvolution using per-neuron propagated $s_i^2$ to report true responder share $1-\hat{\pi}_0$ `[CI]`<br>2. Simultaneous non-responder bulk $(\hat{\mu}_0, \hat{\tau}_0)$ internal negative-control calibration<br>3. Joint 2D mixture deconvolution for noise-corrected conjunctive ($X+Y$) proportions<br>4. Posterior shrinkage & `EntityGroupManager` putative responder probabilities |
+| **9** | **Pipeline Parameter Fragility & Cross-Step Knob Interactions** (*"Garden of Forking Paths" / Hyperparameter Cliffs*) | Thresholds, filter cutoffs, clip distances, and window widths interact nonlinearly across pipeline steps; single-point settings hide nearby bifurcation cliffs ($\sigma_{\mathrm{pipeline}} \gg \sigma_{\mathrm{data}}$), while one-at-a-time tweaking misses cross-step interactions ($V_{j\ell}$). | **Yes** (fixed hyperparameters apply identically to train and test folds) | 1. Zero-config knob discovery across the `LineageRegistry` DAG via `ParameterSchema` (`min_value`, `max_value`, `!is_bound`)<br>2. Joint $\pm x\%$ Sobol / Latin Hypercube / Morris pipeline fuzzing ($K=32\text{–}64$ Shadow-DAG runs) capturing interactions<br>3. Tornado attribution badge + Specification-Curve / Multiverse CSV export for R |

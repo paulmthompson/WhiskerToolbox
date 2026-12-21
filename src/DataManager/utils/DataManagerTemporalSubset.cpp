@@ -68,6 +68,12 @@ createTemporalSubsetImpl(DataTypeVariant const & source,
                 } else if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
                     return AnalogTimeSeries::createView(ptr, interval.start, interval.end);
                 } else if constexpr (std::is_same_v<T, DigitalEventSeries>) {
+                    if (ptr->storesRelativeTimes()) {
+                        error_message =
+                                "createTemporalSubset: relative-time DigitalEventSeries does not support TimeFrameIndex subsetting";
+                        spdlog::warn("{}", error_message);
+                        return std::nullopt;
+                    }
                     return DigitalEventSeries::createView(ptr, interval.start, interval.end);
                 } else if constexpr (std::is_same_v<T, DigitalIntervalSeries>) {
                     return DigitalIntervalSeries::createView(

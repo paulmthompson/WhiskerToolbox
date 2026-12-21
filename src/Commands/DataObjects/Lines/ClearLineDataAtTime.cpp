@@ -54,11 +54,18 @@ CommandResult ClearLineDataAtTime::execute(CommandContext const & ctx) {
     if (!ctx.data_manager) {
         return CommandResult::error("ClearLineDataAtTime requires CommandContext::data_manager");
     }
+    if (_params.data_key.empty()) {
+        return CommandResult::error("ClearLineDataAtTime requires a non-empty data_key");
+    }
 
     auto line_data = ctx.data_manager->getData<LineData>(_params.data_key);
     if (!line_data) {
         return CommandResult::error(
                 "ClearLineDataAtTime: no LineData at key '" + _params.data_key + "'");
+    }
+    if (!line_data->isStorageContiguous() || line_data->isLazy()) {
+        return CommandResult::error(
+                "ClearLineDataAtTime: cannot clear view or lazy LineData '" + _params.data_key + "'");
     }
 
     auto const time_index_and_frame = makeTimeIndexAndFrame(ctx, _params);

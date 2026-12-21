@@ -2,7 +2,7 @@
  * @file IdentityContractVerifier.hpp
  * @brief Declarative IdentityContract buckets (0-6) and universal pre/post transition verifiers
  *
- * Implements Phase S1 Step S1.2 of the ShadowOracle v2 roadmap:
+ * Contract-bucket verification engine:
  * - IdentityContract: 1-byte declarative contract category tagging DataObject methods,
  *   ICommands, and TransformsV2 algorithms.
  * - verifyContractTransition(): O(N) flat-vector set-algebra transition verifier checking
@@ -14,6 +14,7 @@
 #define NEURALYZER_TESTS_ENTITY_ORACLE_V2_IDENTITY_CONTRACT_VERIFIER_HPP
 
 #include "Entity/EntityInvariantChecker.hpp"
+#include "oracle_v2/IdentityContract.hpp"
 #include "oracle_v2/IdentitySnapshot.hpp"
 
 #include <cstddef>
@@ -25,31 +26,6 @@
 #include <vector>
 
 class DataManager;
-
-namespace Neuralyzer::Entity {
-
-/**
- * @brief Declarative identity/ownership contract category for an operation.
- *
- * Placed in Neuralyzer::Entity so promotion to src/Entity/IdentityContract.hpp in
- * Phase S3 (CommandInfo / TransformMetadata tagging) preserves the exact qualified name.
- */
-enum class IdentityContract : std::uint8_t {
-    IdentityInvariant = 0,     ///< Read queries, CoW views, exporters, RenameData, RenameTimeFrame
-    InPlaceValueMutation = 1,  ///< Mutable geometry handles, ChangeImageSize, Mode 2 1:1 in-place transforms
-    PureMint = 2,              ///< addAtTime, addEvent, LoadData, SynthesizeData, Copy, CloneData
-    MonotonicTombstone = 3,    ///< clearByEntityIds, clearAtTime, deleteByEntityIds, removeEvent, clear, DeleteData
-    PartitionTransfer = 4,     ///< moveByEntityIds(A -> B), MoveByTimeRange(A -> B)
-    CoalesceOrBranch = 5,      ///< Overlapping interval coalescing, 1:k split/merge in place
-    DerivedTransformMapping = 6///< Out-of-place TransformsV2 pipelines & TensorDesignBuilder
-};
-
-/**
- * @brief Return the canonical enum identifier string for @p contract.
- */
-[[nodiscard]] std::string_view identityContractName(IdentityContract contract) noexcept;
-
-}// namespace Neuralyzer::Entity
 
 namespace Neuralyzer::Entity::OracleV2 {
 
@@ -93,6 +69,13 @@ struct ContractTargetScope {
     /// True when primary_key identifies a TimeFrame clock (TimeKey) rather than a DataObject container
     /// (e.g. DataManager::ensureTimeEntityId / ensureTimeEntityIds under Bucket 2 PureMint).
     bool target_is_clock{false};
+
+    /// Optional companion TimeFrame clock key created (or overwritten when `allow_companion_clock_overwrite`)
+    /// alongside the primary container (e.g. `SynthesizeData` with `time_frame_mode = "create_new"` / `"overwrite"`).
+    std::optional<std::string> allowed_companion_clock_key{};
+
+    /// True when `allowed_companion_clock_key` may already exist in S_before and be updated in-place.
+    bool allow_companion_clock_overwrite{false};
 
     [[nodiscard]] static ContractTargetScope readOnly(std::string label = {}) {
         ContractTargetScope s;

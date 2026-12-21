@@ -59,6 +59,19 @@ std::string SaveData::commandName() const { return "SaveData"; }
 std::string SaveData::toJson() const { return rfl::json::write(_params); }
 
 CommandResult SaveData::execute(CommandContext const & ctx) {
+    if (!ctx.data_manager) {
+        return CommandResult::error("SaveData requires CommandContext::data_manager");
+    }
+    if (_params.data_key.empty()) {
+        return CommandResult::error("SaveData requires a non-empty data_key");
+    }
+    if (_params.format.empty()) {
+        return CommandResult::error("SaveData requires a non-empty format");
+    }
+    if (_params.path.empty()) {
+        return CommandResult::error("SaveData requires a non-empty path");
+    }
+
     auto const dm_type = ctx.data_manager->getType(_params.data_key);
     if (dm_type == DM_DataType::Unknown) {
         return CommandResult::error(

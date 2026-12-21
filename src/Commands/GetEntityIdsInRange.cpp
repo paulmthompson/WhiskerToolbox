@@ -16,6 +16,9 @@ std::unordered_set<EntityId> getEntityIdsInRange(
         TimeFrameIndex start,
         TimeFrameIndex end) {
     std::unordered_set<EntityId> result;
+    if (data.storesRelativeTimes()) {
+        return result;
+    }
     for (std::size_t i = 0; i < data.size(); ++i) {
         TimeFrameIndex const event_time = data.getStoredEvent(i);
         if (event_time >= start && event_time <= end) {

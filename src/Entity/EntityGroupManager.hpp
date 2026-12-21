@@ -10,6 +10,7 @@
 
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Entity/IElementCoordinateResolver.hpp"
 #include "Observer/Observer_Data.hpp"
 
 #include <cstddef>
@@ -361,25 +362,37 @@ public:
     /**
      * @brief Serialize all groups, Condition Factors, and live member coordinates to JSON.
      *
-     * Resolves raw session `EntityId`s through @p registry into logical coordinates
-     * (`{owner_key, kind, time_value, local_index}` for elements/`TimeEntity`s and
-     * `{owner_key, kind}` for `ContainerEntity`/`TimeFrameEntity` members), automatically
-     * pruning tombstoned/unregistered handles.
+     * Resolves discrete-element `(time_value, local_index)` coordinates directly from their live
+     * owning containers via @p provider (`IPayloadProvider`), `TimeEntity` frame coordinates from
+     * `EntityRegistry`, and `{owner_key, kind}` for `ContainerEntity`/`TimeFrameEntity` members,
+     * automatically pruning tombstoned or unloaded handles.
      */
-    [[nodiscard]] std::string exportGroupsToJson(EntityRegistry const & registry) const;
+    [[nodiscard]] std::string exportGroupsToJson(IElementCoordinateResolver const & provider) const;
 
     /**
-     * @brief Restore groups, Condition Factors, and member bindings from logical JSON against @p registry.
+     * @brief Restore groups, Condition Factors, and member bindings from logical JSON against
+     *        @p provider (`IPayloadProvider`, such as `DataManager` or `OverlayPayloadProvider`).
      *
-     * Discrete element tuples are resolved strictly read-only via `EntityRegistry::findId()` so
-     * missing elements on disk never mint orphaned slots in @p registry; `TimeEntity` frame
-     * tuples on live `TimeFrameEntity` clocks are resolved (or lazily materialized) via `ensureId()`.
+     * Discrete element tuples are resolved strictly read-only against the live owning container
+     * via `provider.findLiveElementByCoord()` so missing elements on disk never mint orphaned
+     * slots in `EntityRegistry`; `TimeEntity` frame tuples on live `TimeFrameEntity` clocks are
+     * resolved (or lazily materialized) via `EntityRegistry::ensureTimeEntityId()`.
      *
      * @param clear_existing If true, clears existing groups/factors after JSON parsing succeeds
      *        before importing; if false (default), appends imported groups/factors under fresh IDs.
      */
     [[nodiscard]] GroupImportResult importGroupsFromJson(
+            IElementCoordinateResolver const & provider,
+            std::string_view json,
+            bool clear_existing = false);
+
+    /**
+     * @brief Explicit `EntityRegistry &` overload of `importGroupsFromJson` for standalone
+     *        read-only `IElementCoordinateResolver` implementations.
+     */
+    [[nodiscard]] GroupImportResult importGroupsFromJson(
             EntityRegistry & registry,
+            IElementCoordinateResolver const & provider,
             std::string_view json,
             bool clear_existing = false);
 

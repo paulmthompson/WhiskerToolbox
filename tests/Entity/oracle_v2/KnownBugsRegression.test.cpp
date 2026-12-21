@@ -2,10 +2,10 @@
  * @file KnownBugsRegression.test.cpp
  * @brief Entity & lineage known-bug regression suite verified via ShadowOracle v2 contracts
  *
- * - Track A Step 1.3 regressions (Bugs A, B1, B2, C, D1–D5, F, G — 17 test cases) are now
- *   fixed and permanently active as green regression gates.
- * - Track B Step 4.1 lineage regressions (Bugs E1, E2, E3 — 3 test cases) remain tagged
- *   `[!shouldfail]` until Track B Step 4.1 implements SoA survivor bitmasks and multi-hop composition.
+ * - Owning-storage & EntityRegistry regressions (Bugs A, B1, B2, C, D1–D5, F, G — 17 test cases)
+ *   are permanently active as green regression gates.
+ * - Multi-hop lineage regressions (Bugs E1, E2, E3 — 3 test cases) remain tagged `[!shouldfail]`
+ *   until SoA survivor bitmasks and multi-hop lineage composition are enabled.
  */
 
 #include "oracle_v2/IdentityContractVerifier.hpp"
@@ -78,10 +78,10 @@ EntityId appendSample(RaggedT & series, TimeFrameIndex t, int seed_val) {
 }// namespace
 
 // ============================================================================
-// Track A Step 1.3 Regressions (Bugs A, B, C, D, F, G)
+// Owning-Storage & Registry Synchronization Regressions (Bugs A, B, C, D, F, G)
 // ============================================================================
 
-TEMPLATE_TEST_CASE("KnownBug [Step 1.3 Bug A] - RaggedTimeSeries same-frame delete-then-addAtTime mints distinct EntityId",
+TEMPLATE_TEST_CASE("KnownBug [Bug A] - RaggedTimeSeries same-frame delete-then-addAtTime mints distinct EntityId",
                    "[entity][oracle_v2][regression]",
                    PointData, LineData, MaskData) {
     commands::CommandGuard const command_guard;
@@ -109,7 +109,7 @@ TEMPLATE_TEST_CASE("KnownBug [Step 1.3 Bug A] - RaggedTimeSeries same-frame dele
     REQUIRE(report.ok());
 }
 
-TEMPLATE_TEST_CASE("KnownBug [Step 1.3 Bug B1] - RaggedTimeSeries moveByEntityIds rebinds EntityRegistry owner",
+TEMPLATE_TEST_CASE("KnownBug [Bug B1] - RaggedTimeSeries moveByEntityIds rebinds EntityRegistry owner",
                    "[entity][oracle_v2][regression]",
                    PointData, LineData, MaskData) {
     commands::CommandGuard const command_guard;
@@ -136,7 +136,7 @@ TEMPLATE_TEST_CASE("KnownBug [Step 1.3 Bug B1] - RaggedTimeSeries moveByEntityId
     REQUIRE(report.ok());
 }
 
-TEST_CASE("KnownBug [Step 1.3 Bug B2] - EntityRegistry rebind onto occupied timestamp preserves distinct primary tuples",
+TEST_CASE("KnownBug [Bug B2] - EntityRegistry rebind onto occupied timestamp preserves distinct primary tuples",
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -151,12 +151,12 @@ TEST_CASE("KnownBug [Step 1.3 Bug B2] - EntityRegistry rebind onto occupied time
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
     REQUIRE(src->moveByEntityIds(*dst, {id_src}, NotifyObservers::No) == 1);
-    dm.getEntityRegistry()->rebindDataKey(id_src, "dst");
+    dm.getEntityRegistry()->rebindOwner(id_src, dst->containerId());
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
     auto const report = verifyContractTransition(
             IdentityContract::PartitionTransfer,
-            ContractTargetScope::forTransfer("src", "dst", "EntityRegistry::rebindDataKey"),
+            ContractTargetScope::forTransfer("src", "dst", "EntityRegistry::rebindOwner"),
             before,
             after,
             ledger);
@@ -164,7 +164,7 @@ TEST_CASE("KnownBug [Step 1.3 Bug B2] - EntityRegistry rebind onto occupied time
     REQUIRE(report.ok());
 }
 
-TEST_CASE("KnownBug [Step 1.3 Bug C] - DigitalEventSeries rebuildAllEntityIds registers event TimeFrameIndex values",
+TEST_CASE("KnownBug [Bug C] - DigitalEventSeries rebuildAllEntityIds registers event TimeFrameIndex values",
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -187,7 +187,7 @@ TEST_CASE("KnownBug [Step 1.3 Bug C] - DigitalEventSeries rebuildAllEntityIds re
     REQUIRE(report.ok());
 }
 
-TEST_CASE("KnownBug [Step 1.3 Bug D1] - DigitalEventSeries removeEvent tombstones removed EntityId",
+TEST_CASE("KnownBug [Bug D1] - DigitalEventSeries removeEvent tombstones removed EntityId",
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -211,7 +211,7 @@ TEST_CASE("KnownBug [Step 1.3 Bug D1] - DigitalEventSeries removeEvent tombstone
     REQUIRE(report.ok());
 }
 
-TEST_CASE("KnownBug [Step 1.3 Bug D2] - DigitalEventSeries clear tombstones all cleared EntityIds",
+TEST_CASE("KnownBug [Bug D2] - DigitalEventSeries clear tombstones all cleared EntityIds",
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -235,7 +235,7 @@ TEST_CASE("KnownBug [Step 1.3 Bug D2] - DigitalEventSeries clear tombstones all 
     REQUIRE(report.ok());
 }
 
-TEMPLATE_TEST_CASE("KnownBug [Step 1.3 Bug D3] - RaggedTimeSeries clearByEntityIds tombstones removed EntityIds",
+TEMPLATE_TEST_CASE("KnownBug [Bug D3] - RaggedTimeSeries clearByEntityIds tombstones removed EntityIds",
                    "[entity][oracle_v2][regression]",
                    PointData, LineData, MaskData) {
     commands::CommandGuard const command_guard;
@@ -261,7 +261,7 @@ TEMPLATE_TEST_CASE("KnownBug [Step 1.3 Bug D3] - RaggedTimeSeries clearByEntityI
     REQUIRE(report.ok());
 }
 
-TEST_CASE("KnownBug [Step 1.3 Bug D4] - DigitalIntervalSeries removeInterval tombstones removed EntityId",
+TEST_CASE("KnownBug [Bug D4] - DigitalIntervalSeries removeInterval tombstones removed EntityId",
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -285,7 +285,7 @@ TEST_CASE("KnownBug [Step 1.3 Bug D4] - DigitalIntervalSeries removeInterval tom
     REQUIRE(report.ok());
 }
 
-TEST_CASE("KnownBug [Step 1.3 Bug D5] - DigitalIntervalSeries overlapping addEvent coalesce tombstones absorbed EntityIds",
+TEST_CASE("KnownBug [Bug D5] - DigitalIntervalSeries overlapping addEvent coalesce tombstones absorbed EntityIds",
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -309,7 +309,7 @@ TEST_CASE("KnownBug [Step 1.3 Bug D5] - DigitalIntervalSeries overlapping addEve
     REQUIRE(report.ok());
 }
 
-TEST_CASE("KnownBug [Step 1.3 Bug F] - DigitalEventSeries moveByEntityIds skips occupied destination timestamps by default",
+TEST_CASE("KnownBug [Bug F] - DigitalEventSeries moveByEntityIds skips occupied destination timestamps by default",
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -339,7 +339,7 @@ TEST_CASE("KnownBug [Step 1.3 Bug F] - DigitalEventSeries moveByEntityIds skips 
     REQUIRE(report.ok());
 }
 
-TEST_CASE("KnownBug [Step 1.3 Bug G] - DigitalIntervalSeries setEventAtTime(false) split tombstones parent and mints child EntityIds",
+TEST_CASE("KnownBug [Bug G] - DigitalIntervalSeries setEventAtTime(false) split tombstones parent and mints child EntityIds",
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -362,8 +362,8 @@ TEST_CASE("KnownBug [Step 1.3 Bug G] - DigitalIntervalSeries setEventAtTime(fals
     REQUIRE(report.ok());
 }
 
-TEST_CASE("Step 1.3 Integration - Multi-step compaction, clearAtTime, partial event move, and interval trim/split across all 5 discrete types",
-          "[entity][oracle_v2][regression][step1_3]") {
+TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial event move, and interval trim/split across all 5 discrete types",
+          "[entity][oracle_v2][regression]") {
     using Neuralyzer::Entity::OracleV2::verifyLiveContractTransition;
 
     commands::CommandGuard const command_guard;
@@ -537,8 +537,8 @@ TEST_CASE("Step 1.3 Integration - Multi-step compaction, clearAtTime, partial ev
     }
 }
 
-TEST_CASE("Step 1.4 Integration - DataManager::setData bulk registration acquires EntityRegistry mutex once for 200k masks",
-          "[entity][oracle_v2][regression][step1_4]") {
+TEST_CASE("KnownBug Integration - DataManager::setData bulk registration acquires EntityRegistry mutex once for 200k masks",
+          "[entity][oracle_v2][regression][batch]") {
     using Neuralyzer::Entity::validateEntityInvariants;
 
     commands::CommandGuard const command_guard;
@@ -560,7 +560,7 @@ TEST_CASE("Step 1.4 Integration - DataManager::setData bulk registration acquire
     dm.setData("masks_200k", masks, TimeKey("time"));
     std::uint64_t const mask_lock_delta = reg->mutexLockCount() - locks_before_masks;
 
-    // Exit Gate: 200k-mask registration in DataManager::setData acquires m_mutex 1 time
+    // Single-lock invariant: 200k-mask registration in DataManager::setData acquires m_mutex 1 time
     REQUIRE(mask_lock_delta == 1U);
     REQUIRE(masks->getTotalEntryCount() == kNumMasks);
 
@@ -585,10 +585,10 @@ TEST_CASE("Step 1.4 Integration - DataManager::setData bulk registration acquire
 }
 
 // ============================================================================
-// Track B Step 4.1 Lineage Regressions (Bug E1, E2, E3)
+// Multi-Hop & Survivor Lineage Regressions (Bug E1, E2, E3)
 // ============================================================================
 
-TEST_CASE("KnownBug [Step 4.1 Bug E1] - Implicit/Bitmask survivor lineage resolves by EntityId and position after drop",
+TEST_CASE("KnownBug [Bug E1] - Implicit/Bitmask survivor lineage resolves by EntityId and position after drop",
           "[entity][lineage][oracle_v2][regression][!shouldfail]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -614,7 +614,7 @@ TEST_CASE("KnownBug [Step 4.1 Bug E1] - Implicit/Bitmask survivor lineage resolv
             std::vector<EntityId>{mask_1_survived});
 }
 
-TEST_CASE("KnownBug [Step 4.1 Bug E2] - Two-hop positional resolveToRoot composes across EntityMappedLineage hops",
+TEST_CASE("KnownBug [Bug E2] - Two-hop positional resolveToRoot composes across EntityMappedLineage hops",
           "[entity][lineage][oracle_v2][regression][!shouldfail]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
@@ -643,7 +643,7 @@ TEST_CASE("KnownBug [Step 4.1 Bug E2] - Two-hop positional resolveToRoot compose
             std::vector<EntityId>{mask_1_survived});
 }
 
-TEST_CASE("KnownBug [Step 4.1 Bug E3] - EntityResolver::resolveByEntityIdToRoot traverses multi-hop chains to root",
+TEST_CASE("KnownBug [Bug E3] - EntityResolver::resolveByEntityIdToRoot traverses multi-hop chains to root",
           "[entity][lineage][oracle_v2][regression][!shouldfail]") {
     commands::CommandGuard const command_guard;
     DataManager dm;

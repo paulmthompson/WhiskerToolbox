@@ -184,7 +184,6 @@ TEST_CASE("TimeSeriesConcepts - RaggedElement Accessors", "[concepts][ragged][un
         
         REQUIRE(elem.time() == TimeFrameIndex(500));
         REQUIRE(elem.id() == EntityId(77));
-        REQUIRE(elem.entity_id() == EntityId(77));  // Legacy accessor
         REQUIRE(elem.data().size() == 2);
         REQUIRE(elem.value().size() == 2);  // Alias for data()
         

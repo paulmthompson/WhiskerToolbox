@@ -51,12 +51,12 @@ TEST_CASE("DigitalIntervalSeries - interval entity identity uses start and end",
         REQUIRE(series.getIntervalByEntityId(original_id)->end == ClockTicks(200));
     }
 
-    SECTION("registry storage location stores 0-based ordinal at start time in local_index") {
-        auto const loc = registry.findLiveStorageLocation(original_id);
-        REQUIRE(loc.has_value());
-        REQUIRE(loc->kind == EntityKind::IntervalEntity);
-        REQUIRE(loc->storage_frame_index == TimeFrameIndex{100});
-        REQUIRE(loc->local_index == 0);
+    SECTION("registry tracks live IntervalEntity ownership while container owns temporal bounds") {
+        auto const own = registry.findLiveOwnership(original_id);
+        REQUIRE(own.has_value());
+        REQUIRE(own->kind == EntityKind::IntervalEntity);
+        REQUIRE(own->owner_container_id == series.containerId());
+        REQUIRE(series.findStartTimeByEntityId(original_id) == TimeFrameIndex{100});
     }
 }
 
@@ -81,10 +81,10 @@ TEST_CASE("DigitalIntervalSeries - extend preserves EntityId",
     REQUIRE(series.view()[0].value().start == ClockTicks(100));
     REQUIRE(series.view()[0].value().end == ClockTicks(250));
 
-    auto const loc = registry.findLiveStorageLocation(original_id);
-    REQUIRE(loc.has_value());
-    REQUIRE(loc->storage_frame_index == TimeFrameIndex{100});
-    REQUIRE(loc->local_index == 0);
+    auto const own = registry.findLiveOwnership(original_id);
+    REQUIRE(own.has_value());
+    REQUIRE(own->owner_container_id == series.containerId());
+    REQUIRE(series.findStartTimeByEntityId(original_id) == TimeFrameIndex{100});
 
     auto interval = series.getIntervalByEntityId(original_id);
     REQUIRE(interval.has_value());
@@ -92,7 +92,7 @@ TEST_CASE("DigitalIntervalSeries - extend preserves EntityId",
     REQUIRE(interval->end == ClockTicks(250));
 }
 
-TEST_CASE("DigitalIntervalSeries - 0-based IntervalEntity local_index supports 64-bit, negative, and overlapping bounds",
+TEST_CASE("DigitalIntervalSeries - IntervalEntity supports 64-bit, negative, and overlapping bounds",
           "[DataManager][interval][entity]") {
     EntityRegistry registry;
 
@@ -109,19 +109,17 @@ TEST_CASE("DigitalIntervalSeries - 0-based IntervalEntity local_index supports 6
         EntityId const id = series.getStoredEntityId(0);
         REQUIRE(id.isValid());
 
-        auto const loc_opt = registry.findLiveStorageLocation(id);
-        REQUIRE(loc_opt.has_value());
-        ClockScopedStorageLocation const & loc = loc_opt.value();
-        CHECK(loc.kind == EntityKind::IntervalEntity);
-        CHECK(loc.storage_frame_index == TimeFrameIndex{kStart});
-        CHECK(loc.local_index == 0);
+        auto const own_opt = registry.findLiveOwnership(id);
+        REQUIRE(own_opt.has_value());
+        CHECK(own_opt->kind == EntityKind::IntervalEntity);
+        CHECK(series.findStartTimeByEntityId(id) == TimeFrameIndex{kStart});
 
-        // Extending past 9e9 preserves EntityId and never overflows 32-bit local_index
+        // Extending past 9e9 preserves EntityId
         series.addEvent(TimeFrameInterval{TimeFrameIndex{kStart}, TimeFrameIndex{kExtendedEnd}});
         REQUIRE(series.size() == 1);
         CHECK(series.getStoredEntityId(0) == id);
         CHECK(series.getStoredInterval(0).end == TimeFrameIndex{kExtendedEnd});
-        CHECK(registry.findLiveStorageLocation(id).value().local_index == 0);
+        CHECK(series.findStartTimeByEntityId(id) == TimeFrameIndex{kStart});
     }
 
     SECTION("Negative relative interval bounds") {
@@ -138,18 +136,11 @@ TEST_CASE("DigitalIntervalSeries - 0-based IntervalEntity local_index supports 6
         REQUIRE(id_cross.isValid());
         REQUIRE(id_neg != id_cross);
 
-        auto const loc_neg_opt = registry.findLiveStorageLocation(id_neg);
-        REQUIRE(loc_neg_opt.has_value());
-        CHECK(loc_neg_opt->storage_frame_index == TimeFrameIndex{-500});
-        CHECK(loc_neg_opt->local_index == 0);
-
-        auto const loc_cross_opt = registry.findLiveStorageLocation(id_cross);
-        REQUIRE(loc_cross_opt.has_value());
-        CHECK(loc_cross_opt->storage_frame_index == TimeFrameIndex{-50});
-        CHECK(loc_cross_opt->local_index == 0);
+        CHECK(series.findStartTimeByEntityId(id_neg) == TimeFrameIndex{-500});
+        CHECK(series.findStartTimeByEntityId(id_cross) == TimeFrameIndex{-50});
     }
 
-    SECTION("Overlapping intervals sharing identical start_time maintain 0-based ordinals") {
+    SECTION("Overlapping intervals sharing identical start_time preserve distinct EntityIds") {
         auto series = DigitalIntervalSeries::createOverlapping({});
         series->setIdentityContext("overlapping_same_start", &registry);
 
@@ -157,24 +148,21 @@ TEST_CASE("DigitalIntervalSeries - 0-based IntervalEntity local_index supports 6
         series->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{400}});
         EntityId const id_400 = series->getStoredEntityId(0);
         REQUIRE(id_400.isValid());
-        CHECK(registry.findLiveStorageLocation(id_400).value().local_index == 0);
 
         series->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{200}});
         REQUIRE(series->size() == 2);
         EntityId const id_200 = series->getStoredEntityId(0);
         CHECK(series->getStoredEntityId(1) == id_400);
         REQUIRE(id_200 != id_400);
-        CHECK(registry.findLiveStorageLocation(id_200).value().local_index == 0);
-        CHECK(registry.findLiveStorageLocation(id_400).value().local_index == 1);
 
         series->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{300}});
         REQUIRE(series->size() == 3);
         EntityId const id_300 = series->getStoredEntityId(1);
         CHECK(series->getStoredEntityId(0) == id_200);
         CHECK(series->getStoredEntityId(2) == id_400);
-        CHECK(registry.findLiveStorageLocation(id_200).value().local_index == 0);
-        CHECK(registry.findLiveStorageLocation(id_300).value().local_index == 1);
-        CHECK(registry.findLiveStorageLocation(id_400).value().local_index == 2);
+        CHECK(series->findStoredIntervalByEntityId(id_200)->end == TimeFrameIndex{200});
+        CHECK(series->findStoredIntervalByEntityId(id_300)->end == TimeFrameIndex{300});
+        CHECK(series->findStoredIntervalByEntityId(id_400)->end == TimeFrameIndex{400});
 
         // rebuildAllEntityIds is 100% idempotent over all three same-start overlapping intervals
         series->rebuildAllEntityIds();

@@ -298,27 +298,13 @@ void auditCommonElementInvariants(
                 << "] holds EntityId " << elem.id.id << " with mismatched EntityKind";
             recordViolation(report, oss.str());
         }
-        if (!rec_opt->storage_frame_index.has_value() ||
-            *rec_opt->storage_frame_index != elem.time) {
+        if (rec_opt->time_entity_frame.has_value()) {
             std::ostringstream oss;
             oss << "Container '" << key << "' [flat_idx=" << elem.flat_index
-                << "] holds EntityId " << elem.id.id << " at time=" << elem.time.getValue()
-                << " while registry storage_frame_index="
-                << (rec_opt->storage_frame_index.has_value()
-                            ? rec_opt->storage_frame_index->getValue()
-                            : -1);
+                << "] discrete element EntityId " << elem.id.id
+                << " unexpectedly carries a TimeEntity frame coordinate";
             recordViolation(report, oss.str());
         }
-    }
-
-    if (options.check_local_index_coherence &&
-        rec_opt->local_index != elem.expected_local_index) {
-        std::ostringstream oss;
-        oss << "Container '" << key << "' [flat_idx=" << elem.flat_index
-            << ", t=" << elem.time.getValue() << "] holds EntityId " << elem.id.id
-            << " at local_index=" << elem.expected_local_index
-            << " while registry local_index=" << rec_opt->local_index;
-        recordViolation(report, oss.str());
     }
 }
 
@@ -423,6 +409,16 @@ void auditEventContainer(
                 global_owner_by_id,
                 container_seen_ids,
                 report);
+
+        if (options.check_container_lookup_roundtrip && id != EntityId{0}) {
+            auto const looked_up_time = container.findTimeByEntityId(id);
+            if (!looked_up_time.has_value() || *looked_up_time != t) {
+                std::ostringstream oss;
+                oss << "Container '" << key << "' findTimeByEntityId(" << id.id
+                    << ") failed to match stored event time=" << t.getValue();
+                recordViolation(report, oss.str());
+            }
+        }
     }
 }
 
@@ -463,10 +459,16 @@ void auditIntervalContainer(
                 container_seen_ids,
                 report);
 
-        if (options.check_container_lookup_roundtrip &&
-            id != EntityId{0} &&
-            container.getTimeFrame() != nullptr) {
-            if (!container.getIntervalByEntityId(id).has_value()) {
+        if (options.check_container_lookup_roundtrip && id != EntityId{0}) {
+            auto const looked_up_start = container.findStartTimeByEntityId(id);
+            if (!looked_up_start.has_value() || *looked_up_start != iv.start) {
+                std::ostringstream oss;
+                oss << "Container '" << key << "' findStartTimeByEntityId(" << id.id
+                    << ") failed to match stored interval start=" << iv.start.getValue();
+                recordViolation(report, oss.str());
+            }
+            if (container.getTimeFrame() != nullptr &&
+                !container.getIntervalByEntityId(id).has_value()) {
                 std::ostringstream oss;
                 oss << "Container '" << key << "' getIntervalByEntityId(" << id.id
                     << ") returned nullopt for stored interval at flat_idx=" << i;

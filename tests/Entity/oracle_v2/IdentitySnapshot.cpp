@@ -638,13 +638,20 @@ void captureIdentitySnapshotInto(
                     }
 
                     bool const alive = slot_opt->isAlive();
+                    std::int64_t time_entity_val = 0;
+                    if (slot_opt->kind == EntityKind::TimeEntity) {
+                        if (auto const hist = reg->getHistorical(id);
+                            hist.has_value() && hist->time_entity_frame.has_value()) {
+                            time_entity_val = hist->time_entity_frame->getValue();
+                        }
+                    }
                     snap.registry_slots_by_id.push_back(RegistrySlotSnapshot{
                             .registered = true,
                             .alive = alive,
                             .kind = slot_opt->kind,
                             .owner_key_index = key_idx,
-                            .time_value = slot_opt->time_value,
-                            .local_index = slot_opt->local_index,
+                            .time_value = time_entity_val,
+                            .local_index = 0,
                             .edit_version = slot_opt->edit_version});
 
                     snap.max_allocated_entity_id = id;
@@ -658,9 +665,9 @@ void captureIdentitySnapshotInto(
                                 clock_it->second.registered_time_entities.push_back(
                                         ElementIdentityRecord{
                                                 .id = id,
-                                                .time_value = slot_opt->time_value,
-                                                .end_time_value = slot_opt->time_value,
-                                                .local_index = slot_opt->local_index,
+                                                .time_value = time_entity_val,
+                                                .end_time_value = time_entity_val,
+                                                .local_index = 0,
                                                 .edit_version = slot_opt->edit_version});
                             }
                         }

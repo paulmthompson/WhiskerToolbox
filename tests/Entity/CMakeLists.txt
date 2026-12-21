@@ -59,6 +59,8 @@ enable_whiskertoolbox_shared_test_pch(test_entity)
 # Contract-based Entity & Lineage verification harness (ShadowOracle v2 + EntityInvariantChecker)
 add_executable(test_entity_state_machine
     ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticWorkspaceSeeder.cpp
+    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/SchemaParamSynthesizer.cpp
+    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/ScratchArtifactPool.cpp
     oracle_v2/IdentitySnapshot.cpp
     oracle_v2/IdentitySnapshot.test.cpp
     oracle_v2/IdentityContractVerifier.cpp
@@ -75,13 +77,21 @@ add_executable(test_entity_state_machine
     oracle_v2/method_tables/TensorMethodTable.cpp
     oracle_v2/DataObjectMethodTable.test.cpp
     oracle_v2/KnownBugsRegression.test.cpp
+    oracle_v2/CommandFuzzCatalog.cpp
+    oracle_v2/ScratchPipelineSynthesizer.cpp
+    oracle_v2/CommandContractGuard.cpp
+    oracle_v2/RegistryCommandFuzzer.cpp
+    oracle_v2/RegistryCommandFuzzer.test.cpp
 )
 
 target_link_libraries(test_entity_state_machine PRIVATE
     Catch2::Catch2WithMain
     Commands
     DataManager
+    WhiskerToolbox::TensorDesign
+    WhiskerToolbox::ParameterSchema
     WhiskerToolbox::Entity
+    WhiskerToolbox::TimeController
     WhiskerToolbox::TimeFrame
     WhiskerToolbox::PointData
     WhiskerToolbox::LineData
@@ -92,7 +102,25 @@ target_link_libraries(test_entity_state_machine PRIVATE
     NEURALYZER_GEOMETRY
 )
 
+if(APPLE)
+    target_link_libraries(test_entity_state_machine PRIVATE
+        -Wl,-force_load,$<TARGET_FILE:DataSynthesizer>
+        -Wl,-force_load,$<TARGET_FILE:TransformsV2>
+    )
+elseif(MSVC)
+    target_link_options(test_entity_state_machine PRIVATE
+        /WHOLEARCHIVE:DataSynthesizer
+        /WHOLEARCHIVE:TransformsV2
+    )
+    target_link_libraries(test_entity_state_machine PRIVATE DataSynthesizer TransformsV2)
+else()
+    target_link_libraries(test_entity_state_machine PRIVATE
+        -Wl,--whole-archive DataSynthesizer TransformsV2 -Wl,--no-whole-archive
+    )
+endif()
+
 target_include_directories(test_entity_state_machine PRIVATE
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src>"
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/DataManager>"
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/tests/shared>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"

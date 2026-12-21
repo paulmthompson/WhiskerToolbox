@@ -414,3 +414,104 @@ TEST_CASE("PathFieldKind::SaveFilePath and file_filter round-trip on ParameterFi
     CHECK(copy.path_field_kind == PathFieldKind::SaveFilePath);
     CHECK(copy.file_filter == "CSV Files (*.csv);;All Files (*)");
 }
+
+namespace test_field_annotations {
+
+struct CustomUiBadgeTag {
+    std::string label;
+};
+
+struct CustomPhysicsTag {
+    int dof = 0;
+};
+
+struct IntrinsicRoleDemoParams {
+    parameter_schema::SampleRateHz fs{30000.0};
+    parameter_schema::PositiveDouble sigma_ms{12.5};
+    parameter_schema::PositiveFloat cutoff_ratio{0.25f};
+    parameter_schema::ChannelIndex electrode{3};
+    parameter_schema::RandomSeed seed{99ULL};
+};
+
+}// namespace test_field_annotations
+
+TEST_CASE("FieldAnnotations stores, updates, and deep-copies independent typed tags",
+          "[parameter_schema][annotations]") {
+    using test_field_annotations::CustomPhysicsTag;
+    using test_field_annotations::CustomUiBadgeTag;
+
+    ParameterFieldDescriptor desc;
+    CHECK(desc.annotations.empty());
+    CHECK_FALSE(desc.annotations.has<CustomUiBadgeTag>());
+
+    desc.annotations.set(CustomUiBadgeTag{.label = "Hz"});
+    desc.annotations.set(CustomPhysicsTag{.dof = 4});
+    CHECK(desc.annotations.size() == 2U);
+    REQUIRE(desc.annotations.get<CustomUiBadgeTag>() != nullptr);
+    CHECK(desc.annotations.get<CustomUiBadgeTag>()->label == "Hz");
+    REQUIRE(desc.annotations.get<CustomPhysicsTag>() != nullptr);
+    CHECK(desc.annotations.get<CustomPhysicsTag>()->dof == 4);
+
+    // Replacing an existing tag updates in place without growing entry count
+    desc.annotations.set(CustomUiBadgeTag{.label = "ms"});
+    CHECK(desc.annotations.size() == 2U);
+    CHECK(desc.annotations.get<CustomUiBadgeTag>()->label == "ms");
+
+    // Value-semantic copy of ParameterFieldDescriptor preserves independent annotations
+    ParameterFieldDescriptor copy = desc;
+    copy.annotations.set(CustomPhysicsTag{.dof = 8});
+    CHECK(desc.annotations.get<CustomPhysicsTag>()->dof == 4);
+    CHECK(copy.annotations.get<CustomPhysicsTag>()->dof == 8);
+
+    copy.annotations.clear();
+    CHECK(copy.annotations.empty());
+    CHECK(desc.annotations.size() == 2U);
+}
+
+TEST_CASE("Intrinsic domain FieldTypes populate bounds, annotations, and validateFields",
+          "[parameter_schema][field_types][annotations]") {
+    using parameter_schema::IntrinsicFieldRole;
+    using parameter_schema::IntrinsicFieldRoleTag;
+    using test_field_annotations::IntrinsicRoleDemoParams;
+
+    auto const schema =
+            parameter_schema::detail::extractRawParameterSchema<IntrinsicRoleDemoParams>();
+    REQUIRE(schema.fields.size() == 5U);
+
+    auto const * fs = schema.field("fs");
+    REQUIRE(fs != nullptr);
+    CHECK(fs->is_exclusive_min);
+    REQUIRE(fs->annotations.get<IntrinsicFieldRoleTag>() != nullptr);
+    CHECK(fs->annotations.get<IntrinsicFieldRoleTag>()->role ==
+          IntrinsicFieldRole::PhysicalConstant);
+    CHECK(fs->annotations.get<IntrinsicFieldRoleTag>()->unit == "Hz");
+
+    auto const * sigma = schema.field("sigma_ms");
+    REQUIRE(sigma != nullptr);
+    CHECK(sigma->is_exclusive_min);
+    REQUIRE(sigma->annotations.get<IntrinsicFieldRoleTag>() != nullptr);
+    CHECK(sigma->annotations.get<IntrinsicFieldRoleTag>()->role ==
+          IntrinsicFieldRole::PositiveScale);
+
+    auto const * electrode = schema.field("electrode");
+    REQUIRE(electrode != nullptr);
+    REQUIRE(electrode->annotations.get<IntrinsicFieldRoleTag>() != nullptr);
+    CHECK(electrode->annotations.get<IntrinsicFieldRoleTag>()->role ==
+          IntrinsicFieldRole::StructuralSelector);
+
+    auto const * seed = schema.field("seed");
+    REQUIRE(seed != nullptr);
+    REQUIRE(seed->annotations.get<IntrinsicFieldRoleTag>() != nullptr);
+    CHECK(seed->annotations.get<IntrinsicFieldRoleTag>()->role == IntrinsicFieldRole::RandomSeed);
+
+    IntrinsicRoleDemoParams valid;
+    CHECK_FALSE(parameter_schema::detail::validateFields(valid).has_value());
+
+    IntrinsicRoleDemoParams bad_fs = valid;
+    bad_fs.fs = 0.0;
+    CHECK(parameter_schema::detail::validateFields(bad_fs).has_value());
+
+    IntrinsicRoleDemoParams bad_ch = valid;
+    bad_ch.electrode = -1;
+    CHECK(parameter_schema::detail::validateFields(bad_ch).has_value());
+}

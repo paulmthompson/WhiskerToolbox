@@ -1,3 +1,7 @@
+/**
+ * @file test_time_entity.cpp
+ * @brief Unit tests for dedicated sparse TimeEntity interning and lookup in EntityRegistry.
+ */
 #include <catch2/catch_test_macros.hpp>
 
 #include "Entity/EntityRegistry.hpp"
@@ -5,17 +9,14 @@
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <unordered_set>
+#include <vector>
 
-// ========================================================================
-// Phase 1 tests: TimeEntity as a first-class EntityKind in EntityRegistry
-// ========================================================================
-
-TEST_CASE("TimeEntity - ensureId returns same ID for same (TimeKey, index)", "[entity][time]") {
+TEST_CASE("TimeEntity - ensureTimeEntityId returns same ID for same (TimeKey, index)", "[entity][time]") {
     EntityRegistry registry;
 
     TimeFrameIndex const idx(500);
-    EntityId id1 = registry.ensureId("camera", EntityKind::TimeEntity, idx, 0);
-    EntityId id2 = registry.ensureId("camera", EntityKind::TimeEntity, idx, 0);
+    EntityId const id1 = registry.ensureTimeEntityId("camera", idx);
+    EntityId const id2 = registry.ensureTimeEntityId("camera", idx);
 
     REQUIRE(id1 == id2);
 }
@@ -24,8 +25,8 @@ TEST_CASE("TimeEntity - different TimeKeys produce different IDs for same index"
     EntityRegistry registry;
 
     TimeFrameIndex const idx(100);
-    EntityId id_camera = registry.ensureId("camera", EntityKind::TimeEntity, idx, 0);
-    EntityId id_ephys = registry.ensureId("ephys", EntityKind::TimeEntity, idx, 0);
+    EntityId const id_camera = registry.ensureTimeEntityId("camera", idx);
+    EntityId const id_ephys = registry.ensureTimeEntityId("ephys", idx);
 
     REQUIRE(id_camera != id_ephys);
 }
@@ -33,36 +34,34 @@ TEST_CASE("TimeEntity - different TimeKeys produce different IDs for same index"
 TEST_CASE("TimeEntity - different indices produce different IDs for same TimeKey", "[entity][time]") {
     EntityRegistry registry;
 
-    EntityId id1 = registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(0), 0);
-    EntityId id2 = registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(1), 0);
-    EntityId id3 = registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(999), 0);
+    EntityId const id1 = registry.ensureTimeEntityId("camera", TimeFrameIndex(0));
+    EntityId const id2 = registry.ensureTimeEntityId("camera", TimeFrameIndex(1));
+    EntityId const id3 = registry.ensureTimeEntityId("camera", TimeFrameIndex(999));
 
     REQUIRE(id1 != id2);
     REQUIRE(id2 != id3);
     REQUIRE(id1 != id3);
 }
 
-TEST_CASE("TimeEntity - storage location fields are correct", "[entity][time]") {
+TEST_CASE("TimeEntity - findLiveTimeEntity fields are correct", "[entity][time]") {
     EntityRegistry registry;
 
     TimeFrameIndex const idx(750);
-    EntityId id = registry.ensureId("camera", EntityKind::TimeEntity, idx, 0);
+    EntityId const id = registry.ensureTimeEntityId("camera", idx);
 
-    auto const loc = registry.findLiveStorageLocation(id);
+    auto const loc = registry.findLiveTimeEntity(id);
     REQUIRE(loc.has_value());
-    REQUIRE(loc->owner_key_id == registry.findInternedKeyId("camera"));
-    REQUIRE(loc->kind == EntityKind::TimeEntity);
-    REQUIRE(loc->storage_frame_index == TimeFrameIndex{750});
-    REQUIRE(loc->local_index == 0);
+    REQUIRE(loc->clock_key_id == registry.findInternedKeyId("camera"));
+    REQUIRE(loc->frame_index == TimeFrameIndex{750});
 }
 
-TEST_CASE("TimeEntity - does not collide with other EntityKinds at same key/time", "[entity][time]") {
+TEST_CASE("TimeEntity - does not collide with discrete EntityKinds at same key", "[entity][time]") {
     EntityRegistry registry;
 
     TimeFrameIndex const idx(200);
-    EntityId time_id = registry.ensureId("data1", EntityKind::TimeEntity, idx, 0);
-    EntityId point_id = registry.ensureId("data1", EntityKind::PointEntity, idx, 0);
-    EntityId line_id = registry.ensureId("data1", EntityKind::LineEntity, idx, 0);
+    EntityId const time_id = registry.ensureTimeEntityId("data1", idx);
+    EntityId const point_id = registry.mintElementId("data1", EntityKind::PointEntity);
+    EntityId const line_id = registry.mintElementId("data1", EntityKind::LineEntity);
 
     REQUIRE(time_id != point_id);
     REQUIRE(time_id != line_id);
@@ -72,16 +71,15 @@ TEST_CASE("TimeEntity - does not collide with other EntityKinds at same key/time
 TEST_CASE("TimeEntity - clear removes time entities", "[entity][time]") {
     EntityRegistry registry;
 
-    EntityId id = registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(42), 0);
-    REQUIRE(registry.findLiveStorageLocation(id).has_value());
+    EntityId const id = registry.ensureTimeEntityId("camera", TimeFrameIndex(42));
+    REQUIRE(registry.findLiveTimeEntity(id).has_value());
 
     registry.clear();
 
-    REQUIRE_FALSE(registry.findLiveStorageLocation(id).has_value());
+    REQUIRE_FALSE(registry.findLiveTimeEntity(id).has_value());
     REQUIRE_FALSE(registry.getHistorical(id).has_value());
 
-    // New ID should start from 1 again
-    EntityId new_id = registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(42), 0);
+    EntityId const new_id = registry.ensureTimeEntityId("camera", TimeFrameIndex(42));
     REQUIRE(new_id == EntityId(1));
 }
 
@@ -89,20 +87,15 @@ TEST_CASE("TimeEntity - bulk registration produces unique sequential IDs", "[ent
     EntityRegistry registry;
 
     constexpr int count = 100;
-    std::vector<EntityId> ids;
-    ids.reserve(count);
+    std::vector<EntityId> ids(static_cast<std::size_t>(count), EntityId{0});
+    registry.ensureSequentialTimeEntityIds("camera", TimeFrameIndex(0), ids);
 
-    for (int i = 0; i < count; ++i) {
-        ids.push_back(registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(i), 0));
-    }
-
-    // All IDs should be unique
-    std::unordered_set<EntityId> unique_ids(ids.begin(), ids.end());
+    std::unordered_set<EntityId> const unique_ids(ids.begin(), ids.end());
     REQUIRE(unique_ids.size() == count);
 
-    // Re-requesting should return the same IDs
     for (int i = 0; i < count; ++i) {
-        EntityId id = registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(i), 0);
+        EntityId const id = registry.ensureTimeEntityId("camera", TimeFrameIndex(i));
         REQUIRE(id == ids[static_cast<std::size_t>(i)]);
+        REQUIRE(registry.findTimeEntityId("camera", TimeFrameIndex(i)) == id);
     }
 }

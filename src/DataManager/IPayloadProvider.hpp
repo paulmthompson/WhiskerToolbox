@@ -8,10 +8,13 @@
 
 #include "DataManagerTypes.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Entity/IElementCoordinateResolver.hpp"
 #include "TimeFrame/ClockTicks.hpp"
+#include "TimeFrame/TimeFrameIndex.hpp"
 
 #include <memory>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <utility>
 
@@ -30,10 +33,10 @@ class TimeFrame;
  * - `getClock(clock_id)` / `getClock({clock_id, version})`:
  *   - Resolves the materialized `TimeFrame` for a `TimeFrameEntity` ID.
  */
-class IPayloadProvider {
+class IPayloadProvider : public IElementCoordinateResolver {
 public:
     IPayloadProvider() = default;
-    virtual ~IPayloadProvider() = default;
+    ~IPayloadProvider() override = default;
 
     IPayloadProvider(IPayloadProvider const &) = default;
     IPayloadProvider & operator=(IPayloadProvider const &) = default;
@@ -70,20 +73,71 @@ public:
     /**
      * @brief Return the associated `EntityRegistry` catalog (may be `nullptr` on standalone overlays).
      */
-    [[nodiscard]] virtual EntityRegistry const *
-    entityRegistry() const noexcept {
+    [[nodiscard]] EntityRegistry const *
+    entityRegistry() const noexcept override {
         return nullptr;
     }
 
     /**
+     * @brief Resolve the live `(storage_frame_index, local_index)` of @p element_id inside @p owner_container_id.
+     */
+    [[nodiscard]] std::optional<DiscreteElementLogicalCoord>
+    describeLiveElement(EntityId owner_container_id, EntityId element_id) const override;
+
+    /**
+     * @brief Look up the live `EntityId` at `(storage_frame_index, local_index)` inside @p owner_container_id.
+     */
+    [[nodiscard]] EntityId findLiveElementByCoord(
+            EntityId owner_container_id,
+            EntityKind expected_kind,
+            TimeFrameIndex storage_frame_index,
+            std::int32_t local_index) const override;
+
+    /**
+     * @brief Resolve the internal storage `TimeFrameIndex` for a live discrete element or `TimeEntity`
+     *        directly from its authoritative owning container (or sparse `TimeEntity` table).
+     *
+     * Returns `std::nullopt` for unknown/tombstoned entities, `ContainerEntity`, `TimeFrameEntity`,
+     * or relative-time `DigitalEventSeries` without `TimeFrameIndex` coordinates.
+     */
+    [[nodiscard]] std::optional<TimeFrameIndex>
+    resolveEntityStorageFrameIndex(EntityId entity_id) const;
+
+    /**
+     * @brief Batch-resolve internal storage `TimeFrameIndex`es for `entity_ids` directly inside a
+     *        known owning @p owner_container_id (`0` `EntityRegistry` mutex locks; writes
+     *        `std::nullopt` for IDs not present in @p owner_container_id).
+     *
+     * @pre entity_ids.size() == out_frames.size() (enforcement: assert)
+     */
+    void resolveContainerElementFrameIndices(
+            EntityId owner_container_id,
+            std::span<EntityId const> entity_ids,
+            std::span<std::optional<TimeFrameIndex>> out_frames) const;
+
+    /**
+     * @brief Batch-resolve internal storage `TimeFrameIndex`es for `entity_ids` in a SINGLE
+     *        `EntityRegistry` mutex acquisition, writing @p unresolved_sentinel for untimed/dead IDs.
+     *
+     * @pre entity_ids.size() == out_frames.size() (enforcement: assert)
+     */
+    void resolveEntityStorageFrameIndices(
+            std::span<EntityId const> entity_ids,
+            std::span<TimeFrameIndex> out_frames,
+            TimeFrameIndex unresolved_sentinel = TimeFrameIndex{-1}) const;
+
+    /**
      * @brief Resolve a live temporal entity (`Point`, `Line`, `Mask`, `Event`, `Interval`, or
-     *        `TimeEntity`) directly to physical `ClockTicks` via its owning `TimeFrame` clock.
+     *        `TimeEntity`) directly to physical `ClockTicks` via its authoritative owning container
+     *        and `TimeFrame` clock.
      *
      * Enforces the cross-object `ClockTicks` boundary rule without leaking raw `TimeFrameIndex`es:
-     * - Returns `std::nullopt` if @p entity_id is unknown, tombstoned (`!isAlive`), or a
-     *   `ContainerEntity` / `TimeFrameEntity`.
-     * - Automatically consults `this->getClock(clock_id)` so `OverlayPayloadProvider` shadow
-     *   workers with perturbed `TimeFrame` clocks return perturbed `ClockTicks`.
+     * - Returns `std::nullopt` if @p entity_id is unknown, tombstoned (`!isAlive`), missing from its
+     *   owning container, or a `ContainerEntity` / `TimeFrameEntity`.
+     * - Automatically consults `this->getLatestPayload(owner_container_id)` and `this->getClock(clock_id)`
+     *   so both in-place element timestamp realignment and `OverlayPayloadProvider` shadow workers
+     *   (whether perturbing element timestamps or `TimeFrame` clocks) stay 100% coherent without
+     *   mutating `EntityRegistry`.
      */
     [[nodiscard]] std::optional<ClockTicks>
     resolveEntityClockTicks(EntityId entity_id) const;
@@ -174,6 +228,11 @@ public:
     [[nodiscard]] EntityRegistry const *
     entityRegistry() const noexcept override {
         return _base != nullptr ? _base->entityRegistry() : nullptr;
+    }
+
+    [[nodiscard]] EntityRegistry *
+    mutableEntityRegistry() const noexcept override {
+        return _base != nullptr ? _base->mutableEntityRegistry() : nullptr;
     }
 
 private:

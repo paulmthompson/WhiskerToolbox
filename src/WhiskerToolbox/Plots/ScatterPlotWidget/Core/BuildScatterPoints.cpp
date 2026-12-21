@@ -325,8 +325,9 @@ ScatterPointData buildFromIntervalInterval(
  * @brief Build scatter points from two RowType::EntityId TensorData sources by matching EntityId
  *
  * Joins X and Y rows on exact valid `EntityId` matches (avoiding misalignment when NaN rows
- * were dropped on either axis) and resolves each point's `TimeFrameIndex` from `EntityRegistry`
- * when the entity has a valid timestamp (`time_value >= 0`; `-1` for untimed ContainerEntities).
+ * were dropped on either axis) and batch-resolves each point's authoritative `TimeFrameIndex`
+ * from its owning container via `IPayloadProvider::resolveEntityStorageFrameIndices()` under
+ * a single `EntityRegistry` mutex acquisition (`-1` for untimed `ContainerEntity` rows).
  */
 ScatterPointData buildFromEntityIdEntityId(
         DataManager const & dm,
@@ -343,23 +344,11 @@ ScatterPointData buildFromEntityIdEntityId(
     std::size_t const x_count = std::min(x_col.size(), x_ids.size());
     std::size_t const y_count = std::min(y_col.size(), y_ids.size());
 
-    EntityRegistry const * registry = dm.getEntityRegistry();
-    auto const resolve_time_for_entity = [registry](EntityId eid) -> TimeFrameIndex {
-        if (registry) {
-            if (auto const loc = registry->findLiveStorageLocation(eid);
-                loc.has_value() && loc->storage_frame_index.getValue() >= 0) {
-                return loc->storage_frame_index;
-            }
-        }
-        return TimeFrameIndex{-1};
-    };
-
     // O(N) zero-hash fast path when X and Y share the exact same EntityId buffer
     // (e.g., plotting PC1 vs. PC2 of the same TensorData or zero-copy PCA -> t-SNE)
     if (x_count == y_count && x_ids.data() == y_ids.data()) {
         result.x_values.reserve(x_count);
         result.y_values.reserve(x_count);
-        result.time_indices.reserve(x_count);
         result.entity_ids.reserve(x_count);
         for (std::size_t i = 0; i < x_count; ++i) {
             EntityId const eid = x_ids[i];
@@ -368,9 +357,11 @@ ScatterPointData buildFromEntityIdEntityId(
             }
             result.x_values.push_back(x_col[i]);
             result.y_values.push_back(y_col[i]);
-            result.time_indices.push_back(resolve_time_for_entity(eid));
             result.entity_ids.push_back(eid);
         }
+        result.time_indices.resize(result.entity_ids.size(), TimeFrameIndex{-1});
+        dm.resolveEntityStorageFrameIndices(
+                result.entity_ids, result.time_indices, TimeFrameIndex{-1});
         return result;
     }
 
@@ -386,7 +377,6 @@ ScatterPointData buildFromEntityIdEntityId(
     std::size_t const max_matches = std::min(x_count, y_lookup.size());
     result.x_values.reserve(max_matches);
     result.y_values.reserve(max_matches);
-    result.time_indices.reserve(max_matches);
     result.entity_ids.reserve(max_matches);
 
     for (std::size_t i = 0; i < x_count; ++i) {
@@ -400,10 +390,12 @@ ScatterPointData buildFromEntityIdEntityId(
         }
         result.x_values.push_back(x_col[i]);
         result.y_values.push_back(y_col[it->second]);
-        result.time_indices.push_back(resolve_time_for_entity(eid));
         result.entity_ids.push_back(eid);
     }
 
+    result.time_indices.resize(result.entity_ids.size(), TimeFrameIndex{-1});
+    dm.resolveEntityStorageFrameIndices(
+            result.entity_ids, result.time_indices, TimeFrameIndex{-1});
     return result;
 }
 

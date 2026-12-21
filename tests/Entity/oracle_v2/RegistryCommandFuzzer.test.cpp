@@ -1,0 +1,1089 @@
+/**
+ * @file RegistryCommandFuzzer.test.cpp
+ * @brief RegistryCommandFuzzer verification suite: 100% CommandRegistry completeness gate (21/21),
+ *        1,000-seed randomized contract fuzzer via executeSequence() + undoCommand() + CommandContractGuard,
+ *        Law A2 lazy TensorDesign rename immunity, frame-range/interval transitions, synthesis/persistence,
+ *        and TransformsV2 pipeline + compositional ForEachKey dispatch.
+ */
+#include "oracle_v2/RegistryCommandFuzzer.hpp"
+
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandRecorder.hpp"
+#include "Commands/Core/CommandRegistry.hpp"
+#include "Commands/Core/ICommandObserver.hpp"
+#include "Commands/Core/SequenceExecution.hpp"
+#include "Commands/MutationGuard.hpp"
+#include "Commands/register_core_commands.hpp"
+#include "CoreGeometry/masks.hpp"
+#include "DataManager.hpp"
+#include "DataManager/Entity/EntityInvariantChecker.hpp"
+#include "DataManager/Entity/TimeEntityGroupQueries.hpp"
+#include "DataSynthesizer/GeneratorRegistry.hpp"
+#include "DataSynthesizer/register_datasynthesizer_commands.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "TensorDesign/TensorDesignBuilder.hpp"
+#include "TensorDesign/TensorDesignSpec.hpp"
+#include "Tensors/TensorData.hpp"
+#include "Tensors/storage/LazyColumnTensorStorage.hpp"
+#include "Tensors/storage/TensorStorageWrapper.hpp"
+#include "TimeController/TimeController.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
+#include "TimeFrame/TimeFrame.hpp"
+#include "TransformsV2/io/PipelineLoader.hpp"
+#include "TransformsV2/register_transformsv2_commands.hpp"
+#include "oracle_v2/CommandContractGuard.hpp"
+#include "oracle_v2/ScratchPipelineSynthesizer.hpp"
+#include "stochastic/ScratchArtifactPool.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <rfl/Generic.hpp>
+#include <rfl/json.hpp>
+
+#include <array>
+#include <filesystem>
+#include <memory>
+#include <random>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#if defined(__linux__)
+// Keep ASan compatible with CUDA Unified Virtual Memory (protect_shadow_gap=0)
+// and suppress process-lifetime libcuda driver initialization allocations
+// (detect_leaks=0) pulled in when linking TransformsV2 under AddressSanitizer.
+extern "C" __attribute__((visibility("default"), used)) char const *
+__asan_default_options() {// NOLINT(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
+    return "protect_shadow_gap=0:detect_leaks=0";
+}
+#endif
+
+namespace {
+
+void registerAllCommandLibraries() {
+    commands::register_core_commands();
+    Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
+    Neuralyzer::Transforms::V2::register_transformsv2_commands();
+}
+
+constexpr std::array<char const *, 21> kAllRegisteredCommandNames = {
+        "AddInterval",
+        "AdvanceFrame",
+        "ChangeImageSize",
+        "ClearLineDataAtTime",
+        "CopyByTimeRange",
+        "DeleteByEntityIds",
+        "DeleteData",
+        "FlipEventAtTime",
+        "ForEachKey",
+        "LoadData",
+        "MoveByEntityIds",
+        "MoveByTimeRange",
+        "RenameData",
+        "RenameTimeFrame",
+        "RunTransformsV2Pipeline",
+        "RunTransformsV2PipelineAtTime",
+        "SaveData",
+        "SetEventAtTime",
+        "SetTimeFrame",
+        "SynthesizeData",
+        "UpsampleTimeFrame"};
+
+[[nodiscard]] std::set<std::string> collectScratchTempDirs() {
+    std::set<std::string> found;
+    std::error_code ec;
+    auto const tmp_root = std::filesystem::temp_directory_path(ec);
+    if (ec || !std::filesystem::exists(tmp_root, ec)) {
+        return found;
+    }
+    for (auto const & entry: std::filesystem::directory_iterator(tmp_root, ec)) {
+        std::string const fname = entry.path().filename().string();
+        if (fname.starts_with("wt_scratch_")) {
+            found.insert(fname);
+        }
+    }
+    return found;
+}
+
+[[nodiscard]] commands::SequenceResult dispatchSingleViaSequence(
+        std::string const & cmd_name,// NOLINT(bugprone-easily-swappable-parameters)
+        std::string const & raw_json,
+        commands::CommandContext const & ctx) {
+    commands::CommandDescriptor desc;
+    desc.command_name = cmd_name;
+    if (!raw_json.empty()) {
+        auto parsed = rfl::json::read<rfl::Generic>(raw_json);
+        REQUIRE(parsed);
+        desc.parameters = std::move(parsed.value());
+    }
+    commands::CommandSequenceDescriptor seq;
+    seq.commands.push_back(std::move(desc));
+    return commands::executeSequence(seq, ctx, /*stop_on_error=*/true);
+}
+
+}// namespace
+
+TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema metadata validation",
+          "[entity][oracle_v2][command_fuzzer][ratchet]") {
+    using Neuralyzer::Entity::IdentityContract;
+    using Neuralyzer::Entity::OracleV2::CommandContractKind;
+    using Neuralyzer::Entity::OracleV2::defaultCommandFuzzCatalog;
+    using Neuralyzer::Entity::OracleV2::discoverEnrolledCommands;
+    using Neuralyzer::Entity::OracleV2::findUnenrolledRegistryCommands;
+    using Neuralyzer::Entity::OracleV2::validateEnrolledCommandSpecs;
+    using Neuralyzer::TestStochastic::FuzzFieldRole;
+
+    registerAllCommandLibraries();
+    CHECK(Neuralyzer::DataSynthesizer::GeneratorRegistry::instance().size() >= 20U);
+
+    auto const & reg = commands::CommandRegistry::instance();
+    auto const & catalog = defaultCommandFuzzCatalog();
+
+    // 100% CommandRegistry Completeness Gate: every registered command MUST be enrolled in CommandFuzzCatalog!
+    auto const unenrolled = findUnenrolledRegistryCommands(reg, catalog);
+    if (!unenrolled.empty()) {
+        UNSCOPED_INFO("Unenrolled CommandRegistry command: " << unenrolled.front());
+    }
+    REQUIRE(unenrolled.empty());
+
+    auto const enrolled = discoverEnrolledCommands(reg, catalog);
+    REQUIRE(enrolled.size() >= 21U);
+    REQUIRE(enrolled.size() == reg.availableCommands().size());
+
+    auto const spec_errors = validateEnrolledCommandSpecs(enrolled, catalog);
+    if (!spec_errors.empty()) {
+        UNSCOPED_INFO("First spec validation error: " << spec_errors.front());
+    }
+    REQUIRE(spec_errors.empty());
+
+    std::set<std::string> enrolled_names;
+    for (commands::CommandInfo const & info: enrolled) {
+        enrolled_names.insert(info.name);
+        for (ParameterFieldDescriptor const & field: info.parameter_schema.fields) {
+            INFO("Checking non-empty tooltip on " << info.name << "." << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+
+    for (char const * expected: kAllRegisteredCommandNames) {
+        INFO("Checking CommandFuzzCatalog enrollment: " << expected);
+        REQUIRE(enrolled_names.contains(expected));
+        auto const info = reg.commandInfo(expected);
+        REQUIRE(info.has_value());
+        REQUIRE(catalog.findCommand(expected) != nullptr);
+    }
+
+    for (char const * undoable_expected: {
+                 "DeleteByEntityIds",
+                 "DeleteData",
+                 "LoadData",
+                 "MoveByEntityIds",
+                 "MoveByTimeRange",
+                 "RenameData",
+                 "RenameTimeFrame",
+                 "SetTimeFrame"}) {
+        auto const info = reg.commandInfo(undoable_expected);
+        REQUIRE(info.has_value());
+        if (info.has_value()) {
+            CHECK(info->supports_undo);
+        }
+    }
+
+    // Spot-check sidecar CommandFuzzCatalog bindings & contracts (decoupled from ParameterSchema)
+    auto const * move_spec = catalog.findCommand("MoveByEntityIds");
+    REQUIRE(move_spec != nullptr);
+    CHECK(move_spec->field_bindings.at("source_key").role == FuzzFieldRole::ExistingDataKey);
+    CHECK(move_spec->field_bindings.at("source_key").allowed_data_types.size() == 4U);
+    CHECK(move_spec->field_bindings.at("destination_key").related_field == "source_key");
+    CHECK(move_spec->field_bindings.at("destination_key").cross_clock_flag_field ==
+          "convert_clock");
+    CHECK(move_spec->field_bindings.at("entity_ids").role == FuzzFieldRole::EntityIdList);
+    CHECK(move_spec->field_bindings.at("group_id").role == FuzzFieldRole::EntityGroupId);
+
+    auto const * add_iv_spec = catalog.findCommand("AddInterval");
+    REQUIRE(add_iv_spec != nullptr);
+    CHECK(add_iv_spec->contract_spec.contract == IdentityContract::CoalesceOrBranch);
+    CHECK(add_iv_spec->contract_spec.contract_if_primary_missing == IdentityContract::PureMint);
+
+    auto const * load_spec = catalog.findCommand("LoadData");
+    REQUIRE(load_spec != nullptr);
+    CHECK(load_spec->contract_spec.contract == IdentityContract::PureMint);
+    CHECK(load_spec->contract_spec.contract_if_primary_exists ==
+          IdentityContract::DerivedTransformMapping);
+    CHECK(load_spec->contract_spec.dynamic_data_type_field == "data_type");
+
+    auto const * synth_spec = catalog.findCommand("SynthesizeData");
+    REQUIRE(synth_spec != nullptr);
+    CHECK(synth_spec->field_bindings.at("generator_name").role == FuzzFieldRole::GeneratorName);
+    CHECK(synth_spec->field_bindings.at("parameters").role == FuzzFieldRole::DynamicSubParams);
+
+    auto const * pipe_spec = catalog.findCommand("RunTransformsV2Pipeline");
+    REQUIRE(pipe_spec != nullptr);
+    CHECK(pipe_spec->contract_spec.contract == IdentityContract::DerivedTransformMapping);
+    CHECK(pipe_spec->contract_spec.primary_key_field == "output_key");
+    CHECK(pipe_spec->contract_spec.upstream_key_fields == std::vector<std::string>{"input_key"});
+
+    auto const * pipe_at_time_spec = catalog.findCommand("RunTransformsV2PipelineAtTime");
+    REQUIRE(pipe_at_time_spec != nullptr);
+    CHECK(pipe_at_time_spec->contract_spec.contract_if_primary_missing ==
+          IdentityContract::DerivedTransformMapping);
+    CHECK(pipe_at_time_spec->contract_spec.contract_if_primary_exists ==
+          IdentityContract::CoalesceOrBranch);
+    CHECK(pipe_at_time_spec->contract_spec.coalesce_only_when_primary_mergeable);
+
+    auto const * foreach_spec = catalog.findCommand("ForEachKey");
+    REQUIRE(foreach_spec != nullptr);
+    CHECK(foreach_spec->contract_spec.kind == CommandContractKind::CompositeMetaCommand);
+}
+
+TEST_CASE("ShadowOracle - 1000-seed randomized RegistryCommandFuzzer across all 21 commands via executeSequence and CommandContractGuard",
+          "[entity][oracle_v2][command_fuzzer][fuzz]") {
+    using Neuralyzer::Entity::OracleV2::CommandFuzzConfig;
+    using Neuralyzer::Entity::OracleV2::runRegistryCommandFuzzer;
+
+    registerAllCommandLibraries();
+
+    auto const pre_tmp_dirs = collectScratchTempDirs();
+
+    CommandFuzzConfig cfg;
+    cfg.num_seeds = 1000U;
+    cfg.steps_per_seed = 32U;
+    cfg.negative_fault_probability = 0.18;
+    cfg.mid_stream_undo_probability = 0.25;
+    cfg.live_invariant_stride = 8U;
+    cfg.drain_undo_at_seed_end = true;
+
+    auto const report = runRegistryCommandFuzzer(cfg);
+    if (!report.ok) {
+        std::string trace_dump;
+        for (std::string const & line: report.failing_seed_trace) {
+            trace_dump += "  " + line + "\n";
+        }
+        UNSCOPED_INFO(
+                "Failing seed=" << report.failing_seed << " step=" << report.failing_step << "\n"
+                                << report.failure_report << "\nTrace:\n"
+                                << trace_dump);
+    }
+
+    REQUIRE(report.ok);
+    CHECK(report.seeds_completed == 1000U);
+    CHECK(report.enrolled_command_count >= 21U);
+    CHECK(report.succeeded_exec_count > 10000U);
+    CHECK(report.failed_atomic_exec_count > 1200U);
+    CHECK(report.undo_verifications_run > 2200U);
+    CHECK(report.live_invariant_audits_run >= 1000U);
+
+    // Zero /tmp scratch directory leaks after 1,000 seeds!
+    auto const post_tmp_dirs = collectScratchTempDirs();
+    for (std::string const & dir_name: post_tmp_dirs) {
+        INFO("Leaked /tmp scratch directory: " << dir_name);
+        CHECK(pre_tmp_dirs.contains(dir_name));
+    }
+
+    // Every single registered command (21/21) must have exercised valid contract execution
+    // and failure-atomic rejection (!result.success ==> Bucket 0)!
+    for (char const * cmd_name: kAllRegisteredCommandNames) {
+        INFO("Checking 1000-seed execution & failure-atomicity coverage for " << cmd_name);
+        CHECK(report.succeeded_by_command.contains(cmd_name));
+        CHECK(report.failed_atomic_by_command.contains(cmd_name));
+    }
+
+    // All 8 statically undoable commands PLUS dynamically undoable ForEachKey batches must exercise Law A1 undo()!
+    for (char const * undo_cmd: {
+                 "DeleteByEntityIds",
+                 "DeleteData",
+                 "ForEachKey",
+                 "LoadData",
+                 "MoveByEntityIds",
+                 "MoveByTimeRange",
+                 "RenameData",
+                 "RenameTimeFrame",
+                 "SetTimeFrame"}) {
+        INFO("Checking 1000-seed Law A1 undoCommand() coverage for " << undo_cmd);
+        CHECK(report.undone_by_command.contains(undo_cmd));
+    }
+}
+
+TEST_CASE("ShadowOracle - Law A2 RenameData/RenameTimeFrame commutativity, key history, & lazy TensorDesign immunity",
+          "[entity][oracle_v2][command_fuzzer][law_a2]") {
+    using Neuralyzer::Entity::OracleV2::CommandContractGuard;
+
+    registerAllCommandLibraries();
+
+    auto dm = std::make_shared<DataManager>();
+    {
+        commands::CommandGuard const seed_guard;
+        dm->removeTime(TimeKey("time"));
+        REQUIRE(dm->setTime(
+                TimeKey("time"),
+                std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40, 50})));
+        REQUIRE(dm->setTime(
+                TimeKey("aux_clk"),
+                std::make_shared<TimeFrame>(std::vector<int>{0, 5, 10, 15, 20, 25})));
+        EntityId const time_eid_1 =
+                Neuralyzer::Entity::ensureTimeEntityId(*dm, TimeKey("time"), TimeFrameIndex{1});
+        REQUIRE(time_eid_1.isValid());
+
+        auto analog = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f},
+                std::size_t{6U});
+        dm->setData("ana_src", analog, TimeKey("time"));
+
+        auto events = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{1}, TimeFrameIndex{3}, TimeFrameIndex{5}});
+        dm->setData("ev_rows", events, TimeKey("time"));
+
+        Neuralyzer::TensorDesign::TensorDesignSpec spec;
+        spec.tensor_key = "designed_tensor";
+        spec.output_time_key = "time";
+        spec.row_source_key = "ev_rows";
+        spec.row_type = Neuralyzer::TensorDesign::RowType::Timestamp;
+        Neuralyzer::TensorBuilders::ColumnRecipe ana_col_recipe{};
+        ana_col_recipe.column_name = "ana_at_event";
+        ana_col_recipe.source_key = "ana_src";
+        spec.columns.push_back(std::move(ana_col_recipe));
+        REQUIRE(Neuralyzer::TensorDesign::populateDataManager(*dm, spec));
+    }
+
+    EntityId const ana_cid = dm->resolveDataKey("ana_src");
+    EntityId const ev_cid = dm->resolveDataKey("ev_rows");
+    EntityId const tensor_cid = dm->resolveDataKey("designed_tensor");
+    REQUIRE(ana_cid.isValid());
+    REQUIRE(ev_cid.isValid());
+    REQUIRE(tensor_cid.isValid());
+
+    auto tensor_before = dm->getData<TensorData>("designed_tensor");
+    REQUIRE(tensor_before != nullptr);
+    std::vector<float> const baseline_col = tensor_before->getColumn("ana_at_event");
+    REQUIRE(baseline_col == std::vector<float>{20.0f, 40.0f, 60.0f});
+
+    CommandContractGuard guard;
+    commands::CommandContext ctx;
+    ctx.data_manager = dm;
+    ctx.observer = &guard;
+
+    std::vector<std::unique_ptr<commands::ICommand>> undo_stack;
+    auto dispatch_and_verify = [&](std::string const & cmd_name,
+                                   std::string const & json,
+                                   bool const expect_success) {
+        auto seq_res = dispatchSingleViaSequence(cmd_name, json, ctx);
+        CHECK(seq_res.result.success == expect_success);
+        INFO(guard.formatViolations());
+        REQUIRE(guard.ok());
+        REQUIRE(Neuralyzer::Entity::validateEntityInvariants(*dm).ok());
+        if (seq_res.result.success && !seq_res.executed_commands.empty()) {
+            undo_stack.push_back(std::move(seq_res.executed_commands.front()));
+        }
+    };
+
+    // 1. Collision rejections must be 100% failure-atomic (S_after == S_before)
+    dispatch_and_verify(
+            "RenameData",
+            R"({"old_key":"ana_src","new_key":"ev_rows"})",
+            /*expect_success=*/false);
+    dispatch_and_verify(
+            "RenameTimeFrame",
+            R"({"old_time_key":"time","new_time_key":"aux_clk"})",
+            /*expect_success=*/false);
+
+    // 2. Chain renames across upstream AnalogTimeSeries, row-source DigitalEventSeries, lazy TensorData, and TimeFrame clock
+    dispatch_and_verify(
+            "RenameData",
+            R"({"old_key":"ana_src","new_key":"ana_renamed_1"})",
+            /*expect_success=*/true);
+    dispatch_and_verify(
+            "RenameData",
+            R"({"old_key":"ana_renamed_1","new_key":"ana_renamed_2"})",
+            /*expect_success=*/true);
+    dispatch_and_verify(
+            "RenameData",
+            R"({"old_key":"ev_rows","new_key":"ev_rows_renamed"})",
+            /*expect_success=*/true);
+    dispatch_and_verify(
+            "RenameData",
+            R"({"old_key":"designed_tensor","new_key":"tensor_renamed"})",
+            /*expect_success=*/true);
+    dispatch_and_verify(
+            "RenameTimeFrame",
+            R"({"old_time_key":"time","new_time_key":"master_clk"})",
+            /*expect_success=*/true);
+
+    EntityRegistry const * reg = dm->getEntityRegistry();
+    REQUIRE(reg != nullptr);
+    CHECK_FALSE(dm->resolveDataKey("ana_src").isValid());
+    CHECK(dm->resolveDataKey("ana_renamed_2") == ana_cid);
+    CHECK(dm->resolveDataKey("ev_rows_renamed") == ev_cid);
+    CHECK(dm->resolveDataKey("tensor_renamed") == tensor_cid);
+    CHECK(reg->historicalContainersForKey("ana_src") == std::vector<EntityId>{ana_cid});
+    CHECK(reg->historicalContainersForKey("ana_renamed_1") == std::vector<EntityId>{ana_cid});
+
+    auto tensor_after = dm->getData<TensorData>("tensor_renamed");
+    REQUIRE(tensor_after != nullptr);
+    auto * lazy_storage =
+            tensor_after->storage().getMutableAsChecked<LazyColumnTensorStorage>(
+                    TensorStorageType::Lazy);
+    REQUIRE(lazy_storage != nullptr);
+    lazy_storage->invalidateAll();
+    CHECK(tensor_after->getColumn("ana_at_event") == baseline_col);
+
+    // Revise the renamed AnalogTimeSeries in place (Mode 2) and verify ContainerEntity-bound
+    // invalidation relay refreshes the lazy column cache!
+    {
+        commands::CommandGuard const rev_guard;
+        auto revised_analog = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{100.0f, 200.0f, 300.0f, 400.0f, 500.0f, 600.0f},
+                std::size_t{6U});
+        auto const rev_res = dm->writeData(
+                "ana_renamed_2",
+                revised_analog,
+                TimeKey("master_clk"),
+                ContainerWriteOptions{
+                        .mode = ContainerWriteMode::InPlaceRevision,
+                        .allow_destructive_manual_overwrite = true});
+        REQUIRE(rev_res.ok());
+        CHECK(rev_res.container_id == ana_cid);
+    }
+    CHECK(tensor_after->getColumn("ana_at_event") == std::vector<float>{200.0f, 400.0f, 600.0f});
+
+    while (!undo_stack.empty()) {
+        auto top = std::move(undo_stack.back());
+        undo_stack.pop_back();
+        REQUIRE(commands::undoCommand(*top, ctx).success);
+        INFO(guard.formatViolations());
+        REQUIRE(guard.ok());
+        REQUIRE(Neuralyzer::Entity::validateEntityInvariants(*dm).ok());
+    }
+
+    CHECK(dm->resolveDataKey("ana_src") == ana_cid);
+    CHECK(dm->resolveDataKey("ev_rows") == ev_cid);
+    CHECK(dm->resolveDataKey("designed_tensor") == tensor_cid);
+    CHECK(dm->hasTime(TimeKey("time")));
+}
+
+TEST_CASE("ShadowOracle - Template variables, interval split/coalesce, self-copy, clock overwrite, & MoveByTimeRange collision undo",
+          "[entity][oracle_v2][command_fuzzer][time_range]") {
+    using Neuralyzer::Entity::OracleV2::CommandContractGuard;
+
+    registerAllCommandLibraries();
+
+    auto dm = std::make_shared<DataManager>();
+    auto base_tf = std::make_shared<TimeFrame>(
+            std::vector<int>{0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100});
+    std::shared_ptr<LineData> lines;
+    std::shared_ptr<DigitalEventSeries> ev_src;
+    std::shared_ptr<DigitalEventSeries> ev_dst;
+    {
+        commands::CommandGuard const seed_guard;
+        REQUIRE(dm->setTime(TimeKey("time"), base_tf, /*overwrite=*/true));
+
+        lines = std::make_shared<LineData>();
+        lines->addAtTime(TimeFrameIndex{3}, Line2D({1.0f, 2.0f}, {3.0f, 4.0f}), NotifyObservers::No);
+        lines->addAtTime(TimeFrameIndex{5}, Line2D({5.0f, 6.0f}, {7.0f, 8.0f}), NotifyObservers::No);
+        dm->setData("lines_a", lines, TimeKey("time"));
+
+        ev_src = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{2}, TimeFrameIndex{4}, TimeFrameIndex{6}});
+        ev_dst = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{4}});
+        dm->setData("ev_src", ev_src, TimeKey("time"));
+        dm->setData("ev_dst", ev_dst, TimeKey("time"));
+
+        auto iv_ovl = DigitalIntervalSeries::createOverlapping(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{7}},
+                        TimeFrameInterval{TimeFrameIndex{3}, TimeFrameIndex{9}}},
+                base_tf);
+        dm->setData("iv_ovl", iv_ovl, TimeKey("time"));
+    }
+
+    TimeController tc;
+    tc.setCurrentTime(TimeFrameIndex{2}, base_tf);
+
+    CommandContractGuard guard;
+    commands::CommandContext ctx;
+    ctx.data_manager = dm;
+    ctx.time_controller = &tc;
+    ctx.observer = &guard;
+
+    auto run_step = [&](std::string const & cmd_name,
+                        std::string const & raw_json,
+                        bool const expect_success) -> std::unique_ptr<commands::ICommand> {
+        ctx.runtime_variables["current_frame"] =
+                std::to_string(tc.currentTimeIndex().getValue());
+        auto seq_res = dispatchSingleViaSequence(cmd_name, raw_json, ctx);
+        INFO("Command " << cmd_name << "(" << raw_json << ") error=" << seq_res.result.error_message);
+        REQUIRE(seq_res.result.success == expect_success);
+        INFO(guard.formatViolations());
+        REQUIRE(guard.ok());
+        REQUIRE(Neuralyzer::Entity::validateEntityInvariants(*dm).ok());
+        if (seq_res.executed_commands.empty()) {
+            return nullptr;
+        }
+        return std::move(seq_res.executed_commands.front());
+    };
+
+    // 0. RenameTimeFrame("time" -> "master_clk") so AddInterval create_if_missing exercises non-"time" clock fallback!
+    (void) run_step(
+            "RenameTimeFrame",
+            R"({"old_time_key":"time","new_time_key":"master_clk"})",
+            /*expect_success=*/true);
+
+    // 1. AdvanceFrame moves TimeController from 2 -> 8 (Bucket 0), empowering ${mark_frame}..${current_frame}
+    ctx.runtime_variables["mark_frame"] = "2";
+    (void) run_step("AdvanceFrame", R"({"delta":6})", /*expect_success=*/true);
+    CHECK(tc.currentTimeIndex() == TimeFrameIndex{8});
+
+    // 2. AddInterval with create_if_missing=true via executeSequence ${mark_frame}..${current_frame} substitution -> PureMint [2, 8]
+    (void) run_step(
+            "AddInterval",
+            R"({"interval_key":"iv_dis","start_frame":"${mark_frame}","end_frame":"${current_frame}","create_if_missing":true})",
+            /*expect_success=*/true);
+    auto iv_dis = dm->getData<DigitalIntervalSeries>("iv_dis");
+    REQUIRE(iv_dis != nullptr);
+    CHECK(iv_dis->size() == 1U);
+
+    // Failure-atomicity checks on AddInterval: inverted range and incompatible existing key ("lines_a")
+    (void) run_step(
+            "AddInterval",
+            R"({"interval_key":"iv_never_created","start_frame":9,"end_frame":3,"create_if_missing":true})",
+            /*expect_success=*/false);
+    CHECK_FALSE(dm->hasData("iv_never_created"));
+    (void) run_step(
+            "AddInterval",
+            R"({"interval_key":"lines_a","start_frame":1,"end_frame":4,"create_if_missing":true})",
+            /*expect_success=*/false);
+
+    // 3. SetEventAtTime(t=5, false) splits [2, 8] -> [2, 4] and [6, 8]; FlipEventAtTime(t=5) coalesces back -> [2, 8]
+    (void) run_step(
+            "SetEventAtTime",
+            R"({"data_key":"iv_dis","time":5,"event":false})",
+            /*expect_success=*/true);
+    CHECK(iv_dis->size() == 2U);
+    (void) run_step("FlipEventAtTime", R"({"data_key":"iv_dis","time":5})", /*expect_success=*/true);
+    CHECK(iv_dis->size() == 1U);
+
+    // Overlapping DigitalIntervalSeries must reject SetEventAtTime & FlipEventAtTime failure-atomically!
+    (void) run_step(
+            "SetEventAtTime",
+            R"({"data_key":"iv_ovl","time":4,"event":false})",
+            /*expect_success=*/false);
+    (void) run_step(
+            "FlipEventAtTime",
+            R"({"data_key":"iv_ovl","time":4})",
+            /*expect_success=*/false);
+
+    // 4. CopyByTimeRange self-copy + ChangeImageSize + ClearLineDataAtTime
+    (void) run_step(
+            "CopyByTimeRange",
+            R"({"source_key":"lines_a","destination_key":"lines_a","start_frame":0,"end_frame":10})",
+            /*expect_success=*/true);
+    CHECK(lines->getTotalEntryCount() == 4U);
+    (void) run_step(
+            "ChangeImageSize",
+            R"({"data_key":"lines_a","width":64,"height":64,"original_width":32,"original_height":32})",
+            /*expect_success=*/true);
+    (void) run_step(
+            "ClearLineDataAtTime",
+            R"({"data_key":"lines_a","time":3})",
+            /*expect_success=*/true);
+    CHECK(lines->getTotalEntryCount() == 2U);
+
+    // 5. UpsampleTimeFrame: new clock -> PureMint; overwrite=false collision -> atomic fail; overwrite=true -> InPlaceValueMutation
+    (void) run_step(
+            "UpsampleTimeFrame",
+            R"({"source_time_key":"master_clk","output_time_key":"up_clk","upsampling_factor":2,"overwrite":false})",
+            /*expect_success=*/true);
+    EntityId const up_clk_id = dm->resolveTimeKey(TimeKey("up_clk"));
+    REQUIRE(up_clk_id.isValid());
+    (void) run_step(
+            "UpsampleTimeFrame",
+            R"({"source_time_key":"master_clk","output_time_key":"up_clk","upsampling_factor":3,"overwrite":false})",
+            /*expect_success=*/false);
+    (void) run_step(
+            "UpsampleTimeFrame",
+            R"({"source_time_key":"master_clk","output_time_key":"up_clk","upsampling_factor":3,"overwrite":true})",
+            /*expect_success=*/true);
+    CHECK(dm->resolveTimeKey(TimeKey("up_clk")) == up_clk_id);
+
+    // 6. MoveByTimeRange with DigitalEventSeries collision at t=4 + RenameData + undoCommand() refreshing live alias!
+    EntityId const ev_dst_pre_t4 = ev_dst->getStoredEntityId(0);
+    auto move_cmd = run_step(
+            "MoveByTimeRange",
+            R"({"source_key":"ev_src","destination_key":"ev_dst","start_frame":0,"end_frame":10})",
+            /*expect_success=*/true);
+    REQUIRE(move_cmd != nullptr);
+    CHECK(ev_src->size() == 1U);
+    CHECK(ev_dst->size() == 3U);
+
+    (void) run_step(
+            "RenameData",
+            R"({"old_key":"ev_src","new_key":"ev_src_renamed"})",
+            /*expect_success=*/true);
+
+    // undoCommand() notifies CommandContractGuard, which resolves ev_src's renamed ContainerEntity alias automatically!
+    REQUIRE(commands::undoCommand(*move_cmd, ctx).success);
+    INFO(guard.formatViolations());
+    REQUIRE(guard.ok());
+    CHECK(ev_src->size() == 3U);
+    REQUIRE(ev_dst->size() == 1U);
+    CHECK(ev_dst->getStoredEntityId(0) == ev_dst_pre_t4);
+}
+
+TEST_CASE("ShadowOracle - SynthesizeData companion clocks, SaveData -> LoadData round-trips, Mode 3 overwrite undo, & RAII /tmp cleanup",
+          "[entity][oracle_v2][command_fuzzer][persistence]") {
+    using Neuralyzer::Entity::OracleV2::CommandContractGuard;
+    using Neuralyzer::TestStochastic::ScratchArtifactPool;
+
+    registerAllCommandLibraries();
+
+    std::filesystem::path pool_dir_copy;
+    {
+        ScratchArtifactPool pool("unit_scratch");
+        pool_dir_copy = pool.rootDir();
+        REQUIRE(std::filesystem::exists(pool_dir_copy));
+
+        auto dm = std::make_shared<DataManager>();
+        {
+            commands::CommandGuard const seed_guard;
+            auto base_tf = std::make_shared<TimeFrame>(
+                    std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+                                     11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+                                     22, 23, 24, 25, 26, 27, 28, 29, 30, 31});
+            REQUIRE(dm->setTime(TimeKey("time"), base_tf, /*overwrite=*/true));
+        }
+
+        CommandContractGuard guard;
+        commands::CommandContext ctx;
+        ctx.data_manager = dm;
+        ctx.observer = &guard;
+
+        auto run_step = [&](std::string const & cmd_name,
+                            std::string const & json,
+                            bool const expect_success) -> std::unique_ptr<commands::ICommand> {
+            auto seq_res = dispatchSingleViaSequence(cmd_name, json, ctx);
+            INFO("Command " << cmd_name << "(" << json << ") error=" << seq_res.result.error_message);
+            REQUIRE(seq_res.result.success == expect_success);
+            INFO(guard.formatViolations());
+            REQUIRE(guard.ok());
+            REQUIRE(Neuralyzer::Entity::validateEntityInvariants(*dm).ok());
+            if (seq_res.executed_commands.empty()) {
+                return nullptr;
+            }
+            return std::move(seq_res.executed_commands.front());
+        };
+
+        // 1. SynthesizeData: SineWave with create_new companion TimeFrame -> PureMint; colliding create_new -> atomic fail
+        (void) run_step(
+                "SynthesizeData",
+                R"({"output_key":"sine_rate","generator_name":"SineWave","output_type":"AnalogTimeSeries","parameters":{"num_samples":16,"amplitude":1.0,"num_cycles":2.0,"dc_offset":1.5},"time_key":"sine_clk","time_frame_mode":"create_new"})",
+                /*expect_success=*/true);
+        REQUIRE(dm->hasTime(TimeKey("sine_clk")));
+
+        (void) run_step(
+                "SynthesizeData",
+                R"({"output_key":"should_not_exist","generator_name":"SineWave","output_type":"AnalogTimeSeries","parameters":{"num_samples":16},"time_key":"sine_clk","time_frame_mode":"create_new"})",
+                /*expect_success=*/false);
+        CHECK_FALSE(dm->hasData("should_not_exist"));
+
+        // 2. SynthesizeData: MovingPoint TaggedUnion Brownian motion on existing "time" clock -> PureMint
+        (void) run_step(
+                "SynthesizeData",
+                R"({"output_key":"synth_pts","generator_name":"MovingPoint","output_type":"PointData","parameters":{"start_x":10.0,"start_y":20.0,"num_frames":8,"motion":{"model":"BrownianMotionParams","diffusion":1.5,"seed":7}},"time_key":"time","time_frame_mode":"use_existing"})",
+                /*expect_success=*/true);
+        auto synth_pts = dm->getData<PointData>("synth_pts");
+        REQUIRE(synth_pts != nullptr);
+        CHECK(synth_pts->getTotalEntryCount() == 8U);
+
+        // 3. SaveData exports "synth_pts" to scratch CSV (Bucket 0 IdentityInvariant)
+        std::string const csv_path = (pool.rootDir() / "synth_pts_export.csv").string();
+        (void) run_step(
+                "SaveData",
+                std::string{R"({"data_key":"synth_pts","format":"csv","path":")"} + csv_path +
+                        R"(","format_options":{"delimiter":",","has_header":false},"backup_existing":true})",
+                /*expect_success=*/true);
+        REQUIRE(std::filesystem::exists(csv_path));
+
+        // 4. LoadData onto fresh key ("loaded_fresh") -> PureMint, then undoCommand() -> MonotonicTombstone
+        auto load_fresh_cmd = run_step(
+                "LoadData",
+                std::string{R"({"data_key":"loaded_fresh","data_type":"PointData","filepath":")"} +
+                        csv_path +
+                        R"(","format":"csv","format_options":{"delimiter":","},"time_key":"time"})",
+                /*expect_success=*/true);
+        REQUIRE(load_fresh_cmd != nullptr);
+        REQUIRE(dm->getData<PointData>("loaded_fresh") != nullptr);
+        CHECK(dm->getData<PointData>("loaded_fresh")->getTotalEntryCount() == 8U);
+
+        REQUIRE(commands::undoCommand(*load_fresh_cmd, ctx).success);
+        INFO(guard.formatViolations());
+        REQUIRE(guard.ok());
+        CHECK_FALSE(dm->hasData("loaded_fresh"));
+
+        // 5. LoadData overwriting existing "sine_rate" AnalogTimeSeries with PointData -> Mode 3 DerivedTransformMapping,
+        //    then undoCommand() restores "sine_rate" AnalogTimeSeries!
+        std::string const seed_pts_csv = pool.artifacts()[0].filepath;
+        auto load_overwrite_cmd = run_step(
+                "LoadData",
+                std::string{R"({"data_key":"sine_rate","data_type":"PointData","filepath":")"} +
+                        seed_pts_csv +
+                        R"(","format":"csv","format_options":{"delimiter":","},"time_key":"time"})",
+                /*expect_success=*/true);
+        REQUIRE(load_overwrite_cmd != nullptr);
+        CHECK(dm->getType("sine_rate") == DM_DataType::Points);
+
+        REQUIRE(commands::undoCommand(*load_overwrite_cmd, ctx).success);
+        INFO(guard.formatViolations());
+        REQUIRE(guard.ok());
+        CHECK(dm->getType("sine_rate") == DM_DataType::Analog);
+        REQUIRE(dm->getData<AnalogTimeSeries>("sine_rate") != nullptr);
+        CHECK(dm->getData<AnalogTimeSeries>("sine_rate")->getNumSamples() == 16U);
+
+        // 6. LoadData loading a TimeFrame ("loaded_clk") -> PureMint on SingleClock, then undoCommand() -> MonotonicTombstone
+        std::string const seed_clk_bin = pool.artifacts()[1].filepath;
+        auto load_clk_cmd = run_step(
+                "LoadData",
+                std::string{R"({"data_key":"loaded_clk","data_type":"TimeFrame","filepath":")"} +
+                        seed_clk_bin + R"(","format":"uint16_length","overwrite":false})",
+                /*expect_success=*/true);
+        REQUIRE(load_clk_cmd != nullptr);
+        REQUIRE(dm->hasTime(TimeKey("loaded_clk")));
+
+        REQUIRE(commands::undoCommand(*load_clk_cmd, ctx).success);
+        INFO(guard.formatViolations());
+        REQUIRE(guard.ok());
+        CHECK_FALSE(dm->hasTime(TimeKey("loaded_clk")));
+    }
+
+    // RAII ScratchArtifactPool destructor must have removed the entire scratch directory tree
+    CHECK_FALSE(std::filesystem::exists(pool_dir_copy));
+}
+
+TEST_CASE("ShadowOracle - ICommandObserver/CommandObserverHub, RunTransformsV2Pipeline*, and compositional ForEachKey verification",
+          "[entity][oracle_v2][command_fuzzer][observer][transforms_v2][foreach]") {
+    using Neuralyzer::Entity::OracleV2::CommandContractGuard;
+    using Neuralyzer::Entity::OracleV2::synthesizeScratchPipeline;
+    using Neuralyzer::TestStochastic::ScratchArtifactPool;
+    using Neuralyzer::Transforms::V2::Examples::PipelineDescriptor;
+    using Neuralyzer::Transforms::V2::Examples::PipelineMetadata;
+    using Neuralyzer::Transforms::V2::Examples::PipelineStepDescriptor;
+    using Neuralyzer::Transforms::V2::Examples::savePipelineToFile;
+
+    registerAllCommandLibraries();
+
+    struct DepthCounterObserver final : commands::ICommandObserver {
+        std::size_t top_exec = 0;
+        std::size_t nested_exec = 0;
+        std::size_t top_undo = 0;
+        std::size_t nested_undo = 0;
+
+        void afterExecute(
+                commands::CommandDispatchInfo const & info,
+                commands::ICommand const & /*command*/,
+                commands::CommandResult const & /*result*/,
+                commands::CommandContext const & /*ctx*/) override {
+            if (info.nesting_depth == 0U) {
+                ++top_exec;
+            } else {
+                ++nested_exec;
+            }
+        }
+
+        void afterUndo(
+                commands::CommandDispatchInfo const & info,
+                commands::ICommand const & /*command*/,
+                commands::CommandResult const & /*result*/,
+                commands::CommandContext const & /*ctx*/) override {
+            if (info.nesting_depth == 0U) {
+                ++top_undo;
+            } else {
+                ++nested_undo;
+            }
+        }
+    };
+
+    ScratchArtifactPool pool("transforms_foreach");
+    auto dm = std::make_shared<DataManager>();
+    auto base_tf = std::make_shared<TimeFrame>(
+            std::vector<int>{0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100});
+    auto other_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 5, 10, 15, 20});
+
+    EntityId line_t2_preserved_id{0};
+    EntityId line_t5_overwritten_id{0};
+    EntityId merged_target_cid{0};
+    {
+        commands::CommandGuard const seed_guard;
+        REQUIRE(dm->setTime(TimeKey("time"), base_tf, /*overwrite=*/true));
+        REQUIRE(dm->setTime(TimeKey("other_clk"), other_tf, /*overwrite=*/false));
+
+        auto masks = std::make_shared<MaskData>();
+        masks->addAtTime(
+                TimeFrameIndex{2},
+                Mask2D{std::vector<std::uint32_t>{1U, 2U}, std::vector<std::uint32_t>{1U, 1U}},
+                NotifyObservers::No);
+        masks->addAtTime(
+                TimeFrameIndex{5},
+                Mask2D{std::vector<std::uint32_t>{2U, 3U, 4U},
+                       std::vector<std::uint32_t>{2U, 2U, 2U}},
+                NotifyObservers::No);
+        dm->setData("masks_in", masks, TimeKey("time"));
+
+        auto lines_in = std::make_shared<LineData>();
+        lines_in->addAtTime(
+                TimeFrameIndex{2}, Line2D({0.0f, 4.0f}, {0.0f, 3.0f}), NotifyObservers::No);
+        lines_in->addAtTime(
+                TimeFrameIndex{5}, Line2D({1.0f, 9.0f}, {2.0f, 8.0f}), NotifyObservers::No);
+        dm->setData("lines_in", lines_in, TimeKey("time"));
+
+        // Existing merge target with LoadedFromFile origin to verify mergeOverwriteData preserves ContainerOrigin!
+        auto merge_target = std::make_shared<LineData>();
+        merge_target->addAtTime(
+                TimeFrameIndex{2}, Line2D({10.0f, 11.0f}, {10.0f, 11.0f}), NotifyObservers::No);
+        merge_target->addAtTime(
+                TimeFrameIndex{5}, Line2D({20.0f, 21.0f}, {20.0f, 21.0f}), NotifyObservers::No);
+        auto const w_res = dm->writeData(
+                "lines_merged",
+                merge_target,
+                TimeKey("time"),
+                ContainerWriteOptions{
+                        .mode = ContainerWriteMode::NewContainer,
+                        .origin = ContainerOrigin::LoadedFromFile});
+        REQUIRE(w_res.ok());
+        merged_target_cid = w_res.container_id;
+        line_t2_preserved_id = *dm->getData<LineData>("lines_merged")
+                                        ->getEntityIdsAtTime(TimeFrameIndex{2})
+                                        .begin();
+        line_t5_overwritten_id = *dm->getData<LineData>("lines_merged")
+                                          ->getEntityIdsAtTime(TimeFrameIndex{5})
+                                          .begin();
+
+        auto cross_clk_lines = std::make_shared<LineData>();
+        cross_clk_lines->addAtTime(
+                TimeFrameIndex{1}, Line2D({1.0f, 2.0f}, {1.0f, 2.0f}), NotifyObservers::No);
+        dm->setData("lines_other_clk", cross_clk_lines, TimeKey("other_clk"));
+
+        auto pts_existing = std::make_shared<PointData>();
+        pts_existing->addAtTime(
+                TimeFrameIndex{2}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+        dm->setData("pts_existing", pts_existing, TimeKey("time"));
+    }
+
+    // Write deterministic Line2D -> Line2D ("FlipLineBase") pipeline
+    std::string const line_pipe_path = (pool.rootDir() / "flip_line.json").string();
+    {
+        PipelineDescriptor d;
+        PipelineMetadata meta;
+        meta.name = "FlipLine";
+        meta.version = "1.0";
+        d.metadata = std::move(meta);
+        PipelineStepDescriptor step;
+        step.step_id = "flip";
+        step.transform_name = "FlipLineBase";
+        d.steps.push_back(std::move(step));
+        REQUIRE(savePipelineToFile(line_pipe_path, d));
+    }
+
+    std::mt19937_64 synth_rng(0x53D01234ULL);// NOLINT(cert-msc51-cpp,cert-msc32-c)
+    std::uint64_t synth_serial = 1ULL;
+    auto const synth_mask_pipe = synthesizeScratchPipeline(
+            DM_DataType::Mask, *dm, pool, synth_rng, synth_serial, false);
+    REQUIRE_FALSE(synth_mask_pipe.pipeline_filepath.empty());
+    REQUIRE(std::filesystem::exists(synth_mask_pipe.pipeline_filepath));
+
+    TimeController tc;
+    tc.setCurrentTime(TimeFrameIndex{5}, base_tf);
+
+    CommandContractGuard contract_guard;
+    DepthCounterObserver depth_counter;
+    commands::CommandObserverHub hub;
+    hub.addObserver(&contract_guard);
+    hub.addObserver(&depth_counter);
+
+    commands::CommandRecorder recorder;
+    commands::CommandContext ctx;
+    ctx.data_manager = dm;
+    ctx.time_controller = &tc;
+    ctx.recorder = &recorder;
+    ctx.observer = &hub;
+    ctx.runtime_variables["current_frame"] = "5";
+
+    // 1. RunTransformsV2Pipeline: fresh output_key -> Bucket 6 DerivedTransformMapping
+    {
+        auto const res = dispatchSingleViaSequence(
+                "RunTransformsV2Pipeline",
+                std::string{R"({"input_key":"lines_in","output_key":"lines_derived","pipeline_path":")"} +
+                        line_pipe_path + "\"}",
+                ctx);
+        REQUIRE(res.result.success);
+        INFO(contract_guard.formatViolations());
+        REQUIRE(contract_guard.ok());
+        REQUIRE(dm->getData<LineData>("lines_derived") != nullptr);
+        CHECK(dm->getData<LineData>("lines_derived")->getTotalEntryCount() == 2U);
+    }
+
+    // 2. RunTransformsV2Pipeline: Mode 3 WholesaleReplacement on existing "lines_derived" AND self-key ("lines_derived" -> "lines_derived")
+    EntityId const first_derived_cid = dm->resolveDataKey("lines_derived");
+    {
+        auto const res = dispatchSingleViaSequence(
+                "RunTransformsV2Pipeline",
+                std::string{R"({"input_key":"lines_derived","output_key":"lines_derived","pipeline_path":")"} +
+                        line_pipe_path + "\"}",
+                ctx);
+        REQUIRE(res.result.success);
+        INFO(contract_guard.formatViolations());
+        REQUIRE(contract_guard.ok());
+        CHECK(dm->resolveDataKey("lines_derived") != first_derived_cid);
+        CHECK_FALSE(dm->getEntityRegistry()->isAlive(first_derived_cid));
+    }
+
+    // 3. RunTransformsV2Pipeline: wrong-type existing output_key ("pts_existing") -> failure-atomic Bucket 0
+    {
+        auto const res = dispatchSingleViaSequence(
+                "RunTransformsV2Pipeline",
+                std::string{R"({"input_key":"lines_in","output_key":"pts_existing","pipeline_path":")"} +
+                        line_pipe_path + "\"}",
+                ctx);
+        CHECK_FALSE(res.result.success);
+        INFO(contract_guard.formatViolations());
+        REQUIRE(contract_guard.ok());
+    }
+
+    // 4. RunTransformsV2PipelineAtTime: "${current_frame}" (t=5) into existing "lines_merged" -> Bucket 5 CoalesceOrBranch!
+    //    Frame t=2 EntityId and ContainerOrigin::LoadedFromFile MUST stay intact, while old t=5 EntityId is tombstoned!
+    {
+        auto const res = dispatchSingleViaSequence(
+                "RunTransformsV2PipelineAtTime",
+                std::string{R"({"input_key":"lines_in","output_key":"lines_merged","time":"${current_frame}","pipeline_path":")"} +
+                        line_pipe_path + "\"}",
+                ctx);
+        REQUIRE(res.result.success);
+        INFO(contract_guard.formatViolations());
+        REQUIRE(contract_guard.ok());
+
+        EntityRegistry const * reg = dm->getEntityRegistry();
+        CHECK(dm->resolveDataKey("lines_merged") == merged_target_cid);
+        CHECK(reg->containerOrigin(merged_target_cid) == ContainerOrigin::LoadedFromFile);
+        CHECK(reg->isAlive(line_t2_preserved_id));
+        CHECK_FALSE(reg->isAlive(line_t5_overwritten_id));
+    }
+
+    // 5. RunTransformsV2PipelineAtTime: cross-clock existing output_key ("lines_other_clk") -> failure-atomic Bucket 0!
+    {
+        auto const res = dispatchSingleViaSequence(
+                "RunTransformsV2PipelineAtTime",
+                std::string{R"({"input_key":"lines_in","output_key":"lines_other_clk","time":1,"pipeline_path":")"} +
+                        line_pipe_path + "\"}",
+                ctx);
+        CHECK_FALSE(res.result.success);
+        INFO(contract_guard.formatViolations());
+        REQUIRE(contract_guard.ok());
+    }
+
+    // 6. Compositional ForEachKey:
+    //    (a) Multi-item RunTransformsV2Pipeline across ["lines_in", "lines_merged"]
+    //    (b) Multi-item undoable RenameData across ["lines_in_batch", "lines_merged_batch"] + undoCommand()!
+    //    Verify CommandRecorder records ONLY top-level ForEachKey (nesting_depth == 0) while
+    //    CommandObserverHub + CommandContractGuard observe and verify every nested leaf command (nesting_depth == 1)!
+    std::size_t const recorded_before_foreach = recorder.size();
+    std::size_t const nested_before_foreach = depth_counter.nested_exec;
+    {
+        std::string const fe_pipe_json =
+                std::string{R"({"items":["lines_in","lines_merged"],"variable":"src","commands":[{"command_name":"RunTransformsV2Pipeline","parameters":{"input_key":"${src}","output_key":"${src}_batch","pipeline_path":")"} +
+                line_pipe_path + R"("}}]})";
+        auto const res = dispatchSingleViaSequence("ForEachKey", fe_pipe_json, ctx);
+        REQUIRE(res.result.success);
+        INFO(contract_guard.formatViolations());
+        REQUIRE(contract_guard.ok());
+        CHECK(dm->hasData("lines_in_batch"));
+        CHECK(dm->hasData("lines_merged_batch"));
+        CHECK(recorder.size() == recorded_before_foreach + 1U);
+        CHECK(recorder.trace().back().command_name == "ForEachKey");
+        CHECK(depth_counter.nested_exec == nested_before_foreach + 2U);
+    }
+
+    {
+        std::string const fe_rename_json =
+                R"({"items":["lines_in_batch","lines_merged_batch"],"variable":"k","commands":[{"command_name":"RenameData","parameters":{"old_key":"${k}","new_key":"${k}_ren"}}]})";
+        auto seq_res = dispatchSingleViaSequence("ForEachKey", fe_rename_json, ctx);
+        REQUIRE(seq_res.result.success);
+        INFO(contract_guard.formatViolations());
+        REQUIRE(contract_guard.ok());
+        CHECK(dm->hasData("lines_in_batch_ren"));
+        CHECK(dm->hasData("lines_merged_batch_ren"));
+
+        REQUIRE_FALSE(seq_res.executed_commands.empty());
+        auto foreach_cmd = std::move(seq_res.executed_commands.front());
+        REQUIRE(foreach_cmd->isUndoable());
+
+        std::size_t const nested_undo_before = depth_counter.nested_undo;
+        REQUIRE(commands::undoCommand(*foreach_cmd, ctx).success);
+        INFO(contract_guard.formatViolations());
+        REQUIRE(contract_guard.ok());
+        CHECK(depth_counter.nested_undo == nested_undo_before + 2U);
+        CHECK(dm->hasData("lines_in_batch"));
+        CHECK(dm->hasData("lines_merged_batch"));
+        CHECK_FALSE(dm->hasData("lines_in_batch_ren"));
+    }
+
+    // Relative-time DigitalEventSeries output (NormalizeDigitalEventSeriesRelative) borrows upstream
+    // event EntityIds (`is_owning == false`) without stealing ownership or tombstoning them on DeleteData
+    {
+        auto ev_src = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{3}, TimeFrameIndex{7}});
+        dm->setData<DigitalEventSeries>("events_abs", ev_src, TimeKey("time"));
+        EntityId const upstream_ev0 = ev_src->getStoredEntityId(0);
+        REQUIRE(upstream_ev0.isValid());
+
+        std::string const rel_pipe_path = (pool.rootDir() / "rel_events_pipe.json").string();
+        PipelineDescriptor rel_desc;
+        PipelineMetadata rel_meta;
+        rel_meta.name = "NormalizeEventsRel";
+        rel_meta.version = "1.0";
+        rel_desc.metadata = std::move(rel_meta);
+        PipelineStepDescriptor rel_step;
+        rel_step.step_id = "norm_rel";
+        rel_step.transform_name = "NormalizeDigitalEventSeriesRelative";
+        rel_desc.steps.push_back(std::move(rel_step));
+        REQUIRE(savePipelineToFile(rel_pipe_path, rel_desc));
+
+        std::string const run_rel_json =
+                R"({"input_key":"events_abs","output_key":"events_rel","pipeline_path":)" +
+                rfl::json::write(rel_pipe_path) + "}";
+        REQUIRE(dispatchSingleViaSequence("RunTransformsV2Pipeline", run_rel_json, ctx).result.success);
+        INFO(contract_guard.formatViolations());
+        REQUIRE(contract_guard.ok());
+
+        // Subsetting a relative-time DigitalEventSeries by TimeFrameIndex must fail atomically
+        // (regression gate against infinite-recursion stack overflow in DigitalEventSeries::createView)
+        std::string const at_time_on_rel_json =
+                R"({"input_key":"events_rel","output_key":"events_rel_at","time":3,"pipeline_path":)" +
+                rfl::json::write(rel_pipe_path) + "}";
+        CHECK_FALSE(dispatchSingleViaSequence(
+                            "RunTransformsV2PipelineAtTime", at_time_on_rel_json, ctx)
+                            .result.success);
+        INFO(contract_guard.formatViolations());
+        REQUIRE(contract_guard.ok());
+
+        auto del_rel_res = dispatchSingleViaSequence(
+                "DeleteData", R"({"data_key":"events_rel"})", ctx);
+        REQUIRE(del_rel_res.result.success);
+        INFO(contract_guard.formatViolations());
+        REQUIRE(contract_guard.ok());
+        CHECK(dm->getEntityRegistry()->isAlive(upstream_ev0));
+
+        REQUIRE_FALSE(del_rel_res.executed_commands.empty());
+        REQUIRE(commands::undoCommand(*del_rel_res.executed_commands.front(), ctx).success);
+        INFO(contract_guard.formatViolations());
+        REQUIRE(contract_guard.ok());
+        CHECK(dm->getEntityRegistry()->isAlive(upstream_ev0));
+    }
+
+    REQUIRE(Neuralyzer::Entity::validateEntityInvariants(*dm).ok());
+}

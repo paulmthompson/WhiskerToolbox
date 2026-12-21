@@ -12,6 +12,7 @@
 
 #include "TimeFrame/StrongTimeTypes.hpp"
 
+#include <limits>
 #include <rfl/json.hpp>
 
 namespace commands {
@@ -28,6 +29,9 @@ std::string UpsampleTimeFrame::toJson() const {
 }
 
 CommandResult UpsampleTimeFrame::execute(CommandContext const & ctx) {
+    if (!ctx.data_manager) {
+        return CommandResult::error("UpsampleTimeFrame requires CommandContext::data_manager");
+    }
     if (_params.source_time_key.empty()) {
         return CommandResult::error("UpsampleTimeFrame requires a non-empty source_time_key");
     }
@@ -36,7 +40,7 @@ CommandResult UpsampleTimeFrame::execute(CommandContext const & ctx) {
     }
 
     auto const factor = _params.upsampling_factor;
-    if (factor <= 0) {
+    if (factor <= 0 || factor > static_cast<int64_t>(std::numeric_limits<int>::max())) {
         return CommandResult::error(
                 "UpsampleTimeFrame requires upsampling_factor > 0, got " +
                 std::to_string(factor));

@@ -28,3 +28,9 @@ The goal of Neuralyzer is to be able to have as many of the specifications as we
 Fuzz testing in this library can be specified with the fuzz test library made by Google: <https://github.com/google/fuzztest>.
 
 Whenever we use the fuzz testing library for a translation unit, we should specify that library for that file with the name of the translation unit. We can specify a fuzzing file as `.fuzz.cpp` in our library, and then we can add it to the fuzz test driver. Again, these should be written in such a way that if expectations are not met, it will flag what the state was from the random state there, help us understand why this test may have failed, and repeat it with those more specific parameters.
+
+## See Also
+
+- [Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md) — Swarm testing, `WT_FUZZ_*` scaling, and scheduled GitHub Actions + SanitizerCoverage corpus pipeline
+- [Workspace & Editor State Fuzz Testing Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md)
+- [Entity Invariant Checker & `ShadowOracle` Harness](../DataManager/Entity/EntityInvariantChecker.qmd)

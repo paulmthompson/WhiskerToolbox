@@ -36,10 +36,10 @@ When an `EntityId` is added to a `GroupRole::ConditionLevel` group (`factor_id.i
 
 ## Session-Preserving Logical JSON Serialization
 
-Raw `uint64_t EntityId` integers are session-local monotonic arena slots in `EntityRegistry` and cannot be persisted directly across sessions. `EntityGroupManager` provides logical serialization resolved through `EntityRegistry`:
+Raw `uint64_t EntityId` integers are session-local monotonic arena slots in `EntityRegistry` and cannot be persisted directly across sessions. Because owning `DataObject` containers are the sole source of truth for discrete-element `(time_value, local_index)` coordinates (`EntityRegistry` stores only 12-byte ownership/liveness metadata), `EntityGroupManager` resolves logical coordinates through `IElementCoordinateResolver` (`src/Entity/IElementCoordinateResolver.hpp`, implemented by `IPayloadProvider`, `DataManager`, and `OverlayPayloadProvider`):
 
-- **`exportGroupsToJson(EntityRegistry const &)`:** Prunes tombstoned (`!registry.isAlive(id)`) handles and serializes each live member as `{owner_key, kind, time_value, local_index}`.
-- **`importGroupsFromJson(EntityRegistry &, std::string_view, bool clear_existing)`:**
+- **`exportGroupsToJson(IElementCoordinateResolver const &)`:** Prunes tombstoned (`!registry.isAlive(id)`) handles and serializes each live member as `{owner_key, kind, time_value, local_index}`—reading `(time_value, local_index)` directly from the live owning `DataObject` container via `describeLiveElement(id)` (or `EntityRegistry::findLiveTimeEntity(id)` for `TimeEntity`).
+- **`importGroupsFromJson(IElementCoordinateResolver const &, std::string_view, bool clear_existing)`:**
   - Resolves `ContainerEntity` and `TimeFrameEntity` members via `findContainerByKey` / `findTimeFrameByKey`.
-  - Resolves (or lazily materializes) `TimeEntity` frame members on live `TimeFrameEntity` clocks via `ensureId`.
-  - Resolves discrete element tuples (`PointEntity`, `LineEntity`, `MaskEntity`, `EventEntity`, `IntervalEntity`) **strictly read-only** via `EntityRegistry::findId()` so elements deleted on disk between sessions are reported in `GroupImportResult::members_unresolved` without ever minting orphaned element slots in `EntityRegistry`.
+  - Resolves (or lazily materializes) `TimeEntity` frame members on live `TimeFrameEntity` clocks via `EntityRegistry::ensureTimeEntityId`.
+  - Resolves discrete element tuples (`PointEntity`, `LineEntity`, `MaskEntity`, `EventEntity`, `IntervalEntity`) **strictly read-only** against the live owning container via `IElementCoordinateResolver::findLiveElementByCoord()` so elements deleted on disk between sessions are reported in `GroupImportResult::members_unresolved` without ever minting orphaned element slots in `EntityRegistry`.

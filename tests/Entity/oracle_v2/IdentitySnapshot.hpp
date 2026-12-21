@@ -2,7 +2,7 @@
  * @file IdentitySnapshot.hpp
  * @brief Pre/post identity snapshot, set-delta diffing, and tombstone ledger for ShadowOracle v2
  *
- * Implements Phase S1 Step S1.1 of the ShadowOracle v2 roadmap:
+ * Core identity state-capture and diff primitives:
  * - captureIdentitySnapshot(): non-mutating extraction of container, element, clock,
  *   group, and EntityRegistry liveness/tombstone state from a DataManager.
  * - diffIdentitySnapshots() / formatSnapshotDiff(): linear flat-vector set-algebra

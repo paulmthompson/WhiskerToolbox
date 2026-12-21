@@ -6,6 +6,7 @@
 #define NEURALYZER_TESTS_SHARED_STOCHASTIC_FUZZ_RNG_HPP
 
 #include "Entity/EntityId.hpp"
+#include "Entity/EntityTypes.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 #include "TimeFrame/interval_data.hpp"

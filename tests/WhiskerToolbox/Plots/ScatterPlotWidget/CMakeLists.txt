@@ -26,6 +26,7 @@ target_link_libraries(test_scatter_plot_widget PRIVATE
     ScatterPlotWidget
     DataManager
     TensorData
+    LineData
     Qt6::Widgets
     Qt6::Core
     Qt6::Gui

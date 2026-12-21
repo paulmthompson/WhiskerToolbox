@@ -9,30 +9,6 @@
 #include <sstream>
 #include <unordered_map>
 
-namespace Neuralyzer::Entity {
-
-std::string_view identityContractName(IdentityContract contract) noexcept {
-    switch (contract) {
-        case IdentityContract::IdentityInvariant:
-            return "IdentityInvariant";
-        case IdentityContract::InPlaceValueMutation:
-            return "InPlaceValueMutation";
-        case IdentityContract::PureMint:
-            return "PureMint";
-        case IdentityContract::MonotonicTombstone:
-            return "MonotonicTombstone";
-        case IdentityContract::PartitionTransfer:
-            return "PartitionTransfer";
-        case IdentityContract::CoalesceOrBranch:
-            return "CoalesceOrBranch";
-        case IdentityContract::DerivedTransformMapping:
-            return "DerivedTransformMapping";
-    }
-    return "UnknownIdentityContract";
-}
-
-}// namespace Neuralyzer::Entity
-
 namespace Neuralyzer::Entity::OracleV2 {
 
 namespace {
@@ -195,6 +171,12 @@ void auditGlobalSnapshotSanity(
                         addViolation(report, oss.str());
                     }
                 }
+                if (isDiscreteElementEntityKind(slot->kind)) {
+                    // Discrete elements are uniquely owned inside their authoritative DataObject
+                    // containers (checked above via sorted_owning_container_live_ids) and no longer
+                    // store duplicated (time_value, local_index) tuples in EntityRegistry.
+                    continue;
+                }
                 if (isContainerLevelEntityKind(slot->kind) && after.registryOwnerKey(id).empty()) {
                     continue;
                 }
@@ -248,6 +230,95 @@ void insertSortedUnique(std::vector<EntityId> & vec, EntityId id) {
     auto const pos = std::ranges::lower_bound(vec, id);
     if (pos == vec.end() || *pos != id) {
         vec.insert(pos, id);
+    }
+}
+
+/**
+ * @brief Verify that TimeFrame clocks are unchanged except for an optional companion clock
+ *        created or updated in-place (e.g. `SynthesizeData` `time_frame_mode`).
+ */
+void auditClockTransitions(
+        ContractTargetScope const & scope,
+        IdentitySnapshot const & before,
+        IdentitySnapshot const & after,
+        SnapshotDiff const & diff,
+        TombstoneLedger const & ledger_through_before,
+        ContractVerificationReport & report) {
+    if (!scope.allowed_companion_clock_key.has_value() ||
+        scope.allowed_companion_clock_key->empty()) {
+        if (!diff.clocks_unchanged) {
+            addViolation(report, "Operation unexpectedly altered TimeFrame clocks");
+        }
+        return;
+    }
+
+    std::string const & companion_tk = *scope.allowed_companion_clock_key;
+    for (auto const & [tk, clk_before]: before.clocks_by_key) {
+        if (tk == companion_tk) {
+            continue;
+        }
+        auto const it_other = after.clocks_by_key.find(tk);
+        if (it_other == after.clocks_by_key.end() || it_other->second != clk_before) {
+            std::ostringstream oss;
+            oss << "Operation altered bystander TimeFrame clock '" << tk << "'";
+            addViolation(report, oss.str());
+        }
+    }
+    for (auto const & [tk, _]: after.clocks_by_key) {
+        if (tk != companion_tk && !before.clocks_by_key.contains(tk)) {
+            std::ostringstream oss;
+            oss << "Operation created unexpected bystander TimeFrame clock '" << tk << "'";
+            addViolation(report, oss.str());
+        }
+    }
+
+    auto const it_comp_a = after.clocks_by_key.find(companion_tk);
+    if (it_comp_a == after.clocks_by_key.end()) {
+        std::ostringstream oss;
+        oss << "Expected companion TimeFrame clock '" << companion_tk << "' missing in S_after";
+        addViolation(report, oss.str());
+        return;
+    }
+    ClockIdentitySnapshot const & clk_after = it_comp_a->second;
+    auto const it_comp_b = before.clocks_by_key.find(companion_tk);
+    if (it_comp_b == before.clocks_by_key.end()) {
+        if (clk_after.clock_entity_id.isValid()) {
+            if (ledger_through_before.wasEverSeen(clk_after.clock_entity_id)) {
+                std::ostringstream oss;
+                oss << "Companion clock '" << companion_tk
+                    << "' reused historical TimeFrameEntity " << clk_after.clock_entity_id.id;
+                addViolation(report, oss.str());
+            }
+            if (!after.registry_slots_by_id.empty()) {
+                RegistrySlotSnapshot const * clk_slot =
+                        after.findRegistrySlot(clk_after.clock_entity_id);
+                if (clk_slot == nullptr || !clk_slot->alive ||
+                    clk_slot->kind != EntityKind::TimeFrameEntity ||
+                    after.registryOwnerKey(clk_after.clock_entity_id) != companion_tk) {
+                    std::ostringstream oss;
+                    oss << "Companion clock '" << companion_tk
+                        << "' registered invalid TimeFrameEntity slot "
+                        << clk_after.clock_entity_id.id;
+                    addViolation(report, oss.str());
+                }
+            }
+        }
+    } else {
+        if (!scope.allow_companion_clock_overwrite) {
+            std::ostringstream oss;
+            oss << "Companion clock '" << companion_tk
+                << "' already existed in S_before when overwrite was not permitted";
+            addViolation(report, oss.str());
+        }
+        ClockIdentitySnapshot const & clk_before = it_comp_b->second;
+        if (clk_after.clock_entity_id != clk_before.clock_entity_id ||
+            clk_after.edit_version < clk_before.edit_version ||
+            clk_after.registered_time_entities != clk_before.registered_time_entities) {
+            std::ostringstream oss;
+            oss << "Overwritten companion clock '" << companion_tk
+                << "' failed to preserve TimeFrameEntity ID, version monotonicity, or TimeEntities";
+            addViolation(report, oss.str());
+        }
     }
 }
 
@@ -331,20 +402,14 @@ void auditTargetRegistrySlots(
                 << elem.id.id << " with mismatched EntityKind in EntityRegistry";
             addViolation(report, oss.str());
         }
-        if (slot->time_value != elem.time_value) {
+        if (slot->time_value != 0 || slot->local_index != 0) {
             std::ostringstream oss;
-            oss << "Container '" << key << "' element[" << i << "] EntityId " << elem.id.id
-                << " has stored time_value=" << elem.time_value
-                << " != EntityRegistry descriptor time_value=" << slot->time_value;
+            oss << "Container '" << key << "' discrete element[" << i << "] EntityId "
+                << elem.id.id << " unexpectedly carries non-zero registry time_value="
+                << slot->time_value << " / local_index=" << slot->local_index;
             addViolation(report, oss.str());
         }
-        if (scope.check_registry_local_index && slot->local_index != elem.local_index) {
-            std::ostringstream oss;
-            oss << "Container '" << key << "' element[" << i << "] EntityId " << elem.id.id
-                << " has local_index=" << elem.local_index
-                << " != EntityRegistry descriptor local_index=" << slot->local_index;
-            addViolation(report, oss.str());
-        }
+        (void) scope;
     }
 }
 
@@ -635,6 +700,66 @@ void verifyBucket1InPlaceValueMutation(
         addViolation(report, "InPlaceValueMutation requires non-empty scope.primary_key");
         return;
     }
+
+    if (scope.target_is_clock) {
+        auto const it_clk_b = before.clocks_by_key.find(target_key);
+        auto const it_clk_a = after.clocks_by_key.find(target_key);
+        if (it_clk_b == before.clocks_by_key.end() || it_clk_a == after.clocks_by_key.end()) {
+            addViolation(
+                    report,
+                    "InPlaceValueMutation target TimeFrame clock '" + target_key +
+                            "' must exist in both S_before and S_after");
+            return;
+        }
+        auditBystanderContainersUnchanged(before, after, {}, {}, report);
+        for (auto const & [tk, clk_before]: before.clocks_by_key) {
+            if (tk == target_key) {
+                continue;
+            }
+            auto const it_other = after.clocks_by_key.find(tk);
+            if (it_other == after.clocks_by_key.end() || it_other->second != clk_before) {
+                std::ostringstream oss;
+                oss << "InPlaceValueMutation on clock '" << target_key
+                    << "' altered bystander clock '" << tk << "'";
+                addViolation(report, oss.str());
+            }
+        }
+        ClockIdentitySnapshot const & clk_before = it_clk_b->second;
+        ClockIdentitySnapshot const & clk_after = it_clk_a->second;
+        if (clk_after.clock_entity_id != clk_before.clock_entity_id) {
+            addViolation(
+                    report,
+                    "InPlaceValueMutation on clock '" + target_key +
+                            "' changed TimeFrameEntity ID");
+        }
+        if (clk_after.edit_version < clk_before.edit_version) {
+            addViolation(
+                    report,
+                    "InPlaceValueMutation on clock '" + target_key +
+                            "' regressed clock edit_version");
+        }
+        if (clk_after.registered_time_entities != clk_before.registered_time_entities) {
+            addViolation(
+                    report,
+                    "InPlaceValueMutation on clock '" + target_key +
+                            "' altered registered TimeEntities");
+        }
+        if (!diff.groups_unchanged) {
+            addViolation(
+                    report,
+                    "InPlaceValueMutation on clock '" + target_key +
+                            "' unexpectedly altered EntityGroupManager memberships");
+        }
+        if (!diff.registry_live_unchanged || !diff.registry_tombstoned_unchanged ||
+            after.max_allocated_entity_id != before.max_allocated_entity_id) {
+            addViolation(
+                    report,
+                    "InPlaceValueMutation on clock '" + target_key +
+                            "' minted or tombstoned EntityIds in EntityRegistry");
+        }
+        return;
+    }
+
     auto const it_b = before.containers_by_key.find(target_key);
     auto const it_a = after.containers_by_key.find(target_key);
     if (it_b == before.containers_by_key.end() || it_a == after.containers_by_key.end()) {
@@ -778,6 +903,26 @@ void verifyBucket2PureMint(
                 }
             }
             std::ranges::sort(prior_time_ids);
+        } else if (clk_after.clock_entity_id.isValid()) {
+            if (ledger_through_before.wasEverSeen(clk_after.clock_entity_id)) {
+                std::ostringstream oss;
+                oss << "PureMint on new clock '" << target_key
+                    << "' reused historical TimeFrameEntity " << clk_after.clock_entity_id.id;
+                addViolation(report, oss.str());
+            }
+            if (!after.registry_slots_by_id.empty()) {
+                RegistrySlotSnapshot const * clk_slot =
+                        after.findRegistrySlot(clk_after.clock_entity_id);
+                if (clk_slot == nullptr || !clk_slot->alive ||
+                    clk_slot->kind != EntityKind::TimeFrameEntity ||
+                    after.registryOwnerKey(clk_after.clock_entity_id) != target_key) {
+                    std::ostringstream oss;
+                    oss << "PureMint on new clock '" << target_key
+                        << "' registered invalid TimeFrameEntity slot "
+                        << clk_after.clock_entity_id.id;
+                    addViolation(report, oss.str());
+                }
+            }
         }
 
         for (ElementIdentityRecord const & rec: clk_after.registered_time_entities) {
@@ -825,17 +970,18 @@ void verifyBucket2PureMint(
         return;
     }
     ContainerIdentitySnapshot const & c_after = it_a->second;
-    if (!c_after.is_owning) {
-        addViolation(
-                report,
-                "PureMint target container '" + target_key + "' must be an owning DataObject");
-    }
 
     auditBystanderContainersUnchanged(before, after, target_key, {}, report);
 
     std::vector<EntityId> minted_ids;
     auto const it_b = before.containers_by_key.find(target_key);
     if (it_b != before.containers_by_key.end()) {
+        if (!c_after.is_owning) {
+            addViolation(
+                    report,
+                    "PureMint mutating existing container '" + target_key +
+                            "' requires an owning DataObject");
+        }
         ContainerIdentitySnapshot const & c_before = it_b->second;
         verifyContainerMetadataPreserved(target_key, c_before, c_after, report);
 
@@ -853,7 +999,9 @@ void verifyBucket2PureMint(
                 << " pre-existing EntityId(s) (first=" << delta.lost_ids.front().id << ")";
             addViolation(report, oss.str());
         }
-        minted_ids = delta.gained_ids;
+        if (c_after.is_owning) {
+            minted_ids = delta.gained_ids;
+        }
 
         if (c_after.is_owning && isDiscreteEntityBearingType(c_after.data_type) &&
             c_after.element_count >= c_before.element_count) {
@@ -867,7 +1015,9 @@ void verifyBucket2PureMint(
             }
         }
     } else {
-        minted_ids = c_after.sorted_unique_ids;
+        if (c_after.is_owning) {
+            minted_ids = c_after.sorted_unique_ids;
+        }
         RegistrySlotSnapshot const * prev_c_slot = before.findRegistrySlot(c_after.container_id);
         bool const was_live_unnamed_preview =
                 prev_c_slot != nullptr &&
@@ -902,9 +1052,7 @@ void verifyBucket2PureMint(
     if (!diff.newly_tombstoned_in_registry.empty()) {
         addViolation(report, "PureMint unexpectedly tombstoned EntityIds in EntityRegistry");
     }
-    if (!diff.clocks_unchanged) {
-        addViolation(report, "PureMint unexpectedly altered TimeFrame clocks");
-    }
+    auditClockTransitions(scope, before, after, diff, ledger_through_before, report);
     if (!diff.groups_unchanged) {
         addViolation(report, "PureMint unexpectedly altered EntityGroupManager memberships");
     }
@@ -924,6 +1072,56 @@ void verifyBucket3MonotonicTombstone(
     std::string const & target_key = scope.primary_key;
     if (target_key.empty()) {
         addViolation(report, "MonotonicTombstone requires non-empty scope.primary_key");
+        return;
+    }
+
+    if (scope.target_is_clock) {
+        auto const it_clk_b = before.clocks_by_key.find(target_key);
+        if (it_clk_b == before.clocks_by_key.end()) {
+            addViolation(
+                    report,
+                    "MonotonicTombstone target clock '" + target_key + "' missing in S_before");
+            return;
+        }
+        if (after.clocks_by_key.contains(target_key)) {
+            addViolation(
+                    report,
+                    "MonotonicTombstone target clock '" + target_key + "' still present in S_after");
+        }
+        if (!scope.allow_primary_container_removal) {
+            addViolation(
+                    report,
+                    "MonotonicTombstone removed clock '" + target_key +
+                            "' with allow_primary_container_removal == false");
+        }
+        auditBystanderContainersUnchanged(before, after, {}, {}, report);
+        for (auto const & [tk, clk_before]: before.clocks_by_key) {
+            if (tk == target_key) {
+                continue;
+            }
+            auto const it_other = after.clocks_by_key.find(tk);
+            if (it_other == after.clocks_by_key.end() || it_other->second != clk_before) {
+                std::ostringstream oss;
+                oss << "MonotonicTombstone on clock '" << target_key
+                    << "' altered bystander clock '" << tk << "'";
+                addViolation(report, oss.str());
+            }
+        }
+        EntityId const dead_clk_id = it_clk_b->second.clock_entity_id;
+        if (dead_clk_id.isValid() && !after.registry_slots_by_id.empty() &&
+            !std::ranges::binary_search(diff.newly_tombstoned_in_registry, dead_clk_id)) {
+            std::ostringstream oss;
+            oss << "MonotonicTombstone removed clock '" << target_key
+                << "' without tombstoning TimeFrameEntity " << dead_clk_id.id;
+            addViolation(report, oss.str());
+        }
+        if (after.max_allocated_entity_id > before.max_allocated_entity_id ||
+            !diff.groups_unchanged) {
+            addViolation(
+                    report,
+                    "MonotonicTombstone on clock '" + target_key +
+                            "' unexpectedly minted EntityIds or altered groups");
+        }
         return;
     }
 
@@ -947,7 +1145,9 @@ void verifyBucket3MonotonicTombstone(
                     "MonotonicTombstone unexpectedly removed entire container '" + target_key +
                             "' (allow_primary_container_removal == false)");
         }
-        removed_ids = c_before.sorted_unique_ids;
+        if (c_before.is_owning) {
+            removed_ids = c_before.sorted_unique_ids;
+        }
         insertSortedUnique(removed_ids, c_before.container_id);
     } else {
         ContainerIdentitySnapshot const & c_after = it_a->second;
@@ -1193,7 +1393,7 @@ void verifyBucket5CoalesceOrBranch(
 }
 
 // ============================================================================
-// Bucket 6: DerivedTransformMapping (Structural Identity Half; Laws M1/M2 in Phase S4)
+// Bucket 6: DerivedTransformMapping (Structural Identity Invariants)
 // ============================================================================
 void verifyBucket6DerivedTransformMapping(
         ContractTargetScope const & scope,
@@ -1237,7 +1437,9 @@ void verifyBucket6DerivedTransformMapping(
     std::vector<EntityId> replaced_lost_ids;
     auto const it_out_b = before.containers_by_key.find(output_key);
     if (it_out_b == before.containers_by_key.end()) {
-        minted_ids = it_out_a->second.sorted_unique_ids;
+        if (it_out_a->second.is_owning) {
+            minted_ids = it_out_a->second.sorted_unique_ids;
+        }
         RegistrySlotSnapshot const * prev_c_slot = before.findRegistrySlot(it_out_a->second.container_id);
         bool const was_live_unnamed_preview =
                 prev_c_slot != nullptr &&
@@ -1255,9 +1457,12 @@ void verifyBucket6DerivedTransformMapping(
         }
     } else {
         // Mode 3 wholesale overwrite of existing output_key
-        ContainerSnapshotDelta const & delta = diff.container_deltas.at(output_key);
-        minted_ids = delta.gained_ids;
-        replaced_lost_ids = delta.lost_ids;
+        if (it_out_a->second.is_owning) {
+            minted_ids = it_out_a->second.sorted_unique_ids;
+        }
+        if (it_out_b->second.is_owning) {
+            replaced_lost_ids = it_out_b->second.sorted_unique_ids;
+        }
         if (it_out_a->second.container_id != it_out_b->second.container_id) {
             RegistrySlotSnapshot const * prev_c_slot =
                     before.findRegistrySlot(it_out_a->second.container_id);
@@ -1280,6 +1485,14 @@ void verifyBucket6DerivedTransformMapping(
                 addViolation(report, oss.str());
             }
         }
+        for (EntityId const tomb_id: diff.newly_tombstoned_in_registry) {
+            if (!std::ranges::binary_search(replaced_lost_ids, tomb_id)) {
+                std::ostringstream oss;
+                oss << "DerivedTransformMapping overwriting '" << output_key
+                    << "' unexpectedly tombstoned borrowed/bystander EntityId " << tomb_id.id;
+                addViolation(report, oss.str());
+            }
+        }
     }
 
     for (EntityId const minted_id: minted_ids) {
@@ -1291,9 +1504,7 @@ void verifyBucket6DerivedTransformMapping(
         }
     }
 
-    if (!diff.clocks_unchanged) {
-        addViolation(report, "DerivedTransformMapping unexpectedly altered TimeFrame clocks");
-    }
+    auditClockTransitions(scope, before, after, diff, ledger_through_before, report);
     auditGroupMembershipBounds(before, after, replaced_lost_ids, {}, report);
     auditTargetRegistrySlots(after, output_key, it_out_a->second, scope, report);
 }

@@ -99,8 +99,8 @@ TEST_CASE("Time entity groups - getTimeIndicesInGroup skips non-TimeEntity membe
     groups->addEntityToGroup(gid, time_eid);
 
     // Add a non-time entity (e.g., a PointEntity) directly through the registry
-    EntityId const point_eid = dm.getEntityRegistry()->ensureId(
-            "some_points", EntityKind::PointEntity, TimeFrameIndex(42), 0);
+    EntityId const point_eid = dm.getEntityRegistry()->mintElementId(
+            "some_points", EntityKind::PointEntity);
     groups->addEntityToGroup(gid, point_eid);
 
     REQUIRE(groups->getGroupSize(gid) == 2);
@@ -221,8 +221,8 @@ TEST_CASE("Time entity groups - getTimeIndicesInGroupConverted skips missing sou
 
     // Also register an entity for a clock key that is NOT in _times
     // (create it directly through the registry to bypass DataManager)
-    EntityId const orphan_id = dm.getEntityRegistry()->ensureId(
-            "ghost_clock", EntityKind::TimeEntity, TimeFrameIndex(0), 0);
+    EntityId const orphan_id = dm.getEntityRegistry()->ensureTimeEntityId(
+            "ghost_clock", TimeFrameIndex(0));
     groups->addEntityToGroup(gid, orphan_id);
 
     // Convert to "time" — should get index 5, and skip the orphan

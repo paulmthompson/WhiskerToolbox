@@ -15,6 +15,7 @@ and command consumers depend on.
 - `src/Commands/Core/CommandContext.hpp` — Runtime context provided to commands
 - `src/Commands/Core/CommandDescriptor.hpp` — JSON-serializable command descriptors
 - `src/Commands/Core/ICommand.hpp` — Abstract base class for all commands
+- `src/Commands/Core/ICommandObserver.hpp` / `.cpp` — Lifecycle dispatch observer (`CommandDispatchInfo`, `ICommandObserver`, `CommandObserverHub`)
 - `src/Commands/Core/CommandFactory.hpp` / `.cpp` — Thin wrappers delegating to `CommandRegistry`
 - `src/Commands/Core/CommandRegistry.hpp` / `.cpp` — Singleton registry and `registerTypedCommand<>`
 
@@ -44,10 +45,25 @@ Runtime environment passed to commands. Not serialized — constructed at execut
 ```cpp
 struct CommandContext {
     std::shared_ptr<DataManager> data_manager;
+    std::shared_ptr<TimeController> time_controller;
     std::map<std::string, std::string> runtime_variables;
     std::function<void(float)> on_progress;
+    CommandRecorder * recorder = nullptr;
+    ICommandObserver * observer = nullptr;
+    std::uint32_t nesting_depth = 0;
 };
 ```
+
+### ICommandObserver & CommandObserverHub
+
+`ICommandObserver` (`src/Commands/Core/ICommandObserver.hpp`) provides a zero-Qt, non-mutating lifecycle hook notified by `executeSequence()` and `undoCommand()`:
+
+- `beforeExecute(CommandDispatchInfo const &, CommandContext const &)`
+- `afterExecute(CommandDispatchInfo const &, ICommand const &, CommandResult const &, CommandContext const &)`
+- `beforeUndo(CommandDispatchInfo const &, ICommand const &, CommandContext const &)`
+- `afterUndo(CommandDispatchInfo const &, ICommand const &, CommandResult const &, CommandContext const &)`
+
+`CommandDispatchInfo` carries the post-substitution `command_name`, `effective_params_json`, `sequence_index`, and `nesting_depth` (`0` for top-level sequence entries; `> 0` for nested sub-sequences such as `ForEachKey`). `CommandObserverHub` implements `ICommandObserver` to fan out events across multiple non-owning observers on a single `CommandContext::observer` pointer.
 
 ### CommandDescriptor
 

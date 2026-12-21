@@ -69,7 +69,7 @@ MLCore::PredictionOutput makeBinaryPrediction(
     output.prediction_times = makeRowTimes(
             [&]() {
                 std::vector<int64_t> v(labels.size());
-                std::iota(v.begin(), v.end(), 0);
+                std::ranges::iota(v, 0);
                 return v;
             }());
     return output;
@@ -344,21 +344,19 @@ TEST_CASE("writeTimePredictionsToGroups: entities are valid TimeEntities", "[Pre
     auto entities_a = groups->getEntitiesInGroup(group_ids[0]);
     REQUIRE(entities_a.size() == 1);
 
-    auto const loc_a = registry->findLiveStorageLocation(entities_a[0]);
+    auto const loc_a = registry->findLiveTimeEntity(entities_a[0]);
     REQUIRE(loc_a.has_value());
-    CHECK(loc_a->kind == EntityKind::TimeEntity);
-    CHECK(loc_a->owner_key_id == registry->findInternedKeyId("cam"));
-    CHECK(loc_a->storage_frame_index == TimeFrameIndex{5});
+    CHECK(loc_a->clock_key_id == registry->findInternedKeyId("cam"));
+    CHECK(loc_a->frame_index == TimeFrameIndex{5});
 
     // Verify entity in group B is the TimeEntity for time 7
     auto entities_b = groups->getEntitiesInGroup(group_ids[1]);
     REQUIRE(entities_b.size() == 1);
 
-    auto const loc_b = registry->findLiveStorageLocation(entities_b[0]);
+    auto const loc_b = registry->findLiveTimeEntity(entities_b[0]);
     REQUIRE(loc_b.has_value());
-    CHECK(loc_b->kind == EntityKind::TimeEntity);
-    CHECK(loc_b->owner_key_id == registry->findInternedKeyId("cam"));
-    CHECK(loc_b->storage_frame_index == TimeFrameIndex{7});
+    CHECK(loc_b->clock_key_id == registry->findInternedKeyId("cam"));
+    CHECK(loc_b->frame_index == TimeFrameIndex{7});
 }
 
 TEST_CASE("writeTimePredictionsToGroups: idempotent entity registration", "[PredictionWriter]") {
@@ -402,7 +400,7 @@ TEST_CASE("writeClusterAssignmentsToGroups: basic 3 clusters", "[PredictionWrite
     // 6 entities in 3 clusters
     std::vector<EntityId> entity_ids;
     for (std::size_t i = 1; i <= 6; ++i) {
-        entity_ids.push_back(EntityId{i});
+        entity_ids.emplace_back(i);
     }
 
     arma::Row<std::size_t> assignments = {0, 1, 2, 0, 1, 2};

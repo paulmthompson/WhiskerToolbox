@@ -2,7 +2,7 @@
  * @file DataObjectMethodTable.test.cpp
  * @brief Completeness, exhaustive smoke, and 1,000-seed randomized fuzz tests for DataObjectMethodTable<T>
  *
- * Verifies Phase S2 Step S2.1 of the ShadowOracle v2 roadmap:
+ * Verifies DataObjectMethodTable<T> contract coverage and throughput:
  * 1. Declarative catalog completeness across all 7 DataObject types (PointData, LineData,
  *    MaskData, DigitalEventSeries, DigitalIntervalSeries, AnalogTimeSeries, TensorData)
  *    and all 6 local IdentityContract buckets (Buckets 0-5).
@@ -26,8 +26,8 @@ using Neuralyzer::Entity::OracleV2::MethodFuzzConfig;
 using Neuralyzer::Entity::OracleV2::runExhaustiveMethodTableSmokeSweep;
 using Neuralyzer::Entity::OracleV2::runMethodTableFuzzSuite;
 
-TEST_CASE("ShadowOracle v2 [Step S2.1] - DataObjectMethodTable completeness and exhaustive per-entry contract sweep",
-          "[entity][oracle_v2][method_table][step_s2_1]") {
+TEST_CASE("ShadowOracle - DataObjectMethodTable completeness and exhaustive per-entry contract sweep",
+          "[entity][oracle_v2][method_table]") {
     REQUIRE(DataObjectMethodTable<PointData>::entries().size() == 15U);
     REQUIRE(DataObjectMethodTable<LineData>::entries().size() == 15U);
     REQUIRE(DataObjectMethodTable<MaskData>::entries().size() == 15U);
@@ -72,8 +72,8 @@ TEST_CASE("ShadowOracle v2 [Step S2.1] - DataObjectMethodTable completeness and 
     }
 }
 
-TEST_CASE("ShadowOracle v2 [Step S2.1] - 1000-seed randomized method-bucket fuzzer executes 50k+ operations under 1.5s budget",
-          "[entity][oracle_v2][method_table][fuzz][step_s2_1]") {
+TEST_CASE("ShadowOracle - 1000-seed randomized method-bucket fuzzer executes 50k+ operations under 1.5s budget",
+          "[entity][oracle_v2][method_table][fuzz]") {
     MethodFuzzConfig const config{
             .start_seed = 1ULL,
             .num_seeds = 1000U,
@@ -102,7 +102,7 @@ TEST_CASE("ShadowOracle v2 [Step S2.1] - 1000-seed randomized method-bucket fuzz
         CHECK(report.executions_by_qualified_method.contains(qualified));
     }
 
-    // Exit Gate: 1,000-seed x 52-step = 52,000+ operations must finish in < 1.5 s under ASan
+    // Performance invariant: 1,000-seed x 52-step = 52,000+ operations must finish in < 1.5 s under ASan
     INFO("Elapsed wall-clock time for 52,000 ASan-instrumented operations: "
          << report.elapsed_ms << " ms");
     CHECK(report.elapsed_ms < 1500.0);

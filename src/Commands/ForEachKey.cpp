@@ -6,13 +6,13 @@
 #include "ForEachKey.hpp"
 
 #include "Core/CommandContext.hpp"
-#include "Core/CommandFactory.hpp"
-#include "Core/VariableSubstitution.hpp"
+#include "Core/SequenceExecution.hpp"
 
 #include <algorithm>
-
 #include <ranges>
 #include <rfl/json.hpp>
+#include <string_view>
+#include <utility>
 
 namespace commands {
 
@@ -24,85 +24,65 @@ std::string ForEachKey::commandName() const { return "ForEachKey"; }
 std::string ForEachKey::toJson() const { return rfl::json::write(_params); }
 
 bool ForEachKey::isUndoable() const {
-    return std::ranges::any_of(_executed_commands,
+    return !_executed_commands.empty() &&
+           std::ranges::all_of(_executed_commands,
                                [](auto const & cmd) { return cmd->isUndoable(); });
 }
 
 CommandResult ForEachKey::execute(CommandContext const & ctx) {
     _executed_commands.clear();
+    if (_params.items.empty() || _params.commands.empty()) {
+        return CommandResult::ok();
+    }
+
+    CommandSequenceDescriptor sub_seq;
+    sub_seq.commands = _params.commands;
+
     std::vector<std::string> all_affected_keys;
 
     for (auto const & item: _params.items) {
-        // Build substitution map: bind current item to ${variable}
-        std::map<std::string, std::string> item_vars = ctx.runtime_variables;
-        item_vars[_params.variable] = item;
+        CommandContext inner_ctx = ctx;
+        inner_ctx.runtime_variables[_params.variable] = item;
+        inner_ctx.nesting_depth = ctx.nesting_depth + 1U;
 
-        for (auto const & desc: _params.commands) {
-            // Substitute variables in parameters
-            rfl::Generic resolved_params;
-            if (desc.parameters.has_value()) {
-                auto json_str = rfl::json::write(desc.parameters.value());
-                json_str = substituteVariables(json_str, item_vars);
-
-                auto parsed = rfl::json::read<rfl::Generic>(json_str);
-                if (!parsed) {
-                    return CommandResult::error(
-                            "Failed to parse parameters for sub-command '" +
-                            desc.command_name + "' with " + _params.variable +
-                            "=" + item);
-                }
-                resolved_params = std::move(parsed.value());
-            }
-
-            // Substitute variables in command name
-            auto resolved_name = substituteVariables(desc.command_name, item_vars);
-
-            auto cmd = createCommand(resolved_name, resolved_params);
-            if (!cmd) {
-                std::string msg = "Unknown sub-command '";
-                msg += resolved_name;
-                msg += "' with ";
-                msg += _params.variable;
-                msg += "=";
-                msg += item;
-                return CommandResult::error(std::move(msg));
-            }
-
-            auto result = cmd->execute(ctx);
-            if (!result.success) {
-                _executed_commands.push_back(std::move(cmd));
-                std::string msg = "Sub-command '";
-                msg += resolved_name;
-                msg += "' failed with ";
-                msg += _params.variable;
-                msg += "=";
-                msg += item;
-                msg += ": ";
-                msg += result.error_message;
-                return CommandResult::error(std::move(msg));
-            }
-
-            all_affected_keys.insert(
-                    all_affected_keys.end(),
-                    result.affected_keys.begin(),
-                    result.affected_keys.end());
-
-            _executed_commands.push_back(std::move(cmd));
+        SequenceResult item_result =
+                executeSequence(sub_seq, inner_ctx, /*stop_on_error=*/true);
+        for (auto & executed_cmd: item_result.executed_commands) {
+            _executed_commands.push_back(std::move(executed_cmd));
         }
+
+        if (!item_result.result.success) {
+            std::string err = item_result.result.error_message;
+            constexpr std::string_view kUnknownPrefix = "Unknown command ";
+            if (err.starts_with(kUnknownPrefix)) {
+                err.replace(0U, kUnknownPrefix.size(), "Unknown sub-command ");
+            }
+            std::string msg = "ForEachKey (";
+            msg.append(_params.variable).append("=").append(item).append("): ").append(err);
+            return CommandResult::error(std::move(msg));
+        }
+
+        all_affected_keys.insert(
+                all_affected_keys.end(),
+                item_result.result.affected_keys.begin(),
+                item_result.result.affected_keys.end());
     }
 
     return CommandResult::ok(std::move(all_affected_keys));
 }
 
 CommandResult ForEachKey::undo(CommandContext const & ctx) {
-    // Undo in reverse order, skipping non-undoable commands
-    for (auto & _executed_command : std::ranges::reverse_view(_executed_commands)) {
-        if (_executed_command->isUndoable()) {
-            auto result = _executed_command->undo(ctx);
+    CommandContext inner_ctx = ctx;
+    inner_ctx.nesting_depth = ctx.nesting_depth + 1U;
+    std::size_t undo_index = 0U;
+
+    for (auto & executed_command: std::ranges::reverse_view(_executed_commands)) {
+        if (executed_command->isUndoable()) {
+            auto const result = undoCommand(*executed_command, inner_ctx, undo_index++);
             if (!result.success) {
                 return CommandResult::error(
                         "Undo failed for sub-command '" +
-                        _executed_command->commandName() + "': " + result.error_message);
+                        executed_command->commandName() + "': " + result.error_message);
             }
         }
     }

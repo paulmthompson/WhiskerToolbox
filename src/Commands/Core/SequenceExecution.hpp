@@ -78,6 +78,20 @@ CommandResult executeSingleCommand(
         CommandContext const & ctx);
 
 /**
+ * @brief Revert a previously executed command inside a CommandGuard scope while notifying
+ *        any `ICommandObserver` attached to @p ctx (`beforeUndo` / `afterUndo`).
+ *
+ * @param command Executed command instance to revert.
+ * @param ctx Runtime execution context.
+ * @param sequence_index Optional 0-based index within the enclosing undo batch.
+ * @return CommandResult returned by `command.undo(ctx)`.
+ */
+CommandResult undoCommand(
+        ICommand & command,
+        CommandContext const & ctx,
+        std::size_t sequence_index = 0);
+
+/**
  * @brief Return a copy of @p seq with relative LoadData/SaveData paths resolved against @p base_dir.
  *
  * Paths that are empty, already absolute, or contain template variable placeholders ("${")

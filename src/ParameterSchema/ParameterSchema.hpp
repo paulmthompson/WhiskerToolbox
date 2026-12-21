@@ -14,10 +14,79 @@
 
 #include "ParameterSchema/PathFieldKind.hpp"
 
+#include <any>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
+#include <typeindex>
+#include <utility>
 #include <vector>
+
+/**
+ * @brief Open, type-indexed annotation bag attached to a ParameterFieldDescriptor.
+ *
+ * Allows strong domain field types (`FieldTypes.hpp`) and upper-layer subsystems
+ * to attach and query typed metadata tags (`set<MyTag>(...)` / `get<MyTag>()`)
+ * without coupling `ParameterSchema.hpp` to subsystem-specific enums or flags.
+ */
+class FieldAnnotations {
+public:
+    FieldAnnotations() = default;
+
+    /**
+     * @brief Attach or replace the annotation value of type @tparam Tag.
+     */
+    template<typename Tag>
+    void set(Tag value) {
+        static_assert(!std::is_reference_v<Tag>, "FieldAnnotations Tag must be a value type");
+        static_assert(!std::is_const_v<Tag>, "FieldAnnotations Tag must be unqualified");
+        std::type_index const key{typeid(Tag)};
+        for (Entry & entry: _entries) {
+            if (entry.type == key) {
+                entry.payload = std::move(value);
+                return;
+            }
+        }
+        _entries.push_back(Entry{.type = key, .payload = std::move(value)});
+    }
+
+    /**
+     * @brief Retrieve a pointer to the stored annotation of type @tparam Tag, or nullptr if absent.
+     */
+    template<typename Tag>
+    [[nodiscard]] Tag const * get() const noexcept {
+        static_assert(!std::is_reference_v<Tag>, "FieldAnnotations Tag must be a value type");
+        static_assert(!std::is_const_v<Tag>, "FieldAnnotations Tag must be unqualified");
+        std::type_index const key{typeid(Tag)};
+        for (Entry const & entry: _entries) {
+            if (entry.type == key) {
+                return std::any_cast<Tag>(&entry.payload);
+            }
+        }
+        return nullptr;
+    }
+
+    /**
+     * @brief Return true if an annotation of type @tparam Tag is present.
+     */
+    template<typename Tag>
+    [[nodiscard]] bool has() const noexcept {
+        return get<Tag>() != nullptr;
+    }
+
+    [[nodiscard]] bool empty() const noexcept { return _entries.empty(); }
+    [[nodiscard]] std::size_t size() const noexcept { return _entries.size(); }
+    void clear() noexcept { _entries.clear(); }
+
+private:
+    struct Entry {
+        std::type_index type;
+        std::any payload;
+    };
+    std::vector<Entry> _entries;
+};
 
 // ============================================================================
 // ParameterFieldDescriptor — Runtime schema for a single parameter field
@@ -131,6 +200,9 @@ struct ParameterFieldDescriptor {
     bool is_variant = false;                             ///< True for rfl::TaggedUnion fields
     std::string variant_discriminator;                   ///< Discriminator field name (e.g., "model")
     std::vector<VariantAlternative> variant_alternatives;///< One entry per union alternative
+
+    // Open type-indexed annotations (populated by strong FieldTypes or upper-layer subsystems)
+    FieldAnnotations annotations;
 };
 
 // ============================================================================

@@ -335,7 +335,7 @@ ClassificationPipelineResult runClassificationPipeline(
                             "EntityGroupManager or EntityRegistry not available");
                 }
                 return assembleLabelsFromDataEntityGroups(
-                        *groups, *reg, valid_row_times, label_cfg);
+                        *groups, dm, valid_row_times, label_cfg);
 
             } else if constexpr (std::is_same_v<T, LabelFromEvents>) {
                 auto event_series = dm.getData<DigitalEventSeries>(config.label_event_key);
@@ -1299,7 +1299,7 @@ ClassificationPipelineResult runClassificationPipeline(
                             } else if constexpr (std::is_same_v<T, LabelFromDataEntityGroups>) {
                                 return assembleLabelsFromDataEntityGroups(
                                         *dm.getEntityGroupManager(),
-                                        *dm.getEntityRegistry(),
+                                        dm,
                                         predict_row_times, label_cfg);
 
                             } else if constexpr (std::is_same_v<T, LabelFromEvents>) {

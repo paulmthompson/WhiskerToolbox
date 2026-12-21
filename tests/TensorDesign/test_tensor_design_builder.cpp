@@ -1650,7 +1650,7 @@ TEST_CASE("serializeDesignJson round-trips pipeline_value_bindings", "[TensorDes
 }
 
 // =============================================================================
-// Step 2.5 Red->Green TDD: Lazy TensorColumnBuilders ContainerEntity Binding
+// Lazy TensorColumnBuilders ContainerEntity Binding & Overlay Evaluation
 // =============================================================================
 
 namespace {
@@ -1963,8 +1963,8 @@ TEST_CASE("buildProviderFromRecipe evaluates against OverlayPayloadProvider with
                WithinAbs(10.0, 1e-4));
 }
 
-TEST_CASE("resolveEntityClockTicks and misuse-resistant EntityRegistry lookups enforce liveness and ClockTicks",
-          "[TensorDesign][Entity][Step2_5]") {
+TEST_CASE("resolveEntityClockTicks is container-authoritative across clock and element-timestamp overlays",
+          "[TensorDesign][Entity][Overlay]") {
     DataManager dm;
     REQUIRE(dm.setTime(TimeKey("camera_clk"), createTimeFrameFromTimes({0, 60, 120, 180, 240}), true));
     EntityId const camera_clock_id = dm.resolveTimeKey(TimeKey("camera_clk"));
@@ -1982,35 +1982,55 @@ TEST_CASE("resolveEntityClockTicks and misuse-resistant EntityRegistry lookups e
     EntityId const pt_frame3_id = *hosted_pts->getEntityIdsAtTime(TimeFrameIndex{3}).begin();
     auto * reg = dm.getEntityRegistry();
 
-    // Live element resolves to physical ClockTicks (frame 2 -> 120 ticks, frame 3 -> 180 ticks)
+    // Live element resolves to physical ClockTicks via owning container (frame 2 -> 120 ticks, frame 3 -> 180 ticks)
     REQUIRE(dm.resolveEntityClockTicks(pt_frame2_id) == ClockTicks{120});
     REQUIRE(dm.resolveEntityClockTicks(pt_frame3_id) == ClockTicks{180});
 
     // ContainerEntity and TimeFrameEntity NEVER masquerade as frame 0 / ClockTicks{0}
     CHECK_FALSE(dm.resolveEntityClockTicks(pts_container_id).has_value());
     CHECK_FALSE(dm.resolveEntityClockTicks(camera_clock_id).has_value());
-    CHECK_FALSE(reg->findLiveStorageLocation(pts_container_id).has_value());
-    CHECK_FALSE(reg->findLiveStorageLocation(camera_clock_id).has_value());
+    CHECK_FALSE(reg->findLiveTimeEntity(pts_container_id).has_value());
+    CHECK_FALSE(reg->findLiveTimeEntity(camera_clock_id).has_value());
     auto const container_hist = requireValue(reg->getHistorical(pts_container_id));
     CHECK(container_hist.is_alive);
-    CHECK_FALSE(container_hist.storage_frame_index.has_value());
+    CHECK_FALSE(container_hist.time_entity_frame.has_value());
 
-    // Perturbed clock in OverlayPayloadProvider returns perturbed ClockTicks without touching dm
+    // 1. Perturbed clock in OverlayPayloadProvider returns perturbed ClockTicks without touching dm
     OverlayPayloadProvider overlay(&dm);
     overlay.putClock(camera_clock_id, createTimeFrameFromTimes({0, 60, 125, 185, 245}));
     CHECK(overlay.resolveEntityClockTicks(pt_frame3_id) == ClockTicks{185});
     CHECK(dm.resolveEntityClockTicks(pt_frame3_id) == ClockTicks{180});
 
+    // 2. Jittered/realigned element timestamps in an overlay container (preserving
+    //    the exact same EntityIds) resolve perturbed ClockTicks on the overlay while leaving BOTH dm
+    //    and EntityRegistry 100% untouched (0 mutex locks for mutation, 0 new slots)!
+    std::size_t const slots_before_overlay = reg->slotCount();
+    auto jittered_pts = std::make_shared<PointData>();
+    jittered_pts->setTimeFrame(dm.getTime(TimeKey("camera_clk")));
+    jittered_pts->addEntryAtTime(
+            TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f}, pt_frame2_id, NotifyObservers::No);
+    jittered_pts->addEntryAtTime(
+            TimeFrameIndex{4}, Point2D<float>{3.0f, 4.0f}, pt_frame3_id, NotifyObservers::No);
+    OverlayPayloadProvider jitter_elem_overlay(&dm);
+    jitter_elem_overlay.putPayload(
+            VersionedEntityId{.id = pts_container_id, .version = hosted_pts->version() + 1U},
+            DataTypeVariant{jittered_pts});
+    CHECK(jitter_elem_overlay.resolveEntityClockTicks(pt_frame2_id) == ClockTicks{60}); // frame 1 -> 60
+    CHECK(jitter_elem_overlay.resolveEntityClockTicks(pt_frame3_id) == ClockTicks{240});// frame 4 -> 240
+    CHECK(dm.resolveEntityClockTicks(pt_frame2_id) == ClockTicks{120});                 // dm untouched!
+    CHECK(dm.resolveEntityClockTicks(pt_frame3_id) == ClockTicks{180});                 // dm untouched!
+    CHECK(reg->slotCount() == slots_before_overlay);
+
     // Tombstoned element returns nullopt on all live APIs, while explicit getHistorical retains origin
     REQUIRE(hosted_pts->clearByEntityIds({pt_frame2_id}, NotifyObservers::No) == 1);
     CHECK_FALSE(reg->findLiveOwnerKeyId(pt_frame2_id).has_value());
     CHECK_FALSE(reg->getSlotIfAlive(pt_frame2_id).has_value());
-    CHECK_FALSE(reg->findLiveStorageLocation(pt_frame2_id).has_value());
+    CHECK_FALSE(reg->findLiveOwnership(pt_frame2_id).has_value());
     CHECK_FALSE(dm.resolveEntityClockTicks(pt_frame2_id).has_value());
 
     auto const dead_hist = requireValue(reg->getHistorical(pt_frame2_id));
     CHECK_FALSE(dead_hist.is_alive);
-    CHECK(dead_hist.storage_frame_index == TimeFrameIndex{2});
+    CHECK_FALSE(dead_hist.time_entity_frame.has_value());
     CHECK(dead_hist.owner_container_id == pts_container_id);
     CHECK(dead_hist.clock_entity_id == camera_clock_id);
 }

@@ -662,8 +662,12 @@ std::size_t EntityGroupManager::getTotalEntityCount() const {
 
 // ========== Session-Preserving Logical JSON Serialization ==========
 
-std::string EntityGroupManager::exportGroupsToJson(EntityRegistry const & registry) const {
+std::string EntityGroupManager::exportGroupsToJson(IElementCoordinateResolver const & provider) const {
     SerializedEntityGroupsDocument doc;
+    EntityRegistry const * registry = provider.entityRegistry();
+    if (registry == nullptr) {
+        return rfl::json::write(doc);
+    }
 
     std::vector<ConditionFactorId> sorted_fids = getAllConditionFactorIds();
     std::ranges::sort(sorted_fids);
@@ -701,17 +705,35 @@ std::string EntityGroupManager::exportGroupsToJson(EntityRegistry const & regist
 
         g_entry.members.reserve(sorted_members.size());
         for (EntityId const eid: sorted_members) {
-            auto const rec = registry.getHistorical(eid);
+            auto const rec = registry->getHistorical(eid);
             if (!rec.has_value() || !rec->is_alive || rec->current_owner_key_id == 0U) {
                 continue;
             }
+
+            std::int64_t time_val = 0;
+            std::int32_t local_idx = 0;
+            if (rec->kind == EntityKind::TimeEntity) {
+                if (!rec->time_entity_frame.has_value()) {
+                    continue;
+                }
+                time_val = rec->time_entity_frame->getValue();
+            } else if (isDiscreteElementEntityKind(rec->kind)) {
+                if (!rec->owner_container_id.isValid()) {
+                    continue;
+                }
+                auto const coord = provider.describeLiveElement(rec->owner_container_id, eid);
+                if (!coord.has_value()) {
+                    continue;
+                }
+                time_val = coord->storage_frame_index.getValue();
+                local_idx = coord->local_index;
+            }
+
             g_entry.members.push_back(SerializedMemberEntry{
-                    .owner_key = registry.keyName(rec->current_owner_key_id),
+                    .owner_key = registry->keyName(rec->current_owner_key_id),
                     .kind = std::string(entityKindToString(rec->kind)),
-                    .time_value = rec->storage_frame_index.has_value()
-                                          ? rec->storage_frame_index->getValue()
-                                          : 0,
-                    .local_index = rec->local_index});
+                    .time_value = time_val,
+                    .local_index = local_idx});
         }
 
         doc.groups.push_back(std::move(g_entry));
@@ -721,7 +743,21 @@ std::string EntityGroupManager::exportGroupsToJson(EntityRegistry const & regist
 }
 
 GroupImportResult EntityGroupManager::importGroupsFromJson(
+        IElementCoordinateResolver const & provider,
+        std::string_view json,
+        bool clear_existing) {
+    EntityRegistry * registry = provider.mutableEntityRegistry();
+    if (registry == nullptr) {
+        return GroupImportResult{
+                .success = false,
+                .error_message = "EntityGroupManager::importGroupsFromJson requires a mutable EntityRegistry"};
+    }
+    return importGroupsFromJson(*registry, provider, json, clear_existing);
+}
+
+GroupImportResult EntityGroupManager::importGroupsFromJson(
         EntityRegistry & registry,
+        IElementCoordinateResolver const & provider,
         std::string_view json,
         bool clear_existing) {
     auto parsed = rfl::json::read<SerializedEntityGroupsDocument, rfl::DefaultIfMissing>(
@@ -796,24 +832,23 @@ GroupImportResult EntityGroupManager::importGroupsFromJson(
             } else if (kind == EntityKind::TimeEntity) {
                 EntityId const clock_id = registry.findTimeFrameByKey(m.owner_key);
                 if (clock_id.isValid()) {
-                    resolved = registry.ensureId(
+                    resolved = registry.ensureTimeEntityId(
                             clock_id,
-                            EntityKind::TimeEntity,
-                            TimeFrameIndex{m.time_value},
-                            m.local_index);
+                            TimeFrameIndex{m.time_value});
                 } else {
-                    resolved = registry.findId(
+                    resolved = registry.findTimeEntityId(
                             m.owner_key,
-                            EntityKind::TimeEntity,
+                            TimeFrameIndex{m.time_value});
+                }
+            } else {
+                EntityId const container_id = registry.findContainerByKey(m.owner_key);
+                if (container_id.isValid()) {
+                    resolved = provider.findLiveElementByCoord(
+                            container_id,
+                            kind,
                             TimeFrameIndex{m.time_value},
                             m.local_index);
                 }
-            } else {
-                resolved = registry.findId(
-                        m.owner_key,
-                        kind,
-                        TimeFrameIndex{m.time_value},
-                        m.local_index);
             }
 
             if (resolved.isValid()) {

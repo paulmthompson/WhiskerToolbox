@@ -404,8 +404,8 @@ TEST_CASE("EntityGroupManager - Performance Scenarios", "[entity][group][manager
     }
 }
 
-TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Per-group edit_version monotonicity and no-op invariance",
-          "[entity][group][manager][step2_4a][version]") {
+TEST_CASE("EntityGroupManager - Per-group edit_version monotonicity and no-op invariance",
+          "[entity][group][manager][version]") {
     EntityGroupManager manager;
     GroupId const gid = manager.createGroup("Trials", "Initial");
     REQUIRE(manager.groupEditVersion(gid) == 1U);
@@ -451,8 +451,8 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Per-group edit_version monotonici
     CHECK(manager.groupEditVersion(gid) == 8U);
 }
 
-TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Mutually exclusive Condition Factors",
-          "[entity][group][manager][step2_4a][condition_factor]") {
+TEST_CASE("EntityGroupManager - Mutually exclusive Condition Factors",
+          "[entity][group][manager][condition_factor]") {
     EntityGroupManager manager;
 
     ConditionFactorId const choice_fid =
@@ -522,8 +522,8 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Mutually exclusive Condition Fact
     CHECK(manager.getFactorForGroup(lick_right) == ConditionFactorId{0});
 }
 
-TEST_CASE("EntityGroupManager v2 [Step 2.4a] - ContainerEntity cohorts and liveness filtering",
-          "[entity][group][manager][step2_4a][cohort]") {
+TEST_CASE("EntityGroupManager - ContainerEntity cohorts and liveness filtering",
+          "[entity][group][manager][container_cohort]") {
     EntityRegistry reg;
     EntityGroupManager manager;
 
@@ -537,7 +537,7 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - ContainerEntity cohorts and liven
     EntityId const pts_cid =
             reg.registerContainer("dlc_nose", DM_DataType::Points, clk_id);
     EntityId const spike_elem =
-            reg.ensureId(unit_1, EntityKind::EventEntity, TimeFrameIndex{42}, 0);
+            reg.mintElementId(unit_1, EntityKind::EventEntity);
 
     GroupId const cohort = manager.createContainerCohort(
             "Probe_A_Units", DM_DataType::DigitalEvent, "Simultaneously recorded Kilosort units");
@@ -573,9 +573,65 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - ContainerEntity cohorts and liven
           std::vector<EntityId>{unit_2, unit_3, pts_cid, spike_elem});
 }
 
-TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Session-preserving logical JSON export/import",
-          "[entity][group][manager][step2_4a][json]") {
+TEST_CASE("EntityGroupManager - Container-authoritative logical JSON export/import",
+          "[entity][group][manager][json]") {
+    struct MockContainerCoordResolver final : IElementCoordinateResolver {
+        explicit MockContainerCoordResolver(EntityRegistry & reg) noexcept
+            : m_reg(&reg) {}
+
+        struct Entry {
+            EntityId container_id{0};
+            EntityKind kind{EntityKind::PointEntity};
+            TimeFrameIndex frame{0};
+            std::int32_t local_index{0};
+            EntityId element_id{0};
+        };
+        EntityRegistry * m_reg{nullptr};
+        std::vector<Entry> m_entries;
+
+        void bind(EntityId cid, EntityKind kind, std::int64_t frame, std::int32_t ord, EntityId eid) {
+            m_entries.push_back(Entry{
+                    .container_id = cid,
+                    .kind = kind,
+                    .frame = TimeFrameIndex{frame},
+                    .local_index = ord,
+                    .element_id = eid});
+        }
+
+        [[nodiscard]] EntityRegistry const * entityRegistry() const noexcept override { return m_reg; }
+        [[nodiscard]] EntityRegistry * mutableEntityRegistry() const noexcept override { return m_reg; }
+
+        [[nodiscard]] std::optional<DiscreteElementLogicalCoord>
+        describeLiveElement(EntityId owner_container_id, EntityId element_id) const override {
+            for (Entry const & e: m_entries) {
+                if (e.container_id == owner_container_id && e.element_id == element_id) {
+                    return DiscreteElementLogicalCoord{
+                            .storage_frame_index = e.frame,
+                            .local_index = e.local_index};
+                }
+            }
+            return std::nullopt;
+        }
+
+        [[nodiscard]] EntityId findLiveElementByCoord(
+                EntityId owner_container_id,
+                EntityKind expected_kind,
+                TimeFrameIndex storage_frame_index,
+                std::int32_t local_index) const override {
+            for (Entry const & e: m_entries) {
+                if (e.container_id == owner_container_id &&
+                    e.kind == expected_kind &&
+                    e.frame == storage_frame_index &&
+                    e.local_index == local_index) {
+                    return e.element_id;
+                }
+            }
+            return EntityId{0};
+        }
+    };
+
     EntityRegistry reg1;
+    MockContainerCoordResolver provider1(reg1);
     EntityGroupManager gm1;
 
     EntityId const clk1 = reg1.registerTimeFrame("cam_clk");
@@ -584,11 +640,14 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Session-preserving logical JSON e
     EntityId const u2 = reg1.registerContainer("unit_b", DM_DataType::DigitalEvent, clk1);
     EntityId const u_deleted = reg1.registerContainer("unit_dead", DM_DataType::DigitalEvent, clk1);
 
-    EntityId const p_t5_0 = reg1.ensureId(pts1, EntityKind::PointEntity, TimeFrameIndex{5}, 0);
-    EntityId const p_t5_1 = reg1.ensureId(pts1, EntityKind::PointEntity, TimeFrameIndex{5}, 1);
-    EntityId const p_t9_0 = reg1.ensureId(pts1, EntityKind::PointEntity, TimeFrameIndex{9}, 0);
-    EntityId const t_frame_12 = reg1.ensureId(clk1, EntityKind::TimeEntity, TimeFrameIndex{12}, 0);
-    EntityId const t_frame_20 = reg1.ensureId(clk1, EntityKind::TimeEntity, TimeFrameIndex{20}, 0);
+    EntityId const p_t5_0 = reg1.mintElementId(pts1, EntityKind::PointEntity);
+    EntityId const p_t5_1 = reg1.mintElementId(pts1, EntityKind::PointEntity);
+    EntityId const p_t9_0 = reg1.mintElementId(pts1, EntityKind::PointEntity);
+    provider1.bind(pts1, EntityKind::PointEntity, 5, 0, p_t5_0);
+    provider1.bind(pts1, EntityKind::PointEntity, 5, 1, p_t5_1);
+    provider1.bind(pts1, EntityKind::PointEntity, 9, 0, p_t9_0);
+    EntityId const t_frame_12 = reg1.ensureTimeEntityId(clk1, TimeFrameIndex{12});
+    EntityId const t_frame_20 = reg1.ensureTimeEntityId(clk1, TimeFrameIndex{20});
 
     // Tombstone u_deleted before export so we verify dead handles are pruned
     reg1.markDeleted(u_deleted);
@@ -606,16 +665,17 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Session-preserving logical JSON e
             gm1.createContainerCohort("Units", DM_DataType::DigitalEvent, "Population");
     (void) gm1.addEntitiesToGroup(cohort_g, std::vector<EntityId>{u1, u2, u_deleted});
 
-    std::string const exported_json = gm1.exportGroupsToJson(reg1);
+    std::string const exported_json = gm1.exportGroupsToJson(provider1);
     REQUIRE_FALSE(exported_json.empty());
     CHECK(exported_json.find("\"DigitalEvent\"") != std::string::npos);
     CHECK(exported_json.find("\"ContainerCohort\"") != std::string::npos);
 
-    // Build a fresh session (reg2, gm2) with a large ID offset so every numeric EntityId differs,
+    // Build a fresh session (reg2, provider2, gm2) with a large ID offset so every numeric EntityId differs,
     // and intentionally omit p_t9_0 to simulate a point deleted from disk between sessions!
     EntityRegistry reg2;
+    MockContainerCoordResolver provider2(reg2);
     for (int i = 0; i < 50; ++i) {
-        (void) reg2.ensureId("padding_noise", EntityKind::MaskEntity, TimeFrameIndex{i}, 0);
+        (void) reg2.mintElementId("padding_noise", EntityKind::MaskEntity);
     }
     EntityId const clk2 = reg2.registerTimeFrame("cam_clk");
     EntityId const pts2 = reg2.registerContainer("whisker_pts", DM_DataType::Points, clk2);
@@ -624,17 +684,19 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Session-preserving logical JSON e
     REQUIRE(pts2 != pts1);
     REQUIRE(u1_s2 != u1);
 
-    EntityId const p2_t5_0 = reg2.ensureId(pts2, EntityKind::PointEntity, TimeFrameIndex{5}, 0);
-    EntityId const p2_t5_1 = reg2.ensureId(pts2, EntityKind::PointEntity, TimeFrameIndex{5}, 1);
-    // Note: p_t9_0 is intentionally NOT registered in reg2, and TimeEntities 12 & 20 are NOT pre-registered!
+    EntityId const p2_t5_0 = reg2.mintElementId(pts2, EntityKind::PointEntity);
+    EntityId const p2_t5_1 = reg2.mintElementId(pts2, EntityKind::PointEntity);
+    provider2.bind(pts2, EntityKind::PointEntity, 5, 0, p2_t5_0);
+    provider2.bind(pts2, EntityKind::PointEntity, 5, 1, p2_t5_1);
+    // Note: p_t9_0 is intentionally NOT present in provider2, and TimeEntities 12 & 20 are NOT pre-registered!
     std::size_t const slots_before_import = reg2.slotCount();
 
     EntityGroupManager gm2;
     // Invalid JSON leaves gm2 untouched and fails cleanly
-    CHECK_FALSE(gm2.importGroupsFromJson(reg2, "{not valid json", /*clear_existing=*/true).success);
+    CHECK_FALSE(gm2.importGroupsFromJson(provider2, "{not valid json", /*clear_existing=*/true).success);
 
     GroupImportResult const imp =
-            gm2.importGroupsFromJson(reg2, exported_json, /*clear_existing=*/true);
+            gm2.importGroupsFromJson(provider2, exported_json, /*clear_existing=*/true);
     INFO(imp.error_message);
     REQUIRE(imp.success);
     CHECK(imp.factors_imported == 1U);
@@ -652,8 +714,8 @@ TEST_CASE("EntityGroupManager v2 [Step 2.4a] - Session-preserving logical JSON e
     CHECK(factors2[0].name == "Choice");
     REQUIRE(factors2[0].level_group_ids.size() == 2U);
 
-    EntityId const t2_frame_12 = reg2.findId(clk2, EntityKind::TimeEntity, TimeFrameIndex{12}, 0);
-    EntityId const t2_frame_20 = reg2.findId(clk2, EntityKind::TimeEntity, TimeFrameIndex{20}, 0);
+    EntityId const t2_frame_12 = reg2.findTimeEntityId(clk2, TimeFrameIndex{12});
+    EntityId const t2_frame_20 = reg2.findTimeEntityId(clk2, TimeFrameIndex{20});
     REQUIRE(t2_frame_12.isValid());
     REQUIRE(t2_frame_20.isValid());
     CHECK(gm2.getEntityFactorLevel(factors2[0].id, t2_frame_12) ==

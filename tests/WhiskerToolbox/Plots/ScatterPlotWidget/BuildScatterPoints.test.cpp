@@ -18,6 +18,7 @@
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
+#include "Lines/Line_Data.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -32,6 +33,7 @@
 #include <memory>
 #include <numeric>
 #include <string>
+#include <utility>
 #include <vector>
 
 // =============================================================================
@@ -70,20 +72,20 @@ void addAnalogWithValues(DataManager & dm, std::string const & key,
 
 /// Add a TensorData with TimeFrameIndex rows and specific column data
 void addTensorTFIWithValues(DataManager & dm, std::string const & key,
-                            std::vector<float> col_data,
+                            std::vector<float> const & col_data,
                             std::vector<std::string> col_names = {}) {
     auto num_rows = col_data.size();
     std::size_t num_cols = 1;
     auto ts = makeDenseTimeStorage(num_rows);
     auto tf = dm.getTime(TimeKey("time"));
     auto tensor = std::make_shared<TensorData>(
-            TensorData::createTimeSeries2D(col_data, num_rows, num_cols, ts, tf, col_names));
+            TensorData::createTimeSeries2D(col_data, num_rows, num_cols, ts, tf, std::move(col_names)));
     dm.setData<TensorData>(key, tensor, TimeKey("time"));
 }
 
 /// Add a TensorData with Ordinal rows and specific column data
 void addTensorOrdinalWithValues(DataManager & dm, std::string const & key,
-                                std::vector<float> col_data) {
+                                std::vector<float> const & col_data) {
     auto num_rows = col_data.size();
     std::vector<AxisDescriptor> axes = {
             {"row", num_rows},
@@ -358,14 +360,16 @@ TEST_CASE("buildScatterPoints: TensorEntityId x TensorEntityId same-buffer fast 
           "[ScatterPlot][BuildScatterPoints][EntityId]") {
     auto dm = makeDataManager();
 
-    // Register two whiskers at the SAME video frame (TimeFrameIndex 42) and one spike-unit ContainerEntity
-    auto * reg = dm->getEntityRegistry();
-    REQUIRE(reg != nullptr);
-    EntityId const whiskers_cid = reg->registerContainer("whiskers", DM_DataType::Line);
+    // Host two whiskers at the SAME video frame (TimeFrameIndex 42) and one at frame 75 in DataManager
+    auto whiskers = std::make_shared<LineData>();
+    Line2D const sample_line{std::vector<float>{0.0f, 1.0f}, std::vector<float>{0.0f, 1.0f}};
+    dm->setData("whiskers", whiskers, TimeKey("time"));
+    auto hosted_whiskers = dm->getData<LineData>("whiskers");
+    REQUIRE(hosted_whiskers != nullptr);
     std::vector<EntityId> const line_eids = {
-            reg->ensureId(whiskers_cid, EntityKind::LineEntity, TimeFrameIndex{42}, 0),
-            reg->ensureId(whiskers_cid, EntityKind::LineEntity, TimeFrameIndex{42}, 1),
-            reg->ensureId(whiskers_cid, EntityKind::LineEntity, TimeFrameIndex{75}, 0)};
+            hosted_whiskers->addAtTime(TimeFrameIndex{42}, sample_line, NotifyObservers::No),
+            hosted_whiskers->addAtTime(TimeFrameIndex{42}, sample_line, NotifyObservers::No),
+            hosted_whiskers->addAtTime(TimeFrameIndex{75}, sample_line, NotifyObservers::No)};
     REQUIRE(line_eids.size() == 3U);
 
     auto unit = std::make_shared<DigitalEventSeries>();

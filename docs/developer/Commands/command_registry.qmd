@@ -11,6 +11,8 @@ modifying a central switch statement.
 
 **Source files:**
 
+- `src/Commands/Core/CommandContractSpec.hpp` — declarative `IdentityContract` and target-scope metadata (`CommandContractSpec`)
+- `src/Commands/Core/CommandInfo.hpp` — static command metadata (`name`, `description`, `category`, `supports_undo`, `parameter_schema`, `contract_spec`)
 - `src/Commands/Core/CommandRegistry.hpp` — class declaration and `registerTypedCommand<>` helper
 - `src/Commands/Core/CommandRegistry.cpp` — singleton implementation
 - `src/Commands/register_core_commands.hpp` — declaration of the built-in dispatcher
@@ -79,6 +81,10 @@ registerTypedCommand<MyNewCommand, MyNewCommand::Params>(
 
 3. If this is a new library that doesn't yet have a registration function, create one
    and call it from `MainWindow` (or a future `register_all_commands.cpp` composition root).
+4. Annotate `SchemaFieldSemantic` / `allowed_data_types` / `related_field` in the command's
+   `ParameterSchema` annotator (`CommandUIHints.hpp`) and attach a `.contract_spec = CommandContractSpec{...}`
+   on `CommandInfo` so `ShadowOracle` v2 (`RegistryCommandFuzzer`) automatically fuzzes valid
+   executions, failure atomicity (`!result.success ==> IdentityInvariant`), and `undo()` round-trips.
 
 ## Test Registration
 

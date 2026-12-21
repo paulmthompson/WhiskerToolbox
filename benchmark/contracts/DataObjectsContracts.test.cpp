@@ -707,6 +707,109 @@ TEST_CASE("LineData::elements() flat iteration yields zero-copy RaggedElement ha
     }
 }
 
+// @covers RaggedTimeSeries::zero_copy_view
+TEST_CASE("LineData::createView allocates O(1) bytes without copying Line2D payloads",
+          "[contracts][DataObjects][view][RaggedTimeSeries]") {
+    // 10,000 lines * 16 points * 8 bytes = 1.28 MB of inner Point2D<float> buffers.
+    constexpr std::size_t kLines = 10'000;
+    constexpr std::size_t kPointsPerLine = 16;
+
+    std::vector<int> tf_times(kLines + 16);
+    std::ranges::iota(tf_times, 0);
+    auto tf = std::make_shared<TimeFrame>(tf_times);
+    auto alt_tf = std::make_shared<TimeFrame>(tf_times);
+
+    std::vector<std::pair<TimeFrameIndex, Line2D>> raw_lines;
+    raw_lines.reserve(kLines);
+    for (std::size_t i = 0; i < kLines; ++i) {
+        std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{static_cast<float>(i), 2.5f});
+        raw_lines.emplace_back(TimeFrameIndex{static_cast<std::int64_t>(i * 10)}, Line2D(std::move(pts)));
+    }
+
+    EntityRegistry registry;
+    auto source = std::make_shared<LineData>(std::move(raw_lines));
+    source->setTimeFrame(tf);
+    source->setIdentityContext("bench_ragged_view_lines", &registry);
+    source->rebuildAllEntityIds();
+
+    Line2D const * const root_data_ptr = source->getStorageCache().data_ptr;
+    REQUIRE(root_data_ptr != nullptr);
+
+    std::shared_ptr<LineData> view1;
+    auto const stats = measureAllocations([&] {
+        view1 = LineData::createView(
+                source,
+                TimeFrameIndex{10'000},
+                TimeFrameIndex{80'000});
+        return view1->getTotalEntryCount();
+    });
+
+    REQUIRE(view1->isView());
+    REQUIRE(view1->getTotalEntryCount() == 7'001);
+    // Pointer identity holds under all builds (including ASan): zero Line2D copies.
+    CHECK(view1->getStorageCache().isValid());
+    CHECK(view1->getStorageCache().data_ptr == root_data_ptr + 1'000);
+    CHECK(&(*view1->elements().begin()).data() == root_data_ptr + 1'000);
+
+    // View-of-a-view: flattens to depth 1 in O(log T) with O(1) bytes
+    std::shared_ptr<LineData> view2;
+    auto const nested_stats = measureAllocations([&] {
+        view2 = LineData::createView(
+                view1,
+                TimeFrameIndex{20'000},
+                TimeFrameIndex{50'000});
+        return view2->getTotalEntryCount();
+    });
+    REQUIRE(view2->isView());
+    REQUIRE(view2->getTotalEntryCount() == 3'001);
+    CHECK(view2->getStorageCache().data_ptr == root_data_ptr + 2'000);
+
+    // createFullView and withTimeFrame also share storage with zero payload copies
+    std::shared_ptr<LineData const> full_view;
+    auto const full_stats = measureAllocations([&] {
+        full_view = LineData::createFullView(source);
+        return full_view->getTotalEntryCount();
+    });
+    REQUIRE(full_view->getTotalEntryCount() == kLines);
+    CHECK(full_view->getStorageCache().data_ptr == root_data_ptr);
+
+    std::shared_ptr<LineData> tf_view;
+    auto const tf_stats = measureAllocations([&] {
+        tf_view = LineData::withTimeFrame(source, alt_tf);
+        return tf_view->getTotalEntryCount();
+    });
+    REQUIRE(tf_view->getTotalEntryCount() == kLines);
+    CHECK(tf_view->getTimeFrame() == alt_tf);
+    CHECK(tf_view->getStorageCache().data_ptr == root_data_ptr);
+
+    // CountedValue verification: zero element copies or moves even when ASan disables malloc hooks
+    {
+        OwningRaggedStorage<CountedValue> counted_owning;
+        counted_owning.reserve(256);
+        for (std::size_t i = 0; i < 256; ++i) {
+            counted_owning.append(
+                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    CountedValue{static_cast<std::int64_t>(i)},
+                    EntityId{i + 1});
+        }
+        RaggedStorageWrapper<CountedValue> const wrapper{std::move(counted_owning)};
+        CountedValue::resetCounts();
+        ViewRaggedStorage<CountedValue> counted_view{wrapper.getSharedOwningStorage()};
+        counted_view.filterByTimeRange(TimeFrameIndex{32}, TimeFrameIndex{192});
+        CHECK(counted_view.size() == 161);
+        CHECK(CountedValue::copies == 0);
+        CHECK(CountedValue::moves == 0);
+    }
+
+    if constexpr (kAllocationCountingSupported) {
+        INFO("createView allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+        CHECK(stats.bytes_allocated <= pc::RaggedTimeSeries_zero_copy_view::max_bytes);
+        CHECK(nested_stats.bytes_allocated <= pc::RaggedTimeSeries_zero_copy_view::max_bytes);
+        CHECK(full_stats.bytes_allocated <= pc::RaggedTimeSeries_zero_copy_view::max_bytes);
+        CHECK(tf_stats.bytes_allocated <= pc::RaggedTimeSeries_zero_copy_view::max_bytes);
+    }
+}
+
 // @covers DigitalEventSeries::steady_query
 TEST_CASE("DigitalEventSeries::viewInRange steady-state queries perform zero heap allocations",
           "[contracts][zero-alloc][DataObjects][DigitalEventSeries]") {

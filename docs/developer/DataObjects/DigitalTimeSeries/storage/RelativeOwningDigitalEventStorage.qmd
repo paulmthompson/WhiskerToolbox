@@ -23,6 +23,7 @@ Series are created exclusively via `DigitalEventSeries::createFromRelativeClockT
 
 - `findByRelativeTime(ClockTicks)` — O(log n) binary search
 - `getRelativeTimeRange(ClockTicks, ClockTicks)` — index range for inclusive relative bounds
+- `findByEntityId(EntityId)` — backed by `LazyEntityIdIndex` (Tier 0 zero-allocation no-op when entity IDs are all `EntityId{0}`, Tier 1 zero-allocation subtraction when contiguous, and lazy Tier 2 flat open-addressed table materialized only if queried; avoids eager `std::unordered_map` allocations across trial-aligned `GatherResult` slices)
 - Absolute-time APIs (`getEvent`, `findByTime`, `getTimeRange`) throw `std::runtime_error`
 
 ## See Also

@@ -1,0 +1,6 @@
+{
+  "name": "arch-gate",
+  "displayName": "Pre-Build Architecture & Header Gate",
+  "version": "1.0.0",
+  "description": "Pre-cmake --build gate enforcing 4-tier C++23 layering, decoupled DI seams, and Doxygen header contracts via deterministic checks and a fresh-context arch-reviewer subagent."
+}

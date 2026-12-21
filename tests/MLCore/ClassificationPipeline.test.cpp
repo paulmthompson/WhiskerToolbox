@@ -1,4 +1,5 @@
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -130,13 +131,13 @@ std::pair<GroupId, GroupId> createTimeEntityGroups(
     auto g1 = groups->createGroup("Contact");
 
     for (std::size_t i = 0; i < per_class; ++i) {
-        auto eid = reg->ensureId(time_key, EntityKind::TimeEntity,
-                                 TimeFrameIndex(static_cast<int64_t>(i)), 0);
+        auto eid = reg->ensureTimeEntityId(
+                time_key, TimeFrameIndex(static_cast<int64_t>(i)));
         groups->addEntityToGroup(g0, eid);
     }
     for (std::size_t i = per_class; i < per_class * 2; ++i) {
-        auto eid = reg->ensureId(time_key, EntityKind::TimeEntity,
-                                 TimeFrameIndex(static_cast<int64_t>(i)), 0);
+        auto eid = reg->ensureTimeEntityId(
+                time_key, TimeFrameIndex(static_cast<int64_t>(i)));
         groups->addEntityToGroup(g1, eid);
     }
 
@@ -211,7 +212,7 @@ TEST_CASE("ClassificationPipeline: fails if label interval not found",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_interval_key = "nonexistent_intervals";
     config.time_key_str = "cam";
 
@@ -236,7 +237,7 @@ TEST_CASE("ClassificationPipeline: end-to-end with Random Forest and interval la
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.output_config.output_prefix = "Predicted:";
@@ -313,7 +314,7 @@ TEST_CASE("ClassificationPipeline: end-to-end with Naive Bayes",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Naive Bayes";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Positive", "Negative"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Positive", .negative_class_name = "Negative"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.output_config.output_prefix = "NB:";
@@ -348,7 +349,7 @@ TEST_CASE("ClassificationPipeline: end-to-end with Logistic Regression",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Logistic Regression";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.output_config.output_prefix = "LR:";
@@ -410,7 +411,7 @@ TEST_CASE("ClassificationPipeline: class balancing subsample",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Pos", "Neg"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Pos", .negative_class_name = "Neg"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.balance_classes = true;
@@ -481,7 +482,7 @@ TEST_CASE("ClassificationPipeline: z-score normalization",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.conversion_config.zscore_normalize = true;
@@ -534,7 +535,7 @@ TEST_CASE("ClassificationPipeline: handles NaN rows in features",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.conversion_config.drop_nan = true;
@@ -566,7 +567,7 @@ TEST_CASE("ClassificationPipeline: train only, no prediction",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.prediction_region.predict_all_rows = false;
@@ -629,7 +630,7 @@ TEST_CASE("ClassificationPipeline: predict on separate tensor",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "train_features";
-    config.label_config = MLCore::LabelFromIntervals{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.prediction_region.predict_all_rows = false;
@@ -666,7 +667,7 @@ TEST_CASE("ClassificationPipeline: fails if prediction tensor not found",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.prediction_region.predict_all_rows = false;
@@ -695,7 +696,7 @@ TEST_CASE("ClassificationPipeline: returned model can re-predict",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.prediction_region.predict_all_rows = false;
@@ -739,7 +740,7 @@ TEST_CASE("ClassificationPipeline: progress callback receives all stages",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"P", "N"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "P", .negative_class_name = "N"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.balance_classes = true;
@@ -791,7 +792,7 @@ TEST_CASE("ClassificationPipeline: output uses configured prefix",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.output_config.output_prefix = "MyPrefix:";
@@ -882,7 +883,7 @@ TEST_CASE("ClassificationPipeline: HMM end-to-end with interval labels",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Hidden Markov Model (Gaussian)";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.output_config.output_prefix = "HMM:";
@@ -908,13 +909,13 @@ TEST_CASE("ClassificationPipeline: HMM end-to-end with interval labels",
     CHECK(result.prediction_observations == per_class * 2);
 
     // The SegmentingSequences stage should appear in progress
-    auto it = std::find(stages_seen.begin(), stages_seen.end(),
-                        MLCore::ClassificationStage::SegmentingSequences);
+    auto it = std::ranges::find(stages_seen,
+                                MLCore::ClassificationStage::SegmentingSequences);
     CHECK(it != stages_seen.end());
 
     // SegmentingSequences should appear between BalancingClasses and Training
-    auto training_it = std::find(stages_seen.begin(), stages_seen.end(),
-                                 MLCore::ClassificationStage::Training);
+    auto training_it = std::ranges::find(stages_seen,
+                                         MLCore::ClassificationStage::Training);
     REQUIRE(training_it != stages_seen.end());
     if (it != stages_seen.end()) {
         CHECK(it < training_it);
@@ -942,7 +943,7 @@ TEST_CASE("ClassificationPipeline: HMM end-to-end with event labels",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Hidden Markov Model (Gaussian)";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromEvents{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromEvents{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_event_key = "events";
     config.time_key_str = "cam";
     config.output_config.output_prefix = "HMM:";
@@ -976,7 +977,7 @@ TEST_CASE("ClassificationPipeline: HMM progress includes SegmentingSequences",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Hidden Markov Model (Gaussian)";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"P", "N"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "P", .negative_class_name = "N"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.output_config.time_key_str = "cam";
@@ -1014,7 +1015,7 @@ TEST_CASE("ClassificationPipeline: non-sequence model skips SegmentingSequences"
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"P", "N"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "P", .negative_class_name = "N"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.output_config.time_key_str = "cam";
@@ -1029,8 +1030,8 @@ TEST_CASE("ClassificationPipeline: non-sequence model skips SegmentingSequences"
     REQUIRE(result.success);
 
     // SegmentingSequences should NOT appear for non-sequence models
-    auto it = std::find(stages.begin(), stages.end(),
-                        MLCore::ClassificationStage::SegmentingSequences);
+    auto it = std::ranges::find(stages,
+                                MLCore::ClassificationStage::SegmentingSequences);
     CHECK(it == stages.end());
 }
 
@@ -1127,7 +1128,7 @@ TEST_CASE("ClassificationPipeline: prediction interval restricts output frames",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Hidden Markov Model (Gaussian)";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"State1", "State0"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "State1", .negative_class_name = "State0"};
     config.label_interval_key = "train_labels";
     config.time_key_str = "cam";
     config.output_config.output_prefix = "PR:";
@@ -1156,7 +1157,7 @@ TEST_CASE("ClassificationPipeline: prediction interval with Random Forest",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"State1", "State0"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "State1", .negative_class_name = "State0"};
     config.label_interval_key = "train_labels";
     config.time_key_str = "cam";
     config.output_config.output_prefix = "RF:";
@@ -1183,7 +1184,7 @@ TEST_CASE("ClassificationPipeline: empty prediction interval key means no filter
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Hidden Markov Model (Gaussian)";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"P", "N"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "P", .negative_class_name = "N"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.output_config.time_key_str = "cam";
@@ -1209,7 +1210,7 @@ TEST_CASE("ClassificationPipeline: constrained decoding produces predictions",
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Hidden Markov Model (Gaussian)";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"State1", "State0"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "State1", .negative_class_name = "State0"};
     config.label_interval_key = "train_labels";
     config.time_key_str = "cam";
     config.output_config.output_prefix = "CD:";
@@ -1237,7 +1238,7 @@ TEST_CASE("ClassificationPipeline: constrained vs unconstrained accuracy compari
         MLCore::ClassificationPipelineConfig config;
         config.model_name = "Hidden Markov Model (Gaussian)";
         config.feature_tensor_key = "features";
-        config.label_config = MLCore::LabelFromIntervals{"State1", "State0"};
+        config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "State1", .negative_class_name = "State0"};
         config.label_interval_key = "train_labels";
         config.time_key_str = "cam";
         config.output_config.output_prefix = constrained ? "Con:" : "Unc:";
@@ -1277,7 +1278,7 @@ TEST_CASE("ClassificationPipeline: constrained decoding ignored for non-sequence
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Random Forest";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"P", "N"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "P", .negative_class_name = "N"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.output_config.time_key_str = "cam";
@@ -1312,7 +1313,7 @@ TEST_CASE("ClassificationPipeline: HMM with diagonal covariance",
     config.model_name = "Hidden Markov Model (Gaussian)";
     config.model_params = &hmm_params;
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.output_config.output_prefix = "Diag:";
@@ -1351,7 +1352,7 @@ TEST_CASE("ClassificationPipeline: diagonal covariance with event labels",
     config.model_name = "Hidden Markov Model (Gaussian)";
     config.model_params = &hmm_params;
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromEvents{"Contact", "NoContact"};
+    config.label_config = MLCore::LabelFromEvents{.positive_class_name = "Contact", .negative_class_name = "NoContact"};
     config.label_event_key = "events";
     config.time_key_str = "cam";
     config.output_config.output_prefix = "DiagEvt:";
@@ -1385,7 +1386,7 @@ TEST_CASE("ClassificationPipeline: prediction region + constrained + diagonal co
     config.model_name = "Hidden Markov Model (Gaussian)";
     config.model_params = &hmm_params;
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"State1", "State0"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "State1", .negative_class_name = "State0"};
     config.label_interval_key = "train_labels";
     config.time_key_str = "cam";
     config.output_config.output_prefix = "All:";
@@ -1423,7 +1424,7 @@ TEST_CASE("ClassificationPipeline: missing prediction interval key fails gracefu
     MLCore::ClassificationPipelineConfig config;
     config.model_name = "Hidden Markov Model (Gaussian)";
     config.feature_tensor_key = "features";
-    config.label_config = MLCore::LabelFromIntervals{"P", "N"};
+    config.label_config = MLCore::LabelFromIntervals{.positive_class_name = "P", .negative_class_name = "N"};
     config.label_interval_key = "labels";
     config.time_key_str = "cam";
     config.output_config.time_key_str = "cam";

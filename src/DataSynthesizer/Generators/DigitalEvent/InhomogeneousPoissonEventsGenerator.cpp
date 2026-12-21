@@ -122,8 +122,9 @@ DataTypeVariant generateInhomogeneousPoissonEvents(
     }
 
     // Deduplicate (floor can map distinct continuous times to the same integer)
-    std::sort(events.begin(), events.end());
-    events.erase(std::unique(events.begin(), events.end()), events.end());
+    std::ranges::sort(events);
+    auto const dedup = std::ranges::unique(events);
+    events.erase(dedup.begin(), dedup.end());
 
     return std::make_shared<DigitalEventSeries>(std::move(events));
 }
@@ -141,6 +142,19 @@ auto const inhomogeneous_poisson_events_reg =
                                 "signal, and rate_scale multiplies the signal values. "
                                 "Deterministic: same seed always produces the same output.",
                         .category = "Events",
-                        .output_type = "DigitalEventSeries"});
+                        .output_type = "DigitalEventSeries"},
+                [](ParameterSchema & schema) {
+                    using parameter_schema::detail::requireField;
+                    requireField(schema, "rate_signal_key").tooltip =
+                            "DataManager key of the non-negative AnalogTimeSeries rate signal";
+
+                    auto & scale = requireField(schema, "rate_scale");
+                    scale.tooltip = "Positive multiplicative scale factor applied to the rate signal";
+                    scale.min_value = 0.0;
+                    scale.is_exclusive_min = true;
+
+                    requireField(schema, "seed").tooltip =
+                            "Optional RNG seed for deterministic Lewis-Shedler thinning";
+                });
 
 }// namespace

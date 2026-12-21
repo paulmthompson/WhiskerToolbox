@@ -111,14 +111,6 @@ public:
          * @return TData const& Reference to the element data
          */
         [[nodiscard]] TData const & value() const noexcept { return *_data_ptr; }
-
-        // ========== Legacy Accessors (for backward compatibility) ==========
-
-        /**
-         * @brief Get the entity_id (legacy accessor)
-         * @return EntityId The entity identifier
-         */
-        [[nodiscard]] constexpr EntityId entity_id() const noexcept { return _entity_id; }
     };
     static_assert(std::is_trivially_copyable_v<RaggedElement>,
                   "RaggedElement must remain a zero-copy trivially copyable handle");
@@ -670,7 +662,6 @@ public:
                     false,
                     getEntityKind(),
                     {},
-                    {},
                     NotifyObservers::No);
             if (res.status == FreshContainerBindStatus::RegisteredFresh) {
                 bindContainerIdentityToRegistry(
@@ -685,7 +676,7 @@ public:
         std::uint32_t const target_version = _identity.edit_version + 1U;
         FreshContainerBindResult res{};
         bool const registered = owning->tryRebuildEntityIdsBatch(
-                [&](std::span<TimeFrameIndex const> times, std::span<EntityId> out_ids) {
+                [&](std::span<TimeFrameIndex const> /*times*/, std::span<EntityId> out_ids) {
                     res = registry->tryRegisterFreshContainer(
                             request,
                             getDmDataType(),
@@ -693,7 +684,6 @@ public:
                             preview_cid,
                             true,
                             getEntityKind(),
-                            times,
                             out_ids,
                             NotifyObservers::No);
                     return res.status == FreshContainerBindStatus::RegisteredFresh;
@@ -767,14 +757,13 @@ public:
         ++_identity.edit_version;
         EntityId cid{0};
         owning->rebuildEntityIdsBatch(
-                [&](std::span<TimeFrameIndex const> times, std::span<EntityId> out_ids) {
-                    cid = registry->registerContainerWithGroupedElements(
+                [&](std::span<TimeFrameIndex const> /*times*/, std::span<EntityId> out_ids) {
+                    cid = registry->registerContainerWithElements(
                             data_key,
                             getDmDataType(),
                             clock_entity_id,
                             _identity.edit_version,
                             getEntityKind(),
-                            times,
                             out_ids,
                             NotifyObservers::No);
                 });
@@ -827,10 +816,10 @@ public:
             assert(owning != nullptr);
             if (reg) {
                 owning->rebuildEntityIdsBatch(
-                        [&](std::span<TimeFrameIndex const> times,
+                        [&](std::span<TimeFrameIndex const> /*times*/,
                             std::span<EntityId> out_ids) {
-                            reg->ensureIdsGroupedByTime(
-                                    _identity.container_id, getEntityKind(), times, out_ids);
+                            reg->ensureContainerElementIds(
+                                    _identity.container_id, getEntityKind(), out_ids);
                         });
                 _identity.bumpVersion();
             } else {
@@ -850,10 +839,10 @@ public:
         }
         if (reg) {
             new_storage.rebuildEntityIdsBatch(
-                    [&](std::span<TimeFrameIndex const> times,
+                    [&](std::span<TimeFrameIndex const> /*times*/,
                         std::span<EntityId> out_ids) {
-                        reg->ensureIdsGroupedByTime(
-                                _identity.container_id, getEntityKind(), times, out_ids);
+                        reg->ensureContainerElementIds(
+                                _identity.container_id, getEntityKind(), out_ids);
                     });
         }
 
@@ -905,13 +894,35 @@ public:
     std::size_t copyByEntityIds(DerivedTarget & target,
                                 std::unordered_set<EntityId> const & entity_ids,
                                 NotifyObservers notify) {
+        RaggedTimeSeries<TData> & target_base = target;
+        if (!target_base.isStorageContiguous() || target_base.isLazy()) {
+            throw std::runtime_error("Cannot copy entries into view or lazy storage");
+        }
+        if (entity_ids.empty()) {
+            return 0;
+        }
+
         std::size_t count = 0;
-        // Iterate through storage in order to preserve ordering
-        for (size_t i = 0; i < _storage.size(); ++i) {
-            EntityId const eid = _storage.getEntityId(i);
-            if (entity_ids.contains(eid)) {
-                target.addAtTime(_storage.getTime(i), _storage.getData(i), NotifyObservers::No);
+        if (&target_base == this) {
+            std::vector<std::pair<TimeFrameIndex, TData>> staged;
+            for (size_t i = 0; i < _storage.size(); ++i) {
+                EntityId const eid = _storage.getEntityId(i);
+                if (entity_ids.contains(eid)) {
+                    staged.emplace_back(_storage.getTime(i), _storage.getData(i));
+                }
+            }
+            for (auto & [time, payload]: staged) {
+                target.addAtTime(time, std::move(payload), NotifyObservers::No);
                 ++count;
+            }
+        } else {
+            // Iterate through storage in order to preserve ordering
+            for (size_t i = 0; i < _storage.size(); ++i) {
+                EntityId const eid = _storage.getEntityId(i);
+                if (entity_ids.contains(eid)) {
+                    target.addAtTime(_storage.getTime(i), _storage.getData(i), NotifyObservers::No);
+                    ++count;
+                }
             }
         }
         if (notify == NotifyObservers::Yes && count > 0) {
@@ -951,24 +962,22 @@ public:
         _invalidateStorageCache();
         std::vector<std::tuple<TimeFrameIndex, TData, EntityId>> to_move;
         to_move.reserve(std::min(entity_ids.size(), _storage.size()));
-        std::vector<TimeFrameIndex> affected_times;
         LockedEntityRegistry const src_reg = acquireContainerRegistry(_identity);
         LockedEntityRegistry const dst_reg = acquireContainerRegistry(target_base._identity);
         bool const need_registry_sync = static_cast<bool>(src_reg) || static_cast<bool>(dst_reg);
+        std::vector<EntityId> moved_ids;
         if (need_registry_sync) {
-            affected_times.reserve(std::min(entity_ids.size(), _storage.size()));
+            moved_ids.reserve(std::min(entity_ids.size(), _storage.size()));
         }
 
         for (size_t i = 0; i < _storage.size(); ++i) {
             EntityId const eid = _storage.getEntityId(i);
             if (entity_ids.contains(eid)) {
-                TimeFrameIndex const t = _storage.getTime(i);
-                if (need_registry_sync &&
-                    (affected_times.empty() || affected_times.back() != t)) {
-                    affected_times.push_back(t);
+                if (need_registry_sync && eid.isValid()) {
+                    moved_ids.push_back(eid);
                 }
                 to_move.emplace_back(
-                        t,
+                        _storage.getTime(i),
                         std::move(_storage.getMutableData(i)),
                         eid);
             }
@@ -988,38 +997,14 @@ public:
         // Add to target (preserving EntityIds) by moving payloads in one cache-update pass
         target_base._appendPreservedEntries(std::move(to_move), NotifyObservers::No);
 
-        if (need_registry_sync) {
-            std::ranges::sort(affected_times);
-            auto const u = std::ranges::unique(affected_times).begin();
-            affected_times.erase(u, affected_times.end());
-
-            // 1. Rebind moved entries onto target's (container_id, dst_local_index) first so old source
-            //    tuples are vacated before compacting source siblings in step 2.
-            if (dst_reg) {
-                for (TimeFrameIndex const t: affected_times) {
-                    target_base._compactSameFrameOrdinals(t);
+        if (!moved_ids.empty()) {
+            if (dst_reg && target_base.containerId().isValid()) {
+                if (src_reg && src_reg.get() != dst_reg.get()) {
+                    src_reg->rebindOwners(moved_ids, EntityId{0});
                 }
+                dst_reg->rebindOwners(moved_ids, target_base.containerId());
             } else if (src_reg) {
-                for (TimeFrameIndex const t: affected_times) {
-                    auto const [dst_start, dst_end] = target_base._storage.getTimeRange(t);
-                    for (size_t idx = dst_start; idx < dst_end; ++idx) {
-                        EntityId const eid = target_base._storage.getEntityId(idx);
-                        if (eid != EntityId(0) && entity_ids.contains(eid)) {
-                            src_reg->rebindOwnerAndIndex(
-                                    eid,
-                                    std::string_view{},
-                                    t,
-                                    static_cast<int>(idx - dst_start));
-                        }
-                    }
-                }
-            }
-
-            // 2. Compact surviving same-frame sibling ordinals in source
-            if (src_reg) {
-                for (TimeFrameIndex const t: affected_times) {
-                    _compactSameFrameOrdinals(t);
-                }
+                src_reg->rebindOwners(moved_ids, EntityId{0});
             }
         }
 
@@ -1062,29 +1047,21 @@ public:
         std::unordered_set<EntityId> moved_set;
         moved_set.reserve(std::min(target_times_by_id.size(), _storage.size()));
 
-        std::vector<TimeFrameIndex> src_affected_times;
-        std::vector<TimeFrameIndex> dst_affected_times;
         LockedEntityRegistry const src_reg = acquireContainerRegistry(_identity);
         LockedEntityRegistry const dst_reg = acquireContainerRegistry(target_base._identity);
         bool const need_registry_sync = static_cast<bool>(src_reg) || static_cast<bool>(dst_reg);
+        std::vector<EntityId> moved_ids;
         if (need_registry_sync) {
-            src_affected_times.reserve(std::min(target_times_by_id.size(), _storage.size()));
-            dst_affected_times.reserve(std::min(target_times_by_id.size(), _storage.size()));
+            moved_ids.reserve(std::min(target_times_by_id.size(), _storage.size()));
         }
 
         for (size_t i = 0; i < _storage.size(); ++i) {
             EntityId const eid = _storage.getEntityId(i);
             auto const map_it = target_times_by_id.find(eid);
             if (map_it != target_times_by_id.end()) {
-                TimeFrameIndex const src_t = _storage.getTime(i);
                 TimeFrameIndex const dst_t = map_it->second;
-                if (need_registry_sync) {
-                    if (src_affected_times.empty() || src_affected_times.back() != src_t) {
-                        src_affected_times.push_back(src_t);
-                    }
-                    if (dst_affected_times.empty() || dst_affected_times.back() != dst_t) {
-                        dst_affected_times.push_back(dst_t);
-                    }
+                if (need_registry_sync && eid.isValid()) {
+                    moved_ids.push_back(eid);
                 }
                 moved_set.insert(eid);
                 to_move.emplace_back(dst_t, std::move(_storage.getMutableData(i)), eid);
@@ -1105,42 +1082,14 @@ public:
                 to_move, {}, [](auto const & tup) { return std::get<0>(tup); });
         target_base._appendPreservedEntries(std::move(to_move), NotifyObservers::No);
 
-        if (need_registry_sync) {
-            std::ranges::sort(dst_affected_times);
-            auto const u_dst = std::ranges::unique(dst_affected_times).begin();
-            dst_affected_times.erase(u_dst, dst_affected_times.end());
-
-            std::ranges::sort(src_affected_times);
-            auto const u_src = std::ranges::unique(src_affected_times).begin();
-            src_affected_times.erase(u_src, src_affected_times.end());
-
-            // 1. Rebind moved entries onto target's (container_id, dst_t, dst_local_index) first
-            //    so old source tuples are vacated before compacting source siblings in step 2.
-            if (dst_reg) {
-                for (TimeFrameIndex const dst_t: dst_affected_times) {
-                    target_base._compactSameFrameOrdinals(dst_t);
+        if (!moved_ids.empty()) {
+            if (dst_reg && target_base.containerId().isValid()) {
+                if (src_reg && src_reg.get() != dst_reg.get()) {
+                    src_reg->rebindOwners(moved_ids, EntityId{0});
                 }
+                dst_reg->rebindOwners(moved_ids, target_base.containerId());
             } else if (src_reg) {
-                for (TimeFrameIndex const dst_t: dst_affected_times) {
-                    auto const [dst_start, dst_end] = target_base._storage.getTimeRange(dst_t);
-                    for (size_t idx = dst_start; idx < dst_end; ++idx) {
-                        EntityId const eid = target_base._storage.getEntityId(idx);
-                        if (eid != EntityId(0) && moved_set.contains(eid)) {
-                            src_reg->rebindOwnerAndIndex(
-                                    eid,
-                                    std::string_view{},
-                                    dst_t,
-                                    static_cast<int>(idx - dst_start));
-                        }
-                    }
-                }
-            }
-
-            // 2. Compact surviving same-frame sibling ordinals in source
-            if (src_reg) {
-                for (TimeFrameIndex const src_t: src_affected_times) {
-                    _compactSameFrameOrdinals(src_t);
-                }
+                src_reg->rebindOwners(moved_ids, EntityId{0});
             }
         }
 
@@ -1223,15 +1172,7 @@ public:
         // Evict cross-time colliding EntityIds from target without tombstoning them,
         // because those exact EntityIds survive in target via _appendPreservedEntries below.
         LockedEntityRegistry const dst_reg = acquireContainerRegistry(target_base._identity);
-        std::vector<TimeFrameIndex> cross_time_evicted_frames;
         if (!registered_source_entity_ids.empty()) {
-            if (dst_reg) {
-                for (EntityId const eid: registered_source_entity_ids) {
-                    if (auto const idx_opt = target_base._storage.findByEntityId(eid)) {
-                        cross_time_evicted_frames.push_back(target_base._storage.getTime(*idx_opt));
-                    }
-                }
-            }
             target_base._invalidateStorageCache();
             target_base._storage.removeByEntityIds(registered_source_entity_ids);
             target_base._updateStorageCache();
@@ -1264,15 +1205,6 @@ public:
 
         std::size_t const merged_count = all_entries.size();
         target_base._appendPreservedEntries(std::move(all_entries), notify);
-
-        if (dst_reg && !cross_time_evicted_frames.empty()) {
-            std::ranges::sort(cross_time_evicted_frames);
-            auto const u = std::ranges::unique(cross_time_evicted_frames).begin();
-            cross_time_evicted_frames.erase(u, cross_time_evicted_frames.end());
-            for (TimeFrameIndex const t: cross_time_evicted_frames) {
-                target_base._compactSameFrameOrdinals(t);
-            }
-        }
         return merged_count;
     }
 
@@ -1430,13 +1362,8 @@ public:
             return false;
         }
         LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
-        std::optional<TimeFrameIndex> affected_time;
-        if (reg) {
-            if (auto const idx_opt = _storage.findByEntityId(entity_id)) {
-                affected_time = _storage.getTime(*idx_opt);
-            } else {
-                return false;
-            }
+        if (reg && !_storage.findByEntityId(entity_id).has_value()) {
+            return false;
         }
         _invalidateStorageCache();
         bool const removed = _storage.removeByEntityId(entity_id);
@@ -1445,9 +1372,6 @@ public:
             _identity.bumpVersion();
             if (reg) {
                 reg->markDeleted(entity_id);
-                if (affected_time.has_value()) {
-                    _compactSameFrameOrdinals(*affected_time);
-                }
             }
             if (notify == NotifyObservers::Yes) {
                 notifyObservers();
@@ -1475,17 +1399,11 @@ public:
         }
         LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
         std::vector<EntityId> removed_ids;
-        std::vector<TimeFrameIndex> affected_times;
         if (reg) {
             removed_ids.reserve(std::min(entity_ids.size(), _storage.size()));
-            affected_times.reserve(std::min(entity_ids.size(), _storage.size()));
             for (EntityId const eid: entity_ids) {
-                if (eid == EntityId(0)) {
-                    continue;
-                }
-                if (auto const idx_opt = _storage.findByEntityId(eid)) {
+                if (eid != EntityId(0) && _storage.findByEntityId(eid).has_value()) {
                     removed_ids.push_back(eid);
-                    affected_times.push_back(_storage.getTime(*idx_opt));
                 }
             }
             if (removed_ids.empty()) {
@@ -1499,12 +1417,6 @@ public:
             _identity.bumpVersion();
             if (reg) {
                 reg->markDeletedBatch(removed_ids, NotifyObservers::No);
-                std::ranges::sort(affected_times);
-                auto const u = std::ranges::unique(affected_times).begin();
-                affected_times.erase(u, affected_times.end());
-                for (TimeFrameIndex const t: affected_times) {
-                    _compactSameFrameOrdinals(t);
-                }
             }
             if (notify == NotifyObservers::Yes) {
                 notifyObservers();
@@ -1572,9 +1484,7 @@ public:
         }
         EntityId entity_id = EntityId(0);
         if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
-            auto const [start, end] = _storage.getTimeRange(time);
-            int const local_index = static_cast<int>(end - start);
-            entity_id = reg->ensureId(_identity.container_id, getEntityKind(), time, local_index);
+            entity_id = reg->mintElementId(_identity.container_id, getEntityKind());
         }
 
         _invalidateStorageCache();
@@ -1621,9 +1531,7 @@ public:
         }
         EntityId entity_id = EntityId(0);
         if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
-            auto const [start, end] = _storage.getTimeRange(time);
-            int const local_index = static_cast<int>(end - start);
-            entity_id = reg->ensureId(_identity.container_id, getEntityKind(), time, local_index);
+            entity_id = reg->mintElementId(_identity.container_id, getEntityKind());
         }
 
         _invalidateStorageCache();
@@ -1671,9 +1579,7 @@ public:
         }
         EntityId entity_id = EntityId(0);
         if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
-            auto const [start, end] = _storage.getTimeRange(time);
-            int const local_index = static_cast<int>(end - start);
-            entity_id = reg->ensureId(_identity.container_id, getEntityKind(), time, local_index);
+            entity_id = reg->mintElementId(_identity.container_id, getEntityKind());
         }
 
         _invalidateStorageCache();
@@ -1708,16 +1614,13 @@ public:
         std::vector<EntityId> large_ids;
         std::span<EntityId> batch_ids;
         if (reg) {
-            auto const [start, end] = _storage.getTimeRange(time);
-            int const start_local_index = static_cast<int>(end - start);
             if (data_to_add.size() <= small_ids.size()) {
                 batch_ids = std::span<EntityId>{small_ids.data(), data_to_add.size()};
             } else {
                 large_ids.resize(data_to_add.size(), EntityId(0));
                 batch_ids = std::span<EntityId>{large_ids};
             }
-            reg->ensureIdsAtTime(
-                    _identity.container_id, getEntityKind(), time, start_local_index, batch_ids);
+            reg->mintElementIds(_identity.container_id, getEntityKind(), batch_ids);
         }
 
         _invalidateStorageCache();
@@ -1756,16 +1659,13 @@ public:
         std::vector<EntityId> large_ids;
         std::span<EntityId> batch_ids;
         if (reg) {
-            auto const [start, end] = _storage.getTimeRange(time);
-            int const start_local_index = static_cast<int>(end - start);
             if (data_to_add.size() <= small_ids.size()) {
                 batch_ids = std::span<EntityId>{small_ids.data(), data_to_add.size()};
             } else {
                 large_ids.resize(data_to_add.size(), EntityId(0));
                 batch_ids = std::span<EntityId>{large_ids};
             }
-            reg->ensureIdsAtTime(
-                    _identity.container_id, getEntityKind(), time, start_local_index, batch_ids);
+            reg->mintElementIds(_identity.container_id, getEntityKind(), batch_ids);
         }
 
         _invalidateStorageCache();
@@ -2191,25 +2091,6 @@ protected:
         _invalidateStorageCache();
         _storage = std::move(materialized->_storage);
         _updateStorageCache();
-    }
-
-    /**
-     * @brief Rebind surviving elements at @p time to their contiguous 0-based `local_index`es
-     *        under `_identity.container_id`.
-     */
-    void _compactSameFrameOrdinals(TimeFrameIndex time) {
-        LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
-        if (!reg) {
-            return;
-        }
-        auto const [start, end] = _storage.getTimeRange(time);
-        for (size_t idx = start; idx < end; ++idx) {
-            EntityId const sib_id = _storage.getEntityId(idx);
-            if (sib_id != EntityId(0)) {
-                int const local_idx = static_cast<int>(idx - start);
-                reg->rebindOwnerAndIndex(sib_id, _identity.container_id, time, local_idx);
-            }
-        }
     }
 
     /**

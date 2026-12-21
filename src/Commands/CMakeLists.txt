@@ -11,6 +11,8 @@ set(COMMAND_SOURCES
     Core/CommandDescriptor.hpp
     Core/CommandInfo.hpp
     Core/ICommand.hpp
+    Core/ICommandObserver.hpp
+    Core/ICommandObserver.cpp
     Core/CommandFactory.hpp
     Core/CommandFactory.cpp
     Core/CommandRegistry.hpp
@@ -84,7 +86,12 @@ target_include_directories(Commands PUBLIC
 target_link_libraries(Commands PRIVATE DataManager)
 target_link_libraries(Commands PRIVATE WhiskerToolbox::TimeController)
 target_link_libraries(Commands PRIVATE DataManagerIO)
-target_link_libraries(Commands PUBLIC reflectcpp::reflectcpp)
+target_link_libraries(Commands PUBLIC
+    reflectcpp::reflectcpp
+    WhiskerToolbox::ParameterSchema
+    WhiskerToolbox::Entity
+    DataTypeEnum
+)
 
 target_link_libraries(Commands PRIVATE WhiskerToolbox::AnalogTimeSeries)
 target_link_libraries(Commands PRIVATE WhiskerToolbox::DigitalTimeSeries)

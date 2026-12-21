@@ -5,6 +5,7 @@
 
 #include "LabelAssembler.hpp"
 
+#include "DataManager/IPayloadProvider.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
@@ -25,11 +26,6 @@ namespace MLCore {
 
 namespace {
 
-/**
- * @brief Build class names from group descriptors
- *
- * Falls back to "Class_<group_id>" if a group doesn't exist.
- */
 std::vector<std::string> buildClassNames(
         EntityGroupManager const & groups,
         std::vector<GroupId> const & class_groups) {
@@ -42,69 +38,74 @@ std::vector<std::string> buildClassNames(
     return names;
 }
 
-/**
- * @brief Build a mapping from time_value (int64_t) → class label (size_t)
- *
- * Iterates all entities in each class group, looks up their descriptors,
- * and maps time_value → label index. Only entities matching the given
- * data_key are included. An optional kind filter can further restrict matches.
- *
- * If an entity's time_value appears in multiple groups, the first group wins
- * (lower class index takes priority via try_emplace).
- *
- * @param groups Entity group manager
- * @param registry Entity registry for descriptor lookup
- * @param class_groups Ordered vector of group IDs (index = class label)
- * @param match_key Logical owner key to match (zero-allocation interned `DataKeyId` comparison)
- * @param require_kind If set, only entities of this kind are included
- * @return Map from time_value → class label
- */
-std::unordered_map<std::int64_t, std::size_t> buildTimeLabelMap(
+std::unordered_map<std::int64_t, std::size_t> buildTimeEntityLabelMap(
         EntityGroupManager const & groups,
         EntityRegistry const & registry,
         std::vector<GroupId> const & class_groups,
-        std::string const & match_key,
-        std::optional<EntityKind> require_kind) {
+        std::string const & time_key) {
     std::unordered_map<std::int64_t, std::size_t> time_to_label;
-    EntityId const match_container_id =
-            (require_kind == EntityKind::TimeEntity)
-                    ? registry.findTimeFrameByKey(match_key)
-                    : registry.findContainerByKey(match_key);
-    std::optional<DataKeyId> const match_key_id = registry.findInternedKeyId(match_key);
-    if (!match_container_id.isValid() && !match_key_id.has_value()) {
+    EntityId const match_clock_id = registry.findTimeFrameByKey(time_key);
+    std::optional<DataKeyId> const match_key_id = registry.findInternedKeyId(time_key);
+    if (!match_clock_id.isValid() && !match_key_id.has_value()) {
         return time_to_label;
     }
 
     for (std::size_t label = 0; label < class_groups.size(); ++label) {
         auto entity_ids = groups.getEntitiesInGroup(class_groups[label]);
-        for (auto eid: entity_ids) {
-            auto const loc = registry.findLiveStorageLocation(eid);
-            if (!loc.has_value()) continue;
-            if (require_kind.has_value()) {
-                if (loc->kind != *require_kind) continue;
-            } else if (!isDiscreteElementEntityKind(loc->kind)) {
+        for (EntityId const eid: entity_ids) {
+            auto const loc = registry.findLiveTimeEntity(eid);
+            if (!loc.has_value()) {
                 continue;
             }
-
-            if (match_container_id.isValid() && loc->owner_container_id.isValid()) {
-                if (loc->owner_container_id != match_container_id) continue;
-            } else if (!match_key_id.has_value() || loc->owner_key_id != *match_key_id) {
+            if (match_clock_id.isValid() && loc->clock_entity_id.isValid()) {
+                if (loc->clock_entity_id != match_clock_id) {
+                    continue;
+                }
+            } else if (!match_key_id.has_value() || loc->clock_key_id != *match_key_id) {
                 continue;
             }
 
             // First assignment wins — lower class index has priority
-            time_to_label.try_emplace(loc->storage_frame_index.getValue(), label);
+            time_to_label.try_emplace(loc->frame_index.getValue(), label);
         }
     }
 
     return time_to_label;
 }
 
-/**
- * @brief Produce labels from a prebuilt time→label map
- *
- * Assigns label num_classes (sentinel) to rows not found in the map.
- */
+std::unordered_map<std::int64_t, std::size_t> buildDataEntityTimeLabelMap(
+        EntityGroupManager const & groups,
+        IPayloadProvider const & provider,
+        std::vector<GroupId> const & class_groups,
+        std::string const & data_key) {
+    std::unordered_map<std::int64_t, std::size_t> time_to_label;
+    if (data_key.empty()) {
+        return time_to_label;
+    }
+    EntityRegistry const * registry = provider.entityRegistry();
+    if (registry == nullptr) {
+        return time_to_label;
+    }
+    EntityId const container_id = registry->findContainerByKey(data_key);
+    if (!container_id.isValid()) {
+        return time_to_label;
+    }
+
+    std::vector<std::optional<TimeFrameIndex>> resolved_frames;
+    for (std::size_t label = 0; label < class_groups.size(); ++label) {
+        auto const entity_ids = groups.getEntitiesInGroup(class_groups[label]);
+        resolved_frames.resize(entity_ids.size());
+        provider.resolveContainerElementFrameIndices(container_id, entity_ids, resolved_frames);
+        for (auto const & frame_opt: resolved_frames) {
+            if (frame_opt.has_value()) {
+                time_to_label.try_emplace(frame_opt->getValue(), label);
+            }
+        }
+    }
+
+    return time_to_label;
+}
+
 AssembledLabels labelsFromTimeLabelMap(
         std::unordered_map<std::int64_t, std::size_t> const & time_to_label,
         std::vector<std::string> class_names,
@@ -179,10 +180,8 @@ AssembledLabels assembleLabelsFromTimeEntityGroups(
 
     auto class_names = buildClassNames(groups, config.class_groups);
 
-    auto time_to_label = buildTimeLabelMap(
-            groups, registry, config.class_groups,
-            config.time_key,
-            EntityKind::TimeEntity);
+    auto time_to_label = buildTimeEntityLabelMap(
+            groups, registry, config.class_groups, config.time_key);
 
     return labelsFromTimeLabelMap(
             time_to_label, std::move(class_names),
@@ -195,7 +194,7 @@ AssembledLabels assembleLabelsFromTimeEntityGroups(
 
 AssembledLabels assembleLabelsFromDataEntityGroups(
         EntityGroupManager const & groups,
-        EntityRegistry const & registry,
+        IPayloadProvider const & provider,
         std::span<TimeFrameIndex const> row_times,
         LabelFromDataEntityGroups const & config) {
     if (row_times.empty()) {
@@ -209,11 +208,8 @@ AssembledLabels assembleLabelsFromDataEntityGroups(
 
     auto class_names = buildClassNames(groups, config.class_groups);
 
-    // For data entity groups, match on data_key across discrete element kinds
-    auto time_to_label = buildTimeLabelMap(
-            groups, registry, config.class_groups,
-            config.data_key,
-            std::nullopt);
+    auto time_to_label = buildDataEntityTimeLabelMap(
+            groups, provider, config.class_groups, config.data_key);
 
     return labelsFromTimeLabelMap(
             time_to_label, std::move(class_names),
@@ -296,7 +292,6 @@ AssembledLabels assembleLabelsFromEvents(
     result.unlabeled_count = 0;// binary mode: every row gets a label
 
     for (std::size_t i = 0; i < row_times.size(); ++i) {
-        // viewInRange handles time frame conversion internally
         auto range = events.viewInRange(row_times[i], row_times[i], source_time_frame);
         result.labels(i) = std::ranges::distance(range) > 0 ? 1 : 0;
     }

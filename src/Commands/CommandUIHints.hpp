@@ -51,6 +51,32 @@ inline void annotateAddIntervalSchema(ParameterSchema & schema) {
             "Create the DigitalIntervalSeries if it does not exist";
 }
 
+inline void annotateSetEventAtTimeSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "data_key").tooltip =
+            "Data key of the disjoint DigitalIntervalSeries to update";
+    requireField(schema, "time").tooltip =
+            "Frame index at which to set or clear interval membership";
+    requireField(schema, "event").tooltip =
+            "True to mark frame as covered; false to split or clear interval coverage at time";
+}
+
+inline void annotateFlipEventAtTimeSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "data_key").tooltip =
+            "Data key of the disjoint DigitalIntervalSeries to toggle";
+    requireField(schema, "time").tooltip = "Frame index at which to toggle interval membership";
+}
+
+inline void annotateAdvanceFrameSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "delta").tooltip =
+            "Signed frame offset added to the current visualization TimePosition";
+}
+
 inline void annotateForEachKeySchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
@@ -69,7 +95,10 @@ inline void annotateSaveDataSchema(ParameterSchema & schema) {
     requireField(schema, "data_key").tooltip = "Key of the data object in DataManager to save";
     requireField(schema, "format").tooltip =
             "Output format (e.g. \"csv\", \"capnproto\", \"opencv\")";
-    requireField(schema, "path").tooltip = "Output file or directory path";
+
+    auto & path = requireField(schema, "path");
+    path.tooltip = "Output file or directory path";
+    path.path_field_kind = PathFieldKind::SaveFilePath;
 
     auto & format_options = requireField(schema, "format_options");
     format_options.tooltip = "Format-specific options passed to the saver (optional)";
@@ -90,8 +119,11 @@ inline void annotateUpsampleTimeFrameSchema(ParameterSchema & schema) {
     requireField(schema, "source_time_key").tooltip = "Existing TimeFrame key to upsample";
     requireField(schema, "output_time_key").tooltip =
             "New TimeFrame key to register with upsampled clock values";
-    requireField(schema, "upsampling_factor").tooltip =
+
+    auto & factor = requireField(schema, "upsampling_factor");
+    factor.tooltip =
             "Integer upsampling factor (must be > 0; 4 produces 4 subdivisions per source interval)";
+    factor.min_value = 1.0;
 
     auto & overwrite = requireField(schema, "overwrite");
     overwrite.tooltip = "Replace an existing output TimeFrame key if it already exists";
@@ -101,18 +133,25 @@ inline void annotateUpsampleTimeFrameSchema(ParameterSchema & schema) {
 inline void annotateLoadDataSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "data_key").tooltip = "Key (or prefix for batch loads) to store the loaded data under in DataManager";
+    requireField(schema, "data_key").tooltip =
+            "Key (or prefix for batch loads) to store the loaded data under in DataManager";
     requireField(schema, "data_type").tooltip =
             "Data type to load (e.g. \"PointData\", \"LineData\", \"MaskData\", \"TimeFrame\")";
-    requireField(schema, "filepath").tooltip = "Path to the input file or directory to load";
-    requireField(schema, "format").tooltip = "Input format (e.g. \"csv\", \"binary\", \"filename\")";
+
+    auto & filepath = requireField(schema, "filepath");
+    filepath.tooltip = "Path to the input file or directory to load";
+    filepath.path_field_kind = PathFieldKind::FilePath;
+
+    requireField(schema, "format").tooltip =
+            "Input format (e.g. \"csv\", \"binary\", \"filename\")";
 
     auto & format_options = requireField(schema, "format_options");
     format_options.tooltip = "Format-specific loader options (optional)";
     format_options.is_advanced = true;
 
     auto & time_key = requireField(schema, "time_key");
-    time_key.tooltip = "Target TimeFrame key in DataManager (defaults to \"time\"; unused for TimeFrame)";
+    time_key.tooltip =
+            "Target TimeFrame key in DataManager (defaults to \"time\"; unused for TimeFrame)";
     time_key.is_advanced = true;
 
     auto & overwrite = requireField(schema, "overwrite");
@@ -123,16 +162,25 @@ inline void annotateLoadDataSchema(ParameterSchema & schema) {
 inline void annotateChangeImageSizeSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "data_key").tooltip = "Key of the PointData, LineData, or MaskData object";
-    requireField(schema, "width").tooltip = "Target image width in pixels (> 0)";
-    requireField(schema, "height").tooltip = "Target image height in pixels (> 0)";
+    requireField(schema, "data_key").tooltip =
+            "Key of the PointData, LineData, or MaskData object";
+
+    auto & width = requireField(schema, "width");
+    width.tooltip = "Target image width in pixels (> 0)";
+    width.min_value = 1.0;
+
+    auto & height = requireField(schema, "height");
+    height.tooltip = "Target image height in pixels (> 0)";
+    height.min_value = 1.0;
 
     auto & orig_w = requireField(schema, "original_width");
     orig_w.tooltip = "Optional source image width set prior to rescaling";
+    orig_w.min_value = 1.0;
     orig_w.is_advanced = true;
 
     auto & orig_h = requireField(schema, "original_height");
     orig_h.tooltip = "Optional source image height set prior to rescaling";
+    orig_h.min_value = 1.0;
     orig_h.is_advanced = true;
 }
 
@@ -159,8 +207,7 @@ inline void annotateSetTimeFrameSchema(ParameterSchema & schema) {
 
     requireField(schema, "data_key").tooltip =
             "DataManager key of the container whose TimeFrame clock should be rebound";
-    requireField(schema, "time_key").tooltip =
-            "Target TimeFrame clock key in DataManager";
+    requireField(schema, "time_key").tooltip = "Target TimeFrame clock key in DataManager";
 }
 
 inline void annotateDeleteDataSchema(ParameterSchema & schema) {
@@ -177,12 +224,9 @@ inline void annotateMoveByEntityIdsSchema(ParameterSchema & schema) {
             "Data key of the source discrete container to move entities from";
     requireField(schema, "destination_key").tooltip =
             "Data key of the destination discrete container to move entities to";
-
-    auto & entity_ids = requireField(schema, "entity_ids");
-    entity_ids.tooltip = "Optional explicit list of EntityIds to move";
-
-    auto & group_id = requireField(schema, "group_id");
-    group_id.tooltip = "Optional EntityGroupManager GroupId whose members should be moved";
+    requireField(schema, "entity_ids").tooltip = "Optional explicit list of EntityIds to move";
+    requireField(schema, "group_id").tooltip =
+            "Optional EntityGroupManager GroupId whose members should be moved";
 
     auto & convert_clock = requireField(schema, "convert_clock");
     convert_clock.tooltip =
@@ -195,12 +239,9 @@ inline void annotateDeleteByEntityIdsSchema(ParameterSchema & schema) {
 
     requireField(schema, "data_key").tooltip =
             "Data key of the discrete container to delete entities from";
-
-    auto & entity_ids = requireField(schema, "entity_ids");
-    entity_ids.tooltip = "Optional explicit list of EntityIds to delete";
-
-    auto & group_id = requireField(schema, "group_id");
-    group_id.tooltip = "Optional EntityGroupManager GroupId whose members should be deleted";
+    requireField(schema, "entity_ids").tooltip = "Optional explicit list of EntityIds to delete";
+    requireField(schema, "group_id").tooltip =
+            "Optional EntityGroupManager GroupId whose members should be deleted";
 }
 
 }// namespace commands

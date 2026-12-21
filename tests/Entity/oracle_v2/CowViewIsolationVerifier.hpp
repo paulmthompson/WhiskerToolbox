@@ -2,7 +2,7 @@
  * @file CowViewIsolationVerifier.hpp
  * @brief Rolling Copy-on-Write view isolation verifier (Law A3) and multi-clock TimeEntity tracker
  *
- * Implements Phase S2 Step S2.2 of the ShadowOracle v2 roadmap:
+ * Copy-on-Write view isolation and multi-clock TimeEntity verification primitives:
  * - FrozenCowViewPool (Law A3): maintains a bounded rolling ring buffer of live Copy-on-Write
  *   views (`DigitalEventSeries::createView` / `createFullView`, `DigitalIntervalSeries::createView`
  *   / `createFullView`, `AnalogTimeSeries::createView`, `TensorColumnAnalogStorage` column slices,

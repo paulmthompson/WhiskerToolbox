@@ -21,6 +21,10 @@ namespace {
 
 template<typename SpatialData>
 CommandResult applyImageSizeChange(SpatialData & data, ChangeImageSizeParams const & params) {
+    if (!data.isStorageContiguous() || data.isLazy()) {
+        return CommandResult::error(
+                "ChangeImageSize cannot mutate view or lazy spatial container '" + params.data_key + "'");
+    }
     if (params.original_width.has_value() && params.original_height.has_value()) {
         data.setImageSize(ImageSize{.width = *params.original_width, .height = *params.original_height});
     }
@@ -46,6 +50,9 @@ std::string ChangeImageSize::commandName() const { return "ChangeImageSize"; }
 std::string ChangeImageSize::toJson() const { return rfl::json::write(_params); }
 
 CommandResult ChangeImageSize::execute(CommandContext const & ctx) {
+    if (!ctx.data_manager) {
+        return CommandResult::error("ChangeImageSize requires CommandContext::data_manager");
+    }
     if (_params.width <= 0 || _params.height <= 0) {
         return CommandResult::error(
                 "ChangeImageSize requires positive target width and height (got " +

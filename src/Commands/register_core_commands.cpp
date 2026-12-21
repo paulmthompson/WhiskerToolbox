@@ -44,7 +44,8 @@ void register_core_commands() {
              .description = "Move entities in a time range from one data object to another of the same type",
              .category = "data_mutation",
              .supports_undo = true,
-             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"}},
+             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"},
+             .parameter_schema = {}},
             annotateMoveByTimeRangeSchema);
 
     registerTypedCommand<CopyByTimeRange, CopyByTimeRangeParams>(
@@ -54,7 +55,8 @@ void register_core_commands() {
              .description = "Copy entities in a time range from one data object to another",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"}},
+             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"},
+             .parameter_schema = {}},
             annotateCopyByTimeRangeSchema);
 
     registerTypedCommand<AddInterval, AddIntervalParams>(
@@ -64,7 +66,8 @@ void register_core_commands() {
              .description = "Append an interval to a DigitalIntervalSeries, creating it if needed",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"DigitalIntervalSeries"}},
+             .supported_data_types = {"DigitalIntervalSeries"},
+             .parameter_schema = {}},
             annotateAddIntervalSchema);
 
     registerTypedCommand<AdvanceFrame, AdvanceFrameParams>(
@@ -74,7 +77,9 @@ void register_core_commands() {
              .description = "Shift the current visualization frame by a signed delta",
              .category = "navigation",
              .supports_undo = false,
-             .supported_data_types = {}});
+             .supported_data_types = {},
+             .parameter_schema = {}},
+            annotateAdvanceFrameSchema);
 
     registerTypedCommand<SetEventAtTime, SetEventAtTimeParams>(
             reg,
@@ -83,7 +88,9 @@ void register_core_commands() {
              .description = "Set or clear DigitalIntervalSeries membership at a single time index",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"DigitalIntervalSeries"}});
+             .supported_data_types = {"DigitalIntervalSeries"},
+             .parameter_schema = {}},
+            annotateSetEventAtTimeSchema);
 
     registerTypedCommand<ClearLineDataAtTime, ClearLineDataAtTimeParams>(
             reg,
@@ -92,7 +99,8 @@ void register_core_commands() {
              .description = "Remove all LineData entries at a single time index",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"LineData"}},
+             .supported_data_types = {"LineData"},
+             .parameter_schema = {}},
             annotateClearLineDataAtTimeSchema);
 
     registerTypedCommand<FlipEventAtTime, FlipEventAtTimeParams>(
@@ -102,7 +110,9 @@ void register_core_commands() {
              .description = "Toggle DigitalIntervalSeries membership at a single time index",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"DigitalIntervalSeries"}});
+             .supported_data_types = {"DigitalIntervalSeries"},
+             .parameter_schema = {}},
+            annotateFlipEventAtTimeSchema);
 
     registerTypedCommand<ForEachKey, ForEachKeyParams>(
             reg,
@@ -111,7 +121,8 @@ void register_core_commands() {
              .description = "Iterate a list of values, binding each to a template variable and executing sub-commands",
              .category = "meta",
              .supports_undo = false,
-             .supported_data_types = {}},
+             .supported_data_types = {},
+             .parameter_schema = {}},
             annotateForEachKeySchema);
 
     registerTypedCommand<SaveData, SaveDataParams>(
@@ -121,7 +132,8 @@ void register_core_commands() {
              .description = "Save a data object from DataManager to disk via the LoaderRegistry",
              .category = "persistence",
              .supports_undo = false,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData"},
+             .parameter_schema = {}},
             annotateSaveDataSchema);
 
     registerTypedCommand<LoadData, LoadDataParams>(
@@ -131,7 +143,8 @@ void register_core_commands() {
              .description = "Load data from disk into DataManager via the LoaderRegistry",
              .category = "persistence",
              .supports_undo = true,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "TimeFrame"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "TimeFrame"},
+             .parameter_schema = {}},
             annotateLoadDataSchema);
 
     registerTypedCommand<ChangeImageSize, ChangeImageSizeParams>(
@@ -141,7 +154,8 @@ void register_core_commands() {
              .description = "Set or rescale the ImageSize coordinate space of a spatial data object",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"PointData", "LineData", "MaskData"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData"},
+             .parameter_schema = {}},
             annotateChangeImageSizeSchema);
 
     registerTypedCommand<UpsampleTimeFrame, UpsampleTimeFrameParams>(
@@ -151,7 +165,8 @@ void register_core_commands() {
              .description = "Create an upsampled TimeFrame by linearly interpolating source clock values",
              .category = "timeframe",
              .supports_undo = false,
-             .supported_data_types = {}},
+             .supported_data_types = {},
+             .parameter_schema = {}},
             annotateUpsampleTimeFrameSchema);
 
     registerTypedCommand<RenameData, RenameDataParams>(
@@ -161,7 +176,8 @@ void register_core_commands() {
              .description = "Rename a hosted container alias in O(1) while preserving ContainerEntity and element EntityIds",
              .category = "identity",
              .supports_undo = true,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "MediaData"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "MediaData"},
+             .parameter_schema = {}},
             annotateRenameDataSchema);
 
     registerTypedCommand<RenameTimeFrame, RenameTimeFrameParams>(
@@ -171,7 +187,8 @@ void register_core_commands() {
              .description = "Rename a hosted TimeFrame clock alias in O(1) while preserving TimeFrameEntity and TimeEntity ownership",
              .category = "identity",
              .supports_undo = true,
-             .supported_data_types = {"TimeFrame"}},
+             .supported_data_types = {"TimeFrame"},
+             .parameter_schema = {}},
             annotateRenameTimeFrameSchema);
 
     registerTypedCommand<SetTimeFrame, SetTimeFrameParams>(
@@ -181,7 +198,8 @@ void register_core_commands() {
              .description = "Rebind a hosted container to a target TimeFrame clock, bumping its container version",
              .category = "identity",
              .supports_undo = true,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "MediaData"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "MediaData"},
+             .parameter_schema = {}},
             annotateSetTimeFrameSchema);
 
     registerTypedCommand<DeleteData, DeleteDataParams>(
@@ -191,7 +209,8 @@ void register_core_commands() {
              .description = "Delete a hosted container and tombstone its owned entities with full undo restoration",
              .category = "identity",
              .supports_undo = true,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "MediaData"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "MediaData"},
+             .parameter_schema = {}},
             annotateDeleteDataSchema);
 
     registerTypedCommand<MoveByEntityIds, MoveByEntityIdsParams>(
@@ -201,7 +220,8 @@ void register_core_commands() {
              .description = "Move discrete entities by explicit EntityIds and/or GroupId between same-type containers",
              .category = "data_mutation",
              .supports_undo = true,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "DigitalEventSeries"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData", "DigitalEventSeries"},
+             .parameter_schema = {}},
             annotateMoveByEntityIdsSchema);
 
     registerTypedCommand<DeleteByEntityIds, DeleteByEntityIdsParams>(
@@ -211,7 +231,8 @@ void register_core_commands() {
              .description = "Delete discrete entities by explicit EntityIds and/or GroupId with undo restoration",
              .category = "data_mutation",
              .supports_undo = true,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "DigitalEventSeries", "DigitalIntervalSeries"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData", "DigitalEventSeries", "DigitalIntervalSeries"},
+             .parameter_schema = {}},
             annotateDeleteByEntityIdsSchema);
 }
 
