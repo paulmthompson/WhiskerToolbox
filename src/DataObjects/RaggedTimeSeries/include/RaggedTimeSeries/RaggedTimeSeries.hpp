@@ -902,13 +902,35 @@ public:
     std::size_t copyByEntityIds(DerivedTarget & target,
                                 std::unordered_set<EntityId> const & entity_ids,
                                 NotifyObservers notify) {
+        RaggedTimeSeries<TData> & target_base = target;
+        if (!target_base.isStorageContiguous() || target_base.isLazy()) {
+            throw std::runtime_error("Cannot copy entries into view or lazy storage");
+        }
+        if (entity_ids.empty()) {
+            return 0;
+        }
+
         std::size_t count = 0;
-        // Iterate through storage in order to preserve ordering
-        for (size_t i = 0; i < _storage.size(); ++i) {
-            EntityId const eid = _storage.getEntityId(i);
-            if (entity_ids.contains(eid)) {
-                target.addAtTime(_storage.getTime(i), _storage.getData(i), NotifyObservers::No);
+        if (&target_base == this) {
+            std::vector<std::pair<TimeFrameIndex, TData>> staged;
+            for (size_t i = 0; i < _storage.size(); ++i) {
+                EntityId const eid = _storage.getEntityId(i);
+                if (entity_ids.contains(eid)) {
+                    staged.emplace_back(_storage.getTime(i), _storage.getData(i));
+                }
+            }
+            for (auto & [time, payload]: staged) {
+                target.addAtTime(time, std::move(payload), NotifyObservers::No);
                 ++count;
+            }
+        } else {
+            // Iterate through storage in order to preserve ordering
+            for (size_t i = 0; i < _storage.size(); ++i) {
+                EntityId const eid = _storage.getEntityId(i);
+                if (entity_ids.contains(eid)) {
+                    target.addAtTime(_storage.getTime(i), _storage.getData(i), NotifyObservers::No);
+                    ++count;
+                }
             }
         }
         if (notify == NotifyObservers::Yes && count > 0) {

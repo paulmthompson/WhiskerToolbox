@@ -32,11 +32,23 @@ CommandResult FlipEventAtTime::execute(CommandContext const & ctx) {
     if (!ctx.data_manager) {
         return CommandResult::error("FlipEventAtTime requires CommandContext::data_manager");
     }
+    if (_params.data_key.empty()) {
+        return CommandResult::error("FlipEventAtTime requires a non-empty data_key");
+    }
 
     auto series = ctx.data_manager->getData<DigitalIntervalSeries>(_params.data_key);
     if (!series) {
         return CommandResult::error(
                 "FlipEventAtTime: no DigitalIntervalSeries at key '" + _params.data_key + "'");
+    }
+    if (series->isView() || series->isLazy()) {
+        return CommandResult::error(
+                "FlipEventAtTime: cannot mutate view or lazy DigitalIntervalSeries '" +
+                _params.data_key + "'");
+    }
+    if (series->layout() != IntervalLayout::Disjoint) {
+        return CommandResult::error(
+                "FlipEventAtTime requires IntervalLayout::Disjoint on '" + _params.data_key + "'");
     }
 
     TimeFrame unused_source_tf{};

@@ -37,6 +37,8 @@ void register_core_commands() {
         return;
     }
 
+    using Neuralyzer::Entity::IdentityContract;
+
     registerTypedCommand<MoveByTimeRange, MoveByTimeRangeParams>(
             reg,
             "MoveByTimeRange",
@@ -44,7 +46,13 @@ void register_core_commands() {
              .description = "Move entities in a time range from one data object to another of the same type",
              .category = "data_mutation",
              .supports_undo = true,
-             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"}},
+             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"},
+             .contract_spec = CommandContractSpec{
+                     .contract = IdentityContract::PartitionTransfer,
+                     .undo_contract = IdentityContract::PartitionTransfer,
+                     .scope_kind = ContractScopeKind::TransferPair,
+                     .primary_key_field = "source_key",
+                     .secondary_key_field = "destination_key"}},
             annotateMoveByTimeRangeSchema);
 
     registerTypedCommand<CopyByTimeRange, CopyByTimeRangeParams>(
@@ -54,7 +62,12 @@ void register_core_commands() {
              .description = "Copy entities in a time range from one data object to another",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"}},
+             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"},
+             .contract_spec = CommandContractSpec{
+                     .contract = IdentityContract::PureMint,
+                     .scope_kind = ContractScopeKind::CopyPair,
+                     .primary_key_field = "destination_key",
+                     .secondary_key_field = "source_key"}},
             annotateCopyByTimeRangeSchema);
 
     registerTypedCommand<AddInterval, AddIntervalParams>(
@@ -64,7 +77,12 @@ void register_core_commands() {
              .description = "Append an interval to a DigitalIntervalSeries, creating it if needed",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"DigitalIntervalSeries"}},
+             .supported_data_types = {"DigitalIntervalSeries"},
+             .contract_spec = CommandContractSpec{
+                     .contract = IdentityContract::CoalesceOrBranch,
+                     .contract_if_primary_missing = IdentityContract::PureMint,
+                     .scope_kind = ContractScopeKind::SingleContainer,
+                     .primary_key_field = "interval_key"}},
             annotateAddIntervalSchema);
 
     registerTypedCommand<AdvanceFrame, AdvanceFrameParams>(
@@ -74,7 +92,11 @@ void register_core_commands() {
              .description = "Shift the current visualization frame by a signed delta",
              .category = "navigation",
              .supports_undo = false,
-             .supported_data_types = {}});
+             .supported_data_types = {},
+             .contract_spec = CommandContractSpec{
+                     .contract = IdentityContract::IdentityInvariant,
+                     .scope_kind = ContractScopeKind::ReadOnly}},
+            annotateAdvanceFrameSchema);
 
     registerTypedCommand<SetEventAtTime, SetEventAtTimeParams>(
             reg,
@@ -83,7 +105,12 @@ void register_core_commands() {
              .description = "Set or clear DigitalIntervalSeries membership at a single time index",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"DigitalIntervalSeries"}});
+             .supported_data_types = {"DigitalIntervalSeries"},
+             .contract_spec = CommandContractSpec{
+                     .contract = IdentityContract::CoalesceOrBranch,
+                     .scope_kind = ContractScopeKind::SingleContainer,
+                     .primary_key_field = "data_key"}},
+            annotateSetEventAtTimeSchema);
 
     registerTypedCommand<ClearLineDataAtTime, ClearLineDataAtTimeParams>(
             reg,
@@ -92,7 +119,12 @@ void register_core_commands() {
              .description = "Remove all LineData entries at a single time index",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"LineData"}},
+             .supported_data_types = {"LineData"},
+             .contract_spec = CommandContractSpec{
+                     .contract = IdentityContract::MonotonicTombstone,
+                     .scope_kind = ContractScopeKind::SingleContainer,
+                     .primary_key_field = "data_key",
+                     .allow_primary_container_removal = false}},
             annotateClearLineDataAtTimeSchema);
 
     registerTypedCommand<FlipEventAtTime, FlipEventAtTimeParams>(
@@ -102,7 +134,12 @@ void register_core_commands() {
              .description = "Toggle DigitalIntervalSeries membership at a single time index",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"DigitalIntervalSeries"}});
+             .supported_data_types = {"DigitalIntervalSeries"},
+             .contract_spec = CommandContractSpec{
+                     .contract = IdentityContract::CoalesceOrBranch,
+                     .scope_kind = ContractScopeKind::SingleContainer,
+                     .primary_key_field = "data_key"}},
+            annotateFlipEventAtTimeSchema);
 
     registerTypedCommand<ForEachKey, ForEachKeyParams>(
             reg,
@@ -141,7 +178,11 @@ void register_core_commands() {
              .description = "Set or rescale the ImageSize coordinate space of a spatial data object",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"PointData", "LineData", "MaskData"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData"},
+             .contract_spec = CommandContractSpec{
+                     .contract = IdentityContract::InPlaceValueMutation,
+                     .scope_kind = ContractScopeKind::SingleContainer,
+                     .primary_key_field = "data_key"}},
             annotateChangeImageSizeSchema);
 
     registerTypedCommand<UpsampleTimeFrame, UpsampleTimeFrameParams>(
@@ -151,10 +192,13 @@ void register_core_commands() {
              .description = "Create an upsampled TimeFrame by linearly interpolating source clock values",
              .category = "timeframe",
              .supports_undo = false,
-             .supported_data_types = {}},
+             .supported_data_types = {},
+             .contract_spec = CommandContractSpec{
+                     .contract = IdentityContract::PureMint,
+                     .contract_if_primary_exists = IdentityContract::InPlaceValueMutation,
+                     .scope_kind = ContractScopeKind::SingleClock,
+                     .primary_key_field = "output_time_key"}},
             annotateUpsampleTimeFrameSchema);
-
-    using Neuralyzer::Entity::IdentityContract;
 
     registerTypedCommand<RenameData, RenameDataParams>(
             reg,

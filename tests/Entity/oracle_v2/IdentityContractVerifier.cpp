@@ -611,6 +611,66 @@ void verifyBucket1InPlaceValueMutation(
         addViolation(report, "InPlaceValueMutation requires non-empty scope.primary_key");
         return;
     }
+
+    if (scope.target_is_clock) {
+        auto const it_clk_b = before.clocks_by_key.find(target_key);
+        auto const it_clk_a = after.clocks_by_key.find(target_key);
+        if (it_clk_b == before.clocks_by_key.end() || it_clk_a == after.clocks_by_key.end()) {
+            addViolation(
+                    report,
+                    "InPlaceValueMutation target TimeFrame clock '" + target_key +
+                            "' must exist in both S_before and S_after");
+            return;
+        }
+        auditBystanderContainersUnchanged(before, after, {}, {}, report);
+        for (auto const & [tk, clk_before]: before.clocks_by_key) {
+            if (tk == target_key) {
+                continue;
+            }
+            auto const it_other = after.clocks_by_key.find(tk);
+            if (it_other == after.clocks_by_key.end() || it_other->second != clk_before) {
+                std::ostringstream oss;
+                oss << "InPlaceValueMutation on clock '" << target_key
+                    << "' altered bystander clock '" << tk << "'";
+                addViolation(report, oss.str());
+            }
+        }
+        ClockIdentitySnapshot const & clk_before = it_clk_b->second;
+        ClockIdentitySnapshot const & clk_after = it_clk_a->second;
+        if (clk_after.clock_entity_id != clk_before.clock_entity_id) {
+            addViolation(
+                    report,
+                    "InPlaceValueMutation on clock '" + target_key +
+                            "' changed TimeFrameEntity ID");
+        }
+        if (clk_after.edit_version < clk_before.edit_version) {
+            addViolation(
+                    report,
+                    "InPlaceValueMutation on clock '" + target_key +
+                            "' regressed clock edit_version");
+        }
+        if (clk_after.registered_time_entities != clk_before.registered_time_entities) {
+            addViolation(
+                    report,
+                    "InPlaceValueMutation on clock '" + target_key +
+                            "' altered registered TimeEntities");
+        }
+        if (!diff.groups_unchanged) {
+            addViolation(
+                    report,
+                    "InPlaceValueMutation on clock '" + target_key +
+                            "' unexpectedly altered EntityGroupManager memberships");
+        }
+        if (!diff.registry_live_unchanged || !diff.registry_tombstoned_unchanged ||
+            after.max_allocated_entity_id != before.max_allocated_entity_id) {
+            addViolation(
+                    report,
+                    "InPlaceValueMutation on clock '" + target_key +
+                            "' minted or tombstoned EntityIds in EntityRegistry");
+        }
+        return;
+    }
+
     auto const it_b = before.containers_by_key.find(target_key);
     auto const it_a = after.containers_by_key.find(target_key);
     if (it_b == before.containers_by_key.end() || it_a == after.containers_by_key.end()) {
@@ -754,6 +814,26 @@ void verifyBucket2PureMint(
                 }
             }
             std::ranges::sort(prior_time_ids);
+        } else if (clk_after.clock_entity_id.isValid()) {
+            if (ledger_through_before.wasEverSeen(clk_after.clock_entity_id)) {
+                std::ostringstream oss;
+                oss << "PureMint on new clock '" << target_key
+                    << "' reused historical TimeFrameEntity " << clk_after.clock_entity_id.id;
+                addViolation(report, oss.str());
+            }
+            if (!after.registry_slots_by_id.empty()) {
+                RegistrySlotSnapshot const * clk_slot =
+                        after.findRegistrySlot(clk_after.clock_entity_id);
+                if (clk_slot == nullptr || !clk_slot->alive ||
+                    clk_slot->kind != EntityKind::TimeFrameEntity ||
+                    after.registryOwnerKey(clk_after.clock_entity_id) != target_key) {
+                    std::ostringstream oss;
+                    oss << "PureMint on new clock '" << target_key
+                        << "' registered invalid TimeFrameEntity slot "
+                        << clk_after.clock_entity_id.id;
+                    addViolation(report, oss.str());
+                }
+            }
         }
 
         for (ElementIdentityRecord const & rec: clk_after.registered_time_entities) {

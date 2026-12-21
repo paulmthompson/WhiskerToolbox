@@ -13,42 +13,138 @@ namespace commands {
 inline void annotateMoveByTimeRangeSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "source_key").tooltip =
-            "Data key of the source object to move entities from";
-    requireField(schema, "destination_key").tooltip =
-            "Data key of the destination object to move entities to";
-    requireField(schema, "start_frame").tooltip = "Start of the time range (inclusive)";
-    requireField(schema, "end_frame").tooltip = "End of the time range (inclusive)";
+    auto & source_key = requireField(schema, "source_key");
+    source_key.tooltip = "Data key of the source object to move entities from";
+    source_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+    source_key.allowed_data_types = {
+            DM_DataType::Points,
+            DM_DataType::Line,
+            DM_DataType::Mask,
+            DM_DataType::DigitalEvent};
+
+    auto & destination_key = requireField(schema, "destination_key");
+    destination_key.tooltip = "Data key of the destination object to move entities to";
+    destination_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+    destination_key.allowed_data_types = {
+            DM_DataType::Points,
+            DM_DataType::Line,
+            DM_DataType::Mask,
+            DM_DataType::DigitalEvent};
+    destination_key.related_field = "source_key";
+    destination_key.prefer_distinct_from_related = true;
+
+    auto & start_frame = requireField(schema, "start_frame");
+    start_frame.tooltip = "Start of the time range (inclusive)";
+    start_frame.semantic = SchemaFieldSemantic::FrameIndex;
+
+    auto & end_frame = requireField(schema, "end_frame");
+    end_frame.tooltip = "End of the time range (inclusive)";
+    end_frame.semantic = SchemaFieldSemantic::FrameIndex;
+    end_frame.related_field = "start_frame";
 }
 
 inline void annotateCopyByTimeRangeSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "source_key").tooltip =
-            "Data key of the source object to copy entities from";
-    requireField(schema, "destination_key").tooltip =
-            "Data key of the destination object to copy entities to";
-    requireField(schema, "start_frame").tooltip = "Start of the time range (inclusive)";
-    requireField(schema, "end_frame").tooltip = "End of the time range (inclusive)";
+    auto & source_key = requireField(schema, "source_key");
+    source_key.tooltip = "Data key of the source object to copy entities from";
+    source_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+    source_key.allowed_data_types = {
+            DM_DataType::Points,
+            DM_DataType::Line,
+            DM_DataType::Mask,
+            DM_DataType::DigitalEvent};
+
+    auto & destination_key = requireField(schema, "destination_key");
+    destination_key.tooltip = "Data key of the destination object to copy entities to";
+    destination_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+    destination_key.allowed_data_types = {
+            DM_DataType::Points,
+            DM_DataType::Line,
+            DM_DataType::Mask,
+            DM_DataType::DigitalEvent};
+    destination_key.related_field = "source_key";
+    destination_key.prefer_distinct_from_related = true;
+
+    auto & start_frame = requireField(schema, "start_frame");
+    start_frame.tooltip = "Start of the time range (inclusive)";
+    start_frame.semantic = SchemaFieldSemantic::FrameIndex;
+
+    auto & end_frame = requireField(schema, "end_frame");
+    end_frame.tooltip = "End of the time range (inclusive)";
+    end_frame.semantic = SchemaFieldSemantic::FrameIndex;
+    end_frame.related_field = "start_frame";
 }
 
 inline void annotateClearLineDataAtTimeSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "data_key").tooltip = "Data key of the LineData object to clear";
-    requireField(schema, "time").tooltip =
-            "Frame index to clear (supports ${current_frame} and ${mark_frame})";
+    auto & data_key = requireField(schema, "data_key");
+    data_key.tooltip = "Data key of the LineData object to clear";
+    data_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+    data_key.allowed_data_types = {DM_DataType::Line};
+
+    auto & time = requireField(schema, "time");
+    time.tooltip = "Frame index to clear (supports ${current_frame} and ${mark_frame})";
+    time.semantic = SchemaFieldSemantic::FrameIndex;
 }
 
 inline void annotateAddIntervalSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "interval_key").tooltip =
-            "Data key of the DigitalIntervalSeries to append to";
-    requireField(schema, "start_frame").tooltip = "Start frame of the interval (inclusive)";
-    requireField(schema, "end_frame").tooltip = "End frame of the interval (inclusive)";
+    auto & interval_key = requireField(schema, "interval_key");
+    interval_key.tooltip = "Data key of the DigitalIntervalSeries to append to";
+    interval_key.semantic = SchemaFieldSemantic::TargetDataKey;
+    interval_key.allowed_data_types = {DM_DataType::DigitalInterval};
+    interval_key.related_field = "create_if_missing";
+
+    auto & start_frame = requireField(schema, "start_frame");
+    start_frame.tooltip = "Start frame of the interval (inclusive)";
+    start_frame.semantic = SchemaFieldSemantic::FrameIndex;
+
+    auto & end_frame = requireField(schema, "end_frame");
+    end_frame.tooltip = "End frame of the interval (inclusive)";
+    end_frame.semantic = SchemaFieldSemantic::FrameIndex;
+    end_frame.related_field = "start_frame";
+
     requireField(schema, "create_if_missing").tooltip =
             "Create the DigitalIntervalSeries if it does not exist";
+}
+
+inline void annotateSetEventAtTimeSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    auto & data_key = requireField(schema, "data_key");
+    data_key.tooltip = "Data key of the disjoint DigitalIntervalSeries to update";
+    data_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+    data_key.allowed_data_types = {DM_DataType::DigitalInterval};
+
+    auto & time = requireField(schema, "time");
+    time.tooltip = "Frame index at which to set or clear interval membership";
+    time.semantic = SchemaFieldSemantic::FrameIndex;
+
+    requireField(schema, "event").tooltip =
+            "True to mark frame as covered; false to split or clear interval coverage at time";
+}
+
+inline void annotateFlipEventAtTimeSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    auto & data_key = requireField(schema, "data_key");
+    data_key.tooltip = "Data key of the disjoint DigitalIntervalSeries to toggle";
+    data_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+    data_key.allowed_data_types = {DM_DataType::DigitalInterval};
+
+    auto & time = requireField(schema, "time");
+    time.tooltip = "Frame index at which to toggle interval membership";
+    time.semantic = SchemaFieldSemantic::FrameIndex;
+}
+
+inline void annotateAdvanceFrameSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "delta").tooltip =
+            "Signed frame offset added to the current visualization TimePosition";
 }
 
 inline void annotateForEachKeySchema(ParameterSchema & schema) {
@@ -87,11 +183,19 @@ inline void annotateSaveDataSchema(ParameterSchema & schema) {
 inline void annotateUpsampleTimeFrameSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "source_time_key").tooltip = "Existing TimeFrame key to upsample";
-    requireField(schema, "output_time_key").tooltip =
-            "New TimeFrame key to register with upsampled clock values";
-    requireField(schema, "upsampling_factor").tooltip =
+    auto & source_time_key = requireField(schema, "source_time_key");
+    source_time_key.tooltip = "Existing TimeFrame key to upsample";
+    source_time_key.semantic = SchemaFieldSemantic::ExistingTimeKey;
+
+    auto & output_time_key = requireField(schema, "output_time_key");
+    output_time_key.tooltip = "New TimeFrame key to register with upsampled clock values";
+    output_time_key.semantic = SchemaFieldSemantic::NewTimeKey;
+    output_time_key.related_field = "overwrite";
+
+    auto & factor = requireField(schema, "upsampling_factor");
+    factor.tooltip =
             "Integer upsampling factor (must be > 0; 4 produces 4 subdivisions per source interval)";
+    factor.min_value = 1.0;
 
     auto & overwrite = requireField(schema, "overwrite");
     overwrite.tooltip = "Replace an existing output TimeFrame key if it already exists";
@@ -123,16 +227,32 @@ inline void annotateLoadDataSchema(ParameterSchema & schema) {
 inline void annotateChangeImageSizeSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "data_key").tooltip = "Key of the PointData, LineData, or MaskData object";
-    requireField(schema, "width").tooltip = "Target image width in pixels (> 0)";
-    requireField(schema, "height").tooltip = "Target image height in pixels (> 0)";
+    auto & data_key = requireField(schema, "data_key");
+    data_key.tooltip = "Key of the PointData, LineData, or MaskData object";
+    data_key.semantic = SchemaFieldSemantic::ExistingDataKey;
+    data_key.allowed_data_types = {DM_DataType::Points, DM_DataType::Line, DM_DataType::Mask};
+
+    auto & width = requireField(schema, "width");
+    width.tooltip = "Target image width in pixels (> 0)";
+    width.min_value = 1.0;
+    width.max_value = 4096.0;
+
+    auto & height = requireField(schema, "height");
+    height.tooltip = "Target image height in pixels (> 0)";
+    height.min_value = 1.0;
+    height.max_value = 4096.0;
 
     auto & orig_w = requireField(schema, "original_width");
     orig_w.tooltip = "Optional source image width set prior to rescaling";
+    orig_w.min_value = 1.0;
+    orig_w.max_value = 4096.0;
     orig_w.is_advanced = true;
 
     auto & orig_h = requireField(schema, "original_height");
     orig_h.tooltip = "Optional source image height set prior to rescaling";
+    orig_h.min_value = 1.0;
+    orig_h.max_value = 4096.0;
+    orig_h.related_field = "original_width";
     orig_h.is_advanced = true;
 }
 

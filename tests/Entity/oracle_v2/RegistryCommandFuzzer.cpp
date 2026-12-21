@@ -6,6 +6,7 @@
 
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/ICommand.hpp"
+#include "Commands/Core/VariableSubstitution.hpp"
 #include "Commands/MutationGuard.hpp"
 #include "DataManager.hpp"
 #include "DataManager/Entity/TimeEntityGroupQueries.hpp"
@@ -16,6 +17,7 @@
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
+#include "TimeController/TimeController.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/SchemaParamSynthesizer.hpp"
@@ -436,6 +438,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
 
         ContractFuzzSynthesisOptions synth_opts;
         synth_opts.negative_fault_probability = config.negative_fault_probability;
+        synth_opts.allow_runtime_frame_variables = true;
 
         std::uniform_real_distribution<double> u01(0.0, 1.0);
 
@@ -452,8 +455,12 @@ CommandFuzzReport runRegistryCommandFuzzer(
             auto dm = std::make_shared<DataManager>();
             seedFuzzWorkspace(*dm, rng);
 
+            TimeController time_controller;
+            time_controller.setCurrentTime(TimeFrameIndex{8}, dm->getTime(TimeKey("time")));
+
             commands::CommandContext ctx;
             ctx.data_manager = dm;
+            ctx.time_controller = &time_controller;
 
             TombstoneLedger ledger;
             captureIdentitySnapshotInto(*dm, s_before);
@@ -534,11 +541,24 @@ CommandFuzzReport runRegistryCommandFuzzer(
                 std::size_t const cmd_idx = randomIndex(rng, enrolled.size());
                 commands::CommandInfo const & info = enrolled[cmd_idx];
 
+                std::int64_t const raw_cur_frame = time_controller.currentTimeIndex().getValue();
+                std::int64_t const clamped_cur_frame =
+                        std::clamp<std::int64_t>(raw_cur_frame, 0, 31);
+                std::int64_t const mark_frame =
+                        (clamped_cur_frame > 0)
+                                ? static_cast<std::int64_t>(
+                                          rng() % static_cast<std::uint64_t>(clamped_cur_frame + 1))
+                                : 0;
+                ctx.runtime_variables["current_frame"] = std::to_string(clamped_cur_frame);
+                ctx.runtime_variables["mark_frame"] = std::to_string(mark_frame);
+
                 auto const draw = SchemaParamSynthesizer::synthesizeContractFuzz(
                         info.parameter_schema, *dm, rng, symbol_serial, synth_opts);
+                std::string const effective_params_json = commands::normalizeJsonNumbers(
+                        commands::substituteVariables(draw.params_json, ctx.runtime_variables));
 
                 std::unique_ptr<commands::ICommand> cmd =
-                        registry.create(info.name, draw.params_json);
+                        registry.create(info.name, effective_params_json);
                 if (!cmd) {
                     stop_requested.store(true, std::memory_order_relaxed);
                     out.ok = false;
@@ -546,20 +566,28 @@ CommandFuzzReport runRegistryCommandFuzzer(
                     out.failing_step = step;
                     out.failure_report =
                             "SchemaParamSynthesizer produced unparseable JSON for '" + info.name +
-                            "': " + draw.params_json;
+                            "': raw=" + draw.params_json + " substituted=" + effective_params_json;
                     out.failing_seed_trace = seed_trace;
                     return;
                 }
 
                 ResolvedCommandContract resolved =
-                        resolveCommandContract(info, draw.params_json, s_before);
+                        resolveCommandContract(info, effective_params_json, s_before);
 
-                commands::CommandResult const exec_res = cmd->execute(ctx);
+                commands::CommandContext step_ctx = ctx;
+                if (!draw.injected_negative_fault &&
+                    info.contract_spec->scope_kind == commands::ContractScopeKind::ReadOnly &&
+                    u01(rng) < config.negative_fault_probability) {
+                    // Exercise missing-controller failure atomicity on navigation commands (e.g. AdvanceFrame)
+                    step_ctx.time_controller = nullptr;
+                }
+
+                commands::CommandResult const exec_res = cmd->execute(step_ctx);
                 ++out.total_exec_attempts;
 
                 {
                     std::ostringstream oss;
-                    oss << "step " << step << ": " << info.name << "(" << draw.params_json
+                    oss << "step " << step << ": " << info.name << "(" << effective_params_json
                         << ") -> " << (exec_res.success ? "OK" : ("FAIL: " + exec_res.error_message));
                     seed_trace.push_back(oss.str());
                 }
@@ -617,14 +645,20 @@ CommandFuzzReport runRegistryCommandFuzzer(
 
                 std::swap(s_before, s_after);
 
-                if (exec_res.success && info.supports_undo && cmd->isUndoable()) {
-                    undo_stack.push_back(IndexedUndoFrame{
-                            .cmd_idx = cmd_idx,
-                            .frame = UndoFrame{
-                                    .cmd = std::move(cmd),
-                                    .cmd_name = info.name,
-                                    .undo_contract = resolved.undo_contract,
-                                    .undo_scope = std::move(resolved.undo_scope)}});
+                if (exec_res.success) {
+                    if (info.supports_undo && cmd->isUndoable()) {
+                        undo_stack.push_back(IndexedUndoFrame{
+                                .cmd_idx = cmd_idx,
+                                .frame = UndoFrame{
+                                        .cmd = std::move(cmd),
+                                        .cmd_name = info.name,
+                                        .undo_contract = resolved.undo_contract,
+                                        .undo_scope = std::move(resolved.undo_scope)}});
+                    } else if (info.contract_spec->scope_kind !=
+                               commands::ContractScopeKind::ReadOnly) {
+                        // A non-undoable workspace mutation establishes a new undo checkpoint
+                        undo_stack.clear();
+                    }
                 }
             }
 

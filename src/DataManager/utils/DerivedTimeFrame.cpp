@@ -4,6 +4,7 @@
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 
 #include <cmath>
+#include <cstdint>
 #include <iostream>
 
 std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromIntervalsOptions const & options) {
@@ -96,7 +97,15 @@ std::shared_ptr<TimeFrame> createUpsampledTimeFrame(DerivedTimeFrameFromUpsampli
     }
 
     int const factor = options.upsampling_factor;
-    auto const output_size = static_cast<size_t>((n - 1) * factor + 1);
+    constexpr std::uint64_t kMaxUpsampledFrameCount = 10'000'000ULL;
+    std::uint64_t const output_size_u64 =
+            static_cast<std::uint64_t>(n - 1) * static_cast<std::uint64_t>(factor) + 1ULL;
+    if (output_size_u64 > kMaxUpsampledFrameCount) {
+        std::cerr << "Error: Upsampled TimeFrame size (" << output_size_u64
+                  << ") exceeds maximum allowed (" << kMaxUpsampledFrameCount << ")" << std::endl;
+        return nullptr;
+    }
+    auto const output_size = static_cast<size_t>(output_size_u64);
     std::vector<ClockTicks> upsampled_times;
     upsampled_times.reserve(output_size);
 

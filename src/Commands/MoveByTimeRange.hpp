@@ -38,6 +38,9 @@ public:
 private:
     MoveByTimeRangeParams _params;
     std::unordered_set<EntityId> _moved_ids;
+    EntityId _src_container_id{0};
+    EntityId _dst_container_id{0};
+    bool _executed = false;
 };
 
 }// namespace commands

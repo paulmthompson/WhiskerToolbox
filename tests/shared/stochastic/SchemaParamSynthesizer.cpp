@@ -1,6 +1,6 @@
 /**
  * @file SchemaParamSynthesizer.cpp
- * @brief Implementation of dual-mode ParameterSchema JSON synthesis (FullRangeContractFuzz + Sobol)
+ * @brief Implementation of workspace-aware ParameterSchema JSON synthesis for contract fuzzing
  */
 #include "stochastic/SchemaParamSynthesizer.hpp"
 
@@ -229,6 +229,9 @@ void eraseObjectField(
             double const raw_max = *field.max_value;
             hi = static_cast<std::int64_t>(
                     field.is_exclusive_max ? (std::ceil(raw_max) - 1.0) : std::floor(raw_max));
+        } else if (lo >= 1) {
+            // Keep unbounded positive integer factors (e.g. upsampling_factor) compact during multi-step fuzzing
+            hi = lo + 3;
         } else if (lo > hi) {
             hi = lo + 32;
         }
@@ -239,6 +242,13 @@ void eraseObjectField(
         constexpr auto kIntMax = static_cast<std::int64_t>(std::numeric_limits<int>::max() / 2);
         lo = std::clamp(lo, kIntMin, kIntMax);
         hi = std::clamp(hi, lo, kIntMax);
+        if (hi - lo > 64) {
+            // Bias wide positive integer domains (e.g. pixel dimensions [1, 4096]) toward compact sizes
+            // so dense raster/mask operations remain sub-millisecond across 1,000-seed traces.
+            std::int64_t const soft_hi =
+                    ((rng() % 10ULL) == 0ULL) ? std::min<std::int64_t>(hi, lo + 192) : (lo + 63);
+            return rfl::Generic{static_cast<int>(randomInt64(rng, lo, soft_hi))};
+        }
         return rfl::Generic{static_cast<int>(randomInt64(rng, lo, hi))};
     }
     if (scalar_type == "float" || scalar_type == "double") {
@@ -469,18 +479,39 @@ void synthesizeObjectFromSchema(
                 break;
             }
             case SchemaFieldSemantic::FrameIndex: {
+                bool const is_range_start = std::ranges::any_of(
+                        schema.fields,
+                        [&](ParameterFieldDescriptor const & other) {
+                            return other.semantic == SchemaFieldSemantic::FrameIndex &&
+                                   other.related_field == field.name;
+                        });
+                if (options.allow_runtime_frame_variables && (rng() % 5ULL) == 0ULL) {
+                    if (is_range_start) {
+                        setOrReplaceObjectField(
+                                out_obj, field.name, rfl::Generic{std::string{"${mark_frame}"}});
+                    } else {
+                        char const * var_expr =
+                                ((rng() & 1ULL) != 0ULL) ? "${current_frame}" : "${mark_frame}";
+                        setOrReplaceObjectField(
+                                out_obj, field.name, rfl::Generic{std::string{var_expr}});
+                    }
+                    break;
+                }
                 std::int64_t max_frame = kDefaultMaxFrameIndex;
                 if (!live_clocks.empty()) {
                     if (auto const tf = dm.getTime(TimeKey(live_clocks.front()))) {
                         if (tf->getTotalFrameCount() > 0) {
-                            max_frame = static_cast<std::int64_t>(tf->getTotalFrameCount()) - 1;
+                            max_frame = std::min<std::int64_t>(
+                                    kDefaultMaxFrameIndex,
+                                    static_cast<std::int64_t>(tf->getTotalFrameCount()) - 1);
                         }
                     }
                 }
                 setOrReplaceObjectField(
                         out_obj,
                         field.name,
-                        rfl::Generic{static_cast<int>(randomInt64(rng, 0, std::max<std::int64_t>(0, max_frame)))});
+                        rfl::Generic{static_cast<int>(
+                                randomInt64(rng, 0, std::max<std::int64_t>(0, max_frame)))});
                 break;
             }
             case SchemaFieldSemantic::ScratchFilePath: {
@@ -500,9 +531,65 @@ void synthesizeObjectFromSchema(
     for (ParameterFieldDescriptor const * field_ptr: dependent_fields) {
         ParameterFieldDescriptor const & field = *field_ptr;
         auto const related_val = getObjectString(out_obj, field.related_field);
+        auto const related_bool = getObjectBool(out_obj, field.related_field);
 
         switch (field.semantic) {
+            case SchemaFieldSemantic::PlainValue: {
+                if (field.is_optional && !out_obj.get(field.related_field)) {
+                    // Keep paired optional fields (e.g. original_width / original_height) omitted together
+                    break;
+                }
+                setOrReplaceObjectField(
+                        out_obj,
+                        field.name,
+                        synthesizeComplexOrPlainField(
+                                field,
+                                dm,
+                                rng,
+                                next_symbol_serial,
+                                options,
+                                live_containers,
+                                live_clocks,
+                                io_satisfies_workspace));
+                break;
+            }
             case SchemaFieldSemantic::TargetDataKey: {
+                if (related_bool.has_value()) {
+                    // Conditional create-if-missing target key (e.g. AddInterval::interval_key)
+                    std::vector<LiveContainerEntry const *> compatible;
+                    for (LiveContainerEntry const & entry: live_containers) {
+                        if (!containsString(options.excluded_primary_keys, entry.key) &&
+                            matchesAllowedDataTypes(entry.data_type, field.allowed_data_types)) {
+                            compatible.push_back(&entry);
+                        }
+                    }
+                    if (!*related_bool) {
+                        if (!compatible.empty()) {
+                            setOrReplaceObjectField(
+                                    out_obj,
+                                    field.name,
+                                    rfl::Generic{compatible[randomIndex(rng, compatible.size())]->key});
+                        } else {
+                            io_satisfies_workspace = false;
+                            setOrReplaceObjectField(
+                                    out_obj,
+                                    field.name,
+                                    rfl::Generic{"__missing_target_" +
+                                                 std::to_string(++next_symbol_serial)});
+                        }
+                    } else if (!compatible.empty() && (rng() & 1ULL) != 0ULL) {
+                        setOrReplaceObjectField(
+                                out_obj,
+                                field.name,
+                                rfl::Generic{compatible[randomIndex(rng, compatible.size())]->key});
+                    } else {
+                        setOrReplaceObjectField(
+                                out_obj,
+                                field.name,
+                                rfl::Generic{mintFreshDataKey(dm, next_symbol_serial)});
+                    }
+                    break;
+                }
                 if (field.target_must_not_exist) {
                     // ~8% chance of self-rename no-op (old_key == new_key), 92% fresh non-colliding alias
                     if (related_val.has_value() && !related_val->empty() && (rng() % 12ULL) == 0ULL) {
@@ -522,6 +609,61 @@ void synthesizeObjectFromSchema(
                 break;
             }
             case SchemaFieldSemantic::NewTimeKey: {
+                if (related_bool.has_value()) {
+                    // Conditional overwrite clock target (e.g. UpsampleTimeFrame::output_time_key)
+                    std::int64_t src_frames = 0;
+                    for (ParameterFieldDescriptor const & sib: schema.fields) {
+                        if (sib.semantic == SchemaFieldSemantic::ExistingTimeKey) {
+                            if (auto const src_tk = getObjectString(out_obj, sib.name)) {
+                                if (auto const tf = dm.getTime(TimeKey(*src_tk))) {
+                                    src_frames = tf->getTotalFrameCount();
+                                }
+                            }
+                            break;
+                        }
+                    }
+                    // Prevent exponential frame-count growth when chaining UpsampleTimeFrame across steps
+                    if (src_frames > 128) {
+                        for (ParameterFieldDescriptor const & sib: schema.fields) {
+                            if (sib.semantic == SchemaFieldSemantic::PlainValue &&
+                                sib.type_name == "int" &&
+                                sib.min_value.value_or(0.0) >= 1.0 &&
+                                !sib.max_value.has_value()) {
+                                setOrReplaceObjectField(
+                                        out_obj,
+                                        sib.name,
+                                        rfl::Generic{(src_frames > 512) ? 1 : 2});
+                            }
+                        }
+                    }
+
+                    if (*related_bool && !live_clocks.empty() && (rng() & 1ULL) != 0ULL) {
+                        std::vector<std::string const *> non_shrinking;
+                        for (std::string const & tk: live_clocks) {
+                            auto const tf = dm.getTime(TimeKey(tk));
+                            if (tf && tf->getTotalFrameCount() <= std::max<std::int64_t>(src_frames, 1)) {
+                                non_shrinking.push_back(&tk);
+                            }
+                        }
+                        if (!non_shrinking.empty()) {
+                            setOrReplaceObjectField(
+                                    out_obj,
+                                    field.name,
+                                    rfl::Generic{*non_shrinking[randomIndex(rng, non_shrinking.size())]});
+                        } else {
+                            setOrReplaceObjectField(
+                                    out_obj,
+                                    field.name,
+                                    rfl::Generic{live_clocks[randomIndex(rng, live_clocks.size())]});
+                        }
+                    } else {
+                        setOrReplaceObjectField(
+                                out_obj,
+                                field.name,
+                                rfl::Generic{mintFreshClockKey(dm, next_symbol_serial)});
+                    }
+                    break;
+                }
                 if (related_val.has_value() && !related_val->empty() && (rng() % 12ULL) == 0ULL) {
                     setOrReplaceObjectField(out_obj, field.name, rfl::Generic{*related_val});
                 } else {
@@ -586,6 +728,18 @@ void synthesizeObjectFromSchema(
                 break;
             }
             case SchemaFieldSemantic::FrameIndex: {
+                if (related_val.has_value() && related_val->starts_with("${")) {
+                    if (*related_val == "${mark_frame}") {
+                        char const * end_var =
+                                ((rng() % 4ULL) == 0ULL) ? "${mark_frame}" : "${current_frame}";
+                        setOrReplaceObjectField(
+                                out_obj, field.name, rfl::Generic{std::string{end_var}});
+                    } else {
+                        setOrReplaceObjectField(
+                                out_obj, field.name, rfl::Generic{*related_val});
+                    }
+                    break;
+                }
                 std::int64_t lo = 0;
                 if (auto const start_val = out_obj.get(field.related_field)) {
                     std::visit(
@@ -677,16 +831,24 @@ void synthesizeObjectFromSchema(
             MissingExistingDataKey,
             EmptyExistingDataKey,
             CollidingNewDataKey,
+            MissingTargetWithoutCreateFlag,
+            MismatchedTargetDataType,
             MissingExistingTimeKey,
             CollidingNewTimeKey,
+            CollidingNewTimeKeyWithoutOverwrite,
             CrossClockWithoutFlag,
             MismatchedDestinationType,
+            MismatchedExistingDataType,
             OmitBothEntityAndGroupSelection,
-            UnknownGroupId
+            UnknownGroupId,
+            InvertedFrameRange,
+            BelowMinIntegerValue,
+            UnpairedOptionalPlainValue
         } kind;
         std::string field_a;
         std::string field_b;
         std::string payload;
+        int int_payload = 0;
     };
 
     std::vector<FaultCandidate> faults;
@@ -707,6 +869,19 @@ void synthesizeObjectFromSchema(
                     .field_a = field.name,
                     .field_b = {},
                     .payload = ""});
+
+            if (!field.allowed_data_types.empty()) {
+                for (LiveContainerEntry const & other_e: live_containers) {
+                    if (!matchesAllowedDataTypes(other_e.data_type, field.allowed_data_types)) {
+                        faults.push_back(FaultCandidate{
+                                .kind = FaultCandidate::MismatchedExistingDataType,
+                                .field_a = field.name,
+                                .field_b = {},
+                                .payload = other_e.key});
+                        break;
+                    }
+                }
+            }
 
             if (!field.related_field.empty()) {
                 if (auto const src_key = getObjectString(obj, field.related_field)) {
@@ -742,19 +917,39 @@ void synthesizeObjectFromSchema(
                     }
                 }
             }
-        } else if (field.semantic == SchemaFieldSemantic::TargetDataKey &&
-                   field.target_must_not_exist) {
-            auto const old_key = field.related_field.empty()
-                                         ? std::nullopt
-                                         : getObjectString(obj, field.related_field);
-            for (LiveContainerEntry const & entry: live_containers) {
-                if (!old_key.has_value() || entry.key != *old_key) {
-                    faults.push_back(FaultCandidate{
-                            .kind = FaultCandidate::CollidingNewDataKey,
-                            .field_a = field.name,
-                            .field_b = {},
-                            .payload = entry.key});
-                    break;
+        } else if (field.semantic == SchemaFieldSemantic::TargetDataKey) {
+            if (field.target_must_not_exist) {
+                auto const old_key = field.related_field.empty()
+                                             ? std::nullopt
+                                             : getObjectString(obj, field.related_field);
+                for (LiveContainerEntry const & entry: live_containers) {
+                    if (!old_key.has_value() || entry.key != *old_key) {
+                        faults.push_back(FaultCandidate{
+                                .kind = FaultCandidate::CollidingNewDataKey,
+                                .field_a = field.name,
+                                .field_b = {},
+                                .payload = entry.key});
+                        break;
+                    }
+                }
+            } else if (!field.related_field.empty() &&
+                       getObjectBool(obj, field.related_field).has_value()) {
+                faults.push_back(FaultCandidate{
+                        .kind = FaultCandidate::MissingTargetWithoutCreateFlag,
+                        .field_a = field.name,
+                        .field_b = field.related_field,
+                        .payload = "__nonexistent_target_key__"});
+                if (!field.allowed_data_types.empty()) {
+                    for (LiveContainerEntry const & entry: live_containers) {
+                        if (!matchesAllowedDataTypes(entry.data_type, field.allowed_data_types)) {
+                            faults.push_back(FaultCandidate{
+                                    .kind = FaultCandidate::MismatchedTargetDataType,
+                                    .field_a = field.name,
+                                    .field_b = {},
+                                    .payload = entry.key});
+                            break;
+                        }
+                    }
                 }
             }
         } else if (field.semantic == SchemaFieldSemantic::ExistingTimeKey) {
@@ -764,18 +959,56 @@ void synthesizeObjectFromSchema(
                     .field_b = {},
                     .payload = "__nonexistent_clock_key__"});
         } else if (field.semantic == SchemaFieldSemantic::NewTimeKey) {
-            auto const old_tk = field.related_field.empty()
-                                        ? std::nullopt
-                                        : getObjectString(obj, field.related_field);
-            for (std::string const & tk: live_clocks) {
-                if (!old_tk.has_value() || tk != *old_tk) {
+            if (!field.related_field.empty() &&
+                getObjectBool(obj, field.related_field).has_value()) {
+                if (!live_clocks.empty()) {
                     faults.push_back(FaultCandidate{
-                            .kind = FaultCandidate::CollidingNewTimeKey,
+                            .kind = FaultCandidate::CollidingNewTimeKeyWithoutOverwrite,
                             .field_a = field.name,
-                            .field_b = {},
-                            .payload = tk});
-                    break;
+                            .field_b = field.related_field,
+                            .payload = live_clocks.front()});
                 }
+            } else {
+                auto const old_tk = field.related_field.empty()
+                                            ? std::nullopt
+                                            : getObjectString(obj, field.related_field);
+                for (std::string const & tk: live_clocks) {
+                    if (!old_tk.has_value() || tk != *old_tk) {
+                        faults.push_back(FaultCandidate{
+                                .kind = FaultCandidate::CollidingNewTimeKey,
+                                .field_a = field.name,
+                                .field_b = {},
+                                .payload = tk});
+                        break;
+                    }
+                }
+            }
+        } else if (field.semantic == SchemaFieldSemantic::FrameIndex &&
+                   !field.related_field.empty()) {
+            faults.push_back(FaultCandidate{
+                    .kind = FaultCandidate::InvertedFrameRange,
+                    .field_a = field.related_field,
+                    .field_b = field.name,
+                    .payload = {}});
+        } else if (field.semantic == SchemaFieldSemantic::PlainValue) {
+            if (!field.is_optional && !field.is_vector && field.type_name == "int" &&
+                field.min_value.has_value()) {
+                int const bad_val = static_cast<int>(std::floor(*field.min_value)) -
+                                    (field.is_exclusive_min ? 0 : 1);
+                faults.push_back(FaultCandidate{
+                        .kind = FaultCandidate::BelowMinIntegerValue,
+                        .field_a = field.name,
+                        .field_b = {},
+                        .payload = {},
+                        .int_payload = bad_val});
+            }
+            if (field.is_optional && !field.related_field.empty() && field.type_name == "int") {
+                faults.push_back(FaultCandidate{
+                        .kind = FaultCandidate::UnpairedOptionalPlainValue,
+                        .field_a = field.related_field,
+                        .field_b = field.name,
+                        .payload = {},
+                        .int_payload = 64});
             }
         } else if (field.semantic == SchemaFieldSemantic::EntityIdList && field.is_optional) {
             has_opt_entity_list = true;
@@ -808,11 +1041,15 @@ void synthesizeObjectFromSchema(
         case FaultCandidate::MissingExistingDataKey:
         case FaultCandidate::EmptyExistingDataKey:
         case FaultCandidate::CollidingNewDataKey:
+        case FaultCandidate::MismatchedTargetDataType:
         case FaultCandidate::MissingExistingTimeKey:
         case FaultCandidate::CollidingNewTimeKey:
         case FaultCandidate::MismatchedDestinationType:
+        case FaultCandidate::MismatchedExistingDataType:
             setOrReplaceObjectField(obj, chosen.field_a, rfl::Generic{chosen.payload});
             return true;
+        case FaultCandidate::MissingTargetWithoutCreateFlag:
+        case FaultCandidate::CollidingNewTimeKeyWithoutOverwrite:
         case FaultCandidate::CrossClockWithoutFlag:
             setOrReplaceObjectField(obj, chosen.field_a, rfl::Generic{chosen.payload});
             setOrReplaceObjectField(obj, chosen.field_b, rfl::Generic{false});
@@ -823,6 +1060,17 @@ void synthesizeObjectFromSchema(
             return true;
         case FaultCandidate::UnknownGroupId:
             setOrReplaceObjectField(obj, chosen.field_a, rfl::Generic{999999});
+            return true;
+        case FaultCandidate::InvertedFrameRange:
+            setOrReplaceObjectField(obj, chosen.field_a, rfl::Generic{20});
+            setOrReplaceObjectField(obj, chosen.field_b, rfl::Generic{5});
+            return true;
+        case FaultCandidate::BelowMinIntegerValue:
+            setOrReplaceObjectField(obj, chosen.field_a, rfl::Generic{chosen.int_payload});
+            return true;
+        case FaultCandidate::UnpairedOptionalPlainValue:
+            setOrReplaceObjectField(obj, chosen.field_a, rfl::Generic{chosen.int_payload});
+            eraseObjectField(obj, chosen.field_b);
             return true;
     }
     return false;

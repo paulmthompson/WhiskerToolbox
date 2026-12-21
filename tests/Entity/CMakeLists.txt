@@ -87,6 +87,7 @@ target_link_libraries(test_entity_state_machine PRIVATE
     WhiskerToolbox::TensorDesign
     WhiskerToolbox::ParameterSchema
     WhiskerToolbox::Entity
+    WhiskerToolbox::TimeController
     WhiskerToolbox::TimeFrame
     WhiskerToolbox::PointData
     WhiskerToolbox::LineData

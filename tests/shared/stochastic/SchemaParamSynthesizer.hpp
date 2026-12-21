@@ -28,8 +28,12 @@ namespace Neuralyzer::TestStochastic {
  */
 struct ContractFuzzSynthesisOptions {
     /// Probability in `[0.0, 1.0]` of injecting a valid-JSON domain/state fault (collision,
-    /// missing key, cross-clock mismatch, missing group/entity selection) to test failure atomicity.
+    /// missing key, cross-clock mismatch, inverted frame range, invalid bound) to test failure atomicity.
     double negative_fault_probability = 0.15;
+
+    /// When true, `FrameIndex` fields occasionally emit `"${current_frame}"` / `"${mark_frame}"`
+    /// template variables (`mark_frame <= current_frame`) for `commands::substituteVariables` testing.
+    bool allow_runtime_frame_variables = false;
 
     /// Optional container keys excluded from being selected as primary targets (empty by default).
     std::vector<std::string> excluded_primary_keys{};
