@@ -1,0 +1,40 @@
+---
+title: "TransformCouplingCatalog"
+format: html
+---
+
+# TransformCouplingCatalog (`src/TransformsV2/core/TransformCouplingCatalog.hpp`)
+
+`TransformCouplingCatalog` (`Neuralyzer::Transforms::V2`) is an external, thread-safe sidecar registry mapping registered `TransformsV2` operation names and serialized JSON parameter payloads (`(transform_name, params_json)`) to [`Entity::Lineage::CouplingStencil`](../Entity/Lineage/CouplingStencil.qmd) descriptors.
+
+## Design Rationale
+
+Individual transform implementations under `src/TransformsV2/algorithms/` remain pure value transformations (`Out = F(In, Params)`) without virtual temporal-lineage hooks or provenance fields on `TransformMetadata` / `ContainerTransformMetadata`:
+
+1. **Zero Boilerplate for Pointwise Transforms:** Over 40 geometry and instantaneous math transforms (`CalculateMaskArea`, `MaskToLine`, `CalculateLineCurvature`, `TensorCAR`, etc.) operate strictly within a single timestamp and resolve automatically to `PointwiseCoupling{}` with zero per-algorithm registration code.
+2. **Parameter-Sensitive Stencil Extraction:** Windowed, refractory, peri-event, and global-moment transforms parse their existing `reflect-cpp` parameter structs to report exact temporal extents and degrees of freedom.
+3. **Deterministic Startup Without `--whole-archive` Fragility:** Built-in extractors are registered directly inside `TransformCouplingCatalog::TransformCouplingCatalog()`, while `registerExtractor()` remains open for external plugins and unit tests.
+
+---
+
+## Built-In Stencil Mappings
+
+| Transform(s) | Resolved `CouplingStencil` | Key Parameter Dependency |
+| :--- | :--- | :--- |
+| *Unregistered / Pointwise default* | `PointwiseCoupling{}` | `0` cross-frame bleed |
+| **`AnalogDifference`** | `WindowStencil` (`!in_clock_ticks`) | `Backward`: `[w, 0]`, gain `2.0`; `Forward`: `[0, w]`, gain `2.0`; `Central`: `[w, w]`, gain `1 / (2 w^2)` |
+| **`TensorCentralDifference`** | `WindowStencil` (`!in_clock_ticks`) | `[1, 1]`, gain `0.5` |
+| **`TensorTemporalNeighbors`** | `WindowStencil` / `PointwiseCoupling` | `[lag_range, lead_range]` (`PointwiseCoupling` when both `0`) |
+| **`SincInterpolation`** | `WindowStencil` (`!in_clock_ticks`) | `[kernel_half_width, kernel_half_width]` in source samples |
+| **`AnalogEventThreshold`** | `WindowStencil` (`in_clock_ticks`) | `[ceil(lockout_time), 0]` (`PointwiseCoupling` when `lockout_time == 0`) |
+| **`AnalogIntervalThreshold`** | `WindowStencil` (`in_clock_ticks`) | `[ceil(lockout_time), ceil(min_duration)]` |
+| **`EventToInterval`** | `WindowStencil` (`!in_clock_ticks`) | `[pre_expansion, post_expansion]` |
+| **`SpikeWaveformExtraction`** | `WindowStencil` (`!in_clock_ticks`) | `ceil((pre_window_ms + search_pad) * fs / 1000)` / `ceil((post_window_ms + search_pad) * fs / 1000)` |
+| **`AnalogIntervalReduction`**, **`EventIntervalReduction`**, **`IntervalOverlapReduction`**, **`AnalogIntervalPeak`** | `IntervalWindowCoupling` | `{ClockTicks{0}, ClockTicks{0}}` over target intervals |
+| **`ZScoreNormalizeV2`** | `GlobalMomentCoupling` | `couples_all_times = true, estimated_dofs = 2` |
+| **`TensorPCA`**, **`TensorRobustPCA`** | `GlobalMomentCoupling` | `couples_all_times = true, estimated_dofs = n_components` |
+| **`TensorICA`**, **`TensorWhitening`**, **`TensorTSNE`**, **`AnalogHilbertPhase`**, **`SwindaleEventDetection`** | `GlobalMomentCoupling` | `couples_all_times = true, estimated_dofs = 1` |
+
+## Verification
+
+Tested in `tests/TransformsV2/test_transform_coupling_catalog.test.cpp` (`test_TransformsV2_all`), sweeping all registered `ElementRegistry` and container transforms alongside explicit parameter-sensitivity checks.

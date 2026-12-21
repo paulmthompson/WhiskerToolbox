@@ -23,6 +23,7 @@ graph TB
         
         subgraph Lineage["Lineage Subsystem"]
             IM["IndexMappings.hpp<br/>(Affine, 512b Rank/Select Bitmask, Runs, RLE)"]
+            CS["CouplingStencil.hpp<br/>(Window/Interval/Global ClockTicks Dilation)"]
             LT["LineageTypes.hpp<br/>(variant types)"]
             LReg["LineageRegistry<br/>(metadata storage)"]
             LRes["LineageResolver<br/>(resolution logic)"]

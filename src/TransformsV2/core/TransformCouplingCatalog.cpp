@@ -1,0 +1,288 @@
+/**
+ * @file TransformCouplingCatalog.cpp
+ * @brief Built-in TransformsV2 temporal CouplingStencil extractors and thread-safe catalog lookup.
+ */
+#include "TransformsV2/core/TransformCouplingCatalog.hpp"
+
+#include "TimeFrame/TimeFrameIndexReflector.hpp"
+#include "TransformsV2/algorithms/AnalogDifference/AnalogDifference.hpp"
+#include "TransformsV2/algorithms/AnalogEventThreshold/AnalogEventThreshold.hpp"
+#include "TransformsV2/algorithms/AnalogIntervalThreshold/AnalogIntervalThreshold.hpp"
+#include "TransformsV2/algorithms/EventToInterval/EventToInterval.hpp"
+#include "TransformsV2/algorithms/SincInterpolation/SincInterpolation.hpp"
+#include "TransformsV2/algorithms/SpikeWaveformExtraction/SpikeWaveformExtraction.hpp"
+#include "TransformsV2/algorithms/TensorCentralDifference/TensorCentralDifference.hpp"
+#include "TransformsV2/algorithms/TensorPCA/TensorPCA.hpp"
+#include "TransformsV2/algorithms/TensorRobustPCA/TensorRobustPCA.hpp"
+#include "TransformsV2/algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.hpp"
+
+#include <rfl/DefaultIfMissing.hpp>
+#include <rfl/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <utility>
+
+namespace Neuralyzer::Transforms::V2 {
+
+namespace {
+
+using Entity::Lineage::CouplingStencil;
+using Entity::Lineage::GlobalMomentCoupling;
+using Entity::Lineage::IntervalWindowCoupling;
+using Entity::Lineage::PointwiseCoupling;
+using Entity::Lineage::WindowStencil;
+
+template<typename ParamsT>
+[[nodiscard]] ParamsT parseOrDefault(std::string_view const params_json) {
+    if (params_json.empty() || params_json == "{}") {
+        return ParamsT{};
+    }
+    auto parsed = rfl::json::read<ParamsT, rfl::DefaultIfMissing>(std::string{params_json});
+    if (parsed) {
+        return std::move(parsed.value());
+    }
+    return ParamsT{};
+}
+
+[[nodiscard]] std::uint16_t clampDofs(std::size_t const n) noexcept {
+    if (n == 0U) {
+        return 1U;
+    }
+    return static_cast<std::uint16_t>(
+            std::min<std::size_t>(n, std::numeric_limits<std::uint16_t>::max()));
+}
+
+}// namespace
+
+TransformCouplingCatalog & TransformCouplingCatalog::instance() {
+    static TransformCouplingCatalog catalog;
+    return catalog;
+}
+
+TransformCouplingCatalog::TransformCouplingCatalog() {
+    _registerBuiltInExtractors();
+}
+
+void TransformCouplingCatalog::registerExtractor(
+        std::string transform_name,
+        StencilExtractorFn extractor) {
+    if (transform_name.empty() || !extractor) {
+        return;
+    }
+    std::scoped_lock const lock(_mutex);
+    _extractors.insert_or_assign(std::move(transform_name), std::move(extractor));
+}
+
+bool TransformCouplingCatalog::hasExtractor(std::string_view const transform_name) const {
+    std::scoped_lock const lock(_mutex);
+    return _extractors.contains(transform_name);
+}
+
+CouplingStencil TransformCouplingCatalog::resolveStencil(
+        std::string_view const transform_name,// NOLINT(bugprone-easily-swappable-parameters)
+        std::string_view const params_json) const {
+    StencilExtractorFn extractor;
+    {
+        std::scoped_lock const lock(_mutex);
+        auto const it = _extractors.find(transform_name);
+        if (it == _extractors.end()) {
+            return PointwiseCoupling{};
+        }
+        extractor = it->second;
+    }
+    return extractor(params_json);
+}
+
+void TransformCouplingCatalog::_registerBuiltInExtractors() {
+    // 1. Finite differences & neighbor lag/lead windows
+    _extractors.emplace("AnalogDifference", [](std::string_view const json) -> CouplingStencil {
+        auto const p = parseOrDefault<Examples::AnalogDifferenceParams>(json);
+        auto const w = static_cast<std::int64_t>(std::max(1, p.window.value()));
+        switch (p.method) {
+            case Examples::DifferenceMethod::Backward:
+                return WindowStencil{
+                        .past_extent = w,
+                        .future_extent = 0,
+                        .in_clock_ticks = false,
+                        .noise_variance_gain = 2.0,
+                        .second_moment_h2 = 0.0};
+            case Examples::DifferenceMethod::Forward:
+                return WindowStencil{
+                        .past_extent = 0,
+                        .future_extent = w,
+                        .in_clock_ticks = false,
+                        .noise_variance_gain = 2.0,
+                        .second_moment_h2 = 0.0};
+            case Examples::DifferenceMethod::Central:
+            default: {
+                double const wd = static_cast<double>(w);
+                return WindowStencil{
+                        .past_extent = w,
+                        .future_extent = w,
+                        .in_clock_ticks = false,
+                        .noise_variance_gain = 1.0 / (2.0 * wd * wd),
+                        .second_moment_h2 = 0.0};
+            }
+        }
+    });
+
+    _extractors.emplace(
+            "TensorCentralDifference",
+            [](std::string_view const /*json*/) -> CouplingStencil {
+                return WindowStencil{
+                        .past_extent = 1,
+                        .future_extent = 1,
+                        .in_clock_ticks = false,
+                        .noise_variance_gain = 0.5,
+                        .second_moment_h2 = 0.0};
+            });
+
+    _extractors.emplace(
+            "TensorTemporalNeighbors",
+            [](std::string_view const json) -> CouplingStencil {
+                auto const p = parseOrDefault<Examples::TensorTemporalNeighborParams>(json);
+                auto const past = static_cast<std::int64_t>(std::max(0, p.lag_range));
+                auto const future = static_cast<std::int64_t>(std::max(0, p.lead_range));
+                if (past == 0 && future == 0) {
+                    return PointwiseCoupling{};
+                }
+                return WindowStencil{
+                        .past_extent = past,
+                        .future_extent = future,
+                        .in_clock_ticks = false,
+                        .noise_variance_gain = 1.0,
+                        .second_moment_h2 = 0.0};
+            });
+
+    // 2. Band-limited sinc resampling & refractory/duration threshold detectors
+    _extractors.emplace("SincInterpolation", [](std::string_view const json) -> CouplingStencil {
+        auto const p = parseOrDefault<Examples::SincInterpolationParams>(json);
+        auto const half_w = static_cast<std::int64_t>(std::max(1, p.kernel_half_width));
+        return WindowStencil{
+                .past_extent = half_w,
+                .future_extent = half_w,
+                .in_clock_ticks = false,
+                .noise_variance_gain = 1.0,
+                .second_moment_h2 = 0.0};
+    });
+
+    _extractors.emplace("AnalogEventThreshold", [](std::string_view const json) -> CouplingStencil {
+        auto const p = parseOrDefault<Examples::AnalogEventThresholdParams>(json);
+        float const lockout = std::max(0.0f, p.lockout_time.value());
+        if (!(lockout > 0.0f) || !std::isfinite(lockout)) {
+            return PointwiseCoupling{};
+        }
+        return WindowStencil{
+                .past_extent = static_cast<std::int64_t>(std::ceil(lockout)),
+                .future_extent = 0,
+                .in_clock_ticks = true,
+                .noise_variance_gain = 1.0,
+                .second_moment_h2 = 0.0};
+    });
+
+    _extractors.emplace(
+            "AnalogIntervalThreshold",
+            [](std::string_view const json) -> CouplingStencil {
+                auto const p = parseOrDefault<AnalogIntervalThresholdParams>(json);
+                float const lockout = std::max(0.0f, p.lockout_time.value());
+                float const min_dur = std::max(0.0f, p.min_duration.value());
+                auto const past = (lockout > 0.0f && std::isfinite(lockout))
+                                          ? static_cast<std::int64_t>(std::ceil(lockout))
+                                          : std::int64_t{0};
+                auto const future = (min_dur > 0.0f && std::isfinite(min_dur))
+                                            ? static_cast<std::int64_t>(std::ceil(min_dur))
+                                            : std::int64_t{0};
+                if (past == 0 && future == 0) {
+                    return PointwiseCoupling{};
+                }
+                return WindowStencil{
+                        .past_extent = past,
+                        .future_extent = future,
+                        .in_clock_ticks = true,
+                        .noise_variance_gain = 1.0,
+                        .second_moment_h2 = 0.0};
+            });
+
+    // 3. Peri-event expansion, snippet extraction, & interval reductions
+    _extractors.emplace("EventToInterval", [](std::string_view const json) -> CouplingStencil {
+        auto const p = parseOrDefault<Examples::EventToIntervalParams>(json);
+        std::int64_t const pre = std::max<std::int64_t>(0, p.pre_expansion.getValue());
+        std::int64_t const post = std::max<std::int64_t>(0, p.post_expansion.getValue());
+        if (pre == 0 && post == 0) {
+            return PointwiseCoupling{};
+        }
+        return WindowStencil{
+                .past_extent = pre,
+                .future_extent = post,
+                .in_clock_ticks = false,
+                .noise_variance_gain = 1.0,
+                .second_moment_h2 = 0.0};
+    });
+
+    _extractors.emplace(
+            "SpikeWaveformExtraction",
+            [](std::string_view const json) -> CouplingStencil {
+                auto const p = parseOrDefault<SpikeWaveformExtractionParams>(json);
+                double const fs = static_cast<double>(p.sampling_rate_hz.value());
+                double const search_pad_ms =
+                        (p.alignment_mode == WaveformAlignmentMode::OriginalEventTime)
+                                ? 0.0
+                                : static_cast<double>(p.search_window_ms.value());
+                double const pre_ms = static_cast<double>(p.pre_window_ms.value()) + search_pad_ms;
+                double const post_ms =
+                        static_cast<double>(p.post_window_ms.value()) + search_pad_ms;
+                auto const pre_samples =
+                        static_cast<std::int64_t>(std::ceil((pre_ms * fs) / 1000.0));
+                auto const post_samples =
+                        static_cast<std::int64_t>(std::ceil((post_ms * fs) / 1000.0));
+                return WindowStencil{
+                        .past_extent = std::max<std::int64_t>(1, pre_samples),
+                        .future_extent = std::max<std::int64_t>(1, post_samples),
+                        .in_clock_ticks = false,
+                        .noise_variance_gain = 1.0,
+                        .second_moment_h2 = 0.0};
+            });
+
+    auto const zero_interval_gather = [](std::string_view const /*json*/) -> CouplingStencil {
+        return IntervalWindowCoupling{
+                .pre_offset_ticks = ClockTicks{0},
+                .post_offset_ticks = ClockTicks{0}};
+    };
+    _extractors.emplace("AnalogIntervalReduction", zero_interval_gather);
+    _extractors.emplace("EventIntervalReduction", zero_interval_gather);
+    _extractors.emplace("IntervalOverlapReduction", zero_interval_gather);
+    _extractors.emplace("AnalogIntervalPeak", zero_interval_gather);
+
+    // 4. Whole-container / global-moment transforms
+    _extractors.emplace("ZScoreNormalizeV2", [](std::string_view const /*json*/) -> CouplingStencil {
+        return GlobalMomentCoupling{.couples_all_times = true, .estimated_dofs = 2U};
+    });
+
+    _extractors.emplace("TensorPCA", [](std::string_view const json) -> CouplingStencil {
+        auto const p = parseOrDefault<Examples::TensorPCAParams>(json);
+        return GlobalMomentCoupling{
+                .couples_all_times = true,
+                .estimated_dofs = clampDofs(p.n_components)};
+    });
+
+    _extractors.emplace("TensorRobustPCA", [](std::string_view const json) -> CouplingStencil {
+        auto const p = parseOrDefault<Examples::TensorRobustPCAParams>(json);
+        return GlobalMomentCoupling{
+                .couples_all_times = true,
+                .estimated_dofs = clampDofs(p.n_components)};
+    });
+
+    auto const global_single_dof = [](std::string_view const /*json*/) -> CouplingStencil {
+        return GlobalMomentCoupling{.couples_all_times = true, .estimated_dofs = 1U};
+    };
+    _extractors.emplace("TensorICA", global_single_dof);
+    _extractors.emplace("TensorWhitening", global_single_dof);
+    _extractors.emplace("TensorTSNE", global_single_dof);
+    _extractors.emplace("AnalogHilbertPhase", global_single_dof);
+    _extractors.emplace("SwindaleEventDetection", global_single_dof);
+}
+
+}// namespace Neuralyzer::Transforms::V2

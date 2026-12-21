@@ -23,6 +23,8 @@ set(TRANSFORM_V2_SOURCES
         core/RegisteredTransforms.cpp
         core/TensorColumnBuilders.hpp
         core/TensorColumnBuilders.cpp
+        core/TransformCouplingCatalog.hpp
+        core/TransformCouplingCatalog.cpp
 
         core/TransformPipeline.hpp
         core/TransformPipeline.cpp

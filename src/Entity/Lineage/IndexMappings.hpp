@@ -6,7 +6,7 @@
  * Ordered structure-of-arrays containers store elements in deterministic flat sequences `0 .. N-1`.
  * Rather than materializing per-element `EntityId -> EntityId` hash tables on provenance edges,
  * these descriptors represent the bidirectional index relation (`src_idx <-> dst_idx`) directly:
- * a 24-byte affine offset for total 1:1 maps, a ~0.13-byte/element 512-bit rank/select survivor
+ * a 16-byte affine offset for total 1:1 maps, a ~0.13-byte/element 512-bit rank/select survivor
  * bitmask for filtered 1:0/1:1 maps, contiguous index runs with sparse merge/split outliers, or
  * frame/window group descriptors with optional run-length frame-cardinality summaries.
  *
