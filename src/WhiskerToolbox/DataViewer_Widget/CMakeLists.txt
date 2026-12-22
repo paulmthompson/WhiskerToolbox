@@ -106,6 +106,7 @@ target_link_libraries(DataViewer_Widget PUBLIC DataTypeEnum)
 target_link_libraries(DataViewer_Widget PUBLIC EditorState)
 
 target_link_libraries(DataViewer_Widget PRIVATE DataManager)
+target_link_libraries(DataViewer_Widget PRIVATE Commands)
 target_link_libraries(DataViewer_Widget PRIVATE WhiskerToolbox::AnalogTimeSeries)
 target_link_libraries(DataViewer_Widget PRIVATE WhiskerToolbox::DigitalTimeSeries)
 

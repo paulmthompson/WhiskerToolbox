@@ -18,6 +18,10 @@ class DataManager;
 class Janelia_Config;
 class WhiskerWidgetState;
 
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
+
 namespace KeymapSystem {
 class KeyActionAdapter;
 class KeymapManager;
@@ -77,13 +81,22 @@ public:
      */
     void setKeymapManager(KeymapSystem::KeymapManager * manager);
 
+    /**
+     * @brief Attach the session CommandDispatcher used when clearing LineData frames.
+     * @param dispatcher Non-owning pointer to CommandDispatcher (may be nullptr).
+     */
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher) noexcept {
+        _command_dispatcher = dispatcher;
+    }
+
 protected:
     void closeEvent(QCloseEvent * event) override;
 
 private:
     std::shared_ptr<whisker::WhiskerTracker> _wt;
     std::shared_ptr<DataManager> _data_manager;
-    int _data_manager_observer_id{-1}; ///< DataManager observer callback ID for cleanup
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
+    int _data_manager_observer_id{-1};         ///< DataManager observer callback ID for cleanup
     std::shared_ptr<WhiskerWidgetState> _state;// EditorState for serialization
 
     int _selected_whisker{0};
@@ -129,7 +142,7 @@ private:
 
     void _createNewWhisker(std::string const & whisker_group_name, int whisker_id);
 
-    void _traceWhiskers(const std::vector<uint8_t>& image, ImageSize image_size);
+    void _traceWhiskers(std::vector<uint8_t> const & image, ImageSize image_size);
     void _traceWhiskersDL(std::vector<uint8_t> image, ImageSize image_size);
 
     // Whisker pad management methods
@@ -169,19 +182,52 @@ private slots:
     void _onWhiskerPadFrameChanged(int frame);
 };
 
+/**
+ * @brief Match unlabeled traced whiskers at @p current_time against previous-frame whiskers
+ *        and assign them into numbered `<whisker_group_name>_<id>` `LineData` containers.
+ *
+ * When @p dispatcher is non-null, per-frame clears are routed through `ClearLineDataAtTime`;
+ * otherwise clears fall back to direct `LineData::clearAtTime` calls.
+ *
+ * @param dm Non-owning pointer to DataManager hosting `"unlabeled_whiskers"` and target keys.
+ * @param whisker_group_name Prefix used for numbered whisker `LineData` keys.
+ * @param num_whisker_to_track Number of tracked whisker identities to match against.
+ * @param current_time Frame index in the `"time"` clock to update.
+ * @param similarity_threshold Maximum discrete Fréchet distance for whisker matching.
+ * @param dispatcher Optional non-owning CommandDispatcher for line-clearing commands (may be nullptr).
+ * @pre dm != nullptr
+ */
 void order_whiskers_by_position(DataManager * dm,
                                 std::string const & whisker_group_name,
                                 int num_whisker_to_track,
                                 TimeFrameIndex current_time,
-                                float similarity_threshold);
+                                float similarity_threshold,
+                                commands::CommandDispatcher * dispatcher = nullptr);
 
+/**
+ * @brief Write traced whisker polylines at @p current_time into `"unlabeled_whiskers"` and
+ *        optionally order them into tracked whisker containers.
+ *
+ * When @p dispatcher is non-null, per-frame clears are routed through `ClearLineDataAtTime`;
+ * otherwise clears fall back to direct `LineData::clearAtTime` calls.
+ *
+ * @param dm Non-owning pointer to DataManager hosting `"unlabeled_whiskers"` and target keys.
+ * @param whiskers Traced polylines to store at @p current_time.
+ * @param whisker_group_name Prefix used for numbered whisker `LineData` keys.
+ * @param num_whisker_to_track Number of tracked whisker identities (`> 0` triggers ordering).
+ * @param current_time Frame index in the `"time"` clock to update.
+ * @param similarity_threshold Maximum discrete Fréchet distance passed to `order_whiskers_by_position`.
+ * @param dispatcher Optional non-owning CommandDispatcher for line-clearing commands (may be nullptr).
+ * @pre dm != nullptr
+ */
 void add_whiskers_to_data_manager(
         DataManager * dm,
         std::vector<Line2D> & whiskers,
         std::string const & whisker_group_name,
         int num_whisker_to_track,
         TimeFrameIndex current_time,
-        float similarity_threshold);
+        float similarity_threshold,
+        commands::CommandDispatcher * dispatcher = nullptr);
 
 void clip_whisker(Line2D & line, int clip_length);
 

@@ -40,6 +40,10 @@ class EditorRegistry;
 class DataManager;
 class GroupManager;
 
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
+
 namespace KeymapSystem {
 class KeymapManager;
 }
@@ -61,11 +65,13 @@ namespace MediaWidgetModule {
  * @param data_manager Shared DataManager for widget construction
  * @param group_manager Optional GroupManager for group-aware features (can be nullptr)
  * @param keymap_manager Optional KeymapManager for registering keyboard shortcuts (can be nullptr)
+ * @param command_dispatcher Optional non-owning CommandDispatcher for media editing commands
  */
 void registerTypes(EditorRegistry * registry,
-                   const std::shared_ptr<DataManager>& data_manager,
+                   std::shared_ptr<DataManager> const & data_manager,
                    GroupManager * group_manager = nullptr,
-                   KeymapSystem::KeymapManager * keymap_manager = nullptr);
+                   KeymapSystem::KeymapManager * keymap_manager = nullptr,
+                   commands::CommandDispatcher * command_dispatcher = nullptr);
 
 }// namespace MediaWidgetModule
 

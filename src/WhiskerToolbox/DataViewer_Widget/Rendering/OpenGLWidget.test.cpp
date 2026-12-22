@@ -7,15 +7,22 @@
 #include "TransformComposers.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/CommandRecorder.hpp"
+#include "CorePlotting/Interaction/DataCoordinates.hpp"
 #include "CorePlotting/Layout/LayoutTransform.hpp"
 #include "CorePlotting/Layout/SeriesLayout.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Interaction/DataViewerInteractionManager.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <QApplication>
+#include <QCoreApplication>
 #include <QSignalSpy>
 
 #include <cmath>
 #include <memory>
+#include <numeric>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
@@ -166,4 +173,69 @@ TEST_CASE("OpenGLWidget coalesces layout flushes and skips Y-layout on X-only pl
     QString const svg = exporter.exportToSVG();
     REQUIRE_FALSE(svg.isEmpty());
     REQUIRE_FALSE(widget.isLayoutDirty());
+}
+
+TEST_CASE("OpenGLWidget routes interval create and modify through CommandDispatcher",
+          "[DataViewer][Commands][Intervals]") {
+    if (!QApplication::instance()) {
+        static int argc = 1;
+        static char app_name[] = "test";
+        static char * argv[] = {app_name};// NOLINT(misc-const-correctness) — QApplication requires mutable char**
+        new QApplication(argc, argv);     // NOLINT — intentionally leaked for process lifetime
+    }
+
+    auto dm = std::make_shared<DataManager>();
+    // Large timeframe to verify O(log N + K) interval modification without frame-by-frame loops
+    std::vector<int> times(200001);
+    std::ranges::iota(times, 0);
+    auto tf = std::make_shared<TimeFrame>(times);
+    dm->setTime(TimeKey("time"), tf, true);
+
+    auto intervals = std::make_shared<DigitalIntervalSeries>();
+    dm->setData<DigitalIntervalSeries>("epochs", intervals, TimeKey("time"));
+
+    commands::CommandDispatcher dispatcher(dm);
+    commands::CommandRecorder recorder;
+    dispatcher.addObserver(&recorder);
+
+    OpenGLWidget widget;
+    widget.setDataManager(dm);
+    widget.setCommandDispatcher(&dispatcher);
+    widget.setMasterTimeFrame(tf);
+    widget.addDigitalIntervalSeries("epochs", intervals);
+    QCoreApplication::processEvents();
+
+    auto * interaction_mgr = widget.findChild<DataViewer::DataViewerInteractionManager *>();
+    REQUIRE(interaction_mgr != nullptr);
+
+    // 1. Create a wide interval [100, 150000] -> routes through AddInterval
+    auto const create_coords = CorePlotting::Interaction::DataCoordinates::createInterval(
+            "epochs", 100, 150000);
+    emit interaction_mgr->interactionCompleted(create_coords);
+    QCoreApplication::processEvents();
+
+    REQUIRE(intervals->size() == 1);
+    REQUIRE(intervals->getStoredInterval(0).start == TimeFrameIndex(100));
+    REQUIRE(intervals->getStoredInterval(0).end == TimeFrameIndex(150000));
+    REQUIRE(recorder.size() == 1);
+    REQUIRE(recorder.trace()[0].command_name == "AddInterval");
+
+    EntityId const created_id = intervals->getStoredEntityId(0);
+    REQUIRE(created_id != EntityId(0));
+
+    // 2. Modify the wide interval to [250, 180000] -> routes through DeleteByEntityIds + AddInterval
+    auto const modify_coords = CorePlotting::Interaction::DataCoordinates::modifyInterval(
+            "epochs", created_id, 250, 180000);
+    emit interaction_mgr->interactionCompleted(modify_coords);
+    QCoreApplication::processEvents();
+
+    REQUIRE(intervals->size() == 1);
+    REQUIRE(intervals->getStoredInterval(0).start == TimeFrameIndex(250));
+    REQUIRE(intervals->getStoredInterval(0).end == TimeFrameIndex(180000));
+    REQUIRE(recorder.size() == 3);
+    REQUIRE(recorder.trace()[1].command_name == "DeleteByEntityIds");
+    REQUIRE(recorder.trace()[2].command_name == "AddInterval");
+
+    widget.setCommandDispatcher(nullptr);
+    dispatcher.removeObserver(&recorder);
 }

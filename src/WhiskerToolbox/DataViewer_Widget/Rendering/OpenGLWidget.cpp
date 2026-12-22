@@ -15,6 +15,13 @@
 #include "TransformComposers.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/SequenceExecution.hpp"
+#include "Commands/DataObjects/DigitalTimeSeries/AddInterval.hpp"
+#include "Commands/Identity/DeleteByEntityIds.hpp"
+#include "Commands/register_core_commands.hpp"
 #include "CorePlotting/CoordinateTransform/SeriesCoordinateQuery.hpp"
 #include "CorePlotting/CoordinateTransform/SeriesMatrices.hpp"
 #include "CorePlotting/CoordinateTransform/ViewStateData.hpp"
@@ -22,12 +29,15 @@
 #include "CorePlotting/Layout/LayoutEngine.hpp"
 #include "CorePlotting/SceneGraph/SceneBuilder.hpp"
 #include "CoreUtilities/color.hpp"
+#include "DataManager/DataManager.hpp"
 #include "DataViewer/AnalogTimeSeries/AnalogSeriesHelpers.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "PlottingOpenGL/SceneRenderer.hpp"
 #include "PlottingOpenGL/ShaderManager/ShaderManager.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+
+#include <rfl/json.hpp>
 
 #include <QEvent>
 #include <QMouseEvent>
@@ -1029,29 +1039,78 @@ void OpenGLWidget::handleInteractionCompleted(CorePlotting::Interaction::DataCoo
             return;
         }
 
-        if (coords.is_modification && coords.entity_id.has_value()) {
-            // Modification mode: Find and modify existing interval by EntityId
-            // Find the original interval by its EntityId
-            auto original_interval = series->getIntervalByEntityId(*coords.entity_id);
-            if (original_interval.has_value()) {
-                // Remove the original interval
+        bool const is_mod = coords.is_modification && coords.entity_id.has_value();
+        bool const has_original =
+                is_mod && series->getIntervalByEntityId(*coords.entity_id).has_value();
 
-                auto start_time_idx = series->getTimeFrame()->getIndexAtTime(original_interval->start);
-                auto end_time_idx = series->getTimeFrame()->getIndexAtTime(original_interval->end);
+        if (_data_manager != nullptr && _data_manager->hasData(coords.series_key)) {
+            commands::register_core_commands();
 
-                for (TimeFrameIndex time = start_time_idx; time <= end_time_idx; time++) {
-                    series->setEventAtTime(TimeFrameIndex(time), false);
+            commands::AddIntervalParams add_params{
+                    .interval_key = coords.series_key,
+                    .start_frame = start_series,
+                    .end_frame = end_series,
+                    .create_if_missing = false};
+
+            if (has_original) {
+                commands::DeleteByEntityIdsParams del_params;
+                del_params.data_key = coords.series_key;
+                del_params.entity_ids = std::vector<std::uint64_t>{coords.entity_id->id};
+
+                auto del_generic = rfl::json::read<rfl::Generic>(rfl::json::write(del_params));
+                auto add_generic = rfl::json::read<rfl::Generic>(rfl::json::write(add_params));
+                if (del_generic && add_generic) {
+                    commands::CommandSequenceDescriptor seq;
+                    seq.name = "ModifyInterval";
+                    seq.commands.push_back(commands::CommandDescriptor{
+                            .command_name = "DeleteByEntityIds",
+                            .parameters = std::move(*del_generic)});
+                    seq.commands.push_back(commands::CommandDescriptor{
+                            .command_name = "AddInterval",
+                            .parameters = std::move(*add_generic)});
+
+                    if (_command_dispatcher != nullptr) {
+                        auto const seq_res = _command_dispatcher->dispatchSequence(seq);
+                        if (!seq_res.result.success) {
+                            std::cerr << "OpenGLWidget: ModifyInterval failed: "
+                                      << seq_res.result.error_message << std::endl;
+                            return;
+                        }
+                    } else {
+                        commands::CommandContext ctx;
+                        ctx.data_manager = _data_manager;
+                        auto const seq_res = commands::executeSequence(seq, ctx);
+                        if (!seq_res.result.success) {
+                            std::cerr << "OpenGLWidget: ModifyInterval failed: "
+                                      << seq_res.result.error_message << std::endl;
+                            return;
+                        }
+                    }
                 }
-
-                std::cout << "Modified interval [" << original_interval->start.getValue() << ", "
-                          << original_interval->end.getValue()
-                          << "] -> [" << start_series << ", " << end_series << "] for series "
-                          << coords.series_key << std::endl;
+            } else {
+                auto const params_json = rfl::json::write(add_params);
+                commands::CommandResult res;
+                if (_command_dispatcher != nullptr) {
+                    res = _command_dispatcher->dispatchSingle("AddInterval", params_json);
+                } else {
+                    commands::CommandContext ctx;
+                    ctx.data_manager = _data_manager;
+                    res = commands::executeSingleCommand("AddInterval", params_json, ctx);
+                }
+                if (!res.success) {
+                    std::cerr << "OpenGLWidget: AddInterval failed: "
+                              << res.error_message << std::endl;
+                    return;
+                }
             }
+        } else {
+            // Standalone OpenGLWidget fallback (no attached DataManager)
+            if (has_original) {
+                static_cast<void>(series->deleteByEntityIds(
+                        std::unordered_set<EntityId>{*coords.entity_id}, NotifyObservers::No));
+            }
+            series->addEvent(TimeFrameIndex(start_series), TimeFrameIndex(end_series));
         }
-
-        // Add the new/modified interval to the series
-        series->addEvent(TimeFrameIndex(start_series), TimeFrameIndex(end_series));
 
         // Find and select the newly created/modified interval by its EntityId
         auto intervals = series->viewInRange(TimeFrameIndex(start_series),

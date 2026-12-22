@@ -275,7 +275,8 @@ DataViewer_Widget::DataViewer_Widget(std::shared_ptr<DataManager> data_manager,
 
     ui->setupUi(this);
 
-    // Share state with OpenGLWidget
+    // Share state and DataManager with OpenGLWidget
+    ui->openGLWidget->setDataManager(_data_manager);
     ui->openGLWidget->setState(_state);
 
     // --- Multi-Lane Vertical Axis Widget ---
@@ -988,6 +989,13 @@ DataViewerState * DataViewer_Widget::state() {
 
 OpenGLWidget * DataViewer_Widget::getOpenGLWidget() const {
     return ui->openGLWidget;
+}
+
+void DataViewer_Widget::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    _command_dispatcher = dispatcher;
+    if (ui && ui->openGLWidget) {
+        ui->openGLWidget->setCommandDispatcher(dispatcher);
+    }
 }
 
 std::string DataViewer_Widget::buildLaneLayoutJson() const {

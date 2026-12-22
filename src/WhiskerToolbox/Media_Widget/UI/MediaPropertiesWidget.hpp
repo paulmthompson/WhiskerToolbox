@@ -50,6 +50,10 @@ class MediaText_Widget;
 class QCheckBox;
 class Section;
 
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
+
 namespace Ui {
 class MediaPropertiesWidget;
 }
@@ -95,11 +99,18 @@ public:
      */
     [[nodiscard]] Media_Window * getMediaWindow() const { return _media_window; }
 
+    /**
+     * @brief Attach the session CommandDispatcher and propagate it to stacked editing sub-widgets.
+     * @param dispatcher Non-owning pointer to CommandDispatcher (may be nullptr).
+     */
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher);
+
 private:
     Ui::MediaPropertiesWidget * ui;
     std::shared_ptr<MediaWidgetState> _state;
     std::shared_ptr<DataManager> _data_manager;
     Media_Window * _media_window{nullptr};
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
 
     // Processing widget reference for colormap options
     MediaProcessing_Widget * _processing_widget{nullptr};

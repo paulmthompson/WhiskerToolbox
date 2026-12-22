@@ -35,6 +35,10 @@ class IntervalViewer_Widget;
 class EventViewer_Widget;
 struct LaneLayoutFile;
 
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
+
 namespace Ui {
 class DataViewer_Widget;
 }
@@ -78,6 +82,12 @@ public:
      * @return Pointer to the internal OpenGLWidget
      */
     [[nodiscard]] OpenGLWidget * getOpenGLWidget() const;
+
+    /**
+     * @brief Set the session CommandDispatcher for interactive interval mutations.
+     * @param dispatcher Non-owning pointer to CommandDispatcher (may be nullptr).
+     */
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher);
 
     /**
      * @brief Build the current lane layout profile JSON without opening a file dialog.
@@ -280,6 +290,7 @@ public slots:
 
 private:
     std::shared_ptr<DataManager> _data_manager;
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
     int _data_manager_observer_id{-1};
     Ui::DataViewer_Widget * ui;
 

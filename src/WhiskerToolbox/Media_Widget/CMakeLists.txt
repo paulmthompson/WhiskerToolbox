@@ -144,6 +144,7 @@ target_link_libraries(Media_Widget PUBLIC Qt6::Widgets)
 target_link_libraries(Media_Widget PUBLIC EditorState)
 
 target_link_libraries(Media_Widget PRIVATE DataManager)
+target_link_libraries(Media_Widget PRIVATE Commands)
 target_link_libraries(Media_Widget PRIVATE WhiskerToolbox::AnalogTimeSeries)
 target_link_libraries(Media_Widget PRIVATE WhiskerToolbox::DigitalTimeSeries)
 target_link_libraries(Media_Widget PRIVATE WhiskerToolbox::PointData)

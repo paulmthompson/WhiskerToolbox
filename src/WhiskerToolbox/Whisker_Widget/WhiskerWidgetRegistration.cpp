@@ -39,7 +39,8 @@ void registerEditorActions(KeymapSystem::KeymapManager * km) {
 
 void registerTypes(EditorRegistry * registry,
                    std::shared_ptr<DataManager> data_manager,
-                   KeymapSystem::KeymapManager * keymap_manager) {
+                   KeymapSystem::KeymapManager * keymap_manager,
+                   commands::CommandDispatcher * command_dispatcher) {
 
     if (!registry) {
         std::cerr << "WhiskerWidgetModule::registerTypes: registry is null" << std::endl;
@@ -49,8 +50,9 @@ void registerTypes(EditorRegistry * registry,
     registerEditorActions(keymap_manager);
 
     // Capture dependencies for lambdas
-    const auto& dm = std::move(data_manager);
+    auto const dm = std::move(data_manager);
     auto * km = keymap_manager;
+    auto * cd = command_dispatcher;
 
     registry->registerType({.type_id = QStringLiteral("WhiskerWidget"),
                             .display_name = QStringLiteral("Whisker Tracking"),
@@ -77,13 +79,14 @@ void registerTypes(EditorRegistry * registry,
                             .create_properties = nullptr,
 
                             // Custom editor creation for DataManager and TimeScrollBar access
-                            .create_editor_custom = [dm, km](EditorRegistry * reg)
+                            .create_editor_custom = [dm, km, cd](EditorRegistry * reg)
                                     -> EditorRegistry::EditorInstance {
                                 // Create the shared state
                                 auto state = std::make_shared<WhiskerWidgetState>();
 
                                 // Create the widget with DataManager
                                 auto * widget = new Whisker_Widget(dm, state, nullptr);
+                                widget->setCommandDispatcher(cd);
 
                                 // Set explicit minimum size constraints for proper docking
                                 widget->setMinimumSize(400, 500);

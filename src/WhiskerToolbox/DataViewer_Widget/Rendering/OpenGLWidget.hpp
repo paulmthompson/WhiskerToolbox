@@ -94,6 +94,7 @@
 #include <vector>
 
 class AnalogTimeSeries;
+class DataManager;
 struct NewAnalogTimeSeriesDisplayOptions;
 class DigitalEventSeries;
 struct NewDigitalEventSeriesDisplayOptions;
@@ -102,6 +103,10 @@ struct NewDigitalIntervalSeriesDisplayOptions;
 class QEvent;
 class QMouseEvent;
 class QTimer;
+
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
 
 namespace CorePlotting {
 class SceneBuilder;
@@ -178,6 +183,22 @@ public:
      * @param state Shared pointer to the state object
      */
     void setState(std::shared_ptr<DataViewerState> state);
+
+    /**
+     * @brief Attach the DataManager used when executing interactive interval commands.
+     * @param data_manager Shared DataManager (may be nullptr when detached/standalone).
+     */
+    void setDataManager(std::shared_ptr<DataManager> data_manager) {
+        _data_manager = std::move(data_manager);
+    }
+
+    /**
+     * @brief Attach the session CommandDispatcher for interactive interval creation and modification.
+     * @param dispatcher Non-owning pointer to CommandDispatcher (may be nullptr).
+     */
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher) noexcept {
+        _command_dispatcher = dispatcher;
+    }
 
     /**
      * @brief Get the current DataViewerState as shared_ptr
@@ -583,6 +604,10 @@ private:
 
     /// Centralized storage for all time series data
     std::unique_ptr<DataViewer::TimeSeriesDataStore> _data_store;
+
+    /// Optional DataManager and CommandDispatcher for routing interval edits
+    std::shared_ptr<DataManager> _data_manager;
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
 
     /// Serializable state (view, theme, grid, per-series options)
     /// Source of truth for all user-configurable settings

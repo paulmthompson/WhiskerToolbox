@@ -2,6 +2,9 @@
 
 #include "ui_Whisker_Widget.h"
 
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/DataObjects/Lines/ClearLineDataAtTime.hpp"
+#include "Commands/register_core_commands.hpp"
 #include "DataManager.hpp"
 #include "DataManager/transforms/Media/whisker_tracing.hpp"
 #include "EditorState/StrongTypes.hpp"
@@ -16,6 +19,8 @@
 #include "janelia_config.hpp"
 #include "mainwindow.hpp"
 #include "whiskertracker.hpp"
+
+#include <rfl/json.hpp>
 
 #include <QElapsedTimer>
 
@@ -349,7 +354,8 @@ void Whisker_Widget::_traceButton() {
                     whisker_group_name,
                     _num_whisker_to_track,
                     media_time,
-                    _linking_tolerance);
+                    _linking_tolerance,
+                    _command_dispatcher);
         } else {
             _traceWhiskers(image, media->getImageSize());
         }
@@ -395,7 +401,8 @@ void Whisker_Widget::_traceButton() {
                     whisker_group_name,
                     _num_whisker_to_track,
                     TimeFrameIndex(frame_time),
-                    _linking_tolerance);
+                    _linking_tolerance,
+                    _command_dispatcher);
 
             num_to_trace += 1;
             std::cout << num_to_trace << std::endl;
@@ -522,7 +529,8 @@ void Whisker_Widget::_traceWhiskers(std::vector<uint8_t> const & image, ImageSiz
             whisker_group_name,
             _num_whisker_to_track,
             current_time,
-            _linking_tolerance);
+            _linking_tolerance,
+            _command_dispatcher);
 
     auto t1 = timer2.elapsed();
 
@@ -641,6 +649,33 @@ void Whisker_Widget::_changeWhiskerClip(int clip_dist) {
 
 /////////////////////////////////////////////
 
+namespace {
+
+void clearLineFrameViaCommandOrDirect(
+        DataManager * dm,
+        std::string const & line_key,
+        TimeIndexAndFrame const & index_and_frame,
+        commands::CommandDispatcher * dispatcher) {
+    if (dispatcher != nullptr) {
+        commands::register_core_commands();
+        commands::ClearLineDataAtTimeParams params{
+                .data_key = line_key,
+                .time = index_and_frame.index.getValue()};
+        auto const res = dispatcher->dispatchSingle("ClearLineDataAtTime", rfl::json::write(params));
+        if (res.success) {
+            return;
+        }
+        std::cerr << "Whisker_Widget: ClearLineDataAtTime failed for '" << line_key
+                  << "': " << res.error_message << std::endl;
+    }
+
+    if (auto line_data = dm ? dm->getData<LineData>(line_key) : nullptr) {
+        line_data->clearAtTime(index_and_frame, NotifyObservers::No);
+    }
+}
+
+}// namespace
+
 /**
  * @brief order_whiskers_by_position
  *
@@ -657,7 +692,8 @@ void order_whiskers_by_position(
         std::string const & whisker_group_name,
         int const num_whisker_to_track,
         TimeFrameIndex current_time,
-        float similarity_threshold) {
+        float similarity_threshold,
+        commands::CommandDispatcher * dispatcher) {
 
     auto unlabeled = dm->getData<LineData>("unlabeled_whiskers");
     if (!unlabeled) {
@@ -710,13 +746,13 @@ void order_whiskers_by_position(
         if (assigned_ids[i] != -1) {
             std::string const whisker_name = whisker_group_name + "_" + std::to_string(assigned_ids[i]);
             if (auto target_data = dm->getData<LineData>(whisker_name)) {
-                target_data->clearAtTime(current_index_and_frame, NotifyObservers::No);
+                clearLineFrameViaCommandOrDirect(dm, whisker_name, current_index_and_frame, dispatcher);
                 target_data->addAtTime(current_time, whiskers[i], NotifyObservers::Yes);
             }
         }
     }
 
-    unlabeled->clearAtTime(current_index_and_frame, NotifyObservers::No);
+    clearLineFrameViaCommandOrDirect(dm, "unlabeled_whiskers", current_index_and_frame, dispatcher);
     for (std::size_t i = 0; i < whiskers.size(); ++i) {
         if (assigned_ids[i] == -1) {
             unlabeled->addAtTime(current_time, whiskers[i], NotifyObservers::Yes);
@@ -739,7 +775,8 @@ void add_whiskers_to_data_manager(
         std::string const & whisker_group_name,
         int const num_whisker_to_track,
         TimeFrameIndex current_time,
-        float similarity_threshold) {
+        float similarity_threshold,
+        commands::CommandDispatcher * dispatcher) {
 
     auto unlabeled = dm->getData<LineData>("unlabeled_whiskers");
     if (!unlabeled) {
@@ -748,14 +785,14 @@ void add_whiskers_to_data_manager(
 
     auto current_index_and_frame = TimeIndexAndFrame(current_time, dm->getTime(TimeKey("time")).get());
 
-    unlabeled->clearAtTime(current_index_and_frame, NotifyObservers::No);
+    clearLineFrameViaCommandOrDirect(dm, "unlabeled_whiskers", current_index_and_frame, dispatcher);
 
     for (auto & w: whiskers) {
         unlabeled->addAtTime(current_time, w, NotifyObservers::No);
     }
 
     if (num_whisker_to_track > 0) {
-        order_whiskers_by_position(dm, whisker_group_name, num_whisker_to_track, current_time, similarity_threshold);
+        order_whiskers_by_position(dm, whisker_group_name, num_whisker_to_track, current_time, similarity_threshold, dispatcher);
     }
 
     unlabeled->notifyObservers();

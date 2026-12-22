@@ -15,10 +15,13 @@
 #include "Media_Widget/UI/Media_Widget.hpp"
 #include "Media_Widget/UI/Tools/MediaToolId.hpp"
 
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/CommandRecorder.hpp"
 #include "CoreGeometry/ImageSize.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "DataManager/DataManager.hpp"
 #include "EditorState/EditorRegistry.hpp"
+#include "Entity/EntityGroupManager.hpp"
 #include "Feature_Table_Widget/Feature_Table_Widget.hpp"
 #include "Lines/Line_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
@@ -936,4 +939,107 @@ TEST_CASE("Pen append is blocked when selected line is not on current frame",
         REQUIRE(line_ref.has_value());
         REQUIRE(line_ref.value().get().size() == 2);
     }
+}
+
+TEST_CASE("MediaLine_Widget routes move and copy across clocks preserving EntityId and group membership",
+          "[MediaWidget][MediaLine_Widget][Commands][Integration]") {
+    auto * app = ensureQApplication();
+    REQUIRE(app != nullptr);
+
+    auto data_manager = std::make_shared<DataManager>();
+
+    // Two distinct clocks: master has ticks 0,1,2,...,99; coarse has ticks 0,2,4,...,98
+    std::vector<int> master_times(100);
+    std::ranges::iota(master_times, 0);
+    auto master_tf = std::make_shared<TimeFrame>(master_times);
+    data_manager->setTime(TimeKey("master"), master_tf, true);
+
+    std::vector<int> coarse_times;
+    coarse_times.reserve(50);
+    for (int i = 0; i < 100; i += 2) {
+        coarse_times.push_back(i);
+    }
+    auto coarse_tf = std::make_shared<TimeFrame>(coarse_times);
+    data_manager->setTime(TimeKey("coarse"), coarse_tf, true);
+
+    auto src_lines = std::make_shared<LineData>();
+    src_lines->setImageSize({.width = 640, .height = 480});
+    src_lines->addAtTime(
+            TimeFrameIndex{20},
+            Line2D({Point2D<float>{10.0f, 15.0f}, Point2D<float>{30.0f, 35.0f}}),
+            NotifyObservers::No);
+    src_lines->addAtTime(
+            TimeFrameIndex{40},
+            Line2D({Point2D<float>{50.0f, 55.0f}, Point2D<float>{70.0f, 75.0f}}),
+            NotifyObservers::No);
+    data_manager->setData<LineData>("src_lines", src_lines, TimeKey("master"));
+
+    auto dst_lines = std::make_shared<LineData>();
+    dst_lines->setImageSize({.width = 640, .height = 480});
+    data_manager->setData<LineData>("dst_lines", dst_lines, TimeKey("coarse"));
+
+    EntityId const moved_id = src_lines->getEntityIdsAtTime(TimeFrameIndex{20})[0];
+    EntityId const copied_id = src_lines->getEntityIdsAtTime(TimeFrameIndex{40})[0];
+    REQUIRE(moved_id != EntityId(0));
+    REQUIRE(copied_id != EntityId(0));
+
+    auto * egm = data_manager->getEntityGroupManager();
+    REQUIRE(egm != nullptr);
+    GroupId const gid = egm->createGroup("WhiskerGroup");
+    REQUIRE(egm->addEntityToGroup(gid, moved_id));
+
+    commands::CommandDispatcher dispatcher(data_manager);
+    commands::CommandRecorder recorder;
+    dispatcher.addObserver(&recorder);
+
+    auto state = std::make_shared<MediaWidgetState>();
+    auto media_window = std::make_unique<Media_Window>(data_manager);
+    state->current_position = TimePosition(TimeFrameIndex{20}, master_tf);
+
+    {
+        MediaPropertiesWidget props_widget(state, data_manager, media_window.get());
+        props_widget.setCommandDispatcher(&dispatcher);
+        props_widget.show();
+        QCoreApplication::processEvents();
+
+        auto * line_widget = selectLineFeature(props_widget, "src_lines", app);
+        REQUIRE(line_widget != nullptr);
+
+        // 1. Copy line at master frame 40 -> coarse frame 20
+        media_window->selectEntity(copied_id, "src_lines", "line");
+        QCoreApplication::processEvents();
+        bool const copied_ok = QMetaObject::invokeMethod(
+                line_widget,
+                "_copyLineToTarget",
+                Qt::DirectConnection,
+                Q_ARG(std::string, std::string("dst_lines")));
+        REQUIRE(copied_ok);
+        REQUIRE(src_lines->getAtTime(TimeFrameIndex{40}).size() == 1);
+        REQUIRE(dst_lines->getAtTime(TimeFrameIndex{20}).size() == 1);
+        REQUIRE(dst_lines->getEntityIdsAtTime(TimeFrameIndex{20})[0] != copied_id);
+        REQUIRE(recorder.size() == 1);
+        REQUIRE(recorder.trace()[0].command_name == "CopyByEntityIds");
+
+        // 2. Move line at master frame 20 -> coarse frame 10, preserving EntityId & GroupId
+        media_window->clearAllSelections();
+        media_window->selectEntity(moved_id, "src_lines", "line");
+        QCoreApplication::processEvents();
+        bool const moved_ok = QMetaObject::invokeMethod(
+                line_widget,
+                "_moveLineToTarget",
+                Qt::DirectConnection,
+                Q_ARG(std::string, std::string("dst_lines")));
+        REQUIRE(moved_ok);
+        REQUIRE(src_lines->getAtTime(TimeFrameIndex{20}).empty());
+        REQUIRE(dst_lines->getAtTime(TimeFrameIndex{10}).size() == 1);
+        REQUIRE(dst_lines->getEntityIdsAtTime(TimeFrameIndex{10})[0] == moved_id);
+        REQUIRE(egm->isEntityInGroup(gid, moved_id));
+        REQUIRE(media_window->getSelectedEntities().empty());
+        REQUIRE(recorder.size() == 2);
+        REQUIRE(recorder.trace()[1].command_name == "MoveByEntityIds");
+
+        props_widget.setCommandDispatcher(nullptr);
+    }
+
+    dispatcher.removeObserver(&recorder);
 }

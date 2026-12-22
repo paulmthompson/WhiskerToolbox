@@ -35,6 +35,7 @@ target_link_libraries(test_data_viewer_widget PRIVATE
     DataViewer_Widget 
     DataViewer
     DataManager 
+    Commands
     PlottingOpenGL  # Contains ShaderManager
     Qt6::Widgets
     Qt6::Core
@@ -46,6 +47,7 @@ target_link_libraries(test_data_viewer_widget PRIVATE WhiskerToolbox::DigitalTim
 
 
 target_include_directories(test_data_viewer_widget PRIVATE
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src>"
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/DataViewer_Widget>"
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/DataManager>"
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/WhiskerToolbox>"

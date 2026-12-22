@@ -1082,7 +1082,7 @@ void MainWindow::_registerEditorTypes() {
     // Each module defines its own factory functions - MainWindow doesn't need
     // to know implementation details like MediaWidgetState, MediaViewWidget, etc.
 
-    MediaWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _group_manager.get(), _keymap_manager);
+    MediaWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _group_manager.get(), _keymap_manager, commandDispatcher());
 
     DataInspectorModule::registerTypes(_editor_registry.get(),
                                        _data_manager,
@@ -1111,7 +1111,7 @@ void MainWindow::_registerEditorTypes() {
 
     TongueWidgetModule::registerTypes(_editor_registry.get(), _data_manager);
 
-    WhiskerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _keymap_manager);
+    WhiskerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _keymap_manager, commandDispatcher());
 
     TimeScrollBarModule::registerTypes(_editor_registry.get(), _data_manager, _keymap_manager);
 
@@ -1131,7 +1131,7 @@ void MainWindow::_registerEditorTypes() {
 
     DeepLearningWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _keymap_manager);
 
-    DataViewerWidgetModule::registerTypes(_editor_registry.get(), _data_manager);
+    DataViewerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandDispatcher());
 
     TableDesignerWidgetModule::registerTypes(_editor_registry.get(), _data_manager);
 

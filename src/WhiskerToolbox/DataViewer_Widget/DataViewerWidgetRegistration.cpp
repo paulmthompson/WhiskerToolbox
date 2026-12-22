@@ -16,7 +16,8 @@
 namespace DataViewerWidgetModule {
 
 void registerTypes(EditorRegistry * registry,
-                   std::shared_ptr<DataManager> const & data_manager) {
+                   std::shared_ptr<DataManager> const & data_manager,
+                   commands::CommandDispatcher * command_dispatcher) {
 
     if (!registry) {
         std::cerr << "DataViewerWidgetModule::registerTypes: registry is null" << std::endl;
@@ -26,6 +27,7 @@ void registerTypes(EditorRegistry * registry,
     // Capture dependencies for lambdas
     auto const & dm = data_manager;
     auto reg = registry;
+    auto * cd = command_dispatcher;
 
     registry->registerType({.type_id = QStringLiteral("DataViewerWidget"),
                             .display_name = QStringLiteral("Data Viewer"),
@@ -42,7 +44,7 @@ void registerTypes(EditorRegistry * registry,
                             .create_state = []() { return std::make_shared<DataViewerState>(); },
 
                             // View factory - creates DataViewer_Widget (the view component)
-                            .create_view = [dm, reg](std::shared_ptr<EditorState> const & state) -> QWidget * {
+                            .create_view = [dm, reg, cd](std::shared_ptr<EditorState> const & state) -> QWidget * {
                                 auto viewer_state = std::dynamic_pointer_cast<DataViewerState>(state);
                                 if (!viewer_state) {
                                     std::cerr << "DataViewerWidgetModule: Failed to cast state to DataViewerState" << std::endl;
@@ -50,6 +52,7 @@ void registerTypes(EditorRegistry * registry,
                                 }
 
                                 auto * widget = new DataViewer_Widget(dm);
+                                widget->setCommandDispatcher(cd);
                                 widget->setState(viewer_state);
 
                                 // Connect to global time changes for plot updates
@@ -77,13 +80,14 @@ void registerTypes(EditorRegistry * registry,
                             },
 
                             // Custom editor creation for potential future view/properties coupling
-                            .create_editor_custom = [dm](EditorRegistry * reg)
+                            .create_editor_custom = [dm, cd](EditorRegistry * reg)
                                     -> EditorRegistry::EditorInstance {
                                 // Create the shared state
                                 auto state = std::make_shared<DataViewerState>();
 
                                 // Create the view widget
                                 auto * view = new DataViewer_Widget(dm);
+                                view->setCommandDispatcher(cd);
                                 view->setState(state);
 
                                 // Connect to global time changes for plot updates
