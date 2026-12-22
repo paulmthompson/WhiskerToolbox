@@ -19,6 +19,7 @@ set(DATAMANAGER_SOURCES
         DataManager.hpp
         DataManager.cpp
         IPayloadProvider.hpp
+        IPayloadProvider.cpp
         IO/JsonConfigLoading.hpp
         IO/JsonConfigLoading.cpp
         DataManagerSnapshot.hpp
@@ -203,16 +204,6 @@ set(DATAMANAGER_SOURCES
         Entity/EntityInvariantChecker.cpp
         Entity/TimeEntityGroupQueries.hpp
         Entity/TimeEntityGroupQueries.cpp
-
-        # Lineage subsystem (only DataManager-specific files remain here)
-        # LineageTypes.hpp and LineageRegistry.hpp/cpp moved to Entity library
-        # EntityResolver now uses composition with LineageResolver from Entity
-        Lineage/DataManagerEntityDataSource.hpp
-        Lineage/DataManagerEntityDataSource.cpp
-        Lineage/EntityResolver.hpp
-        Lineage/EntityResolver.cpp
-        Lineage/LineageRecorder.hpp
-        Lineage/LineageRecorder.cpp
 )
 
 

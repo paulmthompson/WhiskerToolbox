@@ -13,6 +13,8 @@
 #include "DataSynthesizer/GeneratorRegistry.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
@@ -187,6 +189,17 @@ CommandResult SynthesizeData::execute(CommandContext const & ctx) {
     if (!write_res.ok()) {
         return CommandResult::error(
                 "SynthesizeData failed to store '" + _params.output_key + "'");
+    }
+
+    if (EntityRegistry * entity_reg = ctx.data_manager->getEntityRegistry();
+        entity_reg != nullptr && write_res.container_id.isValid()) {
+        auto const meta_opt = registry.getMetadata(_params.generator_name);
+        entity_reg->setGeneratorRecipe(
+                write_res.container_id,
+                Neuralyzer::Entity::Lineage::GeneratorRecipeRecord{
+                        .generator_name = _params.generator_name,
+                        .output_type = meta_opt.has_value() ? meta_opt->output_type : std::string{},
+                        .params_json = params_json});
     }
 
     return CommandResult::ok({_params.output_key});

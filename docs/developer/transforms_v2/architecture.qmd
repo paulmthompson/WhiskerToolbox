@@ -41,3 +41,18 @@ For operations that require global context (like normalization), we use a two-pa
 2.  **Transformation**: The transform step reads these values from the store (via parameter bindings) and applies them to each element.
 
 This keeps the element transforms stateless and parallelizable, while still allowing global context dependencies.
+
+### 5. Pre-Bound Parameter Executors & L1-Chunked Batch Execution
+
+When a transform is registered in `ElementRegistry`, `ElementRegistryRegistration.hpp` synthesizes a pre-bound executor factory that captures the `std::shared_ptr<TypedTransform<In, Out, Params>>` (or `TypedTimeGroupedTransform`) directly.
+
+-   **Zero Per-Element Registry Lookups**: `TypedParamExecutor` resolves the transform callable once when a `PipelineStep` is compiled, eliminating per-element `(type_index, name)` string-hash lookups and `std::any_cast` checks.
+-   **Span-Batched Execution**: `TypedParamExecutor::executeBatch(std::span<In const>, std::span<Out>, ComputeContext const &)` and `IParamExecutor::executeBatchErased` execute pure element-wise segments in L1-sized (`512`-element) contiguous chunks without per-element `ElementVariant` boxing.
+
+### 6. Bulk SoA `PipelineOutputBuilder` & Bound-Only `ProvenanceDag` Recording
+
+`PipelineOutputBuilder<Container>` buffers produced `(TimeFrameIndex, Element)` pairs in contiguous parallel SoA vectors (`times_`, `values_`) and constructs the target container in a single pass during `finalize()`:
+
+-   **Single-Pass Materialization**: Avoids per-element `addAtTime` observer notifications, CoW detach checks, and temporary 1-float `std::vector<float>` heap allocations.
+-   **Lazy Survivor Bitmasks**: For empty-filterable spatial outputs (`Mask2D`, `Line2D`), empty results are dropped while lazily building a `BitmaskSurvivor1To1` rank/select mapping (collapsing automatically to `16 B` `AffineBijection1To1` when 100% of candidate elements survive).
+-   **Bound-Only `OpNode` Commitment**: Unbound `TransformPipeline::execute` / `executePipeline` calls incur **zero** `EntityRegistry` mutex locks and allocate **zero** `EntitySlot`s or `OpNode`s. Bound endpoints (`DataManagerPipelineExecutor`, `RunTransformsV2Pipeline`, `RunTransformsV2PipelineAtTime`, `TransformsV2Properties_Widget`) write derived outputs with `ContainerOrigin::Derived`, fuse unbound temporary steps into the terminal recipe, and commit `OpNode`s via `commitBoundPipelineOpNode` / `commitHostedPipelineOpNode`.

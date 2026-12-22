@@ -51,11 +51,6 @@ add_executable(test_data_manager
         ragged_shared_unit.test.cpp
         ragged_entity_integration.test.cpp
 
-        ${CMAKE_SOURCE_DIR}/src/DataManager/Lineage/EntityResolver.test.cpp
-        ${CMAKE_SOURCE_DIR}/src/DataManager/Lineage/DataManagerEntityDataSource.test.cpp
-
-        Lineage/test_lineage_recorder.test.cpp
-
         # DataManagerSnapshot tests
         ${CMAKE_SOURCE_DIR}/src/DataManager/DataManagerSnapshot.test.cpp
 

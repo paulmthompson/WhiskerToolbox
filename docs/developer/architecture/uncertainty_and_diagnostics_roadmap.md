@@ -2,9 +2,10 @@
 
 > **Status:** Active implementation plan for [Experimental Gotchas & Design-Matrix Diagnostics](experimental_gotchas_and_uncertainty.qmd), co-scheduled in **four parallelizable waves (`Waves 1–4`)** alongside [Entity & Lineage System v2 Roadmap (`Track B Phases 4–6`)](../Entity/entity_lineage_v2_roadmap.md) and [`ShadowOracle` v2 Roadmap (`Phases S4–S5`)](../Entity/shadow_oracle_v2_roadmap.md).  
 > **Completed Foundation (`Archived` in [entity_lineage_v2_completed.md](../Entity/entity_lineage_v2_completed.md)):**
-> - [x] **Entity Track A (`Phases 0–3`) & `ShadowOracle` v2 (`Phases S1–S3`: `21 / 21` = 100% `CommandRegistry` completeness + `ICommandObserver`)** — `12 B` `EntitySlot` arena, `ContainerIdentity` + 1-slot `bindDetachedPreview`, `IPayloadProvider` & `OverlayPayloadProvider`, `LazyEntityIdIndex`, $O(\log N)$ `prefix_max_end`, `<= 4 KB` CoW views (`withTimeFrame`), `RowType::EntityId`, and `EntityGroupManager` (`ConditionFactor` / `ContainerCohort`).
-> - [x] **Tier-2 `Diagnostics/Sampling/` (`SobolSequence`, `ParameterPerturbation`, `TransformSensitivityRegistry`)** — Live in `src/Diagnostics/Sampling/` above Tier-0 `FieldAnnotations` & intrinsic `FieldTypes.hpp` (`SampleRateHz`, `PositiveDouble`, `ChannelIndex`, `RandomSeed`).  
-> **Immediate Parallel Entry Point (`🟢 Wave 1 Ready Today`):** **`Phase D1` (`Steps D1.1–D1.5`)** and standalone perturbation/surrogate kernels (**`Step D3.3a`**) have **zero dependency on `OpNode` (`Entity Phase 5`)** and execute in parallel with [`Entity` `Phase 4`](../Entity/entity_lineage_v2_roadmap.md#phase-4-compact-soa-lineage-shortcuts--temporal-couplingstencil-primitives--wave-1--ready-immediately-in-parallel) and [Command Observer `Phases C1–C4`](../Commands/command_observer_roadmap.md).
+> - [x] **Entity Track A (`Phases 0–3`), Track B `Phase 4` + `Steps 5.1–5.3`, & `ShadowOracle` v2 (`Phases S1–S3`: `23 / 23` = 100% `CommandRegistry` completeness + `ICommandObserver`)** — `12 B` `EntitySlot` arena, `ContainerIdentity` + 1-slot `bindDetachedPreview`, `IPayloadProvider` & `OverlayPayloadProvider`, `LazyEntityIdIndex`, `<= 4 KB` CoW views (`withTimeFrame`), compact `IndexMappings` + `ClockTicksWindow` `CouplingStencil`, bipartite `ProvenanceDag` `OpNode` arena, batched `TypedParamExecutor::executeBatch`, `CloneData` + `CopyByEntityIds`, and Mermaid/DOT/JSON DAG exporters.
+> - [x] **Tier-2 `Diagnostics/Sampling/` (`SobolSequence`, `ParameterPerturbation`, `TransformSensitivityRegistry`)** — Live in `src/Diagnostics/Sampling/` above Tier-0 `FieldAnnotations` & intrinsic `FieldTypes.hpp` (`SampleRateHz`, `PositiveDouble`, `ChannelIndex`, `RandomSeed`).
+> - [x] **Command Observer `Phases C1–C4` ([command_observer_roadmap.md](../Commands/command_observer_roadmap.md))** — Implemented on partner branch *(pending merge)*; follow-on widget migration tracked in [Widget Command Routing `Phases W1–W4`](../Commands/widget_command_routing_roadmap.md).  
+> **Active Parallel Entry Points (`🟢 Waves 1 & 2 Unlocked Today`):** **`Phase D1` (`Steps D1.1–D1.5`, w/ [Entity `Phase 6` `Steps 6.1a/6.2a`](../Entity/entity_lineage_v2_roadmap.md))**, **`Phase D2` (`Steps D2.1–D2.4`: `< 2 ms` upstream `OpNode` context audits)**, and **`Step D3.1` / `Step D3.3a` (`ShadowDagEvaluator` & perturbation/surrogate kernels)** are all unblocked and execute in parallel with [Entity `Steps 5.4a–5.4e`](../Entity/entity_lineage_v2_roadmap.md) (container-owned mutation receipts), [`ShadowOracle` `Phase S4`](../Entity/shadow_oracle_v2_roadmap.md), and [Widget Command Routing `Phases W1–W4`](../Commands/widget_command_routing_roadmap.md).
 
 ---
 
@@ -238,11 +239,11 @@ struct PopulationMixtureSummary {
 
 ### Phase D2 (Wave 2 — `⏳ Unlocks Once Entity Steps 5.1–5.2 Land`): Upstream `OpNode` Context-Retention Audits (`< 2 ms`, Zero Monte Carlo)
 
-* **Parallel Readiness Gate:** Unlocks once [`Entity Steps 5.1–5.2`](../Entity/entity_lineage_v2_roadmap.md#phase-5-bipartite-opnode-provenance-arena-batched-transformsv2-wiring--v1-lineage-retirement--wave-2--after-phase-4) (`OpNode` + `OpInputRole`) and `Steps D1.1–D1.2` land; runs **in parallel** with `Entity Step 5.3` and [`ShadowOracle` `Phase S4`](../Entity/shadow_oracle_v2_roadmap.md#phase-s4-registry-driven-transformsv2-auto-fuzzer--metamorphic-counterfactual-lineage-oracle-wave-2).
+* **Parallel Readiness Gate:** Unlocks once [`Entity Steps 5.1–5.2`](../Entity/entity_lineage_v2_roadmap.md#phase-5-bipartite-opnode-provenance-arena-batched-transformsv2-wiring--v1-lineage-retirement--wave-2--after-phase-4) (`OpNode` + `OpInputKind` / `mapping_input_slot`) and `Steps D1.1–D1.2` land; runs **in parallel** with `Entity Step 5.3` and [`ShadowOracle` `Phase S4`](../Entity/shadow_oracle_v2_roadmap.md#phase-s4-registry-driven-transformsv2-auto-fuzzer--metamorphic-counterfactual-lineage-oracle-wave-2).
 
 #### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tiers:**
-  * **`Diagnostics` (`Tier 2` — `src/Diagnostics/Audits/ContextRetentionAudits.hpp`):** Traverses `EntityRegistry` `OpNode` `OpInputRole` edges (`PrimarySignal`, `SecondarySignal`, `RowGateSource`, `ConditionFactorGroup`) against `IPayloadProvider` and `PerTrialRateCheckpoint` leases in `< 2 ms` (`0` Monte Carlo draws) to detect **Gotchas 1A, 3, 4A, and 7 (full-session)**.
+  * **`Diagnostics` (`Tier 2` — `src/Diagnostics/Audits/ContextRetentionAudits.hpp`):** Traverses `EntityRegistry` `OpNode` edges (`OpInputKind::DataContainer` paired with `OpOutputEdge::mapping_input_slot` and container `DM_DataType`, plus `OpInputKind::ConditionFactor`) against `IPayloadProvider` and `PerTrialRateCheckpoint` leases in `< 2 ms` (`0` Monte Carlo draws) to detect **Gotchas 1A, 3, 4A, and 7 (full-session)**.
   * **`TensorDesign` (`Tier 2` — `src/TensorDesign/`):** Adds `SubtractConditionMean` column preset bound to `EntityGroupManager` `ConditionFactorId`.
 * **Non-Goals / Forbidden Knowledge:** Audits never require a `DataManager &` (operate strictly over `IPayloadProvider const &` + `EntityRegistry const &`, working identically on live workspaces and `OverlayPayloadProvider` replays); `Tier 0/1` untouched.
 
@@ -277,7 +278,7 @@ struct ReductionLineageAudit {
     std::vector<QCFlag> qc_flags;                    ///< EcologicalVarianceInflation / SimplerBaselinePreferred
 };
 
-/// Gotcha 7: Trace OpInputRole::PrimarySignal -> uncropped AnalogTimeSeries via IPayloadProvider.
+/// Gotcha 7: Trace upstream OpInputKind::DataContainer (DM_DataType::Analog) -> uncropped AnalogTimeSeries via IPayloadProvider.
 [[nodiscard]] std::optional<BaselineNormalizationAudit> auditFullSessionBaseline(
         VersionedEntityId summary_target,
         double observed_peak_delta,
@@ -303,10 +304,10 @@ void enrichPreFlightWithUpstreamContext(
 ```
 
 #### 4. Sub-Steps (`Steps D2.1–D2.4`)
-* **Step D2.1 (`Gotcha 7` Full Context):** `auditFullSessionBaseline` over `OpInputRole::PrimarySignal` (`SlowPhotometryScenario`: legacy Z > 25 flagged at ~94th session percentile; default reports $Z \in [1.2, 2.0]$).
+* **Step D2.1 (`Gotcha 7` Full Context):** `auditFullSessionBaseline` tracing upstream `OpInputKind::DataContainer` (`DM_DataType::Analog`) (`SlowPhotometryScenario`: legacy Z > 25 flagged at ~94th session percentile; default reports $Z \in [1.2, 2.0]$).
 * **Step D2.2 (`Gotcha 3`):** `auditTrialReductionInflation` over `PerTrialRateCheckpoint` (`CategorizedKinematicsScenario` $6 \times 6$ ramp: `bin_mean_r2 > 0.90` vs `single_trial_r2 < 0.08` flags `EcologicalVarianceInflation` & `SimplerBaselinePreferred`).
-* **Step D2.3 (`Gotcha 4A`):** `SubtractConditionMean` preset + `ConditionFactorGroup` PSTH covariance share (`> 90%` share fires `ConditionMeanDominance`).
-* **Step D2.4 (`Gotcha 1A`):** `RowGateSource` ($\hat{C}=1$) vs. `SecondarySignal` ($\hat{C}=0$ complement) variance-floor overlap + `dist_to_interval_edge_ms` interior-vs-edge slope audit in `< 2 ms`.
+* **Step D2.3 (`Gotcha 4A`):** `SubtractConditionMean` preset + `OpInputKind::ConditionFactor` PSTH covariance share (`> 90%` share fires `ConditionMeanDominance`).
+* **Step D2.4 (`Gotcha 1A`):** `mapping_input_slot` row-defining interval container ($\hat{C}=1$, `DM_DataType::DigitalInterval`) vs. auxiliary `OpInputKind::DataContainer` column signals ($\hat{C}=0$ complement) variance-floor overlap + `dist_to_interval_edge_ms` interior-vs-edge slope audit in `< 2 ms`.
 
 ---
 

@@ -1,0 +1,173 @@
+/**
+ * @file test_transform_coupling_catalog.test.cpp
+ * @brief Verification of TransformCouplingCatalog built-in extractors, JSON parameter sensitivity,
+ *        PointwiseCoupling fallback, and ElementRegistry consistency.
+ */
+#include "TransformsV2/core/TransformCouplingCatalog.hpp"
+
+#include "Entity/Lineage/CouplingStencil.hpp"
+#include "TransformsV2/core/ElementRegistry.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <variant>
+
+namespace {
+
+using Neuralyzer::Entity::Lineage::CouplingStencil;
+using Neuralyzer::Entity::Lineage::GlobalMomentCoupling;
+using Neuralyzer::Entity::Lineage::IntervalWindowCoupling;
+using Neuralyzer::Entity::Lineage::isAcausalStencil;
+using Neuralyzer::Entity::Lineage::PointwiseCoupling;
+using Neuralyzer::Entity::Lineage::WindowStencil;
+using Neuralyzer::Transforms::V2::ElementRegistry;
+using Neuralyzer::Transforms::V2::TransformCouplingCatalog;
+
+}// namespace
+
+TEST_CASE("TransformCouplingCatalog - Built-in TransformsV2 stencil resolution and parameter parsing",
+          "[transforms_v2][lineage][coupling_stencil]") {
+    using Catch::Matchers::WithinAbs;
+
+    auto const & catalog = TransformCouplingCatalog::instance();
+
+    // 1. Pointwise transforms default to PointwiseCoupling without per-algorithm boilerplate
+    CHECK_FALSE(catalog.hasExtractor("CalculateMaskArea"));
+    CHECK(std::holds_alternative<PointwiseCoupling>(
+            catalog.resolveStencil("CalculateMaskArea", "{}")));
+    CHECK(std::holds_alternative<PointwiseCoupling>(
+            catalog.resolveStencil("MaskToLine", "{}")));
+
+    // 2. AnalogDifference reflects method causality and window lag
+    {
+        auto const bwd = catalog.resolveStencil(
+                "AnalogDifference",
+                R"({"method":"Backward","window":4,"edge_policy":"Skip"})");
+        auto const * ws_bwd = std::get_if<WindowStencil>(&bwd);
+        REQUIRE(ws_bwd != nullptr);
+        CHECK(ws_bwd->past_extent == 4);
+        CHECK(ws_bwd->future_extent == 0);
+        CHECK_FALSE(ws_bwd->in_clock_ticks);
+        CHECK_FALSE(isAcausalStencil(bwd));
+        CHECK_THAT(ws_bwd->noise_variance_gain, WithinAbs(2.0, 1e-12));
+
+        auto const cen = catalog.resolveStencil(
+                "AnalogDifference",
+                R"({"method":"Central","window":2,"edge_policy":"Clamp"})");
+        auto const * ws_cen = std::get_if<WindowStencil>(&cen);
+        REQUIRE(ws_cen != nullptr);
+        CHECK(ws_cen->past_extent == 2);
+        CHECK(ws_cen->future_extent == 2);
+        CHECK(isAcausalStencil(cen));
+        CHECK_THAT(ws_cen->noise_variance_gain, WithinAbs(0.125, 1e-12));
+    }
+
+    // 3. TensorCentralDifference & TensorTemporalNeighbors
+    {
+        auto const tcd = catalog.resolveStencil("TensorCentralDifference", "{}");
+        auto const * ws_tcd = std::get_if<WindowStencil>(&tcd);
+        REQUIRE(ws_tcd != nullptr);
+        CHECK(ws_tcd->past_extent == 1);
+        CHECK(ws_tcd->future_extent == 1);
+        CHECK(isAcausalStencil(tcd));
+
+        CHECK(std::holds_alternative<PointwiseCoupling>(
+                catalog.resolveStencil("TensorTemporalNeighbors", "{}")));
+
+        auto const ttn = catalog.resolveStencil(
+                "TensorTemporalNeighbors",
+                R"({"lag_range":5,"lag_step":1,"lead_range":2,"lead_step":1})");
+        auto const * ws_ttn = std::get_if<WindowStencil>(&ttn);
+        REQUIRE(ws_ttn != nullptr);
+        CHECK(ws_ttn->past_extent == 5);
+        CHECK(ws_ttn->future_extent == 2);
+        CHECK(isAcausalStencil(ttn));
+    }
+
+    // 4. SincInterpolation, AnalogEventThreshold, EventToInterval, SpikeWaveformExtraction
+    {
+        auto const sinc = catalog.resolveStencil(
+                "SincInterpolation",
+                R"({"upsampling_factor":4,"kernel_half_width":12})");
+        auto const * ws_sinc = std::get_if<WindowStencil>(&sinc);
+        REQUIRE(ws_sinc != nullptr);
+        CHECK(ws_sinc->past_extent == 12);
+        CHECK(ws_sinc->future_extent == 12);
+
+        CHECK(std::holds_alternative<PointwiseCoupling>(
+                catalog.resolveStencil("AnalogEventThreshold", R"({"lockout_time":0.0})")));
+        auto const thr = catalog.resolveStencil(
+                "AnalogEventThreshold",
+                R"({"threshold_value":1.5,"direction":"positive","lockout_time":45.2})");
+        auto const * ws_thr = std::get_if<WindowStencil>(&thr);
+        REQUIRE(ws_thr != nullptr);
+        CHECK(ws_thr->past_extent == 46);
+        CHECK(ws_thr->future_extent == 0);
+        CHECK(ws_thr->in_clock_ticks);
+
+        auto const iv_thr = catalog.resolveStencil(
+                "AnalogIntervalThreshold",
+                R"({"threshold_value":1.0,"lockout_time":12.0,"min_duration":8.5})");
+        auto const * ws_iv_thr = std::get_if<WindowStencil>(&iv_thr);
+        REQUIRE(ws_iv_thr != nullptr);
+        CHECK(ws_iv_thr->past_extent == 12);
+        CHECK(ws_iv_thr->future_extent == 9);
+        CHECK(ws_iv_thr->in_clock_ticks);
+
+        auto const e2i = catalog.resolveStencil(
+                "EventToInterval",
+                R"({"pre_expansion":10,"post_expansion":25})");
+        auto const * ws_e2i = std::get_if<WindowStencil>(&e2i);
+        REQUIRE(ws_e2i != nullptr);
+        CHECK(ws_e2i->past_extent == 10);
+        CHECK(ws_e2i->future_extent == 25);
+
+        // 0.5 ms pre + 1.0 ms post @ 30 kHz (OriginalEventTime, 0 search pad) -> 15 pre, 30 post samples
+        auto const wf = catalog.resolveStencil(
+                "SpikeWaveformExtraction",
+                R"({"pre_window_ms":0.5,"post_window_ms":1.0,"alignment_mode":"OriginalEventTime","sampling_rate_hz":30000.0})");
+        auto const * ws_wf = std::get_if<WindowStencil>(&wf);
+        REQUIRE(ws_wf != nullptr);
+        CHECK(ws_wf->past_extent == 15);
+        CHECK(ws_wf->future_extent == 30);
+    }
+
+    // 5. Interval reductions & Global-moment transforms
+    {
+        CHECK(std::holds_alternative<IntervalWindowCoupling>(
+                catalog.resolveStencil("AnalogIntervalReduction", "{}")));
+        CHECK(std::holds_alternative<IntervalWindowCoupling>(
+                catalog.resolveStencil("EventIntervalReduction", "{}")));
+
+        auto const zsc = catalog.resolveStencil("ZScoreNormalizeV2", "{}");
+        auto const * gm_z = std::get_if<GlobalMomentCoupling>(&zsc);
+        REQUIRE(gm_z != nullptr);
+        CHECK(gm_z->couples_all_times);
+        CHECK(gm_z->estimated_dofs == 2U);
+
+        auto const pca = catalog.resolveStencil("TensorPCA", R"({"n_components":6})");
+        auto const * gm_pca = std::get_if<GlobalMomentCoupling>(&pca);
+        REQUIRE(gm_pca != nullptr);
+        CHECK(gm_pca->couples_all_times);
+        CHECK(gm_pca->estimated_dofs == 6U);
+    }
+
+    // 6. Every transform registered in ElementRegistry resolves cleanly without throwing
+    auto const & elem_reg = ElementRegistry::instance();
+    REQUIRE_FALSE(elem_reg.getAllTransformNames().empty());
+    for (auto const & name: elem_reg.getAllTransformNames()) {
+        CouplingStencil const s = catalog.resolveStencil(name, "{}");
+        CHECK(s.index() < 4U);
+    }
+
+    // 7. Custom runtime registration override on local instance
+    TransformCouplingCatalog local_catalog;
+    local_catalog.registerExtractor("CustomSmooth", [](std::string_view) -> CouplingStencil {
+        return WindowStencil::fromSymmetricBoxcar(5);
+    });
+    CHECK(local_catalog.hasExtractor("CustomSmooth"));
+    auto const custom_s = local_catalog.resolveStencil("CustomSmooth");
+    REQUIRE(std::holds_alternative<WindowStencil>(custom_s));
+    CHECK(std::get<WindowStencil>(custom_s).past_extent == 5);
+}

@@ -9,11 +9,13 @@
 #include "Commands/TransformsV2PipelineOutput.hpp"
 
 #include "DataManager/DataManager.hpp"
+#include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
 
 #include <exception>
 #include <string>
+#include <vector>
 
 #include <rfl/json.hpp>
 
@@ -84,11 +86,37 @@ CommandResult RunTransformsV2Pipeline::execute(CommandContext const & ctx) {
                 pipeline_result.error().what());
     }
 
+    using Neuralyzer::Entity::Lineage::OpInputEdge;
+    using Neuralyzer::Entity::Lineage::OpInputKind;
+    std::vector<OpInputEdge> input_edges;
+    VersionedEntityId const input_vid =
+            Neuralyzer::Transforms::V2::snapshotHostedContainerVersion(
+                    *ctx.data_manager, _params.input_key);
+    if (input_vid.isValid()) {
+        input_edges.push_back(OpInputEdge{
+                .source = input_vid,
+                .kind = OpInputKind::DataContainer,
+                .input_slot_idx = 0U});
+    }
+    if (!_params.output_time_key.empty()) {
+        VersionedEntityId const clk_vid =
+                Neuralyzer::Transforms::V2::snapshotHostedClockVersion(
+                        *ctx.data_manager, time_key.value());
+        if (clk_vid.isValid()) {
+            input_edges.push_back(OpInputEdge{
+                    .source = clk_vid,
+                    .kind = OpInputKind::TimeFrameClock,
+                    .input_slot_idx = 0U});
+        }
+    }
+
     DataTypeVariant output;
+    Neuralyzer::Transforms::V2::PipelineExecutionProvenance prov;
     try {
-        output = Neuralyzer::Transforms::V2::executePipeline(
+        output = Neuralyzer::Transforms::V2::executePipelineWithProvenance(
                 input_variant.value(),
-                pipeline_result.value());
+                pipeline_result.value(),
+                prov);
     } catch (std::exception const & ex) {
         return CommandResult::error(
                 std::string(kCommandName) + ": pipeline execution failed: " +
@@ -103,6 +131,9 @@ CommandResult RunTransformsV2Pipeline::execute(CommandContext const & ctx) {
                 kCommandName)) {
         return CommandResult::error(*store_error);
     }
+
+    static_cast<void>(Neuralyzer::Transforms::V2::commitHostedPipelineOpNode(
+            *ctx.data_manager, _params.output_key, input_edges, prov, 0U));
 
     return CommandResult::ok({_params.output_key});
 }

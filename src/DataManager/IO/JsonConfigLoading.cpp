@@ -9,10 +9,9 @@
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
-#include "Entity/Lineage/LineageRegistry.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "IO/formats/CSV/points/Point_Data_CSV.hpp"
-#include "Lineage/LineageRecorder.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Media/MediaDataFactory.hpp"
@@ -59,25 +58,25 @@ void recordLoadedFileSource(
         std::string const & data_key,
         std::string const & file_path,
         json const & item) {
-    if (dm == nullptr || dm->getLineageRegistry() == nullptr) {
+    if (dm == nullptr) {
+        return;
+    }
+    EntityRegistry * reg = dm->getEntityRegistry();
+    if (reg == nullptr) {
+        return;
+    }
+    EntityId const cid = dm->resolveDataKey(data_key);
+    if (!cid.isValid()) {
         return;
     }
 
-    Neuralyzer::Entity::Lineage::FileOrigin origin{
-            .m_path = file_path,
-            .m_format = item.value("format", std::string{}),
-            .m_data_type = item.value("data_type", std::string{}),
-            .m_source_config_json = item.dump()};
-
-    Neuralyzer::Entity::Lineage::LineageRecorder::recordFileSource(
-            *dm->getLineageRegistry(), data_key, std::move(origin));
-
-    if (EntityRegistry * reg = dm->getEntityRegistry()) {
-        EntityId const cid = dm->resolveDataKey(data_key);
-        if (cid.isValid()) {
-            reg->setContainerOrigin(cid, ContainerOrigin::LoadedFromFile, NotifyObservers::No);
-        }
-    }
+    reg->setFileOrigin(
+            cid,
+            Neuralyzer::Entity::Lineage::FileOriginRecord{
+                    .filepath = file_path,
+                    .format = item.value("format", std::string{}),
+                    .data_type = item.value("data_type", std::string{}),
+                    .load_params_json = item.dump()});
 }
 
 bool isDeclaredClockAvailable(

@@ -4,12 +4,14 @@
  * @ingroup Entity
  *
  * Stores session-scoped entities in a direct `EntityId`-indexed `std::vector<EntitySlot>` (12 B/slot),
- * interns logical key strings once (`DataKeyId`), tracks `ContainerMeta` entries for `DataObject`
- * containers (`ContainerEntity`) and `TimeFrame` clocks (`TimeFrameEntity`), and maintains a dedicated
- * sparse open-addressed `(clock_meta_idx, TimeFrameIndex) <-> EntityId` index strictly for
- * `EntityKind::TimeEntity` frames. Owning discrete containers (`PointData`, `LineData`, `MaskData`,
- * `DigitalEventSeries`, `DigitalIntervalSeries`) are the sole authoritative store of their elements'
- * internal `TimeFrameIndex` timestamps and within-frame ordinals.
+ * interns logical key strings once (`DataKeyId`), tracks `ContainerMeta` entries and bipartite
+ * `OpNode` provenance records for containers (`ContainerEntity`) and clocks (`TimeFrameEntity`), and
+ * maintains a dedicated sparse open-addressed `(clock_meta_idx, TimeFrameIndex) <-> EntityId` index
+ * strictly for `EntityKind::TimeEntity` frames. Owning discrete containers remain the sole
+ * authoritative store of their elements' internal `TimeFrameIndex` timestamps and ordinals.
+ *
+ * @note Owns session identity, catalog metadata, and declarative provenance graphs; never stores
+ *       container payload buffers or executes domain algorithms.
  */
 #ifndef ENTITYREGISTRY_HPP
 #define ENTITYREGISTRY_HPP
@@ -18,12 +20,14 @@
 #include "Entity/ContainerIdentity.hpp"
 #include "Entity/ContainerRegistration.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -32,6 +36,7 @@
 #include <string_view>
 #include <type_traits>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 /**
@@ -594,6 +599,132 @@ public:
      */
     void bumpVersions(std::span<EntityId const> ids);
 
+    // ======= Provenance Arena & Root Anchors =======
+
+    /**
+     * @brief Commit an `OpNode` into the bipartite `(VersionedEntityId) <-> (OpNode)` provenance arena.
+     *
+     * Normalizes `version == 0` input/output handles to the current `edit_version` of live registered
+     * slots, verifies strict acyclicity in `VersionedEntityId` space, computes a chained 64-bit
+     * `merkle_hash`, and updates `ContainerMeta::head_op_id` and `ContainerMeta::merkle_hash` on each
+     * target container. For unnamed detached preview slots (`containerName(id).empty()`), reuses the
+     * slot's terminal `OpNodeId` in place so high-frequency preview updates allocate zero new nodes.
+     *
+     * @return Assigned 1-based `OpNodeId`, or `0` if `node.outputs` is empty, references an invalid
+     *         target `EntityId{0}`, or would introduce a cycle in `VersionedEntityId` space.
+     * @note Thread-safe (1 mutex acquisition)
+     */
+    Neuralyzer::Entity::Lineage::OpNodeId commitOpNode(Neuralyzer::Entity::Lineage::OpNode node);
+
+    /**
+     * @brief Lookup a committed `OpNode` by its 1-based `OpNodeId`.
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::optional<Neuralyzer::Entity::Lineage::OpNode> findOpNode(
+            Neuralyzer::Entity::Lineage::OpNodeId op_id) const;
+
+    /**
+     * @brief Lookup the `OpNode` that produced @p target (`target.version == 0` queries current `editVersion`).
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::optional<Neuralyzer::Entity::Lineage::OpNode> findProducerOp(
+            VersionedEntityId target) const;
+
+    /**
+     * @brief Return the number of committed `OpNode` entries in this session's provenance arena.
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::size_t opNodeCount() const;
+
+    /**
+     * @brief Return the 64-bit Merkle hash recorded for @p entity (`version == 0` queries current
+     *        `editVersion`; falls back to deterministic baseline hash if unanchored).
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::uint64_t revisionMerkleHash(VersionedEntityId entity) const;
+
+    /**
+     * @brief Attach a disk-backed `FileOriginRecord` to a registered `ContainerEntity` or
+     *        `TimeFrameEntity`, setting its origin to `ContainerOrigin::LoadedFromFile` and updating
+     *        its root Merkle hash.
+     * @note Thread-safe
+     */
+    void setFileOrigin(EntityId container_id, Neuralyzer::Entity::Lineage::FileOriginRecord origin);
+
+    /**
+     * @brief Query the `FileOriginRecord` attached to @p container_id, if any.
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::optional<Neuralyzer::Entity::Lineage::FileOriginRecord> fileOrigin(
+            EntityId container_id) const;
+
+    /**
+     * @brief Remove any `FileOriginRecord` attached to @p container_id.
+     * @note Thread-safe
+     */
+    void clearFileOrigin(EntityId container_id);
+
+    /**
+     * @brief Attach a deterministic `GeneratorRecipeRecord` to a registered `ContainerEntity` or
+     *        `TimeFrameEntity`, setting its origin to `ContainerOrigin::Synthesized` and updating
+     *        its root Merkle hash.
+     * @note Thread-safe
+     */
+    void setGeneratorRecipe(EntityId container_id,
+                            Neuralyzer::Entity::Lineage::GeneratorRecipeRecord recipe);
+
+    /**
+     * @brief Query the `GeneratorRecipeRecord` attached to @p container_id, if any.
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::optional<Neuralyzer::Entity::Lineage::GeneratorRecipeRecord> generatorRecipe(
+            EntityId container_id) const;
+
+    /**
+     * @brief Remove any `GeneratorRecipeRecord` attached to @p container_id.
+     * @note Thread-safe
+     */
+    void clearGeneratorRecipe(EntityId container_id);
+
+    /**
+     * @brief Multi-hop O(M) flat-index lineage traversal back to root anchor `(VersionedEntityId, flat_index)`
+     *        pairs (`target_container.version == 0` queries current `editVersion`).
+     * @note Thread-safe (1 mutex acquisition)
+     */
+    [[nodiscard]] std::vector<std::pair<VersionedEntityId, std::size_t>> resolveElementToRoots(
+            VersionedEntityId target_container,
+            std::size_t target_flat_index) const;
+
+    /**
+     * @brief Multi-hop O(M) backward temporal support dilation in physical `ClockTicks` across
+     *        upstream `OpNode` stencils and heterogeneous `TimeFrame` clocks.
+     *
+     * @note Thread-safe; @p clock_lookup is invoked strictly after releasing `m_mutex` so callers
+     *       may safely query session services that read `EntityRegistry`.
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::ClockTicksWindow resolveInfluenceWindow(
+            VersionedEntityId target_container,
+            Neuralyzer::Entity::Lineage::ClockTicksWindow query,
+            std::function<std::shared_ptr<TimeFrame const>(EntityId)> const & clock_lookup) const;
+
+    /**
+     * @brief Export the session's bipartite provenance graph as a Mermaid `flowchart LR` diagram.
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::string exportProvenanceMermaid() const;
+
+    /**
+     * @brief Export the session's bipartite provenance graph as a Graphviz `digraph` DOT document.
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::string exportProvenanceDot() const;
+
+    /**
+     * @brief Export the session's provenance arena and root anchors as a canonical JSON document.
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::string exportProvenanceJson() const;
+
     /**
      * @brief Return the total number of EntityIds allocated in this session (live + tombstoned).
      * @note Thread-safe
@@ -718,6 +849,14 @@ private:
     [[nodiscard]] bool markDeletedSingleUnlocked(EntityId id);
     void recordKeyHistoryUnlocked(DataKeyId key_id, EntityId container_id, bool is_clock);
     void rebindElementOwnerUnlocked(EntityId id, std::uint32_t new_meta_idx) noexcept;
+    void syncAnchorOriginsUnlocked(EntityId container_id, ContainerOrigin new_origin);
+    [[nodiscard]] VersionedEntityId normalizeVersionedIdUnlocked(
+            VersionedEntityId vid) const noexcept;
+    [[nodiscard]] std::uint64_t lookupOrComputeRevisionMerkleUnlocked(
+            VersionedEntityId vid) const noexcept;
+    [[nodiscard]] bool wouldCreateProvenanceCycleUnlocked(
+            std::span<Neuralyzer::Entity::Lineage::OpInputEdge const> inputs,
+            std::span<Neuralyzer::Entity::Lineage::OpOutputEdge const> outputs) const;
 
     mutable std::mutex m_mutex;
     mutable std::atomic<std::uint64_t> m_mutex_lock_count{0};
@@ -748,6 +887,15 @@ private:
     /// Sparse power-of-2 open-addressed `slot_idx -> frame_value` table strictly for `TimeEntity` (live + tombstoned).
     std::vector<TimeEntitySlotBucket> m_time_slot_buckets;
     std::size_t m_time_slot_count{0};
+
+    /// Bipartite provenance `OpNode` arena (`m_op_nodes[0]` is reserved null sentinel for `OpNodeId == 0`).
+    std::vector<Neuralyzer::Entity::Lineage::OpNode> m_op_nodes;
+    std::unordered_map<VersionedEntityId, Neuralyzer::Entity::Lineage::OpNodeId>
+            m_producer_by_versioned_target;
+    std::unordered_map<VersionedEntityId, std::uint64_t> m_merkle_by_versioned_entity;
+    std::unordered_map<EntityId, Neuralyzer::Entity::Lineage::FileOriginRecord> m_file_origins;
+    std::unordered_map<EntityId, Neuralyzer::Entity::Lineage::GeneratorRecipeRecord>
+            m_generator_recipes;
 
     /// Observer channel for container/clock catalog changes (invoked strictly outside `m_mutex`).
     ObserverData m_catalog_observers{"EntityRegistryCatalog"};

@@ -5,6 +5,7 @@
 
 #include "MoveByEntityIds.hpp"
 
+#include "CommandProvenanceHelpers.hpp"
 #include "Core/CommandContext.hpp"
 
 #include "DataManager/DataManager.hpp"
@@ -111,43 +112,28 @@ CommandResult MoveByEntityIds::execute(CommandContext const & ctx) {
     _src_container_id = src_cid;
     _dst_container_id = dst_cid;
 
-    if (src_cid == dst_cid || requested_ids.empty()) {
-        // Still verify the container type supports move operations so unsupported types fail consistently
-        bool const supported = std::visit(
-                [](auto const & ptr) -> bool {
-                    using DataT = std::decay_t<decltype(*ptr)>;
-                    return std::is_same_v<DataT, PointData> ||
-                           std::is_same_v<DataT, LineData> ||
-                           std::is_same_v<DataT, MaskData> ||
-                           std::is_same_v<DataT, DigitalEventSeries>;
-                },
-                *src_var);
-        if (!supported) {
-            return CommandResult::error("Data type does not support MoveByEntityIds");
-        }
-        _executed = true;
-        return CommandResult::ok({_params.source_key, _params.destination_key});
-    }
-
     EntityId const src_clock_id = ctx.data_manager->getClockId(src_cid);
     EntityId const dst_clock_id = ctx.data_manager->getClockId(dst_cid);
     bool const clocks_differ = (src_clock_id != dst_clock_id);
-    if (clocks_differ && !_params.convert_clock) {
-        return CommandResult::error(
-                "Source and destination have different TimeFrames; set convert_clock=true to convert timestamps");
-    }
 
-    std::shared_ptr<TimeFrame> src_tf;
-    std::shared_ptr<TimeFrame> dst_tf;
-    if (clocks_differ) {
-        src_tf = ctx.data_manager->getTime(src_clock_id);
-        dst_tf = ctx.data_manager->getTime(dst_clock_id);
-        if (!src_tf || !dst_tf || src_tf->getTotalFrameCount() <= 0 ||
-            dst_tf->getTotalFrameCount() <= 0) {
-            return CommandResult::error(
+    auto validate_cross_clock = [&](std::shared_ptr<TimeFrame> & out_src_tf,
+                                    std::shared_ptr<TimeFrame> & out_dst_tf) -> std::optional<std::string> {
+        if (!clocks_differ) {
+            return std::nullopt;
+        }
+        if (!_params.convert_clock) {
+            return std::string(
+                    "Source and destination have different TimeFrames; set convert_clock=true to convert timestamps");
+        }
+        out_src_tf = ctx.data_manager->getTime(src_clock_id);
+        out_dst_tf = ctx.data_manager->getTime(dst_clock_id);
+        if (!out_src_tf || !out_dst_tf || out_src_tf->getTotalFrameCount() <= 0 ||
+            out_dst_tf->getTotalFrameCount() <= 0) {
+            return std::string(
                     "Cross-clock MoveByEntityIds requires non-empty source and destination TimeFrames");
         }
-    }
+        return std::nullopt;
+    };
 
     return std::visit(
             [&](auto & src_ptr) -> CommandResult {
@@ -164,6 +150,24 @@ CommandResult MoveByEntityIds::execute(CommandContext const & ctx) {
                         return CommandResult::error(
                                 "Cannot move entities to or from view or lazy storage");
                     }
+                    std::shared_ptr<TimeFrame> src_tf;
+                    std::shared_ptr<TimeFrame> dst_tf;
+                    if (auto const clk_err = validate_cross_clock(src_tf, dst_tf)) {
+                        return CommandResult::error(*clk_err);
+                    }
+                    if (src_cid == dst_cid || requested_ids.empty()) {
+                        _executed = true;
+                        return CommandResult::ok({_params.source_key, _params.destination_key});
+                    }
+
+                    VersionedEntityId const src_before_vid =
+                            detail::snapshotContainerVersion(*ctx.data_manager, src_cid);
+                    VersionedEntityId const dst_before_vid =
+                            detail::snapshotContainerVersion(*ctx.data_manager, dst_cid);
+                    std::vector<EntityId> const src_before_ids =
+                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{src_ptr});
+                    std::vector<EntityId> const dst_before_ids =
+                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
 
                     if (!clocks_differ) {
                         std::unordered_set<EntityId> candidates;
@@ -201,6 +205,16 @@ CommandResult MoveByEntityIds::execute(CommandContext const & ctx) {
                             }
                         }
                     }
+                    static_cast<void>(detail::commitPartitionTransferOpNode(
+                            *ctx.data_manager,
+                            src_before_vid,
+                            src_before_ids,
+                            dst_before_vid,
+                            dst_before_ids,
+                            src_clock_id,
+                            dst_clock_id,
+                            "MoveByEntityIds",
+                            toJson()));
                     _executed = true;
                     return CommandResult::ok({_params.source_key, _params.destination_key});
                 } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
@@ -213,6 +227,24 @@ CommandResult MoveByEntityIds::execute(CommandContext const & ctx) {
                         return CommandResult::error(
                                 "Cannot move events to or from view, lazy, or relative-time storage");
                     }
+                    std::shared_ptr<TimeFrame> src_tf;
+                    std::shared_ptr<TimeFrame> dst_tf;
+                    if (auto const clk_err = validate_cross_clock(src_tf, dst_tf)) {
+                        return CommandResult::error(*clk_err);
+                    }
+                    if (src_cid == dst_cid || requested_ids.empty()) {
+                        _executed = true;
+                        return CommandResult::ok({_params.source_key, _params.destination_key});
+                    }
+
+                    VersionedEntityId const src_before_vid =
+                            detail::snapshotContainerVersion(*ctx.data_manager, src_cid);
+                    VersionedEntityId const dst_before_vid =
+                            detail::snapshotContainerVersion(*ctx.data_manager, dst_cid);
+                    std::vector<EntityId> const src_before_ids =
+                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{src_ptr});
+                    std::vector<EntityId> const dst_before_ids =
+                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
 
                     if (!clocks_differ) {
                         std::unordered_set<EntityId> candidates;
@@ -256,6 +288,16 @@ CommandResult MoveByEntityIds::execute(CommandContext const & ctx) {
                             }
                         }
                     }
+                    static_cast<void>(detail::commitPartitionTransferOpNode(
+                            *ctx.data_manager,
+                            src_before_vid,
+                            src_before_ids,
+                            dst_before_vid,
+                            dst_before_ids,
+                            src_clock_id,
+                            dst_clock_id,
+                            "MoveByEntityIds",
+                            toJson()));
                     _executed = true;
                     return CommandResult::ok({_params.source_key, _params.destination_key});
                 } else {
@@ -303,12 +345,33 @@ CommandResult MoveByEntityIds::undo(CommandContext const & ctx) {
                     if (!src_ptr || !dst_ptr) {
                         return CommandResult::error("Source or destination data is null during undo");
                     }
+                    VersionedEntityId const dst_before_vid =
+                            detail::snapshotContainerVersion(*ctx.data_manager, dst_cid);
+                    VersionedEntityId const src_before_vid =
+                            detail::snapshotContainerVersion(*ctx.data_manager, src_cid);
+                    std::vector<EntityId> const dst_before_ids =
+                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
+                    std::vector<EntityId> const src_before_ids =
+                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{src_ptr});
+                    EntityId const dst_clk = ctx.data_manager->getClockId(dst_cid);
+                    EntityId const src_clk = ctx.data_manager->getClockId(src_cid);
+
                     if (!_original_src_times_by_id.empty()) {
                         dst_ptr->moveByEntityIdsAtTimes(
                                 *src_ptr, _original_src_times_by_id, NotifyObservers::Yes);
                     } else {
                         dst_ptr->moveByEntityIds(*src_ptr, _moved_ids, NotifyObservers::Yes);
                     }
+                    static_cast<void>(detail::commitPartitionTransferOpNode(
+                            *ctx.data_manager,
+                            dst_before_vid,
+                            dst_before_ids,
+                            src_before_vid,
+                            src_before_ids,
+                            dst_clk,
+                            src_clk,
+                            "Undo(MoveByEntityIds)",
+                            toJson()));
                     _moved_ids.clear();
                     _original_src_times_by_id.clear();
                     _executed = false;

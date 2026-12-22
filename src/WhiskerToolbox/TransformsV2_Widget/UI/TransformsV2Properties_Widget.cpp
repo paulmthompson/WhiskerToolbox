@@ -1296,10 +1296,22 @@ void TransformsV2Properties_Widget::onExecuteClicked() {
             QApplication::processEvents();
         }
 
-        spdlog::debug("[TransformsV2Widget] Calling executePipeline with input variant index={}",
+        spdlog::debug("[TransformsV2Widget] Calling executePipelineWithProvenance with input variant index={}",
                       input_variant.value().index());
-        auto result = executePipeline(input_variant.value(), pipeline_result.value());
-        spdlog::debug("[TransformsV2Widget] executePipeline returned variant index={}", result.index());
+        std::vector<Neuralyzer::Entity::Lineage::OpInputEdge> input_edges;
+        if (auto const in_vid =
+                    Neuralyzer::Transforms::V2::snapshotHostedContainerVersion(*dm, _input_data_key);
+            in_vid.isValid()) {
+            input_edges.push_back(Neuralyzer::Entity::Lineage::OpInputEdge{
+                    .source = in_vid,
+                    .kind = Neuralyzer::Entity::Lineage::OpInputKind::DataContainer,
+                    .input_slot_idx = 0U});
+        }
+
+        Neuralyzer::Transforms::V2::PipelineExecutionProvenance prov;
+        auto result = executePipelineWithProvenance(
+                input_variant.value(), pipeline_result.value(), prov);
+        spdlog::debug("[TransformsV2Widget] executePipelineWithProvenance returned variant index={}", result.index());
 
         auto end_time = std::chrono::steady_clock::now();
         auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -1311,7 +1323,25 @@ void TransformsV2Properties_Widget::onExecuteClicked() {
                                         ? _output_time_key_combo->currentData().toString().toStdString()
                                         : std::string{};
         TimeKey const time_key = otk.empty() ? dm->getTimeKey(_input_data_key) : TimeKey(otk);
-        dm->setData(output_key, result, time_key);
+        if (!otk.empty()) {
+            if (auto const clk_vid =
+                        Neuralyzer::Transforms::V2::snapshotHostedClockVersion(*dm, time_key);
+                clk_vid.isValid()) {
+                input_edges.push_back(Neuralyzer::Entity::Lineage::OpInputEdge{
+                        .source = clk_vid,
+                        .kind = Neuralyzer::Entity::Lineage::OpInputKind::TimeFrameClock,
+                        .input_slot_idx = 0U});
+            }
+        }
+        static_cast<void>(dm->writeData(
+                output_key,
+                result,
+                time_key,
+                ContainerWriteOptions{
+                        .mode = ContainerWriteMode::WholesaleReplacement,
+                        .origin = ContainerOrigin::Derived}));
+        static_cast<void>(Neuralyzer::Transforms::V2::commitHostedPipelineOpNode(
+                *dm, output_key, input_edges, prov, 0U));
 
         _state->setOutputDataKey(output_key);
 

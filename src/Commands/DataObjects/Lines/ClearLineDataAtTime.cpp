@@ -6,6 +6,7 @@
 #include "ClearLineDataAtTime.hpp"
 
 #include "Core/CommandContext.hpp"
+#include "Identity/CommandProvenanceHelpers.hpp"
 
 #include "DataManager/DataManager.hpp"
 #include "Lines/Line_Data.hpp"
@@ -68,8 +69,15 @@ CommandResult ClearLineDataAtTime::execute(CommandContext const & ctx) {
                 "ClearLineDataAtTime: cannot clear view or lazy LineData '" + _params.data_key + "'");
     }
 
+    EntityId const cid = ctx.data_manager->resolveDataKey(_params.data_key);
+    VersionedEntityId const before_vid = detail::snapshotContainerVersion(*ctx.data_manager, cid);
+    std::vector<EntityId> const before_ids =
+            detail::snapshotOrderedDiscreteIds(DataTypeVariant{line_data});
+
     auto const time_index_and_frame = makeTimeIndexAndFrame(ctx, _params);
     static_cast<void>(line_data->clearAtTime(time_index_and_frame, NotifyObservers::Yes));
+    static_cast<void>(detail::commitSurvivorDeletionOpNode(
+            *ctx.data_manager, before_vid, before_ids, "ClearLineDataAtTime", toJson()));
 
     return CommandResult::ok({_params.data_key});
 }

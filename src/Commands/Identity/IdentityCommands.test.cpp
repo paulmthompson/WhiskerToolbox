@@ -9,12 +9,18 @@
 #include "Commands/Core/CommandRegistry.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
 #include "Commands/Core/Validation.hpp"
+#include "Commands/DataObjects/DigitalTimeSeries/AddInterval.hpp"
+#include "Commands/DataObjects/DigitalTimeSeries/FlipEventAtTime.hpp"
+#include "Commands/DataObjects/DigitalTimeSeries/SetEventAtTime.hpp"
+#include "Commands/Identity/CloneData.hpp"
+#include "Commands/Identity/CopyByEntityIds.hpp"
 #include "Commands/Identity/DeleteByEntityIds.hpp"
 #include "Commands/Identity/DeleteData.hpp"
 #include "Commands/Identity/MoveByEntityIds.hpp"
 #include "Commands/Identity/RenameData.hpp"
 #include "Commands/Identity/RenameTimeFrame.hpp"
 #include "Commands/Identity/SetTimeFrame.hpp"
+#include "Commands/UpsampleTimeFrame.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "CoreGeometry/lines.hpp"
@@ -74,7 +80,9 @@ TEST_CASE("Identity Commands are registered with schemas and undo metadata",
           "SetTimeFrame",
           "DeleteData",
           "MoveByEntityIds",
-          "DeleteByEntityIds"}) {
+          "DeleteByEntityIds",
+          "CloneData",
+          "CopyByEntityIds"}) {
         INFO("Checking command: " << name);
         REQUIRE(reg.isKnown(name));
         auto const info = reg.commandInfo(name);
@@ -418,6 +426,116 @@ TEST_CASE("MoveByEntityIds supports explicit IDs, GroupIds, cross-clock conversi
         CHECK(src->getStoredEvent(2U) == TimeFrameIndex{53});
         requireWorkspaceInvariants(*dm);
     }
+
+    SECTION("Storage ownership and cross-clock guards run before empty-ID and self-move shortcuts") {
+        REQUIRE(dm->setTime(TimeKey("empty_clk"), std::make_shared<TimeFrame>(std::vector<int>{})));
+
+        std::vector<EntityId> base_pt_ids;
+        {
+            CommandGuard const guard;
+            auto base_pts = std::make_shared<PointData>();
+            (void) base_pts->addAtTime(TimeFrameIndex{10}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
+            (void) base_pts->addAtTime(TimeFrameIndex{20}, Point2D<float>{2.0f, 2.0f}, NotifyObservers::No);
+            (void) base_pts->addAtTime(TimeFrameIndex{30}, Point2D<float>{3.0f, 3.0f}, NotifyObservers::No);
+            dm->setData("base_pts", base_pts, TimeKey("fast_1khz"));
+            for (auto const e: base_pts->elementsView()) {
+                base_pt_ids.push_back(e.id());
+            }
+            REQUIRE(base_pt_ids.size() == 3U);
+
+            // Non-contiguous 2-element view ({id0, id2}) so isStorageContiguous() == false
+            auto view_pts = PointData::createView(
+                    base_pts, std::unordered_set<EntityId>{base_pt_ids[0], base_pt_ids[2]});
+            REQUIRE_FALSE(view_pts->isStorageContiguous());
+            dm->setData("view_pts", view_pts, TimeKey("fast_1khz"));
+
+            dm->setData<PointData>("slow_pts", TimeKey("slow_100hz"));
+            dm->setData<PointData>("empty_clk_pts", TimeKey("empty_clk"));
+
+            auto base_ev = std::make_shared<DigitalEventSeries>();
+            base_ev->addEvent(TimeFrameIndex{10});
+            base_ev->addEvent(TimeFrameIndex{30});
+            dm->setData("base_ev", base_ev, TimeKey("fast_1khz"));
+
+            auto view_ev = DigitalEventSeries::createView(
+                    std::const_pointer_cast<DigitalEventSeries const>(base_ev),
+                    TimeFrameIndex{0},
+                    TimeFrameIndex{50});
+            REQUIRE(view_ev->isView());
+            dm->setData("view_ev", view_ev, TimeKey("fast_1khz"));
+        }
+
+        GroupId const empty_gid = dm->getEntityGroupManager()->createGroup("empty_group");
+
+        // 1. View storage rejected even on self-move or empty entity_ids / empty group
+        {
+            MoveByEntityIds self_view_pts(MoveByEntityIdsParams{
+                    .source_key = "view_pts",
+                    .destination_key = "view_pts",
+                    .entity_ids = std::vector<std::uint64_t>{base_pt_ids[0].id}});
+            CHECK_FALSE(self_view_pts.execute(ctx).success);
+
+            MoveByEntityIds empty_ids_view_pts(MoveByEntityIdsParams{
+                    .source_key = "view_pts",
+                    .destination_key = "base_pts",
+                    .entity_ids = std::vector<std::uint64_t>{}});
+            CHECK_FALSE(empty_ids_view_pts.execute(ctx).success);
+
+            MoveByEntityIds self_view_ev(MoveByEntityIdsParams{
+                    .source_key = "view_ev",
+                    .destination_key = "view_ev",
+                    .entity_ids = std::vector<std::uint64_t>{}});
+            CHECK_FALSE(self_view_ev.execute(ctx).success);
+
+            MoveByEntityIds dst_view_ev(MoveByEntityIdsParams{
+                    .source_key = "base_ev",
+                    .destination_key = "view_ev",
+                    .group_id = empty_gid.id});
+            CHECK_FALSE(dst_view_ev.execute(ctx).success);
+        }
+
+        // 2. Cross-clock mismatch and empty-TimeFrame rejected even when requested_ids is empty
+        {
+            MoveByEntityIds cross_clock_empty_ids(MoveByEntityIdsParams{
+                    .source_key = "base_pts",
+                    .destination_key = "slow_pts",
+                    .entity_ids = std::vector<std::uint64_t>{},
+                    .convert_clock = false});
+            CHECK_FALSE(cross_clock_empty_ids.execute(ctx).success);
+
+            MoveByEntityIds cross_clock_empty_group(MoveByEntityIdsParams{
+                    .source_key = "base_pts",
+                    .destination_key = "slow_pts",
+                    .group_id = empty_gid.id,
+                    .convert_clock = false});
+            CHECK_FALSE(cross_clock_empty_group.execute(ctx).success);
+
+            MoveByEntityIds empty_tf_convert(MoveByEntityIdsParams{
+                    .source_key = "base_pts",
+                    .destination_key = "empty_clk_pts",
+                    .entity_ids = std::vector<std::uint64_t>{},
+                    .convert_clock = true});
+            CHECK_FALSE(empty_tf_convert.execute(ctx).success);
+        }
+
+        // 3. Valid owning containers still succeed as no-ops on self-move or empty IDs
+        {
+            MoveByEntityIds valid_self_move(MoveByEntityIdsParams{
+                    .source_key = "base_pts",
+                    .destination_key = "base_pts",
+                    .entity_ids = std::vector<std::uint64_t>{base_pt_ids[0].id}});
+            REQUIRE(valid_self_move.execute(ctx).success);
+            REQUIRE(valid_self_move.undo(ctx).success);
+
+            MoveByEntityIds valid_cross_clock_empty(MoveByEntityIdsParams{
+                    .source_key = "base_pts",
+                    .destination_key = "slow_pts",
+                    .entity_ids = std::vector<std::uint64_t>{},
+                    .convert_clock = true});
+            REQUIRE(valid_cross_clock_empty.execute(ctx).success);
+            REQUIRE(valid_cross_clock_empty.undo(ctx).success);
+        }
+    }
 }
 
 TEST_CASE("DeleteByEntityIds deletes and restores across all 5 discrete container types",
@@ -560,4 +678,246 @@ TEST_CASE("validateSequence validates container and element identity commands",
         CHECK_FALSE(dm->hasData("pts_renamed"));
         requireWorkspaceInvariants(*dm);
     }
+}
+
+TEST_CASE("CloneData, CopyByEntityIds, interval coalescing, and undo emit multi-hop OpNodes and export DAGs",
+          "[commands][identity][provenance][exporters]") {
+    using Neuralyzer::Entity::Lineage::FileOriginRecord;
+
+    auto dm = std::make_shared<DataManager>();
+    CommandContext ctx;
+    ctx.data_manager = dm;
+
+    REQUIRE(dm->setTime(
+            TimeKey("fast_clk"),
+            std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40, 50})));
+    REQUIRE(dm->setTime(
+            TimeKey("slow_clk"),
+            std::make_shared<TimeFrame>(std::vector<int>{0, 20, 40})));
+
+    auto * reg = dm->getEntityRegistry();
+    REQUIRE(reg != nullptr);
+
+    std::vector<EntityId> root_pt_ids;
+    EntityId root_pts_cid{0};
+    {
+        CommandGuard const guard;
+        auto pts = std::make_shared<PointData>();
+        (void) pts->addAtTime(TimeFrameIndex{0}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
+        (void) pts->addAtTime(TimeFrameIndex{2}, Point2D<float>{2.0f, 2.0f}, NotifyObservers::No);
+        (void) pts->addAtTime(TimeFrameIndex{4}, Point2D<float>{3.0f, 3.0f}, NotifyObservers::No);
+        auto const w = dm->writeData(
+                "root_pts",
+                pts,
+                TimeKey("fast_clk"),
+                ContainerWriteOptions{
+                        .mode = ContainerWriteMode::NewContainer,
+                        .origin = ContainerOrigin::LoadedFromFile});
+        REQUIRE(w.ok());
+        root_pts_cid = w.container_id;
+        reg->setFileOrigin(
+                root_pts_cid,
+                FileOriginRecord{
+                        .filepath = "/data/root_pts.csv",
+                        .format = "csv",
+                        .data_type = "PointData",
+                        .load_params_json = "{}"});
+        for (auto const e: pts->elementsView()) {
+            root_pt_ids.push_back(e.id());
+        }
+        REQUIRE(root_pt_ids.size() == 3U);
+
+        dm->setData<PointData>("staging_pts", TimeKey("slow_clk"));
+        dm->setData<PointData>("final_pts", TimeKey("slow_clk"));
+    }
+
+    // 1. CloneData: collision rejected when overwrite=false; fresh clone mints new IDs and 1:1 OpNode
+    {
+        CloneData bad_collide(CloneDataParams{
+                .source_key = "root_pts",
+                .destination_key = "staging_pts",
+                .overwrite = false});
+        CHECK_FALSE(bad_collide.execute(ctx).success);
+    }
+
+    CloneData clone_cmd(CloneDataParams{
+            .source_key = "root_pts",
+            .destination_key = "cloned_pts",
+            .overwrite = false});
+    REQUIRE(clone_cmd.execute(ctx).success);
+    EntityId const cloned_cid = dm->resolveDataKey("cloned_pts");
+    REQUIRE(cloned_cid.isValid());
+    CHECK(cloned_cid != root_pts_cid);
+    CHECK(reg->containerOrigin(cloned_cid) == ContainerOrigin::Derived);
+
+    auto const cloned_pts = dm->getData<PointData>(cloned_cid);
+    REQUIRE(cloned_pts != nullptr);
+    std::vector<EntityId> cloned_ids;
+    for (auto const e: cloned_pts->elementsView()) {
+        cloned_ids.push_back(e.id());
+    }
+    REQUIRE(cloned_ids.size() == 3U);
+    for (std::size_t i = 0U; i < 3U; ++i) {
+        CHECK(cloned_ids[i] != root_pt_ids[i]);
+        CHECK(dm->resolveEntityToRootIds(cloned_ids[i]) == std::vector<EntityId>{root_pt_ids[i]});
+    }
+
+    // 2. CopyByEntityIds (cross-clock fast_clk -> slow_clk) + MoveByEntityIds -> final_pts -> undo()
+    CopyByEntityIds copy_cmd(CopyByEntityIdsParams{
+            .source_key = "cloned_pts",
+            .destination_key = "staging_pts",
+            .entity_ids = std::vector<std::uint64_t>{cloned_ids[1].id, cloned_ids[2].id},
+            .convert_clock = true});
+    REQUIRE(copy_cmd.execute(ctx).success);
+
+    auto const staging_pts = dm->getData<PointData>("staging_pts");
+    REQUIRE(staging_pts != nullptr);
+    std::vector<EntityId> staging_ids;
+    for (auto const e: staging_pts->elementsView()) {
+        staging_ids.push_back(e.id());
+    }
+    REQUIRE(staging_ids.size() == 2U);
+    // Multi-hop resolution: staging_pts -> CopyByEntityIds -> cloned_pts -> CloneData -> root_pts!
+    CHECK(dm->resolveEntityToRootIds(staging_ids[0]) == std::vector<EntityId>{root_pt_ids[1]});
+    CHECK(dm->resolveEntityToRootIds(staging_ids[1]) == std::vector<EntityId>{root_pt_ids[2]});
+
+    MoveByEntityIds move_cmd(MoveByEntityIdsParams{
+            .source_key = "staging_pts",
+            .destination_key = "final_pts",
+            .entity_ids = std::vector<std::uint64_t>{staging_ids[1].id},
+            .convert_clock = false});
+    REQUIRE(move_cmd.execute(ctx).success);
+    CHECK(dm->getData<PointData>("final_pts")->getTotalEntryCount() == 1U);
+    // 3-hop resolution: final_pts -> MoveByEntityIds -> staging_pts -> CopyByEntityIds -> cloned_pts -> CloneData -> root_pts
+    CHECK(dm->resolveEntityToRootIds(staging_ids[1]) == std::vector<EntityId>{root_pt_ids[2]});
+    // Remaining element in staging_pts still resolves via BitmaskSurvivor1To1 to root_pt_ids[1]
+    CHECK(dm->resolveEntityToRootIds(staging_ids[0]) == std::vector<EntityId>{root_pt_ids[1]});
+
+    // Undo MoveByEntityIds emits Undo(MoveByEntityIds) OpNode and preserves multi-hop root resolution
+    REQUIRE(move_cmd.undo(ctx).success);
+    CHECK(dm->getData<PointData>("staging_pts")->getTotalEntryCount() == 2U);
+    CHECK(dm->resolveEntityToRootIds(staging_ids[1]) == std::vector<EntityId>{root_pt_ids[2]});
+
+    // Undo CopyByEntityIds removes copied elements cleanly
+    REQUIRE(copy_cmd.undo(ctx).success);
+    CHECK(dm->getData<PointData>("staging_pts")->getTotalEntryCount() == 0U);
+    requireWorkspaceInvariants(*dm);
+
+    // 3. Disjoint DigitalIntervalSeries coalescing & splitting OpNodes + CopyByEntityIds absorbed-interval undo
+    std::vector<EntityId> iv_orig_ids;
+    {
+        CommandGuard const guard;
+        auto iv_orig = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{3}},
+                        TimeFrameInterval{TimeFrameIndex{5}, TimeFrameIndex{7}},
+                        TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{12}}});
+        dm->setData("iv_orig", iv_orig, TimeKey("fast_clk"));
+        for (std::size_t i = 0U; i < iv_orig->size(); ++i) {
+            iv_orig_ids.push_back(iv_orig->getStoredEntityId(i));
+        }
+        REQUIRE(iv_orig_ids.size() == 3U);
+    }
+
+    CloneData clone_iv(CloneDataParams{
+            .source_key = "iv_orig",
+            .destination_key = "iv_work",
+            .overwrite = false});
+    REQUIRE(clone_iv.execute(ctx).success);
+
+    // AddInterval([3, 5]) coalesces [1, 3] + [5, 7] -> [1, 7] while leaving [10, 12] intact!
+    AddInterval bridge_cmd(AddIntervalParams{
+            .interval_key = "iv_work",
+            .start_frame = 3,
+            .end_frame = 5,
+            .create_if_missing = false});
+    REQUIRE(bridge_cmd.execute(ctx).success);
+
+    auto const iv_work = dm->getData<DigitalIntervalSeries>("iv_work");
+    REQUIRE(iv_work != nullptr);
+    REQUIRE(iv_work->size() == 2U);
+    EntityId const merged_iv_id = iv_work->getStoredEntityId(0U);
+    EntityId const untouched_iv_id = iv_work->getStoredEntityId(1U);
+    CHECK(dm->resolveEntityToRootIds(merged_iv_id) ==
+          std::vector<EntityId>{iv_orig_ids[0], iv_orig_ids[1]});
+    CHECK(dm->resolveEntityToRootIds(untouched_iv_id) == std::vector<EntityId>{iv_orig_ids[2]});
+
+    // SetEventAtTime(t=4, false) splits [1, 7] -> [1, 3] and [5, 7]; both children trace back to {iv_orig_ids[0], iv_orig_ids[1]}
+    SetEventAtTime split_cmd(SetEventAtTimeParams{
+            .data_key = "iv_work",
+            .time = 4,
+            .event = false});
+    REQUIRE(split_cmd.execute(ctx).success);
+    REQUIRE(iv_work->size() == 3U);
+    CHECK(dm->resolveEntityToRootIds(iv_work->getStoredEntityId(0U)) ==
+          std::vector<EntityId>{iv_orig_ids[0], iv_orig_ids[1]});
+    CHECK(dm->resolveEntityToRootIds(iv_work->getStoredEntityId(1U)) ==
+          std::vector<EntityId>{iv_orig_ids[0], iv_orig_ids[1]});
+
+    // CopyByEntityIds onto a Disjoint interval destination that absorbs an existing interval restores it on undo
+    {
+        CommandGuard const guard;
+        auto dst_iv = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex{2}, TimeFrameIndex{6}}});
+        dm->setData("iv_dst", dst_iv, TimeKey("fast_clk"));
+    }
+    CopyByEntityIds copy_iv(CopyByEntityIdsParams{
+            .source_key = "iv_orig",
+            .destination_key = "iv_dst",
+            .entity_ids = std::vector<std::uint64_t>{iv_orig_ids[0].id, iv_orig_ids[1].id},
+            .convert_clock = false});
+    REQUIRE(copy_iv.execute(ctx).success);
+    auto const iv_dst = dm->getData<DigitalIntervalSeries>("iv_dst");
+    REQUIRE(iv_dst->size() == 1U);
+    CHECK(iv_dst->getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{7}});
+    REQUIRE(copy_iv.undo(ctx).success);
+    REQUIRE(iv_dst->size() == 1U);
+    CHECK(iv_dst->getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex{2}, TimeFrameIndex{6}});
+
+    // 4. SetTimeFrame + Undo(SetTimeFrame) and UpsampleTimeFrame emit clock OpNodes
+    SetTimeFrame rebind_cmd(SetTimeFrameParams{
+            .data_key = "cloned_pts",
+            .time_key = "slow_clk"});
+    REQUIRE(rebind_cmd.execute(ctx).success);
+    CHECK(dm->resolveEntityToRootIds(cloned_ids[0]) == std::vector<EntityId>{root_pt_ids[0]});
+    REQUIRE(rebind_cmd.undo(ctx).success);
+    CHECK(dm->resolveEntityToRootIds(cloned_ids[0]) == std::vector<EntityId>{root_pt_ids[0]});
+
+    UpsampleTimeFrame upsample_cmd(UpsampleTimeFrameParams{
+            .source_time_key = "slow_clk",
+            .output_time_key = "upsampled_clk",
+            .upsampling_factor = 2,
+            .overwrite = false});
+    REQUIRE(upsample_cmd.execute(ctx).success);
+    EntityId const up_clk_id = dm->resolveTimeKey(TimeKey("upsampled_clk"));
+    REQUIRE(up_clk_id.isValid());
+    CHECK(reg->containerOrigin(up_clk_id) == ContainerOrigin::Derived);
+    REQUIRE(reg->findProducerOp(VersionedEntityId{.id = up_clk_id, .version = 0U}).has_value());
+
+    // 5. Verify Mermaid, Graphviz DOT, and JSON provenance exporters
+    std::string const mermaid = reg->exportProvenanceMermaid();
+    CHECK(mermaid.find("flowchart LR") != std::string::npos);
+    CHECK(mermaid.find("CloneData") != std::string::npos);
+    CHECK(mermaid.find("CopyByEntityIds") != std::string::npos);
+    CHECK(mermaid.find("MoveByEntityIds") != std::string::npos);
+    CHECK(mermaid.find("AddInterval") != std::string::npos);
+    CHECK(mermaid.find("SetTimeFrame") != std::string::npos);
+    CHECK(mermaid.find("UpsampleTimeFrame") != std::string::npos);
+
+    std::string const dot = reg->exportProvenanceDot();
+    CHECK(dot.find("digraph ProvenanceDag") != std::string::npos);
+    CHECK(dot.find("CloneData") != std::string::npos);
+    CHECK(dot.find("Undo(MoveByEntityIds)") != std::string::npos);
+
+    std::string const json_export = reg->exportProvenanceJson();
+    CHECK(json_export.find("\"/data/root_pts.csv\"") != std::string::npos);
+    CHECK(json_export.find("\"CloneData\"") != std::string::npos);
+    CHECK(json_export.find("\"CopyByEntityIds\"") != std::string::npos);
+    CHECK(json_export.find("\"AddInterval\"") != std::string::npos);
+    CHECK(json_export.find("\"UpsampleTimeFrame\"") != std::string::npos);
+
+    REQUIRE(clone_iv.undo(ctx).success);
+    REQUIRE(clone_cmd.undo(ctx).success);
+    requireWorkspaceInvariants(*dm);
 }

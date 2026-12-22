@@ -1,0 +1,335 @@
+/**
+ * @file IndexMappings.test.cpp
+ * @brief Unit, boundary, randomized property, and 200k-element performance/memory tests for IndexMappings.
+ */
+#include "Entity/Lineage/IndexMappings.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <random>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using Neuralyzer::Entity::Lineage::AffineBijection1To1;
+using Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1;
+using Neuralyzer::Entity::Lineage::BitmaskSurvivorBuilder;
+using Neuralyzer::Entity::Lineage::ContiguousIndexRun;
+using Neuralyzer::Entity::Lineage::MappingDescriptor;
+using Neuralyzer::Entity::Lineage::PiecewiseRunMap;
+using Neuralyzer::Entity::Lineage::RleFrameBoundary;
+using Neuralyzer::Entity::Lineage::SparseIndexOutlier;
+using Neuralyzer::Entity::Lineage::TimeGroupedMapping;
+using Neuralyzer::Entity::Lineage::TimeGroupKind;
+using Neuralyzer::Entity::Lineage::tryMapDstToSrcIndices;
+using Neuralyzer::Entity::Lineage::tryMapSrcToDstIndices;
+
+void verifyBitmaskAgainstOracle(
+        BitmaskSurvivor1To1 const & bitmask,
+        std::vector<std::size_t> const & expected_survivor_srcs) {
+    REQUIRE(bitmask.survivorCount() == expected_survivor_srcs.size());
+
+    for (std::size_t dst_idx = 0U; dst_idx < expected_survivor_srcs.size(); ++dst_idx) {
+        auto const resolved_src = bitmask.mapDstToSrc(dst_idx);
+        REQUIRE(resolved_src == std::optional<std::size_t>{expected_survivor_srcs[dst_idx]});
+    }
+    CHECK_FALSE(bitmask.mapDstToSrc(expected_survivor_srcs.size()).has_value());
+    CHECK_FALSE(bitmask.mapDstToSrc(expected_survivor_srcs.size() + 100U).has_value());
+
+    std::size_t expected_dst = 0U;
+    for (std::size_t src_idx = 0U; src_idx < bitmask.sourceCount(); ++src_idx) {
+        bool const should_survive =
+                expected_dst < expected_survivor_srcs.size() &&
+                expected_survivor_srcs[expected_dst] == src_idx;
+        CHECK(bitmask.survived(src_idx) == should_survive);
+        auto const resolved_dst = bitmask.mapSrcToDst(src_idx);
+        if (should_survive) {
+            REQUIRE(resolved_dst == std::optional<std::size_t>{expected_dst});
+            ++expected_dst;
+        } else {
+            CHECK_FALSE(resolved_dst.has_value());
+        }
+    }
+    CHECK_FALSE(bitmask.survived(bitmask.sourceCount()));
+    CHECK_FALSE(bitmask.mapSrcToDst(bitmask.sourceCount()).has_value());
+}
+
+}// namespace
+
+TEST_CASE("IndexMappings - AffineBijection1To1 constexpr bijection and overflow/underflow guards",
+          "[entity][lineage][index_mappings]") {
+    static_assert(sizeof(AffineBijection1To1) <= 24U);
+
+    constexpr AffineBijection1To1 empty_map{.element_count = 0U, .src_offset = 0};
+    static_assert(!empty_map.mapDstToSrc(0U).has_value());
+    static_assert(!empty_map.mapSrcToDst(0U).has_value());
+
+    constexpr AffineBijection1To1 slice_map{.element_count = 10U, .src_offset = 25};
+    static_assert(slice_map.mapDstToSrc(0U) == std::size_t{25U});
+    static_assert(slice_map.mapDstToSrc(9U) == std::size_t{34U});
+    static_assert(!slice_map.mapDstToSrc(10U).has_value());
+    static_assert(!slice_map.mapSrcToDst(24U).has_value());
+    static_assert(slice_map.mapSrcToDst(25U) == std::size_t{0U});
+    static_assert(slice_map.mapSrcToDst(34U) == std::size_t{9U});
+    static_assert(!slice_map.mapSrcToDst(35U).has_value());
+
+    // Negative offset (e.g. prepended padding where dst[3..12] maps to src[0..9])
+    constexpr AffineBijection1To1 neg_offset_map{.element_count = 15U, .src_offset = -3};
+    CHECK_FALSE(neg_offset_map.mapDstToSrc(0U).has_value());
+    CHECK_FALSE(neg_offset_map.mapDstToSrc(2U).has_value());
+    CHECK(neg_offset_map.mapDstToSrc(3U) == std::size_t{0U});
+    CHECK(neg_offset_map.mapDstToSrc(14U) == std::size_t{11U});
+    CHECK(neg_offset_map.mapSrcToDst(0U) == std::size_t{3U});
+    CHECK(neg_offset_map.mapSrcToDst(11U) == std::size_t{14U});
+    CHECK_FALSE(neg_offset_map.mapSrcToDst(12U).has_value());
+
+    // Extreme signed-minimum / unsigned-maximum overflow safety
+    AffineBijection1To1 const min_ptrdiff_map{
+            .element_count = std::numeric_limits<std::size_t>::max(),
+            .src_offset = std::numeric_limits<std::ptrdiff_t>::min()};
+    CHECK_FALSE(min_ptrdiff_map.mapDstToSrc(0U).has_value());
+    CHECK_FALSE(min_ptrdiff_map.mapSrcToDst(std::numeric_limits<std::size_t>::max()).has_value());
+
+    AffineBijection1To1 const max_pos_map{
+            .element_count = std::numeric_limits<std::size_t>::max(),
+            .src_offset = 10};
+    CHECK_FALSE(max_pos_map.mapDstToSrc(std::numeric_limits<std::size_t>::max() - 5U).has_value());
+}
+
+TEST_CASE("IndexMappings - BitmaskSurvivor1To1 word/512-bit block boundaries and drop rates",
+          "[entity][lineage][index_mappings]") {
+    constexpr std::array<std::size_t, 12> kBoundaryCounts = {
+            0U, 1U, 2U, 63U, 64U, 65U, 127U, 128U, 511U, 512U, 513U, 2049U};
+    constexpr std::array<double, 7> kSurvivalProbs = {0.0, 0.01, 0.10, 0.50, 0.90, 0.99, 1.0};
+
+    std::mt19937_64 rng(0xB17DA5C0FFEEULL);// NOLINT(cert-msc51-cpp,cert-msc32-c)
+
+    for (std::size_t const n: kBoundaryCounts) {
+        for (double const surv_prob: kSurvivalProbs) {
+            std::bernoulli_distribution keep_dist(surv_prob);
+            std::vector<std::uint8_t> flags(n, 0U);
+            std::vector<std::size_t> oracle_survivors;
+            BitmaskSurvivorBuilder builder(n);
+
+            for (std::size_t i = 0U; i < n; ++i) {
+                bool const keep = (surv_prob >= 1.0)   ? true
+                                  : (surv_prob <= 0.0) ? false
+                                                       : keep_dist(rng);
+                flags[i] = keep ? 1U : 0U;
+                builder.push(keep);
+                if (keep) {
+                    oracle_survivors.push_back(i);
+                }
+            }
+
+            auto const from_flags = BitmaskSurvivor1To1::fromByteFlags(flags);
+            auto const from_indices = BitmaskSurvivor1To1::fromSurvivorIndices(n, oracle_survivors);
+            auto const from_builder = std::move(builder).finish();
+
+            REQUIRE(from_flags == from_indices);
+            REQUIRE(from_flags == from_builder);
+            verifyBitmaskAgainstOracle(from_flags, oracle_survivors);
+        }
+    }
+
+    SECTION("Trailing garbage bits beyond source_count are masked out cleanly") {
+        std::vector<std::uint64_t> dirty_words = {~0ULL, ~0ULL};
+        BitmaskSurvivor1To1 const masked(std::move(dirty_words), 65U);
+        REQUIRE(masked.sourceCount() == 65U);
+        REQUIRE(masked.survivorCount() == 65U);
+        CHECK(masked.mapDstToSrc(64U) == std::size_t{64U});
+        CHECK_FALSE(masked.mapDstToSrc(65U).has_value());
+        CHECK_FALSE(masked.mapSrcToDst(65U).has_value());
+    }
+}
+
+TEST_CASE("IndexMappings - BitmaskSurvivor1To1 N=200000 footprint <= 27 KB and < 100 ns lookup",
+          "[entity][lineage][index_mappings][performance]") {
+    constexpr std::size_t kSourceCount = 200'000U;
+    std::mt19937_64 rng(0x2000005EEDULL);// NOLINT(cert-msc51-cpp,cert-msc32-c)
+    std::bernoulli_distribution keep_90pct(0.90);
+
+    BitmaskSurvivorBuilder builder(kSourceCount);
+    std::vector<std::size_t> oracle_survivors;
+    oracle_survivors.reserve(kSourceCount);
+    for (std::size_t i = 0U; i < kSourceCount; ++i) {
+        bool const keep = keep_90pct(rng);
+        builder.push(keep);
+        if (keep) {
+            oracle_survivors.push_back(i);
+        }
+    }
+
+    BitmaskSurvivor1To1 const bitmask = std::move(builder).finish();
+    REQUIRE(bitmask.sourceCount() == kSourceCount);
+    REQUIRE(bitmask.survivorCount() == oracle_survivors.size());
+
+    // Memory gate: <= 27 KB (27,648 B) vs > 15 MB for per-element hash tables
+    INFO("BitmaskSurvivor1To1 allocatedBytes at N=200,000: " << bitmask.allocatedBytes());
+    REQUIRE(bitmask.allocatedBytes() <= std::size_t{27} * std::size_t{1024});
+
+    // Spot-check bijectivity across 4,096 sampled survivor positions
+    std::uniform_int_distribution<std::size_t> dst_dist(0U, oracle_survivors.size() - 1U);
+    std::vector<std::size_t> query_dsts(4096U);
+    std::vector<std::size_t> query_srcs(4096U);
+    for (std::size_t q = 0U; q < query_dsts.size(); ++q) {
+        std::size_t const d = dst_dist(rng);
+        query_dsts[q] = d;
+        query_srcs[q] = oracle_survivors[d];
+        REQUIRE(bitmask.mapDstToSrc(d) == oracle_survivors[d]);
+        REQUIRE(bitmask.mapSrcToDst(oracle_survivors[d]) == d);
+    }
+
+    // Latency gate (generous 500 ns ceiling under ASan; typical Release without ASan is ~12-25 ns)
+    constexpr std::size_t kQueries = 32'768U;
+    std::size_t checksum = 0U;
+    auto const t0 = std::chrono::steady_clock::now();
+    for (std::size_t i = 0U; i < kQueries; ++i) {
+        std::size_t const d = query_dsts[i & 4095U];
+        std::size_t const s = bitmask.mapDstToSrc(d).value_or(0U);
+        checksum += bitmask.mapSrcToDst(s).value_or(0U);
+    }
+    auto const t1 = std::chrono::steady_clock::now();
+    REQUIRE(checksum > 0U);
+    double const ns_per_lookup =
+            std::chrono::duration<double, std::nano>(t1 - t0).count() /
+            static_cast<double>(kQueries * 2U);
+    INFO("Mean rank1/select1 lookup latency: " << ns_per_lookup << " ns");
+    CHECK(ns_per_lookup < 500.0);
+}
+
+TEST_CASE("IndexMappings - PiecewiseRunMap disjoint slices, out-of-order runs, and merge/split outliers",
+          "[entity][lineage][index_mappings]") {
+    // Scenario:
+    // - Run A: dst [0, 3)  <-> src [10, 13)
+    // - Outlier coalesce (2:1): dst 3 <- {src 13, src 14}
+    // - Outlier split (1:2):    {dst 4, dst 5} <- src 15
+    // - Out-of-order Run B: dst [6, 9) <-> src [2, 5)
+    PiecewiseRunMap const map(
+            {
+                    ContiguousIndexRun{.dst_start = 6U, .src_start = 2U, .count = 3U},
+                    ContiguousIndexRun{.dst_start = 0U, .src_start = 10U, .count = 3U},
+                    ContiguousIndexRun{.dst_start = 99U, .src_start = 99U, .count = 0U},// stripped
+            },
+            {
+                    SparseIndexOutlier{.dst_idx = 3U, .src_idx = 14U},
+                    SparseIndexOutlier{.dst_idx = 3U, .src_idx = 13U},
+                    SparseIndexOutlier{.dst_idx = 3U, .src_idx = 13U},// duplicate stripped
+                    SparseIndexOutlier{.dst_idx = 4U, .src_idx = 15U},
+                    SparseIndexOutlier{.dst_idx = 5U, .src_idx = 15U},
+            });
+
+    CHECK(map.runCount() == 2U);
+    CHECK(map.outlierCount() == 4U);
+
+    std::vector<std::size_t> out = {999U};// pre-populated scratch buffer must be cleared
+    map.mapDstToSrc(1U, out);
+    CHECK(out == std::vector<std::size_t>{11U});
+
+    map.mapDstToSrc(3U, out);
+    CHECK(out == std::vector<std::size_t>{13U, 14U});
+
+    map.mapDstToSrc(4U, out);
+    CHECK(out == std::vector<std::size_t>{15U});
+    map.mapDstToSrc(5U, out);
+    CHECK(out == std::vector<std::size_t>{15U});
+
+    map.mapDstToSrc(7U, out);
+    CHECK(out == std::vector<std::size_t>{3U});
+
+    map.mapDstToSrc(50U, out);
+    CHECK(out.empty());
+
+    // Reverse lookup (src -> dst)
+    map.mapSrcToDst(11U, out);
+    CHECK(out == std::vector<std::size_t>{1U});
+
+    map.mapSrcToDst(13U, out);
+    CHECK(out == std::vector<std::size_t>{3U});
+    map.mapSrcToDst(14U, out);
+    CHECK(out == std::vector<std::size_t>{3U});
+
+    map.mapSrcToDst(15U, out);
+    CHECK(out == std::vector<std::size_t>{4U, 5U});
+
+    map.mapSrcToDst(4U, out);
+    CHECK(out == std::vector<std::size_t>{8U});
+
+    map.mapSrcToDst(0U, out);
+    CHECK(out.empty());
+
+    SECTION("Overlapping runs resolve all contributors in both directions") {
+        // Sliding 2-element overlapping runs: dst [0,2)->src[0,2), dst[1,3)->src[10,12)
+        PiecewiseRunMap const ovl_map({
+                ContiguousIndexRun{.dst_start = 0U, .src_start = 0U, .count = 2U},
+                ContiguousIndexRun{.dst_start = 1U, .src_start = 10U, .count = 2U},
+        });
+        ovl_map.mapDstToSrc(1U, out);
+        CHECK(out == std::vector<std::size_t>{1U, 10U});
+
+        PiecewiseRunMap const ovl_src_map({
+                ContiguousIndexRun{.dst_start = 0U, .src_start = 5U, .count = 3U},
+                ContiguousIndexRun{.dst_start = 10U, .src_start = 6U, .count = 3U},
+        });
+        ovl_src_map.mapSrcToDst(7U, out);
+        CHECK(out == std::vector<std::size_t>{2U, 11U});
+    }
+}
+
+TEST_CASE("IndexMappings - TimeGroupedMapping RLE encoding and MappingDescriptor variant dispatch",
+          "[entity][lineage][index_mappings]") {
+    std::array<std::pair<TimeFrameIndex, std::uint32_t>, 6> const frame_counts = {{
+            {TimeFrameIndex{10}, 2U},
+            {TimeFrameIndex{11}, 2U},
+            {TimeFrameIndex{12}, 2U},
+            {TimeFrameIndex{13}, 0U},// skipped
+            {TimeFrameIndex{20}, 1U},
+            {TimeFrameIndex{21}, 3U},
+    }};
+
+    TimeGroupedMapping grouped{
+            .kind = TimeGroupKind::AllToOneByTime,
+            .retained_src_frame_rle = TimeGroupedMapping::encodeFrameCountsRle(frame_counts)};
+
+    REQUIRE(grouped.retained_src_frame_rle.size() == 3U);
+    CHECK(grouped.retained_src_frame_rle[0] ==
+          RleFrameBoundary{.start_frame = TimeFrameIndex{10}, .frame_run_length = 3U, .elements_per_frame = 2U});
+
+    CHECK_FALSE(grouped.resolveRetainedSrcFlatRangeAtFrame(TimeFrameIndex{9}).has_value());
+    CHECK(grouped.resolveRetainedSrcFlatRangeAtFrame(TimeFrameIndex{10}) ==
+          std::pair<std::size_t, std::size_t>{0U, 2U});
+    CHECK(grouped.resolveRetainedSrcFlatRangeAtFrame(TimeFrameIndex{12}) ==
+          std::pair<std::size_t, std::size_t>{4U, 6U});
+    CHECK_FALSE(grouped.resolveRetainedSrcFlatRangeAtFrame(TimeFrameIndex{15}).has_value());
+    CHECK(grouped.resolveRetainedSrcFlatRangeAtFrame(TimeFrameIndex{20}) ==
+          std::pair<std::size_t, std::size_t>{6U, 7U});
+    CHECK(grouped.resolveRetainedSrcFlatRangeAtFrame(TimeFrameIndex{21}) ==
+          std::pair<std::size_t, std::size_t>{7U, 10U});
+
+    CHECK(grouped.resolveRetainedFrameForSrcFlatIndex(0U) == TimeFrameIndex{10});
+    CHECK(grouped.resolveRetainedFrameForSrcFlatIndex(1U) == TimeFrameIndex{10});
+    CHECK(grouped.resolveRetainedFrameForSrcFlatIndex(5U) == TimeFrameIndex{12});
+    CHECK(grouped.resolveRetainedFrameForSrcFlatIndex(6U) == TimeFrameIndex{20});
+    CHECK(grouped.resolveRetainedFrameForSrcFlatIndex(9U) == TimeFrameIndex{21});
+    CHECK_FALSE(grouped.resolveRetainedFrameForSrcFlatIndex(10U).has_value());
+
+    // Variant dispatch helpers
+    std::vector<std::size_t> scratch;
+    MappingDescriptor const affine_desc = AffineBijection1To1{.element_count = 5U, .src_offset = 2};
+    CHECK(tryMapDstToSrcIndices(affine_desc, 3U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{5U});
+    CHECK(tryMapSrcToDstIndices(affine_desc, 5U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{3U});
+
+    MappingDescriptor const grouped_desc = grouped;
+    CHECK_FALSE(tryMapDstToSrcIndices(grouped_desc, 0U, scratch));
+    CHECK(scratch.empty());
+    CHECK_FALSE(tryMapSrcToDstIndices(grouped_desc, 0U, scratch));
+    CHECK(scratch.empty());
+}

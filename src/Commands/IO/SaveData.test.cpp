@@ -9,7 +9,8 @@
 #include "Commands/IO/SavePathResolver.hpp"
 
 #include "DataManager/DataManager.hpp"
-#include "DataManager/Lineage/LineageRecorder.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Points/Point_Data.hpp"
 
@@ -233,12 +234,15 @@ TEST_CASE("SavePathResolver prefers matching file origin",
     auto ctx = makeContextWithPoints("pts");
     auto const origin_path = (temp_dir / "source_points.csv").string();
 
-    Neuralyzer::Entity::Lineage::FileOrigin origin{
-            .m_path = origin_path,
-            .m_format = "csv",
-            .m_data_type = "PointData"};
-    Neuralyzer::Entity::Lineage::LineageRecorder::recordFileSource(
-            *ctx.data_manager->getLineageRegistry(), "pts", std::move(origin));
+    EntityId const pts_cid = ctx.data_manager->resolveDataKey("pts");
+    REQUIRE(pts_cid.isValid());
+    ctx.data_manager->getEntityRegistry()->setFileOrigin(
+            pts_cid,
+            Neuralyzer::Entity::Lineage::FileOriginRecord{
+                    .filepath = origin_path,
+                    .format = "csv",
+                    .data_type = "PointData",
+                    .load_params_json = "{}"});
 
     auto const resolution = resolveDefaultSavePath(
             *ctx.data_manager, "pts", "csv", "fallback.csv");
@@ -260,13 +264,15 @@ TEST_CASE("SavePathResolver prefers matching multi-file directory origin",
     dm->setOutputPath((temp_dir / "output").string());
     dm->setData<LineData>("lines", TimeKey("time"));
 
-    Neuralyzer::Entity::Lineage::FileOrigin origin{
-            .m_path = origin_dir.string(),
-            .m_format = "csv",
-            .m_data_type = "LineData",
-            .m_source_config_json = R"({"multi_file": true, "format": "csv"})"};
-    Neuralyzer::Entity::Lineage::LineageRecorder::recordFileSource(
-            *dm->getLineageRegistry(), "lines", std::move(origin));
+    EntityId const lines_cid = dm->resolveDataKey("lines");
+    REQUIRE(lines_cid.isValid());
+    dm->getEntityRegistry()->setFileOrigin(
+            lines_cid,
+            Neuralyzer::Entity::Lineage::FileOriginRecord{
+                    .filepath = origin_dir.string(),
+                    .format = "csv",
+                    .data_type = "LineData",
+                    .load_params_json = R"({"multi_file": true, "format": "csv"})"});
 
     auto const resolution = resolveDefaultMultiFileSaveDir(
             *dm, "lines", "csv", "line_data");

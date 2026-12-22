@@ -17,12 +17,12 @@ add_library(Entity STATIC
     EntityGroupManager.cpp
     
     # Lineage subsystem
-    Lineage/LineageTypes.hpp
-    Lineage/LineageRegistry.hpp
-    Lineage/LineageRegistry.cpp
-    # Abstract lineage resolver interface and implementation
-    Lineage/LineageResolver.hpp
-    Lineage/LineageResolver.cpp
+    Lineage/IndexMappings.hpp
+    Lineage/IndexMappings.cpp
+    Lineage/CouplingStencil.hpp
+    Lineage/CouplingStencil.cpp
+    Lineage/ProvenanceDag.hpp
+    Lineage/ProvenanceDag.cpp
 )
 
 # Set up include directories

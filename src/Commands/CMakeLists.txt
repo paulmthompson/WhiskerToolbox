@@ -60,6 +60,12 @@ set(COMMAND_SOURCES
         IO/LoadConfigBuilder.hpp
         IO/LoadConfigBuilder.cpp
 
+        Identity/CommandProvenanceHelpers.hpp
+        Identity/CommandProvenanceHelpers.cpp
+        Identity/CloneData.hpp
+        Identity/CloneData.cpp
+        Identity/CopyByEntityIds.hpp
+        Identity/CopyByEntityIds.cpp
         Identity/RenameData.hpp
         Identity/RenameData.cpp
         Identity/RenameTimeFrame.hpp

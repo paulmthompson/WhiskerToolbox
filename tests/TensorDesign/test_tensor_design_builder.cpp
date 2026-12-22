@@ -2034,3 +2034,88 @@ TEST_CASE("resolveEntityClockTicks is container-authoritative across clock and e
     CHECK(dead_hist.owner_container_id == pts_container_id);
     CHECK(dead_hist.clock_entity_id == camera_clock_id);
 }
+
+TEST_CASE("TensorDesign - buildTensor skips OpNode when unbound while populateDataManager commits slot-indexed OpNode",
+          "[TensorDesign][Provenance][Entity]") {
+    using namespace Neuralyzer::Entity::Lineage;
+
+    DataManager dm;
+    REQUIRE(dm.setTime(TimeKey("session_clk"), createIdentityTimeFrameForMax(100)));
+
+    auto contact = createIntervalSeries({{10, 20}, {40, 50}, {70, 80}});
+    dm.setData<DigitalIntervalSeries>("Contact", contact, TimeKey("session_clk"));
+
+    auto curvature = createLinearAnalog(100);
+    dm.setData<AnalogTimeSeries>("Curvature", curvature, TimeKey("session_clk"));
+
+    auto spikes = createEventSeries({12, 15, 45, 72, 75, 79});
+    dm.setData<DigitalEventSeries>("Spikes", spikes, TimeKey("session_clk"));
+
+    TensorDesignSpec spec;
+    spec.tensor_key = "contact_table";
+    spec.row_type = DesignRowType::Interval;
+    spec.row_source_key = "Contact";
+    spec.columns.push_back({.column_name = "mean_curv",
+                            .source_key = "Curvature",
+                            .pipeline_json = kMeanValuePipelineJson});
+    spec.columns.push_back({.column_name = "spike_count",
+                            .source_key = "Spikes",
+                            .pipeline_json = R"({"steps":[],"range_reduction":{"reduction_name":"EventCount"}})"});
+
+    auto * reg = dm.getEntityRegistry();
+    REQUIRE(reg != nullptr);
+    REQUIRE(reg->opNodeCount() == 0U);
+
+    // 1. Unbound buildTensor allocates 0 OpNodes
+    auto const unbound_tensor = buildTensor(dm, spec);
+    REQUIRE(unbound_tensor.has_value());
+    if (unbound_tensor.has_value()) {
+        CHECK_FALSE(unbound_tensor->containerIdentity().isBound());
+    }
+    CHECK(reg->opNodeCount() == 0U);
+
+    // 2. Bound populateDataManager registers ContainerOrigin::Derived and commits 1 OpNode
+    REQUIRE(populateDataManager(dm, spec));
+    REQUIRE(reg->opNodeCount() == 1U);
+
+    EntityId const tensor_cid = dm.resolveDataKey("contact_table");
+    EntityId const contact_cid = dm.resolveDataKey("Contact");
+    EntityId const curv_cid = dm.resolveDataKey("Curvature");
+    EntityId const spikes_cid = dm.resolveDataKey("Spikes");
+    REQUIRE(tensor_cid.isValid());
+    CHECK(reg->containerOrigin(tensor_cid) == ContainerOrigin::Derived);
+
+    auto const op = reg->findProducerOp(VersionedEntityId{.id = tensor_cid, .version = 0U});
+    REQUIRE(op.has_value());
+    if (op.has_value()) {
+        REQUIRE(op->steps.size() == 1U);
+        CHECK(op->steps[0].operation_name == "TensorDesign");
+
+        // Slot 0 = Contact (row_source), Slot 1 = Curvature, Slot 2 = Spikes, plus TimeFrameClock
+        REQUIRE(op->inputs.size() == 4U);
+        CHECK(op->inputs[0].kind == OpInputKind::DataContainer);
+        CHECK(op->inputs[0].source.id == contact_cid);
+        CHECK(op->inputs[0].input_slot_idx == 0U);
+
+        CHECK(op->inputs[1].kind == OpInputKind::DataContainer);
+        CHECK(op->inputs[1].source.id == curv_cid);
+        CHECK(op->inputs[1].input_slot_idx == 1U);
+
+        CHECK(op->inputs[2].kind == OpInputKind::DataContainer);
+        CHECK(op->inputs[2].source.id == spikes_cid);
+        CHECK(op->inputs[2].input_slot_idx == 2U);
+
+        CHECK(op->inputs[3].kind == OpInputKind::TimeFrameClock);
+
+        REQUIRE(op->outputs.size() == 1U);
+        CHECK(op->outputs[0].mapping_input_slot == 0U);
+        CHECK(std::holds_alternative<IntervalWindowCoupling>(op->outputs[0].stencil));
+    }
+
+    // Row flat-index resolution traverses only slot 0 (Contact intervals), skipping Curvature and Spikes
+    auto const roots_row2 = reg->resolveElementToRoots(
+            VersionedEntityId{.id = tensor_cid, .version = 0U}, 2U);
+    REQUIRE(roots_row2.size() == 1U);
+    CHECK(roots_row2[0].first.id == contact_cid);
+    CHECK(roots_row2[0].second == 2U);
+}

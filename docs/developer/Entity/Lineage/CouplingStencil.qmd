@@ -1,0 +1,52 @@
+---
+title: "Temporal Coupling Stencils & Cross-Clock Dilation"
+format: html
+---
+
+# Temporal Coupling Stencils & Cross-Clock Dilation (`CouplingStencil.hpp`)
+
+`src/Entity/Lineage/CouplingStencil.hpp` (`Neuralyzer::Entity::Lineage`) models temporal neighborhood coupling and closed-form kernel moments across multi-rate `TimeFrame` clocks, pairing with [`TransformCouplingCatalog`](../../transforms_v2/TransformCouplingCatalog.qmd) in `TransformsV2`.
+
+## Motivation
+
+Element-to-element index mappings ([`IndexMappings.hpp`](IndexMappings.qmd)) answer which upstream elements correspond to a derived element, but even a `1:1` signal transformation (`AffineBijection1To1`) can couple each output timestamp `t` to a neighborhood `[t - past, t + future]` or to global whole-trace statistics:
+
+- **Causal & symmetric smoothing / finite differences:** Smear post-stimulus responses backward across `t = 0` when `future_extent > 0` (**Gotcha 6** `AcausalAlignmentBleed`) and shrink white-noise variance by $\sum w_i^2$ while inflating effective sample autocorrelation (**Gotchas 2 & 3**).
+- **Refractory lockouts & peri-event windows:** Couple threshold crossings and extracted spike snippets to local `ClockTicks` or sample intervals.
+- **Whole-trace normalizations & subspace projections:** `ZScoreNormalizeV2`, `TensorPCA`, `TensorWhitening`, and chunked Hilbert FFTs couple every output timestamp to the entire session span.
+
+---
+
+## Stencil Variants (`CouplingStencil`)
+
+| Variant | Fields | Semantics |
+| :--- | :--- | :--- |
+| **`PointwiseCoupling`** | *(empty)* | Instantaneous transformation (`0` temporal bleed; `noise_variance_gain == 1.0`). |
+| **`WindowStencil`** | `past_extent`, `future_extent`, `in_clock_ticks`, `noise_variance_gain`, `second_moment_h2` | Local kernel `[t - past_extent, t + future_extent]` in step-clock frames (`!in_clock_ticks`) or `ClockTicks` (`in_clock_ticks`), plus $\sum w_i^2$ and $\sum i^2 w_i$. Includes closed-form factories `fromSymmetricBoxcar`, `fromTruncatedGaussian`, and `fromCausalExponential`. |
+| **`IntervalWindowCoupling`** | `pre_offset_ticks`, `post_offset_ticks` | Peri-event / interval gather window `[t - pre_offset_ticks, t + post_offset_ticks]` in `ClockTicks`. |
+| **`GlobalMomentCoupling`** | `couples_all_times`, `estimated_dofs` | Whole-container moment dependency widening influence windows to `couples_entire_session = true`. |
+
+---
+
+## Cross-Clock `ClockTicksWindow` Dilation & Adjoint Duality
+
+All cross-container dilation operates in physical `ClockTicks` (`ClockTicksWindow { ClockTicks start; ClockTicks end; bool couples_entire_session; }`):
+
+1. **`dilateBackwardSupport(query, stencil, source_clock)`** *(Output $\to$ Upstream Input)*:
+   - Expands `query.start` leftward by `past_extent` (using conservative floor frame lookup on `source_clock`) and `query.end` rightward by `future_extent` (using ceiling frame lookup on `source_clock`), extrapolating linearly with local boundary tick spacing outside `[0, N - 1]`.
+   - `dilateChainBackwardSupport(terminal_query, forward_ordered_steps)` composes $M$ steps from output back to root in $O(M)$.
+2. **`dilateForwardTaint(perturbation, stencil, step_clock)`** *(Upstream Glitch $\to$ Downstream Output)*:
+   - Adjoint to backward support: expands `perturbation.start` leftward by **`future_extent`** and `perturbation.end` rightward by **`past_extent`**.
+   - `dilateChainForwardTaint(root_perturbation, forward_ordered_steps)` composes $M$ steps forward in $O(M)$.
+
+For every pair of sample ticks $(g, q)$ on uniform or irregular `TimeFrame` clocks, the two operators satisfy exact **Adjoint Duality**:
+
+$$g \in \text{dilateBackwardSupport}(q, S) \iff q \in \text{dilateForwardTaint}(g, S)$$
+
+## Verification
+
+Tested in `src/Entity/Lineage/CouplingStencil.test.cpp` (`test_entity`):
+
+- Closed-form kernel moments (`fromSymmetricBoxcar`, `fromTruncatedGaussian`, `fromCausalExponential`) and `isAcausalStencil`.
+- Exhaustive all-pairs Adjoint Duality verification on an irregular non-uniform TTL camera `TimeFrame`.
+- Multi-clock 3-step chain dilation across `30 kHz` $\to$ `500 Hz` $\to$ `100 Hz` clocks (`O(M)` backward support, exact boundary taint reach, boundary extrapolation, and sticky `GlobalMomentCoupling`).

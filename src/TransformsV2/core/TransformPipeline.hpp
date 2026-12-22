@@ -1,3 +1,17 @@
+/**
+ * @file TransformPipeline.hpp
+ * @brief Composable multi-step transform pipeline with L1-chunked batch execution and optional provenance capture
+ *
+ * Compiles ordered sequences of element-wise, time-grouped, container, and reduction steps into
+ * fused execution segments with pre-bound parameter executors and `PipelineValueStore` bindings.
+ * Pure element-wise segments execute in L1-sized (`512`-element) contiguous batches and assemble
+ * output containers via single-pass bulk `PipelineOutputBuilder::finalize()`, optionally recording
+ * `PipelineExecutionProvenance` (`StepRecipe`s, index mappings, and composed `CouplingStencil`s)
+ * without touching `EntityRegistry` on unbound calls.
+ *
+ * @note Owns container-to-container pipeline execution; `DataManager` key lookup and bound
+ *       `EntityRegistry::commitOpNode` recording belong to `DataManagerIntegration` and commands.
+ */
 #ifndef NEURALYZER_V2_TRANSFORM_PIPELINE_HPP
 #define NEURALYZER_V2_TRANSFORM_PIPELINE_HPP
 
@@ -15,7 +29,10 @@
 //#include "CoreGeometry/lines.hpp"
 //#include "CoreGeometry/masks.hpp"
 //#include "CoreGeometry/points.hpp"
-#include "DataManager/DataManagerTypes.hpp" // DataTypeVariant
+#include "DataManager/DataManagerTypes.hpp"// DataTypeVariant
+#include "Entity/Lineage/CouplingStencil.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "TransformTypes/TransformTypes.hpp"// ElementVariant, BatchVariant
 
 #include <any>       // std::any
@@ -36,6 +53,25 @@ namespace Neuralyzer::Transforms::V2 {
 
 using Neuralyzer::TypeTraits::ElementFor_t;
 
+
+/**
+ * @brief Step recipes, temporal coupling stencil, and flat-index mapping captured during
+ *        a pipeline execution pass when requested by a bound `DataManager` or preview endpoint.
+ */
+struct PipelineExecutionProvenance {
+    Neuralyzer::Entity::Lineage::MappingDescriptor mapping{
+            Neuralyzer::Entity::Lineage::AffineBijection1To1{}};
+    Neuralyzer::Entity::Lineage::CouplingStencil stencil{
+            Neuralyzer::Entity::Lineage::PointwiseCoupling{}};
+    std::vector<Neuralyzer::Entity::Lineage::StepRecipe> steps;
+};
+
+/**
+ * @brief Compose two sequential `CouplingStencil` descriptors along a pipeline chain.
+ */
+[[nodiscard]] Neuralyzer::Entity::Lineage::CouplingStencil composeCouplingStencils(
+        Neuralyzer::Entity::Lineage::CouplingStencil const & upstream,
+        Neuralyzer::Entity::Lineage::CouplingStencil const & downstream) noexcept;
 
 // ============================================================================
 // Batch Variant Helpers
@@ -358,51 +394,115 @@ public:
     }
 
 private:
+    using CompiledBatchStep = std::pair<std::string, std::shared_ptr<IParamExecutor const>>;
+    static constexpr std::size_t kL1BatchChunkSize = 512U;
+
     struct Segment {
         bool is_element_wise = false;
         std::vector<size_t> step_indices;// Indices into steps_
         std::type_index input_type = typeid(void);
         std::type_index output_type = typeid(void);
 
-        // For fused element segment
+        // Compiled step executors for L1-chunked span execution
+        std::vector<CompiledBatchStep> batch_steps;
+
+        // Fallback fused element function
         std::function<ElementVariant(ElementVariant)> fused_fn;
 
         // For compiled time-grouped segment
         std::function<BatchVariant(BatchVariant const &)> time_grouped_fn;
     };
 
+    template<typename InputContainer>
+    [[nodiscard]] static std::size_t estimateInputElementCount(InputContainer const & input) {
+        if constexpr (requires { input.getNumSamples(); }) {
+            return input.getNumSamples();
+        } else if constexpr (requires { input.getTotalEntryCount(); }) {
+            return input.getTotalEntryCount();
+        } else if constexpr (requires { input.getTotalValueCount(); }) {
+            return input.getTotalValueCount();
+        } else {
+            return 0U;
+        }
+    }
+
     /**
-     * @brief Internal optimized execution for pure element-wise segments
+     * @brief Internal L1-chunked execution for pure element-wise segments
      */
     template<typename InputContainer, typename OutputContainer>
     std::shared_ptr<OutputContainer> executeFusedImpl(
             InputContainer const & input,
-            std::function<ElementVariant(ElementVariant)> const & fused_fn) const {
+            std::vector<CompiledBatchStep> const & batch_steps,
+            PipelineExecutionProvenance * out_provenance = nullptr) const {
 
         using InputElement = ElementFor_t<InputContainer>;
         using OutputElement = ElementFor_t<OutputContainer>;
 
-        PipelineOutputBuilder<OutputContainer, OutputElement> builder(input.getTimeFrame());
+        PipelineOutputBuilder<OutputContainer, OutputElement> builder(
+                input.getTimeFrame(),
+                estimateInputElementCount(input));
 
-        for (auto const & elem: input.elements()) {
-            auto const time = extractTime(elem);
+        if constexpr (is_in_variant_v<std::vector<InputElement>, BatchVariant> &&
+                      is_in_variant_v<std::vector<OutputElement>, BatchVariant>) {
+            std::vector<TimeFrameIndex> chunk_times;
+            chunk_times.reserve(kL1BatchChunkSize);
 
-            // Extract data using generic helper
-            InputElement const & data = extractElement<decltype(elem), InputElement>(elem);
+            BatchVariant batch_a = std::vector<InputElement>{};
+            std::get<std::vector<InputElement>>(batch_a).reserve(kL1BatchChunkSize);
+            BatchVariant batch_b;
 
-            // Apply fused transform
-            // Input is implicitly converted to ElementVariant (if compatible)
-            // Output is ElementVariant, need to extract OutputElement
-            ElementVariant output_var = fused_fn(ElementVariant{data});
+            auto flush_chunk = [&]() {
+                if (chunk_times.empty()) {
+                    return;
+                }
+                BatchVariant * curr = &batch_a;
+                BatchVariant * next = &batch_b;
+                for (auto const & [step_name, exec_ptr]: batch_steps) {
+                    exec_ptr->executeBatchErased(step_name, *curr, *next);
+                    std::swap(curr, next);
+                }
+                auto * out_vec = std::get_if<std::vector<OutputElement>>(curr);
+                if (out_vec == nullptr) {
+                    throw std::runtime_error("Fused batch execution produced unexpected output type");
+                }
+                builder.addBatch(chunk_times, *out_vec);
+                chunk_times.clear();
+                if (auto * in_vec = std::get_if<std::vector<InputElement>>(&batch_a)) {
+                    in_vec->clear();
+                } else {
+                    auto & restored = batch_a.emplace<std::vector<InputElement>>();
+                    restored.reserve(kL1BatchChunkSize);
+                }
+            };
 
-            if (auto const * result = std::get_if<OutputElement>(&output_var)) {
-                builder.add(time, *result);
-            } else {
-                throw std::runtime_error("Fused execution produced unexpected type: " +
-                                         std::string(output_var.index() == std::variant_npos ? "empty" : "wrong type"));
+            for (auto const & elem: input.elements()) {
+                chunk_times.push_back(extractTime(elem));
+                std::get<std::vector<InputElement>>(batch_a).push_back(
+                        extractElement<decltype(elem), InputElement>(elem));
+                if (chunk_times.size() >= kL1BatchChunkSize) {
+                    flush_chunk();
+                }
+            }
+            flush_chunk();
+        } else {
+            for (auto const & elem: input.elements()) {
+                auto const time = extractTime(elem);
+                InputElement const & data = extractElement<decltype(elem), InputElement>(elem);
+                ElementVariant current{data};
+                for (auto const & [step_name, exec_ptr]: batch_steps) {
+                    current = exec_ptr->execute(step_name, current);
+                }
+                if (auto const * result = std::get_if<OutputElement>(&current)) {
+                    builder.add(time, *result);
+                } else {
+                    throw std::runtime_error("Fused execution produced unexpected type");
+                }
             }
         }
 
+        if (out_provenance != nullptr) {
+            out_provenance->mapping = builder.buildElementMapping();
+        }
         return builder.finalize();
     }
 
@@ -410,102 +510,92 @@ private:
      * @brief Internal execution logic with known types
      */
     template<typename InputContainer, typename OutputContainer>
-    std::shared_ptr<OutputContainer> executeImpl(InputContainer const & input, std::vector<Segment> const & segments) const {
-        // Optimization: If pipeline is pure element-wise (single segment), use fused execution
+    std::shared_ptr<OutputContainer> executeImpl(
+            InputContainer const & input,
+            std::vector<Segment> const & segments,
+            PipelineExecutionProvenance * out_provenance = nullptr) const {
         if (segments.size() == 1 && segments[0].is_element_wise) {
-            return executeFusedImpl<InputContainer, OutputContainer>(input, segments[0].fused_fn);
+            return executeFusedImpl<InputContainer, OutputContainer>(
+                    input, segments[0].batch_steps, out_provenance);
         }
 
-        // 3. Prepare output builder
-        PipelineOutputBuilder<OutputContainer, ElementFor_t<OutputContainer>> builder(input.getTimeFrame());
+        PipelineOutputBuilder<OutputContainer, ElementFor_t<OutputContainer>> builder(
+                input.getTimeFrame());
 
         using InputElement = ElementFor_t<InputContainer>;
         using OutputElement = ElementFor_t<OutputContainer>;
 
-        // 4. Execute pipeline time-point by time-point with buffering
         BatchVariant time_buffer;
         bool buffer_initialized = false;
 
         TimeFrameIndex current_time{0};
         bool first_element = true;
+        std::uint32_t frame_input_count = 0U;
+        bool all_frames_single_output = true;
+        std::vector<std::pair<TimeFrameIndex, std::uint32_t>> retained_frame_counts;
 
-        // Helper to process the buffered data for a single time point
-        auto process_buffer = [&](TimeFrameIndex t) {
+        auto process_buffer = [&](TimeFrameIndex t, std::uint32_t src_count_at_t) {
             if (!buffer_initialized || getBatchSize(time_buffer) == 0) return;
 
             BatchVariant current_batch = std::move(time_buffer);
             buffer_initialized = false;
 
-            // Determine which segment to start with
-            size_t start_seg_idx = 0;
-            if (!segments.empty() && segments[0].is_element_wise) {
-                start_seg_idx = 1;// Already processed by S0 during collection
-            }
-
-            // Pass through remaining segments
-            for (size_t i = start_seg_idx; i < segments.size(); ++i) {
-                auto & seg = segments[i];
-
+            for (auto const & seg: segments) {
                 if (seg.is_element_wise) {
-                    // Map vector -> vector (element-wise)
                     BatchVariant next_batch;
-                    bool next_initialized = false;
-
-                    std::visit([&](auto const & vec) {
-                        for (auto const & elem: vec) {
-                            ElementVariant res = seg.fused_fn(ElementVariant{elem});
-                            if (!next_initialized) {
-                                next_batch = initBatchFromElement(res);
-                                next_initialized = true;
-                            } else {
-                                pushToBatch(next_batch, res);
-                            }
-                        }
-                    },
-                               current_batch);
-
-                    current_batch = std::move(next_batch);
+                    BatchVariant * curr = &current_batch;
+                    BatchVariant * next = &next_batch;
+                    for (auto const & [step_name, exec_ptr]: seg.batch_steps) {
+                        exec_ptr->executeBatchErased(step_name, *curr, *next);
+                        std::swap(curr, next);
+                    }
+                    if (curr != &current_batch) {
+                        current_batch = std::move(*curr);
+                    }
                 } else {
-                    // Grouped transform
                     current_batch = seg.time_grouped_fn(current_batch);
                 }
             }
 
-            // Write to output
-            std::visit([&](auto const & vec) {
-                using VecT = std::decay_t<decltype(vec)>;
-                using ValT = typename VecT::value_type;
+            std::visit(
+                    [&](auto const & vec) {
+                        using VecT = std::decay_t<decltype(vec)>;
+                        using ValT = typename VecT::value_type;
 
-                if constexpr (std::is_same_v<ValT, OutputElement>) {
-                    for (auto const & val: vec) {
-                        builder.add(t, val);
-                    }
-                } else {
-                    throw std::runtime_error("Pipeline output type mismatch");
-                }
-            },
-                       current_batch);
+                        if constexpr (std::is_same_v<ValT, OutputElement>) {
+                            std::size_t const before_out = builder.size();
+                            for (auto const & val: vec) {
+                                builder.add(t, val);
+                            }
+                            std::size_t const produced = builder.size() - before_out;
+                            if (out_provenance != nullptr) {
+                                if (produced == 1U) {
+                                    retained_frame_counts.emplace_back(t, src_count_at_t);
+                                } else if (produced > 1U) {
+                                    all_frames_single_output = false;
+                                }
+                            }
+                        } else {
+                            throw std::runtime_error("Pipeline output type mismatch");
+                        }
+                    },
+                    current_batch);
         };
 
-        // Iterate input elements using the view
         for (auto const & elem: input.elements()) {
             auto const time = extractTime(elem);
 
             if (!first_element && time != current_time) {
-                process_buffer(current_time);
+                process_buffer(current_time, frame_input_count);
+                frame_input_count = 0U;
             }
 
             current_time = time;
             first_element = false;
+            ++frame_input_count;
 
-            // Extract data using generic helper
             InputElement const & data = extractElement<decltype(elem), InputElement>(elem);
-            ElementVariant val{data};
-
-            // If first segment is element-wise, apply it immediately before buffering
-            if (!segments.empty() && segments[0].is_element_wise) {
-                val = segments[0].fused_fn(std::move(val));
-            }
+            ElementVariant const val{data};
 
             if (!buffer_initialized) {
                 time_buffer = initBatchFromElement(val);
@@ -515,9 +605,20 @@ private:
             }
         }
 
-        // Process last buffer
         if (buffer_initialized && getBatchSize(time_buffer) > 0) {
-            process_buffer(current_time);
+            process_buffer(current_time, frame_input_count);
+        }
+
+        if (out_provenance != nullptr) {
+            Neuralyzer::Entity::Lineage::TimeGroupedMapping tg{
+                    .kind = Neuralyzer::Entity::Lineage::TimeGroupKind::AllToOneByTime,
+                    .retained_src_frame_rle = {}};
+            if (all_frames_single_output && retained_frame_counts.size() == builder.size()) {
+                tg.retained_src_frame_rle =
+                        Neuralyzer::Entity::Lineage::TimeGroupedMapping::encodeFrameCountsRle(
+                                retained_frame_counts);
+            }
+            out_provenance->mapping = std::move(tg);
         }
 
         return builder.finalize();
@@ -538,7 +639,14 @@ public:
      * @see executeFused For high-performance pure element-wise pipelines
      */
     template<typename InputContainer>
-    DataTypeVariant execute(InputContainer const & input) const;
+    DataTypeVariant execute(
+            InputContainer const & input,
+            PipelineExecutionProvenance * out_provenance) const;
+
+    template<typename InputContainer>
+    DataTypeVariant execute(InputContainer const & input) const {
+        return execute<InputContainer>(input, nullptr);
+    }
 
     /**
      * @brief Execute pipeline with automatic fusion optimization (Dispatcher)
@@ -644,29 +752,25 @@ public:
             applyBindingsToSteps(store);
         }
 
-        std::vector<std::function<ElementVariant(ElementVariant)>> transform_chain;
+        std::vector<CompiledBatchStep> batch_steps;
+        batch_steps.reserve(steps_.size());
 
         // Verify all steps are element-level (not time-grouped)
         for (auto const & step: steps_) {
             auto const * meta = registry.getMetadata(step.transform_name);
-
-            // Create a type-erased function for this step
-            // The function knows its input and output types from metadata
-            auto transform_fn = buildTypeErasedFunction(step, meta);
-            transform_chain.push_back(std::move(transform_fn));
+            if (!meta) {
+                throw std::runtime_error("Transform not found: " + step.transform_name);
+            }
+            auto executor = registry.createTypedExecutor(
+                    step.transform_name,
+                    TypeTriple{meta->input_type, meta->output_type, meta->params_type},
+                    step.params);
+            batch_steps.emplace_back(
+                    step.transform_name,
+                    std::shared_ptr<IParamExecutor const>(std::move(executor)));
         }
 
-        // Compose all functions into a single callable
-        // This is the "fusion" - we build the composition once, then iterate
-        auto composed_fn = [chain = std::move(transform_chain)](ElementVariant input) -> ElementVariant {
-            ElementVariant current = std::move(input);
-            for (auto const & transform: chain) {
-                current = transform(std::move(current));
-            }
-            return current;
-        };
-
-        return executeFusedImpl<InputContainer, OutputContainer>(input, composed_fn);
+        return executeFusedImpl<InputContainer, OutputContainer>(input, batch_steps);
     }
 
     /**
@@ -754,6 +858,7 @@ public:
         auto const & head_step = steps_.front();
         auto const * head_meta = registry.getMetadata(head_step.transform_name);
         auto head_executor = registry.createTypedExecutor(
+                head_step.transform_name,
                 TypeTriple{std::type_index(typeid(InputElement)),
                            head_meta->output_type,
                            head_meta->params_type},
@@ -1114,12 +1219,21 @@ ValueProjectionFactoryV2<InElement, Value> bindValueProjectionV2(TransformPipeli
  */
 DataTypeVariant executePipeline(DataTypeVariant const & input, TransformPipeline const & pipeline);
 
+/**
+ * @brief Execute pipeline on variant input and capture provenance recipes, coupling stencil,
+ *        and flat-index mapping for bound `OpNode` commitment.
+ */
+DataTypeVariant executePipelineWithProvenance(
+        DataTypeVariant const & input,
+        TransformPipeline const & pipeline,
+        PipelineExecutionProvenance & out_provenance);
 
-extern template DataTypeVariant TransformPipeline::execute<RaggedAnalogTimeSeries>(RaggedAnalogTimeSeries const &) const;
-extern template DataTypeVariant TransformPipeline::execute<AnalogTimeSeries>(AnalogTimeSeries const &) const;
-extern template DataTypeVariant TransformPipeline::execute<MaskData>(MaskData const &) const;
-extern template DataTypeVariant TransformPipeline::execute<LineData>(LineData const &) const;
-extern template DataTypeVariant TransformPipeline::execute<PointData>(PointData const &) const;
+
+extern template DataTypeVariant TransformPipeline::execute<RaggedAnalogTimeSeries>(RaggedAnalogTimeSeries const &, PipelineExecutionProvenance *) const;
+extern template DataTypeVariant TransformPipeline::execute<AnalogTimeSeries>(AnalogTimeSeries const &, PipelineExecutionProvenance *) const;
+extern template DataTypeVariant TransformPipeline::execute<MaskData>(MaskData const &, PipelineExecutionProvenance *) const;
+extern template DataTypeVariant TransformPipeline::execute<LineData>(LineData const &, PipelineExecutionProvenance *) const;
+extern template DataTypeVariant TransformPipeline::execute<PointData>(PointData const &, PipelineExecutionProvenance *) const;
 
 // ============================================================================
 // Template Implementations: Value Projection Binding
@@ -1169,6 +1283,7 @@ ValueProjectionFactoryV2<InElement, Value> bindValueProjectionV2(TransformPipeli
             }
 
             auto executor = registry.createTypedExecutor(
+                    step.transform_name,
                     TypeTriple{meta->input_type, meta->output_type, meta->params_type},
                     params_copy);
             auto shared_executor = std::shared_ptr<IParamExecutor const>(std::move(executor));
