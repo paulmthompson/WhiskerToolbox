@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "description": "Machine-readable deduplication and triage ledger for bugs discovered by ShadowOracle and Google FuzzTest.",
+  "bugs": [
+    {
+      "id": "FUZZ-001",
+      "status": "open",
+      "classification": "production_bug",
+      "first_seen": "2026-12-22",
+      "last_seen": "2026-12-22",
+      "hit_count": 1,
+      "engine": "shadow-oracle",
+      "target": "RegistryCommandFuzzer",
+      "fingerprint": "RegistryCommandFuzzer::MoveByEntityIds::PartitionTransfer::shared_entity_id",
+      "suspected_files": [
+        "src/Commands/Identity/MoveByEntityIds.cpp#L114-L132",
+        "src/Commands/Identity/MoveByEntityIds.cpp#L162-L166",
+        "src/Commands/Identity/MoveByEntityIds.cpp#L211-L215"
+      ],
+      "root_cause": "MoveByEntityIds::execute() short-circuits at line 114 (`if (src_cid == dst_cid || requested_ids.empty())`) and returns CommandResult::ok() before validating storage-ownership guards (`isView() || isLazy() || storesRelativeTimes()` / `!isStorageContiguous() || isLazy()`) and cross-clock guards (`clocks_differ && !convert_clock`). Unlike DeleteByEntityIds.cpp (which validates storage guards before checking `requested_ids.empty()`), MoveByEntityIds silently accepts non-owning relative-time DigitalEventSeries produced by TransformsV2 (e.g. NormalizeDigitalEventSeries via RunTransformsV2Pipeline), which legitimately share upstream EntityIds.",
+      "condition": "RunTransformsV2Pipeline on a DigitalEventSeries ('ev_b') executes a relative-time transform (NormalizeDigitalEventSeries -> DigitalEventSeries::createFromRelativeClockTicks), storing a non-owning relative-time series ('pipe_out_5') that borrows upstream EntityIds. A subsequent MoveByEntityIds(source='pipe_out_5', destination='ev_b', entity_ids=[]) returns CommandResult::ok() instead of rejecting non-owning/relative-time storage.",
+      "active_swarm": [
+        "ChangeImageSize",
+        "FlipEventAtTime",
+        "MoveByEntityIds",
+        "RunTransformsV2Pipeline",
+        "SetTimeFrame"
+      ],
+      "reproducer_cmd": "WT_FUZZ_SINGLE_SEED=4979340062091529452 WT_FUZZ_STEPS=48 WT_FUZZ_SWARM_FRACTION=0.70 ctest --preset my-clang-release -R \"ShadowOracle - 1000-seed randomized RegistryCommandFuzzer\" --output-on-failure",
+      "minimized_reproducer": null,
+      "fixed_in_commit": null,
+      "regression_test": null
+    }
+  ]
+}
