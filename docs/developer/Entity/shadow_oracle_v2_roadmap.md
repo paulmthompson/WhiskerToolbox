@@ -1,7 +1,7 @@
 # `ShadowOracle` v2 — Active Roadmap (`Phases S4–S5`)
 
-> **Status:** Phases `S1`, `S2`, & **`S3` (`Steps S1.1–S1.3, S2.1–S2.2, S3a–S3d` + Entity `Step 5.3` enrollment: `23 / 23` = 100% `CommandRegistry` completeness gate, `10` statically undoable, + `ICommandObserver` / `CommandContractGuard` `executeSequence` routing)** are **complete** and archived in [entity_lineage_v2_completed.md](entity_lineage_v2_completed.md).  
-> **Active Next Step (`🟢 Wave 2 Unlocked — Entity Phase 4 & Steps 5.1–5.3 Complete`):** **Phase S4 (`TransformsV2` Auto-Fuzzer & Metamorphic Counterfactual Lineage Oracle `Laws M1 & M2`)**, executing in parallel with [Entity Track B `Steps 5.4a–5.4e` & `Phase 6`](entity_lineage_v2_roadmap.md), [Diagnostics `Phases D1–D2` + `Step D3.1`](../architecture/uncertainty_and_diagnostics_roadmap.md), and [Widget Command Routing `Phases W1–W4`](../Commands/widget_command_routing_roadmap.md) (follow-on to partner's completed [Command Observer `Phases C1–C4`](../Commands/command_observer_roadmap.md)).  
+> **Status:** Phases `S1`, `S2`, `S3`, & **`S4` (`Steps S4.0a–S4.0d, S4.1, S4.2` — deduplicated `oracle_v2`, lean `MetamorphicLineageVerifier` Laws M1/M2, `TransformFuzzCatalog` 100% `ElementRegistry` auto-discovery, and unguarded `TransformFuzzCoverage` sweep)** are **implemented** (`0` `src/` edits; `Tests #114–#115` intentionally left unguarded and failing on the 4 real production bugs / stencil mismatches cataloged below for the upcoming bugfix/fuzz branch).  
+> **Active Next Step (`🟢 Wave 3 Ready`):** Incorporate the Phase S4 findings on the bugfix/fuzz branch, then proceed to **Phase S5 (Coverage-Guided Google `FuzzTest` Integration, Trace Shrinking, & $N = 200{,}000$ Big-O Gate)** alongside [Entity Track B `Steps 5.4a–5.4e` & `Phase 6`](entity_lineage_v2_roadmap.md), [Diagnostics `Phases D1–D3`](../architecture/uncertainty_and_diagnostics_roadmap.md), and [Widget Command Routing `Phases W1–W4`](../Commands/widget_command_routing_roadmap.md).  
 > **Related Docs:** [Entity Invariant Checker & `ShadowOracle` Reference (`../DataManager/Entity/EntityInvariantChecker.qmd`)](../DataManager/Entity/EntityInvariantChecker.qmd) · [Command Observer Roadmap (`../Commands/command_observer_roadmap.md`)](../Commands/command_observer_roadmap.md) · [Widget Command Routing Roadmap (`../Commands/widget_command_routing_roadmap.md`)](../Commands/widget_command_routing_roadmap.md) · [Entity & Lineage System v2 Roadmap](entity_lineage_v2_roadmap.md) · [Diagnostics & Uncertainty Roadmap (`../architecture/uncertainty_and_diagnostics_roadmap.md`)](../architecture/uncertainty_and_diagnostics_roadmap.md) · [Completed Diary (`entity_lineage_v2_completed.md`)](entity_lineage_v2_completed.md)
 
 ---
@@ -43,28 +43,137 @@ Detailed verification receipts and architectural rationale are archived in [enti
 
 ## 3. Active Implementation Plan (`Phases S4–S5`)
 
-### Phase S4: Registry-Driven `TransformsV2` Auto-Fuzzer & Metamorphic Counterfactual Lineage Oracle (`Wave 2 — Unlocks After Entity Steps 5.1–5.2`)
+### Phase S4: `oracle_v2` Deduplication, Lean Metamorphic Lineage Oracle (`Laws M1 & M2`), & Registry-Driven `TransformsV2` Coverage (`Wave 2 — Unlocks After Entity Steps 5.1–5.2`)
+
+> **Prerequisite Tier-2 Cleanup (Complete):** `ElementRegistry::getAllContainerTransformNames()`, chained `BitmaskSurvivor1To1` composition in `composeSequentialMappings()` (deduplicated across `TransformPipeline.cpp` and `DataManagerIntegration.cpp`), and missing `TransformCouplingCatalog` extractors (`PruneOverlappingIntervals`, `ShiftDigitalEventSeries`, `NormalizeDigitalEventSeriesRelative`) have already landed.
+> **Execution Rule:** Execute **stepwise** (`S4.0b -> S4.0c -> S4.0d -> S4.1 -> S4.2`), keeping `test_entity_state_machine` green at each step. Cohesive core modules (`IdentitySnapshot`, `IdentityContractVerifier`, `CommandContractGuard`, `CommandFuzzCatalog`, `method_tables/*`, `KnownBugsRegression`) are intentionally left untouched.
 
 #### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
-* **Owning Module & Tier:** **`test_entity_state_machine` (`Test` — `tests/Entity/oracle_v2/`):** Owns `TransformFuzzCatalog` (mapping non-deterministic or special-domain `TransformsV2` algorithms to test-side constraints while defaulting all deterministic transforms automatically) and `MetamorphicLineageVerifier` (counterfactual input perturbation and replay checking `Law M1` and `Law M2`).
-* **Non-Goals / Forbidden Knowledge:** `TransformsV2` (`Tier 2`) and `Entity` (`Tier 1`) undergo **zero** header edits for Phase S4. `TransformMetadata` and `ContainerTransformMetadata` do **not** learn about `IdentityContract` or `MetamorphicLineageVerifier`.
+* **Owning Module & Tier:** **`test_entity_state_machine` (`Test` — `tests/Entity/oracle_v2/` + `tests/shared/stochastic/`):**
+  * Owns one shared bit-exact element digest & window helper (`ContainerDigest`), one shared workspace query/seeding layer (`StochasticWorkspaceSeeder`), one in-memory pipeline synthesizer (`ScratchPipelineSynthesizer` reusing `TransformPipeline` / `TypeChainResolver` / `PipelineLoader`), `TransformFuzzCatalog` (small sidecar rules reading `ElementRegistry`), and `MetamorphicLineageVerifier` (read-only counterfactual replay checking `Laws M1 & M2` via `uint64_t` bit digests).
+* **Non-Goals / Forbidden Knowledge:** `TransformsV2` (`Tier 2`) and `Entity` (`Tier 1`) undergo **zero** header edits for Phase S4. `TransformMetadata` and `ContainerTransformMetadata` do **not** learn about `IdentityContract` or `MetamorphicLineageVerifier`. No parallel copies of pipeline builders, 8-type snapshot visitors, or workspace seeders may be introduced inside `tests/Entity/oracle_v2/`.
 
 #### 2. Layering & Build-Graph Delta Table (LLVM)
 
 | CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
 | :--- | :---: | :--- | :--- | :--- |
-| `TransformsV2` | `Tier 2` | `None` (queried read-only via existing `ElementRegistry` & `ContainerRegistry`) | `None` | **Zero** production rebuild |
-| `test_entity_state_machine` | `Test` | `oracle_v2/TransformFuzzCatalog.hpp`, `oracle_v2/MetamorphicLineageVerifier.hpp` | `None` (already links `TransformsV2` from `Step S3d`) | Single leaf test binary |
+| `TransformsV2` | `Tier 2` | `None` (queried read-only via `ElementRegistry::getAllTransformNames()`, `getAllContainerTransformNames()`, & `getParameterSchema()`) | `None` | **Zero** production rebuild |
+| `test_entity_state_machine` | `Test` | **`S4.0b`:** **NEW** `oracle_v2/ContainerDigest.hpp` (extracted from `CowViewIsolationVerifier.cpp`)<br>**`S4.0c`:** **MODIFY** `tests/shared/stochastic/StochasticWorkspaceSeeder.hpp` & `oracle_v2/ScratchPipelineSynthesizer.hpp`<br>**`S4.0d`:** `RegistryCommandFuzzer.cpp` internal split (`0` `.hpp` edits)<br>**`S4.1–S4.2`:** **NEW** `oracle_v2/MetamorphicLineageVerifier.hpp`, `oracle_v2/TransformFuzzCatalog.hpp` | `None` (already links `TransformsV2` from `Step S3d`) | Single leaf test binary |
 
 #### 3. Literal C++ Header Sketches Grouped by Exact File Path (Google)
 
 ```cpp
-// NEW: tests/Entity/oracle_v2/TransformFuzzCatalog.hpp
-// Test-owned sidecar rules for TransformsV2 auto-discovery; 0 edits to ElementRegistry.hpp.
+// NEW (Step S4.0b): tests/Entity/oracle_v2/ContainerDigest.hpp
+// Single shared bit-exact hashing, element-count, & ClockTicks window extraction reused by
+// CowViewIsolationVerifier (Law A3), RegistryCommandFuzzer, and MetamorphicLineageVerifier (Laws M1 & M2).
+namespace Neuralyzer::Entity::OracleV2 {
+
+class BitDigest64 {
+public:
+    void mixU64(std::uint64_t v) noexcept;
+    void mixI64(std::int64_t v) noexcept;
+    void mixF32Bits(float v) noexcept; // std::bit_cast<std::uint32_t>(v)
+    void mixBool(bool v) noexcept;
+    void mixString(std::string_view sv) noexcept;
+    [[nodiscard]] std::uint64_t value() const noexcept;
+};
+
+[[nodiscard]] std::size_t containerElementCount(DataTypeVariant const & container);
+
+/// 8-byte per-element bit-exact digest (`std::bit_cast<uint32_t>(float)` + timestamps),
+/// avoiding heavyweight geometry snapshot copies under AddressSanitizer.
+[[nodiscard]] std::vector<std::uint64_t> hashElementsBitExact(DataTypeVariant const & container);
+
+/// Whole-container bit-exact digest (used by FrozenCowViewPool).
+[[nodiscard]] std::uint64_t hashContainerBitExact(DataTypeVariant const & container);
+
+/// Per-element physical ClockTicks intervals `[start, end]` in container iteration order.
+[[nodiscard]] std::vector<Lineage::ClockTicksWindow> extractElementClockTicksWindows(
+        DataTypeVariant const & container,
+        TimeFrame const * clock);
+} // namespace Neuralyzer::Entity::OracleV2
+
+// MODIFY (Step S4.0c): tests/shared/stochastic/StochasticWorkspaceSeeder.hpp
+// Consolidates duplicated workspace queries/seeding from SchemaParamSynthesizer,
+// ScratchPipelineSynthesizer, MethodTableFuzzer, and RegistryCommandFuzzer.
+namespace Neuralyzer::TestStochastic {
+
+struct LiveContainerEntry {
+    EntityId container_id{0};
+    std::string key;
+    DM_DataType data_type{DM_DataType::Unknown};
+    EntityId clock_id{0};
+    std::string time_key;
+};
+
+[[nodiscard]] std::vector<LiveContainerEntry> collectLiveContainers(DataManager & dm);
+[[nodiscard]] std::vector<std::string> collectLiveClockKeys(DataManager & dm);
+[[nodiscard]] std::vector<EntityId> collectOwnedDiscreteElements(
+        DataManager & dm, EntityId container_id);
+TwoClockHandles seedAllWorkspaceFamilies(
+        DataManager & dm,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_payload_serial,
+        std::vector<HostedDataSlot> & out_slots);
+} // namespace Neuralyzer::TestStochastic
+
+// MODIFY (Step S4.0c): tests/Entity/oracle_v2/ScratchPipelineSynthesizer.hpp
+// Single pipeline builder returning an in-memory validated TransformPipeline (used by Phase S4)
+// while synthesizeScratchPipeline() remains a thin JSON-file wrapper for RunTransformsV2Pipeline*.
+namespace Neuralyzer::Entity::OracleV2 {
+
+struct SynthesizedTransformPipeline {
+    Transforms::V2::TransformPipeline pipeline;
+    Transforms::V2::Examples::PipelineDescriptor descriptor;
+    DM_DataType output_data_type{DM_DataType::Unknown};
+    std::vector<std::string> step_names{};
+};
+
+[[nodiscard]] std::optional<SynthesizedTransformPipeline> synthesizeTransformPipeline(
+        DM_DataType input_data_type,
+        DataManager & dm,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_symbol_serial,
+        std::size_t max_steps = 3U,
+        bool prefer_mergeable_output = false,
+        TransformFuzzCatalog const * catalog = nullptr);
+} // namespace Neuralyzer::Entity::OracleV2
+
+// NEW (Step S4.1): tests/Entity/oracle_v2/MetamorphicLineageVerifier.hpp
+namespace Neuralyzer::Entity::OracleV2 {
+
+struct MetamorphicVerificationReport {
+    bool ok = true;
+    std::size_t sampled_outputs_checked = 0;
+    std::size_t law_m1_checks = 0;
+    std::size_t law_m2_checks = 0;
+    std::vector<std::string> violations{};
+};
+
+/// Read-only counterfactual verifier over a hosted source -> derived container pair.
+/// Resolves claimed ancestors via EntityRegistry::resolveElementToRoots + resolveInfluenceWindow
+/// (in ClockTicks; treats GlobalMomentCoupling as whole-session coupled), runs unbound replays
+/// P(X') and P(X'') via Transforms::V2::executePipeline, and compares uint64_t bit digests:
+/// - Law M1 (Non-Ancestor Invariance): perturbing X \ Ancestors(y_j) leaves digest(y_j) identical.
+/// - Law M2 (Localized Sensitivity): perturbing r in Ancestors(y_j) never alters digest(y_k)
+///   for any y_k whose claimed ancestor set excludes r.
+[[nodiscard]] MetamorphicVerificationReport verifyPipelineMetamorphicLineage(
+        DataManager const & dm,
+        Transforms::V2::TransformPipeline const & pipeline,
+        EntityId source_container_id,
+        EntityId derived_container_id,
+        std::mt19937_64 & rng,
+        std::size_t max_sampled_outputs = 16);
+} // namespace Neuralyzer::Entity::OracleV2
+
+// NEW (Step S4.2): tests/Entity/oracle_v2/TransformFuzzCatalog.hpp
+// Tiny test-owned sidecar rules for TransformsV2 auto-discovery; 0 edits to ElementRegistry.hpp.
 namespace Neuralyzer::Entity::OracleV2 {
 
 struct TransformFuzzRule {
-    bool skip_metamorphic_replay = false; ///< True only if transform metadata is_deterministic == false
+    bool skip_pipeline_fuzz = false;         ///< True for multi-input or pre_reductions-bound transforms
+    bool skip_metamorphic_replay = false;    ///< Auto-set from !is_deterministic
+    bool is_expensive = false;               ///< Auto-set from metadata::is_expensive (capped under ASan)
     IdentityContract out_of_place_contract = IdentityContract::DerivedTransformMapping;
     IdentityContract mode2_in_place_contract = IdentityContract::InPlaceValueMutation;
     TestStochastic::FuzzFieldBindingMap param_bindings{};
@@ -73,43 +182,63 @@ struct TransformFuzzRule {
 class TransformFuzzCatalog {
 public:
     void setRuleOverride(std::string transform_name, TransformFuzzRule rule);
-    /// Returns registered override if present, or default rule (DerivedTransformMapping / InPlaceValueMutation).
+    /// Returns registered override if present, or auto-derived rule from ElementRegistry metadata.
     [[nodiscard]] TransformFuzzRule resolveRule(std::string_view transform_name) const;
 };
 
 [[nodiscard]] TransformFuzzCatalog const & defaultTransformFuzzCatalog();
 } // namespace Neuralyzer::Entity::OracleV2
-
-// NEW: tests/Entity/oracle_v2/MetamorphicLineageVerifier.hpp
-namespace Neuralyzer::Entity::OracleV2 {
-
-struct MetamorphicVerificationReport {
-    bool ok = true;
-    std::size_t sampled_outputs_checked = 0;
-    std::vector<std::string> violations{};
-};
-
-/// Executes Y = P(X), samples output elements y_j in Y, resolves claimed ancestors via
-/// EntityRegistry OpNode mappings + CouplingStencil::resolveInfluenceWindow (in ClockTicks),
-/// and runs counterfactual replays P(X') and P(X''):
-/// - Law M1 (Non-Ancestor Invariance): perturbing/dropping X \ Ancestors(y_j) leaves y_j bit-identical.
-/// - Law M2 (Localized Sensitivity): perturbing r in Ancestors(y_j) never alters y_k where r not in Ancestors(y_k).
-[[nodiscard]] MetamorphicVerificationReport verifyPipelineMetamorphicLineage(
-        DataManager & dm,
-        Transforms::V2::TransformPipeline const & pipeline,
-        EntityId source_container_id,
-        EntityId derived_container_id,
-        std::mt19937_64 & rng,
-        std::size_t max_sampled_outputs = 16);
-} // namespace Neuralyzer::Entity::OracleV2
 ```
 
-#### 4. Alternatives Considered & Sub-Steps (`Steps S4.1–S4.2`)
+#### 4. Alternatives Considered & Concrete Stepwise Checklist (`Steps S4.0–S4.2`)
 * **Alternatives Considered:**
-  * *Selected:* External `TransformFuzzCatalog` sidecar in `tests/Entity/oracle_v2/` reading existing `TransformMetadata::is_deterministic` and `ElementRegistry::getSchema()`.
-  * *Rejected:* Adding an `IdentityContract` member onto `TransformMetadata` (`src/TransformsV2/core/ElementRegistry.hpp`) and `ContainerTransformMetadata`. Rejected under Mandatory Stop-Rule #1 because out-of-place transforms uniformly satisfy `DerivedTransformMapping` and no production caller reads `IdentityContract`.
-* **Step S4.1 — Auto-Discover & Fuzz All `ElementRegistry` & `ContainerRegistry` Transforms:** Synthesize random 1-to-4 step `TransformPipeline`s via `TypeChainResolver` + `SchemaParamSynthesizer` across all deterministic transforms under both Mode 1 (`DerivedTransformMapping`) and Mode 2 (`InPlaceValueMutation` / `MonotonicTombstone`) write modes.
-* **Step S4.2 — Counterfactual Lineage Checker (`Laws M1 & M2`):** Verify that injecting a deliberate 1-bit shift in `BitmaskSurvivor1To1` or shrinking a `WindowStencil` radius by 1 sample fails `Law M2` / `Law M1` immediately with zero transform-specific oracle math.
+  * *Selected:* Deduplicate `oracle_v2` primitives first in three small independent commits (`S4.0b–S4.0d`), reuse `ScratchPipelineSynthesizer` + `RunTransformsV2Pipeline` / `TransformPipeline` instead of writing a second pipeline builder, and use `8 B` `uint64_t` bit-digests + bounded ASan-safe perturbations in `MetamorphicLineageVerifier`.
+  * *Rejected:* (a) Adding `IdentityContract` onto `TransformMetadata` / `ContainerTransformMetadata` (violates Mandatory Stop-Rule #1); (b) adding a standalone `TransformPipelineFuzzer` that re-implements pipeline building, validation, `OpNode` commitment, and a third 8-type geometry snapshotter (added >2,300 redundant LOC and spiked ASan memory usage under LibTorch/OpenCV).
+
+* **Step S4.0 — Stepwise Deduplication of Existing `tests/Entity/oracle_v2/` (`~550–650 LOC` net reduction across audited files):**
+  - [x] **`Step S4.0a` (Read-Only Duplication Audit — Complete):** Audited all `39` files (`17,593 LOC`) across `oracle_v2` & `tests/shared/stochastic`, identifying the 5 exact duplication hotspots (`CowViewIsolationVerifier` `BitDigest64` + 7 `pin*View` copies, 4-file `collectLiveContainers`/seeding copies, disk-coupled `ScratchPipelineSynthesizer`, and monolithic 507-line `runRegistryCommandFuzzer`).
+  - [x] **`Step S4.0b` (`ContainerDigest` Extraction + `CowViewIsolationVerifier` Slimming — Complete):**
+    * Created `tests/Entity/oracle_v2/ContainerDigest.{hpp,cpp}` exposing `BitDigest64`, `containerElementCount()`, `hashContainerBitExact()`, `hashElementsBitExact()`, and `extractElementClockTicksWindows()`.
+    * Refactored `CowViewIsolationVerifier.cpp` (`-117 LOC` net) to consume `ContainerDigest` and collapse the 7 copy-pasted `pin*View` methods into 1 shared `makePinnedEntry` helper; `CowViewIsolation` + `ContainerDigest` tests (`Tests #75–#78`) and `clang-tidy` (`0` warnings) green.
+  - [x] **`Step S4.0c` (Shared `StochasticWorkspaceSeeder` Queries + In-Memory `ScratchPipelineSynthesizer` — Complete):**
+    * Consolidated `LiveContainerEntry`, `kSeededWorkspaceFamilies`, `collectLiveContainers()`, `collectLiveClockKeys()`, `collectOwnedDiscreteElements()`, and `seedAllWorkspaceFamilies()` into `tests/shared/stochastic/StochasticWorkspaceSeeder.{hpp,cpp}`, removing duplicated copies across `SchemaParamSynthesizer.cpp`, `ScratchPipelineSynthesizer.cpp`, `MethodTableFuzzer.cpp`, and `RegistryCommandFuzzer.cpp`.
+    * Factored `ScratchPipelineSynthesizer.{hpp,cpp}` to expose `synthesizeTransformPipeline(...)` returning a validated in-memory `TransformPipeline` (accepting an optional `TransformEligibilityFn` predicate), with `synthesizeScratchPipeline(...)` reduced to a thin `savePipelineToFile` wrapper; `24 / 24` `ShadowOracle` tests (`22.49 s`) and `clang-tidy` (`0` warnings) green.
+  - [x] **`Step S4.0d` (`RegistryCommandFuzzer.cpp` Targeted Cleanup — Complete):**
+    * Dropped 7 concrete `DataObject` headers, replaced the 7-type `has_rows` `if/else` chain with `containerElementCount() > 0U` from `ContainerDigest`, and split `runRegistryCommandFuzzer()` into `buildGeneratorCatalog`, `recordSavedScratchArtifact`, and `runFuzzSeed` (`-108 LOC` net across `S4.0c–S4.0d` on `RegistryCommandFuzzer.cpp`); full `24 / 24` `ShadowOracle` suite and `clang-tidy` (`0` warnings) green.
+
+* **Step S4.1 — Lean Counterfactual Lineage Verifier (`Laws M1 & M2`) & Deterministic Fault-Injection Gate (`✅ Complete`):**
+  - [x] Implemented `tests/Entity/oracle_v2/MetamorphicLineageVerifier.{hpp,cpp}` directly atop `ContainerDigest::hashElementsBitExact()` (`8 B` `uint64_t` compares) and `extractElementClockTicksWindows()`, taking read-only `DataManager const &`, executing unbound `executePipeline()` replays, and applying strictly bounded perturbations (`perturbMaskBounded` keeps bounding boxes compact under ASan + OpenCV/LibTorch).
+  - [x] Verified fast deterministic fault-injection & integration tests (`tests/Entity/oracle_v2/MetamorphicLineageVerifier.test.cpp`, `3 / 3` passed in `1.90 s` under ASan, `clang-tidy` `0` warnings): (1) 1-bit shift in `BitmaskSurvivor1To1` fails Laws M1/M2 while clean passes with `0` new `EntityRegistry` slots; (2) 1-sample shrunk `WindowStencil` radius fails Laws M1/M2; (3) multi-step `MaskToLine -> ExtractLineSubsegment`, `GlobalMomentCoupling` (`PruneOverlappingIntervals`), and `ClockTicks` `ShiftDigitalEventSeries` all pass cleanly.
+
+* **Step S4.2 — Thin Registry-Driven `TransformsV2` Coverage & Bounded Fuzzer (`✅ Implemented — Unguarded Failing on Real Findings`):**
+  - [x] Implemented `tests/Entity/oracle_v2/TransformFuzzCatalog.{hpp,cpp}` (`90` + `93` LOC) auto-resolving every element (`getAllTransformNames()`) and container (`getAllContainerTransformNames()`) transform from `ElementRegistry` metadata and replaced `ScratchPipelineSynthesizer`'s hardcoded 3-name denylist (`-14` LOC).
+  - [x] Added `tests/Entity/oracle_v2/TransformFuzzCoverage.test.cpp` (`~485` LOC, `Tests #113–#115`): (1) `ElementRegistry` auto-discovery completeness gate (`Test #113` passes in `0.51 s`); (2) exhaustive single-transform Mode 1 / Mode 2 (`ManualInMemory` protection + Derived `InPlaceRevision`) / Laws M1 & M2 sweep (`Test #114`, `0.61 s` under ASan); (3) bounded 15-seed × 4-pipeline 1-to-4 step randomized pipeline fuzzer (`Test #115`, `0.64 s` under ASan) reusing `ScratchPipelineSynthesizer::synthesizeTransformPipeline`.
+  - [x] Left `Tests #114–#115` **strictly unguarded** (using `CHECK(meta.ok)` so every violation is reported without aborting on the first bug) and deferred all `src/` fixes to the dedicated bugfix/fuzz branch.
+
+#### 5. Production Bugs & Stencil Discrepancies Discovered by Phase S4 (Deferred to Bugfix/Fuzz Branch)
+
+Running `Tests #113–#115` unguarded (`1.84 s` total under ASan; `0` crashes, `0` Mode 1 / Mode 2 `IdentityContract` violations) immediately exposed the following real `src/` issues (plus one test-perturbation ordering nuance to check):
+
+1. **[CRITICAL — Silent Data Corruption] `AnalogTimeSeries::setData(values, times)` scrambles value-to-timestamp alignment on non-chronological inputs:**
+   * **Repro pipelines (`Test #115`):** `PointCoordinateReduction -> SumReduction -> ...`, `PointCoordinate -> SumReduction -> SumReduction`, `ExtractLineSubsegmentWithContext -> CalculateLineLengthWithContext -> SumReduction -> AnalogDifference`, `CalculateMaskAreaWithContext -> SumReduction -> AnalogDifference`, `CalculateLineAngleWithContext -> SumReduction -> AnalogIntervalThreshold`.
+   * **Root cause:** `OwningRaggedStorage::_insertEntry()` (`src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/storage/OwningRaggedStorage.hpp:391-403`) appends out-of-order timestamp blocks at the back (`_blocks_chronological = false`), so `RaggedTimeSeries::elements()` iterates in insertion-block order (e.g., `[t=7, t=2]`). Both `PointCoordinateReduction` (`src/TransformsV2/algorithms/PointCoordinateReduction/PointCoordinateReduction.cpp:94-125`) and `PipelineOutputBuilder<AnalogTimeSeries, float>::finalize()` (`src/TransformsV2/detail/PipelineOutputBuilder.hpp:128-137`) pass those unsorted `(values, times)` vectors to `AnalogTimeSeries::setData(analog_vector, time_vector)` (`src/DataObjects/AnalogTimeSeries/Analog_Time_Series.cpp:176-188`). `setData` stores `analog_vector` as-is while `SparseTimeIndexStorage` (`src/TimeFrame/TimeIndexStorage.cpp:206-210`) silently runs `std::sort(_time_indices.begin(), _time_indices.end())`, pairing frame `7`'s value with frame `2` and vice versa.
+   * **Candidate fix:** In `AnalogTimeSeries::setData(analog_vector, time_vector)`, add an $O(N)$ `std::is_sorted(time_vector.begin(), time_vector.end())` fast-path and co-sort `(time_vector, analog_vector)` when unsorted (fixing all callers in one place with zero header/ABI changes).
+
+2. **[CRITICAL — Unit/Scale Corruption] `shiftDigitalEventSeries()` writes `ClockTicks` directly into `TimeFrameIndex` storage:**
+   * **Repro pipelines (`Test #114` stdout + `Test #115`):** `ShiftDigitalEventSeries -> EventToInterval` (and `Index 70/90/180/270 out of range for time frame of size 40` warnings during `Test #114`/`#115`).
+   * **Root cause:** `shiftDigitalEventSeries()` (`src/TransformsV2/algorithms/Temporal/NormalizeTime.hpp:244-275`) iterates `input.view()` (which converts stored `TimeFrameIndex` values into physical `ClockTicks`, e.g., `frame 7 -> tick 70` on a 10-tick clock), adds `params.offset`, and then constructs `TimeFrameIndex(shifted_event.getValue())` (`TimeFrameIndex{70 + offset}`) on the original `TimeFrame` without converting `ClockTicks` back to `TimeFrameIndex` (scaling indices by the clock stride and pushing them past `getTotalFrameCount()`).
+
+3. **[Stencil Mismatch] Sample-index neighbor transforms vs. frame-unit `WindowStencil` on sparse/gapped containers:**
+   * **Repro pipelines (`Test #114` & `Test #115`):** `TensorCentralDifference` on gapped `ten_time` (`t = {2, 10, 20}`), `AnalogDifference` on gapped `ana_sparse` (`t = {1, 4, 9, 15, 22, 29}`), and `SumReduction -> AnalogDifference`.
+   * **Root cause:** `AnalogDifference` (`src/TransformsV2/algorithms/AnalogDifference/AnalogDifference.cpp`), `TensorCentralDifference` (`src/TransformsV2/algorithms/TensorCentralDifference/TensorCentralDifference.cpp:130-143`), and `TensorTemporalNeighbors` (`src/TransformsV2/algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.cpp`) read adjacent **array rows** (`src_r ± w`) regardless of `TimeFrameIndex` gaps, while `TransformCouplingCatalog.cpp:100-162` models them with `WindowStencil{.in_clock_ticks = false}` in **`TimeFrameIndex` frame units** (exact on dense unit-stride containers, under-approximated across gaps).
+
+4. **[Stencil Mismatch] `AnalogIntervalThreshold` (and `AnalogEventThreshold`) local `WindowStencil` vs. greedy lockout / run-merging cascades:**
+   * **Repro pipelines (`Test #114` & `Test #115`):** `AnalogIntervalThreshold`, `AnalogIntervalThreshold -> IntervalToEvent`, `AnalogIntervalThreshold -> IntervalToEvent -> NormalizeDigitalEventSeriesRelative -> ShiftDigitalEventSeries`.
+   * **Root cause:** `TransformCouplingCatalog.cpp:173-204` declares a local `WindowStencil(lockout_time, min_duration)` for downstream diagnostics, whereas greedy lockout / contiguous threshold-run merging can shift or merge intervals across arbitrarily long runs when non-ancestor samples cross threshold.
+
+5. **[Investigate on Fuzz Branch] `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative` Law M1 index shift (`Test #115`):**
+   * **Repro pipeline (`Test #115`):** `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative` failed Law M1 at `output idx=3` after perturbing 5 non-ancestor events.
+   * **Likely cause:** Check both (a) `TransformCouplingCatalog` stencil composition for signed `alignment_time` offsets and (b) `MetamorphicLineageVerifier`'s `DigitalEventSeries` perturbation in `cloneWithPerturbedElements`: shifting a non-ancestor event *across* an ancestor event's timestamp in sorted `DigitalEventSeries` order changes `y_j`'s flat array index while keeping `cf_digests.size() == n_dst`, tripping `digestPreserved`'s positional index check.
 
 ---
 

@@ -22,10 +22,13 @@ target_include_directories(ImageProcessing PUBLIC
     ${OpenCV_INCLUDE_DIRS}
 )
 
-# Link libraries
+# Link libraries (explicit OpenCV modules — avoid opencv_highgui / GTK3 in headless libs)
 target_link_libraries(ImageProcessing PUBLIC
     NEURALYZER_GEOMETRY
-    ${OpenCV_LIBS}
+    opencv_core
+    opencv_imgproc
+    opencv_imgcodecs
+    opencv_photo
 )
 
 set_target_compiler_warnings(ImageProcessing)

@@ -500,3 +500,45 @@ TEST_CASE("TransformsV2 - DataManagerPipelineExecutor auto-commits OpNodes acros
     CHECK(dm.resolveTimeElementToRootIds({sums_cid, 0U}, TimeFrameIndex(2), 0U) ==
           std::vector<EntityId>{survived_mask_2});
 }
+
+TEST_CASE("TransformsV2 Lineage - composeSequentialMappings composes chained BitmaskSurvivor1To1",
+          "[TransformsV2][Lineage][Mapping]") {
+    using namespace Neuralyzer::Entity::Lineage;
+    using Neuralyzer::Transforms::V2::composeSequentialMappings;
+
+    // Step 1 keeps source indices {0, 2, 4, 6, 7} out of 8 (5 survivors)
+    std::vector<std::size_t> const s1{0U, 2U, 4U, 6U, 7U};
+    auto const bm1 = BitmaskSurvivor1To1::fromSurvivorIndices(8U, s1);
+
+    // Step 2 keeps intermediate indices {1, 3, 4} out of 5 -> root indices {2, 6, 7}
+    std::vector<std::size_t> const s2{1U, 3U, 4U};
+    auto const bm2 = BitmaskSurvivor1To1::fromSurvivorIndices(5U, s2);
+
+    MappingDescriptor const composed = composeSequentialMappings(bm1, bm2);
+    auto const * cbm = std::get_if<BitmaskSurvivor1To1>(&composed);
+    REQUIRE(cbm != nullptr);
+    CHECK(cbm->sourceCount() == 8U);
+    CHECK(cbm->survivorCount() == 3U);
+    CHECK(cbm->mapDstToSrc(0U) == std::optional<std::size_t>{2U});
+    CHECK(cbm->mapDstToSrc(1U) == std::optional<std::size_t>{6U});
+    CHECK(cbm->mapDstToSrc(2U) == std::optional<std::size_t>{7U});
+    CHECK_FALSE(cbm->mapDstToSrc(3U).has_value());
+    CHECK(cbm->mapSrcToDst(2U) == std::optional<std::size_t>{0U});
+    CHECK(cbm->mapSrcToDst(6U) == std::optional<std::size_t>{1U});
+    CHECK(cbm->mapSrcToDst(7U) == std::optional<std::size_t>{2U});
+    CHECK_FALSE(cbm->mapSrcToDst(0U).has_value());
+    CHECK_FALSE(cbm->mapSrcToDst(4U).has_value());
+
+    // Empty second-stage survivor set still composes cleanly to an empty BitmaskSurvivor1To1
+    auto const bm2_empty = BitmaskSurvivor1To1::fromSurvivorIndices(5U, {});
+    MappingDescriptor const composed_empty = composeSequentialMappings(bm1, bm2_empty);
+    auto const * cbm_empty = std::get_if<BitmaskSurvivor1To1>(&composed_empty);
+    REQUIRE(cbm_empty != nullptr);
+    CHECK(cbm_empty->sourceCount() == 8U);
+    CHECK(cbm_empty->survivorCount() == 0U);
+
+    // Mismatched intermediate cardinality safely falls back to TimeGroupedMapping
+    auto const bm2_bad = BitmaskSurvivor1To1::fromSurvivorIndices(99U, {});
+    MappingDescriptor const fallback = composeSequentialMappings(bm1, bm2_bad);
+    CHECK(std::holds_alternative<TimeGroupedMapping>(fallback));
+}

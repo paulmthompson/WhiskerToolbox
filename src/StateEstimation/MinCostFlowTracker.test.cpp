@@ -5,6 +5,8 @@
 #include "Tracking/AnchorUtils.hpp"
 #include "Tracking/Tracklet.hpp"
 
+#include <cstdint>
+
 using namespace StateEstimation;
 
 namespace {
@@ -83,7 +85,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - sliceMetaNodesToSegment trims 
     // frames 10..20 with unique ids 1000..1010
     std::vector<MetaNode> meta_nodes;
     std::vector<std::pair<long long, EntityId>> fe;
-    for (long long f = 10; f <= 20; ++f) fe.push_back({f, EntityId(1000 + (f - 10))});
+    for (long long f = 10; f <= 20; ++f) fe.push_back({f, EntityId(static_cast<std::uint64_t>(1000 + (f - 10)))});
     meta_nodes.push_back(makeMetaNode(fe));
 
     // anchors at 12 and 18
@@ -170,7 +172,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - sliceMetaNodesToSegment with m
     // Long node L1 spanning before start and after end, but no anchors of interest
     {
         std::vector<std::pair<long long, EntityId>> fe;
-        for (long long f = 7; f <= 16; ++f) fe.push_back({f, static_cast<EntityId>(9000 + (f - 7))});
+        for (long long f = 7; f <= 16; ++f) fe.push_back({f, EntityId(static_cast<std::uint64_t>(9000 + (f - 7)))});
         meta_nodes.push_back(makeMetaNode(fe));
     }
 
@@ -184,7 +186,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - sliceMetaNodesToSegment with m
     // Another long node L2 spanning the segment and beyond, no anchors
     {
         std::vector<std::pair<long long, EntityId>> fe;
-        for (long long f = 9; f <= 18; ++f) fe.push_back({f, EntityId(9100 + (f - 9))});
+        for (long long f = 9; f <= 18; ++f) fe.push_back({f, EntityId(static_cast<std::uint64_t>(9100 + (f - 9)))});
         meta_nodes.push_back(makeMetaNode(fe));
     }
 
@@ -228,7 +230,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - anchors on a long spanning nod
     // Long node L1 spanning before start and after end, but without anchors
     {
         std::vector<std::pair<long long, EntityId>> fe;
-        for (long long f = 7; f <= 16; ++f) fe.push_back({f, EntityId(9000 + (f - 7))});
+        for (long long f = 7; f <= 16; ++f) fe.push_back({f, EntityId(static_cast<std::uint64_t>(9000 + (f - 7)))});
         meta_nodes.push_back(makeMetaNode(fe));
     }
 
@@ -242,7 +244,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - anchors on a long spanning nod
     // Long node L2 spanning the segment and beyond; this one contains both anchors
     {
         std::vector<std::pair<long long, EntityId>> fe;
-        for (long long f = 9; f <= 18; ++f) fe.push_back({f, EntityId(9100 + (f - 9))});
+        for (long long f = 9; f <= 18; ++f) fe.push_back({f, EntityId(static_cast<std::uint64_t>(9100 + (f - 9)))});
         meta_nodes.push_back(makeMetaNode(fe));
     }
 
@@ -306,7 +308,7 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - fallback across consecutive se
     // Start node for segment 1: many frames up to 99 with unique entity ids; ensures frame 99 is present
     {
         std::vector<std::pair<long long, EntityId>> fe;
-        for (long long f = 1; f <= 99; ++f) fe.push_back({f, EntityId(100 + f)});// eid = 100+f; frame 99 -> eid 199
+        for (long long f = 1; f <= 99; ++f) fe.push_back({f, EntityId(static_cast<std::uint64_t>(100 + f))});// eid = 100+f; frame 99 -> eid 199
         meta_nodes.push_back(makeMetaNode(fe));
     }
 
@@ -394,12 +396,12 @@ TEST_CASE("StateEstimation - MinCostFlowTracker - overlapping long tracklets wit
 
     {
         std::vector<std::pair<long long, EntityId>> fe;
-        for (long long f = 1; f <= 150; ++f) fe.push_back({f, EntityId(10000 + f)});
+        for (long long f = 1; f <= 150; ++f) fe.push_back({f, EntityId(static_cast<std::uint64_t>(10000 + f))});
         meta_nodes.push_back(makeMetaNode(fe));
     }
     {
         std::vector<std::pair<long long, EntityId>> fe;
-        for (long long f = 180; f <= 200; ++f) fe.push_back({f, EntityId(20000 + f)});
+        for (long long f = 180; f <= 200; ++f) fe.push_back({f, EntityId(static_cast<std::uint64_t>(20000 + f))});
         meta_nodes.push_back(makeMetaNode(fe));
     }
 

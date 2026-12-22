@@ -40,13 +40,13 @@
 #include <rfl/json.hpp>
 
 #include <QEvent>
+#include <QMetaObject>
 #include <QMouseEvent>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QOpenGLShader>
 #include <QPainter>
 #include <QPointer>
-#include <QTimer>
 #include <QToolTip>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -302,13 +302,20 @@ void OpenGLWidget::markLayoutDirty() {
     if (!_layout_flush_scheduled) {
         _layout_flush_scheduled = true;
         QPointer<OpenGLWidget> const self(this);
-        QTimer::singleShot(0, this, [self]() {
-            if (!self) {
-                return;
-            }
-            self->_layout_flush_scheduled = false;
-            self->computeAndApplyLayout();
-        });
+        // Use a queued meta-call rather than QTimer::singleShot(0): under
+        // QEventDispatcherGlib (X11/xcb), a 0ms timer is not guaranteed to
+        // fire on a single processEvents() turn when higher-priority or posted
+        // events are present, whereas a posted QMetaCallEvent is always drained.
+        QMetaObject::invokeMethod(
+                this,
+                [self]() {
+                    if (!self) {
+                        return;
+                    }
+                    self->_layout_flush_scheduled = false;
+                    self->computeAndApplyLayout();
+                },
+                Qt::QueuedConnection);
     }
 }
 

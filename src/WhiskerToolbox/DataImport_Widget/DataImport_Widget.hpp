@@ -27,7 +27,7 @@
  * This preserves user input (file paths, options) across type switches.
  * 
  * @see DataImportWidgetState for state management
- * @see DataImportTypeRegistry for type registration
+ * @see GenericDataImport_Widget for schema-driven format import panels
  * @see DataFocusAware for passive awareness pattern
  */
 
@@ -174,7 +174,7 @@ signals:
     void testFailed(QString const & error_message);
 
     /**
-     * @brief Emitted when switching to an empty page or a legacy widget without preview context.
+     * @brief Emitted when switching to an empty page without preview context.
      */
     void clearPreviewRequested();
 
@@ -205,7 +205,7 @@ private:
     std::function<void()> _on_export_load_config;
 
     /// Cached type-specific import widgets (created lazily)
-    std::map<QString, QWidget *> _type_widgets;
+    std::map<QString, GenericDataImport_Widget *> _type_widgets;
 
     /**
      * @brief Set up the data type combo box with registered types
@@ -224,9 +224,9 @@ private:
      * Creates the widget on first access, caches for subsequent access.
      * 
      * @param data_type Data type
-     * @return Widget for that type, or nullptr if type not registered
+     * @return Widget for that type, or nullptr if type has no registered loaders
      */
-    QWidget * _getOrCreateWidgetForType(QString const & data_type);
+    GenericDataImport_Widget * _getOrCreateWidgetForType(QString const & data_type);
 
     /**
      * @brief Update the UI header based on current type

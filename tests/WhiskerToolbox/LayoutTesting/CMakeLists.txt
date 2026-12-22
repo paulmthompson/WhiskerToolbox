@@ -34,7 +34,8 @@ target_include_directories(test_layout_sanity_checker PRIVATE
 )
 
 if(ENABLE_DETAILED_TEST_DISCOVERY)
-    catch_discover_tests(test_layout_sanity_checker PROPERTIES
+    catch_discover_tests(test_layout_sanity_checker)
+    set_catch_discovered_tests_properties(test_layout_sanity_checker PROPERTIES
         ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen"
     )
 else()
@@ -68,7 +69,8 @@ target_include_directories(test_colormap_controls_layout PRIVATE
 )
 
 if(ENABLE_DETAILED_TEST_DISCOVERY)
-    catch_discover_tests(test_colormap_controls_layout PROPERTIES
+    catch_discover_tests(test_colormap_controls_layout)
+    set_catch_discovered_tests_properties(test_colormap_controls_layout PROPERTIES
         ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen"
     )
 else()
@@ -106,7 +108,8 @@ target_include_directories(test_property_panel_layout PRIVATE
 )
 
 if(ENABLE_DETAILED_TEST_DISCOVERY)
-    catch_discover_tests(test_property_panel_layout PROPERTIES
+    catch_discover_tests(test_property_panel_layout)
+    set_catch_discovered_tests_properties(test_property_panel_layout PROPERTIES
         ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen"
     )
 else()
@@ -142,7 +145,8 @@ target_include_directories(test_heatmap_properties_layout PRIVATE
 )
 
 if(ENABLE_DETAILED_TEST_DISCOVERY)
-    catch_discover_tests(test_heatmap_properties_layout PROPERTIES
+    catch_discover_tests(test_heatmap_properties_layout)
+    set_catch_discovered_tests_properties(test_heatmap_properties_layout PROPERTIES
         ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen"
     )
 else()

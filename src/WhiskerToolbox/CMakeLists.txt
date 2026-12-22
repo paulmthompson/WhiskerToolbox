@@ -392,7 +392,7 @@ target_link_libraries(WhiskerToolbox PRIVATE CommandLog_Widget)
 target_link_libraries(WhiskerToolbox PRIVATE KeybindingEditor)
 target_link_libraries(WhiskerToolbox PRIVATE LayoutTesting)
 
-target_link_libraries(WhiskerToolbox PRIVATE opencv_core opencv_imgproc opencv_highgui opencv_photo)
+target_link_libraries(WhiskerToolbox PRIVATE opencv_core opencv_imgproc opencv_imgcodecs opencv_highgui opencv_photo opencv_videoio)
 
 target_link_libraries(WhiskerToolbox PRIVATE armadillo)
 target_link_libraries(WhiskerToolbox PRIVATE LAPACK::LAPACK)

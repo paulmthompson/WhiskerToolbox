@@ -169,7 +169,7 @@ target_link_libraries(Media_Widget PRIVATE GroupManagementWidget)
 target_link_libraries(Media_Widget PRIVATE GroupContextMenu)
 target_link_libraries(Media_Widget PRIVATE KeymapSystem)
 target_link_libraries(Media_Widget PRIVATE spdlog::spdlog)
-target_link_libraries(Media_Widget PRIVATE opencv_core opencv_imgproc opencv_highgui opencv_photo)
+target_link_libraries(Media_Widget PRIVATE opencv_core opencv_imgproc opencv_imgcodecs opencv_photo)
 
 target_link_libraries(Media_Widget PUBLIC CoreUtilities) # Color in header
 target_link_libraries(Media_Widget PUBLIC ImageProcessing) # Display options in header

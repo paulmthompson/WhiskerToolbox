@@ -49,15 +49,6 @@ constexpr std::array<DM_DataType, 5> kDiscreteFamilies = {
         DM_DataType::DigitalEvent,
         DM_DataType::DigitalInterval};
 
-constexpr std::array<DM_DataType, 7> kAllFamilies = {
-        DM_DataType::Points,
-        DM_DataType::Line,
-        DM_DataType::Mask,
-        DM_DataType::DigitalEvent,
-        DM_DataType::DigitalInterval,
-        DM_DataType::Analog,
-        DM_DataType::Tensor};
-
 template<typename Fn>
 void forEachFuzzedContainerType(Fn && fn) {
     fn.template operator()<PointData>();
@@ -133,12 +124,13 @@ MethodInvocationOutcome dispatchRandomTableEntry(
 }
 
 [[nodiscard]] std::size_t familySlotIndex(DM_DataType data_type) noexcept {
-    for (std::size_t i = 0U; i < kAllFamilies.size(); ++i) {
-        if (kAllFamilies[i] == data_type) {
+    auto const & all_families = TestStochastic::kSeededWorkspaceFamilies;
+    for (std::size_t i = 0U; i < all_families.size(); ++i) {
+        if (all_families[i] == data_type) {
             return i;
         }
     }
-    return kAllFamilies.size();
+    return all_families.size();
 }
 
 MethodInvocationOutcome executeRandomStepOnTargets(
@@ -234,19 +226,12 @@ MethodFuzzSession createSeededMethodFuzzSession(std::uint64_t seed) {
     std::mt19937_64 rng(seed ^ 0x9E37'79B9'7F4A'7C15ULL);
 
     MethodFuzzSession session;
-    seedSessionClocks(session);
-
     std::vector<TestStochastic::HostedDataSlot> unused_targets;
     unused_targets.reserve(18U);
-    for (DM_DataType const family: kAllFamilies) {
-        TestStochastic::seedWorkspaceFamily(
-                *session.dm,
-                family,
-                session.primary_clock,
-                rng,
-                session.next_payload_serial,
-                unused_targets);
-    }
+    auto clocks = TestStochastic::seedAllWorkspaceFamilies(
+            *session.dm, rng, session.next_payload_serial, unused_targets);
+    session.primary_clock = std::move(clocks.primary_clock);
+    session.secondary_clock = std::move(clocks.secondary_clock);
     finalizeSessionSnapshotAndGroups(session);
     return session;
 }
@@ -548,18 +533,19 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
             cow_pool.clear();
             time_tracker.reset();
 
+            auto const & all_families = TestStochastic::kSeededWorkspaceFamilies;
             DM_DataType const fam_a =
                     kDiscreteFamilies[static_cast<std::size_t>(seed % kDiscreteFamilies.size())];
             std::size_t fam_a_idx = 0U;
-            for (std::size_t fi = 0; fi < kAllFamilies.size(); ++fi) {
-                if (kAllFamilies[fi] == fam_a) {
+            for (std::size_t fi = 0; fi < all_families.size(); ++fi) {
+                if (all_families[fi] == fam_a) {
                     fam_a_idx = fi;
                     break;
                 }
             }
             std::size_t const offset =
-                    1U + TestStochastic::randomIndex(init_rng, kAllFamilies.size() - 1U);
-            DM_DataType const fam_b = kAllFamilies[(fam_a_idx + offset) % kAllFamilies.size()];
+                    1U + TestStochastic::randomIndex(init_rng, all_families.size() - 1U);
+            DM_DataType const fam_b = all_families[(fam_a_idx + offset) % all_families.size()];
             TestStochastic::seedWorkspaceFamily(
                     *session.dm,
                     fam_a,

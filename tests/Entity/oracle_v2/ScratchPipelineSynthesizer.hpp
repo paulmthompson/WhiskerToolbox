@@ -8,10 +8,16 @@
 #define NEURALYZER_TESTS_ENTITY_ORACLE_V2_SCRATCH_PIPELINE_SYNTHESIZER_HPP
 
 #include "DataTypeEnum/DM_DataType.hpp"
+#include "TransformsV2/core/TransformPipeline.hpp"
+#include "TransformsV2/io/PipelineLoader.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class DataManager;
@@ -21,6 +27,24 @@ class ScratchArtifactPool;
 }
 
 namespace Neuralyzer::Entity::OracleV2 {
+
+/// Optional predicate deciding whether a registered transform name is eligible for synthesis.
+using TransformEligibilityFn = std::function<bool(std::string_view)>;
+
+/**
+ * @brief In-memory validated `TransformsV2` pipeline synthesized directly via `ElementRegistry`,
+ *        `TypeChainResolver`, `SchemaParamSynthesizer`, and `loadStepFromDescriptor`.
+ */
+struct SynthesizedTransformPipeline {
+    /// Compiled in-memory pipeline ready for direct `executePipeline()` / `executePipelineWithProvenance()`.
+    Transforms::V2::TransformPipeline pipeline{};
+    /// Serializable pipeline descriptor matching `pipeline`.
+    Transforms::V2::Examples::PipelineDescriptor descriptor{};
+    /// Resolved output container `DM_DataType` produced when feeding `input_data_type`.
+    DM_DataType output_data_type{DM_DataType::Unknown};
+    /// Ordered transform names composing the synthesized step chain.
+    std::vector<std::string> step_names{};
+};
 
 /**
  * @brief Synthesized TransformsV2 pipeline artifact metadata written into a `ScratchArtifactPool`.
@@ -33,6 +57,19 @@ struct SynthesizedScratchPipeline {
     /// Ordered transform names composing the 1-to-3 step chain.
     std::vector<std::string> step_names{};
 };
+
+/**
+ * @brief Synthesize an in-memory validated 1-to-@p max_steps single-input `TransformPipeline`
+ *        compatible with @p input_data_type without writing any scratch files.
+ */
+[[nodiscard]] std::optional<SynthesizedTransformPipeline> synthesizeTransformPipeline(
+        DM_DataType input_data_type,
+        DataManager & dm,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_symbol_serial,
+        std::size_t max_steps = 3U,
+        bool prefer_mergeable_output = false,
+        TransformEligibilityFn const & eligibility_predicate = {});
 
 /**
  * @brief Synthesize a 1-to-3 step single-input deterministic `TransformsV2` pipeline JSON file

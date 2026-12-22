@@ -128,6 +128,7 @@ TEST_CASE("OpenGLWidget coalesces layout flushes and skips Y-layout on X-only pl
     auto const tf = std::make_shared<TimeFrame>(times);
     widget.setMasterTimeFrame(tf);
     QApplication::processEvents();
+    QCoreApplication::sendPostedEvents();
     REQUIRE_FALSE(widget.isLayoutDirty());
 
     QSignalSpy layout_spy(&widget, &OpenGLWidget::layoutUpdated);
@@ -149,6 +150,7 @@ TEST_CASE("OpenGLWidget coalesces layout flushes and skips Y-layout on X-only pl
     REQUIRE(layout_spy.count() == 0);
 
     QApplication::processEvents();
+    QCoreApplication::sendPostedEvents();
     REQUIRE_FALSE(widget.isLayoutDirty());
     REQUIRE(layout_spy.count() == 1);
     REQUIRE(widget.layoutResponse().layouts.size() == 3);
@@ -158,6 +160,7 @@ TEST_CASE("OpenGLWidget coalesces layout flushes and skips Y-layout on X-only pl
     widget.updateCanvas(TimeFrameIndex{5});
     REQUIRE_FALSE(widget.isLayoutDirty());
     QApplication::processEvents();
+    QCoreApplication::sendPostedEvents();
     REQUIRE(layout_spy.count() == 0);
 
     // Synchronous queries while dirty (before processEvents) must demand-flush safely

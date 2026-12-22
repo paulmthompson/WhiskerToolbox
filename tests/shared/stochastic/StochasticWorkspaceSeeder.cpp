@@ -5,6 +5,9 @@
 #include "stochastic/StochasticWorkspaceSeeder.hpp"
 
 #include "DataManager.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
@@ -13,6 +16,7 @@
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/StochasticDataBuilders.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 
@@ -186,6 +190,98 @@ std::string siblingIntervalContainerKey(
         candidate = (primary_key == "iv_dis_a") ? "iv_dis_b" : "iv_dis_a";
     }
     return candidate;
+}
+
+TwoClockHandles seedAllWorkspaceFamilies(
+        DataManager & dm,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_payload_serial,
+        std::vector<HostedDataSlot> & out_slots) {
+    auto clocks = seedTwoClockWorkspace(dm);
+    for (DM_DataType const family: kSeededWorkspaceFamilies) {
+        seedWorkspaceFamily(dm, family, clocks.primary_clock, rng, next_payload_serial, out_slots);
+    }
+    return clocks;
+}
+
+std::vector<LiveContainerEntry> collectLiveContainers(DataManager & dm) {
+    std::vector<LiveContainerEntry> out;
+    EntityRegistry const * reg = dm.getEntityRegistry();
+    if (reg == nullptr) {
+        return out;
+    }
+    auto const cids = dm.getAllContainerIds();
+    out.reserve(cids.size());
+    for (EntityId const cid: cids) {
+        std::string key = reg->containerName(cid);
+        if (key.empty()) {
+            continue;
+        }
+        out.push_back(LiveContainerEntry{
+                .container_id = cid,
+                .key = std::move(key),
+                .data_type = dm.getType(cid),
+                .clock_id = dm.getClockId(cid),
+                .time_key = dm.getTimeKey(cid).str()});
+    }
+    std::ranges::sort(out, [](LiveContainerEntry const & a, LiveContainerEntry const & b) {
+        return a.key < b.key;
+    });
+    return out;
+}
+
+std::vector<std::string> collectLiveClockKeys(DataManager & dm) {
+    std::vector<std::string> out;
+    for (TimeKey const & tk: dm.getTimeFrameKeys()) {
+        if (!tk.empty()) {
+            out.push_back(tk.str());
+        }
+    }
+    std::ranges::sort(out);
+    return out;
+}
+
+std::vector<EntityId> collectOwnedDiscreteElements(DataManager & dm, EntityId const container_id) {
+    std::vector<EntityId> out;
+    if (!container_id.isValid()) {
+        return out;
+    }
+    if (auto const pts = dm.getData<PointData>(container_id)) {
+        for (auto const elem: pts->elementsView()) {
+            if (elem.id().isValid()) {
+                out.push_back(elem.id());
+            }
+        }
+    } else if (auto const lines = dm.getData<LineData>(container_id)) {
+        for (auto const elem: lines->elementsView()) {
+            if (elem.id().isValid()) {
+                out.push_back(elem.id());
+            }
+        }
+    } else if (auto const masks = dm.getData<MaskData>(container_id)) {
+        for (auto const elem: masks->elementsView()) {
+            if (elem.id().isValid()) {
+                out.push_back(elem.id());
+            }
+        }
+    } else if (auto const ev = dm.getData<DigitalEventSeries>(container_id)) {
+        out.reserve(ev->size());
+        for (std::size_t i = 0U; i < ev->size(); ++i) {
+            EntityId const id = ev->getStoredEntityId(i);
+            if (id.isValid()) {
+                out.push_back(id);
+            }
+        }
+    } else if (auto const iv = dm.getData<DigitalIntervalSeries>(container_id)) {
+        out.reserve(iv->size());
+        for (std::size_t i = 0U; i < iv->size(); ++i) {
+            EntityId const id = iv->getStoredEntityId(i);
+            if (id.isValid()) {
+                out.push_back(id);
+            }
+        }
+    }
+    return out;
 }
 
 }// namespace Neuralyzer::TestStochastic

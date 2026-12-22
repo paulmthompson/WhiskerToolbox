@@ -298,32 +298,8 @@ V2StepResult DataManagerPipelineExecutor::executeStep(
                 pending.mapping_input_slot = up.mapping_input_slot;
 
                 // Compose flat-index mapping across the unbound temporary hop
-                auto const * a1 = std::get_if<AffineBijection1To1>(&up.execution.mapping);
-                auto const * a2 = std::get_if<AffineBijection1To1>(&pending.execution.mapping);
-                if (a1 != nullptr && a2 != nullptr && a1->element_count == a2->element_count) {
-                    pending.execution.mapping = AffineBijection1To1{
-                            .element_count = a2->element_count,
-                            .src_offset = a1->src_offset + a2->src_offset};
-                } else if (auto const * bm1 = std::get_if<BitmaskSurvivor1To1>(&up.execution.mapping);
-                           bm1 != nullptr && a2 != nullptr &&
-                           a2->src_offset == 0 && a2->element_count == bm1->survivorCount()) {
-                    pending.execution.mapping = *bm1;
-                } else if (a1 != nullptr && a1->src_offset == 0) {
-                    if (auto const * bm2 = std::get_if<BitmaskSurvivor1To1>(&pending.execution.mapping);
-                        bm2 != nullptr && bm2->sourceCount() == a1->element_count) {
-                        pending.execution.mapping = *bm2;
-                    } else if (std::holds_alternative<TimeGroupedMapping>(pending.execution.mapping)) {
-                        // Keep downstream TimeGroupedMapping directly
-                    } else {
-                        pending.execution.mapping = TimeGroupedMapping{
-                                .kind = TimeGroupKind::AllToOneByTime,
-                                .retained_src_frame_rle = {}};
-                    }
-                } else {
-                    pending.execution.mapping = TimeGroupedMapping{
-                            .kind = TimeGroupKind::AllToOneByTime,
-                            .retained_src_frame_rle = {}};
-                }
+                pending.execution.mapping = composeSequentialMappings(
+                        up.execution.mapping, pending.execution.mapping);
 
                 pending.execution.stencil = composeCouplingStencils(
                         up.execution.stencil, pending.execution.stencil);
