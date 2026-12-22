@@ -78,7 +78,8 @@ void register_core_commands() {
              .category = "navigation",
              .supports_undo = false,
              .supported_data_types = {},
-             .parameter_schema = {}},
+             .parameter_schema = {},
+             .is_mutating = false},
             annotateAdvanceFrameSchema);
 
     registerTypedCommand<SetEventAtTime, SetEventAtTimeParams>(
@@ -133,7 +134,8 @@ void register_core_commands() {
              .category = "persistence",
              .supports_undo = false,
              .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData"},
-             .parameter_schema = {}},
+             .parameter_schema = {},
+             .is_mutating = false},
             annotateSaveDataSchema);
 
     registerTypedCommand<LoadData, LoadDataParams>(

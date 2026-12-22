@@ -107,6 +107,8 @@ struct CommandFuzzSpec {
     std::string command_name;
     CommandContractSpec contract_spec{};
     TestStochastic::FuzzFieldBindingMap field_bindings{};
+    /// True for container- or data-destroying commands eligible for Swarm Testing suppression.
+    bool is_destructive = false;
 };
 
 /**

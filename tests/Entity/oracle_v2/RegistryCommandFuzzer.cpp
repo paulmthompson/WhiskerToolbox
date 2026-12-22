@@ -508,8 +508,12 @@ CommandFuzzReport runRegistryCommandFuzzer(
 
     std::vector<CommandFuzzSpec const *> enrolled_specs;
     enrolled_specs.reserve(enrolled.size());
+    std::vector<std::uint8_t> destructive_mask;
+    destructive_mask.reserve(enrolled.size());
     for (commands::CommandInfo const & info: enrolled) {
-        enrolled_specs.push_back(catalog.findCommand(info.name));
+        CommandFuzzSpec const * spec = catalog.findCommand(info.name);
+        enrolled_specs.push_back(spec);
+        destructive_mask.push_back(spec != nullptr && spec->is_destructive ? 1U : 0U);
     }
 
     std::size_t num_workers = config.max_threads;
@@ -533,6 +537,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
     struct WorkerResult {
         bool ok = true;
         std::size_t seeds_completed = 0;
+        std::size_t swarm_seeds_executed = 0;
         std::size_t total_exec_attempts = 0;
         std::size_t succeeded_exec_count = 0;
         std::size_t failed_atomic_exec_count = 0;
@@ -545,6 +550,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
         std::size_t failing_step = 0;
         std::string failure_report;
         std::vector<std::string> failing_seed_trace;
+        std::vector<std::string> failing_seed_swarm_commands;
     };
 
     std::vector<WorkerResult> worker_results(num_workers);
@@ -576,6 +582,22 @@ CommandFuzzReport runRegistryCommandFuzzer(
 
             std::uint64_t const seed = config.base_seed + static_cast<std::uint64_t>(s_idx);
             std::mt19937_64 rng(seed);
+            std::vector<std::size_t> const active_cmd_indices =
+                    TestStochastic::selectSwarmVerbIndices(
+                            enrolled.size(), destructive_mask, config.swarm_policy, rng);
+            bool const is_swarm_seed = active_cmd_indices.size() < enrolled.size();
+            if (is_swarm_seed) {
+                ++out.swarm_seeds_executed;
+            }
+            auto record_swarm_subset_on_failure = [&]() {
+                out.failing_seed_swarm_commands.clear();
+                if (is_swarm_seed) {
+                    out.failing_seed_swarm_commands.reserve(active_cmd_indices.size());
+                    for (std::size_t const idx: active_cmd_indices) {
+                        out.failing_seed_swarm_commands.push_back(enrolled[idx].name);
+                    }
+                }
+            };
             std::uint64_t symbol_serial = 1ULL;
             seed_trace.clear();
 
@@ -601,6 +623,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
                 out.failing_seed = seed;
                 out.failing_step = 0U;
                 out.failure_report = init_ledger_errs.front();
+                record_swarm_subset_on_failure();
                 return;
             }
 
@@ -645,6 +668,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
                                                     top.frame.cmd_name +
                                                     "': " + undo_res.error_message);
                     out.failing_seed_trace = seed_trace;
+                    record_swarm_subset_on_failure();
                     return false;
                 }
                 return true;
@@ -660,7 +684,8 @@ CommandFuzzReport runRegistryCommandFuzzer(
                     continue;
                 }
 
-                std::size_t const cmd_idx = randomIndex(rng, enrolled.size());
+                std::size_t const cmd_idx =
+                        active_cmd_indices[randomIndex(rng, active_cmd_indices.size())];
                 commands::CommandInfo const & info = enrolled[cmd_idx];
                 CommandFuzzSpec const & fuzz_spec = *enrolled_specs[cmd_idx];
 
@@ -718,6 +743,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
                             "Synthesizer produced invalid JSON for '" + info.name +
                             "': " + raw_params_json;
                     out.failing_seed_trace = seed_trace;
+                    record_swarm_subset_on_failure();
                     return;
                 }
 
@@ -750,6 +776,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
                             "' from raw JSON: " + raw_params_json + " (" +
                             seq_res.result.error_message + ")";
                     out.failing_seed_trace = seed_trace;
+                    record_swarm_subset_on_failure();
                     return;
                 }
 
@@ -794,6 +821,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
                         out.failure_report =
                                 "[EntityInvariantChecker] " + inv.violations.front();
                         out.failing_seed_trace = seed_trace;
+                        record_swarm_subset_on_failure();
                         return;
                     }
                 }
@@ -805,6 +833,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
                     out.failing_step = step;
                     out.failure_report = contract_guard.formatViolations();
                     out.failing_seed_trace = seed_trace;
+                    record_swarm_subset_on_failure();
                     return;
                 }
 
@@ -896,6 +925,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
                             "[EntityInvariantChecker post-undo drain] " +
                             final_inv.violations.front();
                     out.failing_seed_trace = seed_trace;
+                    record_swarm_subset_on_failure();
                     return;
                 }
             }
@@ -927,6 +957,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
 
     for (WorkerResult & wr: worker_results) {
         final_report.seeds_completed += wr.seeds_completed;
+        final_report.swarm_seeds_executed += wr.swarm_seeds_executed;
         final_report.total_exec_attempts += wr.total_exec_attempts;
         final_report.succeeded_exec_count += wr.succeeded_exec_count;
         final_report.failed_atomic_exec_count += wr.failed_atomic_exec_count;
@@ -949,6 +980,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
             final_report.failing_step = wr.failing_step;
             final_report.failure_report = std::move(wr.failure_report);
             final_report.failing_seed_trace = std::move(wr.failing_seed_trace);
+            final_report.failing_seed_swarm_commands = std::move(wr.failing_seed_swarm_commands);
         }
     }
 

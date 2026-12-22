@@ -6,6 +6,7 @@
 #define NEURALYZER_TESTS_ENTITY_ORACLE_V2_METHOD_TABLE_FUZZER_HPP
 
 #include "oracle_v2/DataObjectMethodTable.hpp"
+#include "stochastic/SwarmSubsetSampler.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +42,12 @@ struct MethodFuzzConfig {
     bool enable_multi_clock_time_entities{true};
     /// Run mid-trace clock PureMint + multi-clock TimeEntity conversion audits every N steps (and at end of seed).
     std::size_t multi_clock_audit_stride{26};
+    /// Per-seed Swarm Testing method-subset policy.
+    TestStochastic::SwarmPolicy swarm_policy{
+            .swarm_seed_fraction = 0.50,
+            .min_subset_size = 14,
+            .max_subset_size = 28,
+            .suppress_destructive_probability = 0.40};
 };
 
 /**
@@ -52,8 +59,11 @@ struct MethodFuzzRunReport {
     std::size_t failing_step{0};
     std::string failure_report{};
     std::vector<std::string> failing_seed_trace{};
+    /// Populated on failure with the active method subset for `failing_seed` (empty if full catalog).
+    std::vector<std::string> failing_seed_swarm_methods{};
 
     std::size_t seeds_completed{0};
+    std::size_t swarm_seeds_executed{0};
     std::size_t total_operations_executed{0};
     std::size_t live_invariant_audits_run{0};
     std::size_t cow_views_pinned{0};

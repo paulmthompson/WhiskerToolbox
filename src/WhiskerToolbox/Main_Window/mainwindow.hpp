@@ -26,6 +26,7 @@ class KeymapManager;
 
 namespace StateManagement {
 class StateManager;
+class WorkspaceCommandObserver;
 struct WorkspaceData;
 }// namespace StateManagement
 class EditorCreationController;
@@ -148,6 +149,7 @@ private:
     std::unique_ptr<GroupManager> _group_manager;
     std::unique_ptr<SplitButtonHandler> _split_button_handler;
     std::unique_ptr<commands::CommandRecorder> _command_recorder;
+    std::unique_ptr<StateManagement::WorkspaceCommandObserver> _workspace_command_observer;
     std::unique_ptr<commands::CommandDispatcher> _command_dispatcher;
 
     /// Configurable keyboard shortcut manager (installed as QApplication event filter)

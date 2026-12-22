@@ -316,6 +316,23 @@ TEST_CASE("CommandGuard restores previous state on destruction",
     // Guard destructor will run at end-of-scope
 }
 
+TEST_CASE("CommandGuard distinguishes mutating and read-only scopes across nesting",
+          "[commands][mutation-guard]") {
+    REQUIRE(commandMutationScope() == CommandMutationScope::OutsideCommand);
+    {
+        CommandGuard mutating_outer(true);
+        REQUIRE(commandMutationScope() == CommandMutationScope::InsideMutatingCommand);
+        REQUIRE(isInsideCommand());
+        {
+            CommandGuard readonly_inner(false);
+            REQUIRE(commandMutationScope() == CommandMutationScope::InsideReadOnlyCommand);
+            REQUIRE_FALSE(isInsideCommand());
+        }
+        REQUIRE(commandMutationScope() == CommandMutationScope::InsideMutatingCommand);
+    }
+    REQUIRE(commandMutationScope() == CommandMutationScope::OutsideCommand);
+}
+
 #endif// NDEBUG
 
 // =============================================================================

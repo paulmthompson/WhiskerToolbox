@@ -140,7 +140,8 @@ namespace {
                             .primary_key_field = "data_key",
                             .allow_primary_container_removal = true},
             .field_bindings = {
-                    {"data_key", FuzzFieldBinding{.role = FuzzFieldRole::ExistingDataKey}}}});
+                    {"data_key", FuzzFieldBinding{.role = FuzzFieldRole::ExistingDataKey}}},
+            .is_destructive = true});
 
     cat.registerCommand(CommandFuzzSpec{
             .command_name = "MoveByEntityIds",
@@ -187,7 +188,8 @@ namespace {
                      FuzzFieldBinding{
                              .role = FuzzFieldRole::EntityIdList,
                              .related_field = "data_key"}},
-                    {"group_id", FuzzFieldBinding{.role = FuzzFieldRole::EntityGroupId}}}});
+                    {"group_id", FuzzFieldBinding{.role = FuzzFieldRole::EntityGroupId}}},
+            .is_destructive = true});
 
     // ========================================================================
     // Frame-Range, Interval, Clock Upsample, & Navigation Commands
@@ -305,7 +307,8 @@ namespace {
                      FuzzFieldBinding{
                              .role = FuzzFieldRole::ExistingDataKey,
                              .allowed_data_types = {DM_DataType::Line}}},
-                    {"time", FuzzFieldBinding{.role = FuzzFieldRole::FrameIndex}}}});
+                    {"time", FuzzFieldBinding{.role = FuzzFieldRole::FrameIndex}}},
+            .is_destructive = true});
 
     cat.registerCommand(CommandFuzzSpec{
             .command_name = "ChangeImageSize",

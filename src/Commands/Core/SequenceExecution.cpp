@@ -13,6 +13,7 @@
 
 #include "DataManager/Commands/MutationGuard.hpp"
 
+#include <cassert>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <rfl/json.hpp>
@@ -194,11 +195,16 @@ SequenceResult executeSequence(
             ctx.observer->beforeExecute(dispatch_info, ctx);
         }
 
-        // Execute the command inside a CommandGuard scope
+        // Execute the command inside a CommandGuard scope matching its mutability declaration
         CommandResult cmd_result;
         {
-            [[maybe_unused]] CommandGuard const guard;
+            [[maybe_unused]] CommandGuard const guard(cmd->isMutating());
             cmd_result = cmd->execute(ctx);
+        }
+
+        if (cmd_result.success) {
+            assert(cmd->isMutating() || cmd_result.affected_keys.empty());
+            assert(cmd->isMutating() || !cmd->isUndoable());
         }
 
         if (ctx.observer != nullptr) {

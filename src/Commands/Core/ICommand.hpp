@@ -53,6 +53,17 @@ public:
     [[nodiscard]] virtual std::string toJson() const = 0;
 
     /**
+     * @brief Report whether this command mutates DataManager or session state.
+     *
+     * Defaults to true (fail-safe). Read-only commands (such as SaveData or
+     * AdvanceFrame) override this to return false; composite commands (such as
+     * ForEachKey) report whether any executed sub-command mutated state.
+     *
+     * @return True if this command mutates state; false if read-only.
+     */
+    [[nodiscard]] virtual bool isMutating() const { return true; }
+
+    /**
      * @brief Report whether this command supports undo.
      *
      * @return True if undo() is implemented; false by default.

@@ -19,6 +19,10 @@
 
 class DataManager;
 
+namespace commands {
+class ICommandObserver;
+}// namespace commands
+
 namespace Neuralyzer::DataManagerPipeline {
 
 /// @brief Latest supported JSON pipeline schema version.
@@ -64,17 +68,18 @@ struct ResolvedPipelineResult {
  * @brief Options controlling JSON pipeline execution.
  */
 struct JsonPipelineOptions {
-    bool m_run_load_and_transform_phase = true;          ///< Execute legacy load/transform processing.
-    bool m_run_command_phase = true;                     ///< Execute root-level command sequences.
-    bool m_stop_on_command_error = true;                 ///< Stop on the first failed root command.
-    bool m_run_save_phase = true;                        ///< Execute root-level saves after loading/transforms.
-    bool m_stop_on_save_error = true;                    ///< Stop on the first failed save command.
-    std::map<std::string, std::string> m_cli_vars;       ///< CLI --var key=value overrides.
-    std::optional<nlohmann::json> m_params_file_vars;    ///< Optional flat key->scalar JSON object from --params-file.
-    std::optional<std::string> m_output_dir;             ///< Optional output directory (overrides ${output_dir} and resolves relative saves[].path).
-    bool m_allow_env_fallback = true;                    ///< Fall back to OS environment variables at lowest precedence.
-    bool m_fail_on_missing_vars = true;                  ///< Fail in Resolve phase when non-scoped ${var} placeholders remain unresolved.
-    std::optional<std::string> m_emit_resolved_json_path;///< Optional destination path to emit resolved pipeline JSON with provenance.
+    bool m_run_load_and_transform_phase = true;               ///< Execute legacy load/transform processing.
+    bool m_run_command_phase = true;                          ///< Execute root-level command sequences.
+    bool m_stop_on_command_error = true;                      ///< Stop on the first failed root command.
+    bool m_run_save_phase = true;                             ///< Execute root-level saves after loading/transforms.
+    bool m_stop_on_save_error = true;                         ///< Stop on the first failed save command.
+    std::map<std::string, std::string> m_cli_vars;            ///< CLI --var key=value overrides.
+    std::optional<nlohmann::json> m_params_file_vars;         ///< Optional flat key->scalar JSON object from --params-file.
+    std::optional<std::string> m_output_dir;                  ///< Optional output directory (overrides ${output_dir} and resolves relative saves[].path).
+    bool m_allow_env_fallback = true;                         ///< Fall back to OS environment variables at lowest precedence.
+    bool m_fail_on_missing_vars = true;                       ///< Fail in Resolve phase when non-scoped ${var} placeholders remain unresolved.
+    std::optional<std::string> m_emit_resolved_json_path;     ///< Optional destination path to emit resolved pipeline JSON with provenance.
+    commands::ICommandObserver * m_command_observer = nullptr;///< Optional non-owning command lifecycle observer forwarded to command and save phases.
 };
 
 /**

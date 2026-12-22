@@ -78,6 +78,7 @@
 #include "StateManagement/SessionStore.hpp"
 #include "StateManagement/StartupTrace.hpp"
 #include "StateManagement/StateManager.hpp"
+#include "StateManagement/WorkspaceCommandObserver.hpp"
 #include "StateManagement/WorkspaceData.hpp"
 #include "StateManagement/WorkspaceManager.hpp"
 
@@ -138,11 +139,15 @@ MainWindow::MainWindow(QWidget * parent)
       _state_manager{std::make_unique<StateManagement::StateManager>(this)},
       _group_manager(nullptr),
       _command_recorder{std::make_unique<commands::CommandRecorder>()},
+      _workspace_command_observer{
+              std::make_unique<StateManagement::WorkspaceCommandObserver>(
+                      _state_manager->workspace())},
       _command_dispatcher{std::make_unique<commands::CommandDispatcher>(
               _data_manager, _editor_registry->timeController())}
 
 {
     _command_dispatcher->addObserver(_command_recorder.get());
+    _command_dispatcher->addObserver(_workspace_command_observer.get());
     ui->setupUi(this);
     StateManagement::logStartupPhase("MainWindow ctor begin");
     setAcceptDrops(true);
@@ -365,6 +370,7 @@ MainWindow::~MainWindow() {
         _keymap_manager->setCommandDispatcher(nullptr);
     }
     if (_command_dispatcher != nullptr) {
+        _command_dispatcher->removeObserver(_workspace_command_observer.get());
         _command_dispatcher->removeObserver(_command_recorder.get());
         _command_dispatcher->setTimeController(nullptr);
     }

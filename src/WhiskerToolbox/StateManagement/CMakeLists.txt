@@ -18,6 +18,8 @@ set(STATE_MANAGEMENT_SOURCES
     SessionData.hpp
     SessionStore.hpp
     SessionStore.cpp
+    WorkspaceCommandObserver.hpp
+    WorkspaceCommandObserver.cpp
     WorkspaceData.hpp
     WorkspaceManager.hpp
     WorkspaceManager.cpp
@@ -39,6 +41,7 @@ target_link_libraries(StateManagement
         Qt6::Core
         Qt6::Widgets
         reflectcpp::reflectcpp
+        Commands
     PRIVATE
         nlohmann_json::nlohmann_json
         spdlog::spdlog

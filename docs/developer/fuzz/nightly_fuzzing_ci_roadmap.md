@@ -2,6 +2,8 @@
 
 > **Status:** Proposed (`4` self-contained phases, zero `src/` production edits required).  
 > **Scope:** Unifies **`ShadowOracle` v2** (stateful multi-step `Entity` / `DataObject` / `ICommand` / `TransformsV2` algebraic fuzzing with **Swarm Testing** and environment-driven seed scaling) and **Google `FuzzTest`** (`24` SanitizerCoverage-guided parser, schema, IO, and `EditorState` binaries under `tests/fuzz/`) into a reproducible local-workstation and GitHub Actions nightly pipeline.  
+> **Status:** Implemented (`Phases N1–N4` complete; zero `src/` production edits required).  
+> **Scope:** Unifies **`ShadowOracle` v2** (stateful multi-step `Entity` / `DataObject` / `ICommand` / `TransformsV2` algebraic fuzzing with **Swarm Testing** and environment-driven seed scaling) and **Google `FuzzTest`** (`25` SanitizerCoverage-guided parser, schema, IO, and `EditorState` binaries / `135` `FUZZ_TEST`s under `tests/fuzz/`) into a reproducible local-workstation and GitHub Actions nightly pipeline.  
 > **Related Docs:** [Fuzz Testing Overview](fuzzing.qmd) · [Workspace & EditorState Fuzz Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md) · [`ShadowOracle` v2 Roadmap](../Entity/shadow_oracle_v2_roadmap.md) · [Entity Invariant Checker Reference](../DataManager/Entity/EntityInvariantChecker.qmd)
 
 ---
@@ -21,10 +23,14 @@ WhiskerToolbox already contains two complementary fuzzing engines, plus dormant 
 ### Target Execution Tiers
 
 | Tier (`--profile`) | Trigger | `ShadowOracle` Budget (`WT_FUZZ_*`) | Google `FuzzTest` Budget (`24` targets) | Total Wall Time (`8–16` cores) | Combinatorial Saturation |
+| Tier (`--profile`) | Trigger | `ShadowOracle` Budget (`WT_FUZZ_*`) | Google `FuzzTest` Budget (`25` targets / `135` `FUZZ_TEST`s) | Total Wall Time (`4`–`16` cores) | Combinatorial Saturation |
 | :--- | :--- | :--- | :--- | :---: | :--- |
 | **`smoke`** *(current CTest)* | Every local / PR build | `1,000` seeds $\times$ `32–52` steps (`fixed` `base_seed`, `50%` swarm) | Default unit/property smoke (`~1 s` / binary) | `~35 s` | ~100% 1-hop, ~90% common 2-hop |
 | **`burn`** *(workstation / pre-release)* | Manual CLI or `workflow_dispatch` | `50,000` seeds $\times$ `64` steps (`~3.2M` ops, `70%` swarm) | `--fuzz_for=30s` per binary (`~12 min` total) | `~20–25 min` | ~100% 2-hop ($\mathbb{E}[\text{hits}] > 150$), majority of 3-hop |
 | **`nightly`** *(scheduled CI / spare box)* | `cron` (`06:00 UTC`) or dedicated machine | `300,000` seeds $\times$ `80` steps (`~24M` ops, date-rotating `base_seed`, `75%` swarm) | `--fuzz_for=180s` per binary (`~72 min` total) with `-DENABLE_FUZZ_COVERAGE=ON` & cached `--corpus_database` | `~2–2.5 hrs` | Deep 3-to-4-hop state chains + coverage-guided numeric/parser corners |
+| **`smoke`** *(current CTest)* | Every local / PR build | `1,000` seeds $\times$ `32–52` steps (`fixed` `base_seed`, `50%` swarm) | Default unit/property smoke (`~1–3 s` / binary in parallel) | `~1 min` | ~100% 1-hop, ~90% common 2-hop |
+| **`burn`** *(workstation / pre-release)* | Manual CLI or `workflow_dispatch` | `50,000` seeds $\times$ `64` steps (`~3.2M` ops, `70%` swarm) | `--fuzz_for=90s --time_budget_type=total` per binary in parallel (`4` workers $\approx 10\text{ min}$) | `~15–25 min` | ~100% 2-hop ($\mathbb{E}[\text{hits}] > 150$), majority of 3-hop |
+| **`nightly`** *(scheduled CI / spare box)* | `cron` (`06:00 UTC`) or dedicated machine | `300,000` seeds $\times$ `80` steps (`~24M` ops, date-rotating `base_seed`, `75%` swarm) | `--fuzz_for=480s --time_budget_type=total` per binary in parallel (`4` workers $\approx 50\text{ min}$) with `-DENABLE_FUZZ_COVERAGE=ON` & persisted coverage corpus (`--max-corpus-mb 256`) | `~1.5–2 hrs` | Deep 3-to-4-hop state chains + coverage-guided numeric/parser corners |
 
 ---
 
@@ -383,3 +389,8 @@ jobs:
 1. **`Phase N1 + N2` (~150 LOC in `tests/`):** Immediate local payoff—lets you run a 15-minute `50,000`-seed swarm burn on any workstation right away (`WT_FUZZ_SEEDS=50000 WT_FUZZ_STEPS=64 WT_FUZZ_BASE_SEED=date ctest -R "^ShadowOracle"`).
 2. **`Phase N3` (`CMakePresets.json` + `tools/ci/run_nightly_fuzz.py`):** Unifies `ShadowOracle` and all `24` SanitizerCoverage `FuzzTest` targets behind one command (`--profile burn` / `--profile nightly`) with persistent corpus growth.
 3. **`Phase N4` (`.github/workflows/nightly_fuzz.yml`):** Automates daily `06:00 UTC` execution (and optional `self-hosted` spare-workstation execution) with zero impact on PR merge latency.
+### 3. Implementation Status & Verification Notes
+* **Phase N1 (`FuzzCampaignEnv`):** Implemented in `tests/shared/stochastic/FuzzCampaignEnv.{hpp,cpp}` and wired into `RegistryCommandFuzzer.test.cpp`, `DataObjectMethodTable.test.cpp`, and `CowViewIsolationVerifier.test.cpp` (with deterministic single-seed replay fix `seed % kDiscreteFamilies.size()` in `MethodTableFuzzer.cpp`).
+* **Phase N2 (`SwarmSubsetSampler`):** Implemented in `tests/shared/stochastic/SwarmSubsetSampler.{hpp,cpp}`, destructive command flags in `CommandFuzzCatalog.{hpp,cpp}`, and swarm verb selection in `RegistryCommandFuzzer.{hpp,cpp}` and `MethodTableFuzzer.{hpp,cpp}`.
+* **Phase N3 (`linux-clang-fuzz`, `fuzz_all`, `tools/ci/run_nightly_fuzz.py`):** Added `linux-clang-fuzz` (with `ENABLE_ORTOOLS=OFF`, `enableAddressSanitizer=ON`, `ENABLE_FUZZ_TESTING=ON`, `ENABLE_FUZZ_COVERAGE=ON`) in `CMakePresets.json`, `fuzz_all` meta-target in `tests/fuzz/CMakeLists.txt`, and parallel per-binary budgeted runner in `tools/ci/run_nightly_fuzz.py` (using `--time_budget_type=total`, `FUZZTEST_TESTSUITE_{IN,OUT}_DIR`, `FUZZTEST_REPRODUCERS_OUT_DIR`, `allow_user_poisoning=0`, and `--max-corpus-mb 256` pruning).
+* **Phase N4 (`.github/workflows/nightly_fuzz.yml`):** Added two-job scheduled (`06:00 UTC`) + `workflow_dispatch` workflow supporting `profile`, `base_seed`, and `runner_label` (`ubuntu-latest` or `self-hosted`), `VCPKG_BINARY_SOURCES` + vcpkg disk cleanup, `--target test_entity_state_machine` / `--target fuzz_all` targeted builds, and persistent corpus caching + crash artifact upload.

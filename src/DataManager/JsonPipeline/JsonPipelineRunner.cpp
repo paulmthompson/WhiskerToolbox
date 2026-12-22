@@ -105,9 +105,12 @@ namespace {
     return {&data_manager, [](DataManager *) {}};
 }
 
-[[nodiscard]] commands::CommandContext makeCommandContext(DataManager & data_manager) {
+[[nodiscard]] commands::CommandContext makeCommandContext(
+        DataManager & data_manager,
+        commands::ICommandObserver * const command_observer) {
     commands::CommandContext context;
     context.data_manager = makeNonOwningDataManagerPtr(data_manager);
+    context.observer = command_observer;
     return context;
 }
 
@@ -115,7 +118,8 @@ namespace {
         DataManager & data_manager,
         nlohmann::json const & config,
         std::string const & base_path,
-        bool const stop_on_error) {
+        bool const stop_on_error,
+        commands::ICommandObserver * const command_observer) {
     JsonPipelineResult result;
     result.m_success = true;
 
@@ -140,7 +144,7 @@ namespace {
 
     commands::register_core_commands();
     auto sequence_result = commands::executeSequence(
-            resolved_sequence, makeCommandContext(data_manager), stop_on_error);
+            resolved_sequence, makeCommandContext(data_manager, command_observer), stop_on_error);
     result.m_command_affected_keys = std::move(sequence_result.result.affected_keys);
     result.m_failed_command_index = sequence_result.failed_index;
 
@@ -158,7 +162,8 @@ namespace {
         DataManager & data_manager,
         nlohmann::json const & config,
         std::string const & save_base_path,
-        bool const stop_on_error) {
+        bool const stop_on_error,
+        commands::ICommandObserver * const command_observer) {
     JsonPipelineResult result;
     result.m_success = true;
 
@@ -171,7 +176,7 @@ namespace {
     }
 
     commands::register_core_commands();
-    auto context = makeCommandContext(data_manager);
+    auto context = makeCommandContext(data_manager, command_observer);
 
     for (std::size_t index = 0; index < config["saves"].size(); ++index) {
         auto const & save_descriptor = config["saves"][index];
@@ -291,7 +296,11 @@ namespace {
 
     if (options.m_run_command_phase) {
         auto command_result = executeCommands(
-                data_manager, resolved_config, base_path, options.m_stop_on_command_error);
+                data_manager,
+                resolved_config,
+                base_path,
+                options.m_stop_on_command_error,
+                options.m_command_observer);
         result.m_command_affected_keys = std::move(command_result.m_command_affected_keys);
         result.m_failed_command_index = command_result.m_failed_command_index;
         if (!command_result.m_success) {
@@ -307,7 +316,11 @@ namespace {
                         ? *options.m_output_dir
                         : base_path;
         auto save_result = executeSaves(
-                data_manager, resolved_config, effective_save_base, options.m_stop_on_save_error);
+                data_manager,
+                resolved_config,
+                effective_save_base,
+                options.m_stop_on_save_error,
+                options.m_command_observer);
         result.m_saved_paths = std::move(save_result.m_saved_paths);
         if (!save_result.m_success) {
             save_result.m_loaded_data = std::move(result.m_loaded_data);

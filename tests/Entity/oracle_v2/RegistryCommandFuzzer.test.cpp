@@ -41,7 +41,9 @@
 #include "TransformsV2/register_transformsv2_commands.hpp"
 #include "oracle_v2/CommandContractGuard.hpp"
 #include "oracle_v2/ScratchPipelineSynthesizer.hpp"
+#include "stochastic/FuzzCampaignEnv.hpp"
 #include "stochastic/ScratchArtifactPool.hpp"
+#include "stochastic/SwarmSubsetSampler.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <rfl/Generic.hpp>
@@ -248,67 +250,143 @@ TEST_CASE("ShadowOracle - 1000-seed randomized RegistryCommandFuzzer across all 
           "[entity][oracle_v2][command_fuzzer][fuzz]") {
     using Neuralyzer::Entity::OracleV2::CommandFuzzConfig;
     using Neuralyzer::Entity::OracleV2::runRegistryCommandFuzzer;
+    using Neuralyzer::TestStochastic::FuzzCampaignEnv;
 
     registerAllCommandLibraries();
 
     auto const pre_tmp_dirs = collectScratchTempDirs();
+    auto const env = FuzzCampaignEnv::fromEnvironment();
+
+    constexpr std::size_t kDefaultSeeds = 1000U;
+    constexpr std::size_t kDefaultSteps = 32U;
+    constexpr std::uint64_t kSuiteSalt = 0x5243'4655'5A5A'0001ULL;
 
     CommandFuzzConfig cfg;
-    cfg.num_seeds = 1000U;
-    cfg.steps_per_seed = 32U;
+    cfg.num_seeds = env.num_seeds.value_or(kDefaultSeeds);
+    cfg.steps_per_seed = env.steps_per_seed.value_or(kDefaultSteps);
+    cfg.base_seed = env.resolveBaseSeed(cfg.base_seed, kSuiteSalt);
     cfg.negative_fault_probability = 0.18;
     cfg.mid_stream_undo_probability = 0.25;
     cfg.live_invariant_stride = 8U;
     cfg.drain_undo_at_seed_end = true;
+    if (env.swarm_fraction.has_value()) {
+        cfg.swarm_policy.swarm_seed_fraction = *env.swarm_fraction;
+    }
+    if (env.max_threads.has_value()) {
+        cfg.max_threads = *env.max_threads;
+    }
+    env.logResolvedBanner(
+            "RegistryCommandFuzzer",
+            cfg.num_seeds,
+            cfg.steps_per_seed,
+            cfg.base_seed,
+            cfg.swarm_policy.swarm_seed_fraction,
+            cfg.max_threads);
 
     auto const report = runRegistryCommandFuzzer(cfg);
     if (!report.ok) {
+        std::string swarm_banner;
+        if (!report.failing_seed_swarm_commands.empty()) {
+            swarm_banner = "Active swarm (" +
+                           std::to_string(report.failing_seed_swarm_commands.size()) + "/" +
+                           std::to_string(report.enrolled_command_count) + " commands): [";
+            for (std::size_t i = 0U; i < report.failing_seed_swarm_commands.size(); ++i) {
+                if (i > 0U) {
+                    swarm_banner += ", ";
+                }
+                swarm_banner += report.failing_seed_swarm_commands[i];
+            }
+            swarm_banner += "]\n";
+        }
         std::string trace_dump;
         for (std::string const & line: report.failing_seed_trace) {
             trace_dump += "  " + line + "\n";
         }
         UNSCOPED_INFO(
                 "Failing seed=" << report.failing_seed << " step=" << report.failing_step << "\n"
-                                << report.failure_report << "\nTrace:\n"
+                                << swarm_banner << report.failure_report << "\nTrace:\n"
                                 << trace_dump);
     }
 
     REQUIRE(report.ok);
-    CHECK(report.seeds_completed == 1000U);
+    CHECK(report.seeds_completed == cfg.num_seeds);
     CHECK(report.enrolled_command_count >= 21U);
-    CHECK(report.succeeded_exec_count > 10000U);
-    CHECK(report.failed_atomic_exec_count > 1200U);
-    CHECK(report.undo_verifications_run > 2200U);
-    CHECK(report.live_invariant_audits_run >= 1000U);
+    CHECK(report.live_invariant_audits_run >= cfg.num_seeds);
 
-    // Zero /tmp scratch directory leaks after 1,000 seeds!
+    // Zero /tmp scratch directory leaks across all seeds!
     auto const post_tmp_dirs = collectScratchTempDirs();
     for (std::string const & dir_name: post_tmp_dirs) {
         INFO("Leaked /tmp scratch directory: " << dir_name);
         CHECK(pre_tmp_dirs.contains(dir_name));
     }
 
-    // Every single registered command (21/21) must have exercised valid contract execution
-    // and failure-atomic rejection (!result.success ==> Bucket 0)!
-    for (char const * cmd_name: kAllRegisteredCommandNames) {
-        INFO("Checking 1000-seed execution & failure-atomicity coverage for " << cmd_name);
-        CHECK(report.succeeded_by_command.contains(cmd_name));
-        CHECK(report.failed_atomic_by_command.contains(cmd_name));
-    }
+    if (!env.isExtendedOrSingleSeedRun(kDefaultSeeds, kDefaultSteps) &&
+        cfg.swarm_policy.swarm_seed_fraction < 1.0) {
+        CHECK(report.succeeded_exec_count > 10000U);
+        CHECK(report.failed_atomic_exec_count > 1200U);
+        CHECK(report.undo_verifications_run > 2200U);
+        if (cfg.swarm_policy.swarm_seed_fraction > 0.0) {
+            CHECK(report.swarm_seeds_executed > 0U);
+        }
 
-    // All 8 statically undoable commands PLUS dynamically undoable ForEachKey batches must exercise Law A1 undo()!
-    for (char const * undo_cmd: {
-                 "DeleteByEntityIds",
-                 "DeleteData",
-                 "ForEachKey",
-                 "LoadData",
-                 "MoveByEntityIds",
-                 "MoveByTimeRange",
-                 "RenameData",
-                 "RenameTimeFrame",
-                 "SetTimeFrame"}) {
-        INFO("Checking 1000-seed Law A1 undoCommand() coverage for " << undo_cmd);
-        CHECK(report.undone_by_command.contains(undo_cmd));
+        // Every single registered command (21/21) must have exercised valid contract execution
+        // and failure-atomic rejection (!result.success ==> Bucket 0)!
+        for (char const * cmd_name: kAllRegisteredCommandNames) {
+            INFO("Checking 1000-seed execution & failure-atomicity coverage for " << cmd_name);
+            CHECK(report.succeeded_by_command.contains(cmd_name));
+            CHECK(report.failed_atomic_by_command.contains(cmd_name));
+        }
+
+        // All 8 statically undoable commands PLUS dynamically undoable ForEachKey batches must exercise Law A1 undo()!
+        for (char const * undo_cmd: {
+                     "DeleteByEntityIds",
+                     "DeleteData",
+                     "ForEachKey",
+                     "LoadData",
+                     "MoveByEntityIds",
+                     "MoveByTimeRange",
+                     "RenameData",
+                     "RenameTimeFrame",
+                     "SetTimeFrame"}) {
+            INFO("Checking 1000-seed Law A1 undoCommand() coverage for " << undo_cmd);
+            CHECK(report.undone_by_command.contains(undo_cmd));
+        }
+    }
+}
+
+TEST_CASE("ShadowOracle - FuzzCampaignEnv and SwarmSubsetSampler determinism and destructive suppression",
+          "[entity][oracle_v2][swarm]") {
+    using Neuralyzer::TestStochastic::FuzzCampaignEnv;
+    using Neuralyzer::TestStochastic::selectSwarmVerbIndices;
+    using Neuralyzer::TestStochastic::SwarmPolicy;
+
+    CHECK(FuzzCampaignEnv::utcDateBaseSeed(1ULL) == FuzzCampaignEnv::utcDateBaseSeed(1ULL));
+    CHECK(FuzzCampaignEnv::utcDateBaseSeed(1ULL) != FuzzCampaignEnv::utcDateBaseSeed(2ULL));
+
+    std::vector<std::uint8_t> destructive(21U, 0U);
+    destructive[2] = 1U;
+    destructive[5] = 1U;
+    destructive[9] = 1U;
+
+    SwarmPolicy const uniform_policy{.swarm_seed_fraction = 0.0};
+    std::mt19937_64 rng_uniform(42ULL);// NOLINT(cert-msc51-cpp)
+    auto const full = selectSwarmVerbIndices(21U, destructive, uniform_policy, rng_uniform);
+    REQUIRE(full.size() == 21U);
+
+    SwarmPolicy const strict_swarm{
+            .swarm_seed_fraction = 1.0,
+            .min_subset_size = 5U,
+            .max_subset_size = 8U,
+            .suppress_destructive_probability = 1.0};
+    std::mt19937_64 rng_a(0xCAFEBABEULL);// NOLINT(cert-msc51-cpp)
+    std::mt19937_64 rng_b(0xCAFEBABEULL);// NOLINT(cert-msc51-cpp)
+    auto const subset_a = selectSwarmVerbIndices(21U, destructive, strict_swarm, rng_a);
+    auto const subset_b = selectSwarmVerbIndices(21U, destructive, strict_swarm, rng_b);
+    REQUIRE(subset_a == subset_b);
+    REQUIRE(subset_a.size() >= 5U);
+    REQUIRE(subset_a.size() <= 8U);
+    for (std::size_t const idx: subset_a) {
+        CHECK(destructive[idx] == 0U);
     }
 }
 

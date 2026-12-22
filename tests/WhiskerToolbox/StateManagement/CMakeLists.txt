@@ -51,6 +51,9 @@ add_executable(test_state_management
 target_link_libraries(test_state_management PRIVATE
     Catch2::Catch2WithMain
     WhiskerToolbox::StateManagement
+    DataManager
+    WhiskerToolbox::DigitalTimeSeries
+    WhiskerToolbox::TimeController
     Qt6::Core
     Qt6::Widgets
     Qt6::Test
