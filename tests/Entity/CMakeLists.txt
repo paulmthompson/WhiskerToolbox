@@ -84,6 +84,8 @@ add_executable(test_entity_state_machine
     oracle_v2/CommandContractGuard.cpp
     oracle_v2/RegistryCommandFuzzer.cpp
     oracle_v2/RegistryCommandFuzzer.test.cpp
+    oracle_v2/MetamorphicLineageVerifier.cpp
+    oracle_v2/MetamorphicLineageVerifier.test.cpp
 )
 
 target_link_libraries(test_entity_state_machine PRIVATE
