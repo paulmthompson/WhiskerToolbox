@@ -5,29 +5,237 @@ format: html
 
 ## Overview
 
-Fuzz testing is a way that we can test programs with random inputs. This is a technique that allows us to test many interesting edge cases very efficiently and really harden our program against failing.
+WhiskerToolbox uses two complementary fuzzing engines to catch both low-level parsing/memory bugs and high-level multi-step state-machine bugs:
 
-## Procedure
+1. **Google `FuzzTest` (`tests/fuzz/`, `25` binaries / `135` `FUZZ_TEST`s, Linux + Clang only):**
+   Coverage-guided byte- and structure-mutated fuzzing for file loaders/savers (CSV, Binary, Cap'n Proto, Parquet, OpenCV), JSON pipelines, `TransformsV2` parameters, `AutoParamWidget`, `TensorDesign`, and headless `EditorState` / ADS workspace docking.
+2. **`ShadowOracle` v2 (`tests/Entity/oracle_v2/`, Catch2 target `test_entity_state_machine`):**
+   Stateful multi-step algebraic fuzzing across `DataManager`, `EntityRegistry`, `EntityGroupManager`, `77` `DataObject` methods, `21` `ICommand`s (wrapping `TransformsV2` pipelines, `DataSynthesizer` generators, `IO`, and `ForEachKey`), Copy-on-Write views (`Law A3`), and LIFO `undo()` stacks (`Law A1`), amplified by deterministic **Swarm Testing** verb-subset selection.
 
-The procedure might look like this: Imagine we have an input file for some kind of processing. In fuzz testing, we could randomly generate text and feed it to our transformation function, and we could do this many, many times. We consider a success in this case to be if the program doesn't crash.
+Both engines are unified behind a single CLI runner ([`tools/ci/run_nightly_fuzz.py`](../../../tools/ci/run_nightly_fuzz.py)) usable identically on a local Linux workstation and in GitHub Actions ([`.github/workflows/nightly_fuzz.yml`](../../../.github/workflows/nightly_fuzz.yml)).
 
-In our circumstance with **Neuralyzer** we could imagine that for loading data, we could randomly generate lots and lots of data and see if those loading functions crash whenever we try to load it. Alternatively, we could randomly generate different specification files or configuration files to load that data and see if it crashes. If we forget a semicolon or something that causes a critical failure, does it crash, or does it fail gracefully and give some kind of useful message to the user?
+---
 
-## Structured Fuzzing and Corpora
+## Building for Fuzzing
 
-We also can try to add some structure to our fuzzing in what is referred to as a **corpus** for our fuzz test. In a corpus, we specify a range of parameter values, and we can vary some parameters within that range and see if the output changes. This can help us catch things that are more specific than just random crashes. By changing values to be within the ranges that we would expect and doing this many times over many different parameters, we may be able to catch things that we wouldn't see otherwise.
+### Option 1 — Quick Local Burn (Existing Clang + ASan Build)
 
-## Neuralyzer and Chaining Transformations
+If you already have a Clang + AddressSanitizer build configured (such as a `CMakeUserPresets.json` preset like `my-clang-release`), you can run fuzz campaigns immediately with zero rebuild. FuzzTest harnesses are already compiled with `-fsanitize-coverage=inline-8bit-counters -fsanitize-coverage=trace-cmp` via `add_fuzz_test_with_instantiations()`.
 
-We also might be able to test how we chain together different types of transformations. In **Neuralyzer**, we have the ability to chain together different types of data transformations. By chaining together data transformations in a random way, we might be able to ensure our processing pipelines are robust in this type of variability.
+### Option 2 — Full `SanitizerCoverage` Build (`linux-clang-fuzz` Preset)
 
-The goal of Neuralyzer is to be able to have as many of the specifications as we can in a format that can be read from JSON files. This is facilitated with a reflection library known as `Reflect CPP`. The more things that we have in JSON specifications, the easier it is for us to use a corpus to load those and test them with fuzzing.
+For deep coverage-guided mutation inside `src/` libraries (not just the fuzz harnesses), use the dedicated `linux-clang-fuzz` preset in `CMakePresets.json` (`enableAddressSanitizer=ON`, `ENABLE_FUZZ_TESTING=ON`, `ENABLE_FUZZ_COVERAGE=ON`, `ENABLE_ORTOOLS=OFF`, built in `out/build/Clang/Fuzz`):
 
-## Implementation
+```bash
+# Configure once (pass -DCMAKE_PREFIX_PATH / -DQt6_DIR if Qt6 is installed in a custom directory)
+cmake --preset linux-clang-fuzz \
+  -DCMAKE_PREFIX_PATH=/path/to/Qt/6.7.3/gcc_64 \
+  -DQt6_DIR=/path/to/Qt/6.7.3/gcc_64/lib/cmake/Qt6 > config_fuzz_log.txt 2>&1
 
-Fuzz testing in this library can be specified with the fuzz test library made by Google: <https://github.com/google/fuzztest>.
+# Build ONLY ShadowOracle + all 25 FuzzTest binaries (skips GUI app & unrelated unit tests)
+cmake --build --preset linux-clang-fuzz \
+  --target test_entity_state_machine fuzz_all > build_fuzz_log.txt 2>&1
+```
 
-Whenever we use the fuzz testing library for a translation unit, we should specify that library for that file with the name of the translation unit. We can specify a fuzzing file as `.fuzz.cpp` in our library, and then we can add it to the fuzz test driver. Again, these should be written in such a way that if expectations are not met, it will flag what the state was from the random state there, help us understand why this test may have failed, and repeat it with those more specific parameters.
+---
+
+## Running Fuzz Campaigns Locally
+
+[`tools/ci/run_nightly_fuzz.py`](../../../tools/ci/run_nightly_fuzz.py) orchestrates both engines, auto-discovers every CTest target labeled `fuzz`, persists per-test corpora, and writes structured JSON + Markdown reports with copy-pasteable reproducers.
+
+### Built-In Depth Profiles (`--profile`)
+
+| Profile | `ShadowOracle` Defaults | Google `FuzzTest` Defaults | Typical Wall Time (`4–8` cores) |
+| :--- | :--- | :--- | :---: |
+| `smoke` | `1,000` seeds × `32–52` steps (fixed `base_seed`, `50%` swarm) | Unit/property smoke across all `25` binaries (no continuous mutation) | `~1 min` |
+| `burn` | `50,000` seeds × `64` steps (UTC-date `base_seed`, `70%` swarm) | Plateau-stopped per-`FUZZ_TEST` (`warmup=15s`, `idle=45s`, `max=180s`, shared pool `900s`) | `~15–25 min` |
+| `nightly` | `300,000` seeds × `80` steps (UTC-date `base_seed`, `75%` swarm) | Plateau-stopped per-`FUZZ_TEST` (`warmup=15s`, `idle=60s`, `max=600s`, shared pool `3600s`) | `~1.5–2 hrs` |
+
+In `burn` and `nightly` modes, `run_nightly_fuzz.py` automatically enumerates individual `FUZZ_TEST`s via `--list_fuzz_tests`, interleaves them round-robin across binaries (offset by `utc_day_of_year % N` for daily fairness), streams live `Edges covered` updates, and sends graceful `SIGTERM` once a target's coverage plateaus—reallocating unused time from fast-saturating IO/struct round-trip fuzzers to deeper targets.
+
+### Common Local Recipes
+
+#### 1. Quick Smoke Check (~1 min)
+```bash
+python3 tools/ci/run_nightly_fuzz.py \
+  --preset my-clang-release \
+  --profile smoke \
+  --summary-md out/fuzz_smoke_summary.md
+```
+
+#### 2. Workstation Stress Burn (~15–20 min)
+```bash
+python3 tools/ci/run_nightly_fuzz.py \
+  --preset my-clang-release \
+  --profile burn \
+  --replay-all \
+  --minimize-threshold-files 500 \
+  --fuzz-jobs 8 \
+  --corpus-dir tests/fuzz/corpus \
+  --report-json out/fuzz_burn_report.json \
+  --summary-md out/fuzz_burn_summary.md
+```
+
+#### 3. Deep / Overnight Coverage Campaign (`linux-clang-fuzz`)
+```bash
+# Standard ~1.5–2 hr nightly campaign with full corpus minimization
+python3 tools/ci/run_nightly_fuzz.py \
+  --preset linux-clang-fuzz \
+  --profile nightly \
+  --replay-all \
+  --minimize-corpus \
+  --fuzz-jobs 8 \
+  --corpus-dir tests/fuzz/corpus \
+  --report-json out/fuzz_nightly_report.json \
+  --summary-md out/fuzz_nightly_summary.md
+
+# Custom 4-hour overnight stress campaign (500k ShadowOracle seeds + 4 hr FuzzTest pool)
+python3 tools/ci/run_nightly_fuzz.py \
+  --preset linux-clang-fuzz \
+  --profile nightly \
+  --seeds 500000 \
+  --steps 96 \
+  --swarm-fraction 0.75 \
+  --plateau-window-sec 120 \
+  --max-target-sec 1200 \
+  --total-fuzz-budget-sec 14400 \
+  --replay-all \
+  --minimize-corpus \
+  --fuzz-jobs 8 \
+  --corpus-dir tests/fuzz/corpus \
+  --report-json out/fuzz_overnight_report.json \
+  --summary-md out/fuzz_overnight_summary.md
+```
+
+#### 4. Targeted Stage or Subsystem Runs
+```bash
+# ShadowOracle stateful fuzzing only
+python3 tools/ci/run_nightly_fuzz.py \
+  --preset my-clang-release \
+  --stage shadow-oracle \
+  --profile nightly \
+  --summary-md out/shadow_summary.md
+
+# Deep combinatorial FuzzTest targets only (regex matches binary or binary::Suite.Test)
+python3 tools/ci/run_nightly_fuzz.py \
+  --preset linux-clang-fuzz \
+  --stage fuzztest \
+  --profile nightly \
+  --fuzz-filter "fuzz_transform_pipeline|fuzz_workspace_file|fuzz_real_widget_roundtrip|fuzz_json_pipeline_resolver|fuzz_v2_parameter_io" \
+  --plateau-window-sec 120 \
+  --max-target-sec 900 \
+  --total-fuzz-budget-sec 3600 \
+  --corpus-dir tests/fuzz/corpus \
+  --summary-md out/deep_fuzz_summary.md
+```
+
+#### 5. Fast Corpus Regression Replay & Minimization (No Mutation)
+```bash
+# Replay all persisted coverage + regression corpora across all 25 binaries (~1 min)
+python3 tools/ci/run_nightly_fuzz.py \
+  --preset my-clang-release \
+  --stage fuzztest \
+  --replay-only \
+  --corpus-dir tests/fuzz/corpus \
+  --summary-md out/replay_summary.md
+
+# Replay + collapse redundant coverage files via FUZZTEST_MINIMIZE_TESTSUITE_DIR
+python3 tools/ci/run_nightly_fuzz.py \
+  --preset my-clang-release \
+  --stage fuzztest \
+  --replay-only \
+  --minimize-corpus \
+  --corpus-dir tests/fuzz/corpus \
+  --summary-md out/replay_min_summary.md
+```
+
+> **Note:** `--keep-going` is enabled by default so a campaign surfaces *all* distinct failures across suites rather than stopping on the first failure (pass `--fail-fast` to abort immediately).
+
+---
+
+## Scaling & Replaying `ShadowOracle` Directly (`WT_FUZZ_*`)
+
+You can also drive the three randomized `ShadowOracle` v2 suites in `test_entity_state_machine` directly through `ctest` using environment variables parsed by `tests/shared/stochastic/FuzzCampaignEnv`:
+
+| Variable | Values | Effect |
+| :--- | :--- | :--- |
+| `WT_FUZZ_SEEDS` | Positive integer (e.g. `50000`) | Overrides seed count per suite (disables hardcoded `1,000`-seed smoke timers/floors) |
+| `WT_FUZZ_STEPS` | Positive integer (e.g. `64`) | Overrides step count per seed |
+| `WT_FUZZ_BASE_SEED` | Decimal, `0x`-hex `uint64`, or `"date"` | Sets starting seed (`"date"` derives a distinct SplitMix64 UTC `YYYYMMDD` seed per suite) |
+| `WT_FUZZ_SINGLE_SEED` | Decimal or `0x`-hex `uint64` | Forces `num_seeds=1`, `base_seed=value`, `max_threads=1` for `< 0.5 s` pinpoint replay |
+| `WT_FUZZ_SWARM_FRACTION` | Float in `[0.0, 1.0]` | Share of seeds running with a restricted Swarm Testing verb subset (`0.0` = pure uniform) |
+| `WT_FUZZ_THREADS` | Integer (`0` = auto) | Worker thread cap |
+
+Example instant single-seed replay (include `WT_FUZZ_STEPS` and `WT_FUZZ_SWARM_FRACTION` if the failure occurred under non-default settings—`run_nightly_fuzz.py` emits the exact command automatically):
+
+```bash
+WT_FUZZ_SINGLE_SEED=4979340062091529452 WT_FUZZ_STEPS=48 WT_FUZZ_SWARM_FRACTION=0.70 \
+  ctest --preset my-clang-release \
+  -R "ShadowOracle - 1000-seed randomized RegistryCommandFuzzer" \
+  --output-on-failure
+```
+
+---
+
+## Inspecting Results, Reproducing Crashes, & Triage
+
+### Reports & Corpus Layout
+
+- **Campaign summaries:** Inspect `out/fuzz_*_summary.md` (human-readable Markdown tables + exact 1-line reproducers) and `out/fuzz_*_report.json`.
+- **Per-test corpus layout** (matches FuzzTest's native `--corpus_database` hierarchy):
+  ```text
+  tests/fuzz/corpus/<binary_name>/<Suite.Test>/
+  ├── coverage/     # Evolving coverage-maximizing inputs (cached in CI; DO NOT commit to git)
+  ├── crashing/     # Reproducer files written on failure (uploaded as CI artifacts)
+  └── regression/   # Curated minimized regression inputs (safe to commit to git)
+  ```
+- **Replaying & minimizing a `FuzzTest` crash locally:**
+  ```bash
+  # Replay a crashing file
+  FUZZTEST_REPLAY=tests/fuzz/corpus/<binary>/<Suite.Test>/crashing/<file> \
+    QT_QPA_PLATFORM=offscreen \
+    ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0:allow_user_poisoning=0 \
+    ./out/build/Clang/Fuzz/tests/fuzz/.../<binary> --fuzz=<Suite.Test>
+
+  # Shrink a crashing file to its minimal failing input
+  FUZZTEST_MINIMIZE_REPRODUCER=tests/fuzz/corpus/<binary>/<Suite.Test>/crashing/<file> \
+    QT_QPA_PLATFORM=offscreen \
+    ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0:allow_user_poisoning=0 \
+    ./out/build/Clang/Fuzz/tests/fuzz/.../<binary> --fuzz=<Suite.Test>
+  ```
+- **ASan options note:** `allow_user_poisoning=0` is required on Linux builds linking vcpkg's non-ASan Abseil alongside SanitizerCoverage (also set by default via `tests/fuzz/fuzz_asan_defaults.cpp`).
+
+### Bug Ledger & Regression Promotion
+
+All fuzz-discovered bugs are tracked in [`tests/fuzz/bug_ledger.json`](../../../tests/fuzz/bug_ledger.json) and documented in [Fuzzing Bug Ledger & Triage Protocol](fuzz_bug_ledger.md). Because raw `ShadowOracle` PRNG seeds shift as commands and transforms evolve, promote every fixed bug to a seed-independent regression artifact:
+
+| Bug Shape | Preferred Regression Artifact |
+| :--- | :--- |
+| **API / precondition / logic bug** | Colocated Catch2 unit test in the lowest owning `.test.cpp` (runs across Linux/macOS/Windows and GCC/Clang/MSVC) |
+| **Malformed file / byte stream / numeric corner** (`FuzzTest`) | Minimized input committed to `tests/fuzz/corpus/<binary>/<Suite.Test>/regression/` (or `.WithSeeds(...)`) |
+| **Irreducible multi-command / cross-subsystem sequence** (`ShadowOracle`) | Subsystem integration test or serialized `CommandSequenceDescriptor` JSON replayed through `CommandContractGuard` |
+
+> **Git Hygiene:** Do not commit generated `tests/fuzz/corpus/**/coverage/` files, `crashing/` dumps, or `out/fuzz_*` reports. Only commit intentionally promoted `regression/` inputs and updates to `tests/fuzz/bug_ledger.json`.
+
+---
+
+## Scheduled Nightly CI (`.github/workflows/nightly_fuzz.yml`)
+
+The GitHub Actions workflow runs daily at `06:00 UTC` and supports manual `workflow_dispatch` with selectable `profile` (`smoke` / `burn` / `nightly`), `base_seed`, and `runner_label` (`ubuntu-latest` or `self-hosted`):
+
+- **Job 1 (`shadow-oracle-swarm`):** Builds only `test_entity_state_machine` (with `ENABLE_FUZZ_TESTING=OFF` and `ENABLE_FUZZ_COVERAGE=OFF` for maximum throughput) and runs Stage 1.
+- **Job 2 (`fuzztest-coverage-corpus`):** Restores `tests/fuzz/corpus` from `actions/cache`, builds only `fuzz_all` with `ENABLE_FUZZ_COVERAGE=ON`, runs `--replay-all` + plateau-stopped shared pool mutation + `--minimize-threshold-files 500` (plus full `--minimize-corpus` every Sunday), saves the corpus cache (`if: always()`), appends summaries to `$GITHUB_STEP_SUMMARY`, and uploads failure bundles (`tests/fuzz/corpus/**/crashing/**` + logs) for 30 days.
+
+---
+
+## Adding a New Fuzz Target
+
+Place new Google `FuzzTest` sources under `tests/fuzz/unit/` or `tests/fuzz/integration/` and register them in `CMakeLists.txt` using the two helpers from `tests/fuzz/CMakeLists.txt`:
+
+1. `add_fuzz_test_with_instantiations(<target>)` — links Abseil log instantiations, `fuzz_asan_defaults`, and SanitizerCoverage flags.
+2. `add_fuzz_test(<target> [PROPERTIES ENVIRONMENT "..."])` — registers the CTest entry with `LABELS "fuzz"` and attaches it to the `fuzz_all` meta-target so `tools/ci/run_nightly_fuzz.py` and `.github/workflows/nightly_fuzz.yml` pick it up automatically with zero configuration edits.
+
+---
 
 ## See Also
 
