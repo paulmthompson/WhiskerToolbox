@@ -53,12 +53,14 @@
  *   tombstone per-interval `EntityId`s (for `IntervalLayout::Disjoint` merges, the earliest-start
  *   interval's `EntityId` is retained while absorbed intervals are tombstoned) and advance
  *   `version()` on real storage changes.
- * - **Zero-allocation splice receipts:** Single-interval mutators (`addEvent`, `setEventAtTime`,
- *   `removeInterval`) return a stack-allocated `Neuralyzer::Entity::Lineage::SortedSpliceReceipt`
- *   computed directly during the sorted storage pass. Callers recording provenance in
+ * - **Zero-allocation splice & single-pass removal receipts:** Single-interval mutators
+ *   (`addEvent`, `setEventAtTime`, `removeInterval`) return a stack-allocated
+ *   `Neuralyzer::Entity::Lineage::SortedSpliceReceipt`, and batch deletion
+ *   (`deleteByEntityIdsWithReceipt`) returns a `Neuralyzer::Entity::Lineage::RemovalReceipt`,
+ *   both computed directly during the sorted storage pass. Callers recording provenance in
  *   `EntityRegistry` convert the receipt via `.toMappingDescriptor()` without snapshotting
- *   before/after container state, while unbound or local callers discard the receipt at zero
- *   heap cost.
+ *   before/after container state, while unbound or local callers discard stack receipts (or
+ *   no-op batch receipts) at zero heap cost.
  * 
  * @see DigitalIntervalStorage.hpp for storage implementation details
  * @see ClockTicksIntervalWithId for the element type returned by view()
@@ -66,7 +68,7 @@
  * @see TimeFrame for time base management
  * @see ContainerIdentity for intrinsic container identity and version tracking
  * @see EntityRegistry for session entity liveness and provenance storage
- * @see EntityMutationReceipts for the container mutation receipt contract (`SortedSpliceReceipt`)
+ * @see EntityMutationReceipts for the container mutation receipt contract (`SortedSpliceReceipt`, `RemovalReceipt`)
  * @note Owns sorted interval storage, Copy-on-Write views, per-interval `EntityId` slots, and
  *       structural splice receipts; semantic operation recipes, session provenance graphs, and
  *       cross-container orchestration reside in `EntityRegistry` and upper-tier callers.
@@ -428,6 +430,14 @@ public:
      */
     std::size_t deleteByEntityIds(std::unordered_set<EntityId> const & entity_ids,
                                   NotifyObservers notify = NotifyObservers::Yes);
+
+    /**
+     * @brief Delete intervals matching @p entity_ids in a single $O(N)$ pass and return a
+     *        @ref Neuralyzer::Entity::Lineage::RemovalReceipt (`0` heap allocations on no-op).
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::RemovalReceipt
+    deleteByEntityIdsWithReceipt(std::unordered_set<EntityId> const & entity_ids,
+                                 NotifyObservers notify = NotifyObservers::Yes);
 
     // NOTE: moveByEntityIds is intentionally NOT implemented for DigitalIntervalSeries.
     //
@@ -803,6 +813,10 @@ private:
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _addEventInternal(TimeFrameInterval new_interval);
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _setEventAtTimeInternal(TimeFrameIndex time, bool event);
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _removeEventAtTimeInternal(TimeFrameIndex time);
+    Neuralyzer::Entity::Lineage::RemovalReceipt _deleteByEntityIdsImpl(
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify,
+            bool build_receipt);
 
     /**
      * @brief Lazy range of clock-tick intervals for CONTAINED or OVERLAPPING queries.

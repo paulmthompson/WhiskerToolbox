@@ -312,19 +312,33 @@ std::size_t DigitalEventSeries::copyByEntityIds(
 std::size_t DigitalEventSeries::deleteByEntityIds(
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify) {
+    return _deleteByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/false).removed_count;
+}
+
+Neuralyzer::Entity::Lineage::RemovalReceipt DigitalEventSeries::deleteByEntityIdsWithReceipt(
+        std::unordered_set<EntityId> const & entity_ids,
+        NotifyObservers const notify) {
+    return _deleteByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/true);
+}
+
+Neuralyzer::Entity::Lineage::RemovalReceipt DigitalEventSeries::_deleteByEntityIdsImpl(
+        std::unordered_set<EntityId> const & entity_ids,
+        NotifyObservers const notify,
+        bool const build_receipt) {
     auto const * owning_const = _storage.tryGetOwning();
     if (!owning_const) {
         throw std::runtime_error("Cannot delete events from view or lazy storage");
     }
-    if (entity_ids.empty() || owning_const->empty()) {
+    std::size_t const n_before = owning_const->size();
+    if (entity_ids.empty() || n_before == 0U) {
         _assertCacheCoherent();
-        return 0;
+        return {};
     }
 
     // Collect matching sorted indices and EntityIds read-only so zero-match calls never trigger CoW detach
     std::vector<size_t> indices_to_delete;
     std::vector<EntityId> to_delete;
-    for (size_t i = 0; i < owning_const->size(); ++i) {
+    for (size_t i = 0; i < n_before; ++i) {
         EntityId const eid = owning_const->getEntityId(i);
         if (eid.isValid() && entity_ids.contains(eid)) {
             indices_to_delete.push_back(i);
@@ -334,12 +348,12 @@ std::size_t DigitalEventSeries::deleteByEntityIds(
 
     if (to_delete.empty()) {
         _assertCacheCoherent();
-        return 0;
+        return {};
     }
 
     // Detach once for the entire batch, then compact in a single O(n) pass
     auto * owning = _storage.tryGetMutableOwning();
-    owning->removeBySortedIndices(indices_to_delete);
+    std::size_t const removed = owning->removeBySortedIndices(indices_to_delete);
     if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
         reg->markDeletedBatch(to_delete, NotifyObservers::No);
     }
@@ -349,7 +363,15 @@ std::size_t DigitalEventSeries::deleteByEntityIds(
     if (notify == NotifyObservers::Yes) {
         notifyObservers();
     }
-    return to_delete.size();
+
+    Neuralyzer::Entity::Lineage::RemovalReceipt receipt;
+    receipt.removed_count = removed;
+    if (build_receipt) {
+        receipt.survivors =
+                Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedIndices(
+                        n_before, indices_to_delete);
+    }
+    return receipt;
 }
 
 std::optional<TimeFrameIndex> DigitalEventSeries::findTimeByEntityId(EntityId entity_id) const {

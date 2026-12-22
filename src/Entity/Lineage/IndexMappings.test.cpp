@@ -23,6 +23,7 @@ using Neuralyzer::Entity::Lineage::BitmaskSurvivorBuilder;
 using Neuralyzer::Entity::Lineage::ContiguousIndexRun;
 using Neuralyzer::Entity::Lineage::MappingDescriptor;
 using Neuralyzer::Entity::Lineage::PiecewiseRunMap;
+using Neuralyzer::Entity::Lineage::RemovalReceipt;
 using Neuralyzer::Entity::Lineage::RleFrameBoundary;
 using Neuralyzer::Entity::Lineage::SparseIndexOutlier;
 using Neuralyzer::Entity::Lineage::TimeGroupedMapping;
@@ -453,4 +454,51 @@ TEST_CASE("IndexMappings - SortedSpliceReceipt and composeFlatIndexMappings cove
     CHECK(scratch == std::vector<std::size_t>{2U, 3U});
     REQUIRE(tryMapSrcToDstIndices(composed, 4U, scratch));
     CHECK(scratch == std::vector<std::size_t>{4U});
+}
+
+TEST_CASE("IndexMappings - RemovalReceipt, fromErasedIndices, and fromErasedContiguousRange",
+          "[Entity][Lineage][IndexMappings]") {
+    RemovalReceipt const noop{};
+    CHECK_FALSE(static_cast<bool>(noop));
+    CHECK(noop.survivors.allocatedBytes() == 0U);
+
+    // Sparse erased indices across 64-bit word and 512-bit block boundaries
+    constexpr std::size_t kSourceCount = 600U;
+    std::vector<std::size_t> const erased{0U, 63U, 64U, 127U, 511U, 512U, 599U};
+    RemovalReceipt sparse_receipt{
+            .removed_count = erased.size(),
+            .survivors = BitmaskSurvivor1To1::fromErasedIndices(kSourceCount, erased)};
+    REQUIRE(static_cast<bool>(sparse_receipt));
+    CHECK(sparse_receipt.survivors.sourceCount() == kSourceCount);
+    CHECK(sparse_receipt.survivors.survivorCount() == kSourceCount - erased.size());
+
+    std::vector<std::uint8_t> expected_flags(kSourceCount, 1U);
+    for (std::size_t const idx: erased) {
+        expected_flags[idx] = 0U;
+    }
+    CHECK(sparse_receipt.survivors == BitmaskSurvivor1To1::fromByteFlags(expected_flags));
+
+    MappingDescriptor const moved_desc = std::move(sparse_receipt).toMappingDescriptor();
+    REQUIRE(std::holds_alternative<BitmaskSurvivor1To1>(moved_desc));
+    CHECK(std::get<BitmaskSurvivor1To1>(moved_desc).survivorCount() ==
+          kSourceCount - erased.size());
+
+    // Contiguous erased range crossing multiple 64-bit words and a 512-bit checkpoint
+    for (auto const [start, count]: std::vector<std::pair<std::size_t, std::size_t>>{
+                 {0U, 1U},
+                 {0U, 64U},
+                 {13U, 37U}, // intra-word
+                 {50U, 30U}, // crosses 1 word boundary
+                 {64U, 128U},// exact whole words
+                 {500U, 40U},// crosses 512-bit checkpoint
+                 {0U, kSourceCount}}) {
+        std::vector<std::uint8_t> range_flags(kSourceCount, 1U);
+        for (std::size_t i = start; i < std::min(kSourceCount, start + count); ++i) {
+            range_flags[i] = 0U;
+        }
+        BitmaskSurvivor1To1 const actual =
+                BitmaskSurvivor1To1::fromErasedContiguousRange(kSourceCount, start, count);
+        BitmaskSurvivor1To1 const expected = BitmaskSurvivor1To1::fromByteFlags(range_flags);
+        CHECK(actual == expected);
+    }
 }

@@ -209,7 +209,7 @@ manager.notifyGroupsChanged();  // Call after bulk updates
 
 Provenance tracking is integrated directly into `EntityRegistry` via three Tier-1 headers under `src/Entity/Lineage/` (replacing the retired v1 string-keyed `LineageTypes` / `LineageRegistry` / `LineageResolver` / `EntityResolver` / `LineageRecorder` stack):
 
-- **[IndexMappings (`Lineage/IndexMappings.qmd`)](Lineage/IndexMappings.qmd):** Compact bidirectional SoA flat-index shortcuts (`AffineBijection1To1`, 512-bit rank/select `BitmaskSurvivor1To1`, `PiecewiseRunMap`, and RLE `TimeGroupedMapping`), plus zero-`EntityId` container mutation receipts (`@defgroup EntityMutationReceipts`: `SortedSpliceReceipt`, `composeFlatIndexMappings`).
+- **[IndexMappings (`Lineage/IndexMappings.qmd`)](Lineage/IndexMappings.qmd):** Compact bidirectional SoA flat-index shortcuts (`AffineBijection1To1`, 512-bit rank/select `BitmaskSurvivor1To1`, `PiecewiseRunMap`, and RLE `TimeGroupedMapping`), plus zero-`EntityId` container mutation receipts (`@defgroup EntityMutationReceipts`: `SortedSpliceReceipt`, `RemovalReceipt`, `composeFlatIndexMappings`).
 - **[CouplingStencil (`Lineage/CouplingStencil.qmd`)](Lineage/CouplingStencil.qmd):** Declarative temporal neighborhood descriptors (`PointwiseCoupling`, `WindowStencil`, `IntervalWindowCoupling`, `GlobalMomentCoupling`) and adjoint-dual multi-clock `ClockTicksWindow` dilation (`dilateBackwardSupport`, `dilateForwardTaint`).
 - **[ProvenanceDag (`Lineage/ProvenanceDag.qmd`)](Lineage/ProvenanceDag.qmd):** Versioned bipartite `(VersionedEntityId) <-> (OpNode)` arena inside `EntityRegistry`, `EntityId`-keyed `FileOriginRecord` and `GeneratorRecipeRecord` root anchors (`RenameData`-safe and automatically cleared on Mode 3 `WholesaleReplacement`), 64-bit `merkle_hash` chaining, zero-growth detached preview terminal `OpNode` reuse, $O(M)$ multi-hop `resolveElementToRoots` / `resolveInfluenceWindow`, and `exportProvenanceMermaid()` / `exportProvenanceJson()`.
 
@@ -277,7 +277,7 @@ ctest --preset my-clang-release --output-on-failure -R "^(Entity|IndexMappings|C
 -   [IndexMappings](Lineage/IndexMappings.qmd) - Compact SoA flat-index mappings
 -   [CouplingStencil](Lineage/CouplingStencil.qmd) - Temporal neighborhood stencils & multi-clock `ClockTicksWindow` dilation
 -   [ProvenanceDag](Lineage/ProvenanceDag.qmd) - Bipartite `OpNode` arena, root anchors, & Merkle hashing
--   [Entity & Lineage v2 Roadmap](entity_lineage_v2_roadmap.md) - Active Phase 5 (`Steps 5.4b–5.4e`) & Phase 6 implementation plan
+-   [Entity & Lineage v2 Roadmap](entity_lineage_v2_roadmap.md) - Active Phase 5 (`Steps 5.4c–5.4e`) & Phase 6 implementation plan
 -   [`ShadowOracle` v2 Roadmap](shadow_oracle_v2_roadmap.md) - Active Phases S4–S5 metamorphic lineage & scaling testing plan
 -   [Entity & Lineage v2 Completed Diary](entity_lineage_v2_completed.md) - Historical audit, decision rationale, and verification receipts
 -   [Entity Invariant Checker](../DataManager/Entity/EntityInvariantChecker.qmd) - `validateEntityInvariants()` invariant audit

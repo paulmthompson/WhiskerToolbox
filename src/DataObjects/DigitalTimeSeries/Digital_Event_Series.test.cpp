@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
@@ -421,4 +422,39 @@ TEST_CASE("DigitalEventSeries - view() concept-compliant iteration", "[DataManag
         REQUIRE(collected_times[1] == collected_values[1]);
         REQUIRE(collected_times[2] == collected_values[2]);
     }
+}
+
+TEST_CASE("DigitalEventSeries - deleteByEntityIdsWithReceipt produces exact survivor bitmask and zero-alloc no-op",
+          "[DataManager][events][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+    DigitalEventSeries des({TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30), TimeFrameIndex(40)});
+    static_cast<void>(des.bindAndRebuildEntityIds("events", registry, clock_id));
+
+    EntityId const id0 = des.getStoredEntityId(0U);
+    EntityId const id1 = des.getStoredEntityId(1U);
+    EntityId const id2 = des.getStoredEntityId(2U);
+    EntityId const id3 = des.getStoredEntityId(3U);
+
+    // No-op returns empty receipt with zero heap capacity and leaves version unchanged
+    std::uint32_t const v_before = des.version();
+    auto const noop = des.deleteByEntityIdsWithReceipt({EntityId{999999U}}, NotifyObservers::No);
+    CHECK_FALSE(static_cast<bool>(noop));
+    CHECK(noop.removed_count == 0U);
+    CHECK(noop.survivors.allocatedBytes() == 0U);
+    CHECK(des.version() == v_before);
+
+    // Delete positions 1 and 3 -> survivors map dst 0 -> src 0 (id0) and dst 1 -> src 2 (id2)
+    auto const receipt = des.deleteByEntityIdsWithReceipt({id1, id3}, NotifyObservers::No);
+    REQUIRE(static_cast<bool>(receipt));
+    CHECK(receipt.removed_count == 2U);
+    CHECK(receipt.survivors.sourceCount() == 4U);
+    CHECK(receipt.survivors.survivorCount() == 2U);
+    CHECK(receipt.survivors.mapDstToSrc(0U) == 0U);
+    CHECK(receipt.survivors.mapDstToSrc(1U) == 2U);
+    CHECK(des.size() == 2U);
+    CHECK(des.getStoredEntityId(0U) == id0);
+    CHECK(des.getStoredEntityId(1U) == id2);
+    CHECK_FALSE(registry->isAlive(id1));
+    CHECK_FALSE(registry->isAlive(id3));
 }

@@ -330,3 +330,53 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - mergeOverwriteTo",
         REQUIRE_FALSE(merged.has_value());
     }
 }
+
+TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - clearByEntityIdsWithReceipt and clearAtTimeWithReceipt",
+                   "[ragged][entity][lineage][integration]",
+                   LineData, MaskData, PointData) {
+    using Traits = RaggedTestTraits<TestType>;
+    EntityTestFixture<TestType> const fx;
+
+    Traits::add(*fx.source, TimeFrameIndex(1), Traits::sample1());
+    Traits::add(*fx.source, TimeFrameIndex(2), Traits::sample2());
+    Traits::add(*fx.source, TimeFrameIndex(2), Traits::sample3());
+    Traits::add(*fx.source, TimeFrameIndex(3), Traits::sample1());
+
+    auto const initial_ids = get_all_entity_ids(*fx.source);
+    REQUIRE(initial_ids.size() == 4U);
+
+    // No-op clearByEntityIdsWithReceipt allocates zero survivor bytes
+    auto const noop_by_id =
+            fx.source->clearByEntityIdsWithReceipt({EntityId{999999U}}, NotifyObservers::No);
+    CHECK_FALSE(static_cast<bool>(noop_by_id));
+    CHECK(noop_by_id.survivors.allocatedBytes() == 0U);
+
+    // Clear flat index 2 (second entry at t=2) -> survivors map dst {0,1,2} -> src {0,1,3}
+    auto const by_id =
+            fx.source->clearByEntityIdsWithReceipt({initial_ids[2]}, NotifyObservers::No);
+    REQUIRE(static_cast<bool>(by_id));
+    CHECK(by_id.removed_count == 1U);
+    CHECK(by_id.survivors.sourceCount() == 4U);
+    CHECK(by_id.survivors.survivorCount() == 3U);
+    CHECK(by_id.survivors.mapDstToSrc(0U) == 0U);
+    CHECK(by_id.survivors.mapDstToSrc(1U) == 1U);
+    CHECK(by_id.survivors.mapDstToSrc(2U) == 3U);
+
+    // Empty-frame clearAtTimeWithReceipt is a zero-allocation no-op
+    auto const tf = fx.dm->getTime(TimeKey("test_time"));
+    auto const noop_at_time = fx.source->clearAtTimeWithReceipt(
+            TimeIndexAndFrame{TimeFrameIndex(0), tf.get()}, NotifyObservers::No);
+    CHECK_FALSE(static_cast<bool>(noop_at_time));
+    CHECK(noop_at_time.survivors.allocatedBytes() == 0U);
+
+    // Clear t=2 (currently flat index 1 out of 3) -> survivors map dst {0,1} -> src {0,2}
+    auto const at_time = fx.source->clearAtTimeWithReceipt(
+            TimeIndexAndFrame{TimeFrameIndex(2), tf.get()}, NotifyObservers::No);
+    REQUIRE(static_cast<bool>(at_time));
+    CHECK(at_time.removed_count == 1U);
+    CHECK(at_time.survivors.sourceCount() == 3U);
+    CHECK(at_time.survivors.survivorCount() == 2U);
+    CHECK(at_time.survivors.mapDstToSrc(0U) == 0U);
+    CHECK(at_time.survivors.mapDstToSrc(1U) == 2U);
+    CHECK(get_all_entity_ids(*fx.source) == std::vector<EntityId>{initial_ids[0], initial_ids[3]});
+}

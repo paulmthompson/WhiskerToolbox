@@ -447,59 +447,6 @@ Neuralyzer::Entity::Lineage::OpNodeId commitSingleContainerInPlaceOpNode(
             .steps = {std::move(recipe)}});
 }
 
-Neuralyzer::Entity::Lineage::OpNodeId commitSurvivorDeletionOpNode(
-        DataManager & dm,
-        VersionedEntityId before_vid,
-        std::span<EntityId const> before_ids,
-        std::string const & operation_name,
-        std::string const & params_json) {
-    using namespace Neuralyzer::Entity::Lineage;
-    EntityRegistry * reg = dm.getEntityRegistry();
-    if (reg == nullptr || !before_vid.isValid()) {
-        return 0U;
-    }
-    VersionedEntityId const after_vid = snapshotContainerVersion(dm, before_vid.id);
-    if (!after_vid.isValid() || after_vid.version <= before_vid.version) {
-        return 0U;
-    }
-    auto const after_var = dm.getDataVariant(before_vid.id);
-    if (!after_var.has_value()) {
-        return 0U;
-    }
-    std::vector<EntityId> const after_ids = snapshotOrderedDiscreteIds(*after_var);
-
-    std::unordered_map<EntityId, std::size_t> before_pos;
-    before_pos.reserve(before_ids.size());
-    for (std::size_t s = 0U; s < before_ids.size(); ++s) {
-        if (before_ids[s].isValid()) {
-            before_pos.emplace(before_ids[s], s);
-        }
-    }
-
-    std::vector<std::size_t> survivors;
-    survivors.reserve(after_ids.size());
-    for (EntityId const eid: after_ids) {
-        if (auto const it = before_pos.find(eid); it != before_pos.end()) {
-            survivors.push_back(it->second);
-        }
-    }
-
-    return reg->commitOpNode(OpNode{
-            .inputs = {OpInputEdge{
-                    .source = before_vid,
-                    .kind = OpInputKind::DataContainer,
-                    .input_slot_idx = 0U}},
-            .outputs = {OpOutputEdge{
-                    .target = after_vid,
-                    .mapping = BitmaskSurvivor1To1::fromSurvivorIndices(
-                            before_ids.size(), survivors),
-                    .stencil = PointwiseCoupling{},
-                    .mapping_input_slot = 0U}},
-            .steps = {StepRecipe{
-                    .operation_name = operation_name,
-                    .params_json = params_json}}});
-}
-
 Neuralyzer::Entity::Lineage::OpNodeId commitElementRestorationOpNode(
         DataManager & dm,
         VersionedEntityId before_vid,

@@ -1,7 +1,28 @@
 /**
  * @file RaggedTimeSeries.hpp
- * @brief SoA ragged time series template base for PointData, LineData, and MaskData
- *        with EntityRegistry liveness, ownership rebinding, and same-frame ordinal compaction.
+ * @brief Structure-of-Arrays ragged time series template base for PointData, LineData, and MaskData.
+ *
+ * Models variable-multiplicity per-frame spatial observations (`Point2D<float>`, `Line2D`, `Mask2D`)
+ * across Owning, Copy-on-Write View, and Lazy range storage backends, associating each discrete
+ * element with a session `EntityId` and an internal `TimeFrameIndex` on an attached `TimeFrame`.
+ *
+ * ## Entity Identity & Mutation Receipts
+ * - **Container & element identity:** An embedded `ContainerIdentity` tracks `containerId()` and
+ *   1-based `version()`. Unbound, copied, and Copy-on-Write view instances incur zero
+ *   `EntityRegistry` locks; when bound to an `EntityRegistry`, mutators mint, rebind, or tombstone
+ *   per-element `EntityId`s and advance `version()` on real storage changes.
+ * - **Single-pass mutation receipts:** Element-removal methods (`clearByEntityIdsWithReceipt`,
+ *   `clearAtTimeWithReceipt`) return a `Neuralyzer::Entity::Lineage::RemovalReceipt` computed
+ *   directly during compaction (`0` heap allocations on no-op), allowing provenance-recording
+ *   callers to construct `MappingDescriptor` edges without snapshotting before/after container state.
+ *
+ * @see OwningRaggedStorage.hpp for contiguous SoA storage layout
+ * @see ContainerIdentity for intrinsic container identity and version tracking
+ * @see EntityRegistry for session entity liveness and provenance storage
+ * @see EntityMutationReceipts for the container mutation receipt contract (`RemovalReceipt`)
+ * @note Owns ragged SoA/View/Lazy storage, `ImageSize` metadata, per-element `EntityId` slots, and
+ *       structural mutation receipts; semantic operation recipes, session provenance graphs, and
+ *       cross-container orchestration reside in `EntityRegistry` and upper-tier callers.
  */
 
 #ifndef RAGGED_TIME_SERIES_HPP
@@ -18,6 +39,7 @@
 #include "Entity/ContainerIdentity.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"    // TimeFrame and TimeFrameIndex
 #include "TimeFrame/interval_data.hpp"//
@@ -53,7 +75,8 @@ class RaggedTimeSeriesView;
  * - Structure-of-Arrays (SoA) time series storage (`_times`, `_data`, `_entity_ids`)
  * - Image size metadata
  * - TimeFrame association
- * - Identity context (data key and EntityRegistry) for automatic EntityId management
+ * - Intrinsic `ContainerIdentity` (`containerId()`, `version()`) and automatic `EntityId` lifecycle
+ * - Single-pass structural mutation receipts (`RemovalReceipt`)
  *
  * Derived classes (LineData, MaskData, PointData) specialize the template parameter
  * TData and provide domain-specific operations.
@@ -1391,38 +1414,20 @@ public:
      * @return Number of entries actually removed
      */
     size_t clearByEntityIds(std::unordered_set<EntityId> const & entity_ids, NotifyObservers notify) {
-        if (!isStorageContiguous()) {
-            throw std::runtime_error("Cannot clear entries from view or lazy storage");
-        }
-        if (entity_ids.empty()) {
-            return 0;
-        }
-        LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
-        std::vector<EntityId> removed_ids;
-        if (reg) {
-            removed_ids.reserve(std::min(entity_ids.size(), _storage.size()));
-            for (EntityId const eid: entity_ids) {
-                if (eid != EntityId(0) && _storage.findByEntityId(eid).has_value()) {
-                    removed_ids.push_back(eid);
-                }
-            }
-            if (removed_ids.empty()) {
-                return 0;
-            }
-        }
-        _invalidateStorageCache();
-        size_t const removed = _storage.removeByEntityIds(entity_ids);
-        _updateStorageCache();
-        if (removed > 0) {
-            _identity.bumpVersion();
-            if (reg) {
-                reg->markDeletedBatch(removed_ids, NotifyObservers::No);
-            }
-            if (notify == NotifyObservers::Yes) {
-                notifyObservers();
-            }
-        }
-        return removed;
+        return _clearByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/false).removed_count;
+    }
+
+    /**
+     * @brief Remove all entries matching @p entity_ids in a single $O(N)$ compaction pass and
+     *        return a @ref Neuralyzer::Entity::Lineage::RemovalReceipt (`0` heap allocations on no-op).
+     *
+     * @throws std::runtime_error if storage is View or Lazy
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::RemovalReceipt
+    clearByEntityIdsWithReceipt(
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify) {
+        return _clearByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/true);
     }
 
     /**
@@ -1463,6 +1468,20 @@ public:
                                                                  time_index_and_frame.time_frame,
                                                                  _time_frame.get());
         return _clearAtTime(converted_time, notify);
+    }
+
+    /**
+     * @brief Clear all entries at @p time_index_and_frame and return a
+     *        @ref Neuralyzer::Entity::Lineage::RemovalReceipt (`0` heap allocations when the frame is empty).
+     *
+     * @throws std::runtime_error if storage is View or Lazy
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::RemovalReceipt
+    clearAtTimeWithReceipt(TimeIndexAndFrame const & time_index_and_frame, NotifyObservers notify) {
+        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
+                                                                 time_index_and_frame.time_frame,
+                                                                 _time_frame.get());
+        return _clearAtTimeImpl(converted_time, notify, /*build_receipt=*/true);
     }
 
     // ========== Add Data Methods ==========
@@ -2149,39 +2168,115 @@ protected:
      * @return true if data was found and cleared, false otherwise
      */
     bool _clearAtTime(TimeFrameIndex time, NotifyObservers notify) {
-        if (!isStorageContiguous()) {
+        return static_cast<bool>(_clearAtTimeImpl(time, notify, /*build_receipt=*/false));
+    }
+
+    Neuralyzer::Entity::Lineage::RemovalReceipt _clearByEntityIdsImpl(
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify,
+            bool build_receipt) {
+        auto const * owning_const = _storage.tryGetOwning();
+        if (!owning_const) {
             throw std::runtime_error("Cannot clear entries from view or lazy storage");
         }
-        LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
+        std::size_t const n_before = owning_const->size();
+        if (entity_ids.empty() || n_before == 0U) {
+            return {};
+        }
+
+        std::span<EntityId const> const id_span = owning_const->entityIdsSpan();
+        std::vector<std::size_t> erased_indices;
         std::vector<EntityId> removed_ids;
-        if (reg) {
-            auto const [start, end] = _storage.getTimeRange(time);
-            if (start == end) {
-                return false;
-            }
-            removed_ids.reserve(end - start);
-            for (size_t idx = start; idx < end; ++idx) {
-                EntityId const eid = _storage.getEntityId(idx);
-                if (eid != EntityId(0)) {
+        for (std::size_t i = 0U; i < n_before; ++i) {
+            EntityId const eid = id_span[i];
+            if (entity_ids.contains(eid)) {
+                erased_indices.push_back(i);
+                if (eid.isValid()) {
                     removed_ids.push_back(eid);
                 }
             }
         }
+        if (erased_indices.empty()) {
+            return {};
+        }
+
         _invalidateStorageCache();
-        size_t const removed = _storage.removeAtTime(time);
+        auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>();
+        assert(owning != nullptr);
+        std::size_t const removed = owning->removeBySortedIndices(erased_indices);
         _updateStorageCache();
-        if (removed == 0) {
-            return false;
+
+        if (removed == 0U) {
+            return {};
+        }
+        _identity.bumpVersion();
+        if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
+            reg && !removed_ids.empty()) {
+            reg->markDeletedBatch(removed_ids, NotifyObservers::No);
+        }
+        if (notify == NotifyObservers::Yes) {
+            notifyObservers();
+        }
+
+        Neuralyzer::Entity::Lineage::RemovalReceipt receipt;
+        receipt.removed_count = removed;
+        if (build_receipt) {
+            receipt.survivors =
+                    Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedIndices(
+                            n_before, erased_indices);
+        }
+        return receipt;
+    }
+
+    Neuralyzer::Entity::Lineage::RemovalReceipt _clearAtTimeImpl(
+            TimeFrameIndex time,
+            NotifyObservers notify,
+            bool build_receipt) {
+        auto const * owning_const = _storage.tryGetOwning();
+        if (!owning_const) {
+            throw std::runtime_error("Cannot clear entries from view or lazy storage");
+        }
+        std::size_t const n_before = owning_const->size();
+        auto const [start, end] = owning_const->getTimeRange(time);
+        if (start >= end) {
+            return {};
+        }
+
+        LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
+        std::vector<EntityId> removed_ids;
+        if (reg) {
+            std::span<EntityId const> const slice =
+                    owning_const->entityIdsSpan().subspan(start, end - start);
+            removed_ids.reserve(slice.size());
+            for (EntityId const eid: slice) {
+                if (eid.isValid()) {
+                    removed_ids.push_back(eid);
+                }
+            }
+        }
+
+        _invalidateStorageCache();
+        std::size_t const removed = _storage.removeAtTime(time);
+        _updateStorageCache();
+        if (removed == 0U) {
+            return {};
         }
         if (reg && !removed_ids.empty()) {
             reg->markDeletedBatch(removed_ids, NotifyObservers::No);
         }
         _identity.bumpVersion();
-
         if (notify == NotifyObservers::Yes) {
             notifyObservers();
         }
-        return true;
+
+        Neuralyzer::Entity::Lineage::RemovalReceipt receipt;
+        receipt.removed_count = removed;
+        if (build_receipt) {
+            receipt.survivors =
+                    Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedContiguousRange(
+                            n_before, start, removed);
+        }
+        return receipt;
     }
 
     // ========== Protected Member Variables ==========

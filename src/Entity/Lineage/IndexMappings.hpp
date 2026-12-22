@@ -129,6 +129,25 @@ public:
     [[nodiscard]] static BitmaskSurvivor1To1 fromByteFlags(
             std::span<std::uint8_t const> survived_flags);
 
+    /**
+     * @brief Build a survivor bitmask in $O(N/64 + K)$ by starting with all @p source_count bits
+     *        set to `1` and clearing @p erased_src_indices.
+     *
+     * Out-of-bounds indices (`>= source_count`) are ignored; duplicate indices are idempotent.
+     */
+    [[nodiscard]] static BitmaskSurvivor1To1 fromErasedIndices(
+            std::size_t source_count,
+            std::span<std::size_t const> erased_src_indices);
+
+    /**
+     * @brief Build a survivor bitmask in $O(N/64)$ word fills by clearing the contiguous slice
+     *        `[erase_start, min(source_count, erase_start + erase_count))`.
+     */
+    [[nodiscard]] static BitmaskSurvivor1To1 fromErasedContiguousRange(
+            std::size_t source_count,
+            std::size_t erase_start,
+            std::size_t erase_count);
+
     [[nodiscard]] std::size_t sourceCount() const noexcept { return _source_count; }
     [[nodiscard]] std::size_t survivorCount() const noexcept { return _survivor_count; }
     [[nodiscard]] bool empty() const noexcept { return _survivor_count == 0U; }
@@ -377,6 +396,36 @@ struct SortedSpliceReceipt {
      * @brief Materialize the exact before->after flat-index @ref MappingDescriptor on demand.
      */
     [[nodiscard]] MappingDescriptor toMappingDescriptor() const;
+};
+
+/**
+ * @brief Single-pass batch deletion receipt (`0` heap allocations when `removed_count == 0`).
+ *
+ * Captures the exact pre- to post-compaction survival bitmask (`0 .. n_before - 1`) produced
+ * during order-preserving element removal in an ordered container. When `removed_count == 0`,
+ * `survivors` remains default-constructed with zero heap capacity.
+ */
+struct RemovalReceipt {
+    std::size_t removed_count = 0;  ///< Number of elements removed (`0` on no-op)
+    BitmaskSurvivor1To1 survivors{};///< Populated when `removed_count > 0`
+
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return removed_count > 0U; }
+
+    [[nodiscard]] bool operator==(RemovalReceipt const &) const noexcept = default;
+
+    /**
+     * @brief Copy the survivor bitmask into a @ref MappingDescriptor.
+     */
+    [[nodiscard]] MappingDescriptor toMappingDescriptor() const & {
+        return MappingDescriptor{survivors};
+    }
+
+    /**
+     * @brief Move the survivor bitmask into a @ref MappingDescriptor without copying word buffers.
+     */
+    [[nodiscard]] MappingDescriptor toMappingDescriptor() && noexcept {
+        return MappingDescriptor{std::move(survivors)};
+    }
 };
 
 /**

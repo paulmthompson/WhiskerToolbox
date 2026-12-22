@@ -527,3 +527,37 @@ TEST_CASE("DigitalIntervalSeries - SortedSpliceReceipt tracks insert, no-op, res
     CHECK(series.removeInterval(TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(17)}) ==
           SortedSpliceReceipt{.n_before = 3U, .splice_pos = 1U, .removed_in = 1U, .inserted_out = 0U, .changed = true});
 }
+
+TEST_CASE("DigitalIntervalSeries - deleteByEntityIdsWithReceipt produces exact survivor bitmask and zero-alloc no-op",
+          "[DataManager][interval][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+    DigitalIntervalSeries series(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)},
+            TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(7)},
+            TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(12)},
+            TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(18)}});
+    static_cast<void>(series.bindAndRebuildEntityIds("intervals", registry, clock_id));
+
+    EntityId const id0 = series.getStoredEntityId(0U);
+    EntityId const id1 = series.getStoredEntityId(1U);
+    EntityId const id2 = series.getStoredEntityId(2U);
+    EntityId const id3 = series.getStoredEntityId(3U);
+
+    auto const noop = series.deleteByEntityIdsWithReceipt({EntityId{999999U}}, NotifyObservers::No);
+    CHECK_FALSE(static_cast<bool>(noop));
+    CHECK(noop.survivors.allocatedBytes() == 0U);
+
+    auto const receipt = series.deleteByEntityIdsWithReceipt({id0, id2}, NotifyObservers::No);
+    REQUIRE(static_cast<bool>(receipt));
+    CHECK(receipt.removed_count == 2U);
+    CHECK(receipt.survivors.sourceCount() == 4U);
+    CHECK(receipt.survivors.survivorCount() == 2U);
+    CHECK(receipt.survivors.mapDstToSrc(0U) == 1U);
+    CHECK(receipt.survivors.mapDstToSrc(1U) == 3U);
+    CHECK(series.size() == 2U);
+    CHECK(series.getStoredEntityId(0U) == id1);
+    CHECK(series.getStoredEntityId(1U) == id3);
+    CHECK_FALSE(registry->isAlive(id0));
+    CHECK_FALSE(registry->isAlive(id2));
+}

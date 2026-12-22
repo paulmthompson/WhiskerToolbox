@@ -139,15 +139,16 @@ CommandResult DeleteByEntityIds::execute(CommandContext const & ctx) {
                         if (!saved.empty()) {
                             VersionedEntityId const before_vid =
                                     detail::snapshotContainerVersion(*ctx.data_manager, cid);
-                            std::vector<EntityId> const before_ids =
-                                    detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
-                            ptr->clearByEntityIds(requested_ids, NotifyObservers::Yes);
-                            static_cast<void>(detail::commitSurvivorDeletionOpNode(
-                                    *ctx.data_manager,
-                                    before_vid,
-                                    before_ids,
-                                    "DeleteByEntityIds",
-                                    toJson()));
+                            if (auto receipt = ptr->clearByEntityIdsWithReceipt(
+                                        requested_ids, NotifyObservers::Yes)) {
+                                static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
+                                        *ctx.data_manager,
+                                        before_vid,
+                                        std::move(receipt).toMappingDescriptor(),
+                                        Neuralyzer::Entity::Lineage::StepRecipe{
+                                                .operation_name = "DeleteByEntityIds",
+                                                .params_json = toJson()}));
+                            }
                         }
                     }
                     _saved_elements = std::move(saved);
@@ -169,15 +170,16 @@ CommandResult DeleteByEntityIds::execute(CommandContext const & ctx) {
                         if (!saved.empty()) {
                             VersionedEntityId const before_vid =
                                     detail::snapshotContainerVersion(*ctx.data_manager, cid);
-                            std::vector<EntityId> const before_ids =
-                                    detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
-                            ptr->deleteByEntityIds(requested_ids, NotifyObservers::Yes);
-                            static_cast<void>(detail::commitSurvivorDeletionOpNode(
-                                    *ctx.data_manager,
-                                    before_vid,
-                                    before_ids,
-                                    "DeleteByEntityIds",
-                                    toJson()));
+                            if (auto receipt = ptr->deleteByEntityIdsWithReceipt(
+                                        requested_ids, NotifyObservers::Yes)) {
+                                static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
+                                        *ctx.data_manager,
+                                        before_vid,
+                                        std::move(receipt).toMappingDescriptor(),
+                                        Neuralyzer::Entity::Lineage::StepRecipe{
+                                                .operation_name = "DeleteByEntityIds",
+                                                .params_json = toJson()}));
+                            }
                         }
                     }
                     _saved_elements = std::move(saved);
@@ -199,15 +201,16 @@ CommandResult DeleteByEntityIds::execute(CommandContext const & ctx) {
                         if (!saved.empty()) {
                             VersionedEntityId const before_vid =
                                     detail::snapshotContainerVersion(*ctx.data_manager, cid);
-                            std::vector<EntityId> const before_ids =
-                                    detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
-                            ptr->deleteByEntityIds(requested_ids, NotifyObservers::Yes);
-                            static_cast<void>(detail::commitSurvivorDeletionOpNode(
-                                    *ctx.data_manager,
-                                    before_vid,
-                                    before_ids,
-                                    "DeleteByEntityIds",
-                                    toJson()));
+                            if (auto receipt = ptr->deleteByEntityIdsWithReceipt(
+                                        requested_ids, NotifyObservers::Yes)) {
+                                static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
+                                        *ctx.data_manager,
+                                        before_vid,
+                                        std::move(receipt).toMappingDescriptor(),
+                                        Neuralyzer::Entity::Lineage::StepRecipe{
+                                                .operation_name = "DeleteByEntityIds",
+                                                .params_json = toJson()}));
+                            }
                         }
                     }
                     _saved_elements = std::move(saved);

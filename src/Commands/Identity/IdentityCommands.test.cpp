@@ -801,6 +801,19 @@ TEST_CASE("CloneData, CopyByEntityIds, interval coalescing, and undo emit multi-
     // Undo CopyByEntityIds removes copied elements cleanly
     REQUIRE(copy_cmd.undo(ctx).success);
     CHECK(dm->getData<PointData>("staging_pts")->getTotalEntryCount() == 0U);
+
+    // DeleteByEntityIds on cloned_pts emits RemovalReceipt BitmaskSurvivor1To1 OpNode and preserves survivor root lineage
+    DeleteByEntityIds del_cloned_mid(DeleteByEntityIdsParams{
+            .data_key = "cloned_pts",
+            .entity_ids = std::vector<std::uint64_t>{cloned_ids[1].id}});
+    REQUIRE(del_cloned_mid.execute(ctx).success);
+    REQUIRE(cloned_pts->getTotalEntryCount() == 2U);
+    CHECK(dm->resolveEntityToRootIds(cloned_ids[0]) == std::vector<EntityId>{root_pt_ids[0]});
+    CHECK(dm->resolveEntityToRootIds(cloned_ids[2]) == std::vector<EntityId>{root_pt_ids[2]});
+    REQUIRE(del_cloned_mid.undo(ctx).success);
+    REQUIRE(cloned_pts->getTotalEntryCount() == 3U);
+    CHECK(dm->resolveEntityToRootIds(cloned_ids[0]) == std::vector<EntityId>{root_pt_ids[0]});
+    CHECK(dm->resolveEntityToRootIds(cloned_ids[2]) == std::vector<EntityId>{root_pt_ids[2]});
     requireWorkspaceInvariants(*dm);
 
     // 3. Disjoint DigitalIntervalSeries coalescing & splitting OpNodes + CopyByEntityIds absorbed-interval undo

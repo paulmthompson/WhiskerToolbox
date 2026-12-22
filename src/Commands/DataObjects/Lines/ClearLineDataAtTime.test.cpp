@@ -8,6 +8,7 @@
 #include "Commands/Core/CommandDescriptor.hpp"
 #include "Commands/Core/CommandFactory.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
+#include "Commands/Identity/CloneData.hpp"
 
 #include "DataManager/DataManager.hpp"
 #include "Lines/Line_Data.hpp"
@@ -154,4 +155,37 @@ TEST_CASE("ClearLineDataAtTime uses TimeController timeframe when present",
     ctx.time_controller = &tc;
     REQUIRE(clear_cmd.execute(ctx).success);
     REQUIRE(lines->getAtTime(TimeFrameIndex(7)).empty());
+}
+
+TEST_CASE("ClearLineDataAtTime records BitmaskSurvivor1To1 provenance preserving multi-hop root resolution",
+          "[commands][ClearLineDataAtTime][provenance]") {
+    auto dm = std::make_shared<DataManager>();
+    dm->setData<LineData>("root_lines", TimeKey("time"));
+    auto root_lines = dm->getData<LineData>("root_lines");
+    EntityId const r0 = root_lines->addAtTime(
+            TimeFrameIndex(5), Line2D({1.0f, 2.0f}, {1.0f, 2.0f}), NotifyObservers::No);
+    EntityId const r1 = root_lines->addAtTime(
+            TimeFrameIndex(10), Line2D({3.0f, 4.0f}, {3.0f, 4.0f}), NotifyObservers::No);
+    EntityId const r2 = root_lines->addAtTime(
+            TimeFrameIndex(20), Line2D({5.0f, 6.0f}, {5.0f, 6.0f}), NotifyObservers::No);
+    REQUIRE(r0.isValid());
+    REQUIRE(r1.isValid());
+    REQUIRE(r2.isValid());
+
+    CommandContext ctx;
+    ctx.data_manager = dm;
+    CloneData clone_cmd({.source_key = "root_lines", .destination_key = "work_lines"});
+    REQUIRE(clone_cmd.execute(ctx).success);
+
+    ClearLineDataAtTime clear_cmd({.data_key = "work_lines", .time = 10});
+    REQUIRE(clear_cmd.execute(ctx).success);
+
+    auto work_lines = dm->getData<LineData>("work_lines");
+    std::vector<EntityId> remaining_ids;
+    for (auto const elem: work_lines->elementsView()) {
+        remaining_ids.push_back(elem.id());
+    }
+    REQUIRE(remaining_ids.size() == 2U);
+    CHECK(dm->resolveEntityToRootIds(remaining_ids[0]) == std::vector<EntityId>{r0});
+    CHECK(dm->resolveEntityToRootIds(remaining_ids[1]) == std::vector<EntityId>{r2});
 }

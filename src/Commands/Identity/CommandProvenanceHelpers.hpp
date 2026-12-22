@@ -185,17 +185,6 @@ CommandResult mutateContainerInPlace(
 }
 
 /**
- * @brief Commit an in-place element-deletion `OpNode` (`DeleteByEntityIds`, `ClearLineDataAtTime`,
- *        or `Undo(CopyByEntityIds)` without interval absorption) using `BitmaskSurvivor1To1`.
- */
-Neuralyzer::Entity::Lineage::OpNodeId commitSurvivorDeletionOpNode(
-        DataManager & dm,
-        VersionedEntityId before_vid,
-        std::span<EntityId const> before_ids,
-        std::string const & operation_name,
-        std::string const & params_json);
-
-/**
  * @brief Commit an in-place element-restoration `OpNode` (`Undo(DeleteByEntityIds)`) mapping
  *        retained elements via `PiecewiseRunMap` back to @p before_vid.
  */

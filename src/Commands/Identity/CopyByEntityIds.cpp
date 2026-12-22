@@ -558,7 +558,6 @@ CommandResult CopyByEntityIds::undo(CommandContext const & ctx) {
 
     VersionedEntityId const before_vid =
             detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
-    std::vector<EntityId> const before_ids = detail::snapshotOrderedDiscreteIds(*var_opt);
 
     return std::visit(
             [&](auto & dst_ptr) -> CommandResult {
@@ -570,46 +569,46 @@ CommandResult CopyByEntityIds::undo(CommandContext const & ctx) {
                               std::is_same_v<DataT, LineData> ||
                               std::is_same_v<DataT, MaskData>) {
                     if (!_minted_dst_ids.empty()) {
-                        dst_ptr->clearByEntityIds(_minted_dst_ids, NotifyObservers::Yes);
+                        if (auto receipt = dst_ptr->clearByEntityIdsWithReceipt(
+                                    _minted_dst_ids, NotifyObservers::Yes)) {
+                            static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
+                                    *ctx.data_manager,
+                                    before_vid,
+                                    std::move(receipt).toMappingDescriptor(),
+                                    Neuralyzer::Entity::Lineage::StepRecipe{
+                                            .operation_name = "Undo(CopyByEntityIds)",
+                                            .params_json = toJson()}));
+                        }
                     }
-                    static_cast<void>(detail::commitSurvivorDeletionOpNode(
-                            *ctx.data_manager,
-                            before_vid,
-                            before_ids,
-                            "Undo(CopyByEntityIds)",
-                            toJson()));
                     _minted_dst_ids.clear();
                     _executed = false;
                     return CommandResult::ok({_params.destination_key});
                 } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
                     if (!_minted_dst_ids.empty()) {
-                        dst_ptr->deleteByEntityIds(_minted_dst_ids, NotifyObservers::Yes);
+                        if (auto receipt = dst_ptr->deleteByEntityIdsWithReceipt(
+                                    _minted_dst_ids, NotifyObservers::Yes)) {
+                            static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
+                                    *ctx.data_manager,
+                                    before_vid,
+                                    std::move(receipt).toMappingDescriptor(),
+                                    Neuralyzer::Entity::Lineage::StepRecipe{
+                                            .operation_name = "Undo(CopyByEntityIds)",
+                                            .params_json = toJson()}));
+                        }
                     }
-                    static_cast<void>(detail::commitSurvivorDeletionOpNode(
-                            *ctx.data_manager,
-                            before_vid,
-                            before_ids,
-                            "Undo(CopyByEntityIds)",
-                            toJson()));
                     _minted_dst_ids.clear();
                     _executed = false;
                     return CommandResult::ok({_params.destination_key});
                 } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
-                    using Neuralyzer::Entity::Lineage::BitmaskSurvivorBuilder;
                     using Neuralyzer::Entity::Lineage::composeFlatIndexMappings;
                     using Neuralyzer::Entity::Lineage::MappingDescriptor;
                     using Neuralyzer::Entity::Lineage::StepRecipe;
 
                     std::optional<MappingDescriptor> composed;
                     if (!_minted_dst_ids.empty()) {
-                        BitmaskSurvivorBuilder sb(dst_ptr->size());
-                        for (std::size_t i = 0U; i < dst_ptr->size(); ++i) {
-                            sb.push(!_minted_dst_ids.contains(dst_ptr->getStoredEntityId(i)));
-                        }
-                        std::size_t const removed =
-                                dst_ptr->deleteByEntityIds(_minted_dst_ids, NotifyObservers::Yes);
-                        if (removed > 0U) {
-                            composed = std::move(sb).finish();
+                        if (auto receipt = dst_ptr->deleteByEntityIdsWithReceipt(
+                                    _minted_dst_ids, NotifyObservers::Yes)) {
+                            composed = std::move(receipt).toMappingDescriptor();
                         }
                     }
                     for (TimeFrameInterval const & iv: _absorbed_dst_intervals) {

@@ -1,6 +1,14 @@
 /**
  * @file OwningRaggedStorage.hpp
  * @brief Structure-of-Arrays (SoA) owning storage backend for RaggedTimeSeries with LazyEntityIdIndex.
+ *
+ * Stores parallel `_times`, `_data`, and `_entity_ids` arrays grouped into contiguous per-frame
+ * blocks indexed by a sorted `(TimeFrameIndex, [start, end))` directory (`_time_ranges`) and a
+ * value-semantic `LazyEntityIdIndex`. Same-frame appends stay contiguous while out-of-order frame
+ * appends avoid shifting existing payload vectors until compaction or materialization.
+ *
+ * @note Pure value-semantic storage container: holds no `EntityRegistry` handle, `TimeFrame` clock
+ *       pointer, Copy-on-Write wrapper state, or observer callbacks.
  */
 
 #ifndef OWNING_RAGGED_STORAGE_HPP
@@ -159,6 +167,49 @@ public:
             return 0;
         }
 
+        auto const erase_from = static_cast<std::ptrdiff_t>(write);
+        _times.erase(_times.begin() + erase_from, _times.end());
+        _data.erase(_data.begin() + erase_from, _data.end());
+        _entity_ids.erase(_entity_ids.begin() + erase_from, _entity_ids.end());
+        _rebuildTimeRangesOnly();
+        _entity_index.rebuildMetadataFromSpan(_entity_ids);
+        return removed;
+    }
+
+    /**
+     * @brief Remove entries at strictly ascending flat storage indices in a single $O(N)$ pass.
+     *
+     * Skips the untouched prefix `[0, sorted_indices[0])` without copying and compacts the
+     * remaining elements with zero hash-table lookups.
+     *
+     * @pre `sorted_indices` must be strictly ascending with every index `< size()`.
+     */
+    size_t removeBySortedIndices(std::span<size_t const> sorted_indices) {
+        if (sorted_indices.empty() || _times.empty()) {
+            return 0;
+        }
+
+        size_t const n = _times.size();
+        size_t write = sorted_indices[0];
+        assert(write < n && "OwningRaggedStorage::removeBySortedIndices: index out of bounds");
+        size_t skip_pos = 1U;
+
+        for (size_t read = write + 1U; read < n; ++read) {
+            if (skip_pos < sorted_indices.size() && read == sorted_indices[skip_pos]) {
+                assert(sorted_indices[skip_pos] > sorted_indices[skip_pos - 1U] &&
+                       "OwningRaggedStorage::removeBySortedIndices: indices must be strictly ascending");
+                ++skip_pos;
+                continue;
+            }
+            _times[write] = _times[read];
+            _data[write] = std::move(_data[read]);
+            _entity_ids[write] = _entity_ids[read];
+            ++write;
+        }
+        assert(skip_pos == sorted_indices.size() &&
+               "OwningRaggedStorage::removeBySortedIndices: out-of-range or unsorted index");
+
+        size_t const removed = n - write;
         auto const erase_from = static_cast<std::ptrdiff_t>(write);
         _times.erase(_times.begin() + erase_from, _times.end());
         _data.erase(_data.begin() + erase_from, _data.end());

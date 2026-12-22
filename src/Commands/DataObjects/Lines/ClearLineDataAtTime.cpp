@@ -55,31 +55,23 @@ CommandResult ClearLineDataAtTime::execute(CommandContext const & ctx) {
     if (!ctx.data_manager) {
         return CommandResult::error("ClearLineDataAtTime requires CommandContext::data_manager");
     }
-    if (_params.data_key.empty()) {
-        return CommandResult::error("ClearLineDataAtTime requires a non-empty data_key");
-    }
-
-    auto line_data = ctx.data_manager->getData<LineData>(_params.data_key);
-    if (!line_data) {
-        return CommandResult::error(
-                "ClearLineDataAtTime: no LineData at key '" + _params.data_key + "'");
-    }
-    if (!line_data->isStorageContiguous() || line_data->isLazy()) {
-        return CommandResult::error(
-                "ClearLineDataAtTime: cannot clear view or lazy LineData '" + _params.data_key + "'");
-    }
-
-    EntityId const cid = ctx.data_manager->resolveDataKey(_params.data_key);
-    VersionedEntityId const before_vid = detail::snapshotContainerVersion(*ctx.data_manager, cid);
-    std::vector<EntityId> const before_ids =
-            detail::snapshotOrderedDiscreteIds(DataTypeVariant{line_data});
-
-    auto const time_index_and_frame = makeTimeIndexAndFrame(ctx, _params);
-    static_cast<void>(line_data->clearAtTime(time_index_and_frame, NotifyObservers::Yes));
-    static_cast<void>(detail::commitSurvivorDeletionOpNode(
-            *ctx.data_manager, before_vid, before_ids, "ClearLineDataAtTime", toJson()));
-
-    return CommandResult::ok({_params.data_key});
+    return detail::mutateContainerInPlace<LineData>(
+            *ctx.data_manager,
+            _params.data_key,
+            Neuralyzer::Entity::Lineage::StepRecipe{
+                    .operation_name = "ClearLineDataAtTime",
+                    .params_json = toJson()},
+            [&](LineData & line_data)
+                    -> std::expected<
+                            std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor>,
+                            std::string> {
+                auto const time_index_and_frame = makeTimeIndexAndFrame(ctx, _params);
+                if (auto receipt = line_data.clearAtTimeWithReceipt(
+                            time_index_and_frame, NotifyObservers::Yes)) {
+                    return std::move(receipt).toMappingDescriptor();
+                }
+                return std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor>{std::nullopt};
+            });
 }
 
 }// namespace commands

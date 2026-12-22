@@ -103,6 +103,62 @@ BitmaskSurvivor1To1 BitmaskSurvivor1To1::fromByteFlags(
     return BitmaskSurvivor1To1(std::move(words), source_count);
 }
 
+BitmaskSurvivor1To1 BitmaskSurvivor1To1::fromErasedIndices(
+        std::size_t const source_count,
+        std::span<std::size_t const> const erased_src_indices) {
+    if (source_count == 0U) {
+        return {};
+    }
+    std::size_t const required_words = (source_count + (kBitsPerWord - 1U)) / kBitsPerWord;
+    std::vector<std::uint64_t> words(required_words, ~0ULL);
+    for (std::size_t const src_idx: erased_src_indices) {
+        if (src_idx < source_count) {
+            words[src_idx >> 6U] &= ~(1ULL << (src_idx & 63U));
+        }
+    }
+    return BitmaskSurvivor1To1(std::move(words), source_count);
+}
+
+BitmaskSurvivor1To1 BitmaskSurvivor1To1::fromErasedContiguousRange(
+        std::size_t const source_count,
+        std::size_t const erase_start,
+        std::size_t const erase_count) {
+    if (source_count == 0U) {
+        return {};
+    }
+    std::size_t const required_words = (source_count + (kBitsPerWord - 1U)) / kBitsPerWord;
+    std::vector<std::uint64_t> words(required_words, ~0ULL);
+    if (erase_start < source_count && erase_count > 0U) {
+        std::size_t const clamped_count = std::min(erase_count, source_count - erase_start);
+        std::size_t const erase_end = erase_start + clamped_count;
+        std::size_t const first_word = erase_start >> 6U;
+        std::size_t const last_word = (erase_end - 1U) >> 6U;
+        unsigned const first_bit = static_cast<unsigned>(erase_start & 63U);
+        unsigned const end_bit = static_cast<unsigned>(erase_end & 63U);
+
+        if (first_word == last_word) {
+            std::uint64_t const lo_keep = (first_bit == 0U) ? 0ULL : ((1ULL << first_bit) - 1ULL);
+            std::uint64_t const hi_keep = (end_bit == 0U) ? 0ULL : (~0ULL << end_bit);
+            words[first_word] &= (lo_keep | hi_keep);
+        } else {
+            if (first_bit == 0U) {
+                words[first_word] = 0ULL;
+            } else {
+                words[first_word] &= ((1ULL << first_bit) - 1ULL);
+            }
+            for (std::size_t w = first_word + 1U; w < last_word; ++w) {
+                words[w] = 0ULL;
+            }
+            if (end_bit == 0U) {
+                words[last_word] = 0ULL;
+            } else {
+                words[last_word] &= (~0ULL << end_bit);
+            }
+        }
+    }
+    return BitmaskSurvivor1To1(std::move(words), source_count);
+}
+
 bool BitmaskSurvivor1To1::survived(std::size_t const src_idx) const noexcept {
     if (src_idx >= _source_count) {
         return false;

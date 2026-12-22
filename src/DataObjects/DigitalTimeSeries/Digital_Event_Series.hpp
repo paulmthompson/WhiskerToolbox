@@ -44,24 +44,34 @@
  * - Automatic time conversion when querying across timeframes
  * - Efficient range queries using binary search on indices
  * 
- * ## Entity System Integration
+ * ## Entity Identity & Mutation Receipts
  * 
- * Each event can have an associated EntityId for tracking across the application.
- * When setIdentityContext() is called with an EntityRegistry, new events are
- * automatically assigned unique EntityIds. This enables:
- * - Linking events to analysis results
- * - Group-based selection and filtering
- * - Cross-data-type entity tracking
+ * - **Container & element identity:** An embedded `ContainerIdentity` tracks the container's
+ *   `EntityId` and 1-based `version()`. Default-constructed, copied, and Copy-on-Write view
+ *   instances remain unbound (`containerId() == EntityId{0}`), incurring zero `EntityRegistry`
+ *   locks. When bound to an `EntityRegistry`, mutators automatically mint, rebind, or tombstone
+ *   per-event `EntityId`s and advance `version()` on real storage changes.
+ * - **Single-pass deletion receipts:** `deleteByEntityIdsWithReceipt()` compacts surviving events
+ *   in a single $O(N)$ pass and returns a `Neuralyzer::Entity::Lineage::RemovalReceipt` (`0` heap
+ *   allocations on no-op), allowing provenance-recording callers to construct `MappingDescriptor`
+ *   edges without snapshotting before/after container state.
  * 
  * @see DigitalEventStorage.hpp for storage implementation details
  * @see ClockTicksWithId for the element type returned by view()
  * @see TimeFrame for time base management
- * @see EntityRegistry for entity ID management
+ * @see ContainerIdentity for intrinsic container identity and version tracking
+ * @see EntityRegistry for session entity liveness and provenance storage
+ * @see EntityMutationReceipts for the container mutation receipt contract (`RemovalReceipt`)
+ * @note Owns sorted event storage (absolute `TimeFrameIndex` or trial-relative `ClockTicks`),
+ *       Copy-on-Write views, per-event `EntityId` slots, and structural removal receipts; semantic
+ *       operation recipes, session provenance graphs, and cross-container orchestration reside in
+ *       `EntityRegistry` and upper-tier callers.
  */
 
 #include "DigitalTimeSeries/EventWithId.hpp"
 #include "Entity/ContainerIdentity.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -354,6 +364,16 @@ public:
      */
     std::size_t deleteByEntityIds(std::unordered_set<EntityId> const & entity_ids,
                                   NotifyObservers notify);
+
+    /**
+     * @brief Delete events matching @p entity_ids in a single $O(N)$ pass and return a
+     *        @ref Neuralyzer::Entity::Lineage::RemovalReceipt (`0` heap allocations on no-op).
+     *
+     * @throws std::runtime_error if storage is View, Lazy, or relative-time (read-only for entity deletion)
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::RemovalReceipt
+    deleteByEntityIdsWithReceipt(std::unordered_set<EntityId> const & entity_ids,
+                                 NotifyObservers notify = NotifyObservers::Yes);
 
     // ========== Entity Lookup Methods ==========
 
@@ -718,6 +738,10 @@ private:
     // Cache management
     void _cacheOptimizationPointers();
     void _assertCacheCoherent() const;
+    Neuralyzer::Entity::Lineage::RemovalReceipt _deleteByEntityIdsImpl(
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify,
+            bool build_receipt);
 
     // Intrinsic container identity & 1-based mutation counter
     ContainerIdentity _identity{};

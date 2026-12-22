@@ -625,13 +625,27 @@ std::size_t DigitalIntervalSeries::copyByEntityIds(
 std::size_t DigitalIntervalSeries::deleteByEntityIds(
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify) {
-    if (entity_ids.empty()) {
+    return _deleteByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/false).removed_count;
+}
+
+Neuralyzer::Entity::Lineage::RemovalReceipt DigitalIntervalSeries::deleteByEntityIdsWithReceipt(
+        std::unordered_set<EntityId> const & entity_ids,
+        NotifyObservers const notify) {
+    return _deleteByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/true);
+}
+
+Neuralyzer::Entity::Lineage::RemovalReceipt DigitalIntervalSeries::_deleteByEntityIdsImpl(
+        std::unordered_set<EntityId> const & entity_ids,
+        NotifyObservers const notify,
+        bool const build_receipt) {
+    std::size_t const n_before = _storage.size();
+    if (entity_ids.empty() || n_before == 0U) {
         _assertCacheCoherent();
-        return 0;
+        return {};
     }
 
     std::vector<size_t> indices_to_remove;
-    for (size_t i = 0; i < _storage.size(); ++i) {
+    for (size_t i = 0; i < n_before; ++i) {
         EntityId const eid = _storage.getEntityId(i);
         if (eid != EntityId{0} && entity_ids.contains(eid)) {
             indices_to_remove.push_back(i);
@@ -640,12 +654,12 @@ std::size_t DigitalIntervalSeries::deleteByEntityIds(
 
     if (indices_to_remove.empty()) {
         _assertCacheCoherent();
-        return 0;
+        return {};
     }
 
     auto * owning = _ensureMutableOwning();
     if (!owning) {
-        return 0;
+        return {};
     }
 
     LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
@@ -671,11 +685,18 @@ std::size_t DigitalIntervalSeries::deleteByEntityIds(
         if (notify == NotifyObservers::Yes) {
             notifyObservers();
         }
-    } else {
-        _assertCacheCoherent();
+        Neuralyzer::Entity::Lineage::RemovalReceipt receipt;
+        receipt.removed_count = removed_count;
+        if (build_receipt) {
+            receipt.survivors =
+                    Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedIndices(
+                            n_before, indices_to_remove);
+        }
+        return receipt;
     }
 
-    return removed_count;
+    _assertCacheCoherent();
+    return {};
 }
 
 // ========== Entity Lookup Methods ==========
