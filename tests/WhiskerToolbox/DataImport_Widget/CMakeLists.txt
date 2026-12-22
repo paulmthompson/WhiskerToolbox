@@ -241,7 +241,8 @@ target_include_directories(SchemaLoadContract_test PRIVATE
 )
 
 if(ENABLE_DETAILED_TEST_DISCOVERY)
-    catch_discover_tests(SchemaLoadContract_test
+    catch_discover_tests(SchemaLoadContract_test)
+    set_catch_discovered_tests_properties(SchemaLoadContract_test
         PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen"
     )
 else()

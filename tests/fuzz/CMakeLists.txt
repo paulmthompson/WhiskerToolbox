@@ -158,17 +158,26 @@ include(GoogleTest)
 function(add_fuzz_test target_name)
     # Strip any trailing PROPERTIES / ENVIRONMENT that callers pass — we set our
     # own properties below and honour the caller's ENVIRONMENT value.
+    # Iterate ARGV* directly (not ARGN) so semicolon-separated environment lists
+    # such as "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen" are not
+    # split across list elements and truncated.
     set(_env "ASAN_OPTIONS=detect_leaks=0")
 
-    # Look for PROPERTIES ENVIRONMENT "value" in ARGN
-    list(FIND ARGN "PROPERTIES" _pidx)
-    if(NOT _pidx EQUAL -1)
-        math(EXPR _eidx "${_pidx} + 1")
-        list(GET ARGN ${_eidx} _ekey)
-        if(_ekey STREQUAL "ENVIRONMENT")
-            math(EXPR _vidx "${_pidx} + 2")
-            list(GET ARGN ${_vidx} _env)
-        endif()
+    math(EXPR _last_arg "${ARGC} - 1")
+    if(_last_arg GREATER_EQUAL 3)
+        foreach(_i RANGE 1 ${_last_arg})
+            if("${ARGV${_i}}" STREQUAL "PROPERTIES")
+                math(EXPR _k "${_i} + 1")
+                while(_k LESS _last_arg)
+                    math(EXPR _v "${_k} + 1")
+                    if("${ARGV${_k}}" STREQUAL "ENVIRONMENT")
+                        set(_env "${ARGV${_v}}")
+                    endif()
+                    math(EXPR _k "${_k} + 2")
+                endwhile()
+                break()
+            endif()
+        endforeach()
     endif()
 
     add_test(

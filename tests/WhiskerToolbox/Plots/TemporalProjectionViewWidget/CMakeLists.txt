@@ -49,7 +49,8 @@ set_target_properties(test_temporal_projection_view_widget PROPERTIES
 )
 
 if(ENABLE_DETAILED_TEST_DISCOVERY)
-    catch_discover_tests(test_temporal_projection_view_widget PROPERTIES 
+    catch_discover_tests(test_temporal_projection_view_widget)
+    set_catch_discovered_tests_properties(test_temporal_projection_view_widget PROPERTIES
         ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
         LABELS "TemporalProjectionView;EditorState"
     )

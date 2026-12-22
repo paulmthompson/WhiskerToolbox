@@ -17,6 +17,7 @@
 #include <QStatusBar>
 #include <QStringList>
 #include <QStyle>
+#include <QStyleOptionSpinBox>
 #include <QWidget>
 
 #include <algorithm>
@@ -317,14 +318,19 @@ void LayoutSanityChecker::walkTree(QWidget * widget, std::vector<LayoutViolation
         QString const currentText = spinBox->text();
         if (!currentText.isEmpty()) {
             int const textWidth = spinBox->fontMetrics().horizontalAdvance(currentText + QStringLiteral(" "));
-            // Estimate available text area: total width minus the up/down
-            // button area. QStyle::PM_SpinBoxFrameWidth gives the frame
-            // border, and the button area is approximately the widget height
-            // (buttons are stacked vertically, each roughly square).
-            auto const * style = spinBox->style();
-            int const frame = style->pixelMetric(QStyle::PM_SpinBoxFrameWidth, nullptr, spinBox);
-            int const buttonWidth = spinBox->height();// buttons are ~square, stacked
-            int const available = spinBox->width() - buttonWidth - 2 * frame;
+            // Query the active QStyle for the actual edit-field sub-control
+            // width rather than approximating the button column width as
+            // spinBox->height() (stacked up/down buttons are narrower than
+            // total widget height, which caused false positives at
+            // minimumSizeHint under taller font metrics).
+            QStyleOptionSpinBox opt;
+            opt.initFrom(spinBox);
+            opt.frame = spinBox->hasFrame();
+            opt.buttonSymbols = spinBox->buttonSymbols();
+            int const available = spinBox->style()
+                                          ->subControlRect(QStyle::CC_SpinBox, &opt,
+                                                           QStyle::SC_SpinBoxEditField, spinBox)
+                                          .width();
             if (available <= 0 || textWidth > available) {
                 int const reportedAvailable = std::max(available, 0);
                 out.push_back({

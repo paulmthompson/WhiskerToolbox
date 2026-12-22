@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -68,7 +69,6 @@ std::filesystem::path PythonEngine::executableDirectory() {
     return std::filesystem::current_path();
 }
 
-#ifdef _WIN32
 static std::filesystem::path findPythonHome() {
     auto exe_dir = PythonEngine::executableDirectory();
 
@@ -84,9 +84,13 @@ static std::filesystem::path findPythonHome() {
         return std::filesystem::is_regular_file(encodings);
     };
 
-    // 1. Check next to the executable (installed / deployed layout)
+    // 1. Check next to the executable (installed / deployed layout) and one
+    //    level up (POSIX <prefix>/bin/<exe> + <prefix>/lib/pythonX.Y/ layout).
     if (has_stdlib(exe_dir)) {
         return exe_dir;
+    }
+    if (exe_dir.has_parent_path() && has_stdlib(exe_dir.parent_path())) {
+        return exe_dir.parent_path();
     }
 
     // 2. Build-tree fallback: walk up from exe to find vcpkg_installed.
@@ -118,6 +122,7 @@ static std::filesystem::path findPythonHome() {
     return {};
 }
 
+#if PY_VERSION_HEX < PYBIND11_PYCONFIG_SUPPORT_PY_VERSION_HEX
 // Keep the wide-string alive for the lifetime of the process.
 // Py_SetPythonHome does NOT copy the string; it stores the pointer.
 static std::wstring s_python_home;
@@ -148,24 +153,35 @@ static std::unique_ptr<py::scoped_interpreter> createInterpreter() {
         return nullptr;// interpreter already running
     }
 
-    // On Windows, the embedded interpreter looks for the standard library
-    // relative to the executable (e.g. <exe_dir>/Lib/).  If the stdlib
-    // isn't deployed there (common during development in the build tree),
-    // the interpreter fails with "failed to get the Python codec of the
-    // filesystem encoding".
-    //
-    // On Linux/macOS the interpreter typically discovers its stdlib via
-    // the system Python or linked-in paths, so we skip this override to
-    // avoid interfering with a working configuration.
-#ifdef _WIN32
-    auto const python_home = findPythonHome();
-    if (!python_home.empty()) {
-        s_python_home = python_home.wstring();
-        Py_SetPythonHome(s_python_home.c_str());
-    }
-#endif
+    // Locate the bundled/vcpkg standard library matching the linked libpython
+    // unless the user explicitly specified PYTHONHOME.  Without this, an
+    // embedded vcpkg libpython on Linux can pick up a distro /usr/lib/pythonX.Y
+    // whose lib-dynload layout differs (e.g. distro Python compiles `math` as a
+    // built-in while vcpkg Python expects lib-dynload/math.cpython-*.so), and
+    // Windows builds fail to locate encodings in the build tree.
+    char const * const env_python_home = std::getenv("PYTHONHOME");
+    bool const has_env_python_home =
+            (env_python_home != nullptr && env_python_home[0] != '\0');
+    auto const python_home =
+            has_env_python_home ? std::filesystem::path{} : findPythonHome();
 
     s_interpreter_created = true;
+    if (!python_home.empty()) {
+#if PY_VERSION_HEX >= PYBIND11_PYCONFIG_SUPPORT_PY_VERSION_HEX
+        PyConfig config;
+        PyConfig_InitPythonConfig(&config);
+        config.parse_argv = 0;
+        PyStatus const status = PyConfig_SetString(
+                &config, &config.home, python_home.wstring().c_str());
+        if (PyStatus_Exception(status) == 0) {
+            return std::make_unique<py::scoped_interpreter>(&config);
+        }
+        PyConfig_Clear(&config);
+#else
+        s_python_home = python_home.wstring();
+        Py_SetPythonHome(s_python_home.c_str());
+#endif
+    }
     return std::make_unique<py::scoped_interpreter>();
 }
 
