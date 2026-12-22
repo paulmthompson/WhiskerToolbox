@@ -524,6 +524,20 @@ void DigitalIntervalSeries::assignRevisionEntityIds(
     bindContainerIdentityToRegistry(_identity, registry, container_id, false, synced_version);
 }
 
+std::span<TimeFrameInterval const> DigitalIntervalSeries::owningIntervalsSpan() const noexcept {
+    if (auto const * owning = _storage.tryGetOwning()) {
+        return owning->intervalsSpan();
+    }
+    return {};
+}
+
+std::span<EntityId const> DigitalIntervalSeries::owningEntityIdsSpan() const noexcept {
+    if (auto const * owning = _storage.tryGetOwning()) {
+        return owning->entityIdsSpan();
+    }
+    return {};
+}
+
 EntityId DigitalIntervalSeries::bindAndRebuildEntityIds(
         std::string_view data_key,
         std::shared_ptr<EntityRegistry> const & registry,
@@ -623,7 +637,7 @@ Neuralyzer::Entity::Lineage::CopyReceipt DigitalIntervalSeries::copyByEntityIdsW
         NotifyObservers const notify,
         TimeFrame const * const src_time_frame,
         TimeFrame const * const dst_time_frame,
-        std::unordered_set<EntityId> * const out_undo_delete_dst_ids,
+        std::unordered_set<EntityId> * const out_minted_or_expanded_dst_ids,
         std::vector<TimeFrameInterval> * const out_absorbed_dst_intervals) const {
     return _copyByEntityIdsImpl(
                    target,
@@ -632,7 +646,7 @@ Neuralyzer::Entity::Lineage::CopyReceipt DigitalIntervalSeries::copyByEntityIdsW
                    src_time_frame,
                    dst_time_frame,
                    /*build_receipt=*/true,
-                   out_undo_delete_dst_ids,
+                   out_minted_or_expanded_dst_ids,
                    out_absorbed_dst_intervals)
             .second;
 }
@@ -645,10 +659,10 @@ DigitalIntervalSeries::_copyByEntityIdsImpl(
         TimeFrame const * const src_time_frame,
         TimeFrame const * const dst_time_frame,
         bool const build_receipt,
-        std::unordered_set<EntityId> * const out_undo_delete_dst_ids,
+        std::unordered_set<EntityId> * const out_minted_or_expanded_dst_ids,
         std::vector<TimeFrameInterval> * const out_absorbed_dst_intervals) const {
-    if (out_undo_delete_dst_ids != nullptr) {
-        out_undo_delete_dst_ids->clear();
+    if (out_minted_or_expanded_dst_ids != nullptr) {
+        out_minted_or_expanded_dst_ids->clear();
     }
     if (out_absorbed_dst_intervals != nullptr) {
         out_absorbed_dst_intervals->clear();
@@ -690,7 +704,7 @@ DigitalIntervalSeries::_copyByEntityIdsImpl(
         return {0U, {}};
     }
 
-    if (!build_receipt && out_undo_delete_dst_ids == nullptr &&
+    if (!build_receipt && out_minted_or_expanded_dst_ids == nullptr &&
         out_absorbed_dst_intervals == nullptr) {
         bool any_changed = false;
         for (StagedIntervalCopy const & item: staged) {
@@ -822,11 +836,11 @@ DigitalIntervalSeries::_copyByEntityIdsImpl(
     target._identity.bumpVersion();
     target._cacheOptimizationPointers();
 
-    if (out_undo_delete_dst_ids != nullptr) {
+    if (out_minted_or_expanded_dst_ids != nullptr) {
         for (std::size_t const curr_d: touched_curr_indices) {
             EntityId const eid = target.getStoredEntityId(curr_d);
             if (eid.isValid()) {
-                out_undo_delete_dst_ids->insert(eid);
+                out_minted_or_expanded_dst_ids->insert(eid);
             }
         }
     }

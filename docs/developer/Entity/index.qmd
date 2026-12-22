@@ -224,10 +224,10 @@ Every bipartite provenance step connects `Input -> Operation -> Output`, where `
 | **Out-of-place pipeline (`TransformsV2`, `TensorDesign`)** | Source `DataObject` (`A@v1`) | Transform executor (`AffineBijection1To1`, `BitmaskSurvivorBuilder`, `TimeGroupedMapping`) | Transform / `TensorDesign` executor | Fresh `DataObject` (`B@v1`, payloads + minted `EntityId`s) |
 | **In-place / container-method edit (`Commands`)** | Pre-edit `DataObject` (`C@v1`) | **Tier-1 `DataObject` mutator** returning a discardable receipt (`SortedSpliceReceipt`, etc.) computed during its storage pass | **Tier-2 `Commands`** (`commands::detail::mutateContainerInPlace<T>`) | Revised `DataObject` (`C@v2`, updated payloads + `EntityId`s) |
 
-Keeping structural receipt generation inside Tier-1 `DataObject` storage passes guarantees:
-1. **Zero tracking copies:** Upper-tier commands never clone containers or snapshot before/after `EntityId` vectors to infer diffs.
+Keeping structural receipt generation and contiguous owning-span access (`owning*Span()`) inside Tier-1 `DataObject` storage passes guarantees:
+1. **Zero tracking copies:** Upper-tier commands and `DataManager` never clone containers, materialize View/Lazy sources, or copy `EntityId`/timestamp vectors to infer diffs, retire containers, or carry forward Mode-2 revision IDs.
 2. **Encapsulated domain invariants:** Storage-specific rules (such as `DigitalIntervalSeries` preserving the earliest-start `EntityId` and tombstoning absorbed intervals during `Disjoint` merges) stay inside the owning container rather than being duplicated in `Commands`.
-3. **Zero overhead when discarded:** Local or unbound callers ignoring a stack receipt (such as `SortedSpliceReceipt`) incur zero heap allocations.
+3. **Zero overhead when discarded:** Local or unbound callers ignoring a stack receipt (such as `SortedSpliceReceipt`) or a zero-match batch receipt (`RemovalReceipt`, `TransferReceipt`, `CopyReceipt`) incur zero heap allocations.
 
 ## Dependencies
 

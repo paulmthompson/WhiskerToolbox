@@ -609,3 +609,39 @@ TEST_CASE("DigitalIntervalSeries - copyByEntityIdsWithReceipt reads View sources
     cr.dst_retained_or_absorbed.mapDstToSrc(1U, scratch);
     CHECK(scratch == std::vector<std::size_t>{1U});
 }
+
+TEST_CASE("DigitalIntervalSeries - owningIntervalsSpan and owningEntityIdsSpan expose zero-copy owning buffers only",
+          "[DataManager][interval][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+
+    auto owning = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex(2), TimeFrameIndex(5)},
+            TimeFrameInterval{TimeFrameIndex(8), TimeFrameIndex(12)},
+            TimeFrameInterval{TimeFrameIndex(16), TimeFrameIndex(20)}});
+    owning->setTimeFrame(makeUniformTimeFrame(100));
+    static_cast<void>(owning->bindAndRebuildEntityIds("owning_iv", registry, clock_id));
+
+    auto const iv_span = owning->owningIntervalsSpan();
+    auto const id_span = owning->owningEntityIdsSpan();
+    REQUIRE(iv_span.size() == 3U);
+    REQUIRE(id_span.size() == 3U);
+    for (std::size_t i = 0U; i < 3U; ++i) {
+        CHECK(iv_span[i] == owning->getStoredInterval(i));
+        CHECK(id_span[i] == owning->getStoredEntityId(i));
+    }
+
+    auto view_series = DigitalIntervalSeries::createView(owning, TimeFrameIndex(0), TimeFrameIndex(15));
+    REQUIRE(view_series->isView());
+    CHECK(view_series->owningIntervalsSpan().empty());
+    CHECK(view_series->owningEntityIdsSpan().empty());
+
+    std::vector<IntervalWithId> const lazy_backing{
+            IntervalWithId(TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(4)}, EntityId{201U}),
+            IntervalWithId(TimeFrameInterval{TimeFrameIndex(9), TimeFrameIndex(11)}, EntityId{202U})};
+    auto lazy_series = DigitalIntervalSeries::createFromView(
+            std::views::all(lazy_backing), lazy_backing.size(), owning->getTimeFrame());
+    REQUIRE(lazy_series->isLazy());
+    CHECK(lazy_series->owningIntervalsSpan().empty());
+    CHECK(lazy_series->owningEntityIdsSpan().empty());
+}

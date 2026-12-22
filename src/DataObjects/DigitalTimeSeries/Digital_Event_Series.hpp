@@ -58,6 +58,9 @@
  *   the sorted storage pass (`0` heap allocations on no-op, `0` `materialize()` copies on View or
  *   Lazy sources), allowing provenance-recording callers to construct `MappingDescriptor` edges
  *   without snapshotting before/after container state.
+ * - **Zero-copy owning spans:** `owningEventsSpan()` and `owningEntityIdsSpan()` expose read-only
+ *   contiguous spans over `OwningDigitalEventStorage` (`{}` on View, Lazy, or trial-relative
+ *   storage) for zero-allocation batch tombstoning and in-place revision carry-forward.
  * 
  * @see DigitalEventStorage.hpp for storage implementation details
  * @see ClockTicksWithId for the element type returned by view()
@@ -85,6 +88,7 @@
 #include <compare>
 #include <memory>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -601,6 +605,18 @@ public:
                                  EntityId container_id,
                                  std::uint32_t synced_version,
                                  std::vector<EntityId> assigned_ids);
+
+    /**
+     * @brief Read-only contiguous span of sorted event `TimeFrameIndex` values when backed by
+     *        absolute-time `OwningDigitalEventStorage` (empty span on View, Lazy, or Relative storage).
+     */
+    [[nodiscard]] std::span<TimeFrameIndex const> owningEventsSpan() const noexcept;
+
+    /**
+     * @brief Read-only contiguous span of owned `EventEntity` IDs when backed by
+     *        absolute-time `OwningDigitalEventStorage` (empty span on View, Lazy, or Relative storage).
+     */
+    [[nodiscard]] std::span<EntityId const> owningEntityIdsSpan() const noexcept;
 
     /**
      * @brief Atomically register this container and batch-assign all owned `EventEntity` IDs

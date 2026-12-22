@@ -810,6 +810,20 @@ void DigitalEventSeries::assignRevisionEntityIds(
     bindContainerIdentityToRegistry(_identity, registry, container_id, false, synced_version);
 }
 
+std::span<TimeFrameIndex const> DigitalEventSeries::owningEventsSpan() const noexcept {
+    if (auto const * owning = _storage.tryGetOwning()) {
+        return owning->eventsSpan();
+    }
+    return {};
+}
+
+std::span<EntityId const> DigitalEventSeries::owningEntityIdsSpan() const noexcept {
+    if (auto const * owning = _storage.tryGetOwning()) {
+        return owning->entityIdsSpan();
+    }
+    return {};
+}
+
 EntityId DigitalEventSeries::bindAndRebuildEntityIds(
         std::string_view data_key,
         std::shared_ptr<EntityRegistry> const & registry,

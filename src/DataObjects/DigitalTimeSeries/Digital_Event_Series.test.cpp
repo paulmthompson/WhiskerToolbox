@@ -536,3 +536,43 @@ TEST_CASE("DigitalEventSeries - copyByEntityIdsWithReceipt reads View sources di
     cr.dst_from_src.mapDstToSrc(2U, scratch);
     CHECK(scratch == std::vector<std::size_t>{1U});
 }
+
+TEST_CASE("DigitalEventSeries - owningEventsSpan and owningEntityIdsSpan expose zero-copy owning buffers only",
+          "[DataManager][events][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+
+    auto owning = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex(10), TimeFrameIndex(25), TimeFrameIndex(40)});
+    assignTestTimeFrame(*owning);
+    static_cast<void>(owning->bindAndRebuildEntityIds("owning_events", registry, clock_id));
+
+    auto const events_span = owning->owningEventsSpan();
+    auto const ids_span = owning->owningEntityIdsSpan();
+    REQUIRE(events_span.size() == 3U);
+    REQUIRE(ids_span.size() == 3U);
+    for (std::size_t i = 0U; i < 3U; ++i) {
+        CHECK(events_span[i] == owning->getStoredEvent(i));
+        CHECK(ids_span[i] == owning->getStoredEntityId(i));
+    }
+
+    auto view_series = DigitalEventSeries::createView(owning, TimeFrameIndex(0), TimeFrameIndex(30));
+    REQUIRE(view_series->isView());
+    CHECK(view_series->owningEventsSpan().empty());
+    CHECK(view_series->owningEntityIdsSpan().empty());
+
+    std::vector<EventWithId> const lazy_backing{
+            EventWithId(TimeFrameIndex(12), EntityId{101U}),
+            EventWithId(TimeFrameIndex(24), EntityId{102U})};
+    auto lazy_series = DigitalEventSeries::createFromView(
+            std::views::all(lazy_backing), lazy_backing.size(), owning->getTimeFrame());
+    REQUIRE(lazy_series->isLazy());
+    CHECK(lazy_series->owningEventsSpan().empty());
+    CHECK(lazy_series->owningEntityIdsSpan().empty());
+
+    auto relative_series = DigitalEventSeries::createFromRelativeClockTicks(
+            {ClockTicks{-5}, ClockTicks{0}, ClockTicks{15}});
+    REQUIRE(relative_series->storesRelativeTimes());
+    CHECK(relative_series->owningEventsSpan().empty());
+    CHECK(relative_series->owningEntityIdsSpan().empty());
+}

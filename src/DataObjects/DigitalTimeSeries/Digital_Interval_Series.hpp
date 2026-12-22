@@ -62,6 +62,9 @@
  *   `inherited_id` expansion and absorbed-interval tracking (`0` `materialize()` copies on View or
  *   Lazy sources). Callers recording provenance in `EntityRegistry` convert these receipts without
  *   snapshotting before/after container state.
+ * - **Zero-copy owning spans:** `owningIntervalsSpan()` and `owningEntityIdsSpan()` expose
+ *   read-only contiguous spans over `OwningDigitalIntervalStorage` (`{}` on View or Lazy storage)
+ *   for zero-allocation batch tombstoning and in-place revision carry-forward.
  * 
  * @see DigitalIntervalStorage.hpp for storage implementation details
  * @see ClockTicksIntervalWithId for the element type returned by view()
@@ -90,6 +93,7 @@
 #include <memory>       // std::shared_ptr
 #include <optional>     // std::optional
 #include <ranges>       // std::ranges::views
+#include <span>         // std::span
 #include <string>       // std::string
 #include <string_view>  // std::string_view
 #include <unordered_set>// std::unordered_set
@@ -428,7 +432,7 @@ public:
      *
      * @param src_time_frame Optional source clock for cross-clock interval bound conversion
      * @param dst_time_frame Optional destination clock for cross-clock interval bound conversion
-     * @param out_undo_delete_dst_ids Optional set cleared and populated with minted or expanded `EntityId`s in @p target
+     * @param out_minted_or_expanded_dst_ids Optional set cleared and populated with minted or expanded `EntityId`s in @p target
      * @param out_absorbed_dst_intervals Optional vector cleared and populated with pre-copy @p target intervals absorbed/expanded by `Disjoint` merges
      */
     [[nodiscard]] Neuralyzer::Entity::Lineage::CopyReceipt copyByEntityIdsWithReceipt(
@@ -437,7 +441,7 @@ public:
             NotifyObservers notify = NotifyObservers::Yes,
             TimeFrame const * src_time_frame = nullptr,
             TimeFrame const * dst_time_frame = nullptr,
-            std::unordered_set<EntityId> * out_undo_delete_dst_ids = nullptr,
+            std::unordered_set<EntityId> * out_minted_or_expanded_dst_ids = nullptr,
             std::vector<TimeFrameInterval> * out_absorbed_dst_intervals = nullptr) const;
 
     /**
@@ -570,6 +574,18 @@ public:
                                  EntityId container_id,
                                  std::uint32_t synced_version,
                                  std::vector<EntityId> assigned_ids);
+
+    /**
+     * @brief Read-only contiguous span of sorted `TimeFrameInterval` values when backed by
+     *        `OwningDigitalIntervalStorage` (empty span on View or Lazy storage).
+     */
+    [[nodiscard]] std::span<TimeFrameInterval const> owningIntervalsSpan() const noexcept;
+
+    /**
+     * @brief Read-only contiguous span of owned `IntervalEntity` IDs when backed by
+     *        `OwningDigitalIntervalStorage` (empty span on View or Lazy storage).
+     */
+    [[nodiscard]] std::span<EntityId const> owningEntityIdsSpan() const noexcept;
 
     EntityId bindAndRebuildEntityIds(std::string_view data_key,
                                      std::shared_ptr<EntityRegistry> const & registry,
@@ -847,7 +863,7 @@ private:
             TimeFrame const * src_time_frame,
             TimeFrame const * dst_time_frame,
             bool build_receipt,
-            std::unordered_set<EntityId> * out_undo_delete_dst_ids,
+            std::unordered_set<EntityId> * out_minted_or_expanded_dst_ids,
             std::vector<TimeFrameInterval> * out_absorbed_dst_intervals) const;
 
     /**
