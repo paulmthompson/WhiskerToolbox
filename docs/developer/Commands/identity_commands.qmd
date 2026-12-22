@@ -5,9 +5,9 @@ description: "Undoable container alias, clock rebinding, container deletion, and
 
 ## Overview
 
-The six commands in `src/Commands/Identity/` provide reversible, schema-introspectable operations over container aliases, `TimeFrame` clock bindings, container liveness, and element-level `EntityId` / `GroupId` ownership transfers and deletions.
+The eight commands in `src/Commands/Identity/` provide reversible, schema-introspectable operations over container aliases, `TimeFrame` clock bindings, container cloning and liveness, and element-level `EntityId` / `GroupId` ownership transfers, copies, and deletions.
 
-All six commands resolve string aliases at execution boundaries via `DataManager::resolveDataKey` / `DataManager::resolveTimeKey` and operate directly on `EntityRegistry` and `EntityId`-addressed `DataManager` primitives without string-key pass-through bloat.
+All eight commands resolve string aliases at execution boundaries via `DataManager::resolveDataKey` / `DataManager::resolveTimeKey`, operate directly on `EntityRegistry` and `EntityId`-addressed `DataManager` primitives, and emit `ProvenanceDag` `OpNode` records whenever a container or clock revision advances.
 
 **Source files:**
 
@@ -15,8 +15,11 @@ All six commands resolve string aliases at execution boundaries via `DataManager
 - `src/Commands/Identity/RenameTimeFrame.hpp` / `.cpp`
 - `src/Commands/Identity/SetTimeFrame.hpp` / `.cpp`
 - `src/Commands/Identity/DeleteData.hpp` / `.cpp`
+- `src/Commands/Identity/CloneData.hpp` / `.cpp`
+- `src/Commands/Identity/CopyByEntityIds.hpp` / `.cpp`
 - `src/Commands/Identity/MoveByEntityIds.hpp` / `.cpp`
 - `src/Commands/Identity/DeleteByEntityIds.hpp` / `.cpp`
+- `src/Commands/Identity/CommandProvenanceHelpers.hpp` / `.cpp`
 - `src/Commands/Identity/IdentityCommands.test.cpp`
 - `tests/Entity/oracle_v2/IdentitySnapshot.test.cpp` (`[step2_3][fuzz]`)
 
@@ -24,14 +27,16 @@ All six commands resolve string aliases at execution boundaries via `DataManager
 
 ## Contract Summary (`ShadowOracle` v2)
 
-| Command | `execute()` Contract | `undo()` Contract | Complexity |
-| :--- | :--- | :--- | :--- |
-| `RenameData` | `Bucket 0 IdentityInvariant` (`forContainerRename`) | `Bucket 0 IdentityInvariant` (`forContainerRename`) | $O(1)$ |
-| `RenameTimeFrame` | `Bucket 0 IdentityInvariant` (`forClockRename`) | `Bucket 0 IdentityInvariant` (`forClockRename`) | $O(1)$ |
-| `SetTimeFrame` | `Bucket 1 InPlaceValueMutation` (`forClockRebind`) | `Bucket 1 InPlaceValueMutation` (`forClockRebind`) | $O(1)$ |
-| `DeleteData` | `Bucket 3 MonotonicTombstone` (`allow_primary_container_removal`) | `Bucket 2 PureMint` (`ContainerWriteMode::NewContainer`) | $O(N)$ |
-| `MoveByEntityIds` | `Bucket 4 PartitionTransfer` (`forTransfer`) | `Bucket 4 PartitionTransfer` (`forTransfer`) | $O(N + K)$ |
-| `DeleteByEntityIds` | `Bucket 3 MonotonicTombstone` (`forTarget`) | `Bucket 2 PureMint` (`forTarget`) | $O(N + K)$ |
+| Command | `execute()` Contract | `undo()` Contract | `OpNode` Mapping | Complexity |
+| :--- | :--- | :--- | :--- | :--- |
+| `RenameData` | `Bucket 0 IdentityInvariant` (`forContainerRename`) | `Bucket 0 IdentityInvariant` (`forContainerRename`) | None (alias-only) | $O(1)$ |
+| `RenameTimeFrame` | `Bucket 0 IdentityInvariant` (`forClockRename`) | `Bucket 0 IdentityInvariant` (`forClockRename`) | None (alias-only) | $O(1)$ |
+| `SetTimeFrame` | `Bucket 1 InPlaceValueMutation` (`forClockRebind`) | `Bucket 1 InPlaceValueMutation` (`forClockRebind`) | `AffineBijection1To1` + `TimeFrameClock` | $O(1)$ |
+| `DeleteData` | `Bucket 3 MonotonicTombstone` (`allow_primary_container_removal`) | `Bucket 2 PureMint` (`ContainerWriteMode::NewContainer`) | None (retires slot) | $O(N)$ |
+| `CloneData` | `Bucket 2 PureMint` (`DerivedTransformMapping` if `overwrite=true`) | `Bucket 3 MonotonicTombstone` (`DerivedTransformMapping` if replaced) | `AffineBijection1To1` (`ContainerOrigin::Derived`) | $O(N)$ |
+| `CopyByEntityIds` | `Bucket 5 CoalesceOrBranch` (`forCopy`) | `Bucket 5 CoalesceOrBranch` (`forTarget`) | Dual `PiecewiseRunMap` (`slot 0` copied, `slot 1` retained/absorbed) | $O(N + K)$ |
+| `MoveByEntityIds` | `Bucket 4 PartitionTransfer` (`forTransfer`) | `Bucket 4 PartitionTransfer` (`forTransfer`) | `BitmaskSurvivor1To1` on source + dual `PiecewiseRunMap` on destination | $O(N + K)$ |
+| `DeleteByEntityIds` | `Bucket 3 MonotonicTombstone` (`forTarget`) | `Bucket 2 PureMint` (`forTarget`) | `BitmaskSurvivor1To1` on `execute()`, `PiecewiseRunMap` on `undo()` | $O(N + K)$ |
 
 ---
 
@@ -108,5 +113,31 @@ struct DeleteByEntityIdsParams {
     std::string data_key;
     std::optional<std::vector<std::uint64_t>> entity_ids;
     std::optional<std::uint64_t> group_id;
+};
+```
+
+### `CloneData`
+
+Clones a hosted container (`PointData`, `LineData`, `MaskData`, `AnalogTimeSeries`, `RaggedAnalogTimeSeries`, `DigitalEventSeries`, `DigitalIntervalSeries`, `TensorData`) into an independent owning derived container (`ContainerOrigin::Derived`) under `destination_key`, minting fresh `ContainerEntity` and discrete element `EntityId`s and recording a `16 B` `AffineBijection1To1` `OpNode`. Fails atomically on key collision when `overwrite == false`; when `overwrite == true`, saves any pre-existing payload, clock, `ContainerOrigin`, and `FileOriginRecord` / `GeneratorRecipeRecord` for exact non-resurrecting `undo()`.
+
+```cpp
+struct CloneDataParams {
+    std::string source_key;
+    std::string destination_key;
+    bool overwrite = false;
+};
+```
+
+### `CopyByEntityIds`
+
+Copies discrete elements addressed by `entity_ids` and/or `group_id` from `source_key` into an existing same-type destination container `destination_key` across all five discrete container types (`PointData`, `LineData`, `MaskData`, `DigitalEventSeries`, `DigitalIntervalSeries`), minting fresh `EntityId`s in `destination_key` while leaving `source_key` untouched. Supports `convert_clock = true` across heterogeneous `TimeFrame`s, records dual `PiecewiseRunMap` `OpNode` edges (`slot 0` = copied from source, `slot 1` = retained/coalesced in destination), and restores any pre-existing `Disjoint` intervals absorbed during copy on `undo()`.
+
+```cpp
+struct CopyByEntityIdsParams {
+    std::string source_key;
+    std::string destination_key;
+    std::optional<std::vector<std::uint64_t>> entity_ids;
+    std::optional<std::uint64_t> group_id;
+    bool convert_clock = false;
 };
 ```

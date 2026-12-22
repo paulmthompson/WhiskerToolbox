@@ -1,6 +1,13 @@
 /**
  * @file CommandUIHints.hpp
- * @brief ParameterSchema UI-hint annotators for core command parameter structs.
+ * @brief ParameterSchema field constraint, tooltip, and grouping annotators for registered core commands
+ *
+ * Supplies `ParameterFieldDescriptor` metadata (tooltips, numeric range bounds, and advanced-field
+ * grouping flags) to `CommandRegistry` during static command registration without coupling command
+ * parameter structs to presentation dependencies.
+ *
+ * @note Owns declarative `ParameterSchema` annotations only; command execution and presentation
+ *       consume the resulting `CommandInfo::parameter_schema` independently.
  */
 
 #ifndef COMMAND_UI_HINTS_HPP
@@ -242,6 +249,37 @@ inline void annotateDeleteByEntityIdsSchema(ParameterSchema & schema) {
     requireField(schema, "entity_ids").tooltip = "Optional explicit list of EntityIds to delete";
     requireField(schema, "group_id").tooltip =
             "Optional EntityGroupManager GroupId whose members should be deleted";
+}
+
+inline void annotateCloneDataSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "source_key").tooltip =
+            "Existing DataManager key of the container to clone";
+    requireField(schema, "destination_key").tooltip =
+            "Target DataManager key for the cloned derived container";
+
+    auto & overwrite = requireField(schema, "overwrite");
+    overwrite.tooltip =
+            "Replace an existing container at destination_key instead of failing on key collision";
+    overwrite.is_advanced = true;
+}
+
+inline void annotateCopyByEntityIdsSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "source_key").tooltip =
+            "Data key of the source discrete container to copy entities from";
+    requireField(schema, "destination_key").tooltip =
+            "Data key of the destination discrete container to copy entities into";
+    requireField(schema, "entity_ids").tooltip = "Optional explicit list of EntityIds to copy";
+    requireField(schema, "group_id").tooltip =
+            "Optional EntityGroupManager GroupId whose members should be copied";
+
+    auto & convert_clock = requireField(schema, "convert_clock");
+    convert_clock.tooltip =
+            "Convert timestamps when source and destination containers belong to different TimeFrames";
+    convert_clock.is_advanced = true;
 }
 
 }// namespace commands

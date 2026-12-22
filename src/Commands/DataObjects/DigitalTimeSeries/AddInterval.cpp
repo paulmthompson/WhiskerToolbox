@@ -6,6 +6,7 @@
 #include "AddInterval.hpp"
 
 #include "Core/CommandContext.hpp"
+#include "Identity/CommandProvenanceHelpers.hpp"
 
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
@@ -42,6 +43,7 @@ CommandResult AddInterval::execute(CommandContext const & ctx) {
     }
 
     auto series = ctx.data_manager->getData<DigitalIntervalSeries>(_params.interval_key);
+    bool const existed_before = (series != nullptr);
     if (!series) {
         if (!_params.create_if_missing) {
             return CommandResult::error(
@@ -69,9 +71,31 @@ CommandResult AddInterval::execute(CommandContext const & ctx) {
                 _params.interval_key + "'");
     }
 
+    EntityId const cid = ctx.data_manager->resolveDataKey(_params.interval_key);
+    VersionedEntityId const before_vid =
+            existed_before ? detail::snapshotContainerVersion(*ctx.data_manager, cid)
+                           : VersionedEntityId{};
+    std::vector<TimeFrameInterval> const before_ivs =
+            existed_before ? detail::snapshotStoredIntervals(*series)
+                           : std::vector<TimeFrameInterval>{};
+    std::vector<EntityId> const before_ids =
+            existed_before ? detail::snapshotOrderedDiscreteIds(DataTypeVariant{series})
+                           : std::vector<EntityId>{};
+
     series->addEvent(
             TimeFrameIndex(_params.start_frame),
             TimeFrameIndex(_params.end_frame));
+
+    if (existed_before) {
+        static_cast<void>(detail::commitIntervalMutationOpNode(
+                *ctx.data_manager,
+                before_vid,
+                before_ivs,
+                before_ids,
+                *series,
+                "AddInterval",
+                toJson()));
+    }
 
     return CommandResult::ok({_params.interval_key});
 }

@@ -714,6 +714,12 @@ public:
     [[nodiscard]] std::string exportProvenanceMermaid() const;
 
     /**
+     * @brief Export the session's bipartite provenance graph as a Graphviz `digraph` DOT document.
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::string exportProvenanceDot() const;
+
+    /**
      * @brief Export the session's provenance arena and root anchors as a canonical JSON document.
      * @note Thread-safe
      */

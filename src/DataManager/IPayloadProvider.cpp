@@ -218,135 +218,211 @@ void collectAllFlatIndicesAtFrameInPayload(
         return {};
     }
 
-    std::vector<std::pair<VersionedEntityId, std::size_t>> queue;
-    queue.emplace_back(norm_start, start_flat_index);
+    struct QueueItem {
+        VersionedEntityId vid{};
+        std::size_t flat_idx{0U};
+        EntityId carried_eid{0};
+    };
+
+    std::vector<QueueItem> queue;
+    queue.push_back(QueueItem{
+            .vid = norm_start,
+            .flat_idx = start_flat_index,
+            .carried_eid = EntityId{0}});
     std::unordered_set<std::pair<VersionedEntityId, std::size_t>, VersionedFlatPairHashLocal>
             visited;
-    visited.insert(queue.front());
+    visited.emplace(norm_start, start_flat_index);
 
     std::vector<EntityId> out;
     std::unordered_set<EntityId> seen_entities;
     std::vector<std::size_t> src_indices;
 
+    auto is_partition_transfer_step = [](std::span<StepRecipe const> steps) noexcept -> bool {
+        if (steps.empty()) {
+            return false;
+        }
+        std::string_view const name = steps.front().operation_name;
+        return name == "MoveByEntityIds" ||
+               name == "Undo(MoveByEntityIds)" ||
+               name == "MoveByTimeRange" ||
+               name == "Undo(MoveByTimeRange)";
+    };
+
+    auto is_run_preserved_in_map = [](MappingDescriptor const & mapping,
+                                      std::size_t dst_idx) noexcept -> bool {
+        if (std::holds_alternative<AffineBijection1To1>(mapping) ||
+            std::holds_alternative<BitmaskSurvivor1To1>(mapping)) {
+            return true;
+        }
+        if (auto const * pm = std::get_if<PiecewiseRunMap>(&mapping)) {
+            for (ContiguousIndexRun const & run: pm->runs()) {
+                if (dst_idx >= run.dst_start && dst_idx < run.dst_start + run.count) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
     for (std::size_t head = 0U; head < queue.size(); ++head) {
-        auto const [curr_vid, curr_idx] = queue[head];
+        auto const [curr_vid, curr_idx, carried_eid] = queue[head];
+        EntityId const live_here = provider.resolveEntityIdAtFlatIndex(curr_vid, curr_idx);
+        EntityId const known_here = live_here.isValid() ? live_here : carried_eid;
+
         auto const op_opt = reg.findProducerOp(curr_vid);
         if (!op_opt.has_value()) {
-            EntityId const root_eid = provider.resolveEntityIdAtFlatIndex(curr_vid, curr_idx);
-            if (root_eid.isValid() && seen_entities.insert(root_eid).second) {
-                out.push_back(root_eid);
+            if (known_here.isValid() && seen_entities.insert(known_here).second) {
+                out.push_back(known_here);
             }
             continue;
         }
 
-        OpOutputEdge const * matching_out = nullptr;
+        bool found_target_edge = false;
+        bool mapped_any_upstream = false;
+        bool const is_transfer_op = is_partition_transfer_step(op_opt->steps);
+
         for (OpOutputEdge const & out_edge: op_opt->outputs) {
-            if (out_edge.target == curr_vid) {
-                matching_out = &out_edge;
-                break;
+            if (out_edge.target != curr_vid) {
+                continue;
             }
-        }
-        if (matching_out == nullptr) {
-            EntityId const root_eid = provider.resolveEntityIdAtFlatIndex(curr_vid, curr_idx);
-            if (root_eid.isValid() && seen_entities.insert(root_eid).second) {
-                out.push_back(root_eid);
+            found_target_edge = true;
+            src_indices.clear();
+            bool const mapped_by_index =
+                    tryMapDstToSrcIndices(out_edge.mapping, curr_idx, src_indices);
+            if (mapped_by_index) {
+                if (src_indices.empty()) {
+                    continue;
+                }
+                mapped_any_upstream = true;
+                bool const preserves_same_container_id =
+                        is_run_preserved_in_map(out_edge.mapping, curr_idx);
+                for (OpInputEdge const & in_edge: op_opt->inputs) {
+                    if (in_edge.kind != OpInputKind::DataContainer) {
+                        continue;
+                    }
+                    if (out_edge.mapping_input_slot != kAllElementInputSlots &&
+                        in_edge.input_slot_idx != out_edge.mapping_input_slot) {
+                        continue;
+                    }
+                    bool const carry_id =
+                            src_indices.size() == 1U &&
+                            (is_transfer_op ||
+                             (in_edge.source.id == curr_vid.id && preserves_same_container_id));
+                    EntityId const next_carried = carry_id ? known_here : EntityId{0};
+                    for (std::size_t const src_idx: src_indices) {
+                        std::pair<VersionedEntityId, std::size_t> const next_key{
+                                in_edge.source, src_idx};
+                        if (visited.insert(next_key).second) {
+                            queue.push_back(QueueItem{
+                                    .vid = in_edge.source,
+                                    .flat_idx = src_idx,
+                                    .carried_eid = next_carried});
+                        }
+                    }
+                }
+                continue;
             }
-            continue;
-        }
 
-        src_indices.clear();
-        bool const mapped_by_index =
-                tryMapDstToSrcIndices(matching_out->mapping, curr_idx, src_indices);
-        if (mapped_by_index) {
+            auto const * tg = std::get_if<TimeGroupedMapping>(&out_edge.mapping);
+            if (tg == nullptr) {
+                continue;
+            }
+
+            if (tg->kind == TimeGroupKind::AllToOneByTime && !tg->retained_src_frame_rle.empty()) {
+                std::size_t frame_cursor = 0U;
+                std::size_t flat_cursor = 0U;
+                for (RleFrameBoundary const & run: tg->retained_src_frame_rle) {
+                    if (run.frame_run_length == 0U || run.elements_per_frame == 0U) {
+                        continue;
+                    }
+                    auto const run_frames = static_cast<std::size_t>(run.frame_run_length);
+                    auto const per_frame = static_cast<std::size_t>(run.elements_per_frame);
+                    if (curr_idx < frame_cursor + run_frames) {
+                        std::size_t const local_frame = curr_idx - frame_cursor;
+                        std::size_t const begin_idx = flat_cursor + local_frame * per_frame;
+                        for (std::size_t k = 0U; k < per_frame; ++k) {
+                            src_indices.push_back(begin_idx + k);
+                        }
+                        break;
+                    }
+                    frame_cursor += run_frames;
+                    flat_cursor += run_frames * per_frame;
+                }
+                if (!src_indices.empty()) {
+                    mapped_any_upstream = true;
+                }
+                for (OpInputEdge const & in_edge: op_opt->inputs) {
+                    if (in_edge.kind != OpInputKind::DataContainer) {
+                        continue;
+                    }
+                    if (out_edge.mapping_input_slot != kAllElementInputSlots &&
+                        in_edge.input_slot_idx != out_edge.mapping_input_slot) {
+                        continue;
+                    }
+                    for (std::size_t const src_idx: src_indices) {
+                        std::pair<VersionedEntityId, std::size_t> const next_key{
+                                in_edge.source, src_idx};
+                        if (visited.insert(next_key).second) {
+                            queue.push_back(QueueItem{
+                                    .vid = in_edge.source,
+                                    .flat_idx = src_idx,
+                                    .carried_eid = EntityId{0}});
+                        }
+                    }
+                }
+                continue;
+            }
+
+            // Live payload frame-grouped fallback when retained_src_frame_rle is empty
+            std::optional<TimeFrameIndex> frame_opt =
+                    (head == 0U && known_start_frame.has_value()) ? known_start_frame
+                                                                  : std::nullopt;
+            if (!frame_opt.has_value()) {
+                if (auto const curr_pay = provider.getPayload(curr_vid)) {
+                    frame_opt = findFrameAtFlatIndexInPayload(*curr_pay, curr_idx);
+                }
+            }
+            if (!frame_opt.has_value()) {
+                continue;
+            }
+
             for (OpInputEdge const & in_edge: op_opt->inputs) {
                 if (in_edge.kind != OpInputKind::DataContainer) {
                     continue;
                 }
-                if (matching_out->mapping_input_slot != kAllElementInputSlots &&
-                    in_edge.input_slot_idx != matching_out->mapping_input_slot) {
+                if (out_edge.mapping_input_slot != kAllElementInputSlots &&
+                    in_edge.input_slot_idx != out_edge.mapping_input_slot) {
                     continue;
                 }
-                for (std::size_t const src_idx: src_indices) {
-                    std::pair<VersionedEntityId, std::size_t> const next{in_edge.source, src_idx};
-                    if (visited.insert(next).second) {
-                        queue.push_back(next);
+                if (auto const src_pay = provider.getPayload(in_edge.source)) {
+                    collectAllFlatIndicesAtFrameInPayload(*src_pay, *frame_opt, src_indices);
+                    if (!src_indices.empty()) {
+                        mapped_any_upstream = true;
+                    }
+                    for (std::size_t const src_idx: src_indices) {
+                        std::pair<VersionedEntityId, std::size_t> const next_key{
+                                in_edge.source, src_idx};
+                        if (visited.insert(next_key).second) {
+                            queue.push_back(QueueItem{
+                                    .vid = in_edge.source,
+                                    .flat_idx = src_idx,
+                                    .carried_eid = EntityId{0}});
+                        }
                     }
                 }
             }
-            continue;
         }
 
-        auto const * tg = std::get_if<TimeGroupedMapping>(&matching_out->mapping);
-        if (tg == nullptr) {
-            continue;
-        }
-
-        if (tg->kind == TimeGroupKind::AllToOneByTime && !tg->retained_src_frame_rle.empty()) {
-            std::size_t frame_cursor = 0U;
-            std::size_t flat_cursor = 0U;
-            for (RleFrameBoundary const & run: tg->retained_src_frame_rle) {
-                if (run.frame_run_length == 0U || run.elements_per_frame == 0U) {
-                    continue;
-                }
-                auto const run_frames = static_cast<std::size_t>(run.frame_run_length);
-                auto const per_frame = static_cast<std::size_t>(run.elements_per_frame);
-                if (curr_idx < frame_cursor + run_frames) {
-                    std::size_t const local_frame = curr_idx - frame_cursor;
-                    std::size_t const begin_idx = flat_cursor + local_frame * per_frame;
-                    for (std::size_t k = 0U; k < per_frame; ++k) {
-                        src_indices.push_back(begin_idx + k);
-                    }
-                    break;
-                }
-                frame_cursor += run_frames;
-                flat_cursor += run_frames * per_frame;
-            }
-            for (OpInputEdge const & in_edge: op_opt->inputs) {
-                if (in_edge.kind != OpInputKind::DataContainer) {
-                    continue;
-                }
-                if (matching_out->mapping_input_slot != kAllElementInputSlots &&
-                    in_edge.input_slot_idx != matching_out->mapping_input_slot) {
-                    continue;
-                }
-                for (std::size_t const src_idx: src_indices) {
-                    std::pair<VersionedEntityId, std::size_t> const next{in_edge.source, src_idx};
-                    if (visited.insert(next).second) {
-                        queue.push_back(next);
-                    }
-                }
-            }
-            continue;
-        }
-
-        // Live payload frame-grouped fallback when retained_src_frame_rle is empty
-        std::optional<TimeFrameIndex> frame_opt =
-                (head == 0U && known_start_frame.has_value()) ? known_start_frame : std::nullopt;
-        if (!frame_opt.has_value()) {
-            if (auto const curr_pay = provider.getPayload(curr_vid)) {
-                frame_opt = findFrameAtFlatIndexInPayload(*curr_pay, curr_idx);
-            }
-        }
-        if (!frame_opt.has_value()) {
-            continue;
-        }
-
-        for (OpInputEdge const & in_edge: op_opt->inputs) {
-            if (in_edge.kind != OpInputKind::DataContainer) {
-                continue;
-            }
-            if (matching_out->mapping_input_slot != kAllElementInputSlots &&
-                in_edge.input_slot_idx != matching_out->mapping_input_slot) {
-                continue;
-            }
-            if (auto const src_pay = provider.getPayload(in_edge.source)) {
-                collectAllFlatIndicesAtFrameInPayload(*src_pay, *frame_opt, src_indices);
-                for (std::size_t const src_idx: src_indices) {
-                    std::pair<VersionedEntityId, std::size_t> const next{in_edge.source, src_idx};
-                    if (visited.insert(next).second) {
-                        queue.push_back(next);
-                    }
-                }
+        if (!found_target_edge ||
+            (!mapped_any_upstream &&
+             !op_opt->steps.empty() &&
+             (op_opt->steps.front().operation_name == "AddInterval" ||
+              op_opt->steps.front().operation_name == "SetEventAtTime" ||
+              op_opt->steps.front().operation_name == "FlipEventAtTime" ||
+              op_opt->steps.front().operation_name == "Undo(DeleteByEntityIds)" ||
+              op_opt->steps.front().operation_name == "Undo(CopyByEntityIds)"))) {
+            if (known_here.isValid() && seen_entities.insert(known_here).second) {
+                out.push_back(known_here);
             }
         }
     }

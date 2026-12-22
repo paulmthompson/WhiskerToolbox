@@ -1,6 +1,6 @@
 /**
  * @file RegistryCommandFuzzer.test.cpp
- * @brief RegistryCommandFuzzer verification suite: 100% CommandRegistry completeness gate (21/21),
+ * @brief RegistryCommandFuzzer verification suite: 100% CommandRegistry completeness gate (23/23),
  *        1,000-seed randomized contract fuzzer via executeSequence() + undoCommand() + CommandContractGuard,
  *        Law A2 lazy TensorDesign rename immunity, frame-range/interval transitions, synthesis/persistence,
  *        and TransformsV2 pipeline + compositional ForEachKey dispatch.
@@ -74,11 +74,13 @@ void registerAllCommandLibraries() {
     Neuralyzer::Transforms::V2::register_transformsv2_commands();
 }
 
-constexpr std::array<char const *, 21> kAllRegisteredCommandNames = {
+constexpr std::array<char const *, 23> kAllRegisteredCommandNames = {
         "AddInterval",
         "AdvanceFrame",
         "ChangeImageSize",
         "ClearLineDataAtTime",
+        "CloneData",
+        "CopyByEntityIds",
         "CopyByTimeRange",
         "DeleteByEntityIds",
         "DeleteData",
@@ -155,7 +157,7 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
     REQUIRE(unenrolled.empty());
 
     auto const enrolled = discoverEnrolledCommands(reg, catalog);
-    REQUIRE(enrolled.size() >= 21U);
+    REQUIRE(enrolled.size() >= 23U);
     REQUIRE(enrolled.size() == reg.availableCommands().size());
 
     auto const spec_errors = validateEnrolledCommandSpecs(enrolled, catalog);
@@ -182,6 +184,8 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
     }
 
     for (char const * undoable_expected: {
+                 "CloneData",
+                 "CopyByEntityIds",
                  "DeleteByEntityIds",
                  "DeleteData",
                  "LoadData",
@@ -275,7 +279,7 @@ TEST_CASE("ShadowOracle - 1000-seed randomized RegistryCommandFuzzer across all 
 
     REQUIRE(report.ok);
     CHECK(report.seeds_completed == 1000U);
-    CHECK(report.enrolled_command_count >= 21U);
+    CHECK(report.enrolled_command_count >= 23U);
     CHECK(report.succeeded_exec_count > 10000U);
     CHECK(report.failed_atomic_exec_count > 1200U);
     CHECK(report.undo_verifications_run > 2200U);
@@ -296,8 +300,10 @@ TEST_CASE("ShadowOracle - 1000-seed randomized RegistryCommandFuzzer across all 
         CHECK(report.failed_atomic_by_command.contains(cmd_name));
     }
 
-    // All 8 statically undoable commands PLUS dynamically undoable ForEachKey batches must exercise Law A1 undo()!
+    // All 10 statically undoable commands PLUS dynamically undoable ForEachKey batches must exercise Law A1 undo()!
     for (char const * undo_cmd: {
+                 "CloneData",
+                 "CopyByEntityIds",
                  "DeleteByEntityIds",
                  "DeleteData",
                  "ForEachKey",
