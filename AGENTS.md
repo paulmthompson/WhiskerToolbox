@@ -29,6 +29,7 @@ Compiling and configuring generates many warnings and mountains of text. **Do NO
 
 - **Never run `ninja` or `make` directly in the build directory.**
 - **Never modify or delete files in `out/build/`.** Doing so can invalidate the CMake cache and trigger a full rebuild.
+- **Run `cmake --build` and `cmake --preset` directly with `BypassSandbox: true`:** Because external toolchains (`vcpkg`, `/opt/Qt`) reside outside the workspace, running `cmake --build` inside the filesystem sandbox makes external `build.ninja` inputs appear missing (`ENOENT`), triggering a failed `RERUN_CMAKE` that dirties `CMakeCache.txt` and forces an expensive reconfigure on retry. Keep `clang-format`, `run-clang-tidy`, static checks, and `ctest` sandboxed (`BypassSandbox: false`).
 - **Pre-Build Architecture & Header Gate (`arch-gate`):** Whenever `src/**/*.hpp` headers or `CMakeLists.txt` files have uncommitted changes, `cmake --build` runs `tools/static_analysis/check_architecture_layers.py` and requires a fresh-context `arch-reviewer` subagent stamp auditing 4-tier boundaries, coupling/DI seams, and Doxygen contracts before compilation starts.
 
 ## Running Tests
