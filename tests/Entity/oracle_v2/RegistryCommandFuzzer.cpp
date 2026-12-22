@@ -41,6 +41,7 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -561,6 +562,49 @@ CommandFuzzReport runRegistryCommandFuzzer(
     }
 
     std::atomic<bool> stop_requested{false};
+    std::size_t const max_unique_failures = std::max<std::size_t>(1U, config.max_unique_failures);
+    std::mutex failures_mutex;
+    std::map<std::string, std::size_t> seen_failure_keys;
+    std::vector<TestStochastic::DeduplicatedSeedFailure> shared_unique_failures;
+
+    auto record_dedup_failure = [&](std::uint64_t const seed,
+                                    std::size_t const step,
+                                    std::string_view const verb,
+                                    std::string_view const phase,
+                                    std::string failure_msg,
+                                    std::vector<std::string> swarm_verbs,
+                                    std::vector<std::string> trace) {
+        std::string const key =
+                TestStochastic::normalizeFailureDedupKey(verb, phase, failure_msg);
+        std::scoped_lock const lock(failures_mutex);
+        auto const it = seen_failure_keys.find(key);
+        if (it != seen_failure_keys.end()) {
+            auto & rec = shared_unique_failures[it->second];
+            ++rec.duplicate_hits;
+            if (seed < rec.first_seed) {
+                rec.first_seed = seed;
+                rec.failing_step = step;
+                rec.failure_report = std::move(failure_msg);
+                rec.active_swarm_verbs = std::move(swarm_verbs);
+                rec.failing_seed_trace = std::move(trace);
+            }
+            return;
+        }
+        if (shared_unique_failures.size() < max_unique_failures) {
+            seen_failure_keys.emplace(key, shared_unique_failures.size());
+            shared_unique_failures.push_back(TestStochastic::DeduplicatedSeedFailure{
+                    .dedup_key = key,
+                    .first_seed = seed,
+                    .failing_step = step,
+                    .duplicate_hits = 1U,
+                    .failure_report = std::move(failure_msg),
+                    .active_swarm_verbs = std::move(swarm_verbs),
+                    .failing_seed_trace = std::move(trace)});
+        }
+        if (shared_unique_failures.size() >= max_unique_failures) {
+            stop_requested.store(true, std::memory_order_relaxed);
+        }
+    };
 
     auto run_worker = [&](WorkerSlice const slice) {
         WorkerResult & out = worker_results[slice.worker_idx];
@@ -589,14 +633,15 @@ CommandFuzzReport runRegistryCommandFuzzer(
             if (is_swarm_seed) {
                 ++out.swarm_seeds_executed;
             }
-            auto record_swarm_subset_on_failure = [&]() {
-                out.failing_seed_swarm_commands.clear();
+            auto build_swarm_verbs_for_failure = [&]() {
+                std::vector<std::string> names;
                 if (is_swarm_seed) {
-                    out.failing_seed_swarm_commands.reserve(active_cmd_indices.size());
+                    names.reserve(active_cmd_indices.size());
                     for (std::size_t const idx: active_cmd_indices) {
-                        out.failing_seed_swarm_commands.push_back(enrolled[idx].name);
+                        names.push_back(enrolled[idx].name);
                     }
                 }
+                return names;
             };
             std::uint64_t symbol_serial = 1ULL;
             seed_trace.clear();
@@ -618,13 +663,15 @@ CommandFuzzReport runRegistryCommandFuzzer(
             captureIdentitySnapshotInto(*dm, initial_snapshot);
             if (auto const init_ledger_errs = ledger.recordSnapshot(initial_snapshot);
                 !init_ledger_errs.empty()) {
-                stop_requested.store(true, std::memory_order_relaxed);
-                out.ok = false;
-                out.failing_seed = seed;
-                out.failing_step = 0U;
-                out.failure_report = init_ledger_errs.front();
-                record_swarm_subset_on_failure();
-                return;
+                record_dedup_failure(
+                        seed,
+                        0U,
+                        "SeedWorkspace",
+                        "init",
+                        init_ledger_errs.front(),
+                        build_swarm_verbs_for_failure(),
+                        seed_trace);
+                continue;
             }
 
             CommandContractGuard contract_guard(ledger, catalog, registry);
@@ -658,28 +705,32 @@ CommandFuzzReport runRegistryCommandFuzzer(
                 }
 
                 if (!undo_res.success || !contract_guard.ok()) {
-                    stop_requested.store(true, std::memory_order_relaxed);
-                    out.ok = false;
-                    out.failing_seed = seed;
-                    out.failing_step = step_num;
-                    out.failure_report = !contract_guard.ok()
-                                                 ? contract_guard.formatViolations()
-                                                 : ("LIFO undo() failed on '" +
-                                                    top.frame.cmd_name +
-                                                    "': " + undo_res.error_message);
-                    out.failing_seed_trace = seed_trace;
-                    record_swarm_subset_on_failure();
+                    std::string err_msg =
+                            !contract_guard.ok()
+                                    ? contract_guard.formatViolations()
+                                    : ("LIFO undo() failed on '" + top.frame.cmd_name +
+                                       "': " + undo_res.error_message);
+                    record_dedup_failure(
+                            seed,
+                            step_num,
+                            top.frame.cmd_name,
+                            "undo",
+                            std::move(err_msg),
+                            build_swarm_verbs_for_failure(),
+                            seed_trace);
                     return false;
                 }
                 return true;
             };
 
+            bool seed_failed = false;
             for (std::size_t step = 0U; step < config.steps_per_seed; ++step) {
                 bool const workspace_empty = dm->getAllContainerIds().empty();
                 if (!undo_stack.empty() &&
                     (workspace_empty || u01(rng) < config.mid_stream_undo_probability)) {
                     if (!pop_and_verify_undo(step)) {
-                        return;
+                        seed_failed = true;
+                        break;
                     }
                     continue;
                 }
@@ -735,16 +786,17 @@ CommandFuzzReport runRegistryCommandFuzzer(
 
                 auto parsed_generic = rfl::json::read<rfl::Generic>(raw_params_json);
                 if (!parsed_generic) {
-                    stop_requested.store(true, std::memory_order_relaxed);
-                    out.ok = false;
-                    out.failing_seed = seed;
-                    out.failing_step = step;
-                    out.failure_report =
+                    record_dedup_failure(
+                            seed,
+                            step,
+                            info.name,
+                            "synthesize",
                             "Synthesizer produced invalid JSON for '" + info.name +
-                            "': " + raw_params_json;
-                    out.failing_seed_trace = seed_trace;
-                    record_swarm_subset_on_failure();
-                    return;
+                                    "': " + raw_params_json,
+                            build_swarm_verbs_for_failure(),
+                            seed_trace);
+                    seed_failed = true;
+                    break;
                 }
 
                 commands::CommandDescriptor desc;
@@ -767,17 +819,18 @@ CommandFuzzReport runRegistryCommandFuzzer(
                 ++out.total_exec_attempts;
 
                 if (seq_res.executed_commands.empty()) {
-                    stop_requested.store(true, std::memory_order_relaxed);
-                    out.ok = false;
-                    out.failing_seed = seed;
-                    out.failing_step = step;
-                    out.failure_report =
+                    record_dedup_failure(
+                            seed,
+                            step,
+                            info.name,
+                            "instantiate",
                             "executeSequence failed to instantiate '" + info.name +
-                            "' from raw JSON: " + raw_params_json + " (" +
-                            seq_res.result.error_message + ")";
-                    out.failing_seed_trace = seed_trace;
-                    record_swarm_subset_on_failure();
-                    return;
+                                    "' from raw JSON: " + raw_params_json + " (" +
+                                    seq_res.result.error_message + ")",
+                            build_swarm_verbs_for_failure(),
+                            seed_trace);
+                    seed_failed = true;
+                    break;
                 }
 
                 std::unique_ptr<commands::ICommand> executed_cmd =
@@ -814,27 +867,30 @@ CommandFuzzReport runRegistryCommandFuzzer(
                     auto const inv = Neuralyzer::Entity::validateEntityInvariants(*dm);
                     ++out.live_invariant_audits_run;
                     if (!inv.ok()) {
-                        stop_requested.store(true, std::memory_order_relaxed);
-                        out.ok = false;
-                        out.failing_seed = seed;
-                        out.failing_step = step;
-                        out.failure_report =
-                                "[EntityInvariantChecker] " + inv.violations.front();
-                        out.failing_seed_trace = seed_trace;
-                        record_swarm_subset_on_failure();
-                        return;
+                        record_dedup_failure(
+                                seed,
+                                step,
+                                info.name,
+                                "exec",
+                                "[EntityInvariantChecker] " + inv.violations.front(),
+                                build_swarm_verbs_for_failure(),
+                                seed_trace);
+                        seed_failed = true;
+                        break;
                     }
                 }
 
                 if (!contract_guard.ok()) {
-                    stop_requested.store(true, std::memory_order_relaxed);
-                    out.ok = false;
-                    out.failing_seed = seed;
-                    out.failing_step = step;
-                    out.failure_report = contract_guard.formatViolations();
-                    out.failing_seed_trace = seed_trace;
-                    record_swarm_subset_on_failure();
-                    return;
+                    record_dedup_failure(
+                            seed,
+                            step,
+                            info.name,
+                            "exec",
+                            contract_guard.formatViolations(),
+                            build_swarm_verbs_for_failure(),
+                            seed_trace);
+                    seed_failed = true;
+                    break;
                 }
 
                 if (seq_res.result.success && executed_cmd != nullptr) {
@@ -907,26 +963,34 @@ CommandFuzzReport runRegistryCommandFuzzer(
                 }
             }
 
+            if (seed_failed) {
+                continue;
+            }
+
             if (config.drain_undo_at_seed_end) {
                 std::size_t drain_step = config.steps_per_seed;
                 while (!undo_stack.empty()) {
                     if (!pop_and_verify_undo(drain_step++)) {
-                        return;
+                        seed_failed = true;
+                        break;
                     }
+                }
+                if (seed_failed) {
+                    continue;
                 }
                 auto const final_inv = Neuralyzer::Entity::validateEntityInvariants(*dm);
                 ++out.live_invariant_audits_run;
                 if (!final_inv.ok()) {
-                    stop_requested.store(true, std::memory_order_relaxed);
-                    out.ok = false;
-                    out.failing_seed = seed;
-                    out.failing_step = drain_step;
-                    out.failure_report =
+                    record_dedup_failure(
+                            seed,
+                            drain_step,
+                            "PostUndoDrain",
+                            "undo",
                             "[EntityInvariantChecker post-undo drain] " +
-                            final_inv.violations.front();
-                    out.failing_seed_trace = seed_trace;
-                    record_swarm_subset_on_failure();
-                    return;
+                                    final_inv.violations.front(),
+                            build_swarm_verbs_for_failure(),
+                            seed_trace);
+                    continue;
                 }
             }
 
@@ -974,14 +1038,23 @@ CommandFuzzReport runRegistryCommandFuzzer(
                 final_report.undone_by_command[enrolled[i].name] += wr.undone_counts[i];
             }
         }
-        if (!wr.ok && final_report.ok) {
-            final_report.ok = false;
-            final_report.failing_seed = wr.failing_seed;
-            final_report.failing_step = wr.failing_step;
-            final_report.failure_report = std::move(wr.failure_report);
-            final_report.failing_seed_trace = std::move(wr.failing_seed_trace);
-            final_report.failing_seed_swarm_commands = std::move(wr.failing_seed_swarm_commands);
-        }
+    }
+
+    if (!shared_unique_failures.empty()) {
+        std::ranges::sort(
+                shared_unique_failures,
+                [](TestStochastic::DeduplicatedSeedFailure const & a,
+                   TestStochastic::DeduplicatedSeedFailure const & b) {
+                    return a.first_seed < b.first_seed;
+                });
+        final_report.ok = false;
+        final_report.failing_seed = shared_unique_failures.front().first_seed;
+        final_report.failing_step = shared_unique_failures.front().failing_step;
+        final_report.failure_report = shared_unique_failures.front().failure_report;
+        final_report.failing_seed_trace = shared_unique_failures.front().failing_seed_trace;
+        final_report.failing_seed_swarm_commands =
+                shared_unique_failures.front().active_swarm_verbs;
+        final_report.unique_failures = std::move(shared_unique_failures);
     }
 
     auto const t_end = std::chrono::steady_clock::now();

@@ -1,10 +1,10 @@
-# Nightly Stateful & Coverage-Guided Fuzzing CI — Completed Phases (N1–N6)
+# Nightly Stateful & Coverage-Guided Fuzzing CI — Completed Phases (N1–N7a)
 
 > **Status:** Completed (`2026-12-22`).  
-> **Active Roadmap (Remaining Phases N7–N8):** [Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md)  
+> **Active Roadmap (Remaining Phases N7b–N8):** [Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md)  
 > **Related Docs:** [Fuzz Bug Ledger](fuzz_bug_ledger.md) · [Fuzz Testing Overview](fuzzing.qmd) · [Workspace & EditorState Fuzz Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md) · [Entity Invariant Checker Reference](../DataManager/Entity/EntityInvariantChecker.qmd)
 
-This document archives the completed design, implementation inventory, verification receipts, and initial bug discoveries for **Phases N1–N6** of the nightly fuzzing CI pipeline. All six phases were delivered with **zero `src/` production edits**, preserving WhiskerToolbox's Test/Production Firewall and 4-tier library layering.
+This document archives the completed design, implementation inventory, verification receipts, and initial bug discoveries for **Phases N1–N7a** of the nightly fuzzing CI pipeline. All completed phases were delivered with **zero `src/` production edits**, preserving WhiskerToolbox's Test/Production Firewall and 4-tier library layering.
 
 ---
 
@@ -18,6 +18,7 @@ This document archives the completed design, implementation inventory, verificat
 | **Phase N4** | Two-job scheduled & manual GitHub Actions workflow (`ubuntu-latest` + `self-hosted`) | `.github/workflows/nightly_fuzz.yml` | ✅ Verified (YAML/JSON/Python syntax & runner contract validated) |
 | **Phase N5** | Coverage-plateau early stopping (`SIGTERM` via FuzzTest `HandleTermination`), per-`FUZZ_TEST` round-robin scheduling, & shared stage budget pool | `tools/ci/run_nightly_fuzz.py`, `.github/workflows/nightly_fuzz.yml` | ✅ Verified (`4/4` live IO/struct targets plateau-stopped in `7.0–7.5 s`, saving `150.6 s` with 0 edge loss; crash & deadline self-tests pass) |
 | **Phase N6** | Universal corpus regression replay (`--replay-all` / `--replay-only`), atomic `FUZZTEST_MINIMIZE_TESTSUITE_DIR` minimization, & zero-state daily queue rotation | `tools/ci/run_nightly_fuzz.py`, `.github/workflows/nightly_fuzz.yml` | ✅ Verified (`25/25` binaries replayed `560` inputs in `58.3 s`; minimization shrank `560 -> 91` files (`-83.8%`, `0.49 MB -> 0.09 MB`); atomic-swap safety self-test passed) |
+| **Phase N7a** | In-process deduplicated multi-failure collection (`WT_FUZZ_MAX_FAILURES`), mechanical failure-key normalization, & multi-failure Markdown reporting | `tests/shared/stochastic/FuzzCampaignEnv.{hpp,cpp}`, `RegistryCommandFuzzer.{hpp,cpp,test.cpp}`, `MethodTableFuzzer.{hpp,cpp}`, `DataObjectMethodTable.test.cpp`, `CowViewIsolationVerifier.test.cpp`, `tools/ci/run_nightly_fuzz.py` | ✅ Verified (`20,000`-seed `RegistryCommandFuzzer` completed all seeds, collapsing `7` `FUZZ-001` hits into `1` unique bucket; `0` other distinct failures; `0` clang-tidy warnings) |
 
 ---
 
@@ -68,6 +69,11 @@ This document archives the completed design, implementation inventory, verificat
   - **Zero-state daily rotation:** Offsets the round-robin binary queue start by `utc_day_of_year % len(binaries)` so shorter shared-pool campaigns rotate fairly across binaries over the week without persisted telemetry files.
 - **`.github/workflows/nightly_fuzz.yml`:** Job 2 passes `--replay-all --minimize-threshold-files 500` on every `burn`/`nightly` run and automatically enables `--minimize-corpus` on Sundays (`date -u +%u == 7`).
 
+### Phase N7a — Deduplicated Multi-Failure Collection & Mechanical Fingerprinting
+- **`tests/shared/stochastic/FuzzCampaignEnv.{hpp,cpp}`:** Added `WT_FUZZ_MAX_FAILURES` parsing (default `1` in PR `smoke` and `WT_FUZZ_SINGLE_SEED`), `DeduplicatedSeedFailure`, `normalizeFailureDedupKey()` (mechanically stripping quoted keys → `'<key>'` and numbers/hex → `<N>` into `<verb> | <phase> | <contract_or_checker> | <normalized_leaf>`), and `formatDeduplicatedFailures()`.
+- **`RegistryCommandFuzzer` & `MethodTableFuzzer`:** Replaced early worker abort with a thread-safe deduplicated collector (`max_unique_failures`, zero lock contention on passing seeds). Repeat hits of an already-seen failure key increment `duplicate_hits` and continue to the next seed, halting early only once `max_unique_failures` distinct keys are collected.
+- **`tools/ci/run_nightly_fuzz.py`:** Sets `WT_FUZZ_MAX_FAILURES=10` automatically for `burn` and `nightly` profiles (overridable via `--max-failures`), parses all `=== Unique Failure K/N (hits=H) ===` blocks, and emits per-bucket `DedupKey`, hit count, active swarm, and copy-pasteable `WT_FUZZ_SINGLE_SEED=...` reproducers.
+
 ---
 
 ## 3. Verification Receipts (`2026-12-22`, `my-clang-release`)
@@ -88,6 +94,9 @@ This document archives the completed design, implementation inventory, verificat
   - `25/25` binaries passed in `58.3 s` wall time (`560` persisted corpus inputs replayed; `fuzz_csv_point_roundtrip` replayed `526` inputs in `3.8 s`).
   - Minimization shrank `4` target corpora from `560 -> 91` files (`-83.8%`, `0.49 MB -> 0.09 MB`): `fuzz_state_data` (`34 -> 15`) and `fuzz_csv_point_roundtrip` (`162 -> 31`, `178 -> 21`, `186 -> 24`).
   - Synthetic failed-minimizer self-test confirmed atomic-swap safety (original `coverage/`, `crashing/`, `regression/` intact, zero leftover temp dirs).
+- **Phase N7a deduped multi-failure verification (`--stage shadow-oracle --profile burn --seeds 20000 --max-failures 10`):**
+  - Default `ShadowOracle` suite: `22/22` passed in `12 s` (including `normalizeFailureDedupKey` unit assertions).
+  - `20,000`-seed × `64`-step burn (`1.28M` command ops): `RegistryCommandFuzzer` ran through all `20,000` seeds in `173.8 s`, collapsing all `7` hits of `FUZZ-001` into `1` unique failure bucket (`MoveByEntityIds | exec | PartitionTransfer | PartitionTransfer('<key>' -> '<key>') left <N> EntityId(s) in both containers (first=<N>)`), confirming `0` other distinct failures; `DataObjectMethodTable` (`17.6 s`) and `CowViewIsolationVerifier` (`17.5 s`) both passed `20,000` seeds cleanly.
 
 ---
 

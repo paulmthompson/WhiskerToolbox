@@ -8,8 +8,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace Neuralyzer::TestStochastic {
 
@@ -27,6 +29,8 @@ namespace Neuralyzer::TestStochastic {
  *                              `base_seed = value`, and `max_threads = 1` for single-seed replay.
  * - `WT_FUZZ_SWARM_FRACTION` : `double` in `[0.0, 1.0]` controlling the swarm-enabled seed share.
  * - `WT_FUZZ_THREADS`        : `std::size_t` worker thread cap (`0` = hardware concurrency).
+ * - `WT_FUZZ_MAX_FAILURES`   : positive `std::size_t` cap on distinct failure keys collected
+ *                              before halting (`1` = stop on first failure).
  */
 struct FuzzCampaignEnv {
     std::optional<std::size_t> num_seeds;
@@ -36,6 +40,7 @@ struct FuzzCampaignEnv {
     std::optional<std::uint64_t> single_seed;
     std::optional<double> swarm_fraction;
     std::optional<std::size_t> max_threads;
+    std::optional<std::size_t> max_unique_failures;
 
     /// Read and validate `WT_FUZZ_*` environment variables.
     [[nodiscard]] static FuzzCampaignEnv fromEnvironment();
@@ -67,8 +72,42 @@ struct FuzzCampaignEnv {
             std::size_t resolved_steps,
             std::uint64_t resolved_base_seed,
             double resolved_swarm_fraction,
-            std::size_t resolved_threads) const;
+            std::size_t resolved_threads,
+            std::size_t resolved_max_failures = 1U) const;
 };
+
+/**
+ * @brief Mechanically derive a seed-independent failure deduplication key from a violation report.
+ *
+ * Strips volatile instance tokens (single-quoted keys -> `'<key>'`, double-quoted strings ->
+ * `"<str>"`, decimal/hex integers -> `<N>`) while retaining structural coordinates:
+ * `<verb> | <phase> | <contract_or_checker> | <normalized_first_violation>`.
+ */
+[[nodiscard]] std::string normalizeFailureDedupKey(
+        std::string_view verb_name,// NOLINT(bugprone-easily-swappable-parameters)
+        std::string_view phase,
+        std::string_view failure_report);
+
+/**
+ * @brief Deduplicated failing seed bucket recorded by a multi-seed stateful fuzzer.
+ */
+struct DeduplicatedSeedFailure {
+    std::string dedup_key;
+    std::uint64_t first_seed = 0;
+    std::size_t failing_step = 0;
+    std::size_t duplicate_hits = 1;
+    std::string failure_report;
+    std::vector<std::string> active_swarm_verbs;
+    std::vector<std::string> failing_seed_trace;
+};
+
+/**
+ * @brief Format all deduplicated failures into a structured multi-block diagnostic report.
+ */
+[[nodiscard]] std::string formatDeduplicatedFailures(
+        std::span<DeduplicatedSeedFailure const> failures,
+        std::size_t total_catalog_verbs,
+        std::string_view verb_noun);
 
 }// namespace Neuralyzer::TestStochastic
 

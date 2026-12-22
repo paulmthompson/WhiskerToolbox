@@ -21,6 +21,7 @@
 #include "oracle_v2/CommandFuzzCatalog.hpp"
 #include "oracle_v2/IdentityContractVerifier.hpp"
 #include "oracle_v2/IdentitySnapshot.hpp"
+#include "stochastic/FuzzCampaignEnv.hpp"
 #include "stochastic/SwarmSubsetSampler.hpp"
 
 #include <cstddef>
@@ -64,6 +65,8 @@ struct CommandFuzzConfig {
     std::size_t max_threads = 0;
     /// Drain the remaining LIFO `undo_stack` at the end of every seed and verify every reverse transition.
     bool drain_undo_at_seed_end = true;
+    /// Maximum distinct normalized failure keys collected before halting (`1` = stop on first failure).
+    std::size_t max_unique_failures = 1;
     /// Per-seed Swarm Testing verb-subset policy.
     TestStochastic::SwarmPolicy swarm_policy{
             .swarm_seed_fraction = 0.50,
@@ -97,6 +100,8 @@ struct CommandFuzzReport {
     std::vector<std::string> failing_seed_trace;
     /// Populated on failure with the active command subset for `failing_seed` (empty if full catalog).
     std::vector<std::string> failing_seed_swarm_commands;
+    /// All distinct deduplicated failure buckets collected up to `CommandFuzzConfig::max_unique_failures`.
+    std::vector<TestStochastic::DeduplicatedSeedFailure> unique_failures;
 };
 
 /**

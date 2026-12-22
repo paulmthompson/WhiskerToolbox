@@ -275,37 +275,29 @@ TEST_CASE("ShadowOracle - 1000-seed randomized RegistryCommandFuzzer across all 
     if (env.max_threads.has_value()) {
         cfg.max_threads = *env.max_threads;
     }
+    if (env.max_unique_failures.has_value()) {
+        cfg.max_unique_failures = *env.max_unique_failures;
+    }
     env.logResolvedBanner(
             "RegistryCommandFuzzer",
             cfg.num_seeds,
             cfg.steps_per_seed,
             cfg.base_seed,
             cfg.swarm_policy.swarm_seed_fraction,
-            cfg.max_threads);
+            cfg.max_threads,
+            cfg.max_unique_failures);
 
     auto const report = runRegistryCommandFuzzer(cfg);
     if (!report.ok) {
-        std::string swarm_banner;
-        if (!report.failing_seed_swarm_commands.empty()) {
-            swarm_banner = "Active swarm (" +
-                           std::to_string(report.failing_seed_swarm_commands.size()) + "/" +
-                           std::to_string(report.enrolled_command_count) + " commands): [";
-            for (std::size_t i = 0U; i < report.failing_seed_swarm_commands.size(); ++i) {
-                if (i > 0U) {
-                    swarm_banner += ", ";
-                }
-                swarm_banner += report.failing_seed_swarm_commands[i];
-            }
-            swarm_banner += "]\n";
+        if (!report.unique_failures.empty()) {
+            UNSCOPED_INFO(Neuralyzer::TestStochastic::formatDeduplicatedFailures(
+                    report.unique_failures, report.enrolled_command_count, "commands"));
+        } else {
+            UNSCOPED_INFO(
+                    "Failing seed=" << report.failing_seed << " step=" << report.failing_step
+                                    << "\n"
+                                    << report.failure_report);
         }
-        std::string trace_dump;
-        for (std::string const & line: report.failing_seed_trace) {
-            trace_dump += "  " + line + "\n";
-        }
-        UNSCOPED_INFO(
-                "Failing seed=" << report.failing_seed << " step=" << report.failing_step << "\n"
-                                << swarm_banner << report.failure_report << "\nTrace:\n"
-                                << trace_dump);
     }
 
     REQUIRE(report.ok);
@@ -388,6 +380,33 @@ TEST_CASE("ShadowOracle - FuzzCampaignEnv and SwarmSubsetSampler determinism and
     for (std::size_t const idx: subset_a) {
         CHECK(destructive[idx] == 0U);
     }
+
+    // Mechanical failure-key normalization strips volatile keys and numbers identically
+    std::string const key_a = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "MoveByEntityIds",
+            "exec",
+            "CommandContractGuard recorded 1 violation(s):\n"
+            "  1. [CommandContractGuard afterExecute depth=0] MoveByEntityIds({\"source_key\":\"pipe_out_5\"}): [PartitionTransfer] (MoveByEntityIds): FAILED with 1 violation(s):\n"
+            "  1. PartitionTransfer('pipe_out_5' -> 'ev_b') left 1 EntityId(s) in both containers (first=50)");
+    std::string const key_b = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "MoveByEntityIds",
+            "exec",
+            "CommandContractGuard recorded 1 violation(s):\n"
+            "  1. [CommandContractGuard afterExecute depth=0] MoveByEntityIds({\"source_key\":\"pipe_out_4\"}): [PartitionTransfer] (MoveByEntityIds): FAILED with 1 violation(s):\n"
+            "  1. PartitionTransfer('pipe_out_4' -> 'ev_b') left 3 EntityId(s) in both containers (first=47)");
+    std::string const key_other_cmd = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "MoveByTimeRange",
+            "exec",
+            "[PartitionTransfer] (MoveByTimeRange): FAILED with 1 violation(s):\n"
+            "  1. PartitionTransfer('pipe_out_4' -> 'ev_b') left 1 EntityId(s) in both containers (first=47)");
+    std::string const key_undo = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "MoveByEntityIds",
+            "undo",
+            "[PartitionTransfer] (MoveByEntityIds): FAILED with 1 violation(s):\n"
+            "  1. PartitionTransfer('pipe_out_4' -> 'ev_b') left 1 EntityId(s) in both containers (first=47)");
+    CHECK(key_a == key_b);
+    CHECK(key_a != key_other_cmd);
+    CHECK(key_a != key_undo);
 }
 
 TEST_CASE("ShadowOracle - Law A2 RenameData/RenameTimeFrame commutativity, key history, & lazy TensorDesign immunity",

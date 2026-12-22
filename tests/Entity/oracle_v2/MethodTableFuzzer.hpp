@@ -6,6 +6,7 @@
 #define NEURALYZER_TESTS_ENTITY_ORACLE_V2_METHOD_TABLE_FUZZER_HPP
 
 #include "oracle_v2/DataObjectMethodTable.hpp"
+#include "stochastic/FuzzCampaignEnv.hpp"
 #include "stochastic/SwarmSubsetSampler.hpp"
 
 #include <cstddef>
@@ -42,6 +43,8 @@ struct MethodFuzzConfig {
     bool enable_multi_clock_time_entities{true};
     /// Run mid-trace clock PureMint + multi-clock TimeEntity conversion audits every N steps (and at end of seed).
     std::size_t multi_clock_audit_stride{26};
+    /// Maximum distinct normalized failure keys collected before halting (`1` = stop on first failure).
+    std::size_t max_unique_failures{1};
     /// Per-seed Swarm Testing method-subset policy.
     TestStochastic::SwarmPolicy swarm_policy{
             .swarm_seed_fraction = 0.50,
@@ -61,6 +64,8 @@ struct MethodFuzzRunReport {
     std::vector<std::string> failing_seed_trace{};
     /// Populated on failure with the active method subset for `failing_seed` (empty if full catalog).
     std::vector<std::string> failing_seed_swarm_methods{};
+    /// All distinct deduplicated failure buckets collected up to `MethodFuzzConfig::max_unique_failures`.
+    std::vector<TestStochastic::DeduplicatedSeedFailure> unique_failures{};
 
     std::size_t seeds_completed{0};
     std::size_t swarm_seeds_executed{0};

@@ -151,7 +151,13 @@ FuzzCampaignEnv FuzzCampaignEnv::fromEnvironment() {
         }
     }
 
-    // WT_FUZZ_SINGLE_SEED takes precedence over seed count, base seed, and thread count
+    if (auto const raw = readEnv("WT_FUZZ_MAX_FAILURES")) {
+        if (auto const parsed = parseUint64(*raw); parsed && *parsed > 0ULL) {
+            env.max_unique_failures = static_cast<std::size_t>(*parsed);
+        }
+    }
+
+    // WT_FUZZ_SINGLE_SEED takes precedence over seed count, base seed, thread count, and failure cap
     if (auto const raw = readEnv("WT_FUZZ_SINGLE_SEED")) {
         if (auto const parsed = parseUint64(*raw)) {
             env.single_seed = parsed;
@@ -159,6 +165,7 @@ FuzzCampaignEnv FuzzCampaignEnv::fromEnvironment() {
             env.base_seed = parsed;
             env.use_utc_date_base_seed = false;
             env.max_threads = 1U;
+            env.max_unique_failures = 1U;
         }
     }
 
@@ -172,7 +179,8 @@ bool FuzzCampaignEnv::hasAnyOverride() const noexcept {
            use_utc_date_base_seed ||
            single_seed.has_value() ||
            swarm_fraction.has_value() ||
-           max_threads.has_value();
+           max_threads.has_value() ||
+           max_unique_failures.has_value();
 }
 
 bool FuzzCampaignEnv::isExtendedOrSingleSeedRun(
@@ -211,7 +219,8 @@ void FuzzCampaignEnv::logResolvedBanner(
         std::size_t resolved_steps,
         std::uint64_t resolved_base_seed,
         double resolved_swarm_fraction,
-        std::size_t resolved_threads) const {
+        std::size_t resolved_threads,
+        std::size_t resolved_max_failures) const {
     if (!hasAnyOverride()) {
         return;
     }
@@ -222,13 +231,187 @@ void FuzzCampaignEnv::logResolvedBanner(
         << " base_seed=0x" << std::hex << resolved_base_seed << std::dec
         << " (" << resolved_base_seed << ")"
         << " swarm_fraction=" << std::fixed << std::setprecision(2) << resolved_swarm_fraction
-        << " threads=" << resolved_threads;
+        << " threads=" << resolved_threads
+        << " max_failures=" << resolved_max_failures;
     if (single_seed.has_value()) {
         oss << " mode=single_seed_replay";
     } else if (use_utc_date_base_seed) {
         oss << " seed_source=utc_date(" << currentUtcYyyymmdd() << ")";
     }
     std::cout << oss.str() << '\n';
+}
+
+namespace {
+
+[[nodiscard]] std::string extractContractOrCheckerTag(std::string_view text) {
+    std::string best_tag;
+    std::size_t pos = 0U;
+    while (pos < text.size()) {
+        std::size_t const open = text.find('[', pos);
+        if (open == std::string_view::npos) {
+            break;
+        }
+        std::size_t const close = text.find(']', open + 1U);
+        if (close == std::string_view::npos) {
+            break;
+        }
+        std::string_view const tag = text.substr(open + 1U, close - open - 1U);
+        if (!tag.empty()) {
+            // Prefer specific contract/checker tags over outer CommandContractGuard wrapper
+            if (best_tag.empty() || !tag.starts_with("CommandContractGuard")) {
+                best_tag.assign(tag);
+                if (!tag.starts_with("CommandContractGuard")) {
+                    break;
+                }
+            }
+        }
+        pos = close + 1U;
+    }
+    return best_tag.empty() ? std::string{"Invariant"} : best_tag;
+}
+
+[[nodiscard]] std::string_view extractPrimaryViolationLine(std::string_view report) noexcept {
+    std::string_view first_non_empty;
+    std::size_t pos = 0U;
+    while (pos < report.size()) {
+        std::size_t const nl = report.find('\n', pos);
+        std::string_view const raw_line =
+                (nl == std::string_view::npos) ? report.substr(pos) : report.substr(pos, nl - pos);
+        pos = (nl == std::string_view::npos) ? report.size() : (nl + 1U);
+
+        std::string_view line = trimWhitespace(raw_line);
+        if (line.empty()) {
+            continue;
+        }
+        if (first_non_empty.empty()) {
+            first_non_empty = line;
+        }
+        if (line.starts_with("SnapshotDiff:") ||
+            line.find("recorded ") != std::string_view::npos ||
+            line.find("FAILED with ") != std::string_view::npos) {
+            continue;
+        }
+        // Strip leading "1. " list numbering when present
+        if (line.size() >= 3U && std::isdigit(static_cast<unsigned char>(line[0])) != 0) {
+            std::size_t idx = 0U;
+            while (idx < line.size() && std::isdigit(static_cast<unsigned char>(line[idx])) != 0) {
+                ++idx;
+            }
+            if (idx + 1U < line.size() && line[idx] == '.' && line[idx + 1U] == ' ') {
+                line = trimWhitespace(line.substr(idx + 2U));
+            }
+        }
+        if (!line.empty()) {
+            return line;
+        }
+    }
+    return first_non_empty;
+}
+
+[[nodiscard]] std::string normalizeVolatileTokens(std::string_view line) {
+    std::string out;
+    out.reserve(line.size());
+    std::size_t i = 0U;
+    while (i < line.size()) {
+        char const c = line[i];
+        if (c == '\'') {
+            std::size_t const end = line.find('\'', i + 1U);
+            if (end != std::string_view::npos) {
+                out.append("'<key>'");
+                i = end + 1U;
+                continue;
+            }
+        } else if (c == '"') {
+            std::size_t const end = line.find('"', i + 1U);
+            if (end != std::string_view::npos) {
+                out.append("\"<str>\"");
+                i = end + 1U;
+                continue;
+            }
+        } else if (c == '0' && i + 2U < line.size() && (line[i + 1U] == 'x' || line[i + 1U] == 'X') &&
+                   std::isxdigit(static_cast<unsigned char>(line[i + 2U])) != 0) {
+            i += 2U;
+            while (i < line.size() && std::isxdigit(static_cast<unsigned char>(line[i])) != 0) {
+                ++i;
+            }
+            out.append("<N>");
+            continue;
+        } else if (std::isdigit(static_cast<unsigned char>(c)) != 0) {
+            while (i < line.size() && std::isdigit(static_cast<unsigned char>(line[i])) != 0) {
+                ++i;
+            }
+            out.append("<N>");
+            continue;
+        } else if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+            if (!out.empty() && out.back() != ' ') {
+                out.push_back(' ');
+            }
+            ++i;
+            continue;
+        }
+        out.push_back(c);
+        ++i;
+    }
+    constexpr std::size_t kMaxNormalizedLen = 160U;
+    if (out.size() > kMaxNormalizedLen) {
+        out.resize(kMaxNormalizedLen);
+    }
+    return out;
+}
+
+}// namespace
+
+std::string normalizeFailureDedupKey(
+        std::string_view verb_name,// NOLINT(bugprone-easily-swappable-parameters)
+        std::string_view phase,    // NOLINT(bugprone-easily-swappable-parameters)
+        std::string_view failure_report) {
+    std::string const tag = extractContractOrCheckerTag(failure_report);
+    std::string_view const leaf = extractPrimaryViolationLine(failure_report);
+    std::string const norm_leaf = normalizeVolatileTokens(leaf);
+
+    std::string key;
+    key.reserve(verb_name.size() + phase.size() + tag.size() + norm_leaf.size() + 12U);
+    key.append(verb_name.empty() ? std::string_view{"<unknown>"} : verb_name);
+    key.append(" | ");
+    key.append(phase.empty() ? std::string_view{"exec"} : phase);
+    key.append(" | ");
+    key.append(tag);
+    key.append(" | ");
+    key.append(norm_leaf);
+    return key;
+}
+
+std::string formatDeduplicatedFailures(
+        std::span<DeduplicatedSeedFailure const> failures,
+        std::size_t total_catalog_verbs,
+        std::string_view verb_noun) {
+    std::ostringstream oss;
+    for (std::size_t idx = 0U; idx < failures.size(); ++idx) {
+        DeduplicatedSeedFailure const & f = failures[idx];
+        oss << "=== Unique Failure " << (idx + 1U) << "/" << failures.size()
+            << " (hits=" << f.duplicate_hits << ") ===\n";
+        oss << "DedupKey: " << f.dedup_key << "\n";
+        oss << "Failing seed=" << f.first_seed << " step=" << f.failing_step << "\n";
+        if (!f.active_swarm_verbs.empty()) {
+            oss << "Active swarm (" << f.active_swarm_verbs.size();
+            if (total_catalog_verbs > 0U) {
+                oss << "/" << total_catalog_verbs;
+            }
+            oss << " " << verb_noun << "): [";
+            for (std::size_t i = 0U; i < f.active_swarm_verbs.size(); ++i) {
+                if (i > 0U) {
+                    oss << ", ";
+                }
+                oss << f.active_swarm_verbs[i];
+            }
+            oss << "]\n";
+        }
+        oss << f.failure_report << "\nTrace (" << f.failing_seed_trace.size() << " step(s)):\n";
+        for (std::size_t step_i = 0U; step_i < f.failing_seed_trace.size(); ++step_i) {
+            oss << "  [" << step_i << "] " << f.failing_seed_trace[step_i] << "\n";
+        }
+    }
+    return oss.str();
 }
 
 }// namespace Neuralyzer::TestStochastic

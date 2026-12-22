@@ -25,6 +25,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <thread>
@@ -254,6 +255,9 @@ std::string MethodFuzzRunReport::formatFailure() const {
     if (ok) {
         return "MethodFuzzRunReport: OK";
     }
+    if (!unique_failures.empty()) {
+        return TestStochastic::formatDeduplicatedFailures(unique_failures, 77U, "methods");
+    }
     std::ostringstream oss;
     oss << "ShadowOracle v2 Method-Table Fuzzer FAILED at seed=" << failing_seed
         << ", step=" << failing_step << ":\n";
@@ -449,6 +453,50 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
     }
 
     std::atomic<bool> stop_requested{false};
+    std::size_t const max_unique_failures = std::max<std::size_t>(1U, config.max_unique_failures);
+    std::mutex failures_mutex;
+    std::map<std::string, std::size_t> seen_failure_keys;
+    std::vector<TestStochastic::DeduplicatedSeedFailure> shared_unique_failures;
+
+    auto record_dedup_failure = [&](std::uint64_t const seed,
+                                    std::size_t const step,
+                                    std::string_view const verb,
+                                    std::string_view const phase,
+                                    std::string failure_msg,
+                                    std::vector<std::string> swarm_verbs,
+                                    std::vector<std::string> trace) {
+        std::string const key =
+                TestStochastic::normalizeFailureDedupKey(verb, phase, failure_msg);
+        std::scoped_lock const lock(failures_mutex);
+        auto const it = seen_failure_keys.find(key);
+        if (it != seen_failure_keys.end()) {
+            auto & rec = shared_unique_failures[it->second];
+            ++rec.duplicate_hits;
+            if (seed < rec.first_seed) {
+                rec.first_seed = seed;
+                rec.failing_step = step;
+                rec.failure_report = std::move(failure_msg);
+                rec.active_swarm_verbs = std::move(swarm_verbs);
+                rec.failing_seed_trace = std::move(trace);
+            }
+            return;
+        }
+        if (shared_unique_failures.size() < max_unique_failures) {
+            seen_failure_keys.emplace(key, shared_unique_failures.size());
+            shared_unique_failures.push_back(TestStochastic::DeduplicatedSeedFailure{
+                    .dedup_key = key,
+                    .first_seed = seed,
+                    .failing_step = step,
+                    .duplicate_hits = 1U,
+                    .failure_report = std::move(failure_msg),
+                    .active_swarm_verbs = std::move(swarm_verbs),
+                    .failing_seed_trace = std::move(trace)});
+        }
+        if (shared_unique_failures.size() >= max_unique_failures) {
+            stop_requested.store(true, std::memory_order_relaxed);
+        }
+    };
+
     std::vector<WorkerSliceResult> worker_results(num_workers);
 
     struct WorkerSliceAssignment {
@@ -547,20 +595,22 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
                     per_family_active[item.family_idx].push_back(item.local_idx);
                 }
             }
-            auto populate_swarm_methods_on_failure = [&]() {
-                out.failing_seed_swarm_methods.clear();
+            auto build_swarm_methods_for_failure = [&]() {
+                std::vector<std::string> names;
                 if (is_swarm_seed) {
-                    out.failing_seed_swarm_methods.reserve(global_active.size());
+                    names.reserve(global_active.size());
                     for (std::size_t const g_idx: global_active) {
                         auto const & item = flat_catalog[g_idx];
-                        out.failing_seed_swarm_methods.push_back(
+                        names.push_back(
                                 std::string(item.type_name) + "::" +
                                 std::string(item.method_name));
                     }
                 }
+                return names;
             };
             seed_trace.clear();
 
+            bool seed_failed = false;
             for (std::size_t step = 0; step < config.steps_per_seed; ++step) {
                 if (config.enable_cow_view_pool &&
                     config.cow_pin_stride > 0U &&
@@ -623,18 +673,25 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
                 record_method_hit(outcome.type_name, outcome.method_name);
 
                 if (!step_ver.ok()) {
-                    stop_requested.store(true, std::memory_order_relaxed);
                     step_ver.operation_label = formatTraceRecord(seed_trace.back());
-                    out.ok = false;
-                    out.failing_seed = seed;
-                    out.failing_step = step;
-                    out.failure_report = step_ver.formatReport();
-                    out.failing_seed_trace.reserve(seed_trace.size());
+                    std::vector<std::string> formatted_trace;
+                    formatted_trace.reserve(seed_trace.size());
                     for (TraceRecord const & tr: seed_trace) {
-                        out.failing_seed_trace.push_back(formatTraceRecord(tr));
+                        formatted_trace.push_back(formatTraceRecord(tr));
                     }
-                    populate_swarm_methods_on_failure();
-                    return;
+                    std::string const qualified_verb =
+                            std::string(outcome.type_name) + "::" +
+                            std::string(outcome.method_name);
+                    record_dedup_failure(
+                            seed,
+                            step,
+                            qualified_verb,
+                            "exec",
+                            step_ver.formatReport(),
+                            build_swarm_methods_for_failure(),
+                            std::move(formatted_trace));
+                    seed_failed = true;
+                    break;
                 }
 
                 std::swap(session.current_snapshot, next_snapshot);
@@ -663,21 +720,29 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
                     ++out.multi_clock_audits_run;
 
                     if (!step_ver.ok()) {
-                        stop_requested.store(true, std::memory_order_relaxed);
                         step_ver.operation_label = clk_scope.operation_label;
-                        out.ok = false;
-                        out.failing_seed = seed;
-                        out.failing_step = step;
-                        out.failure_report = step_ver.formatReport();
-                        out.failing_seed_trace.reserve(seed_trace.size() + 1U);
+                        std::vector<std::string> formatted_trace;
+                        formatted_trace.reserve(seed_trace.size() + 1U);
                         for (TraceRecord const & tr: seed_trace) {
-                            out.failing_seed_trace.push_back(formatTraceRecord(tr));
+                            formatted_trace.push_back(formatTraceRecord(tr));
                         }
-                        out.failing_seed_trace.push_back(clk_scope.operation_label);
-                        populate_swarm_methods_on_failure();
-                        return;
+                        formatted_trace.push_back(clk_scope.operation_label);
+                        record_dedup_failure(
+                                seed,
+                                step,
+                                "MultiClockTimeEntity",
+                                "clock_audit",
+                                step_ver.formatReport(),
+                                build_swarm_methods_for_failure(),
+                                std::move(formatted_trace));
+                        seed_failed = true;
+                        break;
                     }
                 }
+            }
+
+            if (seed_failed) {
+                continue;
             }
 
             ++out.seeds_completed;
@@ -723,14 +788,22 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
             report.executions_by_qualified_method[std::string(mk.type_name) + "::" +
                                                   std::string(mk.method_name)] += cnt;
         }
-        if (!wr.ok && (report.ok || wr.failing_seed < report.failing_seed)) {
-            report.ok = false;
-            report.failing_seed = wr.failing_seed;
-            report.failing_step = wr.failing_step;
-            report.failure_report = std::move(wr.failure_report);
-            report.failing_seed_trace = std::move(wr.failing_seed_trace);
-            report.failing_seed_swarm_methods = std::move(wr.failing_seed_swarm_methods);
-        }
+    }
+
+    if (!shared_unique_failures.empty()) {
+        std::ranges::sort(
+                shared_unique_failures,
+                [](TestStochastic::DeduplicatedSeedFailure const & a,
+                   TestStochastic::DeduplicatedSeedFailure const & b) {
+                    return a.first_seed < b.first_seed;
+                });
+        report.ok = false;
+        report.failing_seed = shared_unique_failures.front().first_seed;
+        report.failing_step = shared_unique_failures.front().failing_step;
+        report.failure_report = shared_unique_failures.front().failure_report;
+        report.failing_seed_trace = shared_unique_failures.front().failing_seed_trace;
+        report.failing_seed_swarm_methods = shared_unique_failures.front().active_swarm_verbs;
+        report.unique_failures = std::move(shared_unique_failures);
     }
 
     auto const t_end = std::chrono::steady_clock::now();

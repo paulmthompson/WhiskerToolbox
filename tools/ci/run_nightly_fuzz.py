@@ -72,6 +72,7 @@ class ProfileDefaults:
     steps: int | None
     base_seed: str | None
     swarm_fraction: float | None
+    max_failures: int | None
     fuzz_for_sec: int
     plateau_stop: bool
     min_warmup_sec: float
@@ -86,6 +87,7 @@ PROFILES: dict[str, ProfileDefaults] = {
         steps=None,
         base_seed=None,
         swarm_fraction=None,
+        max_failures=None,
         fuzz_for_sec=0,
         plateau_stop=False,
         min_warmup_sec=5.0,
@@ -98,6 +100,7 @@ PROFILES: dict[str, ProfileDefaults] = {
         steps=64,
         base_seed="date",
         swarm_fraction=0.70,
+        max_failures=10,
         fuzz_for_sec=90,
         plateau_stop=True,
         min_warmup_sec=15.0,
@@ -110,6 +113,7 @@ PROFILES: dict[str, ProfileDefaults] = {
         steps=80,
         base_seed="date",
         swarm_fraction=0.75,
+        max_failures=10,
         fuzz_for_sec=480,
         plateau_stop=True,
         min_warmup_sec=15.0,
@@ -259,6 +263,24 @@ def _tail_lines(text: str, max_lines: int = 40) -> str:
     return "\n".join(lines[-max_lines:]).strip()
 
 
+def _make_shadow_oracle_reproducer(
+    failing_seed: str,
+    details: dict[str, Any],
+    preset: str,
+    test_pattern: str,
+) -> str:
+    env_parts = [f"WT_FUZZ_SINGLE_SEED={failing_seed}"]
+    if "steps" in details:
+        env_parts.append(f"WT_FUZZ_STEPS={details['steps']}")
+    if "swarm_fraction" in details:
+        env_parts.append(f"WT_FUZZ_SWARM_FRACTION={details['swarm_fraction']:.2f}")
+    env_prefix = " ".join(env_parts)
+    return (
+        f'{env_prefix} ctest --preset {preset} '
+        f'-R "{test_pattern}" --output-on-failure'
+    )
+
+
 def _parse_shadow_oracle_output(
     output: str,
     preset: str,
@@ -266,7 +288,7 @@ def _parse_shadow_oracle_output(
 ) -> tuple[dict[str, Any], str | None]:
     details: dict[str, Any] = {}
     banner_match = re.search(
-        r"\[WT_FUZZ\]\s+suite=(\S+)\s+seeds=(\d+)\s+steps=(\d+)\s+base_seed=(0x[0-9a-fA-F]+)\s+\((\d+)\)\s+swarm_fraction=([0-9.]+)\s+threads=(\d+)",
+        r"\[WT_FUZZ\]\s+suite=(\S+)\s+seeds=(\d+)\s+steps=(\d+)\s+base_seed=(0x[0-9a-fA-F]+)\s+\((\d+)\)\s+swarm_fraction=([0-9.]+)\s+threads=(\d+)(?:\s+max_failures=(\d+))?",
         output,
     )
     if banner_match:
@@ -276,9 +298,72 @@ def _parse_shadow_oracle_output(
         details["base_seed"] = int(banner_match.group(5))
         details["swarm_fraction"] = float(banner_match.group(6))
         details["threads"] = int(banner_match.group(7))
+        if banner_match.group(8):
+            details["max_failures"] = int(banner_match.group(8))
 
     # Normalize CTest verbose per-line prefixes ("110: ") before matching wrapped lines
     normalized = re.sub(r"(?m)^\d+:\s?", "", output)
+
+    # Parse all deduplicated unique failure blocks when emitted by ShadowOracle
+    block_header_re = re.compile(
+        r"===\s+Unique Failure\s+(\d+)/(\d+)\s+\(hits=(\d+)\)\s+==="
+    )
+    header_matches = list(block_header_re.finditer(normalized))
+    unique_failures: list[dict[str, Any]] = []
+    seen_blocks: set[tuple[int, str]] = set()
+    for idx, hm in enumerate(header_matches):
+        start = hm.end()
+        end = (
+            header_matches[idx + 1].start()
+            if idx + 1 < len(header_matches)
+            else len(normalized)
+        )
+        chunk = normalized[start:end]
+        key_match = re.search(
+            r"DedupKey:\s*(.+?)(?=\n\s*Failing seed=|\Z)", chunk, re.DOTALL
+        )
+        seed_match = re.search(
+            r"Failing seed=(0x[0-9a-fA-F]+|\d+)\s+step=(\d+)", chunk
+        )
+        swarm_match = re.search(r"(Active swarm \([^)]+\):\s*\[[^\]]*\])", chunk)
+        block_index = int(hm.group(1))
+        seed_str = seed_match.group(1) if seed_match else ""
+        if (block_index, seed_str) in seen_blocks:
+            continue
+        seen_blocks.add((block_index, seed_str))
+        entry: dict[str, Any] = {
+            "index": block_index,
+            "hits": int(hm.group(3)),
+        }
+        if key_match:
+            # Join Catch2 80-col wrapped lines cleanly without inserting spaces after quotes
+            raw_key = re.sub(r"\n\s*", "", key_match.group(1)).strip()
+            entry["dedup_key"] = " ".join(raw_key.split())
+        if seed_match:
+            entry["failing_seed"] = seed_str
+            entry["failing_step"] = int(seed_match.group(2))
+            entry["reproducer"] = _make_shadow_oracle_reproducer(
+                seed_str, details, preset, test_pattern
+            )
+        if swarm_match:
+            entry["active_swarm"] = " ".join(swarm_match.group(1).split())
+        unique_failures.append(entry)
+
+    reproducer: str | None = None
+    if unique_failures:
+        details["unique_failures"] = unique_failures
+        details["unique_failure_count"] = len(unique_failures)
+        details["total_failure_hits"] = sum(
+            int(u.get("hits", 1)) for u in unique_failures
+        )
+        first = unique_failures[0]
+        if "failing_seed" in first:
+            details["failing_seed"] = first["failing_seed"]
+        if "active_swarm" in first:
+            details["active_swarm"] = first["active_swarm"]
+        reproducer = first.get("reproducer")
+        return details, reproducer
+
     swarm_match = re.search(r"(Active swarm \([^)]+\):\s*\[[^\]]*\])", normalized)
     if swarm_match:
         details["active_swarm"] = " ".join(swarm_match.group(1).split())
@@ -286,19 +371,11 @@ def _parse_shadow_oracle_output(
     seed_match = re.search(
         r"(?:Failing seed=|FAILED at seed=)(0x[0-9a-fA-F]+|\d+)", normalized
     )
-    reproducer: str | None = None
     if seed_match:
         failing_seed = seed_match.group(1)
         details["failing_seed"] = failing_seed
-        env_parts = [f"WT_FUZZ_SINGLE_SEED={failing_seed}"]
-        if "steps" in details:
-            env_parts.append(f"WT_FUZZ_STEPS={details['steps']}")
-        if "swarm_fraction" in details:
-            env_parts.append(f"WT_FUZZ_SWARM_FRACTION={details['swarm_fraction']:.2f}")
-        env_prefix = " ".join(env_parts)
-        reproducer = (
-            f'{env_prefix} ctest --preset {preset} '
-            f'-R "{test_pattern}" --output-on-failure'
+        reproducer = _make_shadow_oracle_reproducer(
+            failing_seed, details, preset, test_pattern
         )
     return details, reproducer
 
@@ -312,6 +389,7 @@ def run_shadow_oracle_stage(
     base_seed: str | None,
     swarm_fraction: float | None,
     threads: int | None,
+    max_failures: int | None,
     fail_fast: bool,
 ) -> list[SuiteResult]:
     results: list[SuiteResult] = []
@@ -327,6 +405,8 @@ def run_shadow_oracle_stage(
         env["WT_FUZZ_SWARM_FRACTION"] = f"{swarm_fraction:.4f}"
     if threads is not None:
         env["WT_FUZZ_THREADS"] = str(threads)
+    if max_failures is not None:
+        env["WT_FUZZ_MAX_FAILURES"] = str(max_failures)
 
     for suite_name, pattern in SHADOW_ORACLE_SUITES:
         cmd = [
@@ -366,8 +446,15 @@ def run_shadow_oracle_stage(
             reproducer = f'ctest --preset {preset} -R "{pattern}" --output-on-failure'
 
         status_label = "PASS" if ok else "FAIL"
+        uf_count = details.get("unique_failure_count", 0)
+        uf_hits = details.get("total_failure_hits", 0)
+        uf_suffix = (
+            f" ({uf_count} unique failure(s), {uf_hits} total hit(s))"
+            if (not ok and uf_count > 0)
+            else ""
+        )
         print(
-            f"[shadow-oracle] {suite_name}: {status_label} ({elapsed:.1f}s)",
+            f"[shadow-oracle] {suite_name}: {status_label}{uf_suffix} ({elapsed:.1f}s)",
             flush=True,
         )
         results.append(
@@ -1540,12 +1627,33 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
         lines.append("")
         for r in failures:
             lines.append(f"#### `{r['stage']}` / `{r['name']}` (exit `{r['returncode']}`)")
-            if r["details"].get("active_swarm"):
-                lines.append(f"- {r['details']['active_swarm']}")
-            if r.get("reproducer"):
-                lines.append("```bash")
-                lines.append(r["reproducer"])
-                lines.append("```")
+            unique_list = r["details"].get("unique_failures")
+            if unique_list:
+                lines.append(
+                    f"- **Unique Failure Buckets:** `{len(unique_list)}` "
+                    f"(`{r['details'].get('total_failure_hits', len(unique_list))}` total seed hit(s))"
+                )
+                lines.append("")
+                for u in unique_list:
+                    lines.append(
+                        f"##### Unique Failure #{u.get('index', '?')} (`{u.get('hits', 1)}` hit(s))"
+                    )
+                    if u.get("dedup_key"):
+                        lines.append(f"- **Dedup Key:** `{u['dedup_key']}`")
+                    if u.get("active_swarm"):
+                        lines.append(f"- {u['active_swarm']}")
+                    if u.get("reproducer"):
+                        lines.append("```bash")
+                        lines.append(u["reproducer"])
+                        lines.append("```")
+                    lines.append("")
+            else:
+                if r["details"].get("active_swarm"):
+                    lines.append(f"- {r['details']['active_swarm']}")
+                if r.get("reproducer"):
+                    lines.append("```bash")
+                    lines.append(r["reproducer"])
+                    lines.append("```")
             if r.get("log_tail"):
                 lines.append("<details><summary>Log tail</summary>")
                 lines.append("")
@@ -1607,6 +1715,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         type=int,
         default=None,
         help="Override WT_FUZZ_THREADS for ShadowOracle.",
+    )
+    parser.add_argument(
+        "--max-failures",
+        type=int,
+        default=None,
+        help="Override WT_FUZZ_MAX_FAILURES for deduplicated ShadowOracle multi-failure collection.",
     )
     parser.add_argument(
         "--fuzz-for-sec",
@@ -1743,6 +1857,9 @@ def main(argv: list[str]) -> int:
         if args.swarm_fraction is not None
         else profile.swarm_fraction
     )
+    max_failures = (
+        args.max_failures if args.max_failures is not None else profile.max_failures
+    )
     fuzz_for_sec = (
         args.fuzz_for_sec if args.fuzz_for_sec is not None else profile.fuzz_for_sec
     )
@@ -1815,6 +1932,7 @@ def main(argv: list[str]) -> int:
             base_seed=base_seed,
             swarm_fraction=swarm_fraction,
             threads=args.threads,
+            max_failures=max_failures,
             fail_fast=args.fail_fast,
         )
         all_results.extend(shadow_results)

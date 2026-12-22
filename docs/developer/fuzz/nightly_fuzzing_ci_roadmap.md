@@ -1,8 +1,8 @@
 # Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap
 
-> **Status:** Active (`Phases N1–N6` complete — see [Completed Phases Archive](nightly_fuzzing_ci_completed.md); `Phases N7–N8` proposed).  
-> **Scope:** Completes WhiskerToolbox's unified nightly fuzzing pipeline (`ShadowOracle` v2 + `25` Google `FuzzTest` binaries / `135` `FUZZ_TEST`s, now with plateau early stopping, universal corpus replay, and automated corpus minimization) with **fingerprint-deduplicated bug ledger & trace shrinking** (`Phase N7`) and **stateful fixture reuse for low-`exec/s` GUI harnesses** (`Phase N8`) — with zero `src/` production edits.  
-> **Related Docs:** [Completed Phases (N1–N6)](nightly_fuzzing_ci_completed.md) · [Fuzz Bug Ledger](fuzz_bug_ledger.md) · [Fuzz Testing Overview](fuzzing.qmd) · [Workspace & EditorState Fuzz Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md) · [Entity Invariant Checker Reference](../DataManager/Entity/EntityInvariantChecker.qmd)
+> **Status:** Active (`Phases N1–N7a` complete — see [Completed Phases Archive](nightly_fuzzing_ci_completed.md); `Phases N7b–N8` proposed).  
+> **Scope:** Completes WhiskerToolbox's unified nightly fuzzing pipeline (`ShadowOracle` v2 + `25` Google `FuzzTest` binaries / `135` `FUZZ_TEST`s, now with plateau early stopping, universal corpus replay, corpus minimization, and deduped multi-failure `ShadowOracle` collection) with **ledger `NEW`/`KNOWN`/`REGRESSION` tagging & trace shrinking** (`Phase N7b`) and **stateful fixture reuse for low-`exec/s` GUI harnesses** (`Phase N8`) — with zero `src/` production edits.  
+> **Related Docs:** [Completed Phases (N1–N7a)](nightly_fuzzing_ci_completed.md) · [Fuzz Bug Ledger](fuzz_bug_ledger.md) · [Fuzz Testing Overview](fuzzing.qmd) · [Workspace & EditorState Fuzz Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md) · [Entity Invariant Checker Reference](../DataManager/Entity/EntityInvariantChecker.qmd)
 
 ---
 
@@ -15,15 +15,18 @@ The core campaign, plateau-stopping, and corpus-maintenance pipeline (**Phases N
 - **Phase N4 (`.github/workflows/nightly_fuzz.yml`):** Daily `06:00 UTC` + manual `workflow_dispatch` (`ubuntu-latest` or `self-hosted`) with two parallel jobs (`shadow-oracle-swarm` and `fuzztest-coverage-corpus`), corpus caching, and crash artifact upload.
 - **Phase N5 (Plateau Early Stopping & Shared Budget Pool):** Per-`FUZZ_TEST` `--list_fuzz_tests` round-robin scheduling, bounded-batch live `Edges covered` streaming, graceful `SIGTERM` saturation stops, and shared stage wall-clock budget reallocation (`burn` / `nightly` default).
 - **Phase N6 (Universal Corpus Replay & Weekly/Threshold Minimization):** Parallel `--replay_corpus_for=inf` regression pass across all `25` binaries (`--replay-all` / `--replay-only`), atomic `FUZZTEST_MINIMIZE_TESTSUITE_DIR` minimization (`--minimize-corpus`, `--minimize-threshold-files 500`), and zero-state `day_of_year % N` queue rotation. *(Churn-based path mapping and `telemetry.json` bandit scheduling were intentionally deferred unless the suite grows past `~100+` binaries.)*
+- **Phase N7a (Deduped Multi-Failure Collection & Mechanical Fingerprinting):** `WT_FUZZ_MAX_FAILURES` (`1` in smoke, `10` in `burn`/`nightly`), thread-safe `DeduplicatedSeedFailure` collection in `RegistryCommandFuzzer` & `MethodTableFuzzer`, mechanical `normalizeFailureDedupKey()`, and multi-failure reporting in `tools/ci/run_nightly_fuzz.py`.
 
-**Invariants preserved by all remaining phases (`N7–N8`):**
+**Invariants preserved by all remaining phases (`N7b–N8`):**
 1. **Test / Production Firewall:** Zero files under `src/` depend on fuzzing schedulers, telemetry schemas, or `WT_FUZZ_*` environment variables.
 2. **Zero-Config Target Enrollment:** Newly added `add_fuzz_test(...)` targets enroll automatically via `ctest -L fuzz -N -V` without editing Python scripts or YAML workflows.
 3. **vcpkg Abseil ASan Safety:** All FuzzTest invocations preserve `ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0:allow_user_poisoning=0` and `QT_QPA_PLATFORM=offscreen`.
 
 ---
 
-## 2. Phase N7 — Bug Ledger Deduplication, Multi-Failure Bucketing, & Trace Shrinking
+## 2. Phase N7b — Bug Ledger Matching (`NEW` / `KNOWN` / `REGRESSION`) & On-Demand Trace Shrinking
+
+*(Phase N7a — in-process `WT_FUZZ_MAX_FAILURES` deduplication and mechanical key normalization — is complete; see [nightly_fuzzing_ci_completed.md](nightly_fuzzing_ci_completed.md).)*
 
 ### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tier:**

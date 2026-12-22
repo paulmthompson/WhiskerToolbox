@@ -93,13 +93,17 @@ TEST_CASE("ShadowOracle - 1000-seed randomized method-bucket fuzzer executes 50k
     if (env.max_threads.has_value()) {
         config.worker_threads = *env.max_threads;
     }
+    if (env.max_unique_failures.has_value()) {
+        config.max_unique_failures = *env.max_unique_failures;
+    }
     env.logResolvedBanner(
             "DataObjectMethodTable",
             config.num_seeds,
             config.steps_per_seed,
             config.start_seed,
             config.swarm_policy.swarm_seed_fraction,
-            config.worker_threads);
+            config.worker_threads,
+            config.max_unique_failures);
 
     auto const report = runMethodTableFuzzSuite(config);
     INFO(report.formatFailure());
