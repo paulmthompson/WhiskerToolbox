@@ -555,6 +555,11 @@ public:
     std::vector<std::string> getAllTransformNames() const;
 
     /**
+     * @brief Get all registered container-level transform names
+     */
+    [[nodiscard]] std::vector<std::string> getAllContainerTransformNames() const;
+
+    /**
      * @brief Register JSON parameter deserializer for a parameter type
      * 
      * This allows the registry to deserialize JSON strings into typed parameters

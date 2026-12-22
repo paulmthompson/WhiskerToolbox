@@ -49,34 +49,6 @@ namespace {
             var);
 }
 
-[[nodiscard]] Neuralyzer::Entity::Lineage::MappingDescriptor composeSequentialMappings(
-        Neuralyzer::Entity::Lineage::MappingDescriptor const & first,
-        Neuralyzer::Entity::Lineage::MappingDescriptor const & second) {
-    using namespace Neuralyzer::Entity::Lineage;
-    auto const * a1 = std::get_if<AffineBijection1To1>(&first);
-    auto const * a2 = std::get_if<AffineBijection1To1>(&second);
-    if (a1 != nullptr && a2 != nullptr && a1->element_count == a2->element_count) {
-        return AffineBijection1To1{
-                .element_count = a2->element_count,
-                .src_offset = a1->src_offset + a2->src_offset};
-    }
-    auto const * bm1 = std::get_if<BitmaskSurvivor1To1>(&first);
-    if (bm1 != nullptr && a2 != nullptr &&
-        a2->src_offset == 0 && a2->element_count == bm1->survivorCount()) {
-        return *bm1;
-    }
-    if (a1 != nullptr && a1->src_offset == 0) {
-        if (auto const * bm2 = std::get_if<BitmaskSurvivor1To1>(&second);
-            bm2 != nullptr && bm2->sourceCount() == a1->element_count) {
-            return *bm2;
-        }
-        if (auto const * tg2 = std::get_if<TimeGroupedMapping>(&second)) {
-            return *tg2;
-        }
-    }
-    return TimeGroupedMapping{.kind = TimeGroupKind::AllToOneByTime, .retained_src_frame_rle = {}};
-}
-
 void populatePipelineStepRecipesAndStencil(
         TransformPipeline const & pipeline,
         PipelineExecutionProvenance & out_provenance) {
@@ -197,6 +169,48 @@ DataTypeVariant executePipelineInternal(
 }
 
 }// namespace
+
+Neuralyzer::Entity::Lineage::MappingDescriptor composeSequentialMappings(
+        Neuralyzer::Entity::Lineage::MappingDescriptor const & first,
+        Neuralyzer::Entity::Lineage::MappingDescriptor const & second) {
+    using namespace Neuralyzer::Entity::Lineage;
+    auto const * a1 = std::get_if<AffineBijection1To1>(&first);
+    auto const * a2 = std::get_if<AffineBijection1To1>(&second);
+    if (a1 != nullptr && a2 != nullptr && a1->element_count == a2->element_count) {
+        return AffineBijection1To1{
+                .element_count = a2->element_count,
+                .src_offset = a1->src_offset + a2->src_offset};
+    }
+    auto const * bm1 = std::get_if<BitmaskSurvivor1To1>(&first);
+    if (bm1 != nullptr) {
+        if (a2 != nullptr && a2->src_offset == 0 && a2->element_count == bm1->survivorCount()) {
+            return *bm1;
+        }
+        if (auto const * bm2 = std::get_if<BitmaskSurvivor1To1>(&second);
+            bm2 != nullptr && bm2->sourceCount() == bm1->survivorCount()) {
+            std::vector<std::size_t> composed_survivors;
+            composed_survivors.reserve(bm2->survivorCount());
+            for (std::size_t dst_idx = 0U; dst_idx < bm2->survivorCount(); ++dst_idx) {
+                if (auto const mid_idx = bm2->mapDstToSrc(dst_idx)) {
+                    if (auto const src_idx = bm1->mapDstToSrc(*mid_idx)) {
+                        composed_survivors.push_back(*src_idx);
+                    }
+                }
+            }
+            return BitmaskSurvivor1To1::fromSurvivorIndices(bm1->sourceCount(), composed_survivors);
+        }
+    }
+    if (a1 != nullptr && a1->src_offset == 0) {
+        if (auto const * bm2 = std::get_if<BitmaskSurvivor1To1>(&second);
+            bm2 != nullptr && bm2->sourceCount() == a1->element_count) {
+            return *bm2;
+        }
+        if (auto const * tg2 = std::get_if<TimeGroupedMapping>(&second)) {
+            return *tg2;
+        }
+    }
+    return TimeGroupedMapping{.kind = TimeGroupKind::AllToOneByTime, .retained_src_frame_rle = {}};
+}
 
 Neuralyzer::Entity::Lineage::CouplingStencil composeCouplingStencils(
         Neuralyzer::Entity::Lineage::CouplingStencil const & upstream,

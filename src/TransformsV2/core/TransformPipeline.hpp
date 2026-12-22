@@ -73,6 +73,14 @@ struct PipelineExecutionProvenance {
         Neuralyzer::Entity::Lineage::CouplingStencil const & upstream,
         Neuralyzer::Entity::Lineage::CouplingStencil const & downstream) noexcept;
 
+/**
+ * @brief Compose two sequential `MappingDescriptor`s (`first`: A -> B, `second`: B -> C)
+ *        into a single A -> C mapping descriptor.
+ */
+[[nodiscard]] Neuralyzer::Entity::Lineage::MappingDescriptor composeSequentialMappings(
+        Neuralyzer::Entity::Lineage::MappingDescriptor const & first,
+        Neuralyzer::Entity::Lineage::MappingDescriptor const & second);
+
 // ============================================================================
 // Batch Variant Helpers
 // ============================================================================

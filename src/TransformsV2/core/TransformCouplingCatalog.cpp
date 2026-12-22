@@ -11,6 +11,7 @@
 #include "TransformsV2/algorithms/EventToInterval/EventToInterval.hpp"
 #include "TransformsV2/algorithms/SincInterpolation/SincInterpolation.hpp"
 #include "TransformsV2/algorithms/SpikeWaveformExtraction/SpikeWaveformExtraction.hpp"
+#include "TransformsV2/algorithms/Temporal/NormalizeTime.hpp"
 #include "TransformsV2/algorithms/TensorCentralDifference/TensorCentralDifference.hpp"
 #include "TransformsV2/algorithms/TensorPCA/TensorPCA.hpp"
 #include "TransformsV2/algorithms/TensorRobustPCA/TensorRobustPCA.hpp"
@@ -283,6 +284,59 @@ void TransformCouplingCatalog::_registerBuiltInExtractors() {
     _extractors.emplace("TensorTSNE", global_single_dof);
     _extractors.emplace("AnalogHilbertPhase", global_single_dof);
     _extractors.emplace("SwindaleEventDetection", global_single_dof);
+    _extractors.emplace("PruneOverlappingIntervals", global_single_dof);
+
+    // 5. Constant temporal shifts & alignment normalization (in ClockTicks)
+    _extractors.emplace("ShiftDigitalEventSeries", [](std::string_view const json) -> CouplingStencil {
+        auto const p = parseOrDefault<ShiftDigitalEventSeriesParams>(json);
+        if (p.offset == 0) {
+            return PointwiseCoupling{};
+        }
+        if (p.offset > 0) {
+            return WindowStencil{
+                    .past_extent = p.offset,
+                    .future_extent = 0,
+                    .in_clock_ticks = true,
+                    .noise_variance_gain = 1.0,
+                    .second_moment_h2 = 0.0};
+        }
+        auto const mag = (p.offset == std::numeric_limits<std::int64_t>::min())
+                                 ? std::numeric_limits<std::int64_t>::max()
+                                 : -p.offset;
+        return WindowStencil{
+                .past_extent = 0,
+                .future_extent = mag,
+                .in_clock_ticks = true,
+                .noise_variance_gain = 1.0,
+                .second_moment_h2 = 0.0};
+    });
+
+    _extractors.emplace(
+            "NormalizeDigitalEventSeriesRelative",
+            [](std::string_view const json) -> CouplingStencil {
+                auto const p = parseOrDefault<NormalizeTimeParamsV2>(json);
+                std::int64_t const align = p.alignment_time.getValue();
+                if (align == 0) {
+                    return PointwiseCoupling{};
+                }
+                if (align > 0) {
+                    return WindowStencil{
+                            .past_extent = 0,
+                            .future_extent = align,
+                            .in_clock_ticks = true,
+                            .noise_variance_gain = 1.0,
+                            .second_moment_h2 = 0.0};
+                }
+                auto const mag = (align == std::numeric_limits<std::int64_t>::min())
+                                         ? std::numeric_limits<std::int64_t>::max()
+                                         : -align;
+                return WindowStencil{
+                        .past_extent = mag,
+                        .future_extent = 0,
+                        .in_clock_ticks = true,
+                        .noise_variance_gain = 1.0,
+                        .second_moment_h2 = 0.0};
+            });
 }
 
 }// namespace Neuralyzer::Transforms::V2

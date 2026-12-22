@@ -11,6 +11,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <variant>
 
 namespace {
@@ -151,12 +152,66 @@ TEST_CASE("TransformCouplingCatalog - Built-in TransformsV2 stencil resolution a
         REQUIRE(gm_pca != nullptr);
         CHECK(gm_pca->couples_all_times);
         CHECK(gm_pca->estimated_dofs == 6U);
+
+        auto const prune = catalog.resolveStencil("PruneOverlappingIntervals", "{}");
+        auto const * gm_prune = std::get_if<GlobalMomentCoupling>(&prune);
+        REQUIRE(gm_prune != nullptr);
+        CHECK(gm_prune->couples_all_times);
     }
 
-    // 6. Every transform registered in ElementRegistry resolves cleanly without throwing
+    // 5b. Constant temporal shifts & alignment normalization (ClockTicks)
+    {
+        CHECK(std::holds_alternative<PointwiseCoupling>(
+                catalog.resolveStencil("ShiftDigitalEventSeries", R"({"offset":0})")));
+
+        auto const shift_pos = catalog.resolveStencil("ShiftDigitalEventSeries", R"({"offset":25})");
+        auto const * ws_pos = std::get_if<WindowStencil>(&shift_pos);
+        REQUIRE(ws_pos != nullptr);
+        CHECK(ws_pos->in_clock_ticks);
+        CHECK(ws_pos->past_extent == 25);
+        CHECK(ws_pos->future_extent == 0);
+
+        auto const shift_neg = catalog.resolveStencil("ShiftDigitalEventSeries", R"({"offset":-15})");
+        auto const * ws_neg = std::get_if<WindowStencil>(&shift_neg);
+        REQUIRE(ws_neg != nullptr);
+        CHECK(ws_neg->in_clock_ticks);
+        CHECK(ws_neg->past_extent == 0);
+        CHECK(ws_neg->future_extent == 15);
+
+        CHECK(std::holds_alternative<PointwiseCoupling>(
+                catalog.resolveStencil("NormalizeDigitalEventSeriesRelative", R"({"alignment_time":0})")));
+
+        auto const norm_pos = catalog.resolveStencil(
+                "NormalizeDigitalEventSeriesRelative", R"({"alignment_time":40})");
+        auto const * wn_pos = std::get_if<WindowStencil>(&norm_pos);
+        REQUIRE(wn_pos != nullptr);
+        CHECK(wn_pos->in_clock_ticks);
+        CHECK(wn_pos->past_extent == 0);
+        CHECK(wn_pos->future_extent == 40);
+
+        auto const norm_neg = catalog.resolveStencil(
+                "NormalizeDigitalEventSeriesRelative", R"({"alignment_time":-12})");
+        auto const * wn_neg = std::get_if<WindowStencil>(&norm_neg);
+        REQUIRE(wn_neg != nullptr);
+        CHECK(wn_neg->in_clock_ticks);
+        CHECK(wn_neg->past_extent == 12);
+        CHECK(wn_neg->future_extent == 0);
+    }
+
+    // 6. Every element & container transform registered in ElementRegistry resolves cleanly
     auto const & elem_reg = ElementRegistry::instance();
     REQUIRE_FALSE(elem_reg.getAllTransformNames().empty());
     for (auto const & name: elem_reg.getAllTransformNames()) {
+        CouplingStencil const s = catalog.resolveStencil(name, "{}");
+        CHECK(s.index() < 4U);
+    }
+
+    auto const container_names = elem_reg.getAllContainerTransformNames();
+    REQUIRE_FALSE(container_names.empty());
+    CHECK(std::ranges::find(container_names, "AnalogEventThreshold") != container_names.end());
+    CHECK(std::ranges::find(container_names, "PruneOverlappingIntervals") != container_names.end());
+    CHECK(std::ranges::find(container_names, "ShiftDigitalEventSeries") != container_names.end());
+    for (auto const & name: container_names) {
         CouplingStencil const s = catalog.resolveStencil(name, "{}");
         CHECK(s.index() < 4U);
     }

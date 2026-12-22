@@ -153,6 +153,15 @@ std::vector<std::string> ElementRegistry::getAllTransformNames() const {
     return names;
 }
 
+std::vector<std::string> ElementRegistry::getAllContainerTransformNames() const {
+    std::vector<std::string> names;
+    names.reserve(container_metadata_.size());
+    for (auto const & [name, _]: container_metadata_) {
+        names.push_back(name);
+    }
+    return names;
+}
+
 ParamDeserializationResult ElementRegistry::deserializeParametersWithError(
         std::string const & transform_name,
         std::string const & json_str) const {
