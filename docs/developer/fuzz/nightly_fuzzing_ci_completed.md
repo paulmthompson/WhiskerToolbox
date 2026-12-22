@@ -1,10 +1,10 @@
-# Nightly Stateful & Coverage-Guided Fuzzing CI — Completed Phases (N1–N4)
+# Nightly Stateful & Coverage-Guided Fuzzing CI — Completed Phases (N1–N5)
 
 > **Status:** Completed (`2026-12-22`).  
-> **Active Roadmap (Remaining Phases N5–N7):** [Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md)  
-> **Related Docs:** [Fuzz Testing Overview](fuzzing.qmd) · [Workspace & EditorState Fuzz Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md) · [Entity Invariant Checker Reference](../DataManager/Entity/EntityInvariantChecker.qmd)
+> **Active Roadmap (Remaining Phases N6–N8):** [Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md)  
+> **Related Docs:** [Fuzz Bug Ledger](fuzz_bug_ledger.md) · [Fuzz Testing Overview](fuzzing.qmd) · [Workspace & EditorState Fuzz Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md) · [Entity Invariant Checker Reference](../DataManager/Entity/EntityInvariantChecker.qmd)
 
-This document archives the completed design, implementation inventory, verification receipts, and initial bug discoveries for **Phases N1–N4** of the nightly fuzzing CI pipeline. All four phases were delivered with **zero `src/` production edits**, preserving WhiskerToolbox's Test/Production Firewall and 4-tier library layering.
+This document archives the completed design, implementation inventory, verification receipts, and initial bug discoveries for **Phases N1–N5** of the nightly fuzzing CI pipeline. All five phases were delivered with **zero `src/` production edits**, preserving WhiskerToolbox's Test/Production Firewall and 4-tier library layering.
 
 ---
 
@@ -16,6 +16,7 @@ This document archives the completed design, implementation inventory, verificat
 | **Phase N2** | Deterministic per-seed Swarm Testing (`SwarmSubsetSampler`) & destructive-verb suppression | `tests/shared/stochastic/SwarmSubsetSampler.{hpp,cpp}`, `CommandFuzzCatalog.{hpp,cpp}`, `RegistryCommandFuzzer.{hpp,cpp}`, `MethodTableFuzzer.{hpp,cpp}`, `tests/Entity/CMakeLists.txt` | ✅ Verified (`0.83 s` / `0.89 s` `< 1.5 s` budgets intact; caught real multi-hop `EntityId` aliasing bug on first 2k-seed run) |
 | **Phase N3** | `linux-clang-fuzz` preset, `fuzz_all` meta-target, & unified Python campaign runner | `CMakePresets.json`, `tests/fuzz/CMakeLists.txt`, `tools/ci/run_nightly_fuzz.py`, `.gitignore` (`!tools/ci/`) | ✅ Verified (`28/28` smoke targets pass in `65.6 s`; continuous corpus persistence verified) |
 | **Phase N4** | Two-job scheduled & manual GitHub Actions workflow (`ubuntu-latest` + `self-hosted`) | `.github/workflows/nightly_fuzz.yml` | ✅ Verified (YAML/JSON/Python syntax & runner contract validated) |
+| **Phase N5** | Coverage-plateau early stopping (`SIGTERM` via FuzzTest `HandleTermination`), per-`FUZZ_TEST` round-robin scheduling, & shared stage budget pool | `tools/ci/run_nightly_fuzz.py`, `.github/workflows/nightly_fuzz.yml` | ✅ Verified (`4/4` live IO/struct targets plateau-stopped in `7.0–7.5 s`, saving `150.6 s` with 0 edge loss; crash & deadline self-tests pass) |
 
 ---
 
@@ -50,6 +51,14 @@ This document archives the completed design, implementation inventory, verificat
   - **Job 1 (`shadow-oracle-swarm`):** Configures with `-DENABLE_FUZZ_TESTING=OFF -DENABLE_FUZZ_COVERAGE=OFF` and builds only `--target test_entity_state_machine` (skipping FuzzTest fetch and SanitizerCoverage instrumentation for maximum `ShadowOracle` throughput).
   - **Job 2 (`fuzztest-coverage-corpus`):** Restores/saves `tests/fuzz/corpus` via `actions/cache`, builds only `--target fuzz_all`, runs `run_nightly_fuzz.py --stage fuzztest --max-corpus-mb 256`, publishes `$GITHUB_STEP_SUMMARY`, and uploads `out/fuzztest_*` + `tests/fuzz/corpus/**/crashing/**` on failure (`retention-days: 30`).
 
+### Phase N5 — Coverage-Plateau Early Stopping & Shared Budget Pool
+- **`tools/ci/run_nightly_fuzz.py`:**
+  - **Per-`FUZZ_TEST` enumeration & round-robin fairness:** Enumerates individual tests inside each binary via `--list_fuzz_tests` (`[*] Fuzz test: Suite.Test`) and round-robin interleaves work items across binaries so shared stage deadlines never starve binaries at the end of the alphabet (falling back automatically to binary-level `--time_budget_type=total` if enumeration returns nothing).
+  - **Native per-test corpus layout:** Stores corpora under `<corpus_dir>/<binary>/<Suite.Test>/{coverage,crashing}` matching FuzzTest's native `--corpus_database` structure so each test only loads inputs matching its own parameter domain.
+  - **Bounded-batch streaming monitor + graceful `SIGTERM`:** Streams stdout/stderr in bounded 256-line batches (preventing noisy targets from starving plateau checks) and sends `SIGTERM` after `min_warmup_sec` + `plateau_window_sec` idle without new `Edges covered` (FuzzTest intercepts `SIGTERM` via `HandleTermination` -> `SetTerminationRequested()`, printing final stats and exiting with code `0`).
+  - **Crash-safety invariant:** Any crashing file, `[  FAILED  ]`, ASan/UBSan marker, or unexpected non-zero exit is always classified as `ok=False, stop_reason="failed"` and never misclassified as `plateau_stop`.
+  - **Shared stage pool & summary metrics:** Added `--plateau-stop` / `--no-plateau-stop`, `--min-warmup-sec`, `--plateau-window-sec`, `--min-edge-gain`, `--max-target-sec`, and `--total-fuzz-budget-sec` (enabled by default in `burn` and `nightly` profiles), reporting `Stop Reason`, `Last Edge`, and `Saved` budget in the Markdown summary.
+
 ---
 
 ## 3. Verification Receipts (`2026-12-22`, `my-clang-release`)
@@ -62,6 +71,10 @@ This document archives the completed design, implementation inventory, verificat
 - **Continuous corpus persistence probe (`--fuzz-for-sec 3` on `fuzz_state_data` & `fuzz_v2_parameter_io`):**
   - `fuzz_state_data`: `25,851` runs, `1,497/35,660` edges covered, `1,589` coverage files persisted.
   - `fuzz_v2_parameter_io`: `84,519` runs, `357/12,800` edges covered, `196` coverage files persisted.
+- **Phase N5 plateau early stopping verification (`--plateau-stop --min-warmup-sec 4 --plateau-window-sec 6 --max-target-sec 45 --total-fuzz-budget-sec 120`):**
+  - `fuzz_csv_point_roundtrip` (`3` `FUZZ_TEST`s): reached identical edge counts (`171`, `138`, `143` / `7,587`) in `0.4 s` as a full `45.5 s` run, plateau-stopped cleanly in `7.5 s` each (`37.5 s` saved per test).
+  - `fuzz_state_data::StateDataCrashResistance.FuzzStateDataFromGarbage`: reached `1,292/35,660` edges in `0.8 s`, plateau-stopped in `7.0 s` (`38.0 s` saved). Total `150.6 s` saved (`4/4` plateau-stopped in `15.9 s` wall time).
+  - Synthetic crash-safety and shared stage-deadline unit checks passed (`ok=False, stop_reason="failed"` on crash; `ok=True, stop_reason="stage_budget_exhausted"` on stage deadline).
 
 ---
 

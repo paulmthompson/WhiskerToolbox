@@ -1,20 +1,21 @@
 # Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap
 
-> **Status:** Active (`Phases N1–N4` complete — see [Completed Phases Archive](nightly_fuzzing_ci_completed.md); `Phases N5–N8` proposed).  
-> **Scope:** Evolves WhiskerToolbox's unified nightly fuzzing pipeline (`ShadowOracle` v2 + `25` Google `FuzzTest` binaries / `135` `FUZZ_TEST`s) from uniform time-slicing to **coverage-plateau early stopping**, **replay-all + prioritized deep mutation**, **automated corpus minimization**, and **fingerprint-deduplicated bug ledger & trace shrinking** — with zero `src/` production edits.  
-> **Related Docs:** [Completed Phases (N1–N4)](nightly_fuzzing_ci_completed.md) · [Fuzz Bug Ledger](fuzz_bug_ledger.md) · [Fuzz Testing Overview](fuzzing.qmd) · [Workspace & EditorState Fuzz Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md) · [Entity Invariant Checker Reference](../DataManager/Entity/EntityInvariantChecker.qmd)
+> **Status:** Active (`Phases N1–N5` complete — see [Completed Phases Archive](nightly_fuzzing_ci_completed.md); `Phases N6–N8` proposed).  
+> **Scope:** Evolves WhiskerToolbox's unified nightly fuzzing pipeline (`ShadowOracle` v2 + `25` Google `FuzzTest` binaries / `135` `FUZZ_TEST`s, now with coverage-plateau early stopping) to add **replay-all + churn/telemetry-prioritized mutation**, **automated corpus minimization**, and **fingerprint-deduplicated bug ledger & trace shrinking** — with zero `src/` production edits.  
+> **Related Docs:** [Completed Phases (N1–N5)](nightly_fuzzing_ci_completed.md) · [Fuzz Bug Ledger](fuzz_bug_ledger.md) · [Fuzz Testing Overview](fuzzing.qmd) · [Workspace & EditorState Fuzz Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md) · [Entity Invariant Checker Reference](../DataManager/Entity/EntityInvariantChecker.qmd)
 
 ---
 
 ## 1. Completed Foundation & Active Architectural Invariants
 
-The baseline pipeline (**Phases N1–N4**, archived in [nightly_fuzzing_ci_completed.md](nightly_fuzzing_ci_completed.md)) is live and verified locally (`28/28` smoke targets passing, zero `src/` edits):
+The baseline and plateau-stopping pipeline (**Phases N1–N5**, archived in [nightly_fuzzing_ci_completed.md](nightly_fuzzing_ci_completed.md)) is live and verified locally (`zero src/ edits`):
 - **Phase N1 (`FuzzCampaignEnv`):** `WT_FUZZ_*` campaign scaling, UTC date-rotating `base_seed`, and `< 0.5 s` single-seed pinpoint replay across `RegistryCommandFuzzer`, `DataObjectMethodTable`, and `CowViewIsolationVerifier`.
 - **Phase N2 (`SwarmSubsetSampler`):** Deterministic per-seed Swarm Testing verb-subset selection and destructive-verb suppression (`DeleteData`, `DeleteByEntityIds`, `ClearLineDataAtTime`, `MonotonicTombstone` methods).
-- **Phase N3 (`linux-clang-fuzz`, `fuzz_all`, `tools/ci/run_nightly_fuzz.py`):** SanitizerCoverage preset (`ENABLE_ORTOOLS=OFF`), fuzz-only CMake meta-target, dynamic `ctest -L fuzz` binary discovery, parallel execution with `--time_budget_type=total`, and persistent coverage/crash directories.
+- **Phase N3 (`linux-clang-fuzz`, `fuzz_all`, `tools/ci/run_nightly_fuzz.py`):** SanitizerCoverage preset (`ENABLE_ORTOOLS=OFF`), fuzz-only CMake meta-target, dynamic `ctest -L fuzz` binary discovery, parallel execution, and persistent coverage/crash directories.
 - **Phase N4 (`.github/workflows/nightly_fuzz.yml`):** Daily `06:00 UTC` + manual `workflow_dispatch` (`ubuntu-latest` or `self-hosted`) with two parallel jobs (`shadow-oracle-swarm` and `fuzztest-coverage-corpus`), corpus caching, and crash artifact upload.
+- **Phase N5 (Plateau Early Stopping & Shared Budget Pool):** Per-`FUZZ_TEST` `--list_fuzz_tests` round-robin scheduling, bounded-batch live `Edges covered` streaming, graceful `SIGTERM` saturation stops, and shared stage wall-clock budget reallocation (`burn` / `nightly` default).
 
-**Invariants preserved by all remaining phases (`N5–N8`):**
+**Invariants preserved by all remaining phases (`N6–N8`):**
 1. **Test / Production Firewall:** Zero files under `src/` depend on fuzzing schedulers, telemetry schemas, or `WT_FUZZ_*` environment variables.
 2. **Zero-Config Target Enrollment:** Newly added `add_fuzz_test(...)` targets enroll automatically via `ctest -L fuzz -N -V` without editing Python scripts or YAML workflows.
 3. **vcpkg Abseil ASan Safety:** All FuzzTest invocations preserve `ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0:allow_user_poisoning=0` and `QT_QPA_PLATFORM=offscreen`.
@@ -40,77 +41,7 @@ With `25` FuzzTest binaries (`135` `FUZZ_TEST`s) plus multi-step `ShadowOracle` 
 
 ---
 
-## 3. Phase N5 — Coverage-Plateau Early Stopping & Shared Budget Pool
-
-### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
-* **Owning Module & Tier:**
-  * **`tools/ci/run_nightly_fuzz.py` (`Tooling / CI`):** Owns live FuzzTest stdout/stderr progress streaming, per-`FUZZ_TEST` plateau detection (`Edges covered` watermark + idle timer), graceful termination on saturation, and a shared stage-level time pool that reallocates unused seconds from saturated IO round-trip fuzzers to deeper targets.
-* **Non-Goals / Forbidden Knowledge:**
-  * **Zero** changes to `src/`, `tests/fuzz/*.cpp`, CMake presets, or Google FuzzTest internals.
-  * Plateau early stopping **never** suppresses or masks a real crash, ASan error, timeout, or non-zero exit code: only an explicit runner-initiated `SIGTERM` after `plateau_window_sec` with `0` failing assertions is recorded as `status="PLATEAU_STOP" (ok=True)`.
-
-### 2. Layering & Build-Graph Delta Table (LLVM)
-
-| File / Target | Tier | Public Surface / Contract Delta | `target_link_libraries` Delta | Rebuild Blast Radius |
-| :--- | :---: | :--- | :--- | :--- |
-| `src/*`, `tests/*` | `Tier 0–3` / `Test` | `None` | `None` | **Zero** C++ rebuild |
-| `tools/ci/run_nightly_fuzz.py` | `Tooling` | Add `PlateauStopConfig`, streaming `Popen` monitor, per-`FUZZ_TEST` `--list_fuzz_tests` / `--fuzz=` runner mode, and shared `--total-fuzz-budget-sec` pool | `None` | `None` |
-| `.github/workflows/nightly_fuzz.yml` | `CI` | Pass `--plateau-window-sec` and `--total-fuzz-budget-sec` in Job 2 | `None` | `None` |
-
-### 3. Literal Interface & CLI Sketch (Google)
-
-```python
-# MODIFY: tools/ci/run_nightly_fuzz.py
-@dataclasses.dataclass(frozen=True)
-class PlateauStopConfig:
-    """Stop mutating a FUZZ_TEST once edge coverage stops growing."""
-    enabled: bool = True
-    # Minimum mutation time before plateau detection can trigger (allows corpus warmup).
-    min_warmup_sec: float = 15.0
-    # Terminate early if Edges covered improves by < min_edge_gain over this idle window.
-    plateau_window_sec: float = 60.0
-    min_edge_gain: int = 1
-    # Hard ceiling per individual FUZZ_TEST or binary regardless of ongoing edge gains.
-    max_target_sec: int = 600
-    # Shared wall-clock budget across all FuzzTest workers for the entire stage (0 = per-binary mode).
-    total_stage_budget_sec: int = 3600
-
-
-@dataclasses.dataclass
-class TargetStopReason:
-    # "completed" | "plateau_stop" | "stage_budget_exhausted" | "failed" | "timeout"
-    reason: str
-    edges_at_start: int
-    edges_at_end: int
-    time_to_last_edge_sec: float
-    saved_budget_sec: float
-```
-
-**Multi-`FUZZ_TEST` Binary Subtlety (Handled Explicitly):**
-A single binary like `fuzz_real_widget_roundtrip` hosts `13` distinct `FUZZ_TEST`s. In FuzzTest's live status output (`[*] Corpus size: 88 | Edges covered: 1374 | Fuzzing time: ...`), `Edges covered` resets whenever GoogleTest advances from `[ RUN      ] Suite.TestA` to `[ RUN      ] Suite.TestB`. If we sent `SIGTERM` to the whole process on `TestA`'s plateau, `TestB..TestM` would never run!
-
-Therefore, when `--plateau-stop` is active, `run_nightly_fuzz.py` handles binaries cleanly in one of two ways:
-1. **Per-`FUZZ_TEST` streaming (preferred):** Enumerate tests inside each binary via `<binary> --list_fuzz_tests` (already verified working without SEGV on Clang+ASan builds) and schedule `(binary, Suite.Test)` work items onto the worker pool with `--fuzz=<Suite.Test> --fuzz_for=<max_target_sec>s`. Each `FUZZ_TEST` gets its own independent warmup, plateau window, and graceful `SIGTERM` stop—so saturated round-trip tests exit in `~20 s` while complex tests in the same binary keep running.
-2. **Per-binary fallback:** If `--list_fuzz_tests` fails for any target, fall back to binary-level `--fuzz_for=<sec>s --time_budget_type=total` without `SIGTERM` plateau cutoff.
-
-**Shared Budget Pool Scheduling:**
-- All `(binary, Suite.Test)` items enter a priority queue governed by a shared stage deadline (`t_deadline = t_start + total_stage_budget_sec`).
-- Fast-saturating IO/struct tests (`fuzz_csv_*`, `fuzz_state_data`) hit `plateau_window_sec` early and finish in `20–45 s` instead of burning `480 s`, leaving the remaining shared budget for deep targets (`fuzz_transform_pipeline`, `fuzz_workspace_file`, `fuzz_real_widget_roundtrip`) to run for `5–15 min` each!
-- Markdown summary reports `Stop Reason` (`plateau` vs `budget` vs `complete`), `Time to Last Edge`, and `Budget Saved (s)` per target.
-
-### 4. Alternatives Considered & Exit Gate (`Phase N5`)
-* **Alternatives Considered:**
-  * *Selected:* Out-of-process stdout stream watcher + per-`FUZZ_TEST` `--fuzz=<Suite.Test>` scheduling in `tools/ci/run_nightly_fuzz.py`. Requires zero changes to Google FuzzTest or C++ targets and directly separates saturated round-trip tests from deep stateful targets within the same binary.
-  * *Rejected:* Patching Google FuzzTest's `runtime.cc` to add a `--stop_after_plateau_sec` flag (creates a custom fork of a FetchContent dependency to maintain across upgrades).
-  * *Rejected:* Static hand-tuned per-binary timeout tables (rots as new targets are added and cannot adapt when a previously saturated parser gains new code).
-* **Exit Gate (`Phase N5`):**
-  1. Running `run_nightly_fuzz.py --preset my-clang-release --stage fuzztest --plateau-window-sec 10 --min-warmup-sec 5 --max-target-sec 60 --fuzz-filter "fuzz_csv_point_roundtrip|fuzz_state_data"` terminates saturated targets automatically after `~15–20 s` with `Stop Reason = plateau_stop`, `ok = True`, and persisted corpus files intact.
-  2. Injecting a synthetic crash before or after warmup still exits non-zero, writes the reproducer to `crashing/`, and is never misclassified as `plateau_stop`.
-  3. Markdown summary displays `Edges`, `Time to Last Edge`, `Stop Reason`, and total `Saved Time` reallocated across the queue.
-
----
-
-## 4. Phase N6 — Replay-All + Churn/Telemetry-Prioritized Mutation & Corpus Minimization
+## 3. Phase N6 — Replay-All + Churn/Telemetry-Prioritized Mutation & Corpus Minimization
 
 ### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Module & Tier:**
@@ -178,7 +109,7 @@ def compute_mutation_priority(
 
 ---
 
-## 5. Phase N7 — Bug Ledger Deduplication, Fingerprinting, & On-Demand Trace Shrinking
+## 4. Phase N7 — Bug Ledger Deduplication, Fingerprinting, & On-Demand Trace Shrinking
 
 ### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tier:**
@@ -240,7 +171,7 @@ struct FuzzCampaignEnv {
 
 ---
 
-## 6. Phase N8 (Future / Targeted) — Fixture Reuse for Low-`exec/s` GUI & ADS Harnesses
+## 5. Phase N8 (Future / Targeted) — Fixture Reuse for Low-`exec/s` GUI & ADS Harnesses
 
 Once Phases N5–N6 expose per-target `avg_execs_per_sec` in `telemetry.json`, the remaining bottleneck on deep targets will be **per-iteration setup cost** rather than budget allocation:
 - **Candidates:** `fuzz_workspace_placement` and `fuzz_real_widget_roundtrip` (`tests/fuzz/integration/workspace/FuzzDockingHarness.{hpp,cpp}`), which currently instantiate a fresh `QMainWindow` + ADS `CDockManager` inside every fuzz iteration (`~5–30 exec/s`).
@@ -248,9 +179,8 @@ Once Phases N5–N6 expose per-target `avg_execs_per_sec` in `telemetry.json`, t
 
 ---
 
-## 7. Recommended Next Implementation Order
+## 6. Recommended Next Implementation Order
 
-1. **`Phase N5` (Plateau Early Stopping + Shared Budget Pool):** Immediate highest ROI — cleanly distinguishes fast-saturating IO/struct round-trip fuzzers from deep combinatorial targets (`fuzz_transform_pipeline`, `fuzz_workspace_file`, `fuzz_real_widget_roundtrip`) with zero manual tier maintenance.
-2. **`Phase N7` (Bug Ledger Deduplication & Trace Shrinking):** Pairs naturally with N5 so nightly runs distinguish `NEW` vs `KNOWN` vs `REGRESSION` findings and shrink long `ShadowOracle` traces automatically.
-3. **`Phase N6` (Replay-All + Churn/Telemetry Priority + Weekly Minimization):** Ensures 100% nightly regression coverage as the suite grows past `50+` binaries while keeping GitHub Actions' corpus cache compact and focused on recently changed code.
-4. **`Phase N8` (Stateful Fixture Reuse):** Apply selectively to the slowest GUI/ADS targets identified by Phase N6's `avg_execs_per_sec` telemetry.
+1. **`Phase N7` (Bug Ledger Deduplication & Trace Shrinking):** Pairs directly with Phase N5 so nightly runs distinguish `NEW` vs `KNOWN` vs `REGRESSION` findings against `tests/fuzz/bug_ledger.json` and shrink long `ShadowOracle` traces automatically.
+2. **`Phase N6` (Replay-All + Churn/Telemetry Priority + Weekly Minimization):** Ensures 100% nightly regression coverage as the suite grows past `50+` binaries while keeping GitHub Actions' corpus cache compact and focused on recently changed code.
+3. **`Phase N8` (Stateful Fixture Reuse):** Apply selectively to the slowest GUI/ADS targets identified by Phase N6's `avg_execs_per_sec` telemetry.

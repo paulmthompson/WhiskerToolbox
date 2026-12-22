@@ -5,9 +5,12 @@ Usable identically on a local Linux workstation and in GitHub Actions:
   - Stage 1 (shadow-oracle): runs the three randomized ShadowOracle v2 suites in
     `test_entity_state_machine` with `WT_FUZZ_*` campaign scaling and Swarm Testing.
   - Stage 2 (fuzztest): dynamically discovers every CTest entry labeled `fuzz`
-    (`add_fuzz_test(...)`), runs each binary in parallel across CPU workers with
-    a per-binary total budget (`--fuzz_for=<sec>s --time_budget_type=total`) and
-    persistent coverage/crash directories under `--corpus-dir`.
+    (`add_fuzz_test(...)`). In continuous plateau-stop mode (default for `burn`
+    and `nightly`), enumerates individual `FUZZ_TEST`s via `--list_fuzz_tests`,
+    schedules them round-robin across binaries onto parallel workers under a
+    shared stage time pool, streams live `Edges covered` output, and gracefully
+    terminates (`SIGTERM`) saturated tests once coverage plateaus past warmup—
+    reallocating saved wall time to deeper targets.
   - Emits a structured JSON report (`--report-json`) and Markdown summary
     (`--summary-md`) containing exact one-command local reproducers for every failure.
 """
@@ -15,16 +18,19 @@ Usable identically on a local Linux workstation and in GitHub Actions:
 from __future__ import annotations
 
 import argparse
+import collections
 import concurrent.futures
 import dataclasses
 import datetime
 import json
 import os
 import pathlib
+import queue
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from typing import Any
 
@@ -46,6 +52,19 @@ SHADOW_ORACLE_SUITES: list[tuple[str, str]] = [
     ),
 ]
 
+# Preserve allow_user_poisoning=0 (vcpkg non-ASan Abseil ABI safety) alongside
+# protect_shadow_gap=0 and detect_leaks=0.
+DEFAULT_FUZZTEST_ASAN_OPTIONS = (
+    "protect_shadow_gap=0:detect_leaks=0:allow_user_poisoning=0"
+)
+
+CRASH_OUTPUT_RE = re.compile(
+    r"(?:\[\s+FAILED\s+\]|ERROR:\s+AddressSanitizer|ERROR:\s+libFuzzer|"
+    r"SUMMARY:\s+(?:AddressSanitizer|UndefinedBehaviorSanitizer)|"
+    r"FuzzTest\s+found\s+a\s+bug|===+\s*Found\s+a\s+bug|FATAL|Segmentation fault)",
+    re.IGNORECASE,
+)
+
 
 @dataclasses.dataclass(frozen=True)
 class ProfileDefaults:
@@ -54,6 +73,11 @@ class ProfileDefaults:
     base_seed: str | None
     swarm_fraction: float | None
     fuzz_for_sec: int
+    plateau_stop: bool
+    min_warmup_sec: float
+    plateau_window_sec: float
+    max_target_sec: int
+    total_stage_budget_sec: int
 
 
 PROFILES: dict[str, ProfileDefaults] = {
@@ -63,6 +87,11 @@ PROFILES: dict[str, ProfileDefaults] = {
         base_seed=None,
         swarm_fraction=None,
         fuzz_for_sec=0,
+        plateau_stop=False,
+        min_warmup_sec=5.0,
+        plateau_window_sec=15.0,
+        max_target_sec=0,
+        total_stage_budget_sec=0,
     ),
     "burn": ProfileDefaults(
         seeds=50_000,
@@ -70,6 +99,11 @@ PROFILES: dict[str, ProfileDefaults] = {
         base_seed="date",
         swarm_fraction=0.70,
         fuzz_for_sec=90,
+        plateau_stop=True,
+        min_warmup_sec=15.0,
+        plateau_window_sec=45.0,
+        max_target_sec=180,
+        total_stage_budget_sec=900,
     ),
     "nightly": ProfileDefaults(
         seeds=300_000,
@@ -77,8 +111,25 @@ PROFILES: dict[str, ProfileDefaults] = {
         base_seed="date",
         swarm_fraction=0.75,
         fuzz_for_sec=480,
+        plateau_stop=True,
+        min_warmup_sec=15.0,
+        plateau_window_sec=60.0,
+        max_target_sec=600,
+        total_stage_budget_sec=3600,
     ),
 }
+
+
+@dataclasses.dataclass(frozen=True)
+class PlateauStopConfig:
+    """Configuration for coverage-plateau early stopping and shared budget pooling."""
+
+    enabled: bool = False
+    min_warmup_sec: float = 15.0
+    plateau_window_sec: float = 60.0
+    min_edge_gain: int = 1
+    max_target_sec: int = 600
+    total_stage_budget_sec: int = 3600
 
 
 @dataclasses.dataclass
@@ -88,6 +139,18 @@ class FuzzBinarySpec:
     executable: pathlib.Path
     working_dir: pathlib.Path
     extra_env: dict[str, str]
+
+
+@dataclasses.dataclass
+class FuzzWorkItem:
+    spec: FuzzBinarySpec
+    fuzz_test_name: str | None  # None = binary-level invocation
+
+    @property
+    def display_name(self) -> str:
+        if self.fuzz_test_name:
+            return f"{self.spec.binary_name}::{self.fuzz_test_name}"
+        return self.spec.binary_name
 
 
 @dataclasses.dataclass
@@ -319,7 +382,6 @@ def discover_fuzztest_binaries(
     ctest_bin: str,
     preset: str,
     build_dir: pathlib.Path,
-    name_filter: str | None,
 ) -> list[FuzzBinarySpec]:
     cmd = [ctest_bin, "--preset", preset, "-L", "fuzz", "-N", "-V"]
     proc = subprocess.run(
@@ -338,7 +400,6 @@ def discover_fuzztest_binaries(
 
     output = proc.stdout or ""
     blocks: dict[int, dict[str, Any]] = {}
-    current_id: int | None = None
 
     cmd_re = re.compile(r"^(\d+):\s+Test command:\s+(.+)$")
     wd_re = re.compile(r"^(\d+):\s+Working Directory:\s+(.+)$")
@@ -352,7 +413,6 @@ def discover_fuzztest_binaries(
         if m_cmd:
             in_env_for = None
             tid = int(m_cmd.group(1))
-            current_id = tid
             blocks.setdefault(tid, {"env": {}})["command"] = m_cmd.group(2).strip()
             continue
 
@@ -383,7 +443,6 @@ def discover_fuzztest_binaries(
             tid = int(m_test.group(1))
             blocks.setdefault(tid, {"env": {}})["ctest_name"] = m_test.group(2).strip()
 
-    filter_re = re.compile(name_filter) if name_filter else None
     specs: list[FuzzBinarySpec] = []
     for tid in sorted(blocks):
         info = blocks[tid]
@@ -398,10 +457,6 @@ def discover_fuzztest_binaries(
         wd_str = info.get("working_dir")
         wd_path = pathlib.Path(wd_str) if wd_str else exe_path.parent
         binary_name = exe_path.name
-        if filter_re and not (
-            filter_re.search(binary_name) or filter_re.search(ctest_name)
-        ):
-            continue
         specs.append(
             FuzzBinarySpec(
                 ctest_name=ctest_name,
@@ -412,6 +467,95 @@ def discover_fuzztest_binaries(
             )
         )
     return specs
+
+
+def discover_fuzz_tests_in_binary(spec: FuzzBinarySpec) -> list[str]:
+    """Enumerate individual FUZZ_TEST names via `--list_fuzz_tests`."""
+    if not spec.executable.is_file():
+        return []
+    env = os.environ.copy()
+    env.update(spec.extra_env)
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    env["ASAN_OPTIONS"] = DEFAULT_FUZZTEST_ASAN_OPTIONS
+    try:
+        proc = subprocess.run(
+            [str(spec.executable), "--list_fuzz_tests"],
+            cwd=spec.working_dir,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if proc.returncode != 0:
+        return []
+
+    found: list[str] = []
+    for line in (proc.stdout or "").splitlines():
+        m = re.match(r"^\[\*\]\s+Fuzz test:\s+(\S+)\s*$", line.strip())
+        if m:
+            found.append(m.group(1))
+    return found
+
+
+def build_fuzz_work_queue(
+    specs: list[FuzzBinarySpec],
+    *,
+    per_fuzz_test: bool,
+    name_filter: str | None,
+) -> list[FuzzWorkItem]:
+    """Build deterministic work items, round-robin interleaved across binaries."""
+    filter_re = re.compile(name_filter) if name_filter else None
+
+    if not per_fuzz_test:
+        items: list[FuzzWorkItem] = []
+        for spec in specs:
+            if filter_re and not (
+                filter_re.search(spec.binary_name) or filter_re.search(spec.ctest_name)
+            ):
+                continue
+            items.append(FuzzWorkItem(spec=spec, fuzz_test_name=None))
+        return items
+
+    per_binary_buckets: list[collections.deque[FuzzWorkItem]] = []
+    for spec in specs:
+        binary_matches = bool(
+            filter_re
+            and (
+                filter_re.search(spec.binary_name) or filter_re.search(spec.ctest_name)
+            )
+        )
+        # Skip enumerating binaries that cannot match if filter is anchored to binary names?
+        # Filter might match a Suite.Test name, so enumerate unless binary doesn't exist.
+        test_names = discover_fuzz_tests_in_binary(spec)
+        bucket: collections.deque[FuzzWorkItem] = collections.deque()
+        if test_names:
+            for tname in test_names:
+                item = FuzzWorkItem(spec=spec, fuzz_test_name=tname)
+                if filter_re is None or binary_matches or filter_re.search(item.display_name):
+                    bucket.append(item)
+        else:
+            # Fallback to binary-level execution if --list_fuzz_tests returned nothing
+            if filter_re is None or binary_matches:
+                bucket.append(FuzzWorkItem(spec=spec, fuzz_test_name=None))
+        if bucket:
+            per_binary_buckets.append(bucket)
+
+    # Round-robin interleave across binaries so shared stage budgets never starve
+    # binaries at the end of the alphabet.
+    interleaved: list[FuzzWorkItem] = []
+    while per_binary_buckets:
+        next_round: list[collections.deque[FuzzWorkItem]] = []
+        for bucket in per_binary_buckets:
+            interleaved.append(bucket.popleft())
+            if bucket:
+                next_round.append(bucket)
+        per_binary_buckets = next_round
+    return interleaved
 
 
 def _parse_fuzztest_stats(output: str) -> dict[str, Any]:
@@ -446,27 +590,52 @@ def _parse_fuzztest_stats(output: str) -> dict[str, Any]:
     return stats
 
 
-def _run_one_fuzztest_binary(
-    spec: FuzzBinarySpec,
+def _stream_pipe_to_queue(pipe: Any, line_queue: queue.Queue[str | None]) -> None:
+    try:
+        while True:
+            raw = pipe.readline()
+            if not raw:
+                break
+            line_queue.put(raw.decode("utf-8", errors="replace"))
+    finally:
+        try:
+            pipe.close()
+        except OSError:
+            pass
+        line_queue.put(None)
+
+
+def _run_one_fuzztest_item(
+    item: FuzzWorkItem,
     *,
     fuzz_for_sec: int,
     corpus_dir: pathlib.Path,
+    plateau: PlateauStopConfig,
+    stage_deadline: float | None,
 ) -> SuiteResult:
+    spec = item.spec
     if not spec.executable.is_file():
         return SuiteResult(
             stage="fuzztest",
-            name=spec.binary_name,
+            name=item.display_name,
             ok=False,
             returncode=127,
             elapsed_sec=0.0,
             command=str(spec.executable),
             reproducer=f"cmake --build --target {spec.binary_name}",
-            details={"error": f"Executable not found: {spec.executable}"},
+            details={
+                "error": f"Executable not found: {spec.executable}",
+                "stop_reason": "failed",
+            },
         )
 
-    bin_corpus_root = corpus_dir / spec.binary_name
-    coverage_dir = bin_corpus_root / "coverage"
-    crashing_dir = bin_corpus_root / "crashing"
+    if item.fuzz_test_name:
+        # Native FuzzTest --corpus_database layout: <corpus>/<binary>/<Suite.Test>/{coverage,crashing}
+        item_corpus_root = corpus_dir / spec.binary_name / item.fuzz_test_name
+    else:
+        item_corpus_root = corpus_dir / spec.binary_name
+    coverage_dir = item_corpus_root / "coverage"
+    crashing_dir = item_corpus_root / "crashing"
     coverage_dir.mkdir(parents=True, exist_ok=True)
     crashing_dir.mkdir(parents=True, exist_ok=True)
 
@@ -475,51 +644,140 @@ def _run_one_fuzztest_binary(
     env = os.environ.copy()
     env.update(spec.extra_env)
     env["QT_QPA_PLATFORM"] = "offscreen"
-    # Preserve allow_user_poisoning=0 (vcpkg non-ASan Abseil ABI safety) alongside
-    # protect_shadow_gap=0 and detect_leaks=0.
-    env["ASAN_OPTIONS"] = "protect_shadow_gap=0:detect_leaks=0:allow_user_poisoning=0"
+    env["ASAN_OPTIONS"] = DEFAULT_FUZZTEST_ASAN_OPTIONS
     env["FUZZTEST_TESTSUITE_IN_DIR"] = str(coverage_dir)
     env["FUZZTEST_TESTSUITE_OUT_DIR"] = str(coverage_dir)
     env["FUZZTEST_REPRODUCERS_OUT_DIR"] = str(crashing_dir)
 
+    effective_cap = fuzz_for_sec
+    if plateau.enabled and item.fuzz_test_name:
+        effective_cap = plateau.max_target_sec
+    if stage_deadline is not None and effective_cap > 0:
+        remaining = int(max(1.0, stage_deadline - time.monotonic()))
+        effective_cap = min(effective_cap, remaining)
+
     cmd = [str(spec.executable)]
-    if fuzz_for_sec > 0:
+    if item.fuzz_test_name and effective_cap > 0:
         cmd.extend(
             [
-                f"--fuzz_for={fuzz_for_sec}s",
+                f"--fuzz={item.fuzz_test_name}",
+                f"--fuzz_for={effective_cap}s",
+                f"--corpus_database={corpus_dir}",
+            ]
+        )
+    elif effective_cap > 0:
+        cmd.extend(
+            [
+                f"--fuzz_for={effective_cap}s",
                 "--time_budget_type=total",
                 f"--corpus_database={corpus_dir}",
             ]
         )
 
     t0 = time.monotonic()
-    # Hard safety timeout above budget so a hung target cannot stall the whole campaign.
-    hard_timeout = max(120, fuzz_for_sec * 2 + 120)
-    try:
-        proc = subprocess.run(
-            cmd,
-            cwd=spec.working_dir,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            encoding="utf-8",
-            errors="replace",
-            timeout=hard_timeout,
-            check=False,
-        )
-        returncode = proc.returncode
-        output = proc.stdout or ""
-    except subprocess.TimeoutExpired as exc:
-        returncode = 124
-        raw_out = exc.stdout
-        if isinstance(raw_out, bytes):
-            output = raw_out.decode("utf-8", errors="replace")
-        else:
-            output = raw_out or ""
-        output += f"\n[run_nightly_fuzz] Hard timeout exceeded ({hard_timeout}s)."
+    hard_timeout = max(120, effective_cap * 2 + 120)
 
+    use_plateau_monitor = (
+        plateau.enabled and item.fuzz_test_name is not None and effective_cap > 0
+    )
+
+    edges_re = re.compile(r"Edges covered:\s*(\d+)")
+    stop_reason = "completed"
+    edges_at_start: int | None = None
+    best_edges = 0
+    last_edge_gain_time = t0
+    graceful_stop_requested = False
+
+    output_lines: list[str] = []
+    proc = subprocess.Popen(
+        cmd,
+        cwd=spec.working_dir,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    line_q: queue.Queue[str | None] = queue.Queue()
+    reader = threading.Thread(
+        target=_stream_pipe_to_queue,
+        args=(proc.stdout, line_q),
+        daemon=True,
+    )
+    reader.start()
+
+    eof_seen = False
+    terminate_sent_at: float | None = None
+
+    while True:
+        # Drain available output lines in bounded batches so noisy targets spamming
+        # stdout/stderr can never starve the plateau/timeout monitor checks below.
+        if not eof_seen:
+            drained = 0
+            while drained < 256:
+                try:
+                    if drained == 0:
+                        line = line_q.get(
+                            timeout=0.2 if proc.poll() is None else 0.05
+                        )
+                    else:
+                        line = line_q.get_nowait()
+                except queue.Empty:
+                    break
+                if line is None:
+                    eof_seen = True
+                    break
+                drained += 1
+                output_lines.append(line)
+                m_edges = edges_re.search(line)
+                if m_edges:
+                    cur_edges = int(m_edges.group(1))
+                    if edges_at_start is None:
+                        edges_at_start = cur_edges
+                        best_edges = cur_edges
+                        last_edge_gain_time = time.monotonic()
+                    elif cur_edges >= best_edges + plateau.min_edge_gain:
+                        best_edges = cur_edges
+                        last_edge_gain_time = time.monotonic()
+
+        if proc.poll() is not None and eof_seen:
+            break
+
+        now = time.monotonic()
+        elapsed_now = now - t0
+
+        if not graceful_stop_requested and proc.poll() is None:
+            if elapsed_now >= hard_timeout:
+                stop_reason = "timeout"
+                proc.kill()
+                terminate_sent_at = now
+                graceful_stop_requested = True
+            elif stage_deadline is not None and now >= stage_deadline:
+                stop_reason = "stage_budget_exhausted"
+                proc.terminate()
+                terminate_sent_at = now
+                graceful_stop_requested = True
+            elif (
+                use_plateau_monitor
+                and elapsed_now >= plateau.min_warmup_sec
+                and (now - last_edge_gain_time) >= plateau.plateau_window_sec
+            ):
+                stop_reason = "plateau_stop"
+                # FuzzTest handles SIGTERM cleanly via Runtime::SetTerminationRequested(),
+                # printing final stats and exiting with code 0.
+                proc.terminate()
+                terminate_sent_at = now
+                graceful_stop_requested = True
+        elif (
+            terminate_sent_at is not None
+            and proc.poll() is None
+            and (now - terminate_sent_at) >= 10.0
+        ):
+            proc.kill()
+
+    reader.join(timeout=2.0)
+    returncode = proc.wait()
     elapsed = time.monotonic() - t0
-    ok = returncode == 0
+    output = "".join(output_lines)
+
     stats = _parse_fuzztest_stats(output)
     post_crashing = sorted(
         p for p in crashing_dir.iterdir() if p.is_file() and p.name not in pre_crashing
@@ -529,10 +787,51 @@ def _run_one_fuzztest_binary(
     if post_crashing:
         stats["new_crashing_files"] = [str(p) for p in post_crashing]
 
+    has_crash_marker = bool(post_crashing) or bool(stats.get("failed_tests")) or bool(
+        CRASH_OUTPUT_RE.search(output)
+    )
+
+    if stop_reason == "timeout":
+        ok = False
+    elif has_crash_marker:
+        ok = False
+        stop_reason = "failed"
+    elif returncode == 0:
+        ok = True
+    elif (
+        graceful_stop_requested
+        and stop_reason in ("plateau_stop", "stage_budget_exhausted")
+        and returncode in (-15, 143)
+    ):
+        # Process received our SIGTERM before FuzzTest's termination handler finished;
+        # no crash markers or failing tests were observed.
+        ok = True
+    else:
+        ok = False
+        stop_reason = "failed"
+
+    time_to_last_edge = round(max(0.0, last_edge_gain_time - t0), 2)
+    saved_budget_sec = (
+        round(max(0.0, float(effective_cap) - elapsed), 2)
+        if ok and stop_reason == "plateau_stop" and effective_cap > 0
+        else 0.0
+    )
+
+    stats["stop_reason"] = stop_reason
+    stats["edges_at_start"] = edges_at_start if edges_at_start is not None else 0
+    stats["time_to_last_edge_sec"] = time_to_last_edge
+    stats["saved_budget_sec"] = saved_budget_sec
+    stats["effective_cap_sec"] = effective_cap
+
     reproducer: str | None = None
     if not ok:
         failed_tests = stats.get("failed_tests", [])
-        target_flag = f"--fuzz={failed_tests[0]}" if failed_tests else "--fuzz="
+        if failed_tests:
+            target_flag = f"--fuzz={failed_tests[0]}"
+        elif item.fuzz_test_name:
+            target_flag = f"--fuzz={item.fuzz_test_name}"
+        else:
+            target_flag = "--fuzz="
         if post_crashing:
             rel_crash = post_crashing[0]
             reproducer = (
@@ -540,13 +839,11 @@ def _run_one_fuzztest_binary(
                 f"{spec.executable} {target_flag}"
             )
         else:
-            reproducer = (
-                f"QT_QPA_PLATFORM=offscreen {spec.executable} {target_flag}"
-            )
+            reproducer = f"QT_QPA_PLATFORM=offscreen {spec.executable} {target_flag}"
 
     return SuiteResult(
         stage="fuzztest",
-        name=spec.binary_name,
+        name=item.display_name,
         ok=ok,
         returncode=returncode,
         elapsed_sec=round(elapsed, 2),
@@ -607,67 +904,124 @@ def run_fuzztest_stage(
     name_filter: str | None,
     fail_fast: bool,
     max_corpus_mb: int,
-) -> tuple[list[SuiteResult], dict[str, Any]]:
-    specs = discover_fuzztest_binaries(ctest_bin, preset, build_dir, name_filter)
+    plateau: PlateauStopConfig,
+) -> tuple[list[SuiteResult], dict[str, Any], dict[str, Any]]:
+    specs = discover_fuzztest_binaries(ctest_bin, preset, build_dir)
     if not specs:
         raise RuntimeError(
             f"No CTest entries labeled 'fuzz' found for preset '{preset}'. "
             "Ensure ENABLE_FUZZ_TESTING=ON."
         )
 
-    corpus_dir.mkdir(parents=True, exist_ok=True)
-    mode_desc = (
-        f"continuous ({fuzz_for_sec}s total/binary)"
-        if fuzz_for_sec > 0
-        else "unit/property smoke"
+    per_fuzz_test = plateau.enabled and (
+        plateau.max_target_sec > 0 or fuzz_for_sec > 0
     )
+    work_items = build_fuzz_work_queue(
+        specs, per_fuzz_test=per_fuzz_test, name_filter=name_filter
+    )
+    if not work_items:
+        raise RuntimeError(
+            f"No FuzzTest targets matched filter '{name_filter}' across {len(specs)} binaries."
+        )
+
+    corpus_dir.mkdir(parents=True, exist_ok=True)
+    stage_deadline: float | None = None
+    if per_fuzz_test and plateau.total_stage_budget_sec > 0:
+        stage_deadline = time.monotonic() + float(plateau.total_stage_budget_sec)
+
+    if per_fuzz_test:
+        budget_desc = (
+            f"shared pool={plateau.total_stage_budget_sec}s"
+            if plateau.total_stage_budget_sec > 0
+            else "no shared pool cap"
+        )
+        mode_desc = (
+            f"plateau-stopped per-FUZZ_TEST (warmup={plateau.min_warmup_sec:.0f}s, "
+            f"idle={plateau.plateau_window_sec:.0f}s, max={plateau.max_target_sec}s, {budget_desc})"
+        )
+    elif fuzz_for_sec > 0:
+        mode_desc = f"continuous ({fuzz_for_sec}s total/binary)"
+    else:
+        mode_desc = "unit/property smoke"
+
     print(
-        f"[fuzztest] Discovered {len(specs)} binaries; running {mode_desc} "
-        f"with {jobs} worker(s)...",
+        f"[fuzztest] Discovered {len(specs)} binaries ({len(work_items)} work item(s)); "
+        f"running {mode_desc} with {jobs} worker(s)...",
         flush=True,
     )
 
     results: list[SuiteResult] = []
-    if jobs <= 1 or fail_fast:
-        for spec in specs:
-            res = _run_one_fuzztest_binary(
-                spec, fuzz_for_sec=fuzz_for_sec, corpus_dir=corpus_dir
+    skipped_items = 0
+    stop_flag = threading.Event()
+    item_queue: queue.Queue[FuzzWorkItem] = queue.Queue()
+    for wi in work_items:
+        item_queue.put(wi)
+    results_lock = threading.Lock()
+
+    def worker_loop() -> None:
+        nonlocal skipped_items
+        while not stop_flag.is_set():
+            try:
+                wi = item_queue.get_nowait()
+            except queue.Empty:
+                return
+            if stage_deadline is not None and (stage_deadline - time.monotonic()) < 5.0:
+                with results_lock:
+                    skipped_items += 1
+                item_queue.task_done()
+                continue
+
+            res = _run_one_fuzztest_item(
+                wi,
+                fuzz_for_sec=fuzz_for_sec,
+                corpus_dir=corpus_dir,
+                plateau=plateau,
+                stage_deadline=stage_deadline,
             )
+            reason = res.details.get("stop_reason", "completed")
+            saved = res.details.get("saved_budget_sec", 0.0)
             status = "PASS" if res.ok else f"FAIL (rc={res.returncode})"
+            saved_str = f", saved={saved:.1f}s" if saved > 0 else ""
             print(
-                f"[fuzztest] {res.name}: {status} "
+                f"[fuzztest] {res.name}: {status} [{reason}] "
                 f"({res.elapsed_sec:.1f}s, runs={res.details.get('total_runs', 0)}, "
-                f"edges={res.details.get('max_edges_covered', 0)})",
+                f"edges={res.details.get('max_edges_covered', 0)}{saved_str})",
                 flush=True,
             )
-            results.append(res)
-            if not res.ok and fail_fast:
-                break
-    else:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-            future_map = {
-                pool.submit(
-                    _run_one_fuzztest_binary,
-                    spec,
-                    fuzz_for_sec=fuzz_for_sec,
-                    corpus_dir=corpus_dir,
-                ): spec
-                for spec in specs
-            }
-            for fut in concurrent.futures.as_completed(future_map):
-                res = fut.result()
-                status = "PASS" if res.ok else f"FAIL (rc={res.returncode})"
-                print(
-                    f"[fuzztest] {res.name}: {status} "
-                    f"({res.elapsed_sec:.1f}s, runs={res.details.get('total_runs', 0)}, "
-                    f"edges={res.details.get('max_edges_covered', 0)})",
-                    flush=True,
-                )
+            with results_lock:
                 results.append(res)
-        results.sort(key=lambda r: r.name)
+            if not res.ok and fail_fast:
+                stop_flag.set()
+            item_queue.task_done()
 
+    worker_count = 1 if fail_fast else max(1, min(jobs, len(work_items)))
+    if worker_count == 1:
+        worker_loop()
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=worker_count) as pool:
+            futures = [pool.submit(worker_loop) for _ in range(worker_count)]
+            for fut in futures:
+                fut.result()
+
+    results.sort(key=lambda r: r.name)
     prune_info = prune_coverage_corpus(corpus_dir, max_corpus_mb)
-    return results, prune_info
+
+    plateau_stopped_count = sum(
+        1 for r in results if r.details.get("stop_reason") == "plateau_stop"
+    )
+    total_saved_sec = round(
+        sum(float(r.details.get("saved_budget_sec", 0.0)) for r in results), 1
+    )
+    stage_meta: dict[str, Any] = {
+        "mode": mode_desc,
+        "binaries_discovered": len(specs),
+        "work_items_queued": len(work_items),
+        "work_items_executed": len(results),
+        "work_items_skipped_budget": skipped_items,
+        "plateau_stopped_count": plateau_stopped_count,
+        "total_saved_budget_sec": total_saved_sec,
+    }
+    return results, prune_info, stage_meta
 
 
 def render_markdown_summary(report: dict[str, Any]) -> str:
@@ -675,9 +1029,7 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
     status_emoji = "PASS" if report["overall_ok"] else "FAIL"
     lines.append(f"## Nightly Fuzzing Campaign Report — {status_emoji}")
     lines.append("")
-    lines.append(
-        f"- **Timestamp (UTC):** `{report['timestamp_utc']}`"
-    )
+    lines.append(f"- **Timestamp (UTC):** `{report['timestamp_utc']}`")
     lines.append(
         f"- **Preset / Profile / Stage:** `{report['preset']}` / `{report['profile']}` / `{report['stage']}`"
     )
@@ -685,6 +1037,18 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
         f"- **Total Wall Time:** `{report['total_elapsed_sec']:.1f}s` "
         f"(`{report['passed_count']}/{report['total_count']}` passed)"
     )
+    ft_meta = report.get("fuzztest_meta")
+    if ft_meta:
+        lines.append(f"- **FuzzTest Scheduling Mode:** `{ft_meta['mode']}`")
+        if ft_meta.get("plateau_stopped_count", 0) > 0:
+            lines.append(
+                f"- **Plateau Early Stops:** `{ft_meta['plateau_stopped_count']}/{ft_meta['work_items_executed']}` "
+                f"(reallocated `{ft_meta['total_saved_budget_sec']:.1f}s` to shared pool)"
+            )
+        if ft_meta.get("work_items_skipped_budget", 0) > 0:
+            lines.append(
+                f"- **Deferred by Shared Stage Cap:** `{ft_meta['work_items_skipped_budget']}` item(s)"
+            )
     if report.get("corpus_summary"):
         cs = report["corpus_summary"]
         mb = cs.get("total_bytes", 0) / (1024 * 1024)
@@ -713,8 +1077,10 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
     if ft:
         lines.append("### Stage 2 — Google `FuzzTest` Coverage Campaign")
         lines.append("")
-        lines.append("| Binary | Status | Wall Time | Runs | Max Edges | Corpus Files |")
-        lines.append("| :--- | :---: | :---: | :---: | :---: | :---: |")
+        lines.append(
+            "| Target | Status | Stop Reason | Wall Time | Last Edge | Saved | Runs | Edges | Corpus |"
+        )
+        lines.append("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
         for r in ft:
             d = r["details"]
             status = "PASS" if r["ok"] else "FAIL"
@@ -723,8 +1089,12 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
                 if d.get("total_edges")
                 else str(d.get("max_edges_covered", 0))
             )
+            last_edge = f"{d.get('time_to_last_edge_sec', 0.0):.1f}s"
+            saved_val = float(d.get("saved_budget_sec", 0.0))
+            saved_str = f"{saved_val:.1f}s" if saved_val > 0 else "-"
             lines.append(
-                f"| `{r['name']}` | {status} | {r['elapsed_sec']:.1f}s | "
+                f"| `{r['name']}` | {status} | `{d.get('stop_reason', 'completed')}` | "
+                f"{r['elapsed_sec']:.1f}s | {last_edge} | {saved_str} | "
                 f"{d.get('total_runs', 0)} | {edges_str} | "
                 f"{d.get('coverage_corpus_files', 0)} |"
             )
@@ -808,13 +1178,58 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--fuzz-for-sec",
         type=int,
         default=None,
-        help="Override per-binary total FuzzTest duration in seconds (0 = unit smoke mode).",
+        help="Override FuzzTest duration in seconds (per-binary when --no-plateau-stop, or max-target-sec when --plateau-stop).",
     )
     parser.add_argument(
         "--fuzz-jobs",
         type=int,
         default=None,
-        help="Number of FuzzTest binaries to execute in parallel (default: min(cpus, 4)).",
+        help="Number of FuzzTest targets to execute in parallel (default: min(cpus, 4)).",
+    )
+    plateau_group = parser.add_mutually_exclusive_group()
+    plateau_group.add_argument(
+        "--plateau-stop",
+        dest="plateau_stop",
+        action="store_true",
+        default=None,
+        help="Enable per-FUZZ_TEST coverage-plateau early stopping and shared budget pooling.",
+    )
+    plateau_group.add_argument(
+        "--no-plateau-stop",
+        dest="plateau_stop",
+        action="store_false",
+        default=None,
+        help="Disable plateau early stopping (use fixed per-binary --time_budget_type=total).",
+    )
+    parser.add_argument(
+        "--min-warmup-sec",
+        type=float,
+        default=None,
+        help="Minimum seconds before coverage-plateau early stopping can trigger.",
+    )
+    parser.add_argument(
+        "--plateau-window-sec",
+        type=float,
+        default=None,
+        help="Idle seconds without new Edges covered before graceful SIGTERM early stop.",
+    )
+    parser.add_argument(
+        "--min-edge-gain",
+        type=int,
+        default=1,
+        help="Minimum new edges required to reset the plateau idle timer (default: 1).",
+    )
+    parser.add_argument(
+        "--max-target-sec",
+        type=int,
+        default=None,
+        help="Maximum seconds for a single FUZZ_TEST in plateau-stop mode.",
+    )
+    parser.add_argument(
+        "--total-fuzz-budget-sec",
+        type=int,
+        default=None,
+        help="Shared wall-clock budget in seconds across the entire FuzzTest stage (0 = unlimited).",
     )
     parser.add_argument(
         "--corpus-dir",
@@ -830,7 +1245,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--fuzz-filter",
         default=None,
-        help="Optional regex filter on FuzzTest binary names.",
+        help="Optional regex filter on FuzzTest binary or binary::Suite.Test names.",
     )
     parser.add_argument(
         "--report-json",
@@ -871,12 +1286,56 @@ def main(argv: list[str]) -> int:
     fuzz_for_sec = (
         args.fuzz_for_sec if args.fuzz_for_sec is not None else profile.fuzz_for_sec
     )
+
+    plateau_enabled = (
+        args.plateau_stop
+        if args.plateau_stop is not None
+        else (
+            True
+            if args.plateau_window_sec is not None
+            else profile.plateau_stop
+        )
+    )
+    min_warmup_sec = (
+        args.min_warmup_sec
+        if args.min_warmup_sec is not None
+        else profile.min_warmup_sec
+    )
+    plateau_window_sec = (
+        args.plateau_window_sec
+        if args.plateau_window_sec is not None
+        else profile.plateau_window_sec
+    )
+    max_target_sec = (
+        args.max_target_sec
+        if args.max_target_sec is not None
+        else (
+            args.fuzz_for_sec
+            if args.fuzz_for_sec is not None
+            else profile.max_target_sec
+        )
+    )
+    total_stage_budget_sec = (
+        args.total_fuzz_budget_sec
+        if args.total_fuzz_budget_sec is not None
+        else profile.total_stage_budget_sec
+    )
+    plateau_cfg = PlateauStopConfig(
+        enabled=plateau_enabled,
+        min_warmup_sec=min_warmup_sec,
+        plateau_window_sec=plateau_window_sec,
+        min_edge_gain=max(1, args.min_edge_gain),
+        max_target_sec=max(0, max_target_sec),
+        total_stage_budget_sec=max(0, total_stage_budget_sec),
+    )
+
     default_jobs = max(1, min(os.cpu_count() or 2, 4))
     fuzz_jobs = max(1, args.fuzz_jobs if args.fuzz_jobs is not None else default_jobs)
 
     t_campaign_start = time.monotonic()
     all_results: list[SuiteResult] = []
     corpus_summary: dict[str, Any] | None = None
+    fuzztest_meta: dict[str, Any] | None = None
 
     if args.stage in ("all", "shadow-oracle"):
         shadow_results = run_shadow_oracle_stage(
@@ -890,13 +1349,11 @@ def main(argv: list[str]) -> int:
             fail_fast=args.fail_fast,
         )
         all_results.extend(shadow_results)
-        if args.fail_fast and any(not r.ok for r in shadow_results):
-            pass
 
     if args.stage in ("all", "fuzztest") and not (
         args.fail_fast and any(not r.ok for r in all_results)
     ):
-        ft_results, corpus_summary = run_fuzztest_stage(
+        ft_results, corpus_summary, fuzztest_meta = run_fuzztest_stage(
             ctest_bin=ctest_bin,
             preset=args.preset,
             build_dir=build_dir,
@@ -906,6 +1363,7 @@ def main(argv: list[str]) -> int:
             name_filter=args.fuzz_filter,
             fail_fast=args.fail_fast,
             max_corpus_mb=args.max_corpus_mb,
+            plateau=plateau_cfg,
         )
         all_results.extend(ft_results)
 
@@ -924,6 +1382,7 @@ def main(argv: list[str]) -> int:
         "total_count": len(all_results),
         "passed_count": sum(1 for r in all_results if r.ok),
         "failed_count": sum(1 for r in all_results if not r.ok),
+        "fuzztest_meta": fuzztest_meta,
         "corpus_summary": corpus_summary,
         "results": [dataclasses.asdict(r) for r in all_results],
     }
