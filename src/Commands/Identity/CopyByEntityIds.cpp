@@ -595,30 +595,39 @@ CommandResult CopyByEntityIds::undo(CommandContext const & ctx) {
                     _executed = false;
                     return CommandResult::ok({_params.destination_key});
                 } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
-                    std::vector<TimeFrameInterval> const before_ivs =
-                            detail::snapshotStoredIntervals(*dst_ptr);
+                    using Neuralyzer::Entity::Lineage::BitmaskSurvivorBuilder;
+                    using Neuralyzer::Entity::Lineage::composeFlatIndexMappings;
+                    using Neuralyzer::Entity::Lineage::MappingDescriptor;
+                    using Neuralyzer::Entity::Lineage::StepRecipe;
+
+                    std::optional<MappingDescriptor> composed;
                     if (!_minted_dst_ids.empty()) {
-                        dst_ptr->deleteByEntityIds(_minted_dst_ids, NotifyObservers::Yes);
+                        BitmaskSurvivorBuilder sb(dst_ptr->size());
+                        for (std::size_t i = 0U; i < dst_ptr->size(); ++i) {
+                            sb.push(!_minted_dst_ids.contains(dst_ptr->getStoredEntityId(i)));
+                        }
+                        std::size_t const removed =
+                                dst_ptr->deleteByEntityIds(_minted_dst_ids, NotifyObservers::Yes);
+                        if (removed > 0U) {
+                            composed = std::move(sb).finish();
+                        }
                     }
                     for (TimeFrameInterval const & iv: _absorbed_dst_intervals) {
-                        dst_ptr->addEvent(iv);
+                        if (auto const r = dst_ptr->addEvent(iv)) {
+                            MappingDescriptor step_map = r.toMappingDescriptor();
+                            composed = composed.has_value()
+                                               ? composeFlatIndexMappings(*composed, step_map)
+                                               : std::move(step_map);
+                        }
                     }
-                    if (_absorbed_dst_intervals.empty()) {
-                        static_cast<void>(detail::commitSurvivorDeletionOpNode(
+                    if (composed.has_value()) {
+                        static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
                                 *ctx.data_manager,
                                 before_vid,
-                                before_ids,
-                                "Undo(CopyByEntityIds)",
-                                toJson()));
-                    } else {
-                        static_cast<void>(detail::commitIntervalMutationOpNode(
-                                *ctx.data_manager,
-                                before_vid,
-                                before_ivs,
-                                before_ids,
-                                *dst_ptr,
-                                "Undo(CopyByEntityIds)",
-                                toJson()));
+                                std::move(*composed),
+                                StepRecipe{
+                                        .operation_name = "Undo(CopyByEntityIds)",
+                                        .params_json = toJson()}));
                     }
                     _minted_dst_ids.clear();
                     _absorbed_dst_intervals.clear();

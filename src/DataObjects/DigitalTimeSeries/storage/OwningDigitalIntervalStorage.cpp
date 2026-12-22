@@ -39,7 +39,10 @@ OwningDigitalIntervalStorage::OwningDigitalIntervalStorage(std::vector<TimeFrame
     _entity_index.rebuildMetadataFromSpan(_entity_ids);
 }
 
-bool OwningDigitalIntervalStorage::addInterval(TimeFrameInterval const & interval, EntityId entity_id) {
+bool OwningDigitalIntervalStorage::addInterval(
+        TimeFrameInterval const & interval,
+        EntityId entity_id,
+        std::size_t * out_inserted_index) {
     // Find canonical (start, end) insertion position and reject exact duplicates in O(log n)
     auto const it = std::ranges::lower_bound(_intervals, interval, intervalLessByStartThenEnd);
     if (it != _intervals.end() && *it == interval) {
@@ -60,6 +63,9 @@ bool OwningDigitalIntervalStorage::addInterval(TimeFrameInterval const & interva
         }
     }
 
+    if (out_inserted_index != nullptr) {
+        *out_inserted_index = idx;
+    }
     return true;
 }
 

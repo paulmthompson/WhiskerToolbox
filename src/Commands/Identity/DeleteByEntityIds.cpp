@@ -326,23 +326,30 @@ CommandResult DeleteByEntityIds::undo(CommandContext const & ctx) {
                 } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
                     auto const * saved = std::get_if<SavedIntervals>(&_saved_elements);
                     if (saved != nullptr && !saved->empty()) {
+                        using Neuralyzer::Entity::Lineage::composeFlatIndexMappings;
+                        using Neuralyzer::Entity::Lineage::MappingDescriptor;
+                        using Neuralyzer::Entity::Lineage::StepRecipe;
+
                         VersionedEntityId const before_vid =
                                 detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
-                        std::vector<EntityId> const before_ids =
-                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
-                        std::vector<TimeFrameInterval> const before_ivs =
-                                detail::snapshotStoredIntervals(*ptr);
+                        std::optional<MappingDescriptor> composed;
                         for (TimeFrameInterval const & iv: *saved) {
-                            ptr->addEvent(iv);
+                            if (auto const r = ptr->addEvent(iv)) {
+                                MappingDescriptor step_map = r.toMappingDescriptor();
+                                composed = composed.has_value()
+                                                   ? composeFlatIndexMappings(*composed, step_map)
+                                                   : std::move(step_map);
+                            }
                         }
-                        static_cast<void>(detail::commitIntervalMutationOpNode(
-                                *ctx.data_manager,
-                                before_vid,
-                                before_ivs,
-                                before_ids,
-                                *ptr,
-                                "Undo(DeleteByEntityIds)",
-                                toJson()));
+                        if (composed.has_value()) {
+                            static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
+                                    *ctx.data_manager,
+                                    before_vid,
+                                    std::move(*composed),
+                                    StepRecipe{
+                                            .operation_name = "Undo(DeleteByEntityIds)",
+                                            .params_json = toJson()}));
+                        }
                     }
                     return std::nullopt;
                 } else {

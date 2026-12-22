@@ -419,14 +419,12 @@ Neuralyzer::Entity::Lineage::OpNodeId commitPartitionTransferOpNode(
                     .params_json = params_json}}});
 }
 
-Neuralyzer::Entity::Lineage::OpNodeId commitIntervalMutationOpNode(
+Neuralyzer::Entity::Lineage::OpNodeId commitSingleContainerInPlaceOpNode(
         DataManager & dm,
         VersionedEntityId before_vid,
-        std::span<TimeFrameInterval const> before_intervals,
-        std::span<EntityId const> before_ids,
-        DigitalIntervalSeries const & after_series,
-        std::string const & operation_name,
-        std::string const & params_json) {
+        Neuralyzer::Entity::Lineage::MappingDescriptor mapping,
+        Neuralyzer::Entity::Lineage::StepRecipe recipe,
+        Neuralyzer::Entity::Lineage::CouplingStencil stencil) {
     using namespace Neuralyzer::Entity::Lineage;
     EntityRegistry * reg = dm.getEntityRegistry();
     if (reg == nullptr || !before_vid.isValid()) {
@@ -436,57 +434,6 @@ Neuralyzer::Entity::Lineage::OpNodeId commitIntervalMutationOpNode(
     if (!after_vid.isValid() || after_vid.version <= before_vid.version) {
         return 0U;
     }
-
-    std::size_t const n_before = std::min(before_intervals.size(), before_ids.size());
-    std::unordered_map<EntityId, std::size_t> before_pos_by_id;
-    before_pos_by_id.reserve(n_before);
-    for (std::size_t s = 0U; s < n_before; ++s) {
-        if (before_ids[s].isValid()) {
-            before_pos_by_id.emplace(before_ids[s], s);
-        }
-    }
-
-    std::unordered_set<EntityId> after_id_set;
-    after_id_set.reserve(after_series.size());
-    for (std::size_t d = 0U; d < after_series.size(); ++d) {
-        EntityId const eid = after_series.getStoredEntityId(d);
-        if (eid.isValid()) {
-            after_id_set.insert(eid);
-        }
-    }
-
-    std::vector<std::pair<std::size_t, std::size_t>> run_pairs;
-    std::vector<SparseIndexOutlier> outliers;
-
-    for (std::size_t d = 0U; d < after_series.size(); ++d) {
-        EntityId const after_id = after_series.getStoredEntityId(d);
-        TimeFrameInterval const after_iv = after_series.getStoredInterval(d);
-
-        if (auto const it = before_pos_by_id.find(after_id); it != before_pos_by_id.end()) {
-            std::size_t const s = it->second;
-            if (before_intervals[s] == after_iv) {
-                run_pairs.emplace_back(d, s);
-                continue;
-            }
-            outliers.push_back(SparseIndexOutlier{.dst_idx = d, .src_idx = s});
-        }
-
-        // Newly minted or coalesced interval: connect to any retired pre-existing intervals overlapping it
-        for (std::size_t s = 0U; s < n_before; ++s) {
-            if (after_id_set.contains(before_ids[s])) {
-                continue;
-            }
-            TimeFrameInterval const & b_iv = before_intervals[s];
-            if (b_iv.start <= after_iv.end && after_iv.start <= b_iv.end) {
-                outliers.push_back(SparseIndexOutlier{.dst_idx = d, .src_idx = s});
-            }
-        }
-    }
-
-    PiecewiseRunMap const base_runs = buildPiecewiseRunMapFromPairs(run_pairs);
-    std::vector<ContiguousIndexRun> runs(base_runs.runs().begin(), base_runs.runs().end());
-    outliers.insert(outliers.end(), base_runs.outliers().begin(), base_runs.outliers().end());
-
     return reg->commitOpNode(OpNode{
             .inputs = {OpInputEdge{
                     .source = before_vid,
@@ -494,12 +441,10 @@ Neuralyzer::Entity::Lineage::OpNodeId commitIntervalMutationOpNode(
                     .input_slot_idx = 0U}},
             .outputs = {OpOutputEdge{
                     .target = after_vid,
-                    .mapping = PiecewiseRunMap(std::move(runs), std::move(outliers)),
-                    .stencil = PointwiseCoupling{},
+                    .mapping = std::move(mapping),
+                    .stencil = stencil,
                     .mapping_input_slot = 0U}},
-            .steps = {StepRecipe{
-                    .operation_name = operation_name,
-                    .params_json = params_json}}});
+            .steps = {std::move(recipe)}});
 }
 
 Neuralyzer::Entity::Lineage::OpNodeId commitSurvivorDeletionOpNode(

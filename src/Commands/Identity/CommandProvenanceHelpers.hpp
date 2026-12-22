@@ -15,19 +15,24 @@
 #ifndef COMMAND_PROVENANCE_HELPERS_HPP
 #define COMMAND_PROVENANCE_HELPERS_HPP
 
+#include "Commands/MutationGuard.hpp"
+#include "Core/CommandResult.hpp"
+#include "DataManager/DataManager.hpp"
 #include "DataManager/DataManagerTypes.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Entity/Lineage/CouplingStencil.hpp"
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
 #include "TimeFrame/interval_data.hpp"
 
 #include <cstddef>
+#include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
-class DataManager;
 class DigitalIntervalSeries;
 
 namespace commands::detail {
@@ -107,18 +112,77 @@ Neuralyzer::Entity::Lineage::OpNodeId commitPartitionTransferOpNode(
         std::string const & params_json);
 
 /**
- * @brief Commit an in-place `DigitalIntervalSeries` mutation `OpNode` (`AddInterval`,
- *        `SetEventAtTime`, `FlipEventAtTime`) capturing unchanged runs, `N:1` coalescing
- *        merge outliers, and `1:N` split branch outliers.
+ * @brief Commit a single-container in-place revision `OpNode` (`before_vid -> current_vid`)
+ *        when the hosted container's `edit_version` advanced.
  */
-Neuralyzer::Entity::Lineage::OpNodeId commitIntervalMutationOpNode(
+Neuralyzer::Entity::Lineage::OpNodeId commitSingleContainerInPlaceOpNode(
         DataManager & dm,
         VersionedEntityId before_vid,
-        std::span<TimeFrameInterval const> before_intervals,
-        std::span<EntityId const> before_ids,
-        DigitalIntervalSeries const & after_series,
-        std::string const & operation_name,
-        std::string const & params_json);
+        Neuralyzer::Entity::Lineage::MappingDescriptor mapping,
+        Neuralyzer::Entity::Lineage::StepRecipe recipe,
+        Neuralyzer::Entity::Lineage::CouplingStencil stencil =
+                Neuralyzer::Entity::Lineage::PointwiseCoupling{});
+
+/**
+ * @brief Guarded single-container in-place command transaction:
+ *        1. Resolves @p data_key to a hosted owning container of type `T` (rejecting missing,
+ *           mismatched-type, view, lazy, or relative-time storage).
+ *        2. Snapshots `before_vid = snapshotContainerVersion(dm, cid)`.
+ *        3. Invokes `mutator(T &)` under `CommandGuard`, expecting
+ *           `std::expected<std::optional<MappingDescriptor>, std::string>`.
+ *        4. Commits a single `OpNode` whenever `edit_version` advanced and a mapping receipt was returned.
+ */
+template<typename T, typename MutatorFn>
+CommandResult mutateContainerInPlace(
+        DataManager & dm,
+        std::string const & data_key,
+        Neuralyzer::Entity::Lineage::StepRecipe recipe,
+        MutatorFn && mutator) {
+    if (data_key.empty()) {
+        return CommandResult::error(recipe.operation_name + " requires a non-empty data_key");
+    }
+    EntityId const cid = dm.resolveDataKey(data_key);
+    auto ptr = dm.getData<T>(cid);
+    if (!cid.isValid() || !ptr) {
+        return CommandResult::error(
+                recipe.operation_name + ": target container '" + data_key + "' not found");
+    }
+    if constexpr (requires { ptr->isStorageContiguous(); }) {
+        if (!ptr->isStorageContiguous() || ptr->isLazy()) {
+            return CommandResult::error(
+                    recipe.operation_name + ": cannot mutate view or lazy storage on '" +
+                    data_key + "'");
+        }
+    } else if constexpr (requires {
+                             ptr->isView();
+                             ptr->isLazy();
+                         }) {
+        if (ptr->isView() || ptr->isLazy()) {
+            return CommandResult::error(
+                    recipe.operation_name + ": cannot mutate view or lazy storage on '" +
+                    data_key + "'");
+        }
+    }
+    if constexpr (requires { ptr->storesRelativeTimes(); }) {
+        if (ptr->storesRelativeTimes()) {
+            return CommandResult::error(
+                    recipe.operation_name + ": cannot mutate relative-time storage on '" +
+                    data_key + "'");
+        }
+    }
+
+    VersionedEntityId const before_vid = snapshotContainerVersion(dm, cid);
+    CommandGuard const guard;
+    auto outcome = std::forward<MutatorFn>(mutator)(*ptr);
+    if (!outcome.has_value()) {
+        return CommandResult::error(outcome.error());
+    }
+    if (outcome->has_value()) {
+        static_cast<void>(commitSingleContainerInPlaceOpNode(
+                dm, before_vid, std::move(**outcome), std::move(recipe)));
+    }
+    return CommandResult::ok({data_key});
+}
 
 /**
  * @brief Commit an in-place element-deletion `OpNode` (`DeleteByEntityIds`, `ClearLineDataAtTime`,

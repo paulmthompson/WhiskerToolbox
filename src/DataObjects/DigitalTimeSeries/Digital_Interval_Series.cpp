@@ -71,19 +71,20 @@ OwningDigitalIntervalStorage * DigitalIntervalSeries::_ensureMutableOwning() {
     return owning;
 }
 
-void DigitalIntervalSeries::addEvent(TimeFrameInterval new_interval) {
+Neuralyzer::Entity::Lineage::SortedSpliceReceipt DigitalIntervalSeries::addEvent(
+        TimeFrameInterval new_interval) {
     // No-op check via read-only owning storage so contained/duplicate intervals never detach
     if (auto const * owning_const = _storage.tryGetOwning()) {
         if (_layout == IntervalLayout::Overlapping) {
             if (owning_const->findByInterval(new_interval).has_value()) {
                 _assertCacheCoherent();
                 notifyObservers();
-                return;
+                return {.n_before = owning_const->size(), .changed = false};
             }
         } else if (owning_const->containsInterval(new_interval)) {
             _assertCacheCoherent();
             notifyObservers();
-            return;
+            return {.n_before = owning_const->size(), .changed = false};
         }
     }
 
@@ -92,58 +93,67 @@ void DigitalIntervalSeries::addEvent(TimeFrameInterval new_interval) {
         throw std::runtime_error("Failed to get mutable storage for addEvent");
     }
 
-    auto const result_interval = _addEventInternal(new_interval);
+    auto const receipt = _addEventInternal(new_interval);
     assert(_storage.tryGetOwning() == owning &&
            "DigitalIntervalSeries::addEvent: _addEventInternal must not re-detach owning storage");
 
-    if (result_interval.has_value()) {
+    if (receipt.changed) {
         _identity.bumpVersion();
     }
 
     _cacheOptimizationPointers();
     notifyObservers();
+    return receipt;
 }
 
-void DigitalIntervalSeries::addEvent(TimeFrameIndex start, TimeFrameIndex end) {
-
+Neuralyzer::Entity::Lineage::SortedSpliceReceipt DigitalIntervalSeries::addEvent(
+        TimeFrameIndex start,
+        TimeFrameIndex end) {
     if (start > end) {
         std::cout << "Start time is greater than end time" << std::endl;
-        return;
+        return {.n_before = _storage.size(), .changed = false};
     }
 
-    addEvent(TimeFrameInterval{start, end});
+    return addEvent(TimeFrameInterval{start, end});
 }
 
-std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFrameInterval new_interval) {
+Neuralyzer::Entity::Lineage::SortedSpliceReceipt DigitalIntervalSeries::_addEventInternal(
+        TimeFrameInterval new_interval) {
     // Check read-only first when already owning so contained/duplicate intervals never detach
     if (auto const * owning_const = _storage.tryGetOwning()) {
         if (_layout == IntervalLayout::Overlapping) {
             if (owning_const->findByInterval(new_interval).has_value()) {
-                return std::nullopt;
+                return {.n_before = owning_const->size(), .changed = false};
             }
         } else if (owning_const->containsInterval(new_interval)) {
-            return std::nullopt;
+            return {.n_before = owning_const->size(), .changed = false};
         }
     }
 
     auto * owning = _ensureMutableOwning();
     if (!owning) {
-        return std::nullopt;
+        return {.n_before = _storage.size(), .changed = false};
     }
 
+    std::size_t const n_before = owning->size();
     LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
 
     if (_layout == IntervalLayout::Overlapping) {
         if (owning->findByInterval(new_interval).has_value()) {
-            return std::nullopt;
+            return {.n_before = n_before, .changed = false};
         }
         EntityId const minted_id =
                 reg ? reg->mintElementId(_identity.container_id, EntityKind::IntervalEntity)
                     : EntityId{0};
-        if (owning->addInterval(new_interval, minted_id)) {
-            return new_interval;
+        std::size_t ins_idx = 0U;
+        if (owning->addInterval(new_interval, minted_id, &ins_idx)) {
+            return {.n_before = n_before,
+                    .splice_pos = ins_idx,
+                    .removed_in = 0U,
+                    .inserted_out = 1U,
+                    .changed = true};
         }
-        return std::nullopt;
+        return {.n_before = n_before, .changed = false};
     }
 
     // Collect ascending indices of overlapping/contiguous intervals to merge
@@ -156,7 +166,7 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
         TimeFrameInterval const existing = owning->getInterval(i);
         if (indices_to_remove.empty() && is_contained(existing, new_interval)) {
             // The new interval is completely contained within an existing interval, so we do nothing.
-            return std::nullopt;
+            return {.n_before = n_before, .changed = false};
         }
         if (is_overlapping(existing, new_interval) || is_contiguous(existing, new_interval)) {
             new_interval.start = std::min(new_interval.start, existing.start);
@@ -172,8 +182,11 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
         }
     }
 
+    std::size_t const removed_count = indices_to_remove.size();
     // Tombstone absorbed non-surviving EntityIds, then compact merged intervals in one O(n) pass
     if (!indices_to_remove.empty()) {
+        assert(indices_to_remove.back() - indices_to_remove.front() + 1U == removed_count &&
+               "Disjoint interval merge candidates must form a single contiguous index slice");
         for (size_t const idx: indices_to_remove) {
             EntityId const absorbed_id = owning->getEntityId(idx);
             if (reg && absorbed_id != EntityId{0} && absorbed_id != inherited_id) {
@@ -192,27 +205,40 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
     }
 
     // Add the merged interval (addInterval inserts directly in canonical sorted order)
-    owning->addInterval(new_interval, inherited_id);
+    std::size_t ins_idx = 0U;
+    bool const inserted = owning->addInterval(new_interval, inherited_id, &ins_idx);
+    assert(inserted && (removed_count == 0U || ins_idx == indices_to_remove.front()));
+    static_cast<void>(inserted);
 
-    return new_interval;
+    return {.n_before = n_before,
+            .splice_pos = ins_idx,
+            .removed_in = removed_count,
+            .inserted_out = 1U,
+            .changed = true};
 }
 
-void DigitalIntervalSeries::setEventAtTime(TimeFrameIndex time, bool const event) {
+Neuralyzer::Entity::Lineage::SortedSpliceReceipt DigitalIntervalSeries::setEventAtTime(
+        TimeFrameIndex time,
+        bool const event) {
     assert(_layout == IntervalLayout::Disjoint && "setEventAtTime requires Disjoint layout");
-    if (_setEventAtTimeInternal(time, event)) {
+    auto const receipt = _setEventAtTimeInternal(time, event);
+    if (receipt.changed) {
         _identity.bumpVersion();
     }
     _cacheOptimizationPointers();
     notifyObservers();
+    return receipt;
 }
 
-bool DigitalIntervalSeries::removeInterval(TimeFrameInterval const & interval) {
+Neuralyzer::Entity::Lineage::SortedSpliceReceipt DigitalIntervalSeries::removeInterval(
+        TimeFrameInterval const & interval) {
     // Check read-only first when owning so missing intervals never trigger a spurious CoW detach
     if (auto const * owning_const = _storage.tryGetOwning()) {
+        std::size_t const n_before = owning_const->size();
         auto const idx = owning_const->findByInterval(interval);
         if (!idx.has_value()) {
             _assertCacheCoherent();
-            return false;
+            return {.n_before = n_before, .changed = false};
         }
         EntityId const removed_id = owning_const->getEntityId(*idx);
         auto * owning = _storage.tryGetMutableOwning();
@@ -225,27 +251,36 @@ bool DigitalIntervalSeries::removeInterval(TimeFrameInterval const & interval) {
         _identity.bumpVersion();
         _cacheOptimizationPointers();
         notifyObservers();
-        return true;
+        return {.n_before = n_before,
+                .splice_pos = *idx,
+                .removed_in = 1U,
+                .inserted_out = 0U,
+                .changed = true};
     }
 
     // Non-owning storage: check before materializing into an independent detached copy
     if (!_storage.findByInterval(interval).has_value()) {
         _assertCacheCoherent();
-        return false;
+        return {.n_before = _storage.size(), .changed = false};
     }
     auto * owning = _ensureMutableOwning();
     if (!owning) {
-        return false;
+        return {.n_before = _storage.size(), .changed = false};
     }
+    std::size_t const n_before = owning->size();
     if (auto const idx = owning->findByInterval(interval)) {
         owning->removeAt(*idx);
         _identity.bumpVersion();
         _cacheOptimizationPointers();
         notifyObservers();
-        return true;
+        return {.n_before = n_before,
+                .splice_pos = *idx,
+                .removed_in = 1U,
+                .inserted_out = 0U,
+                .changed = true};
     }
     _assertCacheCoherent();
-    return false;
+    return {.n_before = n_before, .changed = false};
 }
 
 size_t DigitalIntervalSeries::removeIntervals(std::vector<TimeFrameInterval> const & intervals) {
@@ -300,15 +335,18 @@ size_t DigitalIntervalSeries::removeIntervals(std::vector<TimeFrameInterval> con
     return removed_count;
 }
 
-bool DigitalIntervalSeries::_setEventAtTimeInternal(TimeFrameIndex time, bool const event) {
+Neuralyzer::Entity::Lineage::SortedSpliceReceipt DigitalIntervalSeries::_setEventAtTimeInternal(
+        TimeFrameIndex time,
+        bool const event) {
     assert(_layout == IntervalLayout::Disjoint && "setEventAtTime requires Disjoint layout");
     if (!event) {
         return _removeEventAtTimeInternal(time);
     }
-    return _addEventInternal(TimeFrameInterval{time, time}).has_value();
+    return _addEventInternal(TimeFrameInterval{time, time});
 }
 
-bool DigitalIntervalSeries::_removeEventAtTimeInternal(TimeFrameIndex const time) {
+Neuralyzer::Entity::Lineage::SortedSpliceReceipt DigitalIntervalSeries::_removeEventAtTimeInternal(
+        TimeFrameIndex const time) {
     // Check read-only first so removing a time outside any interval never detaches
     std::optional<size_t> match_idx;
     if (auto const * owning_const = _storage.tryGetOwning();
@@ -328,14 +366,15 @@ bool DigitalIntervalSeries::_removeEventAtTimeInternal(TimeFrameIndex const time
         }
     }
     if (!match_idx.has_value()) {
-        return false;
+        return {.n_before = _storage.size(), .changed = false};
     }
 
     auto * owning = _ensureMutableOwning();
     if (!owning) {
-        return false;
+        return {.n_before = _storage.size(), .changed = false};
     }
 
+    std::size_t const n_before = owning->size();
     size_t const i = *match_idx;
     TimeFrameInterval const existing = owning->getInterval(i);
     EntityId const existing_id = owning->getEntityId(i);
@@ -345,34 +384,55 @@ bool DigitalIntervalSeries::_removeEventAtTimeInternal(TimeFrameIndex const time
             reg->markDeleted(existing_id);
         }
         owning->removeAt(i);
-    } else if (time == existing.start) {
+        return {.n_before = n_before,
+                .splice_pos = i,
+                .removed_in = 1U,
+                .inserted_out = 0U,
+                .changed = true};
+    }
+    if (time == existing.start) {
         TimeFrameIndex const new_start = time + TimeFrameIndex{1};
         owning->setInterval(i, TimeFrameInterval{new_start, existing.end});
         if (reg && existing_id != EntityId{0}) {
             reg->bumpVersion(existing_id);
         }
-    } else if (time == existing.end) {
+        return {.n_before = n_before,
+                .splice_pos = i,
+                .removed_in = 1U,
+                .inserted_out = 1U,
+                .changed = true};
+    }
+    if (time == existing.end) {
         owning->setInterval(i, TimeFrameInterval{existing.start, time - TimeFrameIndex{1}});
         if (reg && existing_id != EntityId{0}) {
             reg->bumpVersion(existing_id);
         }
-    } else {
-        // Split the interval: tombstone parent EntityId and mint fresh child EntityIds
-        auto const preceding_event = TimeFrameInterval{existing.start, time - TimeFrameIndex{1}};
-        auto const following_event = TimeFrameInterval{time + TimeFrameIndex{1}, existing.end};
-        if (reg && existing_id != EntityId{0}) {
-            reg->markDeleted(existing_id);
-        }
-        owning->removeAt(i);
-
-        std::array<EntityId, 2> split_ids{EntityId{0}, EntityId{0}};
-        if (reg) {
-            reg->mintElementIds(_identity.container_id, EntityKind::IntervalEntity, split_ids);
-        }
-        owning->addInterval(preceding_event, split_ids[0]);
-        owning->addInterval(following_event, split_ids[1]);
+        return {.n_before = n_before,
+                .splice_pos = i,
+                .removed_in = 1U,
+                .inserted_out = 1U,
+                .changed = true};
     }
-    return true;
+
+    // Split the interval: tombstone parent EntityId and mint fresh child EntityIds
+    auto const preceding_event = TimeFrameInterval{existing.start, time - TimeFrameIndex{1}};
+    auto const following_event = TimeFrameInterval{time + TimeFrameIndex{1}, existing.end};
+    if (reg && existing_id != EntityId{0}) {
+        reg->markDeleted(existing_id);
+    }
+    owning->removeAt(i);
+
+    std::array<EntityId, 2> split_ids{EntityId{0}, EntityId{0}};
+    if (reg) {
+        reg->mintElementIds(_identity.container_id, EntityKind::IntervalEntity, split_ids);
+    }
+    owning->addInterval(preceding_event, split_ids[0]);
+    owning->addInterval(following_event, split_ids[1]);
+    return {.n_before = n_before,
+            .splice_pos = i,
+            .removed_in = 1U,
+            .inserted_out = 2U,
+            .changed = true};
 }
 
 void DigitalIntervalSeries::setIdentityContext(

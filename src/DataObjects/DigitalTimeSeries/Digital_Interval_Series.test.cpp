@@ -498,3 +498,32 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
         REQUIRE(filtered->view()[0].value().end == ClockTicks(100));
     }
 }
+
+TEST_CASE("DigitalIntervalSeries - SortedSpliceReceipt tracks insert, no-op, resize, merge, split, and delete",
+          "[DataManager][interval][lineage]") {
+    using Neuralyzer::Entity::Lineage::SortedSpliceReceipt;
+
+    DigitalIntervalSeries series;
+    CHECK(series.addEvent(TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(12)}) ==
+          SortedSpliceReceipt{.n_before = 0U, .splice_pos = 0U, .removed_in = 0U, .inserted_out = 1U, .changed = true});
+    CHECK(series.addEvent(TimeFrameInterval{TimeFrameIndex(20), TimeFrameIndex(22)}) ==
+          SortedSpliceReceipt{.n_before = 1U, .splice_pos = 1U, .removed_in = 0U, .inserted_out = 1U, .changed = true});
+    // Middle insert between [10, 12] and [20, 22]
+    CHECK(series.addEvent(TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(17)}) ==
+          SortedSpliceReceipt{.n_before = 2U, .splice_pos = 1U, .removed_in = 0U, .inserted_out = 1U, .changed = true});
+    // Contained no-op
+    CHECK(series.addEvent(TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(16)}) ==
+          SortedSpliceReceipt{.n_before = 3U, .changed = false});
+    // 1->1 endpoint extension ([15, 17] -> [15, 18])
+    CHECK(series.setEventAtTime(TimeFrameIndex(18), true) ==
+          SortedSpliceReceipt{.n_before = 3U, .splice_pos = 1U, .removed_in = 1U, .inserted_out = 1U, .changed = true});
+    // 2->1 bridge merge ([15, 18] + [20, 22] via frame 19 -> [15, 22])
+    CHECK(series.setEventAtTime(TimeFrameIndex(19), true) ==
+          SortedSpliceReceipt{.n_before = 3U, .splice_pos = 1U, .removed_in = 2U, .inserted_out = 1U, .changed = true});
+    // 1->2 interior split ([15, 22] at frame 18 -> [15, 17] and [19, 22])
+    CHECK(series.setEventAtTime(TimeFrameIndex(18), false) ==
+          SortedSpliceReceipt{.n_before = 2U, .splice_pos = 1U, .removed_in = 1U, .inserted_out = 2U, .changed = true});
+    // 1->0 exact removal of [15, 17]
+    CHECK(series.removeInterval(TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(17)}) ==
+          SortedSpliceReceipt{.n_before = 3U, .splice_pos = 1U, .removed_in = 1U, .inserted_out = 0U, .changed = true});
+}

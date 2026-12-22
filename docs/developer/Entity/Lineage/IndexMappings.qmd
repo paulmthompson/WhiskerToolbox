@@ -40,6 +40,10 @@ Stores sorted, zero-stripped `ContiguousIndexRun`s (`{dst_start, src_start, coun
 ### 4. `TimeGroupedMapping` & `RleFrameBoundary`
 Describes frame-grouped (`AllToOneByTime`, `OneToAllByTime`) and window-grouped (`IntervalWindowGather`) aggregations. When an intermediate ragged container is unloaded from memory, `TimeGroupedMapping::encodeFrameCountsRle` retains compact `(start_frame, frame_run_length, elements_per_frame)` runs supporting `resolveRetainedSrcFlatRangeAtFrame(frame)` and `resolveRetainedFrameForSrcFlatIndex(src_flat_idx)`.
 
+### 5. `SortedSpliceReceipt` & `composeFlatIndexMappings`
+- **`SortedSpliceReceipt`:** Zero-allocation stack receipt (`<= 40 B`) returned directly by sorted container splices (`DigitalIntervalSeries::addEvent`, `setEventAtTime`, `removeInterval`). Encodes replacing `[splice_pos, splice_pos + removed_in)` with `[splice_pos, splice_pos + inserted_out)` across `n_before` elements (`changed == false` on no-ops). Unbound loader/writer loops discard the return value at `0` heap cost; provenance callers invoke `.toMappingDescriptor()` on demand (collapsing `1 -> 1` resizes to `16 B` `AffineBijection1To1` and building at most two `ContiguousIndexRun`s plus `removed_in * inserted_out` `SparseIndexOutlier`s otherwise).
+- **`composeFlatIndexMappings(first, second)`:** Composes sequential flat-index mappings (`V_0 -> V_1` followed by `V_1 -> V_2`) into a single `V_0 -> V_2` `MappingDescriptor` via $O(1)$ `AffineBijection1To1` fast paths and $O((R_1 + R_2) \log R_1 + K_1 + K_2)$ run-interval intersection + outlier propagation.
+
 ---
 
 ## Cross-Tier Workflow Example

@@ -43,7 +43,6 @@ CommandResult AddInterval::execute(CommandContext const & ctx) {
     }
 
     auto series = ctx.data_manager->getData<DigitalIntervalSeries>(_params.interval_key);
-    bool const existed_before = (series != nullptr);
     if (!series) {
         if (!_params.create_if_missing) {
             return CommandResult::error(
@@ -57,47 +56,36 @@ CommandResult AddInterval::execute(CommandContext const & ctx) {
             }
             target_time_key = time_keys.front();
         }
+        CommandGuard const guard;
         ctx.data_manager->setData<DigitalIntervalSeries>(_params.interval_key, target_time_key);
         series = ctx.data_manager->getData<DigitalIntervalSeries>(_params.interval_key);
         if (!series) {
             return CommandResult::error(
                     "AddInterval: failed to create interval series '" + _params.interval_key + "'");
         }
+        static_cast<void>(series->addEvent(
+                TimeFrameIndex(_params.start_frame),
+                TimeFrameIndex(_params.end_frame)));
+        return CommandResult::ok({_params.interval_key});
     }
 
-    if (series->isView() || series->isLazy()) {
-        return CommandResult::error(
-                "AddInterval: cannot mutate view or lazy DigitalIntervalSeries '" +
-                _params.interval_key + "'");
-    }
+    using Neuralyzer::Entity::Lineage::MappingDescriptor;
+    using Neuralyzer::Entity::Lineage::StepRecipe;
 
-    EntityId const cid = ctx.data_manager->resolveDataKey(_params.interval_key);
-    VersionedEntityId const before_vid =
-            existed_before ? detail::snapshotContainerVersion(*ctx.data_manager, cid)
-                           : VersionedEntityId{};
-    std::vector<TimeFrameInterval> const before_ivs =
-            existed_before ? detail::snapshotStoredIntervals(*series)
-                           : std::vector<TimeFrameInterval>{};
-    std::vector<EntityId> const before_ids =
-            existed_before ? detail::snapshotOrderedDiscreteIds(DataTypeVariant{series})
-                           : std::vector<EntityId>{};
-
-    series->addEvent(
-            TimeFrameIndex(_params.start_frame),
-            TimeFrameIndex(_params.end_frame));
-
-    if (existed_before) {
-        static_cast<void>(detail::commitIntervalMutationOpNode(
-                *ctx.data_manager,
-                before_vid,
-                before_ivs,
-                before_ids,
-                *series,
-                "AddInterval",
-                toJson()));
-    }
-
-    return CommandResult::ok({_params.interval_key});
+    return detail::mutateContainerInPlace<DigitalIntervalSeries>(
+            *ctx.data_manager,
+            _params.interval_key,
+            StepRecipe{.operation_name = "AddInterval", .params_json = toJson()},
+            [&](DigitalIntervalSeries & target)
+                    -> std::expected<std::optional<MappingDescriptor>, std::string> {
+                auto const receipt = target.addEvent(
+                        TimeFrameIndex(_params.start_frame),
+                        TimeFrameIndex(_params.end_frame));
+                if (!receipt.changed) {
+                    return std::optional<MappingDescriptor>{std::nullopt};
+                }
+                return std::optional<MappingDescriptor>{receipt.toMappingDescriptor()};
+            });
 }
 
 }// namespace commands

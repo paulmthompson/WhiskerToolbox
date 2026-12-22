@@ -327,6 +327,49 @@ using MappingDescriptor = std::variant<
         TimeGroupedMapping>;
 
 /**
+ * @brief Stack-allocated $O(1)$ structural receipt for a single sorted-container splice (`0` heap allocations when discarded).
+ *
+ * Models replacing a contiguous pre-edit slice `[splice_pos, splice_pos + removed_in)` in an ordered
+ * container of length `n_before` with a contiguous post-edit slice `[splice_pos, splice_pos + inserted_out)`
+ * while leaving `[0, splice_pos)` fixed and shifting `[splice_pos + removed_in, n_before)` by
+ * `inserted_out - removed_in`:
+ * - Pure insert (`removed_in == 0, inserted_out == 1`): newly inserted element has `0` upstream parents.
+ * - In-place resize (`removed_in == 1, inserted_out == 1`): collapses to `16 B` @ref AffineBijection1To1.
+ * - $K:1$ coalesce (`removed_in == K, inserted_out == 1`): merged slot connects to all $K$ absorbed parents.
+ * - $1:2$ split (`removed_in == 1, inserted_out == 2`): both split children connect to `splice_pos`.
+ * - Single delete (`removed_in == 1, inserted_out == 0`): deleted slot maps to `0` children; suffix shifts left by `1`.
+ */
+struct SortedSpliceReceipt {
+    std::size_t n_before = 0;    ///< Pre-edit container element count
+    std::size_t splice_pos = 0;  ///< First affected flat storage index (`<= n_before`)
+    std::size_t removed_in = 0;  ///< Count of contiguous pre-edit elements replaced (`splice_pos + removed_in <= n_before`)
+    std::size_t inserted_out = 0;///< Count of contiguous post-edit elements written at `splice_pos`
+    bool changed = false;        ///< `false` when the call was a no-op (e.g. duplicate or contained interval)
+
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return changed; }
+
+    [[nodiscard]] constexpr bool operator==(SortedSpliceReceipt const &) const noexcept = default;
+
+    /**
+     * @brief Materialize the exact before->after flat-index @ref MappingDescriptor on demand.
+     */
+    [[nodiscard]] MappingDescriptor toMappingDescriptor() const;
+};
+
+/**
+ * @brief Compose two sequential flat-index mappings `first` (`V_0 -> V_1`) and `second` (`V_1 -> V_2`)
+ *        into a single `V_0 -> V_2` @ref MappingDescriptor.
+ *
+ * Preserves $O(1)$ @ref AffineBijection1To1 and identity-bitmask fast paths, and intersects
+ * @ref ContiguousIndexRun intervals plus propagates @ref SparseIndexOutlier pairs in
+ * $O((R_1 + R_2) \log R_1 + K_1 + K_2)$ (independent of container element count $N$).
+ * If either operand is @ref TimeGroupedMapping, degrades to an `AllToOneByTime` @ref TimeGroupedMapping.
+ */
+[[nodiscard]] MappingDescriptor composeFlatIndexMappings(
+        MappingDescriptor const & first,
+        MappingDescriptor const & second);
+
+/**
  * @brief Dispatch `dst_idx -> src_idx` resolution across flat-index mapping variants
  *        (`AffineBijection1To1`, `BitmaskSurvivor1To1`, `PiecewiseRunMap`).
  *

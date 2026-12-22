@@ -58,11 +58,15 @@
  * @see IntervalWithId for index-based lazy-pipeline element type
  * @see TimeFrame for time base management
  * @see EntityRegistry for entity ID management
+ * @note Owns sorted interval storage, Copy-on-Write views, element identity slots, and splice index
+ *       receipts; session provenance graphs and cross-container orchestration reside in `EntityRegistry`
+ *       and upper-tier callers.
  */
 
 #include "DigitalTimeSeries/IntervalWithId.hpp"// IntervalWithId struct for element access
 #include "Entity/ContainerIdentity.hpp"        // ContainerIdentity
 #include "Entity/EntityTypes.hpp"              // EntityId
+#include "Entity/Lineage/IndexMappings.hpp"    // SortedSpliceReceipt
 #include "Observer/Observer_Data.hpp"          // ObserverData base class
 #include "TimeFrame/TimeFrame.hpp"             // TimeFrame and TimeFrameIndex
 #include "TimeFrame/interval_data.hpp"         // Interval struct
@@ -327,25 +331,36 @@ public:
     // ========== Setters ==========
 
     /**
-     * @brief Add a new interval to the series in sorted order.
+     * @brief Add a new interval to the series in sorted order (coalescing overlaps in Disjoint layout).
+     *
+     * Returns a zero-allocation stack @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt describing
+     * the exact contiguous flat-index splice (`changed == false` on duplicate/contained no-ops).
      *
      * @perf_role DigitalIntervalSeries::monotonic_append
      * @perf_time NlgN
      * @perf_alloc linear_bytes
      */
-    void addEvent(TimeFrameInterval new_interval);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameInterval new_interval);
 
-    void addEvent(TimeFrameIndex start, TimeFrameIndex end);
-
-    void setEventAtTime(TimeFrameIndex time, bool event);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameIndex start, TimeFrameIndex end);
 
     /**
-     * @brief Remove an interval from the series
-     * 
-     * @param interval The interval to remove
-     * @return True if the interval was found and removed, false otherwise
+     * @brief Set or clear single-frame interval coverage on a Disjoint series.
+     *
+     * @return Zero-allocation @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt capturing
+     *         insert, extend/trim (`1 -> 1`), bridge merge (`2 -> 1`), interior split (`1 -> 2`),
+     *         or 1-frame delete (`1 -> 0`).
      */
-    bool removeInterval(TimeFrameInterval const & interval);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt setEventAtTime(TimeFrameIndex time, bool event);
+
+    /**
+     * @brief Remove an exact-match interval from the series.
+     *
+     * @param interval The interval to remove
+     * @return @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt (`static_cast<bool>(receipt)` is
+     *         `true` if the interval was found and removed, `false` otherwise)
+     */
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt removeInterval(TimeFrameInterval const & interval);
 
     /**
      * @brief Remove multiple intervals from the series
@@ -359,7 +374,9 @@ public:
     void setEventsAtTimes(std::vector<T> times, std::vector<B> events) {
         bool changed = false;
         for (size_t i = 0; i < times.size(); ++i) {
-            changed = _setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i]) || changed;
+            if (_setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i])) {
+                changed = true;
+            }
         }
         if (changed) {
             _identity.bumpVersion();
@@ -771,12 +788,12 @@ private:
 
     /**
      * @brief Core mutation logic for adding/merging intervals.
-     * @return The merged interval if storage changed, std::nullopt if the new interval
-     *         was fully contained in an existing interval (no-op).
+     * @return Zero-allocation @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt (`changed == false`
+     *         when the new interval was duplicate or fully contained in an existing disjoint interval).
      */
-    std::optional<TimeFrameInterval> _addEventInternal(TimeFrameInterval new_interval);
-    bool _setEventAtTimeInternal(TimeFrameIndex time, bool event);
-    bool _removeEventAtTimeInternal(TimeFrameIndex time);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt _addEventInternal(TimeFrameInterval new_interval);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt _setEventAtTimeInternal(TimeFrameIndex time, bool event);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt _removeEventAtTimeInternal(TimeFrameIndex time);
 
     /**
      * @brief Lazy range of clock-tick intervals for CONTAINED or OVERLAPPING queries.

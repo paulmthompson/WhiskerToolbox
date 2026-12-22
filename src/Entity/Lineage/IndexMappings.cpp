@@ -553,4 +553,295 @@ bool tryMapSrcToDstIndices(
             mapping);
 }
 
+// =============================================================================
+// SortedSpliceReceipt & Flat-Index Mapping Composition
+// =============================================================================
+
+MappingDescriptor SortedSpliceReceipt::toMappingDescriptor() const {
+    if (!changed) {
+        return AffineBijection1To1{.element_count = n_before, .src_offset = 0};
+    }
+    std::size_t const clamped_pos = std::min(splice_pos, n_before);
+    std::size_t const clamped_removed = std::min(removed_in, n_before - clamped_pos);
+    if (clamped_removed == 1U && inserted_out == 1U) {
+        return AffineBijection1To1{.element_count = n_before, .src_offset = 0};
+    }
+
+    std::vector<ContiguousIndexRun> runs;
+    runs.reserve(2U);
+    if (clamped_pos > 0U) {
+        runs.push_back(ContiguousIndexRun{
+                .dst_start = 0U,
+                .src_start = 0U,
+                .count = clamped_pos});
+    }
+    std::size_t const suffix_src = clamped_pos + clamped_removed;
+    if (suffix_src < n_before) {
+        runs.push_back(ContiguousIndexRun{
+                .dst_start = clamped_pos + inserted_out,
+                .src_start = suffix_src,
+                .count = n_before - suffix_src});
+    }
+
+    std::vector<SparseIndexOutlier> outliers;
+    if (clamped_removed > 0U && inserted_out > 0U) {
+        outliers.reserve(clamped_removed * inserted_out);
+        for (std::size_t d_off = 0U; d_off < inserted_out; ++d_off) {
+            for (std::size_t s_off = 0U; s_off < clamped_removed; ++s_off) {
+                outliers.push_back(SparseIndexOutlier{
+                        .dst_idx = clamped_pos + d_off,
+                        .src_idx = clamped_pos + s_off});
+            }
+        }
+    }
+
+    return PiecewiseRunMap(std::move(runs), std::move(outliers));
+}
+
+namespace {
+
+void extractRunsAndOutliers(
+        MappingDescriptor const & mapping,
+        std::vector<ContiguousIndexRun> & out_runs,
+        std::vector<SparseIndexOutlier> & out_outliers) {
+    out_runs.clear();
+    out_outliers.clear();
+
+    if (auto const * aff = std::get_if<AffineBijection1To1>(&mapping)) {
+        if (aff->element_count == 0U) {
+            return;
+        }
+        if (aff->src_offset >= 0) {
+            out_runs.push_back(ContiguousIndexRun{
+                    .dst_start = 0U,
+                    .src_start = static_cast<std::size_t>(aff->src_offset),
+                    .count = aff->element_count});
+        } else {
+            std::size_t const mag = 0U - static_cast<std::size_t>(aff->src_offset);
+            if (aff->element_count > mag) {
+                out_runs.push_back(ContiguousIndexRun{
+                        .dst_start = mag,
+                        .src_start = 0U,
+                        .count = aff->element_count - mag});
+            }
+        }
+        return;
+    }
+
+    if (auto const * bm = std::get_if<BitmaskSurvivor1To1>(&mapping)) {
+        std::size_t const total = bm->sourceCount();
+        auto const words = bm->words();
+        std::size_t dst_cursor = 0U;
+        std::size_t src_pos = 0U;
+        while (src_pos < total) {
+            std::size_t const word_idx = src_pos >> 6U;
+            if (word_idx >= words.size()) {
+                break;
+            }
+            unsigned const bit_off = static_cast<unsigned>(src_pos & 63U);
+            std::uint64_t const shifted = words[word_idx] >> bit_off;
+            if (shifted == 0ULL) {
+                src_pos = (word_idx + 1U) << 6U;
+                continue;
+            }
+            if ((shifted & 1ULL) == 0ULL) {
+                src_pos += static_cast<std::size_t>(std::countr_zero(shifted));
+                continue;
+            }
+            // Start of a contiguous 1-bit run at src_pos
+            std::size_t const run_start = src_pos;
+            while (src_pos < total) {
+                std::size_t const wi = src_pos >> 6U;
+                if (wi >= words.size()) {
+                    break;
+                }
+                unsigned const bo = static_cast<unsigned>(src_pos & 63U);
+                std::uint64_t const sh = words[wi] >> bo;
+                unsigned const ones = static_cast<unsigned>(std::countr_one(sh));
+                if (ones == 0U) {
+                    break;
+                }
+                std::size_t const max_in_word = std::min<std::size_t>(64U - bo, total - src_pos);
+                std::size_t const step = std::min<std::size_t>(ones, max_in_word);
+                src_pos += step;
+                if (step < max_in_word) {
+                    break;
+                }
+            }
+            std::size_t const run_len = src_pos - run_start;
+            if (run_len > 0U) {
+                out_runs.push_back(ContiguousIndexRun{
+                        .dst_start = dst_cursor,
+                        .src_start = run_start,
+                        .count = run_len});
+                dst_cursor += run_len;
+            }
+        }
+        return;
+    }
+
+    if (auto const * pm = std::get_if<PiecewiseRunMap>(&mapping)) {
+        out_runs.assign(pm->runs().begin(), pm->runs().end());
+        out_outliers.assign(pm->outliers().begin(), pm->outliers().end());
+    }
+}
+
+void coalesceAbuttingRuns(std::vector<ContiguousIndexRun> & runs) {
+    if (runs.size() <= 1U) {
+        return;
+    }
+    std::ranges::sort(runs, [](ContiguousIndexRun const & a, ContiguousIndexRun const & b) {
+        if (a.dst_start != b.dst_start) {
+            return a.dst_start < b.dst_start;
+        }
+        if (a.src_start != b.src_start) {
+            return a.src_start < b.src_start;
+        }
+        return a.count < b.count;
+    });
+    std::size_t write = 0U;
+    for (std::size_t read = 1U; read < runs.size(); ++read) {
+        ContiguousIndexRun & prev = runs[write];
+        ContiguousIndexRun const & curr = runs[read];
+        if (prev.dst_start + prev.count == curr.dst_start &&
+            prev.src_start + prev.count == curr.src_start) {
+            prev.count += curr.count;
+        } else if (prev != curr) {
+            ++write;
+            runs[write] = curr;
+        }
+    }
+    runs.resize(write + 1U);
+}
+
+}// namespace
+
+MappingDescriptor composeFlatIndexMappings(
+        MappingDescriptor const & first,
+        MappingDescriptor const & second) {
+    if (std::holds_alternative<TimeGroupedMapping>(first) ||
+        std::holds_alternative<TimeGroupedMapping>(second)) {
+        return TimeGroupedMapping{.kind = TimeGroupKind::AllToOneByTime};
+    }
+
+    auto const * a1 = std::get_if<AffineBijection1To1>(&first);
+    auto const * a2 = std::get_if<AffineBijection1To1>(&second);
+    if (a1 != nullptr && a2 != nullptr) {
+        if (a2->element_count == 0U || a1->element_count == 0U) {
+            return AffineBijection1To1{.element_count = 0U, .src_offset = 0};
+        }
+        if (a2->src_offset >= 0 &&
+            static_cast<std::size_t>(a2->src_offset) + a2->element_count <= a1->element_count) {
+            return AffineBijection1To1{
+                    .element_count = a2->element_count,
+                    .src_offset = a1->src_offset + a2->src_offset};
+        }
+    }
+    if (a2 != nullptr && a2->src_offset == 0) {
+        if (auto const * bm1 = std::get_if<BitmaskSurvivor1To1>(&first);
+            bm1 != nullptr && bm1->survivorCount() == a2->element_count) {
+            return *bm1;
+        }
+        if (auto const * pm1 = std::get_if<PiecewiseRunMap>(&first)) {
+            bool all_in_range = true;
+            for (ContiguousIndexRun const & r: pm1->runs()) {
+                if (r.dst_start + r.count > a2->element_count) {
+                    all_in_range = false;
+                    break;
+                }
+            }
+            if (all_in_range) {
+                for (SparseIndexOutlier const & o: pm1->outliers()) {
+                    if (o.dst_idx >= a2->element_count) {
+                        all_in_range = false;
+                        break;
+                    }
+                }
+            }
+            if (all_in_range) {
+                return *pm1;
+            }
+        }
+    }
+    if (a1 != nullptr && a1->src_offset == 0) {
+        if (auto const * bm2 = std::get_if<BitmaskSurvivor1To1>(&second);
+            bm2 != nullptr && bm2->sourceCount() == a1->element_count) {
+            return *bm2;
+        }
+    }
+
+    std::vector<ContiguousIndexRun> runs1;
+    std::vector<SparseIndexOutlier> outliers1;
+    std::vector<ContiguousIndexRun> runs2;
+    std::vector<SparseIndexOutlier> outliers2;
+    extractRunsAndOutliers(first, runs1, outliers1);
+    extractRunsAndOutliers(second, runs2, outliers2);
+
+    std::vector<ContiguousIndexRun> composed_runs;
+    if (!runs1.empty() && !runs2.empty()) {
+        // Compute max dst end prefix over runs1 (which is sorted by dst_start)
+        std::vector<std::size_t> r1_max_end(runs1.size(), 0U);
+        std::size_t running_max = 0U;
+        for (std::size_t i = 0U; i < runs1.size(); ++i) {
+            running_max = std::max(running_max, runs1[i].dst_start + runs1[i].count);
+            r1_max_end[i] = running_max;
+        }
+
+        for (ContiguousIndexRun const & r2: runs2) {
+            std::size_t const r2_mid_lo = r2.src_start;
+            std::size_t const r2_mid_hi = r2.src_start + r2.count;
+            auto const upper_it = std::ranges::lower_bound(
+                    runs1, r2_mid_hi, std::less<>{}, &ContiguousIndexRun::dst_start);
+            auto const end_idx = static_cast<std::size_t>(std::distance(runs1.begin(), upper_it));
+            if (end_idx == 0U) {
+                continue;
+            }
+            auto const low_it = std::ranges::upper_bound(
+                    r1_max_end.begin(),
+                    r1_max_end.begin() + static_cast<std::ptrdiff_t>(end_idx),
+                    r2_mid_lo);
+            auto const start_idx =
+                    static_cast<std::size_t>(std::distance(r1_max_end.begin(), low_it));
+            for (std::size_t i = start_idx; i < end_idx; ++i) {
+                ContiguousIndexRun const & r1 = runs1[i];
+                std::size_t const mid_lo = std::max(r1.dst_start, r2_mid_lo);
+                std::size_t const mid_hi = std::min(r1.dst_start + r1.count, r2_mid_hi);
+                if (mid_lo < mid_hi) {
+                    composed_runs.push_back(ContiguousIndexRun{
+                            .dst_start = r2.dst_start + (mid_lo - r2.src_start),
+                            .src_start = r1.src_start + (mid_lo - r1.dst_start),
+                            .count = mid_hi - mid_lo});
+                }
+            }
+        }
+        coalesceAbuttingRuns(composed_runs);
+    }
+
+    std::vector<SparseIndexOutlier> composed_outliers;
+    std::vector<std::size_t> scratch;
+    for (SparseIndexOutlier const & o1: outliers1) {
+        if (tryMapSrcToDstIndices(second, o1.dst_idx, scratch)) {
+            for (std::size_t const d: scratch) {
+                composed_outliers.push_back(SparseIndexOutlier{.dst_idx = d, .src_idx = o1.src_idx});
+            }
+        }
+    }
+    for (SparseIndexOutlier const & o2: outliers2) {
+        if (tryMapDstToSrcIndices(first, o2.src_idx, scratch)) {
+            for (std::size_t const s: scratch) {
+                composed_outliers.push_back(SparseIndexOutlier{.dst_idx = o2.dst_idx, .src_idx = s});
+            }
+        }
+    }
+
+    if (composed_outliers.empty() && composed_runs.size() == 1U &&
+        composed_runs[0].dst_start == 0U) {
+        return AffineBijection1To1{
+                .element_count = composed_runs[0].count,
+                .src_offset = static_cast<std::ptrdiff_t>(composed_runs[0].src_start)};
+    }
+
+    return PiecewiseRunMap(std::move(composed_runs), std::move(composed_outliers));
+}
+
 }// namespace Neuralyzer::Entity::Lineage
