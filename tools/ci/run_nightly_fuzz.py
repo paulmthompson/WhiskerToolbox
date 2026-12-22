@@ -132,6 +132,17 @@ class PlateauStopConfig:
     total_stage_budget_sec: int = 3600
 
 
+@dataclasses.dataclass(frozen=True)
+class CorpusMaintenanceConfig:
+    """Configuration for universal corpus replay, minimization, and daily queue rotation."""
+
+    replay_before_mutate: bool = False
+    replay_only: bool = False
+    minimize_corpus: bool = False
+    minimize_threshold_files: int = 500
+    rotate_queue_by_day: bool = True
+
+
 @dataclasses.dataclass
 class FuzzBinarySpec:
     ctest_name: str
@@ -507,6 +518,7 @@ def build_fuzz_work_queue(
     *,
     per_fuzz_test: bool,
     name_filter: str | None,
+    rotate_queue_by_day: bool = True,
 ) -> list[FuzzWorkItem]:
     """Build deterministic work items, round-robin interleaved across binaries."""
     filter_re = re.compile(name_filter) if name_filter else None
@@ -519,6 +531,12 @@ def build_fuzz_work_queue(
             ):
                 continue
             items.append(FuzzWorkItem(spec=spec, fuzz_test_name=None))
+        if rotate_queue_by_day and len(items) > 1:
+            offset = (
+                datetime.datetime.now(datetime.timezone.utc).timetuple().tm_yday
+                % len(items)
+            )
+            items = items[offset:] + items[:offset]
         return items
 
     per_binary_buckets: list[collections.deque[FuzzWorkItem]] = []
@@ -529,7 +547,6 @@ def build_fuzz_work_queue(
                 filter_re.search(spec.binary_name) or filter_re.search(spec.ctest_name)
             )
         )
-        # Skip enumerating binaries that cannot match if filter is anchored to binary names?
         # Filter might match a Suite.Test name, so enumerate unless binary doesn't exist.
         test_names = discover_fuzz_tests_in_binary(spec)
         bucket: collections.deque[FuzzWorkItem] = collections.deque()
@@ -544,6 +561,15 @@ def build_fuzz_work_queue(
                 bucket.append(FuzzWorkItem(spec=spec, fuzz_test_name=None))
         if bucket:
             per_binary_buckets.append(bucket)
+
+    # Zero-state daily rotation: shift starting binary by day_of_year % N so shorter
+    # shared-pool campaigns rotate fairly across binaries over the week.
+    if rotate_queue_by_day and len(per_binary_buckets) > 1:
+        offset = (
+            datetime.datetime.now(datetime.timezone.utc).timetuple().tm_yday
+            % len(per_binary_buckets)
+        )
+        per_binary_buckets = per_binary_buckets[offset:] + per_binary_buckets[:offset]
 
     # Round-robin interleave across binaries so shared stage budgets never starve
     # binaries at the end of the alphabet.
@@ -854,6 +880,343 @@ def _run_one_fuzztest_item(
     )
 
 
+def _run_one_replay_binary(
+    spec: FuzzBinarySpec,
+    *,
+    corpus_dir: pathlib.Path,
+) -> SuiteResult:
+    if not spec.executable.is_file():
+        return SuiteResult(
+            stage="fuzztest-replay",
+            name=spec.binary_name,
+            ok=False,
+            returncode=127,
+            elapsed_sec=0.0,
+            command=str(spec.executable),
+            reproducer=f"cmake --build --target {spec.binary_name}",
+            details={"error": f"Executable not found: {spec.executable}"},
+        )
+
+    env = os.environ.copy()
+    env.update(spec.extra_env)
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    env["ASAN_OPTIONS"] = DEFAULT_FUZZTEST_ASAN_OPTIONS
+    # Ensure replay does not inherit write/minimize variables from parent environment.
+    for key in (
+        "FUZZTEST_TESTSUITE_IN_DIR",
+        "FUZZTEST_TESTSUITE_OUT_DIR",
+        "FUZZTEST_MINIMIZE_TESTSUITE_DIR",
+        "FUZZTEST_REPRODUCERS_OUT_DIR",
+    ):
+        env.pop(key, None)
+
+    cmd = [
+        str(spec.executable),
+        "--replay_corpus_for=inf",
+        f"--corpus_database={corpus_dir}",
+    ]
+    t0 = time.monotonic()
+    hard_timeout = 300
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=spec.working_dir,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            encoding="utf-8",
+            errors="replace",
+            timeout=hard_timeout,
+            check=False,
+        )
+        returncode = proc.returncode
+        output = proc.stdout or ""
+    except subprocess.TimeoutExpired as exc:
+        returncode = 124
+        raw_out = exc.stdout
+        if isinstance(raw_out, bytes):
+            output = raw_out.decode("utf-8", errors="replace")
+        else:
+            output = raw_out or ""
+        output += f"\n[run_nightly_fuzz] Replay hard timeout exceeded ({hard_timeout}s)."
+
+    elapsed = time.monotonic() - t0
+    ok = returncode == 0
+    stats = _parse_fuzztest_stats(output)
+    replayed_count = len(re.findall(r"\[\.\]\s+Replaying\s+", output))
+    stats["replayed_inputs"] = replayed_count
+
+    reproducer: str | None = None
+    if not ok:
+        failed_tests = stats.get("failed_tests", [])
+        filter_arg = f" --gtest_filter={failed_tests[0]}" if failed_tests else ""
+        reproducer = (
+            f"QT_QPA_PLATFORM=offscreen {spec.executable} "
+            f"--replay_corpus_for=inf --corpus_database={corpus_dir}{filter_arg}"
+        )
+
+    return SuiteResult(
+        stage="fuzztest-replay",
+        name=spec.binary_name,
+        ok=ok,
+        returncode=returncode,
+        elapsed_sec=round(elapsed, 2),
+        command=" ".join(cmd),
+        reproducer=reproducer,
+        details=stats,
+        log_tail="" if ok else _tail_lines(output, 60),
+    )
+
+
+def run_corpus_replay_pass(
+    specs: list[FuzzBinarySpec],
+    *,
+    corpus_dir: pathlib.Path,
+    jobs: int,
+    name_filter: str | None,
+    fail_fast: bool,
+) -> list[SuiteResult]:
+    """Replay persisted coverage + regression corpora across all discovered binaries."""
+    filter_re = re.compile(name_filter) if name_filter else None
+    selected = [
+        s
+        for s in specs
+        if filter_re is None
+        or filter_re.search(s.binary_name)
+        or filter_re.search(s.ctest_name)
+    ]
+    if not selected:
+        return []
+
+    corpus_dir.mkdir(parents=True, exist_ok=True)
+    print(
+        f"[fuzztest-replay] Replaying persisted corpora across {len(selected)} "
+        f"binary/binaries with {jobs} worker(s)...",
+        flush=True,
+    )
+    results: list[SuiteResult] = []
+    if jobs <= 1 or fail_fast:
+        for spec in selected:
+            res = _run_one_replay_binary(spec, corpus_dir=corpus_dir)
+            status = "PASS" if res.ok else f"FAIL (rc={res.returncode})"
+            print(
+                f"[fuzztest-replay] {res.name}: {status} "
+                f"({res.elapsed_sec:.1f}s, replayed={res.details.get('replayed_inputs', 0)})",
+                flush=True,
+            )
+            results.append(res)
+            if not res.ok and fail_fast:
+                break
+    else:
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=max(1, min(jobs, len(selected)))
+        ) as pool:
+            futs = [
+                pool.submit(_run_one_replay_binary, spec, corpus_dir=corpus_dir)
+                for spec in selected
+            ]
+            for fut in concurrent.futures.as_completed(futs):
+                res = fut.result()
+                status = "PASS" if res.ok else f"FAIL (rc={res.returncode})"
+                print(
+                    f"[fuzztest-replay] {res.name}: {status} "
+                    f"({res.elapsed_sec:.1f}s, replayed={res.details.get('replayed_inputs', 0)})",
+                    flush=True,
+                )
+                results.append(res)
+        results.sort(key=lambda r: r.name)
+    return results
+
+
+def minimize_test_coverage_corpus(
+    item: FuzzWorkItem,
+    *,
+    corpus_dir: pathlib.Path,
+) -> dict[str, Any]:
+    """Collapse `<corpus>/<binary>/<Suite.Test>/coverage` via FUZZTEST_MINIMIZE_TESTSUITE_DIR.
+
+    Writes minimized inputs to a temporary staging directory and atomically swaps it over
+    `coverage/` only when minimization exits 0 with at least one retained file. Never touches
+    `crashing/` or `regression/`.
+    """
+    spec = item.spec
+    if not item.fuzz_test_name or not spec.executable.is_file():
+        return {"minimized": False, "files_before": 0, "files_after": 0}
+
+    cov_dir = corpus_dir / spec.binary_name / item.fuzz_test_name / "coverage"
+    if not cov_dir.is_dir():
+        return {"minimized": False, "files_before": 0, "files_after": 0}
+
+    orig_files = [p for p in cov_dir.iterdir() if p.is_file()]
+    files_before = len(orig_files)
+    if files_before <= 1:
+        return {
+            "minimized": False,
+            "files_before": files_before,
+            "files_after": files_before,
+        }
+
+    suffix = f"{os.getpid()}_{threading.get_ident()}"
+    staging_dir = cov_dir.parent / f".coverage_min_staging_{suffix}"
+    backup_dir = cov_dir.parent / f".coverage_min_backup_{suffix}"
+    shutil.rmtree(staging_dir, ignore_errors=True)
+    shutil.rmtree(backup_dir, ignore_errors=True)
+    staging_dir.mkdir(parents=True, exist_ok=True)
+
+    env = os.environ.copy()
+    env.update(spec.extra_env)
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    env["ASAN_OPTIONS"] = DEFAULT_FUZZTEST_ASAN_OPTIONS
+    env["FUZZTEST_MINIMIZE_TESTSUITE_DIR"] = str(cov_dir)
+    env["FUZZTEST_TESTSUITE_OUT_DIR"] = str(staging_dir)
+    env.pop("FUZZTEST_TESTSUITE_IN_DIR", None)
+    env.pop("FUZZTEST_REPRODUCERS_OUT_DIR", None)
+
+    cmd = [str(spec.executable), f"--fuzz={item.fuzz_test_name}"]
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=spec.working_dir,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+            check=False,
+        )
+        staged_files = [p for p in staging_dir.iterdir() if p.is_file()]
+        files_after = len(staged_files)
+        if proc.returncode != 0 or files_after == 0 or files_after > files_before:
+            return {
+                "minimized": False,
+                "returncode": proc.returncode,
+                "files_before": files_before,
+                "files_after": files_before,
+            }
+
+        # Atomic swap: move original aside -> move staging into place -> delete backup.
+        cov_dir.rename(backup_dir)
+        try:
+            staging_dir.rename(cov_dir)
+        except OSError:
+            backup_dir.rename(cov_dir)
+            raise
+        shutil.rmtree(backup_dir, ignore_errors=True)
+        return {
+            "minimized": True,
+            "returncode": 0,
+            "files_before": files_before,
+            "files_after": files_after,
+        }
+    except (OSError, subprocess.TimeoutExpired):
+        return {
+            "minimized": False,
+            "files_before": files_before,
+            "files_after": files_before,
+        }
+    finally:
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        if cov_dir.is_dir():
+            shutil.rmtree(backup_dir, ignore_errors=True)
+
+
+def run_corpus_minimization_pass(
+    specs: list[FuzzBinarySpec],
+    *,
+    corpus_dir: pathlib.Path,
+    jobs: int,
+    force_all: bool,
+    threshold_files: int,
+    name_filter: str | None,
+) -> dict[str, Any]:
+    """Minimize per-FUZZ_TEST coverage directories matching force_all or > threshold_files."""
+    if not corpus_dir.is_dir():
+        return {
+            "targets_minimized": 0,
+            "files_before": 0,
+            "files_after": 0,
+            "reduction_pct": 0.0,
+        }
+
+    filter_re = re.compile(name_filter) if name_filter else None
+    spec_by_name = {s.binary_name: s for s in specs}
+    candidates: list[FuzzWorkItem] = []
+
+    for bin_dir in sorted(corpus_dir.iterdir()):
+        if not bin_dir.is_dir() or bin_dir.name not in spec_by_name:
+            continue
+        spec = spec_by_name[bin_dir.name]
+        for test_dir in sorted(bin_dir.iterdir()):
+            if not test_dir.is_dir() or "." not in test_dir.name:
+                continue
+            cov_dir = test_dir / "coverage"
+            if not cov_dir.is_dir():
+                continue
+            item = FuzzWorkItem(spec=spec, fuzz_test_name=test_dir.name)
+            if filter_re and not (
+                filter_re.search(spec.binary_name)
+                or filter_re.search(item.display_name)
+            ):
+                continue
+            count = sum(1 for p in cov_dir.iterdir() if p.is_file())
+            if count <= 1:
+                continue
+            if force_all or (threshold_files > 0 and count > threshold_files):
+                candidates.append(item)
+
+    if not candidates:
+        return {
+            "targets_minimized": 0,
+            "files_before": 0,
+            "files_after": 0,
+            "reduction_pct": 0.0,
+        }
+
+    print(
+        f"[fuzztest-minimize] Minimizing {len(candidates)} coverage corpus dir(s) "
+        f"with {jobs} worker(s)...",
+        flush=True,
+    )
+    total_before = 0
+    total_after = 0
+    minimized_count = 0
+
+    with concurrent.futures.ThreadPoolExecutor(
+        max_workers=max(1, min(jobs, len(candidates)))
+    ) as pool:
+        fut_map = {
+            pool.submit(
+                minimize_test_coverage_corpus, item, corpus_dir=corpus_dir
+            ): item
+            for item in candidates
+        }
+        for fut in concurrent.futures.as_completed(fut_map):
+            item = fut_map[fut]
+            info = fut.result()
+            if info.get("minimized"):
+                minimized_count += 1
+                total_before += int(info["files_before"])
+                total_after += int(info["files_after"])
+                print(
+                    f"[fuzztest-minimize] {item.display_name}: "
+                    f"{info['files_before']} -> {info['files_after']} files",
+                    flush=True,
+                )
+
+    reduction_pct = (
+        round((1.0 - (total_after / total_before)) * 100.0, 1)
+        if total_before > 0
+        else 0.0
+    )
+    return {
+        "targets_minimized": minimized_count,
+        "files_before": total_before,
+        "files_after": total_after,
+        "reduction_pct": reduction_pct,
+    }
+
+
 def prune_coverage_corpus(corpus_dir: pathlib.Path, max_corpus_mb: int) -> dict[str, Any]:
     """Keep total coverage corpus below max_corpus_mb by pruning oldest coverage files.
 
@@ -905,7 +1268,8 @@ def run_fuzztest_stage(
     fail_fast: bool,
     max_corpus_mb: int,
     plateau: PlateauStopConfig,
-) -> tuple[list[SuiteResult], dict[str, Any], dict[str, Any]]:
+    maintenance: CorpusMaintenanceConfig,
+) -> tuple[list[SuiteResult], dict[str, Any], dict[str, Any], dict[str, Any] | None]:
     specs = discover_fuzztest_binaries(ctest_bin, preset, build_dir)
     if not specs:
         raise RuntimeError(
@@ -913,115 +1277,157 @@ def run_fuzztest_stage(
             "Ensure ENABLE_FUZZ_TESTING=ON."
         )
 
-    per_fuzz_test = plateau.enabled and (
-        plateau.max_target_sec > 0 or fuzz_for_sec > 0
-    )
-    work_items = build_fuzz_work_queue(
-        specs, per_fuzz_test=per_fuzz_test, name_filter=name_filter
-    )
-    if not work_items:
-        raise RuntimeError(
-            f"No FuzzTest targets matched filter '{name_filter}' across {len(specs)} binaries."
-        )
-
     corpus_dir.mkdir(parents=True, exist_ok=True)
-    stage_deadline: float | None = None
-    if per_fuzz_test and plateau.total_stage_budget_sec > 0:
-        stage_deadline = time.monotonic() + float(plateau.total_stage_budget_sec)
-
-    if per_fuzz_test:
-        budget_desc = (
-            f"shared pool={plateau.total_stage_budget_sec}s"
-            if plateau.total_stage_budget_sec > 0
-            else "no shared pool cap"
-        )
-        mode_desc = (
-            f"plateau-stopped per-FUZZ_TEST (warmup={plateau.min_warmup_sec:.0f}s, "
-            f"idle={plateau.plateau_window_sec:.0f}s, max={plateau.max_target_sec}s, {budget_desc})"
-        )
-    elif fuzz_for_sec > 0:
-        mode_desc = f"continuous ({fuzz_for_sec}s total/binary)"
-    else:
-        mode_desc = "unit/property smoke"
-
-    print(
-        f"[fuzztest] Discovered {len(specs)} binaries ({len(work_items)} work item(s)); "
-        f"running {mode_desc} with {jobs} worker(s)...",
-        flush=True,
-    )
-
     results: list[SuiteResult] = []
+    replay_results: list[SuiteResult] = []
+    if maintenance.replay_only or maintenance.replay_before_mutate:
+        replay_results = run_corpus_replay_pass(
+            specs,
+            corpus_dir=corpus_dir,
+            jobs=jobs,
+            name_filter=name_filter,
+            fail_fast=fail_fast,
+        )
+        results.extend(replay_results)
+
     skipped_items = 0
-    stop_flag = threading.Event()
-    item_queue: queue.Queue[FuzzWorkItem] = queue.Queue()
-    for wi in work_items:
-        item_queue.put(wi)
-    results_lock = threading.Lock()
+    mutation_results: list[SuiteResult] = []
+    mode_desc = "replay-only"
+    work_items: list[FuzzWorkItem] = []
 
-    def worker_loop() -> None:
-        nonlocal skipped_items
-        while not stop_flag.is_set():
-            try:
-                wi = item_queue.get_nowait()
-            except queue.Empty:
-                return
-            if stage_deadline is not None and (stage_deadline - time.monotonic()) < 5.0:
+    skip_mutation = maintenance.replay_only or (
+        fail_fast and any(not r.ok for r in replay_results)
+    )
+    if not skip_mutation:
+        per_fuzz_test = plateau.enabled and (
+            plateau.max_target_sec > 0 or fuzz_for_sec > 0
+        )
+        work_items = build_fuzz_work_queue(
+            specs,
+            per_fuzz_test=per_fuzz_test,
+            name_filter=name_filter,
+            rotate_queue_by_day=maintenance.rotate_queue_by_day,
+        )
+        if not work_items:
+            raise RuntimeError(
+                f"No FuzzTest targets matched filter '{name_filter}' across {len(specs)} binaries."
+            )
+
+        stage_deadline: float | None = None
+        if per_fuzz_test and plateau.total_stage_budget_sec > 0:
+            stage_deadline = time.monotonic() + float(plateau.total_stage_budget_sec)
+
+        if per_fuzz_test:
+            budget_desc = (
+                f"shared pool={plateau.total_stage_budget_sec}s"
+                if plateau.total_stage_budget_sec > 0
+                else "no shared pool cap"
+            )
+            mode_desc = (
+                f"plateau-stopped per-FUZZ_TEST (warmup={plateau.min_warmup_sec:.0f}s, "
+                f"idle={plateau.plateau_window_sec:.0f}s, max={plateau.max_target_sec}s, {budget_desc})"
+            )
+        elif fuzz_for_sec > 0:
+            mode_desc = f"continuous ({fuzz_for_sec}s total/binary)"
+        else:
+            mode_desc = "unit/property smoke"
+
+        print(
+            f"[fuzztest] Discovered {len(specs)} binaries ({len(work_items)} work item(s)); "
+            f"running {mode_desc} with {jobs} worker(s)...",
+            flush=True,
+        )
+
+        stop_flag = threading.Event()
+        item_queue: queue.Queue[FuzzWorkItem] = queue.Queue()
+        for wi in work_items:
+            item_queue.put(wi)
+        results_lock = threading.Lock()
+
+        def worker_loop() -> None:
+            nonlocal skipped_items
+            while not stop_flag.is_set():
+                try:
+                    wi = item_queue.get_nowait()
+                except queue.Empty:
+                    return
+                if stage_deadline is not None and (stage_deadline - time.monotonic()) < 5.0:
+                    with results_lock:
+                        skipped_items += 1
+                    item_queue.task_done()
+                    continue
+
+                res = _run_one_fuzztest_item(
+                    wi,
+                    fuzz_for_sec=fuzz_for_sec,
+                    corpus_dir=corpus_dir,
+                    plateau=plateau,
+                    stage_deadline=stage_deadline,
+                )
+                reason = res.details.get("stop_reason", "completed")
+                saved = res.details.get("saved_budget_sec", 0.0)
+                status = "PASS" if res.ok else f"FAIL (rc={res.returncode})"
+                saved_str = f", saved={saved:.1f}s" if saved > 0 else ""
+                print(
+                    f"[fuzztest] {res.name}: {status} [{reason}] "
+                    f"({res.elapsed_sec:.1f}s, runs={res.details.get('total_runs', 0)}, "
+                    f"edges={res.details.get('max_edges_covered', 0)}{saved_str})",
+                    flush=True,
+                )
                 with results_lock:
-                    skipped_items += 1
+                    mutation_results.append(res)
+                if not res.ok and fail_fast:
+                    stop_flag.set()
                 item_queue.task_done()
-                continue
 
-            res = _run_one_fuzztest_item(
-                wi,
-                fuzz_for_sec=fuzz_for_sec,
-                corpus_dir=corpus_dir,
-                plateau=plateau,
-                stage_deadline=stage_deadline,
-            )
-            reason = res.details.get("stop_reason", "completed")
-            saved = res.details.get("saved_budget_sec", 0.0)
-            status = "PASS" if res.ok else f"FAIL (rc={res.returncode})"
-            saved_str = f", saved={saved:.1f}s" if saved > 0 else ""
-            print(
-                f"[fuzztest] {res.name}: {status} [{reason}] "
-                f"({res.elapsed_sec:.1f}s, runs={res.details.get('total_runs', 0)}, "
-                f"edges={res.details.get('max_edges_covered', 0)}{saved_str})",
-                flush=True,
-            )
-            with results_lock:
-                results.append(res)
-            if not res.ok and fail_fast:
-                stop_flag.set()
-            item_queue.task_done()
+        worker_count = 1 if fail_fast else max(1, min(jobs, len(work_items)))
+        if worker_count == 1:
+            worker_loop()
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=worker_count) as pool:
+                futures = [pool.submit(worker_loop) for _ in range(worker_count)]
+                for fut in futures:
+                    fut.result()
 
-    worker_count = 1 if fail_fast else max(1, min(jobs, len(work_items)))
-    if worker_count == 1:
-        worker_loop()
-    else:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=worker_count) as pool:
-            futures = [pool.submit(worker_loop) for _ in range(worker_count)]
-            for fut in futures:
-                fut.result()
+        mutation_results.sort(key=lambda r: r.name)
+        results.extend(mutation_results)
 
-    results.sort(key=lambda r: r.name)
+    minimization_summary: dict[str, Any] | None = None
+    if maintenance.minimize_corpus or maintenance.minimize_threshold_files > 0:
+        min_res = run_corpus_minimization_pass(
+            specs,
+            corpus_dir=corpus_dir,
+            jobs=jobs,
+            force_all=maintenance.minimize_corpus,
+            threshold_files=maintenance.minimize_threshold_files,
+            name_filter=name_filter,
+        )
+        if maintenance.minimize_corpus or min_res["targets_minimized"] > 0:
+            minimization_summary = min_res
+
     prune_info = prune_coverage_corpus(corpus_dir, max_corpus_mb)
 
     plateau_stopped_count = sum(
-        1 for r in results if r.details.get("stop_reason") == "plateau_stop"
+        1 for r in mutation_results if r.details.get("stop_reason") == "plateau_stop"
     )
     total_saved_sec = round(
-        sum(float(r.details.get("saved_budget_sec", 0.0)) for r in results), 1
+        sum(float(r.details.get("saved_budget_sec", 0.0)) for r in mutation_results), 1
     )
     stage_meta: dict[str, Any] = {
         "mode": mode_desc,
         "binaries_discovered": len(specs),
+        "replay_binaries_run": len(replay_results),
+        "replay_inputs_total": sum(
+            int(r.details.get("replayed_inputs", 0)) for r in replay_results
+        ),
         "work_items_queued": len(work_items),
-        "work_items_executed": len(results),
+        "work_items_executed": len(mutation_results),
         "work_items_skipped_budget": skipped_items,
         "plateau_stopped_count": plateau_stopped_count,
         "total_saved_budget_sec": total_saved_sec,
+        "rotate_queue_by_day": maintenance.rotate_queue_by_day,
     }
-    return results, prune_info, stage_meta
+    return results, prune_info, stage_meta, minimization_summary
 
 
 def render_markdown_summary(report: dict[str, Any]) -> str:
@@ -1049,6 +1455,12 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
             lines.append(
                 f"- **Deferred by Shared Stage Cap:** `{ft_meta['work_items_skipped_budget']}` item(s)"
             )
+    if report.get("minimization_summary"):
+        ms = report["minimization_summary"]
+        lines.append(
+            f"- **Corpus Minimization:** `{ms['targets_minimized']}` target(s), "
+            f"`{ms['files_before']} -> {ms['files_after']}` files (`-{ms['reduction_pct']:.1f}%`)"
+        )
     if report.get("corpus_summary"):
         cs = report["corpus_summary"]
         mb = cs.get("total_bytes", 0) / (1024 * 1024)
@@ -1070,6 +1482,28 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
                 f"| `{r['name']}` | {status} | {r['elapsed_sec']:.1f}s | "
                 f"{d.get('seeds', 'default')} | {d.get('steps', 'default')} | "
                 f"`{d.get('base_seed_hex', 'default')}` | {d.get('seeds_per_sec', '-')} |"
+            )
+        lines.append("")
+
+    ft_replay = [r for r in report["results"] if r["stage"] == "fuzztest-replay"]
+    if ft_replay:
+        passed_r = sum(1 for r in ft_replay if r["ok"])
+        total_inputs = sum(int(r["details"].get("replayed_inputs", 0)) for r in ft_replay)
+        lines.append("### Stage 2a — Universal Corpus Regression Replay")
+        lines.append("")
+        lines.append(
+            f"- **Binaries Passed:** `{passed_r}/{len(ft_replay)}` "
+            f"(`{total_inputs}` persisted corpus input(s) replayed)"
+        )
+        lines.append("")
+        lines.append("| Binary | Status | Wall Time | Replayed Inputs | Tests Passed |")
+        lines.append("| :--- | :---: | :---: | :---: | :---: |")
+        for r in ft_replay:
+            d = r["details"]
+            status = "PASS" if r["ok"] else "FAIL"
+            lines.append(
+                f"| `{r['name']}` | {status} | {r['elapsed_sec']:.1f}s | "
+                f"{d.get('replayed_inputs', 0)} | {d.get('tests_passed', 0)} |"
             )
         lines.append("")
 
@@ -1232,6 +1666,32 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Shared wall-clock budget in seconds across the entire FuzzTest stage (0 = unlimited).",
     )
     parser.add_argument(
+        "--replay-all",
+        action="store_true",
+        help="Replay persisted coverage + regression corpora across all fuzz binaries before mutating.",
+    )
+    parser.add_argument(
+        "--replay-only",
+        action="store_true",
+        help="Run only the universal corpus regression replay pass (skip FuzzTest mutation).",
+    )
+    parser.add_argument(
+        "--minimize-corpus",
+        action="store_true",
+        help="Run FUZZTEST_MINIMIZE_TESTSUITE_DIR across all per-test coverage corpora.",
+    )
+    parser.add_argument(
+        "--minimize-threshold-files",
+        type=int,
+        default=500,
+        help="Auto-minimize any per-test coverage dir exceeding this file count (0 = disable; default: 500).",
+    )
+    parser.add_argument(
+        "--no-rotate-queue",
+        action="store_true",
+        help="Disable UTC day-of-year starting offset on the round-robin binary queue.",
+    )
+    parser.add_argument(
         "--corpus-dir",
         default="tests/fuzz/corpus",
         help="Directory for persistent FuzzTest coverage corpora and crashing inputs.",
@@ -1329,6 +1789,14 @@ def main(argv: list[str]) -> int:
         total_stage_budget_sec=max(0, total_stage_budget_sec),
     )
 
+    maintenance_cfg = CorpusMaintenanceConfig(
+        replay_before_mutate=args.replay_all,
+        replay_only=args.replay_only,
+        minimize_corpus=args.minimize_corpus,
+        minimize_threshold_files=max(0, args.minimize_threshold_files),
+        rotate_queue_by_day=not args.no_rotate_queue,
+    )
+
     default_jobs = max(1, min(os.cpu_count() or 2, 4))
     fuzz_jobs = max(1, args.fuzz_jobs if args.fuzz_jobs is not None else default_jobs)
 
@@ -1336,6 +1804,7 @@ def main(argv: list[str]) -> int:
     all_results: list[SuiteResult] = []
     corpus_summary: dict[str, Any] | None = None
     fuzztest_meta: dict[str, Any] | None = None
+    minimization_summary: dict[str, Any] | None = None
 
     if args.stage in ("all", "shadow-oracle"):
         shadow_results = run_shadow_oracle_stage(
@@ -1353,7 +1822,12 @@ def main(argv: list[str]) -> int:
     if args.stage in ("all", "fuzztest") and not (
         args.fail_fast and any(not r.ok for r in all_results)
     ):
-        ft_results, corpus_summary, fuzztest_meta = run_fuzztest_stage(
+        (
+            ft_results,
+            corpus_summary,
+            fuzztest_meta,
+            minimization_summary,
+        ) = run_fuzztest_stage(
             ctest_bin=ctest_bin,
             preset=args.preset,
             build_dir=build_dir,
@@ -1364,6 +1838,7 @@ def main(argv: list[str]) -> int:
             fail_fast=args.fail_fast,
             max_corpus_mb=args.max_corpus_mb,
             plateau=plateau_cfg,
+            maintenance=maintenance_cfg,
         )
         all_results.extend(ft_results)
 
@@ -1383,6 +1858,7 @@ def main(argv: list[str]) -> int:
         "passed_count": sum(1 for r in all_results if r.ok),
         "failed_count": sum(1 for r in all_results if not r.ok),
         "fuzztest_meta": fuzztest_meta,
+        "minimization_summary": minimization_summary,
         "corpus_summary": corpus_summary,
         "results": [dataclasses.asdict(r) for r in all_results],
     }

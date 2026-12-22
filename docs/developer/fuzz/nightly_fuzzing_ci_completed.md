@@ -1,10 +1,10 @@
-# Nightly Stateful & Coverage-Guided Fuzzing CI — Completed Phases (N1–N5)
+# Nightly Stateful & Coverage-Guided Fuzzing CI — Completed Phases (N1–N6)
 
 > **Status:** Completed (`2026-12-22`).  
-> **Active Roadmap (Remaining Phases N6–N8):** [Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md)  
+> **Active Roadmap (Remaining Phases N7–N8):** [Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md)  
 > **Related Docs:** [Fuzz Bug Ledger](fuzz_bug_ledger.md) · [Fuzz Testing Overview](fuzzing.qmd) · [Workspace & EditorState Fuzz Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md) · [Entity Invariant Checker Reference](../DataManager/Entity/EntityInvariantChecker.qmd)
 
-This document archives the completed design, implementation inventory, verification receipts, and initial bug discoveries for **Phases N1–N5** of the nightly fuzzing CI pipeline. All five phases were delivered with **zero `src/` production edits**, preserving WhiskerToolbox's Test/Production Firewall and 4-tier library layering.
+This document archives the completed design, implementation inventory, verification receipts, and initial bug discoveries for **Phases N1–N6** of the nightly fuzzing CI pipeline. All six phases were delivered with **zero `src/` production edits**, preserving WhiskerToolbox's Test/Production Firewall and 4-tier library layering.
 
 ---
 
@@ -17,6 +17,7 @@ This document archives the completed design, implementation inventory, verificat
 | **Phase N3** | `linux-clang-fuzz` preset, `fuzz_all` meta-target, & unified Python campaign runner | `CMakePresets.json`, `tests/fuzz/CMakeLists.txt`, `tools/ci/run_nightly_fuzz.py`, `.gitignore` (`!tools/ci/`) | ✅ Verified (`28/28` smoke targets pass in `65.6 s`; continuous corpus persistence verified) |
 | **Phase N4** | Two-job scheduled & manual GitHub Actions workflow (`ubuntu-latest` + `self-hosted`) | `.github/workflows/nightly_fuzz.yml` | ✅ Verified (YAML/JSON/Python syntax & runner contract validated) |
 | **Phase N5** | Coverage-plateau early stopping (`SIGTERM` via FuzzTest `HandleTermination`), per-`FUZZ_TEST` round-robin scheduling, & shared stage budget pool | `tools/ci/run_nightly_fuzz.py`, `.github/workflows/nightly_fuzz.yml` | ✅ Verified (`4/4` live IO/struct targets plateau-stopped in `7.0–7.5 s`, saving `150.6 s` with 0 edge loss; crash & deadline self-tests pass) |
+| **Phase N6** | Universal corpus regression replay (`--replay-all` / `--replay-only`), atomic `FUZZTEST_MINIMIZE_TESTSUITE_DIR` minimization, & zero-state daily queue rotation | `tools/ci/run_nightly_fuzz.py`, `.github/workflows/nightly_fuzz.yml` | ✅ Verified (`25/25` binaries replayed `560` inputs in `58.3 s`; minimization shrank `560 -> 91` files (`-83.8%`, `0.49 MB -> 0.09 MB`); atomic-swap safety self-test passed) |
 
 ---
 
@@ -59,6 +60,14 @@ This document archives the completed design, implementation inventory, verificat
   - **Crash-safety invariant:** Any crashing file, `[  FAILED  ]`, ASan/UBSan marker, or unexpected non-zero exit is always classified as `ok=False, stop_reason="failed"` and never misclassified as `plateau_stop`.
   - **Shared stage pool & summary metrics:** Added `--plateau-stop` / `--no-plateau-stop`, `--min-warmup-sec`, `--plateau-window-sec`, `--min-edge-gain`, `--max-target-sec`, and `--total-fuzz-budget-sec` (enabled by default in `burn` and `nightly` profiles), reporting `Stop Reason`, `Last Edge`, and `Saved` budget in the Markdown summary.
 
+### Phase N6 — Universal Corpus Regression Replay & Weekly/Threshold Corpus Minimization
+- **`tools/ci/run_nightly_fuzz.py`:**
+  - Added `CorpusMaintenanceConfig` and CLI controls: `--replay-all`, `--replay-only`, `--minimize-corpus`, `--minimize-threshold-files` (default `500`), and `--no-rotate-queue`.
+  - **Pass 1 universal replay (`run_corpus_replay_pass()`):** Invokes `<binary> --replay_corpus_for=inf --corpus_database=<corpus_dir>` across all `25` binaries in parallel (reading Phase N5's native `<corpus>/<binary>/<Suite.Test>/{coverage,regression}` layout), emitting a `Stage 2a — Universal Corpus Regression Replay` table in the Markdown summary.
+  - **Atomic corpus minimization (`minimize_test_coverage_corpus()`):** Runs `FUZZTEST_MINIMIZE_TESTSUITE_DIR` into a temporary sibling staging directory and atomically swaps it over `coverage/` only on `rc == 0` with non-empty minimized output, leaving `crashing/` and `regression/` untouched and cleaning up temporary directories on any failure.
+  - **Zero-state daily rotation:** Offsets the round-robin binary queue start by `utc_day_of_year % len(binaries)` so shorter shared-pool campaigns rotate fairly across binaries over the week without persisted telemetry files.
+- **`.github/workflows/nightly_fuzz.yml`:** Job 2 passes `--replay-all --minimize-threshold-files 500` on every `burn`/`nightly` run and automatically enables `--minimize-corpus` on Sundays (`date -u +%u == 7`).
+
 ---
 
 ## 3. Verification Receipts (`2026-12-22`, `my-clang-release`)
@@ -75,6 +84,10 @@ This document archives the completed design, implementation inventory, verificat
   - `fuzz_csv_point_roundtrip` (`3` `FUZZ_TEST`s): reached identical edge counts (`171`, `138`, `143` / `7,587`) in `0.4 s` as a full `45.5 s` run, plateau-stopped cleanly in `7.5 s` each (`37.5 s` saved per test).
   - `fuzz_state_data::StateDataCrashResistance.FuzzStateDataFromGarbage`: reached `1,292/35,660` edges in `0.8 s`, plateau-stopped in `7.0 s` (`38.0 s` saved). Total `150.6 s` saved (`4/4` plateau-stopped in `15.9 s` wall time).
   - Synthetic crash-safety and shared stage-deadline unit checks passed (`ok=False, stop_reason="failed"` on crash; `ok=True, stop_reason="stage_budget_exhausted"` on stage deadline).
+- **Phase N6 universal replay & corpus minimization verification (`--replay-only --minimize-corpus` across all `25` binaries):**
+  - `25/25` binaries passed in `58.3 s` wall time (`560` persisted corpus inputs replayed; `fuzz_csv_point_roundtrip` replayed `526` inputs in `3.8 s`).
+  - Minimization shrank `4` target corpora from `560 -> 91` files (`-83.8%`, `0.49 MB -> 0.09 MB`): `fuzz_state_data` (`34 -> 15`) and `fuzz_csv_point_roundtrip` (`162 -> 31`, `178 -> 21`, `186 -> 24`).
+  - Synthetic failed-minimizer self-test confirmed atomic-swap safety (original `coverage/`, `crashing/`, `regression/` intact, zero leftover temp dirs).
 
 ---
 
