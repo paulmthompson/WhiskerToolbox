@@ -251,61 +251,27 @@ CommandResult DeleteByEntityIds::undo(CommandContext const & ctx) {
                     return std::string("Container pointer is null during undo");
                 }
 
-                if constexpr (std::is_same_v<DataT, PointData>) {
-                    auto const * saved = std::get_if<SavedPoints>(&_saved_elements);
+                if constexpr (std::is_same_v<DataT, PointData> ||
+                              std::is_same_v<DataT, LineData> ||
+                              std::is_same_v<DataT, MaskData>) {
+                    using SavedT = std::conditional_t<
+                            std::is_same_v<DataT, PointData>,
+                            SavedPoints,
+                            std::conditional_t<std::is_same_v<DataT, LineData>, SavedLines, SavedMasks>>;
+                    auto const * saved = std::get_if<SavedT>(&_saved_elements);
                     if (saved != nullptr && !saved->empty()) {
                         VersionedEntityId const before_vid =
                                 detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
-                        std::vector<EntityId> const before_ids =
-                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
-                        for (auto const & [t, pt]: *saved) {
-                            (void) ptr->addAtTime(t, pt, NotifyObservers::No);
+                        if (auto retained =
+                                    ptr->addEntriesWithReceipt(*saved, NotifyObservers::Yes)) {
+                            static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
+                                    *ctx.data_manager,
+                                    before_vid,
+                                    std::move(*retained),
+                                    Neuralyzer::Entity::Lineage::StepRecipe{
+                                            .operation_name = "Undo(DeleteByEntityIds)",
+                                            .params_json = toJson()}));
                         }
-                        ptr->notifyObservers();
-                        static_cast<void>(detail::commitElementRestorationOpNode(
-                                *ctx.data_manager,
-                                before_vid,
-                                before_ids,
-                                "Undo(DeleteByEntityIds)",
-                                toJson()));
-                    }
-                    return std::nullopt;
-                } else if constexpr (std::is_same_v<DataT, LineData>) {
-                    auto const * saved = std::get_if<SavedLines>(&_saved_elements);
-                    if (saved != nullptr && !saved->empty()) {
-                        VersionedEntityId const before_vid =
-                                detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
-                        std::vector<EntityId> const before_ids =
-                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
-                        for (auto const & [t, line]: *saved) {
-                            (void) ptr->addAtTime(t, line, NotifyObservers::No);
-                        }
-                        ptr->notifyObservers();
-                        static_cast<void>(detail::commitElementRestorationOpNode(
-                                *ctx.data_manager,
-                                before_vid,
-                                before_ids,
-                                "Undo(DeleteByEntityIds)",
-                                toJson()));
-                    }
-                    return std::nullopt;
-                } else if constexpr (std::is_same_v<DataT, MaskData>) {
-                    auto const * saved = std::get_if<SavedMasks>(&_saved_elements);
-                    if (saved != nullptr && !saved->empty()) {
-                        VersionedEntityId const before_vid =
-                                detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
-                        std::vector<EntityId> const before_ids =
-                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
-                        for (auto const & [t, mask]: *saved) {
-                            (void) ptr->addAtTime(t, mask, NotifyObservers::No);
-                        }
-                        ptr->notifyObservers();
-                        static_cast<void>(detail::commitElementRestorationOpNode(
-                                *ctx.data_manager,
-                                before_vid,
-                                before_ids,
-                                "Undo(DeleteByEntityIds)",
-                                toJson()));
                     }
                     return std::nullopt;
                 } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
@@ -313,17 +279,16 @@ CommandResult DeleteByEntityIds::undo(CommandContext const & ctx) {
                     if (saved != nullptr && !saved->empty()) {
                         VersionedEntityId const before_vid =
                                 detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
-                        std::vector<EntityId> const before_ids =
-                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
-                        for (TimeFrameIndex const t: *saved) {
-                            ptr->addEvent(t);
+                        if (auto retained =
+                                    ptr->addEventsWithReceipt(*saved, NotifyObservers::Yes)) {
+                            static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
+                                    *ctx.data_manager,
+                                    before_vid,
+                                    std::move(*retained),
+                                    Neuralyzer::Entity::Lineage::StepRecipe{
+                                            .operation_name = "Undo(DeleteByEntityIds)",
+                                            .params_json = toJson()}));
                         }
-                        static_cast<void>(detail::commitElementRestorationOpNode(
-                                *ctx.data_manager,
-                                before_vid,
-                                before_ids,
-                                "Undo(DeleteByEntityIds)",
-                                toJson()));
                     }
                     return std::nullopt;
                 } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {

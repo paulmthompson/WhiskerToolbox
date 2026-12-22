@@ -169,80 +169,23 @@ CommandResult CopyByEntityIds::execute(CommandContext const & ctx) {
                         return CommandResult::ok({_params.destination_key});
                     }
 
-                    using ElemT = std::conditional_t<
-                            std::is_same_v<DataT, PointData>,
-                            Point2D<float>,
-                            std::conditional_t<std::is_same_v<DataT, LineData>, Line2D, Mask2D>>;
-
-                    struct StagedCopy {
-                        TimeFrameIndex dst_time{0};
-                        ElemT payload;
-                        std::size_t src_flat_idx{0U};
-                    };
-                    std::vector<StagedCopy> staged;
-                    std::size_t src_idx = 0U;
-                    for (auto const elem: src_ptr->elementsView()) {
-                        if (requested_ids.contains(elem.id())) {
-                            TimeFrameIndex const dst_t =
-                                    clocks_differ
-                                            ? convert_time_index(
-                                                      elem.time(), src_tf.get(), dst_tf.get())
-                                            : elem.time();
-                            staged.push_back(StagedCopy{
-                                    .dst_time = dst_t,
-                                    .payload = elem.data(),
-                                    .src_flat_idx = src_idx});
-                        }
-                        ++src_idx;
-                    }
-
-                    if (!staged.empty()) {
-                        std::vector<EntityId> const dst_before_ids =
-                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
-                        std::unordered_map<EntityId, std::size_t> dst_before_pos;
-                        dst_before_pos.reserve(dst_before_ids.size());
-                        for (std::size_t s = 0U; s < dst_before_ids.size(); ++s) {
-                            dst_before_pos.emplace(dst_before_ids[s], s);
-                        }
-
-                        std::unordered_map<EntityId, std::size_t> minted_to_src_idx;
-                        minted_to_src_idx.reserve(staged.size());
-                        for (auto const & item: staged) {
-                            EntityId const minted = dst_ptr->addAtTime(
-                                    item.dst_time, item.payload, NotifyObservers::No);
-                            if (minted.isValid()) {
-                                _minted_dst_ids.insert(minted);
-                                minted_to_src_idx.emplace(minted, item.src_flat_idx);
-                            }
-                        }
-                        dst_ptr->notifyObservers();
-
-                        std::vector<EntityId> const dst_after_ids =
-                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
-                        std::vector<std::pair<std::size_t, std::size_t>> copied_pairs;
-                        std::vector<std::pair<std::size_t, std::size_t>> retained_pairs;
-                        for (std::size_t d = 0U; d < dst_after_ids.size(); ++d) {
-                            EntityId const eid = dst_after_ids[d];
-                            if (auto const it_m = minted_to_src_idx.find(eid);
-                                it_m != minted_to_src_idx.end()) {
-                                copied_pairs.emplace_back(d, it_m->second);
-                            } else if (auto const it_r = dst_before_pos.find(eid);
-                                       it_r != dst_before_pos.end()) {
-                                retained_pairs.emplace_back(d, it_r->second);
-                            }
-                        }
-                        static_cast<void>(detail::commitCopyElementsOpNode(
+                    if (auto receipt = src_ptr->copyByEntityIdsWithReceipt(
+                                *dst_ptr,
+                                requested_ids,
+                                NotifyObservers::Yes,
+                                src_tf.get(),
+                                dst_tf.get(),
+                                &_minted_dst_ids)) {
+                        static_cast<void>(detail::commitCopyReceiptOpNode(
                                 *ctx.data_manager,
                                 src_before_vid,
                                 dst_before_vid,
                                 src_clock_id,
                                 dst_clock_id,
-                                copied_pairs,
-                                {},
-                                retained_pairs,
-                                {},
-                                "CopyByEntityIds",
-                                toJson()));
+                                std::move(receipt),
+                                Neuralyzer::Entity::Lineage::StepRecipe{
+                                        .operation_name = "CopyByEntityIds",
+                                        .params_json = toJson()}));
                     }
 
                     _executed = true;
@@ -267,94 +210,23 @@ CommandResult CopyByEntityIds::execute(CommandContext const & ctx) {
                         return CommandResult::ok({_params.destination_key});
                     }
 
-                    std::unordered_map<EntityId, std::size_t> dst_before_pos;
-                    std::unordered_set<std::int64_t> occupied_dst_frames;
-                    dst_before_pos.reserve(dst_ptr->size());
-                    occupied_dst_frames.reserve(dst_ptr->size());
-                    for (std::size_t s = 0U; s < dst_ptr->size(); ++s) {
-                        dst_before_pos.emplace(dst_ptr->getStoredEntityId(s), s);
-                        occupied_dst_frames.insert(dst_ptr->getStoredEvent(s).getValue());
-                    }
-
-                    struct StagedEvent {
-                        TimeFrameIndex dst_time{0};
-                        std::size_t src_flat_idx{0U};
-                    };
-                    std::vector<StagedEvent> staged;
-                    std::unordered_map<std::int64_t, std::size_t> claimed_time_to_src_idx;
-                    if (src_ptr->isView() || src_ptr->isLazy()) {
-                        auto const mat = src_ptr->materialize();
-                        for (std::size_t s = 0U; s < mat->size(); ++s) {
-                            // View/lazy events preserve source EntityIds in view()
-                        }
-                        std::size_t s = 0U;
-                        for (auto const ev: src_ptr->view()) {
-                            if (requested_ids.contains(ev.id())) {
-                                // Resolve stored frame via materialized copy at matching ordinal s
-                                TimeFrameIndex const src_t = mat->getStoredEvent(s);
-                                TimeFrameIndex const dst_t =
-                                        clocks_differ
-                                                ? convert_time_index(
-                                                          src_t, src_tf.get(), dst_tf.get())
-                                                : src_t;
-                                if (occupied_dst_frames.insert(dst_t.getValue()).second) {
-                                    staged.push_back(
-                                            StagedEvent{.dst_time = dst_t, .src_flat_idx = s});
-                                    claimed_time_to_src_idx.emplace(dst_t.getValue(), s);
-                                }
-                            }
-                            ++s;
-                        }
-                    } else {
-                        for (std::size_t s = 0U; s < src_ptr->size(); ++s) {
-                            if (requested_ids.contains(src_ptr->getStoredEntityId(s))) {
-                                TimeFrameIndex const src_t = src_ptr->getStoredEvent(s);
-                                TimeFrameIndex const dst_t =
-                                        clocks_differ
-                                                ? convert_time_index(
-                                                          src_t, src_tf.get(), dst_tf.get())
-                                                : src_t;
-                                if (occupied_dst_frames.insert(dst_t.getValue()).second) {
-                                    staged.push_back(
-                                            StagedEvent{.dst_time = dst_t, .src_flat_idx = s});
-                                    claimed_time_to_src_idx.emplace(dst_t.getValue(), s);
-                                }
-                            }
-                        }
-                    }
-
-                    if (!staged.empty()) {
-                        for (auto const & item: staged) {
-                            dst_ptr->addEvent(item.dst_time);
-                        }
-                        std::vector<std::pair<std::size_t, std::size_t>> copied_pairs;
-                        std::vector<std::pair<std::size_t, std::size_t>> retained_pairs;
-                        for (std::size_t d = 0U; d < dst_ptr->size(); ++d) {
-                            EntityId const eid = dst_ptr->getStoredEntityId(d);
-                            if (auto const it_r = dst_before_pos.find(eid);
-                                it_r != dst_before_pos.end()) {
-                                retained_pairs.emplace_back(d, it_r->second);
-                            } else {
-                                _minted_dst_ids.insert(eid);
-                                TimeFrameIndex const t = dst_ptr->getStoredEvent(d);
-                                if (auto const it_c = claimed_time_to_src_idx.find(t.getValue());
-                                    it_c != claimed_time_to_src_idx.end()) {
-                                    copied_pairs.emplace_back(d, it_c->second);
-                                }
-                            }
-                        }
-                        static_cast<void>(detail::commitCopyElementsOpNode(
+                    if (auto receipt = src_ptr->copyByEntityIdsWithReceipt(
+                                *dst_ptr,
+                                requested_ids,
+                                NotifyObservers::Yes,
+                                src_tf.get(),
+                                dst_tf.get(),
+                                &_minted_dst_ids)) {
+                        static_cast<void>(detail::commitCopyReceiptOpNode(
                                 *ctx.data_manager,
                                 src_before_vid,
                                 dst_before_vid,
                                 src_clock_id,
                                 dst_clock_id,
-                                copied_pairs,
-                                {},
-                                retained_pairs,
-                                {},
-                                "CopyByEntityIds",
-                                toJson()));
+                                std::move(receipt),
+                                Neuralyzer::Entity::Lineage::StepRecipe{
+                                        .operation_name = "CopyByEntityIds",
+                                        .params_json = toJson()}));
                     }
 
                     _executed = true;
@@ -378,147 +250,24 @@ CommandResult CopyByEntityIds::execute(CommandContext const & ctx) {
                         return CommandResult::ok({_params.destination_key});
                     }
 
-                    struct StagedInterval {
-                        TimeFrameInterval dst_iv{TimeFrameIndex{0}, TimeFrameIndex{0}};
-                        std::size_t src_flat_idx{0U};
-                    };
-                    std::vector<StagedInterval> staged;
-                    auto stage_interval = [&](TimeFrameInterval const & raw_iv, std::size_t s) {
-                        TimeFrameInterval dst_iv = raw_iv;
-                        if (clocks_differ) {
-                            dst_iv.start =
-                                    convert_time_index(raw_iv.start, src_tf.get(), dst_tf.get());
-                            dst_iv.end =
-                                    convert_time_index(raw_iv.end, src_tf.get(), dst_tf.get());
-                            if (dst_iv.end < dst_iv.start) {
-                                std::swap(dst_iv.start, dst_iv.end);
-                            }
-                        }
-                        staged.push_back(StagedInterval{.dst_iv = dst_iv, .src_flat_idx = s});
-                    };
-
-                    if (src_ptr->isView() || src_ptr->isLazy()) {
-                        auto const mat = src_ptr->materialize();
-                        std::size_t s = 0U;
-                        for (auto const iv_elem: src_ptr->view()) {
-                            if (requested_ids.contains(iv_elem.id()) && s < mat->size()) {
-                                stage_interval(mat->getStoredInterval(s), s);
-                            }
-                            ++s;
-                        }
-                    } else {
-                        for (std::size_t s = 0U; s < src_ptr->size(); ++s) {
-                            if (requested_ids.contains(src_ptr->getStoredEntityId(s))) {
-                                stage_interval(src_ptr->getStoredInterval(s), s);
-                            }
-                        }
-                    }
-
-                    if (!staged.empty()) {
-                        std::vector<EntityId> const dst_before_ids =
-                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
-                        std::vector<TimeFrameInterval> const dst_before_ivs =
-                                detail::snapshotStoredIntervals(*dst_ptr);
-                        std::unordered_map<EntityId, std::size_t> dst_before_pos;
-                        dst_before_pos.reserve(dst_before_ids.size());
-                        for (std::size_t s = 0U; s < dst_before_ids.size(); ++s) {
-                            dst_before_pos.emplace(dst_before_ids[s], s);
-                        }
-
-                        for (auto const & item: staged) {
-                            dst_ptr->addEvent(item.dst_iv);
-                        }
-
-                        std::unordered_set<EntityId> dst_after_set;
-                        dst_after_set.reserve(dst_ptr->size());
-                        for (std::size_t d = 0U; d < dst_ptr->size(); ++d) {
-                            dst_after_set.insert(dst_ptr->getStoredEntityId(d));
-                        }
-                        for (std::size_t s = 0U; s < dst_before_ids.size(); ++s) {
-                            if (!dst_after_set.contains(dst_before_ids[s])) {
-                                _absorbed_dst_intervals.push_back(dst_before_ivs[s]);
-                            }
-                        }
-
-                        using Neuralyzer::Entity::Lineage::SparseIndexOutlier;
-                        std::vector<std::pair<std::size_t, std::size_t>> copied_pairs;
-                        std::vector<SparseIndexOutlier> copied_outliers;
-                        std::vector<std::pair<std::size_t, std::size_t>> retained_pairs;
-                        std::vector<SparseIndexOutlier> absorbed_outliers;
-                        std::vector<bool> staged_claimed(staged.size(), false);
-
-                        for (std::size_t d = 0U; d < dst_ptr->size(); ++d) {
-                            EntityId const eid = dst_ptr->getStoredEntityId(d);
-                            TimeFrameInterval const after_iv = dst_ptr->getStoredInterval(d);
-                            auto const it_r = dst_before_pos.find(eid);
-                            if (it_r != dst_before_pos.end() &&
-                                dst_before_ivs[it_r->second] == after_iv) {
-                                retained_pairs.emplace_back(d, it_r->second);
-                                continue;
-                            }
-
-                            _minted_dst_ids.insert(eid);
-                            if (it_r != dst_before_pos.end()) {
-                                _absorbed_dst_intervals.push_back(dst_before_ivs[it_r->second]);
-                            }
-
-                            if (dst_ptr->layout() == IntervalLayout::Overlapping) {
-                                for (std::size_t k = 0U; k < staged.size(); ++k) {
-                                    if (!staged_claimed[k] && staged[k].dst_iv == after_iv) {
-                                        staged_claimed[k] = true;
-                                        copied_pairs.emplace_back(d, staged[k].src_flat_idx);
-                                        break;
-                                    }
-                                }
-                            } else {
-                                std::vector<std::size_t> matching_src;
-                                for (auto const & item: staged) {
-                                    if (item.dst_iv.start <= after_iv.end &&
-                                        after_iv.start <= item.dst_iv.end) {
-                                        matching_src.push_back(item.src_flat_idx);
-                                    }
-                                }
-                                bool any_absorbed_here = false;
-                                if (it_r != dst_before_pos.end()) {
-                                    any_absorbed_here = true;
-                                    absorbed_outliers.push_back(SparseIndexOutlier{
-                                            .dst_idx = d,
-                                            .src_idx = it_r->second});
-                                }
-                                for (std::size_t s = 0U; s < dst_before_ids.size(); ++s) {
-                                    if (!dst_after_set.contains(dst_before_ids[s]) &&
-                                        dst_before_ivs[s].start <= after_iv.end &&
-                                        after_iv.start <= dst_before_ivs[s].end) {
-                                        any_absorbed_here = true;
-                                        absorbed_outliers.push_back(SparseIndexOutlier{
-                                                .dst_idx = d,
-                                                .src_idx = s});
-                                    }
-                                }
-                                if (matching_src.size() == 1U && !any_absorbed_here) {
-                                    copied_pairs.emplace_back(d, matching_src.front());
-                                } else {
-                                    for (std::size_t const s_idx: matching_src) {
-                                        copied_outliers.push_back(SparseIndexOutlier{
-                                                .dst_idx = d,
-                                                .src_idx = s_idx});
-                                    }
-                                }
-                            }
-                        }
-
-                        static_cast<void>(detail::commitCopyElementsOpNode(
+                    if (auto receipt = src_ptr->copyByEntityIdsWithReceipt(
+                                *dst_ptr,
+                                requested_ids,
+                                NotifyObservers::Yes,
+                                src_tf.get(),
+                                dst_tf.get(),
+                                &_minted_dst_ids,
+                                &_absorbed_dst_intervals)) {
+                        static_cast<void>(detail::commitCopyReceiptOpNode(
                                 *ctx.data_manager,
                                 src_before_vid,
                                 dst_before_vid,
                                 src_clock_id,
                                 dst_clock_id,
-                                copied_pairs,
-                                copied_outliers,
-                                retained_pairs,
-                                absorbed_outliers,
-                                "CopyByEntityIds",
-                                toJson()));
+                                std::move(receipt),
+                                Neuralyzer::Entity::Lineage::StepRecipe{
+                                        .operation_name = "CopyByEntityIds",
+                                        .params_json = toJson()}));
                     }
 
                     _executed = true;

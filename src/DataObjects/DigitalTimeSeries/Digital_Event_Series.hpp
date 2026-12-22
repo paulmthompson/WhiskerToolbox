@@ -51,20 +51,20 @@
  *   instances remain unbound (`containerId() == EntityId{0}`), incurring zero `EntityRegistry`
  *   locks. When bound to an `EntityRegistry`, mutators automatically mint, rebind, or tombstone
  *   per-event `EntityId`s and advance `version()` on real storage changes.
- * - **Single-pass deletion & transfer receipts:** `deleteByEntityIdsWithReceipt()` compacts
- *   surviving events in a single $O(N)$ pass and returns a
- *   `Neuralyzer::Entity::Lineage::RemovalReceipt`, while `moveByEntityIdsWithReceipt()` and
- *   `moveByEntityIdsAtTimesWithReceipt()` return a zero-snapshot
- *   `Neuralyzer::Entity::Lineage::TransferReceipt` (`0` heap allocations on no-op), allowing
- *   provenance-recording callers to construct `MappingDescriptor` edges without snapshotting
- *   before/after container state.
+ * - **Single-pass deletion, transfer, & copy receipts:** `deleteByEntityIdsWithReceipt()`,
+ *   `moveByEntityIdsWithReceipt()`, `moveByEntityIdsAtTimesWithReceipt()`,
+ *   `copyByEntityIdsWithReceipt()`, and `addEventsWithReceipt()` return `RemovalReceipt`,
+ *   `TransferReceipt`, `CopyReceipt`, and `PiecewiseRunMap` descriptors computed directly during
+ *   the sorted storage pass (`0` heap allocations on no-op, `0` `materialize()` copies on View or
+ *   Lazy sources), allowing provenance-recording callers to construct `MappingDescriptor` edges
+ *   without snapshotting before/after container state.
  * 
  * @see DigitalEventStorage.hpp for storage implementation details
  * @see ClockTicksWithId for the element type returned by view()
  * @see TimeFrame for time base management
  * @see ContainerIdentity for intrinsic container identity and version tracking
  * @see EntityRegistry for session entity liveness and provenance storage
- * @see EntityMutationReceipts for the container mutation receipt contract (`RemovalReceipt`, `TransferReceipt`)
+ * @see EntityMutationReceipts for the container mutation receipt contract (`RemovalReceipt`, `TransferReceipt`, `CopyReceipt`)
  * @note Owns sorted event storage (absolute `TimeFrameIndex` or trial-relative `ClockTicks`),
  *       Copy-on-Write views, per-event `EntityId` slots, and structural removal receipts; semantic
  *       operation recipes, session provenance graphs, and cross-container orchestration reside in
@@ -382,6 +382,37 @@ public:
     std::size_t copyByEntityIds(DigitalEventSeries & target,
                                 std::unordered_set<EntityId> const & entity_ids,
                                 NotifyObservers notify);
+
+    /**
+     * @brief Copy events matching @p entity_ids (directly from Owning, View, or Lazy storage
+     *        without materializing temporary containers) into @p target and return a zero-snapshot
+     *        @ref Neuralyzer::Entity::Lineage::CopyReceipt (`0` heap allocations on no-op).
+     *
+     * Colliding destination timestamps are skipped cleanly; when @p src_time_frame and
+     * @p dst_time_frame are both non-null and differ, converts timestamps before insertion.
+     *
+     * @param out_minted_dst_ids Optional set cleared and populated with fresh non-zero `EntityId`s minted in @p target.
+     * @throws std::runtime_error if source is relative-time or @p target is View, Lazy, or relative-time
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::CopyReceipt copyByEntityIdsWithReceipt(
+            DigitalEventSeries & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify = NotifyObservers::Yes,
+            TimeFrame const * src_time_frame = nullptr,
+            TimeFrame const * dst_time_frame = nullptr,
+            std::unordered_set<EntityId> * out_minted_dst_ids = nullptr) const;
+
+    /**
+     * @brief Batch-insert event timestamps (skipping duplicates, minting fresh `EntityId`s in one
+     *        `EntityRegistry` lock when bound) and return the retained-element `before -> after`
+     *        @ref Neuralyzer::Entity::Lineage::PiecewiseRunMap (`std::nullopt` when no new events were added).
+     *
+     * @throws std::runtime_error if storage is View, Lazy, or Relative
+     */
+    [[nodiscard]] std::optional<Neuralyzer::Entity::Lineage::PiecewiseRunMap>
+    addEventsWithReceipt(
+            std::span<TimeFrameIndex const> event_times,
+            NotifyObservers notify = NotifyObservers::Yes);
 
     /**
      * @brief Delete events with specific EntityIds from this series
@@ -785,6 +816,14 @@ private:
             NotifyObservers notify,
             bool build_receipt,
             std::unordered_set<EntityId> * out_moved_ids);
+    std::pair<std::size_t, Neuralyzer::Entity::Lineage::CopyReceipt> _copyByEntityIdsImpl(
+            DigitalEventSeries & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify,
+            TimeFrame const * src_time_frame,
+            TimeFrame const * dst_time_frame,
+            bool build_receipt,
+            std::unordered_set<EntityId> * out_minted_dst_ids) const;
 
     // Intrinsic container identity & 1-based mutation counter
     ContainerIdentity _identity{};

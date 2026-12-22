@@ -21,6 +21,7 @@ using Neuralyzer::Entity::Lineage::AffineBijection1To1;
 using Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1;
 using Neuralyzer::Entity::Lineage::BitmaskSurvivorBuilder;
 using Neuralyzer::Entity::Lineage::ContiguousIndexRun;
+using Neuralyzer::Entity::Lineage::CopyReceipt;
 using Neuralyzer::Entity::Lineage::MappingDescriptor;
 using Neuralyzer::Entity::Lineage::PiecewiseRunMap;
 using Neuralyzer::Entity::Lineage::RemovalReceipt;
@@ -556,4 +557,43 @@ TEST_CASE("IndexMappings - PiecewiseRunMap::fromIndexPairs and TransferReceipt::
     check_dst_retained(4U, {2U});
     check_dst_from_src(5U, {3U});
     check_dst_retained(6U, {3U});
+}
+
+TEST_CASE("IndexMappings - CopyReceipt::fromSortedInsertCuts and toSelfCopyRunMap",
+          "[Entity][Lineage][IndexMappings]") {
+    CopyReceipt const noop = CopyReceipt::fromSortedInsertCuts(4U, {}, {});
+    CHECK_FALSE(static_cast<bool>(noop));
+    CHECK(noop.dst_from_src.runCount() == 0U);
+    CHECK(noop.dst_retained_or_absorbed.runCount() == 0U);
+
+    // Self-copy 2 elements (src 0 and src 2) from a 3-element container [0, 1, 2]
+    // inserting at cut 1 (after 0) and cut 3 (after 2):
+    // Final 5 elements: dst 0 <- 0 (retained), dst 1 <- 0 (copy), dst 2 <- 1 (retained),
+    //                   dst 3 <- 2 (retained), dst 4 <- 2 (copy)
+    std::vector<std::size_t> const cuts{1U, 3U};
+    std::vector<std::size_t> const src_by_cut{0U, 2U};
+    CopyReceipt const cr = CopyReceipt::fromSortedInsertCuts(3U, cuts, src_by_cut);
+    REQUIRE(static_cast<bool>(cr));
+    CHECK(cr.copied_count == 2U);
+
+    PiecewiseRunMap const self_map = cr.toSelfCopyRunMap();
+    std::vector<std::size_t> scratch;
+    self_map.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    self_map.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    self_map.mapDstToSrc(2U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{1U});
+    self_map.mapDstToSrc(3U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{2U});
+    self_map.mapDstToSrc(4U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{2U});
+
+    // Forward mapSrcToDst from self-copied src 0 yields both {0, 1}
+    self_map.mapSrcToDst(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U, 1U});
+    self_map.mapSrcToDst(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{2U});
+    self_map.mapSrcToDst(2U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{3U, 4U});
 }

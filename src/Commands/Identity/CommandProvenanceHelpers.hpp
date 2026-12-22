@@ -23,17 +23,12 @@
 #include "Entity/Lineage/CouplingStencil.hpp"
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
-#include "TimeFrame/interval_data.hpp"
 
 #include <cstddef>
 #include <expected>
 #include <optional>
-#include <span>
 #include <string>
 #include <utility>
-#include <vector>
-
-class DigitalIntervalSeries;
 
 namespace commands::detail {
 
@@ -57,35 +52,21 @@ namespace commands::detail {
 [[nodiscard]] std::size_t countContainerElementsOrRows(DataTypeVariant const & var);
 
 /**
- * @brief Snapshot the flat-ordered discrete element `EntityId` sequence (`0 .. N-1`) of @p var.
+ * @brief Commit a zero-snapshot discrete element-copy `OpNode` (`CopyByEntityIds` or
+ *        `CopyByTimeRange`) directly from a container-produced @ref Neuralyzer::Entity::Lineage::CopyReceipt.
  *
- * Returns an empty vector for non-discrete containers or non-owning view/lazy storage.
+ * Emits a single `PiecewiseRunMap` edge (`CopyReceipt::toSelfCopyRunMap()`) when
+ * `src_before_vid.id == dst_before_vid.id`, or dual `slot 0` (copied/coalesced from source) and
+ * `slot 1` (retained/absorbed in destination) edges otherwise.
  */
-[[nodiscard]] std::vector<EntityId> snapshotOrderedDiscreteIds(DataTypeVariant const & var);
-
-/**
- * @brief Snapshot the flat-ordered stored `TimeFrameInterval` sequence (`0 .. N-1`) of @p series.
- */
-[[nodiscard]] std::vector<TimeFrameInterval> snapshotStoredIntervals(
-        DigitalIntervalSeries const & series);
-
-/**
- * @brief Commit a discrete element-copy `OpNode` (`CopyByEntityIds` or `CopyByTimeRange`)
- *        recording `PiecewiseRunMap` edges from @p src_before_vid (`slot 0`) and, when
- *        `src_before_vid.id != dst_before_vid.id`, retained/absorbed edges from @p dst_before_vid (`slot 1`).
- */
-Neuralyzer::Entity::Lineage::OpNodeId commitCopyElementsOpNode(
+Neuralyzer::Entity::Lineage::OpNodeId commitCopyReceiptOpNode(
         DataManager & dm,
         VersionedEntityId src_before_vid,
         VersionedEntityId dst_before_vid,
         EntityId src_clock_id,
         EntityId dst_clock_id,
-        std::span<std::pair<std::size_t, std::size_t> const> copied_from_src_pairs,
-        std::span<Neuralyzer::Entity::Lineage::SparseIndexOutlier const> copied_src_outliers,
-        std::span<std::pair<std::size_t, std::size_t> const> retained_dst_pairs,
-        std::span<Neuralyzer::Entity::Lineage::SparseIndexOutlier const> absorbed_dst_outliers,
-        std::string const & operation_name,
-        std::string const & params_json);
+        Neuralyzer::Entity::Lineage::CopyReceipt receipt,
+        Neuralyzer::Entity::Lineage::StepRecipe recipe);
 
 /**
  * @brief Commit a zero-snapshot partition-transfer `OpNode` (`MoveByEntityIds`, `MoveByTimeRange`,
@@ -172,17 +153,6 @@ CommandResult mutateContainerInPlace(
     }
     return CommandResult::ok({data_key});
 }
-
-/**
- * @brief Commit an in-place element-restoration `OpNode` (`Undo(DeleteByEntityIds)`) mapping
- *        retained elements via `PiecewiseRunMap` back to @p before_vid.
- */
-Neuralyzer::Entity::Lineage::OpNodeId commitElementRestorationOpNode(
-        DataManager & dm,
-        VersionedEntityId before_vid,
-        std::span<EntityId const> before_ids,
-        std::string const & operation_name,
-        std::string const & params_json);
 
 }// namespace commands::detail
 

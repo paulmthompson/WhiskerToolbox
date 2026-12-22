@@ -605,21 +605,258 @@ std::size_t DigitalIntervalSeries::copyByEntityIds(
         DigitalIntervalSeries & target,
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify) {
-    std::size_t count = 0;
+    return _copyByEntityIdsImpl(
+                   target,
+                   entity_ids,
+                   notify,
+                   nullptr,
+                   nullptr,
+                   /*build_receipt=*/false,
+                   nullptr,
+                   nullptr)
+            .first;
+}
 
-    for (size_t i = 0; i < _storage.size(); ++i) {
-        EntityId const eid = _storage.getEntityId(i);
+Neuralyzer::Entity::Lineage::CopyReceipt DigitalIntervalSeries::copyByEntityIdsWithReceipt(
+        DigitalIntervalSeries & target,
+        std::unordered_set<EntityId> const & entity_ids,
+        NotifyObservers const notify,
+        TimeFrame const * const src_time_frame,
+        TimeFrame const * const dst_time_frame,
+        std::unordered_set<EntityId> * const out_undo_delete_dst_ids,
+        std::vector<TimeFrameInterval> * const out_absorbed_dst_intervals) const {
+    return _copyByEntityIdsImpl(
+                   target,
+                   entity_ids,
+                   notify,
+                   src_time_frame,
+                   dst_time_frame,
+                   /*build_receipt=*/true,
+                   out_undo_delete_dst_ids,
+                   out_absorbed_dst_intervals)
+            .second;
+}
+
+std::pair<std::size_t, Neuralyzer::Entity::Lineage::CopyReceipt>
+DigitalIntervalSeries::_copyByEntityIdsImpl(
+        DigitalIntervalSeries & target,
+        std::unordered_set<EntityId> const & entity_ids,
+        NotifyObservers const notify,
+        TimeFrame const * const src_time_frame,
+        TimeFrame const * const dst_time_frame,
+        bool const build_receipt,
+        std::unordered_set<EntityId> * const out_undo_delete_dst_ids,
+        std::vector<TimeFrameInterval> * const out_absorbed_dst_intervals) const {
+    if (out_undo_delete_dst_ids != nullptr) {
+        out_undo_delete_dst_ids->clear();
+    }
+    if (out_absorbed_dst_intervals != nullptr) {
+        out_absorbed_dst_intervals->clear();
+    }
+
+    std::size_t const n_src = _storage.size();
+    if (entity_ids.empty() || n_src == 0U) {
+        return {0U, {}};
+    }
+
+    bool const convert_clock =
+            (src_time_frame != nullptr && dst_time_frame != nullptr &&
+             src_time_frame != dst_time_frame);
+
+    struct StagedIntervalCopy {
+        TimeFrameInterval dst_iv;
+        std::size_t src_idx;
+    };
+    std::vector<StagedIntervalCopy> staged;
+
+    // Reads _storage directly across Owning, View, and Lazy backends with zero materialize() copies
+    for (std::size_t s = 0U; s < n_src; ++s) {
+        EntityId const eid = _storage.getEntityId(s);
         if (entity_ids.contains(eid)) {
-            // Use addEvent so the target handles merging and EntityId assignment
-            target.addEvent(_storage.getInterval(i));
-            ++count;
+            TimeFrameInterval dst_iv = _storage.getInterval(s);
+            if (convert_clock) {
+                dst_iv.start = convert_time_index(dst_iv.start, src_time_frame, dst_time_frame);
+                dst_iv.end = convert_time_index(dst_iv.end, src_time_frame, dst_time_frame);
+                if (dst_iv.end < dst_iv.start) {
+                    std::swap(dst_iv.start, dst_iv.end);
+                }
+            }
+            staged.push_back(StagedIntervalCopy{.dst_iv = dst_iv, .src_idx = s});
         }
     }
 
-    if (notify == NotifyObservers::Yes && count > 0) {
+    std::size_t const matched_count = staged.size();
+    if (matched_count == 0U) {
+        return {0U, {}};
+    }
+
+    if (!build_receipt && out_undo_delete_dst_ids == nullptr &&
+        out_absorbed_dst_intervals == nullptr) {
+        bool any_changed = false;
+        for (StagedIntervalCopy const & item: staged) {
+            if (auto const * dst_owning_const = target._storage.tryGetOwning()) {
+                if (target._layout == IntervalLayout::Overlapping
+                            ? dst_owning_const->findByInterval(item.dst_iv).has_value()
+                            : dst_owning_const->containsInterval(item.dst_iv)) {
+                    continue;
+                }
+            }
+            if (target._addEventInternal(item.dst_iv).changed) {
+                any_changed = true;
+            }
+        }
+        if (any_changed) {
+            target._identity.bumpVersion();
+        }
+        target._cacheOptimizationPointers();
+        if (notify == NotifyObservers::Yes) {
+            target.notifyObservers();
+        }
+        return {matched_count,
+                Neuralyzer::Entity::Lineage::CopyReceipt{
+                        .copied_count = any_changed ? matched_count : 0U}};
+    }
+
+    using Neuralyzer::Entity::Lineage::AffineBijection1To1;
+    using Neuralyzer::Entity::Lineage::composeFlatIndexMappings;
+    using Neuralyzer::Entity::Lineage::ContiguousIndexRun;
+    using Neuralyzer::Entity::Lineage::CopyReceipt;
+    using Neuralyzer::Entity::Lineage::MappingDescriptor;
+    using Neuralyzer::Entity::Lineage::PiecewiseRunMap;
+
+    std::size_t const n_dst_before = target._storage.size();
+    MappingDescriptor dst_map =
+            AffineBijection1To1{.element_count = n_dst_before, .src_offset = 0};
+    std::vector<std::size_t> touched_curr_indices;
+    std::vector<std::pair<std::size_t, std::size_t>> active_src_links;
+    bool any_changed = false;
+    std::size_t contributing_src_count = 0U;
+
+    auto is_touched = [&touched_curr_indices](std::size_t const idx) noexcept {
+        return std::ranges::find(touched_curr_indices, idx) != touched_curr_indices.end();
+    };
+
+    for (StagedIntervalCopy const & item: staged) {
+        if (auto const * dst_owning_const = target._storage.tryGetOwning()) {
+            if (target._layout == IntervalLayout::Overlapping) {
+                if (auto const dup_idx = dst_owning_const->findByInterval(item.dst_iv);
+                    dup_idx.has_value()) {
+                    if (is_touched(*dup_idx)) {
+                        active_src_links.emplace_back(*dup_idx, item.src_idx);
+                        ++contributing_src_count;
+                    }
+                    continue;
+                }
+            } else {
+                auto const [cand_begin, cand_end] =
+                        dst_owning_const->getDisjointMergeCandidateRange(item.dst_iv);
+                bool contained_in_existing = false;
+                for (std::size_t i = cand_begin; i < cand_end; ++i) {
+                    TimeFrameInterval const existing = dst_owning_const->getInterval(i);
+                    if (is_contained(existing, item.dst_iv)) {
+                        if (is_touched(i)) {
+                            active_src_links.emplace_back(i, item.src_idx);
+                            ++contributing_src_count;
+                        }
+                        contained_in_existing = true;
+                        break;
+                    }
+                }
+                if (contained_in_existing) {
+                    continue;
+                }
+                if (out_absorbed_dst_intervals != nullptr) {
+                    for (std::size_t i = cand_begin; i < cand_end; ++i) {
+                        TimeFrameInterval const existing = dst_owning_const->getInterval(i);
+                        if ((is_overlapping(existing, item.dst_iv) ||
+                             is_contiguous(existing, item.dst_iv)) &&
+                            !is_touched(i)) {
+                            out_absorbed_dst_intervals->push_back(existing);
+                        }
+                    }
+                }
+            }
+        }
+
+        auto const splice = target._addEventInternal(item.dst_iv);
+        if (!splice.changed) {
+            continue;
+        }
+        any_changed = true;
+        ++contributing_src_count;
+
+        if (build_receipt && n_dst_before > 0U) {
+            dst_map = composeFlatIndexMappings(dst_map, splice.toMappingDescriptor());
+        }
+
+        for (std::size_t & t_idx: touched_curr_indices) {
+            if (splice.splice_pos <= t_idx && t_idx < splice.splice_pos + splice.removed_in) {
+                t_idx = splice.splice_pos;
+            } else if (t_idx >= splice.splice_pos + splice.removed_in) {
+                t_idx = t_idx + splice.inserted_out - splice.removed_in;
+            }
+        }
+        if (!is_touched(splice.splice_pos)) {
+            touched_curr_indices.push_back(splice.splice_pos);
+        }
+
+        for (auto & [curr_d, s_idx]: active_src_links) {
+            (void) s_idx;
+            if (splice.splice_pos <= curr_d && curr_d < splice.splice_pos + splice.removed_in) {
+                curr_d = splice.splice_pos;
+            } else if (curr_d >= splice.splice_pos + splice.removed_in) {
+                curr_d = curr_d + splice.inserted_out - splice.removed_in;
+            }
+        }
+        active_src_links.emplace_back(splice.splice_pos, item.src_idx);
+    }
+
+    if (!any_changed) {
+        target._assertCacheCoherent();
+        if (notify == NotifyObservers::Yes) {
+            target.notifyObservers();
+        }
+        return {matched_count, {}};
+    }
+
+    target._identity.bumpVersion();
+    target._cacheOptimizationPointers();
+
+    if (out_undo_delete_dst_ids != nullptr) {
+        for (std::size_t const curr_d: touched_curr_indices) {
+            EntityId const eid = target.getStoredEntityId(curr_d);
+            if (eid.isValid()) {
+                out_undo_delete_dst_ids->insert(eid);
+            }
+        }
+    }
+
+    if (notify == NotifyObservers::Yes) {
         target.notifyObservers();
     }
-    return count;
+
+    if (!build_receipt) {
+        return {matched_count, CopyReceipt{.copied_count = contributing_src_count}};
+    }
+
+    PiecewiseRunMap retained_or_absorbed;
+    if (n_dst_before > 0U) {
+        if (auto * pw = std::get_if<PiecewiseRunMap>(&dst_map)) {
+            retained_or_absorbed = std::move(*pw);
+        } else if (auto const * aff = std::get_if<AffineBijection1To1>(&dst_map);
+                   aff != nullptr && aff->element_count > 0U && aff->src_offset >= 0) {
+            retained_or_absorbed = PiecewiseRunMap({ContiguousIndexRun{
+                    .dst_start = 0U,
+                    .src_start = static_cast<std::size_t>(aff->src_offset),
+                    .count = aff->element_count}});
+        }
+    }
+
+    return {matched_count,
+            CopyReceipt{
+                    .copied_count = contributing_src_count,
+                    .dst_from_src = PiecewiseRunMap::fromIndexPairs(active_src_links),
+                    .dst_retained_or_absorbed = std::move(retained_or_absorbed)}};
 }
 
 std::size_t DigitalIntervalSeries::deleteByEntityIds(

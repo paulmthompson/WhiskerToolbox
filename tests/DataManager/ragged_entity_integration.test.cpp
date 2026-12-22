@@ -419,3 +419,46 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - moveByEntityIdsWithReceipt and moveByE
     tr.dst_from_src.mapDstToSrc(3U, scratch);
     CHECK(scratch == std::vector<std::size_t>{2U});
 }
+
+TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - copyByEntityIdsWithReceipt from View and self-copy",
+                   "[ragged][entity][lineage][integration]",
+                   LineData, MaskData, PointData) {
+    using Traits = RaggedTestTraits<TestType>;
+    EntityTestFixture<TestType> const fx;
+
+    Traits::add(*fx.source, TimeFrameIndex(1), Traits::sample1());
+    Traits::add(*fx.source, TimeFrameIndex(2), Traits::sample2());
+    Traits::add(*fx.target, TimeFrameIndex(2), Traits::sample3());
+
+    auto const src_ids = get_all_entity_ids(*fx.source);
+    REQUIRE(src_ids.size() == 2U);
+
+    // 1. Copy from CoW View source into target without materializing view
+    auto view_src = TestType::createView(fx.source, TimeFrameIndex(2), TimeFrameIndex(3));
+    REQUIRE(view_src->isView());
+    REQUIRE(view_src->getTotalEntryCount() == 1U);
+    std::unordered_set<EntityId> minted;
+    auto const cr = view_src->copyByEntityIdsWithReceipt(
+            *fx.target, {src_ids[1]}, NotifyObservers::No, nullptr, nullptr, &minted);
+    REQUIRE(static_cast<bool>(cr));
+    CHECK(cr.copied_count == 1U);
+    CHECK(minted.size() == 1U);
+
+    std::vector<std::size_t> scratch;
+    cr.dst_retained_or_absorbed.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    cr.dst_from_src.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+
+    // 2. Self-copy on fx.source duplicates src 0 at t=1 (inserted at cut 1 before t=2)
+    auto const self_cr = fx.source->copyByEntityIdsWithReceipt(
+            *fx.source, {src_ids[0]}, NotifyObservers::No);
+    REQUIRE(static_cast<bool>(self_cr));
+    auto const self_map = self_cr.toSelfCopyRunMap();
+    self_map.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    self_map.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    self_map.mapDstToSrc(2U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{1U});
+}

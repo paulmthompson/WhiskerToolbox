@@ -561,3 +561,51 @@ TEST_CASE("DigitalIntervalSeries - deleteByEntityIdsWithReceipt produces exact s
     CHECK_FALSE(registry->isAlive(id0));
     CHECK_FALSE(registry->isAlive(id2));
 }
+
+TEST_CASE("DigitalIntervalSeries - copyByEntityIdsWithReceipt reads View sources and tracks Disjoint coalescing",
+          "[DataManager][interval][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+
+    auto backing = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)},
+            TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(7)},
+            TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(18)}});
+    static_cast<void>(backing->bindAndRebuildEntityIds("backing_iv", registry, clock_id));
+    auto view_src = DigitalIntervalSeries::createView(backing, TimeFrameIndex(0), TimeFrameIndex(10));
+    REQUIRE(view_src->isView());
+    REQUIRE(view_src->size() == 2U);// [1, 3] (idx 0) and [5, 7] (idx 1)
+
+    DigitalIntervalSeries dst(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex(2), TimeFrameIndex(6)},
+            TimeFrameInterval{TimeFrameIndex(20), TimeFrameIndex(22)}});
+    static_cast<void>(dst.bindAndRebuildEntityIds("dst_iv", registry, clock_id));
+
+    std::unordered_set<EntityId> undo_ids;
+    std::vector<TimeFrameInterval> absorbed_ivs;
+    auto const cr = view_src->copyByEntityIdsWithReceipt(
+            dst,
+            {view_src->getStoredEntityId(0U), view_src->getStoredEntityId(1U)},
+            NotifyObservers::No,
+            nullptr,
+            nullptr,
+            &undo_ids,
+            &absorbed_ivs);
+    REQUIRE(static_cast<bool>(cr));
+    CHECK(cr.copied_count == 2U);
+    CHECK(undo_ids == std::unordered_set<EntityId>{dst.getStoredEntityId(0U)});
+    CHECK(absorbed_ivs ==
+          std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(2), TimeFrameIndex(6)}});
+
+    // Merged dst[0] = [1, 7] traces to BOTH view_src[0] and view_src[1] AND absorbed dst_before[0],
+    // while untouched dst[1] = [20, 22] traces only to dst_before[1]
+    std::vector<std::size_t> scratch;
+    cr.dst_from_src.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U, 1U});
+    cr.dst_retained_or_absorbed.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    cr.dst_from_src.mapDstToSrc(1U, scratch);
+    CHECK(scratch.empty());
+    cr.dst_retained_or_absorbed.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{1U});
+}

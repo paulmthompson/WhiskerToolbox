@@ -53,14 +53,15 @@
  *   tombstone per-interval `EntityId`s (for `IntervalLayout::Disjoint` merges, the earliest-start
  *   interval's `EntityId` is retained while absorbed intervals are tombstoned) and advance
  *   `version()` on real storage changes.
- * - **Zero-allocation splice & single-pass removal receipts:** Single-interval mutators
- *   (`addEvent`, `setEventAtTime`, `removeInterval`) return a stack-allocated
- *   `Neuralyzer::Entity::Lineage::SortedSpliceReceipt`, and batch deletion
- *   (`deleteByEntityIdsWithReceipt`) returns a `Neuralyzer::Entity::Lineage::RemovalReceipt`,
- *   both computed directly during the sorted storage pass. Callers recording provenance in
- *   `EntityRegistry` convert the receipt via `.toMappingDescriptor()` without snapshotting
- *   before/after container state, while unbound or local callers discard stack receipts (or
- *   no-op batch receipts) at zero heap cost.
+ * - **Zero-allocation splice, single-pass removal, & coalescing copy receipts:** Single-interval
+ *   mutators (`addEvent`, `setEventAtTime`, `removeInterval`) return a stack-allocated
+ *   `Neuralyzer::Entity::Lineage::SortedSpliceReceipt`, batch deletion
+ *   (`deleteByEntityIdsWithReceipt`) returns a `Neuralyzer::Entity::Lineage::RemovalReceipt`, and
+ *   subset copying (`copyByEntityIdsWithReceipt`) returns a
+ *   `Neuralyzer::Entity::Lineage::CopyReceipt` encapsulating `IntervalLayout::Disjoint`
+ *   `inherited_id` expansion and absorbed-interval tracking (`0` `materialize()` copies on View or
+ *   Lazy sources). Callers recording provenance in `EntityRegistry` convert these receipts without
+ *   snapshotting before/after container state.
  * 
  * @see DigitalIntervalStorage.hpp for storage implementation details
  * @see ClockTicksIntervalWithId for the element type returned by view()
@@ -68,7 +69,7 @@
  * @see TimeFrame for time base management
  * @see ContainerIdentity for intrinsic container identity and version tracking
  * @see EntityRegistry for session entity liveness and provenance storage
- * @see EntityMutationReceipts for the container mutation receipt contract (`SortedSpliceReceipt`, `RemovalReceipt`)
+ * @see EntityMutationReceipts for the container mutation receipt contract (`SortedSpliceReceipt`, `RemovalReceipt`, `CopyReceipt`)
  * @note Owns sorted interval storage, Copy-on-Write views, per-interval `EntityId` slots, and
  *       structural splice receipts; semantic operation recipes, session provenance graphs, and
  *       cross-container orchestration reside in `EntityRegistry` and upper-tier callers.
@@ -416,6 +417,28 @@ public:
     std::size_t copyByEntityIds(DigitalIntervalSeries & target,
                                 std::unordered_set<EntityId> const & entity_ids,
                                 NotifyObservers notify);
+
+    /**
+     * @brief Copy intervals matching @p entity_ids (directly from Owning, View, or Lazy storage
+     *        without materializing temporary containers) into @p target and return a zero-snapshot
+     *        @ref Neuralyzer::Entity::Lineage::CopyReceipt (`0` heap allocations on no-op).
+     *
+     * Encapsulates `IntervalLayout::Disjoint` `inherited_id` expansion and multi-interval
+     * coalescing without snapshotting the entire destination container.
+     *
+     * @param src_time_frame Optional source clock for cross-clock interval bound conversion
+     * @param dst_time_frame Optional destination clock for cross-clock interval bound conversion
+     * @param out_undo_delete_dst_ids Optional set cleared and populated with minted or expanded `EntityId`s in @p target
+     * @param out_absorbed_dst_intervals Optional vector cleared and populated with pre-copy @p target intervals absorbed/expanded by `Disjoint` merges
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::CopyReceipt copyByEntityIdsWithReceipt(
+            DigitalIntervalSeries & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify = NotifyObservers::Yes,
+            TimeFrame const * src_time_frame = nullptr,
+            TimeFrame const * dst_time_frame = nullptr,
+            std::unordered_set<EntityId> * out_undo_delete_dst_ids = nullptr,
+            std::vector<TimeFrameInterval> * out_absorbed_dst_intervals = nullptr) const;
 
     /**
      * @brief Delete intervals matching specific EntityIds from this series
@@ -817,6 +840,15 @@ private:
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify,
             bool build_receipt);
+    std::pair<std::size_t, Neuralyzer::Entity::Lineage::CopyReceipt> _copyByEntityIdsImpl(
+            DigitalIntervalSeries & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify,
+            TimeFrame const * src_time_frame,
+            TimeFrame const * dst_time_frame,
+            bool build_receipt,
+            std::unordered_set<EntityId> * out_undo_delete_dst_ids,
+            std::vector<TimeFrameInterval> * out_absorbed_dst_intervals) const;
 
     /**
      * @brief Lazy range of clock-tick intervals for CONTAINED or OVERLAPPING queries.

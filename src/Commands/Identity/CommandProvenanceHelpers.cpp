@@ -16,9 +16,8 @@
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 
-#include <algorithm>
-#include <unordered_map>
-#include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace commands::detail {
 
@@ -65,74 +64,17 @@ std::size_t countContainerElementsOrRows(DataTypeVariant const & var) {
             var);
 }
 
-std::vector<EntityId> snapshotOrderedDiscreteIds(DataTypeVariant const & var) {
-    return std::visit(
-            [](auto const & ptr) -> std::vector<EntityId> {
-                std::vector<EntityId> ids;
-                if (!ptr) {
-                    return ids;
-                }
-                using DataT = std::decay_t<decltype(*ptr)>;
-                if constexpr (std::is_same_v<DataT, PointData> ||
-                              std::is_same_v<DataT, LineData> ||
-                              std::is_same_v<DataT, MaskData>) {
-                    if (!ptr->isStorageContiguous() || ptr->isLazy()) {
-                        return ids;
-                    }
-                    auto const & cache = ptr->getStorageCache();
-                    ids.reserve(cache.cache_size);
-                    for (std::size_t i = 0U; i < cache.cache_size; ++i) {
-                        ids.push_back(cache.getEntityId(i));
-                    }
-                } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
-                    if (ptr->isView() || ptr->isLazy() || ptr->storesRelativeTimes()) {
-                        return ids;
-                    }
-                    ids.reserve(ptr->size());
-                    for (std::size_t i = 0U; i < ptr->size(); ++i) {
-                        ids.push_back(ptr->getStoredEntityId(i));
-                    }
-                } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
-                    if (ptr->isView() || ptr->isLazy()) {
-                        return ids;
-                    }
-                    ids.reserve(ptr->size());
-                    for (std::size_t i = 0U; i < ptr->size(); ++i) {
-                        ids.push_back(ptr->getStoredEntityId(i));
-                    }
-                }
-                return ids;
-            },
-            var);
-}
-
-std::vector<TimeFrameInterval> snapshotStoredIntervals(DigitalIntervalSeries const & series) {
-    std::vector<TimeFrameInterval> ivs;
-    if (series.isView() || series.isLazy()) {
-        return ivs;
-    }
-    ivs.reserve(series.size());
-    for (std::size_t i = 0U; i < series.size(); ++i) {
-        ivs.push_back(series.getStoredInterval(i));
-    }
-    return ivs;
-}
-
-Neuralyzer::Entity::Lineage::OpNodeId commitCopyElementsOpNode(
+Neuralyzer::Entity::Lineage::OpNodeId commitCopyReceiptOpNode(
         DataManager & dm,
         VersionedEntityId src_before_vid,
         VersionedEntityId dst_before_vid,
         EntityId src_clock_id,
         EntityId dst_clock_id,
-        std::span<std::pair<std::size_t, std::size_t> const> copied_from_src_pairs,
-        std::span<Neuralyzer::Entity::Lineage::SparseIndexOutlier const> copied_src_outliers,
-        std::span<std::pair<std::size_t, std::size_t> const> retained_dst_pairs,
-        std::span<Neuralyzer::Entity::Lineage::SparseIndexOutlier const> absorbed_dst_outliers,
-        std::string const & operation_name,
-        std::string const & params_json) {
+        Neuralyzer::Entity::Lineage::CopyReceipt receipt,
+        Neuralyzer::Entity::Lineage::StepRecipe recipe) {
     using namespace Neuralyzer::Entity::Lineage;
     EntityRegistry * reg = dm.getEntityRegistry();
-    if (reg == nullptr || !src_before_vid.isValid() || !dst_before_vid.isValid()) {
+    if (!receipt || reg == nullptr || !src_before_vid.isValid() || !dst_before_vid.isValid()) {
         return 0U;
     }
     VersionedEntityId const dst_after_vid = snapshotContainerVersion(dm, dst_before_vid.id);
@@ -140,32 +82,7 @@ Neuralyzer::Entity::Lineage::OpNodeId commitCopyElementsOpNode(
         return 0U;
     }
 
-    auto make_map = [](std::span<std::pair<std::size_t, std::size_t> const> pairs,
-                       std::span<SparseIndexOutlier const> extra_outliers) -> PiecewiseRunMap {
-        PiecewiseRunMap const base = PiecewiseRunMap::fromIndexPairs(pairs);
-        std::vector<ContiguousIndexRun> runs(base.runs().begin(), base.runs().end());
-        std::vector<SparseIndexOutlier> outliers(
-                base.outliers().begin(), base.outliers().end());
-        outliers.insert(outliers.end(), extra_outliers.begin(), extra_outliers.end());
-        return PiecewiseRunMap(std::move(runs), std::move(outliers));
-    };
-
     if (src_before_vid.id == dst_before_vid.id) {
-        std::vector<std::pair<std::size_t, std::size_t>> combined;
-        combined.reserve(copied_from_src_pairs.size() + retained_dst_pairs.size());
-        combined.insert(
-                combined.end(), copied_from_src_pairs.begin(), copied_from_src_pairs.end());
-        combined.insert(combined.end(), retained_dst_pairs.begin(), retained_dst_pairs.end());
-
-        std::vector<SparseIndexOutlier> combined_outliers;
-        combined_outliers.reserve(copied_src_outliers.size() + absorbed_dst_outliers.size());
-        combined_outliers.insert(
-                combined_outliers.end(), copied_src_outliers.begin(), copied_src_outliers.end());
-        combined_outliers.insert(
-                combined_outliers.end(),
-                absorbed_dst_outliers.begin(),
-                absorbed_dst_outliers.end());
-
         return reg->commitOpNode(OpNode{
                 .inputs = {OpInputEdge{
                         .source = src_before_vid,
@@ -173,12 +90,10 @@ Neuralyzer::Entity::Lineage::OpNodeId commitCopyElementsOpNode(
                         .input_slot_idx = 0U}},
                 .outputs = {OpOutputEdge{
                         .target = dst_after_vid,
-                        .mapping = make_map(combined, combined_outliers),
+                        .mapping = receipt.toSelfCopyRunMap(),
                         .stencil = PointwiseCoupling{},
                         .mapping_input_slot = 0U}},
-                .steps = {StepRecipe{
-                        .operation_name = operation_name,
-                        .params_json = params_json}}});
+                .steps = {std::move(recipe)}});
     }
 
     std::vector<OpInputEdge> inputs{
@@ -211,13 +126,14 @@ Neuralyzer::Entity::Lineage::OpNodeId commitCopyElementsOpNode(
     std::vector<OpOutputEdge> outputs;
     outputs.push_back(OpOutputEdge{
             .target = dst_after_vid,
-            .mapping = make_map(copied_from_src_pairs, copied_src_outliers),
+            .mapping = std::move(receipt.dst_from_src),
             .stencil = PointwiseCoupling{},
             .mapping_input_slot = 0U});
-    if (!retained_dst_pairs.empty() || !absorbed_dst_outliers.empty()) {
+    if (receipt.dst_retained_or_absorbed.runCount() > 0U ||
+        receipt.dst_retained_or_absorbed.outlierCount() > 0U) {
         outputs.push_back(OpOutputEdge{
                 .target = dst_after_vid,
-                .mapping = make_map(retained_dst_pairs, absorbed_dst_outliers),
+                .mapping = std::move(receipt.dst_retained_or_absorbed),
                 .stencil = PointwiseCoupling{},
                 .mapping_input_slot = 1U});
     }
@@ -225,9 +141,7 @@ Neuralyzer::Entity::Lineage::OpNodeId commitCopyElementsOpNode(
     return reg->commitOpNode(OpNode{
             .inputs = std::move(inputs),
             .outputs = std::move(outputs),
-            .steps = {StepRecipe{
-                    .operation_name = operation_name,
-                    .params_json = params_json}}});
+            .steps = {std::move(recipe)}});
 }
 
 Neuralyzer::Entity::Lineage::OpNodeId commitTransferReceiptOpNode(
@@ -342,57 +256,6 @@ Neuralyzer::Entity::Lineage::OpNodeId commitSingleContainerInPlaceOpNode(
                     .stencil = stencil,
                     .mapping_input_slot = 0U}},
             .steps = {std::move(recipe)}});
-}
-
-Neuralyzer::Entity::Lineage::OpNodeId commitElementRestorationOpNode(
-        DataManager & dm,
-        VersionedEntityId before_vid,
-        std::span<EntityId const> before_ids,
-        std::string const & operation_name,
-        std::string const & params_json) {
-    using namespace Neuralyzer::Entity::Lineage;
-    EntityRegistry * reg = dm.getEntityRegistry();
-    if (reg == nullptr || !before_vid.isValid()) {
-        return 0U;
-    }
-    VersionedEntityId const after_vid = snapshotContainerVersion(dm, before_vid.id);
-    if (!after_vid.isValid() || after_vid.version <= before_vid.version) {
-        return 0U;
-    }
-    auto const after_var = dm.getDataVariant(before_vid.id);
-    if (!after_var.has_value()) {
-        return 0U;
-    }
-    std::vector<EntityId> const after_ids = snapshotOrderedDiscreteIds(*after_var);
-
-    std::unordered_map<EntityId, std::size_t> before_pos;
-    before_pos.reserve(before_ids.size());
-    for (std::size_t s = 0U; s < before_ids.size(); ++s) {
-        if (before_ids[s].isValid()) {
-            before_pos.emplace(before_ids[s], s);
-        }
-    }
-
-    std::vector<std::pair<std::size_t, std::size_t>> retained_pairs;
-    for (std::size_t d = 0U; d < after_ids.size(); ++d) {
-        if (auto const it = before_pos.find(after_ids[d]); it != before_pos.end()) {
-            retained_pairs.emplace_back(d, it->second);
-        }
-    }
-
-    return reg->commitOpNode(OpNode{
-            .inputs = {OpInputEdge{
-                    .source = before_vid,
-                    .kind = OpInputKind::DataContainer,
-                    .input_slot_idx = 0U}},
-            .outputs = {OpOutputEdge{
-                    .target = after_vid,
-                    .mapping = PiecewiseRunMap::fromIndexPairs(retained_pairs),
-                    .stencil = PointwiseCoupling{},
-                    .mapping_input_slot = 0U}},
-            .steps = {StepRecipe{
-                    .operation_name = operation_name,
-                    .params_json = params_json}}});
 }
 
 }// namespace commands::detail

@@ -1007,4 +1007,83 @@ TransferReceipt TransferReceipt::fromSortedInsertCuts(
             .dst_retained = PiecewiseRunMap(std::move(retained_runs))};
 }
 
+PiecewiseRunMap CopyReceipt::toSelfCopyRunMap() const {
+    std::vector<ContiguousIndexRun> runs;
+    runs.reserve(dst_from_src.runCount() + dst_retained_or_absorbed.runCount());
+    auto const r0 = dst_from_src.runs();
+    auto const r1 = dst_retained_or_absorbed.runs();
+    runs.insert(runs.end(), r0.begin(), r0.end());
+    runs.insert(runs.end(), r1.begin(), r1.end());
+
+    std::vector<SparseIndexOutlier> outliers;
+    outliers.reserve(dst_from_src.outlierCount() + dst_retained_or_absorbed.outlierCount());
+    auto const o0 = dst_from_src.outliers();
+    auto const o1 = dst_retained_or_absorbed.outliers();
+    outliers.insert(outliers.end(), o0.begin(), o0.end());
+    outliers.insert(outliers.end(), o1.begin(), o1.end());
+
+    return PiecewiseRunMap(std::move(runs), std::move(outliers));
+}
+
+PiecewiseRunMap CopyReceipt::retainedRunsFromSortedInsertCuts(
+        std::size_t const dst_count_before,
+        std::span<std::size_t const> const dst_insert_cuts) {
+    std::size_t const insert_count = dst_insert_cuts.size();
+    if (dst_count_before == 0U) {
+        return {};
+    }
+    if (insert_count == 0U) {
+        return PiecewiseRunMap(
+                {ContiguousIndexRun{.dst_start = 0U, .src_start = 0U, .count = dst_count_before}});
+    }
+
+    std::vector<ContiguousIndexRun> retained_runs;
+    retained_runs.reserve(insert_count + 1U);
+    std::size_t prev_cut = 0U;
+    for (std::size_t m = 0U; m < insert_count; ++m) {
+        std::size_t const cut = dst_insert_cuts[m];
+        assert(cut >= prev_cut &&
+               "CopyReceipt::retainedRunsFromSortedInsertCuts: cuts must be non-decreasing");
+        assert(cut <= dst_count_before &&
+               "CopyReceipt::retainedRunsFromSortedInsertCuts: cut out of bounds");
+        if (cut > prev_cut) {
+            retained_runs.push_back(ContiguousIndexRun{
+                    .dst_start = prev_cut + m,
+                    .src_start = prev_cut,
+                    .count = cut - prev_cut});
+            prev_cut = cut;
+        }
+    }
+    if (dst_count_before > prev_cut) {
+        retained_runs.push_back(ContiguousIndexRun{
+                .dst_start = prev_cut + insert_count,
+                .src_start = prev_cut,
+                .count = dst_count_before - prev_cut});
+    }
+    return PiecewiseRunMap(std::move(retained_runs));
+}
+
+CopyReceipt CopyReceipt::fromSortedInsertCuts(
+        std::size_t const dst_count_before,
+        std::span<std::size_t const> const dst_insert_cuts,
+        std::span<std::size_t const> const src_idx_by_cut) {
+    assert(dst_insert_cuts.size() == src_idx_by_cut.size());
+    std::size_t const copied_count = dst_insert_cuts.size();
+    if (copied_count == 0U) {
+        return {};
+    }
+
+    std::vector<std::pair<std::size_t, std::size_t>> copied_pairs;
+    copied_pairs.reserve(copied_count);
+    for (std::size_t m = 0U; m < copied_count; ++m) {
+        copied_pairs.emplace_back(dst_insert_cuts[m] + m, src_idx_by_cut[m]);
+    }
+
+    return CopyReceipt{
+            .copied_count = copied_count,
+            .dst_from_src = PiecewiseRunMap::fromIndexPairs(copied_pairs),
+            .dst_retained_or_absorbed =
+                    retainedRunsFromSortedInsertCuts(dst_count_before, dst_insert_cuts)};
+}
+
 }// namespace Neuralyzer::Entity::Lineage

@@ -499,3 +499,40 @@ TEST_CASE("DigitalEventSeries - moveByEntityIdsWithReceipt tracks survivors, mov
     tr.dst_retained.mapDstToSrc(2U, scratch);
     CHECK(scratch == std::vector<std::size_t>{1U});
 }
+
+TEST_CASE("DigitalEventSeries - copyByEntityIdsWithReceipt reads View sources directly without materializing",
+          "[DataManager][events][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+
+    auto backing = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex(5), TimeFrameIndex(15), TimeFrameIndex(25), TimeFrameIndex(35)});
+    static_cast<void>(backing->bindAndRebuildEntityIds("backing_events", registry, clock_id));
+    auto view_src = DigitalEventSeries::createView(backing, TimeFrameIndex(10), TimeFrameIndex(30));
+    REQUIRE(view_src->isView());
+    REQUIRE(view_src->size() == 2U);// [15 (idx 0), 25 (idx 1)]
+
+    DigitalEventSeries dst({TimeFrameIndex(20)});
+    static_cast<void>(dst.bindAndRebuildEntityIds("dst_events", registry, clock_id));
+
+    std::unordered_set<EntityId> minted;
+    auto const cr = view_src->copyByEntityIdsWithReceipt(
+            dst,
+            {view_src->getStoredEntityId(0U), view_src->getStoredEntityId(1U)},
+            NotifyObservers::No,
+            nullptr,
+            nullptr,
+            &minted);
+    REQUIRE(static_cast<bool>(cr));
+    CHECK(cr.copied_count == 2U);
+    CHECK(minted.size() == 2U);
+    REQUIRE(dst.size() == 3U);// [15 (copied view 0), 20 (retained dst 0), 25 (copied view 1)]
+
+    std::vector<std::size_t> scratch;
+    cr.dst_from_src.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    cr.dst_retained_or_absorbed.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    cr.dst_from_src.mapDstToSrc(2U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{1U});
+}

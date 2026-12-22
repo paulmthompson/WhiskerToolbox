@@ -479,6 +479,54 @@ struct TransferReceipt {
 };
 
 /**
+ * @brief Same-type two-container (or self-copy) subset copy receipt (`src@v1 + dst@v1 -> dst@v2`).
+ *
+ * Captures the two flat-index mappings produced when copying a subset of elements from a source
+ * container (`input_slot_idx = 0`) into a destination container (`input_slot_idx = 1`) with zero
+ * heap allocations when `copied_count == 0`:
+ * - `dst_from_src`: `dst_after <-> src_before` run/outlier map for copied or coalesced elements (`slot 0`).
+ * - `dst_retained_or_absorbed`: `dst_after <-> dst_before` run/outlier map for pre-existing
+ *   destination elements retained in place or absorbed during disjoint interval merging (`slot 1`).
+ */
+struct CopyReceipt {
+    std::size_t copied_count = 0;              ///< Number of copied elements contributing to destination changes (`0` on no-op)
+    PiecewiseRunMap dst_from_src{};            ///< Copied/coalesced source mapping (`slot 0`)
+    PiecewiseRunMap dst_retained_or_absorbed{};///< Retained runs + absorbed disjoint outliers (`slot 1`)
+
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return copied_count > 0U; }
+
+    [[nodiscard]] bool operator==(CopyReceipt const &) const noexcept = default;
+
+    /**
+     * @brief Combine `dst_from_src` and `dst_retained_or_absorbed` into a single `before -> after`
+     *        @ref PiecewiseRunMap when `src` and `dst` refer to the same container (`self-copy`).
+     */
+    [[nodiscard]] PiecewiseRunMap toSelfCopyRunMap() const;
+
+    /**
+     * @brief Build only the shifted-retained destination @ref PiecewiseRunMap (`dst_before -> dst_after`)
+     *        for `K` elements inserted at non-decreasing pre-edit cut offsets (`O(K)`).
+     *
+     * @pre `dst_insert_cuts` is non-decreasing with every entry `<= dst_count_before`
+     */
+    [[nodiscard]] static PiecewiseRunMap retainedRunsFromSortedInsertCuts(
+            std::size_t dst_count_before,
+            std::span<std::size_t const> dst_insert_cuts);
+
+    /**
+     * @brief Construct a @ref CopyReceipt in $O(K \log K)$ for non-coalescing insertions (`1:1`
+     *        copied elements inserted at non-decreasing pre-edit destination cut offsets).
+     *
+     * @pre `dst_insert_cuts.size() == src_idx_by_cut.size()`
+     * @pre `dst_insert_cuts` is non-decreasing with every entry `<= dst_count_before`
+     */
+    [[nodiscard]] static CopyReceipt fromSortedInsertCuts(
+            std::size_t dst_count_before,
+            std::span<std::size_t const> dst_insert_cuts,
+            std::span<std::size_t const> src_idx_by_cut);
+};
+
+/**
  * @brief Compose two sequential flat-index mappings `first` (`V_0 -> V_1`) and `second` (`V_1 -> V_2`)
  *        into a single `V_0 -> V_2` @ref MappingDescriptor.
  *

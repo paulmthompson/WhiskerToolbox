@@ -12,16 +12,17 @@
  *   `EntityRegistry` locks; when bound to an `EntityRegistry`, mutators mint, rebind, or tombstone
  *   per-element `EntityId`s and advance `version()` on real storage changes.
  * - **Single-pass mutation receipts:** Element-removal (`clearByEntityIdsWithReceipt`,
- *   `clearAtTimeWithReceipt`) and partition-transfer (`moveByEntityIdsWithReceipt`,
- *   `moveByEntityIdsAtTimesWithReceipt`) methods return `Neuralyzer::Entity::Lineage::RemovalReceipt`
- *   and `Neuralyzer::Entity::Lineage::TransferReceipt` computed directly during the storage pass
+ *   `clearAtTimeWithReceipt`), partition-transfer (`moveByEntityIdsWithReceipt`,
+ *   `moveByEntityIdsAtTimesWithReceipt`), subset-copy (`copyByEntityIdsWithReceipt`), and batch
+ *   insertion (`addEntriesWithReceipt`) methods return `RemovalReceipt`, `TransferReceipt`,
+ *   `CopyReceipt`, and `PiecewiseRunMap` descriptors computed directly during the storage pass
  *   (`0` heap allocations on no-op), allowing provenance-recording callers to construct
  *   `MappingDescriptor` edges without snapshotting before/after container state.
  *
  * @see OwningRaggedStorage.hpp for contiguous SoA storage layout
  * @see ContainerIdentity for intrinsic container identity and version tracking
  * @see EntityRegistry for session entity liveness and provenance storage
- * @see EntityMutationReceipts for the container mutation receipt contract (`RemovalReceipt`, `TransferReceipt`)
+ * @see EntityMutationReceipts for the container mutation receipt contract (`RemovalReceipt`, `TransferReceipt`, `CopyReceipt`)
  * @note Owns ragged SoA/View/Lazy storage, `ImageSize` metadata, per-element `EntityId` slots, and
  *       structural mutation receipts; semantic operation recipes, session provenance graphs, and
  *       cross-container orchestration reside in `EntityRegistry` and upper-tier callers.
@@ -78,7 +79,7 @@ class RaggedTimeSeriesView;
  * - Image size metadata
  * - TimeFrame association
  * - Intrinsic `ContainerIdentity` (`containerId()`, `version()`) and automatic `EntityId` lifecycle
- * - Single-pass structural mutation receipts (`RemovalReceipt`, `TransferReceipt`)
+ * - Single-pass structural mutation receipts (`RemovalReceipt`, `TransferReceipt`, `CopyReceipt`)
  *
  * Derived classes (LineData, MaskData, PointData) specialize the template parameter
  * TData and provide domain-specific operations.
@@ -906,54 +907,126 @@ public:
      * @brief Copy entries with specific EntityIds to another RaggedTimeSeries
      *
      * Copies all entries that match the given EntityIds to the target.
-     * The copied entries will get new EntityIds in the target based on the target's
-     * identity context.
+     * Copied entries receive fresh EntityIds when @p target is bound to an `EntityRegistry`.
      *
      * @tparam DerivedTarget The derived class type (LineData, MaskData, or PointData)
      * @param target The target to copy entries to
      * @param entity_ids Set of EntityIds to copy
-     * @param notify If true, the target will notify its observers after the operation
+     * @param notify If Yes, the target will notify its observers after the operation
      * @return The number of entries actually copied
      */
     template<typename DerivedTarget>
     std::size_t copyByEntityIds(DerivedTarget & target,
                                 std::unordered_set<EntityId> const & entity_ids,
                                 NotifyObservers notify) {
-        RaggedTimeSeries<TData> & target_base = target;
-        if (!target_base.isStorageContiguous() || target_base.isLazy()) {
-            throw std::runtime_error("Cannot copy entries into view or lazy storage");
+        return _copyByEntityIdsImpl(
+                       target, entity_ids, notify, nullptr, nullptr, /*build_receipt=*/false, nullptr)
+                .copied_count;
+    }
+
+    /**
+     * @brief Copy entries matching @p entity_ids (from Owning, View, or Lazy storage without
+     *        materializing temporary containers) into @p target and return a zero-snapshot
+     *        @ref Neuralyzer::Entity::Lineage::CopyReceipt (`0` heap allocations on no-op).
+     *
+     * When @p src_time_frame and @p dst_time_frame are both non-null and differ, converts each
+     * copied entry's timestamp into @p dst_time_frame before insertion.
+     *
+     * @param out_minted_dst_ids Optional set cleared and populated with fresh non-zero `EntityId`s minted in @p target.
+     * @throws std::runtime_error if @p target storage is View or Lazy
+     */
+    template<typename DerivedTarget>
+    [[nodiscard]] Neuralyzer::Entity::Lineage::CopyReceipt copyByEntityIdsWithReceipt(
+            DerivedTarget & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify,
+            TimeFrame const * src_time_frame = nullptr,
+            TimeFrame const * dst_time_frame = nullptr,
+            std::unordered_set<EntityId> * out_minted_dst_ids = nullptr) const {
+        return _copyByEntityIdsImpl(
+                target,
+                entity_ids,
+                notify,
+                src_time_frame,
+                dst_time_frame,
+                /*build_receipt=*/true,
+                out_minted_dst_ids);
+    }
+
+    /**
+     * @brief Batch-insert `(TimeFrameIndex, TData)` pairs (minting fresh `EntityId`s in one
+     *        `EntityRegistry` lock when bound) and return the retained-element `before -> after`
+     *        @ref Neuralyzer::Entity::Lineage::PiecewiseRunMap (`std::nullopt` when @p entries is empty).
+     *
+     * @throws std::runtime_error if storage is View or Lazy
+     */
+    [[nodiscard]] std::optional<Neuralyzer::Entity::Lineage::PiecewiseRunMap>
+    addEntriesWithReceipt(
+            std::span<std::pair<TimeFrameIndex, TData> const> entries,
+            NotifyObservers notify) {
+        auto const * owning_const = _storage.tryGetOwning();
+        if (!owning_const || isLazy()) {
+            throw std::runtime_error("Cannot add entries to view or lazy storage");
         }
-        if (entity_ids.empty()) {
-            return 0;
+        if (entries.empty()) {
+            return std::nullopt;
         }
 
-        std::size_t count = 0;
-        if (&target_base == this) {
-            std::vector<std::pair<TimeFrameIndex, TData>> staged;
-            for (size_t i = 0; i < _storage.size(); ++i) {
-                EntityId const eid = _storage.getEntityId(i);
-                if (entity_ids.contains(eid)) {
-                    staged.emplace_back(_storage.getTime(i), _storage.getData(i));
-                }
-            }
-            for (auto & [time, payload]: staged) {
-                target.addAtTime(time, std::move(payload), NotifyObservers::No);
-                ++count;
-            }
-        } else {
-            // Iterate through storage in order to preserve ordering
-            for (size_t i = 0; i < _storage.size(); ++i) {
-                EntityId const eid = _storage.getEntityId(i);
-                if (entity_ids.contains(eid)) {
-                    target.addAtTime(_storage.getTime(i), _storage.getData(i), NotifyObservers::No);
-                    ++count;
-                }
-            }
+        std::size_t const n_before = owning_const->size();
+        struct StagedAdd {
+            TimeFrameIndex time;
+            bool is_new_time;
+            std::size_t dst_cut;
+            TData data;
+        };
+        std::vector<StagedAdd> staged;
+        staged.reserve(entries.size());
+        for (auto const & [t, payload]: entries) {
+            auto const [blk_start, blk_end] = owning_const->getTimeRange(t);
+            bool const is_new_time = (blk_start >= blk_end);
+            staged.push_back(StagedAdd{
+                    .time = t,
+                    .is_new_time = is_new_time,
+                    .dst_cut = is_new_time ? n_before : blk_end,
+                    .data = payload});
         }
-        if (notify == NotifyObservers::Yes && count > 0) {
-            target.notifyObservers();
+
+        std::ranges::stable_sort(staged, [](StagedAdd const & a, StagedAdd const & b) {
+            if (a.is_new_time != b.is_new_time) {
+                return !a.is_new_time;
+            }
+            if (a.dst_cut != b.dst_cut) {
+                return a.dst_cut < b.dst_cut;
+            }
+            return a.time < b.time;
+        });
+
+        std::vector<EntityId> minted_ids(staged.size(), EntityId{0});
+        if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
+            reg->mintElementIds(_identity.container_id, getEntityKind(), minted_ids);
         }
-        return count;
+
+        _invalidateStorageCache();
+        _storage.reserve(n_before + staged.size());
+        std::vector<std::size_t> dst_cuts;
+        dst_cuts.reserve(staged.size());
+        for (std::size_t m = 0U; m < staged.size(); ++m) {
+            _storage.append(staged[m].time, std::move(staged[m].data), minted_ids[m]);
+            dst_cuts.push_back(staged[m].dst_cut);
+        }
+        _identity.bumpVersion();
+        _updateStorageCache();
+
+        for (std::size_t m = 0U; m < staged.size(); ++m) {
+            assert(_storage.getTime(staged[m].dst_cut + m) == staged[m].time);
+            assert(_storage.getEntityId(staged[m].dst_cut + m) == minted_ids[m]);
+        }
+
+        if (notify == NotifyObservers::Yes) {
+            notifyObservers();
+        }
+        return Neuralyzer::Entity::Lineage::CopyReceipt::retainedRunsFromSortedInsertCuts(
+                n_before, dst_cuts);
     }
 
     /**
@@ -2082,6 +2155,121 @@ protected:
      */
     bool _clearAtTime(TimeFrameIndex time, NotifyObservers notify) {
         return static_cast<bool>(_clearAtTimeImpl(time, notify, /*build_receipt=*/false));
+    }
+
+    template<typename DerivedTarget>
+    Neuralyzer::Entity::Lineage::CopyReceipt _copyByEntityIdsImpl(
+            DerivedTarget & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify,
+            TimeFrame const * src_time_frame,
+            TimeFrame const * dst_time_frame,
+            bool build_receipt,
+            std::unordered_set<EntityId> * out_minted_dst_ids) const {
+        if (out_minted_dst_ids != nullptr) {
+            out_minted_dst_ids->clear();
+        }
+        RaggedTimeSeries<TData> & target_base = target;
+        auto const * dst_owning_const = target_base._storage.tryGetOwning();
+        if (!dst_owning_const || target_base.isLazy()) {
+            throw std::runtime_error("Cannot copy entries into view or lazy storage");
+        }
+        std::size_t const n_src = _storage.size();
+        std::size_t const n_dst_before = dst_owning_const->size();
+        if (entity_ids.empty() || n_src == 0U) {
+            return {};
+        }
+
+        bool const convert_clock =
+                (src_time_frame != nullptr && dst_time_frame != nullptr &&
+                 src_time_frame != dst_time_frame);
+
+        struct RaggedCopyEntry {
+            std::size_t src_idx;
+            TimeFrameIndex dst_time;
+            bool is_new_time;
+            std::size_t dst_cut;
+            TData data;
+        };
+        std::vector<RaggedCopyEntry> staged;
+        for (std::size_t i = 0U; i < n_src; ++i) {
+            EntityId const eid = _storage.getEntityId(i);
+            if (entity_ids.contains(eid)) {
+                TimeFrameIndex const raw_t = _storage.getTime(i);
+                TimeFrameIndex const dst_t =
+                        convert_clock
+                                ? convert_time_index(raw_t, src_time_frame, dst_time_frame)
+                                : raw_t;
+                auto const [blk_start, blk_end] = dst_owning_const->getTimeRange(dst_t);
+                bool const is_new_time = (blk_start >= blk_end);
+                staged.push_back(RaggedCopyEntry{
+                        .src_idx = i,
+                        .dst_time = dst_t,
+                        .is_new_time = is_new_time,
+                        .dst_cut = is_new_time ? n_dst_before : blk_end,
+                        .data = _storage.getData(i)});
+            }
+        }
+        if (staged.empty()) {
+            return {};
+        }
+
+        std::size_t const copied_count = staged.size();
+        std::ranges::stable_sort(staged, [](RaggedCopyEntry const & a, RaggedCopyEntry const & b) {
+            if (a.is_new_time != b.is_new_time) {
+                return !a.is_new_time;
+            }
+            if (a.dst_cut != b.dst_cut) {
+                return a.dst_cut < b.dst_cut;
+            }
+            return a.dst_time < b.dst_time;
+        });
+
+        std::vector<EntityId> minted_ids(copied_count, EntityId{0});
+        if (LockedEntityRegistry const dst_reg = acquireContainerRegistry(target_base._identity)) {
+            dst_reg->mintElementIds(
+                    target_base._identity.container_id, target_base.getEntityKind(), minted_ids);
+        }
+        if (out_minted_dst_ids != nullptr) {
+            for (EntityId const eid: minted_ids) {
+                if (eid.isValid()) {
+                    out_minted_dst_ids->insert(eid);
+                }
+            }
+        }
+
+        target_base._invalidateStorageCache();
+        target_base._storage.reserve(n_dst_before + copied_count);
+        for (std::size_t m = 0U; m < copied_count; ++m) {
+            target_base._storage.append(
+                    staged[m].dst_time, std::move(staged[m].data), minted_ids[m]);
+        }
+        target_base._identity.bumpVersion();
+        target_base._updateStorageCache();
+
+        for (std::size_t m = 0U; m < copied_count; ++m) {
+            assert(target_base._storage.getTime(staged[m].dst_cut + m) == staged[m].dst_time);
+            assert(target_base._storage.getEntityId(staged[m].dst_cut + m) == minted_ids[m]);
+        }
+
+        if (notify == NotifyObservers::Yes) {
+            target.notifyObservers();
+        }
+
+        if (!build_receipt) {
+            return Neuralyzer::Entity::Lineage::CopyReceipt{.copied_count = copied_count};
+        }
+
+        std::vector<std::size_t> dst_cuts;
+        std::vector<std::size_t> src_idx_by_cut;
+        dst_cuts.reserve(copied_count);
+        src_idx_by_cut.reserve(copied_count);
+        for (RaggedCopyEntry const & entry: staged) {
+            dst_cuts.push_back(entry.dst_cut);
+            src_idx_by_cut.push_back(entry.src_idx);
+        }
+        return Neuralyzer::Entity::Lineage::CopyReceipt::fromSortedInsertCuts(
+                n_dst_before, dst_cuts, src_idx_by_cut);
     }
 
     template<typename DerivedTarget>
