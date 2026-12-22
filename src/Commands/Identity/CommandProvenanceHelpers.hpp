@@ -70,13 +70,6 @@ namespace commands::detail {
         DigitalIntervalSeries const & series);
 
 /**
- * @brief Coalesce `(dst_idx, src_idx)` pairs (sorted by `(dst_idx, src_idx)`) into a compact
- *        `PiecewiseRunMap` of maximal `ContiguousIndexRun`s plus `SparseIndexOutlier`s.
- */
-[[nodiscard]] Neuralyzer::Entity::Lineage::PiecewiseRunMap buildPiecewiseRunMapFromPairs(
-        std::span<std::pair<std::size_t, std::size_t> const> dst_src_pairs);
-
-/**
  * @brief Commit a discrete element-copy `OpNode` (`CopyByEntityIds` or `CopyByTimeRange`)
  *        recording `PiecewiseRunMap` edges from @p src_before_vid (`slot 0`) and, when
  *        `src_before_vid.id != dst_before_vid.id`, retained/absorbed edges from @p dst_before_vid (`slot 1`).
@@ -95,21 +88,17 @@ Neuralyzer::Entity::Lineage::OpNodeId commitCopyElementsOpNode(
         std::string const & params_json);
 
 /**
- * @brief Commit a partition-transfer `OpNode` (`MoveByEntityIds`, `MoveByTimeRange`, or `undo()`)
- *        recording a `BitmaskSurvivor1To1` edge on the mutated source container and dual
- *        `PiecewiseRunMap` edges (`slot 0` = moved from source, `slot 1` = retained in destination)
- *        on the mutated destination container.
+ * @brief Commit a zero-snapshot partition-transfer `OpNode` (`MoveByEntityIds`, `MoveByTimeRange`,
+ *        or `undo()`) directly from a container-produced @ref Neuralyzer::Entity::Lineage::TransferReceipt.
  */
-Neuralyzer::Entity::Lineage::OpNodeId commitPartitionTransferOpNode(
+Neuralyzer::Entity::Lineage::OpNodeId commitTransferReceiptOpNode(
         DataManager & dm,
         VersionedEntityId src_before_vid,
-        std::span<EntityId const> src_before_ids,
         VersionedEntityId dst_before_vid,
-        std::span<EntityId const> dst_before_ids,
         EntityId src_clock_id,
         EntityId dst_clock_id,
-        std::string const & operation_name,
-        std::string const & params_json);
+        Neuralyzer::Entity::Lineage::TransferReceipt receipt,
+        Neuralyzer::Entity::Lineage::StepRecipe recipe);
 
 /**
  * @brief Commit a single-container in-place revision `OpNode` (`before_vid -> current_vid`)

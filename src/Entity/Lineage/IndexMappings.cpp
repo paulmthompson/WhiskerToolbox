@@ -900,4 +900,111 @@ MappingDescriptor composeFlatIndexMappings(
     return PiecewiseRunMap(std::move(composed_runs), std::move(composed_outliers));
 }
 
+PiecewiseRunMap PiecewiseRunMap::fromIndexPairs(
+        std::span<std::pair<std::size_t, std::size_t> const> const dst_src_pairs) {
+    if (dst_src_pairs.empty()) {
+        return {};
+    }
+
+    std::vector<std::pair<std::size_t, std::size_t>> sorted(
+            dst_src_pairs.begin(), dst_src_pairs.end());
+    std::ranges::sort(sorted);
+    sorted.erase(std::ranges::unique(sorted).begin(), sorted.end());
+
+    std::vector<std::pair<std::size_t, std::size_t>> single_dst_pairs;
+    std::vector<SparseIndexOutlier> outliers;
+    single_dst_pairs.reserve(sorted.size());
+
+    std::size_t i = 0U;
+    while (i < sorted.size()) {
+        std::size_t j = i + 1U;
+        while (j < sorted.size() && sorted[j].first == sorted[i].first) {
+            ++j;
+        }
+        if (j - i == 1U) {
+            single_dst_pairs.push_back(sorted[i]);
+        } else {
+            for (std::size_t k = i; k < j; ++k) {
+                outliers.push_back(SparseIndexOutlier{
+                        .dst_idx = sorted[k].first,
+                        .src_idx = sorted[k].second});
+            }
+        }
+        i = j;
+    }
+
+    std::vector<ContiguousIndexRun> runs;
+    std::size_t cursor = 0U;
+    while (cursor < single_dst_pairs.size()) {
+        std::size_t const run_dst = single_dst_pairs[cursor].first;
+        std::size_t const run_src = single_dst_pairs[cursor].second;
+        std::size_t count = 1U;
+        while (cursor + count < single_dst_pairs.size() &&
+               single_dst_pairs[cursor + count].first == run_dst + count &&
+               single_dst_pairs[cursor + count].second == run_src + count) {
+            ++count;
+        }
+        runs.push_back(ContiguousIndexRun{
+                .dst_start = run_dst,
+                .src_start = run_src,
+                .count = count});
+        cursor += count;
+    }
+
+    return PiecewiseRunMap(std::move(runs), std::move(outliers));
+}
+
+TransferReceipt TransferReceipt::fromSortedInsertCuts(
+        std::size_t const src_count_before,
+        std::span<std::size_t const> const erased_src_indices,
+        std::size_t const dst_count_before,
+        std::span<std::size_t const> const dst_insert_cuts,
+        std::span<std::size_t const> const src_idx_by_cut) {
+    assert(erased_src_indices.size() == dst_insert_cuts.size());
+    assert(dst_insert_cuts.size() == src_idx_by_cut.size());
+
+    std::size_t const moved_count = dst_insert_cuts.size();
+    if (moved_count == 0U) {
+        return {};
+    }
+
+    std::vector<std::pair<std::size_t, std::size_t>> moved_pairs;
+    moved_pairs.reserve(moved_count);
+
+    std::vector<ContiguousIndexRun> retained_runs;
+    retained_runs.reserve(moved_count + 1U);
+
+    std::size_t prev_cut = 0U;
+    for (std::size_t m = 0U; m < moved_count; ++m) {
+        std::size_t const cut = dst_insert_cuts[m];
+        assert(cut >= prev_cut && "TransferReceipt::fromSortedInsertCuts: cuts must be non-decreasing");
+        assert(cut <= dst_count_before && "TransferReceipt::fromSortedInsertCuts: cut out of bounds");
+        assert(src_idx_by_cut[m] < src_count_before &&
+               "TransferReceipt::fromSortedInsertCuts: src_idx out of bounds");
+
+        if (cut > prev_cut) {
+            retained_runs.push_back(ContiguousIndexRun{
+                    .dst_start = prev_cut + m,
+                    .src_start = prev_cut,
+                    .count = cut - prev_cut});
+            prev_cut = cut;
+        }
+        moved_pairs.emplace_back(cut + m, src_idx_by_cut[m]);
+    }
+
+    if (dst_count_before > prev_cut) {
+        retained_runs.push_back(ContiguousIndexRun{
+                .dst_start = prev_cut + moved_count,
+                .src_start = prev_cut,
+                .count = dst_count_before - prev_cut});
+    }
+
+    return TransferReceipt{
+            .moved_count = moved_count,
+            .src_survivors = BitmaskSurvivor1To1::fromErasedIndices(
+                    src_count_before, erased_src_indices),
+            .dst_from_src = PiecewiseRunMap::fromIndexPairs(moved_pairs),
+            .dst_retained = PiecewiseRunMap(std::move(retained_runs))};
+}
+
 }// namespace Neuralyzer::Entity::Lineage

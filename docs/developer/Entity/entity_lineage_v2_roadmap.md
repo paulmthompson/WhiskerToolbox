@@ -159,13 +159,9 @@ public:
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify = NotifyObservers::Yes);
 
-    /// Steps 5.4c–5.4d: Container-owned transfer/copy receipts encapsulating Disjoint inherited_id coalescing
-    /// (optional out-vectors supply minted/expanded EntityIds and absorbed intervals for exact undo()).
-    Neuralyzer::Entity::Lineage::TransferReceipt moveByEntityIdsWithReceipt(
-            DigitalIntervalSeries & target,
-            std::unordered_set<EntityId> const & entity_ids,
-            NotifyObservers notify = NotifyObservers::Yes);
-
+    /// Step 5.4d: Container-owned copy receipt encapsulating Disjoint inherited_id coalescing
+    /// (optional out-vectors supply minted/expanded EntityIds and absorbed intervals for exact undo();
+    /// note moveByEntityIds is intentionally not supported on DigitalIntervalSeries).
     Neuralyzer::Entity::Lineage::CopyReceipt copyByEntityIdsWithReceipt(
             DigitalIntervalSeries & target,
             std::unordered_set<EntityId> const & entity_ids,
@@ -219,10 +215,11 @@ CommandResult mutateContainerInPlace(
   * Added `RemovalReceipt` (`BitmaskSurvivor1To1` + rvalue `toMappingDescriptor()`) and word-level `BitmaskSurvivor1To1::fromErasedIndices` / `fromErasedContiguousRange` under `@defgroup EntityMutationReceipts` in `IndexMappings.hpp/.cpp`, plus `OwningRaggedStorage::removeBySortedIndices`.
   * Implemented single-pass CoW-safe `RaggedTimeSeries::clearAtTimeWithReceipt` / `clearByEntityIdsWithReceipt`, `DigitalEventSeries::deleteByEntityIdsWithReceipt`, and `DigitalIntervalSeries::deleteByEntityIdsWithReceipt` (with existing `bool`/`size_t` methods delegating in 1 line, and upgraded `Digital_Event_Series.hpp` and `RaggedTimeSeries.hpp` `@file` contracts to `## Entity Identity & Mutation Receipts`).
   * Migrated `ClearLineDataAtTime`, `DeleteByEntityIds` (`execute()`), and `CopyByEntityIds` (`undo()`), and **deleted `commitSurvivorDeletionOpNode`**.
-* **Step 5.4c (`🟢 Next` — `TransferReceipt` & Partition-Transfer `Move*` Commands):**
-  * Add `TransferReceipt` and container-owned transfer receipt builders on `RaggedTimeSeries`, `DigitalEventSeries`, and `DigitalIntervalSeries` (supporting optional cross-clock `TimeFrame` conversion).
-  * Migrate `MoveByEntityIds` (`execute` + `undo`) and `MoveByTimeRange` (`execute` + `undo`) — **deleting `commitPartitionTransferOpNode`'s 4-vector ID snapshots and hash maps**.
-* **Step 5.4d (`CopyReceipt`, Zero-Materialize View/Lazy Reads, & Subset-Copy `Copy*` Commands):**
+* **Step 5.4c (`✅ Complete` — `TransferReceipt` & Partition-Transfer `Move*` Commands):**
+  * Added `PiecewiseRunMap::fromIndexPairs` and `TransferReceipt` (`TransferReceipt::fromSortedInsertCuts` in $O(N_{\text{src}}/64 + K \log K)$) under `@defgroup EntityMutationReceipts` in `IndexMappings.hpp/.cpp`.
+  * Implemented zero-snapshot `moveByEntityIdsWithReceipt` and `moveByEntityIdsAtTimesWithReceipt` on `RaggedTimeSeries` (`PointData`, `LineData`, `MaskData`) and `DigitalEventSeries` (reporting actually-moved `EntityId`s directly and skipping occupied event timestamps; `DigitalIntervalSeries` intentionally forbids `moveByEntityIds`).
+  * Added `commitTransferReceiptOpNode`, migrated `MoveByEntityIds` (`execute` + `undo`, including cross-clock conversion) and `MoveByTimeRange` (`execute` + `undo`), and **deleted `commitPartitionTransferOpNode` and `buildPiecewiseRunMapFromPairs`**.
+* **Step 5.4d (`🟢 Next` — `CopyReceipt`, Zero-Materialize View/Lazy Reads, & Subset-Copy `Copy*` Commands):**
   * Add `CopyReceipt` on `RaggedTimeSeries`, `DigitalEventSeries`, and `DigitalIntervalSeries` (reading View/Lazy sources directly via `getStoredEvent(s)` / `getStoredInterval(s)` with **`0` `src_ptr->materialize()` deep copies**, and encapsulating `Disjoint` `inherited_id` expansion + absorbed-interval undo capture inside `DigitalIntervalSeries`).
   * Migrate `CopyByEntityIds` and `CopyByTimeRange`, retiring the remaining post-hoc `snapshotOrderedDiscreteIds` diffing from `CommandProvenanceHelpers.cpp`.
 * **Step 5.4e (Zero-Copy `owning*Span()` Retirement & Mode-2 Revision Spans in `DataManager.cpp`):**

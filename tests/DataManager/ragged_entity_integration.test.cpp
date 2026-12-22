@@ -380,3 +380,42 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - clearByEntityIdsWithReceipt and clearA
     CHECK(at_time.survivors.mapDstToSrc(1U) == 2U);
     CHECK(get_all_entity_ids(*fx.source) == std::vector<EntityId>{initial_ids[0], initial_ids[3]});
 }
+
+TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - moveByEntityIdsWithReceipt and moveByEntityIdsAtTimesWithReceipt",
+                   "[ragged][entity][lineage][integration]",
+                   LineData, MaskData, PointData) {
+    using Traits = RaggedTestTraits<TestType>;
+    EntityTestFixture<TestType> const fx;
+
+    // Source: t=1 (s0), t=2 (s1), t=3 (s2)
+    Traits::add(*fx.source, TimeFrameIndex(1), Traits::sample1());
+    Traits::add(*fx.source, TimeFrameIndex(2), Traits::sample2());
+    Traits::add(*fx.source, TimeFrameIndex(3), Traits::sample3());
+    // Target: out-of-order frames t=2 (d0) then t=1 (d1)
+    Traits::add(*fx.target, TimeFrameIndex(2), Traits::sample1());
+    Traits::add(*fx.target, TimeFrameIndex(1), Traits::sample2());
+
+    auto const src_ids = get_all_entity_ids(*fx.source);
+    auto const dst_ids = get_all_entity_ids(*fx.target);
+    REQUIRE(src_ids.size() == 3U);
+    REQUIRE(dst_ids.size() == 2U);
+
+    // Move s0 (t=1, appends after d1 at cut 2) and s2 (t=3, brand-new frame appended at back cut 2)
+    std::unordered_set<EntityId> moved_ids;
+    auto const tr = fx.source->moveByEntityIdsWithReceipt(
+            *fx.target, {src_ids[0], src_ids[2]}, NotifyObservers::No, &moved_ids);
+    REQUIRE(static_cast<bool>(tr));
+    CHECK(tr.moved_count == 2U);
+    CHECK(moved_ids == std::unordered_set<EntityId>{src_ids[0], src_ids[2]});
+    CHECK(tr.src_survivors.mapDstToSrc(0U) == 1U);
+
+    std::vector<std::size_t> scratch;
+    tr.dst_retained.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    tr.dst_retained.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{1U});
+    tr.dst_from_src.mapDstToSrc(2U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    tr.dst_from_src.mapDstToSrc(3U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{2U});
+}

@@ -28,6 +28,7 @@ using Neuralyzer::Entity::Lineage::RleFrameBoundary;
 using Neuralyzer::Entity::Lineage::SparseIndexOutlier;
 using Neuralyzer::Entity::Lineage::TimeGroupedMapping;
 using Neuralyzer::Entity::Lineage::TimeGroupKind;
+using Neuralyzer::Entity::Lineage::TransferReceipt;
 using Neuralyzer::Entity::Lineage::tryMapDstToSrcIndices;
 using Neuralyzer::Entity::Lineage::tryMapSrcToDstIndices;
 
@@ -501,4 +502,58 @@ TEST_CASE("IndexMappings - RemovalReceipt, fromErasedIndices, and fromErasedCont
         BitmaskSurvivor1To1 const expected = BitmaskSurvivor1To1::fromByteFlags(range_flags);
         CHECK(actual == expected);
     }
+}
+
+TEST_CASE("IndexMappings - PiecewiseRunMap::fromIndexPairs and TransferReceipt::fromSortedInsertCuts",
+          "[Entity][Lineage][IndexMappings]") {
+    TransferReceipt const noop =
+            TransferReceipt::fromSortedInsertCuts(5U, {}, 3U, {}, {});
+    CHECK_FALSE(static_cast<bool>(noop));
+    CHECK(noop.src_survivors.allocatedBytes() == 0U);
+    CHECK(noop.dst_from_src.runCount() == 0U);
+    CHECK(noop.dst_retained.runCount() == 0U);
+
+    // Source before: 5 elements [s0, s1, s2, s3, s4]; erase {1, 3, 4}
+    // Destination before: 4 elements [d0, d1, d2, d3]
+    // Insert s4 at cut 1, s1 at cut 1 (same cut!), s3 at cut 3:
+    // Post-transfer destination (7 elements):
+    //   dst 0 <- d0
+    //   dst 1 <- s4 (cut 1 + 0)
+    //   dst 2 <- s1 (cut 1 + 1)
+    //   dst 3 <- d1 (1 + 2)
+    //   dst 4 <- d2 (2 + 2)
+    //   dst 5 <- s3 (cut 3 + 2)
+    //   dst 6 <- d3 (3 + 3)
+    std::vector<std::size_t> const erased_src{1U, 3U, 4U};
+    std::vector<std::size_t> const dst_cuts{1U, 1U, 3U};
+    std::vector<std::size_t> const src_by_cut{4U, 1U, 3U};
+    TransferReceipt const tr = TransferReceipt::fromSortedInsertCuts(
+            5U, erased_src, 4U, dst_cuts, src_by_cut);
+    REQUIRE(static_cast<bool>(tr));
+    CHECK(tr.moved_count == 3U);
+    CHECK(tr.src_survivors.sourceCount() == 5U);
+    CHECK(tr.src_survivors.survivorCount() == 2U);
+    CHECK(tr.src_survivors.mapDstToSrc(0U) == 0U);
+    CHECK(tr.src_survivors.mapDstToSrc(1U) == 2U);
+
+    std::vector<std::size_t> scratch;
+    auto check_dst_from_src = [&](std::size_t dst_idx, std::vector<std::size_t> const & expected) {
+        tr.dst_from_src.mapDstToSrc(dst_idx, scratch);
+        CHECK(scratch == expected);
+    };
+    auto check_dst_retained = [&](std::size_t dst_idx, std::vector<std::size_t> const & expected) {
+        tr.dst_retained.mapDstToSrc(dst_idx, scratch);
+        CHECK(scratch == expected);
+    };
+
+    check_dst_retained(0U, {0U});
+    check_dst_from_src(0U, {});
+    check_dst_from_src(1U, {4U});
+    check_dst_retained(1U, {});
+    check_dst_from_src(2U, {1U});
+    check_dst_retained(2U, {});
+    check_dst_retained(3U, {1U});
+    check_dst_retained(4U, {2U});
+    check_dst_from_src(5U, {3U});
+    check_dst_retained(6U, {3U});
 }

@@ -248,6 +248,16 @@ public:
             std::vector<SparseIndexOutlier> outliers = {});
 
     /**
+     * @brief Build a @ref PiecewiseRunMap by sorting and coalescing arbitrary `(dst_idx, src_idx)` pairs.
+     *
+     * Consecutive `1:1` diagonal runs `(run_dst + k, run_src + k)` coalesce into
+     * @ref ContiguousIndexRun entries, while multiple `src_idx` values mapping into the same
+     * `dst_idx` are stored as @ref SparseIndexOutlier pairs.
+     */
+    [[nodiscard]] static PiecewiseRunMap fromIndexPairs(
+            std::span<std::pair<std::size_t, std::size_t> const> dst_src_pairs);
+
+    /**
      * @brief Resolve all source flat indices contributing to `dst_idx`.
      * @post `out_src_indices` is cleared and populated with sorted, duplicate-free `src_idx` values.
      */
@@ -426,6 +436,46 @@ struct RemovalReceipt {
     [[nodiscard]] MappingDescriptor toMappingDescriptor() && noexcept {
         return MappingDescriptor{std::move(survivors)};
     }
+};
+
+/**
+ * @brief Same-type two-container partition transfer receipt (`src@v1 + dst@v1 -> src@v2 + dst@v2`).
+ *
+ * Captures the three flat-index mappings produced during an element transfer from a source
+ * container (`input_slot_idx = 0`) into a destination container (`input_slot_idx = 1`) with zero
+ * heap allocations when `moved_count == 0`:
+ * - `src_survivors`: `src_before -> src_after` survival bitmask for remaining source elements.
+ * - `dst_from_src`: `dst_after <-> src_before` run map for transferred elements (`slot 0`).
+ * - `dst_retained`: `dst_after <-> dst_before` run map for pre-existing destination elements (`slot 1`).
+ */
+struct TransferReceipt {
+    std::size_t moved_count = 0;        ///< Number of elements transferred (`0` on no-op)
+    BitmaskSurvivor1To1 src_survivors{};///< Source survivor bitmask (`src_before -> src_after`)
+    PiecewiseRunMap dst_from_src{};     ///< Transferred elements (`dst_after <-> src_before`, slot 0)
+    PiecewiseRunMap dst_retained{};     ///< Pre-existing destination elements (`dst_after <-> dst_before`, slot 1)
+
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return moved_count > 0U; }
+
+    [[nodiscard]] bool operator==(TransferReceipt const &) const noexcept = default;
+
+    /**
+     * @brief Construct a @ref TransferReceipt in $O(N_{\text{src}}/64 + K \log K)$ from sorted
+     *        erased source indices and non-decreasing pre-insertion destination cut positions.
+     *
+     * Models inserting `K` moved elements at non-decreasing pre-edit destination offsets
+     * `0 <= dst_insert_cuts[0] <= ... <= dst_insert_cuts[K - 1] <= dst_count_before`, where moved
+     * item `m` originated at `src_idx_by_cut[m]` (`< src_count_before`) and lands at post-edit
+     * destination index `dst_insert_cuts[m] + m`, shifting retained destination slices right.
+     *
+     * @pre `erased_src_indices.size() == dst_insert_cuts.size() == src_idx_by_cut.size()`
+     * @pre `dst_insert_cuts` is non-decreasing with every entry `<= dst_count_before`
+     */
+    [[nodiscard]] static TransferReceipt fromSortedInsertCuts(
+            std::size_t src_count_before,
+            std::span<std::size_t const> erased_src_indices,
+            std::size_t dst_count_before,
+            std::span<std::size_t const> dst_insert_cuts,
+            std::span<std::size_t const> src_idx_by_cut);
 };
 
 /**

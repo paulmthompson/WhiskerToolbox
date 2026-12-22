@@ -458,3 +458,44 @@ TEST_CASE("DigitalEventSeries - deleteByEntityIdsWithReceipt produces exact surv
     CHECK_FALSE(registry->isAlive(id1));
     CHECK_FALSE(registry->isAlive(id3));
 }
+
+TEST_CASE("DigitalEventSeries - moveByEntityIdsWithReceipt tracks survivors, moved slots, retained runs, and collision skips",
+          "[DataManager][events][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+
+    DigitalEventSeries src({TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30), TimeFrameIndex(40)});
+    DigitalEventSeries dst({TimeFrameIndex(15), TimeFrameIndex(30)});// 30 collides with src[2]!
+    static_cast<void>(src.bindAndRebuildEntityIds("src_events", registry, clock_id));
+    static_cast<void>(dst.bindAndRebuildEntityIds("dst_events", registry, clock_id));
+
+    EntityId const s0 = src.getStoredEntityId(0U);
+    EntityId const s1 = src.getStoredEntityId(1U);
+    EntityId const s2 = src.getStoredEntityId(2U);
+    EntityId const s3 = src.getStoredEntityId(3U);
+
+    // Request moving s0 (t=10), s2 (t=30, collides -> skipped!), and s3 (t=40)
+    std::unordered_set<EntityId> actually_moved;
+    auto const tr = src.moveByEntityIdsWithReceipt(
+            dst, {s0, s2, s3}, NotifyObservers::No, &actually_moved);
+    REQUIRE(static_cast<bool>(tr));
+    CHECK(tr.moved_count == 2U);
+    CHECK(actually_moved == std::unordered_set<EntityId>{s0, s3});
+
+    // Source after: [20 (s1 <- src 1), 30 (s2 <- src 2)]
+    CHECK(tr.src_survivors.sourceCount() == 4U);
+    CHECK(tr.src_survivors.survivorCount() == 2U);
+    CHECK(tr.src_survivors.mapDstToSrc(0U) == 1U);
+    CHECK(tr.src_survivors.mapDstToSrc(1U) == 2U);
+
+    // Destination after: [10 (dst 0 <- src 0), 15 (dst 1 <- dst_before 0), 30 (dst 2 <- dst_before 1), 40 (dst 3 <- src 3)]
+    std::vector<std::size_t> scratch;
+    tr.dst_from_src.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    tr.dst_from_src.mapDstToSrc(3U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{3U});
+    tr.dst_retained.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    tr.dst_retained.mapDstToSrc(2U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{1U});
+}
