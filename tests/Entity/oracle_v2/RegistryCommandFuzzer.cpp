@@ -4,7 +4,6 @@
  */
 #include "oracle_v2/RegistryCommandFuzzer.hpp"
 
-#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/CommandDescriptor.hpp"
 #include "Commands/Core/ICommand.hpp"
@@ -15,18 +14,13 @@
 #include "DataManager/Entity/TimeEntityGroupQueries.hpp"
 #include "DataSynthesizer/GeneratorRegistry.hpp"
 #include "DataSynthesizer/register_datasynthesizer_commands.hpp"
-#include "DigitalTimeSeries/Digital_Event_Series.hpp"
-#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityInvariantChecker.hpp"
-#include "Lines/Line_Data.hpp"
-#include "Masks/Mask_Data.hpp"
-#include "Points/Point_Data.hpp"
-#include "Tensors/TensorData.hpp"
 #include "TimeController/TimeController.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TransformsV2/register_transformsv2_commands.hpp"
 #include "oracle_v2/CommandContractGuard.hpp"
+#include "oracle_v2/ContainerDigest.hpp"
 #include "oracle_v2/ScratchPipelineSynthesizer.hpp"
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/SchemaParamSynthesizer.hpp"
@@ -37,7 +31,6 @@
 #include <rfl/json.hpp>
 
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -130,6 +123,328 @@ void seedFuzzWorkspace(DataManager & dm, std::mt19937_64 & rng) {
             }
         }
     }
+}
+
+[[nodiscard]] std::vector<TestStochastic::DynamicGeneratorSpec> buildGeneratorCatalog(
+        CommandFuzzCatalog const & catalog) {
+    std::vector<TestStochastic::DynamicGeneratorSpec> generator_catalog;
+    auto const & gen_reg = Neuralyzer::DataSynthesizer::GeneratorRegistry::instance();
+    for (std::string const & gen_name: gen_reg.listAllGenerators()) {
+        if (auto meta = gen_reg.getMetadata(gen_name)) {
+            TestStochastic::FuzzFieldBindingMap gen_bindings;
+            if (auto const * found_b = catalog.findGeneratorBindings(gen_name)) {
+                gen_bindings = *found_b;
+            }
+            generator_catalog.push_back(TestStochastic::DynamicGeneratorSpec{
+                    .generator_name = gen_name,
+                    .output_type = std::move(meta->output_type),
+                    .parameter_schema = std::move(meta->parameter_schema),
+                    .field_bindings = std::move(gen_bindings)});
+        }
+    }
+    return generator_catalog;
+}
+
+void recordSavedScratchArtifact(
+        commands::CommandInfo const & info,
+        CommandFuzzSpec const & fuzz_spec,
+        commands::ICommand const & executed_cmd,
+        DataManager const & dm,
+        TestStochastic::ScratchArtifactPool & scratch_pool) {
+    for (ParameterFieldDescriptor const & f: info.parameter_schema.fields) {
+        auto const it_b = fuzz_spec.field_bindings.find(f.name);
+        if (it_b == fuzz_spec.field_bindings.end() ||
+            it_b->second.role != TestStochastic::FuzzFieldRole::ScratchFilePath ||
+            f.path_field_kind != PathFieldKind::SaveFilePath ||
+            it_b->second.related_field.empty()) {
+            continue;
+        }
+        std::string const effective_json = executed_cmd.toJson();
+        auto const parsed_exec = rfl::json::read<rfl::Generic>(effective_json);
+        auto const * exec_obj =
+                parsed_exec ? std::get_if<rfl::Generic::Object>(&parsed_exec->get()) : nullptr;
+        std::string const saved_path = extractJsonStringField(exec_obj, f.name);
+        std::string const saved_key = extractJsonStringField(exec_obj, it_b->second.related_field);
+        std::string const saved_fmt = extractJsonStringField(exec_obj, "format");
+        EntityId const saved_cid = dm.resolveDataKey(saved_key);
+        if (!saved_path.empty() && saved_cid.isValid()) {
+            auto const var = dm.getLatestPayload(saved_cid);
+            bool const has_rows = var.has_value() && containerElementCount(*var) > 0U;
+            scratch_pool.recordSavedArtifact(
+                    saved_path,
+                    saved_fmt.empty() ? "csv" : saved_fmt,
+                    dm.getType(saved_cid),
+                    has_rows);
+        }
+        break;
+    }
+}
+
+struct FuzzWorkerResult {
+    bool ok = true;
+    std::size_t seeds_completed = 0;
+    std::size_t total_exec_attempts = 0;
+    std::size_t succeeded_exec_count = 0;
+    std::size_t failed_atomic_exec_count = 0;
+    std::size_t undo_verifications_run = 0;
+    std::size_t live_invariant_audits_run = 0;
+    std::vector<std::size_t> succeeded_counts;
+    std::vector<std::size_t> failed_counts;
+    std::vector<std::size_t> undone_counts;
+    std::uint64_t failing_seed = 0;
+    std::size_t failing_step = 0;
+    std::string failure_report;
+    std::vector<std::string> failing_seed_trace;
+};
+
+struct FuzzSeedContext {
+    CommandFuzzConfig const & config;
+    commands::CommandRegistry const & registry;
+    CommandFuzzCatalog const & catalog;
+    std::span<commands::CommandInfo const> enrolled;
+    std::span<CommandFuzzSpec const * const> enrolled_specs;
+    std::vector<TestStochastic::DynamicGeneratorSpec> const & generator_catalog;
+    std::atomic<bool> & stop_requested;
+};
+
+void runFuzzSeed(
+        std::uint64_t const seed,
+        FuzzSeedContext const & fctx,
+        IdentitySnapshot & initial_snapshot,
+        std::vector<std::string> & seed_trace,
+        FuzzWorkerResult & out) {
+    using Neuralyzer::TestStochastic::ContractFuzzSynthesisOptions;
+    using Neuralyzer::TestStochastic::randomIndex;
+    using Neuralyzer::TestStochastic::SchemaParamSynthesizer;
+    using Neuralyzer::TestStochastic::ScratchArtifactPool;
+
+    std::mt19937_64 rng(seed);
+    std::uint64_t symbol_serial = 1ULL;
+    seed_trace.clear();
+
+    ScratchArtifactPool scratch_pool("seed_" + std::to_string(seed));
+    ContractFuzzSynthesisOptions synth_opts;
+    synth_opts.negative_fault_probability = fctx.config.negative_fault_probability;
+    synth_opts.allow_runtime_frame_variables = true;
+    synth_opts.available_generators = &fctx.generator_catalog;
+    synth_opts.scratch_pool = &scratch_pool;
+
+    std::uniform_real_distribution<double> u01(0.0, 1.0);
+
+    auto fail_seed = [&](std::size_t const step, std::string msg) {
+        fctx.stop_requested.store(true, std::memory_order_relaxed);
+        out.ok = false;
+        out.failing_seed = seed;
+        out.failing_step = step;
+        out.failure_report = std::move(msg);
+        out.failing_seed_trace = seed_trace;
+    };
+
+    std::shared_ptr<DataManager> dm;
+    {
+        commands::CommandGuard const seed_guard;
+        dm = std::make_shared<DataManager>();
+        seedFuzzWorkspace(*dm, rng);
+    }
+
+    TimeController time_controller;
+    time_controller.setCurrentTime(TimeFrameIndex{8}, dm->getTime(TimeKey("time")));
+
+    TombstoneLedger ledger;
+    captureIdentitySnapshotInto(*dm, initial_snapshot);
+    if (auto const init_errs = ledger.recordSnapshot(initial_snapshot); !init_errs.empty()) {
+        fail_seed(0U, init_errs.front());
+        return;
+    }
+
+    CommandContractGuard contract_guard(ledger, fctx.catalog, fctx.registry);
+    commands::CommandContext ctx;
+    ctx.data_manager = dm;
+    ctx.time_controller = &time_controller;
+    ctx.observer = &contract_guard;
+
+    struct UndoEntry {
+        std::size_t cmd_idx = 0;
+        std::unique_ptr<commands::ICommand> cmd;
+        std::string cmd_name;
+    };
+    std::vector<UndoEntry> undo_stack;
+    undo_stack.reserve(fctx.config.steps_per_seed);
+
+    auto pop_and_verify_undo = [&](std::size_t const step_num) -> bool {
+        UndoEntry top = std::move(undo_stack.back());
+        undo_stack.pop_back();
+
+        commands::CommandResult const undo_res = commands::undoCommand(*top.cmd, ctx);
+        seed_trace.push_back(
+                "undo(" + top.cmd_name + ") -> " +
+                (undo_res.success ? "OK" : ("ERR: " + undo_res.error_message)));
+
+        ++out.undo_verifications_run;
+        if (undo_res.success) {
+            ++out.undone_counts[top.cmd_idx];
+        }
+        if (!undo_res.success || !contract_guard.ok()) {
+            fail_seed(
+                    step_num,
+                    !contract_guard.ok()
+                            ? contract_guard.formatViolations()
+                            : ("LIFO undo() failed on '" + top.cmd_name +
+                               "': " + undo_res.error_message));
+            return false;
+        }
+        return true;
+    };
+
+    for (std::size_t step = 0U; step < fctx.config.steps_per_seed; ++step) {
+        bool const workspace_empty = dm->getAllContainerIds().empty();
+        if (!undo_stack.empty() &&
+            (workspace_empty || u01(rng) < fctx.config.mid_stream_undo_probability)) {
+            if (!pop_and_verify_undo(step)) {
+                return;
+            }
+            continue;
+        }
+
+        std::size_t const cmd_idx = randomIndex(rng, fctx.enrolled.size());
+        commands::CommandInfo const & info = fctx.enrolled[cmd_idx];
+        CommandFuzzSpec const & fuzz_spec = *fctx.enrolled_specs[cmd_idx];
+
+        std::int64_t const clamped_cur_frame =
+                std::clamp<std::int64_t>(time_controller.currentTimeIndex().getValue(), 0, 31);
+        std::int64_t const mark_frame =
+                (clamped_cur_frame > 0)
+                        ? static_cast<std::int64_t>(
+                                  rng() % static_cast<std::uint64_t>(clamped_cur_frame + 1))
+                        : 0;
+        ctx.runtime_variables["current_frame"] = std::to_string(clamped_cur_frame);
+        ctx.runtime_variables["mark_frame"] = std::to_string(mark_frame);
+
+        std::string raw_params_json;
+        bool injected_negative_fault = false;
+        if (info.name == "RunTransformsV2Pipeline") {
+            raw_params_json = synthesizeRunTransformsPipelineCommandJson(
+                    false, *dm, scratch_pool, rng, symbol_serial,
+                    fctx.config.negative_fault_probability);
+        } else if (info.name == "RunTransformsV2PipelineAtTime") {
+            raw_params_json = synthesizeRunTransformsPipelineCommandJson(
+                    true, *dm, scratch_pool, rng, symbol_serial,
+                    fctx.config.negative_fault_probability);
+        } else if (info.name == "ForEachKey") {
+            raw_params_json = synthesizeForEachKeyCommandJson(
+                    *dm, scratch_pool, rng, symbol_serial, fctx.config.negative_fault_probability);
+        } else {
+            synth_opts.field_bindings = &fuzz_spec.field_bindings;
+            auto const draw = SchemaParamSynthesizer::synthesizeContractFuzz(
+                    info.parameter_schema, *dm, rng, symbol_serial, synth_opts);
+            raw_params_json = draw.params_json;
+            injected_negative_fault = draw.injected_negative_fault;
+        }
+
+        auto parsed_generic = rfl::json::read<rfl::Generic>(raw_params_json);
+        if (!parsed_generic) {
+            fail_seed(
+                    step,
+                    "Synthesizer produced invalid JSON for '" + info.name + "': " + raw_params_json);
+            return;
+        }
+
+        commands::CommandSequenceDescriptor seq;
+        seq.commands.push_back(commands::CommandDescriptor{
+                .command_name = info.name,
+                .parameters = std::move(parsed_generic.value())});
+
+        commands::CommandContext step_ctx = ctx;
+        if (!injected_negative_fault &&
+            fuzz_spec.contract_spec.kind == CommandContractKind::Direct &&
+            fuzz_spec.contract_spec.scope_kind == ContractScopeKind::ReadOnly &&
+            u01(rng) < fctx.config.negative_fault_probability) {
+            step_ctx.time_controller = nullptr;
+        }
+
+        commands::SequenceResult seq_res =
+                commands::executeSequence(seq, step_ctx, /*stop_on_error=*/true);
+        ++out.total_exec_attempts;
+
+        if (seq_res.executed_commands.empty()) {
+            fail_seed(
+                    step,
+                    "executeSequence failed to instantiate '" + info.name + "' from raw JSON: " +
+                            raw_params_json + " (" + seq_res.result.error_message + ")");
+            return;
+        }
+
+        std::unique_ptr<commands::ICommand> executed_cmd =
+                std::move(seq_res.executed_commands.front());
+
+        seed_trace.push_back(
+                "step " + std::to_string(step) + ": " + info.name + "(" + raw_params_json +
+                ") -> " + (seq_res.result.success ? "OK" : ("FAIL: " + seq_res.result.error_message)));
+
+        if (!seq_res.result.success) {
+            ++out.failed_atomic_exec_count;
+            ++out.failed_counts[cmd_idx];
+            if (fuzz_spec.contract_spec.kind == CommandContractKind::CompositeMetaCommand) {
+                undo_stack.clear();
+            }
+        } else {
+            ++out.succeeded_exec_count;
+            ++out.succeeded_counts[cmd_idx];
+        }
+
+        bool const run_live_audit =
+                (step + 1U == fctx.config.steps_per_seed) ||
+                (fctx.config.live_invariant_stride > 0U &&
+                 ((step + 1U) % fctx.config.live_invariant_stride) == 0U);
+        if (run_live_audit) {
+            auto const inv = Neuralyzer::Entity::validateEntityInvariants(*dm);
+            ++out.live_invariant_audits_run;
+            if (!inv.ok()) {
+                fail_seed(step, "[EntityInvariantChecker] " + inv.violations.front());
+                return;
+            }
+        }
+
+        if (!contract_guard.ok()) {
+            fail_seed(step, contract_guard.formatViolations());
+            return;
+        }
+
+        if (seq_res.result.success && executed_cmd != nullptr) {
+            recordSavedScratchArtifact(info, fuzz_spec, *executed_cmd, *dm, scratch_pool);
+            if (executed_cmd->isUndoable()) {
+                undo_stack.push_back(UndoEntry{
+                        .cmd_idx = cmd_idx,
+                        .cmd = std::move(executed_cmd),
+                        .cmd_name = info.name});
+            } else if (fuzz_spec.contract_spec.kind == CommandContractKind::CompositeMetaCommand) {
+                if (!seq_res.result.affected_keys.empty()) {
+                    undo_stack.clear();
+                }
+            } else if (fuzz_spec.contract_spec.scope_kind != ContractScopeKind::ReadOnly) {
+                undo_stack.clear();
+            }
+        }
+    }
+
+    if (fctx.config.drain_undo_at_seed_end) {
+        std::size_t drain_step = fctx.config.steps_per_seed;
+        while (!undo_stack.empty()) {
+            if (!pop_and_verify_undo(drain_step++)) {
+                return;
+            }
+        }
+        auto const final_inv = Neuralyzer::Entity::validateEntityInvariants(*dm);
+        ++out.live_invariant_audits_run;
+        if (!final_inv.ok()) {
+            fail_seed(
+                    drain_step,
+                    "[EntityInvariantChecker post-undo drain] " + final_inv.violations.front());
+            return;
+        }
+    }
+
+    ++out.seeds_completed;
 }
 
 }// namespace
@@ -407,13 +722,6 @@ CommandFuzzReport runRegistryCommandFuzzer(
         CommandFuzzConfig const & config,
         commands::CommandRegistry const & registry,
         CommandFuzzCatalog const & catalog) {
-    using Neuralyzer::TestStochastic::ContractFuzzSynthesisOptions;
-    using Neuralyzer::TestStochastic::DynamicGeneratorSpec;
-    using Neuralyzer::TestStochastic::FuzzFieldRole;
-    using Neuralyzer::TestStochastic::randomIndex;
-    using Neuralyzer::TestStochastic::SchemaParamSynthesizer;
-    using Neuralyzer::TestStochastic::ScratchArtifactPool;
-
     auto const t_start = std::chrono::steady_clock::now();
 
     commands::register_core_commands();
@@ -426,25 +734,9 @@ CommandFuzzReport runRegistryCommandFuzzer(
         (void) warm_dm;
     }
 
-    std::vector<DynamicGeneratorSpec> generator_catalog;
-    {
-        auto const & gen_reg = Neuralyzer::DataSynthesizer::GeneratorRegistry::instance();
-        for (std::string const & gen_name: gen_reg.listAllGenerators()) {
-            if (auto meta = gen_reg.getMetadata(gen_name)) {
-                TestStochastic::FuzzFieldBindingMap gen_bindings;
-                if (auto const * found_b = catalog.findGeneratorBindings(gen_name)) {
-                    gen_bindings = *found_b;
-                }
-                generator_catalog.push_back(DynamicGeneratorSpec{
-                        .generator_name = gen_name,
-                        .output_type = std::move(meta->output_type),
-                        .parameter_schema = std::move(meta->parameter_schema),
-                        .field_bindings = std::move(gen_bindings)});
-            }
-        }
-    }
-
+    auto const generator_catalog = buildGeneratorCatalog(catalog);
     auto const enrolled = discoverEnrolledCommands(registry, catalog);
+
     CommandFuzzReport final_report;
     final_report.enrolled_command_count = enrolled.size();
     if (enrolled.empty() || config.num_seeds == 0U) {
@@ -471,10 +763,22 @@ CommandFuzzReport runRegistryCommandFuzzer(
     }
     num_workers = std::min<std::size_t>(num_workers, config.num_seeds);
 
-    struct UndoFrame {
-        std::unique_ptr<commands::ICommand> cmd;
-        std::string cmd_name;
-    };
+    std::vector<FuzzWorkerResult> worker_results(num_workers);
+    for (FuzzWorkerResult & wr: worker_results) {
+        wr.succeeded_counts.assign(enrolled.size(), 0U);
+        wr.failed_counts.assign(enrolled.size(), 0U);
+        wr.undone_counts.assign(enrolled.size(), 0U);
+    }
+
+    std::atomic<bool> stop_requested{false};
+    FuzzSeedContext const seed_ctx{
+            .config = config,
+            .registry = registry,
+            .catalog = catalog,
+            .enrolled = enrolled,
+            .enrolled_specs = enrolled_specs,
+            .generator_catalog = generator_catalog,
+            .stop_requested = stop_requested};
 
     struct WorkerSlice {
         std::size_t worker_idx = 0;
@@ -482,377 +786,19 @@ CommandFuzzReport runRegistryCommandFuzzer(
         std::size_t s_end = 0;
     };
 
-    struct WorkerResult {
-        bool ok = true;
-        std::size_t seeds_completed = 0;
-        std::size_t total_exec_attempts = 0;
-        std::size_t succeeded_exec_count = 0;
-        std::size_t failed_atomic_exec_count = 0;
-        std::size_t undo_verifications_run = 0;
-        std::size_t live_invariant_audits_run = 0;
-        std::vector<std::size_t> succeeded_counts;
-        std::vector<std::size_t> failed_counts;
-        std::vector<std::size_t> undone_counts;
-        std::uint64_t failing_seed = 0;
-        std::size_t failing_step = 0;
-        std::string failure_report;
-        std::vector<std::string> failing_seed_trace;
-    };
-
-    std::vector<WorkerResult> worker_results(num_workers);
-    for (WorkerResult & wr: worker_results) {
-        wr.succeeded_counts.assign(enrolled.size(), 0U);
-        wr.failed_counts.assign(enrolled.size(), 0U);
-        wr.undone_counts.assign(enrolled.size(), 0U);
-    }
-
-    std::atomic<bool> stop_requested{false};
-
     auto run_worker = [&](WorkerSlice const slice) {
-        WorkerResult & out = worker_results[slice.worker_idx];
-
+        FuzzWorkerResult & out = worker_results[slice.worker_idx];
         IdentitySnapshot initial_snapshot;
         std::vector<std::string> seed_trace;
-
-        ContractFuzzSynthesisOptions synth_opts;
-        synth_opts.negative_fault_probability = config.negative_fault_probability;
-        synth_opts.allow_runtime_frame_variables = true;
-        synth_opts.available_generators = &generator_catalog;
-
-        std::uniform_real_distribution<double> u01(0.0, 1.0);
-
         for (std::size_t s_idx = slice.s_begin; s_idx < slice.s_end; ++s_idx) {
             if (stop_requested.load(std::memory_order_relaxed)) {
                 return;
             }
-
             std::uint64_t const seed = config.base_seed + static_cast<std::uint64_t>(s_idx);
-            std::mt19937_64 rng(seed);
-            std::uint64_t symbol_serial = 1ULL;
-            seed_trace.clear();
-
-            ScratchArtifactPool scratch_pool("seed_" + std::to_string(seed));
-            synth_opts.scratch_pool = &scratch_pool;
-
-            std::shared_ptr<DataManager> dm;
-            {
-                commands::CommandGuard const seed_guard;
-                dm = std::make_shared<DataManager>();
-                seedFuzzWorkspace(*dm, rng);
-            }
-
-            TimeController time_controller;
-            time_controller.setCurrentTime(TimeFrameIndex{8}, dm->getTime(TimeKey("time")));
-
-            TombstoneLedger ledger;
-            captureIdentitySnapshotInto(*dm, initial_snapshot);
-            if (auto const init_ledger_errs = ledger.recordSnapshot(initial_snapshot);
-                !init_ledger_errs.empty()) {
-                stop_requested.store(true, std::memory_order_relaxed);
-                out.ok = false;
-                out.failing_seed = seed;
-                out.failing_step = 0U;
-                out.failure_report = init_ledger_errs.front();
+            runFuzzSeed(seed, seed_ctx, initial_snapshot, seed_trace, out);
+            if (!out.ok) {
                 return;
             }
-
-            CommandContractGuard contract_guard(ledger, catalog, registry);
-
-            commands::CommandContext ctx;
-            ctx.data_manager = dm;
-            ctx.time_controller = &time_controller;
-            ctx.observer = &contract_guard;
-
-            struct IndexedUndoFrame {
-                std::size_t cmd_idx = 0;
-                UndoFrame frame;
-            };
-            std::vector<IndexedUndoFrame> undo_stack;
-            undo_stack.reserve(config.steps_per_seed);
-
-            auto pop_and_verify_undo = [&](std::size_t const step_num) -> bool {
-                IndexedUndoFrame top = std::move(undo_stack.back());
-                undo_stack.pop_back();
-
-                commands::CommandResult const undo_res =
-                        commands::undoCommand(*top.frame.cmd, ctx);
-                std::string const trace_line =
-                        "undo(" + top.frame.cmd_name + ") -> " +
-                        (undo_res.success ? "OK" : ("ERR: " + undo_res.error_message));
-                seed_trace.push_back(trace_line);
-
-                ++out.undo_verifications_run;
-                if (undo_res.success) {
-                    ++out.undone_counts[top.cmd_idx];
-                }
-
-                if (!undo_res.success || !contract_guard.ok()) {
-                    stop_requested.store(true, std::memory_order_relaxed);
-                    out.ok = false;
-                    out.failing_seed = seed;
-                    out.failing_step = step_num;
-                    out.failure_report = !contract_guard.ok()
-                                                 ? contract_guard.formatViolations()
-                                                 : ("LIFO undo() failed on '" +
-                                                    top.frame.cmd_name +
-                                                    "': " + undo_res.error_message);
-                    out.failing_seed_trace = seed_trace;
-                    return false;
-                }
-                return true;
-            };
-
-            for (std::size_t step = 0U; step < config.steps_per_seed; ++step) {
-                bool const workspace_empty = dm->getAllContainerIds().empty();
-                if (!undo_stack.empty() &&
-                    (workspace_empty || u01(rng) < config.mid_stream_undo_probability)) {
-                    if (!pop_and_verify_undo(step)) {
-                        return;
-                    }
-                    continue;
-                }
-
-                std::size_t const cmd_idx = randomIndex(rng, enrolled.size());
-                commands::CommandInfo const & info = enrolled[cmd_idx];
-                CommandFuzzSpec const & fuzz_spec = *enrolled_specs[cmd_idx];
-
-                std::int64_t const raw_cur_frame = time_controller.currentTimeIndex().getValue();
-                std::int64_t const clamped_cur_frame =
-                        std::clamp<std::int64_t>(raw_cur_frame, 0, 31);
-                std::int64_t const mark_frame =
-                        (clamped_cur_frame > 0)
-                                ? static_cast<std::int64_t>(
-                                          rng() % static_cast<std::uint64_t>(clamped_cur_frame + 1))
-                                : 0;
-                ctx.runtime_variables["current_frame"] = std::to_string(clamped_cur_frame);
-                ctx.runtime_variables["mark_frame"] = std::to_string(mark_frame);
-
-                std::string raw_params_json;
-                bool injected_negative_fault = false;
-                if (info.name == "RunTransformsV2Pipeline") {
-                    raw_params_json = synthesizeRunTransformsPipelineCommandJson(
-                            /*single_frame_at_time=*/false,
-                            *dm,
-                            scratch_pool,
-                            rng,
-                            symbol_serial,
-                            config.negative_fault_probability);
-                } else if (info.name == "RunTransformsV2PipelineAtTime") {
-                    raw_params_json = synthesizeRunTransformsPipelineCommandJson(
-                            /*single_frame_at_time=*/true,
-                            *dm,
-                            scratch_pool,
-                            rng,
-                            symbol_serial,
-                            config.negative_fault_probability);
-                } else if (info.name == "ForEachKey") {
-                    raw_params_json = synthesizeForEachKeyCommandJson(
-                            *dm,
-                            scratch_pool,
-                            rng,
-                            symbol_serial,
-                            config.negative_fault_probability);
-                } else {
-                    synth_opts.field_bindings = &fuzz_spec.field_bindings;
-                    auto const draw = SchemaParamSynthesizer::synthesizeContractFuzz(
-                            info.parameter_schema, *dm, rng, symbol_serial, synth_opts);
-                    raw_params_json = draw.params_json;
-                    injected_negative_fault = draw.injected_negative_fault;
-                }
-
-                auto parsed_generic = rfl::json::read<rfl::Generic>(raw_params_json);
-                if (!parsed_generic) {
-                    stop_requested.store(true, std::memory_order_relaxed);
-                    out.ok = false;
-                    out.failing_seed = seed;
-                    out.failing_step = step;
-                    out.failure_report =
-                            "Synthesizer produced invalid JSON for '" + info.name +
-                            "': " + raw_params_json;
-                    out.failing_seed_trace = seed_trace;
-                    return;
-                }
-
-                commands::CommandDescriptor desc;
-                desc.command_name = info.name;
-                desc.parameters = std::move(parsed_generic.value());
-
-                commands::CommandSequenceDescriptor seq;
-                seq.commands.push_back(std::move(desc));
-
-                commands::CommandContext step_ctx = ctx;
-                if (!injected_negative_fault &&
-                    fuzz_spec.contract_spec.kind == CommandContractKind::Direct &&
-                    fuzz_spec.contract_spec.scope_kind == ContractScopeKind::ReadOnly &&
-                    u01(rng) < config.negative_fault_probability) {
-                    step_ctx.time_controller = nullptr;
-                }
-
-                commands::SequenceResult seq_res =
-                        commands::executeSequence(seq, step_ctx, /*stop_on_error=*/true);
-                ++out.total_exec_attempts;
-
-                if (seq_res.executed_commands.empty()) {
-                    stop_requested.store(true, std::memory_order_relaxed);
-                    out.ok = false;
-                    out.failing_seed = seed;
-                    out.failing_step = step;
-                    out.failure_report =
-                            "executeSequence failed to instantiate '" + info.name +
-                            "' from raw JSON: " + raw_params_json + " (" +
-                            seq_res.result.error_message + ")";
-                    out.failing_seed_trace = seed_trace;
-                    return;
-                }
-
-                std::unique_ptr<commands::ICommand> executed_cmd =
-                        std::move(seq_res.executed_commands.front());
-
-                {
-                    std::ostringstream oss;
-                    oss << "step " << step << ": " << info.name << "(" << raw_params_json
-                        << ") -> "
-                        << (seq_res.result.success
-                                    ? "OK"
-                                    : ("FAIL: " + seq_res.result.error_message));
-                    seed_trace.push_back(oss.str());
-                }
-
-                if (!seq_res.result.success) {
-                    ++out.failed_atomic_exec_count;
-                    ++out.failed_counts[cmd_idx];
-                    if (fuzz_spec.contract_spec.kind ==
-                        CommandContractKind::CompositeMetaCommand) {
-                        // A composite macro failing after >=1 mutating child invalidates older undo frames
-                        undo_stack.clear();
-                    }
-                } else {
-                    ++out.succeeded_exec_count;
-                    ++out.succeeded_counts[cmd_idx];
-                }
-
-                bool const run_live_audit =
-                        (step + 1U == config.steps_per_seed) ||
-                        (config.live_invariant_stride > 0U &&
-                         ((step + 1U) % config.live_invariant_stride) == 0U);
-                if (run_live_audit) {
-                    auto const inv = Neuralyzer::Entity::validateEntityInvariants(*dm);
-                    ++out.live_invariant_audits_run;
-                    if (!inv.ok()) {
-                        stop_requested.store(true, std::memory_order_relaxed);
-                        out.ok = false;
-                        out.failing_seed = seed;
-                        out.failing_step = step;
-                        out.failure_report =
-                                "[EntityInvariantChecker] " + inv.violations.front();
-                        out.failing_seed_trace = seed_trace;
-                        return;
-                    }
-                }
-
-                if (!contract_guard.ok()) {
-                    stop_requested.store(true, std::memory_order_relaxed);
-                    out.ok = false;
-                    out.failing_seed = seed;
-                    out.failing_step = step;
-                    out.failure_report = contract_guard.formatViolations();
-                    out.failing_seed_trace = seed_trace;
-                    return;
-                }
-
-                if (seq_res.result.success && executed_cmd != nullptr) {
-                    for (ParameterFieldDescriptor const & f: info.parameter_schema.fields) {
-                        auto const it_b = fuzz_spec.field_bindings.find(f.name);
-                        if (it_b != fuzz_spec.field_bindings.end() &&
-                            it_b->second.role == FuzzFieldRole::ScratchFilePath &&
-                            f.path_field_kind == PathFieldKind::SaveFilePath &&
-                            !it_b->second.related_field.empty()) {
-                            std::string const effective_json = executed_cmd->toJson();
-                            auto const parsed_exec = rfl::json::read<rfl::Generic>(effective_json);
-                            auto const * exec_obj =
-                                    parsed_exec
-                                            ? std::get_if<rfl::Generic::Object>(
-                                                      &parsed_exec->get())
-                                            : nullptr;
-                            std::string const saved_path =
-                                    extractJsonStringField(exec_obj, f.name);
-                            std::string const saved_key = extractJsonStringField(
-                                    exec_obj, it_b->second.related_field);
-                            std::string const saved_fmt =
-                                    extractJsonStringField(exec_obj, "format");
-                            EntityId const saved_cid = dm->resolveDataKey(saved_key);
-                            if (!saved_path.empty() && saved_cid.isValid()) {
-                                DM_DataType const saved_dt = dm->getType(saved_cid);
-                                bool has_rows = false;
-                                if (auto const pts = dm->getData<PointData>(saved_cid)) {
-                                    has_rows = pts->getTotalEntryCount() > 0U;
-                                } else if (auto const lns = dm->getData<LineData>(saved_cid)) {
-                                    has_rows = lns->getTotalEntryCount() > 0U;
-                                } else if (auto const msk = dm->getData<MaskData>(saved_cid)) {
-                                    has_rows = msk->getTotalEntryCount() > 0U;
-                                } else if (auto const ev =
-                                                   dm->getData<DigitalEventSeries>(saved_cid)) {
-                                    has_rows = !ev->view().empty();
-                                } else if (auto const iv = dm->getData<DigitalIntervalSeries>(
-                                                   saved_cid)) {
-                                    has_rows = !iv->view().empty();
-                                } else if (auto const ana =
-                                                   dm->getData<AnalogTimeSeries>(saved_cid)) {
-                                    has_rows = ana->getNumSamples() > 0U;
-                                } else if (auto const ten = dm->getData<TensorData>(saved_cid)) {
-                                    has_rows = ten->numRows() > 0U;
-                                }
-                                scratch_pool.recordSavedArtifact(
-                                        saved_path,
-                                        saved_fmt.empty() ? "csv" : saved_fmt,
-                                        saved_dt,
-                                        has_rows);
-                            }
-                            break;
-                        }
-                    }
-
-                    if (executed_cmd->isUndoable()) {
-                        undo_stack.push_back(IndexedUndoFrame{
-                                .cmd_idx = cmd_idx,
-                                .frame = UndoFrame{
-                                        .cmd = std::move(executed_cmd),
-                                        .cmd_name = info.name}});
-                    } else if (fuzz_spec.contract_spec.kind ==
-                               CommandContractKind::CompositeMetaCommand) {
-                        if (!seq_res.result.affected_keys.empty()) {
-                            undo_stack.clear();
-                        }
-                    } else if (fuzz_spec.contract_spec.scope_kind !=
-                               ContractScopeKind::ReadOnly) {
-                        undo_stack.clear();
-                    }
-                }
-            }
-
-            if (config.drain_undo_at_seed_end) {
-                std::size_t drain_step = config.steps_per_seed;
-                while (!undo_stack.empty()) {
-                    if (!pop_and_verify_undo(drain_step++)) {
-                        return;
-                    }
-                }
-                auto const final_inv = Neuralyzer::Entity::validateEntityInvariants(*dm);
-                ++out.live_invariant_audits_run;
-                if (!final_inv.ok()) {
-                    stop_requested.store(true, std::memory_order_relaxed);
-                    out.ok = false;
-                    out.failing_seed = seed;
-                    out.failing_step = drain_step;
-                    out.failure_report =
-                            "[EntityInvariantChecker post-undo drain] " +
-                            final_inv.violations.front();
-                    out.failing_seed_trace = seed_trace;
-                    return;
-                }
-            }
-
-            ++out.seeds_completed;
         }
     };
 
@@ -877,7 +823,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
         }
     }
 
-    for (WorkerResult & wr: worker_results) {
+    for (FuzzWorkerResult & wr: worker_results) {
         final_report.seeds_completed += wr.seeds_completed;
         final_report.total_exec_attempts += wr.total_exec_attempts;
         final_report.succeeded_exec_count += wr.succeeded_exec_count;

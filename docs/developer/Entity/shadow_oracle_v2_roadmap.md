@@ -203,10 +203,8 @@ public:
   - [x] **`Step S4.0c` (Shared `StochasticWorkspaceSeeder` Queries + In-Memory `ScratchPipelineSynthesizer` — Complete):**
     * Consolidated `LiveContainerEntry`, `kSeededWorkspaceFamilies`, `collectLiveContainers()`, `collectLiveClockKeys()`, `collectOwnedDiscreteElements()`, and `seedAllWorkspaceFamilies()` into `tests/shared/stochastic/StochasticWorkspaceSeeder.{hpp,cpp}`, removing duplicated copies across `SchemaParamSynthesizer.cpp`, `ScratchPipelineSynthesizer.cpp`, `MethodTableFuzzer.cpp`, and `RegistryCommandFuzzer.cpp`.
     * Factored `ScratchPipelineSynthesizer.{hpp,cpp}` to expose `synthesizeTransformPipeline(...)` returning a validated in-memory `TransformPipeline` (accepting an optional `TransformEligibilityFn` predicate), with `synthesizeScratchPipeline(...)` reduced to a thin `savePipelineToFile` wrapper; `24 / 24` `ShadowOracle` tests (`22.49 s`) and `clang-tidy` (`0` warnings) green.
-  - [ ] **`Step S4.0d` (`RegistryCommandFuzzer.cpp` Targeted Cleanup):**
-    * Replace the 7-type `has_rows` `if/else` (`L835–L855`) with `containerElementCount() > 0U` from `ContainerDigest`.
-    * Split the 507-line `runRegistryCommandFuzzer()` (`L454–L960`) into 3 focused helpers (`buildGeneratorCatalog`, `recordSavedScratchArtifact`, `runFuzzSeed`).
-    * **Gate:** Full `test_entity_state_machine` green (`23 / 23` commands, `0` leaks).
+  - [x] **`Step S4.0d` (`RegistryCommandFuzzer.cpp` Targeted Cleanup — Complete):**
+    * Dropped 7 concrete `DataObject` headers, replaced the 7-type `has_rows` `if/else` chain with `containerElementCount() > 0U` from `ContainerDigest`, and split `runRegistryCommandFuzzer()` into `buildGeneratorCatalog`, `recordSavedScratchArtifact`, and `runFuzzSeed` (`-108 LOC` net across `S4.0c–S4.0d` on `RegistryCommandFuzzer.cpp`); full `24 / 24` `ShadowOracle` suite and `clang-tidy` (`0` warnings) green.
 
 * **Step S4.1 — Lean Counterfactual Lineage Verifier (`Laws M1 & M2`, ~200–250 LOC) & Deterministic Fault-Injection Gate:**
   - [ ] Implement `MetamorphicLineageVerifier.{hpp,cpp}` directly atop `ContainerDigest::hashElementsBitExact()` (`8 B` `uint64_t` compares) and `extractElementClockTicksWindows()`, taking read-only `DataManager const &`, executing unbound `executePipeline()` replays, and applying strictly bounded perturbations (no mask bounding-box growth under ASan + OpenCV/LibTorch).
