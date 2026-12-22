@@ -1,3 +1,15 @@
+/**
+ * @file FlatZipView.hpp
+ * @brief Two-pointer time-aligned zip range over paired time-series element ranges
+ *
+ * Advances two sorted time-indexed ranges in lockstep by `TimeFrameIndex`, yielding `(TimeFrameIndex,
+ * std::pair<Val1, Val2>)` tuples when timestamps match (with broadcast support when one frame has
+ * count 1 and the other has count N, or strict N==M pairing) while tracking flat source indices
+ * (`currentSourceIndex1`, `currentSourceIndex2`) for zero-allocation provenance mapping.
+ *
+ * @note Owns single-clock `TimeFrameIndex` alignment of already clock-matched ranges; cross-clock
+ *       conversion and container storage live in `DataManagerIntegration` and `PipelineOutputBuilder`.
+ */
 #pragma once
 
 #include "TimeFrame/TimeFrameIndex.hpp"
@@ -186,6 +198,14 @@ public:
             return !(*this == other);
         }
 
+        [[nodiscard]] size_t currentSourceIndex1() const noexcept {
+            return (mode_ == Mode::BroadcastLeft) ? idx1_ : (idx1_ + inner_idx_);
+        }
+
+        [[nodiscard]] size_t currentSourceIndex2() const noexcept {
+            return (mode_ == Mode::BroadcastRight) ? idx2_ : (idx2_ + inner_idx_);
+        }
+
     private:
         enum class Mode { OneToOne,
                           BroadcastLeft,
@@ -279,6 +299,14 @@ public:
 
     [[nodiscard]] bool empty() const {
         return data1_.empty() || data2_.empty();
+    }
+
+    [[nodiscard]] size_t size1() const noexcept {
+        return data1_.size();
+    }
+
+    [[nodiscard]] size_t size2() const noexcept {
+        return data2_.size();
     }
 
 private:

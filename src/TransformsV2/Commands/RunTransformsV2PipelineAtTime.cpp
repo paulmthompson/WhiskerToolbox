@@ -12,11 +12,13 @@
 #include "DataManager/utils/DataManagerTemporalSubset.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 #include "TimeFrame/interval_data.hpp"
+#include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
 
 #include <exception>
 #include <string>
+#include <vector>
 
 #include <rfl/json.hpp>
 
@@ -91,10 +93,23 @@ CommandResult RunTransformsV2PipelineAtTime::execute(CommandContext const & ctx)
         return CommandResult::error(std::string(kCommandName) + ": " + subset_error);
     }
 
+    using Neuralyzer::Entity::Lineage::OpInputEdge;
+    using Neuralyzer::Entity::Lineage::OpInputKind;
+    using Neuralyzer::Entity::Lineage::TimeGroupedMapping;
+    using Neuralyzer::Entity::Lineage::TimeGroupKind;
+
+    VersionedEntityId const input_vid =
+            Neuralyzer::Transforms::V2::snapshotHostedContainerVersion(
+                    *ctx.data_manager, _params.input_key);
+    VersionedEntityId const prev_out_vid =
+            Neuralyzer::Transforms::V2::snapshotHostedContainerVersion(
+                    *ctx.data_manager, _params.output_key);
+
     DataTypeVariant output;
+    Neuralyzer::Transforms::V2::PipelineExecutionProvenance prov;
     try {
-        output = Neuralyzer::Transforms::V2::executePipeline(
-                subset.value(), pipeline);
+        output = Neuralyzer::Transforms::V2::executePipelineWithProvenance(
+                subset.value(), pipeline, prov);
     } catch (std::exception const & ex) {
         return CommandResult::error(
                 std::string(kCommandName) + ": pipeline execution failed: " +
@@ -108,6 +123,31 @@ CommandResult RunTransformsV2PipelineAtTime::execute(CommandContext const & ctx)
                 output,
                 kCommandName)) {
         return CommandResult::error(*store_error);
+    }
+
+    VersionedEntityId const new_out_vid =
+            Neuralyzer::Transforms::V2::snapshotHostedContainerVersion(
+                    *ctx.data_manager, _params.output_key);
+    if (new_out_vid.isValid() && (!prev_out_vid.isValid() || prev_out_vid != new_out_vid)) {
+        std::vector<OpInputEdge> input_edges;
+        if (input_vid.isValid()) {
+            input_edges.push_back(OpInputEdge{
+                    .source = input_vid,
+                    .kind = OpInputKind::DataContainer,
+                    .input_slot_idx = 0U});
+        }
+        if (prev_out_vid.isValid() && prev_out_vid.id == new_out_vid.id &&
+            prev_out_vid != input_vid) {
+            input_edges.push_back(OpInputEdge{
+                    .source = prev_out_vid,
+                    .kind = OpInputKind::DataContainer,
+                    .input_slot_idx = 1U});
+        }
+        prov.mapping = TimeGroupedMapping{
+                .kind = TimeGroupKind::AllToOneByTime,
+                .retained_src_frame_rle = {}};
+        static_cast<void>(Neuralyzer::Transforms::V2::commitHostedPipelineOpNode(
+                *ctx.data_manager, _params.output_key, input_edges, prov, 0U));
     }
 
     return CommandResult::ok({_params.output_key});

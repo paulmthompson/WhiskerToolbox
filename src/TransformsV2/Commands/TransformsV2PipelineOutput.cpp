@@ -76,7 +76,13 @@ storePipelineOutputMerged(DataManager & dm,
         }
     }
 
-    dm.setData(output_key, output, time_key);
+    static_cast<void>(dm.writeData(
+            output_key,
+            output,
+            time_key,
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::WholesaleReplacement,
+                    .origin = ContainerOrigin::Derived}));
     return std::nullopt;
 }
 
@@ -93,7 +99,13 @@ storePipelineOutputReplace(DataManager & dm,
                 "output_key '" + output_key + "' already exists with a different data type");
     }
 
-    dm.setData(output_key, output, time_key);
+    static_cast<void>(dm.writeData(
+            output_key,
+            output,
+            time_key,
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::WholesaleReplacement,
+                    .origin = ContainerOrigin::Derived}));
     return std::nullopt;
 }
 

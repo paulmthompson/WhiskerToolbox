@@ -418,6 +418,116 @@ TEST_CASE("MoveByEntityIds supports explicit IDs, GroupIds, cross-clock conversi
         CHECK(src->getStoredEvent(2U) == TimeFrameIndex{53});
         requireWorkspaceInvariants(*dm);
     }
+
+    SECTION("Storage ownership and cross-clock guards run before empty-ID and self-move shortcuts") {
+        REQUIRE(dm->setTime(TimeKey("empty_clk"), std::make_shared<TimeFrame>(std::vector<int>{})));
+
+        std::vector<EntityId> base_pt_ids;
+        {
+            CommandGuard const guard;
+            auto base_pts = std::make_shared<PointData>();
+            (void) base_pts->addAtTime(TimeFrameIndex{10}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
+            (void) base_pts->addAtTime(TimeFrameIndex{20}, Point2D<float>{2.0f, 2.0f}, NotifyObservers::No);
+            (void) base_pts->addAtTime(TimeFrameIndex{30}, Point2D<float>{3.0f, 3.0f}, NotifyObservers::No);
+            dm->setData("base_pts", base_pts, TimeKey("fast_1khz"));
+            for (auto const e: base_pts->elementsView()) {
+                base_pt_ids.push_back(e.id());
+            }
+            REQUIRE(base_pt_ids.size() == 3U);
+
+            // Non-contiguous 2-element view ({id0, id2}) so isStorageContiguous() == false
+            auto view_pts = PointData::createView(
+                    base_pts, std::unordered_set<EntityId>{base_pt_ids[0], base_pt_ids[2]});
+            REQUIRE_FALSE(view_pts->isStorageContiguous());
+            dm->setData("view_pts", view_pts, TimeKey("fast_1khz"));
+
+            dm->setData<PointData>("slow_pts", TimeKey("slow_100hz"));
+            dm->setData<PointData>("empty_clk_pts", TimeKey("empty_clk"));
+
+            auto base_ev = std::make_shared<DigitalEventSeries>();
+            base_ev->addEvent(TimeFrameIndex{10});
+            base_ev->addEvent(TimeFrameIndex{30});
+            dm->setData("base_ev", base_ev, TimeKey("fast_1khz"));
+
+            auto view_ev = DigitalEventSeries::createView(
+                    std::const_pointer_cast<DigitalEventSeries const>(base_ev),
+                    TimeFrameIndex{0},
+                    TimeFrameIndex{50});
+            REQUIRE(view_ev->isView());
+            dm->setData("view_ev", view_ev, TimeKey("fast_1khz"));
+        }
+
+        GroupId const empty_gid = dm->getEntityGroupManager()->createGroup("empty_group");
+
+        // 1. View storage rejected even on self-move or empty entity_ids / empty group
+        {
+            MoveByEntityIds self_view_pts(MoveByEntityIdsParams{
+                    .source_key = "view_pts",
+                    .destination_key = "view_pts",
+                    .entity_ids = std::vector<std::uint64_t>{base_pt_ids[0].id}});
+            CHECK_FALSE(self_view_pts.execute(ctx).success);
+
+            MoveByEntityIds empty_ids_view_pts(MoveByEntityIdsParams{
+                    .source_key = "view_pts",
+                    .destination_key = "base_pts",
+                    .entity_ids = std::vector<std::uint64_t>{}});
+            CHECK_FALSE(empty_ids_view_pts.execute(ctx).success);
+
+            MoveByEntityIds self_view_ev(MoveByEntityIdsParams{
+                    .source_key = "view_ev",
+                    .destination_key = "view_ev",
+                    .entity_ids = std::vector<std::uint64_t>{}});
+            CHECK_FALSE(self_view_ev.execute(ctx).success);
+
+            MoveByEntityIds dst_view_ev(MoveByEntityIdsParams{
+                    .source_key = "base_ev",
+                    .destination_key = "view_ev",
+                    .group_id = empty_gid.id});
+            CHECK_FALSE(dst_view_ev.execute(ctx).success);
+        }
+
+        // 2. Cross-clock mismatch and empty-TimeFrame rejected even when requested_ids is empty
+        {
+            MoveByEntityIds cross_clock_empty_ids(MoveByEntityIdsParams{
+                    .source_key = "base_pts",
+                    .destination_key = "slow_pts",
+                    .entity_ids = std::vector<std::uint64_t>{},
+                    .convert_clock = false});
+            CHECK_FALSE(cross_clock_empty_ids.execute(ctx).success);
+
+            MoveByEntityIds cross_clock_empty_group(MoveByEntityIdsParams{
+                    .source_key = "base_pts",
+                    .destination_key = "slow_pts",
+                    .group_id = empty_gid.id,
+                    .convert_clock = false});
+            CHECK_FALSE(cross_clock_empty_group.execute(ctx).success);
+
+            MoveByEntityIds empty_tf_convert(MoveByEntityIdsParams{
+                    .source_key = "base_pts",
+                    .destination_key = "empty_clk_pts",
+                    .entity_ids = std::vector<std::uint64_t>{},
+                    .convert_clock = true});
+            CHECK_FALSE(empty_tf_convert.execute(ctx).success);
+        }
+
+        // 3. Valid owning containers still succeed as no-ops on self-move or empty IDs
+        {
+            MoveByEntityIds valid_self_move(MoveByEntityIdsParams{
+                    .source_key = "base_pts",
+                    .destination_key = "base_pts",
+                    .entity_ids = std::vector<std::uint64_t>{base_pt_ids[0].id}});
+            REQUIRE(valid_self_move.execute(ctx).success);
+            REQUIRE(valid_self_move.undo(ctx).success);
+
+            MoveByEntityIds valid_cross_clock_empty(MoveByEntityIdsParams{
+                    .source_key = "base_pts",
+                    .destination_key = "slow_pts",
+                    .entity_ids = std::vector<std::uint64_t>{},
+                    .convert_clock = true});
+            REQUIRE(valid_cross_clock_empty.execute(ctx).success);
+            REQUIRE(valid_cross_clock_empty.undo(ctx).success);
+        }
+    }
 }
 
 TEST_CASE("DeleteByEntityIds deletes and restores across all 5 discrete container types",

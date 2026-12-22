@@ -1,19 +1,39 @@
+/**
+ * @file DataManagerIntegration.hpp
+ * @brief DataManager-backed multi-input pipeline orchestration and bound ProvenanceDag OpNode commitment
+ *
+ * Bridges JSON/descriptor-configured `TransformPipeline` and binary zip steps with `DataManager`
+ * container lookup, temporary unbound intermediate buffers, and bound `EntityRegistry` provenance
+ * recording (`commitBoundPipelineOpNode`, `commitHostedPipelineOpNode`). Unbound temporary steps
+ * fuse into downstream `OpNode` recipes so only bound output containers emit DAG nodes.
+ *
+ * @note Owns `DataManager`-coupled pipeline execution and bound `OpNode` emission; pure container
+ *       transform kernels and `TransformPipeline` remain independent of `DataManager`.
+ */
 #ifndef NEURALYZER_V2_DATAMANAGER_INTEGRATION_HPP
 #define NEURALYZER_V2_DATAMANAGER_INTEGRATION_HPP
 
 #include "DataManager/DataManagerTypes.hpp"// DataTypeVariant
+#include "Entity/ContainerIdentity.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
+#include "core/TransformPipeline.hpp"
 
 #include <nlohmann/json_fwd.hpp>
 #include <rfl/Generic.hpp>
 
+#include <cstdint>
 #include <fstream>
 #include <functional>
 
 #include <optional>
+#include <span>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 class DataManager;
+class EntityRegistry;
 
 namespace Neuralyzer::Transforms::V2 {
 
@@ -466,6 +486,13 @@ private:
     // Temporary data storage for intermediate results
     std::unordered_map<std::string, DataTypeVariant> temporary_data_;
 
+    struct PendingStepProvenance {
+        std::vector<Neuralyzer::Entity::Lineage::OpInputEdge> inputs;
+        PipelineExecutionProvenance execution;
+        std::uint16_t mapping_input_slot{0U};
+    };
+    std::unordered_map<std::string, PendingStepProvenance> temporary_provenance_;
+
     /**
      * @brief Parse the JSON format (handles both direct and V1-compatible formats)
      */
@@ -504,7 +531,8 @@ private:
     static std::optional<DataTypeVariant> executeTransform(
             std::string const & transform_name,
             DataTypeVariant const & input_data,
-            std::optional<rfl::Generic> const & parameters);
+            std::optional<rfl::Generic> const & parameters,
+            PipelineExecutionProvenance * out_provenance = nullptr);
 
     /**
      * @brief Execute a container transform with dynamic dispatch
@@ -514,21 +542,17 @@ private:
     static std::optional<DataTypeVariant> executeContainerTransformDynamic(
             std::string const & transform_name,
             DataTypeVariant const & input_data,
-            std::optional<rfl::Generic> const & parameters);
+            std::optional<rfl::Generic> const & parameters,
+            PipelineExecutionProvenance * out_provenance = nullptr);
 
     /**
      * @brief Execute a multi-input (binary) transform step
-     * 
-     * Handles steps with additional_input_keys by:
-     * 1. Retrieving all input containers
-     * 2. Creating a zipped view using FlatZipView
-     * 3. Building a fused pipeline for consecutive element-wise steps
-     * 4. Executing and materializing the result
-     * 
-     * @param step_index Index of the multi-input step
-     * @return Result containing output data or error
      */
-    std::optional<DataTypeVariant> executeMultiInputStep(size_t step_index);
+    std::optional<DataTypeVariant> executeMultiInputStep(
+            size_t step_index,
+            PipelineExecutionProvenance * out_provenance = nullptr,
+            std::uint16_t * out_mapping_input_slot = nullptr,
+            size_t * out_steps_consumed = nullptr);
 
     /**
      * @brief Execute a segment of fused steps
@@ -601,6 +625,50 @@ std::vector<DataInfo> load_data_from_json_config_v2(
         DataManager * dm,
         nlohmann::json const & j,
         std::string const & base_path);
+
+// ============================================================================
+// Bound Provenance OpNode Recording Helpers
+// ============================================================================
+
+/**
+ * @brief Snapshot the current `VersionedEntityId` of a DataManager-hosted container key,
+ *        or an invalid `VersionedEntityId{}` if @p data_key is not hosted.
+ */
+[[nodiscard]] VersionedEntityId snapshotHostedContainerVersion(
+        DataManager const & dm,
+        std::string const & data_key);
+
+/**
+ * @brief Snapshot the current `VersionedEntityId` of a DataManager-hosted `TimeFrame` key,
+ *        or an invalid `VersionedEntityId{}` if @p time_key is not hosted.
+ */
+[[nodiscard]] VersionedEntityId snapshotHostedClockVersion(
+        DataManager const & dm,
+        TimeKey const & time_key);
+
+/**
+ * @brief Commit an `OpNode` to @p registry strictly when @p target_identity is bound (`isBound()`).
+ *
+ * Performs zero locks and zero heap allocations when @p registry is `nullptr` (non-owning, returns
+ * `OpNodeId{0}`) or @p target_identity is unbound (e.g., on worker replay outputs or temporary
+ * pipeline buffers), and skips cyclic self-edges on no-op merges.
+ */
+Neuralyzer::Entity::Lineage::OpNodeId commitBoundPipelineOpNode(
+        EntityRegistry * registry,
+        ContainerIdentity const & target_identity,
+        std::span<Neuralyzer::Entity::Lineage::OpInputEdge const> inputs,
+        PipelineExecutionProvenance const & provenance,
+        std::uint16_t mapping_input_slot = 0U);
+
+/**
+ * @brief Commit an `OpNode` for a DataManager-hosted @p output_key when bound.
+ */
+Neuralyzer::Entity::Lineage::OpNodeId commitHostedPipelineOpNode(
+        DataManager & dm,
+        std::string const & output_key,
+        std::span<Neuralyzer::Entity::Lineage::OpInputEdge const> inputs,
+        PipelineExecutionProvenance const & provenance,
+        std::uint16_t mapping_input_slot = 0U);
 
 }// namespace Neuralyzer::Transforms::V2
 

@@ -2,10 +2,12 @@
  * @file ElementRegistryRegistration.hpp
  * @brief Out-of-line registration templates and RAII helpers for ElementRegistry
  *
- * Include this header only in translation units that register transforms with
- * ElementRegistry. Callers that only query or execute transforms should include
- * ElementRegistry.hpp instead to avoid pulling in reflect-cpp JSON and schema
- * extraction templates.
+ * Isolates heavy `reflect-cpp` JSON serialization/deserialization, `ParameterSchema` extraction,
+ * and pre-bound `TypedParamExecutor` factory synthesis into a registration-only header so callers
+ * that merely query or execute transforms via `ElementRegistry.hpp` avoid template bloat.
+ *
+ * @note Include only in translation units that register transforms; runtime query and pipeline
+ *       execution live in `ElementRegistry.hpp` and `TransformPipeline.hpp`.
  */
 #ifndef NEURALYZER_V2_ELEMENT_REGISTRY_REGISTRATION_HPP
 #define NEURALYZER_V2_ELEMENT_REGISTRY_REGISTRATION_HPP
@@ -63,6 +65,14 @@ void ElementRegistry::registerTransform(
     // Auto-register all parameter-related factories (JSON, validator, executor, PipelineStep)
     registerParamDeserializerIfNeeded<In, Out, Params>(metadata.annotate_schema);
 
+    // Pre-bind named typed executor factory capturing `transform` directly (0 per-element hash lookups)
+    TypeTriple const triple{typeid(In), typeid(Out), typeid(Params)};
+    named_typed_executor_factories_[std::make_pair(triple, name)] =
+            [transform](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
+        auto params = std::any_cast<Params>(params_any);
+        return std::make_unique<TypedParamExecutor<In, Out, Params>>(transform, std::move(params));
+    };
+
     // Register container operations for input and output types
     registerContainerOps<In>();
     registerContainerOps<Out>();
@@ -115,6 +125,15 @@ void ElementRegistry::registerTimeGroupedTransform(
 
     // Auto-register all parameter-related factories
     registerParamDeserializerIfNeeded<In, Out, Params>(metadata.annotate_schema);
+
+    // Pre-bind named time-grouped executor factory capturing `transform` directly
+    TypeTriple const triple{typeid(In), typeid(Out), typeid(Params)};
+    named_time_grouped_executor_factories_[std::make_pair(triple, name)] =
+            [transform](std::any const & params_any) -> std::unique_ptr<ITimeGroupedParamExecutor> {
+        auto params = std::any_cast<Params>(params_any);
+        return std::make_unique<TypedTimeGroupedParamExecutor<In, Out, Params>>(
+                transform, std::move(params));
+    };
 
     // Register container operations for input and output types
     registerContainerOps<In>();
@@ -177,6 +196,14 @@ void ElementRegistry::registerBinaryTransform(
     // Auto-register all parameter-related factories
     // For binary transforms, use the tuple input type
     registerParamDeserializerIfNeeded<TupleIn, Out, Params>(metadata.annotate_schema);
+
+    TypeTriple const triple{typeid(TupleIn), typeid(Out), typeid(Params)};
+    named_typed_executor_factories_[std::make_pair(triple, name)] =
+            [transform](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
+        auto params = std::any_cast<Params>(params_any);
+        return std::make_unique<TypedParamExecutor<TupleIn, Out, Params>>(
+                transform, std::move(params));
+    };
 }
 
 // ============================================================================
@@ -308,9 +335,16 @@ void ElementRegistry::registerParamDeserializerIfNeeded(
             return res.has_value() ? std::move(res.value) : std::any{};
         };
 
-        // 2. Register validator to check std::any contains correct type
+        // 2. Register validator and canonical JSON serializer for this parameter type
         param_validators_[type_idx] = [](std::any const & params_any) -> bool {
             return std::any_cast<Params>(&params_any) != nullptr;
+        };
+
+        param_serializers_[type_idx] = [](std::any const & params_any) -> std::string {
+            if (auto const * typed = std::any_cast<Params>(&params_any)) {
+                return rfl::json::write(*typed);
+            }
+            return "{}";
         };
     }
 
@@ -327,24 +361,19 @@ void ElementRegistry::registerParamDeserializerIfNeeded(
         };
     }
 
-    // ALWAYS register executor factories for this specific (In, Out, Params) combination
-    // These are keyed by the triple, so we need to register them even if Params is already known
-
-    // 3. Register typed executor factory (for zero-dispatch pipeline execution)
-    registerTypedExecutorFactory<In, Out, Params>(
+    // Register default type-triple executor factories without populating custom override maps
+    TypeTriple const triple{typeid(In), typeid(Out), typeid(Params)};
+    typed_executor_factories_[triple] =
             [](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
-                auto params = std::any_cast<Params>(params_any);
-                return std::make_unique<TypedParamExecutor<In, Out, Params>>(
-                        std::move(params));
-            });
+        auto params = std::any_cast<Params>(params_any);
+        return std::make_unique<TypedParamExecutor<In, Out, Params>>(std::move(params));
+    };
 
-    // 4. Register typed time-grouped executor factory
-    registerTimeGroupedExecutorFactory<In, Out, Params>(
+    time_grouped_executor_factories_[triple] =
             [](std::any const & params_any) -> std::unique_ptr<ITimeGroupedParamExecutor> {
-                auto params = std::any_cast<Params>(params_any);
-                return std::make_unique<TypedTimeGroupedParamExecutor<In, Out, Params>>(
-                        std::move(params));
-            });
+        auto params = std::any_cast<Params>(params_any);
+        return std::make_unique<TypedTimeGroupedParamExecutor<In, Out, Params>>(std::move(params));
+    };
 }
 
 template<typename InContainer, typename OutContainer, typename Params>
@@ -378,6 +407,13 @@ void ElementRegistry::registerContainerParamHandling(
 
         param_validators_[type_idx] = [](std::any const & params_any) -> bool {
             return std::any_cast<Params>(&params_any) != nullptr;
+        };
+
+        param_serializers_[type_idx] = [](std::any const & params_any) -> std::string {
+            if (auto const * typed = std::any_cast<Params>(&params_any)) {
+                return rfl::json::write(*typed);
+            }
+            return "{}";
         };
     }
 

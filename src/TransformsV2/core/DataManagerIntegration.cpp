@@ -9,8 +9,10 @@
 #include "algorithms/SpikeWaveformExtraction/SpikeWaveformExtraction.hpp"
 #include "core/ElementRegistry.hpp"
 #include "core/RegisteredTransforms.hpp"
+#include "core/TransformCouplingCatalog.hpp"
 #include "core/TransformPipeline.hpp"
 #include "detail/FlatZipView.hpp"
+#include "detail/PipelineOutputBuilder.hpp"
 #include "io/ParameterIO.hpp"// loadParametersForTransform
 #include "io/PipelineLoader.hpp"
 
@@ -19,6 +21,7 @@
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Media/Media_Data.hpp"
@@ -183,6 +186,7 @@ V2PipelineResult DataManagerPipelineExecutor::execute(V2PipelineProgressCallback
     try {
         // Clear temporary data from previous executions
         temporary_data_.clear();
+        temporary_provenance_.clear();
 
         for (size_t i = 0; i < steps_.size(); ++i) {
             auto const & step = steps_[i];
@@ -250,19 +254,19 @@ V2StepResult DataManagerPipelineExecutor::executeStep(
 
     try {
         std::optional<DataTypeVariant> output_data;
+        PipelineExecutionProvenance step_prov;
+        std::uint16_t step_mapping_slot = 0U;
 
         // Check if this is a multi-input step
         if (step.isMultiInput()) {
-            // Use specialized multi-input execution path
-            output_data = executeMultiInputStep(step_index);
+            output_data = executeMultiInputStep(
+                    step_index, &step_prov, &step_mapping_slot, nullptr);
             if (!output_data.has_value()) {
                 result.success = false;
                 result.error_message = "Multi-input transform '" + step.transform_name + "' failed to execute";
                 return result;
             }
         } else {
-            // Single-input execution path (existing logic)
-            // 1. Get input data from DataManager or temporary storage
             auto input_data = getInputData(step.input_key);
             if (!input_data.has_value()) {
                 result.success = false;
@@ -270,8 +274,8 @@ V2StepResult DataManagerPipelineExecutor::executeStep(
                 return result;
             }
 
-            // 2. Execute the transform using V2 system
-            output_data = executeTransform(step.transform_name, input_data.value(), step.parameters);
+            output_data = executeTransform(
+                    step.transform_name, input_data.value(), step.parameters, &step_prov);
             if (!output_data.has_value()) {
                 result.success = false;
                 result.error_message = "Transform '" + step.transform_name + "' failed to execute";
@@ -279,19 +283,143 @@ V2StepResult DataManagerPipelineExecutor::executeStep(
             }
         }
 
-        // 3. Store output data
-        if (step.output_key.has_value() && !step.output_key.value().empty()) {
+        // Assemble upstream inputs (fusing through unbound temporary_data_ steps when present)
+        using namespace Neuralyzer::Entity::Lineage;
+        PendingStepProvenance pending;
+        pending.execution = std::move(step_prov);
+        pending.mapping_input_slot = step_mapping_slot;
+
+        auto const input_keys = step.getAllInputKeys();
+        if (input_keys.size() == 1U) {
+            if (auto const tmp_it = temporary_provenance_.find(input_keys[0]);
+                tmp_it != temporary_provenance_.end()) {
+                PendingStepProvenance const & up = tmp_it->second;
+                pending.inputs = up.inputs;
+                pending.mapping_input_slot = up.mapping_input_slot;
+
+                // Compose flat-index mapping across the unbound temporary hop
+                auto const * a1 = std::get_if<AffineBijection1To1>(&up.execution.mapping);
+                auto const * a2 = std::get_if<AffineBijection1To1>(&pending.execution.mapping);
+                if (a1 != nullptr && a2 != nullptr && a1->element_count == a2->element_count) {
+                    pending.execution.mapping = AffineBijection1To1{
+                            .element_count = a2->element_count,
+                            .src_offset = a1->src_offset + a2->src_offset};
+                } else if (auto const * bm1 = std::get_if<BitmaskSurvivor1To1>(&up.execution.mapping);
+                           bm1 != nullptr && a2 != nullptr &&
+                           a2->src_offset == 0 && a2->element_count == bm1->survivorCount()) {
+                    pending.execution.mapping = *bm1;
+                } else if (a1 != nullptr && a1->src_offset == 0) {
+                    if (auto const * bm2 = std::get_if<BitmaskSurvivor1To1>(&pending.execution.mapping);
+                        bm2 != nullptr && bm2->sourceCount() == a1->element_count) {
+                        pending.execution.mapping = *bm2;
+                    } else if (std::holds_alternative<TimeGroupedMapping>(pending.execution.mapping)) {
+                        // Keep downstream TimeGroupedMapping directly
+                    } else {
+                        pending.execution.mapping = TimeGroupedMapping{
+                                .kind = TimeGroupKind::AllToOneByTime,
+                                .retained_src_frame_rle = {}};
+                    }
+                } else {
+                    pending.execution.mapping = TimeGroupedMapping{
+                            .kind = TimeGroupKind::AllToOneByTime,
+                            .retained_src_frame_rle = {}};
+                }
+
+                pending.execution.stencil = composeCouplingStencils(
+                        up.execution.stencil, pending.execution.stencil);
+                std::vector<StepRecipe> combined_steps = up.execution.steps;
+                combined_steps.insert(
+                        combined_steps.end(),
+                        pending.execution.steps.begin(),
+                        pending.execution.steps.end());
+                pending.execution.steps = std::move(combined_steps);
+            }
+        }
+
+        if (pending.inputs.empty()) {
+            for (std::size_t slot = 0U; slot < input_keys.size(); ++slot) {
+                VersionedEntityId const vid =
+                        snapshotHostedContainerVersion(*data_manager_, input_keys[slot]);
+                if (vid.isValid()) {
+                    pending.inputs.push_back(OpInputEdge{
+                            .source = vid,
+                            .kind = OpInputKind::DataContainer,
+                            .input_slot_idx = static_cast<std::uint16_t>(slot)});
+                } else if (auto const tmp_it = temporary_provenance_.find(input_keys[slot]);
+                           tmp_it != temporary_provenance_.end()) {
+                    for (OpInputEdge edge: tmp_it->second.inputs) {
+                        if (edge.kind == OpInputKind::DataContainer) {
+                            edge.input_slot_idx = static_cast<std::uint16_t>(slot);
+                        }
+                        pending.inputs.push_back(edge);
+                    }
+                }
+            }
+        }
+
+        if (step.output_time_key.has_value() && !step.output_time_key->empty()) {
+            VersionedEntityId const clk_vid =
+                    snapshotHostedClockVersion(*data_manager_, TimeKey(*step.output_time_key));
+            if (clk_vid.isValid()) {
+                pending.inputs.push_back(OpInputEdge{
+                        .source = clk_vid,
+                        .kind = OpInputKind::TimeFrameClock,
+                        .input_slot_idx = 0U});
+            }
+        }
+
+        // 3. Store output data (committing OpNode strictly when stored to a bound DataManager container)
+        if (step.output_key.has_value() && !step.output_key->empty()) {
+            VersionedEntityId const prev_out_vid =
+                    snapshotHostedContainerVersion(*data_manager_, *step.output_key);
+
             auto store_error = storeOutputData(
-                    step.output_key.value(), output_data.value(),
+                    *step.output_key, output_data.value(),
                     step.step_id, step.input_key, step.output_time_key);
             if (!store_error.empty()) {
                 result.success = false;
                 result.error_message = store_error;
                 return result;
             }
+
+            VersionedEntityId const new_out_vid =
+                    snapshotHostedContainerVersion(*data_manager_, *step.output_key);
+            if (new_out_vid.isValid()) {
+                bool const was_in_place_merge =
+                        prev_out_vid.isValid() && prev_out_vid.id == new_out_vid.id;
+                if (was_in_place_merge && prev_out_vid.version == new_out_vid.version) {
+                    // No-op merge did not advance container revision
+                } else {
+                    if (was_in_place_merge) {
+                        bool already_listed = false;
+                        for (OpInputEdge const & e: pending.inputs) {
+                            if (e.kind == OpInputKind::DataContainer && e.source == prev_out_vid) {
+                                already_listed = true;
+                                break;
+                            }
+                        }
+                        if (!already_listed) {
+                            pending.inputs.push_back(OpInputEdge{
+                                    .source = prev_out_vid,
+                                    .kind = OpInputKind::DataContainer,
+                                    .input_slot_idx = static_cast<std::uint16_t>(input_keys.size())});
+                        }
+                        pending.execution.mapping = TimeGroupedMapping{
+                                .kind = TimeGroupKind::AllToOneByTime,
+                                .retained_src_frame_rle = {}};
+                    }
+                    static_cast<void>(commitHostedPipelineOpNode(
+                            *data_manager_,
+                            *step.output_key,
+                            pending.inputs,
+                            pending.execution,
+                            pending.mapping_input_slot));
+                }
+            }
         } else {
-            // Store as temporary data using step_id as key
+            // Unbound temporary intermediate: zero EntityRegistry locks or OpNode allocations
             temporary_data_[step.step_id] = output_data.value();
+            temporary_provenance_[step.step_id] = std::move(pending);
         }
 
         result.success = true;
@@ -335,6 +463,7 @@ void DataManagerPipelineExecutor::clear() {
     steps_.clear();
     metadata_.reset();
     temporary_data_.clear();
+    temporary_provenance_.clear();
 }
 
 std::optional<DataTypeVariant> DataManagerPipelineExecutor::getInputData(std::string const & input_key) {
@@ -374,6 +503,33 @@ std::optional<int64_t> getOutputSampleCount(DataTypeVariant const & data) {
                       data);
 }
 
+[[nodiscard]] std::optional<std::size_t> getVariantElementOrRowCount(DataTypeVariant const & data) {
+    return std::visit(
+            [](auto const & data_ptr) -> std::optional<std::size_t> {
+                if (!data_ptr) {
+                    return std::nullopt;
+                }
+                using T = std::remove_cv_t<std::remove_reference_t<decltype(*data_ptr)>>;
+                if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
+                    return data_ptr->getNumSamples();
+                } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
+                    return data_ptr->getTotalValueCount();
+                } else if constexpr (std::is_same_v<T, MaskData> ||
+                                     std::is_same_v<T, LineData> ||
+                                     std::is_same_v<T, PointData>) {
+                    return data_ptr->getTotalEntryCount();
+                } else if constexpr (std::is_same_v<T, DigitalEventSeries> ||
+                                     std::is_same_v<T, DigitalIntervalSeries>) {
+                    return data_ptr->size();
+                } else if constexpr (std::is_same_v<T, TensorData>) {
+                    return data_ptr->numRows();
+                } else {
+                    return std::nullopt;
+                }
+            },
+            data);
+}
+
 }// anonymous namespace
 
 std::string DataManagerPipelineExecutor::storeOutputData(
@@ -410,10 +566,56 @@ std::string DataManagerPipelineExecutor::storeOutputData(
 
         time_key = target_key;
     } else {
-        // Propagate input's TimeKey
-        TimeKey const input_time_key = data_manager_->getTimeKey(input_key);
-        if (!input_time_key.empty()) {
-            time_key = input_time_key;
+        // Propagate input's TimeKey (resolving through unbound temporary_data_ steps when present)
+        if (!temporary_data_.contains(input_key)) {
+            TimeKey const input_time_key = data_manager_->getTimeKey(input_key);
+            if (!input_time_key.empty()) {
+                time_key = input_time_key;
+            }
+        } else if (auto const tmp_it = temporary_provenance_.find(input_key);
+                   tmp_it != temporary_provenance_.end()) {
+            if (auto const * reg = data_manager_->getEntityRegistry()) {
+                for (auto const & edge: tmp_it->second.inputs) {
+                    if (edge.kind == Neuralyzer::Entity::Lineage::OpInputKind::DataContainer) {
+                        auto const meta = reg->containerMeta(edge.source.id);
+                        if (meta.has_value() && meta->clock_entity_id.isValid()) {
+                            std::string const clk_name = reg->containerName(meta->clock_entity_id);
+                            if (!clk_name.empty()) {
+                                time_key = TimeKey(clk_name);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!data_manager_->getTime(time_key)) {
+            std::shared_ptr<TimeFrame> const data_tf = std::visit(
+                    [](auto const & ptr) -> std::shared_ptr<TimeFrame> {
+                        if (!ptr) {
+                            return nullptr;
+                        }
+                        using T = std::decay_t<decltype(*ptr)>;
+                        if constexpr (requires(T const & obj) { obj.getTimeFrame(); }) {
+                            return ptr->getTimeFrame();
+                        } else {
+                            return nullptr;
+                        }
+                    },
+                    data);
+            auto const registered_tks = data_manager_->getTimeFrameKeys();
+            if (data_tf != nullptr) {
+                for (TimeKey const & tk: registered_tks) {
+                    if (data_manager_->getTime(tk) == data_tf) {
+                        time_key = tk;
+                        break;
+                    }
+                }
+            }
+            if (!data_manager_->getTime(time_key) && registered_tks.size() == 1U) {
+                time_key = registered_tks.front();
+            }
         }
     }
 
@@ -438,7 +640,17 @@ std::string DataManagerPipelineExecutor::storeOutputData(
         }
     }
 
-    data_manager_->setData(output_key, data, time_key);
+    auto const write_res = data_manager_->writeData(
+            output_key,
+            data,
+            time_key,
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::WholesaleReplacement,
+                    .origin = ContainerOrigin::Derived});
+    if (!write_res.ok()) {
+        return "Step '" + step_id + "': failed to store output '" + output_key +
+               "' under TimeKey '" + time_key.str() + "'";
+    }
 
     return {};
 }
@@ -446,13 +658,15 @@ std::string DataManagerPipelineExecutor::storeOutputData(
 std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeTransform(
         std::string const & transform_name,
         DataTypeVariant const & input_data,
-        std::optional<rfl::Generic> const & parameters) {
+        std::optional<rfl::Generic> const & parameters,
+        PipelineExecutionProvenance * out_provenance) {
 
     auto & registry = ElementRegistry::instance();
 
     // Check if this is a container transform first
     if (registry.isContainerTransform(transform_name)) {
-        return executeContainerTransformDynamic(transform_name, input_data, parameters);
+        return executeContainerTransformDynamic(
+                transform_name, input_data, parameters, out_provenance);
     }
 
     // Get element transform metadata
@@ -502,6 +716,9 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeTransform(
 
     // Execute pipeline on the input data
     try {
+        if (out_provenance != nullptr) {
+            return executePipelineWithProvenance(input_data, pipeline, *out_provenance);
+        }
         return executePipeline(input_data, pipeline);
     } catch (std::exception const & e) {
         std::cerr << "Pipeline execution failed: " << e.what() << std::endl;
@@ -512,7 +729,8 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeTransform(
 std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeContainerTransformDynamic(
         std::string const & transform_name,
         DataTypeVariant const & input_data,
-        std::optional<rfl::Generic> const & parameters) {
+        std::optional<rfl::Generic> const & parameters,
+        PipelineExecutionProvenance * out_provenance) {
 
     auto & registry = ElementRegistry::instance();
 
@@ -525,17 +743,17 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeContainerTran
 
     try {
         std::any params_any;
+        std::string params_json = "{}";
 
         // Load parameters if provided, otherwise use default
         if (parameters.has_value()) {
-            std::string const params_json = rfl::json::write(parameters.value());
+            params_json = rfl::json::write(parameters.value());
             params_any = Examples::loadParametersForTransform(transform_name, params_json);
             if (!params_any.has_value()) {
                 std::cerr << "Failed to load parameters for container transform '" << transform_name << "'" << std::endl;
                 return std::nullopt;
             }
         } else {
-            // Use the default parameter deserializer with empty JSON
             params_any = Examples::loadParametersForTransform(transform_name, "{}");
             if (!params_any.has_value()) {
                 std::cerr << "Failed to create default parameters for container transform '" << transform_name << "'" << std::endl;
@@ -543,9 +761,28 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeContainerTran
             }
         }
 
+        auto const in_count = out_provenance ? getVariantElementOrRowCount(input_data)
+                                             : std::nullopt;
+
         // Execute using the registry's dynamic container execution
         ComputeContext const ctx;
         auto result = registry.executeContainerTransformDynamic(transform_name, input_data, params_any, ctx);
+
+        if (out_provenance != nullptr) {
+            using namespace Neuralyzer::Entity::Lineage;
+            auto const out_count = getVariantElementOrRowCount(result);
+            out_provenance->mapping =
+                    (in_count.has_value() && out_count.has_value() && *in_count == *out_count)
+                            ? MappingDescriptor{AffineBijection1To1{.element_count = *out_count}}
+                            : MappingDescriptor{TimeGroupedMapping{
+                                      .kind = TimeGroupKind::AllToOneByTime,
+                                      .retained_src_frame_rle = {}}};
+            out_provenance->stencil =
+                    TransformCouplingCatalog::instance().resolveStencil(transform_name, params_json);
+            out_provenance->steps = {StepRecipe{
+                    .operation_name = transform_name,
+                    .params_json = params_json}};
+        }
         return result;
 
     } catch (std::exception const & e) {
@@ -560,11 +797,55 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeContainerTran
 
 namespace {
 
+[[nodiscard]] Neuralyzer::Entity::Lineage::MappingDescriptor buildZipSlot0Mapping(
+        std::size_t slot0_total_count,
+        std::span<std::size_t const> surviving_slot0_indices) {
+    using namespace Neuralyzer::Entity::Lineage;
+    if (surviving_slot0_indices.size() == slot0_total_count) {
+        bool identity = true;
+        for (std::size_t i = 0U; i < slot0_total_count; ++i) {
+            if (surviving_slot0_indices[i] != i) {
+                identity = false;
+                break;
+            }
+        }
+        if (identity) {
+            return AffineBijection1To1{.element_count = slot0_total_count, .src_offset = 0};
+        }
+    }
+    bool strictly_increasing = true;
+    for (std::size_t i = 0U; i < surviving_slot0_indices.size(); ++i) {
+        if (surviving_slot0_indices[i] >= slot0_total_count ||
+            (i > 0U && surviving_slot0_indices[i] <= surviving_slot0_indices[i - 1U])) {
+            strictly_increasing = false;
+            break;
+        }
+    }
+    if (strictly_increasing) {
+        return BitmaskSurvivor1To1::fromSurvivorIndices(
+                slot0_total_count, surviving_slot0_indices);
+    }
+    std::vector<ContiguousIndexRun> runs;
+    std::size_t d = 0U;
+    while (d < surviving_slot0_indices.size()) {
+        std::size_t const run_dst = d;
+        std::size_t const run_src = surviving_slot0_indices[d];
+        std::size_t count = 1U;
+        while (d + count < surviving_slot0_indices.size() &&
+               surviving_slot0_indices[d + count] == run_src + count) {
+            ++count;
+        }
+        runs.push_back(ContiguousIndexRun{
+                .dst_start = run_dst,
+                .src_start = run_src,
+                .count = count});
+        d += count;
+    }
+    return PiecewiseRunMap(std::move(runs));
+}
+
 /**
  * @brief Helper to execute binary transform on two containers with elements()
- * 
- * This is only instantiated for container types that have ElementFor specializations.
- * Uses SFINAE to ensure proper compile-time dispatch.
  */
 template<typename Container1, typename Container2>
 auto executeBinaryTransformImpl(
@@ -574,7 +855,9 @@ auto executeBinaryTransformImpl(
         std::any const & params_any,
         std::vector<DataManagerStepDescriptor> const & steps,
         size_t step_index,
-        DataManagerPipelineExecutor const & executor)
+        DataManagerPipelineExecutor const & executor,
+        PipelineExecutionProvenance * out_provenance,
+        size_t * out_steps_consumed)
         -> std::enable_if_t<
                 has_element_type_v<Container1> && has_element_type_v<Container2>,
                 std::optional<DataTypeVariant>> {
@@ -592,19 +875,10 @@ auto executeBinaryTransformImpl(
         }
     }
 
-    // Create zip view
     FlatZipView zip_view(data1_ptr->elements(), data2_ptr->elements());
 
-    // Adapt to (time, tuple) format for pipeline
-    auto pipeline_input = zip_view | std::views::transform([](auto const & triplet) {
-                              auto const & [time, e1, e2] = triplet;
-                              return std::make_pair(time, std::make_tuple(e1, e2));
-                          });
-
-    // Build pipeline - include this step and any following fusible steps
+    // Build pipeline - include this step (unless following steps also have explicit output_key in step-by-step mode)
     TransformPipeline pipeline;
-
-    // Add current step
     try {
         auto pipeline_step = Examples::createPipelineStepFromRegistry(
                 registry, transform_name, params_any);
@@ -614,84 +888,135 @@ auto executeBinaryTransformImpl(
         return std::nullopt;
     }
 
-    // Check if following steps can be fused (they use this step's output)
-    for (size_t i = step_index + 1; i < steps.size(); ++i) {
-        if (!executor.canFuseStep(i)) break;
-        if (!executor.stepsAreChained(i - 1, i)) break;
+    // Only fuse subsequent steps when the caller requested multi-step segment consumption
+    if (out_steps_consumed != nullptr) {
+        for (size_t i = step_index + 1; i < steps.size(); ++i) {
+            if (!executor.canFuseStep(i)) break;
+            if (!executor.stepsAreChained(i - 1, i)) break;
 
-        auto const & next_step = steps[i];
-        std::any next_params;
-        if (next_step.parameters.has_value()) {
-            std::string const params_json = rfl::json::write(next_step.parameters.value());
-            next_params = Examples::loadParametersForTransform(next_step.transform_name, params_json);
-        } else {
-            next_params = Examples::loadParametersForTransform(next_step.transform_name, "{}");
+            auto const & next_step = steps[i];
+            std::any next_params;
+            if (next_step.parameters.has_value()) {
+                std::string const params_json = rfl::json::write(next_step.parameters.value());
+                next_params = Examples::loadParametersForTransform(next_step.transform_name, params_json);
+            } else {
+                next_params = Examples::loadParametersForTransform(next_step.transform_name, "{}");
+            }
+
+            if (!next_params.has_value()) break;
+
+            try {
+                auto next_pipeline_step = Examples::createPipelineStepFromRegistry(
+                        registry, next_step.transform_name, next_params);
+                pipeline.addStep(std::move(next_pipeline_step));
+            } catch (...) {
+                break;
+            }
         }
-
-        if (!next_params.has_value()) break;
-
-        try {
-            auto next_pipeline_step = Examples::createPipelineStepFromRegistry(
-                    registry, next_step.transform_name, next_params);
-            pipeline.addStep(std::move(next_pipeline_step));
-        } catch (...) {
-            break;
-        }
+        *out_steps_consumed = pipeline.size();
     }
 
-    // Execute the fused pipeline
     try {
-        auto result_view = pipeline.executeFromView<TupleType>(pipeline_input);
+        auto const & head_step = pipeline.getStep(0);
+        auto const * head_meta = registry.getMetadata(head_step.transform_name);
+        if (!head_meta) {
+            return std::nullopt;
+        }
+        auto head_exec = registry.createTypedExecutor(
+                head_step.transform_name,
+                TypeTriple{.input_type = std::type_index(typeid(TupleType)),
+                           .output_type = head_meta->output_type,
+                           .params_type = head_meta->params_type},
+                head_step.params);
 
-        // Materialize results into output container
-        // Determine output type from the last step's metadata
-        auto last_step_idx = step_index + pipeline.size() - 1;
-        auto const & last_step = steps[last_step_idx];
-        auto const * meta = registry.getMetadata(last_step.transform_name);
+        std::vector<std::pair<std::string, std::unique_ptr<IParamExecutor>>> tail_execs;
+        tail_execs.reserve(pipeline.size() - 1U);
+        for (size_t s = 1U; s < pipeline.size(); ++s) {
+            auto const & tstep = pipeline.getStep(s);
+            auto const * tmeta = registry.getMetadata(tstep.transform_name);
+            if (!tmeta) {
+                return std::nullopt;
+            }
+            tail_execs.emplace_back(
+                    tstep.transform_name,
+                    registry.createTypedExecutor(
+                            tstep.transform_name,
+                            TypeTriple{.input_type = tmeta->input_type, .output_type = tmeta->output_type, .params_type = tmeta->params_type},
+                            tstep.params));
+        }
 
-        if (!meta) {
-            std::cerr << "Transform metadata not found for " << last_step.transform_name << std::endl;
+        auto const * last_meta = registry.getMetadata(pipeline.getStep(pipeline.size() - 1U).transform_name);
+        if (!last_meta) {
             return std::nullopt;
         }
 
-        // Create output container based on output type
-        if (meta->output_type == typeid(float)) {
-            auto output = std::make_shared<RaggedAnalogTimeSeries>();
-            if (data1_ptr->getTimeFrame()) {
-                output->setTimeFrame(data1_ptr->getTimeFrame());
+        auto populate_binary_provenance = [&](std::span<std::size_t const> surviving_src1) {
+            if (out_provenance == nullptr) {
+                return;
+            }
+            out_provenance->mapping = buildZipSlot0Mapping(zip_view.size1(), surviving_src1);
+            out_provenance->steps.clear();
+            Neuralyzer::Entity::Lineage::CouplingStencil composed{
+                    Neuralyzer::Entity::Lineage::PointwiseCoupling{}};
+            auto const & catalog = TransformCouplingCatalog::instance();
+            for (size_t s = 0U; s < pipeline.size(); ++s) {
+                auto const & pstep = pipeline.getStep(s);
+                std::string const pjson =
+                        registry.serializeParameters(pstep.transform_name, pstep.params);
+                composed = composeCouplingStencils(
+                        composed, catalog.resolveStencil(pstep.transform_name, pjson));
+                out_provenance->steps.push_back(Neuralyzer::Entity::Lineage::StepRecipe{
+                        .operation_name = pstep.transform_name,
+                        .params_json = pjson});
+            }
+            out_provenance->stencil = composed;
+        };
+
+        auto run_and_collect = [&]<typename OutContainer, typename OutElem>() -> DataTypeVariant {
+            PipelineOutputBuilder<OutContainer, OutElem> builder(
+                    data1_ptr->getTimeFrame(), zip_view.size1());
+            std::vector<std::size_t> surviving_src1;
+            if (out_provenance != nullptr) {
+                surviving_src1.reserve(zip_view.size1());
             }
 
-            for (auto const & [time, result_variant]: result_view) {
-                if (auto const * val = std::get_if<float>(&result_variant)) {
-                    output->appendAtTime(time, std::vector<float>{*val}, NotifyObservers::No);
+            for (auto it = zip_view.begin(); it != zip_view.end(); ++it) {
+                auto const & [time, e1, e2] = *it;
+                std::any tuple_any{std::make_tuple(e1, e2)};
+                ElementVariant current = head_exec->executeAny(head_step.transform_name, tuple_any);
+                for (auto const & [tname, texec]: tail_execs) {
+                    current = texec->execute(tname, current);
                 }
-            }
-
-            return DataTypeVariant{output};
-        }
-
-        // Handle Line2D output type (for binary transforms like LineClip)
-        if (meta->output_type == typeid(Line2D)) {
-            auto output = std::make_shared<LineData>();
-            if (data1_ptr->getTimeFrame()) {
-                output->setTimeFrame(data1_ptr->getTimeFrame());
-            }
-            if constexpr (std::is_same_v<Container1, LineData>) {
-                output->setImageSize(data1_ptr->getImageSize());
-            }
-
-            for (auto const & [time, result_variant]: result_view) {
-                if (auto const * val = std::get_if<Line2D>(&result_variant)) {
-                    if (!val->empty()) {
-                        output->addAtTime(time, *val, NotifyObservers::No);
+                if (auto const * val = std::get_if<OutElem>(&current)) {
+                    std::size_t const before = builder.size();
+                    builder.add(time, *val);
+                    if (out_provenance != nullptr && builder.size() > before) {
+                        surviving_src1.push_back(it.currentSourceIndex1());
                     }
                 }
             }
 
-            return DataTypeVariant{output};
+            populate_binary_provenance(surviving_src1);
+            auto output = builder.finalize();
+            if constexpr (requires { data1_ptr->getImageSize(); output->setImageSize(data1_ptr->getImageSize()); }) {
+                output->setImageSize(data1_ptr->getImageSize());
+            }
+            return DataTypeVariant{std::move(output)};
+        };
+
+        if (last_meta->output_type == typeid(float)) {
+            return run_and_collect.template operator()<RaggedAnalogTimeSeries, float>();
+        }
+        if (last_meta->output_type == typeid(Line2D)) {
+            return run_and_collect.template operator()<LineData, Line2D>();
+        }
+        if (last_meta->output_type == typeid(Point2D<float>)) {
+            return run_and_collect.template operator()<PointData, Point2D<float>>();
+        }
+        if (last_meta->output_type == typeid(Mask2D)) {
+            return run_and_collect.template operator()<MaskData, Mask2D>();
         }
 
-        // Add more output type handlers as needed
         std::cerr << "Unsupported output type for multi-input transform" << std::endl;
         return std::nullopt;
 
@@ -712,7 +1037,9 @@ auto executeBinaryTransformImpl(
         std::any const &,
         std::vector<DataManagerStepDescriptor> const &,
         size_t,
-        DataManagerPipelineExecutor const &)
+        DataManagerPipelineExecutor const &,
+        PipelineExecutionProvenance *,
+        size_t *)
         -> std::enable_if_t<
                 !(has_element_type_v<Container1> && has_element_type_v<Container2>),
                 std::optional<DataTypeVariant>> {
@@ -911,7 +1238,11 @@ std::optional<DataTypeVariant> tryExecuteBinaryContainerTransformAny(
 // Multi-Input Pipeline Execution
 // ============================================================================
 
-std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeMultiInputStep(size_t step_index) {
+std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeMultiInputStep(
+        size_t step_index,
+        PipelineExecutionProvenance * out_provenance,
+        std::uint16_t * out_mapping_input_slot,
+        size_t * out_steps_consumed) {
     if (step_index >= steps_.size()) {
         return std::nullopt;
     }
@@ -919,20 +1250,17 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeMultiInputSte
     auto const & step = steps_[step_index];
     auto & registry = ElementRegistry::instance();
 
-    // Get all input keys
     auto input_keys = step.getAllInputKeys();
     if (input_keys.size() < 2) {
         std::cerr << "Multi-input step requires at least 2 inputs, got " << input_keys.size() << std::endl;
         return std::nullopt;
     }
 
-    // For now, only support binary (2-input) transforms
     if (input_keys.size() > 2) {
         std::cerr << "Currently only binary (2-input) transforms are supported" << std::endl;
         return std::nullopt;
     }
 
-    // Get both input containers
     auto input1_opt = getInputData(input_keys[0]);
     auto input2_opt = getInputData(input_keys[1]);
 
@@ -945,10 +1273,10 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeMultiInputSte
         return std::nullopt;
     }
 
-    // Load parameters
     std::any params_any;
+    std::string params_json = "{}";
     if (step.parameters.has_value()) {
-        std::string const params_json = rfl::json::write(step.parameters.value());
+        params_json = rfl::json::write(step.parameters.value());
         params_any = Examples::loadParametersForTransform(step.transform_name, params_json);
     } else {
         params_any = Examples::loadParametersForTransform(step.transform_name, "{}");
@@ -959,38 +1287,68 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeMultiInputSte
         return std::nullopt;
     }
 
-    // Check if this is a binary CONTAINER transform (operates on whole containers)
-    // vs a binary ELEMENT transform (operates element-by-element with FlatZipView)
     auto const * container_meta = registry.getContainerMetadata(step.transform_name);
-    bool is_binary_container_transform = container_meta &&
-                                         container_meta->is_multi_input &&
-                                         container_meta->input_arity == 2;
+    bool const is_binary_container_transform = container_meta &&
+                                               container_meta->is_multi_input &&
+                                               container_meta->input_arity == 2;
 
-    // Type-dispatch to execute the binary transform
+    if (out_mapping_input_slot != nullptr) {
+        *out_mapping_input_slot = 0U;
+    }
+
     return std::visit([&](auto const & data1_ptr) -> std::optional<DataTypeVariant> {
         return std::visit([&](auto const & data2_ptr) -> std::optional<DataTypeVariant> {
             if (!data1_ptr || !data2_ptr) {
                 return std::nullopt;
             }
 
-            // First, try binary container transform (whole-container operations)
             if (is_binary_container_transform) {
                 auto result = tryExecuteBinaryContainerTransformAny(
                         data1_ptr, data2_ptr,
                         step.transform_name, params_any);
                 if (result.has_value()) {
+                    if (out_steps_consumed != nullptr) {
+                        *out_steps_consumed = 1U;
+                    }
+                    if (out_provenance != nullptr) {
+                        using namespace Neuralyzer::Entity::Lineage;
+                        auto const out_count = getVariantElementOrRowCount(*result);
+                        auto const in0_count = getVariantElementOrRowCount(*input1_opt);
+                        auto const in1_count = getVariantElementOrRowCount(*input2_opt);
+                        if (out_count.has_value() && in0_count.has_value() && *out_count == *in0_count) {
+                            out_provenance->mapping = AffineBijection1To1{.element_count = *out_count};
+                            if (out_mapping_input_slot != nullptr) {
+                                *out_mapping_input_slot = 0U;
+                            }
+                        } else if (out_count.has_value() && in1_count.has_value() && *out_count == *in1_count) {
+                            out_provenance->mapping = AffineBijection1To1{.element_count = *out_count};
+                            if (out_mapping_input_slot != nullptr) {
+                                *out_mapping_input_slot = 1U;
+                            }
+                        } else {
+                            out_provenance->mapping = TimeGroupedMapping{
+                                    .kind = TimeGroupKind::AllToOneByTime,
+                                    .retained_src_frame_rle = {}};
+                            if (out_mapping_input_slot != nullptr) {
+                                *out_mapping_input_slot = kAllElementInputSlots;
+                            }
+                        }
+                        out_provenance->stencil =
+                                TransformCouplingCatalog::instance().resolveStencil(
+                                        step.transform_name, params_json);
+                        out_provenance->steps = {StepRecipe{
+                                .operation_name = step.transform_name,
+                                .params_json = params_json}};
+                    }
                     return result;
                 }
-                // If container transform didn't match types, fall through to element-level
             }
 
-            // Fall back to element-level binary transform (FlatZipView approach)
-            // This is used for transforms like LineMinPointDist that work on
-            // std::tuple<Element1, Element2> -> OutputElement
             return executeBinaryTransformImpl(
                     data1_ptr, data2_ptr,
                     step.transform_name, params_any,
-                    steps_, step_index, *this);
+                    steps_, step_index, *this,
+                    out_provenance, out_steps_consumed);
         },
                           *input2_opt);
     },
@@ -1072,7 +1430,8 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeSegment(
     // Full segment fusion will be implemented in a future iteration
 
     if (segment.is_multi_input) {
-        return executeMultiInputStep(segment.start_step);
+        size_t consumed = 0U;
+        return executeMultiInputStep(segment.start_step, nullptr, nullptr, &consumed);
     }
 
     // Get input data for first step
@@ -1178,6 +1537,102 @@ std::vector<DataInfo> load_data_from_json_config_v2(
     }
 
     return data_info_list;
+}
+
+// ============================================================================
+// Bound Provenance OpNode Recording Helpers
+// ============================================================================
+
+VersionedEntityId snapshotHostedContainerVersion(
+        DataManager const & dm,
+        std::string const & data_key) {
+    if (data_key.empty()) {
+        return {};
+    }
+    EntityId const cid = dm.resolveDataKey(data_key);
+    if (!cid.isValid()) {
+        return {};
+    }
+    EntityRegistry const * reg = dm.getEntityRegistry();
+    std::uint32_t const ver = (reg != nullptr) ? reg->editVersion(cid) : 0U;
+    return VersionedEntityId{.id = cid, .version = ver};
+}
+
+VersionedEntityId snapshotHostedClockVersion(
+        DataManager const & dm,
+        TimeKey const & time_key) {
+    if (time_key.empty()) {
+        return {};
+    }
+    EntityId const clk_id = dm.resolveTimeKey(time_key);
+    if (!clk_id.isValid()) {
+        return {};
+    }
+    EntityRegistry const * reg = dm.getEntityRegistry();
+    std::uint32_t const ver = (reg != nullptr) ? reg->editVersion(clk_id) : 0U;
+    return VersionedEntityId{.id = clk_id, .version = ver};
+}
+
+Neuralyzer::Entity::Lineage::OpNodeId commitBoundPipelineOpNode(
+        EntityRegistry * registry,
+        ContainerIdentity const & target_identity,
+        std::span<Neuralyzer::Entity::Lineage::OpInputEdge const> inputs,
+        PipelineExecutionProvenance const & provenance,
+        std::uint16_t mapping_input_slot) {
+    using namespace Neuralyzer::Entity::Lineage;
+    if (registry == nullptr || !target_identity.isBound()) {
+        return 0U;
+    }
+
+    VersionedEntityId const target_vid{
+            .id = target_identity.container_id,
+            .version = target_identity.edit_version};
+
+    std::vector<OpInputEdge> clean_inputs;
+    clean_inputs.reserve(inputs.size());
+    for (OpInputEdge const & edge: inputs) {
+        if (!edge.source.isValid()) {
+            continue;
+        }
+        if (edge.kind != OpInputKind::ConditionFactor && edge.source == target_vid) {
+            return 0U;
+        }
+        clean_inputs.push_back(edge);
+    }
+
+    return registry->commitOpNode(OpNode{
+            .inputs = std::move(clean_inputs),
+            .outputs = {OpOutputEdge{
+                    .target = target_vid,
+                    .mapping = provenance.mapping,
+                    .stencil = provenance.stencil,
+                    .mapping_input_slot = mapping_input_slot}},
+            .steps = provenance.steps});
+}
+
+Neuralyzer::Entity::Lineage::OpNodeId commitHostedPipelineOpNode(
+        DataManager & dm,
+        std::string const & output_key,
+        std::span<Neuralyzer::Entity::Lineage::OpInputEdge const> inputs,
+        PipelineExecutionProvenance const & provenance,
+        std::uint16_t mapping_input_slot) {
+    if (output_key.empty()) {
+        return 0U;
+    }
+    auto const stored_var = dm.getDataVariant(output_key);
+    if (!stored_var.has_value()) {
+        return 0U;
+    }
+    ContainerIdentity const * id_ptr = std::visit(
+            [](auto const & ptr) -> ContainerIdentity const * {
+                return ptr ? &ptr->containerIdentity() : nullptr;
+            },
+            *stored_var);
+    if (id_ptr == nullptr || !id_ptr->isBound()) {
+        return 0U;
+    }
+    return commitBoundPipelineOpNode(
+            dm.getEntityRegistry(), *id_ptr, inputs, provenance, mapping_input_slot);
 }
 
 }// namespace Neuralyzer::Transforms::V2

@@ -9,17 +9,27 @@
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
+#include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "TransformsV2/algorithms/LineMinPointDist/LineMinPointDist.hpp"
 #include "TransformsV2/algorithms/MaskArea/MaskArea.hpp"
+#include "TransformsV2/algorithms/MaskToLine/MaskToLine.hpp"
 #include "TransformsV2/algorithms/SumReduction/SumReduction.hpp"
+#include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_vector.hpp>
+
+#include <nlohmann/json.hpp>
 
 #include <cstddef>
 #include <memory>
+#include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -255,4 +265,238 @@ TEST_CASE("Transform Lineage Integration - Multi-Hop MaskArea -> SumReduction Pi
         CHECK(dm.resolveTimeElementToRootIds({areas_cid, 0U}, TimeFrameIndex(2), i) ==
               std::vector<EntityId>{ids_t2[i]});
     }
+}
+
+TEST_CASE("TransformsV2 - TypedParamExecutor caches bound callable with zero per-element registry lookups",
+          "[transforms][v2][batch][provenance]") {
+    using Catch::Matchers::WithinAbs;
+
+    MaskAreaParams params;
+    params.scale_factor = 2.5f;
+
+    // 1. Direct construction with an unregistered TypedTransform
+    TypedTransform<Mask2D, float, MaskAreaParams> const unregistered_fn(
+            [](Mask2D const & m, MaskAreaParams const & p) -> float {
+                return static_cast<float>(m.size()) * p.scale_factor.value();
+            });
+    TypedParamExecutor<Mask2D, float, MaskAreaParams> const direct_exec(unregistered_fn, params);
+    REQUIRE(direct_exec.hasBoundCallable());
+
+    std::vector<Mask2D> masks;
+    masks.reserve(1024U);
+    for (std::size_t i = 0U; i < 1024U; ++i) {
+        std::vector<Point2D<uint32_t>> pts;
+        std::size_t const n_px = (i % 7U) + 1U;
+        pts.reserve(n_px);
+        for (std::size_t p = 0U; p < n_px; ++p) {
+            pts.emplace_back(static_cast<uint32_t>(p), 0U);
+        }
+        masks.emplace_back(std::move(pts));
+    }
+
+    std::vector<float> out_areas(masks.size(), -1.0f);
+    direct_exec.executeBatch(std::span<Mask2D const>(masks), std::span<float>(out_areas));
+    for (std::size_t i = 0U; i < masks.size(); ++i) {
+        float const expected = static_cast<float>((i % 7U) + 1U) * 2.5f;
+        REQUIRE_THAT(out_areas[i], WithinAbs(expected, 1e-5));
+    }
+
+    // Passing a non-existent registry name succeeds because bound_fn_ is cached
+    ElementVariant const single_res =
+            direct_exec.execute("NotInElementRegistry", ElementVariant{masks[3]});
+    CHECK_THAT(std::get<float>(single_res), WithinAbs(10.0, 1e-5));
+
+    // 2. Named registry factory pre-binds bound_fn_ once at construction
+    auto const & registry = ElementRegistry::instance();
+    auto reg_exec = registry.createTypedExecutor(
+            "CalculateMaskArea",
+            TypeTriple{.input_type = typeid(Mask2D), .output_type = typeid(float), .params_type = typeid(MaskAreaParams)},
+            std::any{params});
+    REQUIRE(reg_exec != nullptr);
+
+    BatchVariant const in_batch = masks;
+    BatchVariant out_batch;
+    reg_exec->executeBatchErased("BogusNameNeverLookedUpPerElement", in_batch, out_batch);
+    auto const * batch_floats = std::get_if<std::vector<float>>(&out_batch);
+    REQUIRE(batch_floats != nullptr);
+    if (batch_floats != nullptr) {
+        REQUIRE(batch_floats->size() == 1024U);
+        CHECK_THAT((*batch_floats)[0], WithinAbs(2.5, 1e-5));
+        CHECK_THAT((*batch_floats)[6], WithinAbs(17.5, 1e-5));
+    }
+}
+
+TEST_CASE("TransformsV2 - Unbound pipeline execution acquires zero EntityRegistry locks and bulk-finalizes SoA outputs",
+          "[transforms][v2][batch][provenance]") {
+    DataManager dm;
+    auto tf = std::make_shared<TimeFrame>(std::vector<int>(1600, 0));
+    dm.setTime(TimeKey("time"), tf);
+
+    auto masks = std::make_shared<MaskData>();
+    masks->setTimeFrame(tf);
+    for (int t = 0; t < 1500; ++t) {
+        masks->addAtTime(
+                TimeFrameIndex(t),
+                Mask2D({Point2D<uint32_t>{0, 0},
+                        Point2D<uint32_t>{1, 0},
+                        Point2D<uint32_t>{2, 0}}),
+                NotifyObservers::No);
+    }
+    dm.setData<MaskData>("masks", masks, TimeKey("time"));
+
+    auto * reg = dm.getEntityRegistry();
+    REQUIRE(reg != nullptr);
+    std::size_t const slots_before = reg->slotCount();
+    std::size_t const ops_before = reg->opNodeCount();
+    std::uint64_t const locks_before = reg->mutexLockCount();
+
+    // Execute multi-chunk (> 2 * 512) pipeline returning an unbound LineData container
+    TransformPipeline pipeline;
+    pipeline.addStep("MaskToLine", MaskToLineParams{});
+    DataTypeVariant const unbound_out = executePipeline(DataTypeVariant{masks}, pipeline);
+    auto const & out_lines = std::get<std::shared_ptr<LineData>>(unbound_out);
+    REQUIRE(out_lines != nullptr);
+    CHECK_FALSE(out_lines->containerIdentity().isBound());
+    CHECK(out_lines->getTotalEntryCount() == 1500U);
+    // Bulk SoA finalize() constructs at initial edit_version == 1 without 1500 addAtTime version bumps
+    CHECK(out_lines->version() == 1U);
+
+    // Worker-replay guarantee: 0 EntityRegistry locks, 0 new slots, 0 OpNodes
+    CHECK(reg->mutexLockCount() == locks_before);
+    CHECK(reg->slotCount() == slots_before);
+    CHECK(reg->opNodeCount() == ops_before);
+}
+
+TEST_CASE("TransformsV2 - DataManagerPipelineExecutor auto-commits OpNodes across temporary hops, survivor bitmasks, and binary slots",
+          "[lineage][transforms][integration][provenance]") {
+    DataManager dm;
+    auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30});
+    dm.setTime(TimeKey("time"), tf);
+
+    // Frame 0: empty mask (dropped by MaskToLine) + valid 3-pixel mask (survives)
+    // Frame 1: valid 4-pixel mask (survives)
+    // Frame 2: empty mask (dropped by MaskToLine) + valid 2-pixel mask (survives)
+    auto masks = std::make_shared<MaskData>();
+    masks->setTimeFrame(tf);
+    (void) masks->addAtTime(TimeFrameIndex(0), Mask2D{}, NotifyObservers::No);
+    (void) masks->addAtTime(
+            TimeFrameIndex(0),
+            Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{1, 0}, Point2D<uint32_t>{2, 0}}),
+            NotifyObservers::No);
+    (void) masks->addAtTime(
+            TimeFrameIndex(1),
+            Mask2D({Point2D<uint32_t>{0, 0},
+                    Point2D<uint32_t>{1, 0},
+                    Point2D<uint32_t>{2, 0},
+                    Point2D<uint32_t>{3, 0}}),
+            NotifyObservers::No);
+    (void) masks->addAtTime(TimeFrameIndex(2), Mask2D{}, NotifyObservers::No);
+    (void) masks->addAtTime(
+            TimeFrameIndex(2),
+            Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1}}),
+            NotifyObservers::No);
+    dm.setData<MaskData>("masks", masks, TimeKey("time"));
+
+    auto const ids_t0 = masks->getEntityIdsAtTime(TimeFrameIndex(0));
+    auto const ids_t1 = masks->getEntityIdsAtTime(TimeFrameIndex(1));
+    auto const ids_t2 = masks->getEntityIdsAtTime(TimeFrameIndex(2));
+    REQUIRE(ids_t0.size() == 2U);
+    REQUIRE(ids_t1.size() == 1U);
+    REQUIRE(ids_t2.size() == 2U);
+    EntityId const survived_mask_0 = ids_t0[1];
+    EntityId const survived_mask_1 = ids_t1[0];
+    EntityId const survived_mask_2 = ids_t2[1];
+
+    // Sparse pole points only on frames 0 and 2 (frame 1 has no point -> skipped in binary zip!)
+    auto pole_pts = std::make_shared<PointData>();
+    pole_pts->setTimeFrame(tf);
+    pole_pts->addAtTime(TimeFrameIndex(0), Point2D<float>{0.0f, 0.0f}, NotifyObservers::No);
+    pole_pts->addAtTime(TimeFrameIndex(2), Point2D<float>{0.0f, 0.0f}, NotifyObservers::No);
+    dm.setData<PointData>("pole_pts", pole_pts, TimeKey("time"));
+
+    // Step 1: MaskToLine -> "lines" (BitmaskSurvivor1To1: 3 survivors out of 5 masks)
+    // Step 2: CalculateLineMinPointDistance("lines", ["pole_pts"]) -> unbound temp "dist_tmp"
+    // Step 3: SumReduction("dist_tmp") -> "frame_dist_sums" (fuses unbound "dist_tmp" into bound OpNode!)
+    nlohmann::json const config = {
+            {"steps",
+             nlohmann::json::array({
+                     {{"step_id", "s1"},
+                      {"transform_name", "MaskToLine"},
+                      {"input_key", "masks"},
+                      {"output_key", "lines"},
+                      {"parameters", nlohmann::json::object()}},
+                     {{"step_id", "dist_tmp"},
+                      {"transform_name", "CalculateLineMinPointDistance"},
+                      {"input_key", "lines"},
+                      {"additional_input_keys", nlohmann::json::array({"pole_pts"})},
+                      {"parameters", nlohmann::json::object()}},
+                     {{"step_id", "s3"},
+                      {"transform_name", "SumReduction"},
+                      {"input_key", "dist_tmp"},
+                      {"output_key", "frame_dist_sums"},
+                      {"parameters", nlohmann::json::object()}},
+             })}};
+
+    DataManagerPipelineExecutor executor(&dm);
+    REQUIRE(executor.loadFromJson(config));
+    V2PipelineResult const res = executor.execute();
+    REQUIRE(res.success);
+
+    auto * reg = dm.getEntityRegistry();
+    REQUIRE(reg != nullptr);
+    // Unbound "dist_tmp" committed 0 OpNodes; only bound "lines" and "frame_dist_sums" committed OpNodes
+    CHECK(reg->opNodeCount() == 2U);
+
+    EntityId const lines_cid = dm.resolveDataKey("lines");
+    REQUIRE(lines_cid.isValid());
+    CHECK(reg->containerOrigin(lines_cid) == ContainerOrigin::Derived);
+
+    auto const lines = dm.getData<LineData>("lines");
+    REQUIRE(lines != nullptr);
+    REQUIRE(lines->getTotalEntryCount() == 3U);
+
+    auto const op_lines = reg->findProducerOp(VersionedEntityId{.id = lines_cid, .version = 0U});
+    REQUIRE(op_lines.has_value());
+    if (op_lines.has_value()) {
+        REQUIRE(op_lines->outputs.size() == 1U);
+        auto const * bm = std::get_if<BitmaskSurvivor1To1>(&op_lines->outputs[0].mapping);
+        REQUIRE(bm != nullptr);
+        if (bm != nullptr) {
+            CHECK(bm->sourceCount() == 5U);
+            CHECK(bm->survivorCount() == 3U);
+        }
+    }
+
+    auto const line_t0 = lines->getEntityIdsAtTime(TimeFrameIndex(0));
+    auto const line_t1 = lines->getEntityIdsAtTime(TimeFrameIndex(1));
+    auto const line_t2 = lines->getEntityIdsAtTime(TimeFrameIndex(2));
+    REQUIRE(line_t0.size() == 1U);
+    REQUIRE(line_t1.size() == 1U);
+    REQUIRE(line_t2.size() == 1U);
+    CHECK(dm.resolveEntityToRootIds(line_t0[0]) == std::vector<EntityId>{survived_mask_0});
+    CHECK(dm.resolveEntityToRootIds(line_t1[0]) == std::vector<EntityId>{survived_mask_1});
+    CHECK(dm.resolveEntityToRootIds(line_t2[0]) == std::vector<EntityId>{survived_mask_2});
+
+    // Fused OpNode for "frame_dist_sums" contains both CalculateLineMinPointDistance and SumReduction
+    EntityId const sums_cid = dm.resolveDataKey("frame_dist_sums");
+    REQUIRE(sums_cid.isValid());
+    auto const op_sums = reg->findProducerOp(VersionedEntityId{.id = sums_cid, .version = 0U});
+    REQUIRE(op_sums.has_value());
+    if (op_sums.has_value()) {
+        REQUIRE(op_sums->steps.size() == 2U);
+        CHECK(op_sums->steps[0].operation_name == "CalculateLineMinPointDistance");
+        CHECK(op_sums->steps[1].operation_name == "SumReduction");
+        REQUIRE(op_sums->inputs.size() == 2U);
+        CHECK(op_sums->inputs[0].source.id == lines_cid);
+        CHECK(op_sums->inputs[0].input_slot_idx == 0U);
+        CHECK(op_sums->inputs[1].source.id == dm.resolveDataKey("pole_pts"));
+        CHECK(op_sums->inputs[1].input_slot_idx == 1U);
+        CHECK(op_sums->outputs[0].mapping_input_slot == 0U);
+    }
+
+    // Resolving time elements of frame_dist_sums maps through lines (slot 0) back to surviving root masks!
+    CHECK(dm.resolveTimeElementToRootIds({sums_cid, 0U}, TimeFrameIndex(0), 0U) ==
+          std::vector<EntityId>{survived_mask_0});
+    CHECK(dm.resolveTimeElementToRootIds({sums_cid, 0U}, TimeFrameIndex(2), 0U) ==
+          std::vector<EntityId>{survived_mask_2});
 }

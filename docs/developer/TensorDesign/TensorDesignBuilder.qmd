@@ -84,13 +84,18 @@ std::string serializeDesignJson(TensorDesignSpec const& spec);
 std::optional<TensorData> buildTensor(DataManager& dm, TensorDesignSpec const& spec);
 std::optional<TensorData> buildTensorFromDesignJson(DataManager& dm, std::string const& json);
 
+bool registerDesignedTensor(
+    DataManager& dm,
+    std::shared_ptr<TensorData> tensor,
+    TensorDesignSpec const& spec,
+    TimeKey const& output_time_key);
 bool populateDataManager(DataManager& dm, TensorDesignSpec const& spec);
 
 }
 ```
 
-- **`buildTensor`** — returns lazy `TensorData` without registering in DataManager
-- **`populateDataManager`** — builds and calls `dm.setData<TensorData>(spec.tensor_key, …)`
+- **`buildTensor`** — returns an unbound lazy `TensorData` without registering in `DataManager` (`0` `EntityRegistry` slots or `OpNode`s)
+- **`registerDesignedTensor` / `populateDataManager`** — registers the built tensor in `DataManager` with `ContainerOrigin::Derived` and automatically commits a `"TensorDesign"` `OpNode` to `EntityRegistry` (`slot 0` = row source with `mapping_input_slot = 0`, `slots 1..k` = column sources, plus `OpInputKind::TimeFrameClock` and composed `CouplingStencil`)
 - Errors are logged via `spdlog` and surfaced as `std::nullopt` / `false`
 
 ## Tensor column views (pack / view in DataManager)

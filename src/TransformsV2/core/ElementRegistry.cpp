@@ -229,6 +229,39 @@ std::any ElementRegistry::deserializeParameters(
     return res.has_value() ? std::move(res.value) : std::any{};
 }
 
+std::string ElementRegistry::serializeParameters(
+        std::string const & transform_name,
+        std::any const & params_any) const {
+    if (!params_any.has_value()) {
+        return "{}";
+    }
+
+    std::type_index params_type = params_any.type();
+    if (!transform_name.empty()) {
+        if (auto const * elem_meta = getMetadata(transform_name)) {
+            params_type = elem_meta->params_type;
+        } else if (auto const * cont_meta = getContainerMetadata(transform_name)) {
+            params_type = cont_meta->params_type;
+        }
+    }
+
+    if (params_type == std::type_index(typeid(NoParams)) ||
+        params_type == std::type_index(typeid(void))) {
+        return "{}";
+    }
+
+    auto const it = param_serializers_.find(params_type);
+    if (it == param_serializers_.end()) {
+        return "{}";
+    }
+    try {
+        std::string json = it->second(params_any);
+        return json.empty() ? "{}" : json;
+    } catch (...) {
+        return "{}";
+    }
+}
+
 bool ElementRegistry::validateParameters(
         std::string const & transform_name,
         std::any const & params_any) const {

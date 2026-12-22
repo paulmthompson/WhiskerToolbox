@@ -1029,12 +1029,13 @@ void TensorDesigner::_buildTensor() {
     // Defer registration so DataManager observer callbacks (feature table refresh,
     // inspector deletion checks) do not run while this click handler is unwinding.
     QPointer<TensorDesigner> const guard(this);
-    QTimer::singleShot(0, this, [guard, dm, tensor_key, tensor_ptr, time_key, num_rows, column_count]() {
+    QTimer::singleShot(0, this, [guard, dm, spec, tensor_key, tensor_ptr, time_key, num_rows, column_count]() {
         if (!guard || !dm) {
             return;
         }
 
-        dm->setData<TensorData>(tensor_key, tensor_ptr, time_key);
+        static_cast<void>(Neuralyzer::TensorDesign::registerDesignedTensor(
+                *dm, tensor_ptr, spec, time_key));
 
         auto const registered = dm->getData<TensorData>(tensor_key);
         if (!registered || dm->getTimeKey(tensor_key).empty()) {
