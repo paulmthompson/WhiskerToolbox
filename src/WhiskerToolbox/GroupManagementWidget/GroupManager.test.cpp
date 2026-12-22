@@ -1,10 +1,32 @@
 #include "GroupManager.hpp"
+#include "GroupCommandObserver.hpp"
+
+#include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/CommandRecorder.hpp"
+#include "Commands/Identity/DeleteByEntityIds.hpp"
+#include "Commands/Identity/DeleteData.hpp"
+#include "Commands/register_core_commands.hpp"
+#include "CoreGeometry/lines.hpp"
+#include "CoreGeometry/masks.hpp"
+#include "CoreGeometry/points.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "TimeFrame/TimeFrame.hpp"
+
+#include <rfl/json.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <QSignalSpy>
+
+#include <algorithm>
+#include <numeric>
 #include <unordered_set>
 #include <vector>
 
@@ -297,4 +319,138 @@ TEST_CASE("GroupManager - Signals emit once per logical change", "[groupmanager]
         REQUIRE(gm.removeEntitiesFromGroup(g, std::unordered_set<EntityId>{EntityId(999), EntityId(1000)}) == false);
         REQUIRE(modSpy.count() == 1);
     }
+}
+
+TEST_CASE("GroupManager - Reactive live count refresh via GroupCommandObserver and catalogObservers",
+          "[groupmanager][commands][observer]") {
+    commands::register_core_commands();
+
+    auto dm = std::make_shared<DataManager>();
+    std::vector<int> times(20);
+    std::ranges::iota(times, 0);
+    dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), true);
+
+    auto points = std::make_shared<PointData>();
+    points->addAtTime(TimeFrameIndex(1), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+    points->addAtTime(TimeFrameIndex(2), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+    dm->setData<PointData>("pts", points, TimeKey("time"));
+
+    auto const ids_t1 = points->getEntityIdsAtTime(TimeFrameIndex(1));
+    auto const ids_t2 = points->getEntityIdsAtTime(TimeFrameIndex(2));
+    REQUIRE(ids_t1.size() == 1);
+    REQUIRE(ids_t2.size() == 1);
+
+    EntityId const e1 = ids_t1[0];
+    EntityId const e2 = ids_t2[0];
+
+    auto * egm = dm->getEntityGroupManager();
+    REQUIRE(egm != nullptr);
+
+    GroupManager gm(egm, dm);
+    commands::CommandDispatcher dispatcher(dm);
+    commands::CommandRecorder recorder;
+    GroupCommandObserver group_observer(&gm);
+    dispatcher.addObserver(&recorder);
+    dispatcher.addObserver(&group_observer);
+    gm.setCommandDispatcher(&dispatcher);
+
+    int const g = gm.createGroup(QString("Tracked"));
+    REQUIRE(gm.assignEntitiesToGroup(g, {e1, e2}));
+    REQUIRE(gm.getGroupMemberCount(g) == 2);
+
+    QSignalSpy modSpy(&gm, &GroupManager::groupModified);
+
+    // Delete one entity via CommandDispatcher without manual ungroupEntities()
+    commands::DeleteByEntityIdsParams del_params;
+    del_params.data_key = "pts";
+    del_params.entity_ids = std::vector<std::uint64_t>{e1.id};
+    auto const del_res = dispatcher.dispatchSingle("DeleteByEntityIds", rfl::json::write(del_params));
+    REQUIRE(del_res.success);
+
+    REQUIRE(gm.getGroupMemberCount(g) == 1);
+    REQUIRE(modSpy.count() == 1);
+    REQUIRE(modSpy.at(0).at(0).toInt() == g);
+
+    // Delete entire container via DeleteData -> remaining member becomes tombstoned
+    commands::DeleteDataParams del_data_params;
+    del_data_params.data_key = "pts";
+    auto const del_data_res = dispatcher.dispatchSingle("DeleteData", rfl::json::write(del_data_params));
+    REQUIRE(del_data_res.success);
+
+    REQUIRE(gm.getGroupMemberCount(g) == 0);
+    REQUIRE(modSpy.count() == 2);
+    REQUIRE(modSpy.at(1).at(0).toInt() == g);
+    REQUIRE(recorder.size() == 2);
+    REQUIRE(recorder.trace()[0].command_name == "DeleteByEntityIds");
+    REQUIRE(recorder.trace()[1].command_name == "DeleteData");
+
+    dispatcher.removeObserver(&group_observer);
+    dispatcher.removeObserver(&recorder);
+    gm.setCommandDispatcher(nullptr);
+}
+
+TEST_CASE("GroupManager - deleteGroupAndEntities routes all five discrete types through DeleteByEntityIds",
+          "[groupmanager][commands][delete]") {
+    commands::register_core_commands();
+
+    auto dm = std::make_shared<DataManager>();
+    std::vector<int> times(50);
+    std::ranges::iota(times, 0);
+    dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), true);
+
+    auto points = std::make_shared<PointData>();
+    points->addAtTime(TimeFrameIndex(1), Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+    dm->setData<PointData>("pts", points, TimeKey("time"));
+
+    auto lines = std::make_shared<LineData>();
+    lines->addAtTime(TimeFrameIndex(2), Line2D({Point2D<float>{0.0f, 0.0f}, Point2D<float>{5.0f, 5.0f}}), NotifyObservers::No);
+    dm->setData<LineData>("lines", lines, TimeKey("time"));
+
+    auto masks = std::make_shared<MaskData>();
+    masks->addAtTime(TimeFrameIndex(3), Mask2D({Point2D<uint32_t>{1, 1}, Point2D<uint32_t>{2, 2}}), NotifyObservers::No);
+    dm->setData<MaskData>("masks", masks, TimeKey("time"));
+
+    auto events = std::make_shared<DigitalEventSeries>();
+    events->addEvent(TimeFrameIndex(4));
+    dm->setData<DigitalEventSeries>("events", events, TimeKey("time"));
+
+    auto intervals = std::make_shared<DigitalIntervalSeries>();
+    intervals->addEvent(TimeFrameIndex(5), TimeFrameIndex(10));
+    dm->setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
+
+    EntityId const pt_id = points->getEntityIdsAtTime(TimeFrameIndex(1))[0];
+    EntityId const ln_id = lines->getEntityIdsAtTime(TimeFrameIndex(2))[0];
+    EntityId const mk_id = masks->getEntityIdsAtTime(TimeFrameIndex(3))[0];
+    EntityId const ev_id = (*events->view().begin()).entity_id;
+    EntityId const iv_id = (*intervals->view().begin()).entity_id;
+
+    auto * egm = dm->getEntityGroupManager();
+    GroupManager gm(egm, dm);
+    commands::CommandDispatcher dispatcher(dm);
+    commands::CommandRecorder recorder;
+    dispatcher.addObserver(&recorder);
+    gm.setCommandDispatcher(&dispatcher);
+
+    int const g = gm.createGroup(QString("AllFive"));
+    REQUIRE(gm.assignEntitiesToGroup(g, {pt_id, ln_id, mk_id, ev_id, iv_id}));
+    REQUIRE(gm.getGroupMemberCount(g) == 5);
+
+    REQUIRE(gm.deleteGroupAndEntities(g));
+
+    // Group removed and all 5 containers cleared
+    REQUIRE_FALSE(egm->hasGroup(GroupId{static_cast<std::uint64_t>(g)}));
+    REQUIRE(points->getTimesWithData().empty());
+    REQUIRE(lines->getTimesWithData().empty());
+    REQUIRE(masks->getTimesWithData().empty());
+    REQUIRE(events->size() == 0);
+    REQUIRE(intervals->size() == 0);
+
+    // CommandRecorder captured one DeleteByEntityIds per discrete container
+    REQUIRE(recorder.size() == 5);
+    for (auto const & entry: recorder.trace()) {
+        REQUIRE(entry.command_name == "DeleteByEntityIds");
+    }
+
+    dispatcher.removeObserver(&recorder);
+    gm.setCommandDispatcher(nullptr);
 }

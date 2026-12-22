@@ -28,6 +28,7 @@ public:
 
     [[nodiscard]] std::string commandName() const override;
     [[nodiscard]] std::string toJson() const override;
+    [[nodiscard]] bool isMutating() const override;
     [[nodiscard]] bool isUndoable() const override;
 
     CommandResult execute(CommandContext const & ctx) override;

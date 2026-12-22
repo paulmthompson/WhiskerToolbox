@@ -622,7 +622,7 @@ commands::CommandResult runLoadDataCommand(std::shared_ptr<DataManager> const & 
 
     commands::CommandContext ctx;
     ctx.data_manager = dm;
-    ctx.recorder = recorder;
+    ctx.observer = recorder;
 
     return commands::executeSingleCommand("LoadData", rfl::json::write(params), ctx);
 }

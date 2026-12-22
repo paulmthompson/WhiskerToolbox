@@ -42,6 +42,7 @@ target_link_libraries(DataManager_Widget PUBLIC reflectcpp::reflectcpp)
 target_link_libraries(DataManager_Widget PUBLIC EditorState)
 
 target_link_libraries(DataManager_Widget PRIVATE DataManager)
+target_link_libraries(DataManager_Widget PRIVATE Commands)
 target_link_libraries(DataManager_Widget PRIVATE TensorData)
 target_link_libraries(DataManager_Widget PRIVATE AnalogTimeSeries)
 target_link_libraries(DataManager_Widget PRIVATE DigitalTimeSeries)

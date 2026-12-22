@@ -15,6 +15,7 @@ add_library(CommandLog_Widget STATIC
 target_link_libraries(CommandLog_Widget
     PUBLIC
         EditorState
+        WhiskerToolbox::ObserverData
     PRIVATE
         Qt6::Widgets
         Qt6::Core

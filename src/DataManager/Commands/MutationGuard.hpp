@@ -1,10 +1,10 @@
 /**
  * @file MutationGuard.hpp
- * @brief Debug-only strangulation pattern detecting DataManager mutations outside commands
+ * @brief Debug-only guard detecting DataManager mutations outside mutating commands
  *
- * Provides a thread_local flag and RAII guard to track whether a DataManager mutation
- * occurs inside an ICommand::execute() call. In debug builds, DataManager mutating methods
- * check this flag and emit a warning when mutations happen outside commands.
+ * Tracks a 3-state thread_local scope (`OutsideCommand`, `InsideMutatingCommand`,
+ * `InsideReadOnlyCommand`). In debug builds, DataManager mutators warn when called
+ * outside any command and assert when called inside a declared read-only command.
  */
 
 #ifndef MUTATION_GUARD_HPP
@@ -14,16 +14,29 @@ namespace commands {
 
 #ifndef NDEBUG
 
-/// @brief Returns true when the current thread is inside a command's execute() call
-bool isInsideCommand();
+/// @brief Active thread-local command mutation scope in debug builds.
+enum class CommandMutationScope {
+    OutsideCommand,
+    InsideMutatingCommand,
+    InsideReadOnlyCommand,
+};
 
-/// @brief RAII guard that sets the inside-command flag for its lifetime.
+/// @brief Returns the active thread-local command mutation scope.
+[[nodiscard]] CommandMutationScope commandMutationScope();
+
+/// @brief Returns true when the current thread is inside a mutating command's execute/undo call.
+[[nodiscard]] bool isInsideCommand();
+
+/// @brief RAII guard establishing the thread-local mutation scope for a command execution.
 ///
-/// Used internally by executeSequence() and direct command execution to mark
-/// the scope where DataManager mutations are expected.
+/// Used internally by `executeSequence()` and `undoCommand()` to distinguish mutating
+/// commands (which may call DataManager mutators) from declared read-only commands
+/// (for which DataManager mutations assert in debug builds).
 class CommandGuard {
 public:
-    CommandGuard();
+    /// @param allow_mutations When true, enters `InsideMutatingCommand`; when false,
+    ///        enters `InsideReadOnlyCommand` where DataManager mutations assert.
+    explicit CommandGuard(bool allow_mutations = true);
     ~CommandGuard();
 
     CommandGuard(CommandGuard const &) = delete;
@@ -32,14 +45,14 @@ public:
     CommandGuard & operator=(CommandGuard &&) = delete;
 
 private:
-    bool _previous;
+    CommandMutationScope _previous;
 };
 
-/// @brief Check whether a DataManager mutation is happening outside a command scope.
+/// @brief Check whether a DataManager mutation is permitted in the current scope.
 ///
-/// Call this from DataManager mutating methods in debug builds. Prints a warning
-/// to stderr if the mutation is not inside a command.
-/// @param method_name Name of the DataManager method being called (for the warning message)
+/// Emits a warning if called outside any command, and asserts if called inside a
+/// declared read-only command (`CommandGuard(false)`).
+/// @param method_name Name of the DataManager method being called (for diagnostics).
 void warnIfOutsideCommand(char const * method_name);
 
 #else
@@ -49,7 +62,7 @@ inline bool isInsideCommand() { return true; }
 
 class [[maybe_unused]] CommandGuard {
 public:
-    CommandGuard() = default;
+    explicit CommandGuard(bool /*allow_mutations*/ = true) {}
 };
 
 inline void warnIfOutsideCommand(char const * /*method_name*/) {}

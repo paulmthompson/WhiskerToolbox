@@ -15,13 +15,15 @@ namespace CommandLogWidgetModule {
 
 void registerTypes(EditorRegistry * registry,
                    commands::CommandRecorder * recorder,
-                   std::shared_ptr<DataManager> const & data_manager) {
+                   std::shared_ptr<DataManager> const & data_manager,
+                   commands::CommandDispatcher * dispatcher) {
     if (!registry) {
         std::cerr << "CommandLogWidgetModule::registerTypes: registry is null" << std::endl;
         return;
     }
 
-    auto cr = recorder;
+    auto * cr = recorder;
+    auto * cd = dispatcher;
 
     registry->registerType({.type_id = QStringLiteral("CommandLogWidget"),
                             .display_name = QStringLiteral("Command Log"),
@@ -38,8 +40,8 @@ void registerTypes(EditorRegistry * registry,
 
                             .create_state = []() { return std::make_shared<CommandLogState>(); },
 
-                            .create_view = [cr, data_manager](std::shared_ptr<EditorState> const & /*state*/) -> QWidget * {
-                                return new CommandLogWidget(cr, data_manager);
+                            .create_view = [cr, data_manager, cd](std::shared_ptr<EditorState> const & /*state*/) -> QWidget * {
+                                return new CommandLogWidget(cr, data_manager, nullptr, cd);
                             },
 
                             .create_properties = nullptr,

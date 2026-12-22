@@ -17,7 +17,6 @@ class TimeController;
 
 namespace commands {
 
-class CommandRecorder;
 class ICommandObserver;
 
 /**
@@ -54,13 +53,6 @@ struct CommandContext {
      * Receives values in the range [0.0, 1.0].
      */
     std::function<void(float)> on_progress;
-
-    /**
-     * @brief Optional recorder for capturing executed command descriptors.
-     *
-     * Used by executeSequence() as a fallback when no explicit recorder is passed.
-     */
-    CommandRecorder * recorder = nullptr;
 
     /**
      * @brief Optional non-owning lifecycle observer notified around command execution and undo.

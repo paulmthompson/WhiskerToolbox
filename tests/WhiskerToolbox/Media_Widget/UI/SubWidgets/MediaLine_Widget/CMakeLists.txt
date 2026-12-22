@@ -22,6 +22,8 @@ target_link_libraries(test_medialine_widget_integration PRIVATE
     Catch2::Catch2WithMain 
     Media_Widget 
     DataManager 
+    Commands
+    GroupManagementWidget
     Qt6::Widgets
     Qt6::Core
     Qt6::Test
@@ -29,6 +31,7 @@ target_link_libraries(test_medialine_widget_integration PRIVATE
 )
 
 target_include_directories(test_medialine_widget_integration PRIVATE
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src>"
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/Media_Widget>"
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/WhiskerToolbox>"
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/CoreGeometry>"

@@ -1,6 +1,11 @@
 #include "DigitalEventSeriesInspector.hpp"
 #include "ui_DigitalEventSeriesInspector.h"
 
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/SequenceExecution.hpp"
+#include "Commands/DataObjects/DigitalTimeSeries/SetDigitalEventAtTime.hpp"
+#include "Commands/register_core_commands.hpp"
 #include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataInspector_Widget/DataInspectorState.hpp"
 #include "DataInspector_Widget/Inspectors/GroupFilterHelper.hpp"
@@ -8,6 +13,8 @@
 #include "DigitalEventSeriesDataView.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "WhiskerToolbox/GroupManagementWidget/GroupManager.hpp"
+
+#include <rfl/json.hpp>
 
 #include <QComboBox>
 #include <QFileDialog>
@@ -29,7 +36,7 @@ DigitalEventSeriesInspector::DigitalEventSeriesInspector(
     ui->setupUi(this);
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::DigitalEvent, dataManager(), commandRecorder(), ui->export_section);
+            DM_DataType::DigitalEvent, dataManager(), commandDispatcher(), ui->export_section);
     auto * export_layout = new QVBoxLayout();
     export_layout->setContentsMargins(0, 0, 0, 0);
     export_layout->addWidget(_saver_widget);
@@ -70,10 +77,10 @@ void DigitalEventSeriesInspector::setActiveKey(std::string const & key) {
     }
 }
 
-void DigitalEventSeriesInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
-    BaseInspector::setCommandRecorder(recorder);
+void DigitalEventSeriesInspector::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    BaseInspector::setCommandDispatcher(dispatcher);
     if (_saver_widget) {
-        _saver_widget->setCommandRecorder(recorder);
+        _saver_widget->setCommandDispatcher(dispatcher);
     }
 }
 
@@ -199,7 +206,19 @@ void DigitalEventSeriesInspector::_addEventButton() {
 
     if (!events) return;
 
-    events->addEvent(TimeFrameIndex(current_time));
+    commands::register_core_commands();
+    commands::SetDigitalEventAtTimeParams params{
+            .data_key = _active_key,
+            .time = current_time,
+            .present = true};
+    auto const params_json = rfl::json::write(params);
+    if (commandDispatcher() != nullptr) {
+        static_cast<void>(commandDispatcher()->dispatchSingle("SetDigitalEventAtTime", params_json));
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = dataManager();
+        static_cast<void>(commands::executeSingleCommand("SetDigitalEventAtTime", params_json, ctx));
+    }
 
     std::cout << "Number of events is " << events->size() << std::endl;
 
@@ -217,14 +236,25 @@ void DigitalEventSeriesInspector::_removeEventButton() {
 
     if (!events) return;
 
-    bool const removed = events->removeEvent(TimeFrameIndex(current_time));
-    static_cast<void>(removed);
+    commands::register_core_commands();
+    commands::SetDigitalEventAtTimeParams params{
+            .data_key = _active_key,
+            .time = current_time,
+            .present = false};
+    auto const params_json = rfl::json::write(params);
+    if (commandDispatcher() != nullptr) {
+        static_cast<void>(commandDispatcher()->dispatchSingle("SetDigitalEventAtTime", params_json));
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = dataManager();
+        static_cast<void>(commands::executeSingleCommand("SetDigitalEventAtTime", params_json, ctx));
+    }
 
     _calculateEvents();
 }
 
 void DigitalEventSeriesInspector::_moveEventsToTarget(std::string const & target_key) {
-    if (!_data_view) {
+    if (!_data_view || _active_key.empty()) {
         return;
     }
 
@@ -234,27 +264,17 @@ void DigitalEventSeriesInspector::_moveEventsToTarget(std::string const & target
         return;
     }
 
-    auto source_event_data = dataManager()->getData<DigitalEventSeries>(_active_key);
-    auto target_event_data = dataManager()->getData<DigitalEventSeries>(target_key);
-
-    if (!source_event_data || !target_event_data) {
-        std::cerr << "DigitalEventSeriesInspector: Could not retrieve source or target data." << std::endl;
-        return;
-    }
-
-    std::unordered_set<EntityId> const selected_set(selected_entity_ids.begin(), selected_entity_ids.end());
-    std::size_t const total_moved = source_event_data->moveByEntityIds(*target_event_data, selected_set, NotifyObservers::Yes);
-
-    if (total_moved > 0) {
-        std::cout << "DigitalEventSeriesInspector: Moved " << total_moved
-                  << " events from " << _active_key << " to " << target_key << std::endl;
+    if (dispatchMoveEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, target_key, selected_entity_ids)) {
+        std::cout << "DigitalEventSeriesInspector: Moved selected events from "
+                  << _active_key << " to " << target_key << std::endl;
     } else {
-        std::cout << "DigitalEventSeriesInspector: No events found with the selected EntityIds to move." << std::endl;
+        std::cout << "DigitalEventSeriesInspector: Failed to move selected events." << std::endl;
     }
 }
 
 void DigitalEventSeriesInspector::_copyEventsToTarget(std::string const & target_key) {
-    if (!_data_view) {
+    if (!_data_view || _active_key.empty()) {
         return;
     }
 
@@ -264,27 +284,17 @@ void DigitalEventSeriesInspector::_copyEventsToTarget(std::string const & target
         return;
     }
 
-    auto source_event_data = dataManager()->getData<DigitalEventSeries>(_active_key);
-    auto target_event_data = dataManager()->getData<DigitalEventSeries>(target_key);
-
-    if (!source_event_data || !target_event_data) {
-        std::cerr << "DigitalEventSeriesInspector: Could not retrieve source or target data." << std::endl;
-        return;
-    }
-
-    std::unordered_set<EntityId> const selected_set(selected_entity_ids.begin(), selected_entity_ids.end());
-    std::size_t const total_copied = source_event_data->copyByEntityIds(*target_event_data, selected_set, NotifyObservers::Yes);
-
-    if (total_copied > 0) {
-        std::cout << "DigitalEventSeriesInspector: Copied " << total_copied
-                  << " events from " << _active_key << " to " << target_key << std::endl;
+    if (dispatchCopyEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, target_key, selected_entity_ids)) {
+        std::cout << "DigitalEventSeriesInspector: Copied selected events from "
+                  << _active_key << " to " << target_key << std::endl;
     } else {
-        std::cout << "DigitalEventSeriesInspector: No events found with the selected EntityIds to copy." << std::endl;
+        std::cout << "DigitalEventSeriesInspector: Failed to copy selected events." << std::endl;
     }
 }
 
 void DigitalEventSeriesInspector::_deleteSelectedEvents() {
-    if (!_data_view) {
+    if (!_data_view || _active_key.empty()) {
         return;
     }
 
@@ -294,17 +304,13 @@ void DigitalEventSeriesInspector::_deleteSelectedEvents() {
         return;
     }
 
-    auto event_data = dataManager()->getData<DigitalEventSeries>(_active_key);
-    if (!event_data) {
-        std::cerr << "DigitalEventSeriesInspector: DigitalEventSeries object ('" << _active_key << "') not found." << std::endl;
-        return;
+    if (dispatchDeleteEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, selected_entity_ids)) {
+        std::cout << "DigitalEventSeriesInspector: Deleted selected events from '"
+                  << _active_key << "'." << std::endl;
+    } else {
+        std::cout << "DigitalEventSeriesInspector: Failed to delete selected events." << std::endl;
     }
-
-    std::unordered_set<EntityId> const selected_set(selected_entity_ids.begin(), selected_entity_ids.end());
-    std::size_t const total_deleted = event_data->deleteByEntityIds(selected_set, NotifyObservers::Yes);
-
-    std::cout << "DigitalEventSeriesInspector: Deleted " << total_deleted
-              << " events from '" << _active_key << "'." << std::endl;
 }
 
 void DigitalEventSeriesInspector::_moveEventsToGroup(int group_id) {

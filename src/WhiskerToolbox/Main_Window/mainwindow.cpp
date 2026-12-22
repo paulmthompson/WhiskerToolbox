@@ -18,6 +18,7 @@
 #include "EditorState/EditorRegistry.hpp"
 #include "EditorState/OperationContext.hpp"
 #include "EditorState/SelectionContext.hpp"
+#include "GroupManagementWidget/GroupCommandObserver.hpp"
 #include "GroupManagementWidget/GroupManagementWidget.hpp"
 #include "GroupManagementWidget/GroupManager.hpp"
 #include "Media_Widget/Core/MediaWidgetState.hpp"
@@ -78,12 +79,14 @@
 #include "StateManagement/SessionStore.hpp"
 #include "StateManagement/StartupTrace.hpp"
 #include "StateManagement/StateManager.hpp"
+#include "StateManagement/WorkspaceCommandObserver.hpp"
 #include "StateManagement/WorkspaceData.hpp"
 #include "StateManagement/WorkspaceManager.hpp"
 
 #include "AutoParamWidget/AutoParamWidget.hpp"
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/CommandRecorder.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
 #include "Commands/register_core_commands.hpp"
@@ -136,9 +139,16 @@ MainWindow::MainWindow(QWidget * parent)
       _zone_manager(nullptr),
       _state_manager{std::make_unique<StateManagement::StateManager>(this)},
       _group_manager(nullptr),
-      _command_recorder{std::make_unique<commands::CommandRecorder>()}
+      _command_recorder{std::make_unique<commands::CommandRecorder>()},
+      _workspace_command_observer{
+              std::make_unique<StateManagement::WorkspaceCommandObserver>(
+                      _state_manager->workspace())},
+      _command_dispatcher{std::make_unique<commands::CommandDispatcher>(
+              _data_manager, _editor_registry->timeController())}
 
 {
+    _command_dispatcher->addObserver(_command_recorder.get());
+    _command_dispatcher->addObserver(_workspace_command_observer.get());
     ui->setupUi(this);
     StateManagement::logStartupPhase("MainWindow ctor begin");
     setAcceptDrops(true);
@@ -242,6 +252,9 @@ MainWindow::MainWindow(QWidget * parent)
     auto * entity_group_manager = _data_manager->getEntityGroupManager();
     if (entity_group_manager) {
         _group_manager = std::make_unique<GroupManager>(entity_group_manager, _data_manager, this);
+        _group_manager->setCommandDispatcher(_command_dispatcher.get());
+        _group_command_observer = std::make_unique<GroupCommandObserver>(_group_manager.get());
+        _command_dispatcher->addObserver(_group_command_observer.get());
     }
 
     // Create TimeScrollBar with state support
@@ -268,6 +281,7 @@ MainWindow::MainWindow(QWidget * parent)
     _keymap_manager = new KeymapSystem::KeymapManager(this);
     _keymap_manager->setEditorRegistry(_editor_registry.get());
     _keymap_manager->setDataManager(_data_manager);
+    _keymap_manager->setCommandDispatcher(_command_dispatcher.get());
 
     // Register editor types with the factory
     // Must be called AFTER creating dependencies (TimeScrollBar, GroupManager, KeymapManager)
@@ -355,6 +369,21 @@ MainWindow::~MainWindow() {
     // which may try to unregister from EditorRegistry in their destructors
     delete _m_DockManager;
     _m_DockManager = nullptr;
+
+    if (_keymap_manager != nullptr) {
+        _keymap_manager->setCommandDispatcher(nullptr);
+    }
+    if (_group_manager != nullptr) {
+        _group_manager->setCommandDispatcher(nullptr);
+    }
+    if (_command_dispatcher != nullptr) {
+        if (_group_command_observer != nullptr) {
+            _command_dispatcher->removeObserver(_group_command_observer.get());
+        }
+        _command_dispatcher->removeObserver(_workspace_command_observer.get());
+        _command_dispatcher->removeObserver(_command_recorder.get());
+        _command_dispatcher->setTimeController(nullptr);
+    }
 
     // Now it's safe for unique_ptr members to be destroyed in reverse order
     // (_editor_registry, _zone_manager, etc.)
@@ -668,11 +697,9 @@ void MainWindow::_loadJSONFromFile(QString const & filename) {
                 parsed_seq.value(), json_path.parent_path());
 
         commands::register_core_commands();
-        commands::CommandContext ctx;
-        ctx.data_manager = _data_manager;
-        ctx.recorder = commandRecorder();
 
-        auto const seq_result = commands::executeSequence(resolved_seq, ctx, /*stop_on_error=*/true);
+        auto const seq_result =
+                _command_dispatcher->dispatchSequence(resolved_seq, /*stop_on_error=*/true);
         if (!seq_result.result.success) {
             progress.setValue(100);
             QMessageBox::warning(
@@ -1055,12 +1082,12 @@ void MainWindow::_registerEditorTypes() {
     // Each module defines its own factory functions - MainWindow doesn't need
     // to know implementation details like MediaWidgetState, MediaViewWidget, etc.
 
-    MediaWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _group_manager.get(), _keymap_manager);
+    MediaWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _group_manager.get(), _keymap_manager, commandDispatcher());
 
     DataInspectorModule::registerTypes(_editor_registry.get(),
                                        _data_manager,
                                        _group_manager.get(),
-                                       commandRecorder(),
+                                       commandDispatcher(),
                                        _keymap_manager,
                                        _state_manager->configDir());
 
@@ -1069,10 +1096,14 @@ void MainWindow::_registerEditorTypes() {
     TransformsV2WidgetModule::registerTypes(
             _editor_registry.get(), _data_manager, _state_manager->configDir());
 
-    TriageSessionWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandRecorder(), _keymap_manager);
+    TriageSessionWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandDispatcher(), _keymap_manager);
 
     ImportPreview::registerImportPreviewPanels();
-    DataImportWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandRecorder());
+    DataImportWidgetModule::registerTypes(
+            _editor_registry.get(),
+            _data_manager,
+            commandDispatcher(),
+            [this]() { openExportLoadConfigDialog(); });
 
     TestWidgetModule::registerTypes(_editor_registry.get(), _data_manager);
 
@@ -1080,11 +1111,11 @@ void MainWindow::_registerEditorTypes() {
 
     TongueWidgetModule::registerTypes(_editor_registry.get(), _data_manager);
 
-    WhiskerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _keymap_manager);
+    WhiskerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _keymap_manager, commandDispatcher());
 
     TimeScrollBarModule::registerTypes(_editor_registry.get(), _data_manager, _keymap_manager);
 
-    DataManagerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _group_manager.get());
+    DataManagerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _group_manager.get(), commandDispatcher());
 
     GroupManagementWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _group_manager.get());
 
@@ -1100,7 +1131,7 @@ void MainWindow::_registerEditorTypes() {
 
     DeepLearningWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _keymap_manager);
 
-    DataViewerWidgetModule::registerTypes(_editor_registry.get(), _data_manager);
+    DataViewerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandDispatcher());
 
     TableDesignerWidgetModule::registerTypes(_editor_registry.get(), _data_manager);
 
@@ -1124,9 +1155,10 @@ void MainWindow::_registerEditorTypes() {
 
     OnionSkinViewWidgetModule::registerTypes(_editor_registry.get(), _data_manager);
 
-    DataSynthesizerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandRecorder());
+    DataSynthesizerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandDispatcher());
 
-    CommandLogWidgetModule::registerTypes(_editor_registry.get(), commandRecorder(), _data_manager);
+    CommandLogWidgetModule::registerTypes(
+            _editor_registry.get(), commandRecorder(), _data_manager, commandDispatcher());
 
     KeybindingEditorModule::registerTypes(_editor_registry.get(), _keymap_manager);
 

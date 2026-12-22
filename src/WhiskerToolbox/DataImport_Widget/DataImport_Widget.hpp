@@ -40,6 +40,7 @@
 
 #include <QWidget>
 
+#include <functional>
 #include <map>
 #include <memory>
 
@@ -52,7 +53,7 @@ class QComboBox;
 class QLabel;
 
 namespace commands {
-class CommandRecorder;
+class CommandDispatcher;
 }// namespace commands
 
 namespace Ui {
@@ -90,13 +91,16 @@ public:
      * @param data_manager DataManager for data access
      * @param selection_context SelectionContext for data focus awareness
      * @param parent Parent widget
+     * @param dispatcher Optional non-owning CommandDispatcher forwarded to GenericDataImport_Widget
+     * @param on_export_load_config Optional callback invoked when the Export Load Config button is clicked
      */
     explicit DataImport_Widget(
             std::shared_ptr<DataImportWidgetState> state,
             std::shared_ptr<DataManager> data_manager,
             SelectionContext * selection_context,
             QWidget * parent = nullptr,
-            commands::CommandRecorder * recorder = nullptr);
+            commands::CommandDispatcher * dispatcher = nullptr,
+            std::function<void()> on_export_load_config = {});
 
     ~DataImport_Widget() override;
 
@@ -123,10 +127,16 @@ public:
     [[nodiscard]] std::shared_ptr<DataImportWidgetState> state() const { return _state; }
 
     /**
-     * @brief Update the CommandRecorder passed to GenericDataImport_Widget instances.
-     * @param recorder Non-owning pointer to CommandRecorder (may be nullptr)
+     * @brief Update the CommandDispatcher passed to GenericDataImport_Widget instances.
+     * @param dispatcher Non-owning pointer to CommandDispatcher (may be nullptr)
      */
-    void setCommandRecorder(commands::CommandRecorder * recorder);
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher);
+
+    /**
+     * @brief Set the callback invoked by the Export Load Config footer button.
+     * @param callback Callback to launch export dialog (empty disables the button)
+     */
+    void setExportLoadConfigCallback(std::function<void()> callback);
 
     /**
      * @brief Access the currently active GenericDataImport_Widget, if one is shown.
@@ -191,7 +201,8 @@ private:
     std::shared_ptr<DataImportWidgetState> _state;
     std::shared_ptr<DataManager> _data_manager;
     SelectionContext * _selection_context;
-    commands::CommandRecorder * _command_recorder{nullptr};
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
+    std::function<void()> _on_export_load_config;
 
     /// Cached type-specific import widgets (created lazily)
     std::map<QString, GenericDataImport_Widget *> _type_widgets;

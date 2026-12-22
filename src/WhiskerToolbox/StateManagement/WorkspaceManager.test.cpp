@@ -11,8 +11,18 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "StateManagement/WorkspaceManager.hpp"
+#include "StateManagement/WorkspaceCommandObserver.hpp"
 #include "StateManagement/WorkspaceData.hpp"
+#include "StateManagement/WorkspaceManager.hpp"
+
+#include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/register_core_commands.hpp"
+#include "DataManager/DataManager.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "TimeController/TimeController.hpp"
+
+#include <rfl/json.hpp>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -520,4 +530,89 @@ TEST_CASE("WorkspaceManager - full round-trip with pipelines tables and relative
         CHECK(text.contains(QStringLiteral("\"applied_pipelines\"")));
         CHECK(text.contains(QStringLiteral("\"table_definitions\"")));
     }
+}
+
+// ============================================================================
+// WorkspaceCommandObserver Tests
+// ============================================================================
+
+TEST_CASE("WorkspaceCommandObserver marks workspace dirty only on successful top-level mutating commands and undos",
+          "[StateManagement][Workspace][Commands][Qt]") {
+    commands::register_core_commands();
+
+    QTemporaryDir tmp_dir;
+    REQUIRE(tmp_dir.isValid());
+
+    WorkspaceManager mgr(tmp_dir.path());
+    WorkspaceCommandObserver observer(&mgr);
+
+    auto dm = std::make_shared<DataManager>();
+    dm->setData<DigitalIntervalSeries>("intervals", TimeKey("time"));
+
+    TimeController tc;
+    tc.setCurrentTime(TimePosition(TimeFrameIndex(0), nullptr));
+
+    commands::CommandDispatcher dispatcher(dm, &tc);
+    dispatcher.addObserver(&observer);
+
+    // 1. Read-only AdvanceFrame leaves clean workspace clean
+    REQUIRE_FALSE(mgr.hasUnsavedChanges());
+    REQUIRE(dispatcher.dispatchSingle("AdvanceFrame", R"({"delta": 3})").success);
+    CHECK_FALSE(mgr.hasUnsavedChanges());
+
+    // 2. Read-only ForEachKey (AdvanceFrame loop) leaves clean workspace clean
+    {
+        commands::CommandSequenceDescriptor readonly_loop;
+        readonly_loop.commands.push_back(commands::CommandDescriptor{
+                .command_name = "ForEachKey",
+                .parameters = rfl::json::read<rfl::Generic>(R"({
+                    "items": ["1", "2"],
+                    "variable": "d",
+                    "commands": [
+                        {"command_name": "AdvanceFrame", "parameters": {"delta": "${d}"}}
+                    ]
+                })")
+                                      .value(),
+        });
+        REQUIRE(dispatcher.dispatchSequence(readonly_loop).result.success);
+        CHECK_FALSE(mgr.hasUnsavedChanges());
+    }
+
+    // 3. Failed mutating command leaves clean workspace clean
+    REQUIRE_FALSE(dispatcher.dispatchSingle(
+                                    "RenameData",
+                                    R"({"old_key": "missing_key", "new_key": "other_key"})")
+                          .success);
+    CHECK_FALSE(mgr.hasUnsavedChanges());
+
+    // 4. Successful mutating command marks workspace dirty
+    std::vector<std::unique_ptr<commands::ICommand>> undo_handles;
+    dispatcher.setUndoableCommandSink([&undo_handles](std::unique_ptr<commands::ICommand> cmd) {
+        undo_handles.push_back(std::move(cmd));
+    });
+
+    REQUIRE(dispatcher.dispatchSingle(
+                              "RenameData",
+                              R"({"old_key": "intervals", "new_key": "renamed_intervals"})")
+                    .success);
+    CHECK(mgr.hasUnsavedChanges());
+    REQUIRE(undo_handles.size() == 1U);
+
+    // 5. After saving/marking clean, undoing via undoCommand() marks workspace dirty again
+    mgr.markClean();
+    REQUIRE_FALSE(mgr.hasUnsavedChanges());
+    auto ctx = dispatcher.makeContext();
+    REQUIRE(commands::undoCommand(*undo_handles[0], ctx).success);
+    CHECK(mgr.hasUnsavedChanges());
+
+    // 6. Null WorkspaceManager is handled safely
+    WorkspaceCommandObserver null_observer(nullptr);
+    dispatcher.addObserver(&null_observer);
+    REQUIRE(dispatcher.dispatchSingle(
+                              "AddInterval",
+                              R"({"interval_key": "intervals", "start_frame": 1, "end_frame": 5, "create_if_missing": false})")
+                    .success);
+
+    dispatcher.removeObserver(&null_observer);
+    dispatcher.removeObserver(&observer);
 }

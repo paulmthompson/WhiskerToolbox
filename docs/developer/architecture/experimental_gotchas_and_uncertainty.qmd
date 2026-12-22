@@ -1,22 +1,24 @@
 ---
-title: "Experimental Gotchas & Design-Matrix Diagnostics"
-description: "Catalog of measurement-error and feature-design pathologies in neural data analysis—especially those immune to cross-validation—and architectural systems in Neuralyzer to detect or prevent them"
+title: "Uncertainty Quantification, Experimental Gotchas, & Pre-Analytical Diagnostics"
+description: "Catalog of measurement-error, visualization, design-matrix, and population-inference pitfalls in neural data analysis—and the unified Neuralyzer architecture to propagate uncertainty and catch them"
 format: html
 ---
 
-## Motivation: Errors That Cross-Validation Cannot Catch
+## Motivation: Preserving Experimental Uncertainty Across Multi-Step Pipelines
 
-Standard machine learning validation—including held-out test sets and leave-one-interval-out cross-validation (see [Validation & Cross-Validation](../MLCore/validation_cross_validation.qmd))—answers only one narrow question:
+In experimental systems neuroscience, plotted curves and regression tables (`X`, `Y`) are rarely raw truths. They are assembled across clocks (`TimeFrame`), gated by noisy behavioral annotations (`DigitalIntervalSeries`), derived from tracked geometry (`PointData`, `LineData`, `MaskData`), smoothed with temporal kernels, and paired with thresholded point processes (`DigitalEventSeries`).
 
-> *Does a fitted relationship generalize to new rows drawn from the **same** constructed design distribution $P_{\mathrm{design}}(X, Y)$?*
+Once those upstream steps collapse everything to bare point-estimate floats, **four broad classes of scientific distortion** emerge—only some of which standard train/test validation can detect:
 
-In experimental systems neuroscience, however, `X` and `Y` are rarely raw truths. They are assembled across clocks (`TimeFrame`), gated by noisy behavioral annotations (`DigitalIntervalSeries`), derived from tracked geometry (`PointData`, `LineData`), and paired with thresholded point processes (`DigitalEventSeries`).
+1. **Propagating Measurement & Pipeline Uncertainty:** Keypoint tracking noise, nonlinear geometry bias (e.g., 3D `arccos` near $0^\circ$), spike-sorting SNR, clock-sync jitter, small-bin shot noise (Gotcha 5), and hyperparameter cliffs across multi-step `TransformsV2` pipelines (Gotcha 9).
+2. **Honest Visualization, Smoothing, & Normalization:** Over-smoothing bias & acausal $t = 0$ bleed that shrink variance error bars while crushing peaks (Gotcha 6), and post-average baseline variance collapse turning ordinary $1.6\,\sigma$ photometry transients into "$+40\,Z$" peaks (Gotcha 7).
+3. **Design-Matrix & Null-Model Pitfalls (Often Immune to Cross-Validation):** Standard held-out validation—including leave-one-interval-out cross-validation (see [Validation & Cross-Validation](../MLCore/validation_cross_validation.qmd))—tests only whether a model generalizes to new rows from the *same constructed design distribution* $P_{\mathrm{design}}(X, Y)$. When state-boundary leakage (Gotcha 1), terminal-stage shuffling (Gotcha 2), double-averaged bin overfitting (Gotcha 3), or unsubtracted condition stereotypy (Gotcha 4) distort $P_{\mathrm{design}}$ itself, cross-validation can actively reward the artifact.
+4. **Population-Level Inference:** Counting per-neuron `p < 0.05` crossings across heterogeneous firing rates and trial counts (Gotcha 8) confounds responder prevalence with statistical power and fabricates conjunctive overlap.
 
-When measurement error or state-gating error is **baked into the construction of the design matrix itself**, $P_{\mathrm{design}}(X, Y)$ diverges systematically from the scientific estimand $P_{\mathrm{true}}(Y \mid X, \text{condition})$. Because the exact same constructive distortion is present in both training folds and held-out test folds, **cross-validation rewards the artifact**: a model exploiting measurement leakage achieves genuinely higher held-out log-likelihood and AUC than the true null model.
+Because Neuralyzer retains the **upstream `DataManager` context, `TimeFrame` clocks, `ProvenanceDag`, `ParameterSchema`, and `TensorDesign` recipes**—rather than receiving an already-flattened CSV table—it can propagate uncertainty forward and run pre-analytical QC automatically before figures are plotted or tables are exported to Python/R.
 
-Because Neuralyzer retains the **upstream `DataManager` context, `TimeFrame` clocks, `LineageRegistry`, and `TensorDesign` recipes**—rather than receiving an already-flattened CSV table that has forgotten how its rows were selected—it has a unique opportunity to catch these pathologies *before* or *during* design-matrix materialization.
-
-> **Implementation Plan:** See [Propagated Uncertainty & Pre-Analytical Diagnostics — TDD Roadmap](uncertainty_and_diagnostics_roadmap.md) for the test-driven phased implementation plan, shared synthetic scenario fixtures, and Phase 0 interrogation contracts.
+> **User-Facing Case-Study Gallery:** See [Uncertainty Quantification & Pre-Analytical Diagnostics](../../concepts/uncertainty_and_diagnostics.qmd) for the high-level conceptual guide and reproducible Before-vs-After tutorials ([40-Sigma Photometry](../../learning-resources/uncertainty/photometry_baseline_collapse.qmd), [PSTH Over-Smoothing & $t=0$ Bleed](../../learning-resources/uncertainty/psth_oversmoothing_bleed.qmd)).  
+> **Implementation Plan:** See [Propagated Uncertainty & Pre-Analytical Diagnostics — Vertical-Slice Roadmap](uncertainty_and_diagnostics_roadmap.md) for the case-study-driven C++23 implementation plan.
 
 ---
 

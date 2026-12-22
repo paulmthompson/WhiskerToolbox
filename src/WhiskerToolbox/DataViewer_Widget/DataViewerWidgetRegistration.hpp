@@ -37,6 +37,10 @@
 class DataManager;
 class EditorRegistry;
 
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
+
 namespace DataViewerWidgetModule {
 
 /**
@@ -49,10 +53,12 @@ namespace DataViewerWidgetModule {
  * 
  * @param registry The EditorRegistry to register types with
  * @param data_manager Shared DataManager for widget construction
+ * @param command_dispatcher Optional non-owning CommandDispatcher for interval editing commands
  */
 void registerTypes(EditorRegistry * registry,
-                   const std::shared_ptr<DataManager>& data_manager);
+                   std::shared_ptr<DataManager> const & data_manager,
+                   commands::CommandDispatcher * command_dispatcher = nullptr);
 
-}  // namespace DataViewerWidgetModule
+}// namespace DataViewerWidgetModule
 
-#endif  // DATA_VIEWER_WIDGET_REGISTRATION_HPP
+#endif// DATA_VIEWER_WIDGET_REGISTRATION_HPP

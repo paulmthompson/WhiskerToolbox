@@ -104,6 +104,17 @@ void MediaPropertiesWidget::setMediaWindow(Media_Window * media_window) {
     }
 }
 
+void MediaPropertiesWidget::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    _command_dispatcher = dispatcher;
+    if (ui && ui->stackedWidget) {
+        for (int i = 0; i < ui->stackedWidget->count(); ++i) {
+            if (auto * line_widget = dynamic_cast<MediaLine_Widget *>(ui->stackedWidget->widget(i))) {
+                line_widget->setCommandDispatcher(_command_dispatcher);
+            }
+        }
+    }
+}
+
 void MediaPropertiesWidget::_setupTextOverlays() {
     // Create text overlay section (collapsible)
     _text_section = new Section(this, "Text Overlays");
@@ -253,7 +264,9 @@ void MediaPropertiesWidget::_createStackedWidgets() {
     // Create data-type specific editing widgets
     // Index 0 is the empty placeholder page from the UI file
     ui->stackedWidget->addWidget(new MediaPoint_Widget(_data_manager, _media_window, _state.get()));
-    ui->stackedWidget->addWidget(new MediaLine_Widget(_data_manager, _media_window, _state.get()));
+    auto * line_widget = new MediaLine_Widget(_data_manager, _media_window, _state.get());
+    line_widget->setCommandDispatcher(_command_dispatcher);
+    ui->stackedWidget->addWidget(line_widget);
     ui->stackedWidget->addWidget(new MediaMask_Widget(_data_manager, _media_window, _state.get()));
     ui->stackedWidget->addWidget(new MediaInterval_Widget(_data_manager, _media_window, _state.get()));
     ui->stackedWidget->addWidget(new MediaTensor_Widget(_data_manager, _media_window, _state.get()));

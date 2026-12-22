@@ -23,6 +23,8 @@ target_link_libraries(test_data_manager_widget PRIVATE
     Catch2::Catch2WithMain 
     DataManager_Widget 
     DataManager 
+    WhiskerToolbox::PointData
+    Commands
     Qt6::Widgets
     Qt6::Core
     Qt6::Test

@@ -31,6 +31,7 @@ add_subdirectory(AutoParamWidget)
 
 add_subdirectory(KeymapSystem)
 add_subdirectory(TriageSession_Widget)
+add_subdirectory(CommandLog_Widget)
 
 add_subdirectory(TimeScrollBar)
 

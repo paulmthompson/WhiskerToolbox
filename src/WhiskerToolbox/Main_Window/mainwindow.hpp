@@ -16,6 +16,7 @@ class EditorState;
 class QMenu;
 
 namespace commands {
+class CommandDispatcher;
 class CommandRecorder;
 }// namespace commands
 
@@ -25,10 +26,12 @@ class KeymapManager;
 
 namespace StateManagement {
 class StateManager;
+class WorkspaceCommandObserver;
 struct WorkspaceData;
 }// namespace StateManagement
 class EditorCreationController;
 class EditorRegistry;
+class GroupCommandObserver;
 class GroupManager;
 class GroupManagementWidget;
 class SplitButtonHandler;
@@ -95,6 +98,12 @@ public:
     commands::CommandRecorder * commandRecorder() const { return _command_recorder.get(); }
 
     /**
+     * @brief Get the session command dispatcher coordinating command execution and observers
+     * @return Non-owning pointer to the CommandDispatcher
+     */
+    commands::CommandDispatcher * commandDispatcher() const { return _command_dispatcher.get(); }
+
+    /**
      * @brief Get the keymap manager for configurable keyboard shortcuts
      * @return Non-owning pointer to the KeymapManager
      */
@@ -141,6 +150,9 @@ private:
     std::unique_ptr<GroupManager> _group_manager;
     std::unique_ptr<SplitButtonHandler> _split_button_handler;
     std::unique_ptr<commands::CommandRecorder> _command_recorder;
+    std::unique_ptr<StateManagement::WorkspaceCommandObserver> _workspace_command_observer;
+    std::unique_ptr<GroupCommandObserver> _group_command_observer;
+    std::unique_ptr<commands::CommandDispatcher> _command_dispatcher;
 
     /// Configurable keyboard shortcut manager (installed as QApplication event filter)
     KeymapSystem::KeymapManager * _keymap_manager;

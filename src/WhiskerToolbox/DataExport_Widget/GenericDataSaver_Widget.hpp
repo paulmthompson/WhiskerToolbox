@@ -27,7 +27,7 @@ class QLineEdit;
 class QPushButton;
 
 namespace commands {
-class CommandRecorder;
+class CommandDispatcher;
 }// namespace commands
 
 /**
@@ -37,7 +37,7 @@ class CommandRecorder;
  * populate its format selector, binds the selected SaverInfo::schema directly to
  * an AutoParamWidget, uses commands::SavePathResolver for provenance-aware
  * default file/directory paths and backup defaults, and routes 100% of saves
- * through commands::SaveData with optional CommandRecorder capture.
+ * through commands::SaveData via an optional session CommandDispatcher.
  */
 class GenericDataSaver_Widget : public QWidget {
     Q_OBJECT
@@ -48,12 +48,12 @@ public:
      *
      * @param dm_data_type  DM_DataType enum value queried in LoaderRegistry
      * @param data_manager  Shared DataManager instance
-     * @param recorder      Optional non-owning CommandRecorder pointer
+     * @param dispatcher    Optional non-owning CommandDispatcher pointer
      * @param parent        Optional parent QWidget
      */
     GenericDataSaver_Widget(DM_DataType dm_data_type,
                             std::shared_ptr<DataManager> data_manager,
-                            commands::CommandRecorder * recorder = nullptr,
+                            commands::CommandDispatcher * dispatcher = nullptr,
                             QWidget * parent = nullptr);
 
     ~GenericDataSaver_Widget() override = default;
@@ -72,10 +72,12 @@ public:
     [[nodiscard]] std::string const & activeKey() const { return _active_key; }
 
     /**
-     * @brief Update the CommandRecorder used when executing SaveData commands.
-     * @param recorder Non-owning pointer to CommandRecorder (may be nullptr)
+     * @brief Update the CommandDispatcher used when executing SaveData commands.
+     * @param dispatcher Non-owning pointer to CommandDispatcher (may be nullptr)
      */
-    void setCommandRecorder(commands::CommandRecorder * recorder) { _command_recorder = recorder; }
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+        _command_dispatcher = dispatcher;
+    }
 
     /**
      * @brief Re-query LoaderRegistry for supported save formats of this data type.
@@ -180,7 +182,7 @@ private:
 
     DM_DataType _dm_data_type;
     std::shared_ptr<DataManager> _data_manager;
-    commands::CommandRecorder * _command_recorder{nullptr};
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
     std::string _active_key;
 
     std::vector<SaverInfo> _savers;

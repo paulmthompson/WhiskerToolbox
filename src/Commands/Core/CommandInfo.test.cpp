@@ -4,7 +4,16 @@
  */
 
 #include "Commands/Core/CommandInfo.hpp"
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDescriptor.hpp"
 #include "Commands/Core/CommandFactory.hpp"
+#include "Commands/Core/ICommand.hpp"
+#include "Commands/Core/SequenceExecution.hpp"
+#include "DataManager/DataManager.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "TimeController/TimeController.hpp"
+
+#include <rfl/json.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -24,7 +33,8 @@ TEST_CASE("getAvailableCommands returns all known commands", "[commands][introsp
             "SaveData", "LoadData", "SynthesizeData", "AdvanceFrame",
             "SetEventAtTime", "ClearLineDataAtTime", "FlipEventAtTime",
             "UpsampleTimeFrame", "RunTransformsV2PipelineAtTime", "RunTransformsV2Pipeline",
-            "ChangeImageSize", "RenameData", "RenameTimeFrame", "SetTimeFrame",
+            "ChangeImageSize", "SetImageSize", "CreateData", "SetDigitalEventAtTime",
+            "ClearIntervalRange", "RenameData", "RenameTimeFrame", "SetTimeFrame",
             "DeleteData", "MoveByEntityIds", "DeleteByEntityIds",
             "CloneData", "CopyByEntityIds"};
 
@@ -174,6 +184,10 @@ TEST_CASE("All annotated core commands have tooltips on every field", "[commands
             "SaveData",
             "LoadData",
             "UpsampleTimeFrame",
+            "SetImageSize",
+            "CreateData",
+            "SetDigitalEventAtTime",
+            "ClearIntervalRange",
     };
 
     for (auto const & cmd_name: annotated_commands) {
@@ -203,4 +217,111 @@ TEST_CASE("AddInterval schema reports bool type for create_if_missing", "[comman
     auto const info = getCommandInfo("AddInterval");
     REQUIRE(info.has_value());
     CHECK(info->parameter_schema.field("create_if_missing")->type_name == "bool");
+}
+
+// -- Mutability classification tests --
+
+TEST_CASE("CommandInfo::is_mutating distinguishes read-only and mutating commands",
+          "[commands][introspection][mutating]") {
+    auto const save_info = getCommandInfo("SaveData");
+    REQUIRE(save_info.has_value());
+    CHECK_FALSE(save_info->is_mutating);
+
+    auto const nav_info = getCommandInfo("AdvanceFrame");
+    REQUIRE(nav_info.has_value());
+    CHECK_FALSE(nav_info->is_mutating);
+
+    auto const add_info = getCommandInfo("AddInterval");
+    REQUIRE(add_info.has_value());
+    CHECK(add_info->is_mutating);
+
+    auto const load_info = getCommandInfo("LoadData");
+    REQUIRE(load_info.has_value());
+    CHECK(load_info->is_mutating);
+
+    auto const rename_info = getCommandInfo("RenameData");
+    REQUIRE(rename_info.has_value());
+    CHECK(rename_info->is_mutating);
+}
+
+TEST_CASE("ICommand::isMutating reports read-only vs mutating including ForEachKey composition",
+          "[commands][mutating]") {
+    auto dm = std::make_shared<DataManager>();
+    dm->setData<DigitalIntervalSeries>("a", TimeKey("time"));
+    dm->setData<DigitalIntervalSeries>("b", TimeKey("time"));
+
+    TimeController tc;
+    tc.setCurrentTime(TimePosition(TimeFrameIndex(0), nullptr));
+
+    auto const nav_cmd = createCommandFromJson("AdvanceFrame", R"({"delta": 1})");
+    REQUIRE(nav_cmd != nullptr);
+    CHECK_FALSE(nav_cmd->isMutating());
+
+    auto const save_cmd = createCommandFromJson(
+            "SaveData",
+            R"({"data_key": "a", "format": "csv", "path": "out.csv"})");
+    REQUIRE(save_cmd != nullptr);
+    CHECK_FALSE(save_cmd->isMutating());
+
+    auto const add_cmd = createCommandFromJson(
+            "AddInterval",
+            R"({"interval_key": "a", "start_frame": 1, "end_frame": 5, "create_if_missing": false})");
+    REQUIRE(add_cmd != nullptr);
+    CHECK(add_cmd->isMutating());
+
+    // ForEachKey over read-only AdvanceFrame sub-commands reports isMutating() == false
+    {
+        CommandSequenceDescriptor seq;
+        seq.commands.push_back(CommandDescriptor{
+                .command_name = "ForEachKey",
+                .parameters = rfl::json::read<rfl::Generic>(R"({
+                    "items": ["1", "2"],
+                    "variable": "d",
+                    "commands": [
+                        {"command_name": "AdvanceFrame", "parameters": {"delta": "${d}"}}
+                    ]
+                })")
+                                      .value(),
+        });
+
+        CommandContext ctx;
+        ctx.data_manager = dm;
+        ctx.time_controller = &tc;
+        auto const res = executeSequence(seq, ctx);
+        REQUIRE(res.result.success);
+        REQUIRE(res.executed_commands.size() == 1U);
+        CHECK_FALSE(res.executed_commands[0]->isMutating());
+        CHECK(tc.currentTimeIndex() == TimeFrameIndex(3));
+    }
+
+    // ForEachKey over mutating AddInterval sub-commands reports isMutating() == true
+    {
+        CommandSequenceDescriptor seq;
+        seq.commands.push_back(CommandDescriptor{
+                .command_name = "ForEachKey",
+                .parameters = rfl::json::read<rfl::Generic>(R"({
+                    "items": ["a", "b"],
+                    "variable": "k",
+                    "commands": [
+                        {
+                            "command_name": "AddInterval",
+                            "parameters": {
+                                "interval_key": "${k}",
+                                "start_frame": 1,
+                                "end_frame": 5,
+                                "create_if_missing": false
+                            }
+                        }
+                    ]
+                })")
+                                      .value(),
+        });
+
+        CommandContext ctx;
+        ctx.data_manager = dm;
+        auto const res = executeSequence(seq, ctx);
+        REQUIRE(res.result.success);
+        REQUIRE(res.executed_commands.size() == 1U);
+        CHECK(res.executed_commands[0]->isMutating());
+    }
 }

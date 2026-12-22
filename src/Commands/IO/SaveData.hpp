@@ -31,6 +31,7 @@ public:
 
     [[nodiscard]] std::string commandName() const override;
     [[nodiscard]] std::string toJson() const override;
+    [[nodiscard]] bool isMutating() const override { return false; }
 
     CommandResult execute(CommandContext const & ctx) override;
 

@@ -66,3 +66,11 @@ TODO:
 Deep dive into the core concepts and theory behind Neuralyzer.
 
 - [TimeFrame](../concepts/timeframe.qmd)
+- [Uncertainty Quantification & Pre-Analytical Diagnostics](../concepts/uncertainty_and_diagnostics.qmd)
+
+## Uncertainty & Diagnostics
+
+Reproducible before-vs-after case studies showing how Neuralyzer preserves measurement uncertainty and catches common analysis pitfalls.
+
+- [The '40-Sigma' Fiber Photometry Trap: Baseline Variance Collapse](uncertainty/photometry_baseline_collapse.qmd)
+- [PSTH Over-Smoothing Bias & Acausal t = 0 Bleed](uncertainty/psth_oversmoothing_bleed.qmd)

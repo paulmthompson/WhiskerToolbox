@@ -41,7 +41,7 @@ class DataManager;
 class GroupManager;
 
 namespace commands {
-class CommandRecorder;
+class CommandDispatcher;
 }// namespace commands
 
 namespace KeymapSystem {
@@ -65,12 +65,12 @@ namespace DataInspectorModule {
  * @param registry The EditorRegistry to register types with
  * @param data_manager Shared DataManager for data access
  * @param group_manager Optional GroupManager for group-aware features (can be nullptr)
- * @param recorder Optional CommandRecorder for recording executed commands (can be nullptr)
+ * @param dispatcher Optional CommandDispatcher for executing inspector commands (can be nullptr)
  */
 void registerTypes(EditorRegistry * registry,
-                   const std::shared_ptr<DataManager>& data_manager,
+                   std::shared_ptr<DataManager> const & data_manager,
                    GroupManager * group_manager = nullptr,
-                   commands::CommandRecorder * recorder = nullptr,
+                   commands::CommandDispatcher * dispatcher = nullptr,
                    KeymapSystem::KeymapManager * keymap_manager = nullptr,
                    QString const & pipeline_config_dir = {});
 

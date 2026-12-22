@@ -1,6 +1,15 @@
 #include "DigitalIntervalSeriesInspector.hpp"
 #include "ui_DigitalIntervalSeriesInspector.h"
 
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/SequenceExecution.hpp"
+#include "Commands/DataObjects/DigitalTimeSeries/AddInterval.hpp"
+#include "Commands/DataObjects/DigitalTimeSeries/ClearIntervalRange.hpp"
+#include "Commands/DataObjects/DigitalTimeSeries/FlipEventAtTime.hpp"
+#include "Commands/Identity/DeleteByEntityIds.hpp"
+#include "Commands/register_core_commands.hpp"
 #include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataInspector_Widget/DataInspectorState.hpp"
 #include "DataInspector_Widget/Inspectors/GroupFilterHelper.hpp"
@@ -13,6 +22,8 @@
 #include "KeymapSystem/KeyAction.hpp"
 #include "KeymapSystem/KeyActionAdapter.hpp"
 #include "KeymapSystem/KeymapManager.hpp"
+
+#include <rfl/json.hpp>
 
 #include <QAction>
 #include <QComboBox>
@@ -27,8 +38,112 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cstdint>
 #include <iostream>
 #include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace {
+
+[[nodiscard]] bool dispatchSingleIntervalCommand(
+        std::shared_ptr<DataManager> const & data_manager,
+        commands::CommandDispatcher * dispatcher,
+        char const * command_name,
+        std::string const & params_json) {
+    if (!data_manager) {
+        return false;
+    }
+
+    commands::register_core_commands();
+
+    commands::CommandResult res;
+    if (dispatcher != nullptr) {
+        res = dispatcher->dispatchSingle(command_name, params_json);
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = data_manager;
+        res = commands::executeSingleCommand(command_name, params_json, ctx);
+    }
+
+    if (!res.success) {
+        std::cerr << "DigitalIntervalSeriesInspector: " << command_name
+                  << " failed: " << res.error_message << std::endl;
+    }
+    return res.success;
+}
+
+[[nodiscard]] bool dispatchIntervalSequence(
+        std::shared_ptr<DataManager> const & data_manager,
+        commands::CommandDispatcher * dispatcher,
+        commands::CommandSequenceDescriptor const & seq) {
+    if (!data_manager || seq.commands.empty()) {
+        return false;
+    }
+
+    commands::register_core_commands();
+
+    if (dispatcher != nullptr) {
+        auto const seq_res = dispatcher->dispatchSequence(seq);
+        if (!seq_res.result.success) {
+            std::cerr << "DigitalIntervalSeriesInspector: sequence '" << seq.name.value_or("")
+                      << "' failed: " << seq_res.result.error_message << std::endl;
+        }
+        return seq_res.result.success;
+    }
+
+    commands::CommandContext ctx;
+    ctx.data_manager = data_manager;
+    auto const seq_res = commands::executeSequence(seq, ctx);
+    if (!seq_res.result.success) {
+        std::cerr << "DigitalIntervalSeriesInspector: sequence '" << seq.name.value_or("")
+                  << "' failed: " << seq_res.result.error_message << std::endl;
+    }
+    return seq_res.result.success;
+}
+
+template<typename ParamsT>
+[[nodiscard]] std::optional<commands::CommandDescriptor> makeCommandDescriptor(
+        char const * command_name,
+        ParamsT const & params) {
+    auto parsed = rfl::json::read<rfl::Generic>(rfl::json::write(params));
+    if (!parsed) {
+        return std::nullopt;
+    }
+    commands::CommandDescriptor desc;
+    desc.command_name = command_name;
+    desc.parameters = std::move(*parsed);
+    return desc;
+}
+
+[[nodiscard]] std::vector<EntityId> collectSelectedIntervalEntityIds(
+        DigitalIntervalSeries const & series,
+        DigitalIntervalSeriesDataView const * data_view,
+        std::vector<TimeFrameInterval> const & selected_intervals) {
+    if (data_view != nullptr) {
+        auto ids = data_view->getSelectedEntityIds();
+        if (!ids.empty()) {
+            return ids;
+        }
+    }
+
+    std::vector<EntityId> matched_ids;
+    matched_ids.reserve(selected_intervals.size());
+    for (std::size_t i = 0; i < series.size(); ++i) {
+        TimeFrameInterval const stored = series.getStoredInterval(i);
+        if (std::ranges::any_of(selected_intervals, [&](TimeFrameInterval const & sel) {
+                return sel.start == stored.start && sel.end == stored.end;
+            })) {
+            EntityId const eid = series.getStoredEntityId(i);
+            if (eid != EntityId(0)) {
+                matched_ids.push_back(eid);
+            }
+        }
+    }
+    return matched_ids;
+}
+
+}// namespace
 
 DigitalIntervalSeriesInspector::DigitalIntervalSeriesInspector(
         std::shared_ptr<DataManager> data_manager,
@@ -45,7 +160,7 @@ DigitalIntervalSeriesInspector::DigitalIntervalSeriesInspector(
     ui->start_frame_label->setVisible(false);
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::DigitalInterval, dataManager(), commandRecorder(), ui->export_section);
+            DM_DataType::DigitalInterval, dataManager(), commandDispatcher(), ui->export_section);
     auto * export_layout = new QVBoxLayout();
     export_layout->setContentsMargins(0, 0, 0, 0);
     export_layout->addWidget(_saver_widget);
@@ -90,10 +205,10 @@ void DigitalIntervalSeriesInspector::setActiveKey(std::string const & key) {
     }
 }
 
-void DigitalIntervalSeriesInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
-    BaseInspector::setCommandRecorder(recorder);
+void DigitalIntervalSeriesInspector::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    BaseInspector::setCommandDispatcher(dispatcher);
     if (_saver_widget) {
-        _saver_widget->setCommandRecorder(recorder);
+        _saver_widget->setCommandDispatcher(dispatcher);
     }
 }
 
@@ -255,7 +370,13 @@ void DigitalIntervalSeriesInspector::_markContactEnd() {
     int64_t const start = std::min(_interval_start, _interval_end);
     int64_t const end = std::max(_interval_start, _interval_end);
 
-    contactIntervals->addEvent(TimeFrameIndex(start), TimeFrameIndex(end));
+    commands::AddIntervalParams params{
+            .interval_key = _active_key,
+            .start_frame = start,
+            .end_frame = end,
+            .create_if_missing = false};
+    static_cast<void>(dispatchSingleIntervalCommand(
+            dataManager(), commandDispatcher(), "AddInterval", rfl::json::write(params)));
 
     ui->create_interval_button->setText("Create Interval");
     ui->cancel_interval_button->setVisible(false);
@@ -337,8 +458,13 @@ void DigitalIntervalSeriesInspector::_removeIntervalButton() {
     if (_interval_epoch) {
         _interval_epoch = false;
         ui->remove_interval_button->setText("Remove Interval");
-        for (int64_t i = _interval_start; i < current_time; i++) {
-            intervals->setEventAtTime(TimeFrameIndex(i), false);
+        if (_interval_start < current_time) {
+            commands::ClearIntervalRangeParams params{
+                    .interval_key = _active_key,
+                    .start_frame = _interval_start,
+                    .end_frame = current_time - 1};
+            static_cast<void>(dispatchSingleIntervalCommand(
+                    dataManager(), commandDispatcher(), "ClearIntervalRange", rfl::json::write(params)));
         }
     } else {
         _interval_start = current_time;
@@ -364,12 +490,11 @@ void DigitalIntervalSeriesInspector::_flipIntervalButton() {
         return;
     }
 
-    TimeFrameIndex const series_index(current_time);
-    if (intervals->hasIntervalAtTime(series_index, *series_timeframe)) {
-        intervals->setEventAtTime(series_index, false);
-    } else {
-        intervals->setEventAtTime(series_index, true);
-    }
+    commands::FlipEventAtTimeParams params{
+            .data_key = _active_key,
+            .time = current_time};
+    static_cast<void>(dispatchSingleIntervalCommand(
+            dataManager(), commandDispatcher(), "FlipEventAtTime", rfl::json::write(params)));
 }
 
 void DigitalIntervalSeriesInspector::_extendInterval() {
@@ -388,14 +513,39 @@ void DigitalIntervalSeriesInspector::_extendInterval() {
     auto intervals = dataManager()->getData<DigitalIntervalSeries>(_active_key);
     if (!intervals) return;
 
+    std::vector<commands::AddIntervalParams> add_ops;
+    add_ops.reserve(selected_intervals.size());
     for (TimeFrameInterval const & interval: selected_intervals) {
         if (TimeFrameIndex(current_time) < interval.start) {
-            intervals->addEvent(TimeFrameInterval{TimeFrameIndex(current_time), interval.end});
+            add_ops.push_back(commands::AddIntervalParams{
+                    .interval_key = _active_key,
+                    .start_frame = current_time,
+                    .end_frame = interval.end.getValue(),
+                    .create_if_missing = false});
         } else if (TimeFrameIndex(current_time) > interval.end) {
-            intervals->addEvent(TimeFrameInterval{interval.start, TimeFrameIndex(current_time)});
+            add_ops.push_back(commands::AddIntervalParams{
+                    .interval_key = _active_key,
+                    .start_frame = interval.start.getValue(),
+                    .end_frame = current_time,
+                    .create_if_missing = false});
         } else {
             std::cout << "Error: Current frame is within the selected interval." << std::endl;
         }
+    }
+
+    if (add_ops.size() == 1) {
+        static_cast<void>(dispatchSingleIntervalCommand(
+                dataManager(), commandDispatcher(), "AddInterval", rfl::json::write(add_ops.front())));
+    } else if (add_ops.size() > 1) {
+        commands::CommandSequenceDescriptor seq;
+        seq.name = "ExtendIntervals";
+        seq.commands.reserve(add_ops.size());
+        for (auto const & op: add_ops) {
+            if (auto desc = makeCommandDescriptor("AddInterval", op)) {
+                seq.commands.push_back(std::move(*desc));
+            }
+        }
+        static_cast<void>(dispatchIntervalSequence(dataManager(), commandDispatcher(), seq));
     }
 }
 
@@ -441,7 +591,7 @@ void DigitalIntervalSeriesInspector::_moveIntervalsToTarget(std::string const & 
 }
 
 void DigitalIntervalSeriesInspector::_copyIntervalsToTarget(std::string const & target_key) {
-    if (!_data_view) {
+    if (!_data_view || _active_key.empty()) {
         return;
     }
 
@@ -451,40 +601,22 @@ void DigitalIntervalSeriesInspector::_copyIntervalsToTarget(std::string const & 
         return;
     }
 
-    auto source_interval_data = dataManager()->getData<DigitalIntervalSeries>(_active_key);
-    auto target_interval_data = dataManager()->getData<DigitalIntervalSeries>(target_key);
-
-    if (!source_interval_data || !target_interval_data) {
-        std::cerr << "DigitalIntervalSeriesInspector: Could not retrieve source or target data." << std::endl;
-        return;
-    }
-
-    auto target_tf = target_interval_data->getTimeFrame();
-    if (!target_tf) {
-        std::cerr << "DigitalIntervalSeriesInspector: Target timeframe is not set." << std::endl;
-        return;
-    }
-
-    auto const intervals_by_entity = source_interval_data->getIntervalsByEntityIds(selected_entity_ids);
-    std::size_t total_copied = 0;
-    for (auto const & [entity_id, clock_interval]: intervals_by_entity) {
-        (void) entity_id;
-        auto const target_start = target_tf->getIndexAtTime(clock_interval.start, false);
-        auto const target_end = target_tf->getIndexAtTime(clock_interval.end, true);
-        target_interval_data->addEvent(TimeFrameInterval{target_start, target_end});
-        ++total_copied;
-    }
-
-    if (total_copied > 0) {
-        std::cout << "DigitalIntervalSeriesInspector: Copied " << total_copied
-                  << " intervals from " << _active_key << " to " << target_key << std::endl;
+    if (dispatchCopyEntitiesByIds(
+                dataManager(),
+                commandDispatcher(),
+                _active_key,
+                target_key,
+                selected_entity_ids,
+                /*convert_clock=*/true)) {
+        std::cout << "DigitalIntervalSeriesInspector: Copied selected intervals from "
+                  << _active_key << " to " << target_key << std::endl;
     } else {
-        std::cout << "DigitalIntervalSeriesInspector: No intervals found with the selected EntityIds to copy." << std::endl;
+        std::cout << "DigitalIntervalSeriesInspector: Failed to copy selected intervals." << std::endl;
     }
 }
 
 void DigitalIntervalSeriesInspector::_mergeIntervalsButton() {
-    std::vector<TimeFrameInterval> selected_intervals = _getSelectedIntervals();
+    std::vector<TimeFrameInterval> const selected_intervals = _getSelectedIntervals();
     if (selected_intervals.size() < 2) {
         std::cout << "Need at least 2 intervals selected to merge." << std::endl;
         return;
@@ -505,18 +637,45 @@ void DigitalIntervalSeriesInspector::_mergeIntervalsButton() {
         max_end = std::max(max_end, interval.end);
     }
 
-    // Remove all selected intervals first
-    for (TimeFrameInterval const & interval: selected_intervals) {
-        for (TimeFrameIndex time = interval.start; time <= interval.end; ++time) {
-            interval_data->setEventAtTime(time, false);
+    auto const selected_ids = collectSelectedIntervalEntityIds(
+            *interval_data, _data_view, selected_intervals);
+
+    std::vector<std::uint64_t> raw_ids;
+    raw_ids.reserve(selected_ids.size());
+    for (EntityId const eid: selected_ids) {
+        if (eid != EntityId(0)) {
+            raw_ids.push_back(eid.id);
+        }
+    }
+    std::ranges::sort(raw_ids);
+    auto const dup = std::ranges::unique(raw_ids);
+    raw_ids.erase(dup.begin(), dup.end());
+
+    commands::CommandSequenceDescriptor seq;
+    seq.name = "MergeIntervals";
+
+    if (!raw_ids.empty()) {
+        commands::DeleteByEntityIdsParams del_params;
+        del_params.data_key = _active_key;
+        del_params.entity_ids = std::move(raw_ids);
+        if (auto desc = makeCommandDescriptor("DeleteByEntityIds", del_params)) {
+            seq.commands.push_back(std::move(*desc));
         }
     }
 
-    // Add the merged interval
-    interval_data->addEvent(TimeFrameInterval{min_start, max_end});
+    commands::AddIntervalParams add_params{
+            .interval_key = _active_key,
+            .start_frame = min_start.getValue(),
+            .end_frame = max_end.getValue(),
+            .create_if_missing = false};
+    if (auto desc = makeCommandDescriptor("AddInterval", add_params)) {
+        seq.commands.push_back(std::move(*desc));
+    }
 
-    std::cout << "Merged " << selected_intervals.size() << " intervals into range ["
-              << min_start.getValue() << ", " << max_end.getValue() << "]" << std::endl;
+    if (dispatchIntervalSequence(dataManager(), commandDispatcher(), seq)) {
+        std::cout << "Merged " << selected_intervals.size() << " intervals into range ["
+                  << min_start.getValue() << ", " << max_end.getValue() << "]" << std::endl;
+    }
 }
 
 void DigitalIntervalSeriesInspector::_updateStartFrameLabel(int64_t frame_number) {
@@ -575,18 +734,21 @@ void DigitalIntervalSeriesInspector::_deleteSelectedIntervals() {
         return;
     }
 
-    std::cout << "DigitalIntervalSeriesInspector: Deleting " << selected_intervals.size()
+    auto const selected_ids = collectSelectedIntervalEntityIds(
+            *interval_data_ptr, _data_view, selected_intervals);
+    if (selected_ids.empty()) {
+        std::cout << "DigitalIntervalSeriesInspector: No matching intervals found to delete." << std::endl;
+        return;
+    }
+
+    std::cout << "DigitalIntervalSeriesInspector: Deleting " << selected_ids.size()
               << " intervals from '" << _active_key << "'..." << std::endl;
 
-    // Delete the selected intervals
-    size_t const deleted_count = interval_data_ptr->removeIntervals(selected_intervals);
-
-    if (deleted_count > 0) {
-        std::cout << "DigitalIntervalSeriesInspector: Successfully deleted " << deleted_count
-                  << " intervals." << std::endl;
-        // The table will be automatically updated through the observer pattern
+    if (dispatchDeleteEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, selected_ids)) {
+        std::cout << "DigitalIntervalSeriesInspector: Successfully deleted selected intervals." << std::endl;
     } else {
-        std::cout << "DigitalIntervalSeriesInspector: No intervals were deleted." << std::endl;
+        std::cout << "DigitalIntervalSeriesInspector: Failed to delete selected intervals." << std::endl;
     }
 }
 

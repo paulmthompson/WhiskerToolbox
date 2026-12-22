@@ -7,6 +7,7 @@
 
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/Validation.hpp"
 #include "Core/TriageSessionState.hpp"
 #include "DataManager/DataManager.hpp"
@@ -299,7 +300,9 @@ void TriageSessionProperties_Widget::_onCommitClicked() {
 
     TimeController * const time_controller =
             _editor_registry != nullptr ? _editor_registry->timeController() : nullptr;
-    auto result = _session->commit(_current_frame, _state->dataManager(), time_controller, _command_recorder);
+    commands::ICommandObserver * const observer =
+            _command_dispatcher != nullptr ? _command_dispatcher->observerHub() : nullptr;
+    auto result = _session->commit(_current_frame, _state->dataManager(), time_controller, observer);
 
     if (!result.success) {
         QMessageBox::warning(this, tr("Commit Failed"),
@@ -836,7 +839,7 @@ bool TriageSessionProperties_Widget::_handleSequenceSlotAction(QString const & a
     }
 
     auto seq_result = KeymapSystem::executeCommandSequenceFromRegistry(
-            std::move(data_manager), _editor_registry, *sequence_parse_result);
+            std::move(data_manager), _editor_registry, *sequence_parse_result, _command_dispatcher);
 
     if (!seq_result.result.success) {
         QMessageBox::warning(this,

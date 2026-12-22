@@ -22,7 +22,7 @@ class DataManager;
 class TimeController;
 
 namespace commands {
-class CommandRecorder;
+class ICommandObserver;
 }// namespace commands
 
 namespace triage {
@@ -67,13 +67,13 @@ public:
     /// @param current_frame The end frame of the triage range
     /// @param dm The DataManager to operate on
     /// @param time_controller Optional pointer passed to `CommandContext` (e.g. for `AdvanceFrame`)
-    /// @param recorder Optional CommandRecorder for recording executed commands
+    /// @param observer Optional lifecycle observer (including `CommandRecorder*` or `CommandObserverHub*`)
     /// @return CommandResult indicating success or failure.
     ///         On failure, state remains Marking so the user can retry or recall.
     commands::CommandResult commit(TimeFrameIndex current_frame,
                                    std::shared_ptr<DataManager> dm,
                                    TimeController * time_controller = nullptr,
-                                   commands::CommandRecorder * recorder = nullptr);
+                                   commands::ICommandObserver * observer = nullptr);
 
     // -- Query ----------------------------------------------------------------
 

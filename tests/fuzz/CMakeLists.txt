@@ -155,6 +155,10 @@ include(GoogleTest)
 # Usage:
 #   add_fuzz_test(target_name)
 #   add_fuzz_test(target_name PROPERTIES ENVIRONMENT "ASAN_OPTIONS=...;VAR=val")
+# Meta-target aggregating all FuzzTest executables so CI and local fuzz runs
+# can build only fuzz binaries without compiling the GUI app or unrelated tests.
+add_custom_target(fuzz_all)
+
 function(add_fuzz_test target_name)
     # Strip any trailing PROPERTIES / ENVIRONMENT that callers pass — we set our
     # own properties below and honour the caller's ENVIRONMENT value.
@@ -189,6 +193,7 @@ function(add_fuzz_test target_name)
         ENVIRONMENT "${_env}"
         LABELS "fuzz"
     )
+    add_dependencies(fuzz_all ${target_name})
 endfunction()
 
 # Add subdirectories for different types of fuzz tests

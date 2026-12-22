@@ -6,18 +6,20 @@
 #include <QColor>
 #include <QMap>
 #include <QObject>
-#include <QString>
 #include <QSet>
+#include <QString>
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <unordered_set>
-#include <memory>
 
 class EntityGroupManager;
 class DataManager;
-class PointData;
-class LineData;
+
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
 
 /**
  * @brief Manages groups for data visualization with colors and point assignments
@@ -54,6 +56,20 @@ public:
 
     explicit GroupManager(EntityGroupManager * entity_group_manager, std::shared_ptr<DataManager> data_manager, QObject * parent = nullptr);
     ~GroupManager() override;
+
+    /**
+     * @brief Set the session CommandDispatcher used for mutating group-entity operations.
+     * @param dispatcher Non-owning pointer to CommandDispatcher (may be nullptr).
+     */
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher) noexcept {
+        m_command_dispatcher = dispatcher;
+    }
+
+    /**
+     * @brief Recompute live (non-tombstoned) member counts for all groups and emit
+     *        `groupModified(group_id)` for each group whose live count changed.
+     */
+    void refreshLiveGroupCounts();
 
     /**
      * @brief Create a new group with auto-generated color
@@ -221,13 +237,16 @@ signals:
 private:
     EntityGroupManager * m_entity_group_manager;
     std::shared_ptr<DataManager> m_data_manager;
-    QMap<int, QColor> m_group_colors;// Maps EntityGroupManager GroupId to QColor
-    QMap<int, bool> m_group_visibility;// Maps EntityGroupManager GroupId to visibility state
+    commands::CommandDispatcher * m_command_dispatcher{nullptr};
+    QMap<int, QColor> m_group_colors;         // Maps EntityGroupManager GroupId to QColor
+    QMap<int, bool> m_group_visibility;       // Maps EntityGroupManager GroupId to visibility state
+    QMap<int, int> m_last_known_member_counts;// Tracks last observed live member count per group
     int m_next_group_id;
 
     // Track known groups to detect new ones on observer callbacks
     QSet<int> m_known_group_ids;
     int m_groupObserverId{0};
+    int m_catalogObserverId{0};
 
     static QVector<QColor> const DEFAULT_COLORS;
 
@@ -236,27 +255,6 @@ private:
      * @return A color from the predefined palette
      */
     [[nodiscard]] QColor getNextDefaultColor() const;
-
-    /**
-     * @brief Remove an entity from all data objects
-     * @param entity_id The entity to remove
-     */
-    void removeEntityFromDataObjects(EntityId entity_id);
-
-    /**
-     * @brief Remove an entity from PointData
-     * @param point_data The PointData object
-     * @param entity_id The entity to remove
-     */
-    void removeEntityFromPointData(PointData * point_data, EntityId entity_id);
-
-    /**
-     * @brief Remove an entity from LineData
-     * @param line_data The LineData object
-     * @param entity_id The entity to remove
-     */
-    void removeEntityFromLineData(LineData * line_data, EntityId entity_id);
-
 };
 
 #endif// GROUPMANAGER_HPP

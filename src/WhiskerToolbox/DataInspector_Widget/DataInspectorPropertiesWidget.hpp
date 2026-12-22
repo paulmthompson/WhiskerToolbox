@@ -39,7 +39,7 @@ class SelectionContext;
 struct SelectionSource;
 
 namespace commands {
-class CommandRecorder;
+class CommandDispatcher;
 }// namespace commands
 
 namespace EditorLib {
@@ -109,13 +109,13 @@ public:
     void setPipelineLibraryConfigDir(QString const & config_dir);
 
     /**
-     * @brief Set the CommandRecorder for recording command executions
-     * @param recorder Non-owning pointer to the CommandRecorder (can be nullptr)
+     * @brief Set the CommandDispatcher for executing inspector commands
+     * @param dispatcher Non-owning pointer to the CommandDispatcher (can be nullptr)
      *
-     * The recorder is forwarded to child inspector widgets so they can
-     * route commands through executeSequence() for recording.
+     * The dispatcher is forwarded to child inspector widgets so they can
+     * execute commands through the session observer and undo pipeline.
      */
-    void setCommandRecorder(commands::CommandRecorder * recorder);
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher);
 
     /**
      * @brief Directly set the data key to inspect (bypasses SelectionContext)
@@ -182,7 +182,7 @@ private:
     SelectionContext * _selection_context{nullptr};
     EditorLib::OperationContext * _operation_context{nullptr};
     GroupManager * _group_manager{nullptr};
-    commands::CommandRecorder * _command_recorder{nullptr};
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
     KeymapSystem::KeymapManager * _keymap_manager{nullptr};
     QString _pipeline_library_dir;
 

@@ -94,7 +94,8 @@ static void registerToolActions(KeymapSystem::KeymapManager * keymap_manager) {
 void registerTypes(EditorRegistry * registry,
                    std::shared_ptr<DataManager> const & data_manager,
                    GroupManager * group_manager,
-                   KeymapSystem::KeymapManager * keymap_manager) {
+                   KeymapSystem::KeymapManager * keymap_manager,
+                   commands::CommandDispatcher * command_dispatcher) {
 
     if (!registry) {
         std::cerr << "MediaWidgetModule::registerTypes: registry is null" << std::endl;
@@ -109,6 +110,7 @@ void registerTypes(EditorRegistry * registry,
     auto const & dm = data_manager;
     auto gm = group_manager;
     auto * km = keymap_manager;
+    auto * cd = command_dispatcher;
 
     registry->registerType({.type_id = QStringLiteral("MediaWidget"),
                             .display_name = QStringLiteral("Media Viewer"),
@@ -149,7 +151,7 @@ void registerTypes(EditorRegistry * registry,
                             },
 
                             // Properties factory - creates MediaPropertiesWidget
-                            .create_properties = [dm](std::shared_ptr<EditorState> const & state) -> QWidget * {
+                            .create_properties = [dm, cd](std::shared_ptr<EditorState> const & state) -> QWidget * {
                                 auto media_state = std::dynamic_pointer_cast<MediaWidgetState>(state);
                                 if (!media_state) {
                                     std::cerr << "MediaWidgetModule: Failed to cast state to MediaWidgetState for properties" << std::endl;
@@ -159,12 +161,13 @@ void registerTypes(EditorRegistry * registry,
                                 // Create properties widget with shared state
                                 // Media_Window will be set later via setMediaWindow() after view is created
                                 auto * props = new MediaPropertiesWidget(media_state, dm, nullptr);
+                                props->setCommandDispatcher(cd);
                                 return props;
                             },
 
                             // Custom editor creation for complex view/properties coupling
                             // The custom factory ensures properties gets a reference to Media_Window
-                            .create_editor_custom = [dm, gm, km](EditorRegistry * reg)
+                            .create_editor_custom = [dm, gm, km, cd](EditorRegistry * reg)
                                     -> EditorRegistry::EditorInstance {
                                 // Create the view widget first - it creates its own internal state
                                 auto * view = new Media_Widget(reg);
@@ -187,6 +190,7 @@ void registerTypes(EditorRegistry * registry,
                                 // Create the properties widget with the shared state from the view
                                 // Pass Media_Window from the view for coordination
                                 auto * props = new MediaPropertiesWidget(state, dm, view->getMediaWindow());
+                                props->setCommandDispatcher(cd);
 
                                 // Connect properties widget signals to view
                                 QObject::connect(props, &MediaPropertiesWidget::featureEnabledChanged,

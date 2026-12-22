@@ -11,12 +11,20 @@
 #include "SelectionWidgets/LineEraseSelectionWidget.hpp"
 #include "SelectionWidgets/LineNoneSelectionWidget.hpp"
 
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/SequenceExecution.hpp"
+#include "Commands/Identity/CopyByEntityIds.hpp"
+#include "Commands/Identity/MoveByEntityIds.hpp"
+#include "Commands/register_core_commands.hpp"
 #include "CoreGeometry/point_geometry.hpp"
 #include "DataManager/DataManager.hpp"
 #include "ImageProcessing/OpenCVUtility.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Media/Media_Data.hpp"
 #include "Media/Video_Data.hpp"
+
+#include <rfl/json.hpp>
 
 #include "Core/LineStyleState.hpp"
 #include "LineStyleControls.hpp"
@@ -1412,92 +1420,102 @@ std::vector<std::string> MediaLine_Widget::_getAvailableLineDataKeys() {
 }
 
 void MediaLine_Widget::_moveLineToTarget(std::string const & target_key) {
-    if (_active_key.empty()) {
+    if (_active_key.empty() || target_key.empty() || !_scene || !_data_manager) {
         return;
     }
 
-    // Get the EntityID for the selected line from the group system
-    auto selected_entities = _scene->getSelectedEntities();
+    auto const selected_entities = _scene->getSelectedEntities();
     if (selected_entities.empty()) {
         return;
     }
 
-    EntityId const selected_entity_id = *selected_entities.begin();
-
-    auto source_line_data = _data_manager->getData<LineData>(_active_key);
-    auto target_line_data = _data_manager->getData<LineData>(target_key);
-
-    if (!source_line_data || !target_line_data) {
-        spdlog::warn("MediaLine_Widget: could not retrieve source or target LineData");
+    std::vector<std::uint64_t> raw_ids;
+    raw_ids.reserve(selected_entities.size());
+    for (EntityId const eid: selected_entities) {
+        if (eid != EntityId(0)) {
+            raw_ids.push_back(eid.id);
+        }
+    }
+    if (raw_ids.empty()) {
         return;
     }
+    std::ranges::sort(raw_ids);
 
-    // Get the selected line data by EntityID
-    auto selected_line_opt = source_line_data->getDataByEntityId(selected_entity_id);
-    if (!selected_line_opt.has_value()) {
-        spdlog::warn("MediaLine_Widget: could not find line with EntityID {}", selected_entity_id.id);
-        return;
+    commands::register_core_commands();
+
+    commands::MoveByEntityIdsParams params;
+    params.source_key = _active_key;
+    params.destination_key = target_key;
+    params.entity_ids = std::move(raw_ids);
+    params.convert_clock = true;
+
+    auto const params_json = rfl::json::write(params);
+    commands::CommandResult res;
+    if (_command_dispatcher != nullptr) {
+        res = _command_dispatcher->dispatchSingle("MoveByEntityIds", params_json);
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = _data_manager;
+        res = commands::executeSingleCommand("MoveByEntityIds", params_json, ctx);
     }
 
-    Line2D const selected_line = selected_line_opt.value().get();
-
-    auto const current_position = _state->current_position;
-    auto const current_time = current_position.convertTo(target_line_data->getTimeFrame().get());
-
-    // Add to target
-    target_line_data->addAtTime(current_time, selected_line, NotifyObservers::No);
-
-    // Remove from source using clearByEntityId
-    if (!source_line_data->clearByEntityId(selected_entity_id, NotifyObservers::No)) {
-        spdlog::warn("MediaLine_Widget: could not clear line with EntityID {}", selected_entity_id.id);
+    if (!res.success) {
+        spdlog::warn("MediaLine_Widget: MoveByEntityIds failed ({} -> {}): {}",
+                     _active_key, target_key, res.error_message);
         return;
     }
 
     // Clear selection since the line was moved
     _scene->clearAllSelections();
-    source_line_data->notifyObservers();
-    target_line_data->notifyObservers();
 
-    spdlog::debug("MediaLine_Widget: moved line with EntityID {} from {} to {}", selected_entity_id.id, _active_key,
-                  target_key);
+    spdlog::debug("MediaLine_Widget: moved {} line(s) from {} to {}",
+                  selected_entities.size(), _active_key, target_key);
 }
 
 void MediaLine_Widget::_copyLineToTarget(std::string const & target_key) {
-    if (_active_key.empty()) {
+    if (_active_key.empty() || target_key.empty() || !_scene || !_data_manager) {
         return;
     }
 
-    // Get the EntityID for the selected line from the group system
-    auto selected_entities = _scene->getSelectedEntities();
+    auto const selected_entities = _scene->getSelectedEntities();
     if (selected_entities.empty()) {
         return;
     }
 
-    EntityId const selected_entity_id = *selected_entities.begin();
-
-    auto source_line_data = _data_manager->getData<LineData>(_active_key);
-    auto target_line_data = _data_manager->getData<LineData>(target_key);
-
-    if (!source_line_data || !target_line_data) {
-        spdlog::warn("MediaLine_Widget: could not retrieve source or target LineData");
+    std::vector<std::uint64_t> raw_ids;
+    raw_ids.reserve(selected_entities.size());
+    for (EntityId const eid: selected_entities) {
+        if (eid != EntityId(0)) {
+            raw_ids.push_back(eid.id);
+        }
+    }
+    if (raw_ids.empty()) {
         return;
     }
+    std::ranges::sort(raw_ids);
 
-    // Get the selected line data by EntityID
-    auto selected_line_opt = source_line_data->getDataByEntityId(selected_entity_id);
-    if (!selected_line_opt.has_value()) {
-        spdlog::warn("MediaLine_Widget: could not find line with EntityID {}", selected_entity_id.id);
-        return;
+    commands::register_core_commands();
+
+    commands::CopyByEntityIdsParams params;
+    params.source_key = _active_key;
+    params.destination_key = target_key;
+    params.entity_ids = std::move(raw_ids);
+    params.convert_clock = true;
+
+    auto const params_json = rfl::json::write(params);
+    commands::CommandResult res;
+    if (_command_dispatcher != nullptr) {
+        res = _command_dispatcher->dispatchSingle("CopyByEntityIds", params_json);
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = _data_manager;
+        res = commands::executeSingleCommand("CopyByEntityIds", params_json, ctx);
     }
 
-    Line2D const selected_line = selected_line_opt.value().get();
-
-    auto const current_position = _state->current_position;
-    auto const current_time = current_position.convertTo(target_line_data->getTimeFrame().get());
-
-    // Copy to target
-    target_line_data->addAtTime(current_time, selected_line, NotifyObservers::No);
-    target_line_data->notifyObservers();
+    if (!res.success) {
+        spdlog::warn("MediaLine_Widget: CopyByEntityIds failed ({} -> {}): {}",
+                     _active_key, target_key, res.error_message);
+    }
 }
 
 void MediaLine_Widget::_addPointToDrawAllFrames(float x_media, float y_media) {

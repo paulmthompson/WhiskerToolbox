@@ -560,7 +560,7 @@ TEST_CASE("Recorded IO command sequence relativizes paths and replays cleanly in
     CommandRecorder recorder;
     CommandContext ctx1;
     ctx1.data_manager = dm1;
-    ctx1.recorder = &recorder;
+    ctx1.observer = &recorder;
 
     REQUIRE(executeSingleCommand(
                     "LoadData",

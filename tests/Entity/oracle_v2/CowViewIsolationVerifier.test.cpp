@@ -40,6 +40,7 @@
 #include "oracle_v2/IdentityContractVerifier.hpp"
 #include "oracle_v2/IdentitySnapshot.hpp"
 #include "oracle_v2/MethodTableFuzzer.hpp"
+#include "stochastic/FuzzCampaignEnv.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -320,29 +321,60 @@ TEST_CASE("ShadowOracle - Multi-clock TimeEntity namespace isolation, mixed-grou
 
 TEST_CASE("ShadowOracle - 1000-seed fuzzer enforces Law A3 CoW view isolation and multi-clock TimeEntity invariants under 1.5s budget",
           "[entity][oracle_v2][cow][time_entity][fuzz]") {
-    MethodFuzzConfig const config{
-            .start_seed = 1001ULL,
-            .num_seeds = 1000U,
-            .steps_per_seed = 52U,
-            .live_invariant_stride = 52U,
+    using Neuralyzer::TestStochastic::FuzzCampaignEnv;
+
+    auto const env = FuzzCampaignEnv::fromEnvironment();
+    constexpr std::size_t kDefaultSeeds = 1000U;
+    constexpr std::size_t kDefaultSteps = 52U;
+    constexpr std::uint64_t kSuiteSalt = 0x434F'5746'5A5A'0003ULL;
+
+    MethodFuzzConfig config{
+            .start_seed = env.resolveBaseSeed(1001ULL, kSuiteSalt),
+            .num_seeds = env.num_seeds.value_or(kDefaultSeeds),
+            .steps_per_seed = env.steps_per_seed.value_or(kDefaultSteps),
+            .live_invariant_stride = env.steps_per_seed.value_or(kDefaultSteps),
             .enable_cow_view_pool = true,
             .max_pinned_cow_views = 8U,
             .cow_pin_stride = 4U,
             .enable_multi_clock_time_entities = true,
             .multi_clock_audit_stride = 26U};
+    if (env.swarm_fraction.has_value()) {
+        config.swarm_policy.swarm_seed_fraction = *env.swarm_fraction;
+    }
+    if (env.max_threads.has_value()) {
+        config.worker_threads = *env.max_threads;
+    }
+    if (env.max_unique_failures.has_value()) {
+        config.max_unique_failures = *env.max_unique_failures;
+    }
+    env.logResolvedBanner(
+            "CowViewIsolationVerifier",
+            config.num_seeds,
+            config.steps_per_seed,
+            config.start_seed,
+            config.swarm_policy.swarm_seed_fraction,
+            config.worker_threads,
+            config.max_unique_failures);
 
     auto const report = runMethodTableFuzzSuite(config);
     INFO(report.formatFailure());
     REQUIRE(report.ok);
-    REQUIRE(report.seeds_completed == 1000U);
-    REQUIRE(report.total_operations_executed == 52'000U);
-    CHECK(report.cow_views_pinned > 4'000U);
-    CHECK(report.cow_view_verifications_run > 20'000U);
-    CHECK(report.multi_clock_audits_run == 2'000U);
+    REQUIRE(report.seeds_completed == config.num_seeds);
+    REQUIRE(report.total_operations_executed == config.num_seeds * config.steps_per_seed);
+    CHECK(report.multi_clock_audits_run >= config.num_seeds);
 
-    INFO("Elapsed wall-clock time for 52,000 operations + Law A3 CoW pool + multi-clock audits: "
-         << report.elapsed_ms << " ms");
-    CHECK(report.elapsed_ms < 1500.0);
+    if (!env.isExtendedOrSingleSeedRun(kDefaultSeeds, kDefaultSteps)) {
+        CHECK(report.cow_views_pinned > 4'000U);
+        CHECK(report.cow_view_verifications_run > 20'000U);
+        CHECK(report.multi_clock_audits_run == 2'000U);
+        if (config.swarm_policy.swarm_seed_fraction > 0.0) {
+            CHECK(report.swarm_seeds_executed > 0U);
+        }
+
+        INFO("Elapsed wall-clock time for 52,000 operations + Law A3 CoW pool + multi-clock audits: "
+             << report.elapsed_ms << " ms");
+        CHECK(report.elapsed_ms < 1500.0);
+    }
 }
 
 TEST_CASE("ShadowOracle - ContainerDigest computes element counts, bit-exact digests, and ClockTicks windows",

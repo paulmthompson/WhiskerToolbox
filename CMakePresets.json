@@ -298,6 +298,30 @@
       {
         "name": "linux-clang-relwithdebinfo",
         "inherits": ["linux-base","clang-relwithdebinfo-base"]
+      },
+      {
+        "name": "linux-clang-fuzz",
+        "inherits": ["linux-base", "clang-release-base"],
+        "binaryDir": "${sourceDir}/out/build/Clang/Fuzz",
+        "cacheVariables": {
+          "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/Clang/Fuzz",
+          "enableAddressSanitizer": {
+            "type": "BOOL",
+            "value": "ON"
+          },
+          "ENABLE_FUZZ_TESTING": {
+            "type": "BOOL",
+            "value": "ON"
+          },
+          "ENABLE_FUZZ_COVERAGE": {
+            "type": "BOOL",
+            "value": "ON"
+          },
+          "ENABLE_ORTOOLS": {
+            "type": "BOOL",
+            "value": "OFF"
+          }
+        }
       }
     ],
     "buildPresets": [
@@ -354,6 +378,10 @@
       {
         "name": "linux-clang-relwithdebinfo",
         "configurePreset": "linux-clang-relwithdebinfo"
+      },
+      {
+        "name": "linux-clang-fuzz",
+        "configurePreset": "linux-clang-fuzz"
       }
 
     ],
@@ -412,6 +440,10 @@
       {
         "name": "linux-clang-relwithdebinfo",
         "configurePreset": "linux-clang-relwithdebinfo"
+      },
+      {
+        "name": "linux-clang-fuzz",
+        "configurePreset": "linux-clang-fuzz"
       }
 
     ]

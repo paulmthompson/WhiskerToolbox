@@ -5,9 +5,11 @@
 
 #include "TriageSession/TriageSession.hpp"
 
-#include "Commands/DataObjects/DigitalTimeSeries/AddInterval.hpp"
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandRecorder.hpp"
+#include "Commands/Core/ICommandObserver.hpp"
+#include "Commands/DataObjects/DigitalTimeSeries/AddInterval.hpp"
 #include "Commands/MoveByTimeRange.hpp"
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
@@ -358,4 +360,41 @@ TEST_CASE("TriageSession commit forwards time_controller to CommandContext", "[t
 
     REQUIRE(result.success);
     REQUIRE(tc.currentTimeIndex() == TimeFrameIndex(14));
+}
+
+TEST_CASE("TriageSession commit notifies CommandRecorder and generic ICommandObserver",
+          "[triage][observer]") {
+    struct CountingObserver final : commands::ICommandObserver {
+        std::vector<std::string> executed_names;
+        void afterExecute(commands::CommandDispatchInfo const & info,
+                          commands::ICommand const & /*command*/,
+                          commands::CommandResult const & result,
+                          commands::CommandContext const & /*ctx*/) override {
+            if (result.success) {
+                executed_names.emplace_back(info.command_name);
+            }
+        }
+    };
+
+    TriageSession session;
+    session.setPipeline(makeTestPipeline());
+
+    auto dm = makeTestDataManager();
+    commands::CommandRecorder recorder;
+    CountingObserver counter;
+    commands::CommandObserverHub hub;
+    hub.addObserver(&recorder);
+    hub.addObserver(&counter);
+
+    session.mark(TimeFrameIndex(100));
+    auto const r1 = session.commit(TimeFrameIndex(150), dm, nullptr, &hub);
+    REQUIRE(r1.success);
+    REQUIRE(recorder.size() == 2U);
+    REQUIRE(counter.executed_names == std::vector<std::string>{"MoveByTimeRange", "AddInterval"});
+
+    // Direct CommandRecorder* continues to work via ICommandObserver inheritance
+    session.mark(TimeFrameIndex(200));
+    auto const r2 = session.commit(TimeFrameIndex(250), dm, nullptr, &recorder);
+    REQUIRE(r2.success);
+    REQUIRE(recorder.size() == 4U);
 }

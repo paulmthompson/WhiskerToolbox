@@ -8,8 +8,12 @@
 #include "DataInspector_Widget/DataInspectorState.hpp"
 #include "DataInspector_Widget/DataInspectorViewWidget.hpp"
 
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/CommandRecorder.hpp"
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "GroupManagementWidget/GroupCommandObserver.hpp"
+#include "GroupManagementWidget/GroupManager.hpp"
 #include "IO/formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -1494,4 +1498,160 @@ TEST_CASE("DigitalIntervalSeriesInspector and DataView cross-timeframe move and 
         REQUIRE(target_copy->view()[0].id() != source_entity_id);
         REQUIRE(target_copy->view()[0].id() != EntityId(0));
     }
+}
+
+TEST_CASE("DigitalIntervalSeriesInspector routes interval operations through CommandDispatcher",
+          "[DigitalIntervalSeriesInspector][commands]") {
+    ensureQApplication();
+    REQUIRE(QApplication::instance() != nullptr);
+
+    auto dm = std::make_shared<DataManager>();
+
+    std::vector<int> master_times(200001);
+    std::ranges::iota(master_times, 0);
+    auto master_tf = std::make_shared<TimeFrame>(master_times);
+    dm->setTime(TimeKey("master"), master_tf, true);
+
+    std::vector<int> half_times;
+    half_times.reserve(100001);
+    for (int i = 0; i <= 200000; i += 2) {
+        half_times.push_back(i);
+    }
+    auto half_tf = std::make_shared<TimeFrame>(half_times);
+    dm->setTime(TimeKey("half"), half_tf, true);
+
+    auto src_intervals = std::make_shared<DigitalIntervalSeries>();
+    dm->setData<DigitalIntervalSeries>("src_iv", src_intervals, TimeKey("master"));
+
+    auto dst_intervals = std::make_shared<DigitalIntervalSeries>();
+    dm->setData<DigitalIntervalSeries>("dst_iv", dst_intervals, TimeKey("half"));
+
+    GroupManager group_manager(dm->getEntityGroupManager(), dm);
+    commands::CommandDispatcher dispatcher(dm);
+    commands::CommandRecorder recorder;
+    GroupCommandObserver group_observer(&group_manager);
+    dispatcher.addObserver(&recorder);
+    dispatcher.addObserver(&group_observer);
+
+    auto state = std::make_shared<DataInspectorState>();
+    state->current_position = TimePosition(TimeFrameIndex(10), master_tf);
+
+    DigitalIntervalSeriesDataView view(dm, nullptr);
+    view.setActiveKey("src_iv");
+
+    DigitalIntervalSeriesInspector inspector(dm, &group_manager, nullptr);
+    inspector.setCommandDispatcher(&dispatcher);
+    inspector.setState(state);
+    inspector.setActiveKey("src_iv");
+    inspector.setDataView(&view);
+    QCoreApplication::processEvents();
+
+    // 1. Create interval [10, 20] via Create Interval button -> AddInterval
+    auto * create_btn = inspector.findChild<QPushButton *>("create_interval_button");
+    REQUIRE(create_btn != nullptr);
+    create_btn->click();
+    state->current_position = TimePosition(TimeFrameIndex(20), master_tf);
+    create_btn->click();
+    QCoreApplication::processEvents();
+
+    REQUIRE(src_intervals->size() == 1);
+    REQUIRE(recorder.size() == 1);
+    REQUIRE(recorder.trace()[0].command_name == "AddInterval");
+
+    // 2. Flip current frame 30 -> FlipEventAtTime
+    state->current_position = TimePosition(TimeFrameIndex(30), master_tf);
+    auto * flip_btn = inspector.findChild<QPushButton *>("flip_single_frame");
+    REQUIRE(flip_btn != nullptr);
+    flip_btn->click();
+    QCoreApplication::processEvents();
+
+    REQUIRE(src_intervals->size() == 2);
+    REQUIRE(recorder.size() == 2);
+    REQUIRE(recorder.trace()[1].command_name == "FlipEventAtTime");
+
+    // 3. Extend row 1 ([30, 30]) to frame 40 -> AddInterval
+    auto * table_view = view.tableView();
+    REQUIRE(table_view != nullptr);
+    table_view->selectRow(1);
+    state->current_position = TimePosition(TimeFrameIndex(40), master_tf);
+    auto * extend_btn = inspector.findChild<QPushButton *>("extend_interval_button");
+    REQUIRE(extend_btn != nullptr);
+    extend_btn->click();
+    QCoreApplication::processEvents();
+
+    REQUIRE(src_intervals->getStoredInterval(1).start == TimeFrameIndex(30));
+    REQUIRE(src_intervals->getStoredInterval(1).end == TimeFrameIndex(40));
+    REQUIRE(recorder.size() == 3);
+    REQUIRE(recorder.trace()[2].command_name == "AddInterval");
+
+    // 4. Copy row 0 ([10, 20]) across clock to half_tf -> CopyByEntityIds
+    table_view->selectRow(0);
+    QCoreApplication::processEvents();
+    emit view.copyIntervalsRequested("dst_iv");
+    QCoreApplication::processEvents();
+
+    REQUIRE(dst_intervals->size() == 1);
+    REQUIRE(dst_intervals->getStoredInterval(0).start == TimeFrameIndex(5));
+    REQUIRE(dst_intervals->getStoredInterval(0).end == TimeFrameIndex(10));
+    REQUIRE(recorder.size() == 4);
+    REQUIRE(recorder.trace()[3].command_name == "CopyByEntityIds");
+
+    // 5. Merge wide intervals ([10, 20] and [100000, 150000]) -> DeleteByEntityIds + AddInterval
+    src_intervals->addEvent(TimeFrameIndex(100000), TimeFrameIndex(150000));
+    QCoreApplication::processEvents();
+    auto * selection = table_view->selectionModel();
+    auto * model = table_view->model();
+    selection->clearSelection();
+    selection->select(model->index(0, 0), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    selection->select(model->index(2, 0), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    QCoreApplication::processEvents();
+
+    auto * merge_btn = inspector.findChild<QPushButton *>("merge_intervals_button");
+    REQUIRE(merge_btn != nullptr);
+    merge_btn->click();
+    QCoreApplication::processEvents();
+
+    REQUIRE(src_intervals->size() == 1);
+    REQUIRE(src_intervals->getStoredInterval(0).start == TimeFrameIndex(10));
+    REQUIRE(src_intervals->getStoredInterval(0).end == TimeFrameIndex(150000));
+    REQUIRE(recorder.size() == 6);
+    REQUIRE(recorder.trace()[4].command_name == "DeleteByEntityIds");
+    REQUIRE(recorder.trace()[5].command_name == "AddInterval");
+
+    // 5b. Carve [50000, 100000) via Remove Interval button -> records ClearIntervalRange in O(log N + K)
+    auto * remove_btn = inspector.findChild<QPushButton *>("remove_interval_button");
+    REQUIRE(remove_btn != nullptr);
+    state->current_position = TimePosition(TimeFrameIndex(50000), master_tf);
+    remove_btn->click();
+    state->current_position = TimePosition(TimeFrameIndex(100000), master_tf);
+    remove_btn->click();
+    QCoreApplication::processEvents();
+
+    REQUIRE(src_intervals->size() == 2);
+    REQUIRE(src_intervals->getStoredInterval(0).start == TimeFrameIndex(10));
+    REQUIRE(src_intervals->getStoredInterval(0).end == TimeFrameIndex(49999));
+    REQUIRE(src_intervals->getStoredInterval(1).start == TimeFrameIndex(100000));
+    REQUIRE(src_intervals->getStoredInterval(1).end == TimeFrameIndex(150000));
+    REQUIRE(recorder.size() == 7);
+    REQUIRE(recorder.trace()[6].command_name == "ClearIntervalRange");
+
+    // 6. Delete first remaining interval -> DeleteByEntityIds + reactive GroupManager count update
+    EntityId const remaining_id = src_intervals->getStoredEntityId(0);
+    int const gid = group_manager.createGroup(QStringLiteral("IntervalGroup"));
+    REQUIRE(group_manager.assignEntitiesToGroup(gid, {remaining_id}));
+    REQUIRE(group_manager.getGroupMemberCount(gid) == 1);
+
+    table_view->selectRow(0);
+    QCoreApplication::processEvents();
+    emit view.deleteIntervalsRequested();
+    QCoreApplication::processEvents();
+
+    REQUIRE(src_intervals->size() == 1);
+    REQUIRE(group_manager.getGroupMemberCount(gid) == 0);
+    REQUIRE(recorder.size() == 8);
+    REQUIRE(recorder.trace()[7].command_name == "DeleteByEntityIds");
+
+    inspector.setCommandDispatcher(nullptr);
+    dispatcher.removeObserver(&group_observer);
+    dispatcher.removeObserver(&recorder);
 }

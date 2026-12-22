@@ -13,6 +13,7 @@
 
 #include "oracle_v2/DataObjectMethodTable.hpp"
 #include "oracle_v2/MethodTableFuzzer.hpp"
+#include "stochastic/FuzzCampaignEnv.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -74,36 +75,68 @@ TEST_CASE("ShadowOracle - DataObjectMethodTable completeness and exhaustive per-
 
 TEST_CASE("ShadowOracle - 1000-seed randomized method-bucket fuzzer executes 50k+ operations under 1.5s budget",
           "[entity][oracle_v2][method_table][fuzz]") {
-    MethodFuzzConfig const config{
-            .start_seed = 1ULL,
-            .num_seeds = 1000U,
-            .steps_per_seed = 52U,
-            .live_invariant_stride = 52U};
+    using Neuralyzer::TestStochastic::FuzzCampaignEnv;
+
+    auto const env = FuzzCampaignEnv::fromEnvironment();
+    constexpr std::size_t kDefaultSeeds = 1000U;
+    constexpr std::size_t kDefaultSteps = 52U;
+    constexpr std::uint64_t kSuiteSalt = 0x4D54'4655'5A5A'0002ULL;
+
+    MethodFuzzConfig config{
+            .start_seed = env.resolveBaseSeed(1ULL, kSuiteSalt),
+            .num_seeds = env.num_seeds.value_or(kDefaultSeeds),
+            .steps_per_seed = env.steps_per_seed.value_or(kDefaultSteps),
+            .live_invariant_stride = env.steps_per_seed.value_or(kDefaultSteps)};
+    if (env.swarm_fraction.has_value()) {
+        config.swarm_policy.swarm_seed_fraction = *env.swarm_fraction;
+    }
+    if (env.max_threads.has_value()) {
+        config.worker_threads = *env.max_threads;
+    }
+    if (env.max_unique_failures.has_value()) {
+        config.max_unique_failures = *env.max_unique_failures;
+    }
+    env.logResolvedBanner(
+            "DataObjectMethodTable",
+            config.num_seeds,
+            config.steps_per_seed,
+            config.start_seed,
+            config.swarm_policy.swarm_seed_fraction,
+            config.worker_threads,
+            config.max_unique_failures);
 
     auto const report = runMethodTableFuzzSuite(config);
     INFO(report.formatFailure());
     REQUIRE(report.ok);
-    REQUIRE(report.seeds_completed == 1000U);
-    REQUIRE(report.total_operations_executed == 52'000U);
-    REQUIRE(report.live_invariant_audits_run == 1'000U);
+    REQUIRE(report.seeds_completed == config.num_seeds);
+    REQUIRE(report.total_operations_executed == config.num_seeds * config.steps_per_seed);
+    REQUIRE(report.live_invariant_audits_run >= config.num_seeds);
 
-    // Confirm all 6 local buckets (0..5) and every registered method entry were exercised
-    CHECK(report.executions_by_contract.contains(IdentityContract::IdentityInvariant));
-    CHECK(report.executions_by_contract.contains(IdentityContract::InPlaceValueMutation));
-    CHECK(report.executions_by_contract.contains(IdentityContract::PureMint));
-    CHECK(report.executions_by_contract.contains(IdentityContract::MonotonicTombstone));
-    CHECK(report.executions_by_contract.contains(IdentityContract::PartitionTransfer));
-    CHECK(report.executions_by_contract.contains(IdentityContract::CoalesceOrBranch));
+    if (!env.isExtendedOrSingleSeedRun(kDefaultSeeds, kDefaultSteps) &&
+        config.swarm_policy.swarm_seed_fraction < 1.0) {
+        REQUIRE(report.live_invariant_audits_run == 1'000U);
+        if (config.swarm_policy.swarm_seed_fraction > 0.0) {
+            CHECK(report.swarm_seeds_executed > 0U);
+        }
 
-    for (auto const & desc: listAllDataObjectMethods()) {
-        std::string const qualified =
-                std::string(desc.type_name) + "::" + std::string(desc.method_name);
-        INFO("Method entry was never sampled across 52,000 fuzz steps: " << qualified);
-        CHECK(report.executions_by_qualified_method.contains(qualified));
+        // Confirm all 6 local buckets (0..5) and every registered method entry were exercised
+        CHECK(report.executions_by_contract.contains(IdentityContract::IdentityInvariant));
+        CHECK(report.executions_by_contract.contains(IdentityContract::InPlaceValueMutation));
+        CHECK(report.executions_by_contract.contains(IdentityContract::PureMint));
+        CHECK(report.executions_by_contract.contains(IdentityContract::MonotonicTombstone));
+        CHECK(report.executions_by_contract.contains(IdentityContract::PartitionTransfer));
+        CHECK(report.executions_by_contract.contains(IdentityContract::CoalesceOrBranch));
+
+        for (auto const & desc: listAllDataObjectMethods()) {
+            std::string const qualified =
+                    std::string(desc.type_name) + "::" + std::string(desc.method_name);
+            INFO("Method entry was never sampled across 52,000 fuzz steps: " << qualified);
+            CHECK(report.executions_by_qualified_method.contains(qualified));
+        }
+
+        // Performance invariant: 1,000-seed x 52-step = 52,000+ operations must finish in < 1.5 s under ASan
+        INFO("Elapsed wall-clock time for 52,000 ASan-instrumented operations: "
+             << report.elapsed_ms << " ms");
+        CHECK(report.elapsed_ms < 1500.0);
     }
-
-    // Performance invariant: 1,000-seed x 52-step = 52,000+ operations must finish in < 1.5 s under ASan
-    INFO("Elapsed wall-clock time for 52,000 ASan-instrumented operations: "
-         << report.elapsed_ms << " ms");
-    CHECK(report.elapsed_ms < 1500.0);
 }

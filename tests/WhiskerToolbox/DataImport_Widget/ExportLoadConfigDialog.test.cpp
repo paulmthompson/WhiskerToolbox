@@ -9,6 +9,7 @@
 #include "AutoParamWidget/AutoParamWidget.hpp"
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/CommandRecorder.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
 #include "Commands/IO/LoadConfigBuilder.hpp"
@@ -187,11 +188,13 @@ TEST_CASE("ExportLoadConfigDialog end-to-end GUI session export and replay",
     // --- Interactive GUI session ---
     auto dm = std::make_shared<DataManager>();
     commands::CommandRecorder recorder;
+    commands::CommandDispatcher dispatcher(dm);
+    dispatcher.addObserver(&recorder);
 
     // 1. Load TimeFrame
     {
         GenericDataImport_Widget tf_import(
-                DM_DataType::Time, QStringLiteral("TimeFrame"), dm, &recorder);
+                DM_DataType::Time, QStringLiteral("TimeFrame"), dm, &dispatcher);
         REQUIRE(tf_import.selectFormat(QStringLiteral("uint16_length")));
         tf_import.setFilePath(QString::fromStdString(clock_file.string()));
         tf_import.setDataKey(QStringLiteral("master_clock"));
@@ -201,7 +204,7 @@ TEST_CASE("ExportLoadConfigDialog end-to-end GUI session export and replay",
     // 2. Load scaled PointData
     {
         GenericDataImport_Widget pt_import(
-                DM_DataType::Points, QStringLiteral("PointData"), dm, &recorder);
+                DM_DataType::Points, QStringLiteral("PointData"), dm, &dispatcher);
         REQUIRE(pt_import.selectFormat(QStringLiteral("csv")));
         REQUIRE(pt_import.setTimeKey(QStringLiteral("master_clock")));
         pt_import.setFilePath(QString::fromStdString(points_file.string()));
@@ -232,7 +235,7 @@ TEST_CASE("ExportLoadConfigDialog end-to-end GUI session export and replay",
     // 3. Load throwaway PointData and delete it from DataManager
     {
         GenericDataImport_Widget pt_import(
-                DM_DataType::Points, QStringLiteral("PointData"), dm, &recorder);
+                DM_DataType::Points, QStringLiteral("PointData"), dm, &dispatcher);
         REQUIRE(pt_import.selectFormat(QStringLiteral("csv")));
         pt_import.setFilePath(QString::fromStdString(throwaway_file.string()));
         pt_import.setDataKey(QStringLiteral("throwaway_pts"));
@@ -244,7 +247,7 @@ TEST_CASE("ExportLoadConfigDialog end-to-end GUI session export and replay",
     // 4. Batch-load 2-channel binary AnalogTimeSeries
     {
         GenericDataImport_Widget analog_import(
-                DM_DataType::Analog, QStringLiteral("AnalogTimeSeries"), dm, &recorder);
+                DM_DataType::Analog, QStringLiteral("AnalogTimeSeries"), dm, &dispatcher);
         REQUIRE(analog_import.selectFormat(QStringLiteral("binary")));
         REQUIRE(analog_import.setTimeKey(QStringLiteral("master_clock")));
         analog_import.setFilePath(QString::fromStdString(analog_file.string()));
@@ -256,7 +259,7 @@ TEST_CASE("ExportLoadConfigDialog end-to-end GUI session export and replay",
 
     // 5. Also run a SaveData command to verify the exporter ignores non-load commands
     {
-        GenericDataSaver_Widget saver(DM_DataType::Points, dm, &recorder);
+        GenericDataSaver_Widget saver(DM_DataType::Points, dm, &dispatcher);
         REQUIRE(saver.selectFormat(QStringLiteral("csv")));
         saver.setActiveKey("whisker_pts");
         saver.setPath(QString::fromStdString((data_dir / "scratch_save.csv").string()));

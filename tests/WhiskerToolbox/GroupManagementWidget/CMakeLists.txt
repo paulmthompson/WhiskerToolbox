@@ -23,6 +23,10 @@ target_link_libraries(test_group_management_widget PRIVATE
     Catch2::Catch2WithMain 
     GroupManagementWidget 
     DataManager 
+    WhiskerToolbox::DigitalTimeSeries
+    WhiskerToolbox::LineData
+    WhiskerToolbox::MaskData
+    WhiskerToolbox::PointData
     Qt6::Widgets
     Qt6::Core
     Qt6::Test

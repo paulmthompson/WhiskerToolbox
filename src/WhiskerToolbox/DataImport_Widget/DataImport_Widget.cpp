@@ -3,7 +3,6 @@
 
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "EditorState/SelectionContext.hpp"
-#include "ExportLoadConfigDialog.hpp"
 #include "GenericDataImport_Widget.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "ImportPreviewContext.hpp"
@@ -52,13 +51,15 @@ DataImport_Widget::DataImport_Widget(
         std::shared_ptr<DataManager> data_manager,
         SelectionContext * selection_context,
         QWidget * parent,
-        commands::CommandRecorder * recorder)
+        commands::CommandDispatcher * dispatcher,
+        std::function<void()> on_export_load_config)
     : QWidget(parent),
       ui(new Ui::DataImport_Widget),
       _state(std::move(state)),
       _data_manager(std::move(data_manager)),
       _selection_context(selection_context),
-      _command_recorder(recorder) {
+      _command_dispatcher(dispatcher),
+      _on_export_load_config(std::move(on_export_load_config)) {
     ui->setupUi(this);
 
     // Connect to SelectionContext for passive awareness
@@ -76,7 +77,7 @@ DataImport_Widget::DataImport_Widget(
             this, &DataImport_Widget::_onStateTypeChanged);
 
     // Connect export load config footer button
-    ui->exportLoadConfigButton->setEnabled(_command_recorder != nullptr);
+    ui->exportLoadConfigButton->setEnabled(static_cast<bool>(_on_export_load_config));
     connect(ui->exportLoadConfigButton, &QPushButton::clicked,
             this, &DataImport_Widget::_onExportLoadConfigClicked);
 
@@ -123,23 +124,25 @@ void DataImport_Widget::_onStateTypeChanged(QString const & type) {
     ui->dataTypeCombo->blockSignals(false);
 }
 
-void DataImport_Widget::setCommandRecorder(commands::CommandRecorder * recorder) {
-    _command_recorder = recorder;
-    ui->exportLoadConfigButton->setEnabled(_command_recorder != nullptr);
+void DataImport_Widget::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    _command_dispatcher = dispatcher;
     for (auto & [type_key, generic]: _type_widgets) {
         (void) type_key;
         if (generic != nullptr) {
-            generic->setCommandRecorder(recorder);
+            generic->setCommandDispatcher(dispatcher);
         }
     }
 }
 
+void DataImport_Widget::setExportLoadConfigCallback(std::function<void()> callback) {
+    _on_export_load_config = std::move(callback);
+    ui->exportLoadConfigButton->setEnabled(static_cast<bool>(_on_export_load_config));
+}
+
 void DataImport_Widget::_onExportLoadConfigClicked() {
-    if (_command_recorder == nullptr) {
-        return;
+    if (_on_export_load_config) {
+        _on_export_load_config();
     }
-    ExportLoadConfigDialog dialog(_command_recorder, _data_manager.get(), this);
-    dialog.exec();
 }
 
 GenericDataImport_Widget * DataImport_Widget::currentGenericWidget() const {
@@ -211,7 +214,7 @@ GenericDataImport_Widget * DataImport_Widget::_getOrCreateWidgetForType(QString 
             std_type->dm_type,
             data_type,
             _data_manager,
-            _command_recorder,
+            _command_dispatcher,
             this);
     connect(generic_widget, &GenericDataImport_Widget::importCompleted,
             this, &DataImport_Widget::importCompleted);

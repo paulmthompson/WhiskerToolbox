@@ -140,7 +140,8 @@ namespace {
                             .primary_key_field = "data_key",
                             .allow_primary_container_removal = true},
             .field_bindings = {
-                    {"data_key", FuzzFieldBinding{.role = FuzzFieldRole::ExistingDataKey}}}});
+                    {"data_key", FuzzFieldBinding{.role = FuzzFieldRole::ExistingDataKey}}},
+            .is_destructive = true});
 
     cat.registerCommand(CommandFuzzSpec{
             .command_name = "MoveByEntityIds",
@@ -187,7 +188,26 @@ namespace {
                      FuzzFieldBinding{
                              .role = FuzzFieldRole::EntityIdList,
                              .related_field = "data_key"}},
-                    {"group_id", FuzzFieldBinding{.role = FuzzFieldRole::EntityGroupId}}}});
+                    {"group_id", FuzzFieldBinding{.role = FuzzFieldRole::EntityGroupId}}},
+            .is_destructive = true});
+
+    cat.registerCommand(CommandFuzzSpec{
+            .command_name = "CreateData",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::PureMint,
+                            .contract_if_primary_exists = IdentityContract::DerivedTransformMapping,
+                            .undo_contract = IdentityContract::MonotonicTombstone,
+                            .undo_contract_if_primary_exists =
+                                    IdentityContract::DerivedTransformMapping,
+                            .scope_kind = ContractScopeKind::SingleContainer,
+                            .primary_key_field = "data_key"},
+            .field_bindings = {
+                    {"data_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::TargetDataKey,
+                             .target_must_not_exist = true}},
+                    {"time_key", FuzzFieldBinding{.role = FuzzFieldRole::ExistingTimeKey}}}});
 
     cat.registerCommand(CommandFuzzSpec{
             .command_name = "CloneData",
@@ -354,7 +374,57 @@ namespace {
                      FuzzFieldBinding{
                              .role = FuzzFieldRole::ExistingDataKey,
                              .allowed_data_types = {DM_DataType::Line}}},
+                    {"time", FuzzFieldBinding{.role = FuzzFieldRole::FrameIndex}}},
+            .is_destructive = true});
+
+    cat.registerCommand(CommandFuzzSpec{
+            .command_name = "SetDigitalEventAtTime",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::CoalesceOrBranch,
+                            .undo_contract = IdentityContract::CoalesceOrBranch,
+                            .scope_kind = ContractScopeKind::SingleContainer,
+                            .primary_key_field = "data_key"},
+            .field_bindings = {
+                    {"data_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::ExistingDataKey,
+                             .allowed_data_types = {DM_DataType::DigitalEvent}}},
                     {"time", FuzzFieldBinding{.role = FuzzFieldRole::FrameIndex}}}});
+
+    cat.registerCommand(CommandFuzzSpec{
+            .command_name = "ClearIntervalRange",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::CoalesceOrBranch,
+                            .undo_contract = IdentityContract::CoalesceOrBranch,
+                            .scope_kind = ContractScopeKind::SingleContainer,
+                            .primary_key_field = "interval_key"},
+            .field_bindings = {
+                    {"interval_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::ExistingDataKey,
+                             .allowed_data_types = {DM_DataType::DigitalInterval}}},
+                    {"start_frame", FuzzFieldBinding{.role = FuzzFieldRole::FrameIndex}},
+                    {"end_frame",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::FrameIndex,
+                             .related_field = "start_frame"}}}});
+
+    cat.registerCommand(CommandFuzzSpec{
+            .command_name = "SetImageSize",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::InPlaceValueMutation,
+                            .undo_contract = IdentityContract::InPlaceValueMutation,
+                            .scope_kind = ContractScopeKind::SingleContainer,
+                            .primary_key_field = "data_key"},
+            .field_bindings = {
+                    {"data_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::ExistingDataKey,
+                             .allowed_data_types = {
+                                     DM_DataType::Points, DM_DataType::Line, DM_DataType::Mask}}}}});
 
     cat.registerCommand(CommandFuzzSpec{
             .command_name = "ChangeImageSize",

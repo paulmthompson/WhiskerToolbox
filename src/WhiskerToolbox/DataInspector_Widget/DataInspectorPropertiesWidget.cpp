@@ -22,7 +22,6 @@
 #include "TimeFrameData/TimeFrameInspector.hpp"
 #include "TransformsV2/io/PipelineLibrary.hpp"
 
-#include "Commands/Core/CommandRecorder.hpp"
 #include "DataManager/DataManager.hpp"
 #include "EditorState/SelectionContext.hpp"
 #include "KeymapSystem/KeymapManager.hpp"
@@ -127,12 +126,12 @@ void DataInspectorPropertiesWidget::setPipelineLibraryConfigDir(QString const & 
     }
 }
 
-void DataInspectorPropertiesWidget::setCommandRecorder(commands::CommandRecorder * recorder) {
-    _command_recorder = recorder;
+void DataInspectorPropertiesWidget::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    _command_dispatcher = dispatcher;
 
     // Forward to the current inspector if one exists
     if (_current_inspector) {
-        _current_inspector->setCommandRecorder(recorder);
+        _current_inspector->setCommandDispatcher(dispatcher);
     }
 }
 
@@ -398,8 +397,8 @@ void DataInspectorPropertiesWidget::_createInspectorForType(DM_DataType type) {
             _current_inspector->setState(_state);
         }
 
-        // Forward the command recorder for recording command executions
-        _current_inspector->setCommandRecorder(_command_recorder);
+        // Forward the command dispatcher for session command execution
+        _current_inspector->setCommandDispatcher(_command_dispatcher);
 
         // Forward the keymap manager to interval series inspectors for configurable shortcuts
         if (_keymap_manager) {

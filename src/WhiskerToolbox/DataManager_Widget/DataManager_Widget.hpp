@@ -1,9 +1,9 @@
 #ifndef DATAMANAGER_WIDGET_HPP
 #define DATAMANAGER_WIDGET_HPP
 
-#include <QString>
 #include <QScrollArea>
 #include <QShowEvent>
+#include <QString>
 
 #include <memory>
 #include <string>
@@ -19,6 +19,10 @@ class SelectionContext;
 class GroupManager;
 class QResizeEvent;
 class EditorRegistry;
+
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
 
 class DataManager_Widget : public QScrollArea {
     Q_OBJECT
@@ -37,6 +41,14 @@ public:
     void setGroupManager(GroupManager * group_manager);
 
     /**
+     * @brief Set the session CommandDispatcher for executing data and clock commands
+     * @param dispatcher Non-owning pointer to CommandDispatcher (may be nullptr)
+     */
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+        _command_dispatcher = dispatcher;
+    }
+
+    /**
      * @brief Clear the currently selected feature and return to no-selection state
      * 
      * This method resets the DataManager_Widget to show no feature selection,
@@ -48,9 +60,9 @@ public:
     QSize minimumSizeHint() const override;
 
 protected:
-    void resizeEvent(QResizeEvent* event) override;
-    void showEvent(QShowEvent* event) override;
-    void contextMenuEvent(QContextMenuEvent* event) override;
+    void resizeEvent(QResizeEvent * event) override;
+    void showEvent(QShowEvent * event) override;
+    void contextMenuEvent(QContextMenuEvent * event) override;
 
 private:
     Ui::DataManager_Widget * ui;
@@ -59,7 +71,8 @@ private:
     QString _highlighted_available_feature;
     std::vector<int> _current_data_callbacks;
     GroupManager * _group_manager{nullptr};
-    
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
+
     // Store references to widgets for group manager setup
     class Line_Widget * _line_widget{nullptr};
 
@@ -74,7 +87,7 @@ private slots:
      * 
      * @param dir_name The new directory path as a QString
      */
-    void _changeOutputDir(const QString& dir_name);
+    void _changeOutputDir(QString const & dir_name);
 
     /**
      * @brief Handle selection of a feature from the feature table
@@ -103,7 +116,7 @@ private slots:
      * @param type The type of data to create (e.g., "Point", "Mask", "Line")
      * @param timeframe_key The timeframe to assign to the new data
      */
-    void _createNewData(const std::string& key, const std::string& type, const std::string& timeframe_key);
+    void _createNewData(std::string const & key, std::string const & type, std::string const & timeframe_key);
 
     /**
      * @brief Create a new upsampled TimeFrame from an existing source

@@ -7,29 +7,43 @@
 
 #ifndef NDEBUG
 
+#include <cassert>
 #include <iostream>
 
 namespace commands {
 
 namespace {
-thread_local bool g_inside_command = false;
+thread_local CommandMutationScope g_mutation_scope = CommandMutationScope::OutsideCommand;
 }// namespace
 
-bool isInsideCommand() {
-    return g_inside_command;
+CommandMutationScope commandMutationScope() {
+    return g_mutation_scope;
 }
 
-CommandGuard::CommandGuard()
-    : _previous(g_inside_command) {
-    g_inside_command = true;
+bool isInsideCommand() {
+    return g_mutation_scope == CommandMutationScope::InsideMutatingCommand;
+}
+
+CommandGuard::CommandGuard(bool const allow_mutations)
+    : _previous(g_mutation_scope) {
+    g_mutation_scope = allow_mutations
+                               ? CommandMutationScope::InsideMutatingCommand
+                               : CommandMutationScope::InsideReadOnlyCommand;
 }
 
 CommandGuard::~CommandGuard() {
-    g_inside_command = _previous;
+    g_mutation_scope = _previous;
 }
 
 void warnIfOutsideCommand(char const * method_name) {
-    if (!g_inside_command) {
+    if (g_mutation_scope == CommandMutationScope::InsideReadOnlyCommand) {
+        std::cerr << "[MutationGuard] DataManager::" << method_name
+                  << "() called inside a declared read-only command (isMutating() == false)."
+                  << std::endl;
+        assert(false && "Read-only command mutated DataManager");
+        return;
+    }
+    if (g_mutation_scope == CommandMutationScope::OutsideCommand) {
         std::cerr << "[MutationGuard] DataManager::" << method_name
                   << "() called outside a command scope. "
                   << "Consider routing this mutation through a command."

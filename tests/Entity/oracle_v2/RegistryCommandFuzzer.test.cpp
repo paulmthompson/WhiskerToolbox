@@ -41,7 +41,9 @@
 #include "TransformsV2/register_transformsv2_commands.hpp"
 #include "oracle_v2/CommandContractGuard.hpp"
 #include "oracle_v2/ScratchPipelineSynthesizer.hpp"
+#include "stochastic/FuzzCampaignEnv.hpp"
 #include "stochastic/ScratchArtifactPool.hpp"
+#include "stochastic/SwarmSubsetSampler.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <rfl/Generic.hpp>
@@ -74,14 +76,16 @@ void registerAllCommandLibraries() {
     Neuralyzer::Transforms::V2::register_transformsv2_commands();
 }
 
-constexpr std::array<char const *, 23> kAllRegisteredCommandNames = {
+constexpr std::array<char const *, 27> kAllRegisteredCommandNames = {
         "AddInterval",
         "AdvanceFrame",
         "ChangeImageSize",
+        "ClearIntervalRange",
         "ClearLineDataAtTime",
         "CloneData",
         "CopyByEntityIds",
         "CopyByTimeRange",
+        "CreateData",
         "DeleteByEntityIds",
         "DeleteData",
         "FlipEventAtTime",
@@ -94,7 +98,9 @@ constexpr std::array<char const *, 23> kAllRegisteredCommandNames = {
         "RunTransformsV2Pipeline",
         "RunTransformsV2PipelineAtTime",
         "SaveData",
+        "SetDigitalEventAtTime",
         "SetEventAtTime",
+        "SetImageSize",
         "SetTimeFrame",
         "SynthesizeData",
         "UpsampleTimeFrame"};
@@ -157,7 +163,7 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
     REQUIRE(unenrolled.empty());
 
     auto const enrolled = discoverEnrolledCommands(reg, catalog);
-    REQUIRE(enrolled.size() >= 23U);
+    REQUIRE(enrolled.size() >= 27U);
     REQUIRE(enrolled.size() == reg.availableCommands().size());
 
     auto const spec_errors = validateEnrolledCommandSpecs(enrolled, catalog);
@@ -184,8 +190,10 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
     }
 
     for (char const * undoable_expected: {
+                 "ClearIntervalRange",
                  "CloneData",
                  "CopyByEntityIds",
+                 "CreateData",
                  "DeleteByEntityIds",
                  "DeleteData",
                  "LoadData",
@@ -193,6 +201,8 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
                  "MoveByTimeRange",
                  "RenameData",
                  "RenameTimeFrame",
+                 "SetDigitalEventAtTime",
+                 "SetImageSize",
                  "SetTimeFrame"}) {
         auto const info = reg.commandInfo(undoable_expected);
         REQUIRE(info.has_value());
@@ -252,70 +262,165 @@ TEST_CASE("ShadowOracle - 1000-seed randomized RegistryCommandFuzzer across all 
           "[entity][oracle_v2][command_fuzzer][fuzz]") {
     using Neuralyzer::Entity::OracleV2::CommandFuzzConfig;
     using Neuralyzer::Entity::OracleV2::runRegistryCommandFuzzer;
+    using Neuralyzer::TestStochastic::FuzzCampaignEnv;
 
     registerAllCommandLibraries();
 
     auto const pre_tmp_dirs = collectScratchTempDirs();
+    auto const env = FuzzCampaignEnv::fromEnvironment();
+
+    constexpr std::size_t kDefaultSeeds = 1000U;
+    constexpr std::size_t kDefaultSteps = 32U;
+    constexpr std::uint64_t kSuiteSalt = 0x5243'4655'5A5A'0001ULL;
 
     CommandFuzzConfig cfg;
-    cfg.num_seeds = 1000U;
-    cfg.steps_per_seed = 32U;
+    cfg.num_seeds = env.num_seeds.value_or(kDefaultSeeds);
+    cfg.steps_per_seed = env.steps_per_seed.value_or(kDefaultSteps);
+    cfg.base_seed = env.resolveBaseSeed(cfg.base_seed, kSuiteSalt);
     cfg.negative_fault_probability = 0.18;
     cfg.mid_stream_undo_probability = 0.25;
     cfg.live_invariant_stride = 8U;
     cfg.drain_undo_at_seed_end = true;
+    if (env.swarm_fraction.has_value()) {
+        cfg.swarm_policy.swarm_seed_fraction = *env.swarm_fraction;
+    }
+    if (env.max_threads.has_value()) {
+        cfg.max_threads = *env.max_threads;
+    }
+    if (env.max_unique_failures.has_value()) {
+        cfg.max_unique_failures = *env.max_unique_failures;
+    }
+    env.logResolvedBanner(
+            "RegistryCommandFuzzer",
+            cfg.num_seeds,
+            cfg.steps_per_seed,
+            cfg.base_seed,
+            cfg.swarm_policy.swarm_seed_fraction,
+            cfg.max_threads,
+            cfg.max_unique_failures);
 
     auto const report = runRegistryCommandFuzzer(cfg);
     if (!report.ok) {
-        std::string trace_dump;
-        for (std::string const & line: report.failing_seed_trace) {
-            trace_dump += "  " + line + "\n";
+        if (!report.unique_failures.empty()) {
+            UNSCOPED_INFO(Neuralyzer::TestStochastic::formatDeduplicatedFailures(
+                    report.unique_failures, report.enrolled_command_count, "commands"));
+        } else {
+            UNSCOPED_INFO(
+                    "Failing seed=" << report.failing_seed << " step=" << report.failing_step
+                                    << "\n"
+                                    << report.failure_report);
         }
-        UNSCOPED_INFO(
-                "Failing seed=" << report.failing_seed << " step=" << report.failing_step << "\n"
-                                << report.failure_report << "\nTrace:\n"
-                                << trace_dump);
     }
 
     REQUIRE(report.ok);
-    CHECK(report.seeds_completed == 1000U);
+    CHECK(report.seeds_completed == cfg.num_seeds);
     CHECK(report.enrolled_command_count >= 23U);
-    CHECK(report.succeeded_exec_count > 10000U);
-    CHECK(report.failed_atomic_exec_count > 1200U);
-    CHECK(report.undo_verifications_run > 2200U);
-    CHECK(report.live_invariant_audits_run >= 1000U);
+    CHECK(report.live_invariant_audits_run >= cfg.num_seeds);
 
-    // Zero /tmp scratch directory leaks after 1,000 seeds!
+    // Zero /tmp scratch directory leaks across all seeds!
     auto const post_tmp_dirs = collectScratchTempDirs();
     for (std::string const & dir_name: post_tmp_dirs) {
         INFO("Leaked /tmp scratch directory: " << dir_name);
         CHECK(pre_tmp_dirs.contains(dir_name));
     }
 
-    // Every single registered command (21/21) must have exercised valid contract execution
-    // and failure-atomic rejection (!result.success ==> Bucket 0)!
-    for (char const * cmd_name: kAllRegisteredCommandNames) {
-        INFO("Checking 1000-seed execution & failure-atomicity coverage for " << cmd_name);
-        CHECK(report.succeeded_by_command.contains(cmd_name));
-        CHECK(report.failed_atomic_by_command.contains(cmd_name));
+    if (!env.isExtendedOrSingleSeedRun(kDefaultSeeds, kDefaultSteps) &&
+        cfg.swarm_policy.swarm_seed_fraction < 1.0) {
+        CHECK(report.succeeded_exec_count > 10000U);
+        CHECK(report.failed_atomic_exec_count > 1200U);
+        CHECK(report.undo_verifications_run > 2200U);
+        if (cfg.swarm_policy.swarm_seed_fraction > 0.0) {
+            CHECK(report.swarm_seeds_executed > 0U);
+        }
+
+        // Every single registered command (23/23) must have exercised valid contract execution
+        // and failure-atomic rejection (!result.success ==> Bucket 0)!
+        for (char const * cmd_name: kAllRegisteredCommandNames) {
+            INFO("Checking 1000-seed execution & failure-atomicity coverage for " << cmd_name);
+            CHECK(report.succeeded_by_command.contains(cmd_name));
+            CHECK(report.failed_atomic_by_command.contains(cmd_name));
+        }
+
+        // All 10 statically undoable commands PLUS dynamically undoable ForEachKey batches must exercise Law A1 undo()!
+        for (char const * undo_cmd: {
+                     "CloneData",
+                     "CopyByEntityIds",
+                     "DeleteByEntityIds",
+                     "DeleteData",
+                     "ForEachKey",
+                     "LoadData",
+                     "MoveByEntityIds",
+                     "MoveByTimeRange",
+                     "RenameData",
+                     "RenameTimeFrame",
+                     "SetTimeFrame"}) {
+            INFO("Checking 1000-seed Law A1 undoCommand() coverage for " << undo_cmd);
+            CHECK(report.undone_by_command.contains(undo_cmd));
+        }
+    }
+}
+
+TEST_CASE("ShadowOracle - FuzzCampaignEnv and SwarmSubsetSampler determinism and destructive suppression",
+          "[entity][oracle_v2][swarm]") {
+    using Neuralyzer::TestStochastic::FuzzCampaignEnv;
+    using Neuralyzer::TestStochastic::selectSwarmVerbIndices;
+    using Neuralyzer::TestStochastic::SwarmPolicy;
+
+    CHECK(FuzzCampaignEnv::utcDateBaseSeed(1ULL) == FuzzCampaignEnv::utcDateBaseSeed(1ULL));
+    CHECK(FuzzCampaignEnv::utcDateBaseSeed(1ULL) != FuzzCampaignEnv::utcDateBaseSeed(2ULL));
+
+    std::vector<std::uint8_t> destructive(21U, 0U);
+    destructive[2] = 1U;
+    destructive[5] = 1U;
+    destructive[9] = 1U;
+
+    SwarmPolicy const uniform_policy{.swarm_seed_fraction = 0.0};
+    std::mt19937_64 rng_uniform(42ULL);// NOLINT(cert-msc51-cpp)
+    auto const full = selectSwarmVerbIndices(21U, destructive, uniform_policy, rng_uniform);
+    REQUIRE(full.size() == 21U);
+
+    SwarmPolicy const strict_swarm{
+            .swarm_seed_fraction = 1.0,
+            .min_subset_size = 5U,
+            .max_subset_size = 8U,
+            .suppress_destructive_probability = 1.0};
+    std::mt19937_64 rng_a(0xCAFEBABEULL);// NOLINT(cert-msc51-cpp)
+    std::mt19937_64 rng_b(0xCAFEBABEULL);// NOLINT(cert-msc51-cpp)
+    auto const subset_a = selectSwarmVerbIndices(21U, destructive, strict_swarm, rng_a);
+    auto const subset_b = selectSwarmVerbIndices(21U, destructive, strict_swarm, rng_b);
+    REQUIRE(subset_a == subset_b);
+    REQUIRE(subset_a.size() >= 5U);
+    REQUIRE(subset_a.size() <= 8U);
+    for (std::size_t const idx: subset_a) {
+        CHECK(destructive[idx] == 0U);
     }
 
-    // All 10 statically undoable commands PLUS dynamically undoable ForEachKey batches must exercise Law A1 undo()!
-    for (char const * undo_cmd: {
-                 "CloneData",
-                 "CopyByEntityIds",
-                 "DeleteByEntityIds",
-                 "DeleteData",
-                 "ForEachKey",
-                 "LoadData",
-                 "MoveByEntityIds",
-                 "MoveByTimeRange",
-                 "RenameData",
-                 "RenameTimeFrame",
-                 "SetTimeFrame"}) {
-        INFO("Checking 1000-seed Law A1 undoCommand() coverage for " << undo_cmd);
-        CHECK(report.undone_by_command.contains(undo_cmd));
-    }
+    // Mechanical failure-key normalization strips volatile keys and numbers identically
+    std::string const key_a = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "MoveByEntityIds",
+            "exec",
+            "CommandContractGuard recorded 1 violation(s):\n"
+            "  1. [CommandContractGuard afterExecute depth=0] MoveByEntityIds({\"source_key\":\"pipe_out_5\"}): [PartitionTransfer] (MoveByEntityIds): FAILED with 1 violation(s):\n"
+            "  1. PartitionTransfer('pipe_out_5' -> 'ev_b') left 1 EntityId(s) in both containers (first=50)");
+    std::string const key_b = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "MoveByEntityIds",
+            "exec",
+            "CommandContractGuard recorded 1 violation(s):\n"
+            "  1. [CommandContractGuard afterExecute depth=0] MoveByEntityIds({\"source_key\":\"pipe_out_4\"}): [PartitionTransfer] (MoveByEntityIds): FAILED with 1 violation(s):\n"
+            "  1. PartitionTransfer('pipe_out_4' -> 'ev_b') left 3 EntityId(s) in both containers (first=47)");
+    std::string const key_other_cmd = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "MoveByTimeRange",
+            "exec",
+            "[PartitionTransfer] (MoveByTimeRange): FAILED with 1 violation(s):\n"
+            "  1. PartitionTransfer('pipe_out_4' -> 'ev_b') left 1 EntityId(s) in both containers (first=47)");
+    std::string const key_undo = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "MoveByEntityIds",
+            "undo",
+            "[PartitionTransfer] (MoveByEntityIds): FAILED with 1 violation(s):\n"
+            "  1. PartitionTransfer('pipe_out_4' -> 'ev_b') left 1 EntityId(s) in both containers (first=47)");
+    CHECK(key_a == key_b);
+    CHECK(key_a != key_other_cmd);
+    CHECK(key_a != key_undo);
 }
 
 TEST_CASE("ShadowOracle - Law A2 RenameData/RenameTimeFrame commutativity, key history, & lazy TensorDesign immunity",
@@ -913,10 +1018,10 @@ TEST_CASE("ShadowOracle - ICommandObserver/CommandObserverHub, RunTransformsV2Pi
     hub.addObserver(&depth_counter);
 
     commands::CommandRecorder recorder;
+    hub.addObserver(&recorder);
     commands::CommandContext ctx;
     ctx.data_manager = dm;
     ctx.time_controller = &tc;
-    ctx.recorder = &recorder;
     ctx.observer = &hub;
     ctx.runtime_variables["current_frame"] = "5";
 

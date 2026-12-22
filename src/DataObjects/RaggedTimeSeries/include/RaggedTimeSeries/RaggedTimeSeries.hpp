@@ -240,7 +240,7 @@ public:
             std::unordered_set<EntityId> const & entity_ids) const {
 
         RaggedTimeSeries<TData> result;
-        result.setImageSize(_image_size);
+        result._image_size = _image_size;
         result.setTimeFrame(_time_frame);
 
         // If we have an identity context, the new series should get its own EntityIds
@@ -274,7 +274,7 @@ public:
             TimeFrameIndex end_time) const {
 
         RaggedTimeSeries<TData> result;
-        result.setImageSize(_image_size);
+        result._image_size = _image_size;
         result.setTimeFrame(_time_frame);
 
         for (size_t i = 0; i < _storage.size(); ++i) {
@@ -601,11 +601,18 @@ public:
 
     /**
      * @brief Set the image size for this data
-     * 
+     *
+     * Bumps the container's monotonic `version()` when @p image_size differs from
+     * the current image size; setting the existing image size is a no-op.
+     *
      * @param image_size The ImageSize to set
      */
     void setImageSize(ImageSize const & image_size) {
+        if (_image_size == image_size) {
+            return;
+        }
         _image_size = image_size;
+        _identity.bumpVersion();
     }
 
     /**
@@ -2019,7 +2026,7 @@ protected:
                  std::default_initializable<Derived>
     [[nodiscard]] std::shared_ptr<Derived> _materializeAs() const {
         auto result = std::make_shared<Derived>();
-        result->setImageSize(_image_size);
+        result->_image_size = _image_size;
         result->setTimeFrame(_time_frame);
 
         if (!_storage.empty()) {

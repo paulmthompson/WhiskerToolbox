@@ -5,6 +5,8 @@
 
 #include "JsonPipeline/JsonPipelineRunner.hpp"
 
+#include "Commands/Core/CommandResult.hpp"
+#include "Commands/Core/ICommandObserver.hpp"
 #include "CoreUtilities/NeuralyzerVersion.hpp"
 #include "DataManager.hpp"
 #include "DataManager/IO/JsonConfigLoading.hpp"
@@ -1507,4 +1509,64 @@ TEST_CASE("describeJsonPipelineIO collects deduplicated inputs, loops, sub-pipel
                                        (temp_dir.path() / "models/weights.pt").lexically_normal().generic_string(),
                                        (temp_dir.path() / "models/spec.json").lexically_normal().generic_string()});
     }
+}
+
+TEST_CASE("JsonPipelineOptions::m_command_observer observes commands[] and saves[] steps",
+          "[DataManager][JsonPipelineRunner][observer]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    TempPipelineDirectory const temp_dir;
+    writeSimplePointCsv(temp_dir.path() / "points.csv");
+
+    struct StepCollector final : commands::ICommandObserver {
+        std::vector<std::string> before_names;
+        std::vector<std::string> after_names;
+        void beforeExecute(commands::CommandDispatchInfo const & info,
+                           commands::CommandContext const & /*ctx*/) override {
+            before_names.emplace_back(info.command_name);
+        }
+        void afterExecute(commands::CommandDispatchInfo const & info,
+                          commands::ICommand const & /*command*/,
+                          commands::CommandResult const & result,
+                          commands::CommandContext const & /*ctx*/) override {
+            if (result.success) {
+                after_names.emplace_back(info.command_name);
+            }
+        }
+    };
+
+    nlohmann::json const config = {
+            {"data",
+             nlohmann::json::array({{{"data_type", "points"},
+                                     {"name", "pts"},
+                                     {"filepath", "points.csv"},
+                                     {"format", "csv"},
+                                     {"csv_layout", "simple"},
+                                     {"frame_column", 0},
+                                     {"x_column", 1},
+                                     {"y_column", 2},
+                                     {"delimiter", ","}}})},
+            {"commands",
+             nlohmann::json::array({{{"command_name", "AddInterval"},
+                                     {"parameters",
+                                      {{"interval_key", "bouts"},
+                                       {"start_frame", 1},
+                                       {"end_frame", 3},
+                                       {"create_if_missing", true}}}}})},
+            {"saves",
+             nlohmann::json::array({{{"data_key", "pts"},
+                                     {"format", "csv"},
+                                     {"path", "exported_pts.csv"}}})}};
+
+    DataManager dm;
+    StepCollector collector;
+    JsonPipelineOptions opts;
+    opts.m_allow_env_fallback = false;
+    opts.m_command_observer = &collector;
+
+    auto const res = runJsonPipeline(dm, config, temp_dir.path().string(), opts);
+    INFO(res.m_error_message);
+    REQUIRE(res.m_success);
+    REQUIRE(collector.before_names == std::vector<std::string>{"AddInterval", "SaveData"});
+    REQUIRE(collector.after_names == std::vector<std::string>{"AddInterval", "SaveData"});
 }

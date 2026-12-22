@@ -1,385 +1,152 @@
 # Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap
 
-> **Status:** Proposed (`4` self-contained phases, zero `src/` production edits required).  
-> **Scope:** Unifies **`ShadowOracle` v2** (stateful multi-step `Entity` / `DataObject` / `ICommand` / `TransformsV2` algebraic fuzzing with **Swarm Testing** and environment-driven seed scaling) and **Google `FuzzTest`** (`24` SanitizerCoverage-guided parser, schema, IO, and `EditorState` binaries under `tests/fuzz/`) into a reproducible local-workstation and GitHub Actions nightly pipeline.  
-> **Related Docs:** [Fuzz Testing Overview](fuzzing.qmd) · [Workspace & EditorState Fuzz Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md) · [`ShadowOracle` v2 Roadmap](../Entity/shadow_oracle_v2_roadmap.md) · [Entity Invariant Checker Reference](../DataManager/Entity/EntityInvariantChecker.qmd)
+> **Status:** Active (`Phases N1–N7a` complete — see [Completed Phases Archive](nightly_fuzzing_ci_completed.md); `Phases N7b–N8` proposed).  
+> **Scope:** Completes WhiskerToolbox's unified nightly fuzzing pipeline (`ShadowOracle` v2 + `25` Google `FuzzTest` binaries / `135` `FUZZ_TEST`s, now with plateau early stopping, universal corpus replay, corpus minimization, and deduped multi-failure `ShadowOracle` collection) with **ledger `NEW`/`KNOWN`/`REGRESSION` tagging & trace shrinking** (`Phase N7b`) and **stateful fixture reuse for low-`exec/s` GUI harnesses** (`Phase N8`) — with zero `src/` production edits.  
+> **Related Docs:** [Completed Phases (N1–N7a)](nightly_fuzzing_ci_completed.md) · [Fuzz Bug Ledger](fuzz_bug_ledger.md) · [Fuzz Testing Overview](fuzzing.qmd) · [Workspace & EditorState Fuzz Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md) · [Entity Invariant Checker Reference](../DataManager/Entity/EntityInvariantChecker.qmd)
 
 ---
 
-## 1. Motivation & Combinatorial Coverage Model
+## 1. Completed Foundation & Active Architectural Invariants
 
-WhiskerToolbox already contains two complementary fuzzing engines, plus dormant CMake sanitizer-coverage hooks (`cmake/enable_sanitizers.cmake`), that are not yet wired into deep or scheduled CI runs:
+The core campaign, plateau-stopping, and corpus-maintenance pipeline (**Phases N1–N6**, archived in [nightly_fuzzing_ci_completed.md](nightly_fuzzing_ci_completed.md)) is live and verified locally (`zero src/ edits`):
+- **Phase N1 (`FuzzCampaignEnv`):** `WT_FUZZ_*` campaign scaling, UTC date-rotating `base_seed`, and `< 0.5 s` single-seed pinpoint replay across `RegistryCommandFuzzer`, `DataObjectMethodTable`, and `CowViewIsolationVerifier`.
+- **Phase N2 (`SwarmSubsetSampler`):** Deterministic per-seed Swarm Testing verb-subset selection and destructive-verb suppression (`DeleteData`, `DeleteByEntityIds`, `ClearLineDataAtTime`, `MonotonicTombstone` methods).
+- **Phase N3 (`linux-clang-fuzz`, `fuzz_all`, `tools/ci/run_nightly_fuzz.py`):** SanitizerCoverage preset (`ENABLE_ORTOOLS=OFF`), fuzz-only CMake meta-target, dynamic `ctest -L fuzz` binary discovery, parallel execution, and persistent coverage/crash directories.
+- **Phase N4 (`.github/workflows/nightly_fuzz.yml`):** Daily `06:00 UTC` + manual `workflow_dispatch` (`ubuntu-latest` or `self-hosted`) with two parallel jobs (`shadow-oracle-swarm` and `fuzztest-coverage-corpus`), corpus caching, and crash artifact upload.
+- **Phase N5 (Plateau Early Stopping & Shared Budget Pool):** Per-`FUZZ_TEST` `--list_fuzz_tests` round-robin scheduling, bounded-batch live `Edges covered` streaming, graceful `SIGTERM` saturation stops, and shared stage wall-clock budget reallocation (`burn` / `nightly` default).
+- **Phase N6 (Universal Corpus Replay & Weekly/Threshold Minimization):** Parallel `--replay_corpus_for=inf` regression pass across all `25` binaries (`--replay-all` / `--replay-only`), atomic `FUZZTEST_MINIMIZE_TESTSUITE_DIR` minimization (`--minimize-corpus`, `--minimize-threshold-files 500`), and zero-state `day_of_year % N` queue rotation. *(Churn-based path mapping and `telemetry.json` bandit scheduling were intentionally deferred unless the suite grows past `~100+` binaries.)*
+- **Phase N7a (Deduped Multi-Failure Collection & Mechanical Fingerprinting):** `WT_FUZZ_MAX_FAILURES` (`1` in smoke, `10` in `burn`/`nightly`), thread-safe `DeduplicatedSeedFailure` collection in `RegistryCommandFuzzer` & `MethodTableFuzzer`, mechanical `normalizeFailureDedupKey()`, and multi-failure reporting in `tools/ci/run_nightly_fuzz.py`.
 
-1. **`ShadowOracle` v2 (`tests/Entity/oracle_v2/`, Catch2 target `test_entity_state_machine`):**
-   * Generates valid multi-container, multi-clock `DataManager` workspaces and executes randomized `24–52`-step traces across `77` `DataObject` methods, `21` `ICommand`s (wrapping `60+` `TransformsV2` algorithms, `20` `DataSynthesizer` generators, `7` `IO` saver/loader formats, and `ForEachKey` batches), Copy-on-Write views (`Law A3`), and LIFO `undo()` stacks (`Law A1`).
-   * Currently hardcoded to **`1,000` seeds** (`~32k–52k` ops, fixed `base_seed`, uniform verb weights) so pre-merge CTest finishes in `~20 s`.
-   * **The 2-hop / 3-hop gap:** In a uniform `1,000`-seed $\times$ `32`-step run, a 2-hop interaction between a specific producer transform (`1 / 60`) and a specific consumer command (`1 / 21`) on the same container key (`1 / 16`) has expected hit count $\mathbb{E}[\text{hits}] \approx 1\text{–}3$. Any **3-hop** interaction (`Transform A -> Clock/Alias Op B -> Consumer Op C`) drops to $\mathbb{E}[\text{hits}] \approx 0.03\text{–}0.15$ (an `85–97%` miss rate per PR run), and destructive commands (`DeleteData`, wholesale overwrites) frequently terminate derived chains before step 3 or 4 when all `21` commands share uniform `1 / 21` probability.
-2. **Google `FuzzTest` (`tests/fuzz/`, `24` binaries labeled `LABELS "fuzz"`):**
-   * Covers byte- and structure-mutated edge cases (`NaN`/`Inf`, `INT64_MAX`, malformed JSON/CSV/Cap'n Proto/Parquet, ADS headless docking round-trips).
-   * Currently **never executed in GitHub Actions**: `.github/workflows/linux_cmake.yml` configures Clang with `-DBUILD_TESTING=OFF -DENABLE_FUZZ_TESTING=OFF`, while `.github/workflows/linux_test_coverage.yml` uses GCC (which skips `tests/fuzz/` because `FuzzTest` + `-fsanitize-coverage` require Clang).
-
-### Target Execution Tiers
-
-| Tier (`--profile`) | Trigger | `ShadowOracle` Budget (`WT_FUZZ_*`) | Google `FuzzTest` Budget (`24` targets) | Total Wall Time (`8–16` cores) | Combinatorial Saturation |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| **`smoke`** *(current CTest)* | Every local / PR build | `1,000` seeds $\times$ `32–52` steps (`fixed` `base_seed`, `50%` swarm) | Default unit/property smoke (`~1 s` / binary) | `~35 s` | ~100% 1-hop, ~90% common 2-hop |
-| **`burn`** *(workstation / pre-release)* | Manual CLI or `workflow_dispatch` | `50,000` seeds $\times$ `64` steps (`~3.2M` ops, `70%` swarm) | `--fuzz_for=30s` per binary (`~12 min` total) | `~20–25 min` | ~100% 2-hop ($\mathbb{E}[\text{hits}] > 150$), majority of 3-hop |
-| **`nightly`** *(scheduled CI / spare box)* | `cron` (`06:00 UTC`) or dedicated machine | `300,000` seeds $\times$ `80` steps (`~24M` ops, date-rotating `base_seed`, `75%` swarm) | `--fuzz_for=180s` per binary (`~72 min` total) with `-DENABLE_FUZZ_COVERAGE=ON` & cached `--corpus_database` | `~2–2.5 hrs` | Deep 3-to-4-hop state chains + coverage-guided numeric/parser corners |
+**Invariants preserved by all remaining phases (`N7b–N8`):**
+1. **Test / Production Firewall:** Zero files under `src/` depend on fuzzing schedulers, telemetry schemas, or `WT_FUZZ_*` environment variables.
+2. **Zero-Config Target Enrollment:** Newly added `add_fuzz_test(...)` targets enroll automatically via `ctest -L fuzz -N -V` without editing Python scripts or YAML workflows.
+3. **vcpkg Abseil ASan Safety:** All FuzzTest invocations preserve `ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0:allow_user_poisoning=0` and `QT_QPA_PLATFORM=offscreen`.
 
 ---
 
-## 2. Phase N1 — Environment-Driven Campaign Scaling & Instant Single-Seed Replay
+## 2. Phase N7b — Bug Ledger Matching (`NEW` / `KNOWN` / `REGRESSION`) & On-Demand Trace Shrinking
+
+*(Phase N7a — in-process `WT_FUZZ_MAX_FAILURES` deduplication and mechanical key normalization — is complete; see [nightly_fuzzing_ci_completed.md](nightly_fuzzing_ci_completed.md).)*
 
 ### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tier:**
-  * **`tests/shared/stochastic/` (`Test`):** Owns `FuzzCampaignEnv`—the single parser for `WT_FUZZ_*` environment variables, UTC date-derived `base_seed` rotation, and single-seed pinpoint replay (`WT_FUZZ_SINGLE_SEED`).
-  * **`tests/Entity/oracle_v2/` (`Test`):** Applies `FuzzCampaignEnv` overrides to `CommandFuzzConfig` (`RegistryCommandFuzzer.test.cpp`) and `MethodFuzzConfig` (`DataObjectMethodTable.test.cpp`, `CowViewIsolationVerifier.test.cpp`), gating the `< 1,500 ms` smoke-runtime assertion so extended multi-thousand-seed campaigns do not trip PR latency budgets.
+  * **`tests/fuzz/bug_ledger.json` & `docs/developer/fuzz/fuzz_bug_ledger.md` (`Test / Docs`):** Version-controlled registry of all fuzz-discovered bugs (`FUZZ-NNN`), trigger conditions, fingerprints, and links to permanent seed-independent regression artifacts (lowest-layer colocated Catch2 unit tests for API/contract bugs, committed `tests/fuzz/corpus/<binary>/<Suite.Test>/regression/` inputs for malformed byte/numeric FuzzTest findings, or subsystem integration tests / serialized `CommandSequenceDescriptor` JSON for irreducible multi-command sequences). Seeded with `FUZZ-001`.
+  * **`tests/Entity/oracle_v2/` & `tests/shared/stochastic/` (`Test`):**
+    1. **Deduped multi-failure collection (`WT_FUZZ_MAX_FAILURES`):** Defaults to `1` in PR `smoke` and `WT_FUZZ_SINGLE_SEED` replay (stop on first failure for fast feedback), and `10` in `burn` / `nightly` so a frequent open bug like `FUZZ-001` does not abort a `50k–300k`-seed campaign and shadow rarer bugs hiding deeper in the seed space.
+    2. **Mechanical fingerprint normalization (zero pre-defined bug enums):** Normalizes each failure purely from structural coordinates (`verb`, `exec|undo`, `contract/checker`, normalized assertion message) with volatile tokens (`'...'` → `'<key>'`, numbers/hex → `<N>`) stripped—plus optional `std::source_location::current()` at `addViolation()` for zero-regex in-process bucketing.
+    3. **On-demand trace shrinking (`WT_FUZZ_SHRINK=1`):** Delta-debugging (`ddmin`) over a failing seed's step sequence to emit a minimal `2–4`-step reproducer trace alongside the raw trace.
+  * **`tools/ci/run_nightly_fuzz.py` (`Tooling / CI`):** Parses all unique failures reported by `ShadowOracle` and `FuzzTest`/ASan, computes stable cross-commit fingerprints, matches them against `tests/fuzz/bug_ledger.json`, and classifies every failure in the JSON/Markdown report as `NEW`, `KNOWN (FUZZ-NNN)`, or `REGRESSION (FUZZ-NNN)`.
 * **Non-Goals / Forbidden Knowledge:**
-  * **Zero** files under `src/` read `WT_FUZZ_*` or link `tests/shared/stochastic/` (Mandatory Stop-Rule #1: Test / Production Firewall).
-  * Default `ctest --preset linux-clang-release` behavior with no environment variables set remains **100% deterministic** (`1,000` seeds, fixed `base_seed`, `< 1.5 s` method-table budget).
+  * **Zero** `src/` edits, pre-defined bug-type enums, or test-ledger dependencies inside production libraries.
+  * Process-killing OS/ASan crashes (`SIGSEGV`, heap-buffer-overflow, `abort`) still terminate immediately (only in-process contract/invariant violations continue across seeds up to `WT_FUZZ_MAX_FAILURES`).
+  * Raw seeds are never treated as long-term regression suites: every `fixed` ledger entry must link a seed-independent regression artifact (colocated unit test, `FuzzTest` `regression/` corpus seed, or subsystem integration test—avoiding a monolithic `KnownBugsRegression.test.cpp` catch-all).
 
 ### 2. Layering & Build-Graph Delta Table (LLVM)
 
-| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
+| File / Target | Tier | Public Surface / Contract Delta | `target_link_libraries` Delta | Rebuild Blast Radius |
 | :--- | :---: | :--- | :--- | :--- |
-| `src/*` (all production targets) | `Tier 0–3` | `None` | `None` | **Zero** production rebuild |
-| `test_entity_state_machine` | `Test` | `tests/shared/stochastic/FuzzCampaignEnv.hpp` | `None` | Single leaf test binary |
+| `src/*` | `Tier 0–3` | `None` | `None` | **Zero** production rebuild |
+| `tests/fuzz/bug_ledger.json` | `Test` | Machine-readable bug ledger schema (seeded with `FUZZ-001`) | `None` | `None` |
+| `test_entity_state_machine` | `Test` | Add `max_unique_failures` (`WT_FUZZ_MAX_FAILURES`) and `shrink_on_failure` (`WT_FUZZ_SHRINK`) in `FuzzCampaignEnv`; `FailingSeedRecord` + `unique_failures` in `RegistryCommandFuzzer` / `MethodTableFuzzer`; mechanical failure-key normalizer + `ddmin` shrinker | `None` | Single leaf test binary |
+| `tools/ci/run_nightly_fuzz.py` | `Tooling` | Pass `WT_FUZZ_MAX_FAILURES=10` in `burn`/`nightly`; add `--ledger`, multi-failure parser, `compute_failure_fingerprint()` (`NEW` / `KNOWN` / `REGRESSION`), and `--fail-on-known` toggle | `None` | `None` |
+| `.github/workflows/nightly_fuzz.yml` | `CI` | Pass `--ledger tests/fuzz/bug_ledger.json`; optional GitHub Issue creation/comment only when `NEW` or `REGRESSION` fingerprints appear | `None` | `None` |
 
-### 3. Literal C++ Header Sketches Grouped by Exact File Path (Google)
+### 3. Mechanical Fingerprinting & Literal Interface Sketches (Google)
+
+**How Failure Fingerprints Are Derived Without Pre-Defining Bug Types:**
+- **`ShadowOracle` cross-commit key:** `<suite> | <verb> | <exec|undo> | <contract_or_checker> | <normalized_first_violation>`
+  - Mechanical normalizer strips volatile instance data: single-quoted keys `'...'` → `'<key>'`, decimal/hex literals → `<N>`, and raw JSON payloads removed.
+  - Example (`FUZZ-001` across two different seeds on `pipe_out_5`/`EntityId=50` vs. `pipe_out_4`/`EntityId=47` both normalize identically):
+    ```text
+    RegistryCommandFuzzer | MoveByEntityIds | exec | PartitionTransfer | PartitionTransfer('<key>' -> '<key>') left <N> EntityId(s) in both containers (first=<N>)
+    ```
+  - Two different commands hitting the same check (`MoveByTimeRange` vs. `MoveByEntityIds`) or `undo()` vs. `execute()` stay in **separate** buckets; repeat hits of the same bug across seeds collapse into **one** bucket with `duplicate_hits` incremented.
+- **Google `FuzzTest` / ASan cross-commit key:** `<binary> | <Suite.Test> | <sanitizer_error_kind> | <top_3_src_function_names>`
+  - Uses function names under `src/` (not hex addresses or line offsets) so fingerprints remain stable across ASLR runs and minor refactors.
 
 ```cpp
-// NEW: tests/shared/stochastic/FuzzCampaignEnv.hpp
-// Shared test-only environment override reader for tiered ShadowOracle campaigns.
-#ifndef NEURALYZER_TESTS_SHARED_STOCHASTIC_FUZZ_CAMPAIGN_ENV_HPP
-#define NEURALYZER_TESTS_SHARED_STOCHASTIC_FUZZ_CAMPAIGN_ENV_HPP
-
-#include <cstddef>
-#include <cstdint>
-#include <optional>
-#include <string>
-
-namespace Neuralyzer::TestStochastic {
-
-/**
- * @brief Environment-variable overrides for scaling or replaying stochastic test suites.
- *
- * Supported environment variables (all optional; unset = deterministic PR smoke defaults):
- * - `WT_FUZZ_SEEDS`          : `std::size_t` seed count (e.g. `50000`, `300000`).
- * - `WT_FUZZ_STEPS`          : `std::size_t` operations per seed (e.g. `64`, `80`).
- * - `WT_FUZZ_BASE_SEED`      : hex/decimal `std::uint64_t`, or `"date"` (UTC `YYYYMMDD` hash).
- * - `WT_FUZZ_SINGLE_SEED`    : hex/decimal `std::uint64_t`; forces `num_seeds = 1`,
- *                              `base_seed = value`, `max_threads = 1` for `< 20 ms` repro.
- * - `WT_FUZZ_SWARM_FRACTION` : `double` in `[0.0, 1.0]` controlling swarm-enabled seed share.
- * - `WT_FUZZ_THREADS`        : `std::size_t` worker thread cap (`0` = hardware concurrency).
- */
+// MODIFY: tests/shared/stochastic/FuzzCampaignEnv.hpp
 struct FuzzCampaignEnv {
-    std::optional<std::size_t> num_seeds;
-    std::optional<std::size_t> steps_per_seed;
-    std::optional<std::uint64_t> base_seed;
-    std::optional<std::uint64_t> single_seed;
-    std::optional<double> swarm_fraction;
-    std::optional<std::size_t> max_threads;
-
-    /// Read and validate `WT_FUZZ_*` from `std::getenv` (logs active overrides once to stdout).
-    [[nodiscard]] static FuzzCampaignEnv fromEnvironment();
-
-    /// True when seed count, step count, or single-seed replay overrides PR smoke defaults
-    /// (used to skip hardcoded `< 1500 ms` smoke wall-clock assertions and coverage-floor checks).
-    [[nodiscard]] bool isExtendedOrSingleSeedRun(
-            std::size_t default_num_seeds,
-            std::size_t default_steps_per_seed) const noexcept;
-
-    /// Deterministic 64-bit SplitMix64 hash of UTC `YYYYMMDD` mixed with @p suite_salt.
-    [[nodiscard]] static std::uint64_t utcDateBaseSeed(std::uint64_t suite_salt) noexcept;
+    // ... existing fields ...
+    /// Cap on distinct failure fingerprints collected before halting a campaign
+    /// (`WT_FUZZ_MAX_FAILURES`; default 1 in smoke/single-seed, 10 in burn/nightly).
+    std::optional<std::size_t> max_unique_failures;
+    /// When true (`WT_FUZZ_SHRINK=1`), run delta-debugging on a failing seed's step
+    /// sequence to emit a minimal reproducer trace alongside the raw failing trace.
+    bool shrink_on_failure = false;
 };
 
-} // namespace Neuralyzer::TestStochastic
-
-#endif // NEURALYZER_TESTS_SHARED_STOCHASTIC_FUZZ_CAMPAIGN_ENV_HPP
-```
-
-### 4. Alternatives Considered & Exit Gate
-* **Alternatives Considered:**
-  * *Selected:* Environment variables (`WT_FUZZ_*`) consumed inside existing `test_entity_state_machine` Catch2 test cases. Works seamlessly through `ctest -R "^ShadowOracle"` without duplicating CMake targets or fighting Catch2 CLI argument forwarding.
-  * *Rejected:* Building separate `test_entity_state_machine_nightly` CMake executables (doubles link time with `--whole-archive TransformsV2 DataSynthesizer`).
-* **Exit Gate (`Phase N1`):**
-  1. Unset environment runs `1,000` deterministic seeds identically to today (`< 1.5 s` method-table check still enforced).
-  2. `WT_FUZZ_SINGLE_SEED=1402995318 ctest --preset my-clang-release -R "1000-seed randomized RegistryCommandFuzzer" --output-on-failure` replays a single seed sequentially (`max_threads = 1`) in `< 50 ms` and skips `1,000`-seed aggregate count floors (`succeeded_exec_count > 10000`).
-  3. `WT_FUZZ_SEEDS=5000 WT_FUZZ_STEPS=64 WT_FUZZ_BASE_SEED=date` scales all three `ShadowOracle` fuzzers cleanly and prints the resolved `base_seed` in the test banner for auditability.
-
----
-
-## 3. Phase N2 — Swarm Testing (`SwarmSubsetSampler`) for Multi-Hop Interaction Density
-
-### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
-* **Owning Modules & Tier:**
-  * **`tests/shared/stochastic/SwarmSubsetSampler.hpp` (`Test`):** Owns deterministic per-seed verb-subset selection ("Swarm Testing", Groce et al., ISSTA 2012) derived purely from the seed's `std::mt19937_64` stream so **no external swarm configuration file is needed to replay a failing seed**.
-  * **`RegistryCommandFuzzer` & `MethodTableFuzzer` (`Test` — `tests/Entity/oracle_v2/`):** Draw an active command/method subset per seed when the seed falls in the swarm partition (`swarm_seed_fraction`, default `0.50` in smoke, `0.75` in nightly), boosting 3-hop and 4-hop density among selected commands by $(21 / 6)^3 \approx 43\times$ and periodically suppressing destructive container killers (`DeleteData`) so multi-step derived chains survive `4–6` hops.
-* **Non-Goals / Forbidden Knowledge:**
-  * `CommandRegistry`, `ElementRegistry`, and `ContainerRegistry` in `src/` remain completely unaware of swarm weights, subsets, or destructive-command classification.
-
-### 2. Layering & Build-Graph Delta Table (LLVM)
-
-| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
-| :--- | :---: | :--- | :--- | :--- |
-| `test_entity_state_machine` | `Test` | `tests/shared/stochastic/SwarmSubsetSampler.hpp`; `SwarmPolicy` fields on `CommandFuzzConfig` (`RegistryCommandFuzzer.hpp`) & `MethodFuzzConfig` (`MethodTableFuzzer.hpp`) | `None` | Single leaf test binary |
-
-### 3. Literal C++ Header Sketches Grouped by Exact File Path (Google)
-
-```cpp
-// NEW: tests/shared/stochastic/SwarmSubsetSampler.hpp
-#ifndef NEURALYZER_TESTS_SHARED_STOCHASTIC_SWARM_SUBSET_SAMPLER_HPP
-#define NEURALYZER_TESTS_SHARED_STOCHASTIC_SWARM_SUBSET_SAMPLER_HPP
-
-#include <cstddef>
-#include <random>
-#include <span>
-#include <vector>
-
-namespace Neuralyzer::TestStochastic {
-
-struct SwarmPolicy {
-    /// Fraction `[0, 1]` of seeds using a restricted verb subset (`0.0` = pure uniform;
-    /// `0.50` = half uniform + half swarm so PR runs preserve 100% global command coverage).
-    double swarm_seed_fraction = 0.50;
-    /// Inclusive bounds `[min_subset_size, max_subset_size]` on active verbs per swarm seed.
-    std::size_t min_subset_size = 5;
-    std::size_t max_subset_size = 8;
-    /// Probability `[0, 1]` within a swarm seed of excluding `is_destructive` verbs
-    /// (e.g. `DeleteData`, `clear`) so derived chains survive 4+ hops without early eviction.
-    double suppress_destructive_probability = 0.50;
+// MODIFY: tests/Entity/oracle_v2/RegistryCommandFuzzer.hpp (and analogous in MethodTableFuzzer.hpp)
+struct FailingSeedRecord {
+    std::string dedup_key;           // Mechanical (verb | exec/undo | contract | normalized_violation)
+    std::uint64_t first_seed = 0;
+    std::size_t failing_step = 0;
+    std::size_t duplicate_hits = 1;  // Total seeds matching `dedup_key` across the campaign
+    std::string failure_report;
+    std::vector<std::string> failing_seed_swarm_commands;
+    std::vector<std::string> failing_seed_trace;
+    std::vector<std::string> minimized_trace; // Populated when `shrink_on_failure == true`
 };
 
-/**
- * @brief Draw the active index subset `[0, total_verbs)` for a single seed.
- *
- * Deterministically seeded from @p seed_rng as the very first draw of the seed so
- * `WT_FUZZ_SINGLE_SEED=<seed>` reconstructs the identical active subset in O(total_verbs).
- */
-[[nodiscard]] std::vector<std::size_t> selectSwarmVerbIndices(
-        std::size_t total_verbs,
-        std::span<bool const> is_destructive_mask,
-        SwarmPolicy const & policy,
-        std::mt19937_64 & seed_rng);
-
-} // namespace Neuralyzer::TestStochastic
-
-#endif // NEURALYZER_TESTS_SHARED_STOCHASTIC_SWARM_SUBSET_SAMPLER_HPP
-
-// MODIFY: tests/Entity/oracle_v2/RegistryCommandFuzzer.hpp
-namespace Neuralyzer::Entity::OracleV2 {
 struct CommandFuzzConfig {
-    // ... existing num_seeds, steps_per_seed, base_seed, probabilities ...
-    TestStochastic::SwarmPolicy swarm_policy{
-            .swarm_seed_fraction = 0.50,
-            .min_subset_size = 5,
-            .max_subset_size = 8,
-            .suppress_destructive_probability = 0.50};
+    // ... existing fields ...
+    /// Stop once this many distinct `dedup_key` buckets have been recorded (1 = stop on first failure).
+    std::size_t max_unique_failures = 1;
+    bool shrink_on_failure = false;
 };
 
 struct CommandFuzzReport {
-    // ... existing counters & failing_seed_trace ...
-    std::size_t swarm_seeds_executed = 0;
-    /// Populated on failure with the active command subset for `failing_seed` (empty if full catalog).
-    std::vector<std::string> failing_seed_swarm_commands;
+    // ... existing fields (first failure kept populated for backwards compatibility) ...
+    std::vector<FailingSeedRecord> unique_failures;
 };
-} // namespace Neuralyzer::Entity::OracleV2
-
-// MODIFY: tests/Entity/oracle_v2/MethodTableFuzzer.hpp
-namespace Neuralyzer::Entity::OracleV2 {
-struct MethodFuzzConfig {
-    // ... existing start_seed, num_seeds, steps_per_seed, CoW & multi-clock strides ...
-    TestStochastic::SwarmPolicy swarm_policy{
-            .swarm_seed_fraction = 0.50,
-            .min_subset_size = 14,
-            .max_subset_size = 28,
-            .suppress_destructive_probability = 0.40};
-};
-} // namespace Neuralyzer::Entity::OracleV2
 ```
 
-### 4. Exit Gate (`Phase N2`)
-1. `CommandFuzzCatalog` marks container-destroying entries (`DeleteData`, `DeleteByEntityIds`, `ClearLineDataAtTime`) in the test-side destructive mask (`0` `src/` edits).
-2. On any failure in a swarm seed, `UNSCOPED_INFO` prints `Active swarm (6/21 commands): [ForEachKey, RenameTimeFrame, RunTransformsV2Pipeline, RunTransformsV2PipelineAtTime, SaveData, SetTimeFrame]` above the step trace.
-3. In a `1,000`-seed PR run (`swarm_seed_fraction = 0.50`), all `21 / 21` commands and all `77 / 77` `DataObject` methods still execute across the uniform half, while 3-hop pipeline $\to$ transform/command chains execute `>10×` more frequently than pure uniform sampling.
+```python
+# MODIFY: tools/ci/run_nightly_fuzz.py
+@dataclasses.dataclass(frozen=True)
+class LedgerMatch:
+    classification: str        # "NEW" | "KNOWN" | "REGRESSION"
+    fingerprint: str           # Stable mechanical dedup key
+    bug_id: str | None = None  # e.g. "FUZZ-001" when matched in tests/fuzz/bug_ledger.json
+    duplicate_hits: int = 1
+
+
+def compute_failure_fingerprint(
+    stage: str,
+    target_name: str,
+    failure_text: str,
+) -> str:
+    """Derive a seed- and address-independent dedup key without pre-defined bug enums.
+
+    - ShadowOracle: "<suite> | <verb> | <exec|undo> | <contract_or_checker> | <normalized_violation>"
+    - FuzzTest/ASan: "<binary> | <Suite.Test> | <sanitizer_kind> | <top_3_src_functions>"
+    """
+    ...
+```
+
+### 4. Alternatives Considered & Exit Gate (`Phase N7`)
+* **Alternatives Considered:**
+  * *Selected:* In-process mechanical dedup bucketing (`WT_FUZZ_MAX_FAILURES`, default `1` in smoke / `10` in burn & nightly) + git-tracked `tests/fuzz/bug_ledger.json` + Markdown companion (`docs/developer/fuzz/fuzz_bug_ledger.md`) consumed directly by `run_nightly_fuzz.py`, paired with lowest-layer colocated Catch2 tests and `tests/fuzz/corpus/.../regression/` seeds. Eliminates bug shadowing in long `ShadowOracle` runs without log spam or pre-defined bug enums.
+  * *Rejected:* Stopping unconditionally on the first failing seed in `burn`/`nightly` (observed locally: `FUZZ-001` aborted `RegistryCommandFuzzer` at `22 s`, preventing the remaining seeds from executing).
+  * *Rejected:* Printing every failing seed without deduplication (floods logs with dozens of identical 64-step traces for one frequent bug).
+  * *Rejected:* Hosting a full ClusterFuzz + GCS + Datastore stack (disproportionate operational overhead for a single-repo library).
+* **Exit Gate (`Phase N7`):**
+  1. Running `RegistryCommandFuzzer` with `WT_FUZZ_SEEDS=20000 WT_FUZZ_STEPS=64 WT_FUZZ_MAX_FAILURES=10` (with `FUZZ-001` still open, or under a synthetic injected fault) completes all `20,000` seeds, collapses repeat hits of the same normalized key into **one** `FailingSeedRecord` with `duplicate_hits > 1`, and surfaces any distinct second failure in the same run.
+  2. Replaying `FUZZ-001` through `run_nightly_fuzz.py --ledger tests/fuzz/bug_ledger.json` computes the normalized fingerprint automatically and tags the failure as `KNOWN (FUZZ-001)` in `fuzz_summary.md` instead of `NEW`.
+  3. Temporarily marking `FUZZ-001` as `fixed` in a unit test causes `run_nightly_fuzz.py` to flag `REGRESSION (FUZZ-001)`.
+  4. Running `WT_FUZZ_SINGLE_SEED=4979340062091529452 WT_FUZZ_STEPS=48 WT_FUZZ_SWARM_FRACTION=0.70 WT_FUZZ_SHRINK=1` shrinks the 37-step trace to the minimal 2-step sequence (`RunTransformsV2Pipeline` → `MoveByEntityIds`).
 
 ---
 
-## 4. Phase N3 — Unified Runner (`tools/ci/run_nightly_fuzz.py`) & Coverage-Guided `FuzzTest` Corpus Mode
+## 3. Phase N8 (Future / Targeted) — Fixture Reuse for Low-`exec/s` GUI & ADS Harnesses
 
-### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
-* **Owning Module:** **`tools/ci/run_nightly_fuzz.py` (`Tooling / CI`):** Single CLI entry point usable identically on a developer's spare Linux workstation and in GitHub Actions:
-  * Resolves `--profile {smoke,burn,nightly}` (or explicit `--seeds`, `--steps`, `--fuzz-for-sec`, `--corpus-dir`).
-  * Runs **Stage 1 (`ShadowOracle` Stateful Campaign)** via `ctest` with `WT_FUZZ_*` overrides (`test_entity_state_machine`, including `Phase S4` `TransformsV2` metamorphic lineage fuzzing once landed).
-  * Discovers all `24` `LABELS=fuzz` binaries via `ctest --preset <preset> -L fuzz -N` and runs **Stage 2 (Google `FuzzTest` SanitizerCoverage Campaign)** with `--fuzz_for=<sec>s` and `--corpus_database=<corpus_dir>` (with `QT_QPA_PLATFORM=offscreen` and `ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0`).
-  * Emits a structured `fuzz_campaign_report.json` + Markdown summary (`--summary-md`) containing exact one-command local reproducers for every failed target or seed.
-* **CMake Preset Addition (`CMakePresets.json`):** Adds `linux-clang-fuzz` inheriting `linux-clang-release` with `enableAddressSanitizer=ON`, `ENABLE_FUZZ_TESTING=ON`, and `ENABLE_FUZZ_COVERAGE=ON` (activating the existing `inline-8bit-counters` + `trace-cmp` instrumentation across `src/` in `cmake/enable_sanitizers.cmake`).
-
-### 2. Layering & Build-Graph Delta Table (LLVM)
-
-| File / Target | Tier | Change Summary | `target_link_libraries` Delta | Rebuild Blast Radius |
-| :--- | :---: | :--- | :--- | :--- |
-| `CMakePresets.json` | `Build` | Add `linux-clang-fuzz` configure/build/test presets (`enableAddressSanitizer=ON`, `ENABLE_FUZZ_TESTING=ON`, `ENABLE_FUZZ_COVERAGE=ON`) | `None` | Opt-in preset (`out/build/Clang/Fuzz`); `0` impact on existing presets |
-| `tools/ci/run_nightly_fuzz.py` | `Tooling` | New Python 3 stdlib-only runner orchestrating Stage 1 (`ShadowOracle`) + Stage 2 (`FuzzTest` `--fuzz_for` + `--corpus_database`) + Markdown/JSON reporting | `None` | `None` |
-
-### 3. CLI Contract & Preset Sketch (Google)
-
-```json
-// MODIFY: CMakePresets.json (append opt-in preset using existing cmake/enable_sanitizers.cmake flags)
-{
-  "name": "linux-clang-fuzz",
-  "inherits": ["linux-base", "clang-release-base"],
-  "binaryDir": "${sourceDir}/out/build/Clang/Fuzz",
-  "cacheVariables": {
-    "enableAddressSanitizer": { "type": "BOOL", "value": "ON" },
-    "ENABLE_FUZZ_TESTING":    { "type": "BOOL", "value": "ON" },
-    "ENABLE_FUZZ_COVERAGE":   { "type": "BOOL", "value": "ON" }
-  }
-}
-```
-
-```bash
-# Local workstation burn (20 min, 50k swarm seeds + 30s/target coverage-guided FuzzTest):
-cmake --preset linux-clang-fuzz > config_log.txt 2>&1
-cmake --build --preset linux-clang-fuzz > build_log.txt 2>&1
-python3 tools/ci/run_nightly_fuzz.py \
-    --preset linux-clang-fuzz \
-    --profile burn \
-    --corpus-dir tests/fuzz/corpus \
-    --report-json out/fuzz_report.json \
-    --summary-md out/fuzz_summary.md
-```
-
-### 4. Exit Gate (`Phase N3`)
-1. `python3 tools/ci/run_nightly_fuzz.py --preset linux-clang-fuzz --profile smoke` discovers `test_entity_state_machine` + all `24` `LABELS=fuzz` binaries automatically via `ctest -N` (so newly added `add_fuzz_test(...)` targets enroll in nightly runs with **zero edits** to the script or workflow).
-2. Injecting a synthetic crash or contract failure produces a copy-pasteable one-liner (`WT_FUZZ_SINGLE_SEED=0x... ctest ...` or `./out/build/Clang/Fuzz/bin/fuzz_... --fuzz=...`) in `fuzz_summary.md` and exits non-zero after completing remaining independent targets (`--keep-going` default in nightly mode so one night surfaces *all* distinct bugs rather than stopping at bug #1).
+Once nightly summaries expose per-target `Runs / Wall Time`, the remaining bottleneck on deep targets will be **per-iteration setup cost** rather than budget allocation:
+- **Candidates:** `fuzz_workspace_placement` and `fuzz_real_widget_roundtrip` (`tests/fuzz/integration/workspace/FuzzDockingHarness.{hpp,cpp}`), which currently instantiate a fresh `QMainWindow` + ADS `CDockManager` inside every fuzz iteration (`~5–30 exec/s`).
+- **Direction:** Reuse a persistent process-scoped `FuzzDockingHarness` across iterations with an explicit `resetWorkspace()` teardown method (closing docks, clearing `EditorRegistry` and `SelectionContext`, resetting zone ratios) verified by a deterministic isolation test. Expected `10×–50×` throughput improvement without changing any `src/` production code.
 
 ---
 
-## 5. Phase N4 — GitHub Actions Nightly Workflow, Persistent Corpus Cache, & Crash Artifacts
+## 4. Recommended Next Implementation Order
 
-### 1. Workflow Architecture (`.github/workflows/nightly_fuzz.yml`)
-* **Triggers:**
-  1. `schedule`: `cron: "0 6 * * *"` (`06:00 UTC` / `01:00 EST` daily).
-  2. `workflow_dispatch`: manual trigger with selectable inputs:
-     * `profile`: `burn` (`~25 min`, safe on standard GitHub-hosted `ubuntu-latest`) or `nightly` (`~2.5 hrs`, suited for `ubuntu-latest` within the `6 hr` job limit or a `self-hosted` lab runner).
-     * `base_seed`: `"date"` (default) or explicit seed string for CI verification.
-     * `runner_label`: `"ubuntu-latest"` (default) or `"self-hosted"` when a spare lab Linux machine is registered.
-* **Two Parallel Jobs (Halves Wall-Clock Time & Isolates Artifacts):**
-  * **Job 1 (`shadow-oracle-swarm`):** Builds only `test_entity_state_machine` (`cmake --build --preset linux-clang-fuzz --target test_entity_state_machine` — skips building Qt/ADS UI targets!) and runs Stage 1 (`300,000` swarm seeds $\times$ `80` steps across all cores).
-  * **Job 2 (`fuzztest-coverage-corpus`):** Restores the evolving FuzzTest `--corpus_database` from `actions/cache` (`key: fuzz-corpus-linux-clang-${{ github.run_id }}` with `restore-keys: fuzz-corpus-linux-clang-`), builds all `fuzz_*` targets with `-DENABLE_FUZZ_COVERAGE=ON`, runs Stage 2 (`--fuzz_for=180s` per target with `QT_QPA_PLATFORM=offscreen`), and saves the expanded corpus back to cache even when a target finds a crash (`if: always()`).
-* **Actionable Failure Triage:**
-  * Appends `out/fuzz_summary.md` directly to `$GITHUB_STEP_SUMMARY` (showing resolved `base_seed`, seeds/sec throughput, active swarm subset, and exact 1-line local reproducer).
-  * Uploads `out/fuzz_report.json`, full failure logs, and any FuzzTest crash-reproducer files under `tests/fuzz/corpus/**/crashing/` via `actions/upload-artifact@v4` (`if: failure()`, `retention-days: 30`).
-
-### 2. Workflow Sketch (`.github/workflows/nightly_fuzz.yml`)
-
-```yaml
-# NEW: .github/workflows/nightly_fuzz.yml
-name: Nightly Swarm & Coverage Fuzzing
-
-on:
-  schedule:
-    - cron: "0 6 * * *"
-  workflow_dispatch:
-    inputs:
-      profile:
-        description: "Fuzzing depth profile (burn = ~25m, nightly = ~2.5h)"
-        required: false
-        default: "nightly"
-        type: choice
-        options: ["smoke", "burn", "nightly"]
-      base_seed:
-        description: "ShadowOracle WT_FUZZ_BASE_SEED ('date' or explicit uint64)"
-        required: false
-        default: "date"
-        type: string
-
-jobs:
-  shadow-oracle-swarm:
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/linux-setup
-        with:
-          buildfolder: out/build/Clang/Fuzz
-          compiler: clang
-      - name: Configure Clang + ASan
-        run: cmake --preset linux-clang-fuzz -DENABLE_ORTOOLS=OFF
-      - name: Build ShadowOracle target only
-        run: cmake --build --preset linux-clang-fuzz --target test_entity_state_machine
-      - name: Run ShadowOracle Swarm Campaign
-        run: |
-          python3 tools/ci/run_nightly_fuzz.py \
-            --preset linux-clang-fuzz \
-            --stage shadow-oracle \
-            --profile "${{ inputs.profile || 'nightly' }}" \
-            --base-seed "${{ inputs.base_seed || 'date' }}" \
-            --report-json out/shadow_oracle_report.json \
-            --summary-md out/shadow_oracle_summary.md
-      - name: Publish Step Summary
-        if: always()
-        run: cat out/shadow_oracle_summary.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload Failure Reproducer Bundle
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shadow-oracle-failure-${{ github.run_id }}
-          path: out/shadow_oracle_*
-          retention-days: 30
-
-  fuzztest-coverage-corpus:
-    runs-on: ubuntu-latest
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/linux-setup
-        with:
-          buildfolder: out/build/Clang/Fuzz
-          compiler: clang
-      - name: Restore Persistent FuzzTest Corpus
-        uses: actions/cache/restore@v4
-        with:
-          path: tests/fuzz/corpus
-          key: fuzz-corpus-${{ github.run_id }}
-          restore-keys: fuzz-corpus-
-      - name: Configure Clang + ASan + SanitizerCoverage
-        run: cmake --preset linux-clang-fuzz -DENABLE_ORTOOLS=OFF
-      - name: Build FuzzTest Binaries
-        run: cmake --build --preset linux-clang-fuzz
-      - name: Run Coverage-Guided FuzzTest Campaign
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          python3 tools/ci/run_nightly_fuzz.py \
-            --preset linux-clang-fuzz \
-            --stage fuzztest \
-            --profile "${{ inputs.profile || 'nightly' }}" \
-            --corpus-dir tests/fuzz/corpus \
-            --report-json out/fuzztest_report.json \
-            --summary-md out/fuzztest_summary.md
-      - name: Save Expanded FuzzTest Corpus
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: tests/fuzz/corpus
-          key: fuzz-corpus-${{ github.run_id }}
-      - name: Publish Step Summary
-        if: always()
-        run: cat out/fuzztest_summary.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload Crashing Inputs & Logs
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fuzztest-crashes-${{ github.run_id }}
-          path: |
-            out/fuzztest_*
-            tests/fuzz/corpus/**/crashing/**
-          retention-days: 30
-```
-
-### 3. Recommended Rollout Order
-1. **`Phase N1 + N2` (~150 LOC in `tests/`):** Immediate local payoff—lets you run a 15-minute `50,000`-seed swarm burn on any workstation right away (`WT_FUZZ_SEEDS=50000 WT_FUZZ_STEPS=64 WT_FUZZ_BASE_SEED=date ctest -R "^ShadowOracle"`).
-2. **`Phase N3` (`CMakePresets.json` + `tools/ci/run_nightly_fuzz.py`):** Unifies `ShadowOracle` and all `24` SanitizerCoverage `FuzzTest` targets behind one command (`--profile burn` / `--profile nightly`) with persistent corpus growth.
-3. **`Phase N4` (`.github/workflows/nightly_fuzz.yml`):** Automates daily `06:00 UTC` execution (and optional `self-hosted` spare-workstation execution) with zero impact on PR merge latency.
+1. **`Phase N7` (Bug Ledger Deduplication & Trace Shrinking):** Pairs directly with Phases N5–N6 so nightly runs distinguish `NEW` vs `KNOWN` vs `REGRESSION` findings against `tests/fuzz/bug_ledger.json` and shrink long `ShadowOracle` traces automatically.
+2. **`Phase N8` (Stateful Fixture Reuse):** Apply selectively to the slowest GUI/ADS targets (`fuzz_workspace_placement`, `fuzz_real_widget_roundtrip`).

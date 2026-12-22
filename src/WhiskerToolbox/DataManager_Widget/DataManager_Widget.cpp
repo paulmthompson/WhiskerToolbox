@@ -25,9 +25,17 @@
 #include "OutputDirectoryWidget/OutputDirectoryWidget.hpp"
 #include "TimeFrame_Table_Widget/TimeFrame_Table_Widget.hpp"
 
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/SequenceExecution.hpp"
+#include "Commands/Identity/CreateData.hpp"
+#include "Commands/Identity/DeleteData.hpp"
+#include "Commands/UpsampleTimeFrame.hpp"
+#include "Commands/register_core_commands.hpp"
 #include "DataManager/utils/ContainerTypeIndex.hpp"
 #include "DataManager/utils/DataTypeIndexBridge.hpp"
-#include "DataManager/utils/DerivedTimeFrame.hpp"
+
+#include <rfl/json.hpp>
 
 #include <QAction>
 #include <QFileDialog>
@@ -235,52 +243,62 @@ void DataManager_Widget::_createNewData(std::string const & key, std::string con
         return;
     }
 
-    auto time_key = TimeKey("time");
-    if (!timeframe_key.empty()) {
-        time_key = TimeKey(timeframe_key);
-    }
+    std::string const resolved_time_key = timeframe_key.empty() ? "time" : timeframe_key;
 
+    std::optional<commands::CreatableDataType> creatable_type;
+    bool is_spatial = false;
     if (type == "Point") {
-
-        _data_manager->setData<PointData>(key, time_key);
-
-        if (auto media = _data_manager->getData<MediaData>("media")) {
-            if (auto created = _data_manager->getData<PointData>(key)) {
-                created->setImageSize(media->getImageSize());
-            }
-        }
-
+        creatable_type = commands::CreatableDataType::Points;
+        is_spatial = true;
     } else if (type == "Mask") {
-
-        _data_manager->setData<MaskData>(key, time_key);
-
-        if (auto media = _data_manager->getData<MediaData>("media")) {
-            if (auto created = _data_manager->getData<MaskData>(key)) {
-                created->setImageSize(media->getImageSize());
-            }
-        }
-
+        creatable_type = commands::CreatableDataType::Mask;
+        is_spatial = true;
     } else if (type == "Line") {
-
-        _data_manager->setData<LineData>(key, time_key);
-
-        if (auto media = _data_manager->getData<MediaData>("media")) {
-            if (auto created = _data_manager->getData<LineData>(key)) {
-                created->setImageSize(media->getImageSize());
-            }
-        }
-
+        creatable_type = commands::CreatableDataType::Line;
+        is_spatial = true;
     } else if (type == "Analog Time Series") {
-        _data_manager->setData<AnalogTimeSeries>(key, time_key);
+        creatable_type = commands::CreatableDataType::Analog;
     } else if (type == "Interval") {
-        _data_manager->setData<DigitalIntervalSeries>(key, time_key);
+        creatable_type = commands::CreatableDataType::DigitalInterval;
     } else if (type == "Event") {
-        _data_manager->setData<DigitalEventSeries>(key, time_key);
+        creatable_type = commands::CreatableDataType::DigitalEvent;
     } else if (type == "Tensor") {
-        _data_manager->setData<TensorData>(key, time_key);
+        creatable_type = commands::CreatableDataType::Tensor;
     } else {
         std::cout << "Unsupported data type" << std::endl;
         return;
+    }
+
+    commands::CreateDataParams params;
+    params.data_key = key;
+    params.data_type = *creatable_type;
+    params.time_key = resolved_time_key;
+    params.overwrite = false;
+
+    if (is_spatial) {
+        if (auto media = _data_manager->getData<MediaData>("media")) {
+            ImageSize const media_size = media->getImageSize();
+            if (media_size.width > 0 && media_size.height > 0) {
+                params.image_size = media_size;
+            }
+        }
+    }
+
+    commands::register_core_commands();
+
+    auto const params_json = rfl::json::write(params);
+    commands::CommandResult result;
+    if (_command_dispatcher != nullptr) {
+        result = _command_dispatcher->dispatchSingle("CreateData", params_json);
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = _data_manager;
+        result = commands::executeSingleCommand("CreateData", params_json, ctx);
+    }
+
+    if (!result.success) {
+        std::cerr << "DataManager_Widget::_createNewData failed: "
+                  << result.error_message << std::endl;
     }
 }
 
@@ -289,21 +307,30 @@ void DataManager_Widget::_createNewTimeFrame(
         std::string const & source_key,
         int upsampling_factor) {
 
-    auto source_tf = _data_manager->getTime(TimeKey(source_key));
-    if (!source_tf) {
+    commands::register_core_commands();
+
+    commands::UpsampleTimeFrameParams params;
+    params.source_time_key = source_key;
+    params.output_time_key = name;
+    params.upsampling_factor = upsampling_factor;
+    params.overwrite = false;
+
+    auto const params_json = rfl::json::write(params);
+    commands::CommandResult result;
+    if (_command_dispatcher != nullptr) {
+        result = _command_dispatcher->dispatchSingle("UpsampleTimeFrame", params_json);
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = _data_manager;
+        result = commands::executeSingleCommand("UpsampleTimeFrame", params_json, ctx);
+    }
+
+    if (!result.success) {
+        std::cerr << "DataManager_Widget::_createNewTimeFrame failed: "
+                  << result.error_message << std::endl;
         return;
     }
 
-    DerivedTimeFrameFromUpsamplingOptions opts;
-    opts.source_timeframe = source_tf;
-    opts.upsampling_factor = upsampling_factor;
-
-    auto result = createUpsampledTimeFrame(opts);
-    if (!result) {
-        return;
-    }
-
-    _data_manager->setTime(TimeKey(name), result);
     ui->timeframe_table_widget->populateTable();
     ui->new_data_widget->populateTimeframes();
     ui->new_timeframe_widget->populateTimeframes();
@@ -319,9 +346,22 @@ void DataManager_Widget::_deleteData(QString const & feature) {
         clearFeatureSelection();
     }
 
-    // Delete the data from the DataManager
-    std::string const key = feature.toStdString();
-    if (_data_manager->deleteData(key)) {
+    commands::register_core_commands();
+
+    commands::DeleteDataParams params;
+    params.data_key = feature.toStdString();
+    auto const params_json = rfl::json::write(params);
+
+    commands::CommandResult result;
+    if (_command_dispatcher != nullptr) {
+        result = _command_dispatcher->dispatchSingle("DeleteData", params_json);
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = _data_manager;
+        result = commands::executeSingleCommand("DeleteData", params_json, ctx);
+    }
+
+    if (result.success) {
         // Refresh the feature table to reflect the deletion
         ui->feature_table_widget->populateTable();
 
@@ -329,6 +369,9 @@ void DataManager_Widget::_deleteData(QString const & feature) {
         if (!_highlighted_available_feature.isEmpty()) {
             _highlighted_available_feature.clear();
         }
+    } else {
+        std::cerr << "DataManager_Widget::_deleteData failed: "
+                  << result.error_message << std::endl;
     }
 }
 

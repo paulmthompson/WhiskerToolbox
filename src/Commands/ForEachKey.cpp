@@ -23,6 +23,11 @@ std::string ForEachKey::commandName() const { return "ForEachKey"; }
 
 std::string ForEachKey::toJson() const { return rfl::json::write(_params); }
 
+bool ForEachKey::isMutating() const {
+    return std::ranges::any_of(_executed_commands,
+                               [](auto const & cmd) { return cmd->isMutating(); });
+}
+
 bool ForEachKey::isUndoable() const {
     return !_executed_commands.empty() &&
            std::ranges::all_of(_executed_commands,

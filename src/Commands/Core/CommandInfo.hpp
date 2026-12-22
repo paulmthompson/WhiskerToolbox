@@ -50,6 +50,11 @@ struct CommandInfo {
      * when registering via CommandRegistry::registerCommand().
      */
     ParameterSchema parameter_schema;
+
+    /**
+     * @brief True if the command mutates DataManager or session state (mirrors ICommand::isMutating()).
+     */
+    bool is_mutating = true;
 };
 
 }// namespace commands

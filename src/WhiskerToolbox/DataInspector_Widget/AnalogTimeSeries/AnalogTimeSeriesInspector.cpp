@@ -15,7 +15,7 @@ AnalogTimeSeriesInspector::AnalogTimeSeriesInspector(
     ui->setupUi(this);
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::Analog, dataManager(), commandRecorder(), ui->export_section);
+            DM_DataType::Analog, dataManager(), commandDispatcher(), ui->export_section);
     auto * export_layout = new QVBoxLayout();
     export_layout->setContentsMargins(0, 0, 0, 0);
     export_layout->addWidget(_saver_widget);
@@ -40,10 +40,10 @@ void AnalogTimeSeriesInspector::setActiveKey(std::string const & key) {
     }
 }
 
-void AnalogTimeSeriesInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
-    BaseInspector::setCommandRecorder(recorder);
+void AnalogTimeSeriesInspector::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    BaseInspector::setCommandDispatcher(dispatcher);
     if (_saver_widget) {
-        _saver_widget->setCommandRecorder(recorder);
+        _saver_widget->setCommandDispatcher(dispatcher);
     }
 }
 

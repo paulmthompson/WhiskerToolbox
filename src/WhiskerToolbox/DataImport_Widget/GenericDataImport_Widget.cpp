@@ -7,6 +7,7 @@
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AutoParamWidget/AutoParamWidget.hpp"
 #include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
 #include "Commands/DataObjects/ChangeImageSize.hpp"
 #include "Commands/IO/LoadData.hpp"
@@ -148,13 +149,13 @@ QString summarizeBatchResults(std::vector<LoadResult> const & results) {
 GenericDataImport_Widget::GenericDataImport_Widget(DM_DataType dm_data_type,
                                                    QString data_type_name,
                                                    std::shared_ptr<DataManager> data_manager,
-                                                   commands::CommandRecorder * recorder,
+                                                   commands::CommandDispatcher * dispatcher,
                                                    QWidget * parent)
     : QWidget(parent),
       _dm_data_type(dm_data_type),
       _data_type_name(std::move(data_type_name)),
       _data_manager(std::move(data_manager)),
-      _command_recorder(recorder) {
+      _command_dispatcher(dispatcher) {
     _buildUi();
     refreshTimeKeys();
     refreshFormats();
@@ -748,12 +749,17 @@ bool GenericDataImport_Widget::executeImport(bool show_error_dialog) {
 
     commands::register_core_commands();
 
-    commands::CommandContext ctx;
-    ctx.data_manager = _data_manager;
-    ctx.recorder = _command_recorder;
+    auto dispatchSingleCmd = [this](std::string const & name,
+                                    std::string const & params_json) -> commands::CommandResult {
+        if (_command_dispatcher != nullptr) {
+            return _command_dispatcher->dispatchSingle(name, params_json);
+        }
+        commands::CommandContext ctx;
+        ctx.data_manager = _data_manager;
+        return commands::executeSingleCommand(name, params_json, ctx);
+    };
 
-    auto const load_result = commands::executeSingleCommand(
-            "LoadData", rfl::json::write(load_params), ctx);
+    auto const load_result = dispatchSingleCmd("LoadData", rfl::json::write(load_params));
 
     if (!load_result.success) {
         return reportError(
@@ -780,8 +786,8 @@ bool GenericDataImport_Widget::executeImport(bool show_error_dialog) {
                     scale_params.original_height = orig.height;
                 }
 
-                auto const scale_result = commands::executeSingleCommand(
-                        "ChangeImageSize", rfl::json::write(scale_params), ctx);
+                auto const scale_result =
+                        dispatchSingleCmd("ChangeImageSize", rfl::json::write(scale_params));
                 if (!scale_result.success) {
                     return reportError(
                             tr("Loaded '%1', but image scaling failed: %2")

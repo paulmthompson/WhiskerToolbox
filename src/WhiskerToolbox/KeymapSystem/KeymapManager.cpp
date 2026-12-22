@@ -97,15 +97,16 @@ bool KeymapManager::eventFilter(QObject * obj, QEvent * event) {
 
     if (desc->command_sequence.has_value()) {
         auto const dm = _data_manager;
-        if (!dm) {
-            spdlog::warn("[KeymapManager] Command action '{}' skipped: DataManager not set on KeymapManager",
+        if (!dm && _command_dispatcher == nullptr) {
+            spdlog::warn("[KeymapManager] Command action '{}' skipped: DataManager and CommandDispatcher not set on KeymapManager",
                          action_id->toStdString());
             return false;
         }
         auto const seq_result = executeCommandSequenceFromRegistry(
                 dm,
                 _editor_registry,
-                desc->command_sequence.value());
+                desc->command_sequence.value(),
+                _command_dispatcher);
         if (!seq_result.result.success) {
             spdlog::warn("[KeymapManager] Command action '{}' failed: {}",
                          action_id->toStdString(),
@@ -176,6 +177,10 @@ void KeymapManager::setEditorRegistry(EditorRegistry * registry) {
 
 void KeymapManager::setDataManager(std::shared_ptr<DataManager> dm) {
     _data_manager = std::move(dm);
+}
+
+void KeymapManager::setCommandDispatcher(commands::CommandDispatcher * dispatcher) {
+    _command_dispatcher = dispatcher;
 }
 
 // --- Text-input bypass ---

@@ -45,6 +45,10 @@
 class EditorRegistry;
 class DataManager;
 
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
+
 namespace KeymapSystem {
 class KeymapManager;
 }
@@ -63,10 +67,12 @@ namespace WhiskerWidgetModule {
  * @param registry The EditorRegistry to register with
  * @param data_manager Shared DataManager for data access
  * @param keymap_manager Optional KeymapManager for keyboard shortcut registration
+ * @param command_dispatcher Optional non-owning CommandDispatcher for line-clearing commands
  */
 void registerTypes(EditorRegistry * registry,
                    std::shared_ptr<DataManager> data_manager,
-                   KeymapSystem::KeymapManager * keymap_manager = nullptr);
+                   KeymapSystem::KeymapManager * keymap_manager = nullptr,
+                   commands::CommandDispatcher * command_dispatcher = nullptr);
 
 }// namespace WhiskerWidgetModule
 

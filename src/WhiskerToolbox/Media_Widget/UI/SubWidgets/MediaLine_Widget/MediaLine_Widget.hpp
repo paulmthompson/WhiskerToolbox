@@ -31,6 +31,10 @@ class LineStyleState;
 class Media_Window;
 class MediaWidgetState;
 
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
+
 class MediaLine_Widget : public QWidget {
     Q_OBJECT
 public:
@@ -41,6 +45,14 @@ public:
 
     void setActiveKey(std::string const & key);
 
+    /**
+     * @brief Attach the session CommandDispatcher used for line move/copy operations.
+     * @param dispatcher Non-owning pointer to CommandDispatcher (may be nullptr).
+     */
+    void setCommandDispatcher(commands::CommandDispatcher * dispatcher) noexcept {
+        _command_dispatcher = dispatcher;
+    }
+
     // Method to handle time changes
     void LoadFrame(int frame_id);
 
@@ -49,6 +61,7 @@ private:
     std::shared_ptr<DataManager> _data_manager;
     Media_Window * _scene;
     MediaWidgetState * _state{nullptr};
+    commands::CommandDispatcher * _command_dispatcher{nullptr};
     std::string _active_key;
 
     // Line style controls (replaces bespoke color/alpha/thickness controls)
@@ -122,8 +135,6 @@ private:
 
     // Context menu and operations
     void _showLineContextMenu(QPoint const & position);
-    void _moveLineToTarget(std::string const & target_key);
-    void _copyLineToTarget(std::string const & target_key);
     std::vector<std::string> _getAvailableLineDataKeys();
 
     // Draw across all frames methods
@@ -157,6 +168,8 @@ private slots:
     void _setEdgeSearchRadius(int radius);
     void _setEraserRadius(int radius);
     void _toggleShowHoverCircle(bool checked);
+    void _moveLineToTarget(std::string const & target_key);
+    void _copyLineToTarget(std::string const & target_key);
 
     // Helper method to get selected EntityId from group-based selection system
     std::optional<EntityId> _getSelectedEntityIdFromGroupSystem() const;

@@ -9,13 +9,17 @@
 #include "Core/CommandRegistry.hpp"
 #include "DataObjects/ChangeImageSize.hpp"
 #include "DataObjects/DigitalTimeSeries/AddInterval.hpp"
+#include "DataObjects/DigitalTimeSeries/ClearIntervalRange.hpp"
 #include "DataObjects/DigitalTimeSeries/FlipEventAtTime.hpp"
+#include "DataObjects/DigitalTimeSeries/SetDigitalEventAtTime.hpp"
 #include "DataObjects/DigitalTimeSeries/SetEventAtTime.hpp"
 #include "DataObjects/Lines/ClearLineDataAtTime.hpp"
+#include "DataObjects/SetImageSize.hpp"
 #include "IO/LoadData.hpp"
 #include "IO/SaveData.hpp"
 #include "Identity/CloneData.hpp"
 #include "Identity/CopyByEntityIds.hpp"
+#include "Identity/CreateData.hpp"
 #include "Identity/DeleteByEntityIds.hpp"
 #include "Identity/DeleteData.hpp"
 #include "Identity/MoveByEntityIds.hpp"
@@ -80,7 +84,8 @@ void register_core_commands() {
              .category = "navigation",
              .supports_undo = false,
              .supported_data_types = {},
-             .parameter_schema = {}},
+             .parameter_schema = {},
+             .is_mutating = false},
             annotateAdvanceFrameSchema);
 
     registerTypedCommand<SetEventAtTime, SetEventAtTimeParams>(
@@ -135,7 +140,8 @@ void register_core_commands() {
              .category = "persistence",
              .supports_undo = false,
              .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData"},
-             .parameter_schema = {}},
+             .parameter_schema = {},
+             .is_mutating = false},
             annotateSaveDataSchema);
 
     registerTypedCommand<LoadData, LoadDataParams>(
@@ -258,6 +264,50 @@ void register_core_commands() {
              .supported_data_types = {"PointData", "LineData", "MaskData", "DigitalEventSeries", "DigitalIntervalSeries"},
              .parameter_schema = {}},
             annotateCopyByEntityIdsSchema);
+
+    registerTypedCommand<SetImageSize, SetImageSizeParams>(
+            reg,
+            "SetImageSize",
+            {.name = "SetImageSize",
+             .description = "Set the metadata ImageSize of a spatial data object without rescaling coordinates",
+             .category = "data_mutation",
+             .supports_undo = true,
+             .supported_data_types = {"PointData", "LineData", "MaskData"},
+             .parameter_schema = {}},
+            annotateSetImageSizeSchema);
+
+    registerTypedCommand<CreateData, CreateDataParams>(
+            reg,
+            "CreateData",
+            {.name = "CreateData",
+             .description = "Create a new empty hosted container in DataManager bound to a TimeFrame clock",
+             .category = "identity",
+             .supports_undo = true,
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData"},
+             .parameter_schema = {}},
+            annotateCreateDataSchema);
+
+    registerTypedCommand<SetDigitalEventAtTime, SetDigitalEventAtTimeParams>(
+            reg,
+            "SetDigitalEventAtTime",
+            {.name = "SetDigitalEventAtTime",
+             .description = "Insert or remove a single DigitalEventSeries event at a storage TimeFrameIndex",
+             .category = "data_mutation",
+             .supports_undo = true,
+             .supported_data_types = {"DigitalEventSeries"},
+             .parameter_schema = {}},
+            annotateSetDigitalEventAtTimeSchema);
+
+    registerTypedCommand<ClearIntervalRange, ClearIntervalRangeParams>(
+            reg,
+            "ClearIntervalRange",
+            {.name = "ClearIntervalRange",
+             .description = "Clear interval coverage across an inclusive frame range in a disjoint DigitalIntervalSeries",
+             .category = "data_mutation",
+             .supports_undo = true,
+             .supported_data_types = {"DigitalIntervalSeries"},
+             .parameter_schema = {}},
+            annotateClearIntervalRangeSchema);
 }
 
 }// namespace commands
