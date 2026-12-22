@@ -15,6 +15,7 @@
 #include "DataInspector_Widget/PointData/PointInspector.hpp"
 #include "DataInspector_Widget/TensorData/TensorInspector.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
 #include "IO/core/LoaderRegistration.hpp"
@@ -226,4 +227,63 @@ TEST_CASE("All 7 inspectors parent GenericDataSaver_Widget inside Section conten
 
     TensorInspector tensors(dm);
     verifyInspector(tensors, "TensorInspector");
+}
+
+TEST_CASE("GenericDataSaver_Widget backs up existing CSV on overwrite even without FileOrigin",
+          "[DataExport_Widget][GenericDataSaver_Widget][backup]") {
+    ensureQtApp();
+    registerAllLoaders();
+    TempDirGuard const temp("interval_backup");
+
+    auto readFileText = [](std::filesystem::path const & p) {
+        std::ifstream in(p);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+
+    auto dm = std::make_shared<DataManager>();
+    dm->setOutputPath(temp.dir.string());
+
+    // Newly created interval series (no FileOriginRecord)
+    auto intervals = std::make_shared<DigitalIntervalSeries>();
+    intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+    dm->setData<DigitalIntervalSeries>("my_intervals", intervals, TimeKey("time"));
+
+    GenericDataSaver_Widget saver(DM_DataType::DigitalInterval, dm);
+    REQUIRE(saver.selectFormat(QStringLiteral("csv")));
+    saver.setActiveKey("my_intervals");
+    saver.setPath(QStringLiteral("intervals.csv"));
+
+    // Backup before overwrite defaults to enabled for single-file formats
+    CHECK(saver.backupExisting());
+
+    auto const csv_path = temp.dir / "intervals.csv";
+    auto const bak_path = temp.dir / "intervals.csv.bak";
+
+    // First save to a new file: creates CSV, no .bak needed since target did not exist
+    REQUIRE(saver.executeSave());
+    REQUIRE(std::filesystem::exists(csv_path));
+    CHECK_FALSE(std::filesystem::exists(bak_path));
+    std::string const first_contents = readFileText(csv_path);
+    REQUIRE_FALSE(first_contents.empty());
+
+    // Edit and save again to the same existing file: creates .bak with first-save contents
+    intervals->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
+    REQUIRE(saver.executeSave());
+    REQUIRE(std::filesystem::exists(bak_path));
+    CHECK(readFileText(bak_path) == first_contents);
+    std::string const second_contents = readFileText(csv_path);
+    CHECK(second_contents != first_contents);
+
+    // Edit and save a third time: refreshes .bak with second-save contents
+    intervals->addEvent(TimeFrameIndex(50), TimeFrameIndex(60));
+    REQUIRE(saver.executeSave());
+    CHECK(readFileText(bak_path) == second_contents);
+    std::string const third_contents = readFileText(csv_path);
+    CHECK(third_contents != second_contents);
+
+    // Explicit opt-out is respected: .bak stays unchanged
+    saver.setBackupExisting(false);
+    intervals->addEvent(TimeFrameIndex(70), TimeFrameIndex(80));
+    REQUIRE(saver.executeSave());
+    CHECK(readFileText(bak_path) == second_contents);
 }

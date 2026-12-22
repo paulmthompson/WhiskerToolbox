@@ -133,9 +133,9 @@ void GenericDataSaver_Widget::_buildUi() {
 
     _backup_checkbox = new QCheckBox(tr("Backup before overwrite"), this);
     _backup_checkbox->setObjectName(QStringLiteral("backup_existing_checkbox"));
-    _backup_checkbox->setChecked(false);
+    _backup_checkbox->setChecked(true);
     _backup_checkbox->setToolTip(
-            tr("Create a .bak copy before overwriting (automatically enabled when saving back to source file)"));
+            tr("Create a .bak copy before overwriting an existing file"));
     flags_layout->addWidget(_backup_checkbox);
     flags_layout->addStretch(1);
 
@@ -261,7 +261,7 @@ void GenericDataSaver_Widget::refreshDefaultPath() {
 
     if (!_data_manager || _active_key.empty()) {
         _path_edit->setText(QString::fromStdString(fallback));
-        _backup_checkbox->setChecked(false);
+        _backup_checkbox->setChecked(!info.is_directory);
         return;
     }
 
@@ -286,10 +286,10 @@ void GenericDataSaver_Widget::refreshDefaultPath() {
         } else {
             _path_edit->setText(QString::fromStdString(res.m_filename));
         }
-        _backup_checkbox->setChecked(res.m_using_file_origin);
+        _backup_checkbox->setChecked(true);
         _path_edit->setToolTip(
                 res.m_using_file_origin
-                        ? tr("Resolved from original source file (backup enabled by default)")
+                        ? tr("Resolved from original source file")
                         : tr("Destination file path (relative paths resolve against Data Manager output directory)"));
     }
 }
