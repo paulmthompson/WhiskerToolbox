@@ -66,6 +66,7 @@ add_executable(test_entity_state_machine
     oracle_v2/IdentitySnapshot.test.cpp
     oracle_v2/IdentityContractVerifier.cpp
     oracle_v2/IdentityContractVerifier.test.cpp
+    oracle_v2/ContainerDigest.cpp
     oracle_v2/CowViewIsolationVerifier.cpp
     oracle_v2/CowViewIsolationVerifier.test.cpp
     oracle_v2/MethodTableFuzzer.cpp

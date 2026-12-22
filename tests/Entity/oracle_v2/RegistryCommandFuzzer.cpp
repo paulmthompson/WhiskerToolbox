@@ -95,30 +95,18 @@ namespace {
 }
 
 void seedFuzzWorkspace(DataManager & dm, std::mt19937_64 & rng) {
+    using Neuralyzer::TestStochastic::collectOwnedDiscreteElements;
     using Neuralyzer::TestStochastic::HostedDataSlot;
-    using Neuralyzer::TestStochastic::seedTwoClockWorkspace;
-    using Neuralyzer::TestStochastic::seedWorkspaceFamily;
+    using Neuralyzer::TestStochastic::seedAllWorkspaceFamilies;
 
-    auto const clocks = seedTwoClockWorkspace(dm);
+    std::uint64_t next_payload_serial = 1ULL;
+    std::vector<HostedDataSlot> slots;
+    (void) seedAllWorkspaceFamilies(dm, rng, next_payload_serial, slots);
+
     (void) Neuralyzer::Entity::ensureTimeEntityIds(
             dm, TimeKey("time"), TimeFrameIndex{0}, TimeFrameIndex{2});
     (void) Neuralyzer::Entity::ensureTimeEntityIds(
             dm, TimeKey("fast_clk"), TimeFrameIndex{0}, TimeFrameIndex{3});
-
-    std::uint64_t next_payload_serial = 1ULL;
-    std::vector<HostedDataSlot> slots;
-    constexpr std::array<DM_DataType, 7> kFamilies = {
-            DM_DataType::Points,
-            DM_DataType::Line,
-            DM_DataType::Mask,
-            DM_DataType::DigitalEvent,
-            DM_DataType::DigitalInterval,
-            DM_DataType::Analog,
-            DM_DataType::Tensor};
-    for (DM_DataType const family: kFamilies) {
-        seedWorkspaceFamily(
-                dm, family, clocks.primary_clock, rng, next_payload_serial, slots);
-    }
 
     for (char const * fast_key: {"pts_b", "line_b", "ev_b", "ana_sparse"}) {
         EntityId const cid = dm.resolveDataKey(fast_key);
@@ -133,49 +121,13 @@ void seedFuzzWorkspace(DataManager & dm, std::mt19937_64 & rng) {
         GroupId const group_a = gm->createGroup("s3_group_a");
         GroupId const group_b = gm->createGroup("s3_group_b");
 
-        auto assign_elements = [&](EntityId cid) {
-            if (auto const pts = dm.getData<PointData>(cid)) {
-                for (auto const elem: pts->elementsView()) {
-                    if ((rng() & 1ULL) != 0ULL) {
-                        gm->addEntityToGroup(
-                                ((rng() & 1ULL) != 0ULL) ? group_a : group_b, elem.id());
-                    }
-                }
-            } else if (auto const lines = dm.getData<LineData>(cid)) {
-                for (auto const elem: lines->elementsView()) {
-                    if ((rng() & 1ULL) != 0ULL) {
-                        gm->addEntityToGroup(
-                                ((rng() & 1ULL) != 0ULL) ? group_a : group_b, elem.id());
-                    }
-                }
-            } else if (auto const masks = dm.getData<MaskData>(cid)) {
-                for (auto const elem: masks->elementsView()) {
-                    if ((rng() & 1ULL) != 0ULL) {
-                        gm->addEntityToGroup(
-                                ((rng() & 1ULL) != 0ULL) ? group_a : group_b, elem.id());
-                    }
-                }
-            } else if (auto const ev = dm.getData<DigitalEventSeries>(cid)) {
-                for (std::size_t i = 0U; i < ev->size(); ++i) {
-                    if ((rng() & 1ULL) != 0ULL) {
-                        gm->addEntityToGroup(
-                                ((rng() & 1ULL) != 0ULL) ? group_a : group_b,
-                                ev->getStoredEntityId(i));
-                    }
-                }
-            } else if (auto const iv = dm.getData<DigitalIntervalSeries>(cid)) {
-                for (std::size_t i = 0U; i < iv->size(); ++i) {
-                    if ((rng() & 1ULL) != 0ULL) {
-                        gm->addEntityToGroup(
-                                ((rng() & 1ULL) != 0ULL) ? group_a : group_b,
-                                iv->getStoredEntityId(i));
-                    }
+        for (EntityId const cid: dm.getAllContainerIds()) {
+            for (EntityId const eid: collectOwnedDiscreteElements(dm, cid)) {
+                if ((rng() & 1ULL) != 0ULL) {
+                    gm->addEntityToGroup(
+                            ((rng() & 1ULL) != 0ULL) ? group_a : group_b, eid);
                 }
             }
-        };
-
-        for (EntityId const cid: dm.getAllContainerIds()) {
-            assign_elements(cid);
         }
     }
 }

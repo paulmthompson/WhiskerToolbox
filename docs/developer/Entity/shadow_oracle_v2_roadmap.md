@@ -43,28 +43,137 @@ Detailed verification receipts and architectural rationale are archived in [enti
 
 ## 3. Active Implementation Plan (`Phases S4–S5`)
 
-### Phase S4: Registry-Driven `TransformsV2` Auto-Fuzzer & Metamorphic Counterfactual Lineage Oracle (`Wave 2 — Unlocks After Entity Steps 5.1–5.2`)
+### Phase S4: `oracle_v2` Deduplication, Lean Metamorphic Lineage Oracle (`Laws M1 & M2`), & Registry-Driven `TransformsV2` Coverage (`Wave 2 — Unlocks After Entity Steps 5.1–5.2`)
+
+> **Prerequisite Tier-2 Cleanup (Complete):** `ElementRegistry::getAllContainerTransformNames()`, chained `BitmaskSurvivor1To1` composition in `composeSequentialMappings()` (deduplicated across `TransformPipeline.cpp` and `DataManagerIntegration.cpp`), and missing `TransformCouplingCatalog` extractors (`PruneOverlappingIntervals`, `ShiftDigitalEventSeries`, `NormalizeDigitalEventSeriesRelative`) have already landed.
+> **Execution Rule:** Execute **stepwise** (`S4.0b -> S4.0c -> S4.0d -> S4.1 -> S4.2`), keeping `test_entity_state_machine` green at each step. Cohesive core modules (`IdentitySnapshot`, `IdentityContractVerifier`, `CommandContractGuard`, `CommandFuzzCatalog`, `method_tables/*`, `KnownBugsRegression`) are intentionally left untouched.
 
 #### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
-* **Owning Module & Tier:** **`test_entity_state_machine` (`Test` — `tests/Entity/oracle_v2/`):** Owns `TransformFuzzCatalog` (mapping non-deterministic or special-domain `TransformsV2` algorithms to test-side constraints while defaulting all deterministic transforms automatically) and `MetamorphicLineageVerifier` (counterfactual input perturbation and replay checking `Law M1` and `Law M2`).
-* **Non-Goals / Forbidden Knowledge:** `TransformsV2` (`Tier 2`) and `Entity` (`Tier 1`) undergo **zero** header edits for Phase S4. `TransformMetadata` and `ContainerTransformMetadata` do **not** learn about `IdentityContract` or `MetamorphicLineageVerifier`.
+* **Owning Module & Tier:** **`test_entity_state_machine` (`Test` — `tests/Entity/oracle_v2/` + `tests/shared/stochastic/`):**
+  * Owns one shared bit-exact element digest & window helper (`ContainerDigest`), one shared workspace query/seeding layer (`StochasticWorkspaceSeeder`), one in-memory pipeline synthesizer (`ScratchPipelineSynthesizer` reusing `TransformPipeline` / `TypeChainResolver` / `PipelineLoader`), `TransformFuzzCatalog` (small sidecar rules reading `ElementRegistry`), and `MetamorphicLineageVerifier` (read-only counterfactual replay checking `Laws M1 & M2` via `uint64_t` bit digests).
+* **Non-Goals / Forbidden Knowledge:** `TransformsV2` (`Tier 2`) and `Entity` (`Tier 1`) undergo **zero** header edits for Phase S4. `TransformMetadata` and `ContainerTransformMetadata` do **not** learn about `IdentityContract` or `MetamorphicLineageVerifier`. No parallel copies of pipeline builders, 8-type snapshot visitors, or workspace seeders may be introduced inside `tests/Entity/oracle_v2/`.
 
 #### 2. Layering & Build-Graph Delta Table (LLVM)
 
 | CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
 | :--- | :---: | :--- | :--- | :--- |
-| `TransformsV2` | `Tier 2` | `None` (queried read-only via existing `ElementRegistry` & `ContainerRegistry`) | `None` | **Zero** production rebuild |
-| `test_entity_state_machine` | `Test` | `oracle_v2/TransformFuzzCatalog.hpp`, `oracle_v2/MetamorphicLineageVerifier.hpp` | `None` (already links `TransformsV2` from `Step S3d`) | Single leaf test binary |
+| `TransformsV2` | `Tier 2` | `None` (queried read-only via `ElementRegistry::getAllTransformNames()`, `getAllContainerTransformNames()`, & `getParameterSchema()`) | `None` | **Zero** production rebuild |
+| `test_entity_state_machine` | `Test` | **`S4.0b`:** **NEW** `oracle_v2/ContainerDigest.hpp` (extracted from `CowViewIsolationVerifier.cpp`)<br>**`S4.0c`:** **MODIFY** `tests/shared/stochastic/StochasticWorkspaceSeeder.hpp` & `oracle_v2/ScratchPipelineSynthesizer.hpp`<br>**`S4.0d`:** `RegistryCommandFuzzer.cpp` internal split (`0` `.hpp` edits)<br>**`S4.1–S4.2`:** **NEW** `oracle_v2/MetamorphicLineageVerifier.hpp`, `oracle_v2/TransformFuzzCatalog.hpp` | `None` (already links `TransformsV2` from `Step S3d`) | Single leaf test binary |
 
 #### 3. Literal C++ Header Sketches Grouped by Exact File Path (Google)
 
 ```cpp
-// NEW: tests/Entity/oracle_v2/TransformFuzzCatalog.hpp
-// Test-owned sidecar rules for TransformsV2 auto-discovery; 0 edits to ElementRegistry.hpp.
+// NEW (Step S4.0b): tests/Entity/oracle_v2/ContainerDigest.hpp
+// Single shared bit-exact hashing, element-count, & ClockTicks window extraction reused by
+// CowViewIsolationVerifier (Law A3), RegistryCommandFuzzer, and MetamorphicLineageVerifier (Laws M1 & M2).
+namespace Neuralyzer::Entity::OracleV2 {
+
+class BitDigest64 {
+public:
+    void mixU64(std::uint64_t v) noexcept;
+    void mixI64(std::int64_t v) noexcept;
+    void mixF32Bits(float v) noexcept; // std::bit_cast<std::uint32_t>(v)
+    void mixBool(bool v) noexcept;
+    void mixString(std::string_view sv) noexcept;
+    [[nodiscard]] std::uint64_t value() const noexcept;
+};
+
+[[nodiscard]] std::size_t containerElementCount(DataTypeVariant const & container);
+
+/// 8-byte per-element bit-exact digest (`std::bit_cast<uint32_t>(float)` + timestamps),
+/// avoiding heavyweight geometry snapshot copies under AddressSanitizer.
+[[nodiscard]] std::vector<std::uint64_t> hashElementsBitExact(DataTypeVariant const & container);
+
+/// Whole-container bit-exact digest (used by FrozenCowViewPool).
+[[nodiscard]] std::uint64_t hashContainerBitExact(DataTypeVariant const & container);
+
+/// Per-element physical ClockTicks intervals `[start, end]` in container iteration order.
+[[nodiscard]] std::vector<Lineage::ClockTicksWindow> extractElementClockTicksWindows(
+        DataTypeVariant const & container,
+        TimeFrame const * clock);
+} // namespace Neuralyzer::Entity::OracleV2
+
+// MODIFY (Step S4.0c): tests/shared/stochastic/StochasticWorkspaceSeeder.hpp
+// Consolidates duplicated workspace queries/seeding from SchemaParamSynthesizer,
+// ScratchPipelineSynthesizer, MethodTableFuzzer, and RegistryCommandFuzzer.
+namespace Neuralyzer::TestStochastic {
+
+struct LiveContainerEntry {
+    EntityId container_id{0};
+    std::string key;
+    DM_DataType data_type{DM_DataType::Unknown};
+    EntityId clock_id{0};
+    std::string time_key;
+};
+
+[[nodiscard]] std::vector<LiveContainerEntry> collectLiveContainers(DataManager & dm);
+[[nodiscard]] std::vector<std::string> collectLiveClockKeys(DataManager & dm);
+[[nodiscard]] std::vector<EntityId> collectOwnedDiscreteElements(
+        DataManager & dm, EntityId container_id);
+TwoClockHandles seedAllWorkspaceFamilies(
+        DataManager & dm,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_payload_serial,
+        std::vector<HostedDataSlot> & out_slots);
+} // namespace Neuralyzer::TestStochastic
+
+// MODIFY (Step S4.0c): tests/Entity/oracle_v2/ScratchPipelineSynthesizer.hpp
+// Single pipeline builder returning an in-memory validated TransformPipeline (used by Phase S4)
+// while synthesizeScratchPipeline() remains a thin JSON-file wrapper for RunTransformsV2Pipeline*.
+namespace Neuralyzer::Entity::OracleV2 {
+
+struct SynthesizedTransformPipeline {
+    Transforms::V2::TransformPipeline pipeline;
+    Transforms::V2::Examples::PipelineDescriptor descriptor;
+    DM_DataType output_data_type{DM_DataType::Unknown};
+    std::vector<std::string> step_names{};
+};
+
+[[nodiscard]] std::optional<SynthesizedTransformPipeline> synthesizeTransformPipeline(
+        DM_DataType input_data_type,
+        DataManager & dm,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_symbol_serial,
+        std::size_t max_steps = 3U,
+        bool prefer_mergeable_output = false,
+        TransformFuzzCatalog const * catalog = nullptr);
+} // namespace Neuralyzer::Entity::OracleV2
+
+// NEW (Step S4.1): tests/Entity/oracle_v2/MetamorphicLineageVerifier.hpp
+namespace Neuralyzer::Entity::OracleV2 {
+
+struct MetamorphicVerificationReport {
+    bool ok = true;
+    std::size_t sampled_outputs_checked = 0;
+    std::size_t law_m1_checks = 0;
+    std::size_t law_m2_checks = 0;
+    std::vector<std::string> violations{};
+};
+
+/// Read-only counterfactual verifier over a hosted source -> derived container pair.
+/// Resolves claimed ancestors via EntityRegistry::resolveElementToRoots + resolveInfluenceWindow
+/// (in ClockTicks; treats GlobalMomentCoupling as whole-session coupled), runs unbound replays
+/// P(X') and P(X'') via Transforms::V2::executePipeline, and compares uint64_t bit digests:
+/// - Law M1 (Non-Ancestor Invariance): perturbing X \ Ancestors(y_j) leaves digest(y_j) identical.
+/// - Law M2 (Localized Sensitivity): perturbing r in Ancestors(y_j) never alters digest(y_k)
+///   for any y_k whose claimed ancestor set excludes r.
+[[nodiscard]] MetamorphicVerificationReport verifyPipelineMetamorphicLineage(
+        DataManager const & dm,
+        Transforms::V2::TransformPipeline const & pipeline,
+        EntityId source_container_id,
+        EntityId derived_container_id,
+        std::mt19937_64 & rng,
+        std::size_t max_sampled_outputs = 16);
+} // namespace Neuralyzer::Entity::OracleV2
+
+// NEW (Step S4.2): tests/Entity/oracle_v2/TransformFuzzCatalog.hpp
+// Tiny test-owned sidecar rules for TransformsV2 auto-discovery; 0 edits to ElementRegistry.hpp.
 namespace Neuralyzer::Entity::OracleV2 {
 
 struct TransformFuzzRule {
-    bool skip_metamorphic_replay = false; ///< True only if transform metadata is_deterministic == false
+    bool skip_pipeline_fuzz = false;         ///< True for multi-input or pre_reductions-bound transforms
+    bool skip_metamorphic_replay = false;    ///< Auto-set from !is_deterministic
+    bool is_expensive = false;               ///< Auto-set from metadata::is_expensive (capped under ASan)
     IdentityContract out_of_place_contract = IdentityContract::DerivedTransformMapping;
     IdentityContract mode2_in_place_contract = IdentityContract::InPlaceValueMutation;
     TestStochastic::FuzzFieldBindingMap param_bindings{};
@@ -73,43 +182,40 @@ struct TransformFuzzRule {
 class TransformFuzzCatalog {
 public:
     void setRuleOverride(std::string transform_name, TransformFuzzRule rule);
-    /// Returns registered override if present, or default rule (DerivedTransformMapping / InPlaceValueMutation).
+    /// Returns registered override if present, or auto-derived rule from ElementRegistry metadata.
     [[nodiscard]] TransformFuzzRule resolveRule(std::string_view transform_name) const;
 };
 
 [[nodiscard]] TransformFuzzCatalog const & defaultTransformFuzzCatalog();
 } // namespace Neuralyzer::Entity::OracleV2
-
-// NEW: tests/Entity/oracle_v2/MetamorphicLineageVerifier.hpp
-namespace Neuralyzer::Entity::OracleV2 {
-
-struct MetamorphicVerificationReport {
-    bool ok = true;
-    std::size_t sampled_outputs_checked = 0;
-    std::vector<std::string> violations{};
-};
-
-/// Executes Y = P(X), samples output elements y_j in Y, resolves claimed ancestors via
-/// EntityRegistry OpNode mappings + CouplingStencil::resolveInfluenceWindow (in ClockTicks),
-/// and runs counterfactual replays P(X') and P(X''):
-/// - Law M1 (Non-Ancestor Invariance): perturbing/dropping X \ Ancestors(y_j) leaves y_j bit-identical.
-/// - Law M2 (Localized Sensitivity): perturbing r in Ancestors(y_j) never alters y_k where r not in Ancestors(y_k).
-[[nodiscard]] MetamorphicVerificationReport verifyPipelineMetamorphicLineage(
-        DataManager & dm,
-        Transforms::V2::TransformPipeline const & pipeline,
-        EntityId source_container_id,
-        EntityId derived_container_id,
-        std::mt19937_64 & rng,
-        std::size_t max_sampled_outputs = 16);
-} // namespace Neuralyzer::Entity::OracleV2
 ```
 
-#### 4. Alternatives Considered & Sub-Steps (`Steps S4.1–S4.2`)
+#### 4. Alternatives Considered & Concrete Stepwise Checklist (`Steps S4.0–S4.2`)
 * **Alternatives Considered:**
-  * *Selected:* External `TransformFuzzCatalog` sidecar in `tests/Entity/oracle_v2/` reading existing `TransformMetadata::is_deterministic` and `ElementRegistry::getSchema()`.
-  * *Rejected:* Adding an `IdentityContract` member onto `TransformMetadata` (`src/TransformsV2/core/ElementRegistry.hpp`) and `ContainerTransformMetadata`. Rejected under Mandatory Stop-Rule #1 because out-of-place transforms uniformly satisfy `DerivedTransformMapping` and no production caller reads `IdentityContract`.
-* **Step S4.1 — Auto-Discover & Fuzz All `ElementRegistry` & `ContainerRegistry` Transforms:** Synthesize random 1-to-4 step `TransformPipeline`s via `TypeChainResolver` + `SchemaParamSynthesizer` across all deterministic transforms under both Mode 1 (`DerivedTransformMapping`) and Mode 2 (`InPlaceValueMutation` / `MonotonicTombstone`) write modes.
-* **Step S4.2 — Counterfactual Lineage Checker (`Laws M1 & M2`):** Verify that injecting a deliberate 1-bit shift in `BitmaskSurvivor1To1` or shrinking a `WindowStencil` radius by 1 sample fails `Law M2` / `Law M1` immediately with zero transform-specific oracle math.
+  * *Selected:* Deduplicate `oracle_v2` primitives first in three small independent commits (`S4.0b–S4.0d`), reuse `ScratchPipelineSynthesizer` + `RunTransformsV2Pipeline` / `TransformPipeline` instead of writing a second pipeline builder, and use `8 B` `uint64_t` bit-digests + bounded ASan-safe perturbations in `MetamorphicLineageVerifier`.
+  * *Rejected:* (a) Adding `IdentityContract` onto `TransformMetadata` / `ContainerTransformMetadata` (violates Mandatory Stop-Rule #1); (b) adding a standalone `TransformPipelineFuzzer` that re-implements pipeline building, validation, `OpNode` commitment, and a third 8-type geometry snapshotter (added >2,300 redundant LOC and spiked ASan memory usage under LibTorch/OpenCV).
+
+* **Step S4.0 — Stepwise Deduplication of Existing `tests/Entity/oracle_v2/` (`~550–650 LOC` net reduction across audited files):**
+  - [x] **`Step S4.0a` (Read-Only Duplication Audit — Complete):** Audited all `39` files (`17,593 LOC`) across `oracle_v2` & `tests/shared/stochastic`, identifying the 5 exact duplication hotspots (`CowViewIsolationVerifier` `BitDigest64` + 7 `pin*View` copies, 4-file `collectLiveContainers`/seeding copies, disk-coupled `ScratchPipelineSynthesizer`, and monolithic 507-line `runRegistryCommandFuzzer`).
+  - [x] **`Step S4.0b` (`ContainerDigest` Extraction + `CowViewIsolationVerifier` Slimming — Complete):**
+    * Created `tests/Entity/oracle_v2/ContainerDigest.{hpp,cpp}` exposing `BitDigest64`, `containerElementCount()`, `hashContainerBitExact()`, `hashElementsBitExact()`, and `extractElementClockTicksWindows()`.
+    * Refactored `CowViewIsolationVerifier.cpp` (`-117 LOC` net) to consume `ContainerDigest` and collapse the 7 copy-pasted `pin*View` methods into 1 shared `makePinnedEntry` helper; `CowViewIsolation` + `ContainerDigest` tests (`Tests #75–#78`) and `clang-tidy` (`0` warnings) green.
+  - [x] **`Step S4.0c` (Shared `StochasticWorkspaceSeeder` Queries + In-Memory `ScratchPipelineSynthesizer` — Complete):**
+    * Consolidated `LiveContainerEntry`, `kSeededWorkspaceFamilies`, `collectLiveContainers()`, `collectLiveClockKeys()`, `collectOwnedDiscreteElements()`, and `seedAllWorkspaceFamilies()` into `tests/shared/stochastic/StochasticWorkspaceSeeder.{hpp,cpp}`, removing duplicated copies across `SchemaParamSynthesizer.cpp`, `ScratchPipelineSynthesizer.cpp`, `MethodTableFuzzer.cpp`, and `RegistryCommandFuzzer.cpp`.
+    * Factored `ScratchPipelineSynthesizer.{hpp,cpp}` to expose `synthesizeTransformPipeline(...)` returning a validated in-memory `TransformPipeline` (accepting an optional `TransformEligibilityFn` predicate), with `synthesizeScratchPipeline(...)` reduced to a thin `savePipelineToFile` wrapper; `24 / 24` `ShadowOracle` tests (`22.49 s`) and `clang-tidy` (`0` warnings) green.
+  - [ ] **`Step S4.0d` (`RegistryCommandFuzzer.cpp` Targeted Cleanup):**
+    * Replace the 7-type `has_rows` `if/else` (`L835–L855`) with `containerElementCount() > 0U` from `ContainerDigest`.
+    * Split the 507-line `runRegistryCommandFuzzer()` (`L454–L960`) into 3 focused helpers (`buildGeneratorCatalog`, `recordSavedScratchArtifact`, `runFuzzSeed`).
+    * **Gate:** Full `test_entity_state_machine` green (`23 / 23` commands, `0` leaks).
+
+* **Step S4.1 — Lean Counterfactual Lineage Verifier (`Laws M1 & M2`, ~200–250 LOC) & Deterministic Fault-Injection Gate:**
+  - [ ] Implement `MetamorphicLineageVerifier.{hpp,cpp}` directly atop `ContainerDigest::hashElementsBitExact()` (`8 B` `uint64_t` compares) and `extractElementClockTicksWindows()`, taking read-only `DataManager const &`, executing unbound `executePipeline()` replays, and applying strictly bounded perturbations (no mask bounding-box growth under ASan + OpenCV/LibTorch).
+  - [ ] Gate with fast deterministic unit + fault-injection tests before any randomized loop: (1) 1-bit shift in `BitmaskSurvivor1To1` fails Laws M1/M2; (2) 1-sample shrunk `WindowStencil` radius fails Laws M1/M2; (3) chained 2-step `BitmaskSurvivor1To1` $\circ$ `BitmaskSurvivor1To1` passes clean & catches 1-bit shift; (4) `GlobalMomentCoupling` handled cleanly; (5) `0` new `EntityRegistry` slots allocated.
+
+* **Step S4.2 — Thin Registry-Driven `TransformsV2` Coverage & Bounded Fuzzer (`~200 LOC`):**
+  - [ ] Implement tiny `TransformFuzzCatalog.{hpp,cpp}` (~70 LOC) auto-resolving every element (`getAllTransformNames()`) and container (`getAllContainerTransformNames()`) transform from `ElementRegistry` metadata (replacing `ScratchPipelineSynthesizer`'s hardcoded 3-name denylist).
+  - [ ] Reuse unified `ScratchPipelineSynthesizer` + existing `RunTransformsV2Pipeline` (for Mode 1 / Mode 3 `DerivedTransformMapping`) and scoped Mode 2 (`reviseDataInPlace` strictly on same-type count/layout-compatible transforms + `ManualInMemory` protection).
+  - [ ] Enforce explicit ASan-safe seed/sample caps (skipping expensive OpenCV/LibTorch transforms in randomized loops unless opted in).
 
 ---
 

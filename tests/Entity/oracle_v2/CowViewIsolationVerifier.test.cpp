@@ -36,6 +36,7 @@
 #include "TimeFrame/TimeFrameIndex.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "TimeFrame/interval_data.hpp"
+#include "oracle_v2/ContainerDigest.hpp"
 #include "oracle_v2/IdentityContractVerifier.hpp"
 #include "oracle_v2/IdentitySnapshot.hpp"
 #include "oracle_v2/MethodTableFuzzer.hpp"
@@ -342,4 +343,57 @@ TEST_CASE("ShadowOracle - 1000-seed fuzzer enforces Law A3 CoW view isolation an
     INFO("Elapsed wall-clock time for 52,000 operations + Law A3 CoW pool + multi-clock audits: "
          << report.elapsed_ms << " ms");
     CHECK(report.elapsed_ms < 1500.0);
+}
+
+TEST_CASE("ShadowOracle - ContainerDigest computes element counts, bit-exact digests, and ClockTicks windows",
+          "[entity][oracle_v2][digest]") {
+    using Neuralyzer::Entity::Lineage::ClockTicksWindow;
+    using Neuralyzer::Entity::OracleV2::containerElementCount;
+    using Neuralyzer::Entity::OracleV2::extractElementClockTicksWindows;
+    using Neuralyzer::Entity::OracleV2::hashContainerBitExact;
+    using Neuralyzer::Entity::OracleV2::hashElementsBitExact;
+
+    auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40});
+
+    // AnalogTimeSeries: 1-ULP sensitivity + canonical -0.0f / +0.0f equivalence
+    auto ana_a = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{0.0f, 1.5f, 3.25f},
+            std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{2}, TimeFrameIndex{4}});
+    auto ana_b = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{-0.0f, 1.5f, 3.25f},
+            std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{2}, TimeFrameIndex{4}});
+    auto ana_c = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{0.0f, std::nextafter(1.5f, 2.0f), 3.25f},
+            std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{2}, TimeFrameIndex{4}});
+
+    DataTypeVariant const va{ana_a};
+    DataTypeVariant const vb{ana_b};
+    DataTypeVariant const vc{ana_c};
+
+    REQUIRE(containerElementCount(va) == 3U);
+    auto const da = hashElementsBitExact(va);
+    auto const db = hashElementsBitExact(vb);
+    auto const dc = hashElementsBitExact(vc);
+    REQUIRE(da.size() == 3U);
+    CHECK(da == db);
+    CHECK(hashContainerBitExact(va) == hashContainerBitExact(vb));
+    CHECK(da[0] == dc[0]);
+    CHECK(da[1] != dc[1]);
+    CHECK(da[2] == dc[2]);
+    CHECK(hashContainerBitExact(va) != hashContainerBitExact(vc));
+
+    auto const wins = extractElementClockTicksWindows(va, tf.get());
+    REQUIRE(wins.size() == 3U);
+    CHECK(wins[0] == ClockTicksWindow{.start = ClockTicks{0}, .end = ClockTicks{0}});
+    CHECK(wins[1] == ClockTicksWindow{.start = ClockTicks{20}, .end = ClockTicks{20}});
+    CHECK(wins[2] == ClockTicksWindow{.start = ClockTicks{40}, .end = ClockTicks{40}});
+
+    // DigitalIntervalSeries: [start, end] ClockTicks window extraction
+    auto iv = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{3}}});
+    DataTypeVariant const viv{iv};
+    REQUIRE(containerElementCount(viv) == 1U);
+    auto const iv_wins = extractElementClockTicksWindows(viv, tf.get());
+    REQUIRE(iv_wins.size() == 1U);
+    CHECK(iv_wins[0] == ClockTicksWindow{.start = ClockTicks{10}, .end = ClockTicks{30}});
 }
