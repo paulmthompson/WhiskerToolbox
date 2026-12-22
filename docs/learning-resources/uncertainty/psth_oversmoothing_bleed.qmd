@@ -1,0 +1,225 @@
+---
+title: "PSTH Over-Smoothing Bias & Acausal t = 0 Bleed"
+description: "Why heavy smoothing makes variance error bars shrink while crushing peaks and manufacturing fake pre-stimulus ramps—and how Neuralyzer's bias halos and split-at-zero kernels prevent it"
+format: html
+execute:
+  freeze: auto
+  eval: false
+---
+
+> **Status:** Case-study specification for **Vertical Slice 1**. Once `EvaluatePeriEventRate` lands in `DataManagerPipelineRunner`, flip `eval: true` locally with `uv` + Quarto to freeze the live **Before vs. After** figures directly from Neuralyzer's exported CSVs.
+
+## 1. The Experimental Scenario & Ground Truth
+
+Consider a sensory neuron recorded over $N = 80$ stimulus presentations ($1000\text{ Hz}$ event clock, $1\text{ tick} = 1\text{ ms}$):
+
+* **True pre-stimulus activity ($t < 0\text{ ms}$):** Strictly flat, stationary baseline firing at $8\text{ Hz}$—**zero** anticipatory ramping.
+* **True evoked response ($t \ge +15\text{ ms}$):** A sharp, brief burst peaking at $80\text{ Hz}$ around $t = +20\text{ ms}$ (width $\approx 12\text{ ms}$), returning to $8\text{ Hz}$ by $+50\text{ ms}$.
+* **Common mistake:** Applying a broad symmetric Gaussian kernel ($\sigma = 40\text{ ms}$) to "make the PSTH look clean," then plotting mean $\pm 1.96\,\mathrm{SEM}$ across trials.
+
+### Transparent Ground-Truth Data Generator (`uv` + Python)
+
+```python
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy", "pandas"]
+# ///
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+def generate_psth_scenario(out_dir: Path, seed: int = 7) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+
+    n_trials = 80
+    trial_spacing_ms = 2000
+    onset_ticks = np.arange(1000, 1000 + n_trials * trial_spacing_ms, trial_spacing_ms)
+    total_ms = int(onset_ticks[-1] + 2000)
+
+    # True instantaneous rate lambda(t) in Hz (1 ms resolution)
+    rate_hz = np.full(total_ms, 8.0, dtype=float)
+    for t0 in onset_ticks:
+        # Strictly causal post-stimulus burst starting at t = +15 ms (zero bleed for t < 0)
+        rel = np.arange(15, 65)
+        burst = 72.0 * np.exp(-0.5 * ((rel - 25.0) / 7.0) ** 2)
+        rate_hz[t0 + rel] += burst
+
+    # Inhomogeneous Poisson draw at 1 ms resolution
+    spike_mask = rng.random(total_ms) < (rate_hz / 1000.0)
+    spike_ticks = np.flatnonzero(spike_mask)
+
+    pd.DataFrame({"frame": spike_ticks}).to_csv(out_dir / "spikes.csv", index=False)
+    pd.DataFrame({"frame": onset_ticks}).to_csv(out_dir / "stim_onsets.csv", index=False)
+```
+
+---
+
+## 2. Running Neuralyzer Headlessly (Naive vs. Calibrated)
+
+One reusable `DataManagerPipelineRunner` JSON template (`psth_audit.json`) runs the exact same spike train under both the naive symmetric over-smoothed configuration and the boundary-safe calibrated configuration:
+
+```json
+{
+  "schema_version": 2,
+  "variables": {
+    "input_dir": "./data",
+    "kernel_mode": "split_at_zero_gaussian",
+    "sigma_ms": 12.0,
+    "out_csv": "psth_calibrated.csv"
+  },
+  "data": [
+    {
+      "data_type": "digital_event",
+      "name": "spikes",
+      "format": "csv",
+      "filepath": "${input_dir}/spikes.csv",
+      "has_header": true,
+      "event_column": 0
+    },
+    {
+      "data_type": "digital_event",
+      "name": "stim_onsets",
+      "format": "csv",
+      "filepath": "${input_dir}/stim_onsets.csv",
+      "has_header": true,
+      "event_column": 0
+    }
+  ],
+  "commands": [
+    {
+      "command_name": "EvaluatePeriEventRate",
+      "parameters": {
+        "event_key": "spikes",
+        "alignment_event_key": "stim_onsets",
+        "pre_window_ticks": 200,
+        "post_window_ticks": 200,
+        "bin_width_ticks": 2,
+        "ticks_per_second": 1000.0,
+        "kernel_mode": "${kernel_mode}",
+        "sigma_ms": "${sigma_ms}",
+        "output_csv_path": "${output_dir}/${out_csv}"
+      }
+    }
+  ]
+}
+```
+
+```bash
+# Naive run (heavy symmetric 40 ms Gaussian kernel)
+DataManagerPipelineRunner \
+  --pipeline psth_audit.json \
+  --var kernel_mode=symmetric_gaussian \
+  --var sigma_ms=40.0 \
+  --var out_csv=psth_naive.csv \
+  --output-dir ./out
+
+# Calibrated run (split-at-t=0 boundary kernel near CV-optimal bandwidth + bias halo)
+DataManagerPipelineRunner \
+  --pipeline psth_audit.json \
+  --var kernel_mode=split_at_zero_gaussian \
+  --var sigma_ms=12.0 \
+  --var out_csv=psth_calibrated.csv \
+  --output-dir ./out
+```
+
+---
+
+## 3. Why Standard Error Bars Make Over-Smoothing *Worse*
+
+At every time bin $t$, total estimation error decomposes into **variance** plus **squared deterministic bias**:
+
+$$
+\operatorname{MSE}\!\big(\hat{f}_h(t)\big)
+= \underbrace{\operatorname{Var}\!\big(\hat{f}_h(t)\big)}_{\propto\; 1/h\;\text{(shrinks as you smooth more!)}}
++ \underbrace{\Big(\mathbb{E}[\hat{f}_h(t)] - f(t)\Big)^2}_{\approx\; \left(\tfrac{1}{2} h^2 \mu_2(K) f''(t)\right)^2\;\text{(invisible to fixed-}h\text{ SEM!)}}
+$$
+
+1. **The "shrink-wrapped lie":** Trial SEM and fixed-$h$ bootstrap only measure spread around the *already-blurred* curve $K_h * f$. Cranking $\sigma$ from $10\text{ ms}$ to $40\text{ ms}$ makes the shaded error band look razor-thin while crushing the true $80\text{ Hz}$ peak down below $30\text{ Hz}$ ($0\%$ true-peak coverage).
+2. **Acausal pre-stimulus smear:** Convolving across $t = 0$ with a symmetric $\sigma = 40\text{ ms}$ kernel drags the $+15\text{ ms}$ evoked burst backward into $[-60, 0)\text{ ms}$, manufacturing a "statistically significant pre-stimulus ramp" where zero firing change occurred.
+
+---
+
+## 4. Before vs. After Figure (`uv` + Python Plotting)
+
+Neuralyzer's `EvaluatePeriEventRate` computes and exports:
+
+* **`se_trial`** (inner trial-to-trial variance band),
+* **`smoothing_bias`** via double-smoothing ($\hat{B}_h = K_h * \hat{f}_h - \hat{f}_h$), yielding the **Total RMSE outer halo** $\sqrt{\mathrm{SE}^2 + \hat{B}_h^2}$ that visibly blooms wide wherever smoothing crushes sharp curvature,
+* **Leave-one-trial-out CV bandwidth** `# h_cv_optimal_ms`, and
+* **`# qc_flag: AcausalAlignmentBleed`** whenever a symmetric kernel inflates $[-2\sigma, 0)$ relative to a split-at-$t=0$ boundary-stopped kernel.
+
+```python
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["matplotlib", "numpy", "pandas"]
+# ///
+from pathlib import Path
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+naive = pd.read_csv(Path("out/psth_naive.csv"), comment="#")
+calib = pd.read_csv(Path("out/psth_calibrated.csv"), comment="#")
+
+# True underlying rate curve for reference
+t_ms = naive["axis_coord"].to_numpy()
+true_rate = np.where(
+    (t_ms >= 15.0) & (t_ms < 65.0),
+    8.0 + 72.0 * np.exp(-0.5 * ((t_ms - 25.0) / 7.0) ** 2),
+    8.0,
+)
+
+fig, axes = plt.subplots(1, 2, figsize=(11.0, 4.2), sharex=True, sharey=True)
+
+# Left: Naive (Symmetric 40 ms + Variance-Only SEM)
+axes[0].plot(t_ms, true_rate, ls=":", color="0.3", lw=1.5, label="True rate")
+axes[0].plot(t_ms, naive["value"], color="#c0392b", lw=2, label="Smoothed (σ = 40 ms)")
+axes[0].fill_between(
+    t_ms,
+    naive["value"] - 1.96 * naive["se_trial"],
+    naive["value"] + 1.96 * naive["se_trial"],
+    color="#c0392b",
+    alpha=0.25,
+    label="Naive 95% variance CI",
+)
+axes[0].axvspan(-80, 0, color="#f39c12", alpha=0.10, label="Acausal bleed zone")
+axes[0].axvline(0, ls="--", color="0.4", lw=1)
+axes[0].set_title("Naive PSTH: Crushed Peak & Fake t < 0 Ramp")
+axes[0].set_xlabel("Time from stimulus (ms)")
+axes[0].set_ylabel("Firing rate (Hz)")
+axes[0].legend(fontsize=8, loc="upper left")
+
+# Right: Calibrated (Split at t=0 + Total RMSE Bias Halo)
+axes[1].plot(t_ms, true_rate, ls=":", color="0.3", lw=1.5, label="True rate")
+axes[1].plot(t_ms, calib["value"], color="#1f77b4", lw=2, label="Split at t=0 (σ = 12 ms)")
+axes[1].fill_between(
+    t_ms,
+    calib["ci_lower"],
+    calib["ci_upper"],
+    color="#1f77b4",
+    alpha=0.18,
+    label="Total RMSE halo (Var + Bias²)",
+)
+axes[1].fill_between(
+    t_ms,
+    calib["value"] - 1.96 * calib["se_trial"],
+    calib["value"] + 1.96 * calib["se_trial"],
+    color="#1f77b4",
+    alpha=0.35,
+    label="Inner 95% trial variance",
+)
+axes[1].axvline(0, ls="--", color="0.4", lw=1)
+axes[1].set_title("Neuralyzer Calibrated: Flat Pre-Cue & Honest Bias Halo")
+axes[1].set_xlabel("Time from stimulus (ms)")
+axes[1].legend(fontsize=8, loc="upper left")
+
+fig.tight_layout()
+plt.show()
+```
+
+---
+
+## 5. Taking It Further in R
+
+For formal statistical inference on onset latencies or multi-condition PSTH differences, avoid fitting Gaussian models to heavily pre-smoothed firing rates. Export raw unsmoothed per-trial `(spike_count, exposure_sec)` tables and fit a penalized Poisson GAM in R (`mgcv::gam(spike_count ~ s(time_ms, by = condition) + offset(log(exposure_sec)), family = poisson())`) with separate smooths before and after $t = 0$.

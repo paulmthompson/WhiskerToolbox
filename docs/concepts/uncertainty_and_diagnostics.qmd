@@ -1,0 +1,73 @@
+---
+title: "Uncertainty Quantification & Pre-Analytical Diagnostics"
+description: "How Neuralyzer preserves measurement uncertainty, prevents visualization and design-matrix pitfalls, and hands calibrated data to Python and R"
+format: html
+---
+
+## Why Track Uncertainty Inside Neuralyzer?
+
+Experimental neuroscience pipelines rarely operate on raw measurements in isolation. A single plot or regression table typically chains together multiple modalities, clocks (`TimeFrame`), tracking algorithms (`PointData`, `LineData`, `MaskData`), event/interval annotations (`DigitalEventSeries`, `DigitalIntervalSeries`), smoothing kernels, and trial reductions.
+
+When those steps collapse everything down to bare point-estimate floats, three things quietly go wrong:
+
+1. **Upstream measurement error disappears.** Keypoint tracking noise, spike-sorting SNR, clock sync jitter, and nonlinear geometry transformations (such as 3D angles near $0^\circ$) vanish before a figure or statistical model is ever produced.
+2. **Exploratory plots can visually mislead.** Over-smoothing shrinks variance error bars while hiding deterministic peak attenuation and $t = 0$ bleed; post-average baseline Z-scoring turns ordinary physiological fluctuations into "+40 $\sigma$" peaks.
+3. **Design-matrix and null-model traps can survive even cross-validation.** When label boundary jitter, unsubtracted condition stereotypy, or terminal shuffling distort the constructed design table itself, held-out folds often contain the exact same distortion.
+
+Because Neuralyzer retains the **full upstream session context, multi-clock `TimeFrame` mappings, `ProvenanceDag` lineage, and `ParameterSchema` knob definitions**, it can propagate uncertainty forward and run lightweight pre-analytical quality checks automatically—before data ever leaves the workspace.
+
+---
+
+## The "Clinical Lab Report" Philosophy
+
+Statistical safeguards fail when they ask experimentalists to configure complex tests by hand. Neuralyzer borrows the design of a hospital clinical lab report:
+
+* **Value + uncertainty + honest reference range appear together** by default (layered variance ribbons, smoothing-bias halos, pipeline sensitivity envelopes, and structure-matched chance bands).
+* **Pre-analytical specimen QC runs automatically** and surfaces plain-language notes naming your actual data keys (for example, *below lower limit of quantification (`< LLOQ`)*, *baseline SD collapse*, or *edge-frame sensitivity*) paired with a concrete remedy.
+* **Clean handoff to Python and R:** Neuralyzer does **not** try to re-implement Stan, `brms`, `mgcv`, or `ashr` in C++. Instead, it produces honest exploratory plots and exports tidy CSVs preserving sufficient statistics (`spike_count`, `exposure_sec`), propagated standard errors (`<col>_meas_sd`), and QC metadata headers so downstream plotting in Python (`uv` + `matplotlib`) and formal modeling in R (`brms`, `glmmTMB`, `ashr`) start from uncorrupted inputs.
+
+---
+
+## Case-Study Gallery (Before vs. After)
+
+Each page below uses a transparent synthetic dataset with known ground truth, feeds it through Neuralyzer's headless `DataManagerPipelineRunner` **without** and **with** uncertainty/diagnostics enabled, and compares the resulting figures side by side.
+
+### 1. Propagating Measurement & Pipeline Uncertainty
+
+| Topic | Core Question | Status |
+| :--- | :--- | :---: |
+| **Sensor & Geometry Uncertainty Propagation** | How do keypoint noise, spike jitter, and clock jitter propagate through nonlinear transforms (including boundary bias near $0^\circ$)? | *Planned* |
+| **Pipeline Parameter Cliffs ($\pm 10\%$ Sensitivity)** | Does a small joint tweak to upstream filter/threshold knobs flip the conclusion? | *Planned* |
+| **Small-Bin Shot Noise (`< LLOQ`)** | Why does binning a $10\text{ Hz}$ neuron at $20\text{ ms}$ crush correlations and bury sparse units? | *Planned* |
+
+### 2. Honest Visualization, Smoothing, & Normalization
+
+| Topic | Core Question | Status |
+| :--- | :--- | :---: |
+| **[Baseline Variance Collapse ("40-Sigma" Photometry)](../learning-resources/uncertainty/photometry_baseline_collapse.qmd)** | Why can an ordinary $1.6\,\sigma$ GCaMP transient report as $+38\,Z$, and how do whole-session / pooled denominators fix it? | **Active Slice 1** |
+| **[PSTH Over-Smoothing Bias & Acausal $t = 0$ Bleed](../learning-resources/uncertainty/psth_oversmoothing_bleed.qmd)** | Why do variance error bars shrink when you over-smooth, and how do bias halos + split-at-$t=0$ kernels catch fake pre-event ramps? | **Active Slice 1** |
+
+### 3. Design-Matrix & Null-Model Pitfalls
+
+*Many pathologies in this category also survive standard train/test cross-validation because the distortion is baked into the design matrix itself.*
+
+| Topic | Core Question | Status |
+| :--- | :--- | :---: |
+| **State-Boundary Leakage from Noisy Interval Gating** | How does $\pm 2$-frame contact-annotation jitter manufacture strong spurious tuning to heteroskedastic covariates? | *Planned* |
+| **Terminal Shuffling vs. Upstream Surrogates** | Why does shuffling rows after a multi-step pipeline create a strawman null, and how does upstream DAG replay fix it? | *Planned* |
+| **Double Averaging & Overparameterized Tuning Shapes** | How do smoothed bin averages inflate $R^2$ to $0.97$ when single-trial $R^2$ is $0.04$? | *Planned* |
+| **Unsubtracted Condition Stereotypy** | When does an "instantaneous kinematic" correlation simply reflect trial category averages (`Lick Left` vs. `Lick Right`)? | *Planned* |
+
+### 4. Population-Level Inference
+
+| Topic | Core Question | Status |
+| :--- | :--- | :---: |
+| **Beyond `p < 0.05` Counting (Empirical Bayes Mixture Deconvolution)** | Why does counting significant units across $400$ heterogeneous neurons confound subpopulation size with firing rate and fabricate conjunctive overlap? | *Planned* |
+
+---
+
+## Related Developer Documentation
+
+* [Experimental Gotchas & Uncertainty Architecture](../developer/architecture/experimental_gotchas_and_uncertainty.qmd) — Mathematical mechanisms and system design across all cataloged topics.
+* [Propagated Uncertainty & Diagnostics Roadmap](../developer/architecture/uncertainty_and_diagnostics_roadmap.md) — C++23 vertical-slice implementation plan.
+* [JSON Pipeline Runner](../user_guide/data_manager/json_pipeline_runner.qmd) — Headless `DataManagerPipelineRunner` CLI reference used by the reproducible case studies.
