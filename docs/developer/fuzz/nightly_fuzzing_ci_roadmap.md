@@ -23,15 +23,19 @@ The core campaign, plateau-stopping, and corpus-maintenance pipeline (**Phases N
 
 ---
 
-## 2. Phase N7 — Bug Ledger Deduplication, Fingerprinting, & On-Demand Trace Shrinking
+## 2. Phase N7 — Bug Ledger Deduplication, Multi-Failure Bucketing, & Trace Shrinking
 
 ### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tier:**
   * **`tests/fuzz/bug_ledger.json` & `docs/developer/fuzz/fuzz_bug_ledger.md` (`Test / Docs`):** Version-controlled registry of all fuzz-discovered bugs (`FUZZ-NNN`), trigger conditions, fingerprints, and links to permanent seed-independent regression artifacts (lowest-layer colocated Catch2 unit tests for API/contract bugs, committed `tests/fuzz/corpus/<binary>/<Suite.Test>/regression/` inputs for malformed byte/numeric FuzzTest findings, or subsystem integration tests / serialized `CommandSequenceDescriptor` JSON for irreducible multi-command sequences). Seeded with `FUZZ-001`.
-  * **`tools/ci/run_nightly_fuzz.py` (`Tooling / CI`):** Computes stable failure fingerprints from `ShadowOracle` contract violations and `FuzzTest`/ASan stack traces, compares against `tests/fuzz/bug_ledger.json`, and classifies every failure in the JSON/Markdown report as `NEW`, `KNOWN (FUZZ-NNN)`, or `REGRESSION (FUZZ-NNN)`.
-  * **`tests/Entity/oracle_v2/` (`Test`):** Optional on-demand delta-debugging (`ddmin`) trace shrinker (`WT_FUZZ_SHRINK=1`) that reduces a failing `32–80`-step `ShadowOracle` trace to a minimal `2–4`-step command/method sequence before printing the reproducer.
+  * **`tests/Entity/oracle_v2/` & `tests/shared/stochastic/` (`Test`):**
+    1. **Deduped multi-failure collection (`WT_FUZZ_MAX_FAILURES`):** Defaults to `1` in PR `smoke` and `WT_FUZZ_SINGLE_SEED` replay (stop on first failure for fast feedback), and `10` in `burn` / `nightly` so a frequent open bug like `FUZZ-001` does not abort a `50k–300k`-seed campaign and shadow rarer bugs hiding deeper in the seed space.
+    2. **Mechanical fingerprint normalization (zero pre-defined bug enums):** Normalizes each failure purely from structural coordinates (`verb`, `exec|undo`, `contract/checker`, normalized assertion message) with volatile tokens (`'...'` → `'<key>'`, numbers/hex → `<N>`) stripped—plus optional `std::source_location::current()` at `addViolation()` for zero-regex in-process bucketing.
+    3. **On-demand trace shrinking (`WT_FUZZ_SHRINK=1`):** Delta-debugging (`ddmin`) over a failing seed's step sequence to emit a minimal `2–4`-step reproducer trace alongside the raw trace.
+  * **`tools/ci/run_nightly_fuzz.py` (`Tooling / CI`):** Parses all unique failures reported by `ShadowOracle` and `FuzzTest`/ASan, computes stable cross-commit fingerprints, matches them against `tests/fuzz/bug_ledger.json`, and classifies every failure in the JSON/Markdown report as `NEW`, `KNOWN (FUZZ-NNN)`, or `REGRESSION (FUZZ-NNN)`.
 * **Non-Goals / Forbidden Knowledge:**
-  * **Zero** `src/` edits or test-ledger dependencies inside production libraries.
+  * **Zero** `src/` edits, pre-defined bug-type enums, or test-ledger dependencies inside production libraries.
+  * Process-killing OS/ASan crashes (`SIGSEGV`, heap-buffer-overflow, `abort`) still terminate immediately (only in-process contract/invariant violations continue across seeds up to `WT_FUZZ_MAX_FAILURES`).
   * Raw seeds are never treated as long-term regression suites: every `fixed` ledger entry must link a seed-independent regression artifact (colocated unit test, `FuzzTest` `regression/` corpus seed, or subsystem integration test—avoiding a monolithic `KnownBugsRegression.test.cpp` catch-all).
 
 ### 2. Layering & Build-Graph Delta Table (LLVM)
@@ -40,48 +44,94 @@ The core campaign, plateau-stopping, and corpus-maintenance pipeline (**Phases N
 | :--- | :---: | :--- | :--- | :--- |
 | `src/*` | `Tier 0–3` | `None` | `None` | **Zero** production rebuild |
 | `tests/fuzz/bug_ledger.json` | `Test` | Machine-readable bug ledger schema (seeded with `FUZZ-001`) | `None` | `None` |
-| `tools/ci/run_nightly_fuzz.py` | `Tooling` | Add `--ledger`, failure fingerprinter (`NEW` / `KNOWN` / `REGRESSION`), and `--fail-on-known` toggle | `None` | `None` |
-| `test_entity_state_machine` | `Test` | Add `WT_FUZZ_SHRINK` flag in `FuzzCampaignEnv` + `ddmin` step shrinker on failing seeds | `None` | Single leaf test binary |
-| `.github/workflows/nightly_fuzz.yml` | `CI` | Optional GitHub Issue creation/comment when `NEW` or `REGRESSION` fingerprints appear | `None` | `None` |
+| `test_entity_state_machine` | `Test` | Add `max_unique_failures` (`WT_FUZZ_MAX_FAILURES`) and `shrink_on_failure` (`WT_FUZZ_SHRINK`) in `FuzzCampaignEnv`; `FailingSeedRecord` + `unique_failures` in `RegistryCommandFuzzer` / `MethodTableFuzzer`; mechanical failure-key normalizer + `ddmin` shrinker | `None` | Single leaf test binary |
+| `tools/ci/run_nightly_fuzz.py` | `Tooling` | Pass `WT_FUZZ_MAX_FAILURES=10` in `burn`/`nightly`; add `--ledger`, multi-failure parser, `compute_failure_fingerprint()` (`NEW` / `KNOWN` / `REGRESSION`), and `--fail-on-known` toggle | `None` | `None` |
+| `.github/workflows/nightly_fuzz.yml` | `CI` | Pass `--ledger tests/fuzz/bug_ledger.json`; optional GitHub Issue creation/comment only when `NEW` or `REGRESSION` fingerprints appear | `None` | `None` |
 
-### 3. Literal Fingerprint & Shrinker Interface Sketch (Google)
+### 3. Mechanical Fingerprinting & Literal Interface Sketches (Google)
+
+**How Failure Fingerprints Are Derived Without Pre-Defining Bug Types:**
+- **`ShadowOracle` cross-commit key:** `<suite> | <verb> | <exec|undo> | <contract_or_checker> | <normalized_first_violation>`
+  - Mechanical normalizer strips volatile instance data: single-quoted keys `'...'` → `'<key>'`, decimal/hex literals → `<N>`, and raw JSON payloads removed.
+  - Example (`FUZZ-001` across two different seeds on `pipe_out_5`/`EntityId=50` vs. `pipe_out_4`/`EntityId=47` both normalize identically):
+    ```text
+    RegistryCommandFuzzer | MoveByEntityIds | exec | PartitionTransfer | PartitionTransfer('<key>' -> '<key>') left <N> EntityId(s) in both containers (first=<N>)
+    ```
+  - Two different commands hitting the same check (`MoveByTimeRange` vs. `MoveByEntityIds`) or `undo()` vs. `execute()` stay in **separate** buckets; repeat hits of the same bug across seeds collapse into **one** bucket with `duplicate_hits` incremented.
+- **Google `FuzzTest` / ASan cross-commit key:** `<binary> | <Suite.Test> | <sanitizer_error_kind> | <top_3_src_function_names>`
+  - Uses function names under `src/` (not hex addresses or line offsets) so fingerprints remain stable across ASLR runs and minor refactors.
+
+```cpp
+// MODIFY: tests/shared/stochastic/FuzzCampaignEnv.hpp
+struct FuzzCampaignEnv {
+    // ... existing fields ...
+    /// Cap on distinct failure fingerprints collected before halting a campaign
+    /// (`WT_FUZZ_MAX_FAILURES`; default 1 in smoke/single-seed, 10 in burn/nightly).
+    std::optional<std::size_t> max_unique_failures;
+    /// When true (`WT_FUZZ_SHRINK=1`), run delta-debugging on a failing seed's step
+    /// sequence to emit a minimal reproducer trace alongside the raw failing trace.
+    bool shrink_on_failure = false;
+};
+
+// MODIFY: tests/Entity/oracle_v2/RegistryCommandFuzzer.hpp (and analogous in MethodTableFuzzer.hpp)
+struct FailingSeedRecord {
+    std::string dedup_key;           // Mechanical (verb | exec/undo | contract | normalized_violation)
+    std::uint64_t first_seed = 0;
+    std::size_t failing_step = 0;
+    std::size_t duplicate_hits = 1;  // Total seeds matching `dedup_key` across the campaign
+    std::string failure_report;
+    std::vector<std::string> failing_seed_swarm_commands;
+    std::vector<std::string> failing_seed_trace;
+    std::vector<std::string> minimized_trace; // Populated when `shrink_on_failure == true`
+};
+
+struct CommandFuzzConfig {
+    // ... existing fields ...
+    /// Stop once this many distinct `dedup_key` buckets have been recorded (1 = stop on first failure).
+    std::size_t max_unique_failures = 1;
+    bool shrink_on_failure = false;
+};
+
+struct CommandFuzzReport {
+    // ... existing fields (first failure kept populated for backwards compatibility) ...
+    std::vector<FailingSeedRecord> unique_failures;
+};
+```
 
 ```python
 # MODIFY: tools/ci/run_nightly_fuzz.py
 @dataclasses.dataclass(frozen=True)
 class LedgerMatch:
     classification: str        # "NEW" | "KNOWN" | "REGRESSION"
-    fingerprint: str           # Stable normalized dedup key
+    fingerprint: str           # Stable mechanical dedup key
     bug_id: str | None = None  # e.g. "FUZZ-001" when matched in tests/fuzz/bug_ledger.json
+    duplicate_hits: int = 1
 
 
-def compute_failure_fingerprint(result: SuiteResult) -> str:
-    """Derive a seed- and address-independent dedup key from a failing SuiteResult.
+def compute_failure_fingerprint(
+    stage: str,
+    target_name: str,
+    failure_text: str,
+) -> str:
+    """Derive a seed- and address-independent dedup key without pre-defined bug enums.
 
-    - ShadowOracle: "<suite>::<verb>::<contract_bucket>::<normalized_violation>"
-    - FuzzTest/ASan: "<binary>::<Suite.Test>::<sanitizer_kind>::<top_3_src_frames>"
+    - ShadowOracle: "<suite> | <verb> | <exec|undo> | <contract_or_checker> | <normalized_violation>"
+    - FuzzTest/ASan: "<binary> | <Suite.Test> | <sanitizer_kind> | <top_3_src_functions>"
     """
     ...
 ```
 
-```cpp
-// MODIFY: tests/shared/stochastic/FuzzCampaignEnv.hpp
-struct FuzzCampaignEnv {
-    // ... existing fields ...
-    /// When true (`WT_FUZZ_SHRINK=1`), run delta-debugging on a failing seed's step
-    /// sequence to emit a minimal reproducer trace alongside the raw failing trace.
-    bool shrink_on_failure = false;
-};
-```
-
 ### 4. Alternatives Considered & Exit Gate (`Phase N7`)
 * **Alternatives Considered:**
-  * *Selected:* Lightweight git-tracked `tests/fuzz/bug_ledger.json` + Markdown companion (`docs/developer/fuzz/fuzz_bug_ledger.md`) consumed directly by `run_nightly_fuzz.py`, paired with lowest-layer colocated Catch2 tests (for cross-platform API/contract bugs) and `tests/fuzz/corpus/.../regression/` seeds (for malformed binary/parser FuzzTest inputs). Zero external infrastructure, directly readable by developers and AI agents, and immune to 30-day CI artifact expiry.
-  * *Rejected:* Hosting a full ClusterFuzz + GCS + Datastore stack (massive operational overhead for a single-repo research/analysis library).
+  * *Selected:* In-process mechanical dedup bucketing (`WT_FUZZ_MAX_FAILURES`, default `1` in smoke / `10` in burn & nightly) + git-tracked `tests/fuzz/bug_ledger.json` + Markdown companion (`docs/developer/fuzz/fuzz_bug_ledger.md`) consumed directly by `run_nightly_fuzz.py`, paired with lowest-layer colocated Catch2 tests and `tests/fuzz/corpus/.../regression/` seeds. Eliminates bug shadowing in long `ShadowOracle` runs without log spam or pre-defined bug enums.
+  * *Rejected:* Stopping unconditionally on the first failing seed in `burn`/`nightly` (observed locally: `FUZZ-001` aborted `RegistryCommandFuzzer` at `22 s`, preventing the remaining seeds from executing).
+  * *Rejected:* Printing every failing seed without deduplication (floods logs with dozens of identical 64-step traces for one frequent bug).
+  * *Rejected:* Hosting a full ClusterFuzz + GCS + Datastore stack (disproportionate operational overhead for a single-repo library).
 * **Exit Gate (`Phase N7`):**
-  1. Replaying `FUZZ-001` through `run_nightly_fuzz.py --ledger tests/fuzz/bug_ledger.json` tags the failure as `KNOWN (FUZZ-001)` in `fuzz_summary.md` instead of `NEW`.
-  2. Temporarily marking `FUZZ-001` as `fixed` in a unit test causes `run_nightly_fuzz.py` to flag `REGRESSION (FUZZ-001)`.
-  3. Running `WT_FUZZ_SINGLE_SEED=4979340062091529452 WT_FUZZ_STEPS=48 WT_FUZZ_SWARM_FRACTION=0.70 WT_FUZZ_SHRINK=1` shrinks the 37-step trace to the minimal 2-step sequence (`RunTransformsV2Pipeline` → `MoveByEntityIds`).
+  1. Running `RegistryCommandFuzzer` with `WT_FUZZ_SEEDS=20000 WT_FUZZ_STEPS=64 WT_FUZZ_MAX_FAILURES=10` (with `FUZZ-001` still open, or under a synthetic injected fault) completes all `20,000` seeds, collapses repeat hits of the same normalized key into **one** `FailingSeedRecord` with `duplicate_hits > 1`, and surfaces any distinct second failure in the same run.
+  2. Replaying `FUZZ-001` through `run_nightly_fuzz.py --ledger tests/fuzz/bug_ledger.json` computes the normalized fingerprint automatically and tags the failure as `KNOWN (FUZZ-001)` in `fuzz_summary.md` instead of `NEW`.
+  3. Temporarily marking `FUZZ-001` as `fixed` in a unit test causes `run_nightly_fuzz.py` to flag `REGRESSION (FUZZ-001)`.
+  4. Running `WT_FUZZ_SINGLE_SEED=4979340062091529452 WT_FUZZ_STEPS=48 WT_FUZZ_SWARM_FRACTION=0.70 WT_FUZZ_SHRINK=1` shrinks the 37-step trace to the minimal 2-step sequence (`RunTransformsV2Pipeline` → `MoveByEntityIds`).
 
 ---
 
