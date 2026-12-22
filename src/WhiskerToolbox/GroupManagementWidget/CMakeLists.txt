@@ -9,6 +9,8 @@ set(GROUPMANAGEMENTWIDGET_SOURCES
     GroupManagementWidgetState.cpp
     GroupManagementWidgetRegistration.hpp
     GroupManagementWidgetRegistration.cpp
+    GroupCommandObserver.hpp
+    GroupCommandObserver.cpp
     GroupManager.hpp
     GroupManager.cpp
 )
@@ -26,11 +28,10 @@ target_link_libraries(GroupManagementWidget PUBLIC
     Qt6::Core
     Qt6::Gui
     EditorState
+    Commands
 )
 
 target_link_libraries(GroupManagementWidget PRIVATE DataManager)
-target_link_libraries(GroupManagementWidget PRIVATE WhiskerToolbox::LineData)
-target_link_libraries(GroupManagementWidget PRIVATE WhiskerToolbox::PointData)
 
 # Include directories
 target_include_directories(GroupManagementWidget PUBLIC

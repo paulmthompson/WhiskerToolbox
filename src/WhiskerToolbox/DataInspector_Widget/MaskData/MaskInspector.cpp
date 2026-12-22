@@ -298,11 +298,15 @@ void MaskInspector::_onApplyImageSizeClicked() {
 
     if (ret == QMessageBox::Yes) {
         // Scale the data
-        mask_data->changeImageSize({new_width, new_height});
-        QMessageBox::information(this, "Image Size Changed",
-                                 QString("Image size changed to %1 × %2 and all mask data has been scaled proportionally.")
-                                         .arg(new_width)
-                                         .arg(new_height));
+        if (dispatchChangeImageSize(dataManager(), commandDispatcher(), _active_key, {.width = new_width, .height = new_height})) {
+            QMessageBox::information(this, "Image Size Changed",
+                                     QString("Image size changed to %1 × %2 and all mask data has been scaled proportionally.")
+                                             .arg(new_width)
+                                             .arg(new_height));
+        } else {
+            QMessageBox::warning(this, "Error",
+                                 QString("Failed to change image size for '%1'.").arg(QString::fromStdString(_active_key)));
+        }
     } else {
         // Just set the new size without scaling
         mask_data->setImageSize({new_width, new_height});
@@ -380,12 +384,16 @@ void MaskInspector::_onCopyImageSizeClicked() {
 
     if (ret == QMessageBox::Yes) {
         // Scale the data
-        mask_data->changeImageSize(media_size);
-        QMessageBox::information(this, "Image Size Changed",
-                                 QString("Image size changed to %1 × %2 (copied from '%3') and all mask data has been scaled proportionally.")
-                                         .arg(media_size.width)
-                                         .arg(media_size.height)
-                                         .arg(selected_media_key));
+        if (dispatchChangeImageSize(dataManager(), commandDispatcher(), _active_key, media_size)) {
+            QMessageBox::information(this, "Image Size Changed",
+                                     QString("Image size changed to %1 × %2 (copied from '%3') and all mask data has been scaled proportionally.")
+                                             .arg(media_size.width)
+                                             .arg(media_size.height)
+                                             .arg(selected_media_key));
+        } else {
+            QMessageBox::warning(this, "Error",
+                                 QString("Failed to change image size for '%1'.").arg(QString::fromStdString(_active_key)));
+        }
     } else {
         // Just set the new size without scaling
         mask_data->setImageSize(media_size);
@@ -510,16 +518,13 @@ void MaskInspector::_onMoveMasksRequested(std::string const & target_key) {
     std::cout << "MaskInspector: Moving " << selected_entity_ids.size()
               << " selected masks from '" << _active_key << "' to '" << target_key << "'..." << std::endl;
 
-    std::size_t const total_moved = moveEntitiesByIds<MaskData>(
-            dataManager().get(), _active_key, target_key, selected_entity_ids);
-
-    if (total_moved > 0) {
+    if (dispatchMoveEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, target_key, selected_entity_ids)) {
         // Update the view to reflect changes
         _data_view->updateView();
-        std::cout << "MaskInspector: Successfully moved " << total_moved
-                  << " selected masks." << std::endl;
+        std::cout << "MaskInspector: Successfully moved selected masks." << std::endl;
     } else {
-        std::cout << "MaskInspector: No masks found with the selected EntityIds to move." << std::endl;
+        std::cout << "MaskInspector: Failed to move selected masks." << std::endl;
     }
 }
 
@@ -537,14 +542,11 @@ void MaskInspector::_onCopyMasksRequested(std::string const & target_key) {
     std::cout << "MaskInspector: Copying " << selected_entity_ids.size()
               << " selected masks from '" << _active_key << "' to '" << target_key << "'..." << std::endl;
 
-    std::size_t const total_copied = copyEntitiesByIds<MaskData>(
-            dataManager().get(), _active_key, target_key, selected_entity_ids);
-
-    if (total_copied > 0) {
-        std::cout << "MaskInspector: Successfully copied " << total_copied
-                  << " selected masks." << std::endl;
+    if (dispatchCopyEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, target_key, selected_entity_ids)) {
+        std::cout << "MaskInspector: Successfully copied selected masks." << std::endl;
     } else {
-        std::cout << "MaskInspector: No masks found with the selected EntityIds to copy." << std::endl;
+        std::cout << "MaskInspector: Failed to copy selected masks." << std::endl;
     }
 }
 
@@ -604,41 +606,13 @@ void MaskInspector::_onDeleteMasksRequested() {
         return;
     }
 
-    auto mask_data = dataManager()->getData<MaskData>(_active_key);
-    if (!mask_data) {
-        std::cerr << "MaskInspector: MaskData object ('" << _active_key << "') not found." << std::endl;
-        return;
-    }
-
     std::cout << "MaskInspector: Deleting " << selected_entity_ids.size() << " selected masks..." << std::endl;
 
-    // Build the set of valid entity IDs to delete (exclude EntityId(0))
-    std::unordered_set<EntityId> entity_ids_to_delete;
-    entity_ids_to_delete.reserve(selected_entity_ids.size());
-    for (EntityId const entity_id: selected_entity_ids) {
-        if (entity_id != EntityId(0)) {
-            entity_ids_to_delete.insert(entity_id);
-        }
-    }
-
-    // Remove entities from groups first
-    if (groupManager()) {
-        groupManager()->ungroupEntities(entity_ids_to_delete);
-    }
-
-    // Bulk delete: single O(n + k) pass instead of O(n * k) individual deletions
-    size_t const total_masks_deleted = mask_data->clearByEntityIds(entity_ids_to_delete, NotifyObservers::No);
-
-    // Notify observers only once at the end
-    if (total_masks_deleted > 0) {
-        mask_data->notifyObservers();
-
-        // Update the view to reflect changes
+    if (dispatchDeleteEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, selected_entity_ids)) {
         _data_view->updateView();
-
-        std::cout << "MaskInspector: Successfully deleted " << total_masks_deleted
-                  << " selected masks." << std::endl;
+        std::cout << "MaskInspector: Successfully deleted selected masks." << std::endl;
     } else {
-        std::cout << "MaskInspector: No masks found to delete from the selected rows." << std::endl;
+        std::cout << "MaskInspector: Failed to delete selected masks." << std::endl;
     }
 }

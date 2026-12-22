@@ -1,18 +1,44 @@
 #include "GroupManager.hpp"
 
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDescriptor.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/SequenceExecution.hpp"
+#include "Commands/Identity/DeleteByEntityIds.hpp"
+#include "Commands/register_core_commands.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DataTypeEnum/DM_DataType.hpp"
 #include "Entity/EntityGroupManager.hpp"
-#include "Lines/Line_Data.hpp"
-#include "Points/Point_Data.hpp"
+#include "Entity/EntityRegistry.hpp"
+
+#include <rfl/json.hpp>
 
 #include <QDebug>
+#include <QMetaObject>
 
+#include <algorithm>
 #include <cstdint>
+#include <map>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace {
 [[nodiscard]] constexpr GroupId toEntityGroupId(int group_id) noexcept {
     return group_id > 0 ? GroupId{static_cast<std::uint64_t>(group_id)} : GroupId{0};
+}
+
+[[nodiscard]] constexpr bool isDeletableDiscreteType(DM_DataType data_type) noexcept {
+    switch (data_type) {
+        case DM_DataType::Points:
+        case DM_DataType::Line:
+        case DM_DataType::Mask:
+        case DM_DataType::DigitalEvent:
+        case DM_DataType::DigitalInterval:
+            return true;
+        default:
+            return false;
+    }
 }
 }// namespace
 
@@ -38,9 +64,13 @@ GroupManager::GroupManager(EntityGroupManager * entity_group_manager, std::share
     Q_ASSERT(m_entity_group_manager != nullptr);
     Q_ASSERT(m_data_manager != nullptr);
 
-    // Initialize known groups set
+    // Initialize known groups set and live member counts
     auto ids = m_entity_group_manager->getAllGroupIds();
-    for (auto gid: ids) m_known_group_ids.insert(static_cast<int>(gid.id));
+    for (auto gid: ids) {
+        int const group_id = static_cast<int>(gid.id);
+        m_known_group_ids.insert(group_id);
+        m_last_known_member_counts[group_id] = getGroupMemberCount(group_id);
+    }
 
     // Subscribe to bulk group change notifications
     m_groupObserverId = m_entity_group_manager->getGroupObservers().addObserver([this]() {
@@ -59,6 +89,7 @@ GroupManager::GroupManager(EntityGroupManager * entity_group_manager, std::share
                     int const color_index = static_cast<int>(m_group_colors.size()) % DEFAULT_COLORS.size();
                     m_group_colors[gid] = DEFAULT_COLORS[color_index];
                     m_group_visibility[gid] = true;
+                    m_last_known_member_counts[gid] = getGroupMemberCount(gid);
                     emit groupCreated(gid);
                 }
             }
@@ -67,18 +98,47 @@ GroupManager::GroupManager(EntityGroupManager * entity_group_manager, std::share
                 if (!current_set.contains(gid)) {
                     m_group_colors.remove(gid);
                     m_group_visibility.remove(gid);
+                    m_last_known_member_counts.remove(gid);
                     emit groupRemoved(gid);
                 }
             }
             // Update known set after emitting create/remove
             m_known_group_ids = current_set; }, Qt::QueuedConnection);
     });
+
+    // Subscribe to EntityRegistry catalog notifications so container deletions/revisions
+    // refresh live group member counts automatically.
+    if (auto * reg = m_data_manager->getEntityRegistry()) {
+        m_catalogObserverId = reg->catalogObservers().addObserver([this]() {
+            QMetaObject::invokeMethod(
+                    this, [this]() { refreshLiveGroupCounts(); }, Qt::AutoConnection);
+        });
+    }
 }
 
 GroupManager::~GroupManager() {
+    if (m_catalogObserverId != 0) {
+        if (auto * reg = m_data_manager ? m_data_manager->getEntityRegistry() : nullptr) {
+            reg->catalogObservers().removeObserver(m_catalogObserverId);
+        }
+        m_catalogObserverId = 0;
+    }
     if (m_groupObserverId != 0) {
         m_entity_group_manager->getGroupObservers().removeObserver(m_groupObserverId);
         m_groupObserverId = 0;
+    }
+}
+
+void GroupManager::refreshLiveGroupCounts() {
+    auto const group_ids = m_entity_group_manager->getAllGroupIds();
+    for (GroupId const entity_gid: group_ids) {
+        int const gid = static_cast<int>(entity_gid.id);
+        int const live_count = getGroupMemberCount(gid);
+        auto const it = m_last_known_member_counts.constFind(gid);
+        if (it == m_last_known_member_counts.constEnd() || it.value() != live_count) {
+            m_last_known_member_counts[gid] = live_count;
+            emit groupModified(gid);
+        }
     }
 }
 
@@ -94,6 +154,7 @@ int GroupManager::createGroup(QString const & name, QColor const & color) {
     auto const group_id = static_cast<int>(entity_group_id.id);
     m_group_colors[group_id] = color;
     m_group_visibility[group_id] = true;// Groups are visible by default
+    m_last_known_member_counts[group_id] = 0;
     // Track as known to avoid duplicate create on next observer notification
     m_known_group_ids.insert(group_id);
 
@@ -112,6 +173,7 @@ bool GroupManager::removeGroup(int group_id) {
 
     m_group_colors.remove(group_id);
     m_group_visibility.remove(group_id);
+    m_last_known_member_counts.remove(group_id);
     m_known_group_ids.remove(group_id);
 
     qDebug() << "GroupManager: Removed group" << group_id;
@@ -223,6 +285,7 @@ bool GroupManager::assignEntitiesToGroup(int group_id, std::unordered_set<Entity
 
     qDebug() << "GroupManager: Assigned" << added_count << "entities to group" << group_id;
     if (added_count > 0) {
+        m_last_known_member_counts[group_id] = getGroupMemberCount(group_id);
         emit groupModified(group_id);
     }
 
@@ -242,6 +305,7 @@ bool GroupManager::removeEntitiesFromGroup(int group_id, std::unordered_set<Enti
 
     if (removed_count > 0) {
         qDebug() << "GroupManager: Removed" << removed_count << "entities from group" << group_id;
+        m_last_known_member_counts[group_id] = getGroupMemberCount(group_id);
         emit groupModified(group_id);
     }
 
@@ -266,6 +330,7 @@ void GroupManager::ungroupEntities(std::unordered_set<EntityId> const & entity_i
     if (!affected_groups.empty()) {
         qDebug() << "GroupManager: Ungrouped" << entity_ids.size() << "entities from" << affected_groups.size() << "groups";
         for (int const gid: affected_groups) {
+            m_last_known_member_counts[gid] = getGroupMemberCount(gid);
             emit groupModified(gid);
         }
     }
@@ -302,7 +367,25 @@ bool GroupManager::isEntityGroupVisible(EntityId id) const {
 
 int GroupManager::getGroupMemberCount(int group_id) const {
     GroupId const entity_group_id = toEntityGroupId(group_id);
-    return static_cast<int>(m_entity_group_manager->getGroupSize(entity_group_id));
+    auto const entities = m_entity_group_manager->getEntitiesInGroup(entity_group_id);
+    if (entities.empty()) {
+        return 0;
+    }
+
+    auto const * reg = m_data_manager ? m_data_manager->getEntityRegistry() : nullptr;
+    if (!reg) {
+        return static_cast<int>(entities.size());
+    }
+
+    int live_count = 0;
+    for (EntityId const eid: entities) {
+        auto const hist = reg->getHistorical(eid);
+        if (hist.has_value() && !hist->is_alive) {
+            continue;
+        }
+        ++live_count;
+    }
+    return live_count;
 }
 
 void GroupManager::clearAllGroups() {
@@ -311,9 +394,11 @@ void GroupManager::clearAllGroups() {
     // Clear EntityGroupManager
     m_entity_group_manager->clear();
 
-    // Clear our color and visibility mappings
+    // Clear our color, visibility, and count mappings
     m_group_colors.clear();
     m_group_visibility.clear();
+    m_last_known_member_counts.clear();
+    m_known_group_ids.clear();
 
     m_next_group_id = 1;
 
@@ -419,12 +504,15 @@ bool GroupManager::mergeGroups(int target_group_id, std::vector<int> const & sou
         // Clean up our mappings
         m_group_colors.remove(source_group_id);
         m_group_visibility.remove(source_group_id);
+        m_last_known_member_counts.remove(source_group_id);
+        m_known_group_ids.remove(source_group_id);
 
         qDebug() << "GroupManager: Removed source group" << source_group_id;
         emit groupRemoved(source_group_id);
     }
 
     qDebug() << "GroupManager: Merged" << source_group_ids.size() << "groups into group" << target_group_id;
+    m_last_known_member_counts[target_group_id] = getGroupMemberCount(target_group_id);
     emit groupModified(target_group_id);
 
     return true;
@@ -438,7 +526,7 @@ bool GroupManager::deleteGroupAndEntities(int group_id) {
     }
 
     // Get all entities in the group
-    auto entities = m_entity_group_manager->getEntitiesInGroup(entity_group_id);
+    auto const entities = m_entity_group_manager->getEntitiesInGroup(entity_group_id);
     if (entities.empty()) {
         // No entities to delete, just remove the group
         return removeGroup(group_id);
@@ -446,9 +534,65 @@ bool GroupManager::deleteGroupAndEntities(int group_id) {
 
     qDebug() << "GroupManager: Deleting group" << group_id << "with" << entities.size() << "entities";
 
-    // Remove entities from their respective data objects
-    for (EntityId const entity_id: entities) {
-        removeEntityFromDataObjects(entity_id);
+    if (auto const * reg = m_data_manager ? m_data_manager->getEntityRegistry() : nullptr) {
+        std::map<std::string, std::vector<std::uint64_t>> ids_by_key;
+        for (EntityId const eid: entities) {
+            if (!eid.isValid()) {
+                continue;
+            }
+            auto const hist = reg->getHistorical(eid);
+            if (!hist.has_value() || !hist->is_alive) {
+                continue;
+            }
+            auto const meta = reg->containerMeta(eid);
+            if (!meta.has_value() || !isDeletableDiscreteType(meta->data_type)) {
+                continue;
+            }
+            std::string const key = reg->containerName(eid);
+            if (key.empty()) {
+                continue;
+            }
+            ids_by_key[key].push_back(eid.id);
+        }
+
+        if (!ids_by_key.empty()) {
+            commands::register_core_commands();
+
+            commands::CommandSequenceDescriptor seq;
+            seq.name = "DeleteGroupEntities";
+            seq.commands.reserve(ids_by_key.size());
+
+            for (auto & [key, raw_ids]: ids_by_key) {
+                std::ranges::sort(raw_ids);
+                auto const dup = std::ranges::unique(raw_ids);
+                raw_ids.erase(dup.begin(), dup.end());
+
+                commands::DeleteByEntityIdsParams params;
+                params.data_key = key;
+                params.entity_ids = std::move(raw_ids);
+
+                auto const json_str = rfl::json::write(params);
+                auto parsed = rfl::json::read<rfl::Generic>(json_str);
+                if (!parsed) {
+                    continue;
+                }
+
+                commands::CommandDescriptor desc;
+                desc.command_name = "DeleteByEntityIds";
+                desc.parameters = std::move(*parsed);
+                seq.commands.push_back(std::move(desc));
+            }
+
+            if (!seq.commands.empty()) {
+                if (m_command_dispatcher != nullptr) {
+                    static_cast<void>(m_command_dispatcher->dispatchSequence(seq));
+                } else {
+                    commands::CommandContext ctx;
+                    ctx.data_manager = m_data_manager;
+                    static_cast<void>(commands::executeSequence(seq, ctx));
+                }
+            }
+        }
     }
 
     // Remove the group (this will also remove all entity-group associations)
@@ -459,44 +603,4 @@ bool GroupManager::deleteGroupAndEntities(int group_id) {
     }
 
     return group_removed;
-}
-
-void GroupManager::removeEntityFromDataObjects(EntityId entity_id) {
-    // Get all data keys from the DataManager
-    auto const data_keys = m_data_manager->getAllKeys();
-
-    for (std::string const & key: data_keys) {
-        auto data_variant = m_data_manager->getDataVariant(key);
-        if (!data_variant.has_value()) {
-            continue;
-        }
-
-        // Handle different data types
-        std::visit([this, entity_id](auto & data_ptr) {
-            if constexpr (std::is_same_v<std::decay_t<decltype(data_ptr)>, std::shared_ptr<PointData>>) {
-                if (data_ptr) {
-                    removeEntityFromPointData(data_ptr.get(), entity_id);
-                }
-            } else if constexpr (std::is_same_v<std::decay_t<decltype(data_ptr)>, std::shared_ptr<LineData>>) {
-                if (data_ptr) {
-                    removeEntityFromLineData(data_ptr.get(), entity_id);
-                }
-            }
-            // Note: DigitalEventSeries and DigitalIntervalSeries don't have entity lookup methods
-            // so we skip them for now
-        },
-                   data_variant.value());
-    }
-}
-
-void GroupManager::removeEntityFromPointData(PointData * point_data, EntityId entity_id) {
-    if (!point_data) return;
-
-    point_data->clearByEntityId(entity_id, NotifyObservers::Yes);
-}
-
-void GroupManager::removeEntityFromLineData(LineData * line_data, EntityId entity_id) {
-    if (!line_data) return;
-
-    line_data->clearByEntityId(entity_id, NotifyObservers::Yes);
 }

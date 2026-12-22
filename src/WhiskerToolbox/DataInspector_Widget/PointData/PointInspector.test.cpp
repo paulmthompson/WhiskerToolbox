@@ -3,11 +3,16 @@
 #include "PointTableModel.hpp"
 #include "PointTableView.hpp"
 
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/CommandRecorder.hpp"
+#include "CoreGeometry/ImageSize.hpp"
 #include "CoreGeometry/points.hpp"
 #include "DataExport_Widget/GenericDataSaver_Widget.hpp"
+#include "DataInspector_Widget/Inspectors/GroupFilterHelper.hpp"
 #include "DataManager/DataManager.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "GroupManagementWidget/GroupCommandObserver.hpp"
 #include "GroupManagementWidget/GroupManager.hpp"
 #include "IO/formats/CSV/points/Point_Data_CSV.hpp"
 #include "Points/Point_Data.hpp"
@@ -1470,4 +1475,102 @@ TEST_CASE("PointInspector and PointTableView delete points", "[PointInspector][P
         REQUIRE(model->rowCount() == 0);
         REQUIRE(point_data->getTimesWithData().size() == 0);
     }
+}
+
+TEST_CASE("PointInspector - Routes move, copy, delete, and image scaling through CommandDispatcher",
+          "[PointInspector][commands]") {
+    ensureQApplication();
+    REQUIRE(QApplication::instance() != nullptr);
+
+    auto data_manager = std::make_shared<DataManager>();
+    std::vector<int> times(50);
+    std::ranges::iota(times, 0);
+    data_manager->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), true);
+
+    auto src_points = std::make_shared<PointData>();
+    src_points->setImageSize({.width = 100, .height = 100});
+    src_points->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+    src_points->addAtTime(TimeFrameIndex(10), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+    data_manager->setData<PointData>("src_points", src_points, TimeKey("time"));
+
+    auto dst_points = std::make_shared<PointData>();
+    dst_points->setImageSize({.width = 100, .height = 100});
+    data_manager->setData<PointData>("dst_points", dst_points, TimeKey("time"));
+
+    EntityId const e0 = src_points->getEntityIdsAtTime(TimeFrameIndex(0))[0];
+    EntityId const e1 = src_points->getEntityIdsAtTime(TimeFrameIndex(10))[0];
+
+    GroupManager group_manager(data_manager->getEntityGroupManager(), data_manager);
+    commands::CommandDispatcher dispatcher(data_manager);
+    commands::CommandRecorder recorder;
+    GroupCommandObserver group_observer(&group_manager);
+    dispatcher.addObserver(&recorder);
+    dispatcher.addObserver(&group_observer);
+    group_manager.setCommandDispatcher(&dispatcher);
+
+    int const gid = group_manager.createGroup(QStringLiteral("TestGroup"));
+    REQUIRE(group_manager.assignEntitiesToGroup(gid, {e0, e1}));
+    REQUIRE(group_manager.getGroupMemberCount(gid) == 2);
+
+    PointInspector inspector(data_manager, &group_manager, nullptr);
+    inspector.setCommandDispatcher(&dispatcher);
+    PointTableView view(data_manager, nullptr);
+    inspector.setTableView(&view);
+    inspector.setActiveKey("src_points");
+    view.setActiveKey("src_points");
+    QCoreApplication::processEvents();
+
+    auto * table_view = view.tableView();
+    auto * model = table_view->model();
+    auto * selection = table_view->selectionModel();
+    REQUIRE(model->rowCount() == 2);
+
+    // 1. Copy row 0 -> records CopyByEntityIds
+    selection->select(model->index(0, 0), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    QCoreApplication::processEvents();
+    emit view.copyPointsRequested("dst_points");
+    QCoreApplication::processEvents();
+
+    REQUIRE(dst_points->getAtTime(TimeFrameIndex(0)).size() == 1);
+    REQUIRE(recorder.size() == 1);
+    REQUIRE(recorder.trace()[0].command_name == "CopyByEntityIds");
+
+    // 2. Move row 1 -> records MoveByEntityIds and preserves EntityId in group
+    selection->select(model->index(1, 0), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    QCoreApplication::processEvents();
+    emit view.movePointsRequested("dst_points");
+    QCoreApplication::processEvents();
+
+    REQUIRE(src_points->getAtTime(TimeFrameIndex(10)).empty());
+    REQUIRE(dst_points->getAtTime(TimeFrameIndex(10)).size() == 1);
+    REQUIRE(dst_points->getEntityIdsAtTime(TimeFrameIndex(10))[0] == e1);
+    REQUIRE(group_manager.getGroupMemberCount(gid) == 2);
+    REQUIRE(recorder.size() == 2);
+    REQUIRE(recorder.trace()[1].command_name == "MoveByEntityIds");
+
+    // 3. Delete remaining row 0 -> records DeleteByEntityIds and reactively updates GroupManager count
+    QSignalSpy group_mod_spy(&group_manager, &GroupManager::groupModified);
+    selection->select(model->index(0, 0), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    QCoreApplication::processEvents();
+    emit view.deletePointsRequested();
+    QCoreApplication::processEvents();
+
+    REQUIRE(src_points->getTimesWithData().empty());
+    REQUIRE(group_manager.getGroupMemberCount(gid) == 1);
+    REQUIRE(group_mod_spy.count() == 1);
+    REQUIRE(recorder.size() == 3);
+    REQUIRE(recorder.trace()[2].command_name == "DeleteByEntityIds");
+
+    // 4. Rescale image size via helper -> records ChangeImageSize and scales point coordinates
+    REQUIRE(dispatchChangeImageSize(data_manager, &dispatcher, "dst_points", ImageSize{.width = 200, .height = 200}));
+    REQUIRE(dst_points->getImageSize().width == 200);
+    REQUIRE(dst_points->getAtTime(TimeFrameIndex(10)).front().x == Catch::Approx(60.0f));
+    REQUIRE(dst_points->getAtTime(TimeFrameIndex(10)).front().y == Catch::Approx(80.0f));
+    REQUIRE(recorder.size() == 4);
+    REQUIRE(recorder.trace()[3].command_name == "ChangeImageSize");
+
+    inspector.setCommandDispatcher(nullptr);
+    group_manager.setCommandDispatcher(nullptr);
+    dispatcher.removeObserver(&group_observer);
+    dispatcher.removeObserver(&recorder);
 }

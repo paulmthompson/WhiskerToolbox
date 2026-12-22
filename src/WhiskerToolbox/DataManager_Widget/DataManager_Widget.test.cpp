@@ -1,6 +1,9 @@
 #include "DataManager_Widget.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/CommandRecorder.hpp"
 #include "DataManager.hpp"
 #include "NewDataWidget/NewDataWidget.hpp"
+#include "Points/Point_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -8,7 +11,11 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QMetaObject>
+
 #include <memory>
+#include <numeric>
+#include <vector>
 
 // Simple test fixture for Qt widget testing
 class DataManagerWidgetTestFixture {
@@ -92,4 +99,49 @@ TEST_CASE("DataManager_Widget - NewDataWidget timeframe combobox sync", "[DataMa
         REQUIRE(timeframe_combo->findText("master") >= 0);
         REQUIRE(timeframe_combo->findText("time") >= 0);
     }
+}
+
+TEST_CASE("DataManager_Widget - Routes DeleteData and UpsampleTimeFrame through CommandDispatcher",
+          "[DataManager_Widget][commands]") {
+    DataManagerWidgetTestFixture fixture;
+
+    std::vector<int> times(10);
+    std::ranges::iota(times, 0);
+    fixture.data_manager->setTime(TimeKey("src_clock"), std::make_shared<TimeFrame>(times), true);
+    fixture.data_manager->setData<PointData>("pts_to_delete", TimeKey("src_clock"));
+    REQUIRE(fixture.data_manager->getData<PointData>("pts_to_delete") != nullptr);
+
+    commands::CommandDispatcher dispatcher(fixture.data_manager);
+    commands::CommandRecorder recorder;
+    dispatcher.addObserver(&recorder);
+    fixture.widget->setCommandDispatcher(&dispatcher);
+
+    SECTION("_createNewTimeFrame records UpsampleTimeFrame and creates upsampled clock") {
+        bool const invoked = QMetaObject::invokeMethod(
+                fixture.widget.get(),
+                "_createNewTimeFrame",
+                Qt::DirectConnection,
+                Q_ARG(std::string, std::string("upsampled_clock")),
+                Q_ARG(std::string, std::string("src_clock")),
+                Q_ARG(int, 4));
+        REQUIRE(invoked);
+        REQUIRE(fixture.data_manager->getTime(TimeKey("upsampled_clock")) != nullptr);
+        REQUIRE(recorder.size() == 1);
+        REQUIRE(recorder.trace()[0].command_name == "UpsampleTimeFrame");
+    }
+
+    SECTION("_deleteData records DeleteData and removes container") {
+        bool const invoked = QMetaObject::invokeMethod(
+                fixture.widget.get(),
+                "_deleteData",
+                Qt::DirectConnection,
+                Q_ARG(QString, QStringLiteral("pts_to_delete")));
+        REQUIRE(invoked);
+        REQUIRE(fixture.data_manager->getData<PointData>("pts_to_delete") == nullptr);
+        REQUIRE(recorder.size() == 1);
+        REQUIRE(recorder.trace()[0].command_name == "DeleteData");
+    }
+
+    fixture.widget->setCommandDispatcher(nullptr);
+    dispatcher.removeObserver(&recorder);
 }

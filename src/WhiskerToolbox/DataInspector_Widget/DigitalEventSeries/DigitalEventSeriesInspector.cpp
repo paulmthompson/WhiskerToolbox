@@ -224,7 +224,7 @@ void DigitalEventSeriesInspector::_removeEventButton() {
 }
 
 void DigitalEventSeriesInspector::_moveEventsToTarget(std::string const & target_key) {
-    if (!_data_view) {
+    if (!_data_view || _active_key.empty()) {
         return;
     }
 
@@ -234,27 +234,17 @@ void DigitalEventSeriesInspector::_moveEventsToTarget(std::string const & target
         return;
     }
 
-    auto source_event_data = dataManager()->getData<DigitalEventSeries>(_active_key);
-    auto target_event_data = dataManager()->getData<DigitalEventSeries>(target_key);
-
-    if (!source_event_data || !target_event_data) {
-        std::cerr << "DigitalEventSeriesInspector: Could not retrieve source or target data." << std::endl;
-        return;
-    }
-
-    std::unordered_set<EntityId> const selected_set(selected_entity_ids.begin(), selected_entity_ids.end());
-    std::size_t const total_moved = source_event_data->moveByEntityIds(*target_event_data, selected_set, NotifyObservers::Yes);
-
-    if (total_moved > 0) {
-        std::cout << "DigitalEventSeriesInspector: Moved " << total_moved
-                  << " events from " << _active_key << " to " << target_key << std::endl;
+    if (dispatchMoveEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, target_key, selected_entity_ids)) {
+        std::cout << "DigitalEventSeriesInspector: Moved selected events from "
+                  << _active_key << " to " << target_key << std::endl;
     } else {
-        std::cout << "DigitalEventSeriesInspector: No events found with the selected EntityIds to move." << std::endl;
+        std::cout << "DigitalEventSeriesInspector: Failed to move selected events." << std::endl;
     }
 }
 
 void DigitalEventSeriesInspector::_copyEventsToTarget(std::string const & target_key) {
-    if (!_data_view) {
+    if (!_data_view || _active_key.empty()) {
         return;
     }
 
@@ -264,27 +254,17 @@ void DigitalEventSeriesInspector::_copyEventsToTarget(std::string const & target
         return;
     }
 
-    auto source_event_data = dataManager()->getData<DigitalEventSeries>(_active_key);
-    auto target_event_data = dataManager()->getData<DigitalEventSeries>(target_key);
-
-    if (!source_event_data || !target_event_data) {
-        std::cerr << "DigitalEventSeriesInspector: Could not retrieve source or target data." << std::endl;
-        return;
-    }
-
-    std::unordered_set<EntityId> const selected_set(selected_entity_ids.begin(), selected_entity_ids.end());
-    std::size_t const total_copied = source_event_data->copyByEntityIds(*target_event_data, selected_set, NotifyObservers::Yes);
-
-    if (total_copied > 0) {
-        std::cout << "DigitalEventSeriesInspector: Copied " << total_copied
-                  << " events from " << _active_key << " to " << target_key << std::endl;
+    if (dispatchCopyEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, target_key, selected_entity_ids)) {
+        std::cout << "DigitalEventSeriesInspector: Copied selected events from "
+                  << _active_key << " to " << target_key << std::endl;
     } else {
-        std::cout << "DigitalEventSeriesInspector: No events found with the selected EntityIds to copy." << std::endl;
+        std::cout << "DigitalEventSeriesInspector: Failed to copy selected events." << std::endl;
     }
 }
 
 void DigitalEventSeriesInspector::_deleteSelectedEvents() {
-    if (!_data_view) {
+    if (!_data_view || _active_key.empty()) {
         return;
     }
 
@@ -294,17 +274,13 @@ void DigitalEventSeriesInspector::_deleteSelectedEvents() {
         return;
     }
 
-    auto event_data = dataManager()->getData<DigitalEventSeries>(_active_key);
-    if (!event_data) {
-        std::cerr << "DigitalEventSeriesInspector: DigitalEventSeries object ('" << _active_key << "') not found." << std::endl;
-        return;
+    if (dispatchDeleteEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, selected_entity_ids)) {
+        std::cout << "DigitalEventSeriesInspector: Deleted selected events from '"
+                  << _active_key << "'." << std::endl;
+    } else {
+        std::cout << "DigitalEventSeriesInspector: Failed to delete selected events." << std::endl;
     }
-
-    std::unordered_set<EntityId> const selected_set(selected_entity_ids.begin(), selected_entity_ids.end());
-    std::size_t const total_deleted = event_data->deleteByEntityIds(selected_set, NotifyObservers::Yes);
-
-    std::cout << "DigitalEventSeriesInspector: Deleted " << total_deleted
-              << " events from '" << _active_key << "'." << std::endl;
 }
 
 void DigitalEventSeriesInspector::_moveEventsToGroup(int group_id) {

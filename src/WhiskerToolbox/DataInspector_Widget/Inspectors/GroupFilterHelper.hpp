@@ -3,43 +3,48 @@
 
 /**
  * @file GroupFilterHelper.hpp
- * @brief Helper functions for group filter combo box management and move/copy operations
- * 
- * Provides shared functionality for populating and managing group filter
- * combo boxes in inspector widgets, as well as move/copy operations for
- * RaggedTimeSeries-derived data types. This allows LineInspector and MaskInspector
- * to share common logic.
- * 
- * @see LineInspector
- * @see MaskInspector
+ * @brief Helper functions for group filter combo box management and inspector command dispatch.
+ *
+ * Provides shared functionality for populating and managing group filter combo boxes in
+ * inspector widgets, as well as dispatching discrete entity move/copy/delete and image-size
+ * rescaling operations through the session `CommandDispatcher` (falling back to standalone
+ * `executeSingleCommand` when no dispatcher is attached).
+ *
+ * @note Lives inside `DataInspector_Widget` and keeps `Commands/` headers confined to
+ *       `GroupFilterHelper.cpp` so public inspector headers remain decoupled from command
+ *       serialization types.
  */
 
-#include "DataManager/DataManager.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "GroupManagementWidget/GroupManager.hpp"
-#include "Observer/Observer_Data.hpp"
 
 #include <QComboBox>
 #include <QObject>
 #include <QString>
 
-#include <iostream>
+#include <memory>
 #include <string>
-#include <unordered_set>
 #include <vector>
+
+class DataManager;
+struct ImageSize;
+
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
 
 /**
  * @brief Populate a group filter combo box with available groups
- * 
+ *
  * Clears the combo box and populates it with:
  * - "All Groups" as the first item (index 0)
  * - All groups from the GroupManager (if provided)
- * 
+ *
  * Signals are blocked during population to avoid triggering filter changes.
- * 
+ *
  * @param combo_box The combo box to populate
  * @param group_manager Pointer to GroupManager (can be nullptr)
- * 
+ *
  * @post combo_box contains "All Groups" plus all groups from group_manager
  * @post combo_box current index is set to 0 ("All Groups") if no valid selection exists
  */
@@ -47,15 +52,15 @@ void populateGroupFilterCombo(QComboBox * combo_box, GroupManager * group_manage
 
 /**
  * @brief Connect GroupManager signals to a slot for updating group filter combo
- * 
+ *
  * Connects the groupCreated, groupRemoved, and groupModified signals from
  * GroupManager to the provided slot. This allows the combo box to automatically
  * update when groups change.
- * 
+ *
  * @param group_manager Pointer to GroupManager (can be nullptr)
  * @param receiver Object that will receive the signals
  * @param slot Slot function to call when groups change
- * 
+ *
  * @note Uses Qt5-style connect syntax. The slot should repopulate the combo box.
  */
 template<typename Receiver>
@@ -69,117 +74,94 @@ void connectGroupManagerSignals(GroupManager * group_manager, Receiver * receive
 
 /**
  * @brief Restore selection in group filter combo box after repopulation
- * 
+ *
  * Attempts to restore the previous selection after the combo box has been
  * repopulated. Tries to restore by index first, then by text if index fails.
  * Falls back to "All Groups" (index 0) if the previous selection is no longer valid.
- * 
+ *
  * @param combo_box The combo box to restore selection in
  * @param previous_index The index that was selected before repopulation
  * @param previous_text The text that was selected before repopulation (optional)
- * 
+ *
  * @post combo_box has a valid selection (at least index 0)
  */
 void restoreGroupFilterSelection(QComboBox * combo_box, int previous_index, QString const & previous_text = QString());
 
 /**
- * @brief Move selected entities from source to target data
- * 
- * Template function that moves entities by EntityId from a source RaggedTimeSeries
- * to a target RaggedTimeSeries. Works with any RaggedTimeSeries-derived type
- * (LineData, MaskData, PointData, etc.).
- * 
- * @tparam DataType The RaggedTimeSeries-derived type (e.g., LineData, MaskData)
- * @param data_manager Pointer to DataManager
- * @param active_key Source data key
- * @param target_key Target data key
- * @param selected_entity_ids Vector of EntityIds to move
- * @return Number of entities successfully moved
- * 
- * @pre data_manager != nullptr
- * @pre !active_key.empty()
- * @pre !target_key.empty()
- * @pre Source and target data exist in data_manager
- * @post Selected entities are moved from source to target
+ * @brief Dispatch a `MoveByEntityIds` command for the selected discrete entities.
+ *
+ * Deduplicates and filters invalid (`EntityId{0}`) identifiers before dispatching through
+ * @p dispatcher (or `executeSingleCommand` when @p dispatcher is nullptr).
+ *
+ * @param data_manager Shared DataManager hosting @p source_key and @p target_key.
+ * @param dispatcher Non-owning session CommandDispatcher (may be nullptr).
+ * @param source_key Logical key of the source container.
+ * @param target_key Logical key of the destination container.
+ * @param selected_entity_ids EntityIds selected for moving.
+ * @param convert_clock Whether to convert timestamps across differing clocks.
+ * @return true if the command succeeded, false otherwise.
  */
-template<typename DataType>
-std::size_t moveEntitiesByIds(
-    DataManager * data_manager,
-    std::string const & active_key,
-    std::string const & target_key,
-    std::vector<EntityId> const & selected_entity_ids) {
-    if (!data_manager || active_key.empty() || target_key.empty() || selected_entity_ids.empty()) {
-        return 0;
-    }
-
-    auto source_data = data_manager->getData<DataType>(active_key);
-    auto target_data = data_manager->getData<DataType>(target_key);
-
-    if (!source_data) {
-        std::cerr << "moveEntitiesByIds: Source " << typeid(DataType).name() 
-                  << " object ('" << active_key << "') not found." << std::endl;
-        return 0;
-    }
-    if (!target_data) {
-        std::cerr << "moveEntitiesByIds: Target " << typeid(DataType).name() 
-                  << " object ('" << target_key << "') not found." << std::endl;
-        return 0;
-    }
-
-    std::unordered_set<EntityId> const selected_entity_ids_set(selected_entity_ids.begin(), selected_entity_ids.end());
-    std::size_t const total_moved = source_data->moveByEntityIds(*target_data, selected_entity_ids_set, NotifyObservers::Yes);
-
-    return total_moved;
-}
+[[nodiscard]] bool dispatchMoveEntitiesByIds(
+        std::shared_ptr<DataManager> const & data_manager,
+        commands::CommandDispatcher * dispatcher,
+        std::string const & source_key,
+        std::string const & target_key,
+        std::vector<EntityId> const & selected_entity_ids,
+        bool convert_clock = false);
 
 /**
- * @brief Copy selected entities from source to target data
- * 
- * Template function that copies entities by EntityId from a source RaggedTimeSeries
- * to a target RaggedTimeSeries. Works with any RaggedTimeSeries-derived type
- * (LineData, MaskData, PointData, etc.).
- * 
- * @tparam DataType The RaggedTimeSeries-derived type (e.g., LineData, MaskData)
- * @param data_manager Pointer to DataManager
- * @param active_key Source data key
- * @param target_key Target data key
- * @param selected_entity_ids Vector of EntityIds to copy
- * @return Number of entities successfully copied
- * 
- * @pre data_manager != nullptr
- * @pre !active_key.empty()
- * @pre !target_key.empty()
- * @pre Source and target data exist in data_manager
- * @post Selected entities are copied from source to target (source unchanged)
+ * @brief Dispatch a `CopyByEntityIds` command for the selected discrete entities.
+ *
+ * Deduplicates and filters invalid (`EntityId{0}`) identifiers before dispatching through
+ * @p dispatcher (or `executeSingleCommand` when @p dispatcher is nullptr).
+ *
+ * @param data_manager Shared DataManager hosting @p source_key and @p target_key.
+ * @param dispatcher Non-owning session CommandDispatcher (may be nullptr).
+ * @param source_key Logical key of the source container.
+ * @param target_key Logical key of the destination container.
+ * @param selected_entity_ids EntityIds selected for copying.
+ * @param convert_clock Whether to convert timestamps across differing clocks.
+ * @return true if the command succeeded, false otherwise.
  */
-template<typename DataType>
-std::size_t copyEntitiesByIds(
-    DataManager * data_manager,
-    std::string const & active_key,
-    std::string const & target_key,
-    std::vector<EntityId> const & selected_entity_ids) {
-    if (!data_manager || active_key.empty() || target_key.empty() || selected_entity_ids.empty()) {
-        return 0;
-    }
+[[nodiscard]] bool dispatchCopyEntitiesByIds(
+        std::shared_ptr<DataManager> const & data_manager,
+        commands::CommandDispatcher * dispatcher,
+        std::string const & source_key,
+        std::string const & target_key,
+        std::vector<EntityId> const & selected_entity_ids,
+        bool convert_clock = false);
 
-    auto source_data = data_manager->getData<DataType>(active_key);
-    auto target_data = data_manager->getData<DataType>(target_key);
+/**
+ * @brief Dispatch a `DeleteByEntityIds` command for the selected discrete entities.
+ *
+ * Deduplicates and filters invalid (`EntityId{0}`) identifiers before dispatching through
+ * @p dispatcher (or `executeSingleCommand` when @p dispatcher is nullptr).
+ *
+ * @param data_manager Shared DataManager hosting @p data_key.
+ * @param dispatcher Non-owning session CommandDispatcher (may be nullptr).
+ * @param data_key Logical key of the container to delete entities from.
+ * @param selected_entity_ids EntityIds selected for deletion.
+ * @return true if the command succeeded, false otherwise.
+ */
+[[nodiscard]] bool dispatchDeleteEntitiesByIds(
+        std::shared_ptr<DataManager> const & data_manager,
+        commands::CommandDispatcher * dispatcher,
+        std::string const & data_key,
+        std::vector<EntityId> const & selected_entity_ids);
 
-    if (!source_data) {
-        std::cerr << "copyEntitiesByIds: Source " << typeid(DataType).name() 
-                  << " object ('" << active_key << "') not found." << std::endl;
-        return 0;
-    }
-    if (!target_data) {
-        std::cerr << "copyEntitiesByIds: Target " << typeid(DataType).name() 
-                  << " object ('" << target_key << "') not found." << std::endl;
-        return 0;
-    }
+/**
+ * @brief Dispatch a rescaling `ChangeImageSize` command for a spatial container.
+ *
+ * @param data_manager Shared DataManager hosting @p data_key.
+ * @param dispatcher Non-owning session CommandDispatcher (may be nullptr).
+ * @param data_key Logical key of the PointData, LineData, or MaskData container.
+ * @param target_size Positive target image dimensions.
+ * @return true if the command succeeded, false otherwise.
+ */
+[[nodiscard]] bool dispatchChangeImageSize(
+        std::shared_ptr<DataManager> const & data_manager,
+        commands::CommandDispatcher * dispatcher,
+        std::string const & data_key,
+        ImageSize const & target_size);
 
-    std::unordered_set<EntityId> const selected_entity_ids_set(selected_entity_ids.begin(), selected_entity_ids.end());
-    std::size_t const total_copied = source_data->copyByEntityIds(*target_data, selected_entity_ids_set, NotifyObservers::Yes);
-
-    return total_copied;
-}
-
-#endif // GROUP_FILTER_HELPER_HPP
+#endif// GROUP_FILTER_HELPER_HPP

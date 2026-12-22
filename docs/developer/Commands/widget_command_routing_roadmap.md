@@ -308,7 +308,7 @@ private:
 
 ## 4. Small, Independently-Committable Phases (`Phases W1–W4`)
 
-* **`Phase W1` — `DataManager_Widget`, Reactive `GroupManager`, & Spatial/Event Inspectors (`0` New Commands):**
+* **`Phase W1` — ✅ Complete — `DataManager_Widget`, Reactive `GroupManager`, & Spatial/Event Inspectors (`0` New Commands):**
   * Inject `CommandDispatcher *` into `DataManager_Widget` (`+ PRIVATE Commands`) and route `_deleteData` $\to$ `DeleteData`, `_createNewTimeFrame` $\to$ `UpsampleTimeFrame`.
   * Add `GroupCommandObserver` (`+ PUBLIC Commands` on `GroupManagementWidget`) registered on `MainWindow`'s `CommandDispatcher` alongside `EntityRegistry::catalogObservers()` so `GroupManager` refreshes reactively from live (non-tombstoned) `EntityGroupManager` state; route `GroupManager::deleteEntitiesInGroup()` through `DeleteByEntityIds` (enabling `MaskData`/`DigitalEventSeries`/`DigitalIntervalSeries` group deletion too); remove manual `groupManager()->ungroupEntities(...)` from `PointInspector`, `LineInspector`, and `MaskInspector`.
   * Route `GroupFilterHelper.hpp` (`MoveByEntityIds`, `CopyByEntityIds`), `PointInspector`, `LineInspector`, `MaskInspector` (`DeleteByEntityIds`, rescaling `ChangeImageSize`), and `DigitalEventSeriesInspector` (`MoveByEntityIds`, `CopyByEntityIds`, `DeleteByEntityIds`) through `CommandDispatcher`.

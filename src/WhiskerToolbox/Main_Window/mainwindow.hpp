@@ -31,6 +31,7 @@ struct WorkspaceData;
 }// namespace StateManagement
 class EditorCreationController;
 class EditorRegistry;
+class GroupCommandObserver;
 class GroupManager;
 class GroupManagementWidget;
 class SplitButtonHandler;
@@ -150,6 +151,7 @@ private:
     std::unique_ptr<SplitButtonHandler> _split_button_handler;
     std::unique_ptr<commands::CommandRecorder> _command_recorder;
     std::unique_ptr<StateManagement::WorkspaceCommandObserver> _workspace_command_observer;
+    std::unique_ptr<GroupCommandObserver> _group_command_observer;
     std::unique_ptr<commands::CommandDispatcher> _command_dispatcher;
 
     /// Configurable keyboard shortcut manager (installed as QApplication event filter)

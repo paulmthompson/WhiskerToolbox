@@ -298,11 +298,15 @@ void PointInspector::_onApplyImageSizeClicked() {
 
     if (ret == QMessageBox::Yes) {
         // Scale the data
-        point_data->changeImageSize({new_width, new_height});
-        QMessageBox::information(this, "Image Size Changed",
-                                 QString("Image size changed to %1 × %2 and all point data has been scaled proportionally.")
-                                         .arg(new_width)
-                                         .arg(new_height));
+        if (dispatchChangeImageSize(dataManager(), commandDispatcher(), _active_key, {.width = new_width, .height = new_height})) {
+            QMessageBox::information(this, "Image Size Changed",
+                                     QString("Image size changed to %1 × %2 and all point data has been scaled proportionally.")
+                                             .arg(new_width)
+                                             .arg(new_height));
+        } else {
+            QMessageBox::warning(this, "Error",
+                                 QString("Failed to change image size for '%1'.").arg(QString::fromStdString(_active_key)));
+        }
     } else {
         // Just set the new size without scaling
         point_data->setImageSize({new_width, new_height});
@@ -418,12 +422,16 @@ void PointInspector::_onCopyImageSizeClicked() {
 
     if (ret == QMessageBox::Yes) {
         // Scale the data
-        point_data->changeImageSize(media_size);
-        QMessageBox::information(this, "Image Size Changed",
-                                 QString("Image size changed to %1 × %2 (copied from '%3') and all point data has been scaled proportionally.")
-                                         .arg(media_size.width)
-                                         .arg(media_size.height)
-                                         .arg(selected_media_key));
+        if (dispatchChangeImageSize(dataManager(), commandDispatcher(), _active_key, media_size)) {
+            QMessageBox::information(this, "Image Size Changed",
+                                     QString("Image size changed to %1 × %2 (copied from '%3') and all point data has been scaled proportionally.")
+                                             .arg(media_size.width)
+                                             .arg(media_size.height)
+                                             .arg(selected_media_key));
+        } else {
+            QMessageBox::warning(this, "Error",
+                                 QString("Failed to change image size for '%1'.").arg(QString::fromStdString(_active_key)));
+        }
     } else {
         // Just set the new size without scaling
         point_data->setImageSize(media_size);
@@ -521,16 +529,13 @@ void PointInspector::_onMovePointsRequested(std::string const & target_key) {
     std::cout << "PointInspector: Moving " << selected_entity_ids.size()
               << " selected points from '" << _active_key << "' to '" << target_key << "'..." << std::endl;
 
-    std::size_t const total_moved = moveEntitiesByIds<PointData>(
-            dataManager().get(), _active_key, target_key, selected_entity_ids);
-
-    if (total_moved > 0) {
+    if (dispatchMoveEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, target_key, selected_entity_ids)) {
         // Update the view to reflect changes
         _table_view->updateView();
-        std::cout << "PointInspector: Successfully moved " << total_moved
-                  << " selected points." << std::endl;
+        std::cout << "PointInspector: Successfully moved selected points." << std::endl;
     } else {
-        std::cout << "PointInspector: No points found with the selected EntityIds to move." << std::endl;
+        std::cout << "PointInspector: Failed to move selected points." << std::endl;
     }
 }
 
@@ -548,14 +553,11 @@ void PointInspector::_onCopyPointsRequested(std::string const & target_key) {
     std::cout << "PointInspector: Copying " << selected_entity_ids.size()
               << " selected points from '" << _active_key << "' to '" << target_key << "'..." << std::endl;
 
-    std::size_t const total_copied = copyEntitiesByIds<PointData>(
-            dataManager().get(), _active_key, target_key, selected_entity_ids);
-
-    if (total_copied > 0) {
-        std::cout << "PointInspector: Successfully copied " << total_copied
-                  << " selected points." << std::endl;
+    if (dispatchCopyEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, target_key, selected_entity_ids)) {
+        std::cout << "PointInspector: Successfully copied selected points." << std::endl;
     } else {
-        std::cout << "PointInspector: No points found with the selected EntityIds to copy." << std::endl;
+        std::cout << "PointInspector: Failed to copy selected points." << std::endl;
     }
 }
 
@@ -623,43 +625,14 @@ void PointInspector::_onDeletePointsRequested() {
         return;
     }
 
-    auto point_data = dataManager()->getData<PointData>(_active_key);
-    if (!point_data) {
-        std::cerr << "PointInspector: PointData object ('" << _active_key << "') not found for deletion." << std::endl;
-        return;
-    }
-
     std::cout << "PointInspector: Deleting " << selected_entity_ids.size()
               << " selected points from '" << _active_key << "'..." << std::endl;
 
-    // Remove entities from groups first
-    if (groupManager()) {
-        std::unordered_set<EntityId> const entity_ids_set(selected_entity_ids.begin(), selected_entity_ids.end());
-        groupManager()->ungroupEntities(entity_ids_set);
-    }
-
-    // Build the set of valid entity IDs to delete (exclude EntityId(0))
-    std::unordered_set<EntityId> entity_ids_to_delete;
-    entity_ids_to_delete.reserve(selected_entity_ids.size());
-    for (EntityId const entity_id: selected_entity_ids) {
-        if (entity_id != EntityId(0)) {
-            entity_ids_to_delete.insert(entity_id);
-        }
-    }
-
-    // Bulk delete: single O(n + k) pass instead of O(n * k) individual deletions
-    size_t const total_points_deleted = point_data->clearByEntityIds(entity_ids_to_delete, NotifyObservers::No);
-
-    // Notify observers only once at the end
-    if (total_points_deleted > 0) {
-        point_data->notifyObservers();
-
-        // Update the view to reflect changes
+    if (dispatchDeleteEntitiesByIds(
+                dataManager(), commandDispatcher(), _active_key, selected_entity_ids)) {
         _table_view->updateView();
-
-        std::cout << "PointInspector: Successfully deleted " << total_points_deleted
-                  << " selected points." << std::endl;
+        std::cout << "PointInspector: Successfully deleted selected points." << std::endl;
     } else {
-        std::cout << "PointInspector: No points found to delete from the selected rows." << std::endl;
+        std::cout << "PointInspector: Failed to delete selected points." << std::endl;
     }
 }

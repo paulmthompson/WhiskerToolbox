@@ -18,6 +18,7 @@
 #include "EditorState/EditorRegistry.hpp"
 #include "EditorState/OperationContext.hpp"
 #include "EditorState/SelectionContext.hpp"
+#include "GroupManagementWidget/GroupCommandObserver.hpp"
 #include "GroupManagementWidget/GroupManagementWidget.hpp"
 #include "GroupManagementWidget/GroupManager.hpp"
 #include "Media_Widget/Core/MediaWidgetState.hpp"
@@ -251,6 +252,9 @@ MainWindow::MainWindow(QWidget * parent)
     auto * entity_group_manager = _data_manager->getEntityGroupManager();
     if (entity_group_manager) {
         _group_manager = std::make_unique<GroupManager>(entity_group_manager, _data_manager, this);
+        _group_manager->setCommandDispatcher(_command_dispatcher.get());
+        _group_command_observer = std::make_unique<GroupCommandObserver>(_group_manager.get());
+        _command_dispatcher->addObserver(_group_command_observer.get());
     }
 
     // Create TimeScrollBar with state support
@@ -369,7 +373,13 @@ MainWindow::~MainWindow() {
     if (_keymap_manager != nullptr) {
         _keymap_manager->setCommandDispatcher(nullptr);
     }
+    if (_group_manager != nullptr) {
+        _group_manager->setCommandDispatcher(nullptr);
+    }
     if (_command_dispatcher != nullptr) {
+        if (_group_command_observer != nullptr) {
+            _command_dispatcher->removeObserver(_group_command_observer.get());
+        }
         _command_dispatcher->removeObserver(_workspace_command_observer.get());
         _command_dispatcher->removeObserver(_command_recorder.get());
         _command_dispatcher->setTimeController(nullptr);
@@ -1105,7 +1115,7 @@ void MainWindow::_registerEditorTypes() {
 
     TimeScrollBarModule::registerTypes(_editor_registry.get(), _data_manager, _keymap_manager);
 
-    DataManagerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _group_manager.get());
+    DataManagerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _group_manager.get(), commandDispatcher());
 
     GroupManagementWidgetModule::registerTypes(_editor_registry.get(), _data_manager, _group_manager.get());
 

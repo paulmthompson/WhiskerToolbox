@@ -50,6 +50,10 @@ class EditorRegistry;
 class DataManager;
 class GroupManager;
 
+namespace commands {
+class CommandDispatcher;
+}// namespace commands
+
 namespace DataManagerWidgetModule {
 
 /**
@@ -64,13 +68,14 @@ namespace DataManagerWidgetModule {
  * 
  * @param registry The EditorRegistry to register types with
  * @param data_manager Shared DataManager for widget construction
- * @param time_scrollbar TimeScrollBar for time navigation (can be nullptr)
  * @param group_manager GroupManager for entity groups (can be nullptr)
+ * @param dispatcher Optional session CommandDispatcher for executing data/clock commands
  */
 void registerTypes(EditorRegistry * registry,
                    std::shared_ptr<DataManager> data_manager,
-                   GroupManager * group_manager);
+                   GroupManager * group_manager,
+                   commands::CommandDispatcher * dispatcher = nullptr);
 
-}  // namespace DataManagerWidgetModule
+}// namespace DataManagerWidgetModule
 
-#endif // DATA_MANAGER_WIDGET_REGISTRATION_HPP
+#endif// DATA_MANAGER_WIDGET_REGISTRATION_HPP
