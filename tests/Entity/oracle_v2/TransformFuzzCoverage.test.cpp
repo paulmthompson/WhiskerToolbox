@@ -210,18 +210,11 @@ void verifyPipelineModesAndLineage(
     REQUIRE(out_cid.isValid());
 
     // 2. Counterfactual Laws M1 & M2
-    // Note: AnalogDifference operates on array-index neighbors rather than TimeFrameIndex steps,
-    // so sparse irregular-stride AnalogTimeSeries ("ana_sparse") violate frame-unit WindowStencil.
-    bool const skip_sparse_analog_metamorphic =
-            (src_key == "ana_sparse" &&
-             std::ranges::any_of(step_names, [](std::string const & s) {
-                 return s == "AnalogDifference";
-             }));
-    if (!skip_metamorphic && !skip_sparse_analog_metamorphic) {
+    if (!skip_metamorphic) {
         auto const meta = verifyPipelineMetamorphicLineage(
                 dm, pipeline, src_cid, out_cid, rng, max_metamorphic_samples);
         INFO(meta.formatReport());
-        REQUIRE(meta.ok);
+        CHECK(meta.ok);
         ++counters.metamorphic_checked;
         counters.law_m1_checks += meta.law_m1_checks;
         counters.law_m2_checks += meta.law_m2_checks;

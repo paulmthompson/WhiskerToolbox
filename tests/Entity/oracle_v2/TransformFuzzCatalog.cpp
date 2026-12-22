@@ -85,25 +85,6 @@ TransformFuzzCatalog const & defaultTransformFuzzCatalog() {
                         .out_of_place_contract = IdentityContract::DerivedTransformMapping,
                         .mode2_in_place_contract = IdentityContract::MonotonicTombstone});
 
-        // Stateful run-merging / greedy-lockout detectors whose TransformCouplingCatalog stencil
-        // reports local lockout/duration extents rather than whole-session cascading coupling:
-        // still verified under Mode 1 / Mode 2 IdentityContracts, but skip local-window Laws M1/M2.
-        c.setRuleOverride(
-                "AnalogIntervalThreshold",
-                TransformFuzzRule{
-                        .skip_pipeline_fuzz = false,
-                        .skip_metamorphic_replay = true,
-                        .out_of_place_contract = IdentityContract::DerivedTransformMapping,
-                        .mode2_in_place_contract = IdentityContract::CoalesceOrBranch});
-
-        c.setRuleOverride(
-                "AnalogEventThreshold",
-                TransformFuzzRule{
-                        .skip_pipeline_fuzz = false,
-                        .skip_metamorphic_replay = true,
-                        .out_of_place_contract = IdentityContract::DerivedTransformMapping,
-                        .mode2_in_place_contract = IdentityContract::CoalesceOrBranch});
-
         return c;
     }();
     return catalog;
