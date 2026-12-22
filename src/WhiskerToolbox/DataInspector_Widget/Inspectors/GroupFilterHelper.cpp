@@ -9,6 +9,7 @@
 #include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
 #include "Commands/DataObjects/ChangeImageSize.hpp"
+#include "Commands/DataObjects/SetImageSize.hpp"
 #include "Commands/Identity/CopyByEntityIds.hpp"
 #include "Commands/Identity/DeleteByEntityIds.hpp"
 #include "Commands/Identity/MoveByEntityIds.hpp"
@@ -214,4 +215,20 @@ bool dispatchChangeImageSize(
     params.height = target_size.height;
 
     return dispatchTypedCommand(data_manager, dispatcher, "ChangeImageSize", params);
+}
+
+bool dispatchSetImageSize(
+        std::shared_ptr<DataManager> const & data_manager,
+        commands::CommandDispatcher * dispatcher,
+        std::string const & data_key,
+        ImageSize const & target_size) {
+    if (!data_manager || data_key.empty() || target_size.width <= 0 || target_size.height <= 0) {
+        return false;
+    }
+
+    commands::SetImageSizeParams params;
+    params.data_key = data_key;
+    params.image_size = target_size;
+
+    return dispatchTypedCommand(data_manager, dispatcher, "SetImageSize", params);
 }

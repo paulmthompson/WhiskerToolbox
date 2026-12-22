@@ -34,7 +34,7 @@ void PointData::changeImageSize(ImageSize const & image_size) {
     if (_image_size.width == -1 || _image_size.height == -1) {
         std::cout << "No size set for current image. "
                   << " Please set a valid image size before trying to scale" << std::endl;
-        _image_size = image_size;// Set the image size if it wasn't set before
+        setImageSize(image_size);// Set the image size if it wasn't set before
         return;
     }
 

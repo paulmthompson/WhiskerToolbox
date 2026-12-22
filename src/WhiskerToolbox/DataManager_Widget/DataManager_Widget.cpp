@@ -28,6 +28,7 @@
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
+#include "Commands/Identity/CreateData.hpp"
 #include "Commands/Identity/DeleteData.hpp"
 #include "Commands/UpsampleTimeFrame.hpp"
 #include "Commands/register_core_commands.hpp"
@@ -242,52 +243,62 @@ void DataManager_Widget::_createNewData(std::string const & key, std::string con
         return;
     }
 
-    auto time_key = TimeKey("time");
-    if (!timeframe_key.empty()) {
-        time_key = TimeKey(timeframe_key);
-    }
+    std::string const resolved_time_key = timeframe_key.empty() ? "time" : timeframe_key;
 
+    std::optional<commands::CreatableDataType> creatable_type;
+    bool is_spatial = false;
     if (type == "Point") {
-
-        _data_manager->setData<PointData>(key, time_key);
-
-        if (auto media = _data_manager->getData<MediaData>("media")) {
-            if (auto created = _data_manager->getData<PointData>(key)) {
-                created->setImageSize(media->getImageSize());
-            }
-        }
-
+        creatable_type = commands::CreatableDataType::Points;
+        is_spatial = true;
     } else if (type == "Mask") {
-
-        _data_manager->setData<MaskData>(key, time_key);
-
-        if (auto media = _data_manager->getData<MediaData>("media")) {
-            if (auto created = _data_manager->getData<MaskData>(key)) {
-                created->setImageSize(media->getImageSize());
-            }
-        }
-
+        creatable_type = commands::CreatableDataType::Mask;
+        is_spatial = true;
     } else if (type == "Line") {
-
-        _data_manager->setData<LineData>(key, time_key);
-
-        if (auto media = _data_manager->getData<MediaData>("media")) {
-            if (auto created = _data_manager->getData<LineData>(key)) {
-                created->setImageSize(media->getImageSize());
-            }
-        }
-
+        creatable_type = commands::CreatableDataType::Line;
+        is_spatial = true;
     } else if (type == "Analog Time Series") {
-        _data_manager->setData<AnalogTimeSeries>(key, time_key);
+        creatable_type = commands::CreatableDataType::Analog;
     } else if (type == "Interval") {
-        _data_manager->setData<DigitalIntervalSeries>(key, time_key);
+        creatable_type = commands::CreatableDataType::DigitalInterval;
     } else if (type == "Event") {
-        _data_manager->setData<DigitalEventSeries>(key, time_key);
+        creatable_type = commands::CreatableDataType::DigitalEvent;
     } else if (type == "Tensor") {
-        _data_manager->setData<TensorData>(key, time_key);
+        creatable_type = commands::CreatableDataType::Tensor;
     } else {
         std::cout << "Unsupported data type" << std::endl;
         return;
+    }
+
+    commands::CreateDataParams params;
+    params.data_key = key;
+    params.data_type = *creatable_type;
+    params.time_key = resolved_time_key;
+    params.overwrite = false;
+
+    if (is_spatial) {
+        if (auto media = _data_manager->getData<MediaData>("media")) {
+            ImageSize const media_size = media->getImageSize();
+            if (media_size.width > 0 && media_size.height > 0) {
+                params.image_size = media_size;
+            }
+        }
+    }
+
+    commands::register_core_commands();
+
+    auto const params_json = rfl::json::write(params);
+    commands::CommandResult result;
+    if (_command_dispatcher != nullptr) {
+        result = _command_dispatcher->dispatchSingle("CreateData", params_json);
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = _data_manager;
+        result = commands::executeSingleCommand("CreateData", params_json, ctx);
+    }
+
+    if (!result.success) {
+        std::cerr << "DataManager_Widget::_createNewData failed: "
+                  << result.error_message << std::endl;
     }
 }
 

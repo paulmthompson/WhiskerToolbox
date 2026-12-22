@@ -164,4 +164,19 @@ void restoreGroupFilterSelection(QComboBox * combo_box, int previous_index, QStr
         std::string const & data_key,
         ImageSize const & target_size);
 
+/**
+ * @brief Dispatch a metadata-only `SetImageSize` command for a spatial container.
+ *
+ * @param data_manager Shared DataManager hosting @p data_key.
+ * @param dispatcher Non-owning session CommandDispatcher (may be nullptr).
+ * @param data_key Logical key of the PointData, LineData, or MaskData container.
+ * @param target_size Positive target image dimensions (metadata only, no coordinate scaling).
+ * @return true if the command succeeded, false otherwise.
+ */
+[[nodiscard]] bool dispatchSetImageSize(
+        std::shared_ptr<DataManager> const & data_manager,
+        commands::CommandDispatcher * dispatcher,
+        std::string const & data_key,
+        ImageSize const & target_size);
+
 #endif// GROUP_FILTER_HELPER_HPP

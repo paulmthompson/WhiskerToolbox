@@ -142,6 +142,20 @@ TEST_CASE("DataManager_Widget - Routes DeleteData and UpsampleTimeFrame through 
         REQUIRE(recorder.trace()[0].command_name == "DeleteData");
     }
 
+    SECTION("_createNewData records CreateData and creates container on target clock") {
+        bool const invoked = QMetaObject::invokeMethod(
+                fixture.widget.get(),
+                "_createNewData",
+                Qt::DirectConnection,
+                Q_ARG(std::string, std::string("created_pts")),
+                Q_ARG(std::string, std::string("Point")),
+                Q_ARG(std::string, std::string("src_clock")));
+        REQUIRE(invoked);
+        REQUIRE(fixture.data_manager->getData<PointData>("created_pts") != nullptr);
+        REQUIRE(recorder.size() == 1);
+        REQUIRE(recorder.trace()[0].command_name == "CreateData");
+    }
+
     fixture.widget->setCommandDispatcher(nullptr);
     dispatcher.removeObserver(&recorder);
 }

@@ -61,11 +61,6 @@ public:
      * @param image_size
      */
     void changeImageSize(ImageSize const & image_size);
-
-    /**
-     * @brief Set the image size
-     */
-    void setImageSize(ImageSize const & image_size) { _image_size = image_size; }
 };
 
 using MaskDataView = RaggedTimeSeriesView<Mask2D>;

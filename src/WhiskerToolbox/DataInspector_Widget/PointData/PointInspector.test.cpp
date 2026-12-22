@@ -1569,6 +1569,14 @@ TEST_CASE("PointInspector - Routes move, copy, delete, and image scaling through
     REQUIRE(recorder.size() == 4);
     REQUIRE(recorder.trace()[3].command_name == "ChangeImageSize");
 
+    // 5. Metadata-only SetImageSize via helper -> records SetImageSize without scaling coordinates
+    REQUIRE(dispatchSetImageSize(data_manager, &dispatcher, "dst_points", ImageSize{.width = 400, .height = 400}));
+    REQUIRE(dst_points->getImageSize().width == 400);
+    REQUIRE(dst_points->getAtTime(TimeFrameIndex(10)).front().x == Catch::Approx(60.0f));
+    REQUIRE(dst_points->getAtTime(TimeFrameIndex(10)).front().y == Catch::Approx(80.0f));
+    REQUIRE(recorder.size() == 5);
+    REQUIRE(recorder.trace()[4].command_name == "SetImageSize");
+
     inspector.setCommandDispatcher(nullptr);
     group_manager.setCommandDispatcher(nullptr);
     dispatcher.removeObserver(&group_observer);

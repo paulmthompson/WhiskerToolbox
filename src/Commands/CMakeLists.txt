@@ -30,10 +30,16 @@ set(COMMAND_SOURCES
 
     DataObjects/ChangeImageSize.hpp
     DataObjects/ChangeImageSize.cpp
+    DataObjects/SetImageSize.hpp
+    DataObjects/SetImageSize.cpp
     DataObjects/DigitalTimeSeries/AddInterval.hpp
     DataObjects/DigitalTimeSeries/AddInterval.cpp
+    DataObjects/DigitalTimeSeries/ClearIntervalRange.hpp
+    DataObjects/DigitalTimeSeries/ClearIntervalRange.cpp
     DataObjects/DigitalTimeSeries/FlipEventAtTime.hpp
     DataObjects/DigitalTimeSeries/FlipEventAtTime.cpp
+    DataObjects/DigitalTimeSeries/SetDigitalEventAtTime.hpp
+    DataObjects/DigitalTimeSeries/SetDigitalEventAtTime.cpp
     DataObjects/DigitalTimeSeries/SetEventAtTime.hpp
     DataObjects/DigitalTimeSeries/SetEventAtTime.cpp
 
@@ -68,6 +74,8 @@ set(COMMAND_SOURCES
         Identity/CloneData.cpp
         Identity/CopyByEntityIds.hpp
         Identity/CopyByEntityIds.cpp
+        Identity/CreateData.hpp
+        Identity/CreateData.cpp
         Identity/RenameData.hpp
         Identity/RenameData.cpp
         Identity/RenameTimeFrame.hpp
@@ -96,6 +104,7 @@ target_link_libraries(Commands PRIVATE WhiskerToolbox::TimeController)
 target_link_libraries(Commands PRIVATE DataManagerIO)
 target_link_libraries(Commands PUBLIC
     reflectcpp::reflectcpp
+    NEURALYZER_GEOMETRY
     WhiskerToolbox::ParameterSchema
     WhiskerToolbox::Entity
     WhiskerToolbox::ObserverData

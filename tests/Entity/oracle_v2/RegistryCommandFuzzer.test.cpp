@@ -76,14 +76,16 @@ void registerAllCommandLibraries() {
     Neuralyzer::Transforms::V2::register_transformsv2_commands();
 }
 
-constexpr std::array<char const *, 23> kAllRegisteredCommandNames = {
+constexpr std::array<char const *, 27> kAllRegisteredCommandNames = {
         "AddInterval",
         "AdvanceFrame",
         "ChangeImageSize",
+        "ClearIntervalRange",
         "ClearLineDataAtTime",
         "CloneData",
         "CopyByEntityIds",
         "CopyByTimeRange",
+        "CreateData",
         "DeleteByEntityIds",
         "DeleteData",
         "FlipEventAtTime",
@@ -96,7 +98,9 @@ constexpr std::array<char const *, 23> kAllRegisteredCommandNames = {
         "RunTransformsV2Pipeline",
         "RunTransformsV2PipelineAtTime",
         "SaveData",
+        "SetDigitalEventAtTime",
         "SetEventAtTime",
+        "SetImageSize",
         "SetTimeFrame",
         "SynthesizeData",
         "UpsampleTimeFrame"};
@@ -159,7 +163,7 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
     REQUIRE(unenrolled.empty());
 
     auto const enrolled = discoverEnrolledCommands(reg, catalog);
-    REQUIRE(enrolled.size() >= 23U);
+    REQUIRE(enrolled.size() >= 27U);
     REQUIRE(enrolled.size() == reg.availableCommands().size());
 
     auto const spec_errors = validateEnrolledCommandSpecs(enrolled, catalog);
@@ -186,8 +190,10 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
     }
 
     for (char const * undoable_expected: {
+                 "ClearIntervalRange",
                  "CloneData",
                  "CopyByEntityIds",
+                 "CreateData",
                  "DeleteByEntityIds",
                  "DeleteData",
                  "LoadData",
@@ -195,6 +201,8 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
                  "MoveByTimeRange",
                  "RenameData",
                  "RenameTimeFrame",
+                 "SetDigitalEventAtTime",
+                 "SetImageSize",
                  "SetTimeFrame"}) {
         auto const info = reg.commandInfo(undoable_expected);
         REQUIRE(info.has_value());

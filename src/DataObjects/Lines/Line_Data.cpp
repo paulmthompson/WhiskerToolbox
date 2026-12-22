@@ -28,7 +28,7 @@ void LineData::changeImageSize(ImageSize const & image_size) {
     if (_image_size.width <= 0 || _image_size.height <= 0) {
         std::cout << "No size set for current image. "
                   << " Please set a valid image size before trying to scale" << std::endl;
-        _image_size = image_size;
+        setImageSize(image_size);
         return;
     }
 

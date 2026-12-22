@@ -33,7 +33,8 @@ TEST_CASE("getAvailableCommands returns all known commands", "[commands][introsp
             "SaveData", "LoadData", "SynthesizeData", "AdvanceFrame",
             "SetEventAtTime", "ClearLineDataAtTime", "FlipEventAtTime",
             "UpsampleTimeFrame", "RunTransformsV2PipelineAtTime", "RunTransformsV2Pipeline",
-            "ChangeImageSize", "RenameData", "RenameTimeFrame", "SetTimeFrame",
+            "ChangeImageSize", "SetImageSize", "CreateData", "SetDigitalEventAtTime",
+            "ClearIntervalRange", "RenameData", "RenameTimeFrame", "SetTimeFrame",
             "DeleteData", "MoveByEntityIds", "DeleteByEntityIds",
             "CloneData", "CopyByEntityIds"};
 
@@ -183,6 +184,10 @@ TEST_CASE("All annotated core commands have tooltips on every field", "[commands
             "SaveData",
             "LoadData",
             "UpsampleTimeFrame",
+            "SetImageSize",
+            "CreateData",
+            "SetDigitalEventAtTime",
+            "ClearIntervalRange",
     };
 
     for (auto const & cmd_name: annotated_commands) {

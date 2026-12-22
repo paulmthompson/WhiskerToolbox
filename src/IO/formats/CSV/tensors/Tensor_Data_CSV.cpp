@@ -210,7 +210,9 @@ bool save(std::string const & filepath,
     assert(tensor && "save: tensor must not be null");
 
     auto const shape = tensor->shape();
-    assert(shape.size() >= 2 && "save: tensor must be at least 2D");
+    if (shape.size() < 2) {
+        return false;
+    }
 
     std::filesystem::path const target_path(filepath);
 

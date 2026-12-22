@@ -75,13 +75,6 @@ public:
     */
 
     /**
-     * @brief Set the image size
-     * 
-     * @param image_size The image size
-     */
-    void setImageSize(ImageSize const & image_size) { _image_size = image_size; }
-
-    /**
      * @brief Change the size of the canvas the points belong to
      *
      * This will scale all points in the data structure by the ratio of the

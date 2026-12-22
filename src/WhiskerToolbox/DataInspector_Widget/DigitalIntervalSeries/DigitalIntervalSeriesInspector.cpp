@@ -6,6 +6,7 @@
 #include "Commands/Core/CommandDispatcher.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
 #include "Commands/DataObjects/DigitalTimeSeries/AddInterval.hpp"
+#include "Commands/DataObjects/DigitalTimeSeries/ClearIntervalRange.hpp"
 #include "Commands/DataObjects/DigitalTimeSeries/FlipEventAtTime.hpp"
 #include "Commands/Identity/DeleteByEntityIds.hpp"
 #include "Commands/register_core_commands.hpp"
@@ -457,8 +458,13 @@ void DigitalIntervalSeriesInspector::_removeIntervalButton() {
     if (_interval_epoch) {
         _interval_epoch = false;
         ui->remove_interval_button->setText("Remove Interval");
-        for (int64_t i = _interval_start; i < current_time; i++) {
-            intervals->setEventAtTime(TimeFrameIndex(i), false);
+        if (_interval_start < current_time) {
+            commands::ClearIntervalRangeParams params{
+                    .interval_key = _active_key,
+                    .start_frame = _interval_start,
+                    .end_frame = current_time - 1};
+            static_cast<void>(dispatchSingleIntervalCommand(
+                    dataManager(), commandDispatcher(), "ClearIntervalRange", rfl::json::write(params)));
         }
     } else {
         _interval_start = current_time;

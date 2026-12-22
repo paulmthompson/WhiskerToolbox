@@ -1,6 +1,11 @@
 #include "DigitalEventSeriesInspector.hpp"
 #include "ui_DigitalEventSeriesInspector.h"
 
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDispatcher.hpp"
+#include "Commands/Core/SequenceExecution.hpp"
+#include "Commands/DataObjects/DigitalTimeSeries/SetDigitalEventAtTime.hpp"
+#include "Commands/register_core_commands.hpp"
 #include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataInspector_Widget/DataInspectorState.hpp"
 #include "DataInspector_Widget/Inspectors/GroupFilterHelper.hpp"
@@ -8,6 +13,8 @@
 #include "DigitalEventSeriesDataView.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "WhiskerToolbox/GroupManagementWidget/GroupManager.hpp"
+
+#include <rfl/json.hpp>
 
 #include <QComboBox>
 #include <QFileDialog>
@@ -199,7 +206,19 @@ void DigitalEventSeriesInspector::_addEventButton() {
 
     if (!events) return;
 
-    events->addEvent(TimeFrameIndex(current_time));
+    commands::register_core_commands();
+    commands::SetDigitalEventAtTimeParams params{
+            .data_key = _active_key,
+            .time = current_time,
+            .present = true};
+    auto const params_json = rfl::json::write(params);
+    if (commandDispatcher() != nullptr) {
+        static_cast<void>(commandDispatcher()->dispatchSingle("SetDigitalEventAtTime", params_json));
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = dataManager();
+        static_cast<void>(commands::executeSingleCommand("SetDigitalEventAtTime", params_json, ctx));
+    }
 
     std::cout << "Number of events is " << events->size() << std::endl;
 
@@ -217,8 +236,19 @@ void DigitalEventSeriesInspector::_removeEventButton() {
 
     if (!events) return;
 
-    bool const removed = events->removeEvent(TimeFrameIndex(current_time));
-    static_cast<void>(removed);
+    commands::register_core_commands();
+    commands::SetDigitalEventAtTimeParams params{
+            .data_key = _active_key,
+            .time = current_time,
+            .present = false};
+    auto const params_json = rfl::json::write(params);
+    if (commandDispatcher() != nullptr) {
+        static_cast<void>(commandDispatcher()->dispatchSingle("SetDigitalEventAtTime", params_json));
+    } else {
+        commands::CommandContext ctx;
+        ctx.data_manager = dataManager();
+        static_cast<void>(commands::executeSingleCommand("SetDigitalEventAtTime", params_json, ctx));
+    }
 
     _calculateEvents();
 }

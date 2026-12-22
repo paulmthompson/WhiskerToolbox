@@ -74,7 +74,6 @@ public:
      * @param image_size
      */
     void changeImageSize(ImageSize const & image_size);
-    void setImageSize(ImageSize const & image_size) { _image_size = image_size; }
 };
 
 using LineDataView = RaggedTimeSeriesView<Line2D>;

@@ -241,12 +241,20 @@ void LineInspector::_onApplyImageSizeClicked() {
 
     // If no current size is set, just set the new size without scaling
     if (current_size.width == -1 || current_size.height == -1) {
-        line_data->setImageSize({new_width, new_height});
-        _updateImageSizeDisplay();
-        QMessageBox::information(this, "Image Size Set",
-                                 QString("Image size set to %1 × %2 (no scaling applied as no previous size was set).")
-                                         .arg(new_width)
-                                         .arg(new_height));
+        if (dispatchSetImageSize(
+                    dataManager(),
+                    commandDispatcher(),
+                    _active_key,
+                    {.width = new_width, .height = new_height})) {
+            _updateImageSizeDisplay();
+            QMessageBox::information(this, "Image Size Set",
+                                     QString("Image size set to %1 × %2 (no scaling applied as no previous size was set).")
+                                             .arg(new_width)
+                                             .arg(new_height));
+        } else {
+            QMessageBox::warning(this, "Error",
+                                 QString("Failed to set image size for '%1'.").arg(QString::fromStdString(_active_key)));
+        }
         return;
     }
 
@@ -279,11 +287,19 @@ void LineInspector::_onApplyImageSizeClicked() {
         }
     } else {
         // Just set the new size without scaling
-        line_data->setImageSize({new_width, new_height});
-        QMessageBox::information(this, "Image Size Set",
-                                 QString("Image size set to %1 × %2 (existing line data was not scaled).")
-                                         .arg(new_width)
-                                         .arg(new_height));
+        if (dispatchSetImageSize(
+                    dataManager(),
+                    commandDispatcher(),
+                    _active_key,
+                    {.width = new_width, .height = new_height})) {
+            QMessageBox::information(this, "Image Size Set",
+                                     QString("Image size set to %1 × %2 (existing line data was not scaled).")
+                                             .arg(new_width)
+                                             .arg(new_height));
+        } else {
+            QMessageBox::warning(this, "Error",
+                                 QString("Failed to set image size for '%1'.").arg(QString::fromStdString(_active_key)));
+        }
     }
 
     _updateImageSizeDisplay();
@@ -358,13 +374,17 @@ void LineInspector::_onCopyImageSizeClicked() {
 
     // If no current size is set, just set the new size without scaling
     if (current_size.width == -1 || current_size.height == -1) {
-        line_data->setImageSize(media_size);
-        _updateImageSizeDisplay();
-        QMessageBox::information(this, "Image Size Set",
-                                 QString("Image size set to %1 × %2 (copied from '%3').")
-                                         .arg(media_size.width)
-                                         .arg(media_size.height)
-                                         .arg(selected_media_key));
+        if (dispatchSetImageSize(dataManager(), commandDispatcher(), _active_key, media_size)) {
+            _updateImageSizeDisplay();
+            QMessageBox::information(this, "Image Size Set",
+                                     QString("Image size set to %1 × %2 (copied from '%3').")
+                                             .arg(media_size.width)
+                                             .arg(media_size.height)
+                                             .arg(selected_media_key));
+        } else {
+            QMessageBox::warning(this, "Error",
+                                 QString("Failed to set image size for '%1'.").arg(QString::fromStdString(_active_key)));
+        }
         return;
     }
 
@@ -399,12 +419,16 @@ void LineInspector::_onCopyImageSizeClicked() {
         }
     } else {
         // Just set the new size without scaling
-        line_data->setImageSize(media_size);
-        QMessageBox::information(this, "Image Size Set",
-                                 QString("Image size set to %1 × %2 (copied from '%3', existing line data was not scaled).")
-                                         .arg(media_size.width)
-                                         .arg(media_size.height)
-                                         .arg(selected_media_key));
+        if (dispatchSetImageSize(dataManager(), commandDispatcher(), _active_key, media_size)) {
+            QMessageBox::information(this, "Image Size Set",
+                                     QString("Image size set to %1 × %2 (copied from '%3', existing line data was not scaled).")
+                                             .arg(media_size.width)
+                                             .arg(media_size.height)
+                                             .arg(selected_media_key));
+        } else {
+            QMessageBox::warning(this, "Error",
+                                 QString("Failed to set image size for '%1'.").arg(QString::fromStdString(_active_key)));
+        }
     }
 
     _updateImageSizeDisplay();

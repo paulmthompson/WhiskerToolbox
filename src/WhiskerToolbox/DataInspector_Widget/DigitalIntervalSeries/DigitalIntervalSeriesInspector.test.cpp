@@ -1618,7 +1618,24 @@ TEST_CASE("DigitalIntervalSeriesInspector routes interval operations through Com
     REQUIRE(recorder.trace()[4].command_name == "DeleteByEntityIds");
     REQUIRE(recorder.trace()[5].command_name == "AddInterval");
 
-    // 6. Delete remaining interval -> DeleteByEntityIds + reactive GroupManager count update
+    // 5b. Carve [50000, 100000) via Remove Interval button -> records ClearIntervalRange in O(log N + K)
+    auto * remove_btn = inspector.findChild<QPushButton *>("remove_interval_button");
+    REQUIRE(remove_btn != nullptr);
+    state->current_position = TimePosition(TimeFrameIndex(50000), master_tf);
+    remove_btn->click();
+    state->current_position = TimePosition(TimeFrameIndex(100000), master_tf);
+    remove_btn->click();
+    QCoreApplication::processEvents();
+
+    REQUIRE(src_intervals->size() == 2);
+    REQUIRE(src_intervals->getStoredInterval(0).start == TimeFrameIndex(10));
+    REQUIRE(src_intervals->getStoredInterval(0).end == TimeFrameIndex(49999));
+    REQUIRE(src_intervals->getStoredInterval(1).start == TimeFrameIndex(100000));
+    REQUIRE(src_intervals->getStoredInterval(1).end == TimeFrameIndex(150000));
+    REQUIRE(recorder.size() == 7);
+    REQUIRE(recorder.trace()[6].command_name == "ClearIntervalRange");
+
+    // 6. Delete first remaining interval -> DeleteByEntityIds + reactive GroupManager count update
     EntityId const remaining_id = src_intervals->getStoredEntityId(0);
     int const gid = group_manager.createGroup(QStringLiteral("IntervalGroup"));
     REQUIRE(group_manager.assignEntitiesToGroup(gid, {remaining_id}));
@@ -1629,10 +1646,10 @@ TEST_CASE("DigitalIntervalSeriesInspector routes interval operations through Com
     emit view.deleteIntervalsRequested();
     QCoreApplication::processEvents();
 
-    REQUIRE(src_intervals->size() == 0);
+    REQUIRE(src_intervals->size() == 1);
     REQUIRE(group_manager.getGroupMemberCount(gid) == 0);
-    REQUIRE(recorder.size() == 7);
-    REQUIRE(recorder.trace()[6].command_name == "DeleteByEntityIds");
+    REQUIRE(recorder.size() == 8);
+    REQUIRE(recorder.trace()[7].command_name == "DeleteByEntityIds");
 
     inspector.setCommandDispatcher(nullptr);
     dispatcher.removeObserver(&group_observer);

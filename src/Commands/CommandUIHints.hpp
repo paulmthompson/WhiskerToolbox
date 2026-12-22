@@ -282,6 +282,88 @@ inline void annotateCopyByEntityIdsSchema(ParameterSchema & schema) {
     convert_clock.is_advanced = true;
 }
 
+inline void annotateSetImageSizeSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "data_key").tooltip =
+            "Key of the PointData, LineData, or MaskData object whose ImageSize metadata is set";
+
+    auto & image_size = requireField(schema, "image_size");
+    image_size.tooltip = "Target positive image dimensions {width, height} (metadata only, no scaling)";
+    if (image_size.nested_schema) {
+        auto & w = requireField(*image_size.nested_schema, "width");
+        w.tooltip = "Target image width in pixels (> 0)";
+        w.min_value = 1.0;
+        w.max_value = 4096.0;
+
+        auto & h = requireField(*image_size.nested_schema, "height");
+        h.tooltip = "Target image height in pixels (> 0)";
+        h.min_value = 1.0;
+        h.max_value = 4096.0;
+    }
+}
+
+inline void annotateCreateDataSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "data_key").tooltip =
+            "Target DataManager key for the newly created empty container";
+    requireField(schema, "data_type").tooltip =
+            "Container type to create (Points, Line, Mask, Analog, DigitalEvent, DigitalInterval, Tensor)";
+    requireField(schema, "time_key").tooltip =
+            "Hosted TimeFrame clock key to bind to the new container";
+
+    auto & image_size = requireField(schema, "image_size");
+    image_size.tooltip =
+            "Optional initial positive ImageSize {width, height} applied to Points, Line, or Mask containers";
+    image_size.is_advanced = true;
+    if (image_size.nested_schema) {
+        auto & w = requireField(*image_size.nested_schema, "width");
+        w.tooltip = "Initial image width in pixels (> 0)";
+        w.min_value = 1.0;
+        w.max_value = 4096.0;
+
+        auto & h = requireField(*image_size.nested_schema, "height");
+        h.tooltip = "Initial image height in pixels (> 0)";
+        h.min_value = 1.0;
+        h.max_value = 4096.0;
+    }
+
+    auto & overwrite = requireField(schema, "overwrite");
+    overwrite.tooltip =
+            "Replace an existing container at data_key instead of failing on key collision";
+    overwrite.is_advanced = true;
+}
+
+inline void annotateSetDigitalEventAtTimeSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "data_key").tooltip =
+            "Data key of the DigitalEventSeries to modify";
+
+    auto & time = requireField(schema, "time");
+    time.tooltip = "Storage TimeFrameIndex on data_key's TimeFrame";
+    time.min_value = 0.0;
+
+    requireField(schema, "present").tooltip =
+            "True to add an event at time; false to remove any event at time";
+}
+
+inline void annotateClearIntervalRangeSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "interval_key").tooltip =
+            "Data key of the disjoint DigitalIntervalSeries to carve";
+
+    auto & start = requireField(schema, "start_frame");
+    start.tooltip = "Inclusive start frame in interval_key's TimeFrame";
+    start.min_value = 0.0;
+
+    auto & end = requireField(schema, "end_frame");
+    end.tooltip = "Inclusive end frame in interval_key's TimeFrame";
+    end.min_value = 0.0;
+}
+
 }// namespace commands
 
 #endif// COMMAND_UI_HINTS_HPP
