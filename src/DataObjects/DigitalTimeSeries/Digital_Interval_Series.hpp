@@ -44,23 +44,32 @@
  * - Automatic time conversion when querying across timeframes
  * - Efficient range queries using binary search on indices
  * 
- * ## Entity System Integration
+ * ## Entity Identity & Mutation Receipts
  * 
- * Each interval can have an associated EntityId for tracking across the application.
- * When setIdentityContext() is called with an EntityRegistry, new intervals are
- * automatically assigned unique EntityIds. This enables:
- * - Linking intervals to analysis results
- * - Group-based selection and filtering
- * - Cross-data-type entity tracking
+ * - **Container & element identity:** An embedded `ContainerIdentity` tracks the container's
+ *   `EntityId` and 1-based `version()`. Default-constructed, copied, and Copy-on-Write view
+ *   instances remain unbound (`containerId() == EntityId{0}`), incurring zero `EntityRegistry`
+ *   locks. When bound to an `EntityRegistry`, mutating methods automatically mint, preserve, or
+ *   tombstone per-interval `EntityId`s (for `IntervalLayout::Disjoint` merges, the earliest-start
+ *   interval's `EntityId` is retained while absorbed intervals are tombstoned) and advance
+ *   `version()` on real storage changes.
+ * - **Zero-allocation splice receipts:** Single-interval mutators (`addEvent`, `setEventAtTime`,
+ *   `removeInterval`) return a stack-allocated `Neuralyzer::Entity::Lineage::SortedSpliceReceipt`
+ *   computed directly during the sorted storage pass. Callers recording provenance in
+ *   `EntityRegistry` convert the receipt via `.toMappingDescriptor()` without snapshotting
+ *   before/after container state, while unbound or local callers discard the receipt at zero
+ *   heap cost.
  * 
  * @see DigitalIntervalStorage.hpp for storage implementation details
  * @see ClockTicksIntervalWithId for the element type returned by view()
  * @see IntervalWithId for index-based lazy-pipeline element type
  * @see TimeFrame for time base management
- * @see EntityRegistry for entity ID management
- * @note Owns sorted interval storage, Copy-on-Write views, element identity slots, and splice index
- *       receipts; session provenance graphs and cross-container orchestration reside in `EntityRegistry`
- *       and upper-tier callers.
+ * @see ContainerIdentity for intrinsic container identity and version tracking
+ * @see EntityRegistry for session entity liveness and provenance storage
+ * @see EntityMutationReceipts for the container mutation receipt contract (`SortedSpliceReceipt`)
+ * @note Owns sorted interval storage, Copy-on-Write views, per-interval `EntityId` slots, and
+ *       structural splice receipts; semantic operation recipes, session provenance graphs, and
+ *       cross-container orchestration reside in `EntityRegistry` and upper-tier callers.
  */
 
 #include "DigitalTimeSeries/IntervalWithId.hpp"// IntervalWithId struct for element access
@@ -391,8 +400,8 @@ public:
      * @brief Copy intervals with specific EntityIds to another DigitalIntervalSeries
      *
      * Copies all intervals matching the given EntityIds to the target series.
-     * Copied intervals get new EntityIds in the target based on the target's
-     * identity context (via addEvent which auto-assigns EntityIds).
+     * Copied intervals receive fresh EntityIds in the target when the target is bound
+     * to an EntityRegistry (via addEvent).
      *
      * @note When the target layout is Disjoint, addEvent merges overlapping intervals and
      *       the number of intervals added may be fewer than the number of EntityIds matched.

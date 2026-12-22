@@ -28,6 +28,7 @@ Layout propagates through `materialize()` and `createView()`. Owning storage's d
 - Overlapping series support read/query APIs (`view()`, `viewInRange()`, `hasIntervalAtTime()`, etc.) and `addEvent()` without merging.
 - Bulk constructors (`DigitalIntervalSeries(std::vector<TimeFrameInterval>)` and `createOverlapping()`) construct `OwningDigitalIntervalStorage` directly via in-place sort + exact `(start, end)` deduplication (`0` hash-table allocations in Tier 0).
 - On verified pairwise-disjoint storage (`OwningDigitalIntervalStorage::isKnownPairwiseDisjoint()`), `addEvent()` and `setEventAtTime(..., false)` resolve containment pre-checks and merge candidate bounds in $O(\log n)$ binary search, and `deleteByEntityIds()` / `removeIntervals()` compact survivors in a single $O(n)$ pass (`removeBySortedIndices`).
+- Single-interval mutators (`addEvent()`, `setEventAtTime()`, `removeInterval()`) return a stack-allocated `Neuralyzer::Entity::Lineage::SortedSpliceReceipt` (`<= 40 B`, `0` heap allocations when discarded, `static_cast<bool>(receipt)` true iff storage and `version()` changed). Provenance-recording callers materialize the exact before-to-after `MappingDescriptor` on demand via `.toMappingDescriptor()` without snapshotting container state (see [Entity Mutation Receipts](../../Entity/Lineage/IndexMappings.qmd#container-mutation-receipts-defgroup-entitymutationreceipts)).
 
 ## EntityId lookup (`LazyEntityIdIndex`)
 

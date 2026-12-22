@@ -87,6 +87,12 @@ Full step-by-step receipts and rejected alternatives are archived in [entity_lin
 // MODIFY: src/Entity/Lineage/IndexMappings.hpp
 namespace Neuralyzer::Entity::Lineage {
 
+/// @defgroup EntityMutationReceipts Container Mutation Receipts
+/// Shared contract: (1) produced inside the container's own storage pass alongside EntityId + edit_version updates,
+/// (2) explicit operator bool() == true iff storage & edit_version advanced (0 heap allocs on no-op),
+/// (3) zero-cost discardability by local callers + on-demand MappingDescriptor materialization for provenance edges.
+/// @{
+
 /// Stack-allocated O(1) receipt for any single sorted-container splice (0 heap allocations when discarded).
 /// Models contiguous replacement [splice_pos, splice_pos + removed_in) -> [splice_pos, splice_pos + inserted_out)
 /// across pure insert (0->1), in-place resize (1->1), K:1 coalesce (K->1), 1:2 split (1->2), and delete (1->0).
@@ -109,6 +115,7 @@ struct RemovalReceipt {
     BitmaskSurvivor1To1 survivors{}; ///< Populated only when removed_count > 0
 
     [[nodiscard]] constexpr explicit operator bool() const noexcept { return removed_count > 0U; }
+    [[nodiscard]] MappingDescriptor toMappingDescriptor() const;
 };
 
 /// Same-type two-container partition transfer receipt (src@v1 + dst@v1 -> src@v2 + dst@v2).
@@ -117,6 +124,8 @@ struct TransferReceipt {
     BitmaskSurvivor1To1 src_survivors{}; ///< Populated when moved_count > 0
     PiecewiseRunMap dst_from_src{};      ///< Slot 0: dst_after_idx -> src_before_idx
     PiecewiseRunMap dst_retained{};      ///< Slot 1: dst_after_idx -> dst_before_idx
+
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return moved_count > 0U; }
 };
 
 /// Same-type two-container subset copy receipt (src@v1 + dst@v1 -> dst@v2).
@@ -124,7 +133,11 @@ struct CopyReceipt {
     std::size_t copied_count = 0;
     PiecewiseRunMap dst_from_src{};            ///< Slot 0: copied/coalesced source mapping
     PiecewiseRunMap dst_retained_or_absorbed{};///< Slot 1: retained runs + absorbed disjoint outliers
+
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return copied_count > 0U; }
 };
+
+/// @}
 
 } // namespace Neuralyzer::Entity::Lineage
 ```
@@ -199,11 +212,12 @@ CommandResult mutateContainerInPlace(
   * *Selected:* Zero-heap-alloc stack `SortedSpliceReceipt` on single-item splices + single-pass batch receipts (`RemovalReceipt`, `TransferReceipt`, `CopyReceipt`) and read-only `owning*Span()` getters on Tier-1 `DataObjects`, paired with `commands::detail::mutateContainerInPlace<T>` inside `Commands` (`0` changes to `DataManager.hpp`). Unbound loader/ML/plot loops (`!isIdentityBound()`) discard `SortedSpliceReceipt` at `0` heap-allocation cost, `DigitalIntervalSeries` keeps its `inherited_id` coalescing rule completely encapsulated, and both `Commands` and `DataManager.cpp` shed all tracking-only `materialize()`, `EntityId`, and interval copies.
   * *Rejected:* (a) Keeping post-hoc $O(N)$ `before_ids` / `before_intervals` snapshots, `src_ptr->materialize()`, and hash-map diffs in `Commands` (`Step 5.3` stopgap — allocates $O(N)$ scratch vectors on single-frame clicks, materializes full View/Lazy sources to copy 1 element, and leaks container coalescing invariants into `Commands`); (b) adding `mutateInPlace<T>(key, StepRecipe, fn)` onto `DataManager.hpp` (bloats `DataManager.hpp` across ~400 TUs with `ProvenanceDag.hpp` and invites Tier-3 widgets to bypass `ICommand`); (c) returning heap-allocated `PiecewiseRunMap` on every single-element `addEvent` call (allocates vectors in tight 50k-element unbound loader/writer loops even when discarded); (d) having Tier-1 `DataObjects` commit `OpNode`s directly (spams micro-`OpNode`s in loops with no `StepRecipe`).
 * **Step 5.4a (`✅ Complete` — `SortedSpliceReceipt` & `DigitalIntervalSeries` In-Place Commands):**
-  * Added stack-allocated `SortedSpliceReceipt` + `.toMappingDescriptor()` and `composeFlatIndexMappings` to `IndexMappings.hpp/.cpp` (`<= 40 B`, `0` heap allocations when discarded).
-  * Returned `SortedSpliceReceipt` directly from `DigitalIntervalSeries::addEvent`, `setEventAtTime`, and `removeInterval` (with `OwningDigitalIntervalStorage::addInterval` reporting insertion index in $O(0)$ and updated `bind_digital_interval.cpp` lambdas).
-  * Added `commands::detail::mutateContainerInPlace<T>` and `commitSingleContainerInPlaceOpNode`, migrated `AddInterval`, `SetEventAtTime`, `FlipEventAtTime`, `DeleteByEntityIds::undo`, and `CopyByEntityIds::undo`, and **deleted `commitIntervalMutationOpNode`**.
+  * Added stack-allocated `SortedSpliceReceipt` + `.toMappingDescriptor()` and `composeFlatIndexMappings` under `@defgroup EntityMutationReceipts` in `IndexMappings.hpp/.cpp` (`<= 40 B`, `0` heap allocations when discarded).
+  * Returned `SortedSpliceReceipt` directly from `DigitalIntervalSeries::addEvent`, `setEventAtTime`, and `removeInterval` (with `OwningDigitalIntervalStorage::addInterval` reporting insertion index in $O(0)$, updated `Digital_Interval_Series.hpp` `Entity Identity & Mutation Receipts` header contract, and updated `bind_digital_interval.cpp` lambdas).
+  * Added `commands::detail::mutateContainerInPlace<T>` and `commitSingleContainerInPlaceOpNode`, migrated `AddInterval`, `SetEventAtTime`, `FlipEventAtTime`, `DeleteByEntityIds::undo`, and `CopyByEntityIds::undo`, **deleted `commitIntervalMutationOpNode`**, and documented the cross-tier receipt contract in `docs/developer/Entity/index.qmd` and `IndexMappings.qmd`.
 * **Step 5.4b (`🟢 Next` — `RemovalReceipt` & Element-Deletion Commands):**
-  * Build `RemovalReceipt` (`BitmaskSurvivor1To1`) directly inside the single compaction pass of `RaggedTimeSeries::clearAtTimeWithReceipt` / `clearByEntityIdsWithReceipt`, `DigitalEventSeries::deleteByEntityIdsWithReceipt`, and `DigitalIntervalSeries::deleteByEntityIdsWithReceipt` (with existing `bool`/`size_t` methods delegating in 1 line).
+  * Add `RemovalReceipt` (`BitmaskSurvivor1To1` + `toMappingDescriptor()`) under `@defgroup EntityMutationReceipts` in `IndexMappings.hpp`, and build it directly inside the single compaction pass of `RaggedTimeSeries::clearAtTimeWithReceipt` / `clearByEntityIdsWithReceipt`, `DigitalEventSeries::deleteByEntityIdsWithReceipt`, and `DigitalIntervalSeries::deleteByEntityIdsWithReceipt` (with existing `bool`/`size_t` methods delegating in 1 line).
+  * Replace the stale `setIdentityContext()` `@file` blocks in `Digital_Event_Series.hpp` and `RaggedTimeSeries.hpp` with `## Entity Identity & Mutation Receipts` (`@see ContainerIdentity`, `@see EntityMutationReceipts`), matching `Digital_Interval_Series.hpp`.
   * Migrate `ClearLineDataAtTime` and `DeleteByEntityIds` (`execute()`) — **deleting `commitSurvivorDeletionOpNode`'s `before_ids` snapshot + hash-map diff**.
 * **Step 5.4c (`TransferReceipt` & Partition-Transfer `Move*` Commands):**
   * Add `TransferReceipt` and container-owned transfer receipt builders on `RaggedTimeSeries`, `DigitalEventSeries`, and `DigitalIntervalSeries` (supporting optional cross-clock `TimeFrame` conversion).

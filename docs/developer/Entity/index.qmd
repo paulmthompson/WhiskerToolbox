@@ -209,11 +209,25 @@ manager.notifyGroupsChanged();  // Call after bulk updates
 
 Provenance tracking is integrated directly into `EntityRegistry` via three Tier-1 headers under `src/Entity/Lineage/` (replacing the retired v1 string-keyed `LineageTypes` / `LineageRegistry` / `LineageResolver` / `EntityResolver` / `LineageRecorder` stack):
 
-- **[IndexMappings (`Lineage/IndexMappings.qmd`)](Lineage/IndexMappings.qmd):** Compact bidirectional SoA flat-index shortcuts (`AffineBijection1To1`, 512-bit rank/select `BitmaskSurvivor1To1`, `PiecewiseRunMap`, and RLE `TimeGroupedMapping`).
+- **[IndexMappings (`Lineage/IndexMappings.qmd`)](Lineage/IndexMappings.qmd):** Compact bidirectional SoA flat-index shortcuts (`AffineBijection1To1`, 512-bit rank/select `BitmaskSurvivor1To1`, `PiecewiseRunMap`, and RLE `TimeGroupedMapping`), plus zero-`EntityId` container mutation receipts (`@defgroup EntityMutationReceipts`: `SortedSpliceReceipt`, `composeFlatIndexMappings`).
 - **[CouplingStencil (`Lineage/CouplingStencil.qmd`)](Lineage/CouplingStencil.qmd):** Declarative temporal neighborhood descriptors (`PointwiseCoupling`, `WindowStencil`, `IntervalWindowCoupling`, `GlobalMomentCoupling`) and adjoint-dual multi-clock `ClockTicksWindow` dilation (`dilateBackwardSupport`, `dilateForwardTaint`).
 - **[ProvenanceDag (`Lineage/ProvenanceDag.qmd`)](Lineage/ProvenanceDag.qmd):** Versioned bipartite `(VersionedEntityId) <-> (OpNode)` arena inside `EntityRegistry`, `EntityId`-keyed `FileOriginRecord` and `GeneratorRecipeRecord` root anchors (`RenameData`-safe and automatically cleared on Mode 3 `WholesaleReplacement`), 64-bit `merkle_hash` chaining, zero-growth detached preview terminal `OpNode` reuse, $O(M)$ multi-hop `resolveElementToRoots` / `resolveInfluenceWindow`, and `exportProvenanceMermaid()` / `exportProvenanceJson()`.
 
 At Tier 2, `IPayloadProvider` (`DataManager` and `OverlayPayloadProvider`) bridges container payloads with `EntityRegistry::resolveElementToRoots()` via `resolveEntityToRootIds(EntityId)` and `resolveTimeElementToRootIds(VersionedEntityId, TimeFrameIndex, local_index)` (see [IPayloadProvider.qmd](../DataManager/IPayloadProvider.qmd)).
+
+### Container Mutation Receipts (Out-of-Place vs. In-Place Lineage Ownership)
+
+Every bipartite provenance step connects `Input -> Operation -> Output`, where `Operation` consists of a **structural index mapping** (`MappingDescriptor` + `CouplingStencil`) and a **semantic recipe** (`StepRecipe`). Ownership splits cleanly by whether the operation constructs a new container or mutates existing container storage:
+
+| Execution Mode | `Input` | `Operation` (Structural Mapping) | `Operation` (Semantic `StepRecipe`) | `Output` |
+| :--- | :--- | :--- | :--- | :--- |
+| **Out-of-place pipeline (`TransformsV2`, `TensorDesign`)** | Source `DataObject` (`A@v1`) | Transform executor (`AffineBijection1To1`, `BitmaskSurvivorBuilder`, `TimeGroupedMapping`) | Transform / `TensorDesign` executor | Fresh `DataObject` (`B@v1`, payloads + minted `EntityId`s) |
+| **In-place / container-method edit (`Commands`)** | Pre-edit `DataObject` (`C@v1`) | **Tier-1 `DataObject` mutator** returning a discardable receipt (`SortedSpliceReceipt`, etc.) computed during its storage pass | **Tier-2 `Commands`** (`commands::detail::mutateContainerInPlace<T>`) | Revised `DataObject` (`C@v2`, updated payloads + `EntityId`s) |
+
+Keeping structural receipt generation inside Tier-1 `DataObject` storage passes guarantees:
+1. **Zero tracking copies:** Upper-tier commands never clone containers or snapshot before/after `EntityId` vectors to infer diffs.
+2. **Encapsulated domain invariants:** Storage-specific rules (such as `DigitalIntervalSeries` preserving the earliest-start `EntityId` and tombstoning absorbed intervals during `Disjoint` merges) stay inside the owning container rather than being duplicated in `Commands`.
+3. **Zero overhead when discarded:** Local or unbound callers ignoring a stack receipt (such as `SortedSpliceReceipt`) incur zero heap allocations.
 
 ## Dependencies
 
@@ -263,7 +277,7 @@ ctest --preset my-clang-release --output-on-failure -R "^(Entity|IndexMappings|C
 -   [IndexMappings](Lineage/IndexMappings.qmd) - Compact SoA flat-index mappings
 -   [CouplingStencil](Lineage/CouplingStencil.qmd) - Temporal neighborhood stencils & multi-clock `ClockTicksWindow` dilation
 -   [ProvenanceDag](Lineage/ProvenanceDag.qmd) - Bipartite `OpNode` arena, root anchors, & Merkle hashing
--   [Entity & Lineage v2 Roadmap](entity_lineage_v2_roadmap.md) - Active Phase 5 (`Steps 5.2–5.3`) & Phase 6 implementation plan
+-   [Entity & Lineage v2 Roadmap](entity_lineage_v2_roadmap.md) - Active Phase 5 (`Steps 5.4b–5.4e`) & Phase 6 implementation plan
 -   [`ShadowOracle` v2 Roadmap](shadow_oracle_v2_roadmap.md) - Active Phases S4–S5 metamorphic lineage & scaling testing plan
 -   [Entity & Lineage v2 Completed Diary](entity_lineage_v2_completed.md) - Historical audit, decision rationale, and verification receipts
 -   [Entity Invariant Checker](../DataManager/Entity/EntityInvariantChecker.qmd) - `validateEntityInvariants()` invariant audit

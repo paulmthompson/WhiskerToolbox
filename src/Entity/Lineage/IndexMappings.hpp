@@ -327,6 +327,29 @@ using MappingDescriptor = std::variant<
         TimeGroupedMapping>;
 
 /**
+ * @defgroup EntityMutationReceipts Container Mutation Receipts
+ * @ingroup Entity
+ * @brief Lightweight structural index-transition receipts returned directly by entity-bearing containers.
+ *
+ * When an ordered container mutates its storage in place (insert, splice, coalesce, split,
+ * compaction, partition transfer, or subset copy), only the container's own storage pass observes
+ * the exact pre- to post-mutation flat-index transition in $O(1)$ or single-pass $O(N)$.
+ *
+ * Receipt types in this group share three contracts:
+ * 1. **Single-pass container authority:** Produced inside the container's mutating method alongside
+ *    element `EntityId` minting/tombstoning and `ContainerIdentity::edit_version` advancement, so
+ *    callers never clone containers or snapshot before/after `EntityId` vectors to infer diffs.
+ * 2. **Exact version-advance signal (`explicit operator bool()`):** Evaluates to `true` if and only
+ *    if container storage (and `edit_version`) actually changed; no-op calls return `false` with
+ *    zero heap allocations.
+ * 3. **Zero-cost discardability:** Local or unbound callers ignoring the return value pay zero
+ *    `MappingDescriptor` construction cost (and zero heap allocations for stack receipts such as
+ *    @ref SortedSpliceReceipt); provenance-recording callers materialize @ref MappingDescriptor
+ *    edges on demand.
+ * @{
+ */
+
+/**
  * @brief Stack-allocated $O(1)$ structural receipt for a single sorted-container splice (`0` heap allocations when discarded).
  *
  * Models replacing a contiguous pre-edit slice `[splice_pos, splice_pos + removed_in)` in an ordered
@@ -368,6 +391,8 @@ struct SortedSpliceReceipt {
 [[nodiscard]] MappingDescriptor composeFlatIndexMappings(
         MappingDescriptor const & first,
         MappingDescriptor const & second);
+
+/** @} */
 
 /**
  * @brief Dispatch `dst_idx -> src_idx` resolution across flat-index mapping variants
