@@ -31,7 +31,7 @@ Whenever we use the fuzz testing library for a translation unit, we should speci
 
 ## See Also
 
-- [Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md) — Active roadmap for replay-all + prioritized mutation scheduling, corpus minimization, and bug ledger deduplication (Phases N6–N8)
+- [Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md) — Active roadmap for universal corpus replay, weekly corpus minimization, and bug ledger deduplication (Phases N6–N8)
 - [Nightly Fuzzing CI — Completed Phases (N1–N5)](nightly_fuzzing_ci_completed.md) — Completed implementation log, verification receipts, and bugs found for Swarm Testing, `WT_FUZZ_*` scaling, coverage-plateau early stopping, `run_nightly_fuzz.py`, and `.github/workflows/nightly_fuzz.yml`
 - [Fuzzing Bug Ledger & Triage Protocol](fuzz_bug_ledger.md) — Active/historical ledger of fuzz-discovered bugs (`FUZZ-NNN`), root-cause diagnoses, and regression test links
 - [Workspace & Editor State Fuzz Testing Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md)

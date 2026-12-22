@@ -1,7 +1,7 @@
 # Nightly Stateful & Coverage-Guided Fuzzing CI Roadmap
 
 > **Status:** Active (`Phases N1–N5` complete — see [Completed Phases Archive](nightly_fuzzing_ci_completed.md); `Phases N6–N8` proposed).  
-> **Scope:** Evolves WhiskerToolbox's unified nightly fuzzing pipeline (`ShadowOracle` v2 + `25` Google `FuzzTest` binaries / `135` `FUZZ_TEST`s, now with coverage-plateau early stopping) to add **replay-all + churn/telemetry-prioritized mutation**, **automated corpus minimization**, and **fingerprint-deduplicated bug ledger & trace shrinking** — with zero `src/` production edits.  
+> **Scope:** Evolves WhiskerToolbox's unified nightly fuzzing pipeline (`ShadowOracle` v2 + `25` Google `FuzzTest` binaries / `135` `FUZZ_TEST`s, now with coverage-plateau early stopping) to add **universal corpus regression replay**, **weekly/threshold corpus minimization**, and **fingerprint-deduplicated bug ledger & trace shrinking** — with zero `src/` production edits.  
 > **Related Docs:** [Completed Phases (N1–N5)](nightly_fuzzing_ci_completed.md) · [Fuzz Bug Ledger](fuzz_bug_ledger.md) · [Fuzz Testing Overview](fuzzing.qmd) · [Workspace & EditorState Fuzz Roadmap](WORKSPACE_FUZZ_TESTING_ROADMAP.md) · [Entity Invariant Checker Reference](../DataManager/Entity/EntityInvariantChecker.qmd)
 
 ---
@@ -33,79 +33,84 @@ With `25` FuzzTest binaries (`135` `FUZZ_TEST`s) plus multi-step `ShadowOracle` 
 
 ### Target Adaptive Execution Model (`Phases N5–N6`)
 
-| Target Category | Examples | Nightly Replay | Nightly Mutation Allocation |
+| Target Category | Examples | Nightly Replay (`Phase N6`) | Nightly Mutation Allocation (`Phase N5` + Daily Rotation) |
 | :--- | :--- | :--- | :--- |
-| **Fast-Saturating Round-Trip / Struct Fuzzers** | `fuzz_csv_*`, `fuzz_binary_*`, `fuzz_state_data`, `fuzz_auto_param_widget` | **Every night** (full saved corpus, `< 2 s`/binary) | Runs until **coverage plateau** (`~20–60 s`), then exits early and donates unused time to the shared pool |
-| **Deep Combinatorial / Stateful Targets** | `ShadowOracle`, `fuzz_transform_pipeline`, `fuzz_workspace_file`, `fuzz_json_pipeline_resolver`, `fuzz_real_widget_roundtrip` | **Every night** | Absorbs reallocated pool budget (up to `--max-target-sec`) while edge coverage continues climbing |
-| **Recently Changed Subsystems (`git diff`)** | Any target whose `src/` dependencies changed in the last `14` days | **Every night** | Priority-boosted to the front of the mutation queue with higher max budget |
+| **Fast-Saturating Round-Trip / Struct Fuzzers** | `fuzz_csv_*`, `fuzz_binary_*`, `fuzz_state_data`, `fuzz_auto_param_widget` | **Every night** (minimized saved corpus, `< 2 s`/binary) | Runs until **coverage plateau** (`~7–45 s`), then exits early and donates unused time to the shared pool |
+| **Deep Combinatorial / Stateful Targets** | `ShadowOracle`, `fuzz_transform_pipeline`, `fuzz_workspace_file`, `fuzz_json_pipeline_resolver`, `fuzz_real_widget_roundtrip` | **Every night** | Absorbs reallocated pool budget (up to `--max-target-sec`) while edge coverage continues climbing; daily queue offset (`day_of_year % N`) prevents tail starvation on shorter `burn` runs |
 
 ---
 
-## 3. Phase N6 — Replay-All + Churn/Telemetry-Prioritized Mutation & Corpus Minimization
+## 3. Phase N6 — Universal Corpus Regression Replay & Weekly Corpus Minimization
 
 ### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Module & Tier:**
-  * **`tools/ci/run_nightly_fuzz.py` (`Tooling / CI`):** Owns the two-pass nightly pipeline (Pass 1: universal corpus regression replay across 100% of binaries; Pass 2: prioritized mutation queue), the persistent telemetry ledger (`<corpus_dir>/telemetry.json`), `git log` churn-to-target mapping, and periodic corpus minimization via `FUZZTEST_MINIMIZE_TESTSUITE_DIR`.
+  * **`tools/ci/run_nightly_fuzz.py` (`Tooling / CI`):** Owns the two-pass FuzzTest lifecycle:
+    1. **Pass 1 — Universal Corpus Regression Replay (`--replay-all` / `--replay-only`):** Replays every persisted `coverage/` + `regression/` corpus across 100% of discovered fuzz binaries via `--replay_corpus_for=inf --corpus_database=<corpus_dir>`.
+    2. **Pass 2 — Weekly / Threshold-Triggered Corpus Minimization (`--minimize-corpus`):** Uses FuzzTest's built-in `FUZZTEST_MINIMIZE_TESTSUITE_DIR` into a staging directory with atomic swap to collapse redundant coverage files into a minimal edge-preserving corpus.
+    3. **Zero-State Daily Rotation:** Shifts the round-robin binary queue starting offset by `day_of_year % len(binaries)` so shorter shared-pool runs (`--profile burn`) cover all binaries fairly across the week with zero persisted scheduler state.
 * **Non-Goals / Forbidden Knowledge:**
   * Zero `src/` or `tests/` edits.
-  * Telemetry is strictly advisory: deleting `telemetry.json` cleanly resets to uniform priority with zero failures.
+  * **Explicitly out of scope at current scale (`25` binaries):** `git log` churn-to-target path-mapping heuristics and persisted `telemetry.json` multi-armed bandit schedulers. Phase N5's plateau early stopping already reallocates compute automatically from fast-saturating IO fuzzers to deep targets without maintaining brittle path-to-target tables or scheduler state.
 
 ### 2. Layering & Build-Graph Delta Table (LLVM)
 
 | File / Target | Tier | Public Surface / Contract Delta | `target_link_libraries` Delta | Rebuild Blast Radius |
 | :--- | :---: | :--- | :--- | :--- |
-| `tools/ci/run_nightly_fuzz.py` | `Tooling` | Add `--replay-all`, `--telemetry-file`, `--churn-days`, `--minimize-corpus`, and UCB-style target priority ranker | `None` | `None` |
-| `.github/workflows/nightly_fuzz.yml` | `CI` | Enable `--replay-all` every night and `--minimize-corpus` on Sundays (`github.event.schedule` / UTC weekday `== 6`) | `None` | `None` |
+| `src/*`, `tests/*` | `Tier 0–3` / `Test` | `None` | `None` | **Zero** C++ rebuild |
+| `tools/ci/run_nightly_fuzz.py` | `Tooling` | Add `--replay-all`, `--replay-only`, `--minimize-corpus`, `--minimize-threshold-files`, atomic corpus-swap helper, and `day_of_year % N` queue offset | `None` | `None` |
+| `.github/workflows/nightly_fuzz.yml` | `CI` | Enable `--replay-all` every night and `--minimize-corpus` automatically on Sundays (UTC weekday `== 6`) | `None` | `None` |
 
-### 3. Literal Telemetry & Priority Scoring Sketch (Google)
+### 3. Literal Interface & CLI Sketch (Google)
 
 ```python
-# PERSISTED: tests/fuzz/corpus/telemetry.json (cached alongside coverage corpora)
-@dataclasses.dataclass
-class FuzzTargetTelemetry:
-    target_id: str                 # "<binary_name>::<Suite.Test>"
-    last_mutated_utc: str          # ISO-8601 UTC timestamp
-    total_mutations_sec: float
-    edges_covered: int
-    total_edges: int
-    last_edge_gain: int            # Delta edges discovered in most recent mutation session
-    consecutive_zero_gain_runs: int
-    avg_execs_per_sec: float
-    corpus_file_count: int
+# MODIFY: tools/ci/run_nightly_fuzz.py
+@dataclasses.dataclass(frozen=True)
+class CorpusMaintenanceConfig:
+    replay_before_mutate: bool = False      # --replay-all: Pass 1 regression replay across all binaries
+    replay_only: bool = False               # --replay-only: fast standalone regression sweep (no mutation)
+    minimize_corpus: bool = False           # --minimize-corpus: run FUZZTEST_MINIMIZE_TESTSUITE_DIR pass
+    minimize_threshold_files: int = 500     # Auto-minimize any test whose coverage/ exceeds this file count
+    rotate_queue_by_day: bool = True        # Offset round-robin binary order by utc_day_of_year % len(binaries)
 
 
-def compute_mutation_priority(
-    telem: FuzzTargetTelemetry | None,
+def run_corpus_replay_pass(
+    specs: list[FuzzBinarySpec],
     *,
-    git_churn_hit: bool,
-    days_since_mutated: float,
-    is_weekday_shard: bool,
-) -> float:
-    """Rank targets for Pass 2 deep mutation (higher = scheduled first & longer cap)."""
-    if telem is None:
-        return 100.0  # Brand-new target always gets first-night discovery budget
-    churn_score = 40.0 if git_churn_hit else 0.0
-    velocity_score = min(30.0, float(telem.last_edge_gain) * 1.5)
-    staleness_score = min(25.0, days_since_mutated * 3.0)
-    shard_score = 15.0 if is_weekday_shard else 0.0
-    saturation_penalty = min(20.0, telem.consecutive_zero_gain_runs * 5.0)
-    return churn_score + velocity_score + staleness_score + shard_score - saturation_penalty
+    corpus_dir: pathlib.Path,
+    jobs: int,
+    fail_fast: bool,
+) -> list[SuiteResult]:
+    """Replay persisted coverage + regression corpora across 100% of binaries in parallel.
+
+    Invokes `<binary> --replay_corpus_for=inf --corpus_database=<corpus_dir>` (one process
+    per binary, reading Phase N5's native `<corpus>/<binary>/<Suite.Test>/{coverage,regression}`
+    layout). Fails immediately if any historical corpus input triggers a regression.
+    """
+    ...
+
+
+def minimize_test_coverage_corpus(
+    item: FuzzWorkItem,
+    *,
+    corpus_dir: pathlib.Path,
+) -> tuple[int, int]:
+    """Collapse `<corpus>/<binary>/<Suite.Test>/coverage` via FUZZTEST_MINIMIZE_TESTSUITE_DIR.
+
+    Writes minimized inputs into a temporary sibling staging directory (`FUZZTEST_TESTSUITE_OUT_DIR`),
+    then atomically swaps it over `coverage/` only when exit code == 0 and staging is non-empty.
+    Never touches `crashing/` or `regression/`. Returns `(files_before, files_after)`.
+    """
+    ...
 ```
 
-**Three Capabilities Added in Phase N6:**
-1. **Pass 1 — Universal Corpus Regression Replay (`--replay-all`):** Before mutating, run every discovered binary against its persisted `coverage/` and `regression/` corpora (`FUZZTEST_REPLAY=<coverage_dir>` / `--replay_corpus_for=inf`). Completes across all `25` binaries in `< 30 s` total and guarantees regression coverage even for targets that do not receive mutation time that night.
-2. **Pass 2 — Priority-Ordered Mutation Queue (Churn + Velocity + Anti-Starvation):**
-   - Inspects `git log --since="<churn_days> days ago" --name-only` and maps changed `src/` directories (via lightweight path-prefix rules or CMake link metadata) to affected fuzz binaries.
-   - Scores every target with `compute_mutation_priority(...)`, then runs the queue top-down under Phase N5's **plateau early-stopping** and `--total-fuzz-budget-sec` shared pool.
-   - Updates `telemetry.json` after each run so targets that keep discovering edges stay hot while saturated targets cool down gracefully to weekly rotation (`is_weekday_shard`).
-3. **Periodic Corpus Minimization (`--minimize-corpus`):**
-   - Uses FuzzTest's built-in `FUZZTEST_MINIMIZE_TESTSUITE_DIR` environment variable to collapse accumulated `coverage/` inputs (e.g., `1,589` raw inputs → `~80–150` minimal covering inputs) into a staging directory, atomically swaps it in if minimization succeeds with `rc == 0`, and preserves `crashing/` untouched.
-   - Triggered automatically on Sundays in `.github/workflows/nightly_fuzz.yml` or whenever a binary exceeds `--minimize-threshold-files` (default `500`).
-
-### 4. Exit Gate (`Phase N6`)
-1. `--replay-all` replays persisted coverage inputs across all `25` binaries in `< 45 s` and fails immediately if any previously passing corpus input triggers a regression.
-2. Modifying a file under `src/TransformsV2/` elevates `fuzz_v2_parameter_io` and `fuzz_transform_pipeline` to the top of the Pass 2 queue in `--dry-run-schedule` output.
-3. `--minimize-corpus` reduces `fuzz_state_data`'s `1,589`-file corpus by `> 75%` while maintaining identical `Edges covered` on replay.
+### 4. Alternatives Considered & Exit Gate (`Phase N6`)
+* **Alternatives Considered:**
+  * *Selected:* Replay-all (`--replay_corpus_for=inf`) + weekly/threshold `FUZZTEST_MINIMIZE_TESTSUITE_DIR` minimization + 1-line `day_of_year % N` queue rotation. Zero external state files, zero path-mapping maintenance, directly solves corpus bloat (`1,589` files in `3 s` on `fuzz_state_data`) and guarantees 100% nightly regression replay.
+  * *Deferred / Rejected for current scale:* `git diff` churn-to-target priority mapping and `telemetry.json` UCB bandit scheduling (hand-maintained path rules drift as libraries move, low-level headers fan out broadly, and Phase N5's plateau early stopping already lets all `25` binaries fit inside a single `60 min` nightly window). Revisit only if the fuzz suite grows past `~100+` binaries.
+* **Exit Gate (`Phase N6`):**
+  1. `run_nightly_fuzz.py --preset my-clang-release --stage fuzztest --replay-only --corpus-dir <dir>` replays persisted corpora across all `25` binaries in `< 45 s` and exits non-zero if any previously passing corpus input triggers a regression.
+  2. `--minimize-corpus` reduces a bloated `fuzz_state_data` coverage directory (`> 500` files) by `> 75%` while preserving identical `Edges covered` on subsequent replay and leaving `crashing/` and `regression/` untouched.
+  3. On a failed or interrupted minimization subprocess, the original `coverage/` directory remains completely intact (atomic swap safety).
 
 ---
 
@@ -173,7 +178,7 @@ struct FuzzCampaignEnv {
 
 ## 5. Phase N8 (Future / Targeted) — Fixture Reuse for Low-`exec/s` GUI & ADS Harnesses
 
-Once Phases N5–N6 expose per-target `avg_execs_per_sec` in `telemetry.json`, the remaining bottleneck on deep targets will be **per-iteration setup cost** rather than budget allocation:
+Once nightly summaries expose per-target `Runs / Wall Time`, the remaining bottleneck on deep targets will be **per-iteration setup cost** rather than budget allocation:
 - **Candidates:** `fuzz_workspace_placement` and `fuzz_real_widget_roundtrip` (`tests/fuzz/integration/workspace/FuzzDockingHarness.{hpp,cpp}`), which currently instantiate a fresh `QMainWindow` + ADS `CDockManager` inside every fuzz iteration (`~5–30 exec/s`).
 - **Direction:** Reuse a persistent process-scoped `FuzzDockingHarness` across iterations with an explicit `resetWorkspace()` teardown method (closing docks, clearing `EditorRegistry` and `SelectionContext`, resetting zone ratios) verified by a deterministic isolation test. Expected `10×–50×` throughput improvement without changing any `src/` production code.
 
@@ -181,6 +186,6 @@ Once Phases N5–N6 expose per-target `avg_execs_per_sec` in `telemetry.json`, t
 
 ## 6. Recommended Next Implementation Order
 
-1. **`Phase N7` (Bug Ledger Deduplication & Trace Shrinking):** Pairs directly with Phase N5 so nightly runs distinguish `NEW` vs `KNOWN` vs `REGRESSION` findings against `tests/fuzz/bug_ledger.json` and shrink long `ShadowOracle` traces automatically.
-2. **`Phase N6` (Replay-All + Churn/Telemetry Priority + Weekly Minimization):** Ensures 100% nightly regression coverage as the suite grows past `50+` binaries while keeping GitHub Actions' corpus cache compact and focused on recently changed code.
-3. **`Phase N8` (Stateful Fixture Reuse):** Apply selectively to the slowest GUI/ADS targets identified by Phase N6's `avg_execs_per_sec` telemetry.
+1. **`Phase N6` (Universal Replay-All + Weekly/Threshold Corpus Minimization):** Immediately locks in 100% nightly corpus regression coverage and prevents corpus bloat from saturating GitHub Actions' `10 GB` cache quota.
+2. **`Phase N7` (Bug Ledger Deduplication & Trace Shrinking):** Pairs directly with Phases N5–N6 so nightly runs distinguish `NEW` vs `KNOWN` vs `REGRESSION` findings against `tests/fuzz/bug_ledger.json` and shrink long `ShadowOracle` traces automatically.
+3. **`Phase N8` (Stateful Fixture Reuse):** Apply selectively to the slowest GUI/ADS targets (`fuzz_workspace_placement`, `fuzz_real_widget_roundtrip`).
