@@ -1,3 +1,15 @@
+/**
+ * @file ElementRegistry.hpp
+ * @brief Runtime and compile-time typed registry for element, time-grouped, and container transforms
+ *
+ * Indexes pure transform callables, parameter schemas, JSON serializers/deserializers, and
+ * pre-bound `IParamExecutor` / `ITimeGroupedParamExecutor` factories by `(input_type, name)` and
+ * `TypeTriple`. Pre-binding executor factories at registration time lets pipelines resolve string
+ * names once at step compilation and execute hot loops without per-element hash lookups.
+ *
+ * @note Owns transform registration metadata and executor factory dispatch; multi-step execution
+ *       and container lifecycle integration live in `TransformPipeline` and `DataManagerIntegration`.
+ */
 #ifndef NEURALYZER_V2_ELEMENT_REGISTRY_HPP
 #define NEURALYZER_V2_ELEMENT_REGISTRY_HPP
 
@@ -596,6 +608,15 @@ public:
             std::string const & json_str) const;
 
     /**
+     * @brief Serialize type-erased parameters for a transform into canonical JSON.
+     *
+     * Returns `"{}"` when @p params_any is empty, holds `NoParams`, or has no custom fields.
+     */
+    [[nodiscard]] std::string serializeParameters(
+            std::string const & transform_name,
+            std::any const & params_any) const;
+
+    /**
      * @brief Validate that parameters match the expected type for a transform
      * 
      * This checks that the std::any contains parameters of the correct type
@@ -628,6 +649,7 @@ public:
     void registerTypedExecutorFactory(
             std::function<std::unique_ptr<IParamExecutor>(std::any const &)> factory) {
         TypeTriple key{typeid(In), typeid(Out), typeid(Params)};
+        custom_typed_executor_factories_[key] = factory;
         typed_executor_factories_[key] = std::move(factory);
     }
 
@@ -638,23 +660,38 @@ public:
     void registerTimeGroupedExecutorFactory(
             std::function<std::unique_ptr<ITimeGroupedParamExecutor>(std::any const &)> factory) {
         TypeTriple key{typeid(In), typeid(Out), typeid(Params)};
+        custom_time_grouped_executor_factories_[key] = factory;
         time_grouped_executor_factories_[key] = std::move(factory);
     }
 
     /**
-     * @brief Create a typed executor for given parameters
-     * 
-     * Creates a fresh executor with parameters captured.
-     * No caching to avoid stale data issues with preprocessing.
-     * 
-     * @param key Type triple identifying the transform signature
-     * @param params Type-erased parameters
-     * @return Unique pointer to executor with captured state
+     * @brief Create a typed executor bound directly to @p transform_name (zero per-element lookups).
+     */
+    std::unique_ptr<IParamExecutor> createTypedExecutor(
+            std::string const & transform_name,
+            TypeTriple const & key,
+            std::any const & params) const {
+        if (auto custom_it = custom_typed_executor_factories_.find(key);
+            custom_it != custom_typed_executor_factories_.end()) {
+            return custom_it->second(params);
+        }
+        if (auto named_it = named_typed_executor_factories_.find(std::make_pair(key, transform_name));
+            named_it != named_typed_executor_factories_.end()) {
+            return named_it->second(params);
+        }
+        return createTypedExecutor(key, params);
+    }
+
+    /**
+     * @brief Create a typed executor for given parameters (type-triple fallback).
      */
     std::unique_ptr<IParamExecutor> createTypedExecutor(
             TypeTriple const & key,
             std::any const & params) const {
-        // Look up factory
+        if (auto custom_it = custom_typed_executor_factories_.find(key);
+            custom_it != custom_typed_executor_factories_.end()) {
+            return custom_it->second(params);
+        }
         auto factory_it = typed_executor_factories_.find(key);
         if (factory_it == typed_executor_factories_.end()) {
             throw std::runtime_error("No typed executor factory registered for type triple: " +
@@ -663,20 +700,37 @@ public:
                                      std::string(key.params_type.name()) + ")");
         }
 
-        // Create executor with captured parameters
         return factory_it->second(params);
     }
 
     /**
-     * @brief Create a typed time-grouped executor for given parameters
-     * 
-     * Creates a fresh executor with parameters captured.
-     * No caching to avoid stale data issues with preprocessing.
+     * @brief Create a typed time-grouped executor bound directly to @p transform_name.
+     */
+    std::unique_ptr<ITimeGroupedParamExecutor> createTimeGroupedExecutor(
+            std::string const & transform_name,
+            TypeTriple const & key,
+            std::any const & params) const {
+        if (auto custom_it = custom_time_grouped_executor_factories_.find(key);
+            custom_it != custom_time_grouped_executor_factories_.end()) {
+            return custom_it->second(params);
+        }
+        if (auto named_it = named_time_grouped_executor_factories_.find(std::make_pair(key, transform_name));
+            named_it != named_time_grouped_executor_factories_.end()) {
+            return named_it->second(params);
+        }
+        return createTimeGroupedExecutor(key, params);
+    }
+
+    /**
+     * @brief Create a typed time-grouped executor for given parameters (type-triple fallback).
      */
     std::unique_ptr<ITimeGroupedParamExecutor> createTimeGroupedExecutor(
             TypeTriple const & key,
             std::any const & params) const {
-        // Look up factory
+        if (auto custom_it = custom_time_grouped_executor_factories_.find(key);
+            custom_it != custom_time_grouped_executor_factories_.end()) {
+            return custom_it->second(params);
+        }
         auto factory_it = time_grouped_executor_factories_.find(key);
         if (factory_it == time_grouped_executor_factories_.end()) {
             throw std::runtime_error("No typed time-grouped executor factory registered for type triple: " +
@@ -685,7 +739,6 @@ public:
                                      std::string(key.params_type.name()) + ")");
         }
 
-        // Create executor with captured parameters
         return factory_it->second(params);
     }
 
@@ -712,8 +765,8 @@ public:
             std::type_index param_type) const {
         TypeTriple key{in_type, out_type, param_type};
 
-        // Create fresh executor with captured state
-        auto executor = createTypedExecutor(key, params);
+        // Create fresh executor with captured state and bound callable
+        auto executor = createTypedExecutor(transform_name, key, params);
 
         // Execute with zero per-element dispatch overhead!
         return executor->execute(transform_name, input_element);
@@ -734,8 +787,8 @@ public:
             std::type_index param_type) const {
         TypeTriple key{in_type, out_type, param_type};
 
-        // Create fresh executor with captured state
-        auto executor = createTypedExecutor(key, params);
+        // Create fresh executor with captured state and bound callable
+        auto executor = createTypedExecutor(transform_name, key, params);
 
         // Execute using the generic input interface
         return executor->executeAny(transform_name, input_element);
@@ -753,8 +806,8 @@ public:
             std::type_index param_type) const {
         TypeTriple key{in_type, out_type, param_type};
 
-        // Create fresh executor with captured state
-        auto executor = createTimeGroupedExecutor(key, params);
+        // Create fresh executor with captured state and bound callable
+        auto executor = createTimeGroupedExecutor(transform_name, key, params);
 
         // Execute
         return executor->execute(transform_name, input_span);
@@ -848,6 +901,14 @@ private:
             auto h2 = std::hash<std::type_index>{}(p.second);
             return h1 ^ (h2 << 1);
         }
+
+        // Specialized hash for pair<TypeTriple, std::string>
+        std::size_t operator()(std::pair<TypeTriple, std::string> const & p) const {
+            TypeTripleHash triple_hash;
+            auto h1 = triple_hash(p.first);
+            auto h2 = std::hash<std::string>{}(p.second);
+            return h1 ^ (h2 << 1);
+        }
     };
 
     // Storage
@@ -877,9 +938,33 @@ private:
 
     std::unordered_map<
             TypeTriple,
+            std::function<std::unique_ptr<IParamExecutor>(std::any const &)>,
+            TypeTripleHash>
+            custom_typed_executor_factories_;
+
+    std::unordered_map<
+            std::pair<TypeTriple, std::string>,
+            std::function<std::unique_ptr<IParamExecutor>(std::any const &)>,
+            PairHash>
+            named_typed_executor_factories_;
+
+    std::unordered_map<
+            TypeTriple,
             std::function<std::unique_ptr<ITimeGroupedParamExecutor>(std::any const &)>,
             TypeTripleHash>
             time_grouped_executor_factories_;
+
+    std::unordered_map<
+            TypeTriple,
+            std::function<std::unique_ptr<ITimeGroupedParamExecutor>(std::any const &)>,
+            TypeTripleHash>
+            custom_time_grouped_executor_factories_;
+
+    std::unordered_map<
+            std::pair<TypeTriple, std::string>,
+            std::function<std::unique_ptr<ITimeGroupedParamExecutor>(std::any const &)>,
+            PairHash>
+            named_time_grouped_executor_factories_;
 
     // Note: No executor caching - executors are created fresh for each pipeline execution
     // to avoid stale data issues with preprocessing. The per-element optimization
@@ -903,6 +988,12 @@ private:
             std::type_index,
             std::function<bool(std::any const &)>>
             param_validators_;
+
+    // JSON parameter serializers (type_index -> std::any -> JSON string)
+    std::unordered_map<
+            std::type_index,
+            std::function<std::string(std::any const &)>>
+            param_serializers_;
 
     // ========================================================================
     // Parameter Schema (Auto-Generated UI Support)
@@ -1117,20 +1208,47 @@ DataTypeVariant TypedContainerExecutor<InContainer, OutContainer, Params>::execu
 // ============================================================================
 
 template<typename In, typename Out, typename Params>
+TypedParamExecutor<In, Out, Params>::TypedParamExecutor(
+        TypedTransform<In, Out, Params> bound_fn,
+        Params params)
+    : bound_fn_(std::make_shared<TypedTransform<In, Out, Params> const>(std::move(bound_fn))),
+      params_(std::move(params)) {}
+
+template<typename In, typename Out, typename Params>
+TypedParamExecutor<In, Out, Params>::TypedParamExecutor(
+        std::shared_ptr<TypedTransform<In, Out, Params> const> bound_fn,
+        Params params)
+    : bound_fn_(std::move(bound_fn)),
+      params_(std::move(params)) {}
+
+template<typename In, typename Out, typename Params>
 TypedParamExecutor<In, Out, Params>::TypedParamExecutor(Params params)
     : params_(std::move(params)) {}
+
+template<typename In, typename Out, typename Params>
+void TypedParamExecutor<In, Out, Params>::executeBatch(
+        std::span<In const> inputs,
+        std::span<Out> outputs,
+        ComputeContext const & ctx) const {
+    assert(inputs.size() == outputs.size());
+    assert(bound_fn_ != nullptr);
+    for (std::size_t i = 0U; i < inputs.size(); ++i) {
+        outputs[i] = bound_fn_->execute(inputs[i], params_, ctx);
+    }
+}
 
 template<typename In, typename Out, typename Params>
 ElementVariant TypedParamExecutor<In, Out, Params>::execute(
         std::string const & name,
         ElementVariant const & input_variant) const {
-    // Check if In and Out are supported by ElementVariant
     if constexpr (is_in_variant_v<In, ElementVariant> && is_in_variant_v<Out, ElementVariant>) {
-        // All types known - zero dispatch cost!
         if (auto const * input = std::get_if<In>(&input_variant)) {
+            if (bound_fn_ != nullptr) {
+                return ElementVariant{bound_fn_->execute(*input, params_)};
+            }
             auto & registry = ElementRegistry::instance();
             Out result = registry.execute<In, Out, Params>(name, *input, params_);
-            return ElementVariant{result};
+            return ElementVariant{std::move(result)};
         }
         throw std::runtime_error("Input variant does not hold expected type: " + std::string(typeid(In).name()));
     } else {
@@ -1146,25 +1264,83 @@ ElementVariant TypedParamExecutor<In, Out, Params>::executeAny(
 
     try {
         auto const & input = std::any_cast<In const &>(input_any);
-        auto & registry = ElementRegistry::instance();
 
-        // Helper to wrap result
         auto wrap_result = [](Out && res) -> ElementVariant {
             if constexpr (is_in_variant_v<Out, ElementVariant>) {
                 return ElementVariant{std::move(res)};
             } else {
-                // This path should ideally not be reached if Out is a supported type
-                // But if we ever support other types, we might need std::any in ElementVariant
                 throw std::runtime_error("Output type not supported by ElementVariant: " + std::string(typeid(Out).name()));
             }
         };
 
+        if (bound_fn_ != nullptr) {
+            return wrap_result(bound_fn_->execute(input, params_));
+        }
+        auto & registry = ElementRegistry::instance();
         Out result = registry.execute<In, Out, Params>(name, input, params_);
         return wrap_result(std::move(result));
     } catch (std::bad_any_cast const &) {
         throw std::runtime_error("Input std::any does not hold expected type: " + std::string(typeid(In).name()));
     }
 }
+
+template<typename In, typename Out, typename Params>
+void TypedParamExecutor<In, Out, Params>::executeBatchErased(
+        std::string const & name,
+        BatchVariant const & input_batch,
+        BatchVariant & output_batch,
+        ComputeContext const & ctx) const {
+    using InVec = std::vector<In>;
+    using OutVec = std::vector<Out>;
+
+    if constexpr (is_in_variant_v<InVec, BatchVariant> && is_in_variant_v<OutVec, BatchVariant>) {
+        auto const * in_vec = std::get_if<InVec>(&input_batch);
+        if (in_vec == nullptr) {
+            throw std::runtime_error("Input batch does not hold expected type: " + std::string(typeid(InVec).name()));
+        }
+        auto * out_vec = std::get_if<OutVec>(&output_batch);
+        if (out_vec == nullptr) {
+            out_vec = &output_batch.emplace<OutVec>();
+        }
+        if (in_vec->empty()) {
+            out_vec->clear();
+            return;
+        }
+        if constexpr (std::is_default_constructible_v<Out>) {
+            out_vec->resize(in_vec->size());
+            if (bound_fn_ != nullptr) {
+                executeBatch(std::span<In const>(*in_vec), std::span<Out>(*out_vec), ctx);
+                return;
+            }
+            auto const & registry = ElementRegistry::instance();
+            for (std::size_t i = 0U; i < in_vec->size(); ++i) {
+                (*out_vec)[i] = registry.execute<In, Out, Params>(name, (*in_vec)[i], params_, ctx);
+            }
+        } else {
+            out_vec->clear();
+            out_vec->reserve(in_vec->size());
+            if (bound_fn_ != nullptr) {
+                for (std::size_t i = 0U; i < in_vec->size(); ++i) {
+                    out_vec->push_back(bound_fn_->execute((*in_vec)[i], params_, ctx));
+                }
+                return;
+            }
+            auto const & registry = ElementRegistry::instance();
+            for (std::size_t i = 0U; i < in_vec->size(); ++i) {
+                out_vec->push_back(registry.execute<In, Out, Params>(name, (*in_vec)[i], params_, ctx));
+            }
+        }
+    } else {
+        IParamExecutor::executeBatchErased(name, input_batch, output_batch, ctx);
+    }
+}
+
+template<typename In, typename Out, typename Params>
+TypedTimeGroupedParamExecutor<In, Out, Params>::TypedTimeGroupedParamExecutor(
+        std::shared_ptr<TypedTimeGroupedTransform<In, Out, Params> const> bound_fn,
+        Params params)
+    : bound_fn_(std::move(bound_fn)),
+      params_(std::move(params)) {}
 
 template<typename In, typename Out, typename Params>
 TypedTimeGroupedParamExecutor<In, Out, Params>::TypedTimeGroupedParamExecutor(Params params)
@@ -1175,23 +1351,24 @@ BatchVariant TypedTimeGroupedParamExecutor<In, Out, Params>::execute(
         std::string const & name,
         BatchVariant const & input_batch) const {
 
-    // Check if std::vector<In> and std::vector<Out> are supported by BatchVariant
     using InVec = std::vector<In>;
     using OutVec = std::vector<Out>;
 
     if constexpr (is_in_variant_v<InVec, BatchVariant> && is_in_variant_v<OutVec, BatchVariant>) {
         if (auto const * input_vec = std::get_if<InVec>(&input_batch)) {
+            std::span<In const> const input_span(*input_vec);
+            if (bound_fn_ != nullptr) {
+                return BatchVariant{bound_fn_->execute(input_span, params_)};
+            }
             auto & registry = ElementRegistry::instance();
-            std::span<In const> input_span(*input_vec);
             std::vector<Out> result = registry.executeTimeGrouped<In, Out, Params>(name, input_span, params_);
-            return BatchVariant{result};
+            return BatchVariant{std::move(result)};
         }
         throw std::runtime_error("Input batch does not hold expected type: " + std::string(typeid(InVec).name()));
     } else {
         throw std::runtime_error("Type combination not supported by BatchVariant: " +
                                  std::string(typeid(InVec).name()) + " -> " + std::string(typeid(OutVec).name()));
     }
-    throw std::runtime_error("Input batch does not hold expected type: " + std::string(typeid(std::vector<In>).name()));
 }
 
 // ============================================================================

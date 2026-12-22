@@ -4,8 +4,8 @@
  *
  * - Owning-storage & EntityRegistry regressions (Bugs A, B1, B2, C, D1–D5, F, G — 17 test cases)
  *   are permanently active as green regression gates.
- * - Multi-hop lineage regressions (Bugs E1, E2, E3 — 3 test cases) remain tagged `[!shouldfail]`
- *   until SoA survivor bitmasks and multi-hop lineage composition are enabled.
+ * - Multi-hop & survivor lineage regressions (Bugs E1, E2, E3 — 3 test cases) are permanently
+ *   active as green regression gates via `ProvenanceDag` `OpNode` mappings and `IPayloadProvider`.
  */
 
 #include "oracle_v2/IdentityContractVerifier.hpp"
@@ -19,9 +19,8 @@
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
-#include "Entity/Lineage/LineageRegistry.hpp"
-#include "Entity/Lineage/LineageTypes.hpp"
-#include "Lineage/EntityResolver.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Observer/Observer_Data.hpp"
@@ -33,6 +32,8 @@
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <type_traits>
@@ -42,11 +43,15 @@
 namespace {
 
 using Neuralyzer::Entity::IdentityContract;
-using Neuralyzer::Entity::Lineage::AllToOneByTime;
-using Neuralyzer::Entity::Lineage::EntityMappedLineage;
-using Neuralyzer::Entity::Lineage::EntityResolver;
-using Neuralyzer::Entity::Lineage::ImplicitEntityMapping;
-using Neuralyzer::Entity::Lineage::Source;
+using Neuralyzer::Entity::Lineage::AffineBijection1To1;
+using Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1;
+using Neuralyzer::Entity::Lineage::OpInputEdge;
+using Neuralyzer::Entity::Lineage::OpInputKind;
+using Neuralyzer::Entity::Lineage::OpNode;
+using Neuralyzer::Entity::Lineage::OpOutputEdge;
+using Neuralyzer::Entity::Lineage::StepRecipe;
+using Neuralyzer::Entity::Lineage::TimeGroupedMapping;
+using Neuralyzer::Entity::Lineage::TimeGroupKind;
 using Neuralyzer::Entity::OracleV2::captureIdentitySnapshot;
 using Neuralyzer::Entity::OracleV2::ContractTargetScope;
 using Neuralyzer::Entity::OracleV2::IdentitySnapshot;
@@ -589,7 +594,7 @@ TEST_CASE("KnownBug Integration - DataManager::setData bulk registration acquire
 // ============================================================================
 
 TEST_CASE("KnownBug [Bug E1] - Implicit/Bitmask survivor lineage resolves by EntityId and position after drop",
-          "[entity][lineage][oracle_v2][regression][!shouldfail]") {
+          "[entity][lineage][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
     dm.setData<MaskData>("masks", TimeKey("time"));
@@ -601,21 +606,25 @@ TEST_CASE("KnownBug [Bug E1] - Implicit/Bitmask survivor lineage resolves by Ent
     EntityId const mask_1_survived = appendSample(*masks, TimeFrameIndex{5}, 2);
     EntityId const line_0 = appendSample(*lines, TimeFrameIndex{5}, 2);
 
-    dm.getLineageRegistry()->setLineage("masks", Source{});
-    dm.getLineageRegistry()->setLineage(
-            "lines",
-            ImplicitEntityMapping{
-                    .source_key = "masks",
-                    .cardinality = ImplicitEntityMapping::Cardinality::OneToOne});
+    EntityId const masks_cid = dm.resolveDataKey("masks");
+    EntityId const lines_cid = dm.resolveDataKey("lines");
+    std::array<std::size_t, 1> const survived{1U};
 
-    EntityResolver const resolver(&dm);
-    REQUIRE(resolver.resolveByEntityId("lines", line_0) == std::vector<EntityId>{mask_1_survived});
-    REQUIRE(resolver.resolveToSource("lines", TimeFrameIndex{5}, 0) ==
+    REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
+                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .kind = OpInputKind::DataContainer}},
+                    .outputs = {OpOutputEdge{
+                            .target = {lines_cid, 0U},
+                            .mapping = BitmaskSurvivor1To1::fromSurvivorIndices(2U, survived)}},
+                    .steps = {StepRecipe{.operation_name = "MaskToLine", .params_json = "{}"}}}) !=
+            0U);
+
+    REQUIRE(dm.resolveEntityToRootIds(line_0) == std::vector<EntityId>{mask_1_survived});
+    REQUIRE(dm.resolveTimeElementToRootIds({lines_cid, 0U}, TimeFrameIndex{5}, 0U) ==
             std::vector<EntityId>{mask_1_survived});
 }
 
-TEST_CASE("KnownBug [Bug E2] - Two-hop positional resolveToRoot composes across EntityMappedLineage hops",
-          "[entity][lineage][oracle_v2][regression][!shouldfail]") {
+TEST_CASE("KnownBug [Bug E2] - Two-hop positional resolveToRoot composes across survivor and reduction hops",
+          "[entity][lineage][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
     dm.setData<MaskData>("masks", TimeKey("time"));
@@ -623,28 +632,43 @@ TEST_CASE("KnownBug [Bug E2] - Two-hop positional resolveToRoot composes across 
     auto masks = dm.getData<MaskData>("masks");
     auto lines = dm.getData<LineData>("lines");
 
+    (void) appendSample(*masks, TimeFrameIndex{5}, 1);// mask 0 dropped
     EntityId const mask_1_survived = appendSample(*masks, TimeFrameIndex{5}, 2);
     EntityId const line_0 = appendSample(*lines, TimeFrameIndex{5}, 2);
-
-    dm.getLineageRegistry()->setLineage("masks", Source{});
-    dm.getLineageRegistry()->setLineage(
-            "lines",
-            EntityMappedLineage{
-                    .source_key = "masks",
-                    .entity_mapping = {{line_0, {mask_1_survived}}}});
+    (void) line_0;
 
     auto curv = std::make_shared<AnalogTimeSeries>(
-            std::vector<std::pair<TimeFrameIndex, float>>{{TimeFrameIndex{5}, 1.0f}});
+            std::vector<float>{1.0f},
+            std::vector<TimeFrameIndex>{TimeFrameIndex{5}});
     dm.setData("curvature", curv, TimeKey("time"));
-    dm.getLineageRegistry()->setLineage("curvature", AllToOneByTime{.source_key = "lines"});
 
-    EntityResolver const resolver(&dm);
-    REQUIRE(resolver.resolveToRoot("curvature", TimeFrameIndex{5}, 0) ==
+    EntityId const masks_cid = dm.resolveDataKey("masks");
+    EntityId const lines_cid = dm.resolveDataKey("lines");
+    EntityId const curv_cid = dm.resolveDataKey("curvature");
+
+    std::array<std::size_t, 1> const survived{1U};
+    REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
+                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .kind = OpInputKind::DataContainer}},
+                    .outputs = {OpOutputEdge{
+                            .target = {lines_cid, 0U},
+                            .mapping = BitmaskSurvivor1To1::fromSurvivorIndices(2U, survived)}},
+                    .steps = {StepRecipe{.operation_name = "MaskToLine", .params_json = "{}"}}}) !=
+            0U);
+
+    REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
+                    .inputs = {OpInputEdge{.source = {lines_cid, 0U}, .kind = OpInputKind::DataContainer}},
+                    .outputs = {OpOutputEdge{
+                            .target = {curv_cid, 0U},
+                            .mapping = TimeGroupedMapping{.kind = TimeGroupKind::AllToOneByTime}}},
+                    .steps = {StepRecipe{.operation_name = "MeanCurvature", .params_json = "{}"}}}) !=
+            0U);
+
+    REQUIRE(dm.resolveTimeElementToRootIds({curv_cid, 0U}, TimeFrameIndex{5}, 0U) ==
             std::vector<EntityId>{mask_1_survived});
 }
 
-TEST_CASE("KnownBug [Bug E3] - EntityResolver::resolveByEntityIdToRoot traverses multi-hop chains to root",
-          "[entity][lineage][oracle_v2][regression][!shouldfail]") {
+TEST_CASE("KnownBug [Bug E3] - resolveEntityToRootIds traverses multi-hop chains to root",
+          "[entity][lineage][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
     dm.setData<MaskData>("masks", TimeKey("time"));
@@ -657,20 +681,79 @@ TEST_CASE("KnownBug [Bug E3] - EntityResolver::resolveByEntityIdToRoot traverses
     EntityId const mask_root = appendSample(*masks, TimeFrameIndex{5}, 1);
     EntityId const line_mid = appendSample(*lines, TimeFrameIndex{5}, 2);
     EntityId const line_leaf = appendSample(*resampled, TimeFrameIndex{5}, 3);
+    (void) line_mid;
 
-    dm.getLineageRegistry()->setLineage("masks", Source{});
-    dm.getLineageRegistry()->setLineage(
-            "lines",
-            EntityMappedLineage{
-                    .source_key = "masks",
-                    .entity_mapping = {{line_mid, {mask_root}}}});
-    dm.getLineageRegistry()->setLineage(
-            "resampled_lines",
-            EntityMappedLineage{
-                    .source_key = "lines",
-                    .entity_mapping = {{line_leaf, {line_mid}}}});
+    EntityId const masks_cid = dm.resolveDataKey("masks");
+    EntityId const lines_cid = dm.resolveDataKey("lines");
+    EntityId const resampled_cid = dm.resolveDataKey("resampled_lines");
 
-    EntityResolver const resolver(&dm);
-    REQUIRE(resolver.resolveByEntityIdToRoot("resampled_lines", line_leaf) ==
-            std::vector<EntityId>{mask_root});
+    REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
+                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .kind = OpInputKind::DataContainer}},
+                    .outputs = {OpOutputEdge{
+                            .target = {lines_cid, 0U},
+                            .mapping = AffineBijection1To1{.element_count = 1U}}},
+                    .steps = {StepRecipe{.operation_name = "MaskToLine", .params_json = "{}"}}}) !=
+            0U);
+    REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
+                    .inputs = {OpInputEdge{.source = {lines_cid, 0U}, .kind = OpInputKind::DataContainer}},
+                    .outputs = {OpOutputEdge{
+                            .target = {resampled_cid, 0U},
+                            .mapping = AffineBijection1To1{.element_count = 1U}}},
+                    .steps = {StepRecipe{.operation_name = "ResampleLine", .params_json = "{}"}}}) !=
+            0U);
+
+    REQUIRE(dm.resolveEntityToRootIds(line_leaf) == std::vector<EntityId>{mask_root});
+}
+
+TEST_CASE("IPayloadProvider - 200k-element O(log N) flat-index lookup latency gate",
+          "[entity][lineage][oracle_v2][perf]") {
+    commands::CommandGuard const command_guard;
+    constexpr std::size_t kCount = 200000;
+    DataManager dm;
+
+    std::vector<TimeFrameIndex> event_times;
+    event_times.reserve(kCount);
+    std::vector<TimeFrameInterval> disjoint_ivs;
+    disjoint_ivs.reserve(kCount);
+    std::vector<TimeFrameInterval> overlapping_ivs;
+    overlapping_ivs.reserve(kCount);
+
+    for (std::size_t i = 0; i < kCount; ++i) {
+        auto const base = static_cast<std::int64_t>(i);
+        event_times.emplace_back(base * 2);
+        disjoint_ivs.push_back(
+                TimeFrameInterval{TimeFrameIndex{base * 4}, TimeFrameIndex{base * 4 + 2}});
+        overlapping_ivs.push_back(
+                TimeFrameInterval{TimeFrameIndex{base * 2}, TimeFrameIndex{base * 2 + 5}});
+    }
+
+    dm.setData("events_200k", std::make_shared<DigitalEventSeries>(std::move(event_times)), TimeKey("time"));
+    dm.setData("disjoint_200k", std::make_shared<DigitalIntervalSeries>(std::move(disjoint_ivs)), TimeKey("time"));
+    dm.setData("overlap_200k", DigitalIntervalSeries::createOverlapping(std::move(overlapping_ivs)), TimeKey("time"));
+
+    VersionedEntityId const ev_vid{.id = dm.resolveDataKey("events_200k"), .version = 0U};
+    VersionedEntityId const dis_vid{.id = dm.resolveDataKey("disjoint_200k"), .version = 0U};
+    VersionedEntityId const ov_vid{.id = dm.resolveDataKey("overlap_200k"), .version = 0U};
+
+    // Warm up overlapping prefix_max_end cache once before measuring steady-state queries
+    REQUIRE(dm.resolveFlatIndexAtTime(ov_vid, TimeFrameIndex{10}, 2U).has_value());
+
+    constexpr int kQueries = 1000;
+    auto const t0 = std::chrono::steady_clock::now();
+    std::size_t matched_total = 0;
+    for (int q = 0; q < kQueries; ++q) {
+        std::int64_t const probe = (static_cast<std::int64_t>(q) * 397) % 399990;
+        matched_total += dm.resolveFlatIndexAtTime(ev_vid, TimeFrameIndex{probe}, 0U).has_value() ? 1U : 0U;
+        matched_total += dm.resolveFlatIndexAtTime(dis_vid, TimeFrameIndex{probe * 2}, 0U).has_value() ? 1U : 0U;
+        matched_total += dm.resolveFlatIndexAtTime(ov_vid, TimeFrameIndex{probe}, 0U).has_value() ? 1U : 0U;
+    }
+    auto const elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                                    std::chrono::steady_clock::now() - t0)
+                                    .count();
+    double const ns_per_lookup =
+            (static_cast<double>(elapsed_us) * 1000.0) / static_cast<double>(kQueries * 3);
+
+    INFO("Average 200k-element lookup latency across 3,000 queries: " << ns_per_lookup << " ns/lookup");
+    CHECK(matched_total > 0U);
+    CHECK(ns_per_lookup < 10000.0);
 }

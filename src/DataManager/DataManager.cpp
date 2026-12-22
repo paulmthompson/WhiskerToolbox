@@ -1,7 +1,7 @@
 /**
  * @file DataManager.cpp
- * @brief Implementation of `EntityId`-primary materialized payload/clock storage,
- *        `IPayloadProvider`, and three-mode container writes in `DataManager`.
+ * @brief Implementation of `EntityId`-primary materialized payload/clock storage and
+ *        three-mode container writes in `DataManager`.
  */
 #include "DataManager.hpp"
 
@@ -11,7 +11,6 @@
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
-#include "Entity/Lineage/LineageRegistry.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
@@ -185,390 +184,6 @@ struct TimeOrdinalKeyHash {
 
 }// namespace
 
-namespace {
-
-[[nodiscard]] std::optional<TimeFrameIndex> findDiscreteElementFrameInPayload(
-        DataTypeVariant const & payload,
-        EntityId element_id,
-        std::shared_ptr<TimeFrame> * out_fallback_tf = nullptr) {
-    return std::visit(
-            [element_id, out_fallback_tf](auto const & ptr) -> std::optional<TimeFrameIndex> {
-                if (!ptr) {
-                    return std::nullopt;
-                }
-                using DataT = std::decay_t<decltype(*ptr)>;
-                if constexpr (std::is_same_v<DataT, PointData> ||
-                              std::is_same_v<DataT, LineData> ||
-                              std::is_same_v<DataT, MaskData> ||
-                              std::is_same_v<DataT, DigitalEventSeries>) {
-                    if (out_fallback_tf != nullptr) {
-                        *out_fallback_tf = ptr->getTimeFrame();
-                    }
-                    return ptr->findTimeByEntityId(element_id);
-                } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
-                    if (out_fallback_tf != nullptr) {
-                        *out_fallback_tf = ptr->getTimeFrame();
-                    }
-                    return ptr->findStartTimeByEntityId(element_id);
-                } else {
-                    return std::nullopt;
-                }
-            },
-            payload);
-}
-
-}// namespace
-
-std::shared_ptr<TimeFrame> IPayloadProvider::getClock(VersionedEntityId clock_rev) const {
-    auto tf = getClock(clock_rev.id);
-    if (!tf) {
-        return nullptr;
-    }
-    if (clock_rev.version != 0U && tf->version() != clock_rev.version) {
-        return nullptr;
-    }
-    return tf;
-}
-
-std::optional<DiscreteElementLogicalCoord> IPayloadProvider::describeLiveElement(
-        EntityId owner_container_id,
-        EntityId element_id) const {
-    if (!owner_container_id.isValid() || !element_id.isValid()) {
-        return std::nullopt;
-    }
-    auto const payload_opt = getLatestPayload(owner_container_id);
-    if (!payload_opt.has_value()) {
-        return std::nullopt;
-    }
-    return std::visit(
-            [element_id](auto const & ptr) -> std::optional<DiscreteElementLogicalCoord> {
-                if (!ptr) {
-                    return std::nullopt;
-                }
-                using DataT = std::decay_t<decltype(*ptr)>;
-                if constexpr (std::is_same_v<DataT, PointData> ||
-                              std::is_same_v<DataT, LineData> ||
-                              std::is_same_v<DataT, MaskData>) {
-                    auto const frame_opt = ptr->findTimeByEntityId(element_id);
-                    if (!frame_opt.has_value()) {
-                        return std::nullopt;
-                    }
-                    std::int32_t ordinal = 0;
-                    for (EntityId const sib_id: ptr->getEntityIdsAtTime(*frame_opt)) {
-                        if (sib_id == element_id) {
-                            return DiscreteElementLogicalCoord{
-                                    .storage_frame_index = *frame_opt,
-                                    .local_index = ordinal};
-                        }
-                        ++ordinal;
-                    }
-                    return std::nullopt;
-                } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
-                    auto const frame_opt = ptr->findTimeByEntityId(element_id);
-                    if (!frame_opt.has_value()) {
-                        return std::nullopt;
-                    }
-                    return DiscreteElementLogicalCoord{
-                            .storage_frame_index = *frame_opt,
-                            .local_index = 0};
-                } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
-                    auto const iv_opt = ptr->findStoredIntervalByEntityId(element_id);
-                    if (!iv_opt.has_value()) {
-                        return std::nullopt;
-                    }
-                    std::size_t const n = ptr->size();
-                    std::size_t lo = 0U;
-                    std::size_t hi = n;
-                    while (lo < hi) {
-                        std::size_t const mid = lo + (hi - lo) / 2U;
-                        if (ptr->getStoredInterval(mid).start < iv_opt->start) {
-                            lo = mid + 1U;
-                        } else {
-                            hi = mid;
-                        }
-                    }
-                    for (std::size_t pos = lo;
-                         pos < n && ptr->getStoredInterval(pos).start == iv_opt->start;
-                         ++pos) {
-                        if (ptr->getStoredEntityId(pos) == element_id) {
-                            return DiscreteElementLogicalCoord{
-                                    .storage_frame_index = iv_opt->start,
-                                    .local_index = static_cast<std::int32_t>(pos - lo)};
-                        }
-                    }
-                    return std::nullopt;
-                } else {
-                    return std::nullopt;
-                }
-            },
-            *payload_opt);
-}
-
-EntityId IPayloadProvider::findLiveElementByCoord(
-        EntityId owner_container_id,
-        EntityKind expected_kind,
-        TimeFrameIndex storage_frame_index,
-        std::int32_t local_index) const {
-    if (!owner_container_id.isValid() ||
-        !isDiscreteElementEntityKind(expected_kind) ||
-        local_index < 0) {
-        return EntityId{0};
-    }
-    auto const payload_opt = getLatestPayload(owner_container_id);
-    if (!payload_opt.has_value()) {
-        return EntityId{0};
-    }
-    return std::visit(
-            [expected_kind, storage_frame_index, local_index](auto const & ptr) -> EntityId {
-                if (!ptr) {
-                    return EntityId{0};
-                }
-                using DataT = std::decay_t<decltype(*ptr)>;
-                if constexpr (std::is_same_v<DataT, PointData> ||
-                              std::is_same_v<DataT, LineData> ||
-                              std::is_same_v<DataT, MaskData>) {
-                    EntityKind constexpr kKind =
-                            std::is_same_v<DataT, PointData>
-                                    ? EntityKind::PointEntity
-                                    : (std::is_same_v<DataT, LineData> ? EntityKind::LineEntity
-                                                                       : EntityKind::MaskEntity);
-                    if (expected_kind != kKind) {
-                        return EntityId{0};
-                    }
-                    auto const ids_view = ptr->getEntityIdsAtTime(storage_frame_index);
-                    auto const ord = static_cast<std::size_t>(local_index);
-                    if (ord >= ids_view.size()) {
-                        return EntityId{0};
-                    }
-                    return ids_view[ord];
-                } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
-                    if (expected_kind != EntityKind::EventEntity ||
-                        local_index != 0 ||
-                        ptr->storesRelativeTimes()) {
-                        return EntityId{0};
-                    }
-                    std::size_t lo = 0U;
-                    std::size_t hi = ptr->size();
-                    while (lo < hi) {
-                        std::size_t const mid = lo + (hi - lo) / 2U;
-                        TimeFrameIndex const mid_t = ptr->getStoredEvent(mid);
-                        if (mid_t < storage_frame_index) {
-                            lo = mid + 1U;
-                        } else if (mid_t > storage_frame_index) {
-                            hi = mid;
-                        } else {
-                            return ptr->getStoredEntityId(mid);
-                        }
-                    }
-                    return EntityId{0};
-                } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
-                    if (expected_kind != EntityKind::IntervalEntity) {
-                        return EntityId{0};
-                    }
-                    std::size_t const n = ptr->size();
-                    std::size_t lo = 0U;
-                    std::size_t hi = n;
-                    while (lo < hi) {
-                        std::size_t const mid = lo + (hi - lo) / 2U;
-                        if (ptr->getStoredInterval(mid).start < storage_frame_index) {
-                            lo = mid + 1U;
-                        } else {
-                            hi = mid;
-                        }
-                    }
-                    std::size_t const pos = lo + static_cast<std::size_t>(local_index);
-                    if (pos < n && ptr->getStoredInterval(pos).start == storage_frame_index) {
-                        return ptr->getStoredEntityId(pos);
-                    }
-                    return EntityId{0};
-                } else {
-                    return EntityId{0};
-                }
-            },
-            *payload_opt);
-}
-
-std::optional<TimeFrameIndex> IPayloadProvider::resolveEntityStorageFrameIndex(
-        EntityId entity_id) const {
-    EntityRegistry const * reg = entityRegistry();
-    if (reg == nullptr || !entity_id.isValid()) {
-        return std::nullopt;
-    }
-    auto const own = reg->findLiveOwnership(entity_id);
-    if (!own.has_value() || isContainerLevelEntityKind(own->kind)) {
-        return std::nullopt;
-    }
-    if (own->kind == EntityKind::TimeEntity) {
-        if (auto const loc = reg->findLiveTimeEntity(entity_id)) {
-            return loc->frame_index;
-        }
-        return std::nullopt;
-    }
-    if (!own->owner_container_id.isValid()) {
-        return std::nullopt;
-    }
-    auto const payload_opt = getLatestPayload(own->owner_container_id);
-    if (!payload_opt.has_value()) {
-        return std::nullopt;
-    }
-    return findDiscreteElementFrameInPayload(*payload_opt, entity_id);
-}
-
-void IPayloadProvider::resolveContainerElementFrameIndices(
-        EntityId owner_container_id,
-        std::span<EntityId const> entity_ids,
-        std::span<std::optional<TimeFrameIndex>> out_frames) const {
-    assert(entity_ids.size() == out_frames.size());
-    std::ranges::fill(out_frames, std::nullopt);
-    if (!owner_container_id.isValid() || entity_ids.empty()) {
-        return;
-    }
-    auto const payload_opt = getLatestPayload(owner_container_id);
-    if (!payload_opt.has_value()) {
-        return;
-    }
-    std::visit(
-            [entity_ids, out_frames](auto const & ptr) {
-                if (!ptr) {
-                    return;
-                }
-                using DataT = std::decay_t<decltype(*ptr)>;
-                if constexpr (std::is_same_v<DataT, PointData> ||
-                              std::is_same_v<DataT, LineData> ||
-                              std::is_same_v<DataT, MaskData> ||
-                              std::is_same_v<DataT, DigitalEventSeries>) {
-                    for (std::size_t i = 0U; i < entity_ids.size(); ++i) {
-                        out_frames[i] = ptr->findTimeByEntityId(entity_ids[i]);
-                    }
-                } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
-                    for (std::size_t i = 0U; i < entity_ids.size(); ++i) {
-                        out_frames[i] = ptr->findStartTimeByEntityId(entity_ids[i]);
-                    }
-                }
-            },
-            *payload_opt);
-}
-
-void IPayloadProvider::resolveEntityStorageFrameIndices(
-        std::span<EntityId const> entity_ids,
-        std::span<TimeFrameIndex> out_frames,
-        TimeFrameIndex unresolved_sentinel) const {
-    assert(entity_ids.size() == out_frames.size());
-    std::ranges::fill(out_frames, unresolved_sentinel);
-    if (entity_ids.empty()) {
-        return;
-    }
-
-    EntityRegistry const * reg = entityRegistry();
-    if (reg == nullptr) {
-        return;
-    }
-
-    std::vector<ResolvedEntityRouting> routing(entity_ids.size());
-    reg->resolveBatchRouting(entity_ids, routing);
-
-    EntityId cached_cid{0};
-    std::optional<DataTypeVariant> cached_payload;
-    std::unordered_map<EntityId, std::optional<DataTypeVariant>> multi_owner_cache;
-
-    auto get_cached_payload = [&](EntityId cid) -> std::optional<DataTypeVariant> const & {
-        if (cid == cached_cid) {
-            return cached_payload;
-        }
-        if (!cached_cid.isValid()) {
-            cached_cid = cid;
-            cached_payload = getLatestPayload(cid);
-            return cached_payload;
-        }
-        auto const [it, inserted] = multi_owner_cache.try_emplace(cid, std::nullopt);
-        if (inserted) {
-            it->second = getLatestPayload(cid);
-        }
-        return it->second;
-    };
-
-    for (std::size_t i = 0U; i < entity_ids.size(); ++i) {
-        ResolvedEntityRouting const & r = routing[i];
-        if (!r.alive || isContainerLevelEntityKind(r.kind)) {
-            continue;
-        }
-        if (r.kind == EntityKind::TimeEntity) {
-            if (r.time_entity_frame.getValue() >= 0) {
-                out_frames[i] = r.time_entity_frame;
-            }
-            continue;
-        }
-        if (!r.owner_container_id.isValid()) {
-            continue;
-        }
-        auto const & pay_opt = get_cached_payload(r.owner_container_id);
-        if (!pay_opt.has_value()) {
-            continue;
-        }
-        if (auto const frame_opt = findDiscreteElementFrameInPayload(*pay_opt, entity_ids[i]);
-            frame_opt.has_value() && frame_opt->getValue() >= 0) {
-            out_frames[i] = *frame_opt;
-        }
-    }
-}
-
-std::optional<ClockTicks> IPayloadProvider::resolveEntityClockTicks(EntityId entity_id) const {
-    EntityRegistry const * reg = entityRegistry();
-    if (reg == nullptr || !entity_id.isValid()) {
-        return std::nullopt;
-    }
-    auto const own = reg->findLiveOwnership(entity_id);
-    if (!own.has_value() || isContainerLevelEntityKind(own->kind)) {
-        return std::nullopt;
-    }
-
-    if (own->kind == EntityKind::TimeEntity) {
-        auto const loc = reg->findLiveTimeEntity(entity_id);
-        if (!loc.has_value() || !loc->clock_entity_id.isValid()) {
-            return std::nullopt;
-        }
-        auto const tf = getClock(loc->clock_entity_id);
-        if (!tf) {
-            return std::nullopt;
-        }
-        std::int64_t const idx = loc->frame_index.getValue();
-        if (idx < 0 || idx >= static_cast<std::int64_t>(tf->getTotalFrameCount())) {
-            return std::nullopt;
-        }
-        return tf->getTimeAtIndex(loc->frame_index);
-    }
-
-    if (!own->owner_container_id.isValid()) {
-        return std::nullopt;
-    }
-    auto const payload_opt = getLatestPayload(own->owner_container_id);
-    if (!payload_opt.has_value()) {
-        return std::nullopt;
-    }
-
-    if (auto const * ev_ptr = std::get_if<std::shared_ptr<DigitalEventSeries>>(&(*payload_opt));
-        ev_ptr != nullptr && *ev_ptr != nullptr && (*ev_ptr)->storesRelativeTimes()) {
-        return (*ev_ptr)->getEventByEntityId(entity_id);
-    }
-
-    std::shared_ptr<TimeFrame> fallback_tf;
-    auto const frame_opt =
-            findDiscreteElementFrameInPayload(*payload_opt, entity_id, &fallback_tf);
-    if (!frame_opt.has_value()) {
-        return std::nullopt;
-    }
-
-    auto const tf = own->clock_entity_id.isValid() ? getClock(own->clock_entity_id) : fallback_tf;
-    if (!tf) {
-        return std::nullopt;
-    }
-    std::int64_t const idx = frame_opt->getValue();
-    if (idx < 0 || idx >= static_cast<std::int64_t>(tf->getTotalFrameCount())) {
-        return std::nullopt;
-    }
-    return tf->getTimeAtIndex(*frame_opt);
-}
-
 DataManager::DataManager()
     : _entity_registry(std::make_shared<EntityRegistry>()) {
     _createDefaultSessionEntities();
@@ -581,7 +196,6 @@ DataManager::DataManager()
             "DataManagerEntityCatalogForwarder");
 
     _entity_group_manager = std::make_unique<EntityGroupManager>();
-    _lineage_registry = std::make_unique<Neuralyzer::Entity::Lineage::LineageRegistry>();
 
     static bool loaders_registered = false;
     if (!loaders_registered) {
@@ -730,9 +344,6 @@ void DataManager::reset() {
     }
     if (_entity_group_manager) {
         _entity_group_manager->clear();
-    }
-    if (_lineage_registry) {
-        _lineage_registry->clear();
     }
 
     _createDefaultSessionEntities();
@@ -1041,12 +652,6 @@ void DataManager::removeObserver(int callback_id) {
 
 void DataManager::_notifyObservers() {
     _manager_observers.notifyObservers();
-}
-
-void DataManager::_removeLineageForKey(std::string const & key) {
-    if (_lineage_registry) {
-        _lineage_registry->removeLineage(key);
-    }
 }
 
 TableRegistry * DataManager::getTableRegistry() {
@@ -1610,7 +1215,6 @@ ContainerWriteResult DataManager::writeData(
             _retireContainerInRegistry(old_it->second);
             _data_by_id.erase(old_it);
         }
-        _removeLineageForKey(key);
         _notifyObservers();
 
         reg_res = try_register_once();
@@ -1648,9 +1252,6 @@ bool DataManager::deleteData(EntityId container_id) {
 
     std::string const key = _containerKeyName(container_id);
     _retireContainerInRegistry(it->second);
-    if (!key.empty()) {
-        _removeLineageForKey(key);
-    }
 
     _data_by_id.erase(it);
     _notifyObservers();

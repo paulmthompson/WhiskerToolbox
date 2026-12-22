@@ -9,6 +9,10 @@
 #include "DataManager/utils/TimeIndexExtractor.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Entity/Lineage/CouplingStencil.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "TensorDesign/ColumnRecipePresetRegistry.hpp"
 #include "TensorDesign/DesignPresetRegistry.hpp"
 #include "Tensors/RowDescriptor.hpp"
@@ -16,12 +20,17 @@
 #include "Tensors/storage/LazyColumnTensorStorage.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "TimeFrame/interval_data.hpp"
+#include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/TensorColumnBuilders.hpp"
+#include "TransformsV2/core/TransformCouplingCatalog.hpp"
+#include "TransformsV2/core/TransformPipeline.hpp"
 
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
 
+#include <cstdint>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -524,6 +533,62 @@ namespace {
     return std::nullopt;
 }
 
+[[nodiscard]] Neuralyzer::Entity::Lineage::CouplingStencil extractPipelineJsonStencil(
+        std::string const & pipeline_json) {
+    using namespace Neuralyzer::Entity::Lineage;
+    if (pipeline_json.empty()) {
+        return PointwiseCoupling{};
+    }
+    try {
+        auto const parsed = nlohmann::json::parse(pipeline_json);
+        if (parsed.contains("pre_reductions") && parsed["pre_reductions"].is_array() &&
+            !parsed["pre_reductions"].empty()) {
+            return GlobalMomentCoupling{.couples_all_times = true};
+        }
+        CouplingStencil composed{PointwiseCoupling{}};
+        auto const & catalog = Neuralyzer::Transforms::V2::TransformCouplingCatalog::instance();
+        if (parsed.contains("steps") && parsed["steps"].is_array()) {
+            for (auto const & step: parsed["steps"]) {
+                std::string const name =
+                        step.contains("transform_name") ? step.value("transform_name", "")
+                                                        : step.value("transform", "");
+                if (name.empty()) {
+                    continue;
+                }
+                std::string params_str = "{}";
+                if (step.contains("parameters") && step["parameters"].is_object()) {
+                    params_str = step["parameters"].dump();
+                } else if (step.contains("params") && step["params"].is_object()) {
+                    params_str = step["params"].dump();
+                }
+                composed = Neuralyzer::Transforms::V2::composeCouplingStencils(
+                        composed, catalog.resolveStencil(name, params_str));
+            }
+        }
+        return composed;
+    } catch (...) {
+        return PointwiseCoupling{};
+    }
+}
+
+[[nodiscard]] Neuralyzer::Entity::Lineage::CouplingStencil computeTensorDesignStencil(
+        TensorDesignSpec const & spec) {
+    using namespace Neuralyzer::Entity::Lineage;
+    CouplingStencil stencil = (spec.row_type == RowType::Interval)
+                                      ? CouplingStencil{IntervalWindowCoupling{}}
+                                      : CouplingStencil{PointwiseCoupling{}};
+    for (auto const & col: spec.columns) {
+        if (!col.pipeline_value_bindings.empty()) {
+            return GlobalMomentCoupling{.couples_all_times = true};
+        }
+        stencil = Neuralyzer::Transforms::V2::composeCouplingStencils(
+                stencil, extractPipelineJsonStencil(col.pipeline_json));
+        stencil = Neuralyzer::Transforms::V2::composeCouplingStencils(
+                stencil, extractPipelineJsonStencil(col.row_pipeline_json));
+    }
+    return stencil;
+}
+
 }// namespace
 
 std::optional<TimeKey> resolveOutputTimeKey(
@@ -555,6 +620,116 @@ std::optional<TimeKey> resolveOutputTimeKey(
     return tryRegisteredTimeKey(dm, "default");
 }
 
+bool registerDesignedTensor(
+        DataManager & dm,
+        std::shared_ptr<TensorData> tensor,
+        TensorDesignSpec const & spec,
+        TimeKey const & output_time_key) {
+    if (!tensor || spec.tensor_key.empty()) {
+        return false;
+    }
+
+    using namespace Neuralyzer::Entity::Lineage;
+    using Neuralyzer::Transforms::V2::snapshotHostedClockVersion;
+    using Neuralyzer::Transforms::V2::snapshotHostedContainerVersion;
+
+    std::vector<OpInputEdge> input_edges;
+    std::uint16_t mapping_input_slot = kAllElementInputSlots;
+    VersionedEntityId row_clock_vid{};
+
+    if (spec.row_type == RowType::TimeFrame) {
+        row_clock_vid = snapshotHostedClockVersion(dm, TimeKey(spec.row_time_key));
+        if (row_clock_vid.isValid()) {
+            input_edges.push_back(OpInputEdge{
+                    .source = row_clock_vid,
+                    .kind = OpInputKind::TimeFrameClock,
+                    .input_slot_idx = 0U});
+        }
+    } else if (!spec.row_source_key.empty()) {
+        VersionedEntityId const row_vid = snapshotHostedContainerVersion(dm, spec.row_source_key);
+        if (row_vid.isValid()) {
+            input_edges.push_back(OpInputEdge{
+                    .source = row_vid,
+                    .kind = OpInputKind::DataContainer,
+                    .input_slot_idx = 0U});
+            mapping_input_slot = 0U;
+        }
+    }
+
+    std::unordered_set<EntityId> extra_binding_ids;
+    for (std::size_t c = 0U; c < spec.columns.size(); ++c) {
+        auto const & recipe = spec.columns[c];
+        auto const slot_idx = static_cast<std::uint16_t>(c + 1U);
+        if (!recipe.interval_property.has_value() && !recipe.source_key.empty()) {
+            VersionedEntityId const col_vid = snapshotHostedContainerVersion(dm, recipe.source_key);
+            if (col_vid.isValid()) {
+                input_edges.push_back(OpInputEdge{
+                        .source = col_vid,
+                        .kind = OpInputKind::DataContainer,
+                        .input_slot_idx = slot_idx});
+            }
+        }
+        for (auto const & binding: recipe.pipeline_value_bindings) {
+            if (!binding.source_key.empty()) {
+                VersionedEntityId const b_vid =
+                        snapshotHostedContainerVersion(dm, binding.source_key);
+                if (b_vid.isValid() && extra_binding_ids.insert(b_vid.id).second) {
+                    input_edges.push_back(OpInputEdge{
+                            .source = b_vid,
+                            .kind = OpInputKind::DataContainer,
+                            .input_slot_idx = slot_idx});
+                }
+            }
+        }
+    }
+
+    VersionedEntityId const out_clock_vid = snapshotHostedClockVersion(dm, output_time_key);
+    if (out_clock_vid.isValid() && out_clock_vid != row_clock_vid) {
+        input_edges.push_back(OpInputEdge{
+                .source = out_clock_vid,
+                .kind = OpInputKind::TimeFrameClock,
+                .input_slot_idx = 0U});
+    }
+
+    ContainerWriteResult const write_res = dm.writeData(
+            spec.tensor_key,
+            DataTypeVariant{tensor},
+            output_time_key,
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::WholesaleReplacement,
+                    .origin = ContainerOrigin::Derived});
+    if (!write_res.ok()) {
+        return false;
+    }
+
+    if (EntityRegistry * reg = dm.getEntityRegistry();
+        reg != nullptr && tensor->containerIdentity().isBound()) {
+        VersionedEntityId const target_vid{
+                .id = tensor->containerId(),
+                .version = tensor->version()};
+        bool self_cycle = false;
+        for (OpInputEdge const & edge: input_edges) {
+            if (edge.kind != OpInputKind::ConditionFactor && edge.source == target_vid) {
+                self_cycle = true;
+                break;
+            }
+        }
+        if (!self_cycle) {
+            static_cast<void>(reg->commitOpNode(OpNode{
+                    .inputs = std::move(input_edges),
+                    .outputs = {OpOutputEdge{
+                            .target = target_vid,
+                            .mapping = AffineBijection1To1{.element_count = tensor->numRows()},
+                            .stencil = computeTensorDesignStencil(spec),
+                            .mapping_input_slot = mapping_input_slot}},
+                    .steps = {StepRecipe{
+                            .operation_name = "TensorDesign",
+                            .params_json = serializeDesignJson(spec)}}}));
+        }
+    }
+    return true;
+}
+
 bool populateDataManager(DataManager & dm, TensorDesignSpec const & spec) {
     if (spec.tensor_key.empty()) {
         spdlog::error("TensorDesign: tensor_key is required to populate DataManager");
@@ -574,11 +749,11 @@ bool populateDataManager(DataManager & dm, TensorDesignSpec const & spec) {
         return false;
     }
 
-    dm.setData<TensorData>(
-            spec.tensor_key,
+    return registerDesignedTensor(
+            dm,
             std::make_shared<TensorData>(std::move(tensor.value())),
+            spec,
             output_time_key.value());
-    return true;
 }
 
 }// namespace Neuralyzer::TensorDesign

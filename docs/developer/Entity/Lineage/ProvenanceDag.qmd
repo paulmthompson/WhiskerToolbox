@@ -1,0 +1,46 @@
+---
+title: "ProvenanceDag & EntityRegistry OpNode Arena"
+format: html
+---
+
+# `ProvenanceDag` & Bipartite `OpNode` Arena
+
+`src/Entity/Lineage/ProvenanceDag.hpp` (`.cpp`) and `src/Entity/EntityRegistry.hpp` (`.cpp`) replace the obsolete string-keyed v1 `LineageTypes` / `LineageRegistry` / `LineageResolver` / `EntityResolver` / `LineageRecorder` stack with a thread-safe, `VersionedEntityId`-addressed bipartite provenance graph stored inside `EntityRegistry`.
+
+## Mental Model & Architectural Boundaries
+
+Every derived container or clock revision `(EntityId, edit_version)` in a session has at most one producing `OpNode`. Rather than storing `std::unordered_map<EntityId, std::vector<EntityId>>` tables or string keys that go stale after `RenameData`:
+
+1. **Bipartite `(VersionedEntityId) <-> (OpNode)` Arena:**
+   - `OpInputEdge` links a versioned upstream container, clock, or encoded `ConditionFactorId` (`encodeConditionFactorEdgeSource(factor_id, edit_version)`) using a mutually exclusive endpoint category `OpInputKind` (`DataContainer`, `TimeFrameClock`, `ConditionFactor`) and a positional `input_slot_idx` (`0..k`).
+   - `OpOutputEdge` links the `OpNode` to a produced `VersionedEntityId` along with a compact flat-index `MappingDescriptor` (`AffineBijection1To1`, `BitmaskSurvivor1To1`, `PiecewiseRunMap`, `TimeGroupedMapping`), a temporal `CouplingStencil` (`PointwiseCoupling`, `WindowStencil`, `IntervalWindowCoupling`, `GlobalMomentCoupling`), and an optional `mapping_input_slot` (`kAllElementInputSlots` default, or a specific `input_slot_idx` such as `0` when only one upstream input owns the output row/element mapping).
+   - Mode 2 in-place container revisions record `(C, v) -> OpNode -> (C, v+1)`, preserving historical revision provenance without cycles, while `EntityRegistry::commitOpNode()` strictly rejects cyclic `VersionedEntityId` graphs (`(C, v) -> ... -> (C, v)`).
+2. **`EntityId`-Keyed Root Anchors (`FileOriginRecord` & `GeneratorRecipeRecord`):**
+   - `EntityRegistry::setFileOrigin(container_id, FileOriginRecord)` and `setGeneratorRecipe(container_id, GeneratorRecipeRecord)` attach reproducible disk/generator recipes directly to the `ContainerEntity` or `TimeFrameEntity` `EntityId`.
+   - `RenameData` preserves `FileOriginRecord` (`SavePathResolver` resolves `dm.resolveDataKey(key)` $\to$ `reg->fileOrigin(cid)` in $O(1)$), whereas Mode 3 `WholesaleReplacement` or transitioning `ContainerOrigin` away from `LoadedFromFile` / `Synthesized` clears stale origin records automatically.
+3. **Zero-Growth Single-Slot Detached Previews:**
+   - For unnamed detached preview slots (`containerName(cid).empty()` allocated via `bindDetachedPreview`), `commitOpNode` updates the slot's terminal `OpNodeId` in place (`0` arena growth across 60 FPS slider updates) while recomputing its 64-bit `merkle_hash`.
+4. **64-Bit Chained `merkle_hash`:**
+   - `computeOpNodeMerkleHash()` deterministically mixes upstream revision Merkle hashes, input endpoint kinds and positional slots, ordered `StepRecipe` `(operation_name, params_json)` pairs, `MappingDescriptor` digests (`mapping_input_slot` + mapping payload), and `CouplingStencil` parameters so any upstream edit, condition-factor repartition, or parameter change updates all downstream hashes.
+
+### Why `OpInputKind` + Positional `input_slot_idx` Instead of Domain Semantic Roles?
+
+Tier-1 `OpInputEdge` intentionally separates **what identifier namespace `source` belongs to** (`OpInputKind`: `EntityRegistry` `ContainerEntity`, `EntityRegistry` `TimeFrameEntity`, or `EntityGroupManager` `ConditionFactorId`) from **Tier-2 operation-specific meaning** (`input_slot_idx` `0..k`):
+
+- **Strict Mutual Exclusivity:** Every `OpInputEdge` belongs to exactly one endpoint category (`DataContainer`, `TimeFrameClock`, `ConditionFactor`), avoiding overlapping domain labels (for example, a peri-event trigger series that simultaneously defines output trial rows and $t = 0$ alignment timestamps, or symmetric binary operations such as `DigitalIntervalBoolean(A, B)`).
+- **Zero Upward Tier-2 Vocabulary Leakage:** Tier-1 `Entity` never hardcodes Tier-2 analysis roles (`RowGateSource`, `AlignmentTriggers`, `TrainingLabels`, etc.); adding new $N$-ary operations in `TransformsV2`, `TensorDesign`, `MLCore`, or `DeepLearning` never requires editing `ProvenanceDag.hpp`.
+- **Zero Redundancy & Mechanical Generic Emission:** Generic pipeline dispatchers (`TransformsV2` `input_key` / `additional_input_keys`, `ShadowDagEvaluator` worker replay) emit and bind `(OpInputKind::DataContainer, slot_idx)` mechanically with zero guesswork. Structural row ownership is already expressed directly by `OpOutputEdge::mapping_input_slot`, container payload types are already stored on `EntityRegistry` (`DM_DataType`), and operation-specific slot semantics belong to Tier-2 `StepRecipe` schemas.
+
+## Multi-Hop $O(M)$ Queries & Tier-2 `IPayloadProvider` Bridge
+
+- **Tier-1 `EntityRegistry::resolveElementToRoots(target_container, target_flat_index)`:** Traverses $M$ `OpNode` hops purely via flat-index `mapTargetToSources(mapping, idx)` ($O(M)$, zero container payload access, traversing only `OpInputKind::DataContainer` edges matching `OpOutputEdge::mapping_input_slot`).
+- **Tier-1 `EntityRegistry::resolveInfluenceWindow(target_container, query, clock_lookup)`:** Snapshots the reachable upstream `OpNode` subgraph under `m_mutex`, releases `m_mutex` (preventing re-entrant lock deadlocks inside `clock_lookup`), and dilates `ClockTicksWindow` backward support across heterogeneous `TimeFrame` clocks in $O(M)$.
+- **Tier-2 `IPayloadProvider` Convenience Resolvers (`src/DataManager/IPayloadProvider.hpp`):**
+  - `resolveElementFlatIndex(EntityId)` / `resolveEntityIdAtFlatIndex(VersionedEntityId, flat_index)` / `resolveFlatIndexAtTime(VersionedEntityId, TimeFrameIndex, local_index)`
+  - `resolveEntityToRootIds(EntityId)` ($O(M)$ end-to-end discrete-element ancestry) and `resolveTimeElementToRootIds(VersionedEntityId, TimeFrameIndex, local_index)` ($O(M + \log N)$ sample/frame ancestry), usable identically on `DataManager` and thread-local `OverlayPayloadProvider` instances.
+- **Graph Exporters:** `EntityRegistry::exportProvenanceMermaid()` and `EntityRegistry::exportProvenanceJson()` serialize the live provenance DAG and root anchors for debugging and audit reports.
+
+## Automatic Bound `OpNode` Recording (`TransformsV2` & `TensorDesign`)
+
+- **Unbound Zero-Overhead Guarantee:** `TransformPipeline::execute()`, `executePipeline()`, and `TensorDesign::buildTensor()` return unbound containers (`!ContainerIdentity::isBound()`) using cached `TypedParamExecutor::executeBatch` (`0` per-element `ElementRegistry` hash lookups) and bulk SoA `PipelineOutputBuilder::finalize()` (`0` `EntityRegistry` mutex acquisitions, `0` `EntitySlot`s, and `0` `OpNode` allocations on worker replays).
+- **Bound Endpoint Recording:** `DataManagerPipelineExecutor`, `RunTransformsV2Pipeline`, `RunTransformsV2PipelineAtTime`, `TransformsV2Properties_Widget`, and `TensorDesign::registerDesignedTensor` / `populateDataManager` commit single or fused `OpNode`s (including `BitmaskSurvivor1To1` on dropped empty spatial geometry, RLE `TimeGroupedMapping` on `AllToOneByTime` reductions, composed `TransformCouplingCatalog` stencils, and `ContainerOrigin::Derived`) strictly when the target `ContainerIdentity::isBound()`.

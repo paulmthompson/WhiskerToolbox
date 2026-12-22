@@ -238,11 +238,11 @@ struct PopulationMixtureSummary {
 
 ### Phase D2 (Wave 2 — `⏳ Unlocks Once Entity Steps 5.1–5.2 Land`): Upstream `OpNode` Context-Retention Audits (`< 2 ms`, Zero Monte Carlo)
 
-* **Parallel Readiness Gate:** Unlocks once [`Entity Steps 5.1–5.2`](../Entity/entity_lineage_v2_roadmap.md#phase-5-bipartite-opnode-provenance-arena-batched-transformsv2-wiring--v1-lineage-retirement--wave-2--after-phase-4) (`OpNode` + `OpInputRole`) and `Steps D1.1–D1.2` land; runs **in parallel** with `Entity Step 5.3` and [`ShadowOracle` `Phase S4`](../Entity/shadow_oracle_v2_roadmap.md#phase-s4-registry-driven-transformsv2-auto-fuzzer--metamorphic-counterfactual-lineage-oracle-wave-2).
+* **Parallel Readiness Gate:** Unlocks once [`Entity Steps 5.1–5.2`](../Entity/entity_lineage_v2_roadmap.md#phase-5-bipartite-opnode-provenance-arena-batched-transformsv2-wiring--v1-lineage-retirement--wave-2--after-phase-4) (`OpNode` + `OpInputKind` / `mapping_input_slot`) and `Steps D1.1–D1.2` land; runs **in parallel** with `Entity Step 5.3` and [`ShadowOracle` `Phase S4`](../Entity/shadow_oracle_v2_roadmap.md#phase-s4-registry-driven-transformsv2-auto-fuzzer--metamorphic-counterfactual-lineage-oracle-wave-2).
 
 #### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tiers:**
-  * **`Diagnostics` (`Tier 2` — `src/Diagnostics/Audits/ContextRetentionAudits.hpp`):** Traverses `EntityRegistry` `OpNode` `OpInputRole` edges (`PrimarySignal`, `SecondarySignal`, `RowGateSource`, `ConditionFactorGroup`) against `IPayloadProvider` and `PerTrialRateCheckpoint` leases in `< 2 ms` (`0` Monte Carlo draws) to detect **Gotchas 1A, 3, 4A, and 7 (full-session)**.
+  * **`Diagnostics` (`Tier 2` — `src/Diagnostics/Audits/ContextRetentionAudits.hpp`):** Traverses `EntityRegistry` `OpNode` edges (`OpInputKind::DataContainer` paired with `OpOutputEdge::mapping_input_slot` and container `DM_DataType`, plus `OpInputKind::ConditionFactor`) against `IPayloadProvider` and `PerTrialRateCheckpoint` leases in `< 2 ms` (`0` Monte Carlo draws) to detect **Gotchas 1A, 3, 4A, and 7 (full-session)**.
   * **`TensorDesign` (`Tier 2` — `src/TensorDesign/`):** Adds `SubtractConditionMean` column preset bound to `EntityGroupManager` `ConditionFactorId`.
 * **Non-Goals / Forbidden Knowledge:** Audits never require a `DataManager &` (operate strictly over `IPayloadProvider const &` + `EntityRegistry const &`, working identically on live workspaces and `OverlayPayloadProvider` replays); `Tier 0/1` untouched.
 
@@ -277,7 +277,7 @@ struct ReductionLineageAudit {
     std::vector<QCFlag> qc_flags;                    ///< EcologicalVarianceInflation / SimplerBaselinePreferred
 };
 
-/// Gotcha 7: Trace OpInputRole::PrimarySignal -> uncropped AnalogTimeSeries via IPayloadProvider.
+/// Gotcha 7: Trace upstream OpInputKind::DataContainer (DM_DataType::Analog) -> uncropped AnalogTimeSeries via IPayloadProvider.
 [[nodiscard]] std::optional<BaselineNormalizationAudit> auditFullSessionBaseline(
         VersionedEntityId summary_target,
         double observed_peak_delta,
@@ -303,10 +303,10 @@ void enrichPreFlightWithUpstreamContext(
 ```
 
 #### 4. Sub-Steps (`Steps D2.1–D2.4`)
-* **Step D2.1 (`Gotcha 7` Full Context):** `auditFullSessionBaseline` over `OpInputRole::PrimarySignal` (`SlowPhotometryScenario`: legacy Z > 25 flagged at ~94th session percentile; default reports $Z \in [1.2, 2.0]$).
+* **Step D2.1 (`Gotcha 7` Full Context):** `auditFullSessionBaseline` tracing upstream `OpInputKind::DataContainer` (`DM_DataType::Analog`) (`SlowPhotometryScenario`: legacy Z > 25 flagged at ~94th session percentile; default reports $Z \in [1.2, 2.0]$).
 * **Step D2.2 (`Gotcha 3`):** `auditTrialReductionInflation` over `PerTrialRateCheckpoint` (`CategorizedKinematicsScenario` $6 \times 6$ ramp: `bin_mean_r2 > 0.90` vs `single_trial_r2 < 0.08` flags `EcologicalVarianceInflation` & `SimplerBaselinePreferred`).
-* **Step D2.3 (`Gotcha 4A`):** `SubtractConditionMean` preset + `ConditionFactorGroup` PSTH covariance share (`> 90%` share fires `ConditionMeanDominance`).
-* **Step D2.4 (`Gotcha 1A`):** `RowGateSource` ($\hat{C}=1$) vs. `SecondarySignal` ($\hat{C}=0$ complement) variance-floor overlap + `dist_to_interval_edge_ms` interior-vs-edge slope audit in `< 2 ms`.
+* **Step D2.3 (`Gotcha 4A`):** `SubtractConditionMean` preset + `OpInputKind::ConditionFactor` PSTH covariance share (`> 90%` share fires `ConditionMeanDominance`).
+* **Step D2.4 (`Gotcha 1A`):** `mapping_input_slot` row-defining interval container ($\hat{C}=1$, `DM_DataType::DigitalInterval`) vs. auxiliary `OpInputKind::DataContainer` column signals ($\hat{C}=0$ complement) variance-floor overlap + `dist_to_interval_edge_ms` interior-vs-edge slope audit in `< 2 ms`.
 
 ---
 

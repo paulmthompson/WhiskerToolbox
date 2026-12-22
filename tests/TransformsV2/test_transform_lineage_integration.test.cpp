@@ -1,18 +1,37 @@
+/**
+ * @file test_transform_lineage_integration.test.cpp
+ * @brief Integration tests verifying TransformsV2 pipeline execution composed with
+ *        EntityRegistry OpNode provenance mappings and IPayloadProvider root EntityId resolution
+ */
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "DataManager.hpp"
-#include "Entity/Lineage/LineageRegistry.hpp"
-#include "Entity/Lineage/LineageTypes.hpp"
-#include "Lineage/EntityResolver.hpp"
-#include "Lineage/LineageRecorder.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
+#include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "TransformsV2/algorithms/LineMinPointDist/LineMinPointDist.hpp"
 #include "TransformsV2/algorithms/MaskArea/MaskArea.hpp"
+#include "TransformsV2/algorithms/MaskToLine/MaskToLine.hpp"
 #include "TransformsV2/algorithms/SumReduction/SumReduction.hpp"
+#include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_vector.hpp>
+
+#include <nlohmann/json.hpp>
+
+#include <cstddef>
+#include <memory>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace Neuralyzer::Entity::Lineage;
 using namespace Neuralyzer::Transforms::V2;
@@ -21,681 +40,463 @@ using Catch::Matchers::UnorderedEquals;
 
 namespace {
 
-/**
- * @brief Create test MaskData with known EntityIds
- * 
- * Creates masks at different times to test lineage resolution:
- * - T0: 1 mask (4 pixels) 
- * - T10: 2 masks (2 and 3 pixels)
- * - T20: 1 mask (5 pixels)
- */
-std::shared_ptr<MaskData> createTestMaskData(std::shared_ptr<TimeFrame> time_frame) {
+std::shared_ptr<MaskData> createTestMaskData(std::shared_ptr<TimeFrame> const & time_frame) {
     auto mask_data = std::make_shared<MaskData>();
     mask_data->setTimeFrame(time_frame);
 
-    // T0: One mask with 4 pixels
     {
-        Mask2D mask({Point2D<uint32_t>{0, 0},
-                     Point2D<uint32_t>{0, 1},
-                     Point2D<uint32_t>{1, 0},
-                     Point2D<uint32_t>{1, 1}});
+        Mask2D const mask({Point2D<uint32_t>{0, 0},
+                           Point2D<uint32_t>{0, 1},
+                           Point2D<uint32_t>{1, 0},
+                           Point2D<uint32_t>{1, 1}});
         mask_data->addAtTime(TimeFrameIndex(0), mask, NotifyObservers::No);
     }
-
-    // T10: Two masks
     {
-        Mask2D mask1({Point2D<uint32_t>{0, 0},
-                      Point2D<uint32_t>{1, 0}});
+        Mask2D const mask1({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{1, 0}});
+        Mask2D const mask2(
+                {Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1}, Point2D<uint32_t>{0, 2}});
         mask_data->addAtTime(TimeFrameIndex(1), mask1, NotifyObservers::No);
-
-        Mask2D mask2({Point2D<uint32_t>{0, 0},
-                      Point2D<uint32_t>{0, 1},
-                      Point2D<uint32_t>{0, 2}});
         mask_data->addAtTime(TimeFrameIndex(1), mask2, NotifyObservers::No);
     }
-
-    // T20: One mask with 5 pixels
     {
-        Mask2D mask({Point2D<uint32_t>{0, 0},
-                     Point2D<uint32_t>{0, 1},
-                     Point2D<uint32_t>{1, 0},
-                     Point2D<uint32_t>{1, 1},
-                     Point2D<uint32_t>{2, 0}});
+        Mask2D const mask({Point2D<uint32_t>{0, 0},
+                           Point2D<uint32_t>{0, 1},
+                           Point2D<uint32_t>{1, 0},
+                           Point2D<uint32_t>{1, 1},
+                           Point2D<uint32_t>{2, 0}});
         mask_data->addAtTime(TimeFrameIndex(2), mask, NotifyObservers::No);
     }
+    return mask_data;
+}
+
+std::shared_ptr<MaskData> createMultipleMasksPerTimeData(
+        std::shared_ptr<TimeFrame> const & time_frame) {
+    auto mask_data = std::make_shared<MaskData>();
+    mask_data->setTimeFrame(time_frame);
+
+    // T0: 3 masks (areas 2, 4, 3)
+    mask_data->addAtTime(
+            TimeFrameIndex(0),
+            Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1}}),
+            NotifyObservers::No);
+    mask_data->addAtTime(
+            TimeFrameIndex(0),
+            Mask2D({Point2D<uint32_t>{1, 0},
+                    Point2D<uint32_t>{1, 1},
+                    Point2D<uint32_t>{2, 0},
+                    Point2D<uint32_t>{2, 1}}),
+            NotifyObservers::No);
+    mask_data->addAtTime(
+            TimeFrameIndex(0),
+            Mask2D({Point2D<uint32_t>{3, 0},
+                    Point2D<uint32_t>{3, 1},
+                    Point2D<uint32_t>{3, 2}}),
+            NotifyObservers::No);
+
+    // T1: 2 masks (areas 5, 1)
+    mask_data->addAtTime(
+            TimeFrameIndex(1),
+            Mask2D({Point2D<uint32_t>{0, 0},
+                    Point2D<uint32_t>{0, 1},
+                    Point2D<uint32_t>{0, 2},
+                    Point2D<uint32_t>{1, 0},
+                    Point2D<uint32_t>{1, 1}}),
+            NotifyObservers::No);
+    mask_data->addAtTime(
+            TimeFrameIndex(1),
+            Mask2D({Point2D<uint32_t>{2, 0}}),
+            NotifyObservers::No);
+
+    // T2: 4 masks (areas 1, 2, 3, 4)
+    mask_data->addAtTime(
+            TimeFrameIndex(2),
+            Mask2D({Point2D<uint32_t>{0, 0}}),
+            NotifyObservers::No);
+    mask_data->addAtTime(
+            TimeFrameIndex(2),
+            Mask2D({Point2D<uint32_t>{1, 0}, Point2D<uint32_t>{1, 1}}),
+            NotifyObservers::No);
+    mask_data->addAtTime(
+            TimeFrameIndex(2),
+            Mask2D({Point2D<uint32_t>{2, 0},
+                    Point2D<uint32_t>{2, 1},
+                    Point2D<uint32_t>{2, 2}}),
+            NotifyObservers::No);
+    mask_data->addAtTime(
+            TimeFrameIndex(2),
+            Mask2D({Point2D<uint32_t>{3, 0},
+                    Point2D<uint32_t>{3, 1},
+                    Point2D<uint32_t>{3, 2},
+                    Point2D<uint32_t>{3, 3}}),
+            NotifyObservers::No);
+
+    // T3: 1 mask (area 6)
+    mask_data->addAtTime(
+            TimeFrameIndex(3),
+            Mask2D({Point2D<uint32_t>{0, 0},
+                    Point2D<uint32_t>{0, 1},
+                    Point2D<uint32_t>{0, 2},
+                    Point2D<uint32_t>{1, 0},
+                    Point2D<uint32_t>{1, 1},
+                    Point2D<uint32_t>{1, 2}}),
+            NotifyObservers::No);
 
     return mask_data;
 }
 
-}// anonymous namespace
+std::vector<RleFrameBoundary> collectRaggedTimeRle(RaggedAnalogTimeSeries const & ragged) {
+    std::vector<std::pair<TimeFrameIndex, std::uint32_t>> counts;
+    for (TimeFrameIndex const t: ragged.getTimeIndices()) {
+        counts.emplace_back(t, static_cast<std::uint32_t>(ragged.getCountAtTime(t)));
+    }
+    return TimeGroupedMapping::encodeFrameCountsRle(counts);
+}
 
-TEST_CASE("Transform Lineage Integration - MaskArea Full Workflow", "[lineage][transforms][integration]") {
-    // 1. Create DataManager and TimeFrame
+}// namespace
+
+TEST_CASE("Transform Lineage Integration - MaskArea 1:1 OpNode & Root Entity Resolution",
+          "[lineage][transforms][integration]") {
     DataManager dm;
-    std::vector<int> times = {0, 10, 20, 30, 40};
-    auto time_frame = std::make_shared<TimeFrame>(times);
-
-    // 2. Create MaskData with known structure
+    auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40});
     auto mask_data = createTestMaskData(time_frame);
-
-    // Store in DataManager
     dm.setData<MaskData>("masks", mask_data, TimeKey("time"));
 
-    // Verify masks have EntityIds assigned
-    auto mask_ids_t0 = mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
-    auto mask_ids_t1 = mask_data->getEntityIdsAtTime(TimeFrameIndex(1));
-    auto mask_ids_t2 = mask_data->getEntityIdsAtTime(TimeFrameIndex(2));
-
+    auto const mask_ids_t0 = mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
+    auto const mask_ids_t1 = mask_data->getEntityIdsAtTime(TimeFrameIndex(1));
+    auto const mask_ids_t2 = mask_data->getEntityIdsAtTime(TimeFrameIndex(2));
     REQUIRE(mask_ids_t0.size() == 1);
     REQUIRE(mask_ids_t1.size() == 2);
     REQUIRE(mask_ids_t2.size() == 1);
 
-    INFO("Mask EntityIds at T0: " << mask_ids_t0[0].id);
-    INFO("Mask EntityIds at T1: " << mask_ids_t1[0].id << ", " << mask_ids_t1[1].id);
-    INFO("Mask EntityIds at T2: " << mask_ids_t2[0].id);
-
-    // 3. Execute MaskArea transform via pipeline
-    MaskAreaParams params;
-    auto pipeline = TransformPipeline()
-                            .addStep("CalculateMaskArea", params);
-
+    MaskAreaParams const params;
+    auto pipeline = TransformPipeline().addStep("CalculateMaskArea", params);
     auto result_variant = pipeline.execute<MaskData>(*mask_data);
     auto areas = std::get<std::shared_ptr<RaggedAnalogTimeSeries>>(result_variant);
-
-    // Verify transform worked
-    REQUIRE(areas->getNumTimePoints() == 3);
-
-    auto areas_t0 = areas->getDataAtTime(TimeFrameIndex(0));
-    auto areas_t1 = areas->getDataAtTime(TimeFrameIndex(1));
-    auto areas_t2 = areas->getDataAtTime(TimeFrameIndex(2));
-
-    REQUIRE(areas_t0.size() == 1);
-    CHECK(areas_t0[0] == 4.0f);// 4 pixels
-
-    REQUIRE(areas_t1.size() == 2);
-    CHECK(areas_t1[0] == 2.0f);// 2 pixels
-    CHECK(areas_t1[1] == 3.0f);// 3 pixels
-
-    REQUIRE(areas_t2.size() == 1);
-    CHECK(areas_t2[0] == 5.0f);// 5 pixels
-
-    // 4. Store result in DataManager
     dm.setData<RaggedAnalogTimeSeries>("mask_areas", areas, TimeKey("time"));
 
-    // 5. Record lineage using LineageRecorder
-    // Get lineage type from transform metadata
-    auto & registry = ElementRegistry::instance();
-    auto const * meta = registry.getMetadata("CalculateMaskArea");
-    REQUIRE(meta != nullptr);
-    REQUIRE(meta->lineage_type == TransformLineageType::OneToOneByTime);
+    EntityId const masks_cid = dm.resolveDataKey("masks");
+    EntityId const areas_cid = dm.resolveDataKey("mask_areas");
+    REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
+                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .kind = OpInputKind::DataContainer}},
+                    .outputs = {OpOutputEdge{
+                            .target = {areas_cid, 0U},
+                            .mapping = AffineBijection1To1{.element_count = areas->getTotalValueCount()}}},
+                    .steps = {StepRecipe{.operation_name = "CalculateMaskArea", .params_json = "{}"}}}) !=
+            0U);
 
-    LineageRecorder::record(
-            *dm.getLineageRegistry(),
-            "mask_areas",// output key
-            "masks",     // input key
-            meta->lineage_type);
-
-    // Verify lineage was recorded
-    REQUIRE(dm.getLineageRegistry()->hasLineage("mask_areas"));
-    auto lineage = dm.getLineageRegistry()->getLineage("mask_areas");
-    REQUIRE(lineage.has_value());
-    REQUIRE(std::holds_alternative<OneToOneByTime>(lineage.value()));
-    CHECK(std::get<OneToOneByTime>(lineage.value()).source_key == "masks");
-
-    // 6. Use EntityResolver to trace back to source masks
-    EntityResolver resolver(&dm);
-
-    SECTION("Resolve single element at T0") {
-        // The area value at T0, index 0 should resolve to the mask at T0, index 0
-        auto source_ids = resolver.resolveToSource("mask_areas", TimeFrameIndex(0), 0);
-
-        REQUIRE(source_ids.size() == 1);
-        CHECK(source_ids[0] == mask_ids_t0[0]);
-    }
-
-    SECTION("Resolve first element at T1") {
-        // First area at T1 should resolve to first mask at T1
-        auto source_ids = resolver.resolveToSource("mask_areas", TimeFrameIndex(1), 0);
-
-        REQUIRE(source_ids.size() == 1);
-        CHECK(source_ids[0] == mask_ids_t1[0]);
-    }
-
-    SECTION("Resolve second element at T1") {
-        // Second area at T1 should resolve to second mask at T1
-        auto source_ids = resolver.resolveToSource("mask_areas", TimeFrameIndex(1), 1);
-
-        REQUIRE(source_ids.size() == 1);
-        CHECK(source_ids[0] == mask_ids_t1[1]);
-    }
-
-    SECTION("Resolve element at T2") {
-        auto source_ids = resolver.resolveToSource("mask_areas", TimeFrameIndex(2), 0);
-
-        REQUIRE(source_ids.size() == 1);
-        CHECK(source_ids[0] == mask_ids_t2[0]);
-    }
-
-    SECTION("Resolve to root (single step chain)") {
-        // Since masks are source data, resolveToRoot should give same result
-        auto root_ids = resolver.resolveToRoot("mask_areas", TimeFrameIndex(1), 1);
-
-        REQUIRE(root_ids.size() == 1);
-        CHECK(root_ids[0] == mask_ids_t1[1]);
-    }
+    CHECK(dm.resolveTimeElementToRootIds({areas_cid, 0U}, TimeFrameIndex(0), 0U) ==
+          std::vector<EntityId>{mask_ids_t0[0]});
+    CHECK(dm.resolveTimeElementToRootIds({areas_cid, 0U}, TimeFrameIndex(1), 0U) ==
+          std::vector<EntityId>{mask_ids_t1[0]});
+    CHECK(dm.resolveTimeElementToRootIds({areas_cid, 0U}, TimeFrameIndex(1), 1U) ==
+          std::vector<EntityId>{mask_ids_t1[1]});
+    CHECK(dm.resolveTimeElementToRootIds({areas_cid, 0U}, TimeFrameIndex(2), 0U) ==
+          std::vector<EntityId>{mask_ids_t2[0]});
 }
 
-TEST_CASE("Transform Lineage Integration - Chain: MaskArea → SumReduction", "[lineage][transforms][integration]") {
-    // Test a two-step pipeline with different lineage types
-
+TEST_CASE("Transform Lineage Integration - Multi-Hop MaskArea -> SumReduction Pipeline",
+          "[lineage][transforms][integration][pipeline]") {
     DataManager dm;
-    std::vector<int> times = {0, 10, 20};
-    auto time_frame = std::make_shared<TimeFrame>(times);
-
-    auto mask_data = createTestMaskData(time_frame);
-    dm.setData<MaskData>("masks", mask_data, TimeKey("time"));
-
-    // Capture mask EntityIds before transform
-    auto mask_ids_t1 = mask_data->getEntityIdsAtTime(TimeFrameIndex(1));// 2 masks
-
-    // Execute MaskArea first
-    MaskAreaParams area_params;
-    auto area_pipeline = TransformPipeline().addStep("CalculateMaskArea", area_params);
-    auto areas_variant = area_pipeline.execute<MaskData>(*mask_data);
-    auto areas = std::get<std::shared_ptr<RaggedAnalogTimeSeries>>(areas_variant);
-    dm.setData<RaggedAnalogTimeSeries>("mask_areas", areas, TimeKey("time"));
-
-    // Record lineage for areas
-    LineageRecorder::record(
-            *dm.getLineageRegistry(),
-            "mask_areas",
-            "masks",
-            TransformLineageType::OneToOneByTime);
-
-    // Execute SumReduction on areas
-    SumReductionParams sum_params;
-    auto sum_pipeline = TransformPipeline().addStep("SumReduction", sum_params);
-    auto sums_variant = sum_pipeline.execute<RaggedAnalogTimeSeries>(*areas);
-    auto sums = std::get<std::shared_ptr<AnalogTimeSeries>>(sums_variant);
-    dm.setData<AnalogTimeSeries>("total_areas", sums, TimeKey("time"));
-
-    // Record lineage for total_areas (AllToOneByTime since SumReduction aggregates)
-    auto & registry = ElementRegistry::instance();
-    auto const * sum_meta = registry.getMetadata("SumReduction");
-    REQUIRE(sum_meta != nullptr);
-    REQUIRE(sum_meta->lineage_type == TransformLineageType::AllToOneByTime);
-
-    LineageRecorder::record(
-            *dm.getLineageRegistry(),
-            "total_areas",
-            "mask_areas",
-            sum_meta->lineage_type);
-
-    // Verify chain: total_areas → mask_areas → masks
-    auto chain = dm.getLineageRegistry()->getLineageChain("total_areas");
-    REQUIRE(chain.size() == 3);
-    CHECK(chain[0] == "total_areas");
-    CHECK(chain[1] == "mask_areas");
-    CHECK(chain[2] == "masks");
-
-    EntityResolver resolver(&dm);
-
-    SECTION("Resolve total_areas at T1 - should get ALL mask EntityIds at T1") {
-        // SumReduction aggregates all values at a time → AllToOneByTime lineage
-        // So resolving total_areas[T1] should return ALL source entities at T1
-        auto source_ids = resolver.resolveToSource("total_areas", TimeFrameIndex(1));
-
-        // Should get all intermediate area values at T1 (which themselves map to all masks at T1)
-        // But since mask_areas doesn't have EntityIds (it's AnalogTimeSeries),
-        // we need to resolve through the chain
-        // This tests the OneToOneByTime case for mask_areas → masks
-        // For AllToOneByTime (total_areas → mask_areas), we get all entries at that time
-        INFO("Source IDs count: " << source_ids.size());
-    }
-
-    SECTION("Resolve to root from total_areas") {
-        // Should traverse: total_areas → mask_areas → masks
-        auto root_ids = resolver.resolveToRoot("total_areas", TimeFrameIndex(1));
-
-        // At T1, we have 2 masks, SumReduction aggregates both
-        // So root resolution should return both mask EntityIds
-        REQUIRE(root_ids.size() == 2);
-        CHECK_THAT(root_ids, UnorderedEquals(std::vector<EntityId>{mask_ids_t1[0], mask_ids_t1[1]}));
-    }
-}
-
-TEST_CASE("Transform Lineage Integration - Source Container Lineage", "[lineage][transforms][integration]") {
-    DataManager dm;
-    std::vector<int> times = {0, 10, 20};
-    auto time_frame = std::make_shared<TimeFrame>(times);
-
-    auto mask_data = createTestMaskData(time_frame);
-    dm.setData<MaskData>("masks", mask_data, TimeKey("time"));
-
-    // Record masks as source data
-    LineageRecorder::recordSource(*dm.getLineageRegistry(), "masks");
-
-    REQUIRE(dm.getLineageRegistry()->isSource("masks"));
-
-    EntityResolver resolver(&dm);
-
-    // Resolving source data should return its own EntityIds
-    auto ids = resolver.resolveToSource("masks", TimeFrameIndex(0), 0);
-    REQUIRE(ids.size() == 1);
-    CHECK(ids[0] == mask_data->getEntityIdsAtTime(TimeFrameIndex(0))[0]);
-}
-
-// =============================================================================
-// Full Pipeline Tests: MaskData → MaskArea → SumReduction → AnalogTimeSeries
-// =============================================================================
-
-namespace {
-
-/**
- * @brief Create MaskData with exactly one mask per time point
- * 
- * - T0: 1 mask (3 pixels)
- * - T1: 1 mask (5 pixels)
- * - T2: 1 mask (2 pixels)
- * - T3: 1 mask (4 pixels)
- */
-std::shared_ptr<MaskData> createSingleMaskPerTimeData(std::shared_ptr<TimeFrame> time_frame) {
-    auto mask_data = std::make_shared<MaskData>();
-    mask_data->setTimeFrame(time_frame);
-
-    // T0: One mask with 3 pixels
-    {
-        Mask2D mask({Point2D<uint32_t>{0, 0},
-                     Point2D<uint32_t>{0, 1},
-                     Point2D<uint32_t>{0, 2}});
-        mask_data->addAtTime(TimeFrameIndex(0), mask, NotifyObservers::No);
-    }
-
-    // T1: One mask with 5 pixels
-    {
-        Mask2D mask({Point2D<uint32_t>{0, 0},
-                     Point2D<uint32_t>{0, 1},
-                     Point2D<uint32_t>{1, 0},
-                     Point2D<uint32_t>{1, 1},
-                     Point2D<uint32_t>{2, 0}});
-        mask_data->addAtTime(TimeFrameIndex(1), mask, NotifyObservers::No);
-    }
-
-    // T2: One mask with 2 pixels
-    {
-        Mask2D mask({Point2D<uint32_t>{0, 0},
-                     Point2D<uint32_t>{1, 0}});
-        mask_data->addAtTime(TimeFrameIndex(2), mask, NotifyObservers::No);
-    }
-
-    // T3: One mask with 4 pixels
-    {
-        Mask2D mask({Point2D<uint32_t>{0, 0},
-                     Point2D<uint32_t>{0, 1},
-                     Point2D<uint32_t>{1, 0},
-                     Point2D<uint32_t>{1, 1}});
-        mask_data->addAtTime(TimeFrameIndex(3), mask, NotifyObservers::No);
-    }
-
-    return mask_data;
-}
-
-/**
- * @brief Create MaskData with multiple masks per time point
- * 
- * - T0: 3 masks (areas: 2, 4, 3 = sum 9)
- * - T1: 2 masks (areas: 5, 1 = sum 6)
- * - T2: 4 masks (areas: 1, 2, 3, 4 = sum 10)
- * - T3: 1 mask (area: 6 = sum 6)
- */
-std::shared_ptr<MaskData> createMultipleMasksPerTimeData(std::shared_ptr<TimeFrame> time_frame) {
-    auto mask_data = std::make_shared<MaskData>();
-    mask_data->setTimeFrame(time_frame);
-
-    // T0: Three masks with areas 2, 4, 3
-    {
-        Mask2D mask1({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1}});// 2 pixels
-        Mask2D mask2({Point2D<uint32_t>{1, 0}, Point2D<uint32_t>{1, 1},
-                      Point2D<uint32_t>{2, 0}, Point2D<uint32_t>{2, 1}});// 4 pixels
-        Mask2D mask3({Point2D<uint32_t>{3, 0}, Point2D<uint32_t>{3, 1},
-                      Point2D<uint32_t>{3, 2}});// 3 pixels
-        mask_data->addAtTime(TimeFrameIndex(0), mask1, NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(0), mask2, NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(0), mask3, NotifyObservers::No);
-    }
-
-    // T1: Two masks with areas 5, 1
-    {
-        Mask2D mask1({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1},
-                      Point2D<uint32_t>{0, 2}, Point2D<uint32_t>{1, 0},
-                      Point2D<uint32_t>{1, 1}});// 5 pixels
-        Mask2D mask2({Point2D<uint32_t>{2, 0}});// 1 pixel
-        mask_data->addAtTime(TimeFrameIndex(1), mask1, NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(1), mask2, NotifyObservers::No);
-    }
-
-    // T2: Four masks with areas 1, 2, 3, 4
-    {
-        Mask2D mask1({Point2D<uint32_t>{0, 0}});                         // 1 pixel
-        Mask2D mask2({Point2D<uint32_t>{1, 0}, Point2D<uint32_t>{1, 1}});// 2 pixels
-        Mask2D mask3({Point2D<uint32_t>{2, 0}, Point2D<uint32_t>{2, 1},
-                      Point2D<uint32_t>{2, 2}});// 3 pixels
-        Mask2D mask4({Point2D<uint32_t>{3, 0}, Point2D<uint32_t>{3, 1},
-                      Point2D<uint32_t>{3, 2}, Point2D<uint32_t>{3, 3}});// 4 pixels
-        mask_data->addAtTime(TimeFrameIndex(2), mask1, NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(2), mask2, NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(2), mask3, NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(2), mask4, NotifyObservers::No);
-    }
-
-    // T3: One mask with area 6
-    {
-        Mask2D mask({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1},
-                     Point2D<uint32_t>{0, 2}, Point2D<uint32_t>{1, 0},
-                     Point2D<uint32_t>{1, 1}, Point2D<uint32_t>{1, 2}});// 6 pixels
-        mask_data->addAtTime(TimeFrameIndex(3), mask, NotifyObservers::No);
-    }
-
-    return mask_data;
-}
-
-}// anonymous namespace
-
-TEST_CASE("Full Pipeline - Single Mask Per Time", "[lineage][transforms][integration][pipeline]") {
-    // Test the full chain: MaskData → MaskArea → SumReduction → AnalogTimeSeries
-    // With exactly ONE mask at each time point
-
-    DataManager dm;
-    std::vector<int> times = {0, 10, 20, 30};
-    auto time_frame = std::make_shared<TimeFrame>(times);
-
-    auto mask_data = createSingleMaskPerTimeData(time_frame);
-
-    // Must add to DataManager FIRST to get EntityIds assigned
-    dm.setData<MaskData>("masks", mask_data, TimeKey("time"));
-
-    // Now capture EntityIds (after DataManager assignment)
-    std::vector<EntityId> expected_ids;
-    for (int t = 0; t < 4; ++t) {
-        auto ids = mask_data->getEntityIdsAtTime(TimeFrameIndex(t));
-        REQUIRE(ids.size() == 1);
-        expected_ids.push_back(ids[0]);
-        INFO("T" << t << " EntityId: " << ids[0].id);
-    }
-
-    // Execute pipeline (masks already in DataManager)
-    // Step 1: MaskArea transform
-    MaskAreaParams area_params;
-    auto area_pipeline = TransformPipeline().addStep("CalculateMaskArea", area_params);
-    auto areas_variant = area_pipeline.execute<MaskData>(*mask_data);
-    auto areas = std::get<std::shared_ptr<RaggedAnalogTimeSeries>>(areas_variant);
-    dm.setData<RaggedAnalogTimeSeries>("mask_areas", areas, TimeKey("time"));
-
-    LineageRecorder::record(
-            *dm.getLineageRegistry(),
-            "mask_areas",
-            "masks",
-            TransformLineageType::OneToOneByTime);
-
-    // Step 2: SumReduction transform
-    SumReductionParams sum_params;
-    auto sum_pipeline = TransformPipeline().addStep("SumReduction", sum_params);
-    auto sums_variant = sum_pipeline.execute<RaggedAnalogTimeSeries>(*areas);
-    auto totals = std::get<std::shared_ptr<AnalogTimeSeries>>(sums_variant);
-    dm.setData<AnalogTimeSeries>("total_areas", totals, TimeKey("time"));
-
-    LineageRecorder::record(
-            *dm.getLineageRegistry(),
-            "total_areas",
-            "mask_areas",
-            TransformLineageType::AllToOneByTime);
-
-    // Verify transform results
-    REQUIRE(totals->getNumSamples() == 4);
-
-    // Single mask per time: area values should match pixel counts
-    // T0: 3, T1: 5, T2: 2, T3: 4
-    auto total_data = totals->getAnalogTimeSeries();
-    CHECK(total_data[0] == 3.0f);
-    CHECK(total_data[1] == 5.0f);
-    CHECK(total_data[2] == 2.0f);
-    CHECK(total_data[3] == 4.0f);
-
-    // Verify lineage chain
-    auto chain = dm.getLineageRegistry()->getLineageChain("total_areas");
-    REQUIRE(chain.size() == 3);
-    CHECK(chain[0] == "total_areas");
-    CHECK(chain[1] == "mask_areas");
-    CHECK(chain[2] == "masks");
-
-    EntityResolver resolver(&dm);
-
-    SECTION("resolveToSource returns immediate parent info") {
-        // resolveToSource goes one step: total_areas → mask_areas
-        // Since mask_areas has no EntityIds, this should still work through lineage
-        auto source_ids = resolver.resolveToSource("total_areas", TimeFrameIndex(0));
-        // AllToOneByTime returns all entities at time from source
-        // mask_areas has 1 value at T0, which maps to 1 mask
-        INFO("resolveToSource at T0 returned " << source_ids.size() << " ids");
-    }
-
-    SECTION("resolveToRoot at each time - single mask") {
-        for (std::size_t t = 0; t < 4; ++t) {
-            auto root_ids = resolver.resolveToRoot("total_areas", TimeFrameIndex(static_cast<int64_t>(t)));
-
-            INFO("Time " << t << ": expected EntityId " << expected_ids[t].id);
-            REQUIRE(root_ids.size() == 1);
-            CHECK(root_ids[0] == expected_ids[t]);
-        }
-    }
-
-    SECTION("resolveToRoot from intermediate container") {
-        // Resolve from mask_areas (intermediate) should also work
-        for (std::size_t t = 0; t < 4; ++t) {
-            auto root_ids = resolver.resolveToRoot("mask_areas", TimeFrameIndex(static_cast<int64_t>(t)), 0);
-
-            REQUIRE(root_ids.size() == 1);
-            CHECK(root_ids[0] == expected_ids[t]);
-        }
-    }
-}
-
-TEST_CASE("Full Pipeline - Multiple Masks Per Time", "[lineage][transforms][integration][pipeline]") {
-    // Test the full chain: MaskData → MaskArea → SumReduction → AnalogTimeSeries
-    // With MULTIPLE masks at each time point (varying counts)
-
-    DataManager dm;
-    std::vector<int> times = {0, 10, 20, 30};
-    auto time_frame = std::make_shared<TimeFrame>(times);
-
+    auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30});
     auto mask_data = createMultipleMasksPerTimeData(time_frame);
-
-    // Must add to DataManager FIRST to get EntityIds assigned
     dm.setData<MaskData>("masks", mask_data, TimeKey("time"));
 
-    // Now capture EntityIds (after DataManager assignment)
-    // T0: 3 masks, T1: 2 masks, T2: 4 masks, T3: 1 mask
-    auto ids_t0 = mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
-    auto ids_t1 = mask_data->getEntityIdsAtTime(TimeFrameIndex(1));
-    auto ids_t2 = mask_data->getEntityIdsAtTime(TimeFrameIndex(2));
-    auto ids_t3 = mask_data->getEntityIdsAtTime(TimeFrameIndex(3));
-
+    auto const ids_t0 = mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
+    auto const ids_t1 = mask_data->getEntityIdsAtTime(TimeFrameIndex(1));
+    auto const ids_t2 = mask_data->getEntityIdsAtTime(TimeFrameIndex(2));
+    auto const ids_t3 = mask_data->getEntityIdsAtTime(TimeFrameIndex(3));
     REQUIRE(ids_t0.size() == 3);
     REQUIRE(ids_t1.size() == 2);
     REQUIRE(ids_t2.size() == 4);
     REQUIRE(ids_t3.size() == 1);
 
-    // Execute pipeline manually (masks already in DataManager)
-    // Step 1: MaskArea transform
-    MaskAreaParams area_params;
-    auto area_pipeline = TransformPipeline().addStep("CalculateMaskArea", area_params);
-    auto areas_variant = area_pipeline.execute<MaskData>(*mask_data);
+    MaskAreaParams const area_params;
+    auto areas_variant =
+            TransformPipeline().addStep("CalculateMaskArea", area_params).execute<MaskData>(*mask_data);
     auto areas = std::get<std::shared_ptr<RaggedAnalogTimeSeries>>(areas_variant);
     dm.setData<RaggedAnalogTimeSeries>("mask_areas", areas, TimeKey("time"));
 
-    LineageRecorder::record(
-            *dm.getLineageRegistry(),
-            "mask_areas",
-            "masks",
-            TransformLineageType::OneToOneByTime);
-
-    // Step 2: SumReduction transform
-    SumReductionParams sum_params;
-    auto sum_pipeline = TransformPipeline().addStep("SumReduction", sum_params);
-    auto sums_variant = sum_pipeline.execute<RaggedAnalogTimeSeries>(*areas);
+    SumReductionParams const sum_params;
+    auto sums_variant = TransformPipeline()
+                                .addStep("SumReduction", sum_params)
+                                .execute<RaggedAnalogTimeSeries>(*areas);
     auto totals = std::get<std::shared_ptr<AnalogTimeSeries>>(sums_variant);
     dm.setData<AnalogTimeSeries>("total_areas", totals, TimeKey("time"));
 
-    LineageRecorder::record(
-            *dm.getLineageRegistry(),
-            "total_areas",
-            "mask_areas",
-            TransformLineageType::AllToOneByTime);
+    EntityId const masks_cid = dm.resolveDataKey("masks");
+    EntityId const areas_cid = dm.resolveDataKey("mask_areas");
+    EntityId const totals_cid = dm.resolveDataKey("total_areas");
 
-    // Verify transform results (sum of areas at each time)
-    REQUIRE(totals->getNumSamples() == 4);
+    REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
+                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .kind = OpInputKind::DataContainer}},
+                    .outputs = {OpOutputEdge{
+                            .target = {areas_cid, 0U},
+                            .mapping = AffineBijection1To1{.element_count = areas->getTotalValueCount()}}},
+                    .steps = {StepRecipe{.operation_name = "CalculateMaskArea", .params_json = "{}"}}}) !=
+            0U);
 
-    auto total_data = totals->getAnalogTimeSeries();
-    // T0: 2+4+3 = 9, T1: 5+1 = 6, T2: 1+2+3+4 = 10, T3: 6
+    REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
+                    .inputs = {OpInputEdge{.source = {areas_cid, 0U}, .kind = OpInputKind::DataContainer}},
+                    .outputs = {OpOutputEdge{
+                            .target = {totals_cid, 0U},
+                            .mapping = TimeGroupedMapping{
+                                    .kind = TimeGroupKind::AllToOneByTime,
+                                    .retained_src_frame_rle = collectRaggedTimeRle(*areas)}}},
+                    .steps = {StepRecipe{.operation_name = "SumReduction", .params_json = "{}"}}}) != 0U);
+
+    auto const total_data = totals->getAnalogTimeSeries();
+    REQUIRE(total_data.size() == 4);
     CHECK(total_data[0] == 9.0f);
     CHECK(total_data[1] == 6.0f);
     CHECK(total_data[2] == 10.0f);
     CHECK(total_data[3] == 6.0f);
 
-    // Verify intermediate data
-    CHECK(areas->getCountAtTime(TimeFrameIndex(0)) == 3);
-    CHECK(areas->getCountAtTime(TimeFrameIndex(1)) == 2);
-    CHECK(areas->getCountAtTime(TimeFrameIndex(2)) == 4);
-    CHECK(areas->getCountAtTime(TimeFrameIndex(3)) == 1);
+    CHECK_THAT(dm.resolveTimeElementToRootIds({totals_cid, 0U}, TimeFrameIndex(0)),
+               UnorderedEquals(std::vector<EntityId>{ids_t0[0], ids_t0[1], ids_t0[2]}));
+    CHECK_THAT(dm.resolveTimeElementToRootIds({totals_cid, 0U}, TimeFrameIndex(1)),
+               UnorderedEquals(std::vector<EntityId>{ids_t1[0], ids_t1[1]}));
+    CHECK_THAT(dm.resolveTimeElementToRootIds({totals_cid, 0U}, TimeFrameIndex(2)),
+               UnorderedEquals(std::vector<EntityId>{ids_t2[0], ids_t2[1], ids_t2[2], ids_t2[3]}));
+    CHECK(dm.resolveTimeElementToRootIds({totals_cid, 0U}, TimeFrameIndex(3)) ==
+          std::vector<EntityId>{ids_t3[0]});
 
-    EntityResolver resolver(&dm);
-
-    SECTION("resolveToRoot at T0 - 3 masks") {
-        auto root_ids = resolver.resolveToRoot("total_areas", TimeFrameIndex(0));
-
-        REQUIRE(root_ids.size() == 3);
-        CHECK_THAT(root_ids, UnorderedEquals(std::vector<EntityId>{ids_t0[0], ids_t0[1], ids_t0[2]}));
-    }
-
-    SECTION("resolveToRoot at T1 - 2 masks") {
-        auto root_ids = resolver.resolveToRoot("total_areas", TimeFrameIndex(1));
-
-        REQUIRE(root_ids.size() == 2);
-        CHECK_THAT(root_ids, UnorderedEquals(std::vector<EntityId>{ids_t1[0], ids_t1[1]}));
-    }
-
-    SECTION("resolveToRoot at T2 - 4 masks") {
-        auto root_ids = resolver.resolveToRoot("total_areas", TimeFrameIndex(2));
-
-        REQUIRE(root_ids.size() == 4);
-        CHECK_THAT(root_ids, UnorderedEquals(std::vector<EntityId>{
-                                     ids_t2[0], ids_t2[1], ids_t2[2], ids_t2[3]}));
-    }
-
-    SECTION("resolveToRoot at T3 - 1 mask") {
-        auto root_ids = resolver.resolveToRoot("total_areas", TimeFrameIndex(3));
-
-        REQUIRE(root_ids.size() == 1);
-        CHECK(root_ids[0] == ids_t3[0]);
-    }
-
-    SECTION("resolveToRoot from intermediate - specific index") {
-        // Resolve mask_areas[T2, index=2] should give the 3rd mask at T2
-        auto root_ids = resolver.resolveToRoot("mask_areas", TimeFrameIndex(2), 2);
-
-        REQUIRE(root_ids.size() == 1);
-        CHECK(root_ids[0] == ids_t2[2]);
-    }
-
-    SECTION("Verify all individual mask_areas resolve correctly") {
-        // At T0, there are 3 areas → 3 masks
-        for (size_t i = 0; i < 3; ++i) {
-            auto root_ids = resolver.resolveToRoot("mask_areas", TimeFrameIndex(0), i);
-            REQUIRE(root_ids.size() == 1);
-            CHECK(root_ids[0] == ids_t0[i]);
-        }
-
-        // At T2, there are 4 areas → 4 masks
-        for (size_t i = 0; i < 4; ++i) {
-            auto root_ids = resolver.resolveToRoot("mask_areas", TimeFrameIndex(2), i);
-            REQUIRE(root_ids.size() == 1);
-            CHECK(root_ids[0] == ids_t2[i]);
-        }
+    // Intermediate resolution also resolves cleanly to specific root mask EntityIds
+    for (std::size_t i = 0U; i < 4U; ++i) {
+        CHECK(dm.resolveTimeElementToRootIds({areas_cid, 0U}, TimeFrameIndex(2), i) ==
+              std::vector<EntityId>{ids_t2[i]});
     }
 }
 
-TEST_CASE("Full Pipeline - Mixed Single and Multiple Masks", "[lineage][transforms][integration][pipeline]") {
-    // Use the original test data which has:
-    // T0: 1 mask, T1: 2 masks, T2: 1 mask
+TEST_CASE("TransformsV2 - TypedParamExecutor caches bound callable with zero per-element registry lookups",
+          "[transforms][v2][batch][provenance]") {
+    using Catch::Matchers::WithinAbs;
 
-    DataManager dm;
-    std::vector<int> times = {0, 10, 20};
-    auto time_frame = std::make_shared<TimeFrame>(times);
+    MaskAreaParams params;
+    params.scale_factor = 2.5f;
 
-    auto mask_data = createTestMaskData(time_frame);
+    // 1. Direct construction with an unregistered TypedTransform
+    TypedTransform<Mask2D, float, MaskAreaParams> const unregistered_fn(
+            [](Mask2D const & m, MaskAreaParams const & p) -> float {
+                return static_cast<float>(m.size()) * p.scale_factor.value();
+            });
+    TypedParamExecutor<Mask2D, float, MaskAreaParams> const direct_exec(unregistered_fn, params);
+    REQUIRE(direct_exec.hasBoundCallable());
 
-    // Must add to DataManager FIRST to get EntityIds assigned
-    dm.setData<MaskData>("masks", mask_data, TimeKey("time"));
-
-    // Now capture EntityIds (after DataManager assignment)
-    auto ids_t0 = mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
-    auto ids_t1 = mask_data->getEntityIdsAtTime(TimeFrameIndex(1));
-    auto ids_t2 = mask_data->getEntityIdsAtTime(TimeFrameIndex(2));
-
-    REQUIRE(ids_t0.size() == 1);
-    REQUIRE(ids_t1.size() == 2);
-    REQUIRE(ids_t2.size() == 1);
-
-    // Execute pipeline manually (masks already in DataManager)
-    // Step 1: MaskArea transform
-    MaskAreaParams area_params;
-    auto area_pipeline = TransformPipeline().addStep("CalculateMaskArea", area_params);
-    auto areas_variant = area_pipeline.execute<MaskData>(*mask_data);
-    auto areas = std::get<std::shared_ptr<RaggedAnalogTimeSeries>>(areas_variant);
-    dm.setData<RaggedAnalogTimeSeries>("mask_areas", areas, TimeKey("time"));
-
-    LineageRecorder::record(
-            *dm.getLineageRegistry(),
-            "mask_areas",
-            "masks",
-            TransformLineageType::OneToOneByTime);
-
-    // Step 2: SumReduction transform
-    SumReductionParams sum_params;
-    auto sum_pipeline = TransformPipeline().addStep("SumReduction", sum_params);
-    auto sums_variant = sum_pipeline.execute<RaggedAnalogTimeSeries>(*areas);
-    auto totals = std::get<std::shared_ptr<AnalogTimeSeries>>(sums_variant);
-    dm.setData<AnalogTimeSeries>("total_areas", totals, TimeKey("time"));
-
-    LineageRecorder::record(
-            *dm.getLineageRegistry(),
-            "total_areas",
-            "mask_areas",
-            TransformLineageType::AllToOneByTime);
-
-    // Verify sums
-    auto total_data = totals->getAnalogTimeSeries();
-    // T0: 4 pixels, T1: 2+3=5, T2: 5 pixels
-    CHECK(total_data[0] == 4.0f);
-    CHECK(total_data[1] == 5.0f);
-    CHECK(total_data[2] == 5.0f);
-
-    EntityResolver resolver(&dm);
-
-    SECTION("resolveToRoot handles varying mask counts") {
-        // T0: 1 mask
-        auto root_t0 = resolver.resolveToRoot("total_areas", TimeFrameIndex(0));
-        REQUIRE(root_t0.size() == 1);
-        CHECK(root_t0[0] == ids_t0[0]);
-
-        // T1: 2 masks
-        auto root_t1 = resolver.resolveToRoot("total_areas", TimeFrameIndex(1));
-        REQUIRE(root_t1.size() == 2);
-        CHECK_THAT(root_t1, UnorderedEquals(std::vector<EntityId>{ids_t1[0], ids_t1[1]}));
-
-        // T2: 1 mask
-        auto root_t2 = resolver.resolveToRoot("total_areas", TimeFrameIndex(2));
-        REQUIRE(root_t2.size() == 1);
-        CHECK(root_t2[0] == ids_t2[0]);
+    std::vector<Mask2D> masks;
+    masks.reserve(1024U);
+    for (std::size_t i = 0U; i < 1024U; ++i) {
+        std::vector<Point2D<uint32_t>> pts;
+        std::size_t const n_px = (i % 7U) + 1U;
+        pts.reserve(n_px);
+        for (std::size_t p = 0U; p < n_px; ++p) {
+            pts.emplace_back(static_cast<uint32_t>(p), 0U);
+        }
+        masks.emplace_back(std::move(pts));
     }
+
+    std::vector<float> out_areas(masks.size(), -1.0f);
+    direct_exec.executeBatch(std::span<Mask2D const>(masks), std::span<float>(out_areas));
+    for (std::size_t i = 0U; i < masks.size(); ++i) {
+        float const expected = static_cast<float>((i % 7U) + 1U) * 2.5f;
+        REQUIRE_THAT(out_areas[i], WithinAbs(expected, 1e-5));
+    }
+
+    // Passing a non-existent registry name succeeds because bound_fn_ is cached
+    ElementVariant const single_res =
+            direct_exec.execute("NotInElementRegistry", ElementVariant{masks[3]});
+    CHECK_THAT(std::get<float>(single_res), WithinAbs(10.0, 1e-5));
+
+    // 2. Named registry factory pre-binds bound_fn_ once at construction
+    auto const & registry = ElementRegistry::instance();
+    auto reg_exec = registry.createTypedExecutor(
+            "CalculateMaskArea",
+            TypeTriple{.input_type = typeid(Mask2D), .output_type = typeid(float), .params_type = typeid(MaskAreaParams)},
+            std::any{params});
+    REQUIRE(reg_exec != nullptr);
+
+    BatchVariant const in_batch = masks;
+    BatchVariant out_batch;
+    reg_exec->executeBatchErased("BogusNameNeverLookedUpPerElement", in_batch, out_batch);
+    auto const * batch_floats = std::get_if<std::vector<float>>(&out_batch);
+    REQUIRE(batch_floats != nullptr);
+    if (batch_floats != nullptr) {
+        REQUIRE(batch_floats->size() == 1024U);
+        CHECK_THAT((*batch_floats)[0], WithinAbs(2.5, 1e-5));
+        CHECK_THAT((*batch_floats)[6], WithinAbs(17.5, 1e-5));
+    }
+}
+
+TEST_CASE("TransformsV2 - Unbound pipeline execution acquires zero EntityRegistry locks and bulk-finalizes SoA outputs",
+          "[transforms][v2][batch][provenance]") {
+    DataManager dm;
+    auto tf = std::make_shared<TimeFrame>(std::vector<int>(1600, 0));
+    dm.setTime(TimeKey("time"), tf);
+
+    auto masks = std::make_shared<MaskData>();
+    masks->setTimeFrame(tf);
+    for (int t = 0; t < 1500; ++t) {
+        masks->addAtTime(
+                TimeFrameIndex(t),
+                Mask2D({Point2D<uint32_t>{0, 0},
+                        Point2D<uint32_t>{1, 0},
+                        Point2D<uint32_t>{2, 0}}),
+                NotifyObservers::No);
+    }
+    dm.setData<MaskData>("masks", masks, TimeKey("time"));
+
+    auto * reg = dm.getEntityRegistry();
+    REQUIRE(reg != nullptr);
+    std::size_t const slots_before = reg->slotCount();
+    std::size_t const ops_before = reg->opNodeCount();
+    std::uint64_t const locks_before = reg->mutexLockCount();
+
+    // Execute multi-chunk (> 2 * 512) pipeline returning an unbound LineData container
+    TransformPipeline pipeline;
+    pipeline.addStep("MaskToLine", MaskToLineParams{});
+    DataTypeVariant const unbound_out = executePipeline(DataTypeVariant{masks}, pipeline);
+    auto const & out_lines = std::get<std::shared_ptr<LineData>>(unbound_out);
+    REQUIRE(out_lines != nullptr);
+    CHECK_FALSE(out_lines->containerIdentity().isBound());
+    CHECK(out_lines->getTotalEntryCount() == 1500U);
+    // Bulk SoA finalize() constructs at initial edit_version == 1 without 1500 addAtTime version bumps
+    CHECK(out_lines->version() == 1U);
+
+    // Worker-replay guarantee: 0 EntityRegistry locks, 0 new slots, 0 OpNodes
+    CHECK(reg->mutexLockCount() == locks_before);
+    CHECK(reg->slotCount() == slots_before);
+    CHECK(reg->opNodeCount() == ops_before);
+}
+
+TEST_CASE("TransformsV2 - DataManagerPipelineExecutor auto-commits OpNodes across temporary hops, survivor bitmasks, and binary slots",
+          "[lineage][transforms][integration][provenance]") {
+    DataManager dm;
+    auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30});
+    dm.setTime(TimeKey("time"), tf);
+
+    // Frame 0: empty mask (dropped by MaskToLine) + valid 3-pixel mask (survives)
+    // Frame 1: valid 4-pixel mask (survives)
+    // Frame 2: empty mask (dropped by MaskToLine) + valid 2-pixel mask (survives)
+    auto masks = std::make_shared<MaskData>();
+    masks->setTimeFrame(tf);
+    (void) masks->addAtTime(TimeFrameIndex(0), Mask2D{}, NotifyObservers::No);
+    (void) masks->addAtTime(
+            TimeFrameIndex(0),
+            Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{1, 0}, Point2D<uint32_t>{2, 0}}),
+            NotifyObservers::No);
+    (void) masks->addAtTime(
+            TimeFrameIndex(1),
+            Mask2D({Point2D<uint32_t>{0, 0},
+                    Point2D<uint32_t>{1, 0},
+                    Point2D<uint32_t>{2, 0},
+                    Point2D<uint32_t>{3, 0}}),
+            NotifyObservers::No);
+    (void) masks->addAtTime(TimeFrameIndex(2), Mask2D{}, NotifyObservers::No);
+    (void) masks->addAtTime(
+            TimeFrameIndex(2),
+            Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1}}),
+            NotifyObservers::No);
+    dm.setData<MaskData>("masks", masks, TimeKey("time"));
+
+    auto const ids_t0 = masks->getEntityIdsAtTime(TimeFrameIndex(0));
+    auto const ids_t1 = masks->getEntityIdsAtTime(TimeFrameIndex(1));
+    auto const ids_t2 = masks->getEntityIdsAtTime(TimeFrameIndex(2));
+    REQUIRE(ids_t0.size() == 2U);
+    REQUIRE(ids_t1.size() == 1U);
+    REQUIRE(ids_t2.size() == 2U);
+    EntityId const survived_mask_0 = ids_t0[1];
+    EntityId const survived_mask_1 = ids_t1[0];
+    EntityId const survived_mask_2 = ids_t2[1];
+
+    // Sparse pole points only on frames 0 and 2 (frame 1 has no point -> skipped in binary zip!)
+    auto pole_pts = std::make_shared<PointData>();
+    pole_pts->setTimeFrame(tf);
+    pole_pts->addAtTime(TimeFrameIndex(0), Point2D<float>{0.0f, 0.0f}, NotifyObservers::No);
+    pole_pts->addAtTime(TimeFrameIndex(2), Point2D<float>{0.0f, 0.0f}, NotifyObservers::No);
+    dm.setData<PointData>("pole_pts", pole_pts, TimeKey("time"));
+
+    // Step 1: MaskToLine -> "lines" (BitmaskSurvivor1To1: 3 survivors out of 5 masks)
+    // Step 2: CalculateLineMinPointDistance("lines", ["pole_pts"]) -> unbound temp "dist_tmp"
+    // Step 3: SumReduction("dist_tmp") -> "frame_dist_sums" (fuses unbound "dist_tmp" into bound OpNode!)
+    nlohmann::json const config = {
+            {"steps",
+             nlohmann::json::array({
+                     {{"step_id", "s1"},
+                      {"transform_name", "MaskToLine"},
+                      {"input_key", "masks"},
+                      {"output_key", "lines"},
+                      {"parameters", nlohmann::json::object()}},
+                     {{"step_id", "dist_tmp"},
+                      {"transform_name", "CalculateLineMinPointDistance"},
+                      {"input_key", "lines"},
+                      {"additional_input_keys", nlohmann::json::array({"pole_pts"})},
+                      {"parameters", nlohmann::json::object()}},
+                     {{"step_id", "s3"},
+                      {"transform_name", "SumReduction"},
+                      {"input_key", "dist_tmp"},
+                      {"output_key", "frame_dist_sums"},
+                      {"parameters", nlohmann::json::object()}},
+             })}};
+
+    DataManagerPipelineExecutor executor(&dm);
+    REQUIRE(executor.loadFromJson(config));
+    V2PipelineResult const res = executor.execute();
+    REQUIRE(res.success);
+
+    auto * reg = dm.getEntityRegistry();
+    REQUIRE(reg != nullptr);
+    // Unbound "dist_tmp" committed 0 OpNodes; only bound "lines" and "frame_dist_sums" committed OpNodes
+    CHECK(reg->opNodeCount() == 2U);
+
+    EntityId const lines_cid = dm.resolveDataKey("lines");
+    REQUIRE(lines_cid.isValid());
+    CHECK(reg->containerOrigin(lines_cid) == ContainerOrigin::Derived);
+
+    auto const lines = dm.getData<LineData>("lines");
+    REQUIRE(lines != nullptr);
+    REQUIRE(lines->getTotalEntryCount() == 3U);
+
+    auto const op_lines = reg->findProducerOp(VersionedEntityId{.id = lines_cid, .version = 0U});
+    REQUIRE(op_lines.has_value());
+    if (op_lines.has_value()) {
+        REQUIRE(op_lines->outputs.size() == 1U);
+        auto const * bm = std::get_if<BitmaskSurvivor1To1>(&op_lines->outputs[0].mapping);
+        REQUIRE(bm != nullptr);
+        if (bm != nullptr) {
+            CHECK(bm->sourceCount() == 5U);
+            CHECK(bm->survivorCount() == 3U);
+        }
+    }
+
+    auto const line_t0 = lines->getEntityIdsAtTime(TimeFrameIndex(0));
+    auto const line_t1 = lines->getEntityIdsAtTime(TimeFrameIndex(1));
+    auto const line_t2 = lines->getEntityIdsAtTime(TimeFrameIndex(2));
+    REQUIRE(line_t0.size() == 1U);
+    REQUIRE(line_t1.size() == 1U);
+    REQUIRE(line_t2.size() == 1U);
+    CHECK(dm.resolveEntityToRootIds(line_t0[0]) == std::vector<EntityId>{survived_mask_0});
+    CHECK(dm.resolveEntityToRootIds(line_t1[0]) == std::vector<EntityId>{survived_mask_1});
+    CHECK(dm.resolveEntityToRootIds(line_t2[0]) == std::vector<EntityId>{survived_mask_2});
+
+    // Fused OpNode for "frame_dist_sums" contains both CalculateLineMinPointDistance and SumReduction
+    EntityId const sums_cid = dm.resolveDataKey("frame_dist_sums");
+    REQUIRE(sums_cid.isValid());
+    auto const op_sums = reg->findProducerOp(VersionedEntityId{.id = sums_cid, .version = 0U});
+    REQUIRE(op_sums.has_value());
+    if (op_sums.has_value()) {
+        REQUIRE(op_sums->steps.size() == 2U);
+        CHECK(op_sums->steps[0].operation_name == "CalculateLineMinPointDistance");
+        CHECK(op_sums->steps[1].operation_name == "SumReduction");
+        REQUIRE(op_sums->inputs.size() == 2U);
+        CHECK(op_sums->inputs[0].source.id == lines_cid);
+        CHECK(op_sums->inputs[0].input_slot_idx == 0U);
+        CHECK(op_sums->inputs[1].source.id == dm.resolveDataKey("pole_pts"));
+        CHECK(op_sums->inputs[1].input_slot_idx == 1U);
+        CHECK(op_sums->outputs[0].mapping_input_slot == 0U);
+    }
+
+    // Resolving time elements of frame_dist_sums maps through lines (slot 0) back to surviving root masks!
+    CHECK(dm.resolveTimeElementToRootIds({sums_cid, 0U}, TimeFrameIndex(0), 0U) ==
+          std::vector<EntityId>{survived_mask_0});
+    CHECK(dm.resolveTimeElementToRootIds({sums_cid, 0U}, TimeFrameIndex(2), 0U) ==
+          std::vector<EntityId>{survived_mask_2});
 }

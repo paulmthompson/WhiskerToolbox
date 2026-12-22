@@ -16,8 +16,8 @@
 #include "DataInspector_Widget/PointData/PointInspector.hpp"
 #include "DataInspector_Widget/TensorData/TensorInspector.hpp"
 #include "DataManager/DataManager.hpp"
-#include "DataManager/Lineage/LineageRecorder.hpp"
-#include "Entity/Lineage/LineageRegistry.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "Points/Point_Data.hpp"
@@ -101,13 +101,15 @@ TEST_CASE("GenericDataSaver_Widget uses SavePathResolver provenance, backup, and
     points->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
     dm->setData<PointData>("pts", points, TimeKey("time"));
 
-    Neuralyzer::Entity::Lineage::FileOrigin origin{
-            .m_path = origin_file.string(),
-            .m_format = "csv",
-            .m_data_type = "PointData",
-            .m_source_config_json = R"({"format": "csv"})"};
-    Neuralyzer::Entity::Lineage::LineageRecorder::recordFileSource(
-            *dm->getLineageRegistry(), "pts", std::move(origin));
+    EntityId const pts_cid = dm->resolveDataKey("pts");
+    REQUIRE(pts_cid.isValid());
+    dm->getEntityRegistry()->setFileOrigin(
+            pts_cid,
+            Neuralyzer::Entity::Lineage::FileOriginRecord{
+                    .filepath = origin_file.string(),
+                    .format = "csv",
+                    .data_type = "PointData",
+                    .load_params_json = R"({"format": "csv"})"});
 
     commands::CommandRecorder recorder;
     commands::CommandDispatcher dispatcher(dm);

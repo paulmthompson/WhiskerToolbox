@@ -6,8 +6,9 @@
 #include "CoreGeometry/points.hpp"
 #include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataManager/DataManager.hpp"
-#include "DataManager/Lineage/LineageRecorder.hpp"
 #include "Entity/EntityGroupManager.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "GroupManagementWidget/GroupManager.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/formats/CSV/lines/Line_Data_CSV.hpp"
@@ -231,13 +232,15 @@ TEST_CASE("LineInspector saves data from DataManager", "[LineInspector][save]") 
 
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("time"));
 
-        Neuralyzer::Entity::Lineage::FileOrigin origin{
-                .m_path = origin_dir.string(),
-                .m_format = "csv",
-                .m_data_type = "LineData",
-                .m_source_config_json = R"({"multi_file": true, "format": "csv"})"};
-        Neuralyzer::Entity::Lineage::LineageRecorder::recordFileSource(
-                *data_manager->getLineageRegistry(), "test_lines", std::move(origin));
+        EntityId const lines_cid = data_manager->resolveDataKey("test_lines");
+        REQUIRE(lines_cid.isValid());
+        data_manager->getEntityRegistry()->setFileOrigin(
+                lines_cid,
+                Neuralyzer::Entity::Lineage::FileOriginRecord{
+                        .filepath = origin_dir.string(),
+                        .format = "csv",
+                        .data_type = "LineData",
+                        .load_params_json = R"({"multi_file": true, "format": "csv"})"});
 
         LineInspector inspector(data_manager, nullptr, nullptr);
         inspector.setActiveKey("test_lines");

@@ -13,8 +13,11 @@
 #include "Commands/IO/SaveData.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "Commands/IO/SavePathResolver.hpp"
+#include "Commands/Identity/RenameData.hpp"
 #include "DataManager/DataManager.hpp"
-#include "Entity/Lineage/LineageRegistry.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -157,11 +160,30 @@ TEST_CASE("LoadData loads PointData from CSV file",
     // Verify the data content
     REQUIRE(pts->getTimeCount() == 3);
 
-    auto const origin = dm->getLineageRegistry()->getFileOrigin("loaded_pts");
+    EntityId const loaded_cid = dm->resolveDataKey("loaded_pts");
+    REQUIRE(loaded_cid.isValid());
+    auto const origin = dm->getEntityRegistry()->fileOrigin(loaded_cid);
     REQUIRE(origin.has_value());
-    REQUIRE(origin->m_path == std::filesystem::absolute(filepath).lexically_normal().string());
-    REQUIRE(origin->m_format == "csv");
-    REQUIRE(origin->m_data_type == "PointData");
+    if (origin.has_value()) {
+        REQUIRE(origin->filepath ==
+                std::filesystem::absolute(filepath).lexically_normal().string());
+        REQUIRE(origin->format == "csv");
+        REQUIRE(origin->data_type == "PointData");
+
+        // RenameData preserves FileOriginRecord and SavePathResolver provenance
+        RenameData rename_cmd(
+                RenameDataParams{.old_key = "loaded_pts", .new_key = "renamed_pts"});
+        REQUIRE(rename_cmd.execute(ctx).success);
+        auto const renamed_res =
+                resolveDefaultSavePath(*dm, "renamed_pts", "csv", "fallback.csv");
+        CHECK(renamed_res.m_using_file_origin);
+        CHECK(renamed_res.m_path == origin->filepath);
+    }
+
+    // WholesaleReplacement (Mode 3) mints a new ContainerEntity and clears FileOrigin on that key
+    dm->setData<PointData>("renamed_pts", std::make_shared<PointData>(), TimeKey("time"));
+    auto const replaced_res = resolveDefaultSavePath(*dm, "renamed_pts", "csv", "fallback.csv");
+    CHECK_FALSE(replaced_res.m_using_file_origin);
 
     cleanupTempDir(temp_dir);
 }
