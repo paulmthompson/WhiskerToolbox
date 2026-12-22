@@ -1,7 +1,6 @@
 #include "DataImport_Widget.hpp"
 #include "ui_DataImport_Widget.h"
 
-#include "DataImportTypeRegistry.hpp"
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "EditorState/SelectionContext.hpp"
 #include "ExportLoadConfigDialog.hpp"
@@ -17,7 +16,6 @@
 #include <array>
 #include <nlohmann/json.hpp>
 #include <optional>
-#include <set>
 
 namespace {
 
@@ -128,9 +126,9 @@ void DataImport_Widget::_onStateTypeChanged(QString const & type) {
 void DataImport_Widget::setCommandRecorder(commands::CommandRecorder * recorder) {
     _command_recorder = recorder;
     ui->exportLoadConfigButton->setEnabled(_command_recorder != nullptr);
-    for (auto & [type_key, widget]: _type_widgets) {
+    for (auto & [type_key, generic]: _type_widgets) {
         (void) type_key;
-        if (auto * generic = qobject_cast<GenericDataImport_Widget *>(widget)) {
+        if (generic != nullptr) {
             generic->setCommandRecorder(recorder);
         }
     }
@@ -160,7 +158,6 @@ void DataImport_Widget::_setupDataTypeCombo() {
     // Add a "Select type..." placeholder
     ui->dataTypeCombo->addItem(tr("Select data type..."), QString());
 
-    std::set<QString> added_types;
     auto const & loader_registry = LoaderRegistry::getInstance();
 
     // Add all standard types backed by LoaderRegistry + GenericDataImport_Widget
@@ -168,19 +165,7 @@ void DataImport_Widget::_setupDataTypeCombo() {
         if (!loader_registry.getSupportedLoadFormats(entry.dm_type).empty()) {
             QString const type_id = QString::fromLatin1(entry.type_id);
             ui->dataTypeCombo->addItem(QString::fromLatin1(entry.display_name), type_id);
-            added_types.insert(type_id);
         }
-    }
-
-    // Also include any custom types registered only in DataImportTypeRegistry
-    auto const & legacy_registry = DataImportTypeRegistry::instance();
-    for (QString const & type: legacy_registry.supportedTypes()) {
-        if (added_types.contains(type)) {
-            continue;
-        }
-        QString const display_name = legacy_registry.displayName(type);
-        ui->dataTypeCombo->addItem(display_name.isEmpty() ? type : display_name, type);
-        added_types.insert(type);
     }
 }
 
@@ -194,14 +179,9 @@ void DataImport_Widget::_switchToDataType(QString const & data_type) {
         return;
     }
 
-    QWidget * widget = _getOrCreateWidgetForType(data_type);
-    if (widget) {
+    if (GenericDataImport_Widget * widget = _getOrCreateWidgetForType(data_type)) {
         ui->stackedWidget->setCurrentWidget(widget);
-        if (auto * generic = qobject_cast<GenericDataImport_Widget *>(widget)) {
-            emit previewContextChanged(generic->currentPreviewContext());
-        } else {
-            emit clearPreviewRequested();
-        }
+        emit previewContextChanged(widget->currentPreviewContext());
     } else {
         // Type not registered - show placeholder
         ui->stackedWidget->setCurrentWidget(ui->emptyPage);
@@ -210,62 +190,53 @@ void DataImport_Widget::_switchToDataType(QString const & data_type) {
     }
 }
 
-QWidget * DataImport_Widget::_getOrCreateWidgetForType(QString const & data_type) {
+GenericDataImport_Widget * DataImport_Widget::_getOrCreateWidgetForType(QString const & data_type) {
     // Check cache first
     auto it = _type_widgets.find(data_type);
     if (it != _type_widgets.end()) {
         return it->second;
     }
 
-    QWidget * widget = nullptr;
-
-    // Prefer GenericDataImport_Widget for all LoaderRegistry-backed standard types
-    if (auto const std_type = findStandardImportType(data_type)) {
-        auto const formats = LoaderRegistry::getInstance().getSupportedLoadFormats(std_type->dm_type);
-        if (!formats.empty()) {
-            auto * generic_widget = new GenericDataImport_Widget(
-                    std_type->dm_type,
-                    data_type,
-                    _data_manager,
-                    _command_recorder,
-                    this);
-            connect(generic_widget, &GenericDataImport_Widget::importCompleted,
-                    this, &DataImport_Widget::importCompleted);
-            connect(generic_widget, &GenericDataImport_Widget::previewContextChanged,
-                    this, [this, generic_widget](ImportPreviewContext const & ctx) {
-                        if (currentGenericWidget() == generic_widget) {
-                            emit previewContextChanged(ctx);
-                        }
-                    });
-            connect(generic_widget, &GenericDataImport_Widget::testResultReady,
-                    this, [this, generic_widget](DM_DataType dt, BatchLoadResult const & res) {
-                        if (currentGenericWidget() == generic_widget) {
-                            emit testResultReady(dt, res);
-                        }
-                    });
-            connect(generic_widget, &GenericDataImport_Widget::testFailed,
-                    this, [this, generic_widget](QString const & err) {
-                        if (currentGenericWidget() == generic_widget) {
-                            emit testFailed(err);
-                        }
-                    });
-            widget = generic_widget;
-        }
+    auto const std_type = findStandardImportType(data_type);
+    if (!std_type) {
+        return nullptr;
     }
 
-    // Fall back to DataImportTypeRegistry for any custom/non-standard widget types
-    if (!widget) {
-        auto const & registry = DataImportTypeRegistry::instance();
-        widget = registry.createWidget(data_type, _data_manager, this);
+    auto const formats = LoaderRegistry::getInstance().getSupportedLoadFormats(std_type->dm_type);
+    if (formats.empty()) {
+        return nullptr;
     }
 
-    if (widget) {
-        // Add to stacked widget and cache
-        ui->stackedWidget->addWidget(widget);
-        _type_widgets[data_type] = widget;
-    }
+    auto * generic_widget = new GenericDataImport_Widget(
+            std_type->dm_type,
+            data_type,
+            _data_manager,
+            _command_recorder,
+            this);
+    connect(generic_widget, &GenericDataImport_Widget::importCompleted,
+            this, &DataImport_Widget::importCompleted);
+    connect(generic_widget, &GenericDataImport_Widget::previewContextChanged,
+            this, [this, generic_widget](ImportPreviewContext const & ctx) {
+                if (currentGenericWidget() == generic_widget) {
+                    emit previewContextChanged(ctx);
+                }
+            });
+    connect(generic_widget, &GenericDataImport_Widget::testResultReady,
+            this, [this, generic_widget](DM_DataType dt, BatchLoadResult const & res) {
+                if (currentGenericWidget() == generic_widget) {
+                    emit testResultReady(dt, res);
+                }
+            });
+    connect(generic_widget, &GenericDataImport_Widget::testFailed,
+            this, [this, generic_widget](QString const & err) {
+                if (currentGenericWidget() == generic_widget) {
+                    emit testFailed(err);
+                }
+            });
 
-    return widget;
+    ui->stackedWidget->addWidget(generic_widget);
+    _type_widgets[data_type] = generic_widget;
+    return generic_widget;
 }
 
 void DataImport_Widget::_updateHeader(QString const & data_type) {
@@ -273,14 +244,12 @@ void DataImport_Widget::_updateHeader(QString const & data_type) {
         ui->headerLabel->setText(tr("Data Import"));
         setWindowTitle(tr("Data Import"));
     } else {
-        QString display_name;
-        if (auto const std_type = findStandardImportType(data_type)) {
-            display_name = QString::fromLatin1(std_type->display_name);
-        } else {
-            auto const & registry = DataImportTypeRegistry::instance();
-            display_name = registry.displayName(data_type);
-        }
-        QString const title = display_name.isEmpty() ? data_type : display_name;
+        QString const title =
+                findStandardImportType(data_type)
+                        .transform([](StandardImportType const & s) {
+                            return QString::fromLatin1(s.display_name);
+                        })
+                        .value_or(data_type);
 
         ui->headerLabel->setText(tr("Import %1").arg(title));
         setWindowTitle(tr("Import %1").arg(title));

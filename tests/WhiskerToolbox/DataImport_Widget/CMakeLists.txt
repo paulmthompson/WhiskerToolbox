@@ -43,36 +43,6 @@ set_target_compiler_warnings(DataImportWidgetState_test)
 
 enable_whiskertoolbox_shared_qt_test_pch(DataImportWidgetState_test)
 
-# === DataImportTypeRegistry Unit Tests ===
-# These tests need the full registry with registered widget types
-add_executable(DataImportTypeRegistry_test
-    DataImportTypeRegistry.test.cpp
-)
-
-target_link_libraries(DataImportTypeRegistry_test
-    PRIVATE
-        Catch2::Catch2WithMain
-        Qt6::Test
-        Qt6::Widgets
-        Qt6::Core
-        DataImport_Widget
-        DataManager       # Needed by widget factories
-        DataManagerIO     # Required for loader registry
-        TensorData        # Required for Tensor imports
-)
-
-if(ENABLE_DETAILED_TEST_DISCOVERY)
-    catch_discover_tests(DataImportTypeRegistry_test)
-else()
-    add_test(NAME DataImportTypeRegistry_test_all
-        COMMAND DataImportTypeRegistry_test
-        )
-endif()
-
-set_target_compiler_warnings(DataImportTypeRegistry_test)
-
-enable_whiskertoolbox_shared_qt_test_pch(DataImportTypeRegistry_test)
-
 # === GenericDataImport_Widget Unit & Integration Tests ===
 add_executable(GenericDataImport_Widget_test
     GenericDataImport_Widget.test.cpp

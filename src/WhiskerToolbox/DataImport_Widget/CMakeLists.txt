@@ -5,7 +5,7 @@
 #
 # Key components:
 # - DataImportWidgetState: EditorState subclass for serialization
-# - DataImportTypeRegistry: Maps data types to loader widget factories
+# - GenericDataImport_Widget: Schema-driven format import panel backed by LoaderRegistry
 # - DataImport_Widget: Main container with stacked loader widgets
 #
 # Dependencies:
@@ -31,8 +31,6 @@ set(DATA_IMPORT_WIDGET_SOURCES
     GenericDataImport_Widget.hpp
     ExportLoadConfigDialog.cpp
     ExportLoadConfigDialog.hpp
-    DataImportTypeRegistry.cpp
-    DataImportTypeRegistry.hpp
     DataImportWidgetRegistration.cpp
     DataImportWidgetRegistration.hpp
 )
