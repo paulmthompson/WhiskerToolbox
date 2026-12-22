@@ -12,6 +12,35 @@ list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 
 include(Catch)
 
+# Apply CTest properties containing semicolons (e.g. multi-entry ENVIRONMENT or
+# LABELS lists) to tests registered by catch_discover_tests(). Catch2's
+# catch_discover_tests() expands semicolons in its PROPERTIES list, splitting
+# multi-entry values into malformed key/value pairs. Appending a generated CTest
+# include file via TEST_INCLUDE_FILES preserves every argument verbatim via
+# ARGV* and applies it directly to ${<target>_TESTS}.
+function(set_catch_discovered_tests_properties target)
+    math(EXPR _last_arg "${ARGC} - 1")
+    set(_props_code "")
+    if(_last_arg GREATER_EQUAL 1)
+        foreach(_i RANGE 1 ${_last_arg})
+            set(_arg "${ARGV${_i}}")
+            if(_arg MATCHES "[^-./:a-zA-Z0-9_]")
+                string(APPEND _props_code " [==[${_arg}]==]")
+            else()
+                string(APPEND _props_code " ${_arg}")
+            endif()
+        endforeach()
+    endif()
+
+    set(_props_file "${CMAKE_CURRENT_BINARY_DIR}/${target}_properties.cmake")
+    file(WRITE "${_props_file}"
+        "if(DEFINED ${target}_TESTS AND NOT \"\${${target}_TESTS}\" STREQUAL \"\")\n"
+        "  set_tests_properties(\${${target}_TESTS}${_props_code})\n"
+        "endif()\n"
+    )
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${_props_file}")
+endfunction()
+
 add_subdirectory(Observer)
 add_subdirectory(TimeFrame)
 add_subdirectory(TimeController)

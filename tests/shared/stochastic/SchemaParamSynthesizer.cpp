@@ -16,6 +16,7 @@
 #include "TimeFrame/TimeFrame.hpp"
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/ScratchArtifactPool.hpp"
+#include "stochastic/StochasticWorkspaceSeeder.hpp"
 
 #include <rfl/Generic.hpp>
 #include <rfl/json.hpp>
@@ -55,94 +56,6 @@ namespace {
     }
     auto const it = options.field_bindings->find(field_name);
     return (it != options.field_bindings->end()) ? it->second : kDefaultBinding;
-}
-
-struct LiveContainerEntry {
-    EntityId container_id{0};
-    std::string key;
-    DM_DataType data_type{DM_DataType::Unknown};
-    EntityId clock_id{0};
-};
-
-[[nodiscard]] std::vector<LiveContainerEntry> collectLiveContainers(DataManager & dm) {
-    std::vector<LiveContainerEntry> out;
-    EntityRegistry const * reg = dm.getEntityRegistry();
-    if (reg == nullptr) {
-        return out;
-    }
-    auto const cids = dm.getAllContainerIds();
-    out.reserve(cids.size());
-    for (EntityId const cid: cids) {
-        std::string key = reg->containerName(cid);
-        if (key.empty()) {
-            continue;
-        }
-        out.push_back(LiveContainerEntry{
-                .container_id = cid,
-                .key = std::move(key),
-                .data_type = dm.getType(cid),
-                .clock_id = dm.getClockId(cid)});
-    }
-    std::ranges::sort(out, [](LiveContainerEntry const & a, LiveContainerEntry const & b) {
-        return a.key < b.key;
-    });
-    return out;
-}
-
-[[nodiscard]] std::vector<std::string> collectLiveClockKeys(DataManager & dm) {
-    std::vector<std::string> out;
-    for (TimeKey const & tk: dm.getTimeFrameKeys()) {
-        if (!tk.empty()) {
-            out.push_back(tk.str());
-        }
-    }
-    std::ranges::sort(out);
-    return out;
-}
-
-[[nodiscard]] std::vector<EntityId> collectOwnedDiscreteElements(
-        DataManager & dm,
-        EntityId container_id) {
-    std::vector<EntityId> out;
-    if (!container_id.isValid()) {
-        return out;
-    }
-    if (auto const pts = dm.getData<PointData>(container_id)) {
-        for (auto const elem: pts->elementsView()) {
-            if (elem.id().isValid()) {
-                out.push_back(elem.id());
-            }
-        }
-    } else if (auto const lines = dm.getData<LineData>(container_id)) {
-        for (auto const elem: lines->elementsView()) {
-            if (elem.id().isValid()) {
-                out.push_back(elem.id());
-            }
-        }
-    } else if (auto const masks = dm.getData<MaskData>(container_id)) {
-        for (auto const elem: masks->elementsView()) {
-            if (elem.id().isValid()) {
-                out.push_back(elem.id());
-            }
-        }
-    } else if (auto const ev = dm.getData<DigitalEventSeries>(container_id)) {
-        out.reserve(ev->size());
-        for (std::size_t i = 0U; i < ev->size(); ++i) {
-            EntityId const id = ev->getStoredEntityId(i);
-            if (id.isValid()) {
-                out.push_back(id);
-            }
-        }
-    } else if (auto const iv = dm.getData<DigitalIntervalSeries>(container_id)) {
-        out.reserve(iv->size());
-        for (std::size_t i = 0U; i < iv->size(); ++i) {
-            EntityId const id = iv->getStoredEntityId(i);
-            if (id.isValid()) {
-                out.push_back(id);
-            }
-        }
-    }
-    return out;
 }
 
 [[nodiscard]] std::string mintFreshDataKey(

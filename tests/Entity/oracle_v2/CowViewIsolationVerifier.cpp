@@ -21,11 +21,11 @@
 #include "TimeFrame/TimeFrameIndex.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "TimeFrame/interval_data.hpp"
+#include "oracle_v2/ContainerDigest.hpp"
 #include "stochastic/FuzzRng.hpp"
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
@@ -34,49 +34,6 @@
 namespace Neuralyzer::Entity::OracleV2 {
 
 namespace {
-
-/**
- * @brief Zero-allocation 64-bit bit-exact streaming digest (FNV-1a + SplitMix64 avalanche).
- */
-class BitDigest64 {
-public:
-    void mixU64(std::uint64_t v) noexcept {
-        // SplitMix64 finalizer guarantees every input bit avalanches across all 64 state bits
-        v ^= v >> 30U;
-        v *= 0xBF58'476D'1CE4'E5B9ULL;
-        v ^= v >> 27U;
-        v *= 0x94D0'49BB'1331'11EBULL;
-        v ^= v >> 31U;
-
-        m_state ^= v;
-        m_state *= 0x0000'0100'0000'01B3ULL;
-    }
-
-    void mixI64(std::int64_t v) noexcept {
-        mixU64(static_cast<std::uint64_t>(v));
-    }
-
-    void mixF32Bits(float v) noexcept {
-        mixU64(static_cast<std::uint64_t>(std::bit_cast<std::uint32_t>(v)));
-    }
-
-    void mixBool(bool v) noexcept {
-        mixU64(v ? 0x9E37'79B9'7F4A'7C15ULL : 0x517C'C1B7'2722'0A95ULL);
-    }
-
-    void mixString(std::string_view sv) noexcept {
-        mixU64(sv.size());
-        for (char const ch: sv) {
-            m_state ^= static_cast<std::uint8_t>(ch);
-            m_state *= 0x0000'0100'0000'01B3ULL;
-        }
-    }
-
-    [[nodiscard]] std::uint64_t value() const noexcept { return m_state; }
-
-private:
-    std::uint64_t m_state{0xCBF2'9CE4'8422'2325ULL};
-};
 
 struct ComputedViewFingerprint {
     bool structural_ok{true};
@@ -306,20 +263,11 @@ template<typename DerivedT>
         }
         auto const & payload = elem.data();
         if constexpr (std::is_same_v<DerivedT, PointData>) {
-            hasher.mixF32Bits(payload.x);
-            hasher.mixF32Bits(payload.y);
+            hasher.mixPoint(payload);
         } else if constexpr (std::is_same_v<DerivedT, LineData>) {
-            hasher.mixU64(payload.size());
-            for (auto const & pt: payload) {
-                hasher.mixF32Bits(pt.x);
-                hasher.mixF32Bits(pt.y);
-            }
+            hasher.mixLine(payload);
         } else if constexpr (std::is_same_v<DerivedT, MaskData>) {
-            hasher.mixU64(payload.size());
-            for (auto const & px: payload.points()) {
-                hasher.mixU64(px.x);
-                hasher.mixU64(px.y);
-            }
+            hasher.mixMask(payload);
         }
         ++iter_count;
     }
@@ -372,6 +320,25 @@ template<typename DerivedT>
     return {TimeFrameIndex{a}, TimeFrameIndex{b}};
 }
 
+[[nodiscard]] FrozenCowViewPool::PinnedEntry makePinnedEntry(
+        FrozenCowViewPool::ViewHandleVariant handle,
+        std::string source_key,
+        std::string_view const view_kind,
+        std::size_t const step) {
+    ComputedViewFingerprint const fp = computeEntryFingerprint(handle);
+    if (!fp.structural_ok) {
+        throw std::logic_error(std::string(fp.structural_error));
+    }
+    return FrozenCowViewPool::PinnedEntry{
+            .pinned_at_step = step,
+            .source_key = std::move(source_key),
+            .view_kind = view_kind,
+            .expected_primary_count = fp.primary_count,
+            .expected_secondary_count = fp.secondary_count,
+            .expected_bit_digest = fp.bit_digest,
+            .handle = std::move(handle)};
+}
+
 }// namespace
 
 // ============================================================================
@@ -404,21 +371,9 @@ void FrozenCowViewPool::pinEventView(
         std::string source_key,
         std::string_view view_kind,
         std::size_t step) {
-    if (!view) {
-        return;
+    if (view) {
+        insertOrEvict(makePinnedEntry(std::move(view), std::move(source_key), view_kind, step));
     }
-    ComputedViewFingerprint const fp = fingerprintEventView(*view);
-    if (!fp.structural_ok) {
-        throw std::logic_error(std::string(fp.structural_error));
-    }
-    insertOrEvict(PinnedEntry{
-            .pinned_at_step = step,
-            .source_key = std::move(source_key),
-            .view_kind = view_kind,
-            .expected_primary_count = fp.primary_count,
-            .expected_secondary_count = fp.secondary_count,
-            .expected_bit_digest = fp.bit_digest,
-            .handle = std::move(view)});
 }
 
 void FrozenCowViewPool::pinIntervalView(
@@ -426,21 +381,9 @@ void FrozenCowViewPool::pinIntervalView(
         std::string source_key,
         std::string_view view_kind,
         std::size_t step) {
-    if (!view) {
-        return;
+    if (view) {
+        insertOrEvict(makePinnedEntry(std::move(view), std::move(source_key), view_kind, step));
     }
-    ComputedViewFingerprint const fp = fingerprintIntervalView(*view);
-    if (!fp.structural_ok) {
-        throw std::logic_error(std::string(fp.structural_error));
-    }
-    insertOrEvict(PinnedEntry{
-            .pinned_at_step = step,
-            .source_key = std::move(source_key),
-            .view_kind = view_kind,
-            .expected_primary_count = fp.primary_count,
-            .expected_secondary_count = fp.secondary_count,
-            .expected_bit_digest = fp.bit_digest,
-            .handle = std::move(view)});
 }
 
 void FrozenCowViewPool::pinAnalogView(
@@ -448,21 +391,9 @@ void FrozenCowViewPool::pinAnalogView(
         std::string source_key,
         std::string_view view_kind,
         std::size_t step) {
-    if (!view) {
-        return;
+    if (view) {
+        insertOrEvict(makePinnedEntry(std::move(view), std::move(source_key), view_kind, step));
     }
-    ComputedViewFingerprint const fp = fingerprintAnalogView(*view);
-    if (!fp.structural_ok) {
-        throw std::logic_error(std::string(fp.structural_error));
-    }
-    insertOrEvict(PinnedEntry{
-            .pinned_at_step = step,
-            .source_key = std::move(source_key),
-            .view_kind = view_kind,
-            .expected_primary_count = fp.primary_count,
-            .expected_secondary_count = fp.secondary_count,
-            .expected_bit_digest = fp.bit_digest,
-            .handle = std::move(view)});
 }
 
 void FrozenCowViewPool::pinTensorSnapshot(
@@ -470,21 +401,9 @@ void FrozenCowViewPool::pinTensorSnapshot(
         std::string source_key,
         std::string_view view_kind,
         std::size_t step) {
-    if (!snapshot) {
-        return;
+    if (snapshot) {
+        insertOrEvict(makePinnedEntry(std::move(snapshot), std::move(source_key), view_kind, step));
     }
-    ComputedViewFingerprint const fp = fingerprintTensorSnapshot(*snapshot);
-    if (!fp.structural_ok) {
-        throw std::logic_error(std::string(fp.structural_error));
-    }
-    insertOrEvict(PinnedEntry{
-            .pinned_at_step = step,
-            .source_key = std::move(source_key),
-            .view_kind = view_kind,
-            .expected_primary_count = fp.primary_count,
-            .expected_secondary_count = fp.secondary_count,
-            .expected_bit_digest = fp.bit_digest,
-            .handle = std::move(snapshot)});
 }
 
 void FrozenCowViewPool::pinPointView(
@@ -492,21 +411,9 @@ void FrozenCowViewPool::pinPointView(
         std::string source_key,
         std::string_view view_kind,
         std::size_t step) {
-    if (!view) {
-        return;
+    if (view) {
+        insertOrEvict(makePinnedEntry(std::move(view), std::move(source_key), view_kind, step));
     }
-    ComputedViewFingerprint const fp = fingerprintRaggedView(*view);
-    if (!fp.structural_ok) {
-        throw std::logic_error(std::string(fp.structural_error));
-    }
-    insertOrEvict(PinnedEntry{
-            .pinned_at_step = step,
-            .source_key = std::move(source_key),
-            .view_kind = view_kind,
-            .expected_primary_count = fp.primary_count,
-            .expected_secondary_count = fp.secondary_count,
-            .expected_bit_digest = fp.bit_digest,
-            .handle = std::move(view)});
 }
 
 void FrozenCowViewPool::pinLineView(
@@ -514,21 +421,9 @@ void FrozenCowViewPool::pinLineView(
         std::string source_key,
         std::string_view view_kind,
         std::size_t step) {
-    if (!view) {
-        return;
+    if (view) {
+        insertOrEvict(makePinnedEntry(std::move(view), std::move(source_key), view_kind, step));
     }
-    ComputedViewFingerprint const fp = fingerprintRaggedView(*view);
-    if (!fp.structural_ok) {
-        throw std::logic_error(std::string(fp.structural_error));
-    }
-    insertOrEvict(PinnedEntry{
-            .pinned_at_step = step,
-            .source_key = std::move(source_key),
-            .view_kind = view_kind,
-            .expected_primary_count = fp.primary_count,
-            .expected_secondary_count = fp.secondary_count,
-            .expected_bit_digest = fp.bit_digest,
-            .handle = std::move(view)});
 }
 
 void FrozenCowViewPool::pinMaskView(
@@ -536,21 +431,9 @@ void FrozenCowViewPool::pinMaskView(
         std::string source_key,
         std::string_view view_kind,
         std::size_t step) {
-    if (!view) {
-        return;
+    if (view) {
+        insertOrEvict(makePinnedEntry(std::move(view), std::move(source_key), view_kind, step));
     }
-    ComputedViewFingerprint const fp = fingerprintRaggedView(*view);
-    if (!fp.structural_ok) {
-        throw std::logic_error(std::string(fp.structural_error));
-    }
-    insertOrEvict(PinnedEntry{
-            .pinned_at_step = step,
-            .source_key = std::move(source_key),
-            .view_kind = view_kind,
-            .expected_primary_count = fp.primary_count,
-            .expected_secondary_count = fp.secondary_count,
-            .expected_bit_digest = fp.bit_digest,
-            .handle = std::move(view)});
 }
 
 bool FrozenCowViewPool::pinRandomViewFromSession(

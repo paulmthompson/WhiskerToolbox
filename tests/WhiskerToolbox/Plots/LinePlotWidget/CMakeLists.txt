@@ -48,7 +48,8 @@ set_target_properties(test_line_plot_widget PROPERTIES
 )
 
 if(ENABLE_DETAILED_TEST_DISCOVERY)
-    catch_discover_tests(test_line_plot_widget PROPERTIES
+    catch_discover_tests(test_line_plot_widget)
+    set_catch_discovered_tests_properties(test_line_plot_widget PROPERTIES
         ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0;QT_QPA_PLATFORM=offscreen"
     )
 else()

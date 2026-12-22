@@ -66,6 +66,7 @@ add_executable(test_entity_state_machine
     oracle_v2/IdentitySnapshot.test.cpp
     oracle_v2/IdentityContractVerifier.cpp
     oracle_v2/IdentityContractVerifier.test.cpp
+    oracle_v2/ContainerDigest.cpp
     oracle_v2/CowViewIsolationVerifier.cpp
     oracle_v2/CowViewIsolationVerifier.test.cpp
     oracle_v2/MethodTableFuzzer.cpp
@@ -79,10 +80,14 @@ add_executable(test_entity_state_machine
     oracle_v2/DataObjectMethodTable.test.cpp
     oracle_v2/KnownBugsRegression.test.cpp
     oracle_v2/CommandFuzzCatalog.cpp
+    oracle_v2/TransformFuzzCatalog.cpp
     oracle_v2/ScratchPipelineSynthesizer.cpp
     oracle_v2/CommandContractGuard.cpp
     oracle_v2/RegistryCommandFuzzer.cpp
     oracle_v2/RegistryCommandFuzzer.test.cpp
+    oracle_v2/MetamorphicLineageVerifier.cpp
+    oracle_v2/MetamorphicLineageVerifier.test.cpp
+    oracle_v2/TransformFuzzCoverage.test.cpp
 )
 
 target_link_libraries(test_entity_state_machine PRIVATE

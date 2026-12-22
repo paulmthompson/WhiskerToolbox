@@ -10,7 +10,9 @@
 #define NEURALYZER_TESTS_SHARED_STOCHASTIC_WORKSPACE_SEEDER_HPP
 
 #include "DataTypeEnum/DM_DataType.hpp"
+#include "Entity/EntityTypes.hpp"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <random>
@@ -30,6 +32,27 @@ struct HostedDataSlot {
     std::string_view key{};
     DM_DataType data_type{DM_DataType::Unknown};
 };
+
+/**
+ * @brief Snapshot of one live named container hosted in `DataManager`.
+ */
+struct LiveContainerEntry {
+    EntityId container_id{0};
+    std::string key{};
+    DM_DataType data_type{DM_DataType::Unknown};
+    EntityId clock_id{0};
+    std::string time_key{};
+};
+
+/// Canonical 7 container families seeded by `seedAllWorkspaceFamilies()`.
+inline constexpr std::array<DM_DataType, 7> kSeededWorkspaceFamilies = {
+        DM_DataType::Points,
+        DM_DataType::Line,
+        DM_DataType::Mask,
+        DM_DataType::DigitalEvent,
+        DM_DataType::DigitalInterval,
+        DM_DataType::Analog,
+        DM_DataType::Tensor};
 
 /**
  * @brief Pair of registered TimeFrame clocks seeded by seedTwoClockWorkspace().
@@ -64,6 +87,33 @@ void seedWorkspaceFamily(
         std::mt19937_64 & rng,
         std::uint64_t & next_payload_serial,
         std::vector<HostedDataSlot> & out_slots);
+
+/**
+ * @brief Seed both clocks and all 7 canonical container families into @p dm.
+ */
+[[nodiscard]] TwoClockHandles seedAllWorkspaceFamilies(
+        DataManager & dm,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_payload_serial,
+        std::vector<HostedDataSlot> & out_slots);
+
+/**
+ * @brief Enumerate all live named containers in @p dm sorted lexicographically by key.
+ */
+[[nodiscard]] std::vector<LiveContainerEntry> collectLiveContainers(DataManager & dm);
+
+/**
+ * @brief Enumerate all non-empty registered `TimeFrame` keys in @p dm sorted lexicographically.
+ */
+[[nodiscard]] std::vector<std::string> collectLiveClockKeys(DataManager & dm);
+
+/**
+ * @brief Collect all live discrete element `EntityId`s owned by @p container_id
+ *        (`PointData`, `LineData`, `MaskData`, `DigitalEventSeries`, or `DigitalIntervalSeries`).
+ */
+[[nodiscard]] std::vector<EntityId> collectOwnedDiscreteElements(
+        DataManager & dm,
+        EntityId container_id);
 
 /**
  * @brief Return the sibling container key for cross-container move/copy on RaggedTimeSeries or DigitalEventSeries.

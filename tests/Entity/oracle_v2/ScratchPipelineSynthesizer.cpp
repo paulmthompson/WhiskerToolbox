@@ -17,9 +17,11 @@
 #include "TransformsV2/core/ElementRegistry.hpp"
 #include "TransformsV2/core/TypeChainResolver.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
+#include "oracle_v2/TransformFuzzCatalog.hpp"
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/SchemaParamSynthesizer.hpp"
 #include "stochastic/ScratchArtifactPool.hpp"
+#include "stochastic/StochasticWorkspaceSeeder.hpp"
 
 #include <rfl/Generic.hpp>
 #include <rfl/json.hpp>
@@ -36,7 +38,10 @@ namespace Neuralyzer::Entity::OracleV2 {
 
 namespace {
 
+using Neuralyzer::TestStochastic::collectLiveClockKeys;
+using Neuralyzer::TestStochastic::collectLiveContainers;
 using Neuralyzer::TestStochastic::ContractFuzzSynthesisOptions;
+using Neuralyzer::TestStochastic::LiveContainerEntry;
 using Neuralyzer::TestStochastic::randomIndex;
 using Neuralyzer::TestStochastic::SchemaParamSynthesizer;
 using Neuralyzer::TestStochastic::ScratchArtifactPool;
@@ -76,31 +81,23 @@ using Neuralyzer::TypeTraits::TypeIndexMapper;
     }
 }
 
-[[nodiscard]] bool isEligibleFuzzTransform(
-        ElementRegistry const & reg,
-        std::string const & name) {
-    // Skip transforms requiring external pre_reductions value-store bindings or incomplete metadata,
-    // plus heavy SVD/LibTorch/upsampling container transforms so 1,000-seed ASan runs stay < 5 s.
-    if (name == "ZScoreNormalizeV2" || name == "SumReductionWithContext" ||
-        name == "SincInterpolation") {
-        return false;
-    }
-    if (auto const * cmeta = reg.getContainerMetadata(name)) {
-        return !cmeta->is_multi_input && cmeta->is_deterministic && !cmeta->is_expensive;
-    }
-    if (auto const * emeta = reg.getMetadata(name)) {
-        return !emeta->is_multi_input && emeta->is_deterministic;
-    }
-    return false;
+[[nodiscard]] bool isDefaultEligibleFuzzTransform(std::string_view const name) {
+    TransformFuzzRule const rule = defaultTransformFuzzCatalog().resolveRule(name);
+    return !rule.skip_pipeline_fuzz && !rule.skip_metamorphic_replay && !rule.is_expensive;
 }
 
 [[nodiscard]] std::vector<std::string> candidateTransformsForContainer(
         ElementRegistry const & reg,
-        std::type_index const current_container) {
+        std::type_index const current_container,
+        TransformEligibilityFn const & eligibility_predicate) {
+    auto const is_eligible = [&](std::string const & name) {
+        return eligibility_predicate ? eligibility_predicate(name)
+                                     : isDefaultEligibleFuzzTransform(name);
+    };
     std::vector<std::string> candidates;
 
     for (std::string const & cname: reg.getContainerTransformsForInputType(current_container)) {
-        if (isEligibleFuzzTransform(reg, cname)) {
+        if (is_eligible(cname)) {
             candidates.push_back(cname);
         }
     }
@@ -114,7 +111,7 @@ using Neuralyzer::TypeTraits::TypeIndexMapper;
 
     if (current_elem != std::type_index(typeid(void))) {
         for (std::string const & ename: reg.getTransformsForInputType(current_elem)) {
-            if (isEligibleFuzzTransform(reg, ename)) {
+            if (is_eligible(ename)) {
                 candidates.push_back(ename);
             }
         }
@@ -160,71 +157,42 @@ using Neuralyzer::TypeTraits::TypeIndexMapper;
     return step_desc;
 }
 
-struct LiveContainerEntry {
-    std::string key;
-    DM_DataType type{DM_DataType::Unknown};
-    std::string time_key;
-};
-
-[[nodiscard]] std::vector<LiveContainerEntry> collectLiveContainers(DataManager & dm) {
-    std::vector<LiveContainerEntry> out;
-    EntityRegistry const * reg = dm.getEntityRegistry();
-    if (reg == nullptr) {
-        return out;
-    }
-    for (EntityId const cid: dm.getAllContainerIds()) {
-        std::string const key = reg->containerName(cid);
-        DM_DataType const dt = dm.getType(cid);
-        if (key.empty() || key == "media" || dt == DM_DataType::Video ||
-            dt == DM_DataType::Images || dt == DM_DataType::Unknown) {
-            continue;
-        }
-        out.push_back(LiveContainerEntry{
-                .key = key,
-                .type = dt,
-                .time_key = dm.getTimeKey(cid).str()});
-    }
-    std::ranges::sort(out, [](LiveContainerEntry const & a, LiveContainerEntry const & b) {
-        return a.key < b.key;
+[[nodiscard]] std::vector<LiveContainerEntry> collectNonMediaLiveContainers(DataManager & dm) {
+    auto out = collectLiveContainers(dm);
+    std::erase_if(out, [](LiveContainerEntry const & entry) {
+        return entry.key == "media" || entry.data_type == DM_DataType::Video ||
+               entry.data_type == DM_DataType::Images || entry.data_type == DM_DataType::Unknown;
     });
-    return out;
-}
-
-[[nodiscard]] std::vector<std::string> collectLiveTimeKeys(DataManager & dm) {
-    std::vector<std::string> out;
-    for (TimeKey const & tk: dm.getTimeFrameKeys()) {
-        if (!tk.empty()) {
-            out.push_back(tk.str());
-        }
-    }
-    std::ranges::sort(out);
     return out;
 }
 
 }// namespace
 
-SynthesizedScratchPipeline synthesizeScratchPipeline(
+std::optional<SynthesizedTransformPipeline> synthesizeTransformPipeline(
         DM_DataType const input_data_type,
         DataManager & dm,
-        ScratchArtifactPool & scratch_pool,
         std::mt19937_64 & rng,
         std::uint64_t & next_symbol_serial,
-        bool const prefer_mergeable_output) {
-    SynthesizedScratchPipeline out;
+        std::size_t const max_steps,
+        bool const prefer_mergeable_output,
+        TransformEligibilityFn const & eligibility_predicate) {
     auto const start_container_opt = tryDmDataTypeToContainerTypeIndex(input_data_type);
     if (!start_container_opt.has_value()) {
-        return out;
+        return std::nullopt;
     }
 
     auto const & reg = ElementRegistry::instance();
-    std::size_t const desired_steps = 1U + randomIndex(rng, 3U);// 1..3 steps
+    std::size_t const capped_max = std::max<std::size_t>(1U, max_steps);
+    std::size_t const desired_steps = 1U + randomIndex(rng, capped_max);
 
     std::type_index running_container = *start_container_opt;
     std::vector<std::string> chosen_names;
     chosen_names.reserve(desired_steps);
+    DM_DataType resolved_out_type = input_data_type;
 
     for (std::size_t s = 0U; s < desired_steps; ++s) {
-        auto candidates = candidateTransformsForContainer(reg, running_container);
+        auto candidates =
+                candidateTransformsForContainer(reg, running_container, eligibility_predicate);
         if (candidates.empty()) {
             break;
         }
@@ -255,7 +223,7 @@ SynthesizedScratchPipeline synthesizeScratchPipeline(
             if (chain.all_valid && out_dt.has_value()) {
                 chosen_names.push_back(pick);
                 running_container = chain.output_container_type;
-                out.output_data_type = *out_dt;
+                resolved_out_type = *out_dt;
                 appended = true;
                 break;
             }
@@ -265,27 +233,54 @@ SynthesizedScratchPipeline synthesizeScratchPipeline(
         }
     }
 
-    PipelineDescriptor desc;
+    SynthesizedTransformPipeline out;
     PipelineMetadata meta;
     meta.name = "ScratchSynthesizedPipeline";
     meta.version = "1.0";
-    desc.metadata = std::move(meta);
-    if (chosen_names.empty()) {
-        out.output_data_type = input_data_type;
-    } else {
-        for (std::size_t i = 0U; i < chosen_names.size(); ++i) {
-            desc.steps.push_back(synthesizeValidStepDescriptor(
-                    reg, chosen_names[i], i, dm, rng, next_symbol_serial));
+    out.descriptor.metadata = std::move(meta);
+    out.output_data_type = resolved_out_type;
+
+    for (std::size_t i = 0U; i < chosen_names.size(); ++i) {
+        PipelineStepDescriptor step_desc = synthesizeValidStepDescriptor(
+                reg, chosen_names[i], i, dm, rng, next_symbol_serial);
+        auto loaded = loadStepFromDescriptor(step_desc);
+        if (!loaded) {
+            step_desc.parameters = std::nullopt;
+            loaded = loadStepFromDescriptor(step_desc);
         }
+        if (!loaded) {
+            return std::nullopt;
+        }
+        out.pipeline.addStep(std::move(loaded.value()));
+        out.descriptor.steps.push_back(std::move(step_desc));
+    }
+
+    out.step_names = std::move(chosen_names);
+    return out;
+}
+
+SynthesizedScratchPipeline synthesizeScratchPipeline(
+        DM_DataType const input_data_type,
+        DataManager & dm,
+        ScratchArtifactPool & scratch_pool,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_symbol_serial,
+        bool const prefer_mergeable_output) {
+    SynthesizedScratchPipeline out;
+    auto synth = synthesizeTransformPipeline(
+            input_data_type, dm, rng, next_symbol_serial, 3U, prefer_mergeable_output);
+    if (!synth.has_value()) {
+        return out;
     }
 
     auto const filepath =
             scratch_pool.rootDir() /
             ("pipeline_" + std::to_string(++next_symbol_serial) + ".json");
-    (void) savePipelineToFile(filepath.string(), desc);
+    (void) savePipelineToFile(filepath.string(), synth->descriptor);
 
     out.pipeline_filepath = filepath.string();
-    out.step_names = std::move(chosen_names);
+    out.output_data_type = synth->output_data_type;
+    out.step_names = std::move(synth->step_names);
     return out;
 }
 
@@ -310,10 +305,10 @@ std::string synthesizeRunTransformsPipelineCommandJson(
     std::uniform_real_distribution<double> u01(0.0, 1.0);
     bool const inject_fault = (u01(rng) < negative_fault_probability);
 
-    auto const all_live = collectLiveContainers(dm);
+    auto const all_live = collectNonMediaLiveContainers(dm);
     std::vector<LiveContainerEntry> eligible_inputs;
     for (LiveContainerEntry const & entry: all_live) {
-        if (isPipelineSupportedInputType(entry.type, single_frame_at_time)) {
+        if (isPipelineSupportedInputType(entry.data_type, single_frame_at_time)) {
             eligible_inputs.push_back(entry);
         }
     }
@@ -338,7 +333,7 @@ std::string synthesizeRunTransformsPipelineCommandJson(
             eligible_inputs[randomIndex(rng, eligible_inputs.size())];
     bool const prefer_mergeable = single_frame_at_time && ((rng() & 1ULL) != 0ULL);
     SynthesizedScratchPipeline const pipe = synthesizeScratchPipeline(
-            chosen_in.type, dm, scratch_pool, rng, next_symbol_serial, prefer_mergeable);
+            chosen_in.data_type, dm, scratch_pool, rng, next_symbol_serial, prefer_mergeable);
 
     std::string input_key = chosen_in.key;
     std::string output_key = "pipe_out_" + std::to_string(++next_symbol_serial);
@@ -349,14 +344,14 @@ std::string synthesizeRunTransformsPipelineCommandJson(
         // Positive target selection:
         //  0 -> fresh output_key
         //  1 -> existing same-type container (exercises Mode 3 WholesaleReplacement or Bucket 5 frame merge!)
-        //  2 -> in-place self-key (output_key == input_key) when output_data_type == chosen_in.type
+        //  2 -> in-place self-key (output_key == input_key) when output_data_type == chosen_in.data_type
         std::size_t const target_mode = randomIndex(rng, 3U);
-        if (target_mode == 2U && pipe.output_data_type == chosen_in.type) {
+        if (target_mode == 2U && pipe.output_data_type == chosen_in.data_type) {
             output_key = chosen_in.key;
         } else if (target_mode >= 1U) {
             std::vector<std::string> compatible_existing;
             for (LiveContainerEntry const & cand: all_live) {
-                if (cand.type == pipe.output_data_type &&
+                if (cand.data_type == pipe.output_data_type &&
                     (!single_frame_at_time || cand.time_key == chosen_in.time_key)) {
                     compatible_existing.push_back(cand.key);
                 }
@@ -368,7 +363,7 @@ std::string synthesizeRunTransformsPipelineCommandJson(
         }
 
         if (!single_frame_at_time && (rng() % 3ULL) == 0ULL) {
-            auto const clocks = collectLiveTimeKeys(dm);
+            auto const clocks = collectLiveClockKeys(dm);
             if (!clocks.empty()) {
                 output_time_key = clocks[randomIndex(rng, clocks.size())];
             }
@@ -396,7 +391,7 @@ std::string synthesizeRunTransformsPipelineCommandJson(
                 // Wrong-type existing output_key collision!
                 bool found_mismatch = false;
                 for (LiveContainerEntry const & cand: all_live) {
-                    if (cand.type != pipe.output_data_type) {
+                    if (cand.data_type != pipe.output_data_type) {
                         output_key = cand.key;
                         found_mismatch = true;
                         break;
@@ -450,8 +445,8 @@ std::string synthesizeForEachKeyCommandJson(
     std::uniform_real_distribution<double> u01(0.0, 1.0);
     bool const inject_fault = (u01(rng) < negative_fault_probability);
 
-    auto const all_live = collectLiveContainers(dm);
-    auto const clocks = collectLiveTimeKeys(dm);
+    auto const all_live = collectNonMediaLiveContainers(dm);
+    auto const clocks = collectLiveClockKeys(dm);
 
     auto make_desc = [](std::string cmd_name, std::string const & json_body) {
         commands::CommandDescriptor d;
@@ -546,15 +541,15 @@ std::string synthesizeForEachKeyCommandJson(
         // Sub-pipeline batch: RunTransformsV2Pipeline across 1..2 same-type containers!
         std::vector<LiveContainerEntry> pipe_eligible;
         for (LiveContainerEntry const & e: all_live) {
-            if (isPipelineSupportedInputType(e.type, false)) {
+            if (isPipelineSupportedInputType(e.data_type, false)) {
                 pipe_eligible.push_back(e);
             }
         }
         if (!pipe_eligible.empty()) {
             DM_DataType const target_dt =
-                    pipe_eligible[randomIndex(rng, pipe_eligible.size())].type;
+                    pipe_eligible[randomIndex(rng, pipe_eligible.size())].data_type;
             for (LiveContainerEntry const & e: pipe_eligible) {
-                if (e.type == target_dt && params.items.size() < 2U) {
+                if (e.data_type == target_dt && params.items.size() < 2U) {
                     params.items.push_back(e.key);
                 }
             }
