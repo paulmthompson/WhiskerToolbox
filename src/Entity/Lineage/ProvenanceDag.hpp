@@ -5,14 +5,15 @@
  *
  * Models how derived containers and clocks are produced from upstream versioned inputs without
  * duplicating element payloads or mutating historical revisions. Each operation node (`OpNode`)
- * connects versioned input handles (`OpInputEdge` with semantic `OpInputRole` and positional
- * `input_slot_idx`) to versioned output handles (`OpOutputEdge` pairing compact flat-index
- * `MappingDescriptor`s with temporal `CouplingStencil`s) and carries a 64-bit `merkle_hash`
- * chained across upstream revision hashes and serialized step parameter recipes.
+ * connects versioned input handles (`OpInputEdge` pairing a mutually exclusive endpoint category
+ * `OpInputKind` with a positional `input_slot_idx`) to versioned output handles (`OpOutputEdge`
+ * pairing compact flat-index `MappingDescriptor`s with temporal `CouplingStencil`s and an optional
+ * `mapping_input_slot`) and carries a 64-bit `merkle_hash` chained across upstream revision hashes
+ * and serialized step parameter recipes.
  *
  * @note Owns purely declarative provenance records and deterministic hash composition; operation
- *       execution, container payload storage, and session catalog synchronization belong to their
- *       respective callers and `EntityRegistry`.
+ *       execution, operation-specific slot semantics, container payload storage, and session
+ *       catalog synchronization belong to their respective callers and `EntityRegistry`.
  */
 #ifndef NEURALYZER_ENTITY_LINEAGE_PROVENANCE_DAG_HPP
 #define NEURALYZER_ENTITY_LINEAGE_PROVENANCE_DAG_HPP
@@ -43,83 +44,53 @@ using OpNodeId = std::uint32_t;
 inline constexpr std::uint16_t kAllElementInputSlots = 0xFFFFU;
 
 /**
- * @brief Semantic role played by an upstream input edge feeding an `OpNode`.
+ * @brief Mutually exclusive endpoint category and identifier namespace of an `OpInputEdge`.
  */
-enum class OpInputRole : std::uint8_t {
-    PrimarySignal = 0,      ///< Primary element or sample container transformed by the operation
-    SecondarySignal = 1,    ///< Auxiliary element or covariate container read alongside primary input
-    RowGateSource = 2,      ///< Discrete event or interval container defining output row membership
-    AlignmentTriggers = 3,  ///< Trigger container defining alignment anchor timestamps
-    TimeFrameClock = 4,     ///< Source or target `TimeFrameEntity` coordinate clock
-    ConditionFactorGroup = 5///< Encoded `(ConditionFactorId, edit_version)` partition dependency
+enum class OpInputKind : std::uint8_t {
+    DataContainer = 0, ///< `ContainerEntity` slot in `EntityRegistry`
+    TimeFrameClock = 1,///< `TimeFrameEntity` coordinate clock slot in `EntityRegistry`
+    ConditionFactor = 2///< Encoded `(ConditionFactorId, edit_version)` partition in `EntityGroupManager`
 };
 
 /**
- * @brief Canonical array of all `OpInputRole` enumerators.
+ * @brief Canonical array of all `OpInputKind` enumerators.
  */
-inline constexpr std::array<OpInputRole, 6> kAllOpInputRoles{
-        OpInputRole::PrimarySignal,
-        OpInputRole::SecondarySignal,
-        OpInputRole::RowGateSource,
-        OpInputRole::AlignmentTriggers,
-        OpInputRole::TimeFrameClock,
-        OpInputRole::ConditionFactorGroup};
+inline constexpr std::array<OpInputKind, 3> kAllOpInputKinds{
+        OpInputKind::DataContainer,
+        OpInputKind::TimeFrameClock,
+        OpInputKind::ConditionFactor};
 
 /**
- * @brief Convert an `OpInputRole` enumerator to its canonical string name.
+ * @brief Convert an `OpInputKind` enumerator to its canonical string name.
  */
-[[nodiscard]] constexpr std::string_view opInputRoleToString(OpInputRole role) noexcept {
-    switch (role) {
-        case OpInputRole::PrimarySignal:
-            return "PrimarySignal";
-        case OpInputRole::SecondarySignal:
-            return "SecondarySignal";
-        case OpInputRole::RowGateSource:
-            return "RowGateSource";
-        case OpInputRole::AlignmentTriggers:
-            return "AlignmentTriggers";
-        case OpInputRole::TimeFrameClock:
+[[nodiscard]] constexpr std::string_view opInputKindToString(OpInputKind kind) noexcept {
+    switch (kind) {
+        case OpInputKind::DataContainer:
+            return "DataContainer";
+        case OpInputKind::TimeFrameClock:
             return "TimeFrameClock";
-        case OpInputRole::ConditionFactorGroup:
-            return "ConditionFactorGroup";
+        case OpInputKind::ConditionFactor:
+            return "ConditionFactor";
     }
-    return "UnknownOpInputRole";
+    return "UnknownOpInputKind";
 }
 
 /**
- * @brief Parse a canonical `OpInputRole` string name back into an `OpInputRole` enumerator.
+ * @brief Parse a canonical `OpInputKind` string name back into an `OpInputKind` enumerator.
  */
-[[nodiscard]] constexpr std::optional<OpInputRole> opInputRoleFromString(
+[[nodiscard]] constexpr std::optional<OpInputKind> opInputKindFromString(
         std::string_view str) noexcept {
-    for (OpInputRole const role: kAllOpInputRoles) {
-        if (opInputRoleToString(role) == str) {
-            return role;
+    for (OpInputKind const kind: kAllOpInputKinds) {
+        if (opInputKindToString(kind) == str) {
+            return kind;
         }
     }
     return std::nullopt;
 }
 
 /**
- * @brief Return true if @p role identifies an element- or sample-bearing data container edge
- *        (as opposed to a `TimeFrameClock` or `ConditionFactorGroup` metadata dependency).
- */
-[[nodiscard]] constexpr bool isDataContainerInputRole(OpInputRole role) noexcept {
-    switch (role) {
-        case OpInputRole::PrimarySignal:
-        case OpInputRole::SecondarySignal:
-        case OpInputRole::RowGateSource:
-        case OpInputRole::AlignmentTriggers:
-            return true;
-        case OpInputRole::TimeFrameClock:
-        case OpInputRole::ConditionFactorGroup:
-            return false;
-    }
-    return false;
-}
-
-/**
  * @brief Encode a `(ConditionFactorId, factor_edit_version)` pair as a `VersionedEntityId`
- *        for an `OpInputEdge` with `OpInputRole::ConditionFactorGroup`.
+ *        for an `OpInputEdge` with `OpInputKind::ConditionFactor`.
  */
 [[nodiscard]] constexpr VersionedEntityId encodeConditionFactorEdgeSource(
         ConditionFactorId factor_id,
@@ -132,8 +103,8 @@ inline constexpr std::array<OpInputRole, 6> kAllOpInputRoles{
  */
 struct OpInputEdge {
     VersionedEntityId source{};
-    OpInputRole role{OpInputRole::PrimarySignal};
-    std::uint16_t input_slot_idx{0};///< `0` = primary input slot; `1..k` = secondary/column slot
+    OpInputKind kind{OpInputKind::DataContainer};
+    std::uint16_t input_slot_idx{0};///< Positional input slot (`0` = primary/first slot; `1..k` = auxiliary/column slot)
 
     [[nodiscard]] constexpr bool operator==(OpInputEdge const &) const noexcept = default;
 };
@@ -217,7 +188,8 @@ struct GeneratorRecipeRecord {
 
 /**
  * @brief Compute a deterministic 64-bit Merkle hash chaining upstream input Merkle hashes,
- *        input roles/slots, ordered `StepRecipe`s, output index mappings, and coupling stencils.
+ *        input endpoint kinds and positional slots, ordered `StepRecipe`s, output index mappings,
+ *        and coupling stencils.
  *
  * @pre input_merkle_hashes.size() == node.inputs.size()
  */

@@ -46,7 +46,7 @@ using Neuralyzer::Entity::IdentityContract;
 using Neuralyzer::Entity::Lineage::AffineBijection1To1;
 using Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1;
 using Neuralyzer::Entity::Lineage::OpInputEdge;
-using Neuralyzer::Entity::Lineage::OpInputRole;
+using Neuralyzer::Entity::Lineage::OpInputKind;
 using Neuralyzer::Entity::Lineage::OpNode;
 using Neuralyzer::Entity::Lineage::OpOutputEdge;
 using Neuralyzer::Entity::Lineage::StepRecipe;
@@ -611,7 +611,7 @@ TEST_CASE("KnownBug [Bug E1] - Implicit/Bitmask survivor lineage resolves by Ent
     std::array<std::size_t, 1> const survived{1U};
 
     REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
-                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .role = OpInputRole::PrimarySignal}},
+                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .kind = OpInputKind::DataContainer}},
                     .outputs = {OpOutputEdge{
                             .target = {lines_cid, 0U},
                             .mapping = BitmaskSurvivor1To1::fromSurvivorIndices(2U, survived)}},
@@ -648,7 +648,7 @@ TEST_CASE("KnownBug [Bug E2] - Two-hop positional resolveToRoot composes across 
 
     std::array<std::size_t, 1> const survived{1U};
     REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
-                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .role = OpInputRole::PrimarySignal}},
+                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .kind = OpInputKind::DataContainer}},
                     .outputs = {OpOutputEdge{
                             .target = {lines_cid, 0U},
                             .mapping = BitmaskSurvivor1To1::fromSurvivorIndices(2U, survived)}},
@@ -656,7 +656,7 @@ TEST_CASE("KnownBug [Bug E2] - Two-hop positional resolveToRoot composes across 
             0U);
 
     REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
-                    .inputs = {OpInputEdge{.source = {lines_cid, 0U}, .role = OpInputRole::PrimarySignal}},
+                    .inputs = {OpInputEdge{.source = {lines_cid, 0U}, .kind = OpInputKind::DataContainer}},
                     .outputs = {OpOutputEdge{
                             .target = {curv_cid, 0U},
                             .mapping = TimeGroupedMapping{.kind = TimeGroupKind::AllToOneByTime}}},
@@ -688,14 +688,14 @@ TEST_CASE("KnownBug [Bug E3] - resolveEntityToRootIds traverses multi-hop chains
     EntityId const resampled_cid = dm.resolveDataKey("resampled_lines");
 
     REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
-                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .role = OpInputRole::PrimarySignal}},
+                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .kind = OpInputKind::DataContainer}},
                     .outputs = {OpOutputEdge{
                             .target = {lines_cid, 0U},
                             .mapping = AffineBijection1To1{.element_count = 1U}}},
                     .steps = {StepRecipe{.operation_name = "MaskToLine", .params_json = "{}"}}}) !=
             0U);
     REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
-                    .inputs = {OpInputEdge{.source = {lines_cid, 0U}, .role = OpInputRole::PrimarySignal}},
+                    .inputs = {OpInputEdge{.source = {lines_cid, 0U}, .kind = OpInputKind::DataContainer}},
                     .outputs = {OpOutputEdge{
                             .target = {resampled_cid, 0U},
                             .mapping = AffineBijection1To1{.element_count = 1U}}},

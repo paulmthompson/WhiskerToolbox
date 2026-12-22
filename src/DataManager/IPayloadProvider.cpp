@@ -259,7 +259,7 @@ void collectAllFlatIndicesAtFrameInPayload(
                 tryMapDstToSrcIndices(matching_out->mapping, curr_idx, src_indices);
         if (mapped_by_index) {
             for (OpInputEdge const & in_edge: op_opt->inputs) {
-                if (!isDataContainerInputRole(in_edge.role)) {
+                if (in_edge.kind != OpInputKind::DataContainer) {
                     continue;
                 }
                 if (matching_out->mapping_input_slot != kAllElementInputSlots &&
@@ -302,7 +302,7 @@ void collectAllFlatIndicesAtFrameInPayload(
                 flat_cursor += run_frames * per_frame;
             }
             for (OpInputEdge const & in_edge: op_opt->inputs) {
-                if (!isDataContainerInputRole(in_edge.role)) {
+                if (in_edge.kind != OpInputKind::DataContainer) {
                     continue;
                 }
                 if (matching_out->mapping_input_slot != kAllElementInputSlots &&
@@ -332,7 +332,7 @@ void collectAllFlatIndicesAtFrameInPayload(
         }
 
         for (OpInputEdge const & in_edge: op_opt->inputs) {
-            if (!isDataContainerInputRole(in_edge.role)) {
+            if (in_edge.kind != OpInputKind::DataContainer) {
                 continue;
             }
             if (matching_out->mapping_input_slot != kAllElementInputSlots &&

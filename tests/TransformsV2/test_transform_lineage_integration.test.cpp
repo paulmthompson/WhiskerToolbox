@@ -167,7 +167,7 @@ TEST_CASE("Transform Lineage Integration - MaskArea 1:1 OpNode & Root Entity Res
     EntityId const masks_cid = dm.resolveDataKey("masks");
     EntityId const areas_cid = dm.resolveDataKey("mask_areas");
     REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
-                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .role = OpInputRole::PrimarySignal}},
+                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .kind = OpInputKind::DataContainer}},
                     .outputs = {OpOutputEdge{
                             .target = {areas_cid, 0U},
                             .mapping = AffineBijection1To1{.element_count = areas->getTotalValueCount()}}},
@@ -218,7 +218,7 @@ TEST_CASE("Transform Lineage Integration - Multi-Hop MaskArea -> SumReduction Pi
     EntityId const totals_cid = dm.resolveDataKey("total_areas");
 
     REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
-                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .role = OpInputRole::PrimarySignal}},
+                    .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .kind = OpInputKind::DataContainer}},
                     .outputs = {OpOutputEdge{
                             .target = {areas_cid, 0U},
                             .mapping = AffineBijection1To1{.element_count = areas->getTotalValueCount()}}},
@@ -226,7 +226,7 @@ TEST_CASE("Transform Lineage Integration - Multi-Hop MaskArea -> SumReduction Pi
             0U);
 
     REQUIRE(dm.getEntityRegistry()->commitOpNode(OpNode{
-                    .inputs = {OpInputEdge{.source = {areas_cid, 0U}, .role = OpInputRole::PrimarySignal}},
+                    .inputs = {OpInputEdge{.source = {areas_cid, 0U}, .kind = OpInputKind::DataContainer}},
                     .outputs = {OpOutputEdge{
                             .target = {totals_cid, 0U},
                             .mapping = TimeGroupedMapping{

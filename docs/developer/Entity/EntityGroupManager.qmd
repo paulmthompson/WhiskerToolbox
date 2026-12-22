@@ -8,7 +8,7 @@ description: "Per-group edit_version tracking, mutually exclusive Condition Fact
 `EntityGroupManager` (`src/Entity/EntityGroupManager.hpp` / `.cpp`) manages `GroupId -> std::unordered_set<EntityId>` mappings and reverse `EntityId -> std::unordered_set<GroupId>` indexes using strongly-typed `GroupId` and `ConditionFactorId` handles (`src/Entity/EntityTypes.hpp`, `0` = invalid sentinel, `.isValid()`) across three semantic group roles (`GroupRole`):
 
 1. **`GroupRole::Scratchpad` (Default):** Ad-hoc, potentially overlapping working selections and staging buckets.
-2. **`GroupRole::ConditionLevel` (`ConditionFactorId`):** Mutually exclusive categorical levels of a named experimental Condition Factor (e.g., `"TrialChoice"` with levels `"Lick_Left"` and `"Lick_Right"`), formalizing condition framing for `MLCore::LabelAssembler`, Provenance DAG staleness (`OpInputRole::ConditionFactorGroup`), and Gotcha 4 diagnostics.
+2. **`GroupRole::ConditionLevel` (`ConditionFactorId`):** Mutually exclusive categorical levels of a named experimental Condition Factor (e.g., `"TrialChoice"` with levels `"Lick_Left"` and `"Lick_Right"`), formalizing condition framing for `MLCore::LabelAssembler`, Provenance DAG staleness (`OpInputKind::ConditionFactor`), and Gotcha 4 diagnostics.
 3. **`GroupRole::ContainerCohort`:** Homogeneous or untyped cohorts of `EntityKind::ContainerEntity` IDs (e.g., 400 simultaneously recorded `DigitalEventSeries` spike units or 12 DeepLabCut `PointData` keypoints) supporting liveness-filtered container/key resolution (`resolveLiveCohortContainers`, `resolveLiveCohortKeys`) and Gotcha 8 population checks.
 
 ---

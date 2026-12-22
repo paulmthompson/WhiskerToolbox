@@ -182,7 +182,7 @@ std::uint64_t computeOpNodeMerkleHash(
     for (std::size_t i = 0U; i < node.inputs.size(); ++i) {
         OpInputEdge const & in_edge = node.inputs[i];
         hasher.mixVersionedId(in_edge.source);
-        hasher.mixU64(static_cast<std::uint64_t>(in_edge.role));
+        hasher.mixU64(static_cast<std::uint64_t>(in_edge.kind));
         hasher.mixU64(static_cast<std::uint64_t>(in_edge.input_slot_idx));
         hasher.mixU64(input_merkle_hashes[i]);
     }

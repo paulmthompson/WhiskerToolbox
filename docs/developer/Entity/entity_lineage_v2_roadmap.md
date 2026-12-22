@@ -69,7 +69,7 @@ Full step-by-step receipts and rejected alternatives are archived in [entity_lin
 | `Entity` | `Tier 1` | **ADD:** `Lineage/ProvenanceDag.hpp`; methods on `EntityRegistry.hpp`<br>**DELETE:** `Lineage/LineageTypes.hpp`, `Lineage/LineageRegistry.hpp`, `Lineage/LineageResolver.hpp` | `None` | `Entity` + `DataManager` / `Commands` lineage callers |
 | `DataManager` | `Tier 2` | **DELETE:** `Lineage/EntityResolver.hpp`, `Lineage/LineageRecorder.hpp`; update `EntityDataSource` callers to `EntityRegistry` + `IPayloadProvider` | `None` | `DataManager` + inspector save-path callers |
 | `TransformsV2` | `Tier 2` | **MODIFY:** `detail/ParamExecutor.hpp` (`executeBatch` + cached callable), `core/DataManagerIntegration.hpp` (`OpNode` commit) | `None` | `TransformsV2` + `TensorDesign` |
-| `TensorDesign` | `Tier 2` | **MODIFY:** `TensorDesignBuilder.cpp` (commit `OpNode` with `OpInputRole` edges) | `None` | `TensorDesign` `.cpp` only |
+| `TensorDesign` | `Tier 2` | **MODIFY:** `TensorDesignBuilder.cpp` (commit `OpNode` with `OpInputKind` + positional `input_slot_idx` edges and `mapping_input_slot = 0`) | `None` | `TensorDesign` `.cpp` only |
 | `Commands` | `Tier 2` | **ADD:** `Identity/CloneData.hpp`, `Identity/CopyByEntityIds.hpp`<br>**MODIFY:** `IO/LoadData.cpp`, `IO/SavePathResolver.cpp`, `Copy*`/`Move*`/`SetTimeFrame.cpp` | `None` | `Commands` `.cpp` files |
 
 #### 3. Literal C++ Header Sketches Grouped by Exact File Path (Google)
@@ -79,26 +79,26 @@ Full step-by-step receipts and rejected alternatives are archived in [entity_lin
 namespace Neuralyzer::Entity::Lineage {
 
 using OpNodeId = std::uint32_t; ///< 1-based index into EntityRegistry::m_op_nodes (0 = none)
+inline constexpr std::uint16_t kAllElementInputSlots = 0xFFFFU;
 
-enum class OpInputRole : std::uint8_t {
-    PrimarySignal = 0,        ///< Trace to uncropped AnalogTimeSeries (Gotcha 7 full-session SD)
-    SecondarySignal = 1,      ///< Full-TimeFrame covariate signal including C_hat=0 (Gotcha 1)
-    RowGateSource = 2,        ///< Row-defining interval/event gate (Contact C_hat=1 for Gotcha 1 erosion)
-    AlignmentTriggers = 3,    ///< Peri-event t=0 triggers (Gotcha 6 acausal bleed & trigger jitter)
-    TimeFrameClock = 4,       ///< Source or target TimeFrameEntity clock
-    ConditionFactorGroup = 5  ///< EntityGroupManager ConditionFactorId (GroupId + edit_version for Gotcha 4)
+/// Mutually exclusive endpoint category / ID namespace of an OpInputEdge (100% Tier-1 vocabulary).
+enum class OpInputKind : std::uint8_t {
+    DataContainer = 0,  ///< ContainerEntity slot in EntityRegistry (slot 0..k interpreted by StepRecipe / mapping_input_slot)
+    TimeFrameClock = 1, ///< Source or target TimeFrameEntity coordinate clock slot in EntityRegistry
+    ConditionFactor = 2 ///< EntityGroupManager ConditionFactorId + edit_version (Gotcha 4 staleness & covariance audit)
 };
 
 struct OpInputEdge {
     VersionedEntityId source{};      ///< ContainerEntity, TimeFrameEntity, or encoded ConditionFactor version
-    OpInputRole role = OpInputRole::PrimarySignal;
-    std::uint16_t input_slot_idx = 0;///< 0 = primary input, 1..k = additional_input_keys / column slot
+    OpInputKind kind = OpInputKind::DataContainer;
+    std::uint16_t input_slot_idx = 0;///< 0 = primary input / row_source, 1..k = additional_input_keys / column slot
 };
 
 struct OpOutputEdge {
     VersionedEntityId target{};
     MappingDescriptor mapping{AffineBijection1To1{}};
     CouplingStencil stencil{PointwiseCoupling{}};
+    std::uint16_t mapping_input_slot = kAllElementInputSlots; ///< Specific input_slot_idx owning row/element mapping (e.g., 0 for TensorDesign row_source)
 };
 
 struct StepRecipe {
@@ -175,8 +175,8 @@ public:
 
 #### 4. Alternatives Considered & Sub-Steps (`Steps 5.1–5.3`)
 * **Alternatives Considered:**
-  * *Selected:* Bipartite `VersionedEntityId <-> OpNode` arena inside `EntityRegistry` with positional `input_slot_idx` edges and `EntityId`-keyed `FileOriginRecord` / `GeneratorRecipeRecord`. Survives `RenameData` in $O(1)$, supports unnamed detached widget previews (`key == ""`) and unloaded DAG intermediates (`0 B` payload in `DataManager`), and lets us delete the entire v1 string-keyed `Lineage*` stack.
-  * *Rejected:* Keeping string-keyed `LineageRegistry` alongside `EntityRegistry` (breaks on `RenameData`, detached previews, and Mode 2 revisions `(C, v) -> (C, v+1)`).
+  * *Selected:* Bipartite `VersionedEntityId <-> OpNode` arena inside `EntityRegistry` with mutually exclusive endpoint categories (`OpInputKind`: `DataContainer`, `TimeFrameClock`, `ConditionFactor`), positional `input_slot_idx` edges, `OpOutputEdge::mapping_input_slot`, and `EntityId`-keyed `FileOriginRecord` / `GeneratorRecipeRecord`. Survives `RenameData` in $O(1)$, supports unnamed detached widget previews (`key == ""`) and unloaded DAG intermediates (`0 B` payload in `DataManager`), emits mechanically in generic `TransformsV2` / `ShadowDagEvaluator` loops, and lets us delete the entire v1 string-keyed `Lineage*` stack.
+  * *Rejected:* (a) Keeping string-keyed `LineageRegistry` alongside `EntityRegistry` (breaks on `RenameData`, detached previews, and Mode 2 revisions `(C, v) -> (C, v+1)`); (b) baking a closed Tier-2 semantic role enum (`PrimarySignal`, `SecondarySignal`, `RowGateSource`, `AlignmentTriggers`) or redundant dataflow bitflags onto Tier-1 `OpInputEdge` (non-exclusive when trigger containers both define rows and anchor $t = 0$, leaks Tier-2 analysis vocabulary into Tier 1, duplicates `OpOutputEdge::mapping_input_slot` + `EntityRegistry` `DM_DataType`, and forces guesswork in generic `TransformsV2` dispatchers).
 * **Step 5.1 (`✅ Complete` — `ProvenanceDag` Arena, Root Anchors, & v1 `Lineage*` Deletion):** Landed `ProvenanceDag.hpp/.cpp` + `EntityRegistry` `OpNode` arena, 64-bit `merkle_hash` chaining, `FileOriginRecord` / `GeneratorRecipeRecord`, `IPayloadProvider` root-entity resolvers, `LoadData` / `SynthesizeData` / `JsonConfigLoading` / `SavePathResolver` migration, full v1 `Lineage*` deletion, and green `Bugs E1–E3`.
 * **Step 5.2 (`🟢 Active Next` — Batched `TypedParamExecutor`, Bulk Ragged `PipelineOutputBuilder`, & Auto-Recording):** Cache bound function pointers in `TypedParamExecutor` + `executeBatch`, switch ragged pipeline outputs from per-element `addAtTime` to bulk SoA `finalize()`, and commit single/fused `OpNode`s + `BitmaskSurvivor1To1` bitsets when `ContainerIdentity::isBound()`.
 * **Step 5.3 (Command `OpNode` Emission & DAG Exporters):** Add `CloneData` + `CopyByEntityIds` (bringing `CommandRegistry` to `23` commands with matching `CommandFuzzCatalog` entries), emit `OpNode`s on `Copy*`, `Move*`, `SetTimeFrame`, interval coalescing, and `undo()`, and verify `exportProvenanceMermaid()` / `exportProvenanceJson()`.
@@ -297,7 +297,7 @@ void collapseAndSmoothRateCheckpoint(
   * *Rejected:* (a) Leaving `EventRateEstimation` inside Tier-3 `src/WhiskerToolbox/Plots/Common/` linked to Qt `PlotAlignmentWidget` (blocks Tier-2 `Diagnostics` and headless tests); (b) embedding uncertainty/SE columns inside every `TensorData` matrix (pollutes `MLCore` PCA/clustering feature matrices with metadata columns).
 * **Step 6.1a (`🟢 Wave 1`, Co-Impl w/ `Diagnostics D1.3–D1.4`):** Implement `AxisScale`, `RowType::ContainerCohort`, `SufficiencyBundlePreset::PointProcessCountExposure`, and deduplicate `TensorDesignBuilder`'s local `RowType` string helpers.
 * **Step 6.2a (`🟢 Wave 1`, Co-Impl w/ `Diagnostics D1.2`):** Extract `EventRateEstimation` to Tier-2 `src/EventRateEstimation/` (`- PlotAlignmentWidget`), implement `ClockTicks`-aligned `gatherPerTrialRateCheckpoint` + single-slot `bindDetachedPreview` `collapseAndSmoothRateCheckpoint`.
-* **Steps 6.1b & 6.2b (`Wave 2/3` Glue After `Steps 5.1–5.2`):** Emit `OpInputRole` edges (`RowGateSource`, `PrimarySignal`, `SecondarySignal`, `AlignmentTriggers`, `ConditionFactorGroup`) on `TensorDesign` / `TensorRateSummary` `OpNode`s, wire `upstream_merkle_hash` + `ConditionFactorId` `edit_version` checkpoint invalidation, and connect fixed-grid vs. variable-cardinality `ShadowDagEvaluator` aggregation (`Diagnostics Step D3.1`).
+* **Steps 6.1b & 6.2b (`Wave 2/3` Glue After `Steps 5.1–5.2`):** Emit `OpInputKind` + positional `input_slot_idx` edges (`DataContainer` with `mapping_input_slot = 0` for row/trigger sources and `slots 1..k` for feature signals, plus `TimeFrameClock` and `ConditionFactor`) on `TensorDesign` / `TensorRateSummary` `OpNode`s, wire `upstream_merkle_hash` + `ConditionFactorId` `edit_version` checkpoint invalidation, and connect fixed-grid vs. variable-cardinality `ShadowDagEvaluator` aggregation (`Diagnostics Step D3.1`).
 
 ---
 
@@ -312,4 +312,4 @@ void collapseAndSmoothRateCheckpoint(
 | **Wave 2** | **5.1** | `Entity` (`Tier 1`), `DataManager` & `Commands` (`Tier 2`) | Bipartite `OpNode` arena, `EntityId`-keyed `FileOriginRecord` / `GeneratorRecipeRecord`, delete v1 `Lineage*` | 🟡 Medium | Acyclic versioned DAG, `ManualInMemory` guard, `RenameData`-safe `SavePathResolver`, `Bugs E1–E3` green. |
 | **Wave 2** | **5.2** | `TransformsV2`, `TensorDesign` (`Tier 2`) | Cached `TypedParamExecutor::executeBatch`, bulk SoA ragged `finalize()`, & bound-only `OpNode` commit | 🟡 Medium | `0` per-element hash lookups (Callgrind), `0` `EntityRegistry` locks on unbound worker replays, exact survivor bitsets. |
 | **Wave 2** | **5.3** | `Commands` (`Tier 2`), `Entity` (`Tier 1`) | `CloneData`, `CopyByEntityIds`, `Copy*`/`Move*`/`SetTimeFrame` `OpNode`s, & `exportProvenanceMermaid()` | 🟢 Low | 10k-op `ShadowOracle` command+pipeline fuzzer + $N = 200{,}000$ $O(M)$ scaling gate (`Phase S5`). |
-| **Wave 2/3** | **6.1b / 6.2b** | `TensorDesign`, `EventRateEstimation`, `Diagnostics` (`Tier 2`) | `OpInputRole` emission, `merkle_hash` / `ConditionFactor` checkpoint invalidation, & ensemble regimes *(w/ `D2` & `D3.1`)* | 🟢 Low | Upstream role tracing for Gotchas 1A, 3, 4A, 7 (`< 2 ms`) + variable-cardinality estimand aggregation. |
+| **Wave 2/3** | **6.1b / 6.2b** | `TensorDesign`, `EventRateEstimation`, `Diagnostics` (`Tier 2`) | `OpInputKind` / `mapping_input_slot` emission, `merkle_hash` / `ConditionFactor` checkpoint invalidation, & ensemble regimes *(w/ `D2` & `D3.1`)* | 🟢 Low | Upstream slot & `DM_DataType` tracing for Gotchas 1A, 3, 4A, 7 (`< 2 ms`) + variable-cardinality estimand aggregation. |

@@ -1962,7 +1962,7 @@ bool EntityRegistry::wouldCreateProvenanceCycleUnlocked(
         if (!in_edge.source.isValid()) {
             continue;
         }
-        if (in_edge.role == Neuralyzer::Entity::Lineage::OpInputRole::ConditionFactorGroup) {
+        if (in_edge.kind == Neuralyzer::Entity::Lineage::OpInputKind::ConditionFactor) {
             continue;
         }
         if (output_set.contains(in_edge.source)) {
@@ -1986,7 +1986,7 @@ bool EntityRegistry::wouldCreateProvenanceCycleUnlocked(
         auto const & upstream_op = m_op_nodes[prod_it->second];
         for (auto const & up_in: upstream_op.inputs) {
             if (!up_in.source.isValid() ||
-                up_in.role == Neuralyzer::Entity::Lineage::OpInputRole::ConditionFactorGroup) {
+                up_in.kind == Neuralyzer::Entity::Lineage::OpInputKind::ConditionFactor) {
                 continue;
             }
             if (output_set.contains(up_in.source)) {
@@ -2014,7 +2014,7 @@ Neuralyzer::Entity::Lineage::OpNodeId EntityRegistry::commitOpNode(
         if (!in_edge.source.isValid()) {
             return 0U;
         }
-        if (in_edge.role != OpInputRole::ConditionFactorGroup) {
+        if (in_edge.kind != OpInputKind::ConditionFactor) {
             in_edge.source = normalizeVersionedIdUnlocked(in_edge.source);
         } else if (in_edge.source.version == 0U) {
             in_edge.source.version = 1U;
@@ -2035,7 +2035,7 @@ Neuralyzer::Entity::Lineage::OpNodeId EntityRegistry::commitOpNode(
     std::vector<std::uint64_t> input_hashes;
     input_hashes.reserve(node.inputs.size());
     for (OpInputEdge const & in_edge: node.inputs) {
-        if (in_edge.role == OpInputRole::ConditionFactorGroup) {
+        if (in_edge.kind == OpInputKind::ConditionFactor) {
             input_hashes.push_back(computeBaselineRevisionMerkleHash(in_edge.source));
         } else {
             input_hashes.push_back(lookupOrComputeRevisionMerkleUnlocked(in_edge.source));
@@ -2348,7 +2348,7 @@ std::vector<std::pair<VersionedEntityId, std::size_t>> EntityRegistry::resolveEl
         }
 
         for (OpInputEdge const & in_edge: op.inputs) {
-            if (!isDataContainerInputRole(in_edge.role)) {
+            if (in_edge.kind != OpInputKind::DataContainer) {
                 continue;
             }
             if (matching_out->mapping_input_slot != kAllElementInputSlots &&
@@ -2441,10 +2441,10 @@ Neuralyzer::Entity::Lineage::ClockTicksWindow EntityRegistry::resolveInfluenceWi
 
             for (OpInputEdge const & in_edge: op.inputs) {
                 if (!snap.step_clock_id.isValid() &&
-                    in_edge.role == OpInputRole::TimeFrameClock) {
+                    in_edge.kind == OpInputKind::TimeFrameClock) {
                     snap.step_clock_id = in_edge.source.id;
                 }
-                if (isDataContainerInputRole(in_edge.role)) {
+                if (in_edge.kind == OpInputKind::DataContainer) {
                     if (!snap.step_clock_id.isValid()) {
                         snap.step_clock_id = resolve_clock_for_entity(in_edge.source.id);
                     }
@@ -2538,11 +2538,11 @@ std::string EntityRegistry::exportProvenanceMermaid() const {
     oss << "flowchart LR\n";
 
     std::unordered_set<VersionedEntityId> declared_entities;
-    auto declare_entity = [&](VersionedEntityId vid, OpInputRole role_hint) {
+    auto declare_entity = [&](VersionedEntityId vid, OpInputKind kind_hint) {
         if (!declared_entities.insert(vid).second) {
             return;
         }
-        if (role_hint == OpInputRole::ConditionFactorGroup) {
+        if (kind_hint == OpInputKind::ConditionFactor) {
             oss << "  F_" << vid.id.id << "_v" << vid.version
                 << "[\"ConditionFactor #" << vid.id.id << " (v" << vid.version << ")\"]\n";
             return;
@@ -2581,18 +2581,21 @@ std::string EntityRegistry::exportProvenanceMermaid() const {
         oss << "  OP_" << op.op_id << "{{\"Op #" << op.op_id << ": " << step_summary << "\"}}\n";
 
         for (OpInputEdge const & in_edge: op.inputs) {
-            declare_entity(in_edge.source, in_edge.role);
+            declare_entity(in_edge.source, in_edge.kind);
             std::string const prefix =
-                    (in_edge.role == OpInputRole::ConditionFactorGroup) ? "F_" : "E_";
+                    (in_edge.kind == OpInputKind::ConditionFactor) ? "F_" : "E_";
             oss << "  " << prefix << in_edge.source.id.id << "_v" << in_edge.source.version
-                << " -->|\"" << opInputRoleToString(in_edge.role) << "[" << in_edge.input_slot_idx
+                << " -->|\"" << opInputKindToString(in_edge.kind) << "[" << in_edge.input_slot_idx
                 << "]\"| OP_" << op.op_id << "\n";
         }
         for (OpOutputEdge const & out_edge: op.outputs) {
-            declare_entity(out_edge.target, OpInputRole::PrimarySignal);
+            declare_entity(out_edge.target, OpInputKind::DataContainer);
             oss << "  OP_" << op.op_id << " -->|\"" << mappingVariantName(out_edge.mapping)
-                << " / " << stencilVariantName(out_edge.stencil) << "\"| E_"
-                << out_edge.target.id.id << "_v" << out_edge.target.version << "\n";
+                << " / " << stencilVariantName(out_edge.stencil);
+            if (out_edge.mapping_input_slot != kAllElementInputSlots) {
+                oss << " [slot " << out_edge.mapping_input_slot << "]";
+            }
+            oss << "\"| E_" << out_edge.target.id.id << "_v" << out_edge.target.version << "\n";
         }
     }
 
@@ -2660,7 +2663,7 @@ std::string EntityRegistry::exportProvenanceJson() const {
             OpInputEdge const & in_edge = op.inputs[i];
             oss << R"({"id":)" << in_edge.source.id.id
                 << R"(,"version":)" << in_edge.source.version
-                << R"(,"role":")" << opInputRoleToString(in_edge.role)
+                << R"(,"kind":")" << opInputKindToString(in_edge.kind)
                 << R"(","slot":)" << in_edge.input_slot_idx << '}';
         }
         oss << R"(],"outputs":[)";

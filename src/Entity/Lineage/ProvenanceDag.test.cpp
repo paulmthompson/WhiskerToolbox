@@ -33,21 +33,16 @@ std::shared_ptr<TimeFrame> makeUniformClock(int count, int step_ticks) {
 
 }// namespace
 
-TEST_CASE("ProvenanceDag - OpInputRole round-trip and ConditionFactor encoding",
+TEST_CASE("ProvenanceDag - OpInputKind round-trip and ConditionFactor encoding",
           "[entity][lineage][provenance]") {
-    for (OpInputRole const role: kAllOpInputRoles) {
-        auto const str = opInputRoleToString(role);
+    for (OpInputKind const kind: kAllOpInputKinds) {
+        auto const str = opInputKindToString(kind);
         REQUIRE_FALSE(str.empty());
-        REQUIRE(opInputRoleFromString(str) == role);
+        REQUIRE(opInputKindFromString(str) == kind);
     }
-    CHECK_FALSE(opInputRoleFromString("NotARole").has_value());
-
-    CHECK(isDataContainerInputRole(OpInputRole::PrimarySignal));
-    CHECK(isDataContainerInputRole(OpInputRole::SecondarySignal));
-    CHECK(isDataContainerInputRole(OpInputRole::RowGateSource));
-    CHECK(isDataContainerInputRole(OpInputRole::AlignmentTriggers));
-    CHECK_FALSE(isDataContainerInputRole(OpInputRole::TimeFrameClock));
-    CHECK_FALSE(isDataContainerInputRole(OpInputRole::ConditionFactorGroup));
+    CHECK_FALSE(opInputKindFromString("NotAKind").has_value());
+    CHECK(OpInputEdge{}.kind == OpInputKind::DataContainer);
+    CHECK(OpInputEdge{}.input_slot_idx == 0U);
 
     VersionedEntityId const encoded = encodeConditionFactorEdgeSource(ConditionFactorId{7}, 3U);
     CHECK(encoded.id == EntityId{7});
@@ -67,7 +62,7 @@ TEST_CASE("ProvenanceDag - Acyclic versioned OpNode arena, Mode 2 revisions, and
     OpNode const self_loop{
             .inputs = {OpInputEdge{
                     .source = VersionedEntityId{.id = raw, .version = 1U},
-                    .role = OpInputRole::PrimarySignal}},
+                    .kind = OpInputKind::DataContainer}},
             .outputs = {OpOutputEdge{.target = VersionedEntityId{.id = raw, .version = 1U}}},
             .steps = {StepRecipe{.operation_name = "NoOp", .params_json = "{}"}}};
     CHECK(reg.commitOpNode(self_loop) == 0U);
@@ -77,7 +72,7 @@ TEST_CASE("ProvenanceDag - Acyclic versioned OpNode arena, Mode 2 revisions, and
     OpNodeId const op1 = reg.commitOpNode(OpNode{
             .inputs = {OpInputEdge{
                     .source = VersionedEntityId{.id = raw, .version = 0U},
-                    .role = OpInputRole::PrimarySignal}},
+                    .kind = OpInputKind::DataContainer}},
             .outputs = {OpOutputEdge{
                     .target = VersionedEntityId{.id = mid, .version = 0U},
                     .mapping = AffineBijection1To1{.element_count = 100U},
@@ -99,7 +94,7 @@ TEST_CASE("ProvenanceDag - Acyclic versioned OpNode arena, Mode 2 revisions, and
     OpNode const back_edge{
             .inputs = {OpInputEdge{
                     .source = VersionedEntityId{.id = mid, .version = 1U},
-                    .role = OpInputRole::PrimarySignal}},
+                    .kind = OpInputKind::DataContainer}},
             .outputs = {OpOutputEdge{.target = VersionedEntityId{.id = raw, .version = 1U}}},
             .steps = {StepRecipe{.operation_name = "Cycle", .params_json = "{}"}}};
     CHECK(reg.commitOpNode(back_edge) == 0U);
@@ -111,7 +106,7 @@ TEST_CASE("ProvenanceDag - Acyclic versioned OpNode arena, Mode 2 revisions, and
     OpNodeId const op2 = reg.commitOpNode(OpNode{
             .inputs = {OpInputEdge{
                     .source = VersionedEntityId{.id = mid, .version = 1U},
-                    .role = OpInputRole::PrimarySignal}},
+                    .kind = OpInputKind::DataContainer}},
             .outputs = {OpOutputEdge{
                     .target = VersionedEntityId{.id = mid, .version = 2U},
                     .mapping = AffineBijection1To1{.element_count = 100U},
@@ -147,7 +142,7 @@ TEST_CASE("ProvenanceDag - Single-slot detached preview reuses terminal OpNode w
         OpNodeId const op_id = reg.commitOpNode(OpNode{
                 .inputs = {OpInputEdge{
                         .source = VersionedEntityId{.id = src, .version = 1U},
-                        .role = OpInputRole::PrimarySignal}},
+                        .kind = OpInputKind::DataContainer}},
                 .outputs = {OpOutputEdge{
                         .target = VersionedEntityId{.id = preview, .version = drag}}},
                 .steps = {StepRecipe{
@@ -212,10 +207,10 @@ TEST_CASE("ProvenanceDag - Root anchors survive renameContainer and clear on ori
             .inputs = {
                     OpInputEdge{
                             .source = VersionedEntityId{.id = synth, .version = 1U},
-                            .role = OpInputRole::PrimarySignal},
+                            .kind = OpInputKind::DataContainer},
                     OpInputEdge{
                             .source = encodeConditionFactorEdgeSource(ConditionFactorId{2}, 1U),
-                            .role = OpInputRole::ConditionFactorGroup}},
+                            .kind = OpInputKind::ConditionFactor}},
             .outputs = {OpOutputEdge{.target = VersionedEntityId{.id = out, .version = 1U}}},
             .steps = {StepRecipe{.operation_name = "ZScore", .params_json = "{}"}}});
     REQUIRE(op_a != 0U);
@@ -227,10 +222,10 @@ TEST_CASE("ProvenanceDag - Root anchors survive renameContainer and clear on ori
             .inputs = {
                     OpInputEdge{
                             .source = VersionedEntityId{.id = synth, .version = 1U},
-                            .role = OpInputRole::PrimarySignal},
+                            .kind = OpInputKind::DataContainer},
                     OpInputEdge{
                             .source = encodeConditionFactorEdgeSource(ConditionFactorId{2}, 2U),
-                            .role = OpInputRole::ConditionFactorGroup}},
+                            .kind = OpInputKind::ConditionFactor}},
             .outputs = {OpOutputEdge{.target = VersionedEntityId{.id = out, .version = 2U}}},
             .steps = {StepRecipe{.operation_name = "ZScore", .params_json = "{}"}}});
     REQUIRE(op_b != 0U);
@@ -254,6 +249,7 @@ TEST_CASE("ProvenanceDag - Multi-hop resolveElementToRoots and cross-clock resol
 
     EntityId const masks = reg.registerContainer("masks", DM_DataType::Mask, clk_500);
     EntityId const lines = reg.registerContainer("lines", DM_DataType::Line, clk_500);
+    EntityId const pole_pts = reg.registerContainer("pole_pts", DM_DataType::Points, clk_500);
     EntityId const areas = reg.registerContainer("areas", DM_DataType::RaggedAnalog, clk_500);
     EntityId const totals = reg.registerContainer("totals", DM_DataType::Analog, clk_100);
 
@@ -263,24 +259,26 @@ TEST_CASE("ProvenanceDag - Multi-hop resolveElementToRoots and cross-clock resol
                     .inputs = {
                             OpInputEdge{
                                     .source = VersionedEntityId{.id = masks, .version = 1U},
-                                    .role = OpInputRole::PrimarySignal},
+                                    .kind = OpInputKind::DataContainer},
                             OpInputEdge{
                                     .source = VersionedEntityId{.id = clk_500, .version = 1U},
-                                    .role = OpInputRole::TimeFrameClock}},
+                                    .kind = OpInputKind::TimeFrameClock}},
                     .outputs = {OpOutputEdge{.target = VersionedEntityId{.id = lines, .version = 1U}, .mapping = BitmaskSurvivor1To1::fromSurvivorIndices(5U, survivors), .stencil = WindowStencil::fromSymmetricBoxcar(1)}},
                     .steps = {StepRecipe{.operation_name = "MaskToLine", .params_json = "{}"}}}) != 0U);
 
-    // Hop 2: 3 lines -> 3 areas (1:1 affine bijection, pointwise)
+    // Hop 2: binary op (lines [slot 0], pole_pts [slot 1]) -> 3 distances (1:1 mapped only to slot 0)
     REQUIRE(reg.commitOpNode(OpNode{
-                    .inputs = {OpInputEdge{
-                            .source = VersionedEntityId{.id = lines, .version = 1U},
-                            .role = OpInputRole::PrimarySignal}},
-                    .outputs = {OpOutputEdge{
-                            .target = VersionedEntityId{.id = areas, .version = 1U},
-                            .mapping = AffineBijection1To1{.element_count = 3U},
-                            .stencil = PointwiseCoupling{}}},
-                    .steps = {StepRecipe{.operation_name = "CalculateLineLength", .params_json = "{}"}}}) !=
-            0U);
+                    .inputs = {
+                            OpInputEdge{
+                                    .source = VersionedEntityId{.id = lines, .version = 1U},
+                                    .kind = OpInputKind::DataContainer,
+                                    .input_slot_idx = 0U},
+                            OpInputEdge{
+                                    .source = VersionedEntityId{.id = pole_pts, .version = 1U},
+                                    .kind = OpInputKind::DataContainer,
+                                    .input_slot_idx = 1U}},
+                    .outputs = {OpOutputEdge{.target = VersionedEntityId{.id = areas, .version = 1U}, .mapping = AffineBijection1To1{.element_count = 3U}, .stencil = PointwiseCoupling{}, .mapping_input_slot = 0U}},
+                    .steps = {StepRecipe{.operation_name = "CalculateLineMinPointDistance", .params_json = "{}"}}}) != 0U);
 
     // Hop 3: 3 areas across 2 frames ([1, 2]) -> 2 totals via TimeGroupedMapping + [120, 180] tick window
     std::array<std::pair<TimeFrameIndex, std::uint32_t>, 2> const frame_counts{
@@ -289,12 +287,12 @@ TEST_CASE("ProvenanceDag - Multi-hop resolveElementToRoots and cross-clock resol
                     .inputs = {
                             OpInputEdge{
                                     .source = VersionedEntityId{.id = areas, .version = 1U},
-                                    .role = OpInputRole::PrimarySignal,
+                                    .kind = OpInputKind::DataContainer,
                                     .input_slot_idx = 0U},
                             OpInputEdge{
                                     .source = encodeConditionFactorEdgeSource(ConditionFactorId{1}, 1U),
-                                    .role = OpInputRole::ConditionFactorGroup,
-                                    .input_slot_idx = 1U}},
+                                    .kind = OpInputKind::ConditionFactor,
+                                    .input_slot_idx = 0U}},
                     .outputs = {OpOutputEdge{.target = VersionedEntityId{.id = totals, .version = 1U}, .mapping = TimeGroupedMapping{.kind = TimeGroupKind::AllToOneByTime, .retained_src_frame_rle = TimeGroupedMapping::encodeFrameCountsRle(frame_counts)}, .stencil = IntervalWindowCoupling{.pre_offset_ticks = ClockTicks{120}, .post_offset_ticks = ClockTicks{180}}, .mapping_input_slot = 0U}},
                     .steps = {StepRecipe{.operation_name = "SumReduction", .params_json = "{}"}}}) != 0U);
 
@@ -335,8 +333,11 @@ TEST_CASE("ProvenanceDag - Multi-hop resolveElementToRoots and cross-clock resol
     CHECK(mermaid.find("flowchart LR") != std::string::npos);
     CHECK(mermaid.find("MaskToLine") != std::string::npos);
     CHECK(mermaid.find("BitmaskSurvivor1To1") != std::string::npos);
+    CHECK(mermaid.find("DataContainer[0]") != std::string::npos);
+    CHECK(mermaid.find("[slot 0]") != std::string::npos);
 
     std::string const json_doc = reg.exportProvenanceJson();
     CHECK(json_doc.find("\"op_nodes\":[") != std::string::npos);
     CHECK(json_doc.find("\"SumReduction\"") != std::string::npos);
+    CHECK(json_doc.find("\"kind\":\"DataContainer\"") != std::string::npos);
 }
