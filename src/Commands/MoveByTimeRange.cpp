@@ -7,6 +7,7 @@
 
 #include "Core/CommandContext.hpp"
 #include "GetEntityIdsInRange.hpp"
+#include "Identity/CommandProvenanceHelpers.hpp"
 
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
@@ -78,12 +79,31 @@ CommandResult MoveByTimeRange::execute(CommandContext const & ctx) {
                     }
                     auto const candidates = getEntityIdsInRange(*src_ptr, start, end);
                     if (!candidates.empty()) {
+                        VersionedEntityId const src_before_vid =
+                                detail::snapshotContainerVersion(*ctx.data_manager, src_cid);
+                        VersionedEntityId const dst_before_vid =
+                                detail::snapshotContainerVersion(*ctx.data_manager, dst_cid);
+                        std::vector<EntityId> const src_before_ids =
+                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{src_ptr});
+                        std::vector<EntityId> const dst_before_ids =
+                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
+
                         src_ptr->moveByEntityIds(*dst_ptr, candidates, NotifyObservers::Yes);
                         for (EntityId const eid: candidates) {
                             if (eid.isValid() && dst_ptr->getTimeByEntityId(eid).has_value()) {
                                 _moved_ids.insert(eid);
                             }
                         }
+                        static_cast<void>(detail::commitPartitionTransferOpNode(
+                                *ctx.data_manager,
+                                src_before_vid,
+                                src_before_ids,
+                                dst_before_vid,
+                                dst_before_ids,
+                                ctx.data_manager->getClockId(src_cid),
+                                ctx.data_manager->getClockId(dst_cid),
+                                "MoveByTimeRange",
+                                toJson()));
                     }
                     _executed = true;
                     return CommandResult::ok({_params.source_key, _params.destination_key});
@@ -99,6 +119,15 @@ CommandResult MoveByTimeRange::execute(CommandContext const & ctx) {
                     }
                     auto const candidates = getEntityIdsInRange(*src_ptr, start, end);
                     if (!candidates.empty()) {
+                        VersionedEntityId const src_before_vid =
+                                detail::snapshotContainerVersion(*ctx.data_manager, src_cid);
+                        VersionedEntityId const dst_before_vid =
+                                detail::snapshotContainerVersion(*ctx.data_manager, dst_cid);
+                        std::vector<EntityId> const src_before_ids =
+                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{src_ptr});
+                        std::vector<EntityId> const dst_before_ids =
+                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
+
                         src_ptr->moveByEntityIds(*dst_ptr, candidates, NotifyObservers::Yes);
                         for (std::size_t i = 0U; i < dst_ptr->size(); ++i) {
                             EntityId const eid = dst_ptr->getStoredEntityId(i);
@@ -106,6 +135,16 @@ CommandResult MoveByTimeRange::execute(CommandContext const & ctx) {
                                 _moved_ids.insert(eid);
                             }
                         }
+                        static_cast<void>(detail::commitPartitionTransferOpNode(
+                                *ctx.data_manager,
+                                src_before_vid,
+                                src_before_ids,
+                                dst_before_vid,
+                                dst_before_ids,
+                                ctx.data_manager->getClockId(src_cid),
+                                ctx.data_manager->getClockId(dst_cid),
+                                "MoveByTimeRange",
+                                toJson()));
                     }
                     _executed = true;
                     return CommandResult::ok({_params.source_key, _params.destination_key});
@@ -152,7 +191,34 @@ CommandResult MoveByTimeRange::undo(CommandContext const & ctx) {
                                        std::unordered_set<EntityId> const & ids) {
                                   s.moveByEntityIds(d, ids, NotifyObservers::Yes);
                               }) {
+                    EntityId const live_dst_cid =
+                            dst_cid.isValid()
+                                    ? dst_cid
+                                    : ctx.data_manager->resolveDataKey(_params.destination_key);
+                    EntityId const live_src_cid =
+                            src_cid.isValid()
+                                    ? src_cid
+                                    : ctx.data_manager->resolveDataKey(_params.source_key);
+                    VersionedEntityId const dst_before_vid =
+                            detail::snapshotContainerVersion(*ctx.data_manager, live_dst_cid);
+                    VersionedEntityId const src_before_vid =
+                            detail::snapshotContainerVersion(*ctx.data_manager, live_src_cid);
+                    std::vector<EntityId> const dst_before_ids =
+                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
+                    std::vector<EntityId> const src_before_ids =
+                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{src_ptr});
+
                     dst_ptr->moveByEntityIds(*src_ptr, _moved_ids, NotifyObservers::Yes);
+                    static_cast<void>(detail::commitPartitionTransferOpNode(
+                            *ctx.data_manager,
+                            dst_before_vid,
+                            dst_before_ids,
+                            src_before_vid,
+                            src_before_ids,
+                            ctx.data_manager->getClockId(live_dst_cid),
+                            ctx.data_manager->getClockId(live_src_cid),
+                            "Undo(MoveByTimeRange)",
+                            toJson()));
                     _moved_ids.clear();
                     _executed = false;
                     return CommandResult::ok({_params.source_key, _params.destination_key});

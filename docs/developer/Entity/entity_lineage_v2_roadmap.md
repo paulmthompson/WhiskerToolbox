@@ -1,10 +1,10 @@
 # Entity & Lineage System v2 — Active Roadmap (`Track B Phases 5–6`)
 
-> **Status:** **Track A (`Phases 0–3`), `ShadowOracle` v2 `Phases S1–S3` (`21 / 21` commands + `ICommandObserver`), Track B `Phase 4` (`Steps 4.1–4.2`), and Track B `Steps 5.1–5.2` (`ProvenanceDag` `OpNode` arena, batched `TypedParamExecutor::executeBatch`, bulk ragged `finalize()`, & automatic bound `TransformsV2`/`TensorDesign` `OpNode` recording) are complete**; all completed design rationale and verification receipts are archived in [entity_lineage_v2_completed.md](entity_lineage_v2_completed.md).  
+> **Status:** **Track A (`Phases 0–3`), `ShadowOracle` v2 `Phases S1–S3` (`23 / 23` commands + `ICommandObserver`), and Track B `Phase 4` + `Steps 5.1–5.3` (`ProvenanceDag` `OpNode` arena, batched `TransformsV2`, command/undo `OpNode`s, `CloneData` + `CopyByEntityIds`, & Mermaid/DOT/JSON DAG exporters) are 100% complete**; all completed design rationale and verification receipts are archived in [entity_lineage_v2_completed.md](entity_lineage_v2_completed.md).  
 > **Active Next Entry Points:**
-> 1. **Track B `Step 5.3` (`🟢 Active Next Here`):** Command `OpNode`s (`CloneData`, `CopyByEntityIds`, `Copy*`/`Move*`/`SetTimeFrame`/interval coalescing/`undo()`) & `exportProvenanceMermaid()` / `exportProvenanceJson()` verification (**Note:** [`ShadowOracle` `Phase S4`](shadow_oracle_v2_roadmap.md#phase-s4-registry-driven-transformsv2-auto-fuzzer--metamorphic-counterfactual-lineage-oracle-wave-2) and [Diagnostics `Phase D2` + `Step D3.1`](../architecture/uncertainty_and_diagnostics_roadmap.md#phase-d2-wave-2---unlocks-once-entity-steps-5152-land-upstream-opnode-context-retention-audits--2-ms-zero-monte-carlo) are now unlocked in parallel!)
-> 2. **Track B `Steps 6.1a & 6.2a` $\leftrightarrow$ [Diagnostics `Phase D1` (`Steps D1.1–D1.5`)](../architecture/uncertainty_and_diagnostics_roadmap.md#phase-d1-wave-1---ready-immediately-in-parallel-interrogation-contracts-4-trap-scenarios-headless-tensordata-summaries-closed-form-single-table-audits--early-export-part-1)** (`AxisScale`, `ContainerCohort`, sufficiency bundles, & Tier-2 `ClockTicks`-aligned `TensorData` summaries)
-> 3. **[Command Observer `Phases C1–C4`](../Commands/command_observer_roadmap.md)** (`CommandRecorder : public ICommandObserver`, reactive `CommandLogWidget`, `CommandDispatcher` + `KeymapCommandBridge`)  
+> 1. **Track B `Phase 5` (`Steps 5.4a–5.4e` — `🟢 Active Next Here`):** Container-owned mutation receipts (`SortedSpliceReceipt`, `RemovalReceipt`, `TransferReceipt`, `CopyReceipt`), `commands::detail::mutateContainerInPlace<T>`, and zero-copy `std::span` retirement/Mode-2 revision spans in `DataManager.cpp` — eliminating all tracking-only `materialize()`, `EntityId`, and interval copies in five small commits (`0` `DataManager.hpp` sprawl)
+> 2. **Track B `Phase 6` (`Steps 6.1–6.2`):** `AxisScale`, `RowType::ContainerCohort`, sufficiency bundles, & Tier-2 `ClockTicks`-aligned `EventRateEstimation` per-trial `TensorData` checkpoints (**Note:** [`ShadowOracle` `Phase S4`](shadow_oracle_v2_roadmap.md#phase-s4-registry-driven-transformsv2-auto-fuzzer--metamorphic-counterfactual-lineage-oracle-wave-2) and [Diagnostics `Phase D2` + `Step D3.1`](../architecture/uncertainty_and_diagnostics_roadmap.md#phase-d2-wave-2---unlocks-once-entity-steps-5152-land-upstream-opnode-context-retention-audits--2-ms-zero-monte-carlo) are already unlocked in parallel!)
+> 3. **[Inspector & Viewer Widget Command-Routing `Phases W1–W4`](../Commands/widget_command_routing_roadmap.md)** (partner follow-on after merging [Command Observer `Phases C1–C4`](../Commands/command_observer_roadmap.md): routes direct `dm->getData<T>()` widget mutations through `CommandDispatcher`)  
 > **Canonical Module Docs:** [Entity Library (`index.qmd`)](index.qmd) · [ContainerIdentity (`ContainerIdentity.qmd`)](ContainerIdentity.qmd) · [EntityGroupManager v2 (`EntityGroupManager.qmd`)](EntityGroupManager.qmd) · [IPayloadProvider & Write Modes (`../DataManager/IPayloadProvider.qmd`)](../DataManager/IPayloadProvider.qmd) · [Identity & Ownership Commands (`../Commands/identity_commands.qmd`)](../Commands/identity_commands.qmd) · [Entity Invariant Checker (`../DataManager/Entity/EntityInvariantChecker.qmd`)](../DataManager/Entity/EntityInvariantChecker.qmd) · [Diagnostics & Uncertainty Roadmap (`../architecture/uncertainty_and_diagnostics_roadmap.md`)](../architecture/uncertainty_and_diagnostics_roadmap.md)
 
 ---
@@ -47,140 +47,173 @@ Full step-by-step receipts and rejected alternatives are archived in [entity_lin
 - [x] **Phase 4 (`Steps 4.1–4.2`)** — Compact SoA flat-index mappings (`16 B` `AffineBijection1To1`, `<= 27 KB` 512-bit rank/select `BitmaskSurvivor1To1` at `200k` elements, `PiecewiseRunMap`, `TimeGroupedMapping` RLE) + temporal `CouplingStencil` (`ClockTicksWindow` adjoint backward/forward multi-clock dilation & closed-form kernel moments) + external `TransformCouplingCatalog` sidecar ([IndexMappings.qmd](Lineage/IndexMappings.qmd), [CouplingStencil.qmd](Lineage/CouplingStencil.qmd), [TransformCouplingCatalog.qmd](../transforms_v2/TransformCouplingCatalog.qmd)).
 - [x] **Step 5.1 (`ProvenanceDag` Arena, Root Anchors, & v1 `Lineage*` Deletion)** — Bipartite `(VersionedEntityId) <-> (OpNode)` arena in `EntityRegistry` with 64-bit `merkle_hash` chaining, `EntityId`-keyed `FileOriginRecord` / `GeneratorRecipeRecord` (`RenameData`-safe `SavePathResolver` + Mode 3 `WholesaleReplacement` auto-clear), $O(M)$ `resolveElementToRoots` & `resolveInfluenceWindow`, `IPayloadProvider` root-`EntityId` resolvers, full deletion of v1 `Lineage*`, and `Bugs E1–E3` green ([ProvenanceDag.qmd](Lineage/ProvenanceDag.qmd)).
 - [x] **Step 5.2 (Batched `TypedParamExecutor`, Bulk Ragged `PipelineOutputBuilder`, & Auto-Recording)** — Pre-bound callables in `TypedParamExecutor` (`0` per-element `ElementRegistry` hash lookups) + L1-chunked (`512`-element) `executeBatch` / `executeBatchErased`, single-pass bulk SoA `PipelineOutputBuilder::finalize()` with lazy `BitmaskSurvivor1To1` / `AffineBijection1To1` capture, and automatic bound-only `OpNode` recording across `DataManagerPipelineExecutor` (fusing unbound temporaries), `RunTransformsV2Pipeline*`, `TransformsV2Properties_Widget`, and `TensorDesign::registerDesignedTensor` / `populateDataManager` / `TensorDesigner` (`0` `EntityRegistry` locks on unbound `executePipeline` & `buildTensor`).
+- [x] **Step 5.3 (Command `OpNode` Emission, `CloneData` + `CopyByEntityIds`, & DAG Exporters)** — Added undoable `CloneData` and `CopyByEntityIds` (`23 / 23` commands enrolled in `CommandFuzzCatalog`, `10` statically undoable), multi-output-edge per-target provenance resolution across `Copy*` / `Move*` / `SetTimeFrame` / `DeleteByEntityIds` / `ClearLineDataAtTime` / `UpsampleTimeFrame` / `AddInterval` / `SetEventAtTime` / `FlipEventAtTime` / `undo()`, and verified `exportProvenanceMermaid()` / `exportProvenanceDot()` / `exportProvenanceJson()`.
 
 ---
 
 ## 3. Active Implementation Plan (`Track B Phases 5–6`)
 
-### Phase 5: Bipartite `OpNode` Provenance Arena, Batched `TransformsV2` Wiring, & v1 `Lineage*` Retirement (`🟢 Ready Now — Phase 4 Complete`)
+### Phase 5 (`Steps 5.4a–5.4e` — `🟢 Active Next`): Container-Owned Mutation Receipts, `Commands` Guarded Write Scopes, & Zero-Copy Span Tracking
 
-* **Parallel Fan-Out:** Once `Steps 5.1–5.2` land, **three streams execute in parallel**: `Step 5.3` (command `OpNode`s & exporters), [`ShadowOracle` `Phase S4`](shadow_oracle_v2_roadmap.md#phase-s4-registry-driven-transformsv2-auto-fuzzer--metamorphic-counterfactual-lineage-oracle-wave-2) (`Laws M1/M2`), and [Diagnostics `Phase D2` (`Steps D2.1–D2.4`) + `Step D3.1` (`ShadowDagEvaluator`)](../architecture/uncertainty_and_diagnostics_roadmap.md#phase-d2-wave-2---unlocks-once-entity-steps-5152-land-upstream-opnode-context-retention-audits--2-ms-zero-monte-carlo).
+*(Completed `Steps 5.1–5.3` — `ProvenanceDag` arena, batched `TransformsV2`, `CloneData`/`CopyByEntityIds`, initial command `OpNode` emission, and Mermaid/DOT/JSON exporters — are documented in [ProvenanceDag.qmd](Lineage/ProvenanceDag.qmd) and archived in [entity_lineage_v2_completed.md](entity_lineage_v2_completed.md).)*
+
+* **Bipartite Lineage Ownership (`Input -> Operation -> Output`):**
+  * **Transform Pipelines (`A@v1 -> B@v1`):** `TransformsV2` / `TensorDesign` owns both halves of `Operation` (structural `MappingDescriptor` + `CouplingStencil`, and semantic `StepRecipe`), while `OutContainer` (`B@v1`) is purely `Output` (owning payload & minted `EntityId`s).
+  * **In-Place & Container-Method Edits (`C@v1 -> C@v2`, `moveByEntityIds`, `copyByEntityIds`):** The **Tier-1 `DataObject` method itself executes the structural operation** (sorted splices, SoA compaction, `Disjoint` interval coalescing/splitting, and `inherited_id` propagation), while **Tier-2 `Commands` supplies only the semantic `StepRecipe` and transaction boundary**. Returning discardable receipts directly from `DataObject` mutators eliminates post-hoc $O(N)$ before/after snapshotting and internal domain-rule leakage in `Commands`.
 
 #### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tiers:**
-  * **`Entity` (`Tier 1` — `src/Entity/Lineage/ProvenanceDag.hpp` & `src/Entity/EntityRegistry.hpp`):** Owns the session bipartite `(VersionedEntityId) <-> (OpNode)` arena, `ContainerEntity`-keyed `FileOriginRecord` / `GeneratorRecipeRecord` anchors, `XXH3` 64-bit `merkle_hash` chaining, multi-hop `resolveToRoot` / `resolveInfluenceWindow`, and `toMermaid()` / `toDot()` / `toJson()` graph exporters—**cleanly deleting** the ~1,200-line v1 string-keyed `LineageTypes` / `LineageRegistry` / `LineageResolver` / `EntityResolver` / `LineageRecorder` stack.
-  * **`TransformsV2` & `TensorDesign` (`Tier 2`):** Cache bound typed callables once at `TypedParamExecutor` construction (`0` per-element `ElementRegistry` hash lookups), expose `executeBatch(std::span<In const>, std::span<Out>)`, assemble `RaggedTimeSeries` outputs in bulk SoA vectors, and commit `OpNode`s strictly at bound `DataManager` / `bindDetachedPreview` endpoints (`0` overhead on unbound worker replays).
-  * **`Commands` (`Tier 2`):** Records `FileOriginRecord` / `GeneratorRecipeRecord` by `ContainerEntity` `EntityId` (surviving `RenameData` and clearing automatically on Mode 3 `WholesaleReplacement`) and adds `CloneData` + `CopyByEntityIds`.
-* **Non-Goals / Forbidden Knowledge:** `Tier 0` untouched; `Entity` never stores payload buffers or depends on `DataManager`; `OpInputEdge` uses positional envelope slot index `input_slot_idx` (`0` = primary `input_key`, `1..k` = `additional_input_keys` / `ColumnRecipe` bindings) rather than `ParameterSchema` tags.
+  * **`Entity` (`Tier 1` — `src/Entity/Lineage/IndexMappings.hpp`):** Owns zero-`EntityId` index receipt value types: stack-allocated `SortedSpliceReceipt` (`0` heap allocations when discarded, `.toMappingDescriptor()` on demand), `RemovalReceipt` (`BitmaskSurvivor1To1` allocated only when `removed_count > 0`), `TransferReceipt`, and `CopyReceipt`.
+  * **`DigitalTimeSeries` & `RaggedTimeSeries` (`Tier 1`):** Hide internal SoA splice, compaction, and interval-coalescing rules (including `DigitalIntervalSeries` `inherited_id` expansion vs. tombstoning) behind mutators that directly return discardable receipts (`0 B` added to SoA buffers; `0` heap allocations on discarded single-item splices and no-op batch calls).
+  * **`Commands` (`Tier 2` — `src/Commands/Identity/CommandProvenanceHelpers.hpp`):** Owns `commands::detail::mutateContainerInPlace<T>(DataManager &, ...)` — enforcing `CommandGuard`, rejecting `nullptr` / `isView()` / `isLazy()`, snapshotting `before_vid -> after_vid`, and committing one `OpNode` from the container's returned receipt + `StepRecipe` (**retiring all post-hoc $O(N)$ `before_ids` / `before_intervals` snapshots and hash-map diffing**).
+* **Non-Goals / Forbidden Knowledge:**
+  * **`DataManager.hpp` (`Tier 2`) is completely untouched** (`0` new public methods, `0` new `#include`s, `0` 400-TU rebuild blast radius; prevents Tier-3 widgets from bypassing `ICommand` with ad-hoc `StepRecipe`s).
+  * **`Tier 0` is untouched**; `Tier 1` `DataObjects` remain unaware of `StepRecipe`, `OpNode`, `DataManager`, and `Commands`.
 
 #### 2. Layering & Build-Graph Delta Table (LLVM)
 
-| CMake Target | Tier | Public `.hpp` Surface / Includes Added or Deleted | `target_link_libraries` Delta | Rebuild Blast Radius |
+| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
 | :--- | :---: | :--- | :--- | :--- |
-| `Entity` | `Tier 1` | **ADD:** `Lineage/ProvenanceDag.hpp`; methods on `EntityRegistry.hpp`<br>**DELETE:** `Lineage/LineageTypes.hpp`, `Lineage/LineageRegistry.hpp`, `Lineage/LineageResolver.hpp` | `None` | `Entity` + `DataManager` / `Commands` lineage callers |
-| `DataManager` | `Tier 2` | **DELETE:** `Lineage/EntityResolver.hpp`, `Lineage/LineageRecorder.hpp`; update `EntityDataSource` callers to `EntityRegistry` + `IPayloadProvider` | `None` | `DataManager` + inspector save-path callers |
-| `TransformsV2` | `Tier 2` | **MODIFY:** `detail/ParamExecutor.hpp` (`executeBatch` + cached callable), `core/DataManagerIntegration.hpp` (`OpNode` commit) | `None` | `TransformsV2` + `TensorDesign` |
-| `TensorDesign` | `Tier 2` | **MODIFY:** `TensorDesignBuilder.cpp` (commit `OpNode` with `OpInputKind` + positional `input_slot_idx` edges and `mapping_input_slot = 0`) | `None` | `TensorDesign` `.cpp` only |
-| `Commands` | `Tier 2` | **ADD:** `Identity/CloneData.hpp`, `Identity/CopyByEntityIds.hpp`<br>**MODIFY:** `IO/LoadData.cpp`, `IO/SavePathResolver.cpp`, `Copy*`/`Move*`/`SetTimeFrame.cpp` | `None` | `Commands` `.cpp` files |
+| `Entity` | `Tier 1` | **MODIFY:** `Entity/Lineage/IndexMappings.hpp` (`SortedSpliceReceipt` in `5.4a`; `RemovalReceipt` in `5.4b`; `TransferReceipt` in `5.4c`; `CopyReceipt` in `5.4d`) | `None` | `Entity` index-mapping consumers |
+| `DigitalTimeSeries` | `Tier 1` | **MODIFY:** `Digital_Interval_Series.hpp` (`5.4a–5.4e`), `Digital_Event_Series.hpp` (`5.4b–5.4e`) (`#include "Entity/Lineage/IndexMappings.hpp"`; direct receipt return values + read-only `owning*Span()` getters) | `None` (already links `WhiskerToolbox::Entity` `PUBLIC`) | `DigitalTimeSeries` callers |
+| `RaggedTimeSeries` | `Tier 1` | **MODIFY:** `RaggedTimeSeries.hpp` (`5.4b–5.4d`) (`#include "Entity/Lineage/IndexMappings.hpp"`; single-pass receipt return values on `clear*` / `moveByEntityIds` / `copyByEntityIds`) | `None` (already links `WhiskerToolbox::Entity` `PUBLIC`) | `PointData` / `LineData` / `MaskData` callers |
+| `DataManager` | `Tier 2` | `None` (`0` `.hpp` additions; `5.4e` updates internal `_retireContainerInRegistry` & `_reviseHostedContainerInPlace` in `DataManager.cpp` to pass `owning*Span()` directly) | `None` | `DataManager.cpp` only |
+| `Commands` | `Tier 2` | **MODIFY:** `Identity/CommandProvenanceHelpers.hpp` (`mutateContainerInPlace<T>`; delete post-hoc snapshot/diff helpers across `5.4a–5.4d`) and command `.cpp` files | `None` | `Commands` `.cpp` files only |
+| `PythonBridge` | `Tier 2` | **MODIFY:** `bind_digital_interval.cpp` (`5.4a`), `bind_digital_event.cpp` (`5.4b`) (1-line lambda wrappers where `void`/`bool`/`size_t` member-pointer casts change) | `None` | `PythonBridge` `.cpp` only |
 
 #### 3. Literal C++ Header Sketches Grouped by Exact File Path (Google)
 
 ```cpp
-// NEW: src/Entity/Lineage/ProvenanceDag.hpp
+// MODIFY: src/Entity/Lineage/IndexMappings.hpp
 namespace Neuralyzer::Entity::Lineage {
 
-using OpNodeId = std::uint32_t; ///< 1-based index into EntityRegistry::m_op_nodes (0 = none)
-inline constexpr std::uint16_t kAllElementInputSlots = 0xFFFFU;
+/// Stack-allocated O(1) receipt for any single sorted-container splice (0 heap allocations when discarded).
+/// Models contiguous replacement [splice_pos, splice_pos + removed_in) -> [splice_pos, splice_pos + inserted_out)
+/// across pure insert (0->1), in-place resize (1->1), K:1 coalesce (K->1), 1:2 split (1->2), and delete (1->0).
+struct SortedSpliceReceipt {
+    std::size_t n_before = 0;    ///< Element count prior to the splice
+    std::size_t splice_pos = 0;  ///< First affected flat storage index
+    std::size_t removed_in = 0;  ///< Number of contiguous pre-edit elements replaced
+    std::size_t inserted_out = 0;///< Number of contiguous post-edit elements written at splice_pos
+    bool changed = false;        ///< False on no-op (duplicate event or contained interval)
 
-/// Mutually exclusive endpoint category / ID namespace of an OpInputEdge (100% Tier-1 vocabulary).
-enum class OpInputKind : std::uint8_t {
-    DataContainer = 0,  ///< ContainerEntity slot in EntityRegistry (slot 0..k interpreted by StepRecipe / mapping_input_slot)
-    TimeFrameClock = 1, ///< Source or target TimeFrameEntity coordinate clock slot in EntityRegistry
-    ConditionFactor = 2 ///< EntityGroupManager ConditionFactorId + edit_version (Gotcha 4 staleness & covariance audit)
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return changed; }
+
+    /// Materializes AffineBijection1To1 (1->1) or PiecewiseRunMap (prefix/suffix runs + merge/split outliers).
+    [[nodiscard]] MappingDescriptor toMappingDescriptor() const;
 };
 
-struct OpInputEdge {
-    VersionedEntityId source{};      ///< ContainerEntity, TimeFrameEntity, or encoded ConditionFactor version
-    OpInputKind kind = OpInputKind::DataContainer;
-    std::uint16_t input_slot_idx = 0;///< 0 = primary input / row_source, 1..k = additional_input_keys / column slot
+/// Single-pass batch deletion receipt (0 heap allocations when removed_count == 0).
+struct RemovalReceipt {
+    std::size_t removed_count = 0;
+    BitmaskSurvivor1To1 survivors{}; ///< Populated only when removed_count > 0
+
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return removed_count > 0U; }
 };
 
-struct OpOutputEdge {
-    VersionedEntityId target{};
-    MappingDescriptor mapping{AffineBijection1To1{}};
-    CouplingStencil stencil{PointwiseCoupling{}};
-    std::uint16_t mapping_input_slot = kAllElementInputSlots; ///< Specific input_slot_idx owning row/element mapping (e.g., 0 for TensorDesign row_source)
+/// Same-type two-container partition transfer receipt (src@v1 + dst@v1 -> src@v2 + dst@v2).
+struct TransferReceipt {
+    std::size_t moved_count = 0;
+    BitmaskSurvivor1To1 src_survivors{}; ///< Populated when moved_count > 0
+    PiecewiseRunMap dst_from_src{};      ///< Slot 0: dst_after_idx -> src_before_idx
+    PiecewiseRunMap dst_retained{};      ///< Slot 1: dst_after_idx -> dst_before_idx
 };
 
-struct StepRecipe {
-    std::string operation_name; ///< Registered TransformsV2 / Command / TensorDesign preset identifier
-    std::string params_json;    ///< Canonical serialized parameters for ShadowDagEvaluator replay
-};
-
-struct OpNode {
-    OpNodeId op_id = 0;
-    std::vector<OpInputEdge> inputs;
-    std::vector<OpOutputEdge> outputs;
-    std::vector<StepRecipe> steps;   ///< 1 entry for single ops; >1 for fused elementwise pipeline segments
-    std::uint64_t merkle_hash = 0;   ///< XXH3(parent merkle_hashes, steps, mapping summary)
-};
-
-struct FileOriginRecord {
-    std::string filepath;
-    std::string format;
-    std::string data_type;
-    std::string load_params_json;
-};
-
-struct GeneratorRecipeRecord {
-    std::string generator_name;
-    std::string output_type;
-    std::string params_json;
+/// Same-type two-container subset copy receipt (src@v1 + dst@v1 -> dst@v2).
+struct CopyReceipt {
+    std::size_t copied_count = 0;
+    PiecewiseRunMap dst_from_src{};            ///< Slot 0: copied/coalesced source mapping
+    PiecewiseRunMap dst_retained_or_absorbed{};///< Slot 1: retained runs + absorbed disjoint outliers
 };
 
 } // namespace Neuralyzer::Entity::Lineage
+```
 
-// MODIFY: src/Entity/EntityRegistry.hpp
-class EntityRegistry : public std::enable_shared_from_this<EntityRegistry> {
+```cpp
+// MODIFY: src/DataObjects/DigitalTimeSeries/Digital_Interval_Series.hpp (Steps 5.4a–5.4d)
+#include "Entity/Lineage/IndexMappings.hpp"
+
+class DigitalIntervalSeries : public ObserverData {
 public:
-    // --- Provenance Arena & Root Anchors (keyed by ContainerEntity / TimeFrameEntity EntityId) ---
-    Lineage::OpNodeId commitOpNode(Lineage::OpNode node);
-    [[nodiscard]] std::optional<Lineage::OpNode> findOpNode(Lineage::OpNodeId op_id) const;
-    [[nodiscard]] std::optional<Lineage::OpNode> findProducerOp(VersionedEntityId target) const;
+    /// Step 5.4a: Return zero-alloc SortedSpliceReceipt directly (discardable by unbound/loop callers).
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameInterval new_interval);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameIndex start, TimeFrameIndex end);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt setEventAtTime(TimeFrameIndex time, bool event);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt removeInterval(TimeFrameInterval const & interval);
 
-    void setFileOrigin(EntityId container_id, Lineage::FileOriginRecord origin);
-    [[nodiscard]] std::optional<Lineage::FileOriginRecord> fileOrigin(EntityId container_id) const;
+    /// Step 5.4b: Single-pass compaction returning removed_count + BitmaskSurvivor1To1.
+    Neuralyzer::Entity::Lineage::RemovalReceipt deleteByEntityIdsWithReceipt(
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify = NotifyObservers::Yes);
 
-    void setGeneratorRecipe(EntityId container_id, Lineage::GeneratorRecipeRecord recipe);
-    [[nodiscard]] std::optional<Lineage::GeneratorRecipeRecord> generatorRecipe(EntityId container_id) const;
+    /// Steps 5.4c–5.4d: Container-owned transfer/copy receipts encapsulating Disjoint inherited_id coalescing
+    /// (optional out-vectors supply minted/expanded EntityIds and absorbed intervals for exact undo()).
+    Neuralyzer::Entity::Lineage::TransferReceipt moveByEntityIdsWithReceipt(
+            DigitalIntervalSeries & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify = NotifyObservers::Yes);
 
-    /// Multi-hop O(M) flat-index lineage back to root anchor container(s) & source indices.
-    [[nodiscard]] std::vector<std::pair<VersionedEntityId, std::size_t>> resolveElementToRoots(
-            VersionedEntityId target_container,
-            std::size_t target_flat_index) const;
+    Neuralyzer::Entity::Lineage::CopyReceipt copyByEntityIdsWithReceipt(
+            DigitalIntervalSeries & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify = NotifyObservers::Yes,
+            std::vector<EntityId> * out_undo_delete_dst_ids = nullptr,
+            std::vector<TimeFrameInterval> * out_absorbed_dst_intervals = nullptr) const;
 
-    /// Multi-hop O(M) temporal support dilation in physical ClockTicks across clocks.
-    [[nodiscard]] Lineage::ClockTicksWindow resolveInfluenceWindow(
-            VersionedEntityId target_container,
-            Lineage::ClockTicksWindow query,
-            std::function<std::shared_ptr<TimeFrame const>(EntityId)> const & clock_lookup) const;
-
-    [[nodiscard]] std::string exportProvenanceMermaid() const;
-    [[nodiscard]] std::string exportProvenanceJson() const;
+    /// Step 5.4e: Zero-copy spans over contiguous owning storage (empty span on View/Lazy backends).
+    [[nodiscard]] std::span<TimeFrameInterval const> owningIntervalsSpan() const noexcept;
+    [[nodiscard]] std::span<EntityId const> owningEntityIdsSpan() const noexcept;
 };
 
-// MODIFY: src/TransformsV2/detail/ParamExecutor.hpp
-// Cache bound typed callable at construction (0 per-element string-hash lookups) + L1 span batching.
-template<typename In, typename Out, typename Params>
-class TypedParamExecutor final : public IParamExecutor {
+// MODIFY: src/DataObjects/DigitalTimeSeries/Digital_Event_Series.hpp (Step 5.4e addition)
+class DigitalEventSeries : public ObserverData {
 public:
-    TypedParamExecutor(TypedTransform<In, Out, Params> bound_fn, Params params);
-
-    void executeBatch(
-            std::span<In const> inputs,
-            std::span<Out> outputs,
-            ComputeContext const & ctx) const;
-    // ... existing ElementVariant execute(...) delegates to bound_fn_ ...
+    /// Step 5.4e: Zero-copy spans over contiguous owning storage (empty span on View/Lazy/Relative backends).
+    [[nodiscard]] std::span<TimeFrameIndex const> owningEventsSpan() const noexcept;
+    [[nodiscard]] std::span<EntityId const> owningEntityIdsSpan() const noexcept;
 };
 ```
 
-#### 4. Alternatives Considered & Sub-Steps (`Steps 5.1–5.3`)
+```cpp
+// MODIFY: src/Commands/Identity/CommandProvenanceHelpers.hpp (Step 5.4a)
+// Internal Commands transaction seam — keeps StepRecipe & OpNode out of DataManager.hpp.
+namespace commands::detail {
+
+/// Guarded single-container in-place mutation helper:
+/// 1. Resolves @p data_key in @p dm and rejects missing / wrong-type / isView() / isLazy() containers.
+/// 2. Snapshots before_vid = snapshotContainerVersion(dm, cid).
+/// 3. Executes mutator(T &) -> std::expected<std::optional<MappingDescriptor>, std::string> under CommandGuard.
+/// 4. If after_vid.version > before_vid.version and a MappingDescriptor was returned, commits one OpNode.
+template<typename T, typename MutatorFn>
+CommandResult mutateContainerInPlace(
+        DataManager & dm,
+        std::string const & data_key,
+        Neuralyzer::Entity::Lineage::StepRecipe recipe,
+        MutatorFn && mutator);
+
+} // namespace commands::detail
+```
+
+#### 4. Alternatives Considered & Small Per-Family Sub-Steps (`Steps 5.4a–5.4e`)
 * **Alternatives Considered:**
-  * *Selected:* Bipartite `VersionedEntityId <-> OpNode` arena inside `EntityRegistry` with mutually exclusive endpoint categories (`OpInputKind`: `DataContainer`, `TimeFrameClock`, `ConditionFactor`), positional `input_slot_idx` edges, `OpOutputEdge::mapping_input_slot`, and `EntityId`-keyed `FileOriginRecord` / `GeneratorRecipeRecord`. Survives `RenameData` in $O(1)$, supports unnamed detached widget previews (`key == ""`) and unloaded DAG intermediates (`0 B` payload in `DataManager`), emits mechanically in generic `TransformsV2` / `ShadowDagEvaluator` loops, and lets us delete the entire v1 string-keyed `Lineage*` stack.
-  * *Rejected:* (a) Keeping string-keyed `LineageRegistry` alongside `EntityRegistry` (breaks on `RenameData`, detached previews, and Mode 2 revisions `(C, v) -> (C, v+1)`); (b) baking a closed Tier-2 semantic role enum (`PrimarySignal`, `SecondarySignal`, `RowGateSource`, `AlignmentTriggers`) or redundant dataflow bitflags onto Tier-1 `OpInputEdge` (non-exclusive when trigger containers both define rows and anchor $t = 0$, leaks Tier-2 analysis vocabulary into Tier 1, duplicates `OpOutputEdge::mapping_input_slot` + `EntityRegistry` `DM_DataType`, and forces guesswork in generic `TransformsV2` dispatchers).
-* **Step 5.1 (`✅ Complete` — `ProvenanceDag` Arena, Root Anchors, & v1 `Lineage*` Deletion):** Landed `ProvenanceDag.hpp/.cpp` + `EntityRegistry` `OpNode` arena, 64-bit `merkle_hash` chaining, `FileOriginRecord` / `GeneratorRecipeRecord`, `IPayloadProvider` root-entity resolvers, `LoadData` / `SynthesizeData` / `JsonConfigLoading` / `SavePathResolver` migration, full v1 `Lineage*` deletion, and green `Bugs E1–E3`.
-* **Step 5.2 (`✅ Complete` — Batched `TypedParamExecutor`, Bulk Ragged `PipelineOutputBuilder`, & Auto-Recording):** Landed pre-bound `TypedParamExecutor` / `TypedTimeGroupedParamExecutor` callables + L1-chunked `executeBatch`, bulk SoA `PipelineOutputBuilder::finalize()` with lazy `BitmaskSurvivor1To1` survivor tracking, and automatic bound `OpNode` recording across `DataManagerPipelineExecutor`, `RunTransformsV2Pipeline*`, `TransformsV2Properties_Widget`, and `TensorDesign` (`0` `EntityRegistry` overhead on unbound replays).
-* **Step 5.3 (`🟢 Active Next` — Command `OpNode` Emission & DAG Exporters):** Add `CloneData` + `CopyByEntityIds` (bringing `CommandRegistry` to `23` commands with matching `CommandFuzzCatalog` entries), emit `OpNode`s on `Copy*`, `Move*`, `SetTimeFrame`, interval coalescing, and `undo()`, and verify `exportProvenanceMermaid()` / `exportProvenanceJson()`.
+  * *Selected:* Zero-heap-alloc stack `SortedSpliceReceipt` on single-item splices + single-pass batch receipts (`RemovalReceipt`, `TransferReceipt`, `CopyReceipt`) and read-only `owning*Span()` getters on Tier-1 `DataObjects`, paired with `commands::detail::mutateContainerInPlace<T>` inside `Commands` (`0` changes to `DataManager.hpp`). Unbound loader/ML/plot loops (`!isIdentityBound()`) discard `SortedSpliceReceipt` at `0` heap-allocation cost, `DigitalIntervalSeries` keeps its `inherited_id` coalescing rule completely encapsulated, and both `Commands` and `DataManager.cpp` shed all tracking-only `materialize()`, `EntityId`, and interval copies.
+  * *Rejected:* (a) Keeping post-hoc $O(N)$ `before_ids` / `before_intervals` snapshots, `src_ptr->materialize()`, and hash-map diffs in `Commands` (`Step 5.3` stopgap — allocates $O(N)$ scratch vectors on single-frame clicks, materializes full View/Lazy sources to copy 1 element, and leaks container coalescing invariants into `Commands`); (b) adding `mutateInPlace<T>(key, StepRecipe, fn)` onto `DataManager.hpp` (bloats `DataManager.hpp` across ~400 TUs with `ProvenanceDag.hpp` and invites Tier-3 widgets to bypass `ICommand`); (c) returning heap-allocated `PiecewiseRunMap` on every single-element `addEvent` call (allocates vectors in tight 50k-element unbound loader/writer loops even when discarded); (d) having Tier-1 `DataObjects` commit `OpNode`s directly (spams micro-`OpNode`s in loops with no `StepRecipe`).
+* **Step 5.4a (`🟢 Next` — `SortedSpliceReceipt` & `DigitalIntervalSeries` In-Place Commands):**
+  * Add `SortedSpliceReceipt` + `.toMappingDescriptor()` to `IndexMappings.hpp/.cpp` with forward/backward index unit tests across no-op, insert, resize (`1->1`), $K:1$ coalesce, $1:2$ split, and `1->0` delete.
+  * Return `SortedSpliceReceipt` directly from `DigitalIntervalSeries::addEvent`, `setEventAtTime`, and `removeInterval` (updating `bind_digital_interval.cpp` lambdas).
+  * Add `commands::detail::mutateContainerInPlace<T>` and migrate `AddInterval`, `SetEventAtTime`, and `FlipEventAtTime` — **deleting `commitIntervalMutationOpNode` and `snapshotStoredIntervals`**.
+* **Step 5.4b (`RemovalReceipt` & Element-Deletion Commands):**
+  * Build `RemovalReceipt` (`BitmaskSurvivor1To1`) directly inside the single compaction pass of `RaggedTimeSeries::clearAtTimeWithReceipt` / `clearByEntityIdsWithReceipt`, `DigitalEventSeries::deleteByEntityIdsWithReceipt`, and `DigitalIntervalSeries::deleteByEntityIdsWithReceipt` (with existing `bool`/`size_t` methods delegating in 1 line).
+  * Migrate `ClearLineDataAtTime` and `DeleteByEntityIds` (`execute()`) — **deleting `commitSurvivorDeletionOpNode`'s `before_ids` snapshot + hash-map diff**.
+* **Step 5.4c (`TransferReceipt` & Partition-Transfer `Move*` Commands):**
+  * Add `TransferReceipt` and container-owned transfer receipt builders on `RaggedTimeSeries`, `DigitalEventSeries`, and `DigitalIntervalSeries` (supporting optional cross-clock `TimeFrame` conversion).
+  * Migrate `MoveByEntityIds` (`execute` + `undo`) and `MoveByTimeRange` (`execute` + `undo`) — **deleting `commitPartitionTransferOpNode`'s 4-vector ID snapshots and hash maps**.
+* **Step 5.4d (`CopyReceipt`, Zero-Materialize View/Lazy Reads, & Subset-Copy `Copy*` Commands):**
+  * Add `CopyReceipt` on `RaggedTimeSeries`, `DigitalEventSeries`, and `DigitalIntervalSeries` (reading View/Lazy sources directly via `getStoredEvent(s)` / `getStoredInterval(s)` with **`0` `src_ptr->materialize()` deep copies**, and encapsulating `Disjoint` `inherited_id` expansion + absorbed-interval undo capture inside `DigitalIntervalSeries`).
+  * Migrate `CopyByEntityIds` and `CopyByTimeRange`, retiring the remaining post-hoc `snapshotOrderedDiscreteIds` diffing from `CommandProvenanceHelpers.cpp`.
+* **Step 5.4e (Zero-Copy `owning*Span()` Retirement & Mode-2 Revision Spans in `DataManager.cpp`):**
+  * Expose read-only `owningEventsSpan()` / `owningEntityIdsSpan()` on `DigitalEventSeries` and `owningIntervalsSpan()` / `owningEntityIdsSpan()` on `DigitalIntervalSeries` (matching `RaggedTimeSeries::owningGroupedTimesSpan()` / `owningEntityIdsSpan()`).
+  * Update `DataManager::_retireContainerInRegistry` to pass `owningEntityIdsSpan()` directly to `EntityRegistry::markDeletedBatch` + `markDeleted(cid)` (`0` temporary vector allocations on `deleteData` and Mode 3 overwrites, saving `1.6 MB` at `200k` elements), and update `DataManager::_reviseHostedContainerInPlace` to use zero-copy spans instead of copying `old_times` / `old_ids` / `new_times` vectors.
 
 ---
 
@@ -312,5 +345,6 @@ void collapseAndSmoothRateCheckpoint(
 | **Wave 1**<br>*(Now)* | **6.2a** | `EventRateEstimation` (`Tier 2`) | Tier-2 Qt-free extraction (`- PlotAlignmentWidget`), `ClockTicks` `PerTrialRateCheckpoint`, 1-slot preview *(w/ `D1.2`)* | 🟡 Medium | `< 1 ms` 60 FPS slider updates with `0` new `EntityRegistry` slots per drag; `PSTHWidget`/`HeatmapWidget` parity. |
 | **Wave 2** | **5.1** | `Entity` (`Tier 1`), `DataManager` & `Commands` (`Tier 2`) | Bipartite `OpNode` arena, `EntityId`-keyed `FileOriginRecord` / `GeneratorRecipeRecord`, delete v1 `Lineage*` | 🟡 Medium | Acyclic versioned DAG, `ManualInMemory` guard, `RenameData`-safe `SavePathResolver`, `Bugs E1–E3` green. |
 | **Wave 2** | **5.2** | `TransformsV2`, `TensorDesign` (`Tier 2`) | Cached `TypedParamExecutor::executeBatch`, bulk SoA ragged `finalize()`, & bound-only `OpNode` commit | 🟡 Medium | `0` per-element hash lookups (Callgrind), `0` `EntityRegistry` locks on unbound worker replays, exact survivor bitsets. |
-| **Wave 2** | **5.3** | `Commands` (`Tier 2`), `Entity` (`Tier 1`) | `CloneData`, `CopyByEntityIds`, `Copy*`/`Move*`/`SetTimeFrame` `OpNode`s, & `exportProvenanceMermaid()` | 🟢 Low | 10k-op `ShadowOracle` command+pipeline fuzzer + $N = 200{,}000$ $O(M)$ scaling gate (`Phase S5`). |
+| **Wave 2** | **5.3** | `Commands` (`Tier 2`), `Entity` (`Tier 1`) | `CloneData`, `CopyByEntityIds`, `Copy*`/`Move*`/`SetTimeFrame` `OpNode`s, & `exportProvenanceMermaid()`/`Dot()` | 🟢 Low | `✅ Complete` — 1,000-seed `ShadowOracle` 23-command fuzzer + multi-hop DAG exporters. |
+| **Wave 2**<br>*(Now)* | **5.4a–5.4e** | `Entity`, `DigitalTimeSeries`, `RaggedTimeSeries` (`Tier 1`), `DataManager`, `Commands` (`Tier 2`) | Zero-alloc `SortedSpliceReceipt`, single-pass `Removal`/`Transfer`/`CopyReceipt`, `commands::detail::mutateContainerInPlace`, & zero-copy `owning*Span()` retirement/revisions | 🟢 Low | `0` hot-loop heap allocs on discarded splices; `0` tracking-only `materialize()`/vector copies in `Commands` & `DataManager.cpp`; 23-command fuzzer parity. |
 | **Wave 2/3** | **6.1b / 6.2b** | `TensorDesign`, `EventRateEstimation`, `Diagnostics` (`Tier 2`) | `OpInputKind` / `mapping_input_slot` emission, `merkle_hash` / `ConditionFactor` checkpoint invalidation, & ensemble regimes *(w/ `D2` & `D3.1`)* | 🟢 Low | Upstream slot & `DM_DataType` tracing for Gotchas 1A, 3, 4A, 7 (`< 2 ms`) + variable-cardinality estimand aggregation. |

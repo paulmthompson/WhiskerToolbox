@@ -340,4 +340,37 @@ TEST_CASE("ProvenanceDag - Multi-hop resolveElementToRoots and cross-clock resol
     CHECK(json_doc.find("\"op_nodes\":[") != std::string::npos);
     CHECK(json_doc.find("\"SumReduction\"") != std::string::npos);
     CHECK(json_doc.find("\"kind\":\"DataContainer\"") != std::string::npos);
+    CHECK(json_doc.find("\"mapping_input_slot\":0") != std::string::npos);
+
+    std::string const dot_doc = reg.exportProvenanceDot();
+    CHECK(dot_doc.find("digraph ProvenanceDag") != std::string::npos);
+    CHECK(dot_doc.find("MaskToLine") != std::string::npos);
+    CHECK(dot_doc.find("DataContainer[0]") != std::string::npos);
+
+    // Multi-output-edge per target: e.g. Copy combining slot 0 (copied) and slot 1 (retained)
+    EntityId const src_b = reg.registerContainer("src_b", DM_DataType::Points, clk_500);
+    EntityId const merged_pts = reg.registerContainer("merged_pts", DM_DataType::Points, clk_500);
+    REQUIRE(reg.commitOpNode(OpNode{
+                    .inputs = {
+                            OpInputEdge{
+                                    .source = VersionedEntityId{.id = pole_pts, .version = 1U},
+                                    .kind = OpInputKind::DataContainer,
+                                    .input_slot_idx = 0U},
+                            OpInputEdge{
+                                    .source = VersionedEntityId{.id = src_b, .version = 1U},
+                                    .kind = OpInputKind::DataContainer,
+                                    .input_slot_idx = 1U}},
+                    .outputs = {OpOutputEdge{.target = VersionedEntityId{.id = merged_pts, .version = 1U}, .mapping = PiecewiseRunMap({ContiguousIndexRun{.dst_start = 0U, .src_start = 2U, .count = 2U}}), .mapping_input_slot = 0U}, OpOutputEdge{.target = VersionedEntityId{.id = merged_pts, .version = 1U}, .mapping = PiecewiseRunMap({ContiguousIndexRun{.dst_start = 2U, .src_start = 0U, .count = 1U}}), .mapping_input_slot = 1U}},
+                    .steps = {StepRecipe{.operation_name = "CopyByEntityIds", .params_json = "{}"}}}) != 0U);
+
+    auto const r_slot0 =
+            reg.resolveElementToRoots(VersionedEntityId{.id = merged_pts, .version = 0U}, 1U);
+    REQUIRE(r_slot0.size() == 1U);
+    CHECK(r_slot0[0] ==
+          std::pair{VersionedEntityId{.id = pole_pts, .version = 1U}, std::size_t{3U}});
+
+    auto const r_slot1 =
+            reg.resolveElementToRoots(VersionedEntityId{.id = merged_pts, .version = 0U}, 2U);
+    REQUIRE(r_slot1.size() == 1U);
+    CHECK(r_slot1[0] == std::pair{VersionedEntityId{.id = src_b, .version = 1U}, std::size_t{0U}});
 }

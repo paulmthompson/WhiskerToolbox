@@ -6,6 +6,7 @@
 #include "SetEventAtTime.hpp"
 
 #include "Core/CommandContext.hpp"
+#include "Identity/CommandProvenanceHelpers.hpp"
 
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
@@ -50,7 +51,21 @@ CommandResult SetEventAtTime::execute(CommandContext const & ctx) {
                 "SetEventAtTime requires IntervalLayout::Disjoint on '" + _params.data_key + "'");
     }
 
+    EntityId const cid = ctx.data_manager->resolveDataKey(_params.data_key);
+    VersionedEntityId const before_vid = detail::snapshotContainerVersion(*ctx.data_manager, cid);
+    std::vector<TimeFrameInterval> const before_ivs = detail::snapshotStoredIntervals(*series);
+    std::vector<EntityId> const before_ids =
+            detail::snapshotOrderedDiscreteIds(DataTypeVariant{series});
+
     series->setEventAtTime(TimeFrameIndex(_params.time), _params.event);
+    static_cast<void>(detail::commitIntervalMutationOpNode(
+            *ctx.data_manager,
+            before_vid,
+            before_ivs,
+            before_ids,
+            *series,
+            "SetEventAtTime",
+            toJson()));
     return CommandResult::ok({_params.data_key});
 }
 

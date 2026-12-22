@@ -191,6 +191,55 @@ namespace {
                     {"group_id", FuzzFieldBinding{.role = FuzzFieldRole::EntityGroupId}}},
             .is_destructive = true});
 
+    cat.registerCommand(CommandFuzzSpec{
+            .command_name = "CloneData",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::PureMint,
+                            .contract_if_primary_exists = IdentityContract::DerivedTransformMapping,
+                            .undo_contract = IdentityContract::MonotonicTombstone,
+                            .undo_contract_if_primary_exists =
+                                    IdentityContract::DerivedTransformMapping,
+                            .scope_kind = ContractScopeKind::DerivedOutput,
+                            .primary_key_field = "destination_key",
+                            .upstream_key_fields = {"source_key"}},
+            .field_bindings = {
+                    {"source_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::ExistingDataKey,
+                             .allowed_data_types = kPipelineFullContainerTypes}},
+                    {"destination_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::TargetDataKey,
+                             .target_must_not_exist = true}}}});
+
+    cat.registerCommand(CommandFuzzSpec{
+            .command_name = "CopyByEntityIds",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::CoalesceOrBranch,
+                            .undo_contract = IdentityContract::CoalesceOrBranch,
+                            .scope_kind = ContractScopeKind::CopyPair,
+                            .primary_key_field = "destination_key",
+                            .secondary_key_field = "source_key"},
+            .field_bindings = {
+                    {"source_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::ExistingDataKey,
+                             .allowed_data_types = kAllDiscreteTypes}},
+                    {"destination_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::ExistingDataKey,
+                             .allowed_data_types = kAllDiscreteTypes,
+                             .related_field = "source_key",
+                             .prefer_distinct_from_related = true,
+                             .cross_clock_flag_field = "convert_clock"}},
+                    {"entity_ids",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::EntityIdList,
+                             .related_field = "source_key"}},
+                    {"group_id", FuzzFieldBinding{.role = FuzzFieldRole::EntityGroupId}}}});
+
     // ========================================================================
     // Frame-Range, Interval, Clock Upsample, & Navigation Commands
     // ========================================================================

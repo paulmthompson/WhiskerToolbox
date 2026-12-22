@@ -5,6 +5,7 @@
 
 #include "DeleteByEntityIds.hpp"
 
+#include "CommandProvenanceHelpers.hpp"
 #include "Core/CommandContext.hpp"
 
 #include "DataManager/DataManager.hpp"
@@ -136,7 +137,17 @@ CommandResult DeleteByEntityIds::execute(CommandContext const & ctx) {
                             }
                         }
                         if (!saved.empty()) {
+                            VersionedEntityId const before_vid =
+                                    detail::snapshotContainerVersion(*ctx.data_manager, cid);
+                            std::vector<EntityId> const before_ids =
+                                    detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
                             ptr->clearByEntityIds(requested_ids, NotifyObservers::Yes);
+                            static_cast<void>(detail::commitSurvivorDeletionOpNode(
+                                    *ctx.data_manager,
+                                    before_vid,
+                                    before_ids,
+                                    "DeleteByEntityIds",
+                                    toJson()));
                         }
                     }
                     _saved_elements = std::move(saved);
@@ -156,7 +167,17 @@ CommandResult DeleteByEntityIds::execute(CommandContext const & ctx) {
                             }
                         }
                         if (!saved.empty()) {
+                            VersionedEntityId const before_vid =
+                                    detail::snapshotContainerVersion(*ctx.data_manager, cid);
+                            std::vector<EntityId> const before_ids =
+                                    detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
                             ptr->deleteByEntityIds(requested_ids, NotifyObservers::Yes);
+                            static_cast<void>(detail::commitSurvivorDeletionOpNode(
+                                    *ctx.data_manager,
+                                    before_vid,
+                                    before_ids,
+                                    "DeleteByEntityIds",
+                                    toJson()));
                         }
                     }
                     _saved_elements = std::move(saved);
@@ -176,7 +197,17 @@ CommandResult DeleteByEntityIds::execute(CommandContext const & ctx) {
                             }
                         }
                         if (!saved.empty()) {
+                            VersionedEntityId const before_vid =
+                                    detail::snapshotContainerVersion(*ctx.data_manager, cid);
+                            std::vector<EntityId> const before_ids =
+                                    detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
                             ptr->deleteByEntityIds(requested_ids, NotifyObservers::Yes);
+                            static_cast<void>(detail::commitSurvivorDeletionOpNode(
+                                    *ctx.data_manager,
+                                    before_vid,
+                                    before_ids,
+                                    "DeleteByEntityIds",
+                                    toJson()));
                         }
                     }
                     _saved_elements = std::move(saved);
@@ -220,44 +251,98 @@ CommandResult DeleteByEntityIds::undo(CommandContext const & ctx) {
                 if constexpr (std::is_same_v<DataT, PointData>) {
                     auto const * saved = std::get_if<SavedPoints>(&_saved_elements);
                     if (saved != nullptr && !saved->empty()) {
+                        VersionedEntityId const before_vid =
+                                detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
+                        std::vector<EntityId> const before_ids =
+                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
                         for (auto const & [t, pt]: *saved) {
-                            ptr->addAtTime(t, pt, NotifyObservers::No);
+                            (void) ptr->addAtTime(t, pt, NotifyObservers::No);
                         }
                         ptr->notifyObservers();
+                        static_cast<void>(detail::commitElementRestorationOpNode(
+                                *ctx.data_manager,
+                                before_vid,
+                                before_ids,
+                                "Undo(DeleteByEntityIds)",
+                                toJson()));
                     }
                     return std::nullopt;
                 } else if constexpr (std::is_same_v<DataT, LineData>) {
                     auto const * saved = std::get_if<SavedLines>(&_saved_elements);
                     if (saved != nullptr && !saved->empty()) {
+                        VersionedEntityId const before_vid =
+                                detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
+                        std::vector<EntityId> const before_ids =
+                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
                         for (auto const & [t, line]: *saved) {
-                            ptr->addAtTime(t, line, NotifyObservers::No);
+                            (void) ptr->addAtTime(t, line, NotifyObservers::No);
                         }
                         ptr->notifyObservers();
+                        static_cast<void>(detail::commitElementRestorationOpNode(
+                                *ctx.data_manager,
+                                before_vid,
+                                before_ids,
+                                "Undo(DeleteByEntityIds)",
+                                toJson()));
                     }
                     return std::nullopt;
                 } else if constexpr (std::is_same_v<DataT, MaskData>) {
                     auto const * saved = std::get_if<SavedMasks>(&_saved_elements);
                     if (saved != nullptr && !saved->empty()) {
+                        VersionedEntityId const before_vid =
+                                detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
+                        std::vector<EntityId> const before_ids =
+                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
                         for (auto const & [t, mask]: *saved) {
-                            ptr->addAtTime(t, mask, NotifyObservers::No);
+                            (void) ptr->addAtTime(t, mask, NotifyObservers::No);
                         }
                         ptr->notifyObservers();
+                        static_cast<void>(detail::commitElementRestorationOpNode(
+                                *ctx.data_manager,
+                                before_vid,
+                                before_ids,
+                                "Undo(DeleteByEntityIds)",
+                                toJson()));
                     }
                     return std::nullopt;
                 } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
                     auto const * saved = std::get_if<SavedEvents>(&_saved_elements);
                     if (saved != nullptr && !saved->empty()) {
+                        VersionedEntityId const before_vid =
+                                detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
+                        std::vector<EntityId> const before_ids =
+                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
                         for (TimeFrameIndex const t: *saved) {
                             ptr->addEvent(t);
                         }
+                        static_cast<void>(detail::commitElementRestorationOpNode(
+                                *ctx.data_manager,
+                                before_vid,
+                                before_ids,
+                                "Undo(DeleteByEntityIds)",
+                                toJson()));
                     }
                     return std::nullopt;
                 } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
                     auto const * saved = std::get_if<SavedIntervals>(&_saved_elements);
                     if (saved != nullptr && !saved->empty()) {
+                        VersionedEntityId const before_vid =
+                                detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
+                        std::vector<EntityId> const before_ids =
+                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{ptr});
+                        std::vector<TimeFrameInterval> const before_ivs =
+                                detail::snapshotStoredIntervals(*ptr);
                         for (TimeFrameInterval const & iv: *saved) {
                             ptr->addEvent(iv);
                         }
+                        static_cast<void>(detail::commitIntervalMutationOpNode(
+                                *ctx.data_manager,
+                                before_vid,
+                                before_ivs,
+                                before_ids,
+                                *ptr,
+                                "Undo(DeleteByEntityIds)",
+                                toJson()));
                     }
                     return std::nullopt;
                 } else {

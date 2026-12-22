@@ -1945,13 +1945,22 @@ bool EntityRegistry::wouldCreateProvenanceCycleUnlocked(
         std::span<Neuralyzer::Entity::Lineage::OpOutputEdge const> outputs) const {
     std::unordered_set<VersionedEntityId> output_set;
     output_set.reserve(outputs.size());
-    for (auto const & out_edge: outputs) {
+    for (std::size_t i = 0U; i < outputs.size(); ++i) {
+        auto const & out_edge = outputs[i];
         if (!out_edge.target.isValid()) {
             return true;
         }
-        if (!output_set.insert(out_edge.target).second) {
-            return true;// Duplicate output target on same OpNode
+        for (std::size_t j = 0U; j < i; ++j) {
+            if (outputs[j].target == out_edge.target &&
+                (outputs[j].mapping_input_slot == out_edge.mapping_input_slot ||
+                 outputs[j].mapping_input_slot ==
+                         Neuralyzer::Entity::Lineage::kAllElementInputSlots ||
+                 out_edge.mapping_input_slot ==
+                         Neuralyzer::Entity::Lineage::kAllElementInputSlots)) {
+                return true;// Duplicate or conflicting input-slot mapping on same OpNode target
+            }
         }
+        output_set.insert(out_edge.target);
     }
 
     std::vector<VersionedEntityId> stack;
@@ -2301,65 +2310,64 @@ std::vector<std::pair<VersionedEntityId, std::size_t>> EntityRegistry::resolveEl
         }
 
         OpNode const & op = m_op_nodes[prod_it->second];
-        OpOutputEdge const * matching_out = nullptr;
-        for (OpOutputEdge const & out_edge: op.outputs) {
-            if (out_edge.target == curr_vid) {
-                matching_out = &out_edge;
-                break;
-            }
-        }
-        if (matching_out == nullptr) {
-            if (root_seen.insert({curr_vid, curr_idx}).second) {
-                roots.emplace_back(curr_vid, curr_idx);
-            }
-            continue;
-        }
-
+        bool found_target_edge = false;
         std::vector<std::size_t> src_indices;
-        if (!tryMapDstToSrcIndices(matching_out->mapping, curr_idx, src_indices)) {
-            if (auto const * tg = std::get_if<TimeGroupedMapping>(&matching_out->mapping)) {
-                if (tg->kind == TimeGroupKind::AllToOneByTime &&
-                    !tg->retained_src_frame_rle.empty()) {
-                    std::size_t frame_cursor = 0U;
-                    std::size_t flat_cursor = 0U;
-                    for (RleFrameBoundary const & run: tg->retained_src_frame_rle) {
-                        if (run.frame_run_length == 0U || run.elements_per_frame == 0U) {
-                            continue;
-                        }
-                        auto const run_frames = static_cast<std::size_t>(run.frame_run_length);
-                        auto const per_frame = static_cast<std::size_t>(run.elements_per_frame);
-                        if (curr_idx < frame_cursor + run_frames) {
-                            std::size_t const local_frame = curr_idx - frame_cursor;
-                            std::size_t const begin_idx = flat_cursor + local_frame * per_frame;
-                            src_indices.reserve(per_frame);
-                            for (std::size_t k = 0U; k < per_frame; ++k) {
-                                src_indices.push_back(begin_idx + k);
+        for (OpOutputEdge const & out_edge: op.outputs) {
+            if (out_edge.target != curr_vid) {
+                continue;
+            }
+            found_target_edge = true;
+            src_indices.clear();
+            if (!tryMapDstToSrcIndices(out_edge.mapping, curr_idx, src_indices)) {
+                if (auto const * tg = std::get_if<TimeGroupedMapping>(&out_edge.mapping)) {
+                    if (tg->kind == TimeGroupKind::AllToOneByTime &&
+                        !tg->retained_src_frame_rle.empty()) {
+                        std::size_t frame_cursor = 0U;
+                        std::size_t flat_cursor = 0U;
+                        for (RleFrameBoundary const & run: tg->retained_src_frame_rle) {
+                            if (run.frame_run_length == 0U || run.elements_per_frame == 0U) {
+                                continue;
                             }
-                            break;
+                            auto const run_frames = static_cast<std::size_t>(run.frame_run_length);
+                            auto const per_frame = static_cast<std::size_t>(run.elements_per_frame);
+                            if (curr_idx < frame_cursor + run_frames) {
+                                std::size_t const local_frame = curr_idx - frame_cursor;
+                                std::size_t const begin_idx = flat_cursor + local_frame * per_frame;
+                                src_indices.reserve(per_frame);
+                                for (std::size_t k = 0U; k < per_frame; ++k) {
+                                    src_indices.push_back(begin_idx + k);
+                                }
+                                break;
+                            }
+                            frame_cursor += run_frames;
+                            flat_cursor += run_frames * per_frame;
                         }
-                        frame_cursor += run_frames;
-                        flat_cursor += run_frames * per_frame;
+                    }
+                }
+            }
+            if (src_indices.empty()) {
+                continue;
+            }
+
+            for (OpInputEdge const & in_edge: op.inputs) {
+                if (in_edge.kind != OpInputKind::DataContainer) {
+                    continue;
+                }
+                if (out_edge.mapping_input_slot != kAllElementInputSlots &&
+                    in_edge.input_slot_idx != out_edge.mapping_input_slot) {
+                    continue;
+                }
+                for (std::size_t const src_idx: src_indices) {
+                    std::pair<VersionedEntityId, std::size_t> const next{in_edge.source, src_idx};
+                    if (visited.insert(next).second) {
+                        queue.push_back(next);
                     }
                 }
             }
         }
-        if (src_indices.empty()) {
-            continue;
-        }
-
-        for (OpInputEdge const & in_edge: op.inputs) {
-            if (in_edge.kind != OpInputKind::DataContainer) {
-                continue;
-            }
-            if (matching_out->mapping_input_slot != kAllElementInputSlots &&
-                in_edge.input_slot_idx != matching_out->mapping_input_slot) {
-                continue;
-            }
-            for (std::size_t const src_idx: src_indices) {
-                std::pair<VersionedEntityId, std::size_t> const next{in_edge.source, src_idx};
-                if (visited.insert(next).second) {
-                    queue.push_back(next);
-                }
+        if (!found_target_edge) {
+            if (root_seen.insert({curr_vid, curr_idx}).second) {
+                roots.emplace_back(curr_vid, curr_idx);
             }
         }
     }
@@ -2602,6 +2610,85 @@ std::string EntityRegistry::exportProvenanceMermaid() const {
     return oss.str();
 }
 
+std::string EntityRegistry::exportProvenanceDot() const {
+    using namespace Neuralyzer::Entity::Lineage;
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    std::ostringstream oss;
+    oss << "digraph ProvenanceDag {\n";
+    oss << "  rankdir=LR;\n";
+
+    std::unordered_set<VersionedEntityId> declared_entities;
+    auto declare_entity = [&](VersionedEntityId vid, OpInputKind kind_hint) {
+        if (!declared_entities.insert(vid).second) {
+            return;
+        }
+        if (kind_hint == OpInputKind::ConditionFactor) {
+            oss << "  F_" << vid.id.id << "_v" << vid.version
+                << " [shape=ellipse, label=\"ConditionFactor #" << vid.id.id
+                << " (v" << vid.version << ")\"];\n";
+            return;
+        }
+        std::string label;
+        if (vid.id.id > 0U && vid.id.id < m_slots.size()) {
+            std::uint32_t const meta_idx = m_slots[vid.id.id].owner_or_meta_idx;
+            if (meta_idx > 0U && meta_idx < m_containers.size()) {
+                ContainerMeta const & meta = m_containers[meta_idx];
+                std::string const name = escapeJsonString(m_key_names[meta.current_key_id]);
+                label = name.empty() ? ("detached#" + std::to_string(vid.id.id)) : name;
+                label += " (#" + std::to_string(vid.id.id) + " v" +
+                         std::to_string(vid.version) + ", " +
+                         std::string(containerOriginToString(meta.origin)) + ")";
+            }
+        }
+        if (label.empty()) {
+            label = "entity#" + std::to_string(vid.id.id) + " (v" +
+                    std::to_string(vid.version) + ")";
+        }
+        oss << "  E_" << vid.id.id << "_v" << vid.version
+            << " [shape=box, label=\"" << label << "\"];\n";
+    };
+
+    for (std::size_t idx = 1U; idx < m_op_nodes.size(); ++idx) {
+        OpNode const & op = m_op_nodes[idx];
+        std::string step_summary;
+        for (std::size_t s = 0U; s < op.steps.size(); ++s) {
+            if (s > 0U) {
+                step_summary += " -> ";
+            }
+            step_summary += escapeJsonString(op.steps[s].operation_name);
+        }
+        if (step_summary.empty()) {
+            step_summary = "OpNode";
+        }
+        oss << "  OP_" << op.op_id << " [shape=hexagon, label=\"Op #" << op.op_id << ": "
+            << step_summary << "\"];\n";
+
+        for (OpInputEdge const & in_edge: op.inputs) {
+            declare_entity(in_edge.source, in_edge.kind);
+            std::string const prefix =
+                    (in_edge.kind == OpInputKind::ConditionFactor) ? "F_" : "E_";
+            oss << "  " << prefix << in_edge.source.id.id << "_v" << in_edge.source.version
+                << " -> OP_" << op.op_id << " [label=\"" << opInputKindToString(in_edge.kind)
+                << "[" << in_edge.input_slot_idx << "]\"];\n";
+        }
+        for (OpOutputEdge const & out_edge: op.outputs) {
+            declare_entity(out_edge.target, OpInputKind::DataContainer);
+            oss << "  OP_" << op.op_id << " -> E_" << out_edge.target.id.id << "_v"
+                << out_edge.target.version << " [label=\"" << mappingVariantName(out_edge.mapping)
+                << " / " << stencilVariantName(out_edge.stencil);
+            if (out_edge.mapping_input_slot != kAllElementInputSlots) {
+                oss << " [slot " << out_edge.mapping_input_slot << "]";
+            }
+            oss << "\"];\n";
+        }
+    }
+
+    oss << "}\n";
+    return oss.str();
+}
+
 std::string EntityRegistry::exportProvenanceJson() const {
     using namespace Neuralyzer::Entity::Lineage;
     std::scoped_lock const lock(m_mutex);
@@ -2675,7 +2762,11 @@ std::string EntityRegistry::exportProvenanceJson() const {
             oss << R"({"id":)" << out_edge.target.id.id
                 << R"(,"version":)" << out_edge.target.version
                 << R"(,"mapping":")" << mappingVariantName(out_edge.mapping)
-                << R"(","stencil":")" << stencilVariantName(out_edge.stencil) << R"("})";
+                << R"(","stencil":")" << stencilVariantName(out_edge.stencil) << '"';
+            if (out_edge.mapping_input_slot != kAllElementInputSlots) {
+                oss << R"(,"mapping_input_slot":)" << out_edge.mapping_input_slot;
+            }
+            oss << '}';
         }
         oss << R"(],"steps":[)";
         for (std::size_t i = 0U; i < op.steps.size(); ++i) {

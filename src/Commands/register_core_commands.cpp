@@ -14,6 +14,8 @@
 #include "DataObjects/Lines/ClearLineDataAtTime.hpp"
 #include "IO/LoadData.hpp"
 #include "IO/SaveData.hpp"
+#include "Identity/CloneData.hpp"
+#include "Identity/CopyByEntityIds.hpp"
 #include "Identity/DeleteByEntityIds.hpp"
 #include "Identity/DeleteData.hpp"
 #include "Identity/MoveByEntityIds.hpp"
@@ -236,6 +238,28 @@ void register_core_commands() {
              .supported_data_types = {"PointData", "LineData", "MaskData", "DigitalEventSeries", "DigitalIntervalSeries"},
              .parameter_schema = {}},
             annotateDeleteByEntityIdsSchema);
+
+    registerTypedCommand<CloneData, CloneDataParams>(
+            reg,
+            "CloneData",
+            {.name = "CloneData",
+             .description = "Clone a hosted container into a new derived container with fresh EntityIds and 1:1 provenance",
+             .category = "identity",
+             .supports_undo = true,
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData"},
+             .parameter_schema = {}},
+            annotateCloneDataSchema);
+
+    registerTypedCommand<CopyByEntityIds, CopyByEntityIdsParams>(
+            reg,
+            "CopyByEntityIds",
+            {.name = "CopyByEntityIds",
+             .description = "Copy discrete entities by explicit EntityIds and/or GroupId into a same-type container with undo restoration",
+             .category = "data_mutation",
+             .supports_undo = true,
+             .supported_data_types = {"PointData", "LineData", "MaskData", "DigitalEventSeries", "DigitalIntervalSeries"},
+             .parameter_schema = {}},
+            annotateCopyByEntityIdsSchema);
 }
 
 }// namespace commands
