@@ -17,6 +17,7 @@
 #include "TransformsV2/core/ElementRegistry.hpp"
 #include "TransformsV2/core/TypeChainResolver.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
+#include "oracle_v2/TransformFuzzCatalog.hpp"
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/SchemaParamSynthesizer.hpp"
 #include "stochastic/ScratchArtifactPool.hpp"
@@ -80,24 +81,9 @@ using Neuralyzer::TypeTraits::TypeIndexMapper;
     }
 }
 
-[[nodiscard]] bool isDefaultEligibleFuzzTransform(
-        ElementRegistry const & reg,
-        std::string const & name) {
-    // Skip transforms requiring external pre_reductions value-store bindings or incomplete metadata,
-    // plus heavy SVD/LibTorch/upsampling container transforms so ASan runs stay fast.
-    if (name == "ZScoreNormalizeV2" || name == "SumReductionWithContext" ||
-        name == "SincInterpolation" || name == "NormalizeTimeValueV2" ||
-        name == "NormalizeEventTimeValueV2" || name == "NormalizeClockTicksValueV2" ||
-        name == "NormalizeSampleTimeValueV2") {
-        return false;
-    }
-    if (auto const * cmeta = reg.getContainerMetadata(name)) {
-        return !cmeta->is_multi_input && cmeta->is_deterministic && !cmeta->is_expensive;
-    }
-    if (auto const * emeta = reg.getMetadata(name)) {
-        return !emeta->is_multi_input && emeta->is_deterministic && !emeta->is_expensive;
-    }
-    return false;
+[[nodiscard]] bool isDefaultEligibleFuzzTransform(std::string_view const name) {
+    TransformFuzzRule const rule = defaultTransformFuzzCatalog().resolveRule(name);
+    return !rule.skip_pipeline_fuzz && !rule.skip_metamorphic_replay && !rule.is_expensive;
 }
 
 [[nodiscard]] std::vector<std::string> candidateTransformsForContainer(
@@ -106,7 +92,7 @@ using Neuralyzer::TypeTraits::TypeIndexMapper;
         TransformEligibilityFn const & eligibility_predicate) {
     auto const is_eligible = [&](std::string const & name) {
         return eligibility_predicate ? eligibility_predicate(name)
-                                     : isDefaultEligibleFuzzTransform(reg, name);
+                                     : isDefaultEligibleFuzzTransform(name);
     };
     std::vector<std::string> candidates;
 
