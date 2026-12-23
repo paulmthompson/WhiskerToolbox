@@ -567,3 +567,25 @@ This is a wide-reaching change touching many callers. Should be preceded by a
 | Integer TimeFrame for now | 500 Hz → 30 kHz upsampling produces integer clock positions. Float deferred to Phase 5. |
 | Upsampling factor, not target rate | Simpler parameterization. Avoids needing to infer the input's sampling rate from its TimeFrame. |
 | Scope: AnalogTimeSeries only | RaggedTimeSeries, LineData, etc. are out of scope for this roadmap. |
+
+---
+
+## 8. JSON Clock Loading (Phase 1)
+
+**Status:** Complete (2026-08-06)
+
+### Goal
+
+Support multi-clock JSON sessions (for example Spike2 DAQ `master` plus camera-derived `time`) without requiring clocks to be populated before data objects reference them.
+
+### Behavior
+
+1. Optional top-level `"clocks": ["master", "time"]` registers empty `TimeFrame` placeholders before the `data` loop.
+2. Per-entry `"clock"` bindings are recorded during load and applied in a single pass after all entries are processed.
+3. If `clocks` is present, load fails when any declared name is still empty after that pass (before the implicit `time` video fallback).
+
+### Follow-up (not in Phase 1)
+
+- **Phase 2:** Shared `populateClock` helper for `derived`, `max_value`, and registry-backed time formats.
+- **Phase 3:** Route `data_type: "time"` through `LoaderRegistry` instead of the `DataManager` switch.
+- **Lazy master clocks:** Avoid dense `[0..max_tick]` vectors for very large DAQ sessions.

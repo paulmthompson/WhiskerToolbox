@@ -12,6 +12,23 @@
 #include <utility>
 #include <vector>
 
+/**
+ * @brief Immutable step-interval summary of a `TimeFrame`'s physical `ClockTicks` cadence.
+ *
+ * Computed once during `TimeFrame` construction so continuity checks can determine clock
+ * uniformity, worst-case step size, and nominal cadence in $O(1)$ without rescanning `_times`.
+ *
+ * @note Pure temporal geometry; carries no container storage or upper-tier policy concepts.
+ */
+struct ClockStepSummary {
+    ClockTicks min_step_ticks{0};    ///< Minimum adjacent delta `t[i] - t[i - 1]` (`0` if `< 2` frames)
+    ClockTicks nominal_step_ticks{0};///< Typical cadence (exact step if `is_uniform`, else median positive delta)
+    ClockTicks max_step_ticks{0};    ///< Maximum adjacent delta `t[i] - t[i - 1]` (`0` if `< 2` frames)
+    bool is_uniform{true};           ///< True iff `< 2` frames or every adjacent delta is equal and `> 0`
+
+    [[nodiscard]] bool operator==(ClockStepSummary const &) const noexcept = default;
+};
+
 class TimeFrame {
 public:
     TimeFrame() = default;
@@ -32,6 +49,11 @@ public:
     [[nodiscard]] TimeFrameIndex getIndexAtTime(ClockTicks time, bool preceding = true) const;
 
     [[nodiscard]] int checkFrameInbounds(int frame_id) const;
+
+    /**
+     * @brief Return the immutable physical `ClockTicks` step summary computed at construction.
+     */
+    [[nodiscard]] ClockStepSummary const & stepSummary() const noexcept { return _step_summary; }
 
     /**
      * @brief Monotonically increasing 1-based revision counter for this clock.
@@ -75,6 +97,7 @@ protected:
 private:
     std::vector<ClockTicks> _times;
     int _total_frame_count{0};
+    ClockStepSummary _step_summary{};
     ContainerIdentity _identity{};
 };
 

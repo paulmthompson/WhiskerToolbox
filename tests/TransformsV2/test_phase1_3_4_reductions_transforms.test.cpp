@@ -477,7 +477,11 @@ TEST_CASE("Builder scenario — EventPresence through builder",
     // Row 0: [0, 50) has events at 15, 25 → presence = 1
     // Row 1: [50, 60) has no events     → presence = 0
     // Row 2: [60, 100) has event at 75  → presence = 1
-    auto row_intervals = createIntervalSeries({{0, 50}, {50, 60}, {60, 100}});
+    auto row_intervals = DigitalIntervalSeries::createOverlapping(
+            {TimeFrameInterval{TimeFrameIndex(0), TimeFrameIndex(50)},
+             TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(60)},
+             TimeFrameInterval{TimeFrameIndex(60), TimeFrameIndex(100)}},
+            createIdentityTimeFrameForMax(100));
 
     Neuralyzer::Transforms::V2::TransformPipeline pipeline;
     pipeline.setRangeReductionErased("EventPresence", std::any{});

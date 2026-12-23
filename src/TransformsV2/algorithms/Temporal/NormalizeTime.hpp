@@ -237,8 +237,10 @@ struct ShiftDigitalEventSeriesParams {
  * @brief Shift every event in a DigitalEventSeries by a fixed clock-tick offset.
  *
  * Container signature: DigitalEventSeries -> DigitalEventSeries.
- * The output preserves absolute storage and TimeFrame for absolute-time series,
- * and uses relative storage for relative-time input series.
+ * For relative-time series, offsets are added directly in relative `ClockTicks` storage.
+ * For absolute-time series, each event is shifted in physical `ClockTicks` and mapped back
+ * to `TimeFrameIndex` via the input series' `TimeFrame::getIndexAtTime()` so stored indices
+ * remain valid on non-unit-stride clocks.
  */
 [[nodiscard]] inline std::shared_ptr<DigitalEventSeries> shiftDigitalEventSeries(
         DigitalEventSeries const & input,
@@ -262,15 +264,22 @@ struct ShiftDigitalEventSeriesParams {
                 std::move(shifted_events), std::move(entity_ids));
     }
 
+    auto const time_frame = input.getTimeFrame();
     std::vector<TimeFrameIndex> shifted_indices;
     shifted_indices.reserve(shifted_events.size());
-    for (auto const & shifted_event: shifted_events) {
-        shifted_indices.emplace_back(shifted_event.getValue());
+    if (time_frame && time_frame->getTotalFrameCount() > 0) {
+        for (auto const & shifted_event: shifted_events) {
+            shifted_indices.push_back(time_frame->getIndexAtTime(shifted_event));
+        }
+    } else {
+        for (auto const & shifted_event: shifted_events) {
+            shifted_indices.emplace_back(shifted_event.getValue());
+        }
     }
 
     auto result = std::make_shared<DigitalEventSeries>(std::move(shifted_indices));
-    if (input.getTimeFrame()) {
-        result->setTimeFrame(input.getTimeFrame());
+    if (time_frame) {
+        result->setTimeFrame(time_frame);
     }
     return result;
 }

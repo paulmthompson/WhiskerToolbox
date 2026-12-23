@@ -801,6 +801,61 @@ TEST_CASE("CloneData, CopyByEntityIds, interval coalescing, and undo emit multi-
     // Undo CopyByEntityIds removes copied elements cleanly
     REQUIRE(copy_cmd.undo(ctx).success);
     CHECK(dm->getData<PointData>("staging_pts")->getTotalEntryCount() == 0U);
+
+    // DeleteByEntityIds on cloned_pts emits RemovalReceipt BitmaskSurvivor1To1 OpNode and preserves survivor root lineage
+    DeleteByEntityIds del_cloned_mid(DeleteByEntityIdsParams{
+            .data_key = "cloned_pts",
+            .entity_ids = std::vector<std::uint64_t>{cloned_ids[1].id}});
+    REQUIRE(del_cloned_mid.execute(ctx).success);
+    REQUIRE(cloned_pts->getTotalEntryCount() == 2U);
+    CHECK(dm->resolveEntityToRootIds(cloned_ids[0]) == std::vector<EntityId>{root_pt_ids[0]});
+    CHECK(dm->resolveEntityToRootIds(cloned_ids[2]) == std::vector<EntityId>{root_pt_ids[2]});
+    REQUIRE(del_cloned_mid.undo(ctx).success);
+    REQUIRE(cloned_pts->getTotalEntryCount() == 3U);
+    CHECK(dm->resolveEntityToRootIds(cloned_ids[0]) == std::vector<EntityId>{root_pt_ids[0]});
+    CHECK(dm->resolveEntityToRootIds(cloned_ids[2]) == std::vector<EntityId>{root_pt_ids[2]});
+
+    // Cross-clock DigitalEventSeries MoveByEntityIds into non-empty destination verifies dst_retained + dst_from_src + undo
+    std::vector<EntityId> root_ev_a_ids;
+    std::vector<EntityId> root_ev_b_ids;
+    {
+        CommandGuard const guard;
+        auto ev_a = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{4}});
+        auto ev_b = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{1}});
+        dm->setData("root_ev_a", ev_a, TimeKey("fast_clk"));
+        dm->setData("root_ev_b", ev_b, TimeKey("slow_clk"));
+        for (std::size_t i = 0U; i < ev_a->size(); ++i) {
+            root_ev_a_ids.push_back(ev_a->getStoredEntityId(i));
+        }
+        root_ev_b_ids.push_back(ev_b->getStoredEntityId(0U));
+    }
+    CloneData clone_ev_a({.source_key = "root_ev_a", .destination_key = "work_ev_a"});
+    CloneData clone_ev_b({.source_key = "root_ev_b", .destination_key = "work_ev_b"});
+    REQUIRE(clone_ev_a.execute(ctx).success);
+    REQUIRE(clone_ev_b.execute(ctx).success);
+
+    auto const work_ev_a = dm->getData<DigitalEventSeries>("work_ev_a");
+    auto const work_ev_b = dm->getData<DigitalEventSeries>("work_ev_b");
+    EntityId const moved_ev0 = work_ev_a->getStoredEntityId(0U);
+    EntityId const surv_ev1 = work_ev_a->getStoredEntityId(1U);
+    EntityId const retained_evb = work_ev_b->getStoredEntityId(0U);
+
+    MoveByEntityIds xclk_move_ev(MoveByEntityIdsParams{
+            .source_key = "work_ev_a",
+            .destination_key = "work_ev_b",
+            .entity_ids = std::vector<std::uint64_t>{moved_ev0.id},
+            .convert_clock = true});
+    REQUIRE(xclk_move_ev.execute(ctx).success);
+    CHECK(dm->resolveEntityToRootIds(moved_ev0) == std::vector<EntityId>{root_ev_a_ids[0]});
+    CHECK(dm->resolveEntityToRootIds(surv_ev1) == std::vector<EntityId>{root_ev_a_ids[1]});
+    CHECK(dm->resolveEntityToRootIds(retained_evb) == std::vector<EntityId>{root_ev_b_ids[0]});
+
+    REQUIRE(xclk_move_ev.undo(ctx).success);
+    CHECK(dm->resolveEntityToRootIds(moved_ev0) == std::vector<EntityId>{root_ev_a_ids[0]});
+    CHECK(dm->resolveEntityToRootIds(surv_ev1) == std::vector<EntityId>{root_ev_a_ids[1]});
+    CHECK(dm->resolveEntityToRootIds(retained_evb) == std::vector<EntityId>{root_ev_b_ids[0]});
     requireWorkspaceInvariants(*dm);
 
     // 3. Disjoint DigitalIntervalSeries coalescing & splitting OpNodes + CopyByEntityIds absorbed-interval undo

@@ -83,27 +83,20 @@ CommandResult MoveByTimeRange::execute(CommandContext const & ctx) {
                                 detail::snapshotContainerVersion(*ctx.data_manager, src_cid);
                         VersionedEntityId const dst_before_vid =
                                 detail::snapshotContainerVersion(*ctx.data_manager, dst_cid);
-                        std::vector<EntityId> const src_before_ids =
-                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{src_ptr});
-                        std::vector<EntityId> const dst_before_ids =
-                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
 
-                        src_ptr->moveByEntityIds(*dst_ptr, candidates, NotifyObservers::Yes);
-                        for (EntityId const eid: candidates) {
-                            if (eid.isValid() && dst_ptr->getTimeByEntityId(eid).has_value()) {
-                                _moved_ids.insert(eid);
-                            }
+                        if (auto receipt = src_ptr->moveByEntityIdsWithReceipt(
+                                    *dst_ptr, candidates, NotifyObservers::Yes, &_moved_ids)) {
+                            static_cast<void>(detail::commitTransferReceiptOpNode(
+                                    *ctx.data_manager,
+                                    src_before_vid,
+                                    dst_before_vid,
+                                    ctx.data_manager->getClockId(src_cid),
+                                    ctx.data_manager->getClockId(dst_cid),
+                                    std::move(receipt),
+                                    Neuralyzer::Entity::Lineage::StepRecipe{
+                                            .operation_name = "MoveByTimeRange",
+                                            .params_json = toJson()}));
                         }
-                        static_cast<void>(detail::commitPartitionTransferOpNode(
-                                *ctx.data_manager,
-                                src_before_vid,
-                                src_before_ids,
-                                dst_before_vid,
-                                dst_before_ids,
-                                ctx.data_manager->getClockId(src_cid),
-                                ctx.data_manager->getClockId(dst_cid),
-                                "MoveByTimeRange",
-                                toJson()));
                     }
                     _executed = true;
                     return CommandResult::ok({_params.source_key, _params.destination_key});
@@ -123,28 +116,20 @@ CommandResult MoveByTimeRange::execute(CommandContext const & ctx) {
                                 detail::snapshotContainerVersion(*ctx.data_manager, src_cid);
                         VersionedEntityId const dst_before_vid =
                                 detail::snapshotContainerVersion(*ctx.data_manager, dst_cid);
-                        std::vector<EntityId> const src_before_ids =
-                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{src_ptr});
-                        std::vector<EntityId> const dst_before_ids =
-                                detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
 
-                        src_ptr->moveByEntityIds(*dst_ptr, candidates, NotifyObservers::Yes);
-                        for (std::size_t i = 0U; i < dst_ptr->size(); ++i) {
-                            EntityId const eid = dst_ptr->getStoredEntityId(i);
-                            if (eid.isValid() && candidates.contains(eid)) {
-                                _moved_ids.insert(eid);
-                            }
+                        if (auto receipt = src_ptr->moveByEntityIdsWithReceipt(
+                                    *dst_ptr, candidates, NotifyObservers::Yes, &_moved_ids)) {
+                            static_cast<void>(detail::commitTransferReceiptOpNode(
+                                    *ctx.data_manager,
+                                    src_before_vid,
+                                    dst_before_vid,
+                                    ctx.data_manager->getClockId(src_cid),
+                                    ctx.data_manager->getClockId(dst_cid),
+                                    std::move(receipt),
+                                    Neuralyzer::Entity::Lineage::StepRecipe{
+                                            .operation_name = "MoveByTimeRange",
+                                            .params_json = toJson()}));
                         }
-                        static_cast<void>(detail::commitPartitionTransferOpNode(
-                                *ctx.data_manager,
-                                src_before_vid,
-                                src_before_ids,
-                                dst_before_vid,
-                                dst_before_ids,
-                                ctx.data_manager->getClockId(src_cid),
-                                ctx.data_manager->getClockId(dst_cid),
-                                "MoveByTimeRange",
-                                toJson()));
                     }
                     _executed = true;
                     return CommandResult::ok({_params.source_key, _params.destination_key});
@@ -189,7 +174,7 @@ CommandResult MoveByTimeRange::undo(CommandContext const & ctx) {
 
                 if constexpr (requires(DataT & s, DataT & d,
                                        std::unordered_set<EntityId> const & ids) {
-                                  s.moveByEntityIds(d, ids, NotifyObservers::Yes);
+                                  s.moveByEntityIdsWithReceipt(d, ids, NotifyObservers::Yes);
                               }) {
                     EntityId const live_dst_cid =
                             dst_cid.isValid()
@@ -203,22 +188,20 @@ CommandResult MoveByTimeRange::undo(CommandContext const & ctx) {
                             detail::snapshotContainerVersion(*ctx.data_manager, live_dst_cid);
                     VersionedEntityId const src_before_vid =
                             detail::snapshotContainerVersion(*ctx.data_manager, live_src_cid);
-                    std::vector<EntityId> const dst_before_ids =
-                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
-                    std::vector<EntityId> const src_before_ids =
-                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{src_ptr});
 
-                    dst_ptr->moveByEntityIds(*src_ptr, _moved_ids, NotifyObservers::Yes);
-                    static_cast<void>(detail::commitPartitionTransferOpNode(
-                            *ctx.data_manager,
-                            dst_before_vid,
-                            dst_before_ids,
-                            src_before_vid,
-                            src_before_ids,
-                            ctx.data_manager->getClockId(live_dst_cid),
-                            ctx.data_manager->getClockId(live_src_cid),
-                            "Undo(MoveByTimeRange)",
-                            toJson()));
+                    if (auto receipt = dst_ptr->moveByEntityIdsWithReceipt(
+                                *src_ptr, _moved_ids, NotifyObservers::Yes)) {
+                        static_cast<void>(detail::commitTransferReceiptOpNode(
+                                *ctx.data_manager,
+                                dst_before_vid,
+                                src_before_vid,
+                                ctx.data_manager->getClockId(live_dst_cid),
+                                ctx.data_manager->getClockId(live_src_cid),
+                                std::move(receipt),
+                                Neuralyzer::Entity::Lineage::StepRecipe{
+                                        .operation_name = "Undo(MoveByTimeRange)",
+                                        .params_json = toJson()}));
+                    }
                     _moved_ids.clear();
                     _executed = false;
                     return CommandResult::ok({_params.source_key, _params.destination_key});

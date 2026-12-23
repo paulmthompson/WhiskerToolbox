@@ -1,8 +1,27 @@
+/**
+ * @file ComputeContext.hpp
+ * @brief Execution context passed into V2 element and container transforms
+ *
+ * Supplies optional non-owning execution services—progress reporting, cancellation polling,
+ * structured logging, provenance hooks, and a derived-property cache—without coupling transform
+ * kernels to `DataManager`. Callers running standalone or unit tests may leave any field unset
+ * (`nullptr` / empty callback) and transforms remain cache- and host-oblivious.
+ *
+ * @note Carries only lightweight callbacks and non-owning pointers; never owns data containers,
+ *       clocks, or cache storage.
+ */
 #ifndef NEURALYZER_V2_COMPUTE_CONTEXT_HPP
 #define NEURALYZER_V2_COMPUTE_CONTEXT_HPP
 
+#include "Entity/Lineage/IndexMappings.hpp"
+
 #include <functional>
+#include <optional>
 #include <string>
+
+namespace Neuralyzer {
+class DerivedPropertyCache;
+}// namespace Neuralyzer
 
 namespace Neuralyzer::Transforms::V2 {
 
@@ -13,7 +32,8 @@ namespace Neuralyzer::Transforms::V2 {
  * - Progress reporting
  * - Cancellation checking
  * - Logging
- * - Provenance tracking
+ * - Provenance tracking and exact container-transform mapping emission
+ * - Optional derived-property cache
  */
 struct ComputeContext {
     using ProgressCallback = std::function<void(int progress)>;
@@ -26,6 +46,15 @@ struct ComputeContext {
 
     // Provenance tracking (optional)
     void * provenance_tracker = nullptr;
+
+    /// Optional non-owning output sink populated by container transforms that emit an exact
+    /// element/row-level `MappingDescriptor` (for example, `PiecewiseRunMap` separating observed
+    /// runs from simulated gap-bridge samples). When left unset by a transform, pipeline execution
+    /// falls back to `deriveContainerTransformMapping`.
+    std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor> * output_mapping = nullptr;
+
+    /// Optional non-owning derived-property cache for read-only memoization of container properties.
+    Neuralyzer::DerivedPropertyCache * property_cache = nullptr;
 
     // Helper methods
     void reportProgress(int p) const {
@@ -41,6 +70,6 @@ struct ComputeContext {
     }
 };
 
-} // namespace Neuralyzer::Transforms::V2
+}// namespace Neuralyzer::Transforms::V2
 
 #endif// NEURALYZER_V2_COMPUTE_CONTEXT_HPP

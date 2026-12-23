@@ -285,6 +285,11 @@ TEST_CASE("ClearIntervalRange carves ranges in O(log N + K) with exact undo rest
     ctx.data_manager = dm;
 
     SECTION("Carving across multiple intervals deletes middle and clips both boundaries") {
+        EntityId const cid = dm->resolveDataKey("iv");
+        std::uint32_t const v_root = series->version();
+        auto const * reg = dm->getEntityRegistry();
+        REQUIRE(reg != nullptr);
+
         commands::ClearIntervalRange cmd(commands::ClearIntervalRangeParams{
                 .interval_key = "iv",
                 .start_frame = 20000,
@@ -296,6 +301,16 @@ TEST_CASE("ClearIntervalRange carves ranges in O(log N + K) with exact undo rest
         CHECK(series->getStoredInterval(1) ==
               TimeFrameInterval{TimeFrameIndex(120001), TimeFrameIndex(150000)});
 
+        auto const roots_left = reg->resolveElementToRoots({cid, series->version()}, 0U);
+        REQUIRE(roots_left.size() == 1U);
+        CHECK(roots_left[0].first == VersionedEntityId{cid, v_root});
+        CHECK(roots_left[0].second == 0U);
+
+        auto const roots_right = reg->resolveElementToRoots({cid, series->version()}, 1U);
+        REQUIRE(roots_right.size() == 1U);
+        CHECK(roots_right[0].first == VersionedEntityId{cid, v_root});
+        CHECK(roots_right[0].second == 2U);
+
         REQUIRE(cmd.undo(ctx).success);
         REQUIRE(series->size() == 3U);
         CHECK(series->getStoredInterval(0) ==
@@ -304,6 +319,16 @@ TEST_CASE("ClearIntervalRange carves ranges in O(log N + K) with exact undo rest
               TimeFrameInterval{TimeFrameIndex(60000), TimeFrameIndex(80000)});
         CHECK(series->getStoredInterval(2) ==
               TimeFrameInterval{TimeFrameIndex(90000), TimeFrameIndex(150000)});
+
+        auto const undo_roots_0 = reg->resolveElementToRoots({cid, series->version()}, 0U);
+        REQUIRE(undo_roots_0.size() == 1U);
+        CHECK(undo_roots_0[0].first == VersionedEntityId{cid, v_root});
+        CHECK(undo_roots_0[0].second == 0U);
+
+        auto const undo_roots_2 = reg->resolveElementToRoots({cid, series->version()}, 2U);
+        REQUIRE(undo_roots_2.size() == 1U);
+        CHECK(undo_roots_2[0].first == VersionedEntityId{cid, v_root});
+        CHECK(undo_roots_2[0].second == 2U);
     }
 
     SECTION("Interior carve splits a single interval into two and undo merges back") {

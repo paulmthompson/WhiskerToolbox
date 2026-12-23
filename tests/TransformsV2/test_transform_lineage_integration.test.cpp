@@ -5,19 +5,25 @@
  */
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
+#include "AnalogTimeSeries/utils/AnalogMomentsTag.hpp"
 #include "DataManager.hpp"
+#include "DerivedPropertyCache.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
+#include "TransformsV2/algorithms/AnalogDifference/AnalogDifference.hpp"
 #include "TransformsV2/algorithms/LineMinPointDist/LineMinPointDist.hpp"
 #include "TransformsV2/algorithms/MaskArea/MaskArea.hpp"
 #include "TransformsV2/algorithms/MaskToLine/MaskToLine.hpp"
+#include "TransformsV2/algorithms/PointCoordinate/PointCoordinate.hpp"
+#include "TransformsV2/algorithms/PointCoordinateReduction/PointCoordinateReduction.hpp"
 #include "TransformsV2/algorithms/SumReduction/SumReduction.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
+#include "TransformsV2/core/ElementRegistryRegistration.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -541,4 +547,246 @@ TEST_CASE("TransformsV2 Lineage - composeSequentialMappings composes chained Bit
     auto const bm2_bad = BitmaskSurvivor1To1::fromSurvivorIndices(99U, {});
     MappingDescriptor const fallback = composeSequentialMappings(bm1, bm2_bad);
     CHECK(std::holds_alternative<TimeGroupedMapping>(fallback));
+}
+
+TEST_CASE("TransformsV2 Lineage - Unsorted ragged container to AnalogTimeSeries preserves chronological provenance",
+          "[TransformsV2][Lineage][UnsortedRagged]") {
+    DataManager dm;
+    std::vector<int> times(32);
+    for (int i = 0; i < 32; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto tf = std::make_shared<TimeFrame>(times);
+    dm.setTime(TimeKey("time"), tf);
+
+    // Build PointData with out-of-order timestamp blocks (1 point per frame):
+    // flat order: idx 0 -> t=12, idx 1 -> t=3, idx 2 -> t=25, idx 3 -> t=8, idx 4 -> t=2
+    // chronological AnalogTimeSeries order:
+    //   dst 0 (t=2)  <- src 4
+    //   dst 1 (t=3)  <- src 1
+    //   dst 2 (t=8)  <- src 3
+    //   dst 3 (t=12) <- src 0
+    //   dst 4 (t=25) <- src 2
+    auto pts_single = std::make_shared<PointData>();
+    pts_single->setTimeFrame(tf);
+    pts_single->addAtTime(TimeFrameIndex(12), Point2D<float>{120.0f, 1.0f}, NotifyObservers::No);
+    pts_single->addAtTime(TimeFrameIndex(3), Point2D<float>{30.0f, 2.0f}, NotifyObservers::No);
+    pts_single->addAtTime(TimeFrameIndex(25), Point2D<float>{250.0f, 3.0f}, NotifyObservers::No);
+    pts_single->addAtTime(TimeFrameIndex(8), Point2D<float>{80.0f, 4.0f}, NotifyObservers::No);
+    pts_single->addAtTime(TimeFrameIndex(2), Point2D<float>{20.0f, 5.0f}, NotifyObservers::No);
+    dm.setData<PointData>("pts_single", pts_single, TimeKey("time"));
+
+    auto const eid_t12 = pts_single->getEntityIdsAtTime(TimeFrameIndex(12));
+    auto const eid_t3 = pts_single->getEntityIdsAtTime(TimeFrameIndex(3));
+    auto const eid_t25 = pts_single->getEntityIdsAtTime(TimeFrameIndex(25));
+    auto const eid_t8 = pts_single->getEntityIdsAtTime(TimeFrameIndex(8));
+    auto const eid_t2 = pts_single->getEntityIdsAtTime(TimeFrameIndex(2));
+    REQUIRE(eid_t12.size() == 1U);
+    REQUIRE(eid_t3.size() == 1U);
+    REQUIRE(eid_t25.size() == 1U);
+    REQUIRE(eid_t8.size() == 1U);
+    REQUIRE(eid_t2.size() == 1U);
+
+    SECTION("Container transform PointCoordinateReduction via DataManagerPipelineExecutor") {
+        nlohmann::json const config = {
+                {"steps",
+                 nlohmann::json::array({
+                         {{"step_id", "s1"},
+                          {"transform_name", "PointCoordinateReduction"},
+                          {"input_key", "pts_single"},
+                          {"output_key", "pts_x_reduced"},
+                          {"parameters", nlohmann::json::object()}},
+                 })}};
+
+        DataManagerPipelineExecutor executor(&dm);
+        REQUIRE(executor.loadFromJson(config));
+        V2PipelineResult const res = executor.execute();
+        REQUIRE(res.success);
+
+        auto const out = dm.getData<AnalogTimeSeries>("pts_x_reduced");
+        REQUIRE(out != nullptr);
+        REQUIRE(out->getNumSamples() == 5U);
+        CHECK(out->getTimeStorage()->getTimeFrameIndexAt(0) == TimeFrameIndex(2));
+        CHECK(out->getTimeStorage()->getTimeFrameIndexAt(1) == TimeFrameIndex(3));
+        CHECK(out->getTimeStorage()->getTimeFrameIndexAt(2) == TimeFrameIndex(8));
+        CHECK(out->getTimeStorage()->getTimeFrameIndexAt(3) == TimeFrameIndex(12));
+        CHECK(out->getTimeStorage()->getTimeFrameIndexAt(4) == TimeFrameIndex(25));
+
+        EntityId const out_cid = dm.resolveDataKey("pts_x_reduced");
+        REQUIRE(out_cid.isValid());
+        auto * reg = dm.getEntityRegistry();
+        REQUIRE(reg != nullptr);
+        auto const op_opt = reg->findProducerOp(VersionedEntityId{.id = out_cid, .version = 0U});
+        REQUIRE(op_opt.has_value());
+        if (op_opt.has_value()) {
+            REQUIRE(op_opt->outputs.size() == 1U);
+            CHECK(std::holds_alternative<PiecewiseRunMap>(op_opt->outputs[0].mapping));
+        }
+
+        // Each chronological frame resolves back to the exact point EntityId at that timestamp
+        CHECK(dm.resolveTimeElementToRootIds({out_cid, 0U}, TimeFrameIndex(2), 0U) ==
+              std::vector<EntityId>{eid_t2[0]});
+        CHECK(dm.resolveTimeElementToRootIds({out_cid, 0U}, TimeFrameIndex(3), 0U) ==
+              std::vector<EntityId>{eid_t3[0]});
+        CHECK(dm.resolveTimeElementToRootIds({out_cid, 0U}, TimeFrameIndex(8), 0U) ==
+              std::vector<EntityId>{eid_t8[0]});
+        CHECK(dm.resolveTimeElementToRootIds({out_cid, 0U}, TimeFrameIndex(12), 0U) ==
+              std::vector<EntityId>{eid_t12[0]});
+        CHECK(dm.resolveTimeElementToRootIds({out_cid, 0U}, TimeFrameIndex(25), 0U) ==
+              std::vector<EntityId>{eid_t25[0]});
+    }
+
+    SECTION("Multi-point unsorted PointData -> PointCoordinate -> SumReduction -> AnalogDifference") {
+        // Unsorted multi-point blocks:
+        //   flat [0, 1] -> t=12 (x = 120, 121)
+        //   flat [2]    -> t=3  (x = 30)
+        //   flat [3, 4, 5] -> t=25 (x = 250, 251, 252)
+        //   flat [6]    -> t=8  (x = 80)
+        auto pts_multi = std::make_shared<PointData>();
+        pts_multi->setTimeFrame(tf);
+        pts_multi->addAtTime(TimeFrameIndex(12), Point2D<float>{120.0f, 0.0f}, NotifyObservers::No);
+        pts_multi->addAtTime(TimeFrameIndex(12), Point2D<float>{121.0f, 0.0f}, NotifyObservers::No);
+        pts_multi->addAtTime(TimeFrameIndex(3), Point2D<float>{30.0f, 0.0f}, NotifyObservers::No);
+        pts_multi->addAtTime(TimeFrameIndex(25), Point2D<float>{250.0f, 0.0f}, NotifyObservers::No);
+        pts_multi->addAtTime(TimeFrameIndex(25), Point2D<float>{251.0f, 0.0f}, NotifyObservers::No);
+        pts_multi->addAtTime(TimeFrameIndex(25), Point2D<float>{252.0f, 0.0f}, NotifyObservers::No);
+        pts_multi->addAtTime(TimeFrameIndex(8), Point2D<float>{80.0f, 0.0f}, NotifyObservers::No);
+        dm.setData<PointData>("pts_multi", pts_multi, TimeKey("time"));
+
+        auto const m_t12 = pts_multi->getEntityIdsAtTime(TimeFrameIndex(12));
+        auto const m_t3 = pts_multi->getEntityIdsAtTime(TimeFrameIndex(3));
+        auto const m_t25 = pts_multi->getEntityIdsAtTime(TimeFrameIndex(25));
+        auto const m_t8 = pts_multi->getEntityIdsAtTime(TimeFrameIndex(8));
+        REQUIRE(m_t12.size() == 2U);
+        REQUIRE(m_t3.size() == 1U);
+        REQUIRE(m_t25.size() == 3U);
+        REQUIRE(m_t8.size() == 1U);
+
+        // Execute 3-step pipeline directly with provenance capture
+        AnalogDifferenceParams diff_params;
+        diff_params.edge_policy = DifferenceEdgePolicy::Zero;
+        TransformPipeline pipeline;
+        pipeline.addStep("PointCoordinate", PointCoordinateParams{})
+                .addStep("SumReduction", SumReductionParams{})
+                .addStep("AnalogDifference", diff_params);
+
+        PipelineExecutionProvenance prov;
+        DataTypeVariant const out_var =
+                executePipelineWithProvenance(DataTypeVariant{pts_multi}, pipeline, prov);
+        auto const out_analog = std::get<std::shared_ptr<AnalogTimeSeries>>(out_var);
+        REQUIRE(out_analog != nullptr);
+        REQUIRE(out_analog->getNumSamples() == 4U);
+
+        // Provenance mapping must be a PiecewiseRunMap mapping chronological dst -> exact src flat indices
+        REQUIRE(std::holds_alternative<PiecewiseRunMap>(prov.mapping));
+        std::vector<std::size_t> src_indices;
+        REQUIRE(tryMapDstToSrcIndices(prov.mapping, 0U, src_indices));
+        CHECK(src_indices == std::vector<std::size_t>{2U});// t=3
+        REQUIRE(tryMapDstToSrcIndices(prov.mapping, 1U, src_indices));
+        CHECK(src_indices == std::vector<std::size_t>{6U});// t=8
+        REQUIRE(tryMapDstToSrcIndices(prov.mapping, 2U, src_indices));
+        CHECK(src_indices == std::vector<std::size_t>{0U, 1U});// t=12
+        REQUIRE(tryMapDstToSrcIndices(prov.mapping, 3U, src_indices));
+        CHECK(src_indices == std::vector<std::size_t>{3U, 4U, 5U});// t=25
+
+        // Also verify fused temporary step composition through DataManagerPipelineExecutor
+        nlohmann::json const config = {
+                {"steps",
+                 nlohmann::json::array({
+                         {{"step_id", "coord_tmp"},
+                          {"transform_name", "PointCoordinate"},
+                          {"input_key", "pts_multi"},
+                          {"parameters", nlohmann::json::object()}},
+                         {{"step_id", "sum_out"},
+                          {"transform_name", "SumReduction"},
+                          {"input_key", "coord_tmp"},
+                          {"output_key", "pts_multi_sum"},
+                          {"parameters", nlohmann::json::object()}},
+                 })}};
+
+        DataManagerPipelineExecutor executor(&dm);
+        REQUIRE(executor.loadFromJson(config));
+        V2PipelineResult const res = executor.execute();
+        REQUIRE(res.success);
+
+        EntityId const sum_cid = dm.resolveDataKey("pts_multi_sum");
+        REQUIRE(sum_cid.isValid());
+        CHECK_THAT(
+                dm.resolveTimeElementToRootIds({sum_cid, 0U}, TimeFrameIndex(3), 0U),
+                UnorderedEquals(std::vector<EntityId>{m_t3[0]}));
+        CHECK_THAT(
+                dm.resolveTimeElementToRootIds({sum_cid, 0U}, TimeFrameIndex(8), 0U),
+                UnorderedEquals(std::vector<EntityId>{m_t8[0]}));
+        CHECK_THAT(
+                dm.resolveTimeElementToRootIds({sum_cid, 0U}, TimeFrameIndex(12), 0U),
+                UnorderedEquals(std::vector<EntityId>{m_t12[0], m_t12[1]}));
+        CHECK_THAT(
+                dm.resolveTimeElementToRootIds({sum_cid, 0U}, TimeFrameIndex(25), 0U),
+                UnorderedEquals(std::vector<EntityId>{m_t25[0], m_t25[1], m_t25[2]}));
+    }
+}
+
+TEST_CASE("DataManagerPipelineExecutor injects DerivedPropertyCache into ComputeContext",
+          "[TransformsV2][DataManagerIntegration][DerivedPropertyCache]") {
+    using namespace Neuralyzer;
+
+    static constexpr char const * kProbeTransformName = "TestPropertyCacheProbeAnalogTransform";
+    static DerivedPropertyCache const * observed_cache = nullptr;
+
+    auto & registry = ElementRegistry::instance();
+    if (!registry.hasTransform(kProbeTransformName)) {
+        ContainerTransformMetadata meta;
+        meta.name = kProbeTransformName;
+        meta.input_container_type = typeid(AnalogTimeSeries);
+        meta.output_container_type = typeid(AnalogTimeSeries);
+        meta.params_type = typeid(NoParams);
+        registry.registerContainerTransform<AnalogTimeSeries, AnalogTimeSeries, NoParams>(
+                kProbeTransformName,
+                [](AnalogTimeSeries const & input,
+                   NoParams const & /*params*/,
+                   ComputeContext const & ctx) -> std::shared_ptr<AnalogTimeSeries> {
+                    observed_cache = ctx.property_cache;
+                    auto const moments = queryProperty<AnalogMomentsTag>(ctx.property_cache, input);
+                    std::vector<float> centered;
+                    centered.reserve(input.getNumSamples());
+                    for (float const v: input.getAnalogTimeSeries()) {
+                        centered.push_back(v - static_cast<float>(moments->mean));
+                    }
+                    return std::make_shared<AnalogTimeSeries>(std::move(centered), input.getNumSamples());
+                },
+                meta);
+    }
+
+    observed_cache = nullptr;
+
+    DataManager dm;
+    auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 1, 2, 3});
+    REQUIRE(dm.setTime(TimeKey("cam"), tf));
+
+    auto sig = std::make_shared<AnalogTimeSeries>(std::vector<float>{10.f, 20.f, 30.f, 40.f}, 4U);
+    dm.setData<AnalogTimeSeries>("probe_in", sig, TimeKey("cam"));
+    REQUIRE(dm.propertyCache().entryCount() == 0U);
+
+    nlohmann::json const config = {
+            {"steps",
+             nlohmann::json::array({{{"step_id", "probe_step"},
+                                     {"transform_name", kProbeTransformName},
+                                     {"input_key", "probe_in"},
+                                     {"output_key", "probe_out"},
+                                     {"parameters", nlohmann::json::object()}}})}};
+
+    DataManagerPipelineExecutor executor(&dm);
+    REQUIRE(executor.loadFromJson(config));
+    V2PipelineResult const res = executor.execute();
+    REQUIRE(res.success);
+
+    // Executor injected dm.propertyCache() into ComputeContext and populated the cache entry
+    CHECK(observed_cache == &dm.propertyCache());
+    CHECK(dm.propertyCache().entryCount() == 1U);
+
+    auto out_sig = dm.getData<AnalogTimeSeries>("probe_out");
+    REQUIRE(out_sig != nullptr);
+    REQUIRE(out_sig->getNumSamples() == 4U);
+    CHECK(out_sig->getAnalogTimeSeries()[0] == -15.f);
+    CHECK(out_sig->getAnalogTimeSeries()[3] == 15.f);
 }

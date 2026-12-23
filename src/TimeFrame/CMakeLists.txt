@@ -8,6 +8,8 @@ add_library(TimeFrame STATIC
     StrongTimeTypes.hpp
     TimeIndexStorage.hpp
     TimeIndexStorage.cpp
+    TemporalGapSegmentation.hpp
+    TemporalGapSegmentation.cpp
     interval_data.hpp
     ClockTicks.hpp
 )

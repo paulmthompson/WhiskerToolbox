@@ -757,3 +757,77 @@ TEST_CASE("IPayloadProvider - 200k-element O(log N) flat-index lookup latency ga
     CHECK(matched_total > 0U);
     CHECK(ns_per_lookup < 10000.0);
 }
+
+TEST_CASE("DataManager - zero-copy owning spans preserve in-place revision carry-forward and container retirement",
+          "[entity][lineage][oracle_v2]") {
+    commands::CommandGuard const command_guard;
+    DataManager dm;
+    EntityRegistry const * reg = dm.getEntityRegistry();
+    REQUIRE(reg != nullptr);
+
+    auto events_v1 = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex{10}, TimeFrameIndex{20}, TimeFrameIndex{30}});
+    auto const ev_write = dm.writeData(
+            "events_rev",
+            events_v1,
+            TimeKey("time"),
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::NewContainer,
+                    .origin = ContainerOrigin::Derived});
+    REQUIRE(ev_write.ok());
+    EntityId const ev0 = events_v1->getStoredEntityId(0U);
+    EntityId const ev1 = events_v1->getStoredEntityId(1U);
+    EntityId const ev2 = events_v1->getStoredEntityId(2U);
+
+    // Revise in place: drop t=20 (ev1), keep t=10 (ev0) and t=30 (ev2), mint fresh t=45
+    auto events_v2 = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex{10}, TimeFrameIndex{30}, TimeFrameIndex{45}});
+    auto const ev_rev = dm.reviseDataInPlace(ev_write.container_id, events_v2);
+    REQUIRE(ev_rev.ok());
+    CHECK(events_v2->getStoredEntityId(0U) == ev0);
+    CHECK(events_v2->getStoredEntityId(1U) == ev2);
+    EntityId const ev3_minted = events_v2->getStoredEntityId(2U);
+    CHECK(ev3_minted.isValid());
+    CHECK(ev3_minted != ev1);
+    CHECK_FALSE(reg->isAlive(ev1));
+
+    // DigitalIntervalSeries start-anchored end-bound adjustment carries EntityId forward
+    auto iv_v1 = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex{5}, TimeFrameIndex{10}},
+            TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{25}}});
+    auto const iv_write = dm.writeData(
+            "intervals_rev",
+            iv_v1,
+            TimeKey("time"),
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::NewContainer,
+                    .origin = ContainerOrigin::Derived});
+    REQUIRE(iv_write.ok());
+    EntityId const iv0 = iv_v1->getStoredEntityId(0U);
+    EntityId const iv1 = iv_v1->getStoredEntityId(1U);
+
+    auto iv_v2 = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex{5}, TimeFrameIndex{14}},
+            TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{35}}});
+    auto const iv_rev = dm.reviseDataInPlace(iv_write.container_id, iv_v2);
+    REQUIRE(iv_rev.ok());
+    CHECK(iv_v2->getStoredEntityId(0U) == iv0);
+    EntityId const iv2_minted = iv_v2->getStoredEntityId(1U);
+    CHECK(iv2_minted.isValid());
+    CHECK(iv2_minted != iv1);
+    CHECK_FALSE(reg->isAlive(iv1));
+
+    REQUIRE(Neuralyzer::Entity::validateEntityInvariants(dm).ok());
+
+    // Retiring both containers tombstones all owned element IDs + ContainerEntity slots
+    REQUIRE(dm.deleteData("events_rev"));
+    REQUIRE(dm.deleteData("intervals_rev"));
+    CHECK_FALSE(reg->isAlive(ev_write.container_id));
+    CHECK_FALSE(reg->isAlive(ev0));
+    CHECK_FALSE(reg->isAlive(ev2));
+    CHECK_FALSE(reg->isAlive(ev3_minted));
+    CHECK_FALSE(reg->isAlive(iv_write.container_id));
+    CHECK_FALSE(reg->isAlive(iv0));
+    CHECK_FALSE(reg->isAlive(iv2_minted));
+    REQUIRE(Neuralyzer::Entity::validateEntityInvariants(dm).ok());
+}

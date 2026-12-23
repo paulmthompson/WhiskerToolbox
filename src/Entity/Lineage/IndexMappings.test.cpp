@@ -21,12 +21,15 @@ using Neuralyzer::Entity::Lineage::AffineBijection1To1;
 using Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1;
 using Neuralyzer::Entity::Lineage::BitmaskSurvivorBuilder;
 using Neuralyzer::Entity::Lineage::ContiguousIndexRun;
+using Neuralyzer::Entity::Lineage::CopyReceipt;
 using Neuralyzer::Entity::Lineage::MappingDescriptor;
 using Neuralyzer::Entity::Lineage::PiecewiseRunMap;
+using Neuralyzer::Entity::Lineage::RemovalReceipt;
 using Neuralyzer::Entity::Lineage::RleFrameBoundary;
 using Neuralyzer::Entity::Lineage::SparseIndexOutlier;
 using Neuralyzer::Entity::Lineage::TimeGroupedMapping;
 using Neuralyzer::Entity::Lineage::TimeGroupKind;
+using Neuralyzer::Entity::Lineage::TransferReceipt;
 using Neuralyzer::Entity::Lineage::tryMapDstToSrcIndices;
 using Neuralyzer::Entity::Lineage::tryMapSrcToDstIndices;
 
@@ -332,4 +335,265 @@ TEST_CASE("IndexMappings - TimeGroupedMapping RLE encoding and MappingDescriptor
     CHECK(scratch.empty());
     CHECK_FALSE(tryMapSrcToDstIndices(grouped_desc, 0U, scratch));
     CHECK(scratch.empty());
+}
+
+TEST_CASE("IndexMappings - SortedSpliceReceipt and composeFlatIndexMappings cover insert, resize, coalesce, split, and delete",
+          "[entity][lineage][index_mappings]") {
+    using Neuralyzer::Entity::Lineage::composeFlatIndexMappings;
+    using Neuralyzer::Entity::Lineage::SortedSpliceReceipt;
+
+    static_assert(sizeof(SortedSpliceReceipt) <= 40U);
+
+    std::vector<std::size_t> scratch;
+
+    // 1. No-op and 1->1 in-place resize both collapse to zero-alloc AffineBijection1To1
+    SortedSpliceReceipt const noop{.n_before = 8U, .changed = false};
+    CHECK_FALSE(static_cast<bool>(noop));
+    MappingDescriptor const noop_map = noop.toMappingDescriptor();
+    REQUIRE(std::holds_alternative<AffineBijection1To1>(noop_map));
+    CHECK(std::get<AffineBijection1To1>(noop_map) ==
+          AffineBijection1To1{.element_count = 8U, .src_offset = 0});
+
+    SortedSpliceReceipt const resize_one{
+            .n_before = 8U,
+            .splice_pos = 3U,
+            .removed_in = 1U,
+            .inserted_out = 1U,
+            .changed = true};
+    CHECK(static_cast<bool>(resize_one));
+    MappingDescriptor const resize_map = resize_one.toMappingDescriptor();
+    REQUIRE(std::holds_alternative<AffineBijection1To1>(resize_map));
+    CHECK(std::get<AffineBijection1To1>(resize_map) ==
+          AffineBijection1To1{.element_count = 8U, .src_offset = 0});
+
+    // 2. Pure insert at middle (0 -> 1)
+    MappingDescriptor const insert_mid = SortedSpliceReceipt{
+            .n_before = 4U,
+            .splice_pos = 1U,
+            .removed_in = 0U,
+            .inserted_out = 1U,
+            .changed = true}
+                                                 .toMappingDescriptor();
+    REQUIRE(tryMapDstToSrcIndices(insert_mid, 0U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    REQUIRE(tryMapDstToSrcIndices(insert_mid, 1U, scratch));
+    CHECK(scratch.empty());
+    REQUIRE(tryMapDstToSrcIndices(insert_mid, 2U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{1U});
+    REQUIRE(tryMapDstToSrcIndices(insert_mid, 4U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{3U});
+
+    // 3. K:1 coalesce (3 -> 1 at pos 2 out of 6 -> 4 elements)
+    MappingDescriptor const coalesce_3_to_1 = SortedSpliceReceipt{
+            .n_before = 6U,
+            .splice_pos = 2U,
+            .removed_in = 3U,
+            .inserted_out = 1U,
+            .changed = true}
+                                                      .toMappingDescriptor();
+    REQUIRE(tryMapDstToSrcIndices(coalesce_3_to_1, 1U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{1U});
+    REQUIRE(tryMapDstToSrcIndices(coalesce_3_to_1, 2U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{2U, 3U, 4U});
+    REQUIRE(tryMapDstToSrcIndices(coalesce_3_to_1, 3U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{5U});
+    REQUIRE(tryMapSrcToDstIndices(coalesce_3_to_1, 3U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{2U});
+
+    // 4. 1:2 interior split (1 -> 2 at pos 2 out of 4 -> 5 elements)
+    MappingDescriptor const split_1_to_2 = SortedSpliceReceipt{
+            .n_before = 4U,
+            .splice_pos = 2U,
+            .removed_in = 1U,
+            .inserted_out = 2U,
+            .changed = true}
+                                                   .toMappingDescriptor();
+    REQUIRE(tryMapDstToSrcIndices(split_1_to_2, 2U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{2U});
+    REQUIRE(tryMapDstToSrcIndices(split_1_to_2, 3U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{2U});
+    REQUIRE(tryMapDstToSrcIndices(split_1_to_2, 4U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{3U});
+    REQUIRE(tryMapSrcToDstIndices(split_1_to_2, 2U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{2U, 3U});
+
+    // 5. Multi-step composition: BitmaskSurvivor1To1 (drop src 1 from 5 -> 4)
+    //    -> insert at pos 1 (4 -> 5) -> merge pos 2 & 3 (5 -> 4) -> split pos 2 (4 -> 5)
+    BitmaskSurvivorBuilder sb(5U);
+    sb.push(true); // src 0 -> v1[0]
+    sb.push(false);// src 1 dropped
+    sb.push(true); // src 2 -> v1[1]
+    sb.push(true); // src 3 -> v1[2]
+    sb.push(true); // src 4 -> v1[3]
+    MappingDescriptor composed = std::move(sb).finish();
+    composed = composeFlatIndexMappings(composed, insert_mid);
+    MappingDescriptor const merge_2_to_1 = SortedSpliceReceipt{
+            .n_before = 5U,
+            .splice_pos = 2U,
+            .removed_in = 2U,
+            .inserted_out = 1U,
+            .changed = true}
+                                                   .toMappingDescriptor();
+    composed = composeFlatIndexMappings(composed, merge_2_to_1);
+    composed = composeFlatIndexMappings(composed, split_1_to_2);
+
+    // Expected final 5 elements:
+    // dst 0 <- src {0}, dst 1 <- {} (inserted), dst 2 <- src {2, 3}, dst 3 <- src {2, 3}, dst 4 <- src {4}
+    REQUIRE(tryMapDstToSrcIndices(composed, 0U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    REQUIRE(tryMapDstToSrcIndices(composed, 1U, scratch));
+    CHECK(scratch.empty());
+    REQUIRE(tryMapDstToSrcIndices(composed, 2U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{2U, 3U});
+    REQUIRE(tryMapDstToSrcIndices(composed, 3U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{2U, 3U});
+    REQUIRE(tryMapDstToSrcIndices(composed, 4U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{4U});
+
+    REQUIRE(tryMapSrcToDstIndices(composed, 1U, scratch));
+    CHECK(scratch.empty());
+    REQUIRE(tryMapSrcToDstIndices(composed, 2U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{2U, 3U});
+    REQUIRE(tryMapSrcToDstIndices(composed, 4U, scratch));
+    CHECK(scratch == std::vector<std::size_t>{4U});
+}
+
+TEST_CASE("IndexMappings - RemovalReceipt, fromErasedIndices, and fromErasedContiguousRange",
+          "[Entity][Lineage][IndexMappings]") {
+    RemovalReceipt const noop{};
+    CHECK_FALSE(static_cast<bool>(noop));
+    CHECK(noop.survivors.allocatedBytes() == 0U);
+
+    // Sparse erased indices across 64-bit word and 512-bit block boundaries
+    constexpr std::size_t kSourceCount = 600U;
+    std::vector<std::size_t> const erased{0U, 63U, 64U, 127U, 511U, 512U, 599U};
+    RemovalReceipt sparse_receipt{
+            .removed_count = erased.size(),
+            .survivors = BitmaskSurvivor1To1::fromErasedIndices(kSourceCount, erased)};
+    REQUIRE(static_cast<bool>(sparse_receipt));
+    CHECK(sparse_receipt.survivors.sourceCount() == kSourceCount);
+    CHECK(sparse_receipt.survivors.survivorCount() == kSourceCount - erased.size());
+
+    std::vector<std::uint8_t> expected_flags(kSourceCount, 1U);
+    for (std::size_t const idx: erased) {
+        expected_flags[idx] = 0U;
+    }
+    CHECK(sparse_receipt.survivors == BitmaskSurvivor1To1::fromByteFlags(expected_flags));
+
+    MappingDescriptor const moved_desc = std::move(sparse_receipt).toMappingDescriptor();
+    REQUIRE(std::holds_alternative<BitmaskSurvivor1To1>(moved_desc));
+    CHECK(std::get<BitmaskSurvivor1To1>(moved_desc).survivorCount() ==
+          kSourceCount - erased.size());
+
+    // Contiguous erased range crossing multiple 64-bit words and a 512-bit checkpoint
+    for (auto const [start, count]: std::vector<std::pair<std::size_t, std::size_t>>{
+                 {0U, 1U},
+                 {0U, 64U},
+                 {13U, 37U}, // intra-word
+                 {50U, 30U}, // crosses 1 word boundary
+                 {64U, 128U},// exact whole words
+                 {500U, 40U},// crosses 512-bit checkpoint
+                 {0U, kSourceCount}}) {
+        std::vector<std::uint8_t> range_flags(kSourceCount, 1U);
+        for (std::size_t i = start; i < std::min(kSourceCount, start + count); ++i) {
+            range_flags[i] = 0U;
+        }
+        BitmaskSurvivor1To1 const actual =
+                BitmaskSurvivor1To1::fromErasedContiguousRange(kSourceCount, start, count);
+        BitmaskSurvivor1To1 const expected = BitmaskSurvivor1To1::fromByteFlags(range_flags);
+        CHECK(actual == expected);
+    }
+}
+
+TEST_CASE("IndexMappings - PiecewiseRunMap::fromIndexPairs and TransferReceipt::fromSortedInsertCuts",
+          "[Entity][Lineage][IndexMappings]") {
+    TransferReceipt const noop =
+            TransferReceipt::fromSortedInsertCuts(5U, {}, 3U, {}, {});
+    CHECK_FALSE(static_cast<bool>(noop));
+    CHECK(noop.src_survivors.allocatedBytes() == 0U);
+    CHECK(noop.dst_from_src.runCount() == 0U);
+    CHECK(noop.dst_retained.runCount() == 0U);
+
+    // Source before: 5 elements [s0, s1, s2, s3, s4]; erase {1, 3, 4}
+    // Destination before: 4 elements [d0, d1, d2, d3]
+    // Insert s4 at cut 1, s1 at cut 1 (same cut!), s3 at cut 3:
+    // Post-transfer destination (7 elements):
+    //   dst 0 <- d0
+    //   dst 1 <- s4 (cut 1 + 0)
+    //   dst 2 <- s1 (cut 1 + 1)
+    //   dst 3 <- d1 (1 + 2)
+    //   dst 4 <- d2 (2 + 2)
+    //   dst 5 <- s3 (cut 3 + 2)
+    //   dst 6 <- d3 (3 + 3)
+    std::vector<std::size_t> const erased_src{1U, 3U, 4U};
+    std::vector<std::size_t> const dst_cuts{1U, 1U, 3U};
+    std::vector<std::size_t> const src_by_cut{4U, 1U, 3U};
+    TransferReceipt const tr = TransferReceipt::fromSortedInsertCuts(
+            5U, erased_src, 4U, dst_cuts, src_by_cut);
+    REQUIRE(static_cast<bool>(tr));
+    CHECK(tr.moved_count == 3U);
+    CHECK(tr.src_survivors.sourceCount() == 5U);
+    CHECK(tr.src_survivors.survivorCount() == 2U);
+    CHECK(tr.src_survivors.mapDstToSrc(0U) == 0U);
+    CHECK(tr.src_survivors.mapDstToSrc(1U) == 2U);
+
+    std::vector<std::size_t> scratch;
+    auto check_dst_from_src = [&](std::size_t dst_idx, std::vector<std::size_t> const & expected) {
+        tr.dst_from_src.mapDstToSrc(dst_idx, scratch);
+        CHECK(scratch == expected);
+    };
+    auto check_dst_retained = [&](std::size_t dst_idx, std::vector<std::size_t> const & expected) {
+        tr.dst_retained.mapDstToSrc(dst_idx, scratch);
+        CHECK(scratch == expected);
+    };
+
+    check_dst_retained(0U, {0U});
+    check_dst_from_src(0U, {});
+    check_dst_from_src(1U, {4U});
+    check_dst_retained(1U, {});
+    check_dst_from_src(2U, {1U});
+    check_dst_retained(2U, {});
+    check_dst_retained(3U, {1U});
+    check_dst_retained(4U, {2U});
+    check_dst_from_src(5U, {3U});
+    check_dst_retained(6U, {3U});
+}
+
+TEST_CASE("IndexMappings - CopyReceipt::fromSortedInsertCuts and toSelfCopyRunMap",
+          "[Entity][Lineage][IndexMappings]") {
+    CopyReceipt const noop = CopyReceipt::fromSortedInsertCuts(4U, {}, {});
+    CHECK_FALSE(static_cast<bool>(noop));
+    CHECK(noop.dst_from_src.runCount() == 0U);
+    CHECK(noop.dst_retained_or_absorbed.runCount() == 0U);
+
+    // Self-copy 2 elements (src 0 and src 2) from a 3-element container [0, 1, 2]
+    // inserting at cut 1 (after 0) and cut 3 (after 2):
+    // Final 5 elements: dst 0 <- 0 (retained), dst 1 <- 0 (copy), dst 2 <- 1 (retained),
+    //                   dst 3 <- 2 (retained), dst 4 <- 2 (copy)
+    std::vector<std::size_t> const cuts{1U, 3U};
+    std::vector<std::size_t> const src_by_cut{0U, 2U};
+    CopyReceipt const cr = CopyReceipt::fromSortedInsertCuts(3U, cuts, src_by_cut);
+    REQUIRE(static_cast<bool>(cr));
+    CHECK(cr.copied_count == 2U);
+
+    PiecewiseRunMap const self_map = cr.toSelfCopyRunMap();
+    std::vector<std::size_t> scratch;
+    self_map.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    self_map.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    self_map.mapDstToSrc(2U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{1U});
+    self_map.mapDstToSrc(3U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{2U});
+    self_map.mapDstToSrc(4U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{2U});
+
+    // Forward mapSrcToDst from self-copied src 0 yields both {0, 1}
+    self_map.mapSrcToDst(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U, 1U});
+    self_map.mapSrcToDst(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{2U});
+    self_map.mapSrcToDst(2U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{3U, 4U});
 }

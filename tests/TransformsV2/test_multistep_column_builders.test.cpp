@@ -99,6 +99,19 @@ std::shared_ptr<DigitalIntervalSeries> createIntervalSeries(
     return series;
 }
 
+std::shared_ptr<DigitalIntervalSeries> createOverlappingIntervalSeries(
+        std::vector<std::pair<int64_t, int64_t>> const & intervals) {
+    std::vector<TimeFrameInterval> vec;
+    vec.reserve(intervals.size());
+    int64_t max_time = 0;
+    for (auto const & [s, e]: intervals) {
+        vec.push_back(TimeFrameInterval(TimeFrameIndex(s), TimeFrameIndex(e)));
+        max_time = std::max(max_time, std::max(s, e));
+    }
+    return DigitalIntervalSeries::createOverlapping(
+            std::move(vec), createIdentityTimeFrameForMax(max_time));
+}
+
 std::vector<TimeFrameIndex> makeRowTimes(std::vector<int64_t> const & ts) {
     std::vector<TimeFrameIndex> result;
     result.reserve(ts.size());
@@ -211,7 +224,7 @@ TEST_CASE("MultiStep interval - element steps + MeanValue reduction",
     auto dm = makeDMWithAnalogValues("src",
                                      {0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f});
     // Intervals are inclusive on both ends: {0,4} gathers timestamps 0,1,2,3,4
-    auto intervals = createIntervalSeries({{0, 4}, {5, 9}});
+    auto intervals = createOverlappingIntervalSeries({{0, 4}, {5, 9}});
 
     // ZScore with fixed mean=0, std=1 (no-op), then MeanValue reduction
     // Just verifies the multi-step path works for intervals
@@ -282,7 +295,7 @@ TEST_CASE("MultiStep interval - ZScore with pre-reductions (full pipeline)",
     // Source: values 10, 20, 30, 40, 50 at timestamps 0..4
     // Two intervals: [0,4] and [0,2] (inclusive)
     auto dm = makeDMWithAnalogValues("src", {10.0f, 20.0f, 30.0f, 40.0f, 50.0f});
-    auto intervals = createIntervalSeries({{0, 4}, {0, 2}});
+    auto intervals = createOverlappingIntervalSeries({{0, 4}, {0, 2}});
 
     // Pipeline: pre-compute mean and std per interval, bind to ZScoreNormalizeV2,
     // then take MeanValue of the z-scored data (should be ~0 for each interval)
@@ -317,7 +330,7 @@ TEST_CASE("MultiStep interval - pre-reduction computes per-interval stats",
     auto dm = makeDMWithAnalogValues("src",
                                      {0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 100.0f, 200.0f, 300.0f, 400.0f, 500.0f});
     // Inclusive intervals: [0,4] and [5,9]
-    auto intervals = createIntervalSeries({{0, 4}, {5, 9}});
+    auto intervals = createOverlappingIntervalSeries({{0, 4}, {5, 9}});
 
     // Pre-compute mean per interval, then ZScore with std=1, then MaxValue
     // Interval 1: values 0-4, mean=2. ZScore → [-2,-1,0,1,2]. Max=2
@@ -409,7 +422,7 @@ TEST_CASE("MultiStep recipe - interval rows with pre-reductions + steps JSON",
     auto dm = makeDMWithAnalogValues("src",
                                      {0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f});
     // Inclusive intervals: [0,4] and [5,9]
-    auto intervals = createIntervalSeries({{0, 4}, {5, 9}});
+    auto intervals = createOverlappingIntervalSeries({{0, 4}, {5, 9}});
 
     // Full ZScore pipeline via JSON: pre-reduce mean/std → bind → normalize → MeanValue
     std::string const json = R"({
@@ -528,7 +541,7 @@ TEST_CASE("MultiStep end-to-end - lazy tensor with multi-step columns",
     auto dm = makeDMWithAnalogValues("src",
                                      {10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f, 70.0f, 80.0f, 90.0f, 100.0f});
     // Inclusive intervals: [0,4] and [5,9]
-    auto intervals = createIntervalSeries({{0, 4}, {5, 9}});
+    auto intervals = createOverlappingIntervalSeries({{0, 4}, {5, 9}});
 
     // Column 1: raw MeanValue
     TransformPipeline pipe1;

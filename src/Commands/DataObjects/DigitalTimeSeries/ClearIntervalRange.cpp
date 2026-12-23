@@ -5,11 +5,14 @@
 
 #include "ClearIntervalRange.hpp"
 
+#include "Commands/MutationGuard.hpp"
 #include "Core/CommandContext.hpp"
 #include "Identity/CommandProvenanceHelpers.hpp"
 
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
@@ -69,56 +72,107 @@ CommandResult ClearIntervalRange::execute(CommandContext const & ctx) {
     TimeFrameIndex const clear_end(_params.end_frame);
 
     VersionedEntityId const before_vid = detail::snapshotContainerVersion(*ctx.data_manager, cid);
-    std::vector<TimeFrameInterval> const before_ivs = detail::snapshotStoredIntervals(*series);
-    std::vector<EntityId> const before_ids =
-            detail::snapshotOrderedDiscreteIds(DataTypeVariant{series});
+    auto const iv_span = series->owningIntervalsSpan();
+    auto const id_span = series->owningEntityIdsSpan();
+    std::size_t const n_before = iv_span.size();
 
     // Binary search for the first interval with iv.end >= clear_start (disjoint intervals are sorted)
     auto const first_it = std::ranges::lower_bound(
-            before_ivs,
+            iv_span,
             clear_start,
             {},
             [](TimeFrameInterval const & iv) { return iv.end; });
-    auto const first_idx = static_cast<std::size_t>(first_it - before_ivs.begin());
+    auto const first_idx = static_cast<std::size_t>(first_it - iv_span.begin());
 
     std::vector<TimeFrameInterval> overlapping_ivs;
     std::unordered_set<EntityId> overlapping_ids;
     std::vector<TimeFrameInterval> clipped_remainders;
+    bool has_left_rem = false;
+    bool has_right_rem = false;
+    std::size_t last_idx = first_idx;
 
-    for (std::size_t i = first_idx; i < before_ivs.size(); ++i) {
-        TimeFrameInterval const & iv = before_ivs[i];
+    for (std::size_t i = first_idx; i < n_before; ++i) {
+        TimeFrameInterval const & iv = iv_span[i];
         if (iv.start > clear_end) {
             break;
         }
+        last_idx = i;
         overlapping_ivs.push_back(iv);
-        if (i < before_ids.size() && before_ids[i].isValid()) {
-            overlapping_ids.insert(before_ids[i]);
+        if (i < id_span.size() && id_span[i].isValid()) {
+            overlapping_ids.insert(id_span[i]);
         }
         if (iv.start < clear_start) {
+            has_left_rem = true;
             clipped_remainders.push_back(TimeFrameInterval{
                     iv.start, TimeFrameIndex(clear_start.getValue() - 1)});
         }
         if (iv.end > clear_end) {
+            has_right_rem = true;
             clipped_remainders.push_back(TimeFrameInterval{
                     TimeFrameIndex(clear_end.getValue() + 1), iv.end});
         }
     }
 
-    if (!overlapping_ids.empty()) {
-        static_cast<void>(series->deleteByEntityIds(
-                overlapping_ids,
-                clipped_remainders.empty() ? NotifyObservers::Yes : NotifyObservers::No));
-        for (TimeFrameInterval const & rem: clipped_remainders) {
-            series->addEvent(rem);
+    if (!overlapping_ivs.empty()) {
+        CommandGuard const guard;
+        Neuralyzer::Entity::Lineage::RemovalReceipt del_receipt;
+        if (!overlapping_ids.empty()) {
+            del_receipt = series->deleteByEntityIdsWithReceipt(
+                    overlapping_ids,
+                    clipped_remainders.empty() ? NotifyObservers::Yes : NotifyObservers::No);
+        } else {
+            for (TimeFrameInterval const & iv: overlapping_ivs) {
+                static_cast<void>(series->removeInterval(iv));
+            }
         }
-        static_cast<void>(detail::commitIntervalMutationOpNode(
+        for (TimeFrameInterval const & rem: clipped_remainders) {
+            static_cast<void>(series->addEvent(rem));
+        }
+
+        Neuralyzer::Entity::Lineage::MappingDescriptor mapping =
+                Neuralyzer::Entity::Lineage::PiecewiseRunMap{};
+        if (clipped_remainders.empty() && static_cast<bool>(del_receipt)) {
+            mapping = std::move(del_receipt).toMappingDescriptor();
+        } else {
+            std::vector<Neuralyzer::Entity::Lineage::ContiguousIndexRun> runs;
+            runs.reserve(2U);
+            if (first_idx > 0U) {
+                runs.push_back(Neuralyzer::Entity::Lineage::ContiguousIndexRun{
+                        .dst_start = 0U,
+                        .src_start = 0U,
+                        .count = first_idx});
+            }
+            std::size_t const rem_count = clipped_remainders.size();
+            if (last_idx + 1U < n_before) {
+                runs.push_back(Neuralyzer::Entity::Lineage::ContiguousIndexRun{
+                        .dst_start = first_idx + rem_count,
+                        .src_start = last_idx + 1U,
+                        .count = n_before - (last_idx + 1U)});
+            }
+            std::vector<Neuralyzer::Entity::Lineage::SparseIndexOutlier> outliers;
+            outliers.reserve(rem_count);
+            std::size_t rem_dst = first_idx;
+            if (has_left_rem) {
+                outliers.push_back(Neuralyzer::Entity::Lineage::SparseIndexOutlier{
+                        .dst_idx = rem_dst++,
+                        .src_idx = first_idx});
+            }
+            if (has_right_rem) {
+                outliers.push_back(Neuralyzer::Entity::Lineage::SparseIndexOutlier{
+                        .dst_idx = rem_dst++,
+                        .src_idx = last_idx});
+            }
+            mapping = Neuralyzer::Entity::Lineage::PiecewiseRunMap(
+                    std::move(runs), std::move(outliers));
+        }
+
+        static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
                 *ctx.data_manager,
                 before_vid,
-                before_ivs,
-                before_ids,
-                *series,
-                "ClearIntervalRange",
-                toJson()));
+                std::move(mapping),
+                Neuralyzer::Entity::Lineage::StepRecipe{
+                        .operation_name = "ClearIntervalRange",
+                        .params_json = toJson()}));
     }
 
     _container_id = cid;
@@ -158,22 +212,33 @@ CommandResult ClearIntervalRange::undo(CommandContext const & ctx) {
 
     VersionedEntityId const before_vid =
             detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
-    std::vector<TimeFrameInterval> const before_ivs = detail::snapshotStoredIntervals(*series);
-    std::vector<EntityId> const before_ids =
-            detail::snapshotOrderedDiscreteIds(DataTypeVariant{series});
+    Neuralyzer::Entity::Lineage::MappingDescriptor composed =
+            Neuralyzer::Entity::Lineage::AffineBijection1To1{
+                    .element_count = series->size(),
+                    .src_offset = 0};
+    bool any_changed = false;
 
-    for (TimeFrameInterval const & orig_iv: _previous_overlapping_intervals) {
-        series->addEvent(orig_iv);
+    {
+        CommandGuard const guard;
+        for (TimeFrameInterval const & orig_iv: _previous_overlapping_intervals) {
+            auto const splice = series->addEvent(orig_iv);
+            if (splice.changed) {
+                any_changed = true;
+                composed = Neuralyzer::Entity::Lineage::composeFlatIndexMappings(
+                        composed, splice.toMappingDescriptor());
+            }
+        }
     }
 
-    static_cast<void>(detail::commitIntervalMutationOpNode(
-            *ctx.data_manager,
-            before_vid,
-            before_ivs,
-            before_ids,
-            *series,
-            "Undo(ClearIntervalRange)",
-            toJson()));
+    if (any_changed) {
+        static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
+                *ctx.data_manager,
+                before_vid,
+                std::move(composed),
+                Neuralyzer::Entity::Lineage::StepRecipe{
+                        .operation_name = "Undo(ClearIntervalRange)",
+                        .params_json = toJson()}));
+    }
 
     _previous_overlapping_intervals.clear();
     _executed = false;

@@ -330,3 +330,135 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - mergeOverwriteTo",
         REQUIRE_FALSE(merged.has_value());
     }
 }
+
+TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - clearByEntityIdsWithReceipt and clearAtTimeWithReceipt",
+                   "[ragged][entity][lineage][integration]",
+                   LineData, MaskData, PointData) {
+    using Traits = RaggedTestTraits<TestType>;
+    EntityTestFixture<TestType> const fx;
+
+    Traits::add(*fx.source, TimeFrameIndex(1), Traits::sample1());
+    Traits::add(*fx.source, TimeFrameIndex(2), Traits::sample2());
+    Traits::add(*fx.source, TimeFrameIndex(2), Traits::sample3());
+    Traits::add(*fx.source, TimeFrameIndex(3), Traits::sample1());
+
+    auto const initial_ids = get_all_entity_ids(*fx.source);
+    REQUIRE(initial_ids.size() == 4U);
+
+    // No-op clearByEntityIdsWithReceipt allocates zero survivor bytes
+    auto const noop_by_id =
+            fx.source->clearByEntityIdsWithReceipt({EntityId{999999U}}, NotifyObservers::No);
+    CHECK_FALSE(static_cast<bool>(noop_by_id));
+    CHECK(noop_by_id.survivors.allocatedBytes() == 0U);
+
+    // Clear flat index 2 (second entry at t=2) -> survivors map dst {0,1,2} -> src {0,1,3}
+    auto const by_id =
+            fx.source->clearByEntityIdsWithReceipt({initial_ids[2]}, NotifyObservers::No);
+    REQUIRE(static_cast<bool>(by_id));
+    CHECK(by_id.removed_count == 1U);
+    CHECK(by_id.survivors.sourceCount() == 4U);
+    CHECK(by_id.survivors.survivorCount() == 3U);
+    CHECK(by_id.survivors.mapDstToSrc(0U) == 0U);
+    CHECK(by_id.survivors.mapDstToSrc(1U) == 1U);
+    CHECK(by_id.survivors.mapDstToSrc(2U) == 3U);
+
+    // Empty-frame clearAtTimeWithReceipt is a zero-allocation no-op
+    auto const tf = fx.dm->getTime(TimeKey("test_time"));
+    auto const noop_at_time = fx.source->clearAtTimeWithReceipt(
+            TimeIndexAndFrame{TimeFrameIndex(0), tf.get()}, NotifyObservers::No);
+    CHECK_FALSE(static_cast<bool>(noop_at_time));
+    CHECK(noop_at_time.survivors.allocatedBytes() == 0U);
+
+    // Clear t=2 (currently flat index 1 out of 3) -> survivors map dst {0,1} -> src {0,2}
+    auto const at_time = fx.source->clearAtTimeWithReceipt(
+            TimeIndexAndFrame{TimeFrameIndex(2), tf.get()}, NotifyObservers::No);
+    REQUIRE(static_cast<bool>(at_time));
+    CHECK(at_time.removed_count == 1U);
+    CHECK(at_time.survivors.sourceCount() == 3U);
+    CHECK(at_time.survivors.survivorCount() == 2U);
+    CHECK(at_time.survivors.mapDstToSrc(0U) == 0U);
+    CHECK(at_time.survivors.mapDstToSrc(1U) == 2U);
+    CHECK(get_all_entity_ids(*fx.source) == std::vector<EntityId>{initial_ids[0], initial_ids[3]});
+}
+
+TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - moveByEntityIdsWithReceipt and moveByEntityIdsAtTimesWithReceipt",
+                   "[ragged][entity][lineage][integration]",
+                   LineData, MaskData, PointData) {
+    using Traits = RaggedTestTraits<TestType>;
+    EntityTestFixture<TestType> const fx;
+
+    // Source: t=1 (s0), t=2 (s1), t=3 (s2)
+    Traits::add(*fx.source, TimeFrameIndex(1), Traits::sample1());
+    Traits::add(*fx.source, TimeFrameIndex(2), Traits::sample2());
+    Traits::add(*fx.source, TimeFrameIndex(3), Traits::sample3());
+    // Target: out-of-order frames t=2 (d0) then t=1 (d1)
+    Traits::add(*fx.target, TimeFrameIndex(2), Traits::sample1());
+    Traits::add(*fx.target, TimeFrameIndex(1), Traits::sample2());
+
+    auto const src_ids = get_all_entity_ids(*fx.source);
+    auto const dst_ids = get_all_entity_ids(*fx.target);
+    REQUIRE(src_ids.size() == 3U);
+    REQUIRE(dst_ids.size() == 2U);
+
+    // Move s0 (t=1, appends after d1 at cut 2) and s2 (t=3, brand-new frame appended at back cut 2)
+    std::unordered_set<EntityId> moved_ids;
+    auto const tr = fx.source->moveByEntityIdsWithReceipt(
+            *fx.target, {src_ids[0], src_ids[2]}, NotifyObservers::No, &moved_ids);
+    REQUIRE(static_cast<bool>(tr));
+    CHECK(tr.moved_count == 2U);
+    CHECK(moved_ids == std::unordered_set<EntityId>{src_ids[0], src_ids[2]});
+    CHECK(tr.src_survivors.mapDstToSrc(0U) == 1U);
+
+    std::vector<std::size_t> scratch;
+    tr.dst_retained.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    tr.dst_retained.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{1U});
+    tr.dst_from_src.mapDstToSrc(2U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    tr.dst_from_src.mapDstToSrc(3U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{2U});
+}
+
+TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - copyByEntityIdsWithReceipt from View and self-copy",
+                   "[ragged][entity][lineage][integration]",
+                   LineData, MaskData, PointData) {
+    using Traits = RaggedTestTraits<TestType>;
+    EntityTestFixture<TestType> const fx;
+
+    Traits::add(*fx.source, TimeFrameIndex(1), Traits::sample1());
+    Traits::add(*fx.source, TimeFrameIndex(2), Traits::sample2());
+    Traits::add(*fx.target, TimeFrameIndex(2), Traits::sample3());
+
+    auto const src_ids = get_all_entity_ids(*fx.source);
+    REQUIRE(src_ids.size() == 2U);
+
+    // 1. Copy from CoW View source into target without materializing view
+    auto view_src = TestType::createView(fx.source, TimeFrameIndex(2), TimeFrameIndex(3));
+    REQUIRE(view_src->isView());
+    REQUIRE(view_src->getTotalEntryCount() == 1U);
+    std::unordered_set<EntityId> minted;
+    auto const cr = view_src->copyByEntityIdsWithReceipt(
+            *fx.target, {src_ids[1]}, NotifyObservers::No, nullptr, nullptr, &minted);
+    REQUIRE(static_cast<bool>(cr));
+    CHECK(cr.copied_count == 1U);
+    CHECK(minted.size() == 1U);
+
+    std::vector<std::size_t> scratch;
+    cr.dst_retained_or_absorbed.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    cr.dst_from_src.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+
+    // 2. Self-copy on fx.source duplicates src 0 at t=1 (inserted at cut 1 before t=2)
+    auto const self_cr = fx.source->copyByEntityIdsWithReceipt(
+            *fx.source, {src_ids[0]}, NotifyObservers::No);
+    REQUIRE(static_cast<bool>(self_cr));
+    auto const self_map = self_cr.toSelfCopyRunMap();
+    self_map.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    self_map.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    self_map.mapDstToSrc(2U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{1U});
+}

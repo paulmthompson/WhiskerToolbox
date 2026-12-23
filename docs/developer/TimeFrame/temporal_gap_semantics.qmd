@@ -1,0 +1,725 @@
+---
+title: "Temporal Gap Semantics, Temporal Imputation, & Physical Continuity (`ClockTicks` Architecture)"
+description: "Unified ClockTicks-based continuity, temporal imputation, chunked segment execution, and provenance/UQ tracking spanning TimeFrame, Entity, TransformsV2, TensorDesign, Diagnostics, CorePlotting, and DataViewer_Widget"
+format: html
+---
+
+> **Related Docs:** [TimeFrame Resampling & Upsampling Roadmap](roadmap.md) · [ShadowOracle v2 Roadmap](../Entity/shadow_oracle_v2_roadmap.md) · [Fuzzing Bug Ledger](../fuzz/fuzz_bug_ledger.md) · [Uncertainty & Pre-Analytical Diagnostics](../architecture/experimental_gotchas_and_uncertainty.qmd)
+
+---
+
+## 1. Motivation: Five Contradictory Definitions of a "Gap"
+
+Auditing `FUZZ-005` (`AnalogDifference`, `TensorCentralDifference`, and `TensorTemporalNeighbors` violating `CouplingStencil` Laws M1/M2 on gapped containers) revealed a deeper cross-cutting architectural defect: WhiskerToolbox currently has **no single source of truth** for what constitutes a temporal gap. Instead, five subsystems implement mutually inconsistent rules in incompatible units:
+
+| Subsystem | Current File(s) | Current Gap Rule | Unit Used | Concrete Failure Mode |
+| :--- | :--- | :--- | :---: | :--- |
+| **Finite-difference & lag transforms** | `AnalogDifference.cpp`, `TensorCentralDifference.cpp`, `TensorTemporalNeighbors.cpp` | **None** (index-adjacent `i ± w`) | Storage array index | Computes `(f(50) - f(10)) / 2` across tracking dropouts and leaks features across inter-trial gaps; breaks `WindowStencil` (`FUZZ-005`) |
+| **Spectral & resampling transforms** | `SincInterpolation.cpp`, `AnalogHilbertPhase.cpp`, `SwindaleEventDetection.cpp` | **None** (flat span over `getAnalogTimeSeries()`) | Storage array index | Bridges dropouts with Gibbs ringing / sinc artifacts |
+| **Threshold detectors** | `AnalogIntervalThreshold.cpp`, `AnalogEventThreshold.cpp` | Ad-hoc `typical_time_step` from `timestamps[0..2]` (`> 1.5x`), `lockout_time`/`min_duration` compared to raw `TimeFrameIndex` | `TimeFrameIndex` *(mislabeled `in_clock_ticks = true` in `TransformCouplingCatalog`!)* | Silent unit mismatch with `CouplingStencil`; blind to non-uniform `TimeFrame` dropouts; greedy lockout cascades (`FUZZ-006`) |
+| **Lineage stencils** | `Entity/Lineage/CouplingStencil.hpp`, `TransformCouplingCatalog.cpp` | Mixes `WindowStencil{.in_clock_ticks = false}` (frames) and `true` (`ClockTicks`) | Hybrid | Frame-unit stencils assume `1` array step = `1` frame; cannot see `SparseTimeIndexStorage` gaps without inspecting container payloads |
+| **Plotting & `DataViewer`** | `CorePlotting/Transformers/GapDetector.{hpp,cpp}`, `DataViewer_Widget/Rendering/OpenGLWidget.cpp:720`, `SceneBuildingHelpers.cpp:86` | **Split brain:** `GapDetector::transform` uses `ClockTicks` (cast to `float`); `GapDetector::segmentByGaps` uses `TimeFrameIndex`; `OpenGLWidget` defaults threshold to `max(2.0f, total_frame_count / 1000.0f)` | Both (`float` `ClockTicks` vs `int64_t` `TimeFrameIndex`) | On a 1-hour 30 kHz recording, `total_frame_count / 1000` is `3.6 s` (hides 3 s dropouts); `segmentByGaps` ignores hardware frame drops baked into `TimeFrame` |
+
+---
+
+## 2. Core Design Question: Should Gaps Be Specified Only in `ClockTicks`, or Also in Frames?
+
+**Architectural Thesis: Physical continuity and gap thresholds MUST be specified exclusively in `ClockTicks` (`ΔClockTicks`), never in bare `TimeFrameIndex` ("frames").**
+
+### Why `TimeFrameIndex` Fails as a Gap Unit
+
+1. **Clock-level acquisition dropouts are invisible to `TimeFrameIndex`:**
+   A `TimeFrame` maps discrete storage indices `i ∈ [0, N - 1]` to physical master-clock timestamps `_times[i] : ClockTicks`. When hardware acquisition pauses between trials, runs in triggered bursts, or drops camera frames, `TimeFrame` itself is non-uniform—for example `[0, 33, 66, 50000, 50033, 50066]`. An `AnalogTimeSeries` or `TensorData` stored on that clock has **`DenseTimeIndexStorage`** (`i = 0, 1, 2, 3, 4, 5`) with `ΔTimeFrameIndex == 1` everywhere, yet `ΔClockTicks = 49,934` between frames `2` and `3`. Any gap check written in `TimeFrameIndex` (or bypassed whenever storage is `DenseTimeIndexStorage`) is structurally blind to hardware dropouts and triggered trial pauses.
+2. **Multi-rate clocks make frame thresholds incommensurable:**
+   A 30 kHz electrophysiology channel (`1 tick/sample`) and a 500 Hz camera channel (`60 ticks/sample`) share the same master `ClockTicks` timeline. A physical threshold of `150 ClockTicks` (`5 ms`) means the exact same physical pause across both series in `DataViewer`, across `TransformsV2` pipelines, and across `CouplingStencil` dilation. A threshold of `5 frames` means `0.17 ms` on electrophysiology and `10 ms` on video—and silently changes physical meaning if the user upsamples the camera `4x` (see [TimeFrame Resampling Roadmap](roadmap.md)).
+3. **Derivatives and temporal windows are physical quantities:**
+   A central difference `(x(t + Δ) - x(t - Δ)) / (2Δ)` is only valid across samples separated by consistent physical time `ΔClockTicks`. Comparing `TimeFrameIndex` alone conflates "consecutive index in array" with "uniform physical sampling interval".
+4. **Cross-clock provenance (`EntityRegistry::resolveInfluenceWindow`) already operates in `ClockTicks`:**
+   `CouplingStencil` dilates across heterogeneous clocks exclusively in `ClockTicksWindow` (`[start, end]` in `ClockTicks`). Specifying transform continuity and neighborhood bounds in `ClockTicks` eliminates the frame-vs-storage mismatch that caused `FUZZ-005` and the silent `lockout_time` unit mismatch in `AnalogEventThreshold` / `AnalogIntervalThreshold`.
+
+### Where `TimeFrameIndex` / Storage Indices Still Legitimately Appear (Strict Non-Gap Roles)
+
+Defining gaps solely in `ClockTicks` does **not** eliminate `TimeFrameIndex` or force $O(N)$ scans on clean recordings:
+
+1. **$O(1)$ Fast Path (`DenseTimeIndexStorage` + Uniform `TimeFrame`):**
+   If a `TimeFrame` caches on construction that every consecutive clock step satisfies `t[i] - t[i - 1] == Δ_nom` (`is_uniform == true`) **and** the container uses `DenseTimeIndexStorage`, then every adjacent pair is guaranteed to have `ΔClockTicks == Δ_nom`. If `Δ_nom <= max_step_ticks`, the entire container is a **single contiguous segment `[0, N)`** in $O(1)$ time with zero tick lookups.
+2. **Clockless / Ordinal Fallback (`TimeFrame == nullptr` or `RowType::Ordinal`):**
+   When an unbound container has no `TimeFrame` (or a `TensorData` has `RowType::Ordinal`), `TimeFrameIndex` value maps 1:1 to `ClockTicks` (`1 index = 1 tick`), matching the existing fallback in `CouplingStencil.cpp`.
+3. **Explicit Discrete Sample-Index Operations:**
+   A transform or user option that deliberately operates on array/row order (e.g., an explicitly requested `StorageIndex` row-shift on ordinal tables) is orthogonal to physical continuity. Whenever an algorithm ignores `ClockTicks` gaps, it must declare that fact explicitly to `TransformCouplingCatalog` rather than masquerading as a bounded physical-time stencil.
+
+---
+
+## 3. Canonical Continuity Model (`ClockTicks` Contiguous Segmentation)
+
+Given any time-indexed container backed by `(TimeIndexStorage const & storage, TimeFrame const * clock)` and a gap threshold `ClockTicksGapSpec`:
+
+1. **Physical Timestamp Mapping:** Each array position `i ∈ [0, N - 1]` has physical timestamp:
+   $$T(i) = \begin{cases} \text{clock}\to\text{getTimeAtIndex}(\text{storage.getTimeFrameIndexAt}(i)) & \text{if } \text{clock} \neq \text{nullptr} \\ \text{ClockTicks}\{\text{storage.getTimeFrameIndexAt}(i).\text{getValue}()\} & \text{otherwise} \end{cases}$$
+2. **Effective Max Step (`max_step_ticks : ClockTicks`):**
+   - **Explicit (`ClockTicks`):** Directly supplied by user/caller (e.g., `max_gap_ticks = ClockTicks{150}`).
+   - **Automatic (`AutoFromClockCadence`):** Derived deterministically from the **clock's nominal cadence** (e.g. `ceil(tolerance_multiplier * clock.stepSummary().nominal_step_ticks)`, default `1.5x`, with a minimum floor of `nominal_step_ticks`). Critically, this depends on the **clock's sampling cadence**—never on `total_frame_count / 1000` and never on just the first 2 samples of a potentially gapped container.
+3. **Contiguous Segment Partition:**
+   Partition `[0, N)` into maximal half-open storage-index ranges `[begin_k, end_k)` such that for every `i ∈ (begin_k, end_k)`:
+   $$T(i) - T(i - 1) \le \text{max\_step\_ticks}$$
+   Every downstream consumer operates over these segments with consistent physical meaning:
+   - **Plotting (`CorePlotting` / `DataViewer_Widget`):** Each `[begin_k, end_k)` is an unbroken polyline strip; breaks occur *only* at segment boundaries (and decimation buckets never bridge across segment boundaries).
+   - **Local Transforms (`AnalogDifference`, `TensorCentralDifference`, `TensorTemporalNeighbors`, `SincInterpolation`, `AnalogHilbertPhase`):** Execute independently on each contiguous segment `[begin_k, end_k)` so boundary policies (`Skip`, `Drop`, `NaN`, `Zero`, `Clamp`) trigger cleanly at every dropout/trial boundary and never read across a gap.
+   - **Lineage (`Entity` `CouplingStencil`):** Within any segment of `k` steps, the physical span of `± w` array steps is strictly bounded by `w * max_step_ticks` in `ClockTicks` (`WindowStencil{.past_extent = w * max_step_ticks, .future_extent = w * max_step_ticks, .in_clock_ticks = true}` — or `w` frames on dense uniform clocks).
+   - **Diagnostics (`Diagnostics`):** Reports exact dropout count, total missing `ClockTicks`, longest contiguous segment, and whether a `TimeFrame` is non-uniform before statistical pipelines run.
+
+---
+
+## 4. Two-Regime Strategy: Temporal Imputation vs. Chunked Execution
+
+In practice, missing data spans two qualitatively different physical regimes that must **not** be conflated:
+
+1. **Short Gaps (`ΔClockTicks <= max_bridge_ticks`, e.g., 1–3 dropped video frames) → Temporal Imputation:**
+   Missing values can legitimately be reconstructed (*imputed*) from surrounding observations (e.g., linear interpolation, cubic spline, zero-order hold, or Gaussian-process bridge), **provided** the simulated samples are explicitly tracked for provenance and uncertainty quantification.
+2. **Large Gaps (`ΔClockTicks > max_bridge_ticks`, e.g., multi-second dropouts or inter-trial pauses) → Chunked Segment Execution:**
+   Imputing across a long gap fabricates signal. Instead, temporal algorithms must partition the container into contiguous segments and run independently on each viable chunk with an explicit **border policy** (`NaN`, `Drop/Skip`, `Zero`, `Reflect/Clamp`, etc.).
+
+> **Canonical Terminology (`Temporal Imputation`):** WhiskerToolbox intentionally adopts the statistical term **imputation** (*temporal imputation* for time-indexed gaps; *column/feature imputation* in `TensorDesign`) rather than ad-hoc words like "filling" or "patching". Standardizing on *imputation* unifies standalone time-series gap bridging with missing-cell handling in `TensorDesign` tables (e.g., aligning a dense LFP channel with a sparse tracked-whisker column containing `NaN`s) and connects directly to statistical UQ frameworks (bridge variance, multiple imputation, and sensitivity sweeps in `Diagnostics`).
+
+### 4.1 Why Imputation Must Be an Explicit Transform (Never Hidden Inside Filters)
+
+Temporal algorithms (`AnalogDifference`, `TensorCentralDifference`, `IIRFilter`, `AnalogHilbertPhase`, `SincInterpolation`) must **not** silently interpolate missing samples internally:
+
+- **Zero duplicated math:** Every filter and derivative benefits from the same `ImputeShortGaps` step without re-implementing interpolation kernels inside 15 transforms.
+- **Explicit, auditable provenance:** Because `ImputeShortGaps` runs as a first-class `TransformsV2` step, `EntityRegistry` commits an `OpNode` recording *exactly* which samples were observed vs. simulated, which imputation method was used, and which upstream observations bracketed each bridge.
+- **Swap-friendly sensitivity & UQ:** `Diagnostics` (`ShadowDagEvaluator`) can re-run downstream pipelines while substituting `Linear` ↔ `Cubic` ↔ `LeaveGapped` (or injecting conditional bridge noise at imputed samples) without modifying downstream filter code.
+- **Composable with `TensorDesign`:** When `TensorDesignBuilder` joins heterogeneous sources onto a shared `RowDescriptor` (producing `NaN` cells where a sparse column lacks data at a target timestamp), applying the exact same `ImputeShortGaps` transform (operating on both `SparseTimeIndexStorage` gaps and `NaN` runs inside dense `AnalogTimeSeries` / `TensorData` columns) handles both representations uniformly.
+
+### 4.2 Ownership of Border Policies & Variable Minimum Chunk Lengths
+
+Different temporal algorithms have drastically different minimum viable segment lengths: a 1-sample `AnalogDifference(window = 1, Central)` needs at least `3` contiguous samples, whereas a 4th-order zero-phase `filtfilt` IIR filter may need `>= 3 * padlen + 1` (`15–30+`) samples to reflect without transient blow-up. Separating **three distinct roles** keeps this clean and reusable:
+
+| Role | Owner (Tier) | What It Owns / Hides |
+| :--- | :--- | :--- |
+| **1. Segment Discovery** (*"Where are the gap walls?"*) | `TimeFrame` (`Tier 0`: `TemporalGapSegmentation.hpp`) | Partitions `(TimeIndexStorage, TimeFrame)` into maximal contiguous `ClockTicks` segments `[begin_k, end_k)` (`O(1)` fast path on dense + uniform clocks). Knows **nothing** about algorithms, minimum lengths, or border policies. |
+| **2. Chunked Orchestration & Min-Length Gating** (*"Walk viable chunks & stitch outputs"*) | `TransformsV2` shared driver (`Tier 2`: `detail/SegmentedExecution.hpp`) | Invokes `partitionContiguousSegments`, checks each segment against the algorithm's declared `minRequiredSegmentLength(params)`, applies the shared `ShortChunkPolicy` (`DropChunk` / `FillNaN` / `FillZero`) to islands too short for the kernel, slices zero-copy `std::span<float const>` views for viable chunks, tracks progress/cancellation, and reassembles output values + `TimeIndexStorage`. |
+| **3. Border Policy Configuration vs. Implementation** | **Set by:** User / pipeline step params (`SegmentGapPolicy` via `reflect-cpp` + `ParameterSchema`)<br>**Implemented by:** Shared 1D padding adapters (`CoreMath` / `TransformsV2/detail`) or kernel-native edge policies | • **Shared UI & JSON schema:** One reusable `SegmentGapPolicy` struct + `annotateSegmentGapPolicySchema(ParameterSchema &)` gives every temporal transform identical `AutoParamWidget` controls in `ClockTicks`.<br>• **Shared 1D padding adapters:** Convolutional / FIR / IIR / `filtfilt` / Hilbert / Sinc kernels delegate edge padding (`ZeroPad`, `Clamp`, `SymmetricReflect`, `OddReflect`, `DropEdgeSamples`) to one tested adapter wrapping each contiguous chunk.<br>• **Kernel-native edge policies:** `AnalogDifference`, `TensorCentralDifference`, and `TensorTemporalNeighbors` run their existing boundary logic (`NaN` / `Drop` / `Zero` / `Clamp`) on each chunk, automatically applying the exact same policy at both recording ends and interior gap walls. |
+
+### 4.3 Tracking Simulated / Imputed Samples for Provenance & UQ (`0 B` Hot-SoA Overhead)
+
+Core data containers (`AnalogTimeSeries`, `TensorData`, `PointData`, `LineData`) and `EntitySlot` must **not** carry per-sample `is_interpolated` flags (`0 B` overhead on hot SoA buffers). WhiskerToolbox's existing `ProvenanceDag` (`OpNode` + `PiecewiseRunMap` in `src/Entity/Lineage/IndexMappings.hpp`) already encodes observed vs. simulated samples sparsely and losslessly:
+
+- **Worked Example:** Suppose `sig_raw` has observed samples at `t = [0, 1, 3, 4]` (flat indices `0, 1, 2, 3`), missing `t = 2`. Executing `ImputeShortGaps(max_bridge_ticks = 2, Linear)` produces `sig_imputed` at `t = [0, 1, 2, 3, 4]` (`dst` indices `0..4`) with an `OpNode`:
+  - **`steps`:** `[{operation_name: "ImputeShortGaps", params_json: "{\"method\":\"Linear\",\"max_bridge_ticks\":2}"}]`
+  - **`mapping` (`PiecewiseRunMap`):**
+    - **Observed samples (copied verbatim 1:1):** `ContiguousIndexRun`s `dst [0..2) -> src [0..2)` and `dst [3..5) -> src [2..4)`.
+    - **Simulated / imputed sample (`dst = 2`):** `SparseIndexOutlier`s `(dst = 2, src = 1)` and `(dst = 2, src = 2)`.
+- **What this unlocks with `0 B` per observed sample (~`32 B` per actually-imputed sample in the `OpNode`):**
+  1. **Exact ancestor resolution (`EntityRegistry`):** `resolveElementToRoots(sig_imputed, 2)` returns `{src = 1, src = 2}` (or `{root_eid_L, root_eid_R}` for entity-bearing `PointData` / `LineData`). Any sample in `runs()` is observed; any sample in `outliers()` on an `ImputeShortGaps` `OpNode` is simulated.
+  2. **Taint-cone QC (`Diagnostics`, `< 1 ms`, zero Monte Carlo):** Combining `ImputeShortGaps` outlier timestamps with downstream `WindowStencil` forward dilation (`dilateChainForwardTaint`) immediately reports what fraction of a plotted curve or `TensorDesign` regression row was influenced by imputed bridges.
+  3. **Propagated measurement + epistemic bridge uncertainty (`Diagnostics::ShadowDagEvaluator`):**
+     - Perturbing raw `sig_raw` automatically re-runs `ImputeShortGaps -> IIRFilter` to propagate endpoint measurement error into the bridge.
+     - Because deterministic linear interpolation understates variance inside a gap (true Brownian-bridge / GP conditional variance peaks at the midpoint, $\sigma^2_{\text{bridge}}(t) \propto \frac{(t - t_L)(t_R - t)}{t_R - t_L}$), `ShadowDagEvaluator` recognizes `ImputeShortGaps` `OpNode`s via their `outliers()` and can inject conditional bridge-uncertainty draws—or run a `Linear` vs. `Cubic` vs. `LeaveGapped` sensitivity sweep—strictly at simulated indices.
+  4. **Optional visual distinction (`DataViewer_Widget`):** Without adding fields to `AnalogTimeSeries`, the viewer can query the series' producer `OpNode` and optionally style `outliers()` bridges as dashed or tinted segments.
+  5. **In-place entity edits:** If a future interactive command inserts simulated points into an existing `PointData`/`LineData` in place, existing `SortedSpliceReceipt` / `CopyReceipt` `OpNode`s preserve the exact same invariant (`dst_retained` runs identify pre-existing observed entities; newly synthesized entities carry the imputation source edges).
+
+### 4.4 Caching Expensive Derived Properties Without Complecting `DataObject`s
+
+Temporal gap segmentation, temporal imputation (e.g., lag-`k` autocorrelation / AR(1) / innovation-variance estimation for GP or Brownian-bridge imputation), `TransformsV2` pre-reductions (`PipelineValueStore` `Mean` / `StandardDeviation`), and `DataViewer_Widget` (`TimeSeriesDataStore`'s bespoke `cached_mean` / `cached_std_dev`) all need **expensive derived properties** without recomputing them repeatedly—yet callers like `DataViewer_Widget` must stay **cache-oblivious** (simply asking for a standard deviation or autocorrelation summary and getting it) while Tier-1 `DataObject` headers stay lean.
+
+This splits cleanly into **two tiers of cached facts**:
+
+1. **Immutable Structural Summaries → Live Directly on the Owning Object (`O(1)`, Zero Locks, Zero Invalidation):**
+   - **Container density (`isDense()`):** `TimeIndexStorage` already encodes `DenseTimeIndexStorage` vs. `SparseTimeIndexStorage` structurally (`O(1)` check, zero scan).
+   - **Clock regularity (`TimeFrame::stepSummary()`):** `TimeFrame::_times` is immutable after construction, so caching the 32-byte `ClockStepSummary` (`is_uniform`, `min/nominal/max_step_ticks`) once during construction needs zero locking and zero invalidation.
+   - Together, *"is this series physically gap-free at `max_step_ticks`?"* is answered in **`O(1)`** with no general cache required.
+2. **Expensive Analytical & Cross-Object Properties → External Decentralized-Tag `DerivedPropertyCache` (Tier 2 `DataManager`), Hidden Behind Plain Query APIs:**
+   - Every `DataObject` (`AnalogTimeSeries::version()`, etc.) and `TimeFrame` (`TimeFrame::version()`) **already** embeds `ContainerIdentity::edit_version`, which increments automatically on every mutation.
+   - Instead of string keys (typo-prone: `"std"` vs. `"standard_deviation"`) or a central god-struct (rebuild churn + Clean-Deletion violations), `DerivedPropertyCache` uses **decentralized compile-time property tags** (the LLVM `AnalysisManager` / Salsa query pattern):
+     - Each algorithm or domain utility defines its own small `Tag` struct (`struct Params`, `struct Result`, `static constexpr bool depends_on_clock`, `static Result compute(...)`) right next to the owning math—universal stats like `AnalogMomentsTag` live in `AnalogTimeSeries/utils/statistics.hpp`; specialized stats like `ARModelTag` live in `TransformsV2` or `Diagnostics`.
+     - Inside `DataManager`'s `DerivedPropertyCache`, an outer map maps each `Tag`'s unique static address (`tagId<Tag>()`) to a strongly-typed `TypedBucket<Tag>` whose inner `Key` is `{EntityId data_id, EntityId clock_id, Tag::Params}` (exact C++ `operator==`, zero string keys) and whose `Entry` stores `{uint32_t data_version, uint32_t clock_version, std::shared_ptr<Result const> value}`.
+   - **Cleanup & Lifecycle (Zero Obsolete-Version Accumulation):**
+     - **Version stored in `Entry`, not `Key`:** Mutating a series 10,000 times never accumulates `v=1..10000` ghost keys. The next `query<Tag>()` hits the same `{data_id, clock_id, params}` slot, detects `entry.data_version != series.version()` (or clock mismatch), recomputes outside the lock, and overwrites the slot in place—dropping the old `shared_ptr` immediately (while any in-flight render/worker thread holding a copy of the old `shared_ptr` finishes safely).
+     - **Eager eviction on delete / wholesale overwrite:** `DataManager::deleteData`, `removeTime`, `writeData` (overwrite), and `reviseDataInPlace` call `_property_cache.evictContainer(id)` to free memory immediately for deleted or replaced containers.
+     - **Bounded size under parameter sweeps:** Each `TypedBucket<Tag>` enforces a simple max-entry / LRU cap so sweeping `AR(1)..AR(500)` stays bounded in memory.
+   - **Strict Boundary: `DerivedPropertyCache` vs. `DataManager` `TensorData` (No Hidden Workspace Keys):**
+     Never insert "hidden" `TensorData` objects into `DataManager` (which pollutes `EntityRegistry`, observers, undo stacks, serialization, and UI key pickers). Apply a binary rule:
+     - **Internal acceleration artifact** (pure function of `(data @ v, clock @ v, Params)` used behind the scenes—e.g. `mean`/`std_dev` for `DataViewer` scaling, `ContiguousIndexSegment` lists, or `AR(10)` fitted internally by `ImputeShortGaps` / `ShadowDagEvaluator`) → **`DerivedPropertyCache`** (ephemeral, invisible to UI, no `EntityId`, no `OpNode`).
+     - **Explicit scientific deliverable** requested by the user to inspect, plot, export, or feed downstream (e.g., running `FitAutoregressiveModel(order = 10)` → `"whisker_ar10"`) → **User-visible `TensorData` in `DataManager`** (with real key, `EntityId`, and `OpNode`, sharing `queryProperty<ARModelTag>(...)` under the hood for zero duplicated math and a free cache hit).
+   - **Injection into `TransformsV2` via `ComputeContext` (Not `PipelineValueStore`):**
+     Transforms remain pure functions of `(input, params, ctx)` with zero `DataManager` dependency. `ComputeContext` (`src/TransformsV2/core/ComputeContext.hpp`) carries an optional non-owning `DerivedPropertyCache * property_cache = nullptr` pointer that `DataManagerPipelineExecutor` populates from `data_manager_->propertyCache()`. Inside any transform, calling `queryProperty<Tag>(ctx.property_cache, input, input.getTimeFrame().get(), tag_params)` automatically uses the session cache when hosted and **bypasses the cache** whenever `ctx.property_cache == nullptr` or `!input.containerId().isValid()` (standalone unit tests or unbound intermediate pipeline outputs with `EntityId{0}`, preventing false cross-container collisions).
+
+     | Mechanism | What It Owns | Examples |
+     | :--- | :--- | :--- |
+     | **`PipelineValueStore` + `param_bindings`** | **Semantic parameter overrides** that change *what* a transform computes per trial or per epoch—part of `OpNode::StepRecipe::params_json` | Trial-specific `alignment_time` from `GatherResult`; `ZScoreNormalizeV2` normalized against a *baseline epoch's* mean/SD |
+     | **`ctx.property_cache` (`DerivedPropertyCache`)** | **Pure memoized properties** of `(input, clock, Tag::Params)` that never alter mathematical output, never appear in `AutoParamWidget` or `params_json`, have zero string names, and auto-validate via `edit_version` | `AnalogMomentsTag` (whole-series mean/SD), `GapSegmentsTag` (`ContiguousIndexSegment`s), `ARModelTag` (internal AR/covariance fit for `ImputeShortGaps`) |
+   - **Monotonic Fidelity Lattice (`Approximate < Exact`) Without Duplicate Keys:**
+     - **Caller declares *what* fidelity it needs; `Tag::compute` owns *how*:** Display callers (`DataViewer_Widget` lane scaling) request `PropertyFidelity::Approximate`; scientific transforms and `Diagnostics` request `PropertyFidelity::Exact`. Inside `Tag::compute`, small series (`N <= kExactThreshold`, e.g. `100,000` samples) always compute `Exact` directly (~`0.1 ms`), while large series (`> 100k` samples, e.g. 1-hour 30 kHz recordings) use a **deterministic** strided/subsampled estimator for `Approximate` (reproducible across sessions; never unseeded randomness).
+     - **One slot with monotonic promotion:** `PropertyFidelity achieved_fidelity` lives in `Entry` alongside `(data_version, clock_version)`—not in `Key`. An `Exact` cached entry immediately satisfies an `Approximate` query (never downgrades); an `Exact` query hitting an `Approximate` entry recomputes exact outside the lock and upgrades the slot in-place so all future callers (`DataViewer_Widget` and transforms alike) receive `Exact` in `O(1)`. No user-facing knob is needed for display scaling; scientific transforms always default to `Exact`.
+
+---
+
+## 5. Architecture Specification (Parnas + LLVM + Google Style)
+
+### 5.1 Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
+
+- **`TimeFrame` (`Tier 0` — `src/TimeFrame/`):**
+  - **Owns:** Cached clock-step regularity summary (`ClockStepSummary`, computed once during `TimeFrame` construction) and the pure, stateless `ClockTicks` gap predicate & contiguous-segment partitioner (`TemporalGapSegmentation.hpp/.cpp`) operating strictly on `(TimeIndexStorage, TimeFrame, ClockTicksGapSpec)`.
+  - **Hides:** Internal regularity caching (`DenseTimeIndexStorage` + `is_uniform` $O(1)$ fast path vs. sparse/non-uniform scan) and median-cadence estimation.
+  - **Per-Element Memory Cost:** `0 B` on hot SoA data buffers (`AnalogTimeSeries`, `TensorData`, `RaggedTimeSeries`); `32 B` fixed metadata once per `TimeFrame` instance.
+  - **Non-Goals / Forbidden Knowledge:** `TimeFrame` remains strictly Tier-0 (`Zero Qt`, `Zero DataManager`, `Zero Entity::Lineage`, `Zero TransformsV2`, `Zero CorePlotting`). It never knows about imputation methods, transform edge policies (`NaN`/`Clamp`/`Drop`), minimum chunk lengths, polyline vertex formats, UI widget state, or provenance stencils.
+- **`Entity` (`Tier 1` — `src/Entity/Lineage/`):**
+  - **Owns:** `CouplingStencil` temporal-support algebra (`ClockTicksWindow` backward/forward dilation) and `PiecewiseRunMap` (`runs` + `outliers`) provenance descriptors. Already supports both `WindowStencil::in_clock_ticks = true` and many-to-one/bracketed imputation edges natively; **no breaking Tier-1 data-model expansion required**.
+- **`DataManager` (`Tier 2` — `src/DataManager/`):**
+  - **Owns:** Session-scoped `DerivedPropertyCache` using decentralized compile-time property tags (`TypedBucket<Tag>` keyed by `(data_id, clock_id, Tag::Params)` with versions stored in `Entry` for zero ghost-key accumulation, eager `evictContainer()` in `deleteData`/`removeTime`, and per-bucket LRU caps), hidden behind cache-oblivious `queryProperty<Tag>()` helpers.
+- **`TransformsV2` (`Tier 2` — `src/TransformsV2/`):**
+  - **Owns:** Shared `SegmentGapPolicy` parameter sub-struct (`ParameterSchema`-annotated), shared `SegmentedExecution` chunk driver + 1D boundary padding adapters, explicit `ImputeShortGaps` transform(s) emitting `PiecewiseRunMap` provenance, and truthful `TransformCouplingCatalog` stencil extraction.
+- **`TensorDesign` (`Tier 2` — `src/TensorDesign/`):**
+  - **Owns:** Composing `ImputeShortGaps` (for both timestamp gaps and `NaN` runs in assembled columns) cleanly into JSON-driven `TensorData` recipes without baking ad-hoc fill logic into individual column builders.
+- **`CorePlotting` (`Tier 2` — `src/CorePlotting/`) & `DataViewer_Widget` (`Tier 3` — `src/WhiskerToolbox/DataViewer_Widget/`):**
+  - **Own:** Mapping contiguous segments to `RenderablePolyLineBatch` / `MinMaxPolylineDecimation`, optional dashed styling of imputed `OpNode` spans, and serializing user-facing `ClockTicks` gap preferences in `AnalogSeriesOptionsData`.
+- **`Diagnostics` (`Tier 2` — `src/Diagnostics/`):**
+  - **Owns:** Pre-analytical QC warnings for irregular clocks, tracking dropouts, and imputed-bridge taint cones, plus bridge-uncertainty injection inside `ShadowDagEvaluator`.
+
+### 5.2 Layering & Build-Graph Delta Table (LLVM)
+
+| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
+| :--- | :---: | :--- | :--- | :--- |
+| `TimeFrame` | `0` | `TimeFrame.hpp` (`ClockStepSummary`, `stepSummary()`), new `TemporalGapSegmentation.hpp` | `None` | Wide (`TimeFrame` is Tier-0); land `TimeFrame.hpp` summary cleanly once in Phase G1 |
+| `Entity` | `1` | `None` (reuses existing `WindowStencil::in_clock_ticks`, `GlobalMomentCoupling`, and `PiecewiseRunMap`) | `None` | None |
+| `DataManager` | `2` | New `DerivedPropertyCache.hpp` (version-keyed open memoization table; `0 B` on `DataObject`s) | `None` (already links `Entity`, `TimeFrame`) | `DataManager` + callers opting into cached queries |
+| `TransformsV2` | `2` | `ComputeContext.hpp` (optional `DerivedPropertyCache *`), `SegmentGapPolicy.hpp`, `detail/SegmentedExecution.hpp`, `algorithms/ImputeShortGaps/ImputeShortGaps.hpp`, `TransformCouplingCatalog.hpp`, `TransformPipeline.hpp` | `None` (already links `TimeFrame`, `Entity`, `ParameterSchema`) | `TransformsV2` + downstream tests/GUI |
+| `TensorDesign` | `2` | Optional imputation step/preset integration consuming `ImputeShortGaps` | `None` (already links `TransformsV2`) | `TensorDesign` + tests |
+| `CorePlotting` | `2` | `MappedElement.hpp` (`ClockTicks` field), `GapDetector.hpp` (unified `ClockTicks` config using `TemporalGapSegmentation.hpp`) | `None` (already links `TimeFrame`) | `CorePlotting` + plotting widgets |
+| `Diagnostics` | `2` | QC checks consuming `TimeFrame::stepSummary()`, `partitionContiguousSegments()`, and `ImputeShortGaps` `OpNode` outliers; `ImputationBridgeUncertaintyModel` | `None` (already links `TimeFrame`, `Entity`) | Leaf / `Diagnostics` consumers |
+| `WhiskerToolbox` (`DataViewer_Widget`) | `3` | `DataViewerStateData.hpp` (`ClockTicks` gap threshold + legacy migration), `SceneBuildingHelpers.hpp` | `None` | `DataViewer_Widget` only |
+
+*Layering verification:* Strict downward DAG (`Tier 3 -> Tier 2 -> Tier 1 -> Tier 0`), zero new CMake link edges, zero `tests/`/`benchmark/` vocabulary under `src/`, and `0 B` per-sample overhead on container payloads.
+
+### 5.3 Literal C++ Header Sketches Grouped by Exact File Path (Google)
+
+```cpp
+// MODIFY: src/TimeFrame/TimeFrame.hpp
+// Fixed 32-byte summary computed once during TimeFrame construction; 0 overhead on steady queries.
+struct ClockStepSummary {
+    ClockTicks min_step_ticks{0};     ///< Minimum adjacent delta t[i] - t[i-1] (0 if < 2 frames)
+    ClockTicks nominal_step_ticks{0}; ///< Typical cadence (exact step if uniform, else median delta)
+    ClockTicks max_step_ticks{0};     ///< Maximum adjacent delta t[i] - t[i-1] (0 if < 2 frames)
+    bool is_uniform{true};            ///< True iff all adjacent clock deltas are identical (> 0)
+
+    [[nodiscard]] bool operator==(ClockStepSummary const &) const noexcept = default;
+};
+
+class TimeFrame {
+public:
+    // ... existing API unchanged ...
+    [[nodiscard]] ClockStepSummary const & stepSummary() const noexcept { return _step_summary; }
+
+private:
+    std::vector<ClockTicks> _times;
+    int _total_frame_count{0};
+    ClockStepSummary _step_summary{};
+    ContainerIdentity _identity{};
+};
+```
+
+```cpp
+// NEW: src/TimeFrame/TemporalGapSegmentation.hpp
+// Pure Tier-0 continuity geometry over (TimeIndexStorage, TimeFrame) strictly in ClockTicks.
+#ifndef TIMEFRAME_TEMPORAL_GAP_SEGMENTATION_HPP
+#define TIMEFRAME_TEMPORAL_GAP_SEGMENTATION_HPP
+
+#include "ClockTicks.hpp"
+#include "TimeFrame.hpp"
+#include "TimeIndexStorage.hpp"
+
+#include <cstddef>
+#include <optional>
+#include <vector>
+
+namespace Neuralyzer::Time {
+
+/// Policy defining when two consecutive stored samples are separated by a physical ClockTicks gap.
+struct ClockTicksGapSpec {
+    /// Explicit maximum allowed physical step in ClockTicks between adjacent stored samples.
+    /// When std::nullopt, derived automatically from clock cadence (cadence_multiplier * nominal_step_ticks).
+    std::optional<ClockTicks> max_step_ticks = std::nullopt;
+
+    /// Multiplier applied to TimeFrame::stepSummary().nominal_step_ticks when max_step_ticks is unset.
+    double cadence_multiplier = 1.5;
+
+    /// When true, disables gap splitting entirely (treats the container as one segment [0, N)).
+    bool ignore_gaps = false;
+};
+
+/// Half-open contiguous storage-index range [begin_idx, end_idx) with no internal ClockTicks gap.
+struct ContiguousIndexSegment {
+    std::size_t begin_idx{0U};
+    std::size_t end_idx{0U};
+
+    [[nodiscard]] constexpr std::size_t size() const noexcept { return end_idx - begin_idx; }
+    [[nodiscard]] constexpr bool empty() const noexcept { return begin_idx >= end_idx; }
+    [[nodiscard]] constexpr bool operator==(ContiguousIndexSegment const &) const noexcept = default;
+};
+
+/// Resolve the concrete ClockTicks gap threshold for a given clock (or 1 tick/index if clock == nullptr).
+/// Returns std::nullopt when spec.ignore_gaps is true.
+[[nodiscard]] std::optional<ClockTicks> resolveMaxStepTicks(
+        ClockTicksGapSpec const & spec,
+        TimeFrame const * clock) noexcept;
+
+/// Partition storage [0, storage.size()) into maximal contiguous ClockTicks segments.
+/// O(1) single-segment fast path when spec.ignore_gaps is true OR
+/// (storage is DenseTimeIndexStorage && clock->stepSummary().is_uniform && nominal_step <= max_step).
+[[nodiscard]] std::vector<ContiguousIndexSegment> partitionContiguousSegments(
+        TimeIndexStorage const & storage,
+        TimeFrame const * clock,
+        ClockTicksGapSpec const & spec = {});
+
+} // namespace Neuralyzer::Time
+
+#endif // TIMEFRAME_TEMPORAL_GAP_SEGMENTATION_HPP
+```
+
+```cpp
+// NEW: src/TransformsV2/core/SegmentGapPolicy.hpp
+// Reusable reflect-cpp parameter sub-struct shared across temporal TransformsV2 algorithms.
+namespace Neuralyzer::Transforms::V2 {
+
+enum class ShortChunkPolicy {
+    DropChunk, ///< Omit segments shorter than the algorithm's minimum required length
+    FillNaN,   ///< Preserve timestamps and fill output samples with quiet_NaN()
+    FillZero   ///< Preserve timestamps and fill output samples with 0.0f
+};
+
+/// Denominator convention for finite-difference derivatives inside a contiguous ClockTicks segment.
+enum class DerivativeScaling {
+    PerClockTick, ///< Exact physical rate: (x[b] - x[a]) / (T(b) - T(a)) in ClockTicks (default; NaN if dt == 0)
+    PerSample     ///< Discrete index-step difference: e.g. (x[i+w] - x[i-w]) / (2 * w), (x[i] - x[i-w])
+};
+
+struct SegmentGapPolicy {
+    bool respect_gaps = true;                                 ///< Split execution at ClockTicks gaps
+    std::optional<std::int64_t> max_gap_ticks = std::nullopt; ///< Explicit ClockTicks threshold (nullopt = auto cadence)
+    double cadence_multiplier = 1.5;                          ///< Auto threshold multiplier over TimeFrame nominal step
+    ShortChunkPolicy short_chunk_policy = ShortChunkPolicy::FillNaN;
+
+    [[nodiscard]] Neuralyzer::Time::ClockTicksGapSpec toGapSpec() const noexcept;
+};
+
+/// Populate uniform AutoParamWidget tooltips/groups/units for embedded SegmentGapPolicy fields.
+void annotateSegmentGapPolicySchema(ParameterSchema & schema);
+
+} // namespace Neuralyzer::Transforms::V2
+
+// NEW: src/TransformsV2/detail/SegmentedExecution.hpp
+// Shared chunked runner: partitions by ClockTicks, gates by algorithm min_segment_length,
+// runs pure contiguous-span kernel on viable chunks, and reassembles output + TimeIndexStorage.
+namespace Neuralyzer::Transforms::V2::detail {
+
+template<typename ChunkKernelFn>
+[[nodiscard]] std::shared_ptr<AnalogTimeSeries> executeSegmentedAnalog(
+        AnalogTimeSeries const & input,
+        SegmentGapPolicy const & gap_policy,
+        std::size_t min_segment_length,
+        ComputeContext const & ctx,
+        ChunkKernelFn && kernel);
+
+} // namespace Neuralyzer::Transforms::V2::detail
+
+// NEW: src/TransformsV2/algorithms/ImputeShortGaps/ImputeShortGaps.hpp
+// Explicit temporal imputation transform for short ClockTicks gaps and NaN runs.
+// Leaves gaps > max_bridge_ticks untouched and emits exact PiecewiseRunMap provenance
+// (1:1 ContiguousIndexRuns for observed samples; bracketed SparseIndexOutliers for simulated samples).
+namespace Neuralyzer::Transforms::V2::Examples {
+
+enum class TemporalImputationMethod {
+    Linear,        ///< Linear interpolation between bracketing observed samples
+    ZeroOrderHold, ///< Forward-fill from left bracket (causal; no lookahead bleed)
+    Nearest,       ///< Nearest observed sample in ClockTicks
+    CubicSpline    ///< Natural/Akima cubic interpolation using local bracketing samples
+};
+
+struct ImputeShortGapsParams {
+    TemporalImputationMethod method = TemporalImputationMethod::Linear;
+    std::int64_t max_bridge_ticks = 0; ///< Maximum ClockTicks gap to impute (0 = up to 2x nominal step)
+    bool impute_nan_values = true;     ///< Also treat finite-spaced NaN runs (e.g., TensorDesign columns) as gaps
+};
+
+struct ImputationExecutionResult {
+    std::shared_ptr<AnalogTimeSeries> series;
+    Neuralyzer::Entity::Lineage::PiecewiseRunMap provenance_map; ///< Observed runs + simulated outliers
+};
+
+[[nodiscard]] ImputationExecutionResult imputeShortGapsWithProvenance(
+        AnalogTimeSeries const & input,
+        ImputeShortGapsParams const & params,
+        ComputeContext const & ctx);
+
+} // namespace Neuralyzer::Transforms::V2::Examples
+```
+
+```cpp
+// NEW: src/DataManager/DerivedPropertyCache.hpp
+// Decentralized compile-time tag cache (LLVM AnalysisManager / Salsa pattern).
+// Zero string keys, zero central god-struct, 0 B overhead on DataObjects/TimeFrame.
+// Versions and achieved fidelity live in Entry (not Key), so mutations overwrite in-place
+// with zero ghost-key buildup and Exact monotonically subsumes Approximate.
+namespace Neuralyzer {
+
+enum class PropertyFidelity : std::uint8_t {
+    Approximate = 0, ///< Deterministic fast estimate allowed on large series (e.g., DataViewer lane scaling)
+    Exact = 1        ///< Full exact pass required (scientific transforms, Diagnostics)
+};
+
+class DerivedPropertyCache {
+public:
+    /// Query or compute Tag::Result for a hosted (data, clock, params) tuple at >= min_fidelity.
+    /// Thread-safe: shared_mutex read fast path; compute() runs outside the lock;
+    /// Exact entries satisfy Approximate queries; Exact queries promote Approximate entries in-place.
+    template<typename Tag, typename DataT>
+    [[nodiscard]] std::shared_ptr<typename Tag::Result const> query(
+            DataT const & data,
+            TimeFrame const * clock,
+            typename Tag::Params const & params = {},
+            PropertyFidelity min_fidelity = PropertyFidelity::Exact);
+
+    /// Eagerly drop all cached entries referencing container_id (data or clock) on delete/overwrite.
+    void evictContainer(EntityId container_id);
+
+private:
+    struct IBucket {
+        virtual ~IBucket() = default;
+        virtual void evictContainer(EntityId id) = 0;
+    };
+
+    template<typename Tag>
+    struct TypedBucket final : IBucket {
+        struct Key {
+            EntityId data_id{};
+            EntityId clock_id{};
+            typename Tag::Params params{};
+            bool operator==(Key const &) const = default;
+        };
+        struct Entry {
+            std::uint32_t data_version{0};
+            std::uint32_t clock_version{0};
+            PropertyFidelity achieved_fidelity{PropertyFidelity::Exact};
+            std::shared_ptr<typename Tag::Result const> value;
+        };
+        std::unordered_map<Key, Entry, /* KeyHash */> entries; // Bounded via per-bucket LRU cap
+        void evictContainer(EntityId id) override;
+    };
+
+    template<typename Tag>
+    static void const * tagId() noexcept {
+        static char const anchor = 0;
+        return &anchor;
+    }
+
+    mutable std::shared_mutex _mutex;
+    std::unordered_map<void const *, std::unique_ptr<IBucket>> _buckets;
+};
+
+/// Cache-oblivious free helper: hits cache when non-null AND data (and clock, if Tag::depends_on_clock)
+/// carry valid EntityIds; otherwise bypasses cache and calls Tag::compute() directly.
+template<typename Tag, typename DataT>
+[[nodiscard]] std::shared_ptr<typename Tag::Result const> queryProperty(
+        DerivedPropertyCache * cache_or_null,
+        DataT const & data,
+        TimeFrame const * clock = nullptr,
+        typename Tag::Params const & params = {},
+        PropertyFidelity min_fidelity = PropertyFidelity::Exact);
+
+} // namespace Neuralyzer
+
+// MODIFY: src/TransformsV2/core/ComputeContext.hpp
+// Optional non-owning cache pointer (forward-declared; transforms stay decoupled from DataManager).
+namespace Neuralyzer { class DerivedPropertyCache; }
+namespace Neuralyzer::Transforms::V2 {
+struct ComputeContext {
+    // ... existing progress / is_cancelled / log / provenance_tracker ...
+    Neuralyzer::DerivedPropertyCache * property_cache = nullptr; ///< Populated by DataManagerPipelineExecutor
+};
+} // namespace Neuralyzer::Transforms::V2
+
+// Example Tag living in src/DataObjects/AnalogTimeSeries/utils/statistics.hpp (NOT in DerivedPropertyCache.hpp):
+// struct AnalogMomentsTag {
+//     struct Params { bool operator==(Params const &) const noexcept = default; };
+//     struct Result { double mean; double std_dev_population; double std_dev_sample; float min_val; float max_val; };
+//     static constexpr bool depends_on_clock = false;
+//     static Result compute(AnalogTimeSeries const & series, Params const &);
+// };
+```
+
+```cpp
+// MODIFY: src/CorePlotting/Mappers/MappedElement.hpp
+// Replace bare int64_t time_index with physical ClockTicks so GapDetector never drifts from plotted X.
+struct MappedAnalogVertex {
+    float x;               ///< Plotted world-space X (relative to view origin for float precision)
+    float y;               ///< Layout-transformed Y value
+    ClockTicks clock_time; ///< Exact 64-bit physical timestamp for lossless ClockTicks gap checks
+};
+
+// MODIFY: src/CorePlotting/Transformers/GapDetector.hpp
+// Unify transform() and segmentByGaps() onto a single ClockTicks threshold (no float precision loss,
+// no split between TimeFrameIndex and ClockTicks).
+class GapDetector {
+public:
+    struct Config {
+        std::optional<ClockTicks> max_step_ticks = std::nullopt; ///< Physical ClockTicks threshold
+        float value_threshold = -1.0f;                           ///< Optional amplitude discontinuity break
+        int min_segment_length = 2;
+    };
+    // ...
+};
+```
+
+```cpp
+// MODIFY: src/WhiskerToolbox/DataViewer_Widget/Core/DataViewerStateData.hpp
+// Migrate per-series gap configuration from ambiguous "samples" float to explicit ClockTicks policy.
+struct AnalogSeriesOptionsData {
+    // ...
+    AnalogGapHandlingMode gap_handling = AnalogGapHandlingMode::AlwaysConnect;
+    bool auto_gap_threshold = true;         ///< Derive threshold from TimeFrame nominal cadence
+    std::int64_t gap_threshold_ticks = 0;   ///< Explicit ClockTicks threshold when !auto_gap_threshold
+    // Legacy JSON compatibility handled via optional/migration reader if old workspace files specify float gap_threshold
+};
+```
+
+### 5.4 Alternatives Considered (Mandatory Tier-0 Check)
+
+1. **Rejected — Define gaps in `TimeFrameIndex` ("frames") and shortcut on `DenseTimeIndexStorage`:**
+   Would require zero `TimeFrame` changes, but is fundamentally blind to non-uniform `TimeFrame` hardware dropouts and makes thresholds meaningless across 30 kHz vs. 500 Hz clocks or upsampled `TimeFrame`s.
+2. **Rejected — Keep gap segmentation out of Tier-0 `TimeFrame` and implement separate helpers in `TransformsV2`, `CorePlotting`, and `Diagnostics`:**
+   Avoids touching Tier-0 `TimeFrame.hpp`, but guarantees the exact drift that currently exists: `DataViewer` breaks lines at `total_frame_count / 1000` frames, `AnalogIntervalThreshold` breaks at `1.5x` `timestamps[0..2]` frames, and `AnalogDifference` doesn't break at all. Because `TimeFrame` + `TimeIndexStorage` *already live in Tier-0 `TimeFrame`*, a pure stateless `(TimeIndexStorage, TimeFrame) -> vector<ContiguousIndexSegment>` utility is strictly downward and expresses only Tier-0 concepts (`ClockTicks`, `TimeFrame`, `TimeIndexStorage`).
+3. **Rejected — Store a per-sample `is_interpolated` bitmask on `AnalogTimeSeries` / `TensorData` / `EntitySlot`:**
+   Violates the `0 B` hot-SoA overhead invariant and forces every container constructor, CoW view, and serializer to propagate a shadow bitmask. Tracking simulated samples via `ImputeShortGaps` `OpNode` + `PiecewiseRunMap` (`runs` = observed, `outliers` = simulated brackets) costs `0 B` per observed sample and works identically for `AnalogTimeSeries`, `TensorData`, and `EntityId`-bearing spatial containers.
+4. **Rejected — Embed an open-ended `mutable` statistics cache (`std_dev`, `autocorrelation`, etc.) inside Tier-1 `AnalogTimeSeries` / `DataObject`:**
+   Forces `mutable` synchronization onto every container instance (breaking simple move/concurrent-read semantics), bloats Tier-1 headers every time a Tier-2 algorithm needs a new statistic, and silently goes stale when the container's `TimeFrame` changes without mutating `_data_storage`. An external Tier-2 `DerivedPropertyCache` using decentralized compile-time `Tag` buckets (`TypedBucket<Tag>` with versions stored in `Entry` + eager `evictContainer()` in `DataManager`) avoids all three issues, eliminates string-key typos, prevents obsolete-version accumulation, and keeps callers like `DataViewer_Widget` completely cache-oblivious.
+5. **Complementary (Not a Replacement) — Explicit Valid-Epoch `DigitalIntervalSeries` Masks:**
+   Allowing users to attach an explicit `DigitalIntervalSeries` of valid recording/trial epochs is a great higher-level workflow (Tier 1/2), but it does not replace automatic physical-time gap detection between consecutive stored samples on sparse containers or irregular clocks. The two compose cleanly: valid-epoch intervals can simply split segments further.
+
+---
+
+## 6. Impacted Systems Checklist
+
+| System | Specific Files & Responsibilities to Update |
+| :--- | :--- |
+| **`TimeFrame` (Tier 0)** | ✅ Done: `TimeFrame.hpp/.cpp` (`ClockStepSummary`), `TimeIndexStorage.hpp` (`isDense()`), `TemporalGapSegmentation.hpp/.cpp`, and `tests/TimeFrame/TemporalGapSegmentation.test.cpp` (uniform dense, non-uniform hardware dropout, sparse gaps, single-sample, empty, clockless). |
+| **`DataManager` (Tier 2)** | ✅ Done: `DerivedPropertyCache.hpp/.cpp` (decentralized `Tag` buckets, `Entry`-stored versions & monotonic `PropertyFidelity` promotion, bounded per-bucket LRU, eager `evictContainer()` in `deleteData`/`removeTime`/`setTime`/`setTimeKey`/`writeData`/`reviseDataInPlace`/`reset`), `AnalogMomentsTag.hpp/.cpp`, `GapSegmentsTag.hpp`, `ComputeContext::property_cache` injection in `DataManagerPipelineExecutor` & `executePipeline`, and `DerivedPropertyCache.test.cpp`. |
+| **`Entity` Lineage (Tier 1)** | ✅ Verified: `CouplingStencil.hpp/.cpp` and `PiecewiseRunMap` support `WindowStencil::in_clock_ticks = true`, `GlobalMomentCoupling`, and bracketed outlier provenance (`(dst, src_L), (dst, src_R)`), verified via `resolveElementToRoots` and `ShadowOracle` Laws M1/M2. |
+| **`TransformsV2` Imputation & Shared Runner (Tier 2)** | ✅ Done: `SegmentGapPolicy.hpp/.cpp` (`DerivativeScaling::PerClockTick` default + `PerSample`), `detail/SegmentedExecution.hpp`, `ComputeContext::output_mapping`, and `ImputeShortGaps` / `TensorImputeShortGaps` emitting exact `PiecewiseRunMap` provenance (`runs` = observed, `outliers` = simulated brackets). |
+| **`TransformsV2` Finite Differences & Lags (Tier 2)** | ✅ Done: Migrated `AnalogDifference`, `TensorCentralDifference`, `TensorTemporalNeighbors`, and `TransformCouplingCatalog` onto `ClockTicks` segments & segment-local `Clamp` (clears `FUZZ-005`, `23–55×` hot-loop speedup). |
+| **`TransformsV2` Resampling & Spectral (Tier 2)** | ✅ Done (`G2a.3`): Migrated `AnalogHilbertPhase` (native `SegmentedExecution` + `ShortChunkPolicy` + `NaN` sub-run isolation) and `SincInterpolation` (gap-aware polyphase windowed-sinc filter bank + `SegmentGapPolicy` + `TransformCouplingCatalog`) onto `ClockTicks` segments. |
+| **`TransformsV2` Threshold Detectors (Tier 2)** | ✅ Done: Migrated `AnalogEventThreshold` (`lockout_time`) & `AnalogIntervalThreshold` (`lockout_time`, `min_duration`) to physical `ClockTicks`; replaced `timestamps[0..2]` heuristic with `SegmentGapPolicy` + `GapSegmentsTag`; updated `TransformCouplingCatalog` (`GlobalMomentCoupling` clears `FUZZ-006`). |
+| **`TensorDesign` (Tier 2)** | ✅ Ready via `TensorImputeShortGaps` (per-column interior `NaN`-run + sparse row imputation over 2D `TensorData` preserving row-level `PiecewiseRunMap`). |
+| **`CorePlotting` (Tier 2)** | **`G3b`:** Unify `GapDetector::transform` and `GapDetector::segmentByGaps` on lossless 64-bit `ClockTicks`; migrate `MappedAnalogVertex` & `TimeSeriesMapper::mapAnalogSeriesWithIndices`; add multi-segment `MinMaxPolylineDecimation` gap-preservation tests. |
+| **`DataViewer_Widget` & Plots (Tier 3)** | **`G3a`:** Migrate `AnalogSeriesHelpers` / `TimeSeriesDataStore` onto `DerivedPropertyCache` + `AnalogMomentsTag` (`PropertyFidelity::Approximate`).<br>**`G3c`:** Replace `total_frame_count / 1000.0f` in `OpenGLWidget.cpp:720` with `ClockTicksGapSpec`; migrate `AnalogSeriesOptionsData`, `AnalogViewer_Widget`, `SceneBuildingHelpers`, `SVGExporter`, and `AnalogVertexCache` to `ClockTicks` gaps.<br>**`G3d` *(optional)*:** Render `ImputeShortGaps` `OpNode` outlier spans with distinct dashed/tinted styling. |
+| **`Diagnostics` (Tier 2)** | **`G4`:** Pre-analytical QC checks for non-uniform clocks, dropouts, and imputed-bridge taint cones; `ImputationBridgeUncertaintyModel` inside `ShadowDagEvaluator` to propagate Brownian-bridge / GP epistemic variance and imputation-method sensitivity (`Linear` vs `Cubic` vs `LeaveGapped`). |
+
+---
+
+## 7. Resolved Design Decisions (Aligned for Phase G2+)
+
+1. **Derivative Denominator on Irregular (Within-Segment) Clocks — ✅ Resolved (`PerClockTick` default):**
+   - Gap detection/splitting is owned exclusively by shared `GapSegmentsTag` / `SegmentedExecution` infrastructure (and short-gap imputation + UQ by the upstream `ImputeShortGaps` transform); individual difference transforms never perform gap imputation or UQ.
+   - Inside each gap-free `ContiguousIndexSegment`, `AnalogDifference` and `TensorCentralDifference` expose `DerivativeScaling` with **`PerClockTick` as the default** (`(x[b] - x[a]) / (T(b) - T(a))` in physical `ClockTicks`, returning `NaN` if `dt == 0`, and falling back to 1 tick per `TimeFrameIndex` when `clock == nullptr`) and **`PerSample` as an explicit opt-in** (discrete index-step scaling `(x[i+w] - x[i-w]) / (2 * w)`, `(x[i] - x[i-w])`, `(x[i+w] - x[i])`). On uniform 1-tick/frame clocks (`0, 1, 2, ...`), `PerClockTick` and `PerSample` coincide for `Central` (`window = 1` / `w`) and `Backward`/`Forward` (`window = 1`).
+2. **`AnalogEventThreshold` & `AnalogIntervalThreshold` Parameter Units — ✅ Resolved (`ClockTicks`):**
+   - Migrate `AnalogEventThresholdParams::lockout_time` and `AnalogIntervalThresholdParams::min_duration` to physical **`ClockTicks`** (consistent with `ShiftDigitalEventSeries` and `NormalizeDigitalEventSeriesRelative`), falling back to 1 tick per `TimeFrameIndex` when `clock == nullptr`.
+   - Update `TransformCouplingCatalog` so `AnalogIntervalThreshold` (always) and `AnalogEventThreshold` (whenever `lockout_time > 0`) report `GlobalMomentCoupling`, resolving `FUZZ-006`.
+3. **Behavior of `Clamp` Edge Policy at Interior Gaps — ✅ Resolved (Segment-local `Clamp`):**
+   - At the left/right edges of a contiguous segment created by a dropout or pause (e.g., frames `0..14` and `20..30`), `Clamp` clamps to the **segment's own boundary** (frame `20` clamps `t - 1` to frame `20`, never across the gap to frame `14`), preserving local `WindowStencil` soundness.
+4. **Sequencing for `FUZZ-005` & `FUZZ-006` — ✅ Resolved (No G0 hack; incremental G2a sub-phases):**
+   - Skip tactical G0 widening and land G2a in three small, independently verified increments (`G2a.1` → `G2a.2` → `G2a.3`) with full repo `ctest` after each increment.
+
+---
+
+## 8. Phase G3 Detailed Breakdown (`G3a`–`G3d`: Orthogonal Caching vs. Plotting Gap Semantics)
+
+Phase G3 touches four **mutually independent concerns** across Tier 2 (`CorePlotting`) and Tier 3 (`DataViewer_Widget`). Splitting G3 into four small, independently shippable sub-phases avoids conflating analog statistics caching with `ClockTicks` polyline segmentation, keeps every PR small and easy to review, and allows `G3a` and `G3b` to land in either order.
+
+### Phase G3a — `DataViewer_Widget` Analog Moments Caching (`DerivedPropertyCache` + `AnalogMomentsTag`)
+
+#### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
+- **Owning Modules & Tiers:**
+  - **`DataViewer_Widget` (`Tier 3` — `AnalogSeriesHelpers.{hpp,cpp}`, `TimeSeriesDataStore.{hpp,cpp}`, `OpenGLWidget.cpp`):** Populates view-local lane scaling (`SeriesDataCache::cached_mean`, `individual_std_dev`, `intrinsic_scale`, group-scaling overrides) by calling `Neuralyzer::queryProperty<AnalogMomentsTag>(cache, *series, nullptr, {}, PropertyFidelity::Approximate)`.
+  - **`DataManager` (`Tier 2` — `DerivedPropertyCache`) & `AnalogTimeSeries` (`Tier 1` — `AnalogMomentsTag`):** Already own version-validated memoization and the deterministic strided `Approximate` / full `Exact` fidelity lattice (`G1b`).
+- **Non-Goals / Forbidden Knowledge:** Zero changes to gap detection, `GapDetector`, `MappedAnalogVertex`, `AnalogVertexCache`, or `AnalogSeriesOptionsData`. `CorePlotting::SeriesDataCache` does **not** acquire a dependency on `DataManager` or `DerivedPropertyCache` (it remains a pure Tier-2 view-local display scaling struct; group-scaling overrides stay in `DataViewer_Widget`).
+
+#### 2. Layering & Build-Graph Delta Table (LLVM)
+
+| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
+| :--- | :---: | :--- | :--- | :--- |
+| `CorePlotting` | `2` | `None` (`SeriesDataCache.hpp` unchanged; retains view-local `intrinsic_scale` / `individual_std_dev` for group scaling) | `None` | Zero |
+| `DataViewer_Widget` | `3` | `AnalogSeriesHelpers.hpp` (optional `DerivedPropertyCache *` parameter), `TimeSeriesDataStore.hpp` (optional `DerivedPropertyCache *` injection) | `None` (already links `DataManager`) | `DataViewer_Widget` leaf + tests |
+
+#### 3. Literal C++ Header Sketches (Google)
+
+```cpp
+// MODIFY: src/WhiskerToolbox/DataViewer/AnalogTimeSeries/AnalogSeriesHelpers.hpp
+// Cache-oblivious entry point: hits DataManager's DerivedPropertyCache when non-null & hosted,
+// computes deterministic Approximate moments directly when nullptr/detached.
+namespace Neuralyzer { class DerivedPropertyCache; }
+
+void setAnalogIntrinsicPropertiesForCache(
+        AnalogTimeSeries const * analog,
+        CorePlotting::SeriesDataCache & data_cache,
+        Neuralyzer::DerivedPropertyCache * property_cache = nullptr);
+
+// MODIFY: src/WhiskerToolbox/DataViewer_Widget/Core/TimeSeriesDataStore.hpp
+namespace DataViewer {
+class TimeSeriesDataStore : public QObject {
+public:
+    /// Inject non-owning session DerivedPropertyCache (e.g. from DataManager::propertyCache()).
+    void setPropertyCache(Neuralyzer::DerivedPropertyCache * cache) noexcept;
+
+    /// Refresh intrinsic mean/std_dev for an existing series when its edit_version advances
+    /// (O(1) cache hit when unchanged or when exact moments were already computed upstream).
+    void refreshAnalogIntrinsicProperties(std::string const & key);
+};
+} // namespace DataViewer
+```
+
+- **Key Cleanups Included in `G3a`:**
+  - Remove `std::cout << "Standard deviation calculation took ..."` spam in `TimeSeriesDataStore.cpp:39`.
+  - Remove duplicate `calculate_mean` + `calculate_std_dev_approximate` calls in `AnalogSeriesHelpers.cpp` in favor of a single `queryProperty<AnalogMomentsTag>(property_cache, *analog, nullptr, {}, PropertyFidelity::Approximate)` call (reusing `Exact` results for free if any transform already computed them, and auto-invalidating on container mutation via `edit_version`).
+  - Wire `DataViewer_Widget` / `OpenGLWidget` to pass `&data_manager->propertyCache()` into `TimeSeriesDataStore::setPropertyCache(...)` and refresh on data-changed notifications.
+
+---
+
+### Phase G3b — `CorePlotting` Unified `ClockTicks` Gap Detection (`MappedAnalogVertex`, `GapDetector`, & Decimation)
+
+#### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
+- **Owning Module & Tier:** **`CorePlotting` (`Tier 2` — `Mappers/MappedElement.hpp`, `Mappers/TimeSeriesMapper.{hpp,cpp}`, `Transformers/GapDetector.{hpp,cpp}`, `LineDecimation/MinMaxPolylineDecimation.test.cpp`):**
+  - Owns lossless 64-bit `ClockTicks` storage on `MappedAnalogVertex` and a single unified `GapDetector::Config` (`ClockTicksGapSpec` / `std::optional<ClockTicks> max_step_ticks` + optional `value_threshold` + `min_segment_length`) shared by both `GapDetector::transform(...)` and `GapDetector::segmentByGaps(...)`.
+  - Delegates `ClockTicks` cadence resolution (`resolveMaxStepTicks`) and contiguous segment partitioning (`partitionContiguousSegments`) to Tier-0 `TimeFrame/TemporalGapSegmentation.hpp`, eliminating float timestamp precision loss above $2^{24}$ ticks and eliminating intermediate `std::vector<float>` copies in `GapDetector::transform`.
+- **Non-Goals / Forbidden Knowledge:** Zero Qt, zero `DataManager`, zero `DataViewerStateData` or UI spinbox edits. Callers in `DataViewer_Widget` only receive minimal compile-compatibility call-site adaptations until `G3c` switches them to `ClockTicks` options.
+
+#### 2. Layering & Build-Graph Delta Table (LLVM)
+
+| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
+| :--- | :---: | :--- | :--- | :--- |
+| `CorePlotting` | `2` | `MappedElement.hpp` (`ClockTicks clock_time` on `MappedAnalogVertex`), `GapDetector.hpp` (`ClockTicks` `Config`, `TimeFrame/TemporalGapSegmentation.hpp`) | `None` (already links `TimeFrame`) | `CorePlotting` + plotting widgets |
+
+#### 3. Literal C++ Header Sketches (Google)
+
+```cpp
+// MODIFY: src/CorePlotting/Mappers/MappedElement.hpp
+#include "TimeFrame/ClockTicks.hpp"
+
+struct MappedAnalogVertex {
+    float x{0.0f};             ///< Plotted world-space X (view-relative for float precision)
+    float y{0.0f};             ///< Layout-transformed Y value
+    ClockTicks clock_time{0};  ///< Exact 64-bit physical timestamp for lossless ClockTicks gap checks
+
+    MappedAnalogVertex() = default;
+    MappedAnalogVertex(float x_, float y_, ClockTicks t_) : x(x_), y(y_), clock_time(t_) {}
+    [[nodiscard]] MappedVertex toVertex() const noexcept { return MappedVertex{x, y}; }
+};
+
+// MODIFY: src/CorePlotting/Transformers/GapDetector.hpp
+#include "TimeFrame/TemporalGapSegmentation.hpp"
+
+class GapDetector {
+public:
+    struct Config {
+        /// Physical ClockTicks gap policy (unset max_step_ticks = auto from clock cadence;
+        /// ignore_gaps = true disables time-based breaks).
+        Neuralyzer::Time::ClockTicksGapSpec gap_spec{};
+
+        /// Optional amplitude discontinuity break (-1.0f = disabled).
+        float value_threshold{-1.0f};
+
+        /// Minimum number of samples required to emit a polyline strip.
+        int min_segment_length{2};
+    };
+
+    /// Direct AnalogTimeSeries -> segmented batch using Tier-0 partitionContiguousSegments
+    /// (zero intermediate float timestamp copy, lossless 64-bit ClockTicks).
+    [[nodiscard]] RenderablePolyLineBatch transform(
+            AnalogTimeSeries const & series,
+            TimeFrame const & time_frame,
+            EntityId entity_id = EntityId(0)) const;
+
+    /// Range-based segmentation comparing exact 64-bit MappedAnalogVertex::clock_time deltas
+    /// against resolved max_step_ticks (or config.gap_spec.max_step_ticks).
+    template<std::ranges::input_range Range>
+        requires std::same_as<std::ranges::range_value_t<Range>, MappedAnalogVertex>
+    [[nodiscard]] static RenderablePolyLineBatch segmentByGaps(
+            Range && vertices,
+            Config const & config,
+            TimeFrame const * clock = nullptr);
+};
+```
+
+- **Decimation Guarantee Verified in `G3b`:** Add unit tests on `decimatePolyLineBatchMinMax` over multi-segment batches emitted by `GapDetector` confirming that min–max buckets never bridge across gap breaks and segment counts/endpoints are preserved.
+
+---
+
+### Phase G3c — `DataViewer_Widget` `ClockTicks` Gap State, UI, SVG Export, & Gap-Aware `AnalogVertexCache`
+
+#### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
+- **Owning Module & Tier:** **`DataViewer_Widget` (`Tier 3` — `DataViewerStateData.hpp`, `AnalogViewer_Widget.{ui,cpp}`, `OpenGLWidget.cpp`, `SceneBuildingHelpers.{hpp,cpp}`, `SVGExporter.cpp`, `AnalogVertexCache.{hpp,cpp}`):**
+  - Deletes the broken `std::max(2.0f, total_frame_count / 1000.0f)` heuristic in `OpenGLWidget::addAnalogTimeSeries()` (`OpenGLWidget.cpp:720`) and replaces it with `auto_gap_threshold = true` (`ClockTicksGapSpec` resolved from `TimeFrame::stepSummary()`).
+  - Eliminates the lossy `int64_t -> float -> int32_t` X-coordinate round-trip in `SceneBuildingHelpers::buildAnalogSeriesBatchSimplified()` (`SceneBuildingHelpers.cpp:95-105`), which corrupted timestamps above $2^{24}$ ticks whenever gap detection was enabled.
+  - Extends `AnalogVertexCache` (whose `CachedAnalogVertex` *already* stores 64-bit `ClockTicks x`) so `buildAnalogSeriesBatchCached()` supports `ClockTicks` gap splitting (`line_start_indices` / `line_vertex_counts`) both with and without min–max decimation—eliminating the discrepancy where scrolling-cache mode silently ignored gap settings (`SceneBuildingHelpers.cpp:409`).
+- **Non-Goals / Forbidden Knowledge:** Does **not** touch `DerivedPropertyCache` (`G3a`), `TransformsV2`, or `Diagnostics` (`G4`). Preserves backward-compatible deserialization of legacy `DataViewerStateData` JSON files containing `float gap_threshold`.
+
+#### 2. Layering & Build-Graph Delta Table (LLVM)
+
+| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
+| :--- | :---: | :--- | :--- | :--- |
+| `DataViewer_Widget` | `3` | `DataViewerStateData.hpp` (`auto_gap_threshold`, `gap_threshold_ticks`), `SceneBuildingHelpers.hpp` (`ClockTicksGapSpec`), `AnalogVertexCache.hpp` (optional `std::optional<ClockTicks> max_step_ticks` overload writing `line_start_indices` / `line_vertex_counts`) | `None` | `DataViewer_Widget` leaf + tests |
+
+#### 3. Literal C++ Header Sketches (Google)
+
+```cpp
+// MODIFY: src/WhiskerToolbox/DataViewer_Widget/Core/DataViewerStateData.hpp
+struct AnalogSeriesOptionsData {
+    // ... existing style, user_scale_factor, y_offset ...
+    AnalogGapHandlingMode gap_handling = AnalogGapHandlingMode::AlwaysConnect;
+    bool enable_gap_detection = false;
+    bool auto_gap_threshold = true;        ///< Derive ClockTicks threshold from TimeFrame nominal cadence
+    std::int64_t gap_threshold_ticks = 0;  ///< Explicit ClockTicks threshold when !auto_gap_threshold
+    double gap_cadence_multiplier = 1.5;   ///< Multiplier over nominal_step_ticks in auto mode
+    bool enable_min_max_line_decimation = false;
+};
+
+// MODIFY: src/WhiskerToolbox/DataViewer_Widget/Rendering/AnalogVertexCache.hpp
+class AnalogVertexCache {
+public:
+    /// Extract visible vertices into a segmented RenderablePolyLineBatch, breaking strips
+    /// wherever adjacent CachedAnalogVertex::x deltas exceed *max_step_ticks (if set).
+    void extractSegmentedBatch(
+            TimeFrameIndex start,
+            TimeFrameIndex end,
+            ClockTicks x_origin_master_absolute_time,
+            std::optional<ClockTicks> max_step_ticks,
+            int min_max_bucket_count,
+            CorePlotting::RenderablePolyLineBatch & out_batch) const;
+};
+```
+
+---
+
+### Phase G3d *(Optional Polish)* — Visual Overlay Styling for Imputed Spans (`ImputeShortGaps` `OpNode`)
+
+#### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
+- **Owning Module & Tier:** **`DataViewer_Widget` (`Tier 3` — `SceneBuildingHelpers`, `OpenGLWidget`, `SVGExporter`, `AnalogSeriesOptionsData`):**
+  - Queries `EntityRegistry::findProducerOp(series_vid)` once per hosted series (when `highlight_imputed_spans` is enabled): if the producer `OpNode` is an `ImputeShortGaps` step with a `PiecewiseRunMap` containing non-empty `outliers()`, extracts the simulated index spans and renders them as a secondary styled polyline batch (e.g., dashed or tinted/lower-alpha overlay) while keeping observed segments solid.
+- **Non-Goals / Forbidden Knowledge:** Strictly `0 B` overhead on `AnalogTimeSeries` and `CorePlotting::MappedAnalogVertex`; zero coupling from `CorePlotting` to `Entity::Lineage::ProvenanceDag`. Completely opt-in and independent of `G3a`–`G3c`.
+
+---
+
+## 9. Phased Implementation Roadmap
+
+| Phase | Status | Scope | Exit Gate |
+| :---: | :---: | :--- | :--- |
+| **G0** *(Optional tactical unblock)* | `Skipped / Deferred` | `FUZZ-006` (`GlobalMomentCoupling`) + runtime sparse-gap `WindowStencil` widening for `FUZZ-005` | *(Superseded by proceeding directly through G1 → G1b → G2a)* |
+| **G1** | ✅ `Complete` | Tier-0 `TimeFrame::ClockStepSummary` + `TimeIndexStorage::isDense()` + `TemporalGapSegmentation.hpp/.cpp` (`O(1)` dense+bounded-step fast path, `floor` cadence threshold) | `4/4` new `test_timeframe` cases PASS (`TemporalGapSegmentation.test.cpp`); `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` verified with zero regressions |
+| **G1b** | ✅ `Complete` | Tier-2 `DerivedPropertyCache.hpp/.cpp` (decentralized `Tag` buckets, `Entry`-stored versions, monotonic `PropertyFidelity` promotion, bounded LRU, `DataManager` eager eviction hooks) + `ComputeContext::property_cache` + `AnalogMomentsTag` / `GapSegmentsTag` | `DerivedPropertyCache.test.cpp` + `DataManagerPipelineExecutor` injection test PASS; `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` (`101/101` Qt/GUI + non-Qt) verified with zero regressions |
+| **G2a.1** | ✅ `Complete` | Shared `SegmentGapPolicy.hpp/.cpp` (`DerivativeScaling::PerClockTick` default + `PerSample`) + `detail/SegmentedExecution.hpp` + migrate `AnalogDifference`, `TensorCentralDifference`, `TensorTemporalNeighbors`, and `TransformCouplingCatalog` onto `ClockTicks` segments & segment-local `Clamp` (`FUZZ-005`, plus `23–55×` column-major/hoisted hot-loop optimization) | Unit tests for gapped sparse/non-uniform clocks, jittered `PerClockTick` vs `PerSample`, segment-local `Clamp`, and `executeSegmentedAnalog` short-chunk policies PASS; `ShadowOracle TransformsV2` clears `FUZZ-005`; `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` green |
+| **G2a.2** | ✅ `Complete` | Migrate `AnalogEventThreshold` (`lockout_time`) & `AnalogIntervalThreshold` (`lockout_time`, `min_duration`) to physical `ClockTicks`, replace `AnalogIntervalThreshold`'s `timestamps[0..2]` heuristic with `SegmentGapPolicy` + `GapSegmentsTag`, and update `TransformCouplingCatalog` (`GlobalMomentCoupling` for `FUZZ-006`) | Threshold detector unit tests pass on multi-tick & non-uniform hardware-dropout clocks; `ShadowOracle TransformsV2` `#124` PASS 100% and clears `FUZZ-006` completely; `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` green |
+| **G2a.3** | ✅ `Complete` | Migrate `AnalogHilbertPhase` (native `SegmentedExecution` + `GapSegmentsTag` + `ShortChunkPolicy` + NaN sub-run isolation) and `SincInterpolation` (gap-aware polyphase windowed-sinc filter bank + `SegmentGapPolicy` + `TransformCouplingCatalog`) onto `ClockTicks` segments | Spectral & resampling unit tests verify zero cross-gap ringing/bleed on sparse & hardware-dropout clocks, proper short-chunk handling, and `ParameterSchema` UI hints; `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` green |
+| **G2b** | ✅ `Complete` *(uncommitted)* | Explicit `ImputeShortGaps` (`AnalogTimeSeries`) and `TensorImputeShortGaps` (`TensorData`, including per-column `NaN`-run support for `TensorDesign`) emitting exact `PiecewiseRunMap` provenance (`runs` = observed, `outliers` = simulated brackets) via `ComputeContext::output_mapping` | `EntityRegistry::resolveElementToRoots` resolves simulated indices to exact bracketing observations; `ShadowOracle` Laws M1/M2 pass on `ImputeShortGaps -> AnalogDifference` chains and full `#124`/`#125` auto-discovered fuzz sweeps; `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` green |
+| **G3a** | `Next` *(Independent)* | `DataViewer_Widget` analog moments migration: wire `TimeSeriesDataStore` & `AnalogSeriesHelpers` onto `DerivedPropertyCache` + `AnalogMomentsTag` (`PropertyFidelity::Approximate`), delete `std::cout` timing spam, auto-invalidate via `edit_version` | Unit tests verify `AnalogMomentsTag` cache hit/reuse across `DataViewer_Widget` and `DataManager`, deterministic `Approximate` on large series, and `Exact` subsumption; `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` green |
+| **G3b** | `Pending` *(Independent)* | `CorePlotting` unified `ClockTicks` gap detection: migrate `MappedAnalogVertex` (`ClockTicks clock_time`), `TimeSeriesMapper::mapAnalogSeriesWithIndices`, and `GapDetector` (`ClockTicksGapSpec`, zero float-time precision loss); verify `MinMaxPolylineDecimation` preserves multi-segment gap breaks | `CorePlotting` unit tests cover >$2^{24}$-tick timestamps, non-uniform hardware dropouts, sparse gaps, value thresholds, and multi-segment min–max decimation; `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` green |
+| **G3c** | `Pending` *(After G3b)* | `DataViewer_Widget` `ClockTicks` gap state, UI, SVG export, & gap-aware `AnalogVertexCache`: delete `total_frame_count / 1000` heuristic, migrate `AnalogSeriesOptionsData` / `AnalogViewer_Widget` / `SceneBuildingHelpers` / `SVGExporter`, fix `int64 -> float -> int32` X truncation, and add `ClockTicks` gap splitting to `AnalogVertexCache` | `DataViewerStateData`, `AnalogVertexCache`, `SceneBuildingHelpers`, and `SVGExporter` tests verify consistent `ClockTicks` breaks across GPU scrolling cache, non-cached path, decimation, and SVG export; full repo `ctest` green |
+| **G3d** *(Optional)* | `Pending` *(After G2b + G3c)* | Optional dashed/tinted visual overlay in `DataViewer_Widget` / `SVGExporter` for `ImputeShortGaps` `OpNode` `PiecewiseRunMap::outliers()` spans (`0 B` on `AnalogTimeSeries`) | Imputed spans render distinctly when toggled on, unaffected when toggled off; zero `CorePlotting` dependency on `ProvenanceDag`; full repo `ctest` green |
+| **G4** | `Pending` | `Diagnostics` pre-analytical QC (non-uniform clocks, dropouts, imputed-bridge taint cones) + `ImputationBridgeUncertaintyModel` in `ShadowDagEvaluator` | Automated QC alerts on gapped/imputed pipelines; bridge variance and imputation-method sensitivity propagated end-to-end |

@@ -23,6 +23,7 @@ using Neuralyzer::Test::GatherFixtures::createEventSeries;
 using Neuralyzer::Test::GatherFixtures::createIdentityTimeFrame;
 using Neuralyzer::Test::GatherFixtures::createIdentityTimeFrameForMax;
 using Neuralyzer::Test::GatherFixtures::createIntervalSeries;
+using Neuralyzer::Test::GatherFixtures::createOverlappingIntervalSeries;
 using Neuralyzer::Test::GatherFixtures::createTimeFrameForRate;
 using Neuralyzer::Test::GatherFixtures::kSpikeSamplesPerEventIndex;
 
@@ -177,7 +178,7 @@ TEST_CASE("gatherWithIntervalAlignment - end alignment", "[PlotAlignmentGather]"
 
 TEST_CASE("gatherWithIntervalAlignment - center alignment", "[PlotAlignmentGather]") {
     auto spikes = createEventSeries({10, 50, 90, 160, 200, 240});
-    auto intervals = createIntervalSeries({{0, 100}, {100, 300}});
+    auto intervals = createOverlappingIntervalSeries({{0, 100}, {100, 300}});
 
     auto result = gatherWithIntervalAlignment(spikes, intervals, AlignmentPoint::Center);
 
@@ -519,7 +520,7 @@ TEST_CASE("extractAlignmentTimes - from DigitalIntervalSeries with End", "[PlotA
 }
 
 TEST_CASE("extractAlignmentTimes - from DigitalIntervalSeries with Center", "[PlotAlignmentGather][overlap]") {
-    auto intervals = createIntervalSeries({{0, 100}, {100, 300}});
+    auto intervals = createOverlappingIntervalSeries({{0, 100}, {100, 300}});
     auto times = extractAlignmentTimes(*intervals, AlignmentPoint::Center);
     REQUIRE(times.size() == 2);
     CHECK(times[0] == ClockTicks(50));
@@ -710,7 +711,7 @@ TEST_CASE("gatherWithIntervalAlignment - cross-timeframe interval and source",
     auto spikes = createEventSeries({50, 60, 70, 170, 180, 190});
     spikes->setTimeFrame(source_timeframe);
 
-    auto intervals = createIntervalSeries({{0, 9}, {10, 19}});
+    auto intervals = createOverlappingIntervalSeries({{0, 9}, {10, 19}});
     intervals->setTimeFrame(interval_timeframe);
 
     auto result = gatherWithIntervalAlignment(spikes, intervals, AlignmentPoint::Start);

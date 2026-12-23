@@ -114,6 +114,19 @@ std::shared_ptr<DigitalIntervalSeries> createIntervalSeries(
     return series;
 }
 
+std::shared_ptr<DigitalIntervalSeries> createOverlappingIntervalSeries(
+        std::vector<std::pair<int64_t, int64_t>> const & intervals) {
+    std::vector<TimeFrameInterval> vec;
+    vec.reserve(intervals.size());
+    int64_t max_time = 0;
+    for (auto const & [s, e]: intervals) {
+        vec.push_back(TimeFrameInterval(TimeFrameIndex(s), TimeFrameIndex(e)));
+        max_time = std::max({max_time, s, e});
+    }
+    return DigitalIntervalSeries::createOverlapping(
+            std::move(vec), createIdentityTimeFrameForMax(max_time));
+}
+
 /**
  * @brief Create a DigitalEventSeries at specified times
  */
@@ -365,7 +378,7 @@ TEST_CASE("resolveIntervalGatherWindows executes DigitalIntervalSeries row pipel
 
 TEST_CASE("resolveIntervalGatherWindows preserves overlapping output windows",
           "[TensorColumnBuilders][Phase4]") {
-    auto intervals = createIntervalSeries({{10, 20}, {12, 22}});
+    auto intervals = createOverlappingIntervalSeries({{10, 20}, {12, 22}});
 
     auto const resolved = Neuralyzer::Gather::resolveIntervalGatherWindows(
             intervals, kOverlappingWindowRowPipelineJson, intervals->size());
@@ -387,7 +400,7 @@ TEST_CASE("resolveIntervalGatherWindows preserves overlapping output windows",
 
 TEST_CASE("resolveIntervalGatherWindows rejects row-count-changing pipelines",
           "[TensorColumnBuilders][Phase4]") {
-    auto intervals = createIntervalSeries({{10, 20}, {12, 22}});
+    auto intervals = createOverlappingIntervalSeries({{10, 20}, {12, 22}});
 
     CHECK_THROWS_AS(
             Neuralyzer::Gather::resolveIntervalGatherWindows(
@@ -523,7 +536,7 @@ TEST_CASE("buildProviderFromRecipe - DigitalEventSeries row_pipeline_json sample
     });
     dm.setData<PointData>("points", points, TimeKey("time"));
     REQUIRE(dm.getData<PointData>("points")->getTimeFrame() != nullptr);
-    auto intervals = createIntervalSeries({{2, 4}, {7, 8}, {9, 10}});
+    auto intervals = createOverlappingIntervalSeries({{2, 4}, {7, 8}, {9, 10}});
 
     ColumnRecipe const recipe{
             .column_name = "nose_x_at_interval_start",
@@ -955,7 +968,7 @@ TEST_CASE("buildInvalidationWiringFn - empty source key skipped", "[TensorColumn
 
     auto provider1 = buildPipelineColumnProvider(dm, "src1", makeRowTimes({0, 1, 2}), TransformPipeline{});
 
-    auto intervals = createIntervalSeries({{0, 1}, {2, 3}, {4, 5}});
+    auto intervals = createOverlappingIntervalSeries({{0, 1}, {2, 3}, {4, 5}});
     auto provider2 = buildIntervalPropertyProvider(intervals, IntervalProperty::Duration);
 
     std::vector<ColumnSource> columns;
@@ -985,7 +998,7 @@ TEST_CASE("Integration - build lazy tensor from interval reductions", "[TensorCo
     dm.setData<AnalogTimeSeries>("signal", createLinearAnalog(100), TimeKey("time"));
 
     // Row intervals
-    auto intervals = createIntervalSeries({{0, 9}, {10, 19}, {20, 29}});
+    auto intervals = createOverlappingIntervalSeries({{0, 9}, {10, 19}, {20, 29}});
 
     // Build mean column
     auto mean_pipeline = Neuralyzer::Transforms::V2::TransformPipeline();
@@ -1070,7 +1083,7 @@ TEST_CASE("Integration - multiple columns added via appendColumn", "[TensorColum
     setDefaultIdentityTimeFrame(dm, 1000);
     dm.setData<AnalogTimeSeries>("signal", createLinearAnalog(50), TimeKey("time"));
 
-    auto intervals = createIntervalSeries({{0, 9}, {10, 19}});
+    auto intervals = createOverlappingIntervalSeries({{0, 9}, {10, 19}});
 
     // Start with just one column
     auto mean_pipeline = Neuralyzer::Transforms::V2::TransformPipeline();
@@ -1207,7 +1220,7 @@ TEST_CASE("buildIntervalPipelineProvider - same TimeFrame produces same results"
     ats->setTimeFrame(shared_tf);
     dm.setData<AnalogTimeSeries>("signal", ats, TimeKey("default"));
 
-    auto intervals = createIntervalSeries({{0, 4}, {5, 9}});
+    auto intervals = createOverlappingIntervalSeries({{0, 4}, {5, 9}});
     intervals->setTimeFrame(shared_tf);
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("default"));
 

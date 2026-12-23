@@ -2,7 +2,9 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager.hpp"
+#include "DataManager/DerivedPropertyCache.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
 #include "TransformsV2/io/ParameterIO.hpp"
@@ -670,5 +672,108 @@ TEST_CASE(
         REQUIRE(result_intervals->size() == 1);
         REQUIRE(intervals[0].value().start == ClockTicks(200));
         REQUIRE(intervals[0].value().end == ClockTicks(400));
+    }
+}
+
+TEST_CASE(
+        "V2 Container Transform: AnalogIntervalThreshold - Physical ClockTicks and Hardware Dropouts",
+        "[transforms][v2][container][analog_interval_threshold][clockticks][gaps]") {
+    ComputeContext const ctx;
+
+    SECTION("lockout_time and min_duration are evaluated in physical ClockTicks") {
+        // 10 ticks/frame: frames 0..7 -> ticks 0, 10, 20, 30, 40, 50, 60, 70
+        auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40, 50, 60, 70});
+        // Above threshold at frames [1,2] (ticks 10..20, inclusive dur=11) and [4,6] (ticks 40..60, dur=21)
+        auto ats = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{0.f, 2.f, 2.f, 0.f, 2.f, 2.f, 2.f, 0.f}, 8U);
+        ats->setTimeFrame(tf);
+
+        // min_duration=15 ticks drops [1,2] (11 ticks) and keeps [4,6] (21 ticks)
+        AnalogIntervalThresholdParams params;
+        params.threshold_value = 1.0f;
+        params.min_duration = 15.0f;
+        params.lockout_time = 0.0f;
+        params.missing_data_mode = AnalogIntervalThresholdParams::MissingDataMode::treat_as_zero;
+
+        auto res = analogIntervalThreshold(*ats, params, ctx);
+        REQUIRE(res != nullptr);
+        REQUIRE(res->size() == 1U);
+        CHECK(res->view()[0].value().start == ClockTicks(40));
+        CHECK(res->view()[0].value().end == ClockTicks(60));
+
+        // lockout_time=25 ticks suppresses frame 4 (40 - 20 = 20 < 25) and starts at frame 5 (50 - 20 = 30 >= 25)
+        params.min_duration = 0.0f;
+        params.lockout_time = 25.0f;
+        auto res_partial_lock = analogIntervalThreshold(*ats, params, ctx);
+        REQUIRE(res_partial_lock != nullptr);
+        REQUIRE(res_partial_lock->size() == 2U);
+        CHECK(res_partial_lock->view()[0].value().start == ClockTicks(10));
+        CHECK(res_partial_lock->view()[0].value().end == ClockTicks(20));
+        CHECK(res_partial_lock->view()[1].value().start == ClockTicks(50));
+        CHECK(res_partial_lock->view()[1].value().end == ClockTicks(60));
+
+        // lockout_time=45 ticks suppresses the entire [40, 60] burst (60 - 20 = 40 < 45)
+        params.lockout_time = 45.0f;
+        auto res_locked = analogIntervalThreshold(*ats, params, ctx);
+        REQUIRE(res_locked != nullptr);
+        REQUIRE(res_locked->size() == 1U);
+        CHECK(res_locked->view()[0].value().start == ClockTicks(10));
+        CHECK(res_locked->view()[0].value().end == ClockTicks(20));
+
+        // lockout_time=20 ticks allows [40, 60] starting at frame 4 (40 - 20 = 20 >= 20)
+        params.lockout_time = 20.0f;
+        auto res_allowed = analogIntervalThreshold(*ats, params, ctx);
+        REQUIRE(res_allowed != nullptr);
+        REQUIRE(res_allowed->size() == 2U);
+        CHECK(res_allowed->view()[1].value().start == ClockTicks(40));
+        CHECK(res_allowed->view()[1].value().end == ClockTicks(60));
+    }
+
+    SECTION("Hardware clock dropout in dense TimeFrame splits interval under treat_as_zero") {
+        // Dense storage (frames 0..5) with hardware dropout between frame 2 (20) and frame 3 (200)
+        DataManager dm;
+        auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 200, 210, 220});
+        REQUIRE(dm.setTime(TimeKey("cam"), tf));
+        auto ats = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{2.f, 2.f, 2.f, 2.f, 2.f, 2.f}, 6U);
+        dm.setData<AnalogTimeSeries>("sig", ats, TimeKey("cam"));
+
+        ComputeContext cached_ctx;
+        cached_ctx.property_cache = &dm.propertyCache();
+
+        AnalogIntervalThresholdParams params;
+        params.threshold_value = 1.0f;
+        params.missing_data_mode = AnalogIntervalThresholdParams::MissingDataMode::treat_as_zero;
+
+        auto res_split = analogIntervalThreshold(*ats, params, cached_ctx);
+        REQUIRE(res_split != nullptr);
+        REQUIRE(res_split->size() == 2U);
+        CHECK(res_split->view()[0].value().start == ClockTicks(0));
+        CHECK(res_split->view()[0].value().end == ClockTicks(20));
+        CHECK(res_split->view()[1].value().start == ClockTicks(200));
+        CHECK(res_split->view()[1].value().end == ClockTicks(220));
+        CHECK(dm.propertyCache().entryCount() == 1U);
+
+        // ignore mode bridges across the dropout into a single interval
+        params.missing_data_mode = AnalogIntervalThresholdParams::MissingDataMode::ignore;
+        auto res_ignore = analogIntervalThreshold(*ats, params, cached_ctx);
+        REQUIRE(res_ignore != nullptr);
+        REQUIRE(res_ignore->size() == 1U);
+        CHECK(res_ignore->view()[0].value().start == ClockTicks(0));
+        CHECK(res_ignore->view()[0].value().end == ClockTicks(220));
+    }
+
+    SECTION("ParameterSchema exposes ClockTicks hints and nested gap_policy") {
+        auto const * schema = ElementRegistry::instance().getParameterSchema("AnalogIntervalThreshold");
+        REQUIRE(schema != nullptr);
+        auto const * lockout = schema->field("lockout_time");
+        auto const * min_dur = schema->field("min_duration");
+        auto const * gap_policy = schema->field("gap_policy");
+        REQUIRE(lockout != nullptr);
+        REQUIRE(min_dur != nullptr);
+        REQUIRE(gap_policy != nullptr);
+        REQUIRE(static_cast<bool>(gap_policy->nested_schema));
+        CHECK_FALSE(lockout->tooltip.empty());
+        CHECK_FALSE(min_dur->tooltip.empty());
     }
 }

@@ -214,7 +214,7 @@ void FuzzBinaryDigitalIntervalLoad(
             start_idx = static_cast<int64_t>(i);
             in_interval = true;
         } else if (in_interval && end_edge) {
-            expected_intervals.emplace_back(start_idx, static_cast<int64_t>(i));
+            expected_intervals.emplace_back(start_idx, static_cast<int64_t>(i - 1));
             in_interval = false;
         }
     }

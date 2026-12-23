@@ -24,6 +24,7 @@ namespace {
 
 using Neuralyzer::Test::GatherFixtures::createIdentityTimeFrame;
 using Neuralyzer::Test::GatherFixtures::createIntervalSeries;
+using Neuralyzer::Test::GatherFixtures::createOverlappingIntervalSeries;
 
 }// namespace
 
@@ -170,7 +171,7 @@ TEST_CASE("GatherResult - centered event window alignment differs from window st
 TEST_CASE("GatherResult - prepared windows use companion alignment events",
           "[GatherResult][migration][phase3]") {
     auto spikes = createEventSeries({5, 10, 15, 20, 25, 30});
-    auto windows = createIntervalSeries({{0, 20}, {5, 25}, {10, 30}});
+    auto windows = createOverlappingIntervalSeries({{0, 20}, {5, 25}, {10, 30}});
     auto alignment_events = createEventSeries({10, 15, 20});
 
     auto result = gather(spikes, windows, alignment_events);
@@ -196,7 +197,7 @@ TEST_CASE("GatherResult - prepared windows use companion alignment events",
 TEST_CASE("GatherResult - prepared metadata survives reorder and materialize",
           "[GatherResult][migration][phase3]") {
     auto spikes = createEventSeries({5, 10, 15, 20, 25, 30});
-    auto windows = createIntervalSeries({{0, 20}, {5, 25}, {10, 30}});
+    auto windows = createOverlappingIntervalSeries({{0, 20}, {5, 25}, {10, 30}});
     auto alignment_events = createEventSeries({10, 15, 20});
 
     auto gathered = gather(spikes, windows, alignment_events);
@@ -227,7 +228,7 @@ TEST_CASE("GatherResult - prepared metadata survives reorder and materialize",
 TEST_CASE("GatherResult - prepared alignment point count must match windows",
           "[GatherResult][migration][phase3]") {
     auto spikes = createEventSeries({5, 10, 15, 20});
-    auto windows = createIntervalSeries({{0, 20}, {5, 25}});
+    auto windows = createOverlappingIntervalSeries({{0, 20}, {5, 25}});
     auto alignment_events = createEventSeries({10});
 
     CHECK_THROWS_AS(gather(spikes, windows, alignment_events), std::invalid_argument);

@@ -23,6 +23,7 @@
 #include <vector>
 
 using Neuralyzer::Test::GatherFixtures::createAlignmentEventsForIntervals;
+using Neuralyzer::Test::GatherFixtures::createOverlappingIntervalSeries;
 using Neuralyzer::Test::GatherFixtures::createWindowsAroundEvents;
 using Neuralyzer::Test::GatherFixtures::TestIntervalAlignmentPoint;
 
@@ -278,7 +279,7 @@ TEST_CASE("GatherResult - front() and back() accessors", "[GatherResult]") {
 
 TEST_CASE("GatherResult - at() with bounds checking", "[GatherResult]") {
     auto events = createEventSeries({10, 20});
-    auto intervals = createIntervalSeries({{5, 15}, {15, 25}});
+    auto intervals = createOverlappingIntervalSeries({{5, 15}, {15, 25}});
 
     auto result = gather(events, intervals);
 

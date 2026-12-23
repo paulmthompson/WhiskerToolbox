@@ -44,24 +44,40 @@
  * - Automatic time conversion when querying across timeframes
  * - Efficient range queries using binary search on indices
  * 
- * ## Entity System Integration
+ * ## Entity Identity & Mutation Receipts
  * 
- * Each event can have an associated EntityId for tracking across the application.
- * When setIdentityContext() is called with an EntityRegistry, new events are
- * automatically assigned unique EntityIds. This enables:
- * - Linking events to analysis results
- * - Group-based selection and filtering
- * - Cross-data-type entity tracking
+ * - **Container & element identity:** An embedded `ContainerIdentity` tracks the container's
+ *   `EntityId` and 1-based `version()`. Default-constructed, copied, and Copy-on-Write view
+ *   instances remain unbound (`containerId() == EntityId{0}`), incurring zero `EntityRegistry`
+ *   locks. When bound to an `EntityRegistry`, mutators automatically mint, rebind, or tombstone
+ *   per-event `EntityId`s and advance `version()` on real storage changes.
+ * - **Single-pass deletion, transfer, & copy receipts:** `deleteByEntityIdsWithReceipt()`,
+ *   `moveByEntityIdsWithReceipt()`, `moveByEntityIdsAtTimesWithReceipt()`,
+ *   `copyByEntityIdsWithReceipt()`, and `addEventsWithReceipt()` return `RemovalReceipt`,
+ *   `TransferReceipt`, `CopyReceipt`, and `PiecewiseRunMap` descriptors computed directly during
+ *   the sorted storage pass (`0` heap allocations on no-op, `0` `materialize()` copies on View or
+ *   Lazy sources), allowing provenance-recording callers to construct `MappingDescriptor` edges
+ *   without snapshotting before/after container state.
+ * - **Zero-copy owning spans:** `owningEventsSpan()` and `owningEntityIdsSpan()` expose read-only
+ *   contiguous spans over `OwningDigitalEventStorage` (`{}` on View, Lazy, or trial-relative
+ *   storage) for zero-allocation batch tombstoning and in-place revision carry-forward.
  * 
  * @see DigitalEventStorage.hpp for storage implementation details
  * @see ClockTicksWithId for the element type returned by view()
  * @see TimeFrame for time base management
- * @see EntityRegistry for entity ID management
+ * @see ContainerIdentity for intrinsic container identity and version tracking
+ * @see EntityRegistry for session entity liveness and provenance storage
+ * @see EntityMutationReceipts for the container mutation receipt contract (`RemovalReceipt`, `TransferReceipt`, `CopyReceipt`)
+ * @note Owns sorted event storage (absolute `TimeFrameIndex` or trial-relative `ClockTicks`),
+ *       Copy-on-Write views, per-event `EntityId` slots, and structural removal receipts; semantic
+ *       operation recipes, session provenance graphs, and cross-container orchestration reside in
+ *       `EntityRegistry` and upper-tier callers.
  */
 
 #include "DigitalTimeSeries/EventWithId.hpp"
 #include "Entity/ContainerIdentity.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -72,6 +88,7 @@
 #include <compare>
 #include <memory>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -308,6 +325,21 @@ public:
                                 NotifyObservers notify);
 
     /**
+     * @brief Move events matching @p entity_ids into @p target and return a zero-snapshot
+     *        @ref Neuralyzer::Entity::Lineage::TransferReceipt (`0` heap allocations on no-op).
+     *
+     * Events whose timestamp is already occupied in @p target remain intact in this series.
+     *
+     * @param out_moved_ids Optional set cleared and populated with non-zero `EntityId`s actually transferred.
+     * @throws std::runtime_error if either source or target storage is View, Lazy, or Relative
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::TransferReceipt moveByEntityIdsWithReceipt(
+            DigitalEventSeries & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify = NotifyObservers::Yes,
+            std::unordered_set<EntityId> * out_moved_ids = nullptr);
+
+    /**
      * @brief Move events with specific EntityIds to another DigitalEventSeries at explicit target timestamps
      *
      * Supports cross-clock transfers (with converted destination timestamps) and exact-timestamp
@@ -327,11 +359,24 @@ public:
             NotifyObservers notify);
 
     /**
+     * @brief Move events to @p target at explicit per-entity timestamps and return a zero-snapshot
+     *        @ref Neuralyzer::Entity::Lineage::TransferReceipt (`0` heap allocations on no-op).
+     *
+     * @param out_moved_ids Optional set cleared and populated with non-zero `EntityId`s actually transferred.
+     * @throws std::runtime_error if either source or target storage is View, Lazy, or Relative
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::TransferReceipt moveByEntityIdsAtTimesWithReceipt(
+            DigitalEventSeries & target,
+            std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
+            NotifyObservers notify = NotifyObservers::Yes,
+            std::unordered_set<EntityId> * out_moved_ids = nullptr);
+
+    /**
      * @brief Copy events with specific EntityIds to another DigitalEventSeries
      * 
      * Copies all events matching the given EntityIds to the target series.
-     * Copied events get new EntityIds in the target based on the target's
-     * identity context (via addEvent which auto-assigns EntityIds).
+     * Copied events receive fresh EntityIds in the target when the target is bound
+     * to an EntityRegistry (via addEvent).
      * 
      * @param target The target series to copy events to
      * @param entity_ids Set of EntityIds to copy
@@ -341,6 +386,37 @@ public:
     std::size_t copyByEntityIds(DigitalEventSeries & target,
                                 std::unordered_set<EntityId> const & entity_ids,
                                 NotifyObservers notify);
+
+    /**
+     * @brief Copy events matching @p entity_ids (directly from Owning, View, or Lazy storage
+     *        without materializing temporary containers) into @p target and return a zero-snapshot
+     *        @ref Neuralyzer::Entity::Lineage::CopyReceipt (`0` heap allocations on no-op).
+     *
+     * Colliding destination timestamps are skipped cleanly; when @p src_time_frame and
+     * @p dst_time_frame are both non-null and differ, converts timestamps before insertion.
+     *
+     * @param out_minted_dst_ids Optional set cleared and populated with fresh non-zero `EntityId`s minted in @p target.
+     * @throws std::runtime_error if source is relative-time or @p target is View, Lazy, or relative-time
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::CopyReceipt copyByEntityIdsWithReceipt(
+            DigitalEventSeries & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify = NotifyObservers::Yes,
+            TimeFrame const * src_time_frame = nullptr,
+            TimeFrame const * dst_time_frame = nullptr,
+            std::unordered_set<EntityId> * out_minted_dst_ids = nullptr) const;
+
+    /**
+     * @brief Batch-insert event timestamps (skipping duplicates, minting fresh `EntityId`s in one
+     *        `EntityRegistry` lock when bound) and return the retained-element `before -> after`
+     *        @ref Neuralyzer::Entity::Lineage::PiecewiseRunMap (`std::nullopt` when no new events were added).
+     *
+     * @throws std::runtime_error if storage is View, Lazy, or Relative
+     */
+    [[nodiscard]] std::optional<Neuralyzer::Entity::Lineage::PiecewiseRunMap>
+    addEventsWithReceipt(
+            std::span<TimeFrameIndex const> event_times,
+            NotifyObservers notify = NotifyObservers::Yes);
 
     /**
      * @brief Delete events with specific EntityIds from this series
@@ -354,6 +430,16 @@ public:
      */
     std::size_t deleteByEntityIds(std::unordered_set<EntityId> const & entity_ids,
                                   NotifyObservers notify);
+
+    /**
+     * @brief Delete events matching @p entity_ids in a single $O(N)$ pass and return a
+     *        @ref Neuralyzer::Entity::Lineage::RemovalReceipt (`0` heap allocations on no-op).
+     *
+     * @throws std::runtime_error if storage is View, Lazy, or relative-time (read-only for entity deletion)
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::RemovalReceipt
+    deleteByEntityIdsWithReceipt(std::unordered_set<EntityId> const & entity_ids,
+                                 NotifyObservers notify = NotifyObservers::Yes);
 
     // ========== Entity Lookup Methods ==========
 
@@ -519,6 +605,18 @@ public:
                                  EntityId container_id,
                                  std::uint32_t synced_version,
                                  std::vector<EntityId> assigned_ids);
+
+    /**
+     * @brief Read-only contiguous span of sorted event `TimeFrameIndex` values when backed by
+     *        absolute-time `OwningDigitalEventStorage` (empty span on View, Lazy, or Relative storage).
+     */
+    [[nodiscard]] std::span<TimeFrameIndex const> owningEventsSpan() const noexcept;
+
+    /**
+     * @brief Read-only contiguous span of owned `EventEntity` IDs when backed by
+     *        absolute-time `OwningDigitalEventStorage` (empty span on View, Lazy, or Relative storage).
+     */
+    [[nodiscard]] std::span<EntityId const> owningEntityIdsSpan() const noexcept;
 
     /**
      * @brief Atomically register this container and batch-assign all owned `EventEntity` IDs
@@ -718,6 +816,30 @@ private:
     // Cache management
     void _cacheOptimizationPointers();
     void _assertCacheCoherent() const;
+    Neuralyzer::Entity::Lineage::RemovalReceipt _deleteByEntityIdsImpl(
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify,
+            bool build_receipt);
+    Neuralyzer::Entity::Lineage::TransferReceipt _moveByEntityIdsImpl(
+            DigitalEventSeries & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify,
+            bool build_receipt,
+            std::unordered_set<EntityId> * out_moved_ids);
+    Neuralyzer::Entity::Lineage::TransferReceipt _moveByEntityIdsAtTimesImpl(
+            DigitalEventSeries & target,
+            std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
+            NotifyObservers notify,
+            bool build_receipt,
+            std::unordered_set<EntityId> * out_moved_ids);
+    std::pair<std::size_t, Neuralyzer::Entity::Lineage::CopyReceipt> _copyByEntityIdsImpl(
+            DigitalEventSeries & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify,
+            TimeFrame const * src_time_frame,
+            TimeFrame const * dst_time_frame,
+            bool build_receipt,
+            std::unordered_set<EntityId> * out_minted_dst_ids) const;
 
     // Intrinsic container identity & 1-based mutation counter
     ContainerIdentity _identity{};

@@ -7,6 +7,7 @@
 #include "algorithms/AnalogToTensor/AnalogToTensor.hpp"
 #include "algorithms/DigitalIntervalBoolean/DigitalIntervalBoolean.hpp"
 #include "algorithms/EventToInterval/EventToInterval.hpp"
+#include "algorithms/ImputeShortGaps/ImputeShortGaps.hpp"
 #include "algorithms/IntervalReduction/IntervalReduction.hpp"
 #include "algorithms/IntervalToEvent/IntervalToEvent.hpp"
 #include "algorithms/LineAngle/LineAngle.hpp"
@@ -103,6 +104,7 @@ bool const init_pipeline_factories = []() {
     registerPipelineStepFactoryFor<IntervalReductionParams>();
     registerPipelineStepFactoryFor<ZScoreNormalizationParamsV2>();
     registerPipelineStepFactoryFor<AnalogDifferenceParams>();
+    registerPipelineStepFactoryFor<ImputeShortGapsParams>();
     registerPipelineStepFactoryFor<SincInterpolationParams>();
     registerPipelineStepFactoryFor<NormalizeTimeParamsV2>();
     registerPipelineStepFactoryFor<ShiftDigitalEventSeriesParams>();
@@ -776,6 +778,7 @@ void registerAnalogEventThreshold() {
                     .input_type_name = "AnalogTimeSeries",
                     .output_type_name = "DigitalEventSeries",
                     .params_type_name = "AnalogEventThresholdParams",
+                    .annotate_schema = Examples::annotateAnalogEventThresholdSchema,
                     .is_expensive = false,
                     .is_deterministic = true,
                     .supports_cancellation = true});
@@ -811,6 +814,7 @@ void registerAnalogIntervalThreshold() {
                     .input_type_name = "AnalogTimeSeries",
                     .output_type_name = "DigitalIntervalSeries",
                     .params_type_name = "AnalogIntervalThresholdParams",
+                    .annotate_schema = annotateAnalogIntervalThresholdSchema,
                     .is_expensive = false,
                     .is_deterministic = true,
                     .supports_cancellation = true});
@@ -1023,6 +1027,36 @@ auto const register_analog_difference = RegisterContainerTransform<
                 .is_deterministic = true,
                 .supports_cancellation = true});
 
+auto const register_impute_short_gaps = RegisterContainerTransform<
+        AnalogTimeSeries, AnalogTimeSeries, ImputeShortGapsParams>(
+        "ImputeShortGaps",
+        imputeShortGaps,
+        ContainerTransformMetadata{
+                .description = "Impute short physical ClockTicks gaps and NaN runs with PiecewiseRunMap provenance",
+                .category = "Signal Processing",
+                .input_type_name = "AnalogTimeSeries",
+                .output_type_name = "AnalogTimeSeries",
+                .params_type_name = "ImputeShortGapsParams",
+                .annotate_schema = annotateImputeShortGapsSchema,
+                .is_expensive = false,
+                .is_deterministic = true,
+                .supports_cancellation = true});
+
+auto const register_tensor_impute_short_gaps = RegisterContainerTransform<
+        TensorData, TensorData, ImputeShortGapsParams>(
+        "TensorImputeShortGaps",
+        tensorImputeShortGaps,
+        ContainerTransformMetadata{
+                .description = "Impute short physical ClockTicks gaps and per-column NaN runs in a 2D TensorData",
+                .category = "Signal Processing",
+                .input_type_name = "TensorData",
+                .output_type_name = "TensorData",
+                .params_type_name = "ImputeShortGapsParams",
+                .annotate_schema = annotateImputeShortGapsSchema,
+                .is_expensive = false,
+                .is_deterministic = true,
+                .supports_cancellation = true});
+
 auto const register_sinc_interpolation = RegisterContainerTransform<
         AnalogTimeSeries, AnalogTimeSeries, SincInterpolationParams>(
         "SincInterpolation",
@@ -1033,6 +1067,7 @@ auto const register_sinc_interpolation = RegisterContainerTransform<
                 .input_type_name = "AnalogTimeSeries",
                 .output_type_name = "AnalogTimeSeries",
                 .params_type_name = "SincInterpolationParams",
+                .annotate_schema = annotateSincInterpolationSchema,
                 .is_expensive = true,
                 .is_deterministic = true,
                 .supports_cancellation = true});
