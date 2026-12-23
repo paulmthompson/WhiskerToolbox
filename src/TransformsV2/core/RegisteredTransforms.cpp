@@ -40,6 +40,7 @@
 #include "algorithms/TensorRobustPCA/TensorRobustPCA.hpp"
 #include "algorithms/TensorTSNE/TensorTSNE.hpp"
 #include "algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.hpp"
+#include "algorithms/TensorThreePointAngle/TensorThreePointAngle.hpp"
 #include "algorithms/TensorToAnalog/TensorToAnalog.hpp"
 #include "algorithms/TensorWhitening/TensorWhitening.hpp"
 #include "algorithms/ZScoreNormalization/ZScoreNormalizationV2.hpp"
@@ -111,6 +112,7 @@ bool const init_pipeline_factories = []() {
     registerPipelineStepFactoryFor<TensorRobustPCAParams>();
     registerPipelineStepFactoryFor<TensorTemporalNeighborParams>();
     registerPipelineStepFactoryFor<TensorCentralDifferenceParams>();
+    registerPipelineStepFactoryFor<TensorThreePointAngleParams>();
     registerPipelineStepFactoryFor<AnalogToTensorParams>();
     registerPipelineStepFactoryFor<TensorCARParams>();
     registerPipelineStepFactoryFor<TensorWhiteningParams>();
@@ -1004,6 +1006,22 @@ auto const register_tensor_temporal_neighbors = RegisterContainerTransform<Tenso
                 .output_type_name = "TensorData",
                 .params_type_name = "TensorTemporalNeighborParams",
                 .annotate_schema = annotateTensorTemporalNeighborsSchema,
+                .is_expensive = false,
+                .is_deterministic = true,
+                .supports_cancellation = true});
+
+// Register TensorThreePointAngle (Container Transform: TensorData → AnalogTimeSeries)
+auto const register_tensor_three_point_angle = RegisterContainerTransform<
+        TensorData, AnalogTimeSeries, TensorThreePointAngleParams>(
+        "TensorThreePointAngle",
+        tensorThreePointAngle,
+        ContainerTransformMetadata{
+                .description = "Compute planar vertex angle (degrees) from three 2D keypoints stored as named columns of a 2D TensorData",
+                .category = "Geometry",
+                .input_type_name = "TensorData",
+                .output_type_name = "AnalogTimeSeries",
+                .params_type_name = "TensorThreePointAngleParams",
+                .annotate_schema = annotateTensorThreePointAngleSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
                 .supports_cancellation = true});

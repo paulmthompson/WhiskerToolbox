@@ -113,7 +113,8 @@ void register_transformsv2_commands() {
                                           "AnalogTimeSeries",
                                           "RaggedAnalogTimeSeries",
                                           "DigitalEventSeries",
-                                          "DigitalIntervalSeries"}},
+                                          "DigitalIntervalSeries",
+                                          "TensorData"}},
                 commands::annotateRunTransformsV2PipelineSchema);
     }
 

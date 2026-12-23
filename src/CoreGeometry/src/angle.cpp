@@ -75,9 +75,9 @@ ArcLengthFractionSpan compute_sliding_secant_span(float position, float window) 
 }
 
 PlanarOrthonormalBasis2D make_planar_orthonormal_basis(float axis_positive_x_x,
-                                                      float axis_positive_x_y,
-                                                      float axis_positive_y_x,
-                                                      float axis_positive_y_y) {
+                                                       float axis_positive_x_y,
+                                                       float axis_positive_y_x,
+                                                       float axis_positive_y_y) {
     float len_x = std::hypot(axis_positive_x_x, axis_positive_x_y);
     float ex_x = 1.0f;
     float ex_y = 0.0f;
@@ -142,4 +142,56 @@ float calculate_direct_angle_secant(Line2D const & line,
     }
 
     return angle_degrees_vector_in_basis(vx, vy, basis);
+}
+
+std::optional<float> angle_between_three_points(
+        Point2D<float> a,// NOLINT(bugprone-easily-swappable-parameters)
+        Point2D<float> vertex,
+        Point2D<float> c,
+        bool signed_angle,
+        float eps) {
+    if (!std::isfinite(a.x) || !std::isfinite(a.y) ||
+        !std::isfinite(vertex.x) || !std::isfinite(vertex.y) ||
+        !std::isfinite(c.x) || !std::isfinite(c.y) ||
+        !std::isfinite(eps) || eps < 0.0f) {
+        return std::nullopt;
+    }
+
+    double const ux = static_cast<double>(a.x) - static_cast<double>(vertex.x);
+    double const uy = static_cast<double>(a.y) - static_cast<double>(vertex.y);
+    double const vx = static_cast<double>(c.x) - static_cast<double>(vertex.x);
+    double const vy = static_cast<double>(c.y) - static_cast<double>(vertex.y);
+
+    double const len_u = std::hypot(ux, uy);
+    double const len_v = std::hypot(vx, vy);
+    double const eps_d = static_cast<double>(eps);
+
+    if (!std::isfinite(len_u) || !std::isfinite(len_v) || len_u <= eps_d || len_v <= eps_d) {
+        return std::nullopt;
+    }
+
+    double const dot = ux * vx + uy * vy;
+    double const cross = ux * vy - uy * vx;
+    double const radians = signed_angle
+                                   ? std::atan2(cross, dot)
+                                   : std::atan2(std::abs(cross), dot);
+    double degrees = radians * (180.0 / std::numbers::pi);
+
+    if (signed_angle) {
+        if (degrees <= -180.0) {
+            degrees += 360.0;
+        } else if (degrees > 180.0) {
+            degrees -= 360.0;
+        }
+    } else {
+        degrees = std::clamp(degrees, 0.0, 180.0);
+    }
+
+    auto result = static_cast<float>(degrees);
+    if (result == 0.0f) {
+        result = 0.0f;// normalize -0.0f to +0.0f
+    } else if (signed_angle && result <= -180.0f) {
+        result = 180.0f;
+    }
+    return result;
 }

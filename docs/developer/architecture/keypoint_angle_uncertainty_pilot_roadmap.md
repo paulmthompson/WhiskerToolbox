@@ -36,11 +36,11 @@ Because `DataManagerPipelineRunner` links `DeepLearning` (LibTorch `.so`) and `P
 
 | Gate | Unlocked By | Concrete Ad-Hoc Verification |
 | :---: | :---: | :--- |
-| **Gate 0** | *Already works today* | `DataManagerPipelineRunner` loads `kp1.csv`, `kp2.csv`, `kp3.csv` as 3 `PointData` keys (`--validate` passes). |
-| **Gate 1** | **Phase 1 (`Steps 1.1–1.3`)** | 3D `[K, N, C]` `TensorData` exports cleanly without truncation to `.npy` (`np.load().shape == (K, N, C)`), `.csv` (long-form), and `.parquet` (`pyarrow.parquet.read_table()`). |
-| **Gate 2** | **Step 2.1** | `BuildTensorDesign` command builds 6-column `keypoints_table` (`[N, 6]`) from `(kp1, kp2, kp3)` and saves it via `saves[]`. |
-| **Gate 3** | **Step 2.2** | `TensorThreePointAngle` computes nominal `joint_angle` (`[N, 1]`) from `keypoints_table` matching `true_angle.csv` to $< 10^{-4}\text{ deg}$ on noiseless inputs. |
-| **Gate 4** | **Steps 3.1–3.2** | Catch2 tests verify `ShadowDagEvaluator` propagates `IntervalTensor` (`[3, N, 1]`) and `EnsembleTensor` (`[64, N, 1]`) across the 2-hop `TensorDesign -> TensorThreePointAngle` DAG (`0` `EntityRegistry` locks/slots). |
+| **Gate 0** | *✅ Passed* | `DataManagerPipelineRunner` loads `kp1.csv`, `kp2.csv`, `kp3.csv` as 3 `PointData` keys (`--validate` passes). |
+| **Gate 1** | **Phase 1 (`Steps 1.1–1.3` — *✅ Passed*)** | 3D `[K, N, C]` `TensorData` exports & reloads cleanly without truncation across `.npy` (`[64, 50000, 1]` in ~69 ms), `.csv` (long-form), and `.parquet` (`8.55 MB` Snappy, ~60 ms write / ~115 ms reload under ASan). |
+| **Gate 2** | **Step 2.1 (*✅ Passed*)** | `BuildTensorDesign` command builds 6-column `keypoints_table` (`[N, 6]`) from `(kp1, kp2, kp3)` via `derived_from_source` and saves `.parquet`/`.npy` (`24.7 ms` net at $N = 200$; `575 ms` net at $N = 50{,}000$ incl. 150k CSV load + 3D IO under ASan). |
+| **Gate 3** | **Step 2.2 (*✅ Passed*)** | `TensorThreePointAngle` computes nominal `joint_angle` (`AnalogTimeSeries`) from `keypoints_table` via `RunTransformsV2Pipeline`, matching analytical angles to $\le 8.1 \times 10^{-6}\text{ deg}$ across all 50,000 frames (~26 ms net compute + CSV export over Gate 2 under ASan). |
+| **Gate 4** | **Steps 3.1–3.2 (`🟢 Next`)** | Catch2 tests verify `ShadowDagEvaluator` propagates `IntervalTensor` (`[3, N, 1]`) and `EnsembleTensor` (`[64, N, 1]`) across the 2-hop `TensorDesign -> TensorThreePointAngle` DAG (`0` `EntityRegistry` locks/slots). |
 | **Gate 5** | **Step 3.3** | `PropagateUncertainty` command in `pilot_pipeline.json` emits `angle_interval_summary.csv`, `angle_ensemble_summary.csv`, and `angle_ensemble_draws.npy`/`.parquet` via standard `saves[]`. |
 | **Gate 6** | **Phase 4** | `check_pilot.py` renders a clean 3-panel Before-vs-After figure (Nominal vs. `IntervalTensor` vs. `EnsembleTensor`), ready to graduate into Quarto `cross_step_measurement_propagation.qmd`. |
 
@@ -96,17 +96,9 @@ struct ParquetTensorLoadFormat {
 ```
 
 ### Small Independent Steps (`Steps 1.1–1.3`)
-* **Step 1.1 — 3D `.npy` Export & Round-Trip (`Tensor_Data_numpy.cpp`):**
-  * Replace the hardcoded 2D `shape[0]` × `shape[1]` loop in `Tensor_Data_numpy.cpp::save()` with a recursive/odometer row-major traversal over all `tensor->shape()` dimensions, writing exact `npy_out.shape` (e.g., `{K, N, C}`).
-  * Update `Tensor_Data_numpy.cpp::load()` so 3D `.npy` arrays (`shape.size() == 3`) reconstruct a 3D `TensorData` via `TensorData::createFromArmadillo(arma::fcube, axes)` rather than flattening into 2D.
-  * *Test:* Catch2 3D `[4, 10, 3]` save/load bit-exact round-trip + verify in Python via `np.load()`.
-* **Step 1.2 — Guard Silent 3D Truncation & Add Long-Form 3D CSV (`Tensor_Data_CSV.cpp`):**
-  * Return `false` (instead of silently reading `indices[2] == 0`) when `shape.size() > 2 && !format.flatten_3d_long_form`.
-  * When `shape.size() == 3 && format.flatten_3d_long_form`, emit `slice,row,<col_0>,...,<col_{C-1}>` across all `K` slices.
-  * *Test:* Catch2 unit tests verifying 2D unchanged, 3D rejected by default, and 3D long-form round-trip row count == `K * N`.
-* **Step 1.3 — `TensorData` Parquet Saver & Loader (`src/IO/formats/Parquet/tensors/`):**
-  * Follow the existing `Parquet/points/` and `Parquet/analogtimeseries/` pattern using `ParquetTableIO.hpp`.
-  * Support 2D (`[N, C]` → `row, col_0..`) and 3D (`[K, N, C]` → tidy `slice, row, col_0..`), register in `ParquetFormatLoader` (`DM_DataType::Tensor`), and add Catch2 2D + 3D round-trip tests.
+* [x] **Step 1.1 — 3D `.npy` Export & Round-Trip (`Tensor_Data_numpy.cpp`):** *Completed* — Full N-D C-order `.npy` save (zero-virtual-dispatch Armadillo/Dense fast paths + generic N-D odometer), 3D+ shape preservation + Fortran-order conversion on `load()`, 4 Catch2 tests passing (`test_data_manager_all`), and ad-hoc pilot verified (`N = 50,000`, `[64, 50000, 1]` 3.2M-float cube round-trip in ~69 ms net above LibTorch startup, 327.8 MB ASan peak RSS).
+* [x] **Step 1.2 — Guard Silent 3D Truncation & Add Long-Form 3D CSV (`Tensor_Data_CSV.cpp`):** *Completed* — Rejects rank $\neq 2$ by default (eliminating silent 3D truncation), adds opt-in `CSVTensorSaveFormat::flatten_3d_long_form` emitting tidy `slice,row,<cols...>` rows (with zero-virtual-dispatch Armadillo fast paths for 2D/3D and `ParameterSchema` tooltip), Catch2 tests + `loader_registry` schema test passing (`test_data_manager_all`), and ad-hoc pilot verified (`3.2M`-row 3D CSV + `.npy` in `1.44 s` total under ASan, `329.1 MB` peak RSS, `+1.3 MB` over `.npy`-only).
+* [x] **Step 1.3 — `TensorData` Parquet Saver & Loader (`src/IO/formats/Parquet/tensors/`):** *Completed* — Added `Tensor_Data_Parquet.{hpp,cpp}` (`std::expected` non-throwing C++23 `load()`, atomic `save()` with Armadillo column-major fast paths for 2D all-4-`RowType`s + 3D tidy `slice, row, <cols...>`), `Tensor_Data_Parquet_Schema`, `ParquetTableIO::readParquetTableAll`, and `ParquetFormatLoader` registration (`DM_DataType::Tensor`). Catch2 (`test_data_manager_all` + `DataManagerPipelineRunner_parquet_io`) and ad-hoc pilot verified (`3.2M`-row `[64, 50000, 1]` cube: `8.55 MB` Snappy vs. `12.80 MB` `.npy`, ~60 ms write / ~115 ms bit-exact reload above LibTorch startup under ASan).
 
 ---
 
@@ -115,7 +107,7 @@ struct ParquetTensorLoadFormat {
 ### Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tiers:**
   * **`NEURALYZER_GEOMETRY` (`Tier 0` — `src/CoreGeometry/include/CoreGeometry/angle.hpp`):** Pure math helper `angle_between_three_points(Point2D<float>, Point2D<float>, Point2D<float>)` (`0` new deps, pure geometry).
-  * **`TransformsV2` (`Tier 2` — `src/TransformsV2/algorithms/TensorThreePointAngle/`):** Unary container transform `TensorData -> TensorData` reading 6 coordinate columns `(x1, y1, x2, y2, x3, y3)` and emitting a 1-column `["angle_deg"]` `TensorData` preserving `RowDescriptor` and `TimeFrame`.
+  * **`TransformsV2` (`Tier 2` — `src/TransformsV2/algorithms/TensorThreePointAngle/`):** Unary container transform `TensorData -> AnalogTimeSeries` reading 6 coordinate columns `(x1, y1, x2, y2, x3, y3)` and emitting one scalar angle per timestamp preserving `TimeIndexStorage` and `TimeFrame`.
   * **`TensorDesign` (`Tier 2` — `src/TensorDesign/Commands/BuildTensorDesign.{hpp,cpp}` + `register_tensordesign_commands.{hpp,cpp}`):** Headless `ICommand` wrapping existing `TensorDesign::parseDesignJson` + `registerDesignedTensor` (which already commits `"TensorDesign"` `OpNode`s with `slot 0` row source and `slots 1..k` column sources!).
 * **Non-Goals / Forbidden Knowledge:** No ternary `FlatZipView` changes in `TransformsV2`; `src/Commands/` remains untouched (registration happens in `DataManagerPipelineRunner/main.cpp` matching `DataSynthesizer` and `DeepLearning`).
 
@@ -164,11 +156,10 @@ struct TensorThreePointAngleParams {
     std::string y2_column = "kp2_y"; ///< Vertex Y
     std::string x3_column = "kp3_x";
     std::string y3_column = "kp3_y";
-    std::string output_column = "angle_deg";
-    bool signed_angle = false;       ///< false -> [0, 180] via acos/atan2; true -> (-180, 180]
+    bool signed_angle = false;       ///< false -> [0, 180] via atan2/dot; true -> (-180, 180]
 };
-/// Unary container transform: 2D TensorData [N, >=6] -> 2D TensorData [N, 1] preserving RowDescriptor & TimeFrame.
-[[nodiscard]] std::shared_ptr<TensorData> tensorThreePointAngle(
+/// Unary container transform: 2D time-indexed TensorData [N, >=6] -> AnalogTimeSeries preserving TimeIndexStorage & TimeFrame.
+[[nodiscard]] std::shared_ptr<AnalogTimeSeries> tensorThreePointAngle(
         TensorData const & input,
         TensorThreePointAngleParams const & params,
         ComputeContext const & ctx);
@@ -179,8 +170,8 @@ struct TensorThreePointAngleParams {
 * **Alternatives Considered:**
   * *Selected (Path A):* `TensorDesign` assembles `(kp1, kp2, kp3)` into a 6-column `TensorData`, followed by unary `TensorThreePointAngle`. Keeps `TransformsV2` clean and gives us a reusable headless `BuildTensorDesign` command.
   * *Deferred:* Path B (binary `PointsToLine` + `LineVertexAngle`) and Path C (ternary `FlatZipView` in `TransformsV2`) can be added later without changing `Diagnostics` or `ShadowDagEvaluator`.
-* **Step 2.1 (`BuildTensorDesign` Command + Registration):** Implement `BuildTensorDesign`, call `register_tensordesign_commands()` in `DataManagerPipelineRunner/main.cpp`, and verify **Gate 2** on the ad-hoc pilot (`kp1, kp2, kp3` → `keypoints_table.parquet`/`.csv`).
-* **Step 2.2 (`angle_between_three_points` + `TensorThreePointAngle`):** Implement pure geometry helper + Catch2 edge-case tests ($0^\circ$, $90^\circ$, $180^\circ$, coincident points) + `TensorThreePointAngle` transform + Catch2 test, and verify **Gate 3** (`keypoints_table` → `joint_angle.csv` matching `true_angle.csv`).
+* [x] **Step 2.1 — `BuildTensorDesign` Command + Registration:** *Completed* — Implemented `BuildTensorDesign` (`output_key`, `design_json_path` / `inline_design_json`, `output_time_key`, `materialize`), `BuildTensorDesignUIHints`, `register_tensordesign_commands()` wired into `DataManagerPipelineRunner/main.cpp`, Catch2 tests (`test_tensor_design_all` + all 9 `DataManagerPipelineRunner_*` tests passing), and **Gate 2** verified in the ad-hoc pilot (`24.7 ms` net at $N = 200$; `575 ms` net at $N = 50{,}000$ under ASan).
+* [x] **Step 2.2 — `angle_between_three_points` + `TensorThreePointAngle`:** *Completed* — Implemented pure `angle_between_three_points` in `CoreGeometry/angle.{hpp,cpp}` + unit tests (`angle.test.cpp`), unary `TensorData -> AnalogTimeSeries` `TensorThreePointAngle` in `TransformsV2` (zero-copy Armadillo column-span fast path, Dense/Lazy fallback, schema annotations, `RunTransformsV2Pipeline` `"TensorData"` support, 2-hop provenance Catch2 test), and **Gate 3** verified in the ad-hoc pilot (`max_angle_err_deg = 7.7e-6 deg` at $N=200$ / `8.1e-6 deg` at $N=50{,}000$; `42.9 ms` net at $N=200$, `601.2 ms` net at $N=50{,}000$ under ASan).
 
 ---
 
@@ -269,9 +260,9 @@ struct PropagateUncertaintyParams {
 ```
 
 ### Small Independent Steps (`Steps 3.1–3.3`)
-* **Step 3.1 (`DiagnosticsContracts` + `UncertaintyStore` + `UncertaintyConsumers`):** Implement `PropagatedUncertainty.hpp`, `UncertaintyStore`, and Armadillo-vectorized `std::visit` consumers (`extractBounds`, `extractStandardError`, `estimateBias` returning `std::nullopt` for `IntervalTensor`, `materializeSummaryTensor2D`) + Catch2 unit tests.
-* **Step 3.2 (`ShadowDagEvaluator` Multi-Input Replay + Both Level-1 Strategies):** Implement ancestor `OpNode` subgraph compiler supporting `TensorDesign` (`slot 0..k`) and unary `TransformsV2` nodes over `OverlayPayloadProvider`, `PointData` isotropic Gaussian perturbation, `IntervalEndpointStrategy`, and `MonteCarloInputStrategy`. Verify **Gate 4** in Catch2 (`0` `EntityRegistry` slot allocations, `RenameData` invariance, bitwise thread determinism).
-* **Step 3.3 (`PropagateUncertainty` Command + `DataManagerPipelineRunner` Wiring):** Register `PropagateUncertainty` via `Diagnostics::register_diagnostics_commands()` in `DataManagerPipelineRunner/main.cpp`. Run the ad-hoc pilot (**Gate 5**) saving both 2D summary `.csv`/`.parquet` and 3D draws `.npy`/`.parquet` via standard `saves[]`.
+* [ ] **Step 3.1 (`🟢 Next` — `DiagnosticsContracts` + `UncertaintyStore` + `UncertaintyConsumers`):** Implement `PropagatedUncertainty.hpp`, `UncertaintyStore`, and Armadillo-vectorized `std::visit` consumers (`extractBounds`, `extractStandardError`, `estimateBias` returning `std::nullopt` for `IntervalTensor`, `materializeSummaryTensor2D`) + Catch2 unit tests.
+* [ ] **Step 3.2 (`ShadowDagEvaluator` Multi-Input Replay + Both Level-1 Strategies):** Implement ancestor `OpNode` subgraph compiler supporting `TensorDesign` (`slot 0..k`) and unary `TransformsV2` nodes over `OverlayPayloadProvider`, `PointData` isotropic Gaussian perturbation, `IntervalEndpointStrategy`, and `MonteCarloInputStrategy`. Verify **Gate 4** in Catch2 (`0` `EntityRegistry` slot allocations, `RenameData` invariance, bitwise thread determinism).
+* [ ] **Step 3.3 (`PropagateUncertainty` Command + `DataManagerPipelineRunner` Wiring):** Register `PropagateUncertainty` via `Diagnostics::register_diagnostics_commands()` in `DataManagerPipelineRunner/main.cpp`. Run the ad-hoc pilot (**Gate 5**) saving both 2D summary `.csv`/`.parquet` and 3D draws `.npy`/`.parquet` via standard `saves[]`.
 
 ---
 

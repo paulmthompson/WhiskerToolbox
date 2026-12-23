@@ -117,6 +117,8 @@ set(TRANSFORM_V2_SOURCES
         algorithms/TensorCentralDifference/TensorCentralDifference.cpp
         algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.hpp
         algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.cpp
+        algorithms/TensorThreePointAngle/TensorThreePointAngle.hpp
+        algorithms/TensorThreePointAngle/TensorThreePointAngle.cpp
         algorithms/TensorTSNE/TensorTSNE.hpp
         algorithms/TensorTSNE/TensorTSNE.cpp
         algorithms/AnalogDifference/AnalogDifference.hpp

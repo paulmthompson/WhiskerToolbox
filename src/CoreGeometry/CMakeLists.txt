@@ -45,6 +45,7 @@ set(NEURALYZER_GEOMETRY_SOURCES
 set_property(GLOBAL PROPERTY CORE_GEOMETRY_TEST_SOURCES )
 
 set(core_geometry_test_sources
+    src/angle.test.cpp
     src/Image.test.cpp
     src/line_geometry.test.cpp
     src/masks.test.cpp
