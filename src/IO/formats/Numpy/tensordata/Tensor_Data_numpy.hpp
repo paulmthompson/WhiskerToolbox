@@ -1,15 +1,17 @@
 /**
  * @file Tensor_Data_numpy.hpp
- * @brief Numpy (.npy) loading and saving for TensorData objects
+ * @brief Numpy (.npy) loading and saving for 2D and N-D TensorData objects
  *
- * Supports 2D tensors stored as .npy files. The first dimension is treated as
- * the row axis; remaining dimensions are flattened into features/columns.
+ * Persists `TensorData` buffers as C-order (row-major) float32 `.npy` files preserving
+ * the exact N-dimensional tensor shape (`[N, C]` for 2D matrices, `[K, N, C]` for 3D
+ * Armadillo cubes, and arbitrary rank for dense N-D tensors). On load, 1D/2D `.npy`
+ * arrays construct 2D `TensorData` (honoring an optional `<stem>_rows.npy` sidecar for
+ * `TimeFrameIndex`, `Interval`, or `EntityId` rows), while rank >= 3 arrays preserve
+ * their full multi-dimensional shape via `TensorData::createND()`.
  *
- * A companion sidecar file `<stem>_rows.npy` stores row labels:
- * - Ordinal / TimeFrameIndex rows: 1D int64 array of row labels
- * - Interval rows: 2D int64 array (N, 2) with [start, end] per row
- *
- * On load, if the sidecar is absent the tensor defaults to ordinal rows.
+ * @note Owns only `.npy` binary serialization and companion row-label sidecars; axis
+ *       column names, `TimeFrame` clock bindings, and higher-level domain semantics
+ *       remain outside this loader.
  */
 
 #ifndef NEURALYZER_TENSOR_DATA_NUMPY_HPP
@@ -57,12 +59,12 @@ std::shared_ptr<TensorData> load(
         NpyTensorLoadFormat const & format = {});
 
 /**
- * @brief Save a TensorData to a .npy file (plus companion `<stem>_rows.npy` sidecar).
+ * @brief Save a TensorData to a .npy file (plus companion `<stem>_rows.npy` sidecar for 1D/2D).
  * @pre tensor must not be null
+ * @pre tensor must be at least 1D with all dimensions > 0
  * @perf_role IO::Numpy::TensorData::save
  * @perf_time NlgN
  * @perf_alloc linear_bytes
- * @pre tensor must be at least 2D
  * @param filepath Target output .npy file path
  * @param tensor   Pointer to the TensorData to save (non-owning, caller retains ownership)
  * @param format   Path-free format options
