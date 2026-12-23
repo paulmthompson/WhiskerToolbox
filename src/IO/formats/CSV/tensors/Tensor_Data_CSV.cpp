@@ -7,13 +7,16 @@
 
 #include "IO/core/AtomicWrite.hpp"
 #include "Tensors/TensorData.hpp"
+#include "Tensors/storage/TensorStorageBase.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 
+#include <array>
 #include <cassert>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -208,9 +211,80 @@ bool save(std::string const & filepath,
           TensorData const * tensor,
           CSVTensorSaveFormat const & format) {
     assert(tensor && "save: tensor must not be null");
+    if (tensor == nullptr) {
+        return false;
+    }
 
     auto const shape = tensor->shape();
-    if (shape.size() < 2) {
+    if (shape.size() == 3) {
+        if (!format.flatten_3d_long_form) {
+            std::cerr << "Refusing to save 3D TensorData to 2D CSV without "
+                         "flatten_3d_long_form=true: "
+                      << filepath << std::endl;
+            return false;
+        }
+
+        auto const n_slices = shape[0];
+        auto const n_rows = shape[1];
+        auto const n_cols = shape[2];
+        auto const & dims = tensor->dimensions();
+        char const delim = format.delimiter.value.empty() ? ',' : format.delimiter.value[0];
+        std::filesystem::path const target_path(filepath);
+
+        bool const is_armadillo =
+                tensor->storage().getStorageType() == TensorStorageType::Armadillo;
+        auto const col_major = is_armadillo ? tensor->flatData() : std::span<float const>{};
+        bool const use_arma_fast_path =
+                is_armadillo && col_major.size() == n_slices * n_rows * n_cols;
+
+        bool const ok = atomicWriteFile(target_path, [&](std::ostream & out) {
+            if (format.has_header) {
+                out << "slice" << delim << "row";
+                if (dims.hasColumnNames() && dims.columnNames().size() == n_cols) {
+                    for (auto const & cn: dims.columnNames()) {
+                        out << delim << cn;
+                    }
+                } else {
+                    for (std::size_t c = 0; c < n_cols; ++c) {
+                        out << delim << "col_" << c;
+                    }
+                }
+                out << "\n";
+            }
+
+            out << std::fixed;
+            out.precision(format.precision.value);
+
+            auto const slice_stride = n_rows * n_cols;
+            for (std::size_t s = 0; s < n_slices; ++s) {
+                auto const s_base = s * slice_stride;
+                for (std::size_t r = 0; r < n_rows; ++r) {
+                    out << s << delim << r;
+                    for (std::size_t c = 0; c < n_cols; ++c) {
+                        float const val =
+                                use_arma_fast_path
+                                        ? col_major[s_base + c * n_rows + r]
+                                        : tensor->at(std::array<std::size_t, 3>{s, r, c});
+                        out << delim << val;
+                    }
+                    out << "\n";
+                }
+            }
+
+            return out.good();
+        });
+
+        if (ok) {
+            std::cout << "Successfully saved 3D long-form tensor data to " << target_path
+                      << std::endl;
+        }
+        return ok;
+    }
+
+    if (shape.size() != 2) {
+        std::cerr << "CSV tensor save supports 2D tensors (or 3D with flatten_3d_long_form=true), "
+                     "got rank "
+                  << shape.size() << ": " << filepath << std::endl;
         return false;
     }
 
@@ -222,6 +296,10 @@ bool save(std::string const & filepath,
     auto const & rows = tensor->rows();
 
     char const delim = format.delimiter.value.empty() ? ',' : format.delimiter.value[0];
+
+    bool const is_armadillo = tensor->storage().getStorageType() == TensorStorageType::Armadillo;
+    auto const col_major = is_armadillo ? tensor->flatData() : std::span<float const>{};
+    bool const use_arma_fast_path = is_armadillo && col_major.size() == num_rows * num_cols;
 
     bool const ok = atomicWriteFile(target_path, [&](std::ostream & out) {
         // Write header
@@ -259,11 +337,11 @@ bool save(std::string const & filepath,
             }
 
             // Column values
-            std::vector<std::size_t> indices(shape.size(), 0);
-            indices[0] = r;
             for (std::size_t c = 0; c < num_cols; ++c) {
-                indices[1] = c;
-                float const val = tensor->at(std::span<std::size_t const>{indices});
+                float const val =
+                        use_arma_fast_path
+                                ? col_major[c * num_rows + r]
+                                : tensor->at(std::array<std::size_t, 2>{r, c});
                 out << delim << val;
             }
             out << "\n";

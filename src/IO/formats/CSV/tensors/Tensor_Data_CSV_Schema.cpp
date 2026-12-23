@@ -28,5 +28,7 @@ ParameterSchema getCSVTensorSaverSchema() {
                 "Whether to write a header row as the first line";
         requireField(schema, "precision").tooltip =
                 "Number of decimal places for floating-point tensor values";
+        requireField(schema, "flatten_3d_long_form").tooltip =
+                "When enabled, export 3D [slice, row, col] tensors as tidy long-form rows (slice, row, col_0, ...)";
     });
 }

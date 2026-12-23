@@ -1,14 +1,17 @@
 /**
  * @file Tensor_Data_CSV.hpp
- * @brief CSV loading and saving for TensorData objects
+ * @brief CSV loading and saving for 2D and opt-in long-form 3D TensorData objects
  *
- * Supports 2D tensors with three row types: TimeFrameIndex, Interval, and Ordinal.
- * The CSV format uses a header row with column names and one data row per tensor row.
+ * Persists 2D `TensorData` matrices as delimited text tables with a leading row-label
+ * column (`TimeFrameIndex`, `Interval`, `EntityId`, or `Ordinal`) and one data column
+ * per feature. To prevent silent data loss on 3D `[K_slices, N_rows, C_cols]` cubes,
+ * `save()` rejects rank != 2 by default unless `CSVTensorSaveFormat::flatten_3d_long_form`
+ * is explicitly enabled, in which case all slices are emitted as tidy `slice,row,<cols...>`
+ * rows suitable for downstream tabular consumers.
  *
- * Row label column format:
- * - TimeFrameIndex: integer time index
- * - Interval: "start-end" (e.g. "100-200")
- * - Ordinal: row index integer
+ * @note Owns only delimited text serialization and row-label formatting; `TimeFrame`
+ *       clock bindings, axis coordinate scales, and higher-level domain semantics belong
+ *       outside this loader.
  */
 
 #ifndef TENSOR_DATA_CSV_HPP
@@ -45,6 +48,7 @@ struct CSVTensorSaveFormat {
     parameter_schema::ColumnDelimiter delimiter{","};
     bool has_header = true;
     parameter_schema::BoundedInt<0, 15> precision{6};
+    bool flatten_3d_long_form = false;///< Emit 3D [K, N, C] cubes as tidy `slice,row,<cols...>` rows
 };
 
 /**
@@ -63,11 +67,11 @@ std::shared_ptr<TensorData> load(std::string const & filepath,
 /**
  * @brief Save a TensorData to a CSV file using path-free format options.
  * @pre tensor must not be null
- * @pre tensor must be at least 2D
+ * @pre tensor must be 2D, or 3D when `format.flatten_3d_long_form` is true
  * @param filepath Destination CSV file path
  * @param tensor Pointer to the TensorData to save (non-owning, caller retains ownership)
- * @param format Format options (delimiter, has_header, precision)
- * @return true on success
+ * @param format Format options (delimiter, has_header, precision, flatten_3d_long_form)
+ * @return true on success, false on invalid rank or I/O failure
  * @perf_role IO::CSV::TensorData::save
  * @perf_time NlgN
  * @perf_alloc linear_bytes

@@ -11,6 +11,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "IO/formats/CSV/tensors/Tensor_Data_CSV.hpp"
+#include "Tensors/DimensionDescriptor.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
@@ -18,8 +19,11 @@
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "TimeFrame/interval_data.hpp"
 
+#include <armadillo>
 #include <filesystem>
+#include <fstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -313,4 +317,90 @@ TEST_CASE_METHOD(TensorCSVTestFixture,
     CHECK(loaded->rows().entityIds()[0] == EntityId{42});
     CHECK(loaded->rows().entityIds()[1] == EntityId{108});
     CHECK(loaded->rows().entityIds()[2] == EntityId{9001});
+}
+
+TEST_CASE_METHOD(TensorCSVTestFixture,
+                 "TensorData CSV save rejects 3D tensors by default to prevent silent truncation",
+                 "[tensor][csv][3d]") {
+    arma::fcube cube(4, 2, 3, arma::fill::ones);
+    auto const original = TensorData::createFromArmadillo(
+            cube, {{"draw", 3}, {"row", 4}, {"feature", 2}});
+
+    auto const csv_path = test_dir / "rejected_3d.csv";
+    CSVTensorSaveFormat const default_fmt;
+    CHECK_FALSE(default_fmt.flatten_3d_long_form);
+    CHECK_FALSE(save(csv_path.string(), &original, default_fmt));
+    CHECK_FALSE(std::filesystem::exists(csv_path));
+}
+
+TEST_CASE_METHOD(TensorCSVTestFixture,
+                 "TensorData CSV save emits tidy long-form rows for 3D tensors when enabled",
+                 "[tensor][csv][3d]") {
+    constexpr std::size_t kSlices = 3;
+    constexpr std::size_t kRows = 4;
+    constexpr std::size_t kCols = 2;
+
+    arma::fcube cube(kRows, kCols, kSlices);
+    for (std::size_t s = 0; s < kSlices; ++s) {
+        for (std::size_t r = 0; r < kRows; ++r) {
+            for (std::size_t c = 0; c < kCols; ++c) {
+                cube(r, c, s) = static_cast<float>(s * 100 + r * 10 + c) + 0.5f;
+            }
+        }
+    }
+
+    auto const original = TensorData::createFromArmadillo(
+            cube, {{"draw", kSlices}, {"row", kRows}, {"feature", kCols}});
+
+    auto const csv_path = test_dir / "long_form_3d.csv";
+    CSVTensorSaveFormat save_fmt;
+    save_fmt.precision = 2;
+    save_fmt.flatten_3d_long_form = true;
+
+    REQUIRE(save(csv_path.string(), &original, save_fmt));
+    REQUIRE(std::filesystem::exists(csv_path));
+
+    std::ifstream in(csv_path);
+    REQUIRE(in.good());
+    std::vector<std::string> lines;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty()) {
+            lines.push_back(line);
+        }
+    }
+
+    REQUIRE(lines.size() == 1 + kSlices * kRows);
+    CHECK(lines[0] == "slice,row,col_0,col_1");
+
+    std::size_t line_idx = 1;
+    for (std::size_t s = 0; s < kSlices; ++s) {
+        for (std::size_t r = 0; r < kRows; ++r) {
+            std::stringstream ss(lines[line_idx++]);
+            std::string cell;
+            std::vector<std::string> cells;
+            while (std::getline(ss, cell, ',')) {
+                cells.push_back(cell);
+            }
+            REQUIRE(cells.size() == 2 + kCols);
+            CHECK(std::stoul(cells[0]) == s);
+            CHECK(std::stoul(cells[1]) == r);
+            CHECK_THAT(std::stof(cells[2]), WithinAbs(cube(r, 0, s), 1e-3));
+            CHECK_THAT(std::stof(cells[3]), WithinAbs(cube(r, 1, s), 1e-3));
+        }
+    }
+}
+
+TEST_CASE_METHOD(TensorCSVTestFixture,
+                 "TensorData CSV save rejects 4D tensors even when flatten_3d_long_form is true",
+                 "[tensor][csv][nd]") {
+    std::vector<AxisDescriptor> const axes{{"d0", 2}, {"d1", 2}, {"d2", 2}, {"d3", 2}};
+    std::vector<float> const flat(16, 1.0f);
+    auto const original = TensorData::createND(flat, axes);
+
+    auto const csv_path = test_dir / "rejected_4d.csv";
+    CSVTensorSaveFormat save_fmt;
+    save_fmt.flatten_3d_long_form = true;
+    CHECK_FALSE(save(csv_path.string(), &original, save_fmt));
+    CHECK_FALSE(std::filesystem::exists(csv_path));
 }

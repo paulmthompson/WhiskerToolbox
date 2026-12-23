@@ -885,10 +885,11 @@ TEST_CASE("CSVLoader Tensor loader and saver schemas are annotated",
         auto const & info = tensor_savers[0];
         CHECK(info.format == "csv");
         CHECK(info.data_type == DM_DataType::Tensor);
-        REQUIRE(info.schema.fields.size() == 3);
+        REQUIRE(info.schema.fields.size() == 4);
         CHECK(info.schema.field("filename") == nullptr);
         CHECK(info.schema.field("parent_dir") == nullptr);
         CHECK(info.schema.field("has_header") != nullptr);
+        CHECK(info.schema.field("flatten_3d_long_form") != nullptr);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
