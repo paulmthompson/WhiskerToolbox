@@ -4,9 +4,12 @@
 > **Completed Foundation (`Archived` in [entity_lineage_v2_completed.md](../Entity/entity_lineage_v2_completed.md)):**
 > - [x] **Entity Track A (`Phases 0–3`), Track B `Phase 4` + `Steps 5.1–5.3`, & `ShadowOracle` v2 (`Phases S1–S3`: `23 / 23` `CommandRegistry` completeness + `ICommandObserver`)** — `12 B` `EntitySlot` arena, `ContainerIdentity` + `bindDetachedPreview`, `IPayloadProvider` & `OverlayPayloadProvider`, `LazyEntityIdIndex`, `<= 4 KB` CoW views (`withTimeFrame`), compact `IndexMappings` + `CouplingStencil`, bipartite `ProvenanceDag` `OpNode` arena (`EntityRegistry::findProducerOp`, `OpInputKind`, `mapping_input_slot`, `merkle_hash`), batched `TypedParamExecutor::executeBatch`, `CloneData` + `CopyByEntityIds`, and Mermaid/DOT/JSON DAG exporters.
 > - [x] **Tier-2 `Diagnostics/Sampling/` (`SobolSequence`, `ParameterPerturbation`, `TransformSensitivityRegistry`)** — Live in `src/Diagnostics/Sampling/` above Tier-0 `FieldAnnotations` & intrinsic `FieldTypes.hpp` (`SampleRateHz`, `PositiveDouble`, `ChannelIndex`, `RandomSeed`).
-> - [x] **Tier-1 3D `TensorData` (`ArmadilloTensorStorage` `arma::fcube`)** — Live in `src/DataObjects/Tensors/TensorData.hpp` (`TensorData::createFromArmadillo(arma::fcube, axes)` mapping `arma::fcube(N_rows, C_features, K_slices)` to shape `[K_slices, N_rows, C_features]`).
+> - [x] **Tier-1 3D `TensorData` (`ArmadilloTensorStorage` `arma::fcube`) + 2D/3D IO (`.npy`, `.csv`, `.parquet`)** — Live in `src/DataObjects/Tensors/TensorData.hpp` and `src/IO/formats/{Numpy,CSV,Parquet}/` (full N-D C-order `.npy`, rank-guarded + opt-in long-form 3D `.csv`, Snappy 2D/3D `.parquet`).
+> - [x] **Level-1 Core Propagation Stack (`DiagnosticsContracts`, `UncertaintyStore`, `UncertaintyConsumers`, `CompiledShadowDag`, `GaussianPerturbation`, `CoordinateShiftPerturbation`, `MonteCarloPropagator`, `DeltaIntervalPropagator`, & `PropagateUncertainty` CLI command)** — Live in `src/Diagnostics/` and wired into `DataManagerPipelineRunner` (verified end-to-end across a 2-hop `BuildTensorDesign -> TensorThreePointAngle` DAG on $N = 50{,}000$ frames with `0` `EntityRegistry` slot allocations, `RenameData` invariance, `10.48×` Delta-interval speedup, and clear nonlinear boundary contrast at $2^\circ$). See [3-Keypoint Angle Uncertainty Pilot](keypoint_angle_uncertainty_pilot_roadmap.md) for receipts.
 > - [x] **Command Observer `Phases C1–C4` ([command_observer_roadmap.md](../Commands/command_observer_roadmap.md))** — Implemented; widget migration tracked in [Widget Command Routing `Phases W1–W4`](../Commands/widget_command_routing_roadmap.md).  
-> **Active First Working Draft (`🟢 Level 1 — Zero Conflict With Entity 5.4 / ShadowOracle S4 / Widget Routing`):** **Level 1 (Cross-Step Propagation With Two Strategies)** — concrete step-by-step execution tracked in the dedicated [**3-Keypoint Angle Uncertainty Pilot Roadmap**](keypoint_angle_uncertainty_pilot_roadmap.md) (starting with small 2D/3D `TensorData` `.npy`/`.csv`/`.parquet` IO steps, `BuildTensorDesign` + `TensorThreePointAngle`, then `PropagatedUncertainty` + `ShadowDagEvaluator` validated via an untracked ad-hoc Python/`DataManagerPipelineRunner` harness).
+> **Active Next Milestones (`🟢 Zero Conflict With Entity 5.4 / ShadowOracle S4 / Widget Routing`):**
+> 1. **Finish Level 1:** Complete Gate 6 (`cross_step_measurement_propagation.qmd` Before-vs-After figure), add `SobolParameterPropagator` (`ParameterPerturbation` + `CompiledShadowDag` → `pipeline_parameter_sensitivity.qmd`, Gotcha 9), and optional multi-threaded draw execution.
+> 2. **Begin Level 2:** Within-observation autocorrelation ($\tau_{\mathrm{ACF}}$, $N_{\mathrm{eff}}$, uncropped signal dispersion) + upstream IAAFT surrogate strategy powering [`photometry_baseline_collapse.qmd`](../../learning-resources/uncertainty/photometry_baseline_collapse.qmd).
 
 ---
 
@@ -35,28 +38,29 @@ Any deterministic `ProvenanceDag` pipeline $F : X \mapsto Y$ is a **point-to-poi
 
 ```mermaid
 flowchart LR
-    subgraph S["1. Propagation Strategy (Same ProvenanceDag Replay)"]
-        S1["IntervalEndpointStrategy\n(2-3 passes — cheap graph)"]
-        S2["UnscentedSigmaPointStrategy\n(2d+1 passes — Level 3)"]
-        S3["MonteCarlo / Sobol / Surrogate\n(K passes — full distribution)"]
+    subgraph D["0. Shared Strategy-Agnostic Replay Engine"]
+        DAG["CompiledShadowDag\n(compile once + evaluateOnce(overlay)\n0 EntityRegistry allocations)"]
+    end
+
+    subgraph S["1. Perturbation + Propagation Strategy"]
+        S1["CoordinateShiftPerturbation +\nDeltaIntervalPropagator\n(2d passes — ~10x faster)"]
+        S2["UnscentedSigmaPointPropagator\n(2d+1 passes — Level 3)"]
+        S3["GaussianPerturbation / Sobol / Surrogate +\nMonteCarloPropagator\n(K passes — full distribution)"]
     end
 
     subgraph V["2. PropagatedUncertainty (std::variant, 3D TensorData [K, N, C])"]
-        V1["IntervalTensor\n[3, N, C]: nom, lo, hi"]
-        V2["SigmaPointTensor\n[2d+1, N, C] + weights"]
-        V3["EnsembleTensor\n[K, N, C] + nominal"]
+        V1["IntervalTensor [Shipped]\n[3, N, C]: nom, lo, hi"]
+        V2["SigmaPointTensor [Level 3]\n[2d+1, N, C] + weights"]
+        V3["EnsembleTensor [Shipped]\n[K, N, C] + nominal"]
     end
 
     subgraph C["3. std::visit Consumers (Honest Capabilities)"]
-        C1["extractBounds() -> All 3\nextractStandardError() -> All 3\nestimateBias() -> nullopt on Interval;\n  2nd-order on SigmaPoint;\n  mean(draws)-nominal on Ensemble\nexportCSV / exportR()"]
+        C1["extractBounds() -> All\nextractStandardError() -> All\nestimateBias() -> nullopt on Interval;\n  mean(draws)-nominal on Ensemble\nmaterializeSummaryTensor2D() -> CSV / Parquet / NPY"]
     end
 
-    S1 --> V1
-    S2 --> V2
-    S3 --> V3
-    V1 --> C1
-    V2 --> C1
-    V3 --> C1
+    DAG --> S1 --> V1 --> C1
+    DAG --> S2 --> V2 --> C1
+    DAG --> S3 --> V3 --> C1
 ```
 
 ---
@@ -67,7 +71,7 @@ Each level adds **one** capability to the propagation/consumer stack, and each d
 
 | Level | Strategy / Representation / Consumer Capability Added | Dominant Error Mode(s) Illustrated | Target Case-Study Page (`docs/learning-resources/uncertainty/`) |
 | :---: | :--- | :--- | :--- |
-| **1** *(Active)* | **Two core strategies on `ShadowDagEvaluator`:** `IntervalEndpointStrategy` (`IntervalTensor`) + `MonteCarloStrategy` (`EnsembleTensor` via PRNG & live `SobolSequence`); `std::visit` consumers (`extractBounds`, `extractStandardError`, `estimateBias`) | Step-1 measurement noise lost in Step 2; cheap `IntervalTensor` vs. `EnsembleTensor` on nonlinear steps & joint $\pm 10\%$ Sobol cliffs (Gotcha 9) | `cross_step_measurement_propagation.qmd`<br>`pipeline_parameter_sensitivity.qmd` |
+| **1** *(Core Shipped; Docs & Sobol Remaining)* | **Shared `CompiledShadowDag` + two input-perturbation strategies:** `DeltaIntervalPropagator` (`IntervalTensor`, coordinate-wise central differences) + `MonteCarloPropagator` (`EnsembleTensor`), `UncertaintyStore`, `UncertaintyConsumers` (`extractBounds`, `extractStandardError`, `estimateBias`, `materializeSummaryTensor2D`), `PropagateUncertainty` CLI, + remaining `SobolParameterPropagator` (`SobolSequence`) | Step-1 measurement noise lost in Step 2; cheap linearized `IntervalTensor` vs. `EnsembleTensor` on nonlinear steps (3-keypoint angle near $0^\circ$/$180^\circ$) & joint $\pm 10\%$ Sobol cliffs (Gotcha 9) | `cross_step_measurement_propagation.qmd` *(Gate 6)*<br>`pipeline_parameter_sensitivity.qmd` |
 | **2** | **Within-observation autocorrelation:** $\tau_{\mathrm{ACF}}$ / $N_{\mathrm{eff}}$ & uncropped signal dispersion estimator + `CouplingStencil` DOF scaling + IAAFT upstream surrogate strategy producing a null `EnsembleTensor` | Slow-indicator baseline SD collapse (Gotcha 7); terminal row shuffling destroying ACF & overlap (Gotcha 2) | [`photometry_baseline_collapse.qmd`](../../learning-resources/uncertainty/photometry_baseline_collapse.qmd)<br>`upstream_surrogate_nulls.qmd` |
 | **3** | **End-to-end bias strategies:** `UnscentedSigmaPointStrategy` (`SigmaPointTensor`), SIMEX multi-scale extrapolation, bootstrap/jackknife bias on `EnsembleTensor`, and double-smoothing / split-at-$t=0$ counterfactuals | Kernel over-smoothing & acausal $t = 0$ bleed (Gotcha 6); nonlinear propagation shift (`arccos` near $0^\circ$) where `IntervalTensor` fails | [`psth_oversmoothing_bleed.qmd`](../../learning-resources/uncertainty/psth_oversmoothing_bleed.qmd)<br>`nonlinear_propagation_bias.qmd` |
 | **4** | **Typed generative source models (`UncertaintyRegistry`):** root noise specifications feeding straight into Level 1–3 strategies (Poisson counts & spike-sorting FP/FN/jitter; interval onset/offset timing jitter; **composite ML-classifier intervals combining timing jitter + FP/FN**) | Small-bin shot noise (Gotcha 5 `< LLOQ`); noisy trigger/boundary splaying vs. smoothing; ML-classifier state-boundary leakage (Gotcha 1) | `shot_noise_small_bins.qmd`<br>`timing_jitter_and_classifier_noise.qmd`<br>`state_boundary_leakage.qmd` |
@@ -77,218 +81,21 @@ Each level adds **one** capability to the propagation/consumer stack, and each d
 
 ## 3. Cumulative Implementation Plan (`Levels 1–5`)
 
-### Level 1 (`🟢 Active First Working Draft — Zero Cross-PR Conflict`): `PropagatedUncertainty` Variant, `ShadowDagEvaluator`, Two Strategies (`Interval` + `Ensemble`), & `std::visit` Consumers
+### Level 1 (`Core Input-Propagation Shipped ✅`; Sobol Parameter Sweep & Case-Study Pages Remaining): `CompiledShadowDag`, `Perturbations/`, `Propagation/`, `UncertaintyConsumers`, & CLI
 
-#### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
-* **Owning Modules & Tiers:**
-  * **`DiagnosticsContracts` (`Tier 2` Interface — `src/Diagnostics/Contracts/`):** Owns the lean `PropagatedUncertainty` variant (`IntervalTensor`, `SigmaPointTensor`, `EnsembleTensor`) backed directly by `std::shared_ptr<TensorData>`, plus `UncertaintySummary` (`nominal`, `lower`, `upper`, `sd`, optional `bias` — pure view struct returned by consumers for plotting/CSV) and lightweight `DiagnosticNote` (open non-exclusive `tag` string, never a closed `QCCode` enum). Depends only on `TensorData` + `Entity` + STL (`0` `<rfl/json.hpp>`, `0` `DataManager`, `0` `TransformsV2`).
-  * **`Diagnostics` (`Tier 2` — `src/Diagnostics/`):**
-    * `Uncertainty/UncertaintyStore.{hpp,cpp}`: External sidecar keyed by `(VersionedEntityId target, std::string source_label)` → `PropagatedUncertainty`.
-    * `ShadowDag/ShadowDagEvaluator.{hpp,cpp}`: Compiles minimal $M$-node ancestor `OpNode` subgraphs via `EntityRegistry::findProducerOp`, replays $K$ unbound inputs across thread-local `OverlayPayloadProvider`s via `Transforms::V2::executePipeline` (`0` `DataManager` clones, `0` `EntityRegistry` locks/slots, bitwise deterministic across threads), and packs outputs lock-free into `arma::fcube(N_rows, C_features, K_slices)` → 3D `TensorData`. Ships **two strategies in Level 1**:
-      1. `IntervalEndpointStrategy` → produces `IntervalTensor` (`[3, N_rows, C_features]`: `nominal`, `lower`, `upper`).
-      2. `MonteCarloStrategy` (PRNG input perturbation + already-live `SobolSequence` / `ParameterPerturbation` / `TransformSensitivityRegistry` parameter perturbation) → produces `EnsembleTensor` (`[K_draws, N_rows, C_features]`).
-    * `Consumers/UncertaintyConsumers.{hpp,cpp}`: `std::visit` consumers (`extractBounds`, `extractStandardError`, `estimateBias` [returning `std::nullopt` for `IntervalTensor`], `compareNominalVsPropagated`).
-    * `Export/PropagatedUncertaintyCSVExport.{hpp,cpp}`: Serializes summary bounds/SE/bias or full $K$-draw slices into tidy CSV with `#` metadata headers for Python (`uv` + `matplotlib`) and R (`readr` / `brms`).
-    * `register_diagnostics_commands.{hpp,cpp}`: Registers headless `ICommand`s (`PropagateInputUncertainty`, `PropagateParameterSensitivity`) invoked from `DataManagerPipelineRunner/main.cpp`.
-* **Non-Goals / Forbidden Knowledge:**
-  * **`src/Commands/`, `src/Entity/`, `src/DataObjects/`, `src/DataManager/`, and `src/WhiskerToolbox/` are 100% untouched** (`0` merge conflicts with Entity `5.4`, `ShadowOracle S4`, or Widget Command Routing).
-  * `TransformsV2` kernels remain 100% pure deterministic single-draw functions.
-  * No closed `QCCode` enum, no gotcha-named struct fields, and no `"LegacyWrongMode"` switches in production C++.
-
-#### 2. Layering & Build-Graph Delta Table (LLVM)
-
-| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
-| :--- | :---: | :--- | :--- | :--- |
-| `DiagnosticsContracts` | `Tier 2` (Interface) | **NEW:** `Diagnostics/Contracts/PropagatedUncertainty.hpp` (`TensorData.hpp` + `Entity/EntityTypes.hpp` + STL only) | `INTERFACE WhiskerToolbox::TensorData WhiskerToolbox::Entity` | Leaf header-only target |
-| `Diagnostics` | `Tier 2` | **NEW:** `Uncertainty/UncertaintyStore.hpp`, `ShadowDag/ShadowDagEvaluator.hpp`, `Consumers/UncertaintyConsumers.hpp`, `Export/PropagatedUncertaintyCSVExport.hpp`, `register_diagnostics_commands.hpp` | `PUBLIC DiagnosticsContracts`, `PUBLIC DataManager`, `PUBLIC TransformsV2`, `PRIVATE Commands`, `PRIVATE spdlog::spdlog` | `Diagnostics` + `DataManagerPipelineRunner` + `test_diagnostics` |
-| `DataManagerPipelineRunner` | `Tier 2` (CLI) | `None` (`main.cpp` calls `register_diagnostics_commands()`) | `PRIVATE WhiskerToolbox::Diagnostics` | Single CLI executable |
-| `test_diagnostics` | `Test` | **NEW:** `tests/Diagnostics/PropagatedUncertainty.test.cpp`, `tests/Diagnostics/ShadowDagEvaluator.test.cpp` | `PRIVATE DataManager`, `PRIVATE TransformsV2` (`--whole-archive`), `PRIVATE Commands` | Single leaf test binary |
-
-#### 3. Literal C++ Header Sketches Grouped by Exact File Path (Google)
-
-```cpp
-// NEW: src/Diagnostics/Contracts/PropagatedUncertainty.hpp
-// Lean TensorData-backed uncertainty representations matched to propagation strategy.
-// 3D Armadillo cube layout: TensorData shape [K_slices, N_rows, C_features], where each
-// cube.slice(k) is one contiguous [N_rows, C_features] draw/endpoint matrix.
-namespace Neuralyzer::Diagnostics {
-
-/// Cheap 2-3 pass endpoint/interval propagation (shape: [3, N_rows, C_features]: nominal, lower, upper).
-/// Suitable for fast monotonic/linear interactive plotting; CANNOT estimate nonlinear bias.
-struct IntervalTensor {
-    std::shared_ptr<TensorData const> bounds;  ///< Shape [3, N_rows, C_features] (slices: 0=nominal, 1=lower, 2=upper)
-    std::shared_ptr<TensorData const> nominal; ///< 2D [N_rows, C_features] carrying RowDescriptor & TimeFrame
-    double nominal_confidence_level = 0.95;    ///< Intended coverage (exact only for monotonic/linear transforms)
-};
-
-/// Level 3: Deterministic 2d+1 weighted Unscented Transform propagation (shape: [2d+1, N_rows, C_features]).
-/// Captures both covariance and 2nd-order nonlinear bias at low pass count.
-struct SigmaPointTensor {
-    std::shared_ptr<TensorData const> points;  ///< Shape [2d+1, N_rows, C_features]
-    std::shared_ptr<TensorData const> nominal; ///< 2D [N_rows, C_features] carrying RowDescriptor & TimeFrame
-    std::vector<double> mean_weights;          ///< Length == 2d + 1
-    std::vector<double> cov_weights;           ///< Length == 2d + 1
-};
-
-/// Full empirical pushforward / sampling distribution (shape: [K_draws, N_rows, C_features]).
-/// Captures arbitrary skew, nonlinear bias (mean(draws) - nominal), cliffs, and direct R export.
-struct EnsembleTensor {
-    std::shared_ptr<TensorData const> draws;   ///< Shape [K_draws, N_rows, C_features] (axis 0 = "draw")
-    std::shared_ptr<TensorData const> nominal; ///< 2D [N_rows, C_features] carrying RowDescriptor & TimeFrame
-    std::size_t n_degenerate_draws = 0;        ///< Draws dropped due to empty/degenerate upstream output
-};
-
-using PropagatedUncertainty = std::variant<
-        IntervalTensor,
-        SigmaPointTensor,
-        EnsembleTensor>;
-
-/// Lightweight 2D TensorData views returned by std::visit consumers (shape [N_rows, C_features]).
-struct ExtractedBounds {
-    std::shared_ptr<TensorData> lower;
-    std::shared_ptr<TensorData> upper;
-    double confidence_level = 0.95;
-};
-
-/// Thin, open, non-exclusive annotation derived by consumers (never a closed enum).
-struct DiagnosticNote {
-    std::string tag;        ///< Open dot-delimited identifier (e.g. "bias.exceeds_sd", "interval.bias_unavailable")
-    double metric_value = 0.0;
-    std::string summary;
-};
-
-} // namespace Neuralyzer::Diagnostics
-```
-
-```cpp
-// NEW: src/Diagnostics/Consumers/UncertaintyConsumers.hpp
-namespace Neuralyzer::Diagnostics {
-
-/// Extract [lower, upper] 2D TensorData bounds at @p confidence_level across all variant alternatives.
-[[nodiscard]] std::optional<ExtractedBounds> extractBounds(
-        PropagatedUncertainty const & uncertainty,
-        double confidence_level = 0.95);
-
-/// Extract per-cell standard error 2D TensorData ([N_rows, C_features]) across all variant alternatives.
-[[nodiscard]] std::optional<std::shared_ptr<TensorData>> extractStandardError(
-        PropagatedUncertainty const & uncertainty);
-
-/// Estimate per-cell nonlinear/empirical bias 2D TensorData ([N_rows, C_features]).
-/// Returns std::nullopt for IntervalTensor (honest capability limit);
-/// returns weighted mean - nominal for SigmaPointTensor;
-/// returns empirical draw mean - nominal for EnsembleTensor.
-[[nodiscard]] std::optional<std::shared_ptr<TensorData>> estimateBias(
-        PropagatedUncertainty const & uncertainty);
-
-/// Extract combined Total RMSE = sqrt(sd^2 + bias^2) (equals sd when bias is unavailable/zero).
-[[nodiscard]] std::optional<std::shared_ptr<TensorData>> extractTotalRMSE(
-        PropagatedUncertainty const & uncertainty);
-
-} // namespace Neuralyzer::Diagnostics
-```
-
-```cpp
-// NEW: src/Diagnostics/ShadowDag/ShadowDagEvaluator.hpp
-namespace Neuralyzer::Diagnostics {
-
-/// Maps a terminal draw DataTypeVariant into a 2D [N_rows, C_features] TensorData (handles
-/// AnalogTimeSeries, 2D TensorData, or variable-cardinality scalar estimands uniformly).
-using DrawToTensorFn = std::function<std::optional<std::shared_ptr<TensorData>>(
-        DataTypeVariant const & draw_output)>;
-
-/// Strategy 1 (Level 1): Cheap 2-3 pass endpoint generator (low_input, high_input) per root.
-struct IntervalEndpointStrategy {
-    double confidence_level = 0.95;
-    /// Given (root_id, base_payload, sign in {-1, +1}), returns perturbed endpoint DataTypeVariant.
-    std::function<std::optional<DataTypeVariant>(
-            EntityId root_container_id,
-            DataTypeVariant const & base_payload,
-            int endpoint_sign)> perturb_endpoint;
-};
-
-/// Strategy 2 (Level 1): K-draw Monte Carlo / Sobol input perturbation generator.
-struct MonteCarloInputStrategy {
-    std::size_t num_draws = 64;
-    std::uint64_t master_seed = 0x5EED1234ULL;
-    std::size_t max_worker_threads = 0; ///< 0 = hardware concurrency
-    std::stop_token stop_token{};
-    std::function<std::optional<DataTypeVariant>(
-            EntityId root_container_id,
-            DataTypeVariant const & base_payload,
-            std::uint64_t draw_seed)> perturb_draw;
-};
-
-/// Strategy 3 (Level 1, Gotcha 9): K-draw Sobol parameter sweep via TransformSensitivityRegistry.
-struct SobolParameterStrategy {
-    TransformSensitivityRegistry const * sensitivity_reg = nullptr;
-    SobolPerturbationOptions sobol_opts{};
-    std::size_t max_worker_threads = 0;
-    std::stop_token stop_token{};
-};
-
-class ShadowDagEvaluator {
-public:
-    ShadowDagEvaluator(
-            IPayloadProvider const & base_payloads,
-            EntityRegistry const & registry);
-
-    /// Replay compiled ancestor OpNode subgraph using IntervalEndpointStrategy -> IntervalTensor.
-    [[nodiscard]] std::optional<IntervalTensor> propagate(
-            VersionedEntityId target,
-            IntervalEndpointStrategy const & strategy,
-            DrawToTensorFn const & to_tensor) const;
-
-    /// Replay compiled ancestor OpNode subgraph using MonteCarloInputStrategy -> EnsembleTensor.
-    [[nodiscard]] std::optional<EnsembleTensor> propagate(
-            VersionedEntityId target,
-            MonteCarloInputStrategy const & strategy,
-            DrawToTensorFn const & to_tensor) const;
-
-    /// Replay compiled ancestor OpNode subgraph using SobolParameterStrategy -> EnsembleTensor.
-    [[nodiscard]] std::optional<EnsembleTensor> propagate(
-            VersionedEntityId target,
-            SobolParameterStrategy const & strategy,
-            DrawToTensorFn const & to_tensor) const;
-};
-
-} // namespace Neuralyzer::Diagnostics
-```
-
-```cpp
-// NEW: src/Diagnostics/Uncertainty/UncertaintyStore.hpp
-namespace Neuralyzer::Diagnostics {
-
-/// External Tier-2 sidecar keyed by (VersionedEntityId target, source_label) -> PropagatedUncertainty.
-/// Survives RenameData, supports detached previews, auto-invalidates on version mismatch.
-class UncertaintyStore {
-public:
-    void put(VersionedEntityId target, std::string source_label, PropagatedUncertainty value);
-    [[nodiscard]] std::optional<PropagatedUncertainty> find(
-            VersionedEntityId target,
-            std::string_view source_label) const;
-    [[nodiscard]] std::vector<std::pair<std::string, PropagatedUncertainty>> findAllForTarget(
-            VersionedEntityId target) const;
-    void eraseContainer(EntityId container_id);
-};
-
-} // namespace Neuralyzer::Diagnostics
-
-// NEW: src/Diagnostics/register_diagnostics_commands.hpp
-namespace Neuralyzer::Diagnostics {
-/// Register headless Diagnostics commands (`PropagateInputUncertainty`, `PropagateParameterSensitivity`)
-/// with CommandRegistry. Called by DataManagerPipelineRunner/main.cpp (safe to call multiple times).
-void register_diagnostics_commands();
-} // namespace Neuralyzer::Diagnostics
-```
-
-#### 4. Alternatives Considered & Sub-Steps (`Steps 1.1–1.4`)
-* **Alternatives Considered:**
-  * *Selected:* Strategy-matched `std::variant<IntervalTensor, SigmaPointTensor, EnsembleTensor>` backed directly by 3D `TensorData` (`arma::fcube` `[K_slices, N_rows, C_features]`) stored externally in `UncertaintyStore`, with `std::visit` consumers and Level 1 shipping both `IntervalEndpointStrategy` and `MonteCarloStrategy` / `SobolParameterStrategy`.
-  * *Rejected:* (a) Custom parallel-vector container (`UncertaintyBudget` / `EvaluatedCurve`) duplicating `TensorData` axes, storage, and Armadillo math; (b) closed `QCCode` enum of mutually exclusive gotchas; (c) embedding uncertainty columns inside Tier-1 `TensorData`'s primary matrix (pollutes `MLCore` PCA/clustering); (d) forcing every consumer to run $K = 256$ Monte Carlo draws even for cheap interactive graphs.
-* **Step 1.1 (`DiagnosticsContracts` + `UncertaintyConsumers` + `UncertaintyStore`):** Implement `PropagatedUncertainty.hpp`, `UncertaintyConsumers.{hpp,cpp}` (Armadillo `arma::mean(cube, 2)` / `arma::stddev(cube, 0, 2)` / quantiles + `std::nullopt` bias on `IntervalTensor`), `UncertaintyStore.{hpp,cpp}`, and Catch2 unit tests.
-* **Step 1.2 (`ShadowDagEvaluator` Core + Both Level-1 Strategies):** Implement minimal ancestor `OpNode` subgraph compilation via `EntityRegistry::findProducerOp` + thread-local `OverlayPayloadProvider` replay via `Transforms::V2::executePipeline` (asserting `0` `EntityRegistry` slot allocations, `RenameData` invariance, and bitwise multi-thread determinism), implementing both `IntervalEndpointStrategy` (`IntervalTensor`) and `MonteCarloInputStrategy` + `SobolParameterStrategy` (`EnsembleTensor`).
-* **Step 1.3 (CSV Export + `DataManagerPipelineRunner` Commands):** Implement `PropagatedUncertaintyCSVExport` (both summary bounds/SE/bias CSV and full $K$-draw CSV for R/Python) and register `PropagateInputUncertainty` + `PropagateParameterSensitivity` via `register_diagnostics_commands()` in `DataManagerPipelineRunner/main.cpp`.
-* **Step 1.4 (First Two Level-1 Quarto Case-Study Pages):** Author `cross_step_measurement_propagation.qmd` (explicitly contrasting `IntervalTensor` vs. `EnsembleTensor` on a linear vs. nonlinear multi-step pipeline!) and `pipeline_parameter_sensitivity.qmd` (Gotcha 9 Sobol sweep), rendered via `uv` + Python `matplotlib` and frozen with Quarto `freeze: auto`.
+#### 1. Shipped Module Architecture & Secrets (Parnas)
+* **Completed (`src/Diagnostics/`):**
+  * **`DiagnosticsContracts` (`Tier 2` Static — `src/Diagnostics/Contracts/PropagatedUncertainty.{hpp,cpp}`):** Forward-declares `TensorData` (`PRIVATE WhiskerToolbox::TensorData`) so downstream headers pay zero `TensorData` include cost. Defines `PropagatedUncertainty = std::variant<EnsembleTensor, IntervalTensor>` (`SigmaPointTensor` deferred to Level 3).
+  * **`Uncertainty/UncertaintyStore.{hpp,cpp}`:** External `(VersionedEntityId, source_label) -> PropagatedUncertainty` sidecar (`0 B` on Tier-1 objects, survives `RenameData`, auto-invalidates on `edit_version` mismatch).
+  * **`Consumers/UncertaintyConsumers.{hpp,cpp}`:** Contiguous Armadillo/Dense `std::visit` consumers (`extractBounds` with type-7 linear quantiles and Gaussian z-rescaling, `extractStandardError` with Welford `ddof = 1` / half-width SD, `estimateBias` returning `std::nullopt` for `IntervalTensor`, and `materializeSummaryTensor2D` emitting 4- or 5-column 2D `TensorData` preserving all 4 `RowType`s for direct `.csv`/`.parquet`/`.npy` export).
+  * **`ShadowDag/CompiledShadowDag.{hpp,cpp}`:** PIMPL, strategy-agnostic, noise-agnostic subgraph compiler (`EntityRegistry::findProducerOp` iterative DFS) + single-pass `evaluateOnce(OverlayPayloadProvider &)` replaying slot-indexed `"TensorDesign"` and unary `TransformsV2` `OpNode`s with `0` `EntityRegistry` slot allocations.
+  * **`Perturbations/`:** Focused per-container perturbation modules (`GaussianPerturbation.{hpp,cpp}` + `RootNoiseModel` variant; `CoordinateShiftPerturbation.{hpp,cpp}`).
+  * **`Propagation/`:** Strategy modules driving `CompiledShadowDag` — `MonteCarloPropagator.{hpp,cpp}` (`EnsembleTensor`) and `DeltaIntervalPropagator.{hpp,cpp}` (`IntervalTensor`, first-order coordinate-wise central differences avoiding multi-input rigid-translation cancellation).
+  * **`Commands/PropagateUncertainty.{hpp,cpp}` + `register_diagnostics_commands.{hpp,cpp}`:** Wired into `DataManagerPipelineRunner/main.cpp` (`strategy: "ensemble" | "interval"`, producing 2D summary + optional 3D draws/bounds tensors saved via standard `saves[]`).
+* **Remaining Level-1 Sub-Steps (`Steps 1.5–1.6`):**
+  * [x] **Steps 1.1–1.4 (Core Level-1 Input Propagation — *Completed via 3-Keypoint Pilot Phases 1–3*):** `DiagnosticsContracts`, `UncertaintyStore`, `UncertaintyConsumers`, `CompiledShadowDag`, `GaussianPerturbation`, `CoordinateShiftPerturbation`, `MonteCarloPropagator`, `DeltaIntervalPropagator`, `PropagateUncertainty` CLI command, and 2D/3D `.npy`/`.csv`/`.parquet` IO.
+  * [ ] **Step 1.5 (`🟢 Next` — Level-1 Pilot Case Study + Multi-Threading):** Complete Gate 6 (`docs/learning-resources/uncertainty/cross_step_measurement_propagation.qmd`, Before-vs-After figure contrasting Nominal vs. `IntervalTensor` vs. `EnsembleTensor` rendered via `uv` + `matplotlib` with Quarto `freeze: auto`), and optionally add thread-pool / `std::stop_token` parallelism to `MonteCarloPropagator` (each draw already writes to a disjoint slice).
+  * [ ] **Step 1.6 (`SobolParameterPropagator` — Gotcha 9):** Add `Propagation/SobolParameterPropagator.{hpp,cpp}` wiring the already-live `Sampling/SobolSequence` + `Sampling/ParameterPerturbation` + `TransformSensitivityRegistry` into `CompiledShadowDag` (re-compiling step params per Sobol draw over `OverlayPayloadProvider` → `EnsembleTensor`), expose `strategy: "sobol_params"` (or `PropagateParameterSensitivity` command), and author `docs/learning-resources/uncertainty/pipeline_parameter_sensitivity.qmd`.
 
 ---
 

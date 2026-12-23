@@ -21,7 +21,7 @@ Real-world experimental pitfalls then organize cleanly into a **five-level cumul
 Because Neuralyzer retains the **upstream `DataManager` context, `TimeFrame` clocks, `ProvenanceDag`, `ParameterSchema`, and `TensorDesign` recipes**, "diagnosis" emerges directly from comparing estimates **with vs. without** uncertainty propagation (or comparing strategies, e.g., `IntervalTensor` vs. `EnsembleTensor`)—before figures are plotted in Python or formal models are fit in R.
 
 > **User-Facing Syllabus & Case-Study Gallery:** See [Uncertainty Quantification & Pre-Analytical Diagnostics](../../concepts/uncertainty_and_diagnostics.qmd) for the high-level guide and reproducible Before-vs-After tutorials.  
-> **Implementation Plan:** See [Propagated Uncertainty & Diagnostics — 5-Level Strategy/Variant Roadmap](uncertainty_and_diagnostics_roadmap.md) for the incremental C++23 design (starting with **Level 1**: `IntervalTensor` + `EnsembleTensor` propagation across `ProvenanceDag`).
+> **Implementation Plan & Progress:** See [Propagated Uncertainty & Diagnostics — 5-Level Strategy/Variant Roadmap](uncertainty_and_diagnostics_roadmap.md) and the [3-Keypoint Angle Uncertainty Pilot](keypoint_angle_uncertainty_pilot_roadmap.md) (**Level-1 core stack shipped**: `CompiledShadowDag`, `GaussianPerturbation` / `CoordinateShiftPerturbation`, `MonteCarloPropagator` → `EnsembleTensor`, `DeltaIntervalPropagator` → `IntervalTensor`, `UncertaintyStore`, `UncertaintyConsumers`, `PropagateUncertainty` CLI command, and 2D/3D `.npy`/`.csv`/`.parquet` export).
 
 ---
 
@@ -623,11 +623,11 @@ In Python/MATLAB scripts, arbitrary tuning parameters are buried as hardcoded ma
 
 ## Architectural Convergence: One DAG Replay Engine, Strategy-Matched 3D `TensorData` Variant
 
-Rather than inventing bespoke containers or a closed enum of mutually exclusive gotchas, all five levels share one **`ProvenanceDag` replay mechanism (`ShadowDagEvaluator` over `OverlayPayloadProvider`)** feeding a lean `TensorData`-backed **`PropagatedUncertainty`** variant (`std::variant<IntervalTensor, SigmaPointTensor, EnsembleTensor>`, each stored as a 3D `arma::fcube` of shape `[K_slices, N_rows, C_features]`):
+Rather than inventing bespoke containers or a closed enum of mutually exclusive gotchas, all five levels share one **strategy-agnostic `ProvenanceDag` replay engine (`CompiledShadowDag` over `OverlayPayloadProvider`, zero `EntityRegistry` allocations)** paired with modular **`Perturbations/`** and **`Propagation/`** strategies feeding a lean `TensorData`-backed **`PropagatedUncertainty`** variant (`std::variant<EnsembleTensor, IntervalTensor>` shipped in Level 1; `SigmaPointTensor` planned for Level 3—each stored as a 3D `arma::fcube` of shape `[K_slices, N_rows, C_features]`):
 
 ```mermaid
 flowchart TD
-    L1["Level 1 — Cross-Step Propagation (ShadowDagEvaluator)\nIntervalEndpointStrategy -> IntervalTensor [3, N, C] (cheap graph)\nMonteCarlo / Sobol -> EnsembleTensor [K, N, C] (Gotcha 9 & R export)"]
+    L1["Level 1 [Core Shipped] — Cross-Step Propagation (CompiledShadowDag)\nDeltaIntervalPropagator -> IntervalTensor [3, N, C] (~10x faster, 4-col summary)\nMonteCarloPropagator -> EnsembleTensor [K, N, C] (bounded, 5-col w/ Jensen bias)\n+ Upcoming SobolParameterPropagator (Gotcha 9)"]
     L2["Level 2 — Within-Observation Autocorrelation\ntau_ACF, N_eff, & uncropped signal dispersion vs SEM (Gotcha 7)\n+ CouplingStencil DOF scaling + upstream IAAFT EnsembleTensor (Gotcha 2)"]
     L3["Level 3 — End-to-End Bias Strategies\nUnscentedSigmaPointStrategy -> SigmaPointTensor [2d+1, N, C],\nSIMEX, double-smoothing & t=0 counterfactuals (Gotcha 6 & arccos bias)"]
     L4["Level 4 — Typed Generative Source Models (UncertaintyRegistry)\nPoint-process shot noise & spike-sorting FP/FN/jitter (Gotcha 5),\ninterval timing jitter, & composite ML-classifier FP/FN + jitter (Gotcha 1)"]
@@ -636,7 +636,7 @@ flowchart TD
     L1 --> L2 --> L3 --> L4 --> L5
 ```
 
-Under this design, consumers visit `PropagatedUncertainty` via `std::visit`—honestly surfacing each strategy's limits (e.g., `estimateBias(IntervalTensor)` returns `std::nullopt`)—and "diagnosis" emerges directly from comparing estimates with vs. without propagation or contrasting strategies.
+Under this design, consumers visit `PropagatedUncertainty` via `std::visit`—honestly surfacing each strategy's limits (for example, in the completed 3-keypoint angle pilot, `DeltaIntervalPropagator` runs ~10× faster than 64-draw `MonteCarloPropagator` and matches analytical SD in the linear $90^\circ$ interior, but spills below $0^\circ$ near straight/folded angles and returns `std::nullopt` from `estimateBias()`, whereas `EnsembleTensor` stays naturally bounded and quantifies the positive Jensen bias)—and "diagnosis" emerges directly from comparing estimates with vs. without propagation or contrasting strategies.
 
 ---
 
