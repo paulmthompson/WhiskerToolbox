@@ -19,10 +19,70 @@
 #include <utility>
 #include <vector>
 
+namespace {
+
+[[nodiscard]] bool intervalsOverlapOrTouchDisjoint(
+        TimeFrameInterval const & a,
+        TimeFrameInterval const & b) noexcept {
+    if (is_overlapping(a, b)) {
+        return true;
+    }
+    int64_t const a_end = a.end.getValue();
+    int64_t const b_start = b.start.getValue();
+    if (a_end < std::numeric_limits<int64_t>::max() && a_end + 1 == b_start) {
+        return true;
+    }
+    int64_t const b_end = b.end.getValue();
+    int64_t const a_start = a.start.getValue();
+    return b_end < std::numeric_limits<int64_t>::max() && b_end + 1 == a_start;
+}
+
+/**
+ * @brief Canonicalize intervals for `IntervalLayout::Disjoint`: sort by `(start, end)`
+ *        and coalesce any overlapping or contiguous (`prev.end + 1 == curr.start`) intervals
+ *        so vector construction enforces the exact same invariant as incremental `addEvent()`.
+ */
+[[nodiscard]] std::vector<TimeFrameInterval> coalesceDisjointIntervals(
+        std::vector<TimeFrameInterval> intervals) {
+    if (intervals.size() <= 1U) {
+        return intervals;
+    }
+
+    std::ranges::sort(intervals, [](TimeFrameInterval const & a, TimeFrameInterval const & b) noexcept {
+        if (a.start != b.start) {
+            return a.start < b.start;
+        }
+        return a.end < b.end;
+    });
+
+    std::vector<TimeFrameInterval> merged;
+    merged.reserve(intervals.size());
+    merged.push_back(intervals.front());
+
+    for (size_t i = 1U; i < intervals.size(); ++i) {
+        TimeFrameInterval & prev = merged.back();
+        TimeFrameInterval const & curr = intervals[i];
+        if (intervalsOverlapOrTouchDisjoint(prev, curr)) {
+            if (curr.start < prev.start) {
+                prev.start = curr.start;
+            }
+            if (curr.end > prev.end) {
+                prev.end = curr.end;
+            }
+        } else {
+            merged.push_back(curr);
+        }
+    }
+
+    return merged;
+}
+
+}// namespace
+
 // ========== Constructors ==========
 
 DigitalIntervalSeries::DigitalIntervalSeries(std::vector<TimeFrameInterval> digital_vector)
-    : _storage(OwningDigitalIntervalStorage{std::move(digital_vector)}) {
+    : _storage(OwningDigitalIntervalStorage{coalesceDisjointIntervals(std::move(digital_vector))}) {
     _cacheOptimizationPointers();
     _syncStorageDisjointHint();
 }
@@ -34,7 +94,8 @@ DigitalIntervalSeries::DigitalIntervalSeries(std::vector<std::pair<float, float>
         intervals.emplace_back(TimeFrameInterval{TimeFrameIndex{static_cast<int64_t>(interval.first)},
                                                  TimeFrameIndex{static_cast<int64_t>(interval.second)}});
     }
-    _storage = DigitalIntervalStorageWrapper{OwningDigitalIntervalStorage{std::move(intervals)}};
+    _storage = DigitalIntervalStorageWrapper{
+            OwningDigitalIntervalStorage{coalesceDisjointIntervals(std::move(intervals))}};
     _cacheOptimizationPointers();
     _syncStorageDisjointHint();
 }

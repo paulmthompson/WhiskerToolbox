@@ -90,6 +90,22 @@ createIntervalSeries(std::vector<std::pair<int64_t, int64_t>> const & intervals)
 }
 
 /**
+ * @brief Create an Overlapping-layout (non-coalescing) DigitalIntervalSeries from start/end pairs
+ */
+[[nodiscard]] inline std::shared_ptr<DigitalIntervalSeries>
+createOverlappingIntervalSeries(std::vector<std::pair<int64_t, int64_t>> const & intervals) {
+    std::vector<TimeFrameInterval> interval_vec;
+    interval_vec.reserve(intervals.size());
+    int64_t max_time = 0;
+    for (auto const & [start, end]: intervals) {
+        interval_vec.push_back(TimeFrameInterval{TimeFrameIndex(start), TimeFrameIndex(end)});
+        max_time = std::max(max_time, end);
+    }
+    return DigitalIntervalSeries::createOverlapping(
+            std::move(interval_vec), createIdentityTimeFrameForMax(max_time));
+}
+
+/**
  * @brief Standard 30 kHz spike / 500 Hz alignment event rate ratio
  */
 inline constexpr int kSpikeSamplesPerEventIndex = 60;

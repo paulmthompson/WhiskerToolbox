@@ -200,16 +200,25 @@ public:
 
     /**
      * @brief Constructor for DigitalIntervalSeries from a vector of intervals
-     * 
-     * Intervals are sorted during construction. EntityIds are initialized to 0.
-     * 
-     * @param digital_vector Vector of intervals (will be sorted)
+     *
+     * Creates a series with `IntervalLayout::Disjoint`. Intervals are sorted and any
+     * overlapping or contiguous (`prev.end + 1 == curr.start`) intervals are coalesced,
+     * matching the invariant enforced incrementally by @ref addEvent(). EntityIds are
+     * initialized to 0.
+     *
+     * To preserve overlapping or adjacent intervals without coalescing, use
+     * @ref createOverlapping().
+     *
+     * @param digital_vector Vector of intervals (will be sorted and coalesced)
      */
     explicit DigitalIntervalSeries(std::vector<TimeFrameInterval> digital_vector);
 
     /**
      * @brief Constructor from float pairs (legacy support)
-     * 
+     *
+     * Creates a series with `IntervalLayout::Disjoint`, sorting and coalescing any
+     * overlapping or contiguous intervals identically to @ref addEvent().
+     *
      * @param digital_vector Vector of (start, end) pairs as floats
      */
     explicit DigitalIntervalSeries(std::vector<std::pair<float, float>> const & digital_vector);

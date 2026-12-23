@@ -35,9 +35,9 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 | ID | Status | Kind | Engine / Target | Suspected Location | Summary | Regression Test |
 | :--- | :---: | :---: | :--- | :--- | :--- | :--- |
 | **`FUZZ-001`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `RegistryCommandFuzzer` | `src/Commands/Identity/MoveByEntityIds.cpp#L114-L132` | `MoveByEntityIds::execute()` short-circuited `requested_ids.empty()` / `src_cid == dst_cid` before storage-ownership & cross-clock precondition checks (`9469bf5a91`) | `src/Commands/Identity/IdentityCommands.test.cpp` (`Storage ownership and cross-clock guards run before empty-ID and self-move shortcuts`) |
-| **`FUZZ-002`** | 🔴 `open` | `production_bug` | `ShadowOracle` / `RegistryCommandFuzzer` | `src/DataObjects/DigitalTimeSeries/Digital_Interval_Series.cpp#L24-L28`, `PruneOverlappingIntervals.cpp#L54` | `PruneOverlappingIntervals` + `DigitalIntervalSeries(vec)` stores contiguous intervals (`[a,b]`, `[b+1,c]`) in `IntervalLayout::Disjoint`; `DeleteByEntityIds::undo()` (`addEvent`) bridges/coalesces them and tombstones an unrelated `EntityId` | *(pending fix)* |
-| **`FUZZ-003`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.cpp#L181-L210` | `AnalogTimeSeries::setData(values, times)` stored unsorted `values` as-is while `SparseTimeIndexStorage` sorted `times`, scrambling value-to-timestamp alignment *(uncommitted)* | `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.test.cpp` (`AnalogTimeSeries preserves value-to-timestamp alignment for unsorted inputs`) |
-| **`FUZZ-004`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/algorithms/Temporal/NormalizeTime.hpp#L243-L286` | `shiftDigitalEventSeries()` read physical `ClockTicks` from `input.view()` and wrote them directly into `TimeFrameIndex` storage without converting back *(uncommitted)* | `src/TransformsV2/algorithms/Temporal/NormalizeTime.test.cpp` (`ShiftDigitalEventSeries converts shifted ClockTicks back to TimeFrameIndex`) |
+| **`FUZZ-002`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `RegistryCommandFuzzer` | `src/DataObjects/DigitalTimeSeries/Digital_Interval_Series.cpp#L22-L96`, `PruneOverlappingIntervals.cpp#L23-L111` | `DigitalIntervalSeries` `Disjoint` vector constructors did not coalesce overlapping/contiguous intervals, and `PruneOverlappingIntervals` returned `Disjoint` with adjacent intervals, causing `DeleteByEntityIds::undo()` to coalesce neighbors and tombstone an unrelated `EntityId` *(uncommitted)* | `Digital_Interval_Series.test.cpp` (`DigitalIntervalSeries - IntervalLayout` construction/`addEvent` equivalence) & `PruneOverlappingIntervals.test.cpp` |
+| **`FUZZ-003`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.cpp#L181-L210` | `AnalogTimeSeries::setData(values, times)` stored unsorted `values` as-is while `SparseTimeIndexStorage` sorted `times`, scrambling value-to-timestamp alignment (`4fe8da3b43`) | `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.test.cpp` (`AnalogTimeSeries preserves value-to-timestamp alignment for unsorted inputs`) |
+| **`FUZZ-004`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/algorithms/Temporal/NormalizeTime.hpp#L243-L286` | `shiftDigitalEventSeries()` read physical `ClockTicks` from `input.view()` and wrote them directly into `TimeFrameIndex` storage without converting back (`4fe8da3b43`) | `src/TransformsV2/algorithms/Temporal/NormalizeTime.test.cpp` (`ShiftDigitalEventSeries converts shifted ClockTicks back to TimeFrameIndex`) |
 | **`FUZZ-005`** | 🟡 `open` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/core/TransformCouplingCatalog.cpp#L102-L159` | `AnalogDifference`, `TensorCentralDifference`, and `TensorTemporalNeighbors` read array rows (`r ± w`), whereas `TransformCouplingCatalog` declares frame-unit `WindowStencil` (under-approximated on gapped containers) | *(pending fix)* |
 | **`FUZZ-006`** | 🟡 `open` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/core/TransformCouplingCatalog.cpp#L173-L208` | `AnalogIntervalThreshold` / `AnalogEventThreshold` greedy lockout & run-merging cascades exceed their declared local `WindowStencil` | *(pending fix)* |
 | **`FUZZ-007`** | 🟡 `open` | `production_bug` *(triage pending)* | `ShadowOracle` / `TransformFuzzCoverage` | `TransformCouplingCatalog.cpp` / `MetamorphicLineageVerifier.cpp#L194-L300` | Event-perturbation index crossing on `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative` and `ShiftDigitalEventSeries -> EventToInterval` trips Law M1/M2 positional digest check | *(pending triage)* |
@@ -74,37 +74,37 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 
 ### `FUZZ-002` — Contiguous intervals in `IntervalLayout::Disjoint` series cause `DeleteByEntityIds::undo()` to coalesce and tombstone unrelated `EntityId`s
 
-- **Status:** `open` · **Classification:** `production_bug` · **First Seen:** `2026-12-22`
+- **Status:** `fixed` *(uncommitted)* · **Classification:** `production_bug` · **First Seen:** `2026-12-22`
 - **Engine / Target:** `ShadowOracle` / `RegistryCommandFuzzer`
 - **Fingerprint:** `RegistryCommandFuzzer::DeleteByEntityIds::PureMint::decreased_element_count`
 - **Active Swarm (`7/27`):** `[CopyByEntityIds, DeleteByEntityIds, DeleteData, RunTransformsV2Pipeline, RunTransformsV2PipelineAtTime, SetDigitalEventAtTime, SetImageSize]`
 - **Diagnosed Locations:**
-  - `src/DataObjects/DigitalTimeSeries/Digital_Interval_Series.cpp#L24-L28` (vector constructor defaults to `IntervalLayout::Disjoint` without enforcing non-contiguity/non-overlap)
+  - `src/DataObjects/DigitalTimeSeries/Digital_Interval_Series.cpp#L22-L96` (vector constructors defaulted to `IntervalLayout::Disjoint` without enforcing non-contiguity/non-overlap)
   - `src/DataObjects/DigitalTimeSeries/Digital_Interval_Series.cpp#L171-L197` (`_addEventInternal` coalesces `is_overlapping || is_contiguous`)
-  - `src/DataObjects/DigitalTimeSeries/storage/OwningDigitalIntervalStorage.cpp#L26-L30` (sorts and strips exact duplicates only)
-  - `src/TransformsV2/algorithms/PruneOverlappingIntervals/PruneOverlappingIntervals.cpp#L54` & `#L110` (`current_start > last_kept_end` preserves contiguous intervals `[a, b], [b+1, c]` inside a `Disjoint` series)
-  - `src/Commands/Identity/DeleteByEntityIds.cpp#L304-L311` (`undo()` restores deleted intervals via `ptr->addEvent(iv)`)
-  - *(Latent same pattern: `RandomIntervalsGenerator.cpp#L70-L73` and interval file loaders calling `DigitalIntervalSeries(vec)`)*
+  - `src/TransformsV2/algorithms/PruneOverlappingIntervals/PruneOverlappingIntervals.cpp#L23-L111` (`current_start > last_kept_end` preserved contiguous intervals `[a, b], [b+1, c]` inside a `Disjoint` series)
+  - `src/WhiskerToolbox/Plots/Common/PlotAlignmentWindowPreparation.hpp#L360-L368` (owning-copy fallback dropped `Overlapping` layout)
 - **Root Cause & Trigger Condition:**
-  1. Step 7 executes `RunTransformsV2Pipeline` with a 1-step `PruneOverlappingIntervals` pipeline on `iv_ovl_a -> iv_ovl_a` (`WholesaleReplacement`). Because `PruneOverlappingIntervals` checks `current_start > last_kept_end`, three adjacent non-overlapping intervals (`[a, b]`, `[b+1, c]` = `EntityId{75}`, `[c+1, d]` = `EntityId{76}`) survive and are wrapped in an `IntervalLayout::Disjoint` series via the vector constructor.
-  2. Step 22 runs `DeleteByEntityIds({"data_key":"iv_ovl_a","entity_ids":[75],"group_id":1})`, removing the middle interval and leaving 2 intervals (`[a, b]` and `[c+1, d]`).
-  3. Step 24 runs `undo(DeleteByEntityIds)`, which calls `ptr->addEvent([b+1, c])`. Because `iv_ovl_a` is `IntervalLayout::Disjoint`, `_addEventInternal()` sees `is_contiguous` on both sides, bridges all three intervals into `[a, d]`, shrinks `element_count` from `2 -> 1`, and tombstones pre-existing `EntityId{76}`.
-- **Exact Reproducer (`~2.0 s`):**
+  1. Step 7 executed `RunTransformsV2Pipeline` with a 1-step `PruneOverlappingIntervals` pipeline on `iv_ovl_a -> iv_ovl_a` (`WholesaleReplacement`). Because `PruneOverlappingIntervals` kept adjacent non-overlapping intervals (`current_start > last_kept_end`), three adjacent intervals (`[a, b]`, `[b+1, c]` = `EntityId{75}`, `[c+1, d]` = `EntityId{76}`) were wrapped in an `IntervalLayout::Disjoint` series via the vector constructor.
+  2. Step 22 ran `DeleteByEntityIds({"data_key":"iv_ovl_a","entity_ids":[75],"group_id":1})`, removing the middle interval and leaving 2 intervals (`[a, b]` and `[c+1, d]`).
+  3. Step 24 ran `undo(DeleteByEntityIds)`, which called `ptr->addEvent([b+1, c])`. Because `iv_ovl_a` was `IntervalLayout::Disjoint`, `_addEventInternal()` bridged all three intervals into `[a, d]`, shrinking `element_count` from `2 -> 1` and tombstoning pre-existing `EntityId{76}`.
+- **Original Reproducer:**
   ```bash
   WT_FUZZ_SINGLE_SEED=4979340062091531729 WT_FUZZ_STEPS=64 WT_FUZZ_SWARM_FRACTION=0.70 \
       ctest --preset my-clang-release \
       -R "ShadowOracle - 1000-seed randomized RegistryCommandFuzzer" \
       --output-on-failure
   ```
-- **Proposed Fix Directions (Design Decision Pending):**
-  - *Option A:* Enforce `IntervalLayout::Disjoint` canonical non-overlap + non-contiguity in `DigitalIntervalSeries(std::vector<TimeFrameInterval>)` and have `PruneOverlappingIntervals` return `DigitalIntervalSeries::createOverlapping(...)` so adjacent non-overlapping trial windows remain distinct.
-  - *Option B:* Keep `PruneOverlappingIntervals` as `Disjoint` and either prune with `current_start > last_kept_end + 1` or decouple contiguous-frame coalescing from `addEvent()`.
+- **Resolution & Regression Tests:**
+  - Enforced the `IntervalLayout::Disjoint` coalescing invariant (`is_overlapping || is_contiguous`, overflow-safe) directly inside both `DigitalIntervalSeries` vector constructors so construction produces the exact same canonical intervals as incremental `addEvent()` (and updated Doxygen to document `createOverlapping()` for non-coalescing series).
+  - Updated `PruneOverlappingIntervals` to return `DigitalIntervalSeries::createOverlapping(...)` (non-coalescing) so adjacent non-overlapping trial windows remain distinct, and updated `PlotAlignmentWindowPreparation::createFilteredIntervalSeries()` to preserve `Overlapping` layout on its owning-copy fallback.
+  - Updated existing tests that intentionally construct overlapping or tiled/contiguous epochs (`[0, 4], [5, 9]`, etc.) to use `createOverlapping` / `buildOverlapping`.
+  - Regression tests: `src/DataObjects/DigitalTimeSeries/Digital_Interval_Series.test.cpp` (`"DigitalIntervalSeries - IntervalLayout"` — explicit + 200-trial randomized construction/`addEvent()` equivalence for both `Disjoint` and `Overlapping`) and `src/TransformsV2/algorithms/PruneOverlappingIntervals/PruneOverlappingIntervals.test.cpp` (adjacent non-overlapping preservation + remove/re-add).
 
 ---
 
 ### `FUZZ-003` — `AnalogTimeSeries::setData(values, times)` scrambles value-to-timestamp alignment on unsorted inputs
 
-- **Status:** `fixed` *(uncommitted)* · **Classification:** `production_bug` (critical silent data corruption) · **First Seen:** `2026-12-22`
+- **Status:** `fixed` (`4fe8da3b43`) · **Classification:** `production_bug` (critical silent data corruption) · **First Seen:** `2026-12-22`
 - **Engine / Target:** `ShadowOracle` / `TransformFuzzCoverage`
 - **Fingerprint:** `TransformFuzzCoverage::AnalogTimeSeries::MetamorphicLineage::unsorted_setData_value_time_scramble`
 - **Diagnosed Locations:**
@@ -125,7 +125,7 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 
 ### `FUZZ-004` — `shiftDigitalEventSeries()` writes physical `ClockTicks` directly into `TimeFrameIndex` storage
 
-- **Status:** `fixed` *(uncommitted)* · **Classification:** `production_bug` (critical unit/scale corruption) · **First Seen:** `2026-12-22`
+- **Status:** `fixed` (`4fe8da3b43`) · **Classification:** `production_bug` (critical unit/scale corruption) · **First Seen:** `2026-12-22`
 - **Engine / Target:** `ShadowOracle` / `TransformFuzzCoverage`
 - **Fingerprint:** `TransformFuzzCoverage::ShiftDigitalEventSeries::MetamorphicLineage::clock_ticks_written_as_timeframe_index`
 - **Diagnosed Location:**

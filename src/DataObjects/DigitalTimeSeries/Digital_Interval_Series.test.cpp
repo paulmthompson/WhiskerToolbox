@@ -4,6 +4,8 @@
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
 
+#include <random>
+
 namespace {
 
 std::shared_ptr<TimeFrame> makeUniformTimeFrame(int count) {
@@ -496,6 +498,129 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
         REQUIRE(filtered->size() == 1);
         REQUIRE(filtered->view()[0].value().start == ClockTicks(0));
         REQUIRE(filtered->view()[0].value().end == ClockTicks(100));
+    }
+
+    SECTION("Disjoint vector constructors coalesce overlapping, contained, and contiguous intervals identically to addEvent") {
+        std::vector<TimeFrameInterval> const raw{
+                TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(12)},
+                TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)},
+                TimeFrameInterval{TimeFrameIndex(4), TimeFrameIndex(6)},  // contiguous with [1, 3]
+                TimeFrameInterval{TimeFrameIndex(7), TimeFrameIndex(8)},  // contiguous with [4, 6]
+                TimeFrameInterval{TimeFrameIndex(11), TimeFrameIndex(15)},// overlaps [10, 12]
+                TimeFrameInterval{TimeFrameIndex(12), TimeFrameIndex(13)},// contained in [10, 15]
+                TimeFrameInterval{TimeFrameIndex(20), TimeFrameIndex(22)},
+        };
+
+        DigitalIntervalSeries const from_vec(raw);
+        DigitalIntervalSeries from_add;
+        for (auto const & iv: raw) {
+            static_cast<void>(from_add.addEvent(iv));
+        }
+
+        REQUIRE(from_vec.layout() == IntervalLayout::Disjoint);
+        REQUIRE(from_vec.size() == 3U);
+        REQUIRE(from_vec.size() == from_add.size());
+        CHECK(from_vec.getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(8)});
+        CHECK(from_vec.getStoredInterval(1U) == TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(15)});
+        CHECK(from_vec.getStoredInterval(2U) == TimeFrameInterval{TimeFrameIndex(20), TimeFrameIndex(22)});
+        for (size_t i = 0; i < from_vec.size(); ++i) {
+            CHECK(from_vec.getStoredInterval(i) == from_add.getStoredInterval(i));
+        }
+
+        DigitalIntervalSeries const from_pairs(std::vector<std::pair<float, float>>{
+                {4.0f, 6.0f},
+                {1.0f, 3.0f},
+                {7.0f, 8.0f},
+                {20.0f, 22.0f}});
+        REQUIRE(from_pairs.layout() == IntervalLayout::Disjoint);
+        REQUIRE(from_pairs.size() == 2U);
+        CHECK(from_pairs.getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(8)});
+        CHECK(from_pairs.getStoredInterval(1U) == TimeFrameInterval{TimeFrameIndex(20), TimeFrameIndex(22)});
+    }
+
+    SECTION("Overlapping factory preserves overlapping and contiguous intervals without merging") {
+        auto series = DigitalIntervalSeries::createOverlapping({
+                TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)},
+                TimeFrameInterval{TimeFrameIndex(4), TimeFrameIndex(6)},
+                TimeFrameInterval{TimeFrameIndex(7), TimeFrameIndex(8)},
+                TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(9)},
+        });
+        REQUIRE(series->layout() == IntervalLayout::Overlapping);
+        REQUIRE(series->size() == 4U);
+
+        // Deleting a middle contiguous interval and re-adding it never coalesces neighbors
+        auto registry = std::make_shared<EntityRegistry>();
+        EntityId const clock_id = registry->registerTimeFrame("time");
+        static_cast<void>(series->bindAndRebuildEntityIds("ovl_adj", registry, clock_id));
+        EntityId const mid_id = series->getStoredEntityId(1U);
+        EntityId const right_id = series->getStoredEntityId(3U);
+        TimeFrameInterval const mid_iv = series->getStoredInterval(1U);
+
+        auto const rm = series->deleteByEntityIdsWithReceipt({mid_id}, NotifyObservers::No);
+        REQUIRE(rm.removed_count == 1U);
+        REQUIRE(series->size() == 3U);
+
+        auto const add_r = series->addEvent(mid_iv);
+        REQUIRE(add_r.changed);
+        CHECK(series->size() == 4U);
+        CHECK(registry->isAlive(right_id));
+    }
+
+    SECTION("Construction matches incremental addEvent equivalence across random interval sets") {
+        std::mt19937_64 rng(0xD150147ULL);// NOLINT(cert-msc51-cpp)
+        std::uniform_int_distribution<int64_t> start_dist(-10, 20);
+        std::uniform_int_distribution<int64_t> len_dist(0, 6);
+        std::uniform_int_distribution<size_t> count_dist(0, 16);
+
+        for (int trial = 0; trial < 200; ++trial) {
+            size_t const n = count_dist(rng);
+            std::vector<TimeFrameInterval> raw;
+            raw.reserve(n);
+            for (size_t i = 0; i < n; ++i) {
+                int64_t const s = start_dist(rng);
+                raw.push_back(TimeFrameInterval{TimeFrameIndex{s}, TimeFrameIndex{s + len_dist(rng)}});
+            }
+
+            // Disjoint: vector constructor == incremental addEvent(), and delete+re-add is PureMint
+            DigitalIntervalSeries from_vec(raw);
+            DigitalIntervalSeries from_add;
+            for (auto const & iv: raw) {
+                static_cast<void>(from_add.addEvent(iv));
+            }
+            REQUIRE(from_vec.size() == from_add.size());
+            for (size_t i = 0; i < from_vec.size(); ++i) {
+                CHECK(from_vec.getStoredInterval(i) == from_add.getStoredInterval(i));
+            }
+            if (from_vec.size() > 0U) {
+                size_t const mid = from_vec.size() / 2U;
+                TimeFrameInterval const removed = from_vec.getStoredInterval(mid);
+                size_t const before = from_vec.size();
+                REQUIRE(from_vec.removeInterval(removed).changed);
+                REQUIRE(from_vec.size() == before - 1U);
+                REQUIRE(from_vec.addEvent(removed).changed);
+                CHECK(from_vec.size() == before);
+            }
+
+            // Overlapping: createOverlapping(raw) == createOverlapping({}) + incremental addEvent()
+            auto ovl_vec = DigitalIntervalSeries::createOverlapping(raw);
+            auto ovl_add = DigitalIntervalSeries::createOverlapping({});
+            for (auto const & iv: raw) {
+                static_cast<void>(ovl_add->addEvent(iv));
+            }
+            REQUIRE(ovl_vec->size() == ovl_add->size());
+            for (size_t i = 0; i < ovl_vec->size(); ++i) {
+                CHECK(ovl_vec->getStoredInterval(i) == ovl_add->getStoredInterval(i));
+            }
+            if (ovl_vec->size() > 0U) {
+                size_t const mid = ovl_vec->size() / 2U;
+                TimeFrameInterval const removed = ovl_vec->getStoredInterval(mid);
+                size_t const before = ovl_vec->size();
+                REQUIRE(ovl_vec->removeInterval(removed).changed);
+                REQUIRE(ovl_vec->size() == before - 1U);
+                REQUIRE(ovl_vec->addEvent(removed).changed);
+                CHECK(ovl_vec->size() == before);
+            }
+        }
     }
 }
 
