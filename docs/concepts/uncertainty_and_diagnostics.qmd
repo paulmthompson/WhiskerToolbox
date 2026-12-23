@@ -1,73 +1,69 @@
 ---
 title: "Uncertainty Quantification & Pre-Analytical Diagnostics"
-description: "How Neuralyzer preserves measurement uncertainty, prevents visualization and design-matrix pitfalls, and hands calibrated data to Python and R"
+description: "A five-level progression showing how Neuralyzer propagates variance, autocorrelation, bias, generative source noise, and hierarchical uncertainty across multi-step neural analysis pipelines"
 format: html
 ---
 
 ## Why Track Uncertainty Inside Neuralyzer?
 
-Experimental neuroscience pipelines rarely operate on raw measurements in isolation. A single plot or regression table typically chains together multiple modalities, clocks (`TimeFrame`), tracking algorithms (`PointData`, `LineData`, `MaskData`), event/interval annotations (`DigitalEventSeries`, `DigitalIntervalSeries`), smoothing kernels, and trial reductions.
+Experimental neuroscience pipelines rarely operate on raw measurements in isolation. A single plot or regression table typically chains together multiple modalities, clocks (`TimeFrame`), tracking algorithms (`PointData`, `LineData`, `MaskData`), event/interval annotations or ML classifiers (`DigitalEventSeries`, `DigitalIntervalSeries`), smoothing kernels, and trial reductions.
 
-When those steps collapse everything down to bare point-estimate floats, three things quietly go wrong:
+When those steps collapse everything down to bare point-estimate floats, uncertainty is lost at every boundary—from noisy upstream measurements, from autocorrelation *inside* a single recording, from deterministic bias injected by smoothing or nonlinear transforms, and from the generative noise process of spike trains or behavioral classifiers.
 
-1. **Upstream measurement error disappears.** Keypoint tracking noise, spike-sorting SNR, clock sync jitter, and nonlinear geometry transformations (such as 3D angles near $0^\circ$) vanish before a figure or statistical model is ever produced.
-2. **Exploratory plots can visually mislead.** Over-smoothing shrinks variance error bars while hiding deterministic peak attenuation and $t = 0$ bleed; post-average baseline Z-scoring turns ordinary physiological fluctuations into "+40 $\sigma$" peaks.
-3. **Design-matrix and null-model traps can survive even cross-validation.** When label boundary jitter, unsubtracted condition stereotypy, or terminal shuffling distort the constructed design table itself, held-out folds often contain the exact same distortion.
-
-Because Neuralyzer retains the **full upstream session context, multi-clock `TimeFrame` mappings, `ProvenanceDag` lineage, and `ParameterSchema` knob definitions**, it can propagate uncertainty forward and run lightweight pre-analytical quality checks automatically—before data ever leaves the workspace.
+Because Neuralyzer retains the **full upstream session context, multi-clock `TimeFrame` mappings, `ProvenanceDag` lineage, and `ParameterSchema` knob definitions**, it represents **variance / intervals**, **effective sample size**, **bias**, and **counterfactual reference bands** uniformly across steps—allowing you to compare estimates **with vs. without** uncertainty propagation and hand uncorrupted data to Python (`uv` + `matplotlib`) and R (`brms`, `mgcv`, `glmmTMB`, `ashr`).
 
 ---
 
-## The "Clinical Lab Report" Philosophy
+## The 5-Level Syllabus (Building Complexity Step by Step)
 
-Statistical safeguards fail when they ask experimentalists to configure complex tests by hand. Neuralyzer borrows the design of a hospital clinical lab report:
+Each level below introduces **one** new layer of uncertainty modeling. In the full system, all five layers compose automatically; each worked case study simply isolates a scenario where that specific mechanism is the **dominant error mode**, running synthetic data through headless `DataManagerPipelineRunner` to compare **without** vs. **with** uncertainty tracking.
 
-* **Value + uncertainty + honest reference range appear together** by default (layered variance ribbons, smoothing-bias halos, pipeline sensitivity envelopes, and structure-matched chance bands).
-* **Pre-analytical specimen QC runs automatically** and surfaces plain-language notes naming your actual data keys (for example, *below lower limit of quantification (`< LLOQ`)*, *baseline SD collapse*, or *edge-frame sensitivity*) paired with a concrete remedy.
-* **Clean handoff to Python and R:** Neuralyzer does **not** try to re-implement Stan, `brms`, `mgcv`, or `ashr` in C++. Instead, it produces honest exploratory plots and exports tidy CSVs preserving sufficient statistics (`spike_count`, `exposure_sec`), propagated standard errors (`<col>_meas_sd`), and QC metadata headers so downstream plotting in Python (`uv` + `matplotlib`) and formal modeling in R (`brms`, `glmmTMB`, `ashr`) start from uncorrupted inputs.
+### Level 1 — Propagating Uncertainty Across Steps *(Active First Working Draft)*
+*Step 1 has uncertainty that didn't make it into Step 2. Propagating confidence intervals across the `ProvenanceDag` gives an immediate working draft of downstream uncertainty.*
 
----
-
-## Case-Study Gallery (Before vs. After)
-
-Each page below uses a transparent synthetic dataset with known ground truth, feeds it through Neuralyzer's headless `DataManagerPipelineRunner` **without** and **with** uncertainty/diagnostics enabled, and compares the resulting figures side by side.
-
-### 1. Propagating Measurement & Pipeline Uncertainty
-
-| Topic | Core Question | Status |
+| Case Study | Dominant Error Mode | Status |
 | :--- | :--- | :---: |
-| **Sensor & Geometry Uncertainty Propagation** | How do keypoint noise, spike jitter, and clock jitter propagate through nonlinear transforms (including boundary bias near $0^\circ$)? | *Planned* |
-| **Pipeline Parameter Cliffs ($\pm 10\%$ Sensitivity)** | Does a small joint tweak to upstream filter/threshold knobs flip the conclusion? | *Planned* |
-| **Small-Bin Shot Noise (`< LLOQ`)** | Why does binning a $10\text{ Hz}$ neuron at $20\text{ ms}$ crush correlations and bury sparse units? | *Planned* |
+| **Cross-Step Measurement Propagation** | Propagating upstream sensor/keypoint variance through multi-step `TransformsV2` pipelines | **Active (Level 1)** |
+| **Pipeline Parameter Sensitivity ($\pm 10\%$ Cliffs)** | Propagating joint hyperparameter uncertainty via `SobolSequence` + `ParameterSchema` across pipeline steps | **Active (Level 1)** |
 
-### 2. Honest Visualization, Smoothing, & Normalization
+### Level 2 — Uncertainty "Coming From Inside the House" *(Within-Observation Autocorrelation)*
+*Even a single observation without upstream steps has far fewer independent degrees of freedom than raw samples when consecutive points are strongly autocorrelated.*
 
-| Topic | Core Question | Status |
+| Case Study | Dominant Error Mode | Status |
 | :--- | :--- | :---: |
-| **[Baseline Variance Collapse ("40-Sigma" Photometry)](../learning-resources/uncertainty/photometry_baseline_collapse.qmd)** | Why can an ordinary $1.6\,\sigma$ GCaMP transient report as $+38\,Z$, and how do whole-session / pooled denominators fix it? | **Active Slice 1** |
-| **[PSTH Over-Smoothing Bias & Acausal $t = 0$ Bleed](../learning-resources/uncertainty/psth_oversmoothing_bleed.qmd)** | Why do variance error bars shrink when you over-smooth, and how do bias halos + split-at-$t=0$ kernels catch fake pre-event ramps? | **Active Slice 1** |
+| **[Baseline Variance Collapse ("40-Sigma" Photometry)](../learning-resources/uncertainty/photometry_baseline_collapse.qmd)** | Slow GCaMP autocorrelation ($\tau \approx 1\text{ s}$) + confusing mean SEM with signal dispersion | *Planned (Level 2)* |
+| **Terminal Shuffling vs. Upstream Surrogates** | Autocorrelation and overlapping pipeline windows invalidating terminal row shuffles | *Planned (Level 2)* |
 
-### 3. Design-Matrix & Null-Model Pitfalls
+### Level 3 — Not Just Error-Bar Width, Also Injected *Bias*
+*Procedures can systematically shift the estimate—crushing peaks, smearing across $t = 0$, or warping nonlinear outputs near boundaries—while variance-only error bars look deceptively tight.*
 
-*Many pathologies in this category also survive standard train/test cross-validation because the distortion is baked into the design matrix itself.*
-
-| Topic | Core Question | Status |
+| Case Study | Dominant Error Mode | Status |
 | :--- | :--- | :---: |
-| **State-Boundary Leakage from Noisy Interval Gating** | How does $\pm 2$-frame contact-annotation jitter manufacture strong spurious tuning to heteroskedastic covariates? | *Planned* |
-| **Terminal Shuffling vs. Upstream Surrogates** | Why does shuffling rows after a multi-step pipeline create a strawman null, and how does upstream DAG replay fix it? | *Planned* |
-| **Double Averaging & Overparameterized Tuning Shapes** | How do smoothed bin averages inflate $R^2$ to $0.97$ when single-trial $R^2$ is $0.04$? | *Planned* |
-| **Unsubtracted Condition Stereotypy** | When does an "instantaneous kinematic" correlation simply reflect trial category averages (`Lick Left` vs. `Lick Right`)? | *Planned* |
+| **[PSTH Over-Smoothing Bias & Acausal $t = 0$ Bleed](../learning-resources/uncertainty/psth_oversmoothing_bleed.qmd)** | Deterministic kernel bias $O(h^2 f'')$ crushing peak height and smearing post-stimulus bursts into $t < 0$ | *Planned (Level 3)* |
+| **Nonlinear Geometry Boundary Bias** | Propagating keypoint noise through nonlinear transforms (e.g., 3D `arccos` near $0^\circ$) shifts the ensemble mean | *Planned (Level 3)* |
 
-### 4. Population-Level Inference
+### Level 4 — Specifying Generative Noise Before Step 1 *(Typed Source Models)*
+*Different modalities carry distinct generative noise processes before any math runs—from discrete spike counting and spike-sorting errors to noisy interval boundaries and realistic ML classifiers that exhibit both timing jitter and false positives/negatives.*
 
-| Topic | Core Question | Status |
+| Case Study | Dominant Error Mode | Status |
 | :--- | :--- | :---: |
-| **Beyond `p < 0.05` Counting (Empirical Bayes Mixture Deconvolution)** | Why does counting significant units across $400$ heterogeneous neurons confound subpopulation size with firing rate and fabricate conjunctive overlap? | *Planned* |
+| **Small-Bin Spike Quantization (`< LLOQ`)** | Discrete Poisson shot noise ($\operatorname{Var} = \lambda/\Delta t$) and spike-sorting FP/FN/jitter | *Planned (Level 4)* |
+| **Timing Jitter & Composite ML-Classifier Intervals** | How noisy start/stop times splay out PSTHs vs. smoothing, and how classifier intervals combine timing jitter + FP/FN bouts | *Planned (Level 4)* |
+| **State-Boundary Leakage** | Propagating noisy contact-interval boundaries into a contact-gated regression collapses spurious tuning (even when it survives CV) | *Planned (Level 4)* |
+
+### Level 5 — Composing Across Hierarchy & Populations
+*Once single trials, conditions, and neurons carry honest `(estimate, variance, bias)`, aggregating across them respects hierarchical variance rather than collapsing to bare means or hard $p < 0.05$ counts.*
+
+| Case Study | Dominant Error Mode | Status |
+| :--- | :--- | :---: |
+| **Double Averaging & Overparameterized Shapes** | Smoothed bin means inflating $R^2$ to $0.97$ when single-trial $R^2$ is $0.04$ | *Planned (Level 5)* |
+| **Unsubtracted Condition Stereotypy** | Pooled instantaneous correlations driven by categorical PSTH averages (`Lick Left` vs. `Lick Right`) | *Planned (Level 5)* |
+| **Beyond `p < 0.05` Counting (Empirical Bayes Deconvolution)** | Deconvolving heterogeneous per-unit standard errors $s_i$ across $400$ neurons | *Planned (Level 5)* |
 
 ---
 
 ## Related Developer Documentation
 
-* [Experimental Gotchas & Uncertainty Architecture](../developer/architecture/experimental_gotchas_and_uncertainty.qmd) — Mathematical mechanisms and system design across all cataloged topics.
-* [Propagated Uncertainty & Diagnostics Roadmap](../developer/architecture/uncertainty_and_diagnostics_roadmap.md) — C++23 vertical-slice implementation plan.
+* [Uncertainty Quantification, Experimental Gotchas, & Diagnostics](../developer/architecture/experimental_gotchas_and_uncertainty.qmd) — Mathematical mechanisms and system design across all five levels.
+* [Propagated Uncertainty & Pre-Analytical Diagnostics — 5-Level Syllabus Roadmap](../developer/architecture/uncertainty_and_diagnostics_roadmap.md) — Incremental C++23 architecture and Level-1 first working draft.
 * [JSON Pipeline Runner](../user_guide/data_manager/json_pipeline_runner.qmd) — Headless `DataManagerPipelineRunner` CLI reference used by the reproducible case studies.

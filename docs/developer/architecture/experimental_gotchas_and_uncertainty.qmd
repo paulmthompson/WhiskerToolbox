@@ -4,21 +4,22 @@ description: "Catalog of measurement-error, visualization, design-matrix, and po
 format: html
 ---
 
-## Motivation: Preserving Experimental Uncertainty Across Multi-Step Pipelines
+## Motivation: A Progressive Syllabus for Preserving Experimental Uncertainty
 
 In experimental systems neuroscience, plotted curves and regression tables (`X`, `Y`) are rarely raw truths. They are assembled across clocks (`TimeFrame`), gated by noisy behavioral annotations (`DigitalIntervalSeries`), derived from tracked geometry (`PointData`, `LineData`, `MaskData`), smoothed with temporal kernels, and paired with thresholded point processes (`DigitalEventSeries`).
 
-Once those upstream steps collapse everything to bare point-estimate floats, **four broad classes of scientific distortion** emerge—only some of which standard train/test validation can detect:
+Rather than treating every statistical failure as an isolated special case requiring its own custom detector, Neuralyzer models uncertainty from **first principles**—tracking **variance / intervals**, **correlation / effective sample size**, **bias**, and **counterfactual reference distributions** uniformly across the lineage DAG. Real-world experimental pitfalls then organize cleanly into a **five-level cumulative syllabus**, where each cataloged gotcha simply highlights a setting where one mechanism is the **dominant error mode** (while in the full system, all layers compose automatically):
 
-1. **Propagating Measurement & Pipeline Uncertainty:** Keypoint tracking noise, nonlinear geometry bias (e.g., 3D `arccos` near $0^\circ$), spike-sorting SNR, clock-sync jitter, small-bin shot noise (Gotcha 5), and hyperparameter cliffs across multi-step `TransformsV2` pipelines (Gotcha 9).
-2. **Honest Visualization, Smoothing, & Normalization:** Over-smoothing bias & acausal $t = 0$ bleed that shrink variance error bars while crushing peaks (Gotcha 6), and post-average baseline variance collapse turning ordinary $1.6\,\sigma$ photometry transients into "$+40\,Z$" peaks (Gotcha 7).
-3. **Design-Matrix & Null-Model Pitfalls (Often Immune to Cross-Validation):** Standard held-out validation—including leave-one-interval-out cross-validation (see [Validation & Cross-Validation](../MLCore/validation_cross_validation.qmd))—tests only whether a model generalizes to new rows from the *same constructed design distribution* $P_{\mathrm{design}}(X, Y)$. When state-boundary leakage (Gotcha 1), terminal-stage shuffling (Gotcha 2), double-averaged bin overfitting (Gotcha 3), or unsubtracted condition stereotypy (Gotcha 4) distort $P_{\mathrm{design}}$ itself, cross-validation can actively reward the artifact.
-4. **Population-Level Inference:** Counting per-neuron `p < 0.05` crossings across heterogeneous firing rates and trial counts (Gotcha 8) confounds responder prevalence with statistical power and fabricates conjunctive overlap.
+1. **Level 1 — Propagating Uncertainty Across Steps:** Step-1 measurement error and upstream parameter choices (`ParameterSchema` knobs, Gotcha 9) must propagate into Step-2 outputs as honest confidence intervals—rather than vanishing into bare floats.
+2. **Level 2 — Uncertainty "Coming From Inside the House" (Within-Observation Autocorrelation):** Even a single continuous trace has vastly fewer effective degrees of freedom than raw samples ($N_{\mathrm{eff}} \ll N$). Ignoring temporal autocorrelation inflates photometry $Z$-scores into "+40 $\sigma$" peaks (Gotcha 7) and turns terminal row shuffles into strawman nulls (Gotcha 2).
+3. **Level 3 — Tracking Injected *Bias* From Beginning to End:** Variance error bars alone shrink when you over-smooth while deterministic bias $O(h^2 f'')$ crushes peaks and bleeds spikes across $t = 0$ (Gotcha 6)—and nonlinear transforms (such as 3D `arccos` near $0^\circ$) systematically shift the propagated mean.
+4. **Level 4 — Specifying Generative Noise Before Step 1 (Typed Source Models):** Noise enters differently across modalities: discrete Poisson counting & spike-sorting errors (`DigitalEventSeries`, Gotcha 5 `< LLOQ`), event/interval boundary timing jitter (`DigitalIntervalSeries`), and realistic **ML-classifier interval outputs** that combine **both** onset/offset timing jitter and false-positive / false-negative bouts (which propagate directly into state-boundary leakage, Gotcha 1).
+5. **Level 5 — Composing Across Hierarchy & Populations:** Aggregating across trials, task conditions, or $400$ simultaneously recorded neurons requires preserving hierarchical variance structure (Gotchas 3 & 4) and deconvolving per-unit observation error $s_i$ (Gotcha 8). *(Several pitfalls across Levels 2–5 also survive standard train/test cross-validation—see [Validation & Cross-Validation](../MLCore/validation_cross_validation.qmd)—because the distortion is baked into the constructed design distribution $P_{\mathrm{design}}(X, Y)$ itself.)*
 
-Because Neuralyzer retains the **upstream `DataManager` context, `TimeFrame` clocks, `ProvenanceDag`, `ParameterSchema`, and `TensorDesign` recipes**—rather than receiving an already-flattened CSV table—it can propagate uncertainty forward and run pre-analytical QC automatically before figures are plotted or tables are exported to Python/R.
+Because Neuralyzer retains the **upstream `DataManager` context, `TimeFrame` clocks, `ProvenanceDag`, `ParameterSchema`, and `TensorDesign` recipes**, "diagnosis" emerges directly from comparing estimates **with vs. without** uncertainty propagation and inspecting the decomposed variance/bias budget—before figures are plotted in Python or formal models are fit in R.
 
-> **User-Facing Case-Study Gallery:** See [Uncertainty Quantification & Pre-Analytical Diagnostics](../../concepts/uncertainty_and_diagnostics.qmd) for the high-level conceptual guide and reproducible Before-vs-After tutorials ([40-Sigma Photometry](../../learning-resources/uncertainty/photometry_baseline_collapse.qmd), [PSTH Over-Smoothing & $t=0$ Bleed](../../learning-resources/uncertainty/psth_oversmoothing_bleed.qmd)).  
-> **Implementation Plan:** See [Propagated Uncertainty & Pre-Analytical Diagnostics — Vertical-Slice Roadmap](uncertainty_and_diagnostics_roadmap.md) for the case-study-driven C++23 implementation plan.
+> **User-Facing Syllabus & Case-Study Gallery:** See [Uncertainty Quantification & Pre-Analytical Diagnostics](../../concepts/uncertainty_and_diagnostics.qmd) for the high-level guide and reproducible Before-vs-After tutorials.  
+> **Implementation Plan:** See [Propagated Uncertainty & Pre-Analytical Diagnostics — 5-Level Syllabus Roadmap](uncertainty_and_diagnostics_roadmap.md) for the incremental C++23 design (starting with **Level 1** cross-step interval propagation).
 
 ---
 
@@ -618,20 +619,22 @@ In Python/MATLAB scripts, arbitrary tuning parameters are buried as hardcoded ma
 
 ---
 
-## Architectural Convergence: One Engine Across All Nine Problems
+## Architectural Convergence: One Cumulative Engine Across All Five Levels
 
-All nine cataloged gotchas—together with **Propagated Measurement Uncertainty**—are solvable precisely because Neuralyzer **retains the typed upstream `DataManager` graph (`AnalogTimeSeries`, `DigitalEventSeries`, `DigitalIntervalSeries`, `EntityGroupManager`, `TimeFrame`, `GatherResult`), introspectable `ParameterSchema` knobs, and simultaneous multi-unit ensembles behind every derived view or `TensorData` matrix**:
+Rather than inventing bespoke data structures or a closed enum of mutually exclusive gotchas, all nine cataloged gotchas—together with **Foundational Measurement Propagation** and **Composite ML-Classifier Noise**—emerge from composing five orthogonal layers on one lightweight **`UncertaintyBudget`** (nominal estimate + open list of labeled `variance`/`quantile`/`bias` components + optional `EffectiveSampleInfo` + optional `ReferenceBand`s):
 
 ```mermaid
 flowchart TD
-    Root["Upstream DataManager Context + ParameterSchema Introspection\n(Full-Session Analog, Multi-Unit Spikes, Kinematics, Intervals, Pipeline Knobs)"]
-    PreFlight["Pre-Flight Lineage & Operator Audit\n- Interval vs complement density overlap (Gotcha 1)\n- Effective DOFs N_eff/p & reduction history (Gotcha 3)\n- Condition-PSTH variance share (Gotcha 4)\n- Bin expected count lambda*dt & Poisson ceiling (Gotcha 5)\n- Smoothing bias B_hat_h & t=0 bleed zone (Gotcha 6)\n- Full-session percentile vs baseline SD & T_base/tau_ACF (Gotcha 7)"]
-    Shadow["Parallel Shadow-DAG Ensemble Evaluator\n- Data measurement error perturbation (Error bars, SIMEX, & Gotcha 8)\n- Joint +/- x% ParameterSchema pipeline fuzzing (Sobol/Morris, Gotcha 9)\n- Interval boundary erosion / jitter sweep (Gotcha 1)\n- Structure- & condition-preserving upstream surrogates (Gotchas 2 & 4)\n- Raw-trial CV splits, Nested Baselines & Optimal h* (Gotchas 3 & 6)\n- Simultaneous window-wide max-excursion bands (Gotcha 6)"]
-    Pop["Population Empirical-Bayes Summary (< 1 ms EM)\n- Noise-corrected responder & conjunctive proportions (Gotcha 8)\n- Non-responder internal negative-control calibration (Gotcha 8)"]
-    Report["Calibrated Exploratory Visuals + Lossless R Handoff\n(Data CI + Pipeline Sensitivity Band + Tidy CSV/SEs + .R Starter)"]
+    L1["Level 1 — Cross-Step Interval Propagation (ShadowDagEvaluator)\nPropagate upstream noise & +/- x% ParameterSchema Sobol sweeps (Gotcha 9)\ninto open UncertaintyComponent (sd, q_low, q_high) across ProvenanceDag"]
+    L2["Level 2 — Within-Observation Autocorrelation\nEffectiveSampleInfo (tau_ACF, N_eff, uncropped signal_dispersion vs SEM)\n+ CouplingStencil DOF scaling + upstream IAAFT surrogates (Gotchas 7 & 2)"]
+    L3["Level 3 — End-to-End Bias Tracking\nUncertaintyComponent::bias -> Total RMSE = sqrt(var + bias^2)\nDouble-smoothing & t=0 boundary counterfactuals (Gotcha 6) + nonlinear ensemble shift"]
+    L4["Level 4 — Typed Generative Source Models (UncertaintyRegistry)\nPoint-process shot noise & spike-sorting FP/FN/jitter (Gotcha 5),\ninterval timing jitter, & composite ML-classifier FP/FN + jitter (Gotcha 1)"]
+    L5["Level 5 — Hierarchical & Population Composition\nTrial/condition variance decomposition (Gotchas 3 & 4),\n< 5 ms Empirical Bayes deconvolution (Gotcha 8), & R / GUI rendering"]
 
-    Root --> PreFlight --> Shadow --> Pop --> Report
+    L1 --> L2 --> L3 --> L4 --> L5
 ```
+
+Under this design, **"diagnosis" is simply a non-exclusive inspection of the decomposed numbers**—comparing with vs. without uncertainty propagation, checking whether $|b| > \sigma$, whether $\sigma_{\text{parameters}} > \sigma_{\text{data}}$, whether $N_{\mathrm{eff}} \ll N$, or whether the nominal estimate sits inside a counterfactual `ReferenceBand`.
 
 ---
 
