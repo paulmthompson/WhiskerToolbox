@@ -35,6 +35,7 @@
 #include "Entity/Lineage/ProvenanceDag.hpp"
 #include "TransformTypes/TransformTypes.hpp"// ElementVariant, BatchVariant
 
+#include <algorithm> // std::ranges::stable_sort
 #include <any>       // std::any
 #include <functional>// std::function
 #include <map>       // std::map
@@ -80,6 +81,19 @@ struct PipelineExecutionProvenance {
 [[nodiscard]] Neuralyzer::Entity::Lineage::MappingDescriptor composeSequentialMappings(
         Neuralyzer::Entity::Lineage::MappingDescriptor const & first,
         Neuralyzer::Entity::Lineage::MappingDescriptor const & second);
+
+/**
+ * @brief Derive the flat-index provenance mapping for a single-input container transform step.
+ *
+ * When a ragged input container (`PointData`, `LineData`, `MaskData`, `RaggedAnalogTimeSeries`)
+ * is reduced to a chronologically sorted `AnalogTimeSeries` with one sample per unique input
+ * timestamp block, preserves the exact chronological permutation via `PiecewiseRunMap` whenever
+ * the input storage blocks are out of order, and uses compact `AffineBijection1To1` or
+ * `TimeGroupedMapping` RLE encodings when already strictly sorted.
+ */
+[[nodiscard]] Neuralyzer::Entity::Lineage::MappingDescriptor deriveContainerTransformMapping(
+        DataTypeVariant const & input,
+        DataTypeVariant const & output);
 
 // ============================================================================
 // Batch Variant Helpers
@@ -536,13 +550,23 @@ private:
         BatchVariant time_buffer;
         bool buffer_initialized = false;
 
+        struct FrameProvenanceRecord {
+            TimeFrameIndex time{0};
+            std::size_t src_flat_start{0U};
+            std::uint32_t src_count{0U};
+        };
+
         TimeFrameIndex current_time{0};
         bool first_element = true;
+        std::size_t src_flat_cursor = 0U;
+        std::size_t frame_src_start = 0U;
         std::uint32_t frame_input_count = 0U;
         bool all_frames_single_output = true;
-        std::vector<std::pair<TimeFrameIndex, std::uint32_t>> retained_frame_counts;
+        bool frames_strictly_sorted = true;
+        bool any_frame_dropped = false;
+        std::vector<FrameProvenanceRecord> retained_frames;
 
-        auto process_buffer = [&](TimeFrameIndex t, std::uint32_t src_count_at_t) {
+        auto process_buffer = [&](TimeFrameIndex t, std::size_t src_start, std::uint32_t src_count_at_t) {
             if (!buffer_initialized || getBatchSize(time_buffer) == 0) return;
 
             BatchVariant current_batch = std::move(time_buffer);
@@ -578,8 +602,16 @@ private:
                             std::size_t const produced = builder.size() - before_out;
                             if (out_provenance != nullptr) {
                                 if (produced == 1U) {
-                                    retained_frame_counts.emplace_back(t, src_count_at_t);
-                                } else if (produced > 1U) {
+                                    if (!retained_frames.empty() && t <= retained_frames.back().time) {
+                                        frames_strictly_sorted = false;
+                                    }
+                                    retained_frames.push_back(FrameProvenanceRecord{
+                                            .time = t,
+                                            .src_flat_start = src_start,
+                                            .src_count = src_count_at_t});
+                                } else if (produced == 0U) {
+                                    any_frame_dropped = true;
+                                } else {
                                     all_frames_single_output = false;
                                 }
                             }
@@ -594,12 +626,14 @@ private:
             auto const time = extractTime(elem);
 
             if (!first_element && time != current_time) {
-                process_buffer(current_time, frame_input_count);
+                process_buffer(current_time, frame_src_start, frame_input_count);
+                frame_src_start = src_flat_cursor;
                 frame_input_count = 0U;
             }
 
             current_time = time;
             first_element = false;
+            ++src_flat_cursor;
             ++frame_input_count;
 
             InputElement const & data = extractElement<decltype(elem), InputElement>(elem);
@@ -614,19 +648,50 @@ private:
         }
 
         if (buffer_initialized && getBatchSize(time_buffer) > 0) {
-            process_buffer(current_time, frame_input_count);
+            process_buffer(current_time, frame_src_start, frame_input_count);
         }
 
         if (out_provenance != nullptr) {
-            Neuralyzer::Entity::Lineage::TimeGroupedMapping tg{
-                    .kind = Neuralyzer::Entity::Lineage::TimeGroupKind::AllToOneByTime,
-                    .retained_src_frame_rle = {}};
-            if (all_frames_single_output && retained_frame_counts.size() == builder.size()) {
-                tg.retained_src_frame_rle =
-                        Neuralyzer::Entity::Lineage::TimeGroupedMapping::encodeFrameCountsRle(
-                                retained_frame_counts);
+            if (all_frames_single_output && retained_frames.size() == builder.size()) {
+                if (frames_strictly_sorted && !any_frame_dropped) {
+                    std::vector<std::pair<TimeFrameIndex, std::uint32_t>> rle_counts;
+                    rle_counts.reserve(retained_frames.size());
+                    for (auto const & rec: retained_frames) {
+                        rle_counts.emplace_back(rec.time, rec.src_count);
+                    }
+                    out_provenance->mapping = Neuralyzer::Entity::Lineage::TimeGroupedMapping{
+                            .kind = Neuralyzer::Entity::Lineage::TimeGroupKind::AllToOneByTime,
+                            .retained_src_frame_rle =
+                                    Neuralyzer::Entity::Lineage::TimeGroupedMapping::encodeFrameCountsRle(
+                                            rle_counts)};
+                } else {
+                    if constexpr (std::is_same_v<OutputContainer, AnalogTimeSeries>) {
+                        if (!frames_strictly_sorted) {
+                            std::ranges::stable_sort(
+                                    retained_frames,
+                                    {},
+                                    &FrameProvenanceRecord::time);
+                        }
+                    }
+                    std::vector<std::pair<std::size_t, std::size_t>> dst_src_pairs;
+                    dst_src_pairs.reserve(src_flat_cursor);
+                    for (std::size_t dst_idx = 0U; dst_idx < retained_frames.size(); ++dst_idx) {
+                        auto const & rec = retained_frames[dst_idx];
+                        for (std::uint32_t k = 0U; k < rec.src_count; ++k) {
+                            dst_src_pairs.emplace_back(
+                                    dst_idx,
+                                    rec.src_flat_start + static_cast<std::size_t>(k));
+                        }
+                    }
+                    out_provenance->mapping =
+                            Neuralyzer::Entity::Lineage::PiecewiseRunMap::fromIndexPairs(
+                                    dst_src_pairs);
+                }
+            } else {
+                out_provenance->mapping = Neuralyzer::Entity::Lineage::TimeGroupedMapping{
+                        .kind = Neuralyzer::Entity::Lineage::TimeGroupKind::AllToOneByTime,
+                        .retained_src_frame_rle = {}};
             }
-            out_provenance->mapping = std::move(tg);
         }
 
         return builder.finalize();

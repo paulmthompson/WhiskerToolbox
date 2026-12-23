@@ -41,7 +41,7 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 | **`FUZZ-005`** | 🟡 `open` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/core/TransformCouplingCatalog.cpp#L102-L159` | `AnalogDifference`, `TensorCentralDifference`, and `TensorTemporalNeighbors` read array rows (`r ± w`), whereas `TransformCouplingCatalog` declares frame-unit `WindowStencil` (under-approximated on gapped containers) | *(pending fix)* |
 | **`FUZZ-006`** | 🟡 `open` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/core/TransformCouplingCatalog.cpp#L173-L208` | `AnalogIntervalThreshold` / `AnalogEventThreshold` greedy lockout & run-merging cascades exceed their declared local `WindowStencil` | *(pending fix)* |
 | **`FUZZ-007`** | 🟡 `open` | `production_bug` *(triage pending)* | `ShadowOracle` / `TransformFuzzCoverage` | `TransformCouplingCatalog.cpp` / `MetamorphicLineageVerifier.cpp#L194-L300` | Event-perturbation index crossing on `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative` and `ShiftDigitalEventSeries -> EventToInterval` trips Law M1/M2 positional digest check | *(pending triage)* |
-| **`FUZZ-008`** | 🔴 `open` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `TransformPipeline.cpp#L110-L122`, `PipelineOutputBuilder.hpp#L117-L140` | Unmasked by `FUZZ-003` fix: `Ragged -> AnalogTimeSeries` provenance (`AffineBijection1To1` / `TimeGroupedMapping`) records unsorted ragged block order instead of chronologically sorted `AnalogTimeSeries` order | *(pending fix)* |
+| **`FUZZ-008`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `TransformPipeline.hpp`, `TransformPipeline.cpp`, `DataManagerIntegration.cpp` | Unmasked by `FUZZ-003` fix: `Ragged -> AnalogTimeSeries` provenance (`AffineBijection1To1` / `TimeGroupedMapping`) recorded unsorted ragged block order instead of chronologically sorted `AnalogTimeSeries` order *(uncommitted)* | `tests/TransformsV2/test_transform_lineage_integration.test.cpp` (`Unsorted ragged container to AnalogTimeSeries preserves chronological provenance`) |
 
 ---
 
@@ -194,20 +194,20 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 
 ---
 
-### `FUZZ-008` — Unsorted `RaggedTimeSeries -> AnalogTimeSeries` lineage permutation mismatch in `TransformPipeline` / `PipelineOutputBuilder`
+### `FUZZ-008` — Unsorted `RaggedTimeSeries -> AnalogTimeSeries` lineage permutation mismatch in `TransformPipeline` / `DataManagerIntegration`
 
-- **Status:** `open` · **Classification:** `production_bug` (lineage mapping permutation) · **First Seen:** `2026-12-22`
+- **Status:** `fixed` *(uncommitted)* · **Classification:** `production_bug` (lineage mapping permutation) · **First Seen:** `2026-12-22`
 - **Engine / Target:** `ShadowOracle` / `TransformFuzzCoverage`
 - **Fingerprint:** `TransformFuzzCoverage::RaggedToAnalogLineage::MetamorphicLineage::unsorted_block_order_vs_sorted_analog_mapping`
 - **Diagnosed Locations:**
-  - `src/TransformsV2/core/TransformPipeline.cpp#L110-L122`
-  - `src/TransformsV2/detail/PipelineOutputBuilder.hpp#L117-L140`
-  - `src/TransformsV2/algorithms/PointCoordinateReduction/PointCoordinateReduction.cpp#L91-L125`
+  - `src/TransformsV2/core/TransformPipeline.hpp` (`TransformPipeline::executeImpl`)
+  - `src/TransformsV2/core/TransformPipeline.cpp` (`executePipelineInternal`, `deriveContainerTransformMapping`, `composeSequentialMappings`)
+  - `src/TransformsV2/core/DataManagerIntegration.cpp` (`executeContainerTransform`)
 - **Root Cause & Trigger Condition:**
-  - Unmasked after fixing `FUZZ-003`: `OwningRaggedStorage` stores out-of-order timestamp blocks in insertion order (e.g., `[t=12, t=3, t=25, t=8, t=2]`), while `AnalogTimeSeries::setData` now properly co-sorts `(times, values)` into chronological order (`[t=2, t=3, t=8, t=12, t=25]`).
-  - `TransformPipeline.cpp` assumes any container transform with `in_count == out_count` (such as `PointCoordinateReduction`) has an identity `AffineBijection1To1` mapping, and `PipelineOutputBuilder` / `TimeGroupedMapping` records source-to-output indices in unsorted ragged block order instead of matching the chronologically sorted `AnalogTimeSeries` order.
-  - Fails Laws M1 and M2 on `PointCoordinateReduction`, `PointCoordinate -> SumReduction`, and `ExtractLinePointWithContext / CalculateMaskAreaWithContext -> SumReduction`.
-- **Exact Reproducer (`~3.2 s`):**
-  ```bash
-  ctest --preset my-clang-release --output-on-failure -R "ShadowOracle TransformsV2"
-  ```
+  - Unmasked after fixing `FUZZ-003`: `OwningRaggedStorage` and `OwningRaggedAnalogStorage` store out-of-order timestamp blocks in insertion order (e.g., `[t=12, t=3, t=25, t=8, t=2]`), while `AnalogTimeSeries::setData` co-sorts `(times, values)` into chronological order (`[t=2, t=3, t=8, t=12, t=25]`).
+  - `TransformPipeline::executeImpl` emitted `TimeGroupedMapping` RLE in unsorted block order, container-transform dispatch in `TransformPipeline.cpp` and `DataManagerIntegration.cpp` assumed `in_count == out_count` implied identity `AffineBijection1To1`, and `composeSequentialMappings` lacked `PiecewiseRunMap` composition.
+  - Failed Laws M1 and M2 on `PointCoordinateReduction`, `PointCoordinate -> SumReduction`, and `ExtractLine* / CalculateMaskAreaWithContext -> SumReduction`.
+- **Resolution & Regression Test:**
+  - Updated `TransformPipeline::executeImpl` to track per-frame `(time, src_flat_start, src_count)`, monotonicity, and dropped frames: keeps the compact `TimeGroupedMapping` RLE fast path when strictly sorted with no dropped frames, and stably sorts by `TimeFrameIndex` (for `AnalogTimeSeries`) and emits `PiecewiseRunMap::fromIndexPairs(...)` otherwise.
+  - Added `deriveContainerTransformMapping(input, output)` shared by `TransformPipeline.cpp` and `DataManagerIntegration.cpp` to emit exact `PiecewiseRunMap` (unsorted), `AffineBijection1To1` (sorted 1-per-frame), or `TimeGroupedMapping` RLE (sorted multi-per-frame) for ragged-to-`AnalogTimeSeries` reductions, and extended `composeSequentialMappings` to delegate `PiecewiseRunMap` compositions to `composeFlatIndexMappings` (plus preserve `TimeGroupedMapping` RLE across trailing identity `AffineBijection1To1`).
+  - Regression test: `tests/TransformsV2/test_transform_lineage_integration.test.cpp` — `"TransformsV2 Lineage - Unsorted ragged container to AnalogTimeSeries preserves chronological provenance"`.

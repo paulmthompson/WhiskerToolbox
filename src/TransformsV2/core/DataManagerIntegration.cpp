@@ -737,22 +737,13 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeContainerTran
             }
         }
 
-        auto const in_count = out_provenance ? getVariantElementOrRowCount(input_data)
-                                             : std::nullopt;
-
         // Execute using the registry's dynamic container execution
         ComputeContext const ctx;
         auto result = registry.executeContainerTransformDynamic(transform_name, input_data, params_any, ctx);
 
         if (out_provenance != nullptr) {
             using namespace Neuralyzer::Entity::Lineage;
-            auto const out_count = getVariantElementOrRowCount(result);
-            out_provenance->mapping =
-                    (in_count.has_value() && out_count.has_value() && *in_count == *out_count)
-                            ? MappingDescriptor{AffineBijection1To1{.element_count = *out_count}}
-                            : MappingDescriptor{TimeGroupedMapping{
-                                      .kind = TimeGroupKind::AllToOneByTime,
-                                      .retained_src_frame_rle = {}}};
+            out_provenance->mapping = deriveContainerTransformMapping(input_data, result);
             out_provenance->stencil =
                     TransformCouplingCatalog::instance().resolveStencil(transform_name, params_json);
             out_provenance->steps = {StepRecipe{

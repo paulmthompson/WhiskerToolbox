@@ -179,7 +179,7 @@
     },
     {
       "id": "FUZZ-008",
-      "status": "open",
+      "status": "fixed",
       "classification": "production_bug",
       "first_seen": "2026-12-22",
       "last_seen": "2026-12-22",
@@ -188,17 +188,17 @@
       "target": "TransformFuzzCoverage",
       "fingerprint": "TransformFuzzCoverage::RaggedToAnalogLineage::MetamorphicLineage::unsorted_block_order_vs_sorted_analog_mapping",
       "suspected_files": [
-        "src/TransformsV2/core/TransformPipeline.cpp#L110-L122",
-        "src/TransformsV2/detail/PipelineOutputBuilder.hpp#L117-L140",
-        "src/TransformsV2/algorithms/PointCoordinateReduction/PointCoordinateReduction.cpp#L91-L125"
+        "src/TransformsV2/core/TransformPipeline.hpp#L521-L657",
+        "src/TransformsV2/core/TransformPipeline.cpp#L105-L295",
+        "src/TransformsV2/core/DataManagerIntegration.cpp#L740-L760"
       ],
-      "root_cause": "Unmasked after fixing FUZZ-003: OwningRaggedStorage stores non-chronological timestamp blocks in insertion order, whereas AnalogTimeSeries::setData now co-sorts (time_vector, analog_vector) into chronological order. TransformPipeline.cpp assumes in_count == out_count container transforms (such as PointCoordinateReduction) have an identity AffineBijection1To1 mapping, and PipelineOutputBuilder / TimeGroupedMapping records source-to-output indices in unsorted ragged block order rather than the chronologically sorted AnalogTimeSeries order.",
-      "condition": "Running PointCoordinateReduction, PointCoordinate -> SumReduction, or ExtractLinePointWithContext / CalculateMaskAreaWithContext -> SumReduction on a ragged container with non-chronological timestamp blocks fails Laws M1 and M2 in TransformFuzzCoverage.",
+      "root_cause": "Unmasked after fixing FUZZ-003: OwningRaggedStorage and OwningRaggedAnalogStorage store non-chronological timestamp blocks in insertion order, whereas AnalogTimeSeries::setData co-sorts (time_vector, analog_vector) into chronological order. TransformPipeline::executeImpl emitted TimeGroupedMapping RLE in unsorted block order, container-transform dispatch in TransformPipeline.cpp and DataManagerIntegration.cpp assumed in_count == out_count implied identity AffineBijection1To1, and composeSequentialMappings lacked PiecewiseRunMap composition.",
+      "condition": "Running PointCoordinateReduction, PointCoordinate -> SumReduction, or ExtractLine* / CalculateMaskAreaWithContext -> SumReduction on a ragged container with non-chronological timestamp blocks failed Laws M1 and M2 in TransformFuzzCoverage.",
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"ShadowOracle TransformsV2\"",
       "minimized_reproducer": null,
-      "fixed_in_commit": null,
-      "regression_test": null
+      "fixed_in_commit": "uncommitted",
+      "regression_test": "tests/TransformsV2/test_transform_lineage_integration.test.cpp::TransformsV2 Lineage - Unsorted ragged container to AnalogTimeSeries preserves chronological provenance"
     }
   ]
 }
