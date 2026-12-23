@@ -202,6 +202,35 @@ std::shared_ptr<::arrow::Table> readParquetTable(
     return table;
 }
 
+std::expected<std::shared_ptr<::arrow::Table>, std::string> readParquetTableAll(
+        std::string const & filepath) {
+    auto infile_result = ::arrow::io::ReadableFile::Open(filepath);
+    if (!infile_result.ok()) {
+        return std::unexpected(
+                "Failed to open Parquet file '" + filepath +
+                "': " + infile_result.status().ToString());
+    }
+
+    auto reader_result = ::parquet::arrow::OpenFile(
+            *infile_result, ::arrow::default_memory_pool());
+    if (!reader_result.ok()) {
+        return std::unexpected(
+                "Failed to parse Parquet file '" + filepath +
+                "': " + reader_result.status().ToString());
+    }
+    auto reader = std::move(*reader_result);
+
+    std::shared_ptr<::arrow::Table> table;
+    auto read_status = reader->ReadTable(&table);
+    if (!read_status.ok() || table == nullptr) {
+        return std::unexpected(
+                "Failed to read Parquet data from '" + filepath +
+                "': " + read_status.ToString());
+    }
+
+    return table;
+}
+
 std::vector<int64_t> extractInt64Column(
         ::arrow::ChunkedArray const & column,
         std::string_view column_name) {

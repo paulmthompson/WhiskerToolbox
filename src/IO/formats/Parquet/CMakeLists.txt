@@ -15,6 +15,10 @@ set(DATAMANAGER_PARQUET_SOURCES
     points/Point_Data_Parquet.cpp
     points/Point_Data_Parquet_Schema.hpp
     points/Point_Data_Parquet_Schema.cpp
+    tensors/Tensor_Data_Parquet.hpp
+    tensors/Tensor_Data_Parquet.cpp
+    tensors/Tensor_Data_Parquet_Schema.hpp
+    tensors/Tensor_Data_Parquet_Schema.cpp
 )
 
 add_library(DataManagerIO_Parquet STATIC ${DATAMANAGER_PARQUET_SOURCES})
@@ -31,6 +35,7 @@ target_link_libraries(DataManagerIO_Parquet PRIVATE
     DataTypeEnum
     AnalogTimeSeries
     PointData
+    TensorData
 )
 
 # Platform/triplet-specific Arrow + Parquet linking:

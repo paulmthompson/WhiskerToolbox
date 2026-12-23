@@ -11,6 +11,7 @@
 #include <parquet/properties.h>
 
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -58,6 +59,17 @@ namespace io::parquet_internal {
 [[nodiscard]] std::shared_ptr<::arrow::Table> readParquetTable(
         std::string const & filepath,
         std::vector<std::string> const & required_columns);
+
+/**
+ * @brief Read all columns from a Parquet file into an Arrow table.
+ *
+ * Used for formats with arbitrary user-defined feature columns (such as TensorData).
+ *
+ * @param filepath Source Parquet file path.
+ * @return Loaded Arrow table on success, or an error diagnostic string on I/O/parse failure.
+ */
+[[nodiscard]] std::expected<std::shared_ptr<::arrow::Table>, std::string> readParquetTableAll(
+        std::string const & filepath);
 
 /**
  * @brief Extract an integer column (int64, int32, uint32, uint64) as int64 values.

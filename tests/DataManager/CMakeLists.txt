@@ -224,6 +224,7 @@ endif()
 if(ENABLE_PARQUET)
     target_sources(test_data_manager PRIVATE
         IO/formats/Parquet/parquet_wave1.test.cpp
+        IO/formats/Parquet/tensor_parquet_roundtrip.test.cpp
     )
     target_link_libraries(test_data_manager PRIVATE DataManagerIO_Parquet)
     target_compile_definitions(test_data_manager PRIVATE ENABLE_PARQUET)

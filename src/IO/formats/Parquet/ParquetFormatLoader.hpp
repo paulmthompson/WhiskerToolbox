@@ -10,9 +10,10 @@
 /**
  * @brief Apache Parquet format loader and saver.
  *
- * Wave 1 supports:
+ * Supports:
  * - DM_DataType::Analog (AnalogTimeSeries)
  * - DM_DataType::Points (PointData)
+ * - DM_DataType::Tensor (2D & 3D TensorData)
  */
 class ParquetFormatLoader : public IFormatLoader {
 public:
@@ -75,12 +76,17 @@ private:
                                         nlohmann::json const & config);
     static LoadResult loadPointParquet(std::string const & filepath,
                                        nlohmann::json const & config);
+    static LoadResult loadTensorParquet(std::string const & filepath,
+                                        nlohmann::json const & config);
     static LoadResult saveAnalogParquet(std::string const & filepath,
                                         nlohmann::json const & config,
                                         void const * data);
     static LoadResult savePointParquet(std::string const & filepath,
                                        nlohmann::json const & config,
                                        void const * data);
+    static LoadResult saveTensorParquet(std::string const & filepath,
+                                        nlohmann::json const & config,
+                                        void const * data);
 };
 
 #endif// PARQUET_FORMAT_LOADER_HPP

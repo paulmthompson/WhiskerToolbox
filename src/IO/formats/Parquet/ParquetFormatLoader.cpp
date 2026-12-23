@@ -7,10 +7,13 @@
 #include "../../core/FormatConfigValidation.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "Points/Point_Data.hpp"
+#include "Tensors/TensorData.hpp"
 #include "analogtimeseries/Analog_Time_Series_Parquet.hpp"
 #include "analogtimeseries/Analog_Time_Series_Parquet_Schema.hpp"
 #include "points/Point_Data_Parquet.hpp"
 #include "points/Point_Data_Parquet_Schema.hpp"
+#include "tensors/Tensor_Data_Parquet.hpp"
+#include "tensors/Tensor_Data_Parquet_Schema.hpp"
 
 #include <nlohmann/json.hpp>
 #include <rfl/DefaultIfMissing.hpp>
@@ -90,6 +93,34 @@ constexpr char const * kParquetFileFilter = "Parquet Files (*.parquet);;All File
     return std::nullopt;
 }
 
+[[nodiscard]] std::optional<std::string> validateTensorLoadFields(
+        ParquetTensorLoadFormat const & fmt) {
+    if (fmt.row_column.empty()) {
+        return "Parquet TensorData load config: row_column must not be empty";
+    }
+    if (fmt.slice_column.empty()) {
+        return "Parquet TensorData load config: slice_column must not be empty";
+    }
+    if (fmt.row_column == fmt.slice_column) {
+        return "Parquet TensorData load config: row_column and slice_column must be distinct";
+    }
+    return std::nullopt;
+}
+
+[[nodiscard]] std::optional<std::string> validateTensorSaveFields(
+        ParquetTensorSaveFormat const & fmt) {
+    if (fmt.row_column.empty()) {
+        return "Parquet TensorData save config: row_column must not be empty";
+    }
+    if (fmt.slice_column.empty()) {
+        return "Parquet TensorData save config: slice_column must not be empty";
+    }
+    if (fmt.row_column == fmt.slice_column) {
+        return "Parquet TensorData save config: row_column and slice_column must be distinct";
+    }
+    return std::nullopt;
+}
+
 template<typename FormatStruct>
 [[nodiscard]] rfl::Result<FormatStruct> parseFormatConfig(nlohmann::json const & config) {
     nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
@@ -106,6 +137,8 @@ LoadResult ParquetFormatLoader::load(std::string const & filepath,
             return loadAnalogParquet(filepath, config);
         case DM_DataType::Points:
             return loadPointParquet(filepath, config);
+        case DM_DataType::Tensor:
+            return loadTensorParquet(filepath, config);
         default:
             return LoadResult("Parquet loader does not support data type: " +
                               std::to_string(static_cast<int>(dataType)));
@@ -125,6 +158,8 @@ LoadResult ParquetFormatLoader::save(std::string const & filepath,
             return saveAnalogParquet(filepath, config, data);
         case DM_DataType::Points:
             return savePointParquet(filepath, config, data);
+        case DM_DataType::Tensor:
+            return saveTensorParquet(filepath, config, data);
         default:
             return LoadResult("Parquet loader does not support saving data type: " +
                               std::to_string(static_cast<int>(dataType)));
@@ -135,7 +170,8 @@ bool ParquetFormatLoader::supportsFormat(std::string const & format, DM_DataType
     if (format != "parquet") {
         return false;
     }
-    return dataType == DM_DataType::Analog || dataType == DM_DataType::Points;
+    return dataType == DM_DataType::Analog || dataType == DM_DataType::Points ||
+           dataType == DM_DataType::Tensor;
 }
 
 std::vector<LoaderInfo> ParquetFormatLoader::getLoaderInfo() const {
@@ -154,6 +190,13 @@ std::vector<LoaderInfo> ParquetFormatLoader::getLoaderInfo() const {
              .schema = getParquetPointLoaderSchema(),
              .file_filter = kParquetFileFilter,
              .is_directory = false},
+            {.format = "parquet",
+             .data_type = DM_DataType::Tensor,
+             .description = "Apache Parquet (.parquet) 2D/3D tensor data",
+             .supports_batch = false,
+             .schema = getParquetTensorLoaderSchema(),
+             .file_filter = kParquetFileFilter,
+             .is_directory = false},
     };
 }
 
@@ -169,6 +212,12 @@ std::vector<SaverInfo> ParquetFormatLoader::getSaverInfo() const {
              .data_type = DM_DataType::Points,
              .description = "Apache Parquet (.parquet) 2D point data",
              .schema = getParquetPointSaverSchema(),
+             .file_filter = kParquetFileFilter,
+             .is_directory = false},
+            {.format = "parquet",
+             .data_type = DM_DataType::Tensor,
+             .description = "Apache Parquet (.parquet) 2D/3D tensor data",
+             .schema = getParquetTensorSaverSchema(),
              .file_filter = kParquetFileFilter,
              .is_directory = false},
     };
@@ -191,6 +240,10 @@ std::optional<std::string> ParquetFormatLoader::validateLoadConfig(
             return io::validateLoadConfig<ParquetPointLoadFormat>(
                     *this, format, dataType, config, "Parquet PointData config",
                     validatePointLoadFields);
+        case DM_DataType::Tensor:
+            return io::validateLoadConfig<ParquetTensorLoadFormat>(
+                    *this, format, dataType, config, "Parquet TensorData config",
+                    validateTensorLoadFields);
         default:
             return getLoaderName() + " does not support loading format '" + format +
                    "' for data type " + std::to_string(static_cast<int>(dataType));
@@ -210,6 +263,10 @@ std::optional<std::string> ParquetFormatLoader::validateSaveConfig(
             return io::validateSaveConfig<ParquetPointSaveFormat>(
                     *this, format, dataType, config, "Parquet PointData save config",
                     validatePointSaveFields);
+        case DM_DataType::Tensor:
+            return io::validateSaveConfig<ParquetTensorSaveFormat>(
+                    *this, format, dataType, config, "Parquet TensorData save config",
+                    validateTensorSaveFields);
         default:
             return getLoaderName() + " does not support saving format '" + format +
                    "' for data type " + std::to_string(static_cast<int>(dataType));
@@ -305,5 +362,50 @@ LoadResult ParquetFormatLoader::savePointParquet(std::string const & filepath,
         return result;
     } catch (std::exception const & e) {
         return LoadResult("Parquet PointData saving failed: " + std::string(e.what()));
+    }
+}
+
+LoadResult ParquetFormatLoader::loadTensorParquet(std::string const & filepath,
+                                                  nlohmann::json const & config) {
+    auto parsed = parseFormatConfig<ParquetTensorLoadFormat>(config);
+    if (!parsed) {
+        return LoadResult("Parquet TensorData config parsing failed: " +
+                          std::string(parsed.error().what()));
+    }
+    if (auto err = validateTensorLoadFields(parsed.value())) {
+        return LoadResult(*err);
+    }
+
+    auto tensor_result = ::load(filepath, parsed.value());
+    if (!tensor_result) {
+        return LoadResult("Parquet TensorData loading failed: " + tensor_result.error());
+    }
+    return LoadResult(std::move(*tensor_result));
+}
+
+LoadResult ParquetFormatLoader::saveTensorParquet(std::string const & filepath,
+                                                  nlohmann::json const & config,
+                                                  void const * data) {
+    try {
+        auto parsed = parseFormatConfig<ParquetTensorSaveFormat>(config);
+        if (!parsed) {
+            return LoadResult("Parquet TensorData save config parsing failed: " +
+                              std::string(parsed.error().what()));
+        }
+        if (auto err = validateTensorSaveFields(parsed.value())) {
+            return LoadResult(*err);
+        }
+
+        auto const * tensor = static_cast<TensorData const *>(data);
+        std::string err_msg;
+        if (!::save(filepath, tensor, parsed.value(), &err_msg)) {
+            return LoadResult(err_msg.empty() ? "Parquet TensorData save failed" : err_msg);
+        }
+
+        LoadResult result;
+        result.success = true;
+        return result;
+    } catch (std::exception const & e) {
+        return LoadResult("Parquet TensorData saving failed: " + std::string(e.what()));
     }
 }
