@@ -156,7 +156,7 @@ template<typename RaggedT, typename PerturbFn>
                     std::size_t flat_idx = 0U;
                     for (auto const & [t, v]: ptr->elements()) {
                         float const nv = perturb_indices.contains(flat_idx) ? perturbFloat(v) : v;
-                        out->appendAtTime(t, std::vector<float>{nv}, NotifyObservers::No);
+                        out->addAtTime(t, nv, NotifyObservers::No);
                         ++flat_idx;
                     }
                     return DataTypeVariant{std::move(out)};

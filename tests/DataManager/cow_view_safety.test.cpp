@@ -198,9 +198,9 @@ TEST_CASE("CoW Phase 0: AnalogTimeSeries and RaggedAnalogTimeSeries start at ver
     CHECK(ragged_ats.version() == 1U);
     ragged_ats.clearAll(NotifyObservers::No);// empty -> no-op
     CHECK(ragged_ats.version() == 1U);
-    ragged_ats.appendAtTime(TimeFrameIndex{10}, std::vector<float>{}, NotifyObservers::No);// empty -> no-op
+    ragged_ats.addAtTime(TimeFrameIndex{10}, std::vector<float>{}, NotifyObservers::No);// empty -> no-op
     CHECK(ragged_ats.version() == 1U);
-    ragged_ats.appendAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+    ragged_ats.addAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
     CHECK(ragged_ats.version() == 2U);
     CHECK_FALSE(ragged_ats.clearAtTime(TimeFrameIndex{99}, NotifyObservers::No));
     CHECK(ragged_ats.version() == 2U);

@@ -35,11 +35,10 @@
  *
  * This includes:
  * - AnalogTimeSeries
+ * - RaggedAnalogTimeSeries
  * - DigitalEventSeries
  * - DigitalIntervalSeries
- *
- * For RaggedTimeSeries-based types (MaskData, LineData, PointData), use
- * createTimeRangeCopy() which creates owning copies rather than views.
+ * - MaskData, LineData, PointData (via RaggedTimeSeries::createView)
  *
  * ## Example Usage
  *
@@ -72,6 +71,7 @@
  */
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityTypes.hpp"
@@ -174,6 +174,12 @@ struct element_type_of<DigitalEventSeries> {
 template<>
 struct element_type_of<AnalogTimeSeries> {
     using type = AnalogTimeSeries::TimeValuePoint;
+};
+
+// Specialization: RaggedAnalogTimeSeries uses RaggedElement
+template<>
+struct element_type_of<RaggedAnalogTimeSeries> {
+    using type = RaggedAnalogTimeSeries::RaggedElement;
 };
 
 // Specialization: DigitalIntervalSeries uses ClockTicksIntervalWithId

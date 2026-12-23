@@ -222,16 +222,11 @@ std::vector<float> gatherAndExecutePipelineImpl(
     return std::visit([&](auto const & ptr) -> std::vector<float> {
         using T = std::remove_reference_t<decltype(*ptr)>;
 
-        // RaggedAnalogTimeSeries is excluded: GatherResult has no element_type_of
-        // specialisation for it and per-interval gather semantics are ill-defined
-        // for a container that already has multiple values per time point.
-        // Gather is supported for types with DataTraits (AnalogTimeSeries,
-        // MaskData, PointData, LineData) plus DigitalEventSeries and
-        // DigitalIntervalSeries (which have element_type_of but not DataTraits).
-        // RaggedAnalogTimeSeries is excluded — its per-interval gather semantics
-        // are ill-defined.
+        // Gather is supported for complete types with DataTraits (AnalogTimeSeries,
+        // RaggedAnalogTimeSeries) plus DigitalEventSeries and DigitalIntervalSeries
+        // (which have element_type_of specializations).
         constexpr bool can_gather =
-                (Neuralyzer::TypeTraits::HasDataTraits<T> && !std::is_same_v<T, RaggedAnalogTimeSeries>) ||
+                Neuralyzer::TypeTraits::HasDataTraits<T> ||
                 std::is_same_v<T, DigitalEventSeries> ||
                 std::is_same_v<T, DigitalIntervalSeries>;
 
@@ -265,8 +260,7 @@ std::vector<float> gatherAndExecutePipelineImpl(
         } else {
             throw std::runtime_error(
                     "gatherAndExecutePipeline: source type does not support gather+pipeline. "
-                    "RaggedAnalogTimeSeries is not currently supported (no element_type_of "
-                    "specialisation). Other types must satisfy HasDataTraits or be "
+                    "Types must satisfy HasDataTraits or be "
                     "DigitalEventSeries/DigitalIntervalSeries.");
         }
     },

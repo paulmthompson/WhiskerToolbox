@@ -139,7 +139,7 @@ TEST_CASE("executeStep merge-overwrites existing RaggedAnalogTimeSeries output k
 
     auto const new_ptr = dm->getData<RaggedAnalogTimeSeries>("mask_areas");
     REQUIRE(new_ptr.get() == old_ptr.get());
-    REQUIRE(new_ptr->getNumTimePoints() == 6);
+    REQUIRE(new_ptr->getTimeCount() == 6);
     REQUIRE(new_ptr->getValuesAtTimeVec(TimeFrameIndex(0))[0] == 1.0f);
     REQUIRE(new_ptr->getValuesAtTimeVec(TimeFrameIndex(99))[0] == 77.0f);
 }

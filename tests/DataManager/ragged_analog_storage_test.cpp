@@ -374,8 +374,8 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
         series.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
         series.setDataAtTime(TimeFrameIndex{20}, std::vector<float>{3.0f}, NotifyObservers::No);
 
-        CHECK(series.getNumTimePoints() == 2);
-        CHECK(series.getTotalValueCount() == 3);
+        CHECK(series.getTimeCount() == 2);
+        CHECK(series.getTotalEntryCount() == 3);
         CHECK(series.hasDataAtTime(TimeFrameIndex{10}));
         CHECK(series.hasDataAtTime(TimeFrameIndex{20}));
 
@@ -385,9 +385,9 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
         CHECK(data[1] == 2.0f);
     }
 
-    SECTION("appendAtTime") {
+    SECTION("addAtTime batch append") {
         series.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f}, NotifyObservers::No);
-        series.appendAtTime(TimeFrameIndex{10}, std::vector<float>{2.0f, 3.0f}, NotifyObservers::No);
+        series.addAtTime(TimeFrameIndex{10}, std::vector<float>{2.0f, 3.0f}, NotifyObservers::No);
 
         auto data = series.getDataAtTime(TimeFrameIndex{10});
         REQUIRE(data.size() == 3);
@@ -404,7 +404,7 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
         CHECK(cleared);
         CHECK_FALSE(series.hasDataAtTime(TimeFrameIndex{10}));
         CHECK(series.hasDataAtTime(TimeFrameIndex{20}));
-        CHECK(series.getTotalValueCount() == 1);
+        CHECK(series.getTotalEntryCount() == 1);
     }
 
     SECTION("clearAll") {
@@ -412,8 +412,8 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
         series.setDataAtTime(TimeFrameIndex{20}, std::vector<float>{3.0f}, NotifyObservers::No);
 
         series.clearAll(NotifyObservers::No);
-        CHECK(series.getTotalValueCount() == 0);
-        CHECK(series.getNumTimePoints() == 0);
+        CHECK(series.getTotalEntryCount() == 0);
+        CHECK(series.getTimeCount() == 0);
     }
 
     SECTION("elements() iteration") {
@@ -488,7 +488,7 @@ TEST_CASE("RaggedAnalogTimeSeries lazy storage", "[RaggedAnalogTimeSeries][lazy]
         auto lazy_series = RaggedAnalogTimeSeries::createFromView(view, time_frame);
 
         CHECK(lazy_series->isLazy());
-        CHECK(lazy_series->getTotalValueCount() == 5);
+        CHECK(lazy_series->getTotalEntryCount() == 5);
     }
 
     SECTION("materialize converts to owning storage") {
@@ -496,7 +496,7 @@ TEST_CASE("RaggedAnalogTimeSeries lazy storage", "[RaggedAnalogTimeSeries][lazy]
         auto materialized = source.materialize();
 
         CHECK_FALSE(materialized->isLazy());
-        CHECK(materialized->getTotalValueCount() == source.getTotalValueCount());
+        CHECK(materialized->getTotalEntryCount() == source.getTotalEntryCount());
 
         // Verify data is preserved
         auto source_data = source.getDataAtTime(TimeFrameIndex{10});
@@ -517,8 +517,8 @@ TEST_CASE("RaggedAnalogTimeSeries range constructor", "[RaggedAnalogTimeSeries]"
 
         RaggedAnalogTimeSeries const series(data);
 
-        CHECK(series.getTotalValueCount() == 3);
-        CHECK(series.getNumTimePoints() == 2);
+        CHECK(series.getTotalEntryCount() == 3);
+        CHECK(series.getTimeCount() == 2);
     }
 
     SECTION("Construct from transformed view") {
@@ -530,7 +530,7 @@ TEST_CASE("RaggedAnalogTimeSeries range constructor", "[RaggedAnalogTimeSeries]"
 
         RaggedAnalogTimeSeries const series(transformed);
 
-        CHECK(series.getTotalValueCount() == 5);
+        CHECK(series.getTotalEntryCount() == 5);
     }
 }
 

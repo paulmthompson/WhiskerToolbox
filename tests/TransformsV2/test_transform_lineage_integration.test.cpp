@@ -180,7 +180,7 @@ TEST_CASE("Transform Lineage Integration - MaskArea 1:1 OpNode & Root Entity Res
                     .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .kind = OpInputKind::DataContainer}},
                     .outputs = {OpOutputEdge{
                             .target = {areas_cid, 0U},
-                            .mapping = AffineBijection1To1{.element_count = areas->getTotalValueCount()}}},
+                            .mapping = AffineBijection1To1{.element_count = areas->getTotalEntryCount()}}},
                     .steps = {StepRecipe{.operation_name = "CalculateMaskArea", .params_json = "{}"}}}) !=
             0U);
 
@@ -231,7 +231,7 @@ TEST_CASE("Transform Lineage Integration - Multi-Hop MaskArea -> SumReduction Pi
                     .inputs = {OpInputEdge{.source = {masks_cid, 0U}, .kind = OpInputKind::DataContainer}},
                     .outputs = {OpOutputEdge{
                             .target = {areas_cid, 0U},
-                            .mapping = AffineBijection1To1{.element_count = areas->getTotalValueCount()}}},
+                            .mapping = AffineBijection1To1{.element_count = areas->getTotalEntryCount()}}},
                     .steps = {StepRecipe{.operation_name = "CalculateMaskArea", .params_json = "{}"}}}) !=
             0U);
 

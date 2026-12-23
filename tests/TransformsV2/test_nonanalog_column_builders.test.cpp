@@ -26,18 +26,19 @@
 
 #include "TransformsV2/core/TensorColumnBuilders.hpp"
 
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
-#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Tensors/TensorData.hpp"
 #include "Tensors/storage/LazyColumnTensorStorage.hpp"
 
-#include "TransformsV2/core/TransformPipeline.hpp"
-#include "TransformsV2/core/RangeReductionRegistry.hpp"
-#include "TransformsV2/algorithms/MaskArea/MaskArea.hpp"
 #include "TransformsV2/algorithms/LineLength/LineLength.hpp"
+#include "TransformsV2/algorithms/MaskArea/MaskArea.hpp"
+#include "TransformsV2/core/RangeReductionRegistry.hpp"
+#include "TransformsV2/core/TransformPipeline.hpp"
 
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
@@ -51,10 +52,10 @@
 #include <vector>
 
 using namespace Neuralyzer::TensorBuilders;
-using Neuralyzer::Transforms::V2::TransformPipeline;
-using Neuralyzer::Transforms::V2::Examples::MaskAreaParams;
-using Neuralyzer::Transforms::V2::Examples::LineLengthParams;
 using Catch::Matchers::WithinAbs;
+using Neuralyzer::Transforms::V2::TransformPipeline;
+using Neuralyzer::Transforms::V2::Examples::LineLengthParams;
+using Neuralyzer::Transforms::V2::Examples::MaskAreaParams;
 
 // =============================================================================
 // Test Helpers
@@ -68,10 +69,9 @@ namespace {
  *        Area = size * size pixels.
  */
 std::shared_ptr<MaskData> createSquareMasks(
-    std::vector<std::pair<int64_t, uint32_t>> const & time_size_pairs)
-{
+        std::vector<std::pair<int64_t, uint32_t>> const & time_size_pairs) {
     auto masks = std::make_shared<MaskData>();
-    for (auto const & [t, side] : time_size_pairs) {
+    for (auto const & [t, side]: time_size_pairs) {
         std::vector<Point2D<uint32_t>> pixels;
         for (uint32_t y = 0; y < side; ++y) {
             for (uint32_t x = 0; x < side; ++x) {
@@ -88,10 +88,9 @@ std::shared_ptr<MaskData> createSquareMasks(
  *        Each line goes from (0,0) to (length,0), so arc length = length.
  */
 std::shared_ptr<LineData> createHorizontalLines(
-    std::vector<std::pair<int64_t, float>> const & time_length_pairs)
-{
+        std::vector<std::pair<int64_t, float>> const & time_length_pairs) {
     auto lines = std::make_shared<LineData>();
-    for (auto const & [t, length] : time_length_pairs) {
+    for (auto const & [t, length]: time_length_pairs) {
         Line2D line({Point2D<float>(0.0f, 0.0f), Point2D<float>(length, 0.0f)});
         lines->addAtTime(TimeFrameIndex(t), line, NotifyObservers::No);
     }
@@ -102,10 +101,9 @@ std::shared_ptr<LineData> createHorizontalLines(
  * @brief Create a PointData with points at given timestamps.
  */
 std::shared_ptr<PointData> createPoints(
-    std::vector<std::pair<int64_t, Point2D<float>>> const & time_point_pairs)
-{
+        std::vector<std::pair<int64_t, Point2D<float>>> const & time_point_pairs) {
     auto points = std::make_shared<PointData>();
-    for (auto const & [t, pt] : time_point_pairs) {
+    for (auto const & [t, pt]: time_point_pairs) {
         points->addAtTime(TimeFrameIndex(t), pt, NotifyObservers::No);
     }
     return points;
@@ -115,11 +113,10 @@ std::shared_ptr<PointData> createPoints(
  * @brief Create a DigitalIntervalSeries from (start, end) pairs
  */
 std::shared_ptr<DigitalIntervalSeries> createIntervalSeries(
-    std::vector<std::pair<int64_t, int64_t>> const & intervals)
-{
+        std::vector<std::pair<int64_t, int64_t>> const & intervals) {
     std::vector<TimeFrameInterval> vec;
     vec.reserve(intervals.size());
-    for (auto const & [s, e] : intervals) {
+    for (auto const & [s, e]: intervals) {
         vec.push_back(TimeFrameInterval(TimeFrameIndex(s), TimeFrameIndex(e)));
     }
     return std::make_shared<DigitalIntervalSeries>(vec);
@@ -131,13 +128,13 @@ std::shared_ptr<DigitalIntervalSeries> createIntervalSeries(
 std::vector<TimeFrameIndex> makeRowTimes(std::vector<int64_t> const & ts) {
     std::vector<TimeFrameIndex> result;
     result.reserve(ts.size());
-    for (auto t : ts) {
+    for (auto t: ts) {
         result.push_back(TimeFrameIndex(t));
     }
     return result;
 }
 
-} // anonymous namespace
+}// anonymous namespace
 
 // =============================================================================
 // MaskData — Pattern A (timestamp-row, CalculateMaskArea pipeline)
@@ -195,8 +192,8 @@ TEST_CASE("MaskData - empty pipeline rejected (non-float source)",
 
     // Empty pipeline on MaskData → pipelineProducesFloat returns false
     CHECK_THROWS_AS(
-        buildPipelineColumnProvider(dm, "masks", row_times, TransformPipeline{}),
-        std::runtime_error);
+            buildPipelineColumnProvider(dm, "masks", row_times, TransformPipeline{}),
+            std::runtime_error);
 }
 
 // =============================================================================
@@ -280,8 +277,8 @@ TEST_CASE("LineData - empty pipeline rejected (non-float source)",
     auto row_times = makeRowTimes({0});
 
     CHECK_THROWS_AS(
-        buildPipelineColumnProvider(dm, "lines", row_times, TransformPipeline{}),
-        std::runtime_error);
+            buildPipelineColumnProvider(dm, "lines", row_times, TransformPipeline{}),
+            std::runtime_error);
 }
 
 // =============================================================================
@@ -292,7 +289,7 @@ TEST_CASE("LineData - interval-row throws (gather not yet supported)",
           "[TensorColumnBuilders][NonAnalog][IntervalGap]") {
     DataManager dm;
     auto lines = createHorizontalLines(
-        {{0, 10.0f}, {1, 20.0f}, {2, 30.0f}});
+            {{0, 10.0f}, {1, 20.0f}, {2, 30.0f}});
     dm.setData<LineData>("lines", lines, TimeKey("time"));
 
     auto intervals = createIntervalSeries({{0, 2}});
@@ -319,8 +316,8 @@ TEST_CASE("PointData - empty pipeline rejected (non-float element type)",
 
     // Empty pipeline on PointData → pipelineProducesFloat returns false
     CHECK_THROWS_AS(
-        buildPipelineColumnProvider(dm, "points", row_times, TransformPipeline{}),
-        std::runtime_error);
+            buildPipelineColumnProvider(dm, "points", row_times, TransformPipeline{}),
+            std::runtime_error);
 }
 
 TEST_CASE("PointData - interval-row throws (gather not supported)",
@@ -374,7 +371,7 @@ TEST_CASE("Integration - lazy tensor with MaskData and LineData columns",
     columns.push_back(ColumnSource{"line_length", std::move(col1), {}});
 
     auto tensor = TensorData::createFromLazyColumns(
-        row_times.size(), std::move(columns), RowDescriptor::ordinal(row_times.size()));
+            row_times.size(), std::move(columns), RowDescriptor::ordinal(row_times.size()));
 
     // Read column 0 (mask area)
     auto mask_col = tensor.getColumn(0);
@@ -484,4 +481,34 @@ TEST_CASE("MaskData - interval recipe via JSON throws (gather not supported)",
 
     auto provider = buildProviderFromRecipe(dm, recipe, {}, intervals);
     CHECK_THROWS(provider());
+}
+
+TEST_CASE("RaggedAnalogTimeSeries - interval-row gatherAndExecutePipeline with MeanValue reduction",
+          "[TensorColumnBuilders][NonAnalog][RaggedAnalogTimeSeries]") {
+    DataManager dm;
+    std::vector<int> times(100);
+    std::ranges::iota(times, 0);
+    auto tf = std::make_shared<TimeFrame>(times);
+    dm.setTime(TimeKey("cam"), tf);
+
+    auto ragged = std::make_shared<RaggedAnalogTimeSeries>();
+    ragged->setTimeFrame(tf);
+    ragged->setDataAtTime(TimeFrameIndex{0}, std::vector<float>{2.0f, 4.0f}, NotifyObservers::No);
+    ragged->setDataAtTime(TimeFrameIndex{1}, std::vector<float>{6.0f}, NotifyObservers::No);
+    ragged->setDataAtTime(TimeFrameIndex{10}, std::vector<float>{10.0f, 20.0f}, NotifyObservers::No);
+    dm.setData<RaggedAnalogTimeSeries>("areas", ragged, TimeKey("cam"));
+
+    auto intervals = createIntervalSeries({{0, 2}, {10, 12}, {50, 60}});
+    intervals->setTimeFrame(tf);
+
+    TransformPipeline pipeline;
+    pipeline.setRangeReductionErased("MeanValue", std::any{});
+
+    auto provider = buildIntervalPipelineProvider(dm, "areas", intervals, std::move(pipeline));
+    auto const values = provider();
+
+    REQUIRE(values.size() == 3U);
+    CHECK_THAT(values[0], WithinAbs(4.0f, 0.01));
+    CHECK_THAT(values[1], WithinAbs(15.0f, 0.01));
+    CHECK(std::isnan(values[2]));
 }

@@ -281,7 +281,7 @@ TEST_CASE("RunTransformsV2Pipeline executes CalculateMaskArea on full dataset",
 
     auto const areas = ctx.data_manager->getData<RaggedAnalogTimeSeries>("mask_areas");
     REQUIRE(areas);
-    REQUIRE(areas->getNumTimePoints() == 5);
+    REQUIRE(areas->getTimeCount() == 5);
     for (int i = 0; i < 5; ++i) {
         auto const values = areas->getValuesAtTimeVec(TimeFrameIndex(i));
         REQUIRE(values.size() == 1);
@@ -367,7 +367,7 @@ TEST_CASE("RunTransformsV2Pipeline replaces existing output key",
 
     auto const areas = ctx.data_manager->getData<RaggedAnalogTimeSeries>("mask_areas");
     REQUIRE(areas);
-    REQUIRE(areas->getNumTimePoints() == 5);
+    REQUIRE(areas->getTimeCount() == 5);
     CHECK(areas->getValuesAtTimeVec(TimeFrameIndex(0))[0] == 1.0f);
 }
 

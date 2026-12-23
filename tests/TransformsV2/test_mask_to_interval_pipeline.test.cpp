@@ -177,7 +177,7 @@ TEST_CASE_METHOD(MaskToIntervalPipelineFixture,
             REQUIRE(mask_areas != nullptr);
 
             // Check that we have data at expected time points
-            REQUIRE(mask_areas->getNumTimePoints() == 10);// 10 time points
+            REQUIRE(mask_areas->getTimeCount() == 10);// 10 time points
         }
 
         // Verify intermediate result: total_areas (AnalogTimeSeries)

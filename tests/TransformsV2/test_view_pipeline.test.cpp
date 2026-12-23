@@ -518,7 +518,7 @@ TEST_CASE("TransformsV2 - Pipeline executeAsView returns lazy view", "[transform
         result->setTimeFrame(mask_data->getTimeFrame());
 
         // Verify materialized data
-        REQUIRE(result->getNumTimePoints() == 3);
+        REQUIRE(result->getTimeCount() == 3);
 
         auto data_at_0 = result->getDataAtTime(TimeFrameIndex(0));
         REQUIRE(data_at_0.size() == 1);
@@ -625,8 +625,8 @@ TEST_CASE("TransformsV2 - Complete view-based workflow", "[transforms][v2][view]
         result->setTimeFrame(mask_data->getTimeFrame());
 
         // Verify final result
-        // Note: getNumTimePoints() returns 3 because time 10 still has one element (area=3) that passed filter
-        REQUIRE(result->getNumTimePoints() == 3);
+        // Note: getTimeCount() returns 3 because time 10 still has one element (area=3) that passed filter
+        REQUIRE(result->getTimeCount() == 3);
 
         auto data_at_0 = result->getDataAtTime(TimeFrameIndex(0));
         REQUIRE(data_at_0.size() == 1);

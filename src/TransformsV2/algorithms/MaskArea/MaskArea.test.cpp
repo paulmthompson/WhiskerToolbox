@@ -89,10 +89,10 @@ TEST_CASE("TransformsV2 - Empty mask data via scenario",
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
     for (auto const elem: mask_data->elements()) {
         float const area = transform_fn(elem.data());
-        result->appendAtTime(elem.time(), {area}, NotifyObservers::No);
+        result->addAtTime(elem.time(), area, NotifyObservers::No);
     }
 
-    REQUIRE(result->getNumTimePoints() == 0);
+    REQUIRE(result->getTimeCount() == 0);
 }
 
 TEST_CASE("TransformsV2 - Single mask at one timestamp via scenario",
@@ -106,11 +106,11 @@ TEST_CASE("TransformsV2 - Single mask at one timestamp via scenario",
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
     for (auto const elem: mask_data->elements()) {
         float const area = transform_fn(elem.data());
-        result->appendAtTime(elem.time(), {area}, NotifyObservers::No);
+        result->addAtTime(elem.time(), area, NotifyObservers::No);
     }
     result->setTimeFrame(mask_data->getTimeFrame());
 
-    REQUIRE(result->getNumTimePoints() == 1);
+    REQUIRE(result->getTimeCount() == 1);
     auto values = result->getDataAtTime(TimeFrameIndex(10));
     REQUIRE(values.size() == 1);
     REQUIRE(values[0] == 3.0f);
@@ -127,11 +127,11 @@ TEST_CASE("TransformsV2 - Multiple masks at one timestamp via scenario",
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
     for (auto const elem: mask_data->elements()) {
         float const area = transform_fn(elem.data());
-        result->appendAtTime(elem.time(), {area}, NotifyObservers::No);
+        result->addAtTime(elem.time(), area, NotifyObservers::No);
     }
     result->setTimeFrame(mask_data->getTimeFrame());
 
-    REQUIRE(result->getNumTimePoints() == 1);
+    REQUIRE(result->getTimeCount() == 1);
     auto values = result->getDataAtTime(TimeFrameIndex(20));
     // V2 preserves individual mask areas: [3.0, 5.0]
     REQUIRE(values.size() == 2);
@@ -150,11 +150,11 @@ TEST_CASE("TransformsV2 - Masks across multiple timestamps via scenario",
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
     for (auto const elem: mask_data->elements()) {
         float const area = transform_fn(elem.data());
-        result->appendAtTime(elem.time(), {area}, NotifyObservers::No);
+        result->addAtTime(elem.time(), area, NotifyObservers::No);
     }
     result->setTimeFrame(mask_data->getTimeFrame());
 
-    REQUIRE(result->getNumTimePoints() == 2);
+    REQUIRE(result->getTimeCount() == 2);
 
     // Check timestamp 30 - one mask with 2 pixels
     auto values_30 = result->getDataAtTime(TimeFrameIndex(30));
@@ -179,11 +179,11 @@ TEST_CASE("TransformsV2 - Empty mask (zero pixels) via scenario",
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
     for (auto const elem: mask_data->elements()) {
         float const area = transform_fn(elem.data());
-        result->appendAtTime(elem.time(), {area}, NotifyObservers::No);
+        result->addAtTime(elem.time(), area, NotifyObservers::No);
     }
     result->setTimeFrame(mask_data->getTimeFrame());
 
-    REQUIRE(result->getNumTimePoints() == 1);
+    REQUIRE(result->getTimeCount() == 1);
     auto values = result->getDataAtTime(TimeFrameIndex(10));
     REQUIRE(values.size() == 1);
     REQUIRE(values[0] == 0.0f);
@@ -200,11 +200,11 @@ TEST_CASE("TransformsV2 - Large mask count via scenario",
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
     for (auto const elem: mask_data->elements()) {
         float const area = transform_fn(elem.data());
-        result->appendAtTime(elem.time(), {area}, NotifyObservers::No);
+        result->addAtTime(elem.time(), area, NotifyObservers::No);
     }
     result->setTimeFrame(mask_data->getTimeFrame());
 
-    REQUIRE(result->getNumTimePoints() == 1);
+    REQUIRE(result->getTimeCount() == 1);
     auto values = result->getDataAtTime(TimeFrameIndex(30));
     // 10 masks with areas 1, 2, 3, ..., 10
     REQUIRE(values.size() == 10);
@@ -292,7 +292,7 @@ TEST_CASE("TransformsV2 - DataManager empty mask JSON via scenario",
 
     auto areas = dm.getData<RaggedAnalogTimeSeries>("v2_empty_areas");
     REQUIRE(areas != nullptr);
-    REQUIRE(areas->getNumTimePoints() == 0);
+    REQUIRE(areas->getTimeCount() == 0);
 }
 
 TEST_CASE("TransformsV2 - DataManager multi-mask JSON via scenario",
@@ -506,11 +506,11 @@ TEST_CASE("TransformsV2 - MaskData to RaggedAnalogTimeSeries Manual", "[transfor
     // Process using the container's view interface
     for (auto const elem: mask_data.elements()) {
         float const area = calculateMaskArea(elem.data(), params);
-        result_data->appendAtTime(elem.time(), {area}, NotifyObservers::No);
+        result_data->addAtTime(elem.time(), area, NotifyObservers::No);
     }
 
     // Verify results
-    REQUIRE(result_data->getNumTimePoints() == 2);// Two distinct times
+    REQUIRE(result_data->getTimeCount() == 2);// Two distinct times
 
     // Check time 0 - should have one vector with [4.0]
     auto data_at_0 = result_data->getDataAtTime(TimeFrameIndex(0));
@@ -574,7 +574,7 @@ TEST_CASE("TransformsV2 - Registry Materialize Container", "[transforms][v2][int
     result.setTimeFrame(mask_data.getTimeFrame());
 
     // Verify results
-    REQUIRE(result.getNumTimePoints() == 2);
+    REQUIRE(result.getTimeCount() == 2);
 
     // Check time 0
     auto data_at_0 = result.getDataAtTime(TimeFrameIndex(0));
@@ -704,7 +704,7 @@ TEST_CASE("TransformsV2 - Chained Transform: Mask Area + Sum Reduction", "[trans
     ragged_result.setTimeFrame(mask_data.getTimeFrame());
 
     // Verify intermediate result
-    REQUIRE(ragged_result.getNumTimePoints() == 3);
+    REQUIRE(ragged_result.getTimeCount() == 3);
 
     auto data_at_0 = ragged_result.getDataAtTime(TimeFrameIndex(0));
     REQUIRE(data_at_0.size() == 2);
@@ -732,8 +732,8 @@ TEST_CASE("TransformsV2 - Chained Transform: Mask Area + Sum Reduction", "[trans
     std::vector<TimeFrameIndex> times;
     std::vector<float> values;
 
-    times.reserve(ragged_result.getNumTimePoints());
-    values.reserve(ragged_result.getNumTimePoints());
+    times.reserve(ragged_result.getTimeCount());
+    values.reserve(ragged_result.getTimeCount());
 
     for (auto const & [time, data_span]: ragged_result.time_slices()) {
         // Apply sumReduction directly
@@ -803,7 +803,7 @@ TEST_CASE("TransformsV2 - Container Transform Helpers", "[transforms][v2][contai
             mask_data, "CalculateMaskArea", MaskAreaParams{});
 
     REQUIRE(ragged != nullptr);
-    REQUIRE(ragged->getNumTimePoints() == 3);
+    REQUIRE(ragged->getTimeCount() == 3);
 
     auto data0 = ragged->getDataAtTime(TimeFrameIndex(0));
     REQUIRE(data0.size() == 2);
@@ -932,7 +932,7 @@ TEST_CASE("TransformsV2 - Fused Pipeline Execution", "[transforms][v2][pipeline]
         auto ragged = single_step_pipeline.executeFused<MaskData, RaggedAnalogTimeSeries>(mask_data);
 
         REQUIRE(ragged != nullptr);
-        REQUIRE(ragged->getNumTimePoints() == 3);
+        REQUIRE(ragged->getTimeCount() == 3);
 
         auto data0 = ragged->getDataAtTime(TimeFrameIndex(0));
         auto data10 = ragged->getDataAtTime(TimeFrameIndex(10));
@@ -1080,7 +1080,7 @@ TEST_CASE("TransformsV2 - DataManager Integration - load_data_from_json_config_v
     // Verify the empty mask results
     auto result_empty_areas = dm.getData<RaggedAnalogTimeSeries>("empty_areas");
     REQUIRE(result_empty_areas != nullptr);
-    REQUIRE(result_empty_areas->getNumTimePoints() == 0);
+    REQUIRE(result_empty_areas->getTimeCount() == 0);
 
     // Test with multiple masks at same timestamp
     auto multi_mask_data = std::make_shared<MaskData>();

@@ -1013,7 +1013,7 @@ TEST_CASE("OwningRaggedStorage<float, false>::getSpanAtTime steady-state queries
 }
 
 // @covers RaggedAnalogTimeSeries::monotonic_append
-TEST_CASE("RaggedAnalogTimeSeries::appendAtTime monotonic times allocates O(N) bytes",
+TEST_CASE("RaggedAnalogTimeSeries::addAtTime monotonic times allocates O(N) bytes",
           "[contracts][RaggedAnalogTimeSeries]") {
     if constexpr (!kAllocationCountingSupported) {
         SKIP("Allocation hooks disabled under AddressSanitizer");
@@ -1024,7 +1024,7 @@ TEST_CASE("RaggedAnalogTimeSeries::appendAtTime monotonic times allocates O(N) b
     auto run_append = [&](std::size_t n) {
         RaggedAnalogTimeSeries ragged;
         for (std::size_t i = 0; i < n; ++i) {
-            ragged.appendAtTime(
+            ragged.addAtTime(
                     TimeFrameIndex{static_cast<std::int64_t>(i)},
                     batch,
                     NotifyObservers::No);
@@ -1055,7 +1055,7 @@ TEST_CASE("RaggedAnalogTimeSeries::getDataAtTime steady-state queries perform ze
     RaggedAnalogTimeSeries ragged;
     std::vector<float> const batch{1.0f, 2.5f};
     for (std::size_t i = 0; i < kEntries; ++i) {
-        ragged.appendAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, batch, NotifyObservers::No);
+        ragged.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, batch, NotifyObservers::No);
     }
 
     SECTION("getDataAtTime span lookup") {

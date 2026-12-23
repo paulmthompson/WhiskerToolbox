@@ -76,7 +76,10 @@ public:
     template<std::ranges::input_range R>
         requires requires(std::ranges::range_value_t<R> pair) {
             { pair.first } -> std::convertible_to<TimeFrameIndex>;
-            { pair.second };
+            requires std::convertible_to<decltype(pair.second), float> ||
+                             std::constructible_from<std::span<float const>, decltype(pair.second)> ||
+                             (std::ranges::range<decltype(pair.second)> &&
+                              std::convertible_to<std::ranges::range_value_t<decltype(pair.second)>, float>);
         }
     explicit RaggedAnalogTimeSeries(R && time_value_pairs)
         : RaggedTimeSeries<float, false>() {
@@ -104,7 +107,7 @@ public:
     RaggedAnalogTimeSeries(RaggedAnalogTimeSeries const &) = delete;
     RaggedAnalogTimeSeries & operator=(RaggedAnalogTimeSeries const &) = delete;
 
-    RaggedAnalogTimeSeries(RaggedAnalogTimeSeries &&) = default;
+    RaggedAnalogTimeSeries(RaggedAnalogTimeSeries &&) noexcept = default;
     RaggedAnalogTimeSeries & operator=(RaggedAnalogTimeSeries &&) noexcept = default;
 
     // ========== Lazy Transform Factory & Materialization ==========
@@ -162,36 +165,13 @@ public:
     [[nodiscard]] std::vector<TimeFrameIndex> getTimeIndices() const;
 
     /**
-     * @brief Get the number of distinct time points with data.
-     */
-    [[nodiscard]] std::size_t getNumTimePoints() const {
-        return getTimeCount();
-    }
-
-    /**
-     * @brief Get the total number of `float` values across all times.
-     */
-    [[nodiscard]] std::size_t getTotalValueCount() const {
-        return getTotalEntryCount();
-    }
-
-    /**
-     * @brief Append a batch of `float` values at @p time by copying.
+     * @brief Inherit single-value and batch append mutators from `RaggedTimeSeries<float, false>`.
      *
      * @perf_role RaggedAnalogTimeSeries::monotonic_append
      * @perf_time NlgN
      * @perf_alloc linear_bytes linear_allocs max_same_time_allocs=100
      */
-    void appendAtTime(TimeFrameIndex time, std::vector<float> const & data, NotifyObservers notify) {
-        addAtTime(time, data, notify);
-    }
-
-    /**
-     * @brief Append a batch of `float` values at @p time by moving.
-     */
-    void appendAtTime(TimeFrameIndex time, std::vector<float> && data, NotifyObservers notify) {
-        addAtTime(time, std::move(data), notify);
-    }
+    using RaggedTimeSeries<float, false>::addAtTime;
 
     /**
      * @brief Lazy range view yielding `(TimeFrameIndex, std::span<float const>)` per timestamp.

@@ -323,9 +323,9 @@ void BM_RaggedAnalogTimeSeries_AppendMonotonic(benchmark::State & state) {
     for (auto _: state) {
         RaggedAnalogTimeSeries ragged;
         for (std::int64_t i = 0; i < n; ++i) {
-            ragged.appendAtTime(TimeFrameIndex{i}, batch, NotifyObservers::No);
+            ragged.addAtTime(TimeFrameIndex{i}, batch, NotifyObservers::No);
         }
-        benchmark::DoNotOptimize(ragged.getTotalValueCount());
+        benchmark::DoNotOptimize(ragged.getTotalEntryCount());
     }
     state.SetComplexityN(n);
 }
@@ -340,7 +340,7 @@ void BM_RaggedAnalogTimeSeries_GetDataAtTime(benchmark::State & state) {
     RaggedAnalogTimeSeries ragged;
     std::vector<float> const batch{1.0f, 2.5f};
     for (std::int64_t i = 0; i < n; ++i) {
-        ragged.appendAtTime(TimeFrameIndex{i}, batch, NotifyObservers::No);
+        ragged.addAtTime(TimeFrameIndex{i}, batch, NotifyObservers::No);
     }
 
     for (auto _: state) {
