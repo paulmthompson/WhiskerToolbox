@@ -84,26 +84,25 @@ CorePlotting::RenderablePolyLineBatch buildAnalogSeriesBatchSimplified(
     if (params.detect_gaps) {
         // Use GapDetector for segmented rendering
         CorePlotting::GapDetector::Config gap_config;
-        gap_config.time_threshold = static_cast<int64_t>(params.gap_threshold);
+        if (params.gap_threshold > 0.0f) {
+            gap_config.gap_spec.max_step_ticks = ClockTicks{static_cast<std::int64_t>(params.gap_threshold)};
+        } else {
+            gap_config.gap_spec.ignore_gaps = true;
+        }
         gap_config.min_segment_length = 2;
 
-        // Materialize range and segment by gaps
+        // Materialize range and segment by gaps using lossless 64-bit ClockTicks
         std::vector<CorePlotting::MappedAnalogVertex> vertices;
         for (auto const & point: mapped_range) {
-            int64_t const physical_x = physicalTimeAtDataIndex(series_tf, *master_time_frame, point.time_frame_index).getValue();
+            ClockTicks const physical_x = physicalTimeAtDataIndex(series_tf, *master_time_frame, point.time_frame_index);
             vertices.emplace_back(
-                    static_cast<float>(physical_x),
+                    std::bit_cast<float>(static_cast<int32_t>(physical_x.getValue())),
                     point.value(),
-                    point.time_frame_index.getValue());
+                    physical_x);
         }
 
-        batch = CorePlotting::GapDetector::segmentByGaps(vertices, gap_config);
-
-        // Convert the vertices in batch to integer bit_cast format
-        for (size_t i = 0; i < batch.vertices.size(); i += 2) {
-            auto const t_val = static_cast<int32_t>(batch.vertices[i]);
-            batch.vertices[i] = std::bit_cast<float>(t_val);
-        }
+        batch = CorePlotting::GapDetector::segmentByGaps(
+                vertices, gap_config, series_tf ? series_tf : master_time_frame.get());
 
         // Restore batch properties that segmentByGaps doesn't set
         batch.global_color = params.color;

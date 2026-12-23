@@ -40,7 +40,7 @@ namespace CorePlotting {
  * 
  * **Analog (AnalogTimeSeries):**
  * - mapAnalogSeries(): Lazy range over time range - basic vertex output
- * - mapAnalogSeriesWithIndices(): Includes time_index for gap detection
+ * - mapAnalogSeriesWithIndices(): Includes exact 64-bit ClockTicks timestamp for gap detection
  * - mapAnalogSeriesFull(): Lazy range over full series
  * - mapAnalogToVector(): Materialized version
  * 
@@ -331,21 +331,23 @@ namespace {
 }
 
 /**
- * @brief Map analog time series to vertices with time indices for gap detection
- * 
- * Returns MappedAnalogVertex which includes the original time frame index,
- * enabling the caller to detect gaps based on index discontinuities.
- * 
+ * @brief Map analog time series to vertices carrying exact 64-bit `ClockTicks` for gap detection.
+ *
+ * Returns `MappedAnalogVertex` carrying view-relative float `(x, y)` alongside the lossless
+ * 64-bit physical `ClockTicks` sample timestamp (`clock_time`), enabling downstream gap
+ * segmentation without float precision loss above $2^{24}$ ticks.
+ *
  * @param series Analog time series to map
  * @param layout Layout allocation for Y positioning and scaling
- * @param time_frame TimeFrame for index→time conversion
+ * @param query_time_frame TimeFrame for range query and fallback index→time conversion
  * @param y_scale Scaling factor for Y values
- * @param start_time Start of visible range
- * @param end_time End of visible range
+ * @param start_time Start of visible range (in query_time_frame coordinates)
+ * @param end_time End of visible range (in query_time_frame coordinates)
+ * @param x_origin_time Physical clock origin subtracted from each sample's clock time to form `x`
  * @return Range of MappedAnalogVertex
- * 
+ *
  * @see mapAnalogSeries For basic mapping without gap detection
- * @see MappedAnalogVertex For the vertex structure with time_index
+ * @see MappedAnalogVertex For the vertex structure carrying `clock_time`
  */
 [[nodiscard]] inline auto mapAnalogSeriesWithIndices(
         AnalogTimeSeries const & series,
@@ -361,9 +363,9 @@ namespace {
     // Use cross-timeframe query: start_time/end_time are in query_time_frame coordinates
     return series.getTimeValueRangeInTimeFrameIndexRange(start_time, end_time, query_time_frame) | std::views::transform([series_tf, y_scale, y_offset, x_origin_time, &query_time_frame](auto const & tv_point) {
                ClockTicks const abs_time = physicalTimeAtDataIndex(series_tf, query_time_frame, tv_point.time_frame_index);
-               float const x = static_cast<float>(static_cast<double>(abs_time.getValue()) - static_cast<double>(x_origin_time.getValue()));
-               float y = tv_point.value() * y_scale + y_offset;
-               return MappedAnalogVertex{x, y, tv_point.time_frame_index.getValue()};
+               float const x = static_cast<float>(abs_time - x_origin_time);
+               float const y = tv_point.value() * y_scale + y_offset;
+               return MappedAnalogVertex{x, y, abs_time};
            });
 }
 

@@ -44,6 +44,7 @@ add_executable(test_coreplotting
     LineBatch/LineBatchBuilder.test.cpp
     # FeatureColor
     FeatureColor.test.cpp
+    GapDetector.test.cpp
     MinMaxPolylineDecimation.test.cpp
 )
 
