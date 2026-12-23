@@ -456,6 +456,35 @@ void OpenGLWidget::setState(std::shared_ptr<DataViewerState> state) {
     updateCanvas();
 }
 
+void OpenGLWidget::setDataManager(std::shared_ptr<DataManager> data_manager) {
+    _data_manager = std::move(data_manager);
+    if (_data_store) {
+        _data_store->setPropertyCache(_data_manager ? &_data_manager->propertyCache() : nullptr);
+    }
+}
+
+float OpenGLWidget::computeGroupMaxStdDev(std::vector<std::string> const & keys) const {
+    return _data_store ? _data_store->computeGroupMaxStdDev(keys) : 0.0f;
+}
+
+void OpenGLWidget::applyGroupStdDev(std::vector<std::string> const & keys, float group_std_dev) {
+    if (_data_store) {
+        _data_store->applyGroupStdDev(keys, group_std_dev);
+    }
+}
+
+void OpenGLWidget::revertToIndividualScaling(std::vector<std::string> const & keys) {
+    if (_data_store) {
+        _data_store->revertToIndividualScaling(keys);
+    }
+}
+
+void OpenGLWidget::refreshAnalogIntrinsicProperties(std::string const & key) {
+    if (_data_store) {
+        _data_store->refreshAnalogIntrinsicProperties(key);
+    }
+}
+
 CorePlotting::ViewStateData const & OpenGLWidget::getViewState() const {
     return _state->viewState();
 }

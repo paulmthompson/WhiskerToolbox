@@ -1,6 +1,8 @@
 #include "TimeSeriesDataStore.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/utils/AnalogMomentsTag.hpp"
+#include "DataManager/DerivedPropertyCache.hpp"
 #include "DataViewer/AnalogTimeSeries/AnalogSeriesHelpers.hpp"
 #include "DataViewerStateData.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
@@ -9,14 +11,34 @@
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <algorithm>
-#include <chrono>
-#include <iostream>
 #include <vector>
 
 namespace DataViewer {
 
 TimeSeriesDataStore::TimeSeriesDataStore(QObject * parent)
     : QObject(parent) {}
+
+void TimeSeriesDataStore::setPropertyCache(Neuralyzer::DerivedPropertyCache * cache) noexcept {
+    _property_cache = cache;
+}
+
+void TimeSeriesDataStore::refreshAnalogIntrinsicProperties(std::string const & key) {
+    auto it = _analog_series.find(key);
+    if (it == _analog_series.end()) {
+        return;
+    }
+    if (!it->second.series) {
+        populateSeriesDataCacheFromMoments({}, it->second.data_cache);
+        return;
+    }
+    auto const moments = Neuralyzer::queryProperty<Neuralyzer::AnalogMomentsTag>(
+            _property_cache,
+            *it->second.series,
+            nullptr,
+            {},
+            Neuralyzer::PropertyFidelity::Approximate);
+    populateSeriesDataCacheFromMoments(*moments, it->second.data_cache);
+}
 
 // ============================================================================
 // Add Series Methods
@@ -31,12 +53,18 @@ void TimeSeriesDataStore::addAnalogSeries(std::string const & key,
     // Initialize layout transform with default values (will be computed by LayoutEngine)
     entry.layout_transform = CorePlotting::LayoutTransform{0.0f, 1.0f};
 
-    // Calculate intrinsic properties (mean, std_dev, intrinsic_scale) for the data cache
-    auto start_time = std::chrono::high_resolution_clock::now();
-    setAnalogIntrinsicPropertiesForCache(entry.series.get(), entry.data_cache);
-    auto end_time = std::chrono::high_resolution_clock::now();
-    auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time);
-    std::cout << "Standard deviation calculation took " << duration.count() << " milliseconds" << std::endl;
+    // Query mean and std_dev in a single pass via DerivedPropertyCache + AnalogMomentsTag
+    if (entry.series) {
+        auto const moments = Neuralyzer::queryProperty<Neuralyzer::AnalogMomentsTag>(
+                _property_cache,
+                *entry.series,
+                nullptr,
+                {},
+                Neuralyzer::PropertyFidelity::Approximate);
+        populateSeriesDataCacheFromMoments(*moments, entry.data_cache);
+    } else {
+        populateSeriesDataCacheFromMoments({}, entry.data_cache);
+    }
 
     _analog_series[key] = std::move(entry);
 

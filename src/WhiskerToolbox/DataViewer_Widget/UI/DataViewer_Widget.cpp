@@ -21,7 +21,6 @@
 #include "Plots/Common/MultiLaneVerticalAxisWidget/MultiLaneVerticalAxisWidget.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
-#include "AnalogTimeSeries/utils/statistics.hpp"
 #include "DataManager.hpp"
 #include "DataViewer/AnalogTimeSeries/AnalogSeriesHelpers.hpp"
 #include "DataViewer/AnalogTimeSeries/AnalogTimeSeriesDisplayOptions.hpp"
@@ -1293,110 +1292,6 @@ void DataViewer_Widget::_removeSelectedFeatureWithoutUpdate(std::string const & 
     std::cout << "Successfully removed series from OpenGL widget (batch mode)" << std::endl;
 }
 
-void DataViewer_Widget::_calculateOptimalScaling(std::vector<std::string> const & group_keys) {
-    if (group_keys.empty()) {
-        return;
-    }
-
-    std::cout << "Calculating optimal scaling for " << group_keys.size() << " analog channels..." << std::endl;
-
-    // Get current canvas dimensions
-    auto [canvas_width, canvas_height] = ui->openGLWidget->getCanvasSize();
-    std::cout << "Canvas size: " << canvas_width << "x" << canvas_height << " pixels" << std::endl;
-
-    // Count total number of currently visible analog series (including the new group)
-    int total_visible_analog_series = static_cast<int>(group_keys.size());
-
-    // Add any other already visible analog series
-    auto all_keys = _data_manager->getAllKeys();
-    for (auto const & key: all_keys) {
-        if (_data_manager->getType(key) == DM_DataType::Analog) {
-            // Check if this key is already in our group (avoid double counting)
-            bool const in_group = std::find(group_keys.begin(), group_keys.end(), key) != group_keys.end();
-            if (!in_group) {
-                // Check if this series is currently visible via state
-                auto const * opts = _state->seriesOptions().get<AnalogSeriesOptionsData>(QString::fromStdString(key));
-                if (opts && opts->get_is_visible()) {
-                    total_visible_analog_series++;
-                }
-            }
-        }
-    }
-
-    std::cout << "Total visible analog series (including new group): " << total_visible_analog_series << std::endl;
-
-    if (total_visible_analog_series <= 0) {
-        return;// No series to scale
-    }
-
-    // Calculate optimal vertical spacing
-    // Leave some margin at top and bottom (10% each = 20% total)
-    float const effective_height = static_cast<float>(canvas_height) * 0.8f;
-    float const optimal_spacing = effective_height / static_cast<float>(total_visible_analog_series);
-
-    // Convert to normalized coordinates (OpenGL widget uses normalized spacing)
-    // Assuming the widget's view height is typically around 2.0 units in normalized coordinates
-    float const normalized_spacing = (optimal_spacing / static_cast<float>(canvas_height)) * 2.0f;
-
-    // Clamp to reasonable bounds
-    float const min_spacing = 0.01f;
-    float const max_spacing = 1.0f;
-    float const final_spacing = std::clamp(normalized_spacing, min_spacing, max_spacing);
-
-    std::cout << "Calculated spacing: " << optimal_spacing << " pixels -> "
-              << final_spacing << " normalized units" << std::endl;
-
-    // Calculate optimal global gain based on standard deviations
-    std::vector<float> std_devs;
-    std_devs.reserve(group_keys.size());
-
-    for (auto const & key: group_keys) {
-        auto series = _data_manager->getData<AnalogTimeSeries>(key);
-        if (series) {
-            float const std_dev = calculate_std_dev_approximate(*series);
-            std_devs.push_back(std_dev);
-            std::cout << "Series " << key << " std dev: " << std_dev << std::endl;
-        }
-    }
-
-    if (!std_devs.empty()) {
-        // Use the median standard deviation as reference for scaling
-        std::sort(std_devs.begin(), std_devs.end());
-        float const median_std_dev = std_devs[std_devs.size() / 2];
-
-        // Calculate optimal global scale
-        // Target: each series should use about 60% of its allocated vertical space
-        float const target_amplitude_fraction = 0.6f;
-        float const target_amplitude_in_pixels = optimal_spacing * target_amplitude_fraction;
-
-        // Convert to normalized coordinates (3 standard deviations should fit in target amplitude)
-        float const target_amplitude_normalized = (target_amplitude_in_pixels / static_cast<float>(canvas_height)) * 2.0f;
-        float const three_sigma_target = target_amplitude_normalized;
-
-        // Calculate scale factor needed
-        float const optimal_global_scale = three_sigma_target / (3.0f * median_std_dev);
-
-        // Clamp to reasonable bounds
-        float const min_scale = 0.1f;
-        float const max_scale = 100.0f;
-        float const final_scale = std::clamp(optimal_global_scale, min_scale, max_scale);
-
-        std::cout << "Median std dev: " << median_std_dev
-                  << ", target amplitude: " << target_amplitude_in_pixels << " pixels"
-                  << ", optimal global scale: " << final_scale << std::endl;
-
-        // Apply the calculated settings
-        _state->setGlobalYScale(final_scale);
-
-        std::cout << "Applied auto-scaling: vertical spacing = " << final_spacing
-                  << ", global scale = " << final_scale << std::endl;
-
-    } else {
-        // If we can't calculate standard deviations, just apply spacing
-        std::cout << "Applied auto-spacing only: vertical spacing = " << final_spacing << std::endl;
-    }
-}
-
 void DataViewer_Widget::_calculateOptimalEventSpacing(std::vector<std::string> const & group_keys) {
     if (group_keys.empty()) {
         return;
@@ -2258,19 +2153,8 @@ void DataViewer_Widget::_applyGroupScalingForBatch(std::vector<std::string> cons
         return;
     }
 
-    // Compute max std_dev across the group using data store caches
-    auto const & analog_map = ui->openGLWidget->getAnalogSeriesMap();
-    float max_std_dev = 0.0f;
-    for (auto const & key: analog_keys) {
-        auto it = analog_map.find(key);
-        if (it != analog_map.end()) {
-            float const sd = it->second.data_cache.individual_std_dev;
-            if (sd > max_std_dev) {
-                max_std_dev = sd;
-            }
-        }
-    }
-
+    // Compute max std_dev across the group via TimeSeriesDataStore
+    float const max_std_dev = ui->openGLWidget->computeGroupMaxStdDev(analog_keys);
     if (max_std_dev <= 0.0f) {
         return;
     }
@@ -2285,22 +2169,7 @@ void DataViewer_Widget::_applyGroupScalingForBatch(std::vector<std::string> cons
     _state->setGroupScaling(group_name, gs);
 
     if (unified) {
-        // Apply the group std_dev to all analog series in the batch
-        // Access the data store through OpenGLWidget to modify caches
-        for (auto const & key: analog_keys) {
-            auto * cache = const_cast<CorePlotting::SeriesDataCache *>(
-                    ui->openGLWidget->getAnalogSeriesMap().count(key) > 0
-                            ? &ui->openGLWidget->getAnalogSeriesMap().at(key).data_cache
-                            : nullptr);
-            if (cache) {
-                cache->cached_std_dev = max_std_dev;
-                cache->std_dev_cache_valid = true;
-                cache->intrinsic_scale = 1.0f / (3.0f * max_std_dev);
-            }
-        }
-        std::cout << "Applied unified group scaling for '" << group_name
-                  << "': group_std_dev=" << max_std_dev
-                  << " across " << analog_keys.size() << " series" << std::endl;
+        ui->openGLWidget->applyGroupStdDev(analog_keys, max_std_dev);
     }
 }
 
@@ -2312,22 +2181,9 @@ void DataViewer_Widget::_toggleGroupUnifiedScaling(std::string const & group_nam
 
     auto * gs = _state->getGroupScalingMutable(group_name);
     if (!gs) {
-        // Create new state
         GroupScalingState new_gs;
         new_gs.unified_scaling = enabled;
-        // Compute max std_dev
-        auto const & analog_map = ui->openGLWidget->getAnalogSeriesMap();
-        float max_std_dev = 0.0f;
-        for (auto const & key: group_keys) {
-            auto it = analog_map.find(key);
-            if (it != analog_map.end()) {
-                float const sd = it->second.data_cache.individual_std_dev;
-                if (sd > max_std_dev) {
-                    max_std_dev = sd;
-                }
-            }
-        }
-        new_gs.group_std_dev = max_std_dev;
+        new_gs.group_std_dev = ui->openGLWidget->computeGroupMaxStdDev(group_keys);
         _state->setGroupScaling(group_name, new_gs);
         gs = _state->getGroupScalingMutable(group_name);
     } else {
@@ -2335,39 +2191,9 @@ void DataViewer_Widget::_toggleGroupUnifiedScaling(std::string const & group_nam
     }
 
     if (enabled && gs != nullptr) {
-        // Apply group std_dev to all series in the group
-        for (auto const & key: group_keys) {
-            auto * cache = const_cast<CorePlotting::SeriesDataCache *>(
-                    ui->openGLWidget->getAnalogSeriesMap().count(key) > 0
-                            ? &ui->openGLWidget->getAnalogSeriesMap().at(key).data_cache
-                            : nullptr);
-            if (cache) {
-                cache->cached_std_dev = gs->group_std_dev;
-                cache->std_dev_cache_valid = true;
-                cache->intrinsic_scale = 1.0f / (3.0f * gs->group_std_dev);
-            }
-        }
-        std::cout << "Enabled unified scaling for group '" << group_name
-                  << "': std_dev=" << gs->group_std_dev << std::endl;
+        ui->openGLWidget->applyGroupStdDev(group_keys, gs->group_std_dev);
     } else {
-        // Revert to individual std_devs
-        for (auto const & key: group_keys) {
-            auto * cache = const_cast<CorePlotting::SeriesDataCache *>(
-                    ui->openGLWidget->getAnalogSeriesMap().count(key) > 0
-                            ? &ui->openGLWidget->getAnalogSeriesMap().at(key).data_cache
-                            : nullptr);
-            if (cache) {
-                cache->cached_std_dev = cache->individual_std_dev;
-                cache->std_dev_cache_valid = true;
-                if (cache->individual_std_dev > 0.0f) {
-                    cache->intrinsic_scale = 1.0f / (3.0f * cache->individual_std_dev);
-                } else {
-                    cache->intrinsic_scale = 1.0f;
-                }
-            }
-        }
-        std::cout << "Disabled unified scaling for group '" << group_name
-                  << "', reverted to individual std_devs" << std::endl;
+        ui->openGLWidget->revertToIndividualScaling(group_keys);
     }
 
     // Trigger re-render

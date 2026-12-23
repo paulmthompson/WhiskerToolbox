@@ -185,12 +185,10 @@ public:
     void setState(std::shared_ptr<DataViewerState> state);
 
     /**
-     * @brief Attach the DataManager used when executing interactive interval commands.
+     * @brief Attach the DataManager used for interactive commands and `DerivedPropertyCache` queries.
      * @param data_manager Shared DataManager (may be nullptr when detached/standalone).
      */
-    void setDataManager(std::shared_ptr<DataManager> data_manager) {
-        _data_manager = std::move(data_manager);
-    }
+    void setDataManager(std::shared_ptr<DataManager> data_manager);
 
     /**
      * @brief Attach the session CommandDispatcher for interactive interval creation and modification.
@@ -295,6 +293,18 @@ public:
     [[nodiscard]] auto const & getAnalogSeriesMap() const { return _data_store->analogSeries(); }
     [[nodiscard]] auto const & getDigitalEventSeriesMap() const { return _data_store->eventSeries(); }
     [[nodiscard]] auto const & getDigitalIntervalSeriesMap() const { return _data_store->intervalSeries(); }
+
+    /// Compute max individual std_dev across a group of loaded analog series keys.
+    [[nodiscard]] float computeGroupMaxStdDev(std::vector<std::string> const & keys) const;
+
+    /// Apply a unified group std_dev scaling override across loaded analog series keys.
+    void applyGroupStdDev(std::vector<std::string> const & keys, float group_std_dev);
+
+    /// Revert loaded analog series keys back to their individual std_dev scaling.
+    void revertToIndividualScaling(std::vector<std::string> const & keys);
+
+    /// Refresh cached intrinsic moments for a loaded analog series from `DerivedPropertyCache`.
+    void refreshAnalogIntrinsicProperties(std::string const & key);
 
     /**
      * @brief Set the master time frame used for X-axis coordinates

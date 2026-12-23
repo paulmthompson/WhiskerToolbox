@@ -39,6 +39,10 @@ class DigitalEventSeries;
 class DigitalIntervalSeries;
 class SeriesOptionsRegistry;
 
+namespace Neuralyzer {
+class DerivedPropertyCache;
+}// namespace Neuralyzer
+
 namespace DataViewer {
 
 /**
@@ -152,6 +156,22 @@ class TimeSeriesDataStore : public QObject {
 public:
     explicit TimeSeriesDataStore(QObject * parent = nullptr);
     ~TimeSeriesDataStore() override = default;
+
+    /**
+     * @brief Attach an optional non-owning `DerivedPropertyCache` for memoized analog moments
+     *
+     * When set, `addAnalogSeries()` and `refreshAnalogIntrinsicProperties()` query
+     * `AnalogMomentsTag` at `PropertyFidelity::Approximate` through the shared session cache,
+     * reusing exact moments computed elsewhere and auto-invalidating on container mutation.
+     * Passing `nullptr` falls back to direct cache-oblivious evaluation.
+     */
+    void setPropertyCache(Neuralyzer::DerivedPropertyCache * cache) noexcept;
+
+    /**
+     * @brief Re-query `AnalogMomentsTag` for an already-loaded analog series and refresh its
+     *        view-local `SeriesDataCache` (no-op if @p key is not loaded).
+     */
+    void refreshAnalogIntrinsicProperties(std::string const & key);
 
     // ========================================================================
     // Add Series Methods
@@ -397,6 +417,9 @@ private:
 
     /// Non-owning pointer to SeriesOptionsRegistry for visibility lookups
     SeriesOptionsRegistry * _series_options_registry{nullptr};
+
+    /// Optional non-owning pointer to session DerivedPropertyCache for AnalogMomentsTag queries
+    Neuralyzer::DerivedPropertyCache * _property_cache{nullptr};
 };
 
 }// namespace DataViewer
