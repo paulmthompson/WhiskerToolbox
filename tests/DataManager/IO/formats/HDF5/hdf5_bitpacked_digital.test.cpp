@@ -44,7 +44,7 @@ public:
 private:
     void createTestFile() {
         // 1D dataset: values [0, 1, 1, 0, 2, 2, 0]
-        // ch0 rising edges at indices 1; ch1 rising at 4; ch1 interval [4, 6]
+        // ch0 rising edges at indices 1; ch1 rising at 4; ch1 active samples [4, 5]
         std::vector<uint8_t> const samples_1d = {0, 1, 1, 0, 2, 2, 0};
 
         H5::H5File const file(filepath.string(), H5F_ACC_TRUNC);
@@ -136,7 +136,7 @@ TEST_CASE("HDF5 bit-packed digital intervals from 1D uint8 dataset", "[hdf5][dig
 
     auto const interval = intervals->getStoredInterval(0);
     REQUIRE(interval.start.getValue() == 4);
-    REQUIRE(interval.end.getValue() == 6);
+    REQUIRE(interval.end.getValue() == 5);
 }
 
 TEST_CASE("HDF5 identity TimeFrame from dataset shape", "[hdf5][timeframe][identity]") {

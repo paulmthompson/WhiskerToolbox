@@ -278,9 +278,9 @@ TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryDigitalLoadF
         REQUIRE(series != nullptr);
         REQUIRE(series->size() == 2);
         CHECK(series->getStoredInterval(0).start == TimeFrameIndex(2));
-        CHECK(series->getStoredInterval(0).end == TimeFrameIndex(5));
+        CHECK(series->getStoredInterval(0).end == TimeFrameIndex(4));
         CHECK(series->getStoredInterval(1).start == TimeFrameIndex(7));
-        CHECK(series->getStoredInterval(1).end == TimeFrameIndex(8));
+        CHECK(series->getStoredInterval(1).end == TimeFrameIndex(7));
 
         // Validation rejects invalid enum, invalid word width, negative/out-of-range channel
         CHECK_FALSE(registry.tryLoad("binary", DM_DataType::DigitalInterval, bin_path,

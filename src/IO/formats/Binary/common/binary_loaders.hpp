@@ -202,6 +202,14 @@ inline std::vector<TimeFrameIndex> extractEvents(std::vector<int> const & digita
     return events;
 }
 
+/**
+ * @brief Extract closed-inclusive active intervals `[first_active, last_active]` from a 0/1 digital signal.
+ *
+ * For `"rising"`, an interval opens on a `0 -> 1` transition at `start` and closes on the next
+ * `1 -> 0` transition at `i` with inclusive end `i - 1` (the last active `1` sample).
+ * For `"falling"`, an interval opens on `1 -> 0` and closes on `0 -> 1` with inclusive end `i - 1`
+ * (the last active `0` sample).
+ */
 inline std::vector<std::pair<float, float>> extractIntervals(std::vector<int> const & digital_data, std::string const & transition) {
 
     // Check if transition is valid
@@ -231,7 +239,7 @@ inline std::vector<std::pair<float, float>> extractIntervals(std::vector<int> co
                    ((end_transition == "rising" && digital_data[i] == 1 && digital_data[i - 1] == 0) ||
                     (end_transition == "falling" && digital_data[i] == 0 && digital_data[i - 1] == 1))) {
 
-            intervals.emplace_back(start_time, i);
+            intervals.emplace_back(start_time, static_cast<float>(i - 1));
             in_interval = false;
         }
     }
