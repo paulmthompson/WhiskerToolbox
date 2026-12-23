@@ -86,6 +86,11 @@ public:
     [[nodiscard]] virtual size_t size() const = 0;
 
     /**
+     * @brief Return `true` when this storage represents consecutive unit-stride indices `[start, start + size)`.
+     */
+    [[nodiscard]] virtual bool isDense() const noexcept { return false; }
+
+    /**
      * @brief Find the array position for a specific TimeFrameIndex
      * 
      * @param time_index The TimeFrameIndex to search for
@@ -133,9 +138,9 @@ public:
      * @return A unique_ptr to a TimeIndexIterator
      */
     [[nodiscard]] virtual std::unique_ptr<TimeIndexIterator> createIterator(
-        size_t start_position, 
-        size_t end_position, 
-        bool is_end = false) const = 0;
+            size_t start_position,
+            size_t end_position,
+            bool is_end = false) const = 0;
 };
 
 /**
@@ -158,6 +163,7 @@ public:
 
     [[nodiscard]] TimeFrameIndex getTimeFrameIndexAt(size_t array_position) const override;
     [[nodiscard]] size_t size() const override;
+    [[nodiscard]] bool isDense() const noexcept override { return true; }
     [[nodiscard]] std::optional<size_t> findArrayPositionForTimeIndex(TimeFrameIndex time_index) const override;
     [[nodiscard]] std::optional<size_t> findArrayPositionGreaterOrEqual(TimeFrameIndex target_time) const override;
     [[nodiscard]] std::optional<size_t> findArrayPositionLessOrEqual(TimeFrameIndex target_time) const override;
@@ -193,6 +199,7 @@ public:
 
     [[nodiscard]] TimeFrameIndex getTimeFrameIndexAt(size_t array_position) const override;
     [[nodiscard]] size_t size() const override;
+    [[nodiscard]] bool isDense() const noexcept override { return false; }
     [[nodiscard]] std::optional<size_t> findArrayPositionForTimeIndex(TimeFrameIndex time_index) const override;
     [[nodiscard]] std::optional<size_t> findArrayPositionGreaterOrEqual(TimeFrameIndex target_time) const override;
     [[nodiscard]] std::optional<size_t> findArrayPositionLessOrEqual(TimeFrameIndex target_time) const override;
