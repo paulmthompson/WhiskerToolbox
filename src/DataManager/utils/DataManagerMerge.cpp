@@ -107,7 +107,9 @@ mergeOverwriteDataImpl(DataManager & dm,
                                     target_time_key.str());
                         }
                     } else {
-                        assignTargetIdentityToTransientSource(src_ptr, dst_ptr, dm);
+                        if constexpr (DataT::DataTraits::has_entity_ids) {
+                            assignTargetIdentityToTransientSource(src_ptr, dst_ptr, dm);
+                        }
                     }
 
                     auto const merged =

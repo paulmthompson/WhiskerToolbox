@@ -735,8 +735,7 @@ TEST_CASE("TransformsV2 - Chained Transform: Mask Area + Sum Reduction", "[trans
     times.reserve(ragged_result.getNumTimePoints());
     values.reserve(ragged_result.getNumTimePoints());
 
-    for (auto const & entry: ragged_result) {
-        auto const & [time, data_span] = entry;
+    for (auto const & [time, data_span]: ragged_result.time_slices()) {
         // Apply sumReduction directly
         auto result_vec = sumReduction(data_span, sum_params);
         times.push_back(time);

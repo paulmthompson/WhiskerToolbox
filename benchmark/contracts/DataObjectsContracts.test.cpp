@@ -15,7 +15,6 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
-#include "AnalogTimeSeries/storage/RaggedAnalogStorage.hpp"
 #include "AnalogTimeSeries/storage/TensorColumnAnalogStorage.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/masks.hpp"
@@ -61,18 +60,18 @@ constexpr std::size_t kLargeN = 5000;
 }// namespace
 
 // =============================================================================
-// 1. OwningRaggedAnalogStorage
+// 1. OwningRaggedStorage<float, false>
 // =============================================================================
 
-// @covers RaggedAnalogStorage::monotonic_append
-TEST_CASE("OwningRaggedAnalogStorage::append monotonic times allocates O(N) bytes",
+// @covers RaggedAnalogTimeSeries::monotonic_append
+TEST_CASE("OwningRaggedStorage<float, false>::append monotonic times allocates O(N) bytes",
           "[contracts][RaggedAnalogStorage]") {
     if constexpr (!kAllocationCountingSupported) {
         SKIP("Allocation hooks disabled under AddressSanitizer");
     }
 
     auto run_append = [](std::size_t n) {
-        OwningRaggedAnalogStorage storage;
+        OwningRaggedStorage<float, false> storage;
         for (std::size_t i = 0; i < n; ++i) {
             storage.append(TimeFrameIndex{static_cast<std::int64_t>(i)}, static_cast<float>(i));
         }
@@ -91,19 +90,19 @@ TEST_CASE("OwningRaggedAnalogStorage::append monotonic times allocates O(N) byte
     INFO("N=" << kLargeN << " -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
     INFO("bytes_ratio=" << bytes_ratio << ", allocs_ratio=" << allocs_ratio);
 
-    CHECK(bytes_ratio <= pc::RaggedAnalogStorage_monotonic_append::max_bytes_ratio);
-    CHECK(allocs_ratio <= pc::RaggedAnalogStorage_monotonic_append::max_allocs_ratio);
+    CHECK(bytes_ratio <= pc::RaggedAnalogTimeSeries_monotonic_append::max_bytes_ratio);
+    CHECK(allocs_ratio <= pc::RaggedAnalogTimeSeries_monotonic_append::max_allocs_ratio);
 }
 
-// @covers RaggedAnalogStorage::monotonic_append
-TEST_CASE("OwningRaggedAnalogStorage::append same-time entries uses O(log N) allocations",
+// @covers RaggedAnalogTimeSeries::monotonic_append
+TEST_CASE("OwningRaggedStorage<float, false>::append same-time entries uses O(log N) allocations",
           "[contracts][RaggedAnalogStorage]") {
     if constexpr (!kAllocationCountingSupported) {
         SKIP("Allocation hooks disabled under AddressSanitizer");
     }
 
     auto run_same_time = [](std::size_t n) {
-        OwningRaggedAnalogStorage storage;
+        OwningRaggedStorage<float, false> storage;
         TimeFrameIndex const t{0};
         for (std::size_t i = 0; i < n; ++i) {
             storage.append(t, static_cast<float>(i));
@@ -121,9 +120,9 @@ TEST_CASE("OwningRaggedAnalogStorage::append same-time entries uses O(log N) all
     INFO("N=" << kLargeN << " -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
     INFO("bytes_ratio=" << bytes_ratio);
 
-    // 2 vectors * ~14 geometric doublings + 1 map node << max_same_time_allocs at N=5000.
-    CHECK(large.alloc_count <= pc::RaggedAnalogStorage_monotonic_append::max_same_time_allocs);
-    CHECK(bytes_ratio <= pc::RaggedAnalogStorage_monotonic_append::max_bytes_ratio);
+    // 2 vectors * ~14 geometric doublings + 1 flat time-range entry << max_same_time_allocs at N=5000.
+    CHECK(large.alloc_count <= pc::RaggedAnalogTimeSeries_monotonic_append::max_same_time_allocs);
+    CHECK(bytes_ratio <= pc::RaggedAnalogTimeSeries_monotonic_append::max_bytes_ratio);
 }
 
 // =============================================================================
@@ -981,18 +980,18 @@ TEST_CASE("DigitalIntervalSeries::createView allocates O(1) bytes without copyin
 }
 
 // =============================================================================
-// 8. AnalogTimeSeries & RaggedAnalogTimeSeries / RaggedAnalogStorage Contracts
+// 8. AnalogTimeSeries & RaggedAnalogTimeSeries / Non-Entity Ragged Storage Contracts
 // =============================================================================
 
-// @covers RaggedAnalogStorage::steady_query
-TEST_CASE("OwningRaggedAnalogStorage::getValuesAtTime steady-state queries perform zero heap allocations",
+// @covers RaggedAnalogTimeSeries::steady_query
+TEST_CASE("OwningRaggedStorage<float, false>::getSpanAtTime steady-state queries perform zero heap allocations",
           "[contracts][zero-alloc][RaggedAnalogStorage]") {
     if constexpr (!kAllocationCountingSupported) {
         SKIP("Allocation hooks disabled under AddressSanitizer");
     }
 
     constexpr std::size_t kEntries = 2000;
-    OwningRaggedAnalogStorage storage;
+    OwningRaggedStorage<float, false> storage;
     for (std::size_t i = 0; i < kEntries; ++i) {
         auto const t = TimeFrameIndex{static_cast<std::int64_t>(i)};
         storage.append(t, static_cast<float>(i));
@@ -1002,7 +1001,7 @@ TEST_CASE("OwningRaggedAnalogStorage::getValuesAtTime steady-state queries perfo
     auto const stats = measureAllocations([&] {
         float acc = 0.0f;
         for (std::size_t i = 0; i < kEntries; ++i) {
-            for (float const v: storage.getValuesAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)})) {
+            for (float const v: storage.getSpanAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)})) {
                 acc += v;
             }
         }
@@ -1010,7 +1009,7 @@ TEST_CASE("OwningRaggedAnalogStorage::getValuesAtTime steady-state queries perfo
     });
 
     INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
-    CHECK(stats.alloc_count <= pc::RaggedAnalogStorage_steady_query::max_allocs);
+    CHECK(stats.alloc_count <= pc::RaggedAnalogTimeSeries_steady_query::max_allocs);
 }
 
 // @covers RaggedAnalogTimeSeries::monotonic_append
@@ -1077,9 +1076,9 @@ TEST_CASE("RaggedAnalogTimeSeries::getDataAtTime steady-state queries perform ze
     SECTION("elements() flat range traversal") {
         auto const stats = measureAllocations([&] {
             float acc = 0.0f;
-            for (auto const [t, v]: ragged.elements()) {
-                (void) t;
-                acc += v;
+            for (auto const elem: ragged.elements()) {
+                (void) elem.time();
+                acc += elem.value();
             }
             return acc;
         });

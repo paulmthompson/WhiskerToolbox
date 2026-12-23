@@ -242,8 +242,8 @@ TEST_CASE("TransformsV2 - RaggedAnalogTimeSeries elements() view", "[transforms]
     SECTION("elements() flattens ragged structure") {
         std::vector<std::pair<TimeFrameIndex, float>> collected;
 
-        for (auto [time, value]: ragged.elements()) {
-            collected.emplace_back(time, value);
+        for (auto const elem: ragged.elements()) {
+            collected.emplace_back(elem.time(), elem.value());
         }
 
         REQUIRE(collected.size() == 6);// Total of 6 float values
@@ -269,8 +269,8 @@ TEST_CASE("TransformsV2 - RaggedAnalogTimeSeries elements() view", "[transforms]
 
     SECTION("elements() is lazy (composes with views)") {
         // Transform the view without materializing
-        auto doubled_view = ragged.elements() | std::views::transform([](auto pair) {
-                                return std::make_pair(pair.first, pair.second * 2.0f);
+        auto doubled_view = ragged.elements() | std::views::transform([](auto const elem) {
+                                return std::make_pair(elem.time(), elem.value() * 2.0f);
                             });
 
         // Collect results

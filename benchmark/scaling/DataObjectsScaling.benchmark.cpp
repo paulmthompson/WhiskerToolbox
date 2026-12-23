@@ -10,7 +10,6 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
-#include "AnalogTimeSeries/storage/RaggedAnalogStorage.hpp"
 #include "CoreGeometry/points.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
@@ -35,11 +34,11 @@
 
 namespace {
 
-// @covers RaggedAnalogStorage::monotonic_append
+// @covers RaggedAnalogTimeSeries::monotonic_append
 void BM_RaggedAnalog_AppendMonotonic(benchmark::State & state) {
     auto const n = state.range(0);
     for (auto _: state) {
-        OwningRaggedAnalogStorage storage;
+        OwningRaggedStorage<float, false> storage;
         for (std::int64_t i = 0; i < n; ++i) {
             storage.append(TimeFrameIndex{i}, static_cast<float>(i));
         }
@@ -52,12 +51,12 @@ BENCHMARK(BM_RaggedAnalog_AppendMonotonic)
         ->Range(256, 65536)
         ->Complexity();
 
-// @covers RaggedAnalogStorage::monotonic_append
+// @covers RaggedAnalogTimeSeries::monotonic_append
 void BM_RaggedAnalog_AppendSameTime(benchmark::State & state) {
     auto const n = state.range(0);
     TimeFrameIndex const t{0};
     for (auto _: state) {
-        OwningRaggedAnalogStorage storage;
+        OwningRaggedStorage<float, false> storage;
         for (std::int64_t i = 0; i < n; ++i) {
             storage.append(t, static_cast<float>(i));
         }
@@ -293,10 +292,10 @@ BENCHMARK(BM_DigitalInterval_ViewInRange)
         ->Range(64, 16384)
         ->Complexity();
 
-// @covers RaggedAnalogStorage::steady_query
+// @covers RaggedAnalogTimeSeries::steady_query
 void BM_RaggedAnalog_QueryByTime(benchmark::State & state) {
     auto const n = state.range(0);
-    OwningRaggedAnalogStorage storage;
+    OwningRaggedStorage<float, false> storage;
     for (std::int64_t i = 0; i < n; ++i) {
         storage.append(TimeFrameIndex{i}, static_cast<float>(i));
     }
@@ -304,7 +303,7 @@ void BM_RaggedAnalog_QueryByTime(benchmark::State & state) {
     for (auto _: state) {
         float acc = 0.0f;
         for (std::int64_t i = 0; i < n; ++i) {
-            for (float const v: storage.getValuesAtTime(TimeFrameIndex{i})) {
+            for (float const v: storage.getSpanAtTime(TimeFrameIndex{i})) {
                 acc += v;
             }
         }
