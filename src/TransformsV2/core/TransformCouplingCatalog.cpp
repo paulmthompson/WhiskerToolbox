@@ -179,13 +179,11 @@ void TransformCouplingCatalog::_registerBuiltInExtractors() {
     // 2. Band-limited sinc resampling & refractory/duration threshold detectors
     _extractors.emplace("SincInterpolation", [](std::string_view const json) -> CouplingStencil {
         auto const p = parseOrDefault<Examples::SincInterpolationParams>(json);
+        if (p.upsampling_factor <= 1) {
+            return PointwiseCoupling{};
+        }
         auto const half_w = static_cast<std::int64_t>(std::max(1, p.kernel_half_width));
-        return WindowStencil{
-                .past_extent = half_w,
-                .future_extent = half_w,
-                .in_clock_ticks = false,
-                .noise_variance_gain = 1.0,
-                .second_moment_h2 = 0.0};
+        return buildSegmentedWindowStencil(half_w, half_w, p.gap_policy, 1.0);
     });
 
     _extractors.emplace("AnalogEventThreshold", [](std::string_view const json) -> CouplingStencil {

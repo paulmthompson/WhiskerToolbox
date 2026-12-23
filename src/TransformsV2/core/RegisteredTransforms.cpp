@@ -1035,6 +1035,7 @@ auto const register_sinc_interpolation = RegisterContainerTransform<
                 .input_type_name = "AnalogTimeSeries",
                 .output_type_name = "AnalogTimeSeries",
                 .params_type_name = "SincInterpolationParams",
+                .annotate_schema = annotateSincInterpolationSchema,
                 .is_expensive = true,
                 .is_deterministic = true,
                 .supports_cancellation = true});

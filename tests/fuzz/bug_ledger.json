@@ -176,7 +176,7 @@
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer\"",
       "minimized_reproducer": null,
-      "fixed_in_commit": "uncommitted",
+      "fixed_in_commit": "f5b4cd2db10fd908a7c1861f24ee2bc295b9c368",
       "regression_test": "tests/Entity/oracle_v2/MetamorphicLineageVerifier.test.cpp :: \"ShadowOracle Metamorphic - Multi-step MaskToLine -> ExtractLineSubsegment, GlobalMomentCoupling, and ClockTicks shift\" (densely packed DigitalEventSeries under chained NormalizeDigitalEventSeriesRelative) & ShadowOracle TransformsV2 (#125 PASS)"
     },
     {

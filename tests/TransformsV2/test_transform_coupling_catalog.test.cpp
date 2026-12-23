@@ -112,13 +112,31 @@ TEST_CASE("TransformCouplingCatalog - Built-in TransformsV2 stencil resolution a
 
     // 4. SincInterpolation, AnalogEventThreshold, EventToInterval, SpikeWaveformExtraction
     {
+        CHECK(std::holds_alternative<PointwiseCoupling>(
+                catalog.resolveStencil("SincInterpolation", R"({"upsampling_factor":1,"kernel_half_width":12})")));
+
         auto const sinc = catalog.resolveStencil(
                 "SincInterpolation",
                 R"({"upsampling_factor":4,"kernel_half_width":12})");
         auto const * ws_sinc = std::get_if<WindowStencil>(&sinc);
         REQUIRE(ws_sinc != nullptr);
+        CHECK_FALSE(ws_sinc->in_clock_ticks);
         CHECK(ws_sinc->past_extent == 12);
         CHECK(ws_sinc->future_extent == 12);
+
+        auto const sinc_no_gaps = catalog.resolveStencil(
+                "SincInterpolation",
+                R"({"upsampling_factor":4,"kernel_half_width":8,"gap_policy":{"respect_gaps":false}})");
+        CHECK(std::holds_alternative<GlobalMomentCoupling>(sinc_no_gaps));
+
+        auto const sinc_ticks = catalog.resolveStencil(
+                "SincInterpolation",
+                R"({"upsampling_factor":4,"kernel_half_width":4,"gap_policy":{"respect_gaps":true,"max_gap_ticks":10}})");
+        auto const * ws_sinc_ticks = std::get_if<WindowStencil>(&sinc_ticks);
+        REQUIRE(ws_sinc_ticks != nullptr);
+        CHECK(ws_sinc_ticks->in_clock_ticks);
+        CHECK(ws_sinc_ticks->past_extent == 40);
+        CHECK(ws_sinc_ticks->future_extent == 40);
 
         CHECK(std::holds_alternative<PointwiseCoupling>(
                 catalog.resolveStencil("AnalogEventThreshold", R"({"lockout_time":0.0})")));
