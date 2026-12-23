@@ -104,7 +104,7 @@ Tests under `tests/` mirror `src/`. Both `TransformsV2` and `DataSynthesizer` us
 - **`TransformsV2` (`src/TransformsV2`)**: Static-registered element and container transformation pipeline engine (`ElementRegistry`, `ContainerRegistry`, `TypeChainResolver`).
 - **`TensorDesign` (`src/TensorDesign`)**: JSON-driven lazy-column `TensorData` assembly (`TensorDesignBuilder`) and tensor↔analog view bridges.
 - **`DataSynthesizer` (`src/DataSynthesizer`)**: Static-registered synthetic data generation (`GeneratorRegistry`).
-- **`Diagnostics` (`src/Diagnostics`)**: Pre-analytical quality-control, propagated uncertainty, `SobolSequence`, `ParameterPerturbation`, and `TransformSensitivityRegistry` sitting above `ParameterSchema`.
+- **`DiagnosticsContracts` & `Diagnostics` (`src/Diagnostics`)**: Lightweight `PropagatedUncertainty` contract library (`DiagnosticsContracts`, forward-declaring `TensorData`) plus pre-analytical quality-control, propagated uncertainty sidecar/consumers (`UncertaintyStore`, `UncertaintyConsumers`), `SobolSequence`, `ParameterPerturbation`, and `TransformSensitivityRegistry` sitting above `ParameterSchema`.
 - **`MediaProcessingPipeline` (`src/MediaProcessingPipeline`)**: `ProcessingStepRegistry` bridging `ImageProcessing` option structs with `ParameterSchema`.
 - **`TriageSession` (`src/TriageSession`)**: Mark/Commit/Recall frame-range pipeline state machine consuming `Commands`.
 - **`CorePlotting` (`src/CorePlotting`)**: Graphics-API-agnostic plot scene layout, axis mapping, and `SpatialIndex` hit detection.
