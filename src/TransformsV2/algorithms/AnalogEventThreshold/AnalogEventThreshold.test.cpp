@@ -3,6 +3,7 @@
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"//registerContainerTransform
@@ -295,5 +296,57 @@ TEST_CASE("V2 Container Transform: AnalogEventThreshold - load_data_from_json_co
                 requireEventTimes(*result_events, tc.expected_event_times);
             }
         }
+    }
+}
+
+TEST_CASE("V2 Container Transform: AnalogEventThreshold - Physical ClockTicks Lockout",
+          "[transforms][v2][container][analog_event_threshold][clockticks]") {
+    ComputeContext const ctx;
+
+    SECTION("Uniform multi-tick clock evaluates lockout_time in physical ClockTicks") {
+        // 10 ticks/frame: frames 0..5 -> ticks 0, 10, 20, 30, 40, 50
+        auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40, 50});
+        auto ats = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{2.f, 2.f, 2.f, 2.f, 2.f, 2.f}, 6U);
+        ats->setTimeFrame(tf);
+
+        AnalogEventThresholdParams params;
+        params.threshold_value = 1.0f;
+        params.direction = AnalogEventThresholdParams::Direction::positive;
+        params.lockout_time = 25.0f;// Locks out frames 1 (10) and 2 (20); fires again at frame 3 (30)
+
+        auto res = analogEventThreshold(*ats, params, ctx);
+        REQUIRE(res != nullptr);
+        REQUIRE(res->size() == 2U);
+        auto const view = res->view();
+        CHECK(view[0].time() == ClockTicks(0));
+        CHECK(view[1].time() == ClockTicks(30));
+    }
+
+    SECTION("Non-uniform clock with hardware dropout evaluates lockout across physical time jump") {
+        // Dropout between frame 2 (20) and frame 3 (200)
+        auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 200, 210});
+        auto ats = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{2.f, 2.f, 2.f, 2.f, 2.f}, 5U);
+        ats->setTimeFrame(tf);
+
+        AnalogEventThresholdParams params;
+        params.threshold_value = 1.0f;
+        params.lockout_time = 100.0f;
+
+        auto res = analogEventThreshold(*ats, params, ctx);
+        REQUIRE(res != nullptr);
+        REQUIRE(res->size() == 2U);
+        auto const view = res->view();
+        CHECK(view[0].time() == ClockTicks(0));
+        CHECK(view[1].time() == ClockTicks(200));
+    }
+
+    SECTION("ParameterSchema annotates lockout_time in ClockTicks") {
+        auto const * schema = ElementRegistry::instance().getParameterSchema("AnalogEventThreshold");
+        REQUIRE(schema != nullptr);
+        auto const * lockout = schema->field("lockout_time");
+        REQUIRE(lockout != nullptr);
+        CHECK_FALSE(lockout->tooltip.empty());
     }
 }

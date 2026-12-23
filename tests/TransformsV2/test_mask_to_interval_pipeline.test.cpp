@@ -264,7 +264,7 @@ TEST_CASE_METHOD(MaskToIntervalPipelineFixture,
                 {"steps", {{{"step_id", "calculate_areas"}, {"transform_name", "CalculateMaskArea"}, {"input_key", "input_masks"}, {"output_key", "mask_areas_v3"}, {"parameters", {}}}, {{"step_id", "sum_areas"}, {"transform_name", "SumReduction"}, {"input_key", "mask_areas_v3"}, {"output_key", "total_areas_v3"}, {"parameters", {}}}, {{"step_id", "detect_intervals"}, {"transform_name", "AnalogIntervalThreshold"}, {"input_key", "total_areas_v3"}, {"output_key", "detected_intervals_v3"}, {"parameters", {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  {"threshold_value", 10.0},
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  {"direction", "positive"},
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 {"min_duration", 3.0}// Require at least 3 samples (index span)
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 {"min_duration", 150.0}// Require at least 150 ClockTicks inclusive duration
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          }}}}}};
 
         DataManagerPipelineExecutor executor(dm);
@@ -279,10 +279,9 @@ TEST_CASE_METHOD(MaskToIntervalPipelineFixture,
 
         auto const & interval_list = intervals->view();
 
-        // min_duration uses index difference: end - start + 1
-        // First interval [2-4]: 4 - 2 + 1 = 3 indices
-        // Second interval [7-8]: 8 - 7 + 1 = 2 indices
-        // With min_duration=3, only first interval passes
+        // min_duration is evaluated in physical ClockTicks: end_ticks - start_ticks + 1
+        // First interval [200, 400]: 400 - 200 + 1 = 201 ticks (passes)
+        // Second interval [700, 800]: 800 - 700 + 1 = 101 ticks (filtered out)
         REQUIRE(intervals->size() == 1);
         REQUIRE(interval_list[0].value().start == ClockTicks(200));
         REQUIRE(interval_list[0].value().end == ClockTicks(400));

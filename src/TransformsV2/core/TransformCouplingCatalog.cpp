@@ -194,35 +194,16 @@ void TransformCouplingCatalog::_registerBuiltInExtractors() {
         if (!(lockout > 0.0f) || !std::isfinite(lockout)) {
             return PointwiseCoupling{};
         }
-        return WindowStencil{
-                .past_extent = static_cast<std::int64_t>(std::ceil(lockout)),
-                .future_extent = 0,
-                .in_clock_ticks = true,
-                .noise_variance_gain = 1.0,
-                .second_moment_h2 = 0.0};
+        // Greedy refractory lockout can cascade arbitrarily far forward along the series.
+        return GlobalMomentCoupling{.couples_all_times = true, .estimated_dofs = 1U};
     });
 
     _extractors.emplace(
             "AnalogIntervalThreshold",
-            [](std::string_view const json) -> CouplingStencil {
-                auto const p = parseOrDefault<AnalogIntervalThresholdParams>(json);
-                float const lockout = std::max(0.0f, p.lockout_time.value());
-                float const min_dur = std::max(0.0f, p.min_duration.value());
-                auto const past = (lockout > 0.0f && std::isfinite(lockout))
-                                          ? static_cast<std::int64_t>(std::ceil(lockout))
-                                          : std::int64_t{0};
-                auto const future = (min_dur > 0.0f && std::isfinite(min_dur))
-                                            ? static_cast<std::int64_t>(std::ceil(min_dur))
-                                            : std::int64_t{0};
-                if (past == 0 && future == 0) {
-                    return PointwiseCoupling{};
-                }
-                return WindowStencil{
-                        .past_extent = past,
-                        .future_extent = future,
-                        .in_clock_ticks = true,
-                        .noise_variance_gain = 1.0,
-                        .second_moment_h2 = 0.0};
+            [](std::string_view const /*json*/) -> CouplingStencil {
+                // Contiguous threshold-run merging/splitting and lockout/duration rules couple
+                // interval boundaries across arbitrarily long runs.
+                return GlobalMomentCoupling{.couples_all_times = true, .estimated_dofs = 1U};
             });
 
     // 3. Peri-event expansion, snippet extraction, & interval reductions

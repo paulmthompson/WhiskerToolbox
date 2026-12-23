@@ -125,20 +125,23 @@ TEST_CASE("TransformCouplingCatalog - Built-in TransformsV2 stencil resolution a
         auto const thr = catalog.resolveStencil(
                 "AnalogEventThreshold",
                 R"({"threshold_value":1.5,"direction":"positive","lockout_time":45.2})");
-        auto const * ws_thr = std::get_if<WindowStencil>(&thr);
-        REQUIRE(ws_thr != nullptr);
-        CHECK(ws_thr->past_extent == 46);
-        CHECK(ws_thr->future_extent == 0);
-        CHECK(ws_thr->in_clock_ticks);
+        auto const * gm_thr = std::get_if<GlobalMomentCoupling>(&thr);
+        REQUIRE(gm_thr != nullptr);
+        CHECK(gm_thr->couples_all_times);
+
+        auto const iv_thr_zero = catalog.resolveStencil(
+                "AnalogIntervalThreshold",
+                R"({"threshold_value":1.0,"lockout_time":0.0,"min_duration":0.0})");
+        auto const * gm_iv_zero = std::get_if<GlobalMomentCoupling>(&iv_thr_zero);
+        REQUIRE(gm_iv_zero != nullptr);
+        CHECK(gm_iv_zero->couples_all_times);
 
         auto const iv_thr = catalog.resolveStencil(
                 "AnalogIntervalThreshold",
                 R"({"threshold_value":1.0,"lockout_time":12.0,"min_duration":8.5})");
-        auto const * ws_iv_thr = std::get_if<WindowStencil>(&iv_thr);
-        REQUIRE(ws_iv_thr != nullptr);
-        CHECK(ws_iv_thr->past_extent == 12);
-        CHECK(ws_iv_thr->future_extent == 9);
-        CHECK(ws_iv_thr->in_clock_ticks);
+        auto const * gm_iv = std::get_if<GlobalMomentCoupling>(&iv_thr);
+        REQUIRE(gm_iv != nullptr);
+        CHECK(gm_iv->couples_all_times);
 
         auto const e2i = catalog.resolveStencil(
                 "EventToInterval",

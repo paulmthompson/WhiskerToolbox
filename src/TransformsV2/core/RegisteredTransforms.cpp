@@ -776,6 +776,7 @@ void registerAnalogEventThreshold() {
                     .input_type_name = "AnalogTimeSeries",
                     .output_type_name = "DigitalEventSeries",
                     .params_type_name = "AnalogEventThresholdParams",
+                    .annotate_schema = Examples::annotateAnalogEventThresholdSchema,
                     .is_expensive = false,
                     .is_deterministic = true,
                     .supports_cancellation = true});
@@ -811,6 +812,7 @@ void registerAnalogIntervalThreshold() {
                     .input_type_name = "AnalogTimeSeries",
                     .output_type_name = "DigitalIntervalSeries",
                     .params_type_name = "AnalogIntervalThresholdParams",
+                    .annotate_schema = annotateAnalogIntervalThresholdSchema,
                     .is_expensive = false,
                     .is_deterministic = true,
                     .supports_cancellation = true});
