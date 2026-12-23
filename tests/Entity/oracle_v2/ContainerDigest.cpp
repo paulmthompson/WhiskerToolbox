@@ -55,11 +55,10 @@ std::size_t containerElementCount(DataTypeVariant const & container) {
                 using T = std::decay_t<decltype(*ptr)>;
                 if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
                     return ptr->getNumSamples();
-                } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
-                    return ptr->getTotalValueCount();
                 } else if constexpr (std::is_same_v<T, PointData> ||
                                      std::is_same_v<T, LineData> ||
-                                     std::is_same_v<T, MaskData>) {
+                                     std::is_same_v<T, MaskData> ||
+                                     std::is_same_v<T, RaggedAnalogTimeSeries>) {
                     return ptr->getTotalEntryCount();
                 } else if constexpr (std::is_same_v<T, DigitalEventSeries> ||
                                      std::is_same_v<T, DigitalIntervalSeries>) {
@@ -91,12 +90,12 @@ std::vector<std::uint64_t> hashElementsBitExact(DataTypeVariant const & containe
                         digests.push_back(h.value());
                     }
                 } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
-                    digests.reserve(ptr->getTotalValueCount());
-                    for (auto const & [t, v]: ptr->elements()) {
+                    digests.reserve(ptr->getTotalEntryCount());
+                    for (auto const elem: ptr->elementsView()) {
                         BitDigest64 h;
                         h.mixU64(2U);
-                        h.mixI64(t.getValue());
-                        h.mixF32Canonical(v);
+                        h.mixI64(elem.time().getValue());
+                        h.mixF32Canonical(elem.value());
                         digests.push_back(h.value());
                     }
                 } else if constexpr (std::is_same_v<T, PointData>) {
@@ -211,18 +210,12 @@ std::vector<Lineage::ClockTicksWindow> extractElementClockTicksWindows(
                         ClockTicks const tick = frameIndexToClockTicks(tv.time(), clock);
                         windows.push_back(ClockTicksWindow{.start = tick, .end = tick});
                     }
-                } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
-                    windows.reserve(ptr->getTotalValueCount());
-                    for (auto const & [t, v]: ptr->elements()) {
-                        (void) v;
-                        ClockTicks const tick = frameIndexToClockTicks(t, clock);
-                        windows.push_back(ClockTicksWindow{.start = tick, .end = tick});
-                    }
                 } else if constexpr (std::is_same_v<T, PointData> ||
                                      std::is_same_v<T, LineData> ||
-                                     std::is_same_v<T, MaskData>) {
+                                     std::is_same_v<T, MaskData> ||
+                                     std::is_same_v<T, RaggedAnalogTimeSeries>) {
                     windows.reserve(ptr->getTotalEntryCount());
-                    for (auto const & elem: ptr->elements()) {
+                    for (auto const & elem: ptr->elementsView()) {
                         ClockTicks const tick = frameIndexToClockTicks(elem.time(), clock);
                         windows.push_back(ClockTicksWindow{.start = tick, .end = tick});
                     }

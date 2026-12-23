@@ -31,11 +31,10 @@ namespace {
                 using T = std::decay_t<decltype(*ptr)>;
                 if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
                     return ptr->getNumSamples();
-                } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
-                    return ptr->getTotalValueCount();
                 } else if constexpr (std::is_same_v<T, MaskData> ||
                                      std::is_same_v<T, LineData> ||
-                                     std::is_same_v<T, PointData>) {
+                                     std::is_same_v<T, PointData> ||
+                                     std::is_same_v<T, RaggedAnalogTimeSeries>) {
                     return ptr->getTotalEntryCount();
                 } else if constexpr (std::is_same_v<T, DigitalEventSeries> ||
                                      std::is_same_v<T, DigitalIntervalSeries>) {

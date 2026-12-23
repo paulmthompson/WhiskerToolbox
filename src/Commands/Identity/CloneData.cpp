@@ -35,10 +35,18 @@ namespace {
 template<typename RaggedT, typename ElemT>
 [[nodiscard]] std::shared_ptr<RaggedT> cloneRaggedContainer(RaggedT const & src) {
     auto pair_view = src.elementsView() | std::views::transform([](auto const elem) {
-                         return std::pair<TimeFrameIndex, ElemT const &>{elem.time(), elem.data()};
+                         if constexpr (std::is_trivially_copyable_v<ElemT> &&
+                                       sizeof(ElemT) <= sizeof(void *)) {
+                             return std::pair<TimeFrameIndex, ElemT>{elem.time(), elem.data()};
+                         } else {
+                             return std::pair<TimeFrameIndex, ElemT const &>{
+                                     elem.time(), elem.data()};
+                         }
                      });
     auto cloned = std::make_shared<RaggedT>(pair_view);
-    cloned->setImageSize(src.getImageSize());
+    if constexpr (requires { cloned->setImageSize(src.getImageSize()); }) {
+        cloned->setImageSize(src.getImageSize());
+    }
     return cloned;
 }
 
@@ -63,7 +71,7 @@ template<typename RaggedT, typename ElemT>
                     return DataTypeVariant{ptr->materialize()};
                 } else if constexpr (std::is_same_v<DataT, RaggedAnalogTimeSeries>) {
                     return DataTypeVariant{
-                            std::make_shared<RaggedAnalogTimeSeries>(ptr->elements())};
+                            cloneRaggedContainer<RaggedAnalogTimeSeries, float>(*ptr)};
                 } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
                     if (ptr->storesRelativeTimes()) {
                         out_error = "Cannot clone relative-time DigitalEventSeries";

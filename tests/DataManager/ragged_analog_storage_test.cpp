@@ -538,3 +538,43 @@ TEST_CASE("RaggedAnalogTimeSeries range constructor", "[RaggedAnalogTimeSeries]"
         CHECK(series.getTotalValueCount() == 5);
     }
 }
+
+TEST_CASE("RaggedAnalogTimeSeries aligned ragged API", "[RaggedAnalogTimeSeries]") {
+    RaggedAnalogTimeSeries series;
+    CHECK(series.isStorageContiguous());
+    CHECK(series.getTotalEntryCount() == 0);
+    CHECK(series.getTimeCount() == 0);
+
+    series.addAtTime(TimeFrameIndex{10}, 1.5f, NotifyObservers::No);
+    series.addAtTime(TimeFrameIndex{10}, std::vector<float>{2.5f, 3.5f}, NotifyObservers::No);
+    series.addAtTime(TimeFrameIndex{20}, 4.5f, NotifyObservers::No);
+
+    CHECK(series.getTotalEntryCount() == 4);
+    CHECK(series.getTimeCount() == 2);
+    CHECK(series.hasDataAtTime(TimeFrameIndex{10}));
+    CHECK_FALSE(series.hasDataAtTime(TimeFrameIndex{15}));
+    CHECK(series.getCountAtTime(TimeFrameIndex{10}) == 3);
+    CHECK(series.getCountAtTime(TimeFrameIndex{20}) == 1);
+
+    auto const span10 = series.getSpanAtTime(TimeFrameIndex{10});
+    REQUIRE(span10.size() == 3);
+    CHECK(span10[0] == 1.5f);
+    CHECK(span10[1] == 2.5f);
+    CHECK(span10[2] == 3.5f);
+    CHECK(series.getSpanAtTime(TimeFrameIndex{15}).empty());
+
+    std::vector<TimeFrameIndex> times;
+    for (TimeFrameIndex const t: series.getTimesWithData()) {
+        times.push_back(t);
+    }
+    REQUIRE(times.size() == 2);
+    CHECK(times[0] == TimeFrameIndex{10});
+    CHECK(times[1] == TimeFrameIndex{20});
+
+    std::vector<float> flat_vals;
+    for (auto const elem: series.elementsView()) {
+        CHECK(elem.data() == elem.value());
+        flat_vals.push_back(elem.data());
+    }
+    REQUIRE(flat_vals == std::vector<float>{1.5f, 2.5f, 3.5f, 4.5f});
+}

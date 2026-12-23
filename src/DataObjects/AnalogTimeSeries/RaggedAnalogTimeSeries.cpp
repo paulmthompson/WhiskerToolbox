@@ -107,6 +107,17 @@ void RaggedAnalogTimeSeries::setDataAtTime(TimeIndexAndFrame const & time_index_
     setDataAtTime(converted_time, std::move(data), notify);
 }
 
+void RaggedAnalogTimeSeries::addAtTime(TimeFrameIndex time, float value, NotifyObservers notify) {
+    _invalidateStorageCache();
+    _storage.append(time, value);
+    _identity.bumpVersion();
+    _updateStorageCache();
+
+    if (notify == NotifyObservers::Yes) {
+        notifyObservers();
+    }
+}
+
 void RaggedAnalogTimeSeries::appendAtTime(TimeFrameIndex time, std::vector<float> const & data, NotifyObservers notify) {
     if (data.empty()) {
         return;

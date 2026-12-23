@@ -84,16 +84,11 @@ struct VersionedFlatPairHashLocal {
                 using DataT = std::decay_t<decltype(*ptr)>;
                 if constexpr (std::is_same_v<DataT, PointData> ||
                               std::is_same_v<DataT, LineData> ||
-                              std::is_same_v<DataT, MaskData>) {
-                    auto const elems = ptr->elements();
+                              std::is_same_v<DataT, MaskData> ||
+                              std::is_same_v<DataT, RaggedAnalogTimeSeries>) {
+                    auto const elems = ptr->elementsView();
                     if (flat_index < elems.size()) {
                         return elems[flat_index].time();
-                    }
-                    return std::nullopt;
-                } else if constexpr (std::is_same_v<DataT, RaggedAnalogTimeSeries>) {
-                    auto const elems = ptr->elements();
-                    if (flat_index < elems.size()) {
-                        return elems[flat_index].first;
                     }
                     return std::nullopt;
                 } else if constexpr (std::is_same_v<DataT, AnalogTimeSeries>) {
@@ -142,18 +137,12 @@ void collectAllFlatIndicesAtFrameInPayload(
                 using DataT = std::decay_t<decltype(*ptr)>;
                 if constexpr (std::is_same_v<DataT, PointData> ||
                               std::is_same_v<DataT, LineData> ||
-                              std::is_same_v<DataT, MaskData>) {
-                    auto const elems = ptr->elements();
+                              std::is_same_v<DataT, MaskData> ||
+                              std::is_same_v<DataT, RaggedAnalogTimeSeries>) {
+                    auto const elems = ptr->elementsView();
                     auto const it = std::ranges::lower_bound(
                             elems, frame, {}, [](auto const & e) { return e.time(); });
                     for (auto cur = it; cur != elems.end() && (*cur).time() == frame; ++cur) {
-                        out_indices.push_back(static_cast<std::size_t>(cur - elems.begin()));
-                    }
-                } else if constexpr (std::is_same_v<DataT, RaggedAnalogTimeSeries>) {
-                    auto const elems = ptr->elements();
-                    auto const it = std::ranges::lower_bound(
-                            elems, frame, {}, [](auto const & e) { return e.first; });
-                    for (auto cur = it; cur != elems.end() && (*cur).first == frame; ++cur) {
                         out_indices.push_back(static_cast<std::size_t>(cur - elems.begin()));
                     }
                 } else if constexpr (std::is_same_v<DataT, AnalogTimeSeries>) {
@@ -974,23 +963,14 @@ std::optional<std::size_t> IPayloadProvider::resolveFlatIndexAtTime(
                 using DataT = std::decay_t<decltype(*ptr)>;
                 if constexpr (std::is_same_v<DataT, PointData> ||
                               std::is_same_v<DataT, LineData> ||
-                              std::is_same_v<DataT, MaskData>) {
-                    auto const elems = ptr->elements();
+                              std::is_same_v<DataT, MaskData> ||
+                              std::is_same_v<DataT, RaggedAnalogTimeSeries>) {
+                    auto const elems = ptr->elementsView();
                     auto const it = std::ranges::lower_bound(
                             elems, storage_frame_index, {}, [](auto const & e) { return e.time(); });
                     std::size_t const pos =
                             static_cast<std::size_t>(it - elems.begin()) + local_index;
                     if (pos < elems.size() && elems[pos].time() == storage_frame_index) {
-                        return pos;
-                    }
-                    return std::nullopt;
-                } else if constexpr (std::is_same_v<DataT, RaggedAnalogTimeSeries>) {
-                    auto const elems = ptr->elements();
-                    auto const it = std::ranges::lower_bound(
-                            elems, storage_frame_index, {}, [](auto const & e) { return e.first; });
-                    std::size_t const pos =
-                            static_cast<std::size_t>(it - elems.begin()) + local_index;
-                    if (pos < elems.size() && elems[pos].first == storage_frame_index) {
                         return pos;
                     }
                     return std::nullopt;

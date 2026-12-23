@@ -43,11 +43,11 @@ float extractSingleFloat(DataTypeVariant const & output) {
             return values[0];
 
         } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
-            auto time_indices = ptr->getTimeIndices();
-            if (time_indices.empty()) {
+            auto times = ptr->getTimesWithData();
+            if (times.empty()) {
                 return NAN;
             }
-            auto data = ptr->getDataAtTime(time_indices[0]);
+            auto data = ptr->getSpanAtTime(*times.begin());
             return data.empty() ? NAN : data[0];
 
         } else {
@@ -131,11 +131,9 @@ float applyRangeReductionToOutput(
             // non-ragged AnalogTimeSeries after element transforms.
             using TimeValuePoint = AnalogTimeSeries::TimeValuePoint;
             std::vector<TimeValuePoint> elements;
-            for (auto const & ti: ptr->getTimeIndices()) {
-                auto data = ptr->getDataAtTime(ti);
-                for (auto val: data) {
-                    elements.push_back({ti, val});
-                }
+            elements.reserve(ptr->getTotalEntryCount());
+            for (auto const elem: ptr->elementsView()) {
+                elements.push_back({elem.time(), elem.value()});
             }
             if (elements.empty()) return NAN;
             std::span<TimeValuePoint const> const span{elements};

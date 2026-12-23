@@ -488,11 +488,10 @@ std::optional<int64_t> getOutputSampleCount(DataTypeVariant const & data) {
                 using T = std::remove_cv_t<std::remove_reference_t<decltype(*data_ptr)>>;
                 if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
                     return data_ptr->getNumSamples();
-                } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
-                    return data_ptr->getTotalValueCount();
                 } else if constexpr (std::is_same_v<T, MaskData> ||
                                      std::is_same_v<T, LineData> ||
-                                     std::is_same_v<T, PointData>) {
+                                     std::is_same_v<T, PointData> ||
+                                     std::is_same_v<T, RaggedAnalogTimeSeries>) {
                     return data_ptr->getTotalEntryCount();
                 } else if constexpr (std::is_same_v<T, DigitalEventSeries> ||
                                      std::is_same_v<T, DigitalIntervalSeries>) {

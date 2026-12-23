@@ -47,12 +47,11 @@ std::size_t countContainerElementsOrRows(DataTypeVariant const & var) {
                 using DataT = std::decay_t<decltype(*ptr)>;
                 if constexpr (std::is_same_v<DataT, PointData> ||
                               std::is_same_v<DataT, LineData> ||
-                              std::is_same_v<DataT, MaskData>) {
+                              std::is_same_v<DataT, MaskData> ||
+                              std::is_same_v<DataT, RaggedAnalogTimeSeries>) {
                     return ptr->getTotalEntryCount();
                 } else if constexpr (std::is_same_v<DataT, AnalogTimeSeries>) {
                     return ptr->getNumSamples();
-                } else if constexpr (std::is_same_v<DataT, RaggedAnalogTimeSeries>) {
-                    return ptr->getTotalValueCount();
                 } else if constexpr (std::is_same_v<DataT, DigitalEventSeries> ||
                                      std::is_same_v<DataT, DigitalIntervalSeries>) {
                     return ptr->size();

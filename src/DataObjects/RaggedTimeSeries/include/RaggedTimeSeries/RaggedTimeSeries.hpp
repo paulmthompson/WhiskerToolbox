@@ -1743,6 +1743,50 @@ public:
 
 public:
     /**
+     * @brief Check if any entries exist at a specific time.
+     */
+    [[nodiscard]] bool hasDataAtTime(TimeFrameIndex time) const {
+        auto const [start, end] = _storage.getTimeRange(time);
+        return start < end;
+    }
+
+    /**
+     * @brief Get the number of entries at a specific time.
+     */
+    [[nodiscard]] std::size_t getCountAtTime(TimeFrameIndex time) const {
+        auto const [start, end] = _storage.getTimeRange(time);
+        return end - start;
+    }
+
+    /**
+     * @brief Get a contiguous span of entries at a specific time when backed by contiguous storage.
+     *
+     * Returns an empty span if no entries exist at @p time or if the underlying storage
+     * is non-contiguous (sparse view or lazy storage).
+     */
+    [[nodiscard]] std::span<TData const> getSpanAtTime(TimeFrameIndex time) const {
+        _assertCacheCoherent();
+        if (!_cached_storage.isValid()) {
+            return {};
+        }
+        auto const [start, end] = _storage.getTimeRange(time);
+        if (start >= end) {
+            return {};
+        }
+        return std::span<TData const>{_cached_storage.data_ptr + start, end - start};
+    }
+
+    /**
+     * @brief Get a contiguous span of entries at a specific time with timeframe conversion.
+     */
+    [[nodiscard]] std::span<TData const> getSpanAtTime(TimeIndexAndFrame const & time_index_and_frame) const {
+        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
+                                                                 time_index_and_frame.time_frame,
+                                                                 _time_frame.get());
+        return getSpanAtTime(converted_time);
+    }
+
+    /**
      * @brief Return a lazy view of data entries at a specific time index.
      *
      * @perf_role RaggedTimeSeries::steady_query

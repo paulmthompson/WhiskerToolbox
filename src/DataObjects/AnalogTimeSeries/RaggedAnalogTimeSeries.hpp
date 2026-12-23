@@ -1,3 +1,14 @@
+/**
+ * @file RaggedAnalogTimeSeries.hpp
+ * @brief Ragged floating-point time series allowing multiple values per timestamp without per-element EntityIds.
+ *
+ * Stores `(TimeFrameIndex, float)` pairs in a Structure-of-Arrays (SoA) layout with
+ * container-level `ContainerIdentity` and pluggable storage backends (owning, view, lazy).
+ *
+ * @note Owns non-spatial ragged `float` storage and iteration; element-level lineage back
+ *       to upstream discrete objects is tracked externally via flat-index provenance mappings.
+ */
+
 #ifndef RAGGED_ANALOG_TIME_SERIES_HPP
 #define RAGGED_ANALOG_TIME_SERIES_HPP
 
@@ -215,6 +226,22 @@ public:
     // ========== Data Access ==========
 
     /**
+     * @brief Get the data at a specific time as a contiguous span.
+     *
+     * Equivalent to `getDataAtTime(time)`. Returns an empty span for non-contiguous/lazy storage.
+     */
+    [[nodiscard]] std::span<float const> getSpanAtTime(TimeFrameIndex time) const {
+        return getDataAtTime(time);
+    }
+
+    /**
+     * @brief Get the data at a specific time with timeframe conversion as a contiguous span.
+     */
+    [[nodiscard]] std::span<float const> getSpanAtTime(TimeIndexAndFrame const & time_index_and_frame) const {
+        return getDataAtTime(time_index_and_frame);
+    }
+
+    /**
      * @brief Get the data at a specific time
      * 
      * Returns a span view over the float vector at the specified time.
@@ -264,11 +291,25 @@ public:
     [[nodiscard]] size_t getCountAtTime(TimeFrameIndex time) const;
 
     /**
+     * @brief Get all times with data as a zero-copy range view.
+     */
+    [[nodiscard]] auto getTimesWithData() const {
+        return _storage.timeRanges() | std::views::keys;
+    }
+
+    /**
      * @brief Get all time indices that have data
      * 
      * @return Vector of TimeFrameIndex values where data exists
      */
     [[nodiscard]] std::vector<TimeFrameIndex> getTimeIndices() const;
+
+    /**
+     * @brief Get the number of distinct time points with data.
+     */
+    [[nodiscard]] std::size_t getTimeCount() const {
+        return getNumTimePoints();
+    }
 
     /**
      * @brief Get the total number of time points with data
@@ -278,12 +319,26 @@ public:
     [[nodiscard]] size_t getNumTimePoints() const;
 
     /**
+     * @brief Get total number of entries across all times.
+     */
+    [[nodiscard]] std::size_t getTotalEntryCount() const {
+        return getTotalValueCount();
+    }
+
+    /**
      * @brief Get total number of float values across all times
      * 
      * @return Total element count
      */
     [[nodiscard]] size_t getTotalValueCount() const {
         return _storage.size();
+    }
+
+    /**
+     * @brief Check if storage is currently using the owning (contiguous) backend.
+     */
+    [[nodiscard]] bool isStorageContiguous() const {
+        return _storage.getStorageType() == RaggedAnalogStorageType::Owning;
     }
 
     // ========== Data Modification ==========
@@ -327,6 +382,27 @@ public:
      * @param notify Whether to notify observers after the operation
      */
     void setDataAtTime(TimeIndexAndFrame const & time_index_and_frame, std::vector<float> && data, NotifyObservers notify);
+
+    /**
+     * @brief Append a single float value at a specific time.
+     *
+     * Appends to any entries already present at @p time rather than replacing them.
+     */
+    void addAtTime(TimeFrameIndex time, float value, NotifyObservers notify);
+
+    /**
+     * @brief Append a batch of float values at a specific time by copying.
+     */
+    void addAtTime(TimeFrameIndex time, std::vector<float> const & data, NotifyObservers notify) {
+        appendAtTime(time, data, notify);
+    }
+
+    /**
+     * @brief Append a batch of float values at a specific time by moving.
+     */
+    void addAtTime(TimeFrameIndex time, std::vector<float> && data, NotifyObservers notify) {
+        appendAtTime(time, std::move(data), notify);
+    }
 
     /**
      * @brief Append values to existing data at a specific time (by copying)
@@ -419,6 +495,11 @@ public:
          * @return float The element value
          */
         [[nodiscard]] constexpr float value() const noexcept { return _value; }
+
+        /**
+         * @brief Alias for value() providing payload access.
+         */
+        [[nodiscard]] constexpr float data() const noexcept { return _value; }
     };
 
     /**
