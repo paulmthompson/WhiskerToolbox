@@ -12,6 +12,7 @@
 #include "JsonPipeline/JsonPipelineRunner.hpp"
 #include "JsonPythonEnvironment.hpp"
 #include "PythonEngine.hpp"
+#include "TensorDesign/register_tensordesign_commands.hpp"
 #include "TransformsV2/register_transformsv2_commands.hpp"
 
 #include "IO/core/LoaderRegistry.hpp"
@@ -481,6 +482,7 @@ void registerZeroIoInspectionRegistries() {
     commands::register_core_commands();
     Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
     Neuralyzer::Transforms::V2::register_transformsv2_commands();
+    Neuralyzer::TensorDesign::register_tensordesign_commands();
     dl::register_deeplearning_commands();
 #ifdef ENABLE_SPIKE2_SONPY
     LoaderRegistry::getInstance().registerLoader(
@@ -699,6 +701,7 @@ int main(int argc, char ** argv) {
         commands::register_core_commands();
         Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
         Neuralyzer::Transforms::V2::register_transformsv2_commands();
+        Neuralyzer::TensorDesign::register_tensordesign_commands();
         dl::register_deeplearning_commands();
 
         LazyPythonRuntime python_runtime;

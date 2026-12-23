@@ -9,6 +9,7 @@ if (WIN32)
 endif()
 
 add_executable(test_tensor_design
+    test_build_tensor_design_command.cpp
     test_column_recipe_preset_registry.cpp
     test_design_preset_registry.cpp
     test_tensor_design_builder.cpp
@@ -22,6 +23,7 @@ target_include_directories(test_tensor_design PRIVATE
 
 target_link_libraries(test_tensor_design PRIVATE Catch2::Catch2WithMain)
 target_link_libraries(test_tensor_design PRIVATE TensorDesign)
+target_link_libraries(test_tensor_design PRIVATE Commands)
 target_link_libraries(test_tensor_design PRIVATE DataManager)
 target_link_libraries(test_tensor_design PRIVATE WhiskerToolbox::TensorData)
 

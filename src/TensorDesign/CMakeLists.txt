@@ -19,6 +19,11 @@ add_library(TensorDesign STATIC
     Presets/JsonPresetDto.hpp
     Presets/JsonColumnAggregator.hpp
     Presets/JsonColumnAggregator.cpp
+    Commands/BuildTensorDesign.hpp
+    Commands/BuildTensorDesign.cpp
+    Commands/BuildTensorDesignUIHints.hpp
+    register_tensordesign_commands.hpp
+    register_tensordesign_commands.cpp
 )
 
 target_include_directories(TensorDesign PUBLIC
@@ -34,6 +39,8 @@ set_target_properties(TensorDesign PROPERTIES
 )
 
 target_link_libraries(TensorDesign PUBLIC DataManager)
+target_link_libraries(TensorDesign PUBLIC Commands)
+target_link_libraries(TensorDesign PUBLIC WhiskerToolbox::ParameterSchema)
 target_link_libraries(TensorDesign PRIVATE PointData)
 target_link_libraries(TensorDesign PUBLIC TransformsV2)
 target_link_libraries(TensorDesign PUBLIC WhiskerToolbox::TensorData)
