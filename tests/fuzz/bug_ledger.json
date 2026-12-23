@@ -60,7 +60,7 @@
       ],
       "reproducer_cmd": "WT_FUZZ_SINGLE_SEED=4979340062091531729 WT_FUZZ_STEPS=64 WT_FUZZ_SWARM_FRACTION=0.70 ctest --preset my-clang-release -R \"ShadowOracle - 1000-seed randomized RegistryCommandFuzzer\" --output-on-failure",
       "minimized_reproducer": null,
-      "fixed_in_commit": "uncommitted",
+      "fixed_in_commit": "fe5ca424440ed26a35794fac7e1fa37a444897c4",
       "regression_test": "src/DataObjects/DigitalTimeSeries/Digital_Interval_Series.test.cpp :: \"DigitalIntervalSeries - IntervalLayout\" (Disjoint vector coalescing + 200-trial random construction/addEvent equivalence) & src/TransformsV2/algorithms/PruneOverlappingIntervals/PruneOverlappingIntervals.test.cpp (adjacent non-overlapping preservation)"
     },
     {
@@ -85,7 +85,7 @@
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"test_data_manager_all\"",
       "minimized_reproducer": null,
-      "fixed_in_commit": "4fe8da3b43",
+      "fixed_in_commit": "4fe8da3b434f526faca2e8c7a33b1908c64ed39f",
       "regression_test": "src/DataObjects/AnalogTimeSeries/Analog_Time_Series.test.cpp :: \"AnalogTimeSeries preserves value-to-timestamp alignment for unsorted inputs\""
     },
     {
@@ -106,7 +106,7 @@
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"test_TransformsV2_all\"",
       "minimized_reproducer": null,
-      "fixed_in_commit": "4fe8da3b43",
+      "fixed_in_commit": "4fe8da3b434f526faca2e8c7a33b1908c64ed39f",
       "regression_test": "src/TransformsV2/algorithms/Temporal/NormalizeTime.test.cpp :: \"ShiftDigitalEventSeries converts shifted ClockTicks back to TimeFrameIndex\""
     },
     {
@@ -132,7 +132,7 @@
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"ShadowOracle TransformsV2\"",
       "minimized_reproducer": null,
-      "fixed_in_commit": "uncommitted",
+      "fixed_in_commit": "97060b164b7ae35d5e4e8500f2f7660bb5f74d39",
       "regression_test": "src/TransformsV2/algorithms/AnalogDifference/AnalogDifference.test.cpp, TensorCentralDifference.test.cpp, TensorTemporalNeighbors.test.cpp, and ShadowOracle TransformsV2"
     },
     {
@@ -155,7 +155,7 @@
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"ShadowOracle TransformsV2\"",
       "minimized_reproducer": null,
-      "fixed_in_commit": "uncommitted",
+      "fixed_in_commit": "954fa5860e5fe66e66d627a60385a622ac11c25a",
       "regression_test": "AnalogEventThreshold.test.cpp, AnalogIntervalThreshold.test.cpp, test_transform_coupling_catalog.test.cpp, and ShadowOracle TransformsV2 (#124 PASS 100%)"
     },
     {
@@ -200,7 +200,7 @@
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"ShadowOracle TransformsV2\"",
       "minimized_reproducer": null,
-      "fixed_in_commit": "uncommitted",
+      "fixed_in_commit": "1e769c45c9b97228464b42108aca6d9ea6e4e25a",
       "regression_test": "tests/TransformsV2/test_transform_lineage_integration.test.cpp::TransformsV2 Lineage - Unsorted ragged container to AnalogTimeSeries preserves chronological provenance"
     }
   ]

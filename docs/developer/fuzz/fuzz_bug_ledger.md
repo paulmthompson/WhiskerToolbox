@@ -35,13 +35,13 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 | ID | Status | Kind | Engine / Target | Suspected Location | Summary | Regression Test |
 | :--- | :---: | :---: | :--- | :--- | :--- | :--- |
 | **`FUZZ-001`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `RegistryCommandFuzzer` | `src/Commands/Identity/MoveByEntityIds.cpp#L114-L132` | `MoveByEntityIds::execute()` short-circuited `requested_ids.empty()` / `src_cid == dst_cid` before storage-ownership & cross-clock precondition checks (`9469bf5a91`) | `src/Commands/Identity/IdentityCommands.test.cpp` (`Storage ownership and cross-clock guards run before empty-ID and self-move shortcuts`) |
-| **`FUZZ-002`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `RegistryCommandFuzzer` | `src/DataObjects/DigitalTimeSeries/Digital_Interval_Series.cpp#L22-L96`, `PruneOverlappingIntervals.cpp#L23-L111` | `DigitalIntervalSeries` `Disjoint` vector constructors did not coalesce overlapping/contiguous intervals, and `PruneOverlappingIntervals` returned `Disjoint` with adjacent intervals, causing `DeleteByEntityIds::undo()` to coalesce neighbors and tombstone an unrelated `EntityId` *(uncommitted)* | `Digital_Interval_Series.test.cpp` (`DigitalIntervalSeries - IntervalLayout` construction/`addEvent` equivalence) & `PruneOverlappingIntervals.test.cpp` |
+| **`FUZZ-002`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `RegistryCommandFuzzer` | `src/DataObjects/DigitalTimeSeries/Digital_Interval_Series.cpp#L22-L96`, `PruneOverlappingIntervals.cpp#L23-L111` | `DigitalIntervalSeries` `Disjoint` vector constructors did not coalesce overlapping/contiguous intervals, and `PruneOverlappingIntervals` returned `Disjoint` with adjacent intervals, causing `DeleteByEntityIds::undo()` to coalesce neighbors and tombstone an unrelated `EntityId` (`fe5ca42444`; follow-up binary interval loader fix `8bdf7deb75`) | `Digital_Interval_Series.test.cpp` (`DigitalIntervalSeries - IntervalLayout` construction/`addEvent` equivalence) & `PruneOverlappingIntervals.test.cpp` |
 | **`FUZZ-003`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.cpp#L181-L210` | `AnalogTimeSeries::setData(values, times)` stored unsorted `values` as-is while `SparseTimeIndexStorage` sorted `times`, scrambling value-to-timestamp alignment (`4fe8da3b43`) | `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.test.cpp` (`AnalogTimeSeries preserves value-to-timestamp alignment for unsorted inputs`) |
 | **`FUZZ-004`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/algorithms/Temporal/NormalizeTime.hpp#L243-L286` | `shiftDigitalEventSeries()` read physical `ClockTicks` from `input.view()` and wrote them directly into `TimeFrameIndex` storage without converting back (`4fe8da3b43`) | `src/TransformsV2/algorithms/Temporal/NormalizeTime.test.cpp` (`ShiftDigitalEventSeries converts shifted ClockTicks back to TimeFrameIndex`) |
-| **`FUZZ-005`** | 🟡 `open` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/core/TransformCouplingCatalog.cpp#L102-L159` | `AnalogDifference`, `TensorCentralDifference`, and `TensorTemporalNeighbors` read array rows (`r ± w`), whereas `TransformCouplingCatalog` declares frame-unit `WindowStencil` (under-approximated on gapped containers) | *(pending fix)* |
-| **`FUZZ-006`** | 🟡 `open` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/core/TransformCouplingCatalog.cpp#L173-L208` | `AnalogIntervalThreshold` / `AnalogEventThreshold` greedy lockout & run-merging cascades exceed their declared local `WindowStencil` | *(pending fix)* |
+| **`FUZZ-005`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `SegmentGapPolicy.hpp`, `SegmentedExecution.hpp`, `AnalogDifference.cpp`, `TensorCentralDifference.cpp`, `TensorTemporalNeighbors.cpp`, `TransformCouplingCatalog.cpp` | Migrated `AnalogDifference`, `TensorCentralDifference`, and `TensorTemporalNeighbors` onto physical `ClockTicks` contiguous segments (`SegmentGapPolicy` + `GapSegmentsTag`) with segment-local `Clamp`, `DerivativeScaling::PerClockTick` default, and gap-policy-aware `TransformCouplingCatalog` stencils (`97060b164b`) | `AnalogDifference.test.cpp`, `TensorCentralDifference.test.cpp`, `TensorTemporalNeighbors.test.cpp`, `test_transform_coupling_catalog.test.cpp`, and `ShadowOracle TransformsV2` |
+| **`FUZZ-006`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `TransformCouplingCatalog.cpp`, `AnalogEventThreshold.cpp`, `AnalogIntervalThreshold.cpp` | Updated `TransformCouplingCatalog` (`GlobalMomentCoupling` for `AnalogIntervalThreshold` and for `AnalogEventThreshold` when `lockout_time > 0`), migrated `lockout_time`/`min_duration` to physical `ClockTicks`, and replaced `timestamps[0..2]` heuristic with `GapSegmentsTag` (`954fa5860e`) | `AnalogEventThreshold.test.cpp`, `AnalogIntervalThreshold.test.cpp`, `test_transform_coupling_catalog.test.cpp`, and `ShadowOracle TransformsV2` (`#124` PASS) |
 | **`FUZZ-007`** | 🟡 `open` | `production_bug` *(triage pending)* | `ShadowOracle` / `TransformFuzzCoverage` | `TransformCouplingCatalog.cpp` / `MetamorphicLineageVerifier.cpp#L194-L300` | Event-perturbation index crossing on `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative` and `ShiftDigitalEventSeries -> EventToInterval` trips Law M1/M2 positional digest check | *(pending triage)* |
-| **`FUZZ-008`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `TransformPipeline.hpp`, `TransformPipeline.cpp`, `DataManagerIntegration.cpp` | Unmasked by `FUZZ-003` fix: `Ragged -> AnalogTimeSeries` provenance (`AffineBijection1To1` / `TimeGroupedMapping`) recorded unsorted ragged block order instead of chronologically sorted `AnalogTimeSeries` order *(uncommitted)* | `tests/TransformsV2/test_transform_lineage_integration.test.cpp` (`Unsorted ragged container to AnalogTimeSeries preserves chronological provenance`) |
+| **`FUZZ-008`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `TransformPipeline.hpp`, `TransformPipeline.cpp`, `DataManagerIntegration.cpp` | Unmasked by `FUZZ-003` fix: `Ragged -> AnalogTimeSeries` provenance (`AffineBijection1To1` / `TimeGroupedMapping`) recorded unsorted ragged block order instead of chronologically sorted `AnalogTimeSeries` order (`1e769c45c9`) | `tests/TransformsV2/test_transform_lineage_integration.test.cpp` (`Unsorted ragged container to AnalogTimeSeries preserves chronological provenance`) |
 
 ---
 
@@ -74,7 +74,7 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 
 ### `FUZZ-002` — Contiguous intervals in `IntervalLayout::Disjoint` series cause `DeleteByEntityIds::undo()` to coalesce and tombstone unrelated `EntityId`s
 
-- **Status:** `fixed` *(uncommitted)* · **Classification:** `production_bug` · **First Seen:** `2026-12-22`
+- **Status:** `fixed` (`fe5ca424440ed26a35794fac7e1fa37a444897c4`; follow-up binary interval loader fix `8bdf7deb75`) · **Classification:** `production_bug` · **First Seen:** `2026-12-22`
 - **Engine / Target:** `ShadowOracle` / `RegistryCommandFuzzer`
 - **Fingerprint:** `RegistryCommandFuzzer::DeleteByEntityIds::PureMint::decreased_element_count`
 - **Active Swarm (`7/27`):** `[CopyByEntityIds, DeleteByEntityIds, DeleteData, RunTransformsV2Pipeline, RunTransformsV2PipelineAtTime, SetDigitalEventAtTime, SetImageSize]`
@@ -140,7 +140,7 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 
 ### `FUZZ-005` — Sample-index neighbor transforms vs. frame-unit `WindowStencil` on sparse/gapped containers
 
-- **Status:** `open` · **Classification:** `production_bug` (lineage stencil mismatch) · **First Seen:** `2026-12-22`
+- **Status:** `fixed` (`97060b164b7ae35d5e4e8500f2f7660bb5f74d39`) · **Classification:** `production_bug` (lineage stencil mismatch) · **First Seen:** `2026-12-22`
 - **Engine / Target:** `ShadowOracle` / `TransformFuzzCoverage`
 - **Fingerprint:** `TransformFuzzCoverage::NeighborWindowStencil::MetamorphicLineage::sample_index_vs_frame_unit_stencil`
 - **Diagnosed Locations:**
@@ -151,28 +151,29 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 - **Root Cause & Trigger Condition:**
   - `AnalogDifference`, `TensorCentralDifference`, and `TensorTemporalNeighbors` read adjacent **storage array rows** (`src_r ± w`) regardless of `TimeFrameIndex` gaps, while `TransformCouplingCatalog` models them with `WindowStencil{.in_clock_ticks = false}` in **`TimeFrameIndex` frame units** (exact on dense unit-stride containers, under-approximated across gaps).
   - Fails Laws M1/M2 on `TensorCentralDifference` over gapped `ten_time` (`t = {2, 10, 20}`), `AnalogDifference` over `ana_sparse` (`t = {1, 4, 9, 15, 22, 29}`), and `SumReduction -> AnalogDifference`.
-- **Exact Reproducer (`~3.2 s`):**
-  ```bash
-  ctest --preset my-clang-release --output-on-failure -R "ShadowOracle TransformsV2"
-  ```
+- **Resolution & Regression Tests:**
+  - Added shared Tier-2 `SegmentGapPolicy` (`DerivativeScaling::PerClockTick` default + `PerSample` opt-in) and `detail/SegmentedExecution.hpp` (`GapSegmentsTag`-cached contiguous segmentation + `ShortChunkPolicy` chunk gating).
+  - Migrated `AnalogDifference`, `TensorCentralDifference`, and `TensorTemporalNeighbors` to operate strictly within contiguous `ClockTicks` segments with segment-local `Clamp`, and updated `TransformCouplingCatalog` (`GlobalMomentCoupling` when `!respect_gaps`, `ClockTicks` `WindowStencil` when `max_gap_ticks` is set, and `floor(cadence_multiplier)` frame scaling otherwise).
+  - Regression tests: `AnalogDifference.test.cpp`, `TensorCentralDifference.test.cpp`, `TensorTemporalNeighbors.test.cpp`, `test_transform_coupling_catalog.test.cpp`, and `ShadowOracle TransformsV2` (zero `FUZZ-005` failures).
 
 ---
 
 ### `FUZZ-006` — `AnalogIntervalThreshold` / `AnalogEventThreshold` local `WindowStencil` vs. greedy lockout and run-merging cascades
 
-- **Status:** `open` · **Classification:** `production_bug` (lineage stencil mismatch) · **First Seen:** `2026-12-22`
+- **Status:** `fixed` (`954fa5860e5fe66e66d627a60385a622ac11c25a`) · **Classification:** `production_bug` (lineage stencil mismatch) · **First Seen:** `2026-12-22`
 - **Engine / Target:** `ShadowOracle` / `TransformFuzzCoverage`
 - **Fingerprint:** `TransformFuzzCoverage::AnalogIntervalThreshold::MetamorphicLineage::local_stencil_vs_greedy_run_cascade`
 - **Diagnosed Locations:**
-  - `src/TransformsV2/core/TransformCouplingCatalog.cpp#L173-L208`
+  - `src/TransformsV2/core/TransformCouplingCatalog.cpp`
+  - `src/TransformsV2/algorithms/AnalogEventThreshold/AnalogEventThreshold.cpp`
   - `src/TransformsV2/algorithms/AnalogIntervalThreshold/AnalogIntervalThreshold.cpp`
 - **Root Cause & Trigger Condition:**
   - `TransformCouplingCatalog` declares a local `WindowStencil(lockout_time, min_duration)` for downstream diagnostics, whereas greedy lockout / contiguous threshold-run merging can shift, split, or merge intervals across arbitrarily long runs when non-ancestor samples cross threshold.
   - Fails Law M1 on `AnalogIntervalThreshold`, `AnalogIntervalThreshold -> IntervalToEvent`, and `AnalogIntervalThreshold -> IntervalToEvent -> NormalizeDigitalEventSeriesRelative -> ShiftDigitalEventSeries`.
-- **Exact Reproducer (`~3.2 s`):**
-  ```bash
-  ctest --preset my-clang-release --output-on-failure -R "ShadowOracle TransformsV2"
-  ```
+- **Resolution & Regression Tests:**
+  - Updated `TransformCouplingCatalog` to emit `GlobalMomentCoupling` for `AnalogIntervalThreshold` (always) and for `AnalogEventThreshold` whenever `lockout_time > 0` (`PointwiseCoupling` preserved when `lockout_time == 0`).
+  - Migrated `AnalogEventThreshold::lockout_time` and `AnalogIntervalThreshold::{lockout_time, min_duration}` to physical `ClockTicks` and replaced `AnalogIntervalThreshold`'s `timestamps[0..2]` step heuristic with `SegmentGapPolicy` + `GapSegmentsTag` (using `DigitalIntervalSeries::createOverlapping` when dense hardware dropouts split adjacent frame indices).
+  - Regression tests: `AnalogEventThreshold.test.cpp`, `AnalogIntervalThreshold.test.cpp`, `test_transform_coupling_catalog.test.cpp`, and `ShadowOracle TransformsV2` (`#124` exhaustive single-transform coverage 100% PASS; zero `FUZZ-006` failures in `#125`).
 
 ---
 
@@ -196,7 +197,7 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 
 ### `FUZZ-008` — Unsorted `RaggedTimeSeries -> AnalogTimeSeries` lineage permutation mismatch in `TransformPipeline` / `DataManagerIntegration`
 
-- **Status:** `fixed` *(uncommitted)* · **Classification:** `production_bug` (lineage mapping permutation) · **First Seen:** `2026-12-22`
+- **Status:** `fixed` (`1e769c45c9b97228464b42108aca6d9ea6e4e25a`) · **Classification:** `production_bug` (lineage mapping permutation) · **First Seen:** `2026-12-22`
 - **Engine / Target:** `ShadowOracle` / `TransformFuzzCoverage`
 - **Fingerprint:** `TransformFuzzCoverage::RaggedToAnalogLineage::MetamorphicLineage::unsorted_block_order_vs_sorted_analog_mapping`
 - **Diagnosed Locations:**
