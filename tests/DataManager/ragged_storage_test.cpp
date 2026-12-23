@@ -1192,3 +1192,115 @@ TEST_CASE("OwningRaggedStorage non-entity policy compiles out entity columns and
         CHECK(storage.areTimeBlocksChronological());
     }
 }
+
+TEST_CASE("ViewRaggedStorage, LazyRaggedStorage, and RaggedStorageWrapper non-entity policy",
+          "[RaggedStorage][NoEntityIds][CoW]") {
+    using FloatOwning = OwningRaggedStorage<float, false>;
+    using FloatView = ViewRaggedStorage<float, false>;
+    using FloatWrapper = RaggedStorageWrapper<float, false>;
+
+    static_assert(sizeof(FloatView) < sizeof(ViewRaggedStorage<float, true>),
+                  "Non-entity ViewRaggedStorage must omit local entity accelerators via EBO");
+
+    auto const has_filter_by_entity = []<typename V>() consteval {
+        return requires(V & v, std::unordered_set<EntityId> const & ids) {
+            v.filterByEntityIds(ids);
+        };
+    };
+    auto const has_wrapper_find = []<typename W>() consteval {
+        return requires(W const & w) { w.findByEntityId(EntityId{1}); };
+    };
+    static_assert(!has_filter_by_entity.template operator()<FloatView>());
+    static_assert(has_filter_by_entity.template operator()<ViewRaggedStorage<float, true>>());
+    static_assert(!has_wrapper_find.template operator()<FloatWrapper>());
+    static_assert(has_wrapper_find.template operator()<RaggedStorageWrapper<float, true>>());
+
+    SECTION("ViewRaggedStorage<float, false> contiguous time slice, sparse subset, and getSpanAtTime") {
+        auto src = std::make_shared<FloatOwning>();
+        src->appendBatch(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f});
+        src->appendBatch(TimeFrameIndex{20}, std::vector<float>{3.0f, 4.0f, 5.0f});
+        src->append(TimeFrameIndex{30}, 6.0f);
+
+        FloatView slice(src);
+        slice.filterByTimeRange(TimeFrameIndex{20}, TimeFrameIndex{30});
+        CHECK(slice.isContiguousRange());
+        CHECK(slice.size() == 4);
+        CHECK(slice.getTimeCount() == 2);
+        CHECK(slice.getSpanAtTime(TimeFrameIndex{10}).empty());
+        auto const span20 = slice.getSpanAtTime(TimeFrameIndex{20});
+        REQUIRE(span20.size() == 3);
+        CHECK(span20[0] == 3.0f);
+        CHECK(span20[2] == 5.0f);
+
+        auto const cache = slice.tryGetCache();
+        REQUIRE(cache.isValid());
+        CHECK(cache.cache_size == 4);
+        CHECK(cache.getData(0) == 3.0f);
+        CHECK(cache.getData(3) == 6.0f);
+
+        FloatView sparse(src);
+        sparse.setIndices({0, 2, 4});
+        CHECK_FALSE(sparse.isContiguousRange());
+        CHECK(sparse.size() == 3);
+        CHECK(sparse.getSpanAtTime(TimeFrameIndex{10}).size() == 1);
+        // Indices {2, 4} at time 20 are non-contiguous in source -> empty span
+        CHECK(sparse.getSpanAtTime(TimeFrameIndex{20}).empty());
+        CHECK_FALSE(sparse.tryGetCache().isValid());
+    }
+
+    SECTION("LazyRaggedStorage<float, ..., false> pair view and flat timeRanges()") {
+        std::vector<std::pair<TimeFrameIndex, float>> raw{
+                {TimeFrameIndex{10}, 1.5f},
+                {TimeFrameIndex{10}, 2.5f},
+                {TimeFrameIndex{30}, 3.5f}};
+        auto doubled = raw | std::views::transform([](auto const & p) {
+                           return std::make_pair(p.first, p.second * 2.0f);
+                       });
+
+        LazyRaggedStorage<float, decltype(doubled), false> lazy(doubled, raw.size());
+        CHECK(lazy.isLazy());
+        CHECK(lazy.size() == 3);
+        CHECK(lazy.getTimeCount() == 2);
+        CHECK(lazy.timeRanges().size() == 2);
+        CHECK(lazy.getTimeRange(TimeFrameIndex{10}) == std::pair<size_t, size_t>{0, 2});
+        CHECK(lazy.getData(0) == 3.0f);
+        CHECK(lazy.getData(2) == 7.0f);
+        CHECK(lazy.getSpanAtTime(TimeFrameIndex{10}).empty());
+        CHECK_FALSE(lazy.tryGetCache().isValid());
+    }
+
+    SECTION("RaggedStorageWrapper<float, false> CoW detach and no-op clone avoidance") {
+        FloatWrapper owner;
+        owner.appendBatch(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f});
+        owner.append(TimeFrameIndex{20}, 3.0f);
+
+        auto shared_src = owner.getSharedOwningStorage();
+        REQUIRE(shared_src != nullptr);
+        FloatView view_storage(shared_src);
+        view_storage.setAllIndices();
+        FloatWrapper view_wrapper(std::move(view_storage));
+        CHECK(owner.isStorageShared());
+
+        // No-op mutations must NOT detach shared owning storage
+        owner.appendBatch(TimeFrameIndex{10}, {});
+        owner.setAtTime(TimeFrameIndex{99}, {});
+        CHECK(owner.removeAtTime(TimeFrameIndex{99}) == 0);
+        CHECK(owner.isStorageShared());
+
+        // Real mutation detaches owner without mutating the live view
+        owner.append(TimeFrameIndex{30}, 4.0f);
+        CHECK_FALSE(owner.isStorageShared());
+        CHECK(owner.size() == 4);
+        CHECK(view_wrapper.size() == 3);
+        CHECK(view_wrapper.getSpanAtTime(TimeFrameIndex{10}).size() == 2);
+        CHECK(view_wrapper.getSpanAtTime(TimeFrameIndex{30}).empty());
+
+        // Re-share and verify O(1) CoW clear detaches cleanly
+        FloatWrapper owner_copy = owner;
+        CHECK(owner.isStorageShared());
+        owner.clear();
+        CHECK_FALSE(owner.isStorageShared());
+        CHECK(owner.empty());
+        CHECK(owner_copy.size() == 4);
+    }
+}
