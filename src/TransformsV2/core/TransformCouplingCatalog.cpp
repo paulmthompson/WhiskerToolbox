@@ -9,6 +9,7 @@
 #include "TransformsV2/algorithms/AnalogEventThreshold/AnalogEventThreshold.hpp"
 #include "TransformsV2/algorithms/AnalogIntervalThreshold/AnalogIntervalThreshold.hpp"
 #include "TransformsV2/algorithms/EventToInterval/EventToInterval.hpp"
+#include "TransformsV2/algorithms/ImputeShortGaps/ImputeShortGaps.hpp"
 #include "TransformsV2/algorithms/SincInterpolation/SincInterpolation.hpp"
 #include "TransformsV2/algorithms/SpikeWaveformExtraction/SpikeWaveformExtraction.hpp"
 #include "TransformsV2/algorithms/Temporal/NormalizeTime.hpp"
@@ -176,7 +177,44 @@ void TransformCouplingCatalog::_registerBuiltInExtractors() {
                 return buildSegmentedWindowStencil(past, future, p.gap_policy, 1.0);
             });
 
-    // 2. Band-limited sinc resampling & refractory/duration threshold detectors
+    // 2. Band-limited sinc resampling, temporal imputation, & refractory/duration threshold detectors
+    auto const impute_extractor = [](std::string_view const json) -> CouplingStencil {
+        auto const p = parseOrDefault<Examples::ImputeShortGapsParams>(json);
+        bool const in_ticks = (p.max_bridge_ticks.value() > 0);
+        std::int64_t const base = in_ticks ? p.max_bridge_ticks.value() : 2;
+        switch (p.method) {
+            case Examples::TemporalImputationMethod::ZeroOrderHold:
+                return WindowStencil{
+                        .past_extent = base,
+                        .future_extent = 0,
+                        .in_clock_ticks = in_ticks,
+                        .noise_variance_gain = 1.0,
+                        .second_moment_h2 = 0.0};
+            case Examples::TemporalImputationMethod::CubicSpline: {
+                constexpr std::int64_t kHalfMax = std::numeric_limits<std::int64_t>::max() / 2;
+                std::int64_t const ext =
+                        (base > kHalfMax) ? std::numeric_limits<std::int64_t>::max() : (base * 2);
+                return WindowStencil{
+                        .past_extent = ext,
+                        .future_extent = ext,
+                        .in_clock_ticks = in_ticks,
+                        .noise_variance_gain = 1.0,
+                        .second_moment_h2 = 0.0};
+            }
+            case Examples::TemporalImputationMethod::Linear:
+            case Examples::TemporalImputationMethod::Nearest:
+            default:
+                return WindowStencil{
+                        .past_extent = base,
+                        .future_extent = base,
+                        .in_clock_ticks = in_ticks,
+                        .noise_variance_gain = 1.0,
+                        .second_moment_h2 = 0.0};
+        }
+    };
+    _extractors.emplace("ImputeShortGaps", impute_extractor);
+    _extractors.emplace("TensorImputeShortGaps", impute_extractor);
+
     _extractors.emplace("SincInterpolation", [](std::string_view const json) -> CouplingStencil {
         auto const p = parseOrDefault<Examples::SincInterpolationParams>(json);
         if (p.upsampling_factor <= 1) {

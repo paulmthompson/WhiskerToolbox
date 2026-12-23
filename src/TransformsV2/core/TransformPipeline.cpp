@@ -104,10 +104,17 @@ DataTypeVariant executePipelineInternal(
         for (size_t i = 0; i < pipeline.size(); ++i) {
             auto const & step = pipeline.getStep(i);
             if (registry.isContainerTransform(step.transform_name)) {
-                DataTypeVariant next_data = registry.executeContainerTransformDynamic(
-                        step.transform_name, current, step.params, ctx);
+                std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor> step_emitted_map;
+                ComputeContext step_ctx = ctx;
                 if (out_provenance != nullptr) {
-                    auto step_map = deriveContainerTransformMapping(current, next_data);
+                    step_ctx.output_mapping = &step_emitted_map;
+                }
+                DataTypeVariant next_data = registry.executeContainerTransformDynamic(
+                        step.transform_name, current, step.params, step_ctx);
+                if (out_provenance != nullptr) {
+                    auto step_map = step_emitted_map.has_value()
+                                            ? std::move(*step_emitted_map)
+                                            : deriveContainerTransformMapping(current, next_data);
                     composed_mapping = has_composed_mapping
                                                ? composeSequentialMappings(composed_mapping, step_map)
                                                : std::move(step_map);

@@ -747,12 +747,18 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeContainerTran
         }
 
         // Execute using the registry's dynamic container execution
-        ComputeContext const ctx = makeComputeContext();
+        ComputeContext ctx = makeComputeContext();
+        std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor> emitted_mapping;
+        if (out_provenance != nullptr) {
+            ctx.output_mapping = &emitted_mapping;
+        }
         auto result = registry.executeContainerTransformDynamic(transform_name, input_data, params_any, ctx);
 
         if (out_provenance != nullptr) {
             using namespace Neuralyzer::Entity::Lineage;
-            out_provenance->mapping = deriveContainerTransformMapping(input_data, result);
+            out_provenance->mapping = emitted_mapping.has_value()
+                                              ? std::move(*emitted_mapping)
+                                              : deriveContainerTransformMapping(input_data, result);
             out_provenance->stencil =
                     TransformCouplingCatalog::instance().resolveStencil(transform_name, params_json);
             out_provenance->steps = {StepRecipe{

@@ -110,8 +110,32 @@ TEST_CASE("TransformCouplingCatalog - Built-in TransformsV2 stencil resolution a
         CHECK(ws_wide->future_extent == 2);
     }
 
-    // 4. SincInterpolation, AnalogEventThreshold, EventToInterval, SpikeWaveformExtraction
+    // 4. ImputeShortGaps, SincInterpolation, AnalogEventThreshold, EventToInterval, SpikeWaveformExtraction
     {
+        auto const imp_auto = catalog.resolveStencil("ImputeShortGaps", R"({"method":"Linear","max_bridge_ticks":0})");
+        auto const * ws_imp_auto = std::get_if<WindowStencil>(&imp_auto);
+        REQUIRE(ws_imp_auto != nullptr);
+        CHECK_FALSE(ws_imp_auto->in_clock_ticks);
+        CHECK(ws_imp_auto->past_extent == 2);
+        CHECK(ws_imp_auto->future_extent == 2);
+
+        auto const imp_zoh = catalog.resolveStencil(
+                "ImputeShortGaps", R"({"method":"ZeroOrderHold","max_bridge_ticks":25})");
+        auto const * ws_imp_zoh = std::get_if<WindowStencil>(&imp_zoh);
+        REQUIRE(ws_imp_zoh != nullptr);
+        CHECK(ws_imp_zoh->in_clock_ticks);
+        CHECK(ws_imp_zoh->past_extent == 25);
+        CHECK(ws_imp_zoh->future_extent == 0);
+        CHECK_FALSE(isAcausalStencil(imp_zoh));
+
+        auto const imp_cubic = catalog.resolveStencil(
+                "TensorImputeShortGaps", R"({"method":"CubicSpline","max_bridge_ticks":15})");
+        auto const * ws_imp_cubic = std::get_if<WindowStencil>(&imp_cubic);
+        REQUIRE(ws_imp_cubic != nullptr);
+        CHECK(ws_imp_cubic->in_clock_ticks);
+        CHECK(ws_imp_cubic->past_extent == 30);
+        CHECK(ws_imp_cubic->future_extent == 30);
+
         CHECK(std::holds_alternative<PointwiseCoupling>(
                 catalog.resolveStencil("SincInterpolation", R"({"upsampling_factor":1,"kernel_half_width":12})")));
 

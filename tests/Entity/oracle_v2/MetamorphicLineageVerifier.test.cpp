@@ -20,6 +20,7 @@
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TransformsV2/algorithms/AnalogDifference/AnalogDifference.hpp"
+#include "TransformsV2/algorithms/ImputeShortGaps/ImputeShortGaps.hpp"
 #include "TransformsV2/algorithms/LineSubsegment/LineSubsegment.hpp"
 #include "TransformsV2/algorithms/MaskToLine/MaskToLine.hpp"
 #include "TransformsV2/algorithms/PruneOverlappingIntervals/PruneOverlappingIntervals.hpp"
@@ -406,5 +407,76 @@ TEST_CASE("ShadowOracle Metamorphic - Multi-step MaskToLine -> ExtractLineSubseg
         REQUIRE(report.ok);
         CHECK(report.law_m1_checks == 6U);
         CHECK(report.law_m2_checks == 6U);
+    }
+
+    // 5. Chained ImputeShortGaps -> AnalogDifference on sparse gapped analog series:
+    //    PiecewiseRunMap provenance + ClockTicks/auto WindowStencil satisfy Laws M1 & M2.
+    {
+        auto sig = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{0.0f, 1.0f, 3.0f, 4.0f, 5.0f, 12.0f, 13.0f, 15.0f, 16.0f},
+                std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{3},
+                        TimeFrameIndex{4}, TimeFrameIndex{5}, TimeFrameIndex{12},
+                        TimeFrameIndex{13}, TimeFrameIndex{15}, TimeFrameIndex{16}});
+        sig->setTimeFrame(tf);
+        auto const src_w = dm.writeData("ana_impute_src", sig, TimeKey("time"), ContainerWriteOptions{});
+        REQUIRE(src_w.status == ContainerWriteStatus::Success);
+
+        // 5a. Explicit ClockTicks stencils on both steps (in_clock_ticks = true)
+        {
+            TransformPipeline pipe;
+            pipe.addStep(
+                    "ImputeShortGaps",
+                    Neuralyzer::Transforms::V2::Examples::ImputeShortGapsParams{
+                            .method = Neuralyzer::Transforms::V2::Examples::TemporalImputationMethod::Linear,
+                            .max_bridge_ticks = 20});
+            AnalogDifferenceParams diff_params;
+            diff_params.method = DifferenceMethod::Central;
+            diff_params.window = 1;
+            diff_params.edge_policy = Neuralyzer::Transforms::V2::Examples::DifferenceEdgePolicy::Clamp;
+            diff_params.gap_policy.max_gap_ticks = 15;
+            pipe.addStep("AnalogDifference", diff_params);
+
+            PipelineExecutionProvenance prov;
+            EntityId const dst_cid = executeAndStoreDerived(
+                    dm,
+                    DerivedPipelineTarget{.src_key = "ana_impute_src", .dst_key = "ana_impute_diff_ticks"},
+                    pipe,
+                    prov);
+            auto const report =
+                    verifyPipelineMetamorphicLineage(dm, pipe, src_w.container_id, dst_cid, rng, 16U);
+            INFO(report.formatReport());
+            REQUIRE(report.ok);
+            CHECK(report.law_m1_checks > 0U);
+            CHECK(report.law_m2_checks > 0U);
+        }
+
+        // 5b. Auto-cadence stencils on both steps (in_clock_ticks = false)
+        {
+            TransformPipeline pipe;
+            pipe.addStep(
+                    "ImputeShortGaps",
+                    Neuralyzer::Transforms::V2::Examples::ImputeShortGapsParams{
+                            .method = Neuralyzer::Transforms::V2::Examples::TemporalImputationMethod::Linear,
+                            .max_bridge_ticks = 0});
+            pipe.addStep(
+                    "AnalogDifference",
+                    AnalogDifferenceParams{
+                            .method = DifferenceMethod::Central,
+                            .window = 1});
+
+            PipelineExecutionProvenance prov;
+            EntityId const dst_cid = executeAndStoreDerived(
+                    dm,
+                    DerivedPipelineTarget{.src_key = "ana_impute_src", .dst_key = "ana_impute_diff_auto"},
+                    pipe,
+                    prov);
+            auto const report =
+                    verifyPipelineMetamorphicLineage(dm, pipe, src_w.container_id, dst_cid, rng, 16U);
+            INFO(report.formatReport());
+            REQUIRE(report.ok);
+            CHECK(report.law_m1_checks > 0U);
+            CHECK(report.law_m2_checks > 0U);
+        }
     }
 }

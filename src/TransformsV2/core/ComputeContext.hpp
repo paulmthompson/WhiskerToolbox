@@ -13,7 +13,10 @@
 #ifndef NEURALYZER_V2_COMPUTE_CONTEXT_HPP
 #define NEURALYZER_V2_COMPUTE_CONTEXT_HPP
 
+#include "Entity/Lineage/IndexMappings.hpp"
+
 #include <functional>
+#include <optional>
 #include <string>
 
 namespace Neuralyzer {
@@ -29,7 +32,7 @@ namespace Neuralyzer::Transforms::V2 {
  * - Progress reporting
  * - Cancellation checking
  * - Logging
- * - Provenance tracking
+ * - Provenance tracking and exact container-transform mapping emission
  * - Optional derived-property cache
  */
 struct ComputeContext {
@@ -43,6 +46,12 @@ struct ComputeContext {
 
     // Provenance tracking (optional)
     void * provenance_tracker = nullptr;
+
+    /// Optional non-owning output sink populated by container transforms that emit an exact
+    /// element/row-level `MappingDescriptor` (for example, `PiecewiseRunMap` separating observed
+    /// runs from simulated gap-bridge samples). When left unset by a transform, pipeline execution
+    /// falls back to `deriveContainerTransformMapping`.
+    std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor> * output_mapping = nullptr;
 
     /// Optional non-owning derived-property cache for read-only memoization of container properties.
     Neuralyzer::DerivedPropertyCache * property_cache = nullptr;
