@@ -1,0 +1,421 @@
+/**
+ * @file MonteCarloPropagator.test.cpp
+ * @brief Unit and Gate 4 integration tests for CompiledShadowDag, GaussianPerturbation, and MonteCarloPropagator.
+ */
+
+#include "Diagnostics/Propagation/MonteCarloPropagator.hpp"
+#include "Diagnostics/Consumers/UncertaintyConsumers.hpp"
+#include "Diagnostics/Perturbations/GaussianPerturbation.hpp"
+#include "Diagnostics/ShadowDag/CompiledShadowDag.hpp"
+
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Identity/RenameData.hpp"
+#include "DataManager/DataManager.hpp"
+#include "DataManager/IPayloadProvider.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Points/Point_Data.hpp"
+#include "TensorDesign/Commands/BuildTensorDesign.hpp"
+#include "TensorDesign/register_tensordesign_commands.hpp"
+#include "Tensors/TensorData.hpp"
+#include "TimeFrame/TimeFrame.hpp"
+#include "TransformsV2/Commands/RunTransformsV2Pipeline.hpp"
+#include "TransformsV2/io/PipelineLibrary.hpp"
+#include "TransformsV2/io/PipelineLoader.hpp"
+#include "TransformsV2/register_transformsv2_commands.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <nlohmann/json.hpp>
+#include <rfl/json.hpp>
+
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <memory>
+#include <numbers>
+#include <string>
+#include <vector>
+
+using namespace Neuralyzer::Diagnostics;
+using Catch::Matchers::WithinAbs;
+
+namespace {
+
+template<typename T>
+[[nodiscard]] T requireExpected(std::expected<T, std::string> res) {
+    INFO("Unexpected error: " << (res.has_value() ? std::string{} : res.error()));
+    REQUIRE(res.has_value());
+    return std::move(res.value());
+}
+
+template<typename T>
+[[nodiscard]] T requireOptional(std::optional<T> opt) {
+    REQUIRE(opt.has_value());
+    if (opt.has_value()) {
+        return std::move(opt.value());
+    }
+    return T{};
+}
+
+struct KeypointAngleFixture {
+    std::shared_ptr<DataManager> dm;
+    EntityId kp1_id{0};
+    EntityId kp2_id{0};
+    EntityId kp3_id{0};
+    EntityId table_id{0};
+    EntityId angle_id{0};
+};
+
+[[nodiscard]] KeypointAngleFixture buildThreeKeypointAnglePipeline(
+        std::vector<double> const & angles_deg,
+        double lever_px = 40.0) {
+    Neuralyzer::TensorDesign::register_tensordesign_commands();
+    Neuralyzer::Transforms::V2::register_transformsv2_commands();
+
+    auto dm = std::make_shared<DataManager>();
+    std::vector<int> frame_times;
+    frame_times.reserve(angles_deg.size());
+    for (std::size_t i = 0; i < angles_deg.size(); ++i) {
+        frame_times.push_back(static_cast<int>(i * 10));
+    }
+    auto const tf = std::make_shared<TimeFrame>(frame_times);
+    REQUIRE(dm->setTime(TimeKey("cam"), tf, true));
+
+    auto kp1 = std::make_shared<PointData>();
+    auto kp2 = std::make_shared<PointData>();
+    auto kp3 = std::make_shared<PointData>();
+    kp1->setTimeFrame(tf);
+    kp2->setTimeFrame(tf);
+    kp3->setTimeFrame(tf);
+
+    for (std::size_t t = 0; t < angles_deg.size(); ++t) {
+        double const rad = angles_deg[t] * (std::numbers::pi / 180.0);
+        float const vx = 100.0f;
+        float const vy = 100.0f;
+        float const p1x = vx + static_cast<float>(lever_px);
+        float const p1y = vy;
+        float const p3x = vx + static_cast<float>(lever_px * std::cos(rad));
+        float const p3y = vy + static_cast<float>(lever_px * std::sin(rad));
+
+        kp1->addAtTime(TimeFrameIndex(static_cast<std::int64_t>(t)), Point2D<float>{p1x, p1y}, NotifyObservers::No);
+        kp2->addAtTime(TimeFrameIndex(static_cast<std::int64_t>(t)), Point2D<float>{vx, vy}, NotifyObservers::No);
+        kp3->addAtTime(TimeFrameIndex(static_cast<std::int64_t>(t)), Point2D<float>{p3x, p3y}, NotifyObservers::No);
+    }
+
+    dm->setData<PointData>("kp1", kp1, TimeKey("cam"));
+    dm->setData<PointData>("kp2", kp2, TimeKey("cam"));
+    dm->setData<PointData>("kp3", kp3, TimeKey("cam"));
+
+    nlohmann::json const x_pipe = {
+            {"steps", nlohmann::json::array({{
+                              {"step_id", "x"},
+                              {"transform_name", "PointCoordinateReduction"},
+                              {"parameters", {{"coordinate", "X"}, {"reduction", "First"}}},
+                      }})}};
+    nlohmann::json const y_pipe = {
+            {"steps", nlohmann::json::array({{
+                              {"step_id", "y"},
+                              {"transform_name", "PointCoordinateReduction"},
+                              {"parameters", {{"coordinate", "Y"}, {"reduction", "First"}}},
+                      }})}};
+    nlohmann::json const design = {
+            {"row_source", {{"row_type", "derived_from_source"}, {"data_key", "kp1"}}},
+            {"columns", nlohmann::json::array({
+                                {{"name", "kp1_x"}, {"source_key", "kp1"}, {"pipeline_json", x_pipe.dump()}},
+                                {{"name", "kp1_y"}, {"source_key", "kp1"}, {"pipeline_json", y_pipe.dump()}},
+                                {{"name", "kp2_x"}, {"source_key", "kp2"}, {"pipeline_json", x_pipe.dump()}},
+                                {{"name", "kp2_y"}, {"source_key", "kp2"}, {"pipeline_json", y_pipe.dump()}},
+                                {{"name", "kp3_x"}, {"source_key", "kp3"}, {"pipeline_json", x_pipe.dump()}},
+                                {{"name", "kp3_y"}, {"source_key", "kp3"}, {"pipeline_json", y_pipe.dump()}},
+                        })},
+    };
+
+    commands::CommandContext ctx;
+    ctx.data_manager = dm;
+
+    commands::BuildTensorDesignParams build_params;
+    build_params.output_key = "keypoints_table";
+    build_params.inline_design_json = design.dump();
+    build_params.materialize = true;
+    commands::BuildTensorDesign build_cmd(std::move(build_params));
+    auto const build_res = build_cmd.execute(ctx);
+    INFO("BuildTensorDesign error: " << build_res.error_message);
+    REQUIRE(build_res.success);
+
+    auto const stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    auto const tmp_dir = std::filesystem::temp_directory_path() /
+                         ("wt_shadow_dag_angle_" + std::to_string(stamp));
+    std::filesystem::create_directories(tmp_dir);
+    auto const pipeline_path = tmp_dir / "angle_pipeline.json";
+
+    using namespace Neuralyzer::Transforms::V2::Examples;
+    PipelineDescriptor desc;
+    desc.metadata = PipelineMetadata{.name = "Joint Angle", .version = "1.0"};
+    desc.steps = std::vector<PipelineStepDescriptor>{
+            PipelineStepDescriptor{
+                    .step_id = "angle",
+                    .transform_name = "TensorThreePointAngle",
+                    .parameters = rfl::json::read<rfl::Generic>(R"({
+                        "x1_column": "kp1_x",
+                        "y1_column": "kp1_y",
+                        "x2_column": "kp2_x",
+                        "y2_column": "kp2_y",
+                        "x3_column": "kp3_x",
+                        "y3_column": "kp3_y",
+                        "signed_angle": false
+                    })")
+                                          .value(),
+                    .param_bindings = {}}};
+    REQUIRE(savePipelineDescriptorToFile(pipeline_path, desc));
+
+    commands::RunTransformsV2Pipeline angle_cmd(commands::RunTransformsV2PipelineParams{
+            .input_key = "keypoints_table",
+            .output_key = "joint_angle",
+            .pipeline_path = pipeline_path.string()});
+    auto const angle_res = angle_cmd.execute(ctx);
+    INFO("RunTransformsV2Pipeline error: " << angle_res.error_message);
+    REQUIRE(angle_res.success);
+
+    std::error_code ec;
+    std::filesystem::remove_all(tmp_dir, ec);
+
+    return KeypointAngleFixture{
+            .dm = dm,
+            .kp1_id = dm->resolveDataKey("kp1"),
+            .kp2_id = dm->resolveDataKey("kp2"),
+            .kp3_id = dm->resolveDataKey("kp3"),
+            .table_id = dm->resolveDataKey("keypoints_table"),
+            .angle_id = dm->resolveDataKey("joint_angle"),
+    };
+}
+
+}// namespace
+
+TEST_CASE("GaussianPerturbation helpers perturb PointData, AnalogTimeSeries, and 2D TensorData deterministically",
+          "[Diagnostics][Perturbations]") {
+    SECTION("PointData isotropic Gaussian preserves timestamps and is seed-deterministic") {
+        PointData src;
+        src.addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+        src.addAtTime(TimeFrameIndex(5), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+
+        auto const p1 = requireExpected(perturbPointDataIsotropicGaussian(src, {.sd = 1.5, .seed = 99}));
+        auto const p2 = requireExpected(perturbPointDataIsotropicGaussian(src, {.sd = 1.5, .seed = 99}));
+        REQUIRE(p1->getTotalEntryCount() == 2);
+        auto it1 = p1->elements().begin();
+        auto it2 = p2->elements().begin();
+        CHECK((*it1).time() == TimeFrameIndex(0));
+        CHECK((*it1).data().x == (*it2).data().x);
+        CHECK((*it1).data().y == (*it2).data().y);
+        CHECK((*it1).data().x != 10.0f);
+
+        CHECK_FALSE(perturbPointDataIsotropicGaussian(src, {.sd = -1.0, .seed = 1}).has_value());
+    }
+
+    SECTION("AnalogTimeSeries Gaussian shares TimeIndexStorage and respects sd == 0") {
+        AnalogTimeSeries const src(std::vector<float>{1.0f, 2.0f, 3.0f}, 3);
+        auto const zero = requireExpected(perturbAnalogGaussian(src, {.sd = 0.0, .seed = 7}));
+        CHECK(zero->getTimeStorage() == src.getTimeStorage());
+        CHECK(zero->getAnalogTimeSeries()[1] == 2.0f);
+
+        auto const noisy = requireExpected(perturbAnalogGaussian(src, {.sd = 0.5, .seed = 7}));
+        CHECK(noisy->getAnalogTimeSeries()[1] != 2.0f);
+    }
+
+    SECTION("TensorData 2D Gaussian rejects non-2D tensors") {
+        auto const t3 = TensorData::createND(
+                std::vector<float>(8, 1.0f),
+                {AxisDescriptor{.name = "a", .size = 2},
+                 AxisDescriptor{.name = "b", .size = 2},
+                 AxisDescriptor{.name = "c", .size = 2}});
+        CHECK_FALSE(perturbTensor2DGaussian(t3, {.sd = 1.0, .seed = 1}).has_value());
+    }
+}
+
+TEST_CASE("CompiledShadowDag executes a single counterfactual pass independently of propagation strategy",
+          "[Diagnostics][CompiledShadowDag]") {
+    auto const fx = buildThreeKeypointAnglePipeline({90.0}, 40.0);
+    std::vector<EntityId> const roots = {fx.kp3_id};
+
+    auto const dag = requireExpected(CompiledShadowDag::compile(
+            *fx.dm, VersionedEntityId{.id = fx.angle_id, .version = 0U}, roots));
+    CHECK(dag.nodeCount() == 2);
+    REQUIRE(dag.matchedRootVids().size() == 1);
+    CHECK(dag.matchedRootVids()[0].id == fx.kp3_id);
+
+    // Counterfactual: move kp3 from 90 deg (100, 140) to 45 deg (140, 140)
+    auto cf_kp3 = std::make_shared<PointData>();
+    cf_kp3->setTimeFrame(fx.dm->getTime(TimeKey("cam")));
+    cf_kp3->addAtTime(TimeFrameIndex(0), Point2D<float>{140.0f, 140.0f}, NotifyObservers::No);
+
+    OverlayPayloadProvider overlay(fx.dm.get());
+    overlay.putPayload(dag.matchedRootVids()[0], DataTypeVariant{cf_kp3});
+
+    auto const eval_res = dag.evaluateOnce(overlay);
+    REQUIRE(eval_res.has_value());
+
+    auto const out_var = requireOptional(overlay.getPayload(dag.targetVid()));
+    auto const * out_analog = std::get_if<std::shared_ptr<AnalogTimeSeries>>(&out_var);
+    REQUIRE(out_analog != nullptr);
+    REQUIRE((*out_analog) != nullptr);
+    CHECK_THAT((*out_analog)->getAnalogTimeSeries()[0], WithinAbs(45.0f, 1e-4f));
+
+    // Live DataManager target remains untouched at 90 deg
+    CHECK_THAT(fx.dm->getData<AnalogTimeSeries>("joint_angle")->getAnalogTimeSeries()[0], WithinAbs(90.0f, 1e-4f));
+}
+
+TEST_CASE("MonteCarloPropagator propagates 3-keypoint Gaussian noise across 2-hop TensorDesign -> TensorThreePointAngle DAG",
+          "[Diagnostics][MonteCarloPropagator][Gate4]") {
+    auto const fx = buildThreeKeypointAnglePipeline({2.0, 90.0, 178.0}, 40.0);
+    auto const * reg = fx.dm->getEntityRegistry();
+    REQUIRE(reg != nullptr);
+
+    std::size_t const slots_before = reg->slotCount();
+    std::size_t const ops_before = reg->opNodeCount();
+
+    MonteCarloConfig const cfg{
+            .target = VersionedEntityId{.id = fx.angle_id, .version = 0U},
+            .perturbations = {
+                    RootNoiseSpec{.root_container_id = fx.kp1_id, .model = IsotropicGaussianNoise{.sd = 2.0}},
+                    RootNoiseSpec{.root_container_id = fx.kp2_id, .model = IsotropicGaussianNoise{.sd = 2.0}},
+                    RootNoiseSpec{.root_container_id = fx.kp3_id, .model = IsotropicGaussianNoise{.sd = 2.0}},
+            },
+            .num_draws = 128,
+            .seed = 2026,
+    };
+
+    auto const res = requireExpected(propagateMonteCarlo(*fx.dm, cfg));
+
+    CHECK(reg->slotCount() == slots_before);
+    CHECK(reg->opNodeCount() == ops_before);
+    CHECK(res.compiled_node_count == 2);
+    CHECK(res.num_draws == 128);
+    REQUIRE(isValid(res.uncertainty));
+
+    auto const cube = rawCubeTensor(res.uncertainty);
+    REQUIRE(cube != nullptr);
+    CHECK(cube->shape() == std::vector<std::size_t>{128, 3, 1});
+
+    auto const bounds = requireOptional(extractBounds(res.uncertainty, 0, 0.95));
+    auto const sd = requireOptional(extractStandardError(res.uncertainty, 0));
+    auto const bias = requireOptional(estimateBias(res.uncertainty, 0));
+
+    CHECK_THAT(bounds.nominal[0], WithinAbs(2.0f, 1e-4f));
+    CHECK_THAT(bounds.nominal[1], WithinAbs(90.0f, 1e-4f));
+    CHECK_THAT(bounds.nominal[2], WithinAbs(178.0f, 1e-4f));
+
+    // At 90 deg, analytical first-order SD ~= 2 * (2/40) * (180/pi) ~= 5.73 deg
+    CHECK(sd[1] > 4.0f);
+    CHECK(sd[1] < 7.5f);
+    CHECK(bounds.lower[1] < 90.0f);
+    CHECK(bounds.upper[1] > 90.0f);
+
+    // Near 0 deg and 180 deg boundaries: folded unsigned angle induces opposite-sign Jensen bias
+    CHECK(bias[0] > 1.0f);
+    CHECK(bounds.lower[0] >= 0.0f);
+    CHECK(bias[2] < -1.0f);
+    CHECK(bounds.upper[2] <= 180.0f);
+
+    auto const summary = requireOptional(materializeSummaryTensor2D(res.uncertainty, 0, 0.95));
+    REQUIRE(summary != nullptr);
+    CHECK(summary->numRows() == 3);
+    CHECK(summary->numColumns() == 5);
+    CHECK(summary->rowType() == RowType::TimeFrameIndex);
+    CHECK(summary->getTimeFrame() == fx.dm->getTime(TimeKey("cam")));
+}
+
+TEST_CASE("MonteCarloPropagator is bitwise deterministic and invariant under RenameData",
+          "[Diagnostics][MonteCarloPropagator][Gate4][determinism][rename]") {
+    auto const fx = buildThreeKeypointAnglePipeline({30.0, 90.0, 150.0}, 40.0);
+
+    MonteCarloConfig const cfg{
+            .target = VersionedEntityId{.id = fx.angle_id, .version = 0U},
+            .perturbations = {
+                    RootNoiseSpec{.root_container_id = fx.kp1_id, .model = IsotropicGaussianNoise{.sd = 1.5}},
+                    RootNoiseSpec{.root_container_id = fx.kp2_id, .model = IsotropicGaussianNoise{.sd = 1.5}},
+                    RootNoiseSpec{.root_container_id = fx.kp3_id, .model = IsotropicGaussianNoise{.sd = 1.5}},
+            },
+            .num_draws = 32,
+            .seed = 777,
+    };
+
+    auto const res_a = requireExpected(propagateMonteCarlo(*fx.dm, cfg));
+    auto const res_b = requireExpected(propagateMonteCarlo(*fx.dm, cfg));
+
+    auto const flat_a = rawCubeTensor(res_a.uncertainty)->materializeFlat();
+    auto const flat_b = rawCubeTensor(res_b.uncertainty)->materializeFlat();
+    REQUIRE(flat_a == flat_b);
+
+    commands::CommandContext ctx;
+    ctx.data_manager = fx.dm;
+    REQUIRE(commands::RenameData(commands::RenameDataParams{"kp1", "kp1_renamed"}).execute(ctx).success);
+    REQUIRE(commands::RenameData(commands::RenameDataParams{"keypoints_table", "table_renamed"}).execute(ctx).success);
+    REQUIRE(commands::RenameData(commands::RenameDataParams{"joint_angle", "elbow_angle"}).execute(ctx).success);
+
+    auto const res_after_rename = requireExpected(propagateMonteCarlo(*fx.dm, cfg));
+    CHECK(rawCubeTensor(res_after_rename.uncertainty)->materializeFlat() == flat_a);
+
+    MonteCarloConfig zero_cfg = cfg;
+    for (auto & p: zero_cfg.perturbations) {
+        p.model = IsotropicGaussianNoise{.sd = 0.0};
+    }
+    auto const zero_res = requireExpected(propagateMonteCarlo(*fx.dm, zero_cfg));
+    auto const zero_sd = requireOptional(extractStandardError(zero_res.uncertainty, 0));
+    auto const zero_bias = requireOptional(estimateBias(zero_res.uncertainty, 0));
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK_THAT(zero_sd[i], WithinAbs(0.0f, 1e-6f));
+        CHECK_THAT(zero_bias[i], WithinAbs(0.0f, 1e-5f));
+    }
+}
+
+TEST_CASE("MonteCarloPropagator supports 2D TensorData targets and returns clean errors on invalid configs",
+          "[Diagnostics][MonteCarloPropagator][error]") {
+    auto const fx = buildThreeKeypointAnglePipeline({45.0, 90.0}, 40.0);
+
+    SECTION("Propagates directly to intermediate 2D TensorData (keypoints_table [N, 6])") {
+        MonteCarloConfig const cfg{
+                .target = VersionedEntityId{.id = fx.table_id, .version = 0U},
+                .perturbations = {
+                        RootNoiseSpec{.root_container_id = fx.kp1_id, .model = IsotropicGaussianNoise{.sd = 2.0}},
+                },
+                .num_draws = 32,
+                .seed = 123,
+        };
+        auto const res = requireExpected(propagateMonteCarlo(*fx.dm, cfg));
+        CHECK(res.compiled_node_count == 1);
+        CHECK(rawCubeTensor(res.uncertainty)->shape() == std::vector<std::size_t>{32, 2, 6});
+
+        auto const sd_col0 = requireOptional(extractStandardError(res.uncertainty, 0));
+        auto const sd_col2 = requireOptional(extractStandardError(res.uncertainty, 2));
+        CHECK(sd_col0[0] > 0.5f);
+        CHECK_THAT(sd_col2[0], WithinAbs(0.0f, 1e-6f));
+    }
+
+    SECTION("Rejects invalid parameters and disconnected roots cleanly") {
+        MonteCarloConfig bad_draws{
+                .target = VersionedEntityId{.id = fx.angle_id, .version = 0U},
+                .perturbations = {RootNoiseSpec{.root_container_id = fx.kp1_id, .model = IsotropicGaussianNoise{.sd = 1.0}}},
+                .num_draws = 0,
+        };
+        CHECK_FALSE(propagateMonteCarlo(*fx.dm, bad_draws).has_value());
+
+        MonteCarloConfig neg_sd{
+                .target = VersionedEntityId{.id = fx.angle_id, .version = 0U},
+                .perturbations = {RootNoiseSpec{.root_container_id = fx.kp1_id, .model = IsotropicGaussianNoise{.sd = -1.0}}},
+                .num_draws = 8,
+        };
+        CHECK_FALSE(propagateMonteCarlo(*fx.dm, neg_sd).has_value());
+
+        auto unrelated = std::make_shared<PointData>();
+        fx.dm->setData<PointData>("unrelated_kp", unrelated, TimeKey("cam"));
+        MonteCarloConfig disconnected{
+                .target = VersionedEntityId{.id = fx.angle_id, .version = 0U},
+                .perturbations = {RootNoiseSpec{
+                        .root_container_id = fx.dm->resolveDataKey("unrelated_kp"),
+                        .model = IsotropicGaussianNoise{.sd = 1.0}}},
+                .num_draws = 8,
+        };
+        CHECK_FALSE(propagateMonteCarlo(*fx.dm, disconnected).has_value());
+    }
+}

@@ -24,10 +24,16 @@ set_target_properties(DiagnosticsContracts PROPERTIES
 add_library(Diagnostics STATIC
     Consumers/UncertaintyConsumers.hpp
     Consumers/UncertaintyConsumers.cpp
+    Perturbations/GaussianPerturbation.hpp
+    Perturbations/GaussianPerturbation.cpp
+    Propagation/MonteCarloPropagator.hpp
+    Propagation/MonteCarloPropagator.cpp
     Sampling/SobolSequence.hpp
     Sampling/SobolSequence.cpp
     Sampling/ParameterPerturbation.hpp
     Sampling/ParameterPerturbation.cpp
+    ShadowDag/CompiledShadowDag.hpp
+    ShadowDag/CompiledShadowDag.cpp
     Uncertainty/UncertaintyStore.hpp
     Uncertainty/UncertaintyStore.cpp
 )
@@ -46,7 +52,15 @@ target_link_libraries(Diagnostics
         WhiskerToolbox::Entity
         WhiskerToolbox::ParameterSchema
     PRIVATE
+        DataManager
+        TransformsV2
+        WhiskerToolbox::TensorDesign
         WhiskerToolbox::TensorData
+        WhiskerToolbox::AnalogTimeSeries
+        WhiskerToolbox::PointData
+        WhiskerToolbox::DigitalTimeSeries
+        WhiskerToolbox::LineData
+        WhiskerToolbox::MaskData
         reflectcpp::reflectcpp
 )
 
