@@ -67,7 +67,7 @@
     },
     {
       "id": "FUZZ-003",
-      "status": "open",
+      "status": "fixed",
       "classification": "production_bug",
       "first_seen": "2026-12-22",
       "last_seen": "2026-12-22",
@@ -76,23 +76,23 @@
       "target": "TransformFuzzCoverage",
       "fingerprint": "TransformFuzzCoverage::AnalogTimeSeries::MetamorphicLineage::unsorted_setData_value_time_scramble",
       "suspected_files": [
-        "src/DataObjects/AnalogTimeSeries/Analog_Time_Series.cpp#L181-L191",
+        "src/DataObjects/AnalogTimeSeries/Analog_Time_Series.cpp#L181-L210",
         "src/TimeFrame/TimeIndexStorage.cpp#L206-L210",
         "src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/storage/OwningRaggedStorage.hpp#L391-L403",
         "src/TransformsV2/algorithms/PointCoordinateReduction/PointCoordinateReduction.cpp#L94-L125",
         "src/TransformsV2/detail/PipelineOutputBuilder.hpp#L128-L137"
       ],
-      "root_cause": "AnalogTimeSeries::setData(analog_vector, time_vector) stores analog_vector in caller order while TimeIndexStorageFactory::createFromTimeIndices() / SparseTimeIndexStorage silently std::sort()s time_vector, scrambling value-to-timestamp alignment whenever inputs are non-chronological (such as ragged reductions emitted from OwningRaggedStorage with out-of-order insertion blocks).",
-      "condition": "Any TransformsV2 pipeline reducing a ragged container with non-chronological timestamp blocks into AnalogTimeSeries (e.g. PointCoordinate -> SumReduction -> SumReduction, ExtractLineSubsegmentWithContext -> CalculateLineLengthWithContext -> SumReduction -> AnalogDifference, CalculateMaskAreaWithContext -> SumReduction -> AnalogDifference, CalculateLineAngleWithContext -> SumReduction -> AnalogIntervalThreshold) triggers Laws M1 and M2 violations in TransformFuzzCoverage.",
+      "root_cause": "AnalogTimeSeries::setData(analog_vector, time_vector) stored analog_vector in caller order while TimeIndexStorageFactory::createFromTimeIndices() / SparseTimeIndexStorage silently std::sort()ed time_vector, scrambling value-to-timestamp alignment whenever inputs were non-chronological (such as ragged reductions emitted from OwningRaggedStorage with out-of-order insertion blocks).",
+      "condition": "Any caller or TransformsV2 pipeline constructing AnalogTimeSeries from unsorted (values, times) vectors (e.g. ragged reductions over OwningRaggedStorage with non-chronological blocks) scrambled value-to-timestamp pairs.",
       "active_swarm": [],
-      "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer\"",
+      "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"test_data_manager_all\"",
       "minimized_reproducer": null,
-      "fixed_in_commit": null,
-      "regression_test": null
+      "fixed_in_commit": "uncommitted",
+      "regression_test": "src/DataObjects/AnalogTimeSeries/Analog_Time_Series.test.cpp :: \"AnalogTimeSeries preserves value-to-timestamp alignment for unsorted inputs\""
     },
     {
       "id": "FUZZ-004",
-      "status": "open",
+      "status": "fixed",
       "classification": "production_bug",
       "first_seen": "2026-12-22",
       "last_seen": "2026-12-22",
@@ -101,15 +101,15 @@
       "target": "TransformFuzzCoverage",
       "fingerprint": "TransformFuzzCoverage::ShiftDigitalEventSeries::MetamorphicLineage::clock_ticks_written_as_timeframe_index",
       "suspected_files": [
-        "src/TransformsV2/algorithms/Temporal/NormalizeTime.hpp#L243-L276"
+        "src/TransformsV2/algorithms/Temporal/NormalizeTime.hpp#L243-L286"
       ],
-      "root_cause": "shiftDigitalEventSeries() iterates input.view() (which yields physical ClockTicks, e.g. frame 7 -> tick 70 on a 10-tick clock), adds params.offset, and then writes shifted_event.getValue() directly as TimeFrameIndex on the original TimeFrame without converting ClockTicks back to TimeFrameIndex, scaling indices by clock stride and pushing them past getTotalFrameCount().",
-      "condition": "Running ShiftDigitalEventSeries (or ShiftDigitalEventSeries -> EventToInterval) on an absolute-time DigitalEventSeries attached to a non-unit-stride TimeFrame (e.g. 10-tick primary clock) emits out-of-range TimeFrame warnings and fails Laws M1 and M2 in TransformFuzzCoverage.",
+      "root_cause": "shiftDigitalEventSeries() iterated input.view() (which yields physical ClockTicks, e.g. frame 7 -> tick 70 on a 10-tick clock), added params.offset, and then wrote shifted_event.getValue() directly as TimeFrameIndex on the original TimeFrame without converting ClockTicks back via TimeFrame::getIndexAtTime(), scaling indices by clock stride and pushing them past getTotalFrameCount().",
+      "condition": "Running ShiftDigitalEventSeries on an absolute-time DigitalEventSeries attached to a non-unit-stride TimeFrame (e.g. 10-tick primary clock) wrote raw ClockTicks as TimeFrameIndex and emitted out-of-range TimeFrame warnings.",
       "active_swarm": [],
-      "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer\"",
+      "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"test_TransformsV2_all\"",
       "minimized_reproducer": null,
-      "fixed_in_commit": null,
-      "regression_test": null
+      "fixed_in_commit": "uncommitted",
+      "regression_test": "src/TransformsV2/algorithms/Temporal/NormalizeTime.test.cpp :: \"ShiftDigitalEventSeries converts shifted ClockTicks back to TimeFrameIndex\""
     },
     {
       "id": "FUZZ-005",
@@ -172,9 +172,32 @@
         "tests/Entity/oracle_v2/MetamorphicLineageVerifier.cpp#L292-L300"
       ],
       "root_cause": "Pending triage between TransformCouplingCatalog signed alignment_time stencil composition and an oracle_spec_bug in MetamorphicLineageVerifier's DigitalEventSeries perturbation: shifting a non-ancestor event across an ancestor event's timestamp in sorted DigitalEventSeries order shifts y_j's flat index while preserving total count, tripping digestPreserved()'s positional check.",
-      "condition": "Chained pipeline NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative fails Law M1 at output idx=3 after perturbing non-ancestor events in TransformFuzzCoverage.",
+      "condition": "Chained pipeline NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative (and ShiftDigitalEventSeries -> EventToInterval after FUZZ-004) fails Law M1/M2 when perturbing a DigitalEventSeries event across a neighbor's timestamp swaps flat array indices in cf_digests.",
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer\"",
+      "minimized_reproducer": null,
+      "fixed_in_commit": null,
+      "regression_test": null
+    },
+    {
+      "id": "FUZZ-008",
+      "status": "open",
+      "classification": "production_bug",
+      "first_seen": "2026-12-22",
+      "last_seen": "2026-12-22",
+      "hit_count": 1,
+      "engine": "shadow-oracle",
+      "target": "TransformFuzzCoverage",
+      "fingerprint": "TransformFuzzCoverage::RaggedToAnalogLineage::MetamorphicLineage::unsorted_block_order_vs_sorted_analog_mapping",
+      "suspected_files": [
+        "src/TransformsV2/core/TransformPipeline.cpp#L110-L122",
+        "src/TransformsV2/detail/PipelineOutputBuilder.hpp#L117-L140",
+        "src/TransformsV2/algorithms/PointCoordinateReduction/PointCoordinateReduction.cpp#L91-L125"
+      ],
+      "root_cause": "Unmasked after fixing FUZZ-003: OwningRaggedStorage stores non-chronological timestamp blocks in insertion order, whereas AnalogTimeSeries::setData now co-sorts (time_vector, analog_vector) into chronological order. TransformPipeline.cpp assumes in_count == out_count container transforms (such as PointCoordinateReduction) have an identity AffineBijection1To1 mapping, and PipelineOutputBuilder / TimeGroupedMapping records source-to-output indices in unsorted ragged block order rather than the chronologically sorted AnalogTimeSeries order.",
+      "condition": "Running PointCoordinateReduction, PointCoordinate -> SumReduction, or ExtractLinePointWithContext / CalculateMaskAreaWithContext -> SumReduction on a ragged container with non-chronological timestamp blocks fails Laws M1 and M2 in TransformFuzzCoverage.",
+      "active_swarm": [],
+      "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"ShadowOracle TransformsV2\"",
       "minimized_reproducer": null,
       "fixed_in_commit": null,
       "regression_test": null

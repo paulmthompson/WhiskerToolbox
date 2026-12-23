@@ -184,6 +184,25 @@ void AnalogTimeSeries::setData(std::vector<float> analog_vector, std::vector<Tim
         return;
     }
 
+    if (!std::ranges::is_sorted(time_vector)) {
+        std::vector<size_t> order(time_vector.size());
+        std::ranges::iota(order, size_t{0});
+        std::ranges::stable_sort(order, [&](size_t a, size_t b) {
+            return time_vector[a] < time_vector[b];
+        });
+
+        std::vector<float> sorted_analog;
+        std::vector<TimeFrameIndex> sorted_times;
+        sorted_analog.reserve(analog_vector.size());
+        sorted_times.reserve(time_vector.size());
+        for (size_t const idx: order) {
+            sorted_analog.push_back(analog_vector[idx]);
+            sorted_times.push_back(time_vector[idx]);
+        }
+        analog_vector = std::move(sorted_analog);
+        time_vector = std::move(sorted_times);
+    }
+
     _data_storage = AnalogDataStorageWrapper(VectorAnalogDataStorage(std::move(analog_vector)));
     _time_storage = TimeIndexStorageFactory::createFromTimeIndices(std::move(time_vector));
     _identity.bumpVersion();

@@ -36,11 +36,12 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 | :--- | :---: | :---: | :--- | :--- | :--- | :--- |
 | **`FUZZ-001`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `RegistryCommandFuzzer` | `src/Commands/Identity/MoveByEntityIds.cpp#L114-L132` | `MoveByEntityIds::execute()` short-circuited `requested_ids.empty()` / `src_cid == dst_cid` before storage-ownership & cross-clock precondition checks (`9469bf5a91`) | `src/Commands/Identity/IdentityCommands.test.cpp` (`Storage ownership and cross-clock guards run before empty-ID and self-move shortcuts`) |
 | **`FUZZ-002`** | 🔴 `open` | `production_bug` | `ShadowOracle` / `RegistryCommandFuzzer` | `src/DataObjects/DigitalTimeSeries/Digital_Interval_Series.cpp#L24-L28`, `PruneOverlappingIntervals.cpp#L54` | `PruneOverlappingIntervals` + `DigitalIntervalSeries(vec)` stores contiguous intervals (`[a,b]`, `[b+1,c]`) in `IntervalLayout::Disjoint`; `DeleteByEntityIds::undo()` (`addEvent`) bridges/coalesces them and tombstones an unrelated `EntityId` | *(pending fix)* |
-| **`FUZZ-003`** | 🔴 `open` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.cpp#L181-L191` | `AnalogTimeSeries::setData(values, times)` stores unsorted `values` as-is while `SparseTimeIndexStorage` sorts `times`, silently scrambling value-to-timestamp alignment | *(pending fix)* |
-| **`FUZZ-004`** | 🔴 `open` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/algorithms/Temporal/NormalizeTime.hpp#L243-L276` | `shiftDigitalEventSeries()` reads physical `ClockTicks` from `input.view()` and writes them directly into `TimeFrameIndex` storage without converting back | *(pending fix)* |
+| **`FUZZ-003`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.cpp#L181-L210` | `AnalogTimeSeries::setData(values, times)` stored unsorted `values` as-is while `SparseTimeIndexStorage` sorted `times`, scrambling value-to-timestamp alignment *(uncommitted)* | `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.test.cpp` (`AnalogTimeSeries preserves value-to-timestamp alignment for unsorted inputs`) |
+| **`FUZZ-004`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/algorithms/Temporal/NormalizeTime.hpp#L243-L286` | `shiftDigitalEventSeries()` read physical `ClockTicks` from `input.view()` and wrote them directly into `TimeFrameIndex` storage without converting back *(uncommitted)* | `src/TransformsV2/algorithms/Temporal/NormalizeTime.test.cpp` (`ShiftDigitalEventSeries converts shifted ClockTicks back to TimeFrameIndex`) |
 | **`FUZZ-005`** | 🟡 `open` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/core/TransformCouplingCatalog.cpp#L102-L159` | `AnalogDifference`, `TensorCentralDifference`, and `TensorTemporalNeighbors` read array rows (`r ± w`), whereas `TransformCouplingCatalog` declares frame-unit `WindowStencil` (under-approximated on gapped containers) | *(pending fix)* |
 | **`FUZZ-006`** | 🟡 `open` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/core/TransformCouplingCatalog.cpp#L173-L208` | `AnalogIntervalThreshold` / `AnalogEventThreshold` greedy lockout & run-merging cascades exceed their declared local `WindowStencil` | *(pending fix)* |
-| **`FUZZ-007`** | 🟡 `open` | `production_bug` *(triage pending)* | `ShadowOracle` / `TransformFuzzCoverage` | `TransformCouplingCatalog.cpp` / `MetamorphicLineageVerifier.cpp#L292-L300` | Chained `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative` fails Law M1 at `output idx=3` (signed stencil offset vs. perturbation index reordering) | *(pending triage)* |
+| **`FUZZ-007`** | 🟡 `open` | `production_bug` *(triage pending)* | `ShadowOracle` / `TransformFuzzCoverage` | `TransformCouplingCatalog.cpp` / `MetamorphicLineageVerifier.cpp#L194-L300` | Event-perturbation index crossing on `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative` and `ShiftDigitalEventSeries -> EventToInterval` trips Law M1/M2 positional digest check | *(pending triage)* |
+| **`FUZZ-008`** | 🔴 `open` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `TransformPipeline.cpp#L110-L122`, `PipelineOutputBuilder.hpp#L117-L140` | Unmasked by `FUZZ-003` fix: `Ragged -> AnalogTimeSeries` provenance (`AffineBijection1To1` / `TimeGroupedMapping`) records unsorted ragged block order instead of chronologically sorted `AnalogTimeSeries` order | *(pending fix)* |
 
 ---
 
@@ -103,46 +104,37 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 
 ### `FUZZ-003` — `AnalogTimeSeries::setData(values, times)` scrambles value-to-timestamp alignment on unsorted inputs
 
-- **Status:** `open` · **Classification:** `production_bug` (critical silent data corruption) · **First Seen:** `2026-12-22`
+- **Status:** `fixed` *(uncommitted)* · **Classification:** `production_bug` (critical silent data corruption) · **First Seen:** `2026-12-22`
 - **Engine / Target:** `ShadowOracle` / `TransformFuzzCoverage`
 - **Fingerprint:** `TransformFuzzCoverage::AnalogTimeSeries::MetamorphicLineage::unsorted_setData_value_time_scramble`
 - **Diagnosed Locations:**
-  - `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.cpp#L181-L191`
+  - `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.cpp#L181-L210`
   - `src/TimeFrame/TimeIndexStorage.cpp#L206-L210`
   - `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/storage/OwningRaggedStorage.hpp#L391-L403`
   - `src/TransformsV2/algorithms/PointCoordinateReduction/PointCoordinateReduction.cpp#L94-L125`
   - `src/TransformsV2/detail/PipelineOutputBuilder.hpp#L128-L137`
 - **Root Cause & Trigger Condition:**
   - `OwningRaggedStorage::_insertEntry()` appends out-of-order timestamp blocks at the back (`_blocks_chronological = false`), so `RaggedTimeSeries::elements()` iterates in insertion-block order (e.g., `[t=7, t=2]`).
-  - `PointCoordinateReduction` and `PipelineOutputBuilder<AnalogTimeSeries, float>::finalize()` pass those unsorted `(values, times)` vectors to `AnalogTimeSeries::setData(analog_vector, time_vector)`. `setData()` stores `analog_vector` unchanged while `SparseTimeIndexStorage` silently sorts `_time_indices`, swapping frame `7`'s value onto frame `2` and vice versa.
-  - Reproduces on pipelines such as `PointCoordinate -> SumReduction -> SumReduction`, `ExtractLineSubsegmentWithContext -> CalculateLineLengthWithContext -> SumReduction -> AnalogDifference`, `CalculateMaskAreaWithContext -> SumReduction -> AnalogDifference`, and `CalculateLineAngleWithContext -> SumReduction -> AnalogIntervalThreshold`.
-- **Exact Reproducer (`~2.1 s`):**
-  ```bash
-  ctest --preset my-clang-release --output-on-failure \
-      -R "ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer"
-  ```
-- **Proposed Fix Direction:**
-  - In `AnalogTimeSeries::setData(analog_vector, time_vector)`, add an $O(N)$ `std::is_sorted(time_vector.begin(), time_vector.end())` fast path and co-sort `(time_vector, analog_vector)` when unsorted. Add a colocated unit test beside `AnalogTimeSeries`.
+  - `PointCoordinateReduction` and `PipelineOutputBuilder<AnalogTimeSeries, float>::finalize()` pass those unsorted `(values, times)` vectors to `AnalogTimeSeries::setData(analog_vector, time_vector)`. `setData()` previously stored `analog_vector` unchanged while `SparseTimeIndexStorage` silently sorted `_time_indices`, swapping frame `7`'s value onto frame `2` and vice versa.
+- **Resolution & Regression Test:**
+  - Added an $O(N)$ `std::ranges::is_sorted(time_vector)` fast path in `AnalogTimeSeries::setData(analog_vector, time_vector)` that stably co-sorts `(time_vector, analog_vector)` via index permutation whenever `time_vector` is unsorted (covering both `setData` and the `(values, times)` constructor).
+  - Regression test: `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.test.cpp` — `"AnalogTimeSeries preserves value-to-timestamp alignment for unsorted inputs"`.
+  - *(Note: fixing value-to-timestamp sorting unmasked a separate lineage-mapping permutation bug in `TransformsV2`, now tracked as **`FUZZ-008`**.)*
 
 ---
 
 ### `FUZZ-004` — `shiftDigitalEventSeries()` writes physical `ClockTicks` directly into `TimeFrameIndex` storage
 
-- **Status:** `open` · **Classification:** `production_bug` (critical unit/scale corruption) · **First Seen:** `2026-12-22`
+- **Status:** `fixed` *(uncommitted)* · **Classification:** `production_bug` (critical unit/scale corruption) · **First Seen:** `2026-12-22`
 - **Engine / Target:** `ShadowOracle` / `TransformFuzzCoverage`
 - **Fingerprint:** `TransformFuzzCoverage::ShiftDigitalEventSeries::MetamorphicLineage::clock_ticks_written_as_timeframe_index`
 - **Diagnosed Location:**
-  - `src/TransformsV2/algorithms/Temporal/NormalizeTime.hpp#L243-L276`
+  - `src/TransformsV2/algorithms/Temporal/NormalizeTime.hpp#L243-L286`
 - **Root Cause & Trigger Condition:**
-  - `shiftDigitalEventSeries()` iterates `input.view()` (which converts stored `TimeFrameIndex` values into physical `ClockTicks`, e.g., `frame 7 -> tick 70` on a 10-tick clock), adds `params.offset`, and then constructs `TimeFrameIndex(shifted_event.getValue())` on the original `TimeFrame` without converting `ClockTicks` back to `TimeFrameIndex`.
-  - Indices are scaled by the clock stride, triggering `Index 70/90/180/270 out of range for time frame of size 40` warnings and failing Laws M1/M2 on `ShiftDigitalEventSeries -> EventToInterval`.
-- **Exact Reproducer (`~2.1 s`):**
-  ```bash
-  ctest --preset my-clang-release --output-on-failure \
-      -R "ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer"
-  ```
-- **Proposed Fix Direction:**
-  - Convert shifted `ClockTicks` back to `TimeFrameIndex` via `input.getTimeFrame()->getIndexAtTime(...)` (or shift in `TimeFrameIndex` space if `params.offset` is defined in frames—confirm contract in `NormalizeTime.hpp` tests) and add a non-unit-stride `TimeFrame` regression test.
+  - `shiftDigitalEventSeries()` iterated `input.view()` (which converts stored `TimeFrameIndex` values into physical `ClockTicks`, e.g., `frame 7 -> tick 70` on a 10-tick clock), added `params.offset`, and previously constructed `TimeFrameIndex(shifted_event.getValue())` on the original `TimeFrame` without converting `ClockTicks` back to `TimeFrameIndex`, scaling indices by the clock stride and triggering `Index ... out of range for time frame of size 40` warnings.
+- **Resolution & Regression Test:**
+  - Updated `shiftDigitalEventSeries()` to map shifted physical `ClockTicks` back to `TimeFrameIndex` via `time_frame->getIndexAtTime(shifted_event)` whenever an absolute-time series has a populated `TimeFrame` (preserving relative `ClockTicks` storage unchanged for relative-time inputs).
+  - Regression test: `src/TransformsV2/algorithms/Temporal/NormalizeTime.test.cpp` — `"ShiftDigitalEventSeries converts shifted ClockTicks back to TimeFrameIndex"`.
 
 ---
 
@@ -184,19 +176,38 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 
 ---
 
-### `FUZZ-007` — Chained `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative` Law M1 index shift
+### `FUZZ-007` — `DigitalEventSeries` perturbation index crossing in `MetamorphicLineageVerifier` (`NormalizeDigitalEventSeriesRelative` / `ShiftDigitalEventSeries -> EventToInterval`)
 
 - **Status:** `open` · **Classification:** `production_bug` *(needs triage: stencil vs. `oracle_spec_bug`)* · **First Seen:** `2026-12-22`
 - **Engine / Target:** `ShadowOracle` / `TransformFuzzCoverage`
 - **Fingerprint:** `TransformFuzzCoverage::NormalizeDigitalEventSeriesRelative::MetamorphicLineage::chained_law_m1_index_shift`
 - **Diagnosed Locations:**
   - `src/TransformsV2/core/TransformCouplingCatalog.cpp`
-  - `tests/Entity/oracle_v2/MetamorphicLineageVerifier.cpp#L292-L300`
+  - `tests/Entity/oracle_v2/MetamorphicLineageVerifier.cpp#L194-L300`
 - **Root Cause & Trigger Condition:**
-  - `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative` fails Law M1 at `output idx=3` after perturbing 5 non-ancestor events.
-  - Needs triage between (a) `TransformCouplingCatalog` stencil composition for signed `alignment_time` offsets and (b) `MetamorphicLineageVerifier`'s `DigitalEventSeries` perturbation shifting a non-ancestor event *across* an ancestor event's timestamp in sorted order, which changes `y_j`'s flat array index while keeping `cf_digests.size() == expected_total_count`, tripping `digestPreserved()`'s positional check.
+  - `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative` (and `ShiftDigitalEventSeries -> EventToInterval` even after `FUZZ-004`) fail Law M1/M2 when perturbing a `DigitalEventSeries` event via `{1, -1, 2, -2, 3, -3}` jumps *across* an adjacent event's timestamp in sorted `DigitalEventSeries` order, swapping their flat indices in `cf_digests` while keeping `cf_digests.size() == expected_total_count`, tripping `digestPreserved()`'s positional check.
 - **Exact Reproducer (`~2.1 s`):**
   ```bash
   ctest --preset my-clang-release --output-on-failure \
       -R "ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer"
+  ```
+
+---
+
+### `FUZZ-008` — Unsorted `RaggedTimeSeries -> AnalogTimeSeries` lineage permutation mismatch in `TransformPipeline` / `PipelineOutputBuilder`
+
+- **Status:** `open` · **Classification:** `production_bug` (lineage mapping permutation) · **First Seen:** `2026-12-22`
+- **Engine / Target:** `ShadowOracle` / `TransformFuzzCoverage`
+- **Fingerprint:** `TransformFuzzCoverage::RaggedToAnalogLineage::MetamorphicLineage::unsorted_block_order_vs_sorted_analog_mapping`
+- **Diagnosed Locations:**
+  - `src/TransformsV2/core/TransformPipeline.cpp#L110-L122`
+  - `src/TransformsV2/detail/PipelineOutputBuilder.hpp#L117-L140`
+  - `src/TransformsV2/algorithms/PointCoordinateReduction/PointCoordinateReduction.cpp#L91-L125`
+- **Root Cause & Trigger Condition:**
+  - Unmasked after fixing `FUZZ-003`: `OwningRaggedStorage` stores out-of-order timestamp blocks in insertion order (e.g., `[t=12, t=3, t=25, t=8, t=2]`), while `AnalogTimeSeries::setData` now properly co-sorts `(times, values)` into chronological order (`[t=2, t=3, t=8, t=12, t=25]`).
+  - `TransformPipeline.cpp` assumes any container transform with `in_count == out_count` (such as `PointCoordinateReduction`) has an identity `AffineBijection1To1` mapping, and `PipelineOutputBuilder` / `TimeGroupedMapping` records source-to-output indices in unsorted ragged block order instead of matching the chronologically sorted `AnalogTimeSeries` order.
+  - Fails Laws M1 and M2 on `PointCoordinateReduction`, `PointCoordinate -> SumReduction`, and `ExtractLinePointWithContext / CalculateMaskAreaWithContext -> SumReduction`.
+- **Exact Reproducer (`~3.2 s`):**
+  ```bash
+  ctest --preset my-clang-release --output-on-failure -R "ShadowOracle TransformsV2"
   ```
