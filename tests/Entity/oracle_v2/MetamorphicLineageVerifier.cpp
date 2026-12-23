@@ -181,6 +181,29 @@ template<typename RaggedT, typename PerturbFn>
                                     ? static_cast<std::int64_t>(src_clock->getTotalFrameCount() - 1)
                                     : std::numeric_limits<std::int64_t>::max() / 2;
 
+                    // Compute nearest unperturbed neighbor timestamps so perturbed events never
+                    // jump across an unperturbed event and shift its sorted array index.
+                    std::vector<std::int64_t> prev_unperturbed(
+                            n, std::numeric_limits<std::int64_t>::min());
+                    std::vector<std::int64_t> next_unperturbed(
+                            n, std::numeric_limits<std::int64_t>::max());
+                    std::int64_t last_fixed = std::numeric_limits<std::int64_t>::min();
+                    for (std::size_t i = 0U; i < n; ++i) {
+                        if (!perturb_indices.contains(i)) {
+                            last_fixed = ptr->getStoredEvent(i).getValue();
+                        } else {
+                            prev_unperturbed[i] = last_fixed;
+                        }
+                    }
+                    std::int64_t next_fixed = std::numeric_limits<std::int64_t>::max();
+                    for (std::size_t i = n; i-- > 0U;) {
+                        if (!perturb_indices.contains(i)) {
+                            next_fixed = ptr->getStoredEvent(i).getValue();
+                        } else {
+                            next_unperturbed[i] = next_fixed;
+                        }
+                    }
+
                     auto out = std::make_shared<DigitalEventSeries>();
                     out->setTimeFrame(ptr->getTimeFrame());
                     bool perturbed = false;
@@ -193,7 +216,9 @@ template<typename RaggedT, typename PerturbFn>
                         bool shifted = false;
                         for (std::int64_t const delta: {1, -1, 2, -2, 3, -3}) {
                             std::int64_t const cand = orig.getValue() + delta;
-                            if (cand < 0 || cand > max_frame || occupied.contains(cand)) {
+                            if (cand < 0 || cand > max_frame ||
+                                cand <= prev_unperturbed[i] || cand >= next_unperturbed[i] ||
+                                occupied.contains(cand)) {
                                 continue;
                             }
                             ClockTicks const ct =

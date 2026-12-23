@@ -375,4 +375,36 @@ TEST_CASE("ShadowOracle Metamorphic - Multi-step MaskToLine -> ExtractLineSubseg
         CHECK(report.law_m1_checks == 3U);
         CHECK(report.law_m2_checks == 3U);
     }
+
+    // 4. Densely packed DigitalEventSeries under chained NormalizeDigitalEventSeriesRelative:
+    //    order-preserving perturbations must not cross unperturbed ancestors and reorder indices.
+    {
+        auto ev = std::make_shared<DigitalEventSeries>();
+        ev->setTimeFrame(tf);
+        for (std::int64_t const frame: {2, 3, 6, 7, 10, 11}) {
+            ev->addEvent(TimeFrameIndex{frame});
+        }
+        auto const src_w = dm.writeData("ev_dense", ev, TimeKey("time"), ContainerWriteOptions{});
+        REQUIRE(src_w.status == ContainerWriteStatus::Success);
+
+        TransformPipeline pipe;
+        pipe.addStep(
+                "NormalizeDigitalEventSeriesRelative",
+                Neuralyzer::Transforms::V2::NormalizeTimeParamsV2{
+                        .alignment_time = ClockTicks{20}});
+        pipe.addStep(
+                "NormalizeDigitalEventSeriesRelative",
+                Neuralyzer::Transforms::V2::NormalizeTimeParamsV2{
+                        .alignment_time = ClockTicks{-10}});
+
+        PipelineExecutionProvenance prov;
+        EntityId const dst_cid = executeAndStoreDerived(
+                dm, DerivedPipelineTarget{.src_key = "ev_dense", .dst_key = "ev_dense_norm"}, pipe, prov);
+        auto const report =
+                verifyPipelineMetamorphicLineage(dm, pipe, src_w.container_id, dst_cid, rng, 16U);
+        INFO(report.formatReport());
+        REQUIRE(report.ok);
+        CHECK(report.law_m1_checks == 6U);
+        CHECK(report.law_m2_checks == 6U);
+    }
 }

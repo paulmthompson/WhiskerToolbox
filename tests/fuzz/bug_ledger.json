@@ -160,25 +160,24 @@
     },
     {
       "id": "FUZZ-007",
-      "status": "open",
-      "classification": "production_bug",
+      "status": "fixed",
+      "classification": "oracle_spec_bug",
       "first_seen": "2026-12-22",
-      "last_seen": "2026-12-22",
+      "last_seen": "2026-12-23",
       "hit_count": 1,
       "engine": "shadow-oracle",
       "target": "TransformFuzzCoverage",
       "fingerprint": "TransformFuzzCoverage::NormalizeDigitalEventSeriesRelative::MetamorphicLineage::chained_law_m1_index_shift",
       "suspected_files": [
-        "src/TransformsV2/core/TransformCouplingCatalog.cpp",
-        "tests/Entity/oracle_v2/MetamorphicLineageVerifier.cpp#L292-L300"
+        "tests/Entity/oracle_v2/MetamorphicLineageVerifier.cpp#L179-L235"
       ],
-      "root_cause": "Pending triage between TransformCouplingCatalog signed alignment_time stencil composition and an oracle_spec_bug in MetamorphicLineageVerifier's DigitalEventSeries perturbation: shifting a non-ancestor event across an ancestor event's timestamp in sorted DigitalEventSeries order shifts y_j's flat index while preserving total count, tripping digestPreserved()'s positional check.",
-      "condition": "Chained pipeline NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative (and ShiftDigitalEventSeries -> EventToInterval after FUZZ-004) fails Law M1/M2 when perturbing a DigitalEventSeries event across a neighbor's timestamp swaps flat array indices in cf_digests.",
+      "root_cause": "Oracle specification bug in MetamorphicLineageVerifier::cloneWithPerturbedElements() for DigitalEventSeries: shifting a non-ancestor event by delta in {1, -1, 2, -2, 3, -3} checked occupancy and forbidden_windows but did not prevent the shifted event from jumping past an unperturbed ancestor event's timestamp. Because DigitalEventSeries stores events in sorted timestamp order, jumping across an ancestor shifted the ancestor's flat index while preserving total event count, causing digestPreserved()'s positional check to report a false-positive Law M1 violation on pure 1:1 shifts such as NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative.",
+      "condition": "Chained pipeline NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative on a DigitalEventSeries with closely spaced events failed Law M1 when perturbing a non-ancestor event crossed an unperturbed ancestor's timestamp.",
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer\"",
       "minimized_reproducer": null,
-      "fixed_in_commit": null,
-      "regression_test": null
+      "fixed_in_commit": "uncommitted",
+      "regression_test": "tests/Entity/oracle_v2/MetamorphicLineageVerifier.test.cpp :: \"ShadowOracle Metamorphic - Multi-step MaskToLine -> ExtractLineSubsegment, GlobalMomentCoupling, and ClockTicks shift\" (densely packed DigitalEventSeries under chained NormalizeDigitalEventSeriesRelative) & ShadowOracle TransformsV2 (#125 PASS)"
     },
     {
       "id": "FUZZ-008",
