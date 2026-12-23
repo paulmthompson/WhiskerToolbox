@@ -1,0 +1,274 @@
+---
+title: "Temporal Gap Semantics & Physical Continuity (`ClockTicks` Architecture)"
+description: "Unified ClockTicks-based continuity and gap-segmentation architecture spanning TimeFrame, Entity CouplingStencil, TransformsV2, Diagnostics, CorePlotting, and DataViewer_Widget"
+format: html
+---
+
+> **Related Docs:** [TimeFrame Resampling & Upsampling Roadmap](roadmap.md) · [ShadowOracle v2 Roadmap](../Entity/shadow_oracle_v2_roadmap.md) · [Fuzzing Bug Ledger](../fuzz/fuzz_bug_ledger.md) · [Uncertainty & Pre-Analytical Diagnostics](../architecture/experimental_gotchas_and_uncertainty.qmd)
+
+---
+
+## 1. Motivation: Five Contradictory Definitions of a "Gap"
+
+Auditing `FUZZ-005` (`AnalogDifference`, `TensorCentralDifference`, and `TensorTemporalNeighbors` violating `CouplingStencil` Laws M1/M2 on gapped containers) revealed a deeper cross-cutting architectural defect: WhiskerToolbox currently has **no single source of truth** for what constitutes a temporal gap. Instead, five subsystems implement mutually inconsistent rules in incompatible units:
+
+| Subsystem | Current File(s) | Current Gap Rule | Unit Used | Concrete Failure Mode |
+| :--- | :--- | :--- | :---: | :--- |
+| **Finite-difference & lag transforms** | `AnalogDifference.cpp`, `TensorCentralDifference.cpp`, `TensorTemporalNeighbors.cpp` | **None** (index-adjacent `i ± w`) | Storage array index | Computes `(f(50) - f(10)) / 2` across tracking dropouts and leaks features across inter-trial gaps; breaks `WindowStencil` (`FUZZ-005`) |
+| **Spectral & resampling transforms** | `SincInterpolation.cpp`, `AnalogHilbertPhase.cpp`, `SwindaleEventDetection.cpp` | **None** (flat span over `getAnalogTimeSeries()`) | Storage array index | Bridges dropouts with Gibbs ringing / sinc artifacts |
+| **Threshold detectors** | `AnalogIntervalThreshold.cpp`, `AnalogEventThreshold.cpp` | Ad-hoc `typical_time_step` from `timestamps[0..2]` (`> 1.5x`), `lockout_time`/`min_duration` compared to raw `TimeFrameIndex` | `TimeFrameIndex` *(mislabeled `in_clock_ticks = true` in `TransformCouplingCatalog`!)* | Silent unit mismatch with `CouplingStencil`; blind to non-uniform `TimeFrame` dropouts; greedy lockout cascades (`FUZZ-006`) |
+| **Lineage stencils** | `Entity/Lineage/CouplingStencil.hpp`, `TransformCouplingCatalog.cpp` | Mixes `WindowStencil{.in_clock_ticks = false}` (frames) and `true` (`ClockTicks`) | Hybrid | Frame-unit stencils assume `1` array step = `1` frame; cannot see `SparseTimeIndexStorage` gaps without inspecting container payloads |
+| **Plotting & `DataViewer`** | `CorePlotting/Transformers/GapDetector.{hpp,cpp}`, `DataViewer_Widget/Rendering/OpenGLWidget.cpp:720`, `SceneBuildingHelpers.cpp:86` | **Split brain:** `GapDetector::transform` uses `ClockTicks` (cast to `float`); `GapDetector::segmentByGaps` uses `TimeFrameIndex`; `OpenGLWidget` defaults threshold to `max(2.0f, total_frame_count / 1000.0f)` | Both (`float` `ClockTicks` vs `int64_t` `TimeFrameIndex`) | On a 1-hour 30 kHz recording, `total_frame_count / 1000` is `3.6 s` (hides 3 s dropouts); `segmentByGaps` ignores hardware frame drops baked into `TimeFrame` |
+
+---
+
+## 2. Core Design Question: Should Gaps Be Specified Only in `ClockTicks`, or Also in Frames?
+
+**Architectural Thesis: Physical continuity and gap thresholds MUST be specified exclusively in `ClockTicks` (`ΔClockTicks`), never in bare `TimeFrameIndex` ("frames").**
+
+### Why `TimeFrameIndex` Fails as a Gap Unit
+
+1. **Clock-level acquisition dropouts are invisible to `TimeFrameIndex`:**
+   A `TimeFrame` maps discrete storage indices `i ∈ [0, N - 1]` to physical master-clock timestamps `_times[i] : ClockTicks`. When hardware acquisition pauses between trials, runs in triggered bursts, or drops camera frames, `TimeFrame` itself is non-uniform—for example `[0, 33, 66, 50000, 50033, 50066]`. An `AnalogTimeSeries` or `TensorData` stored on that clock has **`DenseTimeIndexStorage`** (`i = 0, 1, 2, 3, 4, 5`) with `ΔTimeFrameIndex == 1` everywhere, yet `ΔClockTicks = 49,934` between frames `2` and `3`. Any gap check written in `TimeFrameIndex` (or bypassed whenever storage is `DenseTimeIndexStorage`) is structurally blind to hardware dropouts and triggered trial pauses.
+2. **Multi-rate clocks make frame thresholds incommensurable:**
+   A 30 kHz electrophysiology channel (`1 tick/sample`) and a 500 Hz camera channel (`60 ticks/sample`) share the same master `ClockTicks` timeline. A physical threshold of `150 ClockTicks` (`5 ms`) means the exact same physical pause across both series in `DataViewer`, across `TransformsV2` pipelines, and across `CouplingStencil` dilation. A threshold of `5 frames` means `0.17 ms` on electrophysiology and `10 ms` on video—and silently changes physical meaning if the user upsamples the camera `4x` (see [TimeFrame Resampling Roadmap](roadmap.md)).
+3. **Derivatives and temporal windows are physical quantities:**
+   A central difference `(x(t + Δ) - x(t - Δ)) / (2Δ)` is only valid across samples separated by consistent physical time `ΔClockTicks`. Comparing `TimeFrameIndex` alone conflates "consecutive index in array" with "uniform physical sampling interval".
+4. **Cross-clock provenance (`EntityRegistry::resolveInfluenceWindow`) already operates in `ClockTicks`:**
+   `CouplingStencil` dilates across heterogeneous clocks exclusively in `ClockTicksWindow` (`[start, end]` in `ClockTicks`). Specifying transform continuity and neighborhood bounds in `ClockTicks` eliminates the frame-vs-storage mismatch that caused `FUZZ-005` and the silent `lockout_time` unit mismatch in `AnalogEventThreshold` / `AnalogIntervalThreshold`.
+
+### Where `TimeFrameIndex` / Storage Indices Still Legitimately Appear (Strict Non-Gap Roles)
+
+Defining gaps solely in `ClockTicks` does **not** eliminate `TimeFrameIndex` or force $O(N)$ scans on clean recordings:
+
+1. **$O(1)$ Fast Path (`DenseTimeIndexStorage` + Uniform `TimeFrame`):**
+   If a `TimeFrame` caches on construction that every consecutive clock step satisfies `t[i] - t[i - 1] == Δ_nom` (`is_uniform == true`) **and** the container uses `DenseTimeIndexStorage`, then every adjacent pair is guaranteed to have `ΔClockTicks == Δ_nom`. If `Δ_nom <= max_step_ticks`, the entire container is a **single contiguous segment `[0, N)`** in $O(1)$ time with zero tick lookups.
+2. **Clockless / Ordinal Fallback (`TimeFrame == nullptr` or `RowType::Ordinal`):**
+   When an unbound container has no `TimeFrame` (or a `TensorData` has `RowType::Ordinal`), `TimeFrameIndex` value maps 1:1 to `ClockTicks` (`1 index = 1 tick`), matching the existing fallback in `CouplingStencil.cpp`.
+3. **Explicit Discrete Sample-Index Operations:**
+   A transform or user option that deliberately operates on array/row order (e.g., an explicitly requested `StorageIndex` row-shift on ordinal tables) is orthogonal to physical continuity. Whenever an algorithm ignores `ClockTicks` gaps, it must declare that fact explicitly to `TransformCouplingCatalog` rather than masquerading as a bounded physical-time stencil.
+
+---
+
+## 3. Canonical Continuity Model (`ClockTicks` Contiguous Segmentation)
+
+Given any time-indexed container backed by `(TimeIndexStorage const & storage, TimeFrame const * clock)` and a gap threshold `ClockTicksGapSpec`:
+
+1. **Physical Timestamp Mapping:** Each array position `i ∈ [0, N - 1]` has physical timestamp:
+   $$T(i) = \begin{cases} \text{clock}\to\text{getTimeAtIndex}(\text{storage.getTimeFrameIndexAt}(i)) & \text{if } \text{clock} \neq \text{nullptr} \\ \text{ClockTicks}\{\text{storage.getTimeFrameIndexAt}(i).\text{getValue}()\} & \text{otherwise} \end{cases}$$
+2. **Effective Max Step (`max_step_ticks : ClockTicks`):**
+   - **Explicit (`ClockTicks`):** Directly supplied by user/caller (e.g., `max_gap_ticks = ClockTicks{150}`).
+   - **Automatic (`AutoFromClockCadence`):** Derived deterministically from the **clock's nominal cadence** (e.g. `ceil(tolerance_multiplier * clock.stepSummary().nominal_step_ticks)`, default `1.5x`, with a minimum floor of `nominal_step_ticks`). Critically, this depends on the **clock's sampling cadence**—never on `total_frame_count / 1000` and never on just the first 2 samples of a potentially gapped container.
+3. **Contiguous Segment Partition:**
+   Partition `[0, N)` into maximal half-open storage-index ranges `[begin_k, end_k)` such that for every `i ∈ (begin_k, end_k)`:
+   $$T(i) - T(i - 1) \le \text{max\_step\_ticks}$$
+   Every downstream consumer operates over these segments with consistent physical meaning:
+   - **Plotting (`CorePlotting` / `DataViewer_Widget`):** Each `[begin_k, end_k)` is an unbroken polyline strip; breaks occur *only* at segment boundaries (and decimation buckets never bridge across segment boundaries).
+   - **Local Transforms (`AnalogDifference`, `TensorCentralDifference`, `TensorTemporalNeighbors`, `SincInterpolation`, `AnalogHilbertPhase`):** Execute independently on each contiguous segment `[begin_k, end_k)` so boundary policies (`Skip`, `Drop`, `NaN`, `Zero`, `Clamp`) trigger cleanly at every dropout/trial boundary and never read across a gap.
+   - **Lineage (`Entity` `CouplingStencil`):** Within any segment of `k` steps, the physical span of `± w` array steps is strictly bounded by `w * max_step_ticks` in `ClockTicks` (`WindowStencil{.past_extent = w * max_step_ticks, .future_extent = w * max_step_ticks, .in_clock_ticks = true}` — or `w` frames on dense uniform clocks).
+   - **Diagnostics (`Diagnostics`):** Reports exact dropout count, total missing `ClockTicks`, longest contiguous segment, and whether a `TimeFrame` is non-uniform before statistical pipelines run.
+
+---
+
+## 4. Architecture Specification (Parnas + LLVM + Google Style)
+
+### 4.1 Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
+
+- **`TimeFrame` (`Tier 0` — `src/TimeFrame/`):**
+  - **Owns:** Cached clock-step regularity summary (`ClockStepSummary`, computed once during `TimeFrame` construction) and the pure, stateless `ClockTicks` gap predicate & contiguous-segment partitioner (`TemporalGapSegmentation.hpp/.cpp`) operating strictly on `(TimeIndexStorage, TimeFrame, ClockTicksGapSpec)`.
+  - **Hides:** Internal regularity caching (`DenseTimeIndexStorage` + `is_uniform` $O(1)$ fast path vs. sparse/non-uniform scan) and median-cadence estimation.
+  - **Per-Element Memory Cost:** `0 B` on hot SoA data buffers (`AnalogTimeSeries`, `TensorData`, `RaggedTimeSeries`); `32 B` fixed metadata once per `TimeFrame` instance.
+  - **Non-Goals / Forbidden Knowledge:** `TimeFrame` remains strictly Tier-0 (`Zero Qt`, `Zero DataManager`, `Zero Entity::Lineage`, `Zero TransformsV2`, `Zero CorePlotting`). It never knows about transform edge policies (`NaN`/`Clamp`/`Drop`), polyline vertex formats, UI widget state, or provenance stencils.
+- **`Entity` (`Tier 1` — `src/Entity/Lineage/`):**
+  - **Owns:** `CouplingStencil` temporal-support algebra (`ClockTicksWindow` backward/forward dilation). Already speaks `ClockTicks` natively (`WindowStencil::in_clock_ticks = true`); **no breaking Tier-1 data-model expansion required**.
+- **`TransformsV2` (`Tier 2` — `src/TransformsV2/`):**
+  - **Owns:** Per-transform gap policy parameters (`ClockTicksGapSpec`), segment-by-segment execution in temporal algorithms, and truthful `TransformCouplingCatalog` stencil extraction.
+- **`CorePlotting` (`Tier 2` — `src/CorePlotting/`) & `DataViewer_Widget` (`Tier 3` — `src/WhiskerToolbox/DataViewer_Widget/`):**
+  - **Own:** Mapping contiguous segments to `RenderablePolyLineBatch` / `MinMaxPolylineDecimation` and serializing user-facing `ClockTicks` gap preferences in `AnalogSeriesOptionsData`.
+- **`Diagnostics` (`Tier 2` — `src/Diagnostics/`):**
+  - **Owns:** Pre-analytical QC warnings for irregular clocks, tracking dropouts, and gap-induced derivative/spectral bias.
+
+### 4.2 Layering & Build-Graph Delta Table (LLVM)
+
+| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
+| :--- | :---: | :--- | :--- | :--- |
+| `TimeFrame` | `0` | `TimeFrame.hpp` (`ClockStepSummary`, `stepSummary()`), new `TemporalGapSegmentation.hpp` | `None` | Wide (`TimeFrame` is Tier-0); land `TimeFrame.hpp` summary cleanly once in Phase G1 |
+| `Entity` | `1` | `None` (reuses existing `WindowStencil::in_clock_ticks` & `GlobalMomentCoupling`) | `None` | None |
+| `TransformsV2` | `2` | `TransformCouplingCatalog.hpp`, `TransformPipeline.hpp`, plus optional `ClockTicksGapSpec` fields in temporal algorithm param structs | `None` (already links `TimeFrame`) | `TransformsV2` + downstream tests/GUI |
+| `CorePlotting` | `2` | `MappedElement.hpp` (`ClockTicks` field), `GapDetector.hpp` (unified `ClockTicks` config using `TemporalGapSegmentation.hpp`) | `None` (already links `TimeFrame`) | `CorePlotting` + plotting widgets |
+| `Diagnostics` | `2` | New QC check header consuming `TimeFrame::stepSummary()` & `partitionContiguousSegments()` | `None` (already links `TimeFrame`) | Leaf / `Diagnostics` consumers |
+| `WhiskerToolbox` (`DataViewer_Widget`) | `3` | `DataViewerStateData.hpp` (`ClockTicks` gap threshold + legacy migration), `SceneBuildingHelpers.hpp` | `None` | `DataViewer_Widget` only |
+
+*Layering verification:* Strict downward DAG (`Tier 3 -> Tier 2 -> Tier 1 -> Tier 0`), zero new CMake link edges, zero `tests/`/`benchmark/` vocabulary under `src/`, and `0 B` per-sample overhead on container payloads.
+
+### 4.3 Literal C++ Header Sketches Grouped by Exact File Path (Google)
+
+```cpp
+// MODIFY: src/TimeFrame/TimeFrame.hpp
+// Fixed 32-byte summary computed once during TimeFrame construction; 0 overhead on steady queries.
+struct ClockStepSummary {
+    ClockTicks min_step_ticks{0};     ///< Minimum adjacent delta t[i] - t[i-1] (0 if < 2 frames)
+    ClockTicks nominal_step_ticks{0}; ///< Typical cadence (exact step if uniform, else median delta)
+    ClockTicks max_step_ticks{0};     ///< Maximum adjacent delta t[i] - t[i-1] (0 if < 2 frames)
+    bool is_uniform{true};            ///< True iff all adjacent clock deltas are identical (> 0)
+
+    [[nodiscard]] bool operator==(ClockStepSummary const &) const noexcept = default;
+};
+
+class TimeFrame {
+public:
+    // ... existing API unchanged ...
+    [[nodiscard]] ClockStepSummary const & stepSummary() const noexcept { return _step_summary; }
+
+private:
+    std::vector<ClockTicks> _times;
+    int _total_frame_count{0};
+    ClockStepSummary _step_summary{};
+    ContainerIdentity _identity{};
+};
+```
+
+```cpp
+// NEW: src/TimeFrame/TemporalGapSegmentation.hpp
+// Pure Tier-0 continuity geometry over (TimeIndexStorage, TimeFrame) strictly in ClockTicks.
+#ifndef TIMEFRAME_TEMPORAL_GAP_SEGMENTATION_HPP
+#define TIMEFRAME_TEMPORAL_GAP_SEGMENTATION_HPP
+
+#include "ClockTicks.hpp"
+#include "TimeFrame.hpp"
+#include "TimeIndexStorage.hpp"
+
+#include <cstddef>
+#include <optional>
+#include <vector>
+
+namespace Neuralyzer::Time {
+
+/// Policy defining when two consecutive stored samples are separated by a physical ClockTicks gap.
+struct ClockTicksGapSpec {
+    /// Explicit maximum allowed physical step in ClockTicks between adjacent stored samples.
+    /// When std::nullopt, derived automatically from clock cadence (cadence_multiplier * nominal_step_ticks).
+    std::optional<ClockTicks> max_step_ticks = std::nullopt;
+
+    /// Multiplier applied to TimeFrame::stepSummary().nominal_step_ticks when max_step_ticks is unset.
+    double cadence_multiplier = 1.5;
+
+    /// When true, disables gap splitting entirely (treats the container as one segment [0, N)).
+    bool ignore_gaps = false;
+};
+
+/// Half-open contiguous storage-index range [begin_idx, end_idx) with no internal ClockTicks gap.
+struct ContiguousIndexSegment {
+    std::size_t begin_idx{0U};
+    std::size_t end_idx{0U};
+
+    [[nodiscard]] constexpr std::size_t size() const noexcept { return end_idx - begin_idx; }
+    [[nodiscard]] constexpr bool empty() const noexcept { return begin_idx >= end_idx; }
+    [[nodiscard]] constexpr bool operator==(ContiguousIndexSegment const &) const noexcept = default;
+};
+
+/// Resolve the concrete ClockTicks gap threshold for a given clock (or 1 tick/index if clock == nullptr).
+/// Returns std::nullopt when spec.ignore_gaps is true.
+[[nodiscard]] std::optional<ClockTicks> resolveMaxStepTicks(
+        ClockTicksGapSpec const & spec,
+        TimeFrame const * clock) noexcept;
+
+/// Partition storage [0, storage.size()) into maximal contiguous ClockTicks segments.
+/// O(1) single-segment fast path when spec.ignore_gaps is true OR
+/// (storage is DenseTimeIndexStorage && clock->stepSummary().is_uniform && nominal_step <= max_step).
+[[nodiscard]] std::vector<ContiguousIndexSegment> partitionContiguousSegments(
+        TimeIndexStorage const & storage,
+        TimeFrame const * clock,
+        ClockTicksGapSpec const & spec = {});
+
+} // namespace Neuralyzer::Time
+
+#endif // TIMEFRAME_TEMPORAL_GAP_SEGMENTATION_HPP
+```
+
+```cpp
+// MODIFY: src/CorePlotting/Mappers/MappedElement.hpp
+// Replace bare int64_t time_index with physical ClockTicks so GapDetector never drifts from plotted X.
+struct MappedAnalogVertex {
+    float x;               ///< Plotted world-space X (relative to view origin for float precision)
+    float y;               ///< Layout-transformed Y value
+    ClockTicks clock_time; ///< Exact 64-bit physical timestamp for lossless ClockTicks gap checks
+};
+
+// MODIFY: src/CorePlotting/Transformers/GapDetector.hpp
+// Unify transform() and segmentByGaps() onto a single ClockTicks threshold (no float precision loss,
+// no split between TimeFrameIndex and ClockTicks).
+class GapDetector {
+public:
+    struct Config {
+        std::optional<ClockTicks> max_step_ticks = std::nullopt; ///< Physical ClockTicks threshold
+        float value_threshold = -1.0f;                           ///< Optional amplitude discontinuity break
+        int min_segment_length = 2;
+    };
+    // ...
+};
+```
+
+```cpp
+// MODIFY: src/WhiskerToolbox/DataViewer_Widget/Core/DataViewerStateData.hpp
+// Migrate per-series gap configuration from ambiguous "samples" float to explicit ClockTicks policy.
+struct AnalogSeriesOptionsData {
+    // ...
+    AnalogGapHandlingMode gap_handling = AnalogGapHandlingMode::AlwaysConnect;
+    bool auto_gap_threshold = true;         ///< Derive threshold from TimeFrame nominal cadence
+    std::int64_t gap_threshold_ticks = 0;   ///< Explicit ClockTicks threshold when !auto_gap_threshold
+    // Legacy JSON compatibility handled via optional/migration reader if old workspace files specify float gap_threshold
+};
+```
+
+### 4.4 Alternatives Considered (Mandatory Tier-0 Check)
+
+1. **Rejected — Define gaps in `TimeFrameIndex` ("frames") and shortcut on `DenseTimeIndexStorage`:**
+   Would require zero `TimeFrame` changes, but is fundamentally blind to non-uniform `TimeFrame` hardware dropouts and makes thresholds meaningless across 30 kHz vs. 500 Hz clocks or upsampled `TimeFrame`s.
+2. **Rejected — Keep gap segmentation out of Tier-0 `TimeFrame` and implement separate helpers in `TransformsV2`, `CorePlotting`, and `Diagnostics`:**
+   Avoids touching Tier-0 `TimeFrame.hpp`, but guarantees the exact drift that currently exists: `DataViewer` breaks lines at `total_frame_count / 1000` frames, `AnalogIntervalThreshold` breaks at `1.5x` `timestamps[0..2]` frames, and `AnalogDifference` doesn't break at all. Because `TimeFrame` + `TimeIndexStorage` *already live in Tier-0 `TimeFrame`*, a pure stateless `(TimeIndexStorage, TimeFrame) -> vector<ContiguousIndexSegment>` utility is strictly downward and expresses only Tier-0 concepts (`ClockTicks`, `TimeFrame`, `TimeIndexStorage`).
+3. **Complementary (Not a Replacement) — Explicit Valid-Epoch `DigitalIntervalSeries` Masks:**
+   Allowing users to attach an explicit `DigitalIntervalSeries` of valid recording/trial epochs is a great higher-level workflow (Tier 1/2), but it does not replace automatic physical-time gap detection between consecutive stored samples on sparse containers or irregular clocks. The two compose cleanly: valid-epoch intervals can simply split segments further.
+
+---
+
+## 5. Impacted Systems Checklist
+
+| System | Specific Files & Responsibilities to Update |
+| :--- | :--- |
+| **`TimeFrame` (Tier 0)** | `TimeFrame.hpp/.cpp` (cache `ClockStepSummary` on construction); new `TemporalGapSegmentation.hpp/.cpp` + unit tests covering uniform dense, non-uniform dense (hardware dropout), sparse with gaps, single-sample, empty, and clockless (`nullptr`). |
+| **`Entity` Lineage (Tier 1)** | `CouplingStencil.hpp/.cpp` already dilates `WindowStencil{.in_clock_ticks = true}` cleanly across clocks. Verify `dilateBackwardSupport` / `dilateForwardTaint` with segment-bounded `ClockTicks` stencils and `GlobalMomentCoupling`. |
+| **`TransformsV2` Finite Differences & Lags (Tier 2)** | `AnalogDifference`, `TensorCentralDifference`, `TensorTemporalNeighbors`: run per `ContiguousIndexSegment`, apply edge/boundary policies at *every* segment boundary (preventing cross-dropout derivatives and inter-trial leakage), and document whether derivative denominators remain per-sample or scale by physical `ΔClockTicks`. |
+| **`TransformsV2` Resampling & Spectral (Tier 2)** | `SincInterpolation` (either run per contiguous segment or reject/warn on gaps when upsampling onto a pre-created uniform `TimeFrame`), `AnalogHilbertPhase` (run FFT/Hilbert per contiguous segment to avoid dropout ringing), `SwindaleEventDetection` (segment-aware envelope/thresholding). |
+| **`TransformsV2` Threshold Detectors (Tier 2)** | `AnalogEventThreshold` & `AnalogIntervalThreshold`: (a) fix `TransformCouplingCatalog` (`GlobalMomentCoupling` for `AnalogIntervalThreshold` and for `AnalogEventThreshold` when `lockout_time > 0`, solving `FUZZ-006`); (b) reconcile `lockout_time` and `min_duration` units (`ClockTicks` vs. raw `TimeFrameIndex` — currently a silent mismatch!); (c) replace `AnalogIntervalThreshold`'s fragile `timestamps[0..2]` `typical_time_step` heuristic with `TemporalGapSegmentation`. |
+| **`CorePlotting` (Tier 2)** | Unify `GapDetector::transform` and `GapDetector::segmentByGaps` on 64-bit `ClockTicks`; update `TimeSeriesMapper::mapAnalogSeriesWithIndices` and `MappedAnalogVertex`; ensure `MinMaxPolylineDecimation` decimates *within* each `ContiguousIndexSegment` rather than bridging gaps. |
+| **`DataViewer_Widget` & Plots (Tier 3)** | Replace `total_frame_count / 1000.0f` in `OpenGLWidget.cpp:720` with `ClockTicksGapSpec` (auto cadence or explicit `ClockTicks`); unify `OpenGLWidget.cpp` and `SVGExporter.cpp`; update the gap-threshold UI spinbox label/tooltip to show `ClockTicks` (and physical units when clock rate is known). Audit `LinePlotWidget` / `HeatmapWidget` / `PSTHWidget` for any raw index-adjacent assumptions. |
+| **`Diagnostics` (Tier 2)** | Add pre-analytical QC checks using `TimeFrame::stepSummary()` and `partitionContiguousSegments()` to surface irregular clocks, hardware dropouts, and sparse tracking gaps before downstream transforms/plots run. |
+
+---
+
+## 6. Open Design Decisions (To Align Before Coding Phase G1+)
+
+1. **Derivative Denominator on Irregular (Within-Segment) Clocks:**
+   When consecutive samples inside a contiguous segment have slight clock jitter (e.g., `32, 34, 33` ticks on a nominal `33`-tick camera), should `AnalogDifference` and `TensorCentralDifference`:
+   - **(a)** Keep discrete per-sample scaling `(x[i+w] - x[i-w]) / (2 * w)` inside each contiguous segment (breaking at gaps `> max_step_ticks`), OR
+   - **(b)** Offer an explicit `DerivativeScaling` option (`PerSample` vs. `PerClockTick`, computing `(x[i+w] - x[i-w]) / (T(i+w) - T(i-w))`)?
+2. **`AnalogEventThreshold` & `AnalogIntervalThreshold` Parameter Units (`lockout_time`, `min_duration`):**
+   Today both algorithms compare `lockout_time` / `min_duration` against raw `TimeFrameIndex` differences while `TransformCouplingCatalog` assumed `ClockTicks`. Should Phase G2 migrate those parameters to `ClockTicks` (consistent with `ShiftDigitalEventSeries` / `NormalizeDigitalEventSeriesRelative`) or keep them in `TimeFrameIndex` with an explicit unit selector?
+3. **Behavior of `Clamp` Edge Policy at Interior Gaps:**
+   At the left/right edges of a contiguous segment created by a tracking dropout (e.g. frames `0..14` and `20..30`), clamping frame `20`'s `t - 1` neighbor to frame `20` itself (segment-local clamp) is local and preserves `WindowStencil` soundness, whereas clamping across the gap to frame `14` leaks across the dropout. Segment-local clamping is strongly recommended.
+4. **Tactical Sequencing for `FUZZ-005` & `FUZZ-006` Right Now:**
+   - **Option 1 (Recommended for immediate `ShadowOracle` green CI):** Land **Phase G0** now—fix `FUZZ-006` (`GlobalMomentCoupling` for `AnalogIntervalThreshold` and `AnalogEventThreshold` when `lockout > 0`) plus lightweight runtime sparse-gap stencil widening for `FUZZ-005`—so `ShadowOracle TransformsV2` passes 100% (once `FUZZ-007` is resolved) while Phases G1–G4 are designed and executed carefully.
+   - **Option 2:** Land `FUZZ-006` now and keep `FUZZ-005` open until Phases G1–G2 land the full `ClockTicks` gap segmentation refactor.
+
+---
+
+## 7. Phased Implementation Roadmap
+
+| Phase | Scope | Exit Gate |
+| :---: | :--- | :--- |
+| **G0** *(Optional tactical unblock)* | `FUZZ-006` (`GlobalMomentCoupling`) + runtime sparse-gap `WindowStencil` widening for `FUZZ-005` | `ShadowOracle TransformsV2` clears all `FUZZ-005` & `FUZZ-006` failures with zero Tier-0/1 edits |
+| **G1** | Tier-0 `TimeFrame::ClockStepSummary` + `TemporalGapSegmentation.hpp/.cpp` | `O(1)` dense+uniform fast path verified; unit tests for non-uniform `TimeFrame` dropouts, sparse storage, and clockless fallback |
+| **G2** | `TransformsV2` segment-aware migration (`AnalogDifference`, `TensorCentralDifference`, `TensorTemporalNeighbors`, `AnalogIntervalThreshold`, `AnalogEventThreshold`, `SincInterpolation`, `AnalogHilbertPhase`) + `ClockTicks`-native `TransformCouplingCatalog` | All gap-sensitive transforms respect `ClockTicks` segments; `ShadowOracle TransformsV2` passes without array-index widening hack |
+| **G3** | `CorePlotting::GapDetector` + `MappedAnalogVertex` + `MinMaxPolylineDecimation` + `DataViewer_Widget` (`OpenGLWidget`, `SVGExporter`, `DataViewerStateData`) | Single `ClockTicks` gap rule shared across GPU rendering, SVG export, and decimation; `total_frame_count / 1000` heuristic deleted |
+| **G4** | `Diagnostics` pre-analytical QC checks for non-uniform clocks & dropouts | Automated QC warnings surfaced on gapped/irregular series before analysis |
