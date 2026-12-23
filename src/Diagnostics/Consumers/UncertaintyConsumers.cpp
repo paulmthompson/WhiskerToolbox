@@ -286,6 +286,130 @@ struct EnsembleBoundsQuery {
     return bias;
 }
 
+/// Inverse standard normal CDF (Acklam's rational approximation, max relative error < 1.15e-9).
+[[nodiscard]] double standardNormalQuantile(double p) noexcept {
+    constexpr double a1 = -3.969683028665376e+01;
+    constexpr double a2 = 2.209460984245205e+02;
+    constexpr double a3 = -2.759285104469687e+02;
+    constexpr double a4 = 1.383577518672690e+02;
+    constexpr double a5 = -3.066479806614716e+01;
+    constexpr double a6 = 2.506628277459239e+00;
+
+    constexpr double b1 = -5.447609879822406e+01;
+    constexpr double b2 = 1.615858368580409e+02;
+    constexpr double b3 = -1.556989798598866e+02;
+    constexpr double b4 = 6.680131188771972e+01;
+    constexpr double b5 = -1.328068155288572e+01;
+
+    constexpr double c1 = -7.784894002430293e-03;
+    constexpr double c2 = -3.223964580411365e-01;
+    constexpr double c3 = -2.400758277161838e+00;
+    constexpr double c4 = -2.549732539343734e+00;
+    constexpr double c5 = 4.374664141464968e+00;
+    constexpr double c6 = 2.938163982698783e+00;
+
+    constexpr double d1 = 7.784695709041462e-03;
+    constexpr double d2 = 3.224671290700398e-01;
+    constexpr double d3 = 2.445134137142996e+00;
+    constexpr double d4 = 3.754408661907416e+00;
+
+    constexpr double p_low = 0.02425;
+    constexpr double p_high = 1.0 - p_low;
+
+    if (p < p_low) {
+        double const q = std::sqrt(-2.0 * std::log(p));
+        return (((((c1 * q + c2) * q + c3) * q + c4) * q + c5) * q + c6) /
+               ((((d1 * q + d2) * q + d3) * q + d4) * q + 1.0);
+    }
+    if (p <= p_high) {
+        double const q = p - 0.5;
+        double const r = q * q;
+        return (((((a1 * r + a2) * r + a3) * r + a4) * r + a5) * r + a6) * q /
+               (((((b1 * r + b2) * r + b3) * r + b4) * r + b5) * r + 1.0);
+    }
+    double const q = std::sqrt(-2.0 * std::log(1.0 - p));
+    return -(((((c1 * q + c2) * q + c3) * q + c4) * q + c5) * q + c6) /
+           ((((d1 * q + d2) * q + d3) * q + d4) * q + 1.0);
+}
+
+[[nodiscard]] double twoSidedNormalZ(double confidence_level) noexcept {
+    return standardNormalQuantile(0.5 + 0.5 * confidence_level);
+}
+
+[[nodiscard]] std::optional<BoundsSummary> extractIntervalBounds(
+        IntervalTensor const & interval,
+        EnsembleBoundsQuery query) {
+    auto view_opt = makeCubeFeatureView(*interval.bounds, query.feature_col);
+    if (!view_opt.has_value()) {
+        return std::nullopt;
+    }
+    auto const & view = view_opt.value();
+    if (view.n_slices != 3) {
+        return std::nullopt;
+    }
+
+    std::size_t const n_rows = view.n_rows;
+    BoundsSummary summary;
+    summary.nominal.resize(n_rows);
+    summary.lower.resize(n_rows);
+    summary.upper.resize(n_rows);
+    summary.confidence_level = query.confidence_level;
+
+    bool const rescale = std::abs(query.confidence_level - interval.nominal_confidence_level) > 1e-9;
+    double const scale =
+            rescale
+                    ? (twoSidedNormalZ(query.confidence_level) /
+                       twoSidedNormalZ(interval.nominal_confidence_level))
+                    : 1.0;
+
+    for (std::size_t r = 0; r < n_rows; ++r) {
+        float const nom = view.at(0, r);
+        float const lo = view.at(1, r);
+        float const hi = view.at(2, r);
+        summary.nominal[r] = nom;
+        if (!rescale || !std::isfinite(nom) || !std::isfinite(lo) || !std::isfinite(hi)) {
+            summary.lower[r] = lo;
+            summary.upper[r] = hi;
+        } else {
+            double const lo_half = static_cast<double>(nom) - static_cast<double>(lo);
+            double const hi_half = static_cast<double>(hi) - static_cast<double>(nom);
+            summary.lower[r] = static_cast<float>(static_cast<double>(nom) - lo_half * scale);
+            summary.upper[r] = static_cast<float>(static_cast<double>(nom) + hi_half * scale);
+        }
+    }
+    return summary;
+}
+
+[[nodiscard]] std::optional<std::vector<float>> extractIntervalStandardError(
+        IntervalTensor const & interval,
+        std::size_t feature_col) {
+    auto view_opt = makeCubeFeatureView(*interval.bounds, feature_col);
+    if (!view_opt.has_value()) {
+        return std::nullopt;
+    }
+    auto const & view = view_opt.value();
+    if (view.n_slices != 3) {
+        return std::nullopt;
+    }
+
+    double const z = twoSidedNormalZ(interval.nominal_confidence_level);
+    if (!std::isfinite(z) || z <= 0.0) {
+        return std::nullopt;
+    }
+
+    std::size_t const n_rows = view.n_rows;
+    std::vector<float> sd(n_rows, kNaN);
+    for (std::size_t r = 0; r < n_rows; ++r) {
+        float const lo = view.at(1, r);
+        float const hi = view.at(2, r);
+        if (std::isfinite(lo) && std::isfinite(hi)) {
+            double const half_width = (static_cast<double>(hi) - static_cast<double>(lo)) * 0.5;
+            sd[r] = static_cast<float>(std::max(0.0, half_width / z));
+        }
+    }
+    return sd;
+}
+
 }// namespace
 
 std::optional<BoundsSummary> extractBounds(
@@ -299,13 +423,19 @@ std::optional<BoundsSummary> extractBounds(
         return std::nullopt;
     }
 
+    EnsembleBoundsQuery const query{
+            .feature_col = feature_col,
+            .confidence_level = confidence_level,
+    };
+
     return std::visit(
-            [feature_col, confidence_level](EnsembleTensor const & rep) {
-                return extractEnsembleBounds(
-                        rep,
-                        EnsembleBoundsQuery{
-                                .feature_col = feature_col,
-                                .confidence_level = confidence_level});
+            [query](auto const & rep) -> std::optional<BoundsSummary> {
+                using T = std::decay_t<decltype(rep)>;
+                if constexpr (std::is_same_v<T, EnsembleTensor>) {
+                    return extractEnsembleBounds(rep, query);
+                } else {
+                    return extractIntervalBounds(rep, query);
+                }
             },
             uncertainty);
 }
@@ -318,8 +448,13 @@ std::optional<std::vector<float>> extractStandardError(
     }
 
     return std::visit(
-            [feature_col](EnsembleTensor const & rep) {
-                return extractEnsembleStandardError(rep, feature_col);
+            [feature_col](auto const & rep) -> std::optional<std::vector<float>> {
+                using T = std::decay_t<decltype(rep)>;
+                if constexpr (std::is_same_v<T, EnsembleTensor>) {
+                    return extractEnsembleStandardError(rep, feature_col);
+                } else {
+                    return extractIntervalStandardError(rep, feature_col);
+                }
             },
             uncertainty);
 }
@@ -332,8 +467,14 @@ std::optional<std::vector<float>> estimateBias(
     }
 
     return std::visit(
-            [feature_col](EnsembleTensor const & rep) {
-                return estimateEnsembleBias(rep, feature_col);
+            [feature_col](auto const & rep) -> std::optional<std::vector<float>> {
+                using T = std::decay_t<decltype(rep)>;
+                if constexpr (std::is_same_v<T, EnsembleTensor>) {
+                    return estimateEnsembleBias(rep, feature_col);
+                } else {
+                    // Endpoint/interval representations carry no distribution to estimate nonlinear bias.
+                    return std::nullopt;
+                }
             },
             uncertainty);
 }

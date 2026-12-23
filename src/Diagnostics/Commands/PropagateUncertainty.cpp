@@ -8,6 +8,7 @@
 #include "Commands/Core/CommandContext.hpp"
 #include "DataManager/DataManager.hpp"
 #include "Diagnostics/Consumers/UncertaintyConsumers.hpp"
+#include "Diagnostics/Propagation/DeltaIntervalPropagator.hpp"
 #include "Diagnostics/Propagation/MonteCarloPropagator.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
@@ -74,13 +75,13 @@ CommandResult PropagateUncertainty::execute(CommandContext const & ctx) {
                 ": at least one of output_key or output_draws_key must be non-empty");
     }
 
-    if (_params.strategy != "ensemble") {
+    if (_params.strategy != "ensemble" && _params.strategy != "interval") {
         return CommandResult::error(
                 std::string(kCommandName) + ": unsupported strategy '" + _params.strategy +
-                "' (supported: 'ensemble')");
+                "' (supported: 'ensemble', 'interval')");
     }
 
-    if (_params.num_draws == 0) {
+    if (_params.strategy == "ensemble" && _params.num_draws == 0) {
         return CommandResult::error(
                 std::string(kCommandName) + ": num_draws must be >= 1");
     }
@@ -105,12 +106,8 @@ CommandResult PropagateUncertainty::execute(CommandContext const & ctx) {
                 "' not found in DataManager");
     }
 
-    Neuralyzer::Diagnostics::MonteCarloConfig mc_config;
-    mc_config.target = VersionedEntityId{.id = target_id, .version = 0U};
-    mc_config.num_draws = _params.num_draws;
-    mc_config.seed = _params.seed;
-    mc_config.perturbations.reserve(_params.root_uncertainties.size());
-
+    std::vector<std::pair<EntityId, double>> resolved_roots;
+    resolved_roots.reserve(_params.root_uncertainties.size());
     for (auto const & root_in: _params.root_uncertainties) {
         if (root_in.data_key.empty()) {
             return CommandResult::error(
@@ -122,38 +119,82 @@ CommandResult PropagateUncertainty::execute(CommandContext const & ctx) {
                     std::string(kCommandName) + ": root data_key '" + root_in.data_key +
                     "' not found in DataManager");
         }
-        mc_config.perturbations.push_back(Neuralyzer::Diagnostics::RootNoiseSpec{
-                .root_container_id = root_id,
-                .model = Neuralyzer::Diagnostics::IsotropicGaussianNoise{.sd = root_in.isotropic_sd},
-        });
+        resolved_roots.emplace_back(root_id, root_in.isotropic_sd);
     }
 
+    std::optional<Neuralyzer::Diagnostics::PropagatedUncertainty> propagated;
     auto const t_start = std::chrono::steady_clock::now();
-    auto prop_res = Neuralyzer::Diagnostics::propagateMonteCarlo(dm, mc_config);
-    auto const t_end = std::chrono::steady_clock::now();
-    double const elapsed_ms =
-            std::chrono::duration<double, std::milli>(t_end - t_start).count();
 
-    if (!prop_res.has_value()) {
-        return CommandResult::error(
-                std::string(kCommandName) + ": " + prop_res.error());
+    if (_params.strategy == "ensemble") {
+        Neuralyzer::Diagnostics::MonteCarloConfig mc_config;
+        mc_config.target = VersionedEntityId{.id = target_id, .version = 0U};
+        mc_config.num_draws = _params.num_draws;
+        mc_config.seed = _params.seed;
+        mc_config.perturbations.reserve(resolved_roots.size());
+        for (auto const & [root_id, sd]: resolved_roots) {
+            mc_config.perturbations.push_back(Neuralyzer::Diagnostics::RootNoiseSpec{
+                    .root_container_id = root_id,
+                    .model = Neuralyzer::Diagnostics::IsotropicGaussianNoise{.sd = sd},
+            });
+        }
+
+        auto prop_res = Neuralyzer::Diagnostics::propagateMonteCarlo(dm, mc_config);
+        auto const t_end = std::chrono::steady_clock::now();
+        double const elapsed_ms =
+                std::chrono::duration<double, std::milli>(t_end - t_start).count();
+
+        if (!prop_res.has_value()) {
+            return CommandResult::error(std::string(kCommandName) + ": " + prop_res.error());
+        }
+        auto & mc_out = prop_res.value();
+        spdlog::info(
+                "PropagateUncertainty(ensemble): target='{}', nodes={}, draws={}, elapsed_ms={:.2f} ({:.3f} ms/draw)",
+                _params.target_key,
+                mc_out.compiled_node_count,
+                mc_out.num_draws,
+                elapsed_ms,
+                elapsed_ms / static_cast<double>(mc_out.num_draws));
+        propagated.emplace(std::move(mc_out.uncertainty));
+    } else {
+        Neuralyzer::Diagnostics::DeltaIntervalConfig delta_config;
+        delta_config.target = VersionedEntityId{.id = target_id, .version = 0U};
+        delta_config.confidence_level = _params.confidence_level;
+        delta_config.perturbations.reserve(resolved_roots.size());
+        for (auto const & [root_id, sd]: resolved_roots) {
+            delta_config.perturbations.push_back(Neuralyzer::Diagnostics::DeltaRootSpec{
+                    .root_container_id = root_id,
+                    .isotropic_sd = sd,
+            });
+        }
+
+        auto prop_res = Neuralyzer::Diagnostics::propagateDeltaInterval(dm, delta_config);
+        auto const t_end = std::chrono::steady_clock::now();
+        double const elapsed_ms =
+                std::chrono::duration<double, std::milli>(t_end - t_start).count();
+
+        if (!prop_res.has_value()) {
+            return CommandResult::error(std::string(kCommandName) + ": " + prop_res.error());
+        }
+        auto & delta_out = prop_res.value();
+        spdlog::info(
+                "PropagateUncertainty(interval): target='{}', nodes={}, passes={}, elapsed_ms={:.2f}",
+                _params.target_key,
+                delta_out.compiled_node_count,
+                delta_out.evaluation_passes,
+                elapsed_ms);
+        propagated.emplace(std::move(delta_out.uncertainty));
     }
 
-    auto const & mc_out = prop_res.value();
-    spdlog::info(
-            "PropagateUncertainty(ensemble): target='{}', nodes={}, draws={}, elapsed_ms={:.2f} ({:.3f} ms/draw)",
-            _params.target_key,
-            mc_out.compiled_node_count,
-            mc_out.num_draws,
-            elapsed_ms,
-            elapsed_ms / static_cast<double>(mc_out.num_draws));
+    if (!propagated.has_value()) {
+        return CommandResult::error(std::string(kCommandName) + ": propagation produced no result");
+    }
 
     TimeKey const out_time_key = resolveOutputTimeKey(dm, _params.target_key);
     std::vector<std::string> affected_keys;
 
     if (has_summary_key) {
         auto summary_opt = Neuralyzer::Diagnostics::materializeSummaryTensor2D(
-                mc_out.uncertainty, _params.feature_col, _params.confidence_level);
+                propagated.value(), _params.feature_col, _params.confidence_level);
         if (!summary_opt.has_value() || !summary_opt.value()) {
             return CommandResult::error(
                     std::string(kCommandName) +
@@ -178,7 +219,7 @@ CommandResult PropagateUncertainty::execute(CommandContext const & ctx) {
 
     if (has_draws_key) {
         std::string const & draws_key = _params.output_draws_key.value();
-        auto const cube_const = Neuralyzer::Diagnostics::rawCubeTensor(mc_out.uncertainty);
+        auto const cube_const = Neuralyzer::Diagnostics::rawCubeTensor(propagated.value());
         if (!cube_const) {
             return CommandResult::error(
                     std::string(kCommandName) + ": propagated uncertainty carries no 3D draws cube");

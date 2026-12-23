@@ -30,8 +30,8 @@ inline void annotatePropagateUncertaintySchema(ParameterSchema & schema) {
     target.dynamic_combo = true;
 
     auto & strategy = requireField(schema, "strategy");
-    strategy.tooltip = "Propagation strategy identifier ('ensemble')";
-    strategy.allowed_values = {"ensemble"};
+    strategy.tooltip = "Propagation strategy identifier ('ensemble' or 'interval')";
+    strategy.allowed_values = {"ensemble", "interval"};
 
     auto & num_draws = requireField(schema, "num_draws");
     num_draws.tooltip = "Number of Monte Carlo draws to execute";

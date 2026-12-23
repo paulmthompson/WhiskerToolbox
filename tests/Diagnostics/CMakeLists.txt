@@ -15,6 +15,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR})
 add_executable(test_diagnostics
     ParameterPerturbation.test.cpp
     PropagatedUncertainty.test.cpp
+    DeltaIntervalPropagator.test.cpp
     MonteCarloPropagator.test.cpp
     PropagateUncertaintyCommand.test.cpp
 )

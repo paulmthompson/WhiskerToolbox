@@ -211,6 +211,22 @@ TEST_CASE("PropagateUncertainty runs end-to-end inside a schema_version 2 JsonPi
                                       {"output_draws_key", "angle_ensemble_draws"},
                               }},
                      },
+                     {
+                             {"command_name", "PropagateUncertainty"},
+                             {"parameters",
+                              {
+                                      {"target_key", "joint_angle"},
+                                      {"strategy", "interval"},
+                                      {"confidence_level", 0.95},
+                                      {"root_uncertainties",
+                                       nlohmann::json::array({
+                                               {{"data_key", "kp1"}, {"isotropic_sd", 2.0}},
+                                               {{"data_key", "kp2"}, {"isotropic_sd", 2.0}},
+                                               {{"data_key", "kp3"}, {"isotropic_sd", 2.0}},
+                                       })},
+                                      {"output_key", "angle_interval_summary"},
+                              }},
+                     },
              })},
             {"saves",
              nlohmann::json::array({
@@ -223,6 +239,11 @@ TEST_CASE("PropagateUncertainty runs end-to-end inside a schema_version 2 JsonPi
                              {"data_key", "angle_ensemble_draws"},
                              {"format", "numpy"},
                              {"path", "angle_ensemble_draws.npy"},
+                     },
+                     {
+                             {"data_key", "angle_interval_summary"},
+                             {"format", "csv"},
+                             {"path", "angle_interval_summary.csv"},
                      },
              })},
     };
@@ -248,8 +269,16 @@ TEST_CASE("PropagateUncertainty runs end-to-end inside a schema_version 2 JsonPi
     REQUIRE(draws != nullptr);
     CHECK(draws->shape() == std::vector<std::size_t>{64, 3, 1});
 
+    auto const interval_summary = dm->getData<TensorData>("angle_interval_summary");
+    REQUIRE(interval_summary != nullptr);
+    CHECK(interval_summary->numRows() == 3);
+    CHECK(interval_summary->numColumns() == 4);
+    CHECK(interval_summary->columnNames() == std::vector<std::string>{"nominal", "lower", "upper", "sd"});
+    CHECK_THAT(interval_summary->row(1)[3], WithinAbs(5.7296f, 0.02f));
+
     CHECK(std::filesystem::exists(tmp_dir / "angle_ensemble_summary.csv"));
     CHECK(std::filesystem::exists(tmp_dir / "angle_ensemble_draws.npy"));
+    CHECK(std::filesystem::exists(tmp_dir / "angle_interval_summary.csv"));
 
     std::error_code ec;
     std::filesystem::remove_all(tmp_dir, ec);

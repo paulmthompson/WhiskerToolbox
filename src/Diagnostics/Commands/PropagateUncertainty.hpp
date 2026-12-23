@@ -2,11 +2,12 @@
  * @file PropagateUncertainty.hpp
  * @brief Headless command executing shadow-DAG uncertainty propagation and registering summary/draw tensors.
  *
- * Bridges shadow-DAG uncertainty propagation (`CompiledShadowDag` + `MonteCarloPropagator`) and
- * summary materialization (`UncertaintyConsumers`) into the `ICommand` architecture so headless
- * command sequences and serialized JSON workflows can attach measurement noise to upstream roots,
- * propagate that uncertainty to any derived `AnalogTimeSeries` or 2D `TensorData`, and register
- * standard 2D summary and optional 3D draw `TensorData` outputs for downstream export.
+ * Bridges shadow-DAG uncertainty propagation (`CompiledShadowDag`, `MonteCarloPropagator`, and
+ * `DeltaIntervalPropagator`) and summary materialization (`UncertaintyConsumers`) into the
+ * `ICommand` architecture so headless command sequences and serialized JSON workflows can attach
+ * measurement noise to upstream roots, propagate that uncertainty to any derived
+ * `AnalogTimeSeries` or 2D `TensorData`, and register standard 2D summary and optional 3D
+ * draw/bounds `TensorData` outputs for downstream export.
  *
  * @note Owns only command parameter deserialization, `DataManager` key resolution, strategy
  *       dispatch, and output tensor registration; provenance replay and statistical summaries
@@ -45,7 +46,7 @@ struct PropagateUncertaintyParams {
     /// DataManager key of the derived target container to evaluate (e.g. "joint_angle")
     std::string target_key;
 
-    /// Propagation strategy identifier (currently "ensemble")
+    /// Propagation strategy identifier ("ensemble" or "interval")
     std::string strategy = "ensemble";
 
     /// Number of Monte Carlo draws when strategy == "ensemble" (must be >= 1)

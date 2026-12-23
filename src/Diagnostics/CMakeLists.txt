@@ -27,8 +27,12 @@ add_library(Diagnostics STATIC
     Commands/PropagateUncertaintyUIHints.hpp
     Consumers/UncertaintyConsumers.hpp
     Consumers/UncertaintyConsumers.cpp
+    Perturbations/CoordinateShiftPerturbation.hpp
+    Perturbations/CoordinateShiftPerturbation.cpp
     Perturbations/GaussianPerturbation.hpp
     Perturbations/GaussianPerturbation.cpp
+    Propagation/DeltaIntervalPropagator.hpp
+    Propagation/DeltaIntervalPropagator.cpp
     Propagation/MonteCarloPropagator.hpp
     Propagation/MonteCarloPropagator.cpp
     Sampling/SobolSequence.hpp

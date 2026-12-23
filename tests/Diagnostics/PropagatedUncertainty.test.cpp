@@ -339,3 +339,65 @@ TEST_CASE("materializeSummaryTensor2D emits 5-column TensorData preserving all R
         CHECK(summary_ptr->numColumns() == 5);
     }
 }
+
+TEST_CASE("IntervalTensor validates 3-slice bounds, returns nullopt for estimateBias, and emits 4-column summary",
+          "[Diagnostics][PropagatedUncertainty][IntervalTensor]") {
+    // 3 slices (nominal, lower, upper), 2 rows, 1 feature; nominal_confidence_level = 0.95 (z ~= 1.959964)
+    // Row 0: nominal = 90, half-width = 1.959964 * 5.0 = 9.79982 -> SD == 5.0
+    // Row 1: nominal = 2,  half-width = 1.959964 * 4.0 = 7.83986 -> lower < 0 (linearized spillover!)
+    float const hw0 = 1.95996398454f * 5.0f;
+    float const hw1 = 1.95996398454f * 4.0f;
+    std::vector<float> const bounds_flat = {
+            90.0f, 2.0f,            // slice 0: nominal
+            90.0f - hw0, 2.0f - hw1,// slice 1: lower
+            90.0f + hw0, 2.0f + hw1 // slice 2: upper
+    };
+    auto const bounds_cube = makeDrawsCube(bounds_flat, 3, 2, 1);
+    auto const nom = std::make_shared<TensorData>(
+            TensorData::createOrdinal2D(std::vector<float>{90.0f, 2.0f}, 2, 1));
+
+    PropagatedUncertainty const u{IntervalTensor{
+            .bounds = bounds_cube,
+            .nominal = nom,
+            .nominal_confidence_level = 0.95,
+    }};
+
+    REQUIRE(isValid(u));
+    CHECK(numRows(u) == 2);
+    CHECK(numFeatures(u) == 1);
+    CHECK(rawCubeTensor(u) == bounds_cube);
+
+    // Exact coverage passthrough
+    auto const b95 = requireValue(extractBounds(u, 0, 0.95));
+    CHECK_THAT(b95.nominal[0], WithinAbs(90.0f, 1e-4f));
+    CHECK_THAT(b95.lower[0], WithinAbs(90.0f - hw0, 1e-4f));
+    CHECK_THAT(b95.upper[0], WithinAbs(90.0f + hw0, 1e-4f));
+
+    // Rescaled 68.2689% CI (1 sigma -> half-width ~= 5.0)
+    auto const b68 = requireValue(extractBounds(u, 0, 0.682689492));
+    CHECK_THAT(b68.lower[0], WithinAbs(85.0f, 1e-3f));
+    CHECK_THAT(b68.upper[0], WithinAbs(95.0f, 1e-3f));
+
+    // Standard error recovers exact Gaussian SD
+    auto const sd = requireValue(extractStandardError(u, 0));
+    CHECK_THAT(sd[0], WithinAbs(5.0f, 1e-4f));
+    CHECK_THAT(sd[1], WithinAbs(4.0f, 1e-4f));
+
+    // Endpoint-only representation honestly reports no bias estimate!
+    CHECK_FALSE(estimateBias(u, 0).has_value());
+
+    // Materialized 2D summary has exactly 4 columns (no "bias" column)
+    auto const summary = requireValue(materializeSummaryTensor2D(u, 0, 0.95));
+    REQUIRE(summary != nullptr);
+    CHECK(summary->numColumns() == 4);
+    CHECK(summary->columnNames() == std::vector<std::string>{"nominal", "lower", "upper", "sd"});
+    CHECK_THAT(summary->row(0)[3], WithinAbs(5.0f, 1e-4f));
+
+    // Invalid slice count (!= 3) or out-of-range confidence level fails isValid()
+    auto const bad_slices = makeDrawsCube(std::vector<float>(4, 1.0f), 2, 2, 1);
+    CHECK_FALSE(isValid(PropagatedUncertainty{IntervalTensor{.bounds = bad_slices, .nominal = nom}}));
+    CHECK_FALSE(isValid(PropagatedUncertainty{IntervalTensor{
+            .bounds = bounds_cube,
+            .nominal = nom,
+            .nominal_confidence_level = 1.0}}));
+}
