@@ -502,16 +502,16 @@ struct AnalogSeriesOptionsData {
 | System | Specific Files & Responsibilities to Update |
 | :--- | :--- |
 | **`TimeFrame` (Tier 0)** | ✅ Done: `TimeFrame.hpp/.cpp` (`ClockStepSummary`), `TimeIndexStorage.hpp` (`isDense()`), `TemporalGapSegmentation.hpp/.cpp`, and `tests/TimeFrame/TemporalGapSegmentation.test.cpp` (uniform dense, non-uniform hardware dropout, sparse gaps, single-sample, empty, clockless). |
-| **`DataManager` (Tier 2)** | ✅ Done *(uncommitted)*: `DerivedPropertyCache.hpp/.cpp` (decentralized `Tag` buckets, `Entry`-stored versions & monotonic `PropertyFidelity` promotion, bounded per-bucket LRU, eager `evictContainer()` in `deleteData`/`removeTime`/`setTime`/`setTimeKey`/`writeData`/`reviseDataInPlace`/`reset`), `AnalogMomentsTag.hpp/.cpp`, `GapSegmentsTag.hpp`, `ComputeContext::property_cache` injection in `DataManagerPipelineExecutor` & `executePipeline`, and `DerivedPropertyCache.test.cpp`. |
-| **`Entity` Lineage (Tier 1)** | `CouplingStencil.hpp/.cpp` and `PiecewiseRunMap` already support `WindowStencil::in_clock_ticks = true`, `GlobalMomentCoupling`, and bracketed outlier provenance (`(dst, src_L), (dst, src_R)`). Verify `dilateBackwardSupport` / `dilateForwardTaint` and `resolveElementToRoots` on imputed bridges. |
-| **`TransformsV2` Imputation & Shared Runner (Tier 2)** | New `SegmentGapPolicy.hpp` (including `DerivativeScaling`), `detail/SegmentedExecution.hpp` (chunk gating by `minRequiredSegmentLength` + shared 1D boundary padding adapters), and `ImputeShortGaps` (`AnalogTimeSeries` + `TensorData` + `NaN` runs) emitting `PiecewiseRunMap` provenance. |
-| **`TransformsV2` Finite Differences & Lags (Tier 2)** | ✅ Done *(uncommitted)*: `SegmentGapPolicy.hpp/.cpp` (`DerivativeScaling::PerClockTick` default + `PerSample`), `detail/SegmentedExecution.hpp`, and migrated `AnalogDifference`, `TensorCentralDifference`, `TensorTemporalNeighbors`, and `TransformCouplingCatalog` onto `ClockTicks` segments & segment-local `Clamp` (clears `FUZZ-005`). |
-| **`TransformsV2` Resampling & Spectral (Tier 2)** | `SincInterpolation` (segment-aware or explicit gap validation), `AnalogHilbertPhase` (run FFT/Hilbert per contiguous segment via `SegmentedExecution` to avoid dropout ringing), future IIR/`filtfilt` filters (declare `min_segment_length = 3 * padlen + 1` and use shared odd-reflection padding), `SwindaleEventDetection`. |
-| **`TransformsV2` Threshold Detectors (Tier 2)** | ✅ Done *(uncommitted)*: `AnalogEventThreshold` (`lockout_time`) & `AnalogIntervalThreshold` (`lockout_time`, `min_duration`) migrated to physical `ClockTicks`; replaced `timestamps[0..2]` heuristic with `SegmentGapPolicy` + `GapSegmentsTag` (preserving dense hardware-dropout splits); updated `TransformCouplingCatalog` (`GlobalMomentCoupling` clears `FUZZ-006`). |
-| **`TensorDesign` (Tier 2)** | Expose composable column-level temporal imputation (`ImputeShortGaps` over both sparse gaps and `NaN` cells produced during multi-source row alignment) so design matrices track imputed cells in `ProvenanceDag` rather than silently zero-filling or dropping rows. |
-| **`CorePlotting` (Tier 2)** | Unify `GapDetector::transform` and `GapDetector::segmentByGaps` on 64-bit `ClockTicks`; update `TimeSeriesMapper::mapAnalogSeriesWithIndices` and `MappedAnalogVertex`; ensure `MinMaxPolylineDecimation` decimates *within* each `ContiguousIndexSegment` rather than bridging gaps. |
-| **`DataViewer_Widget` & Plots (Tier 3)** | Replace `total_frame_count / 1000.0f` in `OpenGLWidget.cpp:720` with `ClockTicksGapSpec`; unify `OpenGLWidget.cpp` and `SVGExporter.cpp`; update the gap-threshold UI spinbox to `ClockTicks`; optionally render `ImputeShortGaps` `OpNode` outlier bridges as dashed/tinted overlays. |
-| **`Diagnostics` (Tier 2)** | Pre-analytical QC checks for non-uniform clocks, dropouts, and imputed-bridge taint cones; `ImputationBridgeUncertaintyModel` inside `ShadowDagEvaluator` to propagate Brownian-bridge / GP epistemic variance and imputation-method sensitivity (`Linear` vs `Cubic` vs `LeaveGapped`). |
+| **`DataManager` (Tier 2)** | ✅ Done: `DerivedPropertyCache.hpp/.cpp` (decentralized `Tag` buckets, `Entry`-stored versions & monotonic `PropertyFidelity` promotion, bounded per-bucket LRU, eager `evictContainer()` in `deleteData`/`removeTime`/`setTime`/`setTimeKey`/`writeData`/`reviseDataInPlace`/`reset`), `AnalogMomentsTag.hpp/.cpp`, `GapSegmentsTag.hpp`, `ComputeContext::property_cache` injection in `DataManagerPipelineExecutor` & `executePipeline`, and `DerivedPropertyCache.test.cpp`. |
+| **`Entity` Lineage (Tier 1)** | ✅ Verified: `CouplingStencil.hpp/.cpp` and `PiecewiseRunMap` support `WindowStencil::in_clock_ticks = true`, `GlobalMomentCoupling`, and bracketed outlier provenance (`(dst, src_L), (dst, src_R)`), verified via `resolveElementToRoots` and `ShadowOracle` Laws M1/M2. |
+| **`TransformsV2` Imputation & Shared Runner (Tier 2)** | ✅ Done: `SegmentGapPolicy.hpp/.cpp` (`DerivativeScaling::PerClockTick` default + `PerSample`), `detail/SegmentedExecution.hpp`, `ComputeContext::output_mapping`, and `ImputeShortGaps` / `TensorImputeShortGaps` emitting exact `PiecewiseRunMap` provenance (`runs` = observed, `outliers` = simulated brackets). |
+| **`TransformsV2` Finite Differences & Lags (Tier 2)** | ✅ Done: Migrated `AnalogDifference`, `TensorCentralDifference`, `TensorTemporalNeighbors`, and `TransformCouplingCatalog` onto `ClockTicks` segments & segment-local `Clamp` (clears `FUZZ-005`, `23–55×` hot-loop speedup). |
+| **`TransformsV2` Resampling & Spectral (Tier 2)** | ✅ Done (`G2a.3`): Migrated `AnalogHilbertPhase` (native `SegmentedExecution` + `ShortChunkPolicy` + `NaN` sub-run isolation) and `SincInterpolation` (gap-aware polyphase windowed-sinc filter bank + `SegmentGapPolicy` + `TransformCouplingCatalog`) onto `ClockTicks` segments. |
+| **`TransformsV2` Threshold Detectors (Tier 2)** | ✅ Done: Migrated `AnalogEventThreshold` (`lockout_time`) & `AnalogIntervalThreshold` (`lockout_time`, `min_duration`) to physical `ClockTicks`; replaced `timestamps[0..2]` heuristic with `SegmentGapPolicy` + `GapSegmentsTag`; updated `TransformCouplingCatalog` (`GlobalMomentCoupling` clears `FUZZ-006`). |
+| **`TensorDesign` (Tier 2)** | ✅ Ready via `TensorImputeShortGaps` (per-column interior `NaN`-run + sparse row imputation over 2D `TensorData` preserving row-level `PiecewiseRunMap`). |
+| **`CorePlotting` (Tier 2)** | **`G3b`:** Unify `GapDetector::transform` and `GapDetector::segmentByGaps` on lossless 64-bit `ClockTicks`; migrate `MappedAnalogVertex` & `TimeSeriesMapper::mapAnalogSeriesWithIndices`; add multi-segment `MinMaxPolylineDecimation` gap-preservation tests. |
+| **`DataViewer_Widget` & Plots (Tier 3)** | **`G3a`:** Migrate `AnalogSeriesHelpers` / `TimeSeriesDataStore` onto `DerivedPropertyCache` + `AnalogMomentsTag` (`PropertyFidelity::Approximate`).<br>**`G3c`:** Replace `total_frame_count / 1000.0f` in `OpenGLWidget.cpp:720` with `ClockTicksGapSpec`; migrate `AnalogSeriesOptionsData`, `AnalogViewer_Widget`, `SceneBuildingHelpers`, `SVGExporter`, and `AnalogVertexCache` to `ClockTicks` gaps.<br>**`G3d` *(optional)*:** Render `ImputeShortGaps` `OpNode` outlier spans with distinct dashed/tinted styling. |
+| **`Diagnostics` (Tier 2)** | **`G4`:** Pre-analytical QC checks for non-uniform clocks, dropouts, and imputed-bridge taint cones; `ImputationBridgeUncertaintyModel` inside `ShadowDagEvaluator` to propagate Brownian-bridge / GP epistemic variance and imputation-method sensitivity (`Linear` vs `Cubic` vs `LeaveGapped`). |
 
 ---
 
@@ -530,7 +530,184 @@ struct AnalogSeriesOptionsData {
 
 ---
 
-## 8. Phased Implementation Roadmap
+## 8. Phase G3 Detailed Breakdown (`G3a`–`G3d`: Orthogonal Caching vs. Plotting Gap Semantics)
+
+Phase G3 touches four **mutually independent concerns** across Tier 2 (`CorePlotting`) and Tier 3 (`DataViewer_Widget`). Splitting G3 into four small, independently shippable sub-phases avoids conflating analog statistics caching with `ClockTicks` polyline segmentation, keeps every PR small and easy to review, and allows `G3a` and `G3b` to land in either order.
+
+### Phase G3a — `DataViewer_Widget` Analog Moments Caching (`DerivedPropertyCache` + `AnalogMomentsTag`)
+
+#### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
+- **Owning Modules & Tiers:**
+  - **`DataViewer_Widget` (`Tier 3` — `AnalogSeriesHelpers.{hpp,cpp}`, `TimeSeriesDataStore.{hpp,cpp}`, `OpenGLWidget.cpp`):** Populates view-local lane scaling (`SeriesDataCache::cached_mean`, `individual_std_dev`, `intrinsic_scale`, group-scaling overrides) by calling `Neuralyzer::queryProperty<AnalogMomentsTag>(cache, *series, nullptr, {}, PropertyFidelity::Approximate)`.
+  - **`DataManager` (`Tier 2` — `DerivedPropertyCache`) & `AnalogTimeSeries` (`Tier 1` — `AnalogMomentsTag`):** Already own version-validated memoization and the deterministic strided `Approximate` / full `Exact` fidelity lattice (`G1b`).
+- **Non-Goals / Forbidden Knowledge:** Zero changes to gap detection, `GapDetector`, `MappedAnalogVertex`, `AnalogVertexCache`, or `AnalogSeriesOptionsData`. `CorePlotting::SeriesDataCache` does **not** acquire a dependency on `DataManager` or `DerivedPropertyCache` (it remains a pure Tier-2 view-local display scaling struct; group-scaling overrides stay in `DataViewer_Widget`).
+
+#### 2. Layering & Build-Graph Delta Table (LLVM)
+
+| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
+| :--- | :---: | :--- | :--- | :--- |
+| `CorePlotting` | `2` | `None` (`SeriesDataCache.hpp` unchanged; retains view-local `intrinsic_scale` / `individual_std_dev` for group scaling) | `None` | Zero |
+| `DataViewer_Widget` | `3` | `AnalogSeriesHelpers.hpp` (optional `DerivedPropertyCache *` parameter), `TimeSeriesDataStore.hpp` (optional `DerivedPropertyCache *` injection) | `None` (already links `DataManager`) | `DataViewer_Widget` leaf + tests |
+
+#### 3. Literal C++ Header Sketches (Google)
+
+```cpp
+// MODIFY: src/WhiskerToolbox/DataViewer/AnalogTimeSeries/AnalogSeriesHelpers.hpp
+// Cache-oblivious entry point: hits DataManager's DerivedPropertyCache when non-null & hosted,
+// computes deterministic Approximate moments directly when nullptr/detached.
+namespace Neuralyzer { class DerivedPropertyCache; }
+
+void setAnalogIntrinsicPropertiesForCache(
+        AnalogTimeSeries const * analog,
+        CorePlotting::SeriesDataCache & data_cache,
+        Neuralyzer::DerivedPropertyCache * property_cache = nullptr);
+
+// MODIFY: src/WhiskerToolbox/DataViewer_Widget/Core/TimeSeriesDataStore.hpp
+namespace DataViewer {
+class TimeSeriesDataStore : public QObject {
+public:
+    /// Inject non-owning session DerivedPropertyCache (e.g. from DataManager::propertyCache()).
+    void setPropertyCache(Neuralyzer::DerivedPropertyCache * cache) noexcept;
+
+    /// Refresh intrinsic mean/std_dev for an existing series when its edit_version advances
+    /// (O(1) cache hit when unchanged or when exact moments were already computed upstream).
+    void refreshAnalogIntrinsicProperties(std::string const & key);
+};
+} // namespace DataViewer
+```
+
+- **Key Cleanups Included in `G3a`:**
+  - Remove `std::cout << "Standard deviation calculation took ..."` spam in `TimeSeriesDataStore.cpp:39`.
+  - Remove duplicate `calculate_mean` + `calculate_std_dev_approximate` calls in `AnalogSeriesHelpers.cpp` in favor of a single `queryProperty<AnalogMomentsTag>(property_cache, *analog, nullptr, {}, PropertyFidelity::Approximate)` call (reusing `Exact` results for free if any transform already computed them, and auto-invalidating on container mutation via `edit_version`).
+  - Wire `DataViewer_Widget` / `OpenGLWidget` to pass `&data_manager->propertyCache()` into `TimeSeriesDataStore::setPropertyCache(...)` and refresh on data-changed notifications.
+
+---
+
+### Phase G3b — `CorePlotting` Unified `ClockTicks` Gap Detection (`MappedAnalogVertex`, `GapDetector`, & Decimation)
+
+#### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
+- **Owning Module & Tier:** **`CorePlotting` (`Tier 2` — `Mappers/MappedElement.hpp`, `Mappers/TimeSeriesMapper.{hpp,cpp}`, `Transformers/GapDetector.{hpp,cpp}`, `LineDecimation/MinMaxPolylineDecimation.test.cpp`):**
+  - Owns lossless 64-bit `ClockTicks` storage on `MappedAnalogVertex` and a single unified `GapDetector::Config` (`ClockTicksGapSpec` / `std::optional<ClockTicks> max_step_ticks` + optional `value_threshold` + `min_segment_length`) shared by both `GapDetector::transform(...)` and `GapDetector::segmentByGaps(...)`.
+  - Delegates `ClockTicks` cadence resolution (`resolveMaxStepTicks`) and contiguous segment partitioning (`partitionContiguousSegments`) to Tier-0 `TimeFrame/TemporalGapSegmentation.hpp`, eliminating float timestamp precision loss above $2^{24}$ ticks and eliminating intermediate `std::vector<float>` copies in `GapDetector::transform`.
+- **Non-Goals / Forbidden Knowledge:** Zero Qt, zero `DataManager`, zero `DataViewerStateData` or UI spinbox edits. Callers in `DataViewer_Widget` only receive minimal compile-compatibility call-site adaptations until `G3c` switches them to `ClockTicks` options.
+
+#### 2. Layering & Build-Graph Delta Table (LLVM)
+
+| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
+| :--- | :---: | :--- | :--- | :--- |
+| `CorePlotting` | `2` | `MappedElement.hpp` (`ClockTicks clock_time` on `MappedAnalogVertex`), `GapDetector.hpp` (`ClockTicks` `Config`, `TimeFrame/TemporalGapSegmentation.hpp`) | `None` (already links `TimeFrame`) | `CorePlotting` + plotting widgets |
+
+#### 3. Literal C++ Header Sketches (Google)
+
+```cpp
+// MODIFY: src/CorePlotting/Mappers/MappedElement.hpp
+#include "TimeFrame/ClockTicks.hpp"
+
+struct MappedAnalogVertex {
+    float x{0.0f};             ///< Plotted world-space X (view-relative for float precision)
+    float y{0.0f};             ///< Layout-transformed Y value
+    ClockTicks clock_time{0};  ///< Exact 64-bit physical timestamp for lossless ClockTicks gap checks
+
+    MappedAnalogVertex() = default;
+    MappedAnalogVertex(float x_, float y_, ClockTicks t_) : x(x_), y(y_), clock_time(t_) {}
+    [[nodiscard]] MappedVertex toVertex() const noexcept { return MappedVertex{x, y}; }
+};
+
+// MODIFY: src/CorePlotting/Transformers/GapDetector.hpp
+#include "TimeFrame/TemporalGapSegmentation.hpp"
+
+class GapDetector {
+public:
+    struct Config {
+        /// Physical ClockTicks gap policy (unset max_step_ticks = auto from clock cadence;
+        /// ignore_gaps = true disables time-based breaks).
+        Neuralyzer::Time::ClockTicksGapSpec gap_spec{};
+
+        /// Optional amplitude discontinuity break (-1.0f = disabled).
+        float value_threshold{-1.0f};
+
+        /// Minimum number of samples required to emit a polyline strip.
+        int min_segment_length{2};
+    };
+
+    /// Direct AnalogTimeSeries -> segmented batch using Tier-0 partitionContiguousSegments
+    /// (zero intermediate float timestamp copy, lossless 64-bit ClockTicks).
+    [[nodiscard]] RenderablePolyLineBatch transform(
+            AnalogTimeSeries const & series,
+            TimeFrame const & time_frame,
+            EntityId entity_id = EntityId(0)) const;
+
+    /// Range-based segmentation comparing exact 64-bit MappedAnalogVertex::clock_time deltas
+    /// against resolved max_step_ticks (or config.gap_spec.max_step_ticks).
+    template<std::ranges::input_range Range>
+        requires std::same_as<std::ranges::range_value_t<Range>, MappedAnalogVertex>
+    [[nodiscard]] static RenderablePolyLineBatch segmentByGaps(
+            Range && vertices,
+            Config const & config,
+            TimeFrame const * clock = nullptr);
+};
+```
+
+- **Decimation Guarantee Verified in `G3b`:** Add unit tests on `decimatePolyLineBatchMinMax` over multi-segment batches emitted by `GapDetector` confirming that min–max buckets never bridge across gap breaks and segment counts/endpoints are preserved.
+
+---
+
+### Phase G3c — `DataViewer_Widget` `ClockTicks` Gap State, UI, SVG Export, & Gap-Aware `AnalogVertexCache`
+
+#### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
+- **Owning Module & Tier:** **`DataViewer_Widget` (`Tier 3` — `DataViewerStateData.hpp`, `AnalogViewer_Widget.{ui,cpp}`, `OpenGLWidget.cpp`, `SceneBuildingHelpers.{hpp,cpp}`, `SVGExporter.cpp`, `AnalogVertexCache.{hpp,cpp}`):**
+  - Deletes the broken `std::max(2.0f, total_frame_count / 1000.0f)` heuristic in `OpenGLWidget::addAnalogTimeSeries()` (`OpenGLWidget.cpp:720`) and replaces it with `auto_gap_threshold = true` (`ClockTicksGapSpec` resolved from `TimeFrame::stepSummary()`).
+  - Eliminates the lossy `int64_t -> float -> int32_t` X-coordinate round-trip in `SceneBuildingHelpers::buildAnalogSeriesBatchSimplified()` (`SceneBuildingHelpers.cpp:95-105`), which corrupted timestamps above $2^{24}$ ticks whenever gap detection was enabled.
+  - Extends `AnalogVertexCache` (whose `CachedAnalogVertex` *already* stores 64-bit `ClockTicks x`) so `buildAnalogSeriesBatchCached()` supports `ClockTicks` gap splitting (`line_start_indices` / `line_vertex_counts`) both with and without min–max decimation—eliminating the discrepancy where scrolling-cache mode silently ignored gap settings (`SceneBuildingHelpers.cpp:409`).
+- **Non-Goals / Forbidden Knowledge:** Does **not** touch `DerivedPropertyCache` (`G3a`), `TransformsV2`, or `Diagnostics` (`G4`). Preserves backward-compatible deserialization of legacy `DataViewerStateData` JSON files containing `float gap_threshold`.
+
+#### 2. Layering & Build-Graph Delta Table (LLVM)
+
+| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
+| :--- | :---: | :--- | :--- | :--- |
+| `DataViewer_Widget` | `3` | `DataViewerStateData.hpp` (`auto_gap_threshold`, `gap_threshold_ticks`), `SceneBuildingHelpers.hpp` (`ClockTicksGapSpec`), `AnalogVertexCache.hpp` (optional `std::optional<ClockTicks> max_step_ticks` overload writing `line_start_indices` / `line_vertex_counts`) | `None` | `DataViewer_Widget` leaf + tests |
+
+#### 3. Literal C++ Header Sketches (Google)
+
+```cpp
+// MODIFY: src/WhiskerToolbox/DataViewer_Widget/Core/DataViewerStateData.hpp
+struct AnalogSeriesOptionsData {
+    // ... existing style, user_scale_factor, y_offset ...
+    AnalogGapHandlingMode gap_handling = AnalogGapHandlingMode::AlwaysConnect;
+    bool enable_gap_detection = false;
+    bool auto_gap_threshold = true;        ///< Derive ClockTicks threshold from TimeFrame nominal cadence
+    std::int64_t gap_threshold_ticks = 0;  ///< Explicit ClockTicks threshold when !auto_gap_threshold
+    double gap_cadence_multiplier = 1.5;   ///< Multiplier over nominal_step_ticks in auto mode
+    bool enable_min_max_line_decimation = false;
+};
+
+// MODIFY: src/WhiskerToolbox/DataViewer_Widget/Rendering/AnalogVertexCache.hpp
+class AnalogVertexCache {
+public:
+    /// Extract visible vertices into a segmented RenderablePolyLineBatch, breaking strips
+    /// wherever adjacent CachedAnalogVertex::x deltas exceed *max_step_ticks (if set).
+    void extractSegmentedBatch(
+            TimeFrameIndex start,
+            TimeFrameIndex end,
+            ClockTicks x_origin_master_absolute_time,
+            std::optional<ClockTicks> max_step_ticks,
+            int min_max_bucket_count,
+            CorePlotting::RenderablePolyLineBatch & out_batch) const;
+};
+```
+
+---
+
+### Phase G3d *(Optional Polish)* — Visual Overlay Styling for Imputed Spans (`ImputeShortGaps` `OpNode`)
+
+#### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
+- **Owning Module & Tier:** **`DataViewer_Widget` (`Tier 3` — `SceneBuildingHelpers`, `OpenGLWidget`, `SVGExporter`, `AnalogSeriesOptionsData`):**
+  - Queries `EntityRegistry::findProducerOp(series_vid)` once per hosted series (when `highlight_imputed_spans` is enabled): if the producer `OpNode` is an `ImputeShortGaps` step with a `PiecewiseRunMap` containing non-empty `outliers()`, extracts the simulated index spans and renders them as a secondary styled polyline batch (e.g., dashed or tinted/lower-alpha overlay) while keeping observed segments solid.
+- **Non-Goals / Forbidden Knowledge:** Strictly `0 B` overhead on `AnalogTimeSeries` and `CorePlotting::MappedAnalogVertex`; zero coupling from `CorePlotting` to `Entity::Lineage::ProvenanceDag`. Completely opt-in and independent of `G3a`–`G3c`.
+
+---
+
+## 9. Phased Implementation Roadmap
 
 | Phase | Status | Scope | Exit Gate |
 | :---: | :---: | :--- | :--- |
@@ -541,5 +718,8 @@ struct AnalogSeriesOptionsData {
 | **G2a.2** | ✅ `Complete` | Migrate `AnalogEventThreshold` (`lockout_time`) & `AnalogIntervalThreshold` (`lockout_time`, `min_duration`) to physical `ClockTicks`, replace `AnalogIntervalThreshold`'s `timestamps[0..2]` heuristic with `SegmentGapPolicy` + `GapSegmentsTag`, and update `TransformCouplingCatalog` (`GlobalMomentCoupling` for `FUZZ-006`) | Threshold detector unit tests pass on multi-tick & non-uniform hardware-dropout clocks; `ShadowOracle TransformsV2` `#124` PASS 100% and clears `FUZZ-006` completely; `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` green |
 | **G2a.3** | ✅ `Complete` | Migrate `AnalogHilbertPhase` (native `SegmentedExecution` + `GapSegmentsTag` + `ShortChunkPolicy` + NaN sub-run isolation) and `SincInterpolation` (gap-aware polyphase windowed-sinc filter bank + `SegmentGapPolicy` + `TransformCouplingCatalog`) onto `ClockTicks` segments | Spectral & resampling unit tests verify zero cross-gap ringing/bleed on sparse & hardware-dropout clocks, proper short-chunk handling, and `ParameterSchema` UI hints; `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` green |
 | **G2b** | ✅ `Complete` *(uncommitted)* | Explicit `ImputeShortGaps` (`AnalogTimeSeries`) and `TensorImputeShortGaps` (`TensorData`, including per-column `NaN`-run support for `TensorDesign`) emitting exact `PiecewiseRunMap` provenance (`runs` = observed, `outliers` = simulated brackets) via `ComputeContext::output_mapping` | `EntityRegistry::resolveElementToRoots` resolves simulated indices to exact bracketing observations; `ShadowOracle` Laws M1/M2 pass on `ImputeShortGaps -> AnalogDifference` chains and full `#124`/`#125` auto-discovered fuzz sweeps; `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` green |
-| **G3** | `Next` | `CorePlotting::GapDetector` + `MappedAnalogVertex` + `MinMaxPolylineDecimation` + `DataViewer_Widget` (`OpenGLWidget`, `SVGExporter`, `DataViewerStateData`, `TimeSeriesDataStore` migrated onto `AnalogMomentsTag` with `PropertyFidelity::Approximate`, optional dashed overlay for imputed `OpNode` spans) | Single `ClockTicks` gap rule shared across GPU rendering, SVG export, and decimation; `total_frame_count / 1000` heuristic and bespoke `TimeSeriesDataStore` stat flags deleted |
+| **G3a** | `Next` *(Independent)* | `DataViewer_Widget` analog moments migration: wire `TimeSeriesDataStore` & `AnalogSeriesHelpers` onto `DerivedPropertyCache` + `AnalogMomentsTag` (`PropertyFidelity::Approximate`), delete `std::cout` timing spam, auto-invalidate via `edit_version` | Unit tests verify `AnalogMomentsTag` cache hit/reuse across `DataViewer_Widget` and `DataManager`, deterministic `Approximate` on large series, and `Exact` subsumption; `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` green |
+| **G3b** | `Pending` *(Independent)* | `CorePlotting` unified `ClockTicks` gap detection: migrate `MappedAnalogVertex` (`ClockTicks clock_time`), `TimeSeriesMapper::mapAnalogSeriesWithIndices`, and `GapDetector` (`ClockTicksGapSpec`, zero float-time precision loss); verify `MinMaxPolylineDecimation` preserves multi-segment gap breaks | `CorePlotting` unit tests cover >$2^{24}$-tick timestamps, non-uniform hardware dropouts, sparse gaps, value thresholds, and multi-segment min–max decimation; `arch-reviewer` PASS; `clang-tidy` clean; full repo `ctest` green |
+| **G3c** | `Pending` *(After G3b)* | `DataViewer_Widget` `ClockTicks` gap state, UI, SVG export, & gap-aware `AnalogVertexCache`: delete `total_frame_count / 1000` heuristic, migrate `AnalogSeriesOptionsData` / `AnalogViewer_Widget` / `SceneBuildingHelpers` / `SVGExporter`, fix `int64 -> float -> int32` X truncation, and add `ClockTicks` gap splitting to `AnalogVertexCache` | `DataViewerStateData`, `AnalogVertexCache`, `SceneBuildingHelpers`, and `SVGExporter` tests verify consistent `ClockTicks` breaks across GPU scrolling cache, non-cached path, decimation, and SVG export; full repo `ctest` green |
+| **G3d** *(Optional)* | `Pending` *(After G2b + G3c)* | Optional dashed/tinted visual overlay in `DataViewer_Widget` / `SVGExporter` for `ImputeShortGaps` `OpNode` `PiecewiseRunMap::outliers()` spans (`0 B` on `AnalogTimeSeries`) | Imputed spans render distinctly when toggled on, unaffected when toggled off; zero `CorePlotting` dependency on `ProvenanceDag`; full repo `ctest` green |
 | **G4** | `Pending` | `Diagnostics` pre-analytical QC (non-uniform clocks, dropouts, imputed-bridge taint cones) + `ImputationBridgeUncertaintyModel` in `ShadowDagEvaluator` | Automated QC alerts on gapped/imputed pipelines; bridge variance and imputation-method sensitivity propagated end-to-end |
