@@ -10,7 +10,7 @@ Experimental neuroscience pipelines rarely operate on raw measurements in isolat
 
 When those steps collapse everything down to bare point-estimate floats, uncertainty is lost at every boundary—from noisy upstream measurements, from autocorrelation *inside* a single recording, from deterministic bias injected by smoothing or nonlinear transforms, and from the generative noise process of spike trains or behavioral classifiers.
 
-Because Neuralyzer retains the **full upstream session context, multi-clock `TimeFrame` mappings, `ProvenanceDag` lineage, and `ParameterSchema` knob definitions**, it represents **variance / intervals**, **effective sample size**, **bias**, and **counterfactual reference bands** uniformly across steps—allowing you to compare estimates **with vs. without** uncertainty propagation and hand uncorrupted data to Python (`uv` + `matplotlib`) and R (`brms`, `mgcv`, `glmmTMB`, `ashr`).
+Because Neuralyzer retains the **full upstream session context, multi-clock `TimeFrame` mappings, `ProvenanceDag` lineage, and `ParameterSchema` knob definitions**, it can push different uncertainty representations through the *exact same* analysis DAG—from cheap endpoint intervals (`IntervalTensor`) for interactive plotting to deterministic sigma points (`SigmaPointTensor`) and full $K$-draw realization ensembles (`EnsembleTensor`) for nonlinear bias estimation and lossless export to Python (`uv` + `matplotlib`) and R (`brms`, `mgcv`, `glmmTMB`, `ashr`).
 
 ---
 
@@ -19,11 +19,11 @@ Because Neuralyzer retains the **full upstream session context, multi-clock `Tim
 Each level below introduces **one** new layer of uncertainty modeling. In the full system, all five layers compose automatically; each worked case study simply isolates a scenario where that specific mechanism is the **dominant error mode**, running synthetic data through headless `DataManagerPipelineRunner` to compare **without** vs. **with** uncertainty tracking.
 
 ### Level 1 — Propagating Uncertainty Across Steps *(Active First Working Draft)*
-*Step 1 has uncertainty that didn't make it into Step 2. Propagating confidence intervals across the `ProvenanceDag` gives an immediate working draft of downstream uncertainty.*
+*Step 1 has uncertainty that didn't make it into Step 2. Pushing either cheap endpoint intervals (`IntervalTensor`) or $K$-draw ensembles (`EnsembleTensor`) through the `ProvenanceDag` yields an immediate working draft of downstream uncertainty—and visibly demonstrates where simple interval bounds succeed vs. where an ensemble is required.*
 
 | Case Study | Dominant Error Mode | Status |
 | :--- | :--- | :---: |
-| **Cross-Step Measurement Propagation** | Propagating upstream sensor/keypoint variance through multi-step `TransformsV2` pipelines | **Active (Level 1)** |
+| **Cross-Step Measurement Propagation (`IntervalTensor` vs. `EnsembleTensor`)** | Propagating upstream sensor/keypoint noise through multi-step `TransformsV2` pipelines | **Active (Level 1)** |
 | **Pipeline Parameter Sensitivity ($\pm 10\%$ Cliffs)** | Propagating joint hyperparameter uncertainty via `SobolSequence` + `ParameterSchema` across pipeline steps | **Active (Level 1)** |
 
 ### Level 2 — Uncertainty "Coming From Inside the House" *(Within-Observation Autocorrelation)*
