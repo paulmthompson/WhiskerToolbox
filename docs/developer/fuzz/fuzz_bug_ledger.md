@@ -40,7 +40,7 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 | **`FUZZ-004`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `src/TransformsV2/algorithms/Temporal/NormalizeTime.hpp#L243-L286` | `shiftDigitalEventSeries()` read physical `ClockTicks` from `input.view()` and wrote them directly into `TimeFrameIndex` storage without converting back (`4fe8da3b43`) | `src/TransformsV2/algorithms/Temporal/NormalizeTime.test.cpp` (`ShiftDigitalEventSeries converts shifted ClockTicks back to TimeFrameIndex`) |
 | **`FUZZ-005`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `SegmentGapPolicy.hpp`, `SegmentedExecution.hpp`, `AnalogDifference.cpp`, `TensorCentralDifference.cpp`, `TensorTemporalNeighbors.cpp`, `TransformCouplingCatalog.cpp` | Migrated `AnalogDifference`, `TensorCentralDifference`, and `TensorTemporalNeighbors` onto physical `ClockTicks` contiguous segments (`SegmentGapPolicy` + `GapSegmentsTag`) with segment-local `Clamp`, `DerivativeScaling::PerClockTick` default, and gap-policy-aware `TransformCouplingCatalog` stencils (`97060b164b`) | `AnalogDifference.test.cpp`, `TensorCentralDifference.test.cpp`, `TensorTemporalNeighbors.test.cpp`, `test_transform_coupling_catalog.test.cpp`, and `ShadowOracle TransformsV2` |
 | **`FUZZ-006`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `TransformCouplingCatalog.cpp`, `AnalogEventThreshold.cpp`, `AnalogIntervalThreshold.cpp` | Updated `TransformCouplingCatalog` (`GlobalMomentCoupling` for `AnalogIntervalThreshold` and for `AnalogEventThreshold` when `lockout_time > 0`), migrated `lockout_time`/`min_duration` to physical `ClockTicks`, and replaced `timestamps[0..2]` heuristic with `GapSegmentsTag` (`954fa5860e`) | `AnalogEventThreshold.test.cpp`, `AnalogIntervalThreshold.test.cpp`, `test_transform_coupling_catalog.test.cpp`, and `ShadowOracle TransformsV2` (`#124` PASS) |
-| **`FUZZ-007`** | 🟡 `open` | `production_bug` *(triage pending)* | `ShadowOracle` / `TransformFuzzCoverage` | `TransformCouplingCatalog.cpp` / `MetamorphicLineageVerifier.cpp#L194-L300` | Event-perturbation index crossing on `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative` and `ShiftDigitalEventSeries -> EventToInterval` trips Law M1/M2 positional digest check | *(pending triage)* |
+| **`FUZZ-007`** | 🟢 `fixed` | `oracle_spec_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `tests/Entity/oracle_v2/MetamorphicLineageVerifier.cpp#L179-L235` | `cloneWithPerturbedElements()` for `DigitalEventSeries` allowed shifted non-ancestor events to jump across unperturbed ancestors, shifting sorted flat indices while keeping `size()` equal; constrained shifts to `(prev_unperturbed, next_unperturbed)` (`f5b4cd2db1`) | `MetamorphicLineageVerifier.test.cpp` (densely packed `NormalizeDigitalEventSeriesRelative` chain) & `ShadowOracle TransformsV2` (`#125` PASS) |
 | **`FUZZ-008`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TransformFuzzCoverage` | `TransformPipeline.hpp`, `TransformPipeline.cpp`, `DataManagerIntegration.cpp` | Unmasked by `FUZZ-003` fix: `Ragged -> AnalogTimeSeries` provenance (`AffineBijection1To1` / `TimeGroupedMapping`) recorded unsorted ragged block order instead of chronologically sorted `AnalogTimeSeries` order (`1e769c45c9`) | `tests/TransformsV2/test_transform_lineage_integration.test.cpp` (`Unsorted ragged container to AnalogTimeSeries preserves chronological provenance`) |
 
 ---
@@ -177,21 +177,18 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 
 ---
 
-### `FUZZ-007` — `DigitalEventSeries` perturbation index crossing in `MetamorphicLineageVerifier` (`NormalizeDigitalEventSeriesRelative` / `ShiftDigitalEventSeries -> EventToInterval`)
+### `FUZZ-007` — `DigitalEventSeries` perturbation index crossing in `MetamorphicLineageVerifier` (`NormalizeDigitalEventSeriesRelative`)
 
-- **Status:** `open` · **Classification:** `production_bug` *(needs triage: stencil vs. `oracle_spec_bug`)* · **First Seen:** `2026-12-22`
+- **Status:** `fixed` (`f5b4cd2db10fd908a7c1861f24ee2bc295b9c368`) · **Classification:** `oracle_spec_bug` · **First Seen:** `2026-12-22`
 - **Engine / Target:** `ShadowOracle` / `TransformFuzzCoverage`
 - **Fingerprint:** `TransformFuzzCoverage::NormalizeDigitalEventSeriesRelative::MetamorphicLineage::chained_law_m1_index_shift`
-- **Diagnosed Locations:**
-  - `src/TransformsV2/core/TransformCouplingCatalog.cpp`
-  - `tests/Entity/oracle_v2/MetamorphicLineageVerifier.cpp#L194-L300`
+- **Diagnosed Location:**
+  - `tests/Entity/oracle_v2/MetamorphicLineageVerifier.cpp#L179-L235`
 - **Root Cause & Trigger Condition:**
-  - `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative` (and `ShiftDigitalEventSeries -> EventToInterval` even after `FUZZ-004`) fail Law M1/M2 when perturbing a `DigitalEventSeries` event via `{1, -1, 2, -2, 3, -3}` jumps *across* an adjacent event's timestamp in sorted `DigitalEventSeries` order, swapping their flat indices in `cf_digests` while keeping `cf_digests.size() == expected_total_count`, tripping `digestPreserved()`'s positional check.
-- **Exact Reproducer (`~2.1 s`):**
-  ```bash
-  ctest --preset my-clang-release --output-on-failure \
-      -R "ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer"
-  ```
+  - `cloneWithPerturbedElements()` perturbed `DigitalEventSeries` events via `delta ∈ {1, -1, 2, -2, 3, -3}` without restricting shifted candidates to remain strictly between adjacent unperturbed events. When a non-ancestor jumped past an unperturbed ancestor in sorted timestamp order, the ancestor's flat index shifted while `size()` stayed unchanged, causing `digestPreserved()` to report a false-positive Law M1 violation on `NormalizeDigitalEventSeriesRelative -> NormalizeDigitalEventSeriesRelative`.
+- **Resolution & Regression Tests:**
+  - Bounded each perturbed `DigitalEventSeries` candidate in `cloneWithPerturbedElements()` by `prev_unperturbed[i] < cand < next_unperturbed[i]` (falling back to dropping the event when no order-preserving shift exists).
+  - Regression tests: `tests/Entity/oracle_v2/MetamorphicLineageVerifier.test.cpp` (densely packed `DigitalEventSeries` through chained `NormalizeDigitalEventSeriesRelative`) and `ShadowOracle TransformsV2` (`31 / 31` `ShadowOracle` tests PASS).
 
 ---
 
