@@ -553,8 +553,4 @@ private:
     size_t _tr_end{0};
 };
 
-extern template class ViewRaggedStorage<Point2D<float>>;
-extern template class ViewRaggedStorage<Line2D>;
-extern template class ViewRaggedStorage<Mask2D>;
-
 #endif// VIEW_RAGGED_STORAGE_HPP

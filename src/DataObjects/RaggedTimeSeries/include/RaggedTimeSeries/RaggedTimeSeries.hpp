@@ -1,19 +1,24 @@
 /**
  * @file RaggedTimeSeries.hpp
- * @brief SoA ragged time series template base for PointData, LineData, and MaskData
- *        with EntityRegistry liveness, ownership rebinding, and same-frame ordinal compaction.
+ * @brief Generic SoA ragged time series template base with EntityRegistry liveness,
+ *        Copy-on-Write views, ownership rebinding, and same-frame ordinal compaction.
+ *
+ * Stores variable-length per-timestamp collections of `TData` in contiguous Structure-of-Arrays
+ * buffers (`_times`, `_data`, `_entity_ids`) backed by a Copy-on-Write polymorphic storage
+ * wrapper (`Owning`, `View`, `Lazy`). Derived classes supply domain metadata via
+ * `RaggedElementTraits<TData>` and optional `copyMetadataFrom()` hooks.
+ *
+ * @note Owns temporal ragged storage, view/materialization mechanics, and entity lifecycle;
+ *       domain-specific container metadata belongs to derived classes via `copyMetadataFrom()`.
  */
 
 #ifndef RAGGED_TIME_SERIES_HPP
 #define RAGGED_TIME_SERIES_HPP
 
+#include "RaggedTimeSeries/RaggedElementTraits.hpp"
 #include "RaggedTimeSeries/storage/LazyRaggedStorage.hpp"
 #include "RaggedTimeSeries/storage/RaggedStorage.hpp"
 
-#include "CoreGeometry/ImageSize.hpp"
-#include "CoreGeometry/lines.hpp"
-#include "CoreGeometry/masks.hpp"
-#include "CoreGeometry/points.hpp"
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "Entity/ContainerIdentity.hpp"
 #include "Entity/EntityRegistry.hpp"
@@ -51,14 +56,12 @@ class RaggedTimeSeriesView;
  *
  * This base class manages:
  * - Structure-of-Arrays (SoA) time series storage (`_times`, `_data`, `_entity_ids`)
- * - Image size metadata
  * - TimeFrame association
- * - Identity context (data key and EntityRegistry) for automatic EntityId management
+ * - Identity context (`ContainerIdentity` and `EntityRegistry`) for automatic EntityId management
  *
- * Derived classes (LineData, MaskData, PointData) specialize the template parameter
- * TData and provide domain-specific operations.
+ * Derived classes specialize `RaggedElementTraits<TData>` and provide domain-specific operations.
  *
- * @tparam TData The data type stored in each entry (e.g., Line2D, Mask2D, Point2D<float>)
+ * @tparam TData The data type stored in each entry
  */
 template<typename TData>
 class RaggedTimeSeries : public ObserverData {
@@ -214,7 +217,6 @@ public:
             std::unordered_set<EntityId> const & entity_ids) const {
 
         RaggedTimeSeries<TData> result;
-        result._image_size = _image_size;
         result.setTimeFrame(_time_frame);
 
         // If we have an identity context, the new series should get its own EntityIds
@@ -248,7 +250,6 @@ public:
             TimeFrameIndex end_time) const {
 
         RaggedTimeSeries<TData> result;
-        result._image_size = _image_size;
         result.setTimeFrame(_time_frame);
 
         for (size_t i = 0; i < _storage.size(); ++i) {
@@ -273,11 +274,11 @@ public:
      *
      * For lazy backends, materializes the source once before slicing.
      *
-     * @tparam SourceDerived Concrete `RaggedTimeSeries` or derived type (`PointData`, `LineData`, `MaskData`).
+     * @tparam SourceDerived Concrete `RaggedTimeSeries` or derived type.
      * @param source Source series to slice (`nullptr` returns `nullptr`).
      * @param start_time Start `TimeFrameIndex` (inclusive).
      * @param end_time End `TimeFrameIndex` (inclusive).
-     * @return Read-only view with unbound `ContainerIdentity` (`EntityId{0}`) sharing @p source's `TimeFrame` and `ImageSize`.
+     * @return Read-only view with unbound `ContainerIdentity` (`EntityId{0}`) sharing @p source's `TimeFrame` and derived metadata.
      *
      * @perf_role RaggedTimeSeries::zero_copy_view
      * @perf_time (1)
@@ -320,7 +321,9 @@ public:
             auto result = std::make_shared<Derived>();
             result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
             result->_time_frame = source->_time_frame;
-            result->_image_size = source->_image_size;
+            if constexpr (requires { result->copyMetadataFrom(*source); }) {
+                result->copyMetadataFrom(*source);
+            }
             result->_updateStorageCache();
             return result;
         }
@@ -338,7 +341,9 @@ public:
         auto result = std::make_shared<Derived>();
         result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
         result->_time_frame = source->_time_frame;
-        result->_image_size = source->_image_size;
+        if constexpr (requires { result->copyMetadataFrom(*source); }) {
+            result->copyMetadataFrom(*source);
+        }
         result->_updateStorageCache();
         return result;
     }
@@ -379,7 +384,9 @@ public:
             auto result = std::make_shared<Derived>();
             result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
             result->_time_frame = source->_time_frame;
-            result->_image_size = source->_image_size;
+            if constexpr (requires { result->copyMetadataFrom(*source); }) {
+                result->copyMetadataFrom(*source);
+            }
             result->_updateStorageCache();
             return result;
         }
@@ -397,7 +404,9 @@ public:
         auto result = std::make_shared<Derived>();
         result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
         result->_time_frame = source->_time_frame;
-        result->_image_size = source->_image_size;
+        if constexpr (requires { result->copyMetadataFrom(*source); }) {
+            result->copyMetadataFrom(*source);
+        }
         result->_updateStorageCache();
         return result;
     }
@@ -432,7 +441,9 @@ public:
         auto result = std::make_shared<Derived>();
         result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
         result->_time_frame = source->_time_frame;
-        result->_image_size = source->_image_size;
+        if constexpr (requires { result->copyMetadataFrom(*source); }) {
+            result->copyMetadataFrom(*source);
+        }
         result->_updateStorageCache();
         return result;
     }
@@ -456,7 +467,9 @@ public:
             auto result = std::make_shared<Derived>();
             result->_storage = source->_storage;
             result->_time_frame = std::move(time_frame);
-            result->_image_size = source->_image_size;
+            if constexpr (requires { result->copyMetadataFrom(*source); }) {
+                result->copyMetadataFrom(*source);
+            }
             result->_updateStorageCache();
             return result;
         }
@@ -474,7 +487,9 @@ public:
         auto result = std::make_shared<Derived>();
         result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
         result->_time_frame = std::move(time_frame);
-        result->_image_size = source->_image_size;
+        if constexpr (requires { result->copyMetadataFrom(*source); }) {
+            result->copyMetadataFrom(*source);
+        }
         result->_updateStorageCache();
         return result;
     }
@@ -526,8 +541,7 @@ public:
         requires std::is_base_of_v<RaggedTimeSeries<TData>, Derived>
     [[nodiscard]] static std::shared_ptr<Derived> createFromView(
             ViewType view,
-            std::shared_ptr<TimeFrame> time_frame,
-            ImageSize image_size = ImageSize{}) {
+            std::shared_ptr<TimeFrame> time_frame) {
         size_t num_elements = std::ranges::size(view);
 
         // Create lazy storage
@@ -538,7 +552,6 @@ public:
         auto result = std::make_shared<Derived>();
         result->_storage = std::move(storage_wrapper);
         result->_time_frame = std::move(time_frame);
-        result->_image_size = image_size;
         result->_updateStorageCache();
 
         return result;
@@ -561,32 +574,6 @@ public:
      */
     [[nodiscard]] std::shared_ptr<TimeFrame> getTimeFrame() const {
         return _time_frame;
-    }
-
-    // ========== Image Size ==========
-    /**
-     * @brief Get the image size associated with this data
-     * 
-     * @return The current ImageSize
-     */
-    [[nodiscard]] ImageSize getImageSize() const {
-        return _image_size;
-    }
-
-    /**
-     * @brief Set the image size for this data
-     *
-     * Bumps the container's monotonic `version()` when @p image_size differs from
-     * the current image size; setting the existing image size is a no-op.
-     *
-     * @param image_size The ImageSize to set
-     */
-    void setImageSize(ImageSize const & image_size) {
-        if (_image_size == image_size) {
-            return;
-        }
-        _image_size = image_size;
-        _identity.bumpVersion();
     }
 
     /**
@@ -2065,7 +2052,13 @@ protected:
                  std::default_initializable<Derived>
     [[nodiscard]] std::shared_ptr<Derived> _materializeAs() const {
         auto result = std::make_shared<Derived>();
-        result->_image_size = _image_size;
+        if constexpr (requires(Derived const & self_ref, Derived & out_ref) {
+                          out_ref.copyMetadataFrom(self_ref);
+                      }) {
+            if (auto const * self_derived = dynamic_cast<Derived const *>(this)) {
+                result->copyMetadataFrom(*self_derived);
+            }
+        }
         result->setTimeFrame(_time_frame);
 
         if (!_storage.empty()) {
@@ -2082,49 +2075,20 @@ protected:
         result->_identity.edit_version = 1U;
         return result;
     }
+
     [[nodiscard]] static constexpr DM_DataType getDmDataType() {
-        if constexpr (std::is_same_v<TData, Line2D>) {
-            return DM_DataType::Line;
-        } else if constexpr (std::is_same_v<TData, Mask2D>) {
-            return DM_DataType::Mask;
-        } else if constexpr (std::is_same_v<TData, Point2D<float>>) {
-            return DM_DataType::Points;
-        } else {
-            static_assert(std::is_same_v<TData, Line2D> ||
-                                  std::is_same_v<TData, Mask2D> ||
-                                  std::is_same_v<TData, Point2D<float>>,
-                          "TData must be Line2D, Mask2D, or Point2D<float>");
-            return DM_DataType::Unknown;
-        }
+        static_assert(RaggedElementTraits<TData>::dm_data_type != DM_DataType::Unknown,
+                      "Specialize RaggedElementTraits<TData> before binding container identity");
+        return RaggedElementTraits<TData>::dm_data_type;
     }
+
     /**
-     * @brief Get the EntityKind for this data type.
-     * 
-     * This method uses if constexpr to determine the correct EntityKind
-     * based on the TData template parameter at compile time.
-     * 
-     * @return The EntityKind corresponding to TData
+     * @brief Get the EntityKind for this data type via `RaggedElementTraits<TData>`.
      */
     [[nodiscard]] static constexpr EntityKind getEntityKind() {
-        // We need to match on the TData type
-        // Forward declarations needed:
-        // - Line2D, Mask2D, Point2D<float>
-
-        if constexpr (std::is_same_v<TData, Line2D>) {
-            return EntityKind::LineEntity;
-        } else if constexpr (std::is_same_v<TData, Mask2D>) {
-            return EntityKind::MaskEntity;
-        } else if constexpr (std::is_same_v<TData, Point2D<float>>) {
-            return EntityKind::PointEntity;
-        } else {
-            // Fallback for unknown types - this will cause a compile error
-            // if an unsupported type is used
-            static_assert(std::is_same_v<TData, Line2D> ||
-                                  std::is_same_v<TData, Mask2D> ||
-                                  std::is_same_v<TData, Point2D<float>>,
-                          "TData must be Line2D, Mask2D, or Point2D<float>");
-            return EntityKind::LineEntity;// Never reached, but needed for compilation
-        }
+        static_assert(RaggedElementTraits<TData>::has_entity_kind,
+                      "Specialize RaggedElementTraits<TData> with an element EntityKind");
+        return RaggedElementTraits<TData>::entity_kind;
     }
 
     /**
@@ -2245,9 +2209,6 @@ protected:
     /// This cache is invalidated and refreshed eagerly on every mutation
     RaggedStorageCache<TData> _cached_storage;
 
-    /// Image size metadata
-    ImageSize _image_size;
-
     /// Associated time frame for temporal indexing
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
 
@@ -2345,13 +2306,5 @@ template<typename TData>
 auto RaggedTimeSeries<TData>::view() const {
     return RaggedTimeSeriesView<TData>(*this);
 }
-
-extern template class RaggedTimeSeries<Point2D<float>>;
-extern template class RaggedTimeSeries<Line2D>;
-extern template class RaggedTimeSeries<Mask2D>;
-
-extern template class RaggedTimeSeriesView<Point2D<float>>;
-extern template class RaggedTimeSeriesView<Line2D>;
-extern template class RaggedTimeSeriesView<Mask2D>;
 
 #endif// RAGGED_TIME_SERIES_HPP

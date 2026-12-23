@@ -358,8 +358,4 @@ private:
     std::shared_ptr<StorageConcept> _impl;
 };
 
-extern template class RaggedStorageWrapper<Point2D<float>>;
-extern template class RaggedStorageWrapper<Line2D>;
-extern template class RaggedStorageWrapper<Mask2D>;
-
 #endif// RAGGED_STORAGE_HPP

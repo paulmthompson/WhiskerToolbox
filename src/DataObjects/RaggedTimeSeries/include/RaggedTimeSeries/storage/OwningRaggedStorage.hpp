@@ -8,9 +8,6 @@
 
 #include "RaggedTimeSeries/storage/RaggedStorageBase.hpp"
 
-#include "CoreGeometry/lines.hpp"
-#include "CoreGeometry/masks.hpp"
-#include "CoreGeometry/points.hpp"
 #include "Entity/LazyEntityIdIndex.hpp"
 
 #include <algorithm>
@@ -481,9 +478,5 @@ private:
     std::vector<RaggedTimeRangeEntry> _time_ranges;
     bool _blocks_chronological{true};
 };
-
-extern template class OwningRaggedStorage<Point2D<float>>;
-extern template class OwningRaggedStorage<Line2D>;
-extern template class OwningRaggedStorage<Mask2D>;
 
 #endif// OWNING_RAGGED_STORAGE_HPP

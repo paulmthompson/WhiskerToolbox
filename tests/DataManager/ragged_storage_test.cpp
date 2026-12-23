@@ -692,7 +692,7 @@ TEST_CASE("RaggedTimeSeries::createFromView basic usage", "[RaggedTimeSeries][la
     auto time_frame = std::make_shared<TimeFrame>(times);
 
     SECTION("createFromView creates lazy series") {
-        auto lazy_series = RaggedTimeSeries<Point2D<float>>::createFromView(
+        auto lazy_series = SpatialRaggedTimeSeries<Point2D<float>>::createFromView(
                 transform_view, time_frame, ImageSize{.width = 100, .height = 100});
 
         REQUIRE(lazy_series != nullptr);
@@ -750,7 +750,7 @@ TEST_CASE("RaggedTimeSeries::materialize converts to owning", "[RaggedTimeSeries
     auto time_frame = std::make_shared<TimeFrame>(times);
     ImageSize const img_size{.width = 640, .height = 480};
 
-    auto lazy_series = RaggedTimeSeries<Point2D<float>>::createFromView(
+    auto lazy_series = SpatialRaggedTimeSeries<Point2D<float>>::createFromView(
             identity_view, time_frame, img_size);
 
     SECTION("materialize creates owning storage") {
@@ -813,7 +813,7 @@ TEST_CASE("RaggedTimeSeries::materialize converts to owning", "[RaggedTimeSeries
 
 TEST_CASE("RaggedTimeSeries transform round-trip", "[RaggedTimeSeries][lazy]") {
     // Create initial owning data
-    RaggedTimeSeries<Point2D<float>> original;
+    SpatialRaggedTimeSeries<Point2D<float>> original;
     std::vector<int> const times = {0, 10, 20, 30, 40};
     auto time_frame = std::make_shared<TimeFrame>(times);
     original.setTimeFrame(time_frame);
@@ -843,7 +843,7 @@ TEST_CASE("RaggedTimeSeries transform round-trip", "[RaggedTimeSeries][lazy]") {
         // Create lazy view over the transformed source
         auto scale_view = transformed_source | std::views::all;
 
-        auto lazy_scaled = RaggedTimeSeries<Point2D<float>>::createFromView(
+        auto lazy_scaled = SpatialRaggedTimeSeries<Point2D<float>>::createFromView(
                 scale_view, time_frame, original.getImageSize());
 
         CHECK(lazy_scaled->isLazy());
