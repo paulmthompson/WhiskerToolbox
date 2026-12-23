@@ -637,6 +637,19 @@ void inspectCommandsForProducersAndSubPipelines(
                         }
                     }
                 }
+                if (params.is_object()) {
+                    for (auto const & [field_name, field_val]: params.items()) {
+                        if (field_val.is_string() &&
+                            field_name != "output_time_key" &&
+                            field_name.starts_with("output_") &&
+                            field_name.ends_with("_key")) {
+                            auto const key_str = field_val.get<std::string>();
+                            if (!key_str.empty()) {
+                                state.m_known_data_keys.try_emplace(key_str, std::nullopt);
+                            }
+                        }
+                    }
+                }
             });
 }
 

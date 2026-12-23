@@ -22,6 +22,9 @@ set_target_properties(DiagnosticsContracts PROPERTIES
 )
 
 add_library(Diagnostics STATIC
+    Commands/PropagateUncertainty.hpp
+    Commands/PropagateUncertainty.cpp
+    Commands/PropagateUncertaintyUIHints.hpp
     Consumers/UncertaintyConsumers.hpp
     Consumers/UncertaintyConsumers.cpp
     Perturbations/GaussianPerturbation.hpp
@@ -36,6 +39,8 @@ add_library(Diagnostics STATIC
     ShadowDag/CompiledShadowDag.cpp
     Uncertainty/UncertaintyStore.hpp
     Uncertainty/UncertaintyStore.cpp
+    register_diagnostics_commands.hpp
+    register_diagnostics_commands.cpp
 )
 
 add_library(WhiskerToolbox::Diagnostics ALIAS Diagnostics)
@@ -48,6 +53,7 @@ target_include_directories(Diagnostics PUBLIC
 
 target_link_libraries(Diagnostics
     PUBLIC
+        Commands
         WhiskerToolbox::DiagnosticsContracts
         WhiskerToolbox::Entity
         WhiskerToolbox::ParameterSchema

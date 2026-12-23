@@ -16,6 +16,7 @@ add_executable(test_diagnostics
     ParameterPerturbation.test.cpp
     PropagatedUncertainty.test.cpp
     MonteCarloPropagator.test.cpp
+    PropagateUncertaintyCommand.test.cpp
 )
 
 target_link_libraries(test_diagnostics PRIVATE

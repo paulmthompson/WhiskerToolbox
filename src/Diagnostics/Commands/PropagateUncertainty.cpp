@@ -1,0 +1,206 @@
+/**
+ * @file PropagateUncertainty.cpp
+ * @brief Implementation of the PropagateUncertainty headless command.
+ */
+
+#include "Diagnostics/Commands/PropagateUncertainty.hpp"
+
+#include "Commands/Core/CommandContext.hpp"
+#include "DataManager/DataManager.hpp"
+#include "Diagnostics/Consumers/UncertaintyConsumers.hpp"
+#include "Diagnostics/Propagation/MonteCarloPropagator.hpp"
+#include "Tensors/TensorData.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
+
+#include <rfl/json.hpp>
+#include <spdlog/spdlog.h>
+
+#include <chrono>
+#include <cmath>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace commands {
+
+namespace {
+
+constexpr std::string_view kCommandName = "PropagateUncertainty";
+
+[[nodiscard]] TimeKey resolveOutputTimeKey(
+        DataManager const & dm,
+        std::string const & target_key) {
+    TimeKey target_tk = dm.getTimeKey(target_key);
+    if (!target_tk.empty() && dm.getTime(target_tk) != nullptr) {
+        return target_tk;
+    }
+    if (dm.getTime(TimeKey("time")) != nullptr) {
+        return TimeKey("time");
+    }
+    return TimeKey("default");
+}
+
+}// namespace
+
+PropagateUncertainty::PropagateUncertainty(PropagateUncertaintyParams params)
+    : _params(std::move(params)) {}
+
+std::string PropagateUncertainty::commandName() const {
+    return std::string(kCommandName);
+}
+
+std::string PropagateUncertainty::toJson() const {
+    return rfl::json::write(_params);
+}
+
+CommandResult PropagateUncertainty::execute(CommandContext const & ctx) {
+    if (!ctx.data_manager) {
+        return CommandResult::error(
+                std::string(kCommandName) + " requires CommandContext::data_manager");
+    }
+
+    if (_params.target_key.empty()) {
+        return CommandResult::error(
+                std::string(kCommandName) + ": target_key must not be empty");
+    }
+
+    bool const has_summary_key = !_params.output_key.empty();
+    bool const has_draws_key =
+            _params.output_draws_key.has_value() && !_params.output_draws_key.value().empty();
+    if (!has_summary_key && !has_draws_key) {
+        return CommandResult::error(
+                std::string(kCommandName) +
+                ": at least one of output_key or output_draws_key must be non-empty");
+    }
+
+    if (_params.strategy != "ensemble") {
+        return CommandResult::error(
+                std::string(kCommandName) + ": unsupported strategy '" + _params.strategy +
+                "' (supported: 'ensemble')");
+    }
+
+    if (_params.num_draws == 0) {
+        return CommandResult::error(
+                std::string(kCommandName) + ": num_draws must be >= 1");
+    }
+
+    if (!std::isfinite(_params.confidence_level) ||
+        _params.confidence_level <= 0.0 ||
+        _params.confidence_level >= 1.0) {
+        return CommandResult::error(
+                std::string(kCommandName) + ": confidence_level must be strictly inside (0, 1)");
+    }
+
+    if (_params.root_uncertainties.empty()) {
+        return CommandResult::error(
+                std::string(kCommandName) + ": root_uncertainties must not be empty");
+    }
+
+    auto & dm = *ctx.data_manager;
+    EntityId const target_id = dm.resolveDataKey(_params.target_key);
+    if (!target_id.isValid()) {
+        return CommandResult::error(
+                std::string(kCommandName) + ": target_key '" + _params.target_key +
+                "' not found in DataManager");
+    }
+
+    Neuralyzer::Diagnostics::MonteCarloConfig mc_config;
+    mc_config.target = VersionedEntityId{.id = target_id, .version = 0U};
+    mc_config.num_draws = _params.num_draws;
+    mc_config.seed = _params.seed;
+    mc_config.perturbations.reserve(_params.root_uncertainties.size());
+
+    for (auto const & root_in: _params.root_uncertainties) {
+        if (root_in.data_key.empty()) {
+            return CommandResult::error(
+                    std::string(kCommandName) + ": root_uncertainties entry has empty data_key");
+        }
+        EntityId const root_id = dm.resolveDataKey(root_in.data_key);
+        if (!root_id.isValid()) {
+            return CommandResult::error(
+                    std::string(kCommandName) + ": root data_key '" + root_in.data_key +
+                    "' not found in DataManager");
+        }
+        mc_config.perturbations.push_back(Neuralyzer::Diagnostics::RootNoiseSpec{
+                .root_container_id = root_id,
+                .model = Neuralyzer::Diagnostics::IsotropicGaussianNoise{.sd = root_in.isotropic_sd},
+        });
+    }
+
+    auto const t_start = std::chrono::steady_clock::now();
+    auto prop_res = Neuralyzer::Diagnostics::propagateMonteCarlo(dm, mc_config);
+    auto const t_end = std::chrono::steady_clock::now();
+    double const elapsed_ms =
+            std::chrono::duration<double, std::milli>(t_end - t_start).count();
+
+    if (!prop_res.has_value()) {
+        return CommandResult::error(
+                std::string(kCommandName) + ": " + prop_res.error());
+    }
+
+    auto const & mc_out = prop_res.value();
+    spdlog::info(
+            "PropagateUncertainty(ensemble): target='{}', nodes={}, draws={}, elapsed_ms={:.2f} ({:.3f} ms/draw)",
+            _params.target_key,
+            mc_out.compiled_node_count,
+            mc_out.num_draws,
+            elapsed_ms,
+            elapsed_ms / static_cast<double>(mc_out.num_draws));
+
+    TimeKey const out_time_key = resolveOutputTimeKey(dm, _params.target_key);
+    std::vector<std::string> affected_keys;
+
+    if (has_summary_key) {
+        auto summary_opt = Neuralyzer::Diagnostics::materializeSummaryTensor2D(
+                mc_out.uncertainty, _params.feature_col, _params.confidence_level);
+        if (!summary_opt.has_value() || !summary_opt.value()) {
+            return CommandResult::error(
+                    std::string(kCommandName) +
+                    ": failed to materialize 2D summary TensorData for feature_col " +
+                    std::to_string(_params.feature_col));
+        }
+
+        auto const write_res = dm.writeData(
+                _params.output_key,
+                DataTypeVariant{std::move(summary_opt.value())},
+                out_time_key,
+                ContainerWriteOptions{
+                        .mode = ContainerWriteMode::WholesaleReplacement,
+                        .origin = ContainerOrigin::Derived});
+        if (!write_res.ok()) {
+            return CommandResult::error(
+                    std::string(kCommandName) + ": failed to register summary tensor '" +
+                    _params.output_key + "'");
+        }
+        affected_keys.push_back(_params.output_key);
+    }
+
+    if (has_draws_key) {
+        std::string const & draws_key = _params.output_draws_key.value();
+        auto const cube_const = Neuralyzer::Diagnostics::rawCubeTensor(mc_out.uncertainty);
+        if (!cube_const) {
+            return CommandResult::error(
+                    std::string(kCommandName) + ": propagated uncertainty carries no 3D draws cube");
+        }
+        // Shallow-copy TensorData (O(1) shared storage buffer) for mutable DataManager slot
+        auto draws_tensor = std::make_shared<TensorData>(*cube_const);
+        auto const write_res = dm.writeData(
+                draws_key,
+                DataTypeVariant{std::move(draws_tensor)},
+                out_time_key,
+                ContainerWriteOptions{
+                        .mode = ContainerWriteMode::WholesaleReplacement,
+                        .origin = ContainerOrigin::Derived});
+        if (!write_res.ok()) {
+            return CommandResult::error(
+                    std::string(kCommandName) + ": failed to register draws tensor '" +
+                    draws_key + "'");
+        }
+        affected_keys.push_back(draws_key);
+    }
+
+    return CommandResult::ok(std::move(affected_keys));
+}
+
+}// namespace commands

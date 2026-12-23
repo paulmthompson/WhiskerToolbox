@@ -6,6 +6,7 @@ target_link_libraries(DataManagerPipelineRunner PRIVATE CoreUtilities)
 target_link_libraries(DataManagerPipelineRunner PRIVATE DataManager)
 target_link_libraries(DataManagerPipelineRunner PRIVATE Commands)
 target_link_libraries(DataManagerPipelineRunner PRIVATE WhiskerToolbox::TensorDesign)
+target_link_libraries(DataManagerPipelineRunner PRIVATE WhiskerToolbox::Diagnostics)
 target_link_libraries(DataManagerPipelineRunner PRIVATE DeepLearning)
 target_link_libraries(DataManagerPipelineRunner PRIVATE WhiskerToolbox::PythonRuntime)
 
