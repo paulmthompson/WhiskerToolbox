@@ -1085,3 +1085,110 @@ TEST_CASE("RaggedTimeSeries::findTimeByEntityId resolves live elements across Po
     EntityId const m0 = masks.addAtTime(TimeFrameIndex{99}, std::move(m), NotifyObservers::No);
     CHECK(masks.findTimeByEntityId(m0) == TimeFrameIndex{99});
 }
+
+TEST_CASE("OwningRaggedStorage non-entity policy compiles out entity columns and supports float SoA",
+          "[RaggedStorage][NoEntityIds]") {
+    using FloatStorage = OwningRaggedStorage<float, false>;
+    using EntityFloatStorage = OwningRaggedStorage<float, true>;
+
+    static_assert(!FloatStorage::has_entity_ids);
+    static_assert(EntityFloatStorage::has_entity_ids);
+    static_assert(sizeof(FloatStorage) < sizeof(EntityFloatStorage),
+                  "Non-entity OwningRaggedStorage must omit entity vector and index via EBO");
+    static_assert(sizeof(RaggedStorageCache<float, false>) < sizeof(RaggedStorageCache<float, true>),
+                  "Non-entity RaggedStorageCache must omit entity_ids_ptr");
+
+    auto const has_find_by_entity = []<typename S>() consteval {
+        return requires(S const & s) { s.findByEntityId(EntityId{1}); };
+    };
+    auto const has_get_entity_id = []<typename S>() consteval {
+        return requires(S const & s) { s.getEntityId(0); };
+    };
+    auto const has_remove_by_entity = []<typename S>() consteval {
+        return requires(S & s) { s.removeByEntityId(EntityId{1}); };
+    };
+    static_assert(!has_find_by_entity.template operator()<FloatStorage>());
+    static_assert(!has_get_entity_id.template operator()<FloatStorage>());
+    static_assert(!has_remove_by_entity.template operator()<FloatStorage>());
+    static_assert(has_find_by_entity.template operator()<EntityFloatStorage>());
+    static_assert(has_get_entity_id.template operator()<EntityFloatStorage>());
+    static_assert(has_remove_by_entity.template operator()<EntityFloatStorage>());
+
+    FloatStorage storage;
+    CHECK(storage.empty());
+    CHECK(storage.getTimeCount() == 0);
+    CHECK(storage.areTimeBlocksChronological());
+    CHECK_FALSE(storage.hasDataAtTime(TimeFrameIndex{10}));
+    CHECK(storage.getSpanAtTime(TimeFrameIndex{10}).empty());
+
+    SECTION("Monotonic append, appendBatch, setAtTime, getSpanAtTime, and tryGetCache") {
+        storage.append(TimeFrameIndex{10}, 1.0f);
+        storage.append(TimeFrameIndex{10}, 2.0f);
+        std::vector<float> const batch20{3.0f, 4.0f, 5.0f};
+        storage.appendBatch(TimeFrameIndex{20}, batch20);
+
+        CHECK(storage.size() == 5);
+        CHECK(storage.getTimeCount() == 2);
+        CHECK(storage.areTimeBlocksChronological());
+        CHECK(storage.hasDataAtTime(TimeFrameIndex{10}));
+        CHECK(storage.hasDataAtTime(TimeFrameIndex{20}));
+        CHECK_FALSE(storage.hasDataAtTime(TimeFrameIndex{15}));
+
+        auto const span10 = storage.getSpanAtTime(TimeFrameIndex{10});
+        REQUIRE(span10.size() == 2);
+        CHECK(span10[0] == 1.0f);
+        CHECK(span10[1] == 2.0f);
+
+        auto const span20 = storage.getSpanAtTime(TimeFrameIndex{20});
+        REQUIRE(span20.size() == 3);
+        CHECK(span20[0] == 3.0f);
+        CHECK(span20[2] == 5.0f);
+
+        auto const cache = storage.tryGetCache();
+        REQUIRE(cache.isValid());
+        CHECK(cache.cache_size == 5);
+        CHECK(cache.getTime(0) == TimeFrameIndex{10});
+        CHECK(cache.getData(4) == 5.0f);
+
+        std::vector<float> const replacement{9.0f};
+        storage.setAtTime(TimeFrameIndex{10}, replacement);
+        CHECK(storage.size() == 4);
+        auto const updated10 = storage.getSpanAtTime(TimeFrameIndex{10});
+        REQUIRE(updated10.size() == 1);
+        CHECK(updated10[0] == 9.0f);
+    }
+
+    SECTION("Out-of-order append, revisit earlier time, removeAtTime, and clear") {
+        storage.append(TimeFrameIndex{50}, 50.0f);
+        storage.append(TimeFrameIndex{10}, 10.0f);
+        std::vector<float> const more10{11.0f, 12.0f};
+        storage.appendBatch(TimeFrameIndex{10}, more10);
+        storage.append(TimeFrameIndex{30}, 30.0f);
+        storage.append(TimeFrameIndex{50}, 51.0f);
+
+        CHECK_FALSE(storage.areTimeBlocksChronological());
+        CHECK(storage.size() == 6);
+        CHECK(storage.getTimeCount() == 3);
+
+        auto const span10 = storage.getSpanAtTime(TimeFrameIndex{10});
+        REQUIRE(span10.size() == 3);
+        CHECK(span10[0] == 10.0f);
+        CHECK(span10[1] == 11.0f);
+        CHECK(span10[2] == 12.0f);
+
+        auto const span50 = storage.getSpanAtTime(TimeFrameIndex{50});
+        REQUIRE(span50.size() == 2);
+        CHECK(span50[0] == 50.0f);
+        CHECK(span50[1] == 51.0f);
+
+        CHECK(storage.removeAtTime(TimeFrameIndex{10}) == 3);
+        CHECK(storage.removeAtTime(TimeFrameIndex{99}) == 0);
+        CHECK(storage.size() == 3);
+        CHECK(storage.getSpanAtTime(TimeFrameIndex{30}).size() == 1);
+        CHECK(storage.getSpanAtTime(TimeFrameIndex{50}).size() == 2);
+
+        storage.clear();
+        CHECK(storage.empty());
+        CHECK(storage.areTimeBlocksChronological());
+    }
+}
