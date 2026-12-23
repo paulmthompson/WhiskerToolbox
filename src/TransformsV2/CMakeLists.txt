@@ -12,6 +12,7 @@ set(TRANSFORM_V2_SOURCES
 
     detail/PipelineStep.hpp
     detail/PipelineStep.cpp
+    detail/SegmentedExecution.hpp
 
         core/DataManagerIntegration.hpp
         core/DataManagerIntegration.cpp
@@ -21,6 +22,8 @@ set(TRANSFORM_V2_SOURCES
         core/RangeReductionRegistry.hpp
         core/RangeReductionRegistryRegistration.hpp
         core/RegisteredTransforms.cpp
+        core/SegmentGapPolicy.hpp
+        core/SegmentGapPolicy.cpp
         core/TensorColumnBuilders.hpp
         core/TensorColumnBuilders.cpp
         core/TransformCouplingCatalog.hpp

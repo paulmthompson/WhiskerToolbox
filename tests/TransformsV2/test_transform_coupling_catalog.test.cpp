@@ -84,6 +84,30 @@ TEST_CASE("TransformCouplingCatalog - Built-in TransformsV2 stencil resolution a
         CHECK(ws_ttn->past_extent == 5);
         CHECK(ws_ttn->future_extent == 2);
         CHECK(isAcausalStencil(ttn));
+
+        // Gap policy overrides on segmented window transforms
+        auto const no_gaps = catalog.resolveStencil(
+                "AnalogDifference",
+                R"({"method":"Central","window":2,"gap_policy":{"respect_gaps":false}})");
+        CHECK(std::holds_alternative<GlobalMomentCoupling>(no_gaps));
+
+        auto const explicit_ticks = catalog.resolveStencil(
+                "TensorCentralDifference",
+                R"({"gap_policy":{"respect_gaps":true,"max_gap_ticks":25}})");
+        auto const * ws_ticks = std::get_if<WindowStencil>(&explicit_ticks);
+        REQUIRE(ws_ticks != nullptr);
+        CHECK(ws_ticks->in_clock_ticks);
+        CHECK(ws_ticks->past_extent == 25);
+        CHECK(ws_ticks->future_extent == 25);
+
+        auto const wide_mult = catalog.resolveStencil(
+                "TensorTemporalNeighbors",
+                R"({"lag_range":3,"lead_range":1,"gap_policy":{"respect_gaps":true,"cadence_multiplier":2.5}})");
+        auto const * ws_wide = std::get_if<WindowStencil>(&wide_mult);
+        REQUIRE(ws_wide != nullptr);
+        CHECK_FALSE(ws_wide->in_clock_ticks);
+        CHECK(ws_wide->past_extent == 6);
+        CHECK(ws_wide->future_extent == 2);
     }
 
     // 4. SincInterpolation, AnalogEventThreshold, EventToInterval, SpikeWaveformExtraction

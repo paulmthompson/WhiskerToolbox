@@ -1,29 +1,36 @@
 /**
  * @file TensorCentralDifference.cpp
- * @brief Implementation of central-difference feature augmentation for TensorData
+ * @brief Implementation of gap-aware central-difference feature augmentation for TensorData
  */
 
 #include "TensorCentralDifference.hpp"
-
-#include "core/ComputeContext.hpp"
 
 #include "ParameterSchema/ParameterSchema.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
+#include "TransformsV2/core/ComputeContext.hpp"
+#include "TransformsV2/core/SegmentGapPolicy.hpp"
+#include "TransformsV2/detail/SegmentedExecution.hpp"
+
+#include <armadillo>
 
 #include <cassert>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <limits>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace Neuralyzer::Transforms::V2::Examples {
 
 namespace {
 
-/// Get fill value for a given boundary policy
-float fillValue(DeltaBoundaryPolicy policy) {
+[[nodiscard]] float boundaryFillValue(DeltaBoundaryPolicy policy) noexcept {
     switch (policy) {
         case DeltaBoundaryPolicy::NaN:
             return std::numeric_limits<float>::quiet_NaN();
@@ -32,6 +39,33 @@ float fillValue(DeltaBoundaryPolicy policy) {
         case DeltaBoundaryPolicy::Drop:
         default:
             return 0.0f;
+    }
+}
+
+[[nodiscard]] float safeInverseDelta(std::int64_t dt) noexcept {
+    if (dt == 0) {
+        return std::numeric_limits<float>::quiet_NaN();
+    }
+    return static_cast<float>(1.0 / static_cast<double>(dt));
+}
+
+void computeSegmentInteriorConstScale(
+        float const * src_col,
+        float * dst_col,
+        Neuralyzer::Time::ContiguousIndexSegment const & interior,
+        float inv_dt) noexcept {
+    for (std::size_t r = interior.begin_idx; r < interior.end_idx; ++r) {
+        dst_col[r] = (src_col[r + 1U] - src_col[r - 1U]) * inv_dt;
+    }
+}
+
+void computeSegmentInteriorVarScale(
+        float const * src_col,
+        float const * inv_dt_row,
+        float * dst_col,
+        Neuralyzer::Time::ContiguousIndexSegment const & interior) noexcept {
+    for (std::size_t r = interior.begin_idx; r < interior.end_idx; ++r) {
+        dst_col[r] = (src_col[r + 1U] - src_col[r - 1U]) * inv_dt_row[r];
     }
 }
 
@@ -57,126 +91,236 @@ auto tensorCentralDifference(
     std::size_t const num_rows = input.numRows();
     std::size_t const num_cols = input.numColumns();
 
-    if (num_rows == 0) {
+    if (num_rows == 0U) {
         ctx.logMessage("TensorCentralDifference: Input has no rows");
         return nullptr;
     }
 
     ctx.reportProgress(0);
 
-    // --- Determine surviving rows (Drop mode) ---
-    std::vector<std::size_t> surviving_rows;
+    // --- Query contiguous ClockTicks segments once per container ---
+    auto const segments = detail::queryContiguousSegments(input, params.gap_policy, ctx);
+    if (!segments || segments->empty()) {
+        return nullptr;
+    }
+
+    // --- Determine surviving interior ranges (Drop mode) ---
+    std::vector<Neuralyzer::Time::ContiguousIndexSegment> kept_ranges;
+    std::size_t out_rows = num_rows;
     if (params.boundary_policy == DeltaBoundaryPolicy::Drop) {
-        // First and last rows are boundary rows
-        for (std::size_t r = 1; r + 1 < num_rows; ++r) {
-            surviving_rows.push_back(r);
+        kept_ranges.reserve(segments->size());
+        out_rows = 0U;
+        for (auto const & seg: *segments) {
+            if (seg.size() < 3U) {
+                continue;
+            }
+            kept_ranges.push_back(
+                    Neuralyzer::Time::ContiguousIndexSegment{
+                            .begin_idx = seg.begin_idx + 1U,
+                            .end_idx = seg.end_idx - 1U});
+            out_rows += (seg.size() - 2U);
         }
-        if (surviving_rows.empty()) {
+        if (out_rows == 0U) {
             ctx.logMessage("TensorCentralDifference: Drop policy eliminated all rows");
             return nullptr;
         }
     }
 
-    if (ctx.shouldCancel()) return nullptr;
+    if (ctx.shouldCancel()) {
+        return nullptr;
+    }
     ctx.reportProgress(10);
 
-    // --- Compute output dimensions ---
-    std::size_t const original_cols_in_output = params.include_original ? num_cols : 0;
-    std::size_t const total_out_cols = original_cols_in_output + num_cols;
-    std::size_t const out_rows =
-            (params.boundary_policy == DeltaBoundaryPolicy::Drop) ? surviving_rows.size() : num_rows;
-
     // --- Build column names ---
+    std::size_t const delta_col_offset = params.include_original ? num_cols : 0U;
+    std::size_t const total_out_cols = delta_col_offset + num_cols;
+
     std::vector<std::string> out_col_names;
     out_col_names.reserve(total_out_cols);
 
     auto const & src_names = input.columnNames();
     if (params.include_original) {
-        for (std::size_t c = 0; c < num_cols; ++c) {
+        for (std::size_t c = 0U; c < num_cols; ++c) {
             out_col_names.push_back(
                     c < src_names.size() ? src_names[c] : ("col" + std::to_string(c)));
         }
     }
-
-    for (std::size_t c = 0; c < num_cols; ++c) {
+    for (std::size_t c = 0U; c < num_cols; ++c) {
         std::string const & base =
                 c < src_names.size() ? src_names[c] : ("col" + std::to_string(c));
         out_col_names.push_back(base + "_delta");
     }
 
-    // --- Build flat output data (row-major) ---
-    auto const src_flat = input.materializeFlat();
-    std::vector<float> out_data(out_rows * total_out_cols);
-    float const fill = fillValue(params.boundary_policy);
+    // --- Zero-copy column-major Armadillo view (no row-major transpose) ---
+    TensorData const arma_input = input.toArmadillo();
+    arma::fmat const & src = arma_input.asArmadilloMatrix();
+    arma::fmat out_mat(out_rows, total_out_cols);
 
-    for (std::size_t out_r = 0; out_r < out_rows; ++out_r) {
-        std::size_t const src_r =
-                (params.boundary_policy == DeltaBoundaryPolicy::Drop) ? surviving_rows[out_r] : out_r;
-
-        std::size_t out_col = 0;
-
-        // Original columns
-        if (params.include_original) {
-            for (std::size_t c = 0; c < num_cols; ++c) {
-                out_data[out_r * total_out_cols + out_col] = src_flat[src_r * num_cols + c];
-                ++out_col;
-            }
-        }
-
-        // Central difference columns
-        bool const has_prev = (src_r > 0);
-        bool const has_next = (src_r + 1 < num_rows);
-
-        for (std::size_t c = 0; c < num_cols; ++c) {
-            if (has_prev && has_next) {
-                // Standard central difference: (f(t+1) - f(t-1)) / 2
-                float const next_val = src_flat[(src_r + 1) * num_cols + c];
-                float const prev_val = src_flat[(src_r - 1) * num_cols + c];
-                out_data[out_r * total_out_cols + out_col] = (next_val - prev_val) / 2.0f;
-            } else if (params.boundary_policy == DeltaBoundaryPolicy::Clamp) {
-                // Clamp: use current row value for the missing neighbor
-                std::size_t const prev_row = has_prev ? (src_r - 1) : src_r;
-                std::size_t const next_row = has_next ? (src_r + 1) : src_r;
-                float const next_val = src_flat[next_row * num_cols + c];
-                float const prev_val = src_flat[prev_row * num_cols + c];
-                out_data[out_r * total_out_cols + out_col] = (next_val - prev_val) / 2.0f;
-            } else {
-                // NaN or Zero fill
-                out_data[out_r * total_out_cols + out_col] = fill;
-            }
-            ++out_col;
-        }
-
-        if (ctx.shouldCancel()) return nullptr;
+    // --- Hoist time-delta precomputation ONCE across all columns ---
+    auto const & row_desc = input.rows();
+    auto const & orig_storage = row_desc.timeStorage();
+    TimeFrame const * clock = input.getTimeFrame().get();
+    if (clock == nullptr) {
+        clock = row_desc.timeFrame().get();
     }
 
-    ctx.reportProgress(80);
+    std::optional<std::int64_t> const uniform_step =
+            (params.scaling == DerivativeScaling::PerClockTick)
+                    ? detail::uniformDenseClockStep(orig_storage, clock)
+                    : std::nullopt;
+    bool const use_const_scale =
+            (params.scaling == DerivativeScaling::PerSample) || uniform_step.has_value();
+    float const inv_dt_interior =
+            (params.scaling == DerivativeScaling::PerSample)
+                    ? 0.5f
+                    : (uniform_step.has_value()
+                               ? static_cast<float>(1.0 / (2.0 * static_cast<double>(*uniform_step)))
+                               : 0.5f);
+    float const inv_dt_clamp_edge =
+            (params.scaling == DerivativeScaling::PerSample)
+                    ? 0.5f
+                    : (uniform_step.has_value()
+                               ? static_cast<float>(1.0 / static_cast<double>(*uniform_step))
+                               : 0.5f);
 
-    // --- Reconstruct TensorData preserving TimeFrame ---
-    auto const & row_desc = input.rows();
-
-    std::shared_ptr<TimeIndexStorage> out_time_storage;
-    if (params.boundary_policy == DeltaBoundaryPolicy::Drop) {
-        // Build new SparseTimeIndexStorage from surviving row indices
-        auto const & orig_storage = row_desc.timeStorage();
-        std::vector<TimeFrameIndex> surviving_times;
-        surviving_times.reserve(surviving_rows.size());
-        for (auto r: surviving_rows) {
-            surviving_times.push_back(orig_storage.getTimeFrameIndexAt(r));
+    std::vector<float> inv_dt_by_row;
+    if (!use_const_scale) {
+        auto const ticks = detail::materializeSampleClockTicks(orig_storage, clock);
+        inv_dt_by_row.assign(num_rows, 0.0f);
+        for (auto const & seg: *segments) {
+            if (seg.size() >= 3U) {
+                for (std::size_t r = seg.begin_idx + 1U; r + 1U < seg.end_idx; ++r) {
+                    inv_dt_by_row[r] = safeInverseDelta(ticks[r + 1U] - ticks[r - 1U]);
+                }
+            }
+            if (params.boundary_policy == DeltaBoundaryPolicy::Clamp && seg.size() >= 2U) {
+                inv_dt_by_row[seg.begin_idx] =
+                        safeInverseDelta(ticks[seg.begin_idx + 1U] - ticks[seg.begin_idx]);
+                inv_dt_by_row[seg.end_idx - 1U] =
+                        safeInverseDelta(ticks[seg.end_idx - 1U] - ticks[seg.end_idx - 2U]);
+            }
         }
-        out_time_storage = std::make_shared<SparseTimeIndexStorage>(std::move(surviving_times));
-    } else {
-        out_time_storage = row_desc.timeStoragePtr();
+    }
+
+    // --- Drop mode: contiguous per-segment column copies + branchless interior deltas ---
+    if (params.boundary_policy == DeltaBoundaryPolicy::Drop) {
+        if (params.include_original) {
+            for (std::size_t c = 0U; c < num_cols; ++c) {
+                float const * const s = src.colptr(c);
+                float * const d = out_mat.colptr(c);
+                std::size_t dst_cursor = 0U;
+                for (auto const & range: kept_ranges) {
+                    std::size_t const count = range.size();
+                    std::memcpy(d + dst_cursor, s + range.begin_idx, count * sizeof(float));
+                    dst_cursor += count;
+                }
+            }
+        }
+
+        for (std::size_t c = 0U; c < num_cols; ++c) {
+            if (ctx.shouldCancel()) {
+                return nullptr;
+            }
+            float const * const s = src.colptr(c);
+            float * const d = out_mat.colptr(delta_col_offset + c);
+            std::size_t dst_cursor = 0U;
+
+            if (use_const_scale) {
+                for (auto const & range: kept_ranges) {
+                    std::size_t const count = range.size();
+                    float const * const s_prev = s + range.begin_idx - 1U;
+                    float const * const s_next = s + range.begin_idx + 1U;
+                    float * const dst = d + dst_cursor;
+                    for (std::size_t i = 0U; i < count; ++i) {
+                        dst[i] = (s_next[i] - s_prev[i]) * inv_dt_interior;
+                    }
+                    dst_cursor += count;
+                }
+            } else {
+                for (auto const & range: kept_ranges) {
+                    std::size_t const count = range.size();
+                    float const * const s_prev = s + range.begin_idx - 1U;
+                    float const * const s_next = s + range.begin_idx + 1U;
+                    float const * const inv_dt = inv_dt_by_row.data() + range.begin_idx;
+                    float * const dst = d + dst_cursor;
+                    for (std::size_t i = 0U; i < count; ++i) {
+                        dst[i] = (s_next[i] - s_prev[i]) * inv_dt[i];
+                    }
+                    dst_cursor += count;
+                }
+            }
+        }
+
+        ctx.reportProgress(80);
+        auto out_time_storage = detail::buildSubsetTimeStorage(orig_storage, kept_ranges);
+        ctx.reportProgress(100);
+        return std::make_shared<TensorData>(
+                TensorData::createTimeSeries2D(
+                        std::move(out_mat),
+                        std::move(out_time_storage),
+                        row_desc.timeFrame(),
+                        std::move(out_col_names)));
+    }
+
+    // --- Size-preserving policies (NaN, Zero, Clamp): 1 memcpy for originals + column deltas ---
+    if (params.include_original) {
+        std::memcpy(out_mat.memptr(), src.memptr(), num_rows * num_cols * sizeof(float));
+    }
+
+    float const fill = boundaryFillValue(params.boundary_policy);
+    bool const is_clamp = (params.boundary_policy == DeltaBoundaryPolicy::Clamp);
+
+    for (std::size_t c = 0U; c < num_cols; ++c) {
+        if (ctx.shouldCancel()) {
+            return nullptr;
+        }
+        float const * const s = src.colptr(c);
+        float * const d = out_mat.colptr(delta_col_offset + c);
+
+        for (auto const & seg: *segments) {
+            std::size_t const seg_len = seg.size();
+            if (seg_len == 0U) {
+                continue;
+            }
+
+            if (seg_len == 1U) {
+                d[seg.begin_idx] = is_clamp ? 0.0f : fill;
+                continue;
+            }
+
+            // Boundary rows (first and last row of segment)
+            if (is_clamp) {
+                float const left_inv =
+                        use_const_scale ? inv_dt_clamp_edge : inv_dt_by_row[seg.begin_idx];
+                float const right_inv =
+                        use_const_scale ? inv_dt_clamp_edge : inv_dt_by_row[seg.end_idx - 1U];
+                d[seg.begin_idx] = (s[seg.begin_idx + 1U] - s[seg.begin_idx]) * left_inv;
+                d[seg.end_idx - 1U] =
+                        (s[seg.end_idx - 1U] - s[seg.end_idx - 2U]) * right_inv;
+            } else {
+                d[seg.begin_idx] = fill;
+                d[seg.end_idx - 1U] = fill;
+            }
+
+            // Branchless unit-stride interior rows
+            if (seg_len >= 3U) {
+                Neuralyzer::Time::ContiguousIndexSegment const interior{
+                        .begin_idx = seg.begin_idx + 1U,
+                        .end_idx = seg.end_idx - 1U};
+                if (use_const_scale) {
+                    computeSegmentInteriorConstScale(s, d, interior, inv_dt_interior);
+                } else {
+                    computeSegmentInteriorVarScale(s, inv_dt_by_row.data(), d, interior);
+                }
+            }
+        }
     }
 
     ctx.reportProgress(100);
-
     return std::make_shared<TensorData>(
             TensorData::createTimeSeries2D(
-                    out_data,
-                    out_rows,
-                    total_out_cols,
-                    std::move(out_time_storage),
+                    std::move(out_mat),
+                    row_desc.timeStoragePtr(),
                     row_desc.timeFrame(),
                     std::move(out_col_names)));
 }
@@ -185,9 +329,11 @@ void annotateTensorCentralDifferenceSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
     requireField(schema, "boundary_policy").tooltip =
-            "How to handle the first/last row where t-1 or t+1 is missing";
+            "How to handle segment/series boundary rows where t-1 or t+1 is missing";
     requireField(schema, "include_original").tooltip =
             "Include the original (unshifted) columns in the output";
+    annotateDerivativeScalingSchema(schema, "scaling");
+    annotateSegmentGapPolicySchema(schema, "gap_policy");
 }
 
 }// namespace Neuralyzer::Transforms::V2::Examples

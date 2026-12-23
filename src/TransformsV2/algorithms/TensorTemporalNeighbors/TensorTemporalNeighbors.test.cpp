@@ -412,30 +412,79 @@ TEST_CASE("TensorTemporalNeighbors single row Drop returns nullptr", "[TensorTem
 // Sparse time indices (index-adjacent, not frame +/-1)
 // ============================================================================
 
-TEST_CASE("TensorTemporalNeighbors sparse time indices", "[TensorTemporalNeighbors]") {
-    auto tensor = makeSparseTimeTensor();// Rows at frames [10, 20, 50]
-    TensorTemporalNeighborParams params;
-    params.lead_range = 1;
-    params.lead_step = 1;
-    params.boundary_policy = BoundaryPolicy::NaN;
+TEST_CASE("TensorTemporalNeighbors sparse time indices and ClockTicks gaps",
+          "[TensorTemporalNeighbors][gaps]") {
+    auto tensor = makeSparseTimeTensor();// Rows at frames [10, 20, 50] on linear 1-tick/frame clock
 
-    auto result = tensorTemporalNeighbors(tensor, params, makeCtx());
-    REQUIRE(result != nullptr);
-    CHECK(result->numRows() == 3);
+    SECTION("Default respect_gaps=true does not copy neighbors across gaps") {
+        TensorTemporalNeighborParams params;
+        params.lead_range = 1;
+        params.lead_step = 1;
+        params.boundary_policy = BoundaryPolicy::NaN;
 
-    auto flat = result->materializeFlat();
+        auto result = tensorTemporalNeighbors(tensor, params, makeCtx());
+        REQUIRE(result != nullptr);
+        CHECK(result->numRows() == 3);
 
-    // Row 0 (frame 10): lag+1 = row 1 (frame 20), NOT frame 11
-    CHECK(flat[0 * 4 + 2] == 200.0f);
-    CHECK(flat[0 * 4 + 3] == 201.0f);
+        auto flat = result->materializeFlat();
+        for (std::size_t r = 0U; r < 3U; ++r) {
+            CHECK(std::isnan(flat[r * 4 + 2]));
+            CHECK(std::isnan(flat[r * 4 + 3]));
+        }
+    }
 
-    // Row 1 (frame 20): lag+1 = row 2 (frame 50), NOT frame 21
-    CHECK(flat[1 * 4 + 2] == 500.0f);
-    CHECK(flat[1 * 4 + 3] == 501.0f);
+    SECTION("respect_gaps=false preserves legacy index-adjacent lookup") {
+        TensorTemporalNeighborParams params;
+        params.lead_range = 1;
+        params.lead_step = 1;
+        params.boundary_policy = BoundaryPolicy::NaN;
+        params.gap_policy.respect_gaps = false;
 
-    // Row 2 (frame 50): lag+1 = NaN
-    CHECK(std::isnan(flat[2 * 4 + 2]));
-    CHECK(std::isnan(flat[2 * 4 + 3]));
+        auto result = tensorTemporalNeighbors(tensor, params, makeCtx());
+        REQUIRE(result != nullptr);
+        CHECK(result->numRows() == 3);
+
+        auto flat = result->materializeFlat();
+        CHECK(flat[0 * 4 + 2] == 200.0f);
+        CHECK(flat[0 * 4 + 3] == 201.0f);
+        CHECK(flat[1 * 4 + 2] == 500.0f);
+        CHECK(flat[1 * 4 + 3] == 501.0f);
+        CHECK(std::isnan(flat[2 * 4 + 2]));
+        CHECK(std::isnan(flat[2 * 4 + 3]));
+    }
+
+    SECTION("Multi-segment tensor enforces segment-local NaN, Drop, and Clamp") {
+        // Segment 1: frames [0, 1, 2]; Segment 2: frames [20, 21, 22]
+        std::vector<float> const data = {10.f, 20.f, 30.f, 100.f, 200.f, 300.f};
+        std::vector<TimeFrameIndex> const times = {
+                TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2},
+                TimeFrameIndex{20}, TimeFrameIndex{21}, TimeFrameIndex{22}};
+        auto ts = std::make_shared<SparseTimeIndexStorage>(times);
+        auto tf = createLinearTimeFrame(50);
+        auto gapped = TensorData::createTimeSeries2D(data, 6, 1, ts, tf, {"x"});
+
+        TensorTemporalNeighborParams clamp_params;
+        clamp_params.lag_range = 1;
+        clamp_params.lead_range = 1;
+        clamp_params.boundary_policy = BoundaryPolicy::Clamp;
+        auto const res_clamp = tensorTemporalNeighbors(gapped, clamp_params, makeCtx());
+        REQUIRE(res_clamp != nullptr);
+        auto const cflat = res_clamp->materializeFlat();
+        // Row 2 (end of seg 1): lag-1=20, lag+1 clamped locally to 30 (never 100)
+        CHECK(cflat[2 * 3 + 1] == 20.0f);
+        CHECK(cflat[2 * 3 + 2] == 30.0f);
+        // Row 3 (start of seg 2): lag-1 clamped locally to 100 (never 30), lag+1=200
+        CHECK(cflat[3 * 3 + 1] == 100.0f);
+        CHECK(cflat[3 * 3 + 2] == 200.0f);
+
+        TensorTemporalNeighborParams drop_params = clamp_params;
+        drop_params.boundary_policy = BoundaryPolicy::Drop;
+        auto const res_drop = tensorTemporalNeighbors(gapped, drop_params, makeCtx());
+        REQUIRE(res_drop != nullptr);
+        REQUIRE(res_drop->numRows() == 2U);
+        CHECK(res_drop->rows().timeStorage().getTimeFrameIndexAt(0) == TimeFrameIndex{1});
+        CHECK(res_drop->rows().timeStorage().getTimeFrameIndexAt(1) == TimeFrameIndex{21});
+    }
 }
 
 // ============================================================================

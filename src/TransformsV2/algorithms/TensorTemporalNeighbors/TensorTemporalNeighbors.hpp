@@ -1,14 +1,21 @@
 /**
  * @file TensorTemporalNeighbors.hpp
  * @brief TransformsV2 container transform that augments a time-indexed TensorData
- *        with feature columns from neighboring time indices (lag/lead).
+ *        with feature columns from neighboring rows within contiguous ClockTicks segments.
  *
- * Operates on sorted row order in TimeIndexStorage (index-adjacent), not raw
- * frame ±1. Supports configurable boundary policies (NaN, Drop, Clamp, Zero).
+ * Partitions `RowType::TimeFrameIndex` rows into maximal gap-free physical `ClockTicks`
+ * segments via `SegmentGapPolicy` before gathering lag/lead neighbors, so boundary
+ * policies (NaN, Drop, Clamp, Zero) apply locally at every dropout or trial boundary
+ * without copying features across gaps.
+ *
+ * @note Owns lag/lead column augmentation only; gap segmentation is delegated to
+ *       `GapSegmentsTag` / `TemporalGapSegmentation`.
  */
 
 #ifndef NEURALYZER_V2_TENSOR_TEMPORAL_NEIGHBORS_HPP
 #define NEURALYZER_V2_TENSOR_TEMPORAL_NEIGHBORS_HPP
+
+#include "TransformsV2/core/SegmentGapPolicy.hpp"
 
 #include <memory>
 #include <vector>
@@ -59,6 +66,9 @@ struct TensorTemporalNeighborParams {
 
     /// Whether to include the original (unshifted) columns in the output
     bool include_original = true;
+
+    /// Physical ClockTicks gap-splitting policy applied before gathering neighbors
+    SegmentGapPolicy gap_policy = {};
 
     /// Build the sorted offset list from lag/lead range and step parameters
     [[nodiscard]] std::vector<int> buildOffsets() const;
