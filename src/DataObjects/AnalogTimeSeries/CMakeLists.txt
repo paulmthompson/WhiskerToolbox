@@ -13,6 +13,8 @@ set(analog_subdirectory_sources
     RaggedAnalogTimeSeries.hpp
     RaggedAnalogTimeSeries.cpp
     
+    utils/AnalogMomentsTag.hpp
+    utils/AnalogMomentsTag.cpp
     utils/statistics.hpp
     utils/statistics.cpp
 )

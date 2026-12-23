@@ -631,11 +631,19 @@ std::string DataManagerPipelineExecutor::storeOutputData(
     return {};
 }
 
+ComputeContext DataManagerPipelineExecutor::makeComputeContext() const noexcept {
+    ComputeContext ctx;
+    if (data_manager_ != nullptr) {
+        ctx.property_cache = &data_manager_->propertyCache();
+    }
+    return ctx;
+}
+
 std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeTransform(
         std::string const & transform_name,
         DataTypeVariant const & input_data,
         std::optional<rfl::Generic> const & parameters,
-        PipelineExecutionProvenance * out_provenance) {
+        PipelineExecutionProvenance * out_provenance) const {
 
     auto & registry = ElementRegistry::instance();
 
@@ -692,10 +700,11 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeTransform(
 
     // Execute pipeline on the input data
     try {
+        ComputeContext const ctx = makeComputeContext();
         if (out_provenance != nullptr) {
-            return executePipelineWithProvenance(input_data, pipeline, *out_provenance);
+            return executePipelineWithProvenance(input_data, pipeline, *out_provenance, ctx);
         }
-        return executePipeline(input_data, pipeline);
+        return executePipeline(input_data, pipeline, ctx);
     } catch (std::exception const & e) {
         std::cerr << "Pipeline execution failed: " << e.what() << std::endl;
         return std::nullopt;
@@ -706,7 +715,7 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeContainerTran
         std::string const & transform_name,
         DataTypeVariant const & input_data,
         std::optional<rfl::Generic> const & parameters,
-        PipelineExecutionProvenance * out_provenance) {
+        PipelineExecutionProvenance * out_provenance) const {
 
     auto & registry = ElementRegistry::instance();
 
@@ -738,7 +747,7 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeContainerTran
         }
 
         // Execute using the registry's dynamic container execution
-        ComputeContext const ctx;
+        ComputeContext const ctx = makeComputeContext();
         auto result = registry.executeContainerTransformDynamic(transform_name, input_data, params_any, ctx);
 
         if (out_provenance != nullptr) {
@@ -1039,7 +1048,7 @@ std::optional<DataTypeVariant> tryExecuteWithOutput(
         Container1 & data1,
         Container2 & data2,
         Params const & params,
-        ComputeContext & ctx,
+        ComputeContext const & ctx,
         ContainerTransformMetadata const * meta) {
 
     if (meta->output_container_type != std::type_index(typeid(Output))) {
@@ -1064,10 +1073,10 @@ std::optional<DataTypeVariant> tryExecuteBinaryContainerTransform(
         std::shared_ptr<Container1> const & data1_ptr,
         std::shared_ptr<Container2> const & data2_ptr,
         std::string const & transform_name,
-        Params const & params) {
+        Params const & params,
+        ComputeContext const & ctx) {
 
     auto & registry = ElementRegistry::instance();
-    ComputeContext ctx;
 
     // Check if this specific combination is registered
     auto const * meta = registry.getContainerMetadata(transform_name);
@@ -1142,7 +1151,8 @@ std::optional<DataTypeVariant> tryExecuteBinaryContainerTransformAny(
         std::shared_ptr<Container1> const & data1_ptr,
         std::shared_ptr<Container2> const & data2_ptr,
         std::string const & transform_name,
-        std::any const & params_any) {
+        std::any const & params_any,
+        ComputeContext const & ctx) {
 
     // Try known parameter types for each input type combination
 
@@ -1151,12 +1161,12 @@ std::optional<DataTypeVariant> tryExecuteBinaryContainerTransformAny(
                   std::is_same_v<Container2, DigitalIntervalSeries>) {
         try {
             auto const & params = std::any_cast<DigitalIntervalBooleanParams const &>(params_any);
-            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params);
+            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params, ctx);
             if (r.has_value()) return r;
         } catch (std::bad_any_cast const &) {}
         try {
             auto const & params = std::any_cast<IntervalReductionParams const &>(params_any);
-            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params);
+            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params, ctx);
             if (r.has_value()) return r;
         } catch (std::bad_any_cast const &) {}
     }
@@ -1166,12 +1176,12 @@ std::optional<DataTypeVariant> tryExecuteBinaryContainerTransformAny(
                   std::is_same_v<Container2, AnalogTimeSeries>) {
         try {
             auto const & params = std::any_cast<AnalogIntervalPeakParams const &>(params_any);
-            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params);
+            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params, ctx);
             if (r.has_value()) return r;
         } catch (std::bad_any_cast const &) {}
         try {
             auto const & params = std::any_cast<IntervalReductionParams const &>(params_any);
-            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params);
+            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params, ctx);
             if (r.has_value()) return r;
         } catch (std::bad_any_cast const &) {}
     }
@@ -1181,7 +1191,7 @@ std::optional<DataTypeVariant> tryExecuteBinaryContainerTransformAny(
                   std::is_same_v<Container2, DigitalEventSeries>) {
         try {
             auto const & params = std::any_cast<IntervalReductionParams const &>(params_any);
-            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params);
+            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params, ctx);
             if (r.has_value()) return r;
         } catch (std::bad_any_cast const &) {}
     }
@@ -1191,7 +1201,7 @@ std::optional<DataTypeVariant> tryExecuteBinaryContainerTransformAny(
                   std::is_same_v<Container2, DigitalEventSeries>) {
         try {
             auto const & params = std::any_cast<SpikeWaveformExtractionParams const &>(params_any);
-            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params);
+            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params, ctx);
             if (r.has_value()) return r;
         } catch (std::bad_any_cast const &) {}
     }
@@ -1270,9 +1280,10 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeMultiInputSte
             }
 
             if (is_binary_container_transform) {
+                ComputeContext const ctx = makeComputeContext();
                 auto result = tryExecuteBinaryContainerTransformAny(
                         data1_ptr, data2_ptr,
-                        step.transform_name, params_any);
+                        step.transform_name, params_any, ctx);
                 if (result.has_value()) {
                     if (out_steps_consumed != nullptr) {
                         *out_steps_consumed = 1U;

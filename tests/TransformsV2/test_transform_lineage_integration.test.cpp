@@ -5,7 +5,9 @@
  */
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
+#include "AnalogTimeSeries/utils/AnalogMomentsTag.hpp"
 #include "DataManager.hpp"
+#include "DerivedPropertyCache.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
@@ -21,6 +23,7 @@
 #include "TransformsV2/algorithms/SumReduction/SumReduction.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
+#include "TransformsV2/core/ElementRegistryRegistration.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -721,4 +724,69 @@ TEST_CASE("TransformsV2 Lineage - Unsorted ragged container to AnalogTimeSeries 
                 dm.resolveTimeElementToRootIds({sum_cid, 0U}, TimeFrameIndex(25), 0U),
                 UnorderedEquals(std::vector<EntityId>{m_t25[0], m_t25[1], m_t25[2]}));
     }
+}
+
+TEST_CASE("DataManagerPipelineExecutor injects DerivedPropertyCache into ComputeContext",
+          "[TransformsV2][DataManagerIntegration][DerivedPropertyCache]") {
+    using namespace Neuralyzer;
+
+    static constexpr char const * kProbeTransformName = "TestPropertyCacheProbeAnalogTransform";
+    static DerivedPropertyCache const * observed_cache = nullptr;
+
+    auto & registry = ElementRegistry::instance();
+    if (!registry.hasTransform(kProbeTransformName)) {
+        ContainerTransformMetadata meta;
+        meta.name = kProbeTransformName;
+        meta.input_container_type = typeid(AnalogTimeSeries);
+        meta.output_container_type = typeid(AnalogTimeSeries);
+        meta.params_type = typeid(NoParams);
+        registry.registerContainerTransform<AnalogTimeSeries, AnalogTimeSeries, NoParams>(
+                kProbeTransformName,
+                [](AnalogTimeSeries const & input,
+                   NoParams const & /*params*/,
+                   ComputeContext const & ctx) -> std::shared_ptr<AnalogTimeSeries> {
+                    observed_cache = ctx.property_cache;
+                    auto const moments = queryProperty<AnalogMomentsTag>(ctx.property_cache, input);
+                    std::vector<float> centered;
+                    centered.reserve(input.getNumSamples());
+                    for (float const v: input.getAnalogTimeSeries()) {
+                        centered.push_back(v - static_cast<float>(moments->mean));
+                    }
+                    return std::make_shared<AnalogTimeSeries>(std::move(centered), input.getNumSamples());
+                },
+                meta);
+    }
+
+    observed_cache = nullptr;
+
+    DataManager dm;
+    auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 1, 2, 3});
+    REQUIRE(dm.setTime(TimeKey("cam"), tf));
+
+    auto sig = std::make_shared<AnalogTimeSeries>(std::vector<float>{10.f, 20.f, 30.f, 40.f}, 4U);
+    dm.setData<AnalogTimeSeries>("probe_in", sig, TimeKey("cam"));
+    REQUIRE(dm.propertyCache().entryCount() == 0U);
+
+    nlohmann::json const config = {
+            {"steps",
+             nlohmann::json::array({{{"step_id", "probe_step"},
+                                     {"transform_name", kProbeTransformName},
+                                     {"input_key", "probe_in"},
+                                     {"output_key", "probe_out"},
+                                     {"parameters", nlohmann::json::object()}}})}};
+
+    DataManagerPipelineExecutor executor(&dm);
+    REQUIRE(executor.loadFromJson(config));
+    V2PipelineResult const res = executor.execute();
+    REQUIRE(res.success);
+
+    // Executor injected dm.propertyCache() into ComputeContext and populated the cache entry
+    CHECK(observed_cache == &dm.propertyCache());
+    CHECK(dm.propertyCache().entryCount() == 1U);
+
+    auto out_sig = dm.getData<AnalogTimeSeries>("probe_out");
+    REQUIRE(out_sig != nullptr);
+    REQUIRE(out_sig->getNumSamples() == 4U);
+    CHECK(out_sig->getAnalogTimeSeries()[0] == -15.f);
+    CHECK(out_sig->getAnalogTimeSeries()[3] == 15.f);
 }

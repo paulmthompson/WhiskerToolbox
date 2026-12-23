@@ -5,6 +5,8 @@
  */
 #include "DataManager.hpp"
 
+#include "DerivedPropertyCache.hpp"
+
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
@@ -207,6 +209,7 @@ DataManager::DataManager()
             "DataManagerEntityCatalogForwarder");
 
     _entity_group_manager = std::make_unique<EntityGroupManager>();
+    _property_cache = std::make_unique<Neuralyzer::DerivedPropertyCache>();
 
     static bool loaders_registered = false;
     if (!loaders_registered) {
@@ -221,10 +224,21 @@ DataManager::~DataManager() {
         _entity_catalog_observer_id = -1;
     }
 
+    // Drop cached derived properties before releasing hosted containers/clocks.
+    _property_cache.reset();
+
     // Release DataManager's references to hosted DataObjects and TimeFrames before
     // _entity_registry drops; external shared_ptr handles hold only weak_ptr<EntityRegistry>.
     _data_by_id.clear();
     _times_by_id.clear();
+}
+
+Neuralyzer::DerivedPropertyCache & DataManager::propertyCache() noexcept {
+    return *_property_cache;
+}
+
+Neuralyzer::DerivedPropertyCache const & DataManager::propertyCache() const noexcept {
+    return *_property_cache;
 }
 
 void DataManager::_createDefaultSessionEntities() {
@@ -319,6 +333,9 @@ void DataManager::reset() {
         }
     }
 
+    if (_property_cache) {
+        _property_cache->clear();
+    }
     _data_by_id.clear();
     _times_by_id.clear();
 
@@ -358,6 +375,9 @@ bool DataManager::setTime(
         same_ptr = (old_it != _times_by_id.end() && old_it->second == timeframe);
         if (!same_ptr && old_it != _times_by_id.end() && old_it->second) {
             old_it->second->bindContainerIdentity({}, EntityId{0});
+        }
+        if (!same_ptr && _property_cache) {
+            _property_cache->evictContainer(existing_clock_id);
         }
     }
 
@@ -466,6 +486,9 @@ bool DataManager::removeTime(EntityId clock_id) {
         }
         it->second->bindContainerIdentity({}, EntityId{0});
     }
+    if (_property_cache) {
+        _property_cache->evictContainer(clock_id);
+    }
     _times_by_id.erase(it);
     return true;
 }
@@ -507,6 +530,9 @@ bool DataManager::setTimeKey(EntityId container_id, EntityId clock_id) {
             data_it->second);
 
     if (clock_changed) {
+        if (_property_cache) {
+            _property_cache->evictContainer(container_id);
+        }
         _notifyObservers();
     }
     return true;
@@ -1028,6 +1054,9 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
             revised_data);
 
     if (applied_ok) {
+        if (_property_cache) {
+            _property_cache->evictContainer(container_id);
+        }
         existing_it->second = std::move(revised_data);
         if (replaced_observer_target) {
             replaced_observer_target->notifyObservers();
@@ -1164,6 +1193,9 @@ ContainerWriteResult DataManager::writeData(
 
         if (auto const old_it = _data_by_id.find(reg_res.container_id);
             old_it != _data_by_id.end()) {
+            if (_property_cache) {
+                _property_cache->evictContainer(reg_res.container_id);
+            }
             _retireContainerInRegistry(old_it->second);
             _data_by_id.erase(old_it);
         }
@@ -1203,6 +1235,9 @@ bool DataManager::deleteData(EntityId container_id) {
     }
 
     std::string const key = _containerKeyName(container_id);
+    if (_property_cache) {
+        _property_cache->evictContainer(container_id);
+    }
     _retireContainerInRegistry(it->second);
 
     _data_by_id.erase(it);

@@ -79,7 +79,8 @@ void populatePipelineStepRecipesAndStencil(
 DataTypeVariant executePipelineInternal(
         DataTypeVariant const & input,
         TransformPipeline const & pipeline,
-        PipelineExecutionProvenance * out_provenance) {
+        PipelineExecutionProvenance * out_provenance,
+        ComputeContext const & ctx) {
     if (pipeline.empty()) {
         throw std::runtime_error("Pipeline has no steps");
     }
@@ -104,7 +105,7 @@ DataTypeVariant executePipelineInternal(
             auto const & step = pipeline.getStep(i);
             if (registry.isContainerTransform(step.transform_name)) {
                 DataTypeVariant next_data = registry.executeContainerTransformDynamic(
-                        step.transform_name, current, step.params);
+                        step.transform_name, current, step.params, ctx);
                 if (out_provenance != nullptr) {
                     auto step_map = deriveContainerTransformMapping(current, next_data);
                     composed_mapping = has_composed_mapping
@@ -478,15 +479,19 @@ std::function<ElementVariant(ElementVariant)> TransformPipeline::buildTypeErased
     };
 }
 
-DataTypeVariant executePipeline(DataTypeVariant const & input, TransformPipeline const & pipeline) {
-    return executePipelineInternal(input, pipeline, nullptr);
+DataTypeVariant executePipeline(
+        DataTypeVariant const & input,
+        TransformPipeline const & pipeline,
+        ComputeContext const & ctx) {
+    return executePipelineInternal(input, pipeline, nullptr, ctx);
 }
 
 DataTypeVariant executePipelineWithProvenance(
         DataTypeVariant const & input,
         TransformPipeline const & pipeline,
-        PipelineExecutionProvenance & out_provenance) {
-    return executePipelineInternal(input, pipeline, &out_provenance);
+        PipelineExecutionProvenance & out_provenance,
+        ComputeContext const & ctx) {
+    return executePipelineInternal(input, pipeline, &out_provenance, ctx);
 }
 
 template<typename InputContainer>

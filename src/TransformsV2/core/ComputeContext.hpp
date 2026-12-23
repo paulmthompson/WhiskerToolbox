@@ -1,8 +1,24 @@
+/**
+ * @file ComputeContext.hpp
+ * @brief Execution context passed into V2 element and container transforms
+ *
+ * Supplies optional non-owning execution services—progress reporting, cancellation polling,
+ * structured logging, provenance hooks, and a derived-property cache—without coupling transform
+ * kernels to `DataManager`. Callers running standalone or unit tests may leave any field unset
+ * (`nullptr` / empty callback) and transforms remain cache- and host-oblivious.
+ *
+ * @note Carries only lightweight callbacks and non-owning pointers; never owns data containers,
+ *       clocks, or cache storage.
+ */
 #ifndef NEURALYZER_V2_COMPUTE_CONTEXT_HPP
 #define NEURALYZER_V2_COMPUTE_CONTEXT_HPP
 
 #include <functional>
 #include <string>
+
+namespace Neuralyzer {
+class DerivedPropertyCache;
+}// namespace Neuralyzer
 
 namespace Neuralyzer::Transforms::V2 {
 
@@ -14,6 +30,7 @@ namespace Neuralyzer::Transforms::V2 {
  * - Cancellation checking
  * - Logging
  * - Provenance tracking
+ * - Optional derived-property cache
  */
 struct ComputeContext {
     using ProgressCallback = std::function<void(int progress)>;
@@ -26,6 +43,9 @@ struct ComputeContext {
 
     // Provenance tracking (optional)
     void * provenance_tracker = nullptr;
+
+    /// Optional non-owning derived-property cache for read-only memoization of container properties.
+    Neuralyzer::DerivedPropertyCache * property_cache = nullptr;
 
     // Helper methods
     void reportProgress(int p) const {
@@ -41,6 +61,6 @@ struct ComputeContext {
     }
 };
 
-} // namespace Neuralyzer::Transforms::V2
+}// namespace Neuralyzer::Transforms::V2
 
 #endif// NEURALYZER_V2_COMPUTE_CONTEXT_HPP

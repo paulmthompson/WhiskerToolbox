@@ -1290,7 +1290,10 @@ ValueProjectionFactoryV2<InElement, Value> bindValueProjectionV2(TransformPipeli
 /**
  * @brief Execute pipeline on variant input
  */
-DataTypeVariant executePipeline(DataTypeVariant const & input, TransformPipeline const & pipeline);
+DataTypeVariant executePipeline(
+        DataTypeVariant const & input,
+        TransformPipeline const & pipeline,
+        ComputeContext const & ctx = {});
 
 /**
  * @brief Execute pipeline on variant input and capture provenance recipes, coupling stencil,
@@ -1299,7 +1302,8 @@ DataTypeVariant executePipeline(DataTypeVariant const & input, TransformPipeline
 DataTypeVariant executePipelineWithProvenance(
         DataTypeVariant const & input,
         TransformPipeline const & pipeline,
-        PipelineExecutionProvenance & out_provenance);
+        PipelineExecutionProvenance & out_provenance,
+        ComputeContext const & ctx = {});
 
 
 extern template DataTypeVariant TransformPipeline::execute<RaggedAnalogTimeSeries>(RaggedAnalogTimeSeries const &, PipelineExecutionProvenance *) const;

@@ -40,6 +40,10 @@ class TableRegistry;
 struct TableEvent;
 class TimeFrame;
 
+namespace Neuralyzer {
+class DerivedPropertyCache;
+}// namespace Neuralyzer
+
 /**
  * @brief Explicit container write modes for `DataManager` (Decision 4).
  */
@@ -256,6 +260,15 @@ public:
     TableRegistry * getTableRegistry();
     TableRegistry const * getTableRegistry() const;
 
+    /**
+     * @brief Access the session-scoped derived-property cache owned by this `DataManager`.
+     *
+     * Entries are invalidated lazily on container/clock `edit_version` mismatch and eagerly
+     * evicted when containers or clocks are deleted, replaced, or rebound.
+     */
+    [[nodiscard]] Neuralyzer::DerivedPropertyCache & propertyCache() noexcept;
+    [[nodiscard]] Neuralyzer::DerivedPropertyCache const & propertyCache() const noexcept;
+
     using TableObserver = std::function<void(TableEvent const &)>;
     [[nodiscard]] int addTableObserver(TableObserver callback);
     bool removeTableObserver(int callback_id);
@@ -290,6 +303,7 @@ private:
     int _next_table_observer_id{1};
 
     std::unique_ptr<EntityGroupManager> _entity_group_manager;
+    std::unique_ptr<Neuralyzer::DerivedPropertyCache> _property_cache;
 };
 
 extern template std::shared_ptr<AnalogTimeSeries> DataManager::getData<AnalogTimeSeries>(std::string const & key);
