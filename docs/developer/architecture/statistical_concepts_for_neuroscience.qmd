@@ -1,0 +1,128 @@
+---
+title: "Core Statistical Concepts for Neuroscience Uncertainty Propagation"
+description: "Living statistics-first reference of foundational measurement-error, inference, and normalization principles we want to teach and illustrate with Neuralyzer case studies"
+format: html
+---
+
+## Purpose of This Document
+
+While [Experimental Gotchas & Pre-Analytical Diagnostics](experimental_gotchas_and_uncertainty.qmd) catalogs *specific experimental failure modes* (state-boundary leakage, 40-sigma photometry, over-smoothing, significance counting), this companion document tracks the **underlying statistical principles** we want neuroscientists to internalize—independent of any single assay or figure layout.
+
+Use this page as a **living curriculum bank** when designing or revising tutorials under `docs/learning-resources/uncertainty/`:
+
+* **Early levels (Levels 1–2)** focus on **overconfidence**—showing how dropping upstream error or ignoring shared/autocorrelated structure produces razor-thin error bars and inflated false positives.
+* **Middle levels (Level 3)** add **bias and nonlinear distortion**—showing where averaging more trials makes estimates *more confidently wrong*, and how normalization tricks like z-scoring multiply bias and variance errors together.
+* **Later levels (Levels 4–5)** expand to **missed real effects**—showing how heteroskedastic per-epoch or per-neuron uncertainty buries true sparse signals and warps population comparisons unless uncertainty is carried forward.
+
+---
+
+## Summary Map: Statistical Principles → Neuroscience Payoff
+
+| # | Statistical Principle | Core Mechanism | Typical Neuroscience Consequence | Syllabus Level & Pilot Links |
+| :-: | :--- | :--- | :--- | :--- |
+| **1** | **SD vs. SEM** | Trial spread ($\sigma$) is fixed; mean precision ($\sigma/\sqrt{N}$) shrinks *only* for independent errors | Plotting SEM as if it were population spread; confusing $t$-stats with effect sizes | Level 1 (Intro), Level 2 (Gotcha 7) |
+| **2** | **Error Compounds Across Derived Measurements** | Multi-input geometry/formulas sum upstream variances (e.g., $1 \to 2 \to 4\times$ variance for 1/2/3 keypoints) | Assuming small pixel jitter stays negligible after computing joint angles or velocities | Level 1 (1/2/3-kp pilot) |
+| **3** | **Averaging Trials Cannot Shrink Shared Step-1 Error** | $\mathrm{SE} = \sqrt{\sigma_{\mathrm{shared}}^2 + \sigma_{\mathrm{trial}}^2 / N} \ge \sigma_{\mathrm{shared}}$ | Once-per-session landmark, calibration, or Step-1 estimate errors vanish from trial SD | Level 1 (Overconfidence), Level 2 (Autocorrelation) |
+| **4** | **More Trials *Worsen* Naive False Positives Under the Null** | When true diff $= 0$, naive $\mathrm{SE} \propto 1/\sqrt{N} \to 0$ while unpropagated Step-1 offset stays fixed | Running $N = 100\text{–}200$ trials turns identical null conditions into `75–85%` false positives unless Step-1 error is carried forward | Level 1 (Overconfidence), Level 2 (Gotcha 7) |
+| **5** | **Independent Per-Trial Noise: Attribution vs. Power** | Empirical trial SD already contains independent $\sigma_{\mathrm{meas}}^2$; post-hoc math cannot create power | Mistaking tracker jitter for biological variability or low true discriminability ($d'$); wasting trials instead of fixing tracking | Level 1 (1/2/3-kp discriminability) |
+| **6** | **Propagating From Noisy Observations (Bootstrap / SIMEX)** | Perturbing $\hat{x} = x_{\mathrm{true}} + \epsilon_1$ by $\epsilon_2$ centers draws on $\hat{x}$, not $x_{\mathrm{true}}$ | Blindly pooling $M \times K$ draws double-counts noise; within-trial SD estimates $1\times$ error and $\bar{\theta}^* - \hat{\theta}$ estimates curvature bias | Level 1–3 (Methodology & honest caveats) |
+| **7** | **Nonlinear Boundaries Inject Bias & Crush Variance** | Zero-mean noise near $0^\circ / 180^\circ$ (or $r=0$) folds asymmetrically; $\operatorname{Cov}(\theta_{\mathrm{true}}, \text{err}) < 0$ | Averaging $N$ trials converges to the *wrong* posture with tiny SEM; simple variance subtraction collapses near boundaries | Level 3 (Nonlinear bias, Gotcha 6) |
+| **8** | **Z-Score "Double Whammy" (Bias × Variance Inflation)** | $z = (\theta - \mu_{\mathrm{base}})/\sigma_{\mathrm{base}}$ shrinks numerator (bias) while inflating denominator (tracker variance)—*or* collapses denominator under autocorrelation | Up to `~40%` of z-scored effect vanishes (`11 SEMs` off) across body sizes/rigs; opposite failure blows photometry up to `+40 Z` | Level 2 (Gotcha 7), Level 3 (3D draw normalization) |
+| **9** | **Effective Degrees of Freedom ($N_{\mathrm{eff}} \ll N$)** | Autocorrelated samples share information like shared Step-1 error; terminal shuffles destroy ACF | Inflated $Z$-scores and strawman permutation nulls on slow signals (photometry, LFP, smoothed kinematics) | Level 2 (Gotchas 2 & 7) |
+| **10** | **Heteroskedastic Error Hides Real Effects** | Unequal error variance across epochs or neurons ($s_i$) attenuates sparse units and skews rankings | Strongly tuned $3\text{ Hz}$ neurons buried beneath $50\text{ Hz}$ units; `X of 400` counts confound biology with power | Levels 4–5 (Gotchas 1, 5, 8) |
+
+---
+
+## Core Concepts (Detailed Notes for Tutorials)
+
+### 1. Trial Spread (SD) vs. Precision of the Mean (SEM)
+* **The Distinction:** When an animal repeats a behavior across $N$ independent trials ($\theta_i \sim \mathcal{N}(\mu, \sigma_{\mathrm{bio}}^2)$):
+  * **Standard Deviation ($\mathrm{SD} = \sigma_{\mathrm{bio}}$)** describes how wide the distribution of *individual trials* is. Collecting $N = 10, 50,$ or $500$ trials gives a better estimate of $\sigma_{\mathrm{bio}}$, but does **not** make $\sigma_{\mathrm{bio}}$ smaller.
+  * **Standard Error of the Mean ($\mathrm{SEM} = \sigma / \sqrt{N}$)** answers a completely different question: *"How precisely do we know the mean angle $\mu$ in this condition?"* It shrinks as $1/\sqrt{N}$—**but only for error sources that vary independently from trial to trial.**
+* **Why Teach This First:** Almost every overconfidence pitfall in neuroscience—from lopped-off Step-1 calibration error (Concept 3–4) to `+40 Z` fiber photometry (Gotcha 7)—starts with misapplying $1/\sqrt{N}$ to a quantity that does not average down like independent trial noise.
+
+---
+
+### 2. Error Compounds Across Derived Measurements (1 vs. 2 vs. 3 Keypoints)
+* **The Principle:** Behavioral and neural features are rarely measured directly; they are *derived* by combining multiple noisy raw estimates. Even when every tracked point has identical, unbiased Gaussian jitter $\sigma_{\mathrm{err}}$ on a segment of length $L$, downstream variance compounds with the number of noisy inputs:
+  * **1 tracked keypoint** (distal tip relative to a fixed origin & reference axis): $\sigma_{\theta} = 1 \cdot \frac{\sigma_{\mathrm{err}}}{L}$ ($1\times$ variance).
+  * **2 tracked keypoints** (segment vector $\mathbf{p}_2 \to \mathbf{p}_3$ vs. fixed axis): $\sigma_{\theta} = \sqrt{2} \cdot \frac{\sigma_{\mathrm{err}}}{L}$ (**$2\times$ variance**).
+  * **3 tracked keypoints** (joint angle $\angle(\mathbf{p}_1, \mathbf{p}_2, \mathbf{p}_3)$ at vertex angle $\theta$):
+    $$\sigma_{\theta} = \frac{\sigma_{\mathrm{err}}}{L}\sqrt{4 - 2\cos\theta}$$
+    At $90^\circ$, $\sigma_\theta = 2 \cdot \frac{\sigma_{\mathrm{err}}}{L}$ (**$4\times$ variance**, $2\times$ SD of a single keypoint) because vertex jitter perturbs *both* segments; near $180^\circ$, vertex jitter adds coherently across opposing limbs ($\sqrt{6}\,\sigma_{\mathrm{err}}/L$, **$6\times$ variance**).
+* **Real-World Scale (Dunn et al., 2021, *Nature Methods*):** Published rodent body-part segment lengths are $\sim 20\text{–}40\text{ mm}$ and 3D DeepLabCut keypoint errors average $\sim 8\text{ mm}$ (vs. $\sim 3\text{–}4\text{ mm}$ for DANNCE). On a $35\text{ mm}$ limb, an $8\text{ mm}$ keypoint error translates directly into a **$\sim 18^\circ\text{–}23^\circ$ angular SD** ($\pm 40^\circ$ single-trial 95% bands)—often comparable to the behavioral movement itself.
+* **Neuralyzer Connection:** `PropagateUncertainty` computes this compounding automatically from the compiled DAG (`BuildTensorDesign` $\to$ `TensorThreePointAngle`), without requiring the analyst to derive Jacobians by hand.
+
+---
+
+### 3. Averaging Trials Cannot Shrink Shared (Step-1) Upstream Error
+* **The Principle:** Consider a two-stage pipeline where Step 1 estimates a quantity with uncertainty $\sigma_{\mathrm{shared}}$ (for example, localizing a fixed reference landmark, arena origin, pole position, baseline calibration, or trained classifier boundary once per session) and Step 2 plugs that point estimate into $N$ downstream trials as if it were exact:
+  $$\mathrm{SE}_{\mathrm{true}}(\bar{\theta}) = \sqrt{\sigma_{\mathrm{shared}}^2 + \frac{\sigma_{\mathrm{trial}}^2}{N}} \;\xrightarrow{N \to \infty}\; \sigma_{\mathrm{shared}} > 0$$
+* **Why Naive Analysis Misses It Completely:** Because the Step-1 error shifts all $N$ trials of that session together, it contributes **zero** to the empirical trial-to-trial variance $s_{\mathrm{trials}}^2$. Naive $\mathrm{SEM} = s_{\mathrm{trials}} / \sqrt{N}$ plunges toward $0$, hiding an irreducible uncertainty floor that no amount of within-session trial averaging can erase.
+* **Bridge to Level 2 (Autocorrelation):** Shared Step-1 error is the cleanest discrete version of temporal autocorrelation—in both cases, errors shared across your $N$ samples refuse to cancel by $1/\sqrt{N}$.
+
+---
+
+### 4. The Paradox of More Trials: Shrinking SEM Amplifies False Positives Under the Null
+* **The Principle:** Suppose Condition 1 and Condition 2 have **zero true difference** ($\mu_1 = \mu_2$, null hypothesis $H_0$ is true), and each condition carries an unpropagated Step-1 uncertainty $\sigma_{\mathrm{shared}}$:
+  * A naive two-sample $t$-test computes $\mathrm{SE}_{\mathrm{naive}} = \sqrt{(s_1^2 + s_2^2)/N}$, which shrinks as $1/\sqrt{N}$, while the true difference $\bar{\theta}_2 - \bar{\theta}_1$ still fluctuates with variance $2\sigma_{\mathrm{shared}}^2 + (s_1^2 + s_2^2)/N$.
+  * **Counterintuitive punchline:** Collecting *more* trials per condition makes the naive false-positive rate **worse**, not better—climbing from `~36%` at $N=10$ to `~68%` at $N=50$ and `~84%` at $N=200$ (at nominal $\alpha = 0.05$ for $\sigma_{\mathrm{err}}/L = 0.12$).
+  * **With error propagation:** Carrying the Step-1 variance forward ($\mathrm{SE}_{\mathrm{prop}} = \sqrt{(s_1^2 + s_2^2)/N + \hat{\sigma}_{\mathrm{shared},1}^2 + \hat{\sigma}_{\mathrm{shared},2}^2}$) keeps the false-positive rate flat at the advertised **`5%`** regardless of $N$.
+* **Pedagogical Takeaway:** *"More trials"* is only a cure for *independent* trial-to-trial noise. When upstream uncertainty is dropped, more trials simply turn small upstream errors into high-confidence false discoveries.
+
+---
+
+### 5. Independent Per-Trial Error: Honest CIs, Attenuated Discriminability, & What Propagation Can (and Cannot) Do
+* **Crucial Contrast With Concepts 3–4:** When keypoint noise *is* drawn independently on every trial (e.g., frame-by-frame pose jitter across $N$ trials), that noise is **already physically present** in the observed trial-to-trial spread:
+  $$\sigma_{\mathrm{obs}}^2 = \sigma_{\mathrm{bio}}^2 + \sigma_{\mathrm{meas}}^2$$
+* **Three Honest Takeaways:**
+  1. **Unbiased mean / outcome regression (in the linear interior):** Away from nonlinear boundaries, zero-mean homoskedastic noise in an outcome $Y$ widens CIs and lowers $R^2$, but does **not** bias the condition mean $\hat{\mu}$ or a simple linear slope $\hat{\beta}$ (contrast with noisy *predictors* $X$, which cause regression dilution/attenuation).
+  2. **Post-hoc propagation does *not* recover lost statistical power:** No math after the fact can create information absent from the data—if 3-keypoint compounding doubles your trial SD, you genuinely need $4\times$ more trials to reach the same power for testing $\mu_2 \neq \mu_1$.
+  3. **What propagation *does* give you is attribution & experimental guidance:** Without knowing $\sigma_{\mathrm{meas}}$, a researcher seeing overlapping distributions ($d'_{\mathrm{obs}} = d'_{\mathrm{true}} / \sqrt{1 + (\sigma_{\mathrm{meas}}/\sigma_{\mathrm{bio}})^2}$) cannot tell whether the *animal* is noisy or the *3-keypoint calculation* is noisy—nor whether switching trackers / zooming the camera / using 1- or 2-keypoint geometry will actually rescue power.
+
+---
+
+### 6. Propagating From Noisy Estimates (Bootstrap / SIMEX Subtlety & The Double-Counting Trap)
+* **The Real-World Catch:** Outside simulations, we never have the unseen noiseless truth $x_{\mathrm{true}}$; we only have a noisy observation $\hat{x} = x_{\mathrm{true}} + \epsilon_1$. Forward perturbation adds a second noise draw $\epsilon_2$ centered on $\hat{x}$:
+  $$x^* = \hat{x} + \epsilon_2 = x_{\mathrm{true}} + \epsilon_1 + \epsilon_2$$
+* **Two Rules Every User Should Understand:**
+  1. **Do not blindly pool $M \times K$ draws across trials:** Pooling across $M$ noisy trials mixes $\epsilon_1$ and $\epsilon_2$ into $\sigma_{\mathrm{bio}}^2 + 2\sigma_{\mathrm{meas}}^2$ (double-counting measurement error!). Instead, within each trial $m$ (holding $\hat{x}_m$ fixed), $\mathrm{SD}_k(f(x^*_{m,k}))$ estimates **$1\times$ measurement noise** $\hat{\sigma}_{\mathrm{meas}}$.
+  2. **Why single-trial bands still work (and how bias emerges):** Just like a frequentist CI $\hat{\mu} \pm 1.96\,\hat{\sigma}$ is always centered on the noisy sample mean rather than the unknown truth, a single-trial propagated band wobbles with that trial's noise while achieving near-nominal coverage of that trial's true value in the interior. Meanwhile, because adding $\epsilon_2$ pushes $\hat{x}$ through the same nonlinearity a second time, $\bar{f}^* - f(\hat{x})$ directly estimates leading-order nonlinear curvature bias (the principle behind Efron's bootstrap bias correction and Cook–Stefanski SIMEX), though 1-step perturbation slightly under-estimates bias right against a hard reflection wall where $\hat{x}$ has already bounced inward.
+
+---
+
+### 7. Nonlinear Boundaries Inject Directional Bias & Non-Additive Variance Compression *(Level 3)*
+* **Directional Bias That Averaging Never Removes:** When symmetric, zero-mean keypoint noise passes through a bounded nonlinear function—such as unsigned joint angle $\theta \in [0^\circ, 180^\circ]$ near full extension ($165^\circ\text{–}180^\circ$) or sharp flexion ($0^\circ\text{–}15^\circ$), or vector norm $\|\mathbf{v}\| \ge 0$ near zero—the output folds inward. Averaging $N = 50$ or $N = 500$ trials shrinks the SEM around a **biased** posture (e.g., crushing a $165^\circ$ extended limb down to $\sim 155^\circ$ with $\pm 2.4^\circ$ SEM at Dunn et al. 2021 error scales).
+* **Non-Additive Variance Compression:** Near a folding boundary, measurement error becomes **negatively correlated** with the true angle ($\operatorname{Cov}(\theta_{\mathrm{true}}, \text{err}) < 0$: trials that biologically extended closer to $180^\circ$ get folded downward harder than less-extended trials). As a result, $\operatorname{Var}(\hat{\theta}) < \sigma_{\mathrm{bio}}^2 + \sigma_{\mathrm{meas}}^2$, crushing true biological spread into the tracker noise floor and causing naive quadrature subtraction $\sqrt{\mathrm{SD}_{\mathrm{obs}}^2 - \mathrm{SD}_{\mathrm{meas}}^2}$ to collapse toward zero.
+* **Strategy Contrast:** Fast linearized approximations (`IntervalTensor` / Delta method) match interior SDs cleanly at $\sim 10\times$ lower cost, but spill outside physical bounds ($< 0^\circ$ / $> 180^\circ$) and cannot estimate bias (`estimateBias() == std::nullopt`). Full ensembles (`EnsembleTensor`) stay strictly bounded and quantify the folding bias directly.
+
+---
+
+### 8. The Z-Score "Double Whammy": Bias and Variance Mis-Estimation Multiply *(Levels 2–3)*
+* **Why This Matters:** Neuroscientists routinely apply baseline z-scoring
+  $$z(t) = \frac{\theta(t) - \mu_{\mathrm{base}}}{\sigma_{\mathrm{base}}}$$
+  as a universal normalization to compare across animals, body sizes, rigs, or sessions. Yet because z-scoring is a **ratio** of two noisy, nonlinearly derived estimates, upstream measurement errors distort it from *both* ends simultaneously:
+  * **Attenuation Double Whammy (Level 3 — Keypoint Angle):** When the baseline sits near an extended posture ($165^\circ$) with Dunn et al. (2021) tracking error (`8 mm` on `35 mm`), folding bias shrinks the numerator $|\Delta\theta|$ to `~87%` while tracker noise inflates the baseline denominator $\sigma_{\mathrm{base}}$ to `~145%`. Their ratio ($0.87 / 1.45 \approx 0.60$) **wipes out `40%` of the true z-scored response** (e.g., `-5.14 σ → -3.08 σ ± 0.19 σ`, more than `10 SEMs` off)—turning a scaling trick meant to equalize different-sized animals into a generator of false group differences whenever segment length $L$ or tracking error differs between cohorts.
+  * **Explosion Double Whammy (Level 2 — Fiber Photometry, Gotcha 7):** In the opposite direction, averaging $N$ trials before taking baseline SD or computing $\sigma_{\mathrm{base}}$ inside a short autocorrelated pre-cue window *collapses* the denominator by $10\times\text{–}40\times$, turning an ordinary $1.5\,\sigma$ physiological transient into a fake `+40 Z` peak.
+* **Why 3D Ensemble Draws Matter:** You cannot propagate a cross-timepoint normalization like baseline z-scoring through per-frame 2D error bars (`IntervalTensor`). Exporting the full 3D `[K, N, C]` realization cube (`angle_ensemble_draws.{npy,parquet}`) lets downstream Python/R code normalize draw $k$ by draw $k$'s own baseline—immediately exposing z-score sensitivity and enabling bootstrap bias correction.
+
+---
+
+### 9. Effective Degrees of Freedom ($N_{\mathrm{eff}} \ll N$) & Structure-Preserving Nulls *(Level 2 Bridge)*
+* Continuous neural and behavioral recordings (GCaMP photometry, LFP, smoothed kinematics) carry strong temporal autocorrelation ($\tau_{\mathrm{ACF}}$). Treating $N$ correlated time points as $N$ independent samples reproduces the exact same overconfidence mechanism as Concept 3–4—and shuffling rows at the terminal stage of a pipeline destroys autocorrelation and window overlap, testing a strawman white-noise null instead of the biological link of interest. *(See Gotchas 2 & 7 in [experimental_gotchas_and_uncertainty.qmd](experimental_gotchas_and_uncertainty.qmd).)*
+
+---
+
+### 10. Roadmap Progression: From Overconfidence (Early) to Missed Results (Later) *(Levels 4–5 Bridge)*
+* **Phase 1 of the story (Levels 1–3):** Build intuition by showing that **dropping upstream error makes us overconfident** (shrinking SEMs ignoring Step-1 error, autocorrelated `+40 Z` photometry, tight error bars around over-smoothed or folded peaks).
+* **Phase 2 of the story (Levels 4–5):** Once readers trust propagated uncertainty, show the complementary failure mode—**real biology that gets *missed* when uncertainty is ignored**:
+  * Heteroskedastic per-epoch noise (e.g., variable firing rates in 20 ms bins, Gotcha 5) and variable contact-gating precision (Gotcha 1);
+  * Multi-neuron populations ($M = 400$ units, Gotcha 8), where heterogeneous per-neuron standard errors $s_i$ cause `p < 0.05` counting to bury real low-firing-rate subpopulations while inventing false "conjunctive" enrichment among high-firing-rate units.
+
+---
+
+## Related Documents
+* [Uncertainty Quantification, Experimental Gotchas, & Pre-Analytical Diagnostics](experimental_gotchas_and_uncertainty.qmd) — Catalog of Gotchas 1–9 and C++23 system convergence.
+* [Propagated Uncertainty & Pre-Analytical Diagnostics — 5-Level Syllabus Roadmap](uncertainty_and_diagnostics_roadmap.md) — Implementation plan and phase status.
+* [3-Keypoint Angle Uncertainty Pilot](keypoint_angle_uncertainty_pilot_roadmap.md) — Level-1 end-to-end pilot status (`Gate 6`).
+* [User-Facing Syllabus Overview](../../concepts/uncertainty_and_diagnostics.qmd) — Reader-facing entry point for tutorials.
