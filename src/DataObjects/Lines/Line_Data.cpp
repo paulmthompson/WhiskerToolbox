@@ -7,6 +7,13 @@
 #include <iostream>
 #include <ranges>
 
+template class OwningRaggedStorage<Line2D>;
+template class ViewRaggedStorage<Line2D>;
+template class RaggedStorageWrapper<Line2D>;
+template class RaggedTimeSeries<Line2D>;
+template class RaggedTimeSeriesView<Line2D>;
+template class SpatialRaggedTimeSeries<Line2D>;
+
 // ========== Constructors ==========
 
 LineData::LineData(std::map<TimeFrameIndex, std::vector<Line2D>> const & data) {

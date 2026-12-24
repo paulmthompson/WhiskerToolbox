@@ -441,8 +441,6 @@ private:
             return input.getNumSamples();
         } else if constexpr (requires { input.getTotalEntryCount(); }) {
             return input.getTotalEntryCount();
-        } else if constexpr (requires { input.getTotalValueCount(); }) {
-            return input.getTotalValueCount();
         } else {
             return 0U;
         }

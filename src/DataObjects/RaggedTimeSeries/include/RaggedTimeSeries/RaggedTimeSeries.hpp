@@ -1,16 +1,19 @@
 /**
  * @file RaggedTimeSeries.hpp
- * @brief Structure-of-Arrays ragged time series template base for PointData, LineData, and MaskData.
+ * @brief Generic SoA ragged time series template base with Copy-on-Write views, optional
+ *        EntityRegistry liveness, and single-pass structural mutation receipts.
  *
- * Models variable-multiplicity per-frame spatial observations (`Point2D<float>`, `Line2D`, `Mask2D`)
- * across Owning, Copy-on-Write View, and Lazy range storage backends, associating each discrete
- * element with a session `EntityId` and an internal `TimeFrameIndex` on an attached `TimeFrame`.
+ * Stores variable-length per-timestamp collections of `TData` in contiguous Structure-of-Arrays
+ * buffers (`_times`, `_data`, and optionally `_entity_ids` when `WithEntityIds == true`) backed
+ * by a Copy-on-Write polymorphic storage wrapper (`Owning`, `View`, `Lazy`). Derived classes
+ * supply domain metadata via `RaggedElementTraits<TData>` and optional `copyMetadataFrom()` hooks.
  *
  * ## Entity Identity & Mutation Receipts
  * - **Container & element identity:** An embedded `ContainerIdentity` tracks `containerId()` and
  *   1-based `version()`. Unbound, copied, and Copy-on-Write view instances incur zero
- *   `EntityRegistry` locks; when bound to an `EntityRegistry`, mutators mint, rebind, or tombstone
- *   per-element `EntityId`s and advance `version()` on real storage changes.
+ *   `EntityRegistry` locks; when `WithEntityIds == true` and bound to an `EntityRegistry`,
+ *   mutators mint, rebind, or tombstone per-element `EntityId`s and advance `version()` on real
+ *   storage changes.
  * - **Single-pass mutation receipts:** Element-removal (`clearByEntityIdsWithReceipt`,
  *   `clearAtTimeWithReceipt`), partition-transfer (`moveByEntityIdsWithReceipt`,
  *   `moveByEntityIdsAtTimesWithReceipt`), subset-copy (`copyByEntityIdsWithReceipt`), and batch
@@ -22,22 +25,18 @@
  * @see OwningRaggedStorage.hpp for contiguous SoA storage layout
  * @see ContainerIdentity for intrinsic container identity and version tracking
  * @see EntityRegistry for session entity liveness and provenance storage
- * @see EntityMutationReceipts for the container mutation receipt contract (`RemovalReceipt`, `TransferReceipt`, `CopyReceipt`)
- * @note Owns ragged SoA/View/Lazy storage, `ImageSize` metadata, per-element `EntityId` slots, and
- *       structural mutation receipts; semantic operation recipes, session provenance graphs, and
- *       cross-container orchestration reside in `EntityRegistry` and upper-tier callers.
+ * @note Owns temporal ragged SoA/View/Lazy storage, optional per-element `EntityId` lifecycle,
+ *       and structural mutation receipts; domain-specific container metadata belongs to derived
+ *       classes via `copyMetadataFrom()`, and session provenance orchestration lives in callers.
  */
 
 #ifndef RAGGED_TIME_SERIES_HPP
 #define RAGGED_TIME_SERIES_HPP
 
+#include "RaggedTimeSeries/RaggedElementTraits.hpp"
 #include "RaggedTimeSeries/storage/LazyRaggedStorage.hpp"
 #include "RaggedTimeSeries/storage/RaggedStorage.hpp"
 
-#include "CoreGeometry/ImageSize.hpp"
-#include "CoreGeometry/lines.hpp"
-#include "CoreGeometry/masks.hpp"
-#include "CoreGeometry/points.hpp"
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "Entity/ContainerIdentity.hpp"
 #include "Entity/EntityRegistry.hpp"
@@ -64,80 +63,103 @@
 #include <unordered_set>
 #include <vector>
 
-template<typename TData>
+template<typename TData, bool WithEntityIds = true>
 class RaggedTimeSeriesView;
+
+namespace detail {
+
+template<typename TData, bool WithEntityIds>
+struct RaggedElementImpl;
+
+template<typename TData>
+struct RaggedElementImpl<TData, true> {
+    TimeFrameIndex _time{0};
+    TData const * _data_ptr{nullptr};
+    EntityId _entity_id{0};
+
+    RaggedElementImpl() = default;
+
+    RaggedElementImpl(TimeFrameIndex t, TData const & data, EntityId eid)
+        : _time(t),
+          _data_ptr(&data),
+          _entity_id(eid) {}
+
+    [[nodiscard]] constexpr TimeFrameIndex time() const noexcept { return _time; }
+    [[nodiscard]] constexpr EntityId id() const noexcept { return _entity_id; }
+    [[nodiscard]] TData const & data() const noexcept { return *_data_ptr; }
+    [[nodiscard]] TData const & value() const noexcept { return *_data_ptr; }
+};
+
+template<typename TData>
+struct RaggedElementImpl<TData, false> {
+    static constexpr bool kStoreByValue =
+            std::is_trivially_copyable_v<TData> && (sizeof(TData) <= sizeof(void *));
+
+    TimeFrameIndex _time{0};
+    std::conditional_t<kStoreByValue, TData, TData const *> _payload{};
+
+    RaggedElementImpl() = default;
+
+    RaggedElementImpl(TimeFrameIndex t, TData const & data)
+        : _time(t),
+          _payload(initializePayload(data)) {}
+
+    [[nodiscard]] constexpr TimeFrameIndex time() const noexcept { return _time; }
+
+    [[nodiscard]] constexpr TData const & data() const noexcept {
+        if constexpr (kStoreByValue) {
+            return _payload;
+        } else {
+            return *_payload;
+        }
+    }
+
+    [[nodiscard]] constexpr TData const & value() const noexcept { return data(); }
+
+private:
+    static constexpr auto initializePayload(TData const & data) noexcept {
+        if constexpr (kStoreByValue) {
+            return data;
+        } else {
+            return &data;
+        }
+    }
+};
+
+}// namespace detail
 
 /**
  * @brief Base template class for ragged time series data structures.
  *
  * RaggedTimeSeries provides a unified interface for time series data where
- * multiple unique entries can exist at each timestamp. Each entry has a unique
- * EntityId for tracking and manipulation.
+ * multiple entries can exist at each timestamp. When `WithEntityIds == true`,
+ * each entry also carries an `EntityId` for tracking and manipulation.
  *
  * This base class manages:
- * - Structure-of-Arrays (SoA) time series storage (`_times`, `_data`, `_entity_ids`)
- * - Image size metadata
+ * - Structure-of-Arrays (SoA) time series storage (`_times`, `_data`, and optionally `_entity_ids`)
  * - TimeFrame association
- * - Intrinsic `ContainerIdentity` (`containerId()`, `version()`) and automatic `EntityId` lifecycle
+ * - Intrinsic `ContainerIdentity` (`containerId()`, `version()`) and optional `EntityId` lifecycle
  * - Single-pass structural mutation receipts (`RemovalReceipt`, `TransferReceipt`, `CopyReceipt`)
  *
- * Derived classes (LineData, MaskData, PointData) specialize the template parameter
- * TData and provide domain-specific operations.
+ * Derived classes specialize `RaggedElementTraits<TData>` and provide domain-specific operations.
  *
- * @tparam TData The data type stored in each entry (e.g., Line2D, Mask2D, Point2D<float>)
+ * @tparam TData The data type stored in each entry
+ * @tparam WithEntityIds Whether per-entry `EntityId` tracking is enabled
  */
-template<typename TData>
+template<typename TData, bool WithEntityIds = true>
 class RaggedTimeSeries : public ObserverData {
 public:
+    static constexpr bool has_entity_ids = WithEntityIds;
+
     // ========== Element Type (for concept-compliant iteration) ==========
 
     /**
-     * @brief Element type for flattened iteration over ragged time series
-     * 
-     * This struct combines time, data, and entity_id into a single element
-     * that satisfies the TimeSeriesElement and EntityElement concepts.
-     * Used by the `elements()` method for concept-compliant iteration.
-     * 
-     * @see TimeSeriesConcepts.hpp for concept definitions
+     * @brief Element handle for zero-copy flattened iteration over ragged time series.
+     *
+     * Satisfies `TimeSeriesElement` and `ValueElement<TData const &>` (and `EntityElement`
+     * when `WithEntityIds == true`).
      */
-    struct RaggedElement {
-        TimeFrameIndex _time{0};
-        TData const * _data_ptr{nullptr};
-        EntityId _entity_id{0};
-
-        RaggedElement() = default;
-
-        RaggedElement(TimeFrameIndex t, TData const & data, EntityId eid)
-            : _time(t),
-              _data_ptr(&data),
-              _entity_id(eid) {}
-
-        // ========== Standardized Accessors (for TimeSeriesElement/EntityElement concepts) ==========
-
-        /**
-         * @brief Get the time of this element
-         * @return TimeFrameIndex The element timestamp
-         */
-        [[nodiscard]] constexpr TimeFrameIndex time() const noexcept { return _time; }
-
-        /**
-         * @brief Get the EntityId of this element
-         * @return EntityId The entity identifier
-         */
-        [[nodiscard]] constexpr EntityId id() const noexcept { return _entity_id; }
-
-        /**
-         * @brief Get the data of this element
-         * @return TData const& Reference to the element data
-         */
-        [[nodiscard]] TData const & data() const noexcept { return *_data_ptr; }
-
-        /**
-         * @brief Alias for data() - satisfies ValueElement concept
-         * @return TData const& Reference to the element data
-         */
-        [[nodiscard]] TData const & value() const noexcept { return *_data_ptr; }
-    };
+    using RaggedElement = detail::RaggedElementImpl<TData, WithEntityIds>;
     static_assert(std::is_trivially_copyable_v<RaggedElement>,
                   "RaggedElement must remain a zero-copy trivially copyable handle");
 
@@ -200,14 +222,23 @@ public:
                  !std::ranges::borrowed_range<std::remove_cvref_t<R>>);
 
         // Freshly constructed RaggedTimeSeries has no identity registry yet, so append
-        // directly into _storage with EntityId(0) and refresh the storage cache once.
+        // directly into _storage and refresh the storage cache once.
         _invalidateStorageCache();
         for (auto && [time, data]: time_data_pairs) {
-            if constexpr (range_owns_or_yields_rvalue &&
-                          !std::is_const_v<std::remove_reference_t<decltype(data)>>) {
-                _storage.append(time, std::move(data), EntityId(0));
+            if constexpr (WithEntityIds) {
+                if constexpr (range_owns_or_yields_rvalue &&
+                              !std::is_const_v<std::remove_reference_t<decltype(data)>>) {
+                    _storage.append(time, std::move(data), EntityId(0));
+                } else {
+                    _storage.append(time, data, EntityId(0));
+                }
             } else {
-                _storage.append(time, data, EntityId(0));
+                if constexpr (range_owns_or_yields_rvalue &&
+                              !std::is_const_v<std::remove_reference_t<decltype(data)>>) {
+                    _storage.append(time, std::move(data));
+                } else {
+                    _storage.append(time, data);
+                }
             }
         }
         _updateStorageCache();
@@ -236,11 +267,12 @@ public:
      * 
      * @see getDataByEntityIds() for lazy zero-copy access to filtered data
      */
-    [[nodiscard]] RaggedTimeSeries<TData> createFilteredCopy(
-            std::unordered_set<EntityId> const & entity_ids) const {
+    [[nodiscard]] RaggedTimeSeries<TData, true> createFilteredCopy(
+            std::unordered_set<EntityId> const & entity_ids) const
+        requires(WithEntityIds)
+    {
 
-        RaggedTimeSeries<TData> result;
-        result._image_size = _image_size;
+        RaggedTimeSeries<TData, true> result;
         result.setTimeFrame(_time_frame);
 
         // If we have an identity context, the new series should get its own EntityIds
@@ -269,20 +301,25 @@ public:
      * @param end_time End of time range (inclusive)
      * @return New RaggedTimeSeries containing only entries in the time range
      */
-    [[nodiscard]] RaggedTimeSeries<TData> createTimeRangeCopy(
+    [[nodiscard]] RaggedTimeSeries<TData, WithEntityIds> createTimeRangeCopy(
             TimeFrameIndex start_time,
             TimeFrameIndex end_time) const {
 
-        RaggedTimeSeries<TData> result;
-        result._image_size = _image_size;
+        RaggedTimeSeries<TData, WithEntityIds> result;
         result.setTimeFrame(_time_frame);
 
+        result._invalidateStorageCache();
         for (size_t i = 0; i < _storage.size(); ++i) {
             TimeFrameIndex const time = _storage.getTime(i);
             if (time >= start_time && time <= end_time) {
-                result.addEntryAtTime(time, _storage.getData(i), _storage.getEntityId(i), NotifyObservers::No);
+                if constexpr (WithEntityIds) {
+                    result._storage.append(time, _storage.getData(i), _storage.getEntityId(i));
+                } else {
+                    result._storage.append(time, _storage.getData(i));
+                }
             }
         }
+        result._updateStorageCache();
         result._identity.edit_version = 1U;
 
         return result;
@@ -299,18 +336,18 @@ public:
      *
      * For lazy backends, materializes the source once before slicing.
      *
-     * @tparam SourceDerived Concrete `RaggedTimeSeries` or derived type (`PointData`, `LineData`, `MaskData`).
+     * @tparam SourceDerived Concrete `RaggedTimeSeries` or derived type.
      * @param source Source series to slice (`nullptr` returns `nullptr`).
      * @param start_time Start `TimeFrameIndex` (inclusive).
      * @param end_time End `TimeFrameIndex` (inclusive).
-     * @return Read-only view with unbound `ContainerIdentity` (`EntityId{0}`) sharing @p source's `TimeFrame` and `ImageSize`.
+     * @return Read-only view with unbound `ContainerIdentity` (`EntityId{0}`) sharing @p source's `TimeFrame` and derived metadata.
      *
      * @perf_role RaggedTimeSeries::zero_copy_view
      * @perf_time (1)
      * @perf_alloc max_bytes=4096
      */
     template<typename SourceDerived>
-        requires std::derived_from<std::remove_const_t<SourceDerived>, RaggedTimeSeries<TData>> &&
+        requires std::derived_from<std::remove_const_t<SourceDerived>, RaggedTimeSeries<TData, WithEntityIds>> &&
                  std::default_initializable<std::remove_const_t<SourceDerived>>
     [[nodiscard]] static std::shared_ptr<std::remove_const_t<SourceDerived>> createView(
             std::shared_ptr<SourceDerived> const & source,
@@ -321,9 +358,10 @@ public:
             return nullptr;
         }
 
-        if (auto const * parent_view = source->_storage.template tryGet<ViewRaggedStorage<TData>>()) {
+        if (auto const * parent_view =
+                    source->_storage.template tryGet<ViewRaggedStorage<TData, WithEntityIds>>()) {
             auto shared_storage = parent_view->source();
-            auto view_storage = ViewRaggedStorage<TData>{shared_storage};
+            auto view_storage = ViewRaggedStorage<TData, WithEntityIds>{shared_storage};
             if (!shared_storage || start_time > end_time || parent_view->empty()) {
                 view_storage.setContiguousTimeSlice(0U, 0U, 0U, 0U);
             } else if (parent_view->isContiguousRange() && parent_view->hasContiguousTimeSubspan()) {
@@ -344,9 +382,11 @@ public:
             }
 
             auto result = std::make_shared<Derived>();
-            result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
+            result->_storage = RaggedStorageWrapper<TData, WithEntityIds>{std::move(view_storage)};
             result->_time_frame = source->_time_frame;
-            result->_image_size = source->_image_size;
+            if constexpr (requires { result->copyMetadataFrom(*source); }) {
+                result->copyMetadataFrom(*source);
+            }
             result->_updateStorageCache();
             return result;
         }
@@ -358,13 +398,15 @@ public:
             shared_storage = materialized_holder->_storage.getSharedOwningStorage();
         }
 
-        auto view_storage = ViewRaggedStorage<TData>{std::move(shared_storage)};
+        auto view_storage = ViewRaggedStorage<TData, WithEntityIds>{std::move(shared_storage)};
         view_storage.filterByTimeRange(start_time, end_time);
 
         auto result = std::make_shared<Derived>();
-        result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
+        result->_storage = RaggedStorageWrapper<TData, WithEntityIds>{std::move(view_storage)};
         result->_time_frame = source->_time_frame;
-        result->_image_size = source->_image_size;
+        if constexpr (requires { result->copyMetadataFrom(*source); }) {
+            result->copyMetadataFrom(*source);
+        }
         result->_updateStorageCache();
         return result;
     }
@@ -376,8 +418,9 @@ public:
      * without copying `TData` payloads.
      */
     template<typename SourceDerived>
-        requires std::derived_from<std::remove_const_t<SourceDerived>, RaggedTimeSeries<TData>> &&
-                 std::default_initializable<std::remove_const_t<SourceDerived>>
+        requires(WithEntityIds) &&
+                std::derived_from<std::remove_const_t<SourceDerived>, RaggedTimeSeries<TData, WithEntityIds>> &&
+                std::default_initializable<std::remove_const_t<SourceDerived>>
     [[nodiscard]] static std::shared_ptr<std::remove_const_t<SourceDerived>> createView(
             std::shared_ptr<SourceDerived> const & source,
             std::unordered_set<EntityId> const & entity_ids) {
@@ -386,7 +429,8 @@ public:
             return nullptr;
         }
 
-        if (auto const * parent_view = source->_storage.template tryGet<ViewRaggedStorage<TData>>()) {
+        if (auto const * parent_view =
+                    source->_storage.template tryGet<ViewRaggedStorage<TData, WithEntityIds>>()) {
             auto shared_storage = parent_view->source();
             std::vector<size_t> matched;
             matched.reserve(std::min(entity_ids.size(), parent_view->size()));
@@ -399,13 +443,15 @@ public:
             auto const u = std::ranges::unique(matched).begin();
             matched.erase(u, matched.end());
 
-            auto view_storage = ViewRaggedStorage<TData>{std::move(shared_storage)};
+            auto view_storage = ViewRaggedStorage<TData, WithEntityIds>{std::move(shared_storage)};
             view_storage.setIndices(std::move(matched));
 
             auto result = std::make_shared<Derived>();
-            result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
+            result->_storage = RaggedStorageWrapper<TData, WithEntityIds>{std::move(view_storage)};
             result->_time_frame = source->_time_frame;
-            result->_image_size = source->_image_size;
+            if constexpr (requires { result->copyMetadataFrom(*source); }) {
+                result->copyMetadataFrom(*source);
+            }
             result->_updateStorageCache();
             return result;
         }
@@ -417,13 +463,15 @@ public:
             shared_storage = materialized_holder->_storage.getSharedOwningStorage();
         }
 
-        auto view_storage = ViewRaggedStorage<TData>{std::move(shared_storage)};
+        auto view_storage = ViewRaggedStorage<TData, WithEntityIds>{std::move(shared_storage)};
         view_storage.filterByEntityIds(entity_ids);
 
         auto result = std::make_shared<Derived>();
-        result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
+        result->_storage = RaggedStorageWrapper<TData, WithEntityIds>{std::move(view_storage)};
         result->_time_frame = source->_time_frame;
-        result->_image_size = source->_image_size;
+        if constexpr (requires { result->copyMetadataFrom(*source); }) {
+            result->copyMetadataFrom(*source);
+        }
         result->_updateStorageCache();
         return result;
     }
@@ -435,7 +483,7 @@ public:
      * materializes lazy sources into an independent owning snapshot.
      */
     template<typename SourceDerived>
-        requires std::derived_from<std::remove_const_t<SourceDerived>, RaggedTimeSeries<TData>> &&
+        requires std::derived_from<std::remove_const_t<SourceDerived>, RaggedTimeSeries<TData, WithEntityIds>> &&
                  std::default_initializable<std::remove_const_t<SourceDerived>>
     [[nodiscard]] static std::shared_ptr<std::remove_const_t<SourceDerived> const> createFullView(
             std::shared_ptr<SourceDerived> const & source) {
@@ -452,23 +500,25 @@ public:
             return source->template _materializeAs<Derived>();
         }
 
-        auto view_storage = ViewRaggedStorage<TData>{std::move(shared_storage)};
+        auto view_storage = ViewRaggedStorage<TData, WithEntityIds>{std::move(shared_storage)};
         view_storage.setAllIndices();
 
         auto result = std::make_shared<Derived>();
-        result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
+        result->_storage = RaggedStorageWrapper<TData, WithEntityIds>{std::move(view_storage)};
         result->_time_frame = source->_time_frame;
-        result->_image_size = source->_image_size;
+        if constexpr (requires { result->copyMetadataFrom(*source); }) {
+            result->copyMetadataFrom(*source);
+        }
         result->_updateStorageCache();
         return result;
     }
 
     /**
      * @brief Create an $O(1)$ zero-copy Copy-on-Write view sharing @p source's storage while
-     *        binding @p time_frame (e.g., for clock-perturbation overlays without copying geometry).
+     *        binding @p time_frame (e.g., for clock-perturbation overlays without copying payloads).
      */
     template<typename SourceDerived>
-        requires std::derived_from<std::remove_const_t<SourceDerived>, RaggedTimeSeries<TData>> &&
+        requires std::derived_from<std::remove_const_t<SourceDerived>, RaggedTimeSeries<TData, WithEntityIds>> &&
                  std::default_initializable<std::remove_const_t<SourceDerived>>
     [[nodiscard]] static std::shared_ptr<std::remove_const_t<SourceDerived>> withTimeFrame(
             std::shared_ptr<SourceDerived> const & source,
@@ -482,7 +532,9 @@ public:
             auto result = std::make_shared<Derived>();
             result->_storage = source->_storage;
             result->_time_frame = std::move(time_frame);
-            result->_image_size = source->_image_size;
+            if constexpr (requires { result->copyMetadataFrom(*source); }) {
+                result->copyMetadataFrom(*source);
+            }
             result->_updateStorageCache();
             return result;
         }
@@ -494,13 +546,15 @@ public:
             return result;
         }
 
-        auto view_storage = ViewRaggedStorage<TData>{std::move(shared_storage)};
+        auto view_storage = ViewRaggedStorage<TData, WithEntityIds>{std::move(shared_storage)};
         view_storage.setAllIndices();
 
         auto result = std::make_shared<Derived>();
-        result->_storage = RaggedStorageWrapper<TData>{std::move(view_storage)};
+        result->_storage = RaggedStorageWrapper<TData, WithEntityIds>{std::move(view_storage)};
         result->_time_frame = std::move(time_frame);
-        result->_image_size = source->_image_size;
+        if constexpr (requires { result->copyMetadataFrom(*source); }) {
+            result->copyMetadataFrom(*source);
+        }
         result->_updateStorageCache();
         return result;
     }
@@ -548,23 +602,23 @@ public:
      * @see materialize() to convert lazy storage to owning storage
      * @see flattened_data() to get a view over an existing RaggedTimeSeries
      */
-    template<typename Derived = RaggedTimeSeries<TData>, std::ranges::random_access_range ViewType>
-        requires std::is_base_of_v<RaggedTimeSeries<TData>, Derived>
+    template<typename Derived = RaggedTimeSeries<TData, WithEntityIds>,
+             std::ranges::random_access_range ViewType>
+        requires std::is_base_of_v<RaggedTimeSeries<TData, WithEntityIds>, Derived>
     [[nodiscard]] static std::shared_ptr<Derived> createFromView(
             ViewType view,
-            std::shared_ptr<TimeFrame> time_frame,
-            ImageSize image_size = ImageSize{}) {
-        size_t num_elements = std::ranges::size(view);
+            std::shared_ptr<TimeFrame> time_frame) {
+        size_t const num_elements = std::ranges::size(view);
 
         // Create lazy storage
-        auto lazy_storage = LazyRaggedStorage<TData, ViewType>(std::move(view), num_elements);
-        RaggedStorageWrapper<TData> storage_wrapper(std::move(lazy_storage));
+        auto lazy_storage = LazyRaggedStorage<TData, ViewType, WithEntityIds>(
+                std::move(view), num_elements);
+        RaggedStorageWrapper<TData, WithEntityIds> storage_wrapper(std::move(lazy_storage));
 
         // Create the result using the wrapper
         auto result = std::make_shared<Derived>();
         result->_storage = std::move(storage_wrapper);
         result->_time_frame = std::move(time_frame);
-        result->_image_size = image_size;
         result->_updateStorageCache();
 
         return result;
@@ -587,32 +641,6 @@ public:
      */
     [[nodiscard]] std::shared_ptr<TimeFrame> getTimeFrame() const {
         return _time_frame;
-    }
-
-    // ========== Image Size ==========
-    /**
-     * @brief Get the image size associated with this data
-     * 
-     * @return The current ImageSize
-     */
-    [[nodiscard]] ImageSize getImageSize() const {
-        return _image_size;
-    }
-
-    /**
-     * @brief Set the image size for this data
-     *
-     * Bumps the container's monotonic `version()` when @p image_size differs from
-     * the current image size; setting the existing image size is a no-op.
-     *
-     * @param image_size The ImageSize to set
-     */
-    void setImageSize(ImageSize const & image_size) {
-        if (_image_size == image_size) {
-            return;
-        }
-        _image_size = image_size;
-        _identity.bumpVersion();
     }
 
     /**
@@ -643,7 +671,9 @@ public:
      * @param data_key String key identifying this container in the EntityRegistry
      * @param registry Pointer to the EntityRegistry (`nullptr` unbinds)
      */
-    void setIdentityContext(std::string const & data_key, EntityRegistry * registry) {
+    void setIdentityContext(std::string const & data_key, EntityRegistry * registry)
+        requires(WithEntityIds)
+    {
         if (registry == nullptr) {
             _identity.unbindPreservingVersion();
             return;
@@ -676,7 +706,9 @@ public:
      */
     [[nodiscard]] FreshContainerBindResult tryBindFreshContainer(
             std::shared_ptr<EntityRegistry> const & registry,
-            FreshContainerBindRequest const & request) {
+            FreshContainerBindRequest const & request)
+        requires(WithEntityIds)
+    {
         if (!registry) {
             return {};
         }
@@ -704,7 +736,7 @@ public:
         }
 
         _invalidateStorageCache();
-        auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>();
+        auto * owning = _storage.template tryGet<OwningRaggedStorage<TData, WithEntityIds>>();
         assert(owning != nullptr);
         std::uint32_t const target_version = _identity.edit_version + 1U;
         FreshContainerBindResult res{};
@@ -736,10 +768,12 @@ public:
     void assignRevisionEntityIds(std::shared_ptr<EntityRegistry> const & registry,
                                  EntityId container_id,
                                  std::uint32_t synced_version,
-                                 std::span<EntityId const> assigned_ids) {
+                                 std::span<EntityId const> assigned_ids)
+        requires(WithEntityIds)
+    {
         _ensureOwningStorage();
         _invalidateStorageCache();
-        auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>();
+        auto * owning = _storage.template tryGet<OwningRaggedStorage<TData, WithEntityIds>>();
         assert(owning != nullptr);
         assert(assigned_ids.size() == owning->size());
         owning->setEntityIdsInPlace(assigned_ids);
@@ -754,7 +788,9 @@ public:
         return {};
     }
 
-    [[nodiscard]] std::span<EntityId const> owningEntityIdsSpan() const noexcept {
+    [[nodiscard]] std::span<EntityId const> owningEntityIdsSpan() const noexcept
+        requires(WithEntityIds)
+    {
         if (auto const * owning = _storage.tryGetOwning()) {
             return owning->entityIdsSpan();
         }
@@ -767,7 +803,9 @@ public:
      */
     EntityId bindAndRebuildEntityIds(std::string_view data_key,
                                      std::shared_ptr<EntityRegistry> const & registry,
-                                     EntityId clock_entity_id) {
+                                     EntityId clock_entity_id)
+        requires(WithEntityIds)
+    {
         if (!registry) {
             _identity.unbindPreservingVersion();
             return EntityId{0};
@@ -785,7 +823,7 @@ public:
         }
 
         _invalidateStorageCache();
-        auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>();
+        auto * owning = _storage.template tryGet<OwningRaggedStorage<TData, WithEntityIds>>();
         assert(owning != nullptr);
         ++_identity.edit_version;
         EntityId cid{0};
@@ -834,7 +872,9 @@ public:
      * @perf_time N
      * @perf_alloc max_bytes_per_elem=400
      */
-    void rebuildAllEntityIds() {
+    void rebuildAllEntityIds()
+        requires(WithEntityIds)
+    {
         if (_storage.empty()) {
             return;
         }
@@ -864,7 +904,7 @@ public:
         }
 
         // Fallback for non-owning (view/lazy) storage: materialize into owning storage, then batch-assign IDs
-        OwningRaggedStorage<TData> new_storage;
+        OwningRaggedStorage<TData, WithEntityIds> new_storage;
         new_storage.reserve(_storage.size());
 
         for (size_t i = 0; i < _storage.size(); ++i) {
@@ -879,7 +919,7 @@ public:
                     });
         }
 
-        _storage = RaggedStorageWrapper<TData>(std::move(new_storage));
+        _storage = RaggedStorageWrapper<TData, WithEntityIds>(std::move(new_storage));
         _identity.bumpVersion();
         _updateStorageCache();
     }
@@ -897,7 +937,9 @@ public:
      * @param entity_id The entity ID to assign to the entry
      * @param notify If true, observers will be notified of the change
      */
-    void addEntryAtTime(TimeFrameIndex time, TData const & data, EntityId entity_id, NotifyObservers notify) {
+    void addEntryAtTime(TimeFrameIndex time, TData const & data, EntityId entity_id, NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         if (!isStorageContiguous()) {
             throw std::runtime_error("Cannot add entries to view or lazy storage");
         }
@@ -916,7 +958,7 @@ public:
      * Copies all entries that match the given EntityIds to the target.
      * Copied entries receive fresh EntityIds when @p target is bound to an `EntityRegistry`.
      *
-     * @tparam DerivedTarget The derived class type (LineData, MaskData, or PointData)
+     * @tparam DerivedTarget Concrete derived class type
      * @param target The target to copy entries to
      * @param entity_ids Set of EntityIds to copy
      * @param notify If Yes, the target will notify its observers after the operation
@@ -925,7 +967,9 @@ public:
     template<typename DerivedTarget>
     std::size_t copyByEntityIds(DerivedTarget & target,
                                 std::unordered_set<EntityId> const & entity_ids,
-                                NotifyObservers notify) {
+                                NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         return _copyByEntityIdsImpl(
                        target, entity_ids, notify, nullptr, nullptr, /*build_receipt=*/false, nullptr)
                 .copied_count;
@@ -949,7 +993,9 @@ public:
             NotifyObservers notify,
             TimeFrame const * src_time_frame = nullptr,
             TimeFrame const * dst_time_frame = nullptr,
-            std::unordered_set<EntityId> * out_minted_dst_ids = nullptr) const {
+            std::unordered_set<EntityId> * out_minted_dst_ids = nullptr) const
+        requires(WithEntityIds)
+    {
         return _copyByEntityIdsImpl(
                 target,
                 entity_ids,
@@ -962,8 +1008,9 @@ public:
 
     /**
      * @brief Batch-insert `(TimeFrameIndex, TData)` pairs (minting fresh `EntityId`s in one
-     *        `EntityRegistry` lock when bound) and return the retained-element `before -> after`
-     *        @ref Neuralyzer::Entity::Lineage::PiecewiseRunMap (`std::nullopt` when @p entries is empty).
+     *        `EntityRegistry` lock when `WithEntityIds == true` and bound) and return the
+     *        retained-element `before -> after` @ref Neuralyzer::Entity::Lineage::PiecewiseRunMap
+     *        (`std::nullopt` when @p entries is empty).
      *
      * @throws std::runtime_error if storage is View or Lazy
      */
@@ -1008,9 +1055,12 @@ public:
             return a.time < b.time;
         });
 
-        std::vector<EntityId> minted_ids(staged.size(), EntityId{0});
-        if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
-            reg->mintElementIds(_identity.container_id, getEntityKind(), minted_ids);
+        std::vector<EntityId> minted_ids;
+        if constexpr (WithEntityIds) {
+            minted_ids.assign(staged.size(), EntityId{0});
+            if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
+                reg->mintElementIds(_identity.container_id, getEntityKind(), minted_ids);
+            }
         }
 
         _invalidateStorageCache();
@@ -1018,7 +1068,11 @@ public:
         std::vector<std::size_t> dst_cuts;
         dst_cuts.reserve(staged.size());
         for (std::size_t m = 0U; m < staged.size(); ++m) {
-            _storage.append(staged[m].time, std::move(staged[m].data), minted_ids[m]);
+            if constexpr (WithEntityIds) {
+                _storage.append(staged[m].time, std::move(staged[m].data), minted_ids[m]);
+            } else {
+                _storage.append(staged[m].time, std::move(staged[m].data));
+            }
             dst_cuts.push_back(staged[m].dst_cut);
         }
         _identity.bumpVersion();
@@ -1026,7 +1080,9 @@ public:
 
         for (std::size_t m = 0U; m < staged.size(); ++m) {
             assert(_storage.getTime(staged[m].dst_cut + m) == staged[m].time);
-            assert(_storage.getEntityId(staged[m].dst_cut + m) == minted_ids[m]);
+            if constexpr (WithEntityIds) {
+                assert(_storage.getEntityId(staged[m].dst_cut + m) == minted_ids[m]);
+            }
         }
 
         if (notify == NotifyObservers::Yes) {
@@ -1054,7 +1110,9 @@ public:
     template<typename DerivedTarget>
     std::size_t moveByEntityIds(DerivedTarget & target,
                                 std::unordered_set<EntityId> const & entity_ids,
-                                NotifyObservers notify) {
+                                NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         return _moveByEntityIdsImpl(
                        target, entity_ids, notify, /*build_receipt=*/false, nullptr)
                 .moved_count;
@@ -1072,7 +1130,9 @@ public:
             DerivedTarget & target,
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify,
-            std::unordered_set<EntityId> * out_moved_ids = nullptr) {
+            std::unordered_set<EntityId> * out_moved_ids = nullptr)
+        requires(WithEntityIds)
+    {
         return _moveByEntityIdsImpl(
                 target, entity_ids, notify, /*build_receipt=*/true, out_moved_ids);
     }
@@ -1083,7 +1143,7 @@ public:
      * Supports cross-clock transfers (with converted destination timestamps) and exact-timestamp
      * undo restoration without deep-copying TData payloads while preserving EntityIds.
      *
-     * @tparam DerivedTarget The derived class type (LineData, MaskData, or PointData)
+     * @tparam DerivedTarget Concrete derived class type
      * @param target The target series to move entries to
      * @param target_times_by_id Map from EntityId to destination TimeFrameIndex in @p target
      * @param notify If Yes, both source and target notify their observers after the operation
@@ -1093,7 +1153,9 @@ public:
     std::size_t moveByEntityIdsAtTimes(
             DerivedTarget & target,
             std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
-            NotifyObservers notify) {
+            NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         return _moveByEntityIdsAtTimesImpl(
                        target, target_times_by_id, notify, /*build_receipt=*/false, nullptr)
                 .moved_count;
@@ -1111,7 +1173,9 @@ public:
             DerivedTarget & target,
             std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
             NotifyObservers notify,
-            std::unordered_set<EntityId> * out_moved_ids = nullptr) {
+            std::unordered_set<EntityId> * out_moved_ids = nullptr)
+        requires(WithEntityIds)
+    {
         return _moveByEntityIdsAtTimesImpl(
                 target, target_times_by_id, notify, /*build_receipt=*/true, out_moved_ids);
     }
@@ -1159,69 +1223,97 @@ public:
             return std::nullopt;
         }
 
-        RaggedTimeSeries<TData> & target_base = target;
+        RaggedTimeSeries<TData, WithEntityIds> & target_base = target;
         target_base._ensureOwningStorage();
 
-        std::vector<std::tuple<TimeFrameIndex, TData, EntityId>> all_entries;
-        all_entries.reserve(_storage.size());
-        std::unordered_set<EntityId> source_entity_ids;
-        source_entity_ids.reserve(_storage.size());
+        if constexpr (WithEntityIds) {
+            std::vector<std::tuple<TimeFrameIndex, TData, EntityId>> all_entries;
+            all_entries.reserve(_storage.size());
+            std::unordered_set<EntityId> source_entity_ids;
+            source_entity_ids.reserve(_storage.size());
 
-        for (size_t i = 0; i < _storage.size(); ++i) {
-            EntityId const entity_id = _storage.getEntityId(i);
-            source_entity_ids.insert(entity_id);
-            all_entries.emplace_back(_storage.getTime(i), _storage.getData(i), entity_id);
-        }
-
-        if (all_entries.empty()) {
-            return std::size_t{0};
-        }
-
-        std::unordered_set<EntityId> registered_source_entity_ids;
-        registered_source_entity_ids.reserve(source_entity_ids.size());
-        for (EntityId const entity_id: source_entity_ids) {
-            if (entity_id != EntityId(0)) {
-                registered_source_entity_ids.insert(entity_id);
+            for (size_t i = 0; i < _storage.size(); ++i) {
+                EntityId const entity_id = _storage.getEntityId(i);
+                source_entity_ids.insert(entity_id);
+                all_entries.emplace_back(_storage.getTime(i), _storage.getData(i), entity_id);
             }
-        }
 
-        // Evict cross-time colliding EntityIds from target without tombstoning them,
-        // because those exact EntityIds survive in target via _appendPreservedEntries below.
-        LockedEntityRegistry const dst_reg = acquireContainerRegistry(target_base._identity);
-        if (!registered_source_entity_ids.empty()) {
-            target_base._invalidateStorageCache();
-            target_base._storage.removeByEntityIds(registered_source_entity_ids);
-            target_base._updateStorageCache();
-        }
+            if (all_entries.empty()) {
+                return std::size_t{0};
+            }
 
-        std::vector<TimeFrameIndex> source_times;
-        source_times.reserve(_storage.getTimeCount());
-        for (TimeFrameIndex const time: getTimesWithData()) {
-            source_times.push_back(time);
-        }
-
-        std::vector<EntityId> overwritten_ids;
-        target_base._invalidateStorageCache();
-        for (TimeFrameIndex const time: source_times) {
-            if (dst_reg) {
-                auto const [start, end] = target_base._storage.getTimeRange(time);
-                for (size_t idx = start; idx < end; ++idx) {
-                    EntityId const old_eid = target_base._storage.getEntityId(idx);
-                    if (old_eid != EntityId(0) && !registered_source_entity_ids.contains(old_eid)) {
-                        overwritten_ids.push_back(old_eid);
-                    }
+            std::unordered_set<EntityId> registered_source_entity_ids;
+            registered_source_entity_ids.reserve(source_entity_ids.size());
+            for (EntityId const entity_id: source_entity_ids) {
+                if (entity_id != EntityId(0)) {
+                    registered_source_entity_ids.insert(entity_id);
                 }
             }
-            target_base._storage.removeAtTime(time);
-        }
-        if (dst_reg && !overwritten_ids.empty()) {
-            dst_reg->markDeletedBatch(overwritten_ids, NotifyObservers::No);
-        }
-        target_base._updateStorageCache();
 
-        std::size_t const merged_count = all_entries.size();
-        target_base._appendPreservedEntries(std::move(all_entries), notify);
-        return merged_count;
+            // Evict cross-time colliding EntityIds from target without tombstoning them,
+            // because those exact EntityIds survive in target via _appendPreservedEntries below.
+            LockedEntityRegistry const dst_reg = acquireContainerRegistry(target_base._identity);
+            if (!registered_source_entity_ids.empty()) {
+                target_base._invalidateStorageCache();
+                target_base._storage.removeByEntityIds(registered_source_entity_ids);
+                target_base._updateStorageCache();
+            }
+
+            std::vector<TimeFrameIndex> source_times;
+            source_times.reserve(_storage.getTimeCount());
+            for (TimeFrameIndex const time: getTimesWithData()) {
+                source_times.push_back(time);
+            }
+
+            std::vector<EntityId> overwritten_ids;
+            target_base._invalidateStorageCache();
+            for (TimeFrameIndex const time: source_times) {
+                if (dst_reg) {
+                    auto const [start, end] = target_base._storage.getTimeRange(time);
+                    for (size_t idx = start; idx < end; ++idx) {
+                        EntityId const old_eid = target_base._storage.getEntityId(idx);
+                        if (old_eid != EntityId(0) && !registered_source_entity_ids.contains(old_eid)) {
+                            overwritten_ids.push_back(old_eid);
+                        }
+                    }
+                }
+                target_base._storage.removeAtTime(time);
+            }
+            if (dst_reg && !overwritten_ids.empty()) {
+                dst_reg->markDeletedBatch(overwritten_ids, NotifyObservers::No);
+            }
+            target_base._updateStorageCache();
+
+            std::size_t const merged_count = all_entries.size();
+            target_base._appendPreservedEntries(std::move(all_entries), notify);
+            return merged_count;
+        } else {
+            if (_storage.empty()) {
+                return std::size_t{0};
+            }
+
+            std::vector<TimeFrameIndex> source_times;
+            source_times.reserve(_storage.getTimeCount());
+            for (TimeFrameIndex const time: getTimesWithData()) {
+                source_times.push_back(time);
+            }
+
+            target_base._invalidateStorageCache();
+            for (TimeFrameIndex const time: source_times) {
+                target_base._storage.removeAtTime(time);
+            }
+            target_base._storage.reserve(target_base._storage.size() + _storage.size());
+            for (size_t i = 0; i < _storage.size(); ++i) {
+                target_base._storage.append(_storage.getTime(i), _storage.getData(i));
+            }
+            target_base._identity.bumpVersion();
+            target_base._updateStorageCache();
+
+            if (notify == NotifyObservers::Yes) {
+                target_base.notifyObservers();
+            }
+            return _storage.size();
+        }
     }
 
     // ========== Entity Lookup Methods ==========
@@ -1235,7 +1327,9 @@ public:
      * @param entity_id The EntityId to look up
      * @return Optional containing a const reference to the data if found, std::nullopt otherwise
      */
-    [[nodiscard]] std::optional<std::reference_wrapper<TData const>> getDataByEntityId(EntityId entity_id) const {
+    [[nodiscard]] std::optional<std::reference_wrapper<TData const>> getDataByEntityId(EntityId entity_id) const
+        requires(WithEntityIds)
+    {
         // Use O(1) storage lookup instead of registry-based lookup
         auto idx_opt = _storage.findByEntityId(entity_id);
         if (!idx_opt.has_value()) {
@@ -1252,7 +1346,9 @@ public:
      * @param entity_id The EntityId to look up
      * @return Optional containing the TimeFrameIndex if found, std::nullopt otherwise
      */
-    [[nodiscard]] std::optional<TimeFrameIndex> getTimeByEntityId(EntityId entity_id) const {
+    [[nodiscard]] std::optional<TimeFrameIndex> getTimeByEntityId(EntityId entity_id) const
+        requires(WithEntityIds)
+    {
         // Use O(1) storage lookup instead of registry-based lookup
         auto idx_opt = _storage.findByEntityId(entity_id);
         if (!idx_opt.has_value()) {
@@ -1264,29 +1360,21 @@ public:
     /**
      * @brief Resolve the internal storage `TimeFrameIndex` for @p entity_id if present in this container.
      *
-     * Unified discrete-container lookup entry point paired with
-     * `DigitalEventSeries::findTimeByEntityId` and `DigitalIntervalSeries::findStartTimeByEntityId`.
-     *
      * @param entity_id Element `EntityId` to look up (`EntityId{0}` always returns `std::nullopt`).
      * @return Owning frame's `TimeFrameIndex` if @p entity_id is live in this container, `std::nullopt` otherwise.
      */
-    [[nodiscard]] std::optional<TimeFrameIndex> findTimeByEntityId(EntityId entity_id) const {
+    [[nodiscard]] std::optional<TimeFrameIndex> findTimeByEntityId(EntityId entity_id) const
+        requires(WithEntityIds)
+    {
         return getTimeByEntityId(entity_id);
     }
 
     /**
      * @brief Get all data that match the given EntityIds as a lazy view.
-     * 
-     * This method returns a lazy range that performs O(1) lookups for each EntityId
-     * on iteration. Only found entities are yielded.
-     * 
-     * @param entity_ids Span of EntityIds to look up
-     * @return A lazy view yielding (EntityId, TData const&) pairs for found entities
-     * 
-     * @note The returned view is lazy - lookups happen during iteration.
-     *       The span must remain valid for the lifetime of the view.
      */
-    [[nodiscard]] auto getDataByEntityIds(std::span<EntityId const> entity_ids) const {
+    [[nodiscard]] auto getDataByEntityIds(std::span<EntityId const> entity_ids) const
+        requires(WithEntityIds)
+    {
         return entity_ids | std::views::transform([this](EntityId eid) {
                    return std::pair{eid, _storage.findByEntityId(eid)};
                }) |
@@ -1300,13 +1388,10 @@ public:
 
     /**
      * @brief Get all data that match the given EntityIds (vector overload).
-     * 
-     * Convenience overload that accepts a vector of EntityIds.
-     * 
-     * @param entity_ids Vector of EntityIds to look up
-     * @return A lazy view yielding (EntityId, TData const&) pairs for found entities
      */
-    [[nodiscard]] auto getDataByEntityIds(std::vector<EntityId> const & entity_ids) const {
+    [[nodiscard]] auto getDataByEntityIds(std::vector<EntityId> const & entity_ids) const
+        requires(WithEntityIds)
+    {
         return getDataByEntityIds(std::span<EntityId const>(entity_ids));
     }
 
@@ -1314,26 +1399,15 @@ public:
 
     /**
      * @brief Type alias for modification handle
-     * 
-     * This provides a unified type for RAII-style modification handles.
-     * Derived classes can use this or define their own aliases for convenience.
      */
     using DataModifier = ModificationHandle<TData>;
 
     /**
      * @brief Get a mutable handle to data by EntityId.
-     *
-     * This method returns an RAII-style handle. The handle provides
-     * pointer-like access to the underlying TData (Line2D, Mask2D, Point2D<float>).
-     *
-     * When the handle is destroyed (goes out of scope), the observers will be
-     * automatically notified if requested.
-     *
-     * @param entity_id The EntityId to look up
-     * @param notify Whether to notify observers when the handle is destroyed
-     * @return Optional containing a DataModifier handle if found, std::nullopt otherwise
      */
-    [[nodiscard]] std::optional<DataModifier> getMutableData(EntityId entity_id, NotifyObservers notify) {
+    [[nodiscard]] std::optional<DataModifier> getMutableData(EntityId entity_id, NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         if (!isStorageContiguous()) {
             throw std::runtime_error("Cannot getMutableData on view or lazy storage");
         }
@@ -1362,15 +1436,10 @@ public:
 
     /**
      * @brief Clear data by its EntityId
-     * 
-     * Removes the data entry associated with the given EntityId from the time series.
-     * If this results in an empty time frame, the time frame is also removed.
-     * 
-     * @param entity_id The EntityId of the data to clear
-     * @param notify Whether to notify observers after the operation
-     * @return true if the data was found and cleared, false otherwise
      */
-    bool clearByEntityId(EntityId entity_id, NotifyObservers notify) {
+    bool clearByEntityId(EntityId entity_id, NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         if (!isStorageContiguous()) {
             throw std::runtime_error("Cannot clear entries from view or lazy storage");
         }
@@ -1398,15 +1467,10 @@ public:
 
     /**
      * @brief Clear multiple data entries by their EntityIds in a single pass
-     *
-     * Bulk removal is O(n + k) total, far more efficient than calling
-     * clearByEntityId() k times which would be O(n * k).
-     *
-     * @param entity_ids Set of EntityIds to remove
-     * @param notify Whether to notify observers after the operation
-     * @return Number of entries actually removed
      */
-    size_t clearByEntityIds(std::unordered_set<EntityId> const & entity_ids, NotifyObservers notify) {
+    size_t clearByEntityIds(std::unordered_set<EntityId> const & entity_ids, NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         return _clearByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/false).removed_count;
     }
 
@@ -1419,7 +1483,9 @@ public:
     [[nodiscard]] Neuralyzer::Entity::Lineage::RemovalReceipt
     clearByEntityIdsWithReceipt(
             std::unordered_set<EntityId> const & entity_ids,
-            NotifyObservers notify) {
+            NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         return _clearByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/true);
     }
 
@@ -1434,8 +1500,10 @@ public:
         if (owning_const->empty()) {
             return;
         }
-        if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
-            reg->markDeletedBatch(owning_const->entityIdsSpan(), NotifyObservers::No);
+        if constexpr (WithEntityIds) {
+            if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
+                reg->markDeletedBatch(owning_const->entityIdsSpan(), NotifyObservers::No);
+            }
         }
         _invalidateStorageCache();
         _storage.clear();
@@ -1447,14 +1515,14 @@ public:
     }
 
     /**
+     * @brief Clear all data at a specific time index.
+     */
+    bool clearAtTime(TimeFrameIndex time, NotifyObservers notify) {
+        return _clearAtTime(time, notify);
+    }
+
+    /**
      * @brief Clear all data at a specific time with timeframe conversion
-     * 
-     * Removes all data entries at the specified time. If the time is from a different
-     * timeframe, it will be converted to this data's timeframe first.
-     * 
-     * @param time_index_and_frame The time and timeframe to clear at
-     * @param notify Whether to notify observers after the operation
-     * @return true if data was found and cleared, false otherwise
      */
     bool clearAtTime(TimeIndexAndFrame const & time_index_and_frame, NotifyObservers notify) {
         TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
@@ -1480,17 +1548,11 @@ public:
     // ========== Add Data Methods ==========
 
     /**
-     * @brief Add data at a specific time (by copying).
-     *
-     * This overload is called when you pass an existing lvalue (e.g., a named variable).
-     * It will create a copy of the data.
-     * 
-     * @param time The time to add the data at
-     * @param data The data to add (will be copied)
-     * @param notify Whether to notify observers after the operation
-     * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
+     * @brief Add data at a specific time (by copying, entity-bearing storage).
      */
-    EntityId addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify) {
+    EntityId addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         if (!isStorageContiguous()) {
             throw std::runtime_error("Cannot add entries to view or lazy storage");
         }
@@ -1512,14 +1574,11 @@ public:
     }
 
     /**
-     * @brief Add data at a specific time with timeframe conversion (by copying).
-     * 
-     * @param time_index_and_frame The time and timeframe to add at
-     * @param data The data to add (will be copied)
-     * @param notify Whether to notify observers after the operation
-     * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
+     * @brief Add data at a specific time with timeframe conversion (by copying, entity-bearing storage).
      */
-    EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData const & data, NotifyObservers notify) {
+    EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData const & data, NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
                                                                  time_index_and_frame.time_frame,
                                                                  _time_frame.get());
@@ -1527,17 +1586,11 @@ public:
     }
 
     /**
-     * @brief Add data at a specific time (by moving).
-     *
-     * This overload is called when you pass an rvalue (e.g., a temporary object
-     * or the result of std::move()). It will move the data, avoiding a copy.
-     * 
-     * @param time The time to add the data at
-     * @param data The data to add (will be moved)
-     * @param notify Whether to notify observers after the operation
-     * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
+     * @brief Add data at a specific time (by moving, entity-bearing storage).
      */
-    EntityId addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify) {
+    EntityId addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         if (!isStorageContiguous()) {
             throw std::runtime_error("Cannot add entries to view or lazy storage");
         }
@@ -1559,14 +1612,11 @@ public:
     }
 
     /**
-     * @brief Add data at a specific time with timeframe conversion (by moving).
-     * 
-     * @param time_index_and_frame The time and timeframe to add at
-     * @param data The data to add (will be moved)
-     * @param notify Whether to notify observers after the operation
-     * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
+     * @brief Add data at a specific time with timeframe conversion (by moving, entity-bearing storage).
      */
-    EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData && data, NotifyObservers notify) {
+    EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData && data, NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
                                                                  time_index_and_frame.time_frame,
                                                                  _time_frame.get());
@@ -1574,29 +1624,124 @@ public:
     }
 
     /**
+     * @brief Append a single value at @p time (non-entity-bearing storage).
+     */
+    void addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify)
+        requires(!WithEntityIds)
+    {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot add entries to view or lazy storage");
+        }
+        _invalidateStorageCache();
+        _storage.append(time, data);
+        _identity.bumpVersion();
+        _updateStorageCache();
+
+        if (notify == NotifyObservers::Yes) {
+            notifyObservers();
+        }
+    }
+
+    /**
+     * @brief Append a single value with timeframe conversion (non-entity-bearing storage).
+     */
+    void addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData const & data, NotifyObservers notify)
+        requires(!WithEntityIds)
+    {
+        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
+                                                                 time_index_and_frame.time_frame,
+                                                                 _time_frame.get());
+        addAtTime(converted_time, data, notify);
+    }
+
+    /**
+     * @brief Append a single value by move at @p time (non-entity-bearing storage).
+     */
+    void addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify)
+        requires(!WithEntityIds)
+    {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot add entries to view or lazy storage");
+        }
+        _invalidateStorageCache();
+        _storage.append(time, std::move(data));
+        _identity.bumpVersion();
+        _updateStorageCache();
+
+        if (notify == NotifyObservers::Yes) {
+            notifyObservers();
+        }
+    }
+
+    /**
+     * @brief Append a single value by move with timeframe conversion (non-entity-bearing storage).
+     */
+    void addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData && data, NotifyObservers notify)
+        requires(!WithEntityIds)
+    {
+        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
+                                                                 time_index_and_frame.time_frame,
+                                                                 _time_frame.get());
+        addAtTime(converted_time, std::move(data), notify);
+    }
+
+    /**
+     * @brief Replace all entries at @p time with @p values (non-entity-bearing storage).
+     */
+    void setDataAtTime(TimeFrameIndex time, std::span<TData const> values, NotifyObservers notify)
+        requires(!WithEntityIds)
+    {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot set entries on view or lazy storage");
+        }
+        if (values.empty() && !_storage.hasDataAtTime(time)) {
+            return;
+        }
+        _invalidateStorageCache();
+        _storage.setAtTime(time, values);
+        _identity.bumpVersion();
+        _updateStorageCache();
+
+        if (notify == NotifyObservers::Yes) {
+            notifyObservers();
+        }
+    }
+
+    /**
+     * @brief Replace all entries at @p time_index_and_frame with @p values (non-entity-bearing storage).
+     */
+    void setDataAtTime(
+            TimeIndexAndFrame const & time_index_and_frame,
+            std::span<TData const> values,
+            NotifyObservers notify)
+        requires(!WithEntityIds)
+    {
+        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
+                                                                 time_index_and_frame.time_frame,
+                                                                 _time_frame.get());
+        setDataAtTime(converted_time, values, notify);
+    }
+
+    /**
      * @brief Construct a data entry in-place at a specific time.
-     *
-     * This method perfectly forwards its arguments to the
-     * constructor of the TData (e.g., Line2D, Mask2D, Point2D<float>) object.
-     * This is the most efficient way to add new data.
-     *
-     * @tparam TDataArgs The types of arguments for TData's constructor
-     * @param time The time to add the data at
-     * @param args The arguments to forward to TData's constructor
      */
     template<typename... TDataArgs>
     void emplaceAtTime(TimeFrameIndex time, TDataArgs &&... args) {
         if (!isStorageContiguous()) {
             throw std::runtime_error("Cannot add entries to view or lazy storage");
         }
-        EntityId entity_id = EntityId(0);
-        if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
-            entity_id = reg->mintElementId(_identity.container_id, getEntityKind());
-        }
+        if constexpr (WithEntityIds) {
+            EntityId entity_id = EntityId(0);
+            if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
+                entity_id = reg->mintElementId(_identity.container_id, getEntityKind());
+            }
 
-        _invalidateStorageCache();
-        // Construct TData in-place then append
-        _storage.append(time, TData(std::forward<TDataArgs>(args)...), entity_id);
+            _invalidateStorageCache();
+            _storage.append(time, TData(std::forward<TDataArgs>(args)...), entity_id);
+        } else {
+            _invalidateStorageCache();
+            _storage.append(time, TData(std::forward<TDataArgs>(args)...));
+        }
         _identity.bumpVersion();
         _updateStorageCache();
     }
@@ -1605,10 +1750,7 @@ public:
      * @brief Add a batch of data at a specific time by copying them.
      *
      * Appends the data entries to any already existing at that time.
-     * 
-     * @param time The time to add the data at
-     * @param data_to_add Vector of data to add (will be copied)
-     * @param notify Whether to notify observers after the operation
+     *
      * @perf_role RaggedTimeSeries::monotonic_append
      * @perf_time NlgN
      * @perf_alloc linear_bytes linear_transfers
@@ -1621,24 +1763,29 @@ public:
             return;
         }
 
-        LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
-        std::array<EntityId, 16> small_ids{};
-        std::vector<EntityId> large_ids;
-        std::span<EntityId> batch_ids;
-        if (reg) {
-            if (data_to_add.size() <= small_ids.size()) {
-                batch_ids = std::span<EntityId>{small_ids.data(), data_to_add.size()};
-            } else {
-                large_ids.resize(data_to_add.size(), EntityId(0));
-                batch_ids = std::span<EntityId>{large_ids};
+        if constexpr (WithEntityIds) {
+            LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
+            std::array<EntityId, 16> small_ids{};
+            std::vector<EntityId> large_ids;
+            std::span<EntityId> batch_ids;
+            if (reg) {
+                if (data_to_add.size() <= small_ids.size()) {
+                    batch_ids = std::span<EntityId>{small_ids.data(), data_to_add.size()};
+                } else {
+                    large_ids.resize(data_to_add.size(), EntityId(0));
+                    batch_ids = std::span<EntityId>{large_ids};
+                }
+                reg->mintElementIds(_identity.container_id, getEntityKind(), batch_ids);
             }
-            reg->mintElementIds(_identity.container_id, getEntityKind(), batch_ids);
-        }
 
-        _invalidateStorageCache();
-        for (size_t i = 0; i < data_to_add.size(); ++i) {
-            EntityId const entity_id = reg ? batch_ids[i] : EntityId(0);
-            _storage.append(time, data_to_add[i], entity_id);
+            _invalidateStorageCache();
+            for (size_t i = 0; i < data_to_add.size(); ++i) {
+                EntityId const entity_id = reg ? batch_ids[i] : EntityId(0);
+                _storage.append(time, data_to_add[i], entity_id);
+            }
+        } else {
+            _invalidateStorageCache();
+            _storage.appendBatch(time, data_to_add);
         }
         _identity.bumpVersion();
         _updateStorageCache();
@@ -1650,13 +1797,6 @@ public:
 
     /**
      * @brief Add a batch of data at a specific time by moving them.
-     *
-     * Appends the data entries to any already existing at that time.
-     * The input vector will be left in a state with "empty" data entries.
-     * 
-     * @param time The time to add the data at
-     * @param data_to_add Vector of data to add (will be moved)
-     * @param notify Whether to notify observers after the operation
      */
     void addAtTime(TimeFrameIndex time, std::vector<TData> && data_to_add, NotifyObservers notify) {
         if (!isStorageContiguous()) {
@@ -1666,24 +1806,29 @@ public:
             return;
         }
 
-        LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
-        std::array<EntityId, 16> small_ids{};
-        std::vector<EntityId> large_ids;
-        std::span<EntityId> batch_ids;
-        if (reg) {
-            if (data_to_add.size() <= small_ids.size()) {
-                batch_ids = std::span<EntityId>{small_ids.data(), data_to_add.size()};
-            } else {
-                large_ids.resize(data_to_add.size(), EntityId(0));
-                batch_ids = std::span<EntityId>{large_ids};
+        if constexpr (WithEntityIds) {
+            LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
+            std::array<EntityId, 16> small_ids{};
+            std::vector<EntityId> large_ids;
+            std::span<EntityId> batch_ids;
+            if (reg) {
+                if (data_to_add.size() <= small_ids.size()) {
+                    batch_ids = std::span<EntityId>{small_ids.data(), data_to_add.size()};
+                } else {
+                    large_ids.resize(data_to_add.size(), EntityId(0));
+                    batch_ids = std::span<EntityId>{large_ids};
+                }
+                reg->mintElementIds(_identity.container_id, getEntityKind(), batch_ids);
             }
-            reg->mintElementIds(_identity.container_id, getEntityKind(), batch_ids);
-        }
 
-        _invalidateStorageCache();
-        for (size_t i = 0; i < data_to_add.size(); ++i) {
-            EntityId const entity_id = reg ? batch_ids[i] : EntityId(0);
-            _storage.append(time, std::move(data_to_add[i]), entity_id);
+            _invalidateStorageCache();
+            for (size_t i = 0; i < data_to_add.size(); ++i) {
+                EntityId const entity_id = reg ? batch_ids[i] : EntityId(0);
+                _storage.append(time, std::move(data_to_add[i]), entity_id);
+            }
+        } else {
+            _invalidateStorageCache();
+            _storage.appendBatch(time, data_to_add);
         }
         _identity.bumpVersion();
         _updateStorageCache();
@@ -1748,6 +1893,43 @@ public:
 
 public:
     /**
+     * @brief Check if any entries exist at a specific time.
+     */
+    [[nodiscard]] bool hasDataAtTime(TimeFrameIndex time) const {
+        auto const [start, end] = _storage.getTimeRange(time);
+        return start < end;
+    }
+
+    /**
+     * @brief Get the number of entries at a specific time.
+     */
+    [[nodiscard]] std::size_t getCountAtTime(TimeFrameIndex time) const {
+        auto const [start, end] = _storage.getTimeRange(time);
+        return end - start;
+    }
+
+    /**
+     * @brief Get a contiguous span of entries at a specific time when backed by contiguous storage.
+     *
+     * Returns an empty span if no entries exist at @p time or if the underlying storage
+     * cannot expose a contiguous slice for @p time (non-contiguous sparse view or lazy storage).
+     */
+    [[nodiscard]] std::span<TData const> getSpanAtTime(TimeFrameIndex time) const {
+        _assertCacheCoherent();
+        return _storage.getSpanAtTime(time);
+    }
+
+    /**
+     * @brief Get a contiguous span of entries at a specific time with timeframe conversion.
+     */
+    [[nodiscard]] std::span<TData const> getSpanAtTime(TimeIndexAndFrame const & time_index_and_frame) const {
+        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
+                                                                 time_index_and_frame.time_frame,
+                                                                 _time_frame.get());
+        return getSpanAtTime(converted_time);
+    }
+
+    /**
      * @brief Return a lazy view of data entries at a specific time index.
      *
      * @perf_role RaggedTimeSeries::steady_query
@@ -1775,14 +1957,18 @@ public:
         return getAtTime(converted_time);
     }
 
-    [[nodiscard]] auto getEntityIdsAtTime(TimeFrameIndex time) const {
+    [[nodiscard]] auto getEntityIdsAtTime(TimeFrameIndex time) const
+        requires(WithEntityIds)
+    {
         auto [start, end] = _storage.getTimeRange(time);
         return std::views::iota(start, end) | std::views::transform([this](size_t idx) {
                    return _storage.getEntityId(idx);
                });
     }
 
-    [[nodiscard]] auto getEntityIdsAtTime(TimeFrameIndex time, TimeFrame const & source_timeframe) const {
+    [[nodiscard]] auto getEntityIdsAtTime(TimeFrameIndex time, TimeFrame const & source_timeframe) const
+        requires(WithEntityIds)
+    {
         TimeFrameIndex const converted_time = convert_time_index(time,
                                                                  &source_timeframe,
                                                                  _time_frame.get());
@@ -1791,15 +1977,10 @@ public:
 
     /**
      * @brief Get a filtered view of elements within a TimeFrameInterval
-     *
-     * Returns a filtered view of (Time, EntityId, TData const&) tuples for times 
-     * within the specified interval [start, end] (inclusive).
-     * This method provides zero-copy access to the underlying data.
-     *
-     * @param interval The TimeFrameInterval specifying the range [start, end] (inclusive)
-     * @return A zero-copy filtered view of flattened_data() for times within the interval
      */
-    [[nodiscard]] auto getElementsInRange(TimeFrameInterval const & interval) const {
+    [[nodiscard]] auto getElementsInRange(TimeFrameInterval const & interval) const
+        requires(WithEntityIds)
+    {
         return flattened_data() | std::views::filter([interval](auto const & tuple) {
                    auto const & time = std::get<0>(tuple);
                    return time >= interval.start && time <= interval.end;
@@ -1808,19 +1989,11 @@ public:
 
     /**
      * @brief Get a filtered view of elements within a TimeFrameInterval with timeframe conversion
-     *
-     * Converts the time range from the source timeframe to the target timeframe (this data's timeframe)
-     * and returns a filtered view of (Time, EntityId, TData const&) tuples for times within the 
-     * converted interval range.
-     * If the timeframes are the same, no conversion is performed.
-     * This method provides zero-copy access to the underlying data.
-     *
-     * @param interval The TimeFrameInterval in the source timeframe specifying the range [start, end] (inclusive)
-     * @param source_timeframe The timeframe that the interval is expressed in
-     * @return A zero-copy filtered view of flattened_data() for times within the converted interval
      */
     [[nodiscard]] auto getElementsInRange(TimeFrameInterval const & interval,
-                                          TimeFrame const & source_timeframe) const {
+                                          TimeFrame const & source_timeframe) const
+        requires(WithEntityIds)
+    {
         // If the timeframes are the same object, no conversion is needed
         if (&source_timeframe == _time_frame.get()) {
             return getElementsInRange(interval);
@@ -1842,20 +2015,7 @@ public:
     // ========== Ranges & Views ==========
 
     /**
-     * @brief Zero-copy flattened range view of `RaggedElement` handles (`time()`, `data()`, `id()`).
-     *
-     * Iterates all stored entries in temporal storage order without copying `TData` payloads
-     * (`Line2D`, `Mask2D`, `Point2D<float>`). Each yielded `RaggedElement` is a 24-byte
-     * trivially copyable handle satisfying `TimeSeriesElement` and `EntityElement`.
-     *
-     * Usage:
-     * ```cpp
-     * for (auto const elem : ts.elements()) {
-     *     TimeFrameIndex const t = elem.time();
-     *     EntityId const id = elem.id();
-     *     TData const & data = elem.data();
-     * }
-     * ```
+     * @brief Zero-copy flattened range view of `RaggedElement` handles (`time()`, `data()`, `value()`, and `id()` when `WithEntityIds == true`).
      *
      * @perf_role RaggedTimeSeries::flat_iteration
      * @perf_time N
@@ -1863,10 +2023,16 @@ public:
      */
     [[nodiscard]] auto elements() const {
         return std::views::iota(size_t{0}, _storage.size()) | std::views::transform([this](size_t idx) {
-                   return RaggedElement{
-                           _storage.getTime(idx),
-                           _storage.getData(idx),
-                           _storage.getEntityId(idx)};
+                   if constexpr (WithEntityIds) {
+                       return RaggedElement{
+                               _storage.getTime(idx),
+                               _storage.getData(idx),
+                               _storage.getEntityId(idx)};
+                   } else {
+                       return RaggedElement{
+                               _storage.getTime(idx),
+                               _storage.getData(idx)};
+                   }
                });
     }
 
@@ -1879,12 +2045,12 @@ public:
 
     /**
      * @brief A flattened view of (Time, EntityId, TData) tuples.
-     * 
-     * Helper that unpacks the data for easier structured binding.
-     * 
+     *
      * @deprecated Use elementsView() instead for concept-compliant iteration
      */
-    [[nodiscard]] auto flattened_data() const {
+    [[nodiscard]] auto flattened_data() const
+        requires(WithEntityIds)
+    {
         return std::views::iota(size_t{0}, _storage.size()) | std::views::transform([this](size_t idx) {
                    return std::make_tuple(
                            _storage.getTime(idx),
@@ -1932,7 +2098,7 @@ public:
      * 
      * @return RaggedStorageCache<TData> with valid pointers if storage is contiguous
      */
-    [[nodiscard]] RaggedStorageCache<TData> const & getStorageCache() const {
+    [[nodiscard]] RaggedStorageCache<TData, WithEntityIds> const & getStorageCache() const {
         _assertCacheCoherent();
         return _cached_storage;
     }
@@ -2015,77 +2181,62 @@ public:
      * }
      * @endcode
      */
-    [[nodiscard]] std::shared_ptr<RaggedTimeSeries<TData>> materialize() const {
-        return _materializeAs<RaggedTimeSeries<TData>>();
+    [[nodiscard]] std::shared_ptr<RaggedTimeSeries<TData, WithEntityIds>> materialize() const {
+        return _materializeAs<RaggedTimeSeries<TData, WithEntityIds>>();
     }
 
 
 protected:
     template<typename Derived>
-        requires std::derived_from<Derived, RaggedTimeSeries<TData>> &&
+        requires std::derived_from<Derived, RaggedTimeSeries<TData, WithEntityIds>> &&
                  std::default_initializable<Derived>
     [[nodiscard]] std::shared_ptr<Derived> _materializeAs() const {
         auto result = std::make_shared<Derived>();
-        result->_image_size = _image_size;
+        if constexpr (requires(Derived const & self_ref, Derived & out_ref) {
+                          out_ref.copyMetadataFrom(self_ref);
+                      }) {
+            if (auto const * self_derived = dynamic_cast<Derived const *>(this)) {
+                result->copyMetadataFrom(*self_derived);
+            }
+        }
         result->setTimeFrame(_time_frame);
 
         if (!_storage.empty()) {
             result->_invalidateStorageCache();
             result->_storage.reserve(_storage.size());
             for (size_t i = 0; i < _storage.size(); ++i) {
-                result->_storage.append(
-                        _storage.getTime(i),
-                        _storage.getData(i),
-                        _storage.getEntityId(i));
+                if constexpr (WithEntityIds) {
+                    result->_storage.append(
+                            _storage.getTime(i),
+                            _storage.getData(i),
+                            _storage.getEntityId(i));
+                } else {
+                    result->_storage.append(
+                            _storage.getTime(i),
+                            _storage.getData(i));
+                }
             }
             result->_updateStorageCache();
         }
         result->_identity.edit_version = 1U;
         return result;
     }
-    [[nodiscard]] static constexpr DM_DataType getDmDataType() {
-        if constexpr (std::is_same_v<TData, Line2D>) {
-            return DM_DataType::Line;
-        } else if constexpr (std::is_same_v<TData, Mask2D>) {
-            return DM_DataType::Mask;
-        } else if constexpr (std::is_same_v<TData, Point2D<float>>) {
-            return DM_DataType::Points;
-        } else {
-            static_assert(std::is_same_v<TData, Line2D> ||
-                                  std::is_same_v<TData, Mask2D> ||
-                                  std::is_same_v<TData, Point2D<float>>,
-                          "TData must be Line2D, Mask2D, or Point2D<float>");
-            return DM_DataType::Unknown;
-        }
-    }
-    /**
-     * @brief Get the EntityKind for this data type.
-     * 
-     * This method uses if constexpr to determine the correct EntityKind
-     * based on the TData template parameter at compile time.
-     * 
-     * @return The EntityKind corresponding to TData
-     */
-    [[nodiscard]] static constexpr EntityKind getEntityKind() {
-        // We need to match on the TData type
-        // Forward declarations needed:
-        // - Line2D, Mask2D, Point2D<float>
 
-        if constexpr (std::is_same_v<TData, Line2D>) {
-            return EntityKind::LineEntity;
-        } else if constexpr (std::is_same_v<TData, Mask2D>) {
-            return EntityKind::MaskEntity;
-        } else if constexpr (std::is_same_v<TData, Point2D<float>>) {
-            return EntityKind::PointEntity;
-        } else {
-            // Fallback for unknown types - this will cause a compile error
-            // if an unsupported type is used
-            static_assert(std::is_same_v<TData, Line2D> ||
-                                  std::is_same_v<TData, Mask2D> ||
-                                  std::is_same_v<TData, Point2D<float>>,
-                          "TData must be Line2D, Mask2D, or Point2D<float>");
-            return EntityKind::LineEntity;// Never reached, but needed for compilation
-        }
+    [[nodiscard]] static constexpr DM_DataType getDmDataType() {
+        static_assert(RaggedElementTraits<TData>::dm_data_type != DM_DataType::Unknown,
+                      "Specialize RaggedElementTraits<TData> before binding container identity");
+        return RaggedElementTraits<TData>::dm_data_type;
+    }
+
+    /**
+     * @brief Get the EntityKind for this data type via `RaggedElementTraits<TData>`.
+     */
+    [[nodiscard]] static constexpr EntityKind getEntityKind()
+        requires(WithEntityIds)
+    {
+        static_assert(RaggedElementTraits<TData>::has_entity_kind,
+                      "Specialize RaggedElementTraits<TData> with an element EntityKind");
+        return RaggedElementTraits<TData>::entity_kind;
     }
 
     /**
@@ -2107,15 +2258,12 @@ protected:
 
     /**
      * @brief Append multiple entries preserving EntityIds with a single cache update
-     *
-     * Used by moveByEntityIds to avoid per-entry cache invalidation on the target.
-     *
-     * @param entries Entries to append in storage order
-     * @param notify If true, observers are notified after all entries are appended
      */
     void _appendPreservedEntries(
             std::vector<std::tuple<TimeFrameIndex, TData, EntityId>> const & entries,
-            NotifyObservers notify) {
+            NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         if (entries.empty()) {
             return;
         }
@@ -2133,7 +2281,9 @@ protected:
 
     void _appendPreservedEntries(
             std::vector<std::tuple<TimeFrameIndex, TData, EntityId>> && entries,
-            NotifyObservers notify) {
+            NotifyObservers notify)
+        requires(WithEntityIds)
+    {
         if (entries.empty()) {
             return;
         }
@@ -2151,14 +2301,6 @@ protected:
 
     /**
      * @brief Clear all data at a specific time (internal helper)
-     * 
-     * This is the implementation method that directly clears data at a given time
-     * without any timeframe conversion. It's used by the public clearAtTime method
-     * and can be used by derived classes.
-     * 
-     * @param time The time to clear data at
-     * @param notify Whether to notify observers after the operation
-     * @return true if data was found and cleared, false otherwise
      */
     bool _clearAtTime(TimeFrameIndex time, NotifyObservers notify) {
         return static_cast<bool>(_clearAtTimeImpl(time, notify, /*build_receipt=*/false));
@@ -2172,11 +2314,13 @@ protected:
             TimeFrame const * src_time_frame,
             TimeFrame const * dst_time_frame,
             bool build_receipt,
-            std::unordered_set<EntityId> * out_minted_dst_ids) const {
+            std::unordered_set<EntityId> * out_minted_dst_ids) const
+        requires(WithEntityIds)
+    {
         if (out_minted_dst_ids != nullptr) {
             out_minted_dst_ids->clear();
         }
-        RaggedTimeSeries<TData> & target_base = target;
+        RaggedTimeSeries<TData, WithEntityIds> & target_base = target;
         auto const * dst_owning_const = target_base._storage.tryGetOwning();
         if (!dst_owning_const || target_base.isLazy()) {
             throw std::runtime_error("Cannot copy entries into view or lazy storage");
@@ -2285,11 +2429,13 @@ protected:
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify,
             bool build_receipt,
-            std::unordered_set<EntityId> * out_moved_ids) {
+            std::unordered_set<EntityId> * out_moved_ids)
+        requires(WithEntityIds)
+    {
         return _executePartitionTransfer(
                 target,
                 entity_ids.empty(),
-                [&entity_ids](OwningRaggedStorage<TData> const & src_owning, std::size_t idx)
+                [&entity_ids](OwningRaggedStorage<TData, WithEntityIds> const & src_owning, std::size_t idx)
                         -> std::optional<TimeFrameIndex> {
                     if (entity_ids.contains(src_owning.getEntityId(idx))) {
                         return src_owning.getTime(idx);
@@ -2307,11 +2453,13 @@ protected:
             std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
             NotifyObservers notify,
             bool build_receipt,
-            std::unordered_set<EntityId> * out_moved_ids) {
+            std::unordered_set<EntityId> * out_moved_ids)
+        requires(WithEntityIds)
+    {
         return _executePartitionTransfer(
                 target,
                 target_times_by_id.empty(),
-                [&target_times_by_id](OwningRaggedStorage<TData> const & src_owning, std::size_t idx)
+                [&target_times_by_id](OwningRaggedStorage<TData, WithEntityIds> const & src_owning, std::size_t idx)
                         -> std::optional<TimeFrameIndex> {
                     auto const it = target_times_by_id.find(src_owning.getEntityId(idx));
                     if (it != target_times_by_id.end()) {
@@ -2331,11 +2479,13 @@ protected:
             MatchFn && match_dst_time,
             NotifyObservers notify,
             bool build_receipt,
-            std::unordered_set<EntityId> * out_moved_ids) {
+            std::unordered_set<EntityId> * out_moved_ids)
+        requires(WithEntityIds)
+    {
         if (out_moved_ids != nullptr) {
             out_moved_ids->clear();
         }
-        RaggedTimeSeries<TData> & target_base = target;
+        RaggedTimeSeries<TData, WithEntityIds> & target_base = target;
         auto const * src_owning_const = _storage.tryGetOwning();
         auto const * dst_owning_const = target_base._storage.tryGetOwning();
         if (!src_owning_const || !dst_owning_const) {
@@ -2369,7 +2519,7 @@ protected:
 
         std::size_t const moved_count = matched_src.size();
         _invalidateStorageCache();
-        auto * src_owning = _storage.template tryGet<OwningRaggedStorage<TData>>();
+        auto * src_owning = _storage.template tryGet<OwningRaggedStorage<TData, WithEntityIds>>();
         assert(src_owning != nullptr);
 
         std::vector<RaggedMoveEntry> to_move;
@@ -2464,7 +2614,9 @@ protected:
     Neuralyzer::Entity::Lineage::RemovalReceipt _clearByEntityIdsImpl(
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify,
-            bool build_receipt) {
+            bool build_receipt)
+        requires(WithEntityIds)
+    {
         auto const * owning_const = _storage.tryGetOwning();
         if (!owning_const) {
             throw std::runtime_error("Cannot clear entries from view or lazy storage");
@@ -2491,7 +2643,7 @@ protected:
         }
 
         _invalidateStorageCache();
-        auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>();
+        auto * owning = _storage.template tryGet<OwningRaggedStorage<TData, WithEntityIds>>();
         assert(owning != nullptr);
         std::size_t const removed = owning->removeBySortedIndices(erased_indices);
         _updateStorageCache();
@@ -2532,55 +2684,74 @@ protected:
             return {};
         }
 
-        LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
-        std::vector<EntityId> removed_ids;
-        if (reg) {
-            std::span<EntityId const> const slice =
-                    owning_const->entityIdsSpan().subspan(start, end - start);
-            removed_ids.reserve(slice.size());
-            for (EntityId const eid: slice) {
-                if (eid.isValid()) {
-                    removed_ids.push_back(eid);
+        if constexpr (WithEntityIds) {
+            LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
+            std::vector<EntityId> removed_ids;
+            if (reg) {
+                std::span<EntityId const> const slice =
+                        owning_const->entityIdsSpan().subspan(start, end - start);
+                removed_ids.reserve(slice.size());
+                for (EntityId const eid: slice) {
+                    if (eid.isValid()) {
+                        removed_ids.push_back(eid);
+                    }
                 }
             }
-        }
 
-        _invalidateStorageCache();
-        std::size_t const removed = _storage.removeAtTime(time);
-        _updateStorageCache();
-        if (removed == 0U) {
-            return {};
-        }
-        if (reg && !removed_ids.empty()) {
-            reg->markDeletedBatch(removed_ids, NotifyObservers::No);
-        }
-        _identity.bumpVersion();
-        if (notify == NotifyObservers::Yes) {
-            notifyObservers();
-        }
+            _invalidateStorageCache();
+            std::size_t const removed = _storage.removeAtTime(time);
+            _updateStorageCache();
+            if (removed == 0U) {
+                return {};
+            }
+            if (reg && !removed_ids.empty()) {
+                reg->markDeletedBatch(removed_ids, NotifyObservers::No);
+            }
+            _identity.bumpVersion();
+            if (notify == NotifyObservers::Yes) {
+                notifyObservers();
+            }
 
-        Neuralyzer::Entity::Lineage::RemovalReceipt receipt;
-        receipt.removed_count = removed;
-        if (build_receipt) {
-            receipt.survivors =
-                    Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedContiguousRange(
-                            n_before, start, removed);
+            Neuralyzer::Entity::Lineage::RemovalReceipt receipt;
+            receipt.removed_count = removed;
+            if (build_receipt) {
+                receipt.survivors =
+                        Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedContiguousRange(
+                                n_before, start, removed);
+            }
+            return receipt;
+        } else {
+            _invalidateStorageCache();
+            std::size_t const removed = _storage.removeAtTime(time);
+            _updateStorageCache();
+            if (removed == 0U) {
+                return {};
+            }
+            _identity.bumpVersion();
+            if (notify == NotifyObservers::Yes) {
+                notifyObservers();
+            }
+
+            Neuralyzer::Entity::Lineage::RemovalReceipt receipt;
+            receipt.removed_count = removed;
+            if (build_receipt) {
+                receipt.survivors =
+                        Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedContiguousRange(
+                                n_before, start, removed);
+            }
+            return receipt;
         }
-        return receipt;
     }
 
     // ========== Protected Member Variables ==========
 
     /// Storage for time series data using type-erased wrapper
     /// Default-constructs with OwningRaggedStorage backend
-    RaggedStorageWrapper<TData> _storage;
+    RaggedStorageWrapper<TData, WithEntityIds> _storage;
 
     /// Cached pointers for fast-path iteration when storage is contiguous
     /// This cache is invalidated and refreshed eagerly on every mutation
-    RaggedStorageCache<TData> _cached_storage;
-
-    /// Image size metadata
-    ImageSize _image_size;
+    RaggedStorageCache<TData, WithEntityIds> _cached_storage;
 
     /// Associated time frame for temporal indexing
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
@@ -2590,10 +2761,6 @@ protected:
 
     /**
      * @brief Update the cached storage pointers
-     * 
-     * Called after any modification to the storage to update the cache.
-     * If storage is contiguous (owning or contiguous view), the cache will be valid.
-     * If storage is non-contiguous (sparse view or lazy), the cache will be invalid.
      */
     void _updateStorageCache() {
         _cached_storage = _storage.tryGetCache();
@@ -2601,11 +2768,9 @@ protected:
 
     /**
      * @brief Invalidate the storage cache
-     * 
-     * Called before modifications to ensure cache is refreshed after.
      */
     void _invalidateStorageCache() {
-        _cached_storage = RaggedStorageCache<TData>{};
+        _cached_storage = RaggedStorageCache<TData, WithEntityIds>{};
     }
 
     void _assertCacheCoherent() const {
@@ -2619,25 +2784,29 @@ protected:
                "RaggedTimeSeries: _cached_storage.times_ptr out of sync with _storage");
         assert(_cached_storage.data_ptr == fresh.data_ptr &&
                "RaggedTimeSeries: _cached_storage.data_ptr out of sync with _storage");
-        assert(_cached_storage.entity_ids_ptr == fresh.entity_ids_ptr &&
-               "RaggedTimeSeries: _cached_storage.entity_ids_ptr out of sync with _storage");
+        if constexpr (WithEntityIds) {
+            assert(_cached_storage.entity_ids_ptr == fresh.entity_ids_ptr &&
+                   "RaggedTimeSeries: _cached_storage.entity_ids_ptr out of sync with _storage");
+        }
 #endif
     }
 };
 
 // RaggedTimeSeriesView wraps a RaggedTimeSeries and provides a proper range interface
 // It caches the elements view to ensure begin()/end() return compatible iterators
-template<typename TData>
-class RaggedTimeSeriesView : public std::ranges::view_interface<RaggedTimeSeriesView<TData>> {
+template<typename TData, bool WithEntityIds>
+class RaggedTimeSeriesView
+    : public std::ranges::view_interface<RaggedTimeSeriesView<TData, WithEntityIds>> {
 public:
     // The underlying elements view type from RaggedTimeSeries::elements()
-    using ElementsView = decltype(std::declval<RaggedTimeSeries<TData> const &>().elements());
+    using ElementsView =
+            decltype(std::declval<RaggedTimeSeries<TData, WithEntityIds> const &>().elements());
 
 private:
     // We store the view by value to ensure iterator compatibility
     // mutable because begin()/end() are const but we need to lazily initialize
     mutable std::optional<ElementsView> _cached_view;
-    RaggedTimeSeries<TData> const * _ts = nullptr;
+    RaggedTimeSeries<TData, WithEntityIds> const * _ts = nullptr;
 
     void ensureView() const {
         if (!_cached_view.has_value() && _ts != nullptr) {
@@ -2647,7 +2816,7 @@ private:
 
 public:
     RaggedTimeSeriesView() = default;
-    explicit RaggedTimeSeriesView(RaggedTimeSeries<TData> const & ts)
+    explicit RaggedTimeSeriesView(RaggedTimeSeries<TData, WithEntityIds> const & ts)
         : _ts(&ts) {}
 
     auto begin() const {
@@ -2675,17 +2844,9 @@ public:
     [[nodiscard]] bool empty() const { return size() == 0; }
 };
 
-template<typename TData>
-auto RaggedTimeSeries<TData>::view() const {
-    return RaggedTimeSeriesView<TData>(*this);
+template<typename TData, bool WithEntityIds>
+auto RaggedTimeSeries<TData, WithEntityIds>::view() const {
+    return RaggedTimeSeriesView<TData, WithEntityIds>(*this);
 }
-
-extern template class RaggedTimeSeries<Point2D<float>>;
-extern template class RaggedTimeSeries<Line2D>;
-extern template class RaggedTimeSeries<Mask2D>;
-
-extern template class RaggedTimeSeriesView<Point2D<float>>;
-extern template class RaggedTimeSeriesView<Line2D>;
-extern template class RaggedTimeSeriesView<Mask2D>;
 
 #endif// RAGGED_TIME_SERIES_HPP

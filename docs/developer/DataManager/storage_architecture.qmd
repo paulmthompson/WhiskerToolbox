@@ -20,8 +20,8 @@ The storage architecture applies to five data types:
 | Data Type | Template | Has EntityId | Data Layout |
 |-----------|----------|-------------|-------------|
 | `AnalogTimeSeries` | No | No | Flat `float` array, uniform sampling |
-| `RaggedAnalogTimeSeries` | No | No | SoA `(time, float)` pairs, ragged |
-| `RaggedTimeSeries<T>` | Yes (`T` = `Mask2D`, `Line2D`, `Point2D<float>`) | Yes | SoA `(time, data, entity_id)`, ragged |
+| `RaggedAnalogTimeSeries` | `RaggedTimeSeries<float, false>` | No | SoA `(time, float)` pairs, ragged (12 B/elem, EBO omits EntityId column) |
+| `SpatialRaggedTimeSeries<T>` | `RaggedTimeSeries<T, true>` (`Mask2D`, `Line2D`, `Point2D<float>`) | Yes | SoA `(time, data, entity_id)`, ragged + `ImageSize` canvas |
 | `DigitalEventSeries` | No | Yes | Sorted `TimeFrameIndex` + `EntityId` |
 | `DigitalIntervalSeries` | No | Yes | Sorted `Interval{start,end}` + `EntityId` |
 
@@ -74,8 +74,7 @@ the `*Impl()` methods. The compiler resolves all calls at compile time — no vi
 
 | Data Type | CRTP Base | Key Methods |
 |-----------|-----------|-------------|
-| `RaggedTimeSeries<T>` | `RaggedStorageBase<D, TData>` | `size`, `getTime`, `getData`, `getEntityId`, `findByEntityId`, `getTimeRange`, `tryGetCache` |
-| `RaggedAnalogTimeSeries` | `RaggedAnalogStorageBase<D>` | `size`, `getTime`, `getValue`, `getTimeRange`, `getValuesAtTime`, `tryGetCache` |
+| `RaggedTimeSeries<T, WithEntityIds>` (`PointData`, `LineData`, `MaskData`, `RaggedAnalogTimeSeries`) | `RaggedStorageBase<D, TData, WithEntityIds>` | `size`, `getTime`, `getData`, `getSpanAtTime`, `getTimeRange`, `tryGetCache` (+ `getEntityId`, `findByEntityId` when `WithEntityIds == true`) |
 | `DigitalEventSeries` | `DigitalEventStorageBase<D>` | `size`, `getEvent`, `getEntityId`, `findByTime`, `findByEntityId`, `getTimeRange`, `getTimeDomain`, `getRelativeEvent`, `findByRelativeTime`, `getRelativeTimeRange`, `tryGetCache` |
 | `DigitalIntervalSeries` | `DigitalIntervalStorageBase<D>` | `size`, `getInterval`, `getEntityId`, `findByInterval`, `getOverlappingRange`, `getContainedRange`, `tryGetCache` |
 | `AnalogTimeSeries` | `AnalogDataStorageBase<D>` | `getValueAt`, `size`, `getSpan`, `isContiguous` |
@@ -213,11 +212,10 @@ but is not used in production because it cannot support lazy transforms.
 
 | Data Type | Wrapper Uses | Reason |
 |-----------|-------------|--------|
-| `RaggedTimeSeries<T>` | `unique_ptr<StorageConcept>` | Single ownership, no shared views |
-| `RaggedAnalogTimeSeries` | `unique_ptr<StorageConcept>` | Single ownership |
+| `RaggedTimeSeries<T, WithEntityIds>` (`PointData`, `LineData`, `MaskData`, `RaggedAnalogTimeSeries`) | `shared_ptr<StorageConcept>` | Copy-on-Write detach on mutation + zero-copy `ViewRaggedStorage` sharing |
 | `DigitalEventSeries` | `shared_ptr<StorageConcept>` | Enables `getSharedOwningStorage()` for zero-copy view creation via aliasing constructor |
 | `DigitalIntervalSeries` | `shared_ptr<StorageConcept>` | Same as above |
-| `AnalogTimeSeries` | `unique_ptr<StorageConcept>` | Single ownership |
+| `AnalogTimeSeries` | `shared_ptr<StorageConcept>` | Enables zero-copy `ViewAnalogDataStorage` views |
 
 The digital series types use `shared_ptr` so that view storage can hold a reference to the
 owning storage without an extra allocation, using `shared_ptr`'s aliasing constructor.
@@ -429,10 +427,11 @@ decoupled.
 
 | Component | File |
 |-----------|------|
-| Ragged storage | `src/DataManager/utils/RaggedStorage.hpp` |
-| Ragged analog storage | `src/DataManager/utils/RaggedAnalogStorage.hpp` |
-| Digital event storage | `src/DataManager/utils/DigitalEventStorage.hpp` |
-| Digital interval storage | `src/DataManager/utils/DigitalIntervalStorage.hpp` |
-| Analog data storage | `src/DataManager/AnalogTimeSeries/storage/AnalogDataStorage.hpp` |
+| Ragged storage (owning, view, lazy, CoW wrapper) | `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/storage/RaggedStorage.hpp` |
+| Spatial ragged mixin (`ImageSize`) | `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/SpatialRaggedTimeSeries.hpp` |
+| Ragged analog series (`RaggedTimeSeries<float, false>`) | `src/DataObjects/AnalogTimeSeries/RaggedAnalogTimeSeries.hpp` |
+| Digital event storage | `src/DataObjects/DigitalTimeSeries/include/DigitalTimeSeries/storage/DigitalEventStorage.hpp` |
+| Digital interval storage | `src/DataObjects/DigitalTimeSeries/include/DigitalTimeSeries/storage/DigitalIntervalStorage.hpp` |
+| Analog data storage | `src/DataObjects/AnalogTimeSeries/storage/AnalogDataStorage.hpp` |
 | Time series concepts | `src/DataManager/utils/TimeSeriesConcepts.hpp` |
 | Generic filters | `src/DataManager/utils/TimeSeriesFilters.hpp` |

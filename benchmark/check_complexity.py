@@ -30,7 +30,7 @@ DEFAULT_MAX_BIG_O = "NlgN"
 
 # Ceilings for benchmarks not linked to a Doxygen @perf_role (or stricter sub-cases).
 UNLINKED_BENCHMARK_CEILINGS: dict[str, str] = {
-    # Stricter sub-case of RaggedAnalogStorage::monotonic_append (single timestamp => flat vector O(N))
+    # Stricter sub-case of RaggedAnalogTimeSeries::monotonic_append (single timestamp => flat vector O(N))
     "BM_RaggedAnalog_AppendSameTime": "N",
     # Phase 3: GatherResult, CorePlotting, and SpatialIndex hot paths (not yet @perf_role tagged)
     "BM_GatherResult_EventsByTrials": "NlgN",

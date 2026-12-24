@@ -6,6 +6,13 @@
 #include <iostream>
 #include <ranges>
 
+template class OwningRaggedStorage<Point2D<float>>;
+template class ViewRaggedStorage<Point2D<float>>;
+template class RaggedStorageWrapper<Point2D<float>>;
+template class RaggedTimeSeries<Point2D<float>>;
+template class RaggedTimeSeriesView<Point2D<float>>;
+template class SpatialRaggedTimeSeries<Point2D<float>>;
+
 // ========== Constructors ==========
 
 PointData::PointData(std::map<TimeFrameIndex, Point2D<float>> const & data) {

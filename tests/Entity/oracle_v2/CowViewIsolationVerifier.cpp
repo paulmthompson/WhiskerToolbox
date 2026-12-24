@@ -5,6 +5,7 @@
 #include "oracle_v2/CowViewIsolationVerifier.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "AnalogTimeSeries/storage/TensorColumnAnalogStorage.hpp"
 #include "DataManager.hpp"
 #include "DataManager/Entity/TimeEntityGroupQueries.hpp"
@@ -243,8 +244,10 @@ template<typename DerivedT>
     BitDigest64 hasher;
     hasher.mixU64(out.primary_count);
     hasher.mixU64(out.secondary_count);
-    hasher.mixI64(view.getImageSize().width);
-    hasher.mixI64(view.getImageSize().height);
+    if constexpr (DerivedT::DataTraits::is_spatial) {
+        hasher.mixI64(view.getImageSize().width);
+        hasher.mixI64(view.getImageSize().height);
+    }
     auto const tf = view.getTimeFrame();
     hasher.mixBool(tf != nullptr);
     if (tf != nullptr) {
@@ -256,10 +259,12 @@ template<typename DerivedT>
     TimeFrameIndex first_valid_time{0};
     for (auto const elem: view.elements()) {
         hasher.mixI64(elem.time().getValue());
-        hasher.mixU64(elem.id().id);
-        if (!first_valid_eid.isValid() && elem.id().isValid()) {
-            first_valid_eid = elem.id();
-            first_valid_time = elem.time();
+        if constexpr (DerivedT::DataTraits::has_entity_ids) {
+            hasher.mixU64(elem.id().id);
+            if (!first_valid_eid.isValid() && elem.id().isValid()) {
+                first_valid_eid = elem.id();
+                first_valid_time = elem.time();
+            }
         }
         auto const & payload = elem.data();
         if constexpr (std::is_same_v<DerivedT, PointData>) {
@@ -268,6 +273,8 @@ template<typename DerivedT>
             hasher.mixLine(payload);
         } else if constexpr (std::is_same_v<DerivedT, MaskData>) {
             hasher.mixMask(payload);
+        } else if constexpr (std::is_same_v<DerivedT, RaggedAnalogTimeSeries>) {
+            hasher.mixF32Bits(payload);
         }
         ++iter_count;
     }
@@ -276,10 +283,12 @@ template<typename DerivedT>
         out.structural_error = "RaggedTimeSeries elements() count != getTotalEntryCount()";
         return out;
     }
-    if (first_valid_eid.isValid() && view.findTimeByEntityId(first_valid_eid) != first_valid_time) {
-        out.structural_ok = false;
-        out.structural_error = "RaggedTimeSeries view findTimeByEntityId disagreed with elements()";
-        return out;
+    if constexpr (DerivedT::DataTraits::has_entity_ids) {
+        if (first_valid_eid.isValid() && view.findTimeByEntityId(first_valid_eid) != first_valid_time) {
+            out.structural_ok = false;
+            out.structural_error = "RaggedTimeSeries view findTimeByEntityId disagreed with elements()";
+            return out;
+        }
     }
 
     out.bit_digest = hasher.value();
@@ -299,7 +308,8 @@ template<typename DerivedT>
                     return fingerprintAnalogView(*ptr);
                 } else if constexpr (std::is_same_v<ObjT, PointData> ||
                                      std::is_same_v<ObjT, LineData> ||
-                                     std::is_same_v<ObjT, MaskData>) {
+                                     std::is_same_v<ObjT, MaskData> ||
+                                     std::is_same_v<ObjT, RaggedAnalogTimeSeries>) {
                     return fingerprintRaggedView(*ptr);
                 } else {
                     return fingerprintTensorSnapshot(*ptr);
@@ -436,6 +446,16 @@ void FrozenCowViewPool::pinMaskView(
     }
 }
 
+void FrozenCowViewPool::pinRaggedAnalogView(
+        std::shared_ptr<RaggedAnalogTimeSeries const> view,
+        std::string source_key,
+        std::string_view view_kind,
+        std::size_t step) {
+    if (view) {
+        insertOrEvict(makePinnedEntry(std::move(view), std::move(source_key), view_kind, step));
+    }
+}
+
 bool FrozenCowViewPool::pinRandomViewFromSession(
         MethodFuzzSession const & session,
         std::span<TestStochastic::HostedDataSlot const> active_targets,
@@ -450,7 +470,8 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
             slot.data_type == DM_DataType::Tensor ||
             slot.data_type == DM_DataType::Points ||
             slot.data_type == DM_DataType::Line ||
-            slot.data_type == DM_DataType::Mask) {
+            slot.data_type == DM_DataType::Mask ||
+            slot.data_type == DM_DataType::RaggedAnalog) {
             if (candidate_count < cow_candidates.size()) {
                 cow_candidates[candidate_count++] = slot;
             }
@@ -697,7 +718,8 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
 
         case DM_DataType::Points:
         case DM_DataType::Line:
-        case DM_DataType::Mask: {
+        case DM_DataType::Mask:
+        case DM_DataType::RaggedAnalog: {
             struct RaggedViewLabels {
                 std::string_view range;
                 std::string_view entity_ids;
@@ -714,19 +736,29 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                     return false;
                 }
                 auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
-                switch (rng() % 5ULL) {
+                constexpr std::uint64_t kModeCount =
+                        DerivedT::DataTraits::has_entity_ids ? 5ULL : 4ULL;
+                std::uint64_t mode = rng() % kModeCount;
+                if constexpr (!DerivedT::DataTraits::has_entity_ids) {
+                    if (mode >= 1ULL) {
+                        ++mode;
+                    }
+                }
+                switch (mode) {
                     case 0ULL:
                         (this->*pin_fn)(DerivedT::createView(src, t0, t1), key, labels.range, step);
                         break;
                     case 1ULL: {
-                        auto const it = session.current_snapshot.containers_by_key.find(key);
-                        std::span<EntityId const> const live_ids =
-                                (it != session.current_snapshot.containers_by_key.end())
-                                        ? std::span<EntityId const>{it->second.sorted_unique_ids}
-                                        : std::span<EntityId const>{};
-                        auto const subset = TestStochastic::pickRandomEntityIdSubset(
-                                live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
-                        (this->*pin_fn)(DerivedT::createView(src, subset), key, labels.entity_ids, step);
+                        if constexpr (DerivedT::DataTraits::has_entity_ids) {
+                            auto const it = session.current_snapshot.containers_by_key.find(key);
+                            std::span<EntityId const> const live_ids =
+                                    (it != session.current_snapshot.containers_by_key.end())
+                                            ? std::span<EntityId const>{it->second.sorted_unique_ids}
+                                            : std::span<EntityId const>{};
+                            auto const subset = TestStochastic::pickRandomEntityIdSubset(
+                                    live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
+                            (this->*pin_fn)(DerivedT::createView(src, subset), key, labels.entity_ids, step);
+                        }
                         break;
                     }
                     case 2ULL:
@@ -787,6 +819,16 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                                 .nested = "LineData::createView(nested)",
                                 .with_tf = "LineData::withTimeFrame"});
             }
+            if (chosen.data_type == DM_DataType::RaggedAnalog) {
+                return pin_ragged.template operator()<RaggedAnalogTimeSeries>(
+                        &FrozenCowViewPool::pinRaggedAnalogView,
+                        RaggedViewLabels{
+                                .range = "RaggedAnalogTimeSeries::createView(range)",
+                                .entity_ids = "",
+                                .full = "RaggedAnalogTimeSeries::createFullView",
+                                .nested = "RaggedAnalogTimeSeries::createView(nested)",
+                                .with_tf = "RaggedAnalogTimeSeries::withTimeFrame"});
+            }
             return pin_ragged.template operator()<MaskData>(
                     &FrozenCowViewPool::pinMaskView,
                     RaggedViewLabels{
@@ -798,7 +840,6 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
         }
         case DM_DataType::Video:
         case DM_DataType::Images:
-        case DM_DataType::RaggedAnalog:
         case DM_DataType::Time:
         case DM_DataType::Unknown:
             return false;

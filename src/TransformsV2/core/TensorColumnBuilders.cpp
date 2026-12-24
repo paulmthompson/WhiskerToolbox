@@ -364,7 +364,7 @@ std::vector<float> sampleOutputAtRowTimes(
             std::vector<float> result;
             result.reserve(row_times.size());
             for (auto const & t: row_times) {
-                auto data = ptr->getDataAtTime(t);
+                auto data = ptr->getSpanAtTime(t);
                 result.push_back(data.empty() ? NAN : data[0]);
             }
             return result;

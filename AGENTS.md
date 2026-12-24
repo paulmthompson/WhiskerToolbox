@@ -89,7 +89,7 @@ Tests under `tests/` mirror `src/`. Both `TransformsV2` and `DataSynthesizer` us
 
 ### Tier 1 — Core Identity & Data Objects (Zero Qt, Zero `DataManager`)
 - **`Entity` (`src/Entity`)**: Session `EntityRegistry` arena (`EntityId`, `ContainerIdentity`, `LazyEntityIdIndex`), `EntityGroupManager`, and lineage types. Depends on `TimeFrame`, `ObserverData`, `DataTypeEnum`.
-- **`RaggedTimeSeries` (`src/DataObjects/RaggedTimeSeries`)**: Variable-length-per-frame SoA time series (`Owning`, `View`, `Lazy`, CoW `RaggedStorageWrapper`) instantiated for `Point2D<float>`, `Line2D`, and `Mask2D`.
+- **`RaggedTimeSeries` & `SpatialRaggedTimeSeries` (`src/DataObjects/RaggedTimeSeries`)**: Header-only variable-length-per-frame SoA time series (`Owning`, `View`, `Lazy`, CoW `RaggedStorageWrapper`, open `RaggedElementTraits`); `SpatialRaggedTimeSeries` adds `ImageSize` canvas metadata for spatial derived containers (`PointData`, `LineData`, `MaskData`).
 - **`AnalogTimeSeries` (`src/DataObjects/AnalogTimeSeries`)**: Continuous/sampled analog series with owning, view, and memory-mapped storage backends.
 - **`DigitalTimeSeries` (`src/DataObjects/DigitalTimeSeries`)**: `DigitalEventSeries` and `DigitalIntervalSeries` (`Disjoint`/`Overlapping`) with owning, view, and lazy storage.
 - **`LineData` (`src/DataObjects/Lines`)**, **`PointData` (`src/DataObjects/Points`)**, **`MaskData` (`src/DataObjects/Masks`)**: Spatial ragged container libraries and geometric/mask utilities.

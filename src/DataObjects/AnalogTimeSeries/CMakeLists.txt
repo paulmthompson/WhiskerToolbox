@@ -33,6 +33,7 @@ target_link_libraries(AnalogTimeSeries PUBLIC
     TimeFrame                # TimeFrame  
     Entity                   # Entity
     DataTypeTraits           # DataTypeTraits
+    RaggedTimeSeries         # RaggedTimeSeries
 )
 
 add_library(WhiskerToolbox::AnalogTimeSeries ALIAS AnalogTimeSeries)

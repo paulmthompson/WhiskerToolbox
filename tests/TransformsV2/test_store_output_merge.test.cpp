@@ -7,6 +7,7 @@
 #include "TransformsV2/algorithms/MaskArea/MaskArea.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
 
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/masks.hpp"
@@ -107,16 +108,18 @@ TEST_CASE("Pipeline store path merges into existing MaskData output key",
     REQUIRE((*result->getAtTime(TimeFrameIndex(100)).begin()).size() == 9);
 }
 
-TEST_CASE("executeStep replaces existing non-mergeable output key",
+TEST_CASE("executeStep merge-overwrites existing RaggedAnalogTimeSeries output key",
           "[transforms][v2][executor][merge]") {
     auto [dm, tk_name] = createTestData();
     auto const time_frame = dm->getTime(TimeKey(tk_name));
 
-    auto const stale_output = std::make_shared<RaggedAnalogTimeSeries>();
-    stale_output->setTimeFrame(time_frame);
-    stale_output->setDataAtTime(
+    auto const existing_output = std::make_shared<RaggedAnalogTimeSeries>();
+    existing_output->setTimeFrame(time_frame);
+    existing_output->setDataAtTime(
             TimeFrameIndex(0), std::vector<float>{99.0f}, NotifyObservers::No);
-    dm->setData<RaggedAnalogTimeSeries>("mask_areas", stale_output, TimeKey(tk_name));
+    existing_output->setDataAtTime(
+            TimeFrameIndex(99), std::vector<float>{77.0f}, NotifyObservers::No);
+    dm->setData<RaggedAnalogTimeSeries>("mask_areas", existing_output, TimeKey(tk_name));
     auto const old_ptr = dm->getData<RaggedAnalogTimeSeries>("mask_areas");
 
     nlohmann::json const config = {
@@ -135,9 +138,49 @@ TEST_CASE("executeStep replaces existing non-mergeable output key",
     REQUIRE(step_result.success);
 
     auto const new_ptr = dm->getData<RaggedAnalogTimeSeries>("mask_areas");
-    REQUIRE(new_ptr.get() != old_ptr.get());
-    REQUIRE(new_ptr->getNumTimePoints() == 5);
+    REQUIRE(new_ptr.get() == old_ptr.get());
+    REQUIRE(new_ptr->getTimeCount() == 6);
     REQUIRE(new_ptr->getValuesAtTimeVec(TimeFrameIndex(0))[0] == 1.0f);
+    REQUIRE(new_ptr->getValuesAtTimeVec(TimeFrameIndex(99))[0] == 77.0f);
+}
+
+TEST_CASE("executeStep replaces existing non-mergeable output key",
+          "[transforms][v2][executor][merge]") {
+    auto [dm, tk_name] = createTestData();
+    auto const time_frame = dm->getTime(TimeKey(tk_name));
+
+    auto const ragged_in = std::make_shared<RaggedAnalogTimeSeries>();
+    ragged_in->setTimeFrame(time_frame);
+    ragged_in->setDataAtTime(TimeFrameIndex(0), std::vector<float>{2.0f, 3.0f}, NotifyObservers::No);
+    ragged_in->setDataAtTime(TimeFrameIndex(1), std::vector<float>{4.0f}, NotifyObservers::No);
+    dm->setData<RaggedAnalogTimeSeries>("in_areas", ragged_in, TimeKey(tk_name));
+
+    auto const stale_analog = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{99.0f}, std::vector<TimeFrameIndex>{TimeFrameIndex(0)});
+    stale_analog->setTimeFrame(time_frame);
+    dm->setData<AnalogTimeSeries>("sum_areas", stale_analog, TimeKey(tk_name));
+    auto const old_ptr = dm->getData<AnalogTimeSeries>("sum_areas");
+
+    nlohmann::json const config = {
+            {"steps",
+             {{{"step_id", "sums"},
+               {"transform_name", "SumReduction"},
+               {"input_key", "in_areas"},
+               {"output_key", "sum_areas"},
+               {"parameters", {{"ignore_nan", true}, {"default_value", 0.0}}}}}}};
+
+    DataManagerPipelineExecutor executor(dm.get());
+    REQUIRE(executor.loadFromJson(config));
+
+    auto const step_result = executor.executeStep(0);
+    INFO("Error: " << step_result.error_message);
+    REQUIRE(step_result.success);
+
+    auto const new_ptr = dm->getData<AnalogTimeSeries>("sum_areas");
+    REQUIRE(new_ptr.get() != old_ptr.get());
+    REQUIRE(new_ptr->getNumSamples() == 2);
+    REQUIRE(new_ptr->getAnalogTimeSeries()[0] == 5.0f);
+    REQUIRE(new_ptr->getAnalogTimeSeries()[1] == 4.0f);
 }
 
 TEST_CASE("executeStep merge-overwrites existing LineData via ResampleLine",

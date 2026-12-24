@@ -7,7 +7,7 @@
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Observer/Observer_Data.hpp"
-#include "RaggedTimeSeries/RaggedTimeSeries.hpp"
+#include "RaggedTimeSeries/SpatialRaggedTimeSeries.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
@@ -18,6 +18,20 @@
 #include <ranges>
 #include <vector>
 
+template<>
+struct RaggedElementTraits<Line2D> {
+    static constexpr DM_DataType dm_data_type = DM_DataType::Line;
+    static constexpr bool has_entity_kind = true;
+    static constexpr EntityKind entity_kind = EntityKind::LineEntity;
+};
+
+extern template class OwningRaggedStorage<Line2D>;
+extern template class ViewRaggedStorage<Line2D>;
+extern template class RaggedStorageWrapper<Line2D>;
+extern template class RaggedTimeSeries<Line2D>;
+extern template class RaggedTimeSeriesView<Line2D>;
+extern template class SpatialRaggedTimeSeries<Line2D>;
+
 /*
  * @brief LineData
  *
@@ -25,7 +39,7 @@
  * Line data implies that the elements in the line have an order
  * Compare to MaskData where the elements in the mask have no order
  */
-class LineData : public RaggedTimeSeries<Line2D> {
+class LineData : public SpatialRaggedTimeSeries<Line2D> {
 public:
     // ========== Type Traits ==========
     /**
@@ -61,7 +75,7 @@ public:
     explicit LineData(std::map<TimeFrameIndex, std::vector<Line2D>> const & data);
 
     // Inherit range constructor from base class for view-based construction
-    using RaggedTimeSeries<Line2D>::RaggedTimeSeries;
+    using SpatialRaggedTimeSeries<Line2D>::SpatialRaggedTimeSeries;
 
     // ========== Image Size ==========
 

@@ -94,10 +94,10 @@ namespace {
 #else
     gmtime_r(&now, &utc_tm);
 #endif
-    auto const year = static_cast<std::uint64_t>(utc_tm.tm_year) + 1900ULL;
-    auto const month = static_cast<std::uint64_t>(utc_tm.tm_mon) + 1ULL;
+    auto const year = static_cast<std::uint64_t>(utc_tm.tm_year) + std::uint64_t{1900};
+    auto const month = static_cast<std::uint64_t>(utc_tm.tm_mon) + std::uint64_t{1};
     auto const day = static_cast<std::uint64_t>(utc_tm.tm_mday);
-    return (year * 10000ULL) + (month * 100ULL) + day;
+    return (year * std::uint64_t{10000}) + (month * std::uint64_t{100}) + day;
 }
 
 }// namespace
