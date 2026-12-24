@@ -24,12 +24,10 @@ All C++23 infrastructure for Level-1 input-perturbation propagation—from loadi
 
 ## 2. Remaining Work — Phase 4 (`🟢 Gate 6`: Figure Validation & Quarto Graduation)
 
-* [ ] **Step 4.1 — Render 3-Panel Before-vs-After Figure (Untracked Ad-Hoc Pilot):**
-  * Using Python (`uv` + `matplotlib`) over the exported `angle_interval_summary.parquet`, `angle_ensemble_summary.parquet`, and `angle_ensemble_draws.parquet`/`.npy`:
-    * **Panel A (Naive Point Estimate):** Nominal `joint_angle` sweep ($2^\circ \to 178^\circ$) with zero uncertainty awareness.
-    * **Panel B (Linearized `IntervalTensor`, 12 passes):** Symmetric 95% bounds matching analytical SD in the interior ($90^\circ$) but visibly spilling outside $[0^\circ, 180^\circ]$ near $2^\circ$ and $178^\circ$, with no bias estimate.
-    * **Panel C (Monte Carlo `EnsembleTensor`, $K=64$):** Naturally bounded asymmetric 95% quantiles + empirical Jensen bias curve (`bias` column) + raw draw spaghetti from the 3D `[K, N, 1]` cube.
-  * Verify 3D `.npy` and `.parquet` reload cleanly in Python (`numpy`, `pyarrow`) and R (`arrow::read_parquet()`).
+* [x] **Step 4.1 — Render 3-Panel Before-vs-After Figure (Untracked Ad-Hoc Pilot):**
+  * Rendered via Python (`numpy` + `pyarrow` + `matplotlib`) directly from the Gate 5b `angle_interval_summary.parquet`, `angle_ensemble_summary.parquet`, and `angle_ensemble_draws.{npy,parquet}` exports (`max_abs_diff = 0.0` bit-exact 3D `.npy` ↔ `.parquet` parity across `3,200,000` float32 values):
+    * **Panels A–C (Before vs. After):** Nominal point estimate vs. linearized `IntervalTensor` (visible `<0°` / `>180°` spillover: `1,729` `<0°`, `3,360` `>180°` at $N=50{,}000$) vs. `EnsembleTensor` (`0` OOB frames + 3D draw spaghetti).
+    * **Panels D–E ($N=50{,}000$ quantitative validation):** Both strategies match analytical $\sigma(\theta) = \frac{\sigma_{\mathrm{px}}}{L}\sqrt{4 - 2\cos\theta}$ across the interior ($4.05^\circ \to 5.73^\circ \to 7.02^\circ$), while only `EnsembleTensor` captures boundary SD compression and recovers the nonlinear folding bias (`+0.65°` near $0^\circ$, `-1.79°` near $180^\circ$) blind to ground truth. *(Note: `Rscript` is not installed in this WSL distro; Python `pyarrow` + `numpy` verified both 2D and 3D Parquet schemas.)*
 * [ ] **Step 4.2 — Graduate to Version-Controlled Docs & Regression Test:**
   * Author `docs/learning-resources/uncertainty/cross_step_measurement_propagation.qmd` (rendered locally with Quarto `execute: freeze: auto`) and register it in `docs/_quarto.yml` and `docs/learning-resources/index.qmd`.
   * Add a lightweight end-to-end Catch2 / CLI regression test locking the finalized `pilot_pipeline.json` workflow (`--validate` + execution).

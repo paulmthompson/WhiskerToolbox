@@ -64,6 +64,7 @@ Each level below introduces **one** new layer of uncertainty modeling. In the fu
 
 ## Related Developer Documentation
 
+* [Core Statistical Concepts for Neuroscience Uncertainty Propagation](../developer/architecture/statistical_concepts_for_neuroscience.qmd) — Living statistics-first curriculum bank (SD vs. SEM, compounding keypoint error, shared Step-1 error & false-positive escalation, bootstrap/SIMEX caveats, and z-score double whammy).
 * [Uncertainty Quantification, Experimental Gotchas, & Diagnostics](../developer/architecture/experimental_gotchas_and_uncertainty.qmd) — Mathematical mechanisms and system design across all five levels.
 * [Propagated Uncertainty & Pre-Analytical Diagnostics — 5-Level Syllabus Roadmap](../developer/architecture/uncertainty_and_diagnostics_roadmap.md) — Incremental C++23 architecture and Level-1 first working draft.
 * [JSON Pipeline Runner](../user_guide/data_manager/json_pipeline_runner.qmd) — Headless `DataManagerPipelineRunner` CLI reference used by the reproducible case studies.
