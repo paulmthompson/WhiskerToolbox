@@ -23,15 +23,15 @@ Each level below introduces **one** new layer of uncertainty modeling. In the fu
 
 | Case Study | Dominant Error Mode | Status |
 | :--- | :--- | :---: |
-| **Cross-Step Measurement Propagation (`IntervalTensor` vs. `EnsembleTensor`)** | Propagating upstream sensor/keypoint noise through multi-step `TransformsV2` pipelines | **Active (Level 1)** |
-| **Pipeline Parameter Sensitivity ($\pm 10\%$ Cliffs)** | Propagating joint hyperparameter uncertainty via `SobolSequence` + `ParameterSchema` across pipeline steps | **Active (Level 1)** |
+| **Cross-Step Measurement Propagation (`IntervalTensor` vs. `EnsembleTensor`)** | Propagating upstream sensor/keypoint noise through multi-step `TensorDesign` + `TransformsV2` pipelines ([3-Keypoint Pilot](../developer/architecture/keypoint_angle_uncertainty_pilot_roadmap.md)) | **C++ Core Shipped (Gate 6 Docs Next)** |
+| **Pipeline Parameter Sensitivity ($\pm 10\%$ Cliffs)** | Propagating joint hyperparameter uncertainty via `SobolSequence` + `ParameterSchema` across pipeline steps | *In Progress (Level 1.7)* |
 
 ### Level 2 — Uncertainty "Coming From Inside the House" *(Within-Observation Autocorrelation)*
 *Even a single observation without upstream steps has far fewer independent degrees of freedom than raw samples when consecutive points are strongly autocorrelated.*
 
 | Case Study | Dominant Error Mode | Status |
 | :--- | :--- | :---: |
-| **[Baseline Variance Collapse ("40-Sigma" Photometry)](../learning-resources/uncertainty/photometry_baseline_collapse.qmd)** | Slow GCaMP autocorrelation ($\tau \approx 1\text{ s}$) + confusing mean SEM with signal dispersion | *Planned (Level 2)* |
+| **[Baseline Variance Collapse ("40-Sigma" Photometry)](../learning-resources/uncertainty/photometry_baseline_collapse.qmd)** | Slow GCaMP autocorrelation ($\tau \approx 1\text{ s}$) + confusing mean SEM with signal dispersion | *Design Spec (Level 2)* |
 | **Terminal Shuffling vs. Upstream Surrogates** | Autocorrelation and overlapping pipeline windows invalidating terminal row shuffles | *Planned (Level 2)* |
 
 ### Level 3 — Not Just Error-Bar Width, Also Injected *Bias*
@@ -39,7 +39,7 @@ Each level below introduces **one** new layer of uncertainty modeling. In the fu
 
 | Case Study | Dominant Error Mode | Status |
 | :--- | :--- | :---: |
-| **[PSTH Over-Smoothing Bias & Acausal $t = 0$ Bleed](../learning-resources/uncertainty/psth_oversmoothing_bleed.qmd)** | Deterministic kernel bias $O(h^2 f'')$ crushing peak height and smearing post-stimulus bursts into $t < 0$ | *Planned (Level 3)* |
+| **[PSTH Over-Smoothing Bias & Acausal $t = 0$ Bleed](../learning-resources/uncertainty/psth_oversmoothing_bleed.qmd)** | Deterministic kernel bias $O(h^2 f'')$ crushing peak height and smearing post-stimulus bursts into $t < 0$ | *Design Spec (Level 3)* |
 | **Nonlinear Geometry Boundary Bias** | Propagating keypoint noise through nonlinear transforms (e.g., 3D `arccos` near $0^\circ$) shifts the ensemble mean | *Planned (Level 3)* |
 
 ### Level 4 — Specifying Generative Noise Before Step 1 *(Typed Source Models)*

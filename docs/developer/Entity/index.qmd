@@ -277,7 +277,7 @@ ctest --preset my-clang-release --output-on-failure -R "^(Entity|IndexMappings|C
 -   [IndexMappings](Lineage/IndexMappings.qmd) - Compact SoA flat-index mappings
 -   [CouplingStencil](Lineage/CouplingStencil.qmd) - Temporal neighborhood stencils & multi-clock `ClockTicksWindow` dilation
 -   [ProvenanceDag](Lineage/ProvenanceDag.qmd) - Bipartite `OpNode` arena, root anchors, & Merkle hashing
--   [Entity & Lineage v2 Roadmap](entity_lineage_v2_roadmap.md) - Active Phase 5 (`Step 5.4e`) & Phase 6 implementation plan
--   [`ShadowOracle` v2 Roadmap](shadow_oracle_v2_roadmap.md) - Active Phases S4–S5 metamorphic lineage & scaling testing plan
+-   [Entity & Lineage v2 Roadmap](entity_lineage_v2_roadmap.md) - Active Phase 6 implementation plan (`Phases 0–5` complete)
+-   [`ShadowOracle` v2 Roadmap](shadow_oracle_v2_roadmap.md) - Active Phase S5 coverage-guided fuzzing & scaling gate (`Phases S1–S4` complete)
 -   [Entity & Lineage v2 Completed Diary](entity_lineage_v2_completed.md) - Historical audit, decision rationale, and verification receipts
 -   [Entity Invariant Checker](../DataManager/Entity/EntityInvariantChecker.qmd) - `validateEntityInvariants()` invariant audit

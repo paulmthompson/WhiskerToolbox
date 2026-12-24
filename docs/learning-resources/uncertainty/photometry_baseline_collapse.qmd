@@ -1,13 +1,13 @@
 ---
 title: "The '40-Sigma' Fiber Photometry Trap: Baseline Variance Collapse"
-description: "How post-average baseline Z-scoring and slow indicator kinetics turn an ordinary 1.6 SD photometry transient into a '+38 Z' peak—and how Neuralyzer catches and fixes it"
+description: "How post-average baseline Z-scoring and slow indicator kinetics turn an ordinary 1.6 SD photometry transient into a '+38 Z' peak—and how Neuralyzer prevents it without adding legacy wrong modes"
 format: html
 execute:
   freeze: auto
   eval: false
 ---
 
-> **Status:** Case-study specification for **Vertical Slice 1**. Once `EvaluatePeriEventAnalog` lands in `DataManagerPipelineRunner`, flip `eval: true` locally with `uv` + Quarto to freeze the live **Before vs. After** SVG/PNG figures directly from Neuralyzer's exported CSVs.
+> **Status:** **Level 2 Case-Study Design Specification** ([5-Level Strategy/Variant Roadmap](../../developer/architecture/uncertainty_and_diagnostics_roadmap.md#level-2-within-observation-autocorrelation-uncertainty-coming-from-inside-the-house)). Contrasts a standard naive Python script against Neuralyzer's composable `TensorDesign` + Level-2 `Diagnostics` autocorrelation & uncropped signal-dispersion pipeline (with zero `"LegacyWrongMode"` flags inside C++). Once Level-2 autocorrelation/dispersion consumers land, flip `eval: true` locally with `uv` + Quarto to freeze the rendered **Before vs. After** figure.
 
 ## 1. The Experimental Scenario & Ground Truth
 
@@ -17,7 +17,9 @@ Consider a 10-minute fiber photometry recording ($\Delta F/F$ from GCaMP6f sampl
 * **True cue-evoked response:** A modest, repeatable $+1.6\,\sigma_{\text{session}}$ transient peaking shortly after $t = 0$ (~94th percentile of the continuous session trace).
 * **Operant quiet-hold ITI:** To initiate each trial, the mouse must hold still during the pre-cue baseline window $[-1.0\text{ s}, 0\text{ s})$, suppressing spontaneous transients during that short window.
 
-### Transparent Ground-Truth Data Generator (`uv` + Python)
+### Transparent Ground-Truth Data Generator & Naive Baseline Script (`uv` + Python)
+
+Rather than polluting Neuralyzer's C++ libraries with a `"legacy_wrong_zscore"` switch, we run the exact 12-line Python trial-averaging calculation commonly found in analysis notebooks side-by-side against Neuralyzer on the same synthetic CSVs:
 
 ```python
 # /// script
@@ -35,7 +37,6 @@ def generate_photometry_scenario(out_dir: Path, seed: int = 42) -> None:
     fs_hz = 100.0
     duration_s = 600.0
     n_samples = int(fs_hz * duration_s)
-    t_s = np.arange(n_samples) / fs_hz
 
     # Slow GCaMP-like decay kernel (tau = 1.0 s)
     tau_s = 1.0
@@ -72,21 +73,35 @@ def generate_photometry_scenario(out_dir: Path, seed: int = 42) -> None:
     pd.DataFrame({"frame": cue_frames}).to_csv(
         out_dir / "cues.csv", index=False
     )
+
+    # Common notebook anti-pattern: average N=100 trials FIRST, then divide by pre-cue temporal SD
+    rel_idx = np.arange(-100, 300)
+    trials = np.stack([dff[cf + rel_idx] for cf in cue_frames], axis=0)  # [100, 400]
+    mean_trace = trials.mean(axis=0)
+    sem_trace = trials.std(axis=0, ddof=1) / np.sqrt(len(cue_frames))
+    base_mask = rel_idx < 0
+    mu_base = mean_trace[base_mask].mean()
+    sd_post_avg_base = mean_trace[base_mask].std(ddof=1)  # Collapsed by 1/sqrt(N) AND tau_ACF!
+
+    pd.DataFrame({
+        "time_ms": rel_idx * 10.0,
+        "nominal": (mean_trace - mu_base) / sd_post_avg_base,
+        "lower": (mean_trace - 1.96 * sem_trace - mu_base) / sd_post_avg_base,
+        "upper": (mean_trace + 1.96 * sem_trace - mu_base) / sd_post_avg_base,
+    }).to_csv(out_dir / "photometry_naive_python.csv", index=False)
 ```
 
 ---
 
-## 2. Running Neuralyzer Headlessly (Naive vs. Calibrated)
+## 2. Running Neuralyzer Headlessly (`TensorDesign` + `PropagateUncertainty`)
 
-One reusable `DataManagerPipelineRunner` JSON template (`photometry_audit.json`) runs the exact same dataset under both normalization modes via `--var zscore_mode=...`:
+Because `DataManager` holds the **entire uncropped continuous `AnalogTimeSeries`** alongside `cues`, Neuralyzer normalizes against whole-session robust dispersion ($1.4826 \times \operatorname{MAD}$, immune to short-window autocorrelation collapse and quiet-hold censorship), tracks effective sample size ($T_{\mathrm{base}} / \tau_{\mathrm{ACF}}$), and can optionally generate an upstream IAAFT phase-randomized null `EnsembleTensor` through the exact same `CompiledShadowDag`:
 
 ```json
 {
   "schema_version": 2,
   "variables": {
-    "input_dir": "./data",
-    "zscore_mode": "whole_session_robust_sd",
-    "out_csv": "photometry_calibrated.csv"
+    "input_dir": "./data"
   },
   "data": [
     {
@@ -109,17 +124,43 @@ One reusable `DataManagerPipelineRunner` JSON template (`photometry_audit.json`)
   ],
   "commands": [
     {
-      "command_name": "EvaluatePeriEventAnalog",
+      "command_name": "BuildTensorDesign",
       "parameters": {
-        "analog_key": "photometry",
-        "alignment_event_key": "cues",
-        "pre_window_ticks": 100,
-        "post_window_ticks": 300,
-        "baseline_start_ticks": -100,
-        "baseline_end_ticks": 0,
-        "sample_rate_hz": 100.0,
-        "zscore_mode": "${zscore_mode}",
-        "output_csv_path": "${output_dir}/${out_csv}"
+        "tensor_key": "peri_cue_photometry",
+        "row_source": {
+          "row_type": "timestamp",
+          "data_key": "cues"
+        },
+        "columns": [
+          {
+            "preset": "peri_event_whole_session_robust_z",
+            "parameters": {
+              "source_key": "photometry",
+              "pre_window_ticks": 100,
+              "post_window_ticks": 300
+            }
+          }
+        ]
+      }
+    },
+    {
+      "command_name": "PropagateUncertainty",
+      "parameters": {
+        "target_key": "peri_cue_photometry",
+        "strategy": "iaaft_null",
+        "num_draws": 64,
+        "seed": 42,
+        "confidence_level": 0.95,
+        "output_key": "photometry_calibrated_summary",
+        "output_draws_key": "photometry_iaaft_draws"
+      }
+    },
+    {
+      "command_name": "SaveData",
+      "parameters": {
+        "data_key": "photometry_calibrated_summary",
+        "format": "parquet",
+        "filepath": "${output_dir}/photometry_calibrated_summary.parquet"
       }
     }
   ]
@@ -127,94 +168,64 @@ One reusable `DataManagerPipelineRunner` JSON template (`photometry_audit.json`)
 ```
 
 ```bash
-# Naive run (legacy post-average pre-cue baseline SD)
 DataManagerPipelineRunner \
   --pipeline photometry_audit.json \
-  --var zscore_mode=legacy_trial_averaged_window_sd \
-  --var out_csv=photometry_naive.csv \
-  --output-dir ./out
-
-# Calibrated run (Neuralyzer default: whole-session robust SD + pre-analytical QC)
-DataManagerPipelineRunner \
-  --pipeline photometry_audit.json \
-  --var zscore_mode=whole_session_robust_sd \
-  --var out_csv=photometry_calibrated.csv \
+  --var input_dir=./data \
   --output-dir ./out
 ```
 
 ---
 
-## 3. Why the Naive Result Misleads
+## 3. Why the Naive Script Misleads
 
-Three compounding denominator collapses shrink $\hat{\sigma}_{\mathrm{base}}$ by $15\times\text{–}40\times$:
+Three compounding denominator collapses shrink $\hat{\sigma}_{\mathrm{base}}$ by $15\times\text{–}40\times$ (see [Gotcha 7](../../developer/architecture/experimental_gotchas_and_uncertainty.qmd#gotcha-7-the-40-sigma-fiber-photometry-trial-average-baseline-variance-collapse-in-temporally-smooth-signals) and [Concept 8: Z-Score Double Whammy](../../developer/architecture/statistical_concepts_for_neuroscience.qmd#8-the-z-score-double-whammy-bias-and-variance-mis-estimation-multiply-levels-23)):
 
-1. **Order-of-operations collapse ($\sqrt{N}$ multiplier):** Computing temporal SD *after* averaging $N = 100$ trials turns a biological effect size into a $t$-statistic inflated by $\sqrt{100} = 10\times$. Recording $400$ trials instead of $100$ doubles the reported "$Z$-score" for the exact same neural response.
-2. **Short-window autocorrelation collapse ($T_{\mathrm{base}} \lesssim \tau_{\mathrm{GCaMP}}$):** Over a $1\text{ s}$ baseline on a $\tau = 1\text{ s}$ indicator, slow drift is absorbed into the baseline mean, leaving tiny high-frequency ripple in $\hat{\sigma}_{\mathrm{base}}$.
+1. **Order-of-operations collapse ($\sqrt{N}$ multiplier — confusing SEM with SD):** Computing temporal SD *after* averaging $N = 100$ trials turns a biological effect size into a $t$-statistic inflated by $\sqrt{100} = 10\times$. Recording $400$ trials instead of $100$ doubles the reported "$Z$-score" for the exact same neural response.
+2. **Short-window autocorrelation collapse ($T_{\mathrm{base}} \lesssim \tau_{\mathrm{GCaMP}}$):** Over a $1\text{ s}$ baseline on a $\tau = 1\text{ s}$ indicator ($N_{\mathrm{eff}} \approx 1$), slow drift is absorbed into the baseline mean, leaving tiny high-frequency ripple in $\hat{\sigma}_{\mathrm{base}}$.
 3. **Quiet-hold ITI censorship:** Requiring the animal to withhold movement before cue onset removes physiological transients from $[-1\text{ s}, 0\text{ s})$, reducing $\hat{\sigma}_{\mathrm{base}}$ toward the photodetector noise floor.
 
 ---
 
 ## 4. Before vs. After Figure (`uv` + Python Plotting)
 
-Because Neuralyzer retains the uncropped session `AnalogTimeSeries` alongside the cue events, `EvaluatePeriEventAnalog`:
-
-* Defaults to **whole-session robust SD** ($1.4826 \times \operatorname{MAD}$) or **RMS pooled single-trial SD** $\sqrt{\frac{1}{K}\sum_k \hat{\sigma}_{k,\mathrm{base}}^2}$, reporting the true **`+1.6 SD`** peak.
-* Emits `# qc_flag: BaselineVarianceCollapse`, `# peak_session_exceedance_percentile`, and `# t_base_over_tau_acf` right in the exported CSV header whenever legacy post-average baseline SD collapses relative to session activity.
+* **Left (Naive Python Notebook):** Reports **`+38 Z`** by dividing the trial-averaged response by the pre-cue wiggle of that averaged trace.
+* **Right (Neuralyzer `TensorDesign` + Level-2 `Diagnostics`):** Reports the honest **`+1.6 SD`** whole-session effect size (~94th session percentile) alongside the structure-preserving IAAFT null reference band exported via `materializeSummaryTensor2D` (`nominal`, `lower`, `upper`, `sd`).
 
 ```python
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["matplotlib", "pandas"]
+# dependencies = ["matplotlib", "pandas", "pyarrow"]
 # ///
 from pathlib import Path
 import matplotlib.pyplot as plt
 import pandas as pd
 
-def parse_qc_headers(csv_path: Path) -> dict[str, str]:
-    meta: dict[str, str] = {}
-    for line in csv_path.read_text().splitlines():
-        if not line.startswith("#"):
-            break
-        if ":" in line:
-            k, v = line[1:].split(":", 1)
-            meta[k.strip()] = v.strip()
-    return meta
-
-naive_path = Path("out/photometry_naive.csv")
-calib_path = Path("out/photometry_calibrated.csv")
-naive = pd.read_csv(naive_path, comment="#")
-calib = pd.read_csv(calib_path, comment="#")
-naive_meta = parse_qc_headers(naive_path)
+naive = pd.read_csv(Path("data/photometry_naive_python.csv"))
+calib = pd.read_parquet(Path("out/photometry_calibrated_summary.parquet"))
 
 fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.0), sharex=True)
 
-# Left: Naive ("40-Sigma" illusion)
-axes[0].plot(naive["axis_coord"], naive["value"], color="#c0392b", lw=2)
+# Left: Naive ("40-Sigma" illusion from Python script)
+axes[0].plot(naive["time_ms"], naive["nominal"], color="#c0392b", lw=2)
 axes[0].fill_between(
-    naive["axis_coord"], naive["ci_lower"], naive["ci_upper"], color="#c0392b", alpha=0.2
+    naive["time_ms"], naive["lower"], naive["upper"], color="#c0392b", alpha=0.2
 )
 axes[0].axvline(0, ls="--", color="0.4", lw=1)
-axes[0].set_title("Without Uncertainty Audit (Legacy Pre-Cue SD)")
+axes[0].set_title("Naive Notebook Script (Post-Average Pre-Cue SD)")
 axes[0].set_xlabel("Time from cue (ms)")
-axes[0].set_ylabel("Reported Z-score (post-avg baseline SD)")
+axes[0].set_ylabel("Reported Z-score (collapsed denominator)")
 
-# Right: Calibrated (Whole-Session Robust SD + Session Exceedance Context)
-axes[1].plot(calib["axis_coord"], calib["value"], color="#1f77b4", lw=2)
+# Right: Calibrated (Whole-Session Robust SD + IAAFT Reference Band)
+axes[1].plot(naive["time_ms"], calib["nominal"], color="#1f77b4", lw=2, label="Calibrated response")
 axes[1].fill_between(
-    calib["axis_coord"], calib["ci_lower"], calib["ci_upper"], color="#1f77b4", alpha=0.2
+    naive["time_ms"], calib["lower"], calib["upper"],
+    color="0.6", alpha=0.25, label="95% IAAFT null band"
 )
 axes[1].axvline(0, ls="--", color="0.4", lw=1)
-axes[1].set_title("With Neuralyzer Audit (Whole-Session Robust SD)")
+axes[1].set_title("Neuralyzer Calibrated (Whole-Session Robust SD)")
 axes[1].set_xlabel("Time from cue (ms)")
 axes[1].set_ylabel("Activity (Whole-Session Robust SD)")
-pct = naive_meta.get("peak_session_exceedance_percentile", "94")
-axes[1].annotate(
-    f"Peak ≈ {pct}th session percentile\nQC flag: {naive_meta.get('qc_flag', 'BaselineVarianceCollapse')}",
-    xy=(0.04, 0.82),
-    xycoords="axes fraction",
-    fontsize=9,
-    bbox=dict(boxstyle="round,pad=0.35", fc="#fff8e1", ec="#e0a800"),
-)
+axes[1].legend(fontsize=8, loc="upper right")
 
 fig.tight_layout()
 plt.show()
@@ -224,4 +235,4 @@ plt.show()
 
 ## 5. Taking It Further in R
 
-When comparing peri-event response amplitudes across animals, sessions, or trial counts in R, export single-trial summaries alongside `se_trial` rather than pre-divided $Z$-scores and model session/animal variance explicitly (e.g., `lme4` / `brms` with `(1 | animal/session)` random effects on raw $\Delta F/F$ or whole-session-standardized traces).
+When comparing peri-event response amplitudes across animals, sessions, or trial counts in R, export uncollapsed single-trial summaries (`.parquet` / `.csv`) rather than pre-divided $Z$-scores and model session/animal variance explicitly (`lme4` / `brms` with `(1 | animal/session)` random effects on raw $\Delta F/F$ or whole-session-standardized traces).
