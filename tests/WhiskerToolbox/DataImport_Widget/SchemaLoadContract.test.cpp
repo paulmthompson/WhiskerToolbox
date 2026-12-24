@@ -593,6 +593,37 @@ private:
                  .filepath = parquet_points_path,
                  .sparse_config = nlohmann::json{{"entity_id_column", "EntityID"}},
                  .expected_key_count = 1});
+
+        auto const parquet_tensor_2d_path = (dir / "tensor_2d_contract.parquet").string();
+        REQUIRE(registry.trySave("parquet", DM_DataType::Tensor, parquet_tensor_2d_path,
+                                 nlohmann::json::object(), sample_tensor.get())
+                        .success);
+        addCase("parquet", DM_DataType::Tensor,
+                {.case_name = "parquet_tensor_default",
+                 .filepath = parquet_tensor_2d_path,
+                 .sparse_config = nlohmann::json::object(),
+                 .expected_key_count = 1});
+
+        auto const parquet_tensor_3d_path = (dir / "tensor_3d_contract.parquet").string();
+        {
+            std::vector<float> const cube_vals = {
+                    1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f,
+                    7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f};
+            auto const sample_tensor_3d = TensorData::createND(
+                    cube_vals,
+                    {{"draw", 2}, {"frame", 3}, {"feature", 2}});
+            REQUIRE(registry.trySave("parquet", DM_DataType::Tensor, parquet_tensor_3d_path,
+                                     nlohmann::json{{"row_column", "frame"},
+                                                    {"slice_column", "draw"}},
+                                     &sample_tensor_3d)
+                            .success);
+        }
+        addCase("parquet", DM_DataType::Tensor,
+                {.case_name = "parquet_tensor_3d_custom_cols",
+                 .filepath = parquet_tensor_3d_path,
+                 .sparse_config = nlohmann::json{{"row_column", "frame"},
+                                                 {"slice_column", "draw"}},
+                 .expected_key_count = 1});
 #endif
     }
 };
