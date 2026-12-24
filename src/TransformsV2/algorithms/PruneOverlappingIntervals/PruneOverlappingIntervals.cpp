@@ -15,15 +15,13 @@
 namespace {
 
 /**
- * @brief Create an empty disjoint DigitalIntervalSeries preserving the input TimeFrame
+ * @brief Create an empty non-coalescing DigitalIntervalSeries preserving the input TimeFrame
  *
  * @param time_frame TimeFrame shared pointer from the input series
- * @return Empty interval series with TimeFrame set
+ * @return Empty interval series with Overlapping (non-coalescing) layout and TimeFrame set
  */
 std::shared_ptr<DigitalIntervalSeries> makeEmptyResult(std::shared_ptr<TimeFrame> const & time_frame) {
-    auto result = std::make_shared<DigitalIntervalSeries>();
-    result->setTimeFrame(time_frame);
-    return result;
+    return DigitalIntervalSeries::createOverlapping({}, time_frame);
 }
 
 /**
@@ -107,9 +105,7 @@ std::shared_ptr<DigitalIntervalSeries> pruneOverlappingIntervals(
     }
 
     ctx.reportProgress(100);
-    auto result = std::make_shared<DigitalIntervalSeries>(std::move(kept_intervals));
-    result->setTimeFrame(time_frame);
-    return result;
+    return DigitalIntervalSeries::createOverlapping(std::move(kept_intervals), time_frame);
 }
 
 }// namespace Neuralyzer::Transforms::V2::Examples

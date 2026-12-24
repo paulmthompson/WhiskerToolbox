@@ -68,7 +68,7 @@ std::shared_ptr<OutContainer> applyElementTransform(
         auto const time = extractTime(elem);
 
         // Add to output
-        output->appendAtTime(time, std::vector<OutElement>{result}, NotifyObservers::No);
+        output->addAtTime(time, std::move(result), NotifyObservers::No);
     }
 
     return output;
@@ -120,13 +120,14 @@ std::shared_ptr<OutContainer> applyTimeGroupedTransform(
                   std::is_same_v<OutContainer, AnalogTimeSeries>) {
 
         // Collect all time indices
-        auto time_indices = input.getTimeIndices();
+        auto const times_view = input.getTimesWithData();
+        std::vector<TimeFrameIndex> time_indices(times_view.begin(), times_view.end());
         std::vector<OutElement> output_values;
         output_values.reserve(time_indices.size());
 
         // Apply transform at each time point
         for (auto time: time_indices) {
-            auto data_at_time = input.getDataAtTime(time);
+            auto data_at_time = input.getSpanAtTime(time);
             auto result = registry.executeTimeGrouped<InElement, OutElement, Params>(
                     transform_name, data_at_time, params);
 

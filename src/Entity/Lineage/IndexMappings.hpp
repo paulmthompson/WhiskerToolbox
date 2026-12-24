@@ -129,6 +129,25 @@ public:
     [[nodiscard]] static BitmaskSurvivor1To1 fromByteFlags(
             std::span<std::uint8_t const> survived_flags);
 
+    /**
+     * @brief Build a survivor bitmask in $O(N/64 + K)$ by starting with all @p source_count bits
+     *        set to `1` and clearing @p erased_src_indices.
+     *
+     * Out-of-bounds indices (`>= source_count`) are ignored; duplicate indices are idempotent.
+     */
+    [[nodiscard]] static BitmaskSurvivor1To1 fromErasedIndices(
+            std::size_t source_count,
+            std::span<std::size_t const> erased_src_indices);
+
+    /**
+     * @brief Build a survivor bitmask in $O(N/64)$ word fills by clearing the contiguous slice
+     *        `[erase_start, min(source_count, erase_start + erase_count))`.
+     */
+    [[nodiscard]] static BitmaskSurvivor1To1 fromErasedContiguousRange(
+            std::size_t source_count,
+            std::size_t erase_start,
+            std::size_t erase_count);
+
     [[nodiscard]] std::size_t sourceCount() const noexcept { return _source_count; }
     [[nodiscard]] std::size_t survivorCount() const noexcept { return _survivor_count; }
     [[nodiscard]] bool empty() const noexcept { return _survivor_count == 0U; }
@@ -229,6 +248,16 @@ public:
             std::vector<SparseIndexOutlier> outliers = {});
 
     /**
+     * @brief Build a @ref PiecewiseRunMap by sorting and coalescing arbitrary `(dst_idx, src_idx)` pairs.
+     *
+     * Consecutive `1:1` diagonal runs `(run_dst + k, run_src + k)` coalesce into
+     * @ref ContiguousIndexRun entries, while multiple `src_idx` values mapping into the same
+     * `dst_idx` are stored as @ref SparseIndexOutlier pairs.
+     */
+    [[nodiscard]] static PiecewiseRunMap fromIndexPairs(
+            std::span<std::pair<std::size_t, std::size_t> const> dst_src_pairs);
+
+    /**
      * @brief Resolve all source flat indices contributing to `dst_idx`.
      * @post `out_src_indices` is cleared and populated with sorted, duplicate-free `src_idx` values.
      */
@@ -325,6 +354,192 @@ using MappingDescriptor = std::variant<
         BitmaskSurvivor1To1,
         PiecewiseRunMap,
         TimeGroupedMapping>;
+
+/**
+ * @defgroup EntityMutationReceipts Container Mutation Receipts
+ * @ingroup Entity
+ * @brief Lightweight structural index-transition receipts returned directly by entity-bearing containers.
+ *
+ * When an ordered container mutates its storage in place (insert, splice, coalesce, split,
+ * compaction, partition transfer, or subset copy), only the container's own storage pass observes
+ * the exact pre- to post-mutation flat-index transition in $O(1)$ or single-pass $O(N)$.
+ *
+ * Receipt types in this group share three contracts:
+ * 1. **Single-pass container authority:** Produced inside the container's mutating method alongside
+ *    element `EntityId` minting/tombstoning and `ContainerIdentity::edit_version` advancement, so
+ *    callers never clone containers or snapshot before/after `EntityId` vectors to infer diffs.
+ * 2. **Exact version-advance signal (`explicit operator bool()`):** Evaluates to `true` if and only
+ *    if container storage (and `edit_version`) actually changed; no-op calls return `false` with
+ *    zero heap allocations.
+ * 3. **Zero-cost discardability:** Local or unbound callers ignoring the return value pay zero
+ *    `MappingDescriptor` construction cost (and zero heap allocations for stack receipts such as
+ *    @ref SortedSpliceReceipt); provenance-recording callers materialize @ref MappingDescriptor
+ *    edges on demand.
+ * @{
+ */
+
+/**
+ * @brief Stack-allocated $O(1)$ structural receipt for a single sorted-container splice (`0` heap allocations when discarded).
+ *
+ * Models replacing a contiguous pre-edit slice `[splice_pos, splice_pos + removed_in)` in an ordered
+ * container of length `n_before` with a contiguous post-edit slice `[splice_pos, splice_pos + inserted_out)`
+ * while leaving `[0, splice_pos)` fixed and shifting `[splice_pos + removed_in, n_before)` by
+ * `inserted_out - removed_in`:
+ * - Pure insert (`removed_in == 0, inserted_out == 1`): newly inserted element has `0` upstream parents.
+ * - In-place resize (`removed_in == 1, inserted_out == 1`): collapses to `16 B` @ref AffineBijection1To1.
+ * - $K:1$ coalesce (`removed_in == K, inserted_out == 1`): merged slot connects to all $K$ absorbed parents.
+ * - $1:2$ split (`removed_in == 1, inserted_out == 2`): both split children connect to `splice_pos`.
+ * - Single delete (`removed_in == 1, inserted_out == 0`): deleted slot maps to `0` children; suffix shifts left by `1`.
+ */
+struct SortedSpliceReceipt {
+    std::size_t n_before = 0;    ///< Pre-edit container element count
+    std::size_t splice_pos = 0;  ///< First affected flat storage index (`<= n_before`)
+    std::size_t removed_in = 0;  ///< Count of contiguous pre-edit elements replaced (`splice_pos + removed_in <= n_before`)
+    std::size_t inserted_out = 0;///< Count of contiguous post-edit elements written at `splice_pos`
+    bool changed = false;        ///< `false` when the call was a no-op (e.g. duplicate or contained interval)
+
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return changed; }
+
+    [[nodiscard]] constexpr bool operator==(SortedSpliceReceipt const &) const noexcept = default;
+
+    /**
+     * @brief Materialize the exact before->after flat-index @ref MappingDescriptor on demand.
+     */
+    [[nodiscard]] MappingDescriptor toMappingDescriptor() const;
+};
+
+/**
+ * @brief Single-pass batch deletion receipt (`0` heap allocations when `removed_count == 0`).
+ *
+ * Captures the exact pre- to post-compaction survival bitmask (`0 .. n_before - 1`) produced
+ * during order-preserving element removal in an ordered container. When `removed_count == 0`,
+ * `survivors` remains default-constructed with zero heap capacity.
+ */
+struct RemovalReceipt {
+    std::size_t removed_count = 0;  ///< Number of elements removed (`0` on no-op)
+    BitmaskSurvivor1To1 survivors{};///< Populated when `removed_count > 0`
+
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return removed_count > 0U; }
+
+    [[nodiscard]] bool operator==(RemovalReceipt const &) const noexcept = default;
+
+    /**
+     * @brief Copy the survivor bitmask into a @ref MappingDescriptor.
+     */
+    [[nodiscard]] MappingDescriptor toMappingDescriptor() const & {
+        return MappingDescriptor{survivors};
+    }
+
+    /**
+     * @brief Move the survivor bitmask into a @ref MappingDescriptor without copying word buffers.
+     */
+    [[nodiscard]] MappingDescriptor toMappingDescriptor() && noexcept {
+        return MappingDescriptor{std::move(survivors)};
+    }
+};
+
+/**
+ * @brief Same-type two-container partition transfer receipt (`src@v1 + dst@v1 -> src@v2 + dst@v2`).
+ *
+ * Captures the three flat-index mappings produced during an element transfer from a source
+ * container (`input_slot_idx = 0`) into a destination container (`input_slot_idx = 1`) with zero
+ * heap allocations when `moved_count == 0`:
+ * - `src_survivors`: `src_before -> src_after` survival bitmask for remaining source elements.
+ * - `dst_from_src`: `dst_after <-> src_before` run map for transferred elements (`slot 0`).
+ * - `dst_retained`: `dst_after <-> dst_before` run map for pre-existing destination elements (`slot 1`).
+ */
+struct TransferReceipt {
+    std::size_t moved_count = 0;        ///< Number of elements transferred (`0` on no-op)
+    BitmaskSurvivor1To1 src_survivors{};///< Source survivor bitmask (`src_before -> src_after`)
+    PiecewiseRunMap dst_from_src{};     ///< Transferred elements (`dst_after <-> src_before`, slot 0)
+    PiecewiseRunMap dst_retained{};     ///< Pre-existing destination elements (`dst_after <-> dst_before`, slot 1)
+
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return moved_count > 0U; }
+
+    [[nodiscard]] bool operator==(TransferReceipt const &) const noexcept = default;
+
+    /**
+     * @brief Construct a @ref TransferReceipt in $O(N_{\text{src}}/64 + K \log K)$ from sorted
+     *        erased source indices and non-decreasing pre-insertion destination cut positions.
+     *
+     * Models inserting `K` moved elements at non-decreasing pre-edit destination offsets
+     * `0 <= dst_insert_cuts[0] <= ... <= dst_insert_cuts[K - 1] <= dst_count_before`, where moved
+     * item `m` originated at `src_idx_by_cut[m]` (`< src_count_before`) and lands at post-edit
+     * destination index `dst_insert_cuts[m] + m`, shifting retained destination slices right.
+     *
+     * @pre `erased_src_indices.size() == dst_insert_cuts.size() == src_idx_by_cut.size()`
+     * @pre `dst_insert_cuts` is non-decreasing with every entry `<= dst_count_before`
+     */
+    [[nodiscard]] static TransferReceipt fromSortedInsertCuts(
+            std::size_t src_count_before,
+            std::span<std::size_t const> erased_src_indices,
+            std::size_t dst_count_before,
+            std::span<std::size_t const> dst_insert_cuts,
+            std::span<std::size_t const> src_idx_by_cut);
+};
+
+/**
+ * @brief Same-type two-container (or self-copy) subset copy receipt (`src@v1 + dst@v1 -> dst@v2`).
+ *
+ * Captures the two flat-index mappings produced when copying a subset of elements from a source
+ * container (`input_slot_idx = 0`) into a destination container (`input_slot_idx = 1`) with zero
+ * heap allocations when `copied_count == 0`:
+ * - `dst_from_src`: `dst_after <-> src_before` run/outlier map for copied or coalesced elements (`slot 0`).
+ * - `dst_retained_or_absorbed`: `dst_after <-> dst_before` run/outlier map for pre-existing
+ *   destination elements retained in place or absorbed during disjoint interval merging (`slot 1`).
+ */
+struct CopyReceipt {
+    std::size_t copied_count = 0;              ///< Number of copied elements contributing to destination changes (`0` on no-op)
+    PiecewiseRunMap dst_from_src{};            ///< Copied/coalesced source mapping (`slot 0`)
+    PiecewiseRunMap dst_retained_or_absorbed{};///< Retained runs + absorbed disjoint outliers (`slot 1`)
+
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return copied_count > 0U; }
+
+    [[nodiscard]] bool operator==(CopyReceipt const &) const noexcept = default;
+
+    /**
+     * @brief Combine `dst_from_src` and `dst_retained_or_absorbed` into a single `before -> after`
+     *        @ref PiecewiseRunMap when `src` and `dst` refer to the same container (`self-copy`).
+     */
+    [[nodiscard]] PiecewiseRunMap toSelfCopyRunMap() const;
+
+    /**
+     * @brief Build only the shifted-retained destination @ref PiecewiseRunMap (`dst_before -> dst_after`)
+     *        for `K` elements inserted at non-decreasing pre-edit cut offsets (`O(K)`).
+     *
+     * @pre `dst_insert_cuts` is non-decreasing with every entry `<= dst_count_before`
+     */
+    [[nodiscard]] static PiecewiseRunMap retainedRunsFromSortedInsertCuts(
+            std::size_t dst_count_before,
+            std::span<std::size_t const> dst_insert_cuts);
+
+    /**
+     * @brief Construct a @ref CopyReceipt in $O(K \log K)$ for non-coalescing insertions (`1:1`
+     *        copied elements inserted at non-decreasing pre-edit destination cut offsets).
+     *
+     * @pre `dst_insert_cuts.size() == src_idx_by_cut.size()`
+     * @pre `dst_insert_cuts` is non-decreasing with every entry `<= dst_count_before`
+     */
+    [[nodiscard]] static CopyReceipt fromSortedInsertCuts(
+            std::size_t dst_count_before,
+            std::span<std::size_t const> dst_insert_cuts,
+            std::span<std::size_t const> src_idx_by_cut);
+};
+
+/**
+ * @brief Compose two sequential flat-index mappings `first` (`V_0 -> V_1`) and `second` (`V_1 -> V_2`)
+ *        into a single `V_0 -> V_2` @ref MappingDescriptor.
+ *
+ * Preserves $O(1)$ @ref AffineBijection1To1 and identity-bitmask fast paths, and intersects
+ * @ref ContiguousIndexRun intervals plus propagates @ref SparseIndexOutlier pairs in
+ * $O((R_1 + R_2) \log R_1 + K_1 + K_2)$ (independent of container element count $N$).
+ * If either operand is @ref TimeGroupedMapping, degrades to an `AllToOneByTime` @ref TimeGroupedMapping.
+ */
+[[nodiscard]] MappingDescriptor composeFlatIndexMappings(
+        MappingDescriptor const & first,
+        MappingDescriptor const & second);
+
+/** @} */
 
 /**
  * @brief Dispatch `dst_idx -> src_idx` resolution across flat-index mapping variants

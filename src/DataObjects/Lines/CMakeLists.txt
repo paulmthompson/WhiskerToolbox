@@ -28,7 +28,7 @@ target_link_libraries(LineData PUBLIC
     TimeFrame                # TimeFrame  
     Entity                   # Entity
     DataTypeTraits           # DataTypeTraits
-    RaggedTimeSeries         # RaggedTimeSeries
+    SpatialRaggedTimeSeries  # SpatialRaggedTimeSeries (+ RaggedTimeSeries)
 )
 
 set_target_compiler_warnings(LineData)

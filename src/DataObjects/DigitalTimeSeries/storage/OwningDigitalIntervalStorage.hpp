@@ -1,6 +1,14 @@
 /**
  * @file OwningDigitalIntervalStorage.hpp
- * @brief Owning digital interval storage backend with LazyEntityIdIndex acceleration.
+ * @brief Owning Structure-of-Arrays digital interval storage backend with LazyEntityIdIndex acceleration
+ *
+ * Maintains sorted parallel arrays of `TimeFrameInterval` bounds and `EntityId` handles with
+ * $O(\log N)$ binary-search interval queries, lazy `prefix_max_end` overlap pruning for
+ * non-disjoint layouts, and 3-tier `LazyEntityIdIndex` reverse `EntityId` lookups.
+ *
+ * @note Owns contiguous in-memory interval and `EntityId` buffers; Copy-on-Write view slicing,
+ *       lazy range evaluation, and `EntityRegistry` lifecycle registration belong to sibling
+ *       storage backends and `DigitalIntervalSeries`.
  */
 #ifndef OWNING_DIGITAL_INTERVAL_STORAGE_HPP
 #define OWNING_DIGITAL_INTERVAL_STORAGE_HPP
@@ -54,15 +62,19 @@ public:
     // ========== Modification ==========
 
     /**
-     * @brief Add an interval
-     * 
-     * If an interval with the same start/end already exists, it is not added (returns false).
-     * 
+     * @brief Add an interval in canonical `(start, end)` sorted order.
+     *
+     * If an interval with the same start and end already exists, it is not added (`returns false`).
+     *
      * @param interval The interval to add
      * @param entity_id The EntityId for this interval
+     * @param out_inserted_index Optional output receiving the 0-based flat index where @p interval was inserted
      * @return true if added, false if duplicate
      */
-    bool addInterval(TimeFrameInterval const & interval, EntityId entity_id);
+    bool addInterval(
+            TimeFrameInterval const & interval,
+            EntityId entity_id,
+            std::size_t * out_inserted_index = nullptr);
 
     /**
      * @brief Remove an interval by exact match

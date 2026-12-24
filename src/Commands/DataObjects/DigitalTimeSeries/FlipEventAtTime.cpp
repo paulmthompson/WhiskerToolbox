@@ -33,47 +33,32 @@ CommandResult FlipEventAtTime::execute(CommandContext const & ctx) {
     if (!ctx.data_manager) {
         return CommandResult::error("FlipEventAtTime requires CommandContext::data_manager");
     }
-    if (_params.data_key.empty()) {
-        return CommandResult::error("FlipEventAtTime requires a non-empty data_key");
-    }
+    using Neuralyzer::Entity::Lineage::MappingDescriptor;
+    using Neuralyzer::Entity::Lineage::StepRecipe;
 
-    auto series = ctx.data_manager->getData<DigitalIntervalSeries>(_params.data_key);
-    if (!series) {
-        return CommandResult::error(
-                "FlipEventAtTime: no DigitalIntervalSeries at key '" + _params.data_key + "'");
-    }
-    if (series->isView() || series->isLazy()) {
-        return CommandResult::error(
-                "FlipEventAtTime: cannot mutate view or lazy DigitalIntervalSeries '" +
-                _params.data_key + "'");
-    }
-    if (series->layout() != IntervalLayout::Disjoint) {
-        return CommandResult::error(
-                "FlipEventAtTime requires IntervalLayout::Disjoint on '" + _params.data_key + "'");
-    }
-
-    TimeFrame unused_source_tf{};
-    std::shared_ptr<TimeFrame> const series_tf = series->getTimeFrame();
-    TimeFrame const & source_tf = series_tf ? *series_tf : unused_source_tf;
-
-    EntityId const cid = ctx.data_manager->resolveDataKey(_params.data_key);
-    VersionedEntityId const before_vid = detail::snapshotContainerVersion(*ctx.data_manager, cid);
-    std::vector<TimeFrameInterval> const before_ivs = detail::snapshotStoredIntervals(*series);
-    std::vector<EntityId> const before_ids =
-            detail::snapshotOrderedDiscreteIds(DataTypeVariant{series});
-
-    bool const had_interval =
-            series->hasIntervalAtTime(TimeFrameIndex(_params.time), source_tf);
-    series->setEventAtTime(TimeFrameIndex(_params.time), !had_interval);
-    static_cast<void>(detail::commitIntervalMutationOpNode(
+    return detail::mutateContainerInPlace<DigitalIntervalSeries>(
             *ctx.data_manager,
-            before_vid,
-            before_ivs,
-            before_ids,
-            *series,
-            "FlipEventAtTime",
-            toJson()));
-    return CommandResult::ok({_params.data_key});
+            _params.data_key,
+            StepRecipe{.operation_name = "FlipEventAtTime", .params_json = toJson()},
+            [&](DigitalIntervalSeries & series)
+                    -> std::expected<std::optional<MappingDescriptor>, std::string> {
+                if (series.layout() != IntervalLayout::Disjoint) {
+                    return std::unexpected(
+                            "FlipEventAtTime requires IntervalLayout::Disjoint on '" +
+                            _params.data_key + "'");
+                }
+                TimeFrame unused_source_tf{};
+                std::shared_ptr<TimeFrame> const series_tf = series.getTimeFrame();
+                TimeFrame const & source_tf = series_tf ? *series_tf : unused_source_tf;
+                bool const had_interval =
+                        series.hasIntervalAtTime(TimeFrameIndex(_params.time), source_tf);
+                auto const receipt =
+                        series.setEventAtTime(TimeFrameIndex(_params.time), !had_interval);
+                if (!receipt.changed) {
+                    return std::optional<MappingDescriptor>{std::nullopt};
+                }
+                return std::optional<MappingDescriptor>{receipt.toMappingDescriptor()};
+            });
 }
 
 }// namespace commands

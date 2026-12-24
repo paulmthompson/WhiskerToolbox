@@ -44,25 +44,44 @@
  * - Automatic time conversion when querying across timeframes
  * - Efficient range queries using binary search on indices
  * 
- * ## Entity System Integration
+ * ## Entity Identity & Mutation Receipts
  * 
- * Each interval can have an associated EntityId for tracking across the application.
- * When setIdentityContext() is called with an EntityRegistry, new intervals are
- * automatically assigned unique EntityIds. This enables:
- * - Linking intervals to analysis results
- * - Group-based selection and filtering
- * - Cross-data-type entity tracking
+ * - **Container & element identity:** An embedded `ContainerIdentity` tracks the container's
+ *   `EntityId` and 1-based `version()`. Default-constructed, copied, and Copy-on-Write view
+ *   instances remain unbound (`containerId() == EntityId{0}`), incurring zero `EntityRegistry`
+ *   locks. When bound to an `EntityRegistry`, mutating methods automatically mint, preserve, or
+ *   tombstone per-interval `EntityId`s (for `IntervalLayout::Disjoint` merges, the earliest-start
+ *   interval's `EntityId` is retained while absorbed intervals are tombstoned) and advance
+ *   `version()` on real storage changes.
+ * - **Zero-allocation splice, single-pass removal, & coalescing copy receipts:** Single-interval
+ *   mutators (`addEvent`, `setEventAtTime`, `removeInterval`) return a stack-allocated
+ *   `Neuralyzer::Entity::Lineage::SortedSpliceReceipt`, batch deletion
+ *   (`deleteByEntityIdsWithReceipt`) returns a `Neuralyzer::Entity::Lineage::RemovalReceipt`, and
+ *   subset copying (`copyByEntityIdsWithReceipt`) returns a
+ *   `Neuralyzer::Entity::Lineage::CopyReceipt` encapsulating `IntervalLayout::Disjoint`
+ *   `inherited_id` expansion and absorbed-interval tracking (`0` `materialize()` copies on View or
+ *   Lazy sources). Callers recording provenance in `EntityRegistry` convert these receipts without
+ *   snapshotting before/after container state.
+ * - **Zero-copy owning spans:** `owningIntervalsSpan()` and `owningEntityIdsSpan()` expose
+ *   read-only contiguous spans over `OwningDigitalIntervalStorage` (`{}` on View or Lazy storage)
+ *   for zero-allocation batch tombstoning and in-place revision carry-forward.
  * 
  * @see DigitalIntervalStorage.hpp for storage implementation details
  * @see ClockTicksIntervalWithId for the element type returned by view()
  * @see IntervalWithId for index-based lazy-pipeline element type
  * @see TimeFrame for time base management
- * @see EntityRegistry for entity ID management
+ * @see ContainerIdentity for intrinsic container identity and version tracking
+ * @see EntityRegistry for session entity liveness and provenance storage
+ * @see EntityMutationReceipts for the container mutation receipt contract (`SortedSpliceReceipt`, `RemovalReceipt`, `CopyReceipt`)
+ * @note Owns sorted interval storage, Copy-on-Write views, per-interval `EntityId` slots, and
+ *       structural splice receipts; semantic operation recipes, session provenance graphs, and
+ *       cross-container orchestration reside in `EntityRegistry` and upper-tier callers.
  */
 
 #include "DigitalTimeSeries/IntervalWithId.hpp"// IntervalWithId struct for element access
 #include "Entity/ContainerIdentity.hpp"        // ContainerIdentity
 #include "Entity/EntityTypes.hpp"              // EntityId
+#include "Entity/Lineage/IndexMappings.hpp"    // SortedSpliceReceipt
 #include "Observer/Observer_Data.hpp"          // ObserverData base class
 #include "TimeFrame/TimeFrame.hpp"             // TimeFrame and TimeFrameIndex
 #include "TimeFrame/interval_data.hpp"         // Interval struct
@@ -74,6 +93,7 @@
 #include <memory>       // std::shared_ptr
 #include <optional>     // std::optional
 #include <ranges>       // std::ranges::views
+#include <span>         // std::span
 #include <string>       // std::string
 #include <string_view>  // std::string_view
 #include <unordered_set>// std::unordered_set
@@ -180,16 +200,25 @@ public:
 
     /**
      * @brief Constructor for DigitalIntervalSeries from a vector of intervals
-     * 
-     * Intervals are sorted during construction. EntityIds are initialized to 0.
-     * 
-     * @param digital_vector Vector of intervals (will be sorted)
+     *
+     * Creates a series with `IntervalLayout::Disjoint`. Intervals are sorted and any
+     * overlapping or contiguous (`prev.end + 1 == curr.start`) intervals are coalesced,
+     * matching the invariant enforced incrementally by @ref addEvent(). EntityIds are
+     * initialized to 0.
+     *
+     * To preserve overlapping or adjacent intervals without coalescing, use
+     * @ref createOverlapping().
+     *
+     * @param digital_vector Vector of intervals (will be sorted and coalesced)
      */
     explicit DigitalIntervalSeries(std::vector<TimeFrameInterval> digital_vector);
 
     /**
      * @brief Constructor from float pairs (legacy support)
-     * 
+     *
+     * Creates a series with `IntervalLayout::Disjoint`, sorting and coalescing any
+     * overlapping or contiguous intervals identically to @ref addEvent().
+     *
      * @param digital_vector Vector of (start, end) pairs as floats
      */
     explicit DigitalIntervalSeries(std::vector<std::pair<float, float>> const & digital_vector);
@@ -327,25 +356,36 @@ public:
     // ========== Setters ==========
 
     /**
-     * @brief Add a new interval to the series in sorted order.
+     * @brief Add a new interval to the series in sorted order (coalescing overlaps in Disjoint layout).
+     *
+     * Returns a zero-allocation stack @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt describing
+     * the exact contiguous flat-index splice (`changed == false` on duplicate/contained no-ops).
      *
      * @perf_role DigitalIntervalSeries::monotonic_append
      * @perf_time NlgN
      * @perf_alloc linear_bytes
      */
-    void addEvent(TimeFrameInterval new_interval);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameInterval new_interval);
 
-    void addEvent(TimeFrameIndex start, TimeFrameIndex end);
-
-    void setEventAtTime(TimeFrameIndex time, bool event);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameIndex start, TimeFrameIndex end);
 
     /**
-     * @brief Remove an interval from the series
-     * 
-     * @param interval The interval to remove
-     * @return True if the interval was found and removed, false otherwise
+     * @brief Set or clear single-frame interval coverage on a Disjoint series.
+     *
+     * @return Zero-allocation @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt capturing
+     *         insert, extend/trim (`1 -> 1`), bridge merge (`2 -> 1`), interior split (`1 -> 2`),
+     *         or 1-frame delete (`1 -> 0`).
      */
-    bool removeInterval(TimeFrameInterval const & interval);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt setEventAtTime(TimeFrameIndex time, bool event);
+
+    /**
+     * @brief Remove an exact-match interval from the series.
+     *
+     * @param interval The interval to remove
+     * @return @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt (`static_cast<bool>(receipt)` is
+     *         `true` if the interval was found and removed, `false` otherwise)
+     */
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt removeInterval(TimeFrameInterval const & interval);
 
     /**
      * @brief Remove multiple intervals from the series
@@ -359,7 +399,9 @@ public:
     void setEventsAtTimes(std::vector<T> times, std::vector<B> events) {
         bool changed = false;
         for (size_t i = 0; i < times.size(); ++i) {
-            changed = _setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i]) || changed;
+            if (_setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i])) {
+                changed = true;
+            }
         }
         if (changed) {
             _identity.bumpVersion();
@@ -374,8 +416,8 @@ public:
      * @brief Copy intervals with specific EntityIds to another DigitalIntervalSeries
      *
      * Copies all intervals matching the given EntityIds to the target series.
-     * Copied intervals get new EntityIds in the target based on the target's
-     * identity context (via addEvent which auto-assigns EntityIds).
+     * Copied intervals receive fresh EntityIds in the target when the target is bound
+     * to an EntityRegistry (via addEvent).
      *
      * @note When the target layout is Disjoint, addEvent merges overlapping intervals and
      *       the number of intervals added may be fewer than the number of EntityIds matched.
@@ -390,6 +432,28 @@ public:
                                 NotifyObservers notify);
 
     /**
+     * @brief Copy intervals matching @p entity_ids (directly from Owning, View, or Lazy storage
+     *        without materializing temporary containers) into @p target and return a zero-snapshot
+     *        @ref Neuralyzer::Entity::Lineage::CopyReceipt (`0` heap allocations on no-op).
+     *
+     * Encapsulates `IntervalLayout::Disjoint` `inherited_id` expansion and multi-interval
+     * coalescing without snapshotting the entire destination container.
+     *
+     * @param src_time_frame Optional source clock for cross-clock interval bound conversion
+     * @param dst_time_frame Optional destination clock for cross-clock interval bound conversion
+     * @param out_minted_or_expanded_dst_ids Optional set cleared and populated with minted or expanded `EntityId`s in @p target
+     * @param out_absorbed_dst_intervals Optional vector cleared and populated with pre-copy @p target intervals absorbed/expanded by `Disjoint` merges
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::CopyReceipt copyByEntityIdsWithReceipt(
+            DigitalIntervalSeries & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify = NotifyObservers::Yes,
+            TimeFrame const * src_time_frame = nullptr,
+            TimeFrame const * dst_time_frame = nullptr,
+            std::unordered_set<EntityId> * out_minted_or_expanded_dst_ids = nullptr,
+            std::vector<TimeFrameInterval> * out_absorbed_dst_intervals = nullptr) const;
+
+    /**
      * @brief Delete intervals matching specific EntityIds from this series
      *
      * Removes matching intervals in O(N), tombstones their EntityIds in a single batch,
@@ -402,6 +466,14 @@ public:
      */
     std::size_t deleteByEntityIds(std::unordered_set<EntityId> const & entity_ids,
                                   NotifyObservers notify = NotifyObservers::Yes);
+
+    /**
+     * @brief Delete intervals matching @p entity_ids in a single $O(N)$ pass and return a
+     *        @ref Neuralyzer::Entity::Lineage::RemovalReceipt (`0` heap allocations on no-op).
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::RemovalReceipt
+    deleteByEntityIdsWithReceipt(std::unordered_set<EntityId> const & entity_ids,
+                                 NotifyObservers notify = NotifyObservers::Yes);
 
     // NOTE: moveByEntityIds is intentionally NOT implemented for DigitalIntervalSeries.
     //
@@ -511,6 +583,18 @@ public:
                                  EntityId container_id,
                                  std::uint32_t synced_version,
                                  std::vector<EntityId> assigned_ids);
+
+    /**
+     * @brief Read-only contiguous span of sorted `TimeFrameInterval` values when backed by
+     *        `OwningDigitalIntervalStorage` (empty span on View or Lazy storage).
+     */
+    [[nodiscard]] std::span<TimeFrameInterval const> owningIntervalsSpan() const noexcept;
+
+    /**
+     * @brief Read-only contiguous span of owned `IntervalEntity` IDs when backed by
+     *        `OwningDigitalIntervalStorage` (empty span on View or Lazy storage).
+     */
+    [[nodiscard]] std::span<EntityId const> owningEntityIdsSpan() const noexcept;
 
     EntityId bindAndRebuildEntityIds(std::string_view data_key,
                                      std::shared_ptr<EntityRegistry> const & registry,
@@ -771,12 +855,25 @@ private:
 
     /**
      * @brief Core mutation logic for adding/merging intervals.
-     * @return The merged interval if storage changed, std::nullopt if the new interval
-     *         was fully contained in an existing interval (no-op).
+     * @return Zero-allocation @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt (`changed == false`
+     *         when the new interval was duplicate or fully contained in an existing disjoint interval).
      */
-    std::optional<TimeFrameInterval> _addEventInternal(TimeFrameInterval new_interval);
-    bool _setEventAtTimeInternal(TimeFrameIndex time, bool event);
-    bool _removeEventAtTimeInternal(TimeFrameIndex time);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt _addEventInternal(TimeFrameInterval new_interval);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt _setEventAtTimeInternal(TimeFrameIndex time, bool event);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt _removeEventAtTimeInternal(TimeFrameIndex time);
+    Neuralyzer::Entity::Lineage::RemovalReceipt _deleteByEntityIdsImpl(
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify,
+            bool build_receipt);
+    std::pair<std::size_t, Neuralyzer::Entity::Lineage::CopyReceipt> _copyByEntityIdsImpl(
+            DigitalIntervalSeries & target,
+            std::unordered_set<EntityId> const & entity_ids,
+            NotifyObservers notify,
+            TimeFrame const * src_time_frame,
+            TimeFrame const * dst_time_frame,
+            bool build_receipt,
+            std::unordered_set<EntityId> * out_minted_or_expanded_dst_ids,
+            std::vector<TimeFrameInterval> * out_absorbed_dst_intervals) const;
 
     /**
      * @brief Lazy range of clock-tick intervals for CONTAINED or OVERLAPPING queries.

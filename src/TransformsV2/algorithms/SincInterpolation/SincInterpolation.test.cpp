@@ -26,7 +26,10 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager.hpp"
+#include "DataManager/DerivedPropertyCache.hpp"
+#include "DataManager/GapSegmentsTag.hpp"
 #include "DataManager/utils/DerivedTimeFrame.hpp"
+#include "ParameterSchema/ParameterSchema.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include "fixtures/pipeline/pipeline_json_test_helpers.hpp"
@@ -1219,5 +1222,158 @@ TEST_CASE("SincInterpolation output carries upsampled TimeFrameIndex values",
         REQUIRE(result_times[0].getValue() == 8600);
         // Original sample 1 position: 2151 * 4 = 8604
         REQUIRE(result_times[4].getValue() == 8604);
+    }
+}
+
+// ============================================================================
+// Physical ClockTicks Gap Isolation & Short-Chunk Tests
+// ============================================================================
+
+TEST_CASE("SincInterpolation respects physical ClockTicks gaps without cross-gap ringing",
+          "[transforms][v2][sinc][gaps]") {
+    ComputeContext const ctx;
+
+    SECTION("Sparse TimeFrameIndex gap isolates segments and omits in-gap sub-samples") {
+        // Segment 0: t = 0..19, constant 0.0f
+        // Segment 1: t = 100..119, constant 100.0f
+        std::vector<float> vals;
+        std::vector<TimeFrameIndex> times;
+        vals.reserve(40);
+        times.reserve(40);
+        for (int i = 0; i < 20; ++i) {
+            vals.push_back(0.0f);
+            times.emplace_back(i);
+        }
+        for (int i = 100; i < 120; ++i) {
+            vals.push_back(100.0f);
+            times.emplace_back(i);
+        }
+        auto const input = std::make_shared<AnalogTimeSeries>(std::move(vals), std::move(times));
+
+        SincInterpolationParams params;
+        params.upsampling_factor = 4;
+        params.kernel_half_width = 8;
+
+        auto const result = sincInterpolation(*input, params, ctx);
+        REQUIRE(result != nullptr);
+
+        // Each 20-sample segment yields (20 - 1) * 4 + 1 = 77 samples; total = 154
+        REQUIRE(result->getNumSamples() == 154U);
+        auto const out_vals = result->getAnalogTimeSeries();
+        auto const out_times = result->getTimeSeries();
+
+        for (size_t i = 0; i < 77U; ++i) {
+            CHECK(out_times[i].getValue() == static_cast<int64_t>(i));
+            CHECK_THAT(out_vals[i], Catch::Matchers::WithinAbs(0.0f, 1e-4f));
+        }
+        for (size_t i = 0; i < 77U; ++i) {
+            CHECK(out_times[77U + i].getValue() == 400 + static_cast<int64_t>(i));
+            CHECK_THAT(out_vals[77U + i], Catch::Matchers::WithinAbs(100.0f, 1e-3f));
+        }
+    }
+
+    SECTION("Hardware dropout on dense TimeFrame prevents cross-gap ringing") {
+        // Dense frames 0..39 on a 10-tick clock with a 5000-tick dropout between frame 19 and 20
+        std::vector<int> clock_ticks;
+        clock_ticks.reserve(40);
+        std::vector<float> vals(40);
+        for (int i = 0; i < 20; ++i) {
+            clock_ticks.push_back(i * 10);
+            vals[static_cast<size_t>(i)] = 0.0f;
+        }
+        for (size_t i = 0; i < 20U; ++i) {
+            clock_ticks.push_back(5000 + static_cast<int>(i) * 10);
+            vals[20U + i] = 100.0f;
+        }
+
+        auto const tf = std::make_shared<TimeFrame>(clock_ticks);
+        auto const input = std::make_shared<AnalogTimeSeries>(std::move(vals), 40U);
+        input->setTimeFrame(tf);
+
+        SincInterpolationParams params;
+        params.upsampling_factor = 4;
+        params.kernel_half_width = 8;
+
+        auto const result = sincInterpolation(*input, params, ctx);
+        REQUIRE(result != nullptr);
+        // Two 20-sample segments -> 77 + 77 = 154 samples; gap indices 77, 78, 79 omitted
+        REQUIRE(result->getNumSamples() == 154U);
+        auto const out_vals = result->getAnalogTimeSeries();
+        auto const out_times = result->getTimeSeries();
+
+        CHECK(out_times[76].getValue() == int64_t{19} * 4);
+        CHECK(out_times[77].getValue() == int64_t{20} * 4);
+        for (size_t i = 0; i < 77U; ++i) {
+            CHECK_THAT(out_vals[i], Catch::Matchers::WithinAbs(0.0f, 1e-4f));
+            CHECK_THAT(out_vals[77U + i], Catch::Matchers::WithinAbs(100.0f, 1e-3f));
+        }
+    }
+
+    SECTION("Isolated 1-sample island obeys DropChunk vs verbatim pass-through") {
+        // Segment 0: t = 0..4 (5 samples -> 17 upsampled)
+        // Segment 1: t = 100 (1 isolated sample)
+        std::vector<float> const vals = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 99.0f};
+        std::vector<TimeFrameIndex> const times = {
+                TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2},
+                TimeFrameIndex{3}, TimeFrameIndex{4}, TimeFrameIndex{100}};
+        auto const input = std::make_shared<AnalogTimeSeries>(vals, times);
+
+        SincInterpolationParams params;
+        params.upsampling_factor = 4;
+
+        auto const res_keep = sincInterpolation(*input, params, ctx);
+        REQUIRE(res_keep != nullptr);
+        REQUIRE(res_keep->getNumSamples() == 18U);
+        CHECK(res_keep->getTimeSeries().back() == TimeFrameIndex{400});
+        CHECK_THAT(res_keep->getAnalogTimeSeries().back(), Catch::Matchers::WithinAbs(99.0f, 1e-6f));
+
+        params.gap_policy.short_chunk_policy = ShortChunkPolicy::DropChunk;
+        auto const res_drop = sincInterpolation(*input, params, ctx);
+        REQUIRE(res_drop != nullptr);
+        REQUIRE(res_drop->getNumSamples() == 17U);
+        CHECK(res_drop->getTimeSeries().back() == TimeFrameIndex{16});
+    }
+
+    SECTION("Opt-out respect_gaps=false bridges across sparse gaps") {
+        std::vector<float> const vals = {0.0f, 0.0f, 100.0f, 100.0f};
+        std::vector<TimeFrameIndex> const times = {
+                TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{100}, TimeFrameIndex{101}};
+        auto const input = std::make_shared<AnalogTimeSeries>(vals, times);
+
+        SincInterpolationParams params;
+        params.upsampling_factor = 4;
+        params.gap_policy.respect_gaps = false;
+
+        auto const res = sincInterpolation(*input, params, ctx);
+        REQUIRE(res != nullptr);
+        // Unsegmented: (4 - 1) * 4 + 1 = 13 samples
+        REQUIRE(res->getNumSamples() == 13U);
+    }
+
+    SECTION("Schema annotator exposes gap_policy and DerivedPropertyCache caches GapSegmentsTag") {
+        auto const * schema = ElementRegistry::instance().getParameterSchema("SincInterpolation");
+        REQUIRE(schema != nullptr);
+        auto const * gap_field = schema->field("gap_policy");
+        REQUIRE(gap_field != nullptr);
+        CHECK(gap_field->display_name == "Gap Policy");
+        CHECK(static_cast<bool>(gap_field->nested_schema));
+
+        DataManager dm;
+        std::vector<int> const ticks = {0, 10, 20, 30, 40};
+        dm.setTime(TimeKey("sinc_clk"), std::make_shared<TimeFrame>(ticks));
+        auto const sig = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{0.0f, 1.0f, 2.0f, 3.0f, 4.0f}, 5U);
+        dm.setData<AnalogTimeSeries>("sinc_sig", sig, TimeKey("sinc_clk"));
+
+        auto const hosted = dm.getData<AnalogTimeSeries>("sinc_sig");
+        ComputeContext cached_ctx;
+        cached_ctx.property_cache = &dm.propertyCache();
+
+        SincInterpolationParams params;
+        params.upsampling_factor = 4;
+        auto const out = sincInterpolation(*hosted, params, cached_ctx);
+        REQUIRE(out != nullptr);
+        REQUIRE(out->getNumSamples() == 17U);
+        CHECK(dm.propertyCache().entryCount() == 1U);
     }
 }

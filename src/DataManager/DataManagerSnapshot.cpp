@@ -75,7 +75,7 @@ std::size_t entityCount(std::shared_ptr<AnalogTimeSeries> const & d) {
 }
 
 std::size_t entityCount(std::shared_ptr<RaggedAnalogTimeSeries> const & d) {
-    return d ? d->getTotalValueCount() : 0;
+    return d ? d->getTotalEntryCount() : 0;
 }
 
 std::size_t entityCount(std::shared_ptr<DigitalEventSeries> const & d) {
@@ -144,9 +144,9 @@ std::string contentHash(std::shared_ptr<AnalogTimeSeries> const & d) {
 std::string contentHash(std::shared_ptr<RaggedAnalogTimeSeries> const & d) {
     FnvHasher h;
     if (!d) return h.hexDigest();
-    for (auto const & [time, value]: d->elements()) {
-        h.feedInt64(time.getValue());
-        h.feedFloat(value);
+    for (auto const elem: d->elementsView()) {
+        h.feedInt64(elem.time().getValue());
+        h.feedFloat(elem.value());
     }
     return h.hexDigest();
 }

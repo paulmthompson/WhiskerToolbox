@@ -66,7 +66,9 @@ endmacro()
 macro(_whiskertoolbox_ensure_pch_host)
     if(NOT TARGET _whiskertoolbox_pch_host)
         set(_pch_host_src "${CMAKE_BINARY_DIR}/_pch_host.cpp")
-        file(WRITE "${_pch_host_src}" "// PCH host translation unit — do not edit\n")
+        if(NOT EXISTS "${_pch_host_src}")
+            file(WRITE "${_pch_host_src}" "// PCH host translation unit — do not edit\n")
+        endif()
 
         add_library(_whiskertoolbox_pch_host STATIC "${_pch_host_src}")
 
@@ -91,7 +93,9 @@ endmacro()
 macro(_whiskertoolbox_ensure_qt_pch_host)
     if(NOT TARGET _whiskertoolbox_qt_pch_host)
         set(_qt_pch_host_src "${CMAKE_BINARY_DIR}/_pch_qt_host.cpp")
-        file(WRITE "${_qt_pch_host_src}" "// Qt PCH host translation unit — do not edit\n")
+        if(NOT EXISTS "${_qt_pch_host_src}")
+            file(WRITE "${_qt_pch_host_src}" "// Qt PCH host translation unit — do not edit\n")
+        endif()
 
         add_library(_whiskertoolbox_qt_pch_host STATIC "${_qt_pch_host_src}")
 
@@ -126,7 +130,9 @@ endmacro()
 macro(_whiskertoolbox_ensure_test_pch_host)
     if(NOT TARGET _whiskertoolbox_test_pch_host)
         set(_test_pch_host_src "${CMAKE_BINARY_DIR}/_pch_test_host.cpp")
-        file(WRITE "${_test_pch_host_src}" "// Test PCH host translation unit — do not edit\n")
+        if(NOT EXISTS "${_test_pch_host_src}")
+            file(WRITE "${_test_pch_host_src}" "// Test PCH host translation unit — do not edit\n")
+        endif()
 
         add_library(_whiskertoolbox_test_pch_host STATIC "${_test_pch_host_src}")
 
@@ -154,7 +160,9 @@ endmacro()
 macro(_whiskertoolbox_ensure_qt_test_pch_host)
     if(NOT TARGET _whiskertoolbox_qt_test_pch_host)
         set(_qt_test_pch_host_src "${CMAKE_BINARY_DIR}/_pch_qt_test_host.cpp")
-        file(WRITE "${_qt_test_pch_host_src}" "// Qt Test PCH host translation unit — do not edit\n")
+        if(NOT EXISTS "${_qt_test_pch_host_src}")
+            file(WRITE "${_qt_test_pch_host_src}" "// Qt Test PCH host translation unit — do not edit\n")
+        endif()
 
         add_library(_whiskertoolbox_qt_test_pch_host STATIC "${_qt_test_pch_host_src}")
 

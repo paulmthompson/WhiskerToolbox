@@ -198,9 +198,9 @@ TEST_CASE("CoW Phase 0: AnalogTimeSeries and RaggedAnalogTimeSeries start at ver
     CHECK(ragged_ats.version() == 1U);
     ragged_ats.clearAll(NotifyObservers::No);// empty -> no-op
     CHECK(ragged_ats.version() == 1U);
-    ragged_ats.appendAtTime(TimeFrameIndex{10}, std::vector<float>{}, NotifyObservers::No);// empty -> no-op
+    ragged_ats.addAtTime(TimeFrameIndex{10}, std::vector<float>{}, NotifyObservers::No);// empty -> no-op
     CHECK(ragged_ats.version() == 1U);
-    ragged_ats.appendAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+    ragged_ats.addAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
     CHECK(ragged_ats.version() == 2U);
     CHECK_FALSE(ragged_ats.clearAtTime(TimeFrameIndex{99}, NotifyObservers::No));
     CHECK(ragged_ats.version() == 2U);
@@ -2257,6 +2257,174 @@ TEST_CASE("CoW Step 3.2b: 8-thread concurrent const readers on LineData views wh
             root->changeImageSize(ImageSize{.width = 256, .height = 256});
         }
         if (step == 45U) {
+            root->clearAll(NotifyObservers::No);
+        }
+    }
+
+    for (auto & th: readers) {
+        th.join();
+    }
+    CHECK(failures.load() == 0U);
+}
+
+TEST_CASE("CoW RaggedAnalogTimeSeries: createView, createFullView, nested views, and withTimeFrame isolate parent mutations",
+          "[cow][RaggedAnalogTimeSeries]") {
+    auto tf_primary = makeIdentityTimeFrame(5000);
+    auto tf_alt = makeIdentityTimeFrame(5000);
+
+    auto source = std::make_shared<RaggedAnalogTimeSeries>();
+    source->setTimeFrame(tf_primary);
+    for (int t = 0; t < 10; ++t) {
+        source->setDataAtTime(
+                TimeFrameIndex{static_cast<int64_t>(t * 10)},
+                std::vector<float>{static_cast<float>(t), static_cast<float>(t) + 0.5f},
+                NotifyObservers::No);
+    }
+    REQUIRE(source->getTotalEntryCount() == 20U);
+
+    float const * const original_buf = source->getStorageCache().data_ptr;
+    REQUIRE(original_buf != nullptr);
+
+    auto range_view = RaggedAnalogTimeSeries::createView(source, TimeFrameIndex{20}, TimeFrameIndex{50});
+    auto full_view = RaggedAnalogTimeSeries::createFullView(source);
+    auto clock_view = RaggedAnalogTimeSeries::withTimeFrame(source, tf_alt);
+    std::shared_ptr<RaggedAnalogTimeSeries> nested_view;
+    {
+        auto outer = RaggedAnalogTimeSeries::createView(source, TimeFrameIndex{10}, TimeFrameIndex{70});
+        nested_view = RaggedAnalogTimeSeries::createView(outer, TimeFrameIndex{30}, TimeFrameIndex{40});
+    }
+
+    REQUIRE(range_view->isView());
+    REQUIRE(full_view->isView());
+    REQUIRE(clock_view->isView());
+    REQUIRE(nested_view->isView());
+    CHECK(source->isStorageShared());
+
+    // Zero-copy sharing before parent mutation
+    CHECK(full_view->getStorageCache().data_ptr == original_buf);
+    CHECK(clock_view->getStorageCache().data_ptr == original_buf);
+    CHECK(clock_view->getTimeFrame() == tf_alt);
+    CHECK(range_view->getStorageCache().data_ptr == original_buf + 4);
+    CHECK(nested_view->getStorageCache().data_ptr == original_buf + 6);
+    CHECK(range_view->getTotalEntryCount() == 8U);
+    CHECK(nested_view->getTotalEntryCount() == 4U);
+
+    // Non-owning view rejects mutations cleanly
+    CHECK_THROWS_AS(range_view->addAtTime(TimeFrameIndex{20}, 9.0f, NotifyObservers::No), std::runtime_error);
+    CHECK_THROWS_AS(
+            range_view->setDataAtTime(TimeFrameIndex{20}, std::vector<float>{9.0f}, NotifyObservers::No),
+            std::runtime_error);
+    CHECK_THROWS_AS(
+            (void) range_view->clearAtTime(TimeFrameIndex{20}, NotifyObservers::No), std::runtime_error);
+    CHECK_THROWS_AS(range_view->clearAll(NotifyObservers::No), std::runtime_error);
+
+    // Mutate, overwrite, clear, and force reallocation on source
+    source->setDataAtTime(TimeFrameIndex{20}, std::vector<float>{-99.0f}, NotifyObservers::No);
+    CHECK_FALSE(source->isStorageShared());
+    CHECK(source->getStorageCache().data_ptr != original_buf);
+    CHECK(source->clearAtTime(TimeFrameIndex{30}, NotifyObservers::No));
+    for (int i = 0; i < 200; ++i) {
+        source->addAtTime(
+                TimeFrameIndex{static_cast<int64_t>(500 + i)}, static_cast<float>(i), NotifyObservers::No);
+    }
+    source->clearAll(NotifyObservers::No);
+    CHECK(source->getTotalEntryCount() == 0U);
+
+    // Every frozen view preserves its exact snapshot and pointers
+    CHECK(full_view->getTotalEntryCount() == 20U);
+    CHECK(clock_view->getTotalEntryCount() == 20U);
+    CHECK(range_view->getTotalEntryCount() == 8U);
+    CHECK(nested_view->getTotalEntryCount() == 4U);
+
+    auto const span20 = range_view->getSpanAtTime(TimeFrameIndex{20});
+    REQUIRE(span20.size() == 2U);
+    CHECK(span20[0] == 2.0f);
+    CHECK(span20[1] == 2.5f);
+
+    auto const span30 = nested_view->getSpanAtTime(TimeFrameIndex{30});
+    REQUIRE(span30.size() == 2U);
+    CHECK(span30[0] == 3.0f);
+    CHECK(span30[1] == 3.5f);
+
+    // Out-of-order parent storage sparse range view stays isolated too
+    auto ooo_source = std::make_shared<RaggedAnalogTimeSeries>();
+    ooo_source->setTimeFrame(tf_primary);
+    ooo_source->addAtTime(TimeFrameIndex{50}, 50.0f, NotifyObservers::No);
+    ooo_source->addAtTime(TimeFrameIndex{10}, 10.0f, NotifyObservers::No);
+    ooo_source->addAtTime(TimeFrameIndex{30}, 30.0f, NotifyObservers::No);
+    ooo_source->addAtTime(TimeFrameIndex{50}, 50.5f, NotifyObservers::No);
+
+    auto ooo_view = RaggedAnalogTimeSeries::createView(ooo_source, TimeFrameIndex{20}, TimeFrameIndex{50});
+    REQUIRE(ooo_view->isView());
+    CHECK(ooo_view->getTotalEntryCount() == 3U);
+    ooo_source->clearAll(NotifyObservers::No);
+
+    auto const ooo_span50 = ooo_view->getSpanAtTime(TimeFrameIndex{50});
+    REQUIRE(ooo_span50.size() == 2U);
+    CHECK(ooo_span50[0] == 50.0f);
+    CHECK(ooo_span50[1] == 50.5f);
+    CHECK(ooo_view->getSpanAtTime(TimeFrameIndex{30}).size() == 1U);
+    CHECK(ooo_view->getSpanAtTime(TimeFrameIndex{10}).empty());
+}
+
+TEST_CASE("CoW RaggedAnalogTimeSeries: worker-thread readers on CoW views are race-free across parent mutations",
+          "[cow][RaggedAnalogTimeSeries][threading]") {
+    auto tf = makeIdentityTimeFrame(5000);
+    auto root = std::make_shared<RaggedAnalogTimeSeries>();
+    root->setTimeFrame(tf);
+    for (int t = 0; t < 200; ++t) {
+        root->setDataAtTime(
+                TimeFrameIndex{static_cast<int64_t>(t * 10)},
+                std::vector<float>{static_cast<float>(t), static_cast<float>(t) + 0.25f},
+                NotifyObservers::No);
+    }
+
+    std::shared_ptr<RaggedAnalogTimeSeries const> const contig_view =
+            RaggedAnalogTimeSeries::createView(root, TimeFrameIndex{200}, TimeFrameIndex{1800});
+    REQUIRE(contig_view->getTotalEntryCount() == 322U);
+
+    double expected_sum = 0.0;
+    for (auto const elem: contig_view->elements()) {
+        expected_sum += static_cast<double>(elem.value()) + static_cast<double>(elem.time().getValue());
+    }
+
+    constexpr std::size_t kThreads = 4U;
+    std::latch start_gate(static_cast<std::ptrdiff_t>(kThreads + 1U));
+    std::atomic<std::size_t> failures{0U};
+    std::vector<std::thread> readers;
+    readers.reserve(kThreads);
+
+    for (std::size_t tid = 0; tid < kThreads; ++tid) {
+        readers.emplace_back([&] {
+            start_gate.arrive_and_wait();
+            for (int iter = 0; iter < 40; ++iter) {
+                double sum = 0.0;
+                for (auto const elem: contig_view->elements()) {
+                    sum += static_cast<double>(elem.value()) + static_cast<double>(elem.time().getValue());
+                }
+                if (sum != expected_sum) {
+                    failures.fetch_add(1U, std::memory_order_relaxed);
+                }
+                auto const & cache = contig_view->getStorageCache();
+                if (!cache.isValid() || cache.cache_size != 322U) {
+                    failures.fetch_add(1U, std::memory_order_relaxed);
+                }
+                auto const span = contig_view->getSpanAtTime(TimeFrameIndex{500});
+                if (span.size() != 2U || span[0] != 50.0f) {
+                    failures.fetch_add(1U, std::memory_order_relaxed);
+                }
+            }
+        });
+    }
+
+    start_gate.arrive_and_wait();
+    for (int step = 0; step < 64; ++step) {
+        root->setDataAtTime(
+                TimeFrameIndex{static_cast<int64_t>(step * 10)},
+                std::vector<float>{-1.0f, -2.0f, -3.0f},
+                NotifyObservers::No);
+        root->addAtTime(TimeFrameIndex{static_cast<int64_t>(3000 + step)}, -99.0f, NotifyObservers::No);
+        if (step == 32) {
             root->clearAll(NotifyObservers::No);
         }
     }

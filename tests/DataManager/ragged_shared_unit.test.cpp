@@ -15,12 +15,12 @@
  *   2. Adding the type to the TEMPLATE_TEST_CASE type list below
  */
 
-#include "fixtures/RaggedTestTraits.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
+#include "fixtures/RaggedTestTraits.hpp"
 
-#include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_template_test_macros.hpp>
+#include <catch2/catch_test_macros.hpp>
 
 #include <memory>
 #include <vector>
@@ -200,7 +200,7 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - getElementsInRange",
     // Add data at multiple time points
     Traits::add(data, TimeFrameIndex(5), Traits::sample1());
     Traits::add(data, TimeFrameIndex(10), Traits::sample1());
-    Traits::add(data, TimeFrameIndex(10), Traits::sample2()); // 2nd at same time
+    Traits::add(data, TimeFrameIndex(10), Traits::sample2());// 2nd at same time
     Traits::add(data, TimeFrameIndex(15), Traits::sample3());
     Traits::add(data, TimeFrameIndex(20), Traits::sample1());
     Traits::add(data, TimeFrameIndex(25), Traits::sample2());
@@ -208,21 +208,23 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - getElementsInRange",
     SECTION("Range includes some data") {
         TimeFrameInterval interval{TimeFrameIndex(10), TimeFrameIndex(20)};
         size_t count = 0;
-        for (auto [time, entity_id, data_ref] : data.getElementsInRange(interval)) {
-            (void)entity_id;
-            (void)data_ref;
+        for (auto [time, entity_id, data_ref]: data.getElementsInRange(interval)) {
+            (void) entity_id;
+            (void) data_ref;
             REQUIRE(time.getValue() >= 10);
             REQUIRE(time.getValue() <= 20);
             count++;
         }
-        REQUIRE(count == 4); // 2 at 10, 1 at 15, 1 at 20
+        REQUIRE(count == 4);// 2 at 10, 1 at 15, 1 at 20
     }
 
     SECTION("Range includes all data") {
         TimeFrameInterval interval{TimeFrameIndex(0), TimeFrameIndex(30)};
         size_t count = 0;
-        for (auto [time, entity_id, data_ref] : data.getElementsInRange(interval)) {
-            (void)time; (void)entity_id; (void)data_ref;
+        for (auto [time, entity_id, data_ref]: data.getElementsInRange(interval)) {
+            (void) time;
+            (void) entity_id;
+            (void) data_ref;
             count++;
         }
         REQUIRE(count == 6);
@@ -231,8 +233,10 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - getElementsInRange",
     SECTION("Range includes no data") {
         TimeFrameInterval interval{TimeFrameIndex(100), TimeFrameIndex(200)};
         size_t count = 0;
-        for (auto [time, entity_id, data_ref] : data.getElementsInRange(interval)) {
-            (void)time; (void)entity_id; (void)data_ref;
+        for (auto [time, entity_id, data_ref]: data.getElementsInRange(interval)) {
+            (void) time;
+            (void) entity_id;
+            (void) data_ref;
             count++;
         }
         REQUIRE(count == 0);
@@ -241,8 +245,9 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - getElementsInRange",
     SECTION("Range with single time point") {
         TimeFrameInterval interval{TimeFrameIndex(15), TimeFrameIndex(15)};
         size_t count = 0;
-        for (auto [time, entity_id, data_ref] : data.getElementsInRange(interval)) {
-            (void)entity_id; (void)data_ref;
+        for (auto [time, entity_id, data_ref]: data.getElementsInRange(interval)) {
+            (void) entity_id;
+            (void) data_ref;
             REQUIRE(time.getValue() == 15);
             count++;
         }
@@ -252,8 +257,10 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - getElementsInRange",
     SECTION("Range with start > end returns empty") {
         TimeFrameInterval interval{TimeFrameIndex(20), TimeFrameIndex(10)};
         size_t count = 0;
-        for (auto [time, entity_id, data_ref] : data.getElementsInRange(interval)) {
-            (void)time; (void)entity_id; (void)data_ref;
+        for (auto [time, entity_id, data_ref]: data.getElementsInRange(interval)) {
+            (void) time;
+            (void) entity_id;
+            (void) data_ref;
             count++;
         }
         REQUIRE(count == 0);
@@ -262,8 +269,9 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - getElementsInRange",
     SECTION("Range with same source/target timeframe") {
         TimeFrameInterval interval{TimeFrameIndex(10), TimeFrameIndex(20)};
         size_t count = 0;
-        for (auto [time, entity_id, data_ref] : data.getElementsInRange(interval, *timeframe)) {
-            (void)entity_id; (void)data_ref;
+        for (auto [time, entity_id, data_ref]: data.getElementsInRange(interval, *timeframe)) {
+            (void) entity_id;
+            (void) data_ref;
             REQUIRE(time.getValue() >= 10);
             REQUIRE(time.getValue() <= 20);
             count++;
@@ -297,11 +305,49 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - getElementsInRange with timeframe convers
     // Query video frames 1–2 (times 10–20) → should map to data indices 2–4
     TimeFrameInterval video_interval{TimeFrameIndex(1), TimeFrameIndex(2)};
     size_t count = 0;
-    for (auto [time, entity_id, data_ref] : data.getElementsInRange(video_interval, *video_timeframe)) {
-        (void)entity_id; (void)data_ref;
+    for (auto [time, entity_id, data_ref]: data.getElementsInRange(video_interval, *video_timeframe)) {
+        (void) entity_id;
+        (void) data_ref;
         REQUIRE(time.getValue() >= 2);
         REQUIRE(time.getValue() <= 4);
         count++;
     }
     REQUIRE(count == 3);
+}
+
+TEMPLATE_TEST_CASE("RaggedTimeSeries - hasDataAtTime, getCountAtTime, and getSpanAtTime",
+                   "[ragged][data][span]",
+                   LineData, MaskData, PointData) {
+
+    using Traits = RaggedTestTraits<TestType>;
+    TestType data;
+
+    CHECK_FALSE(data.hasDataAtTime(TimeFrameIndex(10)));
+    CHECK(data.getCountAtTime(TimeFrameIndex(10)) == 0);
+    CHECK(data.getSpanAtTime(TimeFrameIndex(10)).empty());
+
+    Traits::add(data, TimeFrameIndex(10), Traits::sample1());
+    Traits::add(data, TimeFrameIndex(10), Traits::sample2());
+    Traits::add(data, TimeFrameIndex(20), Traits::sample3());
+
+    CHECK(data.hasDataAtTime(TimeFrameIndex(10)));
+    CHECK_FALSE(data.hasDataAtTime(TimeFrameIndex(15)));
+    CHECK(data.getCountAtTime(TimeFrameIndex(10)) == 2);
+    CHECK(data.getCountAtTime(TimeFrameIndex(20)) == 1);
+    CHECK(data.getCountAtTime(TimeFrameIndex(15)) == 0);
+
+    auto const span10 = data.getSpanAtTime(TimeFrameIndex(10));
+    REQUIRE(span10.size() == 2);
+    auto const span20 = data.getSpanAtTime(TimeFrameIndex(20));
+    REQUIRE(span20.size() == 1);
+    CHECK(data.getSpanAtTime(TimeFrameIndex(15)).empty());
+
+    auto const src = std::make_shared<TestType>();
+    Traits::add(*src, TimeFrameIndex(10), Traits::sample1());
+    Traits::add(*src, TimeFrameIndex(10), Traits::sample2());
+    Traits::add(*src, TimeFrameIndex(20), Traits::sample3());
+    auto const view = TestType::createView(src, TimeFrameIndex(10), TimeFrameIndex(10));
+    REQUIRE(view != nullptr);
+    CHECK(view->getSpanAtTime(TimeFrameIndex(10)).size() == 2);
+    CHECK(view->getSpanAtTime(TimeFrameIndex(20)).empty());
 }

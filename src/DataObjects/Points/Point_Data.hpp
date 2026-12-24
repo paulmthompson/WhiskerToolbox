@@ -6,7 +6,7 @@
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Observer/Observer_Data.hpp"
-#include "RaggedTimeSeries/RaggedTimeSeries.hpp"
+#include "RaggedTimeSeries/SpatialRaggedTimeSeries.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
@@ -17,6 +17,20 @@
 #include <unordered_set>
 #include <vector>
 
+template<>
+struct RaggedElementTraits<Point2D<float>> {
+    static constexpr DM_DataType dm_data_type = DM_DataType::Points;
+    static constexpr bool has_entity_kind = true;
+    static constexpr EntityKind entity_kind = EntityKind::PointEntity;
+};
+
+extern template class OwningRaggedStorage<Point2D<float>>;
+extern template class ViewRaggedStorage<Point2D<float>>;
+extern template class RaggedStorageWrapper<Point2D<float>>;
+extern template class RaggedTimeSeries<Point2D<float>>;
+extern template class RaggedTimeSeriesView<Point2D<float>>;
+extern template class SpatialRaggedTimeSeries<Point2D<float>>;
+
 /**
  * @brief PointData
  *
@@ -26,7 +40,7 @@
  *
  * For example, keypoints for multiple body points could be a PointData object
  */
-class PointData : public RaggedTimeSeries<Point2D<float>> {
+class PointData : public SpatialRaggedTimeSeries<Point2D<float>> {
 public:
     // ========== Type Traits ==========
     /**
@@ -67,7 +81,7 @@ public:
     explicit PointData(std::map<TimeFrameIndex, std::vector<Point2D<float>>> const & data);
 
     // Inherit range constructor from base class for view-based construction
-    using RaggedTimeSeries<Point2D<float>>::RaggedTimeSeries;
+    using SpatialRaggedTimeSeries<Point2D<float>>::SpatialRaggedTimeSeries;
 
     // ========== Image Size ==========
     /*

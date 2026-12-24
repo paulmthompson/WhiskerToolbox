@@ -18,6 +18,9 @@ find_package(OpenBLAS REQUIRED)
 set(DATAMANAGER_SOURCES
         DataManager.hpp
         DataManager.cpp
+        DerivedPropertyCache.hpp
+        DerivedPropertyCache.cpp
+        GapSegmentsTag.hpp
         IPayloadProvider.hpp
         IPayloadProvider.cpp
         IO/JsonConfigLoading.hpp

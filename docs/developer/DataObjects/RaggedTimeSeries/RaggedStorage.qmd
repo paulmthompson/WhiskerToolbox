@@ -4,13 +4,15 @@ title: "Ragged Storage Append & Lookup Semantics"
 
 ## Overview
 
-`OwningRaggedStorage` (`LineData`, `MaskData`, `PointData`) and `OwningRaggedAnalogStorage`
-store ragged entries in a contiguous Structure-of-Arrays (SoA) layout (`_times`, `_data`,
-`_entity_ids`). Each `TimeFrameIndex` maps to **one contiguous index block** `[start, end)`
-in `_times`, indexed by a flat sorted `std::vector<RaggedTimeRangeEntry> _time_ranges`
-for `O(log T)` `getAtTime()` range lookup.
+`OwningRaggedStorage<TData, bool WithEntityIds = true>` (`LineData`, `MaskData`, `PointData`
+with `WithEntityIds = true`; `RaggedAnalogTimeSeries` with `<float, false>`) stores ragged
+entries in a contiguous Structure-of-Arrays (SoA) layout (`_times`, `_data`, and optionally
+`_entity_ids` via Empty Base Optimization when `WithEntityIds == true`). Each `TimeFrameIndex`
+maps to **one contiguous index block** `[start, end)` in `_times`, indexed by a flat sorted
+`std::vector<RaggedTimeRangeEntry> _time_ranges` for `O(log T)` `getAtTime()` / `getSpanAtTime()`
+range lookup.
 
-In `OwningRaggedStorage`, reverse `EntityId -> size_t` lookup (`findByEntityId`,
+When `WithEntityIds == true`, reverse `EntityId -> size_t` lookup (`findByEntityId`,
 `RaggedTimeSeries::getDataByEntityId`, `RaggedTimeSeries::getTimeByEntityId`, and
 `RaggedTimeSeries::findTimeByEntityId`) is accelerated by `LazyEntityIdIndex`:
 
@@ -20,15 +22,17 @@ In `OwningRaggedStorage`, reverse `EntityId -> size_t` lookup (`findByEntityId`,
 
 ## Header & Compilation Structure
 
-`RaggedTimeSeries` is built as a `STATIC` library with modular headers under `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/storage/` (mirroring `DigitalTimeSeries/storage/` and `AnalogTimeSeries/storage/`):
+`RaggedTimeSeries` is a geometry-free `INTERFACE` library with modular headers under `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/` (plus `SpatialRaggedTimeSeries`, an `INTERFACE` target adding `NEURALYZER_GEOMETRY` `ImageSize` metadata for `PointData`, `LineData`, and `MaskData`):
 
-- `storage/RaggedStorageCache.hpp` — `RaggedStorageType`, `RaggedTimeRangeEntry`, and `RaggedStorageCache<TData>`.
-- `storage/RaggedStorageBase.hpp` — `RaggedStorageBase<Derived, TData>` CRTP interface.
-- `storage/OwningRaggedStorage.hpp` — `OwningRaggedStorage<TData>` SoA owning backend.
-- `storage/ViewRaggedStorage.hpp` — `ViewRaggedStorage<TData>` zero-copy contiguous-slice / sparse-subset view backend.
-- `storage/LazyRaggedStorage.hpp` — `LazyRaggedStorage<TData, ViewType>` on-demand range-view backend (`createFromView`).
-- `storage/RaggedStorage.hpp` — `RaggedStorageWrapper<TData>` Copy-on-Write type-erased wrapper.
-- `src/RaggedTimeSeries.cpp` — Explicit `template class` instantiations (`extern template` in headers) of `OwningRaggedStorage`, `ViewRaggedStorage`, `RaggedStorageWrapper`, `RaggedTimeSeries`, and `RaggedTimeSeriesView` for `Point2D<float>`, `Line2D`, and `Mask2D`.
+- `RaggedElementTraits.hpp` — Open trait customization point (`DM_DataType`, `EntityKind`) specialized by concrete container headers.
+- `SpatialRaggedTimeSeries.hpp` — Canvas `ImageSize` mixin over `RaggedTimeSeries<TData, true>`.
+- `storage/RaggedStorageCache.hpp` — `RaggedStorageType`, `RaggedTimeRangeEntry`, and `RaggedStorageCache<TData, WithEntityIds>` (partial specialization omits `entity_ids_ptr` when `WithEntityIds == false`).
+- `storage/RaggedStorageBase.hpp` — `RaggedStorageBase<Derived, TData, WithEntityIds>` CRTP interface.
+- `storage/OwningRaggedStorage.hpp` — `OwningRaggedStorage<TData, WithEntityIds>` SoA owning backend (EBO entity columns).
+- `storage/ViewRaggedStorage.hpp` — `ViewRaggedStorage<TData, WithEntityIds>` zero-copy contiguous-slice / sparse-subset view backend.
+- `storage/LazyRaggedStorage.hpp` — `LazyRaggedStorage<TData, ViewType, WithEntityIds>` on-demand range-view backend (`createFromView`).
+- `storage/RaggedStorage.hpp` — `RaggedStorageWrapper<TData, WithEntityIds>` Copy-on-Write type-erased wrapper.
+- Explicit `template class` instantiations (`extern template` in headers) live in each concrete domain library: `Point_Data.cpp`, `Line_Data.cpp`, `Mask_Data.cpp` (`WithEntityIds = true`), and `RaggedAnalogTimeSeries.cpp` (`<float, false>`).
 
 ## Append & Removal Behavior
 
@@ -52,7 +56,7 @@ all `_time_ranges` entries.
 
 ## Copy-on-Write (`RaggedStorageWrapper`) & Zero-Copy Views (`ViewRaggedStorage`)
 
-`RaggedStorageWrapper<TData>` holds a shared `std::shared_ptr<StorageConcept> _impl` enabling $O(1)$ zero-copy snapshot views (`<= 4 KB`, unbound `ContainerIdentity`) across `PointData`, `LineData`, and `MaskData`:
+`RaggedStorageWrapper<TData, WithEntityIds>` holds a shared `std::shared_ptr<StorageConcept> _impl` enabling $O(1)$ zero-copy snapshot views (`<= 4 KB`, unbound `ContainerIdentity`) across `PointData`, `LineData`, `MaskData`, and `RaggedAnalogTimeSeries`:
 
 - **Contiguous Time-Slice Mode (`ViewRaggedStorage`):** When `_source->areTimeBlocksChronological()` holds (or when all blocks in `[start, end]` are adjacent in `_source`), `filterByTimeRange` / `filterSubspanByTimeRange` records `(elem_start, elem_end, tr_start, tr_end)` in $O(\log T)$ with `0` index-vector allocations, delegates `getTimeRange()` to `_source->timeRanges().subspan(tr_start, tr_end - tr_start)` with `- elem_start` rebasing, and exposes a contiguous `RaggedStorageCache<TData>`.
 - **Sparse Subset Mode (`filterByEntityIds` & Discontiguous Out-of-Order Blocks):** Stores sorted source `_indices`, flat sorted `_local_time_ranges` (`O(log T)` lookup), and `LazyEntityIdIndex _local_entity_index` (`O(1)` lookup, thread-safe lazy Tier-2 flat hash).

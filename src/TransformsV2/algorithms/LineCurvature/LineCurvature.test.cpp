@@ -27,10 +27,10 @@ using Catch::Matchers::WithinAbs;
 // ============================================================================
 
 // Helper to extract Line2D from LineData at a given time
-static Line2D getLineAt(LineData const* line_data, TimeFrameIndex time) {
+static Line2D getLineAt(LineData const * line_data, TimeFrameIndex time) {
     auto lines_at_time = line_data->getAtTime(time);
-    for (auto const& line : lines_at_time) {
-        return line;  // Return the first line at this time
+    for (auto const & line: lines_at_time) {
+        return line;// Return the first line at this time
     }
     return Line2D{};
 }
@@ -41,71 +41,71 @@ static Line2D getLineAt(LineData const* line_data, TimeFrameIndex time) {
 
 TEST_CASE("V2 Element Transform: LineCurvature - Core Functionality",
           "[transforms][v2][element][line_curvature]") {
-    
+
     LineCurvatureParams params;
-    
+
     SECTION("Parabola has non-zero curvature") {
         auto line_data = curvature_scenarios::parabola();
         TimeFrameIndex timestamp(100);
         auto line = getLineAt(line_data.get(), timestamp);
-        
+
         params.position = 0.5f;
         params.method = LineCurvatureMethod::PolynomialFit;
         params.polynomial_order = 3;
         params.fitting_window_percentage = 0.1f;
-        
+
         float curvature = calculateLineCurvature(line, params);
-        
+
         // Curvature should be non-zero for a parabola
         REQUIRE(!std::isnan(curvature));
         REQUIRE(curvature != 0.0f);
     }
-    
+
     SECTION("Straight line has near-zero curvature") {
         auto line_data = curvature_scenarios::straight_line();
         TimeFrameIndex timestamp(100);
         auto line = getLineAt(line_data.get(), timestamp);
-        
+
         params.position = 0.5f;
         params.method = LineCurvatureMethod::PolynomialFit;
         params.polynomial_order = 3;
         params.fitting_window_percentage = 0.1f;
-        
+
         float curvature = calculateLineCurvature(line, params);
-        
+
         // Curvature should be very close to zero for a straight line
         REQUIRE(!std::isnan(curvature));
         REQUIRE(std::abs(curvature) < 0.1f);
     }
-    
+
     SECTION("Different positions along the line") {
         auto line_data = curvature_scenarios::parabola();
         TimeFrameIndex timestamp(100);
         auto line = getLineAt(line_data.get(), timestamp);
-        
+
         params.method = LineCurvatureMethod::PolynomialFit;
         params.polynomial_order = 3;
         params.fitting_window_percentage = 0.1f;
-        
+
         // Test different positions
         std::vector<float> positions = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
-        for (float pos : positions) {
+        for (float pos: positions) {
             params.position = pos;
             float curvature = calculateLineCurvature(line, params);
             // All positions should produce valid curvature values
             REQUIRE(!std::isnan(curvature));
         }
     }
-    
+
     SECTION("Different polynomial orders") {
         auto line_data = curvature_scenarios::parabola();
         TimeFrameIndex timestamp(100);
         auto line = getLineAt(line_data.get(), timestamp);
-        
+
         params.position = 0.5f;
         params.method = LineCurvatureMethod::PolynomialFit;
         params.fitting_window_percentage = 0.1f;
-        
+
         // Test different polynomial orders
         for (int order = 2; order <= 4; ++order) {
             params.polynomial_order = order;
@@ -113,19 +113,19 @@ TEST_CASE("V2 Element Transform: LineCurvature - Core Functionality",
             REQUIRE(!std::isnan(curvature));
         }
     }
-    
+
     SECTION("Different fitting window percentages") {
         auto line_data = curvature_scenarios::parabola();
         TimeFrameIndex timestamp(100);
         auto line = getLineAt(line_data.get(), timestamp);
-        
+
         params.position = 0.5f;
         params.method = LineCurvatureMethod::PolynomialFit;
         params.polynomial_order = 3;
-        
+
         // Test different fitting window percentages
         std::vector<float> windows = {0.05f, 0.1f, 0.2f};
-        for (float window : windows) {
+        for (float window: windows) {
             params.fitting_window_percentage = window;
             float curvature = calculateLineCurvature(line, params);
             REQUIRE(!std::isnan(curvature));
@@ -139,49 +139,49 @@ TEST_CASE("V2 Element Transform: LineCurvature - Core Functionality",
 
 TEST_CASE("V2 Element Transform: LineCurvature - Edge Cases",
           "[transforms][v2][element][line_curvature][edge]") {
-    
+
     LineCurvatureParams params;
     params.position = 0.5f;
     params.polynomial_order = 3;
     params.fitting_window_percentage = 0.1f;
-    
+
     SECTION("Single point line returns NaN") {
         auto line_data = curvature_scenarios::single_point();
         TimeFrameIndex timestamp(100);
         auto line = getLineAt(line_data.get(), timestamp);
-        
+
         float curvature = calculateLineCurvature(line, params);
-        
+
         REQUIRE(std::isnan(curvature));
     }
-    
+
     SECTION("Empty line returns NaN") {
         Line2D empty_line;
-        
+
         float curvature = calculateLineCurvature(empty_line, params);
-        
+
         REQUIRE(std::isnan(curvature));
     }
-    
+
     SECTION("Two-point line") {
         auto line_data = curvature_scenarios::two_point_line();
         TimeFrameIndex timestamp(100);
         auto line = getLineAt(line_data.get(), timestamp);
-        
+
         float curvature = calculateLineCurvature(line, params);
-        
+
         // Two-point line may return NaN or a valid value depending on polynomial fit
         // Just ensure it doesn't crash
-        (void)curvature;
+        (void) curvature;
     }
-    
+
     SECTION("Smooth curve") {
         auto line_data = curvature_scenarios::smooth_curve();
         TimeFrameIndex timestamp(100);
         auto line = getLineAt(line_data.get(), timestamp);
-        
+
         float curvature = calculateLineCurvature(line, params);
-        
+
         REQUIRE(!std::isnan(curvature));
     }
 }
@@ -238,35 +238,35 @@ TEST_CASE("V2 LineCurvatureParams - JSON Rejection",
 
 TEST_CASE("V2 Element Transform: LineCurvatureParams - validate()",
           "[transforms][v2][params][line_curvature]") {
-    
+
     SECTION("Clamps position to [0, 1]") {
         LineCurvatureParams params;
         params.position = -0.5f;
         params.validate();
         REQUIRE_THAT(params.position, WithinAbs(0.0f, 0.001f));
-        
+
         params.position = 1.5f;
         params.validate();
         REQUIRE_THAT(params.position, WithinAbs(1.0f, 0.001f));
     }
-    
+
     SECTION("Clamps fitting_window_percentage to [0, 1]") {
         LineCurvatureParams params;
         params.fitting_window_percentage = -0.1f;
         params.validate();
         REQUIRE_THAT(params.fitting_window_percentage, WithinAbs(0.0f, 0.001f));
-        
+
         params.fitting_window_percentage = 1.5f;
         params.validate();
         REQUIRE_THAT(params.fitting_window_percentage, WithinAbs(1.0f, 0.001f));
     }
-    
+
     SECTION("Clamps polynomial_order to [2, 9]") {
         LineCurvatureParams params;
         params.polynomial_order = 0;
         params.validate();
         REQUIRE(params.polynomial_order == 2);
-        
+
         params.polynomial_order = 15;
         params.validate();
         REQUIRE(params.polynomial_order == 9);
@@ -279,19 +279,19 @@ TEST_CASE("V2 Element Transform: LineCurvatureParams - validate()",
 
 TEST_CASE("V2 Element Transform: LineCurvature Registry Integration",
           "[transforms][v2][registry][element][line_curvature]") {
-    
-    auto& registry = ElementRegistry::instance();
-    
+
+    auto & registry = ElementRegistry::instance();
+
     SECTION("Transform is registered") {
         REQUIRE(registry.hasElementTransform("CalculateLineCurvature"));
     }
-    
+
     SECTION("Context-aware version is registered") {
         REQUIRE(registry.hasElementTransform("CalculateLineCurvatureWithContext"));
     }
-    
+
     SECTION("Can retrieve metadata") {
-        auto const* metadata = registry.getMetadata("CalculateLineCurvature");
+        auto const * metadata = registry.getMetadata("CalculateLineCurvature");
         REQUIRE(metadata != nullptr);
         REQUIRE(metadata->name == "CalculateLineCurvature");
         REQUIRE(metadata->category == "Geometry");
@@ -305,21 +305,21 @@ TEST_CASE("V2 Element Transform: LineCurvature Registry Integration",
 
 TEST_CASE("V2 DataManager Integration: LineCurvature via load_data_from_json_config_v2",
           "[transforms][v2][datamanager][line_curvature][json]") {
-    
+
     // Create DataManager and populate with test data
     DataManager dm;
     auto time_frame = std::make_shared<TimeFrame>();
     dm.setTime(TimeKey("default"), time_frame);
-    
+
     // Populate with scenario data
     auto two_timesteps_data = curvature_scenarios::json_pipeline_two_timesteps();
     two_timesteps_data->setTimeFrame(time_frame);
     dm.setData("json_pipeline_two_timesteps_line", two_timesteps_data, TimeKey("default"));
-    
+
     auto multiple_curvatures_data = curvature_scenarios::json_pipeline_multiple_curvatures();
     multiple_curvatures_data->setTimeFrame(time_frame);
     dm.setData("json_pipeline_multiple_curvatures_line", multiple_curvatures_data, TimeKey("default"));
-    
+
     SECTION("Two timesteps pipeline - parabola and straight line") {
         LineCurvatureParams params;
         params.position = 0.5f;
@@ -337,7 +337,7 @@ TEST_CASE("V2 DataManager Integration: LineCurvature via load_data_from_json_con
 
         auto result_curvatures = dm.getData<RaggedAnalogTimeSeries>("v2_line_curvatures");
         REQUIRE(result_curvatures != nullptr);
-        REQUIRE(result_curvatures->getNumTimePoints() == 2);
+        REQUIRE(result_curvatures->getTimeCount() == 2);
 
         auto values_t100 = result_curvatures->getDataAtTime(TimeFrameIndex(100));
         REQUIRE(values_t100.size() == 1);
@@ -367,7 +367,7 @@ TEST_CASE("V2 DataManager Integration: LineCurvature via load_data_from_json_con
 
         auto result_curvatures = dm.getData<RaggedAnalogTimeSeries>("v2_multiple_curvatures");
         REQUIRE(result_curvatures != nullptr);
-        REQUIRE(result_curvatures->getNumTimePoints() == 3);
+        REQUIRE(result_curvatures->getTimeCount() == 3);
 
         auto values_t100 = result_curvatures->getDataAtTime(TimeFrameIndex(100));
         REQUIRE(values_t100.size() == 1);
@@ -401,7 +401,7 @@ TEST_CASE("V2 DataManager Integration: LineCurvature via load_data_from_json_con
 
         auto result_curvatures = dm.getData<RaggedAnalogTimeSeries>("v2_poly4_curvatures");
         REQUIRE(result_curvatures != nullptr);
-        REQUIRE(result_curvatures->getNumTimePoints() == 2);
+        REQUIRE(result_curvatures->getTimeCount() == 2);
 
         auto values_t100 = result_curvatures->getDataAtTime(TimeFrameIndex(100));
         REQUIRE(values_t100.size() == 1);
@@ -429,7 +429,7 @@ TEST_CASE("V2 DataManager Integration: LineCurvature via load_data_from_json_con
 
         auto result_curvatures = dm.getData<RaggedAnalogTimeSeries>("v2_position_curvatures");
         REQUIRE(result_curvatures != nullptr);
-        REQUIRE(result_curvatures->getNumTimePoints() == 2);
+        REQUIRE(result_curvatures->getTimeCount() == 2);
 
         auto values_t100 = result_curvatures->getDataAtTime(TimeFrameIndex(100));
         REQUIRE(values_t100.size() == 1);
@@ -447,16 +447,16 @@ TEST_CASE("V2 DataManager Integration: LineCurvature via load_data_from_json_con
 
 TEST_CASE("V2 Element Transform: LineCurvature - Context Support",
           "[transforms][v2][element][line_curvature][context]") {
-    
+
     auto line_data = curvature_scenarios::parabola();
     TimeFrameIndex timestamp(100);
     auto line = getLineAt(line_data.get(), timestamp);
-    
+
     LineCurvatureParams params;
     params.position = 0.5f;
     params.polynomial_order = 3;
     params.fitting_window_percentage = 0.1f;
-    
+
     SECTION("Normal execution with context") {
         ComputeContext ctx;
         float progress_reported = -1.0f;
@@ -464,19 +464,19 @@ TEST_CASE("V2 Element Transform: LineCurvature - Context Support",
             progress_reported = p;
         };
         ctx.is_cancelled = []() { return false; };
-        
+
         float curvature = calculateLineCurvatureWithContext(line, params, ctx);
-        
+
         REQUIRE(!std::isnan(curvature));
         REQUIRE(progress_reported >= 0.0f);
     }
-    
+
     SECTION("Cancelled execution returns NaN") {
         ComputeContext ctx;
         ctx.is_cancelled = []() { return true; };
-        
+
         float curvature = calculateLineCurvatureWithContext(line, params, ctx);
-        
+
         REQUIRE(std::isnan(curvature));
     }
 }

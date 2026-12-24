@@ -526,24 +526,29 @@ private:
                                 std::optional<std::string> const & output_time_key);
 
     /**
+     * @brief Build a `ComputeContext` populated with the hosting `DataManager`'s `DerivedPropertyCache`.
+     */
+    [[nodiscard]] ComputeContext makeComputeContext() const noexcept;
+
+    /**
      * @brief Execute a transform on the input data using the V2 system
      */
-    static std::optional<DataTypeVariant> executeTransform(
+    std::optional<DataTypeVariant> executeTransform(
             std::string const & transform_name,
             DataTypeVariant const & input_data,
             std::optional<rfl::Generic> const & parameters,
-            PipelineExecutionProvenance * out_provenance = nullptr);
+            PipelineExecutionProvenance * out_provenance = nullptr) const;
 
     /**
      * @brief Execute a container transform with dynamic dispatch
      * 
      * Helper for executeTransform when the transform is a container transform.
      */
-    static std::optional<DataTypeVariant> executeContainerTransformDynamic(
+    std::optional<DataTypeVariant> executeContainerTransformDynamic(
             std::string const & transform_name,
             DataTypeVariant const & input_data,
             std::optional<rfl::Generic> const & parameters,
-            PipelineExecutionProvenance * out_provenance = nullptr);
+            PipelineExecutionProvenance * out_provenance = nullptr) const;
 
     /**
      * @brief Execute a multi-input (binary) transform step

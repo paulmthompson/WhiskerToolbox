@@ -5,6 +5,8 @@
  */
 #include "DataManager.hpp"
 
+#include "DerivedPropertyCache.hpp"
+
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
@@ -62,55 +64,66 @@ struct TimeOrdinalKeyHash {
     }
 };
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-[[nodiscard]] bool computeMode2ElementCarryForward(
-        std::span<TimeFrameIndex const> old_times,
+struct DefaultTimeFrameIndexProjection {
+    [[nodiscard]] constexpr std::int64_t operator()(TimeFrameIndex const t) const noexcept {
+        return t.getValue();
+    }
+};
+
+struct Mode2CarryForward {
+    std::vector<EntityId> carried_ids;
+    std::vector<EntityId> dropped_ids;
+};
+
+template<typename ElemT, typename TimeProj = DefaultTimeFrameIndexProjection>
+[[nodiscard]] std::optional<Mode2CarryForward> computeMode2ElementCarryForward(
+        std::span<ElemT const> old_elems,
         std::span<EntityId const> old_ids,
-        std::span<TimeFrameIndex const> new_times,
+        std::span<ElemT const> new_elems,
         std::span<std::size_t const> surviving_source_indices,
-        std::vector<EntityId> & out_carried_ids,
-        std::vector<EntityId> & out_dropped_ids) {
-    assert(old_times.size() == old_ids.size());
+        TimeProj time_proj = {}) {
+    assert(old_elems.size() == old_ids.size());
     std::size_t const n_old = old_ids.size();
-    std::size_t const n_new = new_times.size();
-    out_carried_ids.assign(n_new, EntityId{0});
-    out_dropped_ids.clear();
+    std::size_t const n_new = new_elems.size();
+    Mode2CarryForward result;
+    result.carried_ids.assign(n_new, EntityId{0});
 
     if (!surviving_source_indices.empty()) {
         if (surviving_source_indices.size() != n_new) {
-            return false;
+            return std::nullopt;
         }
         std::vector<std::uint8_t> survived(n_old, 0U);
         for (std::size_t dst = 0U; dst < n_new; ++dst) {
             std::size_t const src = surviving_source_indices[dst];
             if (src >= n_old || (dst > 0U && src <= surviving_source_indices[dst - 1U])) {
-                return false;
+                return std::nullopt;
             }
             survived[src] = 1U;
-            out_carried_ids[dst] = old_ids[src];
+            result.carried_ids[dst] = old_ids[src];
         }
         for (std::size_t src = 0U; src < n_old; ++src) {
             if (survived[src] == 0U && old_ids[src].isValid()) {
-                out_dropped_ids.push_back(old_ids[src]);
+                result.dropped_ids.push_back(old_ids[src]);
             }
         }
-        return true;
+        return result;
     }
 
     if (n_new == 0U) {
-        out_dropped_ids.reserve(n_old);
+        result.dropped_ids.reserve(n_old);
         for (EntityId const id: old_ids) {
             if (id.isValid()) {
-                out_dropped_ids.push_back(id);
+                result.dropped_ids.push_back(id);
             }
         }
-        return true;
+        return result;
     }
 
     // Fast path: 1:1 AffineBijection1To1 with identical timestamps
-    if (n_new == n_old && std::ranges::equal(old_times, new_times)) {
-        out_carried_ids.assign(old_ids.begin(), old_ids.end());
-        return true;
+    if (n_new == n_old &&
+        std::ranges::equal(old_elems, new_elems, {}, time_proj, time_proj)) {
+        result.carried_ids.assign(old_ids.begin(), old_ids.end());
+        return result;
     }
 
     // General (time_value, local_index) ordinal carry-forward
@@ -119,7 +132,7 @@ struct TimeOrdinalKeyHash {
     std::int64_t prev_t = 0;
     std::int32_t ord = 0;
     for (std::size_t i = 0U; i < n_old; ++i) {
-        std::int64_t const curr_t = old_times[i].getValue();
+        std::int64_t const curr_t = time_proj(old_elems[i]);
         if (i == 0U || curr_t != prev_t) {
             prev_t = curr_t;
             ord = 0;
@@ -133,7 +146,7 @@ struct TimeOrdinalKeyHash {
     prev_t = 0;
     ord = 0;
     for (std::size_t dst = 0U; dst < n_new; ++dst) {
-        std::int64_t const curr_t = new_times[dst].getValue();
+        std::int64_t const curr_t = time_proj(new_elems[dst]);
         if (dst == 0U || curr_t != prev_t) {
             prev_t = curr_t;
             ord = 0;
@@ -143,16 +156,16 @@ struct TimeOrdinalKeyHash {
         auto const it = old_by_coord.find(TimeOrdinalKey{.time_value = curr_t, .local_index = ord});
         if (it != old_by_coord.end()) {
             survived[it->second] = 1U;
-            out_carried_ids[dst] = old_ids[it->second];
+            result.carried_ids[dst] = old_ids[it->second];
         }
     }
 
     for (std::size_t src = 0U; src < n_old; ++src) {
         if (survived[src] == 0U && old_ids[src].isValid()) {
-            out_dropped_ids.push_back(old_ids[src]);
+            result.dropped_ids.push_back(old_ids[src]);
         }
     }
-    return true;
+    return result;
 }
 
 [[nodiscard]] ContainerWriteStatus mapRevisionStatus(RevisionApplyStatus s) noexcept {
@@ -196,6 +209,7 @@ DataManager::DataManager()
             "DataManagerEntityCatalogForwarder");
 
     _entity_group_manager = std::make_unique<EntityGroupManager>();
+    _property_cache = std::make_unique<Neuralyzer::DerivedPropertyCache>();
 
     static bool loaders_registered = false;
     if (!loaders_registered) {
@@ -210,10 +224,21 @@ DataManager::~DataManager() {
         _entity_catalog_observer_id = -1;
     }
 
+    // Drop cached derived properties before releasing hosted containers/clocks.
+    _property_cache.reset();
+
     // Release DataManager's references to hosted DataObjects and TimeFrames before
     // _entity_registry drops; external shared_ptr handles hold only weak_ptr<EntityRegistry>.
     _data_by_id.clear();
     _times_by_id.clear();
+}
+
+Neuralyzer::DerivedPropertyCache & DataManager::propertyCache() noexcept {
+    return *_property_cache;
+}
+
+Neuralyzer::DerivedPropertyCache const & DataManager::propertyCache() const noexcept {
+    return *_property_cache;
 }
 
 void DataManager::_createDefaultSessionEntities() {
@@ -272,46 +297,18 @@ void DataManager::_retireContainerInRegistry(DataTypeVariant const & variant) {
                     return;
                 }
 
-                std::vector<EntityId> ids_to_retire;
                 if constexpr (std::is_same_v<DataT, PointData> ||
                               std::is_same_v<DataT, LineData> ||
-                              std::is_same_v<DataT, MaskData>) {
-                    if (ptr->isStorageContiguous() && !ptr->isLazy()) {
-                        auto const & cache = ptr->getStorageCache();
-                        if (cache.isValid()) {
-                            ids_to_retire.reserve(cache.cache_size + 1U);
-                            for (std::size_t i = 0; i < cache.cache_size; ++i) {
-                                EntityId const eid = cache.getEntityId(i);
-                                if (eid.isValid()) {
-                                    ids_to_retire.push_back(eid);
-                                }
-                            }
-                        }
-                    }
-                } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
-                    if (!ptr->isView() && !ptr->isLazy() && !ptr->storesRelativeTimes()) {
-                        ids_to_retire.reserve(ptr->size() + 1U);
-                        for (std::size_t i = 0; i < ptr->size(); ++i) {
-                            EntityId const eid = ptr->getStoredEntityId(i);
-                            if (eid.isValid()) {
-                                ids_to_retire.push_back(eid);
-                            }
-                        }
-                    }
-                } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
-                    if (!ptr->isView() && !ptr->isLazy()) {
-                        ids_to_retire.reserve(ptr->size() + 1U);
-                        for (std::size_t i = 0; i < ptr->size(); ++i) {
-                            EntityId const eid = ptr->getStoredEntityId(i);
-                            if (eid.isValid()) {
-                                ids_to_retire.push_back(eid);
-                            }
-                        }
+                              std::is_same_v<DataT, MaskData> ||
+                              std::is_same_v<DataT, DigitalEventSeries> ||
+                              std::is_same_v<DataT, DigitalIntervalSeries>) {
+                    auto const elem_ids = ptr->owningEntityIdsSpan();
+                    if (!elem_ids.empty()) {
+                        _entity_registry->markDeletedBatch(elem_ids, NotifyObservers::No);
                     }
                 }
 
-                ids_to_retire.push_back(cid);
-                _entity_registry->markDeletedBatch(ids_to_retire, NotifyObservers::No);
+                _entity_registry->markDeleted(cid, NotifyObservers::No);
                 ptr->bindContainerIdentity(nullptr, EntityId{0});
             },
             variant);
@@ -336,6 +333,9 @@ void DataManager::reset() {
         }
     }
 
+    if (_property_cache) {
+        _property_cache->clear();
+    }
     _data_by_id.clear();
     _times_by_id.clear();
 
@@ -375,6 +375,9 @@ bool DataManager::setTime(
         same_ptr = (old_it != _times_by_id.end() && old_it->second == timeframe);
         if (!same_ptr && old_it != _times_by_id.end() && old_it->second) {
             old_it->second->bindContainerIdentity({}, EntityId{0});
+        }
+        if (!same_ptr && _property_cache) {
+            _property_cache->evictContainer(existing_clock_id);
         }
     }
 
@@ -483,6 +486,9 @@ bool DataManager::removeTime(EntityId clock_id) {
         }
         it->second->bindContainerIdentity({}, EntityId{0});
     }
+    if (_property_cache) {
+        _property_cache->evictContainer(clock_id);
+    }
     _times_by_id.erase(it);
     return true;
 }
@@ -524,6 +530,9 @@ bool DataManager::setTimeKey(EntityId container_id, EntityId clock_id) {
             data_it->second);
 
     if (clock_changed) {
+        if (_property_cache) {
+            _property_cache->evictContainer(container_id);
+        }
         _notifyObservers();
     }
     return true;
@@ -894,15 +903,12 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                     auto const old_ids = old_ptr->owningEntityIdsSpan();
                     auto const new_times = new_ptr->owningGroupedTimesSpan();
 
-                    std::vector<EntityId> carried_ids;
-                    std::vector<EntityId> dropped_ids;
-                    if (!computeMode2ElementCarryForward(
-                                old_times,
-                                old_ids,
-                                new_times,
-                                options.surviving_source_indices,
-                                carried_ids,
-                                dropped_ids)) {
+                    auto carry = computeMode2ElementCarryForward(
+                            old_times,
+                            old_ids,
+                            new_times,
+                            options.surviving_source_indices);
+                    if (!carry.has_value()) {
                         write_res.status = ContainerWriteStatus::InvalidInput;
                         return;
                     }
@@ -914,8 +920,8 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                             options.allow_destructive_manual_overwrite,
                             true,
                             kElemKind,
-                            dropped_ids,
-                            carried_ids);
+                            carry->dropped_ids,
+                            carry->carried_ids);
                     write_res.status = mapRevisionStatus(rev.status);
                     write_res.container_id = container_id;
                     write_res.version = rev.new_version;
@@ -923,7 +929,7 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                         return;
                     }
                     new_ptr->assignRevisionEntityIds(
-                            _entity_registry, container_id, rev.new_version, carried_ids);
+                            _entity_registry, container_id, rev.new_version, carry->carried_ids);
                     old_ptr->bindContainerIdentity(nullptr, EntityId{0});
                     if (target_tf) {
                         new_ptr->setTimeFrame(target_tf);
@@ -934,32 +940,16 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                         write_res.status = ContainerWriteStatus::InvalidInput;
                         return;
                     }
-                    std::vector<TimeFrameIndex> old_times;
-                    std::vector<EntityId> old_ids;
-                    if (!old_ptr->isView() && !old_ptr->isLazy() &&
-                        !old_ptr->storesRelativeTimes()) {
-                        old_times.reserve(old_ptr->size());
-                        old_ids.reserve(old_ptr->size());
-                        for (std::size_t i = 0U; i < old_ptr->size(); ++i) {
-                            old_times.push_back(old_ptr->getStoredEvent(i));
-                            old_ids.push_back(old_ptr->getStoredEntityId(i));
-                        }
-                    }
-                    std::vector<TimeFrameIndex> new_times;
-                    new_times.reserve(new_ptr->size());
-                    for (std::size_t i = 0U; i < new_ptr->size(); ++i) {
-                        new_times.push_back(new_ptr->getStoredEvent(i));
-                    }
+                    auto const old_times = old_ptr->owningEventsSpan();
+                    auto const old_ids = old_ptr->owningEntityIdsSpan();
+                    auto const new_times = new_ptr->owningEventsSpan();
 
-                    std::vector<EntityId> carried_ids;
-                    std::vector<EntityId> dropped_ids;
-                    if (!computeMode2ElementCarryForward(
-                                old_times,
-                                old_ids,
-                                new_times,
-                                options.surviving_source_indices,
-                                carried_ids,
-                                dropped_ids)) {
+                    auto carry = computeMode2ElementCarryForward(
+                            old_times,
+                            old_ids,
+                            new_times,
+                            options.surviving_source_indices);
+                    if (!carry.has_value()) {
                         write_res.status = ContainerWriteStatus::InvalidInput;
                         return;
                     }
@@ -971,8 +961,8 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                             options.allow_destructive_manual_overwrite,
                             true,
                             EntityKind::EventEntity,
-                            dropped_ids,
-                            carried_ids);
+                            carry->dropped_ids,
+                            carry->carried_ids);
                     write_res.status = mapRevisionStatus(rev.status);
                     write_res.container_id = container_id;
                     write_res.version = rev.new_version;
@@ -983,7 +973,7 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                             _entity_registry,
                             container_id,
                             rev.new_version,
-                            std::move(carried_ids));
+                            std::move(carry->carried_ids));
                     old_ptr->bindContainerIdentity(nullptr, EntityId{0});
                     if (target_tf) {
                         new_ptr->setTimeFrame(target_tf);
@@ -994,31 +984,19 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                         write_res.status = ContainerWriteStatus::InvalidInput;
                         return;
                     }
-                    std::vector<TimeFrameIndex> old_times;
-                    std::vector<EntityId> old_ids;
-                    if (!old_ptr->isView() && !old_ptr->isLazy()) {
-                        old_times.reserve(old_ptr->size());
-                        old_ids.reserve(old_ptr->size());
-                        for (std::size_t i = 0U; i < old_ptr->size(); ++i) {
-                            old_times.push_back(old_ptr->getStoredInterval(i).start);
-                            old_ids.push_back(old_ptr->getStoredEntityId(i));
-                        }
-                    }
-                    std::vector<TimeFrameIndex> new_times;
-                    new_times.reserve(new_ptr->size());
-                    for (std::size_t i = 0U; i < new_ptr->size(); ++i) {
-                        new_times.push_back(new_ptr->getStoredInterval(i).start);
-                    }
+                    auto const old_intervals = old_ptr->owningIntervalsSpan();
+                    auto const old_ids = old_ptr->owningEntityIdsSpan();
+                    auto const new_intervals = new_ptr->owningIntervalsSpan();
 
-                    std::vector<EntityId> carried_ids;
-                    std::vector<EntityId> dropped_ids;
-                    if (!computeMode2ElementCarryForward(
-                                old_times,
-                                old_ids,
-                                new_times,
-                                options.surviving_source_indices,
-                                carried_ids,
-                                dropped_ids)) {
+                    auto carry = computeMode2ElementCarryForward(
+                            old_intervals,
+                            old_ids,
+                            new_intervals,
+                            options.surviving_source_indices,
+                            [](TimeFrameInterval const & iv) noexcept {
+                                return iv.start.getValue();
+                            });
+                    if (!carry.has_value()) {
                         write_res.status = ContainerWriteStatus::InvalidInput;
                         return;
                     }
@@ -1030,8 +1008,8 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                             options.allow_destructive_manual_overwrite,
                             true,
                             EntityKind::IntervalEntity,
-                            dropped_ids,
-                            carried_ids);
+                            carry->dropped_ids,
+                            carry->carried_ids);
                     write_res.status = mapRevisionStatus(rev.status);
                     write_res.container_id = container_id;
                     write_res.version = rev.new_version;
@@ -1042,7 +1020,7 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                             _entity_registry,
                             container_id,
                             rev.new_version,
-                            std::move(carried_ids));
+                            std::move(carry->carried_ids));
                     old_ptr->bindContainerIdentity(nullptr, EntityId{0});
                     if (target_tf) {
                         new_ptr->setTimeFrame(target_tf);
@@ -1076,6 +1054,9 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
             revised_data);
 
     if (applied_ok) {
+        if (_property_cache) {
+            _property_cache->evictContainer(container_id);
+        }
         existing_it->second = std::move(revised_data);
         if (replaced_observer_target) {
             replaced_observer_target->notifyObservers();
@@ -1212,6 +1193,9 @@ ContainerWriteResult DataManager::writeData(
 
         if (auto const old_it = _data_by_id.find(reg_res.container_id);
             old_it != _data_by_id.end()) {
+            if (_property_cache) {
+                _property_cache->evictContainer(reg_res.container_id);
+            }
             _retireContainerInRegistry(old_it->second);
             _data_by_id.erase(old_it);
         }
@@ -1251,6 +1235,9 @@ bool DataManager::deleteData(EntityId container_id) {
     }
 
     std::string const key = _containerKeyName(container_id);
+    if (_property_cache) {
+        _property_cache->evictContainer(container_id);
+    }
     _retireContainerInRegistry(it->second);
 
     _data_by_id.erase(it);

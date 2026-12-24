@@ -32,41 +32,27 @@ CommandResult SetEventAtTime::execute(CommandContext const & ctx) {
     if (!ctx.data_manager) {
         return CommandResult::error("SetEventAtTime requires CommandContext::data_manager");
     }
-    if (_params.data_key.empty()) {
-        return CommandResult::error("SetEventAtTime requires a non-empty data_key");
-    }
+    using Neuralyzer::Entity::Lineage::MappingDescriptor;
+    using Neuralyzer::Entity::Lineage::StepRecipe;
 
-    auto series = ctx.data_manager->getData<DigitalIntervalSeries>(_params.data_key);
-    if (!series) {
-        return CommandResult::error(
-                "SetEventAtTime: no DigitalIntervalSeries at key '" + _params.data_key + "'");
-    }
-    if (series->isView() || series->isLazy()) {
-        return CommandResult::error(
-                "SetEventAtTime: cannot mutate view or lazy DigitalIntervalSeries '" +
-                _params.data_key + "'");
-    }
-    if (series->layout() != IntervalLayout::Disjoint) {
-        return CommandResult::error(
-                "SetEventAtTime requires IntervalLayout::Disjoint on '" + _params.data_key + "'");
-    }
-
-    EntityId const cid = ctx.data_manager->resolveDataKey(_params.data_key);
-    VersionedEntityId const before_vid = detail::snapshotContainerVersion(*ctx.data_manager, cid);
-    std::vector<TimeFrameInterval> const before_ivs = detail::snapshotStoredIntervals(*series);
-    std::vector<EntityId> const before_ids =
-            detail::snapshotOrderedDiscreteIds(DataTypeVariant{series});
-
-    series->setEventAtTime(TimeFrameIndex(_params.time), _params.event);
-    static_cast<void>(detail::commitIntervalMutationOpNode(
+    return detail::mutateContainerInPlace<DigitalIntervalSeries>(
             *ctx.data_manager,
-            before_vid,
-            before_ivs,
-            before_ids,
-            *series,
-            "SetEventAtTime",
-            toJson()));
-    return CommandResult::ok({_params.data_key});
+            _params.data_key,
+            StepRecipe{.operation_name = "SetEventAtTime", .params_json = toJson()},
+            [&](DigitalIntervalSeries & series)
+                    -> std::expected<std::optional<MappingDescriptor>, std::string> {
+                if (series.layout() != IntervalLayout::Disjoint) {
+                    return std::unexpected(
+                            "SetEventAtTime requires IntervalLayout::Disjoint on '" +
+                            _params.data_key + "'");
+                }
+                auto const receipt =
+                        series.setEventAtTime(TimeFrameIndex(_params.time), _params.event);
+                if (!receipt.changed) {
+                    return std::optional<MappingDescriptor>{std::nullopt};
+                }
+                return std::optional<MappingDescriptor>{receipt.toMappingDescriptor()};
+            });
 }
 
 }// namespace commands

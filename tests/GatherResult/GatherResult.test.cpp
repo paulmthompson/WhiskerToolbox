@@ -23,6 +23,7 @@
 #include <vector>
 
 using Neuralyzer::Test::GatherFixtures::createAlignmentEventsForIntervals;
+using Neuralyzer::Test::GatherFixtures::createOverlappingIntervalSeries;
 using Neuralyzer::Test::GatherFixtures::createWindowsAroundEvents;
 using Neuralyzer::Test::GatherFixtures::TestIntervalAlignmentPoint;
 
@@ -278,7 +279,7 @@ TEST_CASE("GatherResult - front() and back() accessors", "[GatherResult]") {
 
 TEST_CASE("GatherResult - at() with bounds checking", "[GatherResult]") {
     auto events = createEventSeries({10, 20});
-    auto intervals = createIntervalSeries({{5, 15}, {15, 25}});
+    auto intervals = createOverlappingIntervalSeries({{5, 15}, {15, 25}});
 
     auto result = gather(events, intervals);
 
@@ -1122,4 +1123,45 @@ TEST_CASE("GatherResult::isStale() tracks 1-based unified version() on source an
     events->addEvent(TimeFrameIndex{30});
     CHECK(events->version() == 3U);
     CHECK(gathered.isStale());
+}
+
+TEST_CASE("GatherResult - Gather RaggedAnalogTimeSeries by intervals",
+          "[GatherResult][RaggedAnalogTimeSeries]") {
+    auto tf = createIdentityTimeFrameForMax(100);
+    auto ragged = std::make_shared<RaggedAnalogTimeSeries>();
+    ragged->setTimeFrame(tf);
+    ragged->setDataAtTime(TimeFrameIndex{5}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+    ragged->setDataAtTime(TimeFrameIndex{15}, std::vector<float>{3.0f}, NotifyObservers::No);
+    ragged->setDataAtTime(TimeFrameIndex{35}, std::vector<float>{4.0f, 5.0f, 6.0f}, NotifyObservers::No);
+    ragged->setDataAtTime(TimeFrameIndex{55}, std::vector<float>{7.0f}, NotifyObservers::No);
+
+    auto windows = createIntervalSeries({{0, 20}, {30, 50}, {60, 70}});
+    windows->setTimeFrame(tf);
+
+    auto gathered = gather(ragged, windows);
+    REQUIRE(gathered.size() == 3U);
+    CHECK_FALSE(gathered.isStale());
+
+    REQUIRE(gathered[0]->isView());
+    REQUIRE(gathered[1]->isView());
+    REQUIRE(gathered[2]->isView());
+
+    CHECK(gathered[0]->getTotalEntryCount() == 3U);
+    CHECK(gathered[0]->getTimeCount() == 2U);
+    auto const span5 = gathered[0]->getSpanAtTime(TimeFrameIndex{5});
+    REQUIRE(span5.size() == 2U);
+    CHECK(span5[0] == 1.0f);
+    CHECK(span5[1] == 2.0f);
+
+    CHECK(gathered[1]->getTotalEntryCount() == 3U);
+    CHECK(gathered[1]->getTimeCount() == 1U);
+    CHECK(gathered[2]->getTotalEntryCount() == 0U);
+
+    // Mutating source marks GatherResult stale while existing CoW views stay isolated
+    ragged->setDataAtTime(TimeFrameIndex{5}, std::vector<float>{-99.0f}, NotifyObservers::No);
+    ragged->clearAll(NotifyObservers::No);
+    CHECK(gathered.isStale());
+    CHECK(gathered[0]->getTotalEntryCount() == 3U);
+    CHECK(gathered[0]->getSpanAtTime(TimeFrameIndex{5})[0] == 1.0f);
+    CHECK(gathered[1]->getTotalEntryCount() == 3U);
 }

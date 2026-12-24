@@ -1,7 +1,21 @@
+/**
+ * @file MappedElement.hpp
+ * @brief World-space mapped geometric primitives yielded by `CorePlotting` mappers.
+ *
+ * Defines lightweight value types (`MappedElement`, `IndexedMappedElement`, `MappedRectElement`,
+ * `MappedVertex`, `MappedAnalogVertex`) separating plotted float world coordinates from entity
+ * identifiers and exact 64-bit `ClockTicks` sample timestamps. Carrying `ClockTicks` alongside
+ * view-relative float `x` allows downstream gap segmentation to stay bit-exact above $2^{24}$ ticks
+ * without widening GPU vertex coordinates to `double`.
+ *
+ * @note Pure Tier-2 plotting data types: independent of rendering backends, Qt widgets, and
+ *       container storage ownership.
+ */
 #ifndef COREPLOTTING_MAPPERS_MAPPEDELEMENT_HPP
 #define COREPLOTTING_MAPPERS_MAPPEDELEMENT_HPP
 
 #include "Entity/EntityTypes.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 
 #include <glm/glm.hpp>
 
@@ -129,24 +143,25 @@ struct MappedVertex {
 };
 
 /**
- * @brief Analog vertex with time frame index for gap detection
- * 
- * Extends MappedVertex with the original time frame index,
- * enabling gap detection based on index discontinuities.
+ * @brief Analog vertex carrying an exact 64-bit physical timestamp for gap detection.
+ *
+ * Separates plotted float coordinates (`x`, `y`, typically view-relative for float precision)
+ * from the lossless 64-bit `ClockTicks` sample timestamp (`clock_time`) used to detect
+ * physical temporal discontinuities without float rounding above $2^{24}$ ticks.
  */
 struct MappedAnalogVertex {
-    float x;           ///< X position (absolute time)
-    float y;           ///< Y position (layout-transformed value)
-    int64_t time_index;///< Original time frame index for gap detection
+    float x{0.0f};           ///< Plotted world-space X (view-relative for float precision)
+    float y{0.0f};           ///< Layout-transformed Y value
+    ClockTicks clock_time{0};///< Exact 64-bit physical timestamp for lossless ClockTicks gap checks
 
     MappedAnalogVertex() = default;
-    MappedAnalogVertex(float x_, float y_, int64_t idx)
+    MappedAnalogVertex(float x_, float y_, ClockTicks t_)
         : x(x_),
           y(y_),
-          time_index(idx) {}
+          clock_time(t_) {}
 
-    /// Convert to basic MappedVertex (drops time_index)
-    [[nodiscard]] MappedVertex toVertex() const {
+    /// Convert to basic MappedVertex (drops clock_time)
+    [[nodiscard]] MappedVertex toVertex() const noexcept {
         return MappedVertex{x, y};
     }
 };

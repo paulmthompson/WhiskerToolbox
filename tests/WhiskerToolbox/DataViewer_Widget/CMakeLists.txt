@@ -16,6 +16,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR})
 
 add_executable(test_data_viewer_widget
     ${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/DataViewer_Widget/Core/DataViewerStateData.test.cpp
+    ${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/DataViewer_Widget/Core/TimeSeriesDataStore.test.cpp
     ${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/DataViewer_Widget/Rendering/AnalogVertexCache.test.cpp
     ${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/DataViewer_Widget/Rendering/OpenGLWidget.test.cpp
     ${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/DataViewer_Widget/UI/DataViewer_Widget.test.cpp

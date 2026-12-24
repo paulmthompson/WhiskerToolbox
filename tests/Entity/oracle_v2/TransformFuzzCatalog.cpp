@@ -70,6 +70,8 @@ TransformFuzzCatalog const & defaultTransformFuzzCatalog() {
         // timestamps rather than preserving 1:1 element counts and timestamps.
         for (char const * shifting_name: {
                      "AnalogDifference",
+                     "ImputeShortGaps",
+                     "TensorImputeShortGaps",
                      "ShiftDigitalEventSeries",
                      "NormalizeDigitalEventSeriesRelative"}) {
             c.setRuleOverride(

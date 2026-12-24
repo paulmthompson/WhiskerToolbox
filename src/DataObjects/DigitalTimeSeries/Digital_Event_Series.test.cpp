@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
@@ -421,4 +422,157 @@ TEST_CASE("DigitalEventSeries - view() concept-compliant iteration", "[DataManag
         REQUIRE(collected_times[1] == collected_values[1]);
         REQUIRE(collected_times[2] == collected_values[2]);
     }
+}
+
+TEST_CASE("DigitalEventSeries - deleteByEntityIdsWithReceipt produces exact survivor bitmask and zero-alloc no-op",
+          "[DataManager][events][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+    DigitalEventSeries des({TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30), TimeFrameIndex(40)});
+    static_cast<void>(des.bindAndRebuildEntityIds("events", registry, clock_id));
+
+    EntityId const id0 = des.getStoredEntityId(0U);
+    EntityId const id1 = des.getStoredEntityId(1U);
+    EntityId const id2 = des.getStoredEntityId(2U);
+    EntityId const id3 = des.getStoredEntityId(3U);
+
+    // No-op returns empty receipt with zero heap capacity and leaves version unchanged
+    std::uint32_t const v_before = des.version();
+    auto const noop = des.deleteByEntityIdsWithReceipt({EntityId{999999U}}, NotifyObservers::No);
+    CHECK_FALSE(static_cast<bool>(noop));
+    CHECK(noop.removed_count == 0U);
+    CHECK(noop.survivors.allocatedBytes() == 0U);
+    CHECK(des.version() == v_before);
+
+    // Delete positions 1 and 3 -> survivors map dst 0 -> src 0 (id0) and dst 1 -> src 2 (id2)
+    auto const receipt = des.deleteByEntityIdsWithReceipt({id1, id3}, NotifyObservers::No);
+    REQUIRE(static_cast<bool>(receipt));
+    CHECK(receipt.removed_count == 2U);
+    CHECK(receipt.survivors.sourceCount() == 4U);
+    CHECK(receipt.survivors.survivorCount() == 2U);
+    CHECK(receipt.survivors.mapDstToSrc(0U) == 0U);
+    CHECK(receipt.survivors.mapDstToSrc(1U) == 2U);
+    CHECK(des.size() == 2U);
+    CHECK(des.getStoredEntityId(0U) == id0);
+    CHECK(des.getStoredEntityId(1U) == id2);
+    CHECK_FALSE(registry->isAlive(id1));
+    CHECK_FALSE(registry->isAlive(id3));
+}
+
+TEST_CASE("DigitalEventSeries - moveByEntityIdsWithReceipt tracks survivors, moved slots, retained runs, and collision skips",
+          "[DataManager][events][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+
+    DigitalEventSeries src({TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30), TimeFrameIndex(40)});
+    DigitalEventSeries dst({TimeFrameIndex(15), TimeFrameIndex(30)});// 30 collides with src[2]!
+    static_cast<void>(src.bindAndRebuildEntityIds("src_events", registry, clock_id));
+    static_cast<void>(dst.bindAndRebuildEntityIds("dst_events", registry, clock_id));
+
+    EntityId const s0 = src.getStoredEntityId(0U);
+    EntityId const s1 = src.getStoredEntityId(1U);
+    EntityId const s2 = src.getStoredEntityId(2U);
+    EntityId const s3 = src.getStoredEntityId(3U);
+
+    // Request moving s0 (t=10), s2 (t=30, collides -> skipped!), and s3 (t=40)
+    std::unordered_set<EntityId> actually_moved;
+    auto const tr = src.moveByEntityIdsWithReceipt(
+            dst, {s0, s2, s3}, NotifyObservers::No, &actually_moved);
+    REQUIRE(static_cast<bool>(tr));
+    CHECK(tr.moved_count == 2U);
+    CHECK(actually_moved == std::unordered_set<EntityId>{s0, s3});
+
+    // Source after: [20 (s1 <- src 1), 30 (s2 <- src 2)]
+    CHECK(tr.src_survivors.sourceCount() == 4U);
+    CHECK(tr.src_survivors.survivorCount() == 2U);
+    CHECK(tr.src_survivors.mapDstToSrc(0U) == 1U);
+    CHECK(tr.src_survivors.mapDstToSrc(1U) == 2U);
+
+    // Destination after: [10 (dst 0 <- src 0), 15 (dst 1 <- dst_before 0), 30 (dst 2 <- dst_before 1), 40 (dst 3 <- src 3)]
+    std::vector<std::size_t> scratch;
+    tr.dst_from_src.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    tr.dst_from_src.mapDstToSrc(3U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{3U});
+    tr.dst_retained.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    tr.dst_retained.mapDstToSrc(2U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{1U});
+}
+
+TEST_CASE("DigitalEventSeries - copyByEntityIdsWithReceipt reads View sources directly without materializing",
+          "[DataManager][events][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+
+    auto backing = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex(5), TimeFrameIndex(15), TimeFrameIndex(25), TimeFrameIndex(35)});
+    static_cast<void>(backing->bindAndRebuildEntityIds("backing_events", registry, clock_id));
+    auto view_src = DigitalEventSeries::createView(backing, TimeFrameIndex(10), TimeFrameIndex(30));
+    REQUIRE(view_src->isView());
+    REQUIRE(view_src->size() == 2U);// [15 (idx 0), 25 (idx 1)]
+
+    DigitalEventSeries dst({TimeFrameIndex(20)});
+    static_cast<void>(dst.bindAndRebuildEntityIds("dst_events", registry, clock_id));
+
+    std::unordered_set<EntityId> minted;
+    auto const cr = view_src->copyByEntityIdsWithReceipt(
+            dst,
+            {view_src->getStoredEntityId(0U), view_src->getStoredEntityId(1U)},
+            NotifyObservers::No,
+            nullptr,
+            nullptr,
+            &minted);
+    REQUIRE(static_cast<bool>(cr));
+    CHECK(cr.copied_count == 2U);
+    CHECK(minted.size() == 2U);
+    REQUIRE(dst.size() == 3U);// [15 (copied view 0), 20 (retained dst 0), 25 (copied view 1)]
+
+    std::vector<std::size_t> scratch;
+    cr.dst_from_src.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    cr.dst_retained_or_absorbed.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    cr.dst_from_src.mapDstToSrc(2U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{1U});
+}
+
+TEST_CASE("DigitalEventSeries - owningEventsSpan and owningEntityIdsSpan expose zero-copy owning buffers only",
+          "[DataManager][events][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+
+    auto owning = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex(10), TimeFrameIndex(25), TimeFrameIndex(40)});
+    assignTestTimeFrame(*owning);
+    static_cast<void>(owning->bindAndRebuildEntityIds("owning_events", registry, clock_id));
+
+    auto const events_span = owning->owningEventsSpan();
+    auto const ids_span = owning->owningEntityIdsSpan();
+    REQUIRE(events_span.size() == 3U);
+    REQUIRE(ids_span.size() == 3U);
+    for (std::size_t i = 0U; i < 3U; ++i) {
+        CHECK(events_span[i] == owning->getStoredEvent(i));
+        CHECK(ids_span[i] == owning->getStoredEntityId(i));
+    }
+
+    auto view_series = DigitalEventSeries::createView(owning, TimeFrameIndex(0), TimeFrameIndex(30));
+    REQUIRE(view_series->isView());
+    CHECK(view_series->owningEventsSpan().empty());
+    CHECK(view_series->owningEntityIdsSpan().empty());
+
+    std::vector<EventWithId> const lazy_backing{
+            EventWithId(TimeFrameIndex(12), EntityId{101U}),
+            EventWithId(TimeFrameIndex(24), EntityId{102U})};
+    auto lazy_series = DigitalEventSeries::createFromView(
+            std::views::all(lazy_backing), lazy_backing.size(), owning->getTimeFrame());
+    REQUIRE(lazy_series->isLazy());
+    CHECK(lazy_series->owningEventsSpan().empty());
+    CHECK(lazy_series->owningEntityIdsSpan().empty());
+
+    auto relative_series = DigitalEventSeries::createFromRelativeClockTicks(
+            {ClockTicks{-5}, ClockTicks{0}, ClockTicks{15}});
+    REQUIRE(relative_series->storesRelativeTimes());
+    CHECK(relative_series->owningEventsSpan().empty());
+    CHECK(relative_series->owningEntityIdsSpan().empty());
 }

@@ -5,30 +5,73 @@
 
 #include "SetDigitalEventAtTime.hpp"
 
+#include "Commands/MutationGuard.hpp"
 #include "Core/CommandContext.hpp"
 #include "Identity/CommandProvenanceHelpers.hpp"
 
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
+#include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
 #include <rfl/json.hpp>
 
+#include <algorithm>
+#include <array>
 #include <utility>
 
 namespace commands {
 
 namespace {
 
-[[nodiscard]] bool hasStoredEventAtTime(
-        DigitalEventSeries const & series,
-        TimeFrameIndex target) {
-    for (std::size_t i = 0U; i < series.size(); ++i) {
-        if (series.getStoredEvent(i) == target) {
+[[nodiscard]] bool applyDigitalEventAtTime(
+        DataManager & dm,
+        EntityId const cid,
+        DigitalEventSeries & series,
+        TimeFrameIndex const target,
+        bool const want_present,
+        std::string const & op_name,
+        std::string const & params_json) {
+    VersionedEntityId const before_vid = detail::snapshotContainerVersion(dm, cid);
+    CommandGuard const guard;
+
+    if (want_present) {
+        std::array<TimeFrameIndex, 1> const single{target};
+        if (auto run_map = series.addEventsWithReceipt(single, NotifyObservers::Yes);
+            run_map.has_value()) {
+            static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
+                    dm,
+                    before_vid,
+                    Neuralyzer::Entity::Lineage::MappingDescriptor{std::move(*run_map)},
+                    Neuralyzer::Entity::Lineage::StepRecipe{
+                            .operation_name = op_name,
+                            .params_json = params_json}));
             return true;
         }
+        return false;
     }
-    return false;
+
+    auto const ev_span = series.owningEventsSpan();
+    std::size_t const n_before = ev_span.size();
+    auto const lb = std::ranges::lower_bound(ev_span, target);
+    if (lb == ev_span.end() || *lb != target) {
+        return false;
+    }
+    auto const erase_idx = static_cast<std::size_t>(lb - ev_span.begin());
+    if (!series.removeEvent(target)) {
+        return false;
+    }
+    static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
+            dm,
+            before_vid,
+            Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedContiguousRange(
+                    n_before, erase_idx, 1U),
+            Neuralyzer::Entity::Lineage::StepRecipe{
+                    .operation_name = op_name,
+                    .params_json = params_json}));
+    return true;
 }
 
 }// namespace
@@ -72,26 +115,14 @@ CommandResult SetDigitalEventAtTime::execute(CommandContext const & ctx) {
                 _params.data_key + "'");
     }
 
-    TimeFrameIndex const target(_params.time);
-    VersionedEntityId const before_vid = detail::snapshotContainerVersion(*ctx.data_manager, cid);
-    std::vector<EntityId> const before_ids =
-            detail::snapshotOrderedDiscreteIds(DataTypeVariant{series});
-
-    bool changed = false;
-    if (_params.present) {
-        if (!hasStoredEventAtTime(*series, target)) {
-            series->addEvent(target);
-            changed = true;
-            static_cast<void>(detail::commitElementRestorationOpNode(
-                    *ctx.data_manager, before_vid, before_ids, "SetDigitalEventAtTime", toJson()));
-        }
-    } else {
-        if (series->removeEvent(target)) {
-            changed = true;
-            static_cast<void>(detail::commitSurvivorDeletionOpNode(
-                    *ctx.data_manager, before_vid, before_ids, "SetDigitalEventAtTime", toJson()));
-        }
-    }
+    bool const changed = applyDigitalEventAtTime(
+            *ctx.data_manager,
+            cid,
+            *series,
+            TimeFrameIndex(_params.time),
+            _params.present,
+            "SetDigitalEventAtTime",
+            toJson());
 
     _container_id = cid;
     _changed = changed;
@@ -128,32 +159,14 @@ CommandResult SetDigitalEventAtTime::undo(CommandContext const & ctx) {
                 "' is not a DigitalEventSeries");
     }
 
-    TimeFrameIndex const target(_params.time);
-    VersionedEntityId const before_vid =
-            detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
-    std::vector<EntityId> const before_ids =
-            detail::snapshotOrderedDiscreteIds(DataTypeVariant{series});
-
-    if (_params.present) {
-        if (series->removeEvent(target)) {
-            static_cast<void>(detail::commitSurvivorDeletionOpNode(
-                    *ctx.data_manager,
-                    before_vid,
-                    before_ids,
-                    "Undo(SetDigitalEventAtTime)",
-                    toJson()));
-        }
-    } else {
-        if (!hasStoredEventAtTime(*series, target)) {
-            series->addEvent(target);
-            static_cast<void>(detail::commitElementRestorationOpNode(
-                    *ctx.data_manager,
-                    before_vid,
-                    before_ids,
-                    "Undo(SetDigitalEventAtTime)",
-                    toJson()));
-        }
-    }
+    static_cast<void>(applyDigitalEventAtTime(
+            *ctx.data_manager,
+            target_cid,
+            *series,
+            TimeFrameIndex(_params.time),
+            !_params.present,
+            "Undo(SetDigitalEventAtTime)",
+            toJson()));
 
     _changed = false;
     _executed = false;

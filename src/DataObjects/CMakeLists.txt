@@ -1,10 +1,10 @@
 add_subdirectory(DataTypeEnum)
 add_subdirectory(TypeTraits)
 
+add_subdirectory(RaggedTimeSeries)
+
 add_subdirectory(AnalogTimeSeries)
 add_subdirectory(DigitalTimeSeries)
-
-add_subdirectory(RaggedTimeSeries)
 
 add_subdirectory(Lines)
 add_subdirectory(Points)

@@ -32,13 +32,16 @@ struct PruneOverlappingIntervalsParams {};
  * interval checks whether its start overlaps or touches the end of the last kept
  * interval. Overlapping intervals are skipped.
  *
- * The output uses IntervalLayout::Disjoint and preserves the input TimeFrame.
- * Intervals must be sorted by start time (guaranteed by DigitalIntervalSeries).
+ * The output uses `IntervalLayout::Overlapping` (non-coalescing) and preserves the
+ * input `TimeFrame` so adjacent non-overlapping windows (e.g. `[0, 50]` and `[51, 100]`)
+ * remain distinct intervals rather than merging on construction or subsequent edits.
+ * Intervals must be sorted by start time (guaranteed by `DigitalIntervalSeries`).
  *
  * @param input Input interval series (any layout)
  * @param params Pruning parameters (currently unused)
  * @param ctx Compute context for progress/cancellation
- * @return Shared pointer to disjoint DigitalIntervalSeries with non-overlapping intervals
+ * @return Shared pointer to non-coalescing `DigitalIntervalSeries` containing only
+ *         pairwise non-overlapping surviving intervals
  */
 std::shared_ptr<DigitalIntervalSeries> pruneOverlappingIntervals(
         DigitalIntervalSeries const & input,

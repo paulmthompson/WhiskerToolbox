@@ -1,22 +1,28 @@
 /**
  * @file TensorTemporalNeighbors.cpp
- * @brief Implementation of temporal neighbor feature augmentation for TensorData
+ * @brief Implementation of gap-aware temporal neighbor feature augmentation for TensorData
  */
 
 #include "TensorTemporalNeighbors.hpp"
-
-#include "core/ComputeContext.hpp"
 
 #include "ParameterSchema/ParameterSchema.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
+#include "TransformsV2/core/ComputeContext.hpp"
+#include "TransformsV2/core/SegmentGapPolicy.hpp"
+#include "TransformsV2/detail/SegmentedExecution.hpp"
+
+#include <armadillo>
 
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
+#include <cstring>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace Neuralyzer::Transforms::V2::Examples {
@@ -28,7 +34,7 @@ namespace Neuralyzer::Transforms::V2::Examples {
 std::vector<int> TensorTemporalNeighborParams::buildOffsets() const {
     std::vector<int> result;
 
-    // Lags (negative, descending magnitude → ascending value: -range, ..., -step)
+    // Lags (negative, descending magnitude -> ascending value: -range, ..., -step)
     if (lag_range > 0 && lag_step >= 1) {
         for (int v = lag_range; v >= lag_step; v -= lag_step) {
             result.push_back(-v);
@@ -54,7 +60,7 @@ std::vector<std::string> buildOffsetColumnNames(
         int offset) {
     std::vector<std::string> names;
     names.reserve(num_cols);
-    for (std::size_t ci = 0; ci < num_cols; ++ci) {
+    for (std::size_t ci = 0U; ci < num_cols; ++ci) {
         std::string const & base =
                 ci < src_names.size() ? src_names[ci] : ("col" + std::to_string(ci));
         names.push_back(base + "_lag" + (offset >= 0 ? "+" : "") + std::to_string(offset));
@@ -63,7 +69,7 @@ std::vector<std::string> buildOffsetColumnNames(
 }
 
 /// Get fill value for a given boundary policy
-float fillValue(BoundaryPolicy policy) {
+[[nodiscard]] float fillValue(BoundaryPolicy policy) noexcept {
     switch (policy) {
         case BoundaryPolicy::NaN:
             return std::numeric_limits<float>::quiet_NaN();
@@ -97,21 +103,22 @@ auto tensorTemporalNeighbors(
     std::size_t const num_rows = input.numRows();
     std::size_t const num_cols = input.numColumns();
 
-    if (num_rows == 0) {
+    if (num_rows == 0U) {
         ctx.logMessage("TensorTemporalNeighbors: Input has no rows");
         return nullptr;
     }
 
-    // Build offsets from lag/lead range parameters
+    // Build sorted offsets from lag/lead range parameters
     auto const offsets = params.buildOffsets();
 
-    // If no offsets, return a copy of the input (identity transform)
+    // If no offsets, return a materialized copy of the input (identity transform)
     if (offsets.empty()) {
         auto const & row_desc = input.rows();
-        auto data = input.materializeFlat();
+        TensorData const arma_input = input.toArmadillo();
+        arma::fmat copy_mat = arma_input.asArmadilloMatrix();
         return std::make_shared<TensorData>(
                 TensorData::createTimeSeries2D(
-                        data, num_rows, num_cols,
+                        std::move(copy_mat),
                         row_desc.timeStoragePtr(),
                         row_desc.timeFrame(),
                         input.columnNames()));
@@ -119,129 +126,188 @@ auto tensorTemporalNeighbors(
 
     ctx.reportProgress(0);
 
-    // --- Determine surviving rows (Drop mode) ---
-    std::vector<std::size_t> surviving_rows;
+    // --- Query contiguous ClockTicks segments once per container ---
+    auto const segments = detail::queryContiguousSegments(input, params.gap_policy, ctx);
+    if (!segments || segments->empty()) {
+        return nullptr;
+    }
+
+    // --- Determine surviving contiguous ranges (Drop mode) ---
+    std::size_t const max_lag =
+            (offsets.front() < 0) ? static_cast<std::size_t>(-offsets.front()) : 0U;
+    std::size_t const max_lead =
+            (offsets.back() > 0) ? static_cast<std::size_t>(offsets.back()) : 0U;
+    std::size_t const min_surviving_seg_len = max_lag + max_lead + 1U;
+
+    std::vector<Neuralyzer::Time::ContiguousIndexSegment> kept_ranges;
+    std::size_t out_rows = num_rows;
     if (params.boundary_policy == BoundaryPolicy::Drop) {
-        for (std::size_t r = 0; r < num_rows; ++r) {
-            bool all_valid = true;
-            for (int const offset: offsets) {
-                auto const neighbor = static_cast<std::ptrdiff_t>(r) + offset;
-                if (neighbor < 0 || neighbor >= static_cast<std::ptrdiff_t>(num_rows)) {
-                    all_valid = false;
-                    break;
-                }
+        kept_ranges.reserve(segments->size());
+        out_rows = 0U;
+        for (auto const & seg: *segments) {
+            if (seg.size() < min_surviving_seg_len) {
+                continue;
             }
-            if (all_valid) {
-                surviving_rows.push_back(r);
-            }
+            std::size_t const r_begin = seg.begin_idx + max_lag;
+            std::size_t const r_end = seg.end_idx - max_lead;
+            kept_ranges.push_back(
+                    Neuralyzer::Time::ContiguousIndexSegment{
+                            .begin_idx = r_begin,
+                            .end_idx = r_end});
+            out_rows += (r_end - r_begin);
         }
-        if (surviving_rows.empty()) {
+        if (out_rows == 0U) {
             ctx.logMessage("TensorTemporalNeighbors: Drop policy eliminated all rows");
             return nullptr;
         }
     }
 
-    if (ctx.shouldCancel()) return nullptr;
+    if (ctx.shouldCancel()) {
+        return nullptr;
+    }
     ctx.reportProgress(10);
 
-    // --- Compute output dimensions ---
+    // --- Compute output dimensions and column names ---
     std::size_t const num_offsets = offsets.size();
-    std::size_t const original_cols_in_output = params.include_original ? num_cols : 0;
-    std::size_t const total_out_cols =
-            original_cols_in_output + num_cols * num_offsets;
-    std::size_t const out_rows =
-            (params.boundary_policy == BoundaryPolicy::Drop) ? surviving_rows.size() : num_rows;
+    std::size_t const offset_col_start = params.include_original ? num_cols : 0U;
+    std::size_t const total_out_cols = offset_col_start + num_cols * num_offsets;
 
-    // --- Build column names ---
     std::vector<std::string> out_col_names;
     out_col_names.reserve(total_out_cols);
 
     if (params.include_original) {
         auto const & src_names = input.columnNames();
-        for (std::size_t c = 0; c < num_cols; ++c) {
+        for (std::size_t c = 0U; c < num_cols; ++c) {
             out_col_names.push_back(
                     c < src_names.size() ? src_names[c] : ("col" + std::to_string(c)));
         }
     }
-
     for (int const offset: offsets) {
         auto names = buildOffsetColumnNames(input.columnNames(), num_cols, offset);
         out_col_names.insert(out_col_names.end(), names.begin(), names.end());
     }
 
-    // --- Build flat output data (row-major) ---
-    auto const src_flat = input.materializeFlat();
-    std::vector<float> out_data(out_rows * total_out_cols);
-    float const fill = fillValue(params.boundary_policy);
+    // --- Zero-copy column-major Armadillo view (pure memcpy + fill_n per segment) ---
+    TensorData const arma_input = input.toArmadillo();
+    arma::fmat const & src = arma_input.asArmadilloMatrix();
+    arma::fmat out_mat(out_rows, total_out_cols);
 
-    for (std::size_t out_r = 0; out_r < out_rows; ++out_r) {
-        std::size_t const src_r =
-                (params.boundary_policy == BoundaryPolicy::Drop) ? surviving_rows[out_r] : out_r;
-
-        std::size_t out_col = 0;
-
-        // Original columns
-        if (params.include_original) {
-            for (std::size_t c = 0; c < num_cols; ++c) {
-                out_data[out_r * total_out_cols + out_col] = src_flat[src_r * num_cols + c];
-                ++out_col;
-            }
-        }
-
-        // Shifted columns for each offset (all columns)
-        for (int const offset: offsets) {
-            auto const neighbor = static_cast<std::ptrdiff_t>(src_r) + offset;
-            bool const in_bounds =
-                    (neighbor >= 0) && (neighbor < static_cast<std::ptrdiff_t>(num_rows));
-
-            std::size_t source_row = 0;
-            if (in_bounds) {
-                source_row = static_cast<std::size_t>(neighbor);
-            } else if (params.boundary_policy == BoundaryPolicy::Clamp) {
-                source_row = (neighbor < 0) ? 0 : (num_rows - 1);
-            }
-
-            for (std::size_t ci = 0; ci < num_cols; ++ci) {
-                if (in_bounds || params.boundary_policy == BoundaryPolicy::Clamp) {
-                    out_data[out_r * total_out_cols + out_col] =
-                            src_flat[source_row * num_cols + ci];
-                } else {
-                    out_data[out_r * total_out_cols + out_col] = fill;
-                }
-                ++out_col;
-            }
-        }
-
-        if (ctx.shouldCancel()) return nullptr;
-    }
-
-    ctx.reportProgress(80);
-
-    // --- Reconstruct TensorData preserving TimeFrame ---
     auto const & row_desc = input.rows();
 
-    std::shared_ptr<TimeIndexStorage> out_time_storage;
+    // --- Drop mode: contiguous memcpy per surviving segment range ---
     if (params.boundary_policy == BoundaryPolicy::Drop) {
-        // Build new SparseTimeIndexStorage from surviving row indices
-        auto const & orig_storage = row_desc.timeStorage();
-        std::vector<TimeFrameIndex> surviving_times;
-        surviving_times.reserve(surviving_rows.size());
-        for (auto r: surviving_rows) {
-            surviving_times.push_back(orig_storage.getTimeFrameIndexAt(r));
+        if (params.include_original) {
+            for (std::size_t c = 0U; c < num_cols; ++c) {
+                float const * const s = src.colptr(c);
+                float * const d = out_mat.colptr(c);
+                std::size_t dst_cursor = 0U;
+                for (auto const & range: kept_ranges) {
+                    std::size_t const count = range.size();
+                    std::memcpy(d + dst_cursor, s + range.begin_idx, count * sizeof(float));
+                    dst_cursor += count;
+                }
+            }
         }
-        out_time_storage = std::make_shared<SparseTimeIndexStorage>(std::move(surviving_times));
-    } else {
-        out_time_storage = row_desc.timeStoragePtr();
+
+        for (std::size_t oi = 0U; oi < num_offsets; ++oi) {
+            if (ctx.shouldCancel()) {
+                return nullptr;
+            }
+            std::ptrdiff_t const offset = offsets[oi];
+            std::size_t const group_base = offset_col_start + oi * num_cols;
+            for (std::size_t c = 0U; c < num_cols; ++c) {
+                float const * const s = src.colptr(c);
+                float * const d = out_mat.colptr(group_base + c);
+                std::size_t dst_cursor = 0U;
+                for (auto const & range: kept_ranges) {
+                    std::size_t const count = range.size();
+                    auto const src_start = static_cast<std::size_t>(
+                            static_cast<std::ptrdiff_t>(range.begin_idx) + offset);
+                    std::memcpy(d + dst_cursor, s + src_start, count * sizeof(float));
+                    dst_cursor += count;
+                }
+            }
+        }
+
+        ctx.reportProgress(80);
+        auto out_time_storage = detail::buildSubsetTimeStorage(row_desc.timeStorage(), kept_ranges);
+        ctx.reportProgress(100);
+        return std::make_shared<TensorData>(
+                TensorData::createTimeSeries2D(
+                        std::move(out_mat),
+                        std::move(out_time_storage),
+                        row_desc.timeFrame(),
+                        std::move(out_col_names)));
+    }
+
+    // --- Size-preserving policies (NaN, Zero, Clamp): 1 memcpy for originals + shift memcpys ---
+    if (params.include_original) {
+        std::memcpy(out_mat.memptr(), src.memptr(), num_rows * num_cols * sizeof(float));
+    }
+
+    float const fill = fillValue(params.boundary_policy);
+    bool const is_clamp = (params.boundary_policy == BoundaryPolicy::Clamp);
+
+    for (std::size_t oi = 0U; oi < num_offsets; ++oi) {
+        if (ctx.shouldCancel()) {
+            return nullptr;
+        }
+        int const offset = offsets[oi];
+        std::size_t const group_base = offset_col_start + oi * num_cols;
+
+        if (offset < 0) {
+            auto const lag = static_cast<std::size_t>(-offset);
+            for (std::size_t c = 0U; c < num_cols; ++c) {
+                float const * const s = src.colptr(c);
+                float * const d = out_mat.colptr(group_base + c);
+                for (auto const & seg: *segments) {
+                    std::size_t const seg_len = seg.size();
+                    if (seg_len == 0U) {
+                        continue;
+                    }
+                    std::size_t const edge_count = std::min(lag, seg_len);
+                    float const edge_val = is_clamp ? s[seg.begin_idx] : fill;
+                    std::fill_n(d + seg.begin_idx, edge_count, edge_val);
+                    if (seg_len > lag) {
+                        std::memcpy(
+                                d + seg.begin_idx + lag,
+                                s + seg.begin_idx,
+                                (seg_len - lag) * sizeof(float));
+                    }
+                }
+            }
+        } else {
+            auto const lead = static_cast<std::size_t>(offset);
+            for (std::size_t c = 0U; c < num_cols; ++c) {
+                float const * const s = src.colptr(c);
+                float * const d = out_mat.colptr(group_base + c);
+                for (auto const & seg: *segments) {
+                    std::size_t const seg_len = seg.size();
+                    if (seg_len == 0U) {
+                        continue;
+                    }
+                    if (seg_len > lead) {
+                        std::size_t const copy_count = seg_len - lead;
+                        std::memcpy(
+                                d + seg.begin_idx,
+                                s + seg.begin_idx + lead,
+                                copy_count * sizeof(float));
+                        float const edge_val = is_clamp ? s[seg.end_idx - 1U] : fill;
+                        std::fill_n(d + seg.begin_idx + copy_count, lead, edge_val);
+                    } else {
+                        float const edge_val = is_clamp ? s[seg.end_idx - 1U] : fill;
+                        std::fill_n(d + seg.begin_idx, seg_len, edge_val);
+                    }
+                }
+            }
+        }
     }
 
     ctx.reportProgress(100);
-
     return std::make_shared<TensorData>(
             TensorData::createTimeSeries2D(
-                    out_data,
-                    out_rows,
-                    total_out_cols,
-                    std::move(out_time_storage),
+                    std::move(out_mat),
+                    row_desc.timeStoragePtr(),
                     row_desc.timeFrame(),
                     std::move(out_col_names)));
 }
@@ -266,9 +332,10 @@ void annotateTensorTemporalNeighborsSchema(ParameterSchema & schema) {
     lead_step.min_value = 1.0;
 
     requireField(schema, "boundary_policy").tooltip =
-            "How to handle rows where an offset falls outside the tensor";
+            "How to handle rows where an offset falls outside the segment or tensor";
     requireField(schema, "include_original").tooltip =
             "Include the original (unshifted) columns in the output";
+    annotateSegmentGapPolicySchema(schema, "gap_policy");
 }
 
 }// namespace Neuralyzer::Transforms::V2::Examples

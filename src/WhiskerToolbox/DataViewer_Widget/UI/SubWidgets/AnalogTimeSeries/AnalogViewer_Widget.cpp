@@ -11,6 +11,8 @@
 #include <QColorDialog>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QSignalBlocker>
+#include <algorithm>
 #include <cctype>
 #include <iostream>
 
@@ -37,6 +39,8 @@ AnalogViewer_Widget::AnalogViewer_Widget(std::shared_ptr<DataManager> data_manag
     // Connect gap handling controls
     connect(ui->gap_mode_combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &AnalogViewer_Widget::_setGapHandlingMode);
+    connect(ui->auto_gap_threshold_checkbox, &QCheckBox::toggled,
+            this, &AnalogViewer_Widget::_setAutoGapThreshold);
     connect(ui->gap_threshold_spinbox, QOverload<int>::of(&QSpinBox::valueChanged),
             this, &AnalogViewer_Widget::_setGapThreshold);
     connect(ui->min_max_decimation_checkbox, &QCheckBox::toggled,
@@ -76,6 +80,14 @@ void AnalogViewer_Widget::setActiveKey(std::string const & key) {
 
     // Set the color and scale factor to current values from state if available
     if (!key.empty()) {
+        QSignalBlocker const alpha_block(ui->alpha_slider);
+        QSignalBlocker const scale_block(ui->scale_spinbox);
+        QSignalBlocker const thickness_block(ui->line_thickness_spinbox);
+        QSignalBlocker const gap_mode_block(ui->gap_mode_combo);
+        QSignalBlocker const auto_gap_block(ui->auto_gap_threshold_checkbox);
+        QSignalBlocker const gap_threshold_block(ui->gap_threshold_spinbox);
+        QSignalBlocker const decimation_block(ui->min_max_decimation_checkbox);
+
         auto const * opts = _opengl_widget->state()->seriesOptions().get<AnalogSeriesOptionsData>(QString::fromStdString(key));
         if (opts) {
             _updateColorDisplay(QString::fromStdString(opts->hex_color()));
@@ -93,18 +105,23 @@ void AnalogViewer_Widget::setActiveKey(std::string const & key) {
 
             // Set gap handling controls
             ui->gap_mode_combo->setCurrentIndex(static_cast<int>(opts->gap_handling));
-            ui->gap_threshold_spinbox->setValue(static_cast<int>(opts->gap_threshold));
+            ui->auto_gap_threshold_checkbox->setChecked(opts->auto_gap_threshold);
+            std::int64_t const display_ticks = (opts->gap_threshold_ticks > 0) ? opts->gap_threshold_ticks : 5;
+            ui->gap_threshold_spinbox->setValue(static_cast<int>(
+                    std::clamp<std::int64_t>(display_ticks, ui->gap_threshold_spinbox->minimum(), ui->gap_threshold_spinbox->maximum())));
             ui->min_max_decimation_checkbox->setChecked(opts->enable_min_max_line_decimation);
         } else {
             _updateColorDisplay("#0000FF");           // Default blue
             ui->scale_spinbox->setValue(1.0);         // Default scale
             ui->line_thickness_spinbox->setValue(1.0);// Default line thickness
             ui->gap_mode_combo->setCurrentIndex(0);   // Default to AlwaysConnect
-            ui->gap_threshold_spinbox->setValue(5);   // Default threshold (5 frames)
+            ui->auto_gap_threshold_checkbox->setChecked(true);
+            ui->gap_threshold_spinbox->setValue(5);// Default manual threshold (5 ticks)
             ui->min_max_decimation_checkbox->setChecked(false);
         }
     }
 
+    _updateGapControlsEnabled();
     _updateStdDevDisplay();
 
     std::cout << "AnalogViewer_Widget: Active key set to " << key << std::endl;
@@ -190,32 +207,64 @@ void AnalogViewer_Widget::_setLineThickness(double thickness) {
 
 void AnalogViewer_Widget::_setGapHandlingMode(int mode_index) {
     if (!_active_key.empty()) {
-        auto * opts = _opengl_widget->state()->seriesOptions().getMutable<AnalogSeriesOptionsData>(QString::fromStdString(_active_key));
+        QString const qkey = QString::fromStdString(_active_key);
+        auto * opts = _opengl_widget->state()->seriesOptions().getMutable<AnalogSeriesOptionsData>(qkey);
         if (opts) {
-            opts->gap_handling = static_cast<AnalogGapHandlingMode>(mode_index);
-            // Trigger immediate repaint
+            auto const mode = static_cast<AnalogGapHandlingMode>(mode_index);
+            opts->gap_handling = mode;
+            opts->enable_gap_detection = (mode == AnalogGapHandlingMode::DetectGaps);
+            _opengl_widget->state()->seriesOptions().notifyChanged<AnalogSeriesOptionsData>(qkey);
+            _opengl_widget->update();
+        }
+    }
+    _updateGapControlsEnabled();
+}
+
+void AnalogViewer_Widget::_setAutoGapThreshold(bool auto_enabled) {
+    if (!_active_key.empty()) {
+        QString const qkey = QString::fromStdString(_active_key);
+        auto * opts = _opengl_widget->state()->seriesOptions().getMutable<AnalogSeriesOptionsData>(qkey);
+        if (opts) {
+            opts->auto_gap_threshold = auto_enabled;
+            if (!auto_enabled && opts->gap_threshold_ticks <= 0) {
+                opts->gap_threshold_ticks = static_cast<std::int64_t>(ui->gap_threshold_spinbox->value());
+            }
+            _opengl_widget->state()->seriesOptions().notifyChanged<AnalogSeriesOptionsData>(qkey);
+            _opengl_widget->update();
+        }
+    }
+    _updateGapControlsEnabled();
+}
+
+void AnalogViewer_Widget::_setGapThreshold(int threshold) {
+    if (!_active_key.empty()) {
+        QString const qkey = QString::fromStdString(_active_key);
+        auto * opts = _opengl_widget->state()->seriesOptions().getMutable<AnalogSeriesOptionsData>(qkey);
+        if (opts) {
+            opts->gap_threshold_ticks = static_cast<std::int64_t>(threshold);
+            opts->auto_gap_threshold = false;
+            _opengl_widget->state()->seriesOptions().notifyChanged<AnalogSeriesOptionsData>(qkey);
             _opengl_widget->update();
         }
     }
 }
 
-void AnalogViewer_Widget::_setGapThreshold(int threshold) {
-    if (!_active_key.empty()) {
-        auto * opts = _opengl_widget->state()->seriesOptions().getMutable<AnalogSeriesOptionsData>(QString::fromStdString(_active_key));
-        if (opts) {
-            opts->gap_threshold = static_cast<float>(threshold);
-            // Trigger immediate repaint
-            _opengl_widget->update();
-        }
-    }
+void AnalogViewer_Widget::_updateGapControlsEnabled() {
+    bool const detect_gaps = (ui->gap_mode_combo->currentIndex() == static_cast<int>(AnalogGapHandlingMode::DetectGaps));
+    ui->auto_gap_threshold_checkbox->setEnabled(detect_gaps);
+    bool const manual_ticks = detect_gaps && !ui->auto_gap_threshold_checkbox->isChecked();
+    ui->threshold_label->setEnabled(manual_ticks);
+    ui->gap_threshold_spinbox->setEnabled(manual_ticks);
 }
 
 /// @brief Persist per-series min–max line decimation and refresh the plot.
 void AnalogViewer_Widget::_setMinMaxLineDecimation(bool enabled) {
     if (!_active_key.empty()) {
-        auto * opts = _opengl_widget->state()->seriesOptions().getMutable<AnalogSeriesOptionsData>(QString::fromStdString(_active_key));
+        QString const qkey = QString::fromStdString(_active_key);
+        auto * opts = _opengl_widget->state()->seriesOptions().getMutable<AnalogSeriesOptionsData>(qkey);
         if (opts) {
             opts->enable_min_max_line_decimation = enabled;
+            _opengl_widget->state()->seriesOptions().notifyChanged<AnalogSeriesOptionsData>(qkey);
             _opengl_widget->update();
         }
     }

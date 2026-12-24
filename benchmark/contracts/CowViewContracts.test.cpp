@@ -240,8 +240,8 @@ TEST_CASE("CoW Phase 2 Contract: DigitalIntervalSeries no-op mutations while vie
             TimeFrameInterval{TimeFrameIndex{9'999'990}, TimeFrameIndex{9'999'995}}};
     auto const stats = measureAllocations([&] {
         source->addEvent(TimeFrameInterval{TimeFrameIndex{22}, TimeFrameIndex{28}});// Fully contained in [20, 30]
-        bool const removed = source->removeInterval(
-                TimeFrameInterval{TimeFrameIndex{9'999'990}, TimeFrameIndex{9'999'995}});
+        bool const removed = static_cast<bool>(source->removeInterval(
+                TimeFrameInterval{TimeFrameIndex{9'999'990}, TimeFrameIndex{9'999'995}}));
         auto const removed_batch = source->removeIntervals(missing_list);
         source->setEventAtTime(TimeFrameIndex{15}, false);// Already outside any interval
         source->setEventAtTime(TimeFrameIndex{25}, true); // Already inside [20, 30]

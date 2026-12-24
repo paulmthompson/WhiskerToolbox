@@ -90,8 +90,10 @@ struct AnalogSeriesOptionsData {
 
     // Gap handling
     AnalogGapHandlingMode gap_handling = AnalogGapHandlingMode::AlwaysConnect;
-    bool enable_gap_detection = false;///< Enable automatic gap detection
-    float gap_threshold = 5.0f;       ///< Threshold for gap detection (in samples)
+    bool enable_gap_detection = false;   ///< Enable automatic gap detection
+    bool auto_gap_threshold = true;      ///< Derive ClockTicks threshold from TimeFrame nominal cadence
+    std::int64_t gap_threshold_ticks = 0;///< Explicit ClockTicks threshold when !auto_gap_threshold
+    double gap_cadence_multiplier = 1.5; ///< Multiplier over nominal_step_ticks in auto mode
 
     /// When true, analog polylines are min–max decimated to ~viewport resolution before GPU/SVG.
     bool enable_min_max_line_decimation = false;

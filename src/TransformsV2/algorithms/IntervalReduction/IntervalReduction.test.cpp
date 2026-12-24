@@ -77,7 +77,7 @@ TEST_CASE("V2 Binary Container Transform: AnalogIntervalReduction - MeanValue",
         auto dis = DigitalIntervalSeriesBuilder()
                            .withInterval(0, 4)
                            .withInterval(5, 9)
-                           .build();
+                           .buildOverlapping();
 
         IntervalReductionParams params;
         params.reduction_name = "MeanValue";
@@ -112,7 +112,7 @@ TEST_CASE("V2 Binary Container Transform: AnalogIntervalReduction - MeanValue",
         auto dis = DigitalIntervalSeriesBuilder()
                            .withInterval(0, 4)
                            .withInterval(5, 9)
-                           .build();
+                           .buildOverlapping();
 
         IntervalReductionParams params;
         params.reduction_name = "MaxValue";
@@ -204,7 +204,7 @@ TEST_CASE("V2 Binary Container Transform: EventIntervalReduction - EventCount",
         auto dis = DigitalIntervalSeriesBuilder()
                            .withInterval(0, 4)
                            .withInterval(5, 9)
-                           .build();
+                           .buildOverlapping();
 
         IntervalReductionParams params;
         params.reduction_name = "EventCount";
@@ -279,7 +279,7 @@ TEST_CASE("V2 Binary Container Transform: IntervalOverlapReduction - IntervalCou
         auto rows = DigitalIntervalSeriesBuilder()
                             .withInterval(0, 9)
                             .withInterval(10, 18)
-                            .build();
+                            .buildOverlapping();
 
         IntervalReductionParams params;
         params.reduction_name = "IntervalCount";
@@ -423,7 +423,7 @@ TEST_CASE("V2 IntervalReduction: JSON Pipeline Execution",
         auto dis = DigitalIntervalSeriesBuilder()
                            .withInterval(0, 4)
                            .withInterval(5, 9)
-                           .build();
+                           .buildOverlapping();
         dm.setData<DigitalIntervalSeries>("trial_intervals", dis, TimeKey("default"));
 
         // Build JSON pipeline
@@ -459,7 +459,7 @@ TEST_CASE("V2 IntervalReduction: JSON Pipeline Execution",
         auto dis = DigitalIntervalSeriesBuilder()
                            .withInterval(0, 4)
                            .withInterval(5, 9)
-                           .build();
+                           .buildOverlapping();
         dm.setData<DigitalIntervalSeries>("intervals", dis, TimeKey("default"));
 
         nlohmann::json const pipeline_json = {
@@ -494,7 +494,7 @@ TEST_CASE("V2 IntervalReduction: JSON Pipeline Execution",
         auto rows = DigitalIntervalSeriesBuilder()
                             .withInterval(0, 9)
                             .withInterval(10, 18)
-                            .build();
+                            .buildOverlapping();
         dm.setData<DigitalIntervalSeries>("row_intervals", rows, TimeKey("default"));
 
         nlohmann::json const pipeline_json = {
@@ -556,7 +556,7 @@ TEST_CASE("V2 IntervalReduction: Cross-TimeFrame AnalogIntervalReduction",
         auto dis = DigitalIntervalSeriesBuilder()
                            .withInterval(0, 9)
                            .withInterval(10, 19)
-                           .build();
+                           .buildOverlapping();
         dis->setTimeFrame(interval_tf);
 
         IntervalReductionParams params;
@@ -594,7 +594,7 @@ TEST_CASE("V2 IntervalReduction: Cross-TimeFrame AnalogIntervalReduction",
         auto dis = DigitalIntervalSeriesBuilder()
                            .withInterval(0, 4)
                            .withInterval(5, 9)
-                           .build();
+                           .buildOverlapping();
         dis->setTimeFrame(shared_tf);
 
         IntervalReductionParams params;
@@ -623,7 +623,7 @@ TEST_CASE("V2 IntervalReduction: Cross-TimeFrame AnalogIntervalReduction",
         auto dis = DigitalIntervalSeriesBuilder()
                            .withInterval(0, 4)
                            .withInterval(5, 9)
-                           .build();
+                           .buildOverlapping();
 
         IntervalReductionParams params;
         params.reduction_name = "MeanValue";
@@ -743,7 +743,7 @@ TEST_CASE("V2 IntervalReduction: Cross-TimeFrame IntervalOverlapReduction",
         auto rows = DigitalIntervalSeriesBuilder()
                             .withInterval(0, 9)
                             .withInterval(10, 18)
-                            .build();
+                            .buildOverlapping();
         rows->setTimeFrame(interval_tf);
 
         IntervalReductionParams params;

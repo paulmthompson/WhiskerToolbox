@@ -285,13 +285,13 @@ TEST_CASE("DigitalInterval Binary Integration - Falling Edge Detection",
         // With falling edge: interval STARTS at high->low (falling) and ENDS at low->high (rising)
         // For a signal with multiple pulses, falling edge detects the "gaps" between pulses
         //
-        // Using simple_ttl_pulses which has pulses at [10,20], [50,60], [100,120]
-        // The signal is: LOW(0-9), HIGH(10-19), LOW(20-49), HIGH(50-59), LOW(60-99), HIGH(100-119), LOW(120-end)
+        // Using simple_ttl_pulses which has closed-inclusive pulses at [10,20], [50,60], [100,120]
+        // The signal is: LOW(0-9), HIGH(10-20), LOW(21-49), HIGH(50-60), LOW(61-99), HIGH(100-120), LOW(121-end)
         //
-        // With falling edge detection:
-        // - Falling at sample 20, rising at sample 50 → interval [20, 50]
-        // - Falling at sample 60, rising at sample 100 → interval [60, 100]
-        // - Falling at sample 120, no subsequent rising → not emitted (incomplete)
+        // With falling edge detection (closed-inclusive active-low runs):
+        // - Falling at sample 21, rising at sample 50 → interval [21, 49]
+        // - Falling at sample 61, rising at sample 100 → interval [61, 99]
+        // - Falling at sample 121, no subsequent rising → not emitted (incomplete)
 
         auto original = digital_interval_binary_scenarios::simple_ttl_pulses();// [10,20], [50,60], [100,120]
 
@@ -312,14 +312,13 @@ TEST_CASE("DigitalInterval Binary Integration - Falling Edge Detection",
         auto loaded = dm.getData<DigitalIntervalSeries>("falling_intervals");
         REQUIRE(loaded != nullptr);
 
-        // With falling edge detection, we get the "gaps" between pulses
-        // From simple_ttl_pulses [10,20], [50,60], [100,120]:
-        // Gap 1: [20, 50] (falling at 20, rising at 50)
-        // Gap 2: [60, 100] (falling at 60, rising at 100)
+        // With falling edge detection, we get the closed-inclusive active-low gaps between pulses:
+        // Gap 1: [21, 49] (falling at 21, rising at 50)
+        // Gap 2: [61, 99] (falling at 61, rising at 100)
         REQUIRE(loaded->size() == 2);
 
-        checkStoredInterval(*loaded, 0, 20, 50);
-        checkStoredInterval(*loaded, 1, 60, 100);
+        checkStoredInterval(*loaded, 0, 21, 49);
+        checkStoredInterval(*loaded, 1, 61, 99);
     }
 }
 
@@ -455,11 +454,40 @@ TEST_CASE("DigitalInterval Binary Integration - Edge Cases",
 
         // Adjacent pulses [5,15], [15,25], [25,35], [35,45] in binary representation
         // become one continuous pulse since there's no gap between them
-        // (all bits stay high from sample 5 to 44)
+        // (all bits stay high from sample 5 to 45 inclusive)
         // Expected: single interval [5, 45]
         REQUIRE(loaded->size() == 1);
 
         checkStoredInterval(*loaded, 0, 5, 45);
+    }
+
+    SECTION("Single-sample inactive gap preserves two distinct pulses") {
+        // Active-low pulses at [1, 2] and [4, 5] separated by single inactive high at index 3:
+        // bits: [1, 0, 0, 1, 0, 0, 1, 1]
+        auto const binary_path = temp_dir.getFilePath("single_sample_gap_falling.bin");
+        {
+            std::vector<uint16_t> const samples = {1, 0, 0, 1, 0, 0, 1, 1};
+            std::ofstream out(binary_path.string(), std::ios::binary);
+            REQUIRE(out.is_open());
+            out.write(reinterpret_cast<char const *>(samples.data()),
+                      static_cast<std::streamsize>(samples.size() * sizeof(uint16_t)));
+        }
+
+        json config = json::array({{{"data_type", "digital_interval"},
+                                    {"name", "separated_falling"},
+                                    {"filepath", binary_path.string()},
+                                    {"format", "uint16"},
+                                    {"channel", 0},
+                                    {"transition_type", "falling"}}});
+
+        DataManager dm;
+        load_data_from_json_config(&dm, config, temp_dir.getPathString());
+
+        auto loaded = dm.getData<DigitalIntervalSeries>("separated_falling");
+        REQUIRE(loaded != nullptr);
+        REQUIRE(loaded->size() == 2);
+        checkStoredInterval(*loaded, 0, 1, 2);
+        checkStoredInterval(*loaded, 1, 4, 5);
     }
 
     SECTION("Missing file handled gracefully") {

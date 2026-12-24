@@ -1,6 +1,15 @@
 /**
  * @file ViewRaggedStorage.hpp
  * @brief Zero-copy contiguous slice and sparse-index view storage backend for RaggedTimeSeries.
+ *
+ * References an immutable shared `OwningRaggedStorage<TData, WithEntityIds> const` in either
+ * zero-allocation contiguous-slice mode (`[range_start, range_end)`) or sparse-index mode
+ * (`_indices`). When `WithEntityIds == false`, local entity-lookup accelerators compile out
+ * via Empty Base Optimization while preserving $O(\log T)$ time-range slicing and contiguous
+ * `getSpanAtTime()` access.
+ *
+ * @note Owns read-only slice/subset indexing over an owning buffer; Copy-on-Write detach
+ *       semantics and container metadata belong to outer wrapper/container layers.
  */
 
 #ifndef VIEW_RAGGED_STORAGE_HPP
@@ -21,34 +30,52 @@
 #include <utility>
 #include <vector>
 
+namespace detail {
+
+template<bool WithEntityIds>
+struct ViewRaggedEntityAccelerators;
+
+template<>
+struct ViewRaggedEntityAccelerators<true> {
+    std::vector<EntityId> _local_entity_ids;
+    LazyEntityIdIndex _local_entity_index;
+};
+
+template<>
+struct ViewRaggedEntityAccelerators<false> {};
+
+}// namespace detail
+
 /**
- * @brief View-based ragged storage referencing an immutable shared `OwningRaggedStorage`
+ * @brief View-based ragged storage referencing an immutable shared `OwningRaggedStorage`.
  *
  * Supports two modes:
  * - **Contiguous slice mode (`_is_contiguous_range == true`):** Zero-allocation `(elem_start, elem_end)`
  *   slice with optional `[tr_start, tr_end)` subspan into `_source->timeRanges()`.
  * - **Sparse subset mode (`_is_contiguous_range == false`):** Sorted `_indices` into `_source` backed
- *   by flat sorted `_local_time_ranges` and three-tier `LazyEntityIdIndex _local_entity_index`.
+ *   by flat sorted `_local_time_ranges` (and `LazyEntityIdIndex` when `WithEntityIds == true`).
  *
- * @tparam TData The data type stored (e.g., `Mask2D`, `Line2D`, `Point2D<float>`)
+ * @tparam TData The payload type stored per entry
+ * @tparam WithEntityIds Whether per-entry `EntityId` indexing is enabled
  */
-template<typename TData>
-class ViewRaggedStorage : public RaggedStorageBase<ViewRaggedStorage<TData>, TData> {
+template<typename TData, bool WithEntityIds = true>
+class ViewRaggedStorage
+    : public RaggedStorageBase<ViewRaggedStorage<TData, WithEntityIds>, TData, WithEntityIds>,
+      private detail::ViewRaggedEntityAccelerators<WithEntityIds> {
 public:
     /**
      * @brief Construct an empty view referencing @p source storage (`0` heap allocations).
      */
-    explicit ViewRaggedStorage(std::shared_ptr<OwningRaggedStorage<TData> const> source)
+    explicit ViewRaggedStorage(std::shared_ptr<OwningRaggedStorage<TData, WithEntityIds> const> source)
         : _source(std::move(source)) {}
 
     ~ViewRaggedStorage() = default;
 
     ViewRaggedStorage(ViewRaggedStorage const & other)
-        : _source(other._source),
+        : detail::ViewRaggedEntityAccelerators<WithEntityIds>(other),
+          _source(other._source),
           _indices(other._is_contiguous_range ? std::vector<size_t>{} : other._indices),
           _indices_materialized(!other._is_contiguous_range),
-          _local_entity_ids(other._local_entity_ids),
-          _local_entity_index(other._local_entity_index),
           _local_time_ranges(other._local_time_ranges),
           _is_contiguous_range(other._is_contiguous_range),
           _has_contiguous_time_subspan(other._has_contiguous_time_subspan),
@@ -59,6 +86,7 @@ public:
 
     ViewRaggedStorage & operator=(ViewRaggedStorage const & other) {
         if (this != &other) {
+            static_cast<detail::ViewRaggedEntityAccelerators<WithEntityIds> &>(*this) = other;
             _source = other._source;
             if (other._is_contiguous_range) {
                 _indices.clear();
@@ -67,8 +95,6 @@ public:
                 _indices = other._indices;
                 _indices_materialized.store(true, std::memory_order_relaxed);
             }
-            _local_entity_ids = other._local_entity_ids;
-            _local_entity_index = other._local_entity_index;
             _local_time_ranges = other._local_time_ranges;
             _rebased_time_ranges.clear();
             _rebased_time_ranges_ready.store(false, std::memory_order_relaxed);
@@ -83,11 +109,10 @@ public:
     }
 
     ViewRaggedStorage(ViewRaggedStorage && other) noexcept
-        : _source(std::move(other._source)),
+        : detail::ViewRaggedEntityAccelerators<WithEntityIds>(std::move(other)),
+          _source(std::move(other._source)),
           _indices(std::move(other._indices)),
           _indices_materialized(other._indices_materialized.load(std::memory_order_relaxed)),
-          _local_entity_ids(std::move(other._local_entity_ids)),
-          _local_entity_index(std::move(other._local_entity_index)),
           _local_time_ranges(std::move(other._local_time_ranges)),
           _rebased_time_ranges(std::move(other._rebased_time_ranges)),
           _rebased_time_ranges_ready(other._rebased_time_ranges_ready.load(std::memory_order_relaxed)),
@@ -102,13 +127,13 @@ public:
 
     ViewRaggedStorage & operator=(ViewRaggedStorage && other) noexcept {
         if (this != &other) {
+            static_cast<detail::ViewRaggedEntityAccelerators<WithEntityIds> &>(*this) =
+                    std::move(other);
             _source = std::move(other._source);
             _indices = std::move(other._indices);
             _indices_materialized.store(
                     other._indices_materialized.load(std::memory_order_relaxed),
                     std::memory_order_relaxed);
-            _local_entity_ids = std::move(other._local_entity_ids);
-            _local_entity_index = std::move(other._local_entity_index);
             _local_time_ranges = std::move(other._local_time_ranges);
             _rebased_time_ranges = std::move(other._rebased_time_ranges);
             _rebased_time_ranges_ready.store(
@@ -140,8 +165,10 @@ public:
         _tr_end = tr_end;
         _indices.clear();
         _indices_materialized.store(false, std::memory_order_relaxed);
-        _local_entity_ids.clear();
-        _local_entity_index.resetEmpty();
+        if constexpr (WithEntityIds) {
+            this->_local_entity_ids.clear();
+            this->_local_entity_index.resetEmpty();
+        }
         _local_time_ranges.clear();
         _rebased_time_ranges.clear();
         _rebased_time_ranges_ready.store(false, std::memory_order_relaxed);
@@ -169,8 +196,10 @@ public:
         _tr_end = 0U;
         _indices.clear();
         _indices_materialized.store(false, std::memory_order_relaxed);
-        _local_entity_ids.clear();
-        _local_entity_index.resetEmpty();
+        if constexpr (WithEntityIds) {
+            this->_local_entity_ids.clear();
+            this->_local_entity_index.resetEmpty();
+        }
         _rebased_time_ranges.clear();
         _rebased_time_ranges_ready.store(false, std::memory_order_relaxed);
         _rebuildContiguousRangeTimeRanges();
@@ -208,7 +237,9 @@ public:
      * @brief Filter by EntityId set (`O(K log K)` using `_source->findByEntityId`).
      */
     template<typename EntityIdContainer>
-    void filterByEntityIds(EntityIdContainer const & entity_ids) {
+    void filterByEntityIds(EntityIdContainer const & entity_ids)
+        requires(WithEntityIds)
+    {
         if (!_source || entity_ids.empty()) {
             setContiguousTimeSlice(0U, 0U, 0U, 0U);
             return;
@@ -294,7 +325,7 @@ public:
         setIndices(std::move(matched));
     }
 
-    [[nodiscard]] std::shared_ptr<OwningRaggedStorage<TData> const> source() const {
+    [[nodiscard]] std::shared_ptr<OwningRaggedStorage<TData, WithEntityIds> const> source() const {
         return _source;
     }
 
@@ -368,11 +399,15 @@ public:
         return _source->getData(sourceIndex(idx));
     }
 
-    [[nodiscard]] EntityId getEntityIdImpl(size_t idx) const {
+    [[nodiscard]] EntityId getEntityIdImpl(size_t idx) const
+        requires(WithEntityIds)
+    {
         return _source->getEntityId(sourceIndex(idx));
     }
 
-    [[nodiscard]] std::optional<size_t> findByEntityIdImpl(EntityId id) const {
+    [[nodiscard]] std::optional<size_t> findByEntityIdImpl(EntityId id) const
+        requires(WithEntityIds)
+    {
         if (!id.isValid() || !_source) {
             return std::nullopt;
         }
@@ -383,7 +418,7 @@ public:
             }
             return std::nullopt;
         }
-        return _local_entity_index.find(id, _local_entity_ids);
+        return this->_local_entity_index.find(id, this->_local_entity_ids);
     }
 
     [[nodiscard]] std::pair<size_t, size_t> getTimeRangeImpl(TimeFrameIndex time) const {
@@ -414,6 +449,30 @@ public:
         return it->second;
     }
 
+    /**
+     * @brief Return a contiguous span for entries at @p time when the backing indices are contiguous.
+     */
+    [[nodiscard]] std::span<TData const> getSpanAtTimeImpl(TimeFrameIndex time) const {
+        if (!_source) {
+            return {};
+        }
+        auto const [start, end] = getTimeRangeImpl(time);
+        if (start >= end) {
+            return {};
+        }
+        if (_is_contiguous_range) {
+            return std::span<TData const>{_source->data().data() + _range_start + start, end - start};
+        }
+
+        size_t const src_start = _indices[start];
+        for (size_t i = start + 1; i < end; ++i) {
+            if (_indices[i] != src_start + (i - start)) {
+                return {};
+            }
+        }
+        return std::span<TData const>{_source->data().data() + src_start, end - start};
+    }
+
     [[nodiscard]] size_t getTimeCountImpl() const noexcept {
         if (_is_contiguous_range && _has_contiguous_time_subspan) {
             return _tr_end - _tr_start;
@@ -425,21 +484,41 @@ public:
         return RaggedStorageType::View;
     }
 
-    [[nodiscard]] RaggedStorageCache<TData> tryGetCacheImpl() const {
+    [[nodiscard]] RaggedStorageCache<TData, WithEntityIds> tryGetCacheImpl() const {
+        auto make_empty_valid = []() {
+            if constexpr (WithEntityIds) {
+                return RaggedStorageCache<TData, true>{nullptr, nullptr, nullptr, 0, true};
+            } else {
+                return RaggedStorageCache<TData, false>{nullptr, nullptr, 0, true};
+            }
+        };
+
+        auto make_valid = [this](size_t offset, size_t count) {
+            if constexpr (WithEntityIds) {
+                return RaggedStorageCache<TData, true>{
+                        _source->times().data() + offset,
+                        _source->data().data() + offset,
+                        _source->entityIds().data() + offset,
+                        count,
+                        true};
+            } else {
+                return RaggedStorageCache<TData, false>{
+                        _source->times().data() + offset,
+                        _source->data().data() + offset,
+                        count,
+                        true};
+            }
+        };
+
         if (_is_contiguous_range) {
             if (!_source || _range_start >= _range_end) {
-                return RaggedStorageCache<TData>{nullptr, nullptr, nullptr, 0, true};
+                return make_empty_valid();
             }
-            return RaggedStorageCache<TData>{
-                    _source->times().data() + _range_start,
-                    _source->data().data() + _range_start,
-                    _source->entityIds().data() + _range_start,
-                    _range_end - _range_start,
-                    true};
+            return make_valid(_range_start, _range_end - _range_start);
         }
 
         if (_indices.empty()) {
-            return RaggedStorageCache<TData>{nullptr, nullptr, nullptr, 0, true};
+            return make_empty_valid();
         }
 
         size_t const start_idx = _indices[0];
@@ -452,19 +531,10 @@ public:
         }
 
         if (is_contiguous) {
-            auto const & src_times = _source->times();
-            auto const & src_data = _source->data();
-            auto const & src_entity_ids = _source->entityIds();
-
-            return RaggedStorageCache<TData>{
-                    src_times.data() + start_idx,
-                    src_data.data() + start_idx,
-                    src_entity_ids.data() + start_idx,
-                    _indices.size(),
-                    true};
+            return make_valid(start_idx, _indices.size());
         }
 
-        return RaggedStorageCache<TData>{};
+        return RaggedStorageCache<TData, WithEntityIds>{};
     }
 
 private:
@@ -499,18 +569,24 @@ private:
     }
 
     void _rebuildSparseAccelerators() {
-        _local_entity_ids.clear();
+        if constexpr (WithEntityIds) {
+            this->_local_entity_ids.clear();
+        }
         _local_time_ranges.clear();
         if (!_source || _indices.empty()) {
-            _local_entity_index.resetEmpty();
+            if constexpr (WithEntityIds) {
+                this->_local_entity_index.resetEmpty();
+            }
             return;
         }
 
-        _local_entity_ids.resize(_indices.size(), EntityId{0});
-        for (size_t i = 0; i < _indices.size(); ++i) {
-            _local_entity_ids[i] = _source->getEntityId(_indices[i]);
+        if constexpr (WithEntityIds) {
+            this->_local_entity_ids.resize(_indices.size(), EntityId{0});
+            for (size_t i = 0; i < _indices.size(); ++i) {
+                this->_local_entity_ids[i] = _source->getEntityId(_indices[i]);
+            }
+            this->_local_entity_index.rebuildMetadataFromSpan(this->_local_entity_ids);
         }
-        _local_entity_index.rebuildMetadataFromSpan(_local_entity_ids);
 
         bool is_sorted = true;
         size_t i = 0;
@@ -536,12 +612,10 @@ private:
         }
     }
 
-    std::shared_ptr<OwningRaggedStorage<TData> const> _source;
+    std::shared_ptr<OwningRaggedStorage<TData, WithEntityIds> const> _source;
     mutable std::vector<size_t> _indices;
     mutable std::atomic<bool> _indices_materialized{false};
     mutable std::mutex _lazy_cache_mutex{};
-    std::vector<EntityId> _local_entity_ids;
-    LazyEntityIdIndex _local_entity_index;
     std::vector<RaggedTimeRangeEntry> _local_time_ranges;
     mutable std::vector<RaggedTimeRangeEntry> _rebased_time_ranges;
     mutable std::atomic<bool> _rebased_time_ranges_ready{false};
@@ -552,9 +626,5 @@ private:
     size_t _tr_start{0};
     size_t _tr_end{0};
 };
-
-extern template class ViewRaggedStorage<Point2D<float>>;
-extern template class ViewRaggedStorage<Line2D>;
-extern template class ViewRaggedStorage<Mask2D>;
 
 #endif// VIEW_RAGGED_STORAGE_HPP

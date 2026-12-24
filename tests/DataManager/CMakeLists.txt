@@ -51,8 +51,9 @@ add_executable(test_data_manager
         ragged_shared_unit.test.cpp
         ragged_entity_integration.test.cpp
 
-        # DataManagerSnapshot tests
+        # DataManagerSnapshot and DerivedPropertyCache tests
         ${CMAKE_SOURCE_DIR}/src/DataManager/DataManagerSnapshot.test.cpp
+        ${CMAKE_SOURCE_DIR}/src/DataManager/DerivedPropertyCache.test.cpp
 
         test_time_entity.cpp
         test_time_entity_groups.cpp

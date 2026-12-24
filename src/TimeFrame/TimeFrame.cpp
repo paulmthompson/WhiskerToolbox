@@ -7,17 +7,84 @@
 #include <numeric>
 #include <utility>
 
+namespace {
+
+[[nodiscard]] ClockStepSummary computeClockStepSummary(std::vector<ClockTicks> const & times) {
+    if (times.size() < 2U) {
+        return ClockStepSummary{};
+    }
+
+    std::size_t const num_deltas = times.size() - 1U;
+    std::int64_t const first_delta = times[1].getValue() - times[0].getValue();
+    std::int64_t min_delta = first_delta;
+    std::int64_t max_delta = first_delta;
+    bool all_equal_positive = (first_delta > 0);
+
+    for (std::size_t i = 2U; i < times.size(); ++i) {
+        std::int64_t const delta = times[i].getValue() - times[i - 1U].getValue();
+        if (delta < min_delta) {
+            min_delta = delta;
+        }
+        if (delta > max_delta) {
+            max_delta = delta;
+        }
+        if (delta != first_delta) {
+            all_equal_positive = false;
+        }
+    }
+
+    if (all_equal_positive) {
+        ClockTicks const step{first_delta};
+        return ClockStepSummary{
+                .min_step_ticks = step,
+                .nominal_step_ticks = step,
+                .max_step_ticks = step,
+                .is_uniform = true};
+    }
+
+    // Non-uniform clock: compute exact median of positive deltas for <= 65536 steps,
+    // or a deterministic uniform stride of <= 65536 steps on very large clocks.
+    constexpr std::size_t kMaxSampledDeltas = 65536U;
+    std::size_t const stride =
+            (num_deltas > kMaxSampledDeltas) ? ((num_deltas + kMaxSampledDeltas - 1U) / kMaxSampledDeltas) : 1U;
+    std::vector<std::int64_t> positive_deltas;
+    positive_deltas.reserve(std::min(num_deltas, kMaxSampledDeltas));
+    for (std::size_t i = 0U; i < num_deltas; i += stride) {
+        std::int64_t const delta = times[i + 1U].getValue() - times[i].getValue();
+        if (delta > 0) {
+            positive_deltas.push_back(delta);
+        }
+    }
+
+    std::int64_t nominal = 0;
+    if (!positive_deltas.empty()) {
+        std::size_t const mid = positive_deltas.size() / 2U;
+        std::ranges::nth_element(positive_deltas, positive_deltas.begin() + static_cast<std::ptrdiff_t>(mid));
+        nominal = positive_deltas[mid];
+    }
+
+    return ClockStepSummary{
+            .min_step_ticks = ClockTicks{min_delta},
+            .nominal_step_ticks = ClockTicks{nominal},
+            .max_step_ticks = ClockTicks{max_delta},
+            .is_uniform = false};
+}
+
+}// namespace
+
 TimeFrame::TimeFrame(std::vector<int> const & times) {
     _times.reserve(times.size());
     for (int const time: times) {
         _times.emplace_back(time);
     }
     _total_frame_count = static_cast<int>(times.size());
+    _step_summary = computeClockStepSummary(_times);
 }
 
 TimeFrame::TimeFrame(std::vector<ClockTicks> times)
     : _times(std::move(times)),
-      _total_frame_count(static_cast<int>(_times.size())) {}
+      _total_frame_count(static_cast<int>(_times.size())),
+      _step_summary(computeClockStepSummary(_times)) {}
 
 ClockTicks TimeFrame::getTimeAtIndex(TimeFrameIndex index) const {
     if (index < TimeFrameIndex(0) || static_cast<size_t>(index.getValue()) >= _times.size()) {

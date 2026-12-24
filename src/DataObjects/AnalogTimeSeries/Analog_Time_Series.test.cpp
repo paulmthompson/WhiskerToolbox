@@ -1362,3 +1362,59 @@ TEST_CASE("AnalogTimeSeries::createView view-of-a-view preserves offsets and fla
         REQUIRE(empty->getAnalogTimeSeries().empty());
     }
 }
+
+TEST_CASE("AnalogTimeSeries preserves value-to-timestamp alignment for unsorted inputs",
+          "[analog][timeseries][core]") {
+    SECTION("Sparse non-chronological timestamps co-sort values with timestamps") {
+        std::vector<float> const values{70.0f, 20.0f, 50.0f, 10.0f};
+        std::vector<TimeFrameIndex> const times{
+                TimeFrameIndex{7}, TimeFrameIndex{2}, TimeFrameIndex{5}, TimeFrameIndex{1}};
+
+        AnalogTimeSeries const series(values, times);
+
+        REQUIRE(series.getNumSamples() == 4);
+        CHECK(series.getTimeSeries() == std::vector<TimeFrameIndex>{
+                                                TimeFrameIndex{1},
+                                                TimeFrameIndex{2},
+                                                TimeFrameIndex{5},
+                                                TimeFrameIndex{7}});
+        auto const stored = series.getAnalogTimeSeries();
+        CHECK(std::vector<float>(stored.begin(), stored.end()) ==
+              std::vector<float>{10.0f, 20.0f, 50.0f, 70.0f});
+
+        auto const mid_range = series.getDataInTimeFrameIndexRange(TimeFrameIndex{2}, TimeFrameIndex{5});
+        REQUIRE(mid_range.size() == 2);
+        CHECK(mid_range[0] == 20.0f);
+        CHECK(mid_range[1] == 50.0f);
+    }
+
+    SECTION("Dense-after-sort timestamps co-sort values with timestamps") {
+        std::vector<float> const values{30.0f, 10.0f, 20.0f};
+        std::vector<TimeFrameIndex> const times{
+                TimeFrameIndex{12}, TimeFrameIndex{10}, TimeFrameIndex{11}};
+
+        AnalogTimeSeries const series(values, times);
+
+        REQUIRE(series.getNumSamples() == 3);
+        CHECK(series.getTimeSeries() == std::vector<TimeFrameIndex>{
+                                                TimeFrameIndex{10},
+                                                TimeFrameIndex{11},
+                                                TimeFrameIndex{12}});
+        auto const stored = series.getAnalogTimeSeries();
+        CHECK(std::vector<float>(stored.begin(), stored.end()) ==
+              std::vector<float>{10.0f, 20.0f, 30.0f});
+    }
+
+    SECTION("Duplicate timestamps preserve input order stably") {
+        std::vector<float> const values{9.0f, 1.0f, 2.0f};
+        std::vector<TimeFrameIndex> const times{
+                TimeFrameIndex{5}, TimeFrameIndex{2}, TimeFrameIndex{2}};
+
+        AnalogTimeSeries const series(values, times);
+
+        REQUIRE(series.getNumSamples() == 3);
+        auto const stored = series.getAnalogTimeSeries();
+        CHECK(std::vector<float>(stored.begin(), stored.end()) ==
+              std::vector<float>{1.0f, 2.0f, 9.0f});
+    }
+}

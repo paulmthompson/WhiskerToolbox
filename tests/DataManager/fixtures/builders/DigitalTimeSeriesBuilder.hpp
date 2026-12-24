@@ -3,10 +3,10 @@
 
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
-#include "fixtures/UniformIntervalTestTimeFrame.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
+#include "fixtures/UniformIntervalTestTimeFrame.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -156,7 +156,7 @@ public:
     }
 
     /**
-     * @brief Build the DigitalIntervalSeries
+     * @brief Build a Disjoint-layout DigitalIntervalSeries (coalesces overlapping/contiguous intervals)
      * @return Shared pointer to constructed DigitalIntervalSeries
      */
     std::shared_ptr<DigitalIntervalSeries> build() const {
@@ -167,6 +167,19 @@ public:
         }
         series->setTimeFrame(makeDigitalBuilderIdentityTimeFrame(max_time));
         return series;
+    }
+
+    /**
+     * @brief Build an Overlapping-layout (non-coalescing) DigitalIntervalSeries
+     * @return Shared pointer to constructed DigitalIntervalSeries preserving overlapping/adjacent intervals
+     */
+    std::shared_ptr<DigitalIntervalSeries> buildOverlapping() const {
+        int64_t max_time = 0;
+        for (auto const & interval: m_intervals) {
+            max_time = std::max(max_time, interval.end.getValue());
+        }
+        return DigitalIntervalSeries::createOverlapping(
+                m_intervals, makeDigitalBuilderIdentityTimeFrame(max_time));
     }
 
 private:

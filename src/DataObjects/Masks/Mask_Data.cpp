@@ -5,6 +5,13 @@
 
 #include <iostream>
 
+template class OwningRaggedStorage<Mask2D>;
+template class ViewRaggedStorage<Mask2D>;
+template class RaggedStorageWrapper<Mask2D>;
+template class RaggedTimeSeries<Mask2D>;
+template class RaggedTimeSeriesView<Mask2D>;
+template class SpatialRaggedTimeSeries<Mask2D>;
+
 // ========== Constructors ==========
 
 

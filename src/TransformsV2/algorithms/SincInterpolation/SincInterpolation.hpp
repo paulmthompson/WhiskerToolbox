@@ -1,17 +1,27 @@
 /**
  * @file SincInterpolation.hpp
- * @brief Band-limited sinc interpolation (Nyquist upsampling) for AnalogTimeSeries.
+ * @brief Gap-aware band-limited sinc interpolation (Nyquist upsampling) for `AnalogTimeSeries`
  *
- * Pure data container transform: takes N samples and produces (N-1)*factor+1
- * output samples using windowed-sinc interpolation. No TimeFrame awareness.
+ * Upsamples each contiguous physical `ClockTicks` segment of an `AnalogTimeSeries` independently
+ * by an integer factor using a precomputed polyphase windowed-sinc filter bank. Splitting at
+ * physical `ClockTicks` gaps keeps boundary extension (`SymmetricExtension` or `ZeroPad`)
+ * strictly local to each contiguous segment so sinc ringing never bleeds across dropouts or
+ * inter-trial pauses and no fabricated sub-samples are emitted inside gaps.
+ *
+ * @note Produces upsampled `TimeFrameIndex` coordinates (`t * upsampling_factor` at observed
+ *       samples) without attaching the input's low-rate `TimeFrame` when `upsampling_factor > 1`;
+ *       binding the output to an upsampled `TimeFrame` is owned by the caller.
  */
 
 #ifndef NEURALYZER_V2_SINC_INTERPOLATION_HPP
 #define NEURALYZER_V2_SINC_INTERPOLATION_HPP
 
+#include "TransformsV2/core/SegmentGapPolicy.hpp"
+
 #include <memory>
 
 class AnalogTimeSeries;
+struct ParameterSchema;
 namespace Neuralyzer::Transforms::V2 {
 struct ComputeContext;
 }
@@ -28,7 +38,7 @@ enum class SincWindowType {
 };
 
 /**
- * @brief Boundary handling mode for edge samples
+ * @brief Boundary handling mode for segment edge samples
  */
 enum class BoundaryMode {
     SymmetricExtension,
@@ -36,10 +46,7 @@ enum class BoundaryMode {
 };
 
 /**
- * @brief Parameters for sinc interpolation upsampling
- *
- * Uses reflect-cpp for automatic JSON serialization/deserialization.
- * Enum fields are automatically detected by AutoParamWidget and shown as combo boxes.
+ * @brief Parameters for gap-aware sinc interpolation upsampling.
  *
  * Example JSON:
  * ```json
@@ -47,7 +54,12 @@ enum class BoundaryMode {
  *   "upsampling_factor": 4,
  *   "kernel_half_width": 8,
  *   "window_type": "Lanczos",
- *   "boundary_mode": "SymmetricExtension"
+ *   "boundary_mode": "SymmetricExtension",
+ *   "gap_policy": {
+ *     "respect_gaps": true,
+ *     "cadence_multiplier": 1.5,
+ *     "short_chunk_policy": "FillNaN"
+ *   }
  * }
  * ```
  */
@@ -55,35 +67,43 @@ struct SincInterpolationParams {
     /// Integer upsampling factor (must be >= 1)
     int upsampling_factor = 1;
 
-    /// Half-width of the sinc kernel in input samples
+    /// Half-width of the sinc kernel in input samples (must be >= 1)
     int kernel_half_width = 8;
 
-    /// Window function applied to the sinc kernel 
+    /// Window function applied to the sinc kernel
     SincWindowType window_type = SincWindowType::Lanczos;
 
-    /// Boundary handling mode
+    /// Segment-local boundary handling mode at recording ends and gap walls
     BoundaryMode boundary_mode = BoundaryMode::SymmetricExtension;
 
+    /// Physical `ClockTicks` gap splitting policy (isolated 1-sample segments drop under `DropChunk`
+    /// and pass through verbatim otherwise)
+    SegmentGapPolicy gap_policy = {};
 };
 
 /**
- * @brief Apply band-limited sinc interpolation to upsample an AnalogTimeSeries
+ * @brief Annotate the `ParameterSchema` for `SincInterpolationParams` with UI hints and bounds.
+ */
+void annotateSincInterpolationSchema(ParameterSchema & schema);
+
+/**
+ * @brief Apply gap-aware band-limited sinc interpolation to upsample an `AnalogTimeSeries`.
  *
- * For each output sample position m in [0, M-1] where M = (N-1)*factor + 1:
- *   1. Compute fractional input position: x = m / factor
- *   2. For each input sample n in [floor(x) - K, floor(x) + K]:
- *      accumulate sinc(x - n) * window(x - n) * input[n]
- *   3. Output sample = weighted sum
+ * Within each contiguous physical `ClockTicks` segment of length `L >= 2`, produces
+ * `(L - 1) * factor + 1` output samples:
+ *   1. Exact observed positions pass through verbatim (`output = input[s]`, index `t_s * factor`).
+ *   2. Fractional sub-sample positions evaluate a normalized polyphase windowed-sinc kernel
+ *      clamped strictly to the owning segment via `params.boundary_mode`.
+ *   3. Isolated 1-sample segments are omitted under `ShortChunkPolicy::DropChunk` and passed
+ *      through verbatim at `t_0 * factor` otherwise.
  *
- * Where K = kernel_half_width and sinc(t) = sin(pi*t) / (pi*t), sinc(0) = 1.
+ * @pre `params.upsampling_factor >= 1 && params.kernel_half_width >= 1`
  *
- * @pre params.upsampling_factor >= 1
- *
- * @param input Input analog time series with N samples
- * @param params Interpolation parameters
- * @param ctx Compute context for progress/cancellation
- * @return Shared pointer to a new AnalogTimeSeries with (N-1)*factor+1 samples,
- *         or nullptr if input is empty or params are invalid
+ * @param input Input analog time series
+ * @param params Interpolation and gap-splitting parameters
+ * @param ctx Compute context for progress, cancellation, and `DerivedPropertyCache` access
+ * @return Shared pointer to a new `AnalogTimeSeries`, or `nullptr` if input is empty,
+ *         all segments were dropped, parameters are invalid, or cancelled
  */
 std::shared_ptr<AnalogTimeSeries> sincInterpolation(
         AnalogTimeSeries const & input,

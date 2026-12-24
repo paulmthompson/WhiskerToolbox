@@ -1,5 +1,22 @@
+/**
+ * @file AnalogIntervalThreshold.hpp
+ * @brief TransformsV2 container transform detecting threshold intervals with physical `ClockTicks`
+ *        lockout, minimum duration, and gap segmentation
+ *
+ * Scans an `AnalogTimeSeries` for contiguous intervals where samples satisfy a positive, negative,
+ * or absolute threshold condition, enforcing both `lockout_time` and `min_duration` in physical
+ * `ClockTicks` (falling back to 1 tick per `TimeFrameIndex` when clockless). When
+ * `missing_data_mode == treat_as_zero`, gaps are identified via `SegmentGapPolicy` /
+ * `GapSegmentsTag` (`TemporalGapSegmentation`) rather than ad-hoc sample-step heuristics.
+ *
+ * @note Owns threshold-interval detection only; gap partitioning is delegated to
+ *       `GapSegmentsTag` / `TemporalGapSegmentation`, and provenance stencil metadata
+ *       (`GlobalMomentCoupling`) lives in `TransformCouplingCatalog`.
+ */
 #ifndef NEURALYZER_V2_ANALOG_INTERVAL_THRESHOLD_HPP
 #define NEURALYZER_V2_ANALOG_INTERVAL_THRESHOLD_HPP
+
+#include "TransformsV2/core/SegmentGapPolicy.hpp"
 
 #include <rfl/Validator.hpp>
 #include <rfl/comparisons.hpp>
@@ -8,21 +25,14 @@
 
 class AnalogTimeSeries;
 class DigitalIntervalSeries;
+struct ParameterSchema;
 
 namespace Neuralyzer::Transforms::V2 {
+
 struct ComputeContext;
-}
-
-namespace Neuralyzer::Transforms::V2 {
 
 /**
- * @brief Parameters for analog interval threshold detection
- *
- * Uses reflect-cpp for automatic JSON serialization/deserialization with validation.
- *
- * This transform detects intervals in an analog time series where the signal
- * meets specified threshold criteria. Unlike event threshold (which detects
- * individual crossing points), this produces continuous intervals.
+ * @brief Parameters for analog interval threshold detection (reflect-cpp compatible)
  *
  * Example JSON:
  * ```json
@@ -53,47 +63,38 @@ struct AnalogIntervalThresholdParams {
     /// Direction of threshold crossing
     Direction direction = Direction::positive;
 
-    /// Lockout time (in same units as time series) after interval ends before new one can start
-    /// Must be non-negative
+    /// Refractory lockout time in physical `ClockTicks` after an interval ends before a new one can start
     rfl::Validator<float, rfl::Minimum<0.0f>> lockout_time = 0.0f;
 
-    /// Minimum duration for an interval to be valid (in same units as time series)
-    /// Must be non-negative
+    /// Minimum inclusive interval duration in physical `ClockTicks` (`end_ticks - start_ticks + 1 >= min_duration`)
     rfl::Validator<float, rfl::Minimum<0.0f>> min_duration = 0.0f;
 
-    /// How to handle missing data gaps in the time series
+    /// How to handle physical `ClockTicks` gaps (`treat_as_zero` splits via `gap_policy`; `ignore` bridges)
     MissingDataMode missing_data_mode = MissingDataMode::treat_as_zero;
+
+    /// Physical `ClockTicks` gap-splitting policy used when `missing_data_mode == treat_as_zero`
+    SegmentGapPolicy gap_policy = {};
 };
 
-// ============================================================================
-// Transform Implementation (Container Transform)
-// ============================================================================
-
 /**
- * @brief Detect intervals in analog signal based on threshold criteria
+ * @brief Detect intervals in an analog signal based on threshold criteria.
  *
- * This is a **container-level transform** because:
- * - Requires temporal context to detect interval start/end
- * - Needs lockout period enforcement across time points
- * - Must handle missing data gaps based on sampling rate
- * - Produces intervals that span multiple time points
+ * Container signature: AnalogTimeSeries -> DigitalIntervalSeries
  *
- * Algorithm:
- * 1. Iterate through time series samples
- * 2. Track when signal enters/exits threshold condition
- * 3. Apply lockout time after interval ends
- * 4. Filter intervals by minimum duration requirement
- * 5. Handle missing data gaps based on mode
- *
- * @param input Input analog time series
- * @param params Threshold parameters (value, direction, lockout, min duration, missing data mode)
- * @param ctx Compute context for progress reporting and cancellation
- * @return Shared pointer to digital interval series containing detected intervals
+ * @param input  Input analog time series
+ * @param params Threshold parameters (`threshold_value`, `direction`, `lockout_time` and
+ *               `min_duration` in `ClockTicks`, `missing_data_mode`, `gap_policy`)
+ * @param ctx    Compute context for progress reporting and cancellation
+ * @return Shared pointer to `DigitalIntervalSeries` containing detected intervals
+ *         (preserving `input.getTimeFrame()`).
  */
-std::shared_ptr<DigitalIntervalSeries> analogIntervalThreshold(
+[[nodiscard]] std::shared_ptr<DigitalIntervalSeries> analogIntervalThreshold(
         AnalogTimeSeries const & input,
         AnalogIntervalThresholdParams const & params,
         ComputeContext const & ctx);
+
+/// @brief Annotate ParameterSchema for AnalogIntervalThresholdParams UI hints.
+void annotateAnalogIntervalThresholdSchema(ParameterSchema & schema);
 
 }// namespace Neuralyzer::Transforms::V2
 

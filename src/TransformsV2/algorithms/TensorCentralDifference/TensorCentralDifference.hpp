@@ -1,17 +1,22 @@
 /**
  * @file TensorCentralDifference.hpp
  * @brief TransformsV2 container transform that appends central-difference
- *        (delta) columns to a time-indexed TensorData.
+ *        (delta) columns to a time-indexed TensorData within contiguous ClockTicks segments.
  *
- * For each original column the central difference is computed as:
- *   delta[t] = (value[t+1] - value[t-1]) / 2
+ * Partitions `RowType::TimeFrameIndex` rows into maximal gap-free physical `ClockTicks`
+ * segments via `SegmentGapPolicy` before computing central differences, so boundary
+ * policies (NaN, Drop, Clamp, Zero) apply locally at every dropout or trial boundary
+ * without reading across gaps. Supports exact physical `PerClockTick` scaling (default)
+ * or discrete `PerSample` scaling.
  *
- * Operates on sorted row order in TimeIndexStorage (index-adjacent).
- * Supports configurable boundary policies (NaN, Drop, Clamp, Zero).
+ * @note Owns per-segment central-difference augmentation; gap segmentation is delegated to
+ *       `GapSegmentsTag` / `TemporalGapSegmentation`, and gap imputation lives upstream.
  */
 
 #ifndef NEURALYZER_V2_TENSOR_CENTRAL_DIFFERENCE_HPP
 #define NEURALYZER_V2_TENSOR_CENTRAL_DIFFERENCE_HPP
+
+#include "TransformsV2/core/SegmentGapPolicy.hpp"
 
 #include <memory>
 
@@ -45,6 +50,12 @@ struct TensorCentralDifferenceParams {
 
     /// Whether to include the original (unshifted) columns in the output
     bool include_original = true;
+
+    /// Denominator convention inside each contiguous segment (default: exact physical ClockTicks delta)
+    DerivativeScaling scaling = DerivativeScaling::PerClockTick;
+
+    /// Physical ClockTicks gap-splitting policy applied before differencing
+    SegmentGapPolicy gap_policy = {};
 };
 
 /**

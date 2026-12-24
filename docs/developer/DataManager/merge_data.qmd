@@ -11,7 +11,7 @@ format:
 
 # Overview
 
-WhiskerToolbox provides utilities for copying or merging data between objects of the same type. Merge semantics are type-specific; v1 exposes **overwrite-merge** for ragged spatial types (`LineData`, `MaskData`, `PointData`).
+WhiskerToolbox provides utilities for copying or merging data between objects of the same type. Merge semantics are type-specific; v1 exposes **overwrite-merge** for all ragged types (`LineData`, `MaskData`, `PointData`, and `RaggedAnalogTimeSeries`).
 
 # Overwrite-merge (RaggedTimeSeries)
 
@@ -19,7 +19,7 @@ WhiskerToolbox provides utilities for copying or merging data between objects of
 
 - For each time present in the source, any existing target entries at that time are removed and replaced with the source entries.
 - Times present only in the target are left unchanged.
-- Source **EntityIds are preserved** in the target.
+- For entity-bearing ragged types (`WithEntityIds == true`), source **EntityIds are preserved** in the target; for non-entity types (`RaggedAnalogTimeSeries`, `WithEntityIds == false`), entries are overwritten purely by timestamp.
 - The source is not modified.
 
 ## Preconditions
@@ -65,7 +65,7 @@ Return value: entry count on success; `std::nullopt` on precondition or validati
 | `MaskData` | Yes |
 | `PointData` | Yes |
 | `AnalogTimeSeries` | Not yet |
-| `RaggedAnalogTimeSeries` | Not yet |
+| `RaggedAnalogTimeSeries` | Yes |
 | `DigitalEventSeries` | Not yet |
 | `DigitalIntervalSeries` | Not yet |
 | `MediaData` | No |

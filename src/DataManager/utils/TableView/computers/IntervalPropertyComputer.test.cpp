@@ -18,10 +18,10 @@
 #include "utils/TableView/pipeline/TablePipeline.hpp"
 
 #include <cstdint>
+#include <iostream>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <numeric>
-#include <iostream>
 #include <vector>
 
 /**
@@ -258,21 +258,20 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Basic Functionality", "[IntervalPr
 
         // Create source intervals (non-overlapping, properly ordered)
         std::vector<TimeFrameInterval> sourceIntervals = {
-            {TimeFrameIndex(0), TimeFrameIndex(2)},   // Start = 0
-            {TimeFrameIndex(4), TimeFrameIndex(6)},   // Start = 4  
-            {TimeFrameIndex(8), TimeFrameIndex(10)},  // Start = 8
-            {TimeFrameIndex(12), TimeFrameIndex(14)}  // Start = 12
+                {TimeFrameIndex(0), TimeFrameIndex(2)}, // Start = 0
+                {TimeFrameIndex(4), TimeFrameIndex(6)}, // Start = 4
+                {TimeFrameIndex(8), TimeFrameIndex(10)},// Start = 8
+                {TimeFrameIndex(12), TimeFrameIndex(14)}// Start = 12
         };
 
-        auto intervalSource = std::make_shared<DigitalIntervalSeries>(sourceIntervals);
-        intervalSource->setTimeFrame(timeFrame);
+        auto intervalSource = DigitalIntervalSeries::createOverlapping(sourceIntervals, timeFrame);
 
         // Create row intervals that match the source intervals exactly
         std::vector<TimeFrameInterval> rowIntervals = {
                 TimeFrameInterval(TimeFrameIndex(0), TimeFrameIndex(2)), // Start = 0
                 TimeFrameInterval(TimeFrameIndex(4), TimeFrameIndex(6)), // Start = 4
-                TimeFrameInterval(TimeFrameIndex(8), TimeFrameIndex(10)), // Start = 8
-                TimeFrameInterval(TimeFrameIndex(12), TimeFrameIndex(14)) // Start = 12
+                TimeFrameInterval(TimeFrameIndex(8), TimeFrameIndex(10)),// Start = 8
+                TimeFrameInterval(TimeFrameIndex(12), TimeFrameIndex(14))// Start = 12
         };
 
         ExecutionPlan plan(rowIntervals, timeFrame);
@@ -287,9 +286,9 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Basic Functionality", "[IntervalPr
 
         // Verify results
         REQUIRE(results.size() == 4);
-        REQUIRE(results[0] == 0);// First interval start
-        REQUIRE(results[1] == 4);// Second interval start
-        REQUIRE(results[2] == 8);// Third interval start
+        REQUIRE(results[0] == 0); // First interval start
+        REQUIRE(results[1] == 4); // Second interval start
+        REQUIRE(results[2] == 8); // Third interval start
         REQUIRE(results[3] == 12);// Fourth interval start
     }
 
@@ -300,20 +299,19 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Basic Functionality", "[IntervalPr
 
         // Create source intervals (non-overlapping, properly ordered)
         std::vector<TimeFrameInterval> sourceIntervals = {
-            {TimeFrameIndex(0), TimeFrameIndex(2)},   // End = 2
-            {TimeFrameIndex(4), TimeFrameIndex(6)},   // End = 6
-            {TimeFrameIndex(8), TimeFrameIndex(10)},  // End = 10
-            {TimeFrameIndex(12), TimeFrameIndex(14)}  // End = 14
+                {TimeFrameIndex(0), TimeFrameIndex(2)}, // End = 2
+                {TimeFrameIndex(4), TimeFrameIndex(6)}, // End = 6
+                {TimeFrameIndex(8), TimeFrameIndex(10)},// End = 10
+                {TimeFrameIndex(12), TimeFrameIndex(14)}// End = 14
         };
-        auto intervalSource = std::make_shared<DigitalIntervalSeries>(sourceIntervals);
-        intervalSource->setTimeFrame(timeFrame);
+        auto intervalSource = DigitalIntervalSeries::createOverlapping(sourceIntervals, timeFrame);
 
         // Create row intervals that match the source intervals exactly
         std::vector<TimeFrameInterval> rowIntervals = {
                 TimeFrameInterval(TimeFrameIndex(0), TimeFrameIndex(2)), // End = 2
                 TimeFrameInterval(TimeFrameIndex(4), TimeFrameIndex(6)), // End = 6
-                TimeFrameInterval(TimeFrameIndex(8), TimeFrameIndex(10)), // End = 10
-                TimeFrameInterval(TimeFrameIndex(12), TimeFrameIndex(14)) // End = 14
+                TimeFrameInterval(TimeFrameIndex(8), TimeFrameIndex(10)),// End = 10
+                TimeFrameInterval(TimeFrameIndex(12), TimeFrameIndex(14))// End = 14
         };
 
         ExecutionPlan plan(rowIntervals, timeFrame);
@@ -328,8 +326,8 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Basic Functionality", "[IntervalPr
 
         // Verify results
         REQUIRE(results.size() == 4);
-        REQUIRE(results[0] == 2);// First interval end
-        REQUIRE(results[1] == 6);// Second interval end
+        REQUIRE(results[0] == 2); // First interval end
+        REQUIRE(results[1] == 6); // Second interval end
         REQUIRE(results[2] == 10);// Third interval end
         REQUIRE(results[3] == 14);// Fourth interval end
     }
@@ -341,20 +339,19 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Basic Functionality", "[IntervalPr
 
         // Create source intervals (non-overlapping, properly ordered)
         std::vector<TimeFrameInterval> sourceIntervals = {
-            {TimeFrameIndex(0), TimeFrameIndex(2)},   // Duration = 2-0 = 2
-            {TimeFrameIndex(4), TimeFrameIndex(7)},   // Duration = 7-4 = 3
-            {TimeFrameIndex(8), TimeFrameIndex(10)},  // Duration = 10-8 = 2
-            {TimeFrameIndex(12), TimeFrameIndex(15)}  // Duration = 15-12 = 3
+                {TimeFrameIndex(0), TimeFrameIndex(2)}, // Duration = 2-0 = 2
+                {TimeFrameIndex(4), TimeFrameIndex(7)}, // Duration = 7-4 = 3
+                {TimeFrameIndex(8), TimeFrameIndex(10)},// Duration = 10-8 = 2
+                {TimeFrameIndex(12), TimeFrameIndex(15)}// Duration = 15-12 = 3
         };
-        auto intervalSource = std::make_shared<DigitalIntervalSeries>(sourceIntervals);
-        intervalSource->setTimeFrame(timeFrame);
+        auto intervalSource = DigitalIntervalSeries::createOverlapping(sourceIntervals, timeFrame);
 
         // Create row intervals that match the source intervals exactly
         std::vector<TimeFrameInterval> rowIntervals = {
                 TimeFrameInterval(TimeFrameIndex(0), TimeFrameIndex(2)), // Duration = 2-0 = 2
                 TimeFrameInterval(TimeFrameIndex(4), TimeFrameIndex(7)), // Duration = 7-4 = 3
-                TimeFrameInterval(TimeFrameIndex(8), TimeFrameIndex(10)), // Duration = 10-8 = 2
-                TimeFrameInterval(TimeFrameIndex(12), TimeFrameIndex(15)) // Duration = 15-12 = 3
+                TimeFrameInterval(TimeFrameIndex(8), TimeFrameIndex(10)),// Duration = 10-8 = 2
+                TimeFrameInterval(TimeFrameIndex(12), TimeFrameIndex(15))// Duration = 15-12 = 3
         };
 
         ExecutionPlan plan(rowIntervals, timeFrame);
@@ -381,9 +378,8 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Basic Functionality", "[IntervalPr
         auto timeFrame = std::make_shared<TimeFrame>(timeValues);
 
         // Create source intervals that match the row intervals
-        std::vector<TimeFrameInterval> sourceIntervals = {TimeFrameInterval(TimeFrameIndex(2), TimeFrameIndex(4))}; // Start=2, End=4, Duration=2
-        auto intervalSource = std::make_shared<DigitalIntervalSeries>(sourceIntervals);
-        intervalSource->setTimeFrame(timeFrame);
+        std::vector<TimeFrameInterval> sourceIntervals = {TimeFrameInterval(TimeFrameIndex(2), TimeFrameIndex(4))};// Start=2, End=4, Duration=2
+        auto intervalSource = DigitalIntervalSeries::createOverlapping(sourceIntervals, timeFrame);
 
         // Create single row interval that matches the source interval
         std::vector<TimeFrameInterval> rowIntervals = {
@@ -424,11 +420,10 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Basic Functionality", "[IntervalPr
 
         // Create source intervals with zero-duration intervals
         std::vector<TimeFrameInterval> sourceIntervals = {
-            {TimeFrameIndex(1), TimeFrameIndex(1)},  // Duration = 0
-            {TimeFrameIndex(3), TimeFrameIndex(3)}   // Duration = 0
+                {TimeFrameIndex(1), TimeFrameIndex(1)},// Duration = 0
+                {TimeFrameIndex(3), TimeFrameIndex(3)} // Duration = 0
         };
-        auto intervalSource = std::make_shared<DigitalIntervalSeries>(sourceIntervals);
-        intervalSource->setTimeFrame(timeFrame);
+        auto intervalSource = DigitalIntervalSeries::createOverlapping(sourceIntervals, timeFrame);
 
         // Create row intervals that match the source intervals exactly
         std::vector<TimeFrameInterval> rowIntervals = {
@@ -459,8 +454,7 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Error Handling", "[IntervalPropert
 
         // Create source intervals
         std::vector<TimeFrameInterval> sourceIntervals = {TimeFrameInterval(TimeFrameIndex(1), TimeFrameIndex(3))};
-        auto intervalSource = std::make_shared<DigitalIntervalSeries>(sourceIntervals);
-        intervalSource->setTimeFrame(timeFrame);
+        auto intervalSource = DigitalIntervalSeries::createOverlapping(sourceIntervals, timeFrame);
 
         // Create execution plan with indices instead of intervals
         std::vector<TimeFrameIndex> indices = {TimeFrameIndex(0), TimeFrameIndex(1)};
@@ -482,16 +476,14 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Error Handling", "[IntervalPropert
 
         // Create source intervals
         std::vector<TimeFrameInterval> sourceIntervals = {
-            {TimeFrameIndex(1), TimeFrameIndex(3)},
-            {TimeFrameIndex(5), TimeFrameIndex(7)}
-        };
-        auto intervalSource = std::make_shared<DigitalIntervalSeries>(sourceIntervals);
-        intervalSource->setTimeFrame(timeFrame);
+                {TimeFrameIndex(1), TimeFrameIndex(3)},
+                {TimeFrameIndex(5), TimeFrameIndex(7)}};
+        auto intervalSource = DigitalIntervalSeries::createOverlapping(sourceIntervals, timeFrame);
 
         // Create row intervals that don't match source intervals
         std::vector<TimeFrameInterval> rowIntervals = {
-                TimeFrameInterval(TimeFrameIndex(2), TimeFrameIndex(4)), // Not in source
-                TimeFrameInterval(TimeFrameIndex(6), TimeFrameIndex(8))  // Not in source
+                TimeFrameInterval(TimeFrameIndex(2), TimeFrameIndex(4)),// Not in source
+                TimeFrameInterval(TimeFrameIndex(6), TimeFrameIndex(8)) // Not in source
         };
 
         ExecutionPlan plan(rowIntervals, timeFrame);
@@ -512,19 +504,18 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Error Handling", "[IntervalPropert
 
         // Create source intervals (5 intervals)
         std::vector<TimeFrameInterval> sourceIntervals = {
-            {TimeFrameIndex(1), TimeFrameIndex(2)},  // Interval 1
-            {TimeFrameIndex(3), TimeFrameIndex(4)},  // Interval 2
-            {TimeFrameIndex(5), TimeFrameIndex(6)},  // Interval 3
-            {TimeFrameIndex(7), TimeFrameIndex(8)},  // Interval 4
-            {TimeFrameIndex(9), TimeFrameIndex(10)}  // Interval 5
+                {TimeFrameIndex(1), TimeFrameIndex(2)},// Interval 1
+                {TimeFrameIndex(3), TimeFrameIndex(4)},// Interval 2
+                {TimeFrameIndex(5), TimeFrameIndex(6)},// Interval 3
+                {TimeFrameIndex(7), TimeFrameIndex(8)},// Interval 4
+                {TimeFrameIndex(9), TimeFrameIndex(10)}// Interval 5
         };
-        auto intervalSource = std::make_shared<DigitalIntervalSeries>(sourceIntervals);
-        intervalSource->setTimeFrame(timeFrame);
+        auto intervalSource = DigitalIntervalSeries::createOverlapping(sourceIntervals, timeFrame);
 
         // Create row intervals that are a subset of source intervals (intervals 2 and 4)
         std::vector<TimeFrameInterval> rowIntervals = {
-                TimeFrameInterval(TimeFrameIndex(3), TimeFrameIndex(4)), // Matches source interval 2
-                TimeFrameInterval(TimeFrameIndex(7), TimeFrameIndex(8))  // Matches source interval 4
+                TimeFrameInterval(TimeFrameIndex(3), TimeFrameIndex(4)),// Matches source interval 2
+                TimeFrameInterval(TimeFrameIndex(7), TimeFrameIndex(8)) // Matches source interval 4
         };
 
         ExecutionPlan plan(rowIntervals, timeFrame);
@@ -539,8 +530,8 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Error Handling", "[IntervalPropert
 
         // Verify results
         REQUIRE(results.size() == 2);
-        REQUIRE(results[0] == 3); // Start of interval 2
-        REQUIRE(results[1] == 7); // Start of interval 4
+        REQUIRE(results[0] == 3);// Start of interval 2
+        REQUIRE(results[1] == 7);// Start of interval 4
     }
 }
 
@@ -553,13 +544,11 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Template Types", "[IntervalPropert
 
         // Interval [1,4] spans clock ticks [5, 20] on this timeframe
         std::vector<TimeFrameInterval> sourceIntervals = {TimeFrameInterval(TimeFrameIndex(1), TimeFrameIndex(4))};
-        auto intervalSource = std::make_shared<DigitalIntervalSeries>(sourceIntervals);
-        intervalSource->setTimeFrame(timeFrame);
+        auto intervalSource = DigitalIntervalSeries::createOverlapping(sourceIntervals, timeFrame);
 
         // Create row intervals that match the source intervals exactly
         std::vector<TimeFrameInterval> rowIntervals = {
-                TimeFrameInterval(TimeFrameIndex(1), TimeFrameIndex(4))
-        };
+                TimeFrameInterval(TimeFrameIndex(1), TimeFrameIndex(4))};
 
         ExecutionPlan plan(rowIntervals, timeFrame);
 
@@ -597,8 +586,7 @@ TEST_CASE("DM - TV - IntervalPropertyComputer Dependency Tracking", "[IntervalPr
         auto timeFrame = std::make_shared<TimeFrame>(timeValues);
 
         std::vector<TimeFrameInterval> sourceIntervals = {TimeFrameInterval(TimeFrameIndex(0), TimeFrameIndex(1))};
-        auto intervalSource = std::make_shared<DigitalIntervalSeries>(sourceIntervals);
-        intervalSource->setTimeFrame(timeFrame);
+        auto intervalSource = DigitalIntervalSeries::createOverlapping(sourceIntervals, timeFrame);
 
         // Create computer
         IntervalPropertyComputer<int64_t> computer(intervalSource,

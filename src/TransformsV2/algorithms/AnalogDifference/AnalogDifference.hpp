@@ -1,14 +1,23 @@
 /**
  * @file AnalogDifference.hpp
  * @brief TransformsV2 container transform that computes backward, central, or
- *        forward differences on an AnalogTimeSeries.
+ *        forward differences on an AnalogTimeSeries within contiguous ClockTicks segments.
  *
- * Operates on index-adjacent samples in storage order (not raw TimeFrameIndex
- * frame gaps). Supports configurable window lag and edge policies.
+ * Partitions the input series into gap-free physical `ClockTicks` segments via
+ * `SegmentGapPolicy` before computing finite differences, so incomplete windows at
+ * interior dropouts/pauses obey `edge_policy` locally without reading across gaps.
+ * Supports exact physical `PerClockTick` scaling (default) or discrete `PerSample`
+ * index-step scaling.
+ *
+ * @note Owns finite-difference evaluation only; gap partitioning is delegated to
+ *       `GapSegmentsTag` / `TemporalGapSegmentation`, and gap imputation lives in
+ *       dedicated upstream transforms.
  */
 
 #ifndef NEURALYZER_V2_ANALOG_DIFFERENCE_HPP
 #define NEURALYZER_V2_ANALOG_DIFFERENCE_HPP
+
+#include "TransformsV2/core/SegmentGapPolicy.hpp"
 
 #include <rfl/Validator.hpp>
 #include <rfl/comparisons.hpp>
@@ -52,8 +61,14 @@ struct AnalogDifferenceParams {
     /// Window lag in index-adjacent samples (must be >= 1)
     rfl::Validator<int, rfl::Minimum<1>> window = 1;
 
-    /// Edge behavior when the window extends beyond series boundaries
+    /// Edge behavior when the window extends beyond segment or series boundaries
     DifferenceEdgePolicy edge_policy = DifferenceEdgePolicy::Skip;
+
+    /// Denominator convention inside each contiguous segment (default: exact physical ClockTicks delta)
+    DerivativeScaling scaling = DerivativeScaling::PerClockTick;
+
+    /// Physical ClockTicks gap-splitting policy applied before differencing
+    SegmentGapPolicy gap_policy = {};
 };
 
 /**

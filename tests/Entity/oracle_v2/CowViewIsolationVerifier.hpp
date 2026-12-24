@@ -42,6 +42,7 @@ class DigitalIntervalSeries;
 class LineData;
 class MaskData;
 class PointData;
+class RaggedAnalogTimeSeries;
 class TensorData;
 class TimeFrame;
 
@@ -59,7 +60,8 @@ public:
             std::shared_ptr<TensorData const>,
             std::shared_ptr<PointData const>,
             std::shared_ptr<LineData const>,
-            std::shared_ptr<MaskData const>>;
+            std::shared_ptr<MaskData const>,
+            std::shared_ptr<RaggedAnalogTimeSeries const>>;
 
     struct PinnedEntry {
         std::size_t pinned_at_step{0};
@@ -125,6 +127,13 @@ public:
     /// Pin an explicit MaskData CoW view at @p step.
     void pinMaskView(
             std::shared_ptr<MaskData const> view,
+            std::string source_key,
+            std::string_view view_kind,
+            std::size_t step);
+
+    /// Pin an explicit RaggedAnalogTimeSeries CoW view at @p step.
+    void pinRaggedAnalogView(
+            std::shared_ptr<RaggedAnalogTimeSeries const> view,
             std::string source_key,
             std::string_view view_kind,
             std::size_t step);

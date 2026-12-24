@@ -42,6 +42,9 @@ DataViewerDebugPanel::DataViewerDebugPanel(
 // ============================================================================
 
 void DataViewerDebugPanel::refresh() {
+    if (!_state || !_state->developerMode()) {
+        return;
+    }
     _refreshViewState();
     _refreshLaneTable();
     _refreshRenderingStats();
@@ -49,7 +52,7 @@ void DataViewerDebugPanel::refresh() {
 
 void DataViewerDebugPanel::updateCoordinateInspector(
         float time_coord, float canvas_y, QString const & series_info) {
-    if (!_opengl_widget) {
+    if (!_opengl_widget || !_state || !_state->developerMode()) {
         return;
     }
 
@@ -270,6 +273,13 @@ void DataViewerDebugPanel::_connectSignals() {
     if (_state) {
         connect(_state.get(), &DataViewerState::viewStateChanged,
                 this, &DataViewerDebugPanel::refresh);
+
+        connect(_state.get(), &DataViewerState::developerModeChanged,
+                this, [this](bool enabled) {
+                    if (enabled) {
+                        refresh();
+                    }
+                });
     }
 }
 
@@ -353,7 +363,7 @@ void DataViewerDebugPanel::_refreshLaneTable() {
 }
 
 void DataViewerDebugPanel::_refreshRenderingStats() {
-    if (!_opengl_widget) {
+    if (!_opengl_widget || !_state || !_state->developerMode()) {
         return;
     }
 

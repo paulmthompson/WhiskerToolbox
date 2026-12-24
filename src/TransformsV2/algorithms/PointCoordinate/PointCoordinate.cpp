@@ -42,8 +42,10 @@ std::shared_ptr<RaggedAnalogTimeSeries> pointCoordinate(
             return nullptr;
         }
 
-        std::vector<float> values{coordinateValue(elem.data(), params.coordinate)};
-        output->appendAtTime(elem.time(), std::move(values), NotifyObservers::No);
+        output->addAtTime(
+                elem.time(),
+                coordinateValue(elem.data(), params.coordinate),
+                NotifyObservers::No);
         ++processed;
     }
 

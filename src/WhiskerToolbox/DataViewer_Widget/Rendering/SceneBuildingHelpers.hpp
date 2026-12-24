@@ -20,6 +20,7 @@
 #include "AnalogVertexCache.hpp"
 #include "CorePlotting/CoordinateTransform/SeriesMatrices.hpp"
 #include "CorePlotting/SceneGraph/RenderablePrimitives.hpp"
+#include "TimeFrame/TemporalGapSegmentation.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <glm/glm.hpp>
@@ -31,6 +32,7 @@ class AnalogTimeSeries;
 class DigitalEventSeries;
 class DigitalIntervalSeries;
 class TimeFrame;
+struct AnalogSeriesOptionsData;
 struct NewAnalogTimeSeriesDisplayOptions;
 struct NewDigitalEventSeriesDisplayOptions;
 struct NewDigitalIntervalSeriesDisplayOptions;
@@ -53,8 +55,8 @@ struct AnalogBatchParams {
     TimeFrameIndex end_time{0};
     /// Master-clock absolute time at view left; subtracted from plotted X (see TimeSeriesMapper).
     ClockTicks x_origin_master_absolute_time{0};
-    float gap_threshold{1.0f};///< Time index gap threshold for segment breaks
-    bool detect_gaps{true};   ///< Whether to break lines at gaps
+    /// Physical `ClockTicks` gap policy (`ignore_gaps = true` connects all samples continuously).
+    Neuralyzer::Time::ClockTicksGapSpec gap_spec{.ignore_gaps = true};
     glm::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
     float thickness{1.0f};
     AnalogRenderMode render_mode{AnalogRenderMode::Line};///< How to render the series
@@ -62,6 +64,12 @@ struct AnalogBatchParams {
     /// Uniform x-axis buckets per line for min–max decimation; @c 0 disables.
     int min_max_decimation_bucket_count{0};
 };
+
+/**
+ * @brief Translate serialized `AnalogSeriesOptionsData` gap settings into a `ClockTicksGapSpec`.
+ */
+[[nodiscard]] Neuralyzer::Time::ClockTicksGapSpec makeAnalogGapSpec(
+        AnalogSeriesOptionsData const & opts) noexcept;
 
 /**
  * @brief Parameters for building a digital event series batch.

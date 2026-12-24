@@ -241,6 +241,19 @@
        </widget>
       </item>
       <item>
+       <widget class="QCheckBox" name="auto_gap_threshold_checkbox">
+        <property name="text">
+         <string>Auto (clock cadence)</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+        <property name="toolTip">
+         <string>Derive the maximum contiguous step in ClockTicks automatically from the series TimeFrame cadence.</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <layout class="QHBoxLayout" name="threshold_layout">
         <item>
          <widget class="QLabel" name="threshold_label">
@@ -252,13 +265,13 @@
         <item>
          <widget class="QSpinBox" name="gap_threshold_spinbox">
           <property name="suffix">
-           <string> frames</string>
+           <string> ticks</string>
           </property>
           <property name="minimum">
            <number>1</number>
           </property>
           <property name="maximum">
-           <number>10000</number>
+           <number>1000000000</number>
           </property>
           <property name="singleStep">
            <number>1</number>

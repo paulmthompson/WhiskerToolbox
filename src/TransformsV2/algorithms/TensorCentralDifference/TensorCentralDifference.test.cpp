@@ -170,27 +170,47 @@ TEST_CASE("TensorCentralDifference Drop boundary", "[TensorCentralDifference]") 
 
 TEST_CASE("TensorCentralDifference Clamp boundary", "[TensorCentralDifference]") {
     auto tensor = makeSimpleTensor();
-    TensorCentralDifferenceParams params;
-    params.boundary_policy = DeltaBoundaryPolicy::Clamp;
 
-    auto result = tensorCentralDifference(tensor, params, makeCtx());
-    REQUIRE(result != nullptr);
-    CHECK(result->numRows() == 5);
-    CHECK(result->numColumns() == 4);
+    SECTION("Default PerClockTick scaling yields exact one-sided boundary slope") {
+        TensorCentralDifferenceParams params;
+        params.boundary_policy = DeltaBoundaryPolicy::Clamp;
 
-    auto flat = result->materializeFlat();
+        auto result = tensorCentralDifference(tensor, params, makeCtx());
+        REQUIRE(result != nullptr);
+        CHECK(result->numRows() == 5);
+        CHECK(result->numColumns() == 4);
 
-    // Row 0: t-1 clamped to row 0 → delta = (row1 - row0) / 2 = (20-10)/2=5, (21-11)/2=5
-    CHECK(flat[0 * 4 + 2] == 5.0f);
-    CHECK(flat[0 * 4 + 3] == 5.0f);
+        auto flat = result->materializeFlat();
 
-    // Row 4: t+1 clamped to row 4 → delta = (row4 - row3) / 2 = (50-40)/2=5, (51-41)/2=5
-    CHECK(flat[4 * 4 + 2] == 5.0f);
-    CHECK(flat[4 * 4 + 3] == 5.0f);
+        // Row 0: t-1 clamped to row 0 -> dt = T(1) - T(0) = 1 -> (20-10)/1 = 10
+        CHECK(flat[0 * 4 + 2] == 10.0f);
+        CHECK(flat[0 * 4 + 3] == 10.0f);
 
-    // Row 2 (middle): standard delta = (40-20)/2=10
-    CHECK(flat[2 * 4 + 2] == 10.0f);
-    CHECK(flat[2 * 4 + 3] == 10.0f);
+        // Row 4: t+1 clamped to row 4 -> dt = T(4) - T(3) = 1 -> (50-40)/1 = 10
+        CHECK(flat[4 * 4 + 2] == 10.0f);
+        CHECK(flat[4 * 4 + 3] == 10.0f);
+
+        // Row 2 (middle): dt = T(3) - T(1) = 2 -> (40-20)/2 = 10
+        CHECK(flat[2 * 4 + 2] == 10.0f);
+        CHECK(flat[2 * 4 + 3] == 10.0f);
+    }
+
+    SECTION("Opt-in PerSample scaling preserves discrete /2 boundary formula") {
+        TensorCentralDifferenceParams params;
+        params.boundary_policy = DeltaBoundaryPolicy::Clamp;
+        params.scaling = DerivativeScaling::PerSample;
+
+        auto result = tensorCentralDifference(tensor, params, makeCtx());
+        REQUIRE(result != nullptr);
+        auto flat = result->materializeFlat();
+
+        CHECK(flat[0 * 4 + 2] == 5.0f);
+        CHECK(flat[0 * 4 + 3] == 5.0f);
+        CHECK(flat[4 * 4 + 2] == 5.0f);
+        CHECK(flat[4 * 4 + 3] == 5.0f);
+        CHECK(flat[2 * 4 + 2] == 10.0f);
+        CHECK(flat[2 * 4 + 3] == 10.0f);
+    }
 }
 
 // ============================================================================
@@ -226,29 +246,93 @@ TEST_CASE("TensorCentralDifference Zero boundary", "[TensorCentralDifference]") 
 // Sparse time indices (index-adjacent, not frame ±1)
 // ============================================================================
 
-TEST_CASE("TensorCentralDifference sparse time indices", "[TensorCentralDifference]") {
-    auto tensor = makeSparseTimeTensor();// Rows at frames [10, 20, 50]
-    TensorCentralDifferenceParams params;
-    params.boundary_policy = DeltaBoundaryPolicy::NaN;
+TEST_CASE("TensorCentralDifference sparse time indices and ClockTicks gaps",
+          "[TensorCentralDifference][gaps]") {
+    auto tensor = makeSparseTimeTensor();// Rows at frames [10, 20, 50] on linear 1-tick/frame clock
 
-    auto result = tensorCentralDifference(tensor, params, makeCtx());
-    REQUIRE(result != nullptr);
-    CHECK(result->numRows() == 3);
-    CHECK(result->numColumns() == 4);
+    SECTION("Default respect_gaps=true splits all sparse rows into singleton segments") {
+        TensorCentralDifferenceParams params;
+        params.boundary_policy = DeltaBoundaryPolicy::NaN;
 
-    auto flat = result->materializeFlat();
+        auto result = tensorCentralDifference(tensor, params, makeCtx());
+        REQUIRE(result != nullptr);
+        CHECK(result->numRows() == 3);
+        CHECK(result->numColumns() == 4);
 
-    // Row 0 (frame 10): delta = NaN (no t-1)
-    CHECK(std::isnan(flat[0 * 4 + 2]));
-    CHECK(std::isnan(flat[0 * 4 + 3]));
+        auto flat = result->materializeFlat();
+        for (std::size_t r = 0U; r < 3U; ++r) {
+            CHECK(std::isnan(flat[r * 4 + 2]));
+            CHECK(std::isnan(flat[r * 4 + 3]));
+        }
+    }
 
-    // Row 1 (frame 20): delta = (row2 - row0) / 2 = (500-100)/2=200, (501-101)/2=200
-    CHECK(flat[1 * 4 + 2] == 200.0f);
-    CHECK(flat[1 * 4 + 3] == 200.0f);
+    SECTION("respect_gaps=false with PerClockTick divides by actual tick span") {
+        TensorCentralDifferenceParams params;
+        params.boundary_policy = DeltaBoundaryPolicy::NaN;
+        params.gap_policy.respect_gaps = false;
 
-    // Row 2 (frame 50): delta = NaN (no t+1)
-    CHECK(std::isnan(flat[2 * 4 + 2]));
-    CHECK(std::isnan(flat[2 * 4 + 3]));
+        auto result = tensorCentralDifference(tensor, params, makeCtx());
+        REQUIRE(result != nullptr);
+        auto flat = result->materializeFlat();
+        CHECK(std::isnan(flat[0 * 4 + 2]));
+        // Row 1 (frame 20): (500 - 100) / (50 - 10) = 10.0
+        CHECK(flat[1 * 4 + 2] == 10.0f);
+        CHECK(flat[1 * 4 + 3] == 10.0f);
+        CHECK(std::isnan(flat[2 * 4 + 2]));
+    }
+
+    SECTION("respect_gaps=false with PerSample preserves index-adjacent /2 difference") {
+        TensorCentralDifferenceParams params;
+        params.boundary_policy = DeltaBoundaryPolicy::NaN;
+        params.scaling = DerivativeScaling::PerSample;
+        params.gap_policy.respect_gaps = false;
+
+        auto result = tensorCentralDifference(tensor, params, makeCtx());
+        REQUIRE(result != nullptr);
+        auto flat = result->materializeFlat();
+        CHECK(std::isnan(flat[0 * 4 + 2]));
+        CHECK(flat[1 * 4 + 2] == 200.0f);
+        CHECK(flat[1 * 4 + 3] == 200.0f);
+        CHECK(std::isnan(flat[2 * 4 + 2]));
+    }
+
+    SECTION("Multi-segment tensor with interior gap respects segment-local boundaries") {
+        // Segment 1: frames [0, 1, 2] (slope 10/tick); Segment 2: frames [20, 21, 22] (slope 2/tick)
+        std::vector<float> const data = {
+                0.0f, 10.0f, 20.0f,
+                1000.0f, 1002.0f, 1004.0f};
+        std::vector<TimeFrameIndex> const times = {
+                TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2},
+                TimeFrameIndex{20}, TimeFrameIndex{21}, TimeFrameIndex{22}};
+        auto ts = std::make_shared<SparseTimeIndexStorage>(times);
+        auto tf = createLinearTimeFrame(50);
+        auto gapped = TensorData::createTimeSeries2D(data, 6, 1, ts, tf, {"x"});
+
+        // Drop keeps only interior rows (frame 1 and frame 21)
+        TensorCentralDifferenceParams drop_params;
+        drop_params.boundary_policy = DeltaBoundaryPolicy::Drop;
+        auto const res_drop = tensorCentralDifference(gapped, drop_params, makeCtx());
+        REQUIRE(res_drop != nullptr);
+        REQUIRE(res_drop->numRows() == 2U);
+        CHECK(res_drop->rows().timeStorage().getTimeFrameIndexAt(0) == TimeFrameIndex{1});
+        CHECK(res_drop->rows().timeStorage().getTimeFrameIndexAt(1) == TimeFrameIndex{21});
+        auto const drop_flat = res_drop->materializeFlat();
+        CHECK(drop_flat[0 * 2 + 1] == 10.0f);
+        CHECK(drop_flat[1 * 2 + 1] == 2.0f);
+
+        // Segment-local Clamp never crosses the gap
+        TensorCentralDifferenceParams clamp_params;
+        clamp_params.boundary_policy = DeltaBoundaryPolicy::Clamp;
+        auto const res_clamp = tensorCentralDifference(gapped, clamp_params, makeCtx());
+        REQUIRE(res_clamp != nullptr);
+        auto const clamp_flat = res_clamp->materializeFlat();
+        CHECK(clamp_flat[0 * 2 + 1] == 10.0f);
+        CHECK(clamp_flat[1 * 2 + 1] == 10.0f);
+        CHECK(clamp_flat[2 * 2 + 1] == 10.0f);
+        CHECK(clamp_flat[3 * 2 + 1] == 2.0f);
+        CHECK(clamp_flat[4 * 2 + 1] == 2.0f);
+        CHECK(clamp_flat[5 * 2 + 1] == 2.0f);
+    }
 }
 
 // ============================================================================
@@ -313,23 +397,36 @@ TEST_CASE("TensorCentralDifference two rows Clamp", "[TensorCentralDifference]")
     auto tf = createLinearTimeFrame(10);
     auto tensor = TensorData::createTimeSeries2D(data, 2, 2, ts, tf, {"a", "b"});
 
-    TensorCentralDifferenceParams params;
-    params.boundary_policy = DeltaBoundaryPolicy::Clamp;
+    SECTION("Default PerClockTick scaling") {
+        TensorCentralDifferenceParams params;
+        params.boundary_policy = DeltaBoundaryPolicy::Clamp;
 
-    auto result = tensorCentralDifference(tensor, params, makeCtx());
-    REQUIRE(result != nullptr);
-    CHECK(result->numRows() == 2);
-    CHECK(result->numColumns() == 4);
+        auto result = tensorCentralDifference(tensor, params, makeCtx());
+        REQUIRE(result != nullptr);
+        CHECK(result->numRows() == 2);
+        CHECK(result->numColumns() == 4);
 
-    auto flat = result->materializeFlat();
+        auto flat = result->materializeFlat();
+        // dt = T(1) - T(0) = 1 -> (5-1)/1 = 4, (8-2)/1 = 6
+        CHECK(flat[0 * 4 + 2] == 4.0f);
+        CHECK(flat[0 * 4 + 3] == 6.0f);
+        CHECK(flat[1 * 4 + 2] == 4.0f);
+        CHECK(flat[1 * 4 + 3] == 6.0f);
+    }
 
-    // Row 0: t-1 clamped to self → delta = (row1 - row0) / 2 = (5-1)/2=2, (8-2)/2=3
-    CHECK(flat[0 * 4 + 2] == 2.0f);
-    CHECK(flat[0 * 4 + 3] == 3.0f);
+    SECTION("Opt-in PerSample scaling") {
+        TensorCentralDifferenceParams params;
+        params.boundary_policy = DeltaBoundaryPolicy::Clamp;
+        params.scaling = DerivativeScaling::PerSample;
 
-    // Row 1: t+1 clamped to self → delta = (row1 - row0) / 2 = (5-1)/2=2, (8-2)/2=3
-    CHECK(flat[1 * 4 + 2] == 2.0f);
-    CHECK(flat[1 * 4 + 3] == 3.0f);
+        auto result = tensorCentralDifference(tensor, params, makeCtx());
+        REQUIRE(result != nullptr);
+        auto flat = result->materializeFlat();
+        CHECK(flat[0 * 4 + 2] == 2.0f);
+        CHECK(flat[0 * 4 + 3] == 3.0f);
+        CHECK(flat[1 * 4 + 2] == 2.0f);
+        CHECK(flat[1 * 4 + 3] == 3.0f);
+    }
 }
 
 // ============================================================================

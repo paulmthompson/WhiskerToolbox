@@ -223,8 +223,7 @@ CorePlotting::RenderablePolyLineBatch SVGExporter::buildAnalogBatch(
     }
     batch_params.color = color;
     batch_params.thickness = options.get_line_thickness();
-    batch_params.detect_gaps = (options.gap_handling == AnalogGapHandlingMode::DetectGaps);
-    batch_params.gap_threshold = options.gap_threshold;
+    batch_params.gap_spec = DataViewerHelpers::makeAnalogGapSpec(options);
 
     batch_params.min_max_decimation_bucket_count = 0;
     if (options.enable_min_max_line_decimation) {

@@ -299,7 +299,7 @@ TEST_CASE("RunTransformsV2PipelineAtTime executes CalculateMaskArea at one frame
 
     auto const areas = ctx.data_manager->getData<RaggedAnalogTimeSeries>("mask_areas");
     REQUIRE(areas);
-    REQUIRE(areas->getNumTimePoints() == 1);
+    REQUIRE(areas->getTimeCount() == 1);
     REQUIRE(areas->getValuesAtTimeVec(TimeFrameIndex(0)).size() == 1);
     CHECK(areas->getValuesAtTimeVec(TimeFrameIndex(0))[0] == 1.0f);
 }

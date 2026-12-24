@@ -692,7 +692,7 @@ TEST_CASE("RaggedTimeSeries::createFromView basic usage", "[RaggedTimeSeries][la
     auto time_frame = std::make_shared<TimeFrame>(times);
 
     SECTION("createFromView creates lazy series") {
-        auto lazy_series = RaggedTimeSeries<Point2D<float>>::createFromView(
+        auto lazy_series = SpatialRaggedTimeSeries<Point2D<float>>::createFromView(
                 transform_view, time_frame, ImageSize{.width = 100, .height = 100});
 
         REQUIRE(lazy_series != nullptr);
@@ -750,7 +750,7 @@ TEST_CASE("RaggedTimeSeries::materialize converts to owning", "[RaggedTimeSeries
     auto time_frame = std::make_shared<TimeFrame>(times);
     ImageSize const img_size{.width = 640, .height = 480};
 
-    auto lazy_series = RaggedTimeSeries<Point2D<float>>::createFromView(
+    auto lazy_series = SpatialRaggedTimeSeries<Point2D<float>>::createFromView(
             identity_view, time_frame, img_size);
 
     SECTION("materialize creates owning storage") {
@@ -813,7 +813,7 @@ TEST_CASE("RaggedTimeSeries::materialize converts to owning", "[RaggedTimeSeries
 
 TEST_CASE("RaggedTimeSeries transform round-trip", "[RaggedTimeSeries][lazy]") {
     // Create initial owning data
-    RaggedTimeSeries<Point2D<float>> original;
+    SpatialRaggedTimeSeries<Point2D<float>> original;
     std::vector<int> const times = {0, 10, 20, 30, 40};
     auto time_frame = std::make_shared<TimeFrame>(times);
     original.setTimeFrame(time_frame);
@@ -843,7 +843,7 @@ TEST_CASE("RaggedTimeSeries transform round-trip", "[RaggedTimeSeries][lazy]") {
         // Create lazy view over the transformed source
         auto scale_view = transformed_source | std::views::all;
 
-        auto lazy_scaled = RaggedTimeSeries<Point2D<float>>::createFromView(
+        auto lazy_scaled = SpatialRaggedTimeSeries<Point2D<float>>::createFromView(
                 scale_view, time_frame, original.getImageSize());
 
         CHECK(lazy_scaled->isLazy());
@@ -1084,4 +1084,356 @@ TEST_CASE("RaggedTimeSeries::findTimeByEntityId resolves live elements across Po
     m.push_back({4U, 5U});
     EntityId const m0 = masks.addAtTime(TimeFrameIndex{99}, std::move(m), NotifyObservers::No);
     CHECK(masks.findTimeByEntityId(m0) == TimeFrameIndex{99});
+}
+
+TEST_CASE("OwningRaggedStorage non-entity policy compiles out entity columns and supports float SoA",
+          "[RaggedStorage][NoEntityIds]") {
+    using FloatStorage = OwningRaggedStorage<float, false>;
+    using EntityFloatStorage = OwningRaggedStorage<float, true>;
+
+    static_assert(!FloatStorage::has_entity_ids);
+    static_assert(EntityFloatStorage::has_entity_ids);
+    static_assert(sizeof(FloatStorage) < sizeof(EntityFloatStorage),
+                  "Non-entity OwningRaggedStorage must omit entity vector and index via EBO");
+    static_assert(sizeof(RaggedStorageCache<float, false>) < sizeof(RaggedStorageCache<float, true>),
+                  "Non-entity RaggedStorageCache must omit entity_ids_ptr");
+
+    auto const has_find_by_entity = []<typename S>() consteval {
+        return requires(S const & s) { s.findByEntityId(EntityId{1}); };
+    };
+    auto const has_get_entity_id = []<typename S>() consteval {
+        return requires(S const & s) { s.getEntityId(0); };
+    };
+    auto const has_remove_by_entity = []<typename S>() consteval {
+        return requires(S & s) { s.removeByEntityId(EntityId{1}); };
+    };
+    static_assert(!has_find_by_entity.template operator()<FloatStorage>());
+    static_assert(!has_get_entity_id.template operator()<FloatStorage>());
+    static_assert(!has_remove_by_entity.template operator()<FloatStorage>());
+    static_assert(has_find_by_entity.template operator()<EntityFloatStorage>());
+    static_assert(has_get_entity_id.template operator()<EntityFloatStorage>());
+    static_assert(has_remove_by_entity.template operator()<EntityFloatStorage>());
+
+    FloatStorage storage;
+    CHECK(storage.empty());
+    CHECK(storage.getTimeCount() == 0);
+    CHECK(storage.areTimeBlocksChronological());
+    CHECK_FALSE(storage.hasDataAtTime(TimeFrameIndex{10}));
+    CHECK(storage.getSpanAtTime(TimeFrameIndex{10}).empty());
+
+    SECTION("Monotonic append, appendBatch, setAtTime, getSpanAtTime, and tryGetCache") {
+        storage.append(TimeFrameIndex{10}, 1.0f);
+        storage.append(TimeFrameIndex{10}, 2.0f);
+        std::vector<float> const batch20{3.0f, 4.0f, 5.0f};
+        storage.appendBatch(TimeFrameIndex{20}, batch20);
+
+        CHECK(storage.size() == 5);
+        CHECK(storage.getTimeCount() == 2);
+        CHECK(storage.areTimeBlocksChronological());
+        CHECK(storage.hasDataAtTime(TimeFrameIndex{10}));
+        CHECK(storage.hasDataAtTime(TimeFrameIndex{20}));
+        CHECK_FALSE(storage.hasDataAtTime(TimeFrameIndex{15}));
+
+        auto const span10 = storage.getSpanAtTime(TimeFrameIndex{10});
+        REQUIRE(span10.size() == 2);
+        CHECK(span10[0] == 1.0f);
+        CHECK(span10[1] == 2.0f);
+
+        auto const span20 = storage.getSpanAtTime(TimeFrameIndex{20});
+        REQUIRE(span20.size() == 3);
+        CHECK(span20[0] == 3.0f);
+        CHECK(span20[2] == 5.0f);
+
+        auto const cache = storage.tryGetCache();
+        REQUIRE(cache.isValid());
+        CHECK(cache.cache_size == 5);
+        CHECK(cache.getTime(0) == TimeFrameIndex{10});
+        CHECK(cache.getData(4) == 5.0f);
+
+        std::vector<float> const replacement{9.0f};
+        storage.setAtTime(TimeFrameIndex{10}, replacement);
+        CHECK(storage.size() == 4);
+        auto const updated10 = storage.getSpanAtTime(TimeFrameIndex{10});
+        REQUIRE(updated10.size() == 1);
+        CHECK(updated10[0] == 9.0f);
+    }
+
+    SECTION("Out-of-order append, revisit earlier time, removeAtTime, and clear") {
+        storage.append(TimeFrameIndex{50}, 50.0f);
+        storage.append(TimeFrameIndex{10}, 10.0f);
+        std::vector<float> const more10{11.0f, 12.0f};
+        storage.appendBatch(TimeFrameIndex{10}, more10);
+        storage.append(TimeFrameIndex{30}, 30.0f);
+        storage.append(TimeFrameIndex{50}, 51.0f);
+
+        CHECK_FALSE(storage.areTimeBlocksChronological());
+        CHECK(storage.size() == 6);
+        CHECK(storage.getTimeCount() == 3);
+
+        auto const span10 = storage.getSpanAtTime(TimeFrameIndex{10});
+        REQUIRE(span10.size() == 3);
+        CHECK(span10[0] == 10.0f);
+        CHECK(span10[1] == 11.0f);
+        CHECK(span10[2] == 12.0f);
+
+        auto const span50 = storage.getSpanAtTime(TimeFrameIndex{50});
+        REQUIRE(span50.size() == 2);
+        CHECK(span50[0] == 50.0f);
+        CHECK(span50[1] == 51.0f);
+
+        CHECK(storage.removeAtTime(TimeFrameIndex{10}) == 3);
+        CHECK(storage.removeAtTime(TimeFrameIndex{99}) == 0);
+        CHECK(storage.size() == 3);
+        CHECK(storage.getSpanAtTime(TimeFrameIndex{30}).size() == 1);
+        CHECK(storage.getSpanAtTime(TimeFrameIndex{50}).size() == 2);
+
+        storage.clear();
+        CHECK(storage.empty());
+        CHECK(storage.areTimeBlocksChronological());
+    }
+}
+
+TEST_CASE("ViewRaggedStorage, LazyRaggedStorage, and RaggedStorageWrapper non-entity policy",
+          "[RaggedStorage][NoEntityIds][CoW]") {
+    using FloatOwning = OwningRaggedStorage<float, false>;
+    using FloatView = ViewRaggedStorage<float, false>;
+    using FloatWrapper = RaggedStorageWrapper<float, false>;
+
+    static_assert(sizeof(FloatView) < sizeof(ViewRaggedStorage<float, true>),
+                  "Non-entity ViewRaggedStorage must omit local entity accelerators via EBO");
+
+    auto const has_filter_by_entity = []<typename V>() consteval {
+        return requires(V & v, std::unordered_set<EntityId> const & ids) {
+            v.filterByEntityIds(ids);
+        };
+    };
+    auto const has_wrapper_find = []<typename W>() consteval {
+        return requires(W const & w) { w.findByEntityId(EntityId{1}); };
+    };
+    static_assert(!has_filter_by_entity.template operator()<FloatView>());
+    static_assert(has_filter_by_entity.template operator()<ViewRaggedStorage<float, true>>());
+    static_assert(!has_wrapper_find.template operator()<FloatWrapper>());
+    static_assert(has_wrapper_find.template operator()<RaggedStorageWrapper<float, true>>());
+
+    SECTION("ViewRaggedStorage<float, false> contiguous time slice, sparse subset, and getSpanAtTime") {
+        auto src = std::make_shared<FloatOwning>();
+        src->appendBatch(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f});
+        src->appendBatch(TimeFrameIndex{20}, std::vector<float>{3.0f, 4.0f, 5.0f});
+        src->append(TimeFrameIndex{30}, 6.0f);
+
+        FloatView slice(src);
+        slice.filterByTimeRange(TimeFrameIndex{20}, TimeFrameIndex{30});
+        CHECK(slice.isContiguousRange());
+        CHECK(slice.size() == 4);
+        CHECK(slice.getTimeCount() == 2);
+        CHECK(slice.getSpanAtTime(TimeFrameIndex{10}).empty());
+        auto const span20 = slice.getSpanAtTime(TimeFrameIndex{20});
+        REQUIRE(span20.size() == 3);
+        CHECK(span20[0] == 3.0f);
+        CHECK(span20[2] == 5.0f);
+
+        auto const cache = slice.tryGetCache();
+        REQUIRE(cache.isValid());
+        CHECK(cache.cache_size == 4);
+        CHECK(cache.getData(0) == 3.0f);
+        CHECK(cache.getData(3) == 6.0f);
+
+        FloatView sparse(src);
+        sparse.setIndices({0, 2, 4});
+        CHECK_FALSE(sparse.isContiguousRange());
+        CHECK(sparse.size() == 3);
+        CHECK(sparse.getSpanAtTime(TimeFrameIndex{10}).size() == 1);
+        // Indices {2, 4} at time 20 are non-contiguous in source -> empty span
+        CHECK(sparse.getSpanAtTime(TimeFrameIndex{20}).empty());
+        CHECK_FALSE(sparse.tryGetCache().isValid());
+    }
+
+    SECTION("LazyRaggedStorage<float, ..., false> pair view and flat timeRanges()") {
+        std::vector<std::pair<TimeFrameIndex, float>> raw{
+                {TimeFrameIndex{10}, 1.5f},
+                {TimeFrameIndex{10}, 2.5f},
+                {TimeFrameIndex{30}, 3.5f}};
+        auto doubled = raw | std::views::transform([](auto const & p) {
+                           return std::make_pair(p.first, p.second * 2.0f);
+                       });
+
+        LazyRaggedStorage<float, decltype(doubled), false> lazy(doubled, raw.size());
+        CHECK(lazy.isLazy());
+        CHECK(lazy.size() == 3);
+        CHECK(lazy.getTimeCount() == 2);
+        CHECK(lazy.timeRanges().size() == 2);
+        CHECK(lazy.getTimeRange(TimeFrameIndex{10}) == std::pair<size_t, size_t>{0, 2});
+        CHECK(lazy.getData(0) == 3.0f);
+        CHECK(lazy.getData(2) == 7.0f);
+        CHECK(lazy.getSpanAtTime(TimeFrameIndex{10}).empty());
+        CHECK_FALSE(lazy.tryGetCache().isValid());
+    }
+
+    SECTION("RaggedStorageWrapper<float, false> CoW detach and no-op clone avoidance") {
+        FloatWrapper owner;
+        owner.appendBatch(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f});
+        owner.append(TimeFrameIndex{20}, 3.0f);
+
+        auto shared_src = owner.getSharedOwningStorage();
+        REQUIRE(shared_src != nullptr);
+        FloatView view_storage(shared_src);
+        view_storage.setAllIndices();
+        FloatWrapper view_wrapper(std::move(view_storage));
+        CHECK(owner.isStorageShared());
+
+        // No-op mutations must NOT detach shared owning storage
+        owner.appendBatch(TimeFrameIndex{10}, {});
+        owner.setAtTime(TimeFrameIndex{99}, {});
+        CHECK(owner.removeAtTime(TimeFrameIndex{99}) == 0);
+        CHECK(owner.isStorageShared());
+
+        // Real mutation detaches owner without mutating the live view
+        owner.append(TimeFrameIndex{30}, 4.0f);
+        CHECK_FALSE(owner.isStorageShared());
+        CHECK(owner.size() == 4);
+        CHECK(view_wrapper.size() == 3);
+        CHECK(view_wrapper.getSpanAtTime(TimeFrameIndex{10}).size() == 2);
+        CHECK(view_wrapper.getSpanAtTime(TimeFrameIndex{30}).empty());
+
+        // Re-share and verify O(1) CoW clear detaches cleanly
+        FloatWrapper owner_copy = owner;
+        CHECK(owner.isStorageShared());
+        owner.clear();
+        CHECK_FALSE(owner.isStorageShared());
+        CHECK(owner.empty());
+        CHECK(owner_copy.size() == 4);
+    }
+}
+
+TEST_CASE("RaggedTimeSeries<float, false> full non-entity container contract",
+          "[RaggedTimeSeries][NoEntityIds][CoW]") {
+    using FloatSeries = RaggedTimeSeries<float, false>;
+
+    static_assert(!FloatSeries::has_entity_ids);
+    static_assert(sizeof(FloatSeries::RaggedElement) < sizeof(RaggedTimeSeries<float, true>::RaggedElement),
+                  "Non-entity RaggedElement must omit EntityId");
+
+    auto const has_rebuild_ids = []<typename S>() consteval {
+        return requires(S & s) { s.rebuildAllEntityIds(); };
+    };
+    auto const has_get_by_entity = []<typename S>() consteval {
+        return requires(S const & s) { s.getDataByEntityId(EntityId{1}); };
+    };
+    static_assert(!has_rebuild_ids.template operator()<FloatSeries>());
+    static_assert(!has_get_by_entity.template operator()<FloatSeries>());
+    static_assert(has_rebuild_ids.template operator()<RaggedTimeSeries<float, true>>());
+    static_assert(has_get_by_entity.template operator()<RaggedTimeSeries<float, true>>());
+
+    auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40});
+
+    SECTION("Mutations, spans, elementsView(), view(), and clear operations") {
+        FloatSeries series;
+        series.setTimeFrame(tf);
+        CHECK(series.version() == 1U);
+
+        series.addAtTime(TimeFrameIndex{10}, 1.0f, NotifyObservers::No);
+        series.addAtTime(TimeFrameIndex{10}, std::vector<float>{2.0f, 3.0f}, NotifyObservers::No);
+        series.emplaceAtTime(TimeFrameIndex{20}, 4.5f);
+        CHECK(series.getTotalEntryCount() == 4);
+        CHECK(series.getTimeCount() == 2);
+        CHECK(series.getMaxEntriesAtAnyTime() == 3);
+        CHECK(series.version() == 4U);
+
+        auto const span10 = series.getSpanAtTime(TimeFrameIndex{10});
+        REQUIRE(span10.size() == 3);
+        CHECK(span10[0] == 1.0f);
+        CHECK(span10[2] == 3.0f);
+
+        std::vector<float> vals;
+        for (auto const elem: series.view()) {
+            vals.push_back(elem.value());
+        }
+        CHECK(vals == std::vector<float>{1.0f, 2.0f, 3.0f, 4.5f});
+
+        series.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{9.0f}, NotifyObservers::No);
+        CHECK(series.getTotalEntryCount() == 2);
+        CHECK(series.getSpanAtTime(TimeFrameIndex{10}).size() == 1);
+        CHECK(series.getSpanAtTime(TimeFrameIndex{10})[0] == 9.0f);
+
+        CHECK(series.clearAtTime(TimeFrameIndex{10}, NotifyObservers::No));
+        CHECK_FALSE(series.clearAtTime(TimeFrameIndex{10}, NotifyObservers::No));
+        CHECK(series.getTotalEntryCount() == 1);
+
+        series.clearAll(NotifyObservers::No);
+        CHECK(series.getTotalEntryCount() == 0);
+    }
+
+    SECTION("Zero-copy CoW createView, nested createView, createFullView, and withTimeFrame") {
+        auto src = std::make_shared<FloatSeries>();
+        src->setTimeFrame(tf);
+        src->addAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+        src->addAtTime(TimeFrameIndex{20}, std::vector<float>{3.0f, 4.0f}, NotifyObservers::No);
+        src->addAtTime(TimeFrameIndex{30}, 5.0f, NotifyObservers::No);
+
+        auto full = FloatSeries::createFullView(src);
+        auto slice = FloatSeries::createView(src, TimeFrameIndex{10}, TimeFrameIndex{20});
+        auto nested = FloatSeries::createView(slice, TimeFrameIndex{20}, TimeFrameIndex{20});
+        auto alt_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300, 400});
+        auto rebound = FloatSeries::withTimeFrame(src, alt_tf);
+
+        REQUIRE(full != nullptr);
+        REQUIRE(slice != nullptr);
+        REQUIRE(nested != nullptr);
+        REQUIRE(rebound != nullptr);
+        CHECK(src->isStorageShared());
+        CHECK(full->getTotalEntryCount() == 5);
+        CHECK(slice->getTotalEntryCount() == 4);
+        CHECK(nested->getTotalEntryCount() == 2);
+        CHECK(rebound->getTimeFrame() == alt_tf);
+
+        // Mutating src detaches via CoW without altering any live view
+        src->addAtTime(TimeFrameIndex{40}, 99.0f, NotifyObservers::No);
+        CHECK_FALSE(src->isStorageShared());
+        CHECK(src->getTotalEntryCount() == 6);
+        CHECK(full->getTotalEntryCount() == 5);
+        CHECK(slice->getTotalEntryCount() == 4);
+        CHECK(nested->getSpanAtTime(TimeFrameIndex{20}).size() == 2);
+        CHECK(rebound->getTotalEntryCount() == 5);
+    }
+
+    SECTION("Range constructor, createFromView, materialize, createTimeRangeCopy, and mergeOverwriteTo") {
+        std::vector<std::pair<TimeFrameIndex, float>> pairs{
+                {TimeFrameIndex{10}, 1.0f},
+                {TimeFrameIndex{10}, 2.0f},
+                {TimeFrameIndex{20}, 3.0f},
+                {TimeFrameIndex{30}, 4.0f}};
+        FloatSeries constructed(pairs);
+        constructed.setTimeFrame(tf);
+        CHECK(constructed.getTotalEntryCount() == 4);
+
+        auto range_copy = constructed.createTimeRangeCopy(TimeFrameIndex{10}, TimeFrameIndex{20});
+        CHECK(range_copy.getTotalEntryCount() == 3);
+
+        auto scaled_view = pairs | std::views::transform([](auto const & p) {
+                               return std::make_pair(p.first, p.second * 10.0f);
+                           });
+        auto lazy = FloatSeries::createFromView(scaled_view, tf);
+        REQUIRE(lazy != nullptr);
+        CHECK(lazy->isLazy());
+        CHECK(lazy->getTotalEntryCount() == 4);
+        auto materialized = lazy->materialize();
+        REQUIRE(materialized != nullptr);
+        CHECK_FALSE(materialized->isLazy());
+        CHECK(materialized->getSpanAtTime(TimeFrameIndex{10})[0] == 10.0f);
+        CHECK(materialized->getSpanAtTime(TimeFrameIndex{30})[0] == 40.0f);
+
+        FloatSeries patch;
+        patch.setTimeFrame(tf);
+        patch.addAtTime(TimeFrameIndex{10}, std::vector<float>{77.0f}, NotifyObservers::No);
+        patch.addAtTime(TimeFrameIndex{40}, 88.0f, NotifyObservers::No);
+
+        auto const merged = patch.mergeOverwriteTo(constructed, NotifyObservers::No);
+        REQUIRE(merged.has_value());
+        CHECK(merged.value_or(0U) == 2U);
+        CHECK(constructed.getTotalEntryCount() == 4);
+        REQUIRE(constructed.getSpanAtTime(TimeFrameIndex{10}).size() == 1);
+        CHECK(constructed.getSpanAtTime(TimeFrameIndex{10})[0] == 77.0f);
+        CHECK(constructed.getSpanAtTime(TimeFrameIndex{20})[0] == 3.0f);
+        CHECK(constructed.getSpanAtTime(TimeFrameIndex{40})[0] == 88.0f);
+    }
 }

@@ -242,3 +242,43 @@ TEST_CASE("OpenGLWidget routes interval create and modify through CommandDispatc
     widget.setCommandDispatcher(nullptr);
     dispatcher.removeObserver(&recorder);
 }
+
+TEST_CASE("SVGExporter honors ClockTicks auto-cadence gap breaks on hardware-dropout clocks",
+          "[DataViewer][SVG][GapDetector]") {
+    std::unique_ptr<QApplication> local_app;
+    if (!QApplication::instance()) {
+        static int argc = 1;
+        static char app_name[] = "test";
+        static char * argv[] = {app_name};// NOLINT(misc-const-correctness)
+        local_app = std::make_unique<QApplication>(argc, argv);
+    }
+
+    OpenGLWidget widget;
+    widget.resize(400, 300);
+
+    // Non-uniform 10-tick clock with a 200-tick hardware dropout between indices 3 and 4
+    std::vector<ClockTicks> const times{
+            ClockTicks{0}, ClockTicks{10}, ClockTicks{20}, ClockTicks{30},
+            ClockTicks{230}, ClockTicks{240}, ClockTicks{250}, ClockTicks{260}};
+    auto const tf = std::make_shared<TimeFrame>(times);
+    widget.setMasterTimeFrame(tf);
+
+    std::vector<float> const values{0.0f, 1.0f, -1.0f, 0.5f, -0.5f, 1.0f, -1.0f, 0.0f};
+    auto series = std::make_shared<AnalogTimeSeries>(values, values.size());
+    series->setTimeFrame(tf);
+    widget.addAnalogTimeSeries("ch_dropout", std::move(series));
+    widget.state()->setTimeWindow(0, 7);
+    QCoreApplication::processEvents();
+
+    // Default options should now be DetectGaps + auto_gap_threshold = true (not total_frames/1000)
+    auto const * opts = widget.state()->seriesOptions().get<AnalogSeriesOptionsData>(QStringLiteral("ch_dropout"));
+    REQUIRE(opts != nullptr);
+    REQUIRE(opts->gap_handling == AnalogGapHandlingMode::DetectGaps);
+    REQUIRE(opts->auto_gap_threshold == true);
+
+    SVGExporter exporter(&widget);
+    QString const svg = exporter.exportToSVG();
+    REQUIRE_FALSE(svg.isEmpty());
+    // Two separate <polyline> elements must be emitted (one per contiguous segment)
+    REQUIRE(svg.count(QStringLiteral("<polyline")) == 2);
+}

@@ -542,7 +542,7 @@ void captureIdentitySnapshotInto(
             case DM_DataType::RaggedAnalog:
                 if (auto const ragged_analog = dm.getData<RaggedAnalogTimeSeries>(key)) {
                     c_snap.container_id = ragged_analog->containerId();
-                    c_snap.element_count = ragged_analog->getTotalValueCount();
+                    c_snap.element_count = ragged_analog->getTotalEntryCount();
                     c_snap.container_version = ragged_analog->version();
                     c_snap.merkle_hash = ragged_analog->containerIdentity().merkle_hash;
                 }

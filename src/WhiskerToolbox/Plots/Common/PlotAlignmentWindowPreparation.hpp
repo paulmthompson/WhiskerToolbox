@@ -357,6 +357,11 @@ toIntervalEventPoint(AlignmentPoint point) noexcept {
         kept_intervals.push_back(source->getStoredInterval(index));
     }
 
+    if (source->layout() == IntervalLayout::Overlapping) {
+        return DigitalIntervalSeries::createOverlapping(
+                std::move(kept_intervals), source->getTimeFrame());
+    }
+
     auto filtered = std::make_shared<DigitalIntervalSeries>(std::move(kept_intervals));
     filtered->setTimeFrame(source->getTimeFrame());
     return filtered;

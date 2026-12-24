@@ -164,26 +164,11 @@ CommandResult MoveByEntityIds::execute(CommandContext const & ctx) {
                             detail::snapshotContainerVersion(*ctx.data_manager, src_cid);
                     VersionedEntityId const dst_before_vid =
                             detail::snapshotContainerVersion(*ctx.data_manager, dst_cid);
-                    std::vector<EntityId> const src_before_ids =
-                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{src_ptr});
-                    std::vector<EntityId> const dst_before_ids =
-                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
 
+                    Neuralyzer::Entity::Lineage::TransferReceipt receipt;
                     if (!clocks_differ) {
-                        std::unordered_set<EntityId> candidates;
-                        for (EntityId const eid: requested_ids) {
-                            if (src_ptr->getTimeByEntityId(eid).has_value()) {
-                                candidates.insert(eid);
-                            }
-                        }
-                        if (!candidates.empty()) {
-                            src_ptr->moveByEntityIds(*dst_ptr, candidates, NotifyObservers::Yes);
-                            for (EntityId const eid: candidates) {
-                                if (dst_ptr->getTimeByEntityId(eid).has_value()) {
-                                    _moved_ids.insert(eid);
-                                }
-                            }
-                        }
+                        receipt = src_ptr->moveByEntityIdsWithReceipt(
+                                *dst_ptr, requested_ids, NotifyObservers::Yes, &_moved_ids);
                     } else {
                         std::unordered_map<EntityId, TimeFrameIndex> target_times;
                         std::unordered_map<EntityId, TimeFrameIndex> orig_src_times;
@@ -196,25 +181,29 @@ CommandResult MoveByEntityIds::execute(CommandContext const & ctx) {
                             }
                         }
                         if (!target_times.empty()) {
-                            src_ptr->moveByEntityIdsAtTimes(
-                                    *dst_ptr, target_times, NotifyObservers::Yes);
-                            for (auto const & [eid, src_t]: orig_src_times) {
-                                if (dst_ptr->getTimeByEntityId(eid).has_value()) {
-                                    _original_src_times_by_id.emplace(eid, src_t);
+                            std::unordered_set<EntityId> actually_moved;
+                            receipt = src_ptr->moveByEntityIdsAtTimesWithReceipt(
+                                    *dst_ptr, target_times, NotifyObservers::Yes, &actually_moved);
+                            for (EntityId const eid: actually_moved) {
+                                if (auto const it = orig_src_times.find(eid);
+                                    it != orig_src_times.end()) {
+                                    _original_src_times_by_id.emplace(eid, it->second);
                                 }
                             }
                         }
                     }
-                    static_cast<void>(detail::commitPartitionTransferOpNode(
-                            *ctx.data_manager,
-                            src_before_vid,
-                            src_before_ids,
-                            dst_before_vid,
-                            dst_before_ids,
-                            src_clock_id,
-                            dst_clock_id,
-                            "MoveByEntityIds",
-                            toJson()));
+                    if (receipt) {
+                        static_cast<void>(detail::commitTransferReceiptOpNode(
+                                *ctx.data_manager,
+                                src_before_vid,
+                                dst_before_vid,
+                                src_clock_id,
+                                dst_clock_id,
+                                std::move(receipt),
+                                Neuralyzer::Entity::Lineage::StepRecipe{
+                                        .operation_name = "MoveByEntityIds",
+                                        .params_json = toJson()}));
+                    }
                     _executed = true;
                     return CommandResult::ok({_params.source_key, _params.destination_key});
                 } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
@@ -241,28 +230,11 @@ CommandResult MoveByEntityIds::execute(CommandContext const & ctx) {
                             detail::snapshotContainerVersion(*ctx.data_manager, src_cid);
                     VersionedEntityId const dst_before_vid =
                             detail::snapshotContainerVersion(*ctx.data_manager, dst_cid);
-                    std::vector<EntityId> const src_before_ids =
-                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{src_ptr});
-                    std::vector<EntityId> const dst_before_ids =
-                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
 
+                    Neuralyzer::Entity::Lineage::TransferReceipt receipt;
                     if (!clocks_differ) {
-                        std::unordered_set<EntityId> candidates;
-                        for (std::size_t i = 0U; i < src_ptr->size(); ++i) {
-                            EntityId const eid = src_ptr->getStoredEntityId(i);
-                            if (requested_ids.contains(eid)) {
-                                candidates.insert(eid);
-                            }
-                        }
-                        if (!candidates.empty()) {
-                            src_ptr->moveByEntityIds(*dst_ptr, candidates, NotifyObservers::Yes);
-                            for (std::size_t i = 0U; i < dst_ptr->size(); ++i) {
-                                EntityId const eid = dst_ptr->getStoredEntityId(i);
-                                if (candidates.contains(eid)) {
-                                    _moved_ids.insert(eid);
-                                }
-                            }
-                        }
+                        receipt = src_ptr->moveByEntityIdsWithReceipt(
+                                *dst_ptr, requested_ids, NotifyObservers::Yes, &_moved_ids);
                     } else {
                         std::unordered_map<EntityId, TimeFrameIndex> target_times;
                         std::unordered_map<EntityId, TimeFrameIndex> orig_src_times;
@@ -277,27 +249,29 @@ CommandResult MoveByEntityIds::execute(CommandContext const & ctx) {
                             }
                         }
                         if (!target_times.empty()) {
-                            src_ptr->moveByEntityIdsAtTimes(
-                                    *dst_ptr, target_times, NotifyObservers::Yes);
-                            for (std::size_t i = 0U; i < dst_ptr->size(); ++i) {
-                                EntityId const eid = dst_ptr->getStoredEntityId(i);
-                                auto const it = orig_src_times.find(eid);
-                                if (it != orig_src_times.end()) {
+                            std::unordered_set<EntityId> actually_moved;
+                            receipt = src_ptr->moveByEntityIdsAtTimesWithReceipt(
+                                    *dst_ptr, target_times, NotifyObservers::Yes, &actually_moved);
+                            for (EntityId const eid: actually_moved) {
+                                if (auto const it = orig_src_times.find(eid);
+                                    it != orig_src_times.end()) {
                                     _original_src_times_by_id.emplace(eid, it->second);
                                 }
                             }
                         }
                     }
-                    static_cast<void>(detail::commitPartitionTransferOpNode(
-                            *ctx.data_manager,
-                            src_before_vid,
-                            src_before_ids,
-                            dst_before_vid,
-                            dst_before_ids,
-                            src_clock_id,
-                            dst_clock_id,
-                            "MoveByEntityIds",
-                            toJson()));
+                    if (receipt) {
+                        static_cast<void>(detail::commitTransferReceiptOpNode(
+                                *ctx.data_manager,
+                                src_before_vid,
+                                dst_before_vid,
+                                src_clock_id,
+                                dst_clock_id,
+                                std::move(receipt),
+                                Neuralyzer::Entity::Lineage::StepRecipe{
+                                        .operation_name = "MoveByEntityIds",
+                                        .params_json = toJson()}));
+                    }
                     _executed = true;
                     return CommandResult::ok({_params.source_key, _params.destination_key});
                 } else {
@@ -349,29 +323,29 @@ CommandResult MoveByEntityIds::undo(CommandContext const & ctx) {
                             detail::snapshotContainerVersion(*ctx.data_manager, dst_cid);
                     VersionedEntityId const src_before_vid =
                             detail::snapshotContainerVersion(*ctx.data_manager, src_cid);
-                    std::vector<EntityId> const dst_before_ids =
-                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{dst_ptr});
-                    std::vector<EntityId> const src_before_ids =
-                            detail::snapshotOrderedDiscreteIds(DataTypeVariant{src_ptr});
                     EntityId const dst_clk = ctx.data_manager->getClockId(dst_cid);
                     EntityId const src_clk = ctx.data_manager->getClockId(src_cid);
 
-                    if (!_original_src_times_by_id.empty()) {
-                        dst_ptr->moveByEntityIdsAtTimes(
-                                *src_ptr, _original_src_times_by_id, NotifyObservers::Yes);
-                    } else {
-                        dst_ptr->moveByEntityIds(*src_ptr, _moved_ids, NotifyObservers::Yes);
+                    Neuralyzer::Entity::Lineage::TransferReceipt receipt =
+                            !_original_src_times_by_id.empty()
+                                    ? dst_ptr->moveByEntityIdsAtTimesWithReceipt(
+                                              *src_ptr,
+                                              _original_src_times_by_id,
+                                              NotifyObservers::Yes)
+                                    : dst_ptr->moveByEntityIdsWithReceipt(
+                                              *src_ptr, _moved_ids, NotifyObservers::Yes);
+                    if (receipt) {
+                        static_cast<void>(detail::commitTransferReceiptOpNode(
+                                *ctx.data_manager,
+                                dst_before_vid,
+                                src_before_vid,
+                                dst_clk,
+                                src_clk,
+                                std::move(receipt),
+                                Neuralyzer::Entity::Lineage::StepRecipe{
+                                        .operation_name = "Undo(MoveByEntityIds)",
+                                        .params_json = toJson()}));
                     }
-                    static_cast<void>(detail::commitPartitionTransferOpNode(
-                            *ctx.data_manager,
-                            dst_before_vid,
-                            dst_before_ids,
-                            src_before_vid,
-                            src_before_ids,
-                            dst_clk,
-                            src_clk,
-                            "Undo(MoveByEntityIds)",
-                            toJson()));
                     _moved_ids.clear();
                     _original_src_times_by_id.clear();
                     _executed = false;

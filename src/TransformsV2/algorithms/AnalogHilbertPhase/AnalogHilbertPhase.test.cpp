@@ -2,6 +2,9 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager.hpp"
+#include "DataManager/DerivedPropertyCache.hpp"
+#include "DataManager/GapSegmentsTag.hpp"
+#include "ParameterSchema/ParameterSchema.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
@@ -36,6 +39,7 @@ struct RegisterAnalogHilbertPhase {
                 ContainerTransformMetadata{
                         .description = "Calculate instantaneous phase or amplitude using Hilbert transform",
                         .category = "Signal Processing",
+                        .annotate_schema = annotateAnalogHilbertPhaseSchema,
                         .supports_cancellation = true});
     }
 };
@@ -127,22 +131,23 @@ TEST_CASE("V2 Container Transform: Analog Hilbert Phase - Happy Path",
         }
     }
 
-    SECTION("Discontinuous time series - chunked processing") {
+    SECTION("Discontinuous time series - segmented processing preserves observed timestamps") {
         auto ats = hilbert_scenarios::discontinuous_large_gap();
-        params.discontinuity_threshold = 100;// Should split at gap of 2000-3=1997
+        params.gap_policy.max_gap_ticks = 100;// Splits at gap of 2000 - 3 = 1997
 
         result_phase = registry.executeContainerTransform<AnalogTimeSeries, AnalogTimeSeries, AnalogHilbertPhaseParams>(
                 "AnalogHilbertPhase", *ats, params, ctx);
 
         REQUIRE(result_phase != nullptr);
-        REQUIRE(!result_phase->getAnalogTimeSeries().empty());
-
         auto const & phase_values = result_phase->getAnalogTimeSeries();
-        auto times = ats->getTimeSeries();
-        REQUIRE(phase_values.size() == static_cast<size_t>(times.back().getValue() + 1));
+        auto const out_times = result_phase->getTimeSeries();
+        auto const in_times = ats->getTimeSeries();
+        REQUIRE(phase_values.size() == in_times.size());
+        REQUIRE(out_times == in_times);
 
-        // Check that phase values are in the expected range
+        // Check that phase values are finite and in [-pi, pi]
         for (auto const & phase: phase_values) {
+            REQUIRE(std::isfinite(phase));
             REQUIRE(phase >= -std::numbers::pi_v<float>);
             REQUIRE(phase <= std::numbers::pi_v<float>);
         }
@@ -152,40 +157,41 @@ TEST_CASE("V2 Container Transform: Analog Hilbert Phase - Happy Path",
         REQUIRE(call_count > 0);
     }
 
-    SECTION("Multiple discontinuities") {
+    SECTION("Multiple discontinuities with short island handled by ShortChunkPolicy") {
         auto ats = hilbert_scenarios::multiple_discontinuities();
-        params.discontinuity_threshold = 100;// Should create 3 chunks
+        // Times: {0, 1, 2}, {1000, 1001}, {2000} -> third segment has length 1 (< min_len 2)
+        params.gap_policy.max_gap_ticks = 100;
+        params.gap_policy.short_chunk_policy = ShortChunkPolicy::FillNaN;
 
         result_phase = registry.executeContainerTransform<AnalogTimeSeries, AnalogTimeSeries, AnalogHilbertPhaseParams>(
                 "AnalogHilbertPhase", *ats, params, ctx);
 
         REQUIRE(result_phase != nullptr);
-        REQUIRE(!result_phase->getAnalogTimeSeries().empty());
-
         auto const & phase_values = result_phase->getAnalogTimeSeries();
-        auto times = ats->getTimeSeries();
-        REQUIRE(phase_values.size() == static_cast<size_t>(times.back().getValue() + 1));
-
-        // Check that phase values are in the expected range
-        for (auto const & phase: phase_values) {
-            REQUIRE(phase >= -std::numbers::pi_v<float>);
-            REQUIRE(phase <= std::numbers::pi_v<float>);
+        REQUIRE(phase_values.size() == ats->getNumSamples());
+        for (size_t i = 0; i < 5; ++i) {
+            REQUIRE(std::isfinite(phase_values[i]));
+            REQUIRE(phase_values[i] >= -std::numbers::pi_v<float>);
+            REQUIRE(phase_values[i] <= std::numbers::pi_v<float>);
         }
+        REQUIRE(std::isnan(phase_values[5]));
     }
 
-    SECTION("Default parameters") {
+    SECTION("Default parameters on uniformly spaced signal with explicit max_gap_ticks") {
         auto ats = hilbert_scenarios::default_params_signal();
 
-        AnalogHilbertPhaseParams const default_params;
+        AnalogHilbertPhaseParams default_params;
+        default_params.gap_policy.max_gap_ticks = 10;
 
         result_phase = registry.executeContainerTransform<AnalogTimeSeries, AnalogTimeSeries, AnalogHilbertPhaseParams>(
                 "AnalogHilbertPhase", *ats, default_params, ctx);
 
         REQUIRE(result_phase != nullptr);
-        REQUIRE(!result_phase->getAnalogTimeSeries().empty());
+        REQUIRE(result_phase->getNumSamples() == ats->getNumSamples());
 
         auto const & phase_values = result_phase->getAnalogTimeSeries();
         for (auto const & phase: phase_values) {
+            REQUIRE(std::isfinite(phase));
             REQUIRE(phase >= -std::numbers::pi_v<float>);
             REQUIRE(phase <= std::numbers::pi_v<float>);
         }
@@ -272,36 +278,56 @@ TEST_CASE("V2 Container Transform: Analog Hilbert Phase - Edge Cases",
         REQUIRE(result_phase->getAnalogTimeSeries().empty());
     }
 
-    SECTION("Single sample") {
+    SECTION("Single sample obeys ShortChunkPolicy") {
         auto ats = hilbert_scenarios::single_sample();
 
+        // Default FillNaN marks 1-sample segment as NaN
         result_phase = registry.executeContainerTransform<AnalogTimeSeries, AnalogTimeSeries, AnalogHilbertPhaseParams>(
                 "AnalogHilbertPhase", *ats, params, ctx);
-
         REQUIRE(result_phase != nullptr);
-        REQUIRE(!result_phase->getAnalogTimeSeries().empty());
+        REQUIRE(result_phase->getNumSamples() == 1);
+        REQUIRE(std::isnan(result_phase->getAnalogTimeSeries()[0]));
 
-        auto const & phase_values = result_phase->getAnalogTimeSeries();
-        REQUIRE(phase_values.size() == 1);
-        REQUIRE(phase_values[0] >= -std::numbers::pi_v<float>);
-        REQUIRE(phase_values[0] <= std::numbers::pi_v<float>);
+        // FillZero produces 0.0f
+        AnalogHilbertPhaseParams zero_params;
+        zero_params.gap_policy.short_chunk_policy = ShortChunkPolicy::FillZero;
+        auto result_zero = registry.executeContainerTransform<AnalogTimeSeries, AnalogTimeSeries, AnalogHilbertPhaseParams>(
+                "AnalogHilbertPhase", *ats, zero_params, ctx);
+        REQUIRE(result_zero != nullptr);
+        REQUIRE(result_zero->getNumSamples() == 1);
+        REQUIRE(result_zero->getAnalogTimeSeries()[0] == 0.0f);
+
+        // DropChunk omits the 1-sample segment
+        AnalogHilbertPhaseParams drop_params;
+        drop_params.gap_policy.short_chunk_policy = ShortChunkPolicy::DropChunk;
+        auto result_drop = registry.executeContainerTransform<AnalogTimeSeries, AnalogTimeSeries, AnalogHilbertPhaseParams>(
+                "AnalogHilbertPhase", *ats, drop_params, ctx);
+        REQUIRE(result_drop != nullptr);
+        REQUIRE(result_drop->getAnalogTimeSeries().empty());
     }
 
-    SECTION("Time series with NaN values") {
-        auto ats = hilbert_scenarios::signal_with_nan();
+    SECTION("Time series with NaN values isolates finite sub-runs") {
+        std::vector<float> vals(20, 0.0f);
+        for (size_t i = 0; i < vals.size(); ++i) {
+            vals[i] = std::sin(2.0f * std::numbers::pi_v<float> * 0.1f * static_cast<float>(i));
+        }
+        vals[10] = std::numeric_limits<float>::quiet_NaN();
+        auto ats = std::make_shared<AnalogTimeSeries>(std::move(vals), 20U);
 
         result_phase = registry.executeContainerTransform<AnalogTimeSeries, AnalogTimeSeries, AnalogHilbertPhaseParams>(
                 "AnalogHilbertPhase", *ats, params, ctx);
 
         REQUIRE(result_phase != nullptr);
-        REQUIRE(!result_phase->getAnalogTimeSeries().empty());
-
-        // NaN values should be handled, so computation should succeed
         auto const & phase_values = result_phase->getAnalogTimeSeries();
-        for (auto const & phase: phase_values) {
-            REQUIRE(!std::isnan(phase));
-            REQUIRE(phase >= -std::numbers::pi_v<float>);
-            REQUIRE(phase <= std::numbers::pi_v<float>);
+        REQUIRE(phase_values.size() == 20U);
+        REQUIRE(std::isnan(phase_values[10]));
+        for (size_t i = 0; i < 20U; ++i) {
+            if (i == 10U) {
+                continue;
+            }
+            REQUIRE(std::isfinite(phase_values[i]));
+            REQUIRE(phase_values[i] >= -std::numbers::pi_v<float>);
+            REQUIRE(phase_values[i] <= std::numbers::pi_v<float>);
         }
     }
 
@@ -327,11 +353,6 @@ TEST_CASE("V2 Container Transform: Analog Hilbert Phase - Edge Cases",
 
 TEST_CASE("V2 Container Transform: AnalogHilbertPhaseParams - JSON Rejection",
           "[transforms][v2][params][json]") {
-
-    SECTION("Reject zero discontinuity_threshold") {
-        std::string const json = R"({"discontinuity_threshold": 0})";
-        REQUIRE_FALSE(loadParametersFromJson<AnalogHilbertPhaseParams>(json));
-    }
 
     SECTION("Reject negative overlap_fraction") {
         std::string const json = R"({"overlap_fraction": -0.1})";
@@ -433,7 +454,6 @@ TEST_CASE("V2 Container Transform: AnalogHilbertPhase - load_data_from_json_conf
     SECTION("Execute V2 pipeline via load_data_from_json_config_v2 - phase extraction") {
         AnalogHilbertPhaseParams params;
         params.output_type = AnalogHilbertPhaseParams::OutputType::phase;
-        params.discontinuity_threshold = 1000;
 
         auto const pipeline = makeSingleStepPipeline(
                 "AnalogHilbertPhase", "pipeline_test_signal", "v2_phase_signal", params);
@@ -454,7 +474,6 @@ TEST_CASE("V2 Container Transform: AnalogHilbertPhase - load_data_from_json_conf
     SECTION("Execute V2 pipeline with amplitude extraction") {
         AnalogHilbertPhaseParams params;
         params.output_type = AnalogHilbertPhaseParams::OutputType::amplitude;
-        params.discontinuity_threshold = 1000;
 
         auto const pipeline = makeSingleStepPipeline(
                 "AnalogHilbertPhase", "amplitude_sine_2_5", "v2_amplitude_signal", params);
@@ -508,7 +527,7 @@ TEST_CASE("V2 Container Transform: AnalogHilbertPhase - load_data_from_json_conf
     SECTION("Execute V2 pipeline with discontinuous signal") {
         AnalogHilbertPhaseParams params;
         params.output_type = AnalogHilbertPhaseParams::OutputType::phase;
-        params.discontinuity_threshold = 100;
+        params.gap_policy.max_gap_ticks = 100;
 
         auto const pipeline = makeSingleStepPipeline(
                 "AnalogHilbertPhase", "discontinuous_large_gap", "v2_phase_discontinuous", params);
@@ -517,12 +536,171 @@ TEST_CASE("V2 Container Transform: AnalogHilbertPhase - load_data_from_json_conf
 
         auto result_phase = dm.getData<AnalogTimeSeries>("v2_phase_discontinuous");
         REQUIRE(result_phase != nullptr);
-        REQUIRE(!result_phase->getAnalogTimeSeries().empty());
+        REQUIRE(result_phase->getNumSamples() == 8U);
 
         auto const & phase_values = result_phase->getAnalogTimeSeries();
         for (auto const & phase: phase_values) {
+            REQUIRE(std::isfinite(phase));
             REQUIRE(phase >= -std::numbers::pi_v<float>);
             REQUIRE(phase <= std::numbers::pi_v<float>);
         }
+    }
+}
+
+TEST_CASE("V2 Container Transform: AnalogHilbertPhase - ClockTicks Gap Isolation & Short Chunks",
+          "[transforms][v2][container][analog_hilbert_phase][gaps]") {
+
+    ComputeContext const ctx;
+
+    SECTION("Hardware dropout on dense TimeFrame prevents cross-gap spectral bleed") {
+        // Two 64-sample dense bursts on a 10-tick clock separated by a 5000-tick hardware dropout.
+        // Burst 0 has amplitude 1.0, burst 1 has amplitude 100.0.
+        constexpr size_t seg_len = 64;
+        std::vector<int> clock_ticks;
+        clock_ticks.reserve(seg_len * 2);
+        std::vector<float> combined;
+        std::vector<float> burst0;
+        std::vector<float> burst1;
+        combined.reserve(seg_len * 2);
+        burst0.reserve(seg_len);
+        burst1.reserve(seg_len);
+
+        for (size_t i = 0; i < seg_len; ++i) {
+            clock_ticks.push_back(static_cast<int>(i) * 10);
+            float const v = std::sin(2.0f * std::numbers::pi_v<float> * 0.0625f * static_cast<float>(i));
+            burst0.push_back(v);
+            combined.push_back(v);
+        }
+        for (size_t i = 0; i < seg_len; ++i) {
+            clock_ticks.push_back(5000 + static_cast<int>(i) * 10);
+            float const v = 100.0f * std::sin(2.0f * std::numbers::pi_v<float> * 0.0625f * static_cast<float>(i));
+            burst1.push_back(v);
+            combined.push_back(v);
+        }
+
+        auto const tf = std::make_shared<TimeFrame>(clock_ticks);
+        auto const input = std::make_shared<AnalogTimeSeries>(std::move(combined), seg_len * 2);
+        input->setTimeFrame(tf);
+
+        auto const isolated0 = std::make_shared<AnalogTimeSeries>(std::move(burst0), seg_len);
+        auto const isolated1 = std::make_shared<AnalogTimeSeries>(std::move(burst1), seg_len);
+
+        AnalogHilbertPhaseParams params;
+        params.output_type = AnalogHilbertPhaseParams::OutputType::amplitude;
+
+        auto const res_combined = analogHilbertPhase(*input, params, ctx);
+        auto const res0 = analogHilbertPhase(*isolated0, params, ctx);
+        auto const res1 = analogHilbertPhase(*isolated1, params, ctx);
+
+        REQUIRE(res_combined != nullptr);
+        REQUIRE(res_combined->getNumSamples() == seg_len * 2);
+        auto const out = res_combined->getAnalogTimeSeries();
+        auto const ref0 = res0->getAnalogTimeSeries();
+        auto const ref1 = res1->getAnalogTimeSeries();
+
+        // Exact match with isolated bursts proves zero spectral bleed across the hardware dropout
+        for (size_t i = 0; i < seg_len; ++i) {
+            CHECK(out[i] == Catch::Approx(ref0[i]).margin(1e-5f));
+            CHECK(out[seg_len + i] == Catch::Approx(ref1[i]).margin(1e-4f));
+        }
+    }
+
+    SECTION("Bandpass-filtered short chunk respects DropChunk, FillNaN, and FillZero") {
+        // Segment 0: 4 samples (too short for order-4 bandpass min_len = 9)
+        // Segment 1: 64 samples (viable)
+        std::vector<float> vals;
+        std::vector<TimeFrameIndex> times;
+        for (int i = 0; i < 4; ++i) {
+            vals.push_back(std::sin(0.2f * static_cast<float>(i)));
+            times.emplace_back(i);
+        }
+        for (int i = 0; i < 64; ++i) {
+            vals.push_back(std::sin(2.0f * std::numbers::pi_v<float> * 0.1f * static_cast<float>(i)));
+            times.emplace_back(500 + i);
+        }
+        auto const input = std::make_shared<AnalogTimeSeries>(std::move(vals), std::move(times));
+
+        AnalogHilbertPhaseParams params;
+        params.apply_bandpass_filter = true;
+        params.filter_low_freq = 5.0;
+        params.filter_high_freq = 20.0;
+        params.filter_order = 4;
+        params.sampling_rate = 100.0;
+
+        params.gap_policy.short_chunk_policy = ShortChunkPolicy::FillNaN;
+        auto const res_nan = analogHilbertPhase(*input, params, ctx);
+        REQUIRE(res_nan->getNumSamples() == 68U);
+        for (size_t i = 0; i < 4U; ++i) {
+            CHECK(std::isnan(res_nan->getAnalogTimeSeries()[i]));
+        }
+        for (size_t i = 4; i < 68U; ++i) {
+            CHECK(std::isfinite(res_nan->getAnalogTimeSeries()[i]));
+        }
+
+        params.gap_policy.short_chunk_policy = ShortChunkPolicy::FillZero;
+        auto const res_zero = analogHilbertPhase(*input, params, ctx);
+        REQUIRE(res_zero->getNumSamples() == 68U);
+        for (size_t i = 0; i < 4U; ++i) {
+            CHECK(res_zero->getAnalogTimeSeries()[i] == 0.0f);
+        }
+
+        params.gap_policy.short_chunk_policy = ShortChunkPolicy::DropChunk;
+        auto const res_drop = analogHilbertPhase(*input, params, ctx);
+        REQUIRE(res_drop->getNumSamples() == 64U);
+        CHECK(res_drop->getTimeSeries().front() == TimeFrameIndex{500});
+    }
+
+    SECTION("Overlap-discard sub-chunking handles long contiguous segment cleanly") {
+        std::vector<float> vals(200);
+        for (size_t i = 0; i < vals.size(); ++i) {
+            vals[i] = 2.0f * std::sin(2.0f * std::numbers::pi_v<float> * 0.05f * static_cast<float>(i));
+        }
+        auto const input = std::make_shared<AnalogTimeSeries>(std::move(vals), 200U);
+
+        AnalogHilbertPhaseParams params;
+        params.output_type = AnalogHilbertPhaseParams::OutputType::amplitude;
+        params.max_chunk_size = 64;
+        params.overlap_fraction = 0.25;
+        params.use_windowing = true;
+
+        auto const res = analogHilbertPhase(*input, params, ctx);
+        REQUIRE(res != nullptr);
+        REQUIRE(res->getNumSamples() == 200U);
+        for (float const v: res->getAnalogTimeSeries()) {
+            CHECK(std::isfinite(v));
+            CHECK(v >= 0.0f);
+        }
+    }
+
+    SECTION("ParameterSchema exposes gap_policy UI annotations") {
+        auto const * schema = ElementRegistry::instance().getParameterSchema("AnalogHilbertPhase");
+        REQUIRE(schema != nullptr);
+        auto const * gap_field = schema->field("gap_policy");
+        REQUIRE(gap_field != nullptr);
+        CHECK(gap_field->display_name == "Gap Policy");
+        CHECK(static_cast<bool>(gap_field->nested_schema));
+    }
+
+    SECTION("Reuses DerivedPropertyCache GapSegmentsTag when hosted in DataManager") {
+        DataManager dm;
+        std::vector<int> ticks(32);
+        for (int i = 0; i < 32; ++i) {
+            ticks[static_cast<size_t>(i)] = i * 10;
+        }
+        auto const tf = std::make_shared<TimeFrame>(ticks);
+        dm.setTime(TimeKey("h_clk"), tf);
+        std::vector<float> vals(32, 1.0f);
+        auto const sig = std::make_shared<AnalogTimeSeries>(std::move(vals), 32U);
+        dm.setData<AnalogTimeSeries>("h_sig", sig, TimeKey("h_clk"));
+
+        auto const hosted = dm.getData<AnalogTimeSeries>("h_sig");
+        ComputeContext cached_ctx;
+        cached_ctx.property_cache = &dm.propertyCache();
+
+        AnalogHilbertPhaseParams const params;
+        auto const out = analogHilbertPhase(*hosted, params, cached_ctx);
+        REQUIRE(out != nullptr);
+        REQUIRE(out->getNumSamples() == 32U);
+        CHECK(dm.propertyCache().entryCount() == 1U);
     }
 }

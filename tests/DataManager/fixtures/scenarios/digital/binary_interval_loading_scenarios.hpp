@@ -54,12 +54,12 @@ inline bool writeBinaryUint16(DigitalIntervalSeries const * intervals,
         auto start = static_cast<size_t>(stored.start.getValue());
         auto end = static_cast<size_t>(stored.end.getValue());
 
-        // Clamp to valid range
+        // Clamp to valid range (closed-inclusive [start, end])
         if (start >= total_samples) continue;
-        if (end > total_samples) end = total_samples;
+        if (end >= total_samples) end = total_samples - 1;
 
-        for (size_t i = start; i < end; ++i) {
-            samples[i] |= mask;
+        for (size_t s = start; s <= end; ++s) {
+            samples[s] |= mask;
         }
     }
 
@@ -111,10 +111,10 @@ inline bool writeBinaryUint16MultiChannel(
             auto end = static_cast<size_t>(stored.end.getValue());
 
             if (start >= total_samples) continue;
-            if (end > total_samples) end = total_samples;
+            if (end >= total_samples) end = total_samples - 1;
 
-            for (size_t i = start; i < end; ++i) {
-                samples[i] |= mask;
+            for (size_t s = start; s <= end; ++s) {
+                samples[s] |= mask;
             }
         }
     }
@@ -153,10 +153,10 @@ inline bool writeBinaryUint8(DigitalIntervalSeries const * intervals,
         auto end = static_cast<size_t>(stored.end.getValue());
 
         if (start >= total_samples) continue;
-        if (end > total_samples) end = total_samples;
+        if (end >= total_samples) end = total_samples - 1;
 
-        for (size_t i = start; i < end; ++i) {
-            samples[i] |= mask;
+        for (size_t s = start; s <= end; ++s) {
+            samples[s] |= mask;
         }
     }
 
@@ -237,16 +237,16 @@ inline std::shared_ptr<DigitalIntervalSeries> wide_spaced_pulses() {
 }
 
 /**
- * @brief Minimal duration pulses (1 sample each)
+ * @brief Minimal duration pulses (1 sample each, closed-inclusive)
  * 
- * Creates very short pulses: [10,11], [20,21], [30,31]
+ * Creates very short pulses: [10,10], [20,20], [30,30], [40,40]
  */
 inline std::shared_ptr<DigitalIntervalSeries> minimal_pulses() {
     return DigitalIntervalSeriesBuilder()
-            .withInterval(10, 11)
-            .withInterval(20, 21)
-            .withInterval(30, 31)
-            .withInterval(40, 41)
+            .withInterval(10, 10)
+            .withInterval(20, 20)
+            .withInterval(30, 30)
+            .withInterval(40, 40)
             .build();
 }
 

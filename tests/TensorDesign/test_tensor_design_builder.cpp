@@ -100,6 +100,16 @@ std::shared_ptr<DigitalIntervalSeries> createIntervalSeries(
     return std::make_shared<DigitalIntervalSeries>(vec);
 }
 
+std::shared_ptr<DigitalIntervalSeries> createOverlappingIntervalSeries(
+        std::vector<std::pair<int64_t, int64_t>> const & intervals) {
+    std::vector<TimeFrameInterval> vec;
+    vec.reserve(intervals.size());
+    for (auto const & [start, end]: intervals) {
+        vec.emplace_back(TimeFrameInterval(TimeFrameIndex(start), TimeFrameIndex(end)));
+    }
+    return DigitalIntervalSeries::createOverlapping(std::move(vec));
+}
+
 std::shared_ptr<DigitalEventSeries> createEventSeries(std::vector<int64_t> const & times) {
     auto series = std::make_shared<DigitalEventSeries>();
     for (auto const time: times) {
@@ -1025,7 +1035,7 @@ TEST_CASE("buildTensorFromDesignJson handles stitched point_xy at interval_start
     auto managed_points = dm.getData<PointData>("Nose");
     REQUIRE(managed_points != nullptr);
     REQUIRE(managed_points->getTimeFrame() != nullptr);
-    auto intervals = createIntervalSeries({{2, 4}, {7, 8}, {9, 10}});
+    auto intervals = createOverlappingIntervalSeries({{2, 4}, {7, 8}, {9, 10}});
     dm.setData<DigitalIntervalSeries>("Contact", intervals, TimeKey("time"));
 
     std::string const json = R"({
@@ -1106,7 +1116,7 @@ TEST_CASE("buildTensorFromDesignJson handles stitched analog_sample at interval_
     setDefaultIdentityTimeFrame(dm, 12);
     auto analog = createLinearAnalog(12);
     dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("time"));
-    auto intervals = createIntervalSeries({{2, 4}, {7, 8}, {9, 10}});
+    auto intervals = createOverlappingIntervalSeries({{2, 4}, {7, 8}, {9, 10}});
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
 
     std::string const saved_design_json = R"({
@@ -1152,7 +1162,7 @@ TEST_CASE("mean_value preset expansion builds tensor from expanded JSON",
     setDefaultIdentityTimeFrame(dm, 10);
     auto analog = createLinearAnalog(10);
     dm.setData<AnalogTimeSeries>("Curvature", analog, TimeKey("time"));
-    auto intervals = createIntervalSeries({{0, 3}, {4, 6}});
+    auto intervals = createOverlappingIntervalSeries({{0, 3}, {4, 6}});
     dm.setData<DigitalIntervalSeries>("Contact", intervals, TimeKey("time"));
 
     auto registry = createBuiltInColumnRecipePresetRegistry();
@@ -1218,7 +1228,7 @@ TEST_CASE("buildTensorFromDesignJson samples analog source from DigitalEventSeri
     setDefaultIdentityTimeFrame(dm, 12);
     auto analog = createLinearAnalog(12);
     dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("time"));
-    auto intervals = createIntervalSeries({{2, 4}, {7, 8}, {9, 10}});
+    auto intervals = createOverlappingIntervalSeries({{2, 4}, {7, 8}, {9, 10}});
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
 
     std::string const json = R"({

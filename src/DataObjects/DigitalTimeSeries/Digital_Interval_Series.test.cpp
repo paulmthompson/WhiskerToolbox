@@ -4,6 +4,8 @@
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
 
+#include <random>
+
 namespace {
 
 std::shared_ptr<TimeFrame> makeUniformTimeFrame(int count) {
@@ -497,4 +499,274 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
         REQUIRE(filtered->view()[0].value().start == ClockTicks(0));
         REQUIRE(filtered->view()[0].value().end == ClockTicks(100));
     }
+
+    SECTION("Disjoint vector constructors coalesce overlapping, contained, and contiguous intervals identically to addEvent") {
+        std::vector<TimeFrameInterval> const raw{
+                TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(12)},
+                TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)},
+                TimeFrameInterval{TimeFrameIndex(4), TimeFrameIndex(6)},  // contiguous with [1, 3]
+                TimeFrameInterval{TimeFrameIndex(7), TimeFrameIndex(8)},  // contiguous with [4, 6]
+                TimeFrameInterval{TimeFrameIndex(11), TimeFrameIndex(15)},// overlaps [10, 12]
+                TimeFrameInterval{TimeFrameIndex(12), TimeFrameIndex(13)},// contained in [10, 15]
+                TimeFrameInterval{TimeFrameIndex(20), TimeFrameIndex(22)},
+        };
+
+        DigitalIntervalSeries const from_vec(raw);
+        DigitalIntervalSeries from_add;
+        for (auto const & iv: raw) {
+            static_cast<void>(from_add.addEvent(iv));
+        }
+
+        REQUIRE(from_vec.layout() == IntervalLayout::Disjoint);
+        REQUIRE(from_vec.size() == 3U);
+        REQUIRE(from_vec.size() == from_add.size());
+        CHECK(from_vec.getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(8)});
+        CHECK(from_vec.getStoredInterval(1U) == TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(15)});
+        CHECK(from_vec.getStoredInterval(2U) == TimeFrameInterval{TimeFrameIndex(20), TimeFrameIndex(22)});
+        for (size_t i = 0; i < from_vec.size(); ++i) {
+            CHECK(from_vec.getStoredInterval(i) == from_add.getStoredInterval(i));
+        }
+
+        DigitalIntervalSeries const from_pairs(std::vector<std::pair<float, float>>{
+                {4.0f, 6.0f},
+                {1.0f, 3.0f},
+                {7.0f, 8.0f},
+                {20.0f, 22.0f}});
+        REQUIRE(from_pairs.layout() == IntervalLayout::Disjoint);
+        REQUIRE(from_pairs.size() == 2U);
+        CHECK(from_pairs.getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(8)});
+        CHECK(from_pairs.getStoredInterval(1U) == TimeFrameInterval{TimeFrameIndex(20), TimeFrameIndex(22)});
+    }
+
+    SECTION("Overlapping factory preserves overlapping and contiguous intervals without merging") {
+        auto series = DigitalIntervalSeries::createOverlapping({
+                TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)},
+                TimeFrameInterval{TimeFrameIndex(4), TimeFrameIndex(6)},
+                TimeFrameInterval{TimeFrameIndex(7), TimeFrameIndex(8)},
+                TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(9)},
+        });
+        REQUIRE(series->layout() == IntervalLayout::Overlapping);
+        REQUIRE(series->size() == 4U);
+
+        // Deleting a middle contiguous interval and re-adding it never coalesces neighbors
+        auto registry = std::make_shared<EntityRegistry>();
+        EntityId const clock_id = registry->registerTimeFrame("time");
+        static_cast<void>(series->bindAndRebuildEntityIds("ovl_adj", registry, clock_id));
+        EntityId const mid_id = series->getStoredEntityId(1U);
+        EntityId const right_id = series->getStoredEntityId(3U);
+        TimeFrameInterval const mid_iv = series->getStoredInterval(1U);
+
+        auto const rm = series->deleteByEntityIdsWithReceipt({mid_id}, NotifyObservers::No);
+        REQUIRE(rm.removed_count == 1U);
+        REQUIRE(series->size() == 3U);
+
+        auto const add_r = series->addEvent(mid_iv);
+        REQUIRE(add_r.changed);
+        CHECK(series->size() == 4U);
+        CHECK(registry->isAlive(right_id));
+    }
+
+    SECTION("Construction matches incremental addEvent equivalence across random interval sets") {
+        std::mt19937_64 rng(0xD150147ULL);// NOLINT(cert-msc51-cpp)
+        std::uniform_int_distribution<int64_t> start_dist(-10, 20);
+        std::uniform_int_distribution<int64_t> len_dist(0, 6);
+        std::uniform_int_distribution<size_t> count_dist(0, 16);
+
+        for (int trial = 0; trial < 200; ++trial) {
+            size_t const n = count_dist(rng);
+            std::vector<TimeFrameInterval> raw;
+            raw.reserve(n);
+            for (size_t i = 0; i < n; ++i) {
+                int64_t const s = start_dist(rng);
+                raw.push_back(TimeFrameInterval{TimeFrameIndex{s}, TimeFrameIndex{s + len_dist(rng)}});
+            }
+
+            // Disjoint: vector constructor == incremental addEvent(), and delete+re-add is PureMint
+            DigitalIntervalSeries from_vec(raw);
+            DigitalIntervalSeries from_add;
+            for (auto const & iv: raw) {
+                static_cast<void>(from_add.addEvent(iv));
+            }
+            REQUIRE(from_vec.size() == from_add.size());
+            for (size_t i = 0; i < from_vec.size(); ++i) {
+                CHECK(from_vec.getStoredInterval(i) == from_add.getStoredInterval(i));
+            }
+            if (from_vec.size() > 0U) {
+                size_t const mid = from_vec.size() / 2U;
+                TimeFrameInterval const removed = from_vec.getStoredInterval(mid);
+                size_t const before = from_vec.size();
+                REQUIRE(from_vec.removeInterval(removed).changed);
+                REQUIRE(from_vec.size() == before - 1U);
+                REQUIRE(from_vec.addEvent(removed).changed);
+                CHECK(from_vec.size() == before);
+            }
+
+            // Overlapping: createOverlapping(raw) == createOverlapping({}) + incremental addEvent()
+            auto ovl_vec = DigitalIntervalSeries::createOverlapping(raw);
+            auto ovl_add = DigitalIntervalSeries::createOverlapping({});
+            for (auto const & iv: raw) {
+                static_cast<void>(ovl_add->addEvent(iv));
+            }
+            REQUIRE(ovl_vec->size() == ovl_add->size());
+            for (size_t i = 0; i < ovl_vec->size(); ++i) {
+                CHECK(ovl_vec->getStoredInterval(i) == ovl_add->getStoredInterval(i));
+            }
+            if (ovl_vec->size() > 0U) {
+                size_t const mid = ovl_vec->size() / 2U;
+                TimeFrameInterval const removed = ovl_vec->getStoredInterval(mid);
+                size_t const before = ovl_vec->size();
+                REQUIRE(ovl_vec->removeInterval(removed).changed);
+                REQUIRE(ovl_vec->size() == before - 1U);
+                REQUIRE(ovl_vec->addEvent(removed).changed);
+                CHECK(ovl_vec->size() == before);
+            }
+        }
+    }
+}
+
+TEST_CASE("DigitalIntervalSeries - SortedSpliceReceipt tracks insert, no-op, resize, merge, split, and delete",
+          "[DataManager][interval][lineage]") {
+    using Neuralyzer::Entity::Lineage::SortedSpliceReceipt;
+
+    DigitalIntervalSeries series;
+    CHECK(series.addEvent(TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(12)}) ==
+          SortedSpliceReceipt{.n_before = 0U, .splice_pos = 0U, .removed_in = 0U, .inserted_out = 1U, .changed = true});
+    CHECK(series.addEvent(TimeFrameInterval{TimeFrameIndex(20), TimeFrameIndex(22)}) ==
+          SortedSpliceReceipt{.n_before = 1U, .splice_pos = 1U, .removed_in = 0U, .inserted_out = 1U, .changed = true});
+    // Middle insert between [10, 12] and [20, 22]
+    CHECK(series.addEvent(TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(17)}) ==
+          SortedSpliceReceipt{.n_before = 2U, .splice_pos = 1U, .removed_in = 0U, .inserted_out = 1U, .changed = true});
+    // Contained no-op
+    CHECK(series.addEvent(TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(16)}) ==
+          SortedSpliceReceipt{.n_before = 3U, .changed = false});
+    // 1->1 endpoint extension ([15, 17] -> [15, 18])
+    CHECK(series.setEventAtTime(TimeFrameIndex(18), true) ==
+          SortedSpliceReceipt{.n_before = 3U, .splice_pos = 1U, .removed_in = 1U, .inserted_out = 1U, .changed = true});
+    // 2->1 bridge merge ([15, 18] + [20, 22] via frame 19 -> [15, 22])
+    CHECK(series.setEventAtTime(TimeFrameIndex(19), true) ==
+          SortedSpliceReceipt{.n_before = 3U, .splice_pos = 1U, .removed_in = 2U, .inserted_out = 1U, .changed = true});
+    // 1->2 interior split ([15, 22] at frame 18 -> [15, 17] and [19, 22])
+    CHECK(series.setEventAtTime(TimeFrameIndex(18), false) ==
+          SortedSpliceReceipt{.n_before = 2U, .splice_pos = 1U, .removed_in = 1U, .inserted_out = 2U, .changed = true});
+    // 1->0 exact removal of [15, 17]
+    CHECK(series.removeInterval(TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(17)}) ==
+          SortedSpliceReceipt{.n_before = 3U, .splice_pos = 1U, .removed_in = 1U, .inserted_out = 0U, .changed = true});
+}
+
+TEST_CASE("DigitalIntervalSeries - deleteByEntityIdsWithReceipt produces exact survivor bitmask and zero-alloc no-op",
+          "[DataManager][interval][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+    DigitalIntervalSeries series(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)},
+            TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(7)},
+            TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(12)},
+            TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(18)}});
+    static_cast<void>(series.bindAndRebuildEntityIds("intervals", registry, clock_id));
+
+    EntityId const id0 = series.getStoredEntityId(0U);
+    EntityId const id1 = series.getStoredEntityId(1U);
+    EntityId const id2 = series.getStoredEntityId(2U);
+    EntityId const id3 = series.getStoredEntityId(3U);
+
+    auto const noop = series.deleteByEntityIdsWithReceipt({EntityId{999999U}}, NotifyObservers::No);
+    CHECK_FALSE(static_cast<bool>(noop));
+    CHECK(noop.survivors.allocatedBytes() == 0U);
+
+    auto const receipt = series.deleteByEntityIdsWithReceipt({id0, id2}, NotifyObservers::No);
+    REQUIRE(static_cast<bool>(receipt));
+    CHECK(receipt.removed_count == 2U);
+    CHECK(receipt.survivors.sourceCount() == 4U);
+    CHECK(receipt.survivors.survivorCount() == 2U);
+    CHECK(receipt.survivors.mapDstToSrc(0U) == 1U);
+    CHECK(receipt.survivors.mapDstToSrc(1U) == 3U);
+    CHECK(series.size() == 2U);
+    CHECK(series.getStoredEntityId(0U) == id1);
+    CHECK(series.getStoredEntityId(1U) == id3);
+    CHECK_FALSE(registry->isAlive(id0));
+    CHECK_FALSE(registry->isAlive(id2));
+}
+
+TEST_CASE("DigitalIntervalSeries - copyByEntityIdsWithReceipt reads View sources and tracks Disjoint coalescing",
+          "[DataManager][interval][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+
+    auto backing = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)},
+            TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(7)},
+            TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(18)}});
+    static_cast<void>(backing->bindAndRebuildEntityIds("backing_iv", registry, clock_id));
+    auto view_src = DigitalIntervalSeries::createView(backing, TimeFrameIndex(0), TimeFrameIndex(10));
+    REQUIRE(view_src->isView());
+    REQUIRE(view_src->size() == 2U);// [1, 3] (idx 0) and [5, 7] (idx 1)
+
+    DigitalIntervalSeries dst(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex(2), TimeFrameIndex(6)},
+            TimeFrameInterval{TimeFrameIndex(20), TimeFrameIndex(22)}});
+    static_cast<void>(dst.bindAndRebuildEntityIds("dst_iv", registry, clock_id));
+
+    std::unordered_set<EntityId> undo_ids;
+    std::vector<TimeFrameInterval> absorbed_ivs;
+    auto const cr = view_src->copyByEntityIdsWithReceipt(
+            dst,
+            {view_src->getStoredEntityId(0U), view_src->getStoredEntityId(1U)},
+            NotifyObservers::No,
+            nullptr,
+            nullptr,
+            &undo_ids,
+            &absorbed_ivs);
+    REQUIRE(static_cast<bool>(cr));
+    CHECK(cr.copied_count == 2U);
+    CHECK(undo_ids == std::unordered_set<EntityId>{dst.getStoredEntityId(0U)});
+    CHECK(absorbed_ivs ==
+          std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(2), TimeFrameIndex(6)}});
+
+    // Merged dst[0] = [1, 7] traces to BOTH view_src[0] and view_src[1] AND absorbed dst_before[0],
+    // while untouched dst[1] = [20, 22] traces only to dst_before[1]
+    std::vector<std::size_t> scratch;
+    cr.dst_from_src.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U, 1U});
+    cr.dst_retained_or_absorbed.mapDstToSrc(0U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{0U});
+    cr.dst_from_src.mapDstToSrc(1U, scratch);
+    CHECK(scratch.empty());
+    cr.dst_retained_or_absorbed.mapDstToSrc(1U, scratch);
+    CHECK(scratch == std::vector<std::size_t>{1U});
+}
+
+TEST_CASE("DigitalIntervalSeries - owningIntervalsSpan and owningEntityIdsSpan expose zero-copy owning buffers only",
+          "[DataManager][interval][lineage]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clock_id = registry->registerTimeFrame("time");
+
+    auto owning = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex(2), TimeFrameIndex(5)},
+            TimeFrameInterval{TimeFrameIndex(8), TimeFrameIndex(12)},
+            TimeFrameInterval{TimeFrameIndex(16), TimeFrameIndex(20)}});
+    owning->setTimeFrame(makeUniformTimeFrame(100));
+    static_cast<void>(owning->bindAndRebuildEntityIds("owning_iv", registry, clock_id));
+
+    auto const iv_span = owning->owningIntervalsSpan();
+    auto const id_span = owning->owningEntityIdsSpan();
+    REQUIRE(iv_span.size() == 3U);
+    REQUIRE(id_span.size() == 3U);
+    for (std::size_t i = 0U; i < 3U; ++i) {
+        CHECK(iv_span[i] == owning->getStoredInterval(i));
+        CHECK(id_span[i] == owning->getStoredEntityId(i));
+    }
+
+    auto view_series = DigitalIntervalSeries::createView(owning, TimeFrameIndex(0), TimeFrameIndex(15));
+    REQUIRE(view_series->isView());
+    CHECK(view_series->owningIntervalsSpan().empty());
+    CHECK(view_series->owningEntityIdsSpan().empty());
+
+    std::vector<IntervalWithId> const lazy_backing{
+            IntervalWithId(TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(4)}, EntityId{201U}),
+            IntervalWithId(TimeFrameInterval{TimeFrameIndex(9), TimeFrameIndex(11)}, EntityId{202U})};
+    auto lazy_series = DigitalIntervalSeries::createFromView(
+            std::views::all(lazy_backing), lazy_backing.size(), owning->getTimeFrame());
+    REQUIRE(lazy_series->isLazy());
+    CHECK(lazy_series->owningIntervalsSpan().empty());
+    CHECK(lazy_series->owningEntityIdsSpan().empty());
 }

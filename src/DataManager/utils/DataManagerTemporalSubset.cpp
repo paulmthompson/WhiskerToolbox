@@ -21,24 +21,8 @@
 #include <string>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 namespace {
-
-[[nodiscard]] std::shared_ptr<RaggedAnalogTimeSeries>
-createRaggedAnalogTemporalSubset(std::shared_ptr<RaggedAnalogTimeSeries const> const & source,
-                                 TimeFrameInterval const & interval) {
-    std::vector<std::pair<TimeFrameIndex, float>> entries;
-    for (auto const & [time, value]: source->elements()) {
-        if (time >= interval.start && time <= interval.end) {
-            entries.emplace_back(time, value);
-        }
-    }
-
-    return RaggedAnalogTimeSeries::createFromView(
-            std::move(entries),
-            source->getTimeFrame());
-}
 
 template<typename T>
 [[nodiscard]] constexpr bool isUnsupportedTemporalSubsetType() {
@@ -82,10 +66,9 @@ createTemporalSubsetImpl(DataTypeVariant const & source,
                             interval.end);
                 } else if constexpr (std::is_same_v<T, MaskData> ||
                                      std::is_same_v<T, LineData> ||
-                                     std::is_same_v<T, PointData>) {
+                                     std::is_same_v<T, PointData> ||
+                                     std::is_same_v<T, RaggedAnalogTimeSeries>) {
                     return T::createView(ptr, interval.start, interval.end);
-                } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
-                    return createRaggedAnalogTemporalSubset(ptr, interval);
                 } else {
                     error_message =
                             "createTemporalSubset: unhandled data type " +

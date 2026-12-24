@@ -38,12 +38,10 @@ inline constexpr bool always_false = false;
  */
 template<typename Container, typename Element>
 void addElementToContainer(Container & container, TimeFrameIndex time, Element && element) {
-    if constexpr (requires { container.appendAtTime(time, std::vector<Element>{}, NotifyObservers::No); }) {
-        container.appendAtTime(time, std::vector<Element>{std::forward<Element>(element)}, NotifyObservers::No);
-    } else if constexpr (requires { container.addAtTime(time, std::forward<Element>(element), NotifyObservers::No); }) {
+    if constexpr (requires { container.addAtTime(time, std::forward<Element>(element), NotifyObservers::No); }) {
         container.addAtTime(time, std::forward<Element>(element), NotifyObservers::No);
     } else {
-        static_assert(always_false<Container>, "Container type does not support addAtTime or appendAtTime");
+        static_assert(always_false<Container>, "Container type does not support addAtTime");
     }
 }
 

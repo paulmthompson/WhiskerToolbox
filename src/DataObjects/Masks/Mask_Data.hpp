@@ -7,7 +7,7 @@
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Observer/Observer_Data.hpp"
-#include "RaggedTimeSeries/RaggedTimeSeries.hpp"
+#include "RaggedTimeSeries/SpatialRaggedTimeSeries.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
@@ -20,6 +20,20 @@
 #include <unordered_set>
 #include <vector>
 
+template<>
+struct RaggedElementTraits<Mask2D> {
+    static constexpr DM_DataType dm_data_type = DM_DataType::Mask;
+    static constexpr bool has_entity_kind = true;
+    static constexpr EntityKind entity_kind = EntityKind::MaskEntity;
+};
+
+extern template class OwningRaggedStorage<Mask2D>;
+extern template class ViewRaggedStorage<Mask2D>;
+extern template class RaggedStorageWrapper<Mask2D>;
+extern template class RaggedTimeSeries<Mask2D>;
+extern template class RaggedTimeSeriesView<Mask2D>;
+extern template class SpatialRaggedTimeSeries<Mask2D>;
+
 /**
  * @brief The MaskData class
  *
@@ -27,7 +41,7 @@
  * Compare to LineData where the collection of 2D points has an order
  *
  */
-class MaskData : public RaggedTimeSeries<Mask2D> {
+class MaskData : public SpatialRaggedTimeSeries<Mask2D> {
 public:
     // ========== Type Traits ==========
     /**
@@ -49,7 +63,7 @@ public:
     MaskData() = default;
 
     // Inherit range constructor from base class for view-based construction
-    using RaggedTimeSeries<Mask2D>::RaggedTimeSeries;
+    using SpatialRaggedTimeSeries<Mask2D>::SpatialRaggedTimeSeries;
 
     // ========== Image Size ==========
     /**

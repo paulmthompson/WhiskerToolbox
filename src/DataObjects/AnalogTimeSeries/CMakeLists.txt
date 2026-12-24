@@ -13,6 +13,8 @@ set(analog_subdirectory_sources
     RaggedAnalogTimeSeries.hpp
     RaggedAnalogTimeSeries.cpp
     
+    utils/AnalogMomentsTag.hpp
+    utils/AnalogMomentsTag.cpp
     utils/statistics.hpp
     utils/statistics.cpp
 )
@@ -31,6 +33,7 @@ target_link_libraries(AnalogTimeSeries PUBLIC
     TimeFrame                # TimeFrame  
     Entity                   # Entity
     DataTypeTraits           # DataTypeTraits
+    RaggedTimeSeries         # RaggedTimeSeries
 )
 
 add_library(WhiskerToolbox::AnalogTimeSeries ALIAS AnalogTimeSeries)
