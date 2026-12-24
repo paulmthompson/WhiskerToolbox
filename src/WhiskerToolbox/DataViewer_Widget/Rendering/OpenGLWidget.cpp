@@ -736,19 +736,12 @@ void OpenGLWidget::addAnalogTimeSeries(
                                    : color;
         opts.is_visible() = true;
 
-        // Configure gap detection based on data density (from the added series)
-        auto const & analog_entry = _data_store->analogSeries().at(key);
-        auto const & added_series = analog_entry.series;
-        auto const total_frames = added_series->getTimeFrame()->getTotalFrameCount();
-        if (total_frames > 0 && static_cast<std::size_t>(total_frames / 5) > added_series->getNumSamples()) {
-            opts.gap_handling = AnalogGapHandlingMode::AlwaysConnect;
-        } else {
-            opts.gap_handling = AnalogGapHandlingMode::DetectGaps;
-            opts.enable_gap_detection = true;
-            // Set gap threshold to 0.1% of total frames, with a minimum floor of 2
-            float const calculated_threshold = static_cast<float>(added_series->getTimeFrame()->getTotalFrameCount()) / 1000.0f;
-            opts.gap_threshold = std::max(2.0f, calculated_threshold);
-        }
+        // Default to ClockTicks auto-cadence gap detection (derived from TimeFrame::stepSummary())
+        opts.gap_handling = AnalogGapHandlingMode::DetectGaps;
+        opts.enable_gap_detection = true;
+        opts.auto_gap_threshold = true;
+        opts.gap_cadence_multiplier = 1.5;
+        opts.gap_threshold_ticks = 0;
 
         _state->seriesOptions().set(qkey, opts);
     }
@@ -1528,8 +1521,7 @@ void OpenGLWidget::addAnalogBatchesToBuilder(CorePlotting::SceneBuilder & builde
         batch_params.start_time = start_time;
         batch_params.end_time = end_time;
         batch_params.x_origin_master_absolute_time = x_origin_master_abs;
-        batch_params.gap_threshold = opts->gap_threshold;
-        batch_params.detect_gaps = (opts->gap_handling == AnalogGapHandlingMode::DetectGaps);
+        batch_params.gap_spec = DataViewerHelpers::makeAnalogGapSpec(*opts);
         batch_params.color = glm::vec4(
                 static_cast<float>(r) / 255.0f,
                 static_cast<float>(g) / 255.0f,

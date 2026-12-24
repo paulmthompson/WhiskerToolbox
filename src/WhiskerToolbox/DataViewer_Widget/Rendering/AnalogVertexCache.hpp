@@ -37,6 +37,7 @@
  * @see streaming_renderer_analysis.md for design rationale
  */
 
+#include "CorePlotting/SceneGraph/RenderablePrimitives.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <boost/circular_buffer.hpp>
@@ -391,6 +392,33 @@ public:
                                           std::vector<float> & out_buffer) const;
 
     /**
+     * @brief Extract visible vertices into a segmented `RenderablePolyLineBatch`, breaking strips
+     *        wherever adjacent cached `ClockTicks` deltas are negative or exceed `*max_step_ticks`.
+     *
+     * When `max_step_ticks` is `std::nullopt`, delegates directly to the contiguous `std::memcpy`
+     * or single-pass decimation extraction path and emits a single line strip. When `max_step_ticks`
+     * is set, partitions `[start, end)` into contiguous runs in lossless 64-bit `ClockTicks`,
+     * discards runs shorter than 2 samples, and decimates each surviving run independently when
+     * `min_max_bucket_count > 0` so min–max buckets never bridge across gaps.
+     *
+     * Reuses `out_batch.vertices` capacity to avoid per-frame allocations.
+     *
+     * @param start Start of range to extract (inclusive, series `TimeFrameIndex`)
+     * @param end End of range to extract (exclusive, series `TimeFrameIndex`)
+     * @param x_origin_master_absolute_time Absolute physical time at the current view's left edge
+     * @param max_step_ticks Maximum contiguous physical step in `ClockTicks` (`std::nullopt` disables breaks)
+     * @param min_max_bucket_count Target min–max buckets per strip (`<= 0` disables decimation)
+     * @param out_batch Output batch whose `vertices`, `line_start_indices`, and `line_vertex_counts` are populated
+     */
+    void extractSegmentedBatch(
+            TimeFrameIndex start,
+            TimeFrameIndex end,
+            ClockTicks x_origin_master_absolute_time,
+            std::optional<ClockTicks> max_step_ticks,
+            int min_max_bucket_count,
+            CorePlotting::RenderablePolyLineBatch & out_batch) const;
+
+    /**
      * @brief Get statistics about cache usage
      */
     [[nodiscard]] size_t size() const { return m_time_indices.size(); }
@@ -401,11 +429,20 @@ public:
 
 private:
     boost::circular_buffer<TimeFrameIndex> m_time_indices;
+    boost::circular_buffer<ClockTicks> m_clock_times;
     boost::circular_buffer<float> m_flat_data;
     size_t m_capacity{0};
     TimeFrameIndex m_cached_start{0};
     TimeFrameIndex m_cached_end{0};
     bool m_valid{false};
+
+    struct BufferRange {
+        size_t begin{0};
+        size_t end{0};
+    };
+
+    void appendRangeRaw(BufferRange range, std::vector<float> & out_buffer) const;
+    void appendRangeDecimated(BufferRange range, int bucket_count, std::vector<float> & out_buffer) const;
 
     /**
      * @brief Find the index in the buffer for a given time index

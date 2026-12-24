@@ -61,7 +61,8 @@ TEST_CASE("DataViewerState workspace save/restore integration", "[DataViewerStat
             analog_opts.user_scale_factor = 1.0f + static_cast<float>(i) * 0.1f;
             analog_opts.y_offset = static_cast<float>(i) * 0.05f;
             analog_opts.enable_gap_detection = true;
-            analog_opts.gap_threshold = 5.0f;
+            analog_opts.auto_gap_threshold = false;
+            analog_opts.gap_threshold_ticks = 5;
 
             original->seriesOptions().set(
                     QString::fromStdString("channel_" + std::to_string(i)), analog_opts);

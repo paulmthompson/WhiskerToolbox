@@ -68,7 +68,9 @@ TEST_CASE("AnalogSeriesOptionsData serialization", "[DataViewerStateData]") {
         REQUIRE(data.y_offset == Approx(0.0f));
         REQUIRE(data.gap_handling == AnalogGapHandlingMode::AlwaysConnect);
         REQUIRE(data.enable_gap_detection == false);
-        REQUIRE(data.gap_threshold == Approx(5.0f));
+        REQUIRE(data.auto_gap_threshold == true);
+        REQUIRE(data.gap_threshold_ticks == 0);
+        REQUIRE(data.gap_cadence_multiplier == Approx(1.5));
         REQUIRE(data.enable_min_max_line_decimation == false);
     }
 
@@ -105,7 +107,9 @@ TEST_CASE("AnalogSeriesOptionsData serialization", "[DataViewerStateData]") {
         opts.y_offset = 0.3f;
         opts.gap_handling = AnalogGapHandlingMode::ShowMarkers;
         opts.enable_gap_detection = true;
-        opts.gap_threshold = 10.0f;
+        opts.auto_gap_threshold = false;
+        opts.gap_threshold_ticks = 250;
+        opts.gap_cadence_multiplier = 2.0;
         opts.enable_min_max_line_decimation = true;
 
         auto json = rfl::json::write(opts);
@@ -121,7 +125,9 @@ TEST_CASE("AnalogSeriesOptionsData serialization", "[DataViewerStateData]") {
         REQUIRE(data.y_offset == Approx(0.3f));
         REQUIRE(data.gap_handling == AnalogGapHandlingMode::ShowMarkers);
         REQUIRE(data.enable_gap_detection == true);
-        REQUIRE(data.gap_threshold == Approx(10.0f));
+        REQUIRE(data.auto_gap_threshold == false);
+        REQUIRE(data.gap_threshold_ticks == 250);
+        REQUIRE(data.gap_cadence_multiplier == Approx(2.0));
         REQUIRE(data.enable_min_max_line_decimation == true);
     }
 }

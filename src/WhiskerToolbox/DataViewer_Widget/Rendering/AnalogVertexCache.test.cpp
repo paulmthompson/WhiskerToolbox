@@ -326,3 +326,99 @@ TEST_CASE("AnalogVertexCache: setVertices with zero-capacity does not crash", "[
     CHECK_FALSE(cache.isValid());
     CHECK(cache.size() == 0);
 }
+
+TEST_CASE("AnalogVertexCache: extractSegmentedBatch splits ClockTicks gaps and preserves decimation breaks",
+          "[AnalogVertexCache]") {
+    SECTION("Lossless 64-bit ClockTicks gaps above 2^24 and isolated 1-point filtering") {
+        std::int64_t constexpr kBase = 50'000'000;
+        AnalogVertexCache cache;
+        cache.initialize(64);
+
+        // Segment 0: kBase + {0, 1, 2} (len 3)
+        // Gap of 10 ticks -> isolated sample at kBase + 12 (len 1, discarded)
+        // Gap of 10 ticks -> Segment 1: kBase + {22, 23, 24, 25} (len 4)
+        std::vector<CachedAnalogVertex> const verts{
+                {ClockTicks{kBase + 0}, 1.0f, TimeFrameIndex{0}},
+                {ClockTicks{kBase + 1}, 2.0f, TimeFrameIndex{1}},
+                {ClockTicks{kBase + 2}, 3.0f, TimeFrameIndex{2}},
+                {ClockTicks{kBase + 12}, 99.0f, TimeFrameIndex{3}},
+                {ClockTicks{kBase + 22}, 4.0f, TimeFrameIndex{4}},
+                {ClockTicks{kBase + 23}, 5.0f, TimeFrameIndex{5}},
+                {ClockTicks{kBase + 24}, 6.0f, TimeFrameIndex{6}},
+                {ClockTicks{kBase + 25}, 7.0f, TimeFrameIndex{7}},
+        };
+        cache.setVertices(verts, TimeFrameIndex{0}, TimeFrameIndex{8});
+
+        CorePlotting::RenderablePolyLineBatch batch;
+        cache.extractSegmentedBatch(
+                TimeFrameIndex{0}, TimeFrameIndex{8}, ClockTicks{kBase},
+                ClockTicks{2}, 0, batch);
+
+        REQUIRE(batch.line_start_indices == std::vector<int32_t>{0, 3});
+        REQUIRE(batch.line_vertex_counts == std::vector<int32_t>{3, 4});
+        REQUIRE(batch.vertices.size() == 14U);
+        CHECK(std::bit_cast<int32_t>(batch.vertices[0]) == static_cast<int32_t>(kBase + 0));
+        CHECK(std::bit_cast<int32_t>(batch.vertices[4]) == static_cast<int32_t>(kBase + 2));
+        CHECK(std::bit_cast<int32_t>(batch.vertices[6]) == static_cast<int32_t>(kBase + 22));
+        CHECK(std::bit_cast<int32_t>(batch.vertices[12]) == static_cast<int32_t>(kBase + 25));
+    }
+
+    SECTION("Segmented min-max decimation never bridges across ClockTicks gaps") {
+        AnalogVertexCache cache;
+        cache.initialize(4096);
+
+        std::vector<CachedAnalogVertex> verts;
+        verts.reserve(1000U);
+        // Segment 0: ticks 0..499 (dense, peak at 250 -> y=42.0f)
+        for (int i = 0; i < 500; ++i) {
+            verts.push_back({ClockTicks{i}, i == 250 ? 42.0f : 0.0f, TimeFrameIndex{i}});
+        }
+        // Gap of 1000 ticks -> Segment 1: ticks 1500..1999 (dense, trough at 1750 -> y=-35.0f)
+        for (int i = 0; i < 500; ++i) {
+            verts.push_back({ClockTicks{1500 + i}, i == 250 ? -35.0f : 0.0f, TimeFrameIndex{500 + i}});
+        }
+        cache.setVertices(verts, TimeFrameIndex{0}, TimeFrameIndex{1000});
+
+        CorePlotting::RenderablePolyLineBatch batch;
+        cache.extractSegmentedBatch(
+                TimeFrameIndex{0}, TimeFrameIndex{1000}, ClockTicks{0},
+                ClockTicks{5}, 32, batch);
+
+        REQUIRE(batch.line_start_indices.size() == 2U);
+        REQUIRE(batch.line_vertex_counts.size() == 2U);
+        REQUIRE(batch.line_vertex_counts[0] < 500);
+        REQUIRE(batch.line_vertex_counts[1] < 500);
+
+        auto seg_t = [&](size_t s, int k) -> int32_t {
+            int const idx = batch.line_start_indices[s] + k;
+            return std::bit_cast<int32_t>(batch.vertices[static_cast<size_t>(idx) * 2U]);
+        };
+        auto seg_y = [&](size_t s, int k) -> float {
+            int const idx = batch.line_start_indices[s] + k;
+            return batch.vertices[static_cast<size_t>(idx) * 2U + 1U];
+        };
+
+        CHECK(seg_t(0U, 0) == 0);
+        CHECK(seg_t(0U, batch.line_vertex_counts[0] - 1) == 499);
+        CHECK(seg_t(1U, 0) == 1500);
+        CHECK(seg_t(1U, batch.line_vertex_counts[1] - 1) == 1999);
+
+        bool saw_peak = false;
+        for (int k = 0; k < batch.line_vertex_counts[0]; ++k) {
+            CHECK(seg_t(0U, k) <= 499);
+            if (seg_y(0U, k) == 42.0f) {
+                saw_peak = true;
+            }
+        }
+        CHECK(saw_peak);
+
+        bool saw_trough = false;
+        for (int k = 0; k < batch.line_vertex_counts[1]; ++k) {
+            CHECK(seg_t(1U, k) >= 1500);
+            if (seg_y(1U, k) == -35.0f) {
+                saw_trough = true;
+            }
+        }
+        CHECK(saw_trough);
+    }
+}

@@ -1,6 +1,7 @@
 #include "SceneBuildingHelpers.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "Core/DataViewerStateData.hpp"
 #include "CorePlotting/Layout/LayoutTransform.hpp"
 #include "CorePlotting/Layout/SeriesLayout.hpp"
 #include "CorePlotting/LineDecimation/MinMaxPolylineDecimation.hpp"
@@ -60,6 +61,23 @@ namespace {
 // Batch Building API using pre-composed Model matrices
 // ============================================================================
 
+Neuralyzer::Time::ClockTicksGapSpec makeAnalogGapSpec(
+        AnalogSeriesOptionsData const & opts) noexcept {
+    Neuralyzer::Time::ClockTicksGapSpec spec{};
+    if (opts.gap_handling != AnalogGapHandlingMode::DetectGaps) {
+        spec.ignore_gaps = true;
+        return spec;
+    }
+    spec.ignore_gaps = false;
+    spec.cadence_multiplier = opts.gap_cadence_multiplier;
+    if (!opts.auto_gap_threshold && opts.gap_threshold_ticks > 0) {
+        spec.max_step_ticks = ClockTicks{opts.gap_threshold_ticks};
+    } else {
+        spec.max_step_ticks = std::nullopt;
+    }
+    return spec;
+}
+
 CorePlotting::RenderablePolyLineBatch buildAnalogSeriesBatchSimplified(
         AnalogTimeSeries const & series,
         std::shared_ptr<TimeFrame> const & master_time_frame,
@@ -78,21 +96,20 @@ CorePlotting::RenderablePolyLineBatch buildAnalogSeriesBatchSimplified(
     }
 
     auto const * series_tf = series.getTimeFrame().get();
+    auto const * gap_clock = (series_tf != nullptr) ? series_tf : master_time_frame.get();
     auto mapped_range = series.getTimeValueRangeInTimeFrameIndexRange(
             params.start_time, params.end_time, *master_time_frame);
 
-    if (params.detect_gaps) {
-        // Use GapDetector for segmented rendering
+    if (!params.gap_spec.ignore_gaps) {
+        // Use GapDetector for segmented rendering in lossless 64-bit ClockTicks
         CorePlotting::GapDetector::Config gap_config;
-        if (params.gap_threshold > 0.0f) {
-            gap_config.gap_spec.max_step_ticks = ClockTicks{static_cast<std::int64_t>(params.gap_threshold)};
-        } else {
-            gap_config.gap_spec.ignore_gaps = true;
-        }
+        gap_config.gap_spec = params.gap_spec;
         gap_config.min_segment_length = 2;
 
-        // Materialize range and segment by gaps using lossless 64-bit ClockTicks
         std::vector<CorePlotting::MappedAnalogVertex> vertices;
+        if constexpr (std::ranges::sized_range<decltype(mapped_range)>) {
+            vertices.reserve(static_cast<std::size_t>(std::ranges::size(mapped_range)));
+        }
         for (auto const & point: mapped_range) {
             ClockTicks const physical_x = physicalTimeAtDataIndex(series_tf, *master_time_frame, point.time_frame_index);
             vertices.emplace_back(
@@ -101,8 +118,7 @@ CorePlotting::RenderablePolyLineBatch buildAnalogSeriesBatchSimplified(
                     physical_x);
         }
 
-        batch = CorePlotting::GapDetector::segmentByGaps(
-                vertices, gap_config, series_tf ? series_tf : master_time_frame.get());
+        batch = CorePlotting::GapDetector::segmentByGaps(vertices, gap_config, gap_clock);
 
         // Restore batch properties that segmentByGaps doesn't set
         batch.global_color = params.color;
@@ -289,6 +305,9 @@ std::vector<DataViewer::CachedAnalogVertex> generateVerticesForRange(
 
     auto const * series_tf = series.getTimeFrame().get();
     auto mapped_range = series.getTimeValueRangeInTimeFrameIndexRange(start_time, end_time, *master_time_frame);
+    if constexpr (std::ranges::sized_range<decltype(mapped_range)>) {
+        result.reserve(static_cast<std::size_t>(std::ranges::size(mapped_range)));
+    }
 
     // Materialize into CachedAnalogVertex format, preserving absolute time exactly.
     for (auto const & point: mapped_range) {
@@ -387,31 +406,45 @@ CorePlotting::RenderablePolyLineBatch buildAnalogSeriesBatchCached(
 
     // Extract vertices for the requested range (using series timeframe indices).
     // AnalogTimeSeries / TimeSeriesMapper treat the batch end index as inclusive, while
-    // AnalogVertexCache::getVerticesForRange uses a half-open upper bound.
+    // AnalogVertexCache extraction uses a half-open upper bound.
     TimeFrameIndex const extract_end_exclusive = cache_end + TimeFrameIndex{1};
     if (scratch_buffer) {
         batch.vertices = std::move(*scratch_buffer);
     }
-    if (params.min_max_decimation_bucket_count > 0) {
-        cache.extractVerticesForRangeDecimated(
-                cache_start, extract_end_exclusive,
-                params.min_max_decimation_bucket_count,
-                params.x_origin_master_absolute_time,
-                batch.vertices);
-    } else {
-        cache.extractVerticesForRange(
-                cache_start, extract_end_exclusive,
-                params.x_origin_master_absolute_time,
-                batch.vertices);
+
+    auto const * gap_clock = (series_tf != nullptr) ? series_tf : master_time_frame.get();
+    std::optional<ClockTicks> max_step_ticks =
+            Neuralyzer::Time::resolveMaxStepTicks(params.gap_spec, gap_clock);
+
+    // O(1) dense bounded-step fast path: when storage is dense and every clock step in-bounds
+    // is within max_step_ticks, the series is guaranteed gap-free and can take the direct memcpy path.
+    if (max_step_ticks.has_value() && gap_clock != nullptr) {
+        auto const & time_storage = series.getTimeStorage();
+        if (auto const * dense = dynamic_cast<DenseTimeIndexStorage const *>(time_storage.get())) {
+            auto const total_frames = static_cast<std::int64_t>(gap_clock->getTotalFrameCount());
+            std::int64_t const start_val = dense->getStartIndex().getValue();
+            bool const in_bounds =
+                    (total_frames > 0) &&
+                    (start_val >= 0) &&
+                    (static_cast<std::uint64_t>(start_val) + static_cast<std::uint64_t>(dense->size()) <=
+                     static_cast<std::uint64_t>(total_frames));
+            if (in_bounds) {
+                auto const & summary = gap_clock->stepSummary();
+                if (summary.min_step_ticks.getValue() >= 0 &&
+                    summary.max_step_ticks.getValue() <= max_step_ticks->getValue()) {
+                    max_step_ticks.reset();
+                }
+            }
+        }
     }
 
-    // Gap detection is currently not supported with caching
-    // (would require tracking original indices in the cache)
-    if (!batch.vertices.empty() && batch.vertices.size() >= 4) {
-        int const vertex_count = static_cast<int>(batch.vertices.size()) / 2;
-        batch.line_start_indices.push_back(0);
-        batch.line_vertex_counts.push_back(vertex_count);
-    }
+    cache.extractSegmentedBatch(
+            cache_start,
+            extract_end_exclusive,
+            params.x_origin_master_absolute_time,
+            max_step_ticks,
+            params.min_max_decimation_bucket_count,
+            batch);
 
     return batch;
 }
