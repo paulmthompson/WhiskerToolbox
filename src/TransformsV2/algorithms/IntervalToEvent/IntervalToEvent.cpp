@@ -66,6 +66,10 @@ std::shared_ptr<DigitalEventSeries> intervalToEvent(
         return makeEmptyResult(time_frame);
     }
 
+    if (!time_frame) {
+        return nullptr;
+    }
+
     std::vector<TimeFrameIndex> events;
     events.reserve(input.size());
 

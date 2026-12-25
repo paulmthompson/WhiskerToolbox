@@ -400,3 +400,43 @@ TEST_CASE("TensorCAR single channel produces all-zero output", "[TransformsV2][T
         REQUIRE_THAT(v, Catch::Matchers::WithinAbs(0.0F, 1e-5F));
     }
 }
+
+TEST_CASE("TensorCAR Median propagates NaN rows without throwing on Armadillo tensors",
+          "[TransformsV2][TensorCAR]") {
+    float const nan_val = std::numeric_limits<float>::quiet_NaN();
+    // 3 rows x 4 cols (row-major flat):
+    // Row 0: [1, 3, 5, 11] -> median = 4 -> [-3, -1, 1, 7]
+    // Row 1: [2, NaN, 6, 8] -> median = NaN -> [NaN, NaN, NaN, NaN]
+    // Row 2: [10, 20, 30, 40] -> median = 25 -> [-15, -5, 5, 15]
+    std::vector<float> const flat_in{
+            1.0F, 3.0F, 5.0F, 11.0F,
+            2.0F, nan_val, 6.0F, 8.0F,
+            10.0F, 20.0F, 30.0F, 40.0F};
+    TensorData const input = TensorData::createOrdinal2D(flat_in, 3U, 4U, {"c0", "c1", "c2", "c3"});
+
+    TensorCARParams params;
+    params.method = CARMethod::Median;
+    params.use_gpu = false;
+
+    auto const result = tensorCAR(input, params, makeCtx());
+    REQUIRE(result != nullptr);
+    REQUIRE(result->numRows() == 3U);
+    REQUIRE(result->numColumns() == 4U);
+
+    auto const flat_out = result->materializeFlat();
+    REQUIRE(flat_out.size() == 12U);
+    CHECK_THAT(flat_out[0], Catch::Matchers::WithinAbs(-3.0F, 1e-5F));
+    CHECK_THAT(flat_out[1], Catch::Matchers::WithinAbs(-1.0F, 1e-5F));
+    CHECK_THAT(flat_out[2], Catch::Matchers::WithinAbs(1.0F, 1e-5F));
+    CHECK_THAT(flat_out[3], Catch::Matchers::WithinAbs(7.0F, 1e-5F));
+
+    CHECK(std::isnan(flat_out[4]));
+    CHECK(std::isnan(flat_out[5]));
+    CHECK(std::isnan(flat_out[6]));
+    CHECK(std::isnan(flat_out[7]));
+
+    CHECK_THAT(flat_out[8], Catch::Matchers::WithinAbs(-15.0F, 1e-5F));
+    CHECK_THAT(flat_out[9], Catch::Matchers::WithinAbs(-5.0F, 1e-5F));
+    CHECK_THAT(flat_out[10], Catch::Matchers::WithinAbs(5.0F, 1e-5F));
+    CHECK_THAT(flat_out[11], Catch::Matchers::WithinAbs(15.0F, 1e-5F));
+}

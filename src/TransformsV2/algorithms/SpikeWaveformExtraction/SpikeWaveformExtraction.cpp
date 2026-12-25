@@ -295,6 +295,10 @@ std::shared_ptr<TensorData> extractSpikeWaveforms(
         SpikeWaveformExtractionParams const & params,
         ComputeContext const & ctx) {
 
+    if (event_series.storesRelativeTimes()) {
+        return nullptr;
+    }
+
     auto const n_events = event_series.size();
     if (n_events == 0) {
         return std::make_shared<TensorData>();

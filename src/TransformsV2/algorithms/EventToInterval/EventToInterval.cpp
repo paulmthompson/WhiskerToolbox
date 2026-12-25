@@ -23,6 +23,10 @@ std::shared_ptr<DigitalIntervalSeries> eventToInterval(
     assert(params.pre_expansion.getValue() >= 0 && "eventToInterval: pre_expansion must be non-negative");
     assert(params.post_expansion.getValue() >= 0 && "eventToInterval: post_expansion must be non-negative");
 
+    if (input.storesRelativeTimes()) {
+        return nullptr;
+    }
+
     auto const time_frame = input.getTimeFrame();
 
     if (input.size() == 0) {

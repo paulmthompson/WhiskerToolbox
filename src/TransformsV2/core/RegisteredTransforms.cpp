@@ -111,6 +111,7 @@ bool const init_pipeline_factories = []() {
     registerPipelineStepFactoryFor<ShiftDigitalEventSeriesParams>();
     registerPipelineStepFactoryFor<TensorPCAParams>();
     registerPipelineStepFactoryFor<TensorICAParams>();
+    registerPipelineStepFactoryFor<TensorTSNEParams>();
     registerPipelineStepFactoryFor<TensorRobustPCAParams>();
     registerPipelineStepFactoryFor<TensorTemporalNeighborParams>();
     registerPipelineStepFactoryFor<TensorCentralDifferenceParams>();

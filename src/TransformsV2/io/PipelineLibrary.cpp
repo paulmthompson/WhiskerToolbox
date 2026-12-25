@@ -13,6 +13,7 @@
 #include <cctype>
 #include <fstream>
 #include <sstream>
+#include <system_error>
 
 namespace Neuralyzer::Transforms::V2::Examples {
 
@@ -35,6 +36,11 @@ namespace {
  * @brief Read entire file contents as a string
  */
 [[nodiscard]] rfl::Result<std::string> readFileToString(std::filesystem::path const & filepath) {
+    std::error_code ec;
+    if (std::filesystem::is_directory(filepath, ec)) {
+        return rfl::error("Failed to open file (path is a directory): " + filepath.string());
+    }
+
     std::ifstream file(filepath);
     if (!file.is_open()) {
         return rfl::error("Failed to open file: " + filepath.string());

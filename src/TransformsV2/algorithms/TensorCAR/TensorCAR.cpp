@@ -14,8 +14,11 @@
 
 #include <armadillo>
 
+#include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
+#include <limits>
 #include <set>
 #include <string>
 #include <vector>
@@ -285,7 +288,42 @@ auto tensorCAR(
     ctx.reportProgress(10);
 
     // --- Compute row-wise reference signal ---
-    // ref[t] = mean or median of included channels at time point t
+    // ref[t] = mean or median of included channels at time point t.
+    // Note: Armadillo's arma::median throws std::runtime_error("median(): detected NaN") if any
+    // element in the matrix is NaN, so fall back to row-wise NaN-propagating median when NaNs exist.
+    auto const compute_row_median = [](arma::fmat const & mat) -> arma::fmat {
+        if (!mat.has_nan()) {
+            return arma::median(mat, 1);
+        }
+        arma::fmat out_col(mat.n_rows, 1);
+        std::vector<float> row_buf(mat.n_cols);
+        for (arma::uword r = 0; r < mat.n_rows; ++r) {
+            bool row_has_nan = false;
+            for (arma::uword c = 0; c < mat.n_cols; ++c) {
+                float const val = mat(r, c);
+                if (std::isnan(val)) {
+                    row_has_nan = true;
+                    break;
+                }
+                row_buf[c] = val;
+            }
+            if (row_has_nan) {
+                out_col(r, 0) = std::numeric_limits<float>::quiet_NaN();
+            } else {
+                std::size_t const mid = row_buf.size() / 2U;
+                auto const mid_it = row_buf.begin() + static_cast<std::ptrdiff_t>(mid);
+                std::ranges::nth_element(row_buf, mid_it);
+                float median_val = *mid_it;
+                if ((row_buf.size() % 2U) == 0U) {
+                    float const lower_max = *std::max_element(row_buf.begin(), mid_it);
+                    median_val = 0.5f * (lower_max + median_val);
+                }
+                out_col(r, 0) = median_val;
+            }
+        }
+        return out_col;
+    };
+
     arma::fmat ref_col;// shape: (num_rows, 1)
 
     bool const all_included = (included_col_indices.size() == num_cols);
@@ -295,7 +333,7 @@ auto tensorCAR(
         if (params.method == CARMethod::Mean) {
             ref_col = arma::mean(input_mat, 1);
         } else {
-            ref_col = arma::median(input_mat, 1);
+            ref_col = compute_row_median(input_mat);
         }
     } else {
         arma::uvec const include_uvec(included_col_indices);
@@ -303,7 +341,7 @@ auto tensorCAR(
         if (params.method == CARMethod::Mean) {
             ref_col = arma::mean(ref_source, 1);
         } else {
-            ref_col = arma::median(ref_source, 1);
+            ref_col = compute_row_median(ref_source);
         }
     }
 

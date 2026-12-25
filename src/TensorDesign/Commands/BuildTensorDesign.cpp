@@ -11,11 +11,13 @@
 
 #include <rfl/json.hpp>
 
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 namespace commands {
@@ -56,6 +58,12 @@ CommandResult BuildTensorDesign::execute(CommandContext const & ctx) {
     std::string design_json;
     if (_params.design_json_path.has_value() && !_params.design_json_path->empty()) {
         std::string const & path = _params.design_json_path.value();
+        std::error_code ec;
+        if (std::filesystem::is_directory(path, ec)) {
+            return CommandResult::error(
+                    std::string(kCommandName) + ": failed to open design_json_path '" +
+                    path + "' (path is a directory)");
+        }
         std::ifstream file(path);
         if (!file.is_open()) {
             return CommandResult::error(
