@@ -98,18 +98,30 @@ class CountingMaskExecutor final : public IParamExecutor {
 public:
     explicit CountingMaskExecutor(CountingExecutorParams) {}
 
-    ElementVariant execute(std::string const &, ElementVariant const & input) const override {
+    [[nodiscard]] std::expected<ElementVariant, PipelineError>
+    execute(std::string const & name, ElementVariant const & input) const override {
         ++CountingExecutorStats::m_mask_transform_calls;
         auto const * mask = std::get_if<Mask2D>(&input);
         if (mask == nullptr) {
-            throw std::runtime_error("CountingMaskExecutor expected Mask2D input");
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .operation_name = name,
+                    .message = "CountingMaskExecutor expected Mask2D input"});
         }
         return ElementVariant{*mask};
     }
 
-    ElementVariant executeAny(std::string const &, std::any const & input) const override {
+    [[nodiscard]] std::expected<ElementVariant, PipelineError>
+    executeAny(std::string const & name, std::any const & input) const override {
         ++CountingExecutorStats::m_mask_transform_calls;
-        return ElementVariant{std::any_cast<Mask2D const &>(input)};
+        auto const * mask = std::any_cast<Mask2D>(&input);
+        if (mask == nullptr) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .operation_name = name,
+                    .message = "CountingMaskExecutor expected Mask2D std::any input"});
+        }
+        return ElementVariant{*mask};
     }
 };
 
@@ -117,19 +129,30 @@ class CountingAreaExecutor final : public IParamExecutor {
 public:
     explicit CountingAreaExecutor(CountingExecutorParams) {}
 
-    ElementVariant execute(std::string const &, ElementVariant const & input) const override {
+    [[nodiscard]] std::expected<ElementVariant, PipelineError>
+    execute(std::string const & name, ElementVariant const & input) const override {
         ++CountingExecutorStats::m_area_transform_calls;
         auto const * mask = std::get_if<Mask2D>(&input);
         if (mask == nullptr) {
-            throw std::runtime_error("CountingAreaExecutor expected Mask2D input");
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .operation_name = name,
+                    .message = "CountingAreaExecutor expected Mask2D input"});
         }
         return ElementVariant{static_cast<float>(mask->size())};
     }
 
-    ElementVariant executeAny(std::string const &, std::any const & input) const override {
+    [[nodiscard]] std::expected<ElementVariant, PipelineError>
+    executeAny(std::string const & name, std::any const & input) const override {
         ++CountingExecutorStats::m_area_transform_calls;
-        auto const & mask = std::any_cast<Mask2D const &>(input);
-        return ElementVariant{static_cast<float>(mask.size())};
+        auto const * mask = std::any_cast<Mask2D>(&input);
+        if (mask == nullptr) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .operation_name = name,
+                    .message = "CountingAreaExecutor expected Mask2D std::any input"});
+        }
+        return ElementVariant{static_cast<float>(mask->size())};
     }
 };
 
@@ -137,11 +160,15 @@ class CountingGroupedExecutor final : public ITimeGroupedParamExecutor {
 public:
     explicit CountingGroupedExecutor(CountingExecutorParams) {}
 
-    BatchVariant execute(std::string const &, BatchVariant const & input) const override {
+    [[nodiscard]] std::expected<BatchVariant, PipelineError>
+    execute(std::string const & name, BatchVariant const & input) const override {
         ++CountingExecutorStats::m_grouped_transform_calls;
         auto const * values = std::get_if<std::vector<float>>(&input);
         if (values == nullptr) {
-            throw std::runtime_error("CountingGroupedExecutor expected float batch input");
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .operation_name = name,
+                    .message = "CountingGroupedExecutor expected float batch input"});
         }
 
         float sum = 0.0F;
@@ -175,8 +202,11 @@ void registerCountingExecutorTransforms() {
     registry.registerTypedExecutorFactory<Mask2D, Mask2D, CountingExecutorParams>(
             [](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
                 ++CountingExecutorStats::m_mask_executor_factory_calls;
-                return std::make_unique<CountingMaskExecutor>(
-                        std::any_cast<CountingExecutorParams>(params_any));
+                auto const * typed = std::any_cast<CountingExecutorParams>(&params_any);
+                if (typed == nullptr) {
+                    return nullptr;
+                }
+                return std::make_unique<CountingMaskExecutor>(*typed);
             });
 
     registry.registerTransform<Mask2D, float, CountingExecutorParams>(
@@ -194,8 +224,11 @@ void registerCountingExecutorTransforms() {
     registry.registerTypedExecutorFactory<Mask2D, float, CountingExecutorParams>(
             [](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
                 ++CountingExecutorStats::m_area_executor_factory_calls;
-                return std::make_unique<CountingAreaExecutor>(
-                        std::any_cast<CountingExecutorParams>(params_any));
+                auto const * typed = std::any_cast<CountingExecutorParams>(&params_any);
+                if (typed == nullptr) {
+                    return nullptr;
+                }
+                return std::make_unique<CountingAreaExecutor>(*typed);
             });
 
     registry.registerTimeGroupedTransform<float, float, CountingExecutorParams>(
@@ -218,8 +251,11 @@ void registerCountingExecutorTransforms() {
     registry.registerTimeGroupedExecutorFactory<float, float, CountingExecutorParams>(
             [](std::any const & params_any) -> std::unique_ptr<ITimeGroupedParamExecutor> {
                 ++CountingExecutorStats::m_grouped_executor_factory_calls;
-                return std::make_unique<CountingGroupedExecutor>(
-                        std::any_cast<CountingExecutorParams>(params_any));
+                auto const * typed = std::any_cast<CountingExecutorParams>(&params_any);
+                if (typed == nullptr) {
+                    return nullptr;
+                }
+                return std::make_unique<CountingGroupedExecutor>(*typed);
             });
 }
 
@@ -410,8 +446,10 @@ TEST_CASE("TransformsV2 - applyElementTransformView returns lazy view", "[transf
 
     SECTION("View is lazy - no computation until accessed") {
         // This just creates a view - no transforms execute yet
-        auto view = applyElementTransformView<MaskData, Mask2D, float, MaskAreaParams>(
+        auto view_res = applyElementTransformView<MaskData, Mask2D, float, MaskAreaParams>(
                 *mask_data, "CalculateMaskArea", params);
+        REQUIRE(view_res.has_value());
+        auto view = std::move(*view_res);
 
         // Now iterate and collect results (transforms execute here)
         std::vector<std::pair<TimeFrameIndex, float>> results;
@@ -436,8 +474,10 @@ TEST_CASE("TransformsV2 - applyElementTransformView returns lazy view", "[transf
     }
 
     SECTION("View can be chained with other views") {
-        auto area_view = applyElementTransformView<MaskData, Mask2D, float, MaskAreaParams>(
+        auto area_view_res = applyElementTransformView<MaskData, Mask2D, float, MaskAreaParams>(
                 *mask_data, "CalculateMaskArea", params);
+        REQUIRE(area_view_res.has_value());
+        auto area_view = std::move(*area_view_res);
 
         // Chain another transformation without materializing
         auto doubled_view = area_view | std::views::transform([](auto pair) {
@@ -460,8 +500,10 @@ TEST_CASE("TransformsV2 - applyElementTransformView returns lazy view", "[transf
     }
 
     SECTION("View can be filtered before materialization") {
-        auto area_view = applyElementTransformView<MaskData, Mask2D, float, MaskAreaParams>(
+        auto area_view_res = applyElementTransformView<MaskData, Mask2D, float, MaskAreaParams>(
                 *mask_data, "CalculateMaskArea", params);
+        REQUIRE(area_view_res.has_value());
+        auto area_view = std::move(*area_view_res);
 
         // Filter out small areas (< 4)
         auto filtered_view = area_view | std::views::filter([](auto pair) {
@@ -492,7 +534,9 @@ TEST_CASE("TransformsV2 - Pipeline executeAsView returns lazy view", "[transform
         pipeline.addStep("CalculateMaskArea", MaskAreaParams{});
 
         // Get lazy view
-        auto view = pipeline.executeAsViewTyped<MaskData, float>(*mask_data);
+        auto view_res = pipeline.executeAsViewTyped<MaskData, float>(*mask_data);
+        REQUIRE(view_res.has_value());
+        auto view = std::move(*view_res);
 
         // Collect results
         std::vector<float> areas;
@@ -511,7 +555,9 @@ TEST_CASE("TransformsV2 - Pipeline executeAsView returns lazy view", "[transform
         TransformPipeline pipeline;
         pipeline.addStep("CalculateMaskArea", MaskAreaParams{});
 
-        auto view = pipeline.executeAsViewTyped<MaskData, float>(*mask_data);
+        auto view_res = pipeline.executeAsViewTyped<MaskData, float>(*mask_data);
+        REQUIRE(view_res.has_value());
+        auto view = std::move(*view_res);
 
         // Materialize into RaggedAnalogTimeSeries
         auto result = std::make_shared<RaggedAnalogTimeSeries>(view);
@@ -534,7 +580,9 @@ TEST_CASE("TransformsV2 - Pipeline executeAsView returns lazy view", "[transform
         TransformPipeline pipeline;
         pipeline.addStep("CalculateMaskArea", MaskAreaParams{});
 
-        auto view = pipeline.executeAsViewTyped<MaskData, float>(*mask_data);
+        auto view_res = pipeline.executeAsViewTyped<MaskData, float>(*mask_data);
+        REQUIRE(view_res.has_value());
+        auto view = std::move(*view_res);
 
         // Add post-processing via view transformation
         auto scaled_view = view | std::views::transform([](auto pair) {
@@ -561,10 +609,9 @@ TEST_CASE("TransformsV2 - Pipeline executeAsView rejects time-grouped transforms
     TransformPipeline pipeline;
     pipeline.addStep("SumReduction", SumReductionParams{});// Time-grouped transform
 
-    // Should throw because SumReduction is time-grouped
-    REQUIRE_THROWS_AS(
-            pipeline.executeAsView(ragged),
-            std::runtime_error);
+    auto view_res = pipeline.executeAsView(ragged);
+    REQUIRE_FALSE(view_res.has_value());
+    CHECK(view_res.error().code == PipelineErrorCode::UnsupportedOperation);
 }
 
 // ============================================================================
@@ -581,7 +628,9 @@ TEST_CASE("TransformsV2 - View-based pipeline avoids intermediate materializatio
         pipeline.addStep("CalculateMaskArea", MaskAreaParams{});
 
         // This creates a lazy view - no container yet
-        auto view = pipeline.executeAsViewTyped<MaskData, float>(*mask_data);
+        auto view_res = pipeline.executeAsViewTyped<MaskData, float>(*mask_data);
+        REQUIRE(view_res.has_value());
+        auto view = std::move(*view_res);
 
         // Process elements one at a time (streaming)
         size_t count = 0;
@@ -612,8 +661,10 @@ TEST_CASE("TransformsV2 - Complete view-based workflow", "[transforms][v2][view]
         REQUIRE(mask_data->getTimeCount() == 3);
 
         // Step 2: Transform to view
-        auto view = applyElementTransformView<MaskData, Mask2D, float, MaskAreaParams>(
+        auto view_res = applyElementTransformView<MaskData, Mask2D, float, MaskAreaParams>(
                 *mask_data, "CalculateMaskArea", MaskAreaParams{});
+        REQUIRE(view_res.has_value());
+        auto view = std::move(*view_res);
 
         // Step 3: Propagate view through transformations
         auto filtered_view = view | std::views::filter([](auto pair) { return pair.second > 2.5f; }) | std::views::transform([](auto pair) {
@@ -654,7 +705,8 @@ TEST_CASE("TransformsV2 - fused pipeline reuses compiled element executors",
     pipeline.addStep(CountingAreaTransformName, CountingExecutorParams{});
 
     auto result_variant = pipeline.execute<MaskData>(*mask_data);
-    auto result = std::get<std::shared_ptr<RaggedAnalogTimeSeries>>(result_variant);
+    REQUIRE(result_variant.has_value());
+    auto result = std::get<std::shared_ptr<RaggedAnalogTimeSeries>>(*result_variant);
 
     REQUIRE(result != nullptr);
     REQUIRE(CountingExecutorStats::m_mask_executor_factory_calls == 1);
@@ -674,9 +726,10 @@ TEST_CASE("TransformsV2 - view pipeline reuses compiled head and tail executors"
     pipeline.addStep(CountingMaskTransformName, CountingExecutorParams{});
     pipeline.addStep(CountingAreaTransformName, CountingExecutorParams{});
 
-    auto view = pipeline.executeAsView(*mask_data);
+    auto view_res = pipeline.executeAsView(*mask_data);
+    REQUIRE(view_res.has_value());
     std::vector<float> values;
-    for (auto const & [time, value]: view) {
+    for (auto const & [time, value]: *view_res) {
         (void) time;
         values.push_back(std::get<float>(value));
     }
@@ -701,7 +754,8 @@ TEST_CASE("TransformsV2 - grouped pipeline reuses compiled time-grouped executor
     pipeline.addStep(CountingGroupedTransformName, CountingExecutorParams{});
 
     auto result_variant = pipeline.execute<MaskData>(*mask_data);
-    auto result = std::get<std::shared_ptr<AnalogTimeSeries>>(result_variant);
+    REQUIRE(result_variant.has_value());
+    auto result = std::get<std::shared_ptr<AnalogTimeSeries>>(*result_variant);
 
     REQUIRE(result != nullptr);
     REQUIRE(CountingExecutorStats::m_mask_executor_factory_calls == 1);

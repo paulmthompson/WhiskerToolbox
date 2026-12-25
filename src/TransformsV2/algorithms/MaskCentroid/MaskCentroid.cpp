@@ -47,7 +47,7 @@ Point2D<float> calculateMaskCentroidWithContext(
 
     for (auto const & pixel: mask) {
         if (ctx.shouldCancel()) {
-            throw std::runtime_error("Computation cancelled");
+            return Point2D<float>(0.0f, 0.0f);
         }
 
         sum_x += static_cast<float>(pixel.x);

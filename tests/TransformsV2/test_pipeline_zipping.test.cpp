@@ -94,10 +94,11 @@ TEST_CASE("TransformPipeline - Multi-Input Execution", "[transforms][v2][pipelin
     // We must specify the InputElement type explicitly as tuple<Line2D, Point2D<float>>
     using InputTuple = std::tuple<Line2D, Point2D<float>>;
     auto result_view = pipeline.executeFromView<InputTuple>(pipeline_input_view);
+    REQUIRE(result_view.has_value());
 
     // 7. Verify Results
     int count = 0;
-    for (auto [time, result_variant]: result_view) {
+    for (auto [time, result_variant]: *result_view) {
         float val = std::get<float>(result_variant);
 
         if (count == 0) {

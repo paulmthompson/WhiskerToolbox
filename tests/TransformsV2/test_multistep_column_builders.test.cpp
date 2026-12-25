@@ -148,7 +148,8 @@ TEST_CASE("MultiStep timestamp - ZScoreNormalizeV2 with fixed params",
                      ZScoreNormalizationParamsV2{.mean = 2.0f, .std_dev = 1.0f});
 
     auto provider = buildPipelineColumnProvider(*dm, "src", row_times, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 5);
     // z = (x - 2) / 1 → -2, -1, 0, 1, 2
@@ -170,7 +171,8 @@ TEST_CASE("MultiStep timestamp - element steps return NaN for missing timestamps
                      ZScoreNormalizationParamsV2{.mean = 20.0f, .std_dev = 10.0f});
 
     auto provider = buildPipelineColumnProvider(*dm, "src", row_times, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK_THAT(values[0], WithinAbs(-1.0f, 1e-5f));// (10-20)/10 = -1
@@ -185,7 +187,8 @@ TEST_CASE("MultiStep timestamp - empty pipeline falls back to passthrough",
 
     TransformPipeline pipeline;// empty, no steps, no reduction
     auto provider = buildPipelineColumnProvider(*dm, "src", row_times, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK(values[0] == 5.0f);
@@ -209,9 +212,8 @@ TEST_CASE("MultiStep timestamp - range reduction on timestamp rows is rejected",
                      ZScoreNormalizationParamsV2{.mean = 5.0f, .std_dev = 5.0f});
     pipeline.setRangeReductionErased("MeanValue", std::any{});
 
-    CHECK_THROWS_AS(
-            buildPipelineColumnProvider(*dm, "src", row_times, std::move(pipeline)),
-            std::runtime_error);
+    CHECK_FALSE(
+            buildPipelineColumnProvider(*dm, "src", row_times, std::move(pipeline)).has_value());
 }
 
 // =============================================================================
@@ -235,7 +237,8 @@ TEST_CASE("MultiStep interval - element steps + MeanValue reduction",
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "src", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 2);
     // Interval [0,4]: values 0,1,2,3,4 → z-scores with mean=0,std=1 → same → mean = 2.0
@@ -259,7 +262,8 @@ TEST_CASE("MultiStep interval - element steps transform values before reduction"
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "src", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 1);
     CHECK_THAT(values[0], WithinAbs(0.0f, 1e-5f));
@@ -280,7 +284,8 @@ TEST_CASE("MultiStep interval - element steps with MaxValue reduction",
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "src", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 1);
     CHECK_THAT(values[0], WithinAbs(2.0f, 1e-5f));
@@ -315,7 +320,8 @@ TEST_CASE("MultiStep interval - ZScore with pre-reductions (full pipeline)",
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "src", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 2);
     // Mean of z-scored data should be ~0 for each interval
@@ -344,7 +350,8 @@ TEST_CASE("MultiStep interval - pre-reduction computes per-interval stats",
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "src", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 2);
     CHECK_THAT(values[0], WithinAbs(2.0f, 1e-5f));
@@ -377,7 +384,8 @@ TEST_CASE("MultiStep recipe - timestamp rows with element step JSON",
     recipe.pipeline_json = json;
 
     auto provider = buildProviderFromRecipe(*dm, recipe, row_times, nullptr);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     // z = (x - 10) / 10: -1, 0, 1
@@ -411,7 +419,8 @@ TEST_CASE("MultiStep recipe - interval rows with step + reduction JSON",
     recipe.pipeline_json = json;
 
     auto provider = buildProviderFromRecipe(*dm, recipe, {}, intervals);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 1);
     CHECK_THAT(values[0], WithinAbs(0.0f, 1e-5f));
@@ -452,7 +461,8 @@ TEST_CASE("MultiStep recipe - interval rows with pre-reductions + steps JSON",
     recipe.pipeline_json = json;
 
     auto provider = buildProviderFromRecipe(*dm, recipe, {}, intervals);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 2);
     // Mean of z-scored data should be ~0
@@ -473,9 +483,8 @@ TEST_CASE("MultiStep timestamp - invalid source key throws",
     pipeline.addStep("ZScoreNormalizeV2",
                      ZScoreNormalizationParamsV2{.mean = 0.0f, .std_dev = 1.0f});
 
-    CHECK_THROWS_AS(
-            buildPipelineColumnProvider(*dm, "nonexistent", row_times, std::move(pipeline)),
-            std::runtime_error);
+    CHECK_FALSE(
+            buildPipelineColumnProvider(*dm, "nonexistent", row_times, std::move(pipeline)).has_value());
 }
 
 TEST_CASE("MultiStep interval - empty interval series",
@@ -490,7 +499,8 @@ TEST_CASE("MultiStep interval - empty interval series",
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "src", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     CHECK(values.empty());
 }
@@ -508,7 +518,8 @@ TEST_CASE("MultiStep interval - single-element interval",
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "src", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 1);
     CHECK_THAT(values[0], WithinAbs(0.0f, 1e-5f));
@@ -527,7 +538,8 @@ TEST_CASE("MultiStep interval - reduction-only pipeline still works (regression)
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "src", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 1);
     CHECK_THAT(values[0], WithinAbs(2.0f, 1e-5f));
@@ -548,6 +560,7 @@ TEST_CASE("MultiStep end-to-end - lazy tensor with multi-step columns",
     pipe1.setRangeReductionErased("MeanValue", std::any{});
     auto col1 = buildIntervalPipelineProvider(
             *dm, "src", intervals, std::move(pipe1));
+    REQUIRE(col1.has_value());
 
     // Column 2: ZScore(mean=55, std=10) → MeanValue
     TransformPipeline pipe2;
@@ -556,11 +569,12 @@ TEST_CASE("MultiStep end-to-end - lazy tensor with multi-step columns",
     pipe2.setRangeReductionErased("MeanValue", std::any{});
     auto col2 = buildIntervalPipelineProvider(
             *dm, "src", intervals, std::move(pipe2));
+    REQUIRE(col2.has_value());
 
     // Assemble lazy tensor
     std::vector<ColumnSource> columns = {
-            {"raw_mean", std::move(col1)},
-            {"zscore_mean", std::move(col2)}};
+            {"raw_mean", std::move(*col1)},
+            {"zscore_mean", std::move(*col2)}};
 
     auto tensor = TensorData::createFromLazyColumns(
             2, std::move(columns), RowDescriptor::ordinal(2));

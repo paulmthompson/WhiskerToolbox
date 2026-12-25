@@ -17,10 +17,10 @@
 #include <rfl/json.hpp>
 
 #include <any>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <typeindex>
 #include <utility>
@@ -82,14 +82,22 @@ void RangeReductionRegistry::registerParamHandling(std::string const & name) {
 
     // Register factory that creates executor from JSON
     // Capture the reduction by value (shared_ptr copy)
-    param_executor_factories_[name] = [reduction](std::string const & json) {
+    param_executor_factories_[name] =
+            [reduction, name](std::string const & json)
+            -> std::expected<std::unique_ptr<IRangeReductionParamExecutor>, PipelineError> {
         auto params = rfl::json::read<Params, rfl::DefaultIfMissing>(json);
         if (!params) {
-            throw std::runtime_error("Failed to parse reduction parameters: " +
-                                     std::string(params.error().what()));
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::ParameterParseError,
+                    .operation_name = name,
+                    .message = "Failed to parse reduction parameters: " +
+                               std::string(params.error().what())});
         }
         if (auto err = parameter_schema::detail::validateFields(*params)) {
-            throw std::runtime_error("Invalid reduction parameters: " + *err);
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::ParameterParseError,
+                    .operation_name = name,
+                    .message = "Invalid reduction parameters: " + *err});
         }
         return std::make_unique<TypedRangeReductionParamExecutor<Element, Scalar, Params>>(
                 reduction, std::move(*params));
@@ -118,10 +126,7 @@ void RangeReductionRegistry::registerParamHandling(std::string const & name) {
         param_deserializers_with_error_[params_type_index] = diag_deserializer;
         param_deserializers_[params_type_index] = [diag_deserializer](std::string const & json) -> std::any {
             auto res = diag_deserializer(json);
-            if (!res.has_value()) {
-                throw std::runtime_error("Failed to parse parameters: " + res.error);
-            }
-            return std::move(res.value);
+            return res.has_value() ? std::move(res.value) : std::any{};
         };
     }
 

@@ -153,7 +153,8 @@ TEST_CASE("MaskData - timestamp-row via CalculateMaskArea pipeline",
     pipeline.addStep("CalculateMaskArea", MaskAreaParams{});
 
     auto provider = buildPipelineColumnProvider(dm, "masks", row_times, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK_THAT(values[0], WithinAbs(4.0f, 0.01));
@@ -174,7 +175,8 @@ TEST_CASE("MaskData - timestamp-row with missing timestamps returns NaN",
     pipeline.addStep("CalculateMaskArea", MaskAreaParams{});
 
     auto provider = buildPipelineColumnProvider(dm, "masks", row_times, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK_THAT(values[0], WithinAbs(4.0f, 0.01));
@@ -191,9 +193,8 @@ TEST_CASE("MaskData - empty pipeline rejected (non-float source)",
     auto row_times = makeRowTimes({0});
 
     // Empty pipeline on MaskData → pipelineProducesFloat returns false
-    CHECK_THROWS_AS(
-            buildPipelineColumnProvider(dm, "masks", row_times, TransformPipeline{}),
-            std::runtime_error);
+    CHECK_FALSE(
+            buildPipelineColumnProvider(dm, "masks", row_times, TransformPipeline{}).has_value());
 }
 
 // =============================================================================
@@ -217,10 +218,9 @@ TEST_CASE("MaskData - interval-row throws (gather not yet supported)",
     pipeline.addStep("CalculateMaskArea", MaskAreaParams{});
     pipeline.setRangeReductionErased("MeanValue", std::any{});
 
-    // Build succeeds (validation is type-index based), but materialization
-    // throws because gatherAndExecutePipeline doesn't support MaskData.
+    // Eager build-time validation rejects unsupported gather containers without throwing.
     auto provider = buildIntervalPipelineProvider(dm, "masks", intervals, std::move(pipeline));
-    CHECK_THROWS(provider());
+    CHECK_FALSE(provider.has_value());
 }
 
 // =============================================================================
@@ -240,7 +240,8 @@ TEST_CASE("LineData - timestamp-row via CalculateLineLength pipeline",
     pipeline.addStep("CalculateLineLength", LineLengthParams{});
 
     auto provider = buildPipelineColumnProvider(dm, "lines", row_times, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK_THAT(values[0], WithinAbs(10.0f, 0.01));
@@ -260,7 +261,8 @@ TEST_CASE("LineData - timestamp-row with missing timestamps returns NaN",
     pipeline.addStep("CalculateLineLength", LineLengthParams{});
 
     auto provider = buildPipelineColumnProvider(dm, "lines", row_times, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK_THAT(values[0], WithinAbs(10.0f, 0.01));
@@ -276,9 +278,8 @@ TEST_CASE("LineData - empty pipeline rejected (non-float source)",
 
     auto row_times = makeRowTimes({0});
 
-    CHECK_THROWS_AS(
-            buildPipelineColumnProvider(dm, "lines", row_times, TransformPipeline{}),
-            std::runtime_error);
+    CHECK_FALSE(
+            buildPipelineColumnProvider(dm, "lines", row_times, TransformPipeline{}).has_value());
 }
 
 // =============================================================================
@@ -299,7 +300,7 @@ TEST_CASE("LineData - interval-row throws (gather not yet supported)",
     pipeline.setRangeReductionErased("MeanValue", std::any{});
 
     auto provider = buildIntervalPipelineProvider(dm, "lines", intervals, std::move(pipeline));
-    CHECK_THROWS(provider());
+    CHECK_FALSE(provider.has_value());
 }
 
 // =============================================================================
@@ -315,9 +316,8 @@ TEST_CASE("PointData - empty pipeline rejected (non-float element type)",
     auto row_times = makeRowTimes({0});
 
     // Empty pipeline on PointData → pipelineProducesFloat returns false
-    CHECK_THROWS_AS(
-            buildPipelineColumnProvider(dm, "points", row_times, TransformPipeline{}),
-            std::runtime_error);
+    CHECK_FALSE(
+            buildPipelineColumnProvider(dm, "points", row_times, TransformPipeline{}).has_value());
 }
 
 TEST_CASE("PointData - interval-row throws (gather not supported)",
@@ -334,7 +334,7 @@ TEST_CASE("PointData - interval-row throws (gather not supported)",
     pipeline.setRangeReductionErased("MeanValue", std::any{});
 
     auto provider = buildIntervalPipelineProvider(dm, "points", intervals, std::move(pipeline));
-    CHECK_THROWS(provider());
+    CHECK_FALSE(provider.has_value());
 }
 
 // =============================================================================
@@ -359,16 +359,18 @@ TEST_CASE("Integration - lazy tensor with MaskData and LineData columns",
     TransformPipeline pipe_mask;
     pipe_mask.addStep("CalculateMaskArea", MaskAreaParams{});
     auto col0 = buildPipelineColumnProvider(dm, "masks", row_times, std::move(pipe_mask));
+    REQUIRE(col0.has_value());
 
     // Column 1: line length
     TransformPipeline pipe_line;
     pipe_line.addStep("CalculateLineLength", LineLengthParams{});
     auto col1 = buildPipelineColumnProvider(dm, "lines", row_times, std::move(pipe_line));
+    REQUIRE(col1.has_value());
 
     // Assemble lazy tensor
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{"mask_area", std::move(col0), {}});
-    columns.push_back(ColumnSource{"line_length", std::move(col1), {}});
+    columns.push_back(ColumnSource{"mask_area", std::move(*col0), {}});
+    columns.push_back(ColumnSource{"line_length", std::move(*col1), {}});
 
     auto tensor = TensorData::createFromLazyColumns(
             row_times.size(), std::move(columns), RowDescriptor::ordinal(row_times.size()));
@@ -417,7 +419,8 @@ TEST_CASE("MaskData - buildProviderFromRecipe with pipeline JSON",
     })";
 
     auto provider = buildProviderFromRecipe(dm, recipe, row_times, nullptr);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK_THAT(values[0], WithinAbs(4.0f, 0.01));
@@ -447,7 +450,8 @@ TEST_CASE("LineData - buildProviderFromRecipe with pipeline JSON",
     })";
 
     auto provider = buildProviderFromRecipe(dm, recipe, row_times, nullptr);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK_THAT(values[0], WithinAbs(10.0f, 0.01));
@@ -480,7 +484,7 @@ TEST_CASE("MaskData - interval recipe via JSON throws (gather not supported)",
     })";
 
     auto provider = buildProviderFromRecipe(dm, recipe, {}, intervals);
-    CHECK_THROWS(provider());
+    CHECK_FALSE(provider.has_value());
 }
 
 TEST_CASE("RaggedAnalogTimeSeries - interval-row gatherAndExecutePipeline with MeanValue reduction",
@@ -505,7 +509,8 @@ TEST_CASE("RaggedAnalogTimeSeries - interval-row gatherAndExecutePipeline with M
     pipeline.setRangeReductionErased("MeanValue", std::any{});
 
     auto provider = buildIntervalPipelineProvider(dm, "areas", intervals, std::move(pipeline));
-    auto const values = provider();
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
 
     REQUIRE(values.size() == 3U);
     CHECK_THAT(values[0], WithinAbs(4.0f, 0.01));

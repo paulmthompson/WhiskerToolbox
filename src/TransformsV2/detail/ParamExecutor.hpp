@@ -14,11 +14,13 @@
 
 #include "TransformTypes/TransformTypes.hpp"
 #include "core/ComputeContext.hpp"
+#include "core/PipelineError.hpp"
 #include "extension/ElementTransform.hpp"
 
 #include <any>
 #include <cassert>
 #include <cstddef>
+#include <expected>
 #include <memory>
 #include <span>
 #include <string>
@@ -84,10 +86,15 @@ inline constexpr bool is_in_variant_v = is_in_variant<T, Variant>::value;
 class IParamExecutor {
 public:
     virtual ~IParamExecutor() = default;
-    virtual ElementVariant execute(std::string const & name, ElementVariant const & input) const = 0;
+
+    [[nodiscard]] virtual std::expected<ElementVariant, PipelineError> execute(
+            std::string const & name,
+            ElementVariant const & input) const = 0;
 
     // Supports arbitrary input types (e.g. tuples) for the head of a multi-input pipeline
-    virtual ElementVariant executeAny(std::string const & name, std::any const & input) const = 0;
+    [[nodiscard]] virtual std::expected<ElementVariant, PipelineError> executeAny(
+            std::string const & name,
+            std::any const & input) const = 0;
 
     /**
      * @brief Execute this step across a homogeneous contiguous batch stored in `BatchVariant`.
@@ -96,27 +103,30 @@ public:
      * with zero per-element `ElementVariant` boxing and zero registry lookups. Custom
      * `IParamExecutor` implementations fall back to element-by-element `execute()`.
      */
-    virtual void executeBatchErased(
+    [[nodiscard]] virtual std::expected<void, PipelineError> executeBatchErased(
             std::string const & name,
             BatchVariant const & input_batch,
             BatchVariant & output_batch,
             ComputeContext const & ctx = {}) const;
 };
 
-inline void IParamExecutor::executeBatchErased(
+inline std::expected<void, PipelineError> IParamExecutor::executeBatchErased(
         std::string const & name,
         BatchVariant const & input_batch,
         BatchVariant & output_batch,
         ComputeContext const & /*ctx*/) const {
-    std::visit(
-            [&](auto const & in_vec) {
+    return std::visit(
+            [&](auto const & in_vec) -> std::expected<void, PipelineError> {
                 if (in_vec.empty()) {
                     output_batch = BatchVariant{};
-                    return;
+                    return {};
                 }
-                ElementVariant first = this->execute(name, ElementVariant{in_vec[0]});
-                std::visit(
-                        [&](auto && first_out) {
+                auto first = this->execute(name, ElementVariant{in_vec[0]});
+                if (!first.has_value()) {
+                    return std::unexpected(std::move(first.error()));
+                }
+                return std::visit(
+                        [&](auto && first_out) -> std::expected<void, PipelineError> {
                             using OutElem = std::decay_t<decltype(first_out)>;
                             auto * out_vec = std::get_if<std::vector<OutElem>>(&output_batch);
                             if (out_vec == nullptr) {
@@ -126,11 +136,22 @@ inline void IParamExecutor::executeBatchErased(
                             out_vec->reserve(in_vec.size());
                             out_vec->push_back(std::forward<decltype(first_out)>(first_out));
                             for (std::size_t i = 1U; i < in_vec.size(); ++i) {
-                                ElementVariant res = this->execute(name, ElementVariant{in_vec[i]});
-                                out_vec->push_back(std::get<OutElem>(std::move(res)));
+                                auto res = this->execute(name, ElementVariant{in_vec[i]});
+                                if (!res.has_value()) {
+                                    return std::unexpected(std::move(res.error()));
+                                }
+                                auto * typed_res = std::get_if<OutElem>(&*res);
+                                if (typed_res == nullptr) {
+                                    return std::unexpected(PipelineError{
+                                            .code = PipelineErrorCode::OutputTypeMismatch,
+                                            .operation_name = name,
+                                            .message = "Inconsistent element output type in batch execution"});
+                                }
+                                out_vec->push_back(std::move(*typed_res));
                             }
+                            return {};
                         },
-                        std::move(first));
+                        std::move(*first));
             },
             input_batch);
 }
@@ -141,7 +162,9 @@ inline void IParamExecutor::executeBatchErased(
 class ITimeGroupedParamExecutor {
 public:
     virtual ~ITimeGroupedParamExecutor() = default;
-    virtual BatchVariant execute(std::string const & name, BatchVariant const & input_span) const = 0;
+    [[nodiscard]] virtual std::expected<BatchVariant, PipelineError> execute(
+            std::string const & name,
+            BatchVariant const & input_span) const = 0;
 };
 
 /**
@@ -175,11 +198,15 @@ public:
 
     [[nodiscard]] bool hasBoundCallable() const noexcept { return bound_fn_ != nullptr; }
 
-    ElementVariant execute(std::string const & name, ElementVariant const & input_any) const override;
+    [[nodiscard]] std::expected<ElementVariant, PipelineError> execute(
+            std::string const & name,
+            ElementVariant const & input_any) const override;
 
-    ElementVariant executeAny(std::string const & name, std::any const & input_any) const override;
+    [[nodiscard]] std::expected<ElementVariant, PipelineError> executeAny(
+            std::string const & name,
+            std::any const & input_any) const override;
 
-    void executeBatchErased(
+    [[nodiscard]] std::expected<void, PipelineError> executeBatchErased(
             std::string const & name,
             BatchVariant const & input_batch,
             BatchVariant & output_batch,
@@ -202,7 +229,9 @@ public:
 
     explicit TypedTimeGroupedParamExecutor(Params params);
 
-    BatchVariant execute(std::string const & name, BatchVariant const & input_span_any) const override;
+    [[nodiscard]] std::expected<BatchVariant, PipelineError> execute(
+            std::string const & name,
+            BatchVariant const & input_span_any) const override;
 
 private:
     std::shared_ptr<TypedTimeGroupedTransform<In, Out, Params> const> bound_fn_;

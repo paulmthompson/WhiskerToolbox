@@ -1,9 +1,9 @@
 #include "TransformsV2/algorithms/ZScoreNormalization/ZScoreNormalizationV2.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
-#include "TransformsV2/io/ParameterIO.hpp"
-#include "TransformsV2/io/PipelineLoader.hpp"
 #include "TransformsV2/core/RangeReductionRegistry.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
+#include "TransformsV2/io/ParameterIO.hpp"
+#include "TransformsV2/io/PipelineLoader.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -23,35 +23,35 @@ using namespace Neuralyzer::Transforms::V2::Examples;
 
 TEST_CASE("ZScoreNormalizationV2 - Parameter Deserialization", "[transforms][zscore][v2][debug]") {
     // Verify that the transform is registered
-    auto& registry = ElementRegistry::instance();
-    
+    auto & registry = ElementRegistry::instance();
+
     // Check what transforms are available
     auto all_names = registry.getAllTransformNames();
     INFO("Total registered transforms: " << all_names.size());
-    
+
     bool found_zscore = false;
     bool found_mask = false;
-    for (auto const& name : all_names) {
+    for (auto const & name: all_names) {
         if (name == "ZScoreNormalizeV2") found_zscore = true;
         if (name == "CalculateMaskArea") found_mask = true;
     }
     INFO("Found ZScoreNormalizeV2: " << found_zscore);
     INFO("Found CalculateMaskArea: " << found_mask);
-    
+
     // First check MaskArea (which should work)
-    auto const* mask_metadata = registry.getMetadata("CalculateMaskArea");
+    auto const * mask_metadata = registry.getMetadata("CalculateMaskArea");
     REQUIRE(mask_metadata != nullptr);
     std::string const mask_params_json = R"({"scale_factor": 1.5})";
     auto mask_params_any = loadParametersForTransform("CalculateMaskArea", mask_params_json);
     INFO("MaskArea params has_value: " << mask_params_any.has_value());
     REQUIRE(mask_params_any.has_value());
-    
+
     // Now check ZScoreNormalizeV2
-    auto const* metadata = registry.getMetadata("ZScoreNormalizeV2");
+    auto const * metadata = registry.getMetadata("ZScoreNormalizeV2");
     REQUIRE(metadata != nullptr);
     INFO("Transform metadata found");
     INFO("params_type name: " << metadata->params_type.name());
-    
+
     // Partial JSON omits bound fields (mean/std_dev); DefaultIfMissing supplies defaults
     std::string const params_json = R"({"clamp_outliers": false, "outlier_threshold": 3.0, "epsilon": 0.00000001})";
 
@@ -66,12 +66,12 @@ TEST_CASE("ZScoreNormalizationV2 - Parameter Deserialization", "[transforms][zsc
 
     // Try the registry deserialize
     auto params_any = loadParametersForTransform("ZScoreNormalizeV2", params_json);
-    
+
     if (!params_any.has_value()) {
         FAIL("Parameter deserialization returned empty any");
     }
     REQUIRE(params_any.has_value());
-    
+
     // Try to cast to the correct type
     auto params = std::any_cast<ZScoreNormalizationParamsV2>(params_any);
     CHECK(params.clamp_outliers == false);
@@ -108,7 +108,9 @@ TEST_CASE("ZScoreNormalizationV2 - Value Store Pattern", "[transforms][zscore][v
         pipeline.addStepWithBindings("ZScoreNormalizeV2", params, bindings);
 
         // Execute pipeline
-        auto result = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        REQUIRE(result_res.has_value());
+        auto result = *result_res;
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 5);
@@ -157,7 +159,9 @@ TEST_CASE("ZScoreNormalizationV2 - Value Store Pattern", "[transforms][zscore][v
 
         pipeline.addStepWithBindings("ZScoreNormalizeV2", params, bindings);
 
-        auto result = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        REQUIRE(result_res.has_value());
+        auto result = *result_res;
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 5);
@@ -186,7 +190,9 @@ TEST_CASE("ZScoreNormalizationV2 - Value Store Pattern", "[transforms][zscore][v
         TransformPipeline pipeline;
         pipeline.addStep("ZScoreNormalizeV2", params);
 
-        auto result = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        REQUIRE(result_res.has_value());
+        auto result = *result_res;
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 5);
@@ -231,7 +237,7 @@ TEST_CASE("ZScoreNormalizationV2 - JSON Pipeline Loading", "[transforms][zscore]
         if (!pipeline) {
             FAIL("Pipeline loading failed: " << pipeline.error().what());
         }
-        REQUIRE(pipeline);  // rfl::Result is truthy on success
+        REQUIRE(pipeline);// rfl::Result is truthy on success
 
         // Create test data
         std::vector<float> data{1.0f, 2.0f, 3.0f, 4.0f, 5.0f};
@@ -243,7 +249,9 @@ TEST_CASE("ZScoreNormalizationV2 - JSON Pipeline Loading", "[transforms][zscore]
         auto input = std::make_shared<AnalogTimeSeries>(data, times);
 
         // Execute the loaded pipeline
-        auto result = pipeline.value().executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.value().executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        REQUIRE(result_res.has_value());
+        auto result = *result_res;
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 5);
@@ -286,7 +294,7 @@ TEST_CASE("ZScoreNormalizationV2 - JSON Pipeline Loading", "[transforms][zscore]
         if (!pipeline) {
             FAIL("Pipeline loading failed: " << pipeline.error().what());
         }
-        REQUIRE(pipeline);  // rfl::Result is truthy on success
+        REQUIRE(pipeline);// rfl::Result is truthy on success
 
         // Create data with outlier
         std::vector<float> data{1.0f, 2.0f, 3.0f, 4.0f, 50.0f};
@@ -297,7 +305,9 @@ TEST_CASE("ZScoreNormalizationV2 - JSON Pipeline Loading", "[transforms][zscore]
 
         auto input = std::make_shared<AnalogTimeSeries>(data, times);
 
-        auto result = pipeline.value().executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.value().executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        REQUIRE(result_res.has_value());
+        auto result = *result_res;
 
         REQUIRE(result != nullptr);
 
@@ -365,7 +375,9 @@ TEST_CASE("ZScoreNormalizationV2 - Edge Cases", "[transforms][zscore][v2][edge]"
                 {"std_dev", "computed_std"}};
         pipeline.addStepWithBindings("ZScoreNormalizeV2", params, bindings);
 
-        auto result = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        REQUIRE(result_res.has_value());
+        auto result = *result_res;
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 0);
@@ -387,7 +399,9 @@ TEST_CASE("ZScoreNormalizationV2 - Edge Cases", "[transforms][zscore][v2][edge]"
                 {"std_dev", "computed_std"}};
         pipeline.addStepWithBindings("ZScoreNormalizeV2", params, bindings);
 
-        auto result = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        REQUIRE(result_res.has_value());
+        auto result = *result_res;
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 1);
@@ -414,7 +428,9 @@ TEST_CASE("ZScoreNormalizationV2 - Edge Cases", "[transforms][zscore][v2][edge]"
                 {"std_dev", "computed_std"}};
         pipeline.addStepWithBindings("ZScoreNormalizeV2", params, bindings);
 
-        auto result = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        REQUIRE(result_res.has_value());
+        auto result = *result_res;
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 5);

@@ -1311,7 +1311,21 @@ void TransformsV2Properties_Widget::onExecuteClicked() {
         Neuralyzer::Transforms::V2::PipelineExecutionProvenance prov;
         auto result = executePipelineWithProvenance(
                 input_variant.value(), pipeline_result.value(), prov);
-        spdlog::debug("[TransformsV2Widget] executePipelineWithProvenance returned variant index={}", result.index());
+        if (!result.has_value()) {
+            std::string const err_msg =
+                    Neuralyzer::Transforms::V2::formatPipelineError(result.error());
+            spdlog::error("[TransformsV2Widget] Execution error: {}", err_msg);
+            _error_label->setStyleSheet("color: red; font-weight: bold; padding: 4px;");
+            _error_label->setText(
+                    tr("Execution error: %1").arg(QString::fromUtf8(err_msg)));
+            _error_label->setVisible(true);
+            _progress_bar->setVisible(false);
+            _progress_label->setVisible(false);
+            updateExecuteButtonState();
+            return;
+        }
+        spdlog::debug("[TransformsV2Widget] executePipelineWithProvenance returned variant index={}",
+                      result->index());
 
         auto end_time = std::chrono::steady_clock::now();
         auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -1335,7 +1349,7 @@ void TransformsV2Properties_Widget::onExecuteClicked() {
         }
         static_cast<void>(dm->writeData(
                 output_key,
-                result,
+                *result,
                 time_key,
                 ContainerWriteOptions{
                         .mode = ContainerWriteMode::WholesaleReplacement,

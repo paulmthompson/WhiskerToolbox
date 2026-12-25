@@ -5,9 +5,9 @@
  * Compiles ordered sequences of element-wise, time-grouped, container, and reduction steps into
  * fused execution segments with pre-bound parameter executors and `PipelineValueStore` bindings.
  * Pure element-wise segments execute in L1-sized (`512`-element) contiguous batches and assemble
- * output containers via single-pass bulk `PipelineOutputBuilder::finalize()`, optionally recording
- * `PipelineExecutionProvenance` (`StepRecipe`s, index mappings, and composed `CouplingStencil`s)
- * without touching `EntityRegistry` on unbound calls.
+ * output containers via single-pass bulk `PipelineOutputBuilder::finalize()`, returning expected
+ * configuration, lookup, type, binding, and cooperative-cancellation failures via
+ * `std::expected<..., PipelineError>` without adding wrapper overhead inside inner element loops.
  *
  * @note Owns container-to-container pipeline execution; `DataManager` key lookup and bound
  *       `EntityRegistry::commitOpNode` recording belong to `DataManagerIntegration` and commands.
@@ -15,45 +15,44 @@
 #ifndef NEURALYZER_V2_TRANSFORM_PIPELINE_HPP
 #define NEURALYZER_V2_TRANSFORM_PIPELINE_HPP
 
-#include "ElementRegistry.hpp"// ElementRegistry
+#include "ElementRegistry.hpp"
+#include "PipelineError.hpp"
 #include "PipelineValueStore/PipelineValueStore.hpp"
-#include "RangeReductionRegistry.hpp"        // RangeReductionRegistry
-#include "RangeReductionStep.hpp"            // RangeReductionStep
-#include "detail/ExtractElement.hpp"         // extractElement
-#include "detail/PipelineOutputBuilder.hpp"  // PipelineOutputBuilder
-#include "detail/PipelineStep.hpp"           // PipelineStep
-#include "detail/ReductionStep.hpp"          // ReductionStep
-#include "extension/ParameterBinding.hpp"    // applyBindingsErased
-#include "extension/ValueProjectionTypes.hpp"// ValueProjectionFn
+#include "RangeReductionRegistry.hpp"
+#include "RangeReductionStep.hpp"
+#include "detail/ExtractElement.hpp"
+#include "detail/PipelineOutputBuilder.hpp"
+#include "detail/PipelineStep.hpp"
+#include "detail/ReductionStep.hpp"
+#include "extension/ParameterBinding.hpp"
+#include "extension/ValueProjectionTypes.hpp"
 
-//#include "CoreGeometry/lines.hpp"
-//#include "CoreGeometry/masks.hpp"
-//#include "CoreGeometry/points.hpp"
-#include "DataManager/DataManagerTypes.hpp"// DataTypeVariant
+#include "DataManager/DataManagerTypes.hpp"
 #include "Entity/Lineage/CouplingStencil.hpp"
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
-#include "TransformTypes/TransformTypes.hpp"// ElementVariant, BatchVariant
+#include "TransformTypes/TransformTypes.hpp"
 
-#include <algorithm> // std::ranges::stable_sort
-#include <any>       // std::any
-#include <functional>// std::function
-#include <map>       // std::map
-#include <memory>    // std::shared_ptr
-#include <optional>  // std::optional
-#include <ranges>    // std::ranges::input_range
-#include <span>      // std::span
-#include <string>    // std::string
+#include <algorithm>
+#include <any>
+#include <cassert>
+#include <expected>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
 #include <type_traits>
-#include <typeindex>// std::type_index
-#include <utility>  // std::pair
+#include <typeindex>
+#include <utility>
 #include <variant>
-#include <vector>// std::vector
+#include <vector>
 
 namespace Neuralyzer::Transforms::V2 {
 
 using Neuralyzer::TypeTraits::ElementFor_t;
-
 
 /**
  * @brief Step recipes, temporal coupling stencil, and flat-index mapping captured during
@@ -84,12 +83,6 @@ struct PipelineExecutionProvenance {
 
 /**
  * @brief Derive the flat-index provenance mapping for a single-input container transform step.
- *
- * When a ragged input container (`PointData`, `LineData`, `MaskData`, `RaggedAnalogTimeSeries`)
- * is reduced to a chronologically sorted `AnalogTimeSeries` with one sample per unique input
- * timestamp block, preserves the exact chronological permutation via `PiecewiseRunMap` whenever
- * the input storage blocks are out of order, and uses compact `AffineBijection1To1` or
- * `TimeGroupedMapping` RLE encodings when already strictly sorted.
  */
 [[nodiscard]] Neuralyzer::Entity::Lineage::MappingDescriptor deriveContainerTransformMapping(
         DataTypeVariant const & input,
@@ -99,7 +92,7 @@ struct PipelineExecutionProvenance {
 // Batch Variant Helpers
 // ============================================================================
 
-void pushToBatch(BatchVariant & batch, ElementVariant const & element);
+[[nodiscard]] bool pushToBatch(BatchVariant & batch, ElementVariant const & element);
 
 BatchVariant initBatchFromElement(ElementVariant const & element);
 
@@ -112,82 +105,28 @@ void clearBatch(BatchVariant & batch);
 // ============================================================================
 
 /**
- * @brief Builder for chaining multiple transforms together
- * 
- * This class enables composing a sequence of transforms that will be applied
- * in order, with automatic container type transitions.
- * 
- * The pipeline is fully generic and works with any compatible transforms.
- * 
- * Example usage:
- * ```cpp
- * auto pipeline = TransformPipeline()
- *     .addStep("CalculateMaskArea", MaskAreaParams{})
- *     .addStep("SumReduction", SumReductionParams{});
- * 
- * // Execute with correct input/output types
- * std::shared_ptr<AnalogTimeSeries> result = pipeline.execute<MaskData, AnalogTimeSeries>(mask_data);
- * ```
+ * @brief Builder and executor for chaining multiple transforms together.
  */
 class TransformPipeline {
 public:
     TransformPipeline() = default;
 
-    /**
-     * @brief Add a transform step to the pipeline
-     * 
-     * @tparam Params Parameter type for this transform
-     * @param transform_name Name of the registered transform
-     * @param params Parameters for the transform
-     * @return Reference to this pipeline for chaining
-     */
     template<typename Params>
     TransformPipeline & addStep(std::string const & transform_name, Params params) {
         steps_.emplace_back(transform_name, std::move(params));
         return *this;
     }
 
-    /**
-     * @brief Add a transform step with no parameters
-     */
     TransformPipeline & addStep(std::string const & transform_name) {
         steps_.emplace_back(transform_name);
         return *this;
     }
 
-    /**
-     * @brief Add a pre-constructed pipeline step
-     * 
-     * This is useful for loading pipelines from JSON where the step
-     * is constructed separately with type-erased parameters.
-     * 
-     * @param step Pre-constructed pipeline step
-     * @return Reference to this pipeline for chaining
-     */
     TransformPipeline & addStep(PipelineStep step) {
         steps_.push_back(std::move(step));
         return *this;
     }
 
-    /**
-     * @brief Add a transform step with parameters and value store bindings
-     * 
-     * This is a convenience method that combines addStep with parameter bindings
-     * for the V2 value store pattern. Bindings map value store keys to parameter
-     * field names.
-     * 
-     * @tparam Params Parameter type for this transform
-     * @param transform_name Name of the registered transform
-     * @param params Parameters for the transform
-     * @param bindings Map of param field names to value store keys
-     * @return Reference to this pipeline for chaining
-     * 
-     * @example
-     * ```cpp
-     * pipeline.addStepWithBindings("ZScoreNormalizeV2", ZScoreParams{},
-     *     {{"mean", "computed_mean"}, {"std_dev", "computed_std"}});
-     * ```
-     */
     template<typename Params>
     TransformPipeline & addStepWithBindings(
             std::string const & transform_name,
@@ -203,34 +142,10 @@ public:
     // Pre-Execution Reductions (V2 Value Store Pattern)
     // ========================================================================
 
-    /**
-     * @brief Add a pre-execution reduction that populates the value store
-     *
-     * Pre-execution reductions compute scalar values from the input data
-     * BEFORE transform steps execute. The results are stored in the
-     * PipelineValueStore and can be bound to transform parameters.
-     *
-     * This enables patterns like ZScore normalization where mean and std
-     * must be computed first, then used in the transform.
-     *
-     * @param reduction_name Name of registered range reduction (e.g., "Mean")
-     * @param output_key Key to store result under in the value store
-     * @return Reference to this pipeline for chaining
-     *
-     * @example
-     * ```cpp
-     * auto pipeline = TransformPipeline()
-     *     .addPreReduction("Mean", "computed_mean")
-     *     .addPreReduction("StandardDeviation", "computed_std")
-     *     .addStep("ZScoreNormalize", ZScoreParams{})
-     *     .withBindings("ZScoreNormalize", {{"mean", "computed_mean"}, {"std_dev", "computed_std"}});
-     * ```
-     */
     TransformPipeline & addPreReduction(std::string const & reduction_name,
                                         std::string const & output_key) {
         ReductionStep step(reduction_name, output_key);
 
-        // Populate type info from registry if available
         auto & registry = RangeReductionRegistry::instance();
         if (auto const * meta = registry.getMetadata(reduction_name)) {
             step.input_type = meta->input_type;
@@ -242,15 +157,6 @@ public:
         return *this;
     }
 
-    /**
-     * @brief Add a pre-execution reduction with parameters
-     *
-     * @tparam Params Parameter type for the reduction
-     * @param reduction_name Name of registered range reduction
-     * @param output_key Key to store result under
-     * @param params Parameters for the reduction
-     * @return Reference to this pipeline for chaining
-     */
     template<typename Params>
     TransformPipeline & addPreReduction(std::string const & reduction_name,
                                         std::string const & output_key,
@@ -267,25 +173,11 @@ public:
         return *this;
     }
 
-    /**
-     * @brief Add a pre-constructed reduction step
-     *
-     * Useful for loading from JSON where the step is constructed separately.
-     *
-     * @param step Pre-constructed reduction step
-     * @return Reference to this pipeline for chaining
-     */
     TransformPipeline & addPreReduction(ReductionStep step) {
         pre_reductions_.push_back(std::move(step));
         return *this;
     }
 
-    /**
-     * @brief Add multiple pre-execution reductions at once
-     *
-     * @param reductions Vector of reduction steps
-     * @return Reference to this pipeline for chaining
-     */
     TransformPipeline & addPreReductions(std::vector<ReductionStep> reductions) {
         for (auto & r: reductions) {
             pre_reductions_.push_back(std::move(r));
@@ -293,23 +185,14 @@ public:
         return *this;
     }
 
-    /**
-     * @brief Check if the pipeline has pre-execution reductions
-     */
     [[nodiscard]] bool hasPreReductions() const noexcept {
         return !pre_reductions_.empty();
     }
 
-    /**
-     * @brief Get the pre-execution reduction steps
-     */
     [[nodiscard]] std::vector<ReductionStep> const & getPreReductions() const noexcept {
         return pre_reductions_;
     }
 
-    /**
-     * @brief Clear all pre-execution reductions
-     */
     void clearPreReductions() noexcept {
         pre_reductions_.clear();
     }
@@ -318,28 +201,6 @@ public:
     // Terminal Range Reduction
     // ========================================================================
 
-    /**
-     * @brief Set a terminal range reduction for the pipeline
-     *
-     * A range reduction is applied after all element transforms to collapse
-     * a range of elements into a scalar. Applied by executePipeline(),
-     * gatherAndExecutePipeline(), and TensorColumnBuilders after element transforms.
-     *
-     * @tparam IntermediateElement Element type after all element transforms
-     * @tparam Scalar Output scalar type
-     * @tparam Params Parameter type for the reduction
-     * @param reduction_name Name of the registered range reduction
-     * @param params Parameters for the reduction
-     * @return Reference to this pipeline for chaining
-     *
-     * @example
-     * ```cpp
-     * auto pipeline = TransformPipeline()
-     *     .addStep("NormalizeEventTime", NormalizeTimeParams{})
-     *     .setRangeReduction<NormalizedEvent, float>("FirstPositiveLatency",
-     *                                                 FirstPositiveLatencyParams{});
-     * ```
-     */
     template<typename IntermediateElement, typename Scalar, typename Params>
     TransformPipeline & setRangeReduction(std::string const & reduction_name, Params params) {
         range_reduction_ = RangeReductionStep{reduction_name, std::move(params)};
@@ -348,26 +209,12 @@ public:
         return *this;
     }
 
-    /**
-     * @brief Set a stateless terminal range reduction
-     */
     template<typename IntermediateElement, typename Scalar>
     TransformPipeline & setRangeReduction(std::string const & reduction_name) {
         return setRangeReduction<IntermediateElement, Scalar, NoReductionParams>(
                 reduction_name, NoReductionParams{});
     }
 
-    /**
-     * @brief Set a terminal range reduction with type-erased parameters
-     *
-     * This is used when loading pipelines from JSON where parameter types
-     * are resolved at runtime via the registry. The input/output types will
-     * be determined from the reduction's metadata.
-     *
-     * @param reduction_name Name of the registered range reduction
-     * @param params Type-erased parameters (must match the reduction's expected type)
-     * @return Reference to this pipeline for chaining
-     */
     TransformPipeline & setRangeReductionErased(std::string const & reduction_name,
                                                 std::any params) {
         auto & registry = RangeReductionRegistry::instance();
@@ -386,31 +233,20 @@ public:
         return *this;
     }
 
-    /**
-     * @brief Check if the pipeline has a terminal range reduction
-     */
     [[nodiscard]] bool hasRangeReduction() const noexcept {
         return range_reduction_.has_value();
     }
 
-    /**
-     * @brief Get the range reduction step (if set)
-     */
     [[nodiscard]] std::optional<RangeReductionStep> const & getRangeReduction() const noexcept {
         return range_reduction_;
     }
 
     /**
-     * @brief Return a copy with all step and reduction parameter bindings applied.
-     *
-     * @param store Value store used to resolve each `param_bindings` entry
-     * @return Bound pipeline copy; the original pipeline is not modified
+     * @brief Return a copy with all step parameter bindings applied from @p store.
      */
-    [[nodiscard]] TransformPipeline withBoundParameters(PipelineValueStore const & store) const;
+    [[nodiscard]] std::expected<TransformPipeline, PipelineError>
+    withBoundParameters(PipelineValueStore const & store) const;
 
-    /**
-     * @brief Clear the terminal range reduction
-     */
     void clearRangeReduction() noexcept {
         range_reduction_.reset();
     }
@@ -421,18 +257,13 @@ private:
 
     struct Segment {
         bool is_element_wise = false;
-        std::vector<size_t> step_indices;// Indices into steps_
+        std::vector<size_t> step_indices;
         std::type_index input_type = typeid(void);
         std::type_index output_type = typeid(void);
 
-        // Compiled step executors for L1-chunked span execution
         std::vector<CompiledBatchStep> batch_steps;
 
-        // Fallback fused element function
-        std::function<ElementVariant(ElementVariant)> fused_fn;
-
-        // For compiled time-grouped segment
-        std::function<BatchVariant(BatchVariant const &)> time_grouped_fn;
+        std::function<std::expected<BatchVariant, PipelineError>(BatchVariant const &)> time_grouped_fn;
     };
 
     template<typename InputContainer>
@@ -447,13 +278,20 @@ private:
     }
 
     /**
-     * @brief Internal L1-chunked execution for pure element-wise segments
+     * @brief Internal L1-chunked execution for pure element-wise segments.
      */
     template<typename InputContainer, typename OutputContainer>
-    std::shared_ptr<OutputContainer> executeFusedImpl(
+    [[nodiscard]] std::expected<std::shared_ptr<OutputContainer>, PipelineError> executeFusedImpl(
             InputContainer const & input,
             std::vector<CompiledBatchStep> const & batch_steps,
-            PipelineExecutionProvenance * out_provenance = nullptr) const {
+            PipelineExecutionProvenance * out_provenance = nullptr,
+            ComputeContext const & ctx = {}) const {
+
+        if (ctx.shouldCancel()) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::Cancelled,
+                    .message = "Computation cancelled"});
+        }
 
         using InputElement = ElementFor_t<InputContainer>;
         using OutputElement = ElementFor_t<OutputContainer>;
@@ -471,19 +309,35 @@ private:
             std::get<std::vector<InputElement>>(batch_a).reserve(kL1BatchChunkSize);
             BatchVariant batch_b;
 
-            auto flush_chunk = [&]() {
+            auto flush_chunk = [&]() -> std::expected<void, PipelineError> {
                 if (chunk_times.empty()) {
-                    return;
+                    return {};
+                }
+                if (ctx.shouldCancel()) {
+                    return std::unexpected(PipelineError{
+                            .code = PipelineErrorCode::Cancelled,
+                            .message = "Computation cancelled"});
                 }
                 BatchVariant * curr = &batch_a;
                 BatchVariant * next = &batch_b;
                 for (auto const & [step_name, exec_ptr]: batch_steps) {
-                    exec_ptr->executeBatchErased(step_name, *curr, *next);
+                    if (auto ok = exec_ptr->executeBatchErased(step_name, *curr, *next, ctx);
+                        !ok.has_value()) {
+                        return std::unexpected(std::move(ok.error()));
+                    }
+                    if (ctx.shouldCancel()) {
+                        return std::unexpected(PipelineError{
+                                .code = PipelineErrorCode::Cancelled,
+                                .operation_name = step_name,
+                                .message = "Computation cancelled"});
+                    }
                     std::swap(curr, next);
                 }
                 auto * out_vec = std::get_if<std::vector<OutputElement>>(curr);
                 if (out_vec == nullptr) {
-                    throw std::runtime_error("Fused batch execution produced unexpected output type");
+                    return std::unexpected(PipelineError{
+                            .code = PipelineErrorCode::OutputTypeMismatch,
+                            .message = "Fused batch execution produced unexpected output type"});
                 }
                 builder.addBatch(chunk_times, *out_vec);
                 chunk_times.clear();
@@ -493,6 +347,7 @@ private:
                     auto & restored = batch_a.emplace<std::vector<InputElement>>();
                     restored.reserve(kL1BatchChunkSize);
                 }
+                return {};
             };
 
             for (auto const & elem: input.elements()) {
@@ -500,22 +355,37 @@ private:
                 std::get<std::vector<InputElement>>(batch_a).push_back(
                         extractElement<decltype(elem), InputElement>(elem));
                 if (chunk_times.size() >= kL1BatchChunkSize) {
-                    flush_chunk();
+                    if (auto ok = flush_chunk(); !ok.has_value()) {
+                        return std::unexpected(std::move(ok.error()));
+                    }
                 }
             }
-            flush_chunk();
+            if (auto ok = flush_chunk(); !ok.has_value()) {
+                return std::unexpected(std::move(ok.error()));
+            }
         } else {
             for (auto const & elem: input.elements()) {
+                if (ctx.shouldCancel()) {
+                    return std::unexpected(PipelineError{
+                            .code = PipelineErrorCode::Cancelled,
+                            .message = "Computation cancelled"});
+                }
                 auto const time = extractTime(elem);
                 InputElement const & data = extractElement<decltype(elem), InputElement>(elem);
                 ElementVariant current{data};
                 for (auto const & [step_name, exec_ptr]: batch_steps) {
-                    current = exec_ptr->execute(step_name, current);
+                    auto next_elem = exec_ptr->execute(step_name, current);
+                    if (!next_elem.has_value()) {
+                        return std::unexpected(std::move(next_elem.error()));
+                    }
+                    current = std::move(*next_elem);
                 }
                 if (auto const * result = std::get_if<OutputElement>(&current)) {
                     builder.add(time, *result);
                 } else {
-                    throw std::runtime_error("Fused execution produced unexpected type");
+                    return std::unexpected(PipelineError{
+                            .code = PipelineErrorCode::OutputTypeMismatch,
+                            .message = "Fused execution produced unexpected type"});
                 }
             }
         }
@@ -527,16 +397,23 @@ private:
     }
 
     /**
-     * @brief Internal execution logic with known types
+     * @brief Internal execution logic with known types and time-grouped segment transitions.
      */
     template<typename InputContainer, typename OutputContainer>
-    std::shared_ptr<OutputContainer> executeImpl(
+    [[nodiscard]] std::expected<std::shared_ptr<OutputContainer>, PipelineError> executeImpl(
             InputContainer const & input,
             std::vector<Segment> const & segments,
-            PipelineExecutionProvenance * out_provenance = nullptr) const {
+            PipelineExecutionProvenance * out_provenance = nullptr,
+            ComputeContext const & ctx = {}) const {
         if (segments.size() == 1 && segments[0].is_element_wise) {
             return executeFusedImpl<InputContainer, OutputContainer>(
-                    input, segments[0].batch_steps, out_provenance);
+                    input, segments[0].batch_steps, out_provenance, ctx);
+        }
+
+        if (ctx.shouldCancel()) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::Cancelled,
+                    .message = "Computation cancelled"});
         }
 
         PipelineOutputBuilder<OutputContainer, ElementFor_t<OutputContainer>> builder(
@@ -564,8 +441,17 @@ private:
         bool any_frame_dropped = false;
         std::vector<FrameProvenanceRecord> retained_frames;
 
-        auto process_buffer = [&](TimeFrameIndex t, std::size_t src_start, std::uint32_t src_count_at_t) {
-            if (!buffer_initialized || getBatchSize(time_buffer) == 0) return;
+        auto process_buffer = [&](TimeFrameIndex t,
+                                  std::size_t src_start,
+                                  std::uint32_t src_count_at_t) -> std::expected<void, PipelineError> {
+            if (!buffer_initialized || getBatchSize(time_buffer) == 0) {
+                return {};
+            }
+            if (ctx.shouldCancel()) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::Cancelled,
+                        .message = "Computation cancelled"});
+            }
 
             BatchVariant current_batch = std::move(time_buffer);
             buffer_initialized = false;
@@ -576,19 +462,32 @@ private:
                     BatchVariant * curr = &current_batch;
                     BatchVariant * next = &next_batch;
                     for (auto const & [step_name, exec_ptr]: seg.batch_steps) {
-                        exec_ptr->executeBatchErased(step_name, *curr, *next);
+                        if (auto ok = exec_ptr->executeBatchErased(step_name, *curr, *next, ctx);
+                            !ok.has_value()) {
+                            return std::unexpected(std::move(ok.error()));
+                        }
+                        if (ctx.shouldCancel()) {
+                            return std::unexpected(PipelineError{
+                                    .code = PipelineErrorCode::Cancelled,
+                                    .operation_name = step_name,
+                                    .message = "Computation cancelled"});
+                        }
                         std::swap(curr, next);
                     }
                     if (curr != &current_batch) {
                         current_batch = std::move(*curr);
                     }
                 } else {
-                    current_batch = seg.time_grouped_fn(current_batch);
+                    auto next_grouped = seg.time_grouped_fn(current_batch);
+                    if (!next_grouped.has_value()) {
+                        return std::unexpected(std::move(next_grouped.error()));
+                    }
+                    current_batch = std::move(*next_grouped);
                 }
             }
 
-            std::visit(
-                    [&](auto const & vec) {
+            return std::visit(
+                    [&](auto const & vec) -> std::expected<void, PipelineError> {
                         using VecT = std::decay_t<decltype(vec)>;
                         using ValT = typename VecT::value_type;
 
@@ -613,8 +512,11 @@ private:
                                     all_frames_single_output = false;
                                 }
                             }
+                            return {};
                         } else {
-                            throw std::runtime_error("Pipeline output type mismatch");
+                            return std::unexpected(PipelineError{
+                                    .code = PipelineErrorCode::OutputTypeMismatch,
+                                    .message = "Pipeline output type mismatch"});
                         }
                     },
                     current_batch);
@@ -624,7 +526,10 @@ private:
             auto const time = extractTime(elem);
 
             if (!first_element && time != current_time) {
-                process_buffer(current_time, frame_src_start, frame_input_count);
+                if (auto ok = process_buffer(current_time, frame_src_start, frame_input_count);
+                    !ok.has_value()) {
+                    return std::unexpected(std::move(ok.error()));
+                }
                 frame_src_start = src_flat_cursor;
                 frame_input_count = 0U;
             }
@@ -640,13 +545,18 @@ private:
             if (!buffer_initialized) {
                 time_buffer = initBatchFromElement(val);
                 buffer_initialized = true;
-            } else {
-                pushToBatch(time_buffer, val);
+            } else if (!pushToBatch(time_buffer, val)) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::InputTypeMismatch,
+                        .message = "Type mismatch in pushToBatch"});
             }
         }
 
         if (buffer_initialized && getBatchSize(time_buffer) > 0) {
-            process_buffer(current_time, frame_src_start, frame_input_count);
+            if (auto ok = process_buffer(current_time, frame_src_start, frame_input_count);
+                !ok.has_value()) {
+                return std::unexpected(std::move(ok.error()));
+            }
         }
 
         if (out_provenance != nullptr) {
@@ -697,54 +607,36 @@ private:
 
 public:
     /**
-     * @brief Execute pipeline and return variant result (Generalist)
-     * 
-     * Determines output container type at runtime based on pipeline steps
-     * and input raggedness. This is the primary entry point for runtime-composed
-     * pipelines (e.g. from UI) where the output type is not known at compile time.
-     * 
-     * Uses a buffered execution model that handles transitions between element-wise
-     * and time-grouped transforms.
-     * 
-     * @see executeOptimized For compile-time known types with automatic optimization
-     * @see executeFused For high-performance pure element-wise pipelines
+     * @brief Execute pipeline and return variant result without throwing on configuration/type errors.
      */
     template<typename InputContainer>
-    DataTypeVariant execute(
+    [[nodiscard]] std::expected<DataTypeVariant, PipelineError> execute(
             InputContainer const & input,
-            PipelineExecutionProvenance * out_provenance) const;
+            PipelineExecutionProvenance * out_provenance,
+            ComputeContext const & ctx = {}) const;
 
     template<typename InputContainer>
-    DataTypeVariant execute(InputContainer const & input) const {
-        return execute<InputContainer>(input, nullptr);
+    [[nodiscard]] std::expected<DataTypeVariant, PipelineError> execute(
+            InputContainer const & input,
+            ComputeContext const & ctx = {}) const {
+        return execute<InputContainer>(input, nullptr, ctx);
     }
 
     /**
-     * @brief Execute pipeline with automatic fusion optimization (Dispatcher)
-     * 
-     * Analyzes the pipeline structure and chooses the optimal execution strategy:
-     * - Pure element chains: Fused single-pass execution (via executeFused)
-     * - Chains with time-grouped: Materialized intermediate execution (via execute)
-     * 
-     * Use this when the output type is known at compile time.
-     * 
-     * @tparam InputContainer Input container type
-     * @tparam OutputContainer Output container type
-     * @param input Input data
-     * @return Output container
-     * 
-     * @see executeFused The specialized implementation for pure element pipelines
-     * @see execute The general implementation handling time-grouped transforms
+     * @brief Execute pipeline with automatic fusion optimization when output type is known at compile time.
      */
     template<typename InputContainer, typename OutputContainer>
-    std::shared_ptr<OutputContainer> executeOptimized(InputContainer const & input) const {
+    [[nodiscard]] std::expected<std::shared_ptr<OutputContainer>, PipelineError> executeOptimized(
+            InputContainer const & input,
+            ComputeContext const & ctx = {}) const {
         if (steps_.empty()) {
-            throw std::runtime_error("Pipeline has no steps");
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::EmptyPipeline,
+                    .message = "Pipeline has no steps"});
         }
 
         auto & registry = ElementRegistry::instance();
 
-        // Analyze pipeline: check if all steps are element-level (fusible)
         bool all_element_level = true;
         for (auto const & step: steps_) {
             auto const * meta = registry.getMetadata(step.transform_name);
@@ -755,124 +647,123 @@ public:
         }
 
         if (all_element_level) {
-            // Pure element pipeline - use fusion for maximum performance
-            return executeFused<InputContainer, OutputContainer>(input);
-        } else {
-            // Has time-grouped transforms - use standard execution with variant
-            auto result_variant = execute<InputContainer>(input);
-
-            // Unwrap the variant to get the typed result
-            auto result = std::get<std::shared_ptr<OutputContainer>>(result_variant);
-            return result;
+            return executeFused<InputContainer, OutputContainer>(input, ctx);
         }
+
+        auto result_variant = execute<InputContainer>(input, nullptr, ctx);
+        if (!result_variant.has_value()) {
+            return std::unexpected(std::move(result_variant.error()));
+        }
+
+        auto const * result = std::get_if<std::shared_ptr<OutputContainer>>(&*result_variant);
+        if (result == nullptr) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::OutputTypeMismatch,
+                    .message = "Pipeline output container type mismatch"});
+        }
+        return *result;
     }
 
     /**
-     * @brief Execute a multi-step element-level pipeline with full fusion (Specialist)
-     * 
-     * For element→element→element pipelines (no time-grouped transforms),
-     * this composes all transforms into a single function and executes in
-     * one pass with zero intermediate allocations.
-     * 
-     * Example: Mask2D → skeletonize → fitLine → resample
-     * Results in: for (mask : masks) { output.add(resample(fitLine(skeletonize(mask)))); }
-     * 
-     * Performance:
-     * - Single pass through input data
-     * - No intermediate container allocations
-     * - Intermediate values stay hot in CPU cache
-     * - Type erasure overhead (~1-2 pointer dereferences per element per step)
-     * 
-     * Implementation:
-     * Uses runtime function composition with type-erased intermediate values.
-     * This allows arbitrary pipeline lengths determined at runtime (e.g., from UI).
-     * 
-     * @tparam InputContainer Input container type
-     * @tparam OutputContainer Output container type
-     * @param input Input data
-     * @return Output with composed transformation applied
-     * 
-     * @see executeOptimized Automatic selection of this method
-     * @see executeAsView For lazy evaluation without materialization
+     * @brief Execute a multi-step element-level pipeline with full fusion.
      */
     template<typename InputContainer, typename OutputContainer>
-    std::shared_ptr<OutputContainer> executeFused(InputContainer const & input) const {
+    [[nodiscard]] std::expected<std::shared_ptr<OutputContainer>, PipelineError> executeFused(
+            InputContainer const & input,
+            ComputeContext const & ctx = {}) const {
         if (steps_.empty()) {
-            throw std::runtime_error("Pipeline has no steps");
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::EmptyPipeline,
+                    .message = "Pipeline has no steps"});
         }
 
         auto & registry = ElementRegistry::instance();
-
-        // V2 Pattern: Execute pre-reductions and apply bindings before transforms
         using InputElement = ElementFor_t<InputContainer>;
+        using OutputElement = ElementFor_t<OutputContainer>;
 
         PipelineValueStore store;
         if (hasPreReductions()) {
-            // For AnalogTimeSeries, use raw float span directly (no copying)
-            // Pre-reductions should use "Raw" variants (MeanValueRaw, StdValueRaw, etc.)
             if constexpr (requires { input.getAnalogTimeSeries(); }) {
                 auto data_span = input.getAnalogTimeSeries();
-                executePreReductions<float>(data_span, store);
+                if (auto ok = executePreReductions<float>(data_span, store); !ok.has_value()) {
+                    return std::unexpected(std::move(ok.error()));
+                }
             } else if constexpr (requires { input.getData(); }) {
-                // Generic getData() path for other container types
                 auto const & data = input.getData();
                 std::span<InputElement const> data_span(data.data(), data.size());
-                executePreReductions<InputElement>(data_span, store);
+                if (auto ok = executePreReductions<InputElement>(data_span, store); !ok.has_value()) {
+                    return std::unexpected(std::move(ok.error()));
+                }
             }
-            // Apply computed values to step parameters via bindings
-            applyBindingsToSteps(store);
+            if (auto ok = applyBindingsToSteps(store); !ok.has_value()) {
+                return std::unexpected(std::move(ok.error()));
+            }
         }
 
         std::vector<CompiledBatchStep> batch_steps;
         batch_steps.reserve(steps_.size());
 
-        // Verify all steps are element-level (not time-grouped)
-        for (auto const & step: steps_) {
+        std::type_index expected_in_type = typeid(InputElement);
+        for (size_t i = 0; i < steps_.size(); ++i) {
+            auto const & step = steps_[i];
             auto const * meta = registry.getMetadata(step.transform_name);
             if (!meta) {
-                throw std::runtime_error("Transform not found: " + step.transform_name);
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::UnknownTransform,
+                        .step_index = i,
+                        .operation_name = step.transform_name,
+                        .message = "Transform not found: " + step.transform_name});
+            }
+            if (meta->is_time_grouped) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::UnsupportedOperation,
+                        .step_index = i,
+                        .operation_name = step.transform_name,
+                        .message = "executeFused() does not support time-grouped transforms: " +
+                                   step.transform_name});
+            }
+            if (meta->input_type != expected_in_type) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::InputTypeMismatch,
+                        .step_index = i,
+                        .operation_name = step.transform_name,
+                        .message = "Step input type mismatch for transform: " + step.transform_name});
             }
             auto executor = registry.createTypedExecutor(
                     step.transform_name,
                     TypeTriple{meta->input_type, meta->output_type, meta->params_type},
                     step.params);
+            if (!executor.has_value()) {
+                executor.error().step_index = i;
+                return std::unexpected(std::move(executor.error()));
+            }
             batch_steps.emplace_back(
                     step.transform_name,
-                    std::shared_ptr<IParamExecutor const>(std::move(executor)));
+                    std::shared_ptr<IParamExecutor const>(std::move(*executor)));
+            expected_in_type = meta->output_type;
         }
 
-        return executeFusedImpl<InputContainer, OutputContainer>(input, batch_steps);
+        if (expected_in_type != typeid(OutputElement)) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::OutputTypeMismatch,
+                    .message = "Pipeline output element type does not match OutputContainer"});
+        }
+
+        return executeFusedImpl<InputContainer, OutputContainer>(input, batch_steps, nullptr, ctx);
     }
 
-    /**
-     * @brief Get the number of steps in the pipeline
-     */
     size_t size() const { return steps_.size(); }
 
-    /**
-     * @brief Check if the pipeline is empty
-     */
     bool empty() const { return steps_.empty(); }
 
-    /**
-     * @brief Get information about a specific step
-     */
     std::string const & getStepName(size_t index) const {
         return steps_.at(index).transform_name;
     }
 
-    /**
-     * @brief Get the step at a specific index
-     */
     PipelineStep const & getStep(size_t index) const {
         return steps_.at(index);
     }
 
-    /**
-     * @brief Check if the pipeline contains only element-level transforms
-     *
-     * Returns false if any step is a time-grouped transform.
-     */
     [[nodiscard]] bool isElementWiseOnly() const {
         if (steps_.empty()) return true;
 
@@ -887,44 +778,62 @@ public:
     }
 
     /**
-     * @brief Execute pipeline on a generic view (View-Based Entry Point)
-     * 
-     * Allows executing the pipeline on any range that yields (TimeFrameIndex, InputElement) pairs.
-     * This is essential for multi-input pipelines where the input is a zipped view (e.g. RaggedZipView).
-     * 
-     * @tparam InputElement The type of the data element in the view (e.g. Mask2D, tuple<Line2D, Point2D>)
-     * @tparam View The range type
-     * @param view The input view
-     * @return Lazy range view of (TimeFrameIndex, ElementVariant) pairs
+     * @brief Execute pipeline on a generic view, validating step chain eagerly before returning the view.
      */
     template<typename InputElement, std::ranges::input_range View>
-    auto executeFromView(View && view) const {
+    [[nodiscard]] auto executeFromView(View && view) const {
+        using ComposedFn = std::function<ElementVariant(InputElement const &)>;
+
+        auto make_view = [](View && v, ComposedFn fn) {
+            return std::forward<View>(v) |
+                   std::views::transform([composed_fn = std::move(fn)](auto const & elem) {
+                       auto const time = extractTime(elem);
+                       InputElement const & input_ref =
+                               extractElement<decltype(elem), InputElement>(elem);
+                       ElementVariant output_any = composed_fn(input_ref);
+                       return std::make_pair(time, std::move(output_any));
+                   });
+        };
+        using ViewResultType = decltype(make_view(std::forward<View>(view), ComposedFn{}));
+        using ReturnType = std::expected<ViewResultType, PipelineError>;
+
         if (steps_.empty()) {
-            throw std::runtime_error("Pipeline has no steps");
+            return ReturnType{std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::EmptyPipeline,
+                    .message = "Pipeline has no steps"})};
         }
 
         auto & registry = ElementRegistry::instance();
 
-        // Note: V2 pattern uses pre-reductions and parameter bindings instead of preprocessing.
-        // Statistics should be computed via pre-reductions and bound to parameters.
-
-        // Verify all steps are element-level (not time-grouped)
-        for (auto const & step: steps_) {
+        std::type_index expected_in_type = typeid(InputElement);
+        for (size_t i = 0; i < steps_.size(); ++i) {
+            auto const & step = steps_[i];
             auto const * meta = registry.getMetadata(step.transform_name);
             if (!meta) {
-                throw std::runtime_error("Transform not found: " + step.transform_name);
+                return ReturnType{std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::UnknownTransform,
+                        .step_index = i,
+                        .operation_name = step.transform_name,
+                        .message = "Transform not found: " + step.transform_name})};
             }
             if (meta->is_time_grouped) {
-                throw std::runtime_error(
-                        "executeFromView() does not support time-grouped transforms. "
-                        "Use execute() instead for pipelines with time-grouped steps.");
+                return ReturnType{std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::UnsupportedOperation,
+                        .step_index = i,
+                        .operation_name = step.transform_name,
+                        .message = "executeFromView() does not support time-grouped transforms. "
+                                   "Use execute() instead for pipelines with time-grouped steps."})};
             }
+            if (meta->input_type != expected_in_type) {
+                return ReturnType{std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::InputTypeMismatch,
+                        .step_index = i,
+                        .operation_name = step.transform_name,
+                        .message = "Step input type mismatch in executeFromView(): " +
+                                   step.transform_name})};
+            }
+            expected_in_type = meta->output_type;
         }
-
-        // --- HEAD-TAIL EXECUTION STRATEGY ---
-        // We split the pipeline into Head (first step) and Tail (rest).
-        // Head handles the conversion from InputElement (which might be a tuple) to ElementVariant.
-        // Tail handles the standard ElementVariant -> ElementVariant chain.
 
         auto const & head_step = steps_.front();
         auto const * head_meta = registry.getMetadata(head_step.transform_name);
@@ -934,361 +843,191 @@ public:
                            head_meta->output_type,
                            head_meta->params_type},
                 head_step.params);
-        auto shared_head_executor = std::shared_ptr<IParamExecutor const>(std::move(head_executor));
+        if (!head_executor.has_value()) {
+            head_executor.error().step_index = 0U;
+            return ReturnType{std::unexpected(std::move(head_executor.error()))};
+        }
+        auto shared_head_executor = std::shared_ptr<IParamExecutor const>(std::move(*head_executor));
 
-        // Build Head Function: InputElement -> ElementVariant
         auto head_fn = [executor = std::move(shared_head_executor),
                         name = head_step.transform_name](InputElement const & input) -> ElementVariant {
-            // Wrap input in std::any to pass through the generic interface
             std::any input_any{input};
-            return executor->executeAny(name, input_any);
+            auto res = executor->executeAny(name, input_any);
+            assert(res.has_value());
+            return std::move(*res);
         };
 
-        // Build Tail Chain: ElementVariant -> ElementVariant
         std::vector<std::function<ElementVariant(ElementVariant)>> tail_chain;
         tail_chain.reserve(steps_.size() - 1);
 
         for (size_t i = 1; i < steps_.size(); ++i) {
             auto const & step = steps_[i];
             auto const * meta = registry.getMetadata(step.transform_name);
-            tail_chain.push_back(buildTypeErasedFunction(step, meta));
+            auto tail_fn = buildTypeErasedFunction(step, meta);
+            if (!tail_fn.has_value()) {
+                tail_fn.error().step_index = i;
+                return ReturnType{std::unexpected(std::move(tail_fn.error()))};
+            }
+            tail_chain.push_back(std::move(*tail_fn));
         }
 
-        // Compose Head and Tail
-        auto composed_fn = [head = std::move(head_fn), tail = std::move(tail_chain)](InputElement const & input) -> ElementVariant {
-            // Execute Head
+        ComposedFn composed_fn = [head = std::move(head_fn),
+                                  tail = std::move(tail_chain)](InputElement const & input) -> ElementVariant {
             ElementVariant current = head(input);
-
-            // Execute Tail
             for (auto const & transform: tail) {
                 current = transform(std::move(current));
             }
             return current;
         };
 
-        // Return a lazy view that applies the composed function to each element
-        return std::forward<View>(view) | std::views::transform([composed_fn](auto const & elem) {
-                   auto const time = extractTime(elem);
-                   InputElement const & input_ref =
-                           extractElement<decltype(elem), InputElement>(elem);
-
-                   // Apply composed transform chain (Head + Tail)
-                   ElementVariant output_any = composed_fn(input_ref);
-
-                   return std::make_pair(time, std::move(output_any));
-               });
+        return ReturnType{make_view(std::forward<View>(view), std::move(composed_fn))};
     }
 
     /**
-     * @brief Execute the pipeline and return a lazy view (Lazy Evaluator)
-     * 
-     * This method returns a lazy range view that applies all pipeline transforms
-     * on-demand as elements are accessed. No intermediate or output containers
-     * are materialized until the view is consumed.
-     * 
-     * This is the key method for view-based pipelines that eliminates all
-     * unnecessary materializations. The returned view can be:
-     * - Passed to further view transformations
-     * - Materialized into a container via range constructor
-     * - Consumed element-by-element in a loop
-     * 
-     * **Requirements:**
-     * - All pipeline steps must be element-level transforms (not time-grouped)
-     * - Input container must provide an elements() view
-     * 
-     * **Performance:**
-     * - Zero intermediate allocations
-     * - Computation happens on-demand (pull-based)
-     * - Optimal cache locality (transforms applied in sequence per element)
-     * 
-     * @tparam InputContainer Input container type (must have elements() view)
-     * @param input Input data
-     * @return Lazy range view of (TimeFrameIndex, OutputElement) pairs
-     * 
-     * @throws std::runtime_error if pipeline contains time-grouped transforms
-     * 
-     * @see executeAsViewTyped For type-safe lazy evaluation
-     * @see executeFused For eager evaluation with similar performance characteristics
-     * 
-     * @example
-     * ```cpp
-     * // Create pipeline
-     * auto pipeline = TransformPipeline()
-     *     .addStep("Skeletonize", params1)
-     *     .addStep("CalculateMaskArea", params2);
-     * 
-     * // Get lazy view - no computation yet!
-     * auto view = pipeline.executeAsView(mask_data);
-     * 
-     * // Option 1: Materialize into container
-     * auto result = std::make_shared<RaggedAnalogTimeSeries>(view);
-     * 
-     * // Option 2: Further transform the view
-     * auto filtered = view 
-     *     | std::views::filter([](auto pair) { return pair.second > 100.0f; });
-     * 
-     * // Option 3: Process elements on-demand
-     * for (auto [time, value] : view) {
-     *     // Transforms execute here, one element at a time
-     *     processValue(time, value);
-     * }
-     * ```
+     * @brief Execute the pipeline and return a lazy view wrapped in `std::expected`.
      */
     template<typename InputContainer>
         requires requires(InputContainer const & c) { c.elements(); }
-    auto executeAsView(InputContainer const & input) const {
+    [[nodiscard]] auto executeAsView(InputContainer const & input) const {
         using InputElement = ElementFor_t<InputContainer>;
         return executeFromView<InputElement>(input.elements());
     }
 
     /**
-     * @brief Execute pipeline as view with explicit output type (Type-Safe Lazy Evaluator)
-     * 
-     * This is a type-safe wrapper around executeAsView() that ensures the output
-     * type is known at compile time. The returned view yields (TimeFrameIndex, OutElement)
-     * pairs instead of (TimeFrameIndex, std::any).
-     * 
-     * @tparam InputContainer Input container type
-     * @tparam OutElement Expected output element type
-     * @param input Input data
-     * @return Lazy range view of (TimeFrameIndex, OutElement) pairs
-     * 
-     * @see executeAsView For the underlying generic implementation
-     * 
-     * @example
-     * ```cpp
-     * auto view = pipeline.executeAsViewTyped<MaskData, float>(mask_data);
-     * // view is a range of (TimeFrameIndex, float) pairs
-     * 
-     * auto result = std::make_shared<RaggedAnalogTimeSeries>(view);
-     * ```
+     * @brief Execute pipeline as view with explicit output type wrapped in `std::expected`.
      */
     template<typename InputContainer, typename OutElement>
         requires requires(InputContainer const & c) { c.elements(); }
-    auto executeAsViewTyped(InputContainer const & input) const {
+    [[nodiscard]] auto executeAsViewTyped(InputContainer const & input) const {
         auto any_view = executeAsView(input);
 
-        // Add a transform that unwraps the variant to the concrete output type
-        return any_view | std::views::transform([](auto pair) {
-                   return std::make_pair(
-                           pair.first,
-                           std::get<OutElement>(std::move(pair.second)));
-               });
+        auto wrap_typed = [](auto base_view) {
+            return std::move(base_view) | std::views::transform([](auto pair) {
+                       auto * typed = std::get_if<OutElement>(&pair.second);
+                       assert(typed != nullptr);
+                       return std::make_pair(pair.first, std::move(*typed));
+                   });
+        };
+        using TypedViewType = decltype(wrap_typed(std::move(*any_view)));
+        using ReturnType = std::expected<TypedViewType, PipelineError>;
+
+        if (!any_view.has_value()) {
+            return ReturnType{std::unexpected(std::move(any_view.error()))};
+        }
+
+        auto const * last_meta =
+                ElementRegistry::instance().getMetadata(steps_.back().transform_name);
+        if (!last_meta || last_meta->output_type != typeid(OutElement)) {
+            return ReturnType{std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::OutputTypeMismatch,
+                    .step_index = steps_.size() - 1U,
+                    .operation_name = steps_.back().transform_name,
+                    .message = "executeAsViewTyped() output element type mismatch"})};
+        }
+
+        return ReturnType{wrap_typed(std::move(*any_view))};
     }
 
 private:
-    /**
-     * @brief Execute pre-reductions and populate the value store
-     *
-     * This helper runs all pre-execution reductions on the input data and
-     * stores the results in the provided PipelineValueStore. The store can
-     * then be used to apply bindings to transform step parameters.
-     *
-     * @tparam InputElement The element type of the input data
-     * @param input_span Span of input elements to reduce
-     * @param store Value store to populate with reduction results
-     */
     template<typename InputElement>
-    void executePreReductions(std::span<InputElement const> input_span,
-                              PipelineValueStore & store) const {
+    [[nodiscard]] std::expected<void, PipelineError> executePreReductions(
+            std::span<InputElement const> input_span,
+            PipelineValueStore & store) const {
         if (pre_reductions_.empty()) {
-            return;
+            return {};
         }
 
         auto & registry = RangeReductionRegistry::instance();
 
-        for (auto const & reduction: pre_reductions_) {
-            // Wrap the input span in std::any for type-erased execution
+        for (size_t i = 0; i < pre_reductions_.size(); ++i) {
+            auto const & reduction = pre_reductions_[i];
             std::any input_any{input_span};
 
-            // For stateless reductions, provide NoReductionParams if params is empty
             std::any params_to_use = reduction.params.has_value()
                                              ? reduction.params
                                              : std::any{NoReductionParams{}};
 
-            // Execute the reduction using the registry's type-erased interface
-            std::any result_any = registry.executeErased(
+            auto result_any = registry.executeErased(
                     reduction.reduction_name,
                     reduction.input_type,
                     input_any,
                     params_to_use);
+            if (!result_any.has_value()) {
+                result_any.error().step_index = i;
+                return std::unexpected(std::move(result_any.error()));
+            }
 
-            // Store the result based on output type
-            // Try common scalar types and store in the value store
             if (reduction.output_type == std::type_index(typeid(float))) {
-                store.set(reduction.output_key, std::any_cast<float>(result_any));
+                if (auto const * v = std::any_cast<float>(&result_any->value)) {
+                    store.set(reduction.output_key, *v);
+                }
             } else if (reduction.output_type == std::type_index(typeid(double))) {
-                store.set(reduction.output_key, static_cast<float>(std::any_cast<double>(result_any)));
+                if (auto const * v = std::any_cast<double>(&result_any->value)) {
+                    store.set(reduction.output_key, static_cast<float>(*v));
+                }
             } else if (reduction.output_type == std::type_index(typeid(int))) {
-                store.set(reduction.output_key, std::any_cast<int>(result_any));
+                if (auto const * v = std::any_cast<int>(&result_any->value)) {
+                    store.set(reduction.output_key, *v);
+                }
             } else if (reduction.output_type == std::type_index(typeid(int64_t))) {
-                store.set(reduction.output_key, std::any_cast<int64_t>(result_any));
+                if (auto const * v = std::any_cast<int64_t>(&result_any->value)) {
+                    store.set(reduction.output_key, *v);
+                }
             } else if (reduction.output_type == std::type_index(typeid(std::string))) {
-                store.set(reduction.output_key, std::any_cast<std::string>(result_any));
+                if (auto const * v = std::any_cast<std::string>(&result_any->value)) {
+                    store.set(reduction.output_key, *v);
+                }
             }
-            // Other types are silently ignored - could log warning in the future
         }
+        return {};
     }
 
-    /**
-     * @brief Apply value store bindings to all pipeline steps
-     *
-     * Iterates through all steps and applies any configured bindings
-     * from the value store to their parameters.
-     *
-     * @param store Value store containing bound values
-     */
-    void applyBindingsToSteps(PipelineValueStore const & store) const {
-        for (auto const & step: steps_) {
+    [[nodiscard]] std::expected<void, PipelineError> applyBindingsToSteps(
+            PipelineValueStore const & store) const {
+        for (size_t i = 0; i < steps_.size(); ++i) {
+            auto const & step = steps_[i];
             if (step.hasBindings()) {
-                step.applyBindings(store);
+                if (auto ok = step.applyBindings(store); !ok.has_value()) {
+                    ok.error().step_index = i;
+                    return std::unexpected(std::move(ok.error()));
+                }
             }
         }
+        return {};
     }
 
-    /**
-     * @brief Build a type-erased transform function for runtime composition
-     * 
-     * Creates a std::function<ElementVariant(ElementVariant)> that:
-     * 1. Unpacks the input from variant using metadata-specified type
-     * 2. Executes the transform with the correct types
-     * 3. Packs the output back into variant
-     * 
-     * This enables runtime function composition for arbitrary pipeline lengths.
-     * 
-     * @param step The pipeline step to wrap
-     * @param meta Transform metadata (for type information)
-     * @return Type-erased function suitable for composition
-     */
-    std::function<ElementVariant(ElementVariant)> buildTypeErasedFunction(
+    [[nodiscard]] std::expected<std::function<ElementVariant(ElementVariant)>, PipelineError>
+    buildTypeErasedFunction(
             PipelineStep const & step,
             TransformMetadata const * meta) const;
 
-    /**
-     * @brief Build type-erased function for transforms with parameters
-     * 
-     * This version extracts parameters from step.params and captures them.
-     */
-    std::function<ElementVariant(ElementVariant)> buildTypeErasedFunctionWithParams(
+    [[nodiscard]] std::expected<std::function<ElementVariant(ElementVariant)>, PipelineError>
+    buildTypeErasedFunctionWithParams(
             PipelineStep const & step,
             std::type_index input_type,
             std::type_index output_type,
             std::type_index params_type) const;
 
-    /**
-     * @brief Execute transform with dynamic parameter type dispatch
-     * 
-     * Uses typed executors with captured parameters - no per-element dispatch!
-     */
-    template<typename InputElement, typename OutputElement>
-    OutputElement executeWithDynamicParams(
-            PipelineStep const & step,
-            InputElement const & input,
-            std::type_index param_type) const {
-        auto & registry = ElementRegistry::instance();
-
-        // Typed executor handles everything - zero dispatch overhead!
-        ElementVariant input_var{input};
-        ElementVariant result_var = registry.executeWithDynamicParams(
-                step.transform_name, input_var, step.params,
-                typeid(InputElement), typeid(OutputElement), param_type);
-
-        return std::get<OutputElement>(std::move(result_var));
-    }
-
-    /**
-     * @brief Execute time-grouped transform with dynamic parameter type dispatch
-     * 
-     * Uses typed executors with captured parameters - no per-element dispatch!
-     */
-    template<typename InputElement, typename OutputElement>
-    std::vector<OutputElement> executeTimeGroupedWithDynamicParams(
-            PipelineStep const & step,
-            std::span<InputElement const> inputs,
-            std::type_index param_type) const {
-        auto & registry = ElementRegistry::instance();
-
-        // Use the registry's dynamic parameter execution for time-grouped transforms
-        // This uses the registered factories to create a typed executor on the fly
-        std::vector<InputElement> input_vec(inputs.begin(), inputs.end());
-        BatchVariant input_batch{std::move(input_vec)};
-
-        BatchVariant result_batch = registry.executeTimeGroupedWithDynamicParams(
-                step.transform_name, input_batch, step.params,
-                typeid(InputElement), typeid(OutputElement), param_type);
-
-        return std::get<std::vector<OutputElement>>(std::move(result_batch));
-    }
-
     std::vector<PipelineStep> steps_;
-
-    /// Pre-execution reductions that populate the value store (V2 pattern)
     std::vector<ReductionStep> pre_reductions_;
-
-    /// Optional terminal range reduction step
     std::optional<RangeReductionStep> range_reduction_;
 };
 
 // ============================================================================
-// Value Projection Binding Methods
+// Value Projection Binding & Variant Pipeline Execution
 // ============================================================================
 
 /**
- * @brief Bind a pipeline with parameter bindings to produce a value projection factory
- *
- * Creates a factory function that takes PipelineValueStore and returns a value projection.
- * Values from the store are bound to transform parameters via the param_bindings field.
- *
- * **Primary Use Case: Raster Plots with Value Store**
- * @code
- * // Pipeline with param bindings (loaded from JSON)
- * auto pipeline = loadPipelineFromJson(R"({
- *     "steps": [{
- *         "transform": "NormalizeTimeV2",
- *         "params": {},
- *         "param_bindings": {"alignment_time": "alignment_time"}
- *     }]
- * })");
- *
- * auto factory = bindValueProjectionV2<EventWithId, float>(pipeline);
- *
- * for (size_t i = 0; i < gather_result.size(); ++i) {
- *     auto store = buildGatherRowStore(gather_result, i);
- *     auto projection = factory(store);
- *
- *     for (auto const& event : gather_result[i]->view()) {
- *         float norm_time = projection(event);  // Computed value
- *         EntityId id = event.id();             // From source element
- *         draw(norm_time, i, id);
- *     }
- * }
- * @endcode
- *
- * ## Binding Mechanism
- *
- * 1. Store receives values: `store.set("alignment_time", trial_start);`
- * 2. Pipeline steps have bindings: `{"alignment_time": "alignment_time"}`
- * 3. Factory applies bindings: step.params.alignment_time = store["alignment_time"]
- * 4. Projection uses bound params for transform
- *
- * @tparam InElement Input element type (e.g., EventWithId)
- * @tparam Value Output value type (e.g., float)
- * @param pipeline The transform pipeline with param_bindings
- * @return ValueProjectionFactoryV2 that produces projections from value store
- *
- * @throws std::runtime_error if pipeline is empty or contains unsupported transforms
- *
- * @see PipelineValueStore For value store documentation
- * @see buildGatherRowStore() For populating store with trial values
+ * @brief Bind a pipeline with parameter bindings to produce a value projection factory without throwing.
  */
 template<typename InElement, typename Value>
-ValueProjectionFactoryV2<InElement, Value> bindValueProjectionV2(TransformPipeline const & pipeline);
-
+[[nodiscard]] std::expected<ValueProjectionFactoryV2<InElement, Value>, PipelineError>
+bindValueProjectionV2(TransformPipeline const & pipeline);
 
 /**
- * @brief Execute pipeline on variant input
+ * @brief Execute pipeline on variant input without throwing on expected configuration/type errors.
  */
-DataTypeVariant executePipeline(
+[[nodiscard]] std::expected<DataTypeVariant, PipelineError> executePipeline(
         DataTypeVariant const & input,
         TransformPipeline const & pipeline,
         ComputeContext const & ctx = {});
@@ -1297,97 +1036,161 @@ DataTypeVariant executePipeline(
  * @brief Execute pipeline on variant input and capture provenance recipes, coupling stencil,
  *        and flat-index mapping for bound `OpNode` commitment.
  */
-DataTypeVariant executePipelineWithProvenance(
+[[nodiscard]] std::expected<DataTypeVariant, PipelineError> executePipelineWithProvenance(
         DataTypeVariant const & input,
         TransformPipeline const & pipeline,
         PipelineExecutionProvenance & out_provenance,
         ComputeContext const & ctx = {});
 
-
-extern template DataTypeVariant TransformPipeline::execute<RaggedAnalogTimeSeries>(RaggedAnalogTimeSeries const &, PipelineExecutionProvenance *) const;
-extern template DataTypeVariant TransformPipeline::execute<AnalogTimeSeries>(AnalogTimeSeries const &, PipelineExecutionProvenance *) const;
-extern template DataTypeVariant TransformPipeline::execute<MaskData>(MaskData const &, PipelineExecutionProvenance *) const;
-extern template DataTypeVariant TransformPipeline::execute<LineData>(LineData const &, PipelineExecutionProvenance *) const;
-extern template DataTypeVariant TransformPipeline::execute<PointData>(PointData const &, PipelineExecutionProvenance *) const;
+extern template std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute<RaggedAnalogTimeSeries>(
+        RaggedAnalogTimeSeries const &, PipelineExecutionProvenance *, ComputeContext const &) const;
+extern template std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute<AnalogTimeSeries>(
+        AnalogTimeSeries const &, PipelineExecutionProvenance *, ComputeContext const &) const;
+extern template std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute<MaskData>(
+        MaskData const &, PipelineExecutionProvenance *, ComputeContext const &) const;
+extern template std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute<LineData>(
+        LineData const &, PipelineExecutionProvenance *, ComputeContext const &) const;
+extern template std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute<PointData>(
+        PointData const &, PipelineExecutionProvenance *, ComputeContext const &) const;
 
 // ============================================================================
 // Template Implementations: Value Projection Binding
 // ============================================================================
 
+namespace detail {
+
+template<typename InElement>
+[[nodiscard]] auto extractProjectionInitialVariant(InElement const & input) -> ElementVariant {
+    if constexpr (std::is_constructible_v<ElementVariant, InElement>) {
+        return ElementVariant{input};
+    } else {
+        return ElementVariant{input.time()};
+    }
+}
+
+template<typename InElement>
+[[nodiscard]] std::type_index projectionInitialElementType() noexcept {
+    if constexpr (std::is_constructible_v<ElementVariant, InElement>) {
+        return std::type_index(typeid(InElement));
+    } else {
+        using TimeT = std::remove_cvref_t<decltype(std::declval<InElement const &>().time())>;
+        return std::type_index(typeid(TimeT));
+    }
+}
+
+}// namespace detail
+
 template<typename InElement, typename Value>
-ValueProjectionFactoryV2<InElement, Value> bindValueProjectionV2(TransformPipeline const & pipeline) {
+std::expected<ValueProjectionFactoryV2<InElement, Value>, PipelineError>
+bindValueProjectionV2(TransformPipeline const & pipeline) {
     if (pipeline.empty()) {
-        throw std::runtime_error("Pipeline has no steps");
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::EmptyPipeline,
+                .message = "Pipeline has no steps"});
     }
 
-    // Capture a copy of the pipeline that we can modify per-store
-    return [pipeline](PipelineValueStore const & store) -> ValueProjectionFn<InElement, Value> {
-        auto & registry = ElementRegistry::instance();
+    auto & registry = ElementRegistry::instance();
+    std::type_index expected_in_type = detail::projectionInitialElementType<InElement>();
 
-        // Verify all steps are element-level
-        for (size_t i = 0; i < pipeline.size(); ++i) {
-            auto const & step = pipeline.getStep(i);
-            auto const * meta = registry.getMetadata(step.transform_name);
-            if (!meta) {
-                throw std::runtime_error("Transform not found: " + step.transform_name);
-            }
-            if (meta->is_time_grouped) {
-                throw std::runtime_error(
-                        "bindValueProjectionV2 does not support time-grouped transforms. "
-                        "Step '" +
-                        step.transform_name + "' is time-grouped.");
-            }
+    for (size_t i = 0; i < pipeline.size(); ++i) {
+        auto const & step = pipeline.getStep(i);
+        auto const * meta = registry.getMetadata(step.transform_name);
+        if (!meta) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::UnknownTransform,
+                    .step_index = i,
+                    .operation_name = step.transform_name,
+                    .message = "Transform not found: " + step.transform_name});
         }
-
-        // Build chain with store-bound parameters
-        std::vector<std::function<ElementVariant(ElementVariant const &)>> chain;
-        chain.reserve(pipeline.size());
-
-        for (size_t i = 0; i < pipeline.size(); ++i) {
-            auto const & step = pipeline.getStep(i);
-            auto const * meta = registry.getMetadata(step.transform_name);
-
-            // Apply bindings from store to parameters
-            std::any params_copy = step.params;
-            if (!step.param_bindings.empty()) {
-                params_copy = applyBindingsErased(
-                        meta->params_type,
-                        step.params,
-                        step.param_bindings,
-                        store);
-            }
-
-            auto executor = registry.createTypedExecutor(
-                    step.transform_name,
-                    TypeTriple{meta->input_type, meta->output_type, meta->params_type},
-                    params_copy);
-            auto shared_executor = std::shared_ptr<IParamExecutor const>(std::move(executor));
-
-            // Capture the compiled executor for the returned projection closure.
-            chain.push_back([executor = std::move(shared_executor),
-                             name = step.transform_name](
-                                    ElementVariant const & input) -> ElementVariant {
-                return executor->execute(name, input);
-            });
+        if (meta->is_time_grouped) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::UnsupportedOperation,
+                    .step_index = i,
+                    .operation_name = step.transform_name,
+                    .message = "bindValueProjectionV2 does not support time-grouped transforms. "
+                               "Step '" +
+                               step.transform_name + "' is time-grouped."});
         }
+        if (meta->input_type != expected_in_type) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .step_index = i,
+                    .operation_name = step.transform_name,
+                    .message = "Step input type mismatch in bindValueProjectionV2: " +
+                               step.transform_name});
+        }
+        if (!step.param_bindings.empty() && !hasBindingApplicator(meta->params_type)) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::ParameterBindingError,
+                    .step_index = i,
+                    .operation_name = step.transform_name,
+                    .message = "No binding applicator registered for step parameters: " +
+                               step.transform_name});
+        }
+        auto base_exec = registry.createTypedExecutor(
+                step.transform_name,
+                TypeTriple{meta->input_type, meta->output_type, meta->params_type},
+                step.params);
+        if (!base_exec.has_value()) {
+            base_exec.error().step_index = i;
+            return std::unexpected(std::move(base_exec.error()));
+        }
+        expected_in_type = meta->output_type;
+    }
 
-        // Return projection function that applies all transforms and extracts Value
-        return [chain = std::move(chain)](InElement const & input) -> Value {
-            // Convert input to ElementVariant. If InElement is directly in the variant, use it.
-            // Otherwise extract .time() (TimeFrameIndex for EventWithId, ClockTicks for ClockTicksWithId).
-            ElementVariant current = [&]() -> ElementVariant {
-                if constexpr (std::is_constructible_v<ElementVariant, InElement>) {
-                    return ElementVariant{input};
-                } else {
-                    return ElementVariant{input.time()};
+    if (expected_in_type != std::type_index(typeid(Value))) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::OutputTypeMismatch,
+                .message = "bindValueProjectionV2 output element type does not match requested Value type"});
+    }
+
+    return ValueProjectionFactoryV2<InElement, Value>{
+            [pipeline](PipelineValueStore const & store) -> ValueProjectionFn<InElement, Value> {
+                auto & reg = ElementRegistry::instance();
+
+                std::vector<std::function<ElementVariant(ElementVariant const &)>> chain;
+                chain.reserve(pipeline.size());
+
+                for (size_t i = 0; i < pipeline.size(); ++i) {
+                    auto const & step = pipeline.getStep(i);
+                    auto const * meta = reg.getMetadata(step.transform_name);
+                    assert(meta != nullptr);
+
+                    std::any params_copy = step.params;
+                    if (!step.param_bindings.empty()) {
+                        params_copy = tryApplyBindingsErased(
+                                meta->params_type,
+                                step.params,
+                                step.param_bindings,
+                                store);
+                    }
+
+                    auto executor = reg.createTypedExecutor(
+                            step.transform_name,
+                            TypeTriple{meta->input_type, meta->output_type, meta->params_type},
+                            params_copy);
+                    assert(executor.has_value());
+                    auto shared_executor = std::shared_ptr<IParamExecutor const>(std::move(*executor));
+
+                    chain.push_back([exec = std::move(shared_executor),
+                                     name = step.transform_name](
+                                            ElementVariant const & input) -> ElementVariant {
+                        auto res = exec->execute(name, input);
+                        assert(res.has_value());
+                        return std::move(*res);
+                    });
                 }
-            }();
-            for (auto const & fn: chain) {
-                current = fn(current);
-            }
-            return std::get<Value>(current);
-        };
-    };
+
+                return [chain = std::move(chain)](InElement const & input) -> Value {
+                    ElementVariant current = detail::extractProjectionInitialVariant(input);
+                    for (auto const & fn: chain) {
+                        current = fn(current);
+                    }
+                    auto const * val = std::get_if<Value>(&current);
+                    assert(val != nullptr);
+                    return *val;
+                };
+            }};
 }
 
 }// namespace Neuralyzer::Transforms::V2

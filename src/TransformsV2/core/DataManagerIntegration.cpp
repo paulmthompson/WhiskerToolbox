@@ -30,10 +30,13 @@
 #include "TimeFrame/TimeFrame.hpp"
 #include "transforms/Lines/Line_Clip/line_clip.hpp"
 
+#include <cassert>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <ranges>
+#include <system_error>
 #include <type_traits>
 
 #include <nlohmann/json.hpp>
@@ -50,36 +53,38 @@ using Neuralyzer::TypeTraits::has_element_type_v;
 
 DataManagerPipelineExecutor::DataManagerPipelineExecutor(DataManager * data_manager)
     : data_manager_(data_manager) {
-    if (!data_manager_) {
-        throw std::invalid_argument("DataManager cannot be null");
-    }
+    assert(data_manager_ != nullptr && "DataManager cannot be null");
 }
 
 bool DataManagerPipelineExecutor::loadFromJson(nlohmann::json const & json_config) {
-    try {
-        clear();
-        return parseJsonFormat(json_config);
-    } catch (std::exception const & e) {
-        std::cerr << "Error loading V2 pipeline from JSON: " << e.what() << std::endl;
+    if (json_config.is_discarded() || !json_config.is_object()) {
+        std::cerr << "Error loading V2 pipeline from JSON: expected JSON object" << std::endl;
         return false;
     }
+    clear();
+    return parseJsonFormat(json_config);
 }
 
 bool DataManagerPipelineExecutor::loadFromJsonFile(std::string const & json_file_path) {
-    try {
-        std::ifstream file(json_file_path);
-        if (!file.is_open()) {
-            std::cerr << "Failed to open JSON file: " << json_file_path << std::endl;
-            return false;
-        }
-
-        nlohmann::json json_config;
-        file >> json_config;
-        return loadFromJson(json_config);
-    } catch (std::exception const & e) {
-        std::cerr << "Error loading V2 pipeline from file: " << e.what() << std::endl;
+    std::error_code ec;
+    if (std::filesystem::is_directory(json_file_path, ec)) {
+        std::cerr << "Failed to open JSON file (path is a directory): " << json_file_path << std::endl;
         return false;
     }
+
+    std::ifstream file(json_file_path);
+    if (!file.is_open()) {
+        std::cerr << "Failed to open JSON file: " << json_file_path << std::endl;
+        return false;
+    }
+
+    nlohmann::json const json_config =
+            nlohmann::json::parse(file, nullptr, /*allow_exceptions=*/false);
+    if (json_config.is_discarded()) {
+        std::cerr << "Error parsing V2 pipeline JSON file: " << json_file_path << std::endl;
+        return false;
+    }
+    return loadFromJson(json_config);
 }
 
 bool DataManagerPipelineExecutor::parseJsonFormat(nlohmann::json const & json_config) {
@@ -89,19 +94,23 @@ bool DataManagerPipelineExecutor::parseJsonFormat(nlohmann::json const & json_co
         if (json_config.contains("metadata") && json_config["metadata"].is_object()) {
             auto const & meta_json = json_config["metadata"];
             DataManagerPipelineMetadata meta;
-            if (meta_json.contains("name"))
+            if (meta_json.contains("name") && meta_json["name"].is_string())
                 meta.name = meta_json["name"].get<std::string>();
-            if (meta_json.contains("description"))
+            if (meta_json.contains("description") && meta_json["description"].is_string())
                 meta.description = meta_json["description"].get<std::string>();
-            if (meta_json.contains("version"))
+            if (meta_json.contains("version") && meta_json["version"].is_string())
                 meta.version = meta_json["version"].get<std::string>();
-            if (meta_json.contains("author"))
+            if (meta_json.contains("author") && meta_json["author"].is_string())
                 meta.author = meta_json["author"].get<std::string>();
             metadata_ = meta;
         }
 
         // Parse steps
         for (auto const & step_json: json_config["steps"]) {
+            if (!step_json.is_object()) {
+                std::cerr << "Step entry in 'steps' array must be a JSON object" << std::endl;
+                return false;
+            }
             DataManagerStepDescriptor step;
 
             // Required fields
@@ -183,50 +192,45 @@ V2PipelineResult DataManagerPipelineExecutor::execute(V2PipelineProgressCallback
     result.total_steps = static_cast<int>(steps_.size());
     result.step_results.reserve(steps_.size());
 
-    try {
-        // Clear temporary data from previous executions
-        temporary_data_.clear();
-        temporary_provenance_.clear();
-
-        for (size_t i = 0; i < steps_.size(); ++i) {
-            auto const & step = steps_[i];
-
-            // Check if step is enabled
-            if (step.enabled.has_value() && !step.enabled.value()) {
-                continue;
-            }
-
-            // Report progress
-            if (progress_callback) {
-                int const overall_progress = static_cast<int>((i * 100) / steps_.size());
-                progress_callback(static_cast<int>(i), step.transform_name, 0, overall_progress);
-            }
-
-            // Execute this step
-            auto step_result = executeStep(i);
-            result.step_results.push_back(step_result);
-
-            if (!step_result.success) {
-                result.success = false;
-                result.error_message = "Step '" + step.step_id + "' failed: " + step_result.error_message;
-                break;
-            }
-
-            result.steps_completed++;
-        }
-
-        if (result.steps_completed == result.total_steps) {
-            result.success = true;
-        }
-
-        // Report completion
-        if (progress_callback) {
-            progress_callback(result.total_steps - 1, "Complete", 100, 100);
-        }
-
-    } catch (std::exception const & e) {
+    if (data_manager_ == nullptr) {
         result.success = false;
-        result.error_message = std::string("Exception during pipeline execution: ") + e.what();
+        result.error_message = "DataManager is null";
+        return result;
+    }
+
+    temporary_data_.clear();
+    temporary_provenance_.clear();
+
+    for (size_t i = 0; i < steps_.size(); ++i) {
+        auto const & step = steps_[i];
+
+        if (step.enabled.has_value() && !step.enabled.value()) {
+            continue;
+        }
+
+        if (progress_callback) {
+            int const overall_progress = static_cast<int>((i * 100) / steps_.size());
+            progress_callback(static_cast<int>(i), step.transform_name, 0, overall_progress);
+        }
+
+        auto step_result = executeStep(i);
+        result.step_results.push_back(step_result);
+
+        if (!step_result.success) {
+            result.success = false;
+            result.error_message = "Step '" + step.step_id + "' failed: " + step_result.error_message;
+            break;
+        }
+
+        result.steps_completed++;
+    }
+
+    if (result.steps_completed == result.total_steps) {
+        result.success = true;
+    }
+
+    if (progress_callback) {
+        progress_callback(result.total_steps - 1, "Complete", 100, 100);
     }
 
     auto end_time = std::chrono::high_resolution_clock::now();
@@ -249,161 +253,161 @@ V2StepResult DataManagerPipelineExecutor::executeStep(
         return result;
     }
 
+    if (data_manager_ == nullptr) {
+        result.success = false;
+        result.error_message = "DataManager is null";
+        return result;
+    }
+
     auto const & step = steps_[step_index];
     result.output_key = step.output_key.value_or("");
 
-    try {
-        std::optional<DataTypeVariant> output_data;
-        PipelineExecutionProvenance step_prov;
-        std::uint16_t step_mapping_slot = 0U;
+    std::optional<DataTypeVariant> output_data;
+    PipelineExecutionProvenance step_prov;
+    std::uint16_t step_mapping_slot = 0U;
 
-        // Check if this is a multi-input step
-        if (step.isMultiInput()) {
-            output_data = executeMultiInputStep(
-                    step_index, &step_prov, &step_mapping_slot, nullptr);
-            if (!output_data.has_value()) {
-                result.success = false;
-                result.error_message = "Multi-input transform '" + step.transform_name + "' failed to execute";
-                return result;
-            }
-        } else {
-            auto input_data = getInputData(step.input_key);
-            if (!input_data.has_value()) {
-                result.success = false;
-                result.error_message = "Input data '" + step.input_key + "' not found in DataManager";
-                return result;
-            }
-
-            output_data = executeTransform(
-                    step.transform_name, input_data.value(), step.parameters, &step_prov);
-            if (!output_data.has_value()) {
-                result.success = false;
-                result.error_message = "Transform '" + step.transform_name + "' failed to execute";
-                return result;
-            }
+    // Check if this is a multi-input step
+    if (step.isMultiInput()) {
+        output_data = executeMultiInputStep(
+                step_index, &step_prov, &step_mapping_slot, nullptr);
+        if (!output_data.has_value()) {
+            result.success = false;
+            result.error_message = "Multi-input transform '" + step.transform_name + "' failed to execute";
+            return result;
+        }
+    } else {
+        auto input_data = getInputData(step.input_key);
+        if (!input_data.has_value()) {
+            result.success = false;
+            result.error_message = "Input data '" + step.input_key + "' not found in DataManager";
+            return result;
         }
 
-        // Assemble upstream inputs (fusing through unbound temporary_data_ steps when present)
-        using namespace Neuralyzer::Entity::Lineage;
-        PendingStepProvenance pending;
-        pending.execution = std::move(step_prov);
-        pending.mapping_input_slot = step_mapping_slot;
-
-        auto const input_keys = step.getAllInputKeys();
-        if (input_keys.size() == 1U) {
-            if (auto const tmp_it = temporary_provenance_.find(input_keys[0]);
-                tmp_it != temporary_provenance_.end()) {
-                PendingStepProvenance const & up = tmp_it->second;
-                pending.inputs = up.inputs;
-                pending.mapping_input_slot = up.mapping_input_slot;
-
-                // Compose flat-index mapping across the unbound temporary hop
-                pending.execution.mapping = composeSequentialMappings(
-                        up.execution.mapping, pending.execution.mapping);
-
-                pending.execution.stencil = composeCouplingStencils(
-                        up.execution.stencil, pending.execution.stencil);
-                std::vector<StepRecipe> combined_steps = up.execution.steps;
-                combined_steps.insert(
-                        combined_steps.end(),
-                        pending.execution.steps.begin(),
-                        pending.execution.steps.end());
-                pending.execution.steps = std::move(combined_steps);
-            }
+        output_data = executeTransform(
+                step.transform_name, input_data.value(), step.parameters, &step_prov);
+        if (!output_data.has_value()) {
+            result.success = false;
+            result.error_message = "Transform '" + step.transform_name + "' failed to execute";
+            return result;
         }
-
-        if (pending.inputs.empty()) {
-            for (std::size_t slot = 0U; slot < input_keys.size(); ++slot) {
-                VersionedEntityId const vid =
-                        snapshotHostedContainerVersion(*data_manager_, input_keys[slot]);
-                if (vid.isValid()) {
-                    pending.inputs.push_back(OpInputEdge{
-                            .source = vid,
-                            .kind = OpInputKind::DataContainer,
-                            .input_slot_idx = static_cast<std::uint16_t>(slot)});
-                } else if (auto const tmp_it = temporary_provenance_.find(input_keys[slot]);
-                           tmp_it != temporary_provenance_.end()) {
-                    for (OpInputEdge edge: tmp_it->second.inputs) {
-                        if (edge.kind == OpInputKind::DataContainer) {
-                            edge.input_slot_idx = static_cast<std::uint16_t>(slot);
-                        }
-                        pending.inputs.push_back(edge);
-                    }
-                }
-            }
-        }
-
-        if (step.output_time_key.has_value() && !step.output_time_key->empty()) {
-            VersionedEntityId const clk_vid =
-                    snapshotHostedClockVersion(*data_manager_, TimeKey(*step.output_time_key));
-            if (clk_vid.isValid()) {
-                pending.inputs.push_back(OpInputEdge{
-                        .source = clk_vid,
-                        .kind = OpInputKind::TimeFrameClock,
-                        .input_slot_idx = 0U});
-            }
-        }
-
-        // 3. Store output data (committing OpNode strictly when stored to a bound DataManager container)
-        if (step.output_key.has_value() && !step.output_key->empty()) {
-            VersionedEntityId const prev_out_vid =
-                    snapshotHostedContainerVersion(*data_manager_, *step.output_key);
-
-            auto store_error = storeOutputData(
-                    *step.output_key, output_data.value(),
-                    step.step_id, step.input_key, step.output_time_key);
-            if (!store_error.empty()) {
-                result.success = false;
-                result.error_message = store_error;
-                return result;
-            }
-
-            VersionedEntityId const new_out_vid =
-                    snapshotHostedContainerVersion(*data_manager_, *step.output_key);
-            if (new_out_vid.isValid()) {
-                bool const was_in_place_merge =
-                        prev_out_vid.isValid() && prev_out_vid.id == new_out_vid.id;
-                if (was_in_place_merge && prev_out_vid.version == new_out_vid.version) {
-                    // No-op merge did not advance container revision
-                } else {
-                    if (was_in_place_merge) {
-                        bool already_listed = false;
-                        for (OpInputEdge const & e: pending.inputs) {
-                            if (e.kind == OpInputKind::DataContainer && e.source == prev_out_vid) {
-                                already_listed = true;
-                                break;
-                            }
-                        }
-                        if (!already_listed) {
-                            pending.inputs.push_back(OpInputEdge{
-                                    .source = prev_out_vid,
-                                    .kind = OpInputKind::DataContainer,
-                                    .input_slot_idx = static_cast<std::uint16_t>(input_keys.size())});
-                        }
-                        pending.execution.mapping = TimeGroupedMapping{
-                                .kind = TimeGroupKind::AllToOneByTime,
-                                .retained_src_frame_rle = {}};
-                    }
-                    static_cast<void>(commitHostedPipelineOpNode(
-                            *data_manager_,
-                            *step.output_key,
-                            pending.inputs,
-                            pending.execution,
-                            pending.mapping_input_slot));
-                }
-            }
-        } else {
-            // Unbound temporary intermediate: zero EntityRegistry locks or OpNode allocations
-            temporary_data_[step.step_id] = output_data.value();
-            temporary_provenance_[step.step_id] = std::move(pending);
-        }
-
-        result.success = true;
-
-    } catch (std::exception const & e) {
-        result.success = false;
-        result.error_message = std::string("Exception: ") + e.what();
     }
+
+    // Assemble upstream inputs (fusing through unbound temporary_data_ steps when present)
+    using namespace Neuralyzer::Entity::Lineage;
+    PendingStepProvenance pending;
+    pending.execution = std::move(step_prov);
+    pending.mapping_input_slot = step_mapping_slot;
+
+    auto const input_keys = step.getAllInputKeys();
+    if (input_keys.size() == 1U) {
+        if (auto const tmp_it = temporary_provenance_.find(input_keys[0]);
+            tmp_it != temporary_provenance_.end()) {
+            PendingStepProvenance const & up = tmp_it->second;
+            pending.inputs = up.inputs;
+            pending.mapping_input_slot = up.mapping_input_slot;
+
+            // Compose flat-index mapping across the unbound temporary hop
+            pending.execution.mapping = composeSequentialMappings(
+                    up.execution.mapping, pending.execution.mapping);
+
+            pending.execution.stencil = composeCouplingStencils(
+                    up.execution.stencil, pending.execution.stencil);
+            std::vector<StepRecipe> combined_steps = up.execution.steps;
+            combined_steps.insert(
+                    combined_steps.end(),
+                    pending.execution.steps.begin(),
+                    pending.execution.steps.end());
+            pending.execution.steps = std::move(combined_steps);
+        }
+    }
+
+    if (pending.inputs.empty()) {
+        for (std::size_t slot = 0U; slot < input_keys.size(); ++slot) {
+            VersionedEntityId const vid =
+                    snapshotHostedContainerVersion(*data_manager_, input_keys[slot]);
+            if (vid.isValid()) {
+                pending.inputs.push_back(OpInputEdge{
+                        .source = vid,
+                        .kind = OpInputKind::DataContainer,
+                        .input_slot_idx = static_cast<std::uint16_t>(slot)});
+            } else if (auto const tmp_it = temporary_provenance_.find(input_keys[slot]);
+                       tmp_it != temporary_provenance_.end()) {
+                for (OpInputEdge edge: tmp_it->second.inputs) {
+                    if (edge.kind == OpInputKind::DataContainer) {
+                        edge.input_slot_idx = static_cast<std::uint16_t>(slot);
+                    }
+                    pending.inputs.push_back(edge);
+                }
+            }
+        }
+    }
+
+    if (step.output_time_key.has_value() && !step.output_time_key->empty()) {
+        VersionedEntityId const clk_vid =
+                snapshotHostedClockVersion(*data_manager_, TimeKey(*step.output_time_key));
+        if (clk_vid.isValid()) {
+            pending.inputs.push_back(OpInputEdge{
+                    .source = clk_vid,
+                    .kind = OpInputKind::TimeFrameClock,
+                    .input_slot_idx = 0U});
+        }
+    }
+
+    // Store output data (committing OpNode strictly when stored to a bound DataManager container)
+    if (step.output_key.has_value() && !step.output_key->empty()) {
+        VersionedEntityId const prev_out_vid =
+                snapshotHostedContainerVersion(*data_manager_, *step.output_key);
+
+        auto store_error = storeOutputData(
+                *step.output_key, output_data.value(),
+                step.step_id, step.input_key, step.output_time_key);
+        if (!store_error.empty()) {
+            result.success = false;
+            result.error_message = store_error;
+            return result;
+        }
+
+        VersionedEntityId const new_out_vid =
+                snapshotHostedContainerVersion(*data_manager_, *step.output_key);
+        if (new_out_vid.isValid()) {
+            bool const was_in_place_merge =
+                    prev_out_vid.isValid() && prev_out_vid.id == new_out_vid.id;
+            if (was_in_place_merge && prev_out_vid.version == new_out_vid.version) {
+                // No-op merge did not advance container revision
+            } else {
+                if (was_in_place_merge) {
+                    bool already_listed = false;
+                    for (OpInputEdge const & e: pending.inputs) {
+                        if (e.kind == OpInputKind::DataContainer && e.source == prev_out_vid) {
+                            already_listed = true;
+                            break;
+                        }
+                    }
+                    if (!already_listed) {
+                        pending.inputs.push_back(OpInputEdge{
+                                .source = prev_out_vid,
+                                .kind = OpInputKind::DataContainer,
+                                .input_slot_idx = static_cast<std::uint16_t>(input_keys.size())});
+                    }
+                    pending.execution.mapping = TimeGroupedMapping{
+                            .kind = TimeGroupKind::AllToOneByTime,
+                            .retained_src_frame_rle = {}};
+                }
+                static_cast<void>(commitHostedPipelineOpNode(
+                        *data_manager_,
+                        *step.output_key,
+                        pending.inputs,
+                        pending.execution,
+                        pending.mapping_input_slot));
+            }
+        }
+    } else {
+        // Unbound temporary intermediate: zero EntityRegistry locks or OpNode allocations
+        temporary_data_[step.step_id] = output_data.value();
+        temporary_provenance_[step.step_id] = std::move(pending);
+    }
+
+    result.success = true;
 
     auto end_time = std::chrono::high_resolution_clock::now();
     result.execution_time_ms = std::chrono::duration<double, std::milli>(end_time - start_time).count();
@@ -662,52 +666,31 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeTransform(
     // Build a single-step pipeline
     TransformPipeline pipeline;
 
-    // Load parameters if provided
-    if (parameters.has_value()) {
-        std::string const params_json = rfl::json::write(parameters.value());
-        auto params_any = Examples::loadParametersForTransform(transform_name, params_json);
-        if (!params_any.has_value()) {
-            std::cerr << "Failed to load parameters for transform '" << transform_name << "'" << std::endl;
-            return std::nullopt;
-        }
-
-        // Create pipeline step using factory
-        try {
-            auto step = Examples::createPipelineStepFromRegistry(registry, transform_name, params_any);
-            pipeline.addStep(std::move(step));
-        } catch (std::exception const & e) {
-            std::cerr << "Failed to create pipeline step: " << e.what() << std::endl;
-            return std::nullopt;
-        }
-    } else {
-        // No parameters provided - use default-constructed params with proper type
-        // We need to deserialize "{}" to get the correctly typed default params
-        auto params_any = Examples::loadParametersForTransform(transform_name, "{}");
-        if (!params_any.has_value()) {
-            std::cerr << "Failed to create default parameters for transform '" << transform_name << "'" << std::endl;
-            return std::nullopt;
-        }
-
-        try {
-            auto step = Examples::createPipelineStepFromRegistry(registry, transform_name, params_any);
-            pipeline.addStep(std::move(step));
-        } catch (std::exception const & e) {
-            std::cerr << "Failed to create pipeline step with default params: " << e.what() << std::endl;
-            return std::nullopt;
-        }
-    }
-
-    // Execute pipeline on the input data
-    try {
-        ComputeContext const ctx = makeComputeContext();
-        if (out_provenance != nullptr) {
-            return executePipelineWithProvenance(input_data, pipeline, *out_provenance, ctx);
-        }
-        return executePipeline(input_data, pipeline, ctx);
-    } catch (std::exception const & e) {
-        std::cerr << "Pipeline execution failed: " << e.what() << std::endl;
+    std::string const params_json =
+            parameters.has_value() ? rfl::json::write(parameters.value()) : std::string{"{}"};
+    auto params_any = Examples::loadParametersForTransform(transform_name, params_json);
+    if (!params_any.has_value()) {
+        std::cerr << "Failed to load parameters for transform '" << transform_name << "'" << std::endl;
         return std::nullopt;
     }
+
+    auto step_res = Examples::createPipelineStepFromRegistry(registry, transform_name, params_any);
+    if (!step_res.has_value()) {
+        std::cerr << "Failed to create pipeline step: " << formatPipelineError(step_res.error()) << std::endl;
+        return std::nullopt;
+    }
+    pipeline.addStep(std::move(*step_res));
+
+    // Execute pipeline on the input data
+    ComputeContext const ctx = makeComputeContext();
+    auto exec_res = (out_provenance != nullptr)
+                            ? executePipelineWithProvenance(input_data, pipeline, *out_provenance, ctx)
+                            : executePipeline(input_data, pipeline, ctx);
+    if (!exec_res.has_value()) {
+        std::cerr << "Pipeline execution failed: " << formatPipelineError(exec_res.error()) << std::endl;
+        return std::nullopt;
+    }
+    return std::move(*exec_res);
 }
 
 std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeContainerTransformDynamic(
@@ -725,51 +708,37 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeContainerTran
         return std::nullopt;
     }
 
-    try {
-        std::any params_any;
-        std::string params_json = "{}";
-
-        // Load parameters if provided, otherwise use default
-        if (parameters.has_value()) {
-            params_json = rfl::json::write(parameters.value());
-            params_any = Examples::loadParametersForTransform(transform_name, params_json);
-            if (!params_any.has_value()) {
-                std::cerr << "Failed to load parameters for container transform '" << transform_name << "'" << std::endl;
-                return std::nullopt;
-            }
-        } else {
-            params_any = Examples::loadParametersForTransform(transform_name, "{}");
-            if (!params_any.has_value()) {
-                std::cerr << "Failed to create default parameters for container transform '" << transform_name << "'" << std::endl;
-                return std::nullopt;
-            }
-        }
-
-        // Execute using the registry's dynamic container execution
-        ComputeContext ctx = makeComputeContext();
-        std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor> emitted_mapping;
-        if (out_provenance != nullptr) {
-            ctx.output_mapping = &emitted_mapping;
-        }
-        auto result = registry.executeContainerTransformDynamic(transform_name, input_data, params_any, ctx);
-
-        if (out_provenance != nullptr) {
-            using namespace Neuralyzer::Entity::Lineage;
-            out_provenance->mapping = emitted_mapping.has_value()
-                                              ? std::move(*emitted_mapping)
-                                              : deriveContainerTransformMapping(input_data, result);
-            out_provenance->stencil =
-                    TransformCouplingCatalog::instance().resolveStencil(transform_name, params_json);
-            out_provenance->steps = {StepRecipe{
-                    .operation_name = transform_name,
-                    .params_json = params_json}};
-        }
-        return result;
-
-    } catch (std::exception const & e) {
-        std::cerr << "Container transform execution failed: " << e.what() << std::endl;
+    std::string const params_json =
+            parameters.has_value() ? rfl::json::write(parameters.value()) : std::string{"{}"};
+    std::any const params_any = Examples::loadParametersForTransform(transform_name, params_json);
+    if (!params_any.has_value()) {
+        std::cerr << "Failed to load parameters for container transform '" << transform_name << "'" << std::endl;
         return std::nullopt;
     }
+
+    ComputeContext ctx = makeComputeContext();
+    std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor> emitted_mapping;
+    if (out_provenance != nullptr) {
+        ctx.output_mapping = &emitted_mapping;
+    }
+    auto result = registry.executeContainerTransformDynamic(transform_name, input_data, params_any, ctx);
+    if (!result.has_value()) {
+        std::cerr << "Container transform execution failed: " << formatPipelineError(result.error()) << std::endl;
+        return std::nullopt;
+    }
+
+    if (out_provenance != nullptr) {
+        using namespace Neuralyzer::Entity::Lineage;
+        out_provenance->mapping = emitted_mapping.has_value()
+                                          ? std::move(*emitted_mapping)
+                                          : deriveContainerTransformMapping(input_data, *result);
+        out_provenance->stencil =
+                TransformCouplingCatalog::instance().resolveStencil(transform_name, params_json);
+        out_provenance->steps = {StepRecipe{
+                .operation_name = transform_name,
+                .params_json = params_json}};
+    }
+    return std::move(*result);
 }
 
 // ============================================================================
@@ -857,17 +826,20 @@ auto executeBinaryTransformImpl(
     }
 
     FlatZipView zip_view(data1_ptr->elements(), data2_ptr->elements());
+    if (auto const zip_ok = zip_view.validateBroadcastable(); !zip_ok.has_value()) {
+        std::cerr << zip_ok.error().message << std::endl;
+        return std::nullopt;
+    }
 
     // Build pipeline - include this step (unless following steps also have explicit output_key in step-by-step mode)
     TransformPipeline pipeline;
-    try {
-        auto pipeline_step = Examples::createPipelineStepFromRegistry(
-                registry, transform_name, params_any);
-        pipeline.addStep(std::move(pipeline_step));
-    } catch (std::exception const & e) {
-        std::cerr << "Failed to create pipeline step: " << e.what() << std::endl;
+    auto pipeline_step = Examples::createPipelineStepFromRegistry(
+            registry, transform_name, params_any);
+    if (!pipeline_step.has_value()) {
+        std::cerr << "Failed to create pipeline step: " << formatPipelineError(pipeline_step.error()) << std::endl;
         return std::nullopt;
     }
+    pipeline.addStep(std::move(*pipeline_step));
 
     // Only fuse subsequent steps when the caller requested multi-step segment consumption
     if (out_steps_consumed != nullptr) {
@@ -876,135 +848,142 @@ auto executeBinaryTransformImpl(
             if (!executor.stepsAreChained(i - 1, i)) break;
 
             auto const & next_step = steps[i];
-            std::any next_params;
-            if (next_step.parameters.has_value()) {
-                std::string const params_json = rfl::json::write(next_step.parameters.value());
-                next_params = Examples::loadParametersForTransform(next_step.transform_name, params_json);
-            } else {
-                next_params = Examples::loadParametersForTransform(next_step.transform_name, "{}");
-            }
-
+            std::string const next_json = next_step.parameters.has_value()
+                                                  ? rfl::json::write(next_step.parameters.value())
+                                                  : std::string{"{}"};
+            std::any const next_params =
+                    Examples::loadParametersForTransform(next_step.transform_name, next_json);
             if (!next_params.has_value()) break;
 
-            try {
-                auto next_pipeline_step = Examples::createPipelineStepFromRegistry(
-                        registry, next_step.transform_name, next_params);
-                pipeline.addStep(std::move(next_pipeline_step));
-            } catch (...) {
+            auto next_pipeline_step = Examples::createPipelineStepFromRegistry(
+                    registry, next_step.transform_name, next_params);
+            if (!next_pipeline_step.has_value()) {
                 break;
             }
+            pipeline.addStep(std::move(*next_pipeline_step));
         }
         *out_steps_consumed = pipeline.size();
     }
 
-    try {
-        auto const & head_step = pipeline.getStep(0);
-        auto const * head_meta = registry.getMetadata(head_step.transform_name);
-        if (!head_meta) {
-            return std::nullopt;
-        }
-        auto head_exec = registry.createTypedExecutor(
-                head_step.transform_name,
-                TypeTriple{.input_type = std::type_index(typeid(TupleType)),
-                           .output_type = head_meta->output_type,
-                           .params_type = head_meta->params_type},
-                head_step.params);
-
-        std::vector<std::pair<std::string, std::unique_ptr<IParamExecutor>>> tail_execs;
-        tail_execs.reserve(pipeline.size() - 1U);
-        for (size_t s = 1U; s < pipeline.size(); ++s) {
-            auto const & tstep = pipeline.getStep(s);
-            auto const * tmeta = registry.getMetadata(tstep.transform_name);
-            if (!tmeta) {
-                return std::nullopt;
-            }
-            tail_execs.emplace_back(
-                    tstep.transform_name,
-                    registry.createTypedExecutor(
-                            tstep.transform_name,
-                            TypeTriple{.input_type = tmeta->input_type, .output_type = tmeta->output_type, .params_type = tmeta->params_type},
-                            tstep.params));
-        }
-
-        auto const * last_meta = registry.getMetadata(pipeline.getStep(pipeline.size() - 1U).transform_name);
-        if (!last_meta) {
-            return std::nullopt;
-        }
-
-        auto populate_binary_provenance = [&](std::span<std::size_t const> surviving_src1) {
-            if (out_provenance == nullptr) {
-                return;
-            }
-            out_provenance->mapping = buildZipSlot0Mapping(zip_view.size1(), surviving_src1);
-            out_provenance->steps.clear();
-            Neuralyzer::Entity::Lineage::CouplingStencil composed{
-                    Neuralyzer::Entity::Lineage::PointwiseCoupling{}};
-            auto const & catalog = TransformCouplingCatalog::instance();
-            for (size_t s = 0U; s < pipeline.size(); ++s) {
-                auto const & pstep = pipeline.getStep(s);
-                std::string const pjson =
-                        registry.serializeParameters(pstep.transform_name, pstep.params);
-                composed = composeCouplingStencils(
-                        composed, catalog.resolveStencil(pstep.transform_name, pjson));
-                out_provenance->steps.push_back(Neuralyzer::Entity::Lineage::StepRecipe{
-                        .operation_name = pstep.transform_name,
-                        .params_json = pjson});
-            }
-            out_provenance->stencil = composed;
-        };
-
-        auto run_and_collect = [&]<typename OutContainer, typename OutElem>() -> DataTypeVariant {
-            PipelineOutputBuilder<OutContainer, OutElem> builder(
-                    data1_ptr->getTimeFrame(), zip_view.size1());
-            std::vector<std::size_t> surviving_src1;
-            if (out_provenance != nullptr) {
-                surviving_src1.reserve(zip_view.size1());
-            }
-
-            for (auto it = zip_view.begin(); it != zip_view.end(); ++it) {
-                auto const & [time, e1, e2] = *it;
-                std::any tuple_any{std::make_tuple(e1, e2)};
-                ElementVariant current = head_exec->executeAny(head_step.transform_name, tuple_any);
-                for (auto const & [tname, texec]: tail_execs) {
-                    current = texec->execute(tname, current);
-                }
-                if (auto const * val = std::get_if<OutElem>(&current)) {
-                    std::size_t const before = builder.size();
-                    builder.add(time, *val);
-                    if (out_provenance != nullptr && builder.size() > before) {
-                        surviving_src1.push_back(it.currentSourceIndex1());
-                    }
-                }
-            }
-
-            populate_binary_provenance(surviving_src1);
-            auto output = builder.finalize();
-            if constexpr (requires { data1_ptr->getImageSize(); output->setImageSize(data1_ptr->getImageSize()); }) {
-                output->setImageSize(data1_ptr->getImageSize());
-            }
-            return DataTypeVariant{std::move(output)};
-        };
-
-        if (last_meta->output_type == typeid(float)) {
-            return run_and_collect.template operator()<RaggedAnalogTimeSeries, float>();
-        }
-        if (last_meta->output_type == typeid(Line2D)) {
-            return run_and_collect.template operator()<LineData, Line2D>();
-        }
-        if (last_meta->output_type == typeid(Point2D<float>)) {
-            return run_and_collect.template operator()<PointData, Point2D<float>>();
-        }
-        if (last_meta->output_type == typeid(Mask2D)) {
-            return run_and_collect.template operator()<MaskData, Mask2D>();
-        }
-
-        std::cerr << "Unsupported output type for multi-input transform" << std::endl;
-        return std::nullopt;
-
-    } catch (std::exception const & e) {
-        std::cerr << "Pipeline execution failed: " << e.what() << std::endl;
+    auto const & head_step = pipeline.getStep(0);
+    auto const * head_meta = registry.getMetadata(head_step.transform_name);
+    if (!head_meta) {
         return std::nullopt;
     }
+    auto head_exec = registry.createTypedExecutor(
+            head_step.transform_name,
+            TypeTriple{.input_type = std::type_index(typeid(TupleType)),
+                       .output_type = head_meta->output_type,
+                       .params_type = head_meta->params_type},
+            head_step.params);
+    if (!head_exec.has_value()) {
+        std::cerr << "Failed to create binary head executor: " << formatPipelineError(head_exec.error()) << std::endl;
+        return std::nullopt;
+    }
+
+    std::vector<std::pair<std::string, std::unique_ptr<IParamExecutor>>> tail_execs;
+    tail_execs.reserve(pipeline.size() - 1U);
+    for (size_t s = 1U; s < pipeline.size(); ++s) {
+        auto const & tstep = pipeline.getStep(s);
+        auto const * tmeta = registry.getMetadata(tstep.transform_name);
+        if (!tmeta) {
+            return std::nullopt;
+        }
+        auto tail_exec = registry.createTypedExecutor(
+                tstep.transform_name,
+                TypeTriple{.input_type = tmeta->input_type, .output_type = tmeta->output_type, .params_type = tmeta->params_type},
+                tstep.params);
+        if (!tail_exec.has_value()) {
+            std::cerr << "Failed to create fused tail executor: " << formatPipelineError(tail_exec.error()) << std::endl;
+            return std::nullopt;
+        }
+        tail_execs.emplace_back(tstep.transform_name, std::move(*tail_exec));
+    }
+
+    auto const * last_meta = registry.getMetadata(pipeline.getStep(pipeline.size() - 1U).transform_name);
+    if (!last_meta) {
+        return std::nullopt;
+    }
+
+    auto populate_binary_provenance = [&](std::span<std::size_t const> surviving_src1) {
+        if (out_provenance == nullptr) {
+            return;
+        }
+        out_provenance->mapping = buildZipSlot0Mapping(zip_view.size1(), surviving_src1);
+        out_provenance->steps.clear();
+        Neuralyzer::Entity::Lineage::CouplingStencil composed{
+                Neuralyzer::Entity::Lineage::PointwiseCoupling{}};
+        auto const & catalog = TransformCouplingCatalog::instance();
+        for (size_t s = 0U; s < pipeline.size(); ++s) {
+            auto const & pstep = pipeline.getStep(s);
+            std::string const pjson =
+                    registry.serializeParameters(pstep.transform_name, pstep.params);
+            composed = composeCouplingStencils(
+                    composed, catalog.resolveStencil(pstep.transform_name, pjson));
+            out_provenance->steps.push_back(Neuralyzer::Entity::Lineage::StepRecipe{
+                    .operation_name = pstep.transform_name,
+                    .params_json = pjson});
+        }
+        out_provenance->stencil = composed;
+    };
+
+    auto run_and_collect = [&]<typename OutContainer, typename OutElem>() -> std::optional<DataTypeVariant> {
+        PipelineOutputBuilder<OutContainer, OutElem> builder(
+                data1_ptr->getTimeFrame(), zip_view.size1());
+        std::vector<std::size_t> surviving_src1;
+        if (out_provenance != nullptr) {
+            surviving_src1.reserve(zip_view.size1());
+        }
+
+        for (auto it = zip_view.begin(); it != zip_view.end(); ++it) {
+            auto const & [time, e1, e2] = *it;
+            std::any tuple_any{std::make_tuple(e1, e2)};
+            auto head_out = (*head_exec)->executeAny(head_step.transform_name, tuple_any);
+            if (!head_out.has_value()) {
+                std::cerr << "Binary pipeline execution failed: " << formatPipelineError(head_out.error()) << std::endl;
+                return std::nullopt;
+            }
+            ElementVariant current = std::move(*head_out);
+            for (auto const & [tname, texec]: tail_execs) {
+                auto tail_out = texec->execute(tname, current);
+                if (!tail_out.has_value()) {
+                    std::cerr << "Binary pipeline tail execution failed: " << formatPipelineError(tail_out.error()) << std::endl;
+                    return std::nullopt;
+                }
+                current = std::move(*tail_out);
+            }
+            if (auto const * val = std::get_if<OutElem>(&current)) {
+                std::size_t const before = builder.size();
+                builder.add(time, *val);
+                if (out_provenance != nullptr && builder.size() > before) {
+                    surviving_src1.push_back(it.currentSourceIndex1());
+                }
+            }
+        }
+
+        populate_binary_provenance(surviving_src1);
+        auto output = builder.finalize();
+        if constexpr (requires { data1_ptr->getImageSize(); output->setImageSize(data1_ptr->getImageSize()); }) {
+            output->setImageSize(data1_ptr->getImageSize());
+        }
+        return DataTypeVariant{std::move(output)};
+    };
+
+    if (last_meta->output_type == typeid(float)) {
+        return run_and_collect.template operator()<RaggedAnalogTimeSeries, float>();
+    }
+    if (last_meta->output_type == typeid(Line2D)) {
+        return run_and_collect.template operator()<LineData, Line2D>();
+    }
+    if (last_meta->output_type == typeid(Point2D<float>)) {
+        return run_and_collect.template operator()<PointData, Point2D<float>>();
+    }
+    if (last_meta->output_type == typeid(Mask2D)) {
+        return run_and_collect.template operator()<MaskData, Mask2D>();
+    }
+
+    std::cerr << "Unsupported output type for multi-input transform" << std::endl;
+    return std::nullopt;
 }
 
 /**
@@ -1060,15 +1039,11 @@ std::optional<DataTypeVariant> tryExecuteWithOutput(
         return std::nullopt;
     }
 
-    try {
-        auto result = registry.executeBinaryContainerTransform<
-                Container1, Container2, Output, Params>(
-                transform_name, data1, data2, params, ctx);
-        if (result) {
-            return DataTypeVariant{result};
-        }
-    } catch (std::exception const & e) {
-        std::cerr << "Binary container transform failed: " << e.what() << std::endl;
+    auto result = registry.executeBinaryContainerTransform<
+            Container1, Container2, Output, Params>(
+            transform_name, data1, data2, params, ctx);
+    if (result) {
+        return DataTypeVariant{std::move(result)};
     }
     return std::nullopt;
 }
@@ -1164,51 +1139,51 @@ std::optional<DataTypeVariant> tryExecuteBinaryContainerTransformAny(
     // DIS x DIS: DigitalIntervalBooleanParams, IntervalReductionParams
     if constexpr (std::is_same_v<Container1, DigitalIntervalSeries> &&
                   std::is_same_v<Container2, DigitalIntervalSeries>) {
-        try {
-            auto const & params = std::any_cast<DigitalIntervalBooleanParams const &>(params_any);
-            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params, ctx);
-            if (r.has_value()) return r;
-        } catch (std::bad_any_cast const &) {}
-        try {
-            auto const & params = std::any_cast<IntervalReductionParams const &>(params_any);
-            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params, ctx);
-            if (r.has_value()) return r;
-        } catch (std::bad_any_cast const &) {}
+        if (auto const * params = std::any_cast<DigitalIntervalBooleanParams>(&params_any)) {
+            if (auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, *params, ctx)) {
+                return r;
+            }
+        }
+        if (auto const * params = std::any_cast<IntervalReductionParams>(&params_any)) {
+            if (auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, *params, ctx)) {
+                return r;
+            }
+        }
     }
 
     // DIS x ATS: AnalogIntervalPeakParams, IntervalReductionParams
     if constexpr (std::is_same_v<Container1, DigitalIntervalSeries> &&
                   std::is_same_v<Container2, AnalogTimeSeries>) {
-        try {
-            auto const & params = std::any_cast<AnalogIntervalPeakParams const &>(params_any);
-            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params, ctx);
-            if (r.has_value()) return r;
-        } catch (std::bad_any_cast const &) {}
-        try {
-            auto const & params = std::any_cast<IntervalReductionParams const &>(params_any);
-            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params, ctx);
-            if (r.has_value()) return r;
-        } catch (std::bad_any_cast const &) {}
+        if (auto const * params = std::any_cast<AnalogIntervalPeakParams>(&params_any)) {
+            if (auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, *params, ctx)) {
+                return r;
+            }
+        }
+        if (auto const * params = std::any_cast<IntervalReductionParams>(&params_any)) {
+            if (auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, *params, ctx)) {
+                return r;
+            }
+        }
     }
 
     // DIS x DES: IntervalReductionParams
     if constexpr (std::is_same_v<Container1, DigitalIntervalSeries> &&
                   std::is_same_v<Container2, DigitalEventSeries>) {
-        try {
-            auto const & params = std::any_cast<IntervalReductionParams const &>(params_any);
-            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params, ctx);
-            if (r.has_value()) return r;
-        } catch (std::bad_any_cast const &) {}
+        if (auto const * params = std::any_cast<IntervalReductionParams>(&params_any)) {
+            if (auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, *params, ctx)) {
+                return r;
+            }
+        }
     }
 
     // TensorData x DES: SpikeWaveformExtractionParams
     if constexpr (std::is_same_v<Container1, TensorData> &&
                   std::is_same_v<Container2, DigitalEventSeries>) {
-        try {
-            auto const & params = std::any_cast<SpikeWaveformExtractionParams const &>(params_any);
-            auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, params, ctx);
-            if (r.has_value()) return r;
-        } catch (std::bad_any_cast const &) {}
+        if (auto const * params = std::any_cast<SpikeWaveformExtractionParams>(&params_any)) {
+            if (auto r = tryExecuteBinaryContainerTransform(data1_ptr, data2_ptr, transform_name, *params, ctx)) {
+                return r;
+            }
+        }
     }
 
     return std::nullopt;
@@ -1444,6 +1419,12 @@ std::optional<DataTypeVariant> DataManagerPipelineExecutor::executeSegment(
 std::vector<DataInfo> load_data_from_json_config_v2(
         DataManager * dm,
         std::string const & json_filepath) {
+    std::error_code ec;
+    if (std::filesystem::is_directory(json_filepath, ec)) {
+        std::cerr << "Failed to open JSON file (path is a directory): " << json_filepath << std::endl;
+        return {};
+    }
+
     // Open JSON file
     std::ifstream ifs(json_filepath);
     if (!ifs.is_open()) {
@@ -1451,9 +1432,12 @@ std::vector<DataInfo> load_data_from_json_config_v2(
         return {};
     }
 
-    // Parse JSON
-    nlohmann::json j;
-    ifs >> j;
+    // Parse JSON without throwing on malformed files
+    nlohmann::json const j = nlohmann::json::parse(ifs, nullptr, /*allow_exceptions=*/false);
+    if (j.is_discarded()) {
+        std::cerr << "Failed to parse JSON file: " << json_filepath << std::endl;
+        return {};
+    }
 
     // Get base path of filepath
     std::string const base_path = std::filesystem::path(json_filepath).parent_path().string();
@@ -1465,56 +1449,48 @@ std::vector<DataInfo> load_data_from_json_config_v2(
         nlohmann::json const & j,
         std::string const & /*base_path*/) {
     std::vector<DataInfo> data_info_list;
+    if (dm == nullptr || j.is_discarded() || !j.is_array()) {
+        return data_info_list;
+    }
 
     // Process transformation objects in the JSON array
-    // This matches the V1 format: an array with objects containing "transformations"
     for (auto const & item: j) {
-        if (item.contains("transformations")) {
+        if (item.is_object() && item.contains("transformations")) {
             std::cout << "[V2] Found transformations section, executing pipeline..." << std::endl;
 
-            try {
-                // Create executor with DataManager
-                DataManagerPipelineExecutor executor(dm);
+            DataManagerPipelineExecutor executor(dm);
 
-                // Load the pipeline configuration from JSON
-                if (!executor.loadFromJson(item["transformations"])) {
-                    std::cerr << "[V2] Failed to load pipeline configuration from JSON" << std::endl;
-                    continue;
+            if (!executor.loadFromJson(item["transformations"])) {
+                std::cerr << "[V2] Failed to load pipeline configuration from JSON" << std::endl;
+                continue;
+            }
+
+            auto errors = executor.validate();
+            if (!errors.empty()) {
+                std::cerr << "[V2] Pipeline validation errors:" << std::endl;
+                for (auto const & error: errors) {
+                    std::cerr << "  - " << error << std::endl;
                 }
+                continue;
+            }
 
-                // Validate the pipeline
-                auto errors = executor.validate();
-                if (!errors.empty()) {
-                    std::cerr << "[V2] Pipeline validation errors:" << std::endl;
-                    for (auto const & error: errors) {
-                        std::cerr << "  - " << error << std::endl;
+            auto result = executor.execute([](int step_index, std::string const & step_name, int step_progress, int overall_progress) {
+                std::cout << "[V2] Step " << step_index << " ('" << step_name << "'): "
+                          << step_progress << "% (Overall: " << overall_progress << "%)" << std::endl;
+            });
+
+            if (result.success) {
+                std::cout << "[V2] Pipeline executed successfully!" << std::endl;
+                std::cout << "[V2] Steps completed: " << result.steps_completed << "/" << result.total_steps << std::endl;
+                std::cout << "[V2] Total execution time: " << result.total_execution_time_ms << " ms" << std::endl;
+
+                for (auto const & step: executor.getSteps()) {
+                    if (step.output_key.has_value() && !step.output_key.value().empty()) {
+                        data_info_list.push_back({step.output_key.value(), "V2Transform", ""});
                     }
-                    continue;
                 }
-
-                // Execute the pipeline with progress callback
-                auto result = executor.execute([](int step_index, std::string const & step_name, int step_progress, int overall_progress) {
-                    std::cout << "[V2] Step " << step_index << " ('" << step_name << "'): "
-                              << step_progress << "% (Overall: " << overall_progress << "%)" << std::endl;
-                });
-
-                if (result.success) {
-                    std::cout << "[V2] Pipeline executed successfully!" << std::endl;
-                    std::cout << "[V2] Steps completed: " << result.steps_completed << "/" << result.total_steps << std::endl;
-                    std::cout << "[V2] Total execution time: " << result.total_execution_time_ms << " ms" << std::endl;
-
-                    // Add output keys to data_info_list
-                    for (auto const & step: executor.getSteps()) {
-                        if (step.output_key.has_value() && !step.output_key.value().empty()) {
-                            data_info_list.push_back({step.output_key.value(), "V2Transform", ""});
-                        }
-                    }
-                } else {
-                    std::cerr << "[V2] Pipeline execution failed: " << result.error_message << std::endl;
-                }
-
-            } catch (std::exception const & e) {
-                std::cerr << "[V2] Exception during pipeline execution: " << e.what() << std::endl;
+            } else {
+                std::cerr << "[V2] Pipeline execution failed: " << result.error_message << std::endl;
             }
         }
     }

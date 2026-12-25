@@ -39,8 +39,21 @@ void ElementRegistry::registerTransform(
         std::string const & name,
         std::function<Out(In const &, Params const &)> func,
         TransformMetadata metadata) {
+    registerContextTransform<In, Out, Params>(
+            name,
+            [f = std::move(func)](In const & in, Params const & p, ComputeContext const &) -> Out {
+                return f(in, p);
+            },
+            std::move(metadata));
+}
 
-    // Create typed transform
+template<typename In, typename Out, typename Params>
+void ElementRegistry::registerContextTransform(
+        std::string const & name,
+        std::function<Out(In const &, Params const &, ComputeContext const &)> func,
+        TransformMetadata metadata) {
+
+    // Create typed transform preserving full ComputeContext forwarding
     auto transform = std::make_shared<TypedTransform<In, Out, Params>>(std::move(func));
 
     // Complete metadata
@@ -69,8 +82,11 @@ void ElementRegistry::registerTransform(
     TypeTriple const triple{typeid(In), typeid(Out), typeid(Params)};
     named_typed_executor_factories_[std::make_pair(triple, name)] =
             [transform](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
-        auto params = std::any_cast<Params>(params_any);
-        return std::make_unique<TypedParamExecutor<In, Out, Params>>(transform, std::move(params));
+        auto const * params = std::any_cast<Params>(&params_any);
+        if (params == nullptr) {
+            return nullptr;
+        }
+        return std::make_unique<TypedParamExecutor<In, Out, Params>>(transform, *params);
     };
 
     // Register container operations for input and output types
@@ -130,9 +146,12 @@ void ElementRegistry::registerTimeGroupedTransform(
     TypeTriple const triple{typeid(In), typeid(Out), typeid(Params)};
     named_time_grouped_executor_factories_[std::make_pair(triple, name)] =
             [transform](std::any const & params_any) -> std::unique_ptr<ITimeGroupedParamExecutor> {
-        auto params = std::any_cast<Params>(params_any);
+        auto const * params = std::any_cast<Params>(&params_any);
+        if (params == nullptr) {
+            return nullptr;
+        }
         return std::make_unique<TypedTimeGroupedParamExecutor<In, Out, Params>>(
-                transform, std::move(params));
+                transform, *params);
     };
 
     // Register container operations for input and output types
@@ -200,9 +219,12 @@ void ElementRegistry::registerBinaryTransform(
     TypeTriple const triple{typeid(TupleIn), typeid(Out), typeid(Params)};
     named_typed_executor_factories_[std::make_pair(triple, name)] =
             [transform](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
-        auto params = std::any_cast<Params>(params_any);
+        auto const * params = std::any_cast<Params>(&params_any);
+        if (params == nullptr) {
+            return nullptr;
+        }
         return std::make_unique<TypedParamExecutor<TupleIn, Out, Params>>(
-                transform, std::move(params));
+                transform, *params);
     };
 }
 
@@ -365,14 +387,20 @@ void ElementRegistry::registerParamDeserializerIfNeeded(
     TypeTriple const triple{typeid(In), typeid(Out), typeid(Params)};
     typed_executor_factories_[triple] =
             [](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
-        auto params = std::any_cast<Params>(params_any);
-        return std::make_unique<TypedParamExecutor<In, Out, Params>>(std::move(params));
+        auto const * params = std::any_cast<Params>(&params_any);
+        if (params == nullptr) {
+            return nullptr;
+        }
+        return std::make_unique<TypedParamExecutor<In, Out, Params>>(*params);
     };
 
     time_grouped_executor_factories_[triple] =
             [](std::any const & params_any) -> std::unique_ptr<ITimeGroupedParamExecutor> {
-        auto params = std::any_cast<Params>(params_any);
-        return std::make_unique<TypedTimeGroupedParamExecutor<In, Out, Params>>(std::move(params));
+        auto const * params = std::any_cast<Params>(&params_any);
+        if (params == nullptr) {
+            return nullptr;
+        }
+        return std::make_unique<TypedTimeGroupedParamExecutor<In, Out, Params>>(*params);
     };
 }
 
@@ -439,9 +467,12 @@ void ElementRegistry::registerContainerParamHandling(
         // Store factory that creates type-erased IContainerExecutor
         // This is used for dynamic dispatch in DataManagerPipelineExecutor
         container_executor_factories_[key] = [](std::any const & params_any) -> std::shared_ptr<IContainerExecutor> {
-            auto params = std::any_cast<Params>(params_any);
+            auto const * params = std::any_cast<Params>(&params_any);
+            if (params == nullptr) {
+                return nullptr;
+            }
             return std::make_shared<TypedContainerExecutor<InContainer, OutContainer, Params>>(
-                    std::move(params));
+                    *params);
         };
     }
 }
@@ -507,13 +538,8 @@ public:
             std::string const & name,
             std::function<Out(In const &, Params const &, ComputeContext const &)> func,
             TransformMetadata metadata = {}) {
-        // Wrap the context-aware function to match the expected signature
-        auto wrapped = [func](In const & in, Params const & p) -> Out {
-            ComputeContext ctx;// Default context
-            return func(in, p, ctx);
-        };
-        ElementRegistry::instance().registerTransform<In, Out, Params>(
-                name, wrapped, std::move(metadata));
+        ElementRegistry::instance().registerContextTransform<In, Out, Params>(
+                name, std::move(func), std::move(metadata));
     }
 };
 

@@ -45,15 +45,32 @@ std::shared_ptr<IContainerExecutor> ElementRegistry::createContainerExecutor(
     return factory_it->second(params_any);
 }
 
-DataTypeVariant ElementRegistry::executeContainerTransformDynamic(
+std::expected<DataTypeVariant, PipelineError> ElementRegistry::executeContainerTransformDynamic(
         std::string const & name,
         DataTypeVariant const & input_variant,
         std::any const & params_any,
         ComputeContext const & ctx) const {
 
+    if (ctx.shouldCancel()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::Cancelled,
+                .operation_name = name,
+                .message = "Computation cancelled"});
+    }
+
+    if (!getContainerMetadata(name)) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::UnknownTransform,
+                .operation_name = name,
+                .message = "Container transform not found: " + name});
+    }
+
     auto executor = createContainerExecutor(name, params_any);
     if (!executor) {
-        throw std::runtime_error("Container transform not found or failed to create executor: " + name);
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::ParameterParseError,
+                .operation_name = name,
+                .message = "Failed to create container executor (parameter type mismatch): " + name});
     }
 
     return executor->execute(name, input_variant, ctx);
@@ -185,15 +202,7 @@ ParamDeserializationResult ElementRegistry::deserializeParametersWithError(
     // Prefer diagnostic deserializer when registered
     if (auto diag_it = param_deserializers_with_error_.find(params_type);
         diag_it != param_deserializers_with_error_.end()) {
-        try {
-            return diag_it->second(json_str);
-        } catch (std::exception const & e) {
-            return ParamDeserializationResult{.value = {}, .error = e.what()};
-        } catch (...) {
-            return ParamDeserializationResult{
-                    .value = {},
-                    .error = "Unknown exception while deserializing parameters for '" + transform_name + "'"};
-        }
+        return diag_it->second(json_str);
     }
 
     // Fallback for legacy custom registerParamDeserializer() registrations
@@ -204,21 +213,13 @@ ParamDeserializationResult ElementRegistry::deserializeParametersWithError(
                 .error = "No parameter deserializer registered for transform '" + transform_name + "'"};
     }
 
-    try {
-        auto value = it->second(json_str);
-        if (!value.has_value()) {
-            return ParamDeserializationResult{
-                    .value = {},
-                    .error = "Failed to deserialize parameters for transform '" + transform_name + "'"};
-        }
-        return ParamDeserializationResult{.value = std::move(value), .error = {}};
-    } catch (std::exception const & e) {
-        return ParamDeserializationResult{.value = {}, .error = e.what()};
-    } catch (...) {
+    auto value = it->second(json_str);
+    if (!value.has_value()) {
         return ParamDeserializationResult{
                 .value = {},
-                .error = "Unknown exception while deserializing parameters for '" + transform_name + "'"};
+                .error = "Failed to deserialize parameters for transform '" + transform_name + "'"};
     }
+    return ParamDeserializationResult{.value = std::move(value), .error = {}};
 }
 
 std::optional<std::string> ElementRegistry::validateParametersJson(
@@ -263,12 +264,8 @@ std::string ElementRegistry::serializeParameters(
     if (it == param_serializers_.end()) {
         return "{}";
     }
-    try {
-        std::string json = it->second(params_any);
-        return json.empty() ? "{}" : json;
-    } catch (...) {
-        return "{}";
-    }
+    std::string json = it->second(params_any);
+    return json.empty() ? "{}" : json;
 }
 
 bool ElementRegistry::validateParameters(

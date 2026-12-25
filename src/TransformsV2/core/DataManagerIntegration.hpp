@@ -228,8 +228,8 @@ public:
      *
      * Any previously loaded configuration is cleared before parsing begins.
      * Any valid nlohmann::json value is accepted; values that do not conform
-     * to the expected schema cause the function to return false rather than throw.
-     * All exceptions from parsing are caught internally and result in a false return.
+     * to the expected schema are rejected via non-throwing validation and cause
+     * the function to return false.
      *
      * @param json_config JSON value to parse. No structural precondition is imposed
      *                    by this function — schema validation is performed internally
@@ -248,10 +248,10 @@ public:
     /**
      * @brief Load pipeline configuration from JSON file
      *
-     * Opens the file at @p json_file_path, parses its contents as JSON, and
-     * delegates to loadFromJson(). Any previously loaded configuration is
-     * cleared before parsing begins. All I/O and parse errors are caught
-     * internally and result in a false return rather than a throw.
+     * Opens the file at @p json_file_path, parses its contents via non-throwing
+     * JSON parsing, and delegates to loadFromJson(). Any previously loaded
+     * configuration is cleared before parsing begins. I/O and schema errors
+     * result in a false return without throwing or catching exceptions.
      *
      * @param json_file_path Path to a readable file containing a valid JSON
      *                       pipeline configuration.

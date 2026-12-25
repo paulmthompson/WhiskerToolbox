@@ -166,46 +166,50 @@ TEST_CASE("GatherResult extension - buildGatherRowStore", "[GatherResult][ValueS
 
     SECTION("Trial 0 store values") {
         auto store = buildGatherRowStore(result, 0);
+        REQUIRE(store.has_value());
 
-        REQUIRE(store.contains("alignment_time"));
-        REQUIRE(store.contains("trial_index"));
-        REQUIRE(store.contains("trial_duration"));
-        REQUIRE(store.contains("end_time"));
+        REQUIRE(store->contains("alignment_time"));
+        REQUIRE(store->contains("trial_index"));
+        REQUIRE(store->contains("trial_duration"));
+        REQUIRE(store->contains("end_time"));
 
-        CHECK(requireStoreInt(store, "alignment_time") == 0);
-        CHECK(requireStoreInt(store, "trial_index") == 0);
-        CHECK(requireStoreInt(store, "trial_duration") == 20);
-        CHECK(requireStoreInt(store, "end_time") == 20);
+        CHECK(requireStoreInt(*store, "alignment_time") == 0);
+        CHECK(requireStoreInt(*store, "trial_index") == 0);
+        CHECK(requireStoreInt(*store, "trial_duration") == 20);
+        CHECK(requireStoreInt(*store, "end_time") == 20);
     }
 
     SECTION("Trial 1 store values") {
         auto store = buildGatherRowStore(result, 1);
+        REQUIRE(store.has_value());
 
-        CHECK(requireStoreInt(store, "alignment_time") == 30);
-        CHECK(requireStoreInt(store, "trial_index") == 1);
-        CHECK(requireStoreInt(store, "trial_duration") == 20);
-        CHECK(requireStoreInt(store, "end_time") == 50);
+        CHECK(requireStoreInt(*store, "alignment_time") == 30);
+        CHECK(requireStoreInt(*store, "trial_index") == 1);
+        CHECK(requireStoreInt(*store, "trial_duration") == 20);
+        CHECK(requireStoreInt(*store, "end_time") == 50);
     }
 
     SECTION("Trial 2 store values") {
         auto store = buildGatherRowStore(result, 2);
+        REQUIRE(store.has_value());
 
-        CHECK(requireStoreInt(store, "alignment_time") == 60);
-        CHECK(requireStoreInt(store, "trial_index") == 2);
-        CHECK(requireStoreInt(store, "trial_duration") == 20);
-        CHECK(requireStoreInt(store, "end_time") == 80);
+        CHECK(requireStoreInt(*store, "alignment_time") == 60);
+        CHECK(requireStoreInt(*store, "trial_index") == 2);
+        CHECK(requireStoreInt(*store, "trial_duration") == 20);
+        CHECK(requireStoreInt(*store, "end_time") == 80);
     }
 
-    SECTION("Out of range throws") {
-        CHECK_THROWS_AS(buildGatherRowStore(result, 3), std::out_of_range);
-        CHECK_THROWS_AS(buildGatherRowStore(result, 100), std::out_of_range);
+    SECTION("Out of range returns ShapeMismatch") {
+        CHECK_FALSE(buildGatherRowStore(result, 3).has_value());
+        CHECK_FALSE(buildGatherRowStore(result, 100).has_value());
     }
 
     SECTION("Store values are correct type for JSON binding") {
         auto store = buildGatherRowStore(result, 0);
+        REQUIRE(store.has_value());
 
         // Verify JSON representation is correct for binding
-        CHECK(requireStoreJson(store, "alignment_time") == "0");
+        CHECK(requireStoreJson(*store, "alignment_time") == "0");
     }
 }
 
@@ -230,26 +234,29 @@ TEST_CASE("GatherResult extension - buildGatherRowStore with reordering",
 
     SECTION("Reordered position 0 (original trial 2)") {
         auto store = buildGatherRowStore(reordered, 0);
+        REQUIRE(store.has_value());
 
         // Should have trial 2's values
-        CHECK(requireStoreInt(store, "alignment_time") == 60);
-        CHECK(requireStoreInt(store, "trial_index") == 2);// Original index
+        CHECK(requireStoreInt(*store, "alignment_time") == 60);
+        CHECK(requireStoreInt(*store, "trial_index") == 2);// Original index
     }
 
     SECTION("Reordered position 1 (original trial 0)") {
         auto store = buildGatherRowStore(reordered, 1);
+        REQUIRE(store.has_value());
 
         // Should have trial 0's values
-        CHECK(requireStoreInt(store, "alignment_time") == 0);
-        CHECK(requireStoreInt(store, "trial_index") == 0);// Original index
+        CHECK(requireStoreInt(*store, "alignment_time") == 0);
+        CHECK(requireStoreInt(*store, "trial_index") == 0);// Original index
     }
 
     SECTION("Reordered position 2 (original trial 1)") {
         auto store = buildGatherRowStore(reordered, 2);
+        REQUIRE(store.has_value());
 
         // Should have trial 1's values
-        CHECK(requireStoreInt(store, "alignment_time") == 30);
-        CHECK(requireStoreInt(store, "trial_index") == 1);// Original index
+        CHECK(requireStoreInt(*store, "alignment_time") == 30);
+        CHECK(requireStoreInt(*store, "trial_index") == 1);// Original index
     }
 }
 
@@ -309,7 +316,8 @@ TEST_CASE("NormalizeTimeParamsV2 - parameter binding", "[NormalizeTimeParamsV2][
                 {"alignment_time", "alignment_time"}};
 
         auto bound_params = applyBindings(base_params, bindings, store);
-        CHECK(bound_params.alignment_time == ClockTicks{100});
+        REQUIRE(bound_params.has_value());
+        CHECK(bound_params->alignment_time == ClockTicks{100});
     }
 
     SECTION("Bindings override default values") {
@@ -322,10 +330,11 @@ TEST_CASE("NormalizeTimeParamsV2 - parameter binding", "[NormalizeTimeParamsV2][
         };
 
         auto bound_params = applyBindings(base_params, bindings, store);
-        CHECK(bound_params.alignment_time == ClockTicks{500});
+        REQUIRE(bound_params.has_value());
+        CHECK(bound_params->alignment_time == ClockTicks{500});
     }
 
-    SECTION("Missing store key throws") {
+    SECTION("Missing store key returns error") {
         PipelineValueStore const store;
         // Don't set any values
 
@@ -333,9 +342,7 @@ TEST_CASE("NormalizeTimeParamsV2 - parameter binding", "[NormalizeTimeParamsV2][
         std::map<std::string, std::string> const bindings = {
                 {"alignment_time", "nonexistent_key"}};
 
-        CHECK_THROWS_AS(
-                applyBindings(base_params, bindings, store),
-                std::runtime_error);
+        CHECK_FALSE(applyBindings(base_params, bindings, store).has_value());
     }
 }
 
@@ -357,13 +364,14 @@ TEST_CASE("bindValueProjectionV2 - basic usage", "[TransformPipeline][ValueStore
         pipeline.addStep(step);
 
         auto factory = bindValueProjectionV2<EventWithId, float>(pipeline);
+        REQUIRE(factory.has_value());
 
         // Create store with alignment time
         PipelineValueStore store;
         store.set("alignment_time", int64_t{100});
 
         // Get projection from factory
-        auto projection = factory(store);
+        auto projection = (*factory)(store);
 
         // Test projection
         EventWithId const event{TimeFrameIndex{125}, EntityId{1}};
@@ -374,11 +382,12 @@ TEST_CASE("bindValueProjectionV2 - basic usage", "[TransformPipeline][ValueStore
     SECTION("Create factory from pipeline (ClockTicksWithId gather path)") {
         auto pipeline = makeNormalizeClockTicksPipeline();
         auto factory = bindValueProjectionV2<ClockTicksWithId, ClockTicks>(pipeline);
+        REQUIRE(factory.has_value());
 
         PipelineValueStore store;
         store.set("alignment_time", int64_t{100});
 
-        auto projection = factory(store);
+        auto projection = (*factory)(store);
 
         ClockTicksWithId const event{ClockTicks{125}, EntityId{1}};
         ClockTicks const norm_time = projection(event);
@@ -393,15 +402,16 @@ TEST_CASE("bindValueProjectionV2 - basic usage", "[TransformPipeline][ValueStore
         pipeline.addStep(step);
 
         auto factory = bindValueProjectionV2<EventWithId, float>(pipeline);
+        REQUIRE(factory.has_value());
 
         // Create projections with different alignment times
         PipelineValueStore store1;
         store1.set("alignment_time", int64_t{0});
-        auto proj1 = factory(store1);
+        auto proj1 = (*factory)(store1);
 
         PipelineValueStore store2;
         store2.set("alignment_time", int64_t{100});
-        auto proj2 = factory(store2);
+        auto proj2 = (*factory)(store2);
 
         // Same event, different projections
         EventWithId const event{TimeFrameIndex{150}, EntityId{1}};
@@ -409,11 +419,9 @@ TEST_CASE("bindValueProjectionV2 - basic usage", "[TransformPipeline][ValueStore
         CHECK_THAT(proj2(event), WithinAbs(50.0f, 0.001f)); // 150 - 100
     }
 
-    SECTION("Empty pipeline throws") {
+    SECTION("Empty pipeline returns error") {
         TransformPipeline const pipeline;// Empty
-        CHECK_THROWS_AS(
-                (bindValueProjectionV2<TimeFrameIndex, float>(pipeline)),
-                std::runtime_error);
+        CHECK_FALSE((bindValueProjectionV2<TimeFrameIndex, float>(pipeline)).has_value());
     }
 }
 
@@ -439,7 +447,8 @@ TEST_CASE("GatherResult - project", "[GatherResult][ValueStore][Phase3]") {
         auto pipeline = makeNormalizeClockTicksPipeline();
 
         auto factory = bindValueProjectionV2<ClockTicksWithId, ClockTicks>(pipeline);
-        auto projections = projectGatherRows(result, factory);
+        REQUIRE(factory.has_value());
+        auto projections = projectGatherRows(result, *factory);
 
         REQUIRE(projections.size() == 3);
 
@@ -524,15 +533,16 @@ TEST_CASE("GatherResult extension - transform rows preserves metadata",
     auto transformed = transformGatherRows<DigitalEventSeries, DigitalIntervalSeries>(
             raster,
             pipeline);
+    REQUIRE(transformed.has_value());
 
-    REQUIRE(transformed.size() == raster.size());
-    CHECK(transformed.source() == nullptr);
-    CHECK(transformed.windows() == raster.windows());
-    CHECK(transformed.alignmentPoints() == raster.alignmentPoints());
-    CHECK(transformed.alignmentTimeAt(0) == raster.alignmentTimeAt(0));
-    CHECK(transformed.alignmentTimeAt(1) == raster.alignmentTimeAt(1));
-    CHECK(transformed[0]->size() == raster[0]->size());
-    CHECK(transformed[1]->size() == raster[1]->size());
+    REQUIRE(transformed->size() == raster.size());
+    CHECK(transformed->source() == nullptr);
+    CHECK(transformed->windows() == raster.windows());
+    CHECK(transformed->alignmentPoints() == raster.alignmentPoints());
+    CHECK(transformed->alignmentTimeAt(0) == raster.alignmentTimeAt(0));
+    CHECK(transformed->alignmentTimeAt(1) == raster.alignmentTimeAt(1));
+    CHECK((*transformed)[0]->size() == raster[0]->size());
+    CHECK((*transformed)[1]->size() == raster[1]->size());
 }
 
 // =============================================================================
@@ -563,7 +573,8 @@ TEST_CASE("GatherResult - V2 raster plot workflow", "[GatherResult][ValueStore][
     auto pipeline = makeNormalizeClockTicksPipeline();
 
     auto factory = bindValueProjectionV2<ClockTicksWithId, ClockTicks>(pipeline);
-    auto projections = projectGatherRows(raster, factory);
+    REQUIRE(factory.has_value());
+    auto projections = projectGatherRows(raster, *factory);
 
     SECTION("Verify normalized times for raster plot") {
         // Trial 0: alignment = 0
@@ -650,11 +661,14 @@ TEST_CASE("Prepared event windows - basic functionality", "[GatherResult][Phase6
         auto store0 = buildGatherRowStore(result, 0);
         auto store1 = buildGatherRowStore(result, 1);
         auto store2 = buildGatherRowStore(result, 2);
+        REQUIRE(store0.has_value());
+        REQUIRE(store1.has_value());
+        REQUIRE(store2.has_value());
 
         // Alignment time should be the event time, not the window start
-        CHECK(requireStoreInt(store0, "alignment_time") == 100);// Event time, not 50
-        CHECK(requireStoreInt(store1, "alignment_time") == 200);// Event time, not 150
-        CHECK(requireStoreInt(store2, "alignment_time") == 300);// Event time, not 250
+        CHECK(requireStoreInt(*store0, "alignment_time") == 100);// Event time, not 50
+        CHECK(requireStoreInt(*store1, "alignment_time") == 200);// Event time, not 150
+        CHECK(requireStoreInt(*store2, "alignment_time") == 300);// Event time, not 250
     }
 
     SECTION("Asymmetric windows") {
@@ -688,10 +702,13 @@ TEST_CASE("Prepared interval alignment events - alignment options", "[GatherResu
         auto store0 = buildGatherRowStore(result, 0);
         auto store1 = buildGatherRowStore(result, 1);
         auto store2 = buildGatherRowStore(result, 2);
+        REQUIRE(store0.has_value());
+        REQUIRE(store1.has_value());
+        REQUIRE(store2.has_value());
 
-        CHECK(requireStoreInt(store0, "alignment_time") == 0);
-        CHECK(requireStoreInt(store1, "alignment_time") == 150);
-        CHECK(requireStoreInt(store2, "alignment_time") == 300);
+        CHECK(requireStoreInt(*store0, "alignment_time") == 0);
+        CHECK(requireStoreInt(*store1, "alignment_time") == 150);
+        CHECK(requireStoreInt(*store2, "alignment_time") == 300);
     }
 
     SECTION("End alignment") {
@@ -703,10 +720,13 @@ TEST_CASE("Prepared interval alignment events - alignment options", "[GatherResu
         auto store0 = buildGatherRowStore(result, 0);
         auto store1 = buildGatherRowStore(result, 1);
         auto store2 = buildGatherRowStore(result, 2);
+        REQUIRE(store0.has_value());
+        REQUIRE(store1.has_value());
+        REQUIRE(store2.has_value());
 
-        CHECK(requireStoreInt(store0, "alignment_time") == 100);
-        CHECK(requireStoreInt(store1, "alignment_time") == 250);
-        CHECK(requireStoreInt(store2, "alignment_time") == 500);
+        CHECK(requireStoreInt(*store0, "alignment_time") == 100);
+        CHECK(requireStoreInt(*store1, "alignment_time") == 250);
+        CHECK(requireStoreInt(*store2, "alignment_time") == 500);
     }
 
     SECTION("Center alignment") {
@@ -718,10 +738,13 @@ TEST_CASE("Prepared interval alignment events - alignment options", "[GatherResu
         auto store0 = buildGatherRowStore(result, 0);
         auto store1 = buildGatherRowStore(result, 1);
         auto store2 = buildGatherRowStore(result, 2);
+        REQUIRE(store0.has_value());
+        REQUIRE(store1.has_value());
+        REQUIRE(store2.has_value());
 
-        CHECK(requireStoreInt(store0, "alignment_time") == 50); // (0 + 100) / 2
-        CHECK(requireStoreInt(store1, "alignment_time") == 200);// (150 + 250) / 2
-        CHECK(requireStoreInt(store2, "alignment_time") == 400);// (300 + 500) / 2
+        CHECK(requireStoreInt(*store0, "alignment_time") == 50); // (0 + 100) / 2
+        CHECK(requireStoreInt(*store1, "alignment_time") == 200);// (150 + 250) / 2
+        CHECK(requireStoreInt(*store2, "alignment_time") == 400);// (300 + 500) / 2
     }
 }
 
@@ -748,7 +771,8 @@ TEST_CASE("Prepared event windows with time normalization", "[GatherResult][Valu
     auto pipeline = makeNormalizeClockTicksPipeline();
 
     auto factory = bindValueProjectionV2<ClockTicksWithId, ClockTicks>(pipeline);
-    auto projections = projectGatherRows(raster, factory);
+    REQUIRE(factory.has_value());
+    auto projections = projectGatherRows(raster, *factory);
 
     SECTION("Each trial uses correct alignment time") {
         // Trial 0: alignment = 100

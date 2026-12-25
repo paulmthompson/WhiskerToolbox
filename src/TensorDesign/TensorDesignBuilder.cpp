@@ -111,11 +111,38 @@ using Neuralyzer::TensorBuilders::IntervalProperty;
 }
 
 [[nodiscard]] std::optional<ColumnRecipe> parseColumnRecipe(nlohmann::json const & col) {
+    if (!col.is_object()) {
+        return std::nullopt;
+    }
     ColumnRecipe recipe;
-    recipe.column_name = col.value("name", "");
-    recipe.source_key = col.value("source_key", "");
-    recipe.pipeline_json = col.value("pipeline_json", "");
-    recipe.row_pipeline_json = col.value("row_pipeline_json", "");
+    if (col.contains("name")) {
+        if (!col["name"].is_string()) {
+            spdlog::error("TensorDesign: column name must be a string");
+            return std::nullopt;
+        }
+        recipe.column_name = col["name"].get<std::string>();
+    }
+    if (col.contains("source_key")) {
+        if (!col["source_key"].is_string()) {
+            spdlog::error("TensorDesign: column source_key must be a string");
+            return std::nullopt;
+        }
+        recipe.source_key = col["source_key"].get<std::string>();
+    }
+    if (col.contains("pipeline_json")) {
+        if (!col["pipeline_json"].is_string()) {
+            spdlog::error("TensorDesign: column pipeline_json must be a string");
+            return std::nullopt;
+        }
+        recipe.pipeline_json = col["pipeline_json"].get<std::string>();
+    }
+    if (col.contains("row_pipeline_json")) {
+        if (!col["row_pipeline_json"].is_string()) {
+            spdlog::error("TensorDesign: column row_pipeline_json must be a string");
+            return std::nullopt;
+        }
+        recipe.row_pipeline_json = col["row_pipeline_json"].get<std::string>();
+    }
 
     if (col.contains("pipeline_value_bindings")) {
         if (!col["pipeline_value_bindings"].is_array()) {
@@ -123,15 +150,29 @@ using Neuralyzer::TensorBuilders::IntervalProperty;
             return std::nullopt;
         }
         for (auto const & binding_json: col["pipeline_value_bindings"]) {
+            if (!binding_json.is_object()) {
+                spdlog::error("TensorDesign: pipeline_value_bindings entry must be an object");
+                return std::nullopt;
+            }
             Neuralyzer::TensorBuilders::PipelineValueBindingRecipe binding;
-            binding.source_key = binding_json.value("source_key", "");
-            binding.source_pipeline_json = binding_json.value("source_pipeline_json", "");
-            binding.store_key = binding_json.value("store_key", "");
+            if (binding_json.contains("source_key") && binding_json["source_key"].is_string()) {
+                binding.source_key = binding_json["source_key"].get<std::string>();
+            }
+            if (binding_json.contains("source_pipeline_json") && binding_json["source_pipeline_json"].is_string()) {
+                binding.source_pipeline_json = binding_json["source_pipeline_json"].get<std::string>();
+            }
+            if (binding_json.contains("store_key") && binding_json["store_key"].is_string()) {
+                binding.store_key = binding_json["store_key"].get<std::string>();
+            }
             recipe.pipeline_value_bindings.push_back(std::move(binding));
         }
     }
 
     if (col.contains("interval_property")) {
+        if (!col["interval_property"].is_string()) {
+            spdlog::error("TensorDesign: interval_property must be a string");
+            return std::nullopt;
+        }
         auto const prop = col["interval_property"].get<std::string>();
         auto const parsed = parseIntervalProperty(prop);
         if (!parsed.has_value()) {
@@ -254,7 +295,11 @@ using Neuralyzer::TensorBuilders::IntervalProperty;
         return std::nullopt;
     }
 
-    nlohmann::json expanded_json = nlohmann::json::parse(serializeDesignJson(expansion->spec));
+    nlohmann::json expanded_json =
+            nlohmann::json::parse(serializeDesignJson(expansion->spec), nullptr, /*allow_exceptions=*/false);
+    if (expanded_json.is_discarded() || !expanded_json.is_object()) {
+        return std::nullopt;
+    }
     if (design_json.contains("tensor_key")) {
         expanded_json["tensor_key"] = design_json["tensor_key"];
     }
@@ -374,7 +419,8 @@ struct RowBuildContext {
     return std::nullopt;
 }
 
-[[nodiscard]] ColumnProviderFn buildColumnProvider(
+[[nodiscard]] std::expected<ColumnProviderFn, Neuralyzer::Transforms::V2::PipelineError>
+buildColumnProvider(
         DataManager & dm,
         ColumnRecipe const & recipe,
         std::vector<TimeFrameIndex> const & row_times,
@@ -389,55 +435,88 @@ struct RowBuildContext {
 }// namespace
 
 std::optional<TensorDesignSpec> parseDesignJson(std::string const & json) {
-    try {
-        auto parsed_json = nlohmann::json::parse(json);
-        auto design_expanded_json = expandDesignPreset(std::move(parsed_json));
-        if (!design_expanded_json.has_value()) {
-            return std::nullopt;
-        }
-        auto const expanded_json = expandPresetColumns(std::move(design_expanded_json.value()));
-        if (!expanded_json.has_value()) {
-            return std::nullopt;
-        }
-        auto const & j = expanded_json.value();
-        TensorDesignSpec spec;
-
-        if (j.contains("tensor_key")) {
-            spec.tensor_key = j["tensor_key"].get<std::string>();
-        }
-        if (j.contains("output_time_key")) {
-            spec.output_time_key = j["output_time_key"].get<std::string>();
-        }
-
-        if (j.contains("row_source")) {
-            auto const & rs = j["row_source"];
-            std::string const row_type_str = rs.value("row_type", "none");
-            auto const parsed_row_type = parseRowType(row_type_str);
-            if (!parsed_row_type.has_value()) {
-                spdlog::error(
-                        "TensorDesign: unknown row_type '{}'", row_type_str);
-                return std::nullopt;
-            }
-            spec.row_type = parsed_row_type.value();
-            spec.row_source_key = rs.value("data_key", "");
-            spec.row_time_key = rs.value("time_key", "");
-        }
-
-        if (j.contains("columns") && j["columns"].is_array()) {
-            for (auto const & col: j["columns"]) {
-                auto const recipe = parseColumnRecipe(col);
-                if (!recipe.has_value()) {
-                    return std::nullopt;
-                }
-                spec.columns.push_back(recipe.value());
-            }
-        }
-
-        return spec;
-    } catch (std::exception const & e) {
-        spdlog::error("TensorDesign: failed to parse JSON: {}", e.what());
+    auto parsed_json = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
+    if (parsed_json.is_discarded() || !parsed_json.is_object()) {
+        spdlog::error("TensorDesign: failed to parse design JSON object");
         return std::nullopt;
     }
+    auto design_expanded_json = expandDesignPreset(std::move(parsed_json));
+    if (!design_expanded_json.has_value()) {
+        return std::nullopt;
+    }
+    auto const expanded_json = expandPresetColumns(std::move(design_expanded_json.value()));
+    if (!expanded_json.has_value()) {
+        return std::nullopt;
+    }
+    auto const & j = expanded_json.value();
+    if (!j.is_object()) {
+        spdlog::error("TensorDesign: expanded design JSON must be an object");
+        return std::nullopt;
+    }
+    TensorDesignSpec spec;
+
+    if (j.contains("tensor_key")) {
+        if (!j["tensor_key"].is_string()) {
+            spdlog::error("TensorDesign: tensor_key must be a string");
+            return std::nullopt;
+        }
+        spec.tensor_key = j["tensor_key"].get<std::string>();
+    }
+    if (j.contains("output_time_key")) {
+        if (!j["output_time_key"].is_string()) {
+            spdlog::error("TensorDesign: output_time_key must be a string");
+            return std::nullopt;
+        }
+        spec.output_time_key = j["output_time_key"].get<std::string>();
+    }
+
+    if (j.contains("row_source")) {
+        if (!j["row_source"].is_object()) {
+            spdlog::error("TensorDesign: row_source must be an object");
+            return std::nullopt;
+        }
+        auto const & rs = j["row_source"];
+        std::string const row_type_str =
+                (rs.contains("row_type") && rs["row_type"].is_string())
+                        ? rs["row_type"].get<std::string>()
+                        : std::string{"none"};
+        auto const parsed_row_type = parseRowType(row_type_str);
+        if (!parsed_row_type.has_value()) {
+            spdlog::error("TensorDesign: unknown row_type '{}'", row_type_str);
+            return std::nullopt;
+        }
+        spec.row_type = parsed_row_type.value();
+        if (rs.contains("data_key")) {
+            if (!rs["data_key"].is_string()) {
+                spdlog::error("TensorDesign: row_source.data_key must be a string");
+                return std::nullopt;
+            }
+            spec.row_source_key = rs["data_key"].get<std::string>();
+        }
+        if (rs.contains("time_key")) {
+            if (!rs["time_key"].is_string()) {
+                spdlog::error("TensorDesign: row_source.time_key must be a string");
+                return std::nullopt;
+            }
+            spec.row_time_key = rs["time_key"].get<std::string>();
+        }
+    }
+
+    if (j.contains("columns") && j["columns"].is_array()) {
+        for (auto const & col: j["columns"]) {
+            if (!col.is_object()) {
+                spdlog::error("TensorDesign: column entry must be an object");
+                return std::nullopt;
+            }
+            auto const recipe = parseColumnRecipe(col);
+            if (!recipe.has_value()) {
+                return std::nullopt;
+            }
+            spec.columns.push_back(recipe.value());
+        }
+    }
+
+    return spec;
 }
 
 std::string serializeDesignJson(TensorDesignSpec const & spec) {
@@ -483,10 +562,17 @@ std::optional<TensorData> buildTensor(DataManager & dm, TensorDesignSpec const &
     for (auto const & recipe: spec.columns) {
         auto provider = buildColumnProvider(
                 dm, recipe, row_ctx->row_times, row_ctx->intervals);
+        if (!provider.has_value()) {
+            spdlog::error(
+                    "TensorDesign: failed to build column '{}': {}",
+                    recipe.column_name,
+                    Neuralyzer::Transforms::V2::formatPipelineError(provider.error()));
+            return std::nullopt;
+        }
 
         column_sources.push_back(ColumnSource{
                 .name = recipe.column_name,
-                .provider = std::move(provider),
+                .provider = std::move(*provider),
                 .cache = {}});
 
         source_ids.push_back(recipe.interval_property.has_value() || recipe.source_key.empty()
@@ -494,18 +580,18 @@ std::optional<TensorData> buildTensor(DataManager & dm, TensorDesignSpec const &
                                      : dm.resolveDataKey(recipe.source_key));
     }
 
-    auto wiring = buildInvalidationWiringFnForEntities(dm, source_ids);
-
-    try {
-        return TensorData::createFromLazyColumns(
-                row_ctx->num_rows,
-                std::move(column_sources),
-                std::move(row_ctx->row_desc),
-                wiring);
-    } catch (std::exception const & e) {
-        spdlog::error("TensorDesign: failed to build tensor: {}", e.what());
+    if (row_ctx->num_rows == 0 || column_sources.empty()) {
+        spdlog::error("TensorDesign: cannot build empty tensor");
         return std::nullopt;
     }
+
+    auto wiring = buildInvalidationWiringFnForEntities(dm, source_ids);
+
+    return TensorData::createFromLazyColumns(
+            row_ctx->num_rows,
+            std::move(column_sources),
+            std::move(row_ctx->row_desc),
+            wiring);
 }
 
 std::optional<TensorData> buildTensorFromDesignJson(
@@ -539,36 +625,41 @@ namespace {
     if (pipeline_json.empty()) {
         return PointwiseCoupling{};
     }
-    try {
-        auto const parsed = nlohmann::json::parse(pipeline_json);
-        if (parsed.contains("pre_reductions") && parsed["pre_reductions"].is_array() &&
-            !parsed["pre_reductions"].empty()) {
-            return GlobalMomentCoupling{.couples_all_times = true};
-        }
-        CouplingStencil composed{PointwiseCoupling{}};
-        auto const & catalog = Neuralyzer::Transforms::V2::TransformCouplingCatalog::instance();
-        if (parsed.contains("steps") && parsed["steps"].is_array()) {
-            for (auto const & step: parsed["steps"]) {
-                std::string const name =
-                        step.contains("transform_name") ? step.value("transform_name", "")
-                                                        : step.value("transform", "");
-                if (name.empty()) {
-                    continue;
-                }
-                std::string params_str = "{}";
-                if (step.contains("parameters") && step["parameters"].is_object()) {
-                    params_str = step["parameters"].dump();
-                } else if (step.contains("params") && step["params"].is_object()) {
-                    params_str = step["params"].dump();
-                }
-                composed = Neuralyzer::Transforms::V2::composeCouplingStencils(
-                        composed, catalog.resolveStencil(name, params_str));
-            }
-        }
-        return composed;
-    } catch (...) {
+    auto const parsed = nlohmann::json::parse(pipeline_json, nullptr, /*allow_exceptions=*/false);
+    if (parsed.is_discarded() || !parsed.is_object()) {
         return PointwiseCoupling{};
     }
+    if (parsed.contains("pre_reductions") && parsed["pre_reductions"].is_array() &&
+        !parsed["pre_reductions"].empty()) {
+        return GlobalMomentCoupling{.couples_all_times = true};
+    }
+    CouplingStencil composed{PointwiseCoupling{}};
+    auto const & catalog = Neuralyzer::Transforms::V2::TransformCouplingCatalog::instance();
+    if (parsed.contains("steps") && parsed["steps"].is_array()) {
+        for (auto const & step: parsed["steps"]) {
+            if (!step.is_object()) {
+                continue;
+            }
+            std::string const name =
+                    (step.contains("transform_name") && step["transform_name"].is_string())
+                            ? step["transform_name"].get<std::string>()
+                    : (step.contains("transform") && step["transform"].is_string())
+                            ? step["transform"].get<std::string>()
+                            : std::string{};
+            if (name.empty()) {
+                continue;
+            }
+            std::string params_str = "{}";
+            if (step.contains("parameters") && step["parameters"].is_object()) {
+                params_str = step["parameters"].dump();
+            } else if (step.contains("params") && step["params"].is_object()) {
+                params_str = step["params"].dump();
+            }
+            composed = Neuralyzer::Transforms::V2::composeCouplingStencils(
+                    composed, catalog.resolveStencil(name, params_str));
+        }
+    }
+    return composed;
 }
 
 [[nodiscard]] Neuralyzer::Entity::Lineage::CouplingStencil computeTensorDesignStencil(

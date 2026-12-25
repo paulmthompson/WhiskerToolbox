@@ -1,10 +1,23 @@
+/**
+ * @file ContainerExecutor.hpp
+ * @brief Type-erased and compile-time typed executors for whole-container transforms
+ *
+ * Bridges concrete `InContainer -> std::shared_ptr<OutContainer>` transform functions onto
+ * `DataTypeVariant` orchestration via `std::expected<DataTypeVariant, PipelineError>`, validating
+ * input variant types, cooperative cancellation, and non-null container outputs without throwing.
+ *
+ * @note Owns single-step container transform dispatch; multi-step provenance composition lives in
+ *       `TransformPipeline` and `DataManagerIntegration`.
+ */
 #ifndef CONTAINER_EXECUTOR_HPP
 #define CONTAINER_EXECUTOR_HPP
 
 #include "core/ComputeContext.hpp"
+#include "core/PipelineError.hpp"
 
 #include "DataManager/DataManagerTypes.hpp"// DataTypeVariant
 
+#include <expected>
 #include <functional>
 #include <memory>
 #include <string>
@@ -17,29 +30,23 @@ namespace Neuralyzer::Transforms::V2 {
 
 /**
  * @brief Interface for type-erased container execution
- * 
- * This interface allows executing container transforms without knowing
- * the concrete input/output/parameter types at the call site. The types
- * are captured at registration time.
- * 
- * This mirrors IParamExecutor for element transforms, enabling container
- * transforms to be first-class citizens in the pipeline system.
+ *
+ * Allows executing container transforms without knowing the concrete
+ * input/output/parameter types at the call site.
  */
 class IContainerExecutor {
 public:
     virtual ~IContainerExecutor() = default;
-    
+
     /**
-     * @brief Execute the container transform on type-erased input
-     * 
-     * @param name Transform name (for registry lookup)
+     * @brief Execute the container transform on type-erased input.
+     *
+     * @param name Transform name (for registry lookup and diagnostics)
      * @param input_variant Input data as DataTypeVariant
      * @param ctx Compute context for progress/cancellation
-     * @return Output data as DataTypeVariant
-     * 
-     * @throws std::runtime_error if input type doesn't match expected type
+     * @return Output data as DataTypeVariant, or `PipelineError` on type mismatch, cancellation, or null output
      */
-    virtual DataTypeVariant execute(
+    [[nodiscard]] virtual std::expected<DataTypeVariant, PipelineError> execute(
             std::string const & name,
             DataTypeVariant const & input_variant,
             ComputeContext const & ctx) const = 0;
@@ -51,9 +58,8 @@ public:
 
 /**
  * @brief Type-erased wrapper for container transforms
- * 
- * This is INTERNAL to the registry - transforms themselves don't inherit.
- * Stores the pure function that operates on concrete container types.
+ *
+ * Internal to the registry — transforms themselves remain pure functions.
  */
 template<typename InContainer, typename OutContainer, typename Params>
 class TypedContainerTransform {
@@ -79,14 +85,7 @@ private:
 
 /**
  * @brief Executor for container transforms with captured parameters
- * 
- * Similar to TypedParamExecutor but for container-level operations.
- * Eliminates per-call parameter casts by capturing params at construction.
- * 
- * Inherits from IContainerExecutor to provide type-erased execution,
- * enabling container transforms to be executed dynamically without
- * knowing concrete types at the call site.
- * 
+ *
  * Note: Implementation is defined after ElementRegistry class declaration.
  */
 template<typename InContainer, typename OutContainer, typename Params>
@@ -104,11 +103,8 @@ public:
 
     /**
      * @brief Type-erased execution via IContainerExecutor interface
-     * 
-     * Extracts the concrete input type from the variant, executes,
-     * and wraps the result back in a DataTypeVariant.
      */
-    DataTypeVariant execute(
+    [[nodiscard]] std::expected<DataTypeVariant, PipelineError> execute(
             std::string const & name,
             DataTypeVariant const & input_variant,
             ComputeContext const & ctx) const override;
@@ -117,6 +113,6 @@ private:
     Params params_;
 };
 
-} // namespace Neuralyzer::Transforms::V2
+}// namespace Neuralyzer::Transforms::V2
 
-#endif // CONTAINER_EXECUTOR_HPP
+#endif// CONTAINER_EXECUTOR_HPP

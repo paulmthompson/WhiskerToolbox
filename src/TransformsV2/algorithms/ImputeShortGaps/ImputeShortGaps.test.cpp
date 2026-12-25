@@ -244,7 +244,9 @@ TEST_CASE("ImputeShortGaps commits PiecewiseRunMap into EntityRegistry and compo
             ImputeShortGapsParams{.method = TemporalImputationMethod::Linear, .max_bridge_ticks = 20});
 
     PipelineExecutionProvenance prov;
-    auto const out_var = executePipelineWithProvenance(DataTypeVariant{raw}, impute_pipe, prov);
+    auto const out_var_res = executePipelineWithProvenance(DataTypeVariant{raw}, impute_pipe, prov);
+    REQUIRE(out_var_res.has_value());
+    auto const & out_var = *out_var_res;
     auto const * pm = std::get_if<PiecewiseRunMap>(&prov.mapping);
     REQUIRE(pm != nullptr);
     CHECK(pm->outlierCount() == 2U);
@@ -288,8 +290,9 @@ TEST_CASE("ImputeShortGaps commits PiecewiseRunMap into EntityRegistry and compo
                     .edge_policy = DifferenceEdgePolicy::Clamp});
 
     PipelineExecutionProvenance chain_prov;
-    auto const diff_var = executePipelineWithProvenance(DataTypeVariant{raw}, chain, chain_prov);
-    auto const diff_series = std::get<std::shared_ptr<AnalogTimeSeries>>(diff_var);
+    auto const diff_var_res = executePipelineWithProvenance(DataTypeVariant{raw}, chain, chain_prov);
+    REQUIRE(diff_var_res.has_value());
+    auto const diff_series = std::get<std::shared_ptr<AnalogTimeSeries>>(*diff_var_res);
     REQUIRE(diff_series != nullptr);
     REQUIRE(diff_series->getNumSamples() == 5U);
     for (float const slope: diff_series->getAnalogTimeSeries()) {

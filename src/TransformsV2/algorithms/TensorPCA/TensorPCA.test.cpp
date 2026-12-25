@@ -340,7 +340,9 @@ TEST_CASE("TensorPCA after TensorTemporalNeighbors NaN uses Propagate by default
     }
 
     // Execute step 1 — should succeed
-    auto step1_result = executePipeline(input_var, pipeline);
+    auto step1_res = executePipeline(input_var, pipeline);
+    REQUIRE(step1_res.has_value());
+    auto const & step1_result = *step1_res;
     auto const * tensor1_ptr = std::get_if<std::shared_ptr<TensorData>>(&step1_result);
     REQUIRE(tensor1_ptr != nullptr);
     REQUIRE(*tensor1_ptr != nullptr);
@@ -367,7 +369,9 @@ TEST_CASE("TensorPCA after TensorTemporalNeighbors NaN uses Propagate by default
         pca_pipeline.addStep("TensorPCA", pca_params);
     }
 
-    auto pca_result = executePipeline(step1_result, pca_pipeline);
+    auto pca_res = executePipeline(step1_result, pca_pipeline);
+    REQUIRE(pca_res.has_value());
+    auto const & pca_result = *pca_res;
     auto const * pca_ptr = std::get_if<std::shared_ptr<TensorData>>(&pca_result);
     REQUIRE(pca_ptr != nullptr);
     REQUIRE(*pca_ptr != nullptr);
@@ -423,7 +427,9 @@ TEST_CASE("TensorPCA after TensorTemporalNeighbors Drop succeeds",
         tn_pipeline.addStep("TensorTemporalNeighbors", tn_params);
     }
 
-    auto step1_result = executePipeline(input_var, tn_pipeline);
+    auto step1_res = executePipeline(input_var, tn_pipeline);
+    REQUIRE(step1_res.has_value());
+    auto const & step1_result = *step1_res;
     auto const * tensor1_ptr = std::get_if<std::shared_ptr<TensorData>>(&step1_result);
     REQUIRE(tensor1_ptr != nullptr);
     REQUIRE(*tensor1_ptr != nullptr);
@@ -438,7 +444,9 @@ TEST_CASE("TensorPCA after TensorTemporalNeighbors Drop succeeds",
         pca_pipeline.addStep("TensorPCA", pca_params);
     }
 
-    auto pca_result = executePipeline(step1_result, pca_pipeline);
+    auto pca_res = executePipeline(step1_result, pca_pipeline);
+    REQUIRE(pca_res.has_value());
+    auto const & pca_result = *pca_res;
     auto const * pca_ptr = std::get_if<std::shared_ptr<TensorData>>(&pca_result);
     REQUIRE(pca_ptr != nullptr);
     REQUIRE(*pca_ptr != nullptr);

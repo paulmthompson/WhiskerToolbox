@@ -618,9 +618,9 @@ TEST_CASE("V2 Mask Skeletonize - Registry Integration",
 
         auto const result = registry.execute<Mask2D, Mask2D, MaskSkeletonizeParams>(
                 "SkeletonizeMask", input_mask, params);
-
-        REQUIRE_FALSE(result.empty());
-        REQUIRE(result.size() < input_mask.size());
+        REQUIRE(result.has_value());
+        REQUIRE_FALSE(result->empty());
+        REQUIRE(result->size() < input_mask.size());
     }
 }
 
@@ -641,7 +641,9 @@ TEST_CASE("V2 Pipeline: SkeletonizeMask on MaskData Container",
         TransformPipeline pipeline;
         pipeline.addStep("SkeletonizeMask", params);
 
-        auto const view = pipeline.executeAsViewTyped<MaskData, Mask2D>(*mask_data);
+        auto view_res = pipeline.executeAsViewTyped<MaskData, Mask2D>(*mask_data);
+        REQUIRE(view_res.has_value());
+        auto view = std::move(*view_res);
 
         size_t count = 0;
         for (auto const & [time, mask]: view) {
@@ -663,7 +665,9 @@ TEST_CASE("V2 Pipeline: SkeletonizeMask on MaskData Container",
         TransformPipeline pipeline;
         pipeline.addStep("SkeletonizeMask", params);
 
-        auto const view = pipeline.executeAsViewTyped<MaskData, Mask2D>(*mask_data);
+        auto view_res = pipeline.executeAsViewTyped<MaskData, Mask2D>(*mask_data);
+        REQUIRE(view_res.has_value());
+        auto view = std::move(*view_res);
 
         std::vector<TimeFrameIndex> times;
         for (auto const & [time, mask]: view) {
@@ -688,7 +692,9 @@ TEST_CASE("V2 Pipeline: SkeletonizeMask on MaskData Container",
         TransformPipeline pipeline;
         pipeline.addStep("SkeletonizeMask", params);
 
-        auto const view = pipeline.executeAsViewTyped<MaskData, Mask2D>(*mask_data);
+        auto view_res = pipeline.executeAsViewTyped<MaskData, Mask2D>(*mask_data);
+        REQUIRE(view_res.has_value());
+        auto view = std::move(*view_res);
         auto const result = std::make_shared<MaskData>(view);
         result->setTimeFrame(time_frame);
 

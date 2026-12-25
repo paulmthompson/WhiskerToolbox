@@ -252,7 +252,7 @@ TEST_CASE("V2 Mask Median Filter - Registry Integration",
 
         auto const result = registry.execute<Mask2D, Mask2D, MaskMedianFilterParams>(
                 "MedianFilterMask", input_mask, params);
-
-        REQUIRE_FALSE(result.empty());
+        REQUIRE(result.has_value());
+        REQUIRE_FALSE(result->empty());
     }
 }

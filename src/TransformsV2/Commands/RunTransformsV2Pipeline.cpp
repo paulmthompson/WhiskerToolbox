@@ -13,7 +13,6 @@
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
 
-#include <exception>
 #include <string>
 #include <vector>
 
@@ -110,23 +109,21 @@ CommandResult RunTransformsV2Pipeline::execute(CommandContext const & ctx) {
         }
     }
 
-    DataTypeVariant output;
     Neuralyzer::Transforms::V2::PipelineExecutionProvenance prov;
-    try {
-        output = Neuralyzer::Transforms::V2::executePipelineWithProvenance(
-                input_variant.value(),
-                pipeline_result.value(),
-                prov);
-    } catch (std::exception const & ex) {
+    auto output = Neuralyzer::Transforms::V2::executePipelineWithProvenance(
+            input_variant.value(),
+            pipeline_result.value(),
+            prov);
+    if (!output.has_value()) {
         return CommandResult::error(
                 std::string(kCommandName) + ": pipeline execution failed: " +
-                std::string{ex.what()});
+                Neuralyzer::Transforms::V2::formatPipelineError(output.error()));
     }
 
     if (auto const store_error = storePipelineOutputReplace(
                 *ctx.data_manager,
                 _params.output_key,
-                output,
+                *output,
                 time_key.value(),
                 kCommandName)) {
         return CommandResult::error(*store_error);

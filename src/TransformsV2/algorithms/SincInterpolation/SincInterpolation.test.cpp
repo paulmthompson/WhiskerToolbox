@@ -697,7 +697,8 @@ TEST_CASE("SincInterpolation loadPipelineFromJson",
         DataTypeVariant const input_variant = input;
 
         auto result = executePipeline(input_variant, pipeline_result.value());
-        auto output = std::get<std::shared_ptr<AnalogTimeSeries>>(result);
+        REQUIRE(result.has_value());
+        auto output = std::get<std::shared_ptr<AnalogTimeSeries>>(*result);
         REQUIRE(output != nullptr);
         REQUIRE(output->getNumSamples() == 9);// (5-1)*2+1
     }
@@ -1037,7 +1038,8 @@ TEST_CASE("SincInterpolation with offset TimeFrame mirrors widget workflow",
 
     DataTypeVariant const input_variant = input_ats;
     auto result_variant = executePipeline(input_variant, pipeline_result.value());
-    auto const sinc_output = std::get<std::shared_ptr<AnalogTimeSeries>>(result_variant);
+    REQUIRE(result_variant.has_value());
+    auto const sinc_output = std::get<std::shared_ptr<AnalogTimeSeries>>(*result_variant);
     REQUIRE(sinc_output != nullptr);
     REQUIRE(static_cast<int>(sinc_output->getNumSamples()) == expected_count);
 
@@ -1214,7 +1216,8 @@ TEST_CASE("SincInterpolation output carries upsampled TimeFrameIndex values",
 
         DataTypeVariant const input_variant = input_ats;
         auto result_variant = executePipeline(input_variant, pipeline_result.value());
-        auto const sinc_output = std::get<std::shared_ptr<AnalogTimeSeries>>(result_variant);
+        REQUIRE(result_variant.has_value());
+        auto const sinc_output = std::get<std::shared_ptr<AnalogTimeSeries>>(*result_variant);
         REQUIRE(sinc_output != nullptr);
 
         auto const result_times = sinc_output->getTimeSeries();

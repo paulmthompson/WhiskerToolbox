@@ -177,7 +177,8 @@ TEST_CASE("Transform Lineage Integration - MaskArea 1:1 OpNode & Root Entity Res
     MaskAreaParams const params;
     auto pipeline = TransformPipeline().addStep("CalculateMaskArea", params);
     auto result_variant = pipeline.execute<MaskData>(*mask_data);
-    auto areas = std::get<std::shared_ptr<RaggedAnalogTimeSeries>>(result_variant);
+    REQUIRE(result_variant.has_value());
+    auto areas = std::get<std::shared_ptr<RaggedAnalogTimeSeries>>(*result_variant);
     dm.setData<RaggedAnalogTimeSeries>("mask_areas", areas, TimeKey("time"));
 
     EntityId const masks_cid = dm.resolveDataKey("masks");
@@ -219,14 +220,16 @@ TEST_CASE("Transform Lineage Integration - Multi-Hop MaskArea -> SumReduction Pi
     MaskAreaParams const area_params;
     auto areas_variant =
             TransformPipeline().addStep("CalculateMaskArea", area_params).execute<MaskData>(*mask_data);
-    auto areas = std::get<std::shared_ptr<RaggedAnalogTimeSeries>>(areas_variant);
+    REQUIRE(areas_variant.has_value());
+    auto areas = std::get<std::shared_ptr<RaggedAnalogTimeSeries>>(*areas_variant);
     dm.setData<RaggedAnalogTimeSeries>("mask_areas", areas, TimeKey("time"));
 
     SumReductionParams const sum_params;
     auto sums_variant = TransformPipeline()
                                 .addStep("SumReduction", sum_params)
                                 .execute<RaggedAnalogTimeSeries>(*areas);
-    auto totals = std::get<std::shared_ptr<AnalogTimeSeries>>(sums_variant);
+    REQUIRE(sums_variant.has_value());
+    auto totals = std::get<std::shared_ptr<AnalogTimeSeries>>(*sums_variant);
     dm.setData<AnalogTimeSeries>("total_areas", totals, TimeKey("time"));
 
     EntityId const masks_cid = dm.resolveDataKey("masks");
@@ -308,9 +311,10 @@ TEST_CASE("TransformsV2 - TypedParamExecutor caches bound callable with zero per
     }
 
     // Passing a non-existent registry name succeeds because bound_fn_ is cached
-    ElementVariant const single_res =
+    auto const single_res =
             direct_exec.execute("NotInElementRegistry", ElementVariant{masks[3]});
-    CHECK_THAT(std::get<float>(single_res), WithinAbs(10.0, 1e-5));
+    REQUIRE(single_res.has_value());
+    CHECK_THAT(std::get<float>(*single_res), WithinAbs(10.0, 1e-5));
 
     // 2. Named registry factory pre-binds bound_fn_ once at construction
     auto const & registry = ElementRegistry::instance();
@@ -318,11 +322,12 @@ TEST_CASE("TransformsV2 - TypedParamExecutor caches bound callable with zero per
             "CalculateMaskArea",
             TypeTriple{.input_type = typeid(Mask2D), .output_type = typeid(float), .params_type = typeid(MaskAreaParams)},
             std::any{params});
-    REQUIRE(reg_exec != nullptr);
+    REQUIRE(reg_exec.has_value());
+    REQUIRE(*reg_exec != nullptr);
 
     BatchVariant const in_batch = masks;
     BatchVariant out_batch;
-    reg_exec->executeBatchErased("BogusNameNeverLookedUpPerElement", in_batch, out_batch);
+    REQUIRE((*reg_exec)->executeBatchErased("BogusNameNeverLookedUpPerElement", in_batch, out_batch).has_value());
     auto const * batch_floats = std::get_if<std::vector<float>>(&out_batch);
     REQUIRE(batch_floats != nullptr);
     if (batch_floats != nullptr) {
@@ -359,8 +364,9 @@ TEST_CASE("TransformsV2 - Unbound pipeline execution acquires zero EntityRegistr
     // Execute multi-chunk (> 2 * 512) pipeline returning an unbound LineData container
     TransformPipeline pipeline;
     pipeline.addStep("MaskToLine", MaskToLineParams{});
-    DataTypeVariant const unbound_out = executePipeline(DataTypeVariant{masks}, pipeline);
-    auto const & out_lines = std::get<std::shared_ptr<LineData>>(unbound_out);
+    auto const unbound_out = executePipeline(DataTypeVariant{masks}, pipeline);
+    REQUIRE(unbound_out.has_value());
+    auto const & out_lines = std::get<std::shared_ptr<LineData>>(*unbound_out);
     REQUIRE(out_lines != nullptr);
     CHECK_FALSE(out_lines->containerIdentity().isBound());
     CHECK(out_lines->getTotalEntryCount() == 1500U);
@@ -671,9 +677,10 @@ TEST_CASE("TransformsV2 Lineage - Unsorted ragged container to AnalogTimeSeries 
                 .addStep("AnalogDifference", diff_params);
 
         PipelineExecutionProvenance prov;
-        DataTypeVariant const out_var =
+        auto const out_var =
                 executePipelineWithProvenance(DataTypeVariant{pts_multi}, pipeline, prov);
-        auto const out_analog = std::get<std::shared_ptr<AnalogTimeSeries>>(out_var);
+        REQUIRE(out_var.has_value());
+        auto const out_analog = std::get<std::shared_ptr<AnalogTimeSeries>>(*out_var);
         REQUIRE(out_analog != nullptr);
         REQUIRE(out_analog->getNumSamples() == 4U);
 

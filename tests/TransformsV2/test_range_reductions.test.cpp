@@ -49,7 +49,7 @@ inline std::vector<AnalogTimeSeries::TimeValuePoint> makePoints(
         std::vector<std::pair<int, float>> const & data) {
     std::vector<AnalogTimeSeries::TimeValuePoint> points;
     points.reserve(data.size());
-    for (auto const & [time, value] : data) {
+    for (auto const & [time, value]: data) {
         points.emplace_back(TimeFrameIndex{time}, value);
     }
     return points;
@@ -278,15 +278,14 @@ TEST_CASE("StdValue - computes standard deviation", "[RangeReductions][Value]") 
 
     SECTION("Known standard deviation") {
         // Values: 2, 4, 4, 4, 5, 5, 7, 9 → mean = 5, population std ≈ 2.0
-        auto points = makePoints({
-                {0, 2.0f},
-                {1, 4.0f},
-                {2, 4.0f},
-                {3, 4.0f},
-                {4, 5.0f},
-                {5, 5.0f},
-                {6, 7.0f},
-                {7, 9.0f}});
+        auto points = makePoints({{0, 2.0f},
+                                  {1, 4.0f},
+                                  {2, 4.0f},
+                                  {3, 4.0f},
+                                  {4, 5.0f},
+                                  {5, 5.0f},
+                                  {6, 7.0f},
+                                  {7, 9.0f}});
         auto span = std::span<AnalogTimeSeries::TimeValuePoint const>{points};
         CHECK_THAT(stdValue(span), Catch::Matchers::WithinRel(2.0f, 0.01f));
     }
@@ -553,7 +552,8 @@ TEST_CASE("Registry - Type-safe execution works", "[RangeReductions][Registry]")
         auto span = std::span<ClockTicksWithId const>{events};
         auto result = registry.execute<ClockTicksWithId, int, NoReductionParams>(
                 "EventCount", span, NoReductionParams{});
-        CHECK(result == 5);
+        REQUIRE(result.has_value());
+        CHECK(*result == 5);
     }
 
     SECTION("Execute MaxValue") {
@@ -562,7 +562,8 @@ TEST_CASE("Registry - Type-safe execution works", "[RangeReductions][Registry]")
         auto span = std::span<TimeValuePoint const>{points};
         auto result = registry.execute<TimeValuePoint, float, NoReductionParams>(
                 "MaxValue", span, NoReductionParams{});
-        CHECK_THAT(result, Catch::Matchers::WithinRel(5.0f, 0.001f));
+        REQUIRE(result.has_value());
+        CHECK_THAT(*result, Catch::Matchers::WithinRel(5.0f, 0.001f));
     }
 
     SECTION("Execute parameterized reduction") {
@@ -571,6 +572,7 @@ TEST_CASE("Registry - Type-safe execution works", "[RangeReductions][Registry]")
         TimeWindowParams params{.window_start = 0.0f, .window_end = 100.0f};
         auto result = registry.execute<ClockTicksWithId, int, TimeWindowParams>(
                 "EventCountInWindow", span, params);
-        CHECK(result == 3);// 0, 25, 50 are in [0, 100)
+        REQUIRE(result.has_value());
+        CHECK(*result == 3);// 0, 25, 50 are in [0, 100)
     }
 }

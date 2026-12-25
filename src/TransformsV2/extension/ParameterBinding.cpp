@@ -1,4 +1,3 @@
-
 #include "ParameterBinding.hpp"
 
 namespace Neuralyzer::Transforms::V2 {
@@ -9,7 +8,7 @@ getBindingApplicatorRegistry() {
     return registry;
 }
 
-std::any applyBindingsErased(
+std::expected<ErasedValue, PipelineError> applyBindingsErased(
         std::type_index params_type,
         std::any const & base_params,
         std::map<std::string, std::string> const & bindings,
@@ -22,9 +21,10 @@ std::any applyBindingsErased(
     auto it = registry.find(params_type);
 
     if (it == registry.end()) {
-        throw std::runtime_error(
-                "No binding applicator registered for parameter type: " +
-                std::string(params_type.name()));
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::ParameterBindingError,
+                .message = "No binding applicator registered for parameter type: " +
+                           std::string(params_type.name())});
     }
 
     return it->second(base_params, bindings, store);
@@ -34,12 +34,12 @@ std::any tryApplyBindingsErased(
         std::type_index params_type,
         std::any const & base_params,
         std::map<std::string, std::string> const & bindings,
-        PipelineValueStore const & store) noexcept {
-    try {
-        return applyBindingsErased(params_type, base_params, bindings, store);
-    } catch (...) {
-        return base_params;
+        PipelineValueStore const & store) {
+    auto res = applyBindingsErased(params_type, base_params, bindings, store);
+    if (res.has_value()) {
+        return std::move(res->value);
     }
+    return base_params;
 }
 
 bool hasBindingApplicator(std::type_index params_type) {

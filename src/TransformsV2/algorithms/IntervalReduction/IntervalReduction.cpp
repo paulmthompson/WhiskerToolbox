@@ -14,7 +14,9 @@
 #include "TimeFrame/interval_data.hpp"
 
 #include <cmath>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -43,31 +45,44 @@ std::any ensureReductionParams(std::string const & json) {
 }
 
 /**
+ * @brief Check whether a reduction output type_index can be converted to float.
+ */
+[[nodiscard]] bool isSupportedNumericReductionOutput(std::type_index output_type) noexcept {
+    return output_type == typeid(float) ||
+           output_type == typeid(double) ||
+           output_type == typeid(int) ||
+           output_type == typeid(long) ||
+           output_type == typeid(long long) ||
+           output_type == typeid(unsigned) ||
+           output_type == typeid(std::size_t);
+}
+
+/**
  * @brief Cast the result of executeErased to float, handling various numeric types.
  */
-float castReductionResult(std::any const & result) {
-    if (auto * f = std::any_cast<float>(&result)) {
+[[nodiscard]] std::optional<float> tryCastReductionResult(std::any const & result) noexcept {
+    if (auto const * f = std::any_cast<float>(&result)) {
         return *f;
     }
-    if (auto * d = std::any_cast<double>(&result)) {
+    if (auto const * d = std::any_cast<double>(&result)) {
         return static_cast<float>(*d);
     }
-    if (auto * i = std::any_cast<int>(&result)) {
+    if (auto const * i = std::any_cast<int>(&result)) {
         return static_cast<float>(*i);
     }
-    if (auto * l = std::any_cast<long>(&result)) {
+    if (auto const * l = std::any_cast<long>(&result)) {
         return static_cast<float>(*l);
     }
-    if (auto * ll = std::any_cast<long long>(&result)) {
+    if (auto const * ll = std::any_cast<long long>(&result)) {
         return static_cast<float>(*ll);
     }
-    if (auto * u = std::any_cast<unsigned>(&result)) {
+    if (auto const * u = std::any_cast<unsigned>(&result)) {
         return static_cast<float>(*u);
     }
-    if (auto * sz = std::any_cast<std::size_t>(&result)) {
+    if (auto const * sz = std::any_cast<std::size_t>(&result)) {
         return static_cast<float>(*sz);
     }
-    throw std::runtime_error("IntervalReduction: unsupported reduction output type");
+    return std::nullopt;
 }
 
 /**
@@ -161,6 +176,12 @@ std::shared_ptr<TensorData> analogIntervalReduction(
 
     // Resolve range reduction
     std::string const reduction_name = params.reduction_name;
+    auto const & reg_check = RangeReductionRegistry::instance();
+    auto const * red_meta = reg_check.getMetadata(reduction_name);
+    if (red_meta == nullptr || !reg_check.hasReductionForType<AnalogTimeSeries::TimeValuePoint>(reduction_name) ||
+        !isSupportedNumericReductionOutput(red_meta->output_type)) {
+        return nullptr;
+    }
     std::any reduction_params = ensureReductionParams(params.reduction_params_json);
 
     using TimeValuePoint = AnalogTimeSeries::TimeValuePoint;
@@ -181,9 +202,12 @@ std::shared_ptr<TensorData> analogIntervalReduction(
                        std::span<TimeValuePoint const> input) -> float {
             auto & reg = RangeReductionRegistry::instance();
             std::any const input_any{input};
-            std::any const result = reg.executeErased(
+            auto const result = reg.executeErased(
                     reduction_name, typeid(TimeValuePoint), input_any, reduction_params);
-            return castReductionResult(result);
+            if (!result.has_value()) {
+                return std::numeric_limits<float>::quiet_NaN();
+            }
+            return tryCastReductionResult(result->value).value_or(std::numeric_limits<float>::quiet_NaN());
         };
     };
 
@@ -238,9 +262,14 @@ std::shared_ptr<TensorData> eventIntervalReduction(
 
     // Resolve range reduction
     std::string const reduction_name = params.reduction_name;
-    std::any reduction_params = ensureReductionParams(params.reduction_params_json);
-
     using EventElement = Neuralyzer::Gather::element_type_of_t<DigitalEventSeries>;
+    auto const & reg_check = RangeReductionRegistry::instance();
+    auto const * red_meta = reg_check.getMetadata(reduction_name);
+    if (red_meta == nullptr || !reg_check.hasReductionForType<EventElement>(reduction_name) ||
+        !isSupportedNumericReductionOutput(red_meta->output_type)) {
+        return nullptr;
+    }
+    std::any reduction_params = ensureReductionParams(params.reduction_params_json);
 
     // GatherResult converts interval bounds to the source TimeFrame at query time.
     auto events_ptr = borrowSourceAsShared(events);
@@ -258,9 +287,12 @@ std::shared_ptr<TensorData> eventIntervalReduction(
                        std::span<EventElement const> input) -> float {
             auto & reg = RangeReductionRegistry::instance();
             std::any const input_any{input};
-            std::any const result = reg.executeErased(
+            auto const result = reg.executeErased(
                     reduction_name, typeid(EventElement), input_any, reduction_params);
-            return castReductionResult(result);
+            if (!result.has_value()) {
+                return std::numeric_limits<float>::quiet_NaN();
+            }
+            return tryCastReductionResult(result->value).value_or(std::numeric_limits<float>::quiet_NaN());
         };
     };
 
@@ -318,9 +350,14 @@ std::shared_ptr<TensorData> intervalOverlapReduction(
 
     // Resolve range reduction
     std::string const reduction_name = params.reduction_name;
-    std::any reduction_params = ensureReductionParams(params.reduction_params_json);
-
     using IntervalElement = Neuralyzer::Gather::element_type_of_t<DigitalIntervalSeries>;
+    auto const & reg_check = RangeReductionRegistry::instance();
+    auto const * red_meta = reg_check.getMetadata(reduction_name);
+    if (red_meta == nullptr || !reg_check.hasReductionForType<IntervalElement>(reduction_name) ||
+        !isSupportedNumericReductionOutput(red_meta->output_type)) {
+        return nullptr;
+    }
+    std::any reduction_params = ensureReductionParams(params.reduction_params_json);
 
     // GatherResult converts interval bounds to the source TimeFrame at query time.
     auto source_ptr = borrowSourceAsShared(source);
@@ -338,9 +375,12 @@ std::shared_ptr<TensorData> intervalOverlapReduction(
                        std::span<IntervalElement const> input) -> float {
             auto & reg = RangeReductionRegistry::instance();
             std::any const input_any{input};
-            std::any const result = reg.executeErased(
+            auto const result = reg.executeErased(
                     reduction_name, typeid(IntervalElement), input_any, reduction_params);
-            return castReductionResult(result);
+            if (!result.has_value()) {
+                return std::numeric_limits<float>::quiet_NaN();
+            }
+            return tryCastReductionResult(result->value).value_or(std::numeric_limits<float>::quiet_NaN());
         };
     };
 

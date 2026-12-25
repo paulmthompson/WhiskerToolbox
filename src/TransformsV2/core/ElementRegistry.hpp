@@ -17,11 +17,12 @@
 #include "DataManager/utils/ContainerElementMapping.hpp"
 #include "ParamDeserializationResult.hpp"
 #include "ParameterSchema/ParameterSchema.hpp"// ParameterSchema
-#include "TransformTypes/TransformTypes.hpp"  // ElementVariant, TransformLineageType, BatchVariant
-#include "detail/ContainerExecutor.hpp"       // for IContainerExecutor
-#include "detail/ParamExecutor.hpp"           // IParamExecutor, TypedParamExecutor, ITimeGroupedParamExecutor, TypedTimeGroupedParamExecutor
-#include "extension/ContainerRegistry.hpp"    // ContainerTransformMetadata
-#include "extension/ElementTransform.hpp"     // TypedTimeGroupedTransform, TypedTransform, is_tuple_v
+#include "PipelineError.hpp"
+#include "TransformTypes/TransformTypes.hpp"// ElementVariant, TransformLineageType, BatchVariant
+#include "detail/ContainerExecutor.hpp"     // for IContainerExecutor
+#include "detail/ParamExecutor.hpp"         // IParamExecutor, TypedParamExecutor, ITimeGroupedParamExecutor, TypedTimeGroupedParamExecutor
+#include "extension/ContainerRegistry.hpp"  // ContainerTransformMetadata
+#include "extension/ElementTransform.hpp"   // TypedTimeGroupedTransform, TypedTransform, is_tuple_v
 
 #include "DataManagerTypes.hpp"
 
@@ -29,10 +30,10 @@
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <any>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <typeindex>
 #include <unordered_map>
@@ -154,6 +155,17 @@ public:
             TransformMetadata metadata = {});
 
     /**
+     * @brief Register single-input context-aware element transform.
+     *
+     * Defined in ElementRegistryRegistration.hpp.
+     */
+    template<typename In, typename Out, typename Params>
+    void registerContextTransform(
+            std::string const & name,
+            std::function<Out(In const &, Params const &, ComputeContext const &)> func,
+            TransformMetadata metadata = {});
+
+    /**
      * @brief Register stateless transform (no parameters)
      *
      * Defined in ElementRegistryRegistration.hpp.
@@ -218,38 +230,44 @@ public:
     // ========================================================================
 
     /**
-     * @brief Execute single-input transform
-     * 
-     * @throws std::runtime_error if transform not found or type mismatch
+     * @brief Execute single-input transform without throwing on lookup/type mismatch.
      */
     template<typename In, typename Out, typename Params>
-    Out execute(std::string const & name,
-                In const & input,
-                Params const & params,
-                ComputeContext const & ctx = {}) const {
+    [[nodiscard]] std::expected<Out, PipelineError> execute(
+            std::string const & name,
+            In const & input,
+            Params const & params,
+            ComputeContext const & ctx = {}) const {
 
         auto transform = getTransform<In, Out, Params>(name);
         if (!transform) {
-            throw std::runtime_error("Transform not found: " + name);
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::UnknownTransform,
+                    .operation_name = name,
+                    .message = "Transform not found: " + name});
         }
 
         return transform->execute(input, params, ctx);
     }
 
     /**
-     * @brief Execute binary transform
+     * @brief Execute binary transform without throwing on lookup/type mismatch.
      */
     template<typename In1, typename In2, typename Out, typename Params>
-    Out executeBinary(std::string const & name,
-                      In1 const & input1,
-                      In2 const & input2,
-                      Params const & params,
-                      ComputeContext const & ctx = {}) const {
+    [[nodiscard]] std::expected<Out, PipelineError> executeBinary(
+            std::string const & name,
+            In1 const & input1,
+            In2 const & input2,
+            Params const & params,
+            ComputeContext const & ctx = {}) const {
 
         using TupleIn = std::tuple<In1, In2>;
         auto transform = getTransform<TupleIn, Out, Params>(name);
         if (!transform) {
-            throw std::runtime_error("Transform not found: " + name);
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::UnknownTransform,
+                    .operation_name = name,
+                    .message = "Transform not found: " + name});
         }
 
         auto inputs = std::tie(input1, input2);
@@ -257,18 +275,20 @@ public:
     }
 
     /**
-     * @brief Execute time-grouped transform
-     * 
-     * @throws std::runtime_error if transform not found or type mismatch
+     * @brief Execute time-grouped transform without throwing on lookup/type mismatch.
      */
     template<typename In, typename Out, typename Params>
-    std::vector<Out> executeTimeGrouped(std::string const & name,
-                                        std::span<In const> inputs,
-                                        Params const & params) const {
+    [[nodiscard]] std::expected<std::vector<Out>, PipelineError> executeTimeGrouped(
+            std::string const & name,
+            std::span<In const> inputs,
+            Params const & params) const {
 
         auto transform = getTimeGroupedTransform<In, Out, Params>(name);
         if (!transform) {
-            throw std::runtime_error("Time-grouped transform not found: " + name);
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::UnknownTransform,
+                    .operation_name = name,
+                    .message = "Time-grouped transform not found: " + name});
         }
 
         return transform->execute(inputs, params);
@@ -314,9 +334,7 @@ public:
      * @param input Input container (concrete type, not variant)
      * @param params Parameters (concrete type, not type-erased)
      * @param ctx Compute context for progress/cancellation
-     * @return Shared pointer to output container
-     * 
-     * @throws std::runtime_error if transform not found
+     * @return Shared pointer to output container, or `nullptr` if transform not found or cancelled
      */
     template<typename InContainer, typename OutContainer, typename Params>
     std::shared_ptr<OutContainer> executeContainerTransform(
@@ -327,7 +345,7 @@ public:
 
         auto transform = getContainerTransform<InContainer, OutContainer, Params>(name);
         if (!transform) {
-            throw std::runtime_error("Container transform not found: " + name);
+            return nullptr;
         }
 
         auto result = transform->execute(input, params, ctx);
@@ -371,19 +389,14 @@ public:
 
     /**
      * @brief Execute container transform with dynamic parameter dispatch
-     * 
-     * Creates an executor from the parameters and executes the transform.
-     * This is the primary entry point for dynamic container transform execution.
-     * 
+     *
      * @param name Transform name
      * @param input_variant Input data as DataTypeVariant
      * @param params_any Type-erased parameters
      * @param ctx Compute context
-     * @return Output data as DataTypeVariant
-     * 
-     * @throws std::runtime_error if transform not found or execution fails
+     * @return Output data as DataTypeVariant, or `PipelineError` on lookup, type, cancellation, or null output
      */
-    DataTypeVariant executeContainerTransformDynamic(
+    [[nodiscard]] std::expected<DataTypeVariant, PipelineError> executeContainerTransformDynamic(
             std::string const & name,
             DataTypeVariant const & input_variant,
             std::any const & params_any,
@@ -421,7 +434,7 @@ public:
      * @param input2 Second input container
      * @param params Parameters
      * @param ctx Compute context
-     * @return Shared pointer to output container
+     * @return Shared pointer to output container, or `nullptr` if transform not found
      */
     template<typename InContainer1, typename InContainer2, typename OutContainer, typename Params>
     std::shared_ptr<OutContainer> executeBinaryContainerTransform(
@@ -434,7 +447,7 @@ public:
         using TupleIn = std::tuple<InContainer1 &, InContainer2 &>;
         auto transform = getContainerTransform<TupleIn, OutContainer, Params>(name);
         if (!transform) {
-            throw std::runtime_error("Binary container transform not found: " + name);
+            return nullptr;
         }
 
         // Create tuple of references (no copying!)
@@ -465,20 +478,23 @@ public:
      * 
      * @param name Transform name
      * @param params Parameters to bind to the transform
-     * @return Callable that applies the transform
-     * 
-     * @throws std::runtime_error if transform not found
+     * @return Bound callable applying the transform, or `PipelineError` (`UnknownTransform`) if not found
      */
     template<typename In, typename Out, typename Params>
-    auto getTransformFunction(std::string const & name, Params const & params) const {
+    [[nodiscard]] std::expected<std::function<Out(In const &)>, PipelineError>
+    getTransformFunction(std::string const & name, Params const & params) const {
         auto transform = getTransform<In, Out, Params>(name);
         if (!transform) {
-            throw std::runtime_error("Transform not found: " + name);
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::UnknownTransform,
+                    .operation_name = name,
+                    .message = "Transform not found: " + name});
         }
 
-        return [transform, params](In const & input) -> Out {
-            return transform->execute(input, params, ComputeContext{});
-        };
+        return std::function<Out(In const &)>(
+                [transform, params](In const & input) -> Out {
+                    return transform->execute(input, params, ComputeContext{});
+                });
     }
 
     // ========================================================================
@@ -672,96 +688,153 @@ public:
     /**
      * @brief Create a typed executor bound directly to @p transform_name (zero per-element lookups).
      */
-    std::unique_ptr<IParamExecutor> createTypedExecutor(
+    [[nodiscard]] std::expected<std::unique_ptr<IParamExecutor>, PipelineError> createTypedExecutor(
             std::string const & transform_name,
             TypeTriple const & key,
             std::any const & params) const {
         if (auto custom_it = custom_typed_executor_factories_.find(key);
             custom_it != custom_typed_executor_factories_.end()) {
-            return custom_it->second(params);
+            auto exec = custom_it->second(params);
+            if (!exec) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::ParameterParseError,
+                        .operation_name = transform_name,
+                        .message = "Parameter std::any type mismatch for transform: " + transform_name});
+            }
+            return exec;
         }
         if (auto named_it = named_typed_executor_factories_.find(std::make_pair(key, transform_name));
             named_it != named_typed_executor_factories_.end()) {
-            return named_it->second(params);
+            auto exec = named_it->second(params);
+            if (!exec) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::ParameterParseError,
+                        .operation_name = transform_name,
+                        .message = "Parameter std::any type mismatch for transform: " + transform_name});
+            }
+            return exec;
         }
-        return createTypedExecutor(key, params);
+        auto fallback = createTypedExecutor(key, params);
+        if (!fallback.has_value() && fallback.error().operation_name.empty()) {
+            fallback.error().operation_name = transform_name;
+        }
+        return fallback;
     }
 
     /**
      * @brief Create a typed executor for given parameters (type-triple fallback).
      */
-    std::unique_ptr<IParamExecutor> createTypedExecutor(
+    [[nodiscard]] std::expected<std::unique_ptr<IParamExecutor>, PipelineError> createTypedExecutor(
             TypeTriple const & key,
             std::any const & params) const {
         if (auto custom_it = custom_typed_executor_factories_.find(key);
             custom_it != custom_typed_executor_factories_.end()) {
-            return custom_it->second(params);
+            auto exec = custom_it->second(params);
+            if (!exec) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::ParameterParseError,
+                        .message = "Parameter std::any type mismatch for custom typed executor"});
+            }
+            return exec;
         }
         auto factory_it = typed_executor_factories_.find(key);
         if (factory_it == typed_executor_factories_.end()) {
-            throw std::runtime_error("No typed executor factory registered for type triple: " +
-                                     std::string(key.input_type.name()) + " -> " +
-                                     std::string(key.output_type.name()) + " (" +
-                                     std::string(key.params_type.name()) + ")");
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .message = "No typed executor factory registered for type triple: " +
+                               std::string(key.input_type.name()) + " -> " +
+                               std::string(key.output_type.name()) + " (" +
+                               std::string(key.params_type.name()) + ")"});
         }
 
-        return factory_it->second(params);
+        auto exec = factory_it->second(params);
+        if (!exec) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::ParameterParseError,
+                    .message = "Parameter std::any type mismatch for typed executor: " +
+                               std::string(key.params_type.name())});
+        }
+        return exec;
     }
 
     /**
      * @brief Create a typed time-grouped executor bound directly to @p transform_name.
      */
-    std::unique_ptr<ITimeGroupedParamExecutor> createTimeGroupedExecutor(
+    [[nodiscard]] std::expected<std::unique_ptr<ITimeGroupedParamExecutor>, PipelineError>
+    createTimeGroupedExecutor(
             std::string const & transform_name,
             TypeTriple const & key,
             std::any const & params) const {
         if (auto custom_it = custom_time_grouped_executor_factories_.find(key);
             custom_it != custom_time_grouped_executor_factories_.end()) {
-            return custom_it->second(params);
+            auto exec = custom_it->second(params);
+            if (!exec) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::ParameterParseError,
+                        .operation_name = transform_name,
+                        .message = "Parameter std::any type mismatch for time-grouped transform: " + transform_name});
+            }
+            return exec;
         }
         if (auto named_it = named_time_grouped_executor_factories_.find(std::make_pair(key, transform_name));
             named_it != named_time_grouped_executor_factories_.end()) {
-            return named_it->second(params);
+            auto exec = named_it->second(params);
+            if (!exec) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::ParameterParseError,
+                        .operation_name = transform_name,
+                        .message = "Parameter std::any type mismatch for time-grouped transform: " + transform_name});
+            }
+            return exec;
         }
-        return createTimeGroupedExecutor(key, params);
+        auto fallback = createTimeGroupedExecutor(key, params);
+        if (!fallback.has_value() && fallback.error().operation_name.empty()) {
+            fallback.error().operation_name = transform_name;
+        }
+        return fallback;
     }
 
     /**
      * @brief Create a typed time-grouped executor for given parameters (type-triple fallback).
      */
-    std::unique_ptr<ITimeGroupedParamExecutor> createTimeGroupedExecutor(
+    [[nodiscard]] std::expected<std::unique_ptr<ITimeGroupedParamExecutor>, PipelineError>
+    createTimeGroupedExecutor(
             TypeTriple const & key,
             std::any const & params) const {
         if (auto custom_it = custom_time_grouped_executor_factories_.find(key);
             custom_it != custom_time_grouped_executor_factories_.end()) {
-            return custom_it->second(params);
+            auto exec = custom_it->second(params);
+            if (!exec) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::ParameterParseError,
+                        .message = "Parameter std::any type mismatch for custom time-grouped executor"});
+            }
+            return exec;
         }
         auto factory_it = time_grouped_executor_factories_.find(key);
         if (factory_it == time_grouped_executor_factories_.end()) {
-            throw std::runtime_error("No typed time-grouped executor factory registered for type triple: " +
-                                     std::string(key.input_type.name()) + " -> " +
-                                     std::string(key.output_type.name()) + " (" +
-                                     std::string(key.params_type.name()) + ")");
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .message = "No typed time-grouped executor factory registered for type triple: " +
+                               std::string(key.input_type.name()) + " -> " +
+                               std::string(key.output_type.name()) + " (" +
+                               std::string(key.params_type.name()) + ")"});
         }
 
-        return factory_it->second(params);
+        auto exec = factory_it->second(params);
+        if (!exec) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::ParameterParseError,
+                    .message = "Parameter std::any type mismatch for time-grouped executor: " +
+                               std::string(key.params_type.name())});
+        }
+        return exec;
     }
 
     /**
      * @brief Execute transform with typed executor (zero per-element dispatch)
-     * 
-     * Creates fresh executor with captured parameters and types,
-     * eliminating all per-element casts and dispatch overhead.
-     * 
-     * @param transform_name Name of the transform
-     * @param input_element Input element (variant)
-     * @param params Parameters (type-erased)
-     * @param in_type Input element type
-     * @param out_type Output element type
-     * @param param_type Parameter type
-     * @return Output element (variant)
      */
-    ElementVariant executeWithDynamicParams(
+    [[nodiscard]] std::expected<ElementVariant, PipelineError> executeWithDynamicParams(
             std::string const & transform_name,
             ElementVariant const & input_element,
             std::any const & params,
@@ -770,20 +843,18 @@ public:
             std::type_index param_type) const {
         TypeTriple key{in_type, out_type, param_type};
 
-        // Create fresh executor with captured state and bound callable
         auto executor = createTypedExecutor(transform_name, key, params);
+        if (!executor.has_value()) {
+            return std::unexpected(std::move(executor.error()));
+        }
 
-        // Execute with zero per-element dispatch overhead!
-        return executor->execute(transform_name, input_element);
+        return (*executor)->execute(transform_name, input_element);
     }
 
     /**
      * @brief Execute transform with dynamic parameters and arbitrary input type
-     * 
-     * Used for the "Head" of the pipeline where input might be a tuple or other type
-     * not supported by ElementVariant.
      */
-    ElementVariant executeWithDynamicParamsAny(
+    [[nodiscard]] std::expected<ElementVariant, PipelineError> executeWithDynamicParamsAny(
             std::string const & transform_name,
             std::any const & input_element,
             std::any const & params,
@@ -792,17 +863,18 @@ public:
             std::type_index param_type) const {
         TypeTriple key{in_type, out_type, param_type};
 
-        // Create fresh executor with captured state and bound callable
         auto executor = createTypedExecutor(transform_name, key, params);
+        if (!executor.has_value()) {
+            return std::unexpected(std::move(executor.error()));
+        }
 
-        // Execute using the generic input interface
-        return executor->executeAny(transform_name, input_element);
+        return (*executor)->executeAny(transform_name, input_element);
     }
 
     /**
      * @brief Execute time-grouped transform with typed executor
      */
-    BatchVariant executeTimeGroupedWithDynamicParams(
+    [[nodiscard]] std::expected<BatchVariant, PipelineError> executeTimeGroupedWithDynamicParams(
             std::string const & transform_name,
             BatchVariant const & input_span,
             std::any const & params,
@@ -811,11 +883,65 @@ public:
             std::type_index param_type) const {
         TypeTriple key{in_type, out_type, param_type};
 
-        // Create fresh executor with captured state and bound callable
         auto executor = createTimeGroupedExecutor(transform_name, key, params);
+        if (!executor.has_value()) {
+            return std::unexpected(std::move(executor.error()));
+        }
 
-        // Execute
-        return executor->execute(transform_name, input_span);
+        return (*executor)->execute(transform_name, input_span);
+    }
+
+    /**
+     * @brief Look up a registered typed element transform by name.
+     *
+     * @return Read-only handle to the typed transform, or `nullptr` if not registered
+     */
+    template<typename In, typename Out, typename Params>
+    [[nodiscard]] std::shared_ptr<TypedTransform<In, Out, Params> const>
+    getTransform(std::string const & name) const {
+        auto key = std::make_pair(std::type_index(typeid(In)), name);
+        auto it = transforms_.find(key);
+
+        if (it == transforms_.end()) {
+            return nullptr;
+        }
+
+        return std::static_pointer_cast<TypedTransform<In, Out, Params> const>(it->second);
+    }
+
+    /**
+     * @brief Look up a registered typed time-grouped transform by name.
+     *
+     * @return Read-only handle to the typed time-grouped transform, or `nullptr` if not registered
+     */
+    template<typename In, typename Out, typename Params>
+    [[nodiscard]] std::shared_ptr<TypedTimeGroupedTransform<In, Out, Params> const>
+    getTimeGroupedTransform(std::string const & name) const {
+        auto key = std::make_pair(std::type_index(typeid(In)), name);
+        auto it = time_grouped_transforms_.find(key);
+
+        if (it == time_grouped_transforms_.end()) {
+            return nullptr;
+        }
+
+        return std::static_pointer_cast<TypedTimeGroupedTransform<In, Out, Params> const>(it->second);
+    }
+
+    /**
+     * @brief Look up a registered typed container transform by name.
+     *
+     * @return Read-only handle to the typed container transform, or `nullptr` if not registered
+     */
+    template<typename InContainer, typename OutContainer, typename Params>
+    [[nodiscard]] std::shared_ptr<TypedContainerTransform<InContainer, OutContainer, Params> const>
+    getContainerTransform(std::string const & name) const {
+        auto key = std::make_pair(std::type_index(typeid(InContainer)), name);
+        auto it = container_transforms_.find(key);
+        if (it == container_transforms_.end()) {
+            return nullptr;
+        }
+        return std::static_pointer_cast<TypedContainerTransform<InContainer, OutContainer, Params> const>(
+                it->second);
     }
 
 private:
@@ -835,53 +961,6 @@ private:
     template<typename In, typename Out, typename Params>
     void registerParamDeserializerIfNeeded(
             std::function<void(ParameterSchema &)> annotate_schema = {});
-
-    /**
-     * @brief Get typed transform
-     */
-    template<typename In, typename Out, typename Params>
-    std::shared_ptr<TypedTransform<In, Out, Params>>
-    getTransform(std::string const & name) const {
-        auto key = std::make_pair(std::type_index(typeid(In)), name);
-        auto it = transforms_.find(key);
-
-        if (it == transforms_.end()) {
-            return nullptr;
-        }
-
-        return std::static_pointer_cast<TypedTransform<In, Out, Params>>(it->second);
-    }
-
-    /**
-     * @brief Get typed time-grouped transform
-     */
-    template<typename In, typename Out, typename Params>
-    std::shared_ptr<TypedTimeGroupedTransform<In, Out, Params>>
-    getTimeGroupedTransform(std::string const & name) const {
-        auto key = std::make_pair(std::type_index(typeid(In)), name);
-        auto it = time_grouped_transforms_.find(key);
-
-        if (it == time_grouped_transforms_.end()) {
-            return nullptr;
-        }
-
-        return std::static_pointer_cast<TypedTimeGroupedTransform<In, Out, Params>>(it->second);
-    }
-
-    /**
-     * @brief Get typed container transform
-     */
-    template<typename InContainer, typename OutContainer, typename Params>
-    std::shared_ptr<TypedContainerTransform<InContainer, OutContainer, Params>>
-    getContainerTransform(std::string const & name) const {
-        auto key = std::make_pair(std::type_index(typeid(InContainer)), name);
-        auto it = container_transforms_.find(key);
-        if (it == container_transforms_.end()) {
-            return nullptr;
-        }
-        return std::static_pointer_cast<TypedContainerTransform<InContainer, OutContainer, Params>>(
-                it->second);
-    }
 
     /**
      * @brief Register parameter handling for container transforms
@@ -1080,42 +1159,49 @@ public:
         ContainerOps ops;
 
         ops.getSize = [](std::any const & vec_any) -> size_t {
-            auto const & vec = std::any_cast<std::vector<T> const &>(vec_any);
-            return vec.size();
+            auto const * vec = std::any_cast<std::vector<T>>(&vec_any);
+            return vec != nullptr ? vec->size() : 0U;
         };
 
         ops.getElement = [](std::any const & vec_any, size_t index) -> std::any {
-            auto const & vec = std::any_cast<std::vector<T> const &>(vec_any);
-            return std::any{vec[index]};
+            auto const * vec = std::any_cast<std::vector<T>>(&vec_any);
+            if (vec == nullptr || index >= vec->size()) {
+                return {};
+            }
+            return std::any{(*vec)[index]};
         };
 
         ops.buildVector = [](size_t size, std::function<std::any(size_t)> generator) -> std::any {
             std::vector<T> vec;
             vec.reserve(size);
             for (size_t i = 0; i < size; ++i) {
-                vec.push_back(std::any_cast<T>(generator(i)));
+                std::any item = generator(i);
+                auto const * typed = std::any_cast<T>(&item);
+                if (typed == nullptr) {
+                    return {};
+                }
+                vec.push_back(*typed);
             }
             return std::any{std::move(vec)};
         };
 
         ops.vectorToSpan = [](std::any const & vec_any) -> std::any {
-            auto const & vec = std::any_cast<std::vector<T> const &>(vec_any);
-            return std::any{std::span<T const>{vec}};
+            auto const * vec = std::any_cast<std::vector<T>>(&vec_any);
+            if (vec == nullptr) {
+                return {};
+            }
+            return std::any{std::span<T const>{*vec}};
         };
 
         container_ops_[type_idx] = std::move(ops);
     }
 
     /**
-     * @brief Get container operations for a type
+     * @brief Get container operations for a type, or `nullptr` if unregistered.
      */
-    ContainerOps const & getContainerOps(std::type_index type_idx) const {
+    [[nodiscard]] ContainerOps const * getContainerOps(std::type_index type_idx) const noexcept {
         auto it = container_ops_.find(type_idx);
-        if (it == container_ops_.end()) {
-            throw std::runtime_error("No container operations registered for type: " +
-                                     std::string(type_idx.name()));
-        }
-        return it->second;
+        return (it != container_ops_.end()) ? &it->second : nullptr;
     }
 
     // ========================================================================
@@ -1124,9 +1210,6 @@ public:
 
 public:
     struct TimeSeriesOps {
-        // Get data at specific time (returns std::any containing the result)
-        // For RaggedTimeSeries: returns range/span
-        // For AnalogTimeSeries: returns optional<float>
         std::function<std::any(std::any const & container, TimeFrameIndex time)> getAtTime;
     };
 
@@ -1142,22 +1225,21 @@ public:
 
         TimeSeriesOps ops;
         ops.getAtTime = [](std::any const & container_any, TimeFrameIndex time) -> std::any {
-            auto const & container = std::any_cast<Container const &>(container_any);
-            return std::any{container.getAtTime(time)};
+            auto const * container = std::any_cast<Container>(&container_any);
+            if (container == nullptr) {
+                return {};
+            }
+            return std::any{container->getAtTime(time)};
         };
         time_series_ops_[type_idx] = std::move(ops);
     }
 
     /**
-     * @brief Get time series operations for a type
+     * @brief Get time series operations for a type, or `nullptr` if unregistered.
      */
-    TimeSeriesOps const & getTimeSeriesOps(std::type_index type_idx) const {
+    [[nodiscard]] TimeSeriesOps const * getTimeSeriesOps(std::type_index type_idx) const noexcept {
         auto it = time_series_ops_.find(type_idx);
-        if (it == time_series_ops_.end()) {
-            throw std::runtime_error("No time series operations registered for type: " +
-                                     std::string(type_idx.name()));
-        }
-        return it->second;
+        return (it != time_series_ops_.end()) ? &it->second : nullptr;
     }
 
 private:
@@ -1185,27 +1267,52 @@ std::shared_ptr<OutContainer> TypedContainerExecutor<InContainer, OutContainer, 
 }
 
 template<typename InContainer, typename OutContainer, typename Params>
-DataTypeVariant TypedContainerExecutor<InContainer, OutContainer, Params>::execute(
+std::expected<DataTypeVariant, PipelineError>
+TypedContainerExecutor<InContainer, OutContainer, Params>::execute(
         std::string const & name,
         DataTypeVariant const & input_variant,
         ComputeContext const & ctx) const {
 
-    // Extract concrete type from variant (pipeline's job, not transform's)
+    if (ctx.shouldCancel()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::Cancelled,
+                .operation_name = name,
+                .message = "Computation cancelled"});
+    }
+
     auto const * input_ptr = std::get_if<std::shared_ptr<InContainer>>(&input_variant);
     if (!input_ptr || !(*input_ptr)) {
-        throw std::runtime_error("Invalid input container type for transform: " + name);
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::InputTypeMismatch,
+                .operation_name = name,
+                .message = "Invalid input container type for transform: " + name});
     }
 
-    // Execute pure transform using typed method
+    auto & registry = ElementRegistry::instance();
+    if (!registry.getContainerTransform<InContainer, OutContainer, Params>(name)) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::UnknownTransform,
+                .operation_name = name,
+                .message = "Container transform not found: " + name});
+    }
+
     auto result = executeTyped(name, **input_ptr, ctx);
 
-    // Guard against transforms that signal failure by returning nullptr
-    if (!result) {
-        throw std::runtime_error("Container transform '" + name + "' returned null (computation failed)");
+    if (ctx.shouldCancel()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::Cancelled,
+                .operation_name = name,
+                .message = "Computation cancelled"});
     }
 
-    // Wrap result back in variant (pipeline's job)
-    return DataTypeVariant{result};
+    if (!result) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::NullContainerOutput,
+                .operation_name = name,
+                .message = "Container transform '" + name + "' returned null (computation failed)"});
+    }
+
+    return DataTypeVariant{std::move(result)};
 }
 
 // ============================================================================
@@ -1243,7 +1350,8 @@ void TypedParamExecutor<In, Out, Params>::executeBatch(
 }
 
 template<typename In, typename Out, typename Params>
-ElementVariant TypedParamExecutor<In, Out, Params>::execute(
+std::expected<ElementVariant, PipelineError>
+TypedParamExecutor<In, Out, Params>::execute(
         std::string const & name,
         ElementVariant const & input_variant) const {
     if constexpr (is_in_variant_v<In, ElementVariant> && is_in_variant_v<Out, ElementVariant>) {
@@ -1252,45 +1360,59 @@ ElementVariant TypedParamExecutor<In, Out, Params>::execute(
                 return ElementVariant{bound_fn_->execute(*input, params_)};
             }
             auto & registry = ElementRegistry::instance();
-            Out result = registry.execute<In, Out, Params>(name, *input, params_);
-            return ElementVariant{std::move(result)};
+            auto result = registry.execute<In, Out, Params>(name, *input, params_);
+            if (!result.has_value()) {
+                return std::unexpected(std::move(result.error()));
+            }
+            return ElementVariant{std::move(*result)};
         }
-        throw std::runtime_error("Input variant does not hold expected type: " + std::string(typeid(In).name()));
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::InputTypeMismatch,
+                .operation_name = name,
+                .message = "Input variant does not hold expected type: " + std::string(typeid(In).name())});
     } else {
-        throw std::runtime_error("Type combination not supported by ElementVariant: " +
-                                 std::string(typeid(In).name()) + " -> " + std::string(typeid(Out).name()));
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::UnsupportedOperation,
+                .operation_name = name,
+                .message = "Type combination not supported by ElementVariant: " +
+                           std::string(typeid(In).name()) + " -> " + std::string(typeid(Out).name())});
     }
 }
 
 template<typename In, typename Out, typename Params>
-ElementVariant TypedParamExecutor<In, Out, Params>::executeAny(
+std::expected<ElementVariant, PipelineError>
+TypedParamExecutor<In, Out, Params>::executeAny(
         std::string const & name,
         std::any const & input_any) const {
+    auto const * input = std::any_cast<In>(&input_any);
+    if (input == nullptr) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::InputTypeMismatch,
+                .operation_name = name,
+                .message = "Input std::any does not hold expected type: " + std::string(typeid(In).name())});
+    }
 
-    try {
-        auto const & input = std::any_cast<In const &>(input_any);
-
-        auto wrap_result = [](Out && res) -> ElementVariant {
-            if constexpr (is_in_variant_v<Out, ElementVariant>) {
-                return ElementVariant{std::move(res)};
-            } else {
-                throw std::runtime_error("Output type not supported by ElementVariant: " + std::string(typeid(Out).name()));
-            }
-        };
-
+    if constexpr (!is_in_variant_v<Out, ElementVariant>) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::OutputTypeMismatch,
+                .operation_name = name,
+                .message = "Output type not supported by ElementVariant: " + std::string(typeid(Out).name())});
+    } else {
         if (bound_fn_ != nullptr) {
-            return wrap_result(bound_fn_->execute(input, params_));
+            return ElementVariant{bound_fn_->execute(*input, params_)};
         }
         auto & registry = ElementRegistry::instance();
-        Out result = registry.execute<In, Out, Params>(name, input, params_);
-        return wrap_result(std::move(result));
-    } catch (std::bad_any_cast const &) {
-        throw std::runtime_error("Input std::any does not hold expected type: " + std::string(typeid(In).name()));
+        auto result = registry.execute<In, Out, Params>(name, *input, params_);
+        if (!result.has_value()) {
+            return std::unexpected(std::move(result.error()));
+        }
+        return ElementVariant{std::move(*result)};
     }
 }
 
 template<typename In, typename Out, typename Params>
-void TypedParamExecutor<In, Out, Params>::executeBatchErased(
+std::expected<void, PipelineError>
+TypedParamExecutor<In, Out, Params>::executeBatchErased(
         std::string const & name,
         BatchVariant const & input_batch,
         BatchVariant & output_batch,
@@ -1301,7 +1423,10 @@ void TypedParamExecutor<In, Out, Params>::executeBatchErased(
     if constexpr (is_in_variant_v<InVec, BatchVariant> && is_in_variant_v<OutVec, BatchVariant>) {
         auto const * in_vec = std::get_if<InVec>(&input_batch);
         if (in_vec == nullptr) {
-            throw std::runtime_error("Input batch does not hold expected type: " + std::string(typeid(InVec).name()));
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .operation_name = name,
+                    .message = "Input batch does not hold expected type: " + std::string(typeid(InVec).name())});
         }
         auto * out_vec = std::get_if<OutVec>(&output_batch);
         if (out_vec == nullptr) {
@@ -1309,18 +1434,26 @@ void TypedParamExecutor<In, Out, Params>::executeBatchErased(
         }
         if (in_vec->empty()) {
             out_vec->clear();
-            return;
+            return {};
         }
         if constexpr (std::is_default_constructible_v<Out>) {
             out_vec->resize(in_vec->size());
             if (bound_fn_ != nullptr) {
                 executeBatch(std::span<In const>(*in_vec), std::span<Out>(*out_vec), ctx);
-                return;
+                return {};
             }
             auto const & registry = ElementRegistry::instance();
-            for (std::size_t i = 0U; i < in_vec->size(); ++i) {
-                (*out_vec)[i] = registry.execute<In, Out, Params>(name, (*in_vec)[i], params_, ctx);
+            auto transform = registry.getTransform<In, Out, Params>(name);
+            if (!transform) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::UnknownTransform,
+                        .operation_name = name,
+                        .message = "Transform not found: " + name});
             }
+            for (std::size_t i = 0U; i < in_vec->size(); ++i) {
+                (*out_vec)[i] = transform->execute((*in_vec)[i], params_, ctx);
+            }
+            return {};
         } else {
             out_vec->clear();
             out_vec->reserve(in_vec->size());
@@ -1328,15 +1461,23 @@ void TypedParamExecutor<In, Out, Params>::executeBatchErased(
                 for (std::size_t i = 0U; i < in_vec->size(); ++i) {
                     out_vec->push_back(bound_fn_->execute((*in_vec)[i], params_, ctx));
                 }
-                return;
+                return {};
             }
             auto const & registry = ElementRegistry::instance();
-            for (std::size_t i = 0U; i < in_vec->size(); ++i) {
-                out_vec->push_back(registry.execute<In, Out, Params>(name, (*in_vec)[i], params_, ctx));
+            auto transform = registry.getTransform<In, Out, Params>(name);
+            if (!transform) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::UnknownTransform,
+                        .operation_name = name,
+                        .message = "Transform not found: " + name});
             }
+            for (std::size_t i = 0U; i < in_vec->size(); ++i) {
+                out_vec->push_back(transform->execute((*in_vec)[i], params_, ctx));
+            }
+            return {};
         }
     } else {
-        IParamExecutor::executeBatchErased(name, input_batch, output_batch, ctx);
+        return IParamExecutor::executeBatchErased(name, input_batch, output_batch, ctx);
     }
 }
 
@@ -1352,7 +1493,8 @@ TypedTimeGroupedParamExecutor<In, Out, Params>::TypedTimeGroupedParamExecutor(Pa
     : params_(std::move(params)) {}
 
 template<typename In, typename Out, typename Params>
-BatchVariant TypedTimeGroupedParamExecutor<In, Out, Params>::execute(
+std::expected<BatchVariant, PipelineError>
+TypedTimeGroupedParamExecutor<In, Out, Params>::execute(
         std::string const & name,
         BatchVariant const & input_batch) const {
 
@@ -1366,13 +1508,22 @@ BatchVariant TypedTimeGroupedParamExecutor<In, Out, Params>::execute(
                 return BatchVariant{bound_fn_->execute(input_span, params_)};
             }
             auto & registry = ElementRegistry::instance();
-            std::vector<Out> result = registry.executeTimeGrouped<In, Out, Params>(name, input_span, params_);
-            return BatchVariant{std::move(result)};
+            auto result = registry.executeTimeGrouped<In, Out, Params>(name, input_span, params_);
+            if (!result.has_value()) {
+                return std::unexpected(std::move(result.error()));
+            }
+            return BatchVariant{std::move(*result)};
         }
-        throw std::runtime_error("Input batch does not hold expected type: " + std::string(typeid(InVec).name()));
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::InputTypeMismatch,
+                .operation_name = name,
+                .message = "Input batch does not hold expected type: " + std::string(typeid(InVec).name())});
     } else {
-        throw std::runtime_error("Type combination not supported by BatchVariant: " +
-                                 std::string(typeid(InVec).name()) + " -> " + std::string(typeid(OutVec).name()));
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::UnsupportedOperation,
+                .operation_name = name,
+                .message = "Type combination not supported by BatchVariant: " +
+                           std::string(typeid(InVec).name()) + " -> " + std::string(typeid(OutVec).name())});
     }
 }
 
@@ -1393,8 +1544,11 @@ struct AutoRegisterTypedExecutor {
 
         registry.registerTypedExecutorFactory<In, Out, Params>(
                 [](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
-                    auto params = std::any_cast<Params>(params_any);
-                    return std::make_unique<TypedParamExecutor<In, Out, Params>>(std::move(params));
+                    auto const * params = std::any_cast<Params>(&params_any);
+                    if (params == nullptr) {
+                        return nullptr;
+                    }
+                    return std::make_unique<TypedParamExecutor<In, Out, Params>>(*params);
                 });
     }
 };

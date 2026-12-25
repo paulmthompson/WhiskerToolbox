@@ -2,11 +2,13 @@
  * @file ParameterBindingRegistration.hpp
  * @brief Templated parameter binding utilities and applicator registration
  *
- * Include this header only in translation units that register binding
- * applicators (`RegisterBindingApplicator<Params>`, `registerBindingApplicatorFor<Params>`)
- * or invoke typed `applyBindings<Params>` / `tryApplyBindings<Params>`.
- * Runtime pipeline code should include ParameterBinding.hpp instead to avoid
- * pulling in reflect-cpp JSON and nlohmann/json templates.
+ * Isolates `reflect-cpp` and `nlohmann::json` field-patching templates into a registration-only
+ * header so runtime pipeline consumers that only call `applyBindingsErased()` avoid heavy JSON
+ * template instantiations. Supports both finite JSON-interchange values and non-finite floating
+ * point statistics (`NaN`, `+-Inf`) produced by empty or missing-sample pre-reductions.
+ *
+ * @note Include only in translation units that register binding applicators or invoke compile-time
+ *       typed `applyBindings<Params>`; runtime dispatch lives in `ParameterBinding.hpp`.
  */
 #ifndef NEURALYZER_V2_PARAMETER_BINDING_REGISTRATION_HPP
 #define NEURALYZER_V2_PARAMETER_BINDING_REGISTRATION_HPP
@@ -14,37 +16,71 @@
 #include "ParameterBinding.hpp"
 
 #include <nlohmann/json.hpp>
+#include <rfl.hpp>
 #include <rfl/DefaultIfMissing.hpp>
 #include <rfl/json.hpp>
 
 #include <any>
+#include <cmath>
+#include <expected>
 #include <map>
 #include <optional>
-#include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <typeindex>
+#include <utility>
+#include <vector>
 
 namespace Neuralyzer::Transforms::V2 {
+
+namespace detail {
+
+template<typename Params>
+[[nodiscard]] bool patchNonFiniteFloatField(
+        Params & target,
+        std::string const & field_name,
+        float non_finite_val) noexcept {
+    bool patched = false;
+    rfl::to_view(target).apply([&](auto & field) {
+        if (field.name() != field_name) {
+            return;
+        }
+        using PtrT = std::remove_cvref_t<decltype(field.value())>;
+        using FieldT = std::remove_cv_t<std::remove_pointer_t<PtrT>>;
+        if constexpr (std::is_same_v<FieldT, float>) {
+            *field.value() = non_finite_val;
+            patched = true;
+        } else if constexpr (std::is_same_v<FieldT, double>) {
+            *field.value() = static_cast<double>(non_finite_val);
+            patched = true;
+        } else if constexpr (std::is_same_v<FieldT, std::optional<float>>) {
+            *field.value() = non_finite_val;
+            patched = true;
+        } else if constexpr (std::is_same_v<FieldT, std::optional<double>>) {
+            *field.value() = static_cast<double>(non_finite_val);
+            patched = true;
+        }
+    });
+    return patched;
+}
+
+}// namespace detail
 
 // ============================================================================
 // Binding Application (Templated - for compile-time known types)
 // ============================================================================
 
 /**
- * @brief Apply value store bindings to parameters using reflect-cpp
- *
- * Bindings map parameter field names to value store keys.
- * Uses JSON as the interchange format for type-safe conversion.
+ * @brief Apply value store bindings to parameters using reflect-cpp without throwing.
  *
  * @tparam Params Parameter type (must be reflect-cpp serializable)
  * @param base_params The base parameters to modify
  * @param bindings Map from param field names to store keys
  * @param store The value store containing bound values
- * @return Parameters with bound values applied
- * @throws std::runtime_error if a binding key is not found in store or JSON manipulation fails
+ * @return Parameters with bound values applied, or `PipelineError` if a store key is missing or incompatible
  */
 template<typename Params>
-Params applyBindings(
+[[nodiscard]] std::expected<Params, PipelineError> applyBindings(
         Params const & base_params,
         std::map<std::string, std::string> const & bindings,
         PipelineValueStore const & store) {
@@ -52,69 +88,87 @@ Params applyBindings(
         return base_params;
     }
 
-    // Serialize to JSON
-    std::string json_str = rfl::json::write(base_params);
-    nlohmann::json json_obj = nlohmann::json::parse(json_str);
+    std::string const json_str = rfl::json::write(base_params);
+    nlohmann::json json_obj = nlohmann::json::parse(json_str, nullptr, /*allow_exceptions=*/false);
+    if (json_obj.is_discarded() || !json_obj.is_object()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::ParameterBindingError,
+                .message = "Failed to serialize base parameters as JSON object for binding"});
+    }
 
-    // Apply bindings
+    std::vector<std::pair<std::string, float>> non_finite_patches;
+
     for (auto const & [field_name, store_key]: bindings) {
-        auto value_json = store.getJson(store_key);
-        if (!value_json) {
-            throw std::runtime_error(
-                    "Binding failed: store key '" + store_key +
-                    "' not found for field '" + field_name + "'");
+        auto raw_val = store.get(store_key);
+        if (!raw_val.has_value()) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::ParameterBindingError,
+                    .message = "Binding failed: store key '" + store_key +
+                               "' not found for field '" + field_name + "'"});
         }
 
-        // Parse the value JSON and insert into the object
-        // This handles type conversion automatically
-        nlohmann::json value = nlohmann::json::parse(*value_json);
-        json_obj[field_name] = value;
+        if (auto const * f_ptr = std::get_if<float>(&*raw_val);
+            f_ptr != nullptr && !std::isfinite(*f_ptr)) {
+            json_obj[field_name] = 0.0;
+            non_finite_patches.emplace_back(field_name, *f_ptr);
+            continue;
+        }
+
+        auto value_json = store.getJson(store_key);
+        if (!value_json.has_value()) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::ParameterBindingError,
+                    .message = "Binding failed: store key '" + store_key +
+                               "' could not be formatted for field '" + field_name + "'"});
+        }
+
+        nlohmann::json value = nlohmann::json::parse(*value_json, nullptr, /*allow_exceptions=*/false);
+        if (value.is_discarded()) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::ParameterBindingError,
+                    .message = "Binding failed: invalid JSON fragment for store key '" + store_key + "'"});
+        }
+        json_obj[field_name] = std::move(value);
     }
 
-    // Deserialize back to Params
-    std::string modified_json = json_obj.dump();
+    std::string const modified_json = json_obj.dump();
     auto result = rfl::json::read<Params, rfl::DefaultIfMissing>(modified_json);
-
     if (!result) {
-        throw std::runtime_error(
-                "Failed to deserialize parameters after binding: " +
-                std::string(result.error().what()));
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::ParameterBindingError,
+                .message = "Failed to deserialize parameters after binding: " +
+                           std::string(result.error().what())});
     }
 
-    return result.value();
+    Params bound = std::move(result.value());
+    for (auto const & [field_name, non_finite_val]: non_finite_patches) {
+        if (!detail::patchNonFiniteFloatField(bound, field_name, non_finite_val)) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::ParameterBindingError,
+                    .message = "Cannot bind non-finite float value into field '" + field_name + "'"});
+        }
+    }
+
+    return bound;
 }
 
 /**
- * @brief Try to apply bindings, returning nullopt on failure
- *
- * Non-throwing version of applyBindings for cases where binding failure
- * should be handled gracefully.
- *
- * @tparam Params Parameter type
- * @param base_params The base parameters to modify
- * @param bindings Map from param field names to store keys
- * @param store The value store containing bound values
- * @return Parameters with bound values applied, or nullopt on failure
+ * @brief Try to apply bindings, returning `std::nullopt` on failure.
  */
 template<typename Params>
-std::optional<Params> tryApplyBindings(
+[[nodiscard]] std::optional<Params> tryApplyBindings(
         Params const & base_params,
         std::map<std::string, std::string> const & bindings,
-        PipelineValueStore const & store) noexcept {
-    try {
-        return applyBindings(base_params, bindings, store);
-    } catch (...) {
+        PipelineValueStore const & store) {
+    auto res = applyBindings(base_params, bindings, store);
+    if (!res.has_value()) {
         return std::nullopt;
     }
+    return std::move(*res);
 }
 
 /**
- * @brief Register a binding applicator for a parameter type
- *
- * This is called automatically during transform registration via
- * RegisterBindingApplicator helper class.
- *
- * @tparam Params Parameter type to register
+ * @brief Register a binding applicator for a parameter type.
  */
 template<typename Params>
 void registerBindingApplicatorFor() {
@@ -125,22 +179,26 @@ void registerBindingApplicatorFor() {
         registry[type_idx] = [](
                                      std::any const & base_params,
                                      std::map<std::string, std::string> const & bindings,
-                                     PipelineValueStore const & store) -> std::any {
-            auto const & typed_params = std::any_cast<Params const &>(base_params);
-            return std::any{applyBindings(typed_params, bindings, store)};
+                                     PipelineValueStore const & store)
+                -> std::expected<ErasedValue, PipelineError> {
+            auto const * typed_params = std::any_cast<Params>(&base_params);
+            if (typed_params == nullptr) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::ParameterBindingError,
+                        .message = "Base parameter std::any type mismatch for " +
+                                   std::string(typeid(Params).name())});
+            }
+            auto bound = applyBindings(*typed_params, bindings, store);
+            if (!bound.has_value()) {
+                return std::unexpected(std::move(bound.error()));
+            }
+            return std::any{std::move(*bound)};
         };
     }
 }
 
 /**
- * @brief RAII helper for registering binding applicators at static initialization
- *
- * Usage in transform registration:
- * ```cpp
- * namespace {
- *     inline auto const reg_binding = RegisterBindingApplicator<MyParams>();
- * }
- * ```
+ * @brief RAII helper for registering binding applicators at static initialization.
  */
 template<typename Params>
 class RegisterBindingApplicator {

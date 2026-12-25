@@ -1,12 +1,22 @@
 /**
  * @file RowGatherGeometry.hpp
- * @brief Helpers for resolving tensor row-pipeline gather windows.
+ * @brief Helpers for resolving tensor row-pipeline gather windows and sample times without throwing
+ *
+ * Parses and executes per-column `row_pipeline_json` definitions against row-defining
+ * `DigitalIntervalSeries`, returning either transformed `DigitalIntervalSeries` gather windows
+ * or row-aligned `DigitalEventSeries` sample times via `std::expected<..., PipelineError>`.
+ *
+ * @note Owns row-axis geometry resolution for interval-backed tensor columns; column value
+ *       extraction and `ColumnProviderFn` assembly live in `GatherPipelineExecutor` and `TensorColumnBuilders`.
  */
 
 #ifndef TRANSFORMS_V2_EXTENSION_GATHER_RESULT_ROW_GATHER_GEOMETRY_HPP
 #define TRANSFORMS_V2_EXTENSION_GATHER_RESULT_ROW_GATHER_GEOMETRY_HPP
 
+#include "TransformsV2/core/PipelineError.hpp"
+
 #include <cstddef>
+#include <expected>
 #include <memory>
 #include <string_view>
 #include <variant>
@@ -22,40 +32,27 @@ using RowPipelineGeometry = std::variant<
 
 /**
  * @brief Check whether row-pipeline JSON represents identity row geometry.
- * @param row_pipeline_json Embedded row-pipeline JSON string.
- * @return True when the JSON is empty/whitespace or contains no executable row steps.
- * @post Does not execute any transform pipeline.
  *
- * @throws std::runtime_error if non-empty JSON cannot be parsed as a pipeline descriptor.
+ * @param row_pipeline_json Embedded row-pipeline JSON string.
+ * @return `true` when empty/whitespace or containing no executable steps, or `PipelineError` on malformed JSON.
  */
-[[nodiscard]] bool isIdentityRowPipelineJson(std::string_view row_pipeline_json);
+[[nodiscard]] std::expected<bool, Transforms::V2::PipelineError>
+isIdentityRowPipelineJson(std::string_view row_pipeline_json);
 
 /**
  * @brief Resolve interval-row gather windows for a tensor column.
- * @pre intervals must not be null.
- * @param intervals Original tensor row-source intervals.
- * @param row_pipeline_json Embedded row-pipeline JSON string.
- * @param expected_row_count Number of rows in the original row source.
- * @return Prepared gather windows for the column.
- * @post Identity row pipelines return the original interval series; non-identity
- *       pipelines return a row-aligned DigitalIntervalSeries result.
- *
- * @throws std::runtime_error if intervals is null, row count changes, JSON is invalid,
- *         or the row pipeline output is not a DigitalIntervalSeries.
  */
-[[nodiscard]] std::shared_ptr<DigitalIntervalSeries const> resolveIntervalGatherWindows(
+[[nodiscard]] std::expected<std::shared_ptr<DigitalIntervalSeries const>, Transforms::V2::PipelineError>
+resolveIntervalGatherWindows(
         std::shared_ptr<DigitalIntervalSeries const> intervals,
         std::string_view row_pipeline_json,
         std::size_t expected_row_count);
 
 /**
  * @brief Resolve interval-row pipeline output as gather windows or sample times.
- *
- * Identity row pipelines return the original DigitalIntervalSeries windows.
- * Non-identity row pipelines may return DigitalIntervalSeries windows or
- * DigitalEventSeries sample times, both preserving the expected row count.
  */
-[[nodiscard]] RowPipelineGeometry resolveIntervalRowPipelineGeometry(
+[[nodiscard]] std::expected<RowPipelineGeometry, Transforms::V2::PipelineError>
+resolveIntervalRowPipelineGeometry(
         std::shared_ptr<DigitalIntervalSeries const> intervals,
         std::string_view row_pipeline_json,
         std::size_t expected_row_count);

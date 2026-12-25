@@ -15,13 +15,14 @@
 #include "TransformsV2/extension/ValueProjectionTypes.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <concepts>
 #include <cstddef>
+#include <expected>
 #include <memory>
 #include <numeric>
 #include <span>
-#include <stdexcept>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -35,18 +36,24 @@ namespace Neuralyzer::Gather {
  * @tparam T GatherResult row DataObject type
  * @param gather GatherResult supplying row metadata
  * @param row_index Visible row index, respecting any GatherResult reorder mapping
- * @return PipelineValueStore populated with row metadata
+ * @return PipelineValueStore populated with row metadata, or `PipelineError` (`ShapeMismatch`) if `row_index >= gather.size()`
  *
- * @pre @p row_index must be less than `gather.size()`.
+ * @pre @p row_index must be less than `gather.size()` (enforcement: returns `std::unexpected` with `PipelineErrorCode::ShapeMismatch`).
  * @pre `gather` must have interval metadata for @p row_index.
  * @post Returned store contains `alignment_time`, `trial_index`, `trial_duration`, and `end_time`.
  */
 template<typename T>
-[[nodiscard]] Neuralyzer::Transforms::V2::PipelineValueStore buildGatherRowStore(
+[[nodiscard]] std::expected<
+        Neuralyzer::Transforms::V2::PipelineValueStore,
+        Neuralyzer::Transforms::V2::PipelineError>
+buildGatherRowStore(
         GatherResult<T> const & gather,
         typename GatherResult<T>::size_type row_index) {
     if (row_index >= gather.size()) {
-        throw std::out_of_range("buildGatherRowStore: row index out of range");
+        return std::unexpected(Neuralyzer::Transforms::V2::PipelineError{
+                .code = Neuralyzer::Transforms::V2::PipelineErrorCode::ShapeMismatch,
+                .operation_name = "buildGatherRowStore",
+                .message = "buildGatherRowStore: row index out of range"});
     }
 
     auto const interval = gather.intervalAtReordered(row_index);
@@ -84,7 +91,9 @@ projectGatherRows(
     projections.reserve(gather.size());
 
     for (typename GatherResult<T>::size_type i = 0; i < gather.size(); ++i) {
-        projections.push_back(factory(buildGatherRowStore(gather, i)));
+        auto row_store = buildGatherRowStore(gather, i);
+        assert(row_store.has_value());
+        projections.push_back(factory(*row_store));
     }
 
     return projections;
@@ -113,7 +122,9 @@ template<typename T, typename Scalar>
     results.reserve(gather.size());
 
     for (typename GatherResult<T>::size_type i = 0; i < gather.size(); ++i) {
-        auto reducer = reducer_factory(buildGatherRowStore(gather, i));
+        auto row_store = buildGatherRowStore(gather, i);
+        assert(row_store.has_value());
+        auto reducer = reducer_factory(*row_store);
         auto view = gather[i]->view();
         std::vector<Element> elements(view.begin(), view.end());
         results.push_back(reducer(std::span<Element const>{elements}));
@@ -184,7 +195,8 @@ template<typename T, typename Scalar>
  * @post Returned GatherResult preserves @p gather row metadata and ordering.
  */
 template<typename InputT, typename OutputT>
-[[nodiscard]] GatherResult<OutputT> transformGatherRows(
+[[nodiscard]] std::expected<GatherResult<OutputT>, Neuralyzer::Transforms::V2::PipelineError>
+transformGatherRows(
         GatherResult<InputT> const & gather,
         Neuralyzer::Transforms::V2::TransformPipeline const & pipeline) {
     std::vector<std::shared_ptr<OutputT>> rows;
@@ -192,8 +204,17 @@ template<typename InputT, typename OutputT>
 
     for (typename GatherResult<InputT>::size_type i = 0; i < gather.size(); ++i) {
         DataTypeVariant const row_input{gather[i]};
-        auto const row_output = Neuralyzer::Transforms::V2::executePipeline(row_input, pipeline);
-        rows.push_back(std::get<std::shared_ptr<OutputT>>(row_output));
+        auto row_output = Neuralyzer::Transforms::V2::executePipeline(row_input, pipeline);
+        if (!row_output.has_value()) {
+            return std::unexpected(std::move(row_output.error()));
+        }
+        auto const * typed_out = std::get_if<std::shared_ptr<OutputT>>(&*row_output);
+        if (typed_out == nullptr || !(*typed_out)) {
+            return std::unexpected(Neuralyzer::Transforms::V2::PipelineError{
+                    .code = Neuralyzer::Transforms::V2::PipelineErrorCode::OutputTypeMismatch,
+                    .message = "transformGatherRows: pipeline output type does not match OutputT"});
+        }
+        rows.push_back(*typed_out);
     }
 
     return GatherResult<OutputT>::fromRowsLike(gather, std::move(rows));

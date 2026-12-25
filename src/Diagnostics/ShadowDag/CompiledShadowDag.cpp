@@ -194,23 +194,23 @@ using CompiledNode = std::variant<CompiledTensorDesignNode, CompiledTransformsV2
     node.output_vid = output_vid;
 
     auto const & elem_reg = ElementRegistry::instance();
-    try {
-        for (auto const & step: op.steps) {
-            std::string const params_json = step.params_json.empty() ? "{}" : step.params_json;
-            auto params_any = Neuralyzer::Transforms::V2::Examples::loadParametersForTransform(
-                    step.operation_name, params_json);
-            if (!params_any.has_value()) {
-                return std::unexpected(
-                        "CompiledShadowDag: failed to load parameters for transform '" +
-                        step.operation_name + "'");
-            }
-            node.pipeline.addStep(
-                    Neuralyzer::Transforms::V2::Examples::createPipelineStepFromRegistry(
-                            elem_reg, step.operation_name, params_any));
+    for (auto const & step: op.steps) {
+        std::string const params_json = step.params_json.empty() ? "{}" : step.params_json;
+        auto params_any = Neuralyzer::Transforms::V2::Examples::loadParametersForTransform(
+                step.operation_name, params_json);
+        if (!params_any.has_value()) {
+            return std::unexpected(
+                    "CompiledShadowDag: failed to load parameters for transform '" +
+                    step.operation_name + "'");
         }
-    } catch (std::exception const & ex) {
-        return std::unexpected(
-                std::string("CompiledShadowDag: failed to compile TransformsV2 OpNode: ") + ex.what());
+        auto step_res = Neuralyzer::Transforms::V2::Examples::createPipelineStepFromRegistry(
+                elem_reg, step.operation_name, params_any);
+        if (!step_res.has_value()) {
+            return std::unexpected(
+                    "CompiledShadowDag: failed to compile TransformsV2 OpNode: " +
+                    Neuralyzer::Transforms::V2::formatPipelineError(step_res.error()));
+        }
+        node.pipeline.addStep(std::move(*step_res));
     }
 
     return node;
@@ -238,105 +238,100 @@ struct ExtractedRowAxis {
         CompiledTensorDesignNode const & node) {
     ExtractedRowAxis axis;
 
-    try {
-        if (node.row_type == Neuralyzer::TensorDesign::RowType::TimeFrame) {
-            auto tf = overlay.getClock(node.row_clock_id);
-            if (!tf || tf->getTotalFrameCount() <= 0) {
-                return std::unexpected("CompiledShadowDag: TimeFrame row source clock unavailable or empty");
-            }
-            auto const count = static_cast<std::size_t>(tf->getTotalFrameCount());
-            axis.row_times.reserve(count);
-            for (std::size_t i = 0; i < count; ++i) {
-                axis.row_times.emplace_back(static_cast<std::int64_t>(i));
-            }
-            axis.num_rows = count;
-            axis.time_frame = tf;
-            axis.row_desc = RowDescriptor::fromTimeIndices(
-                    TimeIndexStorageFactory::createDenseFromZero(count), std::move(tf));
-            return axis;
+    if (node.row_type == Neuralyzer::TensorDesign::RowType::TimeFrame) {
+        auto tf = overlay.getClock(node.row_clock_id);
+        if (!tf || tf->getTotalFrameCount() <= 0) {
+            return std::unexpected("CompiledShadowDag: TimeFrame row source clock unavailable or empty");
         }
-
-        auto const row_var = resolveOverlayPayload(overlay, node.row_source_vid);
-        if (!row_var.has_value()) {
-            return std::unexpected("CompiledShadowDag: TensorDesign row source payload missing in overlay");
+        auto const count = static_cast<std::size_t>(tf->getTotalFrameCount());
+        axis.row_times.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            axis.row_times.emplace_back(static_cast<std::int64_t>(i));
         }
+        axis.num_rows = count;
+        axis.time_frame = tf;
+        axis.row_desc = RowDescriptor::fromTimeIndices(
+                TimeIndexStorageFactory::createDenseFromZero(count), std::move(tf));
+        return axis;
+    }
 
-        if (node.row_type == Neuralyzer::TensorDesign::RowType::Interval) {
-            auto const * dis_ptr = std::get_if<std::shared_ptr<DigitalIntervalSeries>>(&row_var.value());
-            if (dis_ptr == nullptr || !(*dis_ptr) || (*dis_ptr)->size() == 0) {
-                return std::unexpected("CompiledShadowDag: TensorDesign Interval row source missing or empty");
-            }
-            axis.intervals = *dis_ptr;
-            axis.num_rows = axis.intervals->size();
-            std::vector<TimeFrameInterval> tfi;
-            tfi.reserve(axis.num_rows);
-            for (std::size_t i = 0; i < axis.num_rows; ++i) {
-                tfi.push_back(axis.intervals->getStoredInterval(i));
-            }
-            axis.time_frame = axis.intervals->getTimeFrame();
-            axis.row_desc = RowDescriptor::fromIntervals(std::move(tfi), axis.time_frame);
-            return axis;
+    auto const row_var = resolveOverlayPayload(overlay, node.row_source_vid);
+    if (!row_var.has_value()) {
+        return std::unexpected("CompiledShadowDag: TensorDesign row source payload missing in overlay");
+    }
+
+    if (node.row_type == Neuralyzer::TensorDesign::RowType::Interval) {
+        auto const * dis_ptr = std::get_if<std::shared_ptr<DigitalIntervalSeries>>(&row_var.value());
+        if (dis_ptr == nullptr || !(*dis_ptr) || (*dis_ptr)->size() == 0) {
+            return std::unexpected("CompiledShadowDag: TensorDesign Interval row source missing or empty");
         }
-
-        if (node.row_type == Neuralyzer::TensorDesign::RowType::Timestamp) {
-            auto const * des_ptr = std::get_if<std::shared_ptr<DigitalEventSeries>>(&row_var.value());
-            if (des_ptr == nullptr || !(*des_ptr) || (*des_ptr)->size() == 0) {
-                return std::unexpected("CompiledShadowDag: TensorDesign Timestamp row source missing or empty");
-            }
-            axis.num_rows = (*des_ptr)->size();
-            axis.row_times.reserve(axis.num_rows);
-            for (std::size_t i = 0; i < axis.num_rows; ++i) {
-                axis.row_times.push_back((*des_ptr)->getStoredEvent(i));
-            }
-            axis.time_frame = (*des_ptr)->getTimeFrame();
-            axis.row_desc = RowDescriptor::fromTimeIndices(
-                    TimeIndexStorageFactory::createFromTimeIndices(axis.row_times), axis.time_frame);
-            return axis;
+        axis.intervals = *dis_ptr;
+        axis.num_rows = axis.intervals->size();
+        std::vector<TimeFrameInterval> tfi;
+        tfi.reserve(axis.num_rows);
+        for (std::size_t i = 0; i < axis.num_rows; ++i) {
+            tfi.push_back(axis.intervals->getStoredInterval(i));
         }
+        axis.time_frame = axis.intervals->getTimeFrame();
+        axis.row_desc = RowDescriptor::fromIntervals(std::move(tfi), axis.time_frame);
+        return axis;
+    }
 
-        if (node.row_type == Neuralyzer::TensorDesign::RowType::DerivedFromSource) {
-            std::visit(
-                    [&](auto const & ptr) {
-                        if (!ptr) {
-                            return;
+    if (node.row_type == Neuralyzer::TensorDesign::RowType::Timestamp) {
+        auto const * des_ptr = std::get_if<std::shared_ptr<DigitalEventSeries>>(&row_var.value());
+        if (des_ptr == nullptr || !(*des_ptr) || (*des_ptr)->size() == 0) {
+            return std::unexpected("CompiledShadowDag: TensorDesign Timestamp row source missing or empty");
+        }
+        axis.num_rows = (*des_ptr)->size();
+        axis.row_times.reserve(axis.num_rows);
+        for (std::size_t i = 0; i < axis.num_rows; ++i) {
+            axis.row_times.push_back((*des_ptr)->getStoredEvent(i));
+        }
+        axis.time_frame = (*des_ptr)->getTimeFrame();
+        axis.row_desc = RowDescriptor::fromTimeIndices(
+                TimeIndexStorageFactory::createFromTimeIndices(axis.row_times), axis.time_frame);
+        return axis;
+    }
+
+    if (node.row_type == Neuralyzer::TensorDesign::RowType::DerivedFromSource) {
+        std::visit(
+                [&](auto const & ptr) {
+                    if (!ptr) {
+                        return;
+                    }
+                    using T = std::decay_t<decltype(*ptr)>;
+                    if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
+                        axis.row_times = ptr->getTimeSeries();
+                        axis.time_frame = ptr->getTimeFrame();
+                    } else if constexpr (std::is_same_v<T, DigitalEventSeries>) {
+                        axis.row_times.reserve(ptr->size());
+                        for (std::size_t i = 0; i < ptr->size(); ++i) {
+                            axis.row_times.push_back(ptr->getStoredEvent(i));
                         }
-                        using T = std::decay_t<decltype(*ptr)>;
-                        if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
-                            axis.row_times = ptr->getTimeSeries();
-                            axis.time_frame = ptr->getTimeFrame();
-                        } else if constexpr (std::is_same_v<T, DigitalEventSeries>) {
-                            axis.row_times.reserve(ptr->size());
-                            for (std::size_t i = 0; i < ptr->size(); ++i) {
-                                axis.row_times.push_back(ptr->getStoredEvent(i));
-                            }
-                            axis.time_frame = ptr->getTimeFrame();
-                        } else if constexpr (std::is_same_v<T, DigitalIntervalSeries>) {
-                            axis.row_times.reserve(ptr->size());
-                            for (std::size_t i = 0; i < ptr->size(); ++i) {
-                                axis.row_times.push_back(ptr->getStoredInterval(i).start);
-                            }
-                            axis.time_frame = ptr->getTimeFrame();
-                        } else if constexpr (std::is_same_v<T, PointData> ||
-                                             std::is_same_v<T, LineData> ||
-                                             std::is_same_v<T, MaskData>) {
-                            auto const times = ptr->getTimesWithData();
-                            axis.row_times.assign(times.begin(), times.end());
-                            axis.time_frame = ptr->getTimeFrame();
+                        axis.time_frame = ptr->getTimeFrame();
+                    } else if constexpr (std::is_same_v<T, DigitalIntervalSeries>) {
+                        axis.row_times.reserve(ptr->size());
+                        for (std::size_t i = 0; i < ptr->size(); ++i) {
+                            axis.row_times.push_back(ptr->getStoredInterval(i).start);
                         }
-                    },
-                    row_var.value());
+                        axis.time_frame = ptr->getTimeFrame();
+                    } else if constexpr (std::is_same_v<T, PointData> ||
+                                         std::is_same_v<T, LineData> ||
+                                         std::is_same_v<T, MaskData>) {
+                        auto const times = ptr->getTimesWithData();
+                        axis.row_times.assign(times.begin(), times.end());
+                        axis.time_frame = ptr->getTimeFrame();
+                    }
+                },
+                row_var.value());
 
-            if (axis.row_times.empty()) {
-                return std::unexpected("CompiledShadowDag: DerivedFromSource row source produced zero timestamps");
-            }
-            axis.num_rows = axis.row_times.size();
-            axis.row_desc = RowDescriptor::fromTimeIndices(
-                    TimeIndexStorageFactory::createFromTimeIndices(axis.row_times), axis.time_frame);
-            return axis;
+        if (axis.row_times.empty()) {
+            return std::unexpected("CompiledShadowDag: DerivedFromSource row source produced zero timestamps");
         }
-    } catch (std::exception const & ex) {
-        return std::unexpected(
-                std::string("CompiledShadowDag: failed to build TensorDesign row axis: ") + ex.what());
+        axis.num_rows = axis.row_times.size();
+        axis.row_desc = RowDescriptor::fromTimeIndices(
+                TimeIndexStorageFactory::createFromTimeIndices(axis.row_times), axis.time_frame);
+        return axis;
     }
 
     return std::unexpected("CompiledShadowDag: unsupported TensorDesign RowType in shadow replay");
@@ -406,6 +401,9 @@ struct ExtractedRowAxis {
     auto & axis = axis_res.value();
     std::size_t const n_rows = axis.num_rows;
     std::size_t const n_cols = node.columns.size();
+    if (n_rows == 0 || n_cols == 0) {
+        return std::unexpected("CompiledShadowDag: TensorDesign node has zero rows or columns");
+    }
 
     std::vector<float> flat_row_major(n_rows * n_cols, std::numeric_limits<float>::quiet_NaN());
     std::vector<std::string> col_names;
@@ -416,35 +414,47 @@ struct ExtractedRowAxis {
         col_names.push_back(col.name);
 
         std::vector<float> col_vals;
-        try {
-            if (col.interval_property.has_value()) {
-                auto provider = Neuralyzer::TensorBuilders::buildIntervalPropertyProvider(
-                        axis.intervals, col.interval_property.value());
-                col_vals = provider();
-            } else if (node.row_type == Neuralyzer::TensorDesign::RowType::Interval) {
-                auto provider = Neuralyzer::TensorBuilders::buildIntervalPipelineProvider(
-                        overlay, col.source_vid.id, axis.intervals, col.pipeline);
-                col_vals = provider();
-            } else {
-                auto const src_var = resolveOverlayPayload(overlay, col.source_vid);
-                if (!src_var.has_value()) {
-                    return std::unexpected(
-                            "CompiledShadowDag: TensorDesign column '" + col.name +
-                            "' source payload missing in overlay");
-                }
-                DataTypeVariant const evaluated =
-                        col.has_pipeline
-                                ? Neuralyzer::Transforms::V2::executePipeline(src_var.value(), col.pipeline)
-                                : src_var.value();
-                auto sampled = sampleFloatSeriesAtRowTimes(evaluated, axis.row_times);
-                if (!sampled.has_value()) {
-                    return std::unexpected(sampled.error());
-                }
-                col_vals = std::move(sampled.value());
+        if (col.interval_property.has_value()) {
+            auto provider = Neuralyzer::TensorBuilders::buildIntervalPropertyProvider(
+                    axis.intervals, col.interval_property.value());
+            if (!provider.has_value()) {
+                return std::unexpected(
+                        "CompiledShadowDag: TensorDesign column '" + col.name + "' failed: " +
+                        Neuralyzer::Transforms::V2::formatPipelineError(provider.error()));
             }
-        } catch (std::exception const & ex) {
-            return std::unexpected(
-                    "CompiledShadowDag: TensorDesign column '" + col.name + "' failed: " + ex.what());
+            col_vals = (*provider)();
+        } else if (node.row_type == Neuralyzer::TensorDesign::RowType::Interval) {
+            auto provider = Neuralyzer::TensorBuilders::buildIntervalPipelineProvider(
+                    overlay, col.source_vid.id, axis.intervals, col.pipeline);
+            if (!provider.has_value()) {
+                return std::unexpected(
+                        "CompiledShadowDag: TensorDesign column '" + col.name + "' failed: " +
+                        Neuralyzer::Transforms::V2::formatPipelineError(provider.error()));
+            }
+            col_vals = (*provider)();
+        } else {
+            auto const src_var = resolveOverlayPayload(overlay, col.source_vid);
+            if (!src_var.has_value()) {
+                return std::unexpected(
+                        "CompiledShadowDag: TensorDesign column '" + col.name +
+                        "' source payload missing in overlay");
+            }
+            DataTypeVariant evaluated = src_var.value();
+            if (col.has_pipeline) {
+                auto pipe_res = Neuralyzer::Transforms::V2::executePipeline(
+                        src_var.value(), col.pipeline);
+                if (!pipe_res.has_value()) {
+                    return std::unexpected(
+                            "CompiledShadowDag: TensorDesign column '" + col.name + "' failed: " +
+                            Neuralyzer::Transforms::V2::formatPipelineError(pipe_res.error()));
+                }
+                evaluated = std::move(*pipe_res);
+            }
+            auto sampled = sampleFloatSeriesAtRowTimes(evaluated, axis.row_times);
+            if (!sampled.has_value()) {
+                return std::unexpected(sampled.error());
+            }
+            col_vals = std::move(sampled.value());
         }
 
         if (col_vals.size() != n_rows) {
@@ -458,19 +468,14 @@ struct ExtractedRowAxis {
         }
     }
 
-    try {
-        auto tensor = std::make_shared<TensorData>(TensorData::create2D(
-                flat_row_major,
-                n_rows,
-                n_cols,
-                std::move(axis.row_desc),
-                std::move(col_names),
-                axis.time_frame));
-        overlay.putPayload(node.output_vid, DataTypeVariant{std::move(tensor)});
-    } catch (std::exception const & ex) {
-        return std::unexpected(
-                std::string("CompiledShadowDag: failed to construct TensorData output: ") + ex.what());
-    }
+    auto tensor = std::make_shared<TensorData>(TensorData::create2D(
+            flat_row_major,
+            n_rows,
+            n_cols,
+            std::move(axis.row_desc),
+            std::move(col_names),
+            axis.time_frame));
+    overlay.putPayload(node.output_vid, DataTypeVariant{std::move(tensor)});
 
     return {};
 }
@@ -483,14 +488,13 @@ struct ExtractedRowAxis {
         return std::unexpected("CompiledShadowDag: TransformsV2 node input payload missing in overlay");
     }
 
-    try {
-        DataTypeVariant out_var =
-                Neuralyzer::Transforms::V2::executePipeline(in_var.value(), node.pipeline);
-        overlay.putPayload(node.output_vid, std::move(out_var));
-    } catch (std::exception const & ex) {
+    auto out_var = Neuralyzer::Transforms::V2::executePipeline(in_var.value(), node.pipeline);
+    if (!out_var.has_value()) {
         return std::unexpected(
-                std::string("CompiledShadowDag: TransformsV2 replay failed: ") + ex.what());
+                "CompiledShadowDag: TransformsV2 replay failed: " +
+                Neuralyzer::Transforms::V2::formatPipelineError(out_var.error()));
     }
+    overlay.putPayload(node.output_vid, std::move(*out_var));
 
     return {};
 }

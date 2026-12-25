@@ -44,14 +44,15 @@
  */
 
 #include "ParamDeserializationResult.hpp"
+#include "PipelineError.hpp"
 #include "extension/RangeReductionTypes.hpp"
 
 #include <any>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <typeindex>
 #include <unordered_map>
@@ -129,10 +130,11 @@ public:
      *
      * @param input_range std::any containing std::span<Element const>
      * @param params std::any containing the parameters
-     * @return std::any containing the scalar result
-     * @throws std::bad_any_cast if types don't match
+     * @return `ErasedValue` wrapping `std::any` scalar result, or `PipelineError` if types do not match
      */
-    virtual std::any executeErased(std::any const & input_range, std::any const & params) const = 0;
+    [[nodiscard]] virtual std::expected<ErasedValue, PipelineError> executeErased(
+            std::any const & input_range,
+            std::any const & params) const = 0;
 };
 
 /**
@@ -160,10 +162,24 @@ public:
     /**
      * @brief Type-erased execution for pipeline use
      */
-    std::any executeErased(std::any const & input_any, std::any const & params_any) const override {
-        auto const & input = std::any_cast<std::span<Element const>>(input_any);
-        auto const & params = std::any_cast<Params const &>(params_any);
-        return func_(input, params);
+    [[nodiscard]] std::expected<ErasedValue, PipelineError> executeErased(
+            std::any const & input_any,
+            std::any const & params_any) const override {
+        auto const * input = std::any_cast<std::span<Element const>>(&input_any);
+        if (input == nullptr) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .message = "Range reduction input std::any does not hold expected span type: " +
+                               std::string(typeid(std::span<Element const>).name())});
+        }
+        auto const * params = std::any_cast<Params>(&params_any);
+        if (params == nullptr) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::ParameterParseError,
+                    .message = "Range reduction parameter std::any does not hold expected type: " +
+                               std::string(typeid(Params).name())});
+        }
+        return std::any{func_(*input, *params)};
     }
 
 private:
@@ -188,9 +204,10 @@ public:
      * @brief Execute reduction with captured parameters and function
      *
      * @param input_range std::any containing std::span<Element const>
-     * @return std::any containing the scalar result
+     * @return `ErasedValue` wrapping `std::any` scalar result, or `PipelineError` on input type mismatch
      */
-    virtual std::any execute(std::any const & input_range) const = 0;
+    [[nodiscard]] virtual std::expected<ErasedValue, PipelineError> execute(
+            std::any const & input_range) const = 0;
 
     /**
      * @brief Get the output type index for this executor
@@ -214,9 +231,16 @@ public:
         : reduction_(std::move(reduction)),
           params_(std::move(params)) {}
 
-    std::any execute(std::any const & input_any) const override {
-        auto const & input = std::any_cast<std::span<Element const>>(input_any);
-        return reduction_->execute(input, params_);
+    [[nodiscard]] std::expected<ErasedValue, PipelineError> execute(
+            std::any const & input_any) const override {
+        auto const * input = std::any_cast<std::span<Element const>>(&input_any);
+        if (input == nullptr) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .message = "Range reduction executor input std::any does not hold expected span type: " +
+                               std::string(typeid(std::span<Element const>).name())});
+        }
+        return std::any{reduction_->execute(*input, params_)};
     }
 
     std::type_index outputType() const override {
@@ -315,16 +339,20 @@ public:
     /**
      * @brief Execute a reduction with full type safety
      *
-     * @throws std::runtime_error if reduction not found or type mismatch
+     * @return Scalar reduction value, or `PipelineError` if reduction not found or type mismatch
      */
     template<typename Element, typename Scalar, typename Params>
-    Scalar execute(std::string const & name,
-                   std::span<Element const> input,
-                   Params const & params) const {
+    [[nodiscard]] std::expected<Scalar, PipelineError> execute(
+            std::string const & name,
+            std::span<Element const> input,
+            Params const & params) const {
 
         auto reduction = getReduction<Element, Scalar, Params>(name);
         if (!reduction) {
-            throw std::runtime_error("Range reduction not found: " + name);
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::UnknownRangeReduction,
+                    .operation_name = name,
+                    .message = "Range reduction not found: " + name});
         }
         return reduction->execute(input, params);
     }
@@ -412,7 +440,16 @@ public:
      */
     template<typename Element>
     bool hasReductionForType(std::string const & name) const {
-        ReductionKey key{std::type_index(typeid(Element)), name};
+        return hasReductionForInputType(name, std::type_index(typeid(Element)));
+    }
+
+    /**
+     * @brief Check if a reduction exists for a runtime `std::type_index` input type.
+     */
+    [[nodiscard]] bool hasReductionForInputType(
+            std::string const & name,
+            std::type_index input_type) const {
+        ReductionKey key{input_type, name};
         return reductions_.find(key) != reductions_.end();
     }
 
@@ -446,10 +483,9 @@ public:
      *
      * @param name Reduction name
      * @param json_params JSON string containing parameters
-     * @return Unique pointer to executor, or nullptr if not found
-     * @throws rfl::Error if JSON parsing fails
+     * @return Unique pointer to executor, `nullptr` if reduction not found, or `PipelineError` on invalid JSON
      */
-    std::unique_ptr<IRangeReductionParamExecutor>
+    [[nodiscard]] std::expected<std::unique_ptr<IRangeReductionParamExecutor>, PipelineError>
     createParamExecutorFromJson(std::string const & name,
                                 std::string const & json_params) const {
         auto it = param_executor_factories_.find(name);
@@ -481,16 +517,7 @@ public:
 
         if (auto diag_it = param_deserializers_with_error_.find(meta->params_type);
             diag_it != param_deserializers_with_error_.end()) {
-            try {
-                return diag_it->second(json_str);
-            } catch (std::exception const & e) {
-                return ParamDeserializationResult{.value = {}, .error = e.what()};
-            } catch (...) {
-                return ParamDeserializationResult{
-                        .value = {},
-                        .error = "Unknown exception while deserializing parameters for reduction '" +
-                                 reduction_name + "'"};
-            }
+            return diag_it->second(json_str);
         }
 
         auto it = param_deserializers_.find(meta->params_type);
@@ -500,22 +527,13 @@ public:
                     .error = "No parameter deserializer registered for reduction '" + reduction_name + "'"};
         }
 
-        try {
-            auto value = it->second(json_str);
-            if (!value.has_value()) {
-                return ParamDeserializationResult{
-                        .value = {},
-                        .error = "Failed to deserialize parameters for reduction '" + reduction_name + "'"};
-            }
-            return ParamDeserializationResult{.value = std::move(value), .error = {}};
-        } catch (std::exception const & e) {
-            return ParamDeserializationResult{.value = {}, .error = e.what()};
-        } catch (...) {
+        auto value = it->second(json_str);
+        if (!value.has_value()) {
             return ParamDeserializationResult{
                     .value = {},
-                    .error = "Unknown exception while deserializing parameters for reduction '" +
-                             reduction_name + "'"};
+                    .error = "Failed to deserialize parameters for reduction '" + reduction_name + "'"};
         }
+        return ParamDeserializationResult{.value = std::move(value), .error = {}};
     }
 
     /**
@@ -562,19 +580,26 @@ public:
      * @param input_type Type of input elements
      * @param input_range std::any containing std::span<Element const>
      * @param params std::any containing parameters
-     * @return std::any containing scalar result
-     * @throws std::runtime_error if reduction not found
+     * @return `ErasedValue` wrapping `std::any` scalar result, or `PipelineError` if reduction not found or types mismatch
      */
-    std::any executeErased(std::string const & name,
-                           std::type_index input_type,
-                           std::any const & input_range,
-                           std::any const & params) const {
+    [[nodiscard]] std::expected<ErasedValue, PipelineError> executeErased(
+            std::string const & name,
+            std::type_index input_type,
+            std::any const & input_range,
+            std::any const & params) const {
         ReductionKey key{input_type, name};
         auto it = reductions_.find(key);
         if (it == reductions_.end()) {
-            throw std::runtime_error("Range reduction not found: " + name);
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::UnknownRangeReduction,
+                    .operation_name = name,
+                    .message = "Range reduction not found: " + name});
         }
-        return it->second->executeErased(input_range, params);
+        auto res = it->second->executeErased(input_range, params);
+        if (!res.has_value() && res.error().operation_name.empty()) {
+            res.error().operation_name = name;
+        }
+        return res;
     }
 
 private:
@@ -599,8 +624,10 @@ private:
     std::unordered_map<std::type_index, std::vector<std::string>> output_type_to_names_;
 
     // Parameter executor factories (name -> factory that creates executor from JSON)
-    std::unordered_map<std::string,
-                       std::function<std::unique_ptr<IRangeReductionParamExecutor>(std::string const &)>>
+    std::unordered_map<
+            std::string,
+            std::function<std::expected<std::unique_ptr<IRangeReductionParamExecutor>, PipelineError>(
+                    std::string const &)>>
             param_executor_factories_;
 
     // Parameter deserializers (params_type -> deserializer function)

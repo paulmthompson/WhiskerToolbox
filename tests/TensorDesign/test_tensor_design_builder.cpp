@@ -1692,9 +1692,10 @@ TEST_CASE("Lazy analog offset column survives upstream container rename",
             TimeFrameIndex{0}, TimeFrameIndex{5}, TimeFrameIndex{10}};
     auto provider = Neuralyzer::TensorBuilders::buildAnalogSampleAtOffsetProvider(
             dm, "signal", row_times, /*offset=*/2);
+    REQUIRE(provider.has_value());
 
     std::vector<ColumnSource> cols;
-    cols.push_back(ColumnSource{.name = "sig_plus_2", .provider = std::move(provider), .cache = {}});
+    cols.push_back(ColumnSource{.name = "sig_plus_2", .provider = std::move(*provider), .cache = {}});
     auto tensor = TensorData::createFromLazyColumns(
             row_times.size(), std::move(cols), RowDescriptor::ordinal(row_times.size()));
 
@@ -1961,11 +1962,12 @@ TEST_CASE("buildProviderFromRecipe evaluates against OverlayPayloadProvider with
 
     auto provider = Neuralyzer::TensorBuilders::buildProviderFromRecipe(
             overlay, *dm.getEntityRegistry(), recipe, {}, intervals);
+    REQUIRE(provider.has_value());
 
     REQUIRE(dm.getEntityRegistry()->renameContainer(
             curvature_id, "whisker_curvature", NotifyObservers::Yes));
 
-    auto const overlay_col = provider();
+    auto const overlay_col = (*provider)();
     REQUIRE(overlay_col.size() == 2);
     CHECK_THAT(overlay_col[0], WithinAbs(77.0, 1e-4));
     CHECK_THAT(overlay_col[1], WithinAbs(77.0, 1e-4));

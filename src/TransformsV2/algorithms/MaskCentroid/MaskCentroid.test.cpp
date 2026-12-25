@@ -66,7 +66,8 @@ TEST_CASE("TransformsV2 - Centroid: Empty mask data via scenario",
 
     MaskCentroidParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, Point2D<float>, MaskCentroidParams>(
-            "CalculateMaskCentroid", params);
+                                        "CalculateMaskCentroid", params)
+                                .value();
 
     // Empty MaskData should produce empty result
     auto result = std::make_shared<PointData>();
@@ -85,7 +86,8 @@ TEST_CASE("TransformsV2 - Centroid: Single mask at one timestamp (triangle) via 
 
     MaskCentroidParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, Point2D<float>, MaskCentroidParams>(
-            "CalculateMaskCentroid", params);
+                                        "CalculateMaskCentroid", params)
+                                .value();
 
     auto result = std::make_shared<PointData>();
     for (auto const elem: mask_data->elements()) {
@@ -113,7 +115,8 @@ TEST_CASE("TransformsV2 - Centroid: Multiple masks at one timestamp via scenario
 
     MaskCentroidParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, Point2D<float>, MaskCentroidParams>(
-            "CalculateMaskCentroid", params);
+                                        "CalculateMaskCentroid", params)
+                                .value();
 
     auto result = std::make_shared<PointData>();
     for (auto const elem: mask_data->elements()) {
@@ -151,7 +154,8 @@ TEST_CASE("TransformsV2 - Centroid: Masks across multiple timestamps via scenari
 
     MaskCentroidParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, Point2D<float>, MaskCentroidParams>(
-            "CalculateMaskCentroid", params);
+                                        "CalculateMaskCentroid", params)
+                                .value();
 
     auto result = std::make_shared<PointData>();
     for (auto const elem: mask_data->elements()) {
@@ -183,7 +187,8 @@ TEST_CASE("TransformsV2 - Centroid: Verify image size is preserved via scenario"
 
     MaskCentroidParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, Point2D<float>, MaskCentroidParams>(
-            "CalculateMaskCentroid", params);
+                                        "CalculateMaskCentroid", params)
+                                .value();
 
     auto result = std::make_shared<PointData>();
     result->setImageSize(mask_data->getImageSize());
@@ -216,7 +221,8 @@ TEST_CASE("TransformsV2 - Centroid: Masks with zero points via scenario",
 
     MaskCentroidParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, Point2D<float>, MaskCentroidParams>(
-            "CalculateMaskCentroid", params);
+                                        "CalculateMaskCentroid", params)
+                                .value();
 
     auto result = std::make_shared<PointData>();
     for (auto const elem: mask_data->elements()) {
@@ -243,7 +249,8 @@ TEST_CASE("TransformsV2 - Centroid: Mixed empty and non-empty masks via scenario
 
     MaskCentroidParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, Point2D<float>, MaskCentroidParams>(
-            "CalculateMaskCentroid", params);
+                                        "CalculateMaskCentroid", params)
+                                .value();
 
     auto result = std::make_shared<PointData>();
     for (auto const elem: mask_data->elements()) {
@@ -282,7 +289,8 @@ TEST_CASE("TransformsV2 - Centroid: Single point masks via scenario",
 
     MaskCentroidParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, Point2D<float>, MaskCentroidParams>(
-            "CalculateMaskCentroid", params);
+                                        "CalculateMaskCentroid", params)
+                                .value();
 
     auto result = std::make_shared<PointData>();
     for (auto const elem: mask_data->elements()) {
@@ -316,7 +324,8 @@ TEST_CASE("TransformsV2 - Centroid: Large coordinates via scenario",
 
     MaskCentroidParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, Point2D<float>, MaskCentroidParams>(
-            "CalculateMaskCentroid", params);
+                                        "CalculateMaskCentroid", params)
+                                .value();
 
     auto result = std::make_shared<PointData>();
     for (auto const elem: mask_data->elements()) {
@@ -404,9 +413,9 @@ TEST_CASE("TransformsV2 - Centroid Registry Execute Element Transform", "[transf
     // Execute via registry
     auto result = registry.execute<Mask2D, Point2D<float>, MaskCentroidParams>(
             "CalculateMaskCentroid", mask, params);
-
-    REQUIRE_THAT(result.x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
-    REQUIRE_THAT(result.y, Catch::Matchers::WithinAbs(1.0f, 0.001f));
+    REQUIRE(result.has_value());
+    REQUIRE_THAT(result->x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
+    REQUIRE_THAT(result->y, Catch::Matchers::WithinAbs(1.0f, 0.001f));
 }
 
 // ============================================================================

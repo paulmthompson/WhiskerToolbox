@@ -191,7 +191,8 @@ TEST_CASE("buildPipelineColumnProvider - basic passthrough", "[TensorColumnBuild
     auto row_times = makeRowTimes({0, 10, 20, 50, 99});
 
     auto provider = buildPipelineColumnProvider(*dm, "analog_src", row_times, TransformPipeline{});
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 5);
     CHECK(values[0] == 0.0f);
@@ -207,7 +208,8 @@ TEST_CASE("buildPipelineColumnProvider - missing timestamps produce NaN", "[Tens
     auto row_times = makeRowTimes({0, 5, 999});
 
     auto provider = buildPipelineColumnProvider(*dm, "analog_src", row_times, TransformPipeline{});
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK(values[0] == 0.0f);
@@ -220,9 +222,8 @@ TEST_CASE("buildPipelineColumnProvider - invalid source key throws", "[TensorCol
     setDefaultIdentityTimeFrame(dm, 1000);
     auto row_times = makeRowTimes({0, 1, 2});
 
-    CHECK_THROWS_AS(
-            buildPipelineColumnProvider(dm, "nonexistent", row_times, TransformPipeline{}),
-            std::runtime_error);
+    CHECK_FALSE(
+            buildPipelineColumnProvider(dm, "nonexistent", row_times, TransformPipeline{}).has_value());
 }
 
 TEST_CASE("buildPipelineColumnProvider - reflects data changes on re-invoke", "[TensorColumnBuilders]") {
@@ -235,8 +236,9 @@ TEST_CASE("buildPipelineColumnProvider - reflects data changes on re-invoke", "[
 
     auto row_times = makeRowTimes({0, 5});
     auto provider = buildPipelineColumnProvider(dm, "src", row_times, TransformPipeline{});
+    REQUIRE(provider.has_value());
 
-    auto v1 = provider();
+    auto v1 = (*provider)();
     CHECK(v1[0] == 0.0f);
     CHECK(v1[1] == 5.0f);
 
@@ -255,22 +257,25 @@ TEST_CASE("buildPipelineColumnProvider - reflects data changes on re-invoke", "[
                     .allow_destructive_manual_overwrite = true});
     REQUIRE(rev.ok());
 
-    auto v2 = provider();
+    auto v2 = (*provider)();
     CHECK(v2[0] == 100.0f);
     CHECK(v2[1] == 105.0f);
 
-    // Mode 3 wholesale replacement retires src_id rather than silently hopping to an unrelated container
+    // Mode 3 wholesale replacement retires src_id rather than silently hopping to an unrelated container;
+    // the exception-free lazy closure degrades to a NaN-filled column instead of throwing.
     dm.setData<AnalogTimeSeries>("src", createLinearAnalog(10), TimeKey("time"));
-    CHECK_THROWS_AS(provider(), std::runtime_error);
+    auto v3 = (*provider)();
+    REQUIRE(v3.size() == 2);
+    CHECK(std::isnan(v3[0]));
+    CHECK(std::isnan(v3[1]));
 }
 
 TEST_CASE("buildPipelineColumnProvider - empty row times throws", "[TensorColumnBuilders]") {
     auto dm = makeDMWithAnalog("src", 10);
     std::vector<TimeFrameIndex> const empty_times;
 
-    CHECK_THROWS_AS(
-            buildPipelineColumnProvider(*dm, "src", empty_times, TransformPipeline{}),
-            std::runtime_error);
+    CHECK_FALSE(
+            buildPipelineColumnProvider(*dm, "src", empty_times, TransformPipeline{}).has_value());
 }
 
 // =============================================================================
@@ -281,7 +286,8 @@ TEST_CASE("buildIntervalPropertyProvider - Start", "[TensorColumnBuilders]") {
     auto intervals = createIntervalSeries({{10, 30}, {50, 80}, {100, 200}});
 
     auto provider = buildIntervalPropertyProvider(intervals, IntervalProperty::Start);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK(values[0] == 10.0f);
@@ -293,7 +299,8 @@ TEST_CASE("buildIntervalPropertyProvider - End", "[TensorColumnBuilders]") {
     auto intervals = createIntervalSeries({{10, 30}, {50, 80}, {100, 200}});
 
     auto provider = buildIntervalPropertyProvider(intervals, IntervalProperty::End);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK(values[0] == 30.0f);
@@ -305,7 +312,8 @@ TEST_CASE("buildIntervalPropertyProvider - Duration", "[TensorColumnBuilders]") 
     auto intervals = createIntervalSeries({{10, 30}, {50, 80}, {100, 200}});
 
     auto provider = buildIntervalPropertyProvider(intervals, IntervalProperty::Duration);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK(values[0] == 20.0f);
@@ -314,9 +322,8 @@ TEST_CASE("buildIntervalPropertyProvider - Duration", "[TensorColumnBuilders]") 
 }
 
 TEST_CASE("buildIntervalPropertyProvider - null intervals throws", "[TensorColumnBuilders]") {
-    CHECK_THROWS_AS(
-            buildIntervalPropertyProvider(nullptr, IntervalProperty::Start),
-            std::runtime_error);
+    CHECK_FALSE(
+            buildIntervalPropertyProvider(nullptr, IntervalProperty::Start).has_value());
 }
 
 // =============================================================================
@@ -325,10 +332,18 @@ TEST_CASE("buildIntervalPropertyProvider - null intervals throws", "[TensorColum
 
 TEST_CASE("isIdentityRowPipelineJson recognizes empty row pipelines",
           "[TensorColumnBuilders][Phase3]") {
-    CHECK(Neuralyzer::Gather::isIdentityRowPipelineJson(""));
-    CHECK(Neuralyzer::Gather::isIdentityRowPipelineJson("   \n\t  "));
-    CHECK(Neuralyzer::Gather::isIdentityRowPipelineJson(kIdentityRowPipelineJson));
-    CHECK_FALSE(Neuralyzer::Gather::isIdentityRowPipelineJson(kNonIdentityRowPipelineJson));
+    auto const r_empty = Neuralyzer::Gather::isIdentityRowPipelineJson("");
+    auto const r_ws = Neuralyzer::Gather::isIdentityRowPipelineJson("   \n\t  ");
+    auto const r_id = Neuralyzer::Gather::isIdentityRowPipelineJson(kIdentityRowPipelineJson);
+    auto const r_non = Neuralyzer::Gather::isIdentityRowPipelineJson(kNonIdentityRowPipelineJson);
+    REQUIRE(r_empty.has_value());
+    REQUIRE(r_ws.has_value());
+    REQUIRE(r_id.has_value());
+    REQUIRE(r_non.has_value());
+    CHECK(*r_empty);
+    CHECK(*r_ws);
+    CHECK(*r_id);
+    CHECK_FALSE(*r_non);
 }
 
 TEST_CASE("resolveIntervalGatherWindows returns source intervals for identity",
@@ -337,19 +352,20 @@ TEST_CASE("resolveIntervalGatherWindows returns source intervals for identity",
 
     auto const resolved = Neuralyzer::Gather::resolveIntervalGatherWindows(
             intervals, kIdentityRowPipelineJson, intervals->size());
+    REQUIRE(resolved.has_value());
 
-    REQUIRE(resolved == intervals);
-    REQUIRE(resolved->size() == intervals->size());
+    REQUIRE(*resolved == intervals);
+    REQUIRE((*resolved)->size() == intervals->size());
 }
 
 TEST_CASE("resolveIntervalGatherWindows rejects DigitalEventSeries sample-time row pipelines",
           "[TensorColumnBuilders][Phase6]") {
     auto intervals = createIntervalSeries({{10, 20}, {50, 60}});
 
-    CHECK_THROWS_AS(
+    CHECK_FALSE(
             Neuralyzer::Gather::resolveIntervalGatherWindows(
-                    intervals, kNonIdentityRowPipelineJson, intervals->size()),
-            std::runtime_error);
+                    intervals, kNonIdentityRowPipelineJson, intervals->size())
+                    .has_value());
 }
 
 TEST_CASE("resolveIntervalGatherWindows executes DigitalIntervalSeries row pipelines",
@@ -358,14 +374,15 @@ TEST_CASE("resolveIntervalGatherWindows executes DigitalIntervalSeries row pipel
 
     auto const resolved = Neuralyzer::Gather::resolveIntervalGatherWindows(
             intervals, kStartWindowRowPipelineJson, intervals->size());
+    REQUIRE(resolved.has_value());
 
-    REQUIRE(resolved != nullptr);
-    REQUIRE(resolved != intervals);
-    REQUIRE(resolved->size() == intervals->size());
-    REQUIRE(resolved->layout() == IntervalLayout::Overlapping);
+    REQUIRE(*resolved != nullptr);
+    REQUIRE(*resolved != intervals);
+    REQUIRE((*resolved)->size() == intervals->size());
+    REQUIRE((*resolved)->layout() == IntervalLayout::Overlapping);
 
     std::vector<ClockTicksInterval> windows;
-    for (auto const & interval_with_id: resolved->view()) {
+    for (auto const & interval_with_id: (*resolved)->view()) {
         windows.push_back(interval_with_id.interval);
     }
 
@@ -382,12 +399,13 @@ TEST_CASE("resolveIntervalGatherWindows preserves overlapping output windows",
 
     auto const resolved = Neuralyzer::Gather::resolveIntervalGatherWindows(
             intervals, kOverlappingWindowRowPipelineJson, intervals->size());
+    REQUIRE(resolved.has_value());
 
-    REQUIRE(resolved->size() == intervals->size());
-    REQUIRE(resolved->layout() == IntervalLayout::Overlapping);
+    REQUIRE((*resolved)->size() == intervals->size());
+    REQUIRE((*resolved)->layout() == IntervalLayout::Overlapping);
 
     std::vector<ClockTicksInterval> windows;
-    for (auto const & interval_with_id: resolved->view()) {
+    for (auto const & interval_with_id: (*resolved)->view()) {
         windows.push_back(interval_with_id.interval);
     }
 
@@ -402,10 +420,10 @@ TEST_CASE("resolveIntervalGatherWindows rejects row-count-changing pipelines",
           "[TensorColumnBuilders][Phase4]") {
     auto intervals = createOverlappingIntervalSeries({{10, 20}, {12, 22}});
 
-    CHECK_THROWS_AS(
+    CHECK_FALSE(
             Neuralyzer::Gather::resolveIntervalGatherWindows(
-                    intervals, kPrunedWindowRowPipelineJson, intervals->size()),
-            std::runtime_error);
+                    intervals, kPrunedWindowRowPipelineJson, intervals->size())
+                    .has_value());
 }
 
 // =============================================================================
@@ -428,7 +446,8 @@ TEST_CASE("buildProviderFromRecipe - empty row_pipeline_json matches interval ga
     };
 
     auto provider = buildProviderFromRecipe(dm, recipe, {}, intervals);
-    auto const values = provider();
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
 
     REQUIRE(values.size() == intervals->size());
     CHECK_THAT(values[0], WithinAbs(15.0, 0.01));
@@ -451,7 +470,8 @@ TEST_CASE("buildProviderFromRecipe - explicit identity row_pipeline_json matches
     };
 
     auto provider = buildProviderFromRecipe(dm, recipe, {}, intervals);
-    auto const values = provider();
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
 
     REQUIRE(values.size() == intervals->size());
     CHECK_THAT(values[0], WithinAbs(15.0, 0.01));
@@ -472,7 +492,8 @@ TEST_CASE("buildProviderFromRecipe - interval_property ignores row_pipeline_json
     };
 
     auto provider = buildProviderFromRecipe(dm, recipe, {}, intervals);
-    auto const values = provider();
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
 
     REQUIRE(values.size() == intervals->size());
     CHECK_THAT(values[0], WithinAbs(10.0, 0.01));
@@ -495,7 +516,8 @@ TEST_CASE("buildProviderFromRecipe - DigitalEventSeries row_pipeline_json sample
     };
 
     auto provider = buildProviderFromRecipe(dm, recipe, {}, intervals);
-    auto const values = provider();
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
 
     REQUIRE(values.size() == intervals->size());
     CHECK_THAT(values[0], WithinAbs(10.0, 0.01));
@@ -518,7 +540,8 @@ TEST_CASE("buildProviderFromRecipe - shifted DigitalEventSeries row_pipeline_jso
     };
 
     auto provider = buildProviderFromRecipe(dm, recipe, {}, intervals);
-    auto const values = provider();
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
 
     REQUIRE(values.size() == intervals->size());
     CHECK_THAT(values[0], WithinAbs(12.0, 0.01));
@@ -548,7 +571,8 @@ TEST_CASE("buildProviderFromRecipe - DigitalEventSeries row_pipeline_json sample
     };
 
     auto provider = buildProviderFromRecipe(dm, recipe, {}, intervals);
-    auto const values = provider();
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
 
     REQUIRE(values.size() == intervals->size());
     CHECK_THAT(values[0], WithinAbs(1.0, 0.01));
@@ -572,7 +596,8 @@ TEST_CASE("buildProviderFromRecipe - derived row windows gather event counts",
     };
 
     auto provider = buildProviderFromRecipe(dm, recipe, {}, intervals);
-    auto const values = provider();
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
 
     REQUIRE(values.size() == intervals->size());
     CHECK_THAT(values[0], WithinAbs(3.0, 0.01));
@@ -595,7 +620,8 @@ TEST_CASE("buildProviderFromRecipe - timestamp rows ignore empty row_pipeline_js
     };
 
     auto provider = buildProviderFromRecipe(dm, recipe, row_times, nullptr);
-    auto const values = provider();
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
 
     REQUIRE(values.size() == row_times.size());
     CHECK_THAT(values[0], WithinAbs(0.0, 0.01));
@@ -624,7 +650,8 @@ TEST_CASE("buildIntervalPipelineProvider - Analog MeanValue", "[TensorColumnBuil
     pipeline.setRangeReductionErased("MeanValue", std::any{});
 
     auto provider = buildIntervalPipelineProvider(dm, "analog", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 2);
 
@@ -647,7 +674,8 @@ TEST_CASE("buildIntervalPipelineProvider - Analog SumValue", "[TensorColumnBuild
     pipeline.setRangeReductionErased("SumValue", std::any{});
 
     auto provider = buildIntervalPipelineProvider(dm, "analog", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 1);
     // Sum of [0..4] = 0+1+2+3+4 = 10
@@ -666,7 +694,8 @@ TEST_CASE("buildIntervalPipelineProvider - Analog MaxValue", "[TensorColumnBuild
     pipeline.setRangeReductionErased("MaxValue", std::any{});
 
     auto provider = buildIntervalPipelineProvider(dm, "analog", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 2);
     CHECK_THAT(values[0], WithinAbs(20.0, 0.01));
@@ -690,7 +719,8 @@ TEST_CASE("buildIntervalPipelineProvider - Event EventCount", "[TensorColumnBuil
     pipeline.setRangeReductionErased("EventCount", std::any{});
 
     auto provider = buildIntervalPipelineProvider(dm, "events", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 2);
     CHECK_THAT(values[0], WithinAbs(2.0, 0.01));
@@ -711,7 +741,8 @@ TEST_CASE("buildIntervalPipelineProvider - Event empty interval returns zero cou
     pipeline.setRangeReductionErased("EventCount", std::any{});
 
     auto provider = buildIntervalPipelineProvider(dm, "events", intervals, std::move(pipeline));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 1);
     CHECK_THAT(values[0], WithinAbs(0.0, 0.01));
@@ -743,7 +774,8 @@ TEST_CASE("buildIntervalPipelineProvider - JSON container event normalize before
 
     auto provider = buildIntervalPipelineProvider(
             dm, "events", intervals, std::move(*pipeline_result));
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 2);
     CHECK_THAT(values[0], WithinAbs(2.0, 0.01));
@@ -783,7 +815,8 @@ TEST_CASE("buildProviderFromRecipe - direct event binding normalizes gathered ev
             .store_key = "row_alignment_time"});
 
     auto provider = buildProviderFromRecipe(dm, recipe, {}, intervals);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 2);
     CHECK_THAT(values[0], WithinAbs(2.0, 0.01));
@@ -831,7 +864,8 @@ TEST_CASE("buildProviderFromRecipe - derived event binding normalizes gathered e
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
 
     auto provider = buildProviderFromRecipe(dm, recipe, {}, intervals);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 2);
     CHECK_THAT(values[0], WithinAbs(2.0, 0.01));
@@ -857,7 +891,7 @@ TEST_CASE("buildProviderFromRecipe - event binding row-count mismatch throws",
             .source_key = "align",
             .store_key = "row_alignment_time"});
 
-    CHECK_THROWS_AS(buildProviderFromRecipe(dm, recipe, {}, intervals), std::runtime_error);
+    CHECK_FALSE(buildProviderFromRecipe(dm, recipe, {}, intervals).has_value());
 }
 
 // =============================================================================
@@ -873,9 +907,8 @@ TEST_CASE("buildIntervalPipelineProvider - null intervals throws", "[TensorColum
     auto pipeline = Neuralyzer::Transforms::V2::TransformPipeline();
     pipeline.setRangeReductionErased("MeanValue", std::any{});
 
-    CHECK_THROWS_AS(
-            buildIntervalPipelineProvider(dm, "analog", nullptr, std::move(pipeline)),
-            std::runtime_error);
+    CHECK_FALSE(
+            buildIntervalPipelineProvider(dm, "analog", nullptr, std::move(pipeline)).has_value());
 }
 
 TEST_CASE("buildIntervalPipelineProvider - missing reduction throws", "[TensorColumnBuilders]") {
@@ -888,9 +921,8 @@ TEST_CASE("buildIntervalPipelineProvider - missing reduction throws", "[TensorCo
     auto pipeline = Neuralyzer::Transforms::V2::TransformPipeline();
     // No range reduction set
 
-    CHECK_THROWS_AS(
-            buildIntervalPipelineProvider(dm, "analog", intervals, std::move(pipeline)),
-            std::runtime_error);
+    CHECK_FALSE(
+            buildIntervalPipelineProvider(dm, "analog", intervals, std::move(pipeline)).has_value());
 }
 
 TEST_CASE("buildIntervalPipelineProvider - PointData with incompatible reduction throws at runtime",
@@ -905,11 +937,9 @@ TEST_CASE("buildIntervalPipelineProvider - PointData with incompatible reduction
     auto pipeline = Neuralyzer::Transforms::V2::TransformPipeline();
     pipeline.setRangeReductionErased("MeanValue", std::any{});
 
-    // Build succeeds (pipelineProducesFloat passes — MeanValue declares float output)
+    // Build-time validation rejects PointData interval gather / incompatible reduction without throwing
     auto provider = buildIntervalPipelineProvider(dm, "points", intervals, std::move(pipeline));
-
-    // Runtime execution throws because the pipeline cannot process PointData with MeanValue
-    CHECK_THROWS_AS(provider(), std::runtime_error);
+    CHECK_FALSE(provider.has_value());
 }
 
 // =============================================================================
@@ -928,10 +958,12 @@ TEST_CASE("buildInvalidationWiringFn - wires observers correctly", "[TensorColum
 
     auto provider1 = buildPipelineColumnProvider(dm, "src1", row_times, TransformPipeline{});
     auto provider2 = buildPipelineColumnProvider(dm, "src2", row_times, TransformPipeline{});
+    REQUIRE(provider1.has_value());
+    REQUIRE(provider2.has_value());
 
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{.name = "col1", .provider = std::move(provider1), .cache = {}});
-    columns.push_back(ColumnSource{.name = "col2", .provider = std::move(provider2), .cache = {}});
+    columns.push_back(ColumnSource{.name = "col1", .provider = std::move(*provider1), .cache = {}});
+    columns.push_back(ColumnSource{.name = "col2", .provider = std::move(*provider2), .cache = {}});
 
     auto wiring = buildInvalidationWiringFn(dm, {"src1", "src2"});
 
@@ -967,13 +999,15 @@ TEST_CASE("buildInvalidationWiringFn - empty source key skipped", "[TensorColumn
     auto wiring = buildInvalidationWiringFn(dm, {"src1", ""});
 
     auto provider1 = buildPipelineColumnProvider(dm, "src1", makeRowTimes({0, 1, 2}), TransformPipeline{});
+    REQUIRE(provider1.has_value());
 
     auto intervals = createOverlappingIntervalSeries({{0, 1}, {2, 3}, {4, 5}});
     auto provider2 = buildIntervalPropertyProvider(intervals, IntervalProperty::Duration);
+    REQUIRE(provider2.has_value());
 
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{.name = "values", .provider = std::move(provider1), .cache = {}});
-    columns.push_back(ColumnSource{.name = "duration", .provider = std::move(provider2), .cache = {}});
+    columns.push_back(ColumnSource{.name = "values", .provider = std::move(*provider1), .cache = {}});
+    columns.push_back(ColumnSource{.name = "duration", .provider = std::move(*provider2), .cache = {}});
 
     auto row_desc = RowDescriptor::ordinal(3);
     // Should not throw — empty key is just skipped
@@ -1005,22 +1039,25 @@ TEST_CASE("Integration - build lazy tensor from interval reductions", "[TensorCo
     mean_pipeline.setRangeReductionErased("MeanValue", std::any{});
     auto mean_provider = buildIntervalPipelineProvider(
             dm, "signal", intervals, std::move(mean_pipeline));
+    REQUIRE(mean_provider.has_value());
 
     // Build max column
     auto max_pipeline = Neuralyzer::Transforms::V2::TransformPipeline();
     max_pipeline.setRangeReductionErased("MaxValue", std::any{});
     auto max_provider = buildIntervalPipelineProvider(
             dm, "signal", intervals, std::move(max_pipeline));
+    REQUIRE(max_provider.has_value());
 
     // Build duration column
     auto duration_provider = buildIntervalPropertyProvider(
             intervals, IntervalProperty::Duration);
+    REQUIRE(duration_provider.has_value());
 
     // Assemble tensor
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{.name = "mean", .provider = std::move(mean_provider), .cache = {}});
-    columns.push_back(ColumnSource{.name = "max", .provider = std::move(max_provider), .cache = {}});
-    columns.push_back(ColumnSource{.name = "duration", .provider = std::move(duration_provider), .cache = {}});
+    columns.push_back(ColumnSource{.name = "mean", .provider = std::move(*mean_provider), .cache = {}});
+    columns.push_back(ColumnSource{.name = "max", .provider = std::move(*max_provider), .cache = {}});
+    columns.push_back(ColumnSource{.name = "duration", .provider = std::move(*duration_provider), .cache = {}});
 
     auto wiring = buildInvalidationWiringFn(dm, {"signal", "signal", ""});
     auto row_desc = RowDescriptor::ordinal(3);
@@ -1060,9 +1097,10 @@ TEST_CASE("Integration - build lazy tensor from timestamp rows", "[TensorColumnB
     auto row_times = makeRowTimes({0, 25, 50, 75, 99});
 
     auto provider = buildPipelineColumnProvider(dm, "signal", row_times, TransformPipeline{});
+    REQUIRE(provider.has_value());
 
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{.name = "value", .provider = std::move(provider), .cache = {}});
+    columns.push_back(ColumnSource{.name = "value", .provider = std::move(*provider), .cache = {}});
 
     auto row_desc = RowDescriptor::ordinal(5);
     auto tensor = TensorData::createFromLazyColumns(5, std::move(columns), std::move(row_desc));
@@ -1090,9 +1128,10 @@ TEST_CASE("Integration - multiple columns added via appendColumn", "[TensorColum
     mean_pipeline.setRangeReductionErased("MeanValue", std::any{});
     auto mean_provider = buildIntervalPipelineProvider(
             dm, "signal", intervals, std::move(mean_pipeline));
+    REQUIRE(mean_provider.has_value());
 
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{.name = "mean", .provider = std::move(mean_provider), .cache = {}});
+    columns.push_back(ColumnSource{.name = "mean", .provider = std::move(*mean_provider), .cache = {}});
 
     auto row_desc = RowDescriptor::ordinal(2);
     auto tensor = TensorData::createFromLazyColumns(2, std::move(columns), std::move(row_desc));
@@ -1101,7 +1140,8 @@ TEST_CASE("Integration - multiple columns added via appendColumn", "[TensorColum
 
     // Append a duration column
     auto dur_provider = buildIntervalPropertyProvider(intervals, IntervalProperty::Duration);
-    tensor.appendColumn("duration", std::move(dur_provider));
+    REQUIRE(dur_provider.has_value());
+    tensor.appendColumn("duration", std::move(*dur_provider));
 
     CHECK(tensor.numColumns() == 2);
 
@@ -1153,8 +1193,9 @@ TEST_CASE("buildIntervalPipelineProvider - cross-TimeFrame analog mean",
 
     auto provider = buildIntervalPipelineProvider(
             dm, "signal", intervals, std::move(pipeline));
+    REQUIRE(provider.has_value());
 
-    auto values = provider();
+    auto values = (*provider)();
     REQUIRE(values.size() == 2);
 
     // [0,4] at 10Hz → [0ms,400ms] → source [0..40] → values ~[0..40], mean ≈ 20
@@ -1200,8 +1241,9 @@ TEST_CASE("buildIntervalPipelineProvider - cross-TimeFrame event count",
 
     auto provider = buildIntervalPipelineProvider(
             dm, "events", intervals, std::move(pipeline));
+    REQUIRE(provider.has_value());
 
-    auto values = provider();
+    auto values = (*provider)();
     REQUIRE(values.size() == 2);
     CHECK_THAT(values[0], WithinAbs(3.0, 0.01));
     CHECK_THAT(values[1], WithinAbs(2.0, 0.01));
@@ -1229,8 +1271,9 @@ TEST_CASE("buildIntervalPipelineProvider - same TimeFrame produces same results"
 
     auto provider = buildIntervalPipelineProvider(
             dm, "signal", intervals, std::move(pipeline));
+    REQUIRE(provider.has_value());
 
-    auto values = provider();
+    auto values = (*provider)();
     REQUIRE(values.size() == 2);
     CHECK_THAT(values[0], WithinAbs(2.0, 0.01));
     CHECK_THAT(values[1], WithinAbs(7.0, 0.01));
@@ -1272,19 +1315,22 @@ TEST_CASE("Integration - cross-TimeFrame lazy tensor assembly",
     mean_pipeline.setRangeReductionErased("MeanValue", std::any{});
     auto mean_provider = buildIntervalPipelineProvider(
             dm, "signal", intervals, std::move(mean_pipeline));
+    REQUIRE(mean_provider.has_value());
 
     auto max_pipeline = Neuralyzer::Transforms::V2::TransformPipeline();
     max_pipeline.setRangeReductionErased("MaxValue", std::any{});
     auto max_provider = buildIntervalPipelineProvider(
             dm, "signal", intervals, std::move(max_pipeline));
+    REQUIRE(max_provider.has_value());
 
     // Also add interval duration column (no cross-TF needed for properties)
     auto dur_provider = buildIntervalPropertyProvider(intervals, IntervalProperty::Duration);
+    REQUIRE(dur_provider.has_value());
 
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{.name = "mean", .provider = std::move(mean_provider), .cache = {}});
-    columns.push_back(ColumnSource{.name = "max", .provider = std::move(max_provider), .cache = {}});
-    columns.push_back(ColumnSource{.name = "duration", .provider = std::move(dur_provider), .cache = {}});
+    columns.push_back(ColumnSource{.name = "mean", .provider = std::move(*mean_provider), .cache = {}});
+    columns.push_back(ColumnSource{.name = "max", .provider = std::move(*max_provider), .cache = {}});
+    columns.push_back(ColumnSource{.name = "duration", .provider = std::move(*dur_provider), .cache = {}});
 
     auto row_desc = RowDescriptor::ordinal(2);
     auto tensor = TensorData::createFromLazyColumns(2, std::move(columns), std::move(row_desc));

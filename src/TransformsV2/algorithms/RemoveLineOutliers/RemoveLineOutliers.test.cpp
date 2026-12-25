@@ -7,8 +7,8 @@
 
 #include "Lines/Line_Data.hpp"
 #include "TransformsV2/algorithms/LineResample/LineResample.hpp"
-#include "TransformsV2/algorithms/MaskToLine/MaskToLine.hpp"
 #include "TransformsV2/algorithms/MaskSkeletonize/MaskSkeletonize.hpp"
+#include "TransformsV2/algorithms/MaskToLine/MaskToLine.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/io/ParameterIO.hpp"
@@ -175,8 +175,8 @@ TEST_CASE("V2 RemoveLineOutliers - Registry Integration",
 
         auto const result = registry.execute<Line2D, Line2D, RemoveLineOutliersParams>(
                 "RemoveLineOutliers", ordered, params);
-
-        REQUIRE_FALSE(result.empty());
+        REQUIRE(result.has_value());
+        REQUIRE_FALSE(result->empty());
     }
 }
 
@@ -196,7 +196,9 @@ TEST_CASE("V2 Pipeline: RemoveLineOutliers on LineData Container",
     TransformPipeline pipeline;
     pipeline.addStep("RemoveLineOutliers", RemoveLineOutliersParams{});
 
-    auto const view = pipeline.executeAsViewTyped<LineData, Line2D>(*line_data);
+    auto view_res = pipeline.executeAsViewTyped<LineData, Line2D>(*line_data);
+    REQUIRE(view_res.has_value());
+    auto view = std::move(*view_res);
 
     size_t count = 0;
     for (auto const & [time, line]: view) {

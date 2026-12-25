@@ -72,10 +72,11 @@ TEST_CASE("ParameterBinding - Templated binding", "[transforms][v2][binding]") {
                 {"mean", "computed_mean"}};
 
         auto result = applyBindings(base, bindings, store);
+        REQUIRE(result.has_value());
 
-        REQUIRE_THAT(result.mean, WithinRel(0.5f, 0.0001f));
-        REQUIRE_THAT(result.std_dev, WithinRel(1.0f, 0.0001f));// Unchanged
-        REQUIRE(result.count == 0);                            // Unchanged
+        REQUIRE_THAT(result->mean, WithinRel(0.5f, 0.0001f));
+        REQUIRE_THAT(result->std_dev, WithinRel(1.0f, 0.0001f));// Unchanged
+        REQUIRE(result->count == 0);                            // Unchanged
     }
 
     SECTION("Multiple bindings") {
@@ -86,10 +87,11 @@ TEST_CASE("ParameterBinding - Templated binding", "[transforms][v2][binding]") {
                 {"count", "sample_count"}};
 
         auto result = applyBindings(base, bindings, store);
+        REQUIRE(result.has_value());
 
-        REQUIRE_THAT(result.mean, WithinRel(0.5f, 0.0001f));
-        REQUIRE_THAT(result.std_dev, WithinRel(0.1f, 0.0001f));
-        REQUIRE(result.count == 100);
+        REQUIRE_THAT(result->mean, WithinRel(0.5f, 0.0001f));
+        REQUIRE_THAT(result->std_dev, WithinRel(0.1f, 0.0001f));
+        REQUIRE(result->count == 100);
     }
 
     SECTION("Empty bindings returns base params unchanged") {
@@ -97,10 +99,11 @@ TEST_CASE("ParameterBinding - Templated binding", "[transforms][v2][binding]") {
         std::map<std::string, std::string> bindings;
 
         auto result = applyBindings(base, bindings, store);
+        REQUIRE(result.has_value());
 
-        REQUIRE_THAT(result.mean, WithinRel(1.0f, 0.0001f));
-        REQUIRE_THAT(result.std_dev, WithinRel(2.0f, 0.0001f));
-        REQUIRE(result.count == 3);
+        REQUIRE_THAT(result->mean, WithinRel(1.0f, 0.0001f));
+        REQUIRE_THAT(result->std_dev, WithinRel(2.0f, 0.0001f));
+        REQUIRE(result->count == 3);
     }
 }
 
@@ -114,7 +117,8 @@ TEST_CASE("ParameterBinding - Type conversions via JSON", "[transforms][v2][bind
         std::map<std::string, std::string> bindings = {{"count", "int_value"}};
 
         auto result = applyBindings(base, bindings, store);
-        REQUIRE(result.count == 42);
+        REQUIRE(result.has_value());
+        REQUIRE(result->count == 42);
     }
 
     SECTION("Float from store binds to float field") {
@@ -122,7 +126,8 @@ TEST_CASE("ParameterBinding - Type conversions via JSON", "[transforms][v2][bind
         std::map<std::string, std::string> bindings = {{"mean", "float_value"}};
 
         auto result = applyBindings(base, bindings, store);
-        REQUIRE_THAT(result.mean, WithinRel(3.14f, 0.0001f));
+        REQUIRE(result.has_value());
+        REQUIRE_THAT(result->mean, WithinRel(3.14f, 0.0001f));
     }
 
     SECTION("Int64 binds to int64_t field") {
@@ -131,7 +136,8 @@ TEST_CASE("ParameterBinding - Type conversions via JSON", "[transforms][v2][bind
         std::map<std::string, std::string> bindings = {{"alignment_time", "timestamp"}};
 
         auto result = applyBindings(base, bindings, store);
-        REQUIRE(result.alignment_time == 1000000);
+        REQUIRE(result.has_value());
+        REQUIRE(result->alignment_time == 1000000);
     }
 
     SECTION("String binds to string field") {
@@ -140,7 +146,8 @@ TEST_CASE("ParameterBinding - Type conversions via JSON", "[transforms][v2][bind
         std::map<std::string, std::string> bindings = {{"label", "name"}};
 
         auto result = applyBindings(base, bindings, store);
-        REQUIRE(result.label == "test_label");
+        REQUIRE(result.has_value());
+        REQUIRE(result->label == "test_label");
     }
 }
 
@@ -166,7 +173,8 @@ TEST_CASE("ParameterBinding - ClockTicks binding", "[transforms][v2][binding]") 
                 {"alignment_time", "row_alignment_time"}};
 
         auto result = applyBindings(base, bindings, store);
-        REQUIRE(result.alignment_time == ClockTicks{100});
+        REQUIRE(result.has_value());
+        REQUIRE(result->alignment_time == ClockTicks{100});
     }
 }
 
@@ -174,13 +182,13 @@ TEST_CASE("ParameterBinding - Error handling", "[transforms][v2][binding]") {
     PipelineValueStore store;
     store.set("existing", 1.0f);
 
-    SECTION("Missing store key throws") {
+    SECTION("Missing store key returns ParameterBindingError") {
         SimpleTestParams base{};
         std::map<std::string, std::string> bindings = {{"mean", "missing_key"}};
 
-        REQUIRE_THROWS_AS(
-                applyBindings(base, bindings, store),
-                std::runtime_error);
+        auto result = applyBindings(base, bindings, store);
+        REQUIRE_FALSE(result.has_value());
+        CHECK(result.error().code == PipelineErrorCode::ParameterBindingError);
     }
 
     SECTION("tryApplyBindings returns nullopt on error") {
@@ -213,8 +221,9 @@ TEST_CASE("ParameterBinding - Type-erased binding", "[transforms][v2][binding]")
                 base,
                 bindings,
                 store);
+        REQUIRE(result_any.has_value());
 
-        auto result = std::any_cast<SimpleTestParams>(result_any);
+        auto result = std::any_cast<SimpleTestParams>(result_any->value);
         REQUIRE_THAT(result.mean, WithinRel(0.75f, 0.0001f));
         REQUIRE_THAT(result.std_dev, WithinRel(0.25f, 0.0001f));
     }
@@ -228,8 +237,9 @@ TEST_CASE("ParameterBinding - Type-erased binding", "[transforms][v2][binding]")
                 base,
                 bindings,
                 store);
+        REQUIRE(result_any.has_value());
 
-        auto result = std::any_cast<SimpleTestParams>(result_any);
+        auto result = std::any_cast<SimpleTestParams>(result_any->value);
         REQUIRE_THAT(result.mean, WithinRel(1.0f, 0.0001f));
     }
 
@@ -268,7 +278,7 @@ TEST_CASE("ParameterBinding - Registry", "[transforms][v2][binding]") {
         REQUIRE_FALSE(hasBindingApplicator(typeid(UnregisteredParams)));
     }
 
-    SECTION("Applying to unregistered type throws") {
+    SECTION("Applying to unregistered type returns ParameterBindingError") {
         struct UnregisteredParams {
             int value = 0;
         };
@@ -278,9 +288,9 @@ TEST_CASE("ParameterBinding - Registry", "[transforms][v2][binding]") {
         PipelineValueStore store;
         store.set("key", 42);
 
-        REQUIRE_THROWS_AS(
-                applyBindingsErased(typeid(UnregisteredParams), base, bindings, store),
-                std::runtime_error);
+        auto res = applyBindingsErased(typeid(UnregisteredParams), base, bindings, store);
+        REQUIRE_FALSE(res.has_value());
+        CHECK(res.error().code == PipelineErrorCode::ParameterBindingError);
     }
 }
 
@@ -307,11 +317,12 @@ TEST_CASE("ParameterBinding - Complex params", "[transforms][v2][binding]") {
                 {"label", "name"}};
 
         auto result = applyBindings(base, bindings, store);
+        REQUIRE(result.has_value());
 
-        REQUIRE_THAT(result.threshold, WithinRel(0.75f, 0.0001f));
-        REQUIRE(result.alignment_time == 5000);
-        REQUIRE(result.label == "custom");
-        REQUIRE(result.enabled == true);// Unchanged
+        REQUIRE_THAT(result->threshold, WithinRel(0.75f, 0.0001f));
+        REQUIRE(result->alignment_time == 5000);
+        REQUIRE(result->label == "custom");
+        REQUIRE(result->enabled == true);// Unchanged
     }
 
     SECTION("Partial binding preserves unbound fields") {
@@ -325,10 +336,11 @@ TEST_CASE("ParameterBinding - Complex params", "[transforms][v2][binding]") {
                 {"threshold", "thresh"}};
 
         auto result = applyBindings(base, bindings, store);
+        REQUIRE(result.has_value());
 
-        REQUIRE_THAT(result.threshold, WithinRel(0.75f, 0.0001f));// Bound
-        REQUIRE(result.alignment_time == 100);                    // Preserved
-        REQUIRE(result.label == "original");                      // Preserved
-        REQUIRE(result.enabled == false);                         // Preserved
+        REQUIRE_THAT(result->threshold, WithinRel(0.75f, 0.0001f));// Bound
+        REQUIRE(result->alignment_time == 100);                    // Preserved
+        REQUIRE(result->label == "original");                      // Preserved
+        REQUIRE(result->enabled == false);                         // Preserved
     }
 }

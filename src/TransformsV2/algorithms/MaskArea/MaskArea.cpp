@@ -32,7 +32,7 @@ float calculateMaskAreaWithContext(
     for (std::size_t i = 0; i < mask.size(); ++i) {
         // Check for cancellation periodically
         if (ctx.shouldCancel()) {
-            throw std::runtime_error("Computation cancelled");
+            return 0.0f;
         }
 
         ++count;

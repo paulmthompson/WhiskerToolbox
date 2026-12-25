@@ -13,6 +13,7 @@
 #include "extension/ParameterBinding.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <optional>
 
@@ -75,13 +76,21 @@ void populatePipelineStepRecipesAndStencil(
     out_provenance.stencil = composed;
 }
 
-DataTypeVariant executePipelineInternal(
+[[nodiscard]] std::expected<DataTypeVariant, PipelineError> executePipelineInternal(
         DataTypeVariant const & input,
         TransformPipeline const & pipeline,
         PipelineExecutionProvenance * out_provenance,
         ComputeContext const & ctx) {
     if (pipeline.empty()) {
-        throw std::runtime_error("Pipeline has no steps");
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::EmptyPipeline,
+                .message = "Pipeline has no steps"});
+    }
+
+    if (ctx.shouldCancel()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::Cancelled,
+                .message = "Computation cancelled"});
     }
 
     auto & registry = ElementRegistry::instance();
@@ -101,6 +110,12 @@ DataTypeVariant executePipelineInternal(
                 Neuralyzer::Entity::Lineage::AffineBijection1To1{}};
 
         for (size_t i = 0; i < pipeline.size(); ++i) {
+            if (ctx.shouldCancel()) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::Cancelled,
+                        .step_index = i,
+                        .message = "Computation cancelled"});
+            }
             auto const & step = pipeline.getStep(i);
             if (registry.isContainerTransform(step.transform_name)) {
                 std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor> step_emitted_map;
@@ -108,40 +123,60 @@ DataTypeVariant executePipelineInternal(
                 if (out_provenance != nullptr) {
                     step_ctx.output_mapping = &step_emitted_map;
                 }
-                DataTypeVariant next_data = registry.executeContainerTransformDynamic(
+                auto next_data = registry.executeContainerTransformDynamic(
                         step.transform_name, current, step.params, step_ctx);
+                if (!next_data.has_value()) {
+                    next_data.error().step_index = i;
+                    return std::unexpected(std::move(next_data.error()));
+                }
                 if (out_provenance != nullptr) {
                     auto step_map = step_emitted_map.has_value()
                                             ? std::move(*step_emitted_map)
-                                            : deriveContainerTransformMapping(current, next_data);
+                                            : deriveContainerTransformMapping(current, *next_data);
                     composed_mapping = has_composed_mapping
                                                ? composeSequentialMappings(composed_mapping, step_map)
                                                : std::move(step_map);
                     has_composed_mapping = true;
                 }
-                current = std::move(next_data);
+                current = std::move(*next_data);
             } else {
                 TransformPipeline single_step_pipeline;
                 single_step_pipeline.addStep(step);
                 PipelineExecutionProvenance step_prov;
-                current = std::visit(
-                        [&](auto const & ptr) -> DataTypeVariant {
+                auto step_res = std::visit(
+                        [&](auto const & ptr) -> std::expected<DataTypeVariant, PipelineError> {
                             using T = typename std::remove_reference_t<decltype(*ptr)>;
+                            if (!ptr) {
+                                return std::unexpected(PipelineError{
+                                        .code = PipelineErrorCode::MissingInputSource,
+                                        .step_index = i,
+                                        .operation_name = step.transform_name,
+                                        .message = "Input container pointer is null"});
+                            }
                             if constexpr (Neuralyzer::TypeTraits::HasDataTraits<T> &&
                                           requires { ptr->elements(); }) {
                                 return single_step_pipeline.execute<T>(
-                                        *ptr, out_provenance ? &step_prov : nullptr);
+                                        *ptr, out_provenance ? &step_prov : nullptr, ctx);
                             } else {
-                                throw std::runtime_error("Unsupported input container type in variant");
+                                return std::unexpected(PipelineError{
+                                        .code = PipelineErrorCode::InputTypeMismatch,
+                                        .step_index = i,
+                                        .operation_name = step.transform_name,
+                                        .message = "Unsupported input container type in variant"});
                             }
                         },
                         current);
+                if (!step_res.has_value()) {
+                    step_res.error().step_index = i;
+                    return std::unexpected(std::move(step_res.error()));
+                }
                 if (out_provenance != nullptr) {
                     composed_mapping = has_composed_mapping
                                                ? composeSequentialMappings(composed_mapping, step_prov.mapping)
                                                : std::move(step_prov.mapping);
                     has_composed_mapping = true;
                 }
+                current = std::move(*step_res);
             }
         }
         if (out_provenance != nullptr) {
@@ -151,17 +186,27 @@ DataTypeVariant executePipelineInternal(
         return current;
     }
 
-    DataTypeVariant result = std::visit(
-            [&](auto const & ptr) -> DataTypeVariant {
+    auto result = std::visit(
+            [&](auto const & ptr) -> std::expected<DataTypeVariant, PipelineError> {
                 using T = typename std::remove_reference_t<decltype(*ptr)>;
+                if (!ptr) {
+                    return std::unexpected(PipelineError{
+                            .code = PipelineErrorCode::MissingInputSource,
+                            .message = "Input container pointer is null"});
+                }
                 if constexpr (Neuralyzer::TypeTraits::HasDataTraits<T> &&
                               requires { ptr->elements(); }) {
-                    return pipeline.execute<T>(*ptr, out_provenance);
+                    return pipeline.execute<T>(*ptr, out_provenance, ctx);
                 } else {
-                    throw std::runtime_error("Unsupported input container type in variant");
+                    return std::unexpected(PipelineError{
+                            .code = PipelineErrorCode::InputTypeMismatch,
+                            .message = "Unsupported input container type in variant"});
                 }
             },
             input);
+    if (!result.has_value()) {
+        return result;
+    }
     if (out_provenance != nullptr) {
         populatePipelineStepRecipesAndStencil(pipeline, *out_provenance);
     }
@@ -400,15 +445,16 @@ Neuralyzer::Entity::Lineage::CouplingStencil composeCouplingStencils(
 // Batch Variant Helpers
 // ============================================================================
 
-void pushToBatch(BatchVariant & batch, ElementVariant const & element) {
-    std::visit(
-            [&](auto & vec, auto const & elem) {
+bool pushToBatch(BatchVariant & batch, ElementVariant const & element) {
+    return std::visit(
+            [&](auto & vec, auto const & elem) -> bool {
                 using VecT = std::decay_t<decltype(vec)>;
                 using ElemT = std::decay_t<decltype(elem)>;
                 if constexpr (std::is_same_v<typename VecT::value_type, ElemT>) {
                     vec.push_back(elem);
+                    return true;
                 } else {
-                    throw std::runtime_error("Type mismatch in pushToBatch: Vector and Element types do not match");
+                    return false;
                 }
             },
             batch, element);
@@ -435,38 +481,54 @@ void clearBatch(BatchVariant & batch) {
 // Transform Pipeline
 // ============================================================================
 
-TransformPipeline TransformPipeline::withBoundParameters(PipelineValueStore const & store) const {
+std::expected<TransformPipeline, PipelineError>
+TransformPipeline::withBoundParameters(PipelineValueStore const & store) const {
     TransformPipeline bound = *this;
 
-    for (auto & step: bound.steps_) {
+    for (std::size_t i = 0U; i < bound.steps_.size(); ++i) {
+        auto & step = bound.steps_[i];
         if (step.hasBindings()) {
             auto const * element_meta = ElementRegistry::instance().getMetadata(step.transform_name);
             auto const * container_meta = ElementRegistry::instance().getContainerMetadata(step.transform_name);
             auto const params_type = element_meta     ? element_meta->params_type
                                      : container_meta ? container_meta->params_type
                                                       : std::type_index(typeid(void));
-            step.params = applyBindingsErased(
+            auto bound_params = applyBindingsErased(
                     params_type,
                     step.params,
                     step.param_bindings,
                     store);
+            if (!bound_params.has_value()) {
+                bound_params.error().step_index = i;
+                if (bound_params.error().operation_name.empty()) {
+                    bound_params.error().operation_name = step.transform_name;
+                }
+                return std::unexpected(std::move(bound_params.error()));
+            }
+            step.params = std::move(bound_params->value);
         }
     }
 
     return bound;
 }
 
-std::function<ElementVariant(ElementVariant)> TransformPipeline::buildTypeErasedFunction(
+std::expected<std::function<ElementVariant(ElementVariant)>, PipelineError>
+TransformPipeline::buildTypeErasedFunction(
         PipelineStep const & step,
         TransformMetadata const * meta) const {
-    auto input_type = meta->input_type;
-    auto output_type = meta->output_type;
-    auto params_type = meta->params_type;
-
-    return buildTypeErasedFunctionWithParams(step, input_type, output_type, params_type);
+    if (meta == nullptr) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::UnknownTransform,
+                .operation_name = step.transform_name,
+                .message = "Transform not found: " + step.transform_name});
+    }
+    return buildTypeErasedFunctionWithParams(
+            step, meta->input_type, meta->output_type, meta->params_type);
 }
 
-std::function<ElementVariant(ElementVariant)> TransformPipeline::buildTypeErasedFunctionWithParams(
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+std::expected<std::function<ElementVariant(ElementVariant)>, PipelineError>
+TransformPipeline::buildTypeErasedFunctionWithParams(
         PipelineStep const & step,
         std::type_index input_type,
         std::type_index output_type,
@@ -477,22 +539,28 @@ std::function<ElementVariant(ElementVariant)> TransformPipeline::buildTypeErased
             step.transform_name,
             TypeTriple{.input_type = input_type, .output_type = output_type, .params_type = params_type},
             step.params);
-    auto shared_executor = std::shared_ptr<IParamExecutor const>(std::move(executor));
+    if (!executor.has_value()) {
+        return std::unexpected(std::move(executor.error()));
+    }
+    auto shared_executor = std::shared_ptr<IParamExecutor const>(std::move(*executor));
 
-    return [executor = std::move(shared_executor),
-            name = step.transform_name](ElementVariant const & input) -> ElementVariant {
-        return executor->execute(name, input);
-    };
+    return std::function<ElementVariant(ElementVariant)>{
+            [exec = std::move(shared_executor),
+             name = step.transform_name](ElementVariant const & input) -> ElementVariant {
+                auto res = exec->execute(name, input);
+                assert(res.has_value());
+                return std::move(*res);
+            }};
 }
 
-DataTypeVariant executePipeline(
+std::expected<DataTypeVariant, PipelineError> executePipeline(
         DataTypeVariant const & input,
         TransformPipeline const & pipeline,
         ComputeContext const & ctx) {
     return executePipelineInternal(input, pipeline, nullptr, ctx);
 }
 
-DataTypeVariant executePipelineWithProvenance(
+std::expected<DataTypeVariant, PipelineError> executePipelineWithProvenance(
         DataTypeVariant const & input,
         TransformPipeline const & pipeline,
         PipelineExecutionProvenance & out_provenance,
@@ -501,11 +569,20 @@ DataTypeVariant executePipelineWithProvenance(
 }
 
 template<typename InputContainer>
-DataTypeVariant TransformPipeline::execute(
+std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute(
         InputContainer const & input,
-        PipelineExecutionProvenance * out_provenance) const {
+        PipelineExecutionProvenance * out_provenance,
+        ComputeContext const & ctx) const {
     if (steps_.empty()) {
-        throw std::runtime_error("Pipeline has no steps");
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::EmptyPipeline,
+                .message = "Pipeline has no steps"});
+    }
+
+    if (ctx.shouldCancel()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::Cancelled,
+                .message = "Computation cancelled"});
     }
 
     auto & registry = ElementRegistry::instance();
@@ -515,22 +592,42 @@ DataTypeVariant TransformPipeline::execute(
     if (hasPreReductions()) {
         if constexpr (requires { input.getAnalogTimeSeries(); }) {
             auto data_span = input.getAnalogTimeSeries();
-            executePreReductions<float>(data_span, store);
+            if (auto ok = executePreReductions<float>(data_span, store); !ok.has_value()) {
+                return std::unexpected(std::move(ok.error()));
+            }
         } else if constexpr (requires { input.getData(); }) {
             auto const & data = input.getData();
             std::span<InputElement const> data_span(data.data(), data.size());
-            executePreReductions<InputElement>(data_span, store);
+            if (auto ok = executePreReductions<InputElement>(data_span, store); !ok.has_value()) {
+                return std::unexpected(std::move(ok.error()));
+            }
         }
-        applyBindingsToSteps(store);
+        if (auto ok = applyBindingsToSteps(store); !ok.has_value()) {
+            return std::unexpected(std::move(ok.error()));
+        }
     }
 
     std::vector<Segment> segments;
     bool is_ragged = InputContainer::DataTraits::is_ragged;
+    std::type_index expected_in_type = typeid(InputElement);
 
     for (size_t i = 0; i < steps_.size(); ++i) {
         auto const & step = steps_[i];
         auto const * meta = registry.getMetadata(step.transform_name);
-        if (!meta) throw std::runtime_error("Transform not found: " + step.transform_name);
+        if (!meta) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::UnknownTransform,
+                    .step_index = i,
+                    .operation_name = step.transform_name,
+                    .message = "Transform not found: " + step.transform_name});
+        }
+        if (meta->input_type != expected_in_type) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .step_index = i,
+                    .operation_name = step.transform_name,
+                    .message = "Step input type mismatch for transform: " + step.transform_name});
+        }
 
         if (meta->is_time_grouped) {
             Segment seg;
@@ -542,10 +639,15 @@ DataTypeVariant TransformPipeline::execute(
                     step.transform_name,
                     TypeTriple{.input_type = meta->input_type, .output_type = meta->output_type, .params_type = meta->params_type},
                     step.params);
-            auto shared_executor = std::shared_ptr<ITimeGroupedParamExecutor const>(std::move(executor));
-            seg.time_grouped_fn = [executor = std::move(shared_executor),
-                                   name = step.transform_name](BatchVariant const & input_batch) -> BatchVariant {
-                return executor->execute(name, input_batch);
+            if (!executor.has_value()) {
+                executor.error().step_index = i;
+                return std::unexpected(std::move(executor.error()));
+            }
+            auto shared_executor = std::shared_ptr<ITimeGroupedParamExecutor const>(std::move(*executor));
+            seg.time_grouped_fn = [exec = std::move(shared_executor),
+                                   name = step.transform_name](BatchVariant const & input_batch)
+                    -> std::expected<BatchVariant, PipelineError> {
+                return exec->execute(name, input_batch);
             };
             segments.push_back(std::move(seg));
 
@@ -563,6 +665,7 @@ DataTypeVariant TransformPipeline::execute(
                 segments.push_back(std::move(seg));
             }
         }
+        expected_in_type = meta->output_type;
     }
 
     for (auto & seg: segments) {
@@ -575,37 +678,60 @@ DataTypeVariant TransformPipeline::execute(
                         step.transform_name,
                         TypeTriple{.input_type = meta->input_type, .output_type = meta->output_type, .params_type = meta->params_type},
                         step.params);
+                if (!executor.has_value()) {
+                    executor.error().step_index = idx;
+                    return std::unexpected(std::move(executor.error()));
+                }
                 seg.batch_steps.emplace_back(
                         step.transform_name,
-                        std::shared_ptr<IParamExecutor const>(std::move(executor)));
+                        std::shared_ptr<IParamExecutor const>(std::move(*executor)));
             }
         }
     }
+
+    auto wrap_out = [](auto expected_ptr) -> std::expected<DataTypeVariant, PipelineError> {
+        if (!expected_ptr.has_value()) {
+            return std::unexpected(std::move(expected_ptr.error()));
+        }
+        return DataTypeVariant{std::move(*expected_ptr)};
+    };
 
     std::type_index const final_type = segments.back().output_type;
 
     if (final_type == typeid(float)) {
         if (is_ragged) {
-            return executeImpl<InputContainer, RaggedAnalogTimeSeries>(input, segments, out_provenance);
+            return wrap_out(executeImpl<InputContainer, RaggedAnalogTimeSeries>(
+                    input, segments, out_provenance, ctx));
         }
-        return executeImpl<InputContainer, AnalogTimeSeries>(input, segments, out_provenance);
+        return wrap_out(executeImpl<InputContainer, AnalogTimeSeries>(
+                input, segments, out_provenance, ctx));
     }
     if (final_type == typeid(Mask2D)) {
-        return executeImpl<InputContainer, MaskData>(input, segments, out_provenance);
+        return wrap_out(executeImpl<InputContainer, MaskData>(
+                input, segments, out_provenance, ctx));
     }
     if (final_type == typeid(Line2D)) {
-        return executeImpl<InputContainer, LineData>(input, segments, out_provenance);
+        return wrap_out(executeImpl<InputContainer, LineData>(
+                input, segments, out_provenance, ctx));
     }
     if (final_type == typeid(Point2D<float>)) {
-        return executeImpl<InputContainer, PointData>(input, segments, out_provenance);
+        return wrap_out(executeImpl<InputContainer, PointData>(
+                input, segments, out_provenance, ctx));
     }
-    throw std::runtime_error("Unsupported output element type: " + std::string(final_type.name()));
+    return std::unexpected(PipelineError{
+            .code = PipelineErrorCode::OutputTypeMismatch,
+            .message = "Unsupported output element type: " + std::string(final_type.name())});
 }
 
-template DataTypeVariant TransformPipeline::execute<RaggedAnalogTimeSeries>(RaggedAnalogTimeSeries const &, PipelineExecutionProvenance *) const;
-template DataTypeVariant TransformPipeline::execute<AnalogTimeSeries>(AnalogTimeSeries const &, PipelineExecutionProvenance *) const;
-template DataTypeVariant TransformPipeline::execute<MaskData>(MaskData const &, PipelineExecutionProvenance *) const;
-template DataTypeVariant TransformPipeline::execute<LineData>(LineData const &, PipelineExecutionProvenance *) const;
-template DataTypeVariant TransformPipeline::execute<PointData>(PointData const &, PipelineExecutionProvenance *) const;
+template std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute<RaggedAnalogTimeSeries>(
+        RaggedAnalogTimeSeries const &, PipelineExecutionProvenance *, ComputeContext const &) const;
+template std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute<AnalogTimeSeries>(
+        AnalogTimeSeries const &, PipelineExecutionProvenance *, ComputeContext const &) const;
+template std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute<MaskData>(
+        MaskData const &, PipelineExecutionProvenance *, ComputeContext const &) const;
+template std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute<LineData>(
+        LineData const &, PipelineExecutionProvenance *, ComputeContext const &) const;
+template std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute<PointData>(
+        PointData const &, PipelineExecutionProvenance *, ComputeContext const &) const;
 
 }// namespace Neuralyzer::Transforms::V2

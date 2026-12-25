@@ -80,24 +80,15 @@ template<typename ParamsT>
 bool saveParametersToFile(ParamsT const & params,
                           std::string const & file_path,
                           bool pretty_print = true) {
-    try {
-        std::ofstream file(file_path);
-        if (!file.is_open()) {
-            return false;
-        }
-
-        std::string json_str;
-        if (pretty_print) {
-            json_str = rfl::json::write(params);// rfl uses indentation by default
-        } else {
-            json_str = rfl::json::write(params);
-        }
-
-        file << json_str;
-        return true;
-    } catch (...) {
+    (void) pretty_print;
+    std::ofstream file(file_path);
+    if (!file.is_open()) {
         return false;
     }
+
+    std::string const json_str = rfl::json::write(params);
+    file << json_str;
+    return file.good();
 }
 
 /**

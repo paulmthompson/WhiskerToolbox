@@ -285,8 +285,9 @@ TEST_CASE("RangeReductionRegistry - Type-safe execution", "[RangeReduction][Exec
                 "CountEvents",
                 std::span{events},
                 NoReductionParams{});
+        REQUIRE(count.has_value());
 
-        CHECK(count == 3);
+        CHECK(*count == 3);
     }
 
     SECTION("Stateless reduction with values") {
@@ -299,8 +300,9 @@ TEST_CASE("RangeReductionRegistry - Type-safe execution", "[RangeReduction][Exec
                 "SumValues",
                 std::span{points},
                 NoReductionParams{});
+        REQUIRE(sum.has_value());
 
-        CHECK_THAT(sum, Catch::Matchers::WithinRel(60.0f, 0.001f));
+        CHECK_THAT(*sum, Catch::Matchers::WithinRel(60.0f, 0.001f));
     }
 
     SECTION("Parameterized reduction executes correctly") {
@@ -313,8 +315,9 @@ TEST_CASE("RangeReductionRegistry - Type-safe execution", "[RangeReduction][Exec
                 "FirstPositiveLatency",
                 std::span{events},
                 LatencyParams{.zero_time = 0.0f});
+        REQUIRE(latency.has_value());
 
-        CHECK_THAT(latency, Catch::Matchers::WithinRel(0.5f, 0.001f));
+        CHECK_THAT(*latency, Catch::Matchers::WithinRel(0.5f, 0.001f));
     }
 
     SECTION("Parameterized reduction with threshold") {
@@ -327,8 +330,9 @@ TEST_CASE("RangeReductionRegistry - Type-safe execution", "[RangeReduction][Exec
                 "CountAboveThreshold",
                 std::span{points},
                 ThresholdParams{.threshold = 10.0f});
+        REQUIRE(count.has_value());
 
-        CHECK(count == 2);
+        CHECK(*count == 2);
     }
 
     SECTION("Empty input range") {
@@ -337,18 +341,19 @@ TEST_CASE("RangeReductionRegistry - Type-safe execution", "[RangeReduction][Exec
                 "CountEvents",
                 std::span{empty},
                 NoReductionParams{});
+        REQUIRE(count.has_value());
 
-        CHECK(count == 0);
+        CHECK(*count == 0);
     }
 
-    SECTION("Reduction not found throws") {
+    SECTION("Reduction not found returns UnknownRangeReduction") {
         std::vector<TestEvent> events = {{.time_ = 1.0f, .value_ = 1}};
-        CHECK_THROWS_AS(
-                (registry.execute<TestEvent, int, NoReductionParams>(
-                        "NonExistent",
-                        std::span{events},
-                        NoReductionParams{})),
-                std::runtime_error);
+        auto res = registry.execute<TestEvent, int, NoReductionParams>(
+                "NonExistent",
+                std::span{events},
+                NoReductionParams{});
+        REQUIRE_FALSE(res.has_value());
+        CHECK(res.error().code == PipelineErrorCode::UnknownRangeReduction);
     }
 }
 
@@ -374,8 +379,9 @@ TEST_CASE("RangeReductionRegistry - Type-erased execution", "[RangeReduction][Ex
                 std::type_index(typeid(TestEvent)),
                 input_any,
                 params_any);
+        REQUIRE(result.has_value());
 
-        CHECK(std::any_cast<int>(result) == 2);
+        CHECK(std::any_cast<int>(result->value) == 2);
     }
 
     SECTION("executeErased with parameterized reduction") {
@@ -392,8 +398,9 @@ TEST_CASE("RangeReductionRegistry - Type-erased execution", "[RangeReduction][Ex
                 std::type_index(typeid(TestValuePoint)),
                 input_any,
                 params_any);
+        REQUIRE(result.has_value());
 
-        CHECK(std::any_cast<int>(result) == 1);
+        CHECK(std::any_cast<int>(result->value) == 1);
     }
 }
 
@@ -420,7 +427,8 @@ TEST_CASE("RangeReductionRegistry - Parameter executor", "[RangeReduction][Execu
         std::any input_any = point_span;
 
         auto result = executor->execute(input_any);
-        CHECK(std::any_cast<int>(result) == 2);
+        REQUIRE(result.has_value());
+        CHECK(std::any_cast<int>(result->value) == 2);
     }
 
     SECTION("Executor reports correct output type") {
@@ -445,7 +453,8 @@ TEST_CASE("RangeReductionRegistry - JSON executor factory", "[RangeReduction][JS
         std::string json = R"({"threshold": 10.0})";
 
         auto executor = registry.createParamExecutorFromJson("CountAboveThreshold", json);
-        REQUIRE(executor != nullptr);
+        REQUIRE(executor.has_value());
+        REQUIRE(*executor != nullptr);
 
         std::vector<TestValuePoint> points = {
                 {.time_ = 1.0f, .value_ = 5.0f},
@@ -454,15 +463,17 @@ TEST_CASE("RangeReductionRegistry - JSON executor factory", "[RangeReduction][JS
         std::span<TestValuePoint const> point_span{points};
         std::any input_any = point_span;
 
-        auto result = executor->execute(input_any);
-        CHECK(std::any_cast<int>(result) == 1);
+        auto result = (*executor)->execute(input_any);
+        REQUIRE(result.has_value());
+        CHECK(std::any_cast<int>(result->value) == 1);
     }
 
     SECTION("JSON factory for stateless reduction") {
         std::string json = "{}";
 
         auto executor = registry.createParamExecutorFromJson("CountEvents", json);
-        REQUIRE(executor != nullptr);
+        REQUIRE(executor.has_value());
+        REQUIRE(*executor != nullptr);
 
         std::vector<TestEvent> events = {
                 {.time_ = 1.0f, .value_ = 1},
@@ -471,13 +482,15 @@ TEST_CASE("RangeReductionRegistry - JSON executor factory", "[RangeReduction][JS
         std::span<TestEvent const> event_span{events};
         std::any input_any = event_span;
 
-        auto result = executor->execute(input_any);
-        CHECK(std::any_cast<int>(result) == 2);
+        auto result = (*executor)->execute(input_any);
+        REQUIRE(result.has_value());
+        CHECK(std::any_cast<int>(result->value) == 2);
     }
 
     SECTION("Unknown reduction returns nullptr") {
         auto executor = registry.createParamExecutorFromJson("NonExistent", "{}");
-        CHECK(executor == nullptr);
+        REQUIRE(executor.has_value());
+        CHECK(*executor == nullptr);
     }
 }
 
@@ -498,8 +511,9 @@ TEST_CASE("RangeReductionRegistry - Edge cases", "[RangeReduction][EdgeCase]") {
                 "FirstPositiveLatency",
                 std::span{events},
                 LatencyParams{.zero_time = 0.0f});
+        REQUIRE(latency.has_value());
 
-        CHECK(std::isnan(latency));
+        CHECK(std::isnan(*latency));
     }
 
     SECTION("Large input range") {
@@ -513,7 +527,8 @@ TEST_CASE("RangeReductionRegistry - Edge cases", "[RangeReduction][EdgeCase]") {
                 "SumValues",
                 std::span{points},
                 NoReductionParams{});
+        REQUIRE(sum.has_value());
 
-        CHECK_THAT(sum, Catch::Matchers::WithinRel(10000.0f, 0.001f));
+        CHECK_THAT(*sum, Catch::Matchers::WithinRel(10000.0f, 0.001f));
     }
 }

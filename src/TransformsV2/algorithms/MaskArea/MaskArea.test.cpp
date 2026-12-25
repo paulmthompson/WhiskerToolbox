@@ -83,7 +83,7 @@ TEST_CASE("TransformsV2 - Empty mask data via scenario",
     auto & registry = ElementRegistry::instance();
 
     MaskAreaParams params;
-    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
+    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params).value();
 
     // Empty MaskData should produce empty result
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
@@ -101,7 +101,7 @@ TEST_CASE("TransformsV2 - Single mask at one timestamp via scenario",
     auto & registry = ElementRegistry::instance();
 
     MaskAreaParams params;
-    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
+    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params).value();
 
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
     for (auto const elem: mask_data->elements()) {
@@ -122,7 +122,7 @@ TEST_CASE("TransformsV2 - Multiple masks at one timestamp via scenario",
     auto & registry = ElementRegistry::instance();
 
     MaskAreaParams params;
-    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
+    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params).value();
 
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
     for (auto const elem: mask_data->elements()) {
@@ -145,7 +145,7 @@ TEST_CASE("TransformsV2 - Masks across multiple timestamps via scenario",
     auto & registry = ElementRegistry::instance();
 
     MaskAreaParams params;
-    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
+    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params).value();
 
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
     for (auto const elem: mask_data->elements()) {
@@ -174,7 +174,7 @@ TEST_CASE("TransformsV2 - Empty mask (zero pixels) via scenario",
     auto & registry = ElementRegistry::instance();
 
     MaskAreaParams params;
-    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
+    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params).value();
 
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
     for (auto const elem: mask_data->elements()) {
@@ -195,7 +195,7 @@ TEST_CASE("TransformsV2 - Large mask count via scenario",
     auto & registry = ElementRegistry::instance();
 
     MaskAreaParams params;
-    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
+    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params).value();
 
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
     for (auto const elem: mask_data->elements()) {
@@ -354,7 +354,7 @@ inline std::shared_ptr<AnalogTimeSeries> calculateAndSumMaskAreas(
         MaskData const & mask_data) {
     auto pipeline = createMaskAreaSumPipeline();
     auto result_variant = pipeline.execute<MaskData>(mask_data);
-    return std::get<std::shared_ptr<AnalogTimeSeries>>(result_variant);
+    return std::get<std::shared_ptr<AnalogTimeSeries>>(result_variant.value());
 }
 
 /**
@@ -433,8 +433,8 @@ TEST_CASE("TransformsV2 - Registry Execute Element Transform", "[transforms][v2]
     // Execute via registry (transform already registered at compile time)
     auto result = registry.execute<Mask2D, float, MaskAreaParams>(
             "CalculateMaskArea", mask, params);
-
-    REQUIRE(result == 3.0f);
+    REQUIRE(result.has_value());
+    REQUIRE(*result == 3.0f);
 }
 
 TEST_CASE("TransformsV2 - Container Traits", "[transforms][v2][traits]") {
@@ -558,7 +558,7 @@ TEST_CASE("TransformsV2 - Registry Materialize Container", "[transforms][v2][int
 
     // Use view-based transformation with range constructor
     MaskAreaParams params;
-    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
+    auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params).value();
 
     // Create a transformed view (lazy evaluation)
     auto transformed_view = std::ranges::views::transform(
@@ -692,7 +692,7 @@ TEST_CASE("TransformsV2 - Chained Transform: Mask Area + Sum Reduction", "[trans
 
     // Step 1: Apply element transform using view
     MaskAreaParams area_params;
-    auto mask_area_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", area_params);
+    auto mask_area_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", area_params).value();
 
     auto mask_to_ragged_view = std::ranges::views::transform(
             mask_data.elements(),
@@ -881,7 +881,8 @@ TEST_CASE("TransformsV2 - Transform Pipeline", "[transforms][v2][pipeline]") {
     // Execute pipeline (uses standard materialized execution since step 2 is time-grouped)
     std::cout << "\nExecuting pipeline (materialized - has time-grouped transform)...\n";
     auto result_variant = pipeline.execute<MaskData>(mask_data);
-    auto result = std::get<std::shared_ptr<AnalogTimeSeries>>(result_variant);
+    REQUIRE(result_variant.has_value());
+    auto result = std::get<std::shared_ptr<AnalogTimeSeries>>(*result_variant);
 
     REQUIRE(result != nullptr);
     REQUIRE(result->getNumSamples() == 3);
@@ -928,31 +929,29 @@ TEST_CASE("TransformsV2 - Fused Pipeline Execution", "[transforms][v2][pipeline]
     TransformPipeline single_step_pipeline;
     single_step_pipeline.addStep("CalculateMaskArea", MaskAreaParams{});
 
-    try {
-        auto ragged = single_step_pipeline.executeFused<MaskData, RaggedAnalogTimeSeries>(mask_data);
+    auto ragged_res = single_step_pipeline.executeFused<MaskData, RaggedAnalogTimeSeries>(mask_data);
+    REQUIRE(ragged_res.has_value());
+    auto ragged = *ragged_res;
 
-        REQUIRE(ragged != nullptr);
-        REQUIRE(ragged->getTimeCount() == 3);
+    REQUIRE(ragged != nullptr);
+    REQUIRE(ragged->getTimeCount() == 3);
 
-        auto data0 = ragged->getDataAtTime(TimeFrameIndex(0));
-        auto data10 = ragged->getDataAtTime(TimeFrameIndex(10));
-        auto data20 = ragged->getDataAtTime(TimeFrameIndex(20));
+    auto data0 = ragged->getDataAtTime(TimeFrameIndex(0));
+    auto data10 = ragged->getDataAtTime(TimeFrameIndex(10));
+    auto data20 = ragged->getDataAtTime(TimeFrameIndex(20));
 
-        REQUIRE(data0.size() == 1);
-        REQUIRE(data0[0] == 5.0f);
-        REQUIRE(data10.size() == 1);
-        REQUIRE(data10[0] == 10.0f);
-        REQUIRE(data20.size() == 1);
-        REQUIRE(data20[0] == 15.0f);
+    REQUIRE(data0.size() == 1);
+    REQUIRE(data0[0] == 5.0f);
+    REQUIRE(data10.size() == 1);
+    REQUIRE(data10[0] == 10.0f);
+    REQUIRE(data20.size() == 1);
+    REQUIRE(data20[0] == 15.0f);
 
-        std::cout << "  ✓ Single-step fusion works!\n";
-        std::cout << "    Time 0: area = " << data0[0] << "\n";
-        std::cout << "    Time 10: area = " << data10[0] << "\n";
-        std::cout << "    Time 20: area = " << data20[0] << "\n";
-        std::cout << "    Performance: Single pass, zero intermediate allocations\n";
-    } catch (std::exception const & e) {
-        FAIL("Fused execution failed: " << e.what());
-    }
+    std::cout << "  ✓ Single-step fusion works!\n";
+    std::cout << "    Time 0: area = " << data0[0] << "\n";
+    std::cout << "    Time 10: area = " << data10[0] << "\n";
+    std::cout << "    Time 20: area = " << data20[0] << "\n";
+    std::cout << "    Performance: Single pass, zero intermediate allocations\n";
 
     std::cout << "\n✓ Fused pipeline execution works!\n";
     std::cout << "  Benefits:\n";

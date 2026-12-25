@@ -45,6 +45,7 @@ TEST_CASE("Whisker contact scenario builds cross-timeframe tensor",
             scenario.config.curvature_key,
             scenario.contact,
             std::move(mean_pipeline));
+    REQUIRE(mean_provider.has_value());
 
     auto count_pipeline = TransformPipeline();
     count_pipeline.setRangeReductionErased("EventCount", std::any{});
@@ -53,10 +54,11 @@ TEST_CASE("Whisker contact scenario builds cross-timeframe tensor",
             scenario.config.spikes_key,
             scenario.contact,
             std::move(count_pipeline));
+    REQUIRE(spike_count_provider.has_value());
 
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{"mean_curvature", std::move(mean_provider), {}});
-    columns.push_back(ColumnSource{"spike_count", std::move(spike_count_provider), {}});
+    columns.push_back(ColumnSource{"mean_curvature", std::move(*mean_provider), {}});
+    columns.push_back(ColumnSource{"spike_count", std::move(*spike_count_provider), {}});
 
     auto wiring = buildInvalidationWiringFn(
             fixture.dm(),
@@ -114,8 +116,9 @@ TEST_CASE("Whisker contact scenario curvature mean differs across intervals",
             scenario.config.curvature_key,
             scenario.contact,
             std::move(mean_pipeline));
+    REQUIRE(mean_provider.has_value());
 
-    auto values = mean_provider();
+    auto values = (*mean_provider)();
     REQUIRE(values.size() == num_rows);
 
     float min_val = values.front();

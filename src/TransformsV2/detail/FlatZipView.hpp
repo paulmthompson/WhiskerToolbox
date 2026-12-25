@@ -13,12 +13,14 @@
 #pragma once
 
 #include "TimeFrame/TimeFrameIndex.hpp"
+#include "core/PipelineError.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
+#include <expected>
 #include <iterator>
 #include <ranges>
-#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <type_traits>
@@ -266,11 +268,11 @@ public:
                 mode_ = Mode::BroadcastRight;
                 current_count_ = count1_;
             } else {
-                throw std::runtime_error(
-                        "FlatZipView: Shape mismatch at time " + std::to_string(current_time_.getValue()) +
-                        ". Left count: " + std::to_string(count1_) +
-                        ", Right count: " + std::to_string(count2_) +
-                        ". Broadcasting requires equal counts or one side to have count 1.");
+                assert(false && "FlatZipView shape mismatch; call validateBroadcastable() before iterating");
+                idx1_ = data1_->size();
+                idx2_ = data2_->size();
+                current_count_ = 0;
+                return;
             }
 
             inner_idx_ = 0;
@@ -307,6 +309,49 @@ public:
 
     [[nodiscard]] size_t size2() const noexcept {
         return data2_.size();
+    }
+
+    /**
+     * @brief Validate that all matching timestamps have compatible 1:1 or 1:N broadcast counts.
+     */
+    [[nodiscard]] std::expected<void, PipelineError> validateBroadcastable() const {
+        std::size_t idx1 = 0U;
+        std::size_t idx2 = 0U;
+        while (idx1 < data1_.size() && idx2 < data2_.size()) {
+            TimeFrameIndex const t1 = TimeExtractor<Elem1>::get(data1_[idx1]);
+            TimeFrameIndex const t2 = TimeExtractor<Elem2>::get(data2_[idx2]);
+            if (t1 < t2) {
+                while (idx1 < data1_.size() && TimeExtractor<Elem1>::get(data1_[idx1]) == t1) {
+                    ++idx1;
+                }
+            } else if (t2 < t1) {
+                while (idx2 < data2_.size() && TimeExtractor<Elem2>::get(data2_[idx2]) == t2) {
+                    ++idx2;
+                }
+            } else {
+                std::size_t c1 = 0U;
+                while (idx1 < data1_.size() && TimeExtractor<Elem1>::get(data1_[idx1]) == t1) {
+                    ++idx1;
+                    ++c1;
+                }
+                std::size_t c2 = 0U;
+                while (idx2 < data2_.size() && TimeExtractor<Elem2>::get(data2_[idx2]) == t2) {
+                    ++idx2;
+                    ++c2;
+                }
+                if (c1 != c2 && c1 != 1U && c2 != 1U) {
+                    return std::unexpected(PipelineError{
+                            .code = PipelineErrorCode::ShapeMismatch,
+                            .operation_name = "FlatZipView",
+                            .message = "FlatZipView: Shape mismatch at time " +
+                                       std::to_string(t1.getValue()) +
+                                       ". Left count: " + std::to_string(c1) +
+                                       ", Right count: " + std::to_string(c2) +
+                                       ". Broadcasting requires equal counts or one side to have count 1."});
+                }
+            }
+        }
+        return {};
     }
 
 private:

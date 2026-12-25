@@ -445,11 +445,12 @@ TEST_CASE("bindValueProjectionV2 - ClockTicksWithId gather path", "[ValueProject
     pipeline.addStep(step);
 
     auto factory = bindValueProjectionV2<ClockTicksWithId, ClockTicks>(pipeline);
+    REQUIRE(factory.has_value());
 
     PipelineValueStore store;
     store.set("alignment_time", ClockTicks{200});
 
-    auto projection = factory(store);
+    auto projection = (*factory)(store);
 
     ClockTicksWithId const event{ClockTicks{250}, EntityId{1}};
     CHECK(projection(event) == ClockTicks{50});

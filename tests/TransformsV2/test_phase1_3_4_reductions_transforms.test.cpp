@@ -301,7 +301,8 @@ TEST_CASE("buildAnalogSampleAtOffsetProvider — positive offset", "[Phase1.4][A
 
     // Offset +5: reads at times 15, 25, 35
     auto provider = buildAnalogSampleAtOffsetProvider(*dm, "analog", row_times, 5);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK_THAT(values[0], WithinAbs(15.0f, 1e-5));
@@ -315,7 +316,8 @@ TEST_CASE("buildAnalogSampleAtOffsetProvider — negative offset", "[Phase1.4][A
 
     // Offset -3: reads at times 7, 17, 27
     auto provider = buildAnalogSampleAtOffsetProvider(*dm, "analog", row_times, -3);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK_THAT(values[0], WithinAbs(7.0f, 1e-5));
@@ -329,7 +331,8 @@ TEST_CASE("buildAnalogSampleAtOffsetProvider — offset out of range produces Na
 
     // Offset +10: reads at times 10, 15, 18 — all out of range for 10-sample source
     auto provider = buildAnalogSampleAtOffsetProvider(*dm, "analog", row_times, 10);
-    auto values = provider();
+    REQUIRE(provider.has_value());
+    auto values = (*provider)();
 
     REQUIRE(values.size() == 3);
     CHECK(std::isnan(values[0]));
@@ -344,9 +347,11 @@ TEST_CASE("buildAnalogSampleAtOffsetProvider — zero offset same as passthrough
     auto provider_offset = buildAnalogSampleAtOffsetProvider(*dm, "analog", row_times, 0);
     auto provider_direct = buildPipelineColumnProvider(*dm, "analog", row_times,
                                                        Neuralyzer::Transforms::V2::TransformPipeline{});
+    REQUIRE(provider_offset.has_value());
+    REQUIRE(provider_direct.has_value());
 
-    auto vals_offset = provider_offset();
-    auto vals_direct = provider_direct();
+    auto vals_offset = (*provider_offset)();
+    auto vals_direct = (*provider_direct)();
 
     REQUIRE(vals_offset.size() == vals_direct.size());
     for (std::size_t i = 0; i < vals_offset.size(); ++i) {
@@ -358,9 +363,8 @@ TEST_CASE("buildAnalogSampleAtOffsetProvider — invalid source throws", "[Phase
     DataManager dm;
     auto row_times = makeRowTimes({0});
 
-    CHECK_THROWS_AS(
-            buildAnalogSampleAtOffsetProvider(dm, "nonexistent", row_times, 0),
-            std::runtime_error);
+    CHECK_FALSE(
+            buildAnalogSampleAtOffsetProvider(dm, "nonexistent", row_times, 0).has_value());
 }
 
 TEST_CASE("buildAnalogSampleAtOffsetProvider — multi-column offset scenario", "[Phase1.4][AnalogSampleAtOffset]") {
@@ -372,10 +376,13 @@ TEST_CASE("buildAnalogSampleAtOffsetProvider — multi-column offset scenario", 
     auto p_minus2 = buildAnalogSampleAtOffsetProvider(*dm, "analog", row_times, -2);
     auto p_zero = buildAnalogSampleAtOffsetProvider(*dm, "analog", row_times, 0);
     auto p_plus2 = buildAnalogSampleAtOffsetProvider(*dm, "analog", row_times, 2);
+    REQUIRE(p_minus2.has_value());
+    REQUIRE(p_zero.has_value());
+    REQUIRE(p_plus2.has_value());
 
-    auto v_minus2 = p_minus2();
-    auto v_zero = p_zero();
-    auto v_plus2 = p_plus2();
+    auto v_minus2 = (*p_minus2)();
+    auto v_zero = (*p_zero)();
+    auto v_plus2 = (*p_plus2)();
 
     // Row 0: reads at 8, 10, 12
     CHECK_THAT(v_minus2[0], WithinAbs(8.0f, 1e-5));
@@ -412,8 +419,9 @@ TEST_CASE("Builder scenario — IntervalCount through buildIntervalPipelineProvi
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "source_ivals", row_intervals, std::move(pipeline));
+    REQUIRE(provider.has_value());
 
-    auto values = provider();
+    auto values = (*provider)();
     REQUIRE(values.size() == 2);
     // Row 0 has 2 overlapping intervals, Row 1 has 1
     CHECK_THAT(values[0], WithinAbs(2.0f, 1e-5));
@@ -436,8 +444,9 @@ TEST_CASE("Builder scenario — IntervalStartExtract through builder",
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "source_ivals", row_intervals, std::move(pipeline));
+    REQUIRE(provider.has_value());
 
-    auto values = provider();
+    auto values = (*provider)();
     REQUIRE(values.size() == 1);
     // First overlapping interval starts at 100
     CHECK_THAT(values[0], WithinAbs(100.0f, 1e-5));
@@ -458,8 +467,9 @@ TEST_CASE("Builder scenario — IntervalEndExtract through builder",
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "source_ivals", row_intervals, std::move(pipeline));
+    REQUIRE(provider.has_value());
 
-    auto values = provider();
+    auto values = (*provider)();
     REQUIRE(values.size() == 1);
     // First overlapping interval ends at 200
     CHECK_THAT(values[0], WithinAbs(200.0f, 1e-5));
@@ -488,8 +498,9 @@ TEST_CASE("Builder scenario — EventPresence through builder",
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "spikes", row_intervals, std::move(pipeline));
+    REQUIRE(provider.has_value());
 
-    auto values = provider();
+    auto values = (*provider)();
     REQUIRE(values.size() == 3);
     CHECK_THAT(values[0], WithinAbs(1.0f, 1e-5));// has events
     CHECK_THAT(values[1], WithinAbs(0.0f, 1e-5));// no events
@@ -512,8 +523,9 @@ TEST_CASE("Builder scenario — IntervalSourceIndex through builder",
 
     auto provider = buildIntervalPipelineProvider(
             *dm, "source_ivals", row_intervals, std::move(pipeline));
+    REQUIRE(provider.has_value());
 
-    auto values = provider();
+    auto values = (*provider)();
     REQUIRE(values.size() == 1);
     // After setData, DataManager assigns registered EntityIds to source_intervals;
     // IntervalSourceIndex returns the first overlapping interval's assigned EntityId.
@@ -540,7 +552,8 @@ TEST_CASE("Builder scenario — empty interval overlap produces default values",
         pipeline.setRangeReductionErased("IntervalCount", std::any{});
         auto provider = buildIntervalPipelineProvider(
                 *dm, "source_ivals", row_intervals, std::move(pipeline));
-        auto values = provider();
+        REQUIRE(provider.has_value());
+        auto values = (*provider)();
         REQUIRE(values.size() == 1);
         CHECK_THAT(values[0], WithinAbs(0.0f, 1e-5));
     }
@@ -551,7 +564,8 @@ TEST_CASE("Builder scenario — empty interval overlap produces default values",
         pipeline.setRangeReductionErased("IntervalStartExtract", std::any{});
         auto provider = buildIntervalPipelineProvider(
                 *dm, "source_ivals", row_intervals, std::move(pipeline));
-        auto values = provider();
+        REQUIRE(provider.has_value());
+        auto values = (*provider)();
         REQUIRE(values.size() == 1);
         CHECK(std::isnan(values[0]));
     }
@@ -575,22 +589,25 @@ TEST_CASE("Builder scenario — multi-column tensor with new reductions",
     Neuralyzer::Transforms::V2::TransformPipeline p1;
     p1.setRangeReductionErased("MeanValue", std::any{});
     auto prov1 = buildIntervalPipelineProvider(*dm, "analog", row_intervals, std::move(p1));
+    REQUIRE(prov1.has_value());
 
     // Column 2: EventCount
     Neuralyzer::Transforms::V2::TransformPipeline p2;
     p2.setRangeReductionErased("EventCount", std::any{});
     auto prov2 = buildIntervalPipelineProvider(*dm, "events", row_intervals, std::move(p2));
+    REQUIRE(prov2.has_value());
 
     // Column 3: EventPresence
     Neuralyzer::Transforms::V2::TransformPipeline p3;
     p3.setRangeReductionErased("EventPresence", std::any{});
     auto prov3 = buildIntervalPipelineProvider(*dm, "events", row_intervals, std::move(p3));
+    REQUIRE(prov3.has_value());
 
     // Build lazy tensor
     std::vector<ColumnSource> columns{
-            ColumnSource{"mean_analog", std::move(prov1)},
-            ColumnSource{"event_count", std::move(prov2)},
-            ColumnSource{"event_presence", std::move(prov3)}};
+            ColumnSource{"mean_analog", std::move(*prov1)},
+            ColumnSource{"event_count", std::move(*prov2)},
+            ColumnSource{"event_presence", std::move(*prov3)}};
 
     auto tensor = TensorData::createFromLazyColumns(
             2, std::move(columns), RowDescriptor::ordinal(2), nullptr);
@@ -621,11 +638,14 @@ TEST_CASE("Builder scenario — offset columns as lazy tensor",
     auto col_m5 = buildAnalogSampleAtOffsetProvider(*dm, "src", row_times, -5);
     auto col_0 = buildAnalogSampleAtOffsetProvider(*dm, "src", row_times, 0);
     auto col_p5 = buildAnalogSampleAtOffsetProvider(*dm, "src", row_times, 5);
+    REQUIRE(col_m5.has_value());
+    REQUIRE(col_0.has_value());
+    REQUIRE(col_p5.has_value());
 
     std::vector<ColumnSource> columns{
-            ColumnSource{"t-5", std::move(col_m5)},
-            ColumnSource{"t+0", std::move(col_0)},
-            ColumnSource{"t+5", std::move(col_p5)}};
+            ColumnSource{"t-5", std::move(*col_m5)},
+            ColumnSource{"t+0", std::move(*col_0)},
+            ColumnSource{"t+5", std::move(*col_p5)}};
 
     auto tensor = TensorData::createFromLazyColumns(
             3, std::move(columns), RowDescriptor::ordinal(3), nullptr);
