@@ -110,6 +110,13 @@ public:
     RaggedAnalogTimeSeries(RaggedAnalogTimeSeries &&) noexcept = default;
     RaggedAnalogTimeSeries & operator=(RaggedAnalogTimeSeries &&) noexcept = default;
 
+    /**
+     * @brief Create a scoped unbound builder for zero-copy 1-by-1 `RaggedAnalogTimeSeries` construction.
+     */
+    [[nodiscard]] static RaggedTimeSeriesBuilder<RaggedAnalogTimeSeries> builder() {
+        return createBuilder<RaggedAnalogTimeSeries>();
+    }
+
     // ========== Lazy Transform Factory & Materialization ==========
 
     /**

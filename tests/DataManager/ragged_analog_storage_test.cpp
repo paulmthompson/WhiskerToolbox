@@ -573,3 +573,91 @@ TEST_CASE("RaggedAnalogTimeSeries aligned ragged API", "[RaggedAnalogTimeSeries]
     }
     REQUIRE(flat_vals == std::vector<float>{1.5f, 2.5f, 3.5f, 4.5f});
 }
+
+TEST_CASE("RaggedAnalogTimeSeries - ClockTicks queries, mutations, views, and Builder",
+          "[ragged_analog][clock_ticks][builder]") {
+    auto const tf = std::make_shared<TimeFrame>(std::vector<ClockTicks>{
+            ClockTicks{100}, ClockTicks{200}, ClockTicks{5000}, ClockTicks{5100}});
+
+    SECTION("Builder constructs contiguous owning storage in O(1) with batch appends") {
+        auto builder = RaggedAnalogTimeSeries::builder();
+        CHECK(builder.empty());
+        builder.reserve(5);
+        builder.append(TimeFrameIndex{0}, 1.0f);
+        float const v = 2.0f;
+        builder.append(TimeFrameIndex{0}, v);
+        std::vector<float> const batch_copy{3.0f, 4.0f};
+        builder.appendBatch(TimeFrameIndex{1}, std::span<float const>{batch_copy});
+        builder.appendBatch(TimeFrameIndex{2}, std::vector<float>{5.0f});
+        CHECK(builder.size() == 5);
+
+        auto series = std::move(builder).build(tf);
+        REQUIRE(series != nullptr);
+        CHECK(series->isStorageContiguous());
+        CHECK(series->getStorageCache().isValid());
+        CHECK(series->version() == 1U);
+        CHECK(series->getTimeFrame() == tf);
+        CHECK(series->getTotalEntryCount() == 5);
+
+        // Nearest vs Exact queries
+        auto const exact_100 = series->getSpanAtTime(ClockTicks{100}, ClockLookupMode::Exact);
+        REQUIRE(exact_100.size() == 2);
+        CHECK(exact_100[0] == 1.0f);
+        CHECK(exact_100[1] == 2.0f);
+
+        CHECK(series->getCountAtTime(ClockTicks{160}, ClockLookupMode::Nearest) == 2);// snaps to 200
+        CHECK(series->getCountAtTime(ClockTicks{160}, ClockLookupMode::Exact) == 0);
+        CHECK(series->getSpanAtTime(ClockTicks{160}, ClockLookupMode::Exact).empty());
+        CHECK(series->getAtTime(ClockTicks{160}, ClockLookupMode::Exact).empty());
+        CHECK_FALSE(series->hasDataAtTime(ClockTicks{160}, ClockLookupMode::Exact));
+
+        // Exact inclusive physical range view [150, 5050] -> frames 1 (200) & 2 (5000)
+        auto const view = RaggedAnalogTimeSeries::createView(series, ClockTicks{150}, ClockTicks{5050});
+        REQUIRE(view != nullptr);
+        CHECK(view->isView());
+        CHECK(view->getTotalEntryCount() == 3);
+        CHECK_FALSE(view->hasDataAtTime(ClockTicks{100}, ClockLookupMode::Exact));
+        CHECK(view->getCountAtTime(ClockTicks{200}, ClockLookupMode::Exact) == 2);
+        CHECK(view->getCountAtTime(ClockTicks{5000}, ClockLookupMode::Exact) == 1);
+
+        // Gap view strictly between frames is empty
+        auto const gap_view = RaggedAnalogTimeSeries::createView(
+                series, ClockTicksInterval{ClockTicks{250}, ClockTicks{4900}});
+        REQUIRE(gap_view != nullptr);
+        CHECK(gap_view->getTotalEntryCount() == 0);
+    }
+
+    SECTION("ClockTicks mutators, empty clock no-ops, and nullptr clock fallback") {
+        RaggedAnalogTimeSeries series;
+        series.setTimeFrame(tf);
+
+        // Exact miss does not mutate
+        auto const v0 = series.version();
+        series.addAtTime(ClockTicks{150}, 9.0f, NotifyObservers::No, ClockLookupMode::Exact);
+        CHECK(series.getTotalEntryCount() == 0);
+        CHECK(series.version() == v0);
+
+        // Exact hit and Nearest mutations
+        series.addAtTime(ClockTicks{200}, 10.0f, NotifyObservers::No, ClockLookupMode::Exact);
+        series.addAtTime(ClockTicks{199}, std::vector<float>{11.0f, 12.0f}, NotifyObservers::No, ClockLookupMode::Nearest);
+        CHECK(series.getCountAtTime(ClockTicks{200}, ClockLookupMode::Exact) == 3);
+
+        CHECK_FALSE(series.clearAtTime(ClockTicks{199}, NotifyObservers::No, ClockLookupMode::Exact));
+        CHECK(series.clearAtTime(ClockTicks{199}, NotifyObservers::No, ClockLookupMode::Nearest));
+        CHECK(series.getTotalEntryCount() == 0);
+
+        // Empty clock no-ops cleanly
+        RaggedAnalogTimeSeries empty_clock_series;
+        empty_clock_series.setTimeFrame(std::make_shared<TimeFrame>());
+        empty_clock_series.addAtTime(ClockTicks{100}, 1.0f, NotifyObservers::No);
+        CHECK(empty_clock_series.getTotalEntryCount() == 0);
+        CHECK_FALSE(empty_clock_series.hasDataAtTime(ClockTicks{100}));
+
+        // Unbound (nullptr) falls back 1:1
+        RaggedAnalogTimeSeries unbound;
+        unbound.addAtTime(ClockTicks{4}, 42.0f, NotifyObservers::No, ClockLookupMode::Exact);
+        auto const span4 = unbound.getSpanAtTime(ClockTicks{4}, ClockLookupMode::Exact);
+        REQUIRE(span4.size() == 1);
+        CHECK(span4[0] == 42.0f);
+    }
+}

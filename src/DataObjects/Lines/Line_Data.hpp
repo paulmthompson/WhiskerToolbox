@@ -77,6 +77,13 @@ public:
     // Inherit range constructor from base class for view-based construction
     using SpatialRaggedTimeSeries<Line2D>::SpatialRaggedTimeSeries;
 
+    /**
+     * @brief Create a scoped unbound builder for zero-copy 1-by-1 `LineData` construction.
+     */
+    [[nodiscard]] static RaggedTimeSeriesBuilder<LineData> builder() {
+        return createBuilder<LineData>();
+    }
+
     // ========== Image Size ==========
 
     /**

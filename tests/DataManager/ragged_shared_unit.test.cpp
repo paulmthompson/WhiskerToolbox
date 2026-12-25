@@ -351,3 +351,241 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - hasDataAtTime, getCountAtTime, and getSpa
     CHECK(view->getSpanAtTime(TimeFrameIndex(10)).size() == 2);
     CHECK(view->getSpanAtTime(TimeFrameIndex(20)).empty());
 }
+
+TEMPLATE_TEST_CASE("RaggedTimeSeries - ClockTicks queries, mutations, ranges, and views",
+                   "[ragged][data][clock_ticks]",
+                   LineData, MaskData, PointData) {
+
+    using Traits = RaggedTestTraits<TestType>;
+
+    SECTION("Nearest vs Exact queries on non-uniform clock with dropout gap") {
+        // Frame 0 -> 100, Frame 1 -> 200, Frame 2 -> 5000, Frame 3 -> 5100
+        auto const tf = std::make_shared<TimeFrame>(std::vector<ClockTicks>{
+                ClockTicks{100}, ClockTicks{200}, ClockTicks{5000}, ClockTicks{5100}});
+
+        TestType data;
+        data.setTimeFrame(tf);
+        data.addAtTime(ClockTicks{100}, Traits::sample1(), NotifyObservers::No);
+        data.addAtTime(ClockTicks{200}, Traits::sample2(), NotifyObservers::No);
+        data.addAtTime(ClockTicks{200}, Traits::sample3(), NotifyObservers::No);
+        data.addAtTime(ClockTicks{5000}, Traits::sample1(), NotifyObservers::No);
+
+        // Exact hits work in both Nearest (default) and Exact modes
+        CHECK(data.hasDataAtTime(ClockTicks{100}));
+        CHECK(data.hasDataAtTime(ClockTicks{100}, ClockLookupMode::Exact));
+        CHECK(data.getCountAtTime(ClockTicks{200}) == 2);
+        CHECK(data.getCountAtTime(ClockTicks{200}, ClockLookupMode::Exact) == 2);
+        CHECK(data.getSpanAtTime(ClockTicks{200}, ClockLookupMode::Exact).size() == 2);
+        CHECK(data.getAtTime(ClockTicks{5000}, ClockLookupMode::Exact).size() == 1);
+        CHECK(data.getEntityIdsAtTime(ClockTicks{200}, ClockLookupMode::Exact).size() == 2);
+
+        // Nearest snaps across interior points, midpoint tie breaks toward preceding, and clamps out-of-bounds
+        CHECK(data.getCountAtTime(ClockTicks{140}, ClockLookupMode::Nearest) == 1); // snaps to 100
+        CHECK(data.getCountAtTime(ClockTicks{150}, ClockLookupMode::Nearest) == 1); // midpoint -> 100
+        CHECK(data.getCountAtTime(ClockTicks{160}, ClockLookupMode::Nearest) == 2); // snaps to 200
+        CHECK(data.getCountAtTime(ClockTicks{0}, ClockLookupMode::Nearest) == 1);   // clamps to 100
+        CHECK(data.getCountAtTime(ClockTicks{9999}, ClockLookupMode::Nearest) == 0);// clamps to 5100 (empty)
+
+        // Exact misses return empty / 0 / false without snapping
+        CHECK_FALSE(data.hasDataAtTime(ClockTicks{150}, ClockLookupMode::Exact));
+        CHECK(data.getCountAtTime(ClockTicks{160}, ClockLookupMode::Exact) == 0);
+        CHECK(data.getSpanAtTime(ClockTicks{160}, ClockLookupMode::Exact).empty());
+        CHECK(data.getAtTime(ClockTicks{160}, ClockLookupMode::Exact).empty());
+        CHECK(data.getEntityIdsAtTime(ClockTicks{160}, ClockLookupMode::Exact).empty());
+        CHECK_FALSE(data.hasDataAtTime(ClockTicks{0}, ClockLookupMode::Exact));
+        CHECK_FALSE(data.hasDataAtTime(ClockTicks{5100}, ClockLookupMode::Exact));
+    }
+
+    SECTION("Cross-clock queries align via shared physical ClockTicks") {
+        auto const fast_tf = std::make_shared<TimeFrame>(std::vector<ClockTicks>{
+                ClockTicks{0}, ClockTicks{10}, ClockTicks{20}, ClockTicks{30}, ClockTicks{40}, ClockTicks{50}, ClockTicks{60}});
+        auto const coarse_tf = std::make_shared<TimeFrame>(std::vector<ClockTicks>{
+                ClockTicks{0}, ClockTicks{30}, ClockTicks{60}});
+
+        TestType coarse_data;
+        coarse_data.setTimeFrame(coarse_tf);
+        coarse_data.addAtTime(ClockTicks{30}, Traits::sample2(), NotifyObservers::No);
+
+        // Fast index 3 is tick 30 (exact hit on coarse frame 1); fast index 2 is tick 20 (nearest -> coarse frame 1)
+        ClockTicks const fast_t3 = fast_tf->getTimeAtIndex(TimeFrameIndex{3});
+        ClockTicks const fast_t2 = fast_tf->getTimeAtIndex(TimeFrameIndex{2});
+
+        CHECK(coarse_data.getCountAtTime(fast_t3, ClockLookupMode::Exact) == 1);
+        CHECK(coarse_data.getCountAtTime(fast_t2, ClockLookupMode::Nearest) == 1);
+        CHECK(coarse_data.getCountAtTime(fast_t2, ClockLookupMode::Exact) == 0);
+    }
+
+    SECTION("ClockTicks mutators and clearAtTimeWithReceipt respect Nearest and Exact") {
+        auto const tf = std::make_shared<TimeFrame>(std::vector<ClockTicks>{
+                ClockTicks{10}, ClockTicks{20}, ClockTicks{30}});
+        TestType data;
+        data.setTimeFrame(tf);
+
+        // Exact miss on addAtTime is a clean no-op (no mutation, no version bump)
+        auto const version_before = data.version();
+        auto const sample1_lval = Traits::sample1();
+        CHECK(data.addAtTime(ClockTicks{15}, sample1_lval, NotifyObservers::No, ClockLookupMode::Exact) ==
+              EntityId{0});
+        CHECK(data.addAtTime(ClockTicks{15}, Traits::sample2(), NotifyObservers::No, ClockLookupMode::Exact) ==
+              EntityId{0});
+        data.addAtTime(ClockTicks{15}, std::vector{Traits::sample1(), Traits::sample2()}, NotifyObservers::No, ClockLookupMode::Exact);
+        CHECK(data.getTotalEntryCount() == 0);
+        CHECK(data.version() == version_before);
+
+        // Exact hit inserts cleanly
+        (void) data.addAtTime(ClockTicks{20}, Traits::sample1(), NotifyObservers::No, ClockLookupMode::Exact);
+        data.addAtTime(ClockTicks{30}, std::vector{Traits::sample2(), Traits::sample3()}, NotifyObservers::No, ClockLookupMode::Exact);
+        CHECK(data.getCountAtTime(ClockTicks{20}, ClockLookupMode::Exact) == 1);
+        CHECK(data.getCountAtTime(ClockTicks{30}, ClockLookupMode::Exact) == 2);
+
+        // Exact miss on clearAtTime / clearAtTimeWithReceipt does not mutate
+        CHECK_FALSE(data.clearAtTime(ClockTicks{21}, NotifyObservers::No, ClockLookupMode::Exact));
+        auto const miss_receipt = data.clearAtTimeWithReceipt(ClockTicks{21}, NotifyObservers::No, ClockLookupMode::Exact);
+        CHECK(miss_receipt.removed_count == 0);
+        CHECK(data.getCountAtTime(ClockTicks{20}, ClockLookupMode::Exact) == 1);
+
+        // Nearest clear removes frame 1 (tick 20) via tick 21; Exact receipt clears frame 2 (tick 30)
+        CHECK(data.clearAtTime(ClockTicks{21}, NotifyObservers::No, ClockLookupMode::Nearest));
+        CHECK(data.getCountAtTime(ClockTicks{20}, ClockLookupMode::Exact) == 0);
+
+        auto const hit_receipt = data.clearAtTimeWithReceipt(ClockTicks{30}, NotifyObservers::No, ClockLookupMode::Exact);
+        CHECK(hit_receipt.removed_count == 2);
+        CHECK(data.getTotalEntryCount() == 0);
+    }
+
+    SECTION("Empty TimeFrame safely returns empty/no-op and nullptr TimeFrame falls back 1:1") {
+        auto const empty_tf = std::make_shared<TimeFrame>();
+        TestType empty_clock_data;
+        empty_clock_data.setTimeFrame(empty_tf);
+
+        auto const v0 = empty_clock_data.version();
+        CHECK(empty_clock_data.addAtTime(ClockTicks{10}, Traits::sample1(), NotifyObservers::No) == EntityId{0});
+        CHECK(empty_clock_data.version() == v0);
+        CHECK(empty_clock_data.getTotalEntryCount() == 0);
+        CHECK_FALSE(empty_clock_data.hasDataAtTime(ClockTicks{10}));
+        CHECK(empty_clock_data.getCountAtTime(ClockTicks{10}) == 0);
+        CHECK(empty_clock_data.getSpanAtTime(ClockTicks{10}).empty());
+        CHECK(empty_clock_data.getAtTime(ClockTicks{10}).empty());
+        CHECK(empty_clock_data.getEntityIdsAtTime(ClockTicks{10}).empty());
+        CHECK_FALSE(empty_clock_data.clearAtTime(ClockTicks{10}, NotifyObservers::No));
+
+        // Unbound container (_time_frame == nullptr) falls back 1:1
+        TestType unbound;
+        (void) unbound.addAtTime(ClockTicks{7}, Traits::sample1(), NotifyObservers::No, ClockLookupMode::Exact);
+        CHECK(unbound.hasDataAtTime(ClockTicks{7}, ClockLookupMode::Exact));
+        CHECK(unbound.getCountAtTime(ClockTicks{7}) == 1);
+        CHECK(unbound.getAtTime(ClockTicks{7}).size() == 1);
+        CHECK(unbound.clearAtTime(ClockTicks{7}, NotifyObservers::No, ClockLookupMode::Exact));
+        CHECK(unbound.getTotalEntryCount() == 0);
+    }
+
+    SECTION("ClockTicksInterval range queries and createView use exact inclusive physical bounds") {
+        auto const tf = std::make_shared<TimeFrame>(std::vector<ClockTicks>{
+                ClockTicks{100}, ClockTicks{200}, ClockTicks{5000}, ClockTicks{5100}});
+        auto const src = std::make_shared<TestType>();
+        src->setTimeFrame(tf);
+        src->setImageSize(ImageSize{.width = 640, .height = 480});
+        src->addAtTime(ClockTicks{100}, Traits::sample1(), NotifyObservers::No);
+        src->addAtTime(ClockTicks{200}, Traits::sample2(), NotifyObservers::No);
+        src->addAtTime(ClockTicks{5000}, Traits::sample3(), NotifyObservers::No);
+        src->addAtTime(ClockTicks{5100}, Traits::sample1(), NotifyObservers::No);
+
+        // [150, 5099] must include ONLY ticks 200 and 5000 (must NOT snap 5099 up to 5100)
+        auto in_range = src->getElementsInRange(ClockTicksInterval{ClockTicks{150}, ClockTicks{5099}});
+        std::size_t range_count = 0;
+        for (auto const & elem: in_range) {
+            (void) elem;
+            ++range_count;
+        }
+        CHECK(range_count == 2);
+
+        auto const view = TestType::createView(src, ClockTicks{150}, ClockTicks{5099});
+        REQUIRE(view != nullptr);
+        CHECK(view->isView());
+        CHECK(view->getTotalEntryCount() == 2);
+        CHECK(view->getImageSize() == ImageSize{.width = 640, .height = 480});
+        CHECK(view->getTimeFrame() == tf);
+        CHECK_FALSE(view->hasDataAtTime(ClockTicks{100}, ClockLookupMode::Exact));
+        CHECK(view->hasDataAtTime(ClockTicks{200}, ClockLookupMode::Exact));
+        CHECK(view->hasDataAtTime(ClockTicks{5000}, ClockLookupMode::Exact));
+        CHECK_FALSE(view->hasDataAtTime(ClockTicks{5100}, ClockLookupMode::Exact));
+
+        // Empty gaps between frames, before first, after last, and inverted intervals produce empty views
+        auto const gap_view = TestType::createView(src, ClockTicksInterval{ClockTicks{250}, ClockTicks{4900}});
+        REQUIRE(gap_view != nullptr);
+        CHECK(gap_view->getTotalEntryCount() == 0);
+        CHECK(gap_view->getImageSize() == ImageSize{.width = 640, .height = 480});
+
+        auto const before_view = TestType::createView(src, ClockTicks{0}, ClockTicks{50});
+        REQUIRE(before_view != nullptr);
+        CHECK(before_view->getTotalEntryCount() == 0);
+
+        auto const after_view = TestType::createView(src, ClockTicks{6000}, ClockTicks{7000});
+        REQUIRE(after_view != nullptr);
+        CHECK(after_view->getTotalEntryCount() == 0);
+
+        auto const reversed_view = TestType::createView(src, ClockTicks{5000}, ClockTicks{100});
+        REQUIRE(reversed_view != nullptr);
+        CHECK(reversed_view->getTotalEntryCount() == 0);
+    }
+
+    SECTION("getClockTicksByEntityId resolves physical ticks for bound and unbound series") {
+        EntityRegistry registry;
+        auto const tf = std::make_shared<TimeFrame>(std::vector<ClockTicks>{
+                ClockTicks{100}, ClockTicks{250}, ClockTicks{900}});
+
+        TestType data;
+        data.setTimeFrame(tf);
+        data.setIdentityContext("test_key", &registry);
+
+        EntityId const id0 = data.addAtTime(ClockTicks{100}, Traits::sample1(), NotifyObservers::No);
+        EntityId const id2 = data.addAtTime(ClockTicks{900}, Traits::sample2(), NotifyObservers::No);
+        REQUIRE(id0.isValid());
+        REQUIRE(id2.isValid());
+
+        CHECK(data.getClockTicksByEntityId(id0) == ClockTicks{100});
+        CHECK(data.getClockTicksByEntityId(id2) == ClockTicks{900});
+        CHECK_FALSE(data.getClockTicksByEntityId(EntityId{0}).has_value());
+        CHECK_FALSE(data.getClockTicksByEntityId(EntityId{999999}).has_value());
+
+        // Unbound clock falls back 1:1
+        data.setTimeFrame(nullptr);
+        CHECK(data.getClockTicksByEntityId(id0) == ClockTicks{0});
+        CHECK(data.getClockTicksByEntityId(id2) == ClockTicks{2});
+    }
+}
+
+TEMPLATE_TEST_CASE("RaggedTimeSeries - RaggedTimeSeriesBuilder zero-copy unbound construction",
+                   "[ragged][data][builder]",
+                   LineData, MaskData, PointData) {
+
+    using Traits = RaggedTestTraits<TestType>;
+
+    auto builder = TestType::builder();
+    CHECK(builder.empty());
+    CHECK(builder.size() == 0);
+
+    builder.reserve(4);
+    builder.append(TimeFrameIndex{0}, Traits::sample1());
+    auto moved_sample = Traits::sample2();
+    builder.append(TimeFrameIndex{0}, std::move(moved_sample));
+    std::vector<typename Traits::ElementType> batch{Traits::sample3()};
+    builder.appendBatch(TimeFrameIndex{2}, std::move(batch));
+
+    CHECK_FALSE(builder.empty());
+    CHECK(builder.size() == 3);
+
+    auto const tf = std::make_shared<TimeFrame>(std::vector<ClockTicks>{
+            ClockTicks{10}, ClockTicks{20}, ClockTicks{30}});
+    auto series = std::move(builder).build(tf);
+
+    REQUIRE(series != nullptr);
+    CHECK(series->isStorageContiguous());
+    CHECK(series->getStorageCache().isValid());
+    CHECK(series->version() == 1U);
+    CHECK(series->getTimeFrame() == tf);
+    CHECK(series->getTotalEntryCount() == 3);
+    CHECK(series->getCountAtTime(ClockTicks{10}, ClockLookupMode::Exact) == 2);
+    CHECK(series->getCountAtTime(ClockTicks{20}, ClockLookupMode::Exact) == 0);
+    CHECK(series->getCountAtTime(ClockTicks{30}, ClockLookupMode::Exact) == 1);
+}
