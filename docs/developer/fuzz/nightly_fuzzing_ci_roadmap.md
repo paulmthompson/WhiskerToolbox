@@ -26,15 +26,13 @@ The core campaign, plateau-stopping, and corpus-maintenance pipeline (**Phases N
 
 ## 2. Phase N7b — Bug Ledger Matching (`NEW` / `KNOWN` / `REGRESSION`) & On-Demand Trace Shrinking
 
-*(Phase N7a — in-process `WT_FUZZ_MAX_FAILURES` deduplication and mechanical key normalization — is complete; see [nightly_fuzzing_ci_completed.md](nightly_fuzzing_ci_completed.md).)*
+*(Phase N7a — in-process `WT_FUZZ_MAX_FAILURES` deduplication, `DeduplicatedSeedFailure`, and `normalizeFailureDedupKey()` — is already shipped; see [nightly_fuzzing_ci_completed.md](nightly_fuzzing_ci_completed.md). Phase N7b below covers only the remaining cross-commit ledger matching and `WT_FUZZ_SHRINK=1` delta-debugging shrinker.)*
 
 ### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tier:**
-  * **`tests/fuzz/bug_ledger.json` & `docs/developer/fuzz/fuzz_bug_ledger.md` (`Test / Docs`):** Version-controlled registry of all fuzz-discovered bugs (`FUZZ-NNN`), trigger conditions, fingerprints, and links to permanent seed-independent regression artifacts (lowest-layer colocated Catch2 unit tests for API/contract bugs, committed `tests/fuzz/corpus/<binary>/<Suite.Test>/regression/` inputs for malformed byte/numeric FuzzTest findings, or subsystem integration tests / serialized `CommandSequenceDescriptor` JSON for irreducible multi-command sequences). Seeded with `FUZZ-001`.
+  * **`tests/fuzz/bug_ledger.json` & `docs/developer/fuzz/fuzz_bug_ledger.md` (`Test / Docs`):** Version-controlled registry of all fuzz-discovered bugs (`FUZZ-NNN`), trigger conditions, fingerprints, and links to permanent seed-independent regression artifacts (lowest-layer colocated Catch2 unit tests for API/contract bugs, committed `tests/fuzz/corpus/<binary>/<Suite.Test>/regression/` inputs for malformed byte/numeric FuzzTest findings, or subsystem integration tests / serialized `CommandSequenceDescriptor` JSON for irreducible multi-command sequences).
   * **`tests/Entity/oracle_v2/` & `tests/shared/stochastic/` (`Test`):**
-    1. **Deduped multi-failure collection (`WT_FUZZ_MAX_FAILURES`):** Defaults to `1` in PR `smoke` and `WT_FUZZ_SINGLE_SEED` replay (stop on first failure for fast feedback), and `10` in `burn` / `nightly` so a frequent open bug like `FUZZ-001` does not abort a `50k–300k`-seed campaign and shadow rarer bugs hiding deeper in the seed space.
-    2. **Mechanical fingerprint normalization (zero pre-defined bug enums):** Normalizes each failure purely from structural coordinates (`verb`, `exec|undo`, `contract/checker`, normalized assertion message) with volatile tokens (`'...'` → `'<key>'`, numbers/hex → `<N>`) stripped—plus optional `std::source_location::current()` at `addViolation()` for zero-regex in-process bucketing.
-    3. **On-demand trace shrinking (`WT_FUZZ_SHRINK=1`):** Delta-debugging (`ddmin`) over a failing seed's step sequence to emit a minimal `2–4`-step reproducer trace alongside the raw trace.
+    * **On-demand trace shrinking (`WT_FUZZ_SHRINK=1`):** Delta-debugging (`ddmin`) over a failing seed's step sequence (building atop the shipped `Phase N7a` `DeduplicatedSeedFailure` records) to emit a minimal `2–4`-step reproducer trace alongside the raw trace.
   * **`tools/ci/run_nightly_fuzz.py` (`Tooling / CI`):** Parses all unique failures reported by `ShadowOracle` and `FuzzTest`/ASan, computes stable cross-commit fingerprints, matches them against `tests/fuzz/bug_ledger.json`, and classifies every failure in the JSON/Markdown report as `NEW`, `KNOWN (FUZZ-NNN)`, or `REGRESSION (FUZZ-NNN)`.
 * **Non-Goals / Forbidden Knowledge:**
   * **Zero** `src/` edits, pre-defined bug-type enums, or test-ledger dependencies inside production libraries.
@@ -46,9 +44,9 @@ The core campaign, plateau-stopping, and corpus-maintenance pipeline (**Phases N
 | File / Target | Tier | Public Surface / Contract Delta | `target_link_libraries` Delta | Rebuild Blast Radius |
 | :--- | :---: | :--- | :--- | :--- |
 | `src/*` | `Tier 0–3` | `None` | `None` | **Zero** production rebuild |
-| `tests/fuzz/bug_ledger.json` | `Test` | Machine-readable bug ledger schema (seeded with `FUZZ-001`) | `None` | `None` |
-| `test_entity_state_machine` | `Test` | Add `max_unique_failures` (`WT_FUZZ_MAX_FAILURES`) and `shrink_on_failure` (`WT_FUZZ_SHRINK`) in `FuzzCampaignEnv`; `FailingSeedRecord` + `unique_failures` in `RegistryCommandFuzzer` / `MethodTableFuzzer`; mechanical failure-key normalizer + `ddmin` shrinker | `None` | Single leaf test binary |
-| `tools/ci/run_nightly_fuzz.py` | `Tooling` | Pass `WT_FUZZ_MAX_FAILURES=10` in `burn`/`nightly`; add `--ledger`, multi-failure parser, `compute_failure_fingerprint()` (`NEW` / `KNOWN` / `REGRESSION`), and `--fail-on-known` toggle | `None` | `None` |
+| `tests/fuzz/bug_ledger.json` | `Test` | Active machine-readable bug ledger schema (`FUZZ-001`–`FUZZ-008`) | `None` | `None` |
+| `test_entity_state_machine` | `Test` | Add `shrink_on_failure` (`WT_FUZZ_SHRINK`) in `FuzzCampaignEnv` and `minimized_trace` + `ddmin` shrinker on `DeduplicatedSeedFailure` in `RegistryCommandFuzzer` / `MethodTableFuzzer` | `None` | Single leaf test binary |
+| `tools/ci/run_nightly_fuzz.py` | `Tooling` | Add `--ledger`, `compute_failure_fingerprint()` (`NEW` / `KNOWN` / `REGRESSION`), and `--fail-on-known` toggle | `None` | `None` |
 | `.github/workflows/nightly_fuzz.yml` | `CI` | Pass `--ledger tests/fuzz/bug_ledger.json`; optional GitHub Issue creation/comment only when `NEW` or `REGRESSION` fingerprints appear | `None` | `None` |
 
 ### 3. Mechanical Fingerprinting & Literal Interface Sketches (Google)
@@ -67,37 +65,22 @@ The core campaign, plateau-stopping, and corpus-maintenance pipeline (**Phases N
 ```cpp
 // MODIFY: tests/shared/stochastic/FuzzCampaignEnv.hpp
 struct FuzzCampaignEnv {
-    // ... existing fields ...
-    /// Cap on distinct failure fingerprints collected before halting a campaign
-    /// (`WT_FUZZ_MAX_FAILURES`; default 1 in smoke/single-seed, 10 in burn/nightly).
-    std::optional<std::size_t> max_unique_failures;
+    // ... existing fields (including shipped Phase N7a max_unique_failures / WT_FUZZ_MAX_FAILURES) ...
     /// When true (`WT_FUZZ_SHRINK=1`), run delta-debugging on a failing seed's step
     /// sequence to emit a minimal reproducer trace alongside the raw failing trace.
     bool shrink_on_failure = false;
 };
 
 // MODIFY: tests/Entity/oracle_v2/RegistryCommandFuzzer.hpp (and analogous in MethodTableFuzzer.hpp)
-struct FailingSeedRecord {
-    std::string dedup_key;           // Mechanical (verb | exec/undo | contract | normalized_violation)
-    std::uint64_t first_seed = 0;
-    std::size_t failing_step = 0;
-    std::size_t duplicate_hits = 1;  // Total seeds matching `dedup_key` across the campaign
-    std::string failure_report;
-    std::vector<std::string> failing_seed_swarm_commands;
-    std::vector<std::string> failing_seed_trace;
+// Extends shipped Phase N7a DeduplicatedSeedFailure with minimized_trace output:
+struct DeduplicatedSeedFailure {
+    // ... existing dedup_key, first_seed, failing_step, duplicate_hits, failure_report, trace ...
     std::vector<std::string> minimized_trace; // Populated when `shrink_on_failure == true`
 };
 
 struct CommandFuzzConfig {
-    // ... existing fields ...
-    /// Stop once this many distinct `dedup_key` buckets have been recorded (1 = stop on first failure).
-    std::size_t max_unique_failures = 1;
+    // ... existing fields (including max_unique_failures) ...
     bool shrink_on_failure = false;
-};
-
-struct CommandFuzzReport {
-    // ... existing fields (first failure kept populated for backwards compatibility) ...
-    std::vector<FailingSeedRecord> unique_failures;
 };
 ```
 
@@ -138,7 +121,7 @@ def compute_failure_fingerprint(
 
 ---
 
-## 3. Phase N8 (Future / Targeted) — Fixture Reuse for Low-`exec/s` GUI & ADS Harnesses
+## 3. Phase N8 `[STANDALONE-PREREQ]` (Future / Targeted) — Fixture Reuse for Low-`exec/s` GUI & ADS Harnesses
 
 Once nightly summaries expose per-target `Runs / Wall Time`, the remaining bottleneck on deep targets will be **per-iteration setup cost** rather than budget allocation:
 - **Candidates:** `fuzz_workspace_placement` and `fuzz_real_widget_roundtrip` (`tests/fuzz/integration/workspace/FuzzDockingHarness.{hpp,cpp}`), which currently instantiate a fresh `QMainWindow` + ADS `CDockManager` inside every fuzz iteration (`~5–30 exec/s`).

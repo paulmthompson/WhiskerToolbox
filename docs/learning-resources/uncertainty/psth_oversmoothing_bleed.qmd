@@ -7,7 +7,7 @@ execute:
   eval: false
 ---
 
-> **Status:** **Level 3 Case-Study Design Specification** ([5-Level Strategy/Variant Roadmap](../../developer/architecture/uncertainty_and_diagnostics_roadmap.md#level-3-end-to-end-bias-strategies-sigmapointtensor-simex-double-smoothing--counterfactuals) + [Entity `Phase 6` Tier-2 `EventRateEstimation`](../../developer/Entity/entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-summary-contract--per-trial-checkpoint-leases)). Once Tier-2 `EventRateEstimation` (`PerTrialRateCheckpoint` + `OpNode` emission) and Level-3 operator smoothing-bias consumers land, flip `eval: true` locally with `uv` + Quarto to freeze the rendered **Before vs. After** figure.
+> **Status:** **Level 3 Case-Study Design Specification** ([5-Level Strategy/Variant Roadmap](../../developer/architecture/uncertainty_and_diagnostics_roadmap.md#level-3-end-to-end-bias-strategies-sigmapointtensor-simex-double-smoothing--counterfactuals) + [Entity `Phase 6A` `TensorDesign` & `TransformsV2` Consolidation](../../developer/Entity/entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-peri-event-tensordesign-presets--transformsv2-consolidation)). Once `Entity Phase 6A` (`peri_event_time_grid` `[N_trials, T_bins]` `TensorData` + `CollapseTrialTensor` / `SmoothTensorAxis`) and Level-3 operator smoothing-bias consumers land, flip `eval: true` locally with `uv` + Quarto to freeze the rendered **Before vs. After** figure.
 
 ## 1. The Experimental Scenario & Ground Truth
 
@@ -55,16 +55,16 @@ def generate_psth_scenario(out_dir: Path, seed: int = 7) -> None:
 
 ---
 
-## 2. Running Neuralyzer Headlessly (Tier-2 `EventRateEstimation` + `PropagateUncertainty`)
+## 2. Running Neuralyzer Headlessly (`BuildTensorDesign` + `TransformsV2` + `PropagateUncertainty`)
 
-Instead of a one-off tutorial command, peri-event rate estimation builds a versioned `TensorData` summary (backed by an uncollapsed `PerTrialRateCheckpoint` and `ProvenanceDag` `OpNode`), and `PropagateUncertainty` materializes the 5-column summary table (`["nominal", "lower", "upper", "sd", "bias"]`) via `materializeSummaryTensor2D` for `.parquet` / `.csv` export:
+Instead of a dedicated PSTH CLI command or non-`DataObject` rate struct, peri-event binning is a standard `BuildTensorDesign` preset (`peri_event_time_grid` producing an `[N_trials, T_bins]` 2D `TensorData` `"psth_trial_counts"` with `UniformAxisScale` in ms), trial collapse and smoothing are standard `TransformsV2` steps (`CollapseTrialTensor -> SmoothTensorAxis` producing `[T_bins, 1]` `"psth_rate"`), and `PropagateUncertainty` materializes the 5-column summary `TensorData` (`["nominal", "lower", "upper", "sd", "bias"]`) directly in `DataManager`:
 
 ```json
 {
   "schema_version": 2,
   "variables": {
     "input_dir": "./data",
-    "kernel_mode": "split_at_zero_gaussian",
+    "boundary_policy": "SplitAtZero",
     "sigma_ms": 12.0,
     "out_parquet": "psth_calibrated_summary.parquet"
   },
@@ -88,16 +88,45 @@ Instead of a one-off tutorial command, peri-event rate estimation builds a versi
   ],
   "commands": [
     {
-      "command_name": "BuildPeriEventRateTensor",
+      "command_name": "BuildTensorDesign",
       "parameters": {
-        "event_key": "spikes",
-        "alignment_trigger_key": "stim_onsets",
+        "output_key": "psth_trial_counts",
+        "inline_design": {
+          "preset": "peri_event_time_grid",
+          "parameters": {
+            "row_source_key": "stim_onsets",
+            "source_key": "spikes",
+            "pre_ticks": 200,
+            "post_ticks": 200,
+            "bin_width_ticks": 2,
+            "ticks_per_second": 1000.0
+          }
+        }
+      }
+    },
+    {
+      "command_name": "RunTransformsV2Pipeline",
+      "parameters": {
+        "input_key": "psth_trial_counts",
         "output_key": "psth_rate",
-        "pre_trigger_ticks": 200,
-        "post_trigger_ticks": 200,
-        "bin_width_ticks": 2,
-        "kernel_mode": "${kernel_mode}",
-        "sigma_ms": "${sigma_ms}"
+        "inline_pipeline": {
+          "steps": [
+            {
+              "transform_name": "CollapseTrialTensor",
+              "parameters": {
+                "mode": "FiringRateHz",
+                "ticks_per_second": 1000.0
+              }
+            },
+            {
+              "transform_name": "SmoothTensorAxis",
+              "parameters": {
+                "policy": "${boundary_policy}",
+                "bandwidth": "${sigma_ms}"
+              }
+            }
+          ]
+        }
       }
     },
     {
@@ -105,6 +134,7 @@ Instead of a one-off tutorial command, peri-event rate estimation builds a versi
       "parameters": {
         "target_key": "psth_rate",
         "strategy": "trial_bootstrap_with_smoothing_bias",
+        "source_label": "trial_bootstrap_smoothing",
         "num_draws": 128,
         "seed": 7,
         "confidence_level": 0.95,
@@ -116,7 +146,7 @@ Instead of a one-off tutorial command, peri-event rate estimation builds a versi
       "parameters": {
         "data_key": "psth_summary",
         "format": "parquet",
-        "filepath": "${output_dir}/${out_parquet}"
+        "path": "${output_dir}/${out_parquet}"
       }
     }
   ]
@@ -127,7 +157,7 @@ Instead of a one-off tutorial command, peri-event rate estimation builds a versi
 # Over-smoothed symmetric run (exposes massive negative peak bias & acausal t < 0 bleed)
 DataManagerPipelineRunner \
   --pipeline psth_audit.json \
-  --var kernel_mode=symmetric_gaussian \
+  --var boundary_policy=Symmetric \
   --var sigma_ms=40.0 \
   --var out_parquet=psth_oversmoothed_summary.parquet \
   --output-dir ./out
@@ -135,7 +165,7 @@ DataManagerPipelineRunner \
 # Calibrated boundary-safe run (split-at-t=0 kernel near CV-optimal bandwidth)
 DataManagerPipelineRunner \
   --pipeline psth_audit.json \
-  --var kernel_mode=split_at_zero_gaussian \
+  --var boundary_policy=SplitAtZero \
   --var sigma_ms=12.0 \
   --var out_parquet=psth_calibrated_summary.parquet \
   --output-dir ./out
@@ -175,7 +205,8 @@ import pandas as pd
 over = pd.read_parquet(Path("out/psth_oversmoothed_summary.parquet"))
 calib = pd.read_parquet(Path("out/psth_calibrated_summary.parquet"))
 
-t_ms = np.linspace(-199.0, 199.0, len(over))
+# Physical millisecond bin centers exported directly from AxisDescriptor::scale (UniformAxisScale -> axis_coord)
+t_ms = calib["axis_coord"].to_numpy()
 true_rate = np.where(
     (t_ms >= 15.0) & (t_ms < 65.0),
     8.0 + 72.0 * np.exp(-0.5 * ((t_ms - 25.0) / 7.0) ** 2),

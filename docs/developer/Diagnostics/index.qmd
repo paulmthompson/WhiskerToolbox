@@ -52,9 +52,9 @@ Pairs a 3D `TensorData` cube (`[K_slices, N_rows, C_features]`) with a 2D nomina
 - **`EnsembleTensor`**: `draws` shaped `[K_draws, N_rows, C_features]`, `nominal` shaped `[N_rows, C_features]`, and `n_degenerate_draws`. Captures arbitrary skew, hard physical boundaries (e.g., `[0°, 180°]` joint angles), and nonlinear Jensen mean shift.
 - **`IntervalTensor`**: `bounds` shaped `[3, N_rows, C_features]` (`slice 0 = nominal`, `slice 1 = lower`, `slice 2 = upper`), `nominal` shaped `[N_rows, C_features]`, and `nominal_confidence_level`.
 
-### 2. `UncertaintyStore` (`Diagnostics/Uncertainty/UncertaintyStore.hpp`)
+### 2. Session Persistence via `DataManager` `TensorData` & `"PropagateUncertainty"` `OpNode`s (Retiring `UncertaintyStore`)
 
-External sidecar mapping `(VersionedEntityId target, std::string source_label)` (such as `"input_measurement"`, `"pipeline_parameters"`, or `"iaaft_null"`) to `PropagatedUncertainty`. Survives `RenameData`, keeps `0 B` on Tier-1 containers, and invalidates stale entries automatically when a container's `edit_version` advances.
+In live `DataManager` sessions and CLI workflows, propagated uncertainty is persisted directly as **first-class 2D summary `TensorData` (`["nominal", "lower", "upper", "sd", ("bias")]`) and 3D draws/bounds `TensorData` (`[K, N, C]`)** registered in `DataManager` and linked to `target_vid` via a `"PropagateUncertainty"` `OpNode` in `EntityRegistry` (discovered forward via `EntityRegistry::findConsumerOps` with automatic `edit_version` staleness rejection, inspectable in `TensorInspector`, composable with downstream `TransformsV2` steps, and exportable via `.parquet`/`.npy`/`.csv` `SaveData`). The Gate-4 `UncertaintyStore` sidecar (`Diagnostics/Uncertainty/UncertaintyStore.hpp`) is deprecated and scheduled for removal in `Step 1.6` ([uncertainty_and_diagnostics_roadmap.md](../architecture/uncertainty_and_diagnostics_roadmap.md#step-16-specification-level-1-propagation-guardrails-shared-step-1-noise-uncertaintystore-retirement--provenance-continuity)).
 
 ### 3. `UncertaintyConsumers` (`Diagnostics/Consumers/UncertaintyConsumers.hpp`)
 

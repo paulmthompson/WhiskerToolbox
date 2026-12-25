@@ -7,7 +7,7 @@ execute:
   eval: false
 ---
 
-> **Status:** **Level 2 Case-Study Design Specification** ([5-Level Strategy/Variant Roadmap](../../developer/architecture/uncertainty_and_diagnostics_roadmap.md#level-2-within-observation-autocorrelation-uncertainty-coming-from-inside-the-house)). Contrasts a standard naive Python script against Neuralyzer's composable `TensorDesign` + Level-2 `Diagnostics` autocorrelation & uncropped signal-dispersion pipeline (with zero `"LegacyWrongMode"` flags inside C++). Once Level-2 autocorrelation/dispersion consumers land, flip `eval: true` locally with `uv` + Quarto to freeze the rendered **Before vs. After** figure.
+> **Status:** **Level 2 Case-Study Design Specification** ([5-Level Strategy/Variant Roadmap](../../developer/architecture/uncertainty_and_diagnostics_roadmap.md#level-2-within-observation-autocorrelation-uncertainty-coming-from-inside-the-house) + [Entity `Phase 6A` `AxisScale` & `peri_event_time_grid`](../../developer/Entity/entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-peri-event-tensordesign-presets--transformsv2-consolidation)). Contrasts a standard naive Python script against Neuralyzer's composable `BuildTensorDesign` + `CollapseTrialTensor` + Level-2 `Diagnostics` autocorrelation & uncropped signal-dispersion pipeline (with zero `"LegacyWrongMode"` flags inside C++). Once `Entity Phase 6A` and Level-2 autocorrelation/dispersion consumers land, flip `eval: true` locally with `uv` + Quarto to freeze the rendered **Before vs. After** figure.
 
 ## 1. The Experimental Scenario & Ground Truth
 
@@ -126,21 +126,43 @@ Because `DataManager` holds the **entire uncropped continuous `AnalogTimeSeries`
     {
       "command_name": "BuildTensorDesign",
       "parameters": {
-        "tensor_key": "peri_cue_photometry",
-        "row_source": {
-          "row_type": "timestamp",
-          "data_key": "cues"
-        },
-        "columns": [
-          {
-            "preset": "peri_event_whole_session_robust_z",
-            "parameters": {
-              "source_key": "photometry",
-              "pre_window_ticks": 100,
-              "post_window_ticks": 300
-            }
+        "output_key": "peri_cue_trials",
+        "inline_design": {
+          "preset": "peri_event_time_grid",
+          "parameters": {
+            "row_source_key": "cues",
+            "source_key": "photometry",
+            "pre_ticks": 100,
+            "post_ticks": 300,
+            "bin_width_ticks": 1,
+            "ticks_per_second": 100.0
           }
-        ]
+        }
+      }
+    },
+    {
+      "command_name": "RunTransformsV2Pipeline",
+      "parameters": {
+        "input_key": "peri_cue_trials",
+        "output_key": "peri_cue_photometry",
+        "inline_pipeline": {
+          "steps": [
+            {
+              "transform_name": "CollapseTrialTensor",
+              "parameters": {
+                "mode": "MeanAnalog",
+                "ticks_per_second": 100.0
+              }
+            },
+            {
+              "transform_name": "NormalizeTensorAxis",
+              "parameters": {
+                "mode": "WholeSessionRobustZ",
+                "reference_source_key": "photometry"
+              }
+            }
+          ]
+        }
       }
     },
     {
@@ -148,6 +170,7 @@ Because `DataManager` holds the **entire uncropped continuous `AnalogTimeSeries`
       "parameters": {
         "target_key": "peri_cue_photometry",
         "strategy": "iaaft_null",
+        "source_label": "iaaft_null",
         "num_draws": 64,
         "seed": 42,
         "confidence_level": 0.95,
@@ -160,7 +183,7 @@ Because `DataManager` holds the **entire uncropped continuous `AnalogTimeSeries`
       "parameters": {
         "data_key": "photometry_calibrated_summary",
         "format": "parquet",
-        "filepath": "${output_dir}/photometry_calibrated_summary.parquet"
+        "path": "${output_dir}/photometry_calibrated_summary.parquet"
       }
     }
   ]
@@ -215,10 +238,10 @@ axes[0].set_title("Naive Notebook Script (Post-Average Pre-Cue SD)")
 axes[0].set_xlabel("Time from cue (ms)")
 axes[0].set_ylabel("Reported Z-score (collapsed denominator)")
 
-# Right: Calibrated (Whole-Session Robust SD + IAAFT Reference Band)
-axes[1].plot(naive["time_ms"], calib["nominal"], color="#1f77b4", lw=2, label="Calibrated response")
+# Right: Calibrated (Whole-Session Robust SD + IAAFT Reference Band using exported AxisScale axis_coord)
+axes[1].plot(calib["axis_coord"], calib["nominal"], color="#1f77b4", lw=2, label="Calibrated response")
 axes[1].fill_between(
-    naive["time_ms"], calib["lower"], calib["upper"],
+    calib["axis_coord"], calib["lower"], calib["upper"],
     color="0.6", alpha=0.25, label="95% IAAFT null band"
 )
 axes[1].axvline(0, ls="--", color="0.4", lw=1)
