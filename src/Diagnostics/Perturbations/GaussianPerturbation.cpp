@@ -122,26 +122,21 @@ perturbTensor2DGaussian(
                 "GaussianPerturbation: only non-empty 2D TensorData roots are supported");
     }
 
-    try {
-        std::vector<float> flat = src.materializeFlat();
-        if (params.sd > 0.0) {
-            std::mt19937_64 rng(params.seed);
-            std::normal_distribution<double> dist(0.0, params.sd);
-            for (float & v: flat) {
-                v += static_cast<float>(dist(rng));
-            }
+    std::vector<float> flat = src.materializeFlat();
+    if (params.sd > 0.0) {
+        std::mt19937_64 rng(params.seed);
+        std::normal_distribution<double> dist(0.0, params.sd);
+        for (float & v: flat) {
+            v += static_cast<float>(dist(rng));
         }
-        return std::make_shared<TensorData>(TensorData::create2D(
-                flat,
-                src.numRows(),
-                src.numColumns(),
-                src.rows(),
-                src.columnNames(),
-                src.getTimeFrame()));
-    } catch (std::exception const & ex) {
-        return std::unexpected(
-                std::string("GaussianPerturbation: failed to perturb 2D TensorData: ") + ex.what());
     }
+    return std::make_shared<TensorData>(TensorData::create2D(
+            flat,
+            src.numRows(),
+            src.numColumns(),
+            src.rows(),
+            src.columnNames(),
+            src.getTimeFrame()));
 }
 
 }// namespace Neuralyzer::Diagnostics

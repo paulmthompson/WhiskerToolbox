@@ -160,19 +160,19 @@ struct NominalTargetInfo {
                 vals.push_back(sample.value());
             }
         }
-        try {
-            auto nom = std::make_shared<TensorData>(TensorData::createTimeSeries2D(
-                    vals, n_rows, 1, analog.getTimeStorage(), analog.getTimeFrame(), {"value"}));
-            return NominalTargetInfo{
-                    .nominal = std::move(nom),
-                    .nominal_flat = std::move(vals),
-                    .n_rows = n_rows,
-                    .n_cols = 1,
-            };
-        } catch (std::exception const & ex) {
+        auto time_storage = analog.getTimeStorage();
+        if (!time_storage || time_storage->size() != n_rows) {
             return std::unexpected(
-                    std::string("DeltaIntervalPropagator: failed to construct nominal TensorData: ") + ex.what());
+                    "DeltaIntervalPropagator: target AnalogTimeSeries has missing or mismatched time storage");
         }
+        auto nom = std::make_shared<TensorData>(TensorData::createTimeSeries2D(
+                vals, n_rows, 1, std::move(time_storage), analog.getTimeFrame(), {"value"}));
+        return NominalTargetInfo{
+                .nominal = std::move(nom),
+                .nominal_flat = std::move(vals),
+                .n_rows = n_rows,
+                .n_cols = 1,
+        };
     }
 
     if (auto const * tensor_ptr = std::get_if<std::shared_ptr<TensorData>>(&target_var)) {
@@ -180,18 +180,13 @@ struct NominalTargetInfo {
             (*tensor_ptr)->numRows() == 0 || (*tensor_ptr)->numColumns() == 0) {
             return std::unexpected("DeltaIntervalPropagator: target TensorData must be non-empty 2D");
         }
-        try {
-            std::vector<float> flat = (*tensor_ptr)->materializeFlat();
-            return NominalTargetInfo{
-                    .nominal = *tensor_ptr,
-                    .nominal_flat = std::move(flat),
-                    .n_rows = (*tensor_ptr)->numRows(),
-                    .n_cols = (*tensor_ptr)->numColumns(),
-            };
-        } catch (std::exception const & ex) {
-            return std::unexpected(
-                    std::string("DeltaIntervalPropagator: failed to materialize nominal TensorData: ") + ex.what());
-        }
+        std::vector<float> flat = (*tensor_ptr)->materializeFlat();
+        return NominalTargetInfo{
+                .nominal = *tensor_ptr,
+                .nominal_flat = std::move(flat),
+                .n_rows = (*tensor_ptr)->numRows(),
+                .n_cols = (*tensor_ptr)->numColumns(),
+        };
     }
 
     return std::unexpected(
@@ -225,14 +220,9 @@ struct NominalTargetInfo {
             (*tensor_ptr)->numColumns() != expected_cols) {
             return std::unexpected("DeltaIntervalPropagator: pass TensorData shape mismatch");
         }
-        try {
-            std::vector<float> const flat = (*tensor_ptr)->materializeFlat();
-            std::ranges::copy(flat, dst.begin());
-            return {};
-        } catch (std::exception const & ex) {
-            return std::unexpected(
-                    std::string("DeltaIntervalPropagator: failed to materialize pass TensorData: ") + ex.what());
-        }
+        std::vector<float> const flat = (*tensor_ptr)->materializeFlat();
+        std::ranges::copy(flat, dst.begin());
+        return {};
     }
 
     return std::unexpected("DeltaIntervalPropagator: pass produced unexpected target container type");
@@ -407,28 +397,23 @@ std::expected<DeltaIntervalResult, std::string> propagateDeltaInterval(
         }
     }
 
-    try {
-        auto bounds_cube = std::make_shared<TensorData>(TensorData::createND(
-                bounds_flat,
-                {AxisDescriptor{.name = "bound", .size = 3U},
-                 AxisDescriptor{.name = "row", .size = nom_info.n_rows},
-                 AxisDescriptor{.name = "feature", .size = nom_info.n_cols}}));
+    auto bounds_cube = std::make_shared<TensorData>(TensorData::createND(
+            bounds_flat,
+            {AxisDescriptor{.name = "bound", .size = 3U},
+             AxisDescriptor{.name = "row", .size = nom_info.n_rows},
+             AxisDescriptor{.name = "feature", .size = nom_info.n_cols}}));
 
-        IntervalTensor interval{
-                .bounds = std::move(bounds_cube),
-                .nominal = nom_info.nominal,
-                .nominal_confidence_level = config.confidence_level,
-        };
+    IntervalTensor interval{
+            .bounds = std::move(bounds_cube),
+            .nominal = nom_info.nominal,
+            .nominal_confidence_level = config.confidence_level,
+    };
 
-        return DeltaIntervalResult{
-                .uncertainty = PropagatedUncertainty{std::move(interval)},
-                .compiled_node_count = dag.nodeCount(),
-                .evaluation_passes = eval_passes,
-        };
-    } catch (std::exception const & ex) {
-        return std::unexpected(
-                std::string("DeltaIntervalPropagator: failed to construct 3D bounds TensorData: ") + ex.what());
-    }
+    return DeltaIntervalResult{
+            .uncertainty = PropagatedUncertainty{std::move(interval)},
+            .compiled_node_count = dag.nodeCount(),
+            .evaluation_passes = eval_passes,
+    };
 }
 
 std::expected<DeltaIntervalResult, std::string> propagateDeltaInterval(

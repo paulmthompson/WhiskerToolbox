@@ -103,24 +103,19 @@ shiftTensor2DColumn(
         return std::unexpected("CoordinateShiftPerturbation: delta must be finite");
     }
 
-    try {
-        std::size_t const n_rows = src.numRows();
-        std::size_t const n_cols = src.numColumns();
-        std::vector<float> flat = src.materializeFlat();
-        for (std::size_t r = 0; r < n_rows; ++r) {
-            flat[r * n_cols + params.axis] += params.delta;
-        }
-        return std::make_shared<TensorData>(TensorData::create2D(
-                flat,
-                n_rows,
-                n_cols,
-                src.rows(),
-                src.columnNames(),
-                src.getTimeFrame()));
-    } catch (std::exception const & ex) {
-        return std::unexpected(
-                std::string("CoordinateShiftPerturbation: failed to shift TensorData column: ") + ex.what());
+    std::size_t const n_rows = src.numRows();
+    std::size_t const n_cols = src.numColumns();
+    std::vector<float> flat = src.materializeFlat();
+    for (std::size_t r = 0; r < n_rows; ++r) {
+        flat[r * n_cols + params.axis] += params.delta;
     }
+    return std::make_shared<TensorData>(TensorData::create2D(
+            flat,
+            n_rows,
+            n_cols,
+            src.rows(),
+            src.columnNames(),
+            src.getTimeFrame()));
 }
 
 }// namespace Neuralyzer::Diagnostics

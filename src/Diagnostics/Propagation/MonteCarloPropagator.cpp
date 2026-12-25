@@ -134,14 +134,14 @@ struct NominalTargetInfo {
                 vals.push_back(sample.value());
             }
         }
-        try {
-            auto nom = std::make_shared<TensorData>(TensorData::createTimeSeries2D(
-                    vals, n_rows, 1, analog.getTimeStorage(), analog.getTimeFrame(), {"value"}));
-            return NominalTargetInfo{.nominal = std::move(nom), .n_rows = n_rows, .n_cols = 1};
-        } catch (std::exception const & ex) {
+        auto time_storage = analog.getTimeStorage();
+        if (!time_storage || time_storage->size() != n_rows) {
             return std::unexpected(
-                    std::string("MonteCarloPropagator: failed to build nominal TensorData: ") + ex.what());
+                    "MonteCarloPropagator: target AnalogTimeSeries has missing or mismatched time storage");
         }
+        auto nom = std::make_shared<TensorData>(TensorData::createTimeSeries2D(
+                vals, n_rows, 1, std::move(time_storage), analog.getTimeFrame(), {"value"}));
+        return NominalTargetInfo{.nominal = std::move(nom), .n_rows = n_rows, .n_cols = 1};
     }
 
     if (auto const * tensor_ptr = std::get_if<std::shared_ptr<TensorData>>(&target_var)) {
@@ -198,21 +198,16 @@ struct NominalTargetInfo {
             (*tensor_ptr)->numColumns() != expected_cols) {
             return std::unexpected("MonteCarloPropagator: draw TensorData shape mismatch");
         }
-        try {
-            std::vector<float> const flat = (*tensor_ptr)->materializeFlat();
-            std::size_t n_degen = 0;
-            for (std::size_t i = 0; i < flat.size(); ++i) {
-                float const v = flat[i];
-                dst_slice[i] = v;
-                if (!std::isfinite(v)) {
-                    ++n_degen;
-                }
+        std::vector<float> const flat = (*tensor_ptr)->materializeFlat();
+        std::size_t n_degen = 0;
+        for (std::size_t i = 0; i < flat.size(); ++i) {
+            float const v = flat[i];
+            dst_slice[i] = v;
+            if (!std::isfinite(v)) {
+                ++n_degen;
             }
-            return n_degen;
-        } catch (std::exception const & ex) {
-            return std::unexpected(
-                    std::string("MonteCarloPropagator: failed to materialize draw TensorData: ") + ex.what());
         }
+        return n_degen;
     }
 
     return std::unexpected("MonteCarloPropagator: draw produced unexpected target container type");
@@ -345,28 +340,23 @@ std::expected<MonteCarloResult, std::string> propagateMonteCarlo(
         total_degenerate += copy_res.value();
     }
 
-    try {
-        auto draws_cube = std::make_shared<TensorData>(TensorData::createND(
-                draws_flat,
-                {AxisDescriptor{.name = "draw", .size = k_draws},
-                 AxisDescriptor{.name = "row", .size = nom_info.n_rows},
-                 AxisDescriptor{.name = "feature", .size = nom_info.n_cols}}));
+    auto draws_cube = std::make_shared<TensorData>(TensorData::createND(
+            draws_flat,
+            {AxisDescriptor{.name = "draw", .size = k_draws},
+             AxisDescriptor{.name = "row", .size = nom_info.n_rows},
+             AxisDescriptor{.name = "feature", .size = nom_info.n_cols}}));
 
-        EnsembleTensor ensemble{
-                .draws = std::move(draws_cube),
-                .nominal = nom_info.nominal,
-                .n_degenerate_draws = total_degenerate,
-        };
+    EnsembleTensor ensemble{
+            .draws = std::move(draws_cube),
+            .nominal = nom_info.nominal,
+            .n_degenerate_draws = total_degenerate,
+    };
 
-        return MonteCarloResult{
-                .uncertainty = PropagatedUncertainty{std::move(ensemble)},
-                .compiled_node_count = dag.nodeCount(),
-                .num_draws = k_draws,
-        };
-    } catch (std::exception const & ex) {
-        return std::unexpected(
-                std::string("MonteCarloPropagator: failed to construct 3D draws TensorData: ") + ex.what());
-    }
+    return MonteCarloResult{
+            .uncertainty = PropagatedUncertainty{std::move(ensemble)},
+            .compiled_node_count = dag.nodeCount(),
+            .num_draws = k_draws,
+    };
 }
 
 std::expected<MonteCarloResult, std::string> propagateMonteCarlo(
