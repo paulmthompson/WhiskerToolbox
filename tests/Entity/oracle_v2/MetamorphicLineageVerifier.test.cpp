@@ -19,22 +19,32 @@
 #include "Masks/Mask_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "TransformsV2/Commands/RunTransformsV2Pipeline.hpp"
 #include "TransformsV2/algorithms/AnalogDifference/AnalogDifference.hpp"
+#include "TransformsV2/algorithms/EventToInterval/EventToInterval.hpp"
 #include "TransformsV2/algorithms/ImputeShortGaps/ImputeShortGaps.hpp"
 #include "TransformsV2/algorithms/LineSubsegment/LineSubsegment.hpp"
 #include "TransformsV2/algorithms/MaskToLine/MaskToLine.hpp"
 #include "TransformsV2/algorithms/PruneOverlappingIntervals/PruneOverlappingIntervals.hpp"
 #include "TransformsV2/algorithms/Temporal/NormalizeTime.hpp"
+#include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
+#include "TransformsV2/core/ElementRegistryRegistration.hpp"
+#include "TransformsV2/core/PipelineError.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
+#include "TransformsV2/io/PipelineLoader.hpp"
 #include "oracle_v2/IdentitySnapshot.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -98,11 +108,12 @@ struct DerivedPipelineTarget {
     if (!src_var.has_value()) {
         return EntityId{0};
     }
-    DataTypeVariant const out_var =
+    auto const out_var =
             executePipelineWithProvenance(*src_var, pipeline, out_prov);
+    REQUIRE(out_var.has_value());
     auto const write_res = dm.writeData(
             target.dst_key,
-            out_var,
+            *out_var,
             TimeKey("time"),
             ContainerWriteOptions{
                     .mode = ContainerWriteMode::NewContainer,
@@ -173,10 +184,11 @@ TEST_CASE("ShadowOracle Metamorphic - 1-bit shift in BitmaskSurvivor1To1 fails L
         return;
     }
     PipelineExecutionProvenance bad_prov;
-    DataTypeVariant const bad_var = executePipelineWithProvenance(*masks_var, pipeline, bad_prov);
+    auto const bad_var = executePipelineWithProvenance(*masks_var, pipeline, bad_prov);
+    REQUIRE(bad_var.has_value());
     auto const bad_write = dm.writeData(
             "lines_shifted_bm",
-            bad_var,
+            *bad_var,
             TimeKey("time"),
             ContainerWriteOptions{
                     .mode = ContainerWriteMode::NewContainer,
@@ -256,10 +268,11 @@ TEST_CASE("ShadowOracle Metamorphic - Shrinking WindowStencil radius by 1 sample
         return;
     }
     PipelineExecutionProvenance bad_prov;
-    DataTypeVariant const bad_var = executePipelineWithProvenance(*sig_var, pipeline, bad_prov);
+    auto const bad_var = executePipelineWithProvenance(*sig_var, pipeline, bad_prov);
+    REQUIRE(bad_var.has_value());
     auto const bad_write = dm.writeData(
             "sig_diff_shrunk",
-            bad_var,
+            *bad_var,
             TimeKey("time"),
             ContainerWriteOptions{
                     .mode = ContainerWriteMode::NewContainer,
@@ -479,4 +492,190 @@ TEST_CASE("ShadowOracle Metamorphic - Multi-step MaskToLine -> ExtractLineSubseg
             CHECK(report.law_m2_checks > 0U);
         }
     }
+}
+
+namespace {
+
+struct FaultInjectedAnalogParams {
+    float scale = 1.0f;
+};
+
+bool g_arm_fault_injected_out_of_range = false;
+
+struct ScopedFaultInjectionArm {
+    ScopedFaultInjectionArm() noexcept { g_arm_fault_injected_out_of_range = true; }
+    ~ScopedFaultInjectionArm() { g_arm_fault_injected_out_of_range = false; }
+    ScopedFaultInjectionArm(ScopedFaultInjectionArm const &) = delete;
+    ScopedFaultInjectionArm & operator=(ScopedFaultInjectionArm const &) = delete;
+};
+
+constexpr char kFaultInjectedTransformName[] = "__OracleTestFaultInjectedOutOfRange__";
+
+void ensureFaultInjectedTransformRegistered() {
+    auto & reg = Neuralyzer::Transforms::V2::ElementRegistry::instance();
+    if (reg.isContainerTransform(kFaultInjectedTransformName)) {
+        return;
+    }
+    Neuralyzer::Transforms::V2::Examples::registerPipelineStepFactoryFor<FaultInjectedAnalogParams>();
+    Neuralyzer::Transforms::V2::ContainerTransformMetadata meta{};
+    meta.name = kFaultInjectedTransformName;
+    meta.description = "Fault-injection test transform (identity when disarmed)";
+    meta.category = "Tests";
+    meta.is_expensive = true;
+    meta.is_deterministic = true;
+    meta.supports_cancellation = false;
+    static auto const s_transform_reg =
+            Neuralyzer::Transforms::V2::RegisterContainerTransform<
+                    AnalogTimeSeries,
+                    AnalogTimeSeries,
+                    FaultInjectedAnalogParams>(
+                    kFaultInjectedTransformName,
+                    [](AnalogTimeSeries const & in,
+                       FaultInjectedAnalogParams const & p,
+                       Neuralyzer::Transforms::V2::ComputeContext const &)
+                            -> std::shared_ptr<AnalogTimeSeries> {
+                        if (g_arm_fault_injected_out_of_range) {
+                            throw std::out_of_range("synthetic out_of_range fault in transform kernel");
+                        }
+                        auto const vals = in.getAnalogTimeSeries();
+                        std::vector<float> out_vals(vals.begin(), vals.end());
+                        for (float & v: out_vals) {
+                            v *= p.scale;
+                        }
+                        auto out = std::make_shared<AnalogTimeSeries>(
+                                std::move(out_vals), in.getTimeSeries());
+                        out->setTimeFrame(in.getTimeFrame());
+                        return out;
+                    },
+                    std::move(meta));
+    (void) s_transform_reg;
+}
+
+}// namespace
+
+TEST_CASE("ShadowOracle Fault Injection - RunTransformsV2Pipeline and metamorphic replay propagate kernel bugs unswallowed while returning PipelineError on operational rejections",
+          "[Entity][ShadowOracle][TransformsV2][FaultInjection]") {
+    ensureFaultInjectedTransformRegistered();
+
+    auto dm = std::make_shared<DataManager>();
+    auto tf = makeStrideClock(16U, 10);
+    {
+        commands::CommandGuard const guard;
+        dm->removeTime(TimeKey("time"));
+        dm->setTime(TimeKey("time"), tf);
+        auto sig = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f},
+                std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}, TimeFrameIndex{3}});
+        sig->setTimeFrame(tf);
+        REQUIRE(dm->writeData("sig", sig, TimeKey("time"), ContainerWriteOptions{}).ok());
+        auto masks = std::make_shared<MaskData>();
+        masks->setTimeFrame(tf);
+        masks->addAtTime(TimeFrameIndex{0}, makeHorizontalBarMask(2U, 2U), NotifyObservers::No);
+        REQUIRE(dm->writeData("masks", masks, TimeKey("time"), ContainerWriteOptions{}).ok());
+    }
+
+    // 1. Operational errors return structured PipelineError / CommandResult::error with zero exceptions.
+    {
+        TransformPipeline unknown_pipe;
+        unknown_pipe.addStep("__DefinitelyUnknownTransform__", FaultInjectedAnalogParams{});
+        auto const sig_var = dm->getDataVariant("sig");
+        REQUIRE(sig_var.has_value());
+        auto const unknown_res =
+                Neuralyzer::Transforms::V2::executePipeline(*sig_var, unknown_pipe);
+        REQUIRE_FALSE(unknown_res.has_value());
+        CHECK(unknown_res.error().code ==
+              Neuralyzer::Transforms::V2::PipelineErrorCode::UnknownTransform);
+
+        TransformPipeline mask_pipe;
+        mask_pipe.addStep("MaskToLine", MaskToLineParams{});
+        auto const mismatch_res =
+                Neuralyzer::Transforms::V2::executePipeline(*sig_var, mask_pipe);
+        REQUIRE_FALSE(mismatch_res.has_value());
+        CHECK(mismatch_res.error().code ==
+              Neuralyzer::Transforms::V2::PipelineErrorCode::InputTypeMismatch);
+
+        std::atomic<bool> cancel_flag{true};
+        Neuralyzer::Transforms::V2::ComputeContext cancel_ctx;
+        cancel_ctx.is_cancelled = [&cancel_flag]() { return cancel_flag.load(); };
+        auto const masks_var = dm->getDataVariant("masks");
+        REQUIRE(masks_var.has_value());
+        auto const cancel_res =
+                Neuralyzer::Transforms::V2::executePipeline(*masks_var, mask_pipe, cancel_ctx);
+        REQUIRE_FALSE(cancel_res.has_value());
+        CHECK(cancel_res.error().code ==
+              Neuralyzer::Transforms::V2::PipelineErrorCode::Cancelled);
+
+        // Chaining NormalizeDigitalEventSeriesRelative -> EventToInterval returns NullContainerOutput
+        // without throwing getStoredEvent() std::runtime_error on relative-time DigitalEventSeries.
+        auto rel_events = std::make_shared<DigitalEventSeries>();
+        rel_events->setTimeFrame(tf);
+        rel_events->addEvent(TimeFrameIndex{2});
+        rel_events->addEvent(TimeFrameIndex{5});
+        TransformPipeline rel_to_iv_pipe;
+        rel_to_iv_pipe.addStep(
+                "NormalizeDigitalEventSeriesRelative",
+                Neuralyzer::Transforms::V2::NormalizeTimeParamsV2{.alignment_time = ClockTicks{10}});
+        rel_to_iv_pipe.addStep(
+                "EventToInterval",
+                Neuralyzer::Transforms::V2::Examples::EventToIntervalParams{});
+        auto const rel_res = Neuralyzer::Transforms::V2::executePipeline(
+                DataTypeVariant{rel_events}, rel_to_iv_pipe);
+        REQUIRE_FALSE(rel_res.has_value());
+        CHECK(rel_res.error().code ==
+              Neuralyzer::Transforms::V2::PipelineErrorCode::NullContainerOutput);
+    }
+
+    // 2. When armed, std::out_of_range thrown inside a transform kernel escapes executePipeline,
+    //    RunTransformsV2Pipeline::execute(), and verifyPipelineMetamorphicLineage() unswallowed.
+    auto const tmp_path =
+            std::filesystem::temp_directory_path() / "neuralyzer_fault_injection_pipeline.json";
+    {
+        std::ofstream out(tmp_path);
+        REQUIRE(out.is_open());
+        out << R"({"steps":[{"step_id":"fault_step","transform_name":")"
+            << kFaultInjectedTransformName
+            << R"(","parameters":{"scale":1.0}}]})";
+    }
+
+    // Baseline derived output while disarmed so verifyPipelineMetamorphicLineage has a valid OpNode
+    TransformPipeline fault_pipe;
+    fault_pipe.addStep(kFaultInjectedTransformName, FaultInjectedAnalogParams{.scale = 2.0f});
+    EntityId dst_cid{0};
+    {
+        commands::CommandGuard const guard;
+        PipelineExecutionProvenance prov;
+        dst_cid = executeAndStoreDerived(
+                *dm, DerivedPipelineTarget{.src_key = "sig", .dst_key = "sig_fault_out"}, fault_pipe, prov);
+    }
+    EntityId const src_cid = dm->resolveDataKey("sig");
+    REQUIRE(src_cid.isValid());
+    REQUIRE(dst_cid.isValid());
+
+    {
+        ScopedFaultInjectionArm const armed;
+
+        auto const sig_var = dm->getDataVariant("sig");
+        REQUIRE(sig_var.has_value());
+        CHECK_THROWS_AS(
+                (void) Neuralyzer::Transforms::V2::executePipeline(*sig_var, fault_pipe),
+                std::out_of_range);
+
+        commands::RunTransformsV2Pipeline cmd(commands::RunTransformsV2PipelineParams{
+                .input_key = "sig",
+                .output_key = "sig_cmd_out",
+                .pipeline_path = tmp_path.string(),
+                .output_time_key = {}});
+        commands::CommandContext cmd_ctx;
+        cmd_ctx.data_manager = dm;
+        CHECK_THROWS_AS((void) cmd.execute(cmd_ctx), std::out_of_range);
+
+        std::mt19937_64 rng(0xFA017ULL);// NOLINT(cert-msc51-cpp)
+        CHECK_THROWS_AS(
+                (void) verifyPipelineMetamorphicLineage(*dm, fault_pipe, src_cid, dst_cid, rng, 4U),
+                std::out_of_range);
+    }
+
+    std::error_code ec;
+    (void) std::filesystem::remove(tmp_path, ec);
 }

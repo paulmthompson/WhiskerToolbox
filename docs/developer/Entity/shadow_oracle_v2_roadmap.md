@@ -1,7 +1,7 @@
 # `ShadowOracle` v2 — Active Roadmap (`Phases S4–S5`)
 
-> **Status:** Phases `S1`, `S2`, `S3`, & **`S4` (`Steps S4.0a–S4.0d, S4.1, S4.2` — deduplicated `oracle_v2`, lean `MetamorphicLineageVerifier` Laws M1/M2, `TransformFuzzCatalog` 100% `ElementRegistry` auto-discovery, and `TransformFuzzCoverage` sweep)** are **implemented and 100% green** (`6 / 6` Phase S4 findings `FUZZ-003`–`FUZZ-008` resolved on `main`; all `31 / 31` `ShadowOracle` tests pass, including `#124` and `#125`).  
-> **Active Next Step (`🟢 Wave 3 Ready`):** Execute **Phase S4.3 (Cross-Module `29 / 29` Command Completeness, Multi-Input `TensorDesign` Lineage, & Metamorphic Uncertainty Laws `U1–U4`)** and **Phase S4.4 (Exception-Free `TransformsV2` & Shadow-DAG Orchestration via `std::expected<T, PipelineError>`)** alongside [Diagnostics Level-1 Hardening (`Steps 1.6–1.7`)](../architecture/uncertainty_and_diagnostics_roadmap.md#step-16-specification-level-1-propagation-guardrails-shared-step-1-noise--provenance-continuity), then proceed to **Phase S5 (Coverage-Guided Google `FuzzTest` Integration, Trace Shrinking, & $N = 200{,}000$ Big-O Gate)** alongside [Entity Track B `Phase 6`](entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-peri-event-tensordesign-presets--transformsv2-consolidation), [Propagated Uncertainty & Diagnostics (`Levels 1.7–5`)](../architecture/uncertainty_and_diagnostics_roadmap.md#3-cumulative-implementation-plan-levels-15), and [Widget Command Routing `Phase W4`](../Commands/widget_command_routing_roadmap.md).  
+> **Status:** Phases `S1`, `S2`, `S3`, **`S4` (`Steps S4.0a–S4.0d, S4.1, S4.2` — deduplicated `oracle_v2`, lean `MetamorphicLineageVerifier` Laws M1/M2, `TransformFuzzCatalog` 100% `ElementRegistry` auto-discovery, and `TransformFuzzCoverage` sweep)**, & **`S4.4` (`[STANDALONE-PREREQ]` exception-free `std::expected<T, PipelineError>` orchestration & blanket-catch retirement; see [`PipelineError.qmd`](../transforms_v2/PipelineError.qmd))** are **implemented and green** (`6 / 6` Phase S4 findings `FUZZ-003`–`FUZZ-008` resolved on `main`).  
+> **Active Next Step (`🟢 Wave 3 Ready`):** Execute **Phase S4.3 (Cross-Module `29 / 29` Command Completeness, Multi-Input `TensorDesign` Lineage, & Metamorphic Uncertainty Laws `U1–U4`)** alongside [Diagnostics Level-1 Hardening (`Steps 1.6–1.7`)](../architecture/uncertainty_and_diagnostics_roadmap.md#step-16-specification-level-1-propagation-guardrails-shared-step-1-noise--provenance-continuity), then proceed to **Phase S5 (Coverage-Guided Google `FuzzTest` Integration, Trace Shrinking, & $N = 200{,}000$ Big-O Gate)** alongside [Entity Track B `Phase 6`](entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-peri-event-tensordesign-presets--transformsv2-consolidation), [Propagated Uncertainty & Diagnostics (`Levels 1.7–5`)](../architecture/uncertainty_and_diagnostics_roadmap.md#3-cumulative-implementation-plan-levels-15), and [Widget Command Routing `Phase W4`](../Commands/widget_command_routing_roadmap.md).  
 > **Related Docs:** [Entity Invariant Checker & `ShadowOracle` Reference (`../DataManager/Entity/EntityInvariantChecker.qmd`)](../DataManager/Entity/EntityInvariantChecker.qmd) · [Command Observer Roadmap (`../Commands/command_observer_roadmap.md`)](../Commands/command_observer_roadmap.md) · [Widget Command Routing Roadmap (`../Commands/widget_command_routing_roadmap.md`)](../Commands/widget_command_routing_roadmap.md) · [Entity & Lineage System v2 Roadmap](entity_lineage_v2_roadmap.md) · [Diagnostics & Uncertainty Roadmap (`../architecture/uncertainty_and_diagnostics_roadmap.md`)](../architecture/uncertainty_and_diagnostics_roadmap.md) · [Completed Diary (`entity_lineage_v2_completed.md`)](entity_lineage_v2_completed.md)
 
 ---
@@ -231,7 +231,7 @@ Running the Phase S4 sweep unguarded (`1.84 s` total under ASan; `0` crashes, `0
 5. **[`FUZZ-007` — ✅ Fixed (`f5b4cd2db1`), `oracle_spec_bug`] `DigitalEventSeries` perturbation index crossing in `MetamorphicLineageVerifier`:** Constrained `DigitalEventSeries` perturbations in `cloneWithPerturbedElements()` to stay strictly within `(prev_unperturbed, next_unperturbed)` so shifted non-ancestors cannot jump across unperturbed ancestors and shift sorted flat indices (`#125` and all `31 / 31` `ShadowOracle` tests now 100% PASS).
 6. **[`FUZZ-008` — ✅ Fixed (`1e769c45c9`)] Unsorted `RaggedTimeSeries -> AnalogTimeSeries` provenance order mismatch (unmasked by `FUZZ-003` fix):** Updated `TransformPipeline::executeImpl`, added `deriveContainerTransformMapping` (shared by `TransformPipeline.cpp` and `DataManagerIntegration.cpp`), and extended `composeSequentialMappings` via `composeFlatIndexMappings` so unsorted ragged-to-`AnalogTimeSeries` reductions emit exact chronological `PiecewiseRunMap` provenance (verified with colocated regression tests in `tests/TransformsV2/test_transform_lineage_integration.test.cpp`).
 
-> **Follow-Up Orchestration Hardening Promoted to `Phase S4.4` Below:** Blanket `try / catch (std::exception const &)` and `catch (...)` blocks around `TransformsV2` and `CompiledShadowDag` execution are retired via `std::expected<T, PipelineError>` in [Phase S4.4](#phase-s44-exception-free-transformsv2--shadow-dag-orchestration-stdexpectedt-pipelineerror) ahead of `Phase S5` coverage-guided fuzzing.
+> **Orchestration Hardening Completed (`Phase S4.4` — ✅ Trimmed):** Blanket `try / catch (std::exception const &)` and `catch (...)` wrappers across `TransformsV2`, `TensorDesign`, `Diagnostics`, and `oracle_v2` are retired in favor of `std::expected<T, PipelineError>` ([`PipelineError.qmd`](../transforms_v2/PipelineError.qmd)); `CompiledTensorDesignPlan` cross-clock `ClockTicks` unification continues under [`Entity` `Phase 6A`](entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-peri-event-tensordesign-presets--transformsv2-consolidation).
 
 ---
 
@@ -310,151 +310,6 @@ struct UncertaintyOracleReport {
 
 ---
 
-### Phase S4.4 `[STANDALONE-PREREQ]`: Exception-Free `TransformsV2` & Shadow-DAG Orchestration (`std::expected<T, PipelineError>`)
-
-> **`[STANDALONE-PREREQ]` (Preparatory Refactoring / Trim-on-Merge):** Self-contained Tier-2 C++23 error-handling cleanup in `TransformsV2`, `TensorDesign`, and `Diagnostics` with **zero dependency on fuzzer harnesses or unfinished `Entity`/`Diagnostics` phases**. Once merged and verified by `Step S4.4c`, archive/delete this entire `Phase S4.4` specification from the active `ShadowOracle` roadmap.
-
-* **Why Before `Phase S5` (`fuzz_shadow_oracle_v2`):** Across all `TransformsV2/algorithms/**`, only **3** `.cpp` files ever `throw` (`MaskArea.cpp` & `MaskCentroid.cpp` on cooperative cancellation, plus `IntervalReduction.cpp` on unsupported output type)—the `50+` math kernels are already pure value/pointer functions. However, `TransformsV2` *orchestration* (`TransformPipeline`, `ElementRegistry`, `RangeReductionRegistry`, `PipelineLoader`, `ParameterBinding`, `TensorColumnBuilders`, `GatherPipelineExecutor`) uses `throw std::runtime_error` for expected schema/type/lookup errors (plus 6 `try/catch (std::bad_any_cast)` type-probing blocks in `DataManagerIntegration.cpp` and `catch (...)` blocks in `ElementRegistry.cpp`, `TypeChainResolver.cpp`, `ParameterIO.hpp`, and `TensorDesignBuilder.cpp`). Consequently, callers (`RunTransformsV2Pipeline*.cpp`, `DataManagerIntegration.cpp`, `TensorDesignBuilder.cpp`, and 14 sites across `CompiledShadowDag.cpp`, `MonteCarloPropagator.cpp`, `DeltaIntervalPropagator.cpp`, and `Perturbations/*.cpp`) wrap execution in blanket `try { ... } catch (std::exception const &)` blocks.
-* **The `ShadowOracle` Blind Spot:** Whenever an actual C++ programming bug throws inside a transform or shadow replay before `DataManager` is mutated—such as `vec.at(i)` (`std::out_of_range`), `std::get<T>(v)` (`std::bad_variant_access`), `std::any_cast<T>(a)` (`std::bad_any_cast`), `vector::reserve` overflow (`std::length_error`), or unmaterialized `LazyColumnTensorStorage::flatData()` (`std::logic_error`)—the blanket `catch` converts it into `CommandResult::error(...)` or `std::unexpected(...)`. `CommandContractGuard` then classifies `!result.success` under **Bucket `0: IdentityInvariant` (failed-command atomicity)** and **marks the fuzzer seed as `PASS`** instead of failing loudly with an unhandled-exception stack trace.
-
-#### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
-* **Owning Modules & Tiers:**
-  * **`TransformsV2` (`Tier 2` — `src/TransformsV2/`):** Owns a self-contained value error contract (`PipelineError` in `core/PipelineError.hpp`) and migrates **orchestration, dynamic registry dispatch, parameter binding, JSON pipeline loading, and column-provider builders** from `throw std::runtime_error` to `std::expected<T, PipelineError>`, replacing value `std::any_cast<T>` / `std::get<T>` probing with pointer `std::any_cast<T>(&val)` / `std::get_if<T>(&var)`. Retires the 3 algorithm `.cpp` `throw` sites (`MaskArea` & `MaskCentroid` return `nullptr` on `ctx.shouldCancel()`, mapped by `ElementRegistry` to `PipelineErrorCode::Cancelled`; `IntervalReduction` validates reduction output types without throwing).
-  * **`TensorDesign` & `Diagnostics` (`Tier 2` — `src/TensorDesign/`, `src/Diagnostics/`):** Consume `std::expected<..., PipelineError>` directly and **delete all blanket `catch (std::exception const &)` and `catch (...)` blocks** around pipeline, column-builder, and `CompiledShadowDag` execution. JSON parsing switches to non-throwing `nlohmann::json::parse(sv, nullptr, /*allow_exceptions=*/false)`; narrow `try/catch` barriers remain strictly at direct third-party C++ library call sites (`cv::Exception`, `c10::Error`) whose upstream APIs lack non-throwing overloads.
-* **Non-Goals / Forbidden Knowledge:**
-  * **Zero signature churn on pure transform kernels:** Registered element (`Out(In const &, Params const &, ComputeContext const &)`) and container (`std::shared_ptr<OutContainer>(InContainer const &, Params const &, ComputeContext const &)`) functions keep their zero-ceremony return types (`0 B` `std::expected` overhead inside hot `512`-element L1 batch loops).
-  * **Tier-0 & Tier-1 (`TensorData` / `LazyColumnTensorStorage`) remain 100% untouched:** `ColumnProviderFn` (`std::function<std::vector<float>()>`) learns zero `TransformsV2::PipelineError` types (Mandatory Stop-Rule #3). Recipe/source/type mismatches fail eagerly when `buildProviderFromRecipe` returns `std::expected<ColumnProviderFn, PipelineError>`; if a source container is deleted *after* lazy tensor construction, the closure logs via `spdlog` and returns `num_rows` quiet `NaN`s.
-  * **Zero test/fuzz flags in `src/`** (Mandatory Stop-Rule #1): exception-free expected error paths are unconditional Tier-2 C++23 production semantics.
-
-#### 2. Layering & Build-Graph Delta Table (LLVM)
-
-| CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
-| :--- | :---: | :--- | :--- | :--- |
-| `TensorData` | `Tier 1` | `None` (`LazyColumnTensorStorage.hpp` untouched) | `None` | **Zero** Tier-0/1 rebuild |
-| `TransformsV2` | `Tier 2` | **NEW:** `core/PipelineError.hpp` (`<expected>`, `<optional>`, `<string>`, `<cstdint>`)<br>**MODIFY:** `core/TransformPipeline.hpp`, `core/ElementRegistry.hpp`, `core/RangeReductionRegistry.hpp`, `core/TensorColumnBuilders.hpp`, `core/DataManagerIntegration.hpp`, `io/PipelineLoader.hpp`, `extension/ParameterBinding.hpp`, `extension/gatherResult/GatherPipelineExecutor.hpp` | `None` | `TransformsV2` + downstream `TensorDesign`, `Diagnostics`, `TransformsV2_Widget` |
-| `TensorDesign` | `Tier 2` | **NEW:** `CompiledTensorDesignPlan.hpp` (`IPayloadProvider` + cross-clock `ClockTicks` plan returning `std::expected<..., PipelineError>`, shared by `TensorDesignBuilder.cpp` & `CompiledShadowDag.cpp` + non-throwing `nlohmann::json::parse`) | `None` | `TensorDesign` + `CompiledShadowDag.cpp` |
-| `Diagnostics` | `Tier 2` | `None` (`CompiledShadowDag.cpp` delegates `"TensorDesign"` nodes to `CompiledTensorDesignPlan`—deleting ~270 lines of duplicate `TensorDesign` replay code—and `CompiledShadowDag.cpp`, `MonteCarloPropagator.cpp`, `DeltaIntervalPropagator.cpp`, `Perturbations/*.cpp` delete 14 blanket `try/catch` blocks) | `None` | `Diagnostics` `.cpp` files only |
-| `WhiskerToolbox` | `Tier 3` | `None` (`TransformsV2Properties_Widget.cpp` updates 2 `executePipeline*` preview sites from `try/catch` to `if (!result)`) | `None` | 1 UI `.cpp` file |
-| `test_entity_state_machine` & `TransformsV2` tests | `Test` | Update `~8` direct `executePipeline*` test call sites + add fault-injection test asserting `std::out_of_range` escapes unswallowed | `None` | Leaf test binaries |
-
-#### 3. Literal C++ Header Sketches Grouped by Exact File Path (Google)
-
-```cpp
-// NEW: src/TransformsV2/core/PipelineError.hpp
-// Lightweight Tier-2 error contract for expected configuration, type, lookup, and cancellation failures.
-#include <cstddef>
-#include <cstdint>
-#include <optional>
-#include <string>
-
-namespace Neuralyzer::Transforms::V2 {
-
-enum class PipelineErrorCode : std::uint8_t {
-    EmptyPipeline = 0,
-    UnknownTransform = 1,
-    UnknownRangeReduction = 2,
-    ParameterParseError = 3,
-    ParameterBindingError = 4,
-    InputTypeMismatch = 5,
-    OutputTypeMismatch = 6,
-    MissingInputSource = 7,
-    NullContainerOutput = 8,
-    Cancelled = 9
-};
-
-struct PipelineError {
-    PipelineErrorCode code = PipelineErrorCode::InputTypeMismatch;
-    std::optional<std::size_t> step_index{};
-    std::string operation_name{};
-    std::string message{};
-};
-
-[[nodiscard]] std::string formatPipelineError(PipelineError const & error);
-} // namespace Neuralyzer::Transforms::V2
-
-// MODIFY: src/TransformsV2/core/TransformPipeline.hpp
-// Expected orchestration errors return std::unexpected(PipelineError); pure element kernels stay Out(In, Params, ComputeContext).
-#include "PipelineError.hpp"
-#include <expected>
-
-namespace Neuralyzer::Transforms::V2 {
-
-[[nodiscard]] std::expected<DataTypeVariant, PipelineError> executePipeline(
-        DataTypeVariant const & input,
-        TransformPipeline const & pipeline,
-        ComputeContext const & ctx = {});
-
-[[nodiscard]] std::expected<DataTypeVariant, PipelineError> executePipelineWithProvenance(
-        DataTypeVariant const & input,
-        TransformPipeline const & pipeline,
-        PipelineExecutionProvenance & out_provenance,
-        ComputeContext const & ctx = {});
-
-template<typename InElement, typename Value>
-[[nodiscard]] std::expected<ValueProjectionFactoryV2<InElement, Value>, PipelineError>
-bindValueProjectionV2(TransformPipeline const & pipeline);
-} // namespace Neuralyzer::Transforms::V2
-
-// MODIFY: src/TransformsV2/core/ElementRegistry.hpp & src/TransformsV2/io/PipelineLoader.hpp
-// Dynamic dispatch uses std::any_cast<Params>(&params_any) and std::get_if<T>(&variant); zero std::bad_any_cast throws.
-namespace Neuralyzer::Transforms::V2 {
-class ElementRegistry {
-public:
-    [[nodiscard]] std::expected<DataTypeVariant, PipelineError> executeContainerTransformDynamic(
-            std::string const & name,
-            DataTypeVariant const & input_variant,
-            std::any const & params_any,
-            ComputeContext const & ctx = {}) const;
-
-    [[nodiscard]] std::expected<BatchVariant, PipelineError> executeTimeGroupedWithDynamicParams(
-            std::string const & name,
-            BatchVariant const & input_batch,
-            std::any const & params_any,
-            std::type_index input_type,
-            std::type_index output_type,
-            std::type_index param_type) const;
-};
-} // namespace Neuralyzer::Transforms::V2
-
-namespace Neuralyzer::Transforms::V2::Examples {
-[[nodiscard]] std::expected<PipelineStep, PipelineError> createPipelineStepFromRegistry(
-        ElementRegistry const & registry,
-        std::string const & transform_name,
-        std::any const & params_any);
-} // namespace Neuralyzer::Transforms::V2::Examples
-
-// MODIFY: src/TransformsV2/core/TensorColumnBuilders.hpp
-// Validates source types, recipes, and sub-pipelines eagerly at build time; Tier-1 ColumnProviderFn stays untouched.
-namespace Neuralyzer::TensorBuilders {
-
-[[nodiscard]] std::expected<ColumnProviderFn, Transforms::V2::PipelineError> buildProviderFromRecipe(
-        DataManager & dm,
-        ColumnRecipe const & recipe,
-        std::vector<TimeFrameIndex> const & row_times,
-        std::shared_ptr<DigitalIntervalSeries const> const & intervals);
-
-[[nodiscard]] std::expected<ColumnProviderFn, Transforms::V2::PipelineError> buildIntervalPipelineProvider(
-        IPayloadProvider const & payloads,
-        EntityId source_id,
-        std::shared_ptr<DigitalIntervalSeries const> intervals,
-        Transforms::V2::TransformPipeline const & pipeline);
-} // namespace Neuralyzer::TensorBuilders
-```
-
-#### 4. Alternatives Considered & Stepwise Exit Gates (`Steps S4.4a–S4.4c`)
-* **Alternatives Considered:**
-  * *Selected:* Migrate Tier-2 orchestration/dispatch/builder boundaries to `std::expected<T, PipelineError>`, leave pure element & container math kernels value-returning, keep Tier-1 `LazyColumnTensorStorage` untouched, and delete blanket `catch (std::exception const &)` / `catch (...)` across `TransformsV2`, `TensorDesign`, and `Diagnostics`.
-  * *Rejected:*
-    1. **Test-only `#ifdef` or runtime `rethrow_exceptions` toggle around existing `try/catch` blocks:** Violates Mandatory Stop-Rule #1 (Test/Production Firewall) *and* still fails technically—because expected validation mismatches currently throw `std::runtime_error("Transform not found")` / `std::runtime_error("Input type mismatch")`, rethrowing inside fuzzers would crash on routine schema/type mismatches unless expected paths stop throwing first.
-    2. **Wrapping every per-element `Out(In, Params)` transform kernel in `std::expected<Out, PipelineError>`:** Adds branch/payload overhead inside `512`-element L1 batch loops and forces signature churn across `50+` pure mathematical kernels that have no expected runtime error state.
-    3. **Changing Tier-1 `ColumnProviderFn` to `std::function<std::expected<std::vector<float>, PipelineError>()>`:** Violates Mandatory Stop-Rule #3 by leaking Tier-2 `TransformsV2` types downward into Tier-1 `TensorData`.
-* **Stepwise Exit Gates:**
-  - [ ] **`Step S4.4a` (`PipelineError` + `TransformPipeline` / `ElementRegistry` / `RangeReductionRegistry` / `PipelineLoader`):** Zero `throw std::runtime_error` or `catch (...)` remain in `TransformsV2/core/{TransformPipeline,ElementRegistry,RangeReductionRegistry,TypeChainResolver}*`, `io/*`, `extension/ParameterBinding*`, or `algorithms/*`; pointer `std::any_cast<T>(&v)` replaces all 6 `catch (std::bad_any_cast)` probes in `DataManagerIntegration.cpp`.
-  - [ ] **`Step S4.4b` (`TensorColumnBuilders` + `CompiledTensorDesignPlan` Deduplication + Blanket-Catch Removal in Commands, `TensorDesign`, & `Diagnostics`):** `TensorColumnBuilders` and `CompiledTensorDesignPlan` convert cross-clock timestamp/offset lookups through physical `ClockTicks` and return `std::expected<..., PipelineError>`; `CompiledShadowDag.cpp` replaces its hand-rolled `TensorDesign` evaluator with `CompiledTensorDesignPlan`; and `RunTransformsV2Pipeline*.cpp`, `DataManagerIntegration.cpp`, `TensorDesignBuilder.cpp`, `CompiledShadowDag.cpp`, `MonteCarloPropagator.cpp`, `DeltaIntervalPropagator.cpp`, and `Perturbations/*.cpp` propagate `PipelineError` via `std::expected` with zero blanket `catch (std::exception const &)` around pipeline/DAG execution.
-  - [ ] **`Step S4.4c` (Deterministic Fault-Injection Verification Gate):** A dedicated test in `tests/Entity/oracle_v2/` registers a synthetic fault-injecting test transform throwing `std::out_of_range` and verifies that `RunTransformsV2Pipeline::execute()` and `CompiledShadowDag::evaluateOnce()` **do not catch it** (preventing silent Bucket `0: IdentityInvariant` masking), while invalid transform names / mismatched container types cleanly return `CommandResult::error` / `std::unexpected` without throwing.
-
----
-
 ### Phase S5: Coverage-Guided Google `FuzzTest` Integration, Trace Shrinking, & $N = 200{,}000$ Big-O Gate (`Wave 3`)
 
 #### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
@@ -512,5 +367,6 @@ struct FuzzActionDescriptor {
 | :---: | :--- | :--- | :---: | :--- |
 | **Done** | **Phases S1–S3 (`27 / 27` core gate)** | Entity Track A `Phases 0–3`, Track B `Phase 4` + `Steps 5.1–5.3` (`ProvenanceDag` `OpNode` arena, batched `TransformsV2`, `CloneData` + `CopyByEntityIds`), & [Command Observer `Phases C1–C4`](../Commands/command_observer_roadmap.md) | Archived in [entity_lineage_v2_completed.md](entity_lineage_v2_completed.md) | `27 / 27` core commands (`10` undoable) live; **1 sidecar entry per new `ICommand`** |
 | **Done** | **Phase S4** (`31 / 31` green) | Entity `Steps 5.4a–5.4e` (container mutation receipts & `owning*Span()`), [Widget Command Routing `Phases W1–W3`](../Commands/widget_command_routing_roadmap.md), [Diagnostics `Level 1` Core (`CompiledShadowDag`)](../architecture/uncertainty_and_diagnostics_roadmap.md), & `FUZZ-003`–`FUZZ-008` fixes | Bugfixes only (`0` test hooks in `src/`) | **$0$ lines per new `TransformsV2` algorithm** |
-| **Wave 2.5**<br>*(Next)* | **Phases S4.3 & S4.4** (`29 / 29` cmds + `Laws U1–U4` + `std::expected<T, PipelineError>`) | **Co-Impl with:** [Diagnostics Level-1 Hardening (`Steps 1.6–1.7`)](../architecture/uncertainty_and_diagnostics_roadmap.md#step-16-specification-level-1-propagation-guardrails-shared-step-1-noise--provenance-continuity) + [Entity `Phase 6A`](entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-peri-event-tensordesign-presets--transformsv2-consolidation) (`AxisScale`, `peri_event_time_grid`, `TransformsV2` rate/filter/estimand algorithms) | **`Tier 2` only** in `S4.4` (`TransformsV2`, `TensorDesign`, `Diagnostics`; `0` Tier-0/1 edits, `0` test hooks in `src/`) | **`0` test lines** for all 7 `Phase 6A` / `Step 1.7` `TransformsV2` algorithms; STL throws no longer masked as `IdentityInvariant` |
+| **Done** | **Phase S4.4** (`std::expected<T, PipelineError>`) | Exception-free `TransformsV2` / `TensorDesign` / `Diagnostics` orchestration & fault-injection unmasking gate ([`PipelineError.qmd`](../transforms_v2/PipelineError.qmd)) | **`Tier 2` only** (`TransformsV2`, `TensorDesign`, `Diagnostics`; `0` Tier-0/1 edits, `0` test hooks in `src/`) | STL throws no longer masked as `IdentityInvariant` |
+| **Wave 2.5**<br>*(Next)* | **Phase S4.3** (`29 / 29` cmds + `Laws U1–U4`) | **Co-Impl with:** [Diagnostics Level-1 Hardening (`Steps 1.6–1.7`)](../architecture/uncertainty_and_diagnostics_roadmap.md#step-16-specification-level-1-propagation-guardrails-shared-step-1-noise--provenance-continuity) + [Entity `Phase 6A`](entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-peri-event-tensordesign-presets--transformsv2-consolidation) (`AxisScale`, `peri_event_time_grid`, `TransformsV2` rate/filter/estimand algorithms) | **None** (`0` `src/` edits in `S4.3`) | **`0` test lines** for all 7 `Phase 6A` / `Step 1.7` `TransformsV2` algorithms |
 | **Wave 3** | **Phase S5** *(Ready)* | **Parallel with:** [Widget Command Routing `Phase W4`](../Commands/widget_command_routing_roadmap.md) + [Propagated Uncertainty & Diagnostics `Levels 2–5`](../architecture/uncertainty_and_diagnostics_roadmap.md#pre-level-2-prerequisite-gate-entity-phase-6a--unified-12-tutorial-dag-recipe-map) + [Entity `Phase 6B`](entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-peri-event-tensordesign-presets--transformsv2-consolidation) | **None** (`0` `src/` edits) | ~120 lines `FUZZ_TEST` adapter |

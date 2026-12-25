@@ -20,6 +20,8 @@
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TransformsV2/Commands/RunTransformsV2Pipeline.hpp"
+#include "TransformsV2/core/ComputeContext.hpp"
+#include "TransformsV2/core/ElementRegistryRegistration.hpp"
 #include "TransformsV2/io/PipelineLibrary.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
 #include "TransformsV2/register_transformsv2_commands.hpp"
@@ -29,12 +31,15 @@
 #include <nlohmann/json.hpp>
 #include <rfl/json.hpp>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <numbers>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -418,4 +423,129 @@ TEST_CASE("MonteCarloPropagator supports 2D TensorData targets and returns clean
         };
         CHECK_FALSE(propagateMonteCarlo(*fx.dm, disconnected).has_value());
     }
+}
+
+namespace {
+
+struct ShadowDagFaultParams {
+    float scale = 1.0f;
+};
+
+bool g_arm_shadow_dag_out_of_range = false;
+
+struct ScopedShadowDagFaultArm {
+    ScopedShadowDagFaultArm() noexcept { g_arm_shadow_dag_out_of_range = true; }
+    ~ScopedShadowDagFaultArm() { g_arm_shadow_dag_out_of_range = false; }
+    ScopedShadowDagFaultArm(ScopedShadowDagFaultArm const &) = delete;
+    ScopedShadowDagFaultArm & operator=(ScopedShadowDagFaultArm const &) = delete;
+};
+
+constexpr char kShadowDagFaultTransformName[] = "__ShadowDagFaultInjectedOutOfRange__";
+
+void ensureShadowDagFaultTransformRegistered() {
+    auto & reg = Neuralyzer::Transforms::V2::ElementRegistry::instance();
+    if (reg.isContainerTransform(kShadowDagFaultTransformName)) {
+        return;
+    }
+    Neuralyzer::Transforms::V2::Examples::registerPipelineStepFactoryFor<ShadowDagFaultParams>();
+    Neuralyzer::Transforms::V2::ContainerTransformMetadata meta{};
+    meta.name = kShadowDagFaultTransformName;
+    meta.description = "Shadow DAG fault-injection test transform";
+    meta.category = "Tests";
+    meta.is_expensive = true;
+    meta.is_deterministic = true;
+    meta.supports_cancellation = false;
+    static auto const s_transform_reg =
+            Neuralyzer::Transforms::V2::RegisterContainerTransform<
+                    AnalogTimeSeries,
+                    AnalogTimeSeries,
+                    ShadowDagFaultParams>(
+                    kShadowDagFaultTransformName,
+                    [](AnalogTimeSeries const & in,
+                       ShadowDagFaultParams const & p,
+                       Neuralyzer::Transforms::V2::ComputeContext const &)
+                            -> std::shared_ptr<AnalogTimeSeries> {
+                        if (g_arm_shadow_dag_out_of_range) {
+                            throw std::out_of_range("synthetic out_of_range in shadow replay kernel");
+                        }
+                        auto const vals = in.getAnalogTimeSeries();
+                        std::vector<float> out_vals(vals.begin(), vals.end());
+                        for (float & v: out_vals) {
+                            v *= p.scale;
+                        }
+                        auto out = std::make_shared<AnalogTimeSeries>(
+                                std::move(out_vals), in.getTimeSeries());
+                        out->setTimeFrame(in.getTimeFrame());
+                        return out;
+                    },
+                    std::move(meta));
+    (void) s_transform_reg;
+}
+
+}// namespace
+
+TEST_CASE("CompiledShadowDag fault injection propagates kernel exceptions unswallowed and returns expected error on payload mismatch",
+          "[Diagnostics][CompiledShadowDag][FaultInjection]") {
+    ensureShadowDagFaultTransformRegistered();
+
+    auto dm = std::make_shared<DataManager>();
+    auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30});
+    dm->setTime(TimeKey("cam"), tf);
+
+    auto sig = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{2.0f, 4.0f, 6.0f, 8.0f},
+            std::vector<TimeFrameIndex>{
+                    TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}, TimeFrameIndex{3}});
+    sig->setTimeFrame(tf);
+    dm->setData<AnalogTimeSeries>("sig", sig, TimeKey("cam"));
+    EntityId const src_id = dm->resolveDataKey("sig");
+    REQUIRE(src_id.isValid());
+
+    auto const tmp_path =
+            std::filesystem::temp_directory_path() / "neuralyzer_shadow_dag_fault_pipeline.json";
+    {
+        std::ofstream out(tmp_path);
+        REQUIRE(out.is_open());
+        out << R"({"steps":[{"step_id":"fault_step","transform_name":")"
+            << kShadowDagFaultTransformName
+            << R"(","parameters":{"scale":2.0}}]})";
+    }
+
+    commands::RunTransformsV2Pipeline cmd(commands::RunTransformsV2PipelineParams{
+            .input_key = "sig",
+            .output_key = "sig_derived",
+            .pipeline_path = tmp_path.string(),
+            .output_time_key = {}});
+    commands::CommandContext cmd_ctx;
+    cmd_ctx.data_manager = dm;
+    REQUIRE(cmd.execute(cmd_ctx).success);
+
+    EntityId const dst_id = dm->resolveDataKey("sig_derived");
+    REQUIRE(dst_id.isValid());
+
+    std::array<EntityId, 1> const roots{src_id};
+    auto dag = CompiledShadowDag::compile(
+            *dm, VersionedEntityId{.id = dst_id, .version = 0U}, roots);
+    REQUIRE(dag.has_value());
+    REQUIRE(dag->matchedRootVids().size() == 1U);
+    VersionedEntityId const src_vid = dag->matchedRootVids()[0];
+
+    // 1. Expected operational failure (wrong container variant in overlay) returns std::unexpected without throwing.
+    {
+        OverlayPayloadProvider bad_overlay(dm.get());
+        bad_overlay.putPayload(src_vid, DataTypeVariant{std::make_shared<PointData>()});
+        auto const eval_res = dag->evaluateOnce(bad_overlay);
+        CHECK_FALSE(eval_res.has_value());
+    }
+
+    // 2. Armed kernel programming bug (std::out_of_range) escapes evaluateOnce() unswallowed.
+    {
+        ScopedShadowDagFaultArm const armed;
+        OverlayPayloadProvider overlay(dm.get());
+        overlay.putPayload(src_vid, DataTypeVariant{sig});
+        CHECK_THROWS_AS((void) dag->evaluateOnce(overlay), std::out_of_range);
+    }
+
+    std::error_code ec;
+    (void) std::filesystem::remove(tmp_path, ec);
 }

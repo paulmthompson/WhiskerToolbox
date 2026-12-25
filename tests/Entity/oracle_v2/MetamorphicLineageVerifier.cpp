@@ -518,10 +518,10 @@ MetamorphicVerificationReport verifyPipelineMetamorphicLineage(
             }
             if (auto const x_prime = cloneWithPerturbedElements(
                         *src_payload_opt, non_ancestors, m1_forbidden, src_clock_sp.get())) {
-                try {
-                    DataTypeVariant const y_prime =
-                            Transforms::V2::executePipeline(*x_prime, pipeline);
-                    auto const y_prime_digests = hashElementsBitExact(y_prime);
+                auto const y_prime =
+                        Transforms::V2::executePipeline(*x_prime, pipeline);
+                if (y_prime.has_value()) {
+                    auto const y_prime_digests = hashElementsBitExact(*y_prime);
                     ++report.law_m1_checks;
                     if (!digestPreserved(dst_digests[j], j, n_dst, y_prime_digests)) {
                         report.ok = false;
@@ -531,9 +531,6 @@ MetamorphicVerificationReport verifyPipelineMetamorphicLineage(
                                 std::to_string(non_ancestors.size()) +
                                 " non-ancestor source element(s) altered y_j");
                     }
-                } catch (std::exception const & ex) {
-                    // Counterfactual input may fail domain validation on extreme perturbations.
-                    (void) ex;
                 }
             }
         }
@@ -564,10 +561,10 @@ MetamorphicVerificationReport verifyPipelineMetamorphicLineage(
                 }
                 if (auto const x_dprime = cloneWithPerturbedElements(
                             *src_payload_opt, {r}, m2_forbidden, src_clock_sp.get())) {
-                    try {
-                        DataTypeVariant const y_dprime =
-                                Transforms::V2::executePipeline(*x_dprime, pipeline);
-                        auto const y_dprime_digests = hashElementsBitExact(y_dprime);
+                    auto const y_dprime =
+                            Transforms::V2::executePipeline(*x_dprime, pipeline);
+                    if (y_dprime.has_value()) {
+                        auto const y_dprime_digests = hashElementsBitExact(*y_dprime);
                         ++report.law_m2_checks;
                         for (std::size_t const k: independent_outputs) {
                             if (!digestPreserved(dst_digests[k], k, n_dst, y_dprime_digests)) {
@@ -580,9 +577,6 @@ MetamorphicVerificationReport verifyPipelineMetamorphicLineage(
                                 break;
                             }
                         }
-                    } catch (std::exception const & ex) {
-                        // Counterfactual input may fail domain validation on extreme perturbations.
-                        (void) ex;
                     }
                 }
             }

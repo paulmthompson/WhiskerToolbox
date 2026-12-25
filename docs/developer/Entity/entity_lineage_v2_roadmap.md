@@ -30,7 +30,7 @@
 4. **Three Explicit Write Modes & `ContainerOrigin::ManualInMemory` Protection:**
    - `NewContainer` (`Mode 1`), `InPlaceRevision` (`Mode 2`: defaults to `Mode 1` when `ContainerOrigin::ManualInMemory` would be clobbered without disk/generator backing), and `WholesaleReplacement` (`Mode 3`: clears `FileOrigin` / `GeneratorRecipe` on the replaced key).
 5. **Pure, Exception-Free Transform Math & External Sidecar Policies:**
-   - Transform kernels stay 100% pure and non-throwing (`Out = F(In, Params)` / `std::shared_ptr<OutContainer>(InContainer const &, Params const &, ComputeContext const &)`), while `TransformsV2` orchestration reports expected configuration/type mismatches via `std::expected<T, PipelineError>` without blanket `try/catch` blocks that would swallow STL programming exceptions under `ShadowOracle` (see [`ShadowOracle` `Phase S4.4`](shadow_oracle_v2_roadmap.md#phase-s44-exception-free-transformsv2--shadow-dag-orchestration-stdexpectedt-pipelineerror)). Temporal `CouplingStencil` extraction (`TransformCouplingCatalog` in `TransformsV2`) and hyperparameter sensitivity (`TransformSensitivityRegistry` in `Diagnostics`) live in external registries keyed by transform name.
+   - Transform kernels stay 100% pure and non-throwing (`Out = F(In, Params)` / `std::shared_ptr<OutContainer>(InContainer const &, Params const &, ComputeContext const &)`), while `TransformsV2` orchestration reports expected configuration/type mismatches via `std::expected<T, PipelineError>` without blanket `try/catch` blocks that would swallow STL programming exceptions under `ShadowOracle` (see [`PipelineError.qmd`](../transforms_v2/PipelineError.qmd)). Temporal `CouplingStencil` extraction (`TransformCouplingCatalog` in `TransformsV2`) and hyperparameter sensitivity (`TransformSensitivityRegistry` in `Diagnostics`) live in external registries keyed by transform name.
 6. **`DataObject`-First Analysis Products (`TensorData` Over Bespoke Wrappers; `GatherResult` Strictly Ephemeral):**
    - Trial-aligned matrices (`[N_trials, T_bins]`), collapsed PSTHs/heatmaps (`[T_bins, 1]` / `[N_units, T_bins]`), autocorrelograms (`[L_lags, 1]`), and fixed-shape summary estimands (`[1, P]`) are represented directly as first-class **`TensorData`** containers (with `ContainerIdentity::version()`, `RowDescriptor`, `AxisScale`, `bindDetachedPreview` single-slot reuse, and `ProvenanceDag` `OpNode`s) rather than bespoke non-`DataObject` structs (`RateEstimate`, `PerTrialData`). `GatherResult<T>` stays strictly ephemeral inside `TensorColumnBuilders` and raw-event raster mappers.
 
@@ -100,7 +100,7 @@ public:
             std::string_view operation_name = {}) const;
 };
 
-// NEW (Phase 6A / ShadowOracle S4.4b): src/TensorDesign/CompiledTensorDesignPlan.hpp
+// NEW (Phase 6A): src/TensorDesign/CompiledTensorDesignPlan.hpp
 // Single IPayloadProvider-backed TensorDesign compiler/evaluator shared by TensorDesignBuilder and
 // Diagnostics::CompiledShadowDag (eliminating CompiledShadowDag.cpp's duplicate evaluator and
 // enforcing physical ClockTicks conversion whenever row_source and column TimeFrames differ).

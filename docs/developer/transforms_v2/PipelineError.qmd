@@ -1,0 +1,94 @@
+---
+title: "PipelineError & Exception-Free Orchestration"
+format: html
+---
+
+# `PipelineError` & Exception-Free Orchestration (`src/TransformsV2/core/PipelineError.hpp`)
+
+`PipelineError` and `PipelineErrorCode` (`Neuralyzer::Transforms::V2`) provide the Tier-2 value-based error contract (`std::expected<T, PipelineError>`) for `TransformsV2` pipeline orchestration, dynamic registry dispatch, parameter binding, JSON loading, and lazy tensor column construction.
+
+## Module Secrets, Tier Placement, & Non-Goals
+
+- **`TransformsV2` (`Tier 2` — `src/TransformsV2/`):** Hides step-level type validation, `std::any` / `std::variant` pointer-probing (`std::any_cast<T>(&v)`, `std::get_if<T>(&var)`), non-throwing JSON parameter parsing, and cooperative `ComputeContext` cancellation behind `std::expected<T, PipelineError>`.
+- **`TensorDesign` & `Diagnostics` (`Tier 2` — `src/TensorDesign/`, `src/Diagnostics/`):** Propagate `PipelineError` directly without blanket `try / catch (std::exception const &)` or `catch (...)` wrappers around pipeline execution or `CompiledShadowDag::evaluateOnce()`. Consequently, genuine C++ programming bugs (`std::out_of_range`, `std::bad_variant_access`, `std::logic_error`) escape unswallowed during testing and `ShadowOracle` fuzzing rather than masquerading as expected operational rejections.
+- **Explicit Non-Goals:**
+  - **Zero overhead on pure math kernels:** Registered element (`Out(In const &, Params const &, ComputeContext const &)`) and container (`std::shared_ptr<Out>(In const &, Params const &, ComputeContext const &)`) functions keep their direct return signatures (`0 B` `std::expected` wrapper inside `512`-element L1 `TypedParamExecutor::executeBatch` loops).
+  - **Tier-0 & Tier-1 isolation:** `TensorData` (`LazyColumnTensorStorage.hpp` `ColumnProviderFn`) learns zero `TransformsV2` types. `TensorColumnBuilders` validates recipes, container types, gather capability, and reductions eagerly at build time; if a live source container is retired after lazy tensor construction, the closure logs a diagnostic and returns quiet `NaN`s instead of throwing.
+
+---
+
+## Layering & Build-Graph Summary
+
+| CMake Target | Tier | Public `.hpp` Contract | `target_link_libraries` Delta |
+| :--- | :---: | :--- | :--- |
+| `TensorData` | `Tier 1` | Untouched (`ColumnProviderFn = std::function<std::vector<float>()>`) | `None` |
+| `TransformsV2` | `Tier 2` | `core/PipelineError.hpp`, `core/TransformPipeline.hpp`, `core/ElementRegistry.hpp`, `core/RangeReductionRegistry.hpp`, `core/TensorColumnBuilders.hpp`, `io/PipelineLoader.hpp`, `extension/ParameterBinding.hpp` | `None` |
+| `TensorDesign` | `Tier 2` | Consumes `std::expected<ColumnProviderFn, PipelineError>` with non-throwing `nlohmann::json::parse(..., false)` | `None` |
+| `Diagnostics` | `Tier 2` | `CompiledShadowDag`, `MonteCarloPropagator`, `DeltaIntervalPropagator`, and `Perturbations/*` propagate `std::expected` without blanket `try/catch` | `None` |
+
+---
+
+## Public Header Contract
+
+```cpp
+// src/TransformsV2/core/PipelineError.hpp
+namespace Neuralyzer::Transforms::V2 {
+
+enum class PipelineErrorCode : std::uint8_t {
+    EmptyPipeline = 0,
+    UnknownTransform = 1,
+    UnknownRangeReduction = 2,
+    ParameterParseError = 3,
+    ParameterBindingError = 4,
+    InputTypeMismatch = 5,
+    OutputTypeMismatch = 6,
+    MissingInputSource = 7,
+    NullContainerOutput = 8,
+    ShapeMismatch = 9,
+    UnsupportedOperation = 10,
+    Cancelled = 11
+};
+
+struct PipelineError {
+    PipelineErrorCode code = PipelineErrorCode::InputTypeMismatch;
+    std::optional<std::size_t> step_index{};
+    std::string operation_name{};
+    std::string message{};
+};
+
+/// Wraps `std::any` safely inside `std::expected<ErasedValue, PipelineError>` without triggering
+/// libstdc++ `<expected>` recursive constraint evaluation on `std::any`'s forwarding constructor.
+struct ErasedValue {
+    std::any value{};
+};
+
+[[nodiscard]] std::string_view pipelineErrorCodeToString(PipelineErrorCode code) noexcept;
+[[nodiscard]] std::string formatPipelineError(PipelineError const & error);
+
+} // namespace Neuralyzer::Transforms::V2
+```
+
+```cpp
+// src/TransformsV2/core/TransformPipeline.hpp
+namespace Neuralyzer::Transforms::V2 {
+
+[[nodiscard]] std::expected<DataTypeVariant, PipelineError> executePipeline(
+        DataTypeVariant const & input,
+        TransformPipeline const & pipeline,
+        ComputeContext const & ctx = {});
+
+[[nodiscard]] std::expected<DataTypeVariant, PipelineError> executePipelineWithProvenance(
+        DataTypeVariant const & input,
+        TransformPipeline const & pipeline,
+        PipelineExecutionProvenance & out_provenance,
+        ComputeContext const & ctx = {});
+
+} // namespace Neuralyzer::Transforms::V2
+```
+
+---
+
+## Verification
+
+- **Pipeline, Registry, Parameter Binding, & Column-Builder Suites:** `tests/TransformsV2/` (`test_TransformsV2_all`) and `tests/GatherResult/GatherResult_ValueStore.test.cpp`.
+- **Fault-Injection & `ShadowOracle` Unmasking Gates:** `tests/Entity/oracle_v2/MetamorphicLineageVerifier.test.cpp` and `tests/Diagnostics/MonteCarloPropagator.test.cpp` register armed synthetic `std::out_of_range` transforms verifying that `executePipeline()`, `RunTransformsV2Pipeline::execute()`, `verifyPipelineMetamorphicLineage()`, and `CompiledShadowDag::evaluateOnce()` propagate kernel programming bugs unswallowed while returning `PipelineError` / `CommandResult::error` on operational rejections.

@@ -107,12 +107,9 @@ struct CoverageCounters {
             if (!cont.has_value()) {
                 continue;
             }
-            try {
-                if (TypeIndexMapper::containerToElement(*cont) == emeta->input_type) {
-                    return fam;
-                }
-            } catch (std::exception const & ex) {
-                (void) ex;
+            if (auto const elem = TypeIndexMapper::tryContainerToElement(*cont);
+                elem.has_value() && *elem == emeta->input_type) {
+                return fam;
             }
         }
     }
@@ -157,14 +154,12 @@ void verifyPipelineModesAndLineage(
         }
     }
 
-    DataTypeVariant out_var;
     PipelineExecutionProvenance prov;
-    try {
-        out_var = executePipelineWithProvenance(*src_var, pipeline, prov);
-    } catch (std::exception const & ex) {
-        (void) ex;
+    auto out_res = executePipelineWithProvenance(*src_var, pipeline, prov);
+    if (!out_res.has_value()) {
         return;
     }
+    DataTypeVariant out_var = std::move(*out_res);
 
     // 1. Mode 1: Out-of-place DerivedTransformMapping
     std::string const out_key = "s4_out_" + std::to_string(++next_serial);
@@ -229,11 +224,9 @@ void verifyPipelineModesAndLineage(
         orig.has_value() && *orig == ContainerOrigin::ManualInMemory) {
         DataTypeVariant probe;
         PipelineExecutionProvenance probe_prov;
-        try {
-            probe = executePipelineWithProvenance(*src_var, pipeline, probe_prov);
-        } catch (std::exception const & ex) {
-            (void) ex;
-            probe = DataTypeVariant{};
+        if (auto probe_res = executePipelineWithProvenance(*src_var, pipeline, probe_prov);
+            probe_res.has_value()) {
+            probe = std::move(*probe_res);
         }
         bool const valid_probe = std::visit(
                 [](auto const & p) -> bool { return static_cast<bool>(p); }, probe);
@@ -281,14 +274,12 @@ void verifyPipelineModesAndLineage(
         return;
     }
     std::size_t const before_count = containerElementCount(*derived_in);
-    DataTypeVariant revised;
     PipelineExecutionProvenance rev_prov;
-    try {
-        revised = executePipelineWithProvenance(*derived_in, pipeline, rev_prov);
-    } catch (std::exception const & ex) {
-        (void) ex;
+    auto rev_res = executePipelineWithProvenance(*derived_in, pipeline, rev_prov);
+    if (!rev_res.has_value()) {
         return;
     }
+    DataTypeVariant revised = std::move(*rev_res);
     std::size_t const after_count = containerElementCount(revised);
 
     VersionedEntityId const before_vid = snapshotHostedContainerVersion(dm, out_key);
