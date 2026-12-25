@@ -128,6 +128,46 @@ TimeFrameIndex TimeFrame::getIndexAtTime(ClockTicks time, bool preceding) const 
     }
 }
 
+std::optional<TimeFrameIndex> TimeFrame::resolveIndexAtTime(
+        ClockTicks time,
+        ClockLookupMode mode) const {
+    if (_times.empty()) {
+        return std::nullopt;
+    }
+
+    auto const it = std::ranges::lower_bound(_times, time);
+
+    if (it != _times.end() && *it == time) {
+        return TimeFrameIndex(std::distance(_times.begin(), it));
+    }
+
+    if (mode == ClockLookupMode::Exact) {
+        return std::nullopt;
+    }
+
+    if (it == _times.end()) {
+        return TimeFrameIndex(static_cast<std::int64_t>(_times.size() - 1U));
+    }
+
+    if (it == _times.begin()) {
+        return TimeFrameIndex(0);
+    }
+
+    auto const prev = it - 1;
+    // Signed values satisfy prev < time < it; unsigned subtraction avoids signed overflow across int64_t extremes.
+    std::uint64_t const dist_prev =
+            static_cast<std::uint64_t>(time.getValue()) -
+            static_cast<std::uint64_t>(prev->getValue());
+    std::uint64_t const dist_next =
+            static_cast<std::uint64_t>(it->getValue()) -
+            static_cast<std::uint64_t>(time.getValue());
+
+    if (dist_prev <= dist_next) {
+        return TimeFrameIndex(std::distance(_times.begin(), prev));
+    }
+    return TimeFrameIndex(std::distance(_times.begin(), it));
+}
+
 int TimeFrame::checkFrameInbounds(int frame_id) const {
 
     if (frame_id < 0) {
