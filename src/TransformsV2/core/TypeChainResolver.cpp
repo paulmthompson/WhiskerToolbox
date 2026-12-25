@@ -8,6 +8,7 @@
 #include "DataManager/utils/ContainerTypeIndex.hpp"
 #include "ElementRegistry.hpp"
 
+#include <optional>
 #include <ranges>
 
 namespace Neuralyzer::Transforms::V2 {
@@ -27,31 +28,29 @@ namespace {
  * For float, it depends on whether the chain is currently in a
  * ragged context (e.g., RaggedAnalogTimeSeries) or not.
  */
-std::type_index resolveContainerFromElement(std::type_index element_type,
-                                            bool is_ragged) {
+[[nodiscard]] std::optional<std::type_index> resolveContainerFromElement(
+        std::type_index element_type,
+        bool is_ragged) noexcept {
     if (element_type == typeid(float)) {
         return is_ragged
-                       ? TypeIndexMapper::stringToContainer("RaggedAnalogTimeSeries")
-                       : TypeIndexMapper::stringToContainer("AnalogTimeSeries");
+                       ? TypeIndexMapper::tryStringToContainer("RaggedAnalogTimeSeries")
+                       : TypeIndexMapper::tryStringToContainer("AnalogTimeSeries");
     }
-    return TypeIndexMapper::elementToContainer(element_type);
+    return TypeIndexMapper::tryElementToContainer(element_type);
 }
 
 /**
  * @brief Map an individual input type (element or container) to a container type.
  */
-std::type_index individualInputToContainerType(std::type_index individual_type) {
-    try {
-        return TypeIndexMapper::elementToContainer(individual_type);
-    } catch (...) {
-        return individual_type;
-    }
+[[nodiscard]] std::type_index individualInputToContainerType(
+        std::type_index individual_type) noexcept {
+    return TypeIndexMapper::tryElementToContainer(individual_type).value_or(individual_type);
 }
 
 /**
  * @brief Check whether @p container matches any slot of a multi-input transform.
  */
-bool containerMatchesMultiInput(
+[[nodiscard]] bool containerMatchesMultiInput(
         std::type_index container,
         std::vector<std::type_index> const & individual_input_types) {
     return std::ranges::any_of(individual_input_types, [&](std::type_index const & input_type) {
@@ -62,16 +61,17 @@ bool containerMatchesMultiInput(
 /**
  * @brief Resolve output container for a multi-input element transform.
  */
-std::type_index resolveMultiInputElementOutput(
+[[nodiscard]] std::optional<std::type_index> resolveMultiInputElementOutput(
         TransformMetadata const & meta,
-        bool is_ragged) {
+        bool is_ragged) noexcept {
     return resolveContainerFromElement(meta.output_type, is_ragged);
 }
 
 /**
  * @brief Resolve output container for a multi-input container transform.
  */
-std::type_index resolveMultiInputContainerOutput(ContainerTransformMetadata const & meta) {
+[[nodiscard]] std::type_index resolveMultiInputContainerOutput(
+        ContainerTransformMetadata const & meta) noexcept {
     return meta.output_container_type;
 }
 
@@ -89,20 +89,9 @@ TypeChainResult resolveTypeChain(
     auto & registry = ElementRegistry::instance();
 
     auto current_container = input_container_type;
-    std::type_index current_element{typeid(void)};
-    bool is_ragged = false;
-
-    // --- Derive initial element type from the container ----------------------
-    try {
-        current_element = TypeIndexMapper::containerToElement(current_container);
-    } catch (...) {
-        // Container-only type (e.g. TensorData, DigitalEventSeries) — no element
-        // type, but container transforms can still operate on it.
-        current_element = typeid(void);
-    }
-
-    // --- Derive initial ragged state -----------------------------------------
-    is_ragged = TypeIndexMapper::isContainerRagged(current_container);
+    std::type_index current_element =
+            TypeIndexMapper::tryContainerToElement(current_container).value_or(typeid(void));
+    bool is_ragged = TypeIndexMapper::isContainerRagged(current_container);
 
     // --- Walk the chain ------------------------------------------------------
     for (auto const & name: step_names) {
@@ -111,21 +100,19 @@ TypeChainResult resolveTypeChain(
 
         // ---- Container-level transform? ------------------------------------
         auto const * cmeta = registry.getContainerMetadata(name);
-        if (cmeta) {
+        if (cmeta != nullptr) {
             if (cmeta->is_multi_input && cmeta->individual_input_types.size() >= 2) {
                 info.is_valid = containerMatchesMultiInput(current_container, cmeta->individual_input_types);
                 auto const output_container = resolveMultiInputContainerOutput(*cmeta);
-                try {
-                    info.output_type_name = TypeIndexMapper::containerToString(output_container);
-                } catch (...) {
-                    info.output_type_name = cmeta->output_type_name;
-                }
+                std::string const mapped_name = TypeIndexMapper::containerToString(output_container);
+                info.output_type_name = (mapped_name == "Unknown" && !cmeta->output_type_name.empty())
+                                                ? cmeta->output_type_name
+                                                : mapped_name;
 
                 if (info.is_valid) {
                     current_container = output_container;
-                    try {
-                        current_element = TypeIndexMapper::containerToElement(current_container);
-                    } catch (...) { /* keep previous element type */
+                    if (auto const elem = TypeIndexMapper::tryContainerToElement(current_container)) {
+                        current_element = *elem;
                     }
                     is_ragged = TypeIndexMapper::isContainerRagged(current_container);
                 }
@@ -137,9 +124,8 @@ TypeChainResult resolveTypeChain(
 
                 if (info.is_valid) {
                     current_container = output_container;
-                    try {
-                        current_element = TypeIndexMapper::containerToElement(current_container);
-                    } catch (...) { /* keep previous element type */
+                    if (auto const elem = TypeIndexMapper::tryContainerToElement(current_container)) {
+                        current_element = *elem;
                     }
                     is_ragged = TypeIndexMapper::isContainerRagged(current_container);
                 }
@@ -148,7 +134,7 @@ TypeChainResult resolveTypeChain(
         } else {
             // ---- Element-level transform ------------------------------------
             auto const * meta = registry.getMetadata(name);
-            if (!meta) {
+            if (meta == nullptr) {
                 info.is_valid = false;
                 info.output_type_name = "Unknown";
                 result.steps.push_back(info);
@@ -161,20 +147,13 @@ TypeChainResult resolveTypeChain(
 
                 if (info.is_valid) {
                     current_element = meta->output_type;
-                    try {
-                        current_container = resolveMultiInputElementOutput(*meta, is_ragged);
-                    } catch (...) { /* keep previous container */
+                    if (auto const resolved = resolveMultiInputElementOutput(*meta, is_ragged)) {
+                        current_container = *resolved;
                     }
-                }
-
-                try {
-                    if (info.is_valid) {
-                        info.output_type_name = TypeIndexMapper::containerToString(current_container);
-                    } else {
-                        auto hypothetical = resolveMultiInputElementOutput(*meta, is_ragged);
-                        info.output_type_name = TypeIndexMapper::containerToString(hypothetical);
-                    }
-                } catch (...) {
+                    info.output_type_name = TypeIndexMapper::containerToString(current_container);
+                } else if (auto const hypothetical = resolveMultiInputElementOutput(*meta, is_ragged)) {
+                    info.output_type_name = TypeIndexMapper::containerToString(*hypothetical);
+                } else {
                     info.output_type_name = meta->output_type_name;
                 }
             } else {
@@ -187,25 +166,14 @@ TypeChainResult resolveTypeChain(
                     if (meta->is_time_grouped) {
                         is_ragged = !meta->produces_single_output;
                     }
-                    // Element-wise transforms preserve ragged state (no change)
 
-                    // Resolve container from element + ragged state
-                    try {
-                        current_container = resolveContainerFromElement(current_element, is_ragged);
-                    } catch (...) { /* keep previous container */
+                    if (auto const resolved = resolveContainerFromElement(current_element, is_ragged)) {
+                        current_container = *resolved;
                     }
-                }
-
-                // Output name: when valid, use the resolved container.
-                // When invalid, show what the transform would produce in isolation.
-                try {
-                    if (info.is_valid) {
-                        info.output_type_name = TypeIndexMapper::containerToString(current_container);
-                    } else {
-                        auto hypothetical = resolveContainerFromElement(meta->output_type, is_ragged);
-                        info.output_type_name = TypeIndexMapper::containerToString(hypothetical);
-                    }
-                } catch (...) {
+                    info.output_type_name = TypeIndexMapper::containerToString(current_container);
+                } else if (auto const hypothetical = resolveContainerFromElement(meta->output_type, is_ragged)) {
+                    info.output_type_name = TypeIndexMapper::containerToString(*hypothetical);
+                } else {
                     info.output_type_name = "Unknown";
                 }
             }

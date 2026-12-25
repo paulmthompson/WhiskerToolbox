@@ -19,6 +19,7 @@ set(TRANSFORM_V2_SOURCES
         core/ElementRegistry.cpp
         core/ElementRegistry.hpp
         core/ElementRegistryRegistration.hpp
+        core/PipelineError.hpp
         core/RangeReductionRegistry.hpp
         core/RangeReductionRegistryRegistration.hpp
         core/RegisteredTransforms.cpp

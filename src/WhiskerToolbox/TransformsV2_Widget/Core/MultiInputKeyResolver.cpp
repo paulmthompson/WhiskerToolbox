@@ -29,11 +29,7 @@ std::optional<size_t> findMatchingInputSlot(
 }// namespace
 
 std::type_index individualInputToContainerType(std::type_index individual_type) {
-    try {
-        return TypeIndexMapper::elementToContainer(individual_type);
-    } catch (...) {
-        return individual_type;
-    }
+    return TypeIndexMapper::tryElementToContainer(individual_type).value_or(individual_type);
 }
 
 std::optional<MultiInputTransformInfo> getMultiInputTransformInfo(std::string const & transform_name) {
