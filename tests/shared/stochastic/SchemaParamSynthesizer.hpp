@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <optional>
 #include <random>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -121,7 +122,18 @@ struct SynthesizedParamDraw {
 };
 
 /**
- * @brief `ParameterSchema`-driven JSON argument synthesizer for contract fuzzing.
+ * @brief Deterministic FuzzTest/property-test knob streams mapped onto a `ParameterSchema`
+ *        without requiring a live `DataManager` or `std::mt19937_64`.
+ */
+struct DeterministicKnobSlice {
+    std::span<double const> numeric_knobs{};
+    std::span<std::uint8_t const> choice_knobs{};
+    std::uint16_t fallback_seed = 0U;
+    bool allow_out_of_range = false;
+};
+
+/**
+ * @brief `ParameterSchema`-driven JSON argument synthesizer for contract and coverage-guided fuzzing.
  */
 class SchemaParamSynthesizer {
 public:
@@ -134,6 +146,15 @@ public:
             std::mt19937_64 & rng,
             std::uint64_t & next_symbol_serial,
             ContractFuzzSynthesisOptions const & options = {});
+
+    /**
+     * @brief Synthesize a deterministic JSON parameter object string from coverage-guided
+     *        numeric and discrete knob spans (passing in-range finite values through verbatim
+     *        to preserve `trace-cmp` feedback).
+     */
+    [[nodiscard]] static std::string synthesizeJsonFromKnobs(
+            ParameterSchema const & schema,
+            DeterministicKnobSlice const & knobs);
 };
 
 }// namespace Neuralyzer::TestStochastic

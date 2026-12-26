@@ -7,8 +7,8 @@ format: html
 
 WhiskerToolbox uses two complementary fuzzing engines to catch both low-level parsing/memory bugs and high-level multi-step state-machine bugs:
 
-1. **Google `FuzzTest` (`tests/fuzz/`, `25` binaries / `135` `FUZZ_TEST`s, Linux + Clang only):**
-   Coverage-guided byte- and structure-mutated fuzzing for file loaders/savers (CSV, Binary, Cap'n Proto, Parquet, OpenCV), JSON pipelines, `TransformsV2` parameters, `AutoParamWidget`, `TensorDesign`, and headless `EditorState` / ADS workspace docking.
+1. **Google `FuzzTest` (`tests/fuzz/`, `26` binaries / `138` `FUZZ_TEST`s, Linux + Clang only):**
+   Coverage-guided byte- and structure-mutated fuzzing for file loaders/savers (CSV, Binary, Cap'n Proto, Parquet, OpenCV), JSON pipelines, `TransformsV2` parameters and full multi-step `TransformPipeline` execution (`fuzz_transforms_v2_execution`), `AutoParamWidget`, `TensorDesign`, and headless `EditorState` / ADS workspace docking.
 2. **`ShadowOracle` v2 (`tests/Entity/oracle_v2/`, Catch2 target `test_entity_state_machine`):**
    Stateful multi-step algebraic and metamorphic fuzzing across `DataManager`, `EntityRegistry`, `EntityGroupManager`, `77` `DataObject` methods, `27` core `ICommand`s (expanding to `29` cross-module commands with `BuildTensorDesign` and `PropagateUncertainty`, wrapping `TransformsV2` pipelines, `DataSynthesizer` generators, `IO`, and `ForEachKey`), Copy-on-Write views (`Law A3`), LIFO `undo()` stacks (`Law A1`), and counterfactual lineage (`Laws M1 & M2`), amplified by deterministic **Swarm Testing** verb-subset selection.
 
@@ -32,7 +32,7 @@ cmake --preset linux-clang-fuzz \
   -DCMAKE_PREFIX_PATH=/path/to/Qt/6.7.3/gcc_64 \
   -DQt6_DIR=/path/to/Qt/6.7.3/gcc_64/lib/cmake/Qt6 > config_fuzz_log.txt 2>&1
 
-# Build ONLY ShadowOracle + all 25 FuzzTest binaries (skips GUI app & unrelated unit tests)
+# Build ONLY ShadowOracle + all 26 FuzzTest binaries (skips GUI app & unrelated unit tests)
 cmake --build --preset linux-clang-fuzz \
   --target test_entity_state_machine fuzz_all > build_fuzz_log.txt 2>&1
 ```
@@ -47,7 +47,7 @@ cmake --build --preset linux-clang-fuzz \
 
 | Profile | `ShadowOracle` Defaults | Google `FuzzTest` Defaults | Typical Wall Time (`4–8` cores) |
 | :--- | :--- | :--- | :---: |
-| `smoke` | `1,000` seeds × `32–52` steps (fixed `base_seed`, `50%` swarm) | Unit/property smoke across all `25` binaries (no continuous mutation) | `~1 min` |
+| `smoke` | `1,000` seeds × `32–52` steps (fixed `base_seed`, `50%` swarm) | Unit/property smoke across all `26` binaries (no continuous mutation) | `~1 min` |
 | `burn` | `50,000` seeds × `64` steps (UTC-date `base_seed`, `70%` swarm) | Plateau-stopped per-`FUZZ_TEST` (`warmup=15s`, `idle=45s`, `max=180s`, shared pool `900s`) | `~15–25 min` |
 | `nightly` | `300,000` seeds × `80` steps (UTC-date `base_seed`, `75%` swarm) | Plateau-stopped per-`FUZZ_TEST` (`warmup=15s`, `idle=60s`, `max=600s`, shared pool `3600s`) | `~1.5–2 hrs` |
 
@@ -121,7 +121,7 @@ python3 tools/ci/run_nightly_fuzz.py \
   --preset linux-clang-fuzz \
   --stage fuzztest \
   --profile nightly \
-  --fuzz-filter "fuzz_transform_pipeline|fuzz_workspace_file|fuzz_real_widget_roundtrip|fuzz_json_pipeline_resolver|fuzz_v2_parameter_io" \
+  --fuzz-filter "fuzz_transforms_v2_execution|fuzz_transform_pipeline|fuzz_workspace_file|fuzz_real_widget_roundtrip|fuzz_json_pipeline_resolver|fuzz_v2_parameter_io" \
   --plateau-window-sec 120 \
   --max-target-sec 900 \
   --total-fuzz-budget-sec 3600 \

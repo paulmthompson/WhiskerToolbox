@@ -94,32 +94,9 @@ using Neuralyzer::TypeTraits::TypeIndexMapper;
         return eligibility_predicate ? eligibility_predicate(name)
                                      : isDefaultEligibleFuzzTransform(name);
     };
-    std::vector<std::string> candidates;
-
-    for (std::string const & cname: reg.getContainerTransformsForInputType(current_container)) {
-        if (is_eligible(cname)) {
-            candidates.push_back(cname);
-        }
-    }
-
-    std::type_index current_elem{typeid(void)};
-    try {
-        current_elem = TypeIndexMapper::containerToElement(current_container);
-    } catch (...) {
-        current_elem = typeid(void);
-    }
-
-    if (current_elem != std::type_index(typeid(void))) {
-        for (std::string const & ename: reg.getTransformsForInputType(current_elem)) {
-            if (is_eligible(ename)) {
-                candidates.push_back(ename);
-            }
-        }
-    }
-
-    std::ranges::sort(candidates);
-    auto const dedup = std::ranges::unique(candidates);
-    candidates.erase(dedup.begin(), dedup.end());
+    auto candidates =
+            reg.getCompatibleTransformsForContainer(current_container, /*include_multi_input=*/false);
+    std::erase_if(candidates, [&](std::string const & name) { return !is_eligible(name); });
     return candidates;
 }
 

@@ -6,6 +6,7 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
+#include "DataManager/utils/DataTypeIndexBridge.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Lines/Line_Data.hpp"
@@ -47,29 +48,7 @@ ClockTicks frameIndexToClockTicks(TimeFrameIndex const idx, TimeFrame const * cl
 }
 
 std::size_t containerElementCount(DataTypeVariant const & container) {
-    return std::visit(
-            [](auto const & ptr) -> std::size_t {
-                if (!ptr) {
-                    return 0U;
-                }
-                using T = std::decay_t<decltype(*ptr)>;
-                if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
-                    return ptr->getNumSamples();
-                } else if constexpr (std::is_same_v<T, PointData> ||
-                                     std::is_same_v<T, LineData> ||
-                                     std::is_same_v<T, MaskData> ||
-                                     std::is_same_v<T, RaggedAnalogTimeSeries>) {
-                    return ptr->getTotalEntryCount();
-                } else if constexpr (std::is_same_v<T, DigitalEventSeries> ||
-                                     std::is_same_v<T, DigitalIntervalSeries>) {
-                    return ptr->size();
-                } else if constexpr (std::is_same_v<T, TensorData>) {
-                    return ptr->numRows();
-                } else {
-                    return 0U;
-                }
-            },
-            container);
+    return Neuralyzer::TypeTraits::variantElementCount(container).value_or(0U);
 }
 
 std::vector<std::uint64_t> hashElementsBitExact(DataTypeVariant const & container) {

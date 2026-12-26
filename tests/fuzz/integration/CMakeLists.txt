@@ -36,3 +36,6 @@ add_fuzz_test(fuzz_transform_pipeline)
 
 # TensorDesign registry composition fuzz test
 add_subdirectory(TensorDesign)
+
+# TransformsV2 coverage-guided pipeline execution fuzz test
+add_subdirectory(TransformsV2)

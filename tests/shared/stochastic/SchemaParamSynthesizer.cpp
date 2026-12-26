@@ -1566,4 +1566,201 @@ SynthesizedParamDraw SchemaParamSynthesizer::synthesizeContractFuzz(
     return draw;
 }
 
+namespace {
+
+struct KnobStreamCursor {
+    DeterministicKnobSlice const & slice;
+    std::size_t num_idx = 0U;
+    std::size_t choice_idx = 0U;
+
+    [[nodiscard]] double nextDouble() noexcept {
+        if (!slice.numeric_knobs.empty()) {
+            double const v = slice.numeric_knobs[num_idx % slice.numeric_knobs.size()];
+            ++num_idx;
+            return v;
+        }
+        std::uint64_t const mix =
+                (static_cast<std::uint64_t>(slice.fallback_seed) * 11400714819323198485ULL) +
+                (++num_idx * 0x9E3779B97F4A7C15ULL);
+        return static_cast<double>(mix % 33ULL) * 0.5 - 4.0;
+    }
+
+    [[nodiscard]] std::uint8_t nextChoice() noexcept {
+        if (!slice.choice_knobs.empty()) {
+            std::uint8_t const c = slice.choice_knobs[choice_idx % slice.choice_knobs.size()];
+            ++choice_idx;
+            return c;
+        }
+        ++choice_idx;
+        return static_cast<std::uint8_t>((slice.fallback_seed + choice_idx * 17U) & 0xFFU);
+    }
+};
+
+[[nodiscard]] rfl::Generic synthesizeScalarFromKnobs(
+        ParameterFieldDescriptor const & field,
+        std::string const & scalar_type,
+        KnobStreamCursor & cursor) {
+    if (!field.allowed_values.empty()) {
+        std::uint8_t const pick = cursor.nextChoice();
+        return rfl::Generic{field.allowed_values[pick % field.allowed_values.size()]};
+    }
+    if (scalar_type == "bool") {
+        return rfl::Generic{(cursor.nextChoice() & 1U) != 0U};
+    }
+
+    if (scalar_type == "int" || scalar_type == "int64_t" ||
+        scalar_type == "size_t" || scalar_type == "uint32_t") {
+        double const raw = cursor.nextDouble();
+        if (field.name == "image_width" || field.name == "image_height") {
+            std::int64_t const bounded =
+                    std::isfinite(raw)
+                            ? std::clamp<std::int64_t>(
+                                      static_cast<std::int64_t>(std::llround(raw)), -2, 64)
+                            : -1;
+            return rfl::Generic{static_cast<int>(bounded)};
+        }
+        if (cursor.slice.allow_out_of_range) {
+            std::int64_t const wild =
+                    std::isfinite(raw)
+                            ? std::clamp<std::int64_t>(
+                                      static_cast<std::int64_t>(std::llround(raw)), -64, 128)
+                            : -1;
+            return rfl::Generic{static_cast<int>(wild)};
+        }
+
+        std::int64_t lo = -8;
+        std::int64_t hi = 32;
+        if (field.min_value.has_value()) {
+            lo = static_cast<std::int64_t>(
+                    field.is_exclusive_min ? (std::floor(*field.min_value) + 1.0)
+                                           : std::ceil(*field.min_value));
+        }
+        if (field.max_value.has_value()) {
+            hi = static_cast<std::int64_t>(
+                    field.is_exclusive_max ? (std::ceil(*field.max_value) - 1.0)
+                                           : std::floor(*field.max_value));
+        } else {
+            hi = std::max<std::int64_t>(lo + 24, 16);
+        }
+        if (lo > hi) {
+            std::swap(lo, hi);
+        }
+        hi = std::min<std::int64_t>(hi, lo + 64);
+
+        if (std::isfinite(raw)) {
+            auto const candidate = static_cast<std::int64_t>(std::llround(raw));
+            if (candidate >= lo && candidate <= hi) {
+                return rfl::Generic{static_cast<int>(candidate)};
+            }
+            std::uint64_t const span = static_cast<std::uint64_t>(hi - lo) + 1ULL;
+            std::uint64_t const folded =
+                    static_cast<std::uint64_t>(std::abs(candidate % 1048576LL)) % span;
+            return rfl::Generic{static_cast<int>(lo + static_cast<std::int64_t>(folded))};
+        }
+        return rfl::Generic{static_cast<int>(lo)};
+    }
+
+    if (scalar_type == "float" || scalar_type == "double") {
+        double const raw = cursor.nextDouble();
+        if (cursor.slice.allow_out_of_range) {
+            if (!std::isfinite(raw)) {
+                return rfl::Generic{-1.0};
+            }
+            return rfl::Generic{std::clamp(raw, -512.0, 2048.0)};
+        }
+
+        double lo = -64.0;
+        double hi = 512.0;
+        if (field.min_value.has_value()) {
+            double const eps = std::max(1e-5, std::abs(*field.min_value) * 1e-4);
+            lo = field.is_exclusive_min ? (*field.min_value + eps) : *field.min_value;
+        }
+        if (field.max_value.has_value()) {
+            double const eps = std::max(1e-5, std::abs(*field.max_value) * 1e-4);
+            hi = field.is_exclusive_max ? (*field.max_value - eps) : *field.max_value;
+        } else if (auto const def_val = parseDefaultNumeric(field); def_val.has_value()) {
+            hi = std::max({lo + 32.0, std::clamp(std::abs(*def_val) * 2.0, 32.0, 40000.0), 512.0});
+        } else if (lo >= hi) {
+            hi = lo + 64.0;
+        }
+        if (lo > hi) {
+            std::swap(lo, hi);
+        }
+
+        if (std::isfinite(raw) && raw >= lo && raw <= hi) {
+            return rfl::Generic{raw};
+        }
+        if (!std::isfinite(raw) || hi <= lo) {
+            return rfl::Generic{lo};
+        }
+        double wrapped = std::fmod(std::abs(raw), hi - lo);
+        if (!std::isfinite(wrapped)) {
+            wrapped = 0.0;
+        }
+        return rfl::Generic{std::clamp(lo + wrapped, lo, hi)};
+    }
+
+    if (field.default_value_json.has_value()) {
+        if (auto parsed = rfl::json::read<rfl::Generic>(*field.default_value_json)) {
+            return std::move(*parsed);
+        }
+    }
+    return rfl::Generic{std::string("fuzz")};
+}
+
+// NOLINTNEXTLINE(misc-no-recursion)
+void synthesizeSchemaObjectFromKnobs(
+        ParameterSchema const & schema,
+        KnobStreamCursor & cursor,
+        rfl::Generic::Object & out_obj) {
+    for (ParameterFieldDescriptor const & field: schema.fields) {
+        if (field.is_optional && (cursor.nextChoice() & 3U) == 0U) {
+            continue;
+        }
+        if (field.is_variant && !field.variant_alternatives.empty()) {
+            std::uint8_t const pick = cursor.nextChoice();
+            VariantAlternative const & alt =
+                    field.variant_alternatives[pick % field.variant_alternatives.size()];
+            rfl::Generic::Object sub_obj;
+            sub_obj[field.variant_discriminator] = rfl::Generic{alt.tag};
+            if (alt.schema) {
+                synthesizeSchemaObjectFromKnobs(*alt.schema, cursor, sub_obj);
+            }
+            out_obj[field.name] = rfl::Generic{std::move(sub_obj)};
+            continue;
+        }
+        if (field.type_name == "struct" && field.nested_schema) {
+            rfl::Generic::Object sub_obj;
+            synthesizeSchemaObjectFromKnobs(*field.nested_schema, cursor, sub_obj);
+            out_obj[field.name] = rfl::Generic{std::move(sub_obj)};
+            continue;
+        }
+        if (field.is_vector) {
+            std::size_t const len = static_cast<std::size_t>(cursor.nextChoice() % 4U);
+            rfl::Generic::Array arr;
+            arr.reserve(len);
+            for (std::size_t k = 0U; k < len; ++k) {
+                arr.push_back(synthesizeScalarFromKnobs(field, field.vector_element_type, cursor));
+            }
+            out_obj[field.name] = rfl::Generic{std::move(arr)};
+            continue;
+        }
+        out_obj[field.name] = synthesizeScalarFromKnobs(field, field.type_name, cursor);
+    }
+}
+
+}// namespace
+
+std::string SchemaParamSynthesizer::synthesizeJsonFromKnobs(
+        ParameterSchema const & schema,
+        DeterministicKnobSlice const & knobs) {
+    if (schema.fields.empty()) {
+        return "{}";
+    }
+    KnobStreamCursor cursor{.slice = knobs};
+    rfl::Generic::Object obj;
+    synthesizeSchemaObjectFromKnobs(schema, cursor, obj);
+    return rfl::json::write(rfl::Generic{std::move(obj)});
+}
+
 }// namespace Neuralyzer::TestStochastic
