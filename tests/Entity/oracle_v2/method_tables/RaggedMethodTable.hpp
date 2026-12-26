@@ -180,8 +180,13 @@ struct RaggedMethodCatalog {
                 break;
             }
             case 1ULL: {
-                auto range_copy = primary.createTimeRangeCopy(t0, t1);
-                (void) range_copy.getTotalEntryCount();
+                if (auto const src_ptr = session.dm->getData<DerivedT>(key)) {
+                    auto const tf = src_ptr->getTimeFrame();
+                    auto const c0 = tf ? tf->getTimeAtIndex(t0) : ClockTicks{t0.getValue()};
+                    auto const c1 = tf ? tf->getTimeAtIndex(t1) : ClockTicks{t1.getValue()};
+                    auto range_copy = DerivedT::createView(src_ptr, c0, c1)->materialize();
+                    (void) range_copy->getTotalEntryCount();
+                }
                 break;
             }
             case 2ULL: {
@@ -222,7 +227,7 @@ struct RaggedMethodCatalog {
                 .effective_contract = IdentityContract::IdentityInvariant,
                 .scope = makeReadOnlyScope(),
                 .type_name = kType,
-                .method_name = "createView_createTimeRangeCopy_and_materialize"};
+                .method_name = "createView_and_materialize"};
     }
 
     static MethodInvocationOutcome invokeGetMutableData(
@@ -493,7 +498,7 @@ struct RaggedMethodCatalog {
             {.type_name = kType, .method_name = "getAtTime_and_getEntityIdsAtTime", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeQueryAtTime},
             {.type_name = kType, .method_name = "getDataByEntityId_and_getTimeByEntityId", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeLookupByEntityId},
             {.type_name = kType, .method_name = "elementsView_view_and_createView_ClockTicksInterval", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeRangeIteration},
-            {.type_name = kType, .method_name = "createView_createTimeRangeCopy_and_materialize", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeDetachedCopiesAndMaterialize},
+            {.type_name = kType, .method_name = "createView_and_materialize", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeDetachedCopiesAndMaterialize},
             {.type_name = kType, .method_name = "getMutableData", .declared_contract = IdentityContract::InPlaceValueMutation, .invoke = &invokeGetMutableData},
             {.type_name = kType, .method_name = "changeImageSize", .declared_contract = IdentityContract::InPlaceValueMutation, .invoke = &invokeChangeImageSize},
             {.type_name = kType, .method_name = "addAtTime_copy", .declared_contract = IdentityContract::PureMint, .invoke = &invokeAddAtTimeCopy},

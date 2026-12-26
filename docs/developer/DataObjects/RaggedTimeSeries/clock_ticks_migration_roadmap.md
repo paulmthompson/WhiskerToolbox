@@ -359,7 +359,7 @@ Migrate every caller that already converts between clocks (projecting `TimePosit
   - **`IO/` loaders (6 compiled sites):** `CSVLoader.cpp:1150`, `HDF5Loader.cpp:235,289`, `Mask_Data_HDF5.cpp:19`, `OpenCVLoader.cpp:172`, `Mask_Data_Image.cpp:141`, `Point_Data_Parquet.cpp:83,86` (`Line_Data_LMDB.cpp` is commented out / uncompiled).
   - **`DataSynthesizer/` generators (9 sites):** `MovingLineGenerator`, `StraightLineGenerator`, `CircleMaskGenerator`, `EllipseMaskGenerator`, `MovingMaskGenerator`, `RectangleMaskGenerator`, `GridPointsGenerator`, `MovingPointGenerator`, `RandomPointsGenerator`.
   - **Same-clock output construction in transforms:** `mask_utils.cpp`, legacy `DataManager/transforms/` outputs (10 sites), and `TransformsV2` (`PointCoordinate.cpp`, `ContainerTransform.hpp`, `PipelineOutputBuilder.hpp`).
-- [ ] **5.2 Range Views (`createView`) & `createTimeRangeCopy` Removal:**
+- [x] **5.2 Range Views (`createView`) & `createTimeRangeCopy` Removal:**
   - `src/DataManager/utils/DataManagerTemporalSubset.cpp:71` & `src/GatherResult/GatherResult.hpp:901,919`: migrate to `ClockTicks` `createView` where appropriate, remove the dead `CopyableTimeRangeDataType` / `createTimeRangeCopy` fallback for ragged types, and **delete `createTimeRangeCopy`** from both `RaggedTimeSeries.hpp` & `SpatialRaggedTimeSeries.hpp`.
 - [ ] **5.3 `Commands` Receipt & Entity Transfers:**
   - Update `copyByEntityIdsWithReceipt` to derive source/destination clocks from `this->_time_frame` and `target._time_frame` (retiring the raw `TimeFrame const *` parameters in `CopyByEntityIds.cpp` and `CopyByTimeRange.cpp`).

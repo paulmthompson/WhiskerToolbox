@@ -259,40 +259,6 @@ public:
     // ========== Factory Methods for Views ==========
 
     /**
-     * @brief Create a filtered copy containing only entries in a time range
-     * 
-     * Creates a new RaggedTimeSeries (with owning storage) containing only
-     * entries within the specified time range [start, end] (inclusive).
-     * 
-     * @param start_time Start of time range (inclusive)
-     * @param end_time End of time range (inclusive)
-     * @return New RaggedTimeSeries containing only entries in the time range
-     */
-    [[nodiscard]] RaggedTimeSeries<TData, WithEntityIds> createTimeRangeCopy(
-            TimeFrameIndex start_time,
-            TimeFrameIndex end_time) const {
-
-        RaggedTimeSeries<TData, WithEntityIds> result;
-        result.setTimeFrame(_time_frame);
-
-        result._invalidateStorageCache();
-        for (size_t i = 0; i < _storage.size(); ++i) {
-            TimeFrameIndex const time = _storage.getTime(i);
-            if (time >= start_time && time <= end_time) {
-                if constexpr (WithEntityIds) {
-                    result._storage.append(time, _storage.getData(i), _storage.getEntityId(i));
-                } else {
-                    result._storage.append(time, _storage.getData(i));
-                }
-            }
-        }
-        result._updateStorageCache();
-        result._identity.edit_version = 1U;
-
-        return result;
-    }
-
-    /**
      * @brief Create a zero-copy Copy-on-Write view over `[start_time, end_time]` (inclusive).
      *
      * Accepts either physical `ClockTicks` bounds (resolved against @p source's `TimeFrame` to the

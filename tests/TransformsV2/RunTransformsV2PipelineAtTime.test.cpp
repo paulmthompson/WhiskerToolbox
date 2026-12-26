@@ -33,6 +33,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <numeric>
+
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -310,7 +312,9 @@ TEST_CASE("RunTransformsV2PipelineAtTime executes multi-step line pipeline at on
     auto const filepath = writePipelineJson(temp, makeResampleSubsegmentDescriptor());
 
     auto dm = std::make_shared<DataManager>();
-    auto const time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(251);
+    std::ranges::iota(times, 0);
+    auto const time_frame = std::make_shared<TimeFrame>(times);
     dm->setTime(TimeKey("default"), time_frame);
 
     auto const input_lines = resample_scenarios::two_diagonal_lines();
@@ -359,7 +363,9 @@ TEST_CASE("RunTransformsV2PipelineAtTime merge-overwrites existing LineData outp
     auto const filepath = writePipelineJson(temp, makeResampleOnlyDescriptor());
 
     auto dm = std::make_shared<DataManager>();
-    auto const time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(251);
+    std::ranges::iota(times, 0);
+    auto const time_frame = std::make_shared<TimeFrame>(times);
     dm->setTime(TimeKey("default"), time_frame);
 
     auto const input_lines = resample_scenarios::two_diagonal_lines();
@@ -429,7 +435,9 @@ TEST_CASE("RunTransformsV2PipelineAtTime accumulates frames in pre-existing empt
     auto const filepath = writePipelineJson(temp, makeSkeletonizeDescriptor());
 
     auto dm = std::make_shared<DataManager>();
-    auto const time_frame = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300, 400});
+    std::vector<int> times(401);
+    std::ranges::iota(times, 0);
+    auto const time_frame = std::make_shared<TimeFrame>(times);
     dm->setTime(TimeKey("camera_time"), time_frame);
 
     auto input_masks = std::make_shared<MaskData>();

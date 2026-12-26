@@ -272,10 +272,10 @@ TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, Pa
 
         // Derived copy/materialize factories produce freshly constructed version() == 1 snapshots
         auto const filtered_pts = PointData::createView(pts, std::unordered_set<EntityId>{p0})->materialize();
-        auto const range_pts = pts->createTimeRangeCopy(TimeFrameIndex{0}, TimeFrameIndex{10});
+        auto const range_pts = PointData::createView(pts, ClockTicks{0}, ClockTicks{10})->materialize();
         auto const mat_pts = pts->materialize();
         CHECK(filtered_pts->version() == 1U);
-        CHECK(range_pts.version() == 1U);
+        CHECK(range_pts->version() == 1U);
         CHECK(mat_pts->version() == 1U);
 
         // No-op ragged calls preserve version()
@@ -496,7 +496,7 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         CHECK_FALSE(def_tf.containerId().isValid());
 
         // Copy construction/cloning from bound DataObjects never aliases containerId()
-        auto const range_pts = pts->createTimeRangeCopy(TimeFrameIndex{0}, TimeFrameIndex{10});
+        auto const range_pts = PointData::createView(pts, ClockTicks{0}, ClockTicks{10})->materialize();
         DigitalEventSeries copied_ev(*events);
         DigitalIntervalSeries copied_iv(*intervals);
         TensorData copied_ten(*tensor_src);
@@ -504,12 +504,12 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         copied_ev.addEvent(TimeFrameIndex{99});
         copied_iv.addEvent(TimeFrameInterval{TimeFrameIndex{90}, TimeFrameIndex{95}});
         copied_ten.setColumnNames({"c0", "c1"});
-        CHECK_FALSE(range_pts.containerId().isValid());
+        CHECK_FALSE(range_pts->containerId().isValid());
         CHECK_FALSE(copied_ev.containerId().isValid());
         CHECK_FALSE(copied_iv.containerId().isValid());
         CHECK_FALSE(copied_ten.containerId().isValid());
         CHECK_FALSE(copied_tf.containerId().isValid());
-        CHECK(range_pts.version() == 1U);
+        CHECK(range_pts->version() == 1U);
         CHECK(copied_ev.version() == 2U);
         CHECK(copied_iv.version() == 2U);
         CHECK(copied_ten.version() == 2U);

@@ -1397,18 +1397,22 @@ TEST_CASE("RaggedTimeSeries<float, false> full non-entity container contract",
         CHECK(rebound->getTotalEntryCount() == 5);
     }
 
-    SECTION("Range constructor, createFromView, materialize, createTimeRangeCopy, and mergeOverwriteTo") {
+    SECTION("Range constructor, createFromView, materialize, createView, and mergeOverwriteTo") {
         std::vector<std::pair<TimeFrameIndex, float>> pairs{
                 {TimeFrameIndex{10}, 1.0f},
                 {TimeFrameIndex{10}, 2.0f},
                 {TimeFrameIndex{20}, 3.0f},
                 {TimeFrameIndex{30}, 4.0f}};
-        FloatSeries constructed(pairs);
-        constructed.setTimeFrame(tf);
-        CHECK(constructed.getTotalEntryCount() == 4);
+        auto constructed = std::make_shared<FloatSeries>(pairs);
+        constructed->setTimeFrame(tf);
+        CHECK(constructed->getTotalEntryCount() == 4);
 
-        auto range_copy = constructed.createTimeRangeCopy(TimeFrameIndex{10}, TimeFrameIndex{20});
-        CHECK(range_copy.getTotalEntryCount() == 3);
+        auto range_copy = FloatSeries::createView(
+                                  constructed,
+                                  TimeFrameIndex{10},
+                                  TimeFrameIndex{20})
+                                  ->materialize();
+        CHECK(range_copy->getTotalEntryCount() == 3);
 
         auto scaled_view = pairs | std::views::transform([](auto const & p) {
                                return std::make_pair(p.first, p.second * 10.0f);
@@ -1428,13 +1432,13 @@ TEST_CASE("RaggedTimeSeries<float, false> full non-entity container contract",
         patch.addAtTime(TimeFrameIndex{10}, std::vector<float>{77.0f}, NotifyObservers::No);
         patch.addAtTime(TimeFrameIndex{40}, 88.0f, NotifyObservers::No);
 
-        auto const merged = patch.mergeOverwriteTo(constructed, NotifyObservers::No);
+        auto const merged = patch.mergeOverwriteTo(*constructed, NotifyObservers::No);
         REQUIRE(merged.has_value());
         CHECK(merged.value_or(0U) == 2U);
-        CHECK(constructed.getTotalEntryCount() == 4);
-        REQUIRE(constructed.getSpanAtTime(TimeFrameIndex{10}).size() == 1);
-        CHECK(constructed.getSpanAtTime(TimeFrameIndex{10})[0] == 77.0f);
-        CHECK(constructed.getSpanAtTime(TimeFrameIndex{20})[0] == 3.0f);
-        CHECK(constructed.getSpanAtTime(TimeFrameIndex{40})[0] == 88.0f);
+        CHECK(constructed->getTotalEntryCount() == 4);
+        REQUIRE(constructed->getSpanAtTime(TimeFrameIndex{10}).size() == 1);
+        CHECK(constructed->getSpanAtTime(TimeFrameIndex{10})[0] == 77.0f);
+        CHECK(constructed->getSpanAtTime(TimeFrameIndex{20})[0] == 3.0f);
+        CHECK(constructed->getSpanAtTime(TimeFrameIndex{40})[0] == 88.0f);
     }
 }

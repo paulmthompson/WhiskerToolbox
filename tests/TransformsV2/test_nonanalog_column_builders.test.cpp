@@ -10,11 +10,7 @@
  * does NOT support MaskData/LineData/PointData because:
  *   1. GatherPipelineExecutor.cpp does not include their headers, so
  *      HasDataTraits<T> evaluates to false (no DataTraits visible).
- *   2. Even with includes, GatherResult<T>::create() fails because the
- *      CopyableTimeRangeDataType concept requires createTimeRangeCopy()
- *      to return T, but RaggedTimeSeries<ElementT>::createTimeRangeCopy()
- *      returns the base class type, not the derived type.
- *   3. element_type_of<T> has no specialization for these types.
+ *   2. element_type_of<T> has no specialization for these types.
  *
  * Tests annotated [IntervalGap] document this limitation and verify runtime
  * errors are raised. When gather support is added for these types, those tests
@@ -208,9 +204,8 @@ TEST_CASE("MaskData - empty pipeline rejected (non-float source)",
 // =============================================================================
 // MaskData — Pattern B (interval-row) — NOT YET SUPPORTED
 //
-// GatherResult<MaskData>::create() fails because CopyableTimeRangeDataType
-// concept is not satisfied (createTimeRangeCopy returns RaggedTimeSeries<Mask2D>,
-// not MaskData), and element_type_of<MaskData> has no specialization.
+// GatherPipelineExecutor does not yet support MaskData/LineData/PointData
+// (no element_type_of<T> specialization or DataTraits header includes).
 // These tests verify the runtime error.
 // =============================================================================
 
