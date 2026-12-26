@@ -231,8 +231,8 @@ void ThreeDPlotOpenGLWidget::onStateChanged() {
     }
 }
 
-void ThreeDPlotOpenGLWidget::updateTime(const std::shared_ptr<DataManager>& data_manager,
-                                        const TimePosition& position) {
+void ThreeDPlotOpenGLWidget::updateTime(std::shared_ptr<DataManager> const & data_manager,
+                                        TimePosition const & position) {
     // Cache the data manager and time position for reloading when keys change
     _last_data_manager = data_manager;
     _last_time_position = position;
@@ -252,7 +252,11 @@ void ThreeDPlotOpenGLWidget::updateTime(const std::shared_ptr<DataManager>& data
         return;
     }
 
-    // Collect points from all data keys
+    // Collect points from all data keys at the current physical clock timestamp
+    ClockTicks const current_ticks =
+            (position.time_frame && position.time_frame->getTotalFrameCount() > 0)
+                    ? position.time_frame->getTimeAtIndex(position.index)
+                    : ClockTicks{position.index.getValue()};
     std::vector<Point2D<float>> all_points;
 
     for (QString const & key_qstr: data_keys) {
@@ -264,8 +268,8 @@ void ThreeDPlotOpenGLWidget::updateTime(const std::shared_ptr<DataManager>& data
             continue;
         }
 
-        // Get points at the current time frame (returns a view)
-        auto points_view = point_data->getAtTime(position.index);
+        // Get points at the current clock timestamp (each PointData resolves against its own clock)
+        auto points_view = point_data->getAtTime(current_ticks);
 
         // Add points to collection
         for (auto const & point: points_view) {
