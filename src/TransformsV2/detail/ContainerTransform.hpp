@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <string>
@@ -118,25 +119,31 @@ std::shared_ptr<OutContainer> applyTimeGroupedTransform(
     // For RaggedAnalogTimeSeries → AnalogTimeSeries
     if constexpr (std::is_same_v<InContainer, RaggedAnalogTimeSeries> &&
                   std::is_same_v<OutContainer, AnalogTimeSeries>) {
-
-        // Collect all time indices
-        auto const times_view = input.getTimesWithData();
-        std::vector<TimeFrameIndex> time_indices(times_view.begin(), times_view.end());
+        std::size_t const expected_times = input.getTimeCount();
+        std::vector<TimeFrameIndex> time_indices;
         std::vector<OutElement> output_values;
-        output_values.reserve(time_indices.size());
+        time_indices.reserve(expected_times);
+        output_values.reserve(expected_times);
 
-        // Apply transform at each time point
-        for (auto time: time_indices) {
-            auto data_at_time = input.getSpanAtTime(time);
+        std::vector<InElement> group_buffer;
+        auto const flush_group = [&](TimeFrameIndex time) {
             auto result = registry.executeTimeGrouped<InElement, OutElement, Params>(
-                    transform_name, data_at_time, params);
+                    transform_name, std::span<InElement const>{group_buffer}, params);
+            time_indices.push_back(time);
+            output_values.push_back(result.empty() ? OutElement{} : result[0]);
+            group_buffer.clear();
+        };
 
-            // Should produce exactly one value for reduction
-            if (!result.empty()) {
-                output_values.push_back(result[0]);
-            } else {
-                output_values.push_back(OutElement{});
+        std::optional<TimeFrameIndex> current_time;
+        for (auto const elem: input.elements()) {
+            if (current_time.has_value() && elem.time() != *current_time) {
+                flush_group(*current_time);
             }
+            current_time = elem.time();
+            group_buffer.push_back(elem.value());
+        }
+        if (current_time.has_value()) {
+            flush_group(*current_time);
         }
 
         // Create output container directly from parallel vectors (avoids O(N log N) map + 64->32->64 narrowing)

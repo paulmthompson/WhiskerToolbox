@@ -42,8 +42,6 @@
 
 namespace Neuralyzer::Transforms::V2 {
 
-struct TimeSeriesOps;
-
 // ============================================================================
 // Empty parameter type for stateless transforms
 // ============================================================================
@@ -1118,52 +1116,9 @@ public:
         return it->second;
     }
 
-    // ========================================================================
-    // Time Series Operations (Type Erasure Support)
-    // ========================================================================
-
-public:
-    struct TimeSeriesOps {
-        // Get data at specific time (returns std::any containing the result)
-        // For RaggedTimeSeries: returns range/span
-        // For AnalogTimeSeries: returns optional<float>
-        std::function<std::any(std::any const & container, TimeFrameIndex time)> getAtTime;
-    };
-
-    /**
-     * @brief Register time series operations for a container type
-     */
-    template<typename Container>
-    void registerTimeSeriesOps() {
-        std::type_index type_idx = typeid(Container);
-        if (time_series_ops_.find(type_idx) != time_series_ops_.end()) {
-            return;
-        }
-
-        TimeSeriesOps ops;
-        ops.getAtTime = [](std::any const & container_any, TimeFrameIndex time) -> std::any {
-            auto const & container = std::any_cast<Container const &>(container_any);
-            return std::any{container.getAtTime(time)};
-        };
-        time_series_ops_[type_idx] = std::move(ops);
-    }
-
-    /**
-     * @brief Get time series operations for a type
-     */
-    TimeSeriesOps const & getTimeSeriesOps(std::type_index type_idx) const {
-        auto it = time_series_ops_.find(type_idx);
-        if (it == time_series_ops_.end()) {
-            throw std::runtime_error("No time series operations registered for type: " +
-                                     std::string(type_idx.name()));
-        }
-        return it->second;
-    }
-
 private:
     // Container operations for type erasure
     std::unordered_map<std::type_index, ContainerOps> container_ops_;
-    std::unordered_map<std::type_index, ElementRegistry::TimeSeriesOps> time_series_ops_;
 };
 
 // ============================================================================

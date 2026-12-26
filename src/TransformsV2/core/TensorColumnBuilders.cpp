@@ -22,6 +22,7 @@
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 #include "Tensors/storage/LazyColumnTensorStorage.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <cmath>// NAN
@@ -363,9 +364,22 @@ std::vector<float> sampleOutputAtRowTimes(
         } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
             std::vector<float> result;
             result.reserve(row_times.size());
+            auto const output_tf = ptr->getTimeFrame();
+            int const frame_count = output_tf ? output_tf->getTotalFrameCount() : 0;
             for (auto const & t: row_times) {
-                auto data = ptr->getSpanAtTime(t);
-                result.push_back(data.empty() ? NAN : data[0]);
+                if (frame_count > 0) {
+                    if (t.getValue() < 0 || t.getValue() >= frame_count) {
+                        result.push_back(NAN);
+                        continue;
+                    }
+                    auto const ticks = output_tf->getTimeAtIndex(t);
+                    auto const data = ptr->getSpanAtTime(ticks, ClockLookupMode::Exact);
+                    result.push_back(data.empty() ? NAN : data[0]);
+                } else {
+                    auto const data = ptr->getSpanAtTime(
+                            ClockTicks{t.getValue()}, ClockLookupMode::Exact);
+                    result.push_back(data.empty() ? NAN : data[0]);
+                }
             }
             return result;
 

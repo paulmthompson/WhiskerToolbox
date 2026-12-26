@@ -344,7 +344,7 @@ Migrate every caller that already converts between clocks (projecting `TimePosit
     - `DataTransform_Widget/Lines/LineBaseFlip_Widget/LineBaseFlip_Widget.cpp`
     - `IO/formats/CapnProto/CapnProtoLoader.cpp` & `CapnProtoFormatLoader.cpp`
     - `DataObjects/Lines/IO/LMDB/Line_Data_LMDB.cpp` *(uncompiled/commented out in `DataObjects/Lines/CMakeLists.txt`)*
-- [ ] **4.2 `TransformsV2`:**
+- [x] **4.2 `TransformsV2`:**
   - `src/TransformsV2/core/ElementRegistry.hpp:1146` (`TimeSeriesOps::getAtTime` — audit if dead or switch to `ClockTicks`).
   - `src/TransformsV2/core/TensorColumnBuilders.cpp:367` (`sampleOutputAtRowTimes` — pass `ClockTicks` or resolve against row `TimeFrame`).
   - `src/TransformsV2/detail/ContainerTransform.hpp:130` (`applyTimeGroupedTransform` — iterate contiguous time groups without random-access `getSpanAtTime(TimeFrameIndex)`).

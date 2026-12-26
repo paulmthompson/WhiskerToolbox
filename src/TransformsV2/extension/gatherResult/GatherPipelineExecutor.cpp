@@ -43,12 +43,12 @@ float extractSingleFloat(DataTypeVariant const & output) {
             return values[0];
 
         } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
-            auto times = ptr->getTimesWithData();
-            if (times.empty()) {
+            auto elements = ptr->elements();
+            auto it = elements.begin();
+            if (it == elements.end()) {
                 return NAN;
             }
-            auto data = ptr->getSpanAtTime(*times.begin());
-            return data.empty() ? NAN : data[0];
+            return (*it).value();
 
         } else {
             throw std::runtime_error(

@@ -49,6 +49,7 @@
 
 #include <cmath>
 #include <memory>
+#include <numeric>
 #include <vector>
 
 using namespace Neuralyzer::TensorBuilders;
@@ -134,6 +135,12 @@ std::vector<TimeFrameIndex> makeRowTimes(std::vector<int64_t> const & ts) {
     return result;
 }
 
+void populateDefaultTimeFrame(DataManager & dm, int num_frames = 20) {
+    std::vector<int> times(static_cast<std::size_t>(num_frames));
+    std::ranges::iota(times, 0);
+    dm.setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), /*overwrite=*/true);
+}
+
 }// anonymous namespace
 
 // =============================================================================
@@ -143,6 +150,7 @@ std::vector<TimeFrameIndex> makeRowTimes(std::vector<int64_t> const & ts) {
 TEST_CASE("MaskData - timestamp-row via CalculateMaskArea pipeline",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     // Masks at t=0 (2x2=4px), t=5 (3x3=9px), t=10 (5x5=25px)
     auto masks = createSquareMasks({{0, 2}, {5, 3}, {10, 5}});
     dm.setData<MaskData>("masks", masks, TimeKey("time"));
@@ -164,6 +172,7 @@ TEST_CASE("MaskData - timestamp-row via CalculateMaskArea pipeline",
 TEST_CASE("MaskData - timestamp-row with missing timestamps returns NaN",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     auto masks = createSquareMasks({{0, 2}, {5, 3}});
     dm.setData<MaskData>("masks", masks, TimeKey("time"));
 
@@ -230,6 +239,7 @@ TEST_CASE("MaskData - interval-row throws (gather not yet supported)",
 TEST_CASE("LineData - timestamp-row via CalculateLineLength pipeline",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     // Horizontal lines: t=0 (len=10), t=5 (len=20), t=10 (len=50)
     auto lines = createHorizontalLines({{0, 10.0f}, {5, 20.0f}, {10, 50.0f}});
     dm.setData<LineData>("lines", lines, TimeKey("time"));
@@ -251,6 +261,7 @@ TEST_CASE("LineData - timestamp-row via CalculateLineLength pipeline",
 TEST_CASE("LineData - timestamp-row with missing timestamps returns NaN",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     auto lines = createHorizontalLines({{0, 10.0f}, {5, 20.0f}});
     dm.setData<LineData>("lines", lines, TimeKey("time"));
 
@@ -344,6 +355,7 @@ TEST_CASE("PointData - interval-row throws (gather not supported)",
 TEST_CASE("Integration - lazy tensor with MaskData and LineData columns",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
 
     // Mask data: areas 4, 9, 16 at timestamps 0, 1, 2
     auto masks = createSquareMasks({{0, 2}, {1, 3}, {2, 4}});
@@ -398,6 +410,7 @@ TEST_CASE("Integration - lazy tensor with MaskData and LineData columns",
 TEST_CASE("MaskData - buildProviderFromRecipe with pipeline JSON",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     auto masks = createSquareMasks({{0, 2}, {5, 3}, {10, 5}});
     dm.setData<MaskData>("masks", masks, TimeKey("time"));
 
@@ -428,6 +441,7 @@ TEST_CASE("MaskData - buildProviderFromRecipe with pipeline JSON",
 TEST_CASE("LineData - buildProviderFromRecipe with pipeline JSON",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     auto lines = createHorizontalLines({{0, 10.0f}, {5, 20.0f}, {10, 50.0f}});
     dm.setData<LineData>("lines", lines, TimeKey("time"));
 
