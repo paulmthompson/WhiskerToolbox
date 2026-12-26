@@ -20,12 +20,10 @@ kj::Array<capnp::word> serializeLineData(LineData const * lineData) {
     capnp::MallocMessageBuilder message;
     LineDataProto::Builder lineDataProto = message.initRoot<LineDataProto>();
 
-    // Build a time-grouped map from flattened data for serialization
+    // Build a time-grouped map from flattened elements for serialization
     std::map<TimeFrameIndex, std::vector<Line2D const *>> time_to_lines;
-    for (auto [time, entity_id, line_ref]: lineData->flattened_data()) {
-        (void) entity_id;// Not serialized currently
-        // line_ref is std::reference_wrapper<Line2D const>, use addressof after conversion
-        time_to_lines[time].push_back(&static_cast<Line2D const &>(line_ref));
+    for (auto const elem: lineData->elements()) {
+        time_to_lines[elem.time()].push_back(&elem.data());
     }
 
     assert(time_to_lines.size() <= std::numeric_limits<unsigned int>::max());

@@ -6,8 +6,8 @@
 
 #include "CoreGeometry/line_resampling.hpp"
 #include "CoreGeometry/order_line.hpp"
-#include "Masks/utils/skeletonize.hpp"
 #include "CoreMath/parametric_polynomial_utils.hpp"
+#include "Masks/utils/skeletonize.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -85,7 +85,9 @@ std::shared_ptr<LineData> mask_to_line(MaskData const * mask_data,
     std::vector<long long> smoothing_times;
 
     size_t processed_masks = 0;
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
+    for (auto const elem: mask_data->elements()) {
+        auto const time = elem.time();
+        auto const & mask = elem.data();
 
         if (mask.empty()) {
             continue;
@@ -238,7 +240,7 @@ std::shared_ptr<LineData> mask_to_line(MaskData const * mask_data,
     return line_data;
 }
 
-///////////////////////////////////////////////////////////////////////////////// 
+/////////////////////////////////////////////////////////////////////////////////
 
 std::string MaskToLineOperation::getName() const {
     return "Convert Mask To Line";

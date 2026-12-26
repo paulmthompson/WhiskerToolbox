@@ -133,12 +133,12 @@ bool save(
         std::vector<float> ys;
         std::vector<int64_t> entity_ids;
 
-        for (auto const & [time, entity_id, point]: point_data->flattened_data()) {
-            times.push_back(time.getValue());
-            xs.push_back(point.x);
-            ys.push_back(point.y);
+        for (auto const elem: point_data->elements()) {
+            times.push_back(elem.time().getValue());
+            xs.push_back(elem.data().x);
+            ys.push_back(elem.data().y);
             if (format.include_entity_id) {
-                entity_ids.push_back(static_cast<int64_t>(entity_id.id));
+                entity_ids.push_back(static_cast<int64_t>(elem.id().id));
             }
         }
 

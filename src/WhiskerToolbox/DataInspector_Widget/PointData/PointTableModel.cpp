@@ -40,14 +40,16 @@ void PointTableModel::setPoints(PointData const * pointData) {
     if (pointData) {
         auto current_time = TimeFrameIndex(-1);
         int pointIndex = 0;
-        for (auto [time, entity_id, point_ref]: pointData->flattened_data()) {
+        for (auto const elem: pointData->elements()) {
+            auto const time = elem.time();
+            auto const entity_id = elem.id();
             // Track local index within time
             if (time != current_time) {
                 current_time = time;
                 pointIndex = 0;
             }
             auto frame = time.getValue();
-            auto const & point = static_cast<Point2D<float> const &>(point_ref);
+            auto const & point = elem.data();
             QString group_name = "No Group";
             if (_group_manager) {
                 int const group_id = _group_manager->getEntityGroup(entity_id);

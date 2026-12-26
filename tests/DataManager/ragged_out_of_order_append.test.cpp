@@ -6,7 +6,7 @@
  * Reproduces the NeuroSAM batch-inference workflow: a memory-frame label is
  * written at frame 50 before batch predictions are appended in ascending order
  * for frames 1–100. Media_Widget reads via getAtTime() and shows spurious masks;
- * MaskTableModel reads via flattened_data() and shows the true per-entry frames.
+ * MaskTableModel reads via elements() and shows the true per-entry frames.
  */
 
 #include "Lines/Line_Data.hpp"
@@ -49,10 +49,8 @@ std::size_t countMatchingTimesInRange(
 template<typename Series>
 std::size_t countFlattenedEntriesAtTime(Series const & series, TimeFrameIndex time) {
     std::size_t count = 0;
-    for (auto const & [entry_time, entity_id, data_ref]: series.flattened_data()) {
-        (void) entity_id;
-        (void) data_ref;
-        if (entry_time == time) {
+    for (auto const elem: series.elements()) {
+        if (elem.time() == time) {
             ++count;
         }
     }

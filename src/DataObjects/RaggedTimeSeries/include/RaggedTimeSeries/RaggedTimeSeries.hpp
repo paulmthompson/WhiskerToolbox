@@ -544,10 +544,9 @@ public:
      * This enables efficient transform pipelines without intermediate allocations:
      * @code
      * // Skeletonization without materializing intermediate results
-     * auto transformed_view = mask_data.flattened_data()
-     *     | std::views::transform([](auto tuple) {
-     *         auto const& [time, eid, mask_ref] = tuple;
-     *         return std::make_tuple(time, eid, skeletonize(mask_ref.get()));
+     * auto transformed_view = mask_data.elements()
+     *     | std::views::transform([](auto elem) {
+     *         return std::make_tuple(elem.time(), elem.id(), skeletonize(elem.data()));
      *     });
      * 
      * auto lazy_skeleton = RaggedTimeSeries<Line2D>::createFromView(
@@ -572,7 +571,7 @@ public:
      * @note For materialized (eager) storage, call .materialize() on the result
      * 
      * @see materialize() to convert lazy storage to owning storage
-     * @see flattened_data() to get a view over an existing RaggedTimeSeries
+     * @see elements() to get a view over an existing RaggedTimeSeries
      */
     template<typename Derived = RaggedTimeSeries<TData, WithEntityIds>,
              std::ranges::random_access_range ViewType>
@@ -1246,25 +1245,6 @@ public:
     }
 
     /**
-     * @brief Find the time frame index for a specific EntityId.
-     * 
-     * Returns the time frame associated with the given EntityId.
-     * 
-     * @param entity_id The EntityId to look up
-     * @return Optional containing the TimeFrameIndex if found, std::nullopt otherwise
-     */
-    [[nodiscard]] std::optional<TimeFrameIndex> getTimeByEntityId(EntityId entity_id) const
-        requires(WithEntityIds)
-    {
-        // Use O(1) storage lookup instead of registry-based lookup
-        auto idx_opt = _storage.findByEntityId(entity_id);
-        if (!idx_opt.has_value()) {
-            return std::nullopt;
-        }
-        return _storage.getTime(*idx_opt);
-    }
-
-    /**
      * @brief Resolve the internal storage `TimeFrameIndex` for @p entity_id if present in this container.
      *
      * @param entity_id Element `EntityId` to look up (`EntityId{0}` always returns `std::nullopt`).
@@ -1273,7 +1253,11 @@ public:
     [[nodiscard]] std::optional<TimeFrameIndex> findTimeByEntityId(EntityId entity_id) const
         requires(WithEntityIds)
     {
-        return getTimeByEntityId(entity_id);
+        auto idx_opt = _storage.findByEntityId(entity_id);
+        if (!idx_opt.has_value()) {
+            return std::nullopt;
+        }
+        return _storage.getTime(*idx_opt);
     }
 
     /**
@@ -1933,22 +1917,6 @@ public:
      */
     [[nodiscard]] auto elementsView() const {
         return elements();
-    }
-
-    /**
-     * @brief A flattened view of (Time, EntityId, TData) tuples.
-     *
-     * @deprecated Use elementsView() instead for concept-compliant iteration
-     */
-    [[nodiscard]] auto flattened_data() const
-        requires(WithEntityIds)
-    {
-        return std::views::iota(size_t{0}, _storage.size()) | std::views::transform([this](size_t idx) {
-                   return std::make_tuple(
-                           _storage.getTime(idx),
-                           _storage.getEntityId(idx),
-                           std::cref(_storage.getData(idx)));
-               });
     }
 
     /**

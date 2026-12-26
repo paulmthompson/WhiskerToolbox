@@ -287,10 +287,9 @@ TEST_CASE("Parquet PointData round-trip covers multi-point frames, NaN, EntityId
 
         std::vector<uint64_t> loaded_eids;
         std::vector<int64_t> loaded_times;
-        for (auto const & [t, eid, pt]: loaded->flattened_data()) {
-            loaded_times.push_back(t.getValue());
-            loaded_eids.push_back(eid.id);
-            (void) pt;
+        for (auto const elem: loaded->elements()) {
+            loaded_times.push_back(elem.time().getValue());
+            loaded_eids.push_back(elem.id().id);
         }
         CHECK(loaded_times == std::vector<int64_t>{2, 2, 9});
         CHECK(loaded_eids == std::vector<uint64_t>{101, 202, 303});

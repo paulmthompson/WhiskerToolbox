@@ -89,12 +89,10 @@ struct RaggedMethodCatalog {
         if (!live_ids.empty()) {
             EntityId const live_id =
                     live_ids[TestStochastic::randomIndex(rng, live_ids.size())];
-            auto const by_get_time = primary.getTimeByEntityId(live_id);
             auto const by_find_time = primary.findTimeByEntityId(live_id);
             auto const by_clock_ticks = primary.getClockTicksByEntityId(live_id);
             if (!primary.getDataByEntityId(live_id).has_value() ||
-                !by_get_time.has_value() ||
-                by_find_time != by_get_time ||
+                !by_find_time.has_value() ||
                 !by_clock_ticks.has_value()) {
                 throw std::logic_error("RaggedTimeSeries failed reverse lookup for live EntityId");
             }
@@ -111,7 +109,7 @@ struct RaggedMethodCatalog {
                 .effective_contract = IdentityContract::IdentityInvariant,
                 .scope = makeReadOnlyScope(),
                 .type_name = kType,
-                .method_name = "getDataByEntityId_and_getTimeByEntityId"};
+                .method_name = "getDataByEntityId_and_findTimeByEntityId"};
     }
 
     static MethodInvocationOutcome invokeRangeIteration(
@@ -496,7 +494,7 @@ struct RaggedMethodCatalog {
 
     static constexpr std::array<DataObjectMethodEntry<DerivedT>, 15> kEntries = {{
             {.type_name = kType, .method_name = "getAtTime_and_getEntityIdsAtTime", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeQueryAtTime},
-            {.type_name = kType, .method_name = "getDataByEntityId_and_getTimeByEntityId", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeLookupByEntityId},
+            {.type_name = kType, .method_name = "getDataByEntityId_and_findTimeByEntityId", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeLookupByEntityId},
             {.type_name = kType, .method_name = "elementsView_view_and_createView_ClockTicksInterval", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeRangeIteration},
             {.type_name = kType, .method_name = "createView_and_materialize", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeDetachedCopiesAndMaterialize},
             {.type_name = kType, .method_name = "getMutableData", .declared_contract = IdentityContract::InPlaceValueMutation, .invoke = &invokeGetMutableData},

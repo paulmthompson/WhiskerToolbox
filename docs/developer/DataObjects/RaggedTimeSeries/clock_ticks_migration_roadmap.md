@@ -364,9 +364,9 @@ Migrate every caller that already converts between clocks (projecting `TimePosit
 - [x] **5.3 `Commands` Receipt & Entity Transfers:**
   - Update `copyByEntityIdsWithReceipt` to derive source/destination clocks from `this->_time_frame` and `target._time_frame` (retiring the raw `TimeFrame const *` parameters in `CopyByEntityIds.cpp` and `CopyByTimeRange.cpp`).
   - Review `MoveByEntityIds.cpp` (`getTimeByEntityId` + `convert_time_index` + `moveByEntityIdsAtTimesWithReceipt`): let `moveByEntityIdsWithReceipt` perform cross-clock conversion internally using `this->_time_frame` and `target._time_frame`.
-- [ ] **5.4 Retire Deprecated `flattened_data()` & Deduplicate Storage-Coordinate Lookups:**
-  - Migrate remaining `flattened_data()` callers (e.g., `Commands/GetEntityIdsInRange.hpp`) to `elements()` / `elementsView()` and **delete `flattened_data()`**.
-  - `src/DataManager/IPayloadProvider.cpp` (lines 54, 455–460, 541, 644, 800, 838) and `src/DataManager/Entity/EntityInvariantChecker.cpp` (lines 358, 414) legitimately operate on storage-level `DiscreteElementLogicalCoord`; deduplicate `getTimeByEntityId` / `findTimeByEntityId` into one narrow storage-level seam (e.g., `findStorageIndexByEntityId` / `getEntityIdsAtStorageIndex`).
+- [x] **5.4 Retire Deprecated `flattened_data()` & Deduplicate Storage-Coordinate Lookups:**
+  - Migrated all remaining `flattened_data()` callers across production sources, `Commands/GetEntityIdsInRange.hpp`, `DataInspector_Widget` table models, IO savers, legacy transforms, and tests/fuzzers to `elements()`, and **deleted `flattened_data()`** from `RaggedTimeSeries.hpp`.
+  - Deduplicated storage-coordinate `EntityId -> std::optional<TimeFrameIndex>` lookups by **deleting `getTimeByEntityId`** and standardizing on `findTimeByEntityId` (alongside `getClockTicksByEntityId`), updating `EntityInvariantChecker`, `line_kalman_grouping.cpp`, `IdentityCommands.test.cpp`, and `RaggedMethodTable.hpp`.
 
 ---
 

@@ -67,16 +67,17 @@ std::map<TimeFrameIndex, Point2D<float>> extractGroundTruthForGroup(
     std::unordered_set<EntityId> entities_in_group(entities_vec.begin(), entities_vec.end());
 
     // Iterate through all times with data using the range API
-    for (auto const & [time, entity_id, point]: point_data->flattened_data()) {
+    for (auto const elem: point_data->elements()) {
         // Check if this entity belongs to the target group
-        if (entities_in_group.find(entity_id) != entities_in_group.end()) {
+        if (entities_in_group.find(elem.id()) != entities_in_group.end()) {
             // Apply scaling to convert from point space to mask space
+            auto const & point = elem.data();
             Point2D<float> scaled_point{
                     point.x * scale_x,
                     point.y * scale_y};
             // Only store the first point per frame for this group
-            if (ground_truth.find(time) == ground_truth.end()) {
-                ground_truth[time] = scaled_point;
+            if (ground_truth.find(elem.time()) == ground_truth.end()) {
+                ground_truth[elem.time()] = scaled_point;
             }
         }
     }

@@ -369,8 +369,8 @@ TEST_CASE("MoveByEntityIds supports explicit IDs, GroupIds, cross-clock conversi
         REQUIRE(move_cmd.execute(ctx).success);
         CHECK(src->getTotalEntryCount() == 1U);
         CHECK(dst->getTotalEntryCount() == 2U);
-        CHECK(dst->getTimeByEntityId(ids[0]) == TimeFrameIndex{2});
-        CHECK(dst->getTimeByEntityId(ids[1]) == TimeFrameIndex{2});
+        CHECK(dst->findTimeByEntityId(ids[0]) == TimeFrameIndex{2});
+        CHECK(dst->findTimeByEntityId(ids[1]) == TimeFrameIndex{2});
         CHECK(dm->getEntityGroupManager()->isEntityInGroup(gid, ids[0]));
         CHECK(dm->getEntityGroupManager()->isEntityInGroup(gid, ids[1]));
         requireWorkspaceInvariants(*dm);
@@ -379,9 +379,9 @@ TEST_CASE("MoveByEntityIds supports explicit IDs, GroupIds, cross-clock conversi
         REQUIRE(move_cmd.undo(ctx).success);
         CHECK(src->getTotalEntryCount() == 3U);
         CHECK(dst->getTotalEntryCount() == 0U);
-        CHECK(src->getTimeByEntityId(ids[0]) == TimeFrameIndex{21});
-        CHECK(src->getTimeByEntityId(ids[1]) == TimeFrameIndex{22});
-        CHECK(src->getTimeByEntityId(ids[2]) == TimeFrameIndex{74});
+        CHECK(src->findTimeByEntityId(ids[0]) == TimeFrameIndex{21});
+        CHECK(src->findTimeByEntityId(ids[1]) == TimeFrameIndex{22});
+        CHECK(src->findTimeByEntityId(ids[2]) == TimeFrameIndex{74});
         requireWorkspaceInvariants(*dm);
     }
 

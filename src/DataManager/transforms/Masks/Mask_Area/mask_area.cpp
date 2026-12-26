@@ -11,10 +11,9 @@
 std::shared_ptr<AnalogTimeSeries> area(MaskData const * mask_data) {
     std::map<int, float> areas;
 
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
-        (void)entity_id;
+    for (auto const elem: mask_data->elements()) {
         // Accumulate area for all masks at the same timestamp
-        areas[static_cast<int>(time.getValue())] += static_cast<float>(mask.size());
+        areas[static_cast<int>(elem.time().getValue())] += static_cast<float>(elem.data().size());
     }
 
     return std::make_shared<AnalogTimeSeries>(areas);
@@ -39,8 +38,8 @@ bool MaskAreaOperation::canApply(DataTypeVariant const & dataVariant) const {
 }
 
 DataTypeVariant MaskAreaOperation::execute(DataTypeVariant const & dataVariant,
-                                             TransformParametersBase const * transformParameters,
-                                             ProgressCallback /*progressCallback*/) {
+                                           TransformParametersBase const * transformParameters,
+                                           ProgressCallback /*progressCallback*/) {
     return execute(dataVariant, transformParameters);
 }
 

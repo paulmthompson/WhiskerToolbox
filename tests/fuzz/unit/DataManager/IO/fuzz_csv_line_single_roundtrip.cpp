@@ -59,7 +59,7 @@ void FuzzCsvLineSingleRoundTrip(
     }
 
     // Use map to deduplicate frame indices (last line per frame wins — matching CSV save behavior
-    // which iterates flattened_data and overwrites per-frame in the file)
+    // which iterates elements() and overwrites per-frame in the file)
     std::map<TimeFrameIndex, std::vector<Line2D>> input_map;
     for (size_t i = 0; i < num_lines; ++i) {
         int const frame = std::abs(frame_indices[i]);

@@ -42,11 +42,11 @@ bool save(std::string const & filepath,
         }
 
         // Write the data
-        for (auto const & [time, entity_id, line]: line_data->flattened_data()) {
+        for (auto const elem: line_data->elements()) {
             std::ostringstream x_values;
             std::ostringstream y_values;
 
-            for (auto const & point: line) {
+            for (auto const & point: elem.data()) {
                 x_values << std::fixed << std::setprecision(format.precision.value) << point.x << format.delimiter.value;
                 y_values << std::fixed << std::setprecision(format.precision.value) << point.y << format.delimiter.value;
             }
@@ -61,7 +61,7 @@ bool save(std::string const & filepath,
                 y_str.resize(y_str.size() - format.delimiter.value.size());
             }
 
-            out << time.getValue() << ",\"" << x_str << "\",\"" << y_str << "\"" << format.line_delim.value;
+            out << elem.time().getValue() << ",\"" << x_str << "\",\"" << y_str << "\"" << format.line_delim.value;
         }
         return out.good();
     });
@@ -88,10 +88,11 @@ bool save(std::string const & parent_dir,
     bool any_failure = false;
 
     // Iterate through all timestamps with data
-    for (auto const & [time, entity_id, line]: line_data->flattened_data()) {
+    for (auto const elem: line_data->elements()) {
+        auto const & line = elem.data();
 
         // Generate filename with zero-padded frame number
-        std::string const padded_frame = pad_frame_id(time.getValue(), format.frame_id_padding.value);
+        std::string const padded_frame = pad_frame_id(elem.time().getValue(), format.frame_id_padding.value);
         auto const target_path = std::filesystem::path(parent_dir) / (padded_frame + ".csv");
 
         // Check if file exists and handle according to overwrite setting

@@ -200,7 +200,9 @@ bool save(std::string const & parent_dir,
     spdlog::info("Saving mask images to directory: {}", parent_dir);
 
     // Iterate through all masks with their timestamps
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
+    for (auto const elem: mask_data->elements()) {
+        auto const time = elem.time();
+        auto const & mask = elem.data();
 
         // Create output image with desired dimensions
         cv::Mat output_img = cv::Mat::zeros(img_height, img_width, CV_8UC1);

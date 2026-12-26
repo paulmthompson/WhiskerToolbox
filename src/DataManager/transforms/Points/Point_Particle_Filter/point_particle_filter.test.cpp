@@ -68,9 +68,8 @@ TEST_CASE("PointParticleFilter: Basic straight line tracking", "[PointParticleFi
     point_data->addAtTime(TimeFrameIndex(10), end_point, NotifyObservers::No);
 
     // Get entity IDs and assign to group
-    auto all_entries = point_data->flattened_data();
-    for (auto const & [time, entity, entry]: all_entries) {
-        group_manager->addEntityToGroup(group_id, entity);
+    for (auto const elem: point_data->elements()) {
+        group_manager->addEntityToGroup(group_id, elem.id());
     }
 
     // Create masks for each frame (horizontal corridor)
@@ -134,8 +133,8 @@ TEST_CASE("PointParticleFilter: Tracking with gaps in masks", "[PointParticleFil
     point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{100.0f, 150.0f}, NotifyObservers::No);
 
     // Assign to group
-    for (auto const & [time, entity, entry]: point_data->flattened_data()) {
-        group_manager->addEntityToGroup(group_id, entity);
+    for (auto const elem: point_data->elements()) {
+        group_manager->addEntityToGroup(group_id, elem.id());
     }
 
     // Add masks with some gaps (frames 0, 2, 4, 6, 8, 10)
@@ -251,8 +250,8 @@ TEST_CASE("PointParticleFilter: Single ground truth point (no tracking)", "[Poin
     // Only one ground truth point
     point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
 
-    for (auto const & [time, entity, entry]: point_data->flattened_data()) {
-        group_manager->addEntityToGroup(group_id, entity);
+    for (auto const elem: point_data->elements()) {
+        group_manager->addEntityToGroup(group_id, elem.id());
     }
 
     // Add mask
@@ -305,8 +304,8 @@ TEST_CASE("PointParticleFilter: Curved trajectory", "[PointParticleFilter]") {
     point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{150.0f, 100.0f}, NotifyObservers::No);
     point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{100.0f, 150.0f}, NotifyObservers::No);
 
-    for (auto const & [time, entity, entry]: point_data->flattened_data()) {
-        group_manager->addEntityToGroup(group_id, entity);
+    for (auto const elem: point_data->elements()) {
+        group_manager->addEntityToGroup(group_id, elem.id());
     }
 
     // Create circular masks centered at (100, 100) with radius 50
@@ -407,8 +406,8 @@ TEST_CASE("PointParticleFilterOperation: Execute with valid data", "[PointPartic
     point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
     point_data->addAtTime(TimeFrameIndex(5), Point2D<float>{120.0f, 100.0f}, NotifyObservers::No);
 
-    for (auto const & [time, entity, entry]: point_data->flattened_data()) {
-        group_manager->addEntityToGroup(group_id, entity);
+    for (auto const elem: point_data->elements()) {
+        group_manager->addEntityToGroup(group_id, elem.id());
     }
 
     // Add masks
@@ -518,8 +517,8 @@ TEST_CASE("PointParticleFilter: Progress callback is called", "[PointParticleFil
     point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
     point_data->addAtTime(TimeFrameIndex(5), Point2D<float>{120.0f, 100.0f}, NotifyObservers::No);
 
-    for (auto const & [time, entity, entry]: point_data->flattened_data()) {
-        group_manager->addEntityToGroup(group_id, entity);
+    for (auto const elem: point_data->elements()) {
+        group_manager->addEntityToGroup(group_id, elem.id());
     }
 
     for (int i = 0; i <= 5; ++i) {

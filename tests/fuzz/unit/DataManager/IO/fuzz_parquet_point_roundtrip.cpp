@@ -101,8 +101,12 @@ void assertBitExactPointEquality(
 
     auto flatten = [](PointData const & pd) {
         std::vector<FlatPoint> out;
-        for (auto const & [t, eid, pt]: pd.flattened_data()) {
-            out.push_back(FlatPoint{.time = t.getValue(), .entity_id = eid.id, .x = pt.x, .y = pt.y});
+        for (auto const elem: pd.elements()) {
+            out.push_back(FlatPoint{
+                    .time = elem.time().getValue(),
+                    .entity_id = elem.id().id,
+                    .x = elem.data().x,
+                    .y = elem.data().y});
         }
         return out;
     };

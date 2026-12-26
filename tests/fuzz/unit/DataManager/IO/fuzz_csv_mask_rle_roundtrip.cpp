@@ -76,8 +76,7 @@ void FuzzCsvMaskRleRoundTrip(
     }
 
     // Skip if no masks were generated
-    auto const flattened = mask_data->flattened_data();
-    if (std::ranges::empty(flattened)) {
+    if (std::ranges::empty(mask_data->elements())) {
         return;
     }
 
@@ -110,14 +109,14 @@ void FuzzCsvMaskRleRoundTrip(
 
     // Collect original frames and their masks for comparison
     std::map<int64_t, std::vector<Point2D<uint32_t>>> original_masks;
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
-        auto pts = mask.points();
+    for (auto const elem: mask_data->elements()) {
+        auto pts = elem.data().points();
         auto cmp = [](auto const & a, auto const & b) {
             return (a.y < b.y) || (a.y == b.y && a.x < b.x);
         };
         std::sort(pts.begin(), pts.end(), cmp);
         for (auto const & pt: pts) {
-            original_masks[time.getValue()].push_back(pt);
+            original_masks[elem.time().getValue()].push_back(pt);
         }
     }
 
@@ -226,8 +225,7 @@ void FuzzCsvMaskRleRoundTripDelimiter(
         }
     }
 
-    auto const flattened = mask_data->flattened_data();
-    if (std::ranges::empty(flattened)) {
+    if (std::ranges::empty(mask_data->elements())) {
         return;
     }
 
@@ -256,8 +254,8 @@ void FuzzCsvMaskRleRoundTripDelimiter(
 
     // Collect original masks
     std::map<int64_t, size_t> original_pixel_counts;
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
-        original_pixel_counts[time.getValue()] += mask.size();
+    for (auto const elem: mask_data->elements()) {
+        original_pixel_counts[elem.time().getValue()] += elem.data().size();
     }
 
     // Verify same number of frames
@@ -332,7 +330,7 @@ void FuzzCsvMaskRleFormatRoundTrip(
         }
     }
 
-    if (std::ranges::empty(mask_data->flattened_data())) {
+    if (std::ranges::empty(mask_data->elements())) {
         return;
     }
 
@@ -360,10 +358,10 @@ void FuzzCsvMaskRleFormatRoundTrip(
         return (a.y < b.y) || (a.y == b.y && a.x < b.x);
     };
     std::map<int64_t, std::vector<Point2D<uint32_t>>> orig_masks;
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
-        auto pts = mask.points();
+    for (auto const elem: mask_data->elements()) {
+        auto pts = elem.data().points();
         std::sort(pts.begin(), pts.end(), cmp);
-        orig_masks[time.getValue()] = std::move(pts);
+        orig_masks[elem.time().getValue()] = std::move(pts);
     }
 
     ASSERT_EQ(loaded_map.size(), orig_masks.size());

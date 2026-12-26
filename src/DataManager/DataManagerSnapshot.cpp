@@ -95,10 +95,10 @@ std::size_t entityCount(std::shared_ptr<TensorData> const & d) {
 std::string contentHash(std::shared_ptr<PointData> const & d) {
     FnvHasher h;
     if (!d) return h.hexDigest();
-    for (auto const & [time, entity_id, point]: d->flattened_data()) {
-        h.feedInt64(time.getValue());
-        h.feedFloat(point.x);
-        h.feedFloat(point.y);
+    for (auto const elem: d->elements()) {
+        h.feedInt64(elem.time().getValue());
+        h.feedFloat(elem.data().x);
+        h.feedFloat(elem.data().y);
     }
     return h.hexDigest();
 }
@@ -106,9 +106,9 @@ std::string contentHash(std::shared_ptr<PointData> const & d) {
 std::string contentHash(std::shared_ptr<LineData> const & d) {
     FnvHasher h;
     if (!d) return h.hexDigest();
-    for (auto const & [time, entity_id, line]: d->flattened_data()) {
-        h.feedInt64(time.getValue());
-        for (auto const & pt: line) {
+    for (auto const elem: d->elements()) {
+        h.feedInt64(elem.time().getValue());
+        for (auto const & pt: elem.data()) {
             h.feedFloat(pt.x);
             h.feedFloat(pt.y);
         }
@@ -119,9 +119,9 @@ std::string contentHash(std::shared_ptr<LineData> const & d) {
 std::string contentHash(std::shared_ptr<MaskData> const & d) {
     FnvHasher h;
     if (!d) return h.hexDigest();
-    for (auto const & [time, entity_id, mask]: d->flattened_data()) {
-        h.feedInt64(time.getValue());
-        for (auto const & pt: mask) {
+    for (auto const elem: d->elements()) {
+        h.feedInt64(elem.time().getValue());
+        for (auto const & pt: elem.data()) {
             auto x = static_cast<uint32_t>(pt.x);
             auto y = static_cast<uint32_t>(pt.y);
             h.feedBytes(&x, sizeof(x));
