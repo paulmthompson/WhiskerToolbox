@@ -63,7 +63,10 @@ public:
 
         for (size_t r = 0; r < rowCount; ++r) {
             TimeFrameIndex const tfIndex = indices[r];
-            auto entity_ids_view = m_lineSource->getEntityIdsAtTime(tfIndex, *targetTF);
+            ClockTicks const ticks = (targetTF != nullptr && targetTF->getTotalFrameCount() > 0)
+                                             ? targetTF->getTimeAtIndex(tfIndex)
+                                             : ClockTicks{tfIndex.getValue()};
+            auto entity_ids_view = m_lineSource->getEntityIdsAtTime(ticks);
             std::vector<EntityId> this_time_entityIds(entity_ids_view.begin(), entity_ids_view.end());
 
             // Check if lines exist at this timestamp

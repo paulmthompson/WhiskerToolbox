@@ -152,9 +152,11 @@ ExecutionPlan makePlanFromLine(std::shared_ptr<LineData> const & lineSource,
                 rows.reserve(timestamps.size());
                 std::map<TimeFrameIndex, std::pair<size_t, size_t>> spans;
 
+                bool const has_clock = timeFrame && timeFrame->getTotalFrameCount() > 0;
                 size_t cursor = 0;
                 for (auto const & t: timestamps) {
-                    auto lines_view = lineSource->getAtTime(t, *timeFrame);
+                    ClockTicks const ticks = has_clock ? timeFrame->getTimeAtIndex(t) : ClockTicks{t.getValue()};
+                    auto lines_view = lineSource->getAtTime(ticks);
                     auto const count = std::ranges::distance(lines_view);
                     if (count == 0) {
                         if (anyNonLineColumn) {
