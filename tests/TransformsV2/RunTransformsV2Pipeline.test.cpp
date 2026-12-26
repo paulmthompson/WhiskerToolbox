@@ -35,6 +35,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <numeric>
 #include <vector>
 
 #include <rfl/json.hpp>
@@ -108,7 +109,7 @@ private:
 }
 
 [[nodiscard]] Line2D get_first_line_at(LineData const * line_data, TimeFrameIndex time) {
-    for (auto const & line: line_data->getAtTime(time)) {
+    for (auto const & line: line_data->getAtTime(ClockTicks{time.getValue()})) {
         return line;
     }
     return Line2D{};
@@ -118,11 +119,11 @@ void setupMaskInputData(DataManager & dm) {
     auto const time_frame = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300, 400});
     dm.setTime(TimeKey("camera_time"), time_frame);
 
-    auto mask_data = std::make_shared<MaskData>();
-    mask_data->setTimeFrame(time_frame);
+    auto mask_builder = MaskData::builder();
     for (int i = 0; i < 5; ++i) {
-        mask_data->addAtTime(TimeFrameIndex(i), make_mask(i + 1), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(i), make_mask(i + 1));
     }
+    auto mask_data = std::move(mask_builder).build(time_frame);
     dm.setData<MaskData>("input_masks", mask_data, TimeKey("camera_time"));
 }
 
@@ -282,8 +283,9 @@ TEST_CASE("RunTransformsV2Pipeline executes CalculateMaskArea on full dataset",
     auto const areas = ctx.data_manager->getData<RaggedAnalogTimeSeries>("mask_areas");
     REQUIRE(areas);
     REQUIRE(areas->getTimeCount() == 5);
+    auto const camera_tf = ctx.data_manager->getTime(TimeKey("camera_time"));
     for (int i = 0; i < 5; ++i) {
-        auto const values = areas->getAtTime(TimeFrameIndex(i));
+        auto const values = areas->getAtTime(camera_tf->getTimeAtIndex(TimeFrameIndex(i)));
         REQUIRE(values.size() == 1);
         CHECK(values[0] == static_cast<float>(i + 1));
     }
@@ -296,7 +298,9 @@ TEST_CASE("RunTransformsV2Pipeline executes multi-step line pipeline on full dat
     auto const filepath = writePipelineJson(temp, makeResampleSubsegmentDescriptor());
 
     auto dm = std::make_shared<DataManager>();
-    auto const time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(300);
+    std::iota(times.begin(), times.end(), 0);
+    auto const time_frame = std::make_shared<TimeFrame>(times);
     dm->setTime(TimeKey("default"), time_frame);
 
     auto const input_lines = resample_scenarios::two_diagonal_lines();
@@ -317,8 +321,8 @@ TEST_CASE("RunTransformsV2Pipeline executes multi-step line pipeline on full dat
 
     auto const output = dm->getData<LineData>("output_lines");
     REQUIRE(output);
-    REQUIRE(output->getAtTime(TimeFrameIndex(100)).size() == 1);
-    REQUIRE(output->getAtTime(TimeFrameIndex(200)).size() == 1);
+    REQUIRE(output->getAtTime(ClockTicks{100}).size() == 1);
+    REQUIRE(output->getAtTime(ClockTicks{200}).size() == 1);
 
     LineResampleParams resample_params;
     resample_params.method = LineResampleMethod::FixedSpacing;
@@ -349,10 +353,9 @@ TEST_CASE("RunTransformsV2Pipeline replaces existing output key",
     ctx.data_manager = std::make_shared<DataManager>();
     setupMaskInputData(*ctx.data_manager);
 
-    auto const stale_output = std::make_shared<RaggedAnalogTimeSeries>();
-    stale_output->setTimeFrame(ctx.data_manager->getTime(TimeKey("camera_time")));
-    stale_output->addAtTime(
-            TimeFrameIndex(0), std::vector<float>{99.0f}, NotifyObservers::No);
+    auto stale_builder = RaggedAnalogTimeSeries::builder();
+    stale_builder.appendBatch(TimeFrameIndex(0), std::vector<float>{99.0f});
+    auto const stale_output = std::move(stale_builder).build(ctx.data_manager->getTime(TimeKey("camera_time")));
     ctx.data_manager->setData<RaggedAnalogTimeSeries>(
             "mask_areas", stale_output, TimeKey("camera_time"));
 
@@ -368,7 +371,7 @@ TEST_CASE("RunTransformsV2Pipeline replaces existing output key",
     auto const areas = ctx.data_manager->getData<RaggedAnalogTimeSeries>("mask_areas");
     REQUIRE(areas);
     REQUIRE(areas->getTimeCount() == 5);
-    CHECK(areas->getAtTime(TimeFrameIndex(0))[0] == 1.0f);
+    CHECK(areas->getAtTime(ClockTicks{0})[0] == 1.0f);
 }
 
 TEST_CASE("RunTransformsV2Pipeline SincInterpolation uses output_time_key",

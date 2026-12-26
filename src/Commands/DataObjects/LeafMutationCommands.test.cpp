@@ -90,8 +90,9 @@ TEST_CASE("SetImageSize updates metadata without scaling, records OpNode, and un
     commands::register_core_commands();
 
     auto dm = makeDmWithTime();
-    auto pts = std::make_shared<PointData>();
-    pts->addAtTime(TimeFrameIndex(5), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+    auto pb = PointData::builder();
+    pb.append(TimeFrameIndex(5), Point2D<float>{10.0f, 20.0f});
+    auto pts = std::move(pb).build();
     dm->setData<PointData>("pts", pts, TimeKey("time"));
 
     EntityId const cid = dm->resolveDataKey("pts");
@@ -113,8 +114,8 @@ TEST_CASE("SetImageSize updates metadata without scaling, records OpNode, and un
     REQUIRE(exec_res.success);
     CHECK(pts->getImageSize() == ImageSize{.width = 640, .height = 480});
     // Coordinates untouched (metadata only)
-    CHECK(pts->getAtTime(TimeFrameIndex(5)).front().x == Catch::Approx(10.0f));
-    CHECK(pts->getAtTime(TimeFrameIndex(5)).front().y == Catch::Approx(20.0f));
+    CHECK(pts->getAtTime(ClockTicks{5}).front().x == Catch::Approx(10.0f));
+    CHECK(pts->getAtTime(ClockTicks{5}).front().y == Catch::Approx(20.0f));
     CHECK(observer_fires == 1);
     CHECK(reg->opNodeCount() == ops_before + 1U);
 
@@ -132,9 +133,10 @@ TEST_CASE("ChangeImageSize commits provenance OpNode on rescaling", "[commands][
     commands::register_core_commands();
 
     auto dm = makeDmWithTime();
-    auto pts = std::make_shared<PointData>();
+    auto pb = PointData::builder();
+    pb.append(TimeFrameIndex(1), Point2D<float>{10.0f, 20.0f});
+    auto pts = std::move(pb).build();
     pts->setImageSize(ImageSize{.width = 100, .height = 100});
-    pts->addAtTime(TimeFrameIndex(1), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
     dm->setData<PointData>("pts", pts, TimeKey("time"));
 
     auto const * reg = dm->getEntityRegistry();
@@ -149,8 +151,8 @@ TEST_CASE("ChangeImageSize commits provenance OpNode on rescaling", "[commands][
     auto const res = cmd.execute(ctx);
     REQUIRE(res.success);
     CHECK(pts->getImageSize() == ImageSize{.width = 200, .height = 400});
-    CHECK(pts->getAtTime(TimeFrameIndex(1)).front().x == Catch::Approx(20.0f));
-    CHECK(pts->getAtTime(TimeFrameIndex(1)).front().y == Catch::Approx(80.0f));
+    CHECK(pts->getAtTime(ClockTicks{1}).front().x == Catch::Approx(20.0f));
+    CHECK(pts->getAtTime(ClockTicks{1}).front().y == Catch::Approx(80.0f));
     CHECK(reg->opNodeCount() == ops_before + 1U);
 }
 
@@ -198,8 +200,9 @@ TEST_CASE("CreateData creates all 7 creatable types, enforces overwrite, and sup
     }
 
     SECTION("Collision fails when overwrite=false and restores previous container on undo when overwrite=true") {
-        auto orig = std::make_shared<PointData>();
-        orig->addAtTime(TimeFrameIndex(2), Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+        auto pb = PointData::builder();
+        pb.append(TimeFrameIndex(2), Point2D<float>{3.0f, 4.0f});
+        auto orig = std::move(pb).build();
         dm->setData<PointData>("shared_key", orig, TimeKey("time"));
 
         commands::CreateData fail_cmd(commands::CreateDataParams{
@@ -222,7 +225,7 @@ TEST_CASE("CreateData creates all 7 creatable types, enforces overwrite, and sup
         CHECK(dm->getType("shared_key") == DM_DataType::Points);
         auto restored = dm->getData<PointData>("shared_key");
         REQUIRE(restored != nullptr);
-        CHECK(restored->getAtTime(TimeFrameIndex(2)).size() == 1U);
+        CHECK(restored->getAtTime(ClockTicks{2}).size() == 1U);
     }
 }
 

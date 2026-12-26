@@ -1,14 +1,14 @@
 #ifndef POINT_DATA_BUILDER_HPP
 #define POINT_DATA_BUILDER_HPP
 
-#include "Points/Point_Data.hpp"
 #include "CoreGeometry/points.hpp"
+#include "Points/Point_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "constants.hpp"
 
+#include <map>
 #include <memory>
 #include <vector>
-#include <map>
 
 /**
  * @brief Lightweight builder for PointData objects
@@ -41,7 +41,7 @@ public:
      * @param x X coordinate
      * @param y Y coordinate
      */
-    PointDataBuilder& withPoint(int time, float x, float y) {
+    PointDataBuilder & withPoint(int time, float x, float y) {
         m_points_by_time[TimeFrameIndex(time)].emplace_back(x, y);
         return *this;
     }
@@ -52,7 +52,7 @@ public:
      * @param x X coordinate
      * @param y Y coordinate
      */
-    PointDataBuilder& withPoint(TimeFrameIndex time, float x, float y) {
+    PointDataBuilder & withPoint(TimeFrameIndex time, float x, float y) {
         m_points_by_time[time].emplace_back(x, y);
         return *this;
     }
@@ -62,7 +62,7 @@ public:
      * @param time Time index
      * @param point Point to add
      */
-    PointDataBuilder& withPoint(int time, const Point2D<float>& point) {
+    PointDataBuilder & withPoint(int time, Point2D<float> const & point) {
         m_points_by_time[TimeFrameIndex(time)].push_back(point);
         return *this;
     }
@@ -72,8 +72,8 @@ public:
      * @param time Time index
      * @param points Vector of points to add
      */
-    PointDataBuilder& withPoints(int time, const std::vector<Point2D<float>>& points) {
-        auto& vec = m_points_by_time[TimeFrameIndex(time)];
+    PointDataBuilder & withPoints(int time, std::vector<Point2D<float>> const & points) {
+        auto & vec = m_points_by_time[TimeFrameIndex(time)];
         vec.insert(vec.end(), points.begin(), points.end());
         return *this;
     }
@@ -83,8 +83,8 @@ public:
      * @param time Time index
      * @param points Vector of points to add
      */
-    PointDataBuilder& withPoints(TimeFrameIndex time, const std::vector<Point2D<float>>& points) {
-        auto& vec = m_points_by_time[time];
+    PointDataBuilder & withPoints(TimeFrameIndex time, std::vector<Point2D<float>> const & points) {
+        auto & vec = m_points_by_time[time];
         vec.insert(vec.end(), points.begin(), points.end());
         return *this;
     }
@@ -95,9 +95,9 @@ public:
      * @param x_coords X coordinates
      * @param y_coords Y coordinates (must match x_coords size)
      */
-    PointDataBuilder& withCoords(int time, const std::vector<float>& x_coords, const std::vector<float>& y_coords) {
+    PointDataBuilder & withCoords(int time, std::vector<float> const & x_coords, std::vector<float> const & y_coords) {
         size_t n = std::min(x_coords.size(), y_coords.size());
-        auto& vec = m_points_by_time[TimeFrameIndex(time)];
+        auto & vec = m_points_by_time[TimeFrameIndex(time)];
         for (size_t i = 0; i < n; ++i) {
             vec.emplace_back(x_coords[i], y_coords[i]);
         }
@@ -109,7 +109,7 @@ public:
      * @param width Image width
      * @param height Image height
      */
-    PointDataBuilder& withImageSize(uint32_t width, uint32_t height) {
+    PointDataBuilder & withImageSize(uint32_t width, uint32_t height) {
         m_image_width = width;
         m_image_height = height;
         m_has_image_size = true;
@@ -121,18 +121,20 @@ public:
      * @return Shared pointer to constructed PointData
      */
     std::shared_ptr<PointData> build() const {
-        auto point_data = std::make_shared<PointData>();
-        
-        for (const auto& [time, points] : m_points_by_time) {
+        auto builder = PointData::builder();
+
+        for (auto const & [time, points]: m_points_by_time) {
             if (!points.empty()) {
-                point_data->addAtTime(time, points, NotifyObservers::No);
+                builder.appendBatch(time, std::span<Point2D<float> const>(points));
             }
         }
-        
+
+        auto point_data = std::move(builder).build();
+
         if (m_has_image_size) {
             point_data->setImageSize(ImageSize(m_image_width, m_image_height));
         }
-        
+
         return point_data;
     }
 
@@ -143,4 +145,4 @@ private:
     bool m_has_image_size = false;
 };
 
-#endif // POINT_DATA_BUILDER_HPP
+#endif// POINT_DATA_BUILDER_HPP

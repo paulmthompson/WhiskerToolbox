@@ -108,14 +108,14 @@ std::shared_ptr<DigitalIntervalSeries> createIntervalSeries() {
 }
 
 std::shared_ptr<PointData> createPointSeries() {
-    auto points = std::make_shared<PointData>();
+    auto builder = PointData::builder();
+    builder.reserve(100);
     for (int64_t time = 0; time < 100; ++time) {
-        points->addAtTime(
+        builder.append(
                 TimeFrameIndex(time),
-                Point2D<float>{static_cast<float>(time), static_cast<float>(-time)},
-                NotifyObservers::No);
+                Point2D<float>{static_cast<float>(time), static_cast<float>(-time)});
     }
-    return points;
+    return std::move(builder).build();
 }
 
 void populateDataManager(DataManager & manager) {

@@ -44,7 +44,7 @@ TEST_CASE("Data Transform: Whisker Tracing - Mask-based seeding and tracing", "[
         for (int y = 50; y < 430; y += 5) {
             mask_pts.push_back(Point2D<uint32_t>{static_cast<uint32_t>(120), static_cast<uint32_t>(y)});
         }
-        mask_data->addAtTime(TimeFrameIndex(0), mask_pts, false);
+        mask_data->addAtTime(ClockTicks{0}, Mask2D(mask_pts), NotifyObservers::No);
 
         // Parameters
         WhiskerTracingParameters params;
@@ -70,7 +70,7 @@ TEST_CASE("Data Transform: Whisker Tracing - Mask-based seeding and tracing", "[
         REQUIRE(*result != nullptr);
 
         // We expect at least one traced whisker at time 0
-        auto const & lines = (*result)->getAtTime(TimeFrameIndex(0));
+        auto const & lines = (*result)->getAtTime(ClockTicks{0});
         REQUIRE(lines.size() >= 1);
 
         // Basic sanity: traced line has multiple points
@@ -105,7 +105,7 @@ TEST_CASE("Data Transform: Whisker Tracing - Mask-based seeding and tracing", "[
         for (int y = 10; y < 246; y += 4) {
             mask_pts_small.push_back(Point2D<uint32_t>{static_cast<uint32_t>(60), static_cast<uint32_t>(y)});
         }
-        mask_data->addAtTime(TimeFrameIndex(0), mask_pts_small, false);
+        mask_data->addAtTime(ClockTicks{0}, Mask2D(mask_pts_small), NotifyObservers::No);
 
         // Parameters use the mismatched-size mask
         WhiskerTracingParameters params;
@@ -131,7 +131,7 @@ TEST_CASE("Data Transform: Whisker Tracing - Mask-based seeding and tracing", "[
         REQUIRE(*result != nullptr);
 
         // There should be traced whiskers due to scaled mask seeds
-        auto const & lines = (*result)->getAtTime(TimeFrameIndex(0));
+        auto const & lines = (*result)->getAtTime(ClockTicks{0});
         REQUIRE(lines.size() >= 1);
 
         // Verify image size propagated

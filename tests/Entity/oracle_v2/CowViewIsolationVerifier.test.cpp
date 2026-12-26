@@ -161,11 +161,11 @@ TEST_CASE("ShadowOracle - FrozenCowViewPool verifies CoW detach and catches 1-UL
         REQUIRE(lin != nullptr);
         REQUIRE(msk != nullptr);
 
-        auto rana = std::make_shared<RaggedAnalogTimeSeries>();
-        rana->setTimeFrame(session.primary_clock);
-        rana->addAtTime(TimeFrameIndex{0}, std::vector<float>{+0.0f, 1.5f}, NotifyObservers::No);
-        rana->addAtTime(TimeFrameIndex{10}, std::vector<float>{2.5f, 3.5f, 4.5f}, NotifyObservers::No);
-        rana->addAtTime(TimeFrameIndex{20}, std::vector<float>{5.5f}, NotifyObservers::No);
+        auto rb = RaggedAnalogTimeSeries::builder();
+        rb.appendBatch(TimeFrameIndex{0}, std::vector<float>{+0.0f, 1.5f});
+        rb.appendBatch(TimeFrameIndex{10}, std::vector<float>{2.5f, 3.5f, 4.5f});
+        rb.appendBatch(TimeFrameIndex{20}, std::vector<float>{5.5f});
+        auto rana = std::move(rb).build(session.primary_clock);
         dm.setData<RaggedAnalogTimeSeries>("rana_a", rana, TimeKey("time"));
 
         pool.pinPointView(PointData::createFullView(pts), "pts_a", "PointData::createFullView", 1U);
@@ -216,12 +216,23 @@ TEST_CASE("ShadowOracle - FrozenCowViewPool verifies CoW detach and catches 1-UL
         msk->changeImageSize(ImageSize{.width = 32, .height = 32});
         msk->clearAll(NotifyObservers::No);
 
-        CHECK(rana->clearAtTime(TimeFrameIndex{0}, NotifyObservers::No));
-        rana->addAtTime(TimeFrameIndex{0}, std::vector<float>{-0.0f, 99.0f}, NotifyObservers::No);
-        rana->addAtTime(TimeFrameIndex{10}, 100.0f, NotifyObservers::No);
-        CHECK(rana->clearAtTime(TimeFrameIndex{20}, NotifyObservers::No));
+        CHECK(rana->clearAtTime(
+                session.primary_clock->getTimeAtIndex(TimeFrameIndex{0}), NotifyObservers::No));
+        rana->addAtTime(
+                session.primary_clock->getTimeAtIndex(TimeFrameIndex{0}),
+                std::vector<float>{-0.0f, 99.0f},
+                NotifyObservers::No);
+        rana->addAtTime(
+                session.primary_clock->getTimeAtIndex(TimeFrameIndex{10}),
+                100.0f,
+                NotifyObservers::No);
+        CHECK(rana->clearAtTime(
+                session.primary_clock->getTimeAtIndex(TimeFrameIndex{20}), NotifyObservers::No));
         for (int i = 0; i < 128; ++i) {
-            rana->addAtTime(TimeFrameIndex{static_cast<int64_t>(100 + i)}, static_cast<float>(i), NotifyObservers::No);
+            rana->addAtTime(
+                    ClockTicks{static_cast<int64_t>(300 + i)},
+                    static_cast<float>(i),
+                    NotifyObservers::No);
         }
         rana->clearAll(NotifyObservers::No);
 
@@ -293,8 +304,10 @@ TEST_CASE("ShadowOracle - Multi-clock TimeEntity namespace isolation, mixed-grou
 
     auto pts_a = dm.getData<PointData>("pts_a");
     REQUIRE(pts_a != nullptr);
-    EntityId const pt_at_3 =
-            pts_a->addAtTime(TimeFrameIndex{3}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+    EntityId const pt_at_3 = pts_a->addAtTime(
+            session.primary_clock->getTimeAtIndex(TimeFrameIndex{3}),
+            Point2D<float>{1.0f, 2.0f},
+            NotifyObservers::No);
     CHECK(pt_at_3 != t_primary_3);
     CHECK(pt_at_3 != t_secondary_3);
     CHECK_FALSE(Neuralyzer::Entity::resolveTimeEntity(dm, pt_at_3).has_value());

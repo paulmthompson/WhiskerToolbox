@@ -6,9 +6,9 @@
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/points.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Lines/Line_Data.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "Points/Point_Data.hpp"
-#include "Lines/Line_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <memory>
@@ -32,7 +32,7 @@ std::shared_ptr<TimeFrame> createLinearTimeFrame(int num_frames) {
     return std::make_shared<TimeFrame>(times);
 }
 
-} // namespace
+}// namespace
 
 // ============================================================================
 // SpatialMapper::mapAllPoints Tests
@@ -53,7 +53,7 @@ TEST_CASE("SpatialMapper::mapAllPoints - single time frame", "[Mappers][SpatialM
     points.setTimeFrame(tf);
 
     std::vector<Point2D<float>> pts = {{1.0f, 2.0f}, {3.0f, 4.0f}};
-    points.addAtTime(TimeFrameIndex{0}, pts, NotifyObservers::No);
+    points.addAtTime(ClockTicks{0}, pts, NotifyObservers::No);
 
     auto result = SpatialMapper::mapAllPoints(points);
     REQUIRE(result.size() == 2);
@@ -72,9 +72,9 @@ TEST_CASE("SpatialMapper::mapAllPoints - multiple time frames", "[Mappers][Spati
     std::vector<Point2D<float>> pts_t3 = {{5.0f, 6.0f}, {7.0f, 8.0f}};
     std::vector<Point2D<float>> pts_t7 = {{9.0f, 10.0f}};
 
-    points.addAtTime(TimeFrameIndex{0}, pts_t0, NotifyObservers::No);
-    points.addAtTime(TimeFrameIndex{3}, pts_t3, NotifyObservers::No);
-    points.addAtTime(TimeFrameIndex{7}, pts_t7, NotifyObservers::No);
+    points.addAtTime(ClockTicks{0}, pts_t0, NotifyObservers::No);
+    points.addAtTime(ClockTicks{3}, pts_t3, NotifyObservers::No);
+    points.addAtTime(ClockTicks{7}, pts_t7, NotifyObservers::No);
 
     auto result = SpatialMapper::mapAllPoints(points);
     REQUIRE(result.size() == 4);
@@ -93,12 +93,12 @@ TEST_CASE("SpatialMapper::mapAllPoints - with scaling and offset", "[Mappers][Sp
     points.setTimeFrame(tf);
 
     std::vector<Point2D<float>> pts = {{10.0f, 20.0f}};
-    points.addAtTime(TimeFrameIndex{0}, pts, NotifyObservers::No);
+    points.addAtTime(ClockTicks{0}, pts, NotifyObservers::No);
 
     auto result = SpatialMapper::mapAllPoints(points, 2.0f, 0.5f, 5.0f, -3.0f);
     REQUIRE(result.size() == 1);
-    REQUIRE_THAT(result[0].x, WithinAbs(25.0, 1e-5));  // 10 * 2 + 5
-    REQUIRE_THAT(result[0].y, WithinAbs(7.0, 1e-5));   // 20 * 0.5 + (-3)
+    REQUIRE_THAT(result[0].x, WithinAbs(25.0, 1e-5));// 10 * 2 + 5
+    REQUIRE_THAT(result[0].y, WithinAbs(7.0, 1e-5)); // 20 * 0.5 + (-3)
 }
 
 // ============================================================================
@@ -124,7 +124,7 @@ TEST_CASE("SpatialMapper::mapAllLines - single time frame", "[Mappers][SpatialMa
     line.push_back(Point2D<float>{10.0f, 20.0f});
 
     std::vector<Line2D> line_vec = {line};
-    lines.addAtTime(TimeFrameIndex{0}, line_vec, NotifyObservers::No);
+    lines.addAtTime(ClockTicks{0}, line_vec, NotifyObservers::No);
 
     auto result = SpatialMapper::mapAllLines(lines);
     REQUIRE(result.size() == 1);
@@ -153,11 +153,11 @@ TEST_CASE("SpatialMapper::mapAllLines - multiple time frames", "[Mappers][Spatia
     std::vector<Line2D> lines_t0 = {line1};
     std::vector<Line2D> lines_t5 = {line2, line3};
 
-    lines.addAtTime(TimeFrameIndex{0}, lines_t0, NotifyObservers::No);
-    lines.addAtTime(TimeFrameIndex{5}, lines_t5, NotifyObservers::No);
+    lines.addAtTime(ClockTicks{0}, lines_t0, NotifyObservers::No);
+    lines.addAtTime(ClockTicks{5}, lines_t5, NotifyObservers::No);
 
     auto result = SpatialMapper::mapAllLines(lines);
-    REQUIRE(result.size() == 3);  // 1 from t0, 2 from t5
+    REQUIRE(result.size() == 3);// 1 from t0, 2 from t5
 
     // First line from t0
     REQUIRE(result[0].vertices().size() == 2);
@@ -181,10 +181,10 @@ TEST_CASE("SpatialMapper::mapAllLines - with scaling", "[Mappers][SpatialMapper]
     line.push_back(Point2D<float>{10.0f, 20.0f});
 
     std::vector<Line2D> line_vec = {line};
-    lines.addAtTime(TimeFrameIndex{0}, line_vec, NotifyObservers::No);
+    lines.addAtTime(ClockTicks{0}, line_vec, NotifyObservers::No);
 
     auto result = SpatialMapper::mapAllLines(lines, 2.0f, 0.5f, 10.0f, 5.0f);
     REQUIRE(result.size() == 1);
-    REQUIRE_THAT(result[0].vertices()[0].x, WithinAbs(30.0, 1e-5));  // 10*2 + 10
-    REQUIRE_THAT(result[0].vertices()[0].y, WithinAbs(15.0, 1e-5));  // 20*0.5 + 5
+    REQUIRE_THAT(result[0].vertices()[0].x, WithinAbs(30.0, 1e-5));// 10*2 + 10
+    REQUIRE_THAT(result[0].vertices()[0].y, WithinAbs(15.0, 1e-5));// 20*0.5 + 5
 }

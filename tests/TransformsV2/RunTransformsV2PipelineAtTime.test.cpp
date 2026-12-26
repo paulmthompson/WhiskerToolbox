@@ -98,7 +98,7 @@ private:
 }
 
 [[nodiscard]] Line2D get_first_line_at(LineData const * line_data, TimeFrameIndex time) {
-    for (auto const & line: line_data->getAtTime(time)) {
+    for (auto const & line: line_data->getAtTime(ClockTicks{time.getValue()})) {
         return line;
     }
     return Line2D{};
@@ -108,11 +108,11 @@ void setupMaskInputData(DataManager & dm) {
     auto const time_frame = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300, 400});
     dm.setTime(TimeKey("camera_time"), time_frame);
 
-    auto mask_data = std::make_shared<MaskData>();
-    mask_data->setTimeFrame(time_frame);
+    auto mask_builder = MaskData::builder();
     for (int i = 0; i < 5; ++i) {
-        mask_data->addAtTime(TimeFrameIndex(i), make_mask(i + 1), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(i), make_mask(i + 1));
     }
+    auto mask_data = std::move(mask_builder).build(time_frame);
     dm.setData<MaskData>("input_masks", mask_data, TimeKey("camera_time"));
 }
 
@@ -302,8 +302,8 @@ TEST_CASE("RunTransformsV2PipelineAtTime executes CalculateMaskArea at one frame
     auto const areas = ctx.data_manager->getData<RaggedAnalogTimeSeries>("mask_areas");
     REQUIRE(areas);
     REQUIRE(areas->getTimeCount() == 1);
-    REQUIRE(areas->getAtTime(TimeFrameIndex(0)).size() == 1);
-    CHECK(areas->getAtTime(TimeFrameIndex(0))[0] == 1.0f);
+    REQUIRE(areas->getAtTime(ClockTicks{0}).size() == 1);
+    CHECK(areas->getAtTime(ClockTicks{0})[0] == 1.0f);
 }
 
 TEST_CASE("RunTransformsV2PipelineAtTime executes multi-step line pipeline at one frame",
@@ -336,7 +336,7 @@ TEST_CASE("RunTransformsV2PipelineAtTime executes multi-step line pipeline at on
 
     auto const output = dm->getData<LineData>("output_lines");
     REQUIRE(output);
-    REQUIRE(output->getAtTime(TimeFrameIndex(100)).size() == 1);
+    REQUIRE(output->getAtTime(ClockTicks{100}).size() == 1);
 
     LineResampleParams resample_params;
     resample_params.method = LineResampleMethod::FixedSpacing;
@@ -363,7 +363,7 @@ TEST_CASE("RunTransformsV2PipelineAtTime merge-overwrites existing LineData outp
     auto const filepath = writePipelineJson(temp, makeResampleOnlyDescriptor());
 
     auto dm = std::make_shared<DataManager>();
-    std::vector<int> times(251);
+    std::vector<int> times(351);
     std::ranges::iota(times, 0);
     auto const time_frame = std::make_shared<TimeFrame>(times);
     dm->setTime(TimeKey("default"), time_frame);
@@ -372,16 +372,14 @@ TEST_CASE("RunTransformsV2PipelineAtTime merge-overwrites existing LineData outp
     input_lines->setTimeFrame(time_frame);
     dm->setData("input_lines", input_lines, TimeKey("default"));
 
-    auto const existing = std::make_shared<LineData>();
-    existing->setTimeFrame(time_frame);
-    existing->addAtTime(
+    auto existing_builder = LineData::builder();
+    existing_builder.append(
             TimeFrameIndex(100),
-            line_shapes::horizontal(0.0f, 100.0f, 5.0f, 20),
-            NotifyObservers::No);
-    existing->addAtTime(
+            line_shapes::horizontal(0.0f, 100.0f, 5.0f, 20));
+    existing_builder.append(
             TimeFrameIndex(300),
-            line_shapes::horizontal(0.0f, 50.0f, 25.0f, 4),
-            NotifyObservers::No);
+            line_shapes::horizontal(0.0f, 50.0f, 25.0f, 4));
+    auto const existing = std::move(existing_builder).build(time_frame);
     dm->setData<LineData>("output_lines", existing, TimeKey("default"));
 
     RunTransformsV2PipelineAtTime cmd(RunTransformsV2PipelineAtTimeParams{
@@ -440,13 +438,13 @@ TEST_CASE("RunTransformsV2PipelineAtTime accumulates frames in pre-existing empt
     auto const time_frame = std::make_shared<TimeFrame>(times);
     dm->setTime(TimeKey("camera_time"), time_frame);
 
-    auto input_masks = std::make_shared<MaskData>();
-    input_masks->setTimeFrame(time_frame);
+    auto input_builder = MaskData::builder();
+    input_builder.append(
+            TimeFrameIndex(100), make_filled_square_mask(10, 10, 8));
+    input_builder.append(
+            TimeFrameIndex(300), make_filled_square_mask(20, 20, 8));
+    auto input_masks = std::move(input_builder).build(time_frame);
     input_masks->setImageSize(ImageSize{64, 64});
-    input_masks->addAtTime(
-            TimeFrameIndex(100), make_filled_square_mask(10, 10, 8), NotifyObservers::No);
-    input_masks->addAtTime(
-            TimeFrameIndex(300), make_filled_square_mask(20, 20, 8), NotifyObservers::No);
     dm->setData<MaskData>("input_masks", input_masks, TimeKey("camera_time"));
 
     dm->setData<MaskData>("output_masks", TimeKey("camera_time"));
@@ -478,12 +476,12 @@ TEST_CASE("RunTransformsV2PipelineAtTime accumulates frames in pre-existing empt
 
     auto const output = dm->getData<MaskData>("output_masks");
     REQUIRE(output.get() == output_before.get());
-    REQUIRE(output->getAtTime(TimeFrameIndex(100)).size() == 1);
-    REQUIRE(output->getAtTime(TimeFrameIndex(300)).size() == 1);
+    REQUIRE(output->getAtTime(ClockTicks{100}).size() == 1);
+    REQUIRE(output->getAtTime(ClockTicks{300}).size() == 1);
     CHECK(output->getTimesWithData().size() == 2);
 
-    auto const ids_at_100 = output->getEntityIdsAtTime(TimeFrameIndex(100));
-    auto const ids_at_300 = output->getEntityIdsAtTime(TimeFrameIndex(300));
+    auto const ids_at_100 = output->getEntityIdsAtTime(ClockTicks{100});
+    auto const ids_at_300 = output->getEntityIdsAtTime(ClockTicks{300});
     REQUIRE(ids_at_100.size() == 1);
     REQUIRE(ids_at_300.size() == 1);
     CHECK(ids_at_100[0] != EntityId(0));

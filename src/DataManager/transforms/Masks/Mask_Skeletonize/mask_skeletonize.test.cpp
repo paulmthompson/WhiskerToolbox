@@ -24,8 +24,8 @@ TEST_CASE("Mask Skeletonize - Simple rectangular mask",
     REQUIRE(result_skeletonized != nullptr);
 
     // Verify that skeletonization produced a result (should be thinner than original)
-    auto original_masks = mask_data->getAtTime(TimeFrameIndex(100));
-    auto skeletonized_masks = result_skeletonized->getAtTime(TimeFrameIndex(100));
+    auto original_masks = mask_data->getAtTime(ClockTicks{100});
+    auto skeletonized_masks = result_skeletonized->getAtTime(ClockTicks{100});
 
     REQUIRE(!original_masks.empty());
     REQUIRE(!skeletonized_masks.empty());
@@ -71,7 +71,7 @@ TEST_CASE("Mask Skeletonize - Empty mask data",
     REQUIRE(result_skeletonized != nullptr);
 
     // Should return empty result for empty input
-    auto result_masks = result_skeletonized->getAtTime(TimeFrameIndex(100));
+    auto result_masks = result_skeletonized->getAtTime(ClockTicks{100}, ClockLookupMode::Exact);
     REQUIRE(result_masks.empty());
 }
 
@@ -83,7 +83,7 @@ TEST_CASE("Mask Skeletonize - Null mask data",
     REQUIRE(result_skeletonized != nullptr);
 
     // Should return empty result for null input
-    auto result_masks = result_skeletonized->getAtTime(TimeFrameIndex(100));
+    auto result_masks = result_skeletonized->getAtTime(ClockTicks{100}, ClockLookupMode::Exact);
     REQUIRE(result_masks.empty());
 }
 
@@ -100,7 +100,7 @@ TEST_CASE("Mask Skeletonize - Single point mask",
     REQUIRE(result_skeletonized != nullptr);
 
     // Single point should remain a single point after skeletonization
-    auto result_masks = result_skeletonized->getAtTime(TimeFrameIndex(100));
+    auto result_masks = result_skeletonized->getAtTime(ClockTicks{100});
     REQUIRE(!result_masks.empty());
     REQUIRE(result_masks[0].size() == 1);
 }
@@ -114,8 +114,8 @@ TEST_CASE("Mask Skeletonize - Multiple time frames",
     REQUIRE(result_skeletonized != nullptr);
 
     // Should process all time frames
-    auto result_masks_100 = result_skeletonized->getAtTime(TimeFrameIndex(100));
-    auto result_masks_105 = result_skeletonized->getAtTime(TimeFrameIndex(105));
+    auto result_masks_100 = result_skeletonized->getAtTime(ClockTicks{100});
+    auto result_masks_105 = result_skeletonized->getAtTime(ClockTicks{105});
     REQUIRE(!result_masks_100.empty());
     REQUIRE(!result_masks_105.empty());
 }
@@ -146,7 +146,11 @@ TEST_CASE("Mask Skeletonize - JSON pipeline with TransformPipeline",
     DataManager dm;
     TransformRegistry registry;
 
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(106);
+    for (int i = 0; i <= 105; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Add test data from scenario
@@ -163,8 +167,8 @@ TEST_CASE("Mask Skeletonize - JSON pipeline with TransformPipeline",
     REQUIRE(skeletonized_mask != nullptr);
 
     // Verify that skeletonization produced a result
-    auto original_masks = mask_data->getAtTime(TimeFrameIndex(100));
-    auto result_masks = skeletonized_mask->getAtTime(TimeFrameIndex(100));
+    auto original_masks = mask_data->getAtTime(ClockTicks{100});
+    auto result_masks = skeletonized_mask->getAtTime(ClockTicks{100});
 
     REQUIRE(!original_masks.empty());
     REQUIRE(!result_masks.empty());
@@ -208,7 +212,11 @@ TEST_CASE("Mask Skeletonize - JSON config with load_data_from_json_config",
           "[transforms][mask_skeletonize][json][scenario]") {
     // Create DataManager with time frame
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(106);
+    for (int i = 0; i <= 105; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Add test data from scenario
@@ -217,7 +225,7 @@ TEST_CASE("Mask Skeletonize - JSON config with load_data_from_json_config",
     dm.setData("test_mask", test_mask, TimeKey("default"));
 
     // Get original size for comparison
-    auto original_masks = test_mask->getAtTime(TimeFrameIndex(100));
+    auto original_masks = test_mask->getAtTime(ClockTicks{100});
     size_t original_points = 0;
     for (auto const & mask: original_masks) {
         original_points += mask.size();
@@ -267,7 +275,7 @@ TEST_CASE("Mask Skeletonize - JSON config with load_data_from_json_config",
     REQUIRE(result_skeletonized != nullptr);
 
     // Verify the skeletonization results
-    auto result_masks = result_skeletonized->getAtTime(TimeFrameIndex(100));
+    auto result_masks = result_skeletonized->getAtTime(ClockTicks{100});
 
     REQUIRE(!original_masks.empty());
     REQUIRE(!result_masks.empty());
@@ -292,7 +300,11 @@ TEST_CASE("Mask Skeletonize - Multi-frame JSON pipeline",
           "[transforms][mask_skeletonize][json][scenario]") {
     // Create DataManager with time frame
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(106);
+    for (int i = 0; i <= 105; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Add test data from scenario
@@ -343,8 +355,8 @@ TEST_CASE("Mask Skeletonize - Multi-frame JSON pipeline",
     REQUIRE(result_skeletonized_multiframe != nullptr);
 
     // Both time frames should have results
-    auto result_masks_100 = result_skeletonized_multiframe->getAtTime(TimeFrameIndex(100));
-    auto result_masks_105 = result_skeletonized_multiframe->getAtTime(TimeFrameIndex(105));
+    auto result_masks_100 = result_skeletonized_multiframe->getAtTime(ClockTicks{100});
+    auto result_masks_105 = result_skeletonized_multiframe->getAtTime(ClockTicks{105});
     REQUIRE(!result_masks_100.empty());
     REQUIRE(!result_masks_105.empty());
 

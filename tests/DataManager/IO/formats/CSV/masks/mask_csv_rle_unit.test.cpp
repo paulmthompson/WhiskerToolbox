@@ -95,9 +95,10 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
                  "[MaskData][CSV][RLE][IO][unit]") {
 
     SECTION("Single mask round-trip") {
-        auto mask_data = std::make_shared<MaskData>();
+        auto builder = MaskData::builder();
         Mask2D mask({{10, 5}, {11, 5}, {12, 5}});
-        mask_data->addAtTime(TimeFrameIndex(0), std::move(mask), NotifyObservers::No);
+        builder.append(TimeFrameIndex(0), std::move(mask));
+        auto mask_data = std::move(builder).build();
 
         bool const save_ok = save(csv_filepath.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
@@ -113,16 +114,18 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
     }
 
     SECTION("Multiple frames round-trip") {
-        auto mask_data = std::make_shared<MaskData>();
+        auto builder = MaskData::builder();
 
         Mask2D mask0({{0, 0}, {1, 0}, {2, 0}});
-        mask_data->addAtTime(TimeFrameIndex(0), std::move(mask0), NotifyObservers::No);
+        builder.append(TimeFrameIndex(0), std::move(mask0));
 
         Mask2D mask5({{5, 10}, {6, 10}});
-        mask_data->addAtTime(TimeFrameIndex(5), std::move(mask5), NotifyObservers::No);
+        builder.append(TimeFrameIndex(5), std::move(mask5));
 
         Mask2D mask100({{100, 200}});
-        mask_data->addAtTime(TimeFrameIndex(100), std::move(mask100), NotifyObservers::No);
+        builder.append(TimeFrameIndex(100), std::move(mask100));
+
+        auto mask_data = std::move(builder).build();
 
         bool const save_ok = save(csv_filepath.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
@@ -158,9 +161,10 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
     }
 
     SECTION("Large pixel coordinates round-trip") {
-        auto mask_data = std::make_shared<MaskData>();
+        auto builder = MaskData::builder();
         Mask2D mask({{500, 400}, {501, 400}, {502, 400}, {800, 900}, {801, 900}, {802, 900}, {803, 900}});
-        mask_data->addAtTime(TimeFrameIndex(42), std::move(mask), NotifyObservers::No);
+        builder.append(TimeFrameIndex(42), std::move(mask));
+        auto mask_data = std::move(builder).build();
 
         bool const save_ok = save(csv_filepath.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
@@ -174,9 +178,10 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
     }
 
     SECTION("No-header save and load round-trip") {
-        auto mask_data = std::make_shared<MaskData>();
+        auto builder = MaskData::builder();
         Mask2D mask({{3, 7}, {4, 7}});
-        mask_data->addAtTime(TimeFrameIndex(1), std::move(mask), NotifyObservers::No);
+        builder.append(TimeFrameIndex(1), std::move(mask));
+        auto mask_data = std::move(builder).build();
 
         auto save_fmt = defaultSaveFormat();
         save_fmt.has_header = false;
@@ -194,10 +199,11 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
     }
 
     SECTION("CSV file contents are correct") {
-        auto mask_data = std::make_shared<MaskData>();
+        auto builder = MaskData::builder();
         // Row y=5, pixels at x=10,11,12 -> RLE triplet: 5,10,3
         Mask2D mask({{10, 5}, {11, 5}, {12, 5}});
-        mask_data->addAtTime(TimeFrameIndex(7), std::move(mask), NotifyObservers::No);
+        builder.append(TimeFrameIndex(7), std::move(mask));
+        auto mask_data = std::move(builder).build();
 
         bool const save_ok = save(csv_filepath.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
@@ -215,9 +221,10 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
     }
 
     SECTION("Path-free Format structs round-trip with custom delimiters") {
-        auto mask_data = std::make_shared<MaskData>();
+        auto builder = MaskData::builder();
         Mask2D const expected({{10, 5}, {11, 5}, {12, 5}, {20, 8}, {21, 8}});
-        mask_data->addAtTime(TimeFrameIndex(14), Mask2D(expected), NotifyObservers::No);
+        builder.append(TimeFrameIndex(14), Mask2D(expected));
+        auto mask_data = std::move(builder).build();
 
         auto const fmt_path = (test_dir / "fmt_mask_rle.csv").string();
         CSVMaskRLESaveFormat save_fmt;

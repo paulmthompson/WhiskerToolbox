@@ -24,6 +24,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <numeric>
 
 using namespace Neuralyzer::Transforms::V2;
 using namespace Neuralyzer::Transforms::V2::Examples;
@@ -43,13 +44,13 @@ MaskSkeletonizeParams skeletonizeParamsFromMaskData(MaskData const & mask_data) 
 }
 
 Mask2D getFirstMaskAt(MaskData const & mask_data, TimeFrameIndex time) {
-    auto const masks = mask_data.getAtTime(time);
+    auto const masks = mask_data.getAtTime(ClockTicks{time.getValue()});
     REQUIRE(!masks.empty());
     return masks[0];
 }
 
 Line2D getFirstLineAt(LineData const & line_data, TimeFrameIndex time) {
-    auto const lines = line_data.getAtTime(time);
+    auto const lines = line_data.getAtTime(ClockTicks{time.getValue()});
     for (auto const & line: lines) {
         return line;
     }
@@ -332,7 +333,9 @@ TEST_CASE("V2 MaskToLine - V1 parity via skeletonize chain",
 
     SECTION("Full container pipeline parity") {
         auto mask_data = mask_to_line_scenarios::json_pipeline_mask();
-        auto const time_frame = std::make_shared<TimeFrame>();
+        std::vector<int> times(200);
+        std::iota(times.begin(), times.end(), 0);
+        auto const time_frame = std::make_shared<TimeFrame>(times);
         mask_data->setTimeFrame(time_frame);
 
         auto const v1_result = mask_to_line(mask_data.get(), &v1_params);

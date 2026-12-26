@@ -17,6 +17,7 @@
 
 #include <cmath>
 #include <memory>
+#include <numeric>
 #include <vector>
 
 using namespace Neuralyzer::Transforms::V2;
@@ -30,7 +31,7 @@ using Catch::Matchers::WithinAbs;
 
 // Helper to extract Line2D from LineData at a given time
 static Line2D getLineAt(LineData const * line_data, TimeFrameIndex time) {
-    auto lines_at_time = line_data->getAtTime(time);
+    auto lines_at_time = line_data->getAtTime(ClockTicks{time.getValue()});
     for (auto const & line: lines_at_time) {
         return line;// Return the first line at this time
     }
@@ -437,7 +438,9 @@ TEST_CASE("V2 DataManager Integration: LineSubsegment via load_data_from_json_co
 
     // Create DataManager and populate with test data
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> tf_times(300);
+    std::iota(tf_times.begin(), tf_times.end(), 0);
+    auto time_frame = std::make_shared<TimeFrame>(tf_times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test line data using builder
@@ -467,7 +470,7 @@ TEST_CASE("V2 DataManager Integration: LineSubsegment via load_data_from_json_co
         auto result_subsegments = dm.getData<LineData>("v2_extracted_subsegments");
         REQUIRE(result_subsegments != nullptr);
 
-        auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(100));
+        auto const & subsegments = result_subsegments->getAtTime(ClockTicks{100});
         REQUIRE(subsegments.size() == 1);
 
         auto const & subsegment = subsegments[0];
@@ -498,7 +501,7 @@ TEST_CASE("V2 DataManager Integration: LineSubsegment via load_data_from_json_co
         auto result_subsegments = dm.getData<LineData>("v2_parametric_subsegments");
         REQUIRE(result_subsegments != nullptr);
 
-        auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(100));
+        auto const & subsegments = result_subsegments->getAtTime(ClockTicks{100});
         REQUIRE(subsegments.size() == 1);
 
         auto const & subsegment = subsegments[0];
@@ -546,11 +549,11 @@ TEST_CASE("V2 DataManager Integration: LineSubsegment via load_data_from_json_co
         auto times = result_subsegments->getTimesWithData();
         REQUIRE(times.size() == 2);
 
-        auto const & subsegments_t100 = result_subsegments->getAtTime(TimeFrameIndex(100));
+        auto const & subsegments_t100 = result_subsegments->getAtTime(ClockTicks{100});
         REQUIRE(subsegments_t100.size() == 1);
         REQUIRE(subsegments_t100[0].size() >= 2);
 
-        auto const & subsegments_t200 = result_subsegments->getAtTime(TimeFrameIndex(200));
+        auto const & subsegments_t200 = result_subsegments->getAtTime(ClockTicks{200});
         REQUIRE(subsegments_t200.size() == 1);
         REQUIRE(subsegments_t200[0].size() >= 2);
 

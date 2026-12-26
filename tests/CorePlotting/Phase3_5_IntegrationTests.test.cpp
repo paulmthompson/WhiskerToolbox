@@ -997,11 +997,11 @@ TEST_CASE("Scenario 10: SpatialMapper end-to-end with PointData",
 
     // Add points at time index 0: (100, 200), (300, 400)
     std::vector<Point2D<float>> frame0_points = {{100.0f, 200.0f}, {300.0f, 400.0f}};
-    points.addAtTime(TimeFrameIndex{0}, frame0_points, NotifyObservers::No);
+    points.addAtTime(ClockTicks{0}, frame0_points, NotifyObservers::No);
 
     // Add points at time index 1: (150, 250), (350, 450), (500, 100)
     std::vector<Point2D<float>> frame1_points = {{150.0f, 250.0f}, {350.0f, 450.0f}, {500.0f, 100.0f}};
-    points.addAtTime(TimeFrameIndex{1}, frame1_points, NotifyObservers::No);
+    points.addAtTime(ClockTicks{1}, frame1_points, NotifyObservers::No);
 
     points.rebuildAllEntityIds();
 

@@ -179,11 +179,11 @@ TEST_CASE("ClearLineDataAtTime records BitmaskSurvivor1To1 provenance preserving
     dm->setData<LineData>("root_lines", TimeKey("time"));
     auto root_lines = dm->getData<LineData>("root_lines");
     EntityId const r0 = root_lines->addAtTime(
-            TimeFrameIndex(5), Line2D({1.0f, 2.0f}, {1.0f, 2.0f}), NotifyObservers::No);
+            ClockTicks{5}, Line2D({1.0f, 2.0f}, {1.0f, 2.0f}), NotifyObservers::No);
     EntityId const r1 = root_lines->addAtTime(
-            TimeFrameIndex(10), Line2D({3.0f, 4.0f}, {3.0f, 4.0f}), NotifyObservers::No);
+            ClockTicks{10}, Line2D({3.0f, 4.0f}, {3.0f, 4.0f}), NotifyObservers::No);
     EntityId const r2 = root_lines->addAtTime(
-            TimeFrameIndex(20), Line2D({5.0f, 6.0f}, {5.0f, 6.0f}), NotifyObservers::No);
+            ClockTicks{20}, Line2D({5.0f, 6.0f}, {5.0f, 6.0f}), NotifyObservers::No);
     REQUIRE(r0.isValid());
     REQUIRE(r1.isValid());
     REQUIRE(r2.isValid());

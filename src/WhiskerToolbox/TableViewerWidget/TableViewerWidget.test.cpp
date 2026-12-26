@@ -6,8 +6,6 @@
 
 // DataManager and TableView related includes
 #include "DataManager.hpp"
-#include "DigitalTimeSeries/Digital_Event_Series.hpp"
-#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "DataManager/utils/TableView/ComputerRegistry.hpp"
 #include "DataManager/utils/TableView/TableInfo.hpp"
 #include "DataManager/utils/TableView/TableRegistry.hpp"
@@ -18,14 +16,16 @@
 #include "DataManager/utils/TableView/core/TableView.h"
 #include "DataManager/utils/TableView/core/TableViewBuilder.h"
 #include "DataManager/utils/TableView/interfaces/IRowSelector.h"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
 
 // Analog data
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 // Line data sampling (multi-output)
-#include "Lines/Line_Data.hpp"
 #include "DataManager/utils/TableView/computers/LineSamplingMultiComputer.h"
+#include "Lines/Line_Data.hpp"
 
 // Qt includes for widget testing
 #include <QAbstractItemModel>
@@ -921,18 +921,17 @@ TEST_CASE_METHOD(TableViewerWidgetTestFixture, "TableViewerWidget - LineSampling
     dm.setTime(TimeKey("line_time"), tf, true);
 
     // Create LineData: t=0 -> 1 line, t=1 -> 2 lines, t=2 -> 3 lines
-    auto lines = std::make_shared<LineData>();
-    lines->setTimeFrame(tf);
+    auto lines_builder = LineData::builder();
     // Helper lambdas to add simple lines
     auto add_h = [&](int t, float x0, float x1, float y) {
         std::vector<float> xs = {x0, x1};
         std::vector<float> ys = {y, y};
-        lines->emplaceAtTime(TimeFrameIndex(t), xs, ys);
+        lines_builder.append(TimeFrameIndex(t), Line2D(xs, ys));
     };
     auto add_v = [&](int t, float x, float y0, float y1) {
         std::vector<float> xs = {x, x};
         std::vector<float> ys = {y0, y1};
-        lines->emplaceAtTime(TimeFrameIndex(t), xs, ys);
+        lines_builder.append(TimeFrameIndex(t), Line2D(xs, ys));
     };
     // t=0: 1 line
     add_h(0, 0.0f, 10.0f, 0.0f);
@@ -944,6 +943,7 @@ TEST_CASE_METHOD(TableViewerWidgetTestFixture, "TableViewerWidget - LineSampling
     add_v(2, 2.0f, 0.0f, 10.0f);
     add_v(2, 8.0f, 0.0f, 10.0f);
 
+    auto lines = std::move(lines_builder).build(tf);
     dm.setData<LineData>("LineMulti", lines, TimeKey("line_time"));
 
     // Row selector: timestamps [0,1,2]

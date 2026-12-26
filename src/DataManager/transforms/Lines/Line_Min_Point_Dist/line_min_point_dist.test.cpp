@@ -176,12 +176,12 @@ TEST_CASE("V1 Transform: Line Min Point Dist - Operation Edge Cases",
 
     SECTION("Transform operation with null point data in parameters") {
         // Create minimal test data inline
-        auto line_data = std::make_shared<LineData>();
         auto time_frame = std::make_shared<TimeFrame>();
-        line_data->setTimeFrame(time_frame);
-        line_data->emplaceAtTime(TimeFrameIndex(10),
-                                 std::vector<float>{0.0f, 10.0f},
-                                 std::vector<float>{0.0f, 0.0f});
+        auto line_builder = LineData::builder();
+        line_builder.append(TimeFrameIndex(10),
+                            Line2D(std::vector<float>{0.0f, 10.0f},
+                                   std::vector<float>{0.0f, 0.0f}));
+        auto line_data = std::move(line_builder).build(time_frame);
 
         LineMinPointDistOperation operation;
         DataTypeVariant line_variant = line_data;
@@ -195,12 +195,11 @@ TEST_CASE("V1 Transform: Line Min Point Dist - Operation Edge Cases",
 
     SECTION("Transform operation with incorrect input type") {
         // Create minimal test data inline
-        auto point_data = std::make_shared<PointData>();
         auto time_frame = std::make_shared<TimeFrame>();
-        point_data->setTimeFrame(time_frame);
-        point_data->addAtTime(TimeFrameIndex(10),
-                              std::vector<Point2D<float>>{Point2D<float>{5.0f, 5.0f}},
-                              NotifyObservers::No);
+        auto point_builder = PointData::builder();
+        point_builder.appendBatch(TimeFrameIndex(10),
+                                  std::vector<Point2D<float>>{Point2D<float>{5.0f, 5.0f}});
+        auto point_data = std::move(point_builder).build(time_frame);
 
         LineMinPointDistOperation operation;
         DataTypeVariant point_variant = point_data;// Wrong input type

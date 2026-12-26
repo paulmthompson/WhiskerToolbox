@@ -108,17 +108,15 @@ template<typename RaggedT, typename PerturbFn>
         RaggedT const & src,
         std::unordered_set<std::size_t> const & perturb_indices,
         PerturbFn && perturb_fn) {
-    auto out = std::make_shared<RaggedT>();
-    out->setTimeFrame(src.getTimeFrame());
+    auto builder = RaggedT::builder();
     std::size_t flat_idx = 0U;
     for (auto const & elem: src.elements()) {
-        out->addAtTime(
+        builder.append(
                 elem.time(),
-                perturb_indices.contains(flat_idx) ? perturb_fn(elem.data()) : elem.data(),
-                NotifyObservers::No);
+                perturb_indices.contains(flat_idx) ? perturb_fn(elem.data()) : elem.data());
         ++flat_idx;
     }
-    return DataTypeVariant{std::move(out)};
+    return DataTypeVariant{std::move(builder).build(src.getTimeFrame())};
 }
 
 /// Build an unbound counterfactual copy of @p src with elements at @p perturb_indices perturbed.
@@ -151,15 +149,14 @@ template<typename RaggedT, typename PerturbFn>
                     out->setTimeFrame(ptr->getTimeFrame());
                     return DataTypeVariant{std::move(out)};
                 } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
-                    auto out = std::make_shared<RaggedAnalogTimeSeries>();
-                    out->setTimeFrame(ptr->getTimeFrame());
+                    auto builder = RaggedAnalogTimeSeries::builder();
                     std::size_t flat_idx = 0U;
                     for (auto const & [t, v]: ptr->elements()) {
                         float const nv = perturb_indices.contains(flat_idx) ? perturbFloat(v) : v;
-                        out->addAtTime(t, nv, NotifyObservers::No);
+                        builder.append(t, nv);
                         ++flat_idx;
                     }
-                    return DataTypeVariant{std::move(out)};
+                    return DataTypeVariant{std::move(builder).build(ptr->getTimeFrame())};
                 } else if constexpr (std::is_same_v<T, PointData>) {
                     return clonePerturbedRagged(*ptr, perturb_indices, perturbPoint);
                 } else if constexpr (std::is_same_v<T, LineData>) {

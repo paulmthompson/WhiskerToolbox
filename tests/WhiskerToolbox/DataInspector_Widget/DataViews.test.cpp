@@ -93,10 +93,11 @@ TEST_CASE("DataViews render detached PointData, LineData, and MaskData without D
     ensureQApp();
 
     SECTION("PointTableView") {
-        auto points = std::make_shared<PointData>();
-        points->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0F, 20.0F}, NotifyObservers::No);
-        points->addAtTime(TimeFrameIndex(1), Point2D<float>{30.0F, 40.0F}, NotifyObservers::No);
-        points->addAtTime(TimeFrameIndex(2), Point2D<float>{50.0F, 60.0F}, NotifyObservers::No);
+        auto points_builder = PointData::builder();
+        points_builder.append(TimeFrameIndex(0), Point2D<float>{10.0F, 20.0F});
+        points_builder.append(TimeFrameIndex(1), Point2D<float>{30.0F, 40.0F});
+        points_builder.append(TimeFrameIndex(2), Point2D<float>{50.0F, 60.0F});
+        auto points = std::move(points_builder).build();
 
         auto view = ViewFactory::createView(DM_DataType::Points, nullptr);
         REQUIRE(view != nullptr);
@@ -117,13 +118,12 @@ TEST_CASE("DataViews render detached PointData, LineData, and MaskData without D
     }
 
     SECTION("LineTableView") {
-        auto lines = std::make_shared<LineData>();
-        lines->addAtTime(TimeFrameIndex(0),
-                         Line2D({Point2D<float>{0.0F, 0.0F}, Point2D<float>{5.0F, 5.0F}}),
-                         NotifyObservers::No);
-        lines->addAtTime(TimeFrameIndex(4),
-                         Line2D({Point2D<float>{1.0F, 2.0F}, Point2D<float>{3.0F, 4.0F}, Point2D<float>{6.0F, 8.0F}}),
-                         NotifyObservers::No);
+        auto lines_builder = LineData::builder();
+        lines_builder.append(TimeFrameIndex(0),
+                             Line2D({Point2D<float>{0.0F, 0.0F}, Point2D<float>{5.0F, 5.0F}}));
+        lines_builder.append(TimeFrameIndex(4),
+                             Line2D({Point2D<float>{1.0F, 2.0F}, Point2D<float>{3.0F, 4.0F}, Point2D<float>{6.0F, 8.0F}}));
+        auto lines = std::move(lines_builder).build();
 
         auto view = ViewFactory::createView(DM_DataType::Line, nullptr);
         REQUIRE(view != nullptr);
@@ -139,13 +139,12 @@ TEST_CASE("DataViews render detached PointData, LineData, and MaskData without D
     }
 
     SECTION("MaskTableView") {
-        auto masks = std::make_shared<MaskData>();
-        masks->addAtTime(TimeFrameIndex(0),
-                         Mask2D({Point2D<uint32_t>{1, 1}, Point2D<uint32_t>{1, 2}}),
-                         NotifyObservers::No);
-        masks->addAtTime(TimeFrameIndex(5),
-                         Mask2D({Point2D<uint32_t>{3, 4}}),
-                         NotifyObservers::No);
+        auto masks_builder = MaskData::builder();
+        masks_builder.append(TimeFrameIndex(0),
+                             Mask2D({Point2D<uint32_t>{1, 1}, Point2D<uint32_t>{1, 2}}));
+        masks_builder.append(TimeFrameIndex(5),
+                             Mask2D({Point2D<uint32_t>{3, 4}}));
+        auto masks = std::move(masks_builder).build();
 
         auto view = ViewFactory::createView(DM_DataType::Mask, nullptr);
         REQUIRE(view != nullptr);
@@ -272,13 +271,15 @@ TEST_CASE("BaseDataView transitions cleanly between DataManager-backed and detac
     ensureQApp();
 
     auto dm = std::make_shared<DataManager>();
-    auto dm_points = std::make_shared<PointData>();
-    dm_points->addAtTime(TimeFrameIndex(0), Point2D<float>{1.0F, 2.0F}, NotifyObservers::No);
+    auto dm_points_builder = PointData::builder();
+    dm_points_builder.append(TimeFrameIndex(0), Point2D<float>{1.0F, 2.0F});
+    auto dm_points = std::move(dm_points_builder).build();
     dm->setData<PointData>("dm_pts", dm_points, TimeKey("time"));
 
-    auto preview_points = std::make_shared<PointData>();
-    preview_points->addAtTime(TimeFrameIndex(10), Point2D<float>{5.0F, 6.0F}, NotifyObservers::No);
-    preview_points->addAtTime(TimeFrameIndex(11), Point2D<float>{7.0F, 8.0F}, NotifyObservers::No);
+    auto preview_points_builder = PointData::builder();
+    preview_points_builder.append(TimeFrameIndex(10), Point2D<float>{5.0F, 6.0F});
+    preview_points_builder.append(TimeFrameIndex(11), Point2D<float>{7.0F, 8.0F});
+    auto preview_points = std::move(preview_points_builder).build();
 
     auto view = ViewFactory::createView(DM_DataType::Points, dm);
     auto * point_view = dynamic_cast<PointTableView *>(view.get());

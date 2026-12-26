@@ -39,7 +39,7 @@ void FuzzCsvMaskRleRoundTrip(
     }
 
     // Build MaskData from fuzzed inputs
-    auto mask_data = std::make_shared<MaskData>();
+    auto builder = MaskData::builder();
 
     // Deduplicate frame indices and make non-negative
     std::set<int> unique_frames(frame_indices.begin(), frame_indices.end());
@@ -72,8 +72,10 @@ void FuzzCsvMaskRleRoundTrip(
             continue;
         }
 
-        mask_data->addAtTime(TimeFrameIndex(frame), Mask2D(std::move(points)), NotifyObservers::No);
+        builder.append(TimeFrameIndex(frame), Mask2D(std::move(points)));
     }
+
+    auto mask_data = std::move(builder).build();
 
     // Skip if no masks were generated
     if (std::ranges::empty(mask_data->elements())) {
@@ -195,7 +197,7 @@ void FuzzCsvMaskRleRoundTripDelimiter(
     }
 
     // Build a simple MaskData with one mask per frame
-    auto mask_data = std::make_shared<MaskData>();
+    auto builder = MaskData::builder();
 
     std::set<int> unique_frames(frame_indices.begin(), frame_indices.end());
     size_t coord_idx = 0;
@@ -221,9 +223,11 @@ void FuzzCsvMaskRleRoundTripDelimiter(
         }
 
         if (!points.empty()) {
-            mask_data->addAtTime(TimeFrameIndex(frame), Mask2D(std::move(points)), NotifyObservers::No);
+            builder.append(TimeFrameIndex(frame), Mask2D(std::move(points)));
         }
     }
+
+    auto mask_data = std::move(builder).build();
 
     if (std::ranges::empty(mask_data->elements())) {
         return;
@@ -304,7 +308,7 @@ void FuzzCsvMaskRleFormatRoundTrip(
         return;
     }
 
-    auto mask_data = std::make_shared<MaskData>();
+    auto builder = MaskData::builder();
     std::set<int> const unique_frames(frame_indices.begin(), frame_indices.end());
     size_t coord_idx = 0;
 
@@ -326,9 +330,11 @@ void FuzzCsvMaskRleFormatRoundTrip(
             }
         }
         if (!points.empty()) {
-            mask_data->addAtTime(TimeFrameIndex(frame), Mask2D(std::move(points)), NotifyObservers::No);
+            builder.append(TimeFrameIndex(frame), Mask2D(std::move(points)));
         }
     }
+
+    auto mask_data = std::move(builder).build();
 
     if (std::ranges::empty(mask_data->elements())) {
         return;

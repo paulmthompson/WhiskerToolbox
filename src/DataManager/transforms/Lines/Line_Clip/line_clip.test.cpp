@@ -43,7 +43,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - Happy Path", "[transfor
         result_lines = clip_lines(line_data.get(), &params);
 
         // Should keep from start to intersection (x=0 to x=2.5)
-        auto const & clipped_lines = result_lines->getAtTime(TimeFrameIndex(100));
+        auto const & clipped_lines = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(clipped_lines.size() == 1);
 
         auto const & clipped_line = clipped_lines[0];
@@ -74,7 +74,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - Happy Path", "[transfor
         result_lines = clip_lines(line_data.get(), &params);
 
         // Should keep from intersection to end (x=2.5 to x=4.0)
-        auto const & clipped_lines = result_lines->getAtTime(TimeFrameIndex(100));
+        auto const & clipped_lines = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(clipped_lines.size() == 1);
 
         auto const & clipped_line = clipped_lines[0];
@@ -107,12 +107,12 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - Happy Path", "[transfor
         REQUIRE(times_with_data.size() == 2);
 
         // Check time frame 100
-        auto const & lines_100 = result_lines->getAtTime(TimeFrameIndex(100));
+        auto const & lines_100 = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(lines_100.size() == 1);
         REQUIRE(lines_100[0].back().x == Catch::Approx(2.0f).margin(0.001f));
 
         // Check time frame 200
-        auto const & lines_200 = result_lines->getAtTime(TimeFrameIndex(200));
+        auto const & lines_200 = result_lines->getAtTime(ClockTicks{200});
         REQUIRE(lines_200.size() == 1);
         REQUIRE(lines_200[0].back().x == Catch::Approx(2.0f).margin(0.001f));
         REQUIRE(lines_200[0].back().y == Catch::Approx(2.0f).margin(0.001f));
@@ -132,7 +132,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - Happy Path", "[transfor
         result_lines = clip_lines(line_data.get(), &params);
 
         // Line should remain unchanged
-        auto const & clipped_lines = result_lines->getAtTime(TimeFrameIndex(100));
+        auto const & clipped_lines = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(clipped_lines.size() == 1);
 
         auto const & clipped_line = clipped_lines[0];
@@ -268,7 +268,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - Error and Edge Cases", 
         result_lines = clip_lines(line_data.get(), &params);
 
         // Line should remain unchanged (parallel lines don't intersect)
-        auto const & clipped_lines = result_lines->getAtTime(TimeFrameIndex(100));
+        auto const & clipped_lines = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(clipped_lines.size() == 1);
 
         auto const & clipped_line = clipped_lines[0];
@@ -343,7 +343,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - JSON pipeline", "[trans
     auto clipped_lines = dm.getData<LineData>("ClippedLines");
     REQUIRE(clipped_lines != nullptr);
 
-    auto const & result_lines = clipped_lines->getAtTime(TimeFrameIndex(100));
+    auto const & result_lines = clipped_lines->getAtTime(ClockTicks{100});
     REQUIRE(result_lines.size() == 1);
 
     auto const & clipped_line = result_lines[0];
@@ -451,7 +451,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - load_data_from_json_con
     REQUIRE(result_lines != nullptr);
 
     // Verify the line clipping results
-    auto const & clipped_lines = result_lines->getAtTime(TimeFrameIndex(100));
+    auto const & clipped_lines = result_lines->getAtTime(ClockTicks{100});
     REQUIRE(clipped_lines.size() == 1);
 
     auto const & clipped_line = clipped_lines[0];
@@ -504,7 +504,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - load_data_from_json_con
     auto result_lines_distal = dm.getData<LineData>("clipped_lines_distal");
     REQUIRE(result_lines_distal != nullptr);
 
-    auto const & clipped_lines_distal = result_lines_distal->getAtTime(TimeFrameIndex(100));
+    auto const & clipped_lines_distal = result_lines_distal->getAtTime(ClockTicks{100});
     REQUIRE(clipped_lines_distal.size() == 1);
 
     auto const & clipped_line_distal = clipped_lines_distal[0];
@@ -572,11 +572,11 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - load_data_from_json_con
     REQUIRE(times_with_data.size() == 2);
 
     // Check both time frames are processed correctly
-    auto const & lines_100 = result_lines_multi->getAtTime(TimeFrameIndex(100));
+    auto const & lines_100 = result_lines_multi->getAtTime(ClockTicks{100});
     REQUIRE(lines_100.size() == 1);
     REQUIRE(lines_100[0].back().x == Catch::Approx(2.5f).margin(0.001f));
 
-    auto const & lines_200 = result_lines_multi->getAtTime(TimeFrameIndex(200));
+    auto const & lines_200 = result_lines_multi->getAtTime(ClockTicks{200});
     REQUIRE(lines_200.size() == 1);
     REQUIRE(lines_200[0].back().x == Catch::Approx(2.5f).margin(0.001f));
     REQUIRE(lines_200[0].back().y == Catch::Approx(2.5f).margin(0.001f));
@@ -616,7 +616,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - Cross-clock reference r
 
     auto result = clip_lines(line_data.get(), &params);
     REQUIRE(result != nullptr);
-    auto const clipped = result->getAtTime(TimeFrameIndex(2));
+    auto const clipped = result->getAtTime(ClockTicks{2});
     REQUIRE(clipped.size() == 1);
     REQUIRE(clipped[0].back().x == Catch::Approx(2.5f).margin(0.001f));
 }

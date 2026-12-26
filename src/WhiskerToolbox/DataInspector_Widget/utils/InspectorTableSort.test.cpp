@@ -59,13 +59,12 @@ void ensureQCoreApplication() {
 TEST_CASE("MaskTableModel sorts display rows", "[InspectorTableSort][MaskTableModel]") {
     ensureQCoreApplication();
 
-    auto mask_data = std::make_shared<MaskData>();
-    mask_data->setTimeFrame(createLinearTimeFrame(100));
-
-    mask_data->addAtTime(TimeFrameIndex(50), makeMask(4), NotifyObservers::No);
-    mask_data->addAtTime(TimeFrameIndex(1), makeMask(2), NotifyObservers::No);
-    mask_data->addAtTime(TimeFrameIndex(2), makeMask(3), NotifyObservers::No);
-    mask_data->addAtTime(TimeFrameIndex(3), makeMask(1), NotifyObservers::No);
+    auto mask_builder = MaskData::builder();
+    mask_builder.append(TimeFrameIndex(50), makeMask(4));
+    mask_builder.append(TimeFrameIndex(1), makeMask(2));
+    mask_builder.append(TimeFrameIndex(2), makeMask(3));
+    mask_builder.append(TimeFrameIndex(3), makeMask(1));
+    auto mask_data = std::move(mask_builder).build(createLinearTimeFrame(100));
 
     MaskTableModel model;
     model.setMasks(mask_data.get());
@@ -88,12 +87,11 @@ TEST_CASE("MaskTableModel sorts display rows", "[InspectorTableSort][MaskTableMo
 TEST_CASE("LineTableModel sorts by length", "[InspectorTableSort][LineTableModel]") {
     ensureQCoreApplication();
 
-    auto line_data = std::make_shared<LineData>();
-    line_data->setTimeFrame(createLinearTimeFrame(100));
-
-    line_data->addAtTime(TimeFrameIndex(0), makeLine(5), NotifyObservers::No);
-    line_data->addAtTime(TimeFrameIndex(1), makeLine(2), NotifyObservers::No);
-    line_data->addAtTime(TimeFrameIndex(2), makeLine(4), NotifyObservers::No);
+    auto line_builder = LineData::builder();
+    line_builder.append(TimeFrameIndex(0), makeLine(5));
+    line_builder.append(TimeFrameIndex(1), makeLine(2));
+    line_builder.append(TimeFrameIndex(2), makeLine(4));
+    auto line_data = std::move(line_builder).build(createLinearTimeFrame(100));
 
     LineTableModel model;
     model.setLines(line_data.get());
@@ -111,12 +109,11 @@ TEST_CASE("LineTableModel sorts by length", "[InspectorTableSort][LineTableModel
 TEST_CASE("PointTableModel sorts by X coordinate", "[InspectorTableSort][PointTableModel]") {
     ensureQCoreApplication();
 
-    auto point_data = std::make_shared<PointData>();
-    point_data->setTimeFrame(createLinearTimeFrame(100));
-
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 0.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 0.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{20.0f, 0.0f}, NotifyObservers::No);
+    auto point_builder = PointData::builder();
+    point_builder.append(TimeFrameIndex(0), Point2D<float>{30.0f, 0.0f});
+    point_builder.append(TimeFrameIndex(0), Point2D<float>{10.0f, 0.0f});
+    point_builder.append(TimeFrameIndex(0), Point2D<float>{20.0f, 0.0f});
+    auto point_data = std::move(point_builder).build(createLinearTimeFrame(100));
 
     PointTableModel model;
     model.setPoints(point_data.get());

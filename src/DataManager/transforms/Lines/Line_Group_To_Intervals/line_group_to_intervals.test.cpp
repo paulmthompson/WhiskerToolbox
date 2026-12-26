@@ -82,63 +82,63 @@ protected:
         // Create test data
         // Frames 0-4: Group A only
         for (int frame = 0; frame < 5; ++frame) {
-            line_data->addAtTime(TimeFrameIndex(frame), create_line(10.0f), NotifyObservers::No);
+            line_data->addAtTime(ClockTicks{frame}, create_line(10.0f), NotifyObservers::No);
         }
 
         // Frames 5-9: Group B and Group C
         for (int frame = 5; frame < 10; ++frame) {
-            line_data->addAtTime(TimeFrameIndex(frame), create_line(20.0f), NotifyObservers::No);// Group B
-            line_data->addAtTime(TimeFrameIndex(frame), create_line(30.0f), NotifyObservers::No);// Group C
+            line_data->addAtTime(ClockTicks{frame}, create_line(20.0f), NotifyObservers::No);// Group B
+            line_data->addAtTime(ClockTicks{frame}, create_line(30.0f), NotifyObservers::No);// Group C
         }
 
         // Frames 10-14: Group A only
         for (int frame = 10; frame < 15; ++frame) {
-            line_data->addAtTime(TimeFrameIndex(frame), create_line(10.0f), NotifyObservers::No);
+            line_data->addAtTime(ClockTicks{frame}, create_line(10.0f), NotifyObservers::No);
         }
 
         // Frames 15-19: Group B only
         for (int frame = 15; frame < 20; ++frame) {
-            line_data->addAtTime(TimeFrameIndex(frame), create_line(20.0f), NotifyObservers::No);
+            line_data->addAtTime(ClockTicks{frame}, create_line(20.0f), NotifyObservers::No);
         }
 
         // Frames 20-24: Group C only
         for (int frame = 20; frame < 25; ++frame) {
-            line_data->addAtTime(TimeFrameIndex(frame), create_line(30.0f), NotifyObservers::No);
+            line_data->addAtTime(ClockTicks{frame}, create_line(30.0f), NotifyObservers::No);
         }
 
         // Now assign entities to groups
         // Group A: frames 0-4 (indices 0) and 10-14 (indices 0)
         for (int frame = 0; frame < 5; ++frame) {
-            auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex(frame));
+            auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{frame});
             REQUIRE(entity_ids.size() == 1);
             group_manager->addEntityToGroup(group_a_id, entity_ids[0]);
         }
         for (int frame = 10; frame < 15; ++frame) {
-            auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex(frame));
+            auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{frame});
             REQUIRE(entity_ids.size() == 1);
             group_manager->addEntityToGroup(group_a_id, entity_ids[0]);
         }
 
         // Group B: frames 5-9 (indices 0) and 15-19 (indices 0)
         for (int frame = 5; frame < 10; ++frame) {
-            auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex(frame));
+            auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{frame});
             REQUIRE(entity_ids.size() == 2);
             group_manager->addEntityToGroup(group_b_id, entity_ids[0]);
         }
         for (int frame = 15; frame < 20; ++frame) {
-            auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex(frame));
+            auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{frame});
             REQUIRE(entity_ids.size() == 1);
             group_manager->addEntityToGroup(group_b_id, entity_ids[0]);
         }
 
         // Group C: frames 5-9 (indices 1) and 20-24 (indices 0)
         for (int frame = 5; frame < 10; ++frame) {
-            auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex(frame));
+            auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{frame});
             REQUIRE(entity_ids.size() == 2);
             group_manager->addEntityToGroup(group_c_id, entity_ids[1]);
         }
         for (int frame = 20; frame < 25; ++frame) {
-            auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex(frame));
+            auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{frame});
             REQUIRE(entity_ids.size() == 1);
             group_manager->addEntityToGroup(group_c_id, entity_ids[0]);
         }

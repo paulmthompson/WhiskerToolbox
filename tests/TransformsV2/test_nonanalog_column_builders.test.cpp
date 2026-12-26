@@ -67,7 +67,7 @@ namespace {
  */
 std::shared_ptr<MaskData> createSquareMasks(
         std::vector<std::pair<int64_t, uint32_t>> const & time_size_pairs) {
-    auto masks = std::make_shared<MaskData>();
+    auto builder = MaskData::builder();
     for (auto const & [t, side]: time_size_pairs) {
         std::vector<Point2D<uint32_t>> pixels;
         for (uint32_t y = 0; y < side; ++y) {
@@ -75,9 +75,9 @@ std::shared_ptr<MaskData> createSquareMasks(
                 pixels.push_back(Point2D<uint32_t>{x, y});
             }
         }
-        masks->addAtTime(TimeFrameIndex(t), Mask2D(pixels), NotifyObservers::No);
+        builder.append(TimeFrameIndex(t), Mask2D(pixels));
     }
-    return masks;
+    return std::move(builder).build();
 }
 
 /**
@@ -86,12 +86,12 @@ std::shared_ptr<MaskData> createSquareMasks(
  */
 std::shared_ptr<LineData> createHorizontalLines(
         std::vector<std::pair<int64_t, float>> const & time_length_pairs) {
-    auto lines = std::make_shared<LineData>();
+    auto builder = LineData::builder();
     for (auto const & [t, length]: time_length_pairs) {
         Line2D line({Point2D<float>(0.0f, 0.0f), Point2D<float>(length, 0.0f)});
-        lines->addAtTime(TimeFrameIndex(t), line, NotifyObservers::No);
+        builder.append(TimeFrameIndex(t), line);
     }
-    return lines;
+    return std::move(builder).build();
 }
 
 /**
@@ -99,11 +99,11 @@ std::shared_ptr<LineData> createHorizontalLines(
  */
 std::shared_ptr<PointData> createPoints(
         std::vector<std::pair<int64_t, Point2D<float>>> const & time_point_pairs) {
-    auto points = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const & [t, pt]: time_point_pairs) {
-        points->addAtTime(TimeFrameIndex(t), pt, NotifyObservers::No);
+        builder.append(TimeFrameIndex(t), pt);
     }
-    return points;
+    return std::move(builder).build();
 }
 
 /**
@@ -500,11 +500,11 @@ TEST_CASE("RaggedAnalogTimeSeries - interval-row gatherAndExecutePipeline with M
     auto tf = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("cam"), tf);
 
-    auto ragged = std::make_shared<RaggedAnalogTimeSeries>();
-    ragged->setTimeFrame(tf);
-    ragged->addAtTime(TimeFrameIndex{0}, std::vector<float>{2.0f, 4.0f}, NotifyObservers::No);
-    ragged->addAtTime(TimeFrameIndex{1}, std::vector<float>{6.0f}, NotifyObservers::No);
-    ragged->addAtTime(TimeFrameIndex{10}, std::vector<float>{10.0f, 20.0f}, NotifyObservers::No);
+    auto ragged_builder = RaggedAnalogTimeSeries::builder();
+    ragged_builder.appendBatch(TimeFrameIndex{0}, std::vector<float>{2.0f, 4.0f});
+    ragged_builder.appendBatch(TimeFrameIndex{1}, std::vector<float>{6.0f});
+    ragged_builder.appendBatch(TimeFrameIndex{10}, std::vector<float>{10.0f, 20.0f});
+    auto ragged = std::move(ragged_builder).build(tf);
     dm.setData<RaggedAnalogTimeSeries>("areas", ragged, TimeKey("cam"));
 
     auto intervals = createIntervalSeries({{0, 2}, {10, 12}, {50, 60}});

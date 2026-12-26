@@ -34,7 +34,7 @@ TEST_CASE("MaskMedianFilter basic functionality", "[mask_median_filter]") {
         solid_square.emplace_back(9, 9);// Bottom-right corner
         solid_square.emplace_back(1, 8);// Isolated pixel
 
-        mask_data->addAtTime(TimeFrameIndex(0), Mask2D(solid_square), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, Mask2D(solid_square), NotifyObservers::No);
 
         MaskMedianFilterParameters params;
         params.window_size = 3;
@@ -43,7 +43,7 @@ TEST_CASE("MaskMedianFilter basic functionality", "[mask_median_filter]") {
         REQUIRE(result);
         REQUIRE(result->getTimesWithData().size() == 1);
 
-        auto filtered_masks = result->getAtTime(TimeFrameIndex(0));
+        auto filtered_masks = result->getAtTime(ClockTicks{0});
         REQUIRE(filtered_masks.size() == 1);
 
         // The solid square should mostly survive, isolated noise should be reduced
@@ -79,7 +79,7 @@ TEST_CASE("MaskMedianFilter basic functionality", "[mask_median_filter]") {
         pattern.emplace_back(0, 10);
         pattern.emplace_back(10, 0);
 
-        mask_data->addAtTime(TimeFrameIndex(1), Mask2D(pattern), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{1}, Mask2D(pattern), NotifyObservers::No);
 
         // Test different window sizes
         MaskMedianFilterParameters params_3x3;
@@ -93,8 +93,8 @@ TEST_CASE("MaskMedianFilter basic functionality", "[mask_median_filter]") {
         REQUIRE(result_3x3);
         REQUIRE(result_5x5);
 
-        auto masks_3x3 = result_3x3->getAtTime(TimeFrameIndex(1));
-        auto masks_5x5 = result_5x5->getAtTime(TimeFrameIndex(1));
+        auto masks_3x3 = result_3x3->getAtTime(ClockTicks{1});
+        auto masks_5x5 = result_5x5->getAtTime(ClockTicks{1});
 
         REQUIRE(masks_3x3.size() == 1);
         REQUIRE(masks_5x5.size() == 1);
@@ -115,14 +115,14 @@ TEST_CASE("MaskMedianFilter basic functionality", "[mask_median_filter]") {
             }
         }
 
-        mask_data->addAtTime(TimeFrameIndex(2), Mask2D(large_square), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{2}, Mask2D(large_square), NotifyObservers::No);
 
         MaskMedianFilterParameters params;
         params.window_size = 3;
         auto result = apply_median_filter(mask_data.get(), &params);
 
         REQUIRE(result);
-        auto filtered_masks = result->getAtTime(TimeFrameIndex(2));
+        auto filtered_masks = result->getAtTime(ClockTicks{2});
         REQUIRE(filtered_masks.size() == 1);
 
         // Large solid square should be well preserved
@@ -150,7 +150,7 @@ TEST_CASE("MaskMedianFilter basic functionality", "[mask_median_filter]") {
                 square1.emplace_back(col, row);
             }
         }
-        mask_data->addAtTime(TimeFrameIndex(3), Mask2D(square1), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{3}, Mask2D(square1), NotifyObservers::No);
 
         // Second mask: solid 3x3 square on right
         std::vector<Point2D<uint32_t>> square2;
@@ -159,21 +159,21 @@ TEST_CASE("MaskMedianFilter basic functionality", "[mask_median_filter]") {
                 square2.emplace_back(col, row);
             }
         }
-        mask_data->addAtTime(TimeFrameIndex(3), Mask2D(square2), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{3}, Mask2D(square2), NotifyObservers::No);
 
         // Third mask: noise pixels
         std::vector<Point2D<uint32_t>> noise;
         noise.emplace_back(0, 0);
         noise.emplace_back(14, 9);
         noise.emplace_back(7, 1);
-        mask_data->addAtTime(TimeFrameIndex(3), Mask2D(noise), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{3}, Mask2D(noise), NotifyObservers::No);
 
         MaskMedianFilterParameters params;
         params.window_size = 3;
         auto result = apply_median_filter(mask_data.get(), &params);
 
         REQUIRE(result);
-        auto filtered_masks = result->getAtTime(TimeFrameIndex(3));
+        auto filtered_masks = result->getAtTime(ClockTicks{3});
 
         // The two solid squares should survive, but the noise mask should be filtered out
         REQUIRE(filtered_masks.size() == 2);
@@ -224,7 +224,7 @@ TEST_CASE("MaskMedianFilter basic functionality", "[mask_median_filter]") {
                 square.emplace_back(col, row);
             }
         }
-        mask_data->addAtTime(TimeFrameIndex(0), Mask2D(square), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, Mask2D(square), NotifyObservers::No);
 
         // Test invalid even window size (should use default)
         MaskMedianFilterParameters params_even;
@@ -301,7 +301,7 @@ TEST_CASE("MaskMedianFilterOperation interface tests", "[mask_median_filter][ope
         pattern.emplace_back(0, 0);
         pattern.emplace_back(9, 9);
 
-        mask_data->addAtTime(TimeFrameIndex(0), Mask2D(pattern), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, Mask2D(pattern), NotifyObservers::No);
 
         DataTypeVariant input_variant = mask_data;
         MaskMedianFilterParameters params;
@@ -314,7 +314,7 @@ TEST_CASE("MaskMedianFilterOperation interface tests", "[mask_median_filter][ope
         auto result_mask_data = std::get<std::shared_ptr<MaskData>>(result_variant);
         REQUIRE(result_mask_data);
 
-        auto result_masks = result_mask_data->getAtTime(TimeFrameIndex(0));
+        auto result_masks = result_mask_data->getAtTime(ClockTicks{0});
         REQUIRE(result_masks.size() == 1);
 
         // Should have reduced noise (fewer total pixels)
@@ -335,7 +335,7 @@ TEST_CASE("MaskMedianFilterOperation interface tests", "[mask_median_filter][ope
                 simple_mask.emplace_back(col, row);
             }
         }
-        mask_data->addAtTime(TimeFrameIndex(0), Mask2D(simple_mask), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, Mask2D(simple_mask), NotifyObservers::No);
 
         DataTypeVariant input_variant = mask_data;
 
@@ -348,7 +348,7 @@ TEST_CASE("MaskMedianFilterOperation interface tests", "[mask_median_filter][ope
         REQUIRE(result_mask_data);
 
         // Should handle gracefully and return valid result
-        auto result_masks = result_mask_data->getAtTime(TimeFrameIndex(0));
+        auto result_masks = result_mask_data->getAtTime(ClockTicks{0});
         REQUIRE(result_masks.size() == 1);
         REQUIRE(result_masks[0].size() > 0);// Should have some content preserved
     }
@@ -361,7 +361,7 @@ TEST_CASE("Data Transform: Median Filter - JSON pipeline", "[transforms][mask_me
     DataManager dm;
     TransformRegistry registry;
 
-    auto time_frame = std::make_shared<TimeFrame>();
+    auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0});
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test mask data with noise
@@ -382,7 +382,7 @@ TEST_CASE("Data Transform: Median Filter - JSON pipeline", "[transforms][mask_me
     solid_square.emplace_back(9, 9);// Bottom-right corner
     solid_square.emplace_back(1, 8);// Isolated pixel
 
-    mask_data->addAtTime(TimeFrameIndex(0), Mask2D(solid_square), NotifyObservers::No);
+    mask_data->addAtTime(ClockTicks{0}, Mask2D(solid_square), NotifyObservers::No);
     dm.setData("TestMask", mask_data, TimeKey("default"));
 
     TransformPipeline pipeline(&dm, &registry);
@@ -394,7 +394,7 @@ TEST_CASE("Data Transform: Median Filter - JSON pipeline", "[transforms][mask_me
     REQUIRE(filtered_mask != nullptr);
     REQUIRE(filtered_mask->getTimesWithData().size() == 1);
 
-    auto filtered_masks = filtered_mask->getAtTime(TimeFrameIndex(0));
+    auto filtered_masks = filtered_mask->getAtTime(ClockTicks{0});
     REQUIRE(filtered_masks.size() == 1);
 
     // The solid square should mostly survive, isolated noise should be reduced
@@ -417,7 +417,7 @@ TEST_CASE("Data Transform: Median Filter - load_data_from_json_config", "[transf
     DataManager dm;
 
     // Create a TimeFrame for our data
-    auto time_frame = std::make_shared<TimeFrame>();
+    auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0});
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test mask data with noise
@@ -439,7 +439,7 @@ TEST_CASE("Data Transform: Median Filter - load_data_from_json_config", "[transf
     pattern.emplace_back(0, 11);
     pattern.emplace_back(11, 0);
 
-    mask_data->addAtTime(TimeFrameIndex(0), Mask2D(pattern), NotifyObservers::No);
+    mask_data->addAtTime(ClockTicks{0}, Mask2D(pattern), NotifyObservers::No);
 
     // Store the mask data in DataManager with a known key
     dm.setData("test_mask", mask_data, TimeKey("default"));
@@ -490,7 +490,7 @@ TEST_CASE("Data Transform: Median Filter - load_data_from_json_config", "[transf
     REQUIRE(result_mask != nullptr);
 
     // Verify the median filtering results
-    auto result_masks = result_mask->getAtTime(TimeFrameIndex(0));
+    auto result_masks = result_mask->getAtTime(ClockTicks{0});
     REQUIRE(result_masks.size() == 1);
 
     // Should have reduced noise (fewer total pixels)
@@ -538,7 +538,7 @@ TEST_CASE("Data Transform: Median Filter - load_data_from_json_config", "[transf
     auto result_mask_large_window = dm.getData<MaskData>("filtered_mask_large_window");
     REQUIRE(result_mask_large_window != nullptr);
 
-    auto result_masks_large_window = result_mask_large_window->getAtTime(TimeFrameIndex(0));
+    auto result_masks_large_window = result_mask_large_window->getAtTime(ClockTicks{0});
     REQUIRE(result_masks_large_window.size() == 1);
 
     // Larger window should produce different results than smaller window
@@ -583,7 +583,7 @@ TEST_CASE("Data Transform: Median Filter - load_data_from_json_config", "[transf
     auto result_mask_default = dm.getData<MaskData>("filtered_mask_default");
     REQUIRE(result_mask_default != nullptr);
 
-    auto result_masks_default = result_mask_default->getAtTime(TimeFrameIndex(0));
+    auto result_masks_default = result_mask_default->getAtTime(ClockTicks{0});
     REQUIRE(result_masks_default.size() == 1);
 
     // Should work with default parameters (window_size = 3)

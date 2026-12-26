@@ -1,14 +1,14 @@
 #include "line_base_flip.hpp"
-#include "Lines/Line_Data.hpp"
-#include "Masks/Mask_Data.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/points.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include "fixtures/scenarios/line/base_flip_scenarios.hpp"
 
-#include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
 #include <memory>
 
 TEST_CASE("Data Transform: Line Base Flip", "[LineBaseFlip]") {
@@ -43,7 +43,7 @@ TEST_CASE("Data Transform: Line Base Flip", "[LineBaseFlip]") {
         REQUIRE(std::holds_alternative<std::shared_ptr<LineData>>(result_variant));
         auto result_data = std::get<std::shared_ptr<LineData>>(result_variant);
 
-        auto const & result_lines = result_data->getAtTime(TimeFrameIndex(0));
+        auto const & result_lines = result_data->getAtTime(ClockTicks{0});
         REQUIRE(result_lines.size() == 1);
 
         auto const & flipped_line = result_lines[0];
@@ -72,7 +72,7 @@ TEST_CASE("Data Transform: Line Base Flip", "[LineBaseFlip]") {
         REQUIRE(std::holds_alternative<std::shared_ptr<LineData>>(result_variant));
         auto result_data = std::get<std::shared_ptr<LineData>>(result_variant);
 
-        auto const & result_lines = result_data->getAtTime(TimeFrameIndex(0));
+        auto const & result_lines = result_data->getAtTime(ClockTicks{0});
         REQUIRE(result_lines.size() == 1);
 
         auto const & unchanged_line = result_lines[0];
@@ -100,7 +100,7 @@ TEST_CASE("Data Transform: Line Base Flip", "[LineBaseFlip]") {
         REQUIRE(std::holds_alternative<std::shared_ptr<LineData>>(result_variant));
         auto result_data = std::get<std::shared_ptr<LineData>>(result_variant);
 
-        auto const & result_lines = result_data->getAtTime(TimeFrameIndex(0));
+        auto const & result_lines = result_data->getAtTime(ClockTicks{0});
         REQUIRE(result_lines.size() == 1);
         REQUIRE(result_lines[0].size() == 1);
         REQUIRE(result_lines[0].front().x == Catch::Approx(5.0f));
@@ -124,13 +124,13 @@ TEST_CASE("Data Transform: Line Base Flip", "[LineBaseFlip]") {
         auto result_data = std::get<std::shared_ptr<LineData>>(result_variant);
 
         // Check frame 0
-        auto const & frame0_lines = result_data->getAtTime(TimeFrameIndex(0));
+        auto const & frame0_lines = result_data->getAtTime(ClockTicks{0});
         REQUIRE(frame0_lines.size() == 1);
-        REQUIRE(frame0_lines[0].front().x == Catch::Approx(10.0f)); // Should be flipped
+        REQUIRE(frame0_lines[0].front().x == Catch::Approx(10.0f));// Should be flipped
 
         // Check frame 1
-        auto const & frame1_lines = result_data->getAtTime(TimeFrameIndex(1));
+        auto const & frame1_lines = result_data->getAtTime(ClockTicks{1});
         REQUIRE(frame1_lines.size() == 1);
-        REQUIRE(frame1_lines[0].front().x == Catch::Approx(10.0f)); // Should be flipped
+        REQUIRE(frame1_lines[0].front().x == Catch::Approx(10.0f));// Should be flipped
     }
 }

@@ -110,8 +110,9 @@ void FuzzCapnProtoLineRoundTrip(
         ASSERT_EQ(orig_times_vec[t], loaded_times_vec[t]);
 
         TimeFrameIndex const time = orig_times_vec[t];
-        auto const & orig_lines = line_data.getAtTime(time);
-        auto const & loaded_lines = loaded->getAtTime(time);
+        ClockTicks const ticks{time.getValue()};
+        auto const & orig_lines = line_data.getAtTime(ticks);
+        auto const & loaded_lines = loaded->getAtTime(ticks);
 
         ASSERT_EQ(loaded_lines.size(), orig_lines.size())
                 << "Line count mismatch at frame " << time.getValue();
@@ -208,8 +209,9 @@ void FuzzCapnProtoLineFormatRoundTrip(
     ASSERT_EQ(orig_times_vec, loaded_times_vec);
 
     for (auto const time: orig_times_vec) {
-        auto const & orig_lines = line_data.getAtTime(time);
-        auto const & loaded_lines = loaded->getAtTime(time);
+        ClockTicks const ticks{time.getValue()};
+        auto const & orig_lines = line_data.getAtTime(ticks);
+        auto const & loaded_lines = loaded->getAtTime(ticks);
         ASSERT_EQ(loaded_lines.size(), orig_lines.size());
         for (size_t li = 0; li < orig_lines.size(); ++li) {
             ASSERT_EQ(loaded_lines[li].size(), orig_lines[li].size());

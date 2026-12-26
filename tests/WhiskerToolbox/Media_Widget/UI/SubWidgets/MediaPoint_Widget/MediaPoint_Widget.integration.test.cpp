@@ -182,7 +182,10 @@ EntityId selectFirstPointEntityAtFrame(Media_Window * media_window,
                                        PointData * point_data,
                                        TimeFrameIndex frame,
                                        std::string const & point_key) {
-    auto entity_ids = point_data->getEntityIdsAtTime(frame);
+    ClockTicks const ticks = point_data->getTimeFrame()
+                                     ? point_data->getTimeFrame()->getTimeAtIndex(frame)
+                                     : ClockTicks{frame.getValue()};
+    auto entity_ids = point_data->getEntityIdsAtTime(ticks);
     REQUIRE_FALSE(entity_ids.empty());
     EntityId const entity_id = entity_ids[0];
     media_window->selectEntity(entity_id, point_key, "point");
@@ -351,7 +354,7 @@ TEST_CASE("Position of existing point can be changed",
     REQUIRE(point_data != nullptr);
     constexpr float kInitialX = 150.0f;
     constexpr float kInitialY = 175.0f;
-    point_data->addAtTime(TimeFrameIndex{kTargetFrame},
+    point_data->addAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame}),
                           Point2D<float>{kInitialX, kInitialY},
                           NotifyObservers::No);
 
@@ -411,10 +414,10 @@ TEST_CASE("Point movement works across different frames",
     // Pre-add points at different frames
     auto point_data = data_manager->getData<PointData>("test_points");
     REQUIRE(point_data != nullptr);
-    point_data->addAtTime(TimeFrameIndex{kFrame1},
+    point_data->addAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kFrame1}),
                           Point2D<float>{100.0f, 100.0f},
                           NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex{kFrame2},
+    point_data->addAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kFrame2}),
                           Point2D<float>{200.0f, 200.0f},
                           NotifyObservers::No);
 
@@ -483,7 +486,7 @@ TEST_CASE("Point selection uses Media_Window hit-test threshold and enables Ctrl
     REQUIRE(point_data != nullptr);
     constexpr float kInitialX = 200.0f;
     constexpr float kInitialY = 200.0f;
-    point_data->addAtTime(TimeFrameIndex{kTargetFrame},
+    point_data->addAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame}),
                           Point2D<float>{kInitialX, kInitialY},
                           NotifyObservers::No);
 
@@ -540,7 +543,7 @@ TEST_CASE("Point move and add convert coordinates when ImageSize differs from ca
     REQUIRE(point_data != nullptr);
     constexpr float kInitialX = 960.0f;
     constexpr float kInitialY = 540.0f;
-    point_data->addAtTime(TimeFrameIndex{kTargetFrame},
+    point_data->addAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame}),
                           Point2D<float>{kInitialX, kInitialY},
                           NotifyObservers::No);
 

@@ -97,10 +97,10 @@ TEST_CASE("ShadowOracle - captureIdentitySnapshot is non-mutating and idempotent
     auto events = dm.getData<DigitalEventSeries>("events");
     auto intervals = dm.getData<DigitalIntervalSeries>("intervals");
 
-    EntityId const p0 = pts->addAtTime(TimeFrameIndex{5}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
-    EntityId const p1 = pts->addAtTime(TimeFrameIndex{5}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
-    EntityId const l0 = lines->addAtTime(TimeFrameIndex{8}, sampleLine(1.0f), NotifyObservers::No);
-    EntityId const m0 = masks->addAtTime(TimeFrameIndex{9}, sampleMask(4U), NotifyObservers::No);
+    EntityId const p0 = pts->addAtTime(ClockTicks{5}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+    EntityId const p1 = pts->addAtTime(ClockTicks{5}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+    EntityId const l0 = lines->addAtTime(ClockTicks{8}, sampleLine(1.0f), NotifyObservers::No);
+    EntityId const m0 = masks->addAtTime(ClockTicks{9}, sampleMask(4U), NotifyObservers::No);
 
     events->addEvent(TimeFrameIndex{10});
     events->addEvent(TimeFrameIndex{20});
@@ -179,6 +179,9 @@ TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, Pa
           "[entity][oracle_v2][snapshot]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    std::vector<int> time_ticks(100);
+    std::ranges::iota(time_ticks, 0);
+    dm.setTime(TimeKey("time"), std::make_shared<TimeFrame>(std::move(time_ticks)), /*overwrite=*/true);
     dm.setData<DigitalEventSeries>("events_a", TimeKey("time"));
     dm.setData<DigitalEventSeries>("events_b", TimeKey("time"));
     dm.setData<PointData>("pts", TimeKey("time"));
@@ -191,7 +194,7 @@ TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, Pa
     events_a->addEvent(TimeFrameIndex{20});
     EntityId const e10 = events_a->getStoredEntityId(0);
     EntityId const e20 = events_a->getStoredEntityId(1);
-    EntityId const p0 = pts->addAtTime(TimeFrameIndex{5}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
+    EntityId const p0 = pts->addAtTime(ClockTicks{5}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
 
     SECTION("PureMint transition") {
         IdentitySnapshot const before = captureIdentitySnapshot(dm);
@@ -392,9 +395,10 @@ TEST_CASE("ShadowOracle - 1000-element multi-container snapshot + diff completes
     // Populate 5 x 200 = 1,000 discrete entities across all 5 owning container types
     for (std::int64_t i = 0; i < 200; ++i) {
         TimeFrameIndex const t{i};
-        pts->addAtTime(t, Point2D<float>{static_cast<float>(i), 1.0f}, NotifyObservers::No);
-        lines->addAtTime(t, sampleLine(static_cast<float>(i)), NotifyObservers::No);
-        masks->addAtTime(t, sampleMask(static_cast<std::uint32_t>(i + 1)), NotifyObservers::No);
+        ClockTicks const ct{i};
+        pts->addAtTime(ct, Point2D<float>{static_cast<float>(i), 1.0f}, NotifyObservers::No);
+        lines->addAtTime(ct, sampleLine(static_cast<float>(i)), NotifyObservers::No);
+        masks->addAtTime(ct, sampleMask(static_cast<std::uint32_t>(i + 1)), NotifyObservers::No);
         events->addEvent(t);
         intervals->addEvent(TimeFrameInterval{TimeFrameIndex{i * 3}, TimeFrameIndex{i * 3 + 1}});
     }
@@ -448,7 +452,9 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         EntityRegistry const * reg = dm.getEntityRegistry();
         REQUIRE(reg != nullptr);
 
-        dm.setData<PointData>("pts", TimeKey("time"));
+        auto pts_builder = PointData::builder();
+        pts_builder.append(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f});
+        dm.setData("pts", std::move(pts_builder).build(), TimeKey("time"));
         dm.setData<DigitalEventSeries>("events", TimeKey("time"));
         dm.setData<DigitalIntervalSeries>("intervals", TimeKey("time"));
         auto analog_src = std::make_shared<AnalogTimeSeries>(
@@ -465,7 +471,6 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         auto intervals = dm.getData<DigitalIntervalSeries>("intervals");
         auto const default_tf = dm.getTime(TimeKey("time"));
         REQUIRE(default_tf != nullptr);
-        (void) pts->addAtTime(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
         events->addEvent(TimeFrameIndex{2});
         intervals->addEvent(TimeFrameInterval{TimeFrameIndex{3}, TimeFrameIndex{5}});
 
@@ -567,9 +572,9 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         auto tensor = dm.getData<TensorData>("tensor");
         auto media = dm.getData<MediaData>("media");
 
-        EntityId const p0 = pts->addAtTime(TimeFrameIndex{3}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
-        EntityId const l0 = lines->addAtTime(TimeFrameIndex{4}, sampleLine(2.0f), NotifyObservers::No);
-        EntityId const m0 = masks->addAtTime(TimeFrameIndex{5}, sampleMask(3U), NotifyObservers::No);
+        EntityId const p0 = pts->addAtTime(ClockTicks{3}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+        EntityId const l0 = lines->addAtTime(ClockTicks{4}, sampleLine(2.0f), NotifyObservers::No);
+        EntityId const m0 = masks->addAtTime(ClockTicks{5}, sampleMask(3U), NotifyObservers::No);
         events->addEvent(TimeFrameIndex{6});
         EntityId const e0 = events->getStoredEntityId(0);
         intervals->addEvent(TimeFrameInterval{TimeFrameIndex{7}, TimeFrameIndex{9}});
@@ -589,7 +594,7 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
 
         // Container mutations keep DataObject::version() and EntityRegistry::editVersion() in lockstep
         ragged_analog->addAtTime(
-                TimeFrameIndex{1}, std::vector<float>{1.5f, 2.5f}, NotifyObservers::No);
+                ClockTicks{1}, std::vector<float>{1.5f, 2.5f}, NotifyObservers::No);
         tensor->setColumnNames({"u", "v"});
         media->updateWidth(320);
         CHECK(ragged_analog->version() == reg->editVersion(ragged_analog->containerId()));
@@ -673,10 +678,14 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         std::shared_ptr<TensorData> outliving_preview;
         {
             DataManager ephemeral_dm;
+            ephemeral_dm.setTime(
+                    TimeKey("time"),
+                    std::make_shared<TimeFrame>(std::vector<int>{0, 1, 2, 3}),
+                    /*overwrite=*/true);
             ephemeral_dm.setData<PointData>("pts", TimeKey("time"));
             outliving_pts = ephemeral_dm.getData<PointData>("pts");
             (void) outliving_pts->addAtTime(
-                    TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+                    ClockTicks{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
 
             outliving_preview = std::make_shared<TensorData>(
                     TensorData::createOrdinal2D({5.0f, 6.0f}, 1, 2, {"a", "b"}));
@@ -685,7 +694,7 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
 
         // Post-destruction mutations and RAII teardown degrade cleanly without dangling pointers
         EntityId const post_dm_id = outliving_pts->addAtTime(
-                TimeFrameIndex{2}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+                ClockTicks{2}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
         CHECK(post_dm_id == EntityId{0});
         outliving_preview->setColumnNames({"c", "d"});
         outliving_preview.reset();
@@ -697,12 +706,12 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
             EntityRegistry stack_reg;
             outliving_stack_pts.setIdentityContext("stack_pts", &stack_reg);
             EntityId const live_id = outliving_stack_pts.addAtTime(
-                    TimeFrameIndex{0}, Point2D<float>{9.0f, 9.0f}, NotifyObservers::No);
+                    ClockTicks{0}, Point2D<float>{9.0f, 9.0f}, NotifyObservers::No);
             CHECK(live_id.isValid());
         }// stack_reg destroyed here -> m_stack_token cleared!
 
         EntityId const post_stack_id = outliving_stack_pts.addAtTime(
-                TimeFrameIndex{1}, Point2D<float>{8.0f, 8.0f}, NotifyObservers::No);
+                ClockTicks{1}, Point2D<float>{8.0f, 8.0f}, NotifyObservers::No);
         CHECK(post_stack_id == EntityId{0});
     }
 }
@@ -739,10 +748,11 @@ TEST_CASE("DataManager - EntityId-primary lookup, IPayloadProvider, ContainerOri
     TombstoneLedger ledger;
 
     SECTION("Mode 1 (NewContainer), EntityId accessors, and zero-drift container/clock rename via EntityRegistry") {
-        auto pts = std::make_shared<PointData>();
-        (void) pts->addAtTime(TimeFrameIndex{2}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
-        (void) pts->addAtTime(TimeFrameIndex{2}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
-        (void) pts->addAtTime(TimeFrameIndex{7}, Point2D<float>{5.0f, 6.0f}, NotifyObservers::No);
+        auto pb = PointData::builder();
+        pb.append(TimeFrameIndex{2}, Point2D<float>{1.0f, 2.0f});
+        pb.append(TimeFrameIndex{2}, Point2D<float>{3.0f, 4.0f});
+        pb.append(TimeFrameIndex{7}, Point2D<float>{5.0f, 6.0f});
+        auto pts = std::move(pb).build();
 
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
         ContainerWriteResult const w1 = dm.writeData(
@@ -770,8 +780,9 @@ TEST_CASE("DataManager - EntityId-primary lookup, IPayloadProvider, ContainerOri
         REQUIRE(r_mint.ok());
 
         // Mode 1 on an already-populated key refuses collision without mutating existing container
-        auto colliding_pts = std::make_shared<PointData>();
-        (void) colliding_pts->addAtTime(TimeFrameIndex{9}, Point2D<float>{9.0f, 9.0f}, NotifyObservers::No);
+        auto colliding_pb = PointData::builder();
+        colliding_pb.append(TimeFrameIndex{9}, Point2D<float>{9.0f, 9.0f});
+        auto colliding_pts = std::move(colliding_pb).build();
         ContainerWriteResult const w_collide = dm.writeData(
                 "whisker_pts",
                 colliding_pts,
@@ -919,11 +930,12 @@ TEST_CASE("DataManager - EntityId-primary lookup, IPayloadProvider, ContainerOri
         CHECK(ov_clk == dm.getTime(cam_clock_id));
 
         // 2. DiskBackedAnchor discrete container: Mode 2 1:1 revision + filtered surviving_source_indices revision
-        auto disk_lines = std::make_shared<LineData>();
-        (void) disk_lines->addAtTime(TimeFrameIndex{4}, sampleLine(1.0f), NotifyObservers::No);
-        (void) disk_lines->addAtTime(TimeFrameIndex{4}, sampleLine(2.0f), NotifyObservers::No);
-        (void) disk_lines->addAtTime(TimeFrameIndex{4}, sampleLine(3.0f), NotifyObservers::No);
-        (void) disk_lines->addAtTime(TimeFrameIndex{9}, sampleLine(4.0f), NotifyObservers::No);
+        auto disk_lb = LineData::builder();
+        disk_lb.append(TimeFrameIndex{4}, sampleLine(1.0f));
+        disk_lb.append(TimeFrameIndex{4}, sampleLine(2.0f));
+        disk_lb.append(TimeFrameIndex{4}, sampleLine(3.0f));
+        disk_lb.append(TimeFrameIndex{9}, sampleLine(4.0f));
+        auto disk_lines = std::move(disk_lb).build();
 
         ContainerWriteResult const w_lines = dm.writeData(
                 "whisker_lines",
@@ -948,11 +960,12 @@ TEST_CASE("DataManager - EntityId-primary lookup, IPayloadProvider, ContainerOri
 
         // Mode 2a: 1:1 Affine1To1 smoothed revision (all 4 lines survive at identical timestamps)
         IdentitySnapshot const s_lines_v1 = captureIdentitySnapshot(dm);
-        auto smoothed_lines = std::make_shared<LineData>();
-        (void) smoothed_lines->addAtTime(TimeFrameIndex{4}, sampleLine(10.0f), NotifyObservers::No);
-        (void) smoothed_lines->addAtTime(TimeFrameIndex{4}, sampleLine(20.0f), NotifyObservers::No);
-        (void) smoothed_lines->addAtTime(TimeFrameIndex{4}, sampleLine(30.0f), NotifyObservers::No);
-        (void) smoothed_lines->addAtTime(TimeFrameIndex{9}, sampleLine(40.0f), NotifyObservers::No);
+        auto smoothed_lb = LineData::builder();
+        smoothed_lb.append(TimeFrameIndex{4}, sampleLine(10.0f));
+        smoothed_lb.append(TimeFrameIndex{4}, sampleLine(20.0f));
+        smoothed_lb.append(TimeFrameIndex{4}, sampleLine(30.0f));
+        smoothed_lb.append(TimeFrameIndex{9}, sampleLine(40.0f));
+        auto smoothed_lines = std::move(smoothed_lb).build();
 
         ContainerWriteResult const rev_1to1 = dm.reviseDataInPlace(lines_cid, smoothed_lines);
         REQUIRE(rev_1to1.ok());
@@ -978,9 +991,10 @@ TEST_CASE("DataManager - EntityId-primary lookup, IPayloadProvider, ContainerOri
 
         // Mode 2b: Filtered surviving_source_indices revision dropping index 0 & index 2 at t=4
         // (index 1 at t=4 shifts from local_index=1 -> local_index=0 cleanly without tuple collision!)
-        auto decimated_lines = std::make_shared<LineData>();
-        (void) decimated_lines->addAtTime(TimeFrameIndex{4}, sampleLine(200.0f), NotifyObservers::No);
-        (void) decimated_lines->addAtTime(TimeFrameIndex{9}, sampleLine(400.0f), NotifyObservers::No);
+        auto decimated_lb = LineData::builder();
+        decimated_lb.append(TimeFrameIndex{4}, sampleLine(200.0f));
+        decimated_lb.append(TimeFrameIndex{9}, sampleLine(400.0f));
+        auto decimated_lines = std::move(decimated_lb).build();
         std::vector<std::size_t> const survivors{1U, 3U};
 
         ContainerWriteResult const rev_filtered = dm.writeData(
@@ -1022,8 +1036,9 @@ TEST_CASE("DataManager - EntityId-primary lookup, IPayloadProvider, ContainerOri
         CHECK(dm.getEntityGroupManager()->isEntityInGroup(line_gid, orig_line_ids[3]));
 
         // Mode 3: WholesaleReplacement tombstones old ContainerEntity + elements and mints fresh ContainerEntity
-        auto replacement_lines = std::make_shared<LineData>();
-        (void) replacement_lines->addAtTime(TimeFrameIndex{12}, sampleLine(999.0f), NotifyObservers::No);
+        auto replacement_lb = LineData::builder();
+        replacement_lb.append(TimeFrameIndex{12}, sampleLine(999.0f));
+        auto replacement_lines = std::move(replacement_lb).build();
         ContainerWriteResult const w_mode3 = dm.writeData(
                 "whisker_lines",
                 replacement_lines,
@@ -1092,15 +1107,14 @@ TEST_CASE("DataManager - Randomized ShadowOracle multi-step write/revise/rename/
         auto make_random_container = [&](DM_DataType dt, std::size_t count) -> DataTypeVariant {
             switch (dt) {
                 case DM_DataType::Points: {
-                    auto obj = std::make_shared<PointData>();
+                    auto pb = PointData::builder();
                     for (std::size_t i = 0U; i < count; ++i) {
                         TimeFrameIndex const t{static_cast<std::int64_t>((i / 2U) * 3U + (rng() % 2U))};
-                        (void) obj->addAtTime(
+                        pb.append(
                                 t,
-                                Point2D<float>{static_cast<float>(i), static_cast<float>(rng() % 50U)},
-                                NotifyObservers::No);
+                                Point2D<float>{static_cast<float>(i), static_cast<float>(rng() % 50U)});
                     }
-                    return obj;
+                    return std::move(pb).build();
                 }
                 case DM_DataType::DigitalEvent: {
                     auto obj = std::make_shared<DigitalEventSeries>();
@@ -1241,14 +1255,13 @@ TEST_CASE("DataManager - Randomized ShadowOracle multi-step write/revise/rename/
                 DataTypeVariant next_payload;
                 if (dt == DM_DataType::Points) {
                     auto const cur = dm.getData<PointData>(cid);
-                    auto next = std::make_shared<PointData>();
+                    auto pb = PointData::builder();
                     for (auto const elem: cur->elementsView()) {
-                        (void) next->addAtTime(
+                        pb.append(
                                 elem.time(),
-                                Point2D<float>{elem.data().x + 1.0f, elem.data().y + 1.0f},
-                                NotifyObservers::No);
+                                Point2D<float>{elem.data().x + 1.0f, elem.data().y + 1.0f});
                     }
-                    next_payload = std::move(next);
+                    next_payload = std::move(pb).build();
                 } else if (dt == DM_DataType::DigitalEvent) {
                     auto const cur = dm.getData<DigitalEventSeries>(cid);
                     auto next = std::make_shared<DigitalEventSeries>();
@@ -1306,16 +1319,16 @@ TEST_CASE("DataManager - Randomized ShadowOracle multi-step write/revise/rename/
                     DataTypeVariant filtered_payload;
                     if (dt == DM_DataType::Points) {
                         auto const cur = dm.getData<PointData>(cid);
-                        auto next = std::make_shared<PointData>();
+                        auto pb = PointData::builder();
                         std::size_t idx = 0U;
                         for (auto const elem: cur->elementsView()) {
                             if ((rng() % 3U) != 0U) {
                                 survivors.push_back(idx);
-                                (void) next->addAtTime(elem.time(), elem.data(), NotifyObservers::No);
+                                pb.append(elem.time(), elem.data());
                             }
                             ++idx;
                         }
-                        filtered_payload = std::move(next);
+                        filtered_payload = std::move(pb).build();
                     } else if (dt == DM_DataType::DigitalEvent) {
                         auto const cur = dm.getData<DigitalEventSeries>(cid);
                         auto next = std::make_shared<DigitalEventSeries>();
@@ -1474,32 +1487,29 @@ TEST_CASE("IdentityCommands - Randomized ShadowOracle identity command and LIFO 
         {
             commands::CommandGuard const guard;
 
-            auto pts_0 = std::make_shared<PointData>();
-            auto pts_1 = std::make_shared<PointData>();
+            auto pts_0_b = PointData::builder();
+            auto pts_1_b = PointData::builder();
             for (int i = 0; i < 6; ++i) {
-                (void) pts_0->addAtTime(
+                pts_0_b.append(
                         TimeFrameIndex{i * 7 + 1},
-                        Point2D<float>{static_cast<float>(i), static_cast<float>(i * 2)},
-                        NotifyObservers::No);
+                        Point2D<float>{static_cast<float>(i), static_cast<float>(i * 2)});
             }
             for (int i = 0; i < 3; ++i) {
-                (void) pts_1->addAtTime(
+                pts_1_b.append(
                         TimeFrameIndex{i * 3 + 2},
-                        Point2D<float>{10.0f + static_cast<float>(i), 5.0f},
-                        NotifyObservers::No);
+                        Point2D<float>{10.0f + static_cast<float>(i), 5.0f});
             }
-            dm.setData("pts_0", pts_0, TimeKey("time"));
-            dm.setData("pts_1", pts_1, TimeKey("aux_clk_0"));
+            dm.setData("pts_0", std::move(pts_0_b).build(), TimeKey("time"));
+            dm.setData("pts_1", std::move(pts_1_b).build(), TimeKey("aux_clk_0"));
 
-            auto lines_0 = std::make_shared<LineData>();
+            auto lines_0_b = LineData::builder();
             auto lines_1 = std::make_shared<LineData>();
             for (int i = 0; i < 5; ++i) {
-                (void) lines_0->addAtTime(
+                lines_0_b.append(
                         TimeFrameIndex{i * 6 + 2},
-                        sampleLine(static_cast<float>(i)),
-                        NotifyObservers::No);
+                        sampleLine(static_cast<float>(i)));
             }
-            dm.setData("lines_0", lines_0, TimeKey("time"));
+            dm.setData("lines_0", std::move(lines_0_b).build(), TimeKey("time"));
             dm.setData("lines_1", lines_1, TimeKey("time"));
 
             auto ev_0 = std::make_shared<DigitalEventSeries>();
@@ -1883,10 +1893,11 @@ TEST_CASE("EntityGroupManager - DataManager cross-session logical group round-tr
     DataManager dm1;
     REQUIRE(dm1.setTime(TimeKey("cam_clk"), std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30})));
 
-    auto pts1 = std::make_shared<PointData>();
-    (void) pts1->addAtTime(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
-    (void) pts1->addAtTime(TimeFrameIndex{1}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
-    (void) pts1->addAtTime(TimeFrameIndex{3}, Point2D<float>{5.0f, 6.0f}, NotifyObservers::No);
+    auto pts1_b = PointData::builder();
+    pts1_b.append(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f});
+    pts1_b.append(TimeFrameIndex{1}, Point2D<float>{3.0f, 4.0f});
+    pts1_b.append(TimeFrameIndex{3}, Point2D<float>{5.0f, 6.0f});
+    auto pts1 = std::move(pts1_b).build();
     dm1.setData("whisker_pts", pts1, TimeKey("cam_clk"));
 
     auto u1 = std::make_shared<DigitalEventSeries>();
@@ -1941,9 +1952,10 @@ TEST_CASE("EntityGroupManager - DataManager cross-session logical group round-tr
     dm2.setData("unit_2", u2_s2, TimeKey("cam_clk"));
     dm2.setData("unit_1", u1_s2, TimeKey("cam_clk"));
 
-    auto pts2 = std::make_shared<PointData>();
-    (void) pts2->addAtTime(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
-    (void) pts2->addAtTime(TimeFrameIndex{1}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+    auto pts2_b = PointData::builder();
+    pts2_b.append(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f});
+    pts2_b.append(TimeFrameIndex{1}, Point2D<float>{3.0f, 4.0f});
+    auto pts2 = std::move(pts2_b).build();
     // Note: TimeFrameIndex{3} point intentionally absent on disk in Session 2!
     dm2.setData("whisker_pts", pts2, TimeKey("cam_clk"));
 
@@ -1968,15 +1980,14 @@ TEST_CASE("TensorData - RowType::EntityId foreign keys are never tombstoned or r
     REQUIRE(dm->setTime(TimeKey("cam_clk"), std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30})));
 
     // 1. Seed real discrete elements (two whiskers at the same frame!) and two spike-unit ContainerEntities
-    auto lines = std::make_shared<LineData>();
-    (void) lines->addAtTime(
+    auto lines_b = LineData::builder();
+    lines_b.append(
             TimeFrameIndex{1},
-            Line2D{std::vector<float>{1.0f, 2.0f}, std::vector<float>{3.0f, 4.0f}},
-            NotifyObservers::No);
-    (void) lines->addAtTime(
+            Line2D{std::vector<float>{1.0f, 2.0f}, std::vector<float>{3.0f, 4.0f}});
+    lines_b.append(
             TimeFrameIndex{1},
-            Line2D{std::vector<float>{5.0f, 6.0f}, std::vector<float>{7.0f, 8.0f}},
-            NotifyObservers::No);
+            Line2D{std::vector<float>{5.0f, 6.0f}, std::vector<float>{7.0f, 8.0f}});
+    auto lines = std::move(lines_b).build();
     dm->setData("whisker_lines", lines, TimeKey("cam_clk"));
 
     auto unit_a = std::make_shared<DigitalEventSeries>();

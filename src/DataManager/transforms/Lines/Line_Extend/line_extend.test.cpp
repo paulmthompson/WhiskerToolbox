@@ -24,7 +24,7 @@ TEST_CASE("Data Transform: Extend Line by Reference Line - Happy Path", "[transf
 
         auto result_lines = extend_lines(line_data.get(), &params);
 
-        auto const & extended_lines = result_lines->getAtTime(TimeFrameIndex(100));
+        auto const & extended_lines = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(extended_lines.size() == 1);
         REQUIRE(extended_lines[0].size() == 6);
         REQUIRE(extended_lines[0].back().x == Catch::Approx(5.0f).margin(0.001f));
@@ -41,7 +41,7 @@ TEST_CASE("Data Transform: Extend Line by Reference Line - Happy Path", "[transf
 
         auto result_lines = extend_lines(line_data.get(), &params);
 
-        auto const & extended_lines = result_lines->getAtTime(TimeFrameIndex(100));
+        auto const & extended_lines = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(extended_lines.size() == 1);
         REQUIRE(extended_lines[0].size() == 5);
         REQUIRE(extended_lines[0].back().x == Catch::Approx(4.0f).margin(0.001f));
@@ -107,7 +107,7 @@ TEST_CASE("Data Transform: Extend Line by Reference Line - Cross-clock reference
 
     auto result = extend_lines(line_data.get(), &params);
     REQUIRE(result != nullptr);
-    auto const extended = result->getAtTime(TimeFrameIndex(2));
+    auto const extended = result->getAtTime(ClockTicks{2});
     REQUIRE(extended.size() == 1);
     REQUIRE(extended[0].back().x == Catch::Approx(5.0f).margin(0.001f));
 }

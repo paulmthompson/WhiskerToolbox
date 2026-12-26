@@ -84,7 +84,7 @@ void verifyReplayedDataManager(DataManager & dm) {
     CHECK(pts->getImageSize().width == 200);
     CHECK(pts->getImageSize().height == 400);
 
-    auto const p0 = pts->getAtTime(TimeFrameIndex(0));
+    auto const p0 = pts->getAtTime(tf->getTimeAtIndex(TimeFrameIndex(0)));
     REQUIRE(p0.size() == 1);
     CHECK(p0[0].x == Catch::Approx(20.0f));
     CHECK(p0[0].y == Catch::Approx(80.0f));

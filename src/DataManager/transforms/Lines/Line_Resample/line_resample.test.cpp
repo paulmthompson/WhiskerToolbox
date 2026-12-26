@@ -60,8 +60,8 @@ TEST_CASE("Data Transform: Line Resample - Happy Path", "[transforms][line_resam
         REQUIRE(result_data != nullptr);
         REQUIRE(result_data->getImageSize() == line_data->getImageSize());
 
-        auto original_lines = line_data->getAtTime(TimeFrameIndex(100));
-        auto result_lines = result_data->getAtTime(TimeFrameIndex(100));
+        auto original_lines = line_data->getAtTime(ClockTicks{100});
+        auto result_lines = result_data->getAtTime(ClockTicks{100});
         REQUIRE(original_lines.size() == result_lines.size());
         REQUIRE(result_lines[0].size() >= 2);
     }
@@ -84,8 +84,8 @@ TEST_CASE("Data Transform: Line Resample - Happy Path", "[transforms][line_resam
         REQUIRE_THAT(actual_times, Catch::Matchers::Equals(expected_times));
 
         // The simplified line should have fewer points than the original
-        auto original_lines = line_data->getAtTime(TimeFrameIndex(100));
-        auto result_lines = result_data->getAtTime(TimeFrameIndex(100));
+        auto original_lines = line_data->getAtTime(ClockTicks{100});
+        auto result_lines = result_data->getAtTime(ClockTicks{100});
         REQUIRE(original_lines.size() == result_lines.size());     // Same number of lines
         REQUIRE(original_lines[0].size() > result_lines[0].size());// Fewer points in simplified line
     }
@@ -121,8 +121,8 @@ TEST_CASE("Data Transform: Line Resample - Happy Path", "[transforms][line_resam
         REQUIRE_THAT(actual_times, Catch::Matchers::Equals(expected_times));
 
         // Time 100 should have a non-empty line, time 200 should have an empty line
-        auto lines_at_100 = result_data->getAtTime(TimeFrameIndex(100));
-        auto lines_at_200 = result_data->getAtTime(TimeFrameIndex(200));
+        auto lines_at_100 = result_data->getAtTime(ClockTicks{100});
+        auto lines_at_200 = result_data->getAtTime(ClockTicks{200});
         REQUIRE(lines_at_100.size() == 1);
         REQUIRE(!lines_at_100[0].empty());
         REQUIRE(lines_at_200.size() == 1);
@@ -151,7 +151,7 @@ TEST_CASE("Data Transform: Line Resample - Error and Edge Cases", "[transforms][
         REQUIRE(result_data != nullptr);
         REQUIRE(result_data->getImageSize() == line_data->getImageSize());
 
-        auto lines = result_data->getAtTime(TimeFrameIndex(100));
+        auto lines = result_data->getAtTime(ClockTicks{100});
         REQUIRE(lines.size() == 1);
         REQUIRE(lines[0].size() == 1);// Should still have one point
     }

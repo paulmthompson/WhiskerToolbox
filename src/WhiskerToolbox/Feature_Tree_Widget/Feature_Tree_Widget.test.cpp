@@ -83,30 +83,32 @@ private:
         m_data_manager->setTime(time_key, timeframe);
 
         // Add some test PointData with grouping pattern
-        auto point_data1 = std::make_shared<PointData>();
-        point_data1->addAtTime(TimeFrameIndex(0), Point2D<float>{100.0f, 200.0f}, NotifyObservers::No);
-        point_data1->addAtTime(TimeFrameIndex(0), Point2D<float>{150.0f, 250.0f}, NotifyObservers::No);
+        auto point_builder1 = PointData::builder();
+        point_builder1.append(TimeFrameIndex(0), Point2D<float>{100.0f, 200.0f});
+        point_builder1.append(TimeFrameIndex(0), Point2D<float>{150.0f, 250.0f});
+        auto point_data1 = std::move(point_builder1).build();
         m_data_manager->setData<PointData>("test_points_1", point_data1, time_key);
 
-        auto point_data2 = std::make_shared<PointData>();
-        point_data2->addAtTime(TimeFrameIndex(0), Point2D<float>{300.0f, 400.0f}, NotifyObservers::No);
+        auto point_builder2 = PointData::builder();
+        point_builder2.append(TimeFrameIndex(0), Point2D<float>{300.0f, 400.0f});
+        auto point_data2 = std::move(point_builder2).build();
         m_data_manager->setData<PointData>("test_points_2", point_data2, time_key);
 
         // Add some test LineData
-        auto line_data = std::make_shared<LineData>();
-        line_data->addAtTime(TimeFrameIndex(0),
+        auto line_builder1 = LineData::builder();
+        line_builder1.append(TimeFrameIndex(0),
                              Line2D(std::vector<Point2D<float>>{
                                      Point2D<float>{0.0f, 0.0f},
-                                     Point2D<float>{100.0f, 100.0f}}),
-                             NotifyObservers::No);
+                                     Point2D<float>{100.0f, 100.0f}}));
+        auto line_data = std::move(line_builder1).build();
         m_data_manager->setData<LineData>("test_lines_1", line_data, time_key);
 
-        auto line_data2 = std::make_shared<LineData>();
-        line_data2->addAtTime(TimeFrameIndex(0),
-                              Line2D(std::vector<Point2D<float>>{
-                                      Point2D<float>{50.0f, 50.0f},
-                                      Point2D<float>{150.0f, 150.0f}}),
-                              NotifyObservers::No);
+        auto line_builder2 = LineData::builder();
+        line_builder2.append(TimeFrameIndex(0),
+                             Line2D(std::vector<Point2D<float>>{
+                                     Point2D<float>{50.0f, 50.0f},
+                                     Point2D<float>{150.0f, 150.0f}}));
+        auto line_data2 = std::move(line_builder2).build();
         m_data_manager->setData<LineData>("test_lines_2", line_data2, time_key);
 
         // Add some test AnalogTimeSeries
@@ -317,8 +319,9 @@ TEST_CASE_METHOD(FeatureTreeWidgetTestFixture, "Feature_Tree_Widget - State Pres
         QApplication::processEvents();
 
         // Add a new feature to trigger tree rebuild
-        auto new_point_data = std::make_shared<PointData>();
-        new_point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{500.0f, 600.0f}, NotifyObservers::No);
+        auto new_point_builder = PointData::builder();
+        new_point_builder.append(TimeFrameIndex(0), Point2D<float>{500.0f, 600.0f});
+        auto new_point_data = std::move(new_point_builder).build();
         TimeKey const time_key("time");
         dm.setData<PointData>("test_points_new", new_point_data, time_key);
 

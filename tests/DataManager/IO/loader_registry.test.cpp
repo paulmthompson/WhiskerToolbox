@@ -956,8 +956,8 @@ TEST_CASE("CapnProtoFormatLoader Line loader and saver schemas are annotated",
         REQUIRE(loaded != nullptr);
         CHECK(loaded->getImageSize().width == 640);
         CHECK(loaded->getImageSize().height == 480);
-        REQUIRE(loaded->getAtTime(TimeFrameIndex{0}).size() == 1);
-        REQUIRE(loaded->getAtTime(TimeFrameIndex{7}).size() == 1);
+        REQUIRE(loaded->getAtTime(ClockTicks{0}).size() == 1);
+        REQUIRE(loaded->getAtTime(ClockTicks{7}).size() == 1);
 
         std::filesystem::remove_all(tmp_dir);
     }
@@ -1161,8 +1161,8 @@ TEST_CASE("OpenCVFormatLoader Mask loader and saver schemas are annotated",
 
         MaskData mask_data;
         mask_data.setImageSize(ImageSize{.width = 32, .height = 32});
-        mask_data.addAtTime(TimeFrameIndex{2}, Mask2D({{5, 5}, {6, 5}, {7, 5}}), NotifyObservers::No);
-        mask_data.addAtTime(TimeFrameIndex{5}, Mask2D({{10, 12}, {11, 12}}), NotifyObservers::No);
+        mask_data.addAtTime(ClockTicks{2}, Mask2D({{5, 5}, {6, 5}, {7, 5}}), NotifyObservers::No);
+        mask_data.addAtTime(ClockTicks{5}, Mask2D({{10, 12}, {11, 12}}), NotifyObservers::No);
 
         auto const save_res = registry.trySave(
                 "image", DM_DataType::Mask, tmp_dir.string(),
@@ -1185,10 +1185,10 @@ TEST_CASE("OpenCVFormatLoader Mask loader and saver schemas are annotated",
         REQUIRE(load_res.success);
         auto loaded = std::get<std::shared_ptr<MaskData>>(load_res.data);
         REQUIRE(loaded != nullptr);
-        REQUIRE(loaded->getAtTime(TimeFrameIndex{2}).size() == 1);
-        CHECK(loaded->getAtTime(TimeFrameIndex{2})[0].size() == 3);
-        REQUIRE(loaded->getAtTime(TimeFrameIndex{5}).size() == 1);
-        CHECK(loaded->getAtTime(TimeFrameIndex{5})[0].size() == 2);
+        REQUIRE(loaded->getAtTime(ClockTicks{2}).size() == 1);
+        CHECK(loaded->getAtTime(ClockTicks{2})[0].size() == 3);
+        REQUIRE(loaded->getAtTime(ClockTicks{5}).size() == 1);
+        CHECK(loaded->getAtTime(ClockTicks{5})[0].size() == 2);
 
         // Validation rejects invalid enum format, threshold > 255, and image_width < 1
         CHECK_FALSE(registry.trySave("image", DM_DataType::Mask, tmp_dir.string(),
@@ -1679,8 +1679,8 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         REQUIRE(single_loaded != nullptr);
         CHECK(single_loaded->getImageSize().width == 640);
         CHECK(single_loaded->getImageSize().height == 480);
-        CHECK(single_loaded->getAtTime(TimeFrameIndex{0}).size() == 1);
-        CHECK(single_loaded->getAtTime(TimeFrameIndex{12}).size() == 1);
+        CHECK(single_loaded->getAtTime(ClockTicks{0}).size() == 1);
+        CHECK(single_loaded->getAtTime(ClockTicks{12}).size() == 1);
 
         // Multi-file save & load via "csv_multi" with pure path-free JSON (uses filepath directly as dir)
         auto const multi_dir = (tmp_dir / "pilot_lines_multi").string();
@@ -1706,8 +1706,8 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         REQUIRE(multi_res.success);
         auto multi_loaded = std::get<std::shared_ptr<LineData>>(multi_res.data);
         REQUIRE(multi_loaded != nullptr);
-        CHECK(multi_loaded->getAtTime(TimeFrameIndex{0}).size() == 1);
-        CHECK(multi_loaded->getAtTime(TimeFrameIndex{12}).size() == 1);
+        CHECK(multi_loaded->getAtTime(ClockTicks{0}).size() == 1);
+        CHECK(multi_loaded->getAtTime(ClockTicks{12}).size() == 1);
 
         // Validation checks
         CHECK_FALSE(registry.tryLoad("csv", DM_DataType::Line, single_path,
@@ -1726,8 +1726,8 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
 
     SECTION("CSVMaskRLE round-trip, legacy save_header, and validation") {
         MaskData mask_data;
-        mask_data.addAtTime(TimeFrameIndex{2}, Mask2D({{10, 5}, {11, 5}, {12, 5}}), NotifyObservers::No);
-        mask_data.addAtTime(TimeFrameIndex{9}, Mask2D({{1, 2}, {2, 2}, {4, 7}}), NotifyObservers::No);
+        mask_data.addAtTime(ClockTicks{2}, Mask2D({{10, 5}, {11, 5}, {12, 5}}), NotifyObservers::No);
+        mask_data.addAtTime(ClockTicks{9}, Mask2D({{1, 2}, {2, 2}, {4, 7}}), NotifyObservers::No);
 
         auto const mask_path = (tmp_dir / "pilot_masks.csv").string();
         REQUIRE(registry.trySave("csv", DM_DataType::Mask, mask_path,
@@ -1750,10 +1750,10 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         REQUIRE(loaded != nullptr);
         CHECK(loaded->getImageSize().width == 640);
         CHECK(loaded->getImageSize().height == 480);
-        REQUIRE(loaded->getAtTime(TimeFrameIndex{2}).size() == 1);
-        CHECK(loaded->getAtTime(TimeFrameIndex{2})[0].size() == 3);
-        REQUIRE(loaded->getAtTime(TimeFrameIndex{9}).size() == 1);
-        CHECK(loaded->getAtTime(TimeFrameIndex{9})[0].size() == 3);
+        REQUIRE(loaded->getAtTime(ClockTicks{2}).size() == 1);
+        CHECK(loaded->getAtTime(ClockTicks{2})[0].size() == 3);
+        REQUIRE(loaded->getAtTime(ClockTicks{9}).size() == 1);
+        CHECK(loaded->getAtTime(ClockTicks{9})[0].size() == 3);
 
         // Headerless save & load round-trip
         auto const no_hdr_path = (tmp_dir / "pilot_masks_nohdr.csv").string();
@@ -1803,9 +1803,9 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         REQUIRE(loaded_include != nullptr);
         CHECK(loaded_include->getImageSize().width == 640);
         CHECK(loaded_include->getImageSize().height == 480);
-        CHECK(loaded_include->getAtTime(TimeFrameIndex{0}).size() == 1);
-        CHECK(std::isnan(loaded_include->getAtTime(TimeFrameIndex{0})[0].x));
-        CHECK(loaded_include->getAtTime(TimeFrameIndex{1}).size() == 1);
+        CHECK(loaded_include->getAtTime(ClockTicks{0}).size() == 1);
+        CHECK(std::isnan(loaded_include->getAtTime(ClockTicks{0})[0].x));
+        CHECK(loaded_include->getAtTime(ClockTicks{1}).size() == 1);
 
         // Default nan_handling skips NaN row
         auto const skip_res = registry.tryLoad(
@@ -1814,9 +1814,9 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         REQUIRE(skip_res.success);
         auto loaded_skip = std::get<std::shared_ptr<PointData>>(skip_res.data);
         REQUIRE(loaded_skip != nullptr);
-        CHECK(loaded_skip->getAtTime(TimeFrameIndex{0}).empty());
-        CHECK(loaded_skip->getAtTime(TimeFrameIndex{1}).size() == 1);
-        CHECK(loaded_skip->getAtTime(TimeFrameIndex{2}).size() == 1);
+        CHECK(loaded_skip->getAtTime(ClockTicks{0}).empty());
+        CHECK(loaded_skip->getAtTime(ClockTicks{1}).size() == 1);
+        CHECK(loaded_skip->getAtTime(ClockTicks{2}).size() == 1);
 
         // Validation catches negative columns and negative likelihood_threshold
         CHECK_FALSE(registry.tryLoad("csv", DM_DataType::Points, pt_path,

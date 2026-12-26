@@ -16,12 +16,14 @@
 #include "fixtures/pipeline/pipeline_json_test_helpers.hpp"
 #include "fixtures/scenarios/line/clip_scenarios.hpp"
 
+#include <numeric>
+
 using namespace Neuralyzer::Transforms::V2;
 using namespace Neuralyzer::Transforms::V2::Examples;
 using namespace pipeline_json_test;
 
 static Line2D getLineAt(LineData const * line_data, TimeFrameIndex time) {
-    auto const & lines = line_data->getAtTime(time);
+    auto const & lines = line_data->getAtTime(ClockTicks{time.getValue()});
     if (lines.empty()) {
         return Line2D{};
     }
@@ -109,31 +111,33 @@ TEST_CASE("V2 DataManager Integration: LineExtend via load_data_from_json_config
 
     DataManager dm;
 
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(200);
+    std::iota(times.begin(), times.end(), 0);
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     ImageSize const image_size{
             static_cast<int>(test_fixture_constants::DEFAULT_IMAGE_WIDTH),
             static_cast<int>(test_fixture_constants::DEFAULT_IMAGE_HEIGHT)};
 
-    auto line_data = std::make_shared<LineData>();
-    line_data->setTimeFrame(time_frame);
     Line2D horizontal_line;
     horizontal_line.push_back({0.0f, 2.0f});
     horizontal_line.push_back({1.0f, 2.0f});
     horizontal_line.push_back({2.0f, 2.0f});
     horizontal_line.push_back({3.0f, 2.0f});
     horizontal_line.push_back({4.0f, 2.0f});
-    line_data->addAtTime(TimeFrameIndex(100), horizontal_line, NotifyObservers::No);
+    auto line_builder = LineData::builder();
+    line_builder.append(TimeFrameIndex(100), horizontal_line);
+    auto line_data = std::move(line_builder).build(time_frame);
     line_data->setImageSize(image_size);
     dm.setData("line_to_extend", line_data, TimeKey("default"));
 
-    auto reference_data = std::make_shared<LineData>();
-    reference_data->setTimeFrame(time_frame);
     Line2D vertical_ref;
     vertical_ref.push_back({5.0f, 0.0f});
     vertical_ref.push_back({5.0f, 5.0f});
-    reference_data->addAtTime(TimeFrameIndex(100), vertical_ref, NotifyObservers::No);
+    auto ref_builder = LineData::builder();
+    ref_builder.append(TimeFrameIndex(100), vertical_ref);
+    auto reference_data = std::move(ref_builder).build(time_frame);
     reference_data->setImageSize(image_size);
     dm.setData("reference_line", reference_data, TimeKey("default"));
 
@@ -153,7 +157,7 @@ TEST_CASE("V2 DataManager Integration: LineExtend via load_data_from_json_config
     auto result_lines = dm.getData<LineData>("v2_extended_lines");
     REQUIRE(result_lines != nullptr);
 
-    auto extended = result_lines->getAtTime(TimeFrameIndex(100));
+    auto extended = result_lines->getAtTime(ClockTicks{100});
     REQUIRE(extended.size() == 1);
     REQUIRE(extended[0].back().x == Catch::Approx(5.0f).margin(0.001f));
     REQUIRE(extended[0].back().y == Catch::Approx(2.0f).margin(0.001f));

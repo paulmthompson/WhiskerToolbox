@@ -595,9 +595,10 @@ TEST_CASE("ShadowOracle - Template variables, interval split/coalesce, self-copy
         commands::CommandGuard const seed_guard;
         REQUIRE(dm->setTime(TimeKey("time"), base_tf, /*overwrite=*/true));
 
-        lines = std::make_shared<LineData>();
-        lines->addAtTime(TimeFrameIndex{3}, Line2D({1.0f, 2.0f}, {3.0f, 4.0f}), NotifyObservers::No);
-        lines->addAtTime(TimeFrameIndex{5}, Line2D({5.0f, 6.0f}, {7.0f, 8.0f}), NotifyObservers::No);
+        auto lb = LineData::builder();
+        lb.append(TimeFrameIndex{3}, Line2D({1.0f, 2.0f}, {3.0f, 4.0f}));
+        lb.append(TimeFrameIndex{5}, Line2D({5.0f, 6.0f}, {7.0f, 8.0f}));
+        lines = std::move(lb).build();
         dm->setData("lines_a", lines, TimeKey("time"));
 
         ev_src = std::make_shared<DigitalEventSeries>(
@@ -934,31 +935,28 @@ TEST_CASE("ShadowOracle - ICommandObserver/CommandObserverHub, RunTransformsV2Pi
         REQUIRE(dm->setTime(TimeKey("time"), base_tf, /*overwrite=*/true));
         REQUIRE(dm->setTime(TimeKey("other_clk"), other_tf, /*overwrite=*/false));
 
-        auto masks = std::make_shared<MaskData>();
-        masks->addAtTime(
+        auto mb = MaskData::builder();
+        mb.append(
                 TimeFrameIndex{2},
-                Mask2D{std::vector<std::uint32_t>{1U, 2U}, std::vector<std::uint32_t>{1U, 1U}},
-                NotifyObservers::No);
-        masks->addAtTime(
+                Mask2D{std::vector<std::uint32_t>{1U, 2U}, std::vector<std::uint32_t>{1U, 1U}});
+        mb.append(
                 TimeFrameIndex{5},
                 Mask2D{std::vector<std::uint32_t>{2U, 3U, 4U},
-                       std::vector<std::uint32_t>{2U, 2U, 2U}},
-                NotifyObservers::No);
+                       std::vector<std::uint32_t>{2U, 2U, 2U}});
+        auto masks = std::move(mb).build();
         dm->setData("masks_in", masks, TimeKey("time"));
 
-        auto lines_in = std::make_shared<LineData>();
-        lines_in->addAtTime(
-                TimeFrameIndex{2}, Line2D({0.0f, 4.0f}, {0.0f, 3.0f}), NotifyObservers::No);
-        lines_in->addAtTime(
-                TimeFrameIndex{5}, Line2D({1.0f, 9.0f}, {2.0f, 8.0f}), NotifyObservers::No);
+        auto lines_in_b = LineData::builder();
+        lines_in_b.append(TimeFrameIndex{2}, Line2D({0.0f, 4.0f}, {0.0f, 3.0f}));
+        lines_in_b.append(TimeFrameIndex{5}, Line2D({1.0f, 9.0f}, {2.0f, 8.0f}));
+        auto lines_in = std::move(lines_in_b).build();
         dm->setData("lines_in", lines_in, TimeKey("time"));
 
         // Existing merge target with LoadedFromFile origin to verify mergeOverwriteData preserves ContainerOrigin!
-        auto merge_target = std::make_shared<LineData>();
-        merge_target->addAtTime(
-                TimeFrameIndex{2}, Line2D({10.0f, 11.0f}, {10.0f, 11.0f}), NotifyObservers::No);
-        merge_target->addAtTime(
-                TimeFrameIndex{5}, Line2D({20.0f, 21.0f}, {20.0f, 21.0f}), NotifyObservers::No);
+        auto merge_target_b = LineData::builder();
+        merge_target_b.append(TimeFrameIndex{2}, Line2D({10.0f, 11.0f}, {10.0f, 11.0f}));
+        merge_target_b.append(TimeFrameIndex{5}, Line2D({20.0f, 21.0f}, {20.0f, 21.0f}));
+        auto merge_target = std::move(merge_target_b).build();
         auto const w_res = dm->writeData(
                 "lines_merged",
                 merge_target,
@@ -969,20 +967,22 @@ TEST_CASE("ShadowOracle - ICommandObserver/CommandObserverHub, RunTransformsV2Pi
         REQUIRE(w_res.ok());
         merged_target_cid = w_res.container_id;
         line_t2_preserved_id = *dm->getData<LineData>("lines_merged")
-                                        ->getEntityIdsAtTime(TimeFrameIndex{2})
+                                        ->getEntityIdsAtTime(
+                                                base_tf->getTimeAtIndex(TimeFrameIndex{2}))
                                         .begin();
         line_t5_overwritten_id = *dm->getData<LineData>("lines_merged")
-                                          ->getEntityIdsAtTime(TimeFrameIndex{5})
+                                          ->getEntityIdsAtTime(
+                                                  base_tf->getTimeAtIndex(TimeFrameIndex{5}))
                                           .begin();
 
-        auto cross_clk_lines = std::make_shared<LineData>();
-        cross_clk_lines->addAtTime(
-                TimeFrameIndex{1}, Line2D({1.0f, 2.0f}, {1.0f, 2.0f}), NotifyObservers::No);
+        auto cross_clk_b = LineData::builder();
+        cross_clk_b.append(TimeFrameIndex{1}, Line2D({1.0f, 2.0f}, {1.0f, 2.0f}));
+        auto cross_clk_lines = std::move(cross_clk_b).build();
         dm->setData("lines_other_clk", cross_clk_lines, TimeKey("other_clk"));
 
-        auto pts_existing = std::make_shared<PointData>();
-        pts_existing->addAtTime(
-                TimeFrameIndex{2}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+        auto pts_existing_b = PointData::builder();
+        pts_existing_b.append(TimeFrameIndex{2}, Point2D<float>{3.0f, 4.0f});
+        auto pts_existing = std::move(pts_existing_b).build();
         dm->setData("pts_existing", pts_existing, TimeKey("time"));
     }
 

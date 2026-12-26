@@ -77,10 +77,11 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
                  "[MaskData][OpenCV][IO][unit]") {
 
     SECTION("Single mask produces one image file") {
-        auto mask_data = std::make_shared<MaskData>();
-        mask_data->setImageSize(ImageSize{64, 64});
+        auto builder = MaskData::builder();
         Mask2D mask({{10, 5}, {11, 5}, {12, 5}});
-        mask_data->addAtTime(TimeFrameIndex(0), std::move(mask), NotifyObservers::No);
+        builder.append(TimeFrameIndex(0), std::move(mask));
+        auto mask_data = std::move(builder).build();
+        mask_data->setImageSize(ImageSize{64, 64});
 
         bool const save_ok = save(test_dir.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
@@ -93,17 +94,19 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
     }
 
     SECTION("Multiple frames produce correct number of files") {
-        auto mask_data = std::make_shared<MaskData>();
-        mask_data->setImageSize(ImageSize{64, 64});
+        auto builder = MaskData::builder();
 
         Mask2D mask0({{0, 0}, {1, 0}});
-        mask_data->addAtTime(TimeFrameIndex(0), std::move(mask0), NotifyObservers::No);
+        builder.append(TimeFrameIndex(0), std::move(mask0));
 
         Mask2D mask5({{5, 10}, {6, 10}});
-        mask_data->addAtTime(TimeFrameIndex(5), std::move(mask5), NotifyObservers::No);
+        builder.append(TimeFrameIndex(5), std::move(mask5));
 
         Mask2D mask42({{20, 30}});
-        mask_data->addAtTime(TimeFrameIndex(42), std::move(mask42), NotifyObservers::No);
+        builder.append(TimeFrameIndex(42), std::move(mask42));
+
+        auto mask_data = std::move(builder).build();
+        mask_data->setImageSize(ImageSize{64, 64});
 
         bool const save_ok = save(test_dir.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
@@ -128,10 +131,11 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
     }
 
     SECTION("Custom prefix and padding") {
-        auto mask_data = std::make_shared<MaskData>();
-        mask_data->setImageSize(ImageSize{64, 64});
+        auto builder = MaskData::builder();
         Mask2D mask({{10, 10}});
-        mask_data->addAtTime(TimeFrameIndex(7), std::move(mask), NotifyObservers::No);
+        builder.append(TimeFrameIndex(7), std::move(mask));
+        auto mask_data = std::move(builder).build();
+        mask_data->setImageSize(ImageSize{64, 64});
 
         auto fmt = defaultSaveFormat();
         fmt.filename_prefix = "frame";
@@ -143,10 +147,11 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
     }
 
     SECTION("Overwrite protection skips existing files") {
-        auto mask_data = std::make_shared<MaskData>();
-        mask_data->setImageSize(ImageSize{64, 64});
+        auto builder = MaskData::builder();
         Mask2D mask({{10, 10}});
-        mask_data->addAtTime(TimeFrameIndex(0), std::move(mask), NotifyObservers::No);
+        builder.append(TimeFrameIndex(0), std::move(mask));
+        auto mask_data = std::move(builder).build();
+        mask_data->setImageSize(ImageSize{64, 64});
 
         // First save
         auto fmt = defaultSaveFormat();
@@ -160,10 +165,11 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
         auto const original_time = std::filesystem::last_write_time(file_path);
 
         // Second save with different mask data but same frame - should skip
-        auto mask_data2 = std::make_shared<MaskData>();
-        mask_data2->setImageSize(ImageSize{64, 64});
+        auto builder2 = MaskData::builder();
         Mask2D mask2({{30, 30}, {31, 30}, {32, 30}, {33, 30}});
-        mask_data2->addAtTime(TimeFrameIndex(0), std::move(mask2), NotifyObservers::No);
+        builder2.append(TimeFrameIndex(0), std::move(mask2));
+        auto mask_data2 = std::move(builder2).build();
+        mask_data2->setImageSize(ImageSize{64, 64});
 
         // With overwrite_existing = false, existing file is skipped (not an error)
         save_ok = save(test_dir.string(), mask_data2.get(), fmt);
@@ -173,10 +179,11 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
     }
 
     SECTION("BMP format produces valid files") {
-        auto mask_data = std::make_shared<MaskData>();
-        mask_data->setImageSize(ImageSize{32, 32});
+        auto builder = MaskData::builder();
         Mask2D mask({{5, 5}, {6, 5}});
-        mask_data->addAtTime(TimeFrameIndex(1), std::move(mask), NotifyObservers::No);
+        builder.append(TimeFrameIndex(1), std::move(mask));
+        auto mask_data = std::move(builder).build();
+        mask_data->setImageSize(ImageSize{32, 32});
 
         auto fmt = defaultSaveFormat();
         fmt.image_format = MaskImageFormat::BMP;
@@ -189,9 +196,10 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
     }
 
     SECTION("Path-free ImageMaskSaveFormat and ImageMaskLoadFormat round-trip") {
-        auto mask_data = std::make_shared<MaskData>();
+        auto builder = MaskData::builder();
+        builder.append(TimeFrameIndex(3), Mask2D({{4, 4}, {5, 4}, {6, 4}}));
+        auto mask_data = std::move(builder).build();
         mask_data->setImageSize(ImageSize{32, 32});
-        mask_data->addAtTime(TimeFrameIndex(3), Mask2D({{4, 4}, {5, 4}, {6, 4}}), NotifyObservers::No);
 
         auto const fmt_dir = test_dir / "fmt_roundtrip";
         ImageMaskSaveFormat save_fmt;
@@ -212,7 +220,7 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
 
         auto loaded = load(fmt_dir.string(), load_fmt);
         REQUIRE(loaded != nullptr);
-        REQUIRE(loaded->getAtTime(TimeFrameIndex(3)).size() == 1);
-        CHECK(loaded->getAtTime(TimeFrameIndex(3))[0].size() == 3);
+        REQUIRE(loaded->getAtTime(ClockTicks{3}).size() == 1);
+        CHECK(loaded->getAtTime(ClockTicks{3})[0].size() == 3);
     }
 }

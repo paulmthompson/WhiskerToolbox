@@ -126,13 +126,13 @@ TEST_CASE("ShadowOracle Metamorphic - 1-bit shift in BitmaskSurvivor1To1 fails L
     dm.removeTime(TimeKey("time"));
     dm.setTime(TimeKey("time"), tf);
 
-    auto masks = std::make_shared<MaskData>();
-    masks->setTimeFrame(tf);
-    masks->addAtTime(TimeFrameIndex{0}, makeHorizontalBarMask(4U, 2U), NotifyObservers::No);
-    masks->addAtTime(TimeFrameIndex{1}, Mask2D{}, NotifyObservers::No);
-    masks->addAtTime(TimeFrameIndex{2}, makeHorizontalBarMask(12U, 4U), NotifyObservers::No);
-    masks->addAtTime(TimeFrameIndex{3}, Mask2D{}, NotifyObservers::No);
-    masks->addAtTime(TimeFrameIndex{4}, makeHorizontalBarMask(20U, 6U), NotifyObservers::No);
+    auto mb = MaskData::builder();
+    mb.append(TimeFrameIndex{0}, makeHorizontalBarMask(4U, 2U));
+    mb.append(TimeFrameIndex{1}, Mask2D{});
+    mb.append(TimeFrameIndex{2}, makeHorizontalBarMask(12U, 4U));
+    mb.append(TimeFrameIndex{3}, Mask2D{});
+    mb.append(TimeFrameIndex{4}, makeHorizontalBarMask(20U, 6U));
+    auto masks = std::move(mb).build(tf);
 
     auto const src_write = dm.writeData("masks", masks, TimeKey("time"), ContainerWriteOptions{});
     REQUIRE(src_write.status == ContainerWriteStatus::Success);
@@ -303,12 +303,12 @@ TEST_CASE("ShadowOracle Metamorphic - Multi-step MaskToLine -> ExtractLineSubseg
 
     // 1. Multi-step fused dropping chain: MaskToLine -> ExtractLineSubsegment
     {
-        auto masks = std::make_shared<MaskData>();
-        masks->setTimeFrame(tf);
-        masks->addAtTime(TimeFrameIndex{0}, makeHorizontalBarMask(4U, 2U), NotifyObservers::No);
-        masks->addAtTime(TimeFrameIndex{1}, Mask2D{}, NotifyObservers::No);
-        masks->addAtTime(TimeFrameIndex{2}, makeHorizontalBarMask(12U, 4U), NotifyObservers::No);
-        masks->addAtTime(TimeFrameIndex{3}, makeHorizontalBarMask(20U, 6U), NotifyObservers::No);
+        auto mb = MaskData::builder();
+        mb.append(TimeFrameIndex{0}, makeHorizontalBarMask(4U, 2U));
+        mb.append(TimeFrameIndex{1}, Mask2D{});
+        mb.append(TimeFrameIndex{2}, makeHorizontalBarMask(12U, 4U));
+        mb.append(TimeFrameIndex{3}, makeHorizontalBarMask(20U, 6U));
+        auto masks = std::move(mb).build(tf);
 
         auto const src_w = dm.writeData("m2", masks, TimeKey("time"), ContainerWriteOptions{});
         REQUIRE(src_w.status == ContainerWriteStatus::Success);

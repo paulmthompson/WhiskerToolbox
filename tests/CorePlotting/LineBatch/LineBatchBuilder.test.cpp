@@ -32,17 +32,17 @@ using Neuralyzer::Test::GatherFixtures::createIntervalSeries;
 
 /// Create a LineData with known lines for testing.
 auto makeLineData() {
-    auto ld = std::make_shared<LineData>();
+    auto lb = LineData::builder();
 
     // Line A: triangle (3 points → 2 segments), at time 0
     std::vector<Point2D<float>> const line_a = {{0.0f, 0.0f}, {1.0f, 1.0f}, {2.0f, 0.0f}};
-    ld->addAtTime(TimeFrameIndex(0), line_a, NotifyObservers::No);
+    lb.append(TimeFrameIndex(0), Line2D(line_a));
 
     // Line B: single segment (2 points → 1 segment), at time 1
     std::vector<Point2D<float>> const line_b = {{3.0f, 3.0f}, {4.0f, 4.0f}};
-    ld->addAtTime(TimeFrameIndex(1), line_b, NotifyObservers::No);
+    lb.append(TimeFrameIndex(1), Line2D(line_b));
 
-    return ld;
+    return std::move(lb).build();
 }
 
 /// Create a simple AnalogTimeSeries over [start, start+count).
@@ -135,11 +135,12 @@ TEST_CASE("buildLineBatchFromLineData — empty LineData", "[CorePlotting][LineB
 }
 
 TEST_CASE("buildLineBatchFromLineData — single-point lines are skipped", "[CorePlotting][LineBatch]") {
-    auto ld = std::make_shared<LineData>();
+    auto lb = LineData::builder();
 
     // One-point line → should be skipped (can't form a segment)
     std::vector<Point2D<float>> const single_pt = {{5.0f, 5.0f}};
-    ld->addAtTime(TimeFrameIndex(0), single_pt, NotifyObservers::No);
+    lb.append(TimeFrameIndex(0), Line2D(single_pt));
+    auto ld = std::move(lb).build();
 
     auto batch = buildLineBatchFromLineData(*ld, 1.0f, 1.0f);
     REQUIRE(batch.empty());

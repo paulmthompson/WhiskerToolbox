@@ -124,11 +124,11 @@ std::shared_ptr<TimeFrame> createTimeFrameFromTimes(std::vector<int> const & tim
 
 std::shared_ptr<PointData> createPointData(
         std::vector<std::pair<int64_t, Point2D<float>>> const & points) {
-    auto data = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const & [time, point]: points) {
-        data->addAtTime(TimeFrameIndex(time), point, NotifyObservers::No);
+        builder.append(TimeFrameIndex(time), point);
     }
-    return data;
+    return std::move(builder).build();
 }
 
 }// namespace
@@ -1718,10 +1718,11 @@ TEST_CASE("Lazy timestamp pipeline columns survive upstream container rename",
     dm.setData<AnalogTimeSeries>("trace", createLinearAnalog(20), TimeKey("time"));
     dm.setData<DigitalEventSeries>("triggers", createEventSeries({2, 6, 10}), TimeKey("time"));
 
-    auto keypoints = std::make_shared<PointData>();
-    keypoints->addAtTime(TimeFrameIndex{2}, Point2D<float>{20.0f, 1.0f}, NotifyObservers::No);
-    keypoints->addAtTime(TimeFrameIndex{6}, Point2D<float>{60.0f, 2.0f}, NotifyObservers::No);
-    keypoints->addAtTime(TimeFrameIndex{10}, Point2D<float>{100.0f, 3.0f}, NotifyObservers::No);
+    auto kb = PointData::builder();
+    kb.append(TimeFrameIndex{2}, Point2D<float>{20.0f, 1.0f});
+    kb.append(TimeFrameIndex{6}, Point2D<float>{60.0f, 2.0f});
+    kb.append(TimeFrameIndex{10}, Point2D<float>{100.0f, 3.0f});
+    auto keypoints = std::move(kb).build();
     dm.setData<PointData>("keypoints", keypoints, TimeKey("time"));
 
     EntityId const trace_id = dm.resolveDataKey("trace");
@@ -1980,16 +1981,17 @@ TEST_CASE("resolveEntityClockTicks is container-authoritative across clock and e
     EntityId const camera_clock_id = dm.resolveTimeKey(TimeKey("camera_clk"));
     REQUIRE(camera_clock_id.isValid());
 
-    auto pts = std::make_shared<PointData>();
-    pts->addAtTime(TimeFrameIndex{2}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
-    pts->addAtTime(TimeFrameIndex{3}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+    auto pb = PointData::builder();
+    pb.append(TimeFrameIndex{2}, Point2D<float>{1.0f, 2.0f});
+    pb.append(TimeFrameIndex{3}, Point2D<float>{3.0f, 4.0f});
+    auto pts = std::move(pb).build();
     dm.setData<PointData>("pts", pts, TimeKey("camera_clk"));
 
     auto hosted_pts = dm.getData<PointData>("pts");
     REQUIRE(hosted_pts != nullptr);
     EntityId const pts_container_id = hosted_pts->containerId();
-    EntityId const pt_frame2_id = *hosted_pts->getEntityIdsAtTime(TimeFrameIndex{2}).begin();
-    EntityId const pt_frame3_id = *hosted_pts->getEntityIdsAtTime(TimeFrameIndex{3}).begin();
+    EntityId const pt_frame2_id = *hosted_pts->getEntityIdsAtTime(ClockTicks{120}).begin();
+    EntityId const pt_frame3_id = *hosted_pts->getEntityIdsAtTime(ClockTicks{180}).begin();
     auto * reg = dm.getEntityRegistry();
 
     // Live element resolves to physical ClockTicks via owning container (frame 2 -> 120 ticks, frame 3 -> 180 ticks)

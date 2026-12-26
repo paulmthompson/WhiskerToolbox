@@ -97,7 +97,7 @@ TEST_CASE("MaskContourMapper::mapMaskContoursAtTime - single mask at time", "[Ma
 
     auto square = createSquareMask();
     std::vector<Mask2D> mask_vec = {square};
-    masks.addAtTime(TimeFrameIndex{3}, mask_vec, NotifyObservers::No);
+    masks.addAtTime(ClockTicks{3}, mask_vec, NotifyObservers::No);
 
     auto result = MaskContourMapper::mapMaskContoursAtTime(masks, ClockTicks{3});
     REQUIRE(result.size() == 1);
@@ -112,7 +112,7 @@ TEST_CASE("MaskContourMapper::mapMaskContoursAtTime - multiple masks at time", "
     auto square1 = createSquareMask();
     auto square2 = createSquareMask();
     std::vector<Mask2D> mask_vec = {square1, square2};
-    masks.addAtTime(TimeFrameIndex{5}, mask_vec, NotifyObservers::No);
+    masks.addAtTime(ClockTicks{5}, mask_vec, NotifyObservers::No);
 
     auto result = MaskContourMapper::mapMaskContoursAtTime(masks, ClockTicks{5});
     REQUIRE(result.size() == 2);
@@ -125,7 +125,7 @@ TEST_CASE("MaskContourMapper::mapMaskContoursAtTime - no data at requested time"
 
     auto square = createSquareMask();
     std::vector<Mask2D> mask_vec = {square};
-    masks.addAtTime(TimeFrameIndex{3}, mask_vec, NotifyObservers::No);
+    masks.addAtTime(ClockTicks{3}, mask_vec, NotifyObservers::No);
 
     // Request a different time
     auto result = MaskContourMapper::mapMaskContoursAtTime(masks, ClockTicks{7});

@@ -675,12 +675,12 @@ TEST_CASE("LazyRaggedStorage with complex transform", "[RaggedStorage][lazy]") {
 // =============================================================================
 
 TEST_CASE("RaggedTimeSeries::createFromView basic usage", "[RaggedTimeSeries][lazy]") {
-    // Create source data as tuples
+    // Create source data as tuples (indices 1, 2, 3 match times = {0, 10, 20, 30})
     std::vector<std::tuple<TimeFrameIndex, EntityId, Point2D<float>>> source_data{
-            {TimeFrameIndex{10}, EntityId{100}, Point2D<float>{1.0f, 2.0f}},
-            {TimeFrameIndex{10}, EntityId{101}, Point2D<float>{3.0f, 4.0f}},
-            {TimeFrameIndex{20}, EntityId{102}, Point2D<float>{5.0f, 6.0f}},
-            {TimeFrameIndex{30}, EntityId{103}, Point2D<float>{7.0f, 8.0f}}};
+            {TimeFrameIndex{1}, EntityId{100}, Point2D<float>{1.0f, 2.0f}},
+            {TimeFrameIndex{1}, EntityId{101}, Point2D<float>{3.0f, 4.0f}},
+            {TimeFrameIndex{2}, EntityId{102}, Point2D<float>{5.0f, 6.0f}},
+            {TimeFrameIndex{3}, EntityId{103}, Point2D<float>{7.0f, 8.0f}}};
 
     // Create a transform view that doubles coordinates
     auto transform_view = source_data | std::views::transform([](auto const & tuple) {
@@ -708,7 +708,7 @@ TEST_CASE("RaggedTimeSeries::createFromView basic usage", "[RaggedTimeSeries][la
                 transform_view, time_frame);
 
         // Access should compute the transform
-        auto data_at_10 = lazy_series->getAtTime(TimeFrameIndex{10});
+        auto data_at_10 = lazy_series->getAtTime(ClockTicks{10});
         std::vector<Point2D<float>> points;
         for (auto const & pt: data_at_10) {
             points.push_back(pt);
@@ -746,7 +746,7 @@ TEST_CASE("RaggedTimeSeries::materialize converts to owning", "[RaggedTimeSeries
 
     auto identity_view = source_data | std::views::all;
 
-    std::vector<int> const times = {0, 10, 20, 30};
+    std::vector<int> const times = {0, 10, 20, 30, 40};
     auto time_frame = std::make_shared<TimeFrame>(times);
     ImageSize const img_size{.width = 640, .height = 480};
 
@@ -803,7 +803,7 @@ TEST_CASE("RaggedTimeSeries::materialize converts to owning", "[RaggedTimeSeries
         auto materialized = lazy_series->materialize();
 
         // Should not throw
-        materialized->addAtTime(TimeFrameIndex{40}, Point2D<float>{9.0f, 10.0f}, NotifyObservers::No);
+        materialized->addAtTime(ClockTicks{40}, Point2D<float>{9.0f, 10.0f}, NotifyObservers::No);
         CHECK(materialized->getTotalEntryCount() == 4);
 
         CHECK(materialized->clearByEntityId(EntityId{100}, NotifyObservers::No));
@@ -820,16 +820,19 @@ TEST_CASE("RaggedTimeSeries transform round-trip", "[RaggedTimeSeries][lazy]") {
     original.setImageSize(ImageSize{.width = 100, .height = 100});
 
     // Add some data
-    original.addAtTime(TimeFrameIndex{10}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
-    original.addAtTime(TimeFrameIndex{10}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
-    original.addAtTime(TimeFrameIndex{20}, Point2D<float>{5.0f, 6.0f}, NotifyObservers::No);
-    original.addAtTime(TimeFrameIndex{30}, Point2D<float>{7.0f, 8.0f}, NotifyObservers::No);
+    original.addAtTime(ClockTicks{10}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+    original.addAtTime(ClockTicks{10}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+    original.addAtTime(ClockTicks{20}, Point2D<float>{5.0f, 6.0f}, NotifyObservers::No);
+    original.addAtTime(ClockTicks{30}, Point2D<float>{7.0f, 8.0f}, NotifyObservers::No);
 
     SECTION("Full round-trip: owning -> lazy transform -> materialize") {
         // Create a vector with transformed data to use as source
         std::vector<std::tuple<TimeFrameIndex, EntityId, Point2D<float>>> transformed_source;
         for (size_t i = 0; i < original.getTotalEntryCount(); ++i) {
-            auto data = original.getDataByEntityId(original.getEntityIdsAtTime(original.getTimesWithData().front()).begin()[i]);
+            auto data = original.getDataByEntityId(
+                    original.getEntityIdsAtTime(
+                                    time_frame->getTimeAtIndex(original.getTimesWithData().front()))
+                            .begin()[i]);
             (void) data;
         }
 
@@ -855,7 +858,7 @@ TEST_CASE("RaggedTimeSeries transform round-trip", "[RaggedTimeSeries][lazy]") {
         CHECK(final_result->getTotalEntryCount() == 4);
 
         // Verify transformation was applied correctly
-        auto data_at_10 = final_result->getAtTime(TimeFrameIndex{10});
+        auto data_at_10 = final_result->getAtTime(ClockTicks{10});
         std::vector<Point2D<float>> points;
         for (auto const & pt: data_at_10) {
             points.push_back(pt);
@@ -1061,8 +1064,8 @@ TEST_CASE("RaggedTimeSeries::findTimeByEntityId resolves live elements across Po
 
     PointData pts;
     pts.setIdentityContext("pts", &registry);
-    EntityId const p0 = pts.addAtTime(TimeFrameIndex{12}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
-    EntityId const p1 = pts.addAtTime(TimeFrameIndex{45}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+    EntityId const p0 = pts.addAtTime(ClockTicks{12}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+    EntityId const p1 = pts.addAtTime(ClockTicks{45}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
     CHECK(pts.findTimeByEntityId(p0) == TimeFrameIndex{12});
     CHECK(pts.findTimeByEntityId(p1) == TimeFrameIndex{45});
     CHECK_FALSE(pts.findTimeByEntityId(EntityId{0}).has_value());
@@ -1073,7 +1076,7 @@ TEST_CASE("RaggedTimeSeries::findTimeByEntityId resolves live elements across Po
     LineData lines;
     lines.setIdentityContext("lines", &registry);
     EntityId const l0 = lines.addAtTime(
-            TimeFrameIndex{77},
+            ClockTicks{77},
             Line2D{std::vector<float>{0.0f, 1.0f}, std::vector<float>{0.0f, 1.0f}},
             NotifyObservers::No);
     CHECK(lines.findTimeByEntityId(l0) == TimeFrameIndex{77});
@@ -1082,7 +1085,7 @@ TEST_CASE("RaggedTimeSeries::findTimeByEntityId resolves live elements across Po
     masks.setIdentityContext("masks", &registry);
     Mask2D m;
     m.push_back({4U, 5U});
-    EntityId const m0 = masks.addAtTime(TimeFrameIndex{99}, std::move(m), NotifyObservers::No);
+    EntityId const m0 = masks.addAtTime(ClockTicks{99}, std::move(m), NotifyObservers::No);
     CHECK(masks.findTimeByEntityId(m0) == TimeFrameIndex{99});
 }
 
@@ -1331,15 +1334,15 @@ TEST_CASE("RaggedTimeSeries<float, false> full non-entity container contract",
         series.setTimeFrame(tf);
         CHECK(series.version() == 1U);
 
-        series.addAtTime(TimeFrameIndex{10}, 1.0f, NotifyObservers::No);
-        series.addAtTime(TimeFrameIndex{10}, std::vector<float>{2.0f, 3.0f}, NotifyObservers::No);
-        series.emplaceAtTime(TimeFrameIndex{20}, 4.5f);
+        series.addAtTime(ClockTicks{10}, 1.0f, NotifyObservers::No);
+        series.addAtTime(ClockTicks{10}, std::vector<float>{2.0f, 3.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{20}, 4.5f, NotifyObservers::No);
         CHECK(series.getTotalEntryCount() == 4);
         CHECK(series.getTimeCount() == 2);
         CHECK(series.getMaxEntriesAtAnyTime() == 3);
         CHECK(series.version() == 4U);
 
-        auto const span10 = series.getSpanAtTime(TimeFrameIndex{10});
+        auto const span10 = series.getSpanAtTime(ClockTicks{10});
         REQUIRE(span10.size() == 3);
         CHECK(span10[0] == 1.0f);
         CHECK(span10[2] == 3.0f);
@@ -1350,14 +1353,14 @@ TEST_CASE("RaggedTimeSeries<float, false> full non-entity container contract",
         }
         CHECK(vals == std::vector<float>{1.0f, 2.0f, 3.0f, 4.5f});
 
-        CHECK(series.clearAtTime(TimeFrameIndex{10}, NotifyObservers::No));
-        series.addAtTime(TimeFrameIndex{10}, 9.0f, NotifyObservers::No);
+        CHECK(series.clearAtTime(ClockTicks{10}, NotifyObservers::No));
+        series.addAtTime(ClockTicks{10}, 9.0f, NotifyObservers::No);
         CHECK(series.getTotalEntryCount() == 2);
-        CHECK(series.getSpanAtTime(TimeFrameIndex{10}).size() == 1);
-        CHECK(series.getSpanAtTime(TimeFrameIndex{10})[0] == 9.0f);
+        CHECK(series.getSpanAtTime(ClockTicks{10}).size() == 1);
+        CHECK(series.getSpanAtTime(ClockTicks{10})[0] == 9.0f);
 
-        CHECK(series.clearAtTime(TimeFrameIndex{10}, NotifyObservers::No));
-        CHECK_FALSE(series.clearAtTime(TimeFrameIndex{10}, NotifyObservers::No));
+        CHECK(series.clearAtTime(ClockTicks{10}, NotifyObservers::No));
+        CHECK_FALSE(series.clearAtTime(ClockTicks{10}, NotifyObservers::No));
         CHECK(series.getTotalEntryCount() == 1);
 
         series.clearAll(NotifyObservers::No);
@@ -1367,13 +1370,13 @@ TEST_CASE("RaggedTimeSeries<float, false> full non-entity container contract",
     SECTION("Zero-copy CoW createView, nested createView, createFullView, and withTimeFrame") {
         auto src = std::make_shared<FloatSeries>();
         src->setTimeFrame(tf);
-        src->addAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
-        src->addAtTime(TimeFrameIndex{20}, std::vector<float>{3.0f, 4.0f}, NotifyObservers::No);
-        src->addAtTime(TimeFrameIndex{30}, 5.0f, NotifyObservers::No);
+        src->addAtTime(ClockTicks{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+        src->addAtTime(ClockTicks{20}, std::vector<float>{3.0f, 4.0f}, NotifyObservers::No);
+        src->addAtTime(ClockTicks{30}, 5.0f, NotifyObservers::No);
 
         auto full = FloatSeries::createFullView(src);
-        auto slice = FloatSeries::createView(src, TimeFrameIndex{10}, TimeFrameIndex{20});
-        auto nested = FloatSeries::createView(slice, TimeFrameIndex{20}, TimeFrameIndex{20});
+        auto slice = FloatSeries::createView(src, ClockTicks{10}, ClockTicks{20});
+        auto nested = FloatSeries::createView(slice, ClockTicks{20}, ClockTicks{20});
         auto alt_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300, 400});
         auto rebound = FloatSeries::withTimeFrame(src, alt_tf);
 
@@ -1388,29 +1391,30 @@ TEST_CASE("RaggedTimeSeries<float, false> full non-entity container contract",
         CHECK(rebound->getTimeFrame() == alt_tf);
 
         // Mutating src detaches via CoW without altering any live view
-        src->addAtTime(TimeFrameIndex{40}, 99.0f, NotifyObservers::No);
+        src->addAtTime(ClockTicks{40}, 99.0f, NotifyObservers::No);
         CHECK_FALSE(src->isStorageShared());
         CHECK(src->getTotalEntryCount() == 6);
         CHECK(full->getTotalEntryCount() == 5);
         CHECK(slice->getTotalEntryCount() == 4);
-        CHECK(nested->getSpanAtTime(TimeFrameIndex{20}).size() == 2);
+        CHECK(nested->getSpanAtTime(ClockTicks{20}).size() == 2);
         CHECK(rebound->getTotalEntryCount() == 5);
     }
 
     SECTION("Range constructor, createFromView, materialize, createView, and mergeOverwriteTo") {
+        // Storage indices 1, 2, 3 match tf = {0, 10, 20, 30, 40} ticks 10, 20, 30
         std::vector<std::pair<TimeFrameIndex, float>> pairs{
-                {TimeFrameIndex{10}, 1.0f},
-                {TimeFrameIndex{10}, 2.0f},
-                {TimeFrameIndex{20}, 3.0f},
-                {TimeFrameIndex{30}, 4.0f}};
+                {TimeFrameIndex{1}, 1.0f},
+                {TimeFrameIndex{1}, 2.0f},
+                {TimeFrameIndex{2}, 3.0f},
+                {TimeFrameIndex{3}, 4.0f}};
         auto constructed = std::make_shared<FloatSeries>(pairs);
         constructed->setTimeFrame(tf);
         CHECK(constructed->getTotalEntryCount() == 4);
 
         auto range_copy = FloatSeries::createView(
                                   constructed,
-                                  TimeFrameIndex{10},
-                                  TimeFrameIndex{20})
+                                  ClockTicks{10},
+                                  ClockTicks{20})
                                   ->materialize();
         CHECK(range_copy->getTotalEntryCount() == 3);
 
@@ -1424,21 +1428,21 @@ TEST_CASE("RaggedTimeSeries<float, false> full non-entity container contract",
         auto materialized = lazy->materialize();
         REQUIRE(materialized != nullptr);
         CHECK_FALSE(materialized->isLazy());
-        CHECK(materialized->getSpanAtTime(TimeFrameIndex{10})[0] == 10.0f);
-        CHECK(materialized->getSpanAtTime(TimeFrameIndex{30})[0] == 40.0f);
+        CHECK(materialized->getSpanAtTime(ClockTicks{10})[0] == 10.0f);
+        CHECK(materialized->getSpanAtTime(ClockTicks{30})[0] == 40.0f);
 
         FloatSeries patch;
         patch.setTimeFrame(tf);
-        patch.addAtTime(TimeFrameIndex{10}, std::vector<float>{77.0f}, NotifyObservers::No);
-        patch.addAtTime(TimeFrameIndex{40}, 88.0f, NotifyObservers::No);
+        patch.addAtTime(ClockTicks{10}, std::vector<float>{77.0f}, NotifyObservers::No);
+        patch.addAtTime(ClockTicks{40}, 88.0f, NotifyObservers::No);
 
         auto const merged = patch.mergeOverwriteTo(*constructed, NotifyObservers::No);
         REQUIRE(merged.has_value());
         CHECK(merged.value_or(0U) == 2U);
         CHECK(constructed->getTotalEntryCount() == 4);
-        REQUIRE(constructed->getSpanAtTime(TimeFrameIndex{10}).size() == 1);
-        CHECK(constructed->getSpanAtTime(TimeFrameIndex{10})[0] == 77.0f);
-        CHECK(constructed->getSpanAtTime(TimeFrameIndex{20})[0] == 3.0f);
-        CHECK(constructed->getSpanAtTime(TimeFrameIndex{40})[0] == 88.0f);
+        REQUIRE(constructed->getSpanAtTime(ClockTicks{10}).size() == 1);
+        CHECK(constructed->getSpanAtTime(ClockTicks{10})[0] == 77.0f);
+        CHECK(constructed->getSpanAtTime(ClockTicks{20})[0] == 3.0f);
+        CHECK(constructed->getSpanAtTime(ClockTicks{40})[0] == 88.0f);
     }
 }

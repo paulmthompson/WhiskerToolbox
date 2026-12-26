@@ -98,8 +98,9 @@ TEST_CASE("GenericDataSaver_Widget uses SavePathResolver provenance, backup, and
     }
 
     auto dm = std::make_shared<DataManager>();
-    auto points = std::make_shared<PointData>();
-    points->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+    auto points_builder = PointData::builder();
+    points_builder.append(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f});
+    auto points = std::move(points_builder).build();
     dm->setData<PointData>("pts", points, TimeKey("time"));
 
     EntityId const pts_cid = dm->resolveDataKey("pts");

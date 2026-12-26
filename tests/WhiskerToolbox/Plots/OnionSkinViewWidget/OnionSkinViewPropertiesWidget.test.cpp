@@ -15,15 +15,15 @@
 #include "DataManager/DataManager.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
-#include "Points/Point_Data.hpp"
-#include "TimeFrame/TimeFrame.hpp"
-#include "TimeFrame/StrongTimeTypes.hpp"
 #include "Observer/Observer_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
-#include <catch2/catch_test_macros.hpp>
 #include <QApplication>
 #include <QComboBox>
 #include <QTableWidget>
+#include <catch2/catch_test_macros.hpp>
 
 #include <memory>
 #include <string>
@@ -35,8 +35,7 @@
 
 namespace {
 
-std::shared_ptr<TimeFrame> createTestTimeFrame()
-{
+std::shared_ptr<TimeFrame> createTestTimeFrame() {
     std::vector<int> times;
     times.reserve(100);
     for (int i = 0; i < 100; ++i) {
@@ -45,36 +44,32 @@ std::shared_ptr<TimeFrame> createTestTimeFrame()
     return std::make_shared<TimeFrame>(times);
 }
 
-std::shared_ptr<DataManager> createDataManager()
-{
+std::shared_ptr<DataManager> createDataManager() {
     auto dm = std::make_shared<DataManager>();
     auto tf = createTestTimeFrame();
     dm->setTime(TimeKey("time"), tf);
     return dm;
 }
 
-void addPointData(DataManager & dm, std::string const & key)
-{
+void addPointData(DataManager & dm, std::string const & key) {
     auto tf = dm.getTime(TimeKey("time"));
     std::vector<Point2D<float>> points = {{1.0f, 2.0f}, {3.0f, 4.0f}};
-    auto point_data = std::make_shared<PointData>();
-    point_data->addAtTime(TimeFrameIndex(0), points, NotifyObservers::No);
-    point_data->setTimeFrame(tf);
+    auto builder = PointData::builder();
+    builder.appendBatch(TimeFrameIndex(0), std::move(points));
+    auto point_data = std::move(builder).build(tf);
     dm.setData<PointData>(key, point_data, TimeKey("time"));
 }
 
-void addLineData(DataManager & dm, std::string const & key)
-{
+void addLineData(DataManager & dm, std::string const & key) {
     auto tf = dm.getTime(TimeKey("time"));
-    auto line_data = std::make_shared<LineData>();
     Line2D line = {{0.0f, 0.0f}, {10.0f, 10.0f}};
-    line_data->addAtTime(TimeFrameIndex(0), line, NotifyObservers::No);
-    line_data->setTimeFrame(tf);
+    auto builder = LineData::builder();
+    builder.append(TimeFrameIndex(0), std::move(line));
+    auto line_data = std::move(builder).build(tf);
     dm.setData<LineData>(key, line_data, TimeKey("time"));
 }
 
-void addMaskData(DataManager & dm, std::string const & key)
-{
+void addMaskData(DataManager & dm, std::string const & key) {
     auto tf = dm.getTime(TimeKey("time"));
     auto mask_data = std::make_shared<MaskData>();
     mask_data->setTimeFrame(tf);
@@ -82,45 +77,39 @@ void addMaskData(DataManager & dm, std::string const & key)
 }
 
 /// Find the point combo box
-QComboBox * findPointCombo(OnionSkinViewPropertiesWidget * widget)
-{
+QComboBox * findPointCombo(OnionSkinViewPropertiesWidget * widget) {
     return widget->findChild<QComboBox *>("add_point_combo");
 }
 
 /// Find the line combo box
-QComboBox * findLineCombo(OnionSkinViewPropertiesWidget * widget)
-{
+QComboBox * findLineCombo(OnionSkinViewPropertiesWidget * widget) {
     return widget->findChild<QComboBox *>("add_line_combo");
 }
 
 /// Find the mask combo box
-QComboBox * findMaskCombo(OnionSkinViewPropertiesWidget * widget)
-{
+QComboBox * findMaskCombo(OnionSkinViewPropertiesWidget * widget) {
     return widget->findChild<QComboBox *>("add_mask_combo");
 }
 
 /// Check if combo contains a key
-bool comboContainsKey(QComboBox * combo, std::string const & key)
-{
+bool comboContainsKey(QComboBox * combo, std::string const & key) {
     if (!combo) {
         return false;
     }
     return combo->findText(QString::fromStdString(key)) >= 0;
 }
 
-}  // namespace
+}// namespace
 
 // =============================================================================
 // Tests
 // =============================================================================
 
-TEST_CASE("OnionSkinViewPropertiesWidget combo box population", "[OnionSkinViewPropertiesWidget]")
-{
+TEST_CASE("OnionSkinViewPropertiesWidget combo box population", "[OnionSkinViewPropertiesWidget]") {
     int argc = 0;
     QApplication app(argc, nullptr);
 
-    SECTION("empty combo boxes when no data available")
-    {
+    SECTION("empty combo boxes when no data available") {
         auto dm = createDataManager();
         auto state = std::make_shared<OnionSkinViewState>();
 
@@ -138,8 +127,7 @@ TEST_CASE("OnionSkinViewPropertiesWidget combo box population", "[OnionSkinViewP
         REQUIRE(mask_combo->count() == 0);
     }
 
-    SECTION("combo boxes populated with data keys")
-    {
+    SECTION("combo boxes populated with data keys") {
         auto dm = createDataManager();
         addPointData(*dm, "points_1");
         addPointData(*dm, "points_2");
@@ -165,13 +153,11 @@ TEST_CASE("OnionSkinViewPropertiesWidget combo box population", "[OnionSkinViewP
     }
 }
 
-TEST_CASE("OnionSkinViewPropertiesWidget DataManager observer", "[OnionSkinViewPropertiesWidget]")
-{
+TEST_CASE("OnionSkinViewPropertiesWidget DataManager observer", "[OnionSkinViewPropertiesWidget]") {
     int argc = 0;
     QApplication app(argc, nullptr);
 
-    SECTION("observer refresh on data add")
-    {
+    SECTION("observer refresh on data add") {
         auto dm = createDataManager();
         auto state = std::make_shared<OnionSkinViewState>();
 
@@ -189,8 +175,7 @@ TEST_CASE("OnionSkinViewPropertiesWidget DataManager observer", "[OnionSkinViewP
         REQUIRE(comboContainsKey(point_combo, "new_points"));
     }
 
-    SECTION("observer refresh on data remove")
-    {
+    SECTION("observer refresh on data remove") {
         auto dm = createDataManager();
         addLineData(*dm, "to_remove");
         addLineData(*dm, "to_keep");
@@ -210,8 +195,7 @@ TEST_CASE("OnionSkinViewPropertiesWidget DataManager observer", "[OnionSkinViewP
         REQUIRE(comboContainsKey(line_combo, "to_keep"));
     }
 
-    SECTION("observer cleaned up on destruction - no crash")
-    {
+    SECTION("observer cleaned up on destruction - no crash") {
         auto dm = createDataManager();
 
         {
@@ -226,17 +210,15 @@ TEST_CASE("OnionSkinViewPropertiesWidget DataManager observer", "[OnionSkinViewP
         addPointData(*dm, "after_destroy");
         QApplication::processEvents();
 
-        REQUIRE(true);  // If we get here without crashing, test passes
+        REQUIRE(true);// If we get here without crashing, test passes
     }
 }
 
-TEST_CASE("OnionSkinViewPropertiesWidget stale key handling", "[OnionSkinViewPropertiesWidget]")
-{
+TEST_CASE("OnionSkinViewPropertiesWidget stale key handling", "[OnionSkinViewPropertiesWidget]") {
     int argc = 0;
     QApplication app(argc, nullptr);
 
-    SECTION("point key removed from state when data deleted")
-    {
+    SECTION("point key removed from state when data deleted") {
         auto dm = createDataManager();
         addPointData(*dm, "point_key");
 
@@ -260,8 +242,7 @@ TEST_CASE("OnionSkinViewPropertiesWidget stale key handling", "[OnionSkinViewPro
         REQUIRE(keys.empty());
     }
 
-    SECTION("line key removed from state when data deleted")
-    {
+    SECTION("line key removed from state when data deleted") {
         auto dm = createDataManager();
         addLineData(*dm, "line_key");
 
@@ -280,8 +261,7 @@ TEST_CASE("OnionSkinViewPropertiesWidget stale key handling", "[OnionSkinViewPro
         REQUIRE(state->getLineDataKeys().empty());
     }
 
-    SECTION("mask key removed from state when data deleted")
-    {
+    SECTION("mask key removed from state when data deleted") {
         auto dm = createDataManager();
         addMaskData(*dm, "mask_key");
 
@@ -300,8 +280,7 @@ TEST_CASE("OnionSkinViewPropertiesWidget stale key handling", "[OnionSkinViewPro
         REQUIRE(state->getMaskDataKeys().empty());
     }
 
-    SECTION("other keys preserved when one deleted")
-    {
+    SECTION("other keys preserved when one deleted") {
         auto dm = createDataManager();
         addPointData(*dm, "point_1");
         addPointData(*dm, "point_2");
@@ -330,13 +309,11 @@ TEST_CASE("OnionSkinViewPropertiesWidget stale key handling", "[OnionSkinViewPro
     }
 }
 
-TEST_CASE("OnionSkinViewPropertiesWidget construction", "[OnionSkinViewPropertiesWidget]")
-{
+TEST_CASE("OnionSkinViewPropertiesWidget construction", "[OnionSkinViewPropertiesWidget]") {
     int argc = 0;
     QApplication app(argc, nullptr);
 
-    SECTION("widget constructed with null DataManager does not crash")
-    {
+    SECTION("widget constructed with null DataManager does not crash") {
         auto state = std::make_shared<OnionSkinViewState>();
         OnionSkinViewPropertiesWidget widget(state, nullptr);
 

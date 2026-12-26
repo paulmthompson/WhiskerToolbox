@@ -17,7 +17,7 @@
 // ============================================================================
 
 // Helper to extract Line2D from LineData at a given time
-static Line2D getLineAt(LineData const * line_data, TimeFrameIndex time) {
+static Line2D getLineAt(LineData const * line_data, ClockTicks time) {
     auto lines_at_time = line_data->getAtTime(time);
     for (auto const & line: lines_at_time) {
         return line;// Return the first line at this time
@@ -415,25 +415,26 @@ TEST_CASE("Line angle calculation - Edge cases and error handling", "[line][angl
         auto line_data2 = line_scenarios::problematic_line_2();
 
         // Combine them into one LineData for testing
-        auto combined_line_data = std::make_shared<LineData>();
+        auto combined_builder = LineData::builder();
 
         // Copy line 1 at t=200
-        auto line1 = getLineAt(line_data1.get(), TimeFrameIndex(200));
+        auto line1 = getLineAt(line_data1.get(), ClockTicks{200});
         std::vector<float> x1, y1;
         for (auto const & pt: line1) {
             x1.push_back(pt.x);
             y1.push_back(pt.y);
         }
-        combined_line_data->emplaceAtTime(TimeFrameIndex(200), x1, y1);
+        combined_builder.append(TimeFrameIndex(200), Line2D(x1, y1));
 
         // Copy line 2 at t=210
-        auto line2 = getLineAt(line_data2.get(), TimeFrameIndex(210));
+        auto line2 = getLineAt(line_data2.get(), ClockTicks{210});
         std::vector<float> x2, y2;
         for (auto const & pt: line2) {
             x2.push_back(pt.x);
             y2.push_back(pt.y);
         }
-        combined_line_data->emplaceAtTime(TimeFrameIndex(210), x2, y2);
+        combined_builder.append(TimeFrameIndex(210), Line2D(x2, y2));
+        auto combined_line_data = std::move(combined_builder).build();
 
         auto params_80 = std::make_unique<LineAngleParameters>();
         params_80->position = 0.8f;
@@ -518,11 +519,11 @@ TEST_CASE("Data Transform: Line Angle - JSON pipeline", "[transforms][line_angle
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test line data - 45-degree line
-    auto line_data = std::make_shared<LineData>();
     std::vector<float> x_coords = {0.0f, 1.0f, 2.0f, 3.0f};
     std::vector<float> y_coords = {0.0f, 1.0f, 2.0f, 3.0f};
-    line_data->emplaceAtTime(TimeFrameIndex(100), x_coords, y_coords);
-    line_data->setTimeFrame(time_frame);
+    auto line_builder = LineData::builder();
+    line_builder.append(TimeFrameIndex(100), Line2D(x_coords, y_coords));
+    auto line_data = std::move(line_builder).build(time_frame);
     dm.setData("TestLine.line1", line_data, TimeKey("default"));
 
     TransformPipeline pipeline(&dm, &registry);
@@ -585,11 +586,11 @@ TEST_CASE("Data Transform: Line Angle - load_data_from_json_config", "[transform
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test line data in code - horizontal line
-    auto test_line = std::make_shared<LineData>();
     std::vector<float> x_coords = {0.0f, 1.0f, 2.0f, 3.0f};
     std::vector<float> y_coords = {1.0f, 1.0f, 1.0f, 1.0f};// Horizontal line
-    test_line->emplaceAtTime(TimeFrameIndex(100), x_coords, y_coords);
-    test_line->setTimeFrame(time_frame);
+    auto line_builder = LineData::builder();
+    line_builder.append(TimeFrameIndex(100), Line2D(x_coords, y_coords));
+    auto test_line = std::move(line_builder).build(time_frame);
 
     // Store the line data in DataManager with a known key
     dm.setData("test_line", test_line, TimeKey("default"));

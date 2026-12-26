@@ -36,27 +36,27 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - Add and retrieve data",
     TestType data;
 
     SECTION("Adding single element at a time") {
-        Traits::add(data, TimeFrameIndex(0), Traits::sample1());
+        Traits::add(data, ClockTicks{0}, Traits::sample1());
 
-        auto result = data.getAtTime(TimeFrameIndex(0));
+        auto result = data.getAtTime(ClockTicks{0});
         REQUIRE(result.size() == 1);
     }
 
     SECTION("Adding multiple elements at same time") {
-        Traits::add(data, TimeFrameIndex(0), Traits::sample1());
-        Traits::add(data, TimeFrameIndex(0), Traits::sample2());
+        Traits::add(data, ClockTicks{0}, Traits::sample1());
+        Traits::add(data, ClockTicks{0}, Traits::sample2());
 
-        auto result = data.getAtTime(TimeFrameIndex(0));
+        auto result = data.getAtTime(ClockTicks{0});
         REQUIRE(result.size() == 2);
     }
 
     SECTION("Adding elements at different times") {
-        Traits::add(data, TimeFrameIndex(10), Traits::sample1());
-        Traits::add(data, TimeFrameIndex(20), Traits::sample2());
+        Traits::add(data, ClockTicks{10}, Traits::sample1());
+        Traits::add(data, ClockTicks{20}, Traits::sample2());
 
-        REQUIRE(data.getAtTime(TimeFrameIndex(10)).size() == 1);
-        REQUIRE(data.getAtTime(TimeFrameIndex(20)).size() == 1);
-        REQUIRE(data.getAtTime(TimeFrameIndex(15)).empty());
+        REQUIRE(data.getAtTime(ClockTicks{10}).size() == 1);
+        REQUIRE(data.getAtTime(ClockTicks{20}).size() == 1);
+        REQUIRE(data.getAtTime(ClockTicks{15}).empty());
     }
 }
 
@@ -71,16 +71,16 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - Clear data at time",
     auto timeframe = std::make_shared<TimeFrame>(times);
     data.setTimeFrame(timeframe);
 
-    Traits::add(data, TimeFrameIndex(0), Traits::sample1());
-    Traits::add(data, TimeFrameIndex(0), Traits::sample2());
-    Traits::add(data, TimeFrameIndex(10), Traits::sample3());
+    Traits::add(data, ClockTicks{5}, Traits::sample1());
+    Traits::add(data, ClockTicks{5}, Traits::sample2());
+    Traits::add(data, ClockTicks{10}, Traits::sample3());
 
     SECTION("Clear removes data at specified time only") {
         static_cast<void>(data.clearAtTime(timeframe->getTimeAtIndex(TimeFrameIndex(0)),
                                            NotifyObservers::No));
 
-        REQUIRE(data.getAtTime(TimeFrameIndex(0)).empty());
-        REQUIRE(data.getAtTime(TimeFrameIndex(10)).size() == 1);
+        REQUIRE(data.getAtTime(ClockTicks{5}).empty());
+        REQUIRE(data.getAtTime(ClockTicks{10}).size() == 1);
     }
 
     SECTION("Clear non-existent time returns false") {
@@ -97,17 +97,17 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - Entity ID retrieval",
     using Traits = RaggedTestTraits<TestType>;
     TestType data;
 
-    Traits::add(data, TimeFrameIndex(10), Traits::sample1());
-    Traits::add(data, TimeFrameIndex(10), Traits::sample2());
-    Traits::add(data, TimeFrameIndex(20), Traits::sample3());
+    Traits::add(data, ClockTicks{10}, Traits::sample1());
+    Traits::add(data, ClockTicks{10}, Traits::sample2());
+    Traits::add(data, ClockTicks{20}, Traits::sample3());
 
     SECTION("Entity IDs at populated time") {
-        auto ids = data.getEntityIdsAtTime(TimeFrameIndex(10));
+        auto ids = data.getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(ids.size() == 2);
     }
 
     SECTION("Entity IDs at empty time") {
-        auto ids = data.getEntityIdsAtTime(TimeFrameIndex(99));
+        auto ids = data.getEntityIdsAtTime(ClockTicks{99});
         REQUIRE(ids.empty());
     }
 
@@ -119,7 +119,7 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - Entity ID retrieval",
 
     SECTION("Entity view lookup with unknown IDs returns empty") {
         auto src = std::make_shared<TestType>();
-        Traits::add(*src, TimeFrameIndex(10), Traits::sample1());
+        Traits::add(*src, ClockTicks{10}, Traits::sample1());
         auto const filtered = TestType::createView(
                 src, std::unordered_set<EntityId>{EntityId(12345), EntityId(67890)});
         REQUIRE(filtered != nullptr);
@@ -140,17 +140,17 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - Observer notification",
     }));
 
     SECTION("addAtTime with NotifyObservers::Yes triggers observer") {
-        Traits::add(data, TimeFrameIndex(0), Traits::sample1(), NotifyObservers::Yes);
+        Traits::add(data, ClockTicks{0}, Traits::sample1(), NotifyObservers::Yes);
         REQUIRE(notification_count == 1);
     }
 
     SECTION("addAtTime with NotifyObservers::No does not trigger") {
-        Traits::add(data, TimeFrameIndex(0), Traits::sample1(), NotifyObservers::No);
+        Traits::add(data, ClockTicks{0}, Traits::sample1(), NotifyObservers::No);
         REQUIRE(notification_count == 0);
     }
 
     SECTION("clearAtTime with NotifyObservers::Yes triggers observer") {
-        Traits::add(data, TimeFrameIndex(0), Traits::sample1(), NotifyObservers::No);
+        Traits::add(data, ClockTicks{0}, Traits::sample1(), NotifyObservers::No);
         REQUIRE(notification_count == 0);
 
         REQUIRE(data.clearAtTime(ClockTicks{0}, NotifyObservers::Yes));
@@ -158,8 +158,8 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - Observer notification",
     }
 
     SECTION("Manual notifyObservers triggers observer once") {
-        Traits::add(data, TimeFrameIndex(0), Traits::sample1(), NotifyObservers::No);
-        Traits::add(data, TimeFrameIndex(1), Traits::sample2(), NotifyObservers::No);
+        Traits::add(data, ClockTicks{0}, Traits::sample1(), NotifyObservers::No);
+        Traits::add(data, ClockTicks{1}, Traits::sample2(), NotifyObservers::No);
         REQUIRE(notification_count == 0);
 
         data.notifyObservers();
@@ -175,17 +175,17 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - Edge cases",
     TestType data;
 
     SECTION("Get at non-existent time returns empty") {
-        REQUIRE(data.getAtTime(TimeFrameIndex(999)).empty());
+        REQUIRE(data.getAtTime(ClockTicks{999}).empty());
     }
 
     SECTION("Add-clear-add preserves consistency") {
-        Traits::add(data, TimeFrameIndex(5), Traits::sample1());
+        Traits::add(data, ClockTicks{5}, Traits::sample1());
 
         REQUIRE(data.clearAtTime(ClockTicks{5}, NotifyObservers::No));
 
-        Traits::add(data, TimeFrameIndex(5), Traits::sample2());
+        Traits::add(data, ClockTicks{5}, Traits::sample2());
 
-        auto result = data.getAtTime(TimeFrameIndex(5));
+        auto result = data.getAtTime(ClockTicks{5});
         REQUIRE(result.size() == 1);
     }
 }
@@ -198,12 +198,12 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - createView range slicing",
     auto data = std::make_shared<TestType>();
 
     // Add data at multiple time points (unbound -> 1:1 clock ticks)
-    Traits::add(*data, TimeFrameIndex(5), Traits::sample1());
-    Traits::add(*data, TimeFrameIndex(10), Traits::sample1());
-    Traits::add(*data, TimeFrameIndex(10), Traits::sample2());// 2nd at same time
-    Traits::add(*data, TimeFrameIndex(15), Traits::sample3());
-    Traits::add(*data, TimeFrameIndex(20), Traits::sample1());
-    Traits::add(*data, TimeFrameIndex(25), Traits::sample2());
+    Traits::add(*data, ClockTicks{5}, Traits::sample1());
+    Traits::add(*data, ClockTicks{10}, Traits::sample1());
+    Traits::add(*data, ClockTicks{10}, Traits::sample2());// 2nd at same time
+    Traits::add(*data, ClockTicks{15}, Traits::sample3());
+    Traits::add(*data, ClockTicks{20}, Traits::sample1());
+    Traits::add(*data, ClockTicks{25}, Traits::sample2());
 
     SECTION("Range includes some data") {
         auto const view = TestType::createView(data, TimeFrameIndex(10), TimeFrameIndex(20));
@@ -265,9 +265,9 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - createView with ClockTicksInterval across
     data->setTimeFrame(data_timeframe);
 
     // Data at data-timeframe indices 2 (time=10), 3 (time=15), 4 (time=20)
-    Traits::add(*data, TimeFrameIndex(2), Traits::sample1());
-    Traits::add(*data, TimeFrameIndex(3), Traits::sample2());
-    Traits::add(*data, TimeFrameIndex(4), Traits::sample3());
+    Traits::add(*data, ClockTicks{10}, Traits::sample1());
+    Traits::add(*data, ClockTicks{15}, Traits::sample2());
+    Traits::add(*data, ClockTicks{20}, Traits::sample3());
 
     // Query video frames 1–2 (physical ClockTicks 10–20) -> should map to data indices 2–4
     ClockTicksInterval const phys_interval{
@@ -291,26 +291,26 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - getSpanAtTime",
     using Traits = RaggedTestTraits<TestType>;
     TestType data;
 
-    CHECK(data.getSpanAtTime(TimeFrameIndex(10)).empty());
+    CHECK(data.getSpanAtTime(ClockTicks{10}).empty());
 
-    Traits::add(data, TimeFrameIndex(10), Traits::sample1());
-    Traits::add(data, TimeFrameIndex(10), Traits::sample2());
-    Traits::add(data, TimeFrameIndex(20), Traits::sample3());
+    Traits::add(data, ClockTicks{10}, Traits::sample1());
+    Traits::add(data, ClockTicks{10}, Traits::sample2());
+    Traits::add(data, ClockTicks{20}, Traits::sample3());
 
-    auto const span10 = data.getSpanAtTime(TimeFrameIndex(10));
+    auto const span10 = data.getSpanAtTime(ClockTicks{10});
     REQUIRE(span10.size() == 2);
-    auto const span20 = data.getSpanAtTime(TimeFrameIndex(20));
+    auto const span20 = data.getSpanAtTime(ClockTicks{20});
     REQUIRE(span20.size() == 1);
-    CHECK(data.getSpanAtTime(TimeFrameIndex(15)).empty());
+    CHECK(data.getSpanAtTime(ClockTicks{15}).empty());
 
     auto const src = std::make_shared<TestType>();
-    Traits::add(*src, TimeFrameIndex(10), Traits::sample1());
-    Traits::add(*src, TimeFrameIndex(10), Traits::sample2());
-    Traits::add(*src, TimeFrameIndex(20), Traits::sample3());
+    Traits::add(*src, ClockTicks{10}, Traits::sample1());
+    Traits::add(*src, ClockTicks{10}, Traits::sample2());
+    Traits::add(*src, ClockTicks{20}, Traits::sample3());
     auto const view = TestType::createView(src, TimeFrameIndex(10), TimeFrameIndex(10));
     REQUIRE(view != nullptr);
-    CHECK(view->getSpanAtTime(TimeFrameIndex(10)).size() == 2);
-    CHECK(view->getSpanAtTime(TimeFrameIndex(20)).empty());
+    CHECK(view->getSpanAtTime(ClockTicks{10}).size() == 2);
+    CHECK(view->getSpanAtTime(ClockTicks{20}).empty());
 }
 
 TEMPLATE_TEST_CASE("RaggedTimeSeries - ClockTicks queries, mutations, ranges, and views",

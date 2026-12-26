@@ -64,8 +64,8 @@ TEST_CASE("PointParticleFilter: Basic straight line tracking", "[PointParticleFi
     Point2D<float> start_point{50.0f, 50.0f};
     Point2D<float> end_point{150.0f, 50.0f};
 
-    point_data->addAtTime(TimeFrameIndex(0), start_point, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(10), end_point, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, start_point, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{10}, end_point, NotifyObservers::No);
 
     // Get entity IDs and assign to group
     for (auto const elem: point_data->elements()) {
@@ -75,7 +75,7 @@ TEST_CASE("PointParticleFilter: Basic straight line tracking", "[PointParticleFi
     // Create masks for each frame (horizontal corridor)
     for (int i = 0; i <= 10; ++i) {
         auto mask = generateRectangleMask(40, 160, 45, 55);
-        mask_data->addAtTime(TimeFrameIndex(i), std::move(mask), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{i}, std::move(mask), NotifyObservers::No);
     }
 
     // Run particle filter
@@ -96,12 +96,12 @@ TEST_CASE("PointParticleFilter: Basic straight line tracking", "[PointParticleFi
     REQUIRE(times_vec.size() >= 2);
 
     // Check start and end points are close to ground truth
-    auto start_result = result->getAtTime(TimeFrameIndex(0));
+    auto start_result = result->getAtTime(ClockTicks{0});
     REQUIRE(start_result.size() == 1);
     REQUIRE_THAT(start_result[0].x, Catch::Matchers::WithinAbs(start_point.x, 5.0));
     REQUIRE_THAT(start_result[0].y, Catch::Matchers::WithinAbs(start_point.y, 5.0));
 
-    auto end_result = result->getAtTime(TimeFrameIndex(10));
+    auto end_result = result->getAtTime(ClockTicks{10});
     REQUIRE(end_result.size() == 1);
     REQUIRE_THAT(end_result[0].x, Catch::Matchers::WithinAbs(end_point.x, 5.0));
     REQUIRE_THAT(end_result[0].y, Catch::Matchers::WithinAbs(end_point.y, 5.0));
@@ -129,8 +129,8 @@ TEST_CASE("PointParticleFilter: Tracking with gaps in masks", "[PointParticleFil
     auto group_id = group_manager->createGroup("Test Group", "Test description");
 
     // Ground truth at frames 0 and 10
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{100.0f, 150.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{10}, Point2D<float>{100.0f, 150.0f}, NotifyObservers::No);
 
     // Assign to group
     for (auto const elem: point_data->elements()) {
@@ -140,7 +140,7 @@ TEST_CASE("PointParticleFilter: Tracking with gaps in masks", "[PointParticleFil
     // Add masks with some gaps (frames 0, 2, 4, 6, 8, 10)
     for (int i = 0; i <= 10; i += 2) {
         auto mask = generateCircleMask(100, 100 + i * 5, 30);
-        mask_data->addAtTime(TimeFrameIndex(i), std::move(mask), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{i}, std::move(mask), NotifyObservers::No);
     }
 
     auto result = pointParticleFilter(
@@ -184,12 +184,12 @@ TEST_CASE("PointParticleFilter: Multiple groups tracked independently", "[PointP
     auto group2 = group_manager->createGroup("Group 2", "Second group");
 
     // Add ground truth for group 1 (left trajectory)
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{50.0f, 50.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(5), Point2D<float>{50.0f, 100.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{50.0f, 50.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{5}, Point2D<float>{50.0f, 100.0f}, NotifyObservers::No);
 
     // Add ground truth for group 2 (right trajectory)
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{150.0f, 50.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(5), Point2D<float>{150.0f, 100.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{150.0f, 50.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{5}, Point2D<float>{150.0f, 100.0f}, NotifyObservers::No);
 
     // Assign entities to groups by trajectory (left vs right), not storage iteration order.
     // Out-of-order appends group same-frame entries contiguously, so index order is not stable.
@@ -210,7 +210,7 @@ TEST_CASE("PointParticleFilter: Multiple groups tracked independently", "[PointP
     // Create masks covering both areas
     for (int i = 0; i <= 5; ++i) {
         auto mask = generateRectangleMask(30, 170, 40, 110);
-        mask_data->addAtTime(TimeFrameIndex(i), std::move(mask), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{i}, std::move(mask), NotifyObservers::No);
     }
 
     auto result = pointParticleFilter(
@@ -248,7 +248,7 @@ TEST_CASE("PointParticleFilter: Single ground truth point (no tracking)", "[Poin
     auto group_id = group_manager->createGroup("Test Group", "Test description");
 
     // Only one ground truth point
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
 
     for (auto const elem: point_data->elements()) {
         group_manager->addEntityToGroup(group_id, elem.id());
@@ -256,7 +256,7 @@ TEST_CASE("PointParticleFilter: Single ground truth point (no tracking)", "[Poin
 
     // Add mask
     auto mask = generateCircleMask(100, 100, 30);
-    mask_data->addAtTime(TimeFrameIndex(0), std::move(mask), NotifyObservers::No);
+    mask_data->addAtTime(ClockTicks{0}, std::move(mask), NotifyObservers::No);
 
     auto result = pointParticleFilter(
             point_data.get(),
@@ -273,7 +273,7 @@ TEST_CASE("PointParticleFilter: Single ground truth point (no tracking)", "[Poin
     std::vector<TimeFrameIndex> times_vec(result_times.begin(), result_times.end());
     REQUIRE(times_vec.size() == 1);
 
-    auto points = result->getAtTime(TimeFrameIndex(0));
+    auto points = result->getAtTime(ClockTicks{0});
     REQUIRE(points.size() == 1);
     REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(100.0f, 1.0f));
     REQUIRE_THAT(points[0].y, Catch::Matchers::WithinAbs(100.0f, 1.0f));
@@ -301,8 +301,8 @@ TEST_CASE("PointParticleFilter: Curved trajectory", "[PointParticleFilter]") {
     auto group_id = group_manager->createGroup("Test Group", "Test description");
 
     // Ground truth following a quarter circle
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{150.0f, 100.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{100.0f, 150.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{150.0f, 100.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{10}, Point2D<float>{100.0f, 150.0f}, NotifyObservers::No);
 
     for (auto const elem: point_data->elements()) {
         group_manager->addEntityToGroup(group_id, elem.id());
@@ -311,7 +311,7 @@ TEST_CASE("PointParticleFilter: Curved trajectory", "[PointParticleFilter]") {
     // Create circular masks centered at (100, 100) with radius 50
     for (int i = 0; i <= 10; ++i) {
         auto mask = generateCircleMask(100, 100, 55);
-        mask_data->addAtTime(TimeFrameIndex(i), std::move(mask), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{i}, std::move(mask), NotifyObservers::No);
     }
 
     auto result = pointParticleFilter(
@@ -327,12 +327,12 @@ TEST_CASE("PointParticleFilter: Curved trajectory", "[PointParticleFilter]") {
 
     // Check endpoints - curved trajectories have more error due to position-only model
     // The filter struggles with curves because particles have no velocity/momentum
-    auto start_result = result->getAtTime(TimeFrameIndex(0));
+    auto start_result = result->getAtTime(ClockTicks{0});
     REQUIRE(start_result.size() == 1);
     REQUIRE_THAT(start_result[0].x, Catch::Matchers::WithinAbs(150.0f, 15.0f));
     REQUIRE_THAT(start_result[0].y, Catch::Matchers::WithinAbs(100.0f, 15.0f));
 
-    auto end_result = result->getAtTime(TimeFrameIndex(10));
+    auto end_result = result->getAtTime(ClockTicks{10});
     REQUIRE(end_result.size() == 1);
     REQUIRE_THAT(end_result[0].x, Catch::Matchers::WithinAbs(100.0f, 15.0f));
     REQUIRE_THAT(end_result[0].y, Catch::Matchers::WithinAbs(150.0f, 15.0f));
@@ -403,8 +403,8 @@ TEST_CASE("PointParticleFilterOperation: Execute with valid data", "[PointPartic
     auto group_id = group_manager->createGroup("Test Group", "Test description");
 
     // Add simple ground truth
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(5), Point2D<float>{120.0f, 100.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{5}, Point2D<float>{120.0f, 100.0f}, NotifyObservers::No);
 
     for (auto const elem: point_data->elements()) {
         group_manager->addEntityToGroup(group_id, elem.id());
@@ -413,7 +413,7 @@ TEST_CASE("PointParticleFilterOperation: Execute with valid data", "[PointPartic
     // Add masks
     for (int i = 0; i <= 5; ++i) {
         auto mask = generateRectangleMask(90, 130, 90, 110);
-        mask_data->addAtTime(TimeFrameIndex(i), std::move(mask), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{i}, std::move(mask), NotifyObservers::No);
     }
 
     // Create parameters
@@ -514,8 +514,8 @@ TEST_CASE("PointParticleFilter: Progress callback is called", "[PointParticleFil
     auto group_manager = std::make_shared<EntityGroupManager>();
     auto group_id = group_manager->createGroup("Test Group", "Test description");
 
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(5), Point2D<float>{120.0f, 100.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{5}, Point2D<float>{120.0f, 100.0f}, NotifyObservers::No);
 
     for (auto const elem: point_data->elements()) {
         group_manager->addEntityToGroup(group_id, elem.id());
@@ -523,7 +523,7 @@ TEST_CASE("PointParticleFilter: Progress callback is called", "[PointParticleFil
 
     for (int i = 0; i <= 5; ++i) {
         auto mask = generateCircleMask(100 + i * 4, 100, 20);
-        mask_data->addAtTime(TimeFrameIndex(i), std::move(mask), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{i}, std::move(mask), NotifyObservers::No);
     }
 
     // Track progress callback calls
@@ -582,7 +582,7 @@ TEST_CASE("PointParticleFilter: Matching image sizes (no scaling)", "[PointParti
         for (int i = 45; i <= 65; ++i) {
             mask.push_back(Point2D<uint32_t>{static_cast<uint32_t>(i), static_cast<uint32_t>(i)});
         }
-        mask_data->addAtTime(TimeFrameIndex(t), mask, NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{t}, mask, NotifyObservers::No);
     }
 
     // Run filter
@@ -594,12 +594,12 @@ TEST_CASE("PointParticleFilter: Matching image sizes (no scaling)", "[PointParti
     REQUIRE(result->getImageSize() == ImageSize{100, 100});
 
     // Verify we got tracked points
-    REQUIRE(result->getAtTime(TimeFrameIndex(0)).size() > 0);
-    REQUIRE(result->getAtTime(TimeFrameIndex(5)).size() > 0);
-    REQUIRE(result->getAtTime(TimeFrameIndex(10)).size() > 0);
+    REQUIRE(result->getAtTime(ClockTicks{0}).size() > 0);
+    REQUIRE(result->getAtTime(ClockTicks{5}).size() > 0);
+    REQUIRE(result->getAtTime(ClockTicks{10}).size() > 0);
 
     // Points should be in reasonable range (no scaling distortion)
-    auto mid_point = result->getAtTime(TimeFrameIndex(5))[0];
+    auto mid_point = result->getAtTime(ClockTicks{5})[0];
     REQUIRE(mid_point.x >= 45.0f);
     REQUIRE(mid_point.x <= 65.0f);
     REQUIRE(mid_point.y >= 45.0f);
@@ -632,12 +632,12 @@ TEST_CASE("PointParticleFilter: Mismatched image sizes (requires scaling)", "[Po
     GroupId group1 = group_manager->createGroup("Test Group 1", "First test group");
 
     // Add points in 100x100 space
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{25.0f, 25.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{75.0f, 75.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{25.0f, 25.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{10}, Point2D<float>{75.0f, 75.0f}, NotifyObservers::No);
 
     // Get entity IDs and add to group
-    auto entities_t0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-    auto entities_t10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
+    auto entities_t0 = point_data->getEntityIdsAtTime(ClockTicks{0});
+    auto entities_t10 = point_data->getEntityIdsAtTime(ClockTicks{10});
     REQUIRE(entities_t0.size() == 1);
     REQUIRE(entities_t10.size() == 1);
 
@@ -652,7 +652,7 @@ TEST_CASE("PointParticleFilter: Mismatched image sizes (requires scaling)", "[Po
         for (int i = 40; i <= 160; ++i) {
             mask.push_back(Point2D<uint32_t>{static_cast<uint32_t>(i), static_cast<uint32_t>(i)});
         }
-        mask_data->addAtTime(TimeFrameIndex(t), mask, NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{t}, mask, NotifyObservers::No);
     }
 
     // Run filter
@@ -666,13 +666,13 @@ TEST_CASE("PointParticleFilter: Mismatched image sizes (requires scaling)", "[Po
     REQUIRE(result->getImageSize() == ImageSize{100, 100});
 
     // Verify we got tracked points
-    REQUIRE(result->getAtTime(TimeFrameIndex(0)).size() > 0);
-    REQUIRE(result->getAtTime(TimeFrameIndex(5)).size() > 0);
-    REQUIRE(result->getAtTime(TimeFrameIndex(10)).size() > 0);
+    REQUIRE(result->getAtTime(ClockTicks{0}).size() > 0);
+    REQUIRE(result->getAtTime(ClockTicks{5}).size() > 0);
+    REQUIRE(result->getAtTime(ClockTicks{10}).size() > 0);
 
     // Verify points are in original coordinate space (100x100)
-    auto start_point = result->getAtTime(TimeFrameIndex(0))[0];
-    auto end_point = result->getAtTime(TimeFrameIndex(10))[0];
+    auto start_point = result->getAtTime(ClockTicks{0})[0];
+    auto end_point = result->getAtTime(ClockTicks{10})[0];
 
     // Start and end points should be exact ground truth (not approximations)
     REQUIRE(start_point.x == 25.0f);
@@ -681,7 +681,7 @@ TEST_CASE("PointParticleFilter: Mismatched image sizes (requires scaling)", "[Po
     REQUIRE(end_point.y == 75.0f);
 
     // Mid-point should be roughly in the middle in 100x100 space
-    auto mid_point = result->getAtTime(TimeFrameIndex(5))[0];
+    auto mid_point = result->getAtTime(ClockTicks{5})[0];
     REQUIRE(mid_point.x >= 10.0f);
     REQUIRE(mid_point.x <= 90.0f);
     REQUIRE(mid_point.y >= 10.0f);
@@ -713,12 +713,12 @@ TEST_CASE("PointParticleFilter: Non-uniform scaling (different x and y scales)",
     GroupId group1 = group_manager->createGroup("Test Group 1", "First test group");
 
     // Add points in 100x200 space - vertical trajectory
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{50.0f, 50.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 150.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{50.0f, 50.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{10}, Point2D<float>{50.0f, 150.0f}, NotifyObservers::No);
 
     // Get entity IDs and add to group
-    auto entities_t0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-    auto entities_t10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
+    auto entities_t0 = point_data->getEntityIdsAtTime(ClockTicks{0});
+    auto entities_t10 = point_data->getEntityIdsAtTime(ClockTicks{10});
     REQUIRE(entities_t0.size() == 1);
     REQUIRE(entities_t10.size() == 1);
 
@@ -735,7 +735,7 @@ TEST_CASE("PointParticleFilter: Non-uniform scaling (different x and y scales)",
                 mask.push_back(Point2D<uint32_t>{static_cast<uint32_t>(x), static_cast<uint32_t>(y)});
             }
         }
-        mask_data->addAtTime(TimeFrameIndex(t), mask, NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{t}, mask, NotifyObservers::No);
     }
 
     // Run filter
@@ -749,8 +749,8 @@ TEST_CASE("PointParticleFilter: Non-uniform scaling (different x and y scales)",
     REQUIRE(result->getImageSize() == ImageSize{100, 200});
 
     // Verify tracked points are back in original coordinate space
-    auto start_point = result->getAtTime(TimeFrameIndex(0))[0];
-    auto end_point = result->getAtTime(TimeFrameIndex(10))[0];
+    auto start_point = result->getAtTime(ClockTicks{0})[0];
+    auto end_point = result->getAtTime(ClockTicks{10})[0];
 
     // Start and end points should be exact ground truth
     REQUIRE(start_point.x == 50.0f);
@@ -789,11 +789,11 @@ TEST_CASE("PointParticleFilter: Diagonal line with minimal motion (anti-walking 
 
     // Ground truth: label northeast corner at frame 0 and frame 20
     // The point barely moves (only 2 pixels total over 20 frames)
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{180.0f, 180.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{182.0f, 182.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{180.0f, 180.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{20}, Point2D<float>{182.0f, 182.0f}, NotifyObservers::No);
 
-    auto entities_t0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-    auto entities_t20 = point_data->getEntityIdsAtTime(TimeFrameIndex(20));
+    auto entities_t0 = point_data->getEntityIdsAtTime(ClockTicks{0});
+    auto entities_t20 = point_data->getEntityIdsAtTime(ClockTicks{20});
     REQUIRE(entities_t0.size() == 1);
     REQUIRE(entities_t20.size() == 1);
 
@@ -816,7 +816,7 @@ TEST_CASE("PointParticleFilter: Diagonal line with minimal motion (anti-walking 
                 }
             }
         }
-        mask_data->addAtTime(TimeFrameIndex(t), mask, NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{t}, mask, NotifyObservers::No);
     }
 
     SECTION("Without velocity model (prone to walking)") {
@@ -831,7 +831,7 @@ TEST_CASE("PointParticleFilter: Diagonal line with minimal motion (anti-walking 
 
         // Verify we got results for all frames
         for (int t = 0; t <= 20; ++t) {
-            auto points = result->getAtTime(TimeFrameIndex(t));
+            auto points = result->getAtTime(ClockTicks{t});
             REQUIRE(points.size() == 1);
         }
 
@@ -839,7 +839,7 @@ TEST_CASE("PointParticleFilter: Diagonal line with minimal motion (anti-walking 
         // High variance = "walking" behavior
         float sum_x = 0.0f, sum_y = 0.0f;
         for (int t = 0; t <= 20; ++t) {
-            auto point = result->getAtTime(TimeFrameIndex(t))[0];
+            auto point = result->getAtTime(ClockTicks{t})[0];
             sum_x += point.x;
             sum_y += point.y;
         }
@@ -848,7 +848,7 @@ TEST_CASE("PointParticleFilter: Diagonal line with minimal motion (anti-walking 
 
         float variance = 0.0f;
         for (int t = 0; t <= 20; ++t) {
-            auto point = result->getAtTime(TimeFrameIndex(t))[0];
+            auto point = result->getAtTime(ClockTicks{t})[0];
             float dx = point.x - mean_x;
             float dy = point.y - mean_y;
             variance += dx * dx + dy * dy;
@@ -873,7 +873,7 @@ TEST_CASE("PointParticleFilter: Diagonal line with minimal motion (anti-walking 
         // Calculate variance
         float sum_x = 0.0f, sum_y = 0.0f;
         for (int t = 0; t <= 20; ++t) {
-            auto point = result->getAtTime(TimeFrameIndex(t))[0];
+            auto point = result->getAtTime(ClockTicks{t})[0];
             sum_x += point.x;
             sum_y += point.y;
         }
@@ -882,7 +882,7 @@ TEST_CASE("PointParticleFilter: Diagonal line with minimal motion (anti-walking 
 
         float variance_with_vel = 0.0f;
         for (int t = 0; t <= 20; ++t) {
-            auto point = result->getAtTime(TimeFrameIndex(t))[0];
+            auto point = result->getAtTime(ClockTicks{t})[0];
             float dx = point.x - mean_x;
             float dy = point.y - mean_y;
             variance_with_vel += dx * dx + dy * dy;
@@ -893,7 +893,7 @@ TEST_CASE("PointParticleFilter: Diagonal line with minimal motion (anti-walking 
 
         // Verify point stays near northeast corner (180, 180)
         for (int t = 0; t <= 20; ++t) {
-            auto point = result->getAtTime(TimeFrameIndex(t))[0];
+            auto point = result->getAtTime(ClockTicks{t})[0];
             float expected_x = 180.0f + static_cast<float>(t) * 0.1f;
             float expected_y = 180.0f + static_cast<float>(t) * 0.1f;
 
@@ -925,7 +925,7 @@ TEST_CASE("PointParticleFilter: Diagonal line with minimal motion (anti-walking 
         // Calculate variance
         float sum_x = 0.0f, sum_y = 0.0f;
         for (int t = 0; t <= 20; ++t) {
-            auto point = result->getAtTime(TimeFrameIndex(t))[0];
+            auto point = result->getAtTime(ClockTicks{t})[0];
             sum_x += point.x;
             sum_y += point.y;
         }
@@ -934,7 +934,7 @@ TEST_CASE("PointParticleFilter: Diagonal line with minimal motion (anti-walking 
 
         float variance_tight = 0.0f;
         for (int t = 0; t <= 20; ++t) {
-            auto point = result->getAtTime(TimeFrameIndex(t))[0];
+            auto point = result->getAtTime(ClockTicks{t})[0];
             float dx = point.x - mean_x;
             float dy = point.y - mean_y;
             variance_tight += dx * dx + dy * dy;
@@ -948,7 +948,7 @@ TEST_CASE("PointParticleFilter: Diagonal line with minimal motion (anti-walking 
 
         // Should track smoothly near the expected position
         for (int t = 0; t <= 20; ++t) {
-            auto point = result->getAtTime(TimeFrameIndex(t))[0];
+            auto point = result->getAtTime(ClockTicks{t})[0];
             float expected_x = 180.0f + static_cast<float>(t) * 0.1f;
             float expected_y = 180.0f + static_cast<float>(t) * 0.1f;
 
@@ -988,13 +988,13 @@ TEST_CASE("PointParticleFilter: No predictions on labeled frames", "[PointPartic
     GroupId group1 = group_manager->createGroup("Test Group 1", "Label handling test");
 
     // Add ground truth labels at frames 0, 5, and 10
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(5), Point2D<float>{150.0f, 150.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{200.0f, 200.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{100.0f, 100.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{5}, Point2D<float>{150.0f, 150.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{10}, Point2D<float>{200.0f, 200.0f}, NotifyObservers::No);
 
-    auto entities_t0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-    auto entities_t5 = point_data->getEntityIdsAtTime(TimeFrameIndex(5));
-    auto entities_t10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
+    auto entities_t0 = point_data->getEntityIdsAtTime(ClockTicks{0});
+    auto entities_t5 = point_data->getEntityIdsAtTime(ClockTicks{5});
+    auto entities_t10 = point_data->getEntityIdsAtTime(ClockTicks{10});
 
     REQUIRE(entities_t0.size() == 1);
     REQUIRE(entities_t5.size() == 1);
@@ -1007,7 +1007,7 @@ TEST_CASE("PointParticleFilter: No predictions on labeled frames", "[PointPartic
     // Create masks for all frames
     for (int t = 0; t <= 10; ++t) {
         float center = 100.0f + static_cast<float>(t) * 10.0f;
-        mask_data->addAtTime(TimeFrameIndex(t), generateCircleMask(static_cast<uint32_t>(center), static_cast<uint32_t>(center), 30), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{t}, generateCircleMask(static_cast<uint32_t>(center), static_cast<uint32_t>(center), 30), NotifyObservers::No);
     }
 
     // Run particle filter
@@ -1020,19 +1020,19 @@ TEST_CASE("PointParticleFilter: No predictions on labeled frames", "[PointPartic
     // CRITICAL TEST: Labeled frames should have EXACTLY ONE point (the ground truth)
     // NOT a prediction added on top of it
 
-    auto points_t0 = result->getAtTime(TimeFrameIndex(0));
+    auto points_t0 = result->getAtTime(ClockTicks{0});
     REQUIRE(points_t0.size() == 1);
     // Should be the EXACT original ground truth (not a prediction)
     REQUIRE(points_t0[0].x == 100.0f);
     REQUIRE(points_t0[0].y == 100.0f);
 
-    auto points_t5 = result->getAtTime(TimeFrameIndex(5));
+    auto points_t5 = result->getAtTime(ClockTicks{5});
     REQUIRE(points_t5.size() == 1);
     // Should be the EXACT original ground truth (not a prediction)
     REQUIRE(points_t5[0].x == 150.0f);
     REQUIRE(points_t5[0].y == 150.0f);
 
-    auto points_t10 = result->getAtTime(TimeFrameIndex(10));
+    auto points_t10 = result->getAtTime(ClockTicks{10});
     REQUIRE(points_t10.size() == 1);
     // Should be the EXACT original ground truth (not a prediction)
     REQUIRE(points_t10[0].x == 200.0f);
@@ -1041,7 +1041,7 @@ TEST_CASE("PointParticleFilter: No predictions on labeled frames", "[PointPartic
     // Unlabeled frames (1-4, 6-9) should have predictions
     for (int t = 1; t <= 9; ++t) {
         if (t != 5) {// Skip the labeled frame at t=5
-            auto points = result->getAtTime(TimeFrameIndex(t));
+            auto points = result->getAtTime(ClockTicks{t});
             REQUIRE(points.size() == 1);// Should have a prediction
         }
     }
@@ -1072,13 +1072,13 @@ TEST_CASE("PointParticleFilter: Backward smoothing quality near labels", "[Point
     
     // Ground truth: straight line trajectory from (50, 50) to (150, 50)
     // Labels at start, middle, and end
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{50.0f, 50.0f});
-    point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{100.0f, 50.0f});
-    point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{150.0f, 50.0f});
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{50.0f, 50.0f});
+    point_data->addAtTime(ClockTicks{10}, Point2D<float>{100.0f, 50.0f});
+    point_data->addAtTime(ClockTicks{20}, Point2D<float>{150.0f, 50.0f});
     
-    auto entities_t0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-    auto entities_t10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
-    auto entities_t20 = point_data->getEntityIdsAtTime(TimeFrameIndex(20));
+    auto entities_t0 = point_data->getEntityIdsAtTime(ClockTicks{0});
+    auto entities_t10 = point_data->getEntityIdsAtTime(ClockTicks{10});
+    auto entities_t20 = point_data->getEntityIdsAtTime(ClockTicks{20});
     REQUIRE(entities_t0.size() == 1);
     REQUIRE(entities_t10.size() == 1);
     REQUIRE(entities_t20.size() == 1);
@@ -1095,7 +1095,7 @@ TEST_CASE("PointParticleFilter: Backward smoothing quality near labels", "[Point
                 mask.push_back(Point2D<uint32_t>{x, y});
             }
         }
-        mask_data->addAtTime(TimeFrameIndex(t), mask);
+        mask_data->addAtTime(ClockTicks{t}, mask);
     }
     
     // Run filter with velocity model for better smoothing
@@ -1111,14 +1111,14 @@ TEST_CASE("PointParticleFilter: Backward smoothing quality near labels", "[Point
     REQUIRE(result != nullptr);
     
     // Verify ground truth labels are exact
-    REQUIRE(result->getAtTime(TimeFrameIndex(0))[0].x == 50.0f);
-    REQUIRE(result->getAtTime(TimeFrameIndex(10))[0].x == 100.0f);
-    REQUIRE(result->getAtTime(TimeFrameIndex(20))[0].x == 150.0f);
+    REQUIRE(result->getAtTime(ClockTicks{0})[0].x == 50.0f);
+    REQUIRE(result->getAtTime(ClockTicks{10})[0].x == 100.0f);
+    REQUIRE(result->getAtTime(ClockTicks{20})[0].x == 150.0f);
     
     SECTION("Smoothness near start label") {
         // Check that frame 1 is close to frame 0
-        auto point_t0 = result->getAtTime(TimeFrameIndex(0))[0];
-        auto point_t1 = result->getAtTime(TimeFrameIndex(1))[0];
+        auto point_t0 = result->getAtTime(ClockTicks{0})[0];
+        auto point_t1 = result->getAtTime(ClockTicks{1})[0];
         
         float dist_0_to_1 = std::sqrt(
             std::pow(point_t1.x - point_t0.x, 2.0f) +
@@ -1133,7 +1133,7 @@ TEST_CASE("PointParticleFilter: Backward smoothing quality near labels", "[Point
         
         // Check that trajectory is approximately linear in first segment
         for (int t = 1; t < 10; ++t) {
-            auto point = result->getAtTime(TimeFrameIndex(t))[0];
+            auto point = result->getAtTime(ClockTicks{t})[0];
             float expected_x = 50.0f + (50.0f / 10.0f) * t;  // Linear interpolation
             float error = std::abs(point.x - expected_x);
             
@@ -1144,9 +1144,9 @@ TEST_CASE("PointParticleFilter: Backward smoothing quality near labels", "[Point
     
     SECTION("Smoothness near middle label") {
         // Check frames around t=10
-        auto point_t9 = result->getAtTime(TimeFrameIndex(9))[0];
-        auto point_t10 = result->getAtTime(TimeFrameIndex(10))[0];
-        auto point_t11 = result->getAtTime(TimeFrameIndex(11))[0];
+        auto point_t9 = result->getAtTime(ClockTicks{9})[0];
+        auto point_t10 = result->getAtTime(ClockTicks{10})[0];
+        auto point_t11 = result->getAtTime(ClockTicks{11})[0];
         
         float dist_9_to_10 = std::sqrt(
             std::pow(point_t10.x - point_t9.x, 2.0f) +
@@ -1168,8 +1168,8 @@ TEST_CASE("PointParticleFilter: Backward smoothing quality near labels", "[Point
     
     SECTION("Smoothness near end label") {
         // Check that frame 19 is close to frame 20
-        auto point_t19 = result->getAtTime(TimeFrameIndex(19))[0];
-        auto point_t20 = result->getAtTime(TimeFrameIndex(20))[0];
+        auto point_t19 = result->getAtTime(ClockTicks{19})[0];
+        auto point_t20 = result->getAtTime(ClockTicks{20})[0];
         
         float dist_19_to_20 = std::sqrt(
             std::pow(point_t20.x - point_t19.x, 2.0f) +
@@ -1183,7 +1183,7 @@ TEST_CASE("PointParticleFilter: Backward smoothing quality near labels", "[Point
         
         // Check that trajectory is approximately linear in second segment
         for (int t = 11; t < 20; ++t) {
-            auto point = result->getAtTime(TimeFrameIndex(t))[0];
+            auto point = result->getAtTime(ClockTicks{t})[0];
             float expected_x = 100.0f + (50.0f / 10.0f) * (t - 10);  // Linear interpolation
             float error = std::abs(point.x - expected_x);
             
@@ -1237,7 +1237,7 @@ TEST_CASE("PointParticleFilter: Cross-clock mask resolution via ClockTicks",
     REQUIRE(result != nullptr);
     REQUIRE(result->getTimeCount() == 5);
     // Intermediate frame 2 (tick 20) must stay inside the corridor around y=50
-    auto const mid = result->getAtTime(TimeFrameIndex(2));
+    auto const mid = result->getAtTime(ClockTicks{2});
     REQUIRE(mid.size() == 1);
     CHECK(mid[0].y >= 40.0f);
     CHECK(mid[0].y <= 60.0f);

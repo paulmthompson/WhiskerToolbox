@@ -29,7 +29,7 @@ TEST_CASE("Mask centroid calculation - Single mask at one timestamp",
     REQUIRE(times.size() == 1);
     REQUIRE(*times.begin() == TimeFrameIndex(10));
 
-    auto const & points = result->getAtTime(TimeFrameIndex(10));
+    auto const & points = result->getAtTime(ClockTicks{10});
     REQUIRE(points.size() == 1);
 
     // Centroid of triangle with vertices (0,0), (3,0), (0,3) should be (1,1)
@@ -46,7 +46,7 @@ TEST_CASE("Mask centroid calculation - Multiple masks at one timestamp",
     REQUIRE(times.size() == 1);
     REQUIRE(*times.begin() == TimeFrameIndex(20));
 
-    auto const & points_view = result->getAtTime(TimeFrameIndex(20));
+    auto const & points_view = result->getAtTime(ClockTicks{20});
     std::vector<Point2D<float>> points(points_view.begin(), points_view.end());
     REQUIRE(points.size() == 2);// Two masks = two centroids
 
@@ -73,13 +73,13 @@ TEST_CASE("Mask centroid calculation - Masks across multiple timestamps",
     REQUIRE(times.size() == 2);
 
     // Check timestamp 30 centroid: (0+2+4)/3 = 2, (0+0+0)/3 = 0
-    auto const & points30 = result->getAtTime(TimeFrameIndex(30));
+    auto const & points30 = result->getAtTime(ClockTicks{30});
     REQUIRE(points30.size() == 1);
     REQUIRE_THAT(points30[0].x, Catch::Matchers::WithinAbs(2.0f, 0.001f));
     REQUIRE_THAT(points30[0].y, Catch::Matchers::WithinAbs(0.0f, 0.001f));
 
     // Check timestamp 40 centroid: (1+1+1)/3 = 1, (0+3+6)/3 = 3
-    auto const & points40 = result->getAtTime(TimeFrameIndex(40));
+    auto const & points40 = result->getAtTime(ClockTicks{40});
     REQUIRE(points40.size() == 1);
     REQUIRE_THAT(points40[0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
     REQUIRE_THAT(points40[0].y, Catch::Matchers::WithinAbs(3.0f, 0.001f));
@@ -95,7 +95,7 @@ TEST_CASE("Mask centroid calculation - Verify image size is preserved",
     REQUIRE(result->getImageSize().height == 480);
 
     // Verify calculation is correct: (100+200+300)/3 = 200, (100+150+200)/3 = 150
-    auto const & points = result->getAtTime(TimeFrameIndex(100));
+    auto const & points = result->getAtTime(ClockTicks{100});
     REQUIRE(points.size() == 1);
     REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(200.0f, 0.001f));
     REQUIRE_THAT(points[0].y, Catch::Matchers::WithinAbs(150.0f, 0.001f));
@@ -123,7 +123,7 @@ TEST_CASE("Mask centroid calculation - Mixed empty and non-empty masks",
     REQUIRE(times.size() == 1);
     REQUIRE(*times.begin() == TimeFrameIndex(20));
 
-    auto const & points = result->getAtTime(TimeFrameIndex(20));
+    auto const & points = result->getAtTime(ClockTicks{20});
     REQUIRE(points.size() == 1);// Only counts the non-empty mask
 
     // Centroid: (2+4)/2 = 3, (1+3)/2 = 2
@@ -136,7 +136,7 @@ TEST_CASE("Mask centroid calculation - Single point masks",
     auto mask_data = mask_scenarios::single_point_masks_centroid();
     auto result = calculate_mask_centroid(mask_data.get());
 
-    auto const & points_view = result->getAtTime(TimeFrameIndex(30));
+    auto const & points_view = result->getAtTime(ClockTicks{30});
     std::vector<Point2D<float>> points(points_view.begin(), points_view.end());
     REQUIRE(points.size() == 2);
 
@@ -159,7 +159,7 @@ TEST_CASE("Mask centroid calculation - Large coordinates",
     auto mask_data = mask_scenarios::large_coordinates_centroid();
     auto result = calculate_mask_centroid(mask_data.get());
 
-    auto const & points = result->getAtTime(TimeFrameIndex(40));
+    auto const & points = result->getAtTime(ClockTicks{40});
     REQUIRE(points.size() == 1);
 
     // Centroid: (1000000+1000001+1000002)/3 = 1000001, (2000000+2000001+2000002)/3 = 2000001
@@ -224,7 +224,7 @@ TEST_CASE("MaskCentroidOperation - Execute operation",
     auto result = std::get<std::shared_ptr<PointData>>(result_variant);
     REQUIRE(result != nullptr);
 
-    auto const & points = result->getAtTime(TimeFrameIndex(50));
+    auto const & points = result->getAtTime(ClockTicks{50});
     REQUIRE(points.size() == 1);
     REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(2.0f, 0.001f));
     REQUIRE_THAT(points[0].y, Catch::Matchers::WithinAbs(0.0f, 0.001f));
@@ -249,7 +249,11 @@ TEST_CASE("Data Transform: Mask Centroid - JSON pipeline",
           "[transforms][mask_centroid][json][scenario]") {
     // Create DataManager with time frame
     auto dm = std::make_unique<DataManager>();
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> tf_times(301);
+    for (int i = 0; i <= 300; ++i) {
+        tf_times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(tf_times);
     dm->setTime(TimeKey("default"), time_frame);
 
     // Add test data from scenario
@@ -304,19 +308,19 @@ TEST_CASE("Data Transform: Mask Centroid - JSON pipeline",
     REQUIRE(times.size() == 3);// Three timestamps
 
     // Check timestamp 100: Triangle centroid should be (1,1)
-    auto const & points100 = result_centroids->getAtTime(TimeFrameIndex(100));
+    auto const & points100 = result_centroids->getAtTime(ClockTicks{100});
     REQUIRE(points100.size() == 1);
     REQUIRE_THAT(points100[0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
     REQUIRE_THAT(points100[0].y, Catch::Matchers::WithinAbs(1.0f, 0.001f));
 
     // Check timestamp 200: Square centroid should be (2,2)
-    auto const & points200 = result_centroids->getAtTime(TimeFrameIndex(200));
+    auto const & points200 = result_centroids->getAtTime(ClockTicks{200});
     REQUIRE(points200.size() == 1);
     REQUIRE_THAT(points200[0].x, Catch::Matchers::WithinAbs(2.0f, 0.001f));
     REQUIRE_THAT(points200[0].y, Catch::Matchers::WithinAbs(2.0f, 0.001f));
 
     // Check timestamp 300: Two centroids from two masks
-    auto const & points300_view = result_centroids->getAtTime(TimeFrameIndex(300));
+    auto const & points300_view = result_centroids->getAtTime(ClockTicks{300});
     std::vector<Point2D<float>> points300(points300_view.begin(), points300_view.end());
     REQUIRE(points300.size() == 2);
 
@@ -345,7 +349,11 @@ TEST_CASE("Data Transform: Mask Centroid - Complex JSON pipeline",
           "[transforms][mask_centroid][json][scenario]") {
     // Create DataManager with time frame
     auto dm = std::make_unique<DataManager>();
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> tf_times(301);
+    for (int i = 0; i <= 300; ++i) {
+        tf_times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(tf_times);
     dm->setTime(TimeKey("default"), time_frame);
 
     // Add test data from scenario
@@ -397,7 +405,7 @@ TEST_CASE("Data Transform: Mask Centroid - Complex JSON pipeline",
     REQUIRE(times_complex.size() == 3);
 
     // Verify one specific result to ensure the pipeline worked
-    auto const & points100_complex = result_centroids_complex->getAtTime(TimeFrameIndex(100));
+    auto const & points100_complex = result_centroids_complex->getAtTime(ClockTicks{100});
     REQUIRE(points100_complex.size() == 1);
     REQUIRE_THAT(points100_complex[0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
     REQUIRE_THAT(points100_complex[0].y, Catch::Matchers::WithinAbs(1.0f, 0.001f));

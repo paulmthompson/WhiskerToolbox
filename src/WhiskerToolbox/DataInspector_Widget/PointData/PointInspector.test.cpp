@@ -130,9 +130,9 @@ TEST_CASE("PointInspector saves data from DataManager", "[PointInspector][save]"
         auto point_data = std::make_shared<PointData>();
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{100.5f, 200.5f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(25), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(42), Point2D<float>{50.25f, 60.75f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{10}, Point2D<float>{100.5f, 200.5f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{25}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{42}, Point2D<float>{50.25f, 60.75f}, NotifyObservers::No);
         point_data->rebuildAllEntityIds();
 
         data_manager->setData<PointData>("test_points", point_data, TimeKey("time"));
@@ -314,10 +314,10 @@ TEST_CASE("PointTableView displays point data", "[PointTableView]") {
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
         // Add points at different frames
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{70.0f, 80.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{10}, Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{20}, Point2D<float>{70.0f, 80.0f}, NotifyObservers::No);
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -368,10 +368,10 @@ TEST_CASE("PointTableView group filtering", "[PointTableView][Groups]") {
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
         // Add points at different frames
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No); // Will be Group A
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No); // Will be Group B
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);// Will be Group A
-        point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{70.0f, 80.0f}, NotifyObservers::No);// Will be ungrouped
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No); // Will be Group A
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No); // Will be Group B
+        point_data->addAtTime(ClockTicks{10}, Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);// Will be Group A
+        point_data->addAtTime(ClockTicks{20}, Point2D<float>{70.0f, 80.0f}, NotifyObservers::No);// Will be ungrouped
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -379,8 +379,8 @@ TEST_CASE("PointTableView group filtering", "[PointTableView][Groups]") {
         data_manager->setData<PointData>("test_points", point_data, TimeKey("time"));
 
         // Get entity IDs for the points
-        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
@@ -468,10 +468,10 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
         // Add points
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{70.0f, 80.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{10}, Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{20}, Point2D<float>{70.0f, 80.0f}, NotifyObservers::No);
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -479,8 +479,8 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         data_manager->setData<PointData>("test_points", point_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
@@ -567,8 +567,8 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         auto point_data = std::make_shared<PointData>();
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{10}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
         point_data->rebuildAllEntityIds();
 
         data_manager->setData<PointData>("test_points", point_data, TimeKey("time"));
@@ -624,11 +624,11 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
         // Add points at different frames
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);  // Will be Group A
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);  // Will be Group B
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No); // Will be Group A
-        point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{70.0f, 80.0f}, NotifyObservers::No); // Will be Group B
-        point_data->addAtTime(TimeFrameIndex(30), Point2D<float>{90.0f, 100.0f}, NotifyObservers::No);// Will be ungrouped
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);  // Will be Group A
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);  // Will be Group B
+        point_data->addAtTime(ClockTicks{10}, Point2D<float>{50.0f, 60.0f}, NotifyObservers::No); // Will be Group A
+        point_data->addAtTime(ClockTicks{20}, Point2D<float>{70.0f, 80.0f}, NotifyObservers::No); // Will be Group B
+        point_data->addAtTime(ClockTicks{30}, Point2D<float>{90.0f, 100.0f}, NotifyObservers::No);// Will be ungrouped
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -636,10 +636,10 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         data_manager->setData<PointData>("test_points", point_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto entity_ids_frame20 = point_data->getEntityIdsAtTime(TimeFrameIndex(20));
-        auto entity_ids_frame30 = point_data->getEntityIdsAtTime(TimeFrameIndex(30));
+        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(ClockTicks{10});
+        auto entity_ids_frame20 = point_data->getEntityIdsAtTime(ClockTicks{20});
+        auto entity_ids_frame30 = point_data->getEntityIdsAtTime(ClockTicks{30});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
         REQUIRE(entity_ids_frame20.size() == 1);
@@ -742,9 +742,9 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
         // Add initial points
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No); // Will be Group A
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);// Will be Group A
-        point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);// Will be ungrouped initially
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No); // Will be Group A
+        point_data->addAtTime(ClockTicks{10}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);// Will be Group A
+        point_data->addAtTime(ClockTicks{20}, Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);// Will be ungrouped initially
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -752,9 +752,9 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         data_manager->setData<PointData>("test_points", point_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto entity_ids_frame20 = point_data->getEntityIdsAtTime(TimeFrameIndex(20));
+        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(ClockTicks{10});
+        auto entity_ids_frame20 = point_data->getEntityIdsAtTime(ClockTicks{20});
         REQUIRE(entity_ids_frame0.size() == 1);
         REQUIRE(entity_ids_frame10.size() == 1);
         REQUIRE(entity_ids_frame20.size() == 1);
@@ -844,10 +844,10 @@ TEST_CASE("PointInspector and PointTableView move and copy operations", "[PointI
         source_point_data->setIdentityContext("source_points", data_manager->getEntityRegistry());
 
         // Add points to source
-        source_point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-        source_point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
-        source_point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
-        source_point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{70.0f, 80.0f}, NotifyObservers::No);
+        source_point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+        source_point_data->addAtTime(ClockTicks{0}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+        source_point_data->addAtTime(ClockTicks{10}, Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
+        source_point_data->addAtTime(ClockTicks{20}, Point2D<float>{70.0f, 80.0f}, NotifyObservers::No);
 
         // Rebuild entity IDs
         source_point_data->rebuildAllEntityIds();
@@ -860,8 +860,8 @@ TEST_CASE("PointInspector and PointTableView move and copy operations", "[PointI
         data_manager->setData<PointData>("target_points", target_point_data, TimeKey("time"));
 
         // Get entity IDs from source
-        auto entity_ids_frame0 = source_point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = source_point_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0 = source_point_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = source_point_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
@@ -914,7 +914,7 @@ TEST_CASE("PointInspector and PointTableView move and copy operations", "[PointI
         target_point_data->rebuildAllEntityIds();
         auto target_times = target_point_data->getTimesWithData();
         REQUIRE(target_times.size() == 1);// Should have data at frame 0
-        REQUIRE(target_point_data->getAtTime(TimeFrameIndex(0)).size() == 2);
+        REQUIRE(target_point_data->getAtTime(ClockTicks{0}).size() == 2);
 
         // Verify source still has entity2
         auto remaining_entities = view.getSelectedEntityIds();
@@ -923,7 +923,7 @@ TEST_CASE("PointInspector and PointTableView move and copy operations", "[PointI
         app->processEvents();
 
         // Check that entity2 is still in source
-        auto source_entity_ids_frame10 = source_point_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto source_entity_ids_frame10 = source_point_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(source_entity_ids_frame10.size() == 1);
         REQUIRE(source_entity_ids_frame10[0] == entity2);
     }
@@ -943,9 +943,9 @@ TEST_CASE("PointInspector and PointTableView move and copy operations", "[PointI
         source_point_data->setIdentityContext("source_points", data_manager->getEntityRegistry());
 
         // Add points to source
-        source_point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-        source_point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
-        source_point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
+        source_point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+        source_point_data->addAtTime(ClockTicks{0}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+        source_point_data->addAtTime(ClockTicks{10}, Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
 
         // Rebuild entity IDs
         source_point_data->rebuildAllEntityIds();
@@ -958,8 +958,8 @@ TEST_CASE("PointInspector and PointTableView move and copy operations", "[PointI
         data_manager->setData<PointData>("target_points", target_point_data, TimeKey("time"));
 
         // Get entity IDs from source
-        auto entity_ids_frame0 = source_point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = source_point_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0 = source_point_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = source_point_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
@@ -1006,11 +1006,11 @@ TEST_CASE("PointInspector and PointTableView move and copy operations", "[PointI
         target_point_data->rebuildAllEntityIds();
         auto target_times = target_point_data->getTimesWithData();
         REQUIRE(target_times.size() == 1);// Should have data at frame 0
-        REQUIRE(target_point_data->getAtTime(TimeFrameIndex(0)).size() == 2);
+        REQUIRE(target_point_data->getAtTime(ClockTicks{0}).size() == 2);
 
         // Verify source still has all original points
-        REQUIRE(source_point_data->getAtTime(TimeFrameIndex(0)).size() == 2);
-        REQUIRE(source_point_data->getAtTime(TimeFrameIndex(10)).size() == 1);
+        REQUIRE(source_point_data->getAtTime(ClockTicks{0}).size() == 2);
+        REQUIRE(source_point_data->getAtTime(ClockTicks{10}).size() == 1);
     }
 }
 
@@ -1039,9 +1039,9 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
         // Add points
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{10}, Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -1049,8 +1049,8 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
         data_manager->setData<PointData>("test_points", point_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
@@ -1148,9 +1148,9 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
         // Add points
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{10}, Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -1158,8 +1158,8 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
         data_manager->setData<PointData>("test_points", point_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
@@ -1244,8 +1244,8 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
         // Add points
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -1253,7 +1253,7 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
         data_manager->setData<PointData>("test_points", point_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
+        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(ClockTicks{0});
         REQUIRE(entity_ids_frame0.size() == 2);
 
         EntityId entity0 = entity_ids_frame0[0];
@@ -1332,10 +1332,10 @@ TEST_CASE("PointInspector and PointTableView delete points", "[PointInspector][P
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
         // Add points
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{70.0f, 80.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{10}, Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{20}, Point2D<float>{70.0f, 80.0f}, NotifyObservers::No);
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -1343,9 +1343,9 @@ TEST_CASE("PointInspector and PointTableView delete points", "[PointInspector][P
         data_manager->setData<PointData>("test_points", point_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto entity_ids_frame20 = point_data->getEntityIdsAtTime(TimeFrameIndex(20));
+        auto entity_ids_frame0 = point_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = point_data->getEntityIdsAtTime(ClockTicks{10});
+        auto entity_ids_frame20 = point_data->getEntityIdsAtTime(ClockTicks{20});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
         REQUIRE(entity_ids_frame20.size() == 1);
@@ -1372,9 +1372,9 @@ TEST_CASE("PointInspector and PointTableView delete points", "[PointInspector][P
 
         // Initially should have 4 points
         REQUIRE(model->rowCount() == 4);
-        REQUIRE(point_data->getAtTime(TimeFrameIndex(0)).size() == 2);
-        REQUIRE(point_data->getAtTime(TimeFrameIndex(10)).size() == 1);
-        REQUIRE(point_data->getAtTime(TimeFrameIndex(20)).size() == 1);
+        REQUIRE(point_data->getAtTime(ClockTicks{0}).size() == 2);
+        REQUIRE(point_data->getAtTime(ClockTicks{10}).size() == 1);
+        REQUIRE(point_data->getAtTime(ClockTicks{20}).size() == 1);
 
         // Select first two rows (entity0 and entity1)
         auto * selection_model = table_view->selectionModel();
@@ -1399,17 +1399,17 @@ TEST_CASE("PointInspector and PointTableView delete points", "[PointInspector][P
 
         // Should now have 2 points (entity2 and entity3)
         REQUIRE(model->rowCount() == 2);
-        REQUIRE(point_data->getAtTime(TimeFrameIndex(0)).size() == 0); // Both points at frame 0 deleted
-        REQUIRE(point_data->getAtTime(TimeFrameIndex(10)).size() == 1);// entity2 still exists
-        REQUIRE(point_data->getAtTime(TimeFrameIndex(20)).size() == 1);// entity3 still exists
+        REQUIRE(point_data->getAtTime(ClockTicks{0}).size() == 0); // Both points at frame 0 deleted
+        REQUIRE(point_data->getAtTime(ClockTicks{10}).size() == 1);// entity2 still exists
+        REQUIRE(point_data->getAtTime(ClockTicks{20}).size() == 1);// entity3 still exists
 
         // Verify entity0 and entity1 are gone
-        auto remaining_entity_ids_frame0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
+        auto remaining_entity_ids_frame0 = point_data->getEntityIdsAtTime(ClockTicks{0});
         REQUIRE(remaining_entity_ids_frame0.size() == 0);
 
         // Verify entity2 and entity3 still exist
-        auto remaining_entity_ids_frame10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto remaining_entity_ids_frame20 = point_data->getEntityIdsAtTime(TimeFrameIndex(20));
+        auto remaining_entity_ids_frame10 = point_data->getEntityIdsAtTime(ClockTicks{10});
+        auto remaining_entity_ids_frame20 = point_data->getEntityIdsAtTime(ClockTicks{20});
         REQUIRE(remaining_entity_ids_frame10.size() == 1);
         REQUIRE(remaining_entity_ids_frame20.size() == 1);
         REQUIRE(remaining_entity_ids_frame10[0] == entity2);
@@ -1431,8 +1431,8 @@ TEST_CASE("PointInspector and PointTableView delete points", "[PointInspector][P
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
         // Add points
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+        point_data->addAtTime(ClockTicks{10}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -1489,16 +1489,16 @@ TEST_CASE("PointInspector - Routes move, copy, delete, and image scaling through
 
     auto src_points = std::make_shared<PointData>();
     src_points->setImageSize({.width = 100, .height = 100});
-    src_points->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-    src_points->addAtTime(TimeFrameIndex(10), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+    src_points->addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+    src_points->addAtTime(ClockTicks{10}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
     data_manager->setData<PointData>("src_points", src_points, TimeKey("time"));
 
     auto dst_points = std::make_shared<PointData>();
     dst_points->setImageSize({.width = 100, .height = 100});
     data_manager->setData<PointData>("dst_points", dst_points, TimeKey("time"));
 
-    EntityId const e0 = src_points->getEntityIdsAtTime(TimeFrameIndex(0))[0];
-    EntityId const e1 = src_points->getEntityIdsAtTime(TimeFrameIndex(10))[0];
+    EntityId const e0 = src_points->getEntityIdsAtTime(ClockTicks{0})[0];
+    EntityId const e1 = src_points->getEntityIdsAtTime(ClockTicks{10})[0];
 
     GroupManager group_manager(data_manager->getEntityGroupManager(), data_manager);
     commands::CommandDispatcher dispatcher(data_manager);
@@ -1531,7 +1531,7 @@ TEST_CASE("PointInspector - Routes move, copy, delete, and image scaling through
     emit view.copyPointsRequested("dst_points");
     QCoreApplication::processEvents();
 
-    REQUIRE(dst_points->getAtTime(TimeFrameIndex(0)).size() == 1);
+    REQUIRE(dst_points->getAtTime(ClockTicks{0}).size() == 1);
     REQUIRE(recorder.size() == 1);
     REQUIRE(recorder.trace()[0].command_name == "CopyByEntityIds");
 
@@ -1541,9 +1541,9 @@ TEST_CASE("PointInspector - Routes move, copy, delete, and image scaling through
     emit view.movePointsRequested("dst_points");
     QCoreApplication::processEvents();
 
-    REQUIRE(src_points->getAtTime(TimeFrameIndex(10)).empty());
-    REQUIRE(dst_points->getAtTime(TimeFrameIndex(10)).size() == 1);
-    REQUIRE(dst_points->getEntityIdsAtTime(TimeFrameIndex(10))[0] == e1);
+    REQUIRE(src_points->getAtTime(ClockTicks{10}).empty());
+    REQUIRE(dst_points->getAtTime(ClockTicks{10}).size() == 1);
+    REQUIRE(dst_points->getEntityIdsAtTime(ClockTicks{10})[0] == e1);
     REQUIRE(group_manager.getGroupMemberCount(gid) == 2);
     REQUIRE(recorder.size() == 2);
     REQUIRE(recorder.trace()[1].command_name == "MoveByEntityIds");
@@ -1564,16 +1564,16 @@ TEST_CASE("PointInspector - Routes move, copy, delete, and image scaling through
     // 4. Rescale image size via helper -> records ChangeImageSize and scales point coordinates
     REQUIRE(dispatchChangeImageSize(data_manager, &dispatcher, "dst_points", ImageSize{.width = 200, .height = 200}));
     REQUIRE(dst_points->getImageSize().width == 200);
-    REQUIRE(dst_points->getAtTime(TimeFrameIndex(10)).front().x == Catch::Approx(60.0f));
-    REQUIRE(dst_points->getAtTime(TimeFrameIndex(10)).front().y == Catch::Approx(80.0f));
+    REQUIRE(dst_points->getAtTime(ClockTicks{10}).front().x == Catch::Approx(60.0f));
+    REQUIRE(dst_points->getAtTime(ClockTicks{10}).front().y == Catch::Approx(80.0f));
     REQUIRE(recorder.size() == 4);
     REQUIRE(recorder.trace()[3].command_name == "ChangeImageSize");
 
     // 5. Metadata-only SetImageSize via helper -> records SetImageSize without scaling coordinates
     REQUIRE(dispatchSetImageSize(data_manager, &dispatcher, "dst_points", ImageSize{.width = 400, .height = 400}));
     REQUIRE(dst_points->getImageSize().width == 400);
-    REQUIRE(dst_points->getAtTime(TimeFrameIndex(10)).front().x == Catch::Approx(60.0f));
-    REQUIRE(dst_points->getAtTime(TimeFrameIndex(10)).front().y == Catch::Approx(80.0f));
+    REQUIRE(dst_points->getAtTime(ClockTicks{10}).front().x == Catch::Approx(60.0f));
+    REQUIRE(dst_points->getAtTime(ClockTicks{10}).front().y == Catch::Approx(80.0f));
     REQUIRE(recorder.size() == 5);
     REQUIRE(recorder.trace()[4].command_name == "SetImageSize");
 

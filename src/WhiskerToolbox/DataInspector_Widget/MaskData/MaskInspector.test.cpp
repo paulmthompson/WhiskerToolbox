@@ -239,8 +239,8 @@ TEST_CASE("MaskInspector saves data from DataManager", "[MaskInspector][save]") 
                 {50, 50},
                 {51, 50},
                 {50, 51}};
-        mask_data->addAtTime(TimeFrameIndex(0), mask0, NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(10), mask1, NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, mask0, NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{10}, mask1, NotifyObservers::No);
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
 
@@ -322,7 +322,7 @@ TEST_CASE("MaskInspector image size display updates", "[MaskInspector]") {
                 {100, 101},
                 {101, 101},
                 {102, 101}};
-        mask_data->addAtTime(TimeFrameIndex(0), mask, NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, mask, NotifyObservers::No);
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
 
@@ -366,7 +366,7 @@ TEST_CASE("MaskInspector image size display updates", "[MaskInspector]") {
         Mask2D mask = {
                 {100, 100},
                 {101, 100}};
-        mask_data->addAtTime(TimeFrameIndex(0), mask, NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, mask, NotifyObservers::No);
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
 
@@ -540,10 +540,10 @@ TEST_CASE("MaskTableView displays mask data", "[MaskTableView]") {
         };
 
         // Add masks at different frames
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(10, 10), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(20, 20), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(10), create_mask(30, 30), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(20), create_mask(40, 40), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, create_mask(10, 10), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, create_mask(20, 20), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{10}, create_mask(30, 30), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{20}, create_mask(40, 40), NotifyObservers::No);
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
 
@@ -599,8 +599,8 @@ TEST_CASE("MaskTableView updates automatically when masks are added", "[MaskTabl
         };
 
         // Add initial masks (without notifying observers)
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(10, 10), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(10), create_mask(20, 20), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, create_mask(10, 10), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{10}, create_mask(20, 20), NotifyObservers::No);
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
 
@@ -618,7 +618,7 @@ TEST_CASE("MaskTableView updates automatically when masks are added", "[MaskTabl
         REQUIRE(model->rowCount() == 2);
 
         // Add a new mask with NotifyObservers::Yes (should trigger automatic update)
-        mask_data->addAtTime(TimeFrameIndex(20), create_mask(30, 30), NotifyObservers::Yes);
+        mask_data->addAtTime(ClockTicks{20}, create_mask(30, 30), NotifyObservers::Yes);
         app->processEvents();
 
         // Table should now have 3 rows (automatically updated)
@@ -626,7 +626,7 @@ TEST_CASE("MaskTableView updates automatically when masks are added", "[MaskTabl
         REQUIRE(model->data(model->index(2, 0)).toInt() == 20);
 
         // Add another mask
-        mask_data->addAtTime(TimeFrameIndex(30), create_mask(40, 40), NotifyObservers::Yes);
+        mask_data->addAtTime(ClockTicks{30}, create_mask(40, 40), NotifyObservers::Yes);
         app->processEvents();
 
         // Table should now have 4 rows
@@ -634,7 +634,7 @@ TEST_CASE("MaskTableView updates automatically when masks are added", "[MaskTabl
         REQUIRE(model->data(model->index(3, 0)).toInt() == 30);
 
         // Add a mask at an existing frame
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(50, 50), NotifyObservers::Yes);
+        mask_data->addAtTime(ClockTicks{0}, create_mask(50, 50), NotifyObservers::Yes);
         app->processEvents();
 
         // Table should now have 5 rows (new mask added at frame 0)
@@ -665,7 +665,7 @@ TEST_CASE("MaskTableView updates automatically when masks are added", "[MaskTabl
         };
 
         // Add initial mask at frame 0
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(10, 10), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, create_mask(10, 10), NotifyObservers::No);
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
 
@@ -684,7 +684,7 @@ TEST_CASE("MaskTableView updates automatically when masks are added", "[MaskTabl
         REQUIRE(model->data(model->index(0, 0)).toInt() == 0);
 
         // Add another mask at the same frame (should create a new row)
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(20, 20), NotifyObservers::Yes);
+        mask_data->addAtTime(ClockTicks{0}, create_mask(20, 20), NotifyObservers::Yes);
         app->processEvents();
 
         // Table should now have 2 rows (both at frame 0)
@@ -727,16 +727,16 @@ TEST_CASE("MaskTableView group filtering", "[MaskTableView][Groups]") {
         };
 
         // Add masks at different frames
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(10, 10), NotifyObservers::No); // Will be Group A
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(20, 20), NotifyObservers::No); // Will be Group B
-        mask_data->addAtTime(TimeFrameIndex(10), create_mask(30, 30), NotifyObservers::No);// Will be Group A
-        mask_data->addAtTime(TimeFrameIndex(20), create_mask(40, 40), NotifyObservers::No);// Will be ungrouped
+        mask_data->addAtTime(ClockTicks{0}, create_mask(10, 10), NotifyObservers::No); // Will be Group A
+        mask_data->addAtTime(ClockTicks{0}, create_mask(20, 20), NotifyObservers::No); // Will be Group B
+        mask_data->addAtTime(ClockTicks{10}, create_mask(30, 30), NotifyObservers::No);// Will be Group A
+        mask_data->addAtTime(ClockTicks{20}, create_mask(40, 40), NotifyObservers::No);// Will be ungrouped
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
 
         // Get entity IDs for the masks
-        auto entity_ids_frame0_view = mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10_view = mask_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0_view = mask_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10_view = mask_data->getEntityIdsAtTime(ClockTicks{10});
         std::vector<EntityId> entity_ids_frame0(entity_ids_frame0_view.begin(), entity_ids_frame0_view.end());
         std::vector<EntityId> entity_ids_frame10(entity_ids_frame10_view.begin(), entity_ids_frame10_view.end());
         REQUIRE(entity_ids_frame0.size() == 2);
@@ -841,10 +841,10 @@ TEST_CASE("MaskInspector and MaskTableView move and copy operations", "[MaskInsp
         };
 
         // Add masks to source
-        source_mask_data->addAtTime(TimeFrameIndex(0), create_mask(10, 10), NotifyObservers::No);
-        source_mask_data->addAtTime(TimeFrameIndex(0), create_mask(20, 20), NotifyObservers::No);
-        source_mask_data->addAtTime(TimeFrameIndex(10), create_mask(30, 30), NotifyObservers::No);
-        source_mask_data->addAtTime(TimeFrameIndex(20), create_mask(40, 40), NotifyObservers::No);
+        source_mask_data->addAtTime(ClockTicks{0}, create_mask(10, 10), NotifyObservers::No);
+        source_mask_data->addAtTime(ClockTicks{0}, create_mask(20, 20), NotifyObservers::No);
+        source_mask_data->addAtTime(ClockTicks{10}, create_mask(30, 30), NotifyObservers::No);
+        source_mask_data->addAtTime(ClockTicks{20}, create_mask(40, 40), NotifyObservers::No);
 
         data_manager->setData<MaskData>("source_masks", source_mask_data, TimeKey("time"));
 
@@ -854,8 +854,8 @@ TEST_CASE("MaskInspector and MaskTableView move and copy operations", "[MaskInsp
         data_manager->setData<MaskData>("target_masks", target_mask_data, TimeKey("time"));
 
         // Get entity IDs from source
-        auto entity_ids_frame0_view = source_mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10_view = source_mask_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0_view = source_mask_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10_view = source_mask_data->getEntityIdsAtTime(ClockTicks{10});
         std::vector<EntityId> entity_ids_frame0(entity_ids_frame0_view.begin(), entity_ids_frame0_view.end());
         std::vector<EntityId> entity_ids_frame10(entity_ids_frame10_view.begin(), entity_ids_frame10_view.end());
         REQUIRE(entity_ids_frame0.size() == 2);
@@ -909,10 +909,10 @@ TEST_CASE("MaskInspector and MaskTableView move and copy operations", "[MaskInsp
         // Target should have 2 masks (entity0 and entity1)
         auto target_times = target_mask_data->getTimesWithData();
         REQUIRE(target_times.size() == 1);// Should have data at frame 0
-        REQUIRE(target_mask_data->getAtTime(TimeFrameIndex(0)).size() == 2);
+        REQUIRE(target_mask_data->getAtTime(ClockTicks{0}).size() == 2);
 
         // Verify source still has entity2
-        auto source_entity_ids_frame10_view = source_mask_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto source_entity_ids_frame10_view = source_mask_data->getEntityIdsAtTime(ClockTicks{10});
         std::vector<EntityId> source_entity_ids_frame10(source_entity_ids_frame10_view.begin(), source_entity_ids_frame10_view.end());
         REQUIRE(source_entity_ids_frame10.size() == 1);
         REQUIRE(source_entity_ids_frame10[0] == entity2);
@@ -943,9 +943,9 @@ TEST_CASE("MaskInspector and MaskTableView move and copy operations", "[MaskInsp
         };
 
         // Add masks to source
-        source_mask_data->addAtTime(TimeFrameIndex(0), create_mask(10, 10), NotifyObservers::No);
-        source_mask_data->addAtTime(TimeFrameIndex(0), create_mask(20, 20), NotifyObservers::No);
-        source_mask_data->addAtTime(TimeFrameIndex(10), create_mask(30, 30), NotifyObservers::No);
+        source_mask_data->addAtTime(ClockTicks{0}, create_mask(10, 10), NotifyObservers::No);
+        source_mask_data->addAtTime(ClockTicks{0}, create_mask(20, 20), NotifyObservers::No);
+        source_mask_data->addAtTime(ClockTicks{10}, create_mask(30, 30), NotifyObservers::No);
 
         data_manager->setData<MaskData>("source_masks", source_mask_data, TimeKey("time"));
 
@@ -955,7 +955,7 @@ TEST_CASE("MaskInspector and MaskTableView move and copy operations", "[MaskInsp
         data_manager->setData<MaskData>("target_masks", target_mask_data, TimeKey("time"));
 
         // Get entity IDs from source
-        auto entity_ids_frame0_view = source_mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
+        auto entity_ids_frame0_view = source_mask_data->getEntityIdsAtTime(ClockTicks{0});
         std::vector<EntityId> entity_ids_frame0(entity_ids_frame0_view.begin(), entity_ids_frame0_view.end());
         REQUIRE(entity_ids_frame0.size() == 2);
 
@@ -1001,11 +1001,11 @@ TEST_CASE("MaskInspector and MaskTableView move and copy operations", "[MaskInsp
         // Target should have 2 masks (copies of entity0 and entity1)
         auto target_times = target_mask_data->getTimesWithData();
         REQUIRE(target_times.size() == 1);// Should have data at frame 0
-        REQUIRE(target_mask_data->getAtTime(TimeFrameIndex(0)).size() == 2);
+        REQUIRE(target_mask_data->getAtTime(ClockTicks{0}).size() == 2);
 
         // Verify source still has all original masks
-        REQUIRE(source_mask_data->getAtTime(TimeFrameIndex(0)).size() == 2);
-        REQUIRE(source_mask_data->getAtTime(TimeFrameIndex(10)).size() == 1);
+        REQUIRE(source_mask_data->getAtTime(ClockTicks{0}).size() == 2);
+        REQUIRE(source_mask_data->getAtTime(ClockTicks{10}).size() == 1);
     }
 }
 
@@ -1044,15 +1044,15 @@ TEST_CASE("MaskInspector and MaskTableView group management context menu", "[Mas
         };
 
         // Add masks
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(10, 10), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(20, 20), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(10), create_mask(30, 30), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, create_mask(10, 10), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, create_mask(20, 20), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{10}, create_mask(30, 30), NotifyObservers::No);
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0_view = mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10_view = mask_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0_view = mask_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10_view = mask_data->getEntityIdsAtTime(ClockTicks{10});
         std::vector<EntityId> entity_ids_frame0(entity_ids_frame0_view.begin(), entity_ids_frame0_view.end());
         std::vector<EntityId> entity_ids_frame10(entity_ids_frame10_view.begin(), entity_ids_frame10_view.end());
         REQUIRE(entity_ids_frame0.size() == 2);
@@ -1162,15 +1162,15 @@ TEST_CASE("MaskInspector and MaskTableView group management context menu", "[Mas
         };
 
         // Add masks
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(10, 10), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(20, 20), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(10), create_mask(30, 30), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, create_mask(10, 10), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, create_mask(20, 20), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{10}, create_mask(30, 30), NotifyObservers::No);
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0_view = mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10_view = mask_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0_view = mask_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10_view = mask_data->getEntityIdsAtTime(ClockTicks{10});
         std::vector<EntityId> entity_ids_frame0(entity_ids_frame0_view.begin(), entity_ids_frame0_view.end());
         std::vector<EntityId> entity_ids_frame10(entity_ids_frame10_view.begin(), entity_ids_frame10_view.end());
         REQUIRE(entity_ids_frame0.size() == 2);
@@ -1267,13 +1267,13 @@ TEST_CASE("MaskInspector and MaskTableView group management context menu", "[Mas
         };
 
         // Add masks
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(10, 10), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(20, 20), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, create_mask(10, 10), NotifyObservers::No);
+        mask_data->addAtTime(ClockTicks{0}, create_mask(20, 20), NotifyObservers::No);
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0_view = mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
+        auto entity_ids_frame0_view = mask_data->getEntityIdsAtTime(ClockTicks{0});
         std::vector<EntityId> entity_ids_frame0(entity_ids_frame0_view.begin(), entity_ids_frame0_view.end());
         REQUIRE(entity_ids_frame0.size() == 2);
 

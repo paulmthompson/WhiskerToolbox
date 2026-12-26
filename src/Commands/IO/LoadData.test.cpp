@@ -489,6 +489,7 @@ TEST_CASE("LoadData supports batch binary loading (including tensor-backed) and 
 TEST_CASE("ChangeImageSize rescales PointData and validates inputs",
           "[commands][ChangeImageSize]") {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(std::vector<int>{0, 1, 2}), /*overwrite=*/true);
     dm->setData<PointData>("pts", TimeKey("time"));
     auto pts = dm->getData<PointData>("pts");
     pts->addEntryAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, EntityId(1), NotifyObservers::No);
@@ -508,7 +509,7 @@ TEST_CASE("ChangeImageSize rescales PointData and validates inputs",
     CHECK(pts->getImageSize().width == 200);
     CHECK(pts->getImageSize().height == 300);
 
-    auto const view = pts->getAtTime(TimeFrameIndex(0));
+    auto const view = pts->getAtTime(ClockTicks{0});
     REQUIRE(view.size() == 1);
     CHECK(view[0].x == 20.0f);
     CHECK(view[0].y == 60.0f);

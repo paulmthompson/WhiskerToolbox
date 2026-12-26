@@ -39,43 +39,43 @@ namespace {
 
 // Helper to create LineData with known geometry for distance testing
 std::shared_ptr<LineData> createTestLineData() {
-    auto line_data = std::make_shared<LineData>();
+    auto builder = LineData::builder();
 
     // T=0: Horizontal line at y=0 from x=0 to x=10
     Line2D line1;
     line1.push_back(Point2D<float>{0.0f, 0.0f});
     line1.push_back(Point2D<float>{10.0f, 0.0f});
-    line_data->addAtTime(TimeFrameIndex(0), std::move(line1), NotifyObservers::No);
+    builder.append(TimeFrameIndex(0), std::move(line1));
 
     // T=1: Horizontal line at y=0 from x=0 to x=10
     Line2D line2;
     line2.push_back(Point2D<float>{0.0f, 0.0f});
     line2.push_back(Point2D<float>{10.0f, 0.0f});
-    line_data->addAtTime(TimeFrameIndex(1), std::move(line2), NotifyObservers::No);
+    builder.append(TimeFrameIndex(1), std::move(line2));
 
     // T=2: Horizontal line at y=0 from x=0 to x=10
     Line2D line3;
     line3.push_back(Point2D<float>{0.0f, 0.0f});
     line3.push_back(Point2D<float>{10.0f, 0.0f});
-    line_data->addAtTime(TimeFrameIndex(2), std::move(line3), NotifyObservers::No);
+    builder.append(TimeFrameIndex(2), std::move(line3));
 
-    return line_data;
+    return std::move(builder).build();
 }
 
 // Helper to create PointData with known positions for distance testing
 std::shared_ptr<PointData> createTestPointData() {
-    auto point_data = std::make_shared<PointData>();
+    auto builder = PointData::builder();
 
     // T=0: Point at (5, 3) -> distance to line at y=0 is 3.0
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{5.0f, 3.0f}, NotifyObservers::No);
+    builder.append(TimeFrameIndex(0), Point2D<float>{5.0f, 3.0f});
 
     // T=1: Point at (5, 4) -> distance to line at y=0 is 4.0
-    point_data->addAtTime(TimeFrameIndex(1), Point2D<float>{5.0f, 4.0f}, NotifyObservers::No);
+    builder.append(TimeFrameIndex(1), Point2D<float>{5.0f, 4.0f});
 
     // T=2: Point at (5, 5) -> distance to line at y=0 is 5.0
-    point_data->addAtTime(TimeFrameIndex(2), Point2D<float>{5.0f, 5.0f}, NotifyObservers::No);
+    builder.append(TimeFrameIndex(2), Point2D<float>{5.0f, 5.0f});
 
-    return point_data;
+    return std::move(builder).build();
 }
 
 // Create a TimeFrame for testing
@@ -182,15 +182,15 @@ TEST_CASE("DataManagerPipelineExecutor - Binary transform via JSON", "[transform
         auto time_indices = distances->getTimesWithData();
         REQUIRE(time_indices.size() == 3);
 
-        auto data_t0 = distances->getSpanAtTime(TimeFrameIndex(0));
+        auto data_t0 = distances->getSpanAtTime(ClockTicks{0});
         REQUIRE(data_t0.size() == 1);
         REQUIRE_THAT(data_t0[0], WithinAbs(3.0f, 0.001f));
 
-        auto data_t1 = distances->getSpanAtTime(TimeFrameIndex(1));
+        auto data_t1 = distances->getSpanAtTime(ClockTicks{1});
         REQUIRE(data_t1.size() == 1);
         REQUIRE_THAT(data_t1[0], WithinAbs(4.0f, 0.001f));
 
-        auto data_t2 = distances->getSpanAtTime(TimeFrameIndex(2));
+        auto data_t2 = distances->getSpanAtTime(ClockTicks{2});
         REQUIRE(data_t2.size() == 1);
         REQUIRE_THAT(data_t2[0], WithinAbs(5.0f, 0.001f));
     }
@@ -232,7 +232,7 @@ TEST_CASE("DataManagerPipelineExecutor - Multi-input fusion analysis", "[transfo
         auto distances = dm.getData<RaggedAnalogTimeSeries>("distances");
         REQUIRE(distances != nullptr);
 
-        auto data_t0 = distances->getSpanAtTime(TimeFrameIndex(0));
+        auto data_t0 = distances->getSpanAtTime(ClockTicks{0});
         REQUIRE(!data_t0.empty());
         REQUIRE_THAT(data_t0[0], WithinAbs(3.0f, 0.001f));
     }

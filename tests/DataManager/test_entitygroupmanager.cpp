@@ -56,7 +56,7 @@ protected:
 
     void setupLineData() {
         // Create LineData
-        auto line_data = std::make_shared<LineData>();
+        auto line_builder = LineData::builder();
 
         // Create test lines at different time frames
         std::vector<Point2D<float>> line1_t1 = {
@@ -85,11 +85,12 @@ protected:
                 {150.0f, 155.0f}};
 
         // Add lines to LineData (this will NOT generate EntityIds yet since context isn't set)
-        line_data->addAtTime(TimeFrameIndex(10), line1_t1, NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(10), line2_t1, NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(20), line1_t2, NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(20), line2_t2, NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(30), line1_t3, NotifyObservers::No);
+        line_builder.append(TimeFrameIndex(10), Line2D(line1_t1));
+        line_builder.append(TimeFrameIndex(10), Line2D(line2_t1));
+        line_builder.append(TimeFrameIndex(20), Line2D(line1_t2));
+        line_builder.append(TimeFrameIndex(20), Line2D(line2_t2));
+        line_builder.append(TimeFrameIndex(30), Line2D(line1_t3));
+        auto line_data = std::move(line_builder).build();
 
         // Set image size
         line_data->setImageSize({.width = 800, .height = 600});
@@ -110,9 +111,9 @@ protected:
         line_data->setIdentityContext("test_lines", entity_registry);
 
         // Debug: Check what's in the entity_ids_by_time before rebuild
-        auto ids_t10_before = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto ids_t20_before = line_data->getEntityIdsAtTime(TimeFrameIndex(20));
-        auto ids_t30_before = line_data->getEntityIdsAtTime(TimeFrameIndex(30));
+        auto ids_t10_before = line_data->getEntityIdsAtTime(ClockTicks{10});
+        auto ids_t20_before = line_data->getEntityIdsAtTime(ClockTicks{20});
+        auto ids_t30_before = line_data->getEntityIdsAtTime(ClockTicks{30});
 
         INFO("EntityIds at time 10 before rebuild: " << ids_t10_before.size());
         INFO("EntityIds at time 20 before rebuild: " << ids_t20_before.size());
@@ -158,9 +159,9 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
 
     SECTION("LineData generates EntityIds when added to DataManager") {
         // Verify LineData has EntityIds at each time frame
-        auto entity_ids_t10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto entity_ids_t20 = line_data->getEntityIdsAtTime(TimeFrameIndex(20));
-        auto entity_ids_t30 = line_data->getEntityIdsAtTime(TimeFrameIndex(30));
+        auto entity_ids_t10 = line_data->getEntityIdsAtTime(ClockTicks{10});
+        auto entity_ids_t20 = line_data->getEntityIdsAtTime(ClockTicks{20});
+        auto entity_ids_t30 = line_data->getEntityIdsAtTime(ClockTicks{30});
 
         REQUIRE(entity_ids_t10.size() == 2);// 2 lines at time 10
         REQUIRE(entity_ids_t20.size() == 2);// 2 lines at time 20
@@ -194,9 +195,9 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
 
     SECTION("Create groups and add LineData EntityIds") {
         // Get EntityIds from different time frames
-        auto entity_ids_t10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto entity_ids_t20 = line_data->getEntityIdsAtTime(TimeFrameIndex(20));
-        auto entity_ids_t30 = line_data->getEntityIdsAtTime(TimeFrameIndex(30));
+        auto entity_ids_t10 = line_data->getEntityIdsAtTime(ClockTicks{10});
+        auto entity_ids_t20 = line_data->getEntityIdsAtTime(ClockTicks{20});
+        auto entity_ids_t30 = line_data->getEntityIdsAtTime(ClockTicks{30});
 
         // Create groups
         GroupId early_group = group_manager->createGroup("Early Lines", "Lines from time 10");
@@ -250,8 +251,8 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
     }
 
     SECTION("Verify reverse lookups work correctly") {
-        auto entity_ids_t10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto entity_ids_t20 = line_data->getEntityIdsAtTime(TimeFrameIndex(20));
+        auto entity_ids_t10 = line_data->getEntityIdsAtTime(ClockTicks{10});
+        auto entity_ids_t20 = line_data->getEntityIdsAtTime(ClockTicks{20});
 
         GroupId group1 = group_manager->createGroup("Group 1");
         GroupId group2 = group_manager->createGroup("Group 2");
@@ -284,7 +285,7 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
 
     SECTION("Retrieve original LineData from EntityIds via groups") {
         // Get EntityIds from time frame 10
-        auto entity_ids_t10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_t10 = line_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_t10.size() == 2);
 
         // Create a group and add these entities
@@ -315,8 +316,8 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         // This demonstrates the full workflow for visualization linking
 
         // Step 1: Create a mixed group representing user selection
-        auto entity_ids_t10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto entity_ids_t20 = line_data->getEntityIdsAtTime(TimeFrameIndex(20));
+        auto entity_ids_t10 = line_data->getEntityIdsAtTime(ClockTicks{10});
+        auto entity_ids_t20 = line_data->getEntityIdsAtTime(ClockTicks{20});
 
         std::vector<EntityId> user_selection = {
                 entity_ids_t10[0],// First line from time 10
@@ -407,7 +408,7 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         group_manager->addEntitiesToGroup(highlighted_group, highlighted_entities);
 
         // Simulate MediaWindow getAtTime behavior for each time frame
-        std::vector<TimeFrameIndex> test_times = {TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
+        std::vector<ClockTicks> test_times = {ClockTicks{10}, ClockTicks{20}, ClockTicks{30}};
 
         for (auto time: test_times) {
             INFO("Testing time frame: " << time.getValue());
@@ -455,8 +456,8 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         }
 
         // Test bulk group membership checking (useful for performance in MediaWindow)
-        auto entities_at_t10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto entities_at_t20 = line_data->getEntityIdsAtTime(TimeFrameIndex(20));
+        auto entities_at_t10 = line_data->getEntityIdsAtTime(ClockTicks{10});
+        auto entities_at_t20 = line_data->getEntityIdsAtTime(ClockTicks{20});
 
         // Check which entities from time 10 are in selected group
         auto selected_entities_t10 = group_manager->getEntitiesInGroup(selected_group);
@@ -482,7 +483,7 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         GroupId dynamic_selection = group_manager->createGroup("Dynamic Selection");
 
         // Simulate user selecting different entities as they navigate through time
-        TimeFrameIndex current_time(10);
+        ClockTicks current_time{10};
         auto entities_t10 = line_data->getEntityIdsAtTime(current_time);
 
         if (!entities_t10.empty()) {
@@ -499,7 +500,7 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         }
 
         // Navigate to time 20 and change selection
-        current_time = TimeFrameIndex(20);
+        current_time = ClockTicks{20};
         auto entities_t20 = line_data->getEntityIdsAtTime(current_time);
 
         if (!entities_t20.empty()) {
@@ -531,7 +532,7 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
 
     SECTION("PointData entity lookup and group membership checking") {
         // Create and populate PointData with test data
-        auto point_data = std::make_shared<PointData>();
+        auto point_builder = PointData::builder();
 
         // Create test points at different time frames
         std::vector<Point2D<float>> points_t10 = {
@@ -551,14 +552,15 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
 
         // Add points to PointData
         for (auto const & point: points_t10) {
-            point_data->addAtTime(TimeFrameIndex(10), point, NotifyObservers::No);
+            point_builder.append(TimeFrameIndex(10), point);
         }
         for (auto const & point: points_t20) {
-            point_data->addAtTime(TimeFrameIndex(20), point, NotifyObservers::No);
+            point_builder.append(TimeFrameIndex(20), point);
         }
         for (auto const & point: points_t30) {
-            point_data->addAtTime(TimeFrameIndex(30), point, NotifyObservers::No);
+            point_builder.append(TimeFrameIndex(30), point);
         }
+        auto point_data = std::move(point_builder).build();
 
         // Set image size
         point_data->setImageSize({.width = 800, .height = 600});
@@ -580,9 +582,9 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         }
 
         // Test entity lookup methods
-        auto entities_t10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto entities_t20 = point_data->getEntityIdsAtTime(TimeFrameIndex(20));
-        auto entities_t30 = point_data->getEntityIdsAtTime(TimeFrameIndex(30));
+        auto entities_t10 = point_data->getEntityIdsAtTime(ClockTicks{10});
+        auto entities_t20 = point_data->getEntityIdsAtTime(ClockTicks{20});
+        auto entities_t30 = point_data->getEntityIdsAtTime(ClockTicks{30});
 
         REQUIRE(entities_t10.size() == 3);
         REQUIRE(entities_t20.size() == 4);
@@ -607,7 +609,7 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         group_manager->addEntityToGroup(selected_group, entities_t20[2]);   // Third point at t20
 
         // Simulate MediaWindow behavior: get points at specific time and check group membership
-        TimeFrameIndex current_time(20);
+        ClockTicks current_time{20};
         auto points_at_time = point_data->getAtTime(current_time);
         auto entities_at_time = point_data->getEntityIdsAtTime(current_time);
 

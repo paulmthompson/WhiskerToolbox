@@ -42,11 +42,10 @@ TEST_CASE("snapshotDataManager returns empty snapshot for default DataManager",
 TEST_CASE("snapshotDataManager captures PointData key and count",
           "[snapshot]") {
     DataManager dm;
-    dm.setData<PointData>("my_points", TimeKey("time"));
-    auto pts = dm.getData<PointData>("my_points");
-    pts->addAtTime(TimeFrameIndex(1),
-                   std::vector<Point2D<float>>{{1.0f, 2.0f}, {3.0f, 4.0f}},
-                   NotifyObservers::No);
+    auto builder = PointData::builder();
+    builder.appendBatch(TimeFrameIndex(1),
+                        std::vector<Point2D<float>>{{1.0f, 2.0f}, {3.0f, 4.0f}});
+    dm.setData<PointData>("my_points", std::move(builder).build(), TimeKey("time"));
 
     auto snap = snapshotDataManager(dm);
 
@@ -127,11 +126,10 @@ TEST_CASE("identical DataManagers produce equal snapshots",
           "[snapshot]") {
     auto make = []() {
         auto dm = std::make_unique<DataManager>();
-        dm->setData<PointData>("pts", TimeKey("time"));
-        auto pts = dm->getData<PointData>("pts");
-        pts->addAtTime(TimeFrameIndex(1),
-                       std::vector<Point2D<float>>{{1.0f, 2.0f}},
-                       NotifyObservers::No);
+        auto builder = PointData::builder();
+        builder.appendBatch(TimeFrameIndex(1),
+                            std::vector<Point2D<float>>{{1.0f, 2.0f}});
+        dm->setData<PointData>("pts", std::move(builder).build(), TimeKey("time"));
         return dm;
     };
 
@@ -147,18 +145,20 @@ TEST_CASE("identical DataManagers produce equal snapshots",
 TEST_CASE("different data produces different content hashes",
           "[snapshot]") {
     DataManager dm1;
-    dm1.setData<PointData>("pts", TimeKey("time"));
-    dm1.getData<PointData>("pts")->addAtTime(
-            TimeFrameIndex(1),
-            std::vector<Point2D<float>>{{1.0f, 2.0f}},
-            NotifyObservers::No);
+    {
+        auto builder = PointData::builder();
+        builder.appendBatch(TimeFrameIndex(1),
+                            std::vector<Point2D<float>>{{1.0f, 2.0f}});
+        dm1.setData<PointData>("pts", std::move(builder).build(), TimeKey("time"));
+    }
 
     DataManager dm2;
-    dm2.setData<PointData>("pts", TimeKey("time"));
-    dm2.getData<PointData>("pts")->addAtTime(
-            TimeFrameIndex(1),
-            std::vector<Point2D<float>>{{99.0f, 99.0f}},
-            NotifyObservers::No);
+    {
+        auto builder = PointData::builder();
+        builder.appendBatch(TimeFrameIndex(1),
+                            std::vector<Point2D<float>>{{99.0f, 99.0f}});
+        dm2.setData<PointData>("pts", std::move(builder).build(), TimeKey("time"));
+    }
 
     auto snap1 = snapshotDataManager(dm1);
     auto snap2 = snapshotDataManager(dm2);

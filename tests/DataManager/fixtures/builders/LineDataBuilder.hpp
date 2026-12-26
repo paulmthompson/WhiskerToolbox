@@ -249,13 +249,15 @@ public:
      * @return Shared pointer to constructed LineData
      */
     std::shared_ptr<LineData> build() const {
-        auto line_data = std::make_shared<LineData>();
+        auto builder = LineData::builder();
 
         for (auto const & [time, lines]: m_lines_by_time) {
             for (auto const & line: lines) {
-                line_data->addAtTime(time, line, NotifyObservers::No);
+                builder.append(time, line);
             }
         }
+
+        auto line_data = std::move(builder).build();
 
         if (m_has_image_size) {
             line_data->setImageSize(ImageSize(

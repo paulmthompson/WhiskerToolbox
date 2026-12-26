@@ -33,7 +33,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - Happy Path", "[transforms][
         result_subsegments = extract_line_subsegment(line_data.get(), params);
         REQUIRE(result_subsegments != nullptr);
 
-        auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(100));
+        auto const & subsegments = result_subsegments->getAtTime(ClockTicks{100});
         REQUIRE(subsegments.size() == 1);
 
         // Should include points from 20% to 80% of the line
@@ -73,7 +73,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - Happy Path", "[transforms][
         result_subsegments = extract_line_subsegment(line_data.get(), params);
         REQUIRE(result_subsegments != nullptr);
 
-        auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(200));
+        auto const & subsegments = result_subsegments->getAtTime(ClockTicks{200});
         REQUIRE(subsegments.size() == 1);
 
         auto const & subsegment = subsegments[0];
@@ -98,7 +98,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - Happy Path", "[transforms][
         result_subsegments = extract_line_subsegment(line_data.get(), params);
         REQUIRE(result_subsegments != nullptr);
 
-        auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(300));
+        auto const & subsegments = result_subsegments->getAtTime(ClockTicks{300});
         REQUIRE(subsegments.size() == 1);
 
         auto const & subsegment = subsegments[0];
@@ -131,7 +131,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - Happy Path", "[transforms][
         result_subsegments = extract_line_subsegment(line_data.get(), params);
         REQUIRE(result_subsegments != nullptr);
 
-        auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(400));
+        auto const & subsegments = result_subsegments->getAtTime(ClockTicks{400});
         REQUIRE(subsegments.size() == 1);
 
         auto const & subsegment = subsegments[0];
@@ -237,7 +237,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - Error and Edge Cases", "[tr
         result_subsegments = extract_line_subsegment(line_data.get(), params);
         REQUIRE(result_subsegments != nullptr);
 
-        auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(100));
+        auto const & subsegments = result_subsegments->getAtTime(ClockTicks{100});
         REQUIRE(subsegments.size() == 1);
         REQUIRE(subsegments[0].size() == 1);// Single point
         REQUIRE_THAT(subsegments[0][0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
@@ -254,7 +254,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - Error and Edge Cases", "[tr
         result_subsegments = extract_line_subsegment(line_data.get(), params);
         REQUIRE(result_subsegments != nullptr);
 
-        auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(100));
+        auto const & subsegments = result_subsegments->getAtTime(ClockTicks{100});
         REQUIRE(subsegments.empty());// No valid subsegment
     }
 
@@ -268,7 +268,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - Error and Edge Cases", "[tr
         result_subsegments = extract_line_subsegment(line_data.get(), params);
         REQUIRE(result_subsegments != nullptr);
 
-        auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(100));
+        auto const & subsegments = result_subsegments->getAtTime(ClockTicks{100});
         REQUIRE(subsegments.size() == 1);
 
         // Should be clamped to [0.0, 1.0] range
@@ -291,7 +291,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - Error and Edge Cases", "[tr
         result_subsegments = extract_line_subsegment(line_data.get(), params);
         REQUIRE(result_subsegments != nullptr);
 
-        auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(100));
+        auto const & subsegments = result_subsegments->getAtTime(ClockTicks{100});
         REQUIRE(subsegments.size() == 1);
 
         // Should fall back to direct method
@@ -309,7 +309,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - Error and Edge Cases", "[tr
         result_subsegments = extract_line_subsegment(line_data.get(), params);
         REQUIRE(result_subsegments != nullptr);
 
-        auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(100));
+        auto const & subsegments = result_subsegments->getAtTime(ClockTicks{100});
         REQUIRE(subsegments.size() == 1);
         REQUIRE(subsegments[0].size() == 1);// Single point
         REQUIRE_THAT(subsegments[0][0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
@@ -334,7 +334,11 @@ TEST_CASE("Data Transform: Extract Line Subsegment - JSON pipeline", "[transform
     DataManager dm;
     TransformRegistry registry;
 
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(101);
+    for (int i = 0; i <= 100; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test line data using builder
@@ -354,7 +358,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - JSON pipeline", "[transform
     auto result_subsegments = dm.getData<LineData>("ExtractedSubsegments");
     REQUIRE(result_subsegments != nullptr);
 
-    auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(100));
+    auto const & subsegments = result_subsegments->getAtTime(ClockTicks{100});
     REQUIRE(subsegments.size() == 1);
 
     auto const & subsegment = subsegments[0];
@@ -408,7 +412,11 @@ TEST_CASE("Data Transform: Extract Line Subsegment - load_data_from_json_config"
     DataManager dm;
 
     // Create a TimeFrame for our data
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(101);
+    for (int i = 0; i <= 100; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test line data using builder
@@ -471,7 +479,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - load_data_from_json_config"
     REQUIRE(result_subsegments != nullptr);
 
     // Verify the subsegment extraction results
-    auto const & subsegments = result_subsegments->getAtTime(TimeFrameIndex(100));
+    auto const & subsegments = result_subsegments->getAtTime(ClockTicks{100});
     REQUIRE(subsegments.size() == 1);
 
     auto const & subsegment = subsegments[0];
@@ -533,7 +541,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - load_data_from_json_config"
     auto result_subsegments_parametric = dm.getData<LineData>("extracted_subsegments_parametric");
     REQUIRE(result_subsegments_parametric != nullptr);
 
-    auto const & subsegments_parametric = result_subsegments_parametric->getAtTime(TimeFrameIndex(100));
+    auto const & subsegments_parametric = result_subsegments_parametric->getAtTime(ClockTicks{100});
     REQUIRE(subsegments_parametric.size() == 1);
 
     auto const & subsegment_parametric = subsegments_parametric[0];
@@ -592,7 +600,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - load_data_from_json_config"
     auto result_subsegments_full = dm.getData<LineData>("extracted_subsegments_full");
     REQUIRE(result_subsegments_full != nullptr);
 
-    auto const & subsegments_full = result_subsegments_full->getAtTime(TimeFrameIndex(100));
+    auto const & subsegments_full = result_subsegments_full->getAtTime(ClockTicks{100});
     REQUIRE(subsegments_full.size() == 1);
 
     auto const & subsegment_full = subsegments_full[0];

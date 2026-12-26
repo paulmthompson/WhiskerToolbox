@@ -104,15 +104,16 @@ template<Neuralyzer::TypeTraits::RaggedContainer DerivedT>
         std::uint64_t & next_serial,
         std::int64_t max_frame_inclusive = kDefaultMaxFrameIndex) {
     using TData = Neuralyzer::TypeTraits::element_type_t<DerivedT>;
-    auto obj = std::make_shared<DerivedT>();
-    obj->setImageSize(ImageSize{.width = 8, .height = 8});
+    auto builder = DerivedT::builder();
     std::size_t const init_n = 3U + randomIndex(rng, 3U);
+    builder.reserve(init_n);
     for (std::size_t i = 0; i < init_n; ++i) {
-        obj->addAtTime(
+        builder.append(
                 randomFrame(rng, max_frame_inclusive),
-                synthesizeRaggedPayload<TData>(next_serial++),
-                NotifyObservers::No);
+                synthesizeRaggedPayload<TData>(next_serial++));
     }
+    auto obj = std::move(builder).build();
+    obj->setImageSize(ImageSize{.width = 8, .height = 8});
     return obj;
 }
 

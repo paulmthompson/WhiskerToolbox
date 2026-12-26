@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <map>
+#include <numeric>
 #include <set>
 
 using namespace Neuralyzer::Transforms::V2;
@@ -40,7 +41,7 @@ MaskSkeletonizeParams paramsFromMaskData(MaskData const & mask_data) {
 
 size_t countMaskPoints(MaskData const & mask_data, TimeFrameIndex time) {
     size_t total = 0;
-    auto const masks = mask_data.getAtTime(time);
+    auto const masks = mask_data.getAtTime(ClockTicks{time.getValue()});
     for (auto const & mask: masks) {
         total += mask.size();
     }
@@ -52,7 +53,7 @@ size_t countMaskPoints(Mask2D const & mask) {
 }
 
 Mask2D getFirstMaskAt(MaskData const & mask_data, TimeFrameIndex time) {
-    auto const masks = mask_data.getAtTime(time);
+    auto const masks = mask_data.getAtTime(ClockTicks{time.getValue()});
     REQUIRE(!masks.empty());
     return masks[0];
 }
@@ -633,7 +634,9 @@ TEST_CASE("V2 Pipeline: SkeletonizeMask on MaskData Container",
 
     SECTION("Execute via pipeline on single-frame MaskData") {
         auto mask_data = mask_scenarios::rectangular_mask_10x10();
-        auto const time_frame = std::make_shared<TimeFrame>();
+        std::vector<int> tf_times(200);
+        std::iota(tf_times.begin(), tf_times.end(), 0);
+        auto const time_frame = std::make_shared<TimeFrame>(tf_times);
         mask_data->setTimeFrame(time_frame);
 
         MaskSkeletonizeParams const params = paramsFromMaskData(*mask_data);
@@ -655,7 +658,9 @@ TEST_CASE("V2 Pipeline: SkeletonizeMask on MaskData Container",
 
     SECTION("Execute via pipeline on multi-frame MaskData") {
         auto mask_data = mask_scenarios::multi_frame_masks_skeletonize();
-        auto const time_frame = std::make_shared<TimeFrame>();
+        std::vector<int> tf_times(200);
+        std::iota(tf_times.begin(), tf_times.end(), 0);
+        auto const time_frame = std::make_shared<TimeFrame>(tf_times);
         mask_data->setTimeFrame(time_frame);
 
         MaskSkeletonizeParams const params = paramsFromMaskData(*mask_data);
@@ -678,7 +683,9 @@ TEST_CASE("V2 Pipeline: SkeletonizeMask on MaskData Container",
 
     SECTION("Materialize pipeline result into MaskData") {
         auto mask_data = mask_scenarios::json_pipeline_rectangular_skeletonize();
-        auto const time_frame = std::make_shared<TimeFrame>();
+        std::vector<int> times(200);
+        std::iota(times.begin(), times.end(), 0);
+        auto const time_frame = std::make_shared<TimeFrame>(times);
         mask_data->setTimeFrame(time_frame);
 
         size_t const original_points = countMaskPoints(*mask_data, TimeFrameIndex(100));
@@ -703,7 +710,9 @@ TEST_CASE("V2 Pipeline: SkeletonizeMask on MaskData Container",
 TEST_CASE("V2 DataManager Integration: SkeletonizeMask via executor",
           "[transforms][v2][datamanager][mask_skeletonize]") {
     DataManager dm;
-    auto const time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(200);
+    std::iota(times.begin(), times.end(), 0);
+    auto const time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     auto const mask_data = mask_scenarios::json_pipeline_rectangular_skeletonize();
@@ -732,7 +741,9 @@ TEST_CASE("V2 DataManager Integration: SkeletonizeMask via executor",
 TEST_CASE("V2 DataManager Integration: SkeletonizeMask via load_data_from_json_config_v2",
           "[transforms][v2][datamanager][json_config][mask_skeletonize]") {
     DataManager dm;
-    auto const time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(200);
+    std::iota(times.begin(), times.end(), 0);
+    auto const time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     auto const mask_data = mask_scenarios::multi_frame_masks_skeletonize();
@@ -752,8 +763,8 @@ TEST_CASE("V2 DataManager Integration: SkeletonizeMask via load_data_from_json_c
     auto const skeletonized = dm.getData<MaskData>("skeletonized_mask_multiframe");
     REQUIRE(skeletonized != nullptr);
 
-    REQUIRE_FALSE(skeletonized->getAtTime(TimeFrameIndex(100)).empty());
-    REQUIRE_FALSE(skeletonized->getAtTime(TimeFrameIndex(105)).empty());
+    REQUIRE_FALSE(skeletonized->getAtTime(ClockTicks{100}).empty());
+    REQUIRE_FALSE(skeletonized->getAtTime(ClockTicks{105}).empty());
 }
 
 TEST_CASE("V2 DataManager Integration: SkeletonizeMask empty mask data via scenario",

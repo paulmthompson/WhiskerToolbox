@@ -109,11 +109,11 @@ TEST_CASE("mapPointsInWindow - captures data in window", "[Mappers][SpatialMappe
     points.setTimeFrame(tf);
 
     // Add points at times 3, 8, 10, 12, 17
-    points.addAtTime(TimeFrameIndex{3}, std::vector<Point2D<float>>{{1.0f, 1.0f}}, NotifyObservers::No);
-    points.addAtTime(TimeFrameIndex{8}, std::vector<Point2D<float>>{{2.0f, 2.0f}}, NotifyObservers::No);
-    points.addAtTime(TimeFrameIndex{10}, std::vector<Point2D<float>>{{3.0f, 3.0f}}, NotifyObservers::No);
-    points.addAtTime(TimeFrameIndex{12}, std::vector<Point2D<float>>{{4.0f, 4.0f}}, NotifyObservers::No);
-    points.addAtTime(TimeFrameIndex{17}, std::vector<Point2D<float>>{{5.0f, 5.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{3}, std::vector<Point2D<float>>{{1.0f, 1.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{8}, std::vector<Point2D<float>>{{2.0f, 2.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{10}, std::vector<Point2D<float>>{{3.0f, 3.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{12}, std::vector<Point2D<float>>{{4.0f, 4.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{17}, std::vector<Point2D<float>>{{5.0f, 5.0f}}, NotifyObservers::No);
 
     // Window centered at 10 with ±5 → [5, 15]
     auto result = SpatialMapper::mapPointsInWindow(points, ClockTicks{10}, 5, 5);
@@ -127,9 +127,9 @@ TEST_CASE("mapPointsInWindow - temporal distance is correct", "[Mappers][Spatial
     auto tf = createLinearTimeFrame(20);
     points.setTimeFrame(tf);
 
-    points.addAtTime(TimeFrameIndex{7}, std::vector<Point2D<float>>{{1.0f, 1.0f}}, NotifyObservers::No);
-    points.addAtTime(TimeFrameIndex{10}, std::vector<Point2D<float>>{{2.0f, 2.0f}}, NotifyObservers::No);
-    points.addAtTime(TimeFrameIndex{13}, std::vector<Point2D<float>>{{3.0f, 3.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{7}, std::vector<Point2D<float>>{{1.0f, 1.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{10}, std::vector<Point2D<float>>{{2.0f, 2.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{13}, std::vector<Point2D<float>>{{3.0f, 3.0f}}, NotifyObservers::No);
 
     auto result = SpatialMapper::mapPointsInWindow(points, ClockTicks{10}, 5, 5);
     REQUIRE(result.size() == 3);
@@ -148,11 +148,11 @@ TEST_CASE("mapPointsInWindow - asymmetric window", "[Mappers][SpatialMapper][Win
     auto tf = createLinearTimeFrame(20);
     points.setTimeFrame(tf);
 
-    points.addAtTime(TimeFrameIndex{5}, std::vector<Point2D<float>>{{1.0f, 1.0f}}, NotifyObservers::No);
-    points.addAtTime(TimeFrameIndex{8}, std::vector<Point2D<float>>{{2.0f, 2.0f}}, NotifyObservers::No);
-    points.addAtTime(TimeFrameIndex{10}, std::vector<Point2D<float>>{{3.0f, 3.0f}}, NotifyObservers::No);
-    points.addAtTime(TimeFrameIndex{11}, std::vector<Point2D<float>>{{4.0f, 4.0f}}, NotifyObservers::No);
-    points.addAtTime(TimeFrameIndex{15}, std::vector<Point2D<float>>{{5.0f, 5.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{5}, std::vector<Point2D<float>>{{1.0f, 1.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{8}, std::vector<Point2D<float>>{{2.0f, 2.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{10}, std::vector<Point2D<float>>{{3.0f, 3.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{11}, std::vector<Point2D<float>>{{4.0f, 4.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{15}, std::vector<Point2D<float>>{{5.0f, 5.0f}}, NotifyObservers::No);
 
     // Window: center=10, behind=2, ahead=1 → [8, 11]
     auto result = SpatialMapper::mapPointsInWindow(points, ClockTicks{10}, 2, 1);
@@ -166,7 +166,7 @@ TEST_CASE("mapPointsInWindow - with scaling", "[Mappers][SpatialMapper][Window]"
     auto tf = createLinearTimeFrame(20);
     points.setTimeFrame(tf);
 
-    points.addAtTime(TimeFrameIndex{10}, std::vector<Point2D<float>>{{5.0f, 10.0f}}, NotifyObservers::No);
+    points.addAtTime(ClockTicks{10}, std::vector<Point2D<float>>{{5.0f, 10.0f}}, NotifyObservers::No);
 
     auto result = SpatialMapper::mapPointsInWindow(
             points, ClockTicks{10}, 3, 3, 2.0f, 0.5f, 1.0f, -1.0f);
@@ -201,9 +201,9 @@ TEST_CASE("mapLinesInWindow - captures lines in window", "[Mappers][SpatialMappe
     Line2D line3;
     line3.push_back(Point2D<float>{5.0f, 6.0f});
 
-    lines.addAtTime(TimeFrameIndex{3}, std::vector<Line2D>{line1}, NotifyObservers::No);
-    lines.addAtTime(TimeFrameIndex{10}, std::vector<Line2D>{line2}, NotifyObservers::No);
-    lines.addAtTime(TimeFrameIndex{18}, std::vector<Line2D>{line3}, NotifyObservers::No);
+    lines.addAtTime(ClockTicks{3}, std::vector<Line2D>{line1}, NotifyObservers::No);
+    lines.addAtTime(ClockTicks{10}, std::vector<Line2D>{line2}, NotifyObservers::No);
+    lines.addAtTime(ClockTicks{18}, std::vector<Line2D>{line3}, NotifyObservers::No);
 
     // Window: center=10, ±5 → [5, 15]
     auto result = SpatialMapper::mapLinesInWindow(lines, ClockTicks{10}, 5, 5);
@@ -219,9 +219,9 @@ TEST_CASE("mapLinesInWindow - temporal distance is correct", "[Mappers][SpatialM
     Line2D line;
     line.push_back(Point2D<float>{1.0f, 1.0f});
 
-    lines.addAtTime(TimeFrameIndex{8}, std::vector<Line2D>{line}, NotifyObservers::No);
-    lines.addAtTime(TimeFrameIndex{10}, std::vector<Line2D>{line}, NotifyObservers::No);
-    lines.addAtTime(TimeFrameIndex{14}, std::vector<Line2D>{line}, NotifyObservers::No);
+    lines.addAtTime(ClockTicks{8}, std::vector<Line2D>{line}, NotifyObservers::No);
+    lines.addAtTime(ClockTicks{10}, std::vector<Line2D>{line}, NotifyObservers::No);
+    lines.addAtTime(ClockTicks{14}, std::vector<Line2D>{line}, NotifyObservers::No);
 
     auto result = SpatialMapper::mapLinesInWindow(lines, ClockTicks{10}, 5, 5);
     REQUIRE(result.size() == 3);
@@ -249,10 +249,10 @@ TEST_CASE("mapMaskContoursInWindow - captures masks in window", "[Mappers][Spati
     masks.setTimeFrame(tf);
 
     auto square = createSquareMask();
-    masks.addAtTime(TimeFrameIndex{2}, std::vector<Mask2D>{square}, NotifyObservers::No);
-    masks.addAtTime(TimeFrameIndex{9}, std::vector<Mask2D>{square}, NotifyObservers::No);
-    masks.addAtTime(TimeFrameIndex{15}, std::vector<Mask2D>{square}, NotifyObservers::No);
-    masks.addAtTime(TimeFrameIndex{19}, std::vector<Mask2D>{square}, NotifyObservers::No);
+    masks.addAtTime(ClockTicks{2}, std::vector<Mask2D>{square}, NotifyObservers::No);
+    masks.addAtTime(ClockTicks{9}, std::vector<Mask2D>{square}, NotifyObservers::No);
+    masks.addAtTime(ClockTicks{15}, std::vector<Mask2D>{square}, NotifyObservers::No);
+    masks.addAtTime(ClockTicks{19}, std::vector<Mask2D>{square}, NotifyObservers::No);
 
     // Window: center=10, ±5 → [5, 15]
     auto result = SpatialMapper::mapMaskContoursInWindow(masks, ClockTicks{10}, 5, 5);
@@ -265,8 +265,8 @@ TEST_CASE("mapMaskContoursInWindow - temporal distance correct", "[Mappers][Spat
     masks.setTimeFrame(tf);
 
     auto square = createSquareMask();
-    masks.addAtTime(TimeFrameIndex{8}, std::vector<Mask2D>{square}, NotifyObservers::No);
-    masks.addAtTime(TimeFrameIndex{10}, std::vector<Mask2D>{square}, NotifyObservers::No);
+    masks.addAtTime(ClockTicks{8}, std::vector<Mask2D>{square}, NotifyObservers::No);
+    masks.addAtTime(ClockTicks{10}, std::vector<Mask2D>{square}, NotifyObservers::No);
 
     auto result = SpatialMapper::mapMaskContoursInWindow(masks, ClockTicks{10}, 5, 5);
     REQUIRE(result.size() == 2);

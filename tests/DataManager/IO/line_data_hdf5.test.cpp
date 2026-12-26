@@ -40,7 +40,7 @@ public:
 
 protected:
     void createTestLineData() {
-        original_line_data = std::make_shared<LineData>();
+        auto builder = LineData::builder();
 
         // Create simple test lines at different time frames
 
@@ -67,9 +67,11 @@ protected:
         Line2D line3(line3_points);
 
         // Add lines to LineData at different time frames
-        original_line_data->addAtTime(TimeFrameIndex(0), line1, NotifyObservers::No);
-        original_line_data->addAtTime(TimeFrameIndex(0), line2, NotifyObservers::No);
-        original_line_data->addAtTime(TimeFrameIndex(1), line3, NotifyObservers::No);
+        builder.append(TimeFrameIndex(0), line1);
+        builder.append(TimeFrameIndex(0), line2);
+        builder.append(TimeFrameIndex(1), line3);
+
+        original_line_data = std::move(builder).build();
 
         // Set image size
         original_line_data->setImageSize(ImageSize(800, 600));
@@ -144,8 +146,8 @@ protected:
             REQUIRE(original_times_vec[i] == loaded_times_vec[i]);
 
             TimeFrameIndex time = original_times_vec[i];
-            auto const & original_lines = original_line_data->getAtTime(time);
-            auto const & loaded_lines = loaded_data.getAtTime(time);
+            auto const & original_lines = original_line_data->getAtTime(ClockTicks{time.getValue()});
+            auto const & loaded_lines = loaded_data.getAtTime(ClockTicks{time.getValue()});
 
             REQUIRE(original_lines.size() == loaded_lines.size());
 

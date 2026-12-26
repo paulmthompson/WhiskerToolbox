@@ -7,8 +7,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "DataManager.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Lines/Line_Data.hpp"
@@ -134,9 +134,10 @@ TEST_CASE("extractTimeIndices - MaskData", "[TimeIndexExtractor][Mask]") {
     auto dm = makeDataManager();
 
     SECTION("Returns times with data") {
-        auto masks = std::make_shared<MaskData>();
-        masks->addAtTime(TimeFrameIndex(10), Mask2D{}, NotifyObservers::No);
-        masks->addAtTime(TimeFrameIndex(20), Mask2D{}, NotifyObservers::No);
+        auto builder = MaskData::builder();
+        builder.append(TimeFrameIndex(10), Mask2D{});
+        builder.append(TimeFrameIndex(20), Mask2D{});
+        auto masks = std::move(builder).build();
         dm->setData<MaskData>("masks_key", masks, TimeKey("time"));
 
         auto result = extractTimeIndices(*dm, "masks_key");
@@ -163,10 +164,11 @@ TEST_CASE("extractTimeIndices - LineData", "[TimeIndexExtractor][Line]") {
     auto dm = makeDataManager();
 
     SECTION("Returns times with data") {
-        auto lines = std::make_shared<LineData>();
-        lines->addAtTime(TimeFrameIndex(5), Line2D{{0.0f, 0.0f}, {1.0f, 1.0f}}, NotifyObservers::No);
-        lines->addAtTime(TimeFrameIndex(15), Line2D{{2.0f, 2.0f}, {3.0f, 3.0f}}, NotifyObservers::No);
-        lines->addAtTime(TimeFrameIndex(25), Line2D{{4.0f, 4.0f}, {5.0f, 5.0f}}, NotifyObservers::No);
+        auto builder = LineData::builder();
+        builder.append(TimeFrameIndex(5), Line2D{{0.0f, 0.0f}, {1.0f, 1.0f}});
+        builder.append(TimeFrameIndex(15), Line2D{{2.0f, 2.0f}, {3.0f, 3.0f}});
+        builder.append(TimeFrameIndex(25), Line2D{{4.0f, 4.0f}, {5.0f, 5.0f}});
+        auto lines = std::move(builder).build();
         dm->setData<LineData>("lines_key", lines, TimeKey("time"));
 
         auto result = extractTimeIndices(*dm, "lines_key");
@@ -193,9 +195,10 @@ TEST_CASE("extractTimeIndices - PointData", "[TimeIndexExtractor][Points]") {
     auto dm = makeDataManager();
 
     SECTION("Returns times with data") {
-        auto points = std::make_shared<PointData>();
-        points->addAtTime(TimeFrameIndex(7), Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
-        points->addAtTime(TimeFrameIndex(14), Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+        auto builder = PointData::builder();
+        builder.append(TimeFrameIndex(7), Point2D<float>{1.0f, 2.0f});
+        builder.append(TimeFrameIndex(14), Point2D<float>{3.0f, 4.0f});
+        auto points = std::move(builder).build();
         dm->setData<PointData>("points_key", points, TimeKey("time"));
 
         auto result = extractTimeIndices(*dm, "points_key");

@@ -40,16 +40,17 @@ TEST_CASE("DM - TV - LineSamplingMultiComputer basic integration", "[LineSamplin
     dm.setTime(TimeKey("test_time"), tf);
 
     // Create LineData and add one simple line at each timestamp
-    auto lineData = std::make_shared<LineData>();
+    auto line_builder = LineData::builder();
 
     // simple polyline: (0,0) -> (10,0)
     {
         std::vector<float> xs = {0.0f, 10.0f};
         std::vector<float> ys = {0.0f, 0.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(0), xs, ys);
-        lineData->emplaceAtTime(TimeFrameIndex(1), xs, ys);
-        lineData->emplaceAtTime(TimeFrameIndex(2), xs, ys);
+        line_builder.append(TimeFrameIndex(0), Line2D(xs, ys));
+        line_builder.append(TimeFrameIndex(1), Line2D(xs, ys));
+        line_builder.append(TimeFrameIndex(2), Line2D(xs, ys));
     }
+    auto lineData = std::move(line_builder).build();
 
     dm.setData<LineData>("TestLines", lineData, TimeKey("test_time"));
 
@@ -130,11 +131,12 @@ TEST_CASE("DM - TV - LineSamplingMultiComputer can be created via registry", "[L
     auto tf = std::make_shared<TimeFrame>(timeValues);
     dm.setTime(TimeKey("test_time"), tf);
 
-    auto lineData = std::make_shared<LineData>();
+    auto line_builder = LineData::builder();
     std::vector<float> xs = {0.0f, 10.0f};
     std::vector<float> ys = {0.0f, 0.0f};
-    lineData->emplaceAtTime(TimeFrameIndex(0), xs, ys);
-    lineData->emplaceAtTime(TimeFrameIndex(1), xs, ys);
+    line_builder.append(TimeFrameIndex(0), Line2D(xs, ys));
+    line_builder.append(TimeFrameIndex(1), Line2D(xs, ys));
+    auto lineData = std::move(line_builder).build();
 
     dm.setData<LineData>("RegLines", lineData, TimeKey("test_time"));
 
@@ -204,31 +206,32 @@ TEST_CASE("DM - TV - LineSamplingMultiComputer with per-line row expansion drops
     dm.setTime(TimeKey("test_time"), tf);
 
     // LineData with varying number of lines per timestamp
-    auto lineData = std::make_shared<LineData>();
+    auto line_builder = LineData::builder();
 
     // t=0: no lines (should be dropped)
     // t=1: one horizontal line from x=0..10
     {
         std::vector<float> xs = {0.0f, 10.0f};
         std::vector<float> ys = {0.0f, 0.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(1), xs, ys);
+        line_builder.append(TimeFrameIndex(1), Line2D(xs, ys));
     }
     // t=2: two lines; l0 horizontal (x 0..10), l1 vertical (y 0..10)
     {
         std::vector<float> xs = {0.0f, 10.0f};
         std::vector<float> ys = {0.0f, 0.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(2), xs, ys);
+        line_builder.append(TimeFrameIndex(2), Line2D(xs, ys));
         std::vector<float> xs2 = {5.0f, 5.0f};
         std::vector<float> ys2 = {0.0f, 10.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(2), xs2, ys2);
+        line_builder.append(TimeFrameIndex(2), Line2D(xs2, ys2));
     }
     // t=3: no lines (should be dropped)
     // t=4: one vertical line (y 0..10 at x=2)
     {
         std::vector<float> xs = {2.0f, 2.0f};
         std::vector<float> ys = {0.0f, 10.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(4), xs, ys);
+        line_builder.append(TimeFrameIndex(4), Line2D(xs, ys));
     }
+    auto lineData = std::move(line_builder).build();
 
     dm.setData<LineData>("ExpLines", lineData, TimeKey("test_time"));
 
@@ -294,12 +297,13 @@ TEST_CASE("DM - TV - LineSamplingMultiComputer expansion with coexisting analog 
     dm.setTime(TimeKey("test_time"), tf);
 
     // LineData: only at t=1
-    auto lineData = std::make_shared<LineData>();
+    auto line_builder = LineData::builder();
     {
         std::vector<float> xs = {0.0f, 10.0f};
         std::vector<float> ys = {1.0f, 1.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(1), xs, ys);
+        line_builder.append(TimeFrameIndex(1), Line2D(xs, ys));
     }
+    auto lineData = std::move(line_builder).build();
 
     dm.setData<LineData>("MixedLines", lineData, TimeKey("test_time"));
 
@@ -450,7 +454,7 @@ private:
      */
     void createWhiskerTraces() {
         // Create whisker traces with varying curvature and length
-        auto whisker_lines = std::make_shared<LineData>();
+        auto whisker_builder = LineData::builder();
 
         // Create curved whisker traces at different time points
         for (int t = 10; t <= 90; t += 20) {
@@ -463,7 +467,7 @@ private:
                 xs.push_back(x);
                 ys.push_back(y);
             }
-            whisker_lines->emplaceAtTime(TimeFrameIndex(t), xs, ys);
+            whisker_builder.append(TimeFrameIndex(t), Line2D(xs, ys));
 
             // Secondary whisker - smaller arc below
             if (t >= 30) {
@@ -475,9 +479,10 @@ private:
                     xs2.push_back(x);
                     ys2.push_back(y);
                 }
-                whisker_lines->emplaceAtTime(TimeFrameIndex(t), xs2, ys2);
+                whisker_builder.append(TimeFrameIndex(t), Line2D(xs2, ys2));
             }
         }
+        auto whisker_lines = std::move(whisker_builder).build();
 
         m_data_manager->setData<LineData>("WhiskerTraces", whisker_lines, TimeKey("whisker_time"));
     }
@@ -487,20 +492,20 @@ private:
      */
     void createGeometricShapes() {
         // Create geometric shapes with different patterns
-        auto shape_lines = std::make_shared<LineData>();
+        auto shape_builder = LineData::builder();
 
         // Square at t=0
         {
             std::vector<float> xs = {0.0f, 10.0f, 10.0f, 0.0f, 0.0f};
             std::vector<float> ys = {0.0f, 0.0f, 10.0f, 10.0f, 0.0f};
-            shape_lines->emplaceAtTime(TimeFrameIndex(0), xs, ys);
+            shape_builder.append(TimeFrameIndex(0), Line2D(xs, ys));
         }
 
         // Triangle at t=20
         {
             std::vector<float> xs = {5.0f, 10.0f, 0.0f, 5.0f};
             std::vector<float> ys = {0.0f, 10.0f, 10.0f, 0.0f};
-            shape_lines->emplaceAtTime(TimeFrameIndex(2), xs, ys);
+            shape_builder.append(TimeFrameIndex(2), Line2D(xs, ys));
         }
 
         // Circle (octagon approximation) at t=40
@@ -511,7 +516,7 @@ private:
                 xs.push_back(5.0f + 5.0f * std::cos(angle));
                 ys.push_back(5.0f + 5.0f * std::sin(angle));
             }
-            shape_lines->emplaceAtTime(TimeFrameIndex(4), xs, ys);
+            shape_builder.append(TimeFrameIndex(4), Line2D(xs, ys));
         }
 
         // Multiple shapes at different times - star at t=60, circle at t=80
@@ -524,7 +529,7 @@ private:
                 xs1.push_back(15.0f + radius * std::cos(angle));
                 ys1.push_back(15.0f + radius * std::sin(angle));
             }
-            shape_lines->emplaceAtTime(TimeFrameIndex(6), xs1, ys1);
+            shape_builder.append(TimeFrameIndex(6), Line2D(xs1, ys1));
 
             // Small circle at t=80
             std::vector<float> xs2, ys2;
@@ -533,8 +538,9 @@ private:
                 xs2.push_back(25.0f + 3.0f * std::cos(angle));
                 ys2.push_back(25.0f + 3.0f * std::sin(angle));
             }
-            shape_lines->emplaceAtTime(TimeFrameIndex(8), xs2, ys2);
+            shape_builder.append(TimeFrameIndex(8), Line2D(xs2, ys2));
         }
+        auto shape_lines = std::move(shape_builder).build();
 
         m_data_manager->setData<LineData>("GeometricShapes", shape_lines, TimeKey("shape_time"));
     }
@@ -1267,8 +1273,6 @@ public:
         data_manager->setTime(TimeKey("test_time"), time_frame);
 
         // Create LineData with test lines
-        line_data = std::make_shared<LineData>();
-
         setupTestLines();
 
         // Register LineData with DataManager for entity expansion to work
@@ -1277,34 +1281,38 @@ public:
 
 private:
     void setupTestLines() {
+        auto line_builder = LineData::builder();
+
         // Time 10: Add 2 lines
         {
             std::vector<float> xs1 = {0.0f, 10.0f, 20.0f};
             std::vector<float> ys1 = {0.0f, 5.0f, 10.0f};
-            line_data->emplaceAtTime(TimeFrameIndex(10), xs1, ys1);
+            line_builder.append(TimeFrameIndex(10), Line2D(xs1, ys1));
 
             std::vector<float> xs2 = {5.0f, 15.0f};
             std::vector<float> ys2 = {2.0f, 8.0f};
-            line_data->emplaceAtTime(TimeFrameIndex(10), xs2, ys2);
+            line_builder.append(TimeFrameIndex(10), Line2D(xs2, ys2));
         }
 
         // Time 20: Add 2 lines
         {
             std::vector<float> xs1 = {1.0f, 11.0f, 21.0f};
             std::vector<float> ys1 = {1.0f, 6.0f, 11.0f};
-            line_data->emplaceAtTime(TimeFrameIndex(20), xs1, ys1);
+            line_builder.append(TimeFrameIndex(20), Line2D(xs1, ys1));
 
             std::vector<float> xs2 = {6.0f, 16.0f};
             std::vector<float> ys2 = {3.0f, 9.0f};
-            line_data->emplaceAtTime(TimeFrameIndex(20), xs2, ys2);
+            line_builder.append(TimeFrameIndex(20), Line2D(xs2, ys2));
         }
 
         // Time 30: Add 1 line
         {
             std::vector<float> xs1 = {2.0f, 12.0f, 22.0f, 32.0f};
             std::vector<float> ys1 = {2.0f, 7.0f, 12.0f, 17.0f};
-            line_data->emplaceAtTime(TimeFrameIndex(30), xs1, ys1);
+            line_builder.append(TimeFrameIndex(30), Line2D(xs1, ys1));
         }
+
+        line_data = std::move(line_builder).build();
     }
 
 public:

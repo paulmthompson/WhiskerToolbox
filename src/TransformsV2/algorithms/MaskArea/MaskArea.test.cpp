@@ -20,6 +20,7 @@
 #include <nlohmann/json.hpp>
 
 #include <iostream>
+#include <numeric>
 
 using namespace Neuralyzer::Transforms::V2::Examples;
 using namespace Neuralyzer::Transforms::V2;
@@ -86,11 +87,12 @@ TEST_CASE("TransformsV2 - Empty mask data via scenario",
     auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
 
     // Empty MaskData should produce empty result
-    auto result = std::make_shared<RaggedAnalogTimeSeries>();
+    auto builder = RaggedAnalogTimeSeries::builder();
     for (auto const elem: mask_data->elements()) {
         float const area = transform_fn(elem.data());
-        result->addAtTime(elem.time(), area, NotifyObservers::No);
+        builder.append(elem.time(), area);
     }
+    auto result = std::move(builder).build();
 
     REQUIRE(result->getTimeCount() == 0);
 }
@@ -103,15 +105,15 @@ TEST_CASE("TransformsV2 - Single mask at one timestamp via scenario",
     MaskAreaParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
 
-    auto result = std::make_shared<RaggedAnalogTimeSeries>();
+    auto builder = RaggedAnalogTimeSeries::builder();
     for (auto const elem: mask_data->elements()) {
         float const area = transform_fn(elem.data());
-        result->addAtTime(elem.time(), area, NotifyObservers::No);
+        builder.append(elem.time(), area);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
 
     REQUIRE(result->getTimeCount() == 1);
-    auto values = result->getSpanAtTime(TimeFrameIndex(10));
+    auto values = result->getSpanAtTime(ClockTicks{10});
     REQUIRE(values.size() == 1);
     REQUIRE(values[0] == 3.0f);
 }
@@ -124,15 +126,15 @@ TEST_CASE("TransformsV2 - Multiple masks at one timestamp via scenario",
     MaskAreaParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
 
-    auto result = std::make_shared<RaggedAnalogTimeSeries>();
+    auto builder = RaggedAnalogTimeSeries::builder();
     for (auto const elem: mask_data->elements()) {
         float const area = transform_fn(elem.data());
-        result->addAtTime(elem.time(), area, NotifyObservers::No);
+        builder.append(elem.time(), area);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
 
     REQUIRE(result->getTimeCount() == 1);
-    auto values = result->getSpanAtTime(TimeFrameIndex(20));
+    auto values = result->getSpanAtTime(ClockTicks{20});
     // V2 preserves individual mask areas: [3.0, 5.0]
     REQUIRE(values.size() == 2);
     REQUIRE(values[0] == 3.0f);
@@ -147,22 +149,22 @@ TEST_CASE("TransformsV2 - Masks across multiple timestamps via scenario",
     MaskAreaParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
 
-    auto result = std::make_shared<RaggedAnalogTimeSeries>();
+    auto builder = RaggedAnalogTimeSeries::builder();
     for (auto const elem: mask_data->elements()) {
         float const area = transform_fn(elem.data());
-        result->addAtTime(elem.time(), area, NotifyObservers::No);
+        builder.append(elem.time(), area);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
 
     REQUIRE(result->getTimeCount() == 2);
 
     // Check timestamp 30 - one mask with 2 pixels
-    auto values_30 = result->getSpanAtTime(TimeFrameIndex(30));
+    auto values_30 = result->getSpanAtTime(ClockTicks{30});
     REQUIRE(values_30.size() == 1);
     REQUIRE(values_30[0] == 2.0f);
 
     // Check timestamp 40 - two masks with 3 and 4 pixels
-    auto values_40 = result->getSpanAtTime(TimeFrameIndex(40));
+    auto values_40 = result->getSpanAtTime(ClockTicks{40});
     REQUIRE(values_40.size() == 2);
     REQUIRE(values_40[0] == 3.0f);
     REQUIRE(values_40[1] == 4.0f);
@@ -176,15 +178,15 @@ TEST_CASE("TransformsV2 - Empty mask (zero pixels) via scenario",
     MaskAreaParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
 
-    auto result = std::make_shared<RaggedAnalogTimeSeries>();
+    auto builder = RaggedAnalogTimeSeries::builder();
     for (auto const elem: mask_data->elements()) {
         float const area = transform_fn(elem.data());
-        result->addAtTime(elem.time(), area, NotifyObservers::No);
+        builder.append(elem.time(), area);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
 
     REQUIRE(result->getTimeCount() == 1);
-    auto values = result->getSpanAtTime(TimeFrameIndex(10));
+    auto values = result->getSpanAtTime(ClockTicks{10});
     REQUIRE(values.size() == 1);
     REQUIRE(values[0] == 0.0f);
 }
@@ -197,15 +199,15 @@ TEST_CASE("TransformsV2 - Large mask count via scenario",
     MaskAreaParams params;
     auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
 
-    auto result = std::make_shared<RaggedAnalogTimeSeries>();
+    auto builder = RaggedAnalogTimeSeries::builder();
     for (auto const elem: mask_data->elements()) {
         float const area = transform_fn(elem.data());
-        result->addAtTime(elem.time(), area, NotifyObservers::No);
+        builder.append(elem.time(), area);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
 
     REQUIRE(result->getTimeCount() == 1);
-    auto values = result->getSpanAtTime(TimeFrameIndex(30));
+    auto values = result->getSpanAtTime(ClockTicks{30});
     // 10 masks with areas 1, 2, 3, ..., 10
     REQUIRE(values.size() == 10);
 
@@ -225,7 +227,9 @@ TEST_CASE("TransformsV2 - DataManager JSON load via scenario",
     using namespace Neuralyzer::Transforms::V2;
 
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(400);
+    std::iota(times.begin(), times.end(), 0);
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Use scenario data
@@ -253,15 +257,15 @@ TEST_CASE("TransformsV2 - DataManager JSON load via scenario",
     REQUIRE(time_indices.size() == 3);
 
     // json_pipeline_multi_timestamp has masks at t=100 (3 pixels), t=200 (5 pixels), t=300 (2 pixels)
-    auto values_100 = areas->getSpanAtTime(TimeFrameIndex(100));
+    auto values_100 = areas->getSpanAtTime(ClockTicks{100});
     REQUIRE(values_100.size() == 1);
     REQUIRE(values_100[0] == 3.0f);
 
-    auto values_200 = areas->getSpanAtTime(TimeFrameIndex(200));
+    auto values_200 = areas->getSpanAtTime(ClockTicks{200});
     REQUIRE(values_200.size() == 1);
     REQUIRE(values_200[0] == 5.0f);
 
-    auto values_300 = areas->getSpanAtTime(TimeFrameIndex(300));
+    auto values_300 = areas->getSpanAtTime(ClockTicks{300});
     REQUIRE(values_300.size() == 1);
     REQUIRE(values_300[0] == 2.0f);
 }
@@ -300,7 +304,9 @@ TEST_CASE("TransformsV2 - DataManager multi-mask JSON via scenario",
     using namespace Neuralyzer::Transforms::V2;
 
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(600);
+    std::iota(times.begin(), times.end(), 0);
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Use scenario data
@@ -324,7 +330,7 @@ TEST_CASE("TransformsV2 - DataManager multi-mask JSON via scenario",
 
     // V2 preserves individual mask areas (unlike V1 which sums them)
     // json_pipeline_multi_mask has 2 masks at t=500 with areas 2 and 3
-    auto values = areas->getSpanAtTime(TimeFrameIndex(500));
+    auto values = areas->getSpanAtTime(ClockTicks{500});
     REQUIRE(values.size() == 2);
 
     // Areas should be 2 and 3
@@ -482,43 +488,43 @@ TEST_CASE("TransformsV2 - MaskData to RaggedAnalogTimeSeries Manual", "[transfor
                       Point2D<uint32_t>{0, 1},
                       Point2D<uint32_t>{1, 0},
                       Point2D<uint32_t>{1, 1}});
-        mask_data.addAtTime(TimeFrameIndex(0), mask1, NotifyObservers::No);
+        mask_data.addAtTime(ClockTicks{0}, mask1, NotifyObservers::No);
     }
 
     // Add two masks at time 10 (one with 2 pixels, one with 3 pixels)
     {
         Mask2D mask2({Point2D<uint32_t>{0, 0},
                       Point2D<uint32_t>{1, 0}});
-        mask_data.addAtTime(TimeFrameIndex(10), mask2, NotifyObservers::No);
+        mask_data.addAtTime(ClockTicks{10}, mask2, NotifyObservers::No);
 
         Mask2D mask3({Point2D<uint32_t>{0, 0},
                       Point2D<uint32_t>{0, 1},
                       Point2D<uint32_t>{0, 2}});
-        mask_data.addAtTime(TimeFrameIndex(10), mask3, NotifyObservers::No);
+        mask_data.addAtTime(ClockTicks{10}, mask3, NotifyObservers::No);
     }
 
     // Manually apply transform using range views
-    auto result_data = std::make_shared<RaggedAnalogTimeSeries>();
-    result_data->setTimeFrame(time_frame);
+    auto result_builder = RaggedAnalogTimeSeries::builder();
 
     MaskAreaParams params;
 
     // Process using the container's view interface
     for (auto const elem: mask_data.elements()) {
         float const area = calculateMaskArea(elem.data(), params);
-        result_data->addAtTime(elem.time(), area, NotifyObservers::No);
+        result_builder.append(elem.time(), area);
     }
+    auto result_data = std::move(result_builder).build(time_frame);
 
     // Verify results
     REQUIRE(result_data->getTimeCount() == 2);// Two distinct times
 
     // Check time 0 - should have one vector with [4.0]
-    auto data_at_0 = result_data->getSpanAtTime(TimeFrameIndex(0));
+    auto data_at_0 = result_data->getSpanAtTime(ClockTicks{0});
     REQUIRE(data_at_0.size() == 1);
     REQUIRE(data_at_0[0] == 4.0f);
 
     // Check time 10 - should have two vectors: [2.0] and [3.0]
-    auto data_at_10 = result_data->getSpanAtTime(TimeFrameIndex(10));
+    auto data_at_10 = result_data->getSpanAtTime(ClockTicks{10});
     REQUIRE(data_at_10.size() == 2);
     REQUIRE(data_at_10[0] == 2.0f);
     REQUIRE(data_at_10[1] == 3.0f);
@@ -543,16 +549,16 @@ TEST_CASE("TransformsV2 - Registry Materialize Container", "[transforms][v2][int
     mask_data.setTimeFrame(time_frame);
 
     // Add mask at time 0 (4 pixels)
-    mask_data.addAtTime(TimeFrameIndex(0),
+    mask_data.addAtTime(ClockTicks{0},
                         Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1},
                                 Point2D<uint32_t>{1, 0}, Point2D<uint32_t>{1, 1}}),
                         NotifyObservers::No);
 
     // Add two masks at time 10 (2 and 3 pixels)
-    mask_data.addAtTime(TimeFrameIndex(10),
+    mask_data.addAtTime(ClockTicks{10},
                         Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{1, 0}}),
                         NotifyObservers::No);
-    mask_data.addAtTime(TimeFrameIndex(10),
+    mask_data.addAtTime(ClockTicks{10},
                         Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1}, Point2D<uint32_t>{0, 2}}),
                         NotifyObservers::No);
 
@@ -577,12 +583,12 @@ TEST_CASE("TransformsV2 - Registry Materialize Container", "[transforms][v2][int
     REQUIRE(result.getTimeCount() == 2);
 
     // Check time 0
-    auto data_at_0 = result.getSpanAtTime(TimeFrameIndex(0));
+    auto data_at_0 = result.getSpanAtTime(ClockTicks{0});
     REQUIRE(data_at_0.size() == 1);
     REQUIRE(data_at_0[0] == 4.0f);
 
     // Check time 10
-    auto data_at_10 = result.getSpanAtTime(TimeFrameIndex(10));
+    auto data_at_10 = result.getSpanAtTime(ClockTicks{10});
     REQUIRE(data_at_10.size() == 2);
     REQUIRE(data_at_10[0] == 2.0f);
     REQUIRE(data_at_10[1] == 3.0f);
@@ -609,7 +615,7 @@ TEST_CASE("TransformsV2 - Range Views Work", "[transforms][v2][ranges]") {
             pixels.push_back(Point2D<uint32_t>{static_cast<uint32_t>(i), 0});
         }
         Mask2D mask(pixels);
-        mask_data.addAtTime(TimeFrameIndex(t * 10), mask, NotifyObservers::No);
+        mask_data.addAtTime(ClockTicks{t * 10}, mask, NotifyObservers::No);
     }
 
     // Test that we can iterate
@@ -656,19 +662,19 @@ TEST_CASE("TransformsV2 - Chained Transform: Mask Area + Sum Reduction", "[trans
     }
     Mask2D mask2(mask2_pixels);
 
-    mask_data.addAtTime(TimeFrameIndex(0), mask1, NotifyObservers::No);
-    mask_data.addAtTime(TimeFrameIndex(0), mask2, NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{0}, mask1, NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{0}, mask2, NotifyObservers::No);
 
     // Time 100: Three masks with areas 3, 7, 2
-    mask_data.addAtTime(TimeFrameIndex(100),
+    mask_data.addAtTime(ClockTicks{100},
                         Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{1, 0}, Point2D<uint32_t>{2, 0}}),
                         NotifyObservers::No);
-    mask_data.addAtTime(TimeFrameIndex(100),
+    mask_data.addAtTime(ClockTicks{100},
                         Mask2D({Point2D<uint32_t>{0, 1}, Point2D<uint32_t>{1, 1}, Point2D<uint32_t>{2, 1},
                                 Point2D<uint32_t>{3, 1}, Point2D<uint32_t>{4, 1}, Point2D<uint32_t>{5, 1},
                                 Point2D<uint32_t>{6, 1}}),
                         NotifyObservers::No);
-    mask_data.addAtTime(TimeFrameIndex(100),
+    mask_data.addAtTime(ClockTicks{100},
                         Mask2D({Point2D<uint32_t>{0, 2}, Point2D<uint32_t>{1, 2}}),
                         NotifyObservers::No);
 
@@ -677,7 +683,7 @@ TEST_CASE("TransformsV2 - Chained Transform: Mask Area + Sum Reduction", "[trans
     for (uint32_t i = 0; i < 20; ++i) {
         mask3_pixels.push_back(Point2D<uint32_t>{i, 3});
     }
-    mask_data.addAtTime(TimeFrameIndex(200), Mask2D(mask3_pixels), NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{200}, Mask2D(mask3_pixels), NotifyObservers::No);
 
     std::cout << "Input MaskData:\n";
     std::cout << "  Time 0: 2 masks (areas 10, 5)\n";
@@ -706,20 +712,20 @@ TEST_CASE("TransformsV2 - Chained Transform: Mask Area + Sum Reduction", "[trans
     // Verify intermediate result
     REQUIRE(ragged_result.getTimeCount() == 3);
 
-    auto data_at_0 = ragged_result.getSpanAtTime(TimeFrameIndex(0));
+    auto data_at_0 = ragged_result.getSpanAtTime(ClockTicks{0});
     REQUIRE(data_at_0.size() == 2);
     REQUIRE(data_at_0[0] == 10.0f);
     REQUIRE(data_at_0[1] == 5.0f);
     std::cout << "  Time 0: {" << data_at_0[0] << ", " << data_at_0[1] << "}\n";
 
-    auto data_at_100 = ragged_result.getSpanAtTime(TimeFrameIndex(100));
+    auto data_at_100 = ragged_result.getSpanAtTime(ClockTicks{100});
     REQUIRE(data_at_100.size() == 3);
     REQUIRE(data_at_100[0] == 3.0f);
     REQUIRE(data_at_100[1] == 7.0f);
     REQUIRE(data_at_100[2] == 2.0f);
     std::cout << "  Time 100: {" << data_at_100[0] << ", " << data_at_100[1] << ", " << data_at_100[2] << "}\n";
 
-    auto data_at_200 = ragged_result.getSpanAtTime(TimeFrameIndex(200));
+    auto data_at_200 = ragged_result.getSpanAtTime(ClockTicks{200});
     REQUIRE(data_at_200.size() == 1);
     REQUIRE(data_at_200[0] == 20.0f);
     std::cout << "  Time 200: {" << data_at_200[0] << "}\n";
@@ -736,7 +742,7 @@ TEST_CASE("TransformsV2 - Chained Transform: Mask Area + Sum Reduction", "[trans
     values.reserve(ragged_result.getTimeCount());
 
     for (auto const time: ragged_result.getTimesWithData()) {
-        auto const data_span = ragged_result.getSpanAtTime(time);
+        auto const data_span = ragged_result.getSpanAtTime(time_frame->getTimeAtIndex(time));
         // Apply sumReduction directly
         auto result_vec = sumReduction(data_span, sum_params);
         times.push_back(time);
@@ -781,18 +787,18 @@ TEST_CASE("TransformsV2 - Container Transform Helpers", "[transforms][v2][contai
     mask_data.setTimeFrame(time_frame);
 
     // Add masks with known areas
-    mask_data.addAtTime(TimeFrameIndex(0),
+    mask_data.addAtTime(ClockTicks{0},
                         Mask2D({{0, 0}, {1, 0}, {2, 0}, {3, 0}}),// 4 pixels
                         NotifyObservers::No);
-    mask_data.addAtTime(TimeFrameIndex(0),
+    mask_data.addAtTime(ClockTicks{0},
                         Mask2D({{0, 1}, {1, 1}}),// 2 pixels
                         NotifyObservers::No);
 
-    mask_data.addAtTime(TimeFrameIndex(10),
+    mask_data.addAtTime(ClockTicks{10},
                         Mask2D({{0, 0}, {1, 0}, {2, 0}}),// 3 pixels
                         NotifyObservers::No);
 
-    mask_data.addAtTime(TimeFrameIndex(20),
+    mask_data.addAtTime(ClockTicks{20},
                         Mask2D({{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}}),// 5 pixels
                         NotifyObservers::No);
 
@@ -806,13 +812,13 @@ TEST_CASE("TransformsV2 - Container Transform Helpers", "[transforms][v2][contai
     REQUIRE(ragged != nullptr);
     REQUIRE(ragged->getTimeCount() == 3);
 
-    auto data0 = ragged->getSpanAtTime(TimeFrameIndex(0));
+    auto data0 = ragged->getSpanAtTime(ClockTicks{0});
     REQUIRE(data0.size() == 2);
     REQUIRE(data0[0] == 4.0f);
     REQUIRE(data0[1] == 2.0f);
     std::cout << "  Time 0: {" << data0[0] << ", " << data0[1] << "} ✓\n";
 
-    auto data10 = ragged->getSpanAtTime(TimeFrameIndex(10));
+    auto data10 = ragged->getSpanAtTime(ClockTicks{10});
     REQUIRE(data10.size() == 1);
     REQUIRE(data10[0] == 3.0f);
     std::cout << "  Time 10: {" << data10[0] << "} ✓\n";
@@ -847,23 +853,23 @@ TEST_CASE("TransformsV2 - Transform Pipeline", "[transforms][v2][pipeline]") {
     // Time 0: masks with areas 10 and 5
     std::vector<Point2D<uint32_t>> pixels10;
     for (uint32_t i = 0; i < 10; ++i) pixels10.push_back({i, 0});
-    mask_data.addAtTime(TimeFrameIndex(0), Mask2D(pixels10), NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{0}, Mask2D(pixels10), NotifyObservers::No);
 
     std::vector<Point2D<uint32_t>> pixels5;
     for (uint32_t i = 0; i < 5; ++i) pixels5.push_back({i, 1});
-    mask_data.addAtTime(TimeFrameIndex(0), Mask2D(pixels5), NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{0}, Mask2D(pixels5), NotifyObservers::No);
 
     // Time 10: masks with areas 3, 7, 2
-    mask_data.addAtTime(TimeFrameIndex(10), Mask2D({{0, 0}, {1, 0}, {2, 0}}), NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{10}, Mask2D({{0, 0}, {1, 0}, {2, 0}}), NotifyObservers::No);
     std::vector<Point2D<uint32_t>> pixels7;
     for (uint32_t i = 0; i < 7; ++i) pixels7.push_back({i, 1});
-    mask_data.addAtTime(TimeFrameIndex(10), Mask2D(pixels7), NotifyObservers::No);
-    mask_data.addAtTime(TimeFrameIndex(10), Mask2D({{0, 2}, {1, 2}}), NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{10}, Mask2D(pixels7), NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{10}, Mask2D({{0, 2}, {1, 2}}), NotifyObservers::No);
 
     // Time 20: mask with area 20
     std::vector<Point2D<uint32_t>> pixels20;
     for (uint32_t i = 0; i < 20; ++i) pixels20.push_back({i, 0});
-    mask_data.addAtTime(TimeFrameIndex(20), Mask2D(pixels20), NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{20}, Mask2D(pixels20), NotifyObservers::No);
 
     std::cout << "Input: MaskData with areas {10,5}, {3,7,2}, {20}\n";
 
@@ -919,7 +925,7 @@ TEST_CASE("TransformsV2 - Fused Pipeline Execution", "[transforms][v2][pipeline]
         for (int j = 0; j < num_pixels; ++j) {
             pixels.push_back({static_cast<uint32_t>(j), static_cast<uint32_t>(i)});
         }
-        mask_data.addAtTime(TimeFrameIndex(i * 10), Mask2D(pixels), NotifyObservers::No);
+        mask_data.addAtTime(ClockTicks{i * 10}, Mask2D(pixels), NotifyObservers::No);
     }
 
     std::cout << "Input: MaskData with single masks of areas 5, 10, 15\n";
@@ -935,9 +941,9 @@ TEST_CASE("TransformsV2 - Fused Pipeline Execution", "[transforms][v2][pipeline]
         REQUIRE(ragged != nullptr);
         REQUIRE(ragged->getTimeCount() == 3);
 
-        auto data0 = ragged->getSpanAtTime(TimeFrameIndex(0));
-        auto data10 = ragged->getSpanAtTime(TimeFrameIndex(10));
-        auto data20 = ragged->getSpanAtTime(TimeFrameIndex(20));
+        auto data0 = ragged->getSpanAtTime(ClockTicks{0});
+        auto data10 = ragged->getSpanAtTime(ClockTicks{10});
+        auto data20 = ragged->getSpanAtTime(ClockTicks{20});
 
         REQUIRE(data0.size() == 1);
         REQUIRE(data0[0] == 5.0f);
@@ -975,11 +981,11 @@ TEST_CASE("TransformsV2 - Convenience Functions", "[transforms][v2][convenience]
 
     std::vector<Point2D<uint32_t>> pixels8;
     for (uint32_t i = 0; i < 8; ++i) pixels8.push_back({i, 0});
-    mask_data.addAtTime(TimeFrameIndex(0), Mask2D(pixels8), NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{0}, Mask2D(pixels8), NotifyObservers::No);
 
     std::vector<Point2D<uint32_t>> pixels12;
     for (uint32_t i = 0; i < 12; ++i) pixels12.push_back({i, 1});
-    mask_data.addAtTime(TimeFrameIndex(10), Mask2D(pixels12), NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{10}, Mask2D(pixels12), NotifyObservers::No);
 
     std::cout << "Input: MaskData with single masks of area 8 and 12\n";
 
@@ -1011,23 +1017,26 @@ TEST_CASE("TransformsV2 - DataManager Integration - load_data_from_json_config_v
     DataManager dm;
 
     // Create a TimeFrame for our data
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(600);
+    std::iota(times.begin(), times.end(), 0);
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test mask data in code
-    auto test_mask_data = std::make_shared<MaskData>();
+    auto test_mask_builder = MaskData::builder();
 
     // Add multiple masks at different timestamps
     std::vector<uint32_t> x1 = {1, 2, 3};
     std::vector<uint32_t> y1 = {1, 2, 3};
-    test_mask_data->addAtTime(TimeFrameIndex(100), Mask2D(x1, y1), NotifyObservers::No);
+    test_mask_builder.append(TimeFrameIndex(100), Mask2D(x1, y1));
 
     std::vector<uint32_t> x2 = {4, 5, 6, 7, 8};
     std::vector<uint32_t> y2 = {4, 5, 6, 7, 8};
-    test_mask_data->addAtTime(TimeFrameIndex(200), Mask2D(x2, y2), NotifyObservers::No);
+    test_mask_builder.append(TimeFrameIndex(200), Mask2D(x2, y2));
     std::vector<uint32_t> x3 = {9, 10};
     std::vector<uint32_t> y3 = {9, 10};
-    test_mask_data->addAtTime(TimeFrameIndex(300), Mask2D(x3, y3), NotifyObservers::No);
+    test_mask_builder.append(TimeFrameIndex(300), Mask2D(x3, y3));
+    auto test_mask_data = std::move(test_mask_builder).build();
 
     // Store the mask data in DataManager with a known key
     dm.setData("test_mask_data", test_mask_data, TimeKey("default"));
@@ -1052,17 +1061,17 @@ TEST_CASE("TransformsV2 - DataManager Integration - load_data_from_json_config_v
     REQUIRE(time_indices.size() == 3);
 
     // Check timestamp 100 (3 points)
-    auto values_100 = result_areas->getSpanAtTime(TimeFrameIndex(100));
+    auto values_100 = result_areas->getSpanAtTime(ClockTicks{100});
     REQUIRE(values_100.size() == 1);
     REQUIRE(values_100[0] == 3.0f);
 
     // Check timestamp 200 (5 points)
-    auto values_200 = result_areas->getSpanAtTime(TimeFrameIndex(200));
+    auto values_200 = result_areas->getSpanAtTime(ClockTicks{200});
     REQUIRE(values_200.size() == 1);
     REQUIRE(values_200[0] == 5.0f);
 
     // Check timestamp 300 (2 points)
-    auto values_300 = result_areas->getSpanAtTime(TimeFrameIndex(300));
+    auto values_300 = result_areas->getSpanAtTime(ClockTicks{300});
     REQUIRE(values_300.size() == 1);
     REQUIRE(values_300[0] == 2.0f);
 
@@ -1084,16 +1093,17 @@ TEST_CASE("TransformsV2 - DataManager Integration - load_data_from_json_config_v
     REQUIRE(result_empty_areas->getTimeCount() == 0);
 
     // Test with multiple masks at same timestamp
-    auto multi_mask_data = std::make_shared<MaskData>();
+    auto multi_mask_builder = MaskData::builder();
 
     // Add two masks at the same timestamp
     std::vector<uint32_t> x1_multi = {1, 2};
     std::vector<uint32_t> y1_multi = {1, 2};
-    multi_mask_data->addAtTime(TimeFrameIndex(500), Mask2D(x1_multi, y1_multi), NotifyObservers::No);
+    multi_mask_builder.append(TimeFrameIndex(500), Mask2D(x1_multi, y1_multi));
 
     std::vector<uint32_t> x2_multi = {3, 4, 5};
     std::vector<uint32_t> y2_multi = {3, 4, 5};
-    multi_mask_data->addAtTime(TimeFrameIndex(500), Mask2D(x2_multi, y2_multi), NotifyObservers::No);
+    multi_mask_builder.append(TimeFrameIndex(500), Mask2D(x2_multi, y2_multi));
+    auto multi_mask_data = std::move(multi_mask_builder).build();
     dm.setData("multi_mask_data", multi_mask_data, TimeKey("default"));
 
     auto const multi_pipeline = makeSingleStepPipeline(
@@ -1111,7 +1121,7 @@ TEST_CASE("TransformsV2 - DataManager Integration - load_data_from_json_config_v
     REQUIRE(result_multi_areas != nullptr);
 
     // Should have 2 values at timestamp 500 (one for each mask)
-    auto multi_values = result_multi_areas->getSpanAtTime(TimeFrameIndex(500));
+    auto multi_values = result_multi_areas->getSpanAtTime(ClockTicks{500});
     REQUIRE(multi_values.size() == 2);
 
     // Areas should be 2 and 3 (order may vary)
@@ -1124,14 +1134,15 @@ TEST_CASE("TransformsV2 - DataManager Integration - Pipeline Executor Direct", "
 
     // Create DataManager
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0, 1});
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test mask data
-    auto mask_data = std::make_shared<MaskData>();
+    auto mask_builder = MaskData::builder();
     std::vector<uint32_t> x = {1, 2, 3, 4, 5};
     std::vector<uint32_t> y = {1, 2, 3, 4, 5};
-    mask_data->addAtTime(TimeFrameIndex(0), Mask2D(x, y), NotifyObservers::No);
+    mask_builder.append(TimeFrameIndex(0), Mask2D(x, y));
+    auto mask_data = std::move(mask_builder).build();
     dm.setData("masks", mask_data, TimeKey("default"));
 
     // Create executor directly
@@ -1159,7 +1170,7 @@ TEST_CASE("TransformsV2 - DataManager Integration - Pipeline Executor Direct", "
     // Verify output - V2 outputs RaggedAnalogTimeSeries for ragged input
     auto areas = dm.getData<RaggedAnalogTimeSeries>("areas");
     REQUIRE(areas != nullptr);
-    auto values = areas->getSpanAtTime(TimeFrameIndex(0));
+    auto values = areas->getSpanAtTime(ClockTicks{0});
     REQUIRE(values.size() == 1);
     REQUIRE(values[0] == 5.0f);
 }

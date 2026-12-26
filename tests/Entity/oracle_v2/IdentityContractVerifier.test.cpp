@@ -82,8 +82,8 @@ struct MultiContainerFixture {
         auto intervals = dm.getData<DigitalIntervalSeries>("intervals");
         auto lines = dm.getData<LineData>("bystander_lines");
 
-        p0 = pts->addAtTime(TimeFrameIndex{5}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
-        p1 = pts->addAtTime(TimeFrameIndex{6}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+        p0 = pts->addAtTime(ClockTicks{5}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+        p1 = pts->addAtTime(ClockTicks{6}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
 
         events_a->addEvent(TimeFrameIndex{10});
         events_a->addEvent(TimeFrameIndex{20});
@@ -99,7 +99,7 @@ struct MultiContainerFixture {
         iv_1 = intervals->getStoredEntityId(1);
 
         lines->addAtTime(
-                TimeFrameIndex{3},
+                ClockTicks{3},
                 Line2D{std::vector<float>{0.0f, 1.0f}, std::vector<float>{1.0f, 2.0f}},
                 NotifyObservers::No);
 
@@ -343,7 +343,7 @@ TEST_CASE("ShadowOracle - Bucket 2 (PureMint) enforces fresh disjoint EntityIds 
         EntityInvariantOptions const inv_opts{};
 
         IdentitySnapshot const s0 = captureIdentitySnapshot(fix.dm);
-        (void) pts->addAtTime(TimeFrameIndex{5}, Point2D<float>{7.0f, 8.0f}, NotifyObservers::No);
+        (void) pts->addAtTime(ClockTicks{5}, Point2D<float>{7.0f, 8.0f}, NotifyObservers::No);
         IdentitySnapshot const s1 = captureIdentitySnapshot(fix.dm);
 
         ContractTargetScope add_scope = ContractTargetScope::forTarget("pts", "PointData::addAtTime");

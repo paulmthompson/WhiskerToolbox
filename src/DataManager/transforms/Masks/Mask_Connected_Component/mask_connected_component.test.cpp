@@ -42,7 +42,7 @@ TEST_CASE("MaskConnectedComponent - removes small components while preserving la
     REQUIRE(*times.begin() == TimeFrameIndex(0));
 
     // Get masks at time 0
-    auto const & result_masks = result->getAtTime(TimeFrameIndex(0));
+    auto const & result_masks = result->getAtTime(ClockTicks{0});
 
     // Should have one mask (the large component preserved)
     REQUIRE(result_masks.size() == 1);
@@ -63,7 +63,7 @@ TEST_CASE("MaskConnectedComponent - preserves all components when threshold is 1
 
     REQUIRE(result != nullptr);
 
-    auto const & result_masks = result->getAtTime(TimeFrameIndex(10));
+    auto const & result_masks = result->getAtTime(ClockTicks{10});
 
     // Should preserve all 3 components
     REQUIRE(result_masks.size() == 3);
@@ -89,7 +89,7 @@ TEST_CASE("MaskConnectedComponent - removes all components when threshold is too
     REQUIRE(result != nullptr);
 
     // Should have no masks at time 5 (all removed)
-    auto const & result_masks = result->getAtTime(TimeFrameIndex(5));
+    auto const & result_masks = result->getAtTime(ClockTicks{5}, ClockLookupMode::Exact);
     REQUIRE(result_masks.empty());
 
     // Should have no times with data
@@ -131,16 +131,16 @@ TEST_CASE("MaskConnectedComponent - handles multiple time points",
     REQUIRE(*it == TimeFrameIndex(2));
 
     // Verify preserved components have correct sizes
-    auto const & masks_t0 = result->getAtTime(TimeFrameIndex(0));
+    auto const & masks_t0 = result->getAtTime(ClockTicks{0});
     REQUIRE(masks_t0.size() == 1);
     REQUIRE(masks_t0[0].size() == 6);
 
-    auto const & masks_t2 = result->getAtTime(TimeFrameIndex(2));
+    auto const & masks_t2 = result->getAtTime(ClockTicks{2});
     REQUIRE(masks_t2.size() == 1);
     REQUIRE(masks_t2[0].size() == 5);
 
     // Time 1 should be empty
-    auto const & masks_t1 = result->getAtTime(TimeFrameIndex(1));
+    auto const & masks_t1 = result->getAtTime(ClockTicks{1}, ClockLookupMode::Exact);
     REQUIRE(masks_t1.empty());
 }
 
@@ -193,7 +193,7 @@ TEST_CASE("MaskConnectedComponentOperation - execute operation",
     auto result = std::get<std::shared_ptr<MaskData>>(result_variant);
     REQUIRE(result != nullptr);
 
-    auto const & result_masks = result->getAtTime(TimeFrameIndex(0));
+    auto const & result_masks = result->getAtTime(ClockTicks{0});
     REQUIRE(result_masks.size() == 1);    // Only large component preserved
     REQUIRE(result_masks[0].size() == 12);// Large component has 12 pixels
 }
@@ -206,7 +206,7 @@ TEST_CASE("Data Transform: Mask Connected Component - JSON pipeline",
           "[transforms][mask_connected_component][json][scenario]") {
     // Create DataManager and register test data
     auto dm = std::make_unique<DataManager>();
-    auto time_frame = std::make_shared<TimeFrame>();
+    auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0});
     dm->setTime(TimeKey("default"), time_frame);
 
     auto mask_data = mask_scenarios::json_pipeline_mixed();
@@ -259,7 +259,7 @@ TEST_CASE("Data Transform: Mask Connected Component - JSON pipeline",
     REQUIRE(result_mask != nullptr);
 
     // Verify the connected component filtering results
-    auto const & result_masks = result_mask->getAtTime(TimeFrameIndex(0));
+    auto const & result_masks = result_mask->getAtTime(ClockTicks{0});
     REQUIRE(result_masks.size() == 2);// Should have 2 components (large and medium)
 
     // Check that we have the correct total number of pixels
@@ -281,7 +281,7 @@ TEST_CASE("Data Transform: Mask Connected Component - strict threshold JSON pipe
           "[transforms][mask_connected_component][json][scenario]") {
     // Create DataManager and register test data
     auto dm = std::make_unique<DataManager>();
-    auto time_frame = std::make_shared<TimeFrame>();
+    auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0});
     dm->setTime(TimeKey("default"), time_frame);
 
     auto mask_data = mask_scenarios::json_pipeline_mixed();
@@ -333,7 +333,7 @@ TEST_CASE("Data Transform: Mask Connected Component - strict threshold JSON pipe
     auto result_mask_strict = dm->getData<MaskData>("strictly_filtered_mask");
     REQUIRE(result_mask_strict != nullptr);
 
-    auto const & result_masks_strict = result_mask_strict->getAtTime(TimeFrameIndex(0));
+    auto const & result_masks_strict = result_mask_strict->getAtTime(ClockTicks{0});
     REQUIRE(result_masks_strict.size() == 1);   // Should have only 1 component (large)
     REQUIRE(result_masks_strict[0].size() == 9);// Large component has 9 pixels
 
@@ -349,7 +349,7 @@ TEST_CASE("Data Transform: Mask Connected Component - permissive threshold JSON 
           "[transforms][mask_connected_component][json][scenario]") {
     // Create DataManager and register test data
     auto dm = std::make_unique<DataManager>();
-    auto time_frame = std::make_shared<TimeFrame>();
+    auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0});
     dm->setTime(TimeKey("default"), time_frame);
 
     auto mask_data = mask_scenarios::json_pipeline_mixed();
@@ -401,7 +401,7 @@ TEST_CASE("Data Transform: Mask Connected Component - permissive threshold JSON 
     auto result_mask_permissive = dm->getData<MaskData>("permissive_filtered_mask");
     REQUIRE(result_mask_permissive != nullptr);
 
-    auto const & result_masks_permissive = result_mask_permissive->getAtTime(TimeFrameIndex(0));
+    auto const & result_masks_permissive = result_mask_permissive->getAtTime(ClockTicks{0});
     REQUIRE(result_masks_permissive.size() == 3);// Should preserve all 3 components
 
     // Check total pixels in permissive result
