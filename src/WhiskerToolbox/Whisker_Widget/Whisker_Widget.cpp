@@ -34,6 +34,26 @@
 #include <limits>
 #include <string>
 
+namespace {
+
+[[nodiscard]] ClockTicks resolveClockTicks(TimePosition const & position) {
+    if (position.time_frame && position.time_frame->getTotalFrameCount() > 0) {
+        return position.time_frame->getTimeAtIndex(position.index);
+    }
+    return ClockTicks{position.index.getValue()};
+}
+
+[[nodiscard]] ClockTicks resolveIndexToClockTicks(
+        std::shared_ptr<TimeFrame> const & time_frame,
+        TimeFrameIndex index) {
+    if (time_frame && time_frame->getTotalFrameCount() > 0) {
+        return time_frame->getTimeAtIndex(index);
+    }
+    return ClockTicks{index.getValue()};
+}
+
+}// namespace
+
 Line2D & convert_to_Line2D(whisker::Line2D & whisker_line) {
     return reinterpret_cast<Line2D &>(whisker_line);
 }
@@ -451,7 +471,7 @@ void Whisker_Widget::_dlAddMemoryButton() {
         std::cout << "Whisker named " << whisker_name << " does not exist" << std::endl;
         return;
     }
-    auto const whisker = whisker_data->getAtTime(TimeFrameIndex(current_time));
+    auto const whisker = whisker_data->getAtTime(resolveClockTicks(current_position));
 
     if (whisker.empty()) {
         std::cout << "No whisker available for " << whisker_name << std::endl;
@@ -479,10 +499,8 @@ void Whisker_Widget::_traceWhiskersDL(std::vector<uint8_t> image, ImageSize cons
 
     auto mask_data = _data_manager->getData<MaskData>("SAM_output");
 
-    auto const current_position = _state->current_position;
-    auto const current_time = current_position.convertTo(mask_data->getTimeFrame().get()).getValue();
-
-    mask_data->addAtTime(TimeFrameIndex(current_time), mask_output, NotifyObservers::No);
+    ClockTicks const current_ticks = resolveClockTicks(_state->current_position);
+    mask_data->addAtTime(current_ticks, mask_output, NotifyObservers::No);
     mask_data->notifyObservers();
 
 
@@ -625,10 +643,12 @@ void Whisker_Widget::_loadJaneliaWhiskers() {
     }
 
     auto whiskers_from_janelia = whisker::load_janelia_whiskers(janelia_name.toStdString());
+    auto const unlabeled_tf = unlabeled->getTimeFrame();
 
     for (auto & [time, whiskers_in_frame]: whiskers_from_janelia) {
+        ClockTicks const frame_ticks = resolveIndexToClockTicks(unlabeled_tf, TimeFrameIndex(time));
         for (auto & w: whiskers_in_frame) {
-            unlabeled->addAtTime(TimeFrameIndex(time), convert_to_Line2D(w), NotifyObservers::No);
+            unlabeled->addAtTime(frame_ticks, convert_to_Line2D(w), NotifyObservers::No);
         }
     }
 }
@@ -654,13 +674,14 @@ namespace {
 void clearLineFrameViaCommandOrDirect(
         DataManager * dm,
         std::string const & line_key,
-        TimeIndexAndFrame const & index_and_frame,
+        TimeFrameIndex current_time,
+        ClockTicks current_ticks,
         commands::CommandDispatcher * dispatcher) {
     if (dispatcher != nullptr) {
         commands::register_core_commands();
         commands::ClearLineDataAtTimeParams params{
                 .data_key = line_key,
-                .time = index_and_frame.index.getValue()};
+                .time = current_time.getValue()};
         auto const res = dispatcher->dispatchSingle("ClearLineDataAtTime", rfl::json::write(params));
         if (res.success) {
             return;
@@ -670,7 +691,7 @@ void clearLineFrameViaCommandOrDirect(
     }
 
     if (auto line_data = dm ? dm->getData<LineData>(line_key) : nullptr) {
-        line_data->clearAtTime(index_and_frame, NotifyObservers::No);
+        line_data->clearAtTime(current_ticks, NotifyObservers::No);
     }
 }
 
@@ -700,21 +721,25 @@ void order_whiskers_by_position(
         return;
     }
 
-    auto current_index_and_frame = TimeIndexAndFrame(current_time, dm->getTime(TimeKey("time")).get());
+    auto const time_frame = dm->getTime(TimeKey("time"));
+    ClockTicks const current_ticks = resolveIndexToClockTicks(time_frame, current_time);
 
-    auto const whiskers_view = unlabeled->getAtTime(current_time);
+    auto const whiskers_view = unlabeled->getAtTime(current_ticks);
     std::vector<Line2D> whiskers(whiskers_view.begin(), whiskers_view.end());
 
     std::map<int, Line2D> previous_whiskers;
-    for (int i = 0; i < num_whisker_to_track; ++i) {
+    if (current_time > TimeFrameIndex(0)) {
+        ClockTicks const prev_ticks = resolveIndexToClockTicks(time_frame, current_time - TimeFrameIndex(1));
+        for (int i = 0; i < num_whisker_to_track; ++i) {
 
-        std::string const whisker_name = whisker_group_name + "_" + std::to_string(i);
+            std::string const whisker_name = whisker_group_name + "_" + std::to_string(i);
 
-        if (auto prev_data = dm->getData<LineData>(whisker_name)) {
-            auto whisker = prev_data->getAtTime(current_time - TimeFrameIndex(1));
-            if (!whisker.empty()) {
-                if (!whisker[0].empty()) {
-                    previous_whiskers[i] = whisker[0];
+            if (auto prev_data = dm->getData<LineData>(whisker_name)) {
+                auto whisker = prev_data->getAtTime(prev_ticks);
+                if (!whisker.empty()) {
+                    if (!whisker[0].empty()) {
+                        previous_whiskers[i] = whisker[0];
+                    }
                 }
             }
         }
@@ -746,16 +771,16 @@ void order_whiskers_by_position(
         if (assigned_ids[i] != -1) {
             std::string const whisker_name = whisker_group_name + "_" + std::to_string(assigned_ids[i]);
             if (auto target_data = dm->getData<LineData>(whisker_name)) {
-                clearLineFrameViaCommandOrDirect(dm, whisker_name, current_index_and_frame, dispatcher);
-                target_data->addAtTime(current_time, whiskers[i], NotifyObservers::Yes);
+                clearLineFrameViaCommandOrDirect(dm, whisker_name, current_time, current_ticks, dispatcher);
+                target_data->addAtTime(current_ticks, whiskers[i], NotifyObservers::Yes);
             }
         }
     }
 
-    clearLineFrameViaCommandOrDirect(dm, "unlabeled_whiskers", current_index_and_frame, dispatcher);
+    clearLineFrameViaCommandOrDirect(dm, "unlabeled_whiskers", current_time, current_ticks, dispatcher);
     for (std::size_t i = 0; i < whiskers.size(); ++i) {
         if (assigned_ids[i] == -1) {
-            unlabeled->addAtTime(current_time, whiskers[i], NotifyObservers::Yes);
+            unlabeled->addAtTime(current_ticks, whiskers[i], NotifyObservers::Yes);
         }
     }
 }
@@ -783,12 +808,12 @@ void add_whiskers_to_data_manager(
         return;
     }
 
-    auto current_index_and_frame = TimeIndexAndFrame(current_time, dm->getTime(TimeKey("time")).get());
+    ClockTicks const current_ticks = resolveIndexToClockTicks(dm->getTime(TimeKey("time")), current_time);
 
-    clearLineFrameViaCommandOrDirect(dm, "unlabeled_whiskers", current_index_and_frame, dispatcher);
+    clearLineFrameViaCommandOrDirect(dm, "unlabeled_whiskers", current_time, current_ticks, dispatcher);
 
     for (auto & w: whiskers) {
-        unlabeled->addAtTime(current_time, w, NotifyObservers::No);
+        unlabeled->addAtTime(current_ticks, w, NotifyObservers::No);
     }
 
     if (num_whisker_to_track > 0) {
@@ -867,10 +892,14 @@ void Whisker_Widget::_updateWhiskerPadFromSelection() {
             ui->whisker_pad_frame_spinbox->setMaximum(clampToSpinBox(max_time.getValue()));
 
             // Set to current time if available, otherwise first available time
-            auto const current_position = _state->current_position;
-            auto const current_time = current_position.convertTo(point_data->getTimeFrame().get());
-            if (std::find(times_with_data.begin(), times_with_data.end(), current_time) != times_with_data.end()) {
-                ui->whisker_pad_frame_spinbox->setValue(clampToSpinBox(current_time.getValue()));
+            ClockTicks const current_ticks = resolveClockTicks(_state->current_position);
+            auto const resolved_time =
+                    point_data->getTimeFrame()
+                            ? point_data->getTimeFrame()->resolveIndexAtTime(current_ticks)
+                            : std::optional<TimeFrameIndex>{_state->current_position.index};
+            if (resolved_time.has_value() &&
+                std::find(times_with_data.begin(), times_with_data.end(), *resolved_time) != times_with_data.end()) {
+                ui->whisker_pad_frame_spinbox->setValue(clampToSpinBox(resolved_time->getValue()));
             } else {
                 ui->whisker_pad_frame_spinbox->setValue(clampToSpinBox(min_time.getValue()));
             }
@@ -901,7 +930,8 @@ void Whisker_Widget::_updateWhiskerPadLabel() {
     }
 
     int const frame = ui->whisker_pad_frame_spinbox->value();
-    auto points_at_frame = point_data->getAtTime(TimeFrameIndex(frame));
+    ClockTicks const frame_ticks = resolveIndexToClockTicks(point_data->getTimeFrame(), TimeFrameIndex(frame));
+    auto points_at_frame = point_data->getAtTime(frame_ticks);
 
     if (points_at_frame.empty()) {
         ui->whisker_pad_pos_label->setText("(no data)");
@@ -939,7 +969,8 @@ void Whisker_Widget::_createNewWhiskerPad() {
 
         // Create a new point at frame one with value 0,0
         if (auto pad_data = _data_manager->getData<PointData>(new_key)) {
-            pad_data->addAtTime(TimeFrameIndex(0), {0.0f, 0.0f}, NotifyObservers::No);
+            ClockTicks const initial_ticks = resolveIndexToClockTicks(pad_data->getTimeFrame(), TimeFrameIndex(0));
+            pad_data->addAtTime(initial_ticks, {0.0f, 0.0f}, NotifyObservers::No);
         }
 
         // Repopulate the combo box to include the new entry

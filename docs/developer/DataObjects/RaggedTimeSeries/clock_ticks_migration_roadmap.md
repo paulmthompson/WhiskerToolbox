@@ -298,9 +298,9 @@ Migrate every caller that already converts between clocks (projecting `TimePosit
   - `src/WhiskerToolbox/Media_Widget/UI/SubWidgets/MediaPoint_Widget/MediaPoint_Widget.cpp`: replace `convertTo` + `addAtTime` (lines 232–236) with `ClockTicks`.
   - `src/WhiskerToolbox/Media_Widget/UI/SubWidgets/MediaLine_Widget/MediaLine_Widget.cpp` & `Core/LineDrawOperations.cpp`: replace `convertTo` + `getEntityIdsAtTime` + `getAtTime` (lines 1299–1302), `LoadFrame` (line 949), and `commitNewLineAtTime` / `entityExistsAtTime` with `ClockTicks`.
   - Update `MediaPropertiesWidget.test.cpp` (lines 405–406, 516–517).
-- [ ] **2.2 `Grabcut_Widget`:**
+- [x] **2.2 `Grabcut_Widget`:**
   - `src/WhiskerToolbox/Grabcut_Widget/Grabcut_Widget.cpp` (lines 231–234): replace `TimeIndexAndFrame` with `ClockTicks`.
-- [ ] **2.3 `Whisker_Widget`:**
+- [x] **2.3 `Whisker_Widget`:**
   - `src/WhiskerToolbox/Whisker_Widget/Whisker_Widget.cpp` (lines 454, 485, 498, 631, 657–795, 904, 942): replace `TimeIndexAndFrame` and `convertTo` calls with `ClockTicks`; review `current_time - TimeFrameIndex(1)` at line 714 (previous-frame lookup).
 - [ ] **2.4 `TableView`:**
   - `src/DataManager/utils/TableView/computers/LineLengthComputer.h` (lines 67, 88, 100)

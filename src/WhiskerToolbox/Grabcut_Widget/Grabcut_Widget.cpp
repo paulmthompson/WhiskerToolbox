@@ -11,6 +11,17 @@
 
 #include <iostream>
 
+namespace {
+
+[[nodiscard]] ClockTicks resolveClockTicks(TimePosition const & position) {
+    if (position.time_frame && position.time_frame->getTotalFrameCount() > 0) {
+        return position.time_frame->getTimeAtIndex(position.index);
+    }
+    return ClockTicks{position.index.getValue()};
+}
+
+}// namespace
+
 /**
  * @brief Constructor for Grabcut Widget.
  * @param scene
@@ -228,10 +239,9 @@ void Grabcut_Widget::_saveMask() {
     }
     mask_data->setImageSize({_width, _height});
 
-    auto current_index_and_frame = TimeIndexAndFrame(_time_position.index, _time_position.time_frame.get());
-    mask_data->clearAtTime(current_index_and_frame,
-                           NotifyObservers::No);
-    mask_data->addAtTime(current_index_and_frame, pts, NotifyObservers::No);
+    ClockTicks const current_ticks = resolveClockTicks(_time_position);
+    mask_data->clearAtTime(current_ticks, NotifyObservers::No);
+    mask_data->addAtTime(current_ticks, pts, NotifyObservers::No);
     mask_data->notifyObservers();
     this->close();
 }
