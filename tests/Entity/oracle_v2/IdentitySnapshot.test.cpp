@@ -282,7 +282,7 @@ TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, Pa
         std::uint32_t const pts_ver_before = pts->version();
         CHECK_FALSE(pts->getMutableData(EntityId{999999}, NotifyObservers::No).has_value());
         CHECK_FALSE(pts->clearByEntityId(EntityId{999999}, NotifyObservers::No));
-        CHECK(pts->clearByEntityIds({EntityId{999999}}, NotifyObservers::No) == 0U);
+        CHECK(pts->clearByEntityIdsWithReceipt({EntityId{999999}}, NotifyObservers::No).removed_count == 0U);
         CHECK(pts->version() == pts_ver_before);
 
         // MediaData increments on config/data changes, not on same-value no-ops

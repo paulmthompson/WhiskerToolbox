@@ -321,7 +321,7 @@ TEST_CASE("ShadowOracle - Multi-clock TimeEntity namespace isolation, mixed-grou
     std::unordered_set<EntityId> const all_pts_ids(
             session.current_snapshot.containers_by_key.at("pts_a").sorted_unique_ids.begin(),
             session.current_snapshot.containers_by_key.at("pts_a").sorted_unique_ids.end());
-    (void) pts_a->clearByEntityIds(all_pts_ids, NotifyObservers::No);
+    (void) pts_a->clearByEntityIdsWithReceipt(all_pts_ids, NotifyObservers::No);
     dm.getData<DigitalEventSeries>("ev_a")->clear();
     session.current_snapshot = captureIdentitySnapshot(dm);
     (void) session.ledger.recordSnapshot(session.current_snapshot);

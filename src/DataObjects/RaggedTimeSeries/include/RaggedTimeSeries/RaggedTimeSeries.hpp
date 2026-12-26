@@ -959,29 +959,6 @@ public:
     }
 
     /**
-     * @brief Copy entries with specific EntityIds to another RaggedTimeSeries
-     *
-     * Copies all entries that match the given EntityIds to the target.
-     * Copied entries receive fresh EntityIds when @p target is bound to an `EntityRegistry`.
-     *
-     * @tparam DerivedTarget Concrete derived class type
-     * @param target The target to copy entries to
-     * @param entity_ids Set of EntityIds to copy
-     * @param notify If Yes, the target will notify its observers after the operation
-     * @return The number of entries actually copied
-     */
-    template<typename DerivedTarget>
-    std::size_t copyByEntityIds(DerivedTarget & target,
-                                std::unordered_set<EntityId> const & entity_ids,
-                                NotifyObservers notify)
-        requires(WithEntityIds)
-    {
-        return _copyByEntityIdsImpl(
-                       target, entity_ids, notify, nullptr, nullptr, /*build_receipt=*/false, nullptr)
-                .copied_count;
-    }
-
-    /**
      * @brief Copy entries matching @p entity_ids (from Owning, View, or Lazy storage without
      *        materializing temporary containers) into @p target and return a zero-snapshot
      *        @ref Neuralyzer::Entity::Lineage::CopyReceipt (`0` heap allocations on no-op).
@@ -1008,7 +985,6 @@ public:
                 notify,
                 src_time_frame,
                 dst_time_frame,
-                /*build_receipt=*/true,
                 out_minted_dst_ids);
     }
 
@@ -1099,37 +1075,17 @@ public:
     }
 
     /**
-     * @brief Move entries with specific EntityIds to another RaggedTimeSeries
-     *
-     * Moves all entries that match the given EntityIds to the target.
-     * The moved entries will keep the same EntityIds in the target and be removed from source.
-     *
-     * @tparam DerivedTarget The derived class type (LineData, MaskData, or PointData)
-     * @param target The target to move entries to
-     * @param entity_ids Set of EntityIds to move
-     * @param notify If true, both source and target will notify their observers after the operation
-     * @return The number of entries actually moved
-     * @perf_role RaggedTimeSeries::bulk_transfer
-     * @perf_time N
-     * @perf_alloc max_bytes_per_elem=400
-     */
-    template<typename DerivedTarget>
-    std::size_t moveByEntityIds(DerivedTarget & target,
-                                std::unordered_set<EntityId> const & entity_ids,
-                                NotifyObservers notify)
-        requires(WithEntityIds)
-    {
-        return _moveByEntityIdsImpl(
-                       target, entity_ids, notify, /*build_receipt=*/false, nullptr)
-                .moved_count;
-    }
-
-    /**
      * @brief Move entries matching @p entity_ids into @p target and return a zero-snapshot
      *        @ref Neuralyzer::Entity::Lineage::TransferReceipt (`0` heap allocations on no-op).
      *
+     * Moved entries preserve their original EntityIds in @p target and are removed from source
+     * without deep-copying @c TData payloads.
+     *
      * @param out_moved_ids Optional set cleared and populated with non-zero `EntityId`s actually transferred.
      * @throws std::runtime_error if either source or target storage is View or Lazy
+     * @perf_role RaggedTimeSeries::bulk_transfer
+     * @perf_time N
+     * @perf_alloc max_bytes_per_elem=400
      */
     template<typename DerivedTarget>
     [[nodiscard]] Neuralyzer::Entity::Lineage::TransferReceipt moveByEntityIdsWithReceipt(
@@ -1139,37 +1095,15 @@ public:
             std::unordered_set<EntityId> * out_moved_ids = nullptr)
         requires(WithEntityIds)
     {
-        return _moveByEntityIdsImpl(
-                target, entity_ids, notify, /*build_receipt=*/true, out_moved_ids);
-    }
-
-    /**
-     * @brief Move entries with specific EntityIds to another RaggedTimeSeries at explicit target timestamps
-     *
-     * Supports cross-clock transfers (with converted destination timestamps) and exact-timestamp
-     * undo restoration without deep-copying TData payloads while preserving EntityIds.
-     *
-     * @tparam DerivedTarget Concrete derived class type
-     * @param target The target series to move entries to
-     * @param target_times_by_id Map from EntityId to destination TimeFrameIndex in @p target
-     * @param notify If Yes, both source and target notify their observers after the operation
-     * @return The number of entries actually moved
-     */
-    template<typename DerivedTarget>
-    std::size_t moveByEntityIdsAtTimes(
-            DerivedTarget & target,
-            std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
-            NotifyObservers notify)
-        requires(WithEntityIds)
-    {
-        return _moveByEntityIdsAtTimesImpl(
-                       target, target_times_by_id, notify, /*build_receipt=*/false, nullptr)
-                .moved_count;
+        return _moveByEntityIdsImpl(target, entity_ids, notify, out_moved_ids);
     }
 
     /**
      * @brief Move entries to @p target at explicit per-entity timestamps and return a zero-snapshot
      *        @ref Neuralyzer::Entity::Lineage::TransferReceipt (`0` heap allocations on no-op).
+     *
+     * Supports cross-clock transfers (with converted destination timestamps) and exact-timestamp
+     * undo restoration without deep-copying @c TData payloads while preserving EntityIds.
      *
      * @param out_moved_ids Optional set cleared and populated with non-zero `EntityId`s actually transferred.
      * @throws std::runtime_error if either source or target storage is View or Lazy
@@ -1182,8 +1116,7 @@ public:
             std::unordered_set<EntityId> * out_moved_ids = nullptr)
         requires(WithEntityIds)
     {
-        return _moveByEntityIdsAtTimesImpl(
-                target, target_times_by_id, notify, /*build_receipt=*/true, out_moved_ids);
+        return _moveByEntityIdsAtTimesImpl(target, target_times_by_id, notify, out_moved_ids);
     }
 
     /**
@@ -1194,7 +1127,7 @@ public:
      * target are left unchanged. Source EntityIds are preserved in the target.
      * The source is not modified.
      *
-     * Cross-time removal via @c clearByEntityIds applies only to registered
+     * Cross-time removal via @c clearByEntityIdsWithReceipt applies only to registered
      * EntityIds (non-sentinel). @c EntityId(0) is treated as anonymous and is not
      * used for global identity cleanup.
      *
@@ -1474,15 +1407,6 @@ public:
     }
 
     /**
-     * @brief Clear multiple data entries by their EntityIds in a single pass
-     */
-    size_t clearByEntityIds(std::unordered_set<EntityId> const & entity_ids, NotifyObservers notify)
-        requires(WithEntityIds)
-    {
-        return _clearByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/false).removed_count;
-    }
-
-    /**
      * @brief Remove all entries matching @p entity_ids in a single $O(N)$ compaction pass and
      *        return a @ref Neuralyzer::Entity::Lineage::RemovalReceipt (`0` heap allocations on no-op).
      *
@@ -1494,7 +1418,7 @@ public:
             NotifyObservers notify)
         requires(WithEntityIds)
     {
-        return _clearByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/true);
+        return _clearByEntityIdsImpl(entity_ids, notify);
     }
 
     /**
@@ -2408,7 +2332,6 @@ protected:
             NotifyObservers notify,
             TimeFrame const * src_time_frame,
             TimeFrame const * dst_time_frame,
-            bool build_receipt,
             std::unordered_set<EntityId> * out_minted_dst_ids) const
         requires(WithEntityIds)
     {
@@ -2502,10 +2425,6 @@ protected:
             target.notifyObservers();
         }
 
-        if (!build_receipt) {
-            return Neuralyzer::Entity::Lineage::CopyReceipt{.copied_count = copied_count};
-        }
-
         std::vector<std::size_t> dst_cuts;
         std::vector<std::size_t> src_idx_by_cut;
         dst_cuts.reserve(copied_count);
@@ -2523,7 +2442,6 @@ protected:
             DerivedTarget & target,
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify,
-            bool build_receipt,
             std::unordered_set<EntityId> * out_moved_ids)
         requires(WithEntityIds)
     {
@@ -2538,7 +2456,6 @@ protected:
                     return std::nullopt;
                 },
                 notify,
-                build_receipt,
                 out_moved_ids);
     }
 
@@ -2547,7 +2464,6 @@ protected:
             DerivedTarget & target,
             std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
             NotifyObservers notify,
-            bool build_receipt,
             std::unordered_set<EntityId> * out_moved_ids)
         requires(WithEntityIds)
     {
@@ -2563,7 +2479,6 @@ protected:
                     return std::nullopt;
                 },
                 notify,
-                build_receipt,
                 out_moved_ids);
     }
 
@@ -2573,7 +2488,6 @@ protected:
             bool request_empty,
             MatchFn && match_dst_time,
             NotifyObservers notify,
-            bool build_receipt,
             std::unordered_set<EntityId> * out_moved_ids)
         requires(WithEntityIds)
     {
@@ -2690,10 +2604,6 @@ protected:
             notifyObservers();
         }
 
-        if (!build_receipt) {
-            return Neuralyzer::Entity::Lineage::TransferReceipt{.moved_count = moved_count};
-        }
-
         std::vector<std::size_t> dst_cuts;
         std::vector<std::size_t> src_idx_by_cut;
         dst_cuts.reserve(moved_count);
@@ -2708,8 +2618,7 @@ protected:
 
     Neuralyzer::Entity::Lineage::RemovalReceipt _clearByEntityIdsImpl(
             std::unordered_set<EntityId> const & entity_ids,
-            NotifyObservers notify,
-            bool build_receipt)
+            NotifyObservers notify)
         requires(WithEntityIds)
     {
         auto const * owning_const = _storage.tryGetOwning();
@@ -2757,11 +2666,9 @@ protected:
 
         Neuralyzer::Entity::Lineage::RemovalReceipt receipt;
         receipt.removed_count = removed;
-        if (build_receipt) {
-            receipt.survivors =
-                    Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedIndices(
-                            n_before, erased_indices);
-        }
+        receipt.survivors =
+                Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedIndices(
+                        n_before, erased_indices);
         return receipt;
     }
 

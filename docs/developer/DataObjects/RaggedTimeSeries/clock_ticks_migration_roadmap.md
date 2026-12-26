@@ -280,7 +280,7 @@ Immediately shed dead pre-view / pre-unification APIs and non-receipt duplicates
   - Delete `getElementsInRange` (all overloads) — update the 9 test calls to use `createView(src, ClockTicksInterval)` + `elements()`.
   - Delete `createFilteredCopy` (from both `RaggedTimeSeries.hpp` & `SpatialRaggedTimeSeries.hpp`) and `getDataByEntityIds` (both overloads) — update the 8 test calls to use `createView(src, entity_ids)`.
   - Delete `getSpanAtTime(TimeIndexAndFrame)` and `setDataAtTime` (both `TimeFrameIndex` and `TimeIndexAndFrame` overloads; migrate test calls to `clearAtTime` + `addAtTime` or `Builder`).
-- [ ] **1.3 Consolidate Entity-Set Mutations onto `*WithReceipt`:**
+- [x] **1.3 Consolidate Entity-Set Mutations onto `*WithReceipt`:**
   - Delete non-receipt `moveByEntityIdsAtTimes` (0 prod, 0 test), `copyByEntityIds`, `moveByEntityIds`, and `clearByEntityIds` on `RaggedTimeSeries`.
   - Update `tests/Entity/oracle_v2/` (`ShadowOracle` method tables) and unit tests to invoke the zero-allocation `*WithReceipt` variants directly.
 - [ ] **1.4 Delete Obsolete `RaggedAnalogTimeSeries` Wrappers (`0` prod callers):**

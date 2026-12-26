@@ -3,8 +3,9 @@
  * @brief Integration tests for copy/move-by-EntityID on RaggedTimeSeries types
  *
  * These tests require DataManager (heavy dependency) to wire up the
- * EntityRegistry. They verify that copyByEntityIds / moveByEntityIds work
- * correctly for every RaggedTimeSeries-derived type.
+ * EntityRegistry. They verify that copyByEntityIdsWithReceipt /
+ * moveByEntityIdsWithReceipt work correctly for every RaggedTimeSeries-derived
+ * type.
  *
  * To add a new type, add a RaggedTestTraits specialization and append the
  * type to the TEMPLATE_TEST_CASE type lists below.
@@ -64,7 +65,8 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - Copy by EntityID",
         REQUIRE(ids_10.size() == 2);
 
         std::unordered_set<EntityId> const id_set(ids_10.begin(), ids_10.end());
-        std::size_t const copied = fx.source->copyByEntityIds(*fx.target, id_set, NotifyObservers::No);
+        std::size_t const copied =
+                fx.source->copyByEntityIdsWithReceipt(*fx.target, id_set, NotifyObservers::No).copied_count;
 
         REQUIRE(copied == 2);
 
@@ -88,7 +90,8 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - Copy by EntityID",
 
         std::vector<EntityId> mixed = {ids_10[0], ids_20[0]};
         std::unordered_set<EntityId> const id_set(mixed.begin(), mixed.end());
-        std::size_t const copied = fx.source->copyByEntityIds(*fx.target, id_set, NotifyObservers::No);
+        std::size_t const copied =
+                fx.source->copyByEntityIdsWithReceipt(*fx.target, id_set, NotifyObservers::No).copied_count;
 
         REQUIRE(copied == 2);
         REQUIRE(fx.target->getAtTime(TimeFrameIndex(10)).size() == 1);
@@ -97,7 +100,8 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - Copy by EntityID",
 
     SECTION("Copy — non-existent EntityIDs") {
         std::unordered_set<EntityId> const fake = {EntityId(99999), EntityId(88888)};
-        std::size_t const copied = fx.source->copyByEntityIds(*fx.target, fake, NotifyObservers::No);
+        std::size_t const copied =
+                fx.source->copyByEntityIdsWithReceipt(*fx.target, fake, NotifyObservers::No).copied_count;
 
         REQUIRE(copied == 0);
         REQUIRE(fx.target->getTimesWithData().empty());
@@ -105,7 +109,8 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - Copy by EntityID",
 
     SECTION("Copy — empty EntityID set") {
         std::unordered_set<EntityId> const empty_set;
-        std::size_t const copied = fx.source->copyByEntityIds(*fx.target, empty_set, NotifyObservers::No);
+        std::size_t const copied =
+                fx.source->copyByEntityIdsWithReceipt(*fx.target, empty_set, NotifyObservers::No).copied_count;
 
         REQUIRE(copied == 0);
         REQUIRE(fx.target->getTimesWithData().empty());
@@ -133,7 +138,8 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - Move by EntityID",
         REQUIRE(ids_10.size() == 2);
 
         std::unordered_set<EntityId> const id_set(ids_10.begin(), ids_10.end());
-        std::size_t const moved = fx.source->moveByEntityIds(*fx.target, id_set, NotifyObservers::No);
+        std::size_t const moved =
+                fx.source->moveByEntityIdsWithReceipt(*fx.target, id_set, NotifyObservers::No).moved_count;
 
         REQUIRE(moved == 2);
 
@@ -158,7 +164,8 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - Move by EntityID",
 
         std::vector<EntityId> mixed = {ids_10[0], ids_20[0]};
         std::unordered_set<EntityId> const id_set(mixed.begin(), mixed.end());
-        std::size_t const moved = fx.source->moveByEntityIds(*fx.target, id_set, NotifyObservers::No);
+        std::size_t const moved =
+                fx.source->moveByEntityIdsWithReceipt(*fx.target, id_set, NotifyObservers::No).moved_count;
 
         REQUIRE(moved == 2);
         REQUIRE(fx.source->getAtTime(TimeFrameIndex(10)).size() == 1);// 1 remaining
@@ -169,7 +176,8 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - Move by EntityID",
 
     SECTION("Move — non-existent EntityIDs") {
         std::unordered_set<EntityId> const fake = {EntityId(99999), EntityId(88888)};
-        std::size_t const moved = fx.source->moveByEntityIds(*fx.target, fake, NotifyObservers::No);
+        std::size_t const moved =
+                fx.source->moveByEntityIdsWithReceipt(*fx.target, fake, NotifyObservers::No).moved_count;
 
         REQUIRE(moved == 0);
         REQUIRE(fx.target->getTimesWithData().empty());
@@ -194,7 +202,7 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - Copy/Move preserves data integrity",
     SECTION("Copy preserves element count and size") {
         auto ids = fx.source->getEntityIdsAtTime(TimeFrameIndex(10));
         std::unordered_set<EntityId> const id_set(ids.begin(), ids.end());
-        fx.source->copyByEntityIds(*fx.target, id_set, NotifyObservers::No);
+        (void) fx.source->copyByEntityIdsWithReceipt(*fx.target, id_set, NotifyObservers::No);
 
         auto src_elems = fx.source->getAtTime(TimeFrameIndex(10));
         auto tgt_elems = fx.target->getAtTime(TimeFrameIndex(10));
@@ -210,7 +218,7 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - Copy/Move preserves data integrity",
         auto original_count = original.size();
 
         std::unordered_set<EntityId> const id_set(ids.begin(), ids.end());
-        fx.source->moveByEntityIds(*fx.target, id_set, NotifyObservers::No);
+        (void) fx.source->moveByEntityIdsWithReceipt(*fx.target, id_set, NotifyObservers::No);
 
         auto tgt_elems = fx.target->getAtTime(TimeFrameIndex(10));
         REQUIRE(tgt_elems.size() == original_count);

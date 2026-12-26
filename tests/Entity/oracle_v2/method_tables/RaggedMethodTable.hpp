@@ -358,13 +358,13 @@ struct RaggedMethodCatalog {
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
-        (void) primary.copyByEntityIds(*dst_ptr, subset, TestStochastic::randomNotify(rng));
+        (void) primary.copyByEntityIdsWithReceipt(*dst_ptr, subset, TestStochastic::randomNotify(rng));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
                 .scope = makeCopyScope(dst_key, key),
                 .type_name = kType,
-                .method_name = "copyByEntityIds"};
+                .method_name = "copyByEntityIdsWithReceipt"};
     }
 
     static MethodInvocationOutcome invokeClearByEntityId(
@@ -398,14 +398,14 @@ struct RaggedMethodCatalog {
             auto const live_ids = currentContainerIds(session, key);
             auto const subset = TestStochastic::pickRandomEntityIdSubset(
                     live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
-            (void) primary.clearByEntityIds(subset, TestStochastic::randomNotify(rng));
+            (void) primary.clearByEntityIdsWithReceipt(subset, TestStochastic::randomNotify(rng));
         }
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
                 .scope = makeTargetScope(key),
                 .type_name = kType,
-                .method_name = "clearByEntityIds"};
+                .method_name = "clearByEntityIdsWithReceipt"};
     }
 
     static MethodInvocationOutcome invokeClearAtTime(
@@ -440,13 +440,13 @@ struct RaggedMethodCatalog {
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
-        (void) primary.moveByEntityIds(*dst_ptr, subset, TestStochastic::randomNotify(rng));
+        (void) primary.moveByEntityIdsWithReceipt(*dst_ptr, subset, TestStochastic::randomNotify(rng));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PartitionTransfer,
                 .scope = makeTransferScope(key, dst_key),
                 .type_name = kType,
-                .method_name = "moveByEntityIds"};
+                .method_name = "moveByEntityIdsWithReceipt"};
     }
 
     static MethodInvocationOutcome invokeMergeOverwriteTo(
@@ -496,11 +496,11 @@ struct RaggedMethodCatalog {
             {.type_name = kType, .method_name = "addAtTime_copy", .declared_contract = IdentityContract::PureMint, .invoke = &invokeAddAtTimeCopy},
             {.type_name = kType, .method_name = "addAtTime_move_or_emplaceAtTime", .declared_contract = IdentityContract::PureMint, .invoke = &invokeAddAtTimeMoveOrEmplace},
             {.type_name = kType, .method_name = "addAtTime_vector_batch", .declared_contract = IdentityContract::PureMint, .invoke = &invokeAddAtTimeBatchVector},
-            {.type_name = kType, .method_name = "copyByEntityIds", .declared_contract = IdentityContract::PureMint, .invoke = &invokeCopyByEntityIds},
+            {.type_name = kType, .method_name = "copyByEntityIdsWithReceipt", .declared_contract = IdentityContract::PureMint, .invoke = &invokeCopyByEntityIds},
             {.type_name = kType, .method_name = "clearByEntityId", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeClearByEntityId},
-            {.type_name = kType, .method_name = "clearByEntityIds", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeClearByEntityIds},
+            {.type_name = kType, .method_name = "clearByEntityIdsWithReceipt", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeClearByEntityIds},
             {.type_name = kType, .method_name = "clearAtTime", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeClearAtTime},
-            {.type_name = kType, .method_name = "moveByEntityIds", .declared_contract = IdentityContract::PartitionTransfer, .invoke = &invokeMoveByEntityIds},
+            {.type_name = kType, .method_name = "moveByEntityIdsWithReceipt", .declared_contract = IdentityContract::PartitionTransfer, .invoke = &invokeMoveByEntityIds},
             {.type_name = kType, .method_name = "mergeOverwriteTo", .declared_contract = IdentityContract::CoalesceOrBranch, .invoke = &invokeMergeOverwriteTo},
     }};
 };

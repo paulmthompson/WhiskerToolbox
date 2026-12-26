@@ -114,7 +114,7 @@ TEMPLATE_TEST_CASE("KnownBug [Bug A] - RaggedTimeSeries same-frame delete-then-a
     REQUIRE(report.ok());
 }
 
-TEMPLATE_TEST_CASE("KnownBug [Bug B1] - RaggedTimeSeries moveByEntityIds rebinds EntityRegistry owner",
+TEMPLATE_TEST_CASE("KnownBug [Bug B1] - RaggedTimeSeries moveByEntityIdsWithReceipt rebinds EntityRegistry owner",
                    "[entity][oracle_v2][regression]",
                    PointData, LineData, MaskData) {
     commands::CommandGuard const command_guard;
@@ -129,11 +129,11 @@ TEMPLATE_TEST_CASE("KnownBug [Bug B1] - RaggedTimeSeries moveByEntityIds rebinds
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
-    REQUIRE(src->moveByEntityIds(*dst, {id_src}, NotifyObservers::No) == 1);
+    REQUIRE(src->moveByEntityIdsWithReceipt(*dst, {id_src}, NotifyObservers::No).moved_count == 1);
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
     ContractTargetScope scope =
-            ContractTargetScope::forTransfer("src", "dst", "RaggedTimeSeries::moveByEntityIds");
+            ContractTargetScope::forTransfer("src", "dst", "RaggedTimeSeries::moveByEntityIdsWithReceipt");
     scope.check_registry_local_index = true;
     auto const report = verifyContractTransition(
             IdentityContract::PartitionTransfer, scope, before, after, ledger);
@@ -155,7 +155,7 @@ TEST_CASE("KnownBug [Bug B2] - EntityRegistry rebind onto occupied timestamp pre
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
-    REQUIRE(src->moveByEntityIds(*dst, {id_src}, NotifyObservers::No) == 1);
+    REQUIRE(src->moveByEntityIdsWithReceipt(*dst, {id_src}, NotifyObservers::No).moved_count == 1);
     dm.getEntityRegistry()->rebindOwner(id_src, dst->containerId());
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
@@ -240,7 +240,7 @@ TEST_CASE("KnownBug [Bug D2] - DigitalEventSeries clear tombstones all cleared E
     REQUIRE(report.ok());
 }
 
-TEMPLATE_TEST_CASE("KnownBug [Bug D3] - RaggedTimeSeries clearByEntityIds tombstones removed EntityIds",
+TEMPLATE_TEST_CASE("KnownBug [Bug D3] - RaggedTimeSeries clearByEntityIdsWithReceipt tombstones removed EntityIds",
                    "[entity][oracle_v2][regression]",
                    PointData, LineData, MaskData) {
     commands::CommandGuard const command_guard;
@@ -253,12 +253,12 @@ TEMPLATE_TEST_CASE("KnownBug [Bug D3] - RaggedTimeSeries clearByEntityIds tombst
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
-    REQUIRE(series->clearByEntityIds({id0}, NotifyObservers::No) == 1);
+    REQUIRE(series->clearByEntityIdsWithReceipt({id0}, NotifyObservers::No).removed_count == 1);
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
     auto const report = verifyContractTransition(
             IdentityContract::MonotonicTombstone,
-            ContractTargetScope::forTarget("ragged", "RaggedTimeSeries::clearByEntityIds"),
+            ContractTargetScope::forTarget("ragged", "RaggedTimeSeries::clearByEntityIdsWithReceipt"),
             before,
             after,
             ledger);
@@ -409,10 +409,10 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
 
     {
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
-        REQUIRE(pts_a->moveByEntityIds(*pts_b, {pa1}, NotifyObservers::No) == 1);
+        REQUIRE(pts_a->moveByEntityIdsWithReceipt(*pts_b, {pa1}, NotifyObservers::No).moved_count == 1);
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
         ContractTargetScope scope =
-                ContractTargetScope::forTransfer("pts_a", "pts_b", "PointData::moveByEntityIds");
+                ContractTargetScope::forTransfer("pts_a", "pts_b", "PointData::moveByEntityIdsWithReceipt");
         scope.check_registry_local_index = true;
         auto const rep = verifyLiveContractTransition(
                 dm, IdentityContract::PartitionTransfer, scope, s0, s1, ledger);

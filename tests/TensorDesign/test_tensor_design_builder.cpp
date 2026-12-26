@@ -2032,7 +2032,7 @@ TEST_CASE("resolveEntityClockTicks is container-authoritative across clock and e
     CHECK(reg->slotCount() == slots_before_overlay);
 
     // Tombstoned element returns nullopt on all live APIs, while explicit getHistorical retains origin
-    REQUIRE(hosted_pts->clearByEntityIds({pt_frame2_id}, NotifyObservers::No) == 1);
+    REQUIRE(hosted_pts->clearByEntityIdsWithReceipt({pt_frame2_id}, NotifyObservers::No).removed_count == 1);
     CHECK_FALSE(reg->findLiveOwnerKeyId(pt_frame2_id).has_value());
     CHECK_FALSE(reg->getSlotIfAlive(pt_frame2_id).has_value());
     CHECK_FALSE(reg->findLiveOwnership(pt_frame2_id).has_value());

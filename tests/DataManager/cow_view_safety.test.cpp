@@ -1994,11 +1994,11 @@ TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen 
         Point2D<float> const * const shared_data_ptr = pts->getStorageCache().data_ptr;
         std::uint32_t const ver_before_noops = pts->version();
         CHECK_FALSE(pts->clearByEntityId(EntityId{999999}, NotifyObservers::No));
-        CHECK(pts->clearByEntityIds({EntityId{999999}}, NotifyObservers::No) == 0);
+        CHECK(pts->clearByEntityIdsWithReceipt({EntityId{999999}}, NotifyObservers::No).removed_count == 0);
         CHECK_FALSE(pts->clearAtTime(TimeIndexAndFrame{TimeFrameIndex{9999}, tf.get()}, NotifyObservers::No));
         CHECK_FALSE(pts->getMutableData(EntityId{999999}, NotifyObservers::No).has_value());
         PointData other_pts;
-        CHECK(pts->moveByEntityIds(other_pts, {EntityId{999999}}, NotifyObservers::No) == 0);
+        CHECK(pts->moveByEntityIdsWithReceipt(other_pts, {EntityId{999999}}, NotifyObservers::No).moved_count == 0);
         pts->changeImageSize(ImageSize{.width = 100, .height = 200});
         CHECK(pts->version() == ver_before_noops);
         CHECK(pts->isStorageShared());
@@ -2013,14 +2013,17 @@ TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen 
                                                    NotifyObservers::No),
                         std::runtime_error);
         CHECK_THROWS_AS(range_view->clearByEntityId(all_ids[5], NotifyObservers::No), std::runtime_error);
-        CHECK_THROWS_AS(range_view->clearByEntityIds({all_ids[5]}, NotifyObservers::No), std::runtime_error);
+        CHECK_THROWS_AS((void) range_view->clearByEntityIdsWithReceipt({all_ids[5]}, NotifyObservers::No),
+                        std::runtime_error);
         CHECK_THROWS_AS(range_view->clearAtTime(TimeIndexAndFrame{TimeFrameIndex{300}, tf.get()}, NotifyObservers::No),
                         std::runtime_error);
         CHECK_THROWS_AS(range_view->clearAll(NotifyObservers::No), std::runtime_error);
         CHECK_THROWS_AS((void) range_view->getMutableData(all_ids[5], NotifyObservers::No), std::runtime_error);
         CHECK_THROWS_AS(range_view->changeImageSize(ImageSize{.width = 200, .height = 400}), std::runtime_error);
-        CHECK_THROWS_AS(range_view->moveByEntityIds(other_pts, {all_ids[5]}, NotifyObservers::No), std::runtime_error);
-        CHECK_THROWS_AS(pts->moveByEntityIds(*range_view, {all_ids[5]}, NotifyObservers::No), std::runtime_error);
+        CHECK_THROWS_AS((void) range_view->moveByEntityIdsWithReceipt(other_pts, {all_ids[5]}, NotifyObservers::No),
+                        std::runtime_error);
+        CHECK_THROWS_AS((void) pts->moveByEntityIdsWithReceipt(*range_view, {all_ids[5]}, NotifyObservers::No),
+                        std::runtime_error);
         CHECK(registry.slotCount() == entity_count_before);
 
         // Mutate parent across getMutableData, changeImageSize, deletes, reallocating inserts, move, rebuild, clearAll
@@ -2057,7 +2060,7 @@ TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen 
         REQUIRE(pts->clearByEntityId(all_ids[0], NotifyObservers::No));
         REQUIRE(pts->clearAtTime(TimeIndexAndFrame{TimeFrameIndex{500}, tf.get()}, NotifyObservers::No));
         other_pts.setTimeFrame(tf);
-        REQUIRE(pts->moveByEntityIds(other_pts, {all_ids[10]}, NotifyObservers::No) == 1);
+        REQUIRE(pts->moveByEntityIdsWithReceipt(other_pts, {all_ids[10]}, NotifyObservers::No).moved_count == 1);
         for (int extra = 0; extra < 2000; ++extra) {
             pts->addAtTime(TimeFrameIndex{2000 + extra}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
         }
