@@ -314,20 +314,20 @@ TEST_CASE_METHOD(MaskToIntervalPipelineFixture,
     // Time 100, 200, 400, 700 have multiple masks
 
     // Time 0: 1 mask
-    auto data_t0 = ragged_areas->getDataAtTime(TimeFrameIndex(0));
+    auto data_t0 = ragged_areas->getSpanAtTime(TimeFrameIndex(0));
     REQUIRE(data_t0.size() == 1);
     REQUIRE_THAT(data_t0[0], Catch::Matchers::WithinAbs(5.0, 0.01));
 
     // Time 100 (index 1): 2 masks
-    auto data_t1 = ragged_areas->getDataAtTime(TimeFrameIndex(1));
+    auto data_t1 = ragged_areas->getSpanAtTime(TimeFrameIndex(1));
     REQUIRE(data_t1.size() == 2);
 
     // Time 200 (index 2): 2 masks
-    auto data_t2 = ragged_areas->getDataAtTime(TimeFrameIndex(2));
+    auto data_t2 = ragged_areas->getSpanAtTime(TimeFrameIndex(2));
     REQUIRE(data_t2.size() == 2);
 
     // Time 300 (index 3): 1 mask
-    auto data_t3 = ragged_areas->getDataAtTime(TimeFrameIndex(3));
+    auto data_t3 = ragged_areas->getSpanAtTime(TimeFrameIndex(3));
     REQUIRE(data_t3.size() == 1);
     REQUIRE_THAT(data_t3[0], Catch::Matchers::WithinAbs(20.0, 0.01));
 

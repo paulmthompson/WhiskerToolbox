@@ -179,18 +179,18 @@ TEST_CASE("DataManagerPipelineExecutor - Binary transform via JSON", "[transform
         // T=0: point at (5,3), line at y=0 -> distance = 3.0
         // T=1: point at (5,4), line at y=0 -> distance = 4.0
         // T=2: point at (5,5), line at y=0 -> distance = 5.0
-        auto time_indices = distances->getTimeIndices();
+        auto time_indices = distances->getTimesWithData();
         REQUIRE(time_indices.size() == 3);
 
-        auto data_t0 = distances->getDataAtTime(TimeFrameIndex(0));
+        auto data_t0 = distances->getSpanAtTime(TimeFrameIndex(0));
         REQUIRE(data_t0.size() == 1);
         REQUIRE_THAT(data_t0[0], WithinAbs(3.0f, 0.001f));
 
-        auto data_t1 = distances->getDataAtTime(TimeFrameIndex(1));
+        auto data_t1 = distances->getSpanAtTime(TimeFrameIndex(1));
         REQUIRE(data_t1.size() == 1);
         REQUIRE_THAT(data_t1[0], WithinAbs(4.0f, 0.001f));
 
-        auto data_t2 = distances->getDataAtTime(TimeFrameIndex(2));
+        auto data_t2 = distances->getSpanAtTime(TimeFrameIndex(2));
         REQUIRE(data_t2.size() == 1);
         REQUIRE_THAT(data_t2[0], WithinAbs(5.0f, 0.001f));
     }
@@ -232,7 +232,7 @@ TEST_CASE("DataManagerPipelineExecutor - Multi-input fusion analysis", "[transfo
         auto distances = dm.getData<RaggedAnalogTimeSeries>("distances");
         REQUIRE(distances != nullptr);
 
-        auto data_t0 = distances->getDataAtTime(TimeFrameIndex(0));
+        auto data_t0 = distances->getSpanAtTime(TimeFrameIndex(0));
         REQUIRE(!data_t0.empty());
         REQUIRE_THAT(data_t0[0], WithinAbs(3.0f, 0.001f));
     }

@@ -283,7 +283,7 @@ Immediately shed dead pre-view / pre-unification APIs and non-receipt duplicates
 - [x] **1.3 Consolidate Entity-Set Mutations onto `*WithReceipt`:**
   - Delete non-receipt `moveByEntityIdsAtTimes` (0 prod, 0 test), `copyByEntityIds`, `moveByEntityIds`, and `clearByEntityIds` on `RaggedTimeSeries`.
   - Update `tests/Entity/oracle_v2/` (`ShadowOracle` method tables) and unit tests to invoke the zero-allocation `*WithReceipt` variants directly.
-- [ ] **1.4 Delete Obsolete `RaggedAnalogTimeSeries` Wrappers (`0` prod callers):**
+- [x] **1.4 Delete Obsolete `RaggedAnalogTimeSeries` Wrappers (`0` prod callers):**
   - Delete `getDataAtTime` (both overloads), `getValuesAtTimeVec`, `getTimeIndices`, and `time_slices` from `RaggedAnalogTimeSeries.hpp` & `.cpp`; update tests in `ragged_analog_storage_test.cpp` to use `getSpanAtTime` / `getAtTime` / `getTimesWithData` / `elementsView`.
 - [ ] **1.5 Migrate Single `emplaceAtTime` Production Call:**
   - Migrate `src/DataObjects/Masks/utils/mask_utils.cpp:53` to `MaskData::builder()` (retiring `emplaceAtTime` after test cleanup in Pass 6).

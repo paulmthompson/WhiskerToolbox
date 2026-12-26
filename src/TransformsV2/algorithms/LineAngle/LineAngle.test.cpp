@@ -462,11 +462,11 @@ TEST_CASE("V2 DataManager Integration: LineAngle via load_data_from_json_config_
         REQUIRE(result_angles != nullptr);
         REQUIRE(result_angles->getTimeCount() == 2);
 
-        auto values_t100 = result_angles->getDataAtTime(TimeFrameIndex(100));
+        auto values_t100 = result_angles->getSpanAtTime(TimeFrameIndex(100));
         REQUIRE(values_t100.size() == 1);
         REQUIRE_THAT(values_t100[0], WithinAbs(0.0f, 0.001f));
 
-        auto values_t200 = result_angles->getDataAtTime(TimeFrameIndex(200));
+        auto values_t200 = result_angles->getSpanAtTime(TimeFrameIndex(200));
         REQUIRE(values_t200.size() == 1);
         REQUIRE_THAT(values_t200[0], WithinAbs(45.0f, 0.001f));
     }
@@ -488,15 +488,15 @@ TEST_CASE("V2 DataManager Integration: LineAngle via load_data_from_json_config_
         REQUIRE(result_angles != nullptr);
         REQUIRE(result_angles->getTimeCount() == 3);
 
-        auto values_t100 = result_angles->getDataAtTime(TimeFrameIndex(100));
+        auto values_t100 = result_angles->getSpanAtTime(TimeFrameIndex(100));
         REQUIRE(values_t100.size() == 1);
         REQUIRE_THAT(values_t100[0], WithinAbs(0.0f, 0.001f));
 
-        auto values_t200 = result_angles->getDataAtTime(TimeFrameIndex(200));
+        auto values_t200 = result_angles->getSpanAtTime(TimeFrameIndex(200));
         REQUIRE(values_t200.size() == 1);
         REQUIRE_THAT(values_t200[0], WithinAbs(90.0f, 0.001f));
 
-        auto values_t300 = result_angles->getDataAtTime(TimeFrameIndex(300));
+        auto values_t300 = result_angles->getSpanAtTime(TimeFrameIndex(300));
         REQUIRE(values_t300.size() == 1);
         REQUIRE_THAT(values_t300[0], WithinAbs(45.0f, 0.001f));
     }
@@ -519,12 +519,12 @@ TEST_CASE("V2 DataManager Integration: LineAngle via load_data_from_json_config_
         REQUIRE(result_angles != nullptr);
         REQUIRE(result_angles->getTimeCount() == 2);
 
-        auto values_t100 = result_angles->getDataAtTime(TimeFrameIndex(100));
+        auto values_t100 = result_angles->getSpanAtTime(TimeFrameIndex(100));
         REQUIRE(values_t100.size() == 1);
         REQUIRE(values_t100[0] >= -180.0f);
         REQUIRE(values_t100[0] <= 180.0f);
 
-        auto values_t200 = result_angles->getDataAtTime(TimeFrameIndex(200));
+        auto values_t200 = result_angles->getSpanAtTime(TimeFrameIndex(200));
         REQUIRE(values_t200.size() == 1);
         REQUIRE(values_t200[0] >= -180.0f);
         REQUIRE(values_t200[0] <= 180.0f);
@@ -551,11 +551,11 @@ TEST_CASE("V2 DataManager Integration: LineAngle via load_data_from_json_config_
         REQUIRE(result_angles != nullptr);
         REQUIRE(result_angles->getTimeCount() == 2);
 
-        auto values_t100 = result_angles->getDataAtTime(TimeFrameIndex(100));
+        auto values_t100 = result_angles->getSpanAtTime(TimeFrameIndex(100));
         REQUIRE(values_t100.size() == 1);
         REQUIRE_THAT(values_t100[0], WithinAbs(-90.0f, 0.001f));
 
-        auto values_t200 = result_angles->getDataAtTime(TimeFrameIndex(200));
+        auto values_t200 = result_angles->getSpanAtTime(TimeFrameIndex(200));
         REQUIRE(values_t200.size() == 1);
         REQUIRE_THAT(values_t200[0], WithinAbs(-45.0f, 0.001f));
     }

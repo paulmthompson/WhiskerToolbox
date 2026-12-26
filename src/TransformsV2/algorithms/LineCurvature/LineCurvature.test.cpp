@@ -339,12 +339,12 @@ TEST_CASE("V2 DataManager Integration: LineCurvature via load_data_from_json_con
         REQUIRE(result_curvatures != nullptr);
         REQUIRE(result_curvatures->getTimeCount() == 2);
 
-        auto values_t100 = result_curvatures->getDataAtTime(TimeFrameIndex(100));
+        auto values_t100 = result_curvatures->getSpanAtTime(TimeFrameIndex(100));
         REQUIRE(values_t100.size() == 1);
         REQUIRE(!std::isnan(values_t100[0]));
         REQUIRE(values_t100[0] != 0.0f);
 
-        auto values_t200 = result_curvatures->getDataAtTime(TimeFrameIndex(200));
+        auto values_t200 = result_curvatures->getSpanAtTime(TimeFrameIndex(200));
         REQUIRE(values_t200.size() == 1);
         REQUIRE(!std::isnan(values_t200[0]));
         REQUIRE(std::abs(values_t200[0]) < 0.1f);
@@ -369,15 +369,15 @@ TEST_CASE("V2 DataManager Integration: LineCurvature via load_data_from_json_con
         REQUIRE(result_curvatures != nullptr);
         REQUIRE(result_curvatures->getTimeCount() == 3);
 
-        auto values_t100 = result_curvatures->getDataAtTime(TimeFrameIndex(100));
+        auto values_t100 = result_curvatures->getSpanAtTime(TimeFrameIndex(100));
         REQUIRE(values_t100.size() == 1);
         REQUIRE(!std::isnan(values_t100[0]));
 
-        auto values_t200 = result_curvatures->getDataAtTime(TimeFrameIndex(200));
+        auto values_t200 = result_curvatures->getSpanAtTime(TimeFrameIndex(200));
         REQUIRE(values_t200.size() == 1);
         REQUIRE(!std::isnan(values_t200[0]));
 
-        auto values_t300 = result_curvatures->getDataAtTime(TimeFrameIndex(300));
+        auto values_t300 = result_curvatures->getSpanAtTime(TimeFrameIndex(300));
         REQUIRE(values_t300.size() == 1);
         REQUIRE(!std::isnan(values_t300[0]));
 
@@ -403,11 +403,11 @@ TEST_CASE("V2 DataManager Integration: LineCurvature via load_data_from_json_con
         REQUIRE(result_curvatures != nullptr);
         REQUIRE(result_curvatures->getTimeCount() == 2);
 
-        auto values_t100 = result_curvatures->getDataAtTime(TimeFrameIndex(100));
+        auto values_t100 = result_curvatures->getSpanAtTime(TimeFrameIndex(100));
         REQUIRE(values_t100.size() == 1);
         REQUIRE(!std::isnan(values_t100[0]));
 
-        auto values_t200 = result_curvatures->getDataAtTime(TimeFrameIndex(200));
+        auto values_t200 = result_curvatures->getSpanAtTime(TimeFrameIndex(200));
         REQUIRE(values_t200.size() == 1);
         REQUIRE(!std::isnan(values_t200[0]));
     }
@@ -431,11 +431,11 @@ TEST_CASE("V2 DataManager Integration: LineCurvature via load_data_from_json_con
         REQUIRE(result_curvatures != nullptr);
         REQUIRE(result_curvatures->getTimeCount() == 2);
 
-        auto values_t100 = result_curvatures->getDataAtTime(TimeFrameIndex(100));
+        auto values_t100 = result_curvatures->getSpanAtTime(TimeFrameIndex(100));
         REQUIRE(values_t100.size() == 1);
         REQUIRE(!std::isnan(values_t100[0]));
 
-        auto values_t200 = result_curvatures->getDataAtTime(TimeFrameIndex(200));
+        auto values_t200 = result_curvatures->getSpanAtTime(TimeFrameIndex(200));
         REQUIRE(values_t200.size() == 1);
         REQUIRE(!std::isnan(values_t200[0]));
     }

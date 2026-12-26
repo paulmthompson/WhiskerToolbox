@@ -46,7 +46,7 @@ extern template class RaggedTimeSeriesView<float, false>;
  * Inherits contiguous SoA storage, zero-copy Copy-on-Write slicing (`createView`, `createFullView`,
  * `withTimeFrame`), lazy view storage (`createFromView`, `materialize`), and flat element iteration
  * (`elements`, `elementsView`, `view`) from `RaggedTimeSeries<float, false>`, while exposing
- * `float`-specific convenience constructors and slice helpers.
+ * `float`-specific convenience constructors and lazy view factories.
  */
 class RaggedAnalogTimeSeries : public RaggedTimeSeries<float, false> {
 public:
@@ -137,31 +137,16 @@ public:
         return _materializeAs<RaggedAnalogTimeSeries>();
     }
 
-    // ========== Float-Specific Data Access & Compatibility Wrappers ==========
+    // ========== Inherited Query & Append Surface ==========
 
     /**
-     * @brief Get the contiguous span of `float` values at @p time.
-     *
-     * Equivalent to `getSpanAtTime(time)`. Returns an empty span when @p time is absent
-     * or when the underlying backend cannot expose a contiguous slice (lazy or sparse view).
+     * @brief Inherit contiguous-span queries from `RaggedTimeSeries<float, false>`.
      *
      * @perf_role RaggedAnalogTimeSeries::steady_query
      * @perf_time NlgN
      * @perf_alloc zero
      */
-    [[nodiscard]] std::span<float const> getDataAtTime(TimeFrameIndex time) const {
-        return getSpanAtTime(time);
-    }
-
-    /**
-     * @brief Materialize the values at @p time into a `std::vector<float>` (works with lazy storage).
-     */
-    [[nodiscard]] std::vector<float> getValuesAtTimeVec(TimeFrameIndex time) const;
-
-    /**
-     * @brief Collect all distinct `TimeFrameIndex` values that have data into a vector.
-     */
-    [[nodiscard]] std::vector<TimeFrameIndex> getTimeIndices() const;
+    using RaggedTimeSeries<float, false>::getSpanAtTime;
 
     /**
      * @brief Inherit single-value and batch append mutators from `RaggedTimeSeries<float, false>`.
@@ -171,18 +156,6 @@ public:
      * @perf_alloc linear_bytes linear_allocs max_same_time_allocs=100
      */
     using RaggedTimeSeries<float, false>::addAtTime;
-
-    /**
-     * @brief Lazy range view yielding `(TimeFrameIndex, std::span<float const>)` per timestamp.
-     *
-     * For lazy storage backends, spans are empty; use `getValuesAtTimeVec()` when lazy support
-     * is required.
-     */
-    [[nodiscard]] auto time_slices() const {
-        return _storage.timeRanges() | std::views::transform([this](auto const & entry) {
-                   return std::make_pair(entry.first, _storage.getSpanAtTime(entry.first));
-               });
-    }
 };
 
 using RaggedAnalogTimeSeriesView = RaggedTimeSeriesView<float, false>;

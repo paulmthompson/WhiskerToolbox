@@ -289,15 +289,16 @@ TEST_CASE("TransformsV2 - RaggedAnalogTimeSeries elements() view", "[transforms]
     }
 }
 
-TEST_CASE("TransformsV2 - RaggedAnalogTimeSeries time_slices() view", "[transforms][v2][view]") {
+TEST_CASE("TransformsV2 - RaggedAnalogTimeSeries getTimesWithData() + getSpanAtTime() view", "[transforms][v2][view]") {
     RaggedAnalogTimeSeries ragged;
     ragged.addAtTime(TimeFrameIndex(0), std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
     ragged.addAtTime(TimeFrameIndex(10), std::vector<float>{3.0f}, NotifyObservers::No);
 
-    SECTION("time_slices() returns span per time") {
+    SECTION("getTimesWithData() + getSpanAtTime() returns span per time") {
         std::vector<std::pair<TimeFrameIndex, std::vector<float>>> collected;
 
-        for (auto [time, span]: ragged.time_slices()) {
+        for (auto const time: ragged.getTimesWithData()) {
+            auto const span = ragged.getSpanAtTime(time);
             collected.emplace_back(time, std::vector<float>(span.begin(), span.end()));
         }
 
@@ -449,11 +450,11 @@ TEST_CASE("TransformsV2 - applyElementTransformView returns lazy view", "[transf
         result->setTimeFrame(mask_data->getTimeFrame());
 
         // Verify doubled areas
-        auto data_at_0 = result->getDataAtTime(TimeFrameIndex(0));
+        auto data_at_0 = result->getSpanAtTime(TimeFrameIndex(0));
         REQUIRE(data_at_0.size() == 1);
         REQUIRE(data_at_0[0] == 8.0f);// 4 * 2
 
-        auto data_at_10 = result->getDataAtTime(TimeFrameIndex(10));
+        auto data_at_10 = result->getSpanAtTime(TimeFrameIndex(10));
         REQUIRE(data_at_10.size() == 2);
         REQUIRE(data_at_10[0] == 4.0f);// 2 * 2
         REQUIRE(data_at_10[1] == 6.0f);// 3 * 2
@@ -520,11 +521,11 @@ TEST_CASE("TransformsV2 - Pipeline executeAsView returns lazy view", "[transform
         // Verify materialized data
         REQUIRE(result->getTimeCount() == 3);
 
-        auto data_at_0 = result->getDataAtTime(TimeFrameIndex(0));
+        auto data_at_0 = result->getSpanAtTime(TimeFrameIndex(0));
         REQUIRE(data_at_0.size() == 1);
         REQUIRE(data_at_0[0] == 4.0f);
 
-        auto data_at_10 = result->getDataAtTime(TimeFrameIndex(10));
+        auto data_at_10 = result->getSpanAtTime(TimeFrameIndex(10));
         REQUIRE(data_at_10.size() == 2);
         REQUIRE(data_at_10[0] == 2.0f);
         REQUIRE(data_at_10[1] == 3.0f);
@@ -628,15 +629,15 @@ TEST_CASE("TransformsV2 - Complete view-based workflow", "[transforms][v2][view]
         // Note: getTimeCount() returns 3 because time 10 still has one element (area=3) that passed filter
         REQUIRE(result->getTimeCount() == 3);
 
-        auto data_at_0 = result->getDataAtTime(TimeFrameIndex(0));
+        auto data_at_0 = result->getSpanAtTime(TimeFrameIndex(0));
         REQUIRE(data_at_0.size() == 1);
         REQUIRE(data_at_0[0] == 40.0f);// 4.0 * 10
 
-        auto data_at_10 = result->getDataAtTime(TimeFrameIndex(10));
+        auto data_at_10 = result->getSpanAtTime(TimeFrameIndex(10));
         REQUIRE(data_at_10.size() == 1);
         REQUIRE(data_at_10[0] == 30.0f);// 3.0 * 10 (only the 3.0 area passes filter)
 
-        auto data_at_20 = result->getDataAtTime(TimeFrameIndex(20));
+        auto data_at_20 = result->getSpanAtTime(TimeFrameIndex(20));
         REQUIRE(data_at_20.size() == 1);
         REQUIRE(data_at_20[0] == 60.0f);// 6.0 * 10
     }

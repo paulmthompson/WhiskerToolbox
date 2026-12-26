@@ -379,7 +379,7 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
         CHECK_FALSE(series.getSpanAtTime(TimeFrameIndex{10}).empty());
         CHECK_FALSE(series.getSpanAtTime(TimeFrameIndex{20}).empty());
 
-        auto data = series.getDataAtTime(TimeFrameIndex{10});
+        auto data = series.getSpanAtTime(TimeFrameIndex{10});
         REQUIRE(data.size() == 2);
         CHECK(data[0] == 1.0f);
         CHECK(data[1] == 2.0f);
@@ -389,7 +389,7 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
         series.addAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f}, NotifyObservers::No);
         series.addAtTime(TimeFrameIndex{10}, std::vector<float>{2.0f, 3.0f}, NotifyObservers::No);
 
-        auto data = series.getDataAtTime(TimeFrameIndex{10});
+        auto data = series.getSpanAtTime(TimeFrameIndex{10});
         REQUIRE(data.size() == 3);
         CHECK(data[0] == 1.0f);
         CHECK(data[1] == 2.0f);
@@ -434,13 +434,13 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
         CHECK(collected[2].second == 3.0f);
     }
 
-    SECTION("time_slices() iteration") {
+    SECTION("getTimesWithData() + getSpanAtTime() iteration") {
         series.addAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
         series.addAtTime(TimeFrameIndex{20}, std::vector<float>{3.0f, 4.0f, 5.0f}, NotifyObservers::No);
 
         std::vector<std::pair<TimeFrameIndex, size_t>> slice_info;
-        for (auto [time, values_span]: series.time_slices()) {
-            slice_info.emplace_back(time, values_span.size());
+        for (auto const time: series.getTimesWithData()) {
+            slice_info.emplace_back(time, series.getSpanAtTime(time).size());
         }
 
         REQUIRE(slice_info.size() == 2);
@@ -492,15 +492,14 @@ TEST_CASE("RaggedAnalogTimeSeries lazy storage", "[RaggedAnalogTimeSeries][lazy]
     }
 
     SECTION("materialize converts to owning storage") {
-        // Use getValuesAtTimeVec which works for all storage types
         auto materialized = source.materialize();
 
         CHECK_FALSE(materialized->isLazy());
         CHECK(materialized->getTotalEntryCount() == source.getTotalEntryCount());
 
         // Verify data is preserved
-        auto source_data = source.getDataAtTime(TimeFrameIndex{10});
-        auto mat_data = materialized->getDataAtTime(TimeFrameIndex{10});
+        auto source_data = source.getSpanAtTime(TimeFrameIndex{10});
+        auto mat_data = materialized->getSpanAtTime(TimeFrameIndex{10});
         REQUIRE(source_data.size() == mat_data.size());
         CHECK(source_data[0] == mat_data[0]);
         CHECK(source_data[1] == mat_data[1]);

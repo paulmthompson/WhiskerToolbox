@@ -111,7 +111,7 @@ TEST_CASE("TransformsV2 - Single mask at one timestamp via scenario",
     result->setTimeFrame(mask_data->getTimeFrame());
 
     REQUIRE(result->getTimeCount() == 1);
-    auto values = result->getDataAtTime(TimeFrameIndex(10));
+    auto values = result->getSpanAtTime(TimeFrameIndex(10));
     REQUIRE(values.size() == 1);
     REQUIRE(values[0] == 3.0f);
 }
@@ -132,7 +132,7 @@ TEST_CASE("TransformsV2 - Multiple masks at one timestamp via scenario",
     result->setTimeFrame(mask_data->getTimeFrame());
 
     REQUIRE(result->getTimeCount() == 1);
-    auto values = result->getDataAtTime(TimeFrameIndex(20));
+    auto values = result->getSpanAtTime(TimeFrameIndex(20));
     // V2 preserves individual mask areas: [3.0, 5.0]
     REQUIRE(values.size() == 2);
     REQUIRE(values[0] == 3.0f);
@@ -157,12 +157,12 @@ TEST_CASE("TransformsV2 - Masks across multiple timestamps via scenario",
     REQUIRE(result->getTimeCount() == 2);
 
     // Check timestamp 30 - one mask with 2 pixels
-    auto values_30 = result->getDataAtTime(TimeFrameIndex(30));
+    auto values_30 = result->getSpanAtTime(TimeFrameIndex(30));
     REQUIRE(values_30.size() == 1);
     REQUIRE(values_30[0] == 2.0f);
 
     // Check timestamp 40 - two masks with 3 and 4 pixels
-    auto values_40 = result->getDataAtTime(TimeFrameIndex(40));
+    auto values_40 = result->getSpanAtTime(TimeFrameIndex(40));
     REQUIRE(values_40.size() == 2);
     REQUIRE(values_40[0] == 3.0f);
     REQUIRE(values_40[1] == 4.0f);
@@ -184,7 +184,7 @@ TEST_CASE("TransformsV2 - Empty mask (zero pixels) via scenario",
     result->setTimeFrame(mask_data->getTimeFrame());
 
     REQUIRE(result->getTimeCount() == 1);
-    auto values = result->getDataAtTime(TimeFrameIndex(10));
+    auto values = result->getSpanAtTime(TimeFrameIndex(10));
     REQUIRE(values.size() == 1);
     REQUIRE(values[0] == 0.0f);
 }
@@ -205,7 +205,7 @@ TEST_CASE("TransformsV2 - Large mask count via scenario",
     result->setTimeFrame(mask_data->getTimeFrame());
 
     REQUIRE(result->getTimeCount() == 1);
-    auto values = result->getDataAtTime(TimeFrameIndex(30));
+    auto values = result->getSpanAtTime(TimeFrameIndex(30));
     // 10 masks with areas 1, 2, 3, ..., 10
     REQUIRE(values.size() == 10);
 
@@ -249,19 +249,19 @@ TEST_CASE("TransformsV2 - DataManager JSON load via scenario",
     REQUIRE(areas != nullptr);
 
     // Verify same data as V1 test (but in ragged format)
-    auto time_indices = areas->getTimeIndices();
+    auto time_indices = areas->getTimesWithData();
     REQUIRE(time_indices.size() == 3);
 
     // json_pipeline_multi_timestamp has masks at t=100 (3 pixels), t=200 (5 pixels), t=300 (2 pixels)
-    auto values_100 = areas->getDataAtTime(TimeFrameIndex(100));
+    auto values_100 = areas->getSpanAtTime(TimeFrameIndex(100));
     REQUIRE(values_100.size() == 1);
     REQUIRE(values_100[0] == 3.0f);
 
-    auto values_200 = areas->getDataAtTime(TimeFrameIndex(200));
+    auto values_200 = areas->getSpanAtTime(TimeFrameIndex(200));
     REQUIRE(values_200.size() == 1);
     REQUIRE(values_200[0] == 5.0f);
 
-    auto values_300 = areas->getDataAtTime(TimeFrameIndex(300));
+    auto values_300 = areas->getSpanAtTime(TimeFrameIndex(300));
     REQUIRE(values_300.size() == 1);
     REQUIRE(values_300[0] == 2.0f);
 }
@@ -324,7 +324,7 @@ TEST_CASE("TransformsV2 - DataManager multi-mask JSON via scenario",
 
     // V2 preserves individual mask areas (unlike V1 which sums them)
     // json_pipeline_multi_mask has 2 masks at t=500 with areas 2 and 3
-    auto values = areas->getDataAtTime(TimeFrameIndex(500));
+    auto values = areas->getSpanAtTime(TimeFrameIndex(500));
     REQUIRE(values.size() == 2);
 
     // Areas should be 2 and 3
@@ -513,12 +513,12 @@ TEST_CASE("TransformsV2 - MaskData to RaggedAnalogTimeSeries Manual", "[transfor
     REQUIRE(result_data->getTimeCount() == 2);// Two distinct times
 
     // Check time 0 - should have one vector with [4.0]
-    auto data_at_0 = result_data->getDataAtTime(TimeFrameIndex(0));
+    auto data_at_0 = result_data->getSpanAtTime(TimeFrameIndex(0));
     REQUIRE(data_at_0.size() == 1);
     REQUIRE(data_at_0[0] == 4.0f);
 
     // Check time 10 - should have two vectors: [2.0] and [3.0]
-    auto data_at_10 = result_data->getDataAtTime(TimeFrameIndex(10));
+    auto data_at_10 = result_data->getSpanAtTime(TimeFrameIndex(10));
     REQUIRE(data_at_10.size() == 2);
     REQUIRE(data_at_10[0] == 2.0f);
     REQUIRE(data_at_10[1] == 3.0f);
@@ -577,12 +577,12 @@ TEST_CASE("TransformsV2 - Registry Materialize Container", "[transforms][v2][int
     REQUIRE(result.getTimeCount() == 2);
 
     // Check time 0
-    auto data_at_0 = result.getDataAtTime(TimeFrameIndex(0));
+    auto data_at_0 = result.getSpanAtTime(TimeFrameIndex(0));
     REQUIRE(data_at_0.size() == 1);
     REQUIRE(data_at_0[0] == 4.0f);
 
     // Check time 10
-    auto data_at_10 = result.getDataAtTime(TimeFrameIndex(10));
+    auto data_at_10 = result.getSpanAtTime(TimeFrameIndex(10));
     REQUIRE(data_at_10.size() == 2);
     REQUIRE(data_at_10[0] == 2.0f);
     REQUIRE(data_at_10[1] == 3.0f);
@@ -706,20 +706,20 @@ TEST_CASE("TransformsV2 - Chained Transform: Mask Area + Sum Reduction", "[trans
     // Verify intermediate result
     REQUIRE(ragged_result.getTimeCount() == 3);
 
-    auto data_at_0 = ragged_result.getDataAtTime(TimeFrameIndex(0));
+    auto data_at_0 = ragged_result.getSpanAtTime(TimeFrameIndex(0));
     REQUIRE(data_at_0.size() == 2);
     REQUIRE(data_at_0[0] == 10.0f);
     REQUIRE(data_at_0[1] == 5.0f);
     std::cout << "  Time 0: {" << data_at_0[0] << ", " << data_at_0[1] << "}\n";
 
-    auto data_at_100 = ragged_result.getDataAtTime(TimeFrameIndex(100));
+    auto data_at_100 = ragged_result.getSpanAtTime(TimeFrameIndex(100));
     REQUIRE(data_at_100.size() == 3);
     REQUIRE(data_at_100[0] == 3.0f);
     REQUIRE(data_at_100[1] == 7.0f);
     REQUIRE(data_at_100[2] == 2.0f);
     std::cout << "  Time 100: {" << data_at_100[0] << ", " << data_at_100[1] << ", " << data_at_100[2] << "}\n";
 
-    auto data_at_200 = ragged_result.getDataAtTime(TimeFrameIndex(200));
+    auto data_at_200 = ragged_result.getSpanAtTime(TimeFrameIndex(200));
     REQUIRE(data_at_200.size() == 1);
     REQUIRE(data_at_200[0] == 20.0f);
     std::cout << "  Time 200: {" << data_at_200[0] << "}\n";
@@ -735,7 +735,8 @@ TEST_CASE("TransformsV2 - Chained Transform: Mask Area + Sum Reduction", "[trans
     times.reserve(ragged_result.getTimeCount());
     values.reserve(ragged_result.getTimeCount());
 
-    for (auto const & [time, data_span]: ragged_result.time_slices()) {
+    for (auto const time: ragged_result.getTimesWithData()) {
+        auto const data_span = ragged_result.getSpanAtTime(time);
         // Apply sumReduction directly
         auto result_vec = sumReduction(data_span, sum_params);
         times.push_back(time);
@@ -805,13 +806,13 @@ TEST_CASE("TransformsV2 - Container Transform Helpers", "[transforms][v2][contai
     REQUIRE(ragged != nullptr);
     REQUIRE(ragged->getTimeCount() == 3);
 
-    auto data0 = ragged->getDataAtTime(TimeFrameIndex(0));
+    auto data0 = ragged->getSpanAtTime(TimeFrameIndex(0));
     REQUIRE(data0.size() == 2);
     REQUIRE(data0[0] == 4.0f);
     REQUIRE(data0[1] == 2.0f);
     std::cout << "  Time 0: {" << data0[0] << ", " << data0[1] << "} ✓\n";
 
-    auto data10 = ragged->getDataAtTime(TimeFrameIndex(10));
+    auto data10 = ragged->getSpanAtTime(TimeFrameIndex(10));
     REQUIRE(data10.size() == 1);
     REQUIRE(data10[0] == 3.0f);
     std::cout << "  Time 10: {" << data10[0] << "} ✓\n";
@@ -934,9 +935,9 @@ TEST_CASE("TransformsV2 - Fused Pipeline Execution", "[transforms][v2][pipeline]
         REQUIRE(ragged != nullptr);
         REQUIRE(ragged->getTimeCount() == 3);
 
-        auto data0 = ragged->getDataAtTime(TimeFrameIndex(0));
-        auto data10 = ragged->getDataAtTime(TimeFrameIndex(10));
-        auto data20 = ragged->getDataAtTime(TimeFrameIndex(20));
+        auto data0 = ragged->getSpanAtTime(TimeFrameIndex(0));
+        auto data10 = ragged->getSpanAtTime(TimeFrameIndex(10));
+        auto data20 = ragged->getSpanAtTime(TimeFrameIndex(20));
 
         REQUIRE(data0.size() == 1);
         REQUIRE(data0[0] == 5.0f);
@@ -1047,21 +1048,21 @@ TEST_CASE("TransformsV2 - DataManager Integration - load_data_from_json_config_v
     REQUIRE(result_areas != nullptr);
 
     // Verify the area calculation results
-    auto time_indices = result_areas->getTimeIndices();
+    auto time_indices = result_areas->getTimesWithData();
     REQUIRE(time_indices.size() == 3);
 
     // Check timestamp 100 (3 points)
-    auto values_100 = result_areas->getDataAtTime(TimeFrameIndex(100));
+    auto values_100 = result_areas->getSpanAtTime(TimeFrameIndex(100));
     REQUIRE(values_100.size() == 1);
     REQUIRE(values_100[0] == 3.0f);
 
     // Check timestamp 200 (5 points)
-    auto values_200 = result_areas->getDataAtTime(TimeFrameIndex(200));
+    auto values_200 = result_areas->getSpanAtTime(TimeFrameIndex(200));
     REQUIRE(values_200.size() == 1);
     REQUIRE(values_200[0] == 5.0f);
 
     // Check timestamp 300 (2 points)
-    auto values_300 = result_areas->getDataAtTime(TimeFrameIndex(300));
+    auto values_300 = result_areas->getSpanAtTime(TimeFrameIndex(300));
     REQUIRE(values_300.size() == 1);
     REQUIRE(values_300[0] == 2.0f);
 
@@ -1110,7 +1111,7 @@ TEST_CASE("TransformsV2 - DataManager Integration - load_data_from_json_config_v
     REQUIRE(result_multi_areas != nullptr);
 
     // Should have 2 values at timestamp 500 (one for each mask)
-    auto multi_values = result_multi_areas->getDataAtTime(TimeFrameIndex(500));
+    auto multi_values = result_multi_areas->getSpanAtTime(TimeFrameIndex(500));
     REQUIRE(multi_values.size() == 2);
 
     // Areas should be 2 and 3 (order may vary)
@@ -1158,7 +1159,7 @@ TEST_CASE("TransformsV2 - DataManager Integration - Pipeline Executor Direct", "
     // Verify output - V2 outputs RaggedAnalogTimeSeries for ragged input
     auto areas = dm.getData<RaggedAnalogTimeSeries>("areas");
     REQUIRE(areas != nullptr);
-    auto values = areas->getDataAtTime(TimeFrameIndex(0));
+    auto values = areas->getSpanAtTime(TimeFrameIndex(0));
     REQUIRE(values.size() == 1);
     REQUIRE(values[0] == 5.0f);
 }

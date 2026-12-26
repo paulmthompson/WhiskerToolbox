@@ -88,7 +88,7 @@ All container types should define these properties:
 ### Ragged Containers (`is_ragged = true`)
 - Multiple elements per time point
 - Examples: `MaskData`, `LineData`, `PointData`, `RaggedAnalogTimeSeries`
-- Iterator access: `time_slices()`, `elements()`
+- Iterator access: `elements()`, `elementsView()`, `view()`
 
 ### Non-Ragged Containers (`is_ragged = false`)
 - Single value per time point
