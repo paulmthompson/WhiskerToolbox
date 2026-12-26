@@ -115,8 +115,8 @@ std::shared_ptr<LineData> extend_lines(
 
     Line2D const & reference_line = reference_lines[0];
 
-    auto times_with_data = line_data->getTimesWithData();
-    if (times_with_data.empty()) {
+    size_t const total_times = line_data->getTimeCount();
+    if (total_times == 0) {
         progressCallback(100);
         return result_line_data;
     }
@@ -124,30 +124,32 @@ std::shared_ptr<LineData> extend_lines(
     progressCallback(0);
 
     size_t processed_times = 0;
+    std::optional<TimeFrameIndex> last_time;
 
-    for (auto time: times_with_data) {
-        auto const & lines_at_time = line_data->getAtTime(time);
+    for (auto const elem: line_data->elements()) {
+        auto const time = elem.time();
+        if (last_time.has_value() && time != *last_time) {
+            processed_times++;
+            int const progress = static_cast<int>(
+                    std::round(static_cast<double>(processed_times) / static_cast<double>(total_times) * 100.0));
+            progressCallback(progress);
+        }
+        last_time = time;
 
-        for (auto const & line: lines_at_time) {
-            if (line.size() < 2) {
-                continue;
-            }
-
-            Line2D const extended_line = extend_line_at_reference(
-                    line,
-                    reference_line,
-                    params->extend_end,
-                    params->tangent_distance_pixels);
-
-            if (extended_line.size() >= 2) {
-                result_line_data->addAtTime(time, extended_line, NotifyObservers::No);
-            }
+        auto const & line = elem.data();
+        if (line.size() < 2) {
+            continue;
         }
 
-        processed_times++;
-        int const progress = static_cast<int>(
-                std::round(static_cast<double>(processed_times) / static_cast<double>(times_with_data.size()) * 100.0));
-        progressCallback(progress);
+        Line2D const extended_line = extend_line_at_reference(
+                line,
+                reference_line,
+                params->extend_end,
+                params->tangent_distance_pixels);
+
+        if (extended_line.size() >= 2) {
+            result_line_data->addAtTime(time, extended_line, NotifyObservers::No);
+        }
     }
 
     progressCallback(100);

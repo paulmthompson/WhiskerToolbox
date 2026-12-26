@@ -11,6 +11,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <optional>
 #include <ranges>
 #include <vector>
 
@@ -526,9 +527,8 @@ std::shared_ptr<LineData> line_alignment(LineData const * line_data,
         return std::make_shared<LineData>();
     }
 
-    // Check if line data has at least 3 vertices
-    auto line_times = line_data->getTimesWithData();
-    if (line_times.empty()) {
+    size_t const total_time_points = line_data->getTimeCount();
+    if (total_time_points == 0) {
         if (progressCallback) progressCallback(100);
         return std::make_shared<LineData>();
     }
@@ -537,69 +537,67 @@ std::shared_ptr<LineData> line_alignment(LineData const * line_data,
     auto aligned_line_data = std::make_shared<LineData>();
     aligned_line_data->setImageSize(line_data->getImageSize());
 
-    size_t total_time_points = line_times.size();
     size_t processed_time_points = 0;
     if (progressCallback) progressCallback(0);
 
-    // Process each time that has line data
-    for (auto time: line_times) {
-        // Get lines at this time
-        auto const & lines = line_data->getAtTime(time);
-        if (lines.empty()) {
-            continue;
+    ImageSize const image_size = media_data->getImageSize();
+    auto const flush_frame = [&](TimeFrameIndex time, std::vector<Line2D const *> const & frame_lines) {
+        if (frame_lines.empty()) {
+            return;
         }
+        auto lines_view = frame_lines | std::views::transform([](Line2D const * p) -> Line2D const & { return *p; });
 
-        // Get image size
-        ImageSize image_size = media_data->getImageSize();
-
-        // Process each line based on the media data type
         std::vector<Line2D> aligned_lines;
-
-        // Check if media data is 8-bit or 32-bit and process accordingly
         if (media_data->is8Bit()) {
-            // Get 8-bit image data
             std::vector<uint8_t> image_data;
             if (use_processed_data) {
                 image_data = media_data->getProcessedData8(static_cast<int>(time.getValue()));
             } else {
                 image_data = media_data->getRawData8(static_cast<int>(time.getValue()));
             }
-
             if (image_data.empty()) {
-                continue;
+                return;
             }
-
-            // Process lines with 8-bit data
-            aligned_lines = processLinesWithImageData(lines, image_data, image_size,
+            aligned_lines = processLinesWithImageData(lines_view, image_data, image_size,
                                                       width, perpendicular_range, approach, output_mode);
         } else {
-            // Get 32-bit image data
             std::vector<float> image_data;
             if (use_processed_data) {
                 image_data = media_data->getProcessedData32(static_cast<int>(time.getValue()));
             } else {
                 image_data = media_data->getRawData32(static_cast<int>(time.getValue()));
             }
-
             if (image_data.empty()) {
-                continue;
+                return;
             }
-
-            // Process lines with 32-bit data
-            aligned_lines = processLinesWithImageData(lines, image_data, image_size,
+            aligned_lines = processLinesWithImageData(lines_view, image_data, image_size,
                                                       width, perpendicular_range, approach, output_mode);
         }
 
-        // Add the aligned lines to the new LineData
         for (auto const & aligned_line: aligned_lines) {
             aligned_line_data->addAtTime(time, aligned_line, NotifyObservers::No);
         }
 
         processed_time_points++;
         if (progressCallback) {
-            int current_progress = static_cast<int>(std::round(static_cast<double>(processed_time_points) / static_cast<double>(total_time_points) * 100.0));
+            int const current_progress = static_cast<int>(std::round(static_cast<double>(processed_time_points) / static_cast<double>(total_time_points) * 100.0));
             progressCallback(current_progress);
         }
+    };
+
+    // Process each contiguous timestamp group in a single pass over elements()
+    std::optional<TimeFrameIndex> current_time;
+    std::vector<Line2D const *> frame_lines;
+    for (auto const elem: line_data->elements()) {
+        if (current_time.has_value() && elem.time() != *current_time) {
+            flush_frame(*current_time, frame_lines);
+            frame_lines.clear();
+        }
+        current_time = elem.time();
+        frame_lines.push_back(&elem.data());
+    }
+    if (current_time.has_value()) {
+        flush_frame(*current_time, frame_lines);
     }
 
     if (progressCallback) progressCallback(100);

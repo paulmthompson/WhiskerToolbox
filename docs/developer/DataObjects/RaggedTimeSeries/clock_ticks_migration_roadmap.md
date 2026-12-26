@@ -330,7 +330,7 @@ Migrate every caller that already converts between clocks (projecting `TimePosit
 ---
 
 ### Pass 4 — Wave 3: Eliminate Self-Iteration `getAtTime(t)` Loops, `TransformsV2`, & Python Bindings
-- [ ] **4.1 Legacy `DataManager/transforms/` & `DataTransform_Widget` self-iteration loops:**
+- [x] **4.1 Legacy `DataManager/transforms/` & `DataTransform_Widget` self-iteration loops:**
   - Replace `for (auto t : x->getTimesWithData()) { x->getAtTime(t); }` patterns with `elements()` / grouped-by-time iteration (removes both `getAtTime(TimeFrameIndex)` and $O(T \log T)$ lookups):
     - `Line_Alignment/line_alignment.cpp`
     - `Line_Base_Flip/line_base_flip.cpp`
@@ -343,7 +343,7 @@ Migrate every caller that already converts between clocks (projecting `TimePosit
     - `transforms/utils/index_grouping.hpp`
     - `DataTransform_Widget/Lines/LineBaseFlip_Widget/LineBaseFlip_Widget.cpp`
     - `IO/formats/CapnProto/CapnProtoLoader.cpp` & `CapnProtoFormatLoader.cpp`
-    - `DataObjects/Lines/IO/LMDB/Line_Data_LMDB.cpp`
+    - `DataObjects/Lines/IO/LMDB/Line_Data_LMDB.cpp` *(uncompiled/commented out in `DataObjects/Lines/CMakeLists.txt`)*
 - [ ] **4.2 `TransformsV2`:**
   - `src/TransformsV2/core/ElementRegistry.hpp:1146` (`TimeSeriesOps::getAtTime` — audit if dead or switch to `ClockTicks`).
   - `src/TransformsV2/core/TensorColumnBuilders.cpp:367` (`sampleOutputAtRowTimes` — pass `ClockTicks` or resolve against row `TimeFrame`).
