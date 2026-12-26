@@ -998,21 +998,90 @@ def _run_one_fuzztest_item(
     )
 
 
-def _run_one_replay_binary(
+def _count_test_corpus_files(
+    corpus_dir: pathlib.Path,
+    binary_name: str,
+    fuzz_test_name: str,
+) -> int:
+    test_root = corpus_dir / binary_name / fuzz_test_name
+    total = 0
+    for subdir_name in ("coverage", "regression"):
+        sub = test_root / subdir_name
+        if sub.is_dir():
+            total += sum(1 for p in sub.iterdir() if p.is_file())
+    return total
+
+
+def _build_replay_shards_for_binary(
     spec: FuzzBinarySpec,
     *,
     corpus_dir: pathlib.Path,
-) -> SuiteResult:
+    max_shards: int,
+    shard_threshold_files: int = 300,
+) -> list[str | None]:
+    """Partition a binary's FUZZ_TESTs into load-balanced `--gtest_filter` shards.
+
+    Fast or small-corpus binaries run as a single unsharded `[None]` invocation, whereas
+    multi-suite binaries with `>= shard_threshold_files` persisted inputs split across up to
+    `max_shards` greedy file-count-balanced `--gtest_filter=A:B:...` shards so slow Qt/pipeline
+    replays keep all worker cores busy instead of serializing onto 1 core.
+    """
+    if max_shards <= 1:
+        return [None]
+
+    bin_root = corpus_dir / spec.binary_name
+    if not bin_root.is_dir():
+        return [None]
+
+    fuzz_tests = discover_fuzz_tests_in_binary(spec)
+    if len(fuzz_tests) <= 1:
+        return [None]
+
+    weighted_tests = [
+        (t, _count_test_corpus_files(corpus_dir, spec.binary_name, t))
+        for t in fuzz_tests
+    ]
+    total_files = sum(w for _, w in weighted_tests)
+    if total_files < shard_threshold_files:
+        return [None]
+
+    num_buckets = min(max_shards, len(weighted_tests))
+    buckets: list[list[str]] = [[] for _ in range(num_buckets)]
+    bucket_loads = [0] * num_buckets
+
+    # Greedy LPT (Longest Processing Time) assignment by corpus file count.
+    for test_name, weight in sorted(
+        weighted_tests, key=lambda pair: (-pair[1], pair[0])
+    ):
+        lightest_idx = min(range(num_buckets), key=lambda idx: bucket_loads[idx])
+        buckets[lightest_idx].append(test_name)
+        bucket_loads[lightest_idx] += max(1, weight)
+
+    return [":".join(b) for b in buckets if b]
+
+
+def _run_one_replay_shard(
+    spec: FuzzBinarySpec,
+    *,
+    corpus_dir: pathlib.Path,
+    gtest_filter: str | None = None,
+) -> tuple[SuiteResult, float, float]:
+    t_start = time.monotonic()
     if not spec.executable.is_file():
-        return SuiteResult(
-            stage="fuzztest-replay",
-            name=spec.binary_name,
-            ok=False,
-            returncode=127,
-            elapsed_sec=0.0,
-            command=str(spec.executable),
-            reproducer=f"cmake --build --target {spec.binary_name}",
-            details={"error": f"Executable not found: {spec.executable}"},
+        t_end = time.monotonic()
+        return (
+            SuiteResult(
+                stage="fuzztest-replay",
+                name=spec.binary_name,
+                ok=False,
+                returncode=127,
+                elapsed_sec=0.0,
+                command=str(spec.executable),
+                reproducer=f"cmake --build --target {spec.binary_name}",
+                details={"error": f"Executable not found: {spec.executable}"},
+            ),
+            t_start,
+            t_end,
         )
 
     env = os.environ.copy()
@@ -1033,7 +1102,9 @@ def _run_one_replay_binary(
         "--replay_corpus_for=inf",
         f"--corpus_database={corpus_dir}",
     ]
-    t0 = time.monotonic()
+    if gtest_filter:
+        cmd.append(f"--gtest_filter={gtest_filter}")
+
     hard_timeout = 300
     try:
         proc = subprocess.run(
@@ -1058,7 +1129,8 @@ def _run_one_replay_binary(
             output = raw_out or ""
         output += f"\n[run_nightly_fuzz] Replay hard timeout exceeded ({hard_timeout}s)."
 
-    elapsed = time.monotonic() - t0
+    t_end = time.monotonic()
+    elapsed = t_end - t_start
     ok = returncode == 0
     stats = _parse_fuzztest_stats(output)
     replayed_count = len(re.findall(r"\[\.\]\s+Replaying\s+", output))
@@ -1067,22 +1139,117 @@ def _run_one_replay_binary(
     reproducer: str | None = None
     if not ok:
         failed_tests = stats.get("failed_tests", [])
-        filter_arg = f" --gtest_filter={failed_tests[0]}" if failed_tests else ""
+        if failed_tests:
+            filter_arg = f" --gtest_filter={failed_tests[0]}"
+        elif gtest_filter:
+            filter_arg = f" --gtest_filter={gtest_filter}"
+        else:
+            filter_arg = ""
         reproducer = (
             f"QT_QPA_PLATFORM=offscreen {spec.executable} "
             f"--replay_corpus_for=inf --corpus_database={corpus_dir}{filter_arg}"
         )
 
+    return (
+        SuiteResult(
+            stage="fuzztest-replay",
+            name=spec.binary_name,
+            ok=ok,
+            returncode=returncode,
+            elapsed_sec=round(elapsed, 2),
+            command=" ".join(cmd),
+            reproducer=reproducer,
+            details=stats,
+            log_tail="" if ok else _tail_lines(output, 60),
+        ),
+        t_start,
+        t_end,
+    )
+
+
+def _run_one_replay_binary(
+    spec: FuzzBinarySpec,
+    *,
+    corpus_dir: pathlib.Path,
+) -> SuiteResult:
+    res, _, _ = _run_one_replay_shard(spec, corpus_dir=corpus_dir, gtest_filter=None)
+    return res
+
+
+def _merge_binary_replay_shards(
+    spec: FuzzBinarySpec,
+    *,
+    corpus_dir: pathlib.Path,
+    shard_outcomes: list[tuple[SuiteResult, float, float]],
+) -> SuiteResult:
+    if len(shard_outcomes) == 1:
+        return shard_outcomes[0][0]
+
+    ok = all(r.ok for r, _, _ in shard_outcomes)
+    returncode = 0
+    for r, _, _ in shard_outcomes:
+        if not r.ok:
+            returncode = r.returncode if r.returncode != 0 else 1
+            break
+
+    min_start = min(ts for _, ts, _ in shard_outcomes)
+    max_end = max(te for _, _, te in shard_outcomes)
+    wall_elapsed = round(max(0.0, max_end - min_start), 2)
+    cpu_elapsed = round(sum(r.elapsed_sec for r, _, _ in shard_outcomes), 2)
+
+    replayed_inputs = sum(
+        int(r.details.get("replayed_inputs", 0)) for r, _, _ in shard_outcomes
+    )
+    tests_passed = sum(
+        int(r.details.get("tests_passed", 0)) for r, _, _ in shard_outcomes
+    )
+    total_runs = sum(int(r.details.get("total_runs", 0)) for r, _, _ in shard_outcomes)
+    max_edges = max(
+        (int(r.details.get("max_edges_covered", 0)) for r, _, _ in shard_outcomes),
+        default=0,
+    )
+    total_edges = max(
+        (int(r.details.get("total_edges", 0)) for r, _, _ in shard_outcomes),
+        default=0,
+    )
+    failed_tests: list[str] = []
+    for r, _, _ in shard_outcomes:
+        for ft in r.details.get("failed_tests", []):
+            if ft not in failed_tests:
+                failed_tests.append(ft)
+
+    details: dict[str, Any] = {
+        "tests_passed": tests_passed,
+        "total_runs": total_runs,
+        "max_edges_covered": max_edges,
+        "total_edges": total_edges,
+        "replayed_inputs": replayed_inputs,
+        "shards": len(shard_outcomes),
+        "cpu_sec": cpu_elapsed,
+    }
+    if failed_tests:
+        details["failed_tests"] = failed_tests
+
+    reproducer: str | None = None
+    log_tails: list[str] = []
+    for r, _, _ in shard_outcomes:
+        if not r.ok:
+            if reproducer is None and r.reproducer:
+                reproducer = r.reproducer
+            if r.log_tail:
+                log_tails.append(r.log_tail)
+
+    base_cmd = f"{spec.executable} --replay_corpus_for=inf --corpus_database={corpus_dir}"
     return SuiteResult(
         stage="fuzztest-replay",
         name=spec.binary_name,
         ok=ok,
         returncode=returncode,
-        elapsed_sec=round(elapsed, 2),
-        command=" ".join(cmd),
+        elapsed_sec=wall_elapsed,
+        command=f"{base_cmd} [sharded x{len(shard_outcomes)}]",
         reproducer=reproducer,
-        details=stats,
-        log_tail="" if ok else _tail_lines(output, 60),
+        details=details,
+        log_tail="\n---\n".join(log_tails),
     )
 
 
@@ -1107,14 +1274,29 @@ def run_corpus_replay_pass(
         return []
 
     corpus_dir.mkdir(parents=True, exist_ok=True)
+    shard_plan: list[tuple[FuzzBinarySpec, list[str | None]]] = [
+        (
+            spec,
+            _build_replay_shards_for_binary(
+                spec,
+                corpus_dir=corpus_dir,
+                max_shards=jobs if not fail_fast else 1,
+            ),
+        )
+        for spec in selected
+    ]
+    total_tasks = sum(len(shards) for _, shards in shard_plan)
+    shard_note = (
+        f" ({total_tasks} shard(s))" if total_tasks > len(selected) else ""
+    )
     print(
         f"[fuzztest-replay] Replaying persisted corpora across {len(selected)} "
-        f"binary/binaries with {jobs} worker(s)...",
+        f"binary/binaries{shard_note} with {jobs} worker(s)...",
         flush=True,
     )
     results: list[SuiteResult] = []
     if jobs <= 1 or fail_fast:
-        for spec in selected:
+        for spec, _ in shard_plan:
             res = _run_one_replay_binary(spec, corpus_dir=corpus_dir)
             status = "PASS" if res.ok else f"FAIL (rc={res.returncode})"
             print(
@@ -1126,22 +1308,51 @@ def run_corpus_replay_pass(
             if not res.ok and fail_fast:
                 break
     else:
+        pending_counts = {spec.binary_name: len(shards) for spec, shards in shard_plan}
+        collected: dict[str, list[tuple[SuiteResult, float, float]]] = {
+            spec.binary_name: [] for spec, _ in shard_plan
+        }
+        spec_by_name = {spec.binary_name: spec for spec, _ in shard_plan}
+
         with concurrent.futures.ThreadPoolExecutor(
-            max_workers=max(1, min(jobs, len(selected)))
+            max_workers=max(1, min(jobs, total_tasks))
         ) as pool:
-            futs = [
-                pool.submit(_run_one_replay_binary, spec, corpus_dir=corpus_dir)
-                for spec in selected
-            ]
-            for fut in concurrent.futures.as_completed(futs):
-                res = fut.result()
-                status = "PASS" if res.ok else f"FAIL (rc={res.returncode})"
-                print(
-                    f"[fuzztest-replay] {res.name}: {status} "
-                    f"({res.elapsed_sec:.1f}s, replayed={res.details.get('replayed_inputs', 0)})",
-                    flush=True,
-                )
-                results.append(res)
+            fut_to_bin: dict[
+                concurrent.futures.Future[tuple[SuiteResult, float, float]], str
+            ] = {}
+            # Submit multi-shard heavy binaries first so they span the full stage window.
+            for spec, shards in sorted(
+                shard_plan, key=lambda pair: (-len(pair[1]), pair[0].binary_name)
+            ):
+                for gf in shards:
+                    fut = pool.submit(
+                        _run_one_replay_shard,
+                        spec,
+                        corpus_dir=corpus_dir,
+                        gtest_filter=gf,
+                    )
+                    fut_to_bin[fut] = spec.binary_name
+
+            for fut in concurrent.futures.as_completed(fut_to_bin):
+                bname = fut_to_bin[fut]
+                outcome = fut.result()
+                collected[bname].append(outcome)
+                pending_counts[bname] -= 1
+                if pending_counts[bname] == 0:
+                    res = _merge_binary_replay_shards(
+                        spec_by_name[bname],
+                        corpus_dir=corpus_dir,
+                        shard_outcomes=collected[bname],
+                    )
+                    status = "PASS" if res.ok else f"FAIL (rc={res.returncode})"
+                    shards_used = res.details.get("shards", 1)
+                    shard_tag = f", shards={shards_used}" if shards_used > 1 else ""
+                    print(
+                        f"[fuzztest-replay] {res.name}: {status} "
+                        f"({res.elapsed_sec:.1f}s, replayed={res.details.get('replayed_inputs', 0)}{shard_tag})",
+                        flush=True,
+                    )
+                    results.append(res)
         results.sort(key=lambda r: r.name)
     return results
 
@@ -1200,7 +1411,7 @@ def minimize_test_coverage_corpus(
             stderr=subprocess.STDOUT,
             encoding="utf-8",
             errors="replace",
-            timeout=120,
+            timeout=300,
             check=False,
         )
         staged_files = [p for p in staging_dir.iterdir() if p.is_file()]
@@ -1265,6 +1476,7 @@ def run_corpus_minimization_pass(
         if not bin_dir.is_dir() or bin_dir.name not in spec_by_name:
             continue
         spec = spec_by_name[bin_dir.name]
+        bin_entries: list[tuple[FuzzWorkItem, int]] = []
         for test_dir in sorted(bin_dir.iterdir()):
             if not test_dir.is_dir() or "." not in test_dir.name:
                 continue
@@ -1280,7 +1492,18 @@ def run_corpus_minimization_pass(
             count = sum(1 for p in cov_dir.iterdir() if p.is_file())
             if count <= 1:
                 continue
-            if force_all or (threshold_files > 0 and count > threshold_files):
+            bin_entries.append((item, count))
+
+        bin_total = sum(c for _, c in bin_entries)
+        per_bin_suite_floor = max(32, threshold_files // 5) if threshold_files > 0 else 0
+        bin_over_combined_cap = threshold_files > 0 and bin_total > (threshold_files * 2)
+
+        for item, count in bin_entries:
+            if (
+                force_all
+                or (threshold_files > 0 and count > threshold_files)
+                or (bin_over_combined_cap and count >= per_bin_suite_floor)
+            ):
                 candidates.append(item)
 
     if not candidates:
