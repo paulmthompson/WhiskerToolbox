@@ -36,19 +36,18 @@ DataTypeVariant LineBaseFlipTransform::execute(DataTypeVariant const & dataVaria
         return dataVariant;
     }
 
-    // Create new LineData for output
-    auto output_line_data = std::make_shared<LineData>();
-
-    // Copy image size from input
-    output_line_data->setImageSize(input_line_data->getImageSize());
-
     size_t const total_times = input_line_data->getTimeCount();
     if (total_times == 0) {
+        auto output_line_data = std::make_shared<LineData>();
+        output_line_data->setImageSize(input_line_data->getImageSize());
         progressCallback(100);
         return output_line_data;
     }
 
     progressCallback(0);
+
+    auto builder = LineData::builder();
+    builder.reserve(input_line_data->getTotalEntryCount());
 
     size_t processed_times = 0;
     std::optional<TimeFrameIndex> last_time;
@@ -75,9 +74,12 @@ DataTypeVariant LineBaseFlipTransform::execute(DataTypeVariant const & dataVaria
         }
 
         if (!processed_line.empty()) {
-            output_line_data->addAtTime(time, processed_line, NotifyObservers::No);
+            builder.append(time, std::move(processed_line));
         }
     }
+
+    auto output_line_data = std::move(builder).build();
+    output_line_data->setImageSize(input_line_data->getImageSize());
 
     progressCallback(100);
     return output_line_data;

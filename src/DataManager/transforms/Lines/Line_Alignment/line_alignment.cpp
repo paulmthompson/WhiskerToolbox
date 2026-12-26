@@ -533,9 +533,9 @@ std::shared_ptr<LineData> line_alignment(LineData const * line_data,
         return std::make_shared<LineData>();
     }
 
-    // Create new LineData for the aligned lines
-    auto aligned_line_data = std::make_shared<LineData>();
-    aligned_line_data->setImageSize(line_data->getImageSize());
+    // Stage aligned lines via unbound builder
+    auto builder = LineData::builder();
+    builder.reserve(line_data->getTotalEntryCount());
 
     size_t processed_time_points = 0;
     if (progressCallback) progressCallback(0);
@@ -574,8 +574,8 @@ std::shared_ptr<LineData> line_alignment(LineData const * line_data,
                                                       width, perpendicular_range, approach, output_mode);
         }
 
-        for (auto const & aligned_line: aligned_lines) {
-            aligned_line_data->addAtTime(time, aligned_line, NotifyObservers::No);
+        for (auto & aligned_line: aligned_lines) {
+            builder.append(time, std::move(aligned_line));
         }
 
         processed_time_points++;
@@ -599,6 +599,9 @@ std::shared_ptr<LineData> line_alignment(LineData const * line_data,
     if (current_time.has_value()) {
         flush_frame(*current_time, frame_lines);
     }
+
+    auto aligned_line_data = std::move(builder).build();
+    aligned_line_data->setImageSize(line_data->getImageSize());
 
     if (progressCallback) progressCallback(100);
     return aligned_line_data;

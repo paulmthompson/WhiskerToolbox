@@ -43,6 +43,9 @@ std::shared_ptr<PointData> extract_line_point(
 
     progressCallback(0);
 
+    auto builder = PointData::builder();
+    builder.reserve(line_data->getTimeCount());
+
     // Process only the first line at each distinct timestamp
     std::optional<TimeFrameIndex> last_time;
     for (auto const elem: line_data->elements()) {
@@ -69,10 +72,13 @@ std::shared_ptr<PointData> extract_line_point(
             }
 
             if (extracted_point.has_value()) {
-                result_point_data->addAtTime(time, extracted_point.value(), NotifyObservers::No);
+                builder.append(time, extracted_point.value());
             }
         }
     }
+
+    result_point_data = std::move(builder).build();
+    result_point_data->setImageSize(line_data->getImageSize());
 
     progressCallback(100);
     return result_point_data;

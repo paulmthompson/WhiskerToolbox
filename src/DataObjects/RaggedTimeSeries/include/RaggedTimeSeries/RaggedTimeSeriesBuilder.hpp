@@ -87,6 +87,20 @@ public:
         }
     }
 
+    /// Append a single element at storage @p time with an explicit @p entity_id by copy.
+    void appendWithEntityId(TimeFrameIndex time, ElementType const & data, EntityId entity_id)
+        requires has_entity_ids
+    {
+        _storage.append(time, data, entity_id);
+    }
+
+    /// Append a single element at storage @p time with an explicit @p entity_id by move.
+    void appendWithEntityId(TimeFrameIndex time, ElementType && data, EntityId entity_id)
+        requires has_entity_ids
+    {
+        _storage.append(time, std::move(data), entity_id);
+    }
+
     /// Append a contiguous batch of elements at storage @p time by copy.
     void appendBatch(TimeFrameIndex time, std::span<ElementType const> values) {
         if (values.empty()) {

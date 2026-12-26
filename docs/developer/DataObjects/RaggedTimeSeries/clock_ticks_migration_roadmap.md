@@ -355,8 +355,8 @@ Migrate every caller that already converts between clocks (projecting `TimePosit
 ---
 
 ### Pass 5 — Unbound `Builder` Migration, Views, & Internal Storage Plumbing
-- [ ] **5.1 Migrate Unbound 1-by-1 Construction to `Derived::builder()` (Strategy A):**
-  - **`IO/` loaders (7 sites):** `CSVLoader.cpp:1150`, `HDF5Loader.cpp:235,289`, `Mask_Data_HDF5.cpp:19`, `OpenCVLoader.cpp:172`, `Mask_Data_Image.cpp:141`, `Point_Data_Parquet.cpp:83,86`, `Line_Data_LMDB.cpp:164`.
+- [x] **5.1 Migrate Unbound 1-by-1 Construction to `Derived::builder()` (Strategy A):**
+  - **`IO/` loaders (6 compiled sites):** `CSVLoader.cpp:1150`, `HDF5Loader.cpp:235,289`, `Mask_Data_HDF5.cpp:19`, `OpenCVLoader.cpp:172`, `Mask_Data_Image.cpp:141`, `Point_Data_Parquet.cpp:83,86` (`Line_Data_LMDB.cpp` is commented out / uncompiled).
   - **`DataSynthesizer/` generators (9 sites):** `MovingLineGenerator`, `StraightLineGenerator`, `CircleMaskGenerator`, `EllipseMaskGenerator`, `MovingMaskGenerator`, `RectangleMaskGenerator`, `GridPointsGenerator`, `MovingPointGenerator`, `RandomPointsGenerator`.
   - **Same-clock output construction in transforms:** `mask_utils.cpp`, legacy `DataManager/transforms/` outputs (10 sites), and `TransformsV2` (`PointCoordinate.cpp`, `ContainerTransform.hpp`, `PipelineOutputBuilder.hpp`).
 - [ ] **5.2 Range Views (`createView`) & `createTimeRangeCopy` Removal:**

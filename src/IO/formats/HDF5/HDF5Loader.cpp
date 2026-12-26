@@ -212,8 +212,9 @@ LoadResult HDF5Loader::loadMaskData(
             return LoadResult("No data found in HDF5 file: " + file_path);
         }
 
-        // Create MaskData directly
-        auto mask_data = std::make_shared<MaskData>();
+        // Stage MaskData via unbound builder
+        auto builder = MaskData::builder();
+        builder.reserve(frames.size());
 
         for (std::size_t i = 0; i < frames.size(); i++) {
             TimeFrameIndex const frame_idx{frames[i]};
@@ -232,10 +233,12 @@ LoadResult HDF5Loader::loadMaskData(
                 }
 
                 if (!mask_points.empty()) {
-                    mask_data->addAtTime(frame_idx, std::move(mask_points), NotifyObservers::No);
+                    builder.append(frame_idx, std::move(mask_points));
                 }
             }
         }
+
+        auto mask_data = std::move(builder).build();
 
         if (fmt.width.has_value() && fmt.height.has_value()) {
             mask_data->setImageSize(ImageSize{.width = fmt.width->value, .height = fmt.height->value});
@@ -268,8 +271,9 @@ LoadResult HDF5Loader::loadLineData(
             return LoadResult("No data found in HDF5 file: " + file_path);
         }
 
-        // Create LineData directly
-        auto line_data = std::make_shared<LineData>();
+        // Stage LineData via unbound builder
+        auto builder = LineData::builder();
+        builder.reserve(frames.size());
 
         for (std::size_t i = 0; i < frames.size(); i++) {
             TimeFrameIndex const frame_idx{frames[i]};
@@ -286,10 +290,12 @@ LoadResult HDF5Loader::loadLineData(
                 }
 
                 if (!line.empty()) {
-                    line_data->addAtTime(frame_idx, std::move(line), NotifyObservers::No);
+                    builder.append(frame_idx, std::move(line));
                 }
             }
         }
+
+        auto line_data = std::move(builder).build();
 
         if (fmt.width.has_value() && fmt.height.has_value()) {
             line_data->setImageSize(ImageSize{.width = fmt.width->value, .height = fmt.height->value});

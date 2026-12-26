@@ -124,6 +124,9 @@ std::shared_ptr<LineData> clip_lines(
 
     progressCallback(0);
 
+    auto builder = LineData::builder();
+    builder.reserve(line_data->getTotalEntryCount());
+
     size_t processed_times = 0;
     std::optional<TimeFrameIndex> last_time;
 
@@ -143,13 +146,16 @@ std::shared_ptr<LineData> clip_lines(
         }
 
         // Clip the line using the reference line
-        Line2D const clipped_line = clip_line_at_intersection(line, reference_line, params->clip_side);
+        Line2D clipped_line = clip_line_at_intersection(line, reference_line, params->clip_side);
 
         // Add clipped line to result (only if it has at least 2 points)
         if (clipped_line.size() >= 2) {
-            result_line_data->addAtTime(time, clipped_line, NotifyObservers::No);
+            builder.append(time, std::move(clipped_line));
         }
     }
+
+    result_line_data = std::move(builder).build();
+    result_line_data->setImageSize(line_data->getImageSize());
 
     progressCallback(100);
     return result_line_data;

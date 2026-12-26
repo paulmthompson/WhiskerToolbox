@@ -53,26 +53,18 @@ std::shared_ptr<OutContainer> applyElementTransform(
         Params const & params) {
     auto & registry = ElementRegistry::instance();
 
-    // Create output container
-    auto output = std::make_shared<OutContainer>();
-    output->setTimeFrame(input.getTimeFrame());
+    // Stage transformed elements via zero-copy unbound builder
+    auto builder = OutContainer::builder();
+    builder.reserve(input.getTotalEntryCount());
 
-    // Transform each element using zero-copy elements()
     for (auto const & elem: input.elements()) {
-        // Extract the actual data using our helper
         InElement const & data = extractElement<decltype(elem), InElement>(elem);
-
-        // Transform it
         auto result = registry.execute<InElement, OutElement, Params>(
                 transform_name, data, params);
-
-        auto const time = extractTime(elem);
-
-        // Add to output
-        output->addAtTime(time, std::move(result), NotifyObservers::No);
+        builder.append(extractTime(elem), std::move(result));
     }
 
-    return output;
+    return std::move(builder).build(input.getTimeFrame());
 }
 
 /**

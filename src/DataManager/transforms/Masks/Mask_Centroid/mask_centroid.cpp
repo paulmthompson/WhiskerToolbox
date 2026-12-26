@@ -40,10 +40,15 @@ std::shared_ptr<PointData> calculate_mask_centroid(
 
     progressCallback(0);
 
+    auto builder = PointData::builder();
+    builder.reserve(total_masks);
+
     size_t processed_masks = 0;
 
-    // Process each timestamp
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
+    // Process each mask
+    for (auto const elem: mask_data->elements()) {
+        auto const time = elem.time();
+        auto const & mask = elem.data();
 
         if (mask.empty()) {
             continue;
@@ -63,17 +68,17 @@ std::shared_ptr<PointData> calculate_mask_centroid(
         centroid_y /= static_cast<float>(mask.size());
 
         // Add centroid point to result
-        result_point_data->addAtTime(time, {centroid_x, centroid_y}, NotifyObservers::No);
+        builder.append(time, Point2D<float>{centroid_x, centroid_y});
         processed_masks++;
 
         // Update progress
-        int progress = static_cast<int>(
-                    std::round(static_cast<double>(processed_masks) / static_cast<double>(total_masks) * 100.0));
+        int const progress = static_cast<int>(
+                std::round(static_cast<double>(processed_masks) / static_cast<double>(total_masks) * 100.0));
         progressCallback(progress);
     }
 
-    // Notify observers once at the end
-    result_point_data->notifyObservers();
+    result_point_data = std::move(builder).build();
+    result_point_data->setImageSize(mask_data->getImageSize());
 
     progressCallback(100);
 

@@ -302,14 +302,13 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
 
     if (progressCallback) progressCallback(0);
 
-    auto traced_whiskers = std::make_shared<LineData>();
-    traced_whiskers->setImageSize(media_data->getImageSize());
-
     auto total_frame_count = media_data->getTotalFrameCount();
     if (total_frame_count <= 0) {
         if (progressCallback) progressCallback(100);
         return {};
     }
+
+    auto builder = LineData::builder();
 
     auto const media_tf = media_data->getTimeFrame();
     auto const has_media_clock = media_tf && media_tf->getTotalFrameCount() > 0;
@@ -375,11 +374,11 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
                                                        params->use_mask_data ? params->mask_data.get() : nullptr,
                                                        batch_clock_ticks);
 
-            // Lock the mutex to safely update the shared results container
+            // Lock the mutex to safely update the shared results builder
             std::lock_guard<std::mutex> lock(results_mutex);
             for (size_t j = 0; j < batch_results.size(); ++j) {
-                for (auto const & line: batch_results[j]) {
-                    traced_whiskers->addAtTime(TimeFrameIndex(batch_times[j]), line, NotifyObservers::No);
+                for (auto & line: batch_results[j]) {
+                    builder.append(TimeFrameIndex(batch_times[j]), std::move(line));
                 }
             }
         };
@@ -417,8 +416,8 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
                                                         params->use_mask_data ? params->mask_data.get() : nullptr,
                                                         resolve_media_ticks(time));
 
-                for (auto const & line: whisker_lines) {
-                    traced_whiskers->addAtTime(TimeFrameIndex(static_cast<int64_t>(time)), line, NotifyObservers::No);
+                for (auto & line: whisker_lines) {
+                    builder.append(TimeFrameIndex(static_cast<int64_t>(time)), std::move(line));
                 }
             }
 
@@ -428,6 +427,9 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
             }
         }
     }
+
+    auto traced_whiskers = std::move(builder).build();
+    traced_whiskers->setImageSize(media_data->getImageSize());
 
     if (progressCallback) progressCallback(PROGRESS_COMPLETE);
 

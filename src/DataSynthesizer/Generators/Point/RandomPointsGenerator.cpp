@@ -59,13 +59,14 @@ DataTypeVariant generateRandomPoints(RandomPointsParams const & params) {
         points.emplace_back(dist_x(rng), dist_y(rng));
     }
 
-    auto point_data = std::make_shared<PointData>();
+    auto builder = PointData::builder();
+    builder.reserve(static_cast<std::size_t>(params.num_frames) * points.size());
 
     for (int i = 0; i < params.num_frames; ++i) {
-        point_data->addAtTime(TimeFrameIndex(i), points, NotifyObservers::No);
+        builder.appendBatch(TimeFrameIndex(i), points);
     }
 
-    return point_data;
+    return std::move(builder).build();
 }
 
 auto const random_points_reg =

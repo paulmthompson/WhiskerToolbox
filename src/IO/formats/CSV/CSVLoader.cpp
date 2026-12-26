@@ -1144,12 +1144,13 @@ LoadResult CSVLoader::loadMaskDataCSV(std::string const & filepath,
 
         auto mask_map = ::load(filepath, fmt);
 
-        auto mask_data = std::make_shared<MaskData>();
+        auto builder = MaskData::builder();
         for (auto & [time, masks]: mask_map) {
             for (auto & mask: masks) {
-                mask_data->addAtTime(time, std::move(mask), NotifyObservers::No);
+                builder.append(time, std::move(mask));
             }
         }
+        auto mask_data = std::move(builder).build();
 
         // Apply image size if specified (new-style height/width first, fall back to legacy image_width/image_height)
         if (fmt.height.has_value() && fmt.width.has_value()) {

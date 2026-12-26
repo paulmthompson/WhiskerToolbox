@@ -58,14 +58,14 @@ DataTypeVariant generateMovingPoint(MovingPointParams const & params) {
             params.start_y,
             params.num_frames, tp);
 
-    auto point_data = std::make_shared<PointData>();
+    auto builder = PointData::builder();
+    builder.reserve(static_cast<std::size_t>(params.num_frames));
 
     for (int i = 0; i < params.num_frames; ++i) {
-        std::vector<Point2D<float>> const single_point{trajectory[static_cast<size_t>(i)]};
-        point_data->addAtTime(TimeFrameIndex(i), single_point, NotifyObservers::No);
+        builder.append(TimeFrameIndex(i), trajectory[static_cast<size_t>(i)]);
     }
 
-    return point_data;
+    return std::move(builder).build();
 }
 
 auto const moving_point_reg =

@@ -197,10 +197,15 @@ std::shared_ptr<LineData> calculate_mask_principal_axis(
 
     progressCallback(0);
 
+    auto builder = LineData::builder();
+    builder.reserve(total_masks);
+
     size_t processed_masks = 0;
 
-    // Process each timestamp
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
+    // Process each mask
+    for (auto const elem: mask_data->elements()) {
+        auto const time = elem.time();
+        auto const & mask = elem.data();
 
         // Calculate principal axis for each mask at this timestamp
         if (mask.size() < 2) {
@@ -262,18 +267,18 @@ std::shared_ptr<LineData> calculate_mask_principal_axis(
 
         // Create line and add to result
         std::vector<Point2D<float>> principal_axis_line = {line_points.first, line_points.second};
-        result_line_data->addAtTime(time, principal_axis_line, NotifyObservers::No);
+        builder.append(time, Line2D(std::move(principal_axis_line)));
 
         processed_masks++;
 
         // Update progress
-        int progress = static_cast<int>(
+        int const progress = static_cast<int>(
                 std::round(static_cast<double>(processed_masks) / static_cast<double>(total_masks) * 100.0));
         progressCallback(progress);
     }
 
-    // Notify observers once at the end
-    result_line_data->notifyObservers();
+    result_line_data = std::move(builder).build();
+    result_line_data->setImageSize(mask_data->getImageSize());
 
     progressCallback(100);
 

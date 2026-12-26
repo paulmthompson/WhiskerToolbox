@@ -104,8 +104,9 @@ LoadResult OpenCVLoader::loadMaskData(
         std::cout << "Loading mask images from directory: " << directory_path << std::endl;
         std::cout << "Found " << image_files.size() << " image files matching pattern: " << file_pattern << std::endl;
 
-        // Create MaskData directly
-        auto mask_data = std::make_shared<MaskData>();
+        // Stage MaskData via unbound builder
+        auto builder = MaskData::builder();
+        builder.reserve(image_files.size());
         uint32_t detected_width = 0;
         uint32_t detected_height = 0;
 
@@ -168,8 +169,7 @@ LoadResult OpenCVLoader::loadMaskData(
 
             // Add mask to MaskData if we have points
             if (!mask_points.empty()) {
-                TimeFrameIndex frame_idx{frame_number};
-                mask_data->addAtTime(frame_idx, std::move(mask_points), NotifyObservers::No);
+                builder.append(TimeFrameIndex{frame_number}, std::move(mask_points));
                 files_loaded++;
 
                 // Store image dimensions (use the last loaded image dimensions)
@@ -184,6 +184,8 @@ LoadResult OpenCVLoader::loadMaskData(
         if (files_loaded == 0) {
             return LoadResult("No valid mask data found in any image files");
         }
+
+        auto mask_data = std::move(builder).build();
 
         // Set image size from config if available, otherwise use detected size
         int final_width = static_cast<int>(detected_width);

@@ -123,6 +123,9 @@ std::shared_ptr<LineData> extend_lines(
 
     progressCallback(0);
 
+    auto builder = LineData::builder();
+    builder.reserve(line_data->getTotalEntryCount());
+
     size_t processed_times = 0;
     std::optional<TimeFrameIndex> last_time;
 
@@ -141,16 +144,19 @@ std::shared_ptr<LineData> extend_lines(
             continue;
         }
 
-        Line2D const extended_line = extend_line_at_reference(
+        Line2D extended_line = extend_line_at_reference(
                 line,
                 reference_line,
                 params->extend_end,
                 params->tangent_distance_pixels);
 
         if (extended_line.size() >= 2) {
-            result_line_data->addAtTime(time, extended_line, NotifyObservers::No);
+            builder.append(time, std::move(extended_line));
         }
     }
+
+    result_line_data = std::move(builder).build();
+    result_line_data->setImageSize(line_data->getImageSize());
 
     progressCallback(100);
     return result_line_data;

@@ -318,10 +318,6 @@ std::shared_ptr<PointData> pointParticleFilter(
         std::cout << "  Applying scaling: " << scale_x << " x " << scale_y << std::endl;
     }
 
-    // Create result PointData (with original point data image size)
-    auto result = std::make_shared<PointData>();
-    result->setImageSize(point_size);
-
     // Get all unique group IDs
     auto all_group_ids = group_manager->getAllGroupIds();
     std::set<GroupId> group_ids(all_group_ids.begin(), all_group_ids.end());
@@ -329,8 +325,12 @@ std::shared_ptr<PointData> pointParticleFilter(
     if (group_ids.empty()) {
         std::cerr << "PointParticleFilter: No grouped points found in PointData." << std::endl;
         if (progressCallback) progressCallback(100);
-        return result;
+        auto empty_result = std::make_shared<PointData>();
+        empty_result->setImageSize(point_size);
+        return empty_result;
     }
+
+    auto builder = PointData::builder();
 
     // Calculate inverse scaling factors for converting results back to point space
     float inv_scale_x = 1.0f / scale_x;
@@ -371,14 +371,14 @@ std::shared_ptr<PointData> pointParticleFilter(
         if (ground_truth.size() < 2) {
             // Not enough ground truth - just copy what we have
             for (auto const & [time, point]: ground_truth) {
-                for (auto const & [point_time, entity_id, entry]: point_data->flattened_data()) {
-                    if (point_time == time) {
-                        if (entities_in_group.find(entity_id) != entities_in_group.end()) {
-                            result->addEntryAtTime(time, entry, entity_id, NotifyObservers::No);
+                for (auto const elem: point_data->elements()) {
+                    if (elem.time() == time) {
+                        if (entities_in_group.contains(elem.id())) {
+                            builder.appendWithEntityId(time, elem.data(), elem.id());
                             break;// Assume one point per group per frame
                         }
                     }
-                    break;// Assume one point per group per frame
+                    break;// Preserve existing loop exit behavior
                 }
             }
         } else {
@@ -395,10 +395,13 @@ std::shared_ptr<PointData> pointParticleFilter(
 
             // Add tracked points to result (already in original point coordinate space)
             for (auto const & [time, point]: tracked) {
-                result->addEntryAtTime(time, point, representative_entity_id, NotifyObservers::No);
+                builder.appendWithEntityId(time, point, representative_entity_id);
             }
         }
     }
+
+    auto result = std::move(builder).build();
+    result->setImageSize(point_size);
 
     if (progressCallback) progressCallback(100);
 

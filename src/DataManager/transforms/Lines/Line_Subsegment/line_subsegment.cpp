@@ -42,6 +42,9 @@ std::shared_ptr<LineData> extract_line_subsegment(
 
     progressCallback(0);
 
+    auto builder = LineData::builder();
+    builder.reserve(line_data->getTotalEntryCount());
+
     size_t processed_times = 0;
     std::optional<TimeFrameIndex> last_time;
     for (auto const elem: line_data->elements()) {
@@ -77,9 +80,12 @@ std::shared_ptr<LineData> extract_line_subsegment(
         }
 
         if (!subsegment.empty()) {
-            result_line_data->addAtTime(time, subsegment, NotifyObservers::No);
+            builder.append(time, Line2D(std::move(subsegment)));
         }
     }
+
+    result_line_data = std::move(builder).build();
+    result_line_data->setImageSize(line_data->getImageSize());
 
     progressCallback(100);
     return result_line_data;

@@ -33,8 +33,8 @@ std::shared_ptr<RaggedAnalogTimeSeries> pointCoordinate(
         PointData const & input,
         PointCoordinateParams const & params,
         ComputeContext const & ctx) {
-    auto output = std::make_shared<RaggedAnalogTimeSeries>();
-    output->setTimeFrame(input.getTimeFrame());
+    auto builder = RaggedAnalogTimeSeries::builder();
+    builder.reserve(input.getTotalEntryCount());
 
     std::size_t processed = 0;
     for (auto const elem: input.elements()) {
@@ -42,17 +42,16 @@ std::shared_ptr<RaggedAnalogTimeSeries> pointCoordinate(
             return nullptr;
         }
 
-        output->addAtTime(
+        builder.append(
                 elem.time(),
-                coordinateValue(elem.data(), params.coordinate),
-                NotifyObservers::No);
+                coordinateValue(elem.data(), params.coordinate));
         ++processed;
     }
 
     if (processed > 0) {
         ctx.reportProgress(100);
     }
-    return output;
+    return std::move(builder).build(input.getTimeFrame());
 }
 
 }// namespace Neuralyzer::Transforms::V2::Examples
