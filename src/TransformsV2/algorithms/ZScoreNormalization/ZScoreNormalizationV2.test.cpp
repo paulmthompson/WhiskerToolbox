@@ -15,6 +15,7 @@
 #include <rfl/json.hpp>
 
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -441,5 +442,62 @@ TEST_CASE("ZScoreNormalizationV2 - Edge Cases", "[transforms][zscore][v2][edge]"
             // With std≈0 and epsilon, values should be essentially 0
             REQUIRE_THAT(val, Catch::Matchers::WithinAbs(0.0f, 1e-4f));
         }
+    }
+
+    SECTION("Post-parse validate() rejects negative or non-finite outlier_threshold up front") {
+        REQUIRE_FALSE(loadParametersFromJson<ZScoreNormalizationParamsV2>(
+                R"({"clamp_outliers": true, "outlier_threshold": -1.5})"));
+
+        auto input = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{1.0f, 2.0f, 3.0f},
+                std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}});
+
+        ZScoreNormalizationParamsV2 neg_params;
+        neg_params.clamp_outliers = true;
+        neg_params.outlier_threshold = -1.5f;
+
+        TransformPipeline direct_pipeline;
+        direct_pipeline.addStep("ZScoreNormalizeV2", neg_params);
+        auto const direct_res = executePipeline(DataTypeVariant{input}, direct_pipeline);
+        CHECK_FALSE(direct_res.has_value());
+
+        // Binding a negative pre-reduction into outlier_threshold when clamp_outliers=true is also rejected
+        auto neg_series = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{-4.0f, -2.0f},
+                std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{1}});
+        TransformPipeline bound_pipeline;
+        bound_pipeline.addPreReduction("MinValueRaw", "neg_thresh");
+        ZScoreNormalizationParamsV2 clamp_params;
+        clamp_params.clamp_outliers = true;
+        bound_pipeline.addStepWithBindings(
+                "ZScoreNormalizeV2",
+                clamp_params,
+                {{"outlier_threshold", "neg_thresh"}});
+        auto const bound_res = executePipeline(DataTypeVariant{neg_series}, bound_pipeline);
+        CHECK_FALSE(bound_res.has_value());
+    }
+
+    SECTION("Empty data provenance serialization and repeated execution do not throw on NaN bindings") {
+        auto empty_input = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{}, std::vector<TimeFrameIndex>{});
+
+        TransformPipeline pipeline;
+        pipeline.addPreReduction("MeanValueRaw", "computed_mean");
+        pipeline.addPreReduction("StdValueRaw", "computed_std");
+        pipeline.addStepWithBindings(
+                "ZScoreNormalizeV2",
+                ZScoreNormalizationParamsV2{},
+                {{"mean", "computed_mean"}, {"std_dev", "computed_std"}});
+
+        PipelineExecutionProvenance prov1{};
+        auto const run1 = executePipelineWithProvenance(DataTypeVariant{empty_input}, pipeline, prov1);
+        REQUIRE(run1.has_value());
+        REQUIRE(prov1.steps.size() == 1U);
+        CHECK_FALSE(prov1.steps[0].params_json.empty());
+
+        PipelineExecutionProvenance prov2{};
+        auto const run2 = executePipelineWithProvenance(DataTypeVariant{empty_input}, pipeline, prov2);
+        REQUIRE(run2.has_value());
+        REQUIRE(prov2.steps.size() == 1U);
     }
 }

@@ -11,6 +11,7 @@
 #define NEURALYZER_V2_RANGE_REDUCTION_REGISTRY_REGISTRATION_HPP
 
 #include "ParameterSchema/ExtractParameterSchema.hpp"
+#include "ParamsValidation.hpp"
 #include "RangeReductionRegistry.hpp"
 
 #include <rfl/DefaultIfMissing.hpp>
@@ -99,6 +100,13 @@ void RangeReductionRegistry::registerParamHandling(std::string const & name) {
                     .operation_name = name,
                     .message = "Invalid reduction parameters: " + *err});
         }
+        if (auto err = detail::checkStructParamsValidation(*params)) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::ParameterParseError,
+                    .operation_name = name,
+                    .message = "Invalid reduction parameters: " + *err});
+        }
+        detail::normalizeParamsInPlace(*params);
         return std::make_unique<TypedRangeReductionParamExecutor<Element, Scalar, Params>>(
                 reduction, std::move(*params));
     };
@@ -118,6 +126,12 @@ void RangeReductionRegistry::registerParamHandling(std::string const & name) {
                         .value = {},
                         .error = std::move(*err)};
             }
+            if (auto err = detail::checkStructParamsValidation(*result)) {
+                return ParamDeserializationResult{
+                        .value = {},
+                        .error = std::move(*err)};
+            }
+            detail::normalizeParamsInPlace(*result);
             return ParamDeserializationResult{
                     .value = std::any{std::move(*result)},
                     .error = {}};

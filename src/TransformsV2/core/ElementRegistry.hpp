@@ -17,6 +17,7 @@
 #include "DataManager/utils/ContainerElementMapping.hpp"
 #include "ParamDeserializationResult.hpp"
 #include "ParameterSchema/ParameterSchema.hpp"// ParameterSchema
+#include "ParamsValidation.hpp"
 #include "PipelineError.hpp"
 #include "TransformTypes/TransformTypes.hpp"// ElementVariant, TransformLineageType, BatchVariant
 #include "detail/ContainerExecutor.hpp"     // for IContainerExecutor
@@ -574,6 +575,27 @@ public:
      * @brief Get all registered container-level transform names
      */
     [[nodiscard]] std::vector<std::string> getAllContainerTransformNames() const;
+
+    /**
+     * @brief Return true if @p name is a multi-input (binary/n-ary) element or container transform.
+     */
+    [[nodiscard]] bool isMultiInputTransform(std::string const & name) const;
+
+    /**
+     * @brief Return true if @p name is marked `is_expensive` in element or container metadata.
+     */
+    [[nodiscard]] bool isExpensiveTransform(std::string const & name) const;
+
+    /**
+     * @brief Return sorted, duplicate-free transform names (container + lifted element) compatible
+     *        with @p container_type.
+     *
+     * @param container_type `std::type_index` of the input container (e.g. `typeid(AnalogTimeSeries)`).
+     * @param include_multi_input When false, excludes binary/n-ary transforms.
+     */
+    [[nodiscard]] std::vector<std::string> getCompatibleTransformsForContainer(
+            std::type_index container_type,
+            bool include_multi_input = true) const;
 
     /**
      * @brief Register JSON parameter deserializer for a parameter type
@@ -1254,7 +1276,9 @@ private:
 
 template<typename InContainer, typename OutContainer, typename Params>
 TypedContainerExecutor<InContainer, OutContainer, Params>::TypedContainerExecutor(Params params)
-    : params_(std::move(params)) {}
+    : params_(std::move(params)) {
+    detail::normalizeParamsInPlace(params_);
+}
 
 template<typename InContainer, typename OutContainer, typename Params>
 std::shared_ptr<OutContainer> TypedContainerExecutor<InContainer, OutContainer, Params>::executeTyped(
@@ -1324,18 +1348,24 @@ TypedParamExecutor<In, Out, Params>::TypedParamExecutor(
         TypedTransform<In, Out, Params> bound_fn,
         Params params)
     : bound_fn_(std::make_shared<TypedTransform<In, Out, Params> const>(std::move(bound_fn))),
-      params_(std::move(params)) {}
+      params_(std::move(params)) {
+    detail::normalizeParamsInPlace(params_);
+}
 
 template<typename In, typename Out, typename Params>
 TypedParamExecutor<In, Out, Params>::TypedParamExecutor(
         std::shared_ptr<TypedTransform<In, Out, Params> const> bound_fn,
         Params params)
     : bound_fn_(std::move(bound_fn)),
-      params_(std::move(params)) {}
+      params_(std::move(params)) {
+    detail::normalizeParamsInPlace(params_);
+}
 
 template<typename In, typename Out, typename Params>
 TypedParamExecutor<In, Out, Params>::TypedParamExecutor(Params params)
-    : params_(std::move(params)) {}
+    : params_(std::move(params)) {
+    detail::normalizeParamsInPlace(params_);
+}
 
 template<typename In, typename Out, typename Params>
 void TypedParamExecutor<In, Out, Params>::executeBatch(
@@ -1486,11 +1516,15 @@ TypedTimeGroupedParamExecutor<In, Out, Params>::TypedTimeGroupedParamExecutor(
         std::shared_ptr<TypedTimeGroupedTransform<In, Out, Params> const> bound_fn,
         Params params)
     : bound_fn_(std::move(bound_fn)),
-      params_(std::move(params)) {}
+      params_(std::move(params)) {
+    detail::normalizeParamsInPlace(params_);
+}
 
 template<typename In, typename Out, typename Params>
 TypedTimeGroupedParamExecutor<In, Out, Params>::TypedTimeGroupedParamExecutor(Params params)
-    : params_(std::move(params)) {}
+    : params_(std::move(params)) {
+    detail::normalizeParamsInPlace(params_);
+}
 
 template<typename In, typename Out, typename Params>
 std::expected<BatchVariant, PipelineError>
@@ -1545,7 +1579,8 @@ struct AutoRegisterTypedExecutor {
         registry.registerTypedExecutorFactory<In, Out, Params>(
                 [](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
                     auto const * params = std::any_cast<Params>(&params_any);
-                    if (params == nullptr) {
+                    if (params == nullptr ||
+                        detail::checkStructParamsValidation(*params).has_value()) {
                         return nullptr;
                     }
                     return std::make_unique<TypedParamExecutor<In, Out, Params>>(*params);

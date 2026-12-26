@@ -50,13 +50,18 @@
  * | Configuration | Code changes | JSON bindings |
  * | Modularity | Requires PreprocessingRegistry | Fully decoupled |
  *
+ * @note Owns per-sample z-score scaling and symmetric outlier clamping; moment reduction and
+ *       value-store parameter injection belong to `RangeReductionRegistry` and `TransformPipeline`.
  * @see ZScoreNormalization.hpp for V1 implementation
  * @see PipelineValueStore.hpp for the value store
  * @see RangeReductionRegistry.hpp for available reductions
  */
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
+#include <optional>
+#include <string>
 
 namespace Neuralyzer::Transforms::V2 {
 
@@ -104,6 +109,19 @@ struct ZScoreNormalizationParamsV2 {
 
     /// Epsilon to avoid division by zero
     float epsilon = 1e-8f;
+
+    /**
+     * @brief Validate parameter invariants once after parsing or binding.
+     */
+    [[nodiscard]] std::optional<std::string> validate() const {
+        if (!std::isfinite(epsilon) || epsilon < 0.0f) {
+            return "ZScoreNormalizationParamsV2: epsilon must be finite and >= 0";
+        }
+        if (clamp_outliers && (!std::isfinite(outlier_threshold) || outlier_threshold < 0.0f)) {
+            return "ZScoreNormalizationParamsV2: outlier_threshold must be finite and >= 0 when clamp_outliers is true";
+        }
+        return std::nullopt;
+    }
 };
 
 /**
@@ -114,13 +132,16 @@ struct ZScoreNormalizationParamsV2 {
  * Unlike V1, this function uses params.mean and params.std_dev directly
  * since they are populated via bindings before transform execution.
  *
+ * @pre `!params.clamp_outliers || (std::isfinite(params.outlier_threshold) && params.outlier_threshold >= 0.0f)`
  * @param value Input value to normalize
- * @param params Parameters containing mean and std_dev
+ * @param params Validated parameters containing mean and std_dev
  * @return Normalized z-score value
  */
 [[nodiscard]] inline float zScoreNormalizationV2(
         float value,
         ZScoreNormalizationParamsV2 const & params) {
+    assert(!params.clamp_outliers ||
+           (std::isfinite(params.outlier_threshold) && params.outlier_threshold >= 0.0f));
 
     float z_score = (value - params.mean) / (params.std_dev + params.epsilon);
 

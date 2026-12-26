@@ -60,16 +60,27 @@ The registry automatically extracts type information. You can also provide:
 
 ## 3. Parameter Structs
 
-If your transform takes parameters, define a simple struct.
+If your transform takes parameters, define a plain reflectable C++ struct (serializable by `reflect-cpp` without requiring macros for standard fields).
 
--   **Reflection**: You *must* provide reflection for your parameter struct so the UI can generate a configuration form.
--   **Serialization**: Ensure the struct is serializable to/from JSON.
+### Post-Parse & Pre-Batch Validation (`Params::validate()`)
+
+To enforce multi-field invariants or reject invalid values after JSON parsing and `PipelineValueStore` parameter binding—without pulling `<rfl/...>` headers into every transform header or clamping parameters inside per-sample inner loops—define a `validate()` member on your `Params` struct (`src/TransformsV2/core/ParamsValidation.hpp`):
+
+- **Rejecting validation (`std::optional<std::string> validate() const` or `bool validate() const`):** Automatically evaluated by `loadParametersFromJson`, `ElementRegistry` deserializers/validators/executor factories, `RangeReductionRegistry`, and `ParameterBinding` (`applyBindings`). Return `std::nullopt` when valid or an error message string when invalid.
+- **Once-per-batch normalization (`void validate()`):** Automatically invoked once when constructing `TypedParamExecutor`, `TypedTimeGroupedParamExecutor`, or `TypedContainerExecutor` before iterating over container elements.
 
 ``` cpp
-struct ScalePointParams {
-    float factor = 1.0f;
-    
-    // Macro for reflection (example)
-    REFLECT(ScalePointParams, factor)
+struct ZScoreNormalizationParamsV2 {
+    float mean = 0.0f;
+    float std_dev = 1.0f;
+    bool clamp_outliers = false;
+    float outlier_threshold = 3.0f;
+
+    [[nodiscard]] std::optional<std::string> validate() const {
+        if (clamp_outliers && !(outlier_threshold >= 0.0f)) {
+            return "outlier_threshold must be finite and >= 0 when clamp_outliers is true";
+        }
+        return std::nullopt;
+    }
 };
 ```

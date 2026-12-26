@@ -2,6 +2,7 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
+#include "DataManager/utils/DataTypeIndexBridge.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Lines/Line_Data.hpp"
@@ -22,32 +23,6 @@ namespace Neuralyzer::Transforms::V2 {
 using Neuralyzer::TypeTraits::ElementFor_t;
 
 namespace {
-
-[[nodiscard]] std::optional<std::size_t> variantElementOrRowCount(DataTypeVariant const & var) {
-    return std::visit(
-            [](auto const & ptr) -> std::optional<std::size_t> {
-                if (!ptr) {
-                    return std::nullopt;
-                }
-                using T = std::decay_t<decltype(*ptr)>;
-                if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
-                    return ptr->getNumSamples();
-                } else if constexpr (std::is_same_v<T, MaskData> ||
-                                     std::is_same_v<T, LineData> ||
-                                     std::is_same_v<T, PointData> ||
-                                     std::is_same_v<T, RaggedAnalogTimeSeries>) {
-                    return ptr->getTotalEntryCount();
-                } else if constexpr (std::is_same_v<T, DigitalEventSeries> ||
-                                     std::is_same_v<T, DigitalIntervalSeries>) {
-                    return ptr->size();
-                } else if constexpr (std::is_same_v<T, TensorData>) {
-                    return ptr->numRows();
-                } else {
-                    return std::nullopt;
-                }
-            },
-            var);
-}
 
 void populatePipelineStepRecipesAndStencil(
         TransformPipeline const & pipeline,
@@ -321,8 +296,8 @@ Neuralyzer::Entity::Lineage::MappingDescriptor deriveContainerTransformMapping(
         }
     }
 
-    auto const in_count = variantElementOrRowCount(input);
-    auto const out_count = variantElementOrRowCount(output);
+    auto const in_count = Neuralyzer::TypeTraits::variantElementCount(input);
+    auto const out_count = Neuralyzer::TypeTraits::variantElementCount(output);
     if (in_count.has_value() && out_count.has_value() && *in_count == *out_count) {
         return AffineBijection1To1{.element_count = *out_count};
     }

@@ -11,11 +11,14 @@
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 
 #include <stdexcept>
+#include <type_traits>
 #include <unordered_map>
+#include <variant>
 
 namespace Neuralyzer::TypeTraits {
 
@@ -67,6 +70,62 @@ std::optional<DM_DataType> containerTypeIndexToDmDataType(std::type_index contai
         return it->second;
     }
     return std::nullopt;
+}
+
+// NOLINTNEXTLINE(bugprone-exception-escape) -- DataTypeVariant holds only noexcept-movable shared_ptr alternatives
+std::type_index variantContainerTypeIndex(DataTypeVariant const & var) noexcept {
+    return std::visit(
+            [](auto const & ptr) noexcept -> std::type_index {
+                using T = std::decay_t<decltype(*ptr)>;
+                return std::type_index(typeid(T));
+            },
+            var);
+}
+
+// NOLINTNEXTLINE(bugprone-exception-escape) -- DataTypeVariant holds only noexcept-movable shared_ptr alternatives
+DM_DataType variantToDmDataType(DataTypeVariant const & var) noexcept {
+    return std::visit(
+            [](auto const & ptr) noexcept -> DM_DataType {
+                if (!ptr) {
+                    return DM_DataType::Unknown;
+                }
+                using T = std::decay_t<decltype(*ptr)>;
+                if constexpr (HasDataTraits<T>) {
+                    return dm_data_type_v<T>;
+                } else {
+                    return ptr->getMediaType() == MediaData::MediaType::Images
+                                   ? DM_DataType::Images
+                                   : DM_DataType::Video;
+                }
+            },
+            var);
+}
+
+// NOLINTNEXTLINE(bugprone-exception-escape) -- DataTypeVariant holds only noexcept-movable shared_ptr alternatives
+std::optional<std::size_t> variantElementCount(DataTypeVariant const & var) noexcept {
+    return std::visit(
+            [](auto const & ptr) noexcept -> std::optional<std::size_t> {
+                if (!ptr) {
+                    return std::nullopt;
+                }
+                using T = std::decay_t<decltype(*ptr)>;
+                if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
+                    return ptr->getNumSamples();
+                } else if constexpr (std::is_same_v<T, PointData> ||
+                                     std::is_same_v<T, LineData> ||
+                                     std::is_same_v<T, MaskData> ||
+                                     std::is_same_v<T, RaggedAnalogTimeSeries>) {
+                    return ptr->getTotalEntryCount();
+                } else if constexpr (std::is_same_v<T, DigitalEventSeries> ||
+                                     std::is_same_v<T, DigitalIntervalSeries>) {
+                    return ptr->size();
+                } else if constexpr (std::is_same_v<T, TensorData>) {
+                    return ptr->isEmpty() ? std::size_t{0U} : ptr->numRows();
+                } else {
+                    return std::nullopt;
+                }
+            },
+            var);
 }
 
 }// namespace Neuralyzer::TypeTraits

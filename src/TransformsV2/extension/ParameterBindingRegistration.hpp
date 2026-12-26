@@ -14,6 +14,8 @@
 #define NEURALYZER_V2_PARAMETER_BINDING_REGISTRATION_HPP
 
 #include "ParameterBinding.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
+#include "TransformsV2/core/ParamsValidation.hpp"
 
 #include <nlohmann/json.hpp>
 #include <rfl.hpp>
@@ -88,15 +90,52 @@ template<typename Params>
         return base_params;
     }
 
-    std::string const json_str = rfl::json::write(base_params);
+    Params sanitized_base = base_params;
+    std::vector<std::pair<std::string, float>> non_finite_patches;
+    if constexpr (!std::is_empty_v<Params>) {
+        rfl::to_view(sanitized_base).apply([&](auto & field) {
+            using PtrT = std::remove_cvref_t<decltype(field.value())>;
+            using FieldT = std::remove_cv_t<std::remove_pointer_t<PtrT>>;
+            std::string const fname{field.name()};
+            if constexpr (std::is_same_v<FieldT, float>) {
+                if (!std::isfinite(*field.value())) {
+                    if (!bindings.contains(fname)) {
+                        non_finite_patches.emplace_back(fname, *field.value());
+                    }
+                    *field.value() = 0.0f;
+                }
+            } else if constexpr (std::is_same_v<FieldT, double>) {
+                if (!std::isfinite(*field.value())) {
+                    if (!bindings.contains(fname)) {
+                        non_finite_patches.emplace_back(fname, static_cast<float>(*field.value()));
+                    }
+                    *field.value() = 0.0;
+                }
+            } else if constexpr (std::is_same_v<FieldT, std::optional<float>>) {
+                if (field.value()->has_value() && !std::isfinite(**field.value())) {
+                    if (!bindings.contains(fname)) {
+                        non_finite_patches.emplace_back(fname, **field.value());
+                    }
+                    *field.value() = 0.0f;
+                }
+            } else if constexpr (std::is_same_v<FieldT, std::optional<double>>) {
+                if (field.value()->has_value() && !std::isfinite(**field.value())) {
+                    if (!bindings.contains(fname)) {
+                        non_finite_patches.emplace_back(fname, static_cast<float>(**field.value()));
+                    }
+                    *field.value() = 0.0;
+                }
+            }
+        });
+    }
+
+    std::string const json_str = rfl::json::write(sanitized_base, YYJSON_WRITE_INF_AND_NAN_AS_NULL);
     nlohmann::json json_obj = nlohmann::json::parse(json_str, nullptr, /*allow_exceptions=*/false);
     if (json_obj.is_discarded() || !json_obj.is_object()) {
         return std::unexpected(PipelineError{
                 .code = PipelineErrorCode::ParameterBindingError,
                 .message = "Failed to serialize base parameters as JSON object for binding"});
     }
-
-    std::vector<std::pair<std::string, float>> non_finite_patches;
 
     for (auto const & [field_name, store_key]: bindings) {
         auto raw_val = store.get(store_key);
@@ -148,6 +187,18 @@ template<typename Params>
                     .message = "Cannot bind non-finite float value into field '" + field_name + "'"});
         }
     }
+
+    if (auto err = parameter_schema::detail::validateFields(bound)) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::ParameterBindingError,
+                .message = "Invalid bound parameters: " + *err});
+    }
+    if (auto err = detail::checkStructParamsValidation(bound)) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::ParameterBindingError,
+                .message = "Invalid bound parameters: " + *err});
+    }
+    detail::normalizeParamsInPlace(bound);
 
     return bound;
 }

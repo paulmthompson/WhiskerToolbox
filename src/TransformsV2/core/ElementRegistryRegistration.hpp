@@ -14,21 +14,58 @@
 
 #include "ElementRegistry.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"// extractParameterSchema
+#include "ParamsValidation.hpp"
 
 #include <rfl/DefaultIfMissing.hpp>
 #include <rfl/json.hpp>
+#include <rfl/to_view.hpp>
 
 #include <any>
+#include <cmath>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <tuple>
+#include <type_traits>
 #include <typeindex>
 #include <utility>
 #include <vector>
 
 namespace Neuralyzer::Transforms::V2 {
+
+namespace detail {
+
+template<typename Params>
+[[nodiscard]] std::string serializeParamsJsonAllowingNonFinite(Params const & typed) {
+    if constexpr (!std::is_empty_v<Params> && std::is_copy_constructible_v<Params>) {
+        Params sanitized = typed;
+        rfl::to_view(sanitized).apply([](auto & field) {
+            using PtrT = std::remove_cvref_t<decltype(field.value())>;
+            using FieldT = std::remove_cv_t<std::remove_pointer_t<PtrT>>;
+            if constexpr (std::is_same_v<FieldT, float>) {
+                if (!std::isfinite(*field.value())) {
+                    *field.value() = 0.0f;
+                }
+            } else if constexpr (std::is_same_v<FieldT, double>) {
+                if (!std::isfinite(*field.value())) {
+                    *field.value() = 0.0;
+                }
+            } else if constexpr (std::is_same_v<FieldT, std::optional<float>> ||
+                                 std::is_same_v<FieldT, std::optional<double>>) {
+                if (field.value()->has_value() && !std::isfinite(**field.value())) {
+                    field.value()->reset();
+                }
+            }
+        });
+        return rfl::json::write(sanitized, YYJSON_WRITE_INF_AND_NAN_AS_NULL);
+    } else {
+        return rfl::json::write(typed, YYJSON_WRITE_INF_AND_NAN_AS_NULL);
+    }
+}
+
+}// namespace detail
 
 // ============================================================================
 // Single-Input Transform Registration
@@ -83,7 +120,7 @@ void ElementRegistry::registerContextTransform(
     named_typed_executor_factories_[std::make_pair(triple, name)] =
             [transform](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
         auto const * params = std::any_cast<Params>(&params_any);
-        if (params == nullptr) {
+        if (params == nullptr || detail::checkStructParamsValidation(*params).has_value()) {
             return nullptr;
         }
         return std::make_unique<TypedParamExecutor<In, Out, Params>>(transform, *params);
@@ -147,7 +184,7 @@ void ElementRegistry::registerTimeGroupedTransform(
     named_time_grouped_executor_factories_[std::make_pair(triple, name)] =
             [transform](std::any const & params_any) -> std::unique_ptr<ITimeGroupedParamExecutor> {
         auto const * params = std::any_cast<Params>(&params_any);
-        if (params == nullptr) {
+        if (params == nullptr || detail::checkStructParamsValidation(*params).has_value()) {
             return nullptr;
         }
         return std::make_unique<TypedTimeGroupedParamExecutor<In, Out, Params>>(
@@ -346,6 +383,12 @@ void ElementRegistry::registerParamDeserializerIfNeeded(
                         .value = {},
                         .error = std::move(*err)};
             }
+            if (auto err = detail::checkStructParamsValidation(result.value())) {
+                return ParamDeserializationResult{
+                        .value = {},
+                        .error = std::move(*err)};
+            }
+            detail::normalizeParamsInPlace(result.value());
             return ParamDeserializationResult{
                     .value = std::any{std::move(result.value())},
                     .error = {}};
@@ -359,12 +402,13 @@ void ElementRegistry::registerParamDeserializerIfNeeded(
 
         // 2. Register validator and canonical JSON serializer for this parameter type
         param_validators_[type_idx] = [](std::any const & params_any) -> bool {
-            return std::any_cast<Params>(&params_any) != nullptr;
+            auto const * typed = std::any_cast<Params>(&params_any);
+            return typed != nullptr && !detail::checkStructParamsValidation(*typed).has_value();
         };
 
         param_serializers_[type_idx] = [](std::any const & params_any) -> std::string {
             if (auto const * typed = std::any_cast<Params>(&params_any)) {
-                return rfl::json::write(*typed);
+                return detail::serializeParamsJsonAllowingNonFinite(*typed);
             }
             return "{}";
         };
@@ -388,7 +432,7 @@ void ElementRegistry::registerParamDeserializerIfNeeded(
     typed_executor_factories_[triple] =
             [](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
         auto const * params = std::any_cast<Params>(&params_any);
-        if (params == nullptr) {
+        if (params == nullptr || detail::checkStructParamsValidation(*params).has_value()) {
             return nullptr;
         }
         return std::make_unique<TypedParamExecutor<In, Out, Params>>(*params);
@@ -397,7 +441,7 @@ void ElementRegistry::registerParamDeserializerIfNeeded(
     time_grouped_executor_factories_[triple] =
             [](std::any const & params_any) -> std::unique_ptr<ITimeGroupedParamExecutor> {
         auto const * params = std::any_cast<Params>(&params_any);
-        if (params == nullptr) {
+        if (params == nullptr || detail::checkStructParamsValidation(*params).has_value()) {
             return nullptr;
         }
         return std::make_unique<TypedTimeGroupedParamExecutor<In, Out, Params>>(*params);
@@ -422,6 +466,12 @@ void ElementRegistry::registerContainerParamHandling(
                         .value = {},
                         .error = std::move(*err)};
             }
+            if (auto err = detail::checkStructParamsValidation(result.value())) {
+                return ParamDeserializationResult{
+                        .value = {},
+                        .error = std::move(*err)};
+            }
+            detail::normalizeParamsInPlace(result.value());
             return ParamDeserializationResult{
                     .value = std::any{std::move(result.value())},
                     .error = {}};
@@ -434,12 +484,13 @@ void ElementRegistry::registerContainerParamHandling(
         };
 
         param_validators_[type_idx] = [](std::any const & params_any) -> bool {
-            return std::any_cast<Params>(&params_any) != nullptr;
+            auto const * typed = std::any_cast<Params>(&params_any);
+            return typed != nullptr && !detail::checkStructParamsValidation(*typed).has_value();
         };
 
         param_serializers_[type_idx] = [](std::any const & params_any) -> std::string {
             if (auto const * typed = std::any_cast<Params>(&params_any)) {
-                return rfl::json::write(*typed);
+                return detail::serializeParamsJsonAllowingNonFinite(*typed);
             }
             return "{}";
         };
@@ -468,7 +519,7 @@ void ElementRegistry::registerContainerParamHandling(
         // This is used for dynamic dispatch in DataManagerPipelineExecutor
         container_executor_factories_[key] = [](std::any const & params_any) -> std::shared_ptr<IContainerExecutor> {
             auto const * params = std::any_cast<Params>(&params_any);
-            if (params == nullptr) {
+            if (params == nullptr || detail::checkStructParamsValidation(*params).has_value()) {
                 return nullptr;
             }
             return std::make_shared<TypedContainerExecutor<InContainer, OutContainer, Params>>(

@@ -1,5 +1,9 @@
 #include "ElementRegistry.hpp"
 
+#include "DataManager/utils/ContainerTypeIndex.hpp"
+
+#include <algorithm>
+
 namespace Neuralyzer::Transforms::V2 {
 
 // ========================================================================
@@ -177,6 +181,51 @@ std::vector<std::string> ElementRegistry::getAllContainerTransformNames() const 
         names.push_back(name);
     }
     return names;
+}
+
+bool ElementRegistry::isMultiInputTransform(std::string const & name) const {
+    if (auto const * cmeta = getContainerMetadata(name)) {
+        return cmeta->is_multi_input;
+    }
+    if (auto const * emeta = getMetadata(name)) {
+        return emeta->is_multi_input;
+    }
+    return false;
+}
+
+bool ElementRegistry::isExpensiveTransform(std::string const & name) const {
+    if (auto const * cmeta = getContainerMetadata(name)) {
+        return cmeta->is_expensive;
+    }
+    if (auto const * emeta = getMetadata(name)) {
+        return emeta->is_expensive;
+    }
+    return false;
+}
+
+std::vector<std::string> ElementRegistry::getCompatibleTransformsForContainer(
+        std::type_index const container_type,
+        bool const include_multi_input) const {
+    std::vector<std::string> candidates;
+
+    for (std::string const & cname: getContainerTransformsForInputType(container_type)) {
+        if (include_multi_input || !isMultiInputTransform(cname)) {
+            candidates.push_back(cname);
+        }
+    }
+
+    if (auto const elem_type = TypeTraits::TypeIndexMapper::tryContainerToElement(container_type)) {
+        for (std::string const & ename: getTransformsForInputType(*elem_type)) {
+            if (include_multi_input || !isMultiInputTransform(ename)) {
+                candidates.push_back(ename);
+            }
+        }
+    }
+
+    std::ranges::sort(candidates);
+    auto const dedup = std::ranges::unique(candidates);
+    candidates.erase(dedup.begin(), dedup.end());
+    return candidates;
 }
 
 ParamDeserializationResult ElementRegistry::deserializeParametersWithError(

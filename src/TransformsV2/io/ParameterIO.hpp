@@ -1,6 +1,9 @@
 #ifndef NEURALYZER_V2_PARAMETER_IO_HPP
 #define NEURALYZER_V2_PARAMETER_IO_HPP
 
+#include "ParameterSchema/ExtractParameterSchema.hpp"
+#include "TransformsV2/core/ParamsValidation.hpp"
+
 #include <rfl.hpp>
 #include <rfl/DefaultIfMissing.hpp>
 #include <rfl/json.hpp>
@@ -32,7 +35,18 @@ namespace Neuralyzer::Transforms::V2::Examples {
  */
 template<typename ParamsT>
 rfl::Result<ParamsT> loadParametersFromJson(std::string const & json_str) {
-    return rfl::json::read<ParamsT, rfl::DefaultIfMissing>(json_str);
+    auto res = rfl::json::read<ParamsT, rfl::DefaultIfMissing>(json_str);
+    if (!res) {
+        return res;
+    }
+    if (auto err = parameter_schema::detail::validateFields(res.value())) {
+        return rfl::error(*err);
+    }
+    if (auto err = ::Neuralyzer::Transforms::V2::detail::checkStructParamsValidation(res.value())) {
+        return rfl::error(*err);
+    }
+    ::Neuralyzer::Transforms::V2::detail::normalizeParamsInPlace(res.value());
+    return res;
 }
 
 /**
