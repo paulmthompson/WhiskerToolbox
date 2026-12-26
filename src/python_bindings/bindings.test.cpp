@@ -296,6 +296,42 @@ print(pts[0].x, pts[0].y)
     REQUIRE(r.stdout_text == "5.0 10.0\n");
 }
 
+TEST_CASE("LineData, MaskData, and PointData ClockTicks and ClockLookupMode", "[bindings][clock_ticks]") {
+    Fixture f;
+    run("import whiskertoolbox_python as wt");
+
+    auto r = run(R"(
+tf = wt.TimeFrame([0, 10, 20, 30])
+
+ld = wt.LineData()
+ld.setTimeFrame(tf)
+ld.addAtTime(wt.ClockTicks(20), wt.Line2D([wt.Point2D(0.0, 0.0), wt.Point2D(3.0, 4.0)]))
+assert len(ld.getAtTime(wt.ClockTicks(20), wt.ClockLookupMode.Exact)) == 1
+assert len(ld.getAtTime(wt.ClockTicks(19), wt.ClockLookupMode.Nearest)) == 1
+assert len(ld.getAtTime(wt.ClockTicks(19), wt.ClockLookupMode.Exact)) == 0
+assert len(ld.getAtTime(wt.TimeFrameIndex(2))) == 1
+assert len(ld.getAtTime(20)) == 1
+
+md = wt.MaskData()
+md.setTimeFrame(tf)
+md.addAtTime(wt.ClockTicks(10), wt.Mask2D([wt.Point2DU32(2, 3)]))
+assert len(md.getAtTime(wt.ClockTicks(10), wt.ClockLookupMode.Exact)) == 1
+assert len(md.getAtTime(wt.ClockTicks(11), wt.ClockLookupMode.Exact)) == 0
+assert len(md.getAtTime(wt.ClockTicks(11))) == 1
+
+pd = wt.PointData()
+pd.setTimeFrame(tf)
+pd.addPointsAtTime(wt.ClockTicks(30), [wt.Point2D(1.0, 2.0), wt.Point2D(3.0, 4.0)])
+pts = pd.getAtTime(wt.ClockTicks(30), wt.ClockLookupMode.Exact)
+assert len(pts) == 2
+assert len(pd.getAtTime(wt.ClockTicks(28), wt.ClockLookupMode.Exact)) == 0
+assert len(pd.getAtTime(wt.ClockTicks(28))) == 2
+assert hash(wt.ClockTicks(20)) == hash(wt.ClockTicks(20))
+print("ok")
+)");
+    REQUIRE(r.stdout_text == "ok\n");
+}
+
 // ── TensorData ─────────────────────────────────────────────────────────────
 
 TEST_CASE("TensorData creation and access", "[bindings][tensor]") {

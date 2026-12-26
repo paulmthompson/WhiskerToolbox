@@ -349,7 +349,7 @@ Migrate every caller that already converts between clocks (projecting `TimePosit
   - `src/TransformsV2/core/TensorColumnBuilders.cpp:367` (`sampleOutputAtRowTimes` — pass `ClockTicks` or resolve against row `TimeFrame`).
   - `src/TransformsV2/detail/ContainerTransform.hpp:130` (`applyTimeGroupedTransform` — iterate contiguous time groups without random-access `getSpanAtTime(TimeFrameIndex)`).
   - `src/TransformsV2/extension/gatherResult/GatherPipelineExecutor.cpp:50` (`extractSingleFloat` — read first element directly via `elements()` instead of `getTimesWithData()` + `getSpanAtTime()`).
-- [ ] **4.3 Python Bindings:**
+- [x] **4.3 Python Bindings:**
   - `src/python_bindings/bind_line.cpp`, `bind_mask.cpp`, `bind_point.cpp`: expose `ClockTicks` overloads (and decide deprecation timeline for `TimeFrameIndex` in Python scripts).
 
 ---

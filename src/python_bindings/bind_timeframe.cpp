@@ -24,6 +24,9 @@ void init_timeframe(py::module_ & m) {
             .def(py::self > py::self)
             .def(py::self <= py::self)
             .def(py::self >= py::self)
+            .def("__hash__", [](ClockTicks const & ticks) {
+                return std::hash<int64_t>{}(ticks.getValue());
+            })
             .def("__int__", [](ClockTicks const & ticks) {
                 return ticks.getValue();
             })
@@ -38,6 +41,14 @@ void init_timeframe(py::module_ & m) {
             });
 
     py::implicitly_convertible<int64_t, ClockTicks>();
+
+    // --- ClockLookupMode ---
+    py::enum_<ClockLookupMode>(m, "ClockLookupMode",
+                               "Lookup policy when resolving physical ClockTicks against a TimeFrame")
+            .value("Nearest", ClockLookupMode::Nearest,
+                   "Snap to the closest frame timestamp in the container's TimeFrame")
+            .value("Exact", ClockLookupMode::Exact,
+                   "Match only an exact frame timestamp; return empty if none matches");
 
     // --- TimeFrameIndex (extended from Phase 1 with arithmetic / hash) ---
     py::class_<TimeFrameIndex>(m, "TimeFrameIndex",
