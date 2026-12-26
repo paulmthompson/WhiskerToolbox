@@ -371,6 +371,6 @@ Migrate every caller that already converts between clocks (projecting `TimePosit
 ---
 
 ### Pass 6 — Final Privatization Gate & Test Migration
-- [ ] **6.1** Migrate remaining Catch2 / GoogleTest call sites in `tests/` and `src/**/*.test.cpp` from naked `TimeFrameIndex` queries (`getAtTime`, `getEntityIdsAtTime`, `getSpanAtTime`) to `ClockTicks`, and unbound test setup from `addAtTime(TimeFrameIndex, ...)` / `emplaceAtTime` to `Derived::builder()` or `ClockTicks`.
-- [ ] **6.2** Move remaining naked `TimeFrameIndex` methods on `RaggedTimeSeries` (`getAtTime`, `getEntityIdsAtTime`, `getSpanAtTime`, `addAtTime`, `clearAtTime`) to `private`, delete `emplaceAtTime`, and collapse redundant copy/move internal `addAtTime` boilerplate.
+- [x] **6.1** Migrate remaining Catch2 / GoogleTest call sites in `tests/` and `src/**/*.test.cpp` from naked `TimeFrameIndex` queries (`getAtTime`, `getEntityIdsAtTime`, `getSpanAtTime`) to `ClockTicks`, and unbound test setup from `addAtTime(TimeFrameIndex, ...)` / `emplaceAtTime` to `Derived::builder()` or `ClockTicks`.
+- [x] **6.2** Move remaining naked `TimeFrameIndex` methods on `RaggedTimeSeries` (`getAtTime`, `getEntityIdsAtTime`, `getSpanAtTime`, `addAtTime`, `clearAtTime`) to `private`, delete `emplaceAtTime`, and collapse redundant copy/move internal `addAtTime` boilerplate. *(Wired `IPayloadProvider.cpp` to explicit storage-coordinate seam `getEntityIdsAtStorageIndex(TimeFrameIndex)`.)*
 - [ ] **6.3** Run full build + `ctest` + `run-clang-tidy` + `tools/static_analysis/check_architecture_layers.py` to verify zero remaining external naked `TimeFrameIndex` call sites.

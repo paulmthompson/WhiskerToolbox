@@ -5,7 +5,9 @@
  *
  * Stores variable-length per-timestamp collections of `TData` in contiguous Structure-of-Arrays
  * buffers (`_times`, `_data`, and optionally `_entity_ids` when `WithEntityIds == true`) backed
- * by a Copy-on-Write polymorphic storage wrapper (`Owning`, `View`, `Lazy`). Derived classes
+ * by a Copy-on-Write polymorphic storage wrapper (`Owning`, `View`, `Lazy`). Public time-based
+ * queries and mutations accept physical `ClockTicks` (resolved internally against `_time_frame`),
+ * while unbound 1-by-1 construction uses `RaggedTimeSeriesBuilder<Derived>`. Derived classes
  * supply domain metadata via `RaggedElementTraits<TData>` and optional `copyMetadataFrom()` hooks.
  *
  * ## Entity Identity & Mutation Receipts
@@ -1261,6 +1263,18 @@ public:
     }
 
     /**
+     * @brief Return a lazy view of `EntityId`s stored at raw storage index @p storage_index.
+     *
+     * Operates directly on the internal storage coordinate without `TimeFrame` conversion;
+     * callers querying by physical time should use `getEntityIdsAtTime(ClockTicks, ...)`.
+     */
+    [[nodiscard]] auto getEntityIdsAtStorageIndex(TimeFrameIndex storage_index) const
+        requires(WithEntityIds)
+    {
+        return _getEntityIdsAtTime(storage_index);
+    }
+
+    /**
      * @brief Resolve the physical `ClockTicks` timestamp for @p entity_id if present in this container.
      *
      * Maps the entry's stored `TimeFrameIndex` through `_time_frame` when bound, or treats storage
@@ -1399,13 +1413,6 @@ public:
     }
 
     /**
-     * @brief Clear all data at a specific time index.
-     */
-    bool clearAtTime(TimeFrameIndex time, NotifyObservers notify) {
-        return _clearAtTime(time, notify);
-    }
-
-    /**
      * @brief Clear all data at a physical `ClockTicks` timestamp.
      *
      * Resolves @p time against `_time_frame` under @p mode; returns `false` without mutating
@@ -1441,32 +1448,6 @@ public:
     // ========== Add Data Methods ==========
 
     /**
-     * @brief Add data at a specific time (by copying, entity-bearing storage).
-     */
-    EntityId addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify)
-        requires(WithEntityIds)
-    {
-        if (!isStorageContiguous()) {
-            throw std::runtime_error("Cannot add entries to view or lazy storage");
-        }
-        EntityId entity_id = EntityId(0);
-        if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
-            entity_id = reg->mintElementId(_identity.container_id, getEntityKind());
-        }
-
-        _invalidateStorageCache();
-        _storage.append(time, data, entity_id);
-        _identity.bumpVersion();
-        _updateStorageCache();
-
-        if (notify == NotifyObservers::Yes) {
-            notifyObservers();
-        }
-
-        return entity_id;
-    }
-
-    /**
      * @brief Add data at a physical `ClockTicks` timestamp (by copying, entity-bearing storage).
      *
      * Resolves @p time against `_time_frame` under @p mode; returns `EntityId{0}` without mutating
@@ -1482,33 +1463,7 @@ public:
         if (!resolved.has_value()) {
             return EntityId{0};
         }
-        return addAtTime(*resolved, data, notify);
-    }
-
-    /**
-     * @brief Add data at a specific time (by moving, entity-bearing storage).
-     */
-    EntityId addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify)
-        requires(WithEntityIds)
-    {
-        if (!isStorageContiguous()) {
-            throw std::runtime_error("Cannot add entries to view or lazy storage");
-        }
-        EntityId entity_id = EntityId(0);
-        if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
-            entity_id = reg->mintElementId(_identity.container_id, getEntityKind());
-        }
-
-        _invalidateStorageCache();
-        _storage.append(time, std::move(data), entity_id);
-        _identity.bumpVersion();
-        _updateStorageCache();
-
-        if (notify == NotifyObservers::Yes) {
-            notifyObservers();
-        }
-
-        return entity_id;
+        return _addSingleAtTime(*resolved, data, notify);
     }
 
     /**
@@ -1527,26 +1482,7 @@ public:
         if (!resolved.has_value()) {
             return EntityId{0};
         }
-        return addAtTime(*resolved, std::move(data), notify);
-    }
-
-    /**
-     * @brief Append a single value at @p time (non-entity-bearing storage).
-     */
-    void addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify)
-        requires(!WithEntityIds)
-    {
-        if (!isStorageContiguous()) {
-            throw std::runtime_error("Cannot add entries to view or lazy storage");
-        }
-        _invalidateStorageCache();
-        _storage.append(time, data);
-        _identity.bumpVersion();
-        _updateStorageCache();
-
-        if (notify == NotifyObservers::Yes) {
-            notifyObservers();
-        }
+        return _addSingleAtTime(*resolved, std::move(data), notify);
     }
 
     /**
@@ -1564,26 +1500,7 @@ public:
         if (!resolved.has_value()) {
             return;
         }
-        addAtTime(*resolved, data, notify);
-    }
-
-    /**
-     * @brief Append a single value by move at @p time (non-entity-bearing storage).
-     */
-    void addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify)
-        requires(!WithEntityIds)
-    {
-        if (!isStorageContiguous()) {
-            throw std::runtime_error("Cannot add entries to view or lazy storage");
-        }
-        _invalidateStorageCache();
-        _storage.append(time, std::move(data));
-        _identity.bumpVersion();
-        _updateStorageCache();
-
-        if (notify == NotifyObservers::Yes) {
-            notifyObservers();
-        }
+        _addSingleAtTime(*resolved, data, notify);
     }
 
     /**
@@ -1601,129 +1518,18 @@ public:
         if (!resolved.has_value()) {
             return;
         }
-        addAtTime(*resolved, std::move(data), notify);
-    }
-
-    /**
-     * @brief Construct a data entry in-place at a specific time.
-     */
-    template<typename... TDataArgs>
-    void emplaceAtTime(TimeFrameIndex time, TDataArgs &&... args) {
-        if (!isStorageContiguous()) {
-            throw std::runtime_error("Cannot add entries to view or lazy storage");
-        }
-        if constexpr (WithEntityIds) {
-            EntityId entity_id = EntityId(0);
-            if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
-                entity_id = reg->mintElementId(_identity.container_id, getEntityKind());
-            }
-
-            _invalidateStorageCache();
-            _storage.append(time, TData(std::forward<TDataArgs>(args)...), entity_id);
-        } else {
-            _invalidateStorageCache();
-            _storage.append(time, TData(std::forward<TDataArgs>(args)...));
-        }
-        _identity.bumpVersion();
-        _updateStorageCache();
-    }
-
-    /**
-     * @brief Add a batch of data at a specific time by copying them.
-     *
-     * Appends the data entries to any already existing at that time.
-     *
-     * @perf_role RaggedTimeSeries::monotonic_append
-     * @perf_time NlgN
-     * @perf_alloc linear_bytes linear_transfers
-     */
-    void addAtTime(TimeFrameIndex time, std::vector<TData> const & data_to_add, NotifyObservers notify) {
-        if (!isStorageContiguous()) {
-            throw std::runtime_error("Cannot add entries to view or lazy storage");
-        }
-        if (data_to_add.empty()) {
-            return;
-        }
-
-        if constexpr (WithEntityIds) {
-            LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
-            std::array<EntityId, 16> small_ids{};
-            std::vector<EntityId> large_ids;
-            std::span<EntityId> batch_ids;
-            if (reg) {
-                if (data_to_add.size() <= small_ids.size()) {
-                    batch_ids = std::span<EntityId>{small_ids.data(), data_to_add.size()};
-                } else {
-                    large_ids.resize(data_to_add.size(), EntityId(0));
-                    batch_ids = std::span<EntityId>{large_ids};
-                }
-                reg->mintElementIds(_identity.container_id, getEntityKind(), batch_ids);
-            }
-
-            _invalidateStorageCache();
-            for (size_t i = 0; i < data_to_add.size(); ++i) {
-                EntityId const entity_id = reg ? batch_ids[i] : EntityId(0);
-                _storage.append(time, data_to_add[i], entity_id);
-            }
-        } else {
-            _invalidateStorageCache();
-            _storage.appendBatch(time, data_to_add);
-        }
-        _identity.bumpVersion();
-        _updateStorageCache();
-
-        if (notify == NotifyObservers::Yes) {
-            notifyObservers();
-        }
-    }
-
-    /**
-     * @brief Add a batch of data at a specific time by moving them.
-     */
-    void addAtTime(TimeFrameIndex time, std::vector<TData> && data_to_add, NotifyObservers notify) {
-        if (!isStorageContiguous()) {
-            throw std::runtime_error("Cannot add entries to view or lazy storage");
-        }
-        if (data_to_add.empty()) {
-            return;
-        }
-
-        if constexpr (WithEntityIds) {
-            LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
-            std::array<EntityId, 16> small_ids{};
-            std::vector<EntityId> large_ids;
-            std::span<EntityId> batch_ids;
-            if (reg) {
-                if (data_to_add.size() <= small_ids.size()) {
-                    batch_ids = std::span<EntityId>{small_ids.data(), data_to_add.size()};
-                } else {
-                    large_ids.resize(data_to_add.size(), EntityId(0));
-                    batch_ids = std::span<EntityId>{large_ids};
-                }
-                reg->mintElementIds(_identity.container_id, getEntityKind(), batch_ids);
-            }
-
-            _invalidateStorageCache();
-            for (size_t i = 0; i < data_to_add.size(); ++i) {
-                EntityId const entity_id = reg ? batch_ids[i] : EntityId(0);
-                _storage.append(time, std::move(data_to_add[i]), entity_id);
-            }
-        } else {
-            _invalidateStorageCache();
-            _storage.appendBatch(time, data_to_add);
-        }
-        _identity.bumpVersion();
-        _updateStorageCache();
-
-        if (notify == NotifyObservers::Yes) {
-            notifyObservers();
-        }
+        _addSingleAtTime(*resolved, std::move(data), notify);
     }
 
     /**
      * @brief Add a batch of data at a physical `ClockTicks` timestamp by copying.
      *
+     * Appends the data entries to any already existing at the resolved frame.
      * No-ops if resolving @p time under @p mode yields `std::nullopt`.
+     *
+     * @perf_role RaggedTimeSeries::monotonic_append
+     * @perf_time NlgN
+     * @perf_alloc linear_bytes linear_transfers
      */
     void addAtTime(ClockTicks time,
                    std::vector<TData> const & data_to_add,
@@ -1733,12 +1539,13 @@ public:
         if (!resolved.has_value()) {
             return;
         }
-        addAtTime(*resolved, data_to_add, notify);
+        _addBatchAtTime(*resolved, data_to_add, notify);
     }
 
     /**
      * @brief Add a batch of data at a physical `ClockTicks` timestamp by moving.
      *
+     * Appends the data entries to any already existing at the resolved frame.
      * No-ops if resolving @p time under @p mode yields `std::nullopt`.
      */
     void addAtTime(ClockTicks time,
@@ -1749,7 +1556,7 @@ public:
         if (!resolved.has_value()) {
             return;
         }
-        addAtTime(*resolved, std::move(data_to_add), notify);
+        _addBatchAtTime(*resolved, std::move(data_to_add), notify);
     }
 
     // ========== Data Access Methods ==========
@@ -1807,17 +1614,6 @@ public:
 
 public:
     /**
-     * @brief Get a contiguous span of entries at a specific time when backed by contiguous storage.
-     *
-     * Returns an empty span if no entries exist at @p time or if the underlying storage
-     * cannot expose a contiguous slice for @p time (non-contiguous sparse view or lazy storage).
-     */
-    [[nodiscard]] std::span<TData const> getSpanAtTime(TimeFrameIndex time) const {
-        _assertCacheCoherent();
-        return _storage.getSpanAtTime(time);
-    }
-
-    /**
      * @brief Get a contiguous span of entries at a physical `ClockTicks` timestamp.
      *
      * Returns an empty span if resolving @p time under @p mode yields `std::nullopt`, if no
@@ -1827,21 +1623,7 @@ public:
             ClockTicks time,
             ClockLookupMode mode = ClockLookupMode::Nearest) const {
         auto const resolved = _resolveClockTicks(time, mode);
-        return resolved.has_value() ? getSpanAtTime(*resolved) : std::span<TData const>{};
-    }
-
-    /**
-     * @brief Return a lazy view of data entries at a specific time index.
-     *
-     * @perf_role RaggedTimeSeries::steady_query
-     * @perf_time NlgN
-     * @perf_alloc zero
-     */
-    [[nodiscard]] auto getAtTime(TimeFrameIndex time) const {
-        auto [start, end] = _storage.getTimeRange(time);
-        return std::views::iota(start, end) | std::views::transform([this](size_t idx) -> TData const & {
-                   return _storage.getData(idx);
-               });
+        return resolved.has_value() ? _getSpanAtTime(*resolved) : std::span<TData const>{};
     }
 
     /**
@@ -1849,6 +1631,10 @@ public:
      *
      * Resolves @p time against `_time_frame` under @p mode; returns an empty view when resolution
      * yields `std::nullopt` (empty clock or `ClockLookupMode::Exact` miss).
+     *
+     * @perf_role RaggedTimeSeries::steady_query
+     * @perf_time NlgN
+     * @perf_alloc zero
      */
     [[nodiscard]] auto getAtTime(
             ClockTicks time,
@@ -1858,15 +1644,6 @@ public:
                 resolved.has_value() ? _storage.getTimeRange(*resolved) : std::pair<size_t, size_t>{0U, 0U};
         return std::views::iota(range.first, range.second) | std::views::transform([this](size_t idx) -> TData const & {
                    return _storage.getData(idx);
-               });
-    }
-
-    [[nodiscard]] auto getEntityIdsAtTime(TimeFrameIndex time) const
-        requires(WithEntityIds)
-    {
-        auto [start, end] = _storage.getTimeRange(time);
-        return std::views::iota(start, end) | std::views::transform([this](size_t idx) {
-                   return _storage.getEntityId(idx);
                });
     }
 
@@ -2160,10 +1937,100 @@ protected:
     }
 
     /**
-     * @brief Clear all data at a specific time (internal helper)
+     * @brief Clear all data at a specific storage index (internal helper).
      */
     bool _clearAtTime(TimeFrameIndex time, NotifyObservers notify) {
         return static_cast<bool>(_clearAtTimeImpl(time, notify, /*build_receipt=*/false));
+    }
+
+    template<typename U>
+        requires std::same_as<std::remove_cvref_t<U>, TData>
+    auto _addSingleAtTime(TimeFrameIndex time, U && data, NotifyObservers notify) {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot add entries to view or lazy storage");
+        }
+        if constexpr (WithEntityIds) {
+            EntityId entity_id = EntityId(0);
+            if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
+                entity_id = reg->mintElementId(_identity.container_id, getEntityKind());
+            }
+            _invalidateStorageCache();
+            _storage.append(time, std::forward<U>(data), entity_id);
+            _identity.bumpVersion();
+            _updateStorageCache();
+            if (notify == NotifyObservers::Yes) {
+                notifyObservers();
+            }
+            return entity_id;
+        } else {
+            _invalidateStorageCache();
+            _storage.append(time, std::forward<U>(data));
+            _identity.bumpVersion();
+            _updateStorageCache();
+            if (notify == NotifyObservers::Yes) {
+                notifyObservers();
+            }
+        }
+    }
+
+    template<typename VecT>
+        requires std::same_as<std::remove_cvref_t<VecT>, std::vector<TData>>
+    void _addBatchAtTime(TimeFrameIndex time, VecT && data_to_add, NotifyObservers notify) {
+        if (!isStorageContiguous()) {
+            throw std::runtime_error("Cannot add entries to view or lazy storage");
+        }
+        if (data_to_add.empty()) {
+            return;
+        }
+
+        if constexpr (WithEntityIds) {
+            LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
+            std::array<EntityId, 16> small_ids{};
+            std::vector<EntityId> large_ids;
+            std::span<EntityId> batch_ids;
+            if (reg) {
+                if (data_to_add.size() <= small_ids.size()) {
+                    batch_ids = std::span<EntityId>{small_ids.data(), data_to_add.size()};
+                } else {
+                    large_ids.resize(data_to_add.size(), EntityId(0));
+                    batch_ids = std::span<EntityId>{large_ids};
+                }
+                reg->mintElementIds(_identity.container_id, getEntityKind(), batch_ids);
+            }
+
+            _invalidateStorageCache();
+            for (size_t i = 0; i < data_to_add.size(); ++i) {
+                EntityId const entity_id = reg ? batch_ids[i] : EntityId(0);
+                if constexpr (std::is_rvalue_reference_v<VecT &&>) {
+                    _storage.append(time, std::move(data_to_add[i]), entity_id);
+                } else {
+                    _storage.append(time, data_to_add[i], entity_id);
+                }
+            }
+        } else {
+            _invalidateStorageCache();
+            _storage.appendBatch(time, data_to_add);
+        }
+        _identity.bumpVersion();
+        _updateStorageCache();
+
+        if (notify == NotifyObservers::Yes) {
+            notifyObservers();
+        }
+    }
+
+    [[nodiscard]] std::span<TData const> _getSpanAtTime(TimeFrameIndex time) const {
+        _assertCacheCoherent();
+        return _storage.getSpanAtTime(time);
+    }
+
+    [[nodiscard]] auto _getEntityIdsAtTime(TimeFrameIndex time) const
+        requires(WithEntityIds)
+    {
+        auto [start, end] = _storage.getTimeRange(time);
+        return std::views::iota(start, end) | std::views::transform([this](size_t idx) {
+                   return _storage.getEntityId(idx);
+               });
     }
 
     template<typename DerivedTarget>

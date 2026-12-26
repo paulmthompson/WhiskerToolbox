@@ -457,7 +457,7 @@ std::optional<DiscreteElementLogicalCoord> IPayloadProvider::describeLiveElement
                         return std::nullopt;
                     }
                     std::int32_t ordinal = 0;
-                    for (EntityId const sib_id: ptr->getEntityIdsAtTime(*frame_opt)) {
+                    for (EntityId const sib_id: ptr->getEntityIdsAtStorageIndex(*frame_opt)) {
                         if (sib_id == element_id) {
                             return DiscreteElementLogicalCoord{
                                     .storage_frame_index = *frame_opt,
@@ -538,7 +538,7 @@ EntityId IPayloadProvider::findLiveElementByCoord(
                     if (expected_kind != kKind) {
                         return EntityId{0};
                     }
-                    auto const ids_view = ptr->getEntityIdsAtTime(storage_frame_index);
+                    auto const ids_view = ptr->getEntityIdsAtStorageIndex(storage_frame_index);
                     auto const ord = static_cast<std::size_t>(local_index);
                     if (ord >= ids_view.size()) {
                         return EntityId{0};
