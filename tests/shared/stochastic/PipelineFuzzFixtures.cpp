@@ -1,32 +1,20 @@
 /**
  * @file PipelineFuzzFixtures.cpp
- * @brief Implementation of shared `TransformsV2` container builders, typed pipeline decoders,
+ * @brief Implementation of shared `TransformsV2` typed pipeline decoders, seed collectors,
  *        and framework-agnostic output/provenance verifiers.
  */
 
 #include "stochastic/PipelineFuzzFixtures.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
-#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
-#include "CoreGeometry/ImageSize.hpp"
-#include "CoreGeometry/lines.hpp"
-#include "CoreGeometry/masks.hpp"
-#include "CoreGeometry/points.hpp"
 #include "DataManager/utils/ContainerTypeIndex.hpp"
 #include "DataManager/utils/DataTypeIndexBridge.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/Lineage/IndexMappings.hpp"
-#include "Lines/Line_Data.hpp"
-#include "Masks/Mask_Data.hpp"
-#include "Media/Media_Data.hpp"
-#include "Observer/Observer_Data.hpp"
 #include "ParameterSchema/ParameterSchema.hpp"
-#include "Points/Point_Data.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
-#include "TimeFrame/TimeFrame.hpp"
-#include "TimeFrame/TimeFrameIndex.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "TimeFrame/interval_data.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
@@ -40,9 +28,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <map>
-#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -75,34 +61,6 @@ using TypeTraits::TypeIndexMapper;
 using TypeTraits::variantContainerTypeIndex;
 using TypeTraits::variantElementCount;
 
-constexpr std::int64_t kClockFrameCount = 700;
-constexpr std::int32_t kMaskCanvasExtent = 32;
-
-[[nodiscard]] std::shared_ptr<TimeFrame> makeFuzzedTimeFrame(std::uint8_t const clock_mode) {
-    std::vector<int> ticks;
-    ticks.reserve(static_cast<std::size_t>(kClockFrameCount));
-    int running = 0;
-    for (int i = 0; i < static_cast<int>(kClockFrameCount); ++i) {
-        ticks.push_back(running);
-        switch (clock_mode % 3U) {
-            case 0U:
-                running += 1;
-                break;
-            case 1U:
-                running += 10;
-                break;
-            default:
-                running += 1 + ((i * 7 + 3) % 9);
-                break;
-        }
-    }
-    return std::make_shared<TimeFrame>(std::move(ticks));
-}
-
-[[nodiscard]] std::int64_t clampFrameOffset(std::int64_t const raw) noexcept {
-    return std::clamp<std::int64_t>(raw, 0, 560);
-}
-
 [[nodiscard]] std::vector<std::string> collectNumericFieldNames(ParameterSchema const * schema) {
     std::vector<std::string> names;
     if (schema == nullptr) {
@@ -119,217 +77,6 @@ constexpr std::int32_t kMaskCanvasExtent = 32;
 }
 
 }// namespace
-
-DataTypeVariant buildFuzzContainer(FuzzContainerSpec const & spec) {
-    auto clock = makeFuzzedTimeFrame(spec.clock_mode);
-    std::size_t const n = std::min<std::size_t>(spec.samples.size(), 32U);
-
-    switch (spec.data_type) {
-        case DM_DataType::Analog: {
-            if ((spec.clock_mode & 1U) == 0U) {
-                std::vector<float> vals;
-                vals.reserve(n);
-                for (std::size_t i = 0U; i < n; ++i) {
-                    vals.push_back(spec.samples[i].primary);
-                }
-                auto series = std::make_shared<AnalogTimeSeries>(std::move(vals), n);
-                series->setTimeFrame(clock);
-                return series;
-            }
-            std::map<std::int64_t, float> time_to_val;
-            for (std::size_t i = 0U; i < n; ++i) {
-                time_to_val[clampFrameOffset(spec.samples[i].time_offset)] = spec.samples[i].primary;
-            }
-            std::vector<float> vals;
-            std::vector<TimeFrameIndex> times;
-            vals.reserve(time_to_val.size());
-            times.reserve(time_to_val.size());
-            for (auto const & [t, v]: time_to_val) {
-                times.emplace_back(t);
-                vals.push_back(v);
-            }
-            auto series = std::make_shared<AnalogTimeSeries>(std::move(vals), std::move(times));
-            series->setTimeFrame(clock);
-            return series;
-        }
-        case DM_DataType::RaggedAnalog: {
-            auto ragged = std::make_shared<RaggedAnalogTimeSeries>();
-            ragged->setTimeFrame(clock);
-            for (std::size_t i = 0U; i < n; ++i) {
-                ragged->addAtTime(
-                        TimeFrameIndex{clampFrameOffset(spec.samples[i].time_offset)},
-                        spec.samples[i].primary,
-                        NotifyObservers::No);
-            }
-            return ragged;
-        }
-        case DM_DataType::DigitalEvent: {
-            std::vector<TimeFrameIndex> events;
-            events.reserve(n);
-            for (std::size_t i = 0U; i < n; ++i) {
-                events.emplace_back(clampFrameOffset(spec.samples[i].time_offset));
-            }
-            auto ev_series = std::make_shared<DigitalEventSeries>(std::move(events));
-            ev_series->setTimeFrame(clock);
-            return ev_series;
-        }
-        case DM_DataType::DigitalInterval: {
-            std::vector<TimeFrameInterval> intervals;
-            intervals.reserve(n);
-            for (std::size_t i = 0U; i < n; ++i) {
-                std::int64_t const start = clampFrameOffset(spec.samples[i].time_offset);
-                std::int64_t const width =
-                        std::isfinite(spec.samples[i].primary)
-                                ? std::clamp<std::int64_t>(
-                                          std::abs(static_cast<std::int64_t>(spec.samples[i].primary)),
-                                          0,
-                                          64)
-                                : 0;
-                intervals.emplace_back(TimeFrameIndex{start}, TimeFrameIndex{start + width});
-            }
-            if ((spec.clock_mode & 1U) != 0U) {
-                return DigitalIntervalSeries::createOverlapping(std::move(intervals), clock);
-            }
-            auto iv_series = std::make_shared<DigitalIntervalSeries>();
-            iv_series->setTimeFrame(clock);
-            for (TimeFrameInterval const & iv: intervals) {
-                iv_series->addEvent(iv);
-            }
-            return iv_series;
-        }
-        case DM_DataType::Points: {
-            auto points = std::make_shared<PointData>();
-            points->setImageSize(ImageSize{.width = kMaskCanvasExtent, .height = kMaskCanvasExtent});
-            points->setTimeFrame(clock);
-            for (std::size_t i = 0U; i < n; ++i) {
-                points->addAtTime(
-                        TimeFrameIndex{clampFrameOffset(spec.samples[i].time_offset)},
-                        Point2D<float>{spec.samples[i].primary, spec.samples[i].secondary},
-                        NotifyObservers::No);
-            }
-            return points;
-        }
-        case DM_DataType::Line: {
-            auto lines = std::make_shared<LineData>();
-            lines->setImageSize(ImageSize{.width = kMaskCanvasExtent, .height = kMaskCanvasExtent});
-            lines->setTimeFrame(clock);
-            for (std::size_t i = 0U; i < n; ++i) {
-                std::size_t const v_count = std::min<std::size_t>(spec.samples[i].sub_count, 16U);
-                std::vector<float> xs;
-                std::vector<float> ys;
-                xs.reserve(v_count);
-                ys.reserve(v_count);
-                float const x0 = spec.samples[i].primary;
-                float const step = spec.samples[i].secondary;
-                for (std::size_t v = 0U; v < v_count; ++v) {
-                    xs.push_back(x0 + static_cast<float>(v) * step);
-                    ys.push_back(step - static_cast<float>(v) * 0.5f);
-                }
-                lines->addAtTime(
-                        TimeFrameIndex{clampFrameOffset(spec.samples[i].time_offset)},
-                        Line2D{xs, ys},
-                        NotifyObservers::No);
-            }
-            return lines;
-        }
-        case DM_DataType::Mask: {
-            auto masks = std::make_shared<MaskData>();
-            masks->setImageSize(ImageSize{.width = kMaskCanvasExtent, .height = kMaskCanvasExtent});
-            masks->setTimeFrame(clock);
-            for (std::size_t i = 0U; i < n; ++i) {
-                std::size_t const p_count = std::min<std::size_t>(spec.samples[i].sub_count, 16U);
-                std::vector<std::uint32_t> xs;
-                std::vector<std::uint32_t> ys;
-                xs.reserve(p_count);
-                ys.reserve(p_count);
-                std::uint32_t const base_x =
-                        std::isfinite(spec.samples[i].primary)
-                                ? (static_cast<std::uint32_t>(std::abs(spec.samples[i].primary)) %
-                                   static_cast<std::uint32_t>(kMaskCanvasExtent))
-                                : 0U;
-                std::uint32_t const base_y =
-                        std::isfinite(spec.samples[i].secondary)
-                                ? (static_cast<std::uint32_t>(std::abs(spec.samples[i].secondary)) %
-                                   static_cast<std::uint32_t>(kMaskCanvasExtent))
-                                : 0U;
-                for (std::size_t p = 0U; p < p_count; ++p) {
-                    xs.push_back((base_x + static_cast<std::uint32_t>(p % 4U)) %
-                                 static_cast<std::uint32_t>(kMaskCanvasExtent));
-                    ys.push_back((base_y + static_cast<std::uint32_t>(p / 4U)) %
-                                 static_cast<std::uint32_t>(kMaskCanvasExtent));
-                }
-                masks->addAtTime(
-                        TimeFrameIndex{clampFrameOffset(spec.samples[i].time_offset)},
-                        Mask2D{xs, ys},
-                        NotifyObservers::No);
-            }
-            return masks;
-        }
-        case DM_DataType::Tensor:
-        default: {
-            if (n == 0U) {
-                return std::make_shared<TensorData>();
-            }
-            std::size_t const cols = std::clamp<std::size_t>(spec.tensor_cols, 1U, 8U);
-            std::vector<std::string> col_names;
-            col_names.reserve(cols);
-            for (std::size_t c = 0U; c < cols; ++c) {
-                col_names.push_back("c" + std::to_string(c));
-            }
-
-            if ((spec.clock_mode % 3U) == 1U) {
-                std::map<std::int64_t, FuzzSamplePayload const *> unique_rows;
-                for (std::size_t r = 0U; r < n; ++r) {
-                    unique_rows[clampFrameOffset(spec.samples[r].time_offset)] = &spec.samples[r];
-                }
-                std::size_t const rows = unique_rows.size();
-                std::vector<TimeFrameIndex> row_times;
-                std::vector<float> flat(rows * cols, 0.0f);
-                row_times.reserve(rows);
-                std::size_t r_idx = 0U;
-                for (auto const & [t, sample]: unique_rows) {
-                    row_times.emplace_back(t);
-                    for (std::size_t c = 0U; c < cols; ++c) {
-                        flat[r_idx * cols + c] =
-                                (c % 2U == 0U)
-                                        ? (sample->primary + static_cast<float>(c) * 0.25f)
-                                        : (sample->secondary - static_cast<float>(c) * 0.25f);
-                    }
-                    ++r_idx;
-                }
-                auto ts = TimeIndexStorageFactory::createFromTimeIndices(std::move(row_times));
-                return std::make_shared<TensorData>(TensorData::createTimeSeries2D(
-                        flat, rows, cols, std::move(ts), clock, std::move(col_names)));
-            }
-
-            std::vector<float> flat(n * cols, 0.0f);
-            for (std::size_t r = 0U; r < n; ++r) {
-                for (std::size_t c = 0U; c < cols; ++c) {
-                    flat[r * cols + c] =
-                            (c % 2U == 0U)
-                                    ? (spec.samples[r].primary + static_cast<float>(c) * 0.25f)
-                                    : (spec.samples[r].secondary - static_cast<float>(c) * 0.25f);
-                }
-            }
-
-            if ((spec.clock_mode % 3U) == 2U) {
-                std::vector<TimeFrameInterval> row_ivs;
-                row_ivs.reserve(n);
-                for (std::size_t r = 0U; r < n; ++r) {
-                    std::int64_t const start = clampFrameOffset(spec.samples[r].time_offset);
-                    std::int64_t const width =
-                            static_cast<std::int64_t>(spec.samples[r].sub_count % 16U);
-                    row_ivs.emplace_back(TimeFrameIndex{start}, TimeFrameIndex{start + width});
-                }
-                return std::make_shared<TensorData>(TensorData::createFromIntervals(
-                        flat, n, cols, row_ivs, clock, std::move(col_names)));
-            }
-
-            return std::make_shared<TensorData>(
-                    TensorData::createOrdinal2D(flat, n, cols, std::move(col_names)));
-        }
-    }
-}
 
 std::optional<PipelineDescriptor> decodeTypedPipelineDescriptor(
         DataTypeVariant const & input,
@@ -494,7 +241,7 @@ std::vector<std::tuple<std::string, FuzzContainerSpec>> collectRegisteredUnaryPi
     };
 
     std::set<std::string> emitted;
-    for (DM_DataType const dt: kPipelineContainerDataTypes) {
+    for (DM_DataType const dt: kSynthesizableContainerDataTypes) {
         auto const ctype_opt = tryDmDataTypeToContainerTypeIndex(dt);
         if (!ctype_opt.has_value()) {
             continue;

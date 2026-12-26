@@ -33,8 +33,8 @@ auto samplePayloadDomain() {
 
 auto containerSpecDomain() {
     return fuzztest::StructOf<FuzzContainerSpec>(
-            fuzztest::ElementOf(kPipelineContainerDataTypes),
-            fuzztest::InRange<std::uint8_t>(0, 5),
+            fuzztest::ElementOf(kSynthesizableContainerDataTypes),
+            fuzztest::InRange<std::uint8_t>(0, 14),
             fuzztest::InRange<std::uint8_t>(1, 8),
             fuzztest::VectorOf(samplePayloadDomain()).WithMaxSize(32));
 }

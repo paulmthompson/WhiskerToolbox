@@ -61,6 +61,7 @@ enable_whiskertoolbox_shared_test_pch(test_entity)
 add_executable(test_entity_state_machine
     ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/FuzzCampaignEnv.cpp
     ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/SwarmSubsetSampler.cpp
+    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticDataBuilders.cpp
     ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticWorkspaceSeeder.cpp
     ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/SchemaParamSynthesizer.cpp
     ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/ScratchArtifactPool.cpp

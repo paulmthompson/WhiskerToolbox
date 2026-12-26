@@ -10,13 +10,19 @@
 #define NEURALYZER_TESTS_SHARED_STOCHASTIC_DATA_BUILDERS_HPP
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "CoreGeometry/ImageSize.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/points.hpp"
+#include "DataManager/DataManagerTypes.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
 #include "Observer/Observer_Data.hpp"
+#include "Points/Point_Data.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
 #include "Tensors/storage/LazyColumnTensorStorage.hpp"
@@ -27,11 +33,15 @@
 #include "TypeTraits/DataTypeTraits.hpp"
 #include "stochastic/FuzzRng.hpp"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <random>
+#include <span>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -56,6 +66,8 @@ template<typename TData>
         auto const px = static_cast<std::uint32_t>((serial % 6ULL) + 1ULL);
         auto const py = static_cast<std::uint32_t>(((serial * 3ULL) % 6ULL) + 1ULL);
         return Mask2D{std::vector<std::uint32_t>{px, px + 1U}, std::vector<std::uint32_t>{py, py}};
+    } else if constexpr (std::is_same_v<TData, float>) {
+        return static_cast<float>(serial % 11ULL) * 0.5f - 2.0f;
     } else {
         static_assert(!sizeof(TData), "Unsupported TData in synthesizeRaggedPayload");
     }
@@ -105,7 +117,9 @@ template<Neuralyzer::TypeTraits::RaggedContainer DerivedT>
         std::int64_t max_frame_inclusive = kDefaultMaxFrameIndex) {
     using TData = Neuralyzer::TypeTraits::element_type_t<DerivedT>;
     auto obj = std::make_shared<DerivedT>();
-    obj->setImageSize(ImageSize{.width = 8, .height = 8});
+    if constexpr (Neuralyzer::TypeTraits::SpatialContainer<DerivedT>) {
+        obj->setImageSize(ImageSize{.width = 8, .height = 8});
+    }
     std::size_t const init_n = 3U + randomIndex(rng, 3U);
     for (std::size_t i = 0; i < init_n; ++i) {
         obj->addAtTime(
@@ -251,6 +265,148 @@ template<Neuralyzer::TypeTraits::RaggedContainer DerivedT>
     return std::make_shared<TensorData>(TensorData::createFromEntityIds(
             flat, n_rows, 2U, std::move(entity_ids), clock, {"fk0", "fk1"}));
 }
+
+// ============================================================================
+// Framework-Agnostic Spec-Driven Container Synthesis (FuzzTest & PRNG Shared)
+// ============================================================================
+
+/// All 8 non-media `DM_DataType` container families supported by `buildFuzzContainer()`.
+inline constexpr std::array<DM_DataType, 8> kSynthesizableContainerDataTypes = {
+        DM_DataType::Analog,
+        DM_DataType::RaggedAnalog,
+        DM_DataType::DigitalEvent,
+        DM_DataType::DigitalInterval,
+        DM_DataType::Points,
+        DM_DataType::Line,
+        DM_DataType::Mask,
+        DM_DataType::Tensor};
+
+/**
+ * @brief Single element or row payload specification inside a synthetic test container.
+ */
+struct FuzzSamplePayload {
+    std::int64_t time_offset = 0;///< Storage `TimeFrameIndex` offset in `[0, 560]`
+    float primary = 0.0f;        ///< Sample value, point `x`, interval width seed, or cell value
+    float secondary = 0.0f;      ///< Point `y`, polyline step delta, or mask `y` seed
+    std::uint8_t sub_count = 1;  ///< Vertices per polyline or pixels per mask (`[0, 16]`)
+};
+
+/**
+ * @brief Framework-agnostic specification of a small synthetic `DataTypeVariant` container.
+ *
+ * Consumed directly by coverage-guided Google `FuzzTest` `StructOf` domains (preserving raw
+ * IEEE-754 float mutations such as `NaN`, `+-Inf`, and large excursions) as well as seeded
+ * `std::mt19937_64` callers via `makeRandomContainerSpec()`.
+ */
+struct FuzzContainerSpec {
+    DM_DataType data_type = DM_DataType::Analog;
+    std::uint8_t clock_mode = 0;           ///< Selects clock stride (`% 3`), layout (`& 1`), and tensor row/storage kind (`% 5`)
+    std::uint8_t tensor_cols = 1;          ///< Column count `[1, 8]` for `DM_DataType::Tensor`
+    std::vector<FuzzSamplePayload> samples;///< Bounded element/row payloads (`[0, 32]`)
+};
+
+/**
+ * @brief Build a monotonic `TimeFrame` (700 frames) with unit (`% 3 == 0`), 10-tick (`% 3 == 1`),
+ *        or deterministic variable (`% 3 == 2`) tick spacing.
+ */
+[[nodiscard]] std::shared_ptr<TimeFrame> makeFuzzTimeFrame(std::uint8_t clock_mode);
+
+/**
+ * @brief Convert one `FuzzSamplePayload` into a ragged element (`float`, `Point2D<float>`,
+ *        `Line2D`, or `Mask2D`).
+ */
+template<typename TData>
+[[nodiscard]] TData synthesizeRaggedPayloadFromSample(
+        FuzzSamplePayload const & sample,
+        std::int32_t canvas_extent = 32) {
+    if constexpr (std::is_same_v<TData, float>) {
+        return sample.primary;
+    } else if constexpr (std::is_same_v<TData, Point2D<float>>) {
+        return Point2D<float>{sample.primary, sample.secondary};
+    } else if constexpr (std::is_same_v<TData, Line2D>) {
+        std::size_t const v_count = std::min<std::size_t>(sample.sub_count, 16U);
+        std::vector<float> xs;
+        std::vector<float> ys;
+        xs.reserve(v_count);
+        ys.reserve(v_count);
+        for (std::size_t v = 0U; v < v_count; ++v) {
+            xs.push_back(sample.primary + static_cast<float>(v) * sample.secondary);
+            ys.push_back(sample.secondary - static_cast<float>(v) * 0.5f);
+        }
+        return Line2D{xs, ys};
+    } else if constexpr (std::is_same_v<TData, Mask2D>) {
+        std::uint32_t const extent = static_cast<std::uint32_t>(std::max<std::int32_t>(canvas_extent, 1));
+        std::size_t const p_count = std::min<std::size_t>(sample.sub_count, 16U);
+        std::vector<std::uint32_t> xs;
+        std::vector<std::uint32_t> ys;
+        xs.reserve(p_count);
+        ys.reserve(p_count);
+        std::uint32_t const base_x =
+                std::isfinite(sample.primary)
+                        ? (static_cast<std::uint32_t>(std::abs(sample.primary)) % extent)
+                        : 0U;
+        std::uint32_t const base_y =
+                std::isfinite(sample.secondary)
+                        ? (static_cast<std::uint32_t>(std::abs(sample.secondary)) % extent)
+                        : 0U;
+        for (std::size_t p = 0U; p < p_count; ++p) {
+            xs.push_back((base_x + static_cast<std::uint32_t>(p % 4U)) % extent);
+            ys.push_back((base_y + static_cast<std::uint32_t>(p / 4U)) % extent);
+        }
+        return Mask2D{xs, ys};
+    } else {
+        static_assert(!sizeof(TData), "Unsupported TData in synthesizeRaggedPayloadFromSample");
+    }
+}
+
+/**
+ * @brief Build any `RaggedContainer` (`PointData`, `LineData`, `MaskData`, or
+ *        `RaggedAnalogTimeSeries`) from a span of `FuzzSamplePayload` items.
+ */
+template<Neuralyzer::TypeTraits::RaggedContainer DerivedT>
+[[nodiscard]] std::shared_ptr<DerivedT> buildRaggedContainerFromSamples(
+        std::span<FuzzSamplePayload const> samples,
+        std::shared_ptr<TimeFrame> const & clock,
+        std::int32_t canvas_extent = 32) {
+    using TData = Neuralyzer::TypeTraits::element_type_t<DerivedT>;
+    auto obj = std::make_shared<DerivedT>();
+    if constexpr (Neuralyzer::TypeTraits::SpatialContainer<DerivedT>) {
+        obj->setImageSize(ImageSize{.width = canvas_extent, .height = canvas_extent});
+    }
+    if (clock) {
+        obj->setTimeFrame(clock);
+    }
+    for (FuzzSamplePayload const & s: samples) {
+        obj->addAtTime(
+                TimeFrameIndex{std::clamp<std::int64_t>(s.time_offset, 0, 560)},
+                synthesizeRaggedPayloadFromSample<TData>(s, canvas_extent),
+                NotifyObservers::No);
+    }
+    return obj;
+}
+
+/**
+ * @brief Materialize a `DataTypeVariant` (across all 8 non-media container types, including dense/sparse
+ *        analog, disjoint/overlapping intervals, all 4 ragged containers, and all 5 `TensorData`
+ *        row/storage representations) from @p spec.
+ */
+[[nodiscard]] DataTypeVariant buildFuzzContainer(FuzzContainerSpec const & spec);
+
+/**
+ * @brief Draw a randomized `FuzzContainerSpec` for @p data_type from @p rng.
+ */
+[[nodiscard]] FuzzContainerSpec makeRandomContainerSpec(
+        DM_DataType data_type,
+        std::mt19937_64 & rng,
+        std::size_t max_samples = 12);
+
+/**
+ * @brief Draw and materialize a randomized `DataTypeVariant` for @p data_type from @p rng.
+ */
+[[nodiscard]] DataTypeVariant makeRandomContainerVariant(
+        DM_DataType data_type,
+        std::mt19937_64 & rng,
+        std::size_t max_samples = 12);
 
 }// namespace Neuralyzer::TestStochastic
 

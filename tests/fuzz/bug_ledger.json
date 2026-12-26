@@ -287,7 +287,7 @@
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-fuzz -R \"test_TransformsV2_all\" --output-on-failure",
       "minimized_reproducer": "ZScoreNormalizationParamsV2{.clamp_outliers = true, .outlier_threshold = -2.0f}",
-      "fixed_in_commit": "pending",
+      "fixed_in_commit": "69b63a3535",
       "regression_test": "src/TransformsV2/algorithms/ZScoreNormalization/ZScoreNormalizationV2.test.cpp::V2 Element Transform: ZScoreNormalization - Parameter Validation and Non-Finite Pre-Reduction Bindings"
     },
     {
@@ -309,7 +309,7 @@
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-fuzz -R \"test_TransformsV2_all\" --output-on-failure",
       "minimized_reproducer": "MeanValueRaw on empty AnalogTimeSeries bound to ZScoreNormalizeV2::mean via executePipelineWithProvenance",
-      "fixed_in_commit": "pending",
+      "fixed_in_commit": "69b63a3535",
       "regression_test": "src/TransformsV2/algorithms/ZScoreNormalization/ZScoreNormalizationV2.test.cpp::V2 Element Transform: ZScoreNormalization - Parameter Validation and Non-Finite Pre-Reduction Bindings"
     },
     {
@@ -333,7 +333,7 @@
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-fuzz -R \"test_TransformsV2_all\" --output-on-failure",
       "minimized_reproducer": "tensorPCA on TensorData::createOrdinal2D (DenseTensorStorage) with NaNPolicy::Drop",
-      "fixed_in_commit": "pending",
+      "fixed_in_commit": "49ee14b032",
       "regression_test": "src/TransformsV2/algorithms/TensorPCA/TensorPCA.test.cpp::TensorPCA converts non-Armadillo dense storage and emits BitmaskSurvivor1To1 on NaNPolicy::Drop"
     },
     {
@@ -355,7 +355,7 @@
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-fuzz -R \"test_TransformsV2_all\" --output-on-failure",
       "minimized_reproducer": "tensorTSNE(ordinal_tensor, TensorTSNEParams{.n_components = 1, .perplexity = 5.0})",
-      "fixed_in_commit": "pending",
+      "fixed_in_commit": "49ee14b032",
       "regression_test": "src/TransformsV2/algorithms/TensorTSNE/TensorTSNE.test.cpp::TensorTSNE rejects 1D or non-2D Barnes-Hut dimensions safely without quadtree overflow"
     },
     {
@@ -376,7 +376,7 @@
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-fuzz -R \"test_TransformsV2_all\" --output-on-failure",
       "minimized_reproducer": "shiftDigitalEventSeries on non-empty DigitalEventSeries with null TimeFrame",
-      "fixed_in_commit": "pending",
+      "fixed_in_commit": "49ee14b032",
       "regression_test": "src/TransformsV2/algorithms/Temporal/NormalizeTime.test.cpp::DigitalEventSeries temporal transforms reject non-empty absolute series lacking a TimeFrame"
     },
     {
@@ -399,7 +399,7 @@
       "active_swarm": [],
       "reproducer_cmd": "ctest --preset my-clang-fuzz -R \"test_TransformsV2_all\" --output-on-failure",
       "minimized_reproducer": "swindaleEventDetection on 128x2 TensorData with +-1e25f excursion and enable_template_realignment = true",
-      "fixed_in_commit": "pending",
+      "fixed_in_commit": "49ee14b032",
       "regression_test": "src/TransformsV2/algorithms/SwindaleEventDetection/SwindaleEventDetection.test.cpp::SwindaleEventDetection validates extreme window parameters and large float amplitudes"
     }
   ]
