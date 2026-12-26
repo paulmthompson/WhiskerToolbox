@@ -6,6 +6,7 @@
 #include "TensorRobustPCA.hpp"
 
 #include "CoreMath/non_finite_rows.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
 #include "MLCore/models/MLModelParameters.hpp"
 #include "MLCore/models/unsupervised/RobustPCAOperation.hpp"
 #include "Tensors/TensorData.hpp"
@@ -49,7 +50,8 @@ auto tensorRobustPCA(
     ctx.reportProgress(0);
 
     // Convert TensorData to observations × features double matrix
-    arma::fmat const & fmat = input.asArmadilloMatrix();
+    TensorData const arma_input = input.toArmadillo();
+    arma::fmat const & fmat = arma_input.asArmadilloMatrix();
 
     // NaN handling: check and filter based on policy
     auto const nan_policy = params.nan_policy;
@@ -122,6 +124,12 @@ auto tensorRobustPCA(
     auto output = buildDimReductionOutput(
             result, input, filter_result.valid_row_indices,
             nan_policy, actual_components, col_names);
+    if (output != nullptr && ctx.output_mapping != nullptr &&
+        nan_policy == NaNPolicy::Drop && filter_result.rows_dropped > 0U) {
+        *ctx.output_mapping =
+                Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromSurvivorIndices(
+                        num_rows, filter_result.valid_row_indices);
+    }
 
     ctx.reportProgress(100);
     return output;

@@ -23,6 +23,7 @@
 #include <rfl/comparisons.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -112,6 +113,14 @@ struct SwindaleEventDetectionParams {
 
     /// Maximum Expectation-Maximization iterations for template realignment (default: 3)
     rfl::Validator<int, rfl::Minimum<1>, rfl::Maximum<10>> template_max_iterations{3};
+
+    /**
+     * @brief Validate cross-field physical and discrete sample-window bounds.
+     *
+     * Rejects non-finite floating-point parameters and excessive `window_ms * sampling_rate_hz`
+     * sample windows before discrete integer window allocation or sliding-window scanning.
+     */
+    [[nodiscard]] std::optional<std::string> validate() const;
 };
 
 /**

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <iostream>
 
@@ -81,14 +82,36 @@ bool TSNEOperation::fitTransform(
     double const perplexity = tsne_params->perplexity;
     double const theta = tsne_params->theta;
 
-    if (n_components == 0) {
-        std::cerr << "TSNEOperation::fitTransform: n_components must be > 0.\n";
+    if (n_components < 2) {
+        std::cerr << "TSNEOperation::fitTransform: tapkee t-SNE requires n_components >= 2 (got "
+                  << n_components << ").\n";
+        return false;
+    }
+    if (!std::isfinite(theta) || theta < 0.0 || theta >= 1.0) {
+        std::cerr << "TSNEOperation::fitTransform: theta must be finite and in [0.0, 1.0).\n";
+        return false;
+    }
+    if (theta > 0.0 && n_components != 2) {
+        std::cerr << "TSNEOperation::fitTransform: Barnes-Hut quadtree approximation (theta > 0) "
+                     "supports only n_components == 2; use theta == 0.0 for exact >2D embedding.\n";
+        return false;
+    }
+    if (!std::isfinite(perplexity) || perplexity < 1.0) {
+        std::cerr << "TSNEOperation::fitTransform: perplexity must be finite and >= 1.0.\n";
         return false;
     }
     // t-SNE needs at least a few points to form meaningful neighborhoods
     if (features.n_cols < 4) {
         std::cerr << "TSNEOperation::fitTransform: Need at least 4 observations, got "
                   << features.n_cols << ".\n";
+        return false;
+    }
+    if (!features.is_finite()) {
+        std::cerr << "TSNEOperation::fitTransform: Feature matrix contains NaN or Inf values.\n";
+        return false;
+    }
+    if (features.max() == features.min()) {
+        std::cerr << "TSNEOperation::fitTransform: Feature matrix has zero variance.\n";
         return false;
     }
 

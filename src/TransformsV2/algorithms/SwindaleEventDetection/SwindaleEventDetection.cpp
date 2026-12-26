@@ -90,7 +90,10 @@ struct ProtoEvent {
     std::vector<float> sample_vals;
     sample_vals.reserve(sample_count);
     for (size_t i = 0; i < n; i += step) {
-        sample_vals.push_back(col_data[i]);
+        float const v = col_data[i];
+        if (std::isfinite(v)) {
+            sample_vals.push_back(v);
+        }
     }
 
     if (sample_vals.empty()) {
@@ -99,26 +102,77 @@ struct ProtoEvent {
 
     size_t const mid = sample_vals.size() / 2;
     std::nth_element(sample_vals.begin(), sample_vals.begin() + static_cast<std::ptrdiff_t>(mid), sample_vals.end());
-    float const median_val = sample_vals[mid];
+    double const median_val = static_cast<double>(sample_vals[mid]);
 
-    std::vector<float> deviations;
+    std::vector<double> deviations;
     deviations.reserve(sample_vals.size());
     for (float const val: sample_vals) {
-        deviations.push_back(std::abs(val - median_val));
+        deviations.push_back(std::abs(static_cast<double>(val) - median_val));
     }
 
     std::nth_element(deviations.begin(), deviations.begin() + static_cast<std::ptrdiff_t>(mid), deviations.end());
-    float const mad = deviations[mid];
+    double const mad = deviations[mid];
+    double const scaled_mad = mad / 0.6745;
 
-    return mad > 1e-9f ? (mad / 0.6745f) : 1.0f;
+    if (!std::isfinite(scaled_mad) || scaled_mad <= 1e-9 ||
+        scaled_mad > static_cast<double>(std::numeric_limits<float>::max())) {
+        return 1.0f;
+    }
+    return static_cast<float>(scaled_mad);
 }
 
 }// namespace
+
+std::optional<std::string> SwindaleEventDetectionParams::validate() const {
+    double const th_mult = static_cast<double>(threshold_multiplier.value());
+    double const win_ms = static_cast<double>(multiphasic_window_ms.value());
+    double const sigma_t_ms = static_cast<double>(temporal_sigma_ms.value());
+    double const sigma_s_um = static_cast<double>(spatial_sigma_um.value());
+    double const sr = static_cast<double>(sampling_rate_hz.value());
+    double const tmpl_win_ms = static_cast<double>(template_search_window_ms.value());
+    int const tmpl_iters = template_max_iterations.value();
+
+    if (!std::isfinite(th_mult) || th_mult < 1.0 || th_mult > 20.0) {
+        return std::string("SwindaleEventDetectionParams: threshold_multiplier must be finite in [1.0, 20.0]");
+    }
+    if (!std::isfinite(sr) || sr < 100.0 || sr > 10000000.0) {
+        return std::string("SwindaleEventDetectionParams: sampling_rate_hz must be finite in [100, 10000000]");
+    }
+    if (!std::isfinite(win_ms) || win_ms < 0.05 || (win_ms / 1000.0) * sr > 4096.0) {
+        return std::string(
+                "SwindaleEventDetectionParams: multiphasic_window_ms must be finite, >= 0.05, and <= 4096 samples");
+    }
+    if (!std::isfinite(sigma_t_ms) || sigma_t_ms < 0.05 || (sigma_t_ms / 1000.0) * sr > 4096.0) {
+        return std::string(
+                "SwindaleEventDetectionParams: temporal_sigma_ms must be finite, >= 0.05, and <= 4096 samples");
+    }
+    if (!std::isfinite(sigma_s_um) || sigma_s_um < 0.0) {
+        return std::string("SwindaleEventDetectionParams: spatial_sigma_um must be finite and >= 0.0");
+    }
+    if (!std::isfinite(tmpl_win_ms) || tmpl_win_ms < 0.05 || tmpl_win_ms > 2.0 ||
+        (tmpl_win_ms / 1000.0) * sr > 4096.0) {
+        return std::string(
+                "SwindaleEventDetectionParams: template_search_window_ms must be finite in [0.05, 2.0] and <= 4096 samples");
+    }
+    if (tmpl_iters < 1 || tmpl_iters > 10) {
+        return std::string("SwindaleEventDetectionParams: template_max_iterations must be in [1, 10]");
+    }
+    for (auto const & pos: channel_positions) {
+        if (!std::isfinite(pos.x_um) || !std::isfinite(pos.y_um)) {
+            return std::string("SwindaleEventDetectionParams: channel_positions coordinates must be finite");
+        }
+    }
+    return std::nullopt;
+}
 
 std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
         TensorData const & input,
         SwindaleEventDetectionParams const & params,
         ComputeContext const & ctx) {
+
+    if (params.validate().has_value()) {
+        return nullptr;
+    }
 
     size_t const total_samples = input.numRows();
     size_t const num_channels = input.numColumns();
@@ -164,7 +218,10 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
     for (size_t c = 0; c < num_channels; ++c) {
         float const * col_ptr = mat.colptr(c);
         noise_scales[c] = computeChannelMAD(col_ptr, total_samples);
-        thresholds[c] = threshold_mult * noise_scales[c];
+        double const th_d = static_cast<double>(threshold_mult) * static_cast<double>(noise_scales[c]);
+        thresholds[c] = (std::isfinite(th_d) && th_d <= static_cast<double>(std::numeric_limits<float>::max()))
+                                ? static_cast<float>(th_d)
+                                : std::numeric_limits<float>::max();
     }
 
     if (ctx.shouldCancel()) {
@@ -173,15 +230,16 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
     ctx.reportProgress(5);
 
     // 3. Streaming Chunked Detection & Spatio-Temporal Clustering (10s chunks with 10ms overlap)
-    float const sr = params.sampling_rate_hz.value();
-    int const w_samples = std::max(1, static_cast<int>(std::round((params.multiphasic_window_ms.value() / 1000.0f) * sr)));
-    float const sigma_t_samples = (params.temporal_sigma_ms.value() / 1000.0f) * sr;
+    double const sr = static_cast<double>(params.sampling_rate_hz.value());
+    int const w_samples = std::max(
+            1, static_cast<int>(std::llround((static_cast<double>(params.multiphasic_window_ms.value()) / 1000.0) * sr)));
+    double const sigma_t_samples = (static_cast<double>(params.temporal_sigma_ms.value()) / 1000.0) * sr;
     float const sigma_spatial_um = params.spatial_sigma_um.value();
     auto const detect_method = params.method;
     auto const align_method = params.alignment_method;
 
-    int64_t const chunk_size = std::max(int64_t{30000}, static_cast<int64_t>(sr * 10.0f));// 10 seconds per chunk
-    int64_t const overlap = std::max(int64_t{300}, static_cast<int64_t>(std::ceil(sigma_t_samples * 4.0f)));
+    int64_t const chunk_size = std::max(int64_t{30000}, static_cast<int64_t>(std::llround(sr * 10.0)));// 10 seconds per chunk
+    int64_t const overlap = std::max(int64_t{300}, static_cast<int64_t>(std::llround(std::ceil(sigma_t_samples * 4.0))));
 
     struct DetectedClusterEvent {
         int64_t sample_idx{0};
@@ -214,6 +272,9 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
                 float const v_curr = col[t];
                 float const v_prev = col[t - 1];
                 float const v_next = col[t + 1];
+                if (!std::isfinite(v_curr) || !std::isfinite(v_prev) || !std::isfinite(v_next)) {
+                    continue;
+                }
 
                 // Check negative trough
                 if (detect_method == DetectionMethod::DynamicMultiphasic ||
@@ -222,11 +283,14 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
 
                     if (v_curr < v_prev && v_curr < v_next && v_curr <= -th) {
                         if (detect_method == DetectionMethod::DynamicMultiphasic) {
-                            float max_val = v_curr;
+                            double max_val = static_cast<double>(v_curr);
                             for (int k = -w_samples; k <= w_samples; ++k) {
-                                max_val = std::max(max_val, col[t + k]);
+                                float const vk = col[t + k];
+                                if (std::isfinite(vk)) {
+                                    max_val = std::max(max_val, static_cast<double>(vk));
+                                }
                             }
-                            if (max_val - v_curr >= 2.0f * th) {
+                            if (max_val - static_cast<double>(v_curr) >= 2.0 * static_cast<double>(th)) {
                                 chunk_proto_events.push_back(ProtoEvent{
                                         .sample_idx = t,
                                         .channel = static_cast<int>(c),
@@ -252,11 +316,14 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
 
                     if (v_curr > v_prev && v_curr > v_next && v_curr >= th) {
                         if (detect_method == DetectionMethod::DynamicMultiphasic) {
-                            float min_val = v_curr;
+                            double min_val = static_cast<double>(v_curr);
                             for (int k = -w_samples; k <= w_samples; ++k) {
-                                min_val = std::min(min_val, col[t + k]);
+                                float const vk = col[t + k];
+                                if (std::isfinite(vk)) {
+                                    min_val = std::min(min_val, static_cast<double>(vk));
+                                }
                             }
-                            if (v_curr - min_val >= 2.0f * th) {
+                            if (static_cast<double>(v_curr) - min_val >= 2.0 * static_cast<double>(th)) {
                                 chunk_proto_events.push_back(ProtoEvent{
                                         .sample_idx = t,
                                         .channel = static_cast<int>(c),
@@ -304,8 +371,8 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
             std::vector<size_t> cluster_indices;
             cluster_indices.push_back(i);
 
-            int64_t const b0 = static_cast<int64_t>(std::floor(static_cast<float>(primary.sample_idx) - sigma_t_samples - 1.0f)) / bucket_size;
-            int64_t const b1 = static_cast<int64_t>(std::ceil(static_cast<float>(primary.sample_idx) + sigma_t_samples + 1.0f)) / bucket_size;
+            int64_t const b0 = static_cast<int64_t>(std::llround(std::floor(static_cast<double>(primary.sample_idx) - sigma_t_samples - 1.0))) / bucket_size;
+            int64_t const b1 = static_cast<int64_t>(std::llround(std::ceil(static_cast<double>(primary.sample_idx) + sigma_t_samples + 1.0))) / bucket_size;
 
             for (int64_t b = b0; b <= b1; ++b) {
                 auto const it = time_buckets.find(b);
@@ -317,7 +384,7 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
                         continue;
                     }
                     auto const & cand = chunk_proto_events[j];
-                    if (std::abs(static_cast<float>(cand.sample_idx - primary.sample_idx)) <= sigma_t_samples) {
+                    if (std::abs(static_cast<double>(cand.sample_idx - primary.sample_idx)) <= sigma_t_samples) {
                         if (dist_matrix[static_cast<size_t>(primary.channel)][static_cast<size_t>(cand.channel)] <= sigma_spatial_um) {
                             suppressed[j] = true;
                             cluster_indices.push_back(j);
@@ -328,19 +395,22 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
 
             // Center Channel Selection: channel with largest sum of absolute voltages in window
             int center_channel = primary.channel;
-            float max_abs_sum = 0.0f;
+            double max_abs_sum = 0.0;
 
             for (size_t const idx: cluster_indices) {
                 int const c = chunk_proto_events[idx].channel;
                 assert(c >= 0 && "swindaleEventDetection: channel index must be non-negative");
                 float const * col = mat.colptr(static_cast<arma::uword>(c));
-                float sum_abs = 0.0f;
+                double sum_abs = 0.0;
                 int64_t const t_start = std::max(int64_t{0}, primary.sample_idx - w_samples);
                 int64_t const t_end = std::min(static_cast<int64_t>(total_samples) - 1, primary.sample_idx + w_samples);
                 for (int64_t t = t_start; t <= t_end; ++t) {
-                    sum_abs += std::abs(col[t]);
+                    float const vt = col[t];
+                    if (std::isfinite(vt)) {
+                        sum_abs += std::abs(static_cast<double>(vt));
+                    }
                 }
-                if (sum_abs > max_abs_sum) {
+                if (std::isfinite(sum_abs) && sum_abs > max_abs_sum) {
                     max_abs_sum = sum_abs;
                     center_channel = c;
                 }
@@ -352,18 +422,27 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
             int64_t aligned_t = primary.sample_idx;
 
             if (align_method == AlignmentMethod::V2WeightedCOG) {
-                float sum_weighted_t = 0.0f;
-                float sum_v2 = 0.0f;
+                double sum_weighted_t = 0.0;
+                double sum_v2 = 0.0;
                 int64_t const t_start = std::max(int64_t{0}, primary.sample_idx - w_samples);
                 int64_t const t_end = std::min(static_cast<int64_t>(total_samples) - 1, primary.sample_idx + w_samples);
                 for (int64_t t = t_start; t <= t_end; ++t) {
-                    float const v = center_col[t];
-                    float const v2 = v * v;
-                    sum_weighted_t += static_cast<float>(t) * v2;
-                    sum_v2 += v2;
+                    float const vf = center_col[t];
+                    if (!std::isfinite(vf)) {
+                        continue;
+                    }
+                    double const v = static_cast<double>(vf);
+                    double const v2 = v * v;
+                    if (std::isfinite(v2)) {
+                        sum_weighted_t += static_cast<double>(t) * v2;
+                        sum_v2 += v2;
+                    }
                 }
-                if (sum_v2 > 1e-9f) {
-                    aligned_t = static_cast<int64_t>(std::round(sum_weighted_t / sum_v2));
+                if (std::isfinite(sum_weighted_t) && std::isfinite(sum_v2) && sum_v2 > 1e-18) {
+                    double const cog = sum_weighted_t / sum_v2;
+                    if (std::isfinite(cog)) {
+                        aligned_t = std::clamp(static_cast<int64_t>(std::llround(cog)), t_start, t_end);
+                    }
                 }
             } else if (align_method == AlignmentMethod::NegativeTrough) {
                 float min_v = std::numeric_limits<float>::infinity();
@@ -372,7 +451,7 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
                 int64_t const t_end = std::min(static_cast<int64_t>(total_samples) - 1, primary.sample_idx + w_samples);
                 for (int64_t t = t_start; t <= t_end; ++t) {
                     float const v = center_col[t];
-                    if (v < min_v) {
+                    if (std::isfinite(v) && v < min_v) {
                         min_v = v;
                         min_t = t;
                     }
@@ -385,7 +464,7 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
                 int64_t const t_end = std::min(static_cast<int64_t>(total_samples) - 1, primary.sample_idx + w_samples);
                 for (int64_t t = t_start; t <= t_end; ++t) {
                     float const v = center_col[t];
-                    if (v > max_v) {
+                    if (std::isfinite(v) && v > max_v) {
                         max_v = v;
                         max_t = t;
                     }
@@ -394,7 +473,7 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
             }
 
             // Only accept events whose aligned timestamp is within the non-overlapping chunk boundary
-            if (aligned_t < valid_boundary) {
+            if (aligned_t >= 0 && aligned_t < valid_boundary) {
                 raw_cluster_events.push_back(DetectedClusterEvent{
                         .sample_idx = aligned_t,
                         .center_channel = center_channel,
@@ -418,9 +497,13 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
             }
         }
 
-        int const template_w_pre = std::max(5, static_cast<int>(std::round(0.33f / 1000.0f * sr)));
-        int const template_w_post = std::max(10, static_cast<int>(std::round(0.70f / 1000.0f * sr)));
-        int const search_samples = std::max(2, static_cast<int>(std::round((params.template_search_window_ms.value() / 1000.0f) * sr)));
+        int const template_w_pre = std::clamp(
+                static_cast<int>(std::llround((0.33 / 1000.0) * sr)), 5, 16384);
+        int const template_w_post = std::clamp(
+                static_cast<int>(std::llround((0.70 / 1000.0) * sr)), 10, 32768);
+        int const search_samples = std::clamp(
+                static_cast<int>(std::llround((static_cast<double>(params.template_search_window_ms.value()) / 1000.0) * sr)),
+                2, 4096);
         TemplateRealignerParams realign_params{
                 .w_pre = template_w_pre,
                 .w_post = template_w_post,

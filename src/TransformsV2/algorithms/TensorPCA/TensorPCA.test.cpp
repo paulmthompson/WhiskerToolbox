@@ -14,8 +14,11 @@
 
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
+#include "Tensors/storage/LazyColumnTensorStorage.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
+#include "TransformsV2/algorithms/TensorICA/TensorICA.hpp"
+#include "TransformsV2/algorithms/TensorRobustPCA/TensorRobustPCA.hpp"
 #include "TransformsV2/algorithms/TensorTSNE/TensorTSNE.hpp"
 #include "TransformsV2/algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
@@ -671,5 +674,72 @@ TEST_CASE("TensorPCA -> TensorTSNE propagates RowType::EntityId zero-copy and fi
             continue;
         }
         CHECK(surviving[out_idx++] == EntityId{1000ULL + r});
+    }
+}
+
+TEST_CASE("Tensor dimensionality reduction transforms materialize non-Armadillo storage and emit Drop survivor mapping",
+          "[TensorPCA][TransformsV2]") {
+    constexpr std::size_t kRows = 10U;
+    std::vector<ColumnSource> lazy_cols;
+    lazy_cols.push_back(ColumnSource{
+            .name = "col0",
+            .provider = []() {
+                std::vector<float> v(kRows, 0.0f);
+                for (std::size_t r = 0U; r < kRows; ++r) {
+                    v[r] = static_cast<float>(r) * 1.5f;
+                }
+                v[4] = std::numeric_limits<float>::quiet_NaN();
+                return v;
+            },
+            .cache = std::nullopt});
+    lazy_cols.push_back(ColumnSource{
+            .name = "col1",
+            .provider = []() {
+                std::vector<float> v(kRows, 0.0f);
+                for (std::size_t r = 0U; r < kRows; ++r) {
+                    v[r] = static_cast<float>(r % 3U) - 0.5f;
+                }
+                return v;
+            },
+            .cache = std::nullopt});
+
+    auto const lazy_tensor = std::make_shared<TensorData>(
+            TensorData::createFromLazyColumns(kRows, std::move(lazy_cols), RowDescriptor::ordinal(kRows)));
+
+    for (char const * tname: {"TensorPCA", "TensorICA", "TensorTSNE", "TensorRobustPCA"}) {
+        TransformPipeline pipeline;
+        if (std::string(tname) == "TensorPCA") {
+            TensorPCAParams p;
+            p.n_components = 1U;
+            p.nan_policy = NaNPolicy::Drop;
+            pipeline.addStep(tname, p);
+        } else if (std::string(tname) == "TensorICA") {
+            TensorICAParams p;
+            p.nan_policy = NaNPolicy::Drop;
+            pipeline.addStep(tname, p);
+        } else if (std::string(tname) == "TensorTSNE") {
+            TensorTSNEParams p;
+            p.n_components = 2U;
+            p.perplexity = 2.0;
+            p.nan_policy = NaNPolicy::Drop;
+            pipeline.addStep(tname, p);
+        } else {
+            TensorRobustPCAParams p;
+            p.n_components = 1U;
+            p.max_iter = 20U;
+            p.nan_policy = NaNPolicy::Drop;
+            pipeline.addStep(tname, p);
+        }
+
+        PipelineExecutionProvenance prov{};
+        auto const res = executePipelineWithProvenance(DataTypeVariant{lazy_tensor}, pipeline, prov);
+        INFO("Transform: " << tname);
+        REQUIRE(res.has_value());
+        auto const * bm =
+                std::get_if<Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1>(&prov.mapping);
+        REQUIRE(bm != nullptr);
+        CHECK(bm->sourceCount() == kRows);
+        CHECK(bm->survivorCount() == kRows - 1U);
+        CHECK_FALSE(bm->survived(4U));
     }
 }

@@ -9,6 +9,7 @@
 #include <cassert>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace Neuralyzer::Transforms::V2 {
 
@@ -19,11 +20,13 @@ MultichannelTemplate MultichannelTemplateRealigner::computeTemplate(
         int w_pre,
         int w_post) {
 
-    assert(!voltage_matrix.is_empty() && "computeTemplate: voltage_matrix is empty");
-    assert(!selected_channels.empty() && "computeTemplate: selected_channels is empty");
+    if (voltage_matrix.is_empty() || selected_channels.empty() ||
+        w_pre < 0 || w_post < 0 || w_pre > 65536 || w_post > 65536) {
+        return MultichannelTemplate{};
+    }
 
     size_t const num_ch = selected_channels.size();
-    size_t const num_pts = static_cast<size_t>(w_pre + w_post + 1);
+    size_t const num_pts = static_cast<size_t>(w_pre) + static_cast<size_t>(w_post) + 1U;
     size_t const total_samples = voltage_matrix.n_rows;
 
     MultichannelTemplate tmpl;
@@ -33,26 +36,31 @@ MultichannelTemplate MultichannelTemplateRealigner::computeTemplate(
     tmpl.w_post = w_post;
     tmpl.data.assign(num_ch * num_pts, 0.0f);
 
-    if (event_sample_indices.empty()) {
+    if (event_sample_indices.empty() || total_samples <= static_cast<size_t>(w_pre) + static_cast<size_t>(w_post)) {
         return tmpl;
     }
+
+    int64_t const min_valid_t = static_cast<int64_t>(w_pre);
+    int64_t const max_valid_t = static_cast<int64_t>(total_samples) - 1 - static_cast<int64_t>(w_post);
 
     size_t valid_event_count = 0;
 
     for (int64_t const t_event: event_sample_indices) {
-        if (t_event < w_pre || t_event + w_post >= static_cast<int64_t>(total_samples)) {
+        if (t_event < min_valid_t || t_event > max_valid_t) {
             continue;// Skip edge events that cannot fit full template
         }
         ++valid_event_count;
 
         for (size_t c_idx = 0; c_idx < num_ch; ++c_idx) {
             int const ch = selected_channels[c_idx];
-            assert(ch >= 0 && "computeTemplate: channel index must be non-negative");
+            if (ch < 0 || std::cmp_greater_equal(ch, voltage_matrix.n_cols)) {
+                continue;
+            }
             float const * col = voltage_matrix.colptr(static_cast<arma::uword>(ch));
             float * tmpl_col = tmpl.data.data() + (c_idx * num_pts);
 
-            for (int dt = -w_pre; dt <= w_post; ++dt) {
-                size_t const pt_idx = static_cast<size_t>(dt + w_pre);
+            for (size_t pt_idx = 0; pt_idx < num_pts; ++pt_idx) {
+                int64_t const dt = static_cast<int64_t>(pt_idx) - static_cast<int64_t>(w_pre);
                 tmpl_col[pt_idx] += col[t_event + dt];
             }
         }
@@ -75,26 +83,41 @@ float MultichannelTemplateRealigner::computeCrossCorrelation(
         std::span<int const> selected_channels,
         MultichannelTemplate const & tmpl) noexcept {
 
-    int64_t const shifted_center = event_sample_index + shift_offset;
     int const w_pre = tmpl.w_pre;
     int const w_post = tmpl.w_post;
     size_t const num_ch = selected_channels.size();
     int64_t const total_samples = static_cast<int64_t>(voltage_matrix.n_rows);
 
-    if (shifted_center < w_pre || shifted_center + w_post >= total_samples) {
+    if (tmpl.num_points == 0 || tmpl.num_channels < num_ch || w_pre < 0 || w_post < 0 ||
+        total_samples <= static_cast<int64_t>(w_pre) + static_cast<int64_t>(w_post)) {
         return -std::numeric_limits<float>::infinity();
     }
 
+    int64_t const min_event_idx = static_cast<int64_t>(w_pre) - static_cast<int64_t>(shift_offset);
+    int64_t const max_event_idx = total_samples - 1 - static_cast<int64_t>(w_post) - static_cast<int64_t>(shift_offset);
+    if (event_sample_index < min_event_idx || event_sample_index > max_event_idx) {
+        return -std::numeric_limits<float>::infinity();
+    }
+
+    int64_t const shifted_center = event_sample_index + static_cast<int64_t>(shift_offset);
+
     double sum_dot = 0.0;
+
+    size_t const num_pts = static_cast<size_t>(w_pre) + static_cast<size_t>(w_post) + 1U;
+    if (tmpl.num_points != num_pts) {
+        return -std::numeric_limits<float>::infinity();
+    }
 
     for (size_t c_idx = 0; c_idx < num_ch; ++c_idx) {
         int const ch = selected_channels[c_idx];
-        assert(ch >= 0 && "computeCrossCorrelation: channel index must be non-negative");
+        if (ch < 0 || std::cmp_greater_equal(ch, voltage_matrix.n_cols)) {
+            continue;
+        }
         float const * col = voltage_matrix.colptr(static_cast<arma::uword>(ch));
         float const * tmpl_col = tmpl.channelData(c_idx);
 
-        for (int dt = -w_pre; dt <= w_post; ++dt) {
-            size_t const pt_idx = static_cast<size_t>(dt + w_pre);
+        for (size_t pt_idx = 0; pt_idx < num_pts; ++pt_idx) {
+            int64_t const dt = static_cast<int64_t>(pt_idx) - static_cast<int64_t>(w_pre);
             sum_dot += static_cast<double>(col[shifted_center + dt]) * static_cast<double>(tmpl_col[pt_idx]);
         }
     }
@@ -108,6 +131,10 @@ int MultichannelTemplateRealigner::findOptimalDiscreteShift(
         std::span<int const> selected_channels,
         MultichannelTemplate const & tmpl,
         int search_window) noexcept {
+
+    if (search_window < 0 || search_window > 65536 || tmpl.num_points == 0) {
+        return 0;
+    }
 
     int best_shift = 0;
     float max_score = -std::numeric_limits<float>::infinity();
@@ -192,7 +219,9 @@ std::vector<int64_t> MultichannelTemplateRealigner::realignEventsDiscrete(
         std::span<int const> selected_channels,
         TemplateRealignerParams const & params) {
 
-    if (initial_event_sample_indices.empty() || selected_channels.empty()) {
+    if (initial_event_sample_indices.empty() || selected_channels.empty() ||
+        voltage_matrix.is_empty() || params.w_pre < 0 || params.w_post < 0 ||
+        params.w_pre > 65536 || params.w_post > 65536 || params.max_iterations <= 0) {
         return {initial_event_sample_indices.begin(), initial_event_sample_indices.end()};
     }
 
@@ -200,21 +229,33 @@ std::vector<int64_t> MultichannelTemplateRealigner::realignEventsDiscrete(
             initial_event_sample_indices.begin(), initial_event_sample_indices.end());
 
     int64_t const total_samples = static_cast<int64_t>(voltage_matrix.n_rows);
+    if (total_samples <= static_cast<int64_t>(params.w_pre) + static_cast<int64_t>(params.w_post)) {
+        return current_times;
+    }
+
+    int64_t const min_valid_t = static_cast<int64_t>(params.w_pre);
+    int64_t const max_valid_t = total_samples - 1 - static_cast<int64_t>(params.w_post);
 
     for (int iter = 0; iter < params.max_iterations; ++iter) {
         // 1. Compute current cluster template
         auto const tmpl = computeTemplate(
                 voltage_matrix, current_times, selected_channels, params.w_pre, params.w_post);
+        if (tmpl.num_points == 0) {
+            break;
+        }
 
         // 2. Realign each event to the template
         bool any_shift = false;
-        for (size_t i = 0; i < current_times.size(); ++i) {
+        for (int64_t & t_cur: current_times) {
+            if (t_cur < min_valid_t || t_cur > max_valid_t) {
+                continue;
+            }
             int const shift = findOptimalDiscreteShift(
-                    voltage_matrix, current_times[i], selected_channels, tmpl, params.search_window);
+                    voltage_matrix, t_cur, selected_channels, tmpl, params.search_window);
             if (shift != 0) {
-                int64_t const new_t = current_times[i] + shift;
-                if (new_t >= params.w_pre && new_t + params.w_post < total_samples) {
-                    current_times[i] = new_t;
+                int64_t const new_t = t_cur + static_cast<int64_t>(shift);
+                if (new_t >= min_valid_t && new_t <= max_valid_t) {
+                    t_cur = new_t;
                     any_shift = true;
                 }
             }

@@ -295,3 +295,20 @@ TEST_CASE("TensorTSNE NaN policy Drop reduces row count", "[TransformsV2][Tensor
         CHECK(std::isfinite(flat[i]));
     }
 }
+
+TEST_CASE("TensorTSNE rejects 1D or non-2D Barnes-Hut dimensions safely without quadtree overflow",
+          "[TransformsV2][TensorTSNE]") {
+    auto const input = makeOrdinalTestTensor();
+    ComputeContext const ctx;
+
+    TensorTSNEParams one_d;
+    one_d.n_components = 1U;
+    one_d.perplexity = 5.0;
+    CHECK(tensorTSNE(input, one_d, ctx) == nullptr);
+
+    TensorTSNEParams three_d_bh;
+    three_d_bh.n_components = 3U;
+    three_d_bh.perplexity = 5.0;
+    three_d_bh.theta = 0.5;
+    CHECK(tensorTSNE(input, three_d_bh, ctx) == nullptr);
+}

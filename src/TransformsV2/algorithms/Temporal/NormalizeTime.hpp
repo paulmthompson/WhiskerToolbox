@@ -184,6 +184,15 @@ struct ShiftDigitalEventSeriesParams {
         DigitalEventSeries const & input,
         NormalizeTimeParamsV2 const & params,
         ComputeContext const & ctx) {
+    if (!input.storesRelativeTimes()) {
+        if (input.size() == 0U) {
+            return DigitalEventSeries::createFromRelativeClockTicks({}, {});
+        }
+        if (input.getTimeFrame() == nullptr) {
+            return nullptr;
+        }
+    }
+
     std::vector<ClockTicks> events;
     std::vector<EntityId> entity_ids;
     events.reserve(input.size());
@@ -213,6 +222,23 @@ struct ShiftDigitalEventSeriesParams {
         DigitalEventSeries const & input,
         ShiftDigitalEventSeriesParams const & params,
         ComputeContext const & ctx) {
+    if (!input.storesRelativeTimes()) {
+        if (input.size() == 0U) {
+            auto empty = std::make_shared<DigitalEventSeries>();
+            if (auto const tf = input.getTimeFrame()) {
+                empty->setTimeFrame(tf);
+            }
+            if (ctx.output_mapping != nullptr) {
+                *ctx.output_mapping =
+                        Neuralyzer::Entity::Lineage::AffineBijection1To1{.element_count = 0U};
+            }
+            return empty;
+        }
+        if (input.getTimeFrame() == nullptr) {
+            return nullptr;
+        }
+    }
+
     std::vector<ClockTicks> shifted_events;
     std::vector<EntityId> entity_ids;
     shifted_events.reserve(input.size());

@@ -6,6 +6,7 @@
 #include "TensorTSNE.hpp"
 
 #include "CoreMath/non_finite_rows.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
 #include "MLCore/models/MLModelParameters.hpp"
 #include "MLCore/models/unsupervised/TSNEOperation.hpp"
 #include "Tensors/TensorData.hpp"
@@ -40,16 +41,21 @@ auto tensorTSNE(
     }
 
     std::size_t const n_components = params.n_components;
-    if (n_components == 0 || n_components > num_cols) {
+    if (n_components < 2 || n_components > num_cols) {
         ctx.logMessage("TensorTSNE: n_components (" + std::to_string(n_components) +
-                       ") must be in [1, " + std::to_string(num_cols) + "]");
+                       ") must be in [2, " + std::to_string(num_cols) + "]");
+        return nullptr;
+    }
+    if (params.theta > 0.0 && n_components != 2) {
+        ctx.logMessage("TensorTSNE: Barnes-Hut approximation (theta > 0) requires n_components == 2");
         return nullptr;
     }
 
     ctx.reportProgress(0);
 
     // Convert TensorData to observations × features double matrix
-    arma::fmat const & fmat = input.asArmadilloMatrix();
+    TensorData const arma_input = input.toArmadillo();
+    arma::fmat const & fmat = arma_input.asArmadilloMatrix();
 
     // NaN handling: check and filter based on policy
     auto const nan_policy = params.nan_policy;
@@ -119,6 +125,12 @@ auto tensorTSNE(
     auto output = buildDimReductionOutput(
             result, input, filter_result.valid_row_indices,
             nan_policy, n_components, col_names);
+    if (output != nullptr && ctx.output_mapping != nullptr &&
+        nan_policy == NaNPolicy::Drop && filter_result.rows_dropped > 0U) {
+        *ctx.output_mapping =
+                Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromSurvivorIndices(
+                        num_rows, filter_result.valid_row_indices);
+    }
 
     ctx.reportProgress(100);
     return output;

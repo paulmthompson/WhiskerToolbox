@@ -120,4 +120,29 @@ TEST_CASE("ShiftDigitalEventSeries converts shifted ClockTicks back to TimeFrame
             CHECK(src1 == std::vector<std::size_t>{1U, 2U});
         }
     }
+
+    SECTION("Absolute-time series without a TimeFrame rejects non-empty shift/normalization cleanly") {
+        DigitalEventSeries non_empty_no_clock(std::vector<TimeFrameIndex>{TimeFrameIndex{3}});
+        CHECK(shiftDigitalEventSeries(
+                      non_empty_no_clock, ShiftDigitalEventSeriesParams{.offset = 5}, ctx) ==
+              nullptr);
+        CHECK(normalizeDigitalEventSeriesRelative(
+                      non_empty_no_clock,
+                      NormalizeTimeParamsV2{.alignment_time = ClockTicks{5}},
+                      ctx) == nullptr);
+
+        DigitalEventSeries const empty_no_clock;
+        auto const empty_shifted = shiftDigitalEventSeries(
+                empty_no_clock, ShiftDigitalEventSeriesParams{.offset = 5}, ctx);
+        REQUIRE(empty_shifted != nullptr);
+        CHECK(empty_shifted->size() == 0U);
+
+        auto const empty_rel = normalizeDigitalEventSeriesRelative(
+                empty_no_clock,
+                NormalizeTimeParamsV2{.alignment_time = ClockTicks{5}},
+                ctx);
+        REQUIRE(empty_rel != nullptr);
+        CHECK(empty_rel->storesRelativeTimes());
+        CHECK(empty_rel->size() == 0U);
+    }
 }

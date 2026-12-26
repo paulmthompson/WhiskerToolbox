@@ -14,6 +14,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <limits>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -163,4 +165,51 @@ TEST_CASE("SwindaleEventDetection with template realignment refines timestamps",
 
     REQUIRE(events != nullptr);
     REQUIRE(events->size() == 3);
+}
+
+TEST_CASE("SwindaleEventDetection validates extreme window parameters and large float amplitudes",
+          "[TransformsV2][SwindaleEventDetection]") {
+    using Neuralyzer::Transforms::V2::ComputeContext;
+    using Neuralyzer::Transforms::V2::swindaleEventDetection;
+    using Neuralyzer::Transforms::V2::SwindaleEventDetectionParams;
+
+    SECTION("validate() rejects excessive sample window products and non-finite sampling rate") {
+        SwindaleEventDetectionParams excessive_win;
+        excessive_win.sampling_rate_hz = 1000000.0f;
+        excessive_win.multiphasic_window_ms = 5000.0f;// 5,000,000 samples > 4096 cap
+        REQUIRE(excessive_win.validate().has_value());
+
+        ComputeContext ctx;
+        auto const tensor = createSyntheticMultiChannelRecording(128, 2, {40});
+        REQUIRE(swindaleEventDetection(*tensor, excessive_win, ctx) == nullptr);
+    }
+
+    SECTION("V2WeightedCOG and template realignment remain memory-safe on extreme float amplitudes and NaNs") {
+        size_t const num_samples = 128;
+        size_t const num_channels = 2;
+        std::vector<float> flat_data(num_samples * num_channels, 0.0f);
+        for (size_t t = 0; t < num_samples; ++t) {
+            flat_data[t * num_channels + 0] = (t % 2 == 0) ? 1.0f : -1.0f;
+            flat_data[t * num_channels + 1] = 0.5f;
+        }
+        // Inject huge finite excursion whose square overflows float32 (1e25^2 > FLT_MAX) plus NaN neighbor
+        flat_data[50 * num_channels + 0] = -1.0e25f;
+        flat_data[52 * num_channels + 0] = +2.5e25f;
+        flat_data[60 * num_channels + 0] = std::numeric_limits<float>::quiet_NaN();
+
+        auto time_storage = std::make_shared<DenseTimeIndexStorage>(TimeFrameIndex{0}, num_samples);
+        TensorData const extreme_tensor = TensorData::createTimeSeries2D(
+                flat_data, num_samples, num_channels, time_storage, nullptr, {});
+
+        SwindaleEventDetectionParams params;
+        params.enable_template_realignment = true;
+        ComputeContext ctx;
+        auto const events = swindaleEventDetection(extreme_tensor, params, ctx);
+        REQUIRE(events != nullptr);
+        for (size_t i = 0; i < events->size(); ++i) {
+            auto const idx = events->getStoredEvent(i).getValue();
+            REQUIRE(idx >= 0);
+            REQUIRE(std::cmp_less(idx, num_samples));
+        }
+    }
 }
