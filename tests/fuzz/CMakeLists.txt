@@ -124,10 +124,12 @@ function(add_fuzz_test_with_instantiations target_name)
         target_link_libraries(${target_name} PRIVATE absl_log_instantiations)
     endif()
     target_sources(${target_name} PRIVATE $<TARGET_OBJECTS:fuzz_asan_defaults>)
-    target_compile_options(${target_name} PRIVATE
-        -fsanitize-coverage=inline-8bit-counters
-        -fsanitize-coverage=trace-cmp
-    )
+    if(NOT WHISKERTOOLBOX_FUZZ_COVERAGE_ACTIVE)
+        target_compile_options(${target_name} PRIVATE
+            -fsanitize-coverage=inline-8bit-counters
+            -fsanitize-coverage=trace-cmp
+        )
+    endif()
 endfunction()
 
 

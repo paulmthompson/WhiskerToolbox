@@ -1,17 +1,28 @@
 option(enableAddressSanitizer "Enable AddressSanitizer instrumentation" OFF)
 option(ENABLE_FUZZ_COVERAGE "Instrument src/ libraries with SanitizerCoverage for deep --fuzz continuous fuzzing (Clang + ASan only)" OFF)
 
+set(WHISKERTOOLBOX_FUZZ_COVERAGE_ACTIVE FALSE)
 if (ENABLE_FUZZ_COVERAGE)
     if (UNIX AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         if (NOT enableAddressSanitizer)
             message(WARNING "ENABLE_FUZZ_COVERAGE=ON requires enableAddressSanitizer=ON so non-fuzz binaries resolve __sanitizer_cov_* stubs; ignoring ENABLE_FUZZ_COVERAGE.")
         else()
-            message(STATUS "Enabling SanitizerCoverage (inline-8bit-counters, trace-cmp) across libraries for deep FuzzTest coverage")
-            set(FUZZ_COV_FLAGS "-fsanitize-coverage=inline-8bit-counters -fsanitize-coverage=trace-cmp")
-            foreach(_cfg DEBUG RELEASE RELWITHDEBINFO)
-                set(CMAKE_CXX_FLAGS_${_cfg} "${CMAKE_CXX_FLAGS_${_cfg}} ${FUZZ_COV_FLAGS}")
-                set(CMAKE_C_FLAGS_${_cfg} "${CMAKE_C_FLAGS_${_cfg}} ${FUZZ_COV_FLAGS}")
-            endforeach()
+            message(STATUS "Enabling SanitizerCoverage (inline-8bit-counters, trace-cmp) across non-shared project targets for deep FuzzTest coverage")
+            set(WHISKERTOOLBOX_FUZZ_COVERAGE_ACTIVE TRUE)
+            # Google FuzzTest records SanitizerCoverage metrics only for the first DSO
+            # that calls __sanitizer_cov_8bit_counters_init. Dynamic linker (.init_array)
+            # constructors for SHARED libraries (e.g. libspdlog.so, libqt6advanceddocking.so,
+            # libStateEstimation.so) execute before main(), so instrumenting external or
+            # SHARED DSOs hijacks FuzzTest's counter map away from the main executable.
+            # Scope instrumentation to first-party STATIC/OBJECT/EXECUTABLE targets under
+            # src/, tests/, and benchmark/ (matching all shared REUSE_FROM PCH donor hosts).
+            set(_wt_fuzz_cov_cond
+                "$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<NOT:$<STREQUAL:$<TARGET_PROPERTY:TYPE>,SHARED_LIBRARY>>,$<NOT:$<STREQUAL:$<TARGET_PROPERTY:TYPE>,MODULE_LIBRARY>>,$<OR:$<PATH:IS_PREFIX,NORMALIZE,${CMAKE_SOURCE_DIR}/src,$<TARGET_PROPERTY:SOURCE_DIR>>,$<PATH:IS_PREFIX,NORMALIZE,${CMAKE_SOURCE_DIR}/tests,$<TARGET_PROPERTY:SOURCE_DIR>>,$<PATH:IS_PREFIX,NORMALIZE,${CMAKE_SOURCE_DIR}/benchmark,$<TARGET_PROPERTY:SOURCE_DIR>>>>"
+            )
+            add_compile_options(
+                "$<${_wt_fuzz_cov_cond}:-fsanitize-coverage=inline-8bit-counters>"
+                "$<${_wt_fuzz_cov_cond}:-fsanitize-coverage=trace-cmp>"
+            )
         endif()
     else()
         message(WARNING "ENABLE_FUZZ_COVERAGE is only supported with Clang on Unix; ignoring.")

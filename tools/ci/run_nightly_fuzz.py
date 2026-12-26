@@ -758,7 +758,10 @@ def _run_one_fuzztest_item(
     env.update(spec.extra_env)
     env["QT_QPA_PLATFORM"] = "offscreen"
     env["ASAN_OPTIONS"] = DEFAULT_FUZZTEST_ASAN_OPTIONS
-    env["FUZZTEST_TESTSUITE_IN_DIR"] = str(coverage_dir)
+    # --corpus_database already loads <corpus>/<binary>/<Suite.Test>/{regression,coverage}
+    # once at startup; setting FUZZTEST_TESTSUITE_IN_DIR to the same coverage/ directory
+    # causes FuzzTest to load and re-save the entire seed corpus a second time.
+    env.pop("FUZZTEST_TESTSUITE_IN_DIR", None)
     env["FUZZTEST_TESTSUITE_OUT_DIR"] = str(coverage_dir)
     env["FUZZTEST_REPRODUCERS_OUT_DIR"] = str(crashing_dir)
 
@@ -795,11 +798,14 @@ def _run_one_fuzztest_item(
     )
 
     edges_re = re.compile(r"Edges covered:\s*(\d+)")
+    fuzzing_started_re = re.compile(r"Fuzzing timeout set to:")
     stop_reason = "completed"
     edges_at_start: int | None = None
     best_edges = 0
     last_edge_gain_time = t0
+    mutation_started_at: float | None = None
     graceful_stop_requested = False
+    sigkill_escalated = False
 
     output_lines: list[str] = []
     proc = subprocess.Popen(
@@ -832,7 +838,8 @@ def _run_one_fuzztest_item(
                             timeout=0.2 if proc.poll() is None else 0.05
                         )
                     else:
-                        line = line_q.get_nowait()
+                        line_q_item = line_q.get_nowait()
+                        line = line_q_item
                 except queue.Empty:
                     break
                 if line is None:
@@ -840,6 +847,11 @@ def _run_one_fuzztest_item(
                     break
                 drained += 1
                 output_lines.append(line)
+                if mutation_started_at is None and fuzzing_started_re.search(line):
+                    now_line = time.monotonic()
+                    mutation_started_at = now_line
+                    if last_edge_gain_time < now_line:
+                        last_edge_gain_time = now_line
                 m_edges = edges_re.search(line)
                 if m_edges:
                     cur_edges = int(m_edges.group(1))
@@ -870,7 +882,8 @@ def _run_one_fuzztest_item(
                 graceful_stop_requested = True
             elif (
                 use_plateau_monitor
-                and elapsed_now >= plateau.min_warmup_sec
+                and mutation_started_at is not None
+                and (now - mutation_started_at) >= plateau.min_warmup_sec
                 and (now - last_edge_gain_time) >= plateau.plateau_window_sec
             ):
                 stop_reason = "plateau_stop"
@@ -882,8 +895,9 @@ def _run_one_fuzztest_item(
         elif (
             terminate_sent_at is not None
             and proc.poll() is None
-            and (now - terminate_sent_at) >= 10.0
+            and (now - terminate_sent_at) >= 30.0
         ):
+            sigkill_escalated = True
             proc.kill()
 
     reader.join(timeout=2.0)
@@ -897,6 +911,8 @@ def _run_one_fuzztest_item(
     )
     coverage_files = sum(1 for p in coverage_dir.iterdir() if p.is_file())
     stats["coverage_corpus_files"] = coverage_files
+    if mutation_started_at is not None:
+        stats["seed_load_sec"] = round(max(0.0, mutation_started_at - t0), 2)
     if post_crashing:
         stats["new_crashing_files"] = [str(p) for p in post_crashing]
 
@@ -914,9 +930,12 @@ def _run_one_fuzztest_item(
     elif (
         graceful_stop_requested
         and stop_reason in ("plateau_stop", "stage_budget_exhausted")
-        and returncode in (-15, 143)
+        and (
+            returncode in (-15, 143)
+            or (sigkill_escalated and returncode in (-9, 137))
+        )
     ):
-        # Process received our SIGTERM before FuzzTest's termination handler finished;
+        # Process received our graceful stop signal (or 30s escalation after slow teardown);
         # no crash markers or failing tests were observed.
         ok = True
     else:
