@@ -107,9 +107,9 @@ void OnionSkinViewOpenGLWidget::setDataManager(std::shared_ptr<DataManager> data
     update();
 }
 
-void OnionSkinViewOpenGLWidget::setCurrentTime(int64_t time_index) {
-    if (_current_time != time_index) {
-        _current_time = time_index;
+void OnionSkinViewOpenGLWidget::setCurrentTime(ClockTicks time_ticks) {
+    if (_current_time != time_ticks) {
+        _current_time = time_ticks;
         _scene_dirty = true;
         update();
     }
@@ -277,7 +277,7 @@ void OnionSkinViewOpenGLWidget::rebuildScene() {
     // Half-width for alpha computation (max of behind, ahead)
     int const half_width = std::max(behind, ahead);
 
-    TimeFrameIndex const center{_current_time};
+    ClockTicks const center = _current_time;
 
     // Highlight colors (used when highlight_current is true)
     glm::vec4 const current_highlight_color{1.0f, 0.3f, 0.1f, max_alpha};// Bright orange-red

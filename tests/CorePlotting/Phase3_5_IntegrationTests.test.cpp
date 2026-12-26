@@ -1006,7 +1006,7 @@ TEST_CASE("Scenario 10: SpatialMapper end-to-end with PointData",
     points.rebuildAllEntityIds();
 
     SECTION("mapPointsAtTime extracts correct positions") {
-        auto mapped = SpatialMapper::mapPointsAtTime(points, TimeFrameIndex{0});
+        auto mapped = SpatialMapper::mapPointsAtTime(points, ClockTicks{0});
 
         REQUIRE(mapped.size() == 2);
         REQUIRE_THAT(mapped[0].x, WithinAbs(100.0f, 0.001f));
@@ -1023,7 +1023,7 @@ TEST_CASE("Scenario 10: SpatialMapper end-to-end with PointData",
         float y_offset = -1.0f;
 
         auto mapped = SpatialMapper::mapPointsAtTime(
-                points, TimeFrameIndex{0}, x_scale, y_scale, x_offset, y_offset);
+                points, ClockTicks{0}, x_scale, y_scale, x_offset, y_offset);
 
         REQUIRE(mapped.size() == 2);
 
@@ -1037,7 +1037,7 @@ TEST_CASE("Scenario 10: SpatialMapper end-to-end with PointData",
     SECTION("SceneBuilder with spatial points enables hit testing") {
         BoundingBox bounds(0.0f, 0.0f, 640.0f, 480.0f);
 
-        auto mapped = SpatialMapper::mapPointsAtTime(points, TimeFrameIndex{1});
+        auto mapped = SpatialMapper::mapPointsAtTime(points, ClockTicks{1});
 
         SceneBuilder builder;
         RenderableScene scene = builder
@@ -1064,8 +1064,8 @@ TEST_CASE("Scenario 10: SpatialMapper end-to-end with PointData",
     }
 
     SECTION("EntityIds are preserved through mapping") {
-        auto mapped = SpatialMapper::mapPointsAtTime(points, TimeFrameIndex{0});
-        auto entity_ids = points.getEntityIdsAtTime(TimeFrameIndex{0});
+        auto mapped = SpatialMapper::mapPointsAtTime(points, ClockTicks{0});
+        auto entity_ids = points.getEntityIdsAtTime(ClockTicks{0});
 
         std::vector<EntityId> expected_ids;
         for (auto id: entity_ids) {

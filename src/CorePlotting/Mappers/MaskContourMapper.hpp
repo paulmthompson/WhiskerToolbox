@@ -30,37 +30,35 @@ namespace CorePlotting::MaskContourMapper {
  * @return OwningLineView with contour vertices, or empty-vertex view if mask is empty
  */
 [[nodiscard]] inline OwningLineView mapMaskContour(
-    Mask2D const & mask,
-    EntityId entity_id,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        Mask2D const & mask,
+        EntityId entity_id,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     auto outline_points = get_mask_outline(mask);
 
     std::vector<MappedVertex> vertices;
     vertices.reserve(outline_points.size());
 
-    for (auto const & pt : outline_points) {
+    for (auto const & pt: outline_points) {
         vertices.emplace_back(
-            static_cast<float>(pt.x) * x_scale + x_offset,
-            static_cast<float>(pt.y) * y_scale + y_offset
-        );
+                static_cast<float>(pt.x) * x_scale + x_offset,
+                static_cast<float>(pt.y) * y_scale + y_offset);
     }
 
     return OwningLineView{entity_id, std::move(vertices)};
 }
 
 /**
- * @brief Map all mask contours at a specific time frame
+ * @brief Map all mask contours at a physical clock timestamp
  *
- * Extracts masks from MaskData at the given time, converts each to
- * a contour polyline via get_mask_outline(), and returns the set as
+ * Extracts masks from MaskData at @p time (resolved against `masks`'s own `TimeFrame`),
+ * converts each to a contour polyline via get_mask_outline(), and returns the set as
  * OwningLineViews.
  *
  * @param masks Mask data source
- * @param time Current time frame index
+ * @param time Physical clock timestamp to query
  * @param x_scale X coordinate scale
  * @param y_scale Y coordinate scale
  * @param x_offset X offset applied after scaling
@@ -68,13 +66,12 @@ namespace CorePlotting::MaskContourMapper {
  * @return Vector of OwningLineView, one per mask at this time
  */
 [[nodiscard]] inline std::vector<OwningLineView> mapMaskContoursAtTime(
-    MaskData const & masks,
-    TimeFrameIndex time,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        MaskData const & masks,
+        ClockTicks time,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     std::vector<OwningLineView> result;
 
     auto mask_data = masks.getAtTime(time);
@@ -98,6 +95,6 @@ namespace CorePlotting::MaskContourMapper {
     return result;
 }
 
-} // namespace CorePlotting::MaskContourMapper
+}// namespace CorePlotting::MaskContourMapper
 
-#endif // COREPLOTTING_MAPPERS_MASKCONTOURMAPPER_HPP
+#endif// COREPLOTTING_MAPPERS_MASKCONTOURMAPPER_HPP

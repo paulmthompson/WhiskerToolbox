@@ -9,11 +9,13 @@
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
-#include "TimeFrame/TimeFrameIndex.hpp"
+#include "TimeFrame/ClockTicks.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace CorePlotting {
@@ -30,21 +32,27 @@ namespace CorePlotting {
  * temporal_distance == 0 means the element is at the center (current time).
  */
 struct TimedMappedElement {
-    float x;                ///< X position in world space
-    float y;                ///< Y position in world space
-    EntityId entity_id;     ///< Entity identifier for hit testing
-    int temporal_distance;  ///< Signed distance from window center (in time indices)
+    float x;              ///< X position in world space
+    float y;              ///< Y position in world space
+    EntityId entity_id;   ///< Entity identifier for hit testing
+    int temporal_distance;///< Signed distance from window center (in time indices)
 
     TimedMappedElement() = default;
 
     TimedMappedElement(float x_, float y_, EntityId id, int dist)
-        : x(x_), y(y_), entity_id(id), temporal_distance(dist) {}
+        : x(x_),
+          y(y_),
+          entity_id(id),
+          temporal_distance(dist) {}
 
     /**
      * @brief Construct from a MappedElement plus temporal distance
      */
     TimedMappedElement(MappedElement const & elem, int dist)
-        : x(elem.x), y(elem.y), entity_id(elem.entity_id), temporal_distance(dist) {}
+        : x(elem.x),
+          y(elem.y),
+          entity_id(elem.entity_id),
+          temporal_distance(dist) {}
 
     /**
      * @brief Convert to glm::vec2 for rendering
@@ -69,24 +77,24 @@ struct TimedMappedElement {
  */
 class TimedOwningLineView {
 public:
-    EntityId entity_id;     ///< Entity identifier for the entire line
-    int temporal_distance;  ///< Signed distance from window center (in time indices)
+    EntityId entity_id;   ///< Entity identifier for the entire line
+    int temporal_distance;///< Signed distance from window center (in time indices)
 
     /**
      * @brief Construct with ownership of vertex data
      */
     TimedOwningLineView(EntityId id, std::vector<MappedVertex> verts, int dist)
-        : entity_id(id)
-        , temporal_distance(dist)
-        , _vertices(std::move(verts)) {}
+        : entity_id(id),
+          temporal_distance(dist),
+          _vertices(std::move(verts)) {}
 
     /**
      * @brief Construct from an existing OwningLineView plus temporal distance
      */
     TimedOwningLineView(OwningLineView && view, int dist)
-        : entity_id(view.entity_id)
-        , temporal_distance(dist)
-        , _vertices(std::move(view.verticesMut())) {}
+        : entity_id(view.entity_id),
+          temporal_distance(dist),
+          _vertices(std::move(view.verticesMut())) {}
 
     /**
      * @brief Get vertex range for iteration
@@ -112,17 +120,30 @@ private:
 
 namespace SpatialMapper {
 
+namespace detail {
+
+[[nodiscard]] inline std::optional<TimeFrameIndex> resolveWindowCenterIndex(
+        std::shared_ptr<TimeFrame> const & time_frame,
+        ClockTicks center) {
+    if (!time_frame) {
+        return TimeFrameIndex{center.getValue()};
+    }
+    return time_frame->resolveIndexAtTime(center);
+}
+
+}// namespace detail
+
 /**
- * @brief Map points within a temporal window around a center time
+ * @brief Map points within a temporal window around a physical clock timestamp
  *
- * Gathers points from [center - behind, center + ahead] and tags each
- * with its signed temporal distance from center. Used by OnionSkinView
- * for alpha-graded rendering.
+ * Resolves @p center against `points`'s own `TimeFrame` to a center frame index, gathers points
+ * from `[center_idx - behind, center_idx + ahead]` in a single linear pass, and tags each with
+ * its signed frame distance from `center_idx`. Multi-clock overlays align at `temporal_distance == 0`.
  *
  * @param points Point data source
- * @param center Center time frame index (current position)
- * @param behind Number of time indices to look behind (positive value)
- * @param ahead Number of time indices to look ahead (positive value)
+ * @param center Center physical clock timestamp (current position)
+ * @param behind Number of container frames to look behind (non-negative)
+ * @param ahead Number of container frames to look ahead (non-negative)
  * @param x_scale X coordinate scale
  * @param y_scale Y coordinate scale
  * @param x_offset X offset applied after scaling
@@ -130,47 +151,54 @@ namespace SpatialMapper {
  * @return Vector of TimedMappedElement with temporal_distance set
  */
 [[nodiscard]] inline std::vector<TimedMappedElement> mapPointsInWindow(
-    PointData const & points,
-    TimeFrameIndex center,
-    int behind,
-    int ahead,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        PointData const & points,
+        ClockTicks center,
+        int behind,
+        int ahead,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     std::vector<TimedMappedElement> result;
 
-    int64_t const center_val = center.getValue();
+    auto const center_idx = detail::resolveWindowCenterIndex(points.getTimeFrame(), center);
+    if (!center_idx.has_value()) {
+        return result;
+    }
+
+    int64_t const center_val = center_idx->getValue();
     int64_t const start = center_val - static_cast<int64_t>(behind);
     int64_t const end = center_val + static_cast<int64_t>(ahead);
 
-    for (auto const time : points.getTimesWithData()) {
-        int64_t const t = time.getValue();
+    for (auto const elem: points.elements()) {
+        int64_t const t = elem.time().getValue();
         if (t < start || t > end) {
             continue;
         }
 
         int const dist = static_cast<int>(t - center_val);
-        auto mapped = mapPointsAtTime(points, time, x_scale, y_scale, x_offset, y_offset);
-        for (auto & elem : mapped) {
-            result.emplace_back(elem, dist);
-        }
+        Point2D<float> const & pt = elem.data();
+        result.emplace_back(
+                pt.x * x_scale + x_offset,
+                pt.y * y_scale + y_offset,
+                elem.id(),
+                dist);
     }
 
     return result;
 }
 
 /**
- * @brief Map lines within a temporal window around a center time
+ * @brief Map lines within a temporal window around a physical clock timestamp
  *
- * Gathers lines from [center - behind, center + ahead] and tags each
- * with its signed temporal distance from center.
+ * Resolves @p center against `lines`'s own `TimeFrame` to a center frame index, gathers lines
+ * from `[center_idx - behind, center_idx + ahead]` in a single linear pass, and tags each with
+ * its signed frame distance from `center_idx`.
  *
  * @param lines Line data source
- * @param center Center time frame index (current position)
- * @param behind Number of time indices to look behind (positive value)
- * @param ahead Number of time indices to look ahead (positive value)
+ * @param center Center physical clock timestamp (current position)
+ * @param behind Number of container frames to look behind (non-negative)
+ * @param ahead Number of container frames to look ahead (non-negative)
  * @param x_scale X coordinate scale
  * @param y_scale Y coordinate scale
  * @param x_offset X offset applied after scaling
@@ -178,48 +206,51 @@ namespace SpatialMapper {
  * @return Vector of TimedOwningLineView with temporal_distance set
  */
 [[nodiscard]] inline std::vector<TimedOwningLineView> mapLinesInWindow(
-    LineData const & lines,
-    TimeFrameIndex center,
-    int behind,
-    int ahead,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        LineData const & lines,
+        ClockTicks center,
+        int behind,
+        int ahead,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     std::vector<TimedOwningLineView> result;
 
-    int64_t const center_val = center.getValue();
+    auto const center_idx = detail::resolveWindowCenterIndex(lines.getTimeFrame(), center);
+    if (!center_idx.has_value()) {
+        return result;
+    }
+
+    int64_t const center_val = center_idx->getValue();
     int64_t const start = center_val - static_cast<int64_t>(behind);
     int64_t const end = center_val + static_cast<int64_t>(ahead);
 
-    for (auto const time : lines.getTimesWithData()) {
-        int64_t const t = time.getValue();
+    for (auto const elem: lines.elements()) {
+        int64_t const t = elem.time().getValue();
         if (t < start || t > end) {
             continue;
         }
 
         int const dist = static_cast<int>(t - center_val);
-        auto mapped = mapLinesAtTime(lines, time, x_scale, y_scale, x_offset, y_offset);
-        for (auto & line_view : mapped) {
-            result.emplace_back(std::move(line_view), dist);
-        }
+        result.emplace_back(
+                mapLine(elem.data(), elem.id(), x_scale, y_scale, x_offset, y_offset),
+                dist);
     }
 
     return result;
 }
 
 /**
- * @brief Map mask contours within a temporal window around a center time
+ * @brief Map mask contours within a temporal window around a physical clock timestamp
  *
- * Gathers masks from [center - behind, center + ahead], converts each
- * to a contour polyline via MaskContourMapper, and tags each with its
- * signed temporal distance from center.
+ * Resolves @p center against `masks`'s own `TimeFrame` to a center frame index, gathers masks
+ * from `[center_idx - behind, center_idx + ahead]` in a single linear pass, converts each to
+ * a contour polyline via MaskContourMapper, and tags each with its signed frame distance.
  *
  * @param masks Mask data source
- * @param center Center time frame index (current position)
- * @param behind Number of time indices to look behind (positive value)
- * @param ahead Number of time indices to look ahead (positive value)
+ * @param center Center physical clock timestamp (current position)
+ * @param behind Number of container frames to look behind (non-negative)
+ * @param ahead Number of container frames to look ahead (non-negative)
  * @param x_scale X coordinate scale
  * @param y_scale Y coordinate scale
  * @param x_offset X offset applied after scaling
@@ -227,39 +258,42 @@ namespace SpatialMapper {
  * @return Vector of TimedOwningLineView with temporal_distance set
  */
 [[nodiscard]] inline std::vector<TimedOwningLineView> mapMaskContoursInWindow(
-    MaskData const & masks,
-    TimeFrameIndex center,
-    int behind,
-    int ahead,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        MaskData const & masks,
+        ClockTicks center,
+        int behind,
+        int ahead,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     std::vector<TimedOwningLineView> result;
 
-    int64_t const center_val = center.getValue();
+    auto const center_idx = detail::resolveWindowCenterIndex(masks.getTimeFrame(), center);
+    if (!center_idx.has_value()) {
+        return result;
+    }
+
+    int64_t const center_val = center_idx->getValue();
     int64_t const start = center_val - static_cast<int64_t>(behind);
     int64_t const end = center_val + static_cast<int64_t>(ahead);
 
-    for (auto const time : masks.getTimesWithData()) {
-        int64_t const t = time.getValue();
+    for (auto const elem: masks.elements()) {
+        int64_t const t = elem.time().getValue();
         if (t < start || t > end) {
             continue;
         }
 
         int const dist = static_cast<int>(t - center_val);
-        auto contours = MaskContourMapper::mapMaskContoursAtTime(
-            masks, time, x_scale, y_scale, x_offset, y_offset);
-        for (auto & contour : contours) {
-            result.emplace_back(std::move(contour), dist);
-        }
+        result.emplace_back(
+                MaskContourMapper::mapMaskContour(
+                        elem.data(), elem.id(), x_scale, y_scale, x_offset, y_offset),
+                dist);
     }
 
     return result;
 }
 
-} // namespace SpatialMapper
-} // namespace CorePlotting
+}// namespace SpatialMapper
+}// namespace CorePlotting
 
-#endif // COREPLOTTING_MAPPERS_SPATIALMAPPER_WINDOW_HPP
+#endif// COREPLOTTING_MAPPERS_SPATIALMAPPER_WINDOW_HPP

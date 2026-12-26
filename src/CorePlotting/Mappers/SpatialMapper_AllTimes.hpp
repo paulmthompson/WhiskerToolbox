@@ -27,22 +27,21 @@ namespace CorePlotting::SpatialMapper {
  * @return Vector of MappedElement containing all points across all times
  */
 [[nodiscard]] inline std::vector<MappedElement> mapAllPoints(
-    PointData const & points,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        PointData const & points,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     std::vector<MappedElement> result;
 
-    // Reserve an estimate based on total entry count
     result.reserve(points.getTotalEntryCount());
 
-    for (auto const time : points.getTimesWithData()) {
-        auto mapped_at_time = mapPointsAtTime(points, time, x_scale, y_scale, x_offset, y_offset);
-        result.insert(result.end(),
-                      std::make_move_iterator(mapped_at_time.begin()),
-                      std::make_move_iterator(mapped_at_time.end()));
+    for (auto const elem: points.elements()) {
+        Point2D<float> const & pt = elem.data();
+        result.emplace_back(
+                pt.x * x_scale + x_offset,
+                pt.y * y_scale + y_offset,
+                elem.id());
     }
 
     return result;
@@ -63,27 +62,22 @@ namespace CorePlotting::SpatialMapper {
  * @return Vector of OwningLineView containing all lines across all times
  */
 [[nodiscard]] inline std::vector<OwningLineView> mapAllLines(
-    LineData const & lines,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        LineData const & lines,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     std::vector<OwningLineView> result;
 
-    // Reserve an estimate based on total entry count
     result.reserve(lines.getTotalEntryCount());
 
-    for (auto const time : lines.getTimesWithData()) {
-        auto mapped_at_time = mapLinesAtTime(lines, time, x_scale, y_scale, x_offset, y_offset);
-        result.insert(result.end(),
-                      std::make_move_iterator(mapped_at_time.begin()),
-                      std::make_move_iterator(mapped_at_time.end()));
+    for (auto const elem: lines.elements()) {
+        result.push_back(mapLine(elem.data(), elem.id(), x_scale, y_scale, x_offset, y_offset));
     }
 
     return result;
 }
 
-} // namespace CorePlotting::SpatialMapper
+}// namespace CorePlotting::SpatialMapper
 
-#endif // COREPLOTTING_MAPPERS_SPATIALMAPPER_ALLTIMES_HPP
+#endif// COREPLOTTING_MAPPERS_SPATIALMAPPER_ALLTIMES_HPP

@@ -45,7 +45,7 @@ Mask2D createSquareMask() {
     return Mask2D{pixels};
 }
 
-} // namespace
+}// namespace
 
 // ============================================================================
 // TimedMappedElement Tests
@@ -99,7 +99,7 @@ TEST_CASE("mapPointsInWindow - empty data", "[Mappers][SpatialMapper][Window]") 
     auto tf = createLinearTimeFrame(20);
     points.setTimeFrame(tf);
 
-    auto result = SpatialMapper::mapPointsInWindow(points, TimeFrameIndex{10}, 5, 5);
+    auto result = SpatialMapper::mapPointsInWindow(points, ClockTicks{10}, 5, 5);
     REQUIRE(result.empty());
 }
 
@@ -116,7 +116,7 @@ TEST_CASE("mapPointsInWindow - captures data in window", "[Mappers][SpatialMappe
     points.addAtTime(TimeFrameIndex{17}, std::vector<Point2D<float>>{{5.0f, 5.0f}}, NotifyObservers::No);
 
     // Window centered at 10 with ±5 → [5, 15]
-    auto result = SpatialMapper::mapPointsInWindow(points, TimeFrameIndex{10}, 5, 5);
+    auto result = SpatialMapper::mapPointsInWindow(points, ClockTicks{10}, 5, 5);
 
     // Should capture times 8, 10, 12 (3 is before, 17 is after)
     REQUIRE(result.size() == 3);
@@ -131,7 +131,7 @@ TEST_CASE("mapPointsInWindow - temporal distance is correct", "[Mappers][Spatial
     points.addAtTime(TimeFrameIndex{10}, std::vector<Point2D<float>>{{2.0f, 2.0f}}, NotifyObservers::No);
     points.addAtTime(TimeFrameIndex{13}, std::vector<Point2D<float>>{{3.0f, 3.0f}}, NotifyObservers::No);
 
-    auto result = SpatialMapper::mapPointsInWindow(points, TimeFrameIndex{10}, 5, 5);
+    auto result = SpatialMapper::mapPointsInWindow(points, ClockTicks{10}, 5, 5);
     REQUIRE(result.size() == 3);
 
     // Check temporal distances
@@ -155,7 +155,7 @@ TEST_CASE("mapPointsInWindow - asymmetric window", "[Mappers][SpatialMapper][Win
     points.addAtTime(TimeFrameIndex{15}, std::vector<Point2D<float>>{{5.0f, 5.0f}}, NotifyObservers::No);
 
     // Window: center=10, behind=2, ahead=1 → [8, 11]
-    auto result = SpatialMapper::mapPointsInWindow(points, TimeFrameIndex{10}, 2, 1);
+    auto result = SpatialMapper::mapPointsInWindow(points, ClockTicks{10}, 2, 1);
 
     // Should capture times 8, 10, 11
     REQUIRE(result.size() == 3);
@@ -169,10 +169,10 @@ TEST_CASE("mapPointsInWindow - with scaling", "[Mappers][SpatialMapper][Window]"
     points.addAtTime(TimeFrameIndex{10}, std::vector<Point2D<float>>{{5.0f, 10.0f}}, NotifyObservers::No);
 
     auto result = SpatialMapper::mapPointsInWindow(
-        points, TimeFrameIndex{10}, 3, 3, 2.0f, 0.5f, 1.0f, -1.0f);
+            points, ClockTicks{10}, 3, 3, 2.0f, 0.5f, 1.0f, -1.0f);
     REQUIRE(result.size() == 1);
-    REQUIRE_THAT(result[0].x, WithinAbs(11.0, 1e-5));  // 5*2 + 1
-    REQUIRE_THAT(result[0].y, WithinAbs(4.0, 1e-5));   // 10*0.5 + (-1)
+    REQUIRE_THAT(result[0].x, WithinAbs(11.0, 1e-5));// 5*2 + 1
+    REQUIRE_THAT(result[0].y, WithinAbs(4.0, 1e-5)); // 10*0.5 + (-1)
     REQUIRE(result[0].temporal_distance == 0);
 }
 
@@ -185,7 +185,7 @@ TEST_CASE("mapLinesInWindow - empty data", "[Mappers][SpatialMapper][Window]") {
     auto tf = createLinearTimeFrame(20);
     lines.setTimeFrame(tf);
 
-    auto result = SpatialMapper::mapLinesInWindow(lines, TimeFrameIndex{10}, 5, 5);
+    auto result = SpatialMapper::mapLinesInWindow(lines, ClockTicks{10}, 5, 5);
     REQUIRE(result.empty());
 }
 
@@ -206,8 +206,8 @@ TEST_CASE("mapLinesInWindow - captures lines in window", "[Mappers][SpatialMappe
     lines.addAtTime(TimeFrameIndex{18}, std::vector<Line2D>{line3}, NotifyObservers::No);
 
     // Window: center=10, ±5 → [5, 15]
-    auto result = SpatialMapper::mapLinesInWindow(lines, TimeFrameIndex{10}, 5, 5);
-    REQUIRE(result.size() == 1);  // Only t=10
+    auto result = SpatialMapper::mapLinesInWindow(lines, ClockTicks{10}, 5, 5);
+    REQUIRE(result.size() == 1);// Only t=10
     REQUIRE(result[0].temporal_distance == 0);
 }
 
@@ -223,7 +223,7 @@ TEST_CASE("mapLinesInWindow - temporal distance is correct", "[Mappers][SpatialM
     lines.addAtTime(TimeFrameIndex{10}, std::vector<Line2D>{line}, NotifyObservers::No);
     lines.addAtTime(TimeFrameIndex{14}, std::vector<Line2D>{line}, NotifyObservers::No);
 
-    auto result = SpatialMapper::mapLinesInWindow(lines, TimeFrameIndex{10}, 5, 5);
+    auto result = SpatialMapper::mapLinesInWindow(lines, ClockTicks{10}, 5, 5);
     REQUIRE(result.size() == 3);
     REQUIRE(result[0].temporal_distance == -2);
     REQUIRE(result[1].temporal_distance == 0);
@@ -239,7 +239,7 @@ TEST_CASE("mapMaskContoursInWindow - empty data", "[Mappers][SpatialMapper][Wind
     auto tf = createLinearTimeFrame(20);
     masks.setTimeFrame(tf);
 
-    auto result = SpatialMapper::mapMaskContoursInWindow(masks, TimeFrameIndex{10}, 5, 5);
+    auto result = SpatialMapper::mapMaskContoursInWindow(masks, ClockTicks{10}, 5, 5);
     REQUIRE(result.empty());
 }
 
@@ -255,8 +255,8 @@ TEST_CASE("mapMaskContoursInWindow - captures masks in window", "[Mappers][Spati
     masks.addAtTime(TimeFrameIndex{19}, std::vector<Mask2D>{square}, NotifyObservers::No);
 
     // Window: center=10, ±5 → [5, 15]
-    auto result = SpatialMapper::mapMaskContoursInWindow(masks, TimeFrameIndex{10}, 5, 5);
-    REQUIRE(result.size() == 2);  // t=9 and t=15
+    auto result = SpatialMapper::mapMaskContoursInWindow(masks, ClockTicks{10}, 5, 5);
+    REQUIRE(result.size() == 2);// t=9 and t=15
 }
 
 TEST_CASE("mapMaskContoursInWindow - temporal distance correct", "[Mappers][SpatialMapper][Window]") {
@@ -268,8 +268,40 @@ TEST_CASE("mapMaskContoursInWindow - temporal distance correct", "[Mappers][Spat
     masks.addAtTime(TimeFrameIndex{8}, std::vector<Mask2D>{square}, NotifyObservers::No);
     masks.addAtTime(TimeFrameIndex{10}, std::vector<Mask2D>{square}, NotifyObservers::No);
 
-    auto result = SpatialMapper::mapMaskContoursInWindow(masks, TimeFrameIndex{10}, 5, 5);
+    auto result = SpatialMapper::mapMaskContoursInWindow(masks, ClockTicks{10}, 5, 5);
     REQUIRE(result.size() == 2);
     REQUIRE(result[0].temporal_distance == -2);
     REQUIRE(result[1].temporal_distance == 0);
+}
+
+TEST_CASE("Window mappers align multi-clock overlays at shared physical ClockTicks", "[Mappers][SpatialMapper][Window]") {
+    // Fast clock: 10 ticks per frame ([0, 10, 20, 30, 40]); slow clock: 20 ticks per frame ([0, 20, 40])
+    auto fast_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40});
+    auto slow_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 20, 40});
+
+    PointData fast_points;
+    fast_points.setTimeFrame(fast_tf);
+    fast_points.addAtTime(ClockTicks{10}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
+    fast_points.addAtTime(ClockTicks{20}, Point2D<float>{2.0f, 2.0f}, NotifyObservers::No);
+    fast_points.addAtTime(ClockTicks{30}, Point2D<float>{3.0f, 3.0f}, NotifyObservers::No);
+
+    LineData slow_lines;
+    slow_lines.setTimeFrame(slow_tf);
+    Line2D const line({Point2D<float>{0.0f, 0.0f}, Point2D<float>{10.0f, 10.0f}});
+    slow_lines.addAtTime(ClockTicks{0}, line, NotifyObservers::No);
+    slow_lines.addAtTime(ClockTicks{20}, line, NotifyObservers::No);
+    slow_lines.addAtTime(ClockTicks{40}, line, NotifyObservers::No);
+
+    // Query both overlays at physical ClockTicks{20} -> fast frame 2 and slow frame 1 both get temporal_distance == 0
+    auto const pts_res = SpatialMapper::mapPointsInWindow(fast_points, ClockTicks{20}, 1, 1);
+    REQUIRE(pts_res.size() == 3);
+    CHECK(pts_res[0].temporal_distance == -1);
+    CHECK(pts_res[1].temporal_distance == 0);
+    CHECK(pts_res[2].temporal_distance == 1);
+
+    auto const lines_res = SpatialMapper::mapLinesInWindow(slow_lines, ClockTicks{20}, 1, 1);
+    REQUIRE(lines_res.size() == 3);
+    CHECK(lines_res[0].temporal_distance == -1);
+    CHECK(lines_res[1].temporal_distance == 0);
+    CHECK(lines_res[2].temporal_distance == 1);
 }

@@ -31,6 +31,7 @@
 #include "CorePlotting/SceneGraph/SceneBuilder.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "PlottingOpenGL/SceneRenderer.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 
 #include <QOpenGLFunctions>
 #include <QOpenGLWidget>
@@ -77,14 +78,14 @@ public:
     void setDataManager(std::shared_ptr<DataManager> data_manager);
 
     /**
-     * @brief Set the current time position
+     * @brief Set the current physical clock timestamp
      *
      * Called when the time position changes (e.g., from scrubbing).
-     * Triggers a scene rebuild with the new temporal window.
+     * Triggers a scene rebuild with the new temporal window aligned across clocks.
      *
-     * @param time_index Current time frame index to center the window on
+     * @param time_ticks Physical clock timestamp to center the window on
      */
-    void setCurrentTime(int64_t time_index);
+    void setCurrentTime(ClockTicks time_ticks);
 
 signals:
     void viewBoundsChanged();
@@ -128,7 +129,7 @@ private:
     bool _scene_dirty{true};
     bool _needs_bounds_update{true};///< True when bounds should be recalculated (data keys changed)
     bool _opengl_initialized{false};
-    int64_t _current_time{0};
+    ClockTicks _current_time{0};
 
     int _widget_width{1};
     int _widget_height{1};
