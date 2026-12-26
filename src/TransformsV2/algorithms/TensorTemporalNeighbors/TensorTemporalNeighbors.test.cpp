@@ -20,6 +20,7 @@
 #include "TransformsV2/core/ElementRegistry.hpp"
 #include "TransformsV2/io/ParameterIO.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -580,7 +581,7 @@ TEST_CASE("TensorTemporalNeighbors registry integration", "[TensorTemporalNeighb
 
     SECTION("Discoverable by input type") {
         auto transforms = registry.getContainerTransformsForInputType(typeid(TensorData));
-        auto it = std::find(transforms.begin(), transforms.end(), "TensorTemporalNeighbors");
+        auto it = std::ranges::find(transforms, "TensorTemporalNeighbors");
         REQUIRE(it != transforms.end());
     }
 }
@@ -718,4 +719,17 @@ TEST_CASE("TensorTemporalNeighbors DataManager pipeline integration",
         CHECK(result->numRows() == 3);
         CHECK(result->numColumns() == 6);
     }
+}
+
+TEST_CASE("TensorTemporalNeighbors rejects excessive output column expansion cleanly",
+          "[TensorTemporalNeighbors]") {
+    auto const tensor = makeSimpleTensor();// 5 rows x 2 columns
+    TensorTemporalNeighborParams params;
+    params.lag_range = 10000;
+    params.lag_step = 1;
+    params.lead_range = 10000;
+    params.lead_step = 1;
+
+    auto const result = tensorTemporalNeighbors(tensor, params, makeCtx());
+    CHECK(result == nullptr);
 }

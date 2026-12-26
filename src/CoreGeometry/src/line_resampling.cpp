@@ -1,55 +1,81 @@
 #include "CoreGeometry/line_resampling.hpp"
 
-#include <cmath>// For std::sqrt, std::abs
+#include <algorithm>
+#include <cmath>// For std::sqrt, std::abs, std::isfinite
 
 // Function definition moved from mask_to_line.cpp
 Line2D resample_line_points(
         Line2D const & input_points,
         float target_spacing) {
-    if (input_points.empty() || target_spacing <= 1e-6f) {
+    if (input_points.empty() || !std::isfinite(target_spacing) || target_spacing <= 1e-6f) {
         return input_points;// Return original if no points or invalid spacing
     }
     if (input_points.size() == 1) {
         return input_points;// Return single point as is
     }
 
+    double total_arc_length = 0.0;
+    for (size_t i = 0; i < input_points.size() - 1; ++i) {
+        double const dx = static_cast<double>(input_points[i + 1].x) - static_cast<double>(input_points[i].x);
+        double const dy = static_cast<double>(input_points[i + 1].y) - static_cast<double>(input_points[i].y);
+        double const seg_len = std::sqrt(dx * dx + dy * dy);
+        if (!std::isfinite(seg_len)) {
+            return input_points;
+        }
+        total_arc_length += seg_len;
+    }
+    if (!std::isfinite(total_arc_length) || total_arc_length < 1e-6) {
+        return input_points;
+    }
+
+    // Cap per-polyline sample density and accumulate distances in double precision so fine
+    // spacings on long segments (> 256 px) cannot stall at float32 ULP rounding boundaries.
+    constexpr size_t kMaxResampledIntervals = 65'536U;
+    double const effective_spacing = std::max(
+            static_cast<double>(target_spacing),
+            total_arc_length / static_cast<double>(kMaxResampledIntervals));
+
     Line2D resampled_points;
     resampled_points.push_back(input_points.front());// Always include the first point
 
-    auto accumulated_distance_since_last_sample = 0.0f;
-    auto current_segment_traversed_distance = 0.0f;
+    double accumulated_distance_since_last_sample = 0.0;
+    double current_segment_traversed_distance = 0.0;
 
     for (size_t i = 0; i < input_points.size() - 1; ++i) {
         Point2D<float> const & p1 = input_points[i];
         Point2D<float> const & p2 = input_points[i + 1];
 
-        auto segment_dx = p2.x - p1.x;
-        auto segment_dy = p2.y - p1.y;
-        auto segment_length = std::sqrt(segment_dx * segment_dx + segment_dy * segment_dy);
+        double const segment_dx = static_cast<double>(p2.x) - static_cast<double>(p1.x);
+        double const segment_dy = static_cast<double>(p2.y) - static_cast<double>(p1.y);
+        double const segment_length = std::sqrt(segment_dx * segment_dx + segment_dy * segment_dy);
 
-        if (segment_length < 1e-6f) continue;// Skip zero-length segments
+        if (segment_length < 1e-6) {
+            continue;// Skip zero-length segments
+        }
 
         // Position along the current segment where the next sample point should be placed
-        auto dist_to_next_in_segment = target_spacing - accumulated_distance_since_last_sample;
+        double dist_to_next_in_segment = effective_spacing - accumulated_distance_since_last_sample;
 
         while (dist_to_next_in_segment <= segment_length - current_segment_traversed_distance) {
-            auto interpolation_factor = (current_segment_traversed_distance + dist_to_next_in_segment) / segment_length;
+            double const interpolation_factor =
+                    (current_segment_traversed_distance + dist_to_next_in_segment) / segment_length;
 
-            float const new_x = p1.x + segment_dx * interpolation_factor;
-            float const new_y = p1.y + segment_dy * interpolation_factor;
+            auto const new_x = static_cast<float>(static_cast<double>(p1.x) + segment_dx * interpolation_factor);
+            auto const new_y = static_cast<float>(static_cast<double>(p1.y) + segment_dy * interpolation_factor);
             // Avoid duplicate points if possible by checking distance to last added point
             if (resampled_points.empty() ||
-                (std::abs(new_x - resampled_points.back().x) > 1e-3f || std::abs(new_y - resampled_points.back().y) > 1e-3f)) {
+                (std::abs(new_x - resampled_points.back().x) > 1e-3f ||
+                 std::abs(new_y - resampled_points.back().y) > 1e-3f)) {
                 resampled_points.push_back({new_x, new_y});
             }
 
             current_segment_traversed_distance += dist_to_next_in_segment;// Advance position in current segment
-            accumulated_distance_since_last_sample = 0.0f;                 // Reset for next sample distance calculation
-            dist_to_next_in_segment = target_spacing;                     // Next sample is a full target_spacing away
+            accumulated_distance_since_last_sample = 0.0;                 // Reset for next sample distance calculation
+            dist_to_next_in_segment = effective_spacing;                  // Next sample is a full effective_spacing away
         }
         // Add the remaining part of the segment to the accumulated distance for the next segment
         accumulated_distance_since_last_sample += (segment_length - current_segment_traversed_distance);
-        current_segment_traversed_distance = 0.0f;// Reset for next segment
+        current_segment_traversed_distance = 0.0;// Reset for next segment
     }
 
     // Ensure the last point is always included if it wasn't the last one sampled

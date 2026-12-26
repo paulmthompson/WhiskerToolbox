@@ -318,8 +318,11 @@ template<typename RaggedT, typename PerturbFn>
         std::uint64_t const expected_digest,
         std::size_t const expected_idx,
         std::size_t const expected_total_count,
+        bool const allow_sorted_index_shift,
         std::span<std::uint64_t const> cf_digests) noexcept {
-    if (cf_digests.size() == expected_total_count && expected_idx < cf_digests.size()) {
+    if (!allow_sorted_index_shift &&
+        cf_digests.size() == expected_total_count &&
+        expected_idx < cf_digests.size()) {
         return cf_digests[expected_idx] == expected_digest;
     }
     return std::ranges::find(cf_digests, expected_digest) != cf_digests.end();
@@ -435,6 +438,9 @@ MetamorphicVerificationReport verifyPipelineMetamorphicLineage(
 
     bool const has_non_pointwise_stencil =
             !std::holds_alternative<PointwiseCoupling>(matching_out->stencil);
+    bool const allow_sorted_index_shift =
+            !std::holds_alternative<Lineage::AffineBijection1To1>(matching_out->mapping) &&
+            !std::holds_alternative<Lineage::BitmaskSurvivor1To1>(matching_out->mapping);
     bool const is_empty_rle_time_grouped = [&]() {
         auto const * tg = std::get_if<TimeGroupedMapping>(&matching_out->mapping);
         return tg != nullptr && tg->retained_src_frame_rle.empty();
@@ -523,7 +529,12 @@ MetamorphicVerificationReport verifyPipelineMetamorphicLineage(
                 if (y_prime.has_value()) {
                     auto const y_prime_digests = hashElementsBitExact(*y_prime);
                     ++report.law_m1_checks;
-                    if (!digestPreserved(dst_digests[j], j, n_dst, y_prime_digests)) {
+                    if (!digestPreserved(
+                                dst_digests[j],
+                                j,
+                                n_dst,
+                                allow_sorted_index_shift,
+                                y_prime_digests)) {
                         report.ok = false;
                         report.violations.push_back(
                                 "Law M1 violation on [" + step_summary + "] at output idx=" +
@@ -567,7 +578,12 @@ MetamorphicVerificationReport verifyPipelineMetamorphicLineage(
                         auto const y_dprime_digests = hashElementsBitExact(*y_dprime);
                         ++report.law_m2_checks;
                         for (std::size_t const k: independent_outputs) {
-                            if (!digestPreserved(dst_digests[k], k, n_dst, y_dprime_digests)) {
+                            if (!digestPreserved(
+                                        dst_digests[k],
+                                        k,
+                                        n_dst,
+                                        allow_sorted_index_shift,
+                                        y_dprime_digests)) {
                                 report.ok = false;
                                 report.violations.push_back(
                                         "Law M2 violation on [" + step_summary +

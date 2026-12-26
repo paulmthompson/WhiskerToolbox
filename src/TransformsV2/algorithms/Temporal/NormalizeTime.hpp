@@ -3,49 +3,15 @@
 
 /**
  * @file NormalizeTime.hpp
- * @brief Temporal normalization transforms for trial-aligned analysis
+ * @brief Temporal normalization and clock-tick shifting transforms for event and analog time series
  *
- * This file provides transforms that normalize event and analog time series
- * relative to a reference point (alignment time). This is essential for
- * trial-aligned analysis such as raster plots where each trial's events
- * need to be centered around a common reference (t=0).
+ * Provides element-level value projections that normalize timestamps relative to a bound alignment
+ * time (`PipelineValueStore`) and container-level event transforms that materialize relative
+ * `ClockTicks` series or shift event timestamps by a constant `ClockTicks` offset while preserving
+ * valid `TimeFrameIndex` storage and exact flat-index provenance when quantization merges events.
  *
- * ## Primary Use Case: Raster Plots
- *
- * ```
- * Trial 0: [100, 200] alignment=100
- *   Event at 125 → normalized to +25
- *   Event at 175 → normalized to +75
- *
- * Trial 1: [300, 450] alignment=300
- *   Event at 285 → normalized to -15  (before trial start)
- *   Event at 350 → normalized to +50
- * ```
- *
- * Use NormalizeTimeParamsV2 with parameter bindings from PipelineValueStore:
- *
- * ```cpp
- * // Pipeline JSON with bindings
- * {
- *   "steps": [{
- *     "transform": "NormalizeTimeValueV2",
- *     "param_bindings": {"alignment_time": "alignment_time"}
- *   }]
- * }
- *
- * // At runtime
- * auto store = buildGatherRowStore(gather_result, trial_idx);  // Populates alignment_time
- * // Pipeline applies bindings automatically
- * ```
- *
- * ## Output Types
- *
- * Clock-tick inputs normalize to `ClockTicks` offsets. Index-space inputs
- * (`TimeFrameIndex`, `EventWithId`, analog samples) still return `float` for
- * sub-frame precision where applicable.
- *
- * @see GatherResult for trial-aligned data gathering
- * @see PipelineValueStore for value store documentation
+ * @note Operates purely on series containers, `TimeFrame` clocks, and `ComputeContext`; does not
+ *       own trial-gathering orchestration or host workspace registries.
  */
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
@@ -57,7 +23,8 @@
 
 #include <memory>
 #include <optional>
-#include <stdexcept>
+#include <span>
+#include <utility>
 #include <vector>
 
 namespace Neuralyzer::Transforms::V2 {
@@ -260,8 +227,13 @@ struct ShiftDigitalEventSeriesParams {
     }
 
     if (input.storesRelativeTimes()) {
-        return DigitalEventSeries::createFromRelativeClockTicks(
+        auto result = DigitalEventSeries::createFromRelativeClockTicks(
                 std::move(shifted_events), std::move(entity_ids));
+        if (ctx.output_mapping != nullptr && result != nullptr) {
+            *ctx.output_mapping =
+                    Neuralyzer::Entity::Lineage::AffineBijection1To1{.element_count = result->size()};
+        }
+        return result;
     }
 
     auto const time_frame = input.getTimeFrame();
@@ -277,9 +249,51 @@ struct ShiftDigitalEventSeriesParams {
         }
     }
 
+    std::vector<TimeFrameIndex> raw_indices;
+    if (ctx.output_mapping != nullptr) {
+        raw_indices = shifted_indices;
+    }
     auto result = std::make_shared<DigitalEventSeries>(std::move(shifted_indices));
     if (time_frame) {
         result->setTimeFrame(time_frame);
+    }
+    if (ctx.output_mapping != nullptr) {
+        std::size_t const src_count = raw_indices.size();
+        std::size_t const dst_count = result->size();
+        bool strictly_increasing = (src_count == dst_count);
+        if (strictly_increasing) {
+            for (std::size_t i = 1U; i < src_count; ++i) {
+                if (raw_indices[i] <= raw_indices[i - 1U]) {
+                    strictly_increasing = false;
+                    break;
+                }
+            }
+        }
+        if (strictly_increasing) {
+            *ctx.output_mapping =
+                    Neuralyzer::Entity::Lineage::AffineBijection1To1{.element_count = dst_count};
+        } else {
+            std::vector<std::pair<std::size_t, std::size_t>> dst_src_pairs;
+            dst_src_pairs.reserve(src_count);
+            for (std::size_t src_idx = 0U; src_idx < src_count; ++src_idx) {
+                TimeFrameIndex const target = raw_indices[src_idx];
+                std::size_t lo = 0U;
+                std::size_t hi = dst_count;
+                while (lo < hi) {
+                    std::size_t const mid = lo + (hi - lo) / 2U;
+                    if (result->getStoredEvent(mid) < target) {
+                        lo = mid + 1U;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                if (lo < dst_count && result->getStoredEvent(lo) == target) {
+                    dst_src_pairs.emplace_back(lo, src_idx);
+                }
+            }
+            *ctx.output_mapping =
+                    Neuralyzer::Entity::Lineage::PiecewiseRunMap::fromIndexPairs(dst_src_pairs);
+        }
     }
     return result;
 }

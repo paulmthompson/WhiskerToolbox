@@ -22,19 +22,26 @@
 #include "oracle_v2/MetamorphicLineageVerifier.hpp"
 #include "oracle_v2/ScratchPipelineSynthesizer.hpp"
 #include "oracle_v2/TransformFuzzCatalog.hpp"
+#include "stochastic/FuzzCampaignEnv.hpp"
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/StochasticWorkspaceSeeder.hpp"
+#include "stochastic/SwarmSubsetSampler.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <exception>
+#include <map>
+#include <mutex>
 #include <optional>
 #include <random>
 #include <set>
 #include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -54,10 +61,16 @@ using Neuralyzer::Entity::OracleV2::TransformFuzzCatalog;
 using Neuralyzer::Entity::OracleV2::TransformFuzzRule;
 using Neuralyzer::Entity::OracleV2::verifyLiveContractTransition;
 using Neuralyzer::Entity::OracleV2::verifyPipelineMetamorphicLineage;
+using Neuralyzer::TestStochastic::DeduplicatedSeedFailure;
+using Neuralyzer::TestStochastic::formatDeduplicatedFailures;
+using Neuralyzer::TestStochastic::FuzzCampaignEnv;
 using Neuralyzer::TestStochastic::HostedDataSlot;
 using Neuralyzer::TestStochastic::kSeededWorkspaceFamilies;
+using Neuralyzer::TestStochastic::normalizeFailureDedupKey;
 using Neuralyzer::TestStochastic::randomIndex;
 using Neuralyzer::TestStochastic::seedAllWorkspaceFamilies;
+using Neuralyzer::TestStochastic::selectSwarmVerbIndices;
+using Neuralyzer::TestStochastic::SwarmPolicy;
 using Neuralyzer::Transforms::V2::commitHostedPipelineOpNode;
 using Neuralyzer::Transforms::V2::ElementRegistry;
 using Neuralyzer::Transforms::V2::executePipelineWithProvenance;
@@ -79,7 +92,34 @@ struct CoverageCounters {
     std::size_t law_m1_checks = 0;
     std::size_t law_m2_checks = 0;
     std::set<std::string> distinct_transforms{};
+
+    void mergeFrom(CoverageCounters const & other) {
+        mode1_checked += other.mode1_checked;
+        mode2_checked += other.mode2_checked;
+        mode2_protected_checked += other.mode2_protected_checked;
+        metamorphic_checked += other.metamorphic_checked;
+        law_m1_checks += other.law_m1_checks;
+        law_m2_checks += other.law_m2_checks;
+        distinct_transforms.insert(
+                other.distinct_transforms.begin(), other.distinct_transforms.end());
+    }
 };
+
+struct PipelineVerificationFailure {
+    std::string verb;
+    std::string phase;
+    std::string report;
+};
+
+/// Map campaign-level `WT_FUZZ_STEPS` values (e.g. 64 in burn, 80 in nightly) to a calibrated
+/// per-seed pipeline count while passing direct small counts (<= 12, including single-seed
+/// reproducer invocations) through unchanged so replay is idempotent.
+[[nodiscard]] constexpr std::size_t resolvePipelinesPerSeed(std::size_t const raw_steps) noexcept {
+    if (raw_steps <= 12U) {
+        return std::max<std::size_t>(1U, raw_steps);
+    }
+    return std::clamp<std::size_t>(raw_steps / 16U, 2U, 6U);
+}
 
 [[nodiscard]] std::vector<std::size_t> survivingIndicesFromMapping(
         PipelineExecutionProvenance const & prov) {
@@ -118,7 +158,8 @@ struct CoverageCounters {
 
 /// Execute @p pipeline under Mode 1 (DerivedTransformMapping) + Laws M1/M2, plus Mode 2
 /// (ManualInMemory protection + Derived InPlaceRevision) when output type matches input type.
-void verifyPipelineModesAndLineage(
+/// Thread-safe across independent `DataManager` instances (performs zero Catch2 macro calls).
+[[nodiscard]] std::optional<PipelineVerificationFailure> verifyPipelineModesAndLineage(
         DataManager & dm,
         TombstoneLedger & ledger,
         HostedDataSlot const & src_slot,
@@ -134,7 +175,7 @@ void verifyPipelineModesAndLineage(
     auto const src_var = dm.getDataVariant(src_key);
     EntityId const src_cid = dm.resolveDataKey(src_key);
     if (!src_var.has_value() || !src_cid.isValid()) {
-        return;
+        return std::nullopt;
     }
 
     bool skip_metamorphic = false;
@@ -149,7 +190,10 @@ void verifyPipelineModesAndLineage(
         if (rule.skip_metamorphic_replay) {
             skip_metamorphic = true;
         }
-        if (rule.mode2_in_place_contract != IdentityContract::InPlaceValueMutation) {
+        if (rule.mode2_in_place_contract == IdentityContract::CoalesceOrBranch) {
+            mode2_contract = IdentityContract::CoalesceOrBranch;
+        } else if (rule.mode2_in_place_contract != IdentityContract::InPlaceValueMutation &&
+                   mode2_contract == IdentityContract::InPlaceValueMutation) {
             mode2_contract = rule.mode2_in_place_contract;
         }
     }
@@ -157,7 +201,7 @@ void verifyPipelineModesAndLineage(
     PipelineExecutionProvenance prov;
     auto out_res = executePipelineWithProvenance(*src_var, pipeline, prov);
     if (!out_res.has_value()) {
-        return;
+        return std::nullopt;
     }
     DataTypeVariant out_var = std::move(*out_res);
 
@@ -178,7 +222,12 @@ void verifyPipelineModesAndLineage(
                 ContainerWriteOptions{
                         .mode = ContainerWriteMode::NewContainer,
                         .origin = ContainerOrigin::Derived});
-        REQUIRE(w.status == ContainerWriteStatus::Success);
+        if (w.status != ContainerWriteStatus::Success) {
+            return PipelineVerificationFailure{
+                    .verb = label,
+                    .phase = "Mode1Write",
+                    .report = "Mode 1 writeData failed for [" + label + "] on key '" + out_key + "'"};
+        }
         std::vector<OpInputEdge> const in_edges{OpInputEdge{
                 .source = src_vid,
                 .kind = OpInputKind::DataContainer,
@@ -194,30 +243,43 @@ void verifyPipelineModesAndLineage(
             before_m1,
             after_m1,
             ledger);
-    INFO(m1_rep.formatReport());
-    REQUIRE(m1_rep.ok());
+    if (!m1_rep.ok()) {
+        return PipelineVerificationFailure{
+                .verb = label,
+                .phase = "Mode1Contract",
+                .report = m1_rep.formatReport()};
+    }
     ++counters.mode1_checked;
     for (std::string const & s: step_names) {
         counters.distinct_transforms.insert(s);
     }
 
     EntityId const out_cid = dm.resolveDataKey(out_key);
-    REQUIRE(out_cid.isValid());
+    if (!out_cid.isValid()) {
+        return PipelineVerificationFailure{
+                .verb = label,
+                .phase = "Mode1Resolve",
+                .report = "Mode 1 output key '" + out_key + "' did not resolve to a valid EntityId"};
+    }
 
     // 2. Counterfactual Laws M1 & M2
     if (!skip_metamorphic) {
         auto const meta = verifyPipelineMetamorphicLineage(
                 dm, pipeline, src_cid, out_cid, rng, max_metamorphic_samples);
-        INFO(meta.formatReport());
-        CHECK(meta.ok);
         ++counters.metamorphic_checked;
         counters.law_m1_checks += meta.law_m1_checks;
         counters.law_m2_checks += meta.law_m2_checks;
+        if (!meta.ok) {
+            return PipelineVerificationFailure{
+                    .verb = label,
+                    .phase = "MetamorphicM1M2",
+                    .report = meta.formatReport()};
+        }
     }
 
     // 3. Mode 2: Same-type ManualInMemory protection + Derived InPlaceRevision
     if (out_type != src_slot.data_type) {
-        return;
+        return std::nullopt;
     }
 
     if (auto const orig = dm.entityRegistry()->containerOrigin(src_cid);
@@ -253,7 +315,13 @@ void verifyPipelineModesAndLineage(
             bool const expected_rejection =
                     (prot_res.status == ContainerWriteStatus::ProtectedManualOrigin ||
                      prot_res.status == ContainerWriteStatus::InvalidInput);
-            REQUIRE(expected_rejection);
+            if (!expected_rejection) {
+                return PipelineVerificationFailure{
+                        .verb = label,
+                        .phase = "Mode2ProtectedStatus",
+                        .report = "Expected ProtectedManualOrigin or InvalidInput on ManualInMemory reviseDataInPlace for [" +
+                                  label + "]"};
+            }
             auto const prot_rep = verifyLiveContractTransition(
                     dm,
                     IdentityContract::IdentityInvariant,
@@ -261,8 +329,12 @@ void verifyPipelineModesAndLineage(
                     before_prot,
                     after_prot,
                     ledger);
-            INFO(prot_rep.formatReport());
-            REQUIRE(prot_rep.ok());
+            if (!prot_rep.ok()) {
+                return PipelineVerificationFailure{
+                        .verb = label,
+                        .phase = "Mode2ProtectedContract",
+                        .report = prot_rep.formatReport()};
+            }
             if (prot_res.status == ContainerWriteStatus::ProtectedManualOrigin) {
                 ++counters.mode2_protected_checked;
             }
@@ -271,13 +343,13 @@ void verifyPipelineModesAndLineage(
 
     auto const derived_in = dm.getDataVariant(out_key);
     if (!derived_in.has_value()) {
-        return;
+        return std::nullopt;
     }
     std::size_t const before_count = containerElementCount(*derived_in);
     PipelineExecutionProvenance rev_prov;
     auto rev_res = executePipelineWithProvenance(*derived_in, pipeline, rev_prov);
     if (!rev_res.has_value()) {
-        return;
+        return std::nullopt;
     }
     DataTypeVariant revised = std::move(*rev_res);
     std::size_t const after_count = containerElementCount(revised);
@@ -308,7 +380,7 @@ void verifyPipelineModesAndLineage(
         }
     }
     if (m2_res.status != ContainerWriteStatus::Success) {
-        return;
+        return std::nullopt;
     }
 
     captureIdentitySnapshotInto(dm, after_m2);
@@ -328,9 +400,14 @@ void verifyPipelineModesAndLineage(
     }
     auto const m2_rep = verifyLiveContractTransition(
             dm, expected_m2, m2_scope, before_m2, after_m2, ledger);
-    INFO(m2_rep.formatReport());
-    REQUIRE(m2_rep.ok());
+    if (!m2_rep.ok()) {
+        return PipelineVerificationFailure{
+                .verb = label,
+                .phase = "Mode2Contract",
+                .report = m2_rep.formatReport()};
+    }
     ++counters.mode2_checked;
+    return std::nullopt;
 }
 
 }// namespace
@@ -449,9 +526,13 @@ TEST_CASE("ShadowOracle TransformsV2 - Exhaustive single-transform coverage veri
         TransformPipeline pipe;
         pipe.addStep(std::move(loaded.value()));
 
-        verifyPipelineModesAndLineage(
+        auto const failure = verifyPipelineModesAndLineage(
                 dm, ledger, *matched_slot, pipe, steps, *out_dm, catalog, rng, next_serial, 6U,
                 counters);
+        if (failure.has_value()) {
+            INFO(failure->report);
+        }
+        CHECK_FALSE(failure.has_value());
     }
 
     CHECK(counters.mode1_checked >= 20U);
@@ -463,21 +544,138 @@ TEST_CASE("ShadowOracle TransformsV2 - Exhaustive single-transform coverage veri
 }
 
 TEST_CASE("ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer",
-          "[Entity][ShadowOracle][TransformsV2][Metamorphic]") {
+          "[Entity][ShadowOracle][TransformsV2][Metamorphic][fuzz]") {
+    auto const & reg = ElementRegistry::instance();
     auto const & catalog = defaultTransformFuzzCatalog();
-    auto const eligibility = [&catalog](std::string_view const name) {
+
+    std::vector<std::string> eligible_transforms = reg.getAllTransformNames();
+    auto const cont_names = reg.getAllContainerTransformNames();
+    eligible_transforms.insert(eligible_transforms.end(), cont_names.begin(), cont_names.end());
+    std::ranges::sort(eligible_transforms);
+    auto const dedup = std::ranges::unique(eligible_transforms);
+    eligible_transforms.erase(dedup.begin(), dedup.end());
+    std::erase_if(eligible_transforms, [&catalog](std::string const & name) {
         TransformFuzzRule const rule = catalog.resolveRule(name);
-        return !rule.skip_pipeline_fuzz && !rule.skip_metamorphic_replay && !rule.is_expensive;
+        return rule.skip_pipeline_fuzz || rule.skip_metamorphic_replay || rule.is_expensive;
+    });
+    REQUIRE_FALSE(eligible_transforms.empty());
+
+    auto const env = FuzzCampaignEnv::fromEnvironment();
+    constexpr std::size_t kDefaultSeeds = 64U;
+    constexpr std::size_t kDefaultPipelinesPerSeed = 4U;
+    constexpr std::uint64_t kDefaultBaseSeed = 0x5442'0000ULL;
+    constexpr std::uint64_t kSuiteSalt = 0x5446'555A'5A4D'0004ULL;
+
+    std::uint64_t const start_seed = env.resolveBaseSeed(kDefaultBaseSeed, kSuiteSalt);
+    std::size_t const num_seeds = env.num_seeds.value_or(kDefaultSeeds);
+    std::size_t const pipelines_per_seed =
+            env.steps_per_seed.has_value()
+                    ? resolvePipelinesPerSeed(*env.steps_per_seed)
+                    : kDefaultPipelinesPerSeed;
+    std::size_t const max_unique_failures =
+            std::max<std::size_t>(1U, env.max_unique_failures.value_or(1U));
+
+    SwarmPolicy swarm_policy{
+            .swarm_seed_fraction = env.swarm_fraction.value_or(0.50),
+            .min_subset_size = 8U,
+            .max_subset_size = 14U,
+            .suppress_destructive_probability = 0.0};
+
+    std::size_t const hw_threads = std::max<std::size_t>(1U, std::thread::hardware_concurrency());
+    std::size_t num_workers = env.max_threads.value_or(0U);
+    if (num_workers == 0U) {
+        num_workers = std::min<std::size_t>(hw_threads, 8U);
+    }
+    num_workers = std::max<std::size_t>(1U, std::min(num_workers, num_seeds));
+
+    env.logResolvedBanner(
+            "TransformFuzzCoverage",
+            num_seeds,
+            pipelines_per_seed,
+            start_seed,
+            swarm_policy.swarm_seed_fraction,
+            num_workers,
+            max_unique_failures);
+
+    std::vector<std::uint8_t> const empty_destructive_mask(eligible_transforms.size(), 0U);
+
+    struct WorkerStats {
+        std::size_t seeds_completed = 0;
+        std::size_t swarm_seeds_executed = 0;
+        CoverageCounters counters{};
+    };
+    std::vector<WorkerStats> worker_stats(num_workers);
+
+    std::atomic<bool> stop_requested{false};
+    std::mutex failure_mutex;
+    std::map<std::string, std::size_t> seen_failure_keys;
+    std::vector<DeduplicatedSeedFailure> unique_failures;
+
+    auto record_failure = [&](std::uint64_t const seed,
+                              std::size_t const step,
+                              PipelineVerificationFailure failure,
+                              std::vector<std::string> swarm_verbs,
+                              std::vector<std::string> trace) {
+        std::string const key =
+                normalizeFailureDedupKey(failure.verb, failure.phase, failure.report);
+        std::scoped_lock const lock(failure_mutex);
+        if (auto const it = seen_failure_keys.find(key); it != seen_failure_keys.end()) {
+            auto & rec = unique_failures[it->second];
+            ++rec.duplicate_hits;
+            if (seed < rec.first_seed) {
+                rec.first_seed = seed;
+                rec.failing_step = step;
+                rec.failure_report = std::move(failure.report);
+                rec.active_swarm_verbs = std::move(swarm_verbs);
+                rec.failing_seed_trace = std::move(trace);
+            }
+            return;
+        }
+        if (unique_failures.size() < max_unique_failures) {
+            seen_failure_keys.emplace(key, unique_failures.size());
+            unique_failures.push_back(DeduplicatedSeedFailure{
+                    .dedup_key = key,
+                    .first_seed = seed,
+                    .failing_step = step,
+                    .duplicate_hits = 1U,
+                    .failure_report = std::move(failure.report),
+                    .active_swarm_verbs = std::move(swarm_verbs),
+                    .failing_seed_trace = std::move(trace)});
+        }
+        if (unique_failures.size() >= max_unique_failures) {
+            stop_requested.store(true, std::memory_order_relaxed);
+        }
     };
 
-    CoverageCounters counters;
-    constexpr std::size_t kNumSeeds = 15U;
-    constexpr std::size_t kPipelinesPerSeed = 4U;
+    auto const full_eligibility = [&eligible_transforms](std::string_view const name) {
+        return std::ranges::binary_search(eligible_transforms, name);
+    };
 
-    for (std::size_t seed_idx = 0U; seed_idx < kNumSeeds; ++seed_idx) {
-        std::mt19937_64 rng(0x5442'0000ULL + static_cast<std::uint64_t>(seed_idx) * 0x9E37'79B9ULL);
+    auto run_seed = [&](std::uint64_t const seed, WorkerStats & stats) {
+        std::mt19937_64 rng(seed);
+        std::vector<std::size_t> const active_indices = selectSwarmVerbIndices(
+                eligible_transforms.size(), empty_destructive_mask, swarm_policy, rng);
+        bool const is_swarm = active_indices.size() < eligible_transforms.size();
+        if (is_swarm) {
+            ++stats.swarm_seeds_executed;
+        }
+
+        std::vector<std::string> active_names;
+        if (is_swarm) {
+            active_names.reserve(active_indices.size());
+            for (std::size_t const idx: active_indices) {
+                active_names.push_back(eligible_transforms[idx]);
+            }
+        }
+
+        auto const seed_eligibility = [&](std::string_view const name) {
+            if (!is_swarm) {
+                return full_eligibility(name);
+            }
+            return std::ranges::binary_search(active_names, name);
+        };
+
         std::uint64_t next_serial = 1U;
-
         DataManager dm;
         std::vector<HostedDataSlot> slots;
         {
@@ -488,26 +686,129 @@ TEST_CASE("ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline c
         TombstoneLedger ledger;
         IdentitySnapshot init_snap;
         captureIdentitySnapshotInto(dm, init_snap);
-        (void) ledger.recordSnapshot(init_snap);
+        if (auto const init_errs = ledger.recordSnapshot(init_snap); !init_errs.empty()) {
+            record_failure(
+                    seed,
+                    0U,
+                    PipelineVerificationFailure{
+                            .verb = "SeedWorkspace",
+                            .phase = "init",
+                            .report = init_errs.front()},
+                    active_names,
+                    {});
+            return;
+        }
 
-        for (std::size_t p = 0U; p < kPipelinesPerSeed; ++p) {
+        std::vector<std::string> seed_trace;
+        seed_trace.reserve(pipelines_per_seed);
+
+        for (std::size_t p = 0U; p < pipelines_per_seed; ++p) {
             HostedDataSlot const & chosen = slots[randomIndex(rng, slots.size())];
             auto synth = synthesizeTransformPipeline(
                     chosen.data_type, dm, rng, next_serial, /*max_steps=*/4U,
-                    /*prefer_mergeable_output=*/false, eligibility);
+                    /*prefer_mergeable_output=*/false, seed_eligibility);
+            if ((!synth.has_value() || synth->step_names.empty()) && is_swarm) {
+                // Fall back to full eligible catalog when a narrow swarm draw lacks an edge for chosen.data_type
+                synth = synthesizeTransformPipeline(
+                        chosen.data_type, dm, rng, next_serial, /*max_steps=*/4U,
+                        /*prefer_mergeable_output=*/false, full_eligibility);
+            }
             if (!synth.has_value() || synth->step_names.empty()) {
+                seed_trace.push_back(
+                        "pipeline[" + std::to_string(p) + "] input='" + std::string(chosen.key) +
+                        "' -> (no eligible chain)");
                 continue;
             }
-            verifyPipelineModesAndLineage(
+
+            std::string chain_desc = "pipeline[" + std::to_string(p) + "] input='" +
+                                     std::string(chosen.key) + "': ";
+            for (std::size_t i = 0U; i < synth->step_names.size(); ++i) {
+                if (i > 0U) {
+                    chain_desc += " -> ";
+                }
+                chain_desc += synth->step_names[i];
+            }
+            seed_trace.push_back(std::move(chain_desc));
+
+            auto failure = verifyPipelineModesAndLineage(
                     dm, ledger, chosen, synth->pipeline, synth->step_names, synth->output_data_type,
-                    catalog, rng, next_serial, /*max_metamorphic_samples=*/4U, counters);
+                    catalog, rng, next_serial, /*max_metamorphic_samples=*/4U, stats.counters);
+            if (failure.has_value()) {
+                record_failure(seed, p, std::move(*failure), std::move(active_names), std::move(seed_trace));
+                return;
+            }
+        }
+        ++stats.seeds_completed;
+    };
+
+    struct WorkerSlice {
+        std::size_t worker_idx = 0;
+        std::size_t s_begin = 0;
+        std::size_t s_end = 0;
+    };
+
+    auto run_worker = [&](WorkerSlice const slice) {
+        WorkerStats & stats = worker_stats[slice.worker_idx];
+        for (std::size_t s_idx = slice.s_begin; s_idx < slice.s_end; ++s_idx) {
+            if (stop_requested.load(std::memory_order_relaxed)) {
+                return;
+            }
+            run_seed(start_seed + static_cast<std::uint64_t>(s_idx), stats);
+        }
+    };
+
+    if (num_workers <= 1U) {
+        run_worker(WorkerSlice{.worker_idx = 0U, .s_begin = 0U, .s_end = num_seeds});
+    } else {
+        std::vector<std::thread> pool;
+        pool.reserve(num_workers);
+        std::size_t const chunk = (num_seeds + num_workers - 1U) / num_workers;
+        for (std::size_t w = 0U; w < num_workers; ++w) {
+            std::size_t const s_begin = w * chunk;
+            std::size_t const s_end = std::min(num_seeds, s_begin + chunk);
+            if (s_begin >= s_end) {
+                break;
+            }
+            pool.emplace_back(
+                    run_worker,
+                    WorkerSlice{.worker_idx = w, .s_begin = s_begin, .s_end = s_end});
+        }
+        for (std::thread & t: pool) {
+            t.join();
         }
     }
 
-    CHECK(counters.mode1_checked >= 40U);
-    CHECK(counters.mode2_checked > 0U);
-    CHECK(counters.metamorphic_checked >= 40U);
-    CHECK(counters.law_m1_checks > 0U);
-    CHECK(counters.law_m2_checks > 0U);
-    CHECK(counters.distinct_transforms.size() >= 10U);
+    if (!unique_failures.empty()) {
+        std::ranges::sort(
+                unique_failures,
+                [](DeduplicatedSeedFailure const & a, DeduplicatedSeedFailure const & b) {
+                    return a.first_seed < b.first_seed;
+                });
+        INFO(formatDeduplicatedFailures(unique_failures, eligible_transforms.size(), "transforms"));
+        REQUIRE(unique_failures.empty());
+    }
+
+    std::size_t total_seeds_completed = 0U;
+    std::size_t total_swarm_seeds = 0U;
+    CoverageCounters counters;
+    for (WorkerStats const & ws: worker_stats) {
+        total_seeds_completed += ws.seeds_completed;
+        total_swarm_seeds += ws.swarm_seeds_executed;
+        counters.mergeFrom(ws.counters);
+    }
+
+    REQUIRE(total_seeds_completed == num_seeds);
+
+    if (!env.isExtendedOrSingleSeedRun(kDefaultSeeds, kDefaultPipelinesPerSeed) &&
+        swarm_policy.swarm_seed_fraction < 1.0) {
+        if (swarm_policy.swarm_seed_fraction > 0.0) {
+            CHECK(total_swarm_seeds > 0U);
+        }
+        CHECK(counters.mode1_checked >= 150U);
+        CHECK(counters.mode2_checked > 0U);
+        CHECK(counters.metamorphic_checked >= 150U);
+        CHECK(counters.law_m1_checks > 0U);
+        CHECK(counters.law_m2_checks > 0U);
+        CHECK(counters.distinct_transforms.size() >= 10U);
+    }
 }

@@ -2,7 +2,7 @@
 """Unified runner for ShadowOracle stateful campaigns and Google FuzzTest coverage campaigns.
 
 Usable identically on a local Linux workstation and in GitHub Actions:
-  - Stage 1 (shadow-oracle): runs the three randomized ShadowOracle v2 suites in
+  - Stage 1 (shadow-oracle): runs the four randomized ShadowOracle v2 suites in
     `test_entity_state_machine` with `WT_FUZZ_*` campaign scaling and Swarm Testing.
   - Stage 2 (fuzztest): dynamically discovers every CTest entry labeled `fuzz`
     (`add_fuzz_test(...)`). In continuous plateau-stop mode (default for `burn`
@@ -50,12 +50,20 @@ SHADOW_ORACLE_SUITES: list[tuple[str, str]] = [
         "CowViewIsolationVerifier",
         "ShadowOracle - 1000-seed fuzzer enforces Law A3 CoW view isolation",
     ),
+    (
+        "TransformFuzzCoverage",
+        "ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer",
+    ),
 ]
 
 # Preserve allow_user_poisoning=0 (vcpkg non-ASan Abseil ABI safety) alongside
-# protect_shadow_gap=0 and detect_leaks=0.
+# protect_shadow_gap=0, detect_leaks=0, and hard_rss_limit_mb so runaway memory
+# allocations abort cleanly with an ASan stack trace instead of exhausting OS/WSL RAM.
 DEFAULT_FUZZTEST_ASAN_OPTIONS = (
-    "protect_shadow_gap=0:detect_leaks=0:allow_user_poisoning=0"
+    "protect_shadow_gap=0:detect_leaks=0:allow_user_poisoning=0:hard_rss_limit_mb=4096"
+)
+DEFAULT_SHADOW_ORACLE_ASAN_OPTIONS = (
+    "protect_shadow_gap=0:detect_leaks=0:hard_rss_limit_mb=6144"
 )
 
 CRASH_OUTPUT_RE = re.compile(
@@ -395,6 +403,10 @@ def run_shadow_oracle_stage(
     results: list[SuiteResult] = []
 
     env = os.environ.copy()
+    if "ASAN_OPTIONS" not in env:
+        env["ASAN_OPTIONS"] = DEFAULT_SHADOW_ORACLE_ASAN_OPTIONS
+    elif "hard_rss_limit_mb=" not in env["ASAN_OPTIONS"]:
+        env["ASAN_OPTIONS"] = f"{env['ASAN_OPTIONS']}:hard_rss_limit_mb=6144"
     if seeds is not None:
         env["WT_FUZZ_SEEDS"] = str(seeds)
     if steps is not None:

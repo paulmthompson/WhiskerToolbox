@@ -2,13 +2,13 @@
 
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
-#include "fixtures/UniformIntervalTestTimeFrame.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
 #include "TransformsV2/io/ParameterIO.hpp"
 #include "algorithms/EventToInterval/EventToInterval.hpp"
+#include "fixtures/UniformIntervalTestTimeFrame.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -182,5 +182,40 @@ TEST_CASE("V2 Container Transform: Interval To Event - JSON Parameters",
     SECTION("Reject all-caps point name") {
         std::string const json = R"({"point": "START"})";
         REQUIRE_FALSE(loadParametersFromJson<IntervalToEventParams>(json));
+    }
+}
+
+TEST_CASE("V2 Container Transform: Interval To Event - Overlapping reordering and deduplication provenance",
+          "[transforms][v2][container][interval_to_event][lineage]") {
+    using Neuralyzer::Entity::Lineage::MappingDescriptor;
+    using Neuralyzer::Entity::Lineage::tryMapDstToSrcIndices;
+
+    // Overlapping intervals sorted by start:
+    // src=0: [10, 50] -> end 50
+    // src=1: [15, 50] -> end 50 (collides with src=0)
+    // src=2: [20, 24] -> end 24 (sorts before 50!)
+    auto const intervals = makeIntervalSeries({{10, 50}, {15, 50}, {20, 24}});
+
+    std::optional<MappingDescriptor> emitted;
+    ComputeContext ctx;
+    ctx.output_mapping = &emitted;
+
+    auto const result = intervalToEvent(
+            *intervals,
+            IntervalToEventParams{.point = IntervalEventPoint::end},
+            ctx);
+    REQUIRE(result != nullptr);
+    REQUIRE(result->size() == 2U);
+    CHECK(result->getStoredEvent(0) == TimeFrameIndex{24});
+    CHECK(result->getStoredEvent(1) == TimeFrameIndex{50});
+
+    REQUIRE(emitted.has_value());
+    if (emitted.has_value()) {
+        std::vector<std::size_t> src_for_dst0;
+        std::vector<std::size_t> src_for_dst1;
+        REQUIRE(tryMapDstToSrcIndices(*emitted, 0U, src_for_dst0));
+        REQUIRE(tryMapDstToSrcIndices(*emitted, 1U, src_for_dst1));
+        CHECK(src_for_dst0 == std::vector<std::size_t>{2U});
+        CHECK(src_for_dst1 == std::vector<std::size_t>{0U, 1U});
     }
 }

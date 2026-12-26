@@ -201,6 +201,72 @@
       "minimized_reproducer": null,
       "fixed_in_commit": "1e769c45c9b97228464b42108aca6d9ea6e4e25a",
       "regression_test": "tests/TransformsV2/test_transform_lineage_integration.test.cpp::TransformsV2 Lineage - Unsorted ragged container to AnalogTimeSeries preserves chronological provenance"
+    },
+    {
+      "id": "FUZZ-009",
+      "status": "fixed",
+      "classification": "production_bug",
+      "first_seen": "2026-12-26",
+      "last_seen": "2026-12-26",
+      "hit_count": 1,
+      "engine": "shadow-oracle",
+      "target": "TransformFuzzCoverage",
+      "fingerprint": "IntervalToEvent -> ShiftDigitalEventSeries | MetamorphicM1M2 | IntervalToEvent -> ShiftDigitalEventSeries | MetamorphicLineageVerifier FAIL (<N> violation(s)):",
+      "suspected_files": [
+        "src/TransformsV2/algorithms/IntervalToEvent/IntervalToEvent.cpp#L57-L102",
+        "src/TransformsV2/algorithms/Temporal/NormalizeTime.hpp#L244-L286"
+      ],
+      "root_cause": "On Overlapping DigitalIntervalSeries, extracting interval end or center timestamps produces non-monotonic or duplicate TimeFrameIndex values that DigitalEventSeries sorts and deduplicates; similarly, shiftDigitalEventSeries can clamp or quantize multiple events onto the same TimeFrameIndex. Neither transform populated *ctx.output_mapping, so deriveContainerTransformMapping assumed AffineBijection1To1 when in_count == out_count (swapping claimed ancestors) or unshifted AllToOneByTime on collisions.",
+      "condition": "Running IntervalToEvent -> ShiftDigitalEventSeries on overlapping intervals (seed 5163916708970180251) failed Laws M1 and M2 in WT_FUZZ_*-scaled TransformFuzzCoverage.",
+      "active_swarm": [],
+      "reproducer_cmd": "WT_FUZZ_SINGLE_SEED=5163916708970180251 WT_FUZZ_STEPS=4 WT_FUZZ_SWARM_FRACTION=0.70 ctest --preset my-clang-fuzz -R \"ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer\" --output-on-failure",
+      "minimized_reproducer": "IntervalToEvent(end) -> ShiftDigitalEventSeries on Overlapping DigitalIntervalSeries",
+      "fixed_in_commit": "pending",
+      "regression_test": "src/TransformsV2/algorithms/IntervalToEvent/IntervalToEvent.test.cpp::V2 Container Transform: Interval To Event - Overlapping reordering and deduplication provenance & src/TransformsV2/algorithms/Temporal/NormalizeTime.test.cpp::Boundary-clamped collisions emit PiecewiseRunMap merging collided source events"
+    },
+    {
+      "id": "FUZZ-010",
+      "status": "fixed",
+      "classification": "production_bug",
+      "first_seen": "2026-12-26",
+      "last_seen": "2026-12-26",
+      "hit_count": 1,
+      "engine": "shadow-oracle",
+      "target": "TransformFuzzCoverage",
+      "fingerprint": "TransformFuzzCoverage::TensorTemporalNeighbors::ResourceExhaustion::unbounded_column_multiplication_oom",
+      "suspected_files": [
+        "src/TransformsV2/algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.cpp#L197-L220",
+        "tests/shared/stochastic/SchemaParamSynthesizer.cpp#L190-L246"
+      ],
+      "root_cause": "TensorTemporalNeighbors multiplied output column count by (include_original + num_offsets) with no overflow or maximum output column/element guard. When chained across 3-4 pipeline steps (and re-applied in Mode 2) with wide lag/lead ranges, total_out_cols expanded exponentially (100^4 to 100^8 columns), triggering multi-gigabyte/terabyte allocations in out_col_names.reserve() and arma::fmat that exhausted OS/WSL RAM.",
+      "condition": "Multi-step Swarm Testing chains of TensorTemporalNeighbors across 50,000 seeds in TransformFuzzCoverage.",
+      "active_swarm": [],
+      "reproducer_cmd": "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0:hard_rss_limit_mb=2048 WT_FUZZ_SEEDS=50000 WT_FUZZ_STEPS=64 WT_FUZZ_SWARM_FRACTION=0.70 ctest --preset my-clang-fuzz -R \"ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer\" --output-on-failure",
+      "minimized_reproducer": null,
+      "fixed_in_commit": "pending",
+      "regression_test": "src/TransformsV2/algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.test.cpp::TensorTemporalNeighbors rejects excessive output column expansion cleanly"
+    },
+    {
+      "id": "FUZZ-011",
+      "status": "fixed",
+      "classification": "production_bug",
+      "first_seen": "2026-12-26",
+      "last_seen": "2026-12-26",
+      "hit_count": 1,
+      "engine": "shadow-oracle",
+      "target": "TransformFuzzCoverage",
+      "fingerprint": "TransformFuzzCoverage::ResampleLine::HangAndUB::float32_ulp_stall_on_fine_target_spacing",
+      "suspected_files": [
+        "src/CoreGeometry/src/line_resampling.cpp#L6-L56",
+        "src/CoreMath/parametric_polynomial_utils.cpp#L159-L179"
+      ],
+      "root_cause": "resample_line_points accumulated current_segment_traversed_distance in float32 without a per-polyline sample-density cap; for target_spacing = 1e-5f on any segment longer than 256 px (where 0.5 ULP of 256.0f is 1.526e-5f > 1e-5f), 256.0f + 1e-5f rounded back to 256.0f and stalled the while loop indefinitely. Additionally, generate_smoothed_line performed an unguarded static_cast<size_t>(std::ceil(fitted_length / target_spacing)).",
+      "condition": "ResampleLine / ResampleLineWithContext synthesized with ExclusiveMinimum<0.0f> target_spacing near 1e-5f on segments > 256 px.",
+      "active_swarm": [],
+      "reproducer_cmd": "ctest --preset my-clang-fuzz -R \"test_TransformsV2_all\" --output-on-failure",
+      "minimized_reproducer": "resampleLine(400px polyline, target_spacing = 1e-5f)",
+      "fixed_in_commit": "pending",
+      "regression_test": "src/TransformsV2/algorithms/LineResample/LineResample.test.cpp::V2 Element Transform: LineResample - Fine spacing on long segment terminates with bounded points"
     }
   ]
 }

@@ -66,14 +66,17 @@ TransformFuzzCatalog const & defaultTransformFuzzCatalog() {
                             .skip_metamorphic_replay = true});
         }
 
-        // Same-type container transforms whose Mode 2 revisions change sample count or relocate
+        // Same-type container transforms (or interval/event conversion steps participating in
+        // same-type multi-step cycles) whose Mode 2 revisions change sample count or relocate
         // timestamps rather than preserving 1:1 element counts and timestamps.
         for (char const * shifting_name: {
                      "AnalogDifference",
                      "ImputeShortGaps",
                      "TensorImputeShortGaps",
                      "ShiftDigitalEventSeries",
-                     "NormalizeDigitalEventSeriesRelative"}) {
+                     "NormalizeDigitalEventSeriesRelative",
+                     "EventToInterval",
+                     "IntervalToEvent"}) {
             c.setRuleOverride(
                     shifting_name,
                     TransformFuzzRule{

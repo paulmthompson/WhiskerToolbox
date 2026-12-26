@@ -79,12 +79,12 @@ std::vector<double> fit_single_dimension_polynomial_internal(
 
 ParametricCoefficients fit_parametric_polynomials(Line2D const & points, int order) {
     if (points.size() <= static_cast<size_t>(order)) {
-        return {{}, {}, false};
+        return {.x_coeffs={}, .y_coeffs={}, .success=false};
     }
 
     std::vector<double> t_values = compute_t_values(points);
     if (t_values.empty()) {
-        return {{}, {}, false};
+        return {.x_coeffs={}, .y_coeffs={}, .success=false};
     }
 
     std::vector<double> x_coords;
@@ -101,10 +101,10 @@ ParametricCoefficients fit_parametric_polynomials(Line2D const & points, int ord
     std::vector<double> y_coeffs_fit = fit_single_dimension_polynomial_internal(y_coords, t_values, order);
 
     if (x_coeffs_fit.empty() || y_coeffs_fit.empty()) {
-        return {{}, {}, false};
+        return {.x_coeffs={}, .y_coeffs={}, .success=false};
     }
 
-    return {x_coeffs_fit, y_coeffs_fit, true};
+    return {.x_coeffs=x_coeffs_fit, .y_coeffs=y_coeffs_fit, .success=true};
 }
 
 Line2D generate_smoothed_line(
@@ -156,15 +156,16 @@ Line2D generate_smoothed_line(
 
     auto [dense_curve, fitted_length] = sample_dense_curve(initial_dense_samples);
 
-    if (fitted_length < 1e-6f) {
+    if (!std::isfinite(fitted_length) || fitted_length < 1e-6f || !std::isfinite(target_spacing)) {
         return Line2D({eval_point(0.0)});
     }
 
     // Refine dense sampling if target_spacing is very fine relative to curve length
-    auto const desired_dense_samples = std::clamp(
-            static_cast<size_t>(std::ceil(fitted_length / target_spacing)) * 4 + 1,
-            kMinDenseSamples,
-            kMaxDenseSamples);
+    double const clamped_ratio = std::clamp(
+            std::ceil(static_cast<double>(fitted_length) / static_cast<double>(target_spacing)) * 4.0 + 1.0,
+            static_cast<double>(kMinDenseSamples),
+            static_cast<double>(kMaxDenseSamples));
+    auto const desired_dense_samples = static_cast<size_t>(clamped_ratio);
     if (desired_dense_samples > initial_dense_samples) {
         std::tie(dense_curve, fitted_length) = sample_dense_curve(desired_dense_samples);
     }

@@ -403,3 +403,30 @@ TEST_CASE("V2 Element Transform: LineResample - Context-Aware",
         REQUIRE(result.size() == line.size());
     }
 }
+
+TEST_CASE("V2 Element Transform: LineResample - Fine spacing on long segment terminates with bounded points",
+          "[transforms][v2][element][line_resample][edge]") {
+    // Segment length 400 px exceeds 256.0f where float32 + 1e-5f rounds to unchanged 256.0f.
+    Line2D long_line;
+    long_line.push_back(Point2D<float>{0.0f, 0.0f});
+    long_line.push_back(Point2D<float>{200.0f, 0.0f});
+    long_line.push_back(Point2D<float>{400.0f, 0.0f});
+    long_line.push_back(Point2D<float>{400.0f, 10.0f});
+
+    LineResampleParams fixed_params;
+    fixed_params.method = LineResampleMethod::FixedSpacing;
+    fixed_params.target_spacing = 1e-5f;
+
+    auto const fixed_res = resampleLine(long_line, fixed_params);
+    CHECK(fixed_res.size() >= 2U);
+    CHECK(fixed_res.size() <= 65'540U);
+
+    LineResampleParams smooth_params;
+    smooth_params.method = LineResampleMethod::PolynomialSmooth;
+    smooth_params.polynomial_order = 2;
+    smooth_params.target_spacing = 1e-5f;
+
+    auto const smooth_res = resampleLine(long_line, smooth_params);
+    CHECK(smooth_res.size() >= 2U);
+    CHECK(smooth_res.size() <= 65'540U);
+}

@@ -193,9 +193,13 @@ void eraseObjectField(
     bool const eff_excl_max = !binding.max_value_override.has_value() && field.is_exclusive_max;
 
     if (scalar_type == "int") {
-        if (use_compact_generator_defaults &&
-            !eff_min.has_value() &&
-            !eff_max.has_value()) {
+        if (use_compact_generator_defaults && !eff_max.has_value()) {
+            if (eff_min.has_value()) {
+                double const raw_min = *eff_min;
+                std::int64_t const min_lo = static_cast<std::int64_t>(
+                        eff_excl_min ? (std::floor(raw_min) + 1.0) : std::ceil(raw_min));
+                return rfl::Generic{static_cast<int>(randomInt64(rng, min_lo, min_lo + 4))};
+            }
             auto const def_num = parseDefaultNumeric(field);
             if (!def_num.has_value()) {
                 return rfl::Generic{static_cast<int>(randomInt64(rng, 1, 16))};
@@ -247,10 +251,20 @@ void eraseObjectField(
         return rfl::Generic{static_cast<int>(randomInt64(rng, lo, hi))};
     }
     if (scalar_type == "float" || scalar_type == "double") {
-        if (use_compact_generator_defaults &&
-            !eff_min.has_value() &&
-            !eff_max.has_value()) {
+        if (use_compact_generator_defaults && !eff_max.has_value()) {
             auto const def_num = parseDefaultNumeric(field);
+            if (eff_min.has_value()) {
+                double const min_floor =
+                        eff_excl_min
+                                ? (*eff_min + std::max(0.25, std::abs(*eff_min) * 0.1))
+                                : *eff_min;
+                double const def_hi =
+                        def_num.has_value()
+                                ? std::clamp(*def_num * 1.5, min_floor + 1.0, min_floor + 24.0)
+                                : (min_floor + 5.0);
+                std::uniform_real_distribution<double> min_dist(min_floor, def_hi);
+                return rfl::Generic{min_dist(rng)};
+            }
             if (!def_num.has_value()) {
                 std::uniform_real_distribution<double> opt_dist(0.05, 0.95);
                 return rfl::Generic{opt_dist(rng)};

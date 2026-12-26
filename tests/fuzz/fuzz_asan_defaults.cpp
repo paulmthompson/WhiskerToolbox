@@ -18,6 +18,6 @@
 #if defined(__linux__)
 extern "C" __attribute__((visibility("default"), used)) char const *
 __asan_default_options() {// NOLINT(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
-    return "detect_leaks=0:allow_user_poisoning=0";
+    return "detect_leaks=0:allow_user_poisoning=0:hard_rss_limit_mb=4096";
 }
 #endif

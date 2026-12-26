@@ -88,4 +88,36 @@ TEST_CASE("ShiftDigitalEventSeries converts shifted ClockTicks back to TimeFrame
         CHECK(out_ticks == std::vector<ClockTicks>{
                                    ClockTicks{-5}, ClockTicks{10}, ClockTicks{35}});
     }
+
+    SECTION("Boundary-clamped collisions emit PiecewiseRunMap merging collided source events") {
+        using Neuralyzer::Entity::Lineage::MappingDescriptor;
+        using Neuralyzer::Entity::Lineage::tryMapDstToSrcIndices;
+
+        auto const tf = makeStrideTimeFrame(StrideClockSpec{.count = 10U, .stride = 10});
+        // Events at ticks 20, 80, 90 shifted by +25 -> ticks 45 (idx 4), 105 (idx 9), 115 (idx 9)
+        DigitalEventSeries input(std::vector<TimeFrameIndex>{
+                TimeFrameIndex{2}, TimeFrameIndex{8}, TimeFrameIndex{9}});
+        input.setTimeFrame(tf);
+
+        std::optional<MappingDescriptor> emitted;
+        ComputeContext mapping_ctx;
+        mapping_ctx.output_mapping = &emitted;
+
+        auto const shifted = shiftDigitalEventSeries(
+                input, ShiftDigitalEventSeriesParams{.offset = 25}, mapping_ctx);
+        REQUIRE(shifted != nullptr);
+        REQUIRE(shifted->size() == 2U);
+        CHECK(shifted->getStoredEvent(0) == TimeFrameIndex{4});
+        CHECK(shifted->getStoredEvent(1) == TimeFrameIndex{9});
+
+        REQUIRE(emitted.has_value());
+        if (emitted.has_value()) {
+            std::vector<std::size_t> src0;
+            std::vector<std::size_t> src1;
+            REQUIRE(tryMapDstToSrcIndices(*emitted, 0U, src0));
+            REQUIRE(tryMapDstToSrcIndices(*emitted, 1U, src1));
+            CHECK(src0 == std::vector<std::size_t>{0U});
+            CHECK(src1 == std::vector<std::size_t>{1U, 2U});
+        }
+    }
 }

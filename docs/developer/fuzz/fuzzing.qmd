@@ -155,7 +155,7 @@ python3 tools/ci/run_nightly_fuzz.py \
 
 ## Scaling & Replaying `ShadowOracle` Directly (`WT_FUZZ_*`)
 
-You can also drive the three randomized `ShadowOracle` v2 suites in `test_entity_state_machine` directly through `ctest` using environment variables parsed by `tests/shared/stochastic/FuzzCampaignEnv`:
+You can also drive the four randomized `ShadowOracle` v2 suites (`RegistryCommandFuzzer`, `DataObjectMethodTable`, `CowViewIsolationVerifier`, and `TransformFuzzCoverage`) in `test_entity_state_machine` directly through `ctest` using environment variables parsed by `tests/shared/stochastic/FuzzCampaignEnv`:
 
 | Variable | Values | Effect |
 | :--- | :--- | :--- |

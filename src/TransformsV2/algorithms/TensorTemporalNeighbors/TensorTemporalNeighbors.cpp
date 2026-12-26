@@ -168,9 +168,21 @@ auto tensorTemporalNeighbors(
     ctx.reportProgress(10);
 
     // --- Compute output dimensions and column names ---
+    constexpr std::size_t kMaxOutputColumns = 16'384U;
+    constexpr std::size_t kMaxOutputElements = 67'108'864U;// 64M float elements (~256 MB)
+
     std::size_t const num_offsets = offsets.size();
     std::size_t const offset_col_start = params.include_original ? num_cols : 0U;
+    if (offset_col_start > kMaxOutputColumns ||
+        (num_cols > 0U && num_offsets > (kMaxOutputColumns - offset_col_start) / num_cols)) {
+        ctx.logMessage("TensorTemporalNeighbors: Requested neighbor expansion exceeds maximum output column limit");
+        return nullptr;
+    }
     std::size_t const total_out_cols = offset_col_start + num_cols * num_offsets;
+    if (total_out_cols > 0U && out_rows > kMaxOutputElements / total_out_cols) {
+        ctx.logMessage("TensorTemporalNeighbors: Requested neighbor expansion exceeds maximum output tensor element limit");
+        return nullptr;
+    }
 
     std::vector<std::string> out_col_names;
     out_col_names.reserve(total_out_cols);
