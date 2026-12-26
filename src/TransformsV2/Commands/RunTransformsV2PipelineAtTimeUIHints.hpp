@@ -28,7 +28,12 @@ inline void annotateRunTransformsV2PipelineAtTimeSchema(ParameterSchema & schema
     pipeline_path.path_field_kind = PathFieldKind::FilePath;
     pipeline_path.file_dialog_id = "transformv2_pipeline_open";
     pipeline_path.tooltip =
-            "Pipeline JSON file (Browse opens the user pipeline library directory)";
+            "Pipeline JSON file (Browse opens the user pipeline library directory; mutually exclusive with inline_pipeline)";
+
+    auto & inline_pipeline = requireField(schema, "inline_pipeline");
+    inline_pipeline.tooltip =
+            "Structured inline TransformsV2 PipelineDescriptor JSON object (mutually exclusive with pipeline_path)";
+    inline_pipeline.is_advanced = true;
 }
 
 }// namespace commands

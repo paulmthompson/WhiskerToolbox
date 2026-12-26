@@ -10,6 +10,7 @@
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/CommandDescriptor.hpp"
 #include "Commands/Core/Validation.hpp"
+#include "Commands/Core/VariableSubstitution.hpp"
 #include "Commands/DataObjects/DigitalTimeSeries/AddInterval.hpp"
 #include "Commands/IO/LoadData.hpp"
 #include "Commands/IO/SaveData.hpp"
@@ -88,7 +89,18 @@ struct DataEntryDescriptor {
 struct RunV2PipelineParamsHeader {
     std::string input_key;
     std::string output_key;
-    std::string pipeline_path;
+    std::optional<std::string> pipeline_path;
+    std::optional<rfl::Generic> inline_pipeline;
+};
+
+/**
+ * @brief Reflect-cpp projection for BuildTensorDesign params.
+ */
+struct BuildTensorDesignParamsHeader {
+    std::string output_key;
+    std::optional<std::string> design_json_path;
+    std::optional<std::string> inline_design_json;
+    std::optional<rfl::Generic> inline_design;
 };
 
 /**
@@ -111,6 +123,11 @@ struct GenericProducerParamsHeader {
 
 TransformsV2SubPipelineValidator & transformsV2SubPipelineValidator() {
     static TransformsV2SubPipelineValidator validator;
+    return validator;
+}
+
+TransformsV2InlineSubPipelineValidator & transformsV2InlineSubPipelineValidator() {
+    static TransformsV2InlineSubPipelineValidator validator;
     return validator;
 }
 
@@ -539,25 +556,99 @@ void inspectCommandsForProducersAndSubPipelines(
                         input_type = it->second;
                     }
 
+                    bool const has_path =
+                            parsed->pipeline_path.has_value() && !parsed->pipeline_path->empty();
+                    bool const has_inline = parsed->inline_pipeline.has_value();
+                    if (has_path == has_inline) {
+                        state.m_errors->push_back(
+                                label + ": specify exactly one of 'pipeline_path' or 'inline_pipeline'");
+                        if (!parsed->output_key.empty()) {
+                            state.m_known_data_keys[parsed->output_key] = std::nullopt;
+                        }
+                        return;
+                    }
+
                     std::optional<DM_DataType> output_type;
-                    if (!parsed->pipeline_path.empty() && !detail::containsPlaceholder(parsed->pipeline_path)) {
+                    if (has_path && !detail::containsPlaceholder(*parsed->pipeline_path)) {
                         auto const & validator = transformsV2SubPipelineValidator();
                         if (validator) {
-                            auto sub_result = validator(parsed->pipeline_path, input_type);
+                            auto sub_result = validator(*parsed->pipeline_path, input_type);
                             if (!sub_result.m_valid) {
+                                std::string const prefix =
+                                        label + " (pipeline '" + *parsed->pipeline_path + "'): ";
                                 for (auto const & err: sub_result.m_errors) {
-                                    state.m_errors->push_back(
-                                            label + " (pipeline '" + parsed->pipeline_path + "'): " + err);
+                                    state.m_errors->push_back(prefix + err);
                                 }
                             }
                             output_type = sub_result.m_output_type;
                         } else {
-                            validateSubPipelineFallbackJson(parsed->pipeline_path, label, *state.m_errors);
+                            validateSubPipelineFallbackJson(*parsed->pipeline_path, label, *state.m_errors);
+                        }
+                    } else if (has_inline && params.contains("inline_pipeline") &&
+                               !(state.m_allow_unbound_vars &&
+                                 detail::jsonContainsPlaceholder(params["inline_pipeline"]))) {
+                        if (!params["inline_pipeline"].is_object()) {
+                            state.m_errors->push_back(
+                                    label + ": 'inline_pipeline' must be a JSON object with a 'steps' array");
+                        } else {
+                            std::string const inline_str =
+                                    commands::normalizeJsonNumbers(rfl::json::write(*parsed->inline_pipeline));
+                            auto const & inline_validator = transformsV2InlineSubPipelineValidator();
+                            if (inline_validator) {
+                                auto sub_result = inline_validator(inline_str, input_type);
+                                if (!sub_result.m_valid) {
+                                    std::string const prefix = label + " (inline_pipeline): ";
+                                    for (auto const & err: sub_result.m_errors) {
+                                        state.m_errors->push_back(prefix + err);
+                                    }
+                                }
+                                output_type = sub_result.m_output_type;
+                            } else if (!params["inline_pipeline"].contains("steps") ||
+                                       !params["inline_pipeline"]["steps"].is_array()) {
+                                state.m_errors->push_back(
+                                        label + ": 'inline_pipeline' must be a JSON object with a 'steps' array");
+                            }
                         }
                     }
 
                     if (!parsed->output_key.empty()) {
                         state.m_known_data_keys[parsed->output_key] = output_type;
+                    }
+                    return;
+                }
+
+                if (cmd_name == "BuildTensorDesign") {
+                    auto const parsed =
+                            rfl::json::read<BuildTensorDesignParamsHeader, rfl::DefaultIfMissing>(params_json);
+                    if (!parsed) {
+                        return;
+                    }
+                    bool const has_path =
+                            parsed->design_json_path.has_value() && !parsed->design_json_path->empty();
+                    bool const has_inline_str =
+                            parsed->inline_design_json.has_value() && !parsed->inline_design_json->empty();
+                    bool const has_inline_obj = parsed->inline_design.has_value();
+                    int const source_count =
+                            static_cast<int>(has_path) + static_cast<int>(has_inline_str) +
+                            static_cast<int>(has_inline_obj);
+                    if (source_count != 1) {
+                        state.m_errors->push_back(
+                                label +
+                                ": specify exactly one of 'design_json_path', 'inline_design', or 'inline_design_json'");
+                    } else if (has_inline_obj && params.contains("inline_design") &&
+                               !params["inline_design"].is_object()) {
+                        state.m_errors->push_back(label + ": 'inline_design' must be a JSON object");
+                    }
+
+                    std::string resolved_out = parsed->output_key;
+                    if (resolved_out.empty() && has_inline_obj && params.contains("inline_design") &&
+                        params["inline_design"].is_object() &&
+                        params["inline_design"].contains("tensor_key") &&
+                        params["inline_design"]["tensor_key"].is_string()) {
+                        resolved_out = params["inline_design"]["tensor_key"].get<std::string>();
+                    }
+                    if (!resolved_out.empty()) {
+                        state.m_known_data_keys[resolved_out] = DM_DataType::Tensor;
                     }
                     return;
                 }
@@ -771,6 +862,10 @@ void validateSchemaHeaderAndKeys(
 
 void setTransformsV2SubPipelineValidator(TransformsV2SubPipelineValidator validator) {
     transformsV2SubPipelineValidator() = std::move(validator);
+}
+
+void setTransformsV2InlineSubPipelineValidator(TransformsV2InlineSubPipelineValidator validator) {
+    transformsV2InlineSubPipelineValidator() = std::move(validator);
 }
 
 void routeDiagnosticsToStderr() {

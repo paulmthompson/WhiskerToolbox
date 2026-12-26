@@ -191,7 +191,7 @@ Use the same `transformations` shape used by DataManager JSON loading. Root `"va
 
 ## Paths And Loops
 
-- Relative `data[].filepath`, `LoadData.filepath`, `RunTransformsV2Pipeline.pipeline_path`, and `RunTransformsV2PipelineAtTime.pipeline_path` values are resolved against the directory containing the pipeline JSON file.
+- Relative `data[].filepath`, `LoadData.filepath`, `RunTransformsV2Pipeline.pipeline_path`, `RunTransformsV2PipelineAtTime.pipeline_path`, and `BuildTensorDesign.design_json_path` values are resolved against the directory containing the pipeline JSON file.
 - Relative `saves[].path` and `SaveData.path` values are resolved against `--output-dir` when provided, or the directory containing the pipeline JSON file otherwise.
 
 ### Looping over data entries
@@ -235,6 +235,34 @@ Use `RunTransformsV2Pipeline` in `commands` to run a saved TransformsV2 pipeline
 
 For transforms that change sample count (for example `SincInterpolation`), register an upsampled `TimeFrame` first (for example with `UpsampleTimeFrame`) and pass `output_time_key`.
 
+To keep a workflow in a single JSON file and override step parameters directly from `--var` or `--params-file`, pass an `inline_pipeline` object instead of `pipeline_path` (and similarly `inline_design` on `BuildTensorDesign`):
+
+```json
+{
+  "schema_version": 2,
+  "variables": { "upsample_factor": 4 },
+  "commands": [
+    {
+      "command_name": "RunTransformsV2Pipeline",
+      "parameters": {
+        "input_key": "raw_signal",
+        "output_key": "upsampled_signal",
+        "output_time_key": "fast_time",
+        "inline_pipeline": {
+          "steps": [
+            {
+              "step_id": "sinc_0",
+              "transform_name": "SincInterpolation",
+              "parameters": { "upsampling_factor": "${upsample_factor}" }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
+```
+
 ## Schema Version & Static Validation (`--validate`)
 
 Add `"schema_version": 2` at the root of new pipeline templates to enable strict schema checks:
@@ -256,7 +284,7 @@ When invoked with `--validate --json`, `DataManagerPipelineRunner` skips `Python
 }
 ```
 
-Validation checks loader/saver format support and config schemas (`LoaderRegistry::validateLoadConfig()` / `validateSaveConfig()`), clock declarations, V1 transform names and step IDs, command names and parameter constraints, and nested `RunTransformsV2Pipeline` sub-pipeline JSON files including `TypeChainResolver` container compatibility — all without opening data files or creating `--output-dir`.
+Validation checks loader/saver format support and config schemas (`LoaderRegistry::validateLoadConfig()` / `validateSaveConfig()`), clock declarations, V1 transform names and step IDs, command names and parameter constraints, and nested `RunTransformsV2Pipeline` sub-pipelines (both external `pipeline_path` files and `inline_pipeline` JSON objects, including `TypeChainResolver` container compatibility) — all without opening data files or creating `--output-dir`.
 
 ## Machine-Readable I/O Introspection (`--describe-io` / `--dry-run --json`)
 

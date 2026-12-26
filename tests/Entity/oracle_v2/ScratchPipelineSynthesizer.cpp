@@ -389,9 +389,21 @@ std::string synthesizeRunTransformsPipelineCommandJson(
         }
     }
 
+    bool const use_inline = !inject_fault && ((rng() % 3ULL) == 0ULL);
+    std::optional<rfl::Generic> inline_obj;
+    if (use_inline) {
+        std::ifstream ifs(pipeline_path);
+        std::string const raw_json(
+                (std::istreambuf_iterator<char>(ifs)),
+                std::istreambuf_iterator<char>());
+        if (auto parsed = rfl::json::read<rfl::Generic>(raw_json)) {
+            inline_obj = std::move(parsed.value());
+        }
+    }
+
     if (single_frame_at_time) {
         // Exercise template substitution ("${current_frame}" / "${mark_frame}") ~40% of the time
-        if (!inject_fault && (rng() % 5ULL) < 2ULL) {
+        if (!inject_fault && !inline_obj.has_value() && (rng() % 5ULL) < 2ULL) {
             std::string const tmpl = ((rng() & 1ULL) != 0ULL) ? "${current_frame}" : "${mark_frame}";
             return std::string{"{\"input_key\":"} + rfl::json::write(input_key) +
                    ",\"output_key\":" + rfl::json::write(output_key) +
@@ -403,13 +415,19 @@ std::string synthesizeRunTransformsPipelineCommandJson(
                 .input_key = std::move(input_key),
                 .output_key = std::move(output_key),
                 .time = frame,
-                .pipeline_path = std::move(pipeline_path)});
+                .pipeline_path = inline_obj.has_value()
+                                         ? std::nullopt
+                                         : std::optional<std::string>{std::move(pipeline_path)},
+                .inline_pipeline = std::move(inline_obj)});
     }
 
     return rfl::json::write(commands::RunTransformsV2PipelineParams{
             .input_key = std::move(input_key),
             .output_key = std::move(output_key),
-            .pipeline_path = std::move(pipeline_path),
+            .pipeline_path = inline_obj.has_value()
+                                     ? std::nullopt
+                                     : std::optional<std::string>{std::move(pipeline_path)},
+            .inline_pipeline = std::move(inline_obj),
             .output_time_key = std::move(output_time_key)});
 }
 

@@ -421,6 +421,10 @@ void resolvePipelinePaths(
                                params.contains("pipeline_path") && params["pipeline_path"].is_string()) {
                         params["pipeline_path"] = detail::resolveRelativePathIfConcrete(
                                 params["pipeline_path"].get<std::string>(), base_path);
+                    } else if (name == "BuildTensorDesign" &&
+                               params.contains("design_json_path") && params["design_json_path"].is_string()) {
+                        params["design_json_path"] = detail::resolveRelativePathIfConcrete(
+                                params["design_json_path"].get<std::string>(), base_path);
                     }
                 });
     }

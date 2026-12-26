@@ -21,6 +21,7 @@
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/masks.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DataManager/JsonPipeline/JsonPipelineRunner.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"
@@ -449,4 +450,82 @@ TEST_CASE("RunTransformsV2Pipeline rejects type mismatch on existing output key"
     auto const result = cmd.execute(ctx);
     REQUIRE_FALSE(result.success);
     CHECK(result.error_message.find("different data type") != std::string::npos);
+}
+
+TEST_CASE("RunTransformsV2Pipeline supports inline_pipeline with CLI --var substitution and static validation",
+          "[transforms][commands][RunTransformsV2Pipeline][inline_pipeline]") {
+    Neuralyzer::Transforms::V2::register_transformsv2_commands();
+
+    SECTION("Rejects specifying both pipeline_path and inline_pipeline") {
+        auto inline_obj = rfl::json::read<rfl::Generic>(R"({"steps":[]})");
+        REQUIRE(inline_obj);
+
+        RunTransformsV2Pipeline cmd(RunTransformsV2PipelineParams{
+                .input_key = "input_masks",
+                .output_key = "mask_areas",
+                .pipeline_path = "some_file.json",
+                .inline_pipeline = std::move(inline_obj.value())});
+
+        CommandContext ctx;
+        ctx.data_manager = std::make_shared<DataManager>();
+        setupMaskInputData(*ctx.data_manager);
+        auto const res = cmd.execute(ctx);
+        REQUIRE_FALSE(res.success);
+        CHECK(res.error_message.find("inline_pipeline") != std::string::npos);
+    }
+
+    SECTION("JsonPipelineRunner validates and executes inline_pipeline with typed --var numeric overrides") {
+        nlohmann::json const pipeline_config = {
+                {"schema_version", 2},
+                {"variables", {{"upsample_factor", 2}}},
+                {"commands",
+                 nlohmann::json::array({{
+                         {"command_name", "RunTransformsV2Pipeline"},
+                         {"parameters",
+                          {
+                                  {"input_key", "ramp"},
+                                  {"output_key", "ramp_upsampled"},
+                                  {"inline_pipeline",
+                                   {
+                                           {"steps",
+                                            nlohmann::json::array({{
+                                                    {"step_id", "sinc_0"},
+                                                    {"transform_name", "SincInterpolation"},
+                                                    {"parameters",
+                                                     {
+                                                             {"upsampling_factor", "${upsample_factor}"},
+                                                             {"kernel_half_width", 4},
+                                                     }},
+                                            }})},
+                                   }},
+                          }},
+                 }})},
+        };
+
+        Neuralyzer::DataManagerPipeline::ValidatePipelineOptions val_opts;
+        val_opts.m_cli_vars = {{"upsample_factor", "4"}};
+        auto const val_res =
+                Neuralyzer::DataManagerPipeline::validateJsonPipeline(pipeline_config, val_opts);
+        INFO("Validation error: " << (val_res.m_errors.empty() ? "(none)" : val_res.m_errors.front()));
+        REQUIRE(val_res.m_valid);
+
+        auto const io_desc =
+                Neuralyzer::DataManagerPipeline::describeJsonPipelineIO(pipeline_config, val_opts);
+        REQUIRE(io_desc.m_valid);
+        CHECK(io_desc.m_inputs.empty());
+
+        DataManager dm;
+        setupSincInterpolationInput(dm);
+
+        Neuralyzer::DataManagerPipeline::JsonPipelineOptions run_opts;
+        run_opts.m_cli_vars = {{"upsample_factor", "4"}};
+        auto const run_res =
+                Neuralyzer::DataManagerPipeline::runJsonPipeline(dm, pipeline_config, ".", run_opts);
+        INFO("Run error: " << run_res.m_error_message);
+        REQUIRE(run_res.m_success);
+
+        auto const output = dm.getData<AnalogTimeSeries>("ramp_upsampled");
+        REQUIRE(output != nullptr);
+        CHECK(output->getNumSamples() == 17);
+    }
 }

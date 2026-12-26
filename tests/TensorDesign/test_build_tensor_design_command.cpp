@@ -7,6 +7,7 @@
 
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/CommandRegistry.hpp"
+#include "Commands/register_core_commands.hpp"
 #include "DataManager/DataManager.hpp"
 #include "DataManager/JsonPipeline/JsonPipelineRunner.hpp"
 #include "Entity/EntityRegistry.hpp"
@@ -19,6 +20,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <nlohmann/json.hpp>
+#include <rfl/json.hpp>
 
 #include <filesystem>
 #include <fstream>
@@ -223,4 +225,65 @@ TEST_CASE("BuildTensorDesign rejects invalid parameter combinations cleanly",
         commands::BuildTensorDesign cmd(std::move(p));
         CHECK_FALSE(cmd.execute(ctx).success);
     }
+
+    SECTION("Both design_json_path and inline_design provided") {
+        commands::BuildTensorDesignParams p;
+        p.output_key = "out";
+        p.design_json_path = "a.json";
+        p.inline_design = rfl::json::read<rfl::Generic>(R"({"columns":[]})").value();
+        commands::BuildTensorDesign cmd(std::move(p));
+        CHECK_FALSE(cmd.execute(ctx).success);
+    }
+}
+
+TEST_CASE("BuildTensorDesign executes structured inline_design with CLI --var substitution",
+          "[TensorDesign][Commands][inline_design]") {
+    commands::register_core_commands();
+    Neuralyzer::TensorDesign::register_tensordesign_commands();
+
+    auto dm = makeThreeKeypointDataManager();
+    auto const design_obj = nlohmann::json::parse(makeThreeKeypointDesignJson());
+
+    nlohmann::json const pipeline_json = {
+            {"schema_version", 2},
+            {"variables", {{"should_materialize", false}}},
+            {"commands",
+             nlohmann::json::array({{
+                     {"command_name", "BuildTensorDesign"},
+                     {"parameters",
+                      {
+                              {"output_key", "${target_tensor}"},
+                              {"inline_design", design_obj},
+                              {"materialize", "${should_materialize}"},
+                      }},
+             }})},
+    };
+
+    Neuralyzer::DataManagerPipeline::ValidatePipelineOptions val_opts;
+    val_opts.m_cli_vars = {
+            {"target_tensor", "kp_inline_obj"},
+            {"should_materialize", "true"}};
+    auto const val_res =
+            Neuralyzer::DataManagerPipeline::validateJsonPipeline(pipeline_json, val_opts);
+    INFO("Validation errors: " << (val_res.m_errors.empty() ? "(none)" : val_res.m_errors.front()));
+    REQUIRE(val_res.m_valid);
+
+    auto const io_desc =
+            Neuralyzer::DataManagerPipeline::describeJsonPipelineIO(pipeline_json, val_opts);
+    REQUIRE(io_desc.m_valid);
+    CHECK(io_desc.m_inputs.empty());
+
+    Neuralyzer::DataManagerPipeline::JsonPipelineOptions run_opts;
+    run_opts.m_cli_vars = val_opts.m_cli_vars;
+    auto const run_res =
+            Neuralyzer::DataManagerPipeline::runJsonPipeline(*dm, pipeline_json, ".", run_opts);
+    INFO("Run error: " << run_res.m_error_message);
+    REQUIRE(run_res.m_success);
+
+    auto const tensor = dm->getData<TensorData>("kp_inline_obj");
+    REQUIRE(tensor != nullptr);
+    CHECK(tensor->numRows() == 4);
+    CHECK(tensor->numColumns() == 6);
+    CHECK(tensor->storage().getStorageType() == TensorStorageType::Armadillo);
+    CHECK_THAT(tensor->row(2)[0], WithinAbs(12.0f, 1e-5));
 }

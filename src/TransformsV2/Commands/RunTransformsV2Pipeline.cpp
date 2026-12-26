@@ -6,6 +6,7 @@
 #include "Commands/RunTransformsV2Pipeline.hpp"
 
 #include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/VariableSubstitution.hpp"
 #include "Commands/TransformsV2PipelineOutput.hpp"
 
 #include "DataManager/DataManager.hpp"
@@ -53,9 +54,13 @@ CommandResult RunTransformsV2Pipeline::execute(CommandContext const & ctx) {
                 std::string(kCommandName) + ": output_key must not be empty");
     }
 
-    if (_params.pipeline_path.empty()) {
+    bool const has_path =
+            _params.pipeline_path.has_value() && !_params.pipeline_path->empty();
+    bool const has_inline = _params.inline_pipeline.has_value();
+    if (has_path == has_inline) {
         return CommandResult::error(
-                std::string(kCommandName) + ": pipeline_path must not be empty");
+                std::string(kCommandName) +
+                ": specify exactly one of 'pipeline_path' or 'inline_pipeline'");
     }
 
     auto const input_variant = ctx.data_manager->getDataVariant(_params.input_key);
@@ -77,11 +82,15 @@ CommandResult RunTransformsV2Pipeline::execute(CommandContext const & ctx) {
     }
 
     auto const pipeline_result =
-            Neuralyzer::Transforms::V2::Examples::loadPipelineFromFile(_params.pipeline_path);
+            has_path ? Neuralyzer::Transforms::V2::Examples::loadPipelineFromFile(
+                               *_params.pipeline_path)
+                     : Neuralyzer::Transforms::V2::Examples::loadPipelineFromJson(
+                               normalizeJsonNumbers(rfl::json::write(*_params.inline_pipeline)));
     if (!pipeline_result) {
+        std::string const source_label =
+                has_path ? ("'" + *_params.pipeline_path + "'") : std::string("inline_pipeline");
         return CommandResult::error(
-                std::string(kCommandName) + ": failed to load pipeline '" +
-                _params.pipeline_path + "': " +
+                std::string(kCommandName) + ": failed to load pipeline " + source_label + ": " +
                 pipeline_result.error().what());
     }
 

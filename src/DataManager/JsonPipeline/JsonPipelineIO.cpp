@@ -48,6 +48,13 @@ struct V2PipelinePathHeader {
 };
 
 /**
+ * @brief Reflect-cpp projection for BuildTensorDesign design_json_path field.
+ */
+struct TensorDesignPathHeader {
+    std::optional<std::string> design_json_path;
+};
+
+/**
  * @brief Reflect-cpp projection for optional DeepLearning model/config path fields.
  */
 struct DeepLearningPathHeader {
@@ -264,6 +271,14 @@ void collectCommandIO(
                 if (auto const parsed = rfl::json::read<V2PipelinePathHeader, rfl::DefaultIfMissing>(params_json);
                     parsed && parsed->pipeline_path.has_value()) {
                     recordPath(*parsed->pipeline_path, input_base_dir, frame.bindings, inputs, dynamic_patterns, dynamic_io);
+                }
+                continue;
+            }
+
+            if (cmd_name == "BuildTensorDesign") {
+                if (auto const parsed = rfl::json::read<TensorDesignPathHeader, rfl::DefaultIfMissing>(params_json);
+                    parsed && parsed->design_json_path.has_value()) {
+                    recordPath(*parsed->design_json_path, input_base_dir, frame.bindings, inputs, dynamic_patterns, dynamic_io);
                 }
                 continue;
             }

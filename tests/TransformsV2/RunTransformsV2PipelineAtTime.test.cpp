@@ -511,3 +511,41 @@ TEST_CASE("executeSequence substitutes current_frame into RunTransformsV2Pipelin
     INFO("Error: " << out.result.error_message);
     REQUIRE(out.result.success);
 }
+
+TEST_CASE("RunTransformsV2PipelineAtTime executes inline_pipeline and enforces mutual exclusion",
+          "[transforms][commands][RunTransformsV2PipelineAtTime][inline_pipeline]") {
+    auto const inline_json = savePipelineToJson(makeMinimalDescriptor());
+    auto parsed_inline = rfl::json::read<rfl::Generic>(inline_json);
+    REQUIRE(parsed_inline);
+
+    CommandContext ctx;
+    ctx.data_manager = std::make_shared<DataManager>();
+    setupMaskInputData(*ctx.data_manager);
+
+    SECTION("Rejects both pipeline_path and inline_pipeline") {
+        RunTransformsV2PipelineAtTime both_cmd(RunTransformsV2PipelineAtTimeParams{
+                .input_key = "input_masks",
+                .output_key = "dst",
+                .time = 0,
+                .pipeline_path = "other.json",
+                .inline_pipeline = parsed_inline.value()});
+        auto const res = both_cmd.execute(ctx);
+        REQUIRE_FALSE(res.success);
+        CHECK(res.error_message.find("inline_pipeline") != std::string::npos);
+    }
+
+    SECTION("Executes single-frame transform from inline_pipeline") {
+        RunTransformsV2PipelineAtTime inline_cmd(RunTransformsV2PipelineAtTimeParams{
+                .input_key = "input_masks",
+                .output_key = "dst_inline",
+                .time = 0,
+                .inline_pipeline = std::move(parsed_inline.value())});
+        auto const res = inline_cmd.execute(ctx);
+        INFO("Error: " << res.error_message);
+        REQUIRE(res.success);
+
+        auto const dst = ctx.data_manager->getData<RaggedAnalogTimeSeries>("dst_inline");
+        REQUIRE(dst != nullptr);
+        CHECK(dst->getAtTime(TimeFrameIndex(0)).size() == 1);
+    }
+}

@@ -113,6 +113,13 @@ using TransformsV2SubPipelineValidator = std::function<SubPipelineValidationResu
         std::optional<DM_DataType> input_type)>;
 
 /**
+ * @brief Callback type for validating an inline TransformsV2 sub-pipeline JSON string without file I/O.
+ */
+using TransformsV2InlineSubPipelineValidator = std::function<SubPipelineValidationResult(
+        std::string const & pipeline_json,
+        std::optional<DM_DataType> input_type)>;
+
+/**
  * @brief Options controlling zero-I/O static validation of a JSON pipeline.
  */
 struct ValidatePipelineOptions {
@@ -156,6 +163,13 @@ struct PipelineIODescription {
  *        or empty function to clear.
  */
 void setTransformsV2SubPipelineValidator(TransformsV2SubPipelineValidator validator);
+
+/**
+ * @brief Register an inline TransformsV2 sub-pipeline JSON validator callback for zero-I/O deep validation.
+ * @param validator Callback invoked for `inline_pipeline` objects on RunTransformsV2Pipeline*,
+ *        or empty function to clear.
+ */
+void setTransformsV2InlineSubPipelineValidator(TransformsV2InlineSubPipelineValidator validator);
 
 /**
  * @brief Route diagnostic logging (spdlog) to stderr so stdout remains clean for machine-readable JSON output.

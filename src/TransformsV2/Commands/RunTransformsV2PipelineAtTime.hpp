@@ -9,7 +9,10 @@
 #include "Commands/Core/CommandResult.hpp"
 #include "Commands/Core/ICommand.hpp"
 
+#include <rfl/Generic.hpp>
+
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace commands {
@@ -22,11 +25,14 @@ struct RunTransformsV2PipelineAtTimeParams {
     std::string output_key;
     /// Frame index; sequence JSON may use "${current_frame}" / "${mark_frame}" templates
     int64_t time = 0;
-    std::string pipeline_path;
+    /// Path to a saved TransformsV2 pipeline JSON file (mutually exclusive with `inline_pipeline`).
+    std::optional<std::string> pipeline_path{};
+    /// Structured inline `PipelineDescriptor` JSON object (mutually exclusive with `pipeline_path`).
+    std::optional<rfl::Generic> inline_pipeline{};
 };
 
 /**
- * @brief Runs a saved TransformsV2 pipeline on one frame
+ * @brief Runs a saved or inline TransformsV2 pipeline on one frame
  */
 class RunTransformsV2PipelineAtTime : public ICommand {
 public:
@@ -39,6 +45,7 @@ public:
     [[nodiscard]] std::string toJson() const override;
 
     /// @pre `ctx.data_manager` is non-null; `input_key` and `output_key` are non-empty
+    /// @pre Exactly one of non-empty `pipeline_path` or `inline_pipeline` is provided
     /// @pre `input_key` exists in the DataManager
     /// @post On success, `output_key` is created or updated with pipeline output at `time`
     CommandResult execute(CommandContext const & ctx) override;

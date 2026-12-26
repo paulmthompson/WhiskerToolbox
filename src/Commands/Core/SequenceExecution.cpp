@@ -86,6 +86,8 @@ void transformCommandPathFields(nlohmann::json & root_params,
         } else if (current.command_name == "RunTransformsV2Pipeline" ||
                    current.command_name == "RunTransformsV2PipelineAtTime") {
             transformKey("pipeline_path");
+        } else if (current.command_name == "BuildTensorDesign") {
+            transformKey("design_json_path");
         } else if (current.command_name == "ForEachKey" && cmd_obj.contains("commands") &&
                    cmd_obj["commands"].is_array()) {
             for (auto & sub: cmd_obj["commands"]) {

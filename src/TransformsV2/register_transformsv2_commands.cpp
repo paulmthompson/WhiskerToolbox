@@ -23,19 +23,11 @@ namespace Neuralyzer::Transforms::V2 {
 
 namespace {
 
-[[nodiscard]] DataManagerPipeline::SubPipelineValidationResult validateSubPipelineFile(
-        std::string const & pipeline_path,
+[[nodiscard]] DataManagerPipeline::SubPipelineValidationResult validateLoadedSubPipeline(
+        TransformPipeline const & pipeline,
         std::optional<DM_DataType> const input_type) {
     DataManagerPipeline::SubPipelineValidationResult result;
 
-    auto pipeline_res = Examples::loadPipelineFromFile(pipeline_path);
-    if (!pipeline_res) {
-        result.m_valid = false;
-        result.m_errors.emplace_back(pipeline_res.error().what());
-        return result;
-    }
-
-    auto const & pipeline = pipeline_res.value();
     if (!input_type.has_value()) {
         result.m_valid = true;
         return result;
@@ -76,6 +68,32 @@ namespace {
     result.m_valid = true;
     result.m_output_type = Neuralyzer::TypeTraits::containerTypeIndexToDmDataType(chain.output_container_type);
     return result;
+}
+
+[[nodiscard]] DataManagerPipeline::SubPipelineValidationResult validateSubPipelineFile(
+        std::string const & pipeline_path,
+        std::optional<DM_DataType> const input_type) {
+    auto pipeline_res = Examples::loadPipelineFromFile(pipeline_path);
+    if (!pipeline_res) {
+        DataManagerPipeline::SubPipelineValidationResult result;
+        result.m_valid = false;
+        result.m_errors.emplace_back(pipeline_res.error().what());
+        return result;
+    }
+    return validateLoadedSubPipeline(pipeline_res.value(), input_type);
+}
+
+[[nodiscard]] DataManagerPipeline::SubPipelineValidationResult validateSubPipelineJson(
+        std::string const & pipeline_json,
+        std::optional<DM_DataType> const input_type) {
+    auto pipeline_res = Examples::loadPipelineFromJson(pipeline_json);
+    if (!pipeline_res) {
+        DataManagerPipeline::SubPipelineValidationResult result;
+        result.m_valid = false;
+        result.m_errors.emplace_back(pipeline_res.error().what());
+        return result;
+    }
+    return validateLoadedSubPipeline(pipeline_res.value(), input_type);
 }
 
 }// namespace
@@ -119,6 +137,7 @@ void register_transformsv2_commands() {
     }
 
     DataManagerPipeline::setTransformsV2SubPipelineValidator(validateSubPipelineFile);
+    DataManagerPipeline::setTransformsV2InlineSubPipelineValidator(validateSubPipelineJson);
 }
 
 }// namespace Neuralyzer::Transforms::V2

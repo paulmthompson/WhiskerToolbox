@@ -5,6 +5,7 @@
 #include "TensorDesign/Commands/BuildTensorDesign.hpp"
 
 #include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/VariableSubstitution.hpp"
 #include "DataManager/DataManager.hpp"
 #include "TensorDesign/TensorDesignBuilder.hpp"
 #include "Tensors/TensorData.hpp"
@@ -47,16 +48,19 @@ CommandResult BuildTensorDesign::execute(CommandContext const & ctx) {
 
     bool const has_path =
             _params.design_json_path.has_value() && !_params.design_json_path->empty();
-    bool const has_inline =
+    bool const has_inline_str =
             _params.inline_design_json.has_value() && !_params.inline_design_json->empty();
-    if (has_path == has_inline) {
+    bool const has_inline_obj = _params.inline_design.has_value();
+    int const source_count =
+            static_cast<int>(has_path) + static_cast<int>(has_inline_str) + static_cast<int>(has_inline_obj);
+    if (source_count != 1) {
         return CommandResult::error(
                 std::string(kCommandName) +
-                ": specify exactly one of 'design_json_path' or 'inline_design_json'");
+                ": specify exactly one of 'design_json_path', 'inline_design', or 'inline_design_json'");
     }
 
     std::string design_json;
-    if (_params.design_json_path.has_value() && !_params.design_json_path->empty()) {
+    if (has_path) {
         std::string const & path = _params.design_json_path.value();
         std::error_code ec;
         if (std::filesystem::is_directory(path, ec)) {
@@ -78,6 +82,8 @@ CommandResult BuildTensorDesign::execute(CommandContext const & ctx) {
                     path + "'");
         }
         design_json = buffer.str();
+    } else if (_params.inline_design.has_value()) {
+        design_json = normalizeJsonNumbers(rfl::json::write(*_params.inline_design));
     } else if (_params.inline_design_json.has_value()) {
         design_json = _params.inline_design_json.value();
     }

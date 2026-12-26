@@ -31,10 +31,17 @@ inline void annotateBuildTensorDesignSchema(ParameterSchema & schema) {
     auto & design_json_path = requireField(schema, "design_json_path");
     design_json_path.path_field_kind = PathFieldKind::FilePath;
     design_json_path.tooltip =
-            "Path to a declarative TensorDesign JSON file (mutually exclusive with inline_design_json)";
+            "Path to a declarative TensorDesign JSON file (mutually exclusive with inline_design and inline_design_json)";
 
-    requireField(schema, "inline_design_json").tooltip =
-            "Inline declarative TensorDesign JSON envelope string (mutually exclusive with design_json_path)";
+    auto & inline_design_json = requireField(schema, "inline_design_json");
+    inline_design_json.tooltip =
+            "Inline declarative TensorDesign JSON envelope string (mutually exclusive with design_json_path and inline_design)";
+    inline_design_json.is_advanced = true;
+
+    auto & inline_design = requireField(schema, "inline_design");
+    inline_design.tooltip =
+            "Structured inline TensorDesignSpec JSON object (mutually exclusive with design_json_path and inline_design_json)";
+    inline_design.is_advanced = true;
 
     requireField(schema, "output_time_key").tooltip =
             "Optional TimeFrame key override; leave empty to resolve from design JSON or row source";

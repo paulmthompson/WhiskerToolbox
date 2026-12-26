@@ -16,6 +16,8 @@
 #include "Commands/Core/CommandResult.hpp"
 #include "Commands/Core/ICommand.hpp"
 
+#include <rfl/Generic.hpp>
+
 #include <optional>
 #include <string>
 
@@ -27,12 +29,14 @@ namespace commands {
 struct BuildTensorDesignParams {
     /// Destination key in DataManager for the built TensorData (overrides tensor_key in JSON when non-empty).
     std::string output_key;
-    /// Optional path to a declarative TensorDesign JSON file (mutually exclusive with inline_design_json).
-    std::optional<std::string> design_json_path;
-    /// Optional inline declarative TensorDesign JSON string (mutually exclusive with design_json_path).
-    std::optional<std::string> inline_design_json;
+    /// Optional path to a declarative TensorDesign JSON file (mutually exclusive with inline_design / inline_design_json).
+    std::optional<std::string> design_json_path{};
+    /// Optional inline declarative TensorDesign JSON string (mutually exclusive with design_json_path / inline_design).
+    std::optional<std::string> inline_design_json{};
+    /// Optional structured inline TensorDesignSpec JSON object supporting typed --var substitution.
+    std::optional<rfl::Generic> inline_design{};
     /// Optional TimeKey override (when absent/empty, resolves from design JSON or row source).
-    std::optional<std::string> output_time_key;
+    std::optional<std::string> output_time_key{};
     /// When true, materialize lazy columns into contiguous Armadillo storage before registration.
     bool materialize = false;
 };
@@ -51,7 +55,7 @@ public:
     [[nodiscard]] std::string toJson() const override;
 
     /// @pre `ctx.data_manager` is non-null.
-    /// @pre Exactly one of `design_json_path` or `inline_design_json` is non-empty.
+    /// @pre Exactly one of non-empty `design_json_path`, `inline_design`, or non-empty `inline_design_json` is provided.
     /// @post On success, the assembled `TensorData` is registered under `output_key` (or design JSON `tensor_key`).
     CommandResult execute(CommandContext const & ctx) override;
 
