@@ -59,6 +59,13 @@ constexpr qint64 kHoverUpdateSlowThresholdUs = 1000;
     return timer.nsecsElapsed() / 1000;
 }
 
+[[nodiscard]] ClockTicks resolveClockTicks(TimePosition const & position) {
+    if (position.time_frame && position.time_frame->getTotalFrameCount() > 0) {
+        return position.time_frame->getTimeAtIndex(position.index);
+    }
+    return ClockTicks{position.index.getValue()};
+}
+
 }// namespace
 
 Media_Window::Media_Window(std::shared_ptr<DataManager> data_manager, QObject * parent)
@@ -1311,8 +1318,7 @@ void Media_Window::_plotLineData() {
         return;// No valid time position
     }
 
-    // Create TimeIndexAndFrame from current_position for data access
-    TimeIndexAndFrame const time_index_and_frame(current_position.index, current_position.time_frame.get());
+    ClockTicks const current_ticks = resolveClockTicks(current_position);
 
     // Iterate over line options from state registry
     auto const line_keys = _media_widget_state->displayOptions().keys<LineDisplayOptions>();
@@ -1326,9 +1332,8 @@ void Media_Window::_plotLineData() {
         auto line_data = _data_manager->getData<LineData>(line_key);
         if (!line_data) continue;
 
-        // Use TimeIndexAndFrame - conversion handled internally
-        auto lineData = line_data->getAtTime(time_index_and_frame);
-        auto entityIds = line_data->getEntityIdsAtTime(current_position.index, *current_position.time_frame);
+        auto lineData = line_data->getAtTime(current_ticks);
+        auto entityIds = line_data->getEntityIdsAtTime(current_ticks);
 
         // Compute scaling factors using the unified coordinate system
         auto const factors = computeScalingFactors(
@@ -1468,8 +1473,7 @@ void Media_Window::_plotMaskData() {
         return;// No valid time position
     }
 
-    // Create TimeIndexAndFrame from current_position for data access
-    TimeIndexAndFrame const time_index_and_frame(current_position.index, current_position.time_frame.get());
+    ClockTicks const current_ticks = resolveClockTicks(current_position);
 
     // Iterate over mask options from state registry
     auto const mask_keys = _media_widget_state->displayOptions().keys<MaskDisplayOptions>();
@@ -1487,22 +1491,16 @@ void Media_Window::_plotMaskData() {
 
         // Check for preview data first
         std::vector<Mask2D> maskData;
-        std::vector<Mask2D> maskData2;
 
         if (_mask_preview_active && _preview_mask_data.count(mask_key) > 0) {
             // Use preview data
             maskData = _preview_mask_data[mask_key];
-            maskData2.clear();// No time -1 data for preview
         } else {
-            // Use original data - TimeIndexAndFrame handles conversion internally
-            auto mask_data_view = mask->getAtTime(time_index_and_frame);
+            auto mask_data_view = mask->getAtTime(current_ticks);
             maskData = std::vector<Mask2D>(mask_data_view.begin(), mask_data_view.end());
-            auto mask_data_view2 = mask->getAtTime(TimeFrameIndex(-1));
-            maskData2 = std::vector<Mask2D>(mask_data_view2.begin(), mask_data_view2.end());
         }
 
         _plotSingleMaskData(maskData, image_size, plot_color, mask_config);
-        _plotSingleMaskData(maskData2, image_size, plot_color, mask_config);
 
         // Plot bounding boxes if enabled
         if (mask_config->show_bounding_box) {
@@ -1513,32 +1511,7 @@ void Media_Window::_plotMaskData() {
             auto const xAspect = static_cast<qreal>(bb_factors.x);
             auto const yAspect = static_cast<qreal>(bb_factors.y);
 
-            // For current time masks
             for (auto const & single_mask: maskData) {
-                if (!single_mask.empty()) {
-                    auto bounding_box = get_bounding_box(single_mask);
-                    auto min_point = bounding_box.first;
-                    auto max_point = bounding_box.second;
-
-                    // Scale coordinates to canvas using mask image size
-                    qreal const min_x = static_cast<qreal>(min_point.x) * xAspect;
-                    qreal const min_y = static_cast<qreal>(min_point.y) * yAspect;
-                    qreal const max_x = static_cast<qreal>(max_point.x) * xAspect;
-                    qreal const max_y = static_cast<qreal>(max_point.y) * yAspect;
-
-                    // Draw bounding box rectangle (no fill, just outline)
-                    QPen boundingBoxPen(plot_color);
-                    boundingBoxPen.setWidth(2);
-                    QBrush const emptyBrush(Qt::NoBrush);
-
-                    auto boundingBoxRect = addRect(min_x, min_y, max_x - min_x, max_y - min_y,
-                                                   boundingBoxPen, emptyBrush);
-                    _mask_bounding_boxes.append(boundingBoxRect);
-                }
-            }
-
-            // For time -1 masks
-            for (auto const & single_mask: maskData2) {
                 if (!single_mask.empty()) {
                     auto bounding_box = get_bounding_box(single_mask);
                     auto min_point = bounding_box.first;
@@ -1571,21 +1544,7 @@ void Media_Window::_plotMaskData() {
             uint32_t const outline_height =
                     image_size.height > 0 ? static_cast<uint32_t>(image_size.height) : UINT32_MAX;
 
-            // For current time masks
             for (auto const & single_mask: maskData) {
-                if (!single_mask.empty()) {
-                    // Generate outline mask with thickness of 2 pixels
-                    auto outline_mask = generate_outline_mask(single_mask, 2, outline_width, outline_height);
-
-                    if (!outline_mask.empty()) {
-                        // Plot the outline mask using the same approach as regular masks
-                        _plotSingleMaskData({outline_mask}, image_size, outline_color, mask_config);
-                    }
-                }
-            }
-
-            // For time -1 masks
-            for (auto const & single_mask: maskData2) {
                 if (!single_mask.empty()) {
                     // Generate outline mask with thickness of 2 pixels
                     auto outline_mask = generate_outline_mask(single_mask, 2, outline_width, outline_height);
@@ -1637,8 +1596,7 @@ QImage Media_Window::_applyTransparencyMasks(QImage const & media_image) {
         return media_image;// No valid time position
     }
 
-    // Create TimeIndexAndFrame from current_position for data access
-    TimeIndexAndFrame const time_index_and_frame(current_position.index, current_position.time_frame.get());
+    ClockTicks const current_ticks = resolveClockTicks(current_position);
 
     QImage final_image = media_image;
 
@@ -1660,8 +1618,7 @@ QImage Media_Window::_applyTransparencyMasks(QImage const & media_image) {
 
         std::cout << "Mask image size: " << image_size.width << "x" << image_size.height << std::endl;
 
-        // Use TimeIndexAndFrame - conversion handled internally
-        auto maskData = mask_data->getAtTime(time_index_and_frame);
+        auto maskData = mask_data->getAtTime(current_ticks);
 
         std::cout << "Mask data size: " << maskData.size() << std::endl;
 
@@ -1708,8 +1665,7 @@ void Media_Window::_plotPointData() {
         return;// No valid time position
     }
 
-    // Create TimeIndexAndFrame from current_position for data access
-    TimeIndexAndFrame const time_index_and_frame(current_position.index, current_position.time_frame.get());
+    ClockTicks const current_ticks = resolveClockTicks(current_position);
 
     // Iterate over point options from state registry
     auto const point_keys = _media_widget_state->displayOptions().keys<PointDisplayOptions>();
@@ -1730,9 +1686,8 @@ void Media_Window::_plotPointData() {
         auto const xAspect = static_cast<qreal>(factors.x);
         auto const yAspect = static_cast<qreal>(factors.y);
 
-        // Use TimeIndexAndFrame - conversion handled internally
-        auto pointData = point->getAtTime(time_index_and_frame);
-        auto entityIds = point->getEntityIdsAtTime(current_position.index, *current_position.time_frame);
+        auto pointData = point->getAtTime(current_ticks);
+        auto entityIds = point->getEntityIdsAtTime(current_ticks);
 
         // Get configurable point size
         auto const point_size = static_cast<qreal>(point_config->point_size);
@@ -2576,9 +2531,9 @@ std::optional<MediaSelectionHit> Media_Window::_computeLineHitAtPosition(
         return std::nullopt;
     }
 
-    TimeIndexAndFrame const time_index_and_frame(current_position.index, current_position.time_frame.get());
-    auto const & lines = line_data->getAtTime(time_index_and_frame);
-    auto const & entity_ids = line_data->getEntityIdsAtTime(current_position.index, *current_position.time_frame);
+    ClockTicks const current_ticks = resolveClockTicks(current_position);
+    auto const lines = line_data->getAtTime(current_ticks);
+    auto const entity_ids = line_data->getEntityIdsAtTime(current_ticks);
 
     if (lines.size() != entity_ids.size()) {
         return std::nullopt;
@@ -2649,9 +2604,9 @@ std::optional<MediaSelectionHit> Media_Window::_computePointHitAtPosition(
         return std::nullopt;
     }
 
-    TimeIndexAndFrame const time_index_and_frame(current_position.index, current_position.time_frame.get());
-    auto const & points = point_data->getAtTime(time_index_and_frame);
-    auto const & entity_ids = point_data->getEntityIdsAtTime(current_position.index, *current_position.time_frame);
+    ClockTicks const current_ticks = resolveClockTicks(current_position);
+    auto const points = point_data->getAtTime(current_ticks);
+    auto const entity_ids = point_data->getEntityIdsAtTime(current_ticks);
 
     if (points.size() != entity_ids.size()) {
         return std::nullopt;
@@ -2710,9 +2665,9 @@ std::optional<MediaSelectionHit> Media_Window::_computeMaskHitAtPosition(
         return std::nullopt;
     }
 
-    TimeIndexAndFrame const time_index_and_frame(current_position.index, current_position.time_frame.get());
-    auto const & masks = mask_data->getAtTime(time_index_and_frame);
-    auto const & entity_ids = mask_data->getEntityIdsAtTime(current_position.index, *current_position.time_frame);
+    ClockTicks const current_ticks = resolveClockTicks(current_position);
+    auto const masks = mask_data->getAtTime(current_ticks);
+    auto const entity_ids = mask_data->getEntityIdsAtTime(current_ticks);
 
     if (masks.size() != entity_ids.size()) {
         return std::nullopt;

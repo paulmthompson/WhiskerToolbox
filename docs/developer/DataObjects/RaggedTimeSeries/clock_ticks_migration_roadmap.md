@@ -285,14 +285,14 @@ Immediately shed dead pre-view / pre-unification APIs and non-receipt duplicates
   - Update `tests/Entity/oracle_v2/` (`ShadowOracle` method tables) and unit tests to invoke the zero-allocation `*WithReceipt` variants directly.
 - [x] **1.4 Delete Obsolete `RaggedAnalogTimeSeries` Wrappers (`0` prod callers):**
   - Delete `getDataAtTime` (both overloads), `getValuesAtTimeVec`, `getTimeIndices`, and `time_slices` from `RaggedAnalogTimeSeries.hpp` & `.cpp`; update tests in `ragged_analog_storage_test.cpp` to use `getSpanAtTime` / `getAtTime` / `getTimesWithData` / `elementsView`.
-- [ ] **1.5 Migrate Single `emplaceAtTime` Production Call:**
+- [x] **1.5 Migrate Single `emplaceAtTime` Production Call:**
   - Migrate `src/DataObjects/Masks/utils/mask_utils.cpp:53` to `MaskData::builder()` (retiring `emplaceAtTime` after test cleanup in Pass 6).
 
 ---
 
 ### Pass 2 — Wave 1: Eliminate All `TimeIndexAndFrame`, 2-Arg `(idx, *tf)`, & `convertTo` Call Sites
 Migrate every caller that already converts between clocks (projecting `TimePosition` to `ClockTicks` locally so `TimePosition` stays on the retirement path):
-- [ ] **2.1 `Media_Widget`:**
+- [x] **2.1 `Media_Widget`:**
   - `src/WhiskerToolbox/Media_Widget/Rendering/Media_Window/Media_Window.cpp`: replace all 7 `getAtTime(time_index_and_frame)` and 5 `getEntityIdsAtTime(idx, *tf)` calls with `ClockTicks`; **remove** the legacy `mask->getAtTime(TimeFrameIndex(-1))` static-mask sentinel lookup at line 1500.
   - `src/WhiskerToolbox/Media_Widget/UI/SubWidgets/MediaMask_Widget/MediaMask_Widget.cpp`: replace all `clearAtTime`, `addAtTime`, `getAtTime`, and `convertTo` calls (lines 396–440, 506–543, 603–647) with `ClockTicks`.
   - `src/WhiskerToolbox/Media_Widget/UI/SubWidgets/MediaPoint_Widget/MediaPoint_Widget.cpp`: replace `convertTo` + `addAtTime` (lines 232–236) with `ClockTicks`.

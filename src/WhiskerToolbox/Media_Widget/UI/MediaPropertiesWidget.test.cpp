@@ -402,8 +402,11 @@ TEST_CASE("MediaPropertiesWidget brush drag creates mask pixels", "[MediaPropert
     QCoreApplication::processEvents();
 
     // Verify that mask now contains pixels at current time/frame
-    auto current_index_and_frame = TimeIndexAndFrame(state->current_position.index, state->current_position.time_frame.get());
-    auto const & masks_at_time = mask->getAtTime(current_index_and_frame);
+    ClockTicks const current_ticks =
+            state->current_position.time_frame
+                    ? state->current_position.time_frame->getTimeAtIndex(state->current_position.index)
+                    : ClockTicks{state->current_position.index.getValue()};
+    auto const masks_at_time = mask->getAtTime(current_ticks);
     REQUIRE(!masks_at_time.empty());
     // Check total pixels in primary mask > 0
     REQUIRE(!masks_at_time[0].empty());
@@ -513,8 +516,11 @@ TEST_CASE("MediaPropertiesWidget brush drag creates mask pixels (non-default mas
     REQUIRE(invoked);
     QCoreApplication::processEvents();
 
-    auto const current_index_and_frame = TimeIndexAndFrame(state->current_position.index, state->current_position.time_frame.get());
-    auto const & masks_at_time = mask->getAtTime(current_index_and_frame);
+    ClockTicks const current_ticks =
+            state->current_position.time_frame
+                    ? state->current_position.time_frame->getTimeAtIndex(state->current_position.index)
+                    : ClockTicks{state->current_position.index.getValue()};
+    auto const masks_at_time = mask->getAtTime(current_ticks);
     // Expected to be non-empty if scaling from canvas->mask coordinates is correct
     REQUIRE(!masks_at_time.empty());
     REQUIRE(!masks_at_time[0].empty());

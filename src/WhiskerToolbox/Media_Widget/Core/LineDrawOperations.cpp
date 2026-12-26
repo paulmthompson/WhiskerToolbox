@@ -14,6 +14,8 @@
 
 #include <QString>
 
+#include <algorithm>
+
 Point2D<float> mediaCoordsToLineDataCoords(float x_media,
                                            float y_media,
                                            Media_Window const * scene,
@@ -47,7 +49,7 @@ Point2D<float> mediaCoordsToLineDataCoords(float x_media,
 }
 
 std::optional<EntityId> commitNewLineAtTime(LineData & line_data,
-                                            TimeFrameIndex time,
+                                            ClockTicks time,
                                             Line2D const & line,
                                             NotifyObservers notify) {
     EntityId const entity_id = line_data.addAtTime(time, line, notify);
@@ -57,7 +59,7 @@ std::optional<EntityId> commitNewLineAtTime(LineData & line_data,
     return entity_id;
 }
 
-bool entityExistsAtTime(LineData const & line_data, EntityId entity_id, TimeFrameIndex time) {
-    auto const entity_time = line_data.getTimeByEntityId(entity_id);
-    return entity_time.has_value() && entity_time.value() == time;
+bool entityExistsAtTime(LineData const & line_data, EntityId entity_id, ClockTicks time) {
+    auto const ids_at_time = line_data.getEntityIdsAtTime(time);
+    return std::ranges::find(ids_at_time, entity_id) != ids_at_time.end();
 }

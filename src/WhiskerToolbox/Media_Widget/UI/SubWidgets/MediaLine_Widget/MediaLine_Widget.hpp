@@ -4,7 +4,7 @@
 
 #include "CoreGeometry/lines.hpp"
 #include "Entity/EntityId.hpp"
-#include "TimeFrame/TimeFrameIndex.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 
 #include <QMap>
 #include <QWidget>
@@ -104,15 +104,15 @@ private:
     bool _is_smooth_dragging{false};
 
     void _setupSelectionModePages();
-    void _addPointToLine(float x_media, float y_media, TimeFrameIndex current_time);
+    void _addPointToLine(float x_media, float y_media, ClockTicks current_ticks);
     void _handlePenToolClick(float x_media, float y_media);
     void _createNewLineAtCurrentTime(float x_media, float y_media, std::string const & line_key);
     void _switchPenTargetToSelectedLine();
-    [[nodiscard]] std::optional<TimeFrameIndex> _currentLineTime(std::string const & line_key) const;
+    [[nodiscard]] std::optional<ClockTicks> _currentClockTicks() const;
     [[nodiscard]] std::string _resolveSelectedLineKey() const;
-    void _deleteNearestVertexFromLine(float x_media, float y_media, TimeFrameIndex current_time);
-    void _erasePointsFromLine(float x_media, float y_media, TimeFrameIndex current_time);
-    void _smoothPointsInLine(float x_media, float y_media, TimeFrameIndex current_time);
+    void _deleteNearestVertexFromLine(float x_media, float y_media, ClockTicks current_ticks);
+    void _erasePointsFromLine(float x_media, float y_media);
+    void _smoothPointsInLine(float x_media, float y_media);
 
     /**
      * @brief Resolve eraser radius for the active global tool or legacy erase widget
@@ -140,7 +140,7 @@ private:
     // Draw across all frames methods
     void _addPointToDrawAllFrames(float x_media, float y_media);
     void _applyLineToAllFrames();
-    std::vector<TimeFrameIndex> _getAllFrameTimes();
+    std::vector<ClockTicks> _getAllFrameTimes();
     void _updateTemporaryLineFromWidget();
 
     /// @brief Sync LineStyleState from the current LineDisplayOptions

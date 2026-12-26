@@ -262,16 +262,15 @@ TEST_CASE("Points can be added by clicking in media widget and appear in data ma
         auto point_data = data_manager->getData<PointData>("test_points");
         REQUIRE(point_data != nullptr);
 
-        auto target_idx = TimeIndexAndFrame(TimeFrameIndex{kTargetFrame}, time_frame.get());
-        auto points_at_target = point_data->getAtTime(target_idx);
+        ClockTicks const target_ticks = time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame});
+        auto points_at_target = point_data->getAtTime(target_ticks);
         REQUIRE_FALSE(points_at_target.empty());
         REQUIRE(points_at_target.size() == 1);
         REQUIRE(points_at_target[0].x == Catch::Approx(kClickX));
         REQUIRE(points_at_target[0].y == Catch::Approx(kClickY));
 
         // Verify frame 0 is empty
-        auto frame0_idx = TimeIndexAndFrame(TimeFrameIndex{0}, time_frame.get());
-        auto points_at_0 = point_data->getAtTime(frame0_idx);
+        auto points_at_0 = point_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{0}));
         REQUIRE(points_at_0.empty());
     }
 }
@@ -323,8 +322,7 @@ TEST_CASE("Multiple points can be added at the same frame",
         auto point_data = data_manager->getData<PointData>("test_points");
         REQUIRE(point_data != nullptr);
 
-        auto target_idx = TimeIndexAndFrame(TimeFrameIndex{kTargetFrame}, time_frame.get());
-        auto points_at_target = point_data->getAtTime(target_idx);
+        auto points_at_target = point_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame}));
         REQUIRE(points_at_target.size() == 3);
     }
 }
@@ -386,8 +384,7 @@ TEST_CASE("Position of existing point can be changed",
         app->processEvents();
 
         // Verify point was moved
-        auto target_idx = TimeIndexAndFrame(TimeFrameIndex{kTargetFrame}, time_frame.get());
-        auto points_at_target = point_data->getAtTime(target_idx);
+        auto points_at_target = point_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame}));
         REQUIRE_FALSE(points_at_target.empty());
         REQUIRE(points_at_target.size() == 1);
         REQUIRE(points_at_target[0].x == Catch::Approx(kNewX));
@@ -455,14 +452,12 @@ TEST_CASE("Point movement works across different frames",
         app->processEvents();
 
         // Verify both points were moved correctly
-        auto frame1_idx = TimeIndexAndFrame(TimeFrameIndex{kFrame1}, time_frame.get());
-        auto points_at_frame1 = point_data->getAtTime(frame1_idx);
+        auto points_at_frame1 = point_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kFrame1}));
         REQUIRE(points_at_frame1.size() == 1);
         REQUIRE(points_at_frame1[0].x == Catch::Approx(150.0f));
         REQUIRE(points_at_frame1[0].y == Catch::Approx(150.0f));
 
-        auto frame2_idx = TimeIndexAndFrame(TimeFrameIndex{kFrame2}, time_frame.get());
-        auto points_at_frame2 = point_data->getAtTime(frame2_idx);
+        auto points_at_frame2 = point_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kFrame2}));
         REQUIRE(points_at_frame2.size() == 1);
         REQUIRE(points_at_frame2[0].x == Catch::Approx(300.0f));
         REQUIRE(points_at_frame2[0].y == Catch::Approx(300.0f));
@@ -517,8 +512,7 @@ TEST_CASE("Point selection uses Media_Window hit-test threshold and enables Ctrl
         simulatePointClick(point_widget, kNewX, kNewY, Qt::ControlModifier);
         app->processEvents();
 
-        auto target_idx = TimeIndexAndFrame(TimeFrameIndex{kTargetFrame}, time_frame.get());
-        auto points_at_target = point_data->getAtTime(target_idx);
+        auto points_at_target = point_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame}));
         REQUIRE(points_at_target.size() == 1);
         REQUIRE(points_at_target[0].x == Catch::Approx(kNewX));
         REQUIRE(points_at_target[0].y == Catch::Approx(kNewY));
@@ -580,8 +574,8 @@ TEST_CASE("Point move and add convert coordinates when ImageSize differs from ca
         simulatePointClick(point_widget, kMoveMediaX, kMoveMediaY, Qt::ControlModifier);
         app->processEvents();
 
-        auto target_idx = TimeIndexAndFrame(TimeFrameIndex{kTargetFrame}, time_frame.get());
-        auto points_at_target = point_data->getAtTime(target_idx);
+        ClockTicks const target_ticks = time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame});
+        auto points_at_target = point_data->getAtTime(target_ticks);
         REQUIRE(points_at_target.size() == 1);
         REQUIRE(points_at_target[0].x == Catch::Approx(kExpectedMoveX));
         REQUIRE(points_at_target[0].y == Catch::Approx(kExpectedMoveY));
@@ -593,7 +587,7 @@ TEST_CASE("Point move and add convert coordinates when ImageSize differs from ca
         simulatePointClick(point_widget, kAddMediaX, kAddMediaY, Qt::AltModifier);
         app->processEvents();
 
-        points_at_target = point_data->getAtTime(target_idx);
+        points_at_target = point_data->getAtTime(target_ticks);
         REQUIRE(points_at_target.size() == 2);
         REQUIRE(points_at_target[1].x == Catch::Approx(kExpectedAddX));
         REQUIRE(points_at_target[1].y == Catch::Approx(kExpectedAddY));
@@ -662,15 +656,13 @@ TEST_CASE("Full integration: EditorRegistry creation with point editing",
     auto point_data = data_manager->getData<PointData>("test_points");
     REQUIRE(point_data != nullptr);
 
-    auto target_idx = TimeIndexAndFrame(TimeFrameIndex{kTargetFrame}, time_frame.get());
-    auto points_at_target = point_data->getAtTime(target_idx);
+    auto points_at_target = point_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame}));
     REQUIRE_FALSE(points_at_target.empty());
     REQUIRE(points_at_target.size() == 1);
     REQUIRE(points_at_target[0].x == Catch::Approx(150.0f));
     REQUIRE(points_at_target[0].y == Catch::Approx(150.0f));
 
     // Frame 0 should be empty
-    auto frame0_idx = TimeIndexAndFrame(TimeFrameIndex{0}, time_frame.get());
-    auto points_at_0 = point_data->getAtTime(frame0_idx);
+    auto points_at_0 = point_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{0}));
     REQUIRE(points_at_0.empty());
 }
