@@ -447,7 +447,7 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - copyByEntityIdsWithReceipt from View a
     REQUIRE(view_src->getTotalEntryCount() == 1U);
     std::unordered_set<EntityId> minted;
     auto const cr = view_src->copyByEntityIdsWithReceipt(
-            *fx.target, {src_ids[1]}, NotifyObservers::No, nullptr, nullptr, &minted);
+            *fx.target, {src_ids[1]}, NotifyObservers::No, &minted);
     REQUIRE(static_cast<bool>(cr));
     CHECK(cr.copied_count == 1U);
     CHECK(minted.size() == 1U);
@@ -469,4 +469,56 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - copyByEntityIdsWithReceipt from View a
     CHECK(scratch == std::vector<std::size_t>{0U});
     self_map.mapDstToSrc(2U, scratch);
     CHECK(scratch == std::vector<std::size_t>{1U});
+}
+
+TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - copyByEntityIdsWithReceipt and moveByEntityIdsWithReceipt convert clocks internally",
+                   "[ragged][entity][lineage][clock_ticks][integration]",
+                   LineData, MaskData, PointData) {
+    using Traits = RaggedTestTraits<TestType>;
+    DataManager dm;
+    dm.setTime(TimeKey("fast"), std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40}));
+    dm.setTime(TimeKey("slow"), std::make_shared<TimeFrame>(std::vector<int>{0, 20, 40}));
+
+    dm.setData<TestType>("src", TimeKey("fast"));
+    dm.setData<TestType>("dst_copy", TimeKey("slow"));
+    dm.setData<TestType>("dst_move", TimeKey("slow"));
+
+    auto src = dm.getData<TestType>("src");
+    auto dst_copy = dm.getData<TestType>("dst_copy");
+    auto dst_move = dm.getData<TestType>("dst_move");
+    REQUIRE(src != nullptr);
+    REQUIRE(dst_copy != nullptr);
+    REQUIRE(dst_move != nullptr);
+
+    // Insert at fast index 2 (ClockTicks{20}) and fast index 4 (ClockTicks{40})
+    Traits::add(*src, TimeFrameIndex(2), Traits::sample1());
+    Traits::add(*src, TimeFrameIndex(4), Traits::sample2());
+
+    auto const src_ids = get_all_entity_ids(*src);
+    REQUIRE(src_ids.size() == 2U);
+
+    // Copy converts internally using src->_time_frame and dst_copy->_time_frame
+    std::unordered_set<EntityId> minted;
+    auto const copy_rcpt = src->copyByEntityIdsWithReceipt(
+            *dst_copy, {src_ids[0]}, NotifyObservers::No, &minted);
+    REQUIRE(static_cast<bool>(copy_rcpt));
+    CHECK(copy_rcpt.copied_count == 1U);
+    CHECK(minted.size() == 1U);
+    CHECK(dst_copy->getAtTime(ClockTicks{20}, ClockLookupMode::Exact).size() == 1U);
+    CHECK(dst_copy->getAtTime(ClockTicks{40}, ClockLookupMode::Exact).empty());
+
+    // Move converts internally and captures exact original source index for undo
+    std::unordered_set<EntityId> moved;
+    std::unordered_map<EntityId, TimeFrameIndex> orig_src_times;
+    auto const move_rcpt = src->moveByEntityIdsWithReceipt(
+            *dst_move, {src_ids[0], src_ids[1]}, NotifyObservers::No, &moved, &orig_src_times);
+    REQUIRE(static_cast<bool>(move_rcpt));
+    CHECK(move_rcpt.moved_count == 2U);
+    CHECK(moved.size() == 2U);
+    CHECK(src->getTotalEntryCount() == 0U);
+    CHECK(dst_move->getAtTime(ClockTicks{20}, ClockLookupMode::Exact).size() == 1U);
+    CHECK(dst_move->getAtTime(ClockTicks{40}, ClockLookupMode::Exact).size() == 1U);
+    REQUIRE(orig_src_times.size() == 2U);
+    CHECK(orig_src_times.at(src_ids[0]) == TimeFrameIndex(2));
+    CHECK(orig_src_times.at(src_ids[1]) == TimeFrameIndex(4));
 }

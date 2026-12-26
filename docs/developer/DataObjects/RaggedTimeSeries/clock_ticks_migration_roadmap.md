@@ -361,7 +361,7 @@ Migrate every caller that already converts between clocks (projecting `TimePosit
   - **Same-clock output construction in transforms:** `mask_utils.cpp`, legacy `DataManager/transforms/` outputs (10 sites), and `TransformsV2` (`PointCoordinate.cpp`, `ContainerTransform.hpp`, `PipelineOutputBuilder.hpp`).
 - [x] **5.2 Range Views (`createView`) & `createTimeRangeCopy` Removal:**
   - `src/DataManager/utils/DataManagerTemporalSubset.cpp:71` & `src/GatherResult/GatherResult.hpp:901,919`: migrate to `ClockTicks` `createView` where appropriate, remove the dead `CopyableTimeRangeDataType` / `createTimeRangeCopy` fallback for ragged types, and **delete `createTimeRangeCopy`** from both `RaggedTimeSeries.hpp` & `SpatialRaggedTimeSeries.hpp`.
-- [ ] **5.3 `Commands` Receipt & Entity Transfers:**
+- [x] **5.3 `Commands` Receipt & Entity Transfers:**
   - Update `copyByEntityIdsWithReceipt` to derive source/destination clocks from `this->_time_frame` and `target._time_frame` (retiring the raw `TimeFrame const *` parameters in `CopyByEntityIds.cpp` and `CopyByTimeRange.cpp`).
   - Review `MoveByEntityIds.cpp` (`getTimeByEntityId` + `convert_time_index` + `moveByEntityIdsAtTimesWithReceipt`): let `moveByEntityIdsWithReceipt` perform cross-clock conversion internally using `this->_time_frame` and `target._time_frame`.
 - [ ] **5.4 Retire Deprecated `flattened_data()` & Deduplicate Storage-Coordinate Lookups:**

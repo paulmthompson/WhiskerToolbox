@@ -929,8 +929,8 @@ public:
      *        materializing temporary containers) into @p target and return a zero-snapshot
      *        @ref Neuralyzer::Entity::Lineage::CopyReceipt (`0` heap allocations on no-op).
      *
-     * When @p src_time_frame and @p dst_time_frame are both non-null and differ, converts each
-     * copied entry's timestamp into @p dst_time_frame before insertion.
+     * When `this->_time_frame` and `target._time_frame` are both non-null, non-empty, and differ,
+     * converts each copied entry's timestamp into @p target's `TimeFrame` before insertion.
      *
      * @param out_minted_dst_ids Optional set cleared and populated with fresh non-zero `EntityId`s minted in @p target.
      * @throws std::runtime_error if @p target storage is View or Lazy
@@ -940,8 +940,6 @@ public:
             DerivedTarget & target,
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify,
-            TimeFrame const * src_time_frame = nullptr,
-            TimeFrame const * dst_time_frame = nullptr,
             std::unordered_set<EntityId> * out_minted_dst_ids = nullptr) const
         requires(WithEntityIds)
     {
@@ -949,8 +947,6 @@ public:
                 target,
                 entity_ids,
                 notify,
-                src_time_frame,
-                dst_time_frame,
                 out_minted_dst_ids);
     }
 
@@ -1045,9 +1041,13 @@ public:
      *        @ref Neuralyzer::Entity::Lineage::TransferReceipt (`0` heap allocations on no-op).
      *
      * Moved entries preserve their original EntityIds in @p target and are removed from source
-     * without deep-copying @c TData payloads.
+     * without deep-copying @c TData payloads. When `this->_time_frame` and `target._time_frame`
+     * are both non-null, non-empty, and differ, converts each moved entry's timestamp into
+     * @p target's `TimeFrame` internally.
      *
      * @param out_moved_ids Optional set cleared and populated with non-zero `EntityId`s actually transferred.
+     * @param out_original_src_times Optional map cleared and populated with each moved entity's original
+     *                               source `TimeFrameIndex` (for lossless cross-clock undo).
      * @throws std::runtime_error if either source or target storage is View or Lazy
      * @perf_role RaggedTimeSeries::bulk_transfer
      * @perf_time N
@@ -1058,10 +1058,12 @@ public:
             DerivedTarget & target,
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify,
-            std::unordered_set<EntityId> * out_moved_ids = nullptr)
+            std::unordered_set<EntityId> * out_moved_ids = nullptr,
+            std::unordered_map<EntityId, TimeFrameIndex> * out_original_src_times = nullptr)
         requires(WithEntityIds)
     {
-        return _moveByEntityIdsImpl(target, entity_ids, notify, out_moved_ids);
+        return _moveByEntityIdsImpl(
+                target, entity_ids, notify, out_moved_ids, out_original_src_times);
     }
 
     /**
@@ -2201,8 +2203,6 @@ protected:
             DerivedTarget & target,
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify,
-            TimeFrame const * src_time_frame,
-            TimeFrame const * dst_time_frame,
             std::unordered_set<EntityId> * out_minted_dst_ids) const
         requires(WithEntityIds)
     {
@@ -2220,9 +2220,13 @@ protected:
             return {};
         }
 
+        TimeFrame const * const src_time_frame = _time_frame.get();
+        TimeFrame const * const dst_time_frame = target_base._time_frame.get();
         bool const convert_clock =
                 (src_time_frame != nullptr && dst_time_frame != nullptr &&
-                 src_time_frame != dst_time_frame);
+                 src_time_frame != dst_time_frame &&
+                 src_time_frame->getTotalFrameCount() > 0 &&
+                 dst_time_frame->getTotalFrameCount() > 0);
 
         struct RaggedCopyEntry {
             std::size_t src_idx;
@@ -2313,21 +2317,35 @@ protected:
             DerivedTarget & target,
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify,
-            std::unordered_set<EntityId> * out_moved_ids)
+            std::unordered_set<EntityId> * out_moved_ids,
+            std::unordered_map<EntityId, TimeFrameIndex> * out_original_src_times)
         requires(WithEntityIds)
     {
+        RaggedTimeSeries<TData, WithEntityIds> & target_base = target;
+        TimeFrame const * const src_time_frame = _time_frame.get();
+        TimeFrame const * const dst_time_frame = target_base._time_frame.get();
+        bool const convert_clock =
+                (src_time_frame != nullptr && dst_time_frame != nullptr &&
+                 src_time_frame != dst_time_frame &&
+                 src_time_frame->getTotalFrameCount() > 0 &&
+                 dst_time_frame->getTotalFrameCount() > 0);
         return _executePartitionTransfer(
                 target,
                 entity_ids.empty(),
-                [&entity_ids](OwningRaggedStorage<TData, WithEntityIds> const & src_owning, std::size_t idx)
-                        -> std::optional<TimeFrameIndex> {
+                [&entity_ids, convert_clock, src_time_frame, dst_time_frame](
+                        OwningRaggedStorage<TData, WithEntityIds> const & src_owning,
+                        std::size_t idx) -> std::optional<TimeFrameIndex> {
                     if (entity_ids.contains(src_owning.getEntityId(idx))) {
-                        return src_owning.getTime(idx);
+                        TimeFrameIndex const raw_t = src_owning.getTime(idx);
+                        return convert_clock
+                                       ? convert_time_index(raw_t, src_time_frame, dst_time_frame)
+                                       : raw_t;
                     }
                     return std::nullopt;
                 },
                 notify,
-                out_moved_ids);
+                out_moved_ids,
+                out_original_src_times);
     }
 
     template<typename DerivedTarget>
@@ -2350,7 +2368,8 @@ protected:
                     return std::nullopt;
                 },
                 notify,
-                out_moved_ids);
+                out_moved_ids,
+                nullptr);
     }
 
     template<typename DerivedTarget, typename MatchFn>
@@ -2359,11 +2378,15 @@ protected:
             bool request_empty,
             MatchFn && match_dst_time,
             NotifyObservers notify,
-            std::unordered_set<EntityId> * out_moved_ids)
+            std::unordered_set<EntityId> * out_moved_ids,
+            std::unordered_map<EntityId, TimeFrameIndex> * out_original_src_times)
         requires(WithEntityIds)
     {
         if (out_moved_ids != nullptr) {
             out_moved_ids->clear();
+        }
+        if (out_original_src_times != nullptr) {
+            out_original_src_times->clear();
         }
         RaggedTimeSeries<TData, WithEntityIds> & target_base = target;
         auto const * src_owning_const = _storage.tryGetOwning();
@@ -2416,6 +2439,9 @@ protected:
                 moved_ids.push_back(eid);
                 if (out_moved_ids != nullptr) {
                     out_moved_ids->insert(eid);
+                }
+                if (out_original_src_times != nullptr) {
+                    out_original_src_times->emplace(eid, src_owning->getTime(src_idx));
                 }
             }
             auto const [blk_start, blk_end] = dst_owning_const->getTimeRange(dst_t);
