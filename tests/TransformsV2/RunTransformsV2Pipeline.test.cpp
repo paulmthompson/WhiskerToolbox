@@ -351,7 +351,7 @@ TEST_CASE("RunTransformsV2Pipeline replaces existing output key",
 
     auto const stale_output = std::make_shared<RaggedAnalogTimeSeries>();
     stale_output->setTimeFrame(ctx.data_manager->getTime(TimeKey("camera_time")));
-    stale_output->setDataAtTime(
+    stale_output->addAtTime(
             TimeFrameIndex(0), std::vector<float>{99.0f}, NotifyObservers::No);
     ctx.data_manager->setData<RaggedAnalogTimeSeries>(
             "mask_areas", stale_output, TimeKey("camera_time"));

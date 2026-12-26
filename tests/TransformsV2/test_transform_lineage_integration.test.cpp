@@ -153,7 +153,7 @@ std::shared_ptr<MaskData> createMultipleMasksPerTimeData(
 std::vector<RleFrameBoundary> collectRaggedTimeRle(RaggedAnalogTimeSeries const & ragged) {
     std::vector<std::pair<TimeFrameIndex, std::uint32_t>> counts;
     for (TimeFrameIndex const t: ragged.getTimeIndices()) {
-        counts.emplace_back(t, static_cast<std::uint32_t>(ragged.getCountAtTime(t)));
+        counts.emplace_back(t, static_cast<std::uint32_t>(ragged.getSpanAtTime(t).size()));
     }
     return TimeGroupedMapping::encodeFrameCountsRle(counts);
 }

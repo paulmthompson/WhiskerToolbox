@@ -271,10 +271,10 @@ TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, Pa
         CHECK(fresh_tf.version() == 1U);
 
         // Derived copy/materialize factories produce freshly constructed version() == 1 snapshots
-        auto const filtered_pts = pts->createFilteredCopy({p0});
+        auto const filtered_pts = PointData::createView(pts, std::unordered_set<EntityId>{p0})->materialize();
         auto const range_pts = pts->createTimeRangeCopy(TimeFrameIndex{0}, TimeFrameIndex{10});
         auto const mat_pts = pts->materialize();
-        CHECK(filtered_pts.version() == 1U);
+        CHECK(filtered_pts->version() == 1U);
         CHECK(range_pts.version() == 1U);
         CHECK(mat_pts->version() == 1U);
 
@@ -588,7 +588,7 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         CHECK(reg->ownerContainer(t_seq[1]) == cam_tf->containerId());
 
         // Container mutations keep DataObject::version() and EntityRegistry::editVersion() in lockstep
-        ragged_analog->setDataAtTime(
+        ragged_analog->addAtTime(
                 TimeFrameIndex{1}, std::vector<float>{1.5f, 2.5f}, NotifyObservers::No);
         tensor->setColumnNames({"u", "v"});
         media->updateWidth(320);

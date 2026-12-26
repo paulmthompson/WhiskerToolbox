@@ -75,29 +75,6 @@ public:
     // ========== Metadata-Preserving Copy & Lazy Factories ==========
 
     /**
-     * @brief Create a filtered owning copy preserving canvas `ImageSize` and `TimeFrame`.
-     */
-    [[nodiscard]] SpatialRaggedTimeSeries<TData> createFilteredCopy(
-            std::unordered_set<EntityId> const & entity_ids) const {
-        SpatialRaggedTimeSeries<TData> result;
-        result._image_size = _image_size;
-        result.setTimeFrame(this->_time_frame);
-
-        for (size_t i = 0; i < this->_storage.size(); ++i) {
-            EntityId const eid = this->_storage.getEntityId(i);
-            if (entity_ids.contains(eid)) {
-                result.addEntryAtTime(
-                        this->_storage.getTime(i),
-                        this->_storage.getData(i),
-                        eid,
-                        NotifyObservers::No);
-            }
-        }
-        result._identity.edit_version = 1U;
-        return result;
-    }
-
-    /**
      * @brief Create a time-range owning copy preserving canvas `ImageSize` and `TimeFrame`.
      */
     [[nodiscard]] SpatialRaggedTimeSeries<TData> createTimeRangeCopy(

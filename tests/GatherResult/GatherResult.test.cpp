@@ -1130,10 +1130,10 @@ TEST_CASE("GatherResult - Gather RaggedAnalogTimeSeries by intervals",
     auto tf = createIdentityTimeFrameForMax(100);
     auto ragged = std::make_shared<RaggedAnalogTimeSeries>();
     ragged->setTimeFrame(tf);
-    ragged->setDataAtTime(TimeFrameIndex{5}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
-    ragged->setDataAtTime(TimeFrameIndex{15}, std::vector<float>{3.0f}, NotifyObservers::No);
-    ragged->setDataAtTime(TimeFrameIndex{35}, std::vector<float>{4.0f, 5.0f, 6.0f}, NotifyObservers::No);
-    ragged->setDataAtTime(TimeFrameIndex{55}, std::vector<float>{7.0f}, NotifyObservers::No);
+    ragged->addAtTime(TimeFrameIndex{5}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+    ragged->addAtTime(TimeFrameIndex{15}, std::vector<float>{3.0f}, NotifyObservers::No);
+    ragged->addAtTime(TimeFrameIndex{35}, std::vector<float>{4.0f, 5.0f, 6.0f}, NotifyObservers::No);
+    ragged->addAtTime(TimeFrameIndex{55}, std::vector<float>{7.0f}, NotifyObservers::No);
 
     auto windows = createIntervalSeries({{0, 20}, {30, 50}, {60, 70}});
     windows->setTimeFrame(tf);
@@ -1158,7 +1158,8 @@ TEST_CASE("GatherResult - Gather RaggedAnalogTimeSeries by intervals",
     CHECK(gathered[2]->getTotalEntryCount() == 0U);
 
     // Mutating source marks GatherResult stale while existing CoW views stay isolated
-    ragged->setDataAtTime(TimeFrameIndex{5}, std::vector<float>{-99.0f}, NotifyObservers::No);
+    CHECK(ragged->clearAtTime(TimeFrameIndex{5}, NotifyObservers::No));
+    ragged->addAtTime(TimeFrameIndex{5}, std::vector<float>{-99.0f}, NotifyObservers::No);
     ragged->clearAll(NotifyObservers::No);
     CHECK(gathered.isStale());
     CHECK(gathered[0]->getTotalEntryCount() == 3U);

@@ -271,11 +271,11 @@ Each pass compiles cleanly and passes `ctest` on its own.
 
 ### Pass 1 — Consolidate & Shrink: Delete Obsolete 0-Prod-Caller APIs + Split Companion Headers
 Immediately shed dead pre-view / pre-unification APIs and non-receipt duplicates, and split `RaggedTimeSeriesView` & `RaggedTimeSeriesBuilder` into companion headers (zero production impact):
-- [ ] **1.1 Split Companion Headers:**
+- [x] **1.1 Split Companion Headers:**
   - Extract `RaggedTimeSeriesView<TData, WithEntityIds>` (+ `RaggedTimeSeries::view()` definition) into `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedTimeSeriesView.hpp`.
   - Extract `RaggedTimeSeriesBuilder<Derived>` into `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedTimeSeriesBuilder.hpp`.
   - Include both from `RaggedTimeSeries.hpp` so existing callers need no include changes.
-- [ ] **1.2 Delete Dead Query & Copy APIs (`0` prod callers):**
+- [x] **1.2 Delete Dead Query & Copy APIs (`0` prod callers):**
   - Delete `hasDataAtTime` (all overloads) and `getCountAtTime` (all overloads) — update unit tests to use `!getAtTime(...).empty()` / `.size()` or `getSpanAtTime(...)`.
   - Delete `getElementsInRange` (all overloads) — update the 9 test calls to use `createView(src, ClockTicksInterval)` + `elements()`.
   - Delete `createFilteredCopy` (from both `RaggedTimeSeries.hpp` & `SpatialRaggedTimeSeries.hpp`) and `getDataByEntityIds` (both overloads) — update the 8 test calls to use `createView(src, entity_ids)`.

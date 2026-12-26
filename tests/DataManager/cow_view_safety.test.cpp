@@ -2275,7 +2275,7 @@ TEST_CASE("CoW RaggedAnalogTimeSeries: createView, createFullView, nested views,
     auto source = std::make_shared<RaggedAnalogTimeSeries>();
     source->setTimeFrame(tf_primary);
     for (int t = 0; t < 10; ++t) {
-        source->setDataAtTime(
+        source->addAtTime(
                 TimeFrameIndex{static_cast<int64_t>(t * 10)},
                 std::vector<float>{static_cast<float>(t), static_cast<float>(t) + 0.5f},
                 NotifyObservers::No);
@@ -2312,14 +2312,12 @@ TEST_CASE("CoW RaggedAnalogTimeSeries: createView, createFullView, nested views,
     // Non-owning view rejects mutations cleanly
     CHECK_THROWS_AS(range_view->addAtTime(TimeFrameIndex{20}, 9.0f, NotifyObservers::No), std::runtime_error);
     CHECK_THROWS_AS(
-            range_view->setDataAtTime(TimeFrameIndex{20}, std::vector<float>{9.0f}, NotifyObservers::No),
-            std::runtime_error);
-    CHECK_THROWS_AS(
             (void) range_view->clearAtTime(TimeFrameIndex{20}, NotifyObservers::No), std::runtime_error);
     CHECK_THROWS_AS(range_view->clearAll(NotifyObservers::No), std::runtime_error);
 
     // Mutate, overwrite, clear, and force reallocation on source
-    source->setDataAtTime(TimeFrameIndex{20}, std::vector<float>{-99.0f}, NotifyObservers::No);
+    CHECK(source->clearAtTime(TimeFrameIndex{20}, NotifyObservers::No));
+    source->addAtTime(TimeFrameIndex{20}, std::vector<float>{-99.0f}, NotifyObservers::No);
     CHECK_FALSE(source->isStorageShared());
     CHECK(source->getStorageCache().data_ptr != original_buf);
     CHECK(source->clearAtTime(TimeFrameIndex{30}, NotifyObservers::No));
@@ -2373,7 +2371,7 @@ TEST_CASE("CoW RaggedAnalogTimeSeries: worker-thread readers on CoW views are ra
     auto root = std::make_shared<RaggedAnalogTimeSeries>();
     root->setTimeFrame(tf);
     for (int t = 0; t < 200; ++t) {
-        root->setDataAtTime(
+        root->addAtTime(
                 TimeFrameIndex{static_cast<int64_t>(t * 10)},
                 std::vector<float>{static_cast<float>(t), static_cast<float>(t) + 0.25f},
                 NotifyObservers::No);
@@ -2419,7 +2417,8 @@ TEST_CASE("CoW RaggedAnalogTimeSeries: worker-thread readers on CoW views are ra
 
     start_gate.arrive_and_wait();
     for (int step = 0; step < 64; ++step) {
-        root->setDataAtTime(
+        (void) root->clearAtTime(TimeFrameIndex{static_cast<int64_t>(step * 10)}, NotifyObservers::No);
+        root->addAtTime(
                 TimeFrameIndex{static_cast<int64_t>(step * 10)},
                 std::vector<float>{-1.0f, -2.0f, -3.0f},
                 NotifyObservers::No);

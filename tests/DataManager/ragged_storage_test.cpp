@@ -1350,7 +1350,8 @@ TEST_CASE("RaggedTimeSeries<float, false> full non-entity container contract",
         }
         CHECK(vals == std::vector<float>{1.0f, 2.0f, 3.0f, 4.5f});
 
-        series.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{9.0f}, NotifyObservers::No);
+        CHECK(series.clearAtTime(TimeFrameIndex{10}, NotifyObservers::No));
+        series.addAtTime(TimeFrameIndex{10}, 9.0f, NotifyObservers::No);
         CHECK(series.getTotalEntryCount() == 2);
         CHECK(series.getSpanAtTime(TimeFrameIndex{10}).size() == 1);
         CHECK(series.getSpanAtTime(TimeFrameIndex{10})[0] == 9.0f);

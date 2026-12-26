@@ -259,46 +259,6 @@ public:
     // ========== Factory Methods for Views ==========
 
     /**
-     * @brief Create a filtered copy containing only entries with specified EntityIds
-     * 
-     * This creates a new RaggedTimeSeries (with owning storage) containing
-     * only the entries matching the provided EntityIds. The returned series
-     * will have new EntityIds assigned if an identity context is set, or
-     * will preserve the original EntityIds if no registry is set.
-     * 
-     * Note: This creates a copy, not a view. For zero-copy iteration,
-     * use getDataByEntityIds() instead.
-     * 
-     * @param entity_ids Set of EntityIds to include in the filtered copy
-     * @return New RaggedTimeSeries containing only matching entries
-     * 
-     * @see getDataByEntityIds() for lazy zero-copy access to filtered data
-     */
-    [[nodiscard]] RaggedTimeSeries<TData, true> createFilteredCopy(
-            std::unordered_set<EntityId> const & entity_ids) const
-        requires(WithEntityIds)
-    {
-
-        RaggedTimeSeries<TData, true> result;
-        result.setTimeFrame(_time_frame);
-
-        // If we have an identity context, the new series should get its own EntityIds
-        // Otherwise, preserve the original EntityIds
-
-        for (size_t i = 0; i < _storage.size(); ++i) {
-            EntityId const eid = _storage.getEntityId(i);
-            if (entity_ids.contains(eid)) {
-                // Use addEntryAtTime to preserve EntityId when no registry
-                // If a registry is set on result, addAtTime would generate new IDs
-                result.addEntryAtTime(_storage.getTime(i), _storage.getData(i), eid, NotifyObservers::No);
-            }
-        }
-        result._identity.edit_version = 1U;
-
-        return result;
-    }
-
-    /**
      * @brief Create a filtered copy containing only entries in a time range
      * 
      * Creates a new RaggedTimeSeries (with owning storage) containing only
@@ -1443,32 +1403,6 @@ public:
         return _time_frame->getTimeAtIndex(stored_time);
     }
 
-    /**
-     * @brief Get all data that match the given EntityIds as a lazy view.
-     */
-    [[nodiscard]] auto getDataByEntityIds(std::span<EntityId const> entity_ids) const
-        requires(WithEntityIds)
-    {
-        return entity_ids | std::views::transform([this](EntityId eid) {
-                   return std::pair{eid, _storage.findByEntityId(eid)};
-               }) |
-               std::views::filter([](auto const & pair) {
-                   return pair.second.has_value();
-               }) |
-               std::views::transform([this](auto const & pair) {
-                   return std::pair{pair.first, std::cref(_storage.getData(*pair.second))};
-               });
-    }
-
-    /**
-     * @brief Get all data that match the given EntityIds (vector overload).
-     */
-    [[nodiscard]] auto getDataByEntityIds(std::vector<EntityId> const & entity_ids) const
-        requires(WithEntityIds)
-    {
-        return getDataByEntityIds(std::span<EntityId const>(entity_ids));
-    }
-
     // ========== Mutable Data Access ==========
 
     /**
@@ -1867,43 +1801,6 @@ public:
     }
 
     /**
-     * @brief Replace all entries at @p time with @p values (non-entity-bearing storage).
-     */
-    void setDataAtTime(TimeFrameIndex time, std::span<TData const> values, NotifyObservers notify)
-        requires(!WithEntityIds)
-    {
-        if (!isStorageContiguous()) {
-            throw std::runtime_error("Cannot set entries on view or lazy storage");
-        }
-        if (values.empty() && !_storage.hasDataAtTime(time)) {
-            return;
-        }
-        _invalidateStorageCache();
-        _storage.setAtTime(time, values);
-        _identity.bumpVersion();
-        _updateStorageCache();
-
-        if (notify == NotifyObservers::Yes) {
-            notifyObservers();
-        }
-    }
-
-    /**
-     * @brief Replace all entries at @p time_index_and_frame with @p values (non-entity-bearing storage).
-     */
-    void setDataAtTime(
-            TimeIndexAndFrame const & time_index_and_frame,
-            std::span<TData const> values,
-            NotifyObservers notify)
-        requires(!WithEntityIds)
-    {
-        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
-                                                                 time_index_and_frame.time_frame,
-                                                                 _time_frame.get());
-        setDataAtTime(converted_time, values, notify);
-    }
-
-    /**
      * @brief Construct a data entry in-place at a specific time.
      */
     template<typename... TDataArgs>
@@ -2106,46 +2003,6 @@ public:
 
 public:
     /**
-     * @brief Check if any entries exist at a specific time.
-     */
-    [[nodiscard]] bool hasDataAtTime(TimeFrameIndex time) const {
-        auto const [start, end] = _storage.getTimeRange(time);
-        return start < end;
-    }
-
-    /**
-     * @brief Check if any entries exist at a physical `ClockTicks` timestamp.
-     *
-     * Returns `false` if resolving @p time under @p mode yields `std::nullopt`.
-     */
-    [[nodiscard]] bool hasDataAtTime(
-            ClockTicks time,
-            ClockLookupMode mode = ClockLookupMode::Nearest) const {
-        auto const resolved = _resolveClockTicks(time, mode);
-        return resolved.has_value() && hasDataAtTime(*resolved);
-    }
-
-    /**
-     * @brief Get the number of entries at a specific time.
-     */
-    [[nodiscard]] std::size_t getCountAtTime(TimeFrameIndex time) const {
-        auto const [start, end] = _storage.getTimeRange(time);
-        return end - start;
-    }
-
-    /**
-     * @brief Get the number of entries at a physical `ClockTicks` timestamp.
-     *
-     * Returns `0` if resolving @p time under @p mode yields `std::nullopt`.
-     */
-    [[nodiscard]] std::size_t getCountAtTime(
-            ClockTicks time,
-            ClockLookupMode mode = ClockLookupMode::Nearest) const {
-        auto const resolved = _resolveClockTicks(time, mode);
-        return resolved.has_value() ? getCountAtTime(*resolved) : std::size_t{0};
-    }
-
-    /**
      * @brief Get a contiguous span of entries at a specific time when backed by contiguous storage.
      *
      * Returns an empty span if no entries exist at @p time or if the underlying storage
@@ -2167,16 +2024,6 @@ public:
             ClockLookupMode mode = ClockLookupMode::Nearest) const {
         auto const resolved = _resolveClockTicks(time, mode);
         return resolved.has_value() ? getSpanAtTime(*resolved) : std::span<TData const>{};
-    }
-
-    /**
-     * @brief Get a contiguous span of entries at a specific time with timeframe conversion.
-     */
-    [[nodiscard]] std::span<TData const> getSpanAtTime(TimeIndexAndFrame const & time_index_and_frame) const {
-        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
-                                                                 time_index_and_frame.time_frame,
-                                                                 _time_frame.get());
-        return getSpanAtTime(converted_time);
     }
 
     /**
@@ -2258,62 +2105,6 @@ public:
                                                                  &source_timeframe,
                                                                  _time_frame.get());
         return getEntityIdsAtTime(converted_time);
-    }
-
-    /**
-     * @brief Get a filtered view of elements within a TimeFrameInterval
-     */
-    [[nodiscard]] auto getElementsInRange(TimeFrameInterval const & interval) const
-        requires(WithEntityIds)
-    {
-        return flattened_data() | std::views::filter([interval](auto const & tuple) {
-                   auto const & time = std::get<0>(tuple);
-                   return time >= interval.start && time <= interval.end;
-               });
-    }
-
-    /**
-     * @brief Get a filtered view of elements whose physical timestamps fall within @p interval (inclusive).
-     *
-     * Resolves @p interval against `_time_frame` (or 1:1 when unbound). Yields an empty view when
-     * no frames fall within `[interval.start, interval.end]` or when `_time_frame` is empty.
-     */
-    [[nodiscard]] auto getElementsInRange(ClockTicksInterval const & interval) const
-        requires(WithEntityIds)
-    {
-        auto const resolved = _resolveClockTicksRange(interval);
-        return flattened_data() | std::views::filter([resolved](auto const & tuple) {
-                   if (!resolved.has_value()) {
-                       return false;
-                   }
-                   auto const & time = std::get<0>(tuple);
-                   return time >= resolved->start && time <= resolved->end;
-               });
-    }
-
-    /**
-     * @brief Get a filtered view of elements within a TimeFrameInterval with timeframe conversion
-     */
-    [[nodiscard]] auto getElementsInRange(TimeFrameInterval const & interval,
-                                          TimeFrame const & source_timeframe) const
-        requires(WithEntityIds)
-    {
-        // If the timeframes are the same object, no conversion is needed
-        if (&source_timeframe == _time_frame.get()) {
-            return getElementsInRange(interval);
-        }
-
-        // If either timeframe is null, fall back to original behavior
-        if (!_time_frame) {
-            return getElementsInRange(interval);
-        }
-
-        auto [target_start_index, target_end_index] = convertTimeFrameRange(interval.start,
-                                                                            interval.end,
-                                                                            source_timeframe,
-                                                                            *_time_frame);
-
-        return getElementsInRange(TimeFrameInterval(target_start_index, target_end_index));
     }
 
     // ========== Ranges & Views ==========

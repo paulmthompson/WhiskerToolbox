@@ -115,9 +115,9 @@ TEST_CASE("executeStep merge-overwrites existing RaggedAnalogTimeSeries output k
 
     auto const existing_output = std::make_shared<RaggedAnalogTimeSeries>();
     existing_output->setTimeFrame(time_frame);
-    existing_output->setDataAtTime(
+    existing_output->addAtTime(
             TimeFrameIndex(0), std::vector<float>{99.0f}, NotifyObservers::No);
-    existing_output->setDataAtTime(
+    existing_output->addAtTime(
             TimeFrameIndex(99), std::vector<float>{77.0f}, NotifyObservers::No);
     dm->setData<RaggedAnalogTimeSeries>("mask_areas", existing_output, TimeKey(tk_name));
     auto const old_ptr = dm->getData<RaggedAnalogTimeSeries>("mask_areas");
@@ -151,8 +151,8 @@ TEST_CASE("executeStep replaces existing non-mergeable output key",
 
     auto const ragged_in = std::make_shared<RaggedAnalogTimeSeries>();
     ragged_in->setTimeFrame(time_frame);
-    ragged_in->setDataAtTime(TimeFrameIndex(0), std::vector<float>{2.0f, 3.0f}, NotifyObservers::No);
-    ragged_in->setDataAtTime(TimeFrameIndex(1), std::vector<float>{4.0f}, NotifyObservers::No);
+    ragged_in->addAtTime(TimeFrameIndex(0), std::vector<float>{2.0f, 3.0f}, NotifyObservers::No);
+    ragged_in->addAtTime(TimeFrameIndex(1), std::vector<float>{4.0f}, NotifyObservers::No);
     dm->setData<RaggedAnalogTimeSeries>("in_areas", ragged_in, TimeKey(tk_name));
 
     auto const stale_analog = std::make_shared<AnalogTimeSeries>(

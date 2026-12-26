@@ -493,9 +493,9 @@ TEST_CASE("RaggedAnalogTimeSeries - interval-row gatherAndExecutePipeline with M
 
     auto ragged = std::make_shared<RaggedAnalogTimeSeries>();
     ragged->setTimeFrame(tf);
-    ragged->setDataAtTime(TimeFrameIndex{0}, std::vector<float>{2.0f, 4.0f}, NotifyObservers::No);
-    ragged->setDataAtTime(TimeFrameIndex{1}, std::vector<float>{6.0f}, NotifyObservers::No);
-    ragged->setDataAtTime(TimeFrameIndex{10}, std::vector<float>{10.0f, 20.0f}, NotifyObservers::No);
+    ragged->addAtTime(TimeFrameIndex{0}, std::vector<float>{2.0f, 4.0f}, NotifyObservers::No);
+    ragged->addAtTime(TimeFrameIndex{1}, std::vector<float>{6.0f}, NotifyObservers::No);
+    ragged->addAtTime(TimeFrameIndex{10}, std::vector<float>{10.0f, 20.0f}, NotifyObservers::No);
     dm.setData<RaggedAnalogTimeSeries>("areas", ragged, TimeKey("cam"));
 
     auto intervals = createIntervalSeries({{0, 2}, {10, 12}, {50, 60}});

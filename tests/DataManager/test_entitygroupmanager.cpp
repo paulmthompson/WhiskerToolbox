@@ -295,17 +295,19 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         auto group_entities = group_manager->getEntitiesInGroup(test_group);
         REQUIRE(group_entities.size() == 2);
 
-        // Use LineData lookup methods to get original data
-        auto lines_with_ids = line_data->getDataByEntityIds(group_entities);
+        // Use LineData view lookup to get original data
+        std::unordered_set<EntityId> const group_id_set(group_entities.begin(), group_entities.end());
+        auto lines_with_ids = LineData::createView(line_data, group_id_set);
 
-        REQUIRE(std::ranges::distance(lines_with_ids) == 2);
+        REQUIRE(lines_with_ids != nullptr);
+        REQUIRE(lines_with_ids->getTotalEntryCount() == 2);
 
         // Verify the lookup results
-        for (auto const & [entity_id, line]: lines_with_ids) {
-            REQUIRE(line.get().size() == 3);// All test lines have 3 points
+        for (auto const elem: lines_with_ids->elements()) {
+            REQUIRE(elem.data().size() == 3);// All test lines have 3 points
 
             // Verify this EntityId was in our original list
-            REQUIRE(std::ranges::find(entity_ids_t10, entity_id) != entity_ids_t10.end());
+            REQUIRE(std::ranges::find(entity_ids_t10, elem.id()) != entity_ids_t10.end());
         }
     }
 
@@ -329,15 +331,17 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
         REQUIRE(selected_entities.size() == 2);
 
         // Step 3: Get original line data for visualization
-        auto selected_lines = line_data->getDataByEntityIds(selected_entities);
+        std::unordered_set<EntityId> const selected_id_set(selected_entities.begin(), selected_entities.end());
+        auto selected_lines = LineData::createView(line_data, selected_id_set);
 
-        REQUIRE(std::ranges::distance(selected_lines) == 2);
+        REQUIRE(selected_lines != nullptr);
+        REQUIRE(selected_lines->getTotalEntryCount() == 2);
 
         // Step 4: Verify we can identify the temporal spread
         // Step 5: Verify line data integrity
-        for (auto const & [entity_id, line_ref]: selected_lines) {
+        for (auto const elem: selected_lines->elements()) {
 
-            auto const & line = line_ref.get();
+            auto const & line = elem.data();
             REQUIRE_FALSE(line.empty());
             REQUIRE(line.size() >= 2);// All our test lines have at least 2 points
 
@@ -645,17 +649,19 @@ TEST_CASE_METHOD(EntityGroupManagerIntegrationFixture,
 
         // Test batch operations
         std::vector<EntityId> batch_entities = {entities_t10[0], entities_t20[1], entities_t30[0]};
-        auto batch_points = point_data->getDataByEntityIds(batch_entities);
+        std::unordered_set<EntityId> const batch_id_set(batch_entities.begin(), batch_entities.end());
+        auto batch_points = PointData::createView(point_data, batch_id_set);
 
-        REQUIRE(std::ranges::distance(batch_points) == 3);
+        REQUIRE(batch_points != nullptr);
+        REQUIRE(batch_points->getTotalEntryCount() == 3);
 
         // Verify batch results by iterating
         size_t batch_idx = 0;
-        for (auto const & [entity_id, point_ref]: batch_points) {
+        for (auto const elem: batch_points->elements()) {
             if (batch_idx == 0) {
-                REQUIRE(entity_id == entities_t10[0]);
-                REQUIRE(point_ref.get().x == Catch::Approx(10.0f));
-                REQUIRE(point_ref.get().y == Catch::Approx(15.0f));
+                REQUIRE(elem.id() == entities_t10[0]);
+                REQUIRE(elem.data().x == Catch::Approx(10.0f));
+                REQUIRE(elem.data().y == Catch::Approx(15.0f));
             }
             ++batch_idx;
         }

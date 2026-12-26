@@ -3,16 +3,16 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "CoreGeometry/lines.hpp"
+#include "CoreGeometry/points.hpp"
 #include "DataManager.hpp"
 #include "DataManagerTypes.hpp"
-#include "Lines/Line_Data.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"
-#include "CoreGeometry/lines.hpp"
-#include "CoreGeometry/points.hpp"
-#include "TimeFrame/TimeFrame.hpp"
+#include "Lines/Line_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "utils/TableView/ComputerRegistry.hpp"
 #include "utils/TableView/TableRegistry.hpp"
 #include "utils/TableView/adapters/DataManagerExtension.h"
@@ -63,9 +63,9 @@ TEST_CASE("DM - TV - LineSamplingMultiComputer basic integration", "[LineSamplin
     // Directly construct the multi-output computer (interface-level test)
     int segments = 2;// positions: 0.0, 0.5, 1.0 => 6 outputs (x,y per position)
     auto multi = std::make_unique<LineSamplingMultiComputer>(
-        lineData,
-        std::string{"TestLines"},
-        tf,
+            lineData,
+            std::string{"TestLines"},
+            tf,
             segments);
 
     // Build the table with addColumns
@@ -246,9 +246,9 @@ TEST_CASE("DM - TV - LineSamplingMultiComputer with per-line row expansion drops
     builder.setRowSelector(std::move(rowSelector));
 
     auto multi = std::make_unique<LineSamplingMultiComputer>(
-        lineDataFromDM,
-        std::string{"ExpLines"},
-        tf,
+            lineDataFromDM,
+            std::string{"ExpLines"},
+            tf,
             2// positions 0.0, 0.5, 1.0
     );
     builder.addColumns<double>("Line", std::move(multi));
@@ -320,9 +320,9 @@ TEST_CASE("DM - TV - LineSamplingMultiComputer expansion with coexisting analog 
     // Multi-line columns (expanding)
     auto lineDataFromDM = dm.getData<LineData>("MixedLines");
     auto multi = std::make_unique<LineSamplingMultiComputer>(
-        lineDataFromDM,
-        std::string{"MixedLines"},
-        tf,
+            lineDataFromDM,
+            std::string{"MixedLines"},
+            tf,
             2);
     builder.addColumns<double>("Line", std::move(multi));
 
@@ -640,9 +640,9 @@ TEST_CASE_METHOD(LineSamplingTestFixture, "DM - TV - LineSamplingMultiComputer w
                 whisker_source, "WhiskerTraces", whisker_time_frame, 3);
         builder.addColumns<double>("Whisker", std::move(multi_3seg));
 
-                // Build the table
+        // Build the table
         TableView table = builder.build();
-        
+
         // Verify table structure - 4 segments = 8 columns (x,y per position: 0.0, 0.333, 0.667, 1.0)
         // Expected rows: t=10(1) + t=30(2) + t=50(2) + t=70(2) + t=90(2) = 9 rows due to entity expansion
         REQUIRE(table.getRowCount() == 9);
@@ -661,17 +661,17 @@ TEST_CASE_METHOD(LineSamplingTestFixture, "DM - TV - LineSamplingMultiComputer w
         REQUIRE(table.hasColumn("Whisker.x@1.000"));
         REQUIRE(table.hasColumn("Whisker.y@1.000"));
 
-                // Get sample data to verify reasonable values
+        // Get sample data to verify reasonable values
         auto x_start = table.getColumnValues<double>("Whisker.x@0.000");
         auto y_start = table.getColumnValues<double>("Whisker.y@0.000");
         auto x_end = table.getColumnValues<double>("Whisker.x@1.000");
         auto y_end = table.getColumnValues<double>("Whisker.y@1.000");
-        
+
         REQUIRE(x_start.size() == 9);
         REQUIRE(y_start.size() == 9);
         REQUIRE(x_end.size() == 9);
         REQUIRE(y_end.size() == 9);
-        
+
         // Verify that whisker curves start at x=0 and end at x=100 (for primary whiskers)
         // or x=0 and x=75 (for secondary whiskers)
         for (size_t i = 0; i < 9; ++i) {
@@ -1029,7 +1029,7 @@ TEST_CASE_METHOD(LineSamplingTableRegistryTestFixture, "DM - TV - LineSamplingMu
             REQUIRE(built_table->hasColumn("WhiskerSampling.x@1.000"));
             REQUIRE(built_table->hasColumn("WhiskerSampling.y@1.000"));
 
-                        // Verify table has 9 rows due to entity expansion: t=10(1) + t=30(2) + t=50(2) + t=70(2) + t=90(2) = 9
+            // Verify table has 9 rows due to entity expansion: t=10(1) + t=30(2) + t=50(2) + t=70(2) + t=90(2) = 9
             REQUIRE(built_table->getRowCount() == 9);
 
             // Get and verify the computed values
@@ -1051,19 +1051,17 @@ TEST_CASE_METHOD(LineSamplingTableRegistryTestFixture, "DM - TV - LineSamplingMu
                 // Whisker traces should start at x=0
                 REQUIRE(x_start[i] == Catch::Approx(0.0));
                 // Primary whiskers end at x=100, secondary at x=75
-                REQUIRE_THAT(x_end[i], 
-                    Catch::Matchers::WithinAbs(100.0, 1.0) 
-                    || Catch::Matchers::WithinAbs(75.0, 1.0));
+                REQUIRE_THAT(x_end[i],
+                             Catch::Matchers::WithinAbs(100.0, 1.0) || Catch::Matchers::WithinAbs(75.0, 1.0));
                 // Middle should be around x=50 for primary, x=37.5 for secondary
-                REQUIRE_THAT(x_mid[i], 
-                    Catch::Matchers::WithinAbs(50.0, 1.0) 
-                    || Catch::Matchers::WithinAbs(37.5, 1.0));
+                REQUIRE_THAT(x_mid[i],
+                             Catch::Matchers::WithinAbs(50.0, 1.0) || Catch::Matchers::WithinAbs(37.5, 1.0));
                 // Y values should be reasonable for curved whiskers
                 REQUIRE(std::abs(y_start[i]) >= 0.0);
                 REQUIRE(std::abs(y_mid[i]) >= 0.0);
-                
-                std::cout << "Row " << i << ": Start=(" << x_start[i] << "," << y_start[i] 
-                          << "), Mid=(" << x_mid[i] << "," << y_mid[i] 
+
+                std::cout << "Row " << i << ": Start=(" << x_start[i] << "," << y_start[i]
+                          << "), Mid=(" << x_mid[i] << "," << y_mid[i]
                           << "), End=(" << x_end[i] << "," << y_end[i] << ")" << std::endl;
             }
 
@@ -1220,7 +1218,7 @@ TEST_CASE_METHOD(LineSamplingTableRegistryTestFixture, "DM - TV - LineSamplingMu
 
             // Should have 3 rows due to entity expansion: t=30(2 whiskers from WhiskerTraces) + t=60(1 whisker from WhiskerTraces) = 3 rows
             // Note: Only WhiskerTraces has multiple entities, GeometricShapes has single entities at each timestamp
-            REQUIRE(built_table->getRowCount() >= 2);  // At least 2 rows, may be more due to expansion
+            REQUIRE(built_table->getRowCount() >= 2);// At least 2 rows, may be more due to expansion
             // Should have 16 columns: 2 sources * 4 positions * 2 coordinates
             REQUIRE(built_table->getColumnCount() == 16);
 
@@ -1258,7 +1256,7 @@ public:
     void SetUp() {
         // Create DataManager
         data_manager = std::make_unique<DataManager>();
-        
+
         // Create TimeFrame with specific time points
         std::vector<int> time_values;
         // Fill 0 to 30
@@ -1267,16 +1265,16 @@ public:
         }
         time_frame = std::make_shared<TimeFrame>(time_values);
         data_manager->setTime(TimeKey("test_time"), time_frame);
-        
+
         // Create LineData with test lines
         line_data = std::make_shared<LineData>();
 
         setupTestLines();
-        
+
         // Register LineData with DataManager for entity expansion to work
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("test_time"));
     }
-    
+
 private:
     void setupTestLines() {
         // Time 10: Add 2 lines
@@ -1284,23 +1282,23 @@ private:
             std::vector<float> xs1 = {0.0f, 10.0f, 20.0f};
             std::vector<float> ys1 = {0.0f, 5.0f, 10.0f};
             line_data->emplaceAtTime(TimeFrameIndex(10), xs1, ys1);
-            
+
             std::vector<float> xs2 = {5.0f, 15.0f};
             std::vector<float> ys2 = {2.0f, 8.0f};
             line_data->emplaceAtTime(TimeFrameIndex(10), xs2, ys2);
         }
-        
+
         // Time 20: Add 2 lines
         {
             std::vector<float> xs1 = {1.0f, 11.0f, 21.0f};
             std::vector<float> ys1 = {1.0f, 6.0f, 11.0f};
             line_data->emplaceAtTime(TimeFrameIndex(20), xs1, ys1);
-            
+
             std::vector<float> xs2 = {6.0f, 16.0f};
             std::vector<float> ys2 = {3.0f, 9.0f};
             line_data->emplaceAtTime(TimeFrameIndex(20), xs2, ys2);
         }
-        
+
         // Time 30: Add 1 line
         {
             std::vector<float> xs1 = {2.0f, 12.0f, 22.0f, 32.0f};
@@ -1308,7 +1306,7 @@ private:
             line_data->emplaceAtTime(TimeFrameIndex(30), xs1, ys1);
         }
     }
-    
+
 public:
     std::unique_ptr<DataManager> data_manager;
     std::shared_ptr<LineData> line_data;
@@ -1318,37 +1316,37 @@ public:
 TEST_CASE_METHOD(LineSamplingEntityIntegrationFixture,
                  "DM - TV - LineSamplingMultiComputer EntityID Round-trip Integration",
                  "[LineSamplingMultiComputer][EntityGroupManager][integration]") {
-    
+
     SetUp();
-    
+
     SECTION("TableView creation and EntityID extraction with LineSamplingMultiComputer") {
         // Get required components
-        auto* group_manager = data_manager->getEntityGroupManager();
+        auto * group_manager = data_manager->getEntityGroupManager();
         REQUIRE(group_manager != nullptr);
-        
+
         // Create DataManagerExtension for TableView integration
         auto dme = std::make_shared<DataManagerExtension>(*data_manager);
-        
+
         // Get the line data from DataManager (now has EntityIds set up)
         auto lineDataFromDM = data_manager->getData<LineData>("test_lines");
-        
+
         // Create LineSamplingMultiComputer with 2 segments (3 sample points: 0.0, 0.5, 1.0)
         auto multi_computer = std::make_unique<LineSamplingMultiComputer>(
-            lineDataFromDM,
-            "test_lines",
-            time_frame,
-            2  // 2 segments = 3 sample points
+                lineDataFromDM,
+                "test_lines",
+                time_frame,
+                2// 2 segments = 3 sample points
         );
-        
+
         // Create row selector for our time frames
         std::vector<TimeFrameIndex> timestamps = {TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
         auto row_selector = std::make_unique<TimestampSelector>(timestamps, time_frame);
-        
+
         // Build TableView using TableViewBuilder
         TableViewBuilder builder(dme);
         builder.setRowSelector(std::move(row_selector));
         builder.addColumns<double>("Line", std::move(multi_computer));
-        
+
         auto table = builder.build();
 
         auto line_data_from_table_x = table.getColumnValues<double>("Line.x@0.000");
@@ -1357,11 +1355,11 @@ TEST_CASE_METHOD(LineSamplingEntityIntegrationFixture,
         auto line_data_from_table_y_mid = table.getColumnValues<double>("Line.y@0.500");
         auto line_data_from_table_x_end = table.getColumnValues<double>("Line.x@1.000");
         auto line_data_from_table_y_end = table.getColumnValues<double>("Line.y@1.000");
-        
+
         // Verify table structure matches expected entity expansion
-        REQUIRE(table.getRowCount() == 5);  // t10:2 + t20:2 + t30:1 = 5 rows (entity expansion)
-        REQUIRE(table.getColumnCount() == 6);  // 3 sample points * 2 coordinates = 6 columns
-        
+        REQUIRE(table.getRowCount() == 5);   // t10:2 + t20:2 + t30:1 = 5 rows (entity expansion)
+        REQUIRE(table.getColumnCount() == 6);// 3 sample points * 2 coordinates = 6 columns
+
         // Verify column names are correct
         REQUIRE(table.hasColumn("Line.x@0.000"));
         REQUIRE(table.hasColumn("Line.y@0.000"));
@@ -1369,7 +1367,7 @@ TEST_CASE_METHOD(LineSamplingEntityIntegrationFixture,
         REQUIRE(table.hasColumn("Line.y@0.500"));
         REQUIRE(table.hasColumn("Line.x@1.000"));
         REQUIRE(table.hasColumn("Line.y@1.000"));
-        
+
         // Verify EntityID information is available for LineSamplingMultiComputer columns
         /*
         REQUIRE(table.hasColumnEntityIds("Line.x@0.000"));
@@ -1379,45 +1377,45 @@ TEST_CASE_METHOD(LineSamplingEntityIntegrationFixture,
         REQUIRE(table.hasColumnEntityIds("Line.x@1.000"));
         REQUIRE(table.hasColumnEntityIds("Line.y@1.000"));
         */
-        
+
         // Get EntityIDs from one of the columns (all LineSamplingMultiComputer columns should share the same EntityIDs)
         auto column_entity_ids_variant = table.getColumnEntityIds("Line.x@0.000");
         auto column_entity_ids = std::get<std::vector<EntityId>>(column_entity_ids_variant);
-        REQUIRE(column_entity_ids.size() == 5); // Should match row count
-        
+        REQUIRE(column_entity_ids.size() == 5);// Should match row count
+
         // Verify all EntityIDs are valid (non-zero)
-        for (EntityId id : column_entity_ids) {
+        for (EntityId id: column_entity_ids) {
             REQUIRE(id != EntityId(0));
             INFO("Column EntityID: " << id.id);
         }
-        
+
         // Verify that all LineSamplingMultiComputer columns have the same EntityIDs
         auto y_start_entity_ids_variant = table.getColumnEntityIds("Line.y@0.000");
         auto x_mid_entity_ids_variant = table.getColumnEntityIds("Line.x@0.500");
         auto y_mid_entity_ids_variant = table.getColumnEntityIds("Line.y@0.500");
         auto x_end_entity_ids_variant = table.getColumnEntityIds("Line.x@1.000");
         auto y_end_entity_ids_variant = table.getColumnEntityIds("Line.y@1.000");
-        
+
         // Extract EntityIDs from variants (LineSamplingMultiComputer uses Simple structure)
         REQUIRE(std::holds_alternative<std::vector<EntityId>>(y_start_entity_ids_variant));
         REQUIRE(std::holds_alternative<std::vector<EntityId>>(x_mid_entity_ids_variant));
         REQUIRE(std::holds_alternative<std::vector<EntityId>>(y_mid_entity_ids_variant));
         REQUIRE(std::holds_alternative<std::vector<EntityId>>(x_end_entity_ids_variant));
         REQUIRE(std::holds_alternative<std::vector<EntityId>>(y_end_entity_ids_variant));
-        
+
         auto y_start_entity_ids = std::get<std::vector<EntityId>>(y_start_entity_ids_variant);
         auto x_mid_entity_ids = std::get<std::vector<EntityId>>(x_mid_entity_ids_variant);
         auto y_mid_entity_ids = std::get<std::vector<EntityId>>(y_mid_entity_ids_variant);
         auto x_end_entity_ids = std::get<std::vector<EntityId>>(x_end_entity_ids_variant);
         auto y_end_entity_ids = std::get<std::vector<EntityId>>(y_end_entity_ids_variant);
-        
+
         // Compare extracted EntityID vectors
         REQUIRE(y_start_entity_ids == column_entity_ids);
         REQUIRE(x_mid_entity_ids == column_entity_ids);
         REQUIRE(y_mid_entity_ids == column_entity_ids);
         REQUIRE(x_end_entity_ids == column_entity_ids);
         REQUIRE(y_end_entity_ids == column_entity_ids);
-        
+
         // Get sample data from table columns
         auto x_start = table.getColumnValues<double>("Line.x@0.000");
         auto y_start = table.getColumnValues<double>("Line.y@0.000");
@@ -1425,53 +1423,56 @@ TEST_CASE_METHOD(LineSamplingEntityIntegrationFixture,
         auto y_mid = table.getColumnValues<double>("Line.y@0.500");
         auto x_end = table.getColumnValues<double>("Line.x@1.000");
         auto y_end = table.getColumnValues<double>("Line.y@1.000");
-        
+
         REQUIRE(x_start.size() == 5);
         REQUIRE(y_start.size() == 5);
         REQUIRE(x_mid.size() == 5);
         REQUIRE(y_mid.size() == 5);
         REQUIRE(x_end.size() == 5);
         REQUIRE(y_end.size() == 5);
-        
+
         // Select specific rows for our group (e.g., rows 1, 2, and 4)
         std::vector<size_t> selected_row_indices = {1, 2, 4};
         std::vector<EntityId> selected_entity_ids;
-        
-        for (size_t row_idx : selected_row_indices) {
+
+        for (size_t row_idx: selected_row_indices) {
             REQUIRE(row_idx < column_entity_ids.size());
             selected_entity_ids.push_back(column_entity_ids[row_idx]);
         }
-        
+
         REQUIRE(selected_entity_ids.size() == 3);
-        
+
         // Verify all selected EntityIDs are valid
-        for (EntityId id : selected_entity_ids) {
+        for (EntityId id: selected_entity_ids) {
             REQUIRE(id != EntityId(0));
             INFO("Selected EntityID: " << id.id);
         }
-        
+
         // Create a group in EntityGroupManager with these EntityIDs
         GroupId test_group = group_manager->createGroup("LineSampling Selection", "Entities from selected table rows");
         size_t added = group_manager->addEntitiesToGroup(test_group, selected_entity_ids);
         REQUIRE(added == selected_entity_ids.size());
-        
+
         // Verify the group was created correctly
         REQUIRE(group_manager->hasGroup(test_group));
         REQUIRE(group_manager->getGroupSize(test_group) == selected_entity_ids.size());
-        
+
         auto group_entities = group_manager->getEntitiesInGroup(test_group);
         REQUIRE(group_entities.size() == selected_entity_ids.size());
-        
+
         // Now query LineData using the grouped EntityIDs to get the original line data
-        auto lines_from_group = line_data->getDataByEntityIds(group_entities);
-        REQUIRE(std::ranges::distance(lines_from_group) == static_cast<std::ptrdiff_t>(selected_entity_ids.size()));
-        
+        std::unordered_set<EntityId> const group_id_set(group_entities.begin(), group_entities.end());
+        auto lines_from_group = LineData::createView(line_data, group_id_set);
+        REQUIRE(lines_from_group != nullptr);
+        REQUIRE(lines_from_group->getTotalEntryCount() == selected_entity_ids.size());
+
         // Verify that the lines we get back match the data in the corresponding table rows
         // We'll compare the start and end points from LineSamplingMultiComputer with actual line data
-        
-        for (auto const & [entity_id, original_line_ref] : lines_from_group) {
-            Line2D const& original_line = original_line_ref.get();
-            
+
+        for (auto const elem: lines_from_group->elements()) {
+            EntityId const entity_id = elem.id();
+            Line2D const & original_line = elem.data();
+
             // Find which row this EntityID corresponds to in our selected rows
             size_t table_row_index = 0;
             bool found = false;
@@ -1482,35 +1483,35 @@ TEST_CASE_METHOD(LineSamplingEntityIntegrationFixture,
                     break;
                 }
             }
-            
+
             if (!found) {
                 FAIL("Unexpected EntityID in group: " << entity_id.id);
             }
-            
+
             // Get the sampled points from the table for this row
             float table_x_start = static_cast<float>(x_start[table_row_index]);
             float table_y_start = static_cast<float>(y_start[table_row_index]);
             float table_x_end = static_cast<float>(x_end[table_row_index]);
             float table_y_end = static_cast<float>(y_end[table_row_index]);
-            
+
             // Get actual start and end points from the original line
             REQUIRE(original_line.size() >= 2);
             Point2D<float> actual_start = original_line.front();
             Point2D<float> actual_end = original_line.back();
-            
+
             // Verify that the table data matches the original line data
             INFO("Checking EntityID " << entity_id.id << " at table row " << table_row_index);
             INFO("Table start: (" << table_x_start << ", " << table_y_start << ")");
             INFO("Actual start: (" << actual_start.x << ", " << actual_start.y << ")");
             INFO("Table end: (" << table_x_end << ", " << table_y_end << ")");
             INFO("Actual end: (" << actual_end.x << ", " << actual_end.y << ")");
-            
+
             REQUIRE(table_x_start == Catch::Approx(actual_start.x).epsilon(0.001f));
             REQUIRE(table_y_start == Catch::Approx(actual_start.y).epsilon(0.001f));
             REQUIRE(table_x_end == Catch::Approx(actual_end.x).epsilon(0.001f));
             REQUIRE(table_y_end == Catch::Approx(actual_end.y).epsilon(0.001f));
         }
-        
+
         INFO("Successfully verified round-trip: LineData -> LineSamplingMultiComputer -> TableView -> EntityGroupManager -> LineData");
     }
 }

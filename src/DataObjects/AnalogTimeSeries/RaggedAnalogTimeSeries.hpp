@@ -154,14 +154,6 @@ public:
     }
 
     /**
-     * @brief Get the contiguous span of `float` values at @p time_index_and_frame.
-     */
-    [[nodiscard]] std::span<float const> getDataAtTime(
-            TimeIndexAndFrame const & time_index_and_frame) const {
-        return getSpanAtTime(time_index_and_frame);
-    }
-
-    /**
      * @brief Materialize the values at @p time into a `std::vector<float>` (works with lazy storage).
      */
     [[nodiscard]] std::vector<float> getValuesAtTimeVec(TimeFrameIndex time) const;

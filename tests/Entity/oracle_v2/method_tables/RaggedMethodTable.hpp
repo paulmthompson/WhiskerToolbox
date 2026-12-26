@@ -86,36 +86,25 @@ struct RaggedMethodCatalog {
             DerivedT & primary,
             std::mt19937_64 & rng) {
         auto const live_ids = currentContainerIds(session, key);
-        std::vector<EntityId> query_ids;
-        query_ids.reserve(2U);
         if (!live_ids.empty()) {
             EntityId const live_id =
                     live_ids[TestStochastic::randomIndex(rng, live_ids.size())];
             auto const by_get_time = primary.getTimeByEntityId(live_id);
             auto const by_find_time = primary.findTimeByEntityId(live_id);
+            auto const by_clock_ticks = primary.getClockTicksByEntityId(live_id);
             if (!primary.getDataByEntityId(live_id).has_value() ||
                 !by_get_time.has_value() ||
-                by_find_time != by_get_time) {
+                by_find_time != by_get_time ||
+                !by_clock_ticks.has_value()) {
                 throw std::logic_error("RaggedTimeSeries failed reverse lookup for live EntityId");
             }
-            query_ids.push_back(live_id);
         }
         EntityId const missing_id{session.current_snapshot.max_allocated_entity_id.id + 5ULL};
         if (primary.getDataByEntityId(missing_id).has_value() ||
             primary.findTimeByEntityId(missing_id).has_value() ||
-            primary.findTimeByEntityId(EntityId{0}).has_value()) {
+            primary.findTimeByEntityId(EntityId{0}).has_value() ||
+            primary.getClockTicksByEntityId(missing_id).has_value()) {
             throw std::logic_error("RaggedTimeSeries returned value for unallocated or sentinel EntityId");
-        }
-        query_ids.push_back(missing_id);
-
-        std::size_t found_batch = 0;
-        for (auto const & [eid, data_ref]: primary.getDataByEntityIds(query_ids)) {
-            (void) eid;
-            (void) data_ref;
-            ++found_batch;
-        }
-        if (!live_ids.empty() && found_batch != 1U) {
-            throw std::logic_error("RaggedTimeSeries getDataByEntityIds batch mismatch");
         }
 
         return MethodInvocationOutcome{
@@ -127,7 +116,7 @@ struct RaggedMethodCatalog {
 
     static MethodInvocationOutcome invokeRangeIteration(
             MethodFuzzSession & session,
-            std::string const & /*key*/,
+            std::string const & key,
             DerivedT & primary,
             std::mt19937_64 & rng) {
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
@@ -151,19 +140,26 @@ struct RaggedMethodCatalog {
         if (view_count != flat_count) {
             throw std::logic_error("RaggedTimeSeries view() count mismatch");
         }
-        TimeFrame const & query_tf =
-                ((rng() & 1ULL) != 0ULL && session.secondary_clock)
-                        ? *session.secondary_clock
-                        : *session.primary_clock;
-        for (auto const & tup: primary.getElementsInRange(TimeFrameInterval{t0, t1}, query_tf)) {
-            (void) tup;
+        if (auto const src_ptr = session.dm->getData<DerivedT>(key)) {
+            TimeFrame const & query_tf =
+                    ((rng() & 1ULL) != 0ULL && session.secondary_clock)
+                            ? *session.secondary_clock
+                            : *session.primary_clock;
+            auto const range_view = DerivedT::createView(
+                    src_ptr,
+                    ClockTicksInterval{query_tf.getTimeAtIndex(t0), query_tf.getTimeAtIndex(t1)});
+            if (range_view) {
+                for (auto const elem: range_view->elements()) {
+                    (void) elem;
+                }
+            }
         }
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
                 .scope = makeReadOnlyScope(),
                 .type_name = kType,
-                .method_name = "elementsView_view_and_getElementsInRange"};
+                .method_name = "elementsView_view_and_createView_ClockTicksInterval"};
     }
 
     static MethodInvocationOutcome invokeDetachedCopiesAndMaterialize(
@@ -174,11 +170,13 @@ struct RaggedMethodCatalog {
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
         switch (rng() % 6ULL) {
             case 0ULL: {
-                auto const live_ids = currentContainerIds(session, key);
-                auto const subset = TestStochastic::pickRandomEntityIdSubset(
-                        live_ids, session.current_snapshot.max_allocated_entity_id, rng);
-                auto filtered = primary.createFilteredCopy(subset);
-                (void) filtered.getTotalEntryCount();
+                if (auto const src_ptr = session.dm->getData<DerivedT>(key)) {
+                    auto const live_ids = currentContainerIds(session, key);
+                    auto const subset = TestStochastic::pickRandomEntityIdSubset(
+                            live_ids, session.current_snapshot.max_allocated_entity_id, rng);
+                    auto filtered = DerivedT::createView(src_ptr, subset)->materialize();
+                    (void) filtered->getTotalEntryCount();
+                }
                 break;
             }
             case 1ULL: {
@@ -224,7 +222,7 @@ struct RaggedMethodCatalog {
                 .effective_contract = IdentityContract::IdentityInvariant,
                 .scope = makeReadOnlyScope(),
                 .type_name = kType,
-                .method_name = "createFilteredCopy_createTimeRangeCopy_and_materialize"};
+                .method_name = "createView_createTimeRangeCopy_and_materialize"};
     }
 
     static MethodInvocationOutcome invokeGetMutableData(
@@ -491,8 +489,8 @@ struct RaggedMethodCatalog {
     static constexpr std::array<DataObjectMethodEntry<DerivedT>, 15> kEntries = {{
             {.type_name = kType, .method_name = "getAtTime_and_getEntityIdsAtTime", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeQueryAtTime},
             {.type_name = kType, .method_name = "getDataByEntityId_and_getTimeByEntityId", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeLookupByEntityId},
-            {.type_name = kType, .method_name = "elementsView_view_and_getElementsInRange", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeRangeIteration},
-            {.type_name = kType, .method_name = "createFilteredCopy_createTimeRangeCopy_and_materialize", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeDetachedCopiesAndMaterialize},
+            {.type_name = kType, .method_name = "elementsView_view_and_createView_ClockTicksInterval", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeRangeIteration},
+            {.type_name = kType, .method_name = "createView_createTimeRangeCopy_and_materialize", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeDetachedCopiesAndMaterialize},
             {.type_name = kType, .method_name = "getMutableData", .declared_contract = IdentityContract::InPlaceValueMutation, .invoke = &invokeGetMutableData},
             {.type_name = kType, .method_name = "changeImageSize", .declared_contract = IdentityContract::InPlaceValueMutation, .invoke = &invokeChangeImageSize},
             {.type_name = kType, .method_name = "addAtTime_copy", .declared_contract = IdentityContract::PureMint, .invoke = &invokeAddAtTimeCopy},

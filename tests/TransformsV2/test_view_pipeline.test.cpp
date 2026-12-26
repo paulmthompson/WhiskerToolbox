@@ -235,9 +235,9 @@ TEST_CASE("TransformsV2 - RaggedAnalogTimeSeries elements() view", "[transforms]
     ragged.setTimeFrame(time_frame);
 
     // Add data: time 0 has [1.0, 2.0], time 10 has [3.0], time 20 has [4.0, 5.0, 6.0]
-    ragged.setDataAtTime(TimeFrameIndex(0), std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
-    ragged.setDataAtTime(TimeFrameIndex(10), std::vector<float>{3.0f}, NotifyObservers::No);
-    ragged.setDataAtTime(TimeFrameIndex(20), std::vector<float>{4.0f, 5.0f, 6.0f}, NotifyObservers::No);
+    ragged.addAtTime(TimeFrameIndex(0), std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+    ragged.addAtTime(TimeFrameIndex(10), std::vector<float>{3.0f}, NotifyObservers::No);
+    ragged.addAtTime(TimeFrameIndex(20), std::vector<float>{4.0f, 5.0f, 6.0f}, NotifyObservers::No);
 
     SECTION("elements() flattens ragged structure") {
         std::vector<std::pair<TimeFrameIndex, float>> collected;
@@ -291,8 +291,8 @@ TEST_CASE("TransformsV2 - RaggedAnalogTimeSeries elements() view", "[transforms]
 
 TEST_CASE("TransformsV2 - RaggedAnalogTimeSeries time_slices() view", "[transforms][v2][view]") {
     RaggedAnalogTimeSeries ragged;
-    ragged.setDataAtTime(TimeFrameIndex(0), std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
-    ragged.setDataAtTime(TimeFrameIndex(10), std::vector<float>{3.0f}, NotifyObservers::No);
+    ragged.addAtTime(TimeFrameIndex(0), std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+    ragged.addAtTime(TimeFrameIndex(10), std::vector<float>{3.0f}, NotifyObservers::No);
 
     SECTION("time_slices() returns span per time") {
         std::vector<std::pair<TimeFrameIndex, std::vector<float>>> collected;
@@ -556,7 +556,7 @@ TEST_CASE("TransformsV2 - Pipeline executeAsView returns lazy view", "[transform
 
 TEST_CASE("TransformsV2 - Pipeline executeAsView rejects time-grouped transforms", "[transforms][v2][view][pipeline]") {
     RaggedAnalogTimeSeries ragged;
-    ragged.setDataAtTime(TimeFrameIndex(0), std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+    ragged.addAtTime(TimeFrameIndex(0), std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
 
     TransformPipeline pipeline;
     pipeline.addStep("SumReduction", SumReductionParams{});// Time-grouped transform

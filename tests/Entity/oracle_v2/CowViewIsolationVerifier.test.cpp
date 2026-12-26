@@ -163,9 +163,9 @@ TEST_CASE("ShadowOracle - FrozenCowViewPool verifies CoW detach and catches 1-UL
 
         auto rana = std::make_shared<RaggedAnalogTimeSeries>();
         rana->setTimeFrame(session.primary_clock);
-        rana->setDataAtTime(TimeFrameIndex{0}, std::vector<float>{+0.0f, 1.5f}, NotifyObservers::No);
-        rana->setDataAtTime(TimeFrameIndex{10}, std::vector<float>{2.5f, 3.5f, 4.5f}, NotifyObservers::No);
-        rana->setDataAtTime(TimeFrameIndex{20}, std::vector<float>{5.5f}, NotifyObservers::No);
+        rana->addAtTime(TimeFrameIndex{0}, std::vector<float>{+0.0f, 1.5f}, NotifyObservers::No);
+        rana->addAtTime(TimeFrameIndex{10}, std::vector<float>{2.5f, 3.5f, 4.5f}, NotifyObservers::No);
+        rana->addAtTime(TimeFrameIndex{20}, std::vector<float>{5.5f}, NotifyObservers::No);
         dm.setData<RaggedAnalogTimeSeries>("rana_a", rana, TimeKey("time"));
 
         pool.pinPointView(PointData::createFullView(pts), "pts_a", "PointData::createFullView", 1U);
@@ -216,7 +216,8 @@ TEST_CASE("ShadowOracle - FrozenCowViewPool verifies CoW detach and catches 1-UL
         msk->changeImageSize(ImageSize{.width = 32, .height = 32});
         msk->clearAll(NotifyObservers::No);
 
-        rana->setDataAtTime(TimeFrameIndex{0}, std::vector<float>{-0.0f, 99.0f}, NotifyObservers::No);
+        CHECK(rana->clearAtTime(TimeFrameIndex{0}, NotifyObservers::No));
+        rana->addAtTime(TimeFrameIndex{0}, std::vector<float>{-0.0f, 99.0f}, NotifyObservers::No);
         rana->addAtTime(TimeFrameIndex{10}, 100.0f, NotifyObservers::No);
         CHECK(rana->clearAtTime(TimeFrameIndex{20}, NotifyObservers::No));
         for (int i = 0; i < 128; ++i) {
