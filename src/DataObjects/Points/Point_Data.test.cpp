@@ -103,18 +103,18 @@ TEST_CASE("PointData - Construction from map", "[point][data][construction]") {
 }
 
 // ============================================================================
-// Timeframe conversion (getAtTime with target TimeFrame)
+// Timeframe conversion (getAtTime with ClockTicks)
 // ============================================================================
 TEST_CASE("PointData - Timeframe conversion", "[point][data][timeframe]") {
     SECTION("Same timeframe returns original data") {
         PointData point_data;
-        std::vector<Point2D<float>> points = {{100.0f, 200.0f}, {300.0f, 400.0f}};
-        point_data.addAtTime(TimeFrameIndex(10), points, NotifyObservers::No);
-
         auto timeframe = std::make_shared<TimeFrame>(std::vector<int>{5, 10, 15, 20, 25});
         point_data.setTimeFrame(timeframe);
 
-        auto result = point_data.getAtTime(TimeFrameIndex(10), *timeframe);
+        std::vector<Point2D<float>> points = {{100.0f, 200.0f}, {300.0f, 400.0f}};
+        point_data.addAtTime(ClockTicks{15}, points, NotifyObservers::No);
+
+        auto result = point_data.getAtTime(timeframe->getTimeAtIndex(TimeFrameIndex(2)));
         REQUIRE(result.size() == 2);
         REQUIRE(result[0].x == Catch::Approx(100.0f));
     }
@@ -130,7 +130,7 @@ TEST_CASE("PointData - Timeframe conversion", "[point][data][timeframe]") {
         point_data.setTimeFrame(data_tf);
 
         // Video frame 1 (time=10) → data idx 2
-        auto result = point_data.getAtTime(TimeFrameIndex(1), *video_tf);
+        auto result = point_data.getAtTime(video_tf->getTimeAtIndex(TimeFrameIndex(1)));
         REQUIRE(result.size() == 2);
         REQUIRE(result[0].x == Catch::Approx(100.0f));
     }
@@ -144,7 +144,7 @@ TEST_CASE("PointData - Timeframe conversion", "[point][data][timeframe]") {
         point_data.addAtTime(TimeFrameIndex(3), points, NotifyObservers::No);// data idx 3 → time=15
         point_data.setTimeFrame(data_tf);
 
-        auto result = point_data.getAtTime(TimeFrameIndex(1), *video_tf);
+        auto result = point_data.getAtTime(video_tf->getTimeAtIndex(TimeFrameIndex(1)));
         REQUIRE(result.empty());
     }
 }

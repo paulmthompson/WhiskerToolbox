@@ -61,7 +61,7 @@ struct RaggedMethodCatalog {
             throw std::logic_error("RaggedTimeSeries getAtTime vs getEntityIdsAtTime count mismatch");
         }
         if (session.secondary_clock) {
-            for (auto const & elem: primary.getAtTime(t, *session.secondary_clock)) {
+            for (auto const & elem: primary.getAtTime(session.secondary_clock->getTimeAtIndex(t))) {
                 (void) elem;
             }
         }
@@ -287,7 +287,7 @@ struct RaggedMethodCatalog {
                 TestStochastic::synthesizeRaggedPayload<TData>(session.next_payload_serial++);
         if ((rng() & 3ULL) == 0ULL && session.secondary_clock) {
             (void) primary.addAtTime(
-                    TimeIndexAndFrame{t, session.secondary_clock.get()},
+                    session.secondary_clock->getTimeAtIndex(t),
                     payload,
                     TestStochastic::randomNotify(rng));
         } else {
@@ -420,7 +420,10 @@ struct RaggedMethodCatalog {
                     snap.elements[TestStochastic::randomIndex(rng, snap.elements.size())].time_value};
         }
         TimeFrame const * tf = primary.getTimeFrame().get();
-        (void) primary.clearAtTime(TimeIndexAndFrame{t, tf}, TestStochastic::randomNotify(rng));
+        ClockTicks const ticks = (tf != nullptr && tf->getTotalFrameCount() > 0)
+                                         ? tf->getTimeAtIndex(t)
+                                         : ClockTicks{t.getValue()};
+        (void) primary.clearAtTime(ticks, TestStochastic::randomNotify(rng));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,

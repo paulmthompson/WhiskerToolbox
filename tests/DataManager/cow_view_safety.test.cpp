@@ -1995,7 +1995,7 @@ TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen 
         std::uint32_t const ver_before_noops = pts->version();
         CHECK_FALSE(pts->clearByEntityId(EntityId{999999}, NotifyObservers::No));
         CHECK(pts->clearByEntityIdsWithReceipt({EntityId{999999}}, NotifyObservers::No).removed_count == 0);
-        CHECK_FALSE(pts->clearAtTime(TimeIndexAndFrame{TimeFrameIndex{9999}, tf.get()}, NotifyObservers::No));
+        CHECK_FALSE(pts->clearAtTime(ClockTicks{9999}, NotifyObservers::No));
         CHECK_FALSE(pts->getMutableData(EntityId{999999}, NotifyObservers::No).has_value());
         PointData other_pts;
         CHECK(pts->moveByEntityIdsWithReceipt(other_pts, {EntityId{999999}}, NotifyObservers::No).moved_count == 0);
@@ -2015,7 +2015,7 @@ TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen 
         CHECK_THROWS_AS(range_view->clearByEntityId(all_ids[5], NotifyObservers::No), std::runtime_error);
         CHECK_THROWS_AS((void) range_view->clearByEntityIdsWithReceipt({all_ids[5]}, NotifyObservers::No),
                         std::runtime_error);
-        CHECK_THROWS_AS(range_view->clearAtTime(TimeIndexAndFrame{TimeFrameIndex{300}, tf.get()}, NotifyObservers::No),
+        CHECK_THROWS_AS(range_view->clearAtTime(ClockTicks{300}, NotifyObservers::No),
                         std::runtime_error);
         CHECK_THROWS_AS(range_view->clearAll(NotifyObservers::No), std::runtime_error);
         CHECK_THROWS_AS((void) range_view->getMutableData(all_ids[5], NotifyObservers::No), std::runtime_error);
@@ -2058,7 +2058,7 @@ TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen 
         CHECK(range_view->getImageSize().width == 100);
 
         REQUIRE(pts->clearByEntityId(all_ids[0], NotifyObservers::No));
-        REQUIRE(pts->clearAtTime(TimeIndexAndFrame{TimeFrameIndex{500}, tf.get()}, NotifyObservers::No));
+        REQUIRE(pts->clearAtTime(ClockTicks{500}, NotifyObservers::No));
         other_pts.setTimeFrame(tf);
         REQUIRE(pts->moveByEntityIdsWithReceipt(other_pts, {all_ids[10]}, NotifyObservers::No).moved_count == 1);
         for (int extra = 0; extra < 2000; ++extra) {

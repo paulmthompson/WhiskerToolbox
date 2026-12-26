@@ -438,7 +438,7 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
     {
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
         REQUIRE(lines->clearAtTime(
-                TimeIndexAndFrame{TimeFrameIndex{75}, dm.getTime(TimeKey("cam")).get()},
+                dm.getTime(TimeKey("cam"))->getTimeAtIndex(TimeFrameIndex{75}),
                 NotifyObservers::No));
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
         auto const rep = verifyLiveContractTransition(

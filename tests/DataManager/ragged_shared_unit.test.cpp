@@ -76,7 +76,7 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - Clear data at time",
     Traits::add(data, TimeFrameIndex(10), Traits::sample3());
 
     SECTION("Clear removes data at specified time only") {
-        static_cast<void>(data.clearAtTime(TimeIndexAndFrame(0, timeframe.get()),
+        static_cast<void>(data.clearAtTime(timeframe->getTimeAtIndex(TimeFrameIndex(0)),
                                            NotifyObservers::No));
 
         REQUIRE(data.getAtTime(TimeFrameIndex(0)).empty());
@@ -84,8 +84,9 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - Clear data at time",
     }
 
     SECTION("Clear non-existent time returns false") {
-        REQUIRE_FALSE(data.clearAtTime(TimeIndexAndFrame(42, nullptr),
-                                       NotifyObservers::No));
+        REQUIRE_FALSE(data.clearAtTime(ClockTicks{42},
+                                       NotifyObservers::No,
+                                       ClockLookupMode::Exact));
     }
 }
 
@@ -152,7 +153,7 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - Observer notification",
         Traits::add(data, TimeFrameIndex(0), Traits::sample1(), NotifyObservers::No);
         REQUIRE(notification_count == 0);
 
-        REQUIRE(data.clearAtTime(TimeIndexAndFrame(0, nullptr), NotifyObservers::Yes));
+        REQUIRE(data.clearAtTime(ClockTicks{0}, NotifyObservers::Yes));
         REQUIRE(notification_count == 1);
     }
 
@@ -180,7 +181,7 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - Edge cases",
     SECTION("Add-clear-add preserves consistency") {
         Traits::add(data, TimeFrameIndex(5), Traits::sample1());
 
-        REQUIRE(data.clearAtTime(TimeIndexAndFrame(5, nullptr), NotifyObservers::No));
+        REQUIRE(data.clearAtTime(ClockTicks{5}, NotifyObservers::No));
 
         Traits::add(data, TimeFrameIndex(5), Traits::sample2());
 

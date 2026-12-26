@@ -302,15 +302,15 @@ Migrate every caller that already converts between clocks (projecting `TimePosit
   - `src/WhiskerToolbox/Grabcut_Widget/Grabcut_Widget.cpp` (lines 231–234): replace `TimeIndexAndFrame` with `ClockTicks`.
 - [x] **2.3 `Whisker_Widget`:**
   - `src/WhiskerToolbox/Whisker_Widget/Whisker_Widget.cpp` (lines 454, 485, 498, 631, 657–795, 904, 942): replace `TimeIndexAndFrame` and `convertTo` calls with `ClockTicks`; review `current_time - TimeFrameIndex(1)` at line 714 (previous-frame lookup).
-- [ ] **2.4 `TableView`:**
+- [x] **2.4 `TableView`:**
   - `src/DataManager/utils/TableView/computers/LineLengthComputer.h` (lines 67, 88, 100)
   - `src/DataManager/utils/TableView/computers/LineSamplingMultiComputer.h` (lines 95–96)
   - `src/DataManager/utils/TableView/computers/LineTimestampComputer.h` (line 66)
   - `src/DataManager/utils/TableView/core/TableView.cpp` (line 157)
   - Convert `targetTF->getTimeAtIndex(tfIndex)` → `ClockTicks` once per row and query `m_lineSource->getAtTime(ticks)` / `getEntityIdsAtTime(ticks)`.
-- [ ] **2.5 `Commands`:**
+- [x] **2.5 `Commands`:**
   - `src/Commands/DataObjects/Lines/ClearLineDataAtTime.cpp` (lines 27–70): resolve `ClockTicks` instead of `TimeIndexAndFrame` and call `clearAtTimeWithReceipt(ticks, NotifyObservers::Yes)`.
-- [ ] **2.6 Pass 2 Lock-In Gate:** Delete **all** remaining `TimeIndexAndFrame` overloads (`getAtTime`, `clearAtTime`, `clearAtTimeWithReceipt`, `addAtTime`) and **all** 2-arg `(TimeFrameIndex, TimeFrame const &)` overloads (`getAtTime`, `getEntityIdsAtTime`) from `RaggedTimeSeries.hpp` (plus migrate any remaining unit tests calling them).
+- [x] **2.6 Pass 2 Lock-In Gate:** Delete **all** remaining `TimeIndexAndFrame` overloads (`getAtTime`, `clearAtTime`, `clearAtTimeWithReceipt`, `addAtTime`) and **all** 2-arg `(TimeFrameIndex, TimeFrame const &)` overloads (`getAtTime`, `getEntityIdsAtTime`) from `RaggedTimeSeries.hpp` (plus migrate any remaining unit tests calling them).
 
 ---
 

@@ -1470,16 +1470,6 @@ public:
     }
 
     /**
-     * @brief Clear all data at a specific time with timeframe conversion
-     */
-    bool clearAtTime(TimeIndexAndFrame const & time_index_and_frame, NotifyObservers notify) {
-        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
-                                                                 time_index_and_frame.time_frame,
-                                                                 _time_frame.get());
-        return _clearAtTime(converted_time, notify);
-    }
-
-    /**
      * @brief Clear all entries at a physical `ClockTicks` timestamp and return a
      *        @ref Neuralyzer::Entity::Lineage::RemovalReceipt (`0` heap allocations on no-op).
      *
@@ -1494,20 +1484,6 @@ public:
             return {};
         }
         return _clearAtTimeImpl(*resolved, notify, /*build_receipt=*/true);
-    }
-
-    /**
-     * @brief Clear all entries at @p time_index_and_frame and return a
-     *        @ref Neuralyzer::Entity::Lineage::RemovalReceipt (`0` heap allocations when the frame is empty).
-     *
-     * @throws std::runtime_error if storage is View or Lazy
-     */
-    [[nodiscard]] Neuralyzer::Entity::Lineage::RemovalReceipt
-    clearAtTimeWithReceipt(TimeIndexAndFrame const & time_index_and_frame, NotifyObservers notify) {
-        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
-                                                                 time_index_and_frame.time_frame,
-                                                                 _time_frame.get());
-        return _clearAtTimeImpl(converted_time, notify, /*build_receipt=*/true);
     }
 
     // ========== Add Data Methods ==========
@@ -1558,18 +1534,6 @@ public:
     }
 
     /**
-     * @brief Add data at a specific time with timeframe conversion (by copying, entity-bearing storage).
-     */
-    EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData const & data, NotifyObservers notify)
-        requires(WithEntityIds)
-    {
-        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
-                                                                 time_index_and_frame.time_frame,
-                                                                 _time_frame.get());
-        return addAtTime(converted_time, data, notify);
-    }
-
-    /**
      * @brief Add data at a specific time (by moving, entity-bearing storage).
      */
     EntityId addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify)
@@ -1615,18 +1579,6 @@ public:
     }
 
     /**
-     * @brief Add data at a specific time with timeframe conversion (by moving, entity-bearing storage).
-     */
-    EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData && data, NotifyObservers notify)
-        requires(WithEntityIds)
-    {
-        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
-                                                                 time_index_and_frame.time_frame,
-                                                                 _time_frame.get());
-        return addAtTime(converted_time, std::move(data), notify);
-    }
-
-    /**
      * @brief Append a single value at @p time (non-entity-bearing storage).
      */
     void addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify)
@@ -1664,18 +1616,6 @@ public:
     }
 
     /**
-     * @brief Append a single value with timeframe conversion (non-entity-bearing storage).
-     */
-    void addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData const & data, NotifyObservers notify)
-        requires(!WithEntityIds)
-    {
-        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
-                                                                 time_index_and_frame.time_frame,
-                                                                 _time_frame.get());
-        addAtTime(converted_time, data, notify);
-    }
-
-    /**
      * @brief Append a single value by move at @p time (non-entity-bearing storage).
      */
     void addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify)
@@ -1710,18 +1650,6 @@ public:
             return;
         }
         addAtTime(*resolved, std::move(data), notify);
-    }
-
-    /**
-     * @brief Append a single value by move with timeframe conversion (non-entity-bearing storage).
-     */
-    void addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData && data, NotifyObservers notify)
-        requires(!WithEntityIds)
-    {
-        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
-                                                                 time_index_and_frame.time_frame,
-                                                                 _time_frame.get());
-        addAtTime(converted_time, std::move(data), notify);
     }
 
     /**
@@ -1981,20 +1909,6 @@ public:
                });
     }
 
-    [[nodiscard]] auto getAtTime(TimeFrameIndex time, TimeFrame const & source_timeframe) const {
-        TimeFrameIndex const converted_time = convert_time_index(time,
-                                                                 &source_timeframe,
-                                                                 _time_frame.get());
-        return getAtTime(converted_time);
-    }
-
-    [[nodiscard]] auto getAtTime(TimeIndexAndFrame const & time_index_and_frame) const {
-        TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
-                                                                 time_index_and_frame.time_frame,
-                                                                 _time_frame.get());
-        return getAtTime(converted_time);
-    }
-
     [[nodiscard]] auto getEntityIdsAtTime(TimeFrameIndex time) const
         requires(WithEntityIds)
     {
@@ -2020,15 +1934,6 @@ public:
         return std::views::iota(range.first, range.second) | std::views::transform([this](size_t idx) {
                    return _storage.getEntityId(idx);
                });
-    }
-
-    [[nodiscard]] auto getEntityIdsAtTime(TimeFrameIndex time, TimeFrame const & source_timeframe) const
-        requires(WithEntityIds)
-    {
-        TimeFrameIndex const converted_time = convert_time_index(time,
-                                                                 &source_timeframe,
-                                                                 _time_frame.get());
-        return getEntityIdsAtTime(converted_time);
     }
 
     // ========== Ranges & Views ==========

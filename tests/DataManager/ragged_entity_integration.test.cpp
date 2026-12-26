@@ -373,13 +373,13 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - clearByEntityIdsWithReceipt and clearA
     // Empty-frame clearAtTimeWithReceipt is a zero-allocation no-op
     auto const tf = fx.dm->getTime(TimeKey("test_time"));
     auto const noop_at_time = fx.source->clearAtTimeWithReceipt(
-            TimeIndexAndFrame{TimeFrameIndex(0), tf.get()}, NotifyObservers::No);
+            tf->getTimeAtIndex(TimeFrameIndex(0)), NotifyObservers::No);
     CHECK_FALSE(static_cast<bool>(noop_at_time));
     CHECK(noop_at_time.survivors.allocatedBytes() == 0U);
 
     // Clear t=2 (currently flat index 1 out of 3) -> survivors map dst {0,1} -> src {0,2}
     auto const at_time = fx.source->clearAtTimeWithReceipt(
-            TimeIndexAndFrame{TimeFrameIndex(2), tf.get()}, NotifyObservers::No);
+            tf->getTimeAtIndex(TimeFrameIndex(2)), NotifyObservers::No);
     REQUIRE(static_cast<bool>(at_time));
     CHECK(at_time.removed_count == 1U);
     CHECK(at_time.survivors.sourceCount() == 3U);

@@ -17,6 +17,7 @@
 #include "Observer/Observer_Data.hpp"
 #include "TimeController/TimeController.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -63,6 +64,7 @@ TEST_CASE("ClearLineDataAtTime errors when key is not LineData",
 TEST_CASE("ClearLineDataAtTime clears one frame and leaves others",
           "[commands][ClearLineDataAtTime]") {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), createLinearTimeFrame(50), /*overwrite=*/true);
     dm->setData<LineData>("lines", TimeKey("time"));
     auto lines = dm->getData<LineData>("lines");
     lines->addEntryAtTime(TimeFrameIndex(5),
@@ -80,9 +82,9 @@ TEST_CASE("ClearLineDataAtTime clears one frame and leaves others",
     ctx.data_manager = dm;
     REQUIRE(clear_cmd.execute(ctx).success);
 
-    REQUIRE(lines->getAtTime(TimeFrameIndex(5)).size() == 1);
-    REQUIRE(lines->getAtTime(TimeFrameIndex(10)).empty());
-    REQUIRE(lines->getAtTime(TimeFrameIndex(20)).size() == 1);
+    REQUIRE(lines->getAtTime(ClockTicks{5}).size() == 1);
+    REQUIRE(lines->getAtTime(ClockTicks{10}).empty());
+    REQUIRE(lines->getAtTime(ClockTicks{20}).size() == 1);
 }
 
 TEST_CASE("ClearLineDataAtTime is idempotent when frame is empty",
@@ -110,6 +112,7 @@ TEST_CASE("createCommand deserializes ClearLineDataAtTime",
 TEST_CASE("executeSequence substitutes current_frame into ClearLineDataAtTime",
           "[commands][ClearLineDataAtTime][variable-substitution]") {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), createLinearTimeFrame(50), /*overwrite=*/true);
     dm->setData<LineData>("lines", TimeKey("time"));
     auto lines = dm->getData<LineData>("lines");
     lines->addEntryAtTime(TimeFrameIndex(9),
@@ -133,33 +136,46 @@ TEST_CASE("executeSequence substitutes current_frame into ClearLineDataAtTime",
 
     auto const out = executeSequence(seq, ctx);
     REQUIRE(out.result.success);
-    REQUIRE(lines->getAtTime(TimeFrameIndex(9)).empty());
-    REQUIRE(lines->getAtTime(TimeFrameIndex(15)).size() == 1);
+    REQUIRE(lines->getAtTime(ClockTicks{9}).empty());
+    REQUIRE(lines->getAtTime(ClockTicks{15}).size() == 1);
 }
 
 TEST_CASE("ClearLineDataAtTime uses TimeController timeframe when present",
           "[commands][ClearLineDataAtTime]") {
     auto dm = std::make_shared<DataManager>();
+    auto const line_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 20, 40});
+    auto const controller_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40});
+    dm->setTime(TimeKey("time"), line_tf, /*overwrite=*/true);
     dm->setData<LineData>("lines", TimeKey("time"));
     auto lines = dm->getData<LineData>("lines");
-    lines->addEntryAtTime(TimeFrameIndex(7),
+    lines->addEntryAtTime(TimeFrameIndex(0),
                           Line2D({1.0f, 2.0f}, {1.0f, 2.0f}),
                           EntityId(1), NotifyObservers::No);
+    lines->addEntryAtTime(TimeFrameIndex(1),
+                          Line2D({3.0f, 4.0f}, {3.0f, 4.0f}),
+                          EntityId(2), NotifyObservers::No);
+    lines->addEntryAtTime(TimeFrameIndex(2),
+                          Line2D({5.0f, 6.0f}, {5.0f, 6.0f}),
+                          EntityId(3), NotifyObservers::No);
 
     TimeController tc;
-    tc.setCurrentTime(TimePosition(TimeFrameIndex(0), dm->getTime()));
+    tc.setCurrentTime(TimePosition(TimeFrameIndex(0), controller_tf));
 
-    ClearLineDataAtTime clear_cmd({.data_key = "lines", .time = 7});
+    // Frame 2 on controller_tf is ClockTicks{20}, which maps to frame 1 on line_tf.
+    ClearLineDataAtTime clear_cmd({.data_key = "lines", .time = 2});
     CommandContext ctx;
     ctx.data_manager = dm;
     ctx.time_controller = &tc;
     REQUIRE(clear_cmd.execute(ctx).success);
-    REQUIRE(lines->getAtTime(TimeFrameIndex(7)).empty());
+    REQUIRE(lines->getAtTime(ClockTicks{0}).size() == 1);
+    REQUIRE(lines->getAtTime(ClockTicks{20}).empty());
+    REQUIRE(lines->getAtTime(ClockTicks{40}).size() == 1);
 }
 
 TEST_CASE("ClearLineDataAtTime records BitmaskSurvivor1To1 provenance preserving multi-hop root resolution",
           "[commands][ClearLineDataAtTime][provenance]") {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), createLinearTimeFrame(50), /*overwrite=*/true);
     dm->setData<LineData>("root_lines", TimeKey("time"));
     auto root_lines = dm->getData<LineData>("root_lines");
     EntityId const r0 = root_lines->addAtTime(
