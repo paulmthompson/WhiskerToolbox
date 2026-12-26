@@ -315,14 +315,14 @@ Migrate every caller that already converts between clocks (projecting `TimePosit
 ---
 
 ### Pass 3 — Wave 2: Fix Cross-Clock Bugs in Plotting, Deep Learning, & Multi-Input Transforms
-- [ ] **3.1 `3DPlot` (live cross-clock bug):**
+- [x] **3.1 `3DPlot` (live cross-clock bug):**
   - `src/WhiskerToolbox/Plots/3DPlot/Rendering/ThreeDPlotOpenGLWidget.cpp:268`: resolve `position` to `ClockTicks` and call `point_data->getAtTime(ticks)`.
-- [ ] **3.2 `CorePlotting` & `OnionSkinViewWidget`:**
+- [x] **3.2 `CorePlotting` & `OnionSkinViewWidget`:**
   - `src/CorePlotting/Mappers/SpatialMapper.hpp` (`mapPointsAtTime`, `mapLinesAtTime`) & `MaskContourMapper.hpp` (`mapMaskContoursAtTime`): accept `ClockTicks` (and/or iterate elements directly when called from `SpatialMapper_AllTimes.hpp` / `SpatialMapper_Window.hpp`).
   - `src/CorePlotting/Mappers/SpatialMapper_Window.hpp` + `src/WhiskerToolbox/Plots/OnionSkinViewWidget/Rendering/OnionSkinViewOpenGLWidget.cpp` (lines 303, 325): audit window center/radius clock handling so multi-clock overlays align in physical `ClockTicks`.
-- [ ] **3.3 `DeepLearning_Widget`:**
+- [x] **3.3 `DeepLearning_Widget`:**
   - `src/WhiskerToolbox/DeepLearning_Widget/Core/SlotAssembler.cpp` (lines 219, 236, 252, 788–812, 1805) & `Inference/ResultProcessor.cpp` (lines 91, 107, 123): resolve media `TimeFrame->getTimeAtIndex(frame)` to `ClockTicks` when reading/writing `PointData`, `MaskData`, and `LineData`.
-- [ ] **3.4 Multi-container `DataManager/transforms/`:**
+- [x] **3.4 Multi-container `DataManager/transforms/`:**
   - `Line_Min_Point_Dist/line_min_point_dist.cpp` (lines 125, 131 — live cross-clock bug when `line_data` and `point_data` have different clocks): convert `line_data`'s time to `ClockTicks` before querying `point_data`.
   - `Line_Clip/line_clip.cpp` (line 71) & `Line_Extend/line_extend.cpp` (line 72): resolve reference frame via `ClockTicks`.
   - `Media/whisker_tracing.cpp` (line 47) & `Points/Point_Particle_Filter/point_particle_filter.cpp` (line 128): query `mask_data` via `ClockTicks`.

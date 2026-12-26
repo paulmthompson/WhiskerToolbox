@@ -2,11 +2,42 @@
 
 #include "CoreGeometry/line_geometry.hpp"
 #include "Lines/Line_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "transforms/utils/variant_type_check.hpp"
 
 #include <cmath>
 #include <iostream>
+#include <optional>
 #include <vector>
+
+namespace {
+
+[[nodiscard]] std::optional<ClockTicks> resolveReferenceFrameToClockTicks(
+        LineData const * line_data,
+        LineData const * reference_line_data,
+        int reference_frame) {
+    if (reference_frame < 0) {
+        return std::nullopt;
+    }
+    if (auto const line_tf = line_data->getTimeFrame();
+        line_tf && line_tf->getTotalFrameCount() > 0) {
+        if (reference_frame >= line_tf->getTotalFrameCount()) {
+            return std::nullopt;
+        }
+        return line_tf->getTimeAtIndex(TimeFrameIndex(reference_frame));
+    }
+    if (auto const ref_tf = reference_line_data->getTimeFrame();
+        ref_tf && ref_tf->getTotalFrameCount() > 0) {
+        if (reference_frame >= ref_tf->getTotalFrameCount()) {
+            return std::nullopt;
+        }
+        return ref_tf->getTimeAtIndex(TimeFrameIndex(reference_frame));
+    }
+    return ClockTicks{reference_frame};
+}
+
+}// namespace
 
 bool validateLineClipImageSizes(
         LineData const * input_line_data,
@@ -50,7 +81,7 @@ std::shared_ptr<LineData> clip_lines(
 std::shared_ptr<LineData> clip_lines(
         LineData const * line_data,
         LineClipParameters const * params,
-        const ProgressCallback& progressCallback) {
+        ProgressCallback const & progressCallback) {
 
     auto result_line_data = std::make_shared<LineData>();
 
@@ -67,8 +98,15 @@ std::shared_ptr<LineData> clip_lines(
 
     result_line_data->setImageSize(line_data->getImageSize());
 
-    // Get reference line from the specified frame
-    auto const & reference_lines = params->reference_line_data->getAtTime(TimeFrameIndex(params->reference_frame));
+    // Resolve reference frame to physical ClockTicks before querying reference_line_data
+    auto const ref_ticks = resolveReferenceFrameToClockTicks(
+            line_data, params->reference_line_data.get(), params->reference_frame);
+    if (!ref_ticks.has_value()) {
+        std::cerr << "LineClip: No reference line found at frame " << params->reference_frame << std::endl;
+        progressCallback(100);
+        return result_line_data;
+    }
+    auto const reference_lines = params->reference_line_data->getAtTime(*ref_ticks);
     if (reference_lines.empty()) {
         std::cerr << "LineClip: No reference line found at frame " << params->reference_frame << std::endl;
         progressCallback(100);

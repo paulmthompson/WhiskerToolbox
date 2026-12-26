@@ -4,6 +4,7 @@
 #include "Entity/EntityGroupManager.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -1193,3 +1194,52 @@ TEST_CASE("PointParticleFilter: Backward smoothing quality near labels", "[Point
     }
 }
 */
+
+TEST_CASE("PointParticleFilter: Cross-clock mask resolution via ClockTicks",
+          "[PointParticleFilter][clock_ticks]") {
+    auto data_manager = std::make_unique<DataManager>();
+    // Points on 10-tick stride (5 frames: 0, 10, 20, 30, 40)
+    data_manager->setTime(TimeKey("point_clk"),
+                          std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40}));
+    // Masks on 20-tick stride (3 frames: 0, 20, 40)
+    data_manager->setTime(TimeKey("mask_clk"),
+                          std::make_shared<TimeFrame>(std::vector<int>{0, 20, 40}));
+
+    data_manager->setData<PointData>("pts", TimeKey("point_clk"));
+    data_manager->setData<MaskData>("masks", TimeKey("mask_clk"));
+    auto point_data = data_manager->getData<PointData>("pts");
+    auto mask_data = data_manager->getData<MaskData>("masks");
+    point_data->setImageSize({.width = 200, .height = 200});
+    mask_data->setImageSize({.width = 200, .height = 200});
+
+    auto group_manager = std::make_shared<EntityGroupManager>();
+    auto const group_id = group_manager->createGroup("CrossClock", "Cross-clock test group");
+
+    // Ground truth at point_clk frame 0 (tick 0) and frame 4 (tick 40)
+    point_data->addAtTime(ClockTicks{0}, Point2D<float>{50.0f, 50.0f}, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{40}, Point2D<float>{110.0f, 50.0f}, NotifyObservers::No);
+    for (auto const elem: point_data->elements()) {
+        group_manager->addEntityToGroup(group_id, elem.id());
+    }
+
+    // Horizontal corridor at y in [45, 55] at ticks 0, 20, 40 (mask_clk indices 0, 1, 2)
+    for (int tick: {0, 20, 40}) {
+        mask_data->addAtTime(ClockTicks{tick}, generateRectangleMask(40, 120, 45, 55), NotifyObservers::No);
+    }
+
+    auto result = pointParticleFilter(
+            point_data.get(),
+            mask_data.get(),
+            group_manager.get(),
+            500,
+            20.0f,
+            0.05f);
+
+    REQUIRE(result != nullptr);
+    REQUIRE(result->getTimeCount() == 5);
+    // Intermediate frame 2 (tick 20) must stay inside the corridor around y=50
+    auto const mid = result->getAtTime(TimeFrameIndex(2));
+    REQUIRE(mid.size() == 1);
+    CHECK(mid[0].y >= 40.0f);
+    CHECK(mid[0].y <= 60.0f);
+}

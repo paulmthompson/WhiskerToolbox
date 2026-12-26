@@ -358,7 +358,7 @@ void Whisker_Widget::_traceButton() {
             std::vector<uint8_t> binary_mask;
             if (mask_ptr) {
                 binary_mask = convert_mask_to_binary(mask_ptr.get(),
-                                                     current_position.convertTo(mask_ptr->getTimeFrame().get()),
+                                                     resolveClockTicks(current_position),
                                                      media->getImageSize());
             }
             auto whiskers = _wt->trace_with_mask(image, binary_mask, media->getHeight(), media->getWidth());
@@ -396,9 +396,10 @@ void Whisker_Widget::_traceButton() {
                 auto mask_ptr = _data_manager->getData<MaskData>(_selected_mask_key);
                 std::vector<uint8_t> binary_mask;
                 if (mask_ptr) {
-                    auto const mask_start = current_position.convertTo(mask_ptr->getTimeFrame().get());
+                    ClockTicks const frame_ticks = resolveIndexToClockTicks(
+                            media->getTimeFrame(), TimeFrameIndex(frame_time));
                     binary_mask = convert_mask_to_binary(mask_ptr.get(),
-                                                         TimeFrameIndex(mask_start.getValue() + num_to_trace),
+                                                         frame_ticks,
                                                          media->getImageSize());
                 }
                 whiskers = _wt->trace_with_mask(image, binary_mask, height, width);

@@ -2,6 +2,8 @@
 #include "catch2/catch_test_macros.hpp"
 
 #include "Lines/Line_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "transforms/Lines/Line_Extend/line_extend.hpp"
 #include "transforms/ParameterFactory.hpp"
 #include "transforms/TransformRegistry.hpp"
@@ -75,4 +77,37 @@ TEST_CASE("Data Transform: Extend Line by Reference Line - Registry", "[transfor
     auto const * operation = registry.findOperationByName("Extend Line by Reference Line");
     REQUIRE(operation != nullptr);
     REQUIRE(operation->getName() == "Extend Line by Reference Line");
+}
+
+TEST_CASE("Data Transform: Extend Line by Reference Line - Cross-clock reference resolution",
+          "[transforms][line_extend][clock_ticks]") {
+    auto line_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20});
+    auto ref_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 20, 40});
+
+    auto line_data = std::make_shared<LineData>();
+    line_data->setImageSize({.width = 100, .height = 100});
+    line_data->setTimeFrame(line_tf);
+    line_data->addAtTime(ClockTicks{20},
+                         Line2D({{0.0f, 2.0f}, {1.0f, 2.0f}, {2.0f, 2.0f}, {3.0f, 2.0f}, {4.0f, 2.0f}}),
+                         NotifyObservers::No);
+
+    auto ref_data = std::make_shared<LineData>();
+    ref_data->setImageSize({.width = 100, .height = 100});
+    ref_data->setTimeFrame(ref_tf);
+    // True reference at ClockTicks{20} (ref_tf index 1): vertical line at x=5.0
+    ref_data->addAtTime(ClockTicks{20}, Line2D({{5.0f, 0.0f}, {5.0f, 5.0f}}), NotifyObservers::No);
+    // Decoy reference at ClockTicks{40} (ref_tf index 2): vertical line at x=8.0
+    ref_data->addAtTime(ClockTicks{40}, Line2D({{8.0f, 0.0f}, {8.0f, 5.0f}}), NotifyObservers::No);
+
+    LineExtendParameters params;
+    params.reference_line_data = ref_data;
+    params.reference_frame = 2;// Frame 2 on line_tf -> ClockTicks{20} -> index 1 on ref_tf
+    params.extend_end = ExtendEndpoint::Distal;
+    params.tangent_distance_pixels = 20.0f;
+
+    auto result = extend_lines(line_data.get(), &params);
+    REQUIRE(result != nullptr);
+    auto const extended = result->getAtTime(TimeFrameIndex(2));
+    REQUIRE(extended.size() == 1);
+    REQUIRE(extended[0].back().x == Catch::Approx(5.0f).margin(0.001f));
 }

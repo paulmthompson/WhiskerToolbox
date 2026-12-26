@@ -4,6 +4,7 @@
 
 #include "CoreGeometry/ImageSize.hpp"
 #include "Lines/Line_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 #include "transforms/Lines/Line_Clip/line_clip.hpp"
 #include "transforms/data_transforms.hpp"// For ProgressCallback
 
@@ -317,7 +318,11 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - JSON pipeline", "[trans
     DataManager dm;
     TransformRegistry registry;
 
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(251);
+    for (int i = 0; i <= 250; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test line data using scenario
@@ -379,7 +384,11 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - load_data_from_json_con
     DataManager dm;
 
     // Create a TimeFrame for our data
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(251);
+    for (int i = 0; i <= 250; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test line data using scenario
@@ -578,4 +587,36 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - load_data_from_json_con
     } catch (std::exception const & e) {
         std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
     }
+}
+
+TEST_CASE("Data Transform: Clip Line by Reference Line - Cross-clock reference resolution",
+          "[transforms][line_clip][clock_ticks]") {
+    auto line_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20});
+    auto ref_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 20, 40});
+
+    auto line_data = std::make_shared<LineData>();
+    line_data->setImageSize({.width = 100, .height = 100});
+    line_data->setTimeFrame(line_tf);
+    line_data->addAtTime(ClockTicks{20},
+                         Line2D({{0.0f, 2.0f}, {1.0f, 2.0f}, {2.0f, 2.0f}, {3.0f, 2.0f}, {4.0f, 2.0f}}),
+                         NotifyObservers::No);
+
+    auto ref_data = std::make_shared<LineData>();
+    ref_data->setImageSize({.width = 100, .height = 100});
+    ref_data->setTimeFrame(ref_tf);
+    // True reference at ClockTicks{20} (ref_tf index 1): vertical line at x=2.5
+    ref_data->addAtTime(ClockTicks{20}, Line2D({{2.5f, 0.0f}, {2.5f, 5.0f}}), NotifyObservers::No);
+    // Decoy reference at ClockTicks{40} (ref_tf index 2): vertical line at x=1.0
+    ref_data->addAtTime(ClockTicks{40}, Line2D({{1.0f, 0.0f}, {1.0f, 5.0f}}), NotifyObservers::No);
+
+    LineClipParameters params;
+    params.reference_line_data = ref_data;
+    params.reference_frame = 2;// Frame 2 on line_tf -> ClockTicks{20} -> index 1 on ref_tf
+    params.clip_side = ClipSide::KeepBase;
+
+    auto result = clip_lines(line_data.get(), &params);
+    REQUIRE(result != nullptr);
+    auto const clipped = result->getAtTime(TimeFrameIndex(2));
+    REQUIRE(clipped.size() == 1);
+    REQUIRE(clipped[0].back().x == Catch::Approx(2.5f).margin(0.001f));
 }

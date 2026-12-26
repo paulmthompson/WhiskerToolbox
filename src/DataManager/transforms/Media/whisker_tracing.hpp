@@ -6,6 +6,7 @@
 #include "CoreGeometry/ImageSize.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Media/Media_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 
 #include <memory>
 #include <string>
@@ -21,10 +22,14 @@ struct Line2D;
 class MaskData;
 
 /**
- * @brief Converts mask data to a binary mask image sized to the media frame.
+ * @brief Converts mask data at a physical clock tick to a binary mask image sized to the media frame.
+ * @param mask_data Mask container to query (may be nullptr, returning an all-zero buffer).
+ * @param time Physical clock tick resolved against @p mask_data's own TimeFrame.
+ * @param image_size Target media dimensions (width x height) for the output binary buffer.
+ * @return Row-major binary buffer of size width * height (0 or 255).
  */
 std::vector<uint8_t> convert_mask_to_binary(MaskData const * mask_data,
-                                            TimeFrameIndex time_index,
+                                            ClockTicks time,
                                             ImageSize const & image_size);
 
 /**
@@ -69,7 +74,7 @@ private:
                                            ImageSize const & image_size,
                                            int clip_length,
                                            MaskData const * mask_data = nullptr,
-                                           int time_index = 0);
+                                           ClockTicks time = ClockTicks{0});
 
     std::vector<std::vector<Line2D>> trace_multiple_images(
             whisker::WhiskerTracker & whisker_tracker,
@@ -77,7 +82,7 @@ private:
             ImageSize const & image_size,
             int clip_length,
             MaskData const * mask_data = nullptr,
-            std::vector<int> const & time_indices = {});
+            std::vector<ClockTicks> const & times = {});
 };
 
 #endif// REFACTORED_WHISKER_TRACING_HPP

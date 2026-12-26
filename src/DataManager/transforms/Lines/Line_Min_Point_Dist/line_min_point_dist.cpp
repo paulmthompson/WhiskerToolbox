@@ -1,10 +1,12 @@
 #include "line_min_point_dist.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
-#include "Lines/Line_Data.hpp"
-#include "Points/Point_Data.hpp"
 #include "CoreGeometry/line_geometry.hpp"
 #include "CoreGeometry/point_geometry.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "transforms/utils/variant_type_check.hpp"
 
 #include <algorithm>
@@ -12,6 +14,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <optional>
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -107,34 +110,37 @@ std::shared_ptr<AnalogTimeSeries> line_min_point_dist(LineData const * line_data
                   << std::endl;
     }
 
-    // Get all times that have line data
-    auto line_times = line_data->getTimesWithData();
-
-    if (line_times.empty()) {
+    size_t const total_time_points = line_data->getTimeCount();
+    if (total_time_points == 0) {
         if (progressCallback) progressCallback(100);
         return std::make_shared<AnalogTimeSeries>();
     }
 
-    size_t total_time_points = line_times.size();
+    auto const line_tf = line_data->getTimeFrame();
+    auto const has_line_clock = line_tf && line_tf->getTotalFrameCount() > 0;
+
     size_t processed_time_points = 0;
     if (progressCallback) progressCallback(0);// Initial progress
 
-    // Process each time that has line data
-    for (auto time: line_times) {
-        // Get lines at this time
-        auto const & lines = line_data->getAtTime(time);
-        if (lines.empty()) {
-            continue;// Skip if no lines at this time
+    // Process the first line at each distinct time, resolving across clocks via ClockTicks
+    std::optional<TimeFrameIndex> last_time;
+    for (auto const elem: line_data->elements()) {
+        auto const time = elem.time();
+        if (last_time.has_value() && *last_time == time) {
+            continue;// Use only the first line per timestamp
         }
+        last_time = time;
 
-        // Get points at this time
-        auto const & points = point_data->getAtTime(time);
+        Line2D const & line = elem.data();
+
+        // Resolve line timestamp to physical ClockTicks before querying point_data
+        ClockTicks const ticks = has_line_clock
+                                         ? line_tf->getTimeAtIndex(time)
+                                         : ClockTicks{time.getValue()};
+        auto const points = point_data->getAtTime(ticks);
         if (points.empty()) {
             continue;
         }
-
-        // Use only the first line for simplicity
-        Line2D const & line = lines[0];
 
         // Find minimum distance from any point to the line
         float min_distance_squared = std::numeric_limits<float>::max();

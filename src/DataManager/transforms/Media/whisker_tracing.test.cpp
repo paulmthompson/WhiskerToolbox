@@ -4,6 +4,7 @@
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Media/Media_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "transforms/Lines/Line_Alignment/mock_media_data.hpp"
 #include "whiskertracker.hpp"
@@ -33,12 +34,12 @@ TEST_CASE("Data Transform: Whisker Tracing - Mask-based seeding and tracing", "[
         // Media data
         auto media = std::make_shared<MockMediaData>(MediaData::BitDepth::Bit8);
         media->addImage8(img, media_size);
-        media->setTimeFrame(std::make_shared<TimeFrame>());
+        media->setTimeFrame(std::make_shared<TimeFrame>(std::vector<int>{0}));
 
         // Mask: same size as media, seed pixels along the bright column to encourage tracing
         auto mask_data = std::make_shared<MaskData>();
         mask_data->setImageSize(media_size);
-        mask_data->setTimeFrame(std::make_shared<TimeFrame>());
+        mask_data->setTimeFrame(std::make_shared<TimeFrame>(std::vector<int>{0}));
         std::vector<Point2D<uint32_t>> mask_pts;
         for (int y = 50; y < 430; y += 5) {
             mask_pts.push_back(Point2D<uint32_t>{static_cast<uint32_t>(120), static_cast<uint32_t>(y)});
@@ -83,7 +84,7 @@ TEST_CASE("Data Transform: Whisker Tracing - Mask-based seeding and tracing", "[
 
         // Add a dark diagonal to create varied gradients
         for (int x = 50; x < 590; ++x) {
-            int y = 100 + (x - 50) / 4; // gentle slope
+            int y = 100 + (x - 50) / 4;// gentle slope
             if (y >= 0 && y < media_size.height) {
                 img[static_cast<size_t>(y) * static_cast<size_t>(media_size.width) + x] = 0;
             }
@@ -92,13 +93,13 @@ TEST_CASE("Data Transform: Whisker Tracing - Mask-based seeding and tracing", "[
         // Media data
         auto media = std::make_shared<MockMediaData>(MediaData::BitDepth::Bit8);
         media->addImage8(img, media_size);
-        media->setTimeFrame(std::make_shared<TimeFrame>());
+        media->setTimeFrame(std::make_shared<TimeFrame>(std::vector<int>{0}));
 
         // Mask: 256x256 grid, a vertical stripe of seeds near column 60 (of 256)
         ImageSize mask_size{256, 256};
         auto mask_data = std::make_shared<MaskData>();
         mask_data->setImageSize(mask_size);
-        mask_data->setTimeFrame(std::make_shared<TimeFrame>());
+        mask_data->setTimeFrame(std::make_shared<TimeFrame>(std::vector<int>{0}));
 
         std::vector<Point2D<uint32_t>> mask_pts_small;
         for (int y = 10; y < 246; y += 4) {
@@ -139,4 +140,19 @@ TEST_CASE("Data Transform: Whisker Tracing - Mask-based seeding and tracing", "[
     }
 }
 
+TEST_CASE("Data Transform: convert_mask_to_binary resolves ClockTicks against mask TimeFrame",
+          "[whisker][tracing][mask][clock_ticks]") {
+    ImageSize const size{16, 16};
+    auto mask_data = std::make_shared<MaskData>();
+    mask_data->setImageSize(size);
+    mask_data->setTimeFrame(std::make_shared<TimeFrame>(std::vector<int>{0, 20, 40}));
+    mask_data->addAtTime(ClockTicks{20}, Mask2D({Point2D<uint32_t>{3, 4}}), NotifyObservers::No);
 
+    auto const hit = convert_mask_to_binary(mask_data.get(), ClockTicks{20}, size);
+    REQUIRE(hit.size() == 256);
+    CHECK(hit[static_cast<std::size_t>(4 * 16 + 3)] == 255);
+
+    auto const miss = convert_mask_to_binary(mask_data.get(), ClockTicks{40}, size);
+    REQUIRE(miss.size() == 256);
+    CHECK(miss[static_cast<std::size_t>(4 * 16 + 3)] == 0);
+}
