@@ -11,9 +11,11 @@
 #include "DataManager/DataManager.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
@@ -25,6 +27,34 @@
 #include <algorithm>
 #include <exception>
 #include <set>
+
+namespace {
+
+/// Resolve an inference frame index on the primary media clock to physical ClockTicks.
+/// Prefers the TimeFrame attached to the `"media"` MediaData (when present and non-empty),
+/// then `TimeKey("media")`, then the default DataManager clock, and falls back to the raw
+/// frame index only when no non-empty TimeFrame is registered.
+[[nodiscard]] ClockTicks resolveInferenceFrameToClockTicks(
+        DataManager & dm,
+        TimeFrameIndex frame) {
+    if (auto const media = dm.getData<MediaData>("media")) {
+        if (auto const media_tf = media->getTimeFrame();
+            media_tf && media_tf->getTotalFrameCount() > 0) {
+            return media_tf->getTimeAtIndex(frame);
+        }
+    }
+    if (auto const media_tf = dm.getTime(TimeKey("media"));
+        media_tf && media_tf->getTotalFrameCount() > 0) {
+        return media_tf->getTimeAtIndex(frame);
+    }
+    if (auto const default_tf = dm.getTime();
+        default_tf && default_tf->getTotalFrameCount() > 0) {
+        return default_tf->getTimeAtIndex(frame);
+    }
+    return ClockTicks{frame.getValue()};
+}
+
+}// namespace
 
 // ════════════════════════════════════════════════════════════════════════════
 // ResultProcessor::Impl
@@ -70,7 +100,8 @@ void ResultProcessor::acceptResults(std::vector<FrameResult> results,
     std::set<std::string> affected_keys;
 
     for (auto & fr: results) {
-        TimeFrameIndex const frame_idx(fr.frame_index);
+        auto const ticks = resolveInferenceFrameToClockTicks(
+                *_impl->_dm, TimeFrameIndex(fr.frame_index));
         std::visit(
                 [&](auto && decoded) {
                     using T = std::decay_t<decltype(decoded)>;
@@ -89,7 +120,7 @@ void ResultProcessor::acceptResults(std::vector<FrameResult> results,
                                 mask_data->setImageSize(_impl->_source_image_size);
                             }
                             mask_data->addAtTime(
-                                    frame_idx,
+                                    ticks,
                                     std::forward<decltype(decoded)>(decoded),
                                     NotifyObservers::No);
                             affected_keys.insert(fr.data_key);
@@ -105,7 +136,7 @@ void ResultProcessor::acceptResults(std::vector<FrameResult> results,
                         }
                         if (point_data) {
                             point_data->addAtTime(
-                                    frame_idx,
+                                    ticks,
                                     std::forward<decltype(decoded)>(decoded),
                                     NotifyObservers::No);
                             affected_keys.insert(fr.data_key);
@@ -121,7 +152,7 @@ void ResultProcessor::acceptResults(std::vector<FrameResult> results,
                         }
                         if (line_data) {
                             line_data->addAtTime(
-                                    frame_idx,
+                                    ticks,
                                     std::forward<decltype(decoded)>(decoded),
                                     NotifyObservers::No);
                             affected_keys.insert(fr.data_key);

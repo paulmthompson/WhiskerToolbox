@@ -28,6 +28,7 @@
 #include "DeepLearning/storage/DataBank.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Media/Video_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
@@ -154,7 +155,7 @@ std::shared_ptr<DataManager> makeTestDataManagerWithTime(int num_frames) {
     for (int i = 0; i < num_frames; ++i) {
         times[static_cast<std::size_t>(i)] = i;
     }
-    dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times));
+    dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), /*overwrite=*/true);
     return dm;
 }
 
@@ -309,7 +310,7 @@ TEST_CASE("SlotAssembler expands DataManagerStaticSource across all batch elemen
                          Point2D<uint32_t>{5, 4},
                          Point2D<uint32_t>{5, 5}});
     for (int f = 0; f < 6; ++f) {
-        ref_masks->addAtTime(TimeFrameIndex(f), square, NotifyObservers::No);
+        ref_masks->addAtTime(ClockTicks{f}, square, NotifyObservers::No);
     }
 
     SlotAssembler assembler;
@@ -423,7 +424,7 @@ TEST_CASE("SlotAssembler end-to-end 3-stage NeuroSAM status, maxBatchSize, and D
     auto const out_masks = dm->getData<MaskData>("masks/out");
     REQUIRE(out_masks != nullptr);
     for (int f = 0; f <= 5; ++f) {
-        auto const at_f = out_masks->getAtTime(TimeFrameIndex(f));
+        auto const at_f = out_masks->getAtTime(ClockTicks{f});
         CHECK_FALSE(at_f.empty());
     }
 
@@ -471,7 +472,7 @@ TEST_CASE("SlotAssembler runBatchRangeOffline starting at P-frame 1 on cloned H.
 
     auto test_masks = dm->getData<MaskData>("test");
     test_masks->addAtTime(
-            TimeFrameIndex(0),
+            ClockTicks{0},
             Mask2D({Point2D<uint32_t>{10, 10}, Point2D<uint32_t>{11, 11}}),
             NotifyObservers::No);
     dl::MemoryFrameBinding cap_mask;
@@ -530,4 +531,81 @@ TEST_CASE("SlotAssembler runBatchRangeOffline starting at P-frame 1 on cloned H.
     CHECK(batch_res.success);
     CHECK(batch_res.error_message.empty());
     CHECK(batch_res.results.size() == 6);
+}
+
+TEST_CASE("SlotAssembler resolves media frame indices to ClockTicks for cross-clock input and output masks",
+          "[dl_widget][slot_assembler][clock_ticks]") {
+    auto record = std::make_shared<StaticCaptureRecord>();
+    ScopedRegistryModel const reg("test_cross_clock_masks", [record]() {
+        return std::make_unique<StaticInspectModel>(
+                "test_cross_clock_masks", /*prefers_batch_one=*/false, record);
+    });
+
+    ScopedTempFile const dummy_weights("dummy_cross_clock.pt");
+    {
+        torch::jit::Module const m("DummyCrossClock");
+        m.save(dummy_weights.path.string());
+    }
+
+    auto dm = std::make_shared<DataManager>();
+    // Media clock: frames 0, 1, 2, 3 at physical ticks 0, 10, 20, 30
+    dm->setTime(TimeKey("media"), std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30}));
+    // Mask clock: frames 0, 1, 2 at physical ticks 0, 20, 40 (half rate)
+    dm->setTime(TimeKey("mask_clk"), std::make_shared<TimeFrame>(std::vector<int>{0, 20, 40}));
+    dm->setData<MaskData>("masks/dyn", TimeKey("mask_clk"));
+    dm->setData<MaskData>("masks/ref", TimeKey("mask_clk"));
+    dm->setData<MaskData>("masks/out", TimeKey("mask_clk"));
+
+    auto dyn_masks = dm->getData<MaskData>("masks/dyn");
+    auto ref_masks = dm->getData<MaskData>("masks/ref");
+    REQUIRE(dyn_masks != nullptr);
+    REQUIRE(ref_masks != nullptr);
+
+    Mask2D const square({Point2D<uint32_t>{4, 4},
+                         Point2D<uint32_t>{4, 5},
+                         Point2D<uint32_t>{5, 4},
+                         Point2D<uint32_t>{5, 5}});
+    // Populate dyn_masks ONLY at ClockTicks{20} (storage index 1 on mask_clk, matching media frame 2).
+    dyn_masks->addAtTime(ClockTicks{20}, square, NotifyObservers::No);
+    ref_masks->addAtTime(ClockTicks{0}, square, NotifyObservers::No);
+
+    SlotAssembler assembler;
+    REQUIRE(assembler.loadModel("test_cross_clock_masks"));
+    REQUIRE(assembler.loadWeights(dummy_weights.path.string()));
+
+    SlotBindingData dyn_bind;
+    dyn_bind.slot_name = "dyn_mask";
+    dyn_bind.data_key = "masks/dyn";
+    dyn_bind.encoder = dl::Mask2DEncoderParams{};
+
+    dl::MemoryFrameBinding mem_bind;
+    mem_bind.slot_name = "static_mask";
+    mem_bind.memory_index = 0;
+    mem_bind.frame = dl::StaticFrameSource{
+            dl::DataManagerStaticSource{.data_key = "masks/ref", .time_offset = 0}};
+
+    OutputBindingData out_bind;
+    out_bind.slot_name = "out_mask";
+    out_bind.data_key = "masks/out";
+    out_bind.decoder = dl::MaskDecoderParams{};
+
+    assembler.runBatchRange(
+            *dm,
+            {dyn_bind},
+            {mem_bind},
+            {out_bind},
+            /*start_frame=*/2,
+            /*end_frame=*/2,
+            ImageSize{.width = 16, .height = 16},
+            /*batch_size=*/1);
+
+    // Dynamic input at media frame 2 (ClockTicks{20}) must have encoded the square from mask_clk index 1.
+    REQUIRE(record->last_dynamic.defined());
+    CHECK(record->last_dynamic.sum().item<float>() > 0.0f);
+
+    // Decoded output must land at ClockTicks{20} (mask_clk index 1), NOT at ClockTicks{40} (mask_clk index 2).
+    auto const out_masks = dm->getData<MaskData>("masks/out");
+    REQUIRE(out_masks != nullptr);
+    CHECK_FALSE(out_masks->getAtTime(ClockTicks{20}, ClockLookupMode::Exact).empty());
+    CHECK(out_masks->getAtTime(ClockTicks{40}, ClockLookupMode::Exact).empty());
 }
