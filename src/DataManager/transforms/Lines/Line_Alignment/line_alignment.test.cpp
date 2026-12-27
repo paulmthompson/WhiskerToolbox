@@ -1,11 +1,12 @@
 #include "line_alignment.hpp"
-#include "../mocks/mock_media_data.hpp"
 #include "CoreGeometry/Image.hpp"
 #include "CoreGeometry/ImageSize.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/points.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Media/Media_Data.hpp"
+#include "Media/storage/InMemoryMediaStorage.hpp"
+#include "Media/storage/MediaStorageWrapper.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -652,10 +653,6 @@ TEST_CASE("Data Transform: Line Alignment - JSON pipeline", "[transforms][line_a
     // Store the line data in DataManager with a known key
     dm.setData("test_line", test_line_data, TimeKey("default"));
 
-    // Create test media data with a bright horizontal line at y=60
-    auto media_data = std::make_shared<MockMediaData>();
-    media_data->setTimeFrame(time_frame);
-
     // Create a test image with a bright horizontal line at y=60
     ImageSize image_size{100, 100};
     std::vector<uint8_t> image_data(100 * 100, 0);// All black initially
@@ -665,8 +662,11 @@ TEST_CASE("Data Transform: Line Alignment - JSON pipeline", "[transforms][line_a
         image_data[60 * 100 + x] = 255;// Bright white line
     }
 
-    // Add the image to media data
-    media_data->addImage(image_data, image_size);
+    // Create test media data backed by InMemoryMediaStorage
+    InMemoryMediaStorage storage(MediaStorage::BitDepth::Bit8);
+    storage.addImage8(image_data, image_size);
+    auto media_data = std::make_shared<MediaData>(MediaStorageWrapper{std::move(storage)});
+    media_data->setTimeFrame(time_frame);
 
     // Store the media data in DataManager with a known key
     dm.setData("test_media", media_data, TimeKey("default"));
@@ -869,9 +869,10 @@ TEST_CASE("Data Transform: Line Alignment - Line alignment with 8-bit and 32-bit
             image_data[60 * 100 + x] = 255;// Bright white line
         }
 
-        // Create mock media data with 8-bit data
-        auto media_data = std::make_shared<MockMediaData>(MediaData::BitDepth::Bit8);
-        media_data->addImage8(image_data, image_size);
+        // Create media data with 8-bit in-memory storage
+        InMemoryMediaStorage storage(MediaStorage::BitDepth::Bit8);
+        storage.addImage8(image_data, image_size);
+        auto media_data = std::make_shared<MediaData>(MediaStorageWrapper{std::move(storage)});
 
         // Create test line data
         auto line_data = std::make_shared<LineData>();
@@ -920,9 +921,10 @@ TEST_CASE("Data Transform: Line Alignment - Line alignment with 8-bit and 32-bit
             image_data[60 * 100 + x] = 1.0f;// Bright white line (normalized to 0-1)
         }
 
-        // Create mock media data with 32-bit data
-        auto media_data = std::make_shared<MockMediaData>(MediaData::BitDepth::Bit32);
-        media_data->addImage32(image_data, image_size);
+        // Create media data with 32-bit in-memory storage
+        InMemoryMediaStorage storage(MediaStorage::BitDepth::Bit32);
+        storage.addImage32(image_data, image_size);
+        auto media_data = std::make_shared<MediaData>(MediaStorageWrapper{std::move(storage)});
 
         // Create test line data
         auto line_data = std::make_shared<LineData>();
@@ -973,12 +975,16 @@ TEST_CASE("Data Transform: Line Alignment - Line alignment with 8-bit and 32-bit
             image_data_32bit[60 * 100 + x] = 1.0f;
         }
 
-        // Create mock media data for both bit depths
-        auto media_data_8bit = std::make_shared<MockMediaData>(MediaData::BitDepth::Bit8);
-        media_data_8bit->addImage8(image_data_8bit, image_size);
+        // Create media data for both bit depths
+        InMemoryMediaStorage storage_8bit(MediaStorage::BitDepth::Bit8);
+        storage_8bit.addImage8(image_data_8bit, image_size);
+        auto media_data_8bit =
+                std::make_shared<MediaData>(MediaStorageWrapper{std::move(storage_8bit)});
 
-        auto media_data_32bit = std::make_shared<MockMediaData>(MediaData::BitDepth::Bit32);
-        media_data_32bit->addImage32(image_data_32bit, image_size);
+        InMemoryMediaStorage storage_32bit(MediaStorage::BitDepth::Bit32);
+        storage_32bit.addImage32(image_data_32bit, image_size);
+        auto media_data_32bit =
+                std::make_shared<MediaData>(MediaStorageWrapper{std::move(storage_32bit)});
 
         // Create identical test line data for both tests
         auto line_data = std::make_shared<LineData>();

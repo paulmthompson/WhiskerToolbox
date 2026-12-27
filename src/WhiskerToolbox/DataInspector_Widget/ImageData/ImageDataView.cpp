@@ -40,8 +40,7 @@ void ImageDataView::setActiveKey(std::string const & key) {
 
     auto media_data = _resolveData();
     if (media_data) {
-        auto * image_data = dynamic_cast<ImageData *>(media_data.get());
-        _table_model->setImages(image_data);
+        _table_model->setImages(media_data.get());
         _callback_id = media_data->addObserver([this]() { _onDataChanged(); });
     } else {
         _table_model->setImages(nullptr);
@@ -62,8 +61,7 @@ void ImageDataView::setDataObjectImpl(DataViewObjectVariant const & data,
         _detached_data.reset();
     }
     if (_table_model) {
-        auto * image_data = _detached_data ? dynamic_cast<ImageData *>(_detached_data.get()) : nullptr;
-        _table_model->setImages(image_data);
+        _table_model->setImages(_detached_data.get());
     }
 }
 
@@ -84,8 +82,7 @@ std::shared_ptr<MediaData> ImageDataView::_resolveData() const {
 void ImageDataView::updateView() {
     if (_table_model) {
         auto media_data = _resolveData();
-        auto * image_data = media_data ? dynamic_cast<ImageData *>(media_data.get()) : nullptr;
-        _table_model->setImages(image_data);
+        _table_model->setImages(media_data.get());
     }
 }
 

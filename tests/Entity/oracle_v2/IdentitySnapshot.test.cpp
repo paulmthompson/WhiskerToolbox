@@ -264,7 +264,7 @@ TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, Pa
         PointData const fresh_pts;
         LineData const fresh_lines;
         MaskData const fresh_masks;
-        EmptyMediaData fresh_media;
+        MediaData fresh_media;
         TimeFrame const fresh_tf(std::vector<int>{0, 10, 20});
 
         CHECK(fresh_pts.version() == 1U);
@@ -486,7 +486,7 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         AnalogTimeSeries const def_ana;
         RaggedAnalogTimeSeries const def_rana;
         TensorData const def_ten;
-        EmptyMediaData const def_med;
+        MediaData const def_med;
         TimeFrame const def_tf(std::vector<int>{0, 1, 2});
 
         CHECK_FALSE(def_pts.containerId().isValid());

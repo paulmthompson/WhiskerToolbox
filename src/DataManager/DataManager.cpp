@@ -260,7 +260,7 @@ void DataManager::_createDefaultSessionEntities() {
             &syncTimeFrameVersionCallback);
     _times_by_id[time_clock_id] = default_tf;
 
-    auto default_media = std::make_shared<EmptyMediaData>();
+    auto default_media = std::make_shared<MediaData>();
     default_media->setTimeFrame(default_tf);
     EntityId const media_cid = _entity_registry->registerContainer(
             "media",

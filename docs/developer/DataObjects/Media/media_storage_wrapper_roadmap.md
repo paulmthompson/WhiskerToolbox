@@ -391,25 +391,26 @@ Each phase is designed to compile cleanly and pass `ctest` independently (with `
   - Full `ctest` pass on `Media`, `DataManager`, `Entity`, `DeepLearning_Widget`, and `DataInspector_Widget`.
 
 ### Phase 3 — Migrate All External Callers & Tests off Legacy Subclasses
-Migrate every remaining reference to `ImageData`, `VideoData`, `HDF5Data`, `EmptyMediaData`, and `MockMediaData` (32 files in `src/` + 9 files in `tests/`):
+Split into three dependency-safe sub-steps (~6–13 files each) so no `dynamic_cast` breaks mid-migration:
 
-- **Tier 1 (`src/DataObjects/Media/IO/`):**
-  - `IO/Image_Data_Loader.{hpp,cpp}` & `IO/JSON/Image_Data_JSON.{hpp,cpp}` → return `std::shared_ptr<MediaData>` constructed with `ImageSequenceMediaStorage{std::move(image_files)}`.
-  - `Video_Data_Loader.hpp` → return `std::shared_ptr<MediaData>` via `VideoMediaStorage`.
-- **Tier 2 (`DataManager`, `IO`, `Commands`):**
-  - `src/DataManager/DataManager.cpp:263` → `std::make_shared<MediaData>()` (replaces `EmptyMediaData`).
-  - `src/IO/core/DataLoader.hpp:29` → `std::shared_ptr<MediaData>` in `LoadedDataVariant`.
-  - `src/Commands/IO/LoadData.cpp:33` → drop `std::is_same_v<T, ImageData>` rejection in `toDataTypeVariant`.
-- **Tier 3 (`WhiskerToolbox` GUI):**
-  - `src/WhiskerToolbox/TimeScrollBar/TimeScrollBar_Video.cpp` → call `media->findNearestSnapFrame(current_frame)`; drop `dynamic_cast<VideoData*>` and `Video_Data.hpp`.
-  - `src/WhiskerToolbox/DataInspector_Widget/ImageData/ImageTableModel.{hpp,cpp}` & `ImageDataView.cpp` → take `MediaData const *`; drop all 3 `dynamic_cast<ImageData*>`s and `Image_Data.hpp`.
-  - `src/WhiskerToolbox/DataInspector_Widget/Inspectors/IDataView.hpp:58` → remove duplicate `std::shared_ptr<ImageData>` from `DataViewObjectVariant`.
-  - `src/WhiskerToolbox/DataImport_Widget/DataImportViewWidget.cpp:38` → dispatch `std::shared_ptr<MediaData>` via `ptr->dmDataType()`.
-  - `src/WhiskerToolbox/DeepLearning_Widget/Core/CloneMediaForInference.cpp` → delegate to `source.cloneForWorker()`; drop `Image_Data.hpp`, `Video_Data.hpp`, `HDF5_Data.hpp`, `switch`, and `dynamic_cast`.
-  - `src/WhiskerToolbox/Main_Window/mainwindow.cpp` (lines 614, 1314, 1448, 1548) → load image directories via `MediaDataFactory` + `setData<MediaData>` (respecting `ENABLE_OPENCV` cleanly).
-- **Tests:**
-  - Replace `MockMediaData` in `line_alignment.test.cpp` and `whisker_tracing.test.cpp` with `MediaData(MediaStorageWrapper{InMemoryMediaStorage{...}})`.
-  - Update `IdentitySnapshot.test.cpp` (`MediaData` instead of `EmptyMediaData`), `test_data_manager.cpp`, `test_video_data_manager.cpp`, `DataViews.test.cpp`, `DynamicInputSlotWidget.test.cpp`, `SlotAssembler.test.cpp`.
+#### Phase 3a — Remove All `dynamic_cast`s, `EmptyMediaData`, `MockMediaData`, & Unused Includes (~11 files)
+- `src/WhiskerToolbox/TimeScrollBar/TimeScrollBar_Video.cpp` → call `media->findNearestSnapFrame(current_frame)`; drop `dynamic_cast<VideoData*>` and `Video_Data.hpp`.
+- `src/WhiskerToolbox/DataInspector_Widget/ImageData/ImageTableModel.{hpp,cpp}` & `ImageDataView.cpp` → take `MediaData const *`; drop all 3 `dynamic_cast<ImageData*>`s and `Image_Data.hpp`.
+- `src/WhiskerToolbox/DeepLearning_Widget/Core/CloneMediaForInference.cpp` → delegate to `source.cloneForWorker()`; drop `Image_Data.hpp`, `Video_Data.hpp`, `HDF5_Data.hpp`, `switch`, and `dynamic_cast`.
+- `src/DataManager/DataManager.cpp:263` & `tests/Entity/oracle_v2/IdentitySnapshot.test.cpp` → construct `MediaData` instead of `EmptyMediaData`.
+- `src/DataManager/transforms/Lines/Line_Alignment/line_alignment.test.cpp` & `src/DataManager/transforms/Media/whisker_tracing.test.cpp` → replace `MockMediaData` with `MediaData(MediaStorageWrapper{InMemoryMediaStorage{...}})`.
+- Remove unused `#include "Media/Video_Data.hpp"` in `DeepLearningPropertiesWidget.cpp`, `MediaLine_Widget.cpp`, and `Main_Window/mainwindow.cpp`.
+
+#### Phase 3b — Unify `LoadedDataVariant` & `DataViewObjectVariant` + `MainWindow` (~6 files)
+- `src/IO/core/DataLoader.hpp` → replace `std::shared_ptr<ImageData>` with `std::shared_ptr<MediaData>` in `LoadedDataVariant`.
+- `src/Commands/IO/LoadData.cpp` → drop `std::is_same_v<T, ImageData>` rejection in `toDataTypeVariant`.
+- `src/WhiskerToolbox/DataImport_Widget/DataImportViewWidget.cpp` (& `GenericDataImport_Widget.cpp` if needed) → dispatch `std::shared_ptr<MediaData>` via `ptr->dmDataType()`.
+- `src/WhiskerToolbox/DataInspector_Widget/Inspectors/IDataView.hpp` → remove duplicate `std::shared_ptr<ImageData>` from `DataViewObjectVariant`.
+- `src/WhiskerToolbox/Main_Window/mainwindow.cpp` (lines 614, 1314, 1448, 1548) → load image directories via `MediaDataFactory` + `setData<MediaData>` (respecting `ENABLE_OPENCV` cleanly).
+
+#### Phase 3c — Switch `Media/IO` Loaders, `*Registration.cpp`, & Remaining Subclass Tests (~13 files)
+- `src/DataObjects/Media/IO/Image_Data_Loader.{hpp,cpp}`, `IO/JSON/Image_Data_JSON.{hpp,cpp}`, `Video_Data_Loader.hpp`, and `{Image,Video,HDF5}DataRegistration.cpp` → return concrete `std::shared_ptr<MediaData>` backed by `{ImageSequence,Video,HDF5}MediaStorage`.
+- Remaining tests: `tests/DataManager/test_data_manager.cpp`, `tests/DataManager/test_video_data_manager.cpp`, `tests/WhiskerToolbox/DataInspector_Widget/DataViews.test.cpp`, `tests/WhiskerToolbox/DeepLearning_Widget/DynamicInputSlotWidget.test.cpp`, `tests/WhiskerToolbox/DeepLearning_Widget/SlotAssembler.test.cpp`.
 - **Verification:** `git grep -E "\b(ImageData|VideoData|HDF5Data|EmptyMediaData|MockMediaData)\b" src/ tests/` returns zero references outside `src/DataObjects/Media/` compatibility headers and JSON `data_class` strings; all `ctest` suites green.
 
 ### Phase 4 — Delete Legacy Subclasses, Finalize `MediaData`, & Update Docs
@@ -435,6 +436,8 @@ Migrate every remaining reference to `ImageData`, `VideoData`, `HDF5Data`, `Empt
 
 - [x] **Phase 1:** `MediaStorageBase`, `MediaStorageWrapper`, `EmptyMediaStorage`, `InMemoryMediaStorage` + unit tests
 - [x] **Phase 2:** `ImageSequenceMediaStorage`, `VideoMediaStorage`, `HDF5MediaStorage` + `MediaData` wired to `MediaStorageWrapper` + `version()` contract tests
-- [ ] **Phase 3:** Migrate all external callers (`IO`, `DataManager`, `Commands`, `TimeScrollBar`, `DataInspector_Widget`, `DataImport_Widget`, `DeepLearning_Widget`, `Main_Window`) & tests
+- [x] **Phase 3a:** Remove all `dynamic_cast`s, `EmptyMediaData`, `MockMediaData`, and unused includes
+- [ ] **Phase 3b:** Unify `LoadedDataVariant` & `DataViewObjectVariant` + `MainWindow`
+- [ ] **Phase 3c:** Switch `Media/IO` loaders, `*Registration.cpp`, and remaining subclass tests
 - [ ] **Phase 4:** Delete `ImageData`/`VideoData`/`HDF5Data`/`EmptyMediaData`/`MockMediaData`, mark `MediaData final`, update Python bindings & docs
 - [ ] **Phase 5 *(optional)*:** Unify `DM_DataType::Video` + `DM_DataType::Images` → `DM_DataType::Media` + add `MediaData::DataTraits`
