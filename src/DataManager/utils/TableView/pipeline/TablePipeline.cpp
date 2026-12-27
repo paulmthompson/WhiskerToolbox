@@ -483,11 +483,11 @@ std::unique_ptr<IRowSelector> TablePipeline::createRowSelector(nlohmann::json co
                 // Get all event times using the source's timeframe
                 auto source_timeframe = event_source->getTimeFrame();
                 if (source_timeframe && source_timeframe->getTotalFrameCount() > 0) {
-                    TimeFrameIndex start_idx(0);
-                    TimeFrameIndex end_idx(source_timeframe->getTotalFrameCount() - 1);
-                    auto event_times = event_source->viewTimesInRange(start_idx,
-                                                                      end_idx,
-                                                                      *source_timeframe);
+                    ClockTicksInterval const full_range{
+                            source_timeframe->getTimeAtIndex(TimeFrameIndex(0)),
+                            source_timeframe->getTimeAtIndex(
+                                    TimeFrameIndex(source_timeframe->getTotalFrameCount() - 1))};
+                    auto event_times = event_source->viewTimesInRange(full_range);
 
                     for (auto time: event_times) {
                         timestamps.emplace_back(static_cast<int64_t>(time.getValue()));

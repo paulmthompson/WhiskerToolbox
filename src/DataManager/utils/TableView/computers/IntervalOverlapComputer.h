@@ -165,10 +165,12 @@ public:
 
             std::vector<EntityId> entity_ids;
             for (auto const & rowInterval: rowIntervals) {
+                auto const rowTicks = toClockTicksInterval(rowInterval, *destinationTimeFrame);
+                ClockTicksInterval const prefix_ticks{
+                        destinationTimeFrame->getTimeAtIndex(TimeFrameIndex(0)),
+                        rowTicks.end};
                 // Get view and materialize to vector since we need .empty() and indexed access
-                auto columnIntervalsView = m_source->viewInRange(TimeFrameIndex(0),
-                                                                 rowInterval.end,
-                                                                 *destinationTimeFrame);
+                auto columnIntervalsView = m_source->viewInRange(prefix_ticks);
                 std::vector<ClockTicksIntervalWithId> columnIntervalsWithIds;
                 for (auto && interval: columnIntervalsView) {
                     columnIntervalsWithIds.push_back(interval);
@@ -179,8 +181,6 @@ public:
                     entity_ids.push_back(EntityId(0));
                     continue;
                 }
-
-                auto const rowTicks = toClockTicksInterval(rowInterval, *destinationTimeFrame);
 
                 bool found = false;
                 size_t found_idx = 0;
@@ -223,9 +223,8 @@ public:
             std::vector<std::vector<EntityId>> entity_ids;
 
             for (auto const & rowInterval: rowIntervals) {
-                auto columnIntervalsWithIds = m_source->viewInRange(rowInterval.start,
-                                                                    rowInterval.end,
-                                                                    *destinationTimeFrame);
+                ClockTicksInterval const rowTicks = toClockTicksInterval(rowInterval, *destinationTimeFrame);
+                auto columnIntervalsWithIds = m_source->viewInRange(rowTicks);
 
                 auto [count, overlappingEntityIds] = countOverlappingIntervalsWithIds(rowInterval,
                                                                                       columnIntervalsWithIds,

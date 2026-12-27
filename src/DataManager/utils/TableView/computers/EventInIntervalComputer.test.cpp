@@ -261,8 +261,9 @@ TEST_CASE("DM - TV - EventInIntervalComputer Basic Functionality", "[EventInInte
     DataManager dm;
 
     SECTION("Presence operation - detect events in intervals") {
-        // Create time frame
-        std::vector<int> timeValues = {};
+        // Create uniform time frame where index i maps to clock tick i
+        std::vector<int> timeValues(11);
+        std::ranges::iota(timeValues, 0);
         auto timeFrame = std::make_shared<TimeFrame>(timeValues);
         dm.setTime(TimeKey("test_time"), timeFrame, true);
 
@@ -304,8 +305,9 @@ TEST_CASE("DM - TV - EventInIntervalComputer Basic Functionality", "[EventInInte
     }
 
     SECTION("Count operation - count events in intervals") {
-        // Create time frame
-        std::vector<int> timeValues = {};
+        // Create uniform time frame where index i maps to clock tick i
+        std::vector<int> timeValues(11);
+        std::ranges::iota(timeValues, 0);
         auto timeFrame = std::make_shared<TimeFrame>(timeValues);
 
         dm.setTime(TimeKey("test_time"), timeFrame, true);
@@ -457,8 +459,9 @@ TEST_CASE("DM - TV - EventInIntervalComputer Edge Cases", "[EventInIntervalCompu
     }
 
     SECTION("Single event scenarios") {
-        // Create time frame
-        std::vector<int> timeValues = {};
+        // Create uniform time frame where index i maps to clock tick i
+        std::vector<int> timeValues(6);
+        std::ranges::iota(timeValues, 0);
         auto timeFrame = std::make_shared<TimeFrame>(timeValues);
         dm.setTime(TimeKey("test_time"), timeFrame, true);
 
@@ -503,8 +506,9 @@ TEST_CASE("DM - TV - EventInIntervalComputer Edge Cases", "[EventInIntervalCompu
     }
 
     SECTION("Zero-length intervals") {
-        // Create time frame
-        std::vector<int> timeValues = {};
+        // Create uniform time frame where index i maps to clock tick i
+        std::vector<int> timeValues(6);
+        std::ranges::iota(timeValues, 0);
         auto timeFrame = std::make_shared<TimeFrame>(timeValues);
         dm.setTime(TimeKey("test_time"), timeFrame, true);
 
@@ -1240,8 +1244,9 @@ TEST_CASE("DM - TV - EventInIntervalComputer Complex Scenarios", "[EventInInterv
     }
 
     SECTION("Events at interval boundaries") {
-        // Create time frame
-        std::vector<int> timeValues = {};
+        // Create uniform time frame where index i maps to clock tick i
+        std::vector<int> timeValues(11);
+        std::ranges::iota(timeValues, 0);
         auto timeFrame = std::make_shared<TimeFrame>(timeValues);
         dm.setTime(TimeKey("test_time"), timeFrame, true);
 

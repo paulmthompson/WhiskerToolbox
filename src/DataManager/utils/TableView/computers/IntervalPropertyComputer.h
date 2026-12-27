@@ -19,9 +19,9 @@ class DigitalIntervalSeries;
  * @brief Enumeration of operations that can be performed on interval properties.
  */
 enum class IntervalProperty : std::uint8_t {
-    Start,   ///< Returns the interval start in absolute clock ticks
-    End,     ///< Returns the interval end in absolute clock ticks
-    Duration ///< Returns the duration in clock ticks (end - start)
+    Start,  ///< Returns the interval start in absolute clock ticks
+    End,    ///< Returns the interval end in absolute clock ticks
+    Duration///< Returns the duration in clock ticks (end - start)
 };
 
 /**
@@ -76,10 +76,8 @@ public:
         entity_ids.reserve(intervals.size());
 
         for (auto const & interval: intervals) {
-
-            auto intervals_with_ids = m_source->viewInRange(interval.start,
-                                                            interval.end,
-                                                            *destinationTimeFrame);
+            ClockTicksInterval const query_ticks = toClockTicksInterval(interval, *destinationTimeFrame);
+            auto intervals_with_ids = m_source->viewInRange(query_ticks);
 
             auto this_interval = intervals_with_ids.back();
             entity_ids.push_back(this_interval.entity_id);

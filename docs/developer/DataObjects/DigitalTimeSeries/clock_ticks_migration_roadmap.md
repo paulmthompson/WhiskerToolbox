@@ -272,7 +272,7 @@ public:
 - [x] **2.1 `CorePlotting`:**
   - `src/CorePlotting/Mappers/TimeSeriesMapper.hpp` (lines 163, 239): migrate event/interval `viewInRange` to `ClockTicksInterval`.
   - `src/CorePlotting/FeatureColor/ResolveFeatureColors.cpp` (line 162): resolve `point_times[i]` via `point_time_frame` to `ClockTicks` and call `dis->hasIntervalAtTime(ticks)`.
-- [ ] **2.2 `DataManager/utils/TableView/`:**
+- [x] **2.2 `DataManager/utils/TableView/`:**
   - `EventInIntervalComputer.cpp` (lines 85, 135, 197), `IntervalOverlapComputer.h` (lines 169, 226), `IntervalPropertyComputer.h` (line 80), `TablePipeline.cpp` (line 491): project row `TimeFrameInterval` to `ClockTicksInterval` once and call `viewInRange` / `viewTimesInRange`.
 - [ ] **2.3 `MLCore`:**
   - `src/MLCore/features/LabelAssembler.cpp` (lines 156, 295, 318): project `row_times[i]` / `t` through `source_time_frame` to `ClockTicks` and call `hasIntervalAtTime(ticks)` / `viewInRange(ticks, ticks)`.
