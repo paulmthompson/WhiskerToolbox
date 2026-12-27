@@ -1,25 +1,41 @@
+/**
+ * @file TensorDTypeUtils.hpp
+ * @brief Lightweight conversion from `dl::TensorDType` to `c10::ScalarType`.
+ *
+ * Keeps scalar-type translation independent of monolithic `<torch/types.h>` and
+ * `<ATen/Functions.h>` headers so callers do not parse full ATen operator
+ * declarations just to map a dtype enum.
+ *
+ * @note Owns only enum-to-`c10::ScalarType` mapping; tensor allocation and
+ *       backend execution live in callers and model backends.
+ */
 #ifndef NEURALYZER_TENSOR_DTYPE_UTILS_HPP
 #define NEURALYZER_TENSOR_DTYPE_UTILS_HPP
 
 #include "TensorSlotDescriptor.hpp"
 
-#include <torch/types.h> // torch::ScalarType
+#include <c10/core/ScalarType.h>
 
 namespace dl {
 
-/// Convert TensorDType enum to torch::ScalarType.
-inline torch::ScalarType toTorchDType(TensorDType dtype)
-{
+/// Convert TensorDType enum to c10::ScalarType (identical to at::ScalarType / torch::ScalarType).
+[[nodiscard]] inline c10::ScalarType toTorchDType(TensorDType dtype) noexcept {
     switch (dtype) {
-        case TensorDType::Float32: return torch::kFloat32;
-        case TensorDType::Float64: return torch::kFloat64;
-        case TensorDType::Byte:    return torch::kByte;
-        case TensorDType::Int32:   return torch::kInt32;
-        case TensorDType::Int64:   return torch::kInt64;
-        default:                   return torch::kFloat32;
+        case TensorDType::Float32:
+            return c10::ScalarType::Float;
+        case TensorDType::Float64:
+            return c10::ScalarType::Double;
+        case TensorDType::Byte:
+            return c10::ScalarType::Byte;
+        case TensorDType::Int32:
+            return c10::ScalarType::Int;
+        case TensorDType::Int64:
+            return c10::ScalarType::Long;
+        default:
+            return c10::ScalarType::Float;
     }
 }
 
-} // namespace dl
+}// namespace dl
 
-#endif // NEURALYZER_TENSOR_DTYPE_UTILS_HPP
+#endif// NEURALYZER_TENSOR_DTYPE_UTILS_HPP

@@ -11,8 +11,10 @@
 #include "Tensors/storage/LibTorchTensorStorage.hpp"
 #include "Tensors/storage/DenseTensorStorage.hpp"
 
-#include <ATen/Functions.h>     // at::zeros, at::ones
 #include <ATen/core/Tensor.h>   // at::Tensor
+#include <ATen/ops/from_blob.h> // at::from_blob
+#include <ATen/ops/ones.h>      // at::ones
+#include <ATen/ops/zeros.h>     // at::zeros
 #include <c10/core/ScalarType.h>// at::kFloat
 #include <torch/cuda.h>         // torch::cuda::is_available
 

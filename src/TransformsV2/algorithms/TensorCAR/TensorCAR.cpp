@@ -28,9 +28,8 @@
 #include "Tensors/storage/TensorStorageWrapper.hpp"
 
 #pragma push_macro("CHECK")
-#include <ATen/Functions.h>// at::tensor
-#include <ATen/TensorOperators.h>
 #include <ATen/core/Tensor.h>// at::Tensor
+#include <ATen/ops/tensor.h> // at::tensor
 #include <c10/core/Device.h> // Device, kCPU, kCUDA
 #include <torch/cuda.h>      // torch::cuda::is_available
 #pragma pop_macro("CHECK")
@@ -171,7 +170,7 @@ auto tensorCARLibTorch(
     }
 
     // Subtract reference from all channels
-    at::Tensor result = t - ref;
+    at::Tensor result = t.sub(ref);
 
     ctx.reportProgress(80);
 

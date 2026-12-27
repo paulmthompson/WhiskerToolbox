@@ -17,7 +17,7 @@
 
 #ifdef TENSOR_BACKEND_LIBTORCH
 #include "Tensors/storage/LibTorchTensorStorage.hpp"
-#include <ATen/Functions.h>     // at::from_blob
+#include <ATen/ops/from_blob.h> // at::from_blob
 #include <c10/core/ScalarType.h>// at::kFloat
 #endif
 

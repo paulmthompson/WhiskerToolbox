@@ -33,9 +33,10 @@
 
 #include <spdlog/spdlog.h>
 
-#include <ATen/core/Tensor.h>             // at::Tensor
-#include <c10/core/Device.h>              // Device, kCPU, kCUDA
-#include <torch/csrc/autograd/grad_mode.h>// torch::NoGradGuard
+#include <ATen/core/Tensor.h> // at::Tensor
+#include <ATen/ops/zeros.h>   // at::zeros
+#include <c10/core/Device.h>  // Device, kCPU, kCUDA
+#include <c10/core/GradMode.h>// c10::NoGradGuard
 
 #include <algorithm>
 #include <atomic>
@@ -1044,7 +1045,7 @@ std::string SlotAssembler::validateWeights() {
     }
 
     try {
-        torch::NoGradGuard const no_grad;
+        c10::NoGradGuard const no_grad;
         auto const outputs = runModelAndPostEncoder(
                 *_impl->model,
                 _impl->post_encoder_module.get(),
@@ -1266,7 +1267,7 @@ void SlotAssembler::runSingleFrame(
                                  "model not loaded or weights missing");
     }
 
-    torch::NoGradGuard const no_grad;
+    c10::NoGradGuard const no_grad;
 
     _updateSpatialPoint(dm, current_frame);
 
@@ -1309,7 +1310,7 @@ void SlotAssembler::runBatchRange(
                                  "model not loaded or weights missing");
     }
 
-    torch::NoGradGuard const no_grad;
+    c10::NoGradGuard const no_grad;
 
     if (end_frame < start_frame) {
         throw std::runtime_error("SlotAssembler::runBatchRange: "
@@ -1396,7 +1397,7 @@ BatchInferenceResult SlotAssembler::runBatchRangeOffline(
         return batch_result;
     }
 
-    torch::NoGradGuard const no_grad;
+    c10::NoGradGuard const no_grad;
 
     if (end_frame < start_frame) {
         batch_result.success = false;
@@ -1507,7 +1508,7 @@ void SlotAssembler::runRecurrentSequence(
                                  "model not loaded or weights missing");
     }
 
-    torch::NoGradGuard const no_grad;
+    c10::NoGradGuard const no_grad;
 
     std::vector<dl::MemoryFrameBinding const *> recurrent_frames;
     for (auto const & frame: memory_frames) {

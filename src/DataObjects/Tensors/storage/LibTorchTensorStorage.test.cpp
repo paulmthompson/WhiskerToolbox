@@ -24,11 +24,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "Tensors/storage/LibTorchTensorStorage.hpp"
 #include "Tensors/storage/DenseTensorStorage.hpp"
+#include "Tensors/storage/LibTorchTensorStorage.hpp"
 #include "Tensors/storage/TensorStorageWrapper.hpp"
 
-#include <ATen/Functions.h> // at::tensor
+#include <ATen/ops/arange.h>// at::arange
+#include <ATen/ops/tensor.h>// at::tensor
+#include <ATen/ops/zeros.h> // at::zeros
 
 #include <cstddef>
 #include <span>
@@ -43,8 +45,9 @@ using Catch::Matchers::WithinAbs;
 
 TEST_CASE("LibTorchTensorStorage construction from at::Tensor", "[LibTorchTensorStorage]") {
     // 2x3 matrix: [[1,2,3],[4,5,6]]
-    auto tensor = at::tensor({1.0f, 2.0f, 3.0f, 
-        4.0f, 5.0f, 6.0f}).view({2, 3});
+    auto tensor = at::tensor({1.0f, 2.0f, 3.0f,
+                              4.0f, 5.0f, 6.0f})
+                          .view({2, 3});
 
     LibTorchTensorStorage storage(tensor);
 
@@ -124,7 +127,7 @@ TEST_CASE("LibTorchTensorStorage construction errors", "[LibTorchTensorStorage]"
     }
 
     SECTION("wrong dtype throws") {
-        auto int_tensor = at::tensor({1, 2, 3}); // kInt
+        auto int_tensor = at::tensor({1, 2, 3});// kInt
         CHECK_THROWS_AS(LibTorchTensorStorage(int_tensor), std::invalid_argument);
     }
 
@@ -206,8 +209,8 @@ TEST_CASE("LibTorchTensorStorage fromFlatData", "[LibTorchTensorStorage]") {
     SECTION("size mismatch throws") {
         std::vector<float> bad_data = {1.0f, 2.0f};
         CHECK_THROWS_AS(
-            LibTorchTensorStorage::fromFlatData(bad_data, shape),
-            std::invalid_argument);
+                LibTorchTensorStorage::fromFlatData(bad_data, shape),
+                std::invalid_argument);
     }
 }
 
@@ -216,8 +219,9 @@ TEST_CASE("LibTorchTensorStorage fromFlatData", "[LibTorchTensorStorage]") {
 // =============================================================================
 
 TEST_CASE("LibTorchTensorStorage element access 2D", "[LibTorchTensorStorage]") {
-    auto tensor = at::tensor({1.0f, 2.0f, 3.0f, 
-        4.0f, 5.0f, 6.0f}).view({2, 3});
+    auto tensor = at::tensor({1.0f, 2.0f, 3.0f,
+                              4.0f, 5.0f, 6.0f})
+                          .view({2, 3});
 
     LibTorchTensorStorage storage(tensor);
 
@@ -248,20 +252,20 @@ TEST_CASE("LibTorchTensorStorage element access errors", "[LibTorchTensorStorage
 
     SECTION("wrong number of indices") {
         CHECK_THROWS_AS(
-            storage.getValueAt(std::vector<std::size_t>{0}),
-            std::invalid_argument);
+                storage.getValueAt(std::vector<std::size_t>{0}),
+                std::invalid_argument);
         CHECK_THROWS_AS(
-            storage.getValueAt(std::vector<std::size_t>{0, 0, 0}),
-            std::invalid_argument);
+                storage.getValueAt(std::vector<std::size_t>{0, 0, 0}),
+                std::invalid_argument);
     }
 
     SECTION("out of range") {
         CHECK_THROWS_AS(
-            storage.getValueAt(std::vector<std::size_t>{2, 0}),
-            std::out_of_range);
+                storage.getValueAt(std::vector<std::size_t>{2, 0}),
+                std::out_of_range);
         CHECK_THROWS_AS(
-            storage.getValueAt(std::vector<std::size_t>{0, 2}),
-            std::out_of_range);
+                storage.getValueAt(std::vector<std::size_t>{0, 2}),
+                std::out_of_range);
     }
 }
 
@@ -271,8 +275,9 @@ TEST_CASE("LibTorchTensorStorage element access errors", "[LibTorchTensorStorage
 
 TEST_CASE("LibTorchTensorStorage flatData row-major", "[LibTorchTensorStorage]") {
     // torch default is row-major (C contiguous)
-    auto tensor = at::tensor({1.0f, 2.0f, 3.0f, 
-        4.0f, 5.0f, 6.0f}).view({2, 3});
+    auto tensor = at::tensor({1.0f, 2.0f, 3.0f,
+                              4.0f, 5.0f, 6.0f})
+                          .view({2, 3});
     LibTorchTensorStorage storage(tensor);
 
     auto flat = storage.flatData();
@@ -308,17 +313,17 @@ TEST_CASE("LibTorchTensorStorage getColumn 2D", "[LibTorchTensorStorage]") {
     SECTION("column 0") {
         auto col = storage.getColumn(0);
         REQUIRE(col.size() == 3);
-        CHECK_THAT(col[0], WithinAbs(0.0f, 1e-5f));  // [0,0]
-        CHECK_THAT(col[1], WithinAbs(4.0f, 1e-5f));  // [1,0]
-        CHECK_THAT(col[2], WithinAbs(8.0f, 1e-5f));  // [2,0]
+        CHECK_THAT(col[0], WithinAbs(0.0f, 1e-5f));// [0,0]
+        CHECK_THAT(col[1], WithinAbs(4.0f, 1e-5f));// [1,0]
+        CHECK_THAT(col[2], WithinAbs(8.0f, 1e-5f));// [2,0]
     }
 
     SECTION("column 3") {
         auto col = storage.getColumn(3);
         REQUIRE(col.size() == 3);
-        CHECK_THAT(col[0], WithinAbs(3.0f, 1e-5f));  // [0,3]
-        CHECK_THAT(col[1], WithinAbs(7.0f, 1e-5f));  // [1,3]
-        CHECK_THAT(col[2], WithinAbs(11.0f, 1e-5f)); // [2,3]
+        CHECK_THAT(col[0], WithinAbs(3.0f, 1e-5f)); // [0,3]
+        CHECK_THAT(col[1], WithinAbs(7.0f, 1e-5f)); // [1,3]
+        CHECK_THAT(col[2], WithinAbs(11.0f, 1e-5f));// [2,3]
     }
 }
 
@@ -330,7 +335,7 @@ TEST_CASE("LibTorchTensorStorage getColumn 3D", "[LibTorchTensorStorage]") {
     // Column 2: all elements where last index == 2
     // [0,0,2]=2, [0,1,2]=6, [0,2,2]=10, [1,0,2]=14, [1,1,2]=18, [1,2,2]=22
     auto col = storage.getColumn(2);
-    REQUIRE(col.size() == 6); // 2*3 = 6 elements
+    REQUIRE(col.size() == 6);// 2*3 = 6 elements
     CHECK_THAT(col[0], WithinAbs(2.0f, 1e-5f));
     CHECK_THAT(col[1], WithinAbs(6.0f, 1e-5f));
     CHECK_THAT(col[2], WithinAbs(10.0f, 1e-5f));
@@ -408,8 +413,8 @@ TEST_CASE("LibTorchTensorStorage sliceAlongAxis errors", "[LibTorchTensorStorage
     auto tensor = at::tensor({1.0f, 2.0f, 3.0f, 4.0f}).view({2, 2});
     LibTorchTensorStorage storage(tensor);
 
-    CHECK_THROWS_AS(storage.sliceAlongAxis(2, 0), std::out_of_range); // axis out of range
-    CHECK_THROWS_AS(storage.sliceAlongAxis(0, 2), std::out_of_range); // index out of range
+    CHECK_THROWS_AS(storage.sliceAlongAxis(2, 0), std::out_of_range);// axis out of range
+    CHECK_THROWS_AS(storage.sliceAlongAxis(0, 2), std::out_of_range);// index out of range
 }
 
 // =============================================================================
@@ -417,8 +422,9 @@ TEST_CASE("LibTorchTensorStorage sliceAlongAxis errors", "[LibTorchTensorStorage
 // =============================================================================
 
 TEST_CASE("LibTorchTensorStorage cache for contiguous CPU tensor", "[LibTorchTensorStorage]") {
-    auto tensor = at::tensor({1.0f, 2.0f, 3.0f, 
-        4.0f, 5.0f, 6.0f}).view({2, 3});
+    auto tensor = at::tensor({1.0f, 2.0f, 3.0f,
+                              4.0f, 5.0f, 6.0f})
+                          .view({2, 3});
     LibTorchTensorStorage storage(tensor);
 
     auto cache = storage.tryGetCache();
@@ -474,7 +480,7 @@ TEST_CASE("LibTorchTensorStorage toCpu is no-op for CPU tensor", "[LibTorchTenso
     LibTorchTensorStorage storage(tensor);
 
     CHECK(storage.isCpu());
-    storage.toCpu(); // Should not throw or change anything
+    storage.toCpu();// Should not throw or change anything
     CHECK(storage.isCpu());
 }
 
@@ -486,8 +492,9 @@ TEST_CASE("LibTorchTensorStorage toCpu is no-op for CPU tensor", "[LibTorchTenso
 // =============================================================================
 
 TEST_CASE("LibTorchTensorStorage works with TensorStorageWrapper", "[LibTorchTensorStorage]") {
-    auto tensor = at::tensor({1.0f, 2.0f, 3.0f, 
-        4.0f, 5.0f, 6.0f}).view({2, 3});
+    auto tensor = at::tensor({1.0f, 2.0f, 3.0f,
+                              4.0f, 5.0f, 6.0f})
+                          .view({2, 3});
     LibTorchTensorStorage storage(tensor);
 
     TensorStorageWrapper wrapper(std::move(storage));
@@ -572,4 +579,4 @@ TEST_CASE("LibTorchTensorStorage large tensor", "[LibTorchTensorStorage]") {
     CHECK_THAT(storage.getValueAt(idx), WithinAbs(10100.0f, 1e-5f));
 }
 
-#endif // TENSOR_BACKEND_LIBTORCH
+#endif// TENSOR_BACKEND_LIBTORCH

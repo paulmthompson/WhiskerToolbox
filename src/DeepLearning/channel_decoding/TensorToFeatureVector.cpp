@@ -5,8 +5,10 @@
 
 #include "TensorToFeatureVector.hpp"
 
+#include <ATen/core/Tensor.h>   // at::Tensor
+#include <c10/core/Device.h>    // at::kCPU
+#include <c10/core/ScalarType.h>// at::kFloat
 #include <spdlog/spdlog.h>
-#include <torch/types.h>// kCPU, kFloat32, at::Tensor
 
 #include <cassert>
 #include <cstring>
@@ -67,7 +69,7 @@ std::vector<float> TensorToFeatureVector::decode(
         FeatureVectorDecoderParams const & /*params*/) {
     validateTensorToFeatureVectorInput(tensor, ctx);
 
-    auto const cpu_tensor = tensor.to(torch::kCPU).to(torch::kFloat32).contiguous();
+    auto const cpu_tensor = tensor.to(at::kCPU).to(at::kFloat).contiguous();
 
     at::Tensor row;
     if (cpu_tensor.dim() == 1) {

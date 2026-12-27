@@ -9,8 +9,9 @@
 
 #include <ATen/core/Tensor.h>        // at::Tensor
 #include <ATen/core/TensorAccessor.h>// at::TensorAccessor
+#include <c10/core/Device.h>         // at::kCPU
+#include <c10/core/ScalarType.h>     // at::kFloat
 #include <spdlog/spdlog.h>
-#include <torch/types.h>// kCPU, kFloat32
 
 #include <algorithm>
 #include <cassert>
@@ -151,8 +152,8 @@ bool is_local_maximum(at::TensorAccessor<float, 2> const & accessor,
 
 at::Tensor extractChannel(at::Tensor const & tensor, DecoderContext const & ctx) {
     return tensor[ctx.batch_index][ctx.source_channel]
-            .to(torch::kCPU)
-            .to(torch::kFloat32)
+            .to(at::kCPU)
+            .to(at::kFloat)
             .contiguous();
 }
 
