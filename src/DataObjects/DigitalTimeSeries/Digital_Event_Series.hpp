@@ -115,7 +115,7 @@ struct FreshContainerBindResult;
  * 
  * - **view()**: Returns a lazy range of ClockTicksWithId objects for iteration
  * - **getStoredEvent()**: Returns index-space event time at storage index (save/export)
- * - **viewInRange()**: Returns events in a time range (requires TimeFrame for conversion)
+ * - **viewInRange()**: Returns events within an inclusive physical `ClockTicksInterval` (or `[ClockTicks, ClockTicks]`)
  * - **addEvent()/removeEvent()**: Modify events (owning storage only)
  * - **createView()/createFromView()**: Create view/lazy backed series
  * - **materialize()**: Convert any storage type to owning storage
@@ -140,8 +140,8 @@ struct FreshContainerBindResult;
  *               << " with id " << event.id().getValue() << "\n";
  * }
  * 
- * // Query range with timeframe conversion
- * for (auto event : series.viewInRange(start, end, other_timeframe)) {
+ * // Query range in physical ClockTicks
+ * for (auto event : series.viewInRange(ClockTicks{100}, ClockTicks{200})) {
  *     process(event);
  * }
  * 
@@ -446,41 +446,7 @@ public:
      */
     [[nodiscard]] std::optional<ClockTicks> getEventByEntityId(EntityId entity_id) const;
 
-    // ========== Range Queries (Public - Require TimeFrame) ==========
-
-    /**
-     * @brief Get events in a time range as a lazy view of ClockTicksWithId objects
-     *
-     * This is the primary range query interface. It requires a source TimeFrame
-     * parameter to enable proper time conversion when the query time base differs
-     * from the series' internal time base.
-     *
-     * @pre series time frame must be set (@ref getTimeFrame() non-null)
-     *
-     * @param start_index Start time index (inclusive)
-     * @param stop_index Stop time index (inclusive)
-     * @param source_time_frame The time frame that start_index/stop_index are expressed in
-     * @return Lazy view of ClockTicksWithId objects in the range
-     * @perf_role DigitalEventSeries::steady_query
-     * @perf_time NlgN
-     * @perf_alloc zero
-     */
-    [[nodiscard]] auto viewInRange(TimeFrameIndex start_index,
-                                   TimeFrameIndex stop_index,
-                                   TimeFrame const & source_time_frame) const {
-        if (storesRelativeTimes()) {
-            throw std::runtime_error(
-                    "viewInRange() requires absolute-time series; use viewInRelativeRange()");
-        }
-        assert(_time_frame != nullptr && "viewInRange requires series time frame");
-        auto [start_idx, end_idx] = _getTimeRangeIndices(start_index, stop_index, source_time_frame);
-        TimeFrame const * time_frame = _time_frame.get();
-        return std::views::iota(start_idx, end_idx) | std::views::transform([this, time_frame](size_t idx) {
-                   return ClockTicksWithId(
-                           time_frame->getTimeAtIndex(_storage.getEvent(idx)),
-                           _storage.getEntityId(idx));
-               });
-    }
+    // ========== Range Queries ==========
 
     /**
      * @brief Get events within an inclusive physical `ClockTicksInterval` as a lazy view of `ClockTicksWithId`.
@@ -490,6 +456,10 @@ public:
      * (falling back 1:1 when `_time_frame == nullptr`, and returning an empty view on inverted
      * intervals, empty clocks, or out-of-range bounds). For relative-time series, queries stored
      * relative `ClockTicks` directly.
+     *
+     * @perf_role DigitalEventSeries::steady_query
+     * @perf_time NlgN
+     * @perf_alloc zero
      */
     [[nodiscard]] auto viewInRange(ClockTicksInterval const & interval) const {
         bool const is_relative = storesRelativeTimes();
@@ -545,31 +515,6 @@ public:
                    return ClockTicksWithId(
                            _storage.getRelativeEvent(idx),
                            _storage.getEntityId(idx));
-               });
-    }
-
-    /**
-     * @brief Get event times in a range as a lazy view of clock ticks.
-     *
-     * @pre series time frame must be set (@ref getTimeFrame() non-null)
-     *
-     * @param start_index Start time index (inclusive)
-     * @param stop_index Stop time index (inclusive)
-     * @param source_time_frame The time frame that start_index/stop_index are expressed in
-     * @return Lazy view of ClockTicks values in the range
-     */
-    [[nodiscard]] auto viewTimesInRange(TimeFrameIndex start_index,
-                                        TimeFrameIndex stop_index,
-                                        TimeFrame const & source_time_frame) const {
-        if (storesRelativeTimes()) {
-            throw std::runtime_error(
-                    "viewTimesInRange() requires absolute-time series; use viewInRelativeRange()");
-        }
-        assert(_time_frame != nullptr && "viewTimesInRange requires series time frame");
-        auto [start_idx, end_idx] = _getTimeRangeIndices(start_index, stop_index, source_time_frame);
-        TimeFrame const * time_frame = _time_frame.get();
-        return std::views::iota(start_idx, end_idx) | std::views::transform([this, time_frame](size_t idx) {
-                   return time_frame->getTimeAtIndex(_storage.getEvent(idx));
                });
     }
 
@@ -887,28 +832,6 @@ private:
      */
     [[nodiscard]] std::optional<TimeFrameInterval> _resolveClockTicksRange(
             ClockTicksInterval const & interval) const;
-
-    /**
-     * @brief Convert time range from source time frame to storage indices
-     * 
-     * @param start_index Start time index in source_time_frame
-     * @param stop_index Stop time index in source_time_frame
-     * @param source_time_frame The time frame the indices are expressed in
-     * @return Pair of (start_storage_idx, end_storage_idx) for use with storage
-     */
-    [[nodiscard]] std::pair<size_t, size_t> _getTimeRangeIndices(
-            TimeFrameIndex start_index,
-            TimeFrameIndex stop_index,
-            TimeFrame const & source_time_frame) const {
-        // Fast path: same time frame or no conversion needed
-        if (&source_time_frame == _time_frame.get() || !_time_frame.get()) {
-            return _storage.getTimeRange(start_index, stop_index);
-        }
-        // Convert to our time frame
-        auto [target_start, target_stop] = convertTimeFrameRange(
-                start_index, stop_index, source_time_frame, *_time_frame);
-        return _storage.getTimeRange(target_start, target_stop);
-    }
 
     // Cache management
     void _cacheOptimizationPointers();

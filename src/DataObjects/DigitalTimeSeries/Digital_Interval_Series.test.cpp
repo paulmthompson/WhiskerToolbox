@@ -283,7 +283,7 @@ TEST_CASE("DigitalIntervalSeries - Range-based access", "[DataManager]") {
     }
 
     SECTION("viewInRange returns ClockTicksIntervalWithId overlapping range") {
-        auto range = dis.viewInRange(TimeFrameIndex(5), TimeFrameIndex(35), *timeframe);
+        auto range = dis.viewInRange(ClockTicks{5}, ClockTicks{35});
 
         std::vector<ClockTicksIntervalWithId> collected(range.begin(), range.end());
         REQUIRE(collected.size() == 3);

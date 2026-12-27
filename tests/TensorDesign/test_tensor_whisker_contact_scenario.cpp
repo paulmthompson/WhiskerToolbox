@@ -93,8 +93,10 @@ std::string whiskerContactDesignJson(
     TimeFrameIndex const start_index = time_frame->getIndexAtTime(contact_interval.start, false);
     TimeFrameIndex const end_index(start_index.getValue() + 1);
 
-    auto const onset_events = scenario.spikes->viewInRange(
-            start_index, end_index, *time_frame);
+    ClockTicksInterval const onset_window{
+            time_frame->getTimeAtIndex(start_index),
+            time_frame->getTimeAtIndex(end_index)};
+    auto const onset_events = scenario.spikes->viewInRange(onset_window);
 
     for ([[maybe_unused]] auto const & event: onset_events) {
         return 1.0f;

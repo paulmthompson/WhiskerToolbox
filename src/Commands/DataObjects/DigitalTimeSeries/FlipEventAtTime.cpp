@@ -47,13 +47,12 @@ CommandResult FlipEventAtTime::execute(CommandContext const & ctx) {
                             "FlipEventAtTime requires IntervalLayout::Disjoint on '" +
                             _params.data_key + "'");
                 }
-                TimeFrame unused_source_tf{};
-                std::shared_ptr<TimeFrame> const series_tf = series.getTimeFrame();
-                TimeFrame const & source_tf = series_tf ? *series_tf : unused_source_tf;
-                bool const had_interval =
-                        series.hasIntervalAtTime(TimeFrameIndex(_params.time), source_tf);
+                TimeFrameIndex const target_frame(_params.time);
+                auto const [lo, hi] =
+                        series.getStoredOverlappingRange(target_frame, target_frame);
+                bool const had_interval = (lo < hi);
                 auto const receipt =
-                        series.setEventAtTime(TimeFrameIndex(_params.time), !had_interval);
+                        series.setEventAtTime(target_frame, !had_interval);
                 if (!receipt.changed) {
                     return std::optional<MappingDescriptor>{std::nullopt};
                 }

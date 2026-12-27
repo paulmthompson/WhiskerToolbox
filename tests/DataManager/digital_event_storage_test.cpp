@@ -1245,7 +1245,7 @@ TEST_CASE("DigitalEventSeries TimeFrame integration", "[DigitalEventSeries][inte
         auto series = OwningBackend::create();
         series->setTimeFrame(uniform_time_frame);
 
-        auto range = series->viewTimesInRange(TimeFrameIndex{15}, TimeFrameIndex{35}, *uniform_time_frame);
+        auto range = series->viewTimesInRange(ClockTicks{15}, ClockTicks{35});
 
         std::vector<ClockTicks> events;
         for (auto e: range) {
@@ -1275,7 +1275,7 @@ TEST_CASE("DigitalEventSeries::viewInRange - All backends", "[DigitalEventSeries
         auto series = OwningBackend::create();
         series->setTimeFrame(time_frame);
 
-        auto range = series->viewInRange(TimeFrameIndex{15}, TimeFrameIndex{45}, *time_frame);
+        auto range = series->viewInRange(ClockTicks{15}, ClockTicks{45});
 
         std::vector<ClockTicks> events;
         for (auto e: range) {
@@ -1292,7 +1292,7 @@ TEST_CASE("DigitalEventSeries::viewInRange - All backends", "[DigitalEventSeries
         auto series = ViewBackend::create();
         series->setTimeFrame(time_frame);
 
-        auto range = series->viewInRange(TimeFrameIndex{25}, TimeFrameIndex{55}, *time_frame);
+        auto range = series->viewInRange(ClockTicks{25}, ClockTicks{55});
 
         std::vector<ClockTicks> events;
         for (auto e: range) {
@@ -1309,7 +1309,7 @@ TEST_CASE("DigitalEventSeries::viewInRange - All backends", "[DigitalEventSeries
         auto series = LazyBackend::create();
         series->setTimeFrame(time_frame);
 
-        auto range = series->viewInRange(TimeFrameIndex{10}, TimeFrameIndex{30}, *time_frame);
+        auto range = series->viewInRange(ClockTicks{10}, ClockTicks{30});
 
         std::vector<ClockTicks> events;
         for (auto e: range) {
@@ -1325,7 +1325,7 @@ TEST_CASE("DigitalEventSeries::viewInRange - All backends", "[DigitalEventSeries
     SECTION("Empty range returns empty") {
         auto series = OwningBackend::create();
         series->setTimeFrame(time_frame);
-        auto range = series->viewInRange(TimeFrameIndex{100}, TimeFrameIndex{200}, *time_frame);
+        auto range = series->viewInRange(ClockTicks{100}, ClockTicks{200});
         CHECK(std::ranges::distance(range) == 0);
     }
 
@@ -1334,7 +1334,7 @@ TEST_CASE("DigitalEventSeries::viewInRange - All backends", "[DigitalEventSeries
         series->setTimeFrame(time_frame);
 
         // Exact match on boundaries
-        auto range = series->viewInRange(TimeFrameIndex{20}, TimeFrameIndex{40}, *time_frame);
+        auto range = series->viewInRange(ClockTicks{20}, ClockTicks{40});
         std::vector<ClockTicks> events;
         for (auto e: range) {
             events.push_back(e.value());

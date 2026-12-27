@@ -80,13 +80,14 @@ struct EventMethodCatalog {
                 ((rng() & 1ULL) != 0ULL && session.secondary_clock)
                         ? *session.secondary_clock
                         : *session.primary_clock;
+        ClockTicksInterval const ticks_range{tf.getTimeAtIndex(t0), tf.getTimeAtIndex(t1)};
         std::size_t n1 = 0;
-        for (auto const ev: primary.viewInRange(t0, t1, tf)) {
+        for (auto const ev: primary.viewInRange(ticks_range)) {
             (void) ev;
             ++n1;
         }
         std::size_t n2 = 0;
-        for (auto const tick: primary.viewTimesInRange(t0, t1, tf)) {
+        for (auto const tick: primary.viewTimesInRange(ticks_range)) {
             (void) tick;
             ++n2;
         }

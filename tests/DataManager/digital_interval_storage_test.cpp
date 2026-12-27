@@ -1078,7 +1078,7 @@ TEST_CASE("DigitalIntervalSeries viewInRange() works with all storage backends",
         series.addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
         series.addEvent(TimeFrameInterval{TimeFrameIndex{70}, TimeFrameIndex{80}});
 
-        auto range = series.viewInRange(TimeFrameIndex{25}, TimeFrameIndex{55}, *tf);
+        auto range = series.viewInRange(ClockTicks{25}, ClockTicks{55});
 
         std::vector<ClockTicksInterval> collected;
         for (auto const & element: range) {
@@ -1103,7 +1103,7 @@ TEST_CASE("DigitalIntervalSeries viewInRange() works with all storage backends",
         auto view_series = DigitalIntervalSeries::createView(source, TimeFrameIndex{0}, TimeFrameIndex{100});
         view_series->setTimeFrame(tf);
 
-        auto range = view_series->viewInRange(TimeFrameIndex{35}, TimeFrameIndex{75}, *tf);
+        auto range = view_series->viewInRange(ClockTicks{35}, ClockTicks{75});
 
         std::vector<ClockTicksInterval> collected;
         for (auto const & element: range) {
@@ -1130,7 +1130,7 @@ TEST_CASE("DigitalIntervalSeries viewInRange() works with all storage backends",
 
         auto lazy_series = DigitalIntervalSeries::createFromView(identity_view, source_data.size(), tf);
 
-        auto range = lazy_series->viewInRange(TimeFrameIndex{45}, TimeFrameIndex{65}, *tf);
+        auto range = lazy_series->viewInRange(ClockTicks{45}, ClockTicks{65});
 
         std::vector<ClockTicksInterval> collected;
         for (auto const & element: range) {
@@ -1152,12 +1152,12 @@ TEST_CASE("DigitalIntervalSeries hasIntervalAtTime() works with all backends", "
         series.addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
         series.addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
 
-        CHECK(series.hasIntervalAtTime(TimeFrameIndex{15}, *tf));
-        CHECK(series.hasIntervalAtTime(TimeFrameIndex{10}, *tf));// Edge
-        CHECK(series.hasIntervalAtTime(TimeFrameIndex{20}, *tf));// Edge
-        CHECK_FALSE(series.hasIntervalAtTime(TimeFrameIndex{25}, *tf));
-        CHECK(series.hasIntervalAtTime(TimeFrameIndex{55}, *tf));
-        CHECK_FALSE(series.hasIntervalAtTime(TimeFrameIndex{100}, *tf));
+        CHECK(series.hasIntervalAtTime(ClockTicks{15}));
+        CHECK(series.hasIntervalAtTime(ClockTicks{10}));// Edge
+        CHECK(series.hasIntervalAtTime(ClockTicks{20}));// Edge
+        CHECK_FALSE(series.hasIntervalAtTime(ClockTicks{25}));
+        CHECK(series.hasIntervalAtTime(ClockTicks{55}));
+        CHECK_FALSE(series.hasIntervalAtTime(ClockTicks{100}));
     }
 
     SECTION("View storage") {
@@ -1171,9 +1171,9 @@ TEST_CASE("DigitalIntervalSeries hasIntervalAtTime() works with all backends", "
         auto view_series = DigitalIntervalSeries::createView(source, TimeFrameIndex{40}, TimeFrameIndex{70});
         view_series->setTimeFrame(tf);
 
-        CHECK_FALSE(view_series->hasIntervalAtTime(TimeFrameIndex{15}, *tf));// Not in view
-        CHECK(view_series->hasIntervalAtTime(TimeFrameIndex{55}, *tf));
-        CHECK_FALSE(view_series->hasIntervalAtTime(TimeFrameIndex{105}, *tf));// Not in view
+        CHECK_FALSE(view_series->hasIntervalAtTime(ClockTicks{15}));// Not in view
+        CHECK(view_series->hasIntervalAtTime(ClockTicks{55}));
+        CHECK_FALSE(view_series->hasIntervalAtTime(ClockTicks{105}));// Not in view
     }
 
     SECTION("Lazy storage") {
@@ -1187,9 +1187,9 @@ TEST_CASE("DigitalIntervalSeries hasIntervalAtTime() works with all backends", "
 
         auto lazy_series = DigitalIntervalSeries::createFromView(identity_view, source_data.size(), tf);
 
-        CHECK(lazy_series->hasIntervalAtTime(TimeFrameIndex{15}, *tf));
-        CHECK_FALSE(lazy_series->hasIntervalAtTime(TimeFrameIndex{30}, *tf));
-        CHECK(lazy_series->hasIntervalAtTime(TimeFrameIndex{55}, *tf));
+        CHECK(lazy_series->hasIntervalAtTime(ClockTicks{15}));
+        CHECK_FALSE(lazy_series->hasIntervalAtTime(ClockTicks{30}));
+        CHECK(lazy_series->hasIntervalAtTime(ClockTicks{55}));
     }
 }
 
@@ -1397,8 +1397,10 @@ TEST_CASE("DigitalIntervalSeries TimeFrame conversion in viewInRange()", "[Digit
         series.addEvent(TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{3}});// Times 10-30 in tf_a
         series.addEvent(TimeFrameInterval{TimeFrameIndex{5}, TimeFrameIndex{7}});// Times 50-70 in tf_a
 
-        // Query in tf_a coordinates
-        auto range = series.viewInRange(TimeFrameIndex{2}, TimeFrameIndex{6}, *tf_a);
+        // Query in physical ClockTicks from tf_a coordinates
+        auto range = series.viewInRange(
+                tf_a->getTimeAtIndex(TimeFrameIndex{2}),
+                tf_a->getTimeAtIndex(TimeFrameIndex{6}));
 
         std::vector<ClockTicksInterval> collected;
         for (auto const & e: range) {
@@ -1414,10 +1416,12 @@ TEST_CASE("DigitalIntervalSeries TimeFrame conversion in viewInRange()", "[Digit
         series.setTimeFrame(tf_a);
         series.addEvent(TimeFrameInterval{TimeFrameIndex{2}, TimeFrameIndex{4}});// Indices 2-4 in tf_a = times 20-40
 
-        // Query using tf_b coordinates
+        // Query using physical ClockTicks from tf_b coordinates
         // In tf_b: index 4 = time 20, index 8 = time 40
-        // So querying [4, 8] in tf_b should find our interval
-        auto range = series.viewInRange(TimeFrameIndex{4}, TimeFrameIndex{8}, *tf_b);
+        // So querying [20, 40] should find our interval
+        auto range = series.viewInRange(
+                tf_b->getTimeAtIndex(TimeFrameIndex{4}),
+                tf_b->getTimeAtIndex(TimeFrameIndex{8}));
 
         std::vector<ClockTicksInterval> collected;
         for (auto const & e: range) {
@@ -1612,8 +1616,8 @@ TEST_CASE("DigitalIntervalSeries Step 3.1d prefix_max_end overlapping queries, i
                  TimeFrameInterval{TimeFrameIndex{120}, TimeFrameIndex{140}}},
                 tf);
 
-        CHECK(with_hole->hasIntervalAtTime(TimeFrameIndex{35}, *tf));// Covered only by [0, 100] after [10, 20]
-        CHECK_FALSE(with_hole->hasIntervalAtTime(TimeFrameIndex{110}, *tf));
+        CHECK(with_hole->hasIntervalAtTime(ClockTicks{35}));// Covered only by [0, 100] after [10, 20]
+        CHECK_FALSE(with_hole->hasIntervalAtTime(ClockTicks{110}));
         CHECK(with_hole->getStoredOverlappingRange(TimeFrameIndex{50}, TimeFrameIndex{60}) ==
               std::pair<size_t, size_t>{0U, 3U});
         CHECK(with_hole->getStoredOverlappingRange(TimeFrameIndex{62}, TimeFrameIndex{65}) ==
@@ -1637,8 +1641,8 @@ TEST_CASE("DigitalIntervalSeries Step 3.1d prefix_max_end overlapping queries, i
         auto contig_view = DigitalIntervalSeries::createView(shared_sliding, TimeFrameIndex{15}, TimeFrameIndex{25});
         REQUIRE(contig_view->size() == 3U);
         CHECK(contig_view->getStorageCache().isValid());
-        CHECK(contig_view->hasIntervalAtTime(TimeFrameIndex{35}, *tf));
-        CHECK_FALSE(contig_view->hasIntervalAtTime(TimeFrameIndex{45}, *tf));
+        CHECK(contig_view->hasIntervalAtTime(ClockTicks{35}));
+        CHECK_FALSE(contig_view->hasIntervalAtTime(ClockTicks{45}));
 
         // View-of-a-view over contiguous overlapping view stays contiguous when hole-free
         auto const shared_contig_view = std::const_pointer_cast<DigitalIntervalSeries const>(contig_view);
@@ -1705,17 +1709,15 @@ TEST_CASE("DigitalIntervalSeries Step 3.1d prefix_max_end overlapping queries, i
         auto series = DigitalIntervalSeries::createOverlapping(
                 std::move(ivs), makeTestTimeFrame(static_cast<int64_t>(kCount * 2U + 32U)));
         auto const shared_series = std::const_pointer_cast<DigitalIntervalSeries const>(series);
-        TimeFrame const & tf = *series->getTimeFrame();
-
         // Warm lazy prefix_max_end cache once
-        REQUIRE(series->hasIntervalAtTime(TimeFrameIndex{50}, tf));
+        REQUIRE(series->hasIntervalAtTime(ClockTicks{50}));
 
         constexpr int kQueries = 1000;
         auto const t0 = std::chrono::steady_clock::now();
         std::size_t accum = 0;
         for (int q = 0; q < kQueries; ++q) {
             TimeFrameIndex const probe{static_cast<std::int64_t>((q * 397) % 199900)};
-            accum += series->hasIntervalAtTime(probe, tf) ? 1U : 0U;
+            accum += series->hasIntervalAtTime(ClockTicks{probe.getValue()}) ? 1U : 0U;
             auto const [lo, hi] = series->getStoredOverlappingRange(probe, probe + TimeFrameIndex{5});
             accum += (hi - lo);
             auto subview = DigitalIntervalSeries::createView(shared_series, probe, probe + TimeFrameIndex{5});

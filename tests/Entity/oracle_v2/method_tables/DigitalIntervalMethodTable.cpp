@@ -82,14 +82,10 @@ struct IntervalMethodCatalog {
                 ((rng() & 1ULL) != 0ULL && session.secondary_clock)
                         ? *session.secondary_clock
                         : *session.primary_clock;
-        for (auto const iv: primary.viewInRange(t0, t1, tf)) {
-            (void) iv;
-        }
         ClockTicksInterval const ticks_range{tf.getTimeAtIndex(t0), tf.getTimeAtIndex(t1)};
         for (auto const iv: primary.viewInRange(ticks_range)) {
             (void) iv;
         }
-        (void) primary.hasIntervalAtTime(t0, tf);
         (void) primary.hasIntervalAtTime(ticks_range.start);
 
         return MethodInvocationOutcome{

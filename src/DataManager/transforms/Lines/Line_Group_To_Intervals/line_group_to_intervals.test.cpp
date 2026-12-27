@@ -616,22 +616,22 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
         // Check frames in first interval
         for (int i = 0; i <= 4; ++i) {
-            REQUIRE(result->hasIntervalAtTime(TimeFrameIndex(i), query_tf));
+            REQUIRE(result->hasIntervalAtTime(query_tf.getTimeAtIndex(TimeFrameIndex(i))));
         }
 
         // Check frames in gap
         for (int i = 5; i <= 9; ++i) {
-            REQUIRE_FALSE(result->hasIntervalAtTime(TimeFrameIndex(i), query_tf));
+            REQUIRE_FALSE(result->hasIntervalAtTime(query_tf.getTimeAtIndex(TimeFrameIndex(i))));
         }
 
         // Check frames in second interval
         for (int i = 10; i <= 14; ++i) {
-            REQUIRE(result->hasIntervalAtTime(TimeFrameIndex(i), query_tf));
+            REQUIRE(result->hasIntervalAtTime(query_tf.getTimeAtIndex(TimeFrameIndex(i))));
         }
 
         // Check frames after
         for (int i = 15; i <= 24; ++i) {
-            REQUIRE_FALSE(result->hasIntervalAtTime(TimeFrameIndex(i), query_tf));
+            REQUIRE_FALSE(result->hasIntervalAtTime(query_tf.getTimeAtIndex(TimeFrameIndex(i))));
         }
     }
 
@@ -648,22 +648,22 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
         // Check frames in first interval (should be absent)
         for (int i = 0; i <= 4; ++i) {
-            REQUIRE_FALSE(result->hasIntervalAtTime(TimeFrameIndex(i), query_tf));
+            REQUIRE_FALSE(result->hasIntervalAtTime(query_tf.getTimeAtIndex(TimeFrameIndex(i))));
         }
 
         // Check frames in first absence interval
         for (int i = 5; i <= 9; ++i) {
-            REQUIRE(result->hasIntervalAtTime(TimeFrameIndex(i), query_tf));
+            REQUIRE(result->hasIntervalAtTime(query_tf.getTimeAtIndex(TimeFrameIndex(i))));
         }
 
         // Check frames in second interval (should be absent)
         for (int i = 10; i <= 14; ++i) {
-            REQUIRE_FALSE(result->hasIntervalAtTime(TimeFrameIndex(i), query_tf));
+            REQUIRE_FALSE(result->hasIntervalAtTime(query_tf.getTimeAtIndex(TimeFrameIndex(i))));
         }
 
         // Check frames in second absence interval
         for (int i = 15; i <= 24; ++i) {
-            REQUIRE(result->hasIntervalAtTime(TimeFrameIndex(i), query_tf));
+            REQUIRE(result->hasIntervalAtTime(query_tf.getTimeAtIndex(TimeFrameIndex(i))));
         }
     }
 }

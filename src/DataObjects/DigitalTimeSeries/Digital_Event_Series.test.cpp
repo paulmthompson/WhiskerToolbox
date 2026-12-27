@@ -154,7 +154,7 @@ TEST_CASE("DigitalEventSeries - Range-based access (C++20)", "[DataManager]") {
 
     SECTION("viewTimesInRange returns correct view") {
         // Get events between 2 and 8 inclusive
-        auto range = des.viewTimesInRange(TimeFrameIndex(2), TimeFrameIndex(8), *tf);
+        auto range = des.viewTimesInRange(ClockTicks{2}, ClockTicks{8});
 
         // Count elements in the range
         size_t count = 0;
@@ -173,7 +173,7 @@ TEST_CASE("DigitalEventSeries - Range-based access (C++20)", "[DataManager]") {
 
     SECTION("viewInRange returns ClockTickWithId objects") {
         // Get events between 3 and 9 inclusive
-        auto range = des.viewInRange(TimeFrameIndex(3), TimeFrameIndex(9), *tf);
+        auto range = des.viewInRange(ClockTicks{3}, ClockTicks{9});
 
         std::vector<ClockTicks> collected;
         for (auto event: range) {
@@ -194,7 +194,7 @@ TEST_CASE("DigitalEventSeries - Range edge cases", "[DataManager]") {
     des.setTimeFrame(tf);
 
     SECTION("Exact boundary matches") {
-        auto range = des.viewTimesInRange(TimeFrameIndex(2), TimeFrameIndex(4), *tf);
+        auto range = des.viewTimesInRange(ClockTicks{2}, ClockTicks{4});
         std::vector<ClockTicks> collected;
         for (auto t: range) { collected.push_back(t); }
         REQUIRE(collected.size() == 3);
@@ -204,22 +204,22 @@ TEST_CASE("DigitalEventSeries - Range edge cases", "[DataManager]") {
     }
 
     SECTION("Range includes all events") {
-        auto range = des.viewTimesInRange(TimeFrameIndex(0), TimeFrameIndex(10), *tf);
+        auto range = des.viewTimesInRange(ClockTicks{0}, ClockTicks{10});
         REQUIRE(std::ranges::distance(range) == 5);
     }
 
     SECTION("Range outside all events (before)") {
-        auto range = des.viewTimesInRange(TimeFrameIndex(-5), TimeFrameIndex(0), *tf);
+        auto range = des.viewTimesInRange(ClockTicks{-5}, ClockTicks{0});
         REQUIRE(std::ranges::empty(range));
     }
 
     SECTION("Range outside all events (after)") {
-        auto range = des.viewTimesInRange(TimeFrameIndex(6), TimeFrameIndex(10), *tf);
+        auto range = des.viewTimesInRange(ClockTicks{6}, ClockTicks{10});
         REQUIRE(std::ranges::empty(range));
     }
 
     SECTION("Single point range") {
-        auto range = des.viewTimesInRange(TimeFrameIndex(3), TimeFrameIndex(3), *tf);
+        auto range = des.viewTimesInRange(ClockTicks{3}, ClockTicks{3});
         std::vector<ClockTicks> collected;
         for (auto t: range) { collected.push_back(t); }
         REQUIRE(collected.size() == 1);
@@ -232,10 +232,10 @@ TEST_CASE("DigitalEventSeries - Range with empty series", "[DataManager]") {
     auto tf = makeTestTimeFrame(100);
     des.setTimeFrame(tf);
 
-    auto range = des.viewTimesInRange(TimeFrameIndex(1), TimeFrameIndex(10), *tf);
+    auto range = des.viewTimesInRange(ClockTicks{1}, ClockTicks{10});
     REQUIRE(std::ranges::empty(range));
 
-    auto range_with_ids = des.viewInRange(TimeFrameIndex(1), TimeFrameIndex(10), *tf);
+    auto range_with_ids = des.viewInRange(ClockTicks{1}, ClockTicks{10});
     REQUIRE(std::ranges::empty(range_with_ids));
 }
 
@@ -249,7 +249,7 @@ TEST_CASE("DigitalEventSeries - Range with duplicate events", "[DataManager]") {
     // size() must reflect the deduplicated count, not the input count
     REQUIRE(des.size() == 3);
 
-    auto range = des.viewTimesInRange(TimeFrameIndex(2), TimeFrameIndex(3), *tf);
+    auto range = des.viewTimesInRange(ClockTicks{2}, ClockTicks{3});
     std::vector<ClockTicks> collected;
     for (auto t: range) { collected.push_back(t); }
     REQUIRE(collected.size() == 2);
@@ -309,7 +309,7 @@ TEST_CASE("DigitalEventSeries - Range interaction with add/remove", "[DataManage
     // Helper to collect range
     auto collectRange = [&](TimeFrameIndex start, TimeFrameIndex stop) {
         std::vector<ClockTicks> result;
-        for (auto t: des.viewTimesInRange(start, stop, *tf)) {
+        for (auto t: des.viewTimesInRange(tf->getTimeAtIndex(start), tf->getTimeAtIndex(stop))) {
             result.push_back(t);
         }
         return result;

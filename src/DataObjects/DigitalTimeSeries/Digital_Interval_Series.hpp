@@ -136,8 +136,8 @@ enum class IntervalLayout {
  * 
  * - **view()**: Returns a lazy range of ClockTicksIntervalWithId objects for iteration
  * - **getStoredInterval()**: Returns index-space interval at storage index (save/export)
- * - **viewInRange()**: Returns intervals overlapping a time range (requires TimeFrame)
- * - **hasIntervalAtTime()**: Check if any interval contains a time (requires TimeFrame)
+ * - **viewInRange()**: Returns intervals overlapping an inclusive physical `ClockTicksInterval`
+ * - **hasIntervalAtTime()**: Check if any interval contains a physical `ClockTicks` timestamp
  * - **addEvent()/removeInterval()**: Modify intervals (owning storage only)
  * - **createView()/createFromView()**: Create view/lazy backed series
  * - **materialize()**: Convert any storage type to owning storage
@@ -163,8 +163,8 @@ enum class IntervalLayout {
  *               << interval.entity_id.getValue() << "\n";
  * }
  * 
- * // Query range with timeframe
- * for (auto interval : series.viewInRange(start, end, source_timeframe)) {
+ * // Query range in physical ClockTicks
+ * for (auto interval : series.viewInRange(ClockTicks{50}, ClockTicks{250})) {
  *     process(interval);
  * }
  * 
@@ -285,45 +285,15 @@ public:
     }
 
     /**
-     * @brief Get intervals in a time range as a lazy view of IntervalWithId objects
-     * 
-     * This is the primary range query interface. It requires a source TimeFrame
-     * parameter to enable proper time conversion when the query time base differs
-     * from the series' internal time base.
-     * 
-     * Returns intervals that overlap with the given range [start_index, stop_index].
-     * 
-     * @param start_index Start time index (inclusive)
-     * @param stop_index Stop time index (inclusive)
-     * @param source_time_frame The time frame that start_index/stop_index are expressed in
-     * @return Lazy view of ClockTicksIntervalWithId objects overlapping the range
-     *
-     * @pre series time frame must be set (@ref getTimeFrame() non-null)
-     * @perf_role DigitalIntervalSeries::steady_query
-     * @perf_time NlgN
-     * @perf_alloc zero
-     */
-    [[nodiscard]] auto viewInRange(TimeFrameIndex start_index,
-                                   TimeFrameIndex stop_index,
-                                   TimeFrame const & source_time_frame) const {
-        assert(_time_frame != nullptr && "viewInRange requires series time frame");
-        auto const time_range = _getConvertedTimeRange(start_index, stop_index, source_time_frame);
-        TimeFrame const * time_frame = _time_frame.get();
-        auto const [lo, hi] = _storage.getOverlappingRange(time_range.first, time_range.second);
-        return std::views::iota(lo, hi) |
-               std::views::transform([this, time_frame](size_t idx) {
-                   return ClockTicksIntervalWithId(
-                           toClockTicksInterval(_storage.getInterval(idx), *time_frame),
-                           _storage.getEntityId(idx));
-               });
-    }
-
-    /**
      * @brief Get overlapping intervals within an inclusive physical `ClockTicksInterval` as a lazy view.
      *
      * Resolves @p interval against `_time_frame` (including intervals whose physical span straddles
      * a sub-frame query gap, with 1:1 fallback when `_time_frame == nullptr`, and empty view on
      * inverted intervals, empty clocks, or out-of-range bounds).
+     *
+     * @perf_role DigitalIntervalSeries::steady_query
+     * @perf_time NlgN
+     * @perf_alloc zero
      */
     [[nodiscard]] auto viewInRange(ClockTicksInterval const & interval) const {
         auto const [lo, hi] = _getOverlappingIndexRange(interval);
@@ -346,18 +316,6 @@ public:
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     [[nodiscard]] auto viewInRange(ClockTicks start, ClockTicks end) const {
         return viewInRange(ClockTicksInterval{start, end});
-    }
-
-    /**
-     * @brief Check if any interval contains the specified time
-     * 
-     * @param time The time index to check
-     * @param source_time_frame The time frame that the time index is expressed in
-     * @return true if any interval contains the time, false otherwise
-     */
-    [[nodiscard]] bool hasIntervalAtTime(TimeFrameIndex time, TimeFrame const & source_time_frame) const {
-        auto converted_time = _getConvertedTime(time, source_time_frame);
-        return _hasIntervalAtTime(converted_time);
     }
 
     /**
@@ -883,47 +841,6 @@ private:
     [[nodiscard]] std::optional<TimeFrameInterval> _resolveClockTicksIntervalEndpoints(
             ClockTicksInterval const & interval,
             ClockLookupMode mode = ClockLookupMode::Nearest) const;
-
-    /**
-     * @brief Convert time range from source time frame to internal time values
-     * 
-     * @param start_index Start time index in source_time_frame
-     * @param stop_index Stop time index in source_time_frame
-     * @param source_time_frame The time frame the indices are expressed in
-     * @return Pair of (start_time, stop_time) as TimeFrameIndex values for internal use
-     */
-    [[nodiscard]] std::pair<TimeFrameIndex, TimeFrameIndex> _getConvertedTimeRange(
-            TimeFrameIndex start_index,
-            TimeFrameIndex stop_index,
-            TimeFrame const & source_time_frame) const {
-        // Fast path: same time frame or no conversion needed
-        if (&source_time_frame == _time_frame.get() || !_time_frame.get()) {
-            return {start_index, stop_index};
-        }
-        // Convert to our time frame
-        auto [target_start, target_stop] = convertTimeFrameRange(
-                start_index, stop_index, source_time_frame, *_time_frame);
-        return {target_start, target_stop};
-    }
-
-    /**
-     * @brief Convert a single time index from source time frame to internal time value
-     * 
-     * @param time_index Time index in source_time_frame
-     * @param source_time_frame The time frame the index is expressed in
-     * @return int64_t time value for internal use
-     */
-    [[nodiscard]] TimeFrameIndex _getConvertedTime(
-            TimeFrameIndex time_index,
-            TimeFrame const & source_time_frame) const {
-        if (&source_time_frame == _time_frame.get() || !_time_frame.get()) {
-            return time_index;
-        }
-        // Convert using the same logic as range conversion
-        auto [target, _] = convertTimeFrameRange(
-                time_index, time_index, source_time_frame, *_time_frame);
-        return target;
-    }
 
     /**
      * @brief Internal implementation of hasIntervalAtTime without TimeFrame conversion

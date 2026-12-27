@@ -20,10 +20,24 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <memory>
+#include <numeric>
+#include <vector>
 
 #include <rfl/json.hpp>
 
 using namespace commands;
+
+namespace {
+
+std::shared_ptr<DataManager> makeTestDM() {
+    auto dm = std::make_shared<DataManager>();
+    std::vector<int> times(50);
+    std::ranges::iota(times, 0);
+    dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), /*overwrite=*/true);
+    return dm;
+}
+
+}// namespace
 
 TEST_CASE("SetEventAtTime errors when data_manager is null", "[commands][SetEventAtTime]") {
     SetEventAtTime cmd(SetEventAtTimeParams{.data_key = "x", .time = 0, .event = true});
@@ -45,20 +59,18 @@ TEST_CASE("SetEventAtTime errors when key is missing", "[commands][SetEventAtTim
 }
 
 TEST_CASE("SetEventAtTime sets and clears a one-frame interval", "[commands][SetEventAtTime]") {
-    auto dm = std::make_shared<DataManager>();
+    auto dm = makeTestDM();
     dm->setData<DigitalIntervalSeries>("tracked", TimeKey("time"));
     auto series = dm->getData<DigitalIntervalSeries>("tracked");
-    auto const tf = dm->getTime();
-    REQUIRE(tf);
 
     SetEventAtTime set_on({.data_key = "tracked", .time = 7, .event = true});
     CommandContext ctx_on{.data_manager = dm};
     REQUIRE(set_on.execute(ctx_on).success);
-    REQUIRE(series->hasIntervalAtTime(TimeFrameIndex(7), *tf));
+    REQUIRE(series->hasIntervalAtTime(ClockTicks{7}));
 
     SetEventAtTime set_off({.data_key = "tracked", .time = 7, .event = false});
     REQUIRE(set_off.execute(ctx_on).success);
-    REQUIRE_FALSE(series->hasIntervalAtTime(TimeFrameIndex(7), *tf));
+    REQUIRE_FALSE(series->hasIntervalAtTime(ClockTicks{7}));
 }
 
 TEST_CASE("createCommand deserializes SetEventAtTime", "[commands][SetEventAtTime]") {
@@ -70,28 +82,24 @@ TEST_CASE("createCommand deserializes SetEventAtTime", "[commands][SetEventAtTim
 }
 
 TEST_CASE("FlipEventAtTime toggles membership twice", "[commands][FlipEventAtTime]") {
-    auto dm = std::make_shared<DataManager>();
+    auto dm = makeTestDM();
     dm->setData<DigitalIntervalSeries>("contact", TimeKey("time"));
     auto series = dm->getData<DigitalIntervalSeries>("contact");
-    auto const tf = dm->getTime();
-    REQUIRE(tf);
     CommandContext ctx{.data_manager = dm};
 
     FlipEventAtTime flip({.data_key = "contact", .time = 3});
     REQUIRE(flip.execute(ctx).success);
-    REQUIRE(series->hasIntervalAtTime(TimeFrameIndex(3), *tf));
+    REQUIRE(series->hasIntervalAtTime(ClockTicks{3}));
 
     REQUIRE(flip.execute(ctx).success);
-    REQUIRE_FALSE(series->hasIntervalAtTime(TimeFrameIndex(3), *tf));
+    REQUIRE_FALSE(series->hasIntervalAtTime(ClockTicks{3}));
 }
 
 TEST_CASE("executeSequence substitutes current_frame into SetEventAtTime",
           "[commands][SetEventAtTime][variable-substitution]") {
-    auto dm = std::make_shared<DataManager>();
+    auto dm = makeTestDM();
     dm->setData<DigitalIntervalSeries>("contact", TimeKey("time"));
     auto series = dm->getData<DigitalIntervalSeries>("contact");
-    auto const tf = dm->getTime();
-    REQUIRE(tf);
 
     CommandSequenceDescriptor seq;
     CommandDescriptor step;
@@ -107,17 +115,15 @@ TEST_CASE("executeSequence substitutes current_frame into SetEventAtTime",
 
     auto const out = executeSequence(seq, ctx);
     REQUIRE(out.result.success);
-    REQUIRE(series->hasIntervalAtTime(TimeFrameIndex(9), *tf));
+    REQUIRE(series->hasIntervalAtTime(ClockTicks{9}));
 }
 
 TEST_CASE("executeSequence mark contact tracked and advance", "[commands][triage-sequence]") {
-    auto dm = std::make_shared<DataManager>();
+    auto dm = makeTestDM();
     dm->setData<DigitalIntervalSeries>("contact", TimeKey("time"));
     dm->setData<DigitalIntervalSeries>("tracked_regions", TimeKey("time"));
     auto contact = dm->getData<DigitalIntervalSeries>("contact");
     auto tracked = dm->getData<DigitalIntervalSeries>("tracked_regions");
-    auto const tf = dm->getTime();
-    REQUIRE(tf);
 
     TimeController tc;
     auto const dm_tf = dm->getTime();
@@ -145,7 +151,7 @@ TEST_CASE("executeSequence mark contact tracked and advance", "[commands][triage
 
     auto const out = executeSequence(seq.value(), ctx);
     REQUIRE(out.result.success);
-    REQUIRE(contact->hasIntervalAtTime(TimeFrameIndex(10), *tf));
-    REQUIRE(tracked->hasIntervalAtTime(TimeFrameIndex(10), *tf));
+    REQUIRE(contact->hasIntervalAtTime(ClockTicks{10}));
+    REQUIRE(tracked->hasIntervalAtTime(ClockTicks{10}));
     REQUIRE(tc.currentTimeIndex() == TimeFrameIndex(11));
 }

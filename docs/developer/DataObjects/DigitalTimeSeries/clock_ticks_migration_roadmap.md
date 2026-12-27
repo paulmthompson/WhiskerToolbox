@@ -280,7 +280,7 @@ public:
   - `src/WhiskerToolbox/Media_Widget/Rendering/Media_Window/Media_Window.cpp` (lines 1890, 1933): project `current_position` to `ClockTicks` and call `hasIntervalAtTime(ticks)`.
   - `src/WhiskerToolbox/TimeScrollBar/FrameFilter.cpp` (line 42) & `FrameFilter.hpp`: resolve `index` via `*_time_frame` to `ClockTicks` and call `hasIntervalAtTime(ticks)`.
   - `src/WhiskerToolbox/DataViewer_Widget/Rendering/OpenGLWidget.cpp` (line 1145) & `Export_Video_Widget.cpp` (line 756): pass `ClockTicks` bounds to `viewInRange`.
-- [ ] **2.5 Pass 2 Lock-In Gate:** Migrate remaining test callers of 2/3-arg `(TimeFrameIndex, ..., TimeFrame const &)` queries, then **delete** `viewInRange(TimeFrameIndex, TimeFrameIndex, TimeFrame const &)`, `viewTimesInRange(TimeFrameIndex, TimeFrameIndex, TimeFrame const &)`, `hasIntervalAtTime(TimeFrameIndex, TimeFrame const &)`, and private `_getTimeRangeIndices` / `_getConvertedTimeRange` / `_getConvertedTime` from both headers.
+- [x] **2.5 Pass 2 Lock-In Gate:** Migrate remaining test callers of 2/3-arg `(TimeFrameIndex, ..., TimeFrame const &)` queries, then **delete** `viewInRange(TimeFrameIndex, TimeFrameIndex, TimeFrame const &)`, `viewTimesInRange(TimeFrameIndex, TimeFrameIndex, TimeFrame const &)`, `hasIntervalAtTime(TimeFrameIndex, TimeFrame const &)`, and private `_getTimeRangeIndices` / `_getConvertedTimeRange` / `_getConvertedTime` from both headers.
 
 ---
 
