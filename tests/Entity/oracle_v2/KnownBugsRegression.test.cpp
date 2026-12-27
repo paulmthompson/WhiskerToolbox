@@ -341,13 +341,14 @@ TEST_CASE("KnownBug [Bug F] - DigitalEventSeries moveByEntityIds skips occupied 
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
-    std::size_t const moved = events_src->moveByEntityIds(*events_dst, {id_src_20}, NotifyObservers::No);
+    std::size_t const moved =
+            events_src->moveByEntityIdsWithReceipt(*events_dst, {id_src_20}, NotifyObservers::No).moved_count;
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
     auto const report = verifyContractTransition(
             IdentityContract::PartitionTransfer,
             ContractTargetScope::forTransfer(
-                    "events_src", "events_dst", "DigitalEventSeries::moveByEntityIds"),
+                    "events_src", "events_dst", "DigitalEventSeries::moveByEntityIdsWithReceipt"),
             before,
             after,
             ledger);
@@ -475,7 +476,7 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
         REQUIRE(rep.ok());
     }
 
-    // 3. Partial-collision DigitalEventSeries::moveByEntityIds moves free timestamp and leaves colliding one
+    // 3. Partial-collision DigitalEventSeries::moveByEntityIdsWithReceipt moves free timestamp and leaves colliding one
     ev_a->addEvent(TimeFrameIndex{10});
     ev_a->addEvent(TimeFrameIndex{20});
     ev_b->addEvent(TimeFrameIndex{20});
@@ -483,10 +484,10 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
     EntityId const ea20 = ev_a->getStoredEntityId(1);
     {
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
-        REQUIRE(ev_a->moveByEntityIds(*ev_b, {ea10, ea20}, NotifyObservers::No) == 1);
+        REQUIRE(ev_a->moveByEntityIdsWithReceipt(*ev_b, {ea10, ea20}, NotifyObservers::No).moved_count == 1);
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
         ContractTargetScope scope = ContractTargetScope::forTransfer(
-                "ev_a", "ev_b", "DigitalEventSeries::moveByEntityIds(partial)");
+                "ev_a", "ev_b", "DigitalEventSeries::moveByEntityIdsWithReceipt(partial)");
         scope.check_registry_local_index = true;
         auto const rep = verifyLiveContractTransition(
                 dm, IdentityContract::PartitionTransfer, scope, s0, s1, ledger);

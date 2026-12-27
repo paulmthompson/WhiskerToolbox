@@ -159,46 +159,10 @@ void DigitalEventSeries::clear() {
     notifyObservers();
 }
 
-std::size_t DigitalEventSeries::moveByEntityIds(
-        DigitalEventSeries & target,
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify) {
-    return _moveByEntityIdsImpl(target, entity_ids, notify, /*build_receipt=*/false, nullptr)
-            .moved_count;
-}
-
 Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIdsWithReceipt(
         DigitalEventSeries & target,
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify,
-        std::unordered_set<EntityId> * const out_moved_ids) {
-    return _moveByEntityIdsImpl(
-            target, entity_ids, notify, /*build_receipt=*/true, out_moved_ids);
-}
-
-std::size_t DigitalEventSeries::moveByEntityIdsAtTimes(
-        DigitalEventSeries & target,
-        std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
-        NotifyObservers const notify) {
-    return _moveByEntityIdsAtTimesImpl(
-                   target, target_times_by_id, notify, /*build_receipt=*/false, nullptr)
-            .moved_count;
-}
-
-Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIdsAtTimesWithReceipt(
-        DigitalEventSeries & target,
-        std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
-        NotifyObservers const notify,
-        std::unordered_set<EntityId> * const out_moved_ids) {
-    return _moveByEntityIdsAtTimesImpl(
-            target, target_times_by_id, notify, /*build_receipt=*/true, out_moved_ids);
-}
-
-Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityIdsImpl(
-        DigitalEventSeries & target,
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify,
-        bool const build_receipt,
         std::unordered_set<EntityId> * const out_moved_ids) {
     if (out_moved_ids != nullptr) {
         out_moved_ids->clear();
@@ -291,10 +255,6 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityId
         notifyObservers();
     }
 
-    if (!build_receipt) {
-        return Neuralyzer::Entity::Lineage::TransferReceipt{.moved_count = moved_count};
-    }
-
     std::vector<std::size_t> dst_cuts;
     std::vector<std::size_t> src_idx_by_cut;
     dst_cuts.reserve(moved_count);
@@ -307,11 +267,10 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityId
             n_src_before, moved_src_indices, n_dst_before, dst_cuts, src_idx_by_cut);
 }
 
-Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityIdsAtTimesImpl(
+Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIdsAtTimesWithReceipt(
         DigitalEventSeries & target,
         std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
         NotifyObservers const notify,
-        bool const build_receipt,
         std::unordered_set<EntityId> * const out_moved_ids) {
     if (out_moved_ids != nullptr) {
         out_moved_ids->clear();
@@ -414,10 +373,6 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityId
         notifyObservers();
     }
 
-    if (!build_receipt) {
-        return Neuralyzer::Entity::Lineage::TransferReceipt{.moved_count = moved_count};
-    }
-
     std::vector<std::size_t> dst_cuts;
     std::vector<std::size_t> src_idx_by_cut;
     dst_cuts.reserve(moved_count);
@@ -430,41 +385,12 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityId
             n_src_before, moved_src_indices, n_dst_before, dst_cuts, src_idx_by_cut);
 }
 
-std::size_t DigitalEventSeries::copyByEntityIds(
-        DigitalEventSeries & target,
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify) {
-    return _copyByEntityIdsImpl(
-                   target, entity_ids, notify, nullptr, nullptr, /*build_receipt=*/false, nullptr)
-            .first;
-}
-
 Neuralyzer::Entity::Lineage::CopyReceipt DigitalEventSeries::copyByEntityIdsWithReceipt(
         DigitalEventSeries & target,
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify,
         TimeFrame const * const src_time_frame,
         TimeFrame const * const dst_time_frame,
-        std::unordered_set<EntityId> * const out_minted_dst_ids) const {
-    return _copyByEntityIdsImpl(
-                   target,
-                   entity_ids,
-                   notify,
-                   src_time_frame,
-                   dst_time_frame,
-                   /*build_receipt=*/true,
-                   out_minted_dst_ids)
-            .second;
-}
-
-std::pair<std::size_t, Neuralyzer::Entity::Lineage::CopyReceipt>
-DigitalEventSeries::_copyByEntityIdsImpl(
-        DigitalEventSeries & target,
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify,
-        TimeFrame const * const src_time_frame,
-        TimeFrame const * const dst_time_frame,
-        bool const build_receipt,
         std::unordered_set<EntityId> * const out_minted_dst_ids) const {
     if (out_minted_dst_ids != nullptr) {
         out_minted_dst_ids->clear();
@@ -480,7 +406,7 @@ DigitalEventSeries::_copyByEntityIdsImpl(
     std::size_t const n_src = _storage.size();
     std::size_t const n_dst_before = dst_owning_const->size();
     if (entity_ids.empty() || n_src == 0U) {
-        return {0U, {}};
+        return {};
     }
 
     bool const convert_clock =
@@ -522,7 +448,7 @@ DigitalEventSeries::_copyByEntityIdsImpl(
         if (notify == NotifyObservers::Yes && matched_count > 0U) {
             target.notifyObservers();
         }
-        return {matched_count, {}};
+        return {};
     }
 
     std::ranges::sort(staged, {}, &StagedEventCopy::dst_time);
@@ -560,11 +486,6 @@ DigitalEventSeries::_copyByEntityIdsImpl(
         target.notifyObservers();
     }
 
-    if (!build_receipt) {
-        return {matched_count,
-                Neuralyzer::Entity::Lineage::CopyReceipt{.copied_count = copied_count}};
-    }
-
     std::vector<std::size_t> dst_cuts;
     std::vector<std::size_t> src_idx_by_cut;
     dst_cuts.reserve(copied_count);
@@ -573,9 +494,8 @@ DigitalEventSeries::_copyByEntityIdsImpl(
         dst_cuts.push_back(entry.dst_cut);
         src_idx_by_cut.push_back(entry.src_idx);
     }
-    return {matched_count,
-            Neuralyzer::Entity::Lineage::CopyReceipt::fromSortedInsertCuts(
-                    n_dst_before, dst_cuts, src_idx_by_cut)};
+    return Neuralyzer::Entity::Lineage::CopyReceipt::fromSortedInsertCuts(
+            n_dst_before, dst_cuts, src_idx_by_cut);
 }
 
 std::optional<Neuralyzer::Entity::Lineage::PiecewiseRunMap>
@@ -639,22 +559,9 @@ DigitalEventSeries::addEventsWithReceipt(
             n_before, dst_cuts);
 }
 
-std::size_t DigitalEventSeries::deleteByEntityIds(
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify) {
-    return _deleteByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/false).removed_count;
-}
-
 Neuralyzer::Entity::Lineage::RemovalReceipt DigitalEventSeries::deleteByEntityIdsWithReceipt(
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify) {
-    return _deleteByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/true);
-}
-
-Neuralyzer::Entity::Lineage::RemovalReceipt DigitalEventSeries::_deleteByEntityIdsImpl(
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify,
-        bool const build_receipt) {
     auto const * owning_const = _storage.tryGetOwning();
     if (!owning_const) {
         throw std::runtime_error("Cannot delete events from view or lazy storage");
@@ -696,11 +603,9 @@ Neuralyzer::Entity::Lineage::RemovalReceipt DigitalEventSeries::_deleteByEntityI
 
     Neuralyzer::Entity::Lineage::RemovalReceipt receipt;
     receipt.removed_count = removed;
-    if (build_receipt) {
-        receipt.survivors =
-                Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedIndices(
-                        n_before, indices_to_delete);
-    }
+    receipt.survivors =
+            Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedIndices(
+                    n_before, indices_to_delete);
     return receipt;
 }
 

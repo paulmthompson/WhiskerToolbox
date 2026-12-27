@@ -3,7 +3,7 @@
  * @brief Undoable command to carve an inclusive frame range out of a disjoint `DigitalIntervalSeries`.
  *
  * Removes interval coverage across `[start_frame, end_frame]` in storage `TimeFrameIndex`
- * coordinates by deleting all overlapping intervals in a single `deleteByEntityIds()` call
+ * coordinates by deleting all overlapping intervals in a single `deleteByEntityIdsWithReceipt()` call
  * and re-inserting at most two clipped boundary remainders (`[iv.start, start_frame - 1]` and
  * `[end_frame + 1, iv.end]`). Executes in O(N) / O(log N + K) with respect to interval count
  * rather than O(end_frame - start_frame), saves the K overlapping intervals for exact `undo()`,

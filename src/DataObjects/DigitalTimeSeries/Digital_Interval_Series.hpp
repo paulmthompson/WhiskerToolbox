@@ -471,25 +471,6 @@ public:
     // ========== Entity-Based Bulk Operations ==========
 
     /**
-     * @brief Copy intervals with specific EntityIds to another DigitalIntervalSeries
-     *
-     * Copies all intervals matching the given EntityIds to the target series.
-     * Copied intervals receive fresh EntityIds in the target when the target is bound
-     * to an EntityRegistry (via addEvent).
-     *
-     * @note When the target layout is Disjoint, addEvent merges overlapping intervals and
-     *       the number of intervals added may be fewer than the number of EntityIds matched.
-     *
-     * @param target The target series to copy intervals to
-     * @param entity_ids Set of EntityIds to copy
-     * @param notify If Yes, the target notifies observers after the operation
-     * @return The number of intervals actually copied (before any merging)
-     */
-    std::size_t copyByEntityIds(DigitalIntervalSeries & target,
-                                std::unordered_set<EntityId> const & entity_ids,
-                                NotifyObservers notify);
-
-    /**
      * @brief Copy intervals matching @p entity_ids (directly from Owning, View, or Lazy storage
      *        without materializing temporary containers) into @p target and return a zero-snapshot
      *        @ref Neuralyzer::Entity::Lineage::CopyReceipt (`0` heap allocations on no-op).
@@ -510,20 +491,6 @@ public:
             TimeFrame const * dst_time_frame = nullptr,
             std::unordered_set<EntityId> * out_minted_or_expanded_dst_ids = nullptr,
             std::vector<TimeFrameInterval> * out_absorbed_dst_intervals = nullptr) const;
-
-    /**
-     * @brief Delete intervals matching specific EntityIds from this series
-     *
-     * Removes matching intervals in O(N), tombstones their EntityIds in a single batch,
-     * compacts surviving same-start ordinals (for Overlapping layouts), bumps version(),
-     * and notifies observers when requested.
-     *
-     * @param entity_ids Set of EntityIds to delete
-     * @param notify If Yes, observers are notified after a non-empty deletion
-     * @return Number of intervals actually deleted
-     */
-    std::size_t deleteByEntityIds(std::unordered_set<EntityId> const & entity_ids,
-                                  NotifyObservers notify = NotifyObservers::Yes);
 
     /**
      * @brief Delete intervals matching @p entity_ids in a single $O(N)$ pass and return a
@@ -929,19 +896,6 @@ private:
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _addEventInternal(TimeFrameInterval new_interval);
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _setEventAtTimeInternal(TimeFrameIndex time, bool event);
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _removeEventAtTimeInternal(TimeFrameIndex time);
-    Neuralyzer::Entity::Lineage::RemovalReceipt _deleteByEntityIdsImpl(
-            std::unordered_set<EntityId> const & entity_ids,
-            NotifyObservers notify,
-            bool build_receipt);
-    std::pair<std::size_t, Neuralyzer::Entity::Lineage::CopyReceipt> _copyByEntityIdsImpl(
-            DigitalIntervalSeries & target,
-            std::unordered_set<EntityId> const & entity_ids,
-            NotifyObservers notify,
-            TimeFrame const * src_time_frame,
-            TimeFrame const * dst_time_frame,
-            bool build_receipt,
-            std::unordered_set<EntityId> * out_minted_or_expanded_dst_ids,
-            std::vector<TimeFrameInterval> * out_absorbed_dst_intervals) const;
 
     /**
      * @brief Lazy range of clock-tick intervals for CONTAINED or OVERLAPPING queries.

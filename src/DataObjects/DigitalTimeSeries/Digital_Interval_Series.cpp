@@ -737,50 +737,12 @@ void DigitalIntervalSeries::rebuildAllEntityIds() {
 
 // ========== Entity-Based Bulk Operations ==========
 
-std::size_t DigitalIntervalSeries::copyByEntityIds(
-        DigitalIntervalSeries & target,
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify) {
-    return _copyByEntityIdsImpl(
-                   target,
-                   entity_ids,
-                   notify,
-                   nullptr,
-                   nullptr,
-                   /*build_receipt=*/false,
-                   nullptr,
-                   nullptr)
-            .first;
-}
-
 Neuralyzer::Entity::Lineage::CopyReceipt DigitalIntervalSeries::copyByEntityIdsWithReceipt(
         DigitalIntervalSeries & target,
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify,
         TimeFrame const * const src_time_frame,
         TimeFrame const * const dst_time_frame,
-        std::unordered_set<EntityId> * const out_minted_or_expanded_dst_ids,
-        std::vector<TimeFrameInterval> * const out_absorbed_dst_intervals) const {
-    return _copyByEntityIdsImpl(
-                   target,
-                   entity_ids,
-                   notify,
-                   src_time_frame,
-                   dst_time_frame,
-                   /*build_receipt=*/true,
-                   out_minted_or_expanded_dst_ids,
-                   out_absorbed_dst_intervals)
-            .second;
-}
-
-std::pair<std::size_t, Neuralyzer::Entity::Lineage::CopyReceipt>
-DigitalIntervalSeries::_copyByEntityIdsImpl(
-        DigitalIntervalSeries & target,
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify,
-        TimeFrame const * const src_time_frame,
-        TimeFrame const * const dst_time_frame,
-        bool const build_receipt,
         std::unordered_set<EntityId> * const out_minted_or_expanded_dst_ids,
         std::vector<TimeFrameInterval> * const out_absorbed_dst_intervals) const {
     if (out_minted_or_expanded_dst_ids != nullptr) {
@@ -792,7 +754,7 @@ DigitalIntervalSeries::_copyByEntityIdsImpl(
 
     std::size_t const n_src = _storage.size();
     if (entity_ids.empty() || n_src == 0U) {
-        return {0U, {}};
+        return {};
     }
 
     bool const convert_clock =
@@ -821,36 +783,8 @@ DigitalIntervalSeries::_copyByEntityIdsImpl(
         }
     }
 
-    std::size_t const matched_count = staged.size();
-    if (matched_count == 0U) {
-        return {0U, {}};
-    }
-
-    if (!build_receipt && out_minted_or_expanded_dst_ids == nullptr &&
-        out_absorbed_dst_intervals == nullptr) {
-        bool any_changed = false;
-        for (StagedIntervalCopy const & item: staged) {
-            if (auto const * dst_owning_const = target._storage.tryGetOwning()) {
-                if (target._layout == IntervalLayout::Overlapping
-                            ? dst_owning_const->findByInterval(item.dst_iv).has_value()
-                            : dst_owning_const->containsInterval(item.dst_iv)) {
-                    continue;
-                }
-            }
-            if (target._addEventInternal(item.dst_iv).changed) {
-                any_changed = true;
-            }
-        }
-        if (any_changed) {
-            target._identity.bumpVersion();
-        }
-        target._cacheOptimizationPointers();
-        if (notify == NotifyObservers::Yes) {
-            target.notifyObservers();
-        }
-        return {matched_count,
-                Neuralyzer::Entity::Lineage::CopyReceipt{
-                        .copied_count = any_changed ? matched_count : 0U}};
+    if (staged.empty()) {
+        return {};
     }
 
     using Neuralyzer::Entity::Lineage::AffineBijection1To1;
@@ -921,7 +855,7 @@ DigitalIntervalSeries::_copyByEntityIdsImpl(
         any_changed = true;
         ++contributing_src_count;
 
-        if (build_receipt && n_dst_before > 0U) {
+        if (n_dst_before > 0U) {
             dst_map = composeFlatIndexMappings(dst_map, splice.toMappingDescriptor());
         }
 
@@ -952,7 +886,7 @@ DigitalIntervalSeries::_copyByEntityIdsImpl(
         if (notify == NotifyObservers::Yes) {
             target.notifyObservers();
         }
-        return {matched_count, {}};
+        return {};
     }
 
     target._identity.bumpVersion();
@@ -971,10 +905,6 @@ DigitalIntervalSeries::_copyByEntityIdsImpl(
         target.notifyObservers();
     }
 
-    if (!build_receipt) {
-        return {matched_count, CopyReceipt{.copied_count = contributing_src_count}};
-    }
-
     PiecewiseRunMap retained_or_absorbed;
     if (n_dst_before > 0U) {
         if (auto * pw = std::get_if<PiecewiseRunMap>(&dst_map)) {
@@ -988,29 +918,15 @@ DigitalIntervalSeries::_copyByEntityIdsImpl(
         }
     }
 
-    return {matched_count,
-            CopyReceipt{
-                    .copied_count = contributing_src_count,
-                    .dst_from_src = PiecewiseRunMap::fromIndexPairs(active_src_links),
-                    .dst_retained_or_absorbed = std::move(retained_or_absorbed)}};
-}
-
-std::size_t DigitalIntervalSeries::deleteByEntityIds(
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify) {
-    return _deleteByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/false).removed_count;
+    return CopyReceipt{
+            .copied_count = contributing_src_count,
+            .dst_from_src = PiecewiseRunMap::fromIndexPairs(active_src_links),
+            .dst_retained_or_absorbed = std::move(retained_or_absorbed)};
 }
 
 Neuralyzer::Entity::Lineage::RemovalReceipt DigitalIntervalSeries::deleteByEntityIdsWithReceipt(
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify) {
-    return _deleteByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/true);
-}
-
-Neuralyzer::Entity::Lineage::RemovalReceipt DigitalIntervalSeries::_deleteByEntityIdsImpl(
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify,
-        bool const build_receipt) {
     std::size_t const n_before = _storage.size();
     if (entity_ids.empty() || n_before == 0U) {
         _assertCacheCoherent();
@@ -1060,11 +976,9 @@ Neuralyzer::Entity::Lineage::RemovalReceipt DigitalIntervalSeries::_deleteByEnti
         }
         Neuralyzer::Entity::Lineage::RemovalReceipt receipt;
         receipt.removed_count = removed_count;
-        if (build_receipt) {
-            receipt.survivors =
-                    Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedIndices(
-                            n_before, indices_to_remove);
-        }
+        receipt.survivors =
+                Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedIndices(
+                        n_before, indices_to_remove);
         return receipt;
     }
 

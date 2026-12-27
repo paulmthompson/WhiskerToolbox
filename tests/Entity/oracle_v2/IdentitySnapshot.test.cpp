@@ -106,7 +106,7 @@ TEST_CASE("ShadowOracle - captureIdentitySnapshot is non-mutating and idempotent
     events->addEvent(TimeFrameIndex{20});
     EntityId const ev_dead = events->getStoredEntityId(0);
     EntityId const ev_live = events->getStoredEntityId(1);
-    REQUIRE(events->deleteByEntityIds({ev_dead}, NotifyObservers::No) == 1);
+    REQUIRE(events->deleteByEntityIdsWithReceipt({ev_dead}, NotifyObservers::No).removed_count == 1);
 
     // Register a read-only CoW view borrowing events' live EntityId
     auto events_view = DigitalEventSeries::createView(events, TimeFrameIndex{0}, TimeFrameIndex{50});
@@ -215,7 +215,7 @@ TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, Pa
 
     SECTION("MonotonicTombstone transition") {
         IdentitySnapshot const before = captureIdentitySnapshot(dm);
-        REQUIRE(events_a->deleteByEntityIds({e10}, NotifyObservers::No) == 1);
+        REQUIRE(events_a->deleteByEntityIdsWithReceipt({e10}, NotifyObservers::No).removed_count == 1);
         IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
         auto const diff = diffIdentitySnapshots(before, after);
@@ -229,7 +229,7 @@ TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, Pa
 
     SECTION("PartitionTransfer conservation transition") {
         IdentitySnapshot const before = captureIdentitySnapshot(dm);
-        REQUIRE(events_a->moveByEntityIds(*events_b, {e20}, NotifyObservers::No) == 1);
+        REQUIRE(events_a->moveByEntityIdsWithReceipt(*events_b, {e20}, NotifyObservers::No).moved_count == 1);
         IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
         auto const diff = diffIdentitySnapshots(before, after);
@@ -347,7 +347,7 @@ TEST_CASE("ShadowOracle - TombstoneLedger enforces monotonic lifecycle and catch
     CHECK_FALSE(ledger.isTombstoned(e10));
     CHECK(ledger.everSeenCount() == 5);
 
-    REQUIRE(events->deleteByEntityIds({e10}, NotifyObservers::No) == 1);
+    REQUIRE(events->deleteByEntityIdsWithReceipt({e10}, NotifyObservers::No).removed_count == 1);
     IdentitySnapshot const s_after_del = captureIdentitySnapshot(dm);
     CHECK(ledger.recordSnapshot(s_after_del).empty());
     CHECK(ledger.isTombstoned(e10));

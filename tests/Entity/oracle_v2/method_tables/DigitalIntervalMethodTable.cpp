@@ -188,20 +188,20 @@ struct IntervalMethodCatalog {
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
-        (void) primary.copyByEntityIds(*dst_ptr, subset, TestStochastic::randomNotify(rng));
+        (void) primary.copyByEntityIdsWithReceipt(*dst_ptr, subset, TestStochastic::randomNotify(rng));
 
         if (dst_ptr->layout() == IntervalLayout::Overlapping) {
             return MethodInvocationOutcome{
                     .effective_contract = IdentityContract::PureMint,
                     .scope = makeCopyScope(dst_key, key),
                     .type_name = kType,
-                    .method_name = "copyByEntityIds"};
+                    .method_name = "copyByEntityIdsWithReceipt"};
         }
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::CoalesceOrBranch,
                 .scope = makeTargetScope(dst_key),
                 .type_name = kType,
-                .method_name = "copyByEntityIds"};
+                .method_name = "copyByEntityIdsWithReceipt"};
     }
 
     static MethodInvocationOutcome invokeRemoveInterval(
@@ -302,7 +302,7 @@ struct IntervalMethodCatalog {
             {.type_name = kType, .method_name = "getIntervalByEntityId", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeLookupByEntityId},
             {.type_name = kType, .method_name = "createView_createFullView_and_materialize", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeCreateViewsAndMaterialize},
             {.type_name = kType, .method_name = "addEvent", .declared_contract = IdentityContract::CoalesceOrBranch, .invoke = &invokeAddEvent},
-            {.type_name = kType, .method_name = "copyByEntityIds", .declared_contract = IdentityContract::CoalesceOrBranch, .invoke = &invokeCopyByEntityIds},
+            {.type_name = kType, .method_name = "copyByEntityIdsWithReceipt", .declared_contract = IdentityContract::CoalesceOrBranch, .invoke = &invokeCopyByEntityIds},
             {.type_name = kType, .method_name = "removeInterval", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeRemoveInterval},
             {.type_name = kType, .method_name = "removeIntervals", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeRemoveIntervalsBatch},
             {.type_name = kType, .method_name = "setEventAtTime_true", .declared_contract = IdentityContract::CoalesceOrBranch, .invoke = &invokeSetEventAtTimeTrue},

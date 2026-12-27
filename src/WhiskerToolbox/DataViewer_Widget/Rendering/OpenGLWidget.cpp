@@ -1135,7 +1135,7 @@ void OpenGLWidget::handleInteractionCompleted(CorePlotting::Interaction::DataCoo
         } else {
             // Standalone OpenGLWidget fallback (no attached DataManager)
             if (has_original) {
-                static_cast<void>(series->deleteByEntityIds(
+                static_cast<void>(series->deleteByEntityIdsWithReceipt(
                         std::unordered_set<EntityId>{*coords.entity_id}, NotifyObservers::No));
             }
             series->addEvent(TimeFrameIndex(start_series), TimeFrameIndex(end_series));

@@ -104,23 +104,23 @@ TEST_CASE("CoW Phase 0: DigitalEventSeries version() starts at 1, increments on 
     auto target = std::make_shared<DigitalEventSeries>();
     target->setTimeFrame(tf);
     target->setIdentityContext("ver_events_target", &registry);
-    CHECK(source->deleteByEntityIds({EntityId{99999}}, NotifyObservers::No) == 0);
+    CHECK(source->deleteByEntityIdsWithReceipt({EntityId{99999}}, NotifyObservers::No).removed_count == 0);
     CHECK(source->version() == 4U);
-    CHECK(source->moveByEntityIds(*target, {EntityId{99999}}, NotifyObservers::No) == 0);
+    CHECK(source->moveByEntityIdsWithReceipt(*target, {EntityId{99999}}, NotifyObservers::No).moved_count == 0);
     CHECK(source->version() == 4U);
     CHECK(target->version() == 1U);
 
-    // copyByEntityIds increments only target
+    // copyByEntityIdsWithReceipt increments only target
     EntityId const id_2000 = source->getStoredEntityId(0);
-    CHECK(source->copyByEntityIds(*target, {id_2000}, NotifyObservers::No) == 1);
+    CHECK(source->copyByEntityIdsWithReceipt(*target, {id_2000}, NotifyObservers::No).copied_count == 1);
     CHECK(source->version() == 4U);
     CHECK(target->version() == 2U);
 
-    // moveByEntityIds increments both source and target
+    // moveByEntityIdsWithReceipt increments both source and target
     auto target2 = std::make_shared<DigitalEventSeries>();
     target2->setTimeFrame(tf);
     target2->setIdentityContext("ver_events_target2", &registry);
-    CHECK(source->moveByEntityIds(*target2, {id_2000}, NotifyObservers::No) == 1);
+    CHECK(source->moveByEntityIdsWithReceipt(*target2, {id_2000}, NotifyObservers::No).moved_count == 1);
     CHECK(source->version() == 5U);
     CHECK(target2->version() == 2U);
 
@@ -349,8 +349,8 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries sparse EntityId view survives deleteB
     REQUIRE(view->size() == 3);
 
     // Move one and delete another directly from source
-    REQUIRE(source->moveByEntityIds(*target, {id_1000}, NotifyObservers::No) == 1);
-    REQUIRE(source->deleteByEntityIds({id_2000}, NotifyObservers::No) == 1);
+    REQUIRE(source->moveByEntityIdsWithReceipt(*target, {id_1000}, NotifyObservers::No).moved_count == 1);
+    REQUIRE(source->deleteByEntityIdsWithReceipt({id_2000}, NotifyObservers::No).removed_count == 1);
     REQUIRE(source->size() == 4);
     REQUIRE(target->size() == 1);
 
@@ -481,9 +481,9 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries non-owning view rejects all mutations
     CHECK_THROWS_AS(view->addEvent(TimeFrameIndex{400}, EntityId{99}, NotifyObservers::No), std::runtime_error);
     CHECK_THROWS_AS(view->removeEvent(TimeFrameIndex{100}), std::runtime_error);
     CHECK_THROWS_AS(view->clear(), std::runtime_error);
-    CHECK_THROWS_AS(view->deleteByEntityIds({source->getStoredEntityId(0)}, NotifyObservers::No), std::runtime_error);
-    CHECK_THROWS_AS(view->moveByEntityIds(*target, {source->getStoredEntityId(0)}, NotifyObservers::No), std::runtime_error);
-    CHECK_THROWS_AS(source->moveByEntityIds(*view, {source->getStoredEntityId(0)}, NotifyObservers::No), std::runtime_error);
+    CHECK_THROWS_AS(static_cast<void>(view->deleteByEntityIdsWithReceipt({source->getStoredEntityId(0)}, NotifyObservers::No)), std::runtime_error);
+    CHECK_THROWS_AS(static_cast<void>(view->moveByEntityIdsWithReceipt(*target, {source->getStoredEntityId(0)}, NotifyObservers::No)), std::runtime_error);
+    CHECK_THROWS_AS(static_cast<void>(source->moveByEntityIdsWithReceipt(*view, {source->getStoredEntityId(0)}, NotifyObservers::No)), std::runtime_error);
 
     CHECK(source->size() == 3);
     CHECK(view->size() == 3);
@@ -1584,7 +1584,7 @@ TEST_CASE("CoW Phase 5: GatherResult alignment_points snapshot stays in sync whe
     REQUIRE(noise_id_0.id != 1000);// Guard against accidental EntityId == timestamp collision
 
     // User deletes 2 noise spikes from owning DigitalEventSeries
-    REQUIRE(spikes->deleteByEntityIds({noise_id_0, noise_id_1}, NotifyObservers::No) == 2);
+    REQUIRE(spikes->deleteByEntityIdsWithReceipt({noise_id_0, noise_id_1}, NotifyObservers::No).removed_count == 2);
     REQUIRE(spikes->size() == 8);
 
     // Held GatherResult must keep _alignment_points frozen at size 10 matching _views.size()!
@@ -1641,7 +1641,7 @@ TEST_CASE("CoW Phase 5: GatherResult with view-backed alignment subset survives 
         for (int i = 1; i <= 10; ++i) {
             REQUIRE(all_events->removeEvent(TimeFrameIndex{static_cast<int64_t>(i) * 1000}));
         }
-        REQUIRE(all_events->deleteByEntityIds({expected_ids[0], expected_ids[4]}, NotifyObservers::No) == 2);
+        REQUIRE(all_events->deleteByEntityIdsWithReceipt({expected_ids[0], expected_ids[4]}, NotifyObservers::No).removed_count == 2);
         REQUIRE(all_events->removeEvent(TimeFrameIndex{95000}));
         REQUIRE(all_events->size() == 87);
 
@@ -1686,7 +1686,7 @@ TEST_CASE("CoW Phase 5: GatherResult with view-backed alignment subset survives 
         REQUIRE(gathered.alignmentPoints()->size() == 10);
 
         // Delete several root events, then clear root entirely
-        REQUIRE(all_events->deleteByEntityIds({expected_ids[0], expected_ids[5]}, NotifyObservers::No) == 2);
+        REQUIRE(all_events->deleteByEntityIdsWithReceipt({expected_ids[0], expected_ids[5]}, NotifyObservers::No).removed_count == 2);
         all_events->clear();
         REQUIRE(all_events->size() == 0);
 
@@ -1727,7 +1727,7 @@ TEST_CASE("CoW Phase 5: EntityRegistry rebindOwners and markDeleted integrate wi
     REQUIRE_FALSE(registry.isAlive(EntityId{999999}));
 
     // Move id_2000 from spikes_all to spikes_cluster_b
-    REQUIRE(source->moveByEntityIds(*cluster_b, {id_2000}, NotifyObservers::No) == 1);
+    REQUIRE(source->moveByEntityIdsWithReceipt(*cluster_b, {id_2000}, NotifyObservers::No).moved_count == 1);
     CHECK(registry.isAlive(id_2000));
     auto const moved_own = registry.findLiveOwnership(id_2000);
     REQUIRE(moved_own.has_value());
@@ -1739,7 +1739,7 @@ TEST_CASE("CoW Phase 5: EntityRegistry rebindOwners and markDeleted integrate wi
     CHECK(cluster_b->findTimeByEntityId(id_2000) == TimeFrameIndex{2000});
 
     // Delete id_1000 from spikes_all -> tombstoned, zero-alloc historical record preserved, no resurrection
-    REQUIRE(source->deleteByEntityIds({id_1000}, NotifyObservers::No) == 1);
+    REQUIRE(source->deleteByEntityIdsWithReceipt({id_1000}, NotifyObservers::No).removed_count == 1);
     CHECK_FALSE(registry.isAlive(id_1000));
     CHECK_FALSE(registry.findLiveOwnership(id_1000).has_value());
     CHECK_FALSE(source->findTimeByEntityId(id_1000).has_value());
@@ -1888,8 +1888,8 @@ TEST_CASE("CoW Phase 5: GatherResult alignmentEntityIdAt, reorder(), isStale(), 
     CHECK(reordered.alignmentTimeAt(9) == ClockTicks{1000});
 
     // Spike-sorting workflow: delete trials 0 & 3 as noise, move trials 1 & 2 to cluster_b
-    REQUIRE(spikes->deleteByEntityIds({real_ids[0], real_ids[3]}, NotifyObservers::No) == 2);
-    REQUIRE(spikes->moveByEntityIds(*cluster_b, {real_ids[1], real_ids[2]}, NotifyObservers::No) == 2);
+    REQUIRE(spikes->deleteByEntityIdsWithReceipt({real_ids[0], real_ids[3]}, NotifyObservers::No).removed_count == 2);
+    REQUIRE(spikes->moveByEntityIdsWithReceipt(*cluster_b, {real_ids[1], real_ids[2]}, NotifyObservers::No).moved_count == 2);
     REQUIRE(spikes->size() == 6);
     REQUIRE(cluster_b->size() == 2);
 
