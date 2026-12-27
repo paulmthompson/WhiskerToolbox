@@ -180,6 +180,7 @@ add_executable(test_data_manager
         ${CMAKE_SOURCE_DIR}/src/DataObjects/Tensors/storage/TensorStorageWrapper.test.cpp
         ${CMAKE_SOURCE_DIR}/src/DataObjects/Tensors/storage/LibTorchTensorStorage.test.cpp
         ${CMAKE_SOURCE_DIR}/src/DataObjects/Tensors/TensorData.test.cpp
+        ${CMAKE_SOURCE_DIR}/src/DataObjects/Media/storage/MediaStorageWrapper.test.cpp
 )
 
 # Add VideoData tests only if FFmpeg is enabled

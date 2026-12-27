@@ -12,6 +12,12 @@ set(MEDIADATA_SOURCES
     MediaDataFactory.cpp
     ImageProcessor.hpp
     ImageProcessor.cpp
+    storage/MediaStorageBase.hpp
+    storage/EmptyMediaStorage.hpp
+    storage/InMemoryMediaStorage.hpp
+    storage/InMemoryMediaStorage.cpp
+    storage/MediaStorageWrapper.hpp
+    storage/MediaStorageWrapper.cpp
 )
 
 # Add OpenCV-specific sources conditionally
