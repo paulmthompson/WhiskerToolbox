@@ -33,6 +33,13 @@ struct EventMethodCatalog {
     static constexpr std::string_view kType =
             Neuralyzer::TypeTraits::containerToString<DigitalEventSeries>();
 
+    static ClockTicks resolveFrameToTicks(DigitalEventSeries const & series, TimeFrameIndex t) {
+        TimeFrame const * tf = series.getTimeFrame().get();
+        return (tf != nullptr && tf->getTotalFrameCount() > 0)
+                       ? tf->getTimeAtIndex(t)
+                       : ClockTicks{t.getValue()};
+    }
+
     static MethodInvocationOutcome invokeViewAndStoredGetters(
             MethodFuzzSession & /*session*/,
             std::string const & /*key*/,
@@ -109,7 +116,8 @@ struct EventMethodCatalog {
             std::mt19937_64 & rng) {
         auto const src_ptr = session.dm->getData<DigitalEventSeries>(key);
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
-        auto range_view = DigitalEventSeries::createView(src_ptr, t0, t1);
+        auto range_view = DigitalEventSeries::createView(
+                src_ptr, resolveFrameToTicks(*src_ptr, t0), resolveFrameToTicks(*src_ptr, t1));
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng);
@@ -119,7 +127,7 @@ struct EventMethodCatalog {
             throw std::logic_error("DigitalEventSeries::createFullView size mismatch");
         }
         auto detached = primary.materialize();
-        detached->addEvent(TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex + 10});
+        detached->addEvent(resolveFrameToTicks(*detached, TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex}));
         (void) range_view->size();
         (void) id_view->size();
 
@@ -135,7 +143,7 @@ struct EventMethodCatalog {
             std::string const & key,
             DigitalEventSeries & primary,
             std::mt19937_64 & rng) {
-        primary.addEvent(TestStochastic::randomFrame(rng));
+        primary.addEvent(resolveFrameToTicks(primary, TestStochastic::randomFrame(rng)));
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
                 .scope = makeTargetScope(key),
@@ -173,7 +181,7 @@ struct EventMethodCatalog {
             t = TimeFrameIndex{
                     snap.elements[TestStochastic::randomIndex(rng, snap.elements.size())].time_value};
         }
-        (void) primary.removeEvent(t);
+        (void) primary.removeEvent(resolveFrameToTicks(primary, t));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,

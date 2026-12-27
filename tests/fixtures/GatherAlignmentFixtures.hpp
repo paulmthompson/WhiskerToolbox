@@ -63,12 +63,14 @@ namespace Neuralyzer::Test::GatherFixtures {
  */
 [[nodiscard]] inline std::shared_ptr<DigitalEventSeries>
 createEventSeries(std::vector<int64_t> const & times) {
-    auto series = std::make_shared<DigitalEventSeries>();
+    std::vector<TimeFrameIndex> event_times;
+    event_times.reserve(times.size());
+    for (auto t: times) {
+        event_times.emplace_back(t);
+    }
+    auto series = std::make_shared<DigitalEventSeries>(std::move(event_times));
     auto const max_time = times.empty() ? int64_t{0} : *std::max_element(times.begin(), times.end());
     series->setTimeFrame(createIdentityTimeFrameForMax(max_time));
-    for (auto t: times) {
-        series->addEvent(TimeFrameIndex(t));
-    }
     return series;
 }
 
@@ -176,9 +178,9 @@ enum class TestIntervalAlignmentPoint {
 [[nodiscard]] inline std::shared_ptr<DigitalEventSeries> createAlignmentEventsForIntervals(
         std::shared_ptr<DigitalIntervalSeries> const & intervals,
         TestIntervalAlignmentPoint point) {
-    auto events = std::make_shared<DigitalEventSeries>();
     auto const * timeframe = intervals->getTimeFrame().get();
-    events->setTimeFrame(intervals->getTimeFrame());
+    std::vector<TimeFrameIndex> event_times;
+    event_times.reserve(intervals->size());
 
     for (auto const & interval: intervals->view()) {
         TimeFrameIndex alignment_time = timeframe->getIndexAtTime(interval.value().start);
@@ -193,9 +195,11 @@ enum class TestIntervalAlignmentPoint {
                 alignment_time = (timeframe->getIndexAtTime(interval.value().start) + timeframe->getIndexAtTime(interval.value().end)) / 2;
                 break;
         }
-        events->addEvent(alignment_time);
+        event_times.push_back(alignment_time);
     }
 
+    auto events = std::make_shared<DigitalEventSeries>(std::move(event_times));
+    events->setTimeFrame(intervals->getTimeFrame());
     return events;
 }
 

@@ -492,10 +492,16 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                 return false;
             }
             auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
+            auto const to_ticks = [&src](TimeFrameIndex t) -> ClockTicks {
+                auto const tf = src->getTimeFrame();
+                return (tf && tf->getTotalFrameCount() > 0) ? tf->getTimeAtIndex(t) : ClockTicks{t.getValue()};
+            };
+            ClockTicks const c0 = to_ticks(t0);
+            ClockTicks const c1 = to_ticks(t1);
             switch (rng() & 3ULL) {
                 case 0ULL:
                     pinEventView(
-                            DigitalEventSeries::createView(src, t0, t1),
+                            DigitalEventSeries::createView(src, c0, c1),
                             key,
                             "DigitalEventSeries::createView(range)",
                             step);
@@ -527,8 +533,8 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                     auto const [sub_t0, sub_t1] = randomSubRangeInside(t0, t1, rng);
                     std::shared_ptr<DigitalEventSeries> nested;
                     {
-                        auto view1 = DigitalEventSeries::createView(src, t0, t1);
-                        nested = DigitalEventSeries::createView(view1, sub_t0, sub_t1);
+                        auto view1 = DigitalEventSeries::createView(src, c0, c1);
+                        nested = DigitalEventSeries::createView(view1, to_ticks(sub_t0), to_ticks(sub_t1));
                     }
                     pinEventView(
                             std::move(nested),
@@ -541,10 +547,10 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
 
             // Reverse view-to-parent guard: non-owning event view must reject mutation cleanly
             if ((rng() & 3ULL) == 0ULL) {
-                auto guard_view = DigitalEventSeries::createView(src, t0, t1);
+                auto guard_view = DigitalEventSeries::createView(src, c0, c1);
                 bool threw = false;
                 try {
-                    guard_view->addEvent(TimeFrameIndex{5});
+                    guard_view->addEvent(to_ticks(TimeFrameIndex{5}));
                 } catch (std::runtime_error const &) {
                     threw = true;
                 }
@@ -562,10 +568,16 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                 return false;
             }
             auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
+            auto const to_ticks = [&src](TimeFrameIndex t) -> ClockTicks {
+                auto const tf = src->getTimeFrame();
+                return (tf && tf->getTotalFrameCount() > 0) ? tf->getTimeAtIndex(t) : ClockTicks{t.getValue()};
+            };
+            ClockTicks const c0 = to_ticks(t0);
+            ClockTicks const c1 = to_ticks(t1);
             switch (rng() & 3ULL) {
                 case 0ULL:
                     pinIntervalView(
-                            DigitalIntervalSeries::createView(src, t0, t1),
+                            DigitalIntervalSeries::createView(src, c0, c1),
                             key,
                             "DigitalIntervalSeries::createView(range)",
                             step);
@@ -596,8 +608,8 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
                     auto const [sub_t0, sub_t1] = randomSubRangeInside(t0, t1, rng);
                     std::shared_ptr<DigitalIntervalSeries> nested;
                     {
-                        auto view1 = DigitalIntervalSeries::createView(src, t0, t1);
-                        nested = DigitalIntervalSeries::createView(view1, sub_t0, sub_t1);
+                        auto view1 = DigitalIntervalSeries::createView(src, c0, c1);
+                        nested = DigitalIntervalSeries::createView(view1, to_ticks(sub_t0), to_ticks(sub_t1));
                     }
                     pinIntervalView(
                             std::move(nested),
@@ -612,8 +624,10 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
             if ((rng() & 3ULL) == 0ULL) {
                 std::uint32_t const src_ver_before = src->version();
                 std::size_t const src_size_before = src->size();
-                auto detachable_view = DigitalIntervalSeries::createView(src, t0, t1);
-                detachable_view->addEvent(TimeFrameInterval{TimeFrameIndex{60}, TimeFrameIndex{62}});
+                auto detachable_view = DigitalIntervalSeries::createView(src, c0, c1);
+                detachable_view->addEvent(ClockTicksInterval{
+                        to_ticks(TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex - 2}),
+                        to_ticks(TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex})});
                 if (src->version() != src_ver_before || src->size() != src_size_before) {
                     throw std::logic_error(
                             "Law A3 violation: mutating DigitalIntervalSeries view altered parent container");

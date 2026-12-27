@@ -36,6 +36,21 @@ struct IntervalMethodCatalog {
     static constexpr std::string_view kType =
             Neuralyzer::TypeTraits::containerToString<DigitalIntervalSeries>();
 
+    static ClockTicks resolveFrameToTicks(DigitalIntervalSeries const & series, TimeFrameIndex t) {
+        TimeFrame const * tf = series.getTimeFrame().get();
+        return (tf != nullptr && tf->getTotalFrameCount() > 0)
+                       ? tf->getTimeAtIndex(t)
+                       : ClockTicks{t.getValue()};
+    }
+
+    static ClockTicksInterval resolveIntervalToTicks(
+            DigitalIntervalSeries const & series,
+            TimeFrameInterval const & iv) {
+        return ClockTicksInterval{
+                resolveFrameToTicks(series, iv.start),
+                resolveFrameToTicks(series, iv.end)};
+    }
+
     static MethodInvocationOutcome invokeViewAndStoredGetters(
             MethodFuzzSession & /*session*/,
             std::string const & /*key*/,
@@ -127,7 +142,8 @@ struct IntervalMethodCatalog {
             std::mt19937_64 & rng) {
         auto const src_ptr = session.dm->getData<DigitalIntervalSeries>(key);
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
-        auto range_view = DigitalIntervalSeries::createView(src_ptr, t0, t1);
+        auto range_view = DigitalIntervalSeries::createView(
+                src_ptr, resolveFrameToTicks(*src_ptr, t0), resolveFrameToTicks(*src_ptr, t1));
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng);
@@ -137,10 +153,15 @@ struct IntervalMethodCatalog {
             throw std::logic_error("DigitalIntervalSeries::createFullView size mismatch");
         }
         if (range_view->size() > 0U) {
-            (void) range_view->removeInterval(range_view->getStoredInterval(0U));
+            (void) range_view->removeInterval(
+                    resolveIntervalToTicks(*range_view, range_view->getStoredInterval(0U)));
         }
         auto detached = primary.materialize();
-        detached->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{55}});
+        detached->addEvent(resolveIntervalToTicks(
+                *detached,
+                TimeFrameInterval{
+                        TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex - 2},
+                        TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex}}));
         (void) id_view->size();
 
         return MethodInvocationOutcome{
@@ -155,11 +176,12 @@ struct IntervalMethodCatalog {
             std::string const & key,
             DigitalIntervalSeries & primary,
             std::mt19937_64 & rng) {
-        TimeFrameInterval const iv = TestStochastic::randomShortInterval(rng);
+        ClockTicksInterval const civ =
+                resolveIntervalToTicks(primary, TestStochastic::randomShortInterval(rng));
         if ((rng() & 1ULL) != 0ULL) {
-            primary.addEvent(iv);
+            primary.addEvent(civ);
         } else {
-            primary.addEvent(iv.start, iv.end);
+            primary.addEvent(civ.start, civ.end);
         }
 
         IdentityContract const effective =
@@ -209,7 +231,7 @@ struct IntervalMethodCatalog {
             target_iv = primary.getStoredInterval(
                     TestStochastic::randomIndex(rng, primary.size()));
         }
-        (void) primary.removeInterval(target_iv);
+        (void) primary.removeInterval(resolveIntervalToTicks(primary, target_iv));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
@@ -223,15 +245,17 @@ struct IntervalMethodCatalog {
             std::string const & key,
             DigitalIntervalSeries & primary,
             std::mt19937_64 & rng) {
-        std::vector<TimeFrameInterval> batch;
+        std::vector<ClockTicksInterval> batch;
         std::size_t const k = TestStochastic::randomIndex(rng, 3U);
         batch.reserve(k);
         for (std::size_t i = 0; i < k; ++i) {
             if (primary.size() > 0U && (rng() & 1ULL) != 0ULL) {
-                batch.push_back(primary.getStoredInterval(
-                        TestStochastic::randomIndex(rng, primary.size())));
+                batch.push_back(resolveIntervalToTicks(
+                        primary,
+                        primary.getStoredInterval(TestStochastic::randomIndex(rng, primary.size()))));
             } else {
-                batch.push_back(TestStochastic::randomShortInterval(rng));
+                batch.push_back(
+                        resolveIntervalToTicks(primary, TestStochastic::randomShortInterval(rng)));
             }
         }
         (void) primary.removeIntervals(batch);
@@ -254,7 +278,7 @@ struct IntervalMethodCatalog {
             target_key = "iv_dis_a";
             target = session.dm->getData<DigitalIntervalSeries>(target_key).get();
         }
-        target->setEventAtTime(TestStochastic::randomFrame(rng), true);
+        target->setEventAtTime(resolveFrameToTicks(*target, TestStochastic::randomFrame(rng)), true);
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::CoalesceOrBranch,
@@ -282,7 +306,7 @@ struct IntervalMethodCatalog {
             t = TimeFrameIndex{
                     TestStochastic::randomInt64(rng, iv.start.getValue(), iv.end.getValue())};
         }
-        target->setEventAtTime(t, false);
+        target->setEventAtTime(resolveFrameToTicks(*target, t), false);
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::CoalesceOrBranch,
