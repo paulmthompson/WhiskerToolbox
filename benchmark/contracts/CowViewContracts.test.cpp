@@ -110,8 +110,8 @@ TEST_CASE("CoW Phase 1 Contract: DigitalEventSeries no-op mutations while view a
     auto const stats = measureAllocations([&] {
         source->addEvent(TimeFrameIndex{10});// Duplicate
         bool const removed = source->removeEvent(TimeFrameIndex{9'999'999});
-        auto const deleted = source->deleteByEntityIds(missing_ids, NotifyObservers::No);
-        auto const moved = source->moveByEntityIds(*target, missing_ids, NotifyObservers::No);
+        auto const deleted = source->deleteByEntityIdsWithReceipt(missing_ids, NotifyObservers::No).removed_count;
+        auto const moved = source->moveByEntityIdsWithReceipt(*target, missing_ids, NotifyObservers::No).moved_count;
         return static_cast<std::size_t>(removed) + deleted + moved;
     });
 

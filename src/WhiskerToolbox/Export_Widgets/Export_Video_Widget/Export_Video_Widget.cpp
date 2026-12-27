@@ -749,13 +749,12 @@ std::vector<float> Export_Video_Widget::_convertEventsToAudioTrack(int start_fra
         auto series_time_frame = _data_manager->getTime(TimeKey(audio_source.time_frame_key));
         if (!series_time_frame) continue;
 
-        // Get events in the frame range using the proper time frame conversion API
-        TimeFrameIndex const start_index(start_frame);
-        TimeFrameIndex const end_index(end_frame);
+        // Get events in the physical clock-tick range corresponding to [start_frame, end_frame]
+        ClockTicksInterval const query_ticks{
+                master_time_frame->getTimeAtIndex(TimeFrameIndex(start_frame)),
+                master_time_frame->getTimeAtIndex(TimeFrameIndex(end_frame))};
 
-        auto events_with_ids = series->viewInRange(start_index,
-                                                   end_index,
-                                                   *master_time_frame);
+        auto events_with_ids = series->viewInRange(query_ticks);
 
         std::cout << "Processing " << events_with_ids.size() << " events from series " << audio_source.key << std::endl;
 

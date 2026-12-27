@@ -274,9 +274,9 @@ public:
   - `src/CorePlotting/FeatureColor/ResolveFeatureColors.cpp` (line 162): resolve `point_times[i]` via `point_time_frame` to `ClockTicks` and call `dis->hasIntervalAtTime(ticks)`.
 - [x] **2.2 `DataManager/utils/TableView/`:**
   - `EventInIntervalComputer.cpp` (lines 85, 135, 197), `IntervalOverlapComputer.h` (lines 169, 226), `IntervalPropertyComputer.h` (line 80), `TablePipeline.cpp` (line 491): project row `TimeFrameInterval` to `ClockTicksInterval` once and call `viewInRange` / `viewTimesInRange`.
-- [ ] **2.3 `MLCore`:**
+- [x] **2.3 `MLCore`:**
   - `src/MLCore/features/LabelAssembler.cpp` (lines 156, 295, 318): project `row_times[i]` / `t` through `source_time_frame` to `ClockTicks` and call `hasIntervalAtTime(ticks)` / `viewInRange(ticks, ticks)`.
-- [ ] **2.4 Qt6 Widgets (`Media_Widget`, `TimeScrollBar`, `DataViewer_Widget`, `Export_Video_Widget`):**
+- [x] **2.4 Qt6 Widgets (`Media_Widget`, `TimeScrollBar`, `DataViewer_Widget`, `Export_Video_Widget`):**
   - `src/WhiskerToolbox/Media_Widget/Rendering/Media_Window/Media_Window.cpp` (lines 1890, 1933): project `current_position` to `ClockTicks` and call `hasIntervalAtTime(ticks)`.
   - `src/WhiskerToolbox/TimeScrollBar/FrameFilter.cpp` (line 42) & `FrameFilter.hpp`: resolve `index` via `*_time_frame` to `ClockTicks` and call `hasIntervalAtTime(ticks)`.
   - `src/WhiskerToolbox/DataViewer_Widget/Rendering/OpenGLWidget.cpp` (line 1145) & `Export_Video_Widget.cpp` (line 756): pass `ClockTicks` bounds to `viewInRange`.
