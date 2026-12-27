@@ -578,13 +578,17 @@ void DigitalIntervalSeriesInspector::_moveIntervalsToTarget(std::string const & 
         return;
     }
 
+    std::vector<ClockTicksInterval> selected_clock_intervals;
+    selected_clock_intervals.reserve(selected_intervals.size());
     for (TimeFrameInterval const & interval: selected_intervals) {
-        auto const [target_start, target_end] = convertTimeFrameRange(
-                interval.start, interval.end, *source_tf, *target_tf);
-        target_interval_data->addEvent(TimeFrameInterval{target_start, target_end});
+        ClockTicksInterval const clock_interval{
+                source_tf->getTimeAtIndex(interval.start),
+                source_tf->getTimeAtIndex(interval.end)};
+        target_interval_data->addEvent(clock_interval);
+        selected_clock_intervals.push_back(clock_interval);
     }
 
-    source_interval_data->removeIntervals(selected_intervals);
+    source_interval_data->removeIntervals(selected_clock_intervals);
 
     std::cout << "Moved " << selected_intervals.size() << " intervals from " << _active_key
               << " to " << target_key << std::endl;

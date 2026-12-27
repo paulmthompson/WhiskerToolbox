@@ -101,7 +101,7 @@ std::shared_ptr<DigitalIntervalSeries> timeEntitiesToIntervals(
     frame_indices.erase(last.begin(), last.end());
 
     // Merge adjacent frames into intervals
-    auto series = std::make_shared<DigitalIntervalSeries>();
+    std::vector<TimeFrameInterval> intervals;
 
     TimeFrameIndex interval_start = frame_indices[0];
     TimeFrameIndex interval_end = interval_start;
@@ -113,15 +113,15 @@ std::shared_ptr<DigitalIntervalSeries> timeEntitiesToIntervals(
             interval_end = t;
         } else {
             // Gap — flush and start new
-            series->addEvent(TimeFrameInterval{interval_start, interval_end});
+            intervals.push_back(TimeFrameInterval{interval_start, interval_end});
             interval_start = t;
             interval_end = t;
         }
     }
     // Flush the final interval
-    series->addEvent(TimeFrameInterval{interval_start, interval_end});
+    intervals.push_back(TimeFrameInterval{interval_start, interval_end});
 
-    return series;
+    return std::make_shared<DigitalIntervalSeries>(std::move(intervals));
 }
 
 }// namespace MLCore

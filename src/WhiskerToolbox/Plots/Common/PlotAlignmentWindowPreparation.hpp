@@ -298,13 +298,17 @@ toIntervalEventPoint(AlignmentPoint point) noexcept {
         }
     }
 
-    auto filtered = std::make_shared<DigitalEventSeries>();
-    filtered->setTimeFrame(source->getTimeFrame());
+    std::vector<TimeFrameIndex> kept_events;
+    std::vector<EntityId> kept_entity_ids;
+    kept_events.reserve(kept_indices.size());
+    kept_entity_ids.reserve(kept_indices.size());
     for (size_t const index: kept_indices) {
-        filtered->addEvent(source->getStoredEvent(index),
-                           source->getStoredEntityId(index),
-                           NotifyObservers::No);
+        kept_events.push_back(source->getStoredEvent(index));
+        kept_entity_ids.push_back(source->getStoredEntityId(index));
     }
+    auto filtered = std::make_shared<DigitalEventSeries>(
+            std::move(kept_events), std::move(kept_entity_ids));
+    filtered->setTimeFrame(source->getTimeFrame());
     return filtered;
 }
 

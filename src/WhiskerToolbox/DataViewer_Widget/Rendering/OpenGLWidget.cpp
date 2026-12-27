@@ -1072,6 +1072,9 @@ void OpenGLWidget::handleInteractionCompleted(CorePlotting::Interaction::DataCoo
         bool const has_original =
                 is_mod && series->getIntervalByEntityId(*coords.entity_id).has_value();
 
+        auto const expected_start = series->getTimeFrame()->getTimeAtIndex(TimeFrameIndex(start_series));
+        auto const expected_end = series->getTimeFrame()->getTimeAtIndex(TimeFrameIndex(end_series));
+
         if (_data_manager != nullptr && _data_manager->hasData(coords.series_key)) {
             commands::register_core_commands();
 
@@ -1138,12 +1141,10 @@ void OpenGLWidget::handleInteractionCompleted(CorePlotting::Interaction::DataCoo
                 static_cast<void>(series->deleteByEntityIdsWithReceipt(
                         std::unordered_set<EntityId>{*coords.entity_id}, NotifyObservers::No));
             }
-            series->addEvent(TimeFrameIndex(start_series), TimeFrameIndex(end_series));
+            static_cast<void>(series->addEvent(ClockTicksInterval{expected_start, expected_end}));
         }
 
         // Find and select the newly created/modified interval by its EntityId
-        auto const expected_start = series->getTimeFrame()->getTimeAtIndex(TimeFrameIndex(start_series));
-        auto const expected_end = series->getTimeFrame()->getTimeAtIndex(TimeFrameIndex(end_series));
         auto intervals = series->viewInRange(ClockTicksInterval{expected_start, expected_end});
         for (auto const & interval_with_id: intervals) {
             if (interval_with_id.interval.start == expected_start &&

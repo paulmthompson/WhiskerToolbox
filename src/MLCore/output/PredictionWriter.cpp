@@ -72,15 +72,14 @@ std::shared_ptr<DigitalIntervalSeries> buildIntervalsForClass(
         arma::Row<std::size_t> const & predictions,
         std::vector<TimeFrameIndex> const & times,
         std::size_t class_index) {
-    auto series = std::make_shared<DigitalIntervalSeries>();
-
+    std::vector<TimeFrameInterval> intervals;
     std::optional<TimeFrameInterval> current_interval;
 
     for (std::size_t j = 0; j < predictions.n_elem; ++j) {
         if (predictions[j] != class_index) {
             // Flush any open interval
             if (current_interval.has_value()) {
-                series->addEvent(*current_interval);
+                intervals.push_back(*current_interval);
                 current_interval.reset();
             }
             continue;
@@ -96,17 +95,17 @@ std::shared_ptr<DigitalIntervalSeries> buildIntervalsForClass(
             current_interval->end = t;
         } else {
             // Gap — flush and start new
-            series->addEvent(*current_interval);
+            intervals.push_back(*current_interval);
             current_interval = TimeFrameInterval{t, t};
         }
     }
 
     // Flush final interval
     if (current_interval.has_value()) {
-        series->addEvent(*current_interval);
+        intervals.push_back(*current_interval);
     }
 
-    return series;
+    return std::make_shared<DigitalIntervalSeries>(std::move(intervals));
 }
 
 /**
