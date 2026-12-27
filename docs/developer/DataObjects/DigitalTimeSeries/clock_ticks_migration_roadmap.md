@@ -269,7 +269,7 @@ public:
 ---
 
 ### Pass 2 — Wave 1: Migrate All `(TimeFrameIndex, ..., TimeFrame const &)` Query Callers & Lock-In Gate
-- [ ] **2.1 `CorePlotting`:**
+- [x] **2.1 `CorePlotting`:**
   - `src/CorePlotting/Mappers/TimeSeriesMapper.hpp` (lines 163, 239): migrate event/interval `viewInRange` to `ClockTicksInterval`.
   - `src/CorePlotting/FeatureColor/ResolveFeatureColors.cpp` (line 162): resolve `point_times[i]` via `point_time_frame` to `ClockTicks` and call `dis->hasIntervalAtTime(ticks)`.
 - [ ] **2.2 `DataManager/utils/TableView/`:**

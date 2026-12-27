@@ -37,6 +37,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <vector>
 
@@ -280,8 +281,12 @@ TEST_CASE("resolveFeatureColors from TensorData ordinal", "[FeatureColor]") {
 
 TEST_CASE("resolveFeatureColors from DigitalIntervalSeries", "[FeatureColor]") {
     DataManager dm;
-    auto dis = createTestDIS();// Intervals: [10,20), [30,40)
-    auto tf = dm.getTime();
+    std::vector<int> times(50);
+    std::ranges::iota(times, 0);
+    auto tf = std::make_shared<TimeFrame>(times);
+    dm.setTime(TimeKey("time"), tf, true);
+
+    auto dis = createTestDIS();// Intervals: [10,20], [30,40]
     dis->setTimeFrame(tf);
     dm.setData<DigitalIntervalSeries>("whisking", dis, TimeKey("time"));
 

@@ -159,7 +159,8 @@ std::vector<std::optional<float>> resolveFromDIS(
     }
 
     for (std::size_t i = 0; i < point_times.size(); ++i) {
-        bool const inside = dis->hasIntervalAtTime(point_times[i], *point_time_frame);
+        ClockTicks const ticks = point_time_frame->getTimeAtIndex(point_times[i]);
+        bool const inside = dis->hasIntervalAtTime(ticks);
         result[i] = inside ? 1.0f : 0.0f;
     }
     return result;
