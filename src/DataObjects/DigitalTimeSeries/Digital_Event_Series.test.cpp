@@ -576,3 +576,168 @@ TEST_CASE("DigitalEventSeries - owningEventsSpan and owningEntityIdsSpan expose 
     CHECK(relative_series->owningEventsSpan().empty());
     CHECK(relative_series->owningEntityIdsSpan().empty());
 }
+
+TEST_CASE("DigitalEventSeries - Constructor with aligned EntityIds sorts and deduplicates",
+          "[DataManager][events]") {
+    std::vector<TimeFrameIndex> const events{
+            TimeFrameIndex{30}, TimeFrameIndex{10}, TimeFrameIndex{20}, TimeFrameIndex{10}};
+    std::vector<EntityId> const ids{
+            EntityId{300}, EntityId{100}, EntityId{200}, EntityId{999}};
+
+    DigitalEventSeries series(events, ids);
+    REQUIRE(series.size() == 3U);
+    CHECK(series.getStoredEvent(0U) == TimeFrameIndex{10});
+    CHECK(series.getStoredEntityId(0U) == EntityId{100});
+    CHECK(series.getStoredEvent(1U) == TimeFrameIndex{20});
+    CHECK(series.getStoredEntityId(1U) == EntityId{200});
+    CHECK(series.getStoredEvent(2U) == TimeFrameIndex{30});
+    CHECK(series.getStoredEntityId(2U) == EntityId{300});
+    CHECK(series.findTimeByEntityId(EntityId{200}) == TimeFrameIndex{20});
+    CHECK_FALSE(series.findTimeByEntityId(EntityId{999}).has_value());
+
+    REQUIRE_THROWS_AS(
+            DigitalEventSeries(std::vector<TimeFrameIndex>{TimeFrameIndex{1}},
+                               std::vector<EntityId>{EntityId{1}, EntityId{2}}),
+            std::invalid_argument);
+}
+
+TEST_CASE("DigitalEventSeries - ClockTicks addEvent and removeEvent honor Nearest, Exact, unbound, and empty clocks",
+          "[DataManager][events][ClockTicks]") {
+    SECTION("Non-identity bound clock with Nearest vs Exact") {
+        // Frames 0..4 at physical ticks {0, 10, 20, 30, 40}
+        auto const tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40});
+        DigitalEventSeries series;
+        series.setTimeFrame(tf);
+
+        // Exact hit succeeds; Exact miss is a no-op
+        series.addEvent(ClockTicks{20}, ClockLookupMode::Exact);
+        series.addEvent(ClockTicks{24}, ClockLookupMode::Exact);
+        REQUIRE(series.size() == 1U);
+        CHECK(series.getStoredEvent(0U) == TimeFrameIndex{2});
+
+        // Nearest (default) snaps tick 33 -> frame 3 (tick 30) and tick 999 -> frame 4 (tick 40)
+        series.addEvent(ClockTicks{33});
+        series.addEvent(ClockTicks{999});
+        REQUIRE(series.size() == 3U);
+        CHECK(series.getStoredEvent(1U) == TimeFrameIndex{3});
+        CHECK(series.getStoredEvent(2U) == TimeFrameIndex{4});
+
+        // removeEvent with Exact miss returns false without modifying storage
+        CHECK_FALSE(series.removeEvent(ClockTicks{33}, ClockLookupMode::Exact));
+        CHECK(series.size() == 3U);
+
+        // removeEvent with Nearest snaps tick 33 -> frame 3 and removes it
+        CHECK(series.removeEvent(ClockTicks{33}));
+        CHECK(series.size() == 2U);
+
+        // removeEvent with Exact hit removes frame 2
+        CHECK(series.removeEvent(ClockTicks{20}, ClockLookupMode::Exact));
+        REQUIRE(series.size() == 1U);
+        CHECK(series.getStoredEvent(0U) == TimeFrameIndex{4});
+    }
+
+    SECTION("Unbound series falls back 1:1 to TimeFrameIndex") {
+        DigitalEventSeries series;
+        series.addEvent(ClockTicks{5});
+        series.addEvent(ClockTicks{12}, ClockLookupMode::Exact);
+        REQUIRE(series.size() == 2U);
+        CHECK(series.getStoredEvent(0U) == TimeFrameIndex{5});
+        CHECK(series.getStoredEvent(1U) == TimeFrameIndex{12});
+
+        CHECK(series.removeEvent(ClockTicks{5}, ClockLookupMode::Exact));
+        REQUIRE(series.size() == 1U);
+        CHECK(series.getStoredEvent(0U) == TimeFrameIndex{12});
+    }
+
+    SECTION("Empty bound clock is a safe no-op") {
+        auto const empty_tf = std::make_shared<TimeFrame>();
+        DigitalEventSeries series;
+        series.setTimeFrame(empty_tf);
+
+        series.addEvent(ClockTicks{0});
+        series.addEvent(ClockTicks{10}, ClockLookupMode::Exact);
+        CHECK(series.size() == 0U);
+        CHECK_FALSE(series.removeEvent(ClockTicks{0}));
+    }
+}
+
+TEST_CASE("DigitalEventSeries - ClockTicks viewInRange, viewTimesInRange, and createView",
+          "[DataManager][events][ClockTicks]") {
+    // Frames 0..5 at physical ticks {10, 20, 30, 40, 50, 60}
+    auto const tf = std::make_shared<TimeFrame>(std::vector<int>{10, 20, 30, 40, 50, 60});
+    auto const series = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{
+                    TimeFrameIndex{0}, TimeFrameIndex{2}, TimeFrameIndex{4}, TimeFrameIndex{5}},
+            std::vector<EntityId>{EntityId{11}, EntityId{22}, EntityId{33}, EntityId{44}});
+    series->setTimeFrame(tf);
+
+    SECTION("Inclusive physical ClockTicks range query and view") {
+        // Physical [15, 50] spans frames 1..4 -> stored events at frame 2 (tick 30) and frame 4 (tick 50)
+        std::vector<ClockTicks> got_times;
+        std::vector<EntityId> got_ids;
+        for (auto const ev: series->viewInRange(ClockTicks{15}, ClockTicks{50})) {
+            got_times.push_back(ev.time());
+            got_ids.push_back(ev.id());
+        }
+        CHECK(got_times == std::vector<ClockTicks>{ClockTicks{30}, ClockTicks{50}});
+        CHECK(got_ids == std::vector<EntityId>{EntityId{22}, EntityId{33}});
+
+        std::vector<ClockTicks> times_only;
+        for (auto const t: series->viewTimesInRange(ClockTicksInterval{ClockTicks{15}, ClockTicks{50}})) {
+            times_only.push_back(t);
+        }
+        CHECK(times_only == std::vector<ClockTicks>{ClockTicks{30}, ClockTicks{50}});
+
+        auto const view = DigitalEventSeries::createView(
+                series, ClockTicksInterval{ClockTicks{15}, ClockTicks{50}});
+        REQUIRE(view != nullptr);
+        REQUIRE(view->isView());
+        REQUIRE(view->size() == 2U);
+        CHECK(view->getStoredEvent(0U) == TimeFrameIndex{2});
+        CHECK(view->getStoredEvent(1U) == TimeFrameIndex{4});
+    }
+
+    SECTION("Sub-frame gap, out-of-range, inverted, and empty-clock ranges return empty") {
+        // Gap strictly between frame 1 (tick 20) and frame 2 (tick 30)
+        CHECK(std::ranges::empty(series->viewInRange(ClockTicks{21}, ClockTicks{29})));
+        CHECK(std::ranges::empty(series->viewInRange(ClockTicks{0}, ClockTicks{9})));
+        CHECK(std::ranges::empty(series->viewInRange(ClockTicks{61}, ClockTicks{100})));
+        CHECK(std::ranges::empty(series->viewInRange(ClockTicks{50}, ClockTicks{10})));
+
+        auto const empty_view = DigitalEventSeries::createView(series, ClockTicks{21}, ClockTicks{29});
+        REQUIRE(empty_view != nullptr);
+        CHECK(empty_view->isView());
+        CHECK(empty_view->size() == 0U);
+        CHECK(DigitalEventSeries::createView(
+                      std::shared_ptr<DigitalEventSeries const>{}, ClockTicks{0}, ClockTicks{10}) ==
+              nullptr);
+
+        auto const empty_clock_series = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{0}});
+        empty_clock_series->setTimeFrame(std::make_shared<TimeFrame>());
+        CHECK(std::ranges::empty(empty_clock_series->viewInRange(ClockTicks{0}, ClockTicks{100})));
+        auto const empty_clock_view = DigitalEventSeries::createView(
+                empty_clock_series, ClockTicks{0}, ClockTicks{100});
+        REQUIRE(empty_clock_view != nullptr);
+        CHECK(empty_clock_view->size() == 0U);
+    }
+
+    SECTION("Relative-time series supports ClockTicks viewInRange, viewTimesInRange, and createView") {
+        auto const rel = DigitalEventSeries::createFromRelativeClockTicks(
+                {ClockTicks{-20}, ClockTicks{-5}, ClockTicks{0}, ClockTicks{15}, ClockTicks{40}},
+                {EntityId{1}, EntityId{2}, EntityId{3}, EntityId{4}, EntityId{5}});
+
+        std::vector<ClockTicks> rel_times;
+        for (auto const t: rel->viewTimesInRange(ClockTicks{-5}, ClockTicks{15})) {
+            rel_times.push_back(t);
+        }
+        CHECK(rel_times == std::vector<ClockTicks>{ClockTicks{-5}, ClockTicks{0}, ClockTicks{15}});
+
+        auto const rel_view = DigitalEventSeries::createView(rel, ClockTicks{-5}, ClockTicks{15});
+        REQUIRE(rel_view != nullptr);
+        REQUIRE(rel_view->storesRelativeTimes());
+        REQUIRE(rel_view->size() == 3U);
+        CHECK(rel_view->getStoredRelativeEvent(0U) == ClockTicks{-5});
+        CHECK(rel_view->getStoredEntityId(2U) == EntityId{4});
+    }
+}

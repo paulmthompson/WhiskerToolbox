@@ -250,7 +250,7 @@ public:
 
 ### Pass 0 — Foundations & Tier-0 Cleanup (Zero Behavior Change)
 - [x] **0.1 Delete dead `TimeIndexAndFrame`:** Remove `struct TimeIndexAndFrame` from `src/TimeFrame/TimeFrame.hpp` (lines 138–148) and delete `find_closest_preceding_event` from `Digital_Interval_Series.hpp/.cpp`.
-- [ ] **0.2 Add `ClockTicks` / `ClockTicksInterval` interface & `(events, entity_ids)` constructor to `DigitalEventSeries`:**
+- [x] **0.2 Add `ClockTicks` / `ClockTicksInterval` interface & `(events, entity_ids)` constructor to `DigitalEventSeries`:**
   - Add `DigitalEventSeries(std::vector<TimeFrameIndex> event_vector, std::vector<EntityId> entity_ids)` constructor (sorting/deduplicating while preserving aligned `EntityId`s, matching `createFromRelativeClockTicks`).
   - Add private `_resolveClockTicks(ClockTicks, ClockLookupMode)` and `_resolveClockTicksRange(ClockTicksInterval)` (matching `RaggedTimeSeries` 1:1 unbound fallback).
   - Add public `viewInRange(ClockTicks, ClockTicks)` / `viewInRange(ClockTicksInterval)`, `viewTimesInRange(ClockTicks, ClockTicks)` / `viewTimesInRange(ClockTicksInterval)`, `addEvent(ClockTicks, ClockLookupMode = Nearest)`, `removeEvent(ClockTicks, ClockLookupMode = Nearest)`, and `createView(source, ClockTicks, ClockTicks)` / `createView(source, ClockTicksInterval)`.

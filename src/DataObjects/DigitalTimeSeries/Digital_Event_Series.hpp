@@ -81,12 +81,14 @@
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
 #include "storage/DigitalEventStorage.hpp"
 
 #include <cassert>
 #include <compare>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <stdexcept>
@@ -178,6 +180,19 @@ public:
      * @param event_vector Vector of event times (will be sorted/deduplicated)
      */
     explicit DigitalEventSeries(std::vector<TimeFrameIndex> event_vector);
+
+    /**
+     * @brief Construct from parallel vectors of event times and pre-existing EntityIds.
+     *
+     * Events and their aligned EntityIds are sorted together by timestamp and deduplicated
+     * (keeping the first entry for any duplicate timestamp).
+     *
+     * @param event_vector Vector of event times in internal storage coordinates.
+     * @param entity_ids Aligned vector of EntityIds (must have the same size as @p event_vector).
+     * @throws std::invalid_argument if @p event_vector and @p entity_ids have different sizes.
+     */
+    DigitalEventSeries(std::vector<TimeFrameIndex> event_vector,
+                       std::vector<EntityId> entity_ids);
 
     // =============================================================
     // ==================== RANGES INTERFACE =======================
@@ -272,6 +287,20 @@ public:
     void addEvent(TimeFrameIndex event_time);
 
     /**
+     * @brief Add a new event at a physical `ClockTicks` timestamp.
+     *
+     * Resolves @p time against `_time_frame` under @p mode (falling back 1:1 to
+     * `TimeFrameIndex{time.getValue()}` when unbound). No-ops without mutating storage if
+     * resolution yields `std::nullopt` (empty clock or `ClockLookupMode::Exact` miss) or if an
+     * event already exists at the resolved frame.
+     *
+     * @param time Physical clock timestamp for the new event.
+     * @param mode Lookup policy (`Nearest` default, `Exact` opt-in).
+     * @throws std::runtime_error if storage is View, Lazy, or Relative (read-only).
+     */
+    void addEvent(ClockTicks time, ClockLookupMode mode = ClockLookupMode::Nearest);
+
+    /**
      * @brief Remove an event at the specified time
      * 
      * @param event_time The time index of the event to remove
@@ -279,6 +308,20 @@ public:
      * @throws std::runtime_error if storage is View or Lazy (read-only)
      */
     bool removeEvent(TimeFrameIndex event_time);
+
+    /**
+     * @brief Remove an event at a physical `ClockTicks` timestamp.
+     *
+     * Resolves @p time against `_time_frame` under @p mode (falling back 1:1 when unbound).
+     * Returns `false` without mutating storage if resolution yields `std::nullopt` or no event
+     * exists at the resolved frame.
+     *
+     * @param time Physical clock timestamp of the event to remove.
+     * @param mode Lookup policy (`Nearest` default, `Exact` opt-in).
+     * @return `true` if an event was removed, `false` otherwise.
+     * @throws std::runtime_error if storage is View, Lazy, or Relative (read-only).
+     */
+    bool removeEvent(ClockTicks time, ClockLookupMode mode = ClockLookupMode::Nearest);
 
     /**
      * @brief Get the number of events in the series
@@ -505,6 +548,49 @@ public:
     }
 
     /**
+     * @brief Get events within an inclusive physical `ClockTicksInterval` as a lazy view of `ClockTicksWithId`.
+     *
+     * For absolute-time series, resolves @p interval against `_time_frame` to the exact inclusive
+     * range of stored frames whose clock timestamps lie within `[interval.start, interval.end]`
+     * (falling back 1:1 when `_time_frame == nullptr`, and returning an empty view on inverted
+     * intervals, empty clocks, or out-of-range bounds). For relative-time series, queries stored
+     * relative `ClockTicks` directly.
+     */
+    [[nodiscard]] auto viewInRange(ClockTicksInterval const & interval) const {
+        bool const is_relative = storesRelativeTimes();
+        std::pair<size_t, size_t> range{0U, 0U};
+        if (is_relative) {
+            if (interval.start <= interval.end) {
+                range = _storage.getRelativeTimeRange(interval.start, interval.end);
+            }
+        } else if (auto const resolved = _resolveClockTicksRange(interval); resolved.has_value()) {
+            range = _storage.getTimeRange(resolved->start, resolved->end);
+        }
+        TimeFrame const * time_frame = _time_frame.get();
+        return std::views::iota(range.first, range.second) |
+               std::views::transform([this, is_relative, time_frame](size_t idx) -> ClockTicksWithId {
+                   if (is_relative) {
+                       return ClockTicksWithId(
+                               _storage.getRelativeEvent(idx),
+                               _storage.getEntityId(idx));
+                   }
+                   ClockTicks const ticks =
+                           time_frame != nullptr
+                                   ? time_frame->getTimeAtIndex(_storage.getEvent(idx))
+                                   : ClockTicks{_storage.getEvent(idx).getValue()};
+                   return ClockTicksWithId(ticks, _storage.getEntityId(idx));
+               });
+    }
+
+    /**
+     * @brief Get events within inclusive physical `[start, end]` bounds as a lazy view of `ClockTicksWithId`.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] auto viewInRange(ClockTicks start, ClockTicks end) const {
+        return viewInRange(ClockTicksInterval{start, end});
+    }
+
+    /**
      * @brief Get events in a relative ClockTicks range as a lazy view of ClockTicksWithId objects.
      *
      * @pre storesRelativeTimes() == true
@@ -550,6 +636,42 @@ public:
         return std::views::iota(start_idx, end_idx) | std::views::transform([this, time_frame](size_t idx) {
                    return time_frame->getTimeAtIndex(_storage.getEvent(idx));
                });
+    }
+
+    /**
+     * @brief Get event timestamps within an inclusive physical `ClockTicksInterval` as a lazy view of `ClockTicks`.
+     *
+     * Supports both absolute-time series (resolved against `_time_frame`, with 1:1 fallback when
+     * unbound) and relative-time series.
+     */
+    [[nodiscard]] auto viewTimesInRange(ClockTicksInterval const & interval) const {
+        bool const is_relative = storesRelativeTimes();
+        std::pair<size_t, size_t> range{0U, 0U};
+        if (is_relative) {
+            if (interval.start <= interval.end) {
+                range = _storage.getRelativeTimeRange(interval.start, interval.end);
+            }
+        } else if (auto const resolved = _resolveClockTicksRange(interval); resolved.has_value()) {
+            range = _storage.getTimeRange(resolved->start, resolved->end);
+        }
+        TimeFrame const * time_frame = _time_frame.get();
+        return std::views::iota(range.first, range.second) |
+               std::views::transform([this, is_relative, time_frame](size_t idx) -> ClockTicks {
+                   if (is_relative) {
+                       return _storage.getRelativeEvent(idx);
+                   }
+                   return time_frame != nullptr
+                                  ? time_frame->getTimeAtIndex(_storage.getEvent(idx))
+                                  : ClockTicks{_storage.getEvent(idx).getValue()};
+               });
+    }
+
+    /**
+     * @brief Get event timestamps within inclusive physical `[start, end]` bounds as a lazy view of `ClockTicks`.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] auto viewTimesInRange(ClockTicks start, ClockTicks end) const {
+        return viewTimesInRange(ClockTicksInterval{start, end});
     }
 
     // ========== Time Frame ==========
@@ -727,6 +849,27 @@ public:
             TimeFrameIndex end);
 
     /**
+     * @brief Create a zero-copy CoW snapshot view filtering by inclusive physical `ClockTicksInterval`.
+     *
+     * Resolves @p interval against @p source's `TimeFrame` to the exact inclusive range of frames
+     * whose timestamps lie inside `[interval.start, interval.end]` (1:1 fallback when unbound).
+     * Returns `nullptr` if @p source is `nullptr`, or an empty view when no frames fall in range.
+     * For relative-time series, returns a filtered relative-time copy over `[interval.start, interval.end]`.
+     */
+    [[nodiscard]] static std::shared_ptr<DigitalEventSeries> createView(
+            std::shared_ptr<DigitalEventSeries const> const & source,
+            ClockTicksInterval const & interval);
+
+    /**
+     * @brief Create a zero-copy CoW snapshot view filtering by inclusive physical `[start, end]` bounds.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] static std::shared_ptr<DigitalEventSeries> createView(
+            std::shared_ptr<DigitalEventSeries const> const & source,
+            ClockTicks start,
+            ClockTicks end);
+
+    /**
      * @brief Create a zero-copy CoW snapshot view filtering by EntityIds.
      *
      * @param source Source series to create view from (owning, view, or lazy).
@@ -790,6 +933,25 @@ private:
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
 
     // ========== Private Range Query Helpers ==========
+
+    /**
+     * @brief Resolve a physical `ClockTicks` timestamp into this series' storage `TimeFrameIndex`.
+     *
+     * Falls back 1:1 to `TimeFrameIndex{time.getValue()}` when unbound (`_time_frame == nullptr`).
+     */
+    [[nodiscard]] std::optional<TimeFrameIndex> _resolveClockTicks(
+            ClockTicks time,
+            ClockLookupMode mode = ClockLookupMode::Nearest) const;
+
+    /**
+     * @brief Resolve an inclusive physical `ClockTicksInterval` to the exact inclusive range of
+     *        storage `TimeFrameIndex` frames whose clock timestamps lie within `[start, end]`.
+     *
+     * Returns `std::nullopt` when `interval.start > interval.end`, when `_time_frame` is empty,
+     * or when no frame timestamp in `_time_frame` falls inside `[interval.start, interval.end]`.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> _resolveClockTicksRange(
+            ClockTicksInterval const & interval) const;
 
     /**
      * @brief Convert time range from source time frame to storage indices

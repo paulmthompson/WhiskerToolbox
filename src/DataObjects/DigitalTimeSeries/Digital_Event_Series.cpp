@@ -28,6 +28,13 @@ DigitalEventSeries::DigitalEventSeries(std::vector<TimeFrameIndex> event_vector)
     _cacheOptimizationPointers();
 }
 
+DigitalEventSeries::DigitalEventSeries(std::vector<TimeFrameIndex> event_vector,
+                                       std::vector<EntityId> entity_ids) {
+    _storage = DigitalEventStorageWrapper{
+            OwningDigitalEventStorage{std::move(event_vector), std::move(entity_ids)}};
+    _cacheOptimizationPointers();
+}
+
 void DigitalEventSeries::addEvent(TimeFrameIndex const event_time) {
     // Check read-only first so duplicates never trigger a spurious CoW detach
     auto const * owning_const = _storage.tryGetOwning();
@@ -55,6 +62,17 @@ void DigitalEventSeries::addEvent(TimeFrameIndex const event_time) {
         notifyObservers();
     }
     _assertCacheCoherent();
+}
+
+void DigitalEventSeries::addEvent(ClockTicks const time, ClockLookupMode const mode) {
+    if (!_storage.tryGetOwning()) {
+        throw std::runtime_error("Cannot add events to view, lazy, or relative storage");
+    }
+    auto const resolved = _resolveClockTicks(time, mode);
+    if (!resolved.has_value()) {
+        return;
+    }
+    addEvent(*resolved);
 }
 
 bool DigitalEventSeries::removeEvent(TimeFrameIndex const event_time) {
@@ -86,6 +104,17 @@ bool DigitalEventSeries::removeEvent(TimeFrameIndex const event_time) {
     _assertCacheCoherent();
 
     return removed;
+}
+
+bool DigitalEventSeries::removeEvent(ClockTicks const time, ClockLookupMode const mode) {
+    if (!_storage.tryGetOwning()) {
+        throw std::runtime_error("Cannot remove events from view, lazy, or relative storage");
+    }
+    auto const resolved = _resolveClockTicks(time, mode);
+    if (!resolved.has_value()) {
+        return false;
+    }
+    return removeEvent(*resolved);
 }
 
 void DigitalEventSeries::addEvent(TimeFrameIndex const event_time, EntityId const entity_id, NotifyObservers const notify) {
@@ -994,6 +1023,42 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
 
 std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
         std::shared_ptr<DigitalEventSeries const> const & source,
+        ClockTicksInterval const & interval) {
+    if (!source) {
+        return nullptr;
+    }
+    if (source->storesRelativeTimes()) {
+        std::vector<ClockTicks> filtered_events;
+        std::vector<EntityId> filtered_ids;
+        if (interval.start <= interval.end) {
+            auto const [lo, hi] = source->_storage.getRelativeTimeRange(interval.start, interval.end);
+            filtered_events.reserve(hi - lo);
+            filtered_ids.reserve(hi - lo);
+            for (size_t i = lo; i < hi; ++i) {
+                filtered_events.push_back(source->_storage.getRelativeEvent(i));
+                filtered_ids.push_back(source->_storage.getEntityId(i));
+            }
+        }
+        return createFromRelativeClockTicks(std::move(filtered_events), std::move(filtered_ids));
+    }
+
+    auto const resolved = source->_resolveClockTicksRange(interval);
+    if (!resolved.has_value()) {
+        return createView(source, TimeFrameIndex{1}, TimeFrameIndex{0});
+    }
+    return createView(source, resolved->start, resolved->end);
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
+        std::shared_ptr<DigitalEventSeries const> const & source,
+        ClockTicks start,
+        ClockTicks end) {
+    return createView(source, ClockTicksInterval{start, end});
+}
+
+std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
+        std::shared_ptr<DigitalEventSeries const> const & source,
         std::unordered_set<EntityId> const & entity_ids) {
     if (source->storesRelativeTimes()) {
         std::vector<ClockTicks> filtered_events;
@@ -1117,4 +1182,64 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::materialize() const {
     result->_cacheOptimizationPointers();
 
     return result;
+}
+
+std::optional<TimeFrameIndex> DigitalEventSeries::_resolveClockTicks(
+        ClockTicks const time,
+        ClockLookupMode const mode) const {
+    if (!_time_frame) {
+        return TimeFrameIndex{time.getValue()};
+    }
+    return _time_frame->resolveIndexAtTime(time, mode);
+}
+
+std::optional<TimeFrameInterval> DigitalEventSeries::_resolveClockTicksRange(
+        ClockTicksInterval const & interval) const {
+    if (interval.start > interval.end) {
+        return std::nullopt;
+    }
+    if (!_time_frame) {
+        return TimeFrameInterval{
+                TimeFrameIndex{interval.start.getValue()},
+                TimeFrameIndex{interval.end.getValue()}};
+    }
+    int const frame_count = _time_frame->getTotalFrameCount();
+    if (frame_count <= 0) {
+        return std::nullopt;
+    }
+
+    auto const last_valid_idx = TimeFrameIndex{static_cast<std::int64_t>(frame_count - 1)};
+    ClockTicks const first_tick = _time_frame->getTimeAtIndex(TimeFrameIndex{0});
+    ClockTicks const last_tick = _time_frame->getTimeAtIndex(last_valid_idx);
+
+    if (interval.end < first_tick || interval.start > last_tick) {
+        return std::nullopt;
+    }
+
+    TimeFrameIndex const start_idx =
+            _time_frame->getIndexAtTime(interval.start, /*preceding=*/false);
+
+    TimeFrameIndex end_idx = last_valid_idx;
+    if (interval.end < last_tick) {
+        TimeFrameIndex candidate =
+                _time_frame->getIndexAtTime(interval.end, /*preceding=*/false);
+        if (_time_frame->getTimeAtIndex(candidate) == interval.end) {
+            while (candidate < last_valid_idx &&
+                   _time_frame->getTimeAtIndex(TimeFrameIndex{candidate.getValue() + 1}) ==
+                           interval.end) {
+                candidate = TimeFrameIndex{candidate.getValue() + 1};
+            }
+            end_idx = candidate;
+        } else {
+            if (candidate <= TimeFrameIndex{0}) {
+                return std::nullopt;
+            }
+            end_idx = TimeFrameIndex{candidate.getValue() - 1};
+        }
+    }
+
+    if (start_idx > end_idx) {
+        return std::nullopt;
+    }
+    return TimeFrameInterval{start_idx, end_idx};
 }
