@@ -878,33 +878,42 @@ std::vector<DataInfo> load_data_from_json_config(
         std::vector<std::string> batch_loaded_keys;
 
         switch (data_type) {
-            case DM_DataType::Video: {
-                saw_video_in_config = true;
-                auto media_data = MediaDataFactory::loadMediaData(MediaData::MediaType::Video, file_path, item);
-                if (media_data) {
-                    auto item_key = item.value("name", "media");
-                    dm->setData<MediaData>(item_key, media_data, registration_time_key);
-                    recordLoadedFileSource(dm, item_key, file_path, item);
-                    data_info_list.push_back({name, "VideoData", ""});
-                } else {
-                    std::cerr << "Failed to load video data: " << file_path << std::endl;
-                }
-                break;
-            }
-#ifdef ENABLE_OPENCV
+            case DM_DataType::Media:
+            case DM_DataType::Video:
             case DM_DataType::Images: {
-                auto media_data = MediaDataFactory::loadMediaData(MediaData::MediaType::Images, file_path, item);
-                if (media_data) {
-                    auto item_key = item.value("name", "media");
-                    dm->setData<MediaData>(item_key, media_data, registration_time_key);
-                    recordLoadedFileSource(dm, item_key, file_path, item);
-                    data_info_list.push_back({name, "ImageData", ""});
+                std::string const format_hint = item.value("format", "");
+                std::error_code dir_ec;
+                bool const load_as_images =
+                        (data_type_str == "images") ||
+                        (format_hint == "images") ||
+                        (format_hint == "image_sequence") ||
+                        std::filesystem::is_directory(file_path, dir_ec);
+                if (load_as_images) {
+#ifdef ENABLE_OPENCV
+                    auto media_data = MediaDataFactory::loadMediaData(MediaData::MediaType::Images, file_path, item);
+                    if (media_data) {
+                        auto item_key = item.value("name", "media");
+                        dm->setData<MediaData>(item_key, media_data, registration_time_key);
+                        recordLoadedFileSource(dm, item_key, file_path, item);
+                        data_info_list.push_back({name, "ImageData", ""});
+                    } else {
+                        std::cerr << "Failed to load image data: " << file_path << std::endl;
+                    }
+#endif
                 } else {
-                    std::cerr << "Failed to load image data: " << file_path << std::endl;
+                    saw_video_in_config = true;
+                    auto media_data = MediaDataFactory::loadMediaData(MediaData::MediaType::Video, file_path, item);
+                    if (media_data) {
+                        auto item_key = item.value("name", "media");
+                        dm->setData<MediaData>(item_key, media_data, registration_time_key);
+                        recordLoadedFileSource(dm, item_key, file_path, item);
+                        data_info_list.push_back({name, "VideoData", ""});
+                    } else {
+                        std::cerr << "Failed to load video data: " << file_path << std::endl;
+                    }
                 }
                 break;
             }
-#endif
             case DM_DataType::Points: {
                 if (item.contains("format") && item["format"] == "dlc_csv") {
                     auto multi_point_data = load_multiple_PointData_from_dlc(file_path, item);

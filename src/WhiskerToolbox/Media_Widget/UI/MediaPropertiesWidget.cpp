@@ -229,8 +229,7 @@ void MediaPropertiesWidget::_setupFeatureTable() {
                                              DM_DataType::Points,
                                              DM_DataType::DigitalInterval,
                                              DM_DataType::Tensor,
-                                             DM_DataType::Video,
-                                             DM_DataType::Images});
+                                             DM_DataType::Media});
     ui->feature_table_widget->setDataManager(_data_manager);
     ui->feature_table_widget->populateTable();
 
@@ -335,7 +334,7 @@ void MediaPropertiesWidget::_applyFeatureSelection(QString const & feature) {
             tensor_widget->setActiveKey(key);
         }
 
-    } else if (type == DM_DataType::Video || type == DM_DataType::Images) {
+    } else if (type == DM_DataType::Media) {
         int const stacked_widget_index = 6;
         ui->stackedWidget->setCurrentIndex(stacked_widget_index);
         auto processing_widget = dynamic_cast<MediaProcessing_Widget *>(ui->stackedWidget->widget(stacked_widget_index));

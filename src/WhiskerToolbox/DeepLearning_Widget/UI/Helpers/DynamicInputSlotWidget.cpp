@@ -149,7 +149,7 @@ void DynamicInputSlotWidget::_refreshSourceCombo() {
     if (!_dm) return;
 
     auto const all_types = std::vector<DM_DataType>{
-            DM_DataType::Video, DM_DataType::Images,
+            DM_DataType::Media,
             DM_DataType::Points, DM_DataType::Mask,
             DM_DataType::Line};
     auto const keys = getKeysForTypes(*_dm, all_types);

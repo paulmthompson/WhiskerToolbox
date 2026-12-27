@@ -105,7 +105,7 @@ EntityId MediaData::bindDetachedPreview(
     EntityId const clock_id = clock_entity_id.isValid()
                                       ? clock_entity_id
                                       : (_time_frame ? _time_frame->containerId() : EntityId{0});
-    return registerDetachedPreviewContainer(_identity, registry, dmDataType(), clock_id);
+    return registerDetachedPreviewContainer(_identity, registry, DataTraits::dm_data_type, clock_id);
 }
 
 void MediaData::setFormat(DisplayFormat const format) {

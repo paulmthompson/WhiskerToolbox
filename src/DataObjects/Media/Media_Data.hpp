@@ -22,16 +22,30 @@
 #include "MediaStorage.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "TypeTraits/DataTypeTraits.hpp"
 
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class MediaData final : public ObserverData {
 public:
+    /**
+     * @brief Compile-time container traits conforming to `Neuralyzer::TypeTraits::HasDataTraits`.
+     */
+    struct DataTraits : Neuralyzer::TypeTraits::DataTypeTraitsBase<MediaData, MediaStorage::ImageDataVariant> {
+        static constexpr std::string_view type_name{"MediaData"};
+        static constexpr DM_DataType dm_data_type = DM_DataType::Media;
+        static constexpr bool is_ragged = false;
+        static constexpr bool is_temporal = true;
+        static constexpr bool has_entity_ids = false;
+        static constexpr bool is_spatial = false;
+    };
+
     enum class MediaType {
         Video,
         Images,
@@ -319,8 +333,8 @@ public:
 
     [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
 
-    [[nodiscard]] DM_DataType dmDataType() const {
-        return (getMediaType() == MediaType::Images) ? DM_DataType::Images : DM_DataType::Video;
+    [[nodiscard]] static constexpr DM_DataType dmDataType() noexcept {
+        return DataTraits::dm_data_type;
     }
 
     void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,

@@ -70,6 +70,7 @@ target_link_libraries(MediaData PUBLIC
     Entity                   # Entity
     nlohmann_json::nlohmann_json  # For JSON support
     DataTypeEnum                 # DataTypeEnum
+    DataTypeTraits               # DataTypeTraits
 )
 
 target_link_libraries(MediaData PRIVATE CoreUtilities)

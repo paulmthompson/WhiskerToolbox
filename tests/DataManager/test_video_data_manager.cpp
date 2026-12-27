@@ -50,15 +50,20 @@ TEST_CASE("DataManager::getType video MediaData tests", "[DataManager][Video]") 
         auto video_data = makeVideoMedia();
         dm.setData<MediaData>("test_video", video_data, TimeKey("time"));
 
-        // Should be correctly identified as Video
-        REQUIRE(dm.getType("test_video") == DM_DataType::Video);
+        // Container-level DM_DataType is Media
+        REQUIRE(dm.getType("test_video") == DM_DataType::Media);
 
-        // Should not be identified as other types
-        REQUIRE(dm.getType("test_video") != DM_DataType::Images);
+        // Should not be identified as non-media types
         REQUIRE(dm.getType("test_video") != DM_DataType::Points);
         REQUIRE(dm.getType("test_video") != DM_DataType::Line);
         REQUIRE(dm.getType("test_video") != DM_DataType::Mask);
         REQUIRE(dm.getType("test_video") != DM_DataType::Unknown);
+
+        // Storage backend identifies it as Video
+        auto fetched = dm.getData<MediaData>("test_video");
+        REQUIRE(fetched != nullptr);
+        REQUIRE(fetched->getMediaType() == MediaData::MediaType::Video);
+        REQUIRE(fetched->getStorageType() == MediaStorageType::Video);
     }
 
     SECTION("Multiple media storage types coexisting") {
@@ -69,37 +74,38 @@ TEST_CASE("DataManager::getType video MediaData tests", "[DataManager][Video]") 
         dm.setData<MediaData>("my_video", video_data, TimeKey("time"));
         dm.setData<MediaData>("my_images", image_data, TimeKey("time"));
 
-        // Each should be correctly identified
-        REQUIRE(dm.getType("my_video") == DM_DataType::Video);
-        REQUIRE(dm.getType("my_images") == DM_DataType::Images);
-
-        // Cross-check that they don't interfere with each other
-        REQUIRE(dm.getType("my_video") != dm.getType("my_images"));
+        // Both report DM_DataType::Media while preserving distinct storage MediaTypes
+        REQUIRE(dm.getType("my_video") == DM_DataType::Media);
+        REQUIRE(dm.getType("my_images") == DM_DataType::Media);
+        REQUIRE(dm.getData<MediaData>("my_video")->getMediaType() == MediaData::MediaType::Video);
+        REQUIRE(dm.getData<MediaData>("my_images")->getMediaType() == MediaData::MediaType::Images);
     }
 
     SECTION("Storage-backed MediaData type discrimination") {
-        // Test that video-backed and image-backed MediaData instances are
-        // distinguished by their storage backend through MediaData::dmDataType()
         auto video_data = makeVideoMedia();
         auto image_data = makeImageMedia();
 
         dm.setData<MediaData>("poly_video", video_data, TimeKey("time"));
         dm.setData<MediaData>("poly_images", image_data, TimeKey("time"));
 
-        REQUIRE(dm.getType("poly_video") == DM_DataType::Video);
-        REQUIRE(dm.getType("poly_images") == DM_DataType::Images);
+        REQUIRE(dm.getType("poly_video") == DM_DataType::Media);
+        REQUIRE(dm.getType("poly_images") == DM_DataType::Media);
+        REQUIRE(dm.getData<MediaData>("poly_video")->getMediaType() == MediaData::MediaType::Video);
+        REQUIRE(dm.getData<MediaData>("poly_images")->getMediaType() == MediaData::MediaType::Images);
     }
 
     SECTION("Replacing data updates type correctly") {
         // Start with video-backed MediaData
         auto video_data = makeVideoMedia();
         dm.setData<MediaData>("replaceable", video_data, TimeKey("time"));
-        REQUIRE(dm.getType("replaceable") == DM_DataType::Video);
+        REQUIRE(dm.getType("replaceable") == DM_DataType::Media);
+        REQUIRE(dm.getData<MediaData>("replaceable")->getMediaType() == MediaData::MediaType::Video);
 
         // Replace with image-backed MediaData
         auto image_data = makeImageMedia();
         dm.setData<MediaData>("replaceable", image_data, TimeKey("time"));
-        REQUIRE(dm.getType("replaceable") == DM_DataType::Images);
+        REQUIRE(dm.getType("replaceable") == DM_DataType::Media);
+        REQUIRE(dm.getData<MediaData>("replaceable")->getMediaType() == MediaData::MediaType::Images);
 
         // Replace with completely different type
         dm.setData<PointData>("replaceable", TimeKey("time"));

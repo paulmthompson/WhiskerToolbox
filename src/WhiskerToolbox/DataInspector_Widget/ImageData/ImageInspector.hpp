@@ -3,15 +3,15 @@
 
 /**
  * @file ImageInspector.hpp
- * @brief Inspector widget for MediaData (images/video)
- * 
- * ImageInspector provides inspection capabilities for MediaData objects.
- * 
- * ## Features
- * - Data change callbacks for image/media data
- * 
- * Note: Image table view is provided by ImageDataView in the view panel.
- * 
+ * @brief Inspector widget for `MediaData` containers.
+ *
+ * `ImageInspector` manages observer callbacks and inspector lifecycle for a selected
+ * `MediaData` key in the properties panel while delegating tabular frame display to
+ * `ImageDataView`.
+ *
+ * @note Owns only inspector lifecycle and observer registration; does not own pixel buffers,
+ *       media storage backends, or tabular frame rendering.
+ *
  * @see BaseInspector for the base class
  * @see ImageDataView for the table view
  */
@@ -35,9 +35,9 @@ public:
      * @param parent Parent widget
      */
     explicit ImageInspector(
-        std::shared_ptr<DataManager> data_manager,
-        GroupManager * group_manager = nullptr,
-        QWidget * parent = nullptr);
+            std::shared_ptr<DataManager> data_manager,
+            GroupManager * group_manager = nullptr,
+            QWidget * parent = nullptr);
 
     ~ImageInspector() override;
 
@@ -49,12 +49,12 @@ public:
     void removeCallbacks() override;
     void updateView() override;
 
-    [[nodiscard]] DM_DataType getDataType() const override { return DM_DataType::Images; }
+    [[nodiscard]] DM_DataType getDataType() const override { return DM_DataType::Media; }
     [[nodiscard]] QString getTypeName() const override { return QStringLiteral("Image/Video"); }
 
     // Images don't typically have export in the same way
     [[nodiscard]] bool supportsExport() const override { return false; }
-    
+
     // Images don't support group filtering
     [[nodiscard]] bool supportsGroupFiltering() const override { return false; }
 
@@ -68,4 +68,4 @@ private:
     void _assignCallbacks();
 };
 
-#endif // IMAGE_INSPECTOR_HPP
+#endif// IMAGE_INSPECTOR_HPP

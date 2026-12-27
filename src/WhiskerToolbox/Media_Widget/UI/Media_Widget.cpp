@@ -236,7 +236,7 @@ void Media_Widget::_pruneRemovedFeatures() {
         }
 
         auto const type = _data_manager->getType(key);
-        if (type != DM_DataType::Video && type != DM_DataType::Images) {
+        if (type != DM_DataType::Media) {
             remove_callbacks(key);
             _scene->removeMediaDataFromScene(key);
         }
@@ -399,7 +399,7 @@ void Media_Widget::_addFeatureToDisplay(QString const & feature, bool enabled) {
             opts.value()->is_visible() = false;
         }
         state_type = QStringLiteral("tensor");
-    } else if (type == DM_DataType::Video || type == DM_DataType::Images) {
+    } else if (type == DM_DataType::Media) {
         auto const key = QString::fromStdString(feature_key);
         auto const * opts = _state->displayOptions().get<MediaDisplayOptions>(key);
         if (!opts) {

@@ -101,7 +101,7 @@ int DataSourceComboHelper::trackedCount() const {
 std::vector<DM_DataType>
 DataSourceComboHelper::typesFromHint(std::string const & type_hint) {
 
-    if (type_hint == "MediaData") return {DM_DataType::Video, DM_DataType::Images};
+    if (type_hint == "MediaData") return {DM_DataType::Media};
     if (type_hint == "PointData") return {DM_DataType::Points};
     if (type_hint == "MaskData") return {DM_DataType::Mask};
     if (type_hint == "LineData") return {DM_DataType::Line};

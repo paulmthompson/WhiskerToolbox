@@ -580,8 +580,7 @@ TEST_CASE("DataManager::getType returns correct data types", "[DataManager][getT
 
     SECTION("Default media type") {
         // By default, DataManager has an empty MediaData with key "media"
-        // which reports DM_DataType::Video (default behavior)
-        REQUIRE(dm.getType("media") == DM_DataType::Video);
+        REQUIRE(dm.getType("media") == DM_DataType::Media);
     }
 
 #ifdef ENABLE_OPENCV
@@ -591,12 +590,15 @@ TEST_CASE("DataManager::getType returns correct data types", "[DataManager][getT
                 MediaStorageWrapper{ImageSequenceMediaStorage{}});
         dm.setData<MediaData>("test_images", image_data, TimeKey("time"));
 
-        // getType should correctly identify it as Images
-        REQUIRE(dm.getType("test_images") == DM_DataType::Images);
-
-        // Also test that it doesn't misidentify as Video
-        REQUIRE(dm.getType("test_images") != DM_DataType::Video);
+        // getType identifies all MediaData backends uniformly as DM_DataType::Media
+        REQUIRE(dm.getType("test_images") == DM_DataType::Media);
         REQUIRE(dm.getType("test_images") != DM_DataType::Unknown);
+
+        // Storage backend category distinguishes image sequences from video/empty
+        auto fetched = dm.getData<MediaData>("test_images");
+        REQUIRE(fetched != nullptr);
+        REQUIRE(fetched->getMediaType() == MediaData::MediaType::Images);
+        REQUIRE(fetched->getStorageType() == MediaStorageType::Images);
     }
 #endif
 
