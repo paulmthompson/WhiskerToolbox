@@ -255,7 +255,7 @@ public:
   - Add private `_resolveClockTicks(ClockTicks, ClockLookupMode)` and `_resolveClockTicksRange(ClockTicksInterval)` (matching `RaggedTimeSeries` 1:1 unbound fallback).
   - Add public `viewInRange(ClockTicks, ClockTicks)` / `viewInRange(ClockTicksInterval)`, `viewTimesInRange(ClockTicks, ClockTicks)` / `viewTimesInRange(ClockTicksInterval)`, `addEvent(ClockTicks, ClockLookupMode = Nearest)`, `removeEvent(ClockTicks, ClockLookupMode = Nearest)`, and `createView(source, ClockTicks, ClockTicks)` / `createView(source, ClockTicksInterval)`.
   - Add unit tests in `src/DataObjects/DigitalTimeSeries/Digital_Event_Series.test.cpp` covering `Nearest`, `Exact`, unbound 1:1 fallback, empty clock, cross-clock resolution, and `(events, entity_ids)` construction.
-- [ ] **0.3 Add `ClockTicks` / `ClockTicksInterval` interface to `DigitalIntervalSeries`:**
+- [x] **0.3 Add `ClockTicks` / `ClockTicksInterval` interface to `DigitalIntervalSeries`:**
   - Add public `viewInRange(ClockTicks, ClockTicks)` / `viewInRange(ClockTicksInterval)`, `hasIntervalAtTime(ClockTicks, ClockLookupMode = Nearest)`, `addEvent(ClockTicksInterval, ...)`, `addEvent(ClockTicks, ClockTicks, ...)`, `setEventAtTime(ClockTicks, bool, ...)`, `removeInterval(ClockTicksInterval, ...)`, `removeIntervals(std::vector<ClockTicksInterval>, ...)`, and `createView(source, ClockTicks, ClockTicks)` / `createView(source, ClockTicksInterval)`.
   - Add unit tests in `src/DataObjects/DigitalTimeSeries/Digital_Interval_Series.test.cpp` covering sub-frame overlap semantics, `Nearest`/`Exact`, unbound fallback, empty clock, and cross-clock resolution.
 

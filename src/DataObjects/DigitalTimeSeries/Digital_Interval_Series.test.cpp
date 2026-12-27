@@ -770,3 +770,151 @@ TEST_CASE("DigitalIntervalSeries - owningIntervalsSpan and owningEntityIdsSpan e
     CHECK(lazy_series->owningIntervalsSpan().empty());
     CHECK(lazy_series->owningEntityIdsSpan().empty());
 }
+
+TEST_CASE("DigitalIntervalSeries - ClockTicks mutations honor Nearest, Exact, unbound, and empty clocks",
+          "[DataManager][interval][ClockTicks]") {
+    SECTION("Non-identity bound clock with Nearest vs Exact") {
+        // Frames 0..5 at physical ticks {10, 20, 30, 40, 50, 60}
+        auto const tf = std::make_shared<TimeFrame>(std::vector<int>{10, 20, 30, 40, 50, 60});
+        DigitalIntervalSeries series;
+        series.setTimeFrame(tf);
+
+        // Exact miss is a no-op; Exact hit succeeds
+        CHECK_FALSE(series.addEvent(ClockTicks{15}, ClockTicks{30}, ClockLookupMode::Exact));
+        CHECK(series.size() == 0U);
+        CHECK(series.addEvent(ClockTicks{20}, ClockTicks{30}, ClockLookupMode::Exact));
+        REQUIRE(series.size() == 1U);
+        CHECK(series.getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{2}});
+
+        // Nearest (default) snaps [48, 62] -> frames [4, 5] (ticks [50, 60])
+        CHECK(series.addEvent(ClockTicksInterval{ClockTicks{48}, ClockTicks{62}}));
+        REQUIRE(series.size() == 2U);
+        CHECK(series.getStoredInterval(1U) == TimeFrameInterval{TimeFrameIndex{4}, TimeFrameIndex{5}});
+
+        // Inverted range is a safe no-op
+        CHECK_FALSE(series.addEvent(ClockTicks{50}, ClockTicks{20}));
+        CHECK(series.size() == 2U);
+
+        // hasIntervalAtTime with Nearest vs Exact
+        CHECK(series.hasIntervalAtTime(ClockTicks{20}, ClockLookupMode::Exact));
+        CHECK_FALSE(series.hasIntervalAtTime(ClockTicks{24}, ClockLookupMode::Exact));
+        CHECK(series.hasIntervalAtTime(ClockTicks{24}, ClockLookupMode::Nearest));
+        CHECK_FALSE(series.hasIntervalAtTime(ClockTicks{40}, ClockLookupMode::Exact));
+
+        // setEventAtTime bridges frame 3 (tick 40) to merge [1, 2] and [4, 5] into [1, 5]
+        CHECK_FALSE(series.setEventAtTime(ClockTicks{41}, true, ClockLookupMode::Exact));
+        CHECK(series.setEventAtTime(ClockTicks{41}, true, ClockLookupMode::Nearest));
+        REQUIRE(series.size() == 1U);
+        CHECK(series.getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{5}});
+
+        // Split at frame 3 (tick 40) via setEventAtTime(false)
+        CHECK(series.setEventAtTime(ClockTicks{40}, false, ClockLookupMode::Exact));
+        REQUIRE(series.size() == 2U);
+
+        // removeInterval with Exact miss vs Exact hit
+        CHECK_FALSE(series.removeInterval(
+                ClockTicksInterval{ClockTicks{21}, ClockTicks{30}}, ClockLookupMode::Exact));
+        CHECK(series.removeInterval(
+                ClockTicksInterval{ClockTicks{20}, ClockTicks{30}}, ClockLookupMode::Exact));
+        REQUIRE(series.size() == 1U);
+        CHECK(series.getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex{4}, TimeFrameIndex{5}});
+
+        // removeIntervals skips Exact misses and removes matching interval
+        size_t const removed = series.removeIntervals(
+                {ClockTicksInterval{ClockTicks{49}, ClockTicks{60}},
+                 ClockTicksInterval{ClockTicks{50}, ClockTicks{60}}},
+                ClockLookupMode::Exact);
+        CHECK(removed == 1U);
+        CHECK(series.size() == 0U);
+    }
+
+    SECTION("Unbound series falls back 1:1 to TimeFrameIndex") {
+        DigitalIntervalSeries series;
+        CHECK(series.addEvent(ClockTicks{2}, ClockTicks{4}, ClockLookupMode::Exact));
+        CHECK(series.hasIntervalAtTime(ClockTicks{3}, ClockLookupMode::Exact));
+        CHECK_FALSE(series.hasIntervalAtTime(ClockTicks{5}, ClockLookupMode::Exact));
+        CHECK(series.setEventAtTime(ClockTicks{3}, false, ClockLookupMode::Exact));
+        REQUIRE(series.size() == 2U);
+        CHECK(series.removeInterval(
+                ClockTicksInterval{ClockTicks{2}, ClockTicks{2}}, ClockLookupMode::Exact));
+        REQUIRE(series.size() == 1U);
+        CHECK(series.getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex{4}, TimeFrameIndex{4}});
+    }
+
+    SECTION("Empty bound clock is a safe no-op") {
+        DigitalIntervalSeries series;
+        series.setTimeFrame(std::make_shared<TimeFrame>());
+        CHECK_FALSE(series.addEvent(ClockTicks{0}, ClockTicks{10}));
+        CHECK_FALSE(series.setEventAtTime(ClockTicks{0}, true));
+        CHECK_FALSE(series.hasIntervalAtTime(ClockTicks{0}));
+        CHECK_FALSE(series.removeInterval(ClockTicksInterval{ClockTicks{0}, ClockTicks{10}}));
+        CHECK(series.removeIntervals({ClockTicksInterval{ClockTicks{0}, ClockTicks{10}}}) == 0U);
+    }
+}
+
+TEST_CASE("DigitalIntervalSeries - ClockTicks viewInRange and createView",
+          "[DataManager][interval][ClockTicks]") {
+    // Frames 0..5 at physical ticks {10, 20, 30, 40, 50, 60}
+    auto const tf = std::make_shared<TimeFrame>(std::vector<int>{10, 20, 30, 40, 50, 60});
+    auto const series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{1}},// [10, 20]
+            TimeFrameInterval{TimeFrameIndex{3}, TimeFrameIndex{4}},// [40, 50]
+    });
+    series->setTimeFrame(tf);
+
+    SECTION("Inclusive physical ClockTicks range query and CoW view") {
+        // Physical [15, 45] spans frames [1, 3] -> overlaps both [0, 1] and [3, 4]
+        std::vector<ClockTicksInterval> got;
+        for (auto const iv: series->viewInRange(ClockTicks{15}, ClockTicks{45})) {
+            got.push_back(iv.interval);
+        }
+        REQUIRE(got.size() == 2U);
+        CHECK(got[0] == ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        CHECK(got[1] == ClockTicksInterval{ClockTicks{40}, ClockTicks{50}});
+
+        // Physical [35, 55] spans frames [3, 4] -> overlaps only [3, 4]
+        auto const view = DigitalIntervalSeries::createView(
+                series, ClockTicksInterval{ClockTicks{35}, ClockTicks{55}});
+        REQUIRE(view != nullptr);
+        REQUIRE(view->isView());
+        REQUIRE(view->size() == 1U);
+        CHECK(view->getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex{3}, TimeFrameIndex{4}});
+    }
+
+    SECTION("Sub-frame gap, out-of-range, inverted, null, and empty-clock ranges return empty") {
+        // Sub-frame gap strictly between frame 1 (tick 20) and frame 2 (tick 30)
+        CHECK(std::ranges::empty(series->viewInRange(ClockTicks{21}, ClockTicks{29})));
+        CHECK(std::ranges::empty(series->viewInRange(ClockTicks{0}, ClockTicks{9})));
+        CHECK(std::ranges::empty(series->viewInRange(ClockTicks{61}, ClockTicks{100})));
+        CHECK(std::ranges::empty(series->viewInRange(ClockTicks{50}, ClockTicks{10})));
+
+        auto const empty_view = DigitalIntervalSeries::createView(series, ClockTicks{21}, ClockTicks{29});
+        REQUIRE(empty_view != nullptr);
+        CHECK(empty_view->isView());
+        CHECK(empty_view->size() == 0U);
+        CHECK(DigitalIntervalSeries::createView(
+                      std::shared_ptr<DigitalIntervalSeries const>{}, ClockTicks{0}, ClockTicks{10}) ==
+              nullptr);
+
+        auto const empty_clock_series = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{1}}});
+        empty_clock_series->setTimeFrame(std::make_shared<TimeFrame>());
+        CHECK(std::ranges::empty(empty_clock_series->viewInRange(ClockTicks{0}, ClockTicks{100})));
+        auto const empty_clock_view = DigitalIntervalSeries::createView(
+                empty_clock_series, ClockTicks{0}, ClockTicks{100});
+        REQUIRE(empty_clock_view != nullptr);
+        CHECK(empty_clock_view->size() == 0U);
+    }
+
+    SECTION("Unbound viewInRange falls back 1:1") {
+        DigitalIntervalSeries unbound(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex{2}, TimeFrameIndex{4}},
+                TimeFrameInterval{TimeFrameIndex{8}, TimeFrameIndex{10}}});
+        std::vector<ClockTicksInterval> got;
+        for (auto const iv: unbound.viewInRange(ClockTicksInterval{ClockTicks{3}, ClockTicks{6}})) {
+            got.push_back(iv.interval);
+        }
+        REQUIRE(got.size() == 1U);
+        CHECK(got[0] == ClockTicksInterval{ClockTicks{2}, ClockTicks{4}});
+    }
+}

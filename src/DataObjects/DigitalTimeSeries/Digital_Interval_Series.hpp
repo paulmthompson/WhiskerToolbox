@@ -319,6 +319,39 @@ public:
     }
 
     /**
+     * @brief Get overlapping intervals within an inclusive physical `ClockTicksInterval` as a lazy view.
+     *
+     * Resolves @p interval against `_time_frame` to the exact inclusive range of frames whose
+     * timestamps lie inside `[interval.start, interval.end]` (1:1 fallback when `_time_frame == nullptr`,
+     * empty view on inverted intervals, empty clocks, or out-of-range bounds).
+     */
+    [[nodiscard]] auto viewInRange(ClockTicksInterval const & interval) const {
+        std::pair<size_t, size_t> range{0U, 0U};
+        if (auto const resolved = _resolveClockTicksRange(interval); resolved.has_value()) {
+            range = _storage.getOverlappingRange(resolved->start, resolved->end);
+        }
+        TimeFrame const * time_frame = _time_frame.get();
+        return std::views::iota(range.first, range.second) |
+               std::views::transform([this, time_frame](size_t idx) {
+                   TimeFrameInterval const stored = _storage.getInterval(idx);
+                   ClockTicksInterval const ticks_iv =
+                           time_frame != nullptr
+                                   ? toClockTicksInterval(stored, *time_frame)
+                                   : ClockTicksInterval{ClockTicks{stored.start.getValue()},
+                                                        ClockTicks{stored.end.getValue()}};
+                   return ClockTicksIntervalWithId(ticks_iv, _storage.getEntityId(idx));
+               });
+    }
+
+    /**
+     * @brief Get overlapping intervals within inclusive physical `[start, end]` bounds as a lazy view.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] auto viewInRange(ClockTicks start, ClockTicks end) const {
+        return viewInRange(ClockTicksInterval{start, end});
+    }
+
+    /**
      * @brief Get overlapping intervals in a range as a lazy view of clock-tick intervals.
      *
      * @pre series time frame must be set (@ref getTimeFrame() non-null)
@@ -353,6 +386,19 @@ public:
         return _hasIntervalAtTime(converted_time);
     }
 
+    /**
+     * @brief Check if any interval contains the specified physical `ClockTicks` timestamp.
+     *
+     * Resolves @p time against `_time_frame` under @p mode (falling back 1:1 when unbound);
+     * returns `false` if resolution yields `std::nullopt` (empty clock or `ClockLookupMode::Exact` miss).
+     */
+    [[nodiscard]] bool hasIntervalAtTime(
+            ClockTicks time,
+            ClockLookupMode mode = ClockLookupMode::Nearest) const {
+        auto const resolved = _resolveClockTicks(time, mode);
+        return resolved.has_value() && _hasIntervalAtTime(*resolved);
+    }
+
     // ========== Setters ==========
 
     /**
@@ -370,6 +416,26 @@ public:
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameIndex start, TimeFrameIndex end);
 
     /**
+     * @brief Add a new interval specified in physical `ClockTicksInterval` coordinates.
+     *
+     * Resolves both endpoints against `_time_frame` under @p mode (falling back 1:1 when unbound).
+     * Returns a no-op receipt (`changed == false`) without mutating storage if `interval.start > interval.end`
+     * or if either endpoint resolves to `std::nullopt`.
+     */
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(
+            ClockTicksInterval new_interval,
+            ClockLookupMode mode = ClockLookupMode::Nearest);
+
+    /**
+     * @brief Add a new interval specified by physical `[start, end]` `ClockTicks` endpoints.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(
+            ClockTicks start,
+            ClockTicks end,
+            ClockLookupMode mode = ClockLookupMode::Nearest);
+
+    /**
      * @brief Set or clear single-frame interval coverage on a Disjoint series.
      *
      * @return Zero-allocation @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt capturing
@@ -377,6 +443,17 @@ public:
      *         or 1-frame delete (`1 -> 0`).
      */
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt setEventAtTime(TimeFrameIndex time, bool event);
+
+    /**
+     * @brief Set or clear single-frame interval coverage at a physical `ClockTicks` timestamp.
+     *
+     * Returns a no-op receipt (`changed == false`) without mutating storage if resolving @p time
+     * under @p mode yields `std::nullopt`.
+     */
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt setEventAtTime(
+            ClockTicks time,
+            bool event,
+            ClockLookupMode mode = ClockLookupMode::Nearest);
 
     /**
      * @brief Remove an exact-match interval from the series.
@@ -388,12 +465,31 @@ public:
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt removeInterval(TimeFrameInterval const & interval);
 
     /**
+     * @brief Remove an interval specified in physical `ClockTicksInterval` coordinates.
+     *
+     * Returns a no-op receipt (`changed == false`) if endpoint resolution yields `std::nullopt`
+     * or no stored interval matches the resolved bounds.
+     */
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt removeInterval(
+            ClockTicksInterval const & interval,
+            ClockLookupMode mode = ClockLookupMode::Nearest);
+
+    /**
      * @brief Remove multiple intervals from the series
      * 
      * @param intervals The intervals to remove
      * @return The number of intervals that were successfully removed
      */
     size_t removeIntervals(std::vector<TimeFrameInterval> const & intervals);
+
+    /**
+     * @brief Remove multiple intervals specified in physical `ClockTicksInterval` coordinates.
+     *
+     * Intervals whose endpoints fail to resolve under @p mode are skipped without error.
+     */
+    size_t removeIntervals(
+            std::vector<ClockTicksInterval> const & intervals,
+            ClockLookupMode mode = ClockLookupMode::Nearest);
 
     template<typename T, typename B>
     void setEventsAtTimes(std::vector<T> times, std::vector<B> events) {
@@ -724,6 +820,27 @@ public:
             TimeFrameIndex end);
 
     /**
+     * @brief Create a zero-copy CoW snapshot view filtering by inclusive physical `ClockTicksInterval`.
+     *
+     * Resolves @p interval against @p source's `TimeFrame` to the exact inclusive range of frames
+     * whose timestamps lie inside `[interval.start, interval.end]` (1:1 fallback when unbound).
+     * Returns `nullptr` if @p source is `nullptr`, or an empty view preserving layout and `TimeFrame`
+     * when no frames fall in range.
+     */
+    [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries> createView(
+            std::shared_ptr<DigitalIntervalSeries const> const & source,
+            ClockTicksInterval const & interval);
+
+    /**
+     * @brief Create a zero-copy CoW snapshot view filtering by inclusive physical `[start, end]` bounds.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries> createView(
+            std::shared_ptr<DigitalIntervalSeries const> const & source,
+            ClockTicks start,
+            ClockTicks end);
+
+    /**
      * @brief Create a zero-copy CoW snapshot view filtering by EntityIds.
      *
      * @param source Source series to create view from (owning, view, or lazy).
@@ -962,6 +1079,35 @@ private:
             TimeFrameIndex stop_index) const;
 
     // ========== Private Range Query Helpers ==========
+
+    /**
+     * @brief Resolve a physical `ClockTicks` timestamp into this series' storage `TimeFrameIndex`.
+     *
+     * Falls back 1:1 to `TimeFrameIndex{time.getValue()}` when unbound (`_time_frame == nullptr`).
+     */
+    [[nodiscard]] std::optional<TimeFrameIndex> _resolveClockTicks(
+            ClockTicks time,
+            ClockLookupMode mode = ClockLookupMode::Nearest) const;
+
+    /**
+     * @brief Resolve an inclusive physical `ClockTicksInterval` to the exact inclusive range of
+     *        storage `TimeFrameIndex` frames whose clock timestamps lie within `[start, end]`.
+     *
+     * Returns `std::nullopt` when `interval.start > interval.end`, when `_time_frame` is empty,
+     * or when no frame timestamp in `_time_frame` falls inside `[interval.start, interval.end]`.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> _resolveClockTicksRange(
+            ClockTicksInterval const & interval) const;
+
+    /**
+     * @brief Resolve both endpoints of a `ClockTicksInterval` under @p mode for mutations.
+     *
+     * Returns `std::nullopt` if `interval.start > interval.end`, if either endpoint fails to
+     * resolve under @p mode, or if the resolved start exceeds the resolved end.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> _resolveClockTicksIntervalEndpoints(
+            ClockTicksInterval const & interval,
+            ClockLookupMode mode = ClockLookupMode::Nearest) const;
 
     /**
      * @brief Convert time range from source time frame to internal time values
