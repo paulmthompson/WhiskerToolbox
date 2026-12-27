@@ -41,6 +41,23 @@ function(set_catch_discovered_tests_properties target)
     set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${_props_file}")
 endfunction()
 
+# Keep fuzz harnesses on the preset's own optimization/sanitizer flags.
+if (ENABLE_FUZZ_TESTING)
+    add_subdirectory(fuzz)
+endif()
+
+# Optional C++ compile flags applied exclusively to targets under tests/
+# (src/ and benchmark/ always inherit the preset's normal flags unchanged).
+# Examples: "-O1" (fast Catch2 builds), "-O1 -UNDEBUG", "-O0", or "" (inherit preset).
+set(WHISKERTOOLBOX_TEST_CXX_FLAGS "" CACHE STRING
+    "Extra C++ compile options applied exclusively to targets under tests/")
+
+if (WHISKERTOOLBOX_TEST_CXX_FLAGS)
+    separate_arguments(_wt_test_cxx_flags NATIVE_COMMAND "${WHISKERTOOLBOX_TEST_CXX_FLAGS}")
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:${_wt_test_cxx_flags}>)
+    message(STATUS "Test-only C++ flags (tests/): ${WHISKERTOOLBOX_TEST_CXX_FLAGS}")
+endif()
+
 add_subdirectory(Observer)
 add_subdirectory(TimeFrame)
 add_subdirectory(TimeController)
@@ -78,9 +95,5 @@ add_subdirectory(Commands)
 if (ENABLE_UI)
         add_subdirectory(PlottingOpenGL)
         add_subdirectory(WhiskerToolbox)
-endif()
-
-if (ENABLE_FUZZ_TESTING)
-        add_subdirectory(fuzz)
 endif()
 

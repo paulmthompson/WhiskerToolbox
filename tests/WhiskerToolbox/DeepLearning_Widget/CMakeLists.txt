@@ -127,6 +127,7 @@ else()
     set_property(TEST test_slot_assembler_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0")
 endif()
 
-# Use STL-only shared PCH: SlotAssembler.test.cpp includes <torch/script.h>
-# before Catch2 and `#undef CHECK`s LibTorch's CHECK macro (plus Qt `slots` conflict).
-enable_whiskertoolbox_shared_pch(test_slot_assembler)
+# Use per-target STL-only PCH inside tests/ so SlotAssembler.test.cpp matches
+# WHISKERTOOLBOX_TEST_CXX_FLAGS while keeping <torch/script.h> + `#undef CHECK`
+# isolated from Catch2 and Qt's `slots` macro.
+enable_whiskertoolbox_pch(test_slot_assembler)

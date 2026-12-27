@@ -117,7 +117,8 @@
         "binaryDir": "${sourceDir}/out/build/GCC/Release",
         "cacheVariables": {
             "CMAKE_BUILD_TYPE": "Release",
-            "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/GCC/Release"
+            "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/GCC/Release",
+            "WHISKERTOOLBOX_TEST_CXX_FLAGS": "-O1"
           }
       },
       {
@@ -148,7 +149,8 @@
         "binaryDir": "${sourceDir}/out/build/Clang/Release",
         "cacheVariables": {
             "CMAKE_BUILD_TYPE": "Release",
-            "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/Clang/Release"
+            "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/Clang/Release",
+            "WHISKERTOOLBOX_TEST_CXX_FLAGS": "-O1"
           }
       },
       {
@@ -168,7 +170,8 @@
         "binaryDir": "${sourceDir}/out/build/Clang/RelWithDebInfo",
         "cacheVariables": {
             "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-            "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/Clang/RelWithDebInfo"
+            "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/Clang/RelWithDebInfo",
+            "WHISKERTOOLBOX_TEST_CXX_FLAGS": "-O1"
           }
       },
 
