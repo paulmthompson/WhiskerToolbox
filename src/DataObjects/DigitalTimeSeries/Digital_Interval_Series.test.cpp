@@ -28,7 +28,7 @@ TEST_CASE("DigitalIntervalSeries - interval entity identity uses start and end",
     auto timeframe = makeUniformTimeFrame(1000);
     series.setTimeFrame(timeframe);
 
-    series.addEvent(TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(200)});
+    series.addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});
     series.rebuildAllEntityIds();
 
     auto const view = series.view();
@@ -42,9 +42,9 @@ TEST_CASE("DigitalIntervalSeries - interval entity identity uses start and end",
     }
 
     SECTION("identity survives unrelated interval removal") {
-        series.addEvent(TimeFrameInterval{TimeFrameIndex(500), TimeFrameIndex(600)});
+        series.addEvent(ClockTicksInterval{ClockTicks{500}, ClockTicks{600}});
         series.rebuildAllEntityIds();
-        series.removeInterval(TimeFrameInterval{TimeFrameIndex(500), TimeFrameIndex(600)});
+        series.removeInterval(ClockTicksInterval{ClockTicks{500}, ClockTicks{600}});
         series.rebuildAllEntityIds();
 
         REQUIRE(series.size() == 1);
@@ -71,12 +71,12 @@ TEST_CASE("DigitalIntervalSeries - extend preserves EntityId",
     auto timeframe = makeUniformTimeFrame(1000);
     series.setTimeFrame(timeframe);
 
-    series.addEvent(TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(200)});
+    series.addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});
     series.rebuildAllEntityIds();
 
     EntityId const original_id = series.view()[0].id();
 
-    series.addEvent(TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(250)});
+    series.addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{250}});
 
     REQUIRE(series.size() == 1);
     REQUIRE(series.view()[0].id() == original_id);
@@ -106,7 +106,7 @@ TEST_CASE("DigitalIntervalSeries - IntervalEntity supports 64-bit, negative, and
         constexpr std::int64_t kEnd = 5'000'000'000LL;
         constexpr std::int64_t kExtendedEnd = 9'000'000'000LL;
 
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{kStart}, TimeFrameIndex{kEnd}});
+        series.addEvent(ClockTicksInterval{ClockTicks{kStart}, ClockTicks{kEnd}});
         REQUIRE(series.size() == 1);
         EntityId const id = series.getStoredEntityId(0);
         REQUIRE(id.isValid());
@@ -117,7 +117,7 @@ TEST_CASE("DigitalIntervalSeries - IntervalEntity supports 64-bit, negative, and
         CHECK(series.findStartTimeByEntityId(id) == TimeFrameIndex{kStart});
 
         // Extending past 9e9 preserves EntityId
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{kStart}, TimeFrameIndex{kExtendedEnd}});
+        series.addEvent(ClockTicksInterval{ClockTicks{kStart}, ClockTicks{kExtendedEnd}});
         REQUIRE(series.size() == 1);
         CHECK(series.getStoredEntityId(0) == id);
         CHECK(series.getStoredInterval(0).end == TimeFrameIndex{kExtendedEnd});
@@ -128,8 +128,8 @@ TEST_CASE("DigitalIntervalSeries - IntervalEntity supports 64-bit, negative, and
         DigitalIntervalSeries series;
         series.setIdentityContext("trial_rel_intervals", &registry);
 
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{-500}, TimeFrameIndex{-100}});
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{-50}, TimeFrameIndex{100}});
+        series.addEvent(ClockTicksInterval{ClockTicks{-500}, ClockTicks{-100}});
+        series.addEvent(ClockTicksInterval{ClockTicks{-50}, ClockTicks{100}});
         REQUIRE(series.size() == 2);
 
         EntityId const id_neg = series.getStoredEntityId(0);
@@ -147,17 +147,17 @@ TEST_CASE("DigitalIntervalSeries - IntervalEntity supports 64-bit, negative, and
         series->setIdentityContext("overlapping_same_start", &registry);
 
         // Insert out of end-order at start_time = 100: [100,400], then [100,200], then [100,300]
-        series->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{400}});
+        series->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{400}});
         EntityId const id_400 = series->getStoredEntityId(0);
         REQUIRE(id_400.isValid());
 
-        series->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{200}});
+        series->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});
         REQUIRE(series->size() == 2);
         EntityId const id_200 = series->getStoredEntityId(0);
         CHECK(series->getStoredEntityId(1) == id_400);
         REQUIRE(id_200 != id_400);
 
-        series->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{300}});
+        series->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{300}});
         REQUIRE(series->size() == 3);
         EntityId const id_300 = series->getStoredEntityId(1);
         CHECK(series->getStoredEntityId(0) == id_200);
@@ -183,15 +183,15 @@ TEST_CASE("DigitalIntervalSeries - merge inherits earliest-start EntityId",
     auto timeframe = makeUniformTimeFrame(1000);
     series.setTimeFrame(timeframe);
 
-    series.addEvent(TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(150)});
-    series.addEvent(TimeFrameInterval{TimeFrameIndex(200), TimeFrameIndex(250)});
+    series.addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{150}});
+    series.addEvent(ClockTicksInterval{ClockTicks{200}, ClockTicks{250}});
     series.rebuildAllEntityIds();
 
     EntityId const first_id = series.view()[0].id();
     EntityId const second_id = series.view()[1].id();
     REQUIRE(first_id != second_id);
 
-    series.addEvent(TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(250)});
+    series.addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{250}});
 
     REQUIRE(series.size() == 1);
     REQUIRE(series.view()[0].id() == first_id);
@@ -204,8 +204,8 @@ TEST_CASE("Digital Interval Overlap Left", "[DataManager]") {
     DigitalIntervalSeries dis;
     auto timeframe = makeUniformTimeFrame(100);
     dis.setTimeFrame(timeframe);
-    dis.addEvent(TimeFrameIndex(0), TimeFrameIndex(10));
-    dis.addEvent(TimeFrameIndex(5), TimeFrameIndex(15));
+    dis.addEvent(ClockTicks{0}, ClockTicks{10});
+    dis.addEvent(ClockTicks{5}, ClockTicks{15});
 
     auto data = dis.view();
 
@@ -222,9 +222,9 @@ TEST_CASE("DigitalIntervalSeries - Range-based access", "[DataManager]") {
     }
     auto timeframe = std::make_shared<TimeFrame>(times);
     dis.setTimeFrame(timeframe);
-    dis.addEvent(TimeFrameIndex(0), TimeFrameIndex(10)); // Interval from 0 to 10
-    dis.addEvent(TimeFrameIndex(15), TimeFrameIndex(25));// Interval from 15 to 25
-    dis.addEvent(TimeFrameIndex(30), TimeFrameIndex(40));// Interval from 30 to 40
+    dis.addEvent(ClockTicks{0}, ClockTicks{10}); // Interval from 0 to 10
+    dis.addEvent(ClockTicks{15}, ClockTicks{25});// Interval from 15 to 25
+    dis.addEvent(ClockTicks{30}, ClockTicks{40});// Interval from 30 to 40
 
     SECTION("View-based iteration") {
         // Test using the range view directly in physical ClockTicks
@@ -266,9 +266,9 @@ TEST_CASE("DigitalIntervalSeries - Range-based access", "[DataManager]") {
 
     SECTION("Storage bounds skip intervals outside query range") {
         DigitalIntervalSeries large_dis;
-        large_dis.setTimeFrame(timeframe);
+        large_dis.setTimeFrame(makeUniformTimeFrame(220));
         for (int i = 0; i < 200; i += 20) {
-            large_dis.addEvent(TimeFrameIndex(i), TimeFrameIndex(i + 5));
+            large_dis.addEvent(ClockTicks{i}, ClockTicks{i + 5});
         }
 
         auto range = large_dis.viewInRange(ClockTicks{38}, ClockTicks{42});
@@ -302,9 +302,9 @@ TEST_CASE("DigitalIntervalSeries - view() method", "[DataManager][view]") {
     DigitalIntervalSeries dis;
     auto timeframe = makeUniformTimeFrame(100);
     dis.setTimeFrame(timeframe);
-    dis.addEvent(TimeFrameIndex(0), TimeFrameIndex(10));
-    dis.addEvent(TimeFrameIndex(20), TimeFrameIndex(30));
-    dis.addEvent(TimeFrameIndex(40), TimeFrameIndex(50));
+    dis.addEvent(ClockTicks{0}, ClockTicks{10});
+    dis.addEvent(ClockTicks{20}, ClockTicks{30});
+    dis.addEvent(ClockTicks{40}, ClockTicks{50});
 
     SECTION("Basic iteration with ClockTicksIntervalWithId accessors") {
         std::vector<ClockTicks> collected_times;
@@ -361,8 +361,8 @@ TEST_CASE("DigitalIntervalSeries - view() concept-compliant iteration", "[DataMa
     DigitalIntervalSeries dis;
     auto timeframe = makeUniformTimeFrame(1000);
     dis.setTimeFrame(timeframe);
-    dis.addEvent(TimeFrameIndex(100), TimeFrameIndex(200));
-    dis.addEvent(TimeFrameIndex(300), TimeFrameIndex(400));
+    dis.addEvent(ClockTicks{100}, ClockTicks{200});
+    dis.addEvent(ClockTicks{300}, ClockTicks{400});
 
     SECTION("ClockTicksIntervalWithId satisfies clock-tick accessors") {
         std::vector<ClockTicks> collected_times;
@@ -388,8 +388,8 @@ TEST_CASE("DigitalIntervalSeries - view() concept-compliant iteration", "[DataMa
 
 TEST_CASE("DigitalIntervalSeries - getStoredInterval", "[DataManager][view]") {
     DigitalIntervalSeries dis;
-    dis.addEvent(TimeFrameIndex(0), TimeFrameIndex(10));
-    dis.addEvent(TimeFrameIndex(20), TimeFrameIndex(30));
+    dis.addEvent(ClockTicks{0}, ClockTicks{10});
+    dis.addEvent(ClockTicks{20}, ClockTicks{30});
 
     REQUIRE(dis.getStoredInterval(0).start == TimeFrameIndex(0));
     REQUIRE(dis.getStoredInterval(0).end == TimeFrameIndex(10));
@@ -406,8 +406,8 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
         DigitalIntervalSeries series;
         auto timeframe = makeUniformTimeFrame(100);
         series.setTimeFrame(timeframe);
-        series.addEvent(TimeFrameInterval{TimeFrameIndex(0), TimeFrameIndex(10)});
-        series.addEvent(TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(15)});
+        series.addEvent(ClockTicksInterval{ClockTicks{0}, ClockTicks{10}});
+        series.addEvent(ClockTicksInterval{ClockTicks{5}, ClockTicks{15}});
         REQUIRE(series.size() == 1);
         REQUIRE(series.view()[0].value().start == ClockTicks(0));
         REQUIRE(series.view()[0].value().end == ClockTicks(15));
@@ -415,23 +415,23 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
 
     SECTION("Overlapping layout preserves intervals on addEvent") {
         auto series = DigitalIntervalSeries::createOverlapping({});
-        series->addEvent(TimeFrameInterval{TimeFrameIndex(0), TimeFrameIndex(10)});
-        series->addEvent(TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(15)});
+        series->addEvent(ClockTicksInterval{ClockTicks{0}, ClockTicks{10}});
+        series->addEvent(ClockTicksInterval{ClockTicks{5}, ClockTicks{15}});
         REQUIRE(series->layout() == IntervalLayout::Overlapping);
         REQUIRE(series->size() == 2);
     }
 
     SECTION("Overlapping layout does not suppress contained intervals") {
         auto series = DigitalIntervalSeries::createOverlapping({});
-        series->addEvent(TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(200)});
-        series->addEvent(TimeFrameInterval{TimeFrameIndex(120), TimeFrameIndex(150)});
+        series->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});
+        series->addEvent(ClockTicksInterval{ClockTicks{120}, ClockTicks{150}});
         REQUIRE(series->size() == 2);
     }
 
     SECTION("Overlapping layout rejects exact duplicate addEvent") {
         auto series = DigitalIntervalSeries::createOverlapping({});
-        series->addEvent(TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)});
-        series->addEvent(TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)});
+        series->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        series->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
         REQUIRE(series->size() == 1);
     }
 
@@ -442,7 +442,7 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
         REQUIRE(materialized->layout() == IntervalLayout::Overlapping);
 
         auto shared = std::const_pointer_cast<DigitalIntervalSeries const>(overlapping);
-        auto view = DigitalIntervalSeries::createView(shared, TimeFrameIndex(0), TimeFrameIndex(100));
+        auto view = DigitalIntervalSeries::createView(shared, ClockTicks{0}, ClockTicks{100});
         REQUIRE(view->layout() == IntervalLayout::Overlapping);
     }
 
@@ -464,7 +464,7 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
                  TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(60)}});
         overlapping->setTimeFrame(makeUniformTimeFrame(200));
         auto shared = std::const_pointer_cast<DigitalIntervalSeries const>(overlapping);
-        auto filtered = DigitalIntervalSeries::createView(shared, TimeFrameIndex(62), TimeFrameIndex(65));
+        auto filtered = DigitalIntervalSeries::createView(shared, ClockTicks{62}, ClockTicks{65});
         REQUIRE(filtered->size() == 1);
         REQUIRE(filtered->view()[0].value().start == ClockTicks(0));
         REQUIRE(filtered->view()[0].value().end == ClockTicks(100));
@@ -484,7 +484,7 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
         DigitalIntervalSeries const from_vec(raw);
         DigitalIntervalSeries from_add;
         for (auto const & iv: raw) {
-            static_cast<void>(from_add.addEvent(iv));
+            static_cast<void>(from_add.addEvent(ClockTicks{iv.start.getValue()}, ClockTicks{iv.end.getValue()}));
         }
 
         REQUIRE(from_vec.layout() == IntervalLayout::Disjoint);
@@ -530,7 +530,8 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
         REQUIRE(rm.removed_count == 1U);
         REQUIRE(series->size() == 3U);
 
-        auto const add_r = series->addEvent(mid_iv);
+        auto const add_r = series->addEvent(
+                ClockTicks{mid_iv.start.getValue()}, ClockTicks{mid_iv.end.getValue()});
         REQUIRE(add_r.changed);
         CHECK(series->size() == 4U);
         CHECK(registry->isAlive(right_id));
@@ -555,7 +556,7 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
             DigitalIntervalSeries from_vec(raw);
             DigitalIntervalSeries from_add;
             for (auto const & iv: raw) {
-                static_cast<void>(from_add.addEvent(iv));
+                static_cast<void>(from_add.addEvent(ClockTicks{iv.start.getValue()}, ClockTicks{iv.end.getValue()}));
             }
             REQUIRE(from_vec.size() == from_add.size());
             for (size_t i = 0; i < from_vec.size(); ++i) {
@@ -564,10 +565,12 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
             if (from_vec.size() > 0U) {
                 size_t const mid = from_vec.size() / 2U;
                 TimeFrameInterval const removed = from_vec.getStoredInterval(mid);
+                ClockTicksInterval const removed_ticks{
+                        ClockTicks{removed.start.getValue()}, ClockTicks{removed.end.getValue()}};
                 size_t const before = from_vec.size();
-                REQUIRE(from_vec.removeInterval(removed).changed);
+                REQUIRE(from_vec.removeInterval(removed_ticks).changed);
                 REQUIRE(from_vec.size() == before - 1U);
-                REQUIRE(from_vec.addEvent(removed).changed);
+                REQUIRE(from_vec.addEvent(removed_ticks).changed);
                 CHECK(from_vec.size() == before);
             }
 
@@ -575,7 +578,7 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
             auto ovl_vec = DigitalIntervalSeries::createOverlapping(raw);
             auto ovl_add = DigitalIntervalSeries::createOverlapping({});
             for (auto const & iv: raw) {
-                static_cast<void>(ovl_add->addEvent(iv));
+                static_cast<void>(ovl_add->addEvent(ClockTicks{iv.start.getValue()}, ClockTicks{iv.end.getValue()}));
             }
             REQUIRE(ovl_vec->size() == ovl_add->size());
             for (size_t i = 0; i < ovl_vec->size(); ++i) {
@@ -584,10 +587,12 @@ TEST_CASE("DigitalIntervalSeries - IntervalLayout", "[DataManager][interval][lay
             if (ovl_vec->size() > 0U) {
                 size_t const mid = ovl_vec->size() / 2U;
                 TimeFrameInterval const removed = ovl_vec->getStoredInterval(mid);
+                ClockTicksInterval const removed_ticks{
+                        ClockTicks{removed.start.getValue()}, ClockTicks{removed.end.getValue()}};
                 size_t const before = ovl_vec->size();
-                REQUIRE(ovl_vec->removeInterval(removed).changed);
+                REQUIRE(ovl_vec->removeInterval(removed_ticks).changed);
                 REQUIRE(ovl_vec->size() == before - 1U);
-                REQUIRE(ovl_vec->addEvent(removed).changed);
+                REQUIRE(ovl_vec->addEvent(removed_ticks).changed);
                 CHECK(ovl_vec->size() == before);
             }
         }
@@ -599,27 +604,27 @@ TEST_CASE("DigitalIntervalSeries - SortedSpliceReceipt tracks insert, no-op, res
     using Neuralyzer::Entity::Lineage::SortedSpliceReceipt;
 
     DigitalIntervalSeries series;
-    CHECK(series.addEvent(TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(12)}) ==
+    CHECK(series.addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{12}}) ==
           SortedSpliceReceipt{.n_before = 0U, .splice_pos = 0U, .removed_in = 0U, .inserted_out = 1U, .changed = true});
-    CHECK(series.addEvent(TimeFrameInterval{TimeFrameIndex(20), TimeFrameIndex(22)}) ==
+    CHECK(series.addEvent(ClockTicksInterval{ClockTicks{20}, ClockTicks{22}}) ==
           SortedSpliceReceipt{.n_before = 1U, .splice_pos = 1U, .removed_in = 0U, .inserted_out = 1U, .changed = true});
     // Middle insert between [10, 12] and [20, 22]
-    CHECK(series.addEvent(TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(17)}) ==
+    CHECK(series.addEvent(ClockTicksInterval{ClockTicks{15}, ClockTicks{17}}) ==
           SortedSpliceReceipt{.n_before = 2U, .splice_pos = 1U, .removed_in = 0U, .inserted_out = 1U, .changed = true});
     // Contained no-op
-    CHECK(series.addEvent(TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(16)}) ==
+    CHECK(series.addEvent(ClockTicksInterval{ClockTicks{15}, ClockTicks{16}}) ==
           SortedSpliceReceipt{.n_before = 3U, .changed = false});
     // 1->1 endpoint extension ([15, 17] -> [15, 18])
-    CHECK(series.setEventAtTime(TimeFrameIndex(18), true) ==
+    CHECK(series.setEventAtTime(ClockTicks{18}, true) ==
           SortedSpliceReceipt{.n_before = 3U, .splice_pos = 1U, .removed_in = 1U, .inserted_out = 1U, .changed = true});
     // 2->1 bridge merge ([15, 18] + [20, 22] via frame 19 -> [15, 22])
-    CHECK(series.setEventAtTime(TimeFrameIndex(19), true) ==
+    CHECK(series.setEventAtTime(ClockTicks{19}, true) ==
           SortedSpliceReceipt{.n_before = 3U, .splice_pos = 1U, .removed_in = 2U, .inserted_out = 1U, .changed = true});
     // 1->2 interior split ([15, 22] at frame 18 -> [15, 17] and [19, 22])
-    CHECK(series.setEventAtTime(TimeFrameIndex(18), false) ==
+    CHECK(series.setEventAtTime(ClockTicks{18}, false) ==
           SortedSpliceReceipt{.n_before = 2U, .splice_pos = 1U, .removed_in = 1U, .inserted_out = 2U, .changed = true});
     // 1->0 exact removal of [15, 17]
-    CHECK(series.removeInterval(TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(17)}) ==
+    CHECK(series.removeInterval(ClockTicksInterval{ClockTicks{15}, ClockTicks{17}}) ==
           SortedSpliceReceipt{.n_before = 3U, .splice_pos = 1U, .removed_in = 1U, .inserted_out = 0U, .changed = true});
 }
 
@@ -667,7 +672,7 @@ TEST_CASE("DigitalIntervalSeries - copyByEntityIdsWithReceipt reads View sources
             TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(7)},
             TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(18)}});
     static_cast<void>(backing->bindAndRebuildEntityIds("backing_iv", registry, clock_id));
-    auto view_src = DigitalIntervalSeries::createView(backing, TimeFrameIndex(0), TimeFrameIndex(10));
+    auto view_src = DigitalIntervalSeries::createView(backing, ClockTicks{0}, ClockTicks{10});
     REQUIRE(view_src->isView());
     REQUIRE(view_src->size() == 2U);// [1, 3] (idx 0) and [5, 7] (idx 1)
 
@@ -751,7 +756,7 @@ TEST_CASE("DigitalIntervalSeries - owningIntervalsSpan and owningEntityIdsSpan e
         CHECK(id_span[i] == owning->getStoredEntityId(i));
     }
 
-    auto view_series = DigitalIntervalSeries::createView(owning, TimeFrameIndex(0), TimeFrameIndex(15));
+    auto view_series = DigitalIntervalSeries::createView(owning, ClockTicks{0}, ClockTicks{15});
     REQUIRE(view_series->isView());
     CHECK(view_series->owningIntervalsSpan().empty());
     CHECK(view_series->owningEntityIdsSpan().empty());

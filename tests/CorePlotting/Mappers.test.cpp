@@ -282,10 +282,11 @@ TEST_CASE("TimeSeriesMapper::mapIntervals", "[Mappers][TimeSeriesMapper]") {
     auto tf = createLinearTimeFrame(100);
 
     // Create interval series
-    DigitalIntervalSeries intervals;
+    DigitalIntervalSeries intervals(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{10}},// [0, 100]
+            TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{30}}// [200, 300]
+    });
     intervals.setTimeFrame(tf);
-    intervals.addEvent(TimeFrameIndex{0}, TimeFrameIndex{10}); // [0, 100]
-    intervals.addEvent(TimeFrameIndex{20}, TimeFrameIndex{30});// [200, 300]
 
     auto layout = createLayout(0.0f, 1.0f);// center=0, height=1 -> y_bottom=-0.5
 

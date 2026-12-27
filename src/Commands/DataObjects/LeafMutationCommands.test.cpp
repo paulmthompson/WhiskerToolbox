@@ -234,8 +234,8 @@ TEST_CASE("SetDigitalEventAtTime adds, removes, handles no-ops, and undoes clean
     commands::register_core_commands();
 
     auto dm = makeDmWithTime();
-    auto events = std::make_shared<DigitalEventSeries>();
-    events->addEvent(TimeFrameIndex(10));
+    auto events = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex(10)});
     dm->setData<DigitalEventSeries>("ev", events, TimeKey("time"));
 
     commands::CommandContext ctx;
@@ -278,10 +278,10 @@ TEST_CASE("ClearIntervalRange carves ranges in O(log N + K) with exact undo rest
     commands::register_core_commands();
 
     auto dm = makeDmWithTime(200001);
-    auto series = std::make_shared<DigitalIntervalSeries>();
-    series->addEvent(TimeFrameIndex(0), TimeFrameIndex(50000));
-    series->addEvent(TimeFrameIndex(60000), TimeFrameIndex(80000));
-    series->addEvent(TimeFrameIndex(90000), TimeFrameIndex(150000));
+    auto series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex(0), TimeFrameIndex(50000)},
+            TimeFrameInterval{TimeFrameIndex(60000), TimeFrameIndex(80000)},
+            TimeFrameInterval{TimeFrameIndex(90000), TimeFrameIndex(150000)}});
     dm->setData<DigitalIntervalSeries>("iv", series, TimeKey("time"));
 
     commands::CommandContext ctx;

@@ -108,14 +108,14 @@ std::shared_ptr<DigitalIntervalSeries> createIntervalSeries(
 
 std::shared_ptr<DigitalEventSeries> createEventSeries(
         std::vector<int64_t> const & times) {
-    auto series = std::make_shared<DigitalEventSeries>();
-    for (auto t: times) {
-        series->addEvent(TimeFrameIndex(t));
-    }
+    std::vector<TimeFrameIndex> event_times;
+    event_times.reserve(times.size());
     int64_t max_time = 0;
     for (auto t: times) {
+        event_times.emplace_back(t);
         max_time = std::max(max_time, t);
     }
+    auto series = std::make_shared<DigitalEventSeries>(std::move(event_times));
     series->setTimeFrame(createIdentityTimeFrameForMax(max_time));
     return series;
 }

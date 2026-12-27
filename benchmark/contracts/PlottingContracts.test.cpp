@@ -108,7 +108,7 @@ TEST_CASE("GatherResult::gather on DigitalEventSeries scales O(N_trials) in byte
     events->setTimeFrame(tf);
     events->setIdentityContext("bench_events", &registry);
     for (std::int64_t t = 0; t < static_cast<std::int64_t>(kTimelineLen); t += 10) {
-        events->addEvent(TimeFrameIndex{t});
+        events->addEvent(ClockTicks{t});
     }
 
     auto trials_small = makeTrialIntervals(kSmallTrials, kSpacing, kWindow, tf, registry);
@@ -252,7 +252,7 @@ TEST_CASE("SceneBuilder::addGlyphs + build scales O(N) in bytes",
         events.setTimeFrame(tf);
         events.setIdentityContext("bench_events", &registry);
         for (std::size_t i = 0; i < n; ++i) {
-            events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i)});
+            events.addEvent(ClockTicks{static_cast<std::int64_t>(i)});
         }
 
         CorePlotting::SeriesLayout const layout("events", CorePlotting::LayoutTransform(0.0f, 1.0f), 0);
@@ -364,7 +364,7 @@ TEST_CASE("Steady-state plotting mappers and spatial queries perform zero heap a
         events.setTimeFrame(tf);
         events.setIdentityContext("bench_events", &registry);
         for (std::size_t i = 0; i < kEvents; ++i) {
-            events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i)});
+            events.addEvent(ClockTicks{static_cast<std::int64_t>(i)});
         }
 
         CorePlotting::SeriesLayout const layout("events", CorePlotting::LayoutTransform(0.0f, 1.0f), 0);

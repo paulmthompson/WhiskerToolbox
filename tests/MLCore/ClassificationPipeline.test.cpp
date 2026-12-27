@@ -104,11 +104,11 @@ void createLabelIntervalSeries(
         std::string const & time_key,
         std::size_t per_class = 50) {
     auto tf = dm.getTime(TimeKey(time_key));
-    auto series = std::make_shared<DigitalIntervalSeries>();
+    auto series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{
+                    TimeFrameIndex(static_cast<int64_t>(per_class)),
+                    TimeFrameIndex(static_cast<int64_t>(per_class * 2 - 1))}});
     series->setTimeFrame(tf);
-    series->addEvent(
-            TimeFrameIndex(static_cast<int64_t>(per_class)),
-            TimeFrameIndex(static_cast<int64_t>(per_class * 2 - 1)));
     dm.setData<DigitalIntervalSeries>(key, series, TimeKey(time_key));
 }
 
@@ -399,11 +399,11 @@ TEST_CASE("ClassificationPipeline: class balancing subsample",
     dm->setData<TensorData>("features", tensor, TimeKey("cam"));
 
     // Label: second portion is positive
-    auto series = std::make_shared<DigitalIntervalSeries>();
+    auto series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{
+                    TimeFrameIndex(static_cast<int64_t>(class0)),
+                    TimeFrameIndex(static_cast<int64_t>(total - 1))}});
     series->setTimeFrame(tf);
-    series->addEvent(
-            TimeFrameIndex(static_cast<int64_t>(class0)),
-            TimeFrameIndex(static_cast<int64_t>(total - 1)));
     dm->setData<DigitalIntervalSeries>("labels", series, TimeKey("cam"));
 
     MLCore::MLModelRegistry const registry;
@@ -861,11 +861,13 @@ void createEventSeries(
         std::string const & time_key,
         std::size_t per_class = 50) {
     auto tf = dm.getTime(TimeKey(time_key));
-    auto series = std::make_shared<DigitalEventSeries>();
-    series->setTimeFrame(tf);
+    std::vector<TimeFrameIndex> event_times;
+    event_times.reserve(per_class);
     for (std::size_t i = per_class; i < per_class * 2; ++i) {
-        series->addEvent(TimeFrameIndex(static_cast<std::int64_t>(i)));
+        event_times.emplace_back(static_cast<std::int64_t>(i));
     }
+    auto series = std::make_shared<DigitalEventSeries>(std::move(event_times));
+    series->setTimeFrame(tf);
     dm.setData<DigitalEventSeries>(key, series, TimeKey(time_key));
 }
 
@@ -1094,21 +1096,21 @@ std::shared_ptr<DataManager> makePhase8DM() {
     dm->setData<TensorData>("features", tensor, TimeKey("cam"));
 
     // Training labels: frames 50–99 are positive (state 1)
-    auto train_labels = std::make_shared<DigitalIntervalSeries>();
+    auto train_labels = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(99)}});
     train_labels->setTimeFrame(tf);
-    train_labels->addEvent(TimeFrameIndex(50), TimeFrameIndex(99));
     dm->setData<DigitalIntervalSeries>("train_labels", train_labels, TimeKey("cam"));
 
     // Additional training labels on the far side: frames 150–199 positive
-    auto train_labels_2 = std::make_shared<DigitalIntervalSeries>();
+    auto train_labels_2 = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(150), TimeFrameIndex(199)}});
     train_labels_2->setTimeFrame(tf);
-    train_labels_2->addEvent(TimeFrameIndex(150), TimeFrameIndex(199));
     dm->setData<DigitalIntervalSeries>("train_labels_2", train_labels_2, TimeKey("cam"));
 
     // Prediction region: frames 100–149 (the gap between training blocks)
-    auto predict_region = std::make_shared<DigitalIntervalSeries>();
+    auto predict_region = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(149)}});
     predict_region->setTimeFrame(tf);
-    predict_region->addEvent(TimeFrameIndex(100), TimeFrameIndex(149));
     dm->setData<DigitalIntervalSeries>("predict_region", predict_region, TimeKey("cam"));
 
     return dm;

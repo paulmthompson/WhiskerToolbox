@@ -474,8 +474,8 @@ TEST_CASE("DigitalIntervalSeries storage integration", "[DigitalIntervalSeries][
     SECTION("Mutations sync storage") {
         DigitalIntervalSeries series;
 
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
+        series.addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        series.addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
 
         CHECK(series.size() == 2);
 
@@ -488,12 +488,12 @@ TEST_CASE("DigitalIntervalSeries storage integration", "[DigitalIntervalSeries][
 TEST_CASE("DigitalIntervalSeries view creation by time range", "[DigitalIntervalSeries][view]") {
     auto source = std::make_shared<DigitalIntervalSeries>();
 
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{70}, TimeFrameIndex{80}});
+    source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+    source->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
+    source->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
+    source->addEvent(ClockTicksInterval{ClockTicks{70}, ClockTicks{80}});
 
-    auto view = DigitalIntervalSeries::createView(source, TimeFrameIndex{25}, TimeFrameIndex{55});
+    auto view = DigitalIntervalSeries::createView(source, ClockTicks{25}, ClockTicks{55});
 
     CHECK(view->isView());
     // Should include intervals overlapping [25, 55]: [30,40], [50,60]
@@ -512,10 +512,10 @@ TEST_CASE("DigitalIntervalSeries view creation with DataManager", "[DigitalInter
     auto source = data_manager->getData<DigitalIntervalSeries>("source_intervals");
 
     // Add intervals - they will get unique EntityIds from the registry
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{70}, TimeFrameIndex{80}});
+    source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+    source->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
+    source->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
+    source->addEvent(ClockTicksInterval{ClockTicks{70}, ClockTicks{80}});
 
     REQUIRE(source->size() == 4);
 
@@ -551,12 +551,12 @@ TEST_CASE("DigitalIntervalSeries materialization", "[DigitalIntervalSeries][mate
     auto time_frame = std::make_shared<TimeFrame>(time);
     source->setTimeFrame(time_frame);
 
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
+    source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+    source->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
+    source->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
 
     // Create a view
-    auto view = DigitalIntervalSeries::createView(source, TimeFrameIndex{25}, TimeFrameIndex{55});
+    auto view = DigitalIntervalSeries::createView(source, ClockTicks{25}, ClockTicks{55});
     CHECK(view->isView());
 
     // Materialize the view
@@ -896,9 +896,9 @@ TEST_CASE("DigitalIntervalSeries::createFromView from existing series", "[Digita
         // Create an owning series
         auto source = std::make_shared<DigitalIntervalSeries>();
         source->setTimeFrame(time_frame);
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
+        source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        source->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
+        source->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
 
         // Create a lazy transform from the series' view
         auto filtered_view = source->view() | std::views::filter([](ClockTicksIntervalWithId const & iwid) {
@@ -938,8 +938,8 @@ TEST_CASE("DigitalIntervalSeries::createFromView from existing series", "[Digita
 
         auto source = std::make_shared<DigitalIntervalSeries>();
         source->setTimeFrame(time_frame);
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{200}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{300}, TimeFrameIndex{400}});
+        source->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});
+        source->addEvent(ClockTicksInterval{ClockTicks{300}, ClockTicks{400}});
 
         // Scale intervals by 2
         auto scaled_view = source->view() | std::views::transform([](ClockTicksIntervalWithId const & iwid) {
@@ -992,9 +992,9 @@ TEST_CASE("DigitalIntervalSeries view() works with all storage backends", "[Digi
         auto tf = makeTestTimeFrame(200);
         DigitalIntervalSeries series;
         series.setTimeFrame(tf);
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
+        series.addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        series.addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
+        series.addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
 
         CHECK(series.getStorageType() == DigitalIntervalStorageType::Owning);
 
@@ -1015,12 +1015,12 @@ TEST_CASE("DigitalIntervalSeries view() works with all storage backends", "[Digi
         auto tf = makeTestTimeFrame(200);
         auto source = std::make_shared<DigitalIntervalSeries>();
         source->setTimeFrame(tf);
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{70}, TimeFrameIndex{80}});
+        source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        source->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
+        source->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
+        source->addEvent(ClockTicksInterval{ClockTicks{70}, ClockTicks{80}});
 
-        auto view_series = DigitalIntervalSeries::createView(source, TimeFrameIndex{25}, TimeFrameIndex{55});
+        auto view_series = DigitalIntervalSeries::createView(source, ClockTicks{25}, ClockTicks{55});
         view_series->setTimeFrame(tf);
 
         CHECK(view_series->getStorageType() == DigitalIntervalStorageType::View);
@@ -1073,10 +1073,10 @@ TEST_CASE("DigitalIntervalSeries viewInRange() works with all storage backends",
     SECTION("Owning storage - viewInRange()") {
         DigitalIntervalSeries series;
         series.setTimeFrame(tf);
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{70}, TimeFrameIndex{80}});
+        series.addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        series.addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
+        series.addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
+        series.addEvent(ClockTicksInterval{ClockTicks{70}, ClockTicks{80}});
 
         auto range = series.viewInRange(ClockTicks{25}, ClockTicks{55});
 
@@ -1094,13 +1094,13 @@ TEST_CASE("DigitalIntervalSeries viewInRange() works with all storage backends",
     SECTION("View storage - viewInRange()") {
         auto source = std::make_shared<DigitalIntervalSeries>();
         source->setTimeFrame(tf);
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{70}, TimeFrameIndex{80}});
+        source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        source->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
+        source->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
+        source->addEvent(ClockTicksInterval{ClockTicks{70}, ClockTicks{80}});
 
         // Create view that contains all
-        auto view_series = DigitalIntervalSeries::createView(source, TimeFrameIndex{0}, TimeFrameIndex{100});
+        auto view_series = DigitalIntervalSeries::createView(source, ClockTicks{0}, ClockTicks{100});
         view_series->setTimeFrame(tf);
 
         auto range = view_series->viewInRange(ClockTicks{35}, ClockTicks{75});
@@ -1149,8 +1149,8 @@ TEST_CASE("DigitalIntervalSeries hasIntervalAtTime() works with all backends", "
     SECTION("Owning storage") {
         DigitalIntervalSeries series;
         series.setTimeFrame(tf);
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
+        series.addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        series.addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
 
         CHECK(series.hasIntervalAtTime(ClockTicks{15}));
         CHECK(series.hasIntervalAtTime(ClockTicks{10}));// Edge
@@ -1163,12 +1163,12 @@ TEST_CASE("DigitalIntervalSeries hasIntervalAtTime() works with all backends", "
     SECTION("View storage") {
         auto source = std::make_shared<DigitalIntervalSeries>();
         source->setTimeFrame(tf);
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{110}});
+        source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        source->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
+        source->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{110}});
 
         // View only includes [50,60]
-        auto view_series = DigitalIntervalSeries::createView(source, TimeFrameIndex{40}, TimeFrameIndex{70});
+        auto view_series = DigitalIntervalSeries::createView(source, ClockTicks{40}, ClockTicks{70});
         view_series->setTimeFrame(tf);
 
         CHECK_FALSE(view_series->hasIntervalAtTime(ClockTicks{15}));// Not in view
@@ -1198,13 +1198,13 @@ TEST_CASE("DigitalIntervalSeries mutation throws for read-only storage", "[Digit
 
     SECTION("View storage - addEvent throws") {
         auto source = std::make_shared<DigitalIntervalSeries>();
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
+        source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
 
-        auto view_series = DigitalIntervalSeries::createView(source, TimeFrameIndex{0}, TimeFrameIndex{100});
+        auto view_series = DigitalIntervalSeries::createView(source, ClockTicks{0}, ClockTicks{100});
 
         // Mutation should throw or materialize internally
         // The current implementation materializes, so this test documents behavior
-        view_series->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
+        view_series->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
         CHECK(view_series->size() == 2);// Should have added after materializing
     }
 
@@ -1219,7 +1219,7 @@ TEST_CASE("DigitalIntervalSeries mutation throws for read-only storage", "[Digit
         auto lazy_series = DigitalIntervalSeries::createFromView(view, source_data.size());
 
         // Should materialize when trying to add
-        lazy_series->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
+        lazy_series->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
         CHECK(lazy_series->size() == 2);
     }
 }
@@ -1230,24 +1230,24 @@ TEST_CASE("DigitalIntervalSeries size() works with all backends", "[DigitalInter
         DigitalIntervalSeries series;
         CHECK(series.size() == 0);
 
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
+        series.addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
         CHECK(series.size() == 1);
 
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
+        series.addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
         CHECK(series.size() == 2);
     }
 
     SECTION("View storage") {
         auto source = std::make_shared<DigitalIntervalSeries>();
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{70}, TimeFrameIndex{80}});
+        source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        source->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
+        source->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
+        source->addEvent(ClockTicksInterval{ClockTicks{70}, ClockTicks{80}});
 
-        auto view1 = DigitalIntervalSeries::createView(source, TimeFrameIndex{0}, TimeFrameIndex{100});
+        auto view1 = DigitalIntervalSeries::createView(source, ClockTicks{0}, ClockTicks{100});
         CHECK(view1->size() == 4);
 
-        auto view2 = DigitalIntervalSeries::createView(source, TimeFrameIndex{25}, TimeFrameIndex{55});
+        auto view2 = DigitalIntervalSeries::createView(source, ClockTicks{25}, ClockTicks{55});
         CHECK(view2->size() == 2);// [30,40] and [50,60]
     }
 
@@ -1277,9 +1277,9 @@ TEST_CASE("DigitalIntervalSeries getStorageType() returns correct enum", "[Digit
 
     SECTION("createView returns View") {
         auto source = std::make_shared<DigitalIntervalSeries>();
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
+        source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
 
-        auto view = DigitalIntervalSeries::createView(source, TimeFrameIndex{0}, TimeFrameIndex{100});
+        auto view = DigitalIntervalSeries::createView(source, ClockTicks{0}, ClockTicks{100});
         CHECK(view->getStorageType() == DigitalIntervalStorageType::View);
         CHECK(view->isView());
         CHECK_FALSE(view->isLazy());
@@ -1301,8 +1301,8 @@ TEST_CASE("DigitalIntervalSeries materialize() from all backends", "[DigitalInte
 
     SECTION("Materialize from Owning (copy)") {
         auto source = std::make_shared<DigitalIntervalSeries>();
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
+        source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        source->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
 
         auto materialized = source->materialize();
 
@@ -1310,7 +1310,7 @@ TEST_CASE("DigitalIntervalSeries materialize() from all backends", "[DigitalInte
         CHECK(materialized->size() == 2);
 
         // Verify independence - modifying source doesn't affect materialized
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
+        source->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
         CHECK(source->size() == 3);
         CHECK(materialized->size() == 2);
     }
@@ -1319,11 +1319,11 @@ TEST_CASE("DigitalIntervalSeries materialize() from all backends", "[DigitalInte
         auto tf = makeTestTimeFrame(200);
         auto source = std::make_shared<DigitalIntervalSeries>();
         source->setTimeFrame(tf);
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
+        source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        source->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
+        source->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
 
-        auto view = DigitalIntervalSeries::createView(source, TimeFrameIndex{25}, TimeFrameIndex{55});
+        auto view = DigitalIntervalSeries::createView(source, ClockTicks{25}, ClockTicks{55});
         view->setTimeFrame(tf);
         CHECK(view->isView());
         CHECK(view->size() == 2);
@@ -1394,8 +1394,8 @@ TEST_CASE("DigitalIntervalSeries TimeFrame conversion in viewInRange()", "[Digit
     SECTION("Query with same TimeFrame (no conversion)") {
         DigitalIntervalSeries series;
         series.setTimeFrame(tf_a);
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{3}});// Times 10-30 in tf_a
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{5}, TimeFrameIndex{7}});// Times 50-70 in tf_a
+        series.addEvent(tf_a->getTimeAtIndex(TimeFrameIndex{1}), tf_a->getTimeAtIndex(TimeFrameIndex{3}));// Times 10-30 in tf_a
+        series.addEvent(tf_a->getTimeAtIndex(TimeFrameIndex{5}), tf_a->getTimeAtIndex(TimeFrameIndex{7}));// Times 50-70 in tf_a
 
         // Query in physical ClockTicks from tf_a coordinates
         auto range = series.viewInRange(
@@ -1414,7 +1414,7 @@ TEST_CASE("DigitalIntervalSeries TimeFrame conversion in viewInRange()", "[Digit
     SECTION("Query with different TimeFrame (requires conversion)") {
         DigitalIntervalSeries series;
         series.setTimeFrame(tf_a);
-        series.addEvent(TimeFrameInterval{TimeFrameIndex{2}, TimeFrameIndex{4}});// Indices 2-4 in tf_a = times 20-40
+        series.addEvent(tf_a->getTimeAtIndex(TimeFrameIndex{2}), tf_a->getTimeAtIndex(TimeFrameIndex{4}));// Indices 2-4 in tf_a = times 20-40
 
         // Query using physical ClockTicks from tf_b coordinates
         // In tf_b: index 4 = time 20, index 8 = time 40
@@ -1441,19 +1441,19 @@ TEST_CASE("DigitalIntervalSeries::createView view-of-a-view strictly intersects 
     auto source = std::make_shared<DigitalIntervalSeries>();
     source->setTimeFrame(makeTestTimeFrame(120));
     source->setIdentityContext("test_intervals_vov", &registry);
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{70}, TimeFrameIndex{80}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{90}, TimeFrameIndex{100}});
+    source->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+    source->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
+    source->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{60}});
+    source->addEvent(ClockTicksInterval{ClockTicks{70}, ClockTicks{80}});
+    source->addEvent(ClockTicksInterval{ClockTicks{90}, ClockTicks{100}});
     REQUIRE(source->size() == 5);
 
     SECTION("Time-range view of time-range view cannot widen beyond parent") {
-        auto view1 = DigitalIntervalSeries::createView(source, TimeFrameIndex{30}, TimeFrameIndex{80});
+        auto view1 = DigitalIntervalSeries::createView(source, ClockTicks{30}, ClockTicks{80});
         REQUIRE(view1->size() == 3);// [30,40], [50,60], [70,80]
 
         // Query wider on left [0, 55] -> must intersect with view1 -> [30,40], [50,60]
-        auto view2 = DigitalIntervalSeries::createView(view1, TimeFrameIndex{0}, TimeFrameIndex{55});
+        auto view2 = DigitalIntervalSeries::createView(view1, ClockTicks{0}, ClockTicks{55});
         REQUIRE(view2->isView());
         REQUIRE(view2->size() == 2);
         CHECK(view2->view()[0].interval.start == ClockTicks{30});
@@ -1484,14 +1484,14 @@ TEST_CASE("DigitalIntervalSeries::createView view-of-a-view strictly intersects 
         auto view1 = DigitalIntervalSeries::createView(source, filter);// [10,20], [50,60], [90,100]
         REQUIRE(view1->size() == 3);
 
-        auto view2 = DigitalIntervalSeries::createView(view1, TimeFrameIndex{0}, TimeFrameIndex{75});
+        auto view2 = DigitalIntervalSeries::createView(view1, ClockTicks{0}, ClockTicks{75});
         REQUIRE(view2->size() == 2);
         CHECK(view2->view()[0].interval.start == ClockTicks{10});
         CHECK(view2->view()[1].interval.start == ClockTicks{50});
     }
 
     SECTION("EntityId view of time-range view preserves time-range filter") {
-        auto view1 = DigitalIntervalSeries::createView(source, TimeFrameIndex{30}, TimeFrameIndex{80});// [30,40], [50,60], [70,80]
+        auto view1 = DigitalIntervalSeries::createView(source, ClockTicks{30}, ClockTicks{80});// [30,40], [50,60], [70,80]
         std::unordered_set<EntityId> filter{source->view()[0].entity_id, source->view()[2].entity_id, source->view()[4].entity_id};
         auto view2 = DigitalIntervalSeries::createView(view1, filter);
         REQUIRE(view2->size() == 1);
@@ -1625,7 +1625,7 @@ TEST_CASE("DigitalIntervalSeries Step 3.1d prefix_max_end overlapping queries, i
 
         // View over [50, 60] drops interior hole [10, 20], keeping [0, 100] and [50, 60]
         auto const shared_with_hole = std::const_pointer_cast<DigitalIntervalSeries const>(with_hole);
-        auto hole_view = DigitalIntervalSeries::createView(shared_with_hole, TimeFrameIndex{50}, TimeFrameIndex{60});
+        auto hole_view = DigitalIntervalSeries::createView(shared_with_hole, ClockTicks{50}, ClockTicks{60});
         REQUIRE(hole_view->size() == 2U);
         CHECK(hole_view->getStoredInterval(0) == TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{100}});
         CHECK(hole_view->getStoredInterval(1) == TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
@@ -1638,7 +1638,7 @@ TEST_CASE("DigitalIntervalSeries Step 3.1d prefix_max_end overlapping queries, i
                  TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{50}}},
                 tf);
         auto const shared_sliding = std::const_pointer_cast<DigitalIntervalSeries const>(sliding);
-        auto contig_view = DigitalIntervalSeries::createView(shared_sliding, TimeFrameIndex{15}, TimeFrameIndex{25});
+        auto contig_view = DigitalIntervalSeries::createView(shared_sliding, ClockTicks{15}, ClockTicks{25});
         REQUIRE(contig_view->size() == 3U);
         CHECK(contig_view->getStorageCache().isValid());
         CHECK(contig_view->hasIntervalAtTime(ClockTicks{35}));
@@ -1646,7 +1646,7 @@ TEST_CASE("DigitalIntervalSeries Step 3.1d prefix_max_end overlapping queries, i
 
         // View-of-a-view over contiguous overlapping view stays contiguous when hole-free
         auto const shared_contig_view = std::const_pointer_cast<DigitalIntervalSeries const>(contig_view);
-        auto nested_contig = DigitalIntervalSeries::createView(shared_contig_view, TimeFrameIndex{22}, TimeFrameIndex{25});
+        auto nested_contig = DigitalIntervalSeries::createView(shared_contig_view, ClockTicks{22}, ClockTicks{25});
         REQUIRE(nested_contig->size() == 2U);
         CHECK(nested_contig->getStorageCache().isValid());
         CHECK(nested_contig->getStoredInterval(0) == TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{30}});
@@ -1720,7 +1720,8 @@ TEST_CASE("DigitalIntervalSeries Step 3.1d prefix_max_end overlapping queries, i
             accum += series->hasIntervalAtTime(ClockTicks{probe.getValue()}) ? 1U : 0U;
             auto const [lo, hi] = series->getStoredOverlappingRange(probe, probe + TimeFrameIndex{5});
             accum += (hi - lo);
-            auto subview = DigitalIntervalSeries::createView(shared_series, probe, probe + TimeFrameIndex{5});
+            auto subview = DigitalIntervalSeries::createView(
+                    shared_series, ClockTicks{probe.getValue()}, ClockTicks{probe.getValue() + 5});
             accum += subview->size();
         }
         auto const elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(

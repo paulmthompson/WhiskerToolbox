@@ -92,19 +92,16 @@ private:
      */
     void createBehaviorIntervals() {
         // Create behavior periods: exploration, rest, exploration
-        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>();
-
-        // Exploration period 1: time 10-25
-        behavior_intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(25));
-
-        // Rest period: time 30-40
-        behavior_intervals->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
-
-        // Exploration period 2: time 50-70
-        behavior_intervals->addEvent(TimeFrameIndex(50), TimeFrameIndex(70));
-
-        // Social interaction: time 80-95
-        behavior_intervals->addEvent(TimeFrameIndex(80), TimeFrameIndex(95));
+        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        // Exploration period 1: time 10-25
+                        TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(25)},
+                        // Rest period: time 30-40
+                        TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)},
+                        // Exploration period 2: time 50-70
+                        TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(70)},
+                        // Social interaction: time 80-95
+                        TimeFrameInterval{TimeFrameIndex(80), TimeFrameIndex(95)}});
 
         m_data_manager->setData<DigitalIntervalSeries>("BehaviorPeriods", behavior_intervals, TimeKey("behavior_time"));
     }

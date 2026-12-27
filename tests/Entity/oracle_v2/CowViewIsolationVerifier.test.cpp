@@ -116,16 +116,25 @@ TEST_CASE("ShadowOracle - FrozenCowViewPool verifies CoW detach and catches 1-UL
         REQUIRE(pool.size() == 4U);
 
         // Hammer every owning parent with destructive & reallocating mutations
-        ev->addEvent(TimeFrameIndex{2});
+        auto const ev_tf = ev->getTimeFrame();
+        REQUIRE(ev_tf != nullptr);
+        ev->addEvent(ev_tf->getTimeAtIndex(TimeFrameIndex{2}));
         ev->clear();
-        ev->addEvent(TimeFrameIndex{29});
+        ev->addEvent(ev_tf->getTimeAtIndex(TimeFrameIndex{29}));
 
-        iv_dis->addEvent(TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{30}});// Coalesce all
-        iv_dis->setEventAtTime(TimeFrameIndex{15}, false);                         // Split
+        auto const iv_dis_tf = iv_dis->getTimeFrame();
+        REQUIRE(iv_dis_tf != nullptr);
+        iv_dis->addEvent(toClockTicksInterval(
+                TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{30}}, *iv_dis_tf));// Coalesce all
+        iv_dis->setEventAtTime(iv_dis_tf->getTimeAtIndex(TimeFrameIndex{15}), false);  // Split
 
-        iv_ovl->addEvent(TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{20}});
+        auto const iv_ovl_tf = iv_ovl->getTimeFrame();
+        REQUIRE(iv_ovl_tf != nullptr);
+        iv_ovl->addEvent(toClockTicksInterval(
+                TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{20}}, *iv_ovl_tf));
         if (iv_ovl->size() > 0U) {
-            (void) iv_ovl->removeInterval(iv_ovl->getStoredInterval(0U));
+            (void) iv_ovl->removeInterval(
+                    toClockTicksInterval(iv_ovl->getStoredInterval(0U), *iv_ovl_tf));
         }
 
         std::array<float, 2> const row_a{999.0f, -999.0f};

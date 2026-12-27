@@ -48,10 +48,10 @@ TEST_CASE("Digital Event Series - Add Event", "[DataManager]") {
     DigitalEventSeries des;
 
     // Add events in arbitrary order
-    des.addEvent(TimeFrameIndex(3));
-    des.addEvent(TimeFrameIndex(1));
-    des.addEvent(TimeFrameIndex(5));
-    des.addEvent(TimeFrameIndex(2));
+    des.addEvent(ClockTicks{3});
+    des.addEvent(ClockTicks{1});
+    des.addEvent(ClockTicks{5});
+    des.addEvent(ClockTicks{2});
 
     assignTestTimeFrame(des);
 
@@ -73,7 +73,7 @@ TEST_CASE("Digital Event Series - Remove Event", "[DataManager]") {
     assignTestTimeFrame(des);
 
     // Remove an event that exists
-    bool removed = des.removeEvent(TimeFrameIndex(3));
+    bool removed = des.removeEvent(ClockTicks{3});
     REQUIRE(removed);
 
     // Check that the event was removed
@@ -88,7 +88,7 @@ TEST_CASE("Digital Event Series - Remove Event", "[DataManager]") {
     REQUIRE(collected[3] == ClockTicks(5));
 
     // Try to remove an event that doesn't exist
-    removed = des.removeEvent(TimeFrameIndex(10));
+    removed = des.removeEvent(ClockTicks{10});
     REQUIRE_FALSE(removed);
     REQUIRE(des.size() == 4);
 }
@@ -107,11 +107,11 @@ TEST_CASE("Digital Event Series - Duplicate Events", "[DataManager]") {
     DigitalEventSeries des;
 
     // Add duplicate events
-    des.addEvent(TimeFrameIndex(2));
-    des.addEvent(TimeFrameIndex(1));
-    des.addEvent(TimeFrameIndex(2));
-    des.addEvent(TimeFrameIndex(3));
-    des.addEvent(TimeFrameIndex(1));
+    des.addEvent(ClockTicks{2});
+    des.addEvent(ClockTicks{1});
+    des.addEvent(ClockTicks{2});
+    des.addEvent(ClockTicks{3});
+    des.addEvent(ClockTicks{1});
 
     assignTestTimeFrame(des);
 
@@ -135,14 +135,14 @@ TEST_CASE("Digital Event Series - Empty Series", "[DataManager]") {
     REQUIRE(std::ranges::empty(des.view()));
 
     // Removing from empty series should return false
-    bool removed = des.removeEvent(TimeFrameIndex(1));
+    bool removed = des.removeEvent(ClockTicks{1});
     REQUIRE_FALSE(removed);
 
     // Add and then remove to get back to empty
-    des.addEvent(TimeFrameIndex(5));
+    des.addEvent(ClockTicks{5});
     REQUIRE(des.size() == 1);
 
-    des.removeEvent(TimeFrameIndex(5));
+    des.removeEvent(ClockTicks{5});
     REQUIRE(des.size() == 0);
 }
 
@@ -302,9 +302,9 @@ TEST_CASE("DigitalEventSeries - Range interaction with add/remove", "[DataManage
     des.setTimeFrame(tf);
 
     // Add events
-    des.addEvent(TimeFrameIndex(1));
-    des.addEvent(TimeFrameIndex(3));
-    des.addEvent(TimeFrameIndex(5));
+    des.addEvent(ClockTicks{1});
+    des.addEvent(ClockTicks{3});
+    des.addEvent(ClockTicks{5});
 
     // Helper to collect range
     auto collectRange = [&](TimeFrameIndex start, TimeFrameIndex stop) {
@@ -322,7 +322,7 @@ TEST_CASE("DigitalEventSeries - Range interaction with add/remove", "[DataManage
     REQUIRE(collected[1] == ClockTicks(5));
 
     // Add another event in range
-    des.addEvent(TimeFrameIndex(4));
+    des.addEvent(ClockTicks{4});
     collected = collectRange(TimeFrameIndex(2), TimeFrameIndex(6));
     REQUIRE(collected.size() == 3);
     REQUIRE(collected[0] == ClockTicks(3));
@@ -330,7 +330,7 @@ TEST_CASE("DigitalEventSeries - Range interaction with add/remove", "[DataManage
     REQUIRE(collected[2] == ClockTicks(5));
 
     // Remove an event
-    des.removeEvent(TimeFrameIndex(3));
+    des.removeEvent(ClockTicks{3});
     collected = collectRange(TimeFrameIndex(2), TimeFrameIndex(6));
     REQUIRE(collected.size() == 2);
     REQUIRE(collected[0] == ClockTicks(4));
@@ -508,7 +508,7 @@ TEST_CASE("DigitalEventSeries - copyByEntityIdsWithReceipt reads View sources di
     auto backing = std::make_shared<DigitalEventSeries>(
             std::vector<TimeFrameIndex>{TimeFrameIndex(5), TimeFrameIndex(15), TimeFrameIndex(25), TimeFrameIndex(35)});
     static_cast<void>(backing->bindAndRebuildEntityIds("backing_events", registry, clock_id));
-    auto view_src = DigitalEventSeries::createView(backing, TimeFrameIndex(10), TimeFrameIndex(30));
+    auto view_src = DigitalEventSeries::createView(backing, ClockTicks{10}, ClockTicks{30});
     REQUIRE(view_src->isView());
     REQUIRE(view_src->size() == 2U);// [15 (idx 0), 25 (idx 1)]
 
@@ -610,7 +610,7 @@ TEST_CASE("DigitalEventSeries - owningEventsSpan and owningEntityIdsSpan expose 
         CHECK(ids_span[i] == owning->getStoredEntityId(i));
     }
 
-    auto view_series = DigitalEventSeries::createView(owning, TimeFrameIndex(0), TimeFrameIndex(30));
+    auto view_series = DigitalEventSeries::createView(owning, ClockTicks{0}, ClockTicks{30});
     REQUIRE(view_series->isView());
     CHECK(view_series->owningEventsSpan().empty());
     CHECK(view_series->owningEntityIdsSpan().empty());

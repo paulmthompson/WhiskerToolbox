@@ -303,7 +303,7 @@ public:
 
 ### Pass 4 — Test & Benchmark Migration
 - [x] **4.1** Migrate shared test fixtures (`StochasticDataBuilders.hpp`, `data_manager_test_fixtures.hpp`, `DigitalEventMethodTable.cpp`, `DigitalIntervalMethodTable.cpp`).
-- [ ] **4.2** Migrate remaining Catch2 / GoogleTest / Fuzz / Benchmark call sites (~85 files across `tests/`, `src/**/*.test.cpp`, and `benchmark/`) from naked `TimeFrameIndex` / `TimeFrameInterval` mutations and `createView` calls to `ClockTicks` / `ClockTicksInterval` (or `std::vector` constructors for unbound setup), populating empty default `TimeFrame` fixtures where needed.
+- [x] **4.2** Migrate remaining Catch2 / GoogleTest / Fuzz / Benchmark call sites (~85 files across `tests/`, `src/**/*.test.cpp`, and `benchmark/`) from naked `TimeFrameIndex` / `TimeFrameInterval` mutations and `createView` calls to `ClockTicks` / `ClockTicksInterval` (or `std::vector` constructors for unbound setup), populating empty default `TimeFrame` fixtures where needed.
 
 ---
 

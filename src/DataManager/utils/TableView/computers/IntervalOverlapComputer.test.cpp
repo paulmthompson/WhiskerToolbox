@@ -91,19 +91,16 @@ private:
      */
     void createBehaviorIntervals() {
         // Create behavior periods: exploration, rest, exploration
-        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>();
-
-        // Exploration period 1: time 10-25
-        behavior_intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(25));
-
-        // Rest period: time 30-40
-        behavior_intervals->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
-
-        // Exploration period 2: time 50-70
-        behavior_intervals->addEvent(TimeFrameIndex(50), TimeFrameIndex(70));
-
-        // Social interaction: time 80-95
-        behavior_intervals->addEvent(TimeFrameIndex(80), TimeFrameIndex(95));
+        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        // Exploration period 1: time 10-25
+                        TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(25)},
+                        // Rest period: time 30-40
+                        TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)},
+                        // Exploration period 2: time 50-70
+                        TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(70)},
+                        // Social interaction: time 80-95
+                        TimeFrameInterval{TimeFrameIndex(80), TimeFrameIndex(95)}});
 
         behavior_intervals->setIdentityContext("BehaviorPeriods", m_data_manager->getEntityRegistry());
         behavior_intervals->rebuildAllEntityIds();
@@ -116,19 +113,16 @@ private:
      */
     void createStimulusIntervals() {
         // Create stimulus presentation periods
-        auto stimulus_intervals = std::make_shared<DigitalIntervalSeries>();
-
-        // Stimulus 1: time 5-15 (overlaps with exploration period 1)
-        stimulus_intervals->addEvent(TimeFrameIndex(1), TimeFrameIndex(3));// Index 1-3 = time 5-15
-
-        // Stimulus 2: time 20-30 (overlaps with end of exploration 1 and start of rest)
-        stimulus_intervals->addEvent(TimeFrameIndex(4), TimeFrameIndex(6));// Index 4-6 = time 20-30
-
-        // Stimulus 3: time 45-55 (overlaps with start of exploration period 2)
-        stimulus_intervals->addEvent(TimeFrameIndex(9), TimeFrameIndex(11));// Index 9-11 = time 45-55
-
-        // Stimulus 4: time 85-95 (overlaps with social interaction)
-        stimulus_intervals->addEvent(TimeFrameIndex(17), TimeFrameIndex(19));// Index 17-19 = time 85-95
+        auto stimulus_intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        // Stimulus 1: time 5-15 (overlaps with exploration period 1)
+                        TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)},// Index 1-3 = time 5-15
+                        // Stimulus 2: time 20-30 (overlaps with end of exploration 1 and start of rest)
+                        TimeFrameInterval{TimeFrameIndex(4), TimeFrameIndex(6)},// Index 4-6 = time 20-30
+                        // Stimulus 3: time 45-55 (overlaps with start of exploration period 2)
+                        TimeFrameInterval{TimeFrameIndex(9), TimeFrameIndex(11)},// Index 9-11 = time 45-55
+                        // Stimulus 4: time 85-95 (overlaps with social interaction)
+                        TimeFrameInterval{TimeFrameIndex(17), TimeFrameIndex(19)}});// Index 17-19 = time 85-95
 
         stimulus_intervals->setIdentityContext("StimulusIntervals", m_data_manager->getEntityRegistry());
         stimulus_intervals->rebuildAllEntityIds();

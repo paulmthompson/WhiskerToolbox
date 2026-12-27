@@ -19,8 +19,8 @@
 #include "PythonEngine.hpp"
 #include "PythonResult.hpp"
 
-#include "DataManager/DataManager.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Lines/Line_Data.hpp"
@@ -115,8 +115,8 @@ TEST_CASE("Bridge: getData returns AnalogTimeSeries created in C++", "[bridge]")
 
     // Create data in C++
     auto ts = std::make_shared<AnalogTimeSeries>(
-        std::vector<float>{10.0f, 20.0f, 30.0f},
-        std::vector<TimeFrameIndex>{TimeFrameIndex(0), TimeFrameIndex(1), TimeFrameIndex(2)});
+            std::vector<float>{10.0f, 20.0f, 30.0f},
+            std::vector<TimeFrameIndex>{TimeFrameIndex(0), TimeFrameIndex(1), TimeFrameIndex(2)});
     f.dm->setData("angle", ts, TimeKey("time"));
 
     auto r = run(f.bridge, R"(
@@ -131,9 +131,9 @@ print(data.getNumSamples())
 TEST_CASE("Bridge: getData returns DigitalEventSeries", "[bridge]") {
     BridgeFixture f;
 
-    auto des = std::make_shared<DigitalEventSeries>();
-    des->addEvent(TimeFrameIndex(5));
-    des->addEvent(TimeFrameIndex(15));
+    auto des = std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+            TimeFrameIndex(5),
+            TimeFrameIndex(15)});
     f.dm->setData("licks", des, TimeKey("time"));
 
     auto r = run(f.bridge, R"(
@@ -379,8 +379,8 @@ TEST_CASE("Bridge: exposeData injects a single data object", "[bridge][expose]")
     BridgeFixture f;
 
     auto ts = std::make_shared<AnalogTimeSeries>(
-        std::vector<float>{100.0f},
-        std::vector<TimeFrameIndex>{TimeFrameIndex(0)});
+            std::vector<float>{100.0f},
+            std::vector<TimeFrameIndex>{TimeFrameIndex(0)});
     f.dm->setData("single", ts, TimeKey("time"));
 
     REQUIRE(f.bridge.exposeData("single", "my_ts"));
@@ -488,10 +488,10 @@ TEST_CASE("Bridge: full workflow — C++ create, Python read, Python create, C++
 
     // 1. Create data in C++
     auto ts = std::make_shared<AnalogTimeSeries>(
-        std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f, 5.0f},
-        std::vector<TimeFrameIndex>{
-            TimeFrameIndex(0), TimeFrameIndex(1), TimeFrameIndex(2),
-            TimeFrameIndex(3), TimeFrameIndex(4)});
+            std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f, 5.0f},
+            std::vector<TimeFrameIndex>{
+                    TimeFrameIndex(0), TimeFrameIndex(1), TimeFrameIndex(2),
+                    TimeFrameIndex(3), TimeFrameIndex(4)});
     f.dm->setData("raw_signal", ts, TimeKey("time"));
 
     // 2. Python reads it, creates a filtered version

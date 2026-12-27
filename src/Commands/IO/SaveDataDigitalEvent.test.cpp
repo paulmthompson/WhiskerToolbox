@@ -44,12 +44,11 @@ struct RegistryInitializer {
 /// Create a CommandContext with a DigitalEventSeries populated with test events
 CommandContext makeContextWithEvents(std::string const & key) {
     auto dm = std::make_shared<DataManager>();
-    dm->setData<DigitalEventSeries>(key, TimeKey("time"));
-
-    auto events = dm->getData<DigitalEventSeries>(key);
-    events->addEvent(TimeFrameIndex(100));
-    events->addEvent(TimeFrameIndex(200));
-    events->addEvent(TimeFrameIndex(350));
+    auto events = std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+            TimeFrameIndex(100),
+            TimeFrameIndex(200),
+            TimeFrameIndex(350)});
+    dm->setData(key, events, TimeKey("time"));
 
     CommandContext ctx;
     ctx.data_manager = dm;

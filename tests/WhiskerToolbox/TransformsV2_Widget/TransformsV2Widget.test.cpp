@@ -1222,11 +1222,8 @@ std::shared_ptr<TensorData> createTestVoltageTensor() {
 }
 
 std::shared_ptr<DigitalEventSeries> createTestSpikeEvents() {
-    auto events = std::make_shared<DigitalEventSeries>();
-    events->addEvent(TimeFrameIndex{100});
-    events->addEvent(TimeFrameIndex{300});
-    events->addEvent(TimeFrameIndex{600});
-    return events;
+    return std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+            TimeFrameIndex{100}, TimeFrameIndex{300}, TimeFrameIndex{600}});
 }
 
 nlohmann::json buildWidgetStyleBinaryPipelineJson(

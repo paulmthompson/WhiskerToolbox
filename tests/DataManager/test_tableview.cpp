@@ -174,18 +174,20 @@ TEST_CASE("TableView Different TimeFrames Test", "[TableView][TimeFrame]") {
         dataManager.setTime(TimeKey("time2"), timeFrame2);
 
         // Create first DigitalIntervalSeries (will act as row selector)
-        auto intervalSeries1 = std::make_shared<DigitalIntervalSeries>();
-        intervalSeries1->addEvent(TimeFrameIndex(1), TimeFrameIndex(3)); // Interval 1-3
-        intervalSeries1->addEvent(TimeFrameIndex(5), TimeFrameIndex(7)); // Interval 5-7
-        intervalSeries1->addEvent(TimeFrameIndex(9), TimeFrameIndex(10));// Interval 9-10
+        auto intervalSeries1 = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)},   // Interval 1-3
+                        TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(7)},   // Interval 5-7
+                        TimeFrameInterval{TimeFrameIndex(9), TimeFrameIndex(10)}});// Interval 9-10
 
         dataManager.setData<DigitalIntervalSeries>("RowIntervals", intervalSeries1, TimeKey("time1"));
 
         // Create second DigitalIntervalSeries (will be used for overlap analysis)
-        auto intervalSeries2 = std::make_shared<DigitalIntervalSeries>();
-        intervalSeries2->addEvent(TimeFrameIndex(0), TimeFrameIndex(2));// Interval 0-4 (indices 0-2 in timeFrame2)
-        intervalSeries2->addEvent(TimeFrameIndex(1), TimeFrameIndex(3));// Interval 2-6 (indices 1-3 in timeFrame2)
-        intervalSeries2->addEvent(TimeFrameIndex(3), TimeFrameIndex(4));// Interval 6-8 (indices 3-4 in timeFrame2)
+        auto intervalSeries2 = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex(0), TimeFrameIndex(2)},  // Interval 0-4 (indices 0-2 in timeFrame2)
+                        TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)},  // Interval 2-6 (indices 1-3 in timeFrame2)
+                        TimeFrameInterval{TimeFrameIndex(3), TimeFrameIndex(4)}});// Interval 6-8 (indices 3-4 in timeFrame2)
 
         dataManager.setData<DigitalIntervalSeries>("ColumnIntervals", intervalSeries2, TimeKey("time2"));
 
@@ -309,18 +311,20 @@ TEST_CASE("TableView Different TimeFrames Test", "[TableView][TimeFrame]") {
         dataManager.setTime(TimeKey("coarse_time"), coarseTimeFrame);
 
         // Create first DigitalIntervalSeries (row selector) using fine timeframe
-        auto rowIntervalSeries = std::make_shared<DigitalIntervalSeries>();
-        rowIntervalSeries->addEvent(TimeFrameIndex(1000), TimeFrameIndex(2000));  // Interval 1000-2000
-        rowIntervalSeries->addEvent(TimeFrameIndex(5000), TimeFrameIndex(7000));  // Interval 5000-7000
-        rowIntervalSeries->addEvent(TimeFrameIndex(15000), TimeFrameIndex(16000));// Interval 15000-16000
+        auto rowIntervalSeries = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex(1000), TimeFrameIndex(2000)},    // Interval 1000-2000
+                        TimeFrameInterval{TimeFrameIndex(5000), TimeFrameIndex(7000)},    // Interval 5000-7000
+                        TimeFrameInterval{TimeFrameIndex(15000), TimeFrameIndex(16000)}});// Interval 15000-16000
 
         dataManager.setData<DigitalIntervalSeries>("RowIntervals", rowIntervalSeries, TimeKey("fine_time"));
 
         // Create second DigitalIntervalSeries (column data) using coarse timeframe
-        auto columnIntervalSeries = std::make_shared<DigitalIntervalSeries>();
-        columnIntervalSeries->addEvent(TimeFrameIndex(0), TimeFrameIndex(1));  // Interval 0-100
-        columnIntervalSeries->addEvent(TimeFrameIndex(5), TimeFrameIndex(7));  // Interval 500-700
-        columnIntervalSeries->addEvent(TimeFrameIndex(15), TimeFrameIndex(16));// Interval 1500-1600
+        auto columnIntervalSeries = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex(0), TimeFrameIndex(1)},    // Interval 0-100
+                        TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(7)},    // Interval 500-700
+                        TimeFrameInterval{TimeFrameIndex(15), TimeFrameIndex(16)}});// Interval 1500-1600
 
         dataManager.setData<DigitalIntervalSeries>("ColumnIntervals", columnIntervalSeries, TimeKey("coarse_time"));
 

@@ -249,13 +249,13 @@ private:
      * @brief Create behavior intervals (row intervals for testing)
      */
     void createBehaviorIntervals() {
-        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>();
-
         // Create 4 behavior periods for testing
-        behavior_intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(25));// Exploration 1
-        behavior_intervals->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));// Rest
-        behavior_intervals->addEvent(TimeFrameIndex(50), TimeFrameIndex(70));// Exploration 2
-        behavior_intervals->addEvent(TimeFrameIndex(80), TimeFrameIndex(95));// Social
+        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(25)},// Exploration 1
+                TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)},// Rest
+                TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(70)},// Exploration 2
+                TimeFrameInterval{TimeFrameIndex(80), TimeFrameIndex(95)} // Social
+        });
 
         m_data_manager->setData<DigitalIntervalSeries>("BehaviorPeriods", behavior_intervals, TimeKey("behavior_time"));
     }

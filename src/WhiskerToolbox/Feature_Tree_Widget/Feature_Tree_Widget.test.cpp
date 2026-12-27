@@ -118,10 +118,8 @@ private:
         m_data_manager->setData<AnalogTimeSeries>("test_analog", analog_data, time_key);
 
         // Add some test DigitalEventSeries
-        auto event_data = std::make_shared<DigitalEventSeries>();
-        event_data->addEvent(TimeFrameIndex(1000));
-        event_data->addEvent(TimeFrameIndex(2000));
-        event_data->addEvent(TimeFrameIndex(3000));
+        auto event_data = std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                TimeFrameIndex(1000), TimeFrameIndex(2000), TimeFrameIndex(3000)});
         m_data_manager->setData<DigitalEventSeries>("test_events", event_data, time_key);
     }
 
@@ -223,9 +221,8 @@ TEST_CASE("Feature_Tree_Widget - default grouping supports spike unit suffixes",
     data_manager->setTime(time_key, std::make_shared<TimeFrame>());
 
     auto make_events = []() {
-        auto events = std::make_shared<DigitalEventSeries>();
-        events->addEvent(TimeFrameIndex(10));
-        return events;
+        return std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex(10)});
     };
 
     data_manager->setData<DigitalEventSeries>("spikes_11a", make_events(), time_key);
@@ -440,8 +437,8 @@ TEST_CASE_METHOD(FeatureTreeWidgetTestFixture, "Feature_Tree_Widget - State Pres
         QApplication::processEvents();
 
         // Add a new feature to trigger tree rebuild
-        auto new_event_data = std::make_shared<DigitalEventSeries>();
-        new_event_data->addEvent(TimeFrameIndex(5000));
+        auto new_event_data = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex(5000)});
         TimeKey const time_key("time");
         dm.setData<DigitalEventSeries>("test_events_new", new_event_data, time_key);
 
@@ -606,8 +603,8 @@ TEST_CASE_METHOD(FeatureTreeWidgetTestFixture, "Feature_Tree_Widget - No emissio
     REQUIRE(featureSelectedCount == 0);
 
     // Trigger another rebuild by adding digital event data
-    auto event_data = std::make_shared<DigitalEventSeries>();
-    event_data->addEvent(TimeFrameIndex(1000));
+    auto event_data = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex(1000)});
     dm.setData<DigitalEventSeries>("probe_events_1", event_data, time_key);
 
     QApplication::processEvents();

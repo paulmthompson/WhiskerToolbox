@@ -32,11 +32,12 @@ namespace {
  * @brief Create a DigitalEventSeries with events at specified times
  */
 std::shared_ptr<DigitalEventSeries> createEventSeries(std::vector<int64_t> const & times) {
-    auto series = std::make_shared<DigitalEventSeries>();
+    std::vector<TimeFrameIndex> event_times;
+    event_times.reserve(times.size());
     for (auto t: times) {
-        series->addEvent(TimeFrameIndex(t));
+        event_times.emplace_back(t);
     }
-    return series;
+    return std::make_shared<DigitalEventSeries>(std::move(event_times));
 }
 
 /**

@@ -828,15 +828,15 @@ TEST_CASE("DigitalEventSeries::viewInRange steady-state queries perform zero hea
     events.setTimeFrame(tf);
     events.setIdentityContext("bench_events", &registry);
     for (std::size_t i = 0; i < kEntries; ++i) {
-        events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i)});
+        events.addEvent(ClockTicks{static_cast<std::int64_t>(i)});
     }
 
     auto const stats = measureAllocations([&] {
         std::int64_t acc = 0;
         for (std::size_t i = 0; i < kEntries; ++i) {
-            auto const start = TimeFrameIndex{static_cast<std::int64_t>(i)};
-            auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i + 10)};
-            for (auto const & ev: events.viewInRange(start, stop, *tf)) {
+            auto const start = ClockTicks{static_cast<std::int64_t>(i)};
+            auto const stop = ClockTicks{static_cast<std::int64_t>(i + 10)};
+            for (auto const & ev: events.viewInRange(start, stop)) {
                 acc += ev.time().getValue();
             }
         }
@@ -859,15 +859,15 @@ TEST_CASE("DigitalEventSeries::createView allocates O(1) bytes without copying e
     auto source = std::make_shared<DigitalEventSeries>();
     source->setIdentityContext("bench_events_view", &registry);
     for (std::size_t i = 0; i < kEvents; ++i) {
-        source->addEvent(TimeFrameIndex{static_cast<std::int64_t>(i)});
+        source->addEvent(ClockTicks{static_cast<std::int64_t>(i)});
     }
 
     std::shared_ptr<DigitalEventSeries> view1;
     auto const stats = measureAllocations([&] {
         view1 = DigitalEventSeries::createView(
                 source,
-                TimeFrameIndex{5'000},
-                TimeFrameIndex{45'000});
+                ClockTicks{5'000},
+                ClockTicks{45'000});
         return view1->size();
     });
 
@@ -881,8 +881,8 @@ TEST_CASE("DigitalEventSeries::createView allocates O(1) bytes without copying e
     auto const nested_stats = measureAllocations([&] {
         view2 = DigitalEventSeries::createView(
                 view1,
-                TimeFrameIndex{0},
-                TimeFrameIndex{25'000});
+                ClockTicks{0},
+                ClockTicks{25'000});
         return view2->size();
     });
     REQUIRE(view2->size() == 20'001);// [5000, 25000]
@@ -919,9 +919,9 @@ TEST_CASE("DigitalIntervalSeries::viewInRange steady-state queries perform zero 
     auto const stats = measureAllocations([&] {
         std::int64_t acc = 0;
         for (std::size_t i = 0; i < kEntries; ++i) {
-            auto const start = TimeFrameIndex{static_cast<std::int64_t>(i * 10)};
-            auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i * 10 + 15)};
-            for (auto const & iv: intervals.viewInRange(start, stop, *tf)) {
+            auto const start = ClockTicks{static_cast<std::int64_t>(i * 10)};
+            auto const stop = ClockTicks{static_cast<std::int64_t>(i * 10 + 15)};
+            for (auto const & iv: intervals.viewInRange(start, stop)) {
                 acc += iv.time().getValue();
             }
         }
@@ -955,8 +955,8 @@ TEST_CASE("DigitalIntervalSeries::createView allocates O(1) bytes without copyin
     auto const stats = measureAllocations([&] {
         view1 = DigitalIntervalSeries::createView(
                 source,
-                TimeFrameIndex{50'000},
-                TimeFrameIndex{450'000});
+                ClockTicks{50'000},
+                ClockTicks{450'000});
         return view1->size();
     });
 
@@ -970,8 +970,8 @@ TEST_CASE("DigitalIntervalSeries::createView allocates O(1) bytes without copyin
     auto const nested_stats = measureAllocations([&] {
         view2 = DigitalIntervalSeries::createView(
                 view1,
-                TimeFrameIndex{0},
-                TimeFrameIndex{250'000});
+                ClockTicks{0},
+                ClockTicks{250'000});
         return view2->size();
     });
     REQUIRE(view2->size() == 20'001);// [50000, 250000]

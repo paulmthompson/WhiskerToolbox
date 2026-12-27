@@ -85,16 +85,16 @@ struct MultiContainerFixture {
         p0 = pts->addAtTime(ClockTicks{5}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
         p1 = pts->addAtTime(ClockTicks{6}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
 
-        events_a->addEvent(TimeFrameIndex{10});
-        events_a->addEvent(TimeFrameIndex{20});
+        events_a->addEvent(ClockTicks{10});
+        events_a->addEvent(ClockTicks{20});
         ea_10 = events_a->getStoredEntityId(0);
         ea_20 = events_a->getStoredEntityId(1);
 
-        events_b->addEvent(TimeFrameIndex{50});
+        events_b->addEvent(ClockTicks{50});
         eb_50 = events_b->getStoredEntityId(0);
 
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
+        intervals->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        intervals->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
         iv_0 = intervals->getStoredEntityId(0);
         iv_1 = intervals->getStoredEntityId(1);
 
@@ -147,7 +147,7 @@ TEST_CASE("ShadowOracle - Bucket 0 (IdentityInvariant) accepts queries/renames a
 
     SECTION("Valid read query and detached CoW view creation") {
         auto events_a = fix.dm.getData<DigitalEventSeries>("events_a");
-        auto detached_view = DigitalEventSeries::createView(events_a, TimeFrameIndex{0}, TimeFrameIndex{25});
+        auto detached_view = DigitalEventSeries::createView(events_a, ClockTicks{0}, ClockTicks{25});
         REQUIRE(detached_view->size() == 2);
 
         IdentitySnapshot const after = captureIdentitySnapshot(fix.dm);

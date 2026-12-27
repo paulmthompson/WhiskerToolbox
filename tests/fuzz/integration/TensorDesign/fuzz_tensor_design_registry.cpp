@@ -92,11 +92,13 @@ std::shared_ptr<AnalogTimeSeries> createAnalogSeries() {
 }
 
 std::shared_ptr<DigitalEventSeries> createEventSeries() {
-    auto events = std::make_shared<DigitalEventSeries>();
-    for (int64_t const time: {10, 12, 30, 33, 50, 54}) {
-        events->addEvent(TimeFrameIndex(time));
-    }
-    return events;
+    return std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+            TimeFrameIndex(10),
+            TimeFrameIndex(12),
+            TimeFrameIndex(30),
+            TimeFrameIndex(33),
+            TimeFrameIndex(50),
+            TimeFrameIndex(54)});
 }
 
 std::shared_ptr<DigitalIntervalSeries> createIntervalSeries() {

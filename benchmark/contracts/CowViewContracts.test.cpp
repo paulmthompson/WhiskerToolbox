@@ -47,7 +47,7 @@ std::shared_ptr<DigitalEventSeries> makeLargeEventSeries(std::size_t count, Enti
     auto series = std::make_shared<DigitalEventSeries>();
     series->setIdentityContext("cow_contract_events", &registry);
     for (std::size_t i = 0; i < count; ++i) {
-        series->addEvent(TimeFrameIndex{static_cast<std::int64_t>((i + 1) * 10)});
+        series->addEvent(ClockTicks{static_cast<std::int64_t>((i + 1) * 10)});
     }
     return series;
 }
@@ -77,7 +77,7 @@ TEST_CASE("CoW Phase 1 Contract: DigitalEventSeries clear() while view alive is 
     EntityRegistry registry;
     auto source = makeLargeEventSeries(kEvents, registry);
     auto view = DigitalEventSeries::createView(
-            source, TimeFrameIndex{100'000}, TimeFrameIndex{400'000});
+            source, ClockTicks{100'000}, ClockTicks{400'000});
     REQUIRE(view->size() == 30'001);
 
     auto const stats = measureAllocations([&] {
@@ -103,13 +103,13 @@ TEST_CASE("CoW Phase 1 Contract: DigitalEventSeries no-op mutations while view a
     auto source = makeLargeEventSeries(kEvents, registry);
     auto target = std::make_shared<DigitalEventSeries>();
     auto view = DigitalEventSeries::createView(
-            source, TimeFrameIndex{100'000}, TimeFrameIndex{400'000});
+            source, ClockTicks{100'000}, ClockTicks{400'000});
     REQUIRE(view->size() == 30'001);
 
     std::unordered_set<EntityId> const missing_ids{EntityId{999'999'999}};
     auto const stats = measureAllocations([&] {
-        source->addEvent(TimeFrameIndex{10});// Duplicate
-        bool const removed = source->removeEvent(TimeFrameIndex{9'999'999});
+        source->addEvent(ClockTicks{10});// Duplicate
+        bool const removed = source->removeEvent(ClockTicks{9'999'999});
         auto const deleted = source->deleteByEntityIdsWithReceipt(missing_ids, NotifyObservers::No).removed_count;
         auto const moved = source->moveByEntityIdsWithReceipt(*target, missing_ids, NotifyObservers::No).moved_count;
         return static_cast<std::size_t>(removed) + deleted + moved;
@@ -129,18 +129,18 @@ TEST_CASE("CoW Phase 1 Contract: DigitalEventSeries burst of 50 deletes detaches
     EntityRegistry registry;
     auto source = makeLargeEventSeries(kEvents, registry);
     auto view = DigitalEventSeries::createView(
-            source, TimeFrameIndex{50'000}, TimeFrameIndex{150'000});
+            source, ClockTicks{50'000}, ClockTicks{150'000});
     REQUIRE(view->size() == 10'001);
 
     // Measure 1st delete (triggers the single CoW detach) vs next 49 deletes (must be 0 bytes!)
     auto const first_delete = measureAllocations([&] {
-        return source->removeEvent(TimeFrameIndex{10});
+        return source->removeEvent(ClockTicks{10});
     });
 
     auto const next_49_deletes = measureAllocations([&] {
         std::size_t removed = 0;
         for (std::int64_t i = 2; i <= 50; ++i) {
-            if (source->removeEvent(TimeFrameIndex{i * 10})) {
+            if (source->removeEvent(ClockTicks{i * 10})) {
                 ++removed;
             }
         }
@@ -170,13 +170,13 @@ TEST_CASE("CoW Phase 1 Contract: DigitalEventSeries mutation after view destruct
 
     {
         auto view = DigitalEventSeries::createView(
-                source, TimeFrameIndex{50'000}, TimeFrameIndex{150'000});
+                source, ClockTicks{50'000}, ClockTicks{150'000});
         REQUIRE(view->size() == 10'001);
     }
 
     // View has been destroyed -> use_count() == 1 -> removeEvent allocates 0 bytes!
     auto const stats = measureAllocations([&] {
-        return source->removeEvent(TimeFrameIndex{10});
+        return source->removeEvent(ClockTicks{10});
     });
 
     REQUIRE(source->size() == kEvents - 1);
@@ -233,18 +233,18 @@ TEST_CASE("CoW Phase 2 Contract: DigitalIntervalSeries no-op mutations while vie
     EntityRegistry registry;
     auto source = makeLargeIntervalSeries(kIntervals, registry);
     auto view = DigitalIntervalSeries::createView(
-            source, TimeFrameIndex{100'000}, TimeFrameIndex{300'000});
+            source, ClockTicks{100'000}, ClockTicks{300'000});
     REQUIRE(view->size() > 5'000);
 
-    std::vector<TimeFrameInterval> const missing_list{
-            TimeFrameInterval{TimeFrameIndex{9'999'990}, TimeFrameIndex{9'999'995}}};
+    std::vector<ClockTicksInterval> const missing_list{
+            ClockTicksInterval{ClockTicks{9'999'990}, ClockTicks{9'999'995}}};
     auto const stats = measureAllocations([&] {
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{22}, TimeFrameIndex{28}});// Fully contained in [20, 30]
+        source->addEvent(ClockTicksInterval{ClockTicks{22}, ClockTicks{28}});// Fully contained in [20, 30]
         bool const removed = static_cast<bool>(source->removeInterval(
-                TimeFrameInterval{TimeFrameIndex{9'999'990}, TimeFrameIndex{9'999'995}}));
+                ClockTicksInterval{ClockTicks{9'999'990}, ClockTicks{9'999'995}}));
         auto const removed_batch = source->removeIntervals(missing_list);
-        source->setEventAtTime(TimeFrameIndex{15}, false);// Already outside any interval
-        source->setEventAtTime(TimeFrameIndex{25}, true); // Already inside [20, 30]
+        source->setEventAtTime(ClockTicks{15}, false);// Already outside any interval
+        source->setEventAtTime(ClockTicks{25}, true); // Already inside [20, 30]
         return static_cast<std::size_t>(removed) + removed_batch;
     });
 
@@ -263,19 +263,19 @@ TEST_CASE("CoW Phase 2 Contract: DigitalIntervalSeries burst of 50 removes detac
     EntityRegistry registry;
     auto source = makeLargeIntervalSeries(kIntervals, registry);
     auto view = DigitalIntervalSeries::createView(
-            source, TimeFrameIndex{100'000}, TimeFrameIndex{300'000});
+            source, ClockTicks{100'000}, ClockTicks{300'000});
     std::size_t const expected_view_size = view->size();
     REQUIRE(expected_view_size > 5'000);
 
     auto const first_remove = measureAllocations([&] {
-        return source->removeInterval(TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{30}});
+        return source->removeInterval(ClockTicksInterval{ClockTicks{20}, ClockTicks{30}});
     });
 
     auto const next_49_removes = measureAllocations([&] {
         std::size_t removed = 0;
         for (std::int64_t i = 2; i <= 50; ++i) {
             auto const start = i * 20;
-            if (source->removeInterval(TimeFrameInterval{TimeFrameIndex{start}, TimeFrameIndex{start + 10}})) {
+            if (source->removeInterval(ClockTicksInterval{ClockTicks{start}, ClockTicks{start + 10}})) {
                 ++removed;
             }
         }
@@ -304,12 +304,12 @@ TEST_CASE("CoW Phase 2 Contract: DigitalIntervalSeries mutation after view destr
 
     {
         auto view = DigitalIntervalSeries::createView(
-                source, TimeFrameIndex{100'000}, TimeFrameIndex{300'000});
+                source, ClockTicks{100'000}, ClockTicks{300'000});
         REQUIRE(view->size() > 5'000);
     }
 
     auto const stats = measureAllocations([&] {
-        return source->removeInterval(TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{30}});
+        return source->removeInterval(ClockTicksInterval{ClockTicks{20}, ClockTicks{30}});
     });
 
     REQUIRE(source->size() == kIntervals - 1);

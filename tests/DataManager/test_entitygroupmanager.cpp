@@ -690,11 +690,11 @@ TEST_CASE("EntityGroupManager Integration - DigitalIntervalSeries Entity Lookup"
         interval_data->setTimeFrame(timeframe);
 
         // Add test intervals at different times
-        interval_data->addEvent(TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(200)});  // Index 0: 100ms duration from t=100 to t=200
-        interval_data->addEvent(TimeFrameInterval{TimeFrameIndex(300), TimeFrameIndex(350)});  // Index 1: 50ms duration from t=300 to t=350
-        interval_data->addEvent(TimeFrameInterval{TimeFrameIndex(500), TimeFrameIndex(800)});  // Index 2: 300ms duration from t=500 to t=800
-        interval_data->addEvent(TimeFrameInterval{TimeFrameIndex(1000), TimeFrameIndex(1100)});// Index 3: 100ms duration from t=1000 to t=1100
-        interval_data->addEvent(TimeFrameInterval{TimeFrameIndex(1200), TimeFrameIndex(1300)});// Index 4: 100ms duration from t=1200 to t=1300
+        interval_data->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});  // Index 0: 100ms duration from t=100 to t=200
+        interval_data->addEvent(ClockTicksInterval{ClockTicks{300}, ClockTicks{350}});  // Index 1: 50ms duration from t=300 to t=350
+        interval_data->addEvent(ClockTicksInterval{ClockTicks{500}, ClockTicks{800}});  // Index 2: 300ms duration from t=500 to t=800
+        interval_data->addEvent(ClockTicksInterval{ClockTicks{1000}, ClockTicks{1100}});// Index 3: 100ms duration from t=1000 to t=1100
+        interval_data->addEvent(ClockTicksInterval{ClockTicks{1200}, ClockTicks{1300}});// Index 4: 100ms duration from t=1200 to t=1300
 
         // Set up identity context before adding to DataManager
         interval_data->setIdentityContext("test_intervals", data_manager.getEntityRegistry());

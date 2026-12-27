@@ -34,11 +34,13 @@ namespace {
 std::shared_ptr<DigitalIntervalSeries> makeIntervalSeries(
         std::vector<std::pair<int64_t, int64_t>> const & intervals_vec,
         std::shared_ptr<TimeFrame> tf) {
-    auto series = std::make_shared<DigitalIntervalSeries>();
-    series->setTimeFrame(std::move(tf));
+    std::vector<TimeFrameInterval> intervals;
+    intervals.reserve(intervals_vec.size());
     for (auto const & [s, e]: intervals_vec) {
-        series->addEvent(TimeFrameIndex(s), TimeFrameIndex(e));
+        intervals.push_back(TimeFrameInterval{TimeFrameIndex(s), TimeFrameIndex(e)});
     }
+    auto series = std::make_shared<DigitalIntervalSeries>(std::move(intervals));
+    series->setTimeFrame(std::move(tf));
     return series;
 }
 
@@ -534,13 +536,13 @@ TEST_CASE("LabelAssembler: data entity groups supports PointData, DigitalEventSe
 
     auto ev = std::make_shared<DigitalEventSeries>();
     dm.setData("ev_key", ev, TimeKey("time"));
-    dm.getData<DigitalEventSeries>("ev_key")->addEvent(TimeFrameIndex(20));
+    dm.getData<DigitalEventSeries>("ev_key")->addEvent(ClockTicks{20});
     groups.addEntityToGroup(g0, dm.getData<DigitalEventSeries>("ev_key")->getStoredEntityId(0));
 
     auto iv = std::make_shared<DigitalIntervalSeries>();
     dm.setData("iv_key", iv, TimeKey("time"));
     dm.getData<DigitalIntervalSeries>("iv_key")->addEvent(
-            TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(35)});
+            ClockTicksInterval{ClockTicks{30}, ClockTicks{35}});
     groups.addEntityToGroup(g0, dm.getData<DigitalIntervalSeries>("iv_key")->getStoredEntityId(0));
 
     auto const row_times = makeRowTimes({10, 20, 30});
@@ -761,11 +763,9 @@ TEST_CASE("LabelAssembler: time entity groups with empty groups", "[LabelAssembl
 TEST_CASE("LabelAssembler: binary labels from events basic", "[LabelAssembler]") {
     auto tf = createLinearTimeFrame(100);
 
-    DigitalEventSeries events;
+    DigitalEventSeries events(std::vector<TimeFrameIndex>{
+            TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)});
     events.setTimeFrame(tf);
-    events.addEvent(TimeFrameIndex(10));
-    events.addEvent(TimeFrameIndex(20));
-    events.addEvent(TimeFrameIndex(30));
 
     auto row_times = makeRowTimes({5, 10, 15, 20, 25, 30, 35});
 
@@ -789,9 +789,8 @@ TEST_CASE("LabelAssembler: binary labels from events basic", "[LabelAssembler]")
 TEST_CASE("LabelAssembler: events with custom class names", "[LabelAssembler]") {
     auto tf = createLinearTimeFrame(50);
 
-    DigitalEventSeries events;
+    DigitalEventSeries events(std::vector<TimeFrameIndex>{TimeFrameIndex(10)});
     events.setTimeFrame(tf);
-    events.addEvent(TimeFrameIndex(10));
 
     auto row_times = makeRowTimes({5, 10});
 
@@ -811,11 +810,9 @@ TEST_CASE("LabelAssembler: events with custom class names", "[LabelAssembler]") 
 TEST_CASE("LabelAssembler: events all positive", "[LabelAssembler]") {
     auto tf = createLinearTimeFrame(50);
 
-    DigitalEventSeries events;
+    DigitalEventSeries events(std::vector<TimeFrameIndex>{
+            TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)});
     events.setTimeFrame(tf);
-    events.addEvent(TimeFrameIndex(10));
-    events.addEvent(TimeFrameIndex(20));
-    events.addEvent(TimeFrameIndex(30));
 
     auto row_times = makeRowTimes({10, 20, 30});
 
@@ -849,9 +846,8 @@ TEST_CASE("LabelAssembler: events all negative", "[LabelAssembler]") {
 TEST_CASE("LabelAssembler: events single row", "[LabelAssembler]") {
     auto tf = createLinearTimeFrame(50);
 
-    DigitalEventSeries events;
+    DigitalEventSeries events(std::vector<TimeFrameIndex>{TimeFrameIndex(10)});
     events.setTimeFrame(tf);
-    events.addEvent(TimeFrameIndex(10));
 
     SECTION("row matches event") {
         auto row_times = makeRowTimes({10});
@@ -883,12 +879,13 @@ TEST_CASE("LabelAssembler: events empty row_times throws", "[LabelAssembler]") {
 TEST_CASE("LabelAssembler: events dense", "[LabelAssembler]") {
     auto tf = createLinearTimeFrame(20);
 
-    DigitalEventSeries events;
-    events.setTimeFrame(tf);
+    std::vector<TimeFrameIndex> event_times;
     // Events at even indices
     for (int i = 0; i < 20; i += 2) {
-        events.addEvent(TimeFrameIndex(i));
+        event_times.emplace_back(i);
     }
+    DigitalEventSeries events(std::move(event_times));
+    events.setTimeFrame(tf);
 
     // Query all indices 0..19
     std::vector<int64_t> all_indices;

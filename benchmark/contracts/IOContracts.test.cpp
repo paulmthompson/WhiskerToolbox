@@ -383,7 +383,7 @@ TEST_CASE("IO CSV DigitalEventSeries and DigitalIntervalSeries load allocate O(N
         DigitalEventSeries events;
         events.setIdentityContext("bench_events", &registry);
         for (std::size_t i = 0; i < n; ++i) {
-            events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i * 10)});
+            events.addEvent(ClockTicks{static_cast<std::int64_t>(i * 10)});
         }
         return events;
     };
@@ -505,7 +505,7 @@ TEST_CASE("IO CSV DigitalEventSeries::save allocates O(N) bytes",
         DigitalEventSeries events;
         events.setIdentityContext("bench_events_save", &registry);
         for (std::size_t i = 0; i < n; ++i) {
-            events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i * 10)});
+            events.addEvent(ClockTicks{static_cast<std::int64_t>(i * 10)});
         }
         return events;
     };

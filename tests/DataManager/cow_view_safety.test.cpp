@@ -83,21 +83,21 @@ TEST_CASE("CoW Phase 0: DigitalEventSeries version() starts at 1, increments on 
     CHECK(source->version() == 1U);
 
     // Real addEvent increments
-    source->addEvent(TimeFrameIndex{1000});
+    source->addEvent(ClockTicks{1000});
     CHECK(source->version() == 2U);
-    source->addEvent(TimeFrameIndex{2000});
+    source->addEvent(ClockTicks{2000});
     CHECK(source->version() == 3U);
 
     // Duplicate addEvent is a no-op
-    source->addEvent(TimeFrameIndex{1000});
+    source->addEvent(ClockTicks{1000});
     CHECK(source->version() == 3U);
 
     // Missing removeEvent is a no-op
-    CHECK_FALSE(source->removeEvent(TimeFrameIndex{9999}));
+    CHECK_FALSE(source->removeEvent(ClockTicks{9999}));
     CHECK(source->version() == 3U);
 
     // Real removeEvent increments
-    CHECK(source->removeEvent(TimeFrameIndex{1000}));
+    CHECK(source->removeEvent(ClockTicks{1000}));
     CHECK(source->version() == 4U);
 
     // No-op deleteByEntityIds / moveByEntityIds
@@ -147,25 +147,25 @@ TEST_CASE("CoW Phase 0: DigitalIntervalSeries version() starts at 1, increments 
     source->setIdentityContext("ver_intervals", &registry);
     CHECK(source->version() == 1U);
 
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{500}});
+    source->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{500}});
     CHECK(source->version() == 2U);
 
     // Contained interval in Disjoint layout is a no-op
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{200}, TimeFrameIndex{300}});
+    source->addEvent(ClockTicksInterval{ClockTicks{200}, ClockTicks{300}});
     CHECK(source->version() == 2U);
 
     // Missing removeInterval / removeIntervals are no-ops
-    CHECK_FALSE(source->removeInterval(TimeFrameInterval{TimeFrameIndex{900}, TimeFrameIndex{950}}));
+    CHECK_FALSE(source->removeInterval(ClockTicksInterval{ClockTicks{900}, ClockTicks{950}}));
     CHECK(source->version() == 2U);
-    CHECK(source->removeIntervals({TimeFrameInterval{TimeFrameIndex{900}, TimeFrameIndex{950}}}) == 0);
+    CHECK(source->removeIntervals({ClockTicksInterval{ClockTicks{900}, ClockTicks{950}}}) == 0);
     CHECK(source->version() == 2U);
 
     // setEventAtTime(t, false) outside existing intervals is a no-op
-    source->setEventAtTime(TimeFrameIndex{999}, false);
+    source->setEventAtTime(ClockTicks{999}, false);
     CHECK(source->version() == 2U);
 
     // Split via setEventAtTime(t, false) increments
-    source->setEventAtTime(TimeFrameIndex{300}, false);
+    source->setEventAtTime(ClockTicks{300}, false);
     CHECK(source->version() == 3U);
 
     // rebuildAllEntityIds increments when non-empty
@@ -173,7 +173,7 @@ TEST_CASE("CoW Phase 0: DigitalIntervalSeries version() starts at 1, increments 
     CHECK(source->version() == 4U);
 
     // Real removeInterval increments
-    CHECK(source->removeInterval(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{299}}));
+    CHECK(source->removeInterval(ClockTicksInterval{ClockTicks{100}, ClockTicks{299}}));
     CHECK(source->version() == 5U);
 }
 
@@ -223,7 +223,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries view is unaffected by deletes before,
 
     // Use timestamps 1000..9000 so EntityIds (1..9) never accidentally equal timestamps.
     for (int i = 1; i <= 9; ++i) {
-        source->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 1000)});
+        source->addEvent(ClockTicks{static_cast<int64_t>(i * 1000)});
     }
     REQUIRE(source->size() == 9);
 
@@ -233,14 +233,14 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries view is unaffected by deletes before,
     }
 
     // View covers {3000, 4000, 5000, 6000, 7000} (indices 2..6)
-    auto view = DigitalEventSeries::createView(source, TimeFrameIndex{3000}, TimeFrameIndex{7000});
+    auto view = DigitalEventSeries::createView(source, ClockTicks{3000}, ClockTicks{7000});
     REQUIRE(view->isView());
     REQUIRE(view->size() == 5);
 
     // Delete before (1000), inside (5000), and after (9000) the view range
-    REQUIRE(source->removeEvent(TimeFrameIndex{1000}));
-    REQUIRE(source->removeEvent(TimeFrameIndex{5000}));
-    REQUIRE(source->removeEvent(TimeFrameIndex{9000}));
+    REQUIRE(source->removeEvent(ClockTicks{1000}));
+    REQUIRE(source->removeEvent(ClockTicks{5000}));
+    REQUIRE(source->removeEvent(ClockTicks{9000}));
     REQUIRE(source->size() == 6);
 
     // View MUST still observe its exact frozen snapshot {3000, 4000, 5000, 6000, 7000}
@@ -261,7 +261,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries view is unaffected by deletes before,
 
 TEST_CASE("CoW Phase 1: DigitalEventSeries view survives source inserts forcing reallocation",
           "[cow][phase1][DigitalEventSeries]") {
-    auto tf = makeIdentityTimeFrame(20000);
+    auto tf = makeIdentityTimeFrame(60000);
     EntityRegistry registry;
 
     auto source = std::make_shared<DigitalEventSeries>();
@@ -269,17 +269,17 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries view survives source inserts forcing 
     source->setIdentityContext("cow_events_realloc", &registry);
 
     for (int i = 0; i < 1000; ++i) {
-        source->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 10)});
+        source->addEvent(ClockTicks{static_cast<int64_t>(i * 10)});
     }
 
-    auto view = DigitalEventSeries::createView(source, TimeFrameIndex{2000}, TimeFrameIndex{6000});
+    auto view = DigitalEventSeries::createView(source, ClockTicks{2000}, ClockTicks{6000});
     REQUIRE(view->size() == 401);
     EntityId const first_id = view->view()[0].id();
     EntityId const last_id = view->view()[400].id();
 
     // Insert 5,000 new events to force multiple vector reallocations in source
     for (int i = 1000; i < 6000; ++i) {
-        source->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 10)});
+        source->addEvent(ClockTicks{static_cast<int64_t>(i * 10)});
     }
     REQUIRE(source->size() == 6000);
 
@@ -300,20 +300,20 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries nested view-of-a-view survives clear 
     root->setTimeFrame(tf);
     root->setIdentityContext("cow_events_nested", &registry);
     for (int i = 1; i <= 10; ++i) {
-        root->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 100)});
+        root->addEvent(ClockTicks{static_cast<int64_t>(i * 100)});
     }
 
     std::shared_ptr<DigitalEventSeries> view2;
     {
-        auto view1 = DigitalEventSeries::createView(root, TimeFrameIndex{200}, TimeFrameIndex{800});
-        view2 = DigitalEventSeries::createView(view1, TimeFrameIndex{400}, TimeFrameIndex{600});
+        auto view1 = DigitalEventSeries::createView(root, ClockTicks{200}, ClockTicks{800});
+        view2 = DigitalEventSeries::createView(view1, ClockTicks{400}, ClockTicks{600});
     }
     REQUIRE(view2->size() == 3);
 
     // Clear root and insert completely different timestamps
     root->clear();
     REQUIRE(root->size() == 0);
-    root->addEvent(TimeFrameIndex{9999});
+    root->addEvent(ClockTicks{9999});
     REQUIRE(root->size() == 1);
 
     // Nested view2 still holds its frozen snapshot {400, 500, 600}
@@ -337,7 +337,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries sparse EntityId view survives deleteB
     target->setIdentityContext("cow_events_target", &registry);
 
     for (int i = 1; i <= 6; ++i) {
-        source->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 500)});
+        source->addEvent(ClockTicks{static_cast<int64_t>(i * 500)});
     }
 
     EntityId const id_1000 = source->view()[1].id();
@@ -370,12 +370,12 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries rebuildAllEntityIds while view is ali
     auto source = std::make_shared<DigitalEventSeries>();
     source->setTimeFrame(tf);
     source->setIdentityContext("key_v1", &reg1);
-    source->addEvent(TimeFrameIndex{1000});
-    source->addEvent(TimeFrameIndex{2000});
-    source->addEvent(TimeFrameIndex{3000});
+    source->addEvent(ClockTicks{1000});
+    source->addEvent(ClockTicks{2000});
+    source->addEvent(ClockTicks{3000});
 
     EntityId const old_id_0 = source->view()[0].id();
-    auto view = DigitalEventSeries::createView(source, TimeFrameIndex{1000}, TimeFrameIndex{3000});
+    auto view = DigitalEventSeries::createView(source, ClockTicks{1000}, ClockTicks{3000});
     REQUIRE(view->view()[0].id() == old_id_0);
 
     // Pre-allocate offset IDs in reg2 so rebuilt IDs differ from old_id_0
@@ -469,17 +469,18 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries non-owning view rejects all mutations
     auto source = std::make_shared<DigitalEventSeries>();
     source->setTimeFrame(tf);
     source->setIdentityContext("cow_events_ro", &registry);
-    source->addEvent(TimeFrameIndex{100});
-    source->addEvent(TimeFrameIndex{200});
-    source->addEvent(TimeFrameIndex{300});
+    source->addEvent(ClockTicks{100});
+    source->addEvent(ClockTicks{200});
+    source->addEvent(ClockTicks{300});
 
-    auto view = DigitalEventSeries::createView(source, TimeFrameIndex{100}, TimeFrameIndex{300});
+    auto view = DigitalEventSeries::createView(source, ClockTicks{100}, ClockTicks{300});
     auto target = std::make_shared<DigitalEventSeries>();
     target->setTimeFrame(tf);
 
-    CHECK_THROWS_AS(view->addEvent(TimeFrameIndex{400}), std::runtime_error);
-    CHECK_THROWS_AS(view->addEvent(TimeFrameIndex{400}, EntityId{99}, NotifyObservers::No), std::runtime_error);
-    CHECK_THROWS_AS(view->removeEvent(TimeFrameIndex{100}), std::runtime_error);
+    CHECK_THROWS_AS(view->addEvent(ClockTicks{400}), std::runtime_error);
+    std::array<TimeFrameIndex, 1> const extra_event{TimeFrameIndex{400}};
+    CHECK_THROWS_AS(static_cast<void>(view->addEventsWithReceipt(extra_event, NotifyObservers::No)), std::runtime_error);
+    CHECK_THROWS_AS(view->removeEvent(ClockTicks{100}), std::runtime_error);
     CHECK_THROWS_AS(view->clear(), std::runtime_error);
     CHECK_THROWS_AS(static_cast<void>(view->deleteByEntityIdsWithReceipt({source->getStoredEntityId(0)}, NotifyObservers::No)), std::runtime_error);
     CHECK_THROWS_AS(static_cast<void>(view->moveByEntityIdsWithReceipt(*target, {source->getStoredEntityId(0)}, NotifyObservers::No)), std::runtime_error);
@@ -495,7 +496,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries worker-thread snapshot handoff is rac
     auto source = std::make_shared<DigitalEventSeries>();
     source->setTimeFrame(tf);
     for (int i = 0; i < 500; ++i) {
-        source->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 10)});
+        source->addEvent(ClockTicks{static_cast<int64_t>(i * 10)});
     }
 
     // Create 50 views on main thread
@@ -504,7 +505,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries worker-thread snapshot handoff is rac
     std::int64_t expected_sum = 0;
     for (int t = 0; t < 50; ++t) {
         auto v = DigitalEventSeries::createView(
-                source, TimeFrameIndex{static_cast<int64_t>(t * 100)}, TimeFrameIndex{t * 100 + 90});
+                source, ClockTicks{static_cast<int64_t>(t * 100)}, ClockTicks{static_cast<int64_t>(t * 100 + 90)});
         for (auto const & ev: v->view()) {
             expected_sum += ev.time().getValue();
         }
@@ -533,8 +534,8 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries worker-thread snapshot handoff is rac
 
     start.store(true, std::memory_order_release);
     for (int i = 0; i < 200; ++i) {
-        source->removeEvent(TimeFrameIndex{static_cast<int64_t>(i * 10)});
-        source->addEvent(TimeFrameIndex{20000 + i * 10});
+        source->removeEvent(ClockTicks{static_cast<int64_t>(i * 10)});
+        source->addEvent(ClockTicks{static_cast<int64_t>(20000 + i * 10)});
     }
     source->clear();
     worker.join();
@@ -554,18 +555,18 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries view survives disjoint merge and s
     auto source = std::make_shared<DigitalIntervalSeries>();
     source->setTimeFrame(tf);
     source->setIdentityContext("cow_intervals_merge", &registry);
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{200}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{300}, TimeFrameIndex{400}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{500}, TimeFrameIndex{600}});
+    source->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});
+    source->addEvent(ClockTicksInterval{ClockTicks{300}, ClockTicks{400}});
+    source->addEvent(ClockTicksInterval{ClockTicks{500}, ClockTicks{600}});
     REQUIRE(source->size() == 3);
 
-    auto view = DigitalIntervalSeries::createView(source, TimeFrameIndex{250}, TimeFrameIndex{650});
+    auto view = DigitalIntervalSeries::createView(source, ClockTicks{250}, ClockTicks{650});
     REQUIRE(view->size() == 2);
     EntityId const id_300 = view->view()[0].entity_id;
     EntityId const id_500 = view->view()[1].entity_id;
 
     SECTION("Disjoint merge collapsing 3 intervals into 1 does not corrupt live view") {
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{150}, TimeFrameIndex{550}});
+        source->addEvent(ClockTicksInterval{ClockTicks{150}, ClockTicks{550}});
         REQUIRE(source->size() == 1);
         CHECK(source->view()[0].interval.start == ClockTicks{100});
         CHECK(source->view()[0].interval.end == ClockTicks{600});
@@ -580,7 +581,7 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries view survives disjoint merge and s
     }
 
     SECTION("Disjoint split via setEventAtTime(t, false) does not corrupt live view") {
-        source->setEventAtTime(TimeFrameIndex{350}, false);
+        source->setEventAtTime(ClockTicks{350}, false);
         REQUIRE(source->size() == 4);
 
         REQUIRE(view->size() == 2);
@@ -600,11 +601,11 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries rebuildAllEntityIds updates owning
     auto source = std::make_shared<DigitalIntervalSeries>();
     source->setTimeFrame(tf);
     source->setIdentityContext("iv_key_1", &reg1);
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{200}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{300}, TimeFrameIndex{400}});
+    source->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});
+    source->addEvent(ClockTicksInterval{ClockTicks{300}, ClockTicks{400}});
 
     EntityId const old_id_0 = source->view()[0].entity_id;
-    auto view = DigitalIntervalSeries::createView(source, TimeFrameIndex{0}, TimeFrameIndex{500});
+    auto view = DigitalIntervalSeries::createView(source, ClockTicks{0}, ClockTicks{500});
     REQUIRE(view->view()[0].entity_id == old_id_0);
 
     (void) reg2.mintElementId("dummy", EntityKind::IntervalEntity);
@@ -631,16 +632,16 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries Overlapping layout view survives m
     REQUIRE(source->layout() == IntervalLayout::Overlapping);
     REQUIRE(source->size() == 3);
 
-    auto view = DigitalIntervalSeries::createView(source, TimeFrameIndex{120}, TimeFrameIndex{260});
+    auto view = DigitalIntervalSeries::createView(source, ClockTicks{120}, ClockTicks{260});
     REQUIRE(view->size() == 3);
     EntityId const id0 = view->view()[0].entity_id;
     EntityId const id1 = view->view()[1].entity_id;
     EntityId const id2 = view->view()[2].entity_id;
 
     // Insert overlapping intervals + remove an existing interval on source
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{500}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{175}, TimeFrameIndex{225}});
-    REQUIRE(source->removeInterval(TimeFrameInterval{TimeFrameIndex{150}, TimeFrameIndex{250}}));
+    source->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{500}});
+    source->addEvent(ClockTicksInterval{ClockTicks{175}, ClockTicks{225}});
+    REQUIRE(source->removeInterval(ClockTicksInterval{ClockTicks{150}, ClockTicks{250}}));
     REQUIRE(source->size() == 4);
 
     // Live view must retain original 3 overlapping intervals & EntityIds
@@ -665,16 +666,16 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries nested view-of-a-view and sparse E
     source->setTimeFrame(tf);
     source->setIdentityContext("cow_iv_nested", &registry);
     for (int i = 1; i <= 20; ++i) {
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{static_cast<int64_t>(i * 100)}, TimeFrameIndex{i * 100 + 50}});
+        source->addEvent(ClockTicksInterval{ClockTicks{static_cast<int64_t>(i * 100)}, ClockTicks{static_cast<int64_t>(i * 100 + 50)}});
     }
     REQUIRE(source->size() == 20);
 
     // Contiguous outer view [500, 1550] -> intervals 5..15 (11 intervals)
-    auto outer_view = DigitalIntervalSeries::createView(source, TimeFrameIndex{500}, TimeFrameIndex{1550});
+    auto outer_view = DigitalIntervalSeries::createView(source, ClockTicks{500}, ClockTicks{1550});
     REQUIRE(outer_view->size() == 11);
 
     // Nested view-of-a-view [800, 1250] -> intervals 8..12 (5 intervals)
-    auto nested_view = DigitalIntervalSeries::createView(outer_view, TimeFrameIndex{800}, TimeFrameIndex{1250});
+    auto nested_view = DigitalIntervalSeries::createView(outer_view, ClockTicks{800}, ClockTicks{1250});
     REQUIRE(nested_view->size() == 5);
 
     // Sparse EntityId view picking indices 2, 9, 17 from source (3 intervals)
@@ -686,14 +687,14 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries nested view-of-a-view and sparse E
     REQUIRE(sparse_view->size() == 3);
 
     // Heavy mutations on source: removeIntervals, merge, split, rebuildAllEntityIds
-    std::vector<TimeFrameInterval> const to_remove{
-            TimeFrameInterval{TimeFrameIndex{300}, TimeFrameIndex{350}},
-            TimeFrameInterval{TimeFrameIndex{1000}, TimeFrameIndex{1050}},
-            TimeFrameInterval{TimeFrameIndex{1800}, TimeFrameIndex{1850}},
+    std::vector<ClockTicksInterval> const to_remove{
+            ClockTicksInterval{ClockTicks{300}, ClockTicks{350}},
+            ClockTicksInterval{ClockTicks{1000}, ClockTicks{1050}},
+            ClockTicksInterval{ClockTicks{1800}, ClockTicks{1850}},
     };
     REQUIRE(source->removeIntervals(to_remove) == 3);
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{2050}});// collapses everything into 1!
-    source->setEventAtTime(TimeFrameIndex{900}, false);                            // splits into 2
+    source->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{2050}});// collapses everything into 1!
+    source->setEventAtTime(ClockTicks{900}, false);                         // splits into 2
     source->rebuildAllEntityIds();
     REQUIRE(source->size() == 2);
 
@@ -835,17 +836,17 @@ TEST_CASE("CoW Phase 2: Mutating a view-backed DigitalIntervalSeries materialize
     auto source = std::make_shared<DigitalIntervalSeries>();
     source->setTimeFrame(tf);
     source->setIdentityContext("cow_iv_materialize", &registry);
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{200}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{300}, TimeFrameIndex{400}});
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{500}, TimeFrameIndex{600}});
+    source->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});
+    source->addEvent(ClockTicksInterval{ClockTicks{300}, ClockTicks{400}});
+    source->addEvent(ClockTicksInterval{ClockTicks{500}, ClockTicks{600}});
 
-    auto view_a = DigitalIntervalSeries::createView(source, TimeFrameIndex{100}, TimeFrameIndex{600});
-    auto view_b = DigitalIntervalSeries::createView(source, TimeFrameIndex{100}, TimeFrameIndex{600});
+    auto view_a = DigitalIntervalSeries::createView(source, ClockTicks{100}, ClockTicks{600});
+    auto view_b = DigitalIntervalSeries::createView(source, ClockTicks{100}, ClockTicks{600});
     REQUIRE(view_a->isView());
     REQUIRE(view_b->isView());
 
     SECTION("addEvent on view materializes view without modifying source or sibling view") {
-        view_a->addEvent(TimeFrameInterval{TimeFrameIndex{700}, TimeFrameIndex{800}});
+        view_a->addEvent(ClockTicksInterval{ClockTicks{700}, ClockTicks{800}});
         CHECK_FALSE(view_a->isView());
         CHECK(view_a->size() == 4);
         CHECK(source->size() == 3);
@@ -854,7 +855,7 @@ TEST_CASE("CoW Phase 2: Mutating a view-backed DigitalIntervalSeries materialize
     }
 
     SECTION("removeInterval on view materializes view without modifying source or sibling view") {
-        REQUIRE(view_a->removeInterval(TimeFrameInterval{TimeFrameIndex{300}, TimeFrameIndex{400}}));
+        REQUIRE(view_a->removeInterval(ClockTicksInterval{ClockTicks{300}, ClockTicks{400}}));
         CHECK_FALSE(view_a->isView());
         CHECK(view_a->size() == 2);
         CHECK(source->size() == 3);
@@ -862,7 +863,7 @@ TEST_CASE("CoW Phase 2: Mutating a view-backed DigitalIntervalSeries materialize
     }
 
     SECTION("setEventAtTime on view materializes view without modifying source or sibling view") {
-        view_a->setEventAtTime(TimeFrameIndex{350}, false);
+        view_a->setEventAtTime(ClockTicks{350}, false);
         CHECK_FALSE(view_a->isView());
         CHECK(view_a->size() == 4);
         CHECK(source->size() == 3);
@@ -870,7 +871,7 @@ TEST_CASE("CoW Phase 2: Mutating a view-backed DigitalIntervalSeries materialize
     }
 
     SECTION("No-op removeInterval on view does NOT materialize or touch source") {
-        CHECK_FALSE(view_a->removeInterval(TimeFrameInterval{TimeFrameIndex{999}, TimeFrameIndex{1000}}));
+        CHECK_FALSE(view_a->removeInterval(ClockTicksInterval{ClockTicks{999}, ClockTicks{1000}}));
         CHECK(view_a->isView());
         CHECK(source->size() == 3);
     }
@@ -882,7 +883,7 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries worker-thread snapshot handoff is 
     auto source = std::make_shared<DigitalIntervalSeries>();
     source->setTimeFrame(tf);
     for (int i = 0; i < 400; ++i) {
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{static_cast<int64_t>(i * 20)}, TimeFrameIndex{i * 20 + 10}});
+        source->addEvent(ClockTicksInterval{ClockTicks{static_cast<int64_t>(i * 20)}, ClockTicks{static_cast<int64_t>(i * 20 + 10)}});
     }
 
     // Create 40 snapshot views on main thread
@@ -891,7 +892,7 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries worker-thread snapshot handoff is 
     std::int64_t expected_sum = 0;
     for (int t = 0; t < 40; ++t) {
         auto v = DigitalIntervalSeries::createView(
-                source, TimeFrameIndex{static_cast<int64_t>(t * 200)}, TimeFrameIndex{t * 200 + 190});
+                source, ClockTicks{static_cast<int64_t>(t * 200)}, ClockTicks{static_cast<int64_t>(t * 200 + 190)});
         for (auto const & iv: v->view()) {
             expected_sum += iv.interval.start.getValue() + iv.interval.end.getValue();
         }
@@ -920,10 +921,10 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries worker-thread snapshot handoff is 
 
     start.store(true, std::memory_order_release);
     for (int i = 0; i < 100; ++i) {
-        source->removeInterval(TimeFrameInterval{TimeFrameIndex{static_cast<int64_t>(i * 20)}, TimeFrameIndex{i * 20 + 10}});
-        source->setEventAtTime(TimeFrameIndex{(i + 150) * 20 + 5}, false);
+        source->removeInterval(ClockTicksInterval{ClockTicks{static_cast<int64_t>(i * 20)}, ClockTicks{static_cast<int64_t>(i * 20 + 10)}});
+        source->setEventAtTime(ClockTicks{static_cast<int64_t>((i + 150) * 20 + 5)}, false);
     }
-    source->addEvent(TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{10000}});// Giant merge!
+    source->addEvent(ClockTicksInterval{ClockTicks{0}, ClockTicks{10000}});// Giant merge!
     worker.join();
 
     CHECK(ok.load());
@@ -1554,7 +1555,7 @@ TEST_CASE("CoW Phase 5: GatherResult alignment_points snapshot stays in sync whe
     spikes->setTimeFrame(tf);
     spikes->setIdentityContext("probe_spikes", &registry);
     for (int i = 1; i <= 10; ++i) {
-        spikes->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 1000)});
+        spikes->addEvent(ClockTicks{static_cast<int64_t>(i * 1000)});
     }
 
     // Channel 1 analog waveform
@@ -1604,7 +1605,7 @@ TEST_CASE("CoW Phase 5: GatherResult with view-backed alignment subset survives 
     all_events->setTimeFrame(tf);
     all_events->setIdentityContext("all_align_events", &registry);
     for (int i = 1; i <= 100; ++i) {
-        all_events->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 1000)});
+        all_events->addEvent(ClockTicks{static_cast<int64_t>(i * 1000)});
     }
     REQUIRE(all_events->size() == 100);
 
@@ -1618,7 +1619,7 @@ TEST_CASE("CoW Phase 5: GatherResult with view-backed alignment subset survives 
     SECTION("Contiguous time-range view subset (10 of 100 events) survives deletes in root") {
         // Subset of 10 events: timestamps 41000..50000 (indices 40..49)
         auto subset_10 = DigitalEventSeries::createView(
-                all_events, TimeFrameIndex{41000}, TimeFrameIndex{50000});
+                all_events, ClockTicks{41000}, ClockTicks{50000});
         REQUIRE(subset_10->isView());
         REQUIRE(subset_10->size() == 10);
 
@@ -1639,10 +1640,10 @@ TEST_CASE("CoW Phase 5: GatherResult with view-backed alignment subset survives 
 
         // Delete events in root BEFORE subset (1000..10000), INSIDE subset (41000, 45000), and AFTER (95000)
         for (int i = 1; i <= 10; ++i) {
-            REQUIRE(all_events->removeEvent(TimeFrameIndex{static_cast<int64_t>(i) * 1000}));
+            REQUIRE(all_events->removeEvent(ClockTicks{static_cast<int64_t>(i) * 1000}));
         }
         REQUIRE(all_events->deleteByEntityIdsWithReceipt({expected_ids[0], expected_ids[4]}, NotifyObservers::No).removed_count == 2);
-        REQUIRE(all_events->removeEvent(TimeFrameIndex{95000}));
+        REQUIRE(all_events->removeEvent(ClockTicks{95000}));
         REQUIRE(all_events->size() == 87);
 
         // Both subset_10 and gathered._alignment_points must stay frozen at exact 10 original events + EntityIds
@@ -1714,9 +1715,9 @@ TEST_CASE("CoW Phase 5: EntityRegistry rebindOwners and markDeleted integrate wi
     cluster_b->setTimeFrame(tf);
     cluster_b->setIdentityContext("spikes_cluster_b", &registry);
 
-    source->addEvent(TimeFrameIndex{1000});
-    source->addEvent(TimeFrameIndex{2000});
-    source->addEvent(TimeFrameIndex{3000});
+    source->addEvent(ClockTicks{1000});
+    source->addEvent(ClockTicks{2000});
+    source->addEvent(ClockTicks{3000});
 
     EntityId const id_1000 = source->getStoredEntityId(0);
     EntityId const id_2000 = source->getStoredEntityId(1);
@@ -1752,7 +1753,7 @@ TEST_CASE("CoW Phase 5: EntityRegistry rebindOwners and markDeleted integrate wi
     }
 
     // Adding a new event at t=1000 allocates a fresh EntityId rather than resurrecting id_1000
-    source->addEvent(TimeFrameIndex{1000});
+    source->addEvent(ClockTicks{1000});
     EntityId const new_id_1000 = source->getStoredEntityId(0);
     CHECK(new_id_1000 != id_1000);
     CHECK(registry.isAlive(new_id_1000));
@@ -1768,9 +1769,9 @@ TEST_CASE("CoW Phase 5: createFullView() snapshots owning, view, and lazy event/
         auto events = std::make_shared<DigitalEventSeries>();
         events->setTimeFrame(tf);
         events->setIdentityContext("full_view_events", &registry);
-        events->addEvent(TimeFrameIndex{1000});
-        events->addEvent(TimeFrameIndex{2000});
-        events->addEvent(TimeFrameIndex{3000});
+        events->addEvent(ClockTicks{1000});
+        events->addEvent(ClockTicks{2000});
+        events->addEvent(ClockTicks{3000});
 
         auto full_snap = DigitalEventSeries::createFullView(events);
         REQUIRE(full_snap != nullptr);
@@ -1806,8 +1807,8 @@ TEST_CASE("CoW Phase 5: createFullView() snapshots owning, view, and lazy event/
         auto intervals = std::make_shared<DigitalIntervalSeries>();
         intervals->setTimeFrame(tf);
         intervals->setIdentityContext("full_view_intervals", &registry);
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{200}});
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{300}, TimeFrameIndex{400}});
+        intervals->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});
+        intervals->addEvent(ClockTicksInterval{ClockTicks{300}, ClockTicks{400}});
 
         auto full_snap = DigitalIntervalSeries::createFullView(intervals);
         REQUIRE(full_snap != nullptr);
@@ -1819,7 +1820,7 @@ TEST_CASE("CoW Phase 5: createFullView() snapshots owning, view, and lazy event/
         CHECK(same_snap.get() == full_snap.get());
 
         // Mutating source via merge leaves full snapshot intact
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{150}, TimeFrameIndex{350}});
+        intervals->addEvent(ClockTicksInterval{ClockTicks{150}, ClockTicks{350}});
         REQUIRE(intervals->size() == 1);
         CHECK(full_snap->size() == 2);
         CHECK(full_snap->getStoredInterval(0).end == TimeFrameIndex{200});
@@ -1835,7 +1836,7 @@ TEST_CASE("CoW Phase 5: GatherResult alignmentEntityIdAt, reorder(), isStale(), 
     spikes->setTimeFrame(tf);
     spikes->setIdentityContext("probe_spikes_e2e", &registry);
     for (std::int64_t i = 1; i <= 10; ++i) {
-        spikes->addEvent(TimeFrameIndex{i * 1000});
+        spikes->addEvent(ClockTicks{i * 1000});
     }
 
     auto cluster_b = std::make_shared<DigitalEventSeries>();
@@ -1914,7 +1915,7 @@ TEST_CASE("CoW Phase 5: GatherResult alignmentEntityIdAt, reorder(), isStale(), 
     CHECK(iv_gathered.alignmentEntityIdAt(0) == windows->getStoredEntityId(0));
 
     // Mutating windows marks iv_gathered stale while keeping frozen snapshot size 10
-    windows->removeInterval(win_vec[0]);
+    windows->removeInterval(toClockTicksInterval(win_vec[0], *tf));
     CHECK(iv_gathered.isStale());
     CHECK(iv_gathered.windows()->size() == 10);
 }

@@ -119,11 +119,17 @@ TEST_CASE("getEntityIdsInRange with MaskData returns entities in range",
 
 TEST_CASE("getEntityIdsInRange with DigitalEventSeries returns events in range",
           "[commands][getEntityIdsInRange]") {
-    DigitalEventSeries events;
-    events.addEvent(TimeFrameIndex(10), EntityId(100), NotifyObservers::No);
-    events.addEvent(TimeFrameIndex(20), EntityId(101), NotifyObservers::No);
-    events.addEvent(TimeFrameIndex(30), EntityId(102), NotifyObservers::No);
-    events.addEvent(TimeFrameIndex(40), EntityId(103), NotifyObservers::No);
+    DigitalEventSeries const events(
+            std::vector<TimeFrameIndex>{
+                    TimeFrameIndex(10),
+                    TimeFrameIndex(20),
+                    TimeFrameIndex(30),
+                    TimeFrameIndex(40)},
+            std::vector<EntityId>{
+                    EntityId(100),
+                    EntityId(101),
+                    EntityId(102),
+                    EntityId(103)});
 
     SECTION("all events in range") {
         auto ids = getEntityIdsInRange(events, TimeFrameIndex(0), TimeFrameIndex(100));
@@ -164,10 +170,10 @@ TEST_CASE("getEntityIdsInRange with DigitalIntervalSeries returns overlapping in
     EntityRegistry registry;
     DigitalIntervalSeries intervals;
     intervals.setIdentityContext("test_intervals", &registry);
-    intervals.addEvent(TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)});
-    intervals.addEvent(TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)});
-    intervals.addEvent(TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(60)});
     intervals.setTimeFrame(makeIdentityTimeFrame(100));
+    intervals.addEvent(ClockTicksInterval{ClockTicks(10), ClockTicks(20)});
+    intervals.addEvent(ClockTicksInterval{ClockTicks(30), ClockTicks(40)});
+    intervals.addEvent(ClockTicksInterval{ClockTicks(50), ClockTicks(60)});
 
     SECTION("all intervals overlap range") {
         auto ids = getEntityIdsInRange(intervals, TimeFrameIndex(0), TimeFrameIndex(100));

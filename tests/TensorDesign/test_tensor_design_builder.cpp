@@ -111,11 +111,12 @@ std::shared_ptr<DigitalIntervalSeries> createOverlappingIntervalSeries(
 }
 
 std::shared_ptr<DigitalEventSeries> createEventSeries(std::vector<int64_t> const & times) {
-    auto series = std::make_shared<DigitalEventSeries>();
+    std::vector<TimeFrameIndex> event_times;
+    event_times.reserve(times.size());
     for (auto const time: times) {
-        series->addEvent(TimeFrameIndex(time));
+        event_times.emplace_back(time);
     }
-    return series;
+    return std::make_shared<DigitalEventSeries>(std::move(event_times));
 }
 
 std::shared_ptr<TimeFrame> createTimeFrameFromTimes(std::vector<int> const & times) {
@@ -1882,7 +1883,7 @@ TEST_CASE("Mixed interval_property and data columns invalidate and re-materializ
     // Rename source container, then add an event in place (firing observers on spikes_id)
     REQUIRE(dm.getEntityRegistry()->renameContainer(
             spikes_id, "unit_01_spikes", NotifyObservers::Yes));
-    spikes->addEvent(TimeFrameIndex{2});
+    spikes->addEvent(ClockTicks{2});
 
     // Column 1 must have been invalidated (not Column 0!) and must re-materialize from spikes_id
     auto const updated_col1 = built.getColumn(1);
@@ -1924,14 +1925,14 @@ TEST_CASE("populateDataManager lazy tensor survives move, rename, invalidation, 
 
     REQUIRE(dm.getEntityRegistry()->renameContainer(
             spikes_id, "renamed_spikes", NotifyObservers::Yes));
-    spikes->addEvent(TimeFrameIndex{3});
+    spikes->addEvent(ClockTicks{3});
     CHECK(notify_count == 1);
     CHECK_THAT(hosted->getColumn(0)[0], WithinAbs(2.0, 1e-4));
 
     // Drop our local shared_ptr and delete from DataManager -> ~TensorData() must unregister cleanly
     hosted.reset();
     REQUIRE(dm.deleteData("hosted_lazy"));
-    spikes->addEvent(TimeFrameIndex{4});// Must not touch destroyed TensorData
+    spikes->addEvent(ClockTicks{4});// Must not touch destroyed TensorData
     CHECK(notify_count == 1);
 }
 

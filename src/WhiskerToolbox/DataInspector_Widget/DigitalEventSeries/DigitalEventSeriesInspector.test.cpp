@@ -354,7 +354,7 @@ TEST_CASE("DigitalEventSeriesInspector data manipulation", "[DigitalEventSeriesI
         REQUIRE(total_events_label->text() == QStringLiteral("2"));
 
         // Add an event externally
-        event_series->addEvent(TimeFrameIndex(30));
+        event_series->addEvent(ClockTicks(30));
         app->processEvents();
 
         // Label should update to show 3 events
@@ -454,7 +454,7 @@ TEST_CASE("DigitalEventSeriesInspector callbacks", "[DigitalEventSeriesInspector
         }// Inspector goes out of scope
 
         // Should not crash when data changes after inspector is destroyed
-        event_series->addEvent(TimeFrameIndex(10));
+        event_series->addEvent(ClockTicks(10));
         app->processEvents();
     }
 
@@ -480,7 +480,7 @@ TEST_CASE("DigitalEventSeriesInspector callbacks", "[DigitalEventSeriesInspector
         inspector.removeCallbacks();
 
         // Should not crash when data changes after callbacks removed
-        event_series->addEvent(TimeFrameIndex(10));
+        event_series->addEvent(ClockTicks(10));
         app->processEvents();
     }
 }
@@ -572,7 +572,7 @@ TEST_CASE("DigitalEventSeriesDataView table model updates on external data chang
         REQUIRE(model->rowCount(QModelIndex()) == 2);
 
         // Add an event externally
-        event_series->addEvent(TimeFrameIndex(30));
+        event_series->addEvent(ClockTicks(30));
         app->processEvents();
 
         // Verify table model is automatically updated
@@ -611,7 +611,7 @@ TEST_CASE("DigitalEventSeriesDataView table model updates on external data chang
         REQUIRE(model->rowCount(QModelIndex()) == 3);
 
         // Remove an event externally
-        event_series->removeEvent(TimeFrameIndex(20));
+        event_series->removeEvent(ClockTicks(20));
         app->processEvents();
 
         // Verify table model is automatically updated
@@ -648,15 +648,15 @@ TEST_CASE("DigitalEventSeriesDataView table model updates on external data chang
         REQUIRE(model->rowCount(QModelIndex()) == 1);
 
         // Add multiple events externally
-        event_series->addEvent(TimeFrameIndex(20));
+        event_series->addEvent(ClockTicks(20));
         app->processEvents();
         REQUIRE(model->rowCount(QModelIndex()) == 2);
 
-        event_series->addEvent(TimeFrameIndex(30));
+        event_series->addEvent(ClockTicks(30));
         app->processEvents();
         REQUIRE(model->rowCount(QModelIndex()) == 3);
 
-        event_series->addEvent(TimeFrameIndex(40));
+        event_series->addEvent(ClockTicks(40));
         app->processEvents();
 
         // Verify all events are in the table model
@@ -696,15 +696,15 @@ TEST_CASE("DigitalEventSeriesDataView table model updates on external data chang
         REQUIRE(model->rowCount(QModelIndex()) == 3);
 
         // Remove all events externally
-        event_series->removeEvent(TimeFrameIndex(10));
+        event_series->removeEvent(ClockTicks(10));
         app->processEvents();
         REQUIRE(model->rowCount(QModelIndex()) == 2);
 
-        event_series->removeEvent(TimeFrameIndex(20));
+        event_series->removeEvent(ClockTicks(20));
         app->processEvents();
         REQUIRE(model->rowCount(QModelIndex()) == 1);
 
-        event_series->removeEvent(TimeFrameIndex(30));
+        event_series->removeEvent(ClockTicks(30));
         app->processEvents();
 
         // Verify table model is empty

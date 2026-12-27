@@ -141,11 +141,11 @@ void createBinaryIntervals(
         std::size_t per_class = 40) {
     // Interval covers rows [per_class, 2*per_class-1] so Inside = class 1 rows
     auto tf = dm.getTime(TimeKey(time_key));
-    auto dis = std::make_shared<DigitalIntervalSeries>();
+    auto dis = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{
+                    TimeFrameIndex(static_cast<int64_t>(per_class)),
+                    TimeFrameIndex(static_cast<int64_t>(per_class * 2 - 1))}});
     dis->setTimeFrame(tf);
-    dis->addEvent(
-            TimeFrameIndex(static_cast<int64_t>(per_class)),
-            TimeFrameIndex(static_cast<int64_t>(per_class * 2 - 1)));
     dm.setData<DigitalIntervalSeries>(key, dis, TimeKey(time_key));
 }
 
@@ -264,11 +264,11 @@ TEST_CASE("SupervisedDimReductionPipeline - 3-class via entity groups",
 
     // Binary interval: first per_class rows as "Inside", the rest as "Outside"
     auto tf = dm->getTime(TimeKey(time_key));
-    auto dis = std::make_shared<DigitalIntervalSeries>();
+    auto dis = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{
+                    TimeFrameIndex(0),
+                    TimeFrameIndex(static_cast<int64_t>(per_class - 1))}});
     dis->setTimeFrame(tf);
-    dis->addEvent(
-            TimeFrameIndex(0),
-            TimeFrameIndex(static_cast<int64_t>(per_class - 1)));
     dm->setData<DigitalIntervalSeries>("labels", dis, TimeKey(time_key));
 
     MLModelRegistry const registry;
@@ -665,11 +665,11 @@ TEST_CASE("SupervisedDimReductionPipeline - z-score changes LARS selection with 
     // Register intervals for labeling (class 1 = rows [per_class, total))
     auto create_intervals = [&](DataManager & dm) {
         auto tf = dm.getTime(TimeKey(time_key));
-        auto dis = std::make_shared<DigitalIntervalSeries>();
+        auto dis = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{
+                        TimeFrameIndex(static_cast<int64_t>(PER_CLASS)),
+                        TimeFrameIndex(static_cast<int64_t>(TOTAL - 1))}});
         dis->setTimeFrame(tf);
-        dis->addEvent(
-                TimeFrameIndex(static_cast<int64_t>(PER_CLASS)),
-                TimeFrameIndex(static_cast<int64_t>(TOTAL - 1)));
         dm.setData<DigitalIntervalSeries>("labels", dis, TimeKey(time_key));
     };
     create_intervals(*dm_no_zs);
@@ -741,9 +741,9 @@ TEST_CASE("SupervisedDimReductionPipeline - training region restricts fitting",
 
     // Create training region interval [0, 59]
     auto tf = dm->getTime(TimeKey(time_key));
-    auto training_region = std::make_shared<DigitalIntervalSeries>();
+    auto training_region = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(0), TimeFrameIndex(59)}});
     training_region->setTimeFrame(tf);
-    training_region->addEvent(TimeFrameIndex(0), TimeFrameIndex(59));
     dm->setData<DigitalIntervalSeries>("training_region", training_region, TimeKey(time_key));
 
     MLModelRegistry const registry;

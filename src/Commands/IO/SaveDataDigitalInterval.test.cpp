@@ -46,12 +46,11 @@ struct RegistryInitializer {
 /// Create a CommandContext with a DigitalIntervalSeries populated with test intervals
 CommandContext makeContextWithIntervals(std::string const & key) {
     auto dm = std::make_shared<DataManager>();
-    dm->setData<DigitalIntervalSeries>(key, TimeKey("time"));
-
-    auto intervals = dm->getData<DigitalIntervalSeries>(key);
-    intervals->addEvent(TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(150)});
-    intervals->addEvent(TimeFrameInterval{TimeFrameIndex(200), TimeFrameIndex(250)});
-    intervals->addEvent(TimeFrameInterval{TimeFrameIndex(300), TimeFrameIndex(350)});
+    auto intervals = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(150)},
+            TimeFrameInterval{TimeFrameIndex(200), TimeFrameIndex(250)},
+            TimeFrameInterval{TimeFrameIndex(300), TimeFrameIndex(350)}});
+    dm->setData(key, intervals, TimeKey("time"));
 
     CommandContext ctx;
     ctx.data_manager = dm;

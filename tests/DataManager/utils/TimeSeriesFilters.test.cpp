@@ -560,11 +560,11 @@ TEST_CASE("TimeSeriesFilters - Integration with DigitalEventSeries", "[filters][
         std::iota(times.begin(), times.end(), 0);
         series->setTimeFrame(std::make_shared<TimeFrame>(times));
 
-        series->addEvent(TimeFrameIndex(10));
-        series->addEvent(TimeFrameIndex(20));
-        series->addEvent(TimeFrameIndex(30));
-        series->addEvent(TimeFrameIndex(40));
-        series->addEvent(TimeFrameIndex(50));
+        series->addEvent(ClockTicks{10});
+        series->addEvent(ClockTicks{20});
+        series->addEvent(ClockTicks{30});
+        series->addEvent(ClockTicks{40});
+        series->addEvent(ClockTicks{50});
 
         auto filtered = filterByTimeRange(series->view(), ClockTicks(20), ClockTicks(40));
         auto result = materializeToVector(filtered);
@@ -585,9 +585,9 @@ TEST_CASE("TimeSeriesFilters - Integration with DigitalEventSeries", "[filters][
         auto series = data_manager->getData<DigitalEventSeries>("events");
 
         // Add events - each will get a unique EntityId from the DataManager's registry
-        series->addEvent(TimeFrameIndex(10));
-        series->addEvent(TimeFrameIndex(20));
-        series->addEvent(TimeFrameIndex(30));
+        series->addEvent(ClockTicks{10});
+        series->addEvent(ClockTicks{20});
+        series->addEvent(ClockTicks{30});
 
         // Get the actual EntityIds assigned
         auto all_ids = uniqueEntityIds(series->view());
@@ -614,9 +614,9 @@ TEST_CASE("TimeSeriesFilters - Integration with DigitalIntervalSeries", "[filter
         auto tf = std::make_shared<TimeFrame>(times);
         series->setTimeFrame(tf);
 
-        series->addEvent(TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(150)});
-        series->addEvent(TimeFrameInterval{TimeFrameIndex(200), TimeFrameIndex(250)});
-        series->addEvent(TimeFrameInterval{TimeFrameIndex(300), TimeFrameIndex(350)});
+        series->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{150}});
+        series->addEvent(ClockTicksInterval{ClockTicks{200}, ClockTicks{250}});
+        series->addEvent(ClockTicksInterval{ClockTicks{300}, ClockTicks{350}});
 
         // Filter by start time (time() returns interval.start)
         auto filtered = filterByTimeRange(series->view(), ClockTicks(150), ClockTicks(250));

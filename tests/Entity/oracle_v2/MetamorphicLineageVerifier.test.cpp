@@ -355,11 +355,9 @@ TEST_CASE("ShadowOracle Metamorphic - Multi-step MaskToLine -> ExtractLineSubseg
 
     // 3. ClockTicks WindowStencil (ShiftDigitalEventSeries): exact shift passes, pointwise fails
     {
-        auto ev = std::make_shared<DigitalEventSeries>();
+        auto ev = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{2}, TimeFrameIndex{8}, TimeFrameIndex{15}});
         ev->setTimeFrame(tf);
-        ev->addEvent(TimeFrameIndex{2});
-        ev->addEvent(TimeFrameIndex{8});
-        ev->addEvent(TimeFrameIndex{15});
         auto const src_w = dm.writeData("ev_src", ev, TimeKey("time"), ContainerWriteOptions{});
         REQUIRE(src_w.status == ContainerWriteStatus::Success);
 
@@ -380,11 +378,14 @@ TEST_CASE("ShadowOracle Metamorphic - Multi-step MaskToLine -> ExtractLineSubseg
     // 4. Densely packed DigitalEventSeries under chained NormalizeDigitalEventSeriesRelative:
     //    order-preserving perturbations must not cross unperturbed ancestors and reorder indices.
     {
-        auto ev = std::make_shared<DigitalEventSeries>();
+        auto ev = std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                TimeFrameIndex{2},
+                TimeFrameIndex{3},
+                TimeFrameIndex{6},
+                TimeFrameIndex{7},
+                TimeFrameIndex{10},
+                TimeFrameIndex{11}});
         ev->setTimeFrame(tf);
-        for (std::int64_t const frame: {2, 3, 6, 7, 10, 11}) {
-            ev->addEvent(TimeFrameIndex{frame});
-        }
         auto const src_w = dm.writeData("ev_dense", ev, TimeKey("time"), ContainerWriteOptions{});
         REQUIRE(src_w.status == ContainerWriteStatus::Success);
 

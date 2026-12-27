@@ -207,14 +207,15 @@ TEST_CASE("KnownBug [Bug D1] - DigitalEventSeries removeEvent tombstones removed
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<DigitalEventSeries>("events", TimeKey("time"));
     auto events = dm.getData<DigitalEventSeries>("events");
-    events->addEvent(TimeFrameIndex{10});
-    events->addEvent(TimeFrameIndex{20});
+    events->addEvent(ClockTicks{10});
+    events->addEvent(ClockTicks{20});
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
-    REQUIRE(events->removeEvent(TimeFrameIndex{10}));
+    REQUIRE(events->removeEvent(ClockTicks{10}));
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
     auto const report = verifyContractTransition(
@@ -231,10 +232,11 @@ TEST_CASE("KnownBug [Bug D2] - DigitalEventSeries clear tombstones all cleared E
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<DigitalEventSeries>("events", TimeKey("time"));
     auto events = dm.getData<DigitalEventSeries>("events");
-    events->addEvent(TimeFrameIndex{10});
-    events->addEvent(TimeFrameIndex{20});
+    events->addEvent(ClockTicks{10});
+    events->addEvent(ClockTicks{20});
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
@@ -282,14 +284,15 @@ TEST_CASE("KnownBug [Bug D4] - DigitalIntervalSeries removeInterval tombstones r
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<DigitalIntervalSeries>("intervals", TimeKey("time"));
     auto intervals = dm.getData<DigitalIntervalSeries>("intervals");
-    intervals->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-    intervals->addEvent(TimeFrameInterval{TimeFrameIndex{60}, TimeFrameIndex{70}});
+    intervals->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+    intervals->addEvent(ClockTicksInterval{ClockTicks{60}, ClockTicks{70}});
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
-    REQUIRE(intervals->removeInterval(TimeFrameInterval{TimeFrameIndex{60}, TimeFrameIndex{70}}));
+    REQUIRE(intervals->removeInterval(ClockTicksInterval{ClockTicks{60}, ClockTicks{70}}));
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
     auto const report = verifyContractTransition(
@@ -306,14 +309,15 @@ TEST_CASE("KnownBug [Bug D5] - DigitalIntervalSeries overlapping addEvent coales
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<DigitalIntervalSeries>("intervals", TimeKey("time"));
     auto intervals = dm.getData<DigitalIntervalSeries>("intervals");
-    intervals->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-    intervals->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
+    intervals->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+    intervals->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
-    intervals->addEvent(TimeFrameInterval{TimeFrameIndex{18}, TimeFrameIndex{35}});
+    intervals->addEvent(ClockTicksInterval{ClockTicks{18}, ClockTicks{35}});
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
     auto const report = verifyContractTransition(
@@ -330,13 +334,14 @@ TEST_CASE("KnownBug [Bug F] - DigitalEventSeries moveByEntityIds skips occupied 
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<DigitalEventSeries>("events_src", TimeKey("time"));
     dm.setData<DigitalEventSeries>("events_dst", TimeKey("time"));
     auto events_src = dm.getData<DigitalEventSeries>("events_src");
     auto events_dst = dm.getData<DigitalEventSeries>("events_dst");
 
-    events_src->addEvent(TimeFrameIndex{20});
-    events_dst->addEvent(TimeFrameIndex{20});
+    events_src->addEvent(ClockTicks{20});
+    events_dst->addEvent(ClockTicks{20});
     EntityId const id_src_20 = events_src->getStoredEntityId(0);
 
     TombstoneLedger ledger;
@@ -361,13 +366,14 @@ TEST_CASE("KnownBug [Bug G] - DigitalIntervalSeries setEventAtTime(false) split 
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<DigitalIntervalSeries>("intervals", TimeKey("time"));
     auto intervals = dm.getData<DigitalIntervalSeries>("intervals");
-    intervals->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{30}});
+    intervals->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{30}});
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
-    intervals->setEventAtTime(TimeFrameIndex{20}, false);
+    intervals->setEventAtTime(ClockTicks{20}, false);
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
     auto const report = verifyContractTransition(
@@ -477,9 +483,9 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
     }
 
     // 3. Partial-collision DigitalEventSeries::moveByEntityIdsWithReceipt moves free timestamp and leaves colliding one
-    ev_a->addEvent(TimeFrameIndex{10});
-    ev_a->addEvent(TimeFrameIndex{20});
-    ev_b->addEvent(TimeFrameIndex{20});
+    ev_a->addEvent(ClockTicks{10});
+    ev_a->addEvent(ClockTicks{20});
+    ev_b->addEvent(ClockTicks{20});
     EntityId const ea10 = ev_a->getStoredEntityId(0);
     EntityId const ea20 = ev_a->getStoredEntityId(1);
     {
@@ -501,7 +507,7 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
     // 4. DigitalIntervalSeries: setEventAtTime(true), left-edge trim, 1-tick erase, and overlapping remove+re-add
     {
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
-        iv_disjoint->setEventAtTime(TimeFrameIndex{100}, true);
+        iv_disjoint->setEventAtTime(ClockTicks{100}, true);
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
         ContractTargetScope scope =
                 ContractTargetScope::forTarget("iv_disjoint", "setEventAtTime(100, true)");
@@ -513,7 +519,7 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
     }
     {
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
-        iv_disjoint->setEventAtTime(TimeFrameIndex{100}, false);// Erases 1-tick interval [100,100]
+        iv_disjoint->setEventAtTime(ClockTicks{100}, false);// Erases 1-tick interval [100,100]
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
         auto const rep = verifyLiveContractTransition(
                 dm,
@@ -525,13 +531,13 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
         INFO(rep.formatReport());
         REQUIRE(rep.ok());
     }
-    iv_overlap->addEvent(TimeFrameInterval{TimeFrameIndex{60}, TimeFrameIndex{80}});
-    iv_overlap->addEvent(TimeFrameInterval{TimeFrameIndex{60}, TimeFrameIndex{90}});
-    iv_overlap->addEvent(TimeFrameInterval{TimeFrameIndex{60}, TimeFrameIndex{100}});
+    iv_overlap->addEvent(ClockTicksInterval{ClockTicks{60}, ClockTicks{80}});
+    iv_overlap->addEvent(ClockTicksInterval{ClockTicks{60}, ClockTicks{90}});
+    iv_overlap->addEvent(ClockTicksInterval{ClockTicks{60}, ClockTicks{100}});
     {
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
         REQUIRE(iv_overlap->removeInterval(
-                TimeFrameInterval{TimeFrameIndex{60}, TimeFrameIndex{80}}));
+                ClockTicksInterval{ClockTicks{60}, ClockTicks{80}}));
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
         ContractTargetScope scope =
                 ContractTargetScope::forTarget("iv_overlap", "Overlapping::removeInterval");
@@ -543,7 +549,7 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
     }
     {
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
-        iv_overlap->addEvent(TimeFrameInterval{TimeFrameIndex{60}, TimeFrameIndex{110}});
+        iv_overlap->addEvent(ClockTicksInterval{ClockTicks{60}, ClockTicks{110}});
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
         ContractTargetScope scope =
                 ContractTargetScope::forTarget("iv_overlap", "Overlapping::addEvent");

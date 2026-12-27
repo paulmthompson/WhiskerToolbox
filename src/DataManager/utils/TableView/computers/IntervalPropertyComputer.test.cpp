@@ -98,23 +98,19 @@ private:
      */
     void createBehaviorIntervals() {
         // Create behavior periods with varying durations
-        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>();
+        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        // Short grooming bout: time 10-15 (duration = 5)
+                        TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(15)},
+                        // Medium exploration period: time 30-50 (duration = 20)
+                        TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(50)},
+                        // Long rest period: time 70-120 (duration = 50)
+                        TimeFrameInterval{TimeFrameIndex(70), TimeFrameIndex(120)},
+                        // Brief social interaction: time 150-155 (duration = 5)
+                        TimeFrameInterval{TimeFrameIndex(150), TimeFrameIndex(155)},
+                        // Very long sleep period: time 160-190 (duration = 30)
+                        TimeFrameInterval{TimeFrameIndex(160), TimeFrameIndex(190)}});
         behavior_intervals->setIdentityContext("BehaviorPeriods", m_data_manager->getEntityRegistry());
-
-        // Short grooming bout: time 10-15 (duration = 5)
-        behavior_intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(15));
-
-        // Medium exploration period: time 30-50 (duration = 20)
-        behavior_intervals->addEvent(TimeFrameIndex(30), TimeFrameIndex(50));
-
-        // Long rest period: time 70-120 (duration = 50)
-        behavior_intervals->addEvent(TimeFrameIndex(70), TimeFrameIndex(120));
-
-        // Brief social interaction: time 150-155 (duration = 5)
-        behavior_intervals->addEvent(TimeFrameIndex(150), TimeFrameIndex(155));
-
-        // Very long sleep period: time 160-190 (duration = 30)
-        behavior_intervals->addEvent(TimeFrameIndex(160), TimeFrameIndex(190));
 
         // Rebuild entity IDs to ensure they're generated
         behavior_intervals->rebuildAllEntityIds();
@@ -127,20 +123,17 @@ private:
      */
     void createStimulusIntervals() {
         // Create stimulus presentation periods with precise timing
-        auto stimulus_intervals = std::make_shared<DigitalIntervalSeries>();
+        auto stimulus_intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        // Brief stimulus 1: time 5-8 (duration = 3)
+                        TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(8)},
+                        // Medium stimulus 2: time 25-35 (duration = 10)
+                        TimeFrameInterval{TimeFrameIndex(25), TimeFrameIndex(35)},
+                        // Long stimulus 3: time 80-100 (duration = 20)
+                        TimeFrameInterval{TimeFrameIndex(80), TimeFrameIndex(100)},
+                        // Short stimulus 4: time 140-142 (duration = 2)
+                        TimeFrameInterval{TimeFrameIndex(140), TimeFrameIndex(142)}});
         stimulus_intervals->setIdentityContext("StimulusIntervals", m_data_manager->getEntityRegistry());
-
-        // Brief stimulus 1: time 5-8 (duration = 3)
-        stimulus_intervals->addEvent(TimeFrameIndex(5), TimeFrameIndex(8));
-
-        // Medium stimulus 2: time 25-35 (duration = 10)
-        stimulus_intervals->addEvent(TimeFrameIndex(25), TimeFrameIndex(35));
-
-        // Long stimulus 3: time 80-100 (duration = 20)
-        stimulus_intervals->addEvent(TimeFrameIndex(80), TimeFrameIndex(100));
-
-        // Short stimulus 4: time 140-142 (duration = 2)
-        stimulus_intervals->addEvent(TimeFrameIndex(140), TimeFrameIndex(142));
 
         // Rebuild entity IDs to ensure they're generated
         stimulus_intervals->rebuildAllEntityIds();
@@ -153,21 +146,18 @@ private:
      */
     void createNeuralEvents() {
         // Create neural activity bursts with precise timing
-        auto neural_intervals = std::make_shared<DigitalIntervalSeries>();
-        neural_intervals->setIdentityContext("NeuralEvents", m_data_manager->getEntityRegistry());
-
         // Microsecond-level precision events
-        // Event 1: time 12-13 (duration = 1)
-        neural_intervals->addEvent(TimeFrameIndex(12), TimeFrameIndex(13));
-
-        // Event 2: time 45-47 (duration = 2)
-        neural_intervals->addEvent(TimeFrameIndex(45), TimeFrameIndex(47));
-
-        // Event 3: time 89-92 (duration = 3)
-        neural_intervals->addEvent(TimeFrameIndex(89), TimeFrameIndex(92));
-
-        // Event 4: time 156-161 (duration = 5)
-        neural_intervals->addEvent(TimeFrameIndex(156), TimeFrameIndex(161));
+        auto neural_intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        // Event 1: time 12-13 (duration = 1)
+                        TimeFrameInterval{TimeFrameIndex(12), TimeFrameIndex(13)},
+                        // Event 2: time 45-47 (duration = 2)
+                        TimeFrameInterval{TimeFrameIndex(45), TimeFrameIndex(47)},
+                        // Event 3: time 89-92 (duration = 3)
+                        TimeFrameInterval{TimeFrameIndex(89), TimeFrameIndex(92)},
+                        // Event 4: time 156-161 (duration = 5)
+                        TimeFrameInterval{TimeFrameIndex(156), TimeFrameIndex(161)}});
+        neural_intervals->setIdentityContext("NeuralEvents", m_data_manager->getEntityRegistry());
 
         // Rebuild entity IDs to ensure they're generated
         neural_intervals->rebuildAllEntityIds();
