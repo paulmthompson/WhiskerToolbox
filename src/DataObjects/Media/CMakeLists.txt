@@ -23,8 +23,6 @@ set(MEDIADATA_SOURCES
 # Add OpenCV-specific sources conditionally
 if(ENABLE_OPENCV)
     list(APPEND MEDIADATA_SOURCES
-        Image_Data.hpp
-        Image_Data.cpp
         ImageDataRegistration.cpp
         IO/Image_Data_Loader.hpp
         IO/Image_Data_Loader.cpp
@@ -40,8 +38,6 @@ endif()
 # Add HDF5-specific sources conditionally
 if(ENABLE_HDF5)
     list(APPEND MEDIADATA_SOURCES
-        HDF5_Data.hpp
-        HDF5_Data.cpp
         HDF5DataRegistration.cpp
         storage/HDF5MediaStorage.hpp
         storage/HDF5MediaStorage.cpp
@@ -50,8 +46,6 @@ endif()
 
 if(ENABLE_FFMPEG)
     list(APPEND MEDIADATA_SOURCES
-        Video_Data.hpp
-        Video_Data.cpp
         Video_Data_Loader.hpp
         VideoDataRegistration.cpp
         storage/VideoMediaStorage.hpp

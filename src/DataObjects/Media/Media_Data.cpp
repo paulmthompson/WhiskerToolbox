@@ -147,22 +147,14 @@ void MediaData::updateWidth(int const width) {
 }
 
 void MediaData::LoadMedia(std::string const & name) {
-    doLoadMedia(name);
+    _loadMediaFromStorage(name);
     _identity.bumpVersion();
 }
 
 void MediaData::LoadFrame(int const frame_id) {
-    doLoadFrame(frame_id);
+    _loadFrameFromStorage(frame_id);
 
     _last_loaded_frame = frame_id;
-}
-
-void MediaData::doLoadMedia(std::string const & name) {
-    _loadMediaFromStorage(name);
-}
-
-void MediaData::doLoadFrame(int const frame_id) {
-    _loadFrameFromStorage(frame_id);
 }
 
 void MediaData::_loadMediaFromStorage(std::string const & name) {

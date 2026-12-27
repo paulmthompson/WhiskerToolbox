@@ -439,5 +439,5 @@ Split into three dependency-safe sub-steps (~6–13 files each) so no `dynamic_c
 - [x] **Phase 3a:** Remove all `dynamic_cast`s, `EmptyMediaData`, `MockMediaData`, and unused includes
 - [x] **Phase 3b:** Unify `LoadedDataVariant` & `DataViewObjectVariant` + `MainWindow`
 - [x] **Phase 3c:** Switch `Media/IO` loaders, `*Registration.cpp`, and remaining subclass tests
-- [ ] **Phase 4:** Delete `ImageData`/`VideoData`/`HDF5Data`/`EmptyMediaData`/`MockMediaData`, mark `MediaData final`, update Python bindings & docs
+- [x] **Phase 4:** Delete `ImageData`/`VideoData`/`HDF5Data`/`EmptyMediaData`/`MockMediaData`, mark `MediaData final`, update Python bindings & docs
 - [ ] **Phase 5 *(optional)*:** Unify `DM_DataType::Video` + `DM_DataType::Images` → `DM_DataType::Media` + add `MediaData::DataTraits`

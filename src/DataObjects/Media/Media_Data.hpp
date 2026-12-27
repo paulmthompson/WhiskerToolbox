@@ -30,7 +30,7 @@
 #include <string>
 #include <vector>
 
-class MediaData : public ObserverData {
+class MediaData final : public ObserverData {
 public:
     enum class MediaType {
         Video,
@@ -50,7 +50,12 @@ public:
      */
     explicit MediaData(MediaStorageWrapper storage);
 
-    virtual ~MediaData();
+    ~MediaData();
+
+    MediaData(MediaData const &) = delete;
+    MediaData & operator=(MediaData const &) = delete;
+    MediaData(MediaData &&) noexcept = default;
+    MediaData & operator=(MediaData &&) noexcept = default;
 
     /**
      * @brief Return the underlying storage backend category.
@@ -77,7 +82,7 @@ public:
      * @brief Get the media type of this instance
      * @return The MediaType enum value
      */
-    [[nodiscard]] virtual MediaType getMediaType() const;
+    [[nodiscard]] MediaType getMediaType() const;
 
     [[nodiscard]] std::string getFilename() const { return _filename; }
     void setFilename(std::string const & filename) {
@@ -134,31 +139,29 @@ public:
     [[nodiscard]] bool is32Bit() const { return MediaStorage::is32Bit(_rawData); }
 
     /**
+     * @brief Open or index media from a file or directory path via the storage backend.
      *
+     * Delegates media loading to `MediaStorageWrapper::loadMedia()`, refreshes cached
+     * dimensions/bit depth/frame count, resets the active frame cache, and advances `version()`.
      *
-     *
-     * @brief LoadMedia
-     * @param name points to the path to the file or folder
+     * @param name Filesystem path to the media file or directory.
      */
     void LoadMedia(std::string const & name);
 
     /**
+     * @brief Decode a single frame from the storage backend into the active raw frame buffer.
      *
-     * Subclasses will specify how to load a specific frame given by frame_id
-     * This will populate the data class member with a vector of raw uint8_t
+     * Updates cached raw pixels and dimensions without advancing `version()`.
      *
-     *
-     *
-     * @brief LoadFrame
-     * @param frame_id
+     * @param frame_id Zero-based frame index to decode.
      */
     void LoadFrame(int frame_id);
 
-    [[nodiscard]] virtual std::string GetFrameID(int frame_id) const {
+    [[nodiscard]] std::string GetFrameID(int frame_id) const {
         return _storage.getFrameID(frame_id);
     }
 
-    virtual int getFrameIndexFromNumber(int frame_id) {
+    [[nodiscard]] int getFrameIndexFromNumber(int frame_id) const {
         return _storage.getFrameIndexFromNumber(frame_id);
     }
 
@@ -328,10 +331,6 @@ public:
             std::shared_ptr<EntityRegistry> const & registry,
             EntityId clock_entity_id = EntityId{0});
 
-protected:
-    virtual void doLoadMedia(std::string const & name);
-    virtual void doLoadFrame(int frame_id);
-
 private:
     MediaStorageWrapper _storage;
     std::string _filename;
@@ -375,13 +374,4 @@ private:
     void _resizeDataStorage();
 };
 
-/**
- * @brief Empty MediaData placeholder backed by `EmptyMediaStorage`.
- */
-class EmptyMediaData : public MediaData {
-public:
-    EmptyMediaData() = default;
-};
-
-
-#endif//NEURALYZER_MEDIA_DATA_HPP
+#endif// NEURALYZER_MEDIA_DATA_HPP
