@@ -24,7 +24,7 @@ void init_digital_event(py::module_ & m) {
                  py::arg("time"),
                  "Add an event at the specified time index")
             .def("addEvent", [](DigitalEventSeries & self, int64_t t) { self.addEvent(TimeFrameIndex(t)); }, py::arg("time_int"), "Add an event at the specified time (as integer)")
-            .def("removeEvent", &DigitalEventSeries::removeEvent, py::arg("time"), "Remove an event at the specified time index")
+            .def("removeEvent", static_cast<bool (DigitalEventSeries::*)(TimeFrameIndex)>(&DigitalEventSeries::removeEvent), py::arg("time"), "Remove an event at the specified time index")
             .def("removeEvent", [](DigitalEventSeries & self, int64_t t) { return self.removeEvent(TimeFrameIndex(t)); }, py::arg("time_int"), "Remove an event at the specified time (as integer)")
             .def("clear", &DigitalEventSeries::clear, "Remove all events")
 
