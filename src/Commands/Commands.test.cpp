@@ -363,6 +363,7 @@ TEST_CASE("CopyByTimeRange toJson round-trip",
 TEST_CASE("AddInterval appends to existing series",
           "[commands][AddInterval]") {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), createLinearTimeFrame(500), /*overwrite=*/true);
     dm->setData<DigitalIntervalSeries>("tracked", TimeKey("time"));
 
     CommandContext ctx;
@@ -379,6 +380,7 @@ TEST_CASE("AddInterval appends to existing series",
 TEST_CASE("AddInterval creates series when create_if_missing is true",
           "[commands][AddInterval]") {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), createLinearTimeFrame(500), /*overwrite=*/true);
 
     CommandContext ctx;
     ctx.data_manager = dm;
@@ -409,6 +411,7 @@ TEST_CASE("AddInterval errors when series missing and create_if_missing is false
 TEST_CASE("AddInterval multiple intervals accumulate",
           "[commands][AddInterval]") {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), createLinearTimeFrame(500), /*overwrite=*/true);
     dm->setData<DigitalIntervalSeries>("tracked", TimeKey("time"));
 
     CommandContext ctx;

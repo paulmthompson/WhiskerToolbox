@@ -280,6 +280,7 @@ TEST_CASE("golden trace: MoveByTimeRange moves entities and changes snapshot",
 TEST_CASE("golden trace: AddInterval creates series and adds interval",
           "[snapshot][golden-trace]") {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), createLinearTimeFrame(500), /*overwrite=*/true);
 
     auto const json = R"({
         "name": "add_interval_trace",

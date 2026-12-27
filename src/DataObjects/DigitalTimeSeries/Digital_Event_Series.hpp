@@ -354,16 +354,22 @@ public:
      * @brief Move events matching @p entity_ids into @p target and return a zero-snapshot
      *        @ref Neuralyzer::Entity::Lineage::TransferReceipt (`0` heap allocations on no-op).
      *
-     * Events whose timestamp is already occupied in @p target remain intact in this series.
+     * When `getTimeFrame()` and `target.getTimeFrame()` are both non-null, non-empty, and
+     * distinct, converts each moved event's timestamp through physical clock ticks into
+     * @p target's `TimeFrame`. Events whose destination timestamp is already occupied in
+     * @p target (or claimed by an earlier event in the same batch) remain intact in this series.
      *
      * @param out_moved_ids Optional set cleared and populated with non-zero `EntityId`s actually transferred.
+     * @param out_original_src_times_by_id Optional map cleared and populated with each actually
+     *        transferred event's original storage `TimeFrameIndex` in this series (for lossless undo).
      * @throws std::runtime_error if either source or target storage is View, Lazy, or Relative
      */
     [[nodiscard]] Neuralyzer::Entity::Lineage::TransferReceipt moveByEntityIdsWithReceipt(
             DigitalEventSeries & target,
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify = NotifyObservers::Yes,
-            std::unordered_set<EntityId> * out_moved_ids = nullptr);
+            std::unordered_set<EntityId> * out_moved_ids = nullptr,
+            std::unordered_map<EntityId, TimeFrameIndex> * out_original_src_times_by_id = nullptr);
 
     /**
      * @brief Move events to @p target at explicit per-entity timestamps and return a zero-snapshot
@@ -383,8 +389,9 @@ public:
      *        without materializing temporary containers) into @p target and return a zero-snapshot
      *        @ref Neuralyzer::Entity::Lineage::CopyReceipt (`0` heap allocations on no-op).
      *
-     * Colliding destination timestamps are skipped cleanly; when @p src_time_frame and
-     * @p dst_time_frame are both non-null and differ, converts timestamps before insertion.
+     * Colliding destination timestamps are skipped cleanly; when `getTimeFrame()` and
+     * `target.getTimeFrame()` are both non-null, non-empty, and distinct, converts timestamps
+     * through physical clock ticks before insertion.
      *
      * @param out_minted_dst_ids Optional set cleared and populated with fresh non-zero `EntityId`s minted in @p target.
      * @throws std::runtime_error if source is relative-time or @p target is View, Lazy, or relative-time
@@ -393,8 +400,6 @@ public:
             DigitalEventSeries & target,
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify = NotifyObservers::Yes,
-            TimeFrame const * src_time_frame = nullptr,
-            TimeFrame const * dst_time_frame = nullptr,
             std::unordered_set<EntityId> * out_minted_dst_ids = nullptr) const;
 
     /**

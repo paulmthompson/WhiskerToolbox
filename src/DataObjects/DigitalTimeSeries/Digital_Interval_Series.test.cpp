@@ -682,8 +682,6 @@ TEST_CASE("DigitalIntervalSeries - copyByEntityIdsWithReceipt reads View sources
             dst,
             {view_src->getStoredEntityId(0U), view_src->getStoredEntityId(1U)},
             NotifyObservers::No,
-            nullptr,
-            nullptr,
             &undo_ids,
             &absorbed_ivs);
     REQUIRE(static_cast<bool>(cr));
@@ -703,6 +701,33 @@ TEST_CASE("DigitalIntervalSeries - copyByEntityIdsWithReceipt reads View sources
     CHECK(scratch.empty());
     cr.dst_retained_or_absorbed.mapDstToSrc(1U, scratch);
     CHECK(scratch == std::vector<std::size_t>{1U});
+}
+
+TEST_CASE("DigitalIntervalSeries - copyByEntityIdsWithReceipt converts bounds via bound TimeFrames",
+          "[DataManager][interval][lineage][ClockTicks]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const fast_clk = registry->registerTimeFrame("fast");
+    EntityId const slow_clk = registry->registerTimeFrame("slow");
+
+    auto const fast_tf = makeUniformTimeFrame(61);
+    auto const slow_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40, 50, 60});
+
+    DigitalIntervalSeries src(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(30)}});
+    src.setTimeFrame(fast_tf);
+    static_cast<void>(src.bindAndRebuildEntityIds("fast_iv", registry, fast_clk));
+
+    DigitalIntervalSeries dst;
+    dst.setTimeFrame(slow_tf);
+    static_cast<void>(dst.bindAndRebuildEntityIds("slow_iv", registry, slow_clk));
+
+    std::unordered_set<EntityId> minted;
+    auto const cr = src.copyByEntityIdsWithReceipt(
+            dst, {src.getStoredEntityId(0U)}, NotifyObservers::No, &minted);
+    REQUIRE(cr.copied_count == 1U);
+    CHECK(minted.size() == 1U);
+    REQUIRE(dst.size() == 1U);
+    CHECK(dst.getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)});
 }
 
 TEST_CASE("DigitalIntervalSeries - owningIntervalsSpan and owningEntityIdsSpan expose zero-copy owning buffers only",

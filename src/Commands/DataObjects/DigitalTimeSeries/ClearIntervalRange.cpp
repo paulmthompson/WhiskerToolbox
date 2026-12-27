@@ -113,6 +113,14 @@ CommandResult ClearIntervalRange::execute(CommandContext const & ctx) {
         }
     }
 
+    auto const to_ticks = [&series](TimeFrameInterval const & iv) -> ClockTicksInterval {
+        if (auto const tf = series->getTimeFrame();
+            tf && tf->getTotalFrameCount() > 0) {
+            return toClockTicksInterval(iv, *tf);
+        }
+        return ClockTicksInterval{ClockTicks{iv.start.getValue()}, ClockTicks{iv.end.getValue()}};
+    };
+
     if (!overlapping_ivs.empty()) {
         CommandGuard const guard;
         Neuralyzer::Entity::Lineage::RemovalReceipt del_receipt;
@@ -122,11 +130,12 @@ CommandResult ClearIntervalRange::execute(CommandContext const & ctx) {
                     clipped_remainders.empty() ? NotifyObservers::Yes : NotifyObservers::No);
         } else {
             for (TimeFrameInterval const & iv: overlapping_ivs) {
-                static_cast<void>(series->removeInterval(iv));
+                static_cast<void>(series->removeInterval(to_ticks(iv)));
             }
         }
-        for (TimeFrameInterval const & rem: clipped_remainders) {
-            static_cast<void>(series->addEvent(rem));
+        if (!clipped_remainders.empty()) {
+            static_cast<void>(
+                    series->addIntervalsWithReceipt(clipped_remainders, NotifyObservers::Yes));
         }
 
         Neuralyzer::Entity::Lineage::MappingDescriptor mapping =
@@ -212,29 +221,19 @@ CommandResult ClearIntervalRange::undo(CommandContext const & ctx) {
 
     VersionedEntityId const before_vid =
             detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
-    Neuralyzer::Entity::Lineage::MappingDescriptor composed =
-            Neuralyzer::Entity::Lineage::AffineBijection1To1{
-                    .element_count = series->size(),
-                    .src_offset = 0};
-    bool any_changed = false;
+    std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor> restored_mapping;
 
     {
         CommandGuard const guard;
-        for (TimeFrameInterval const & orig_iv: _previous_overlapping_intervals) {
-            auto const splice = series->addEvent(orig_iv);
-            if (splice.changed) {
-                any_changed = true;
-                composed = Neuralyzer::Entity::Lineage::composeFlatIndexMappings(
-                        composed, splice.toMappingDescriptor());
-            }
-        }
+        restored_mapping = series->addIntervalsWithReceipt(
+                _previous_overlapping_intervals, NotifyObservers::Yes);
     }
 
-    if (any_changed) {
+    if (restored_mapping.has_value()) {
         static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
                 *ctx.data_manager,
                 before_vid,
-                std::move(composed),
+                std::move(*restored_mapping),
                 Neuralyzer::Entity::Lineage::StepRecipe{
                         .operation_name = "Undo(ClearIntervalRange)",
                         .params_json = toJson()}));

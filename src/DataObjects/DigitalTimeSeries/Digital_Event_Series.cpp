@@ -163,9 +163,13 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIds
         DigitalEventSeries & target,
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify,
-        std::unordered_set<EntityId> * const out_moved_ids) {
+        std::unordered_set<EntityId> * const out_moved_ids,
+        std::unordered_map<EntityId, TimeFrameIndex> * const out_original_src_times_by_id) {
     if (out_moved_ids != nullptr) {
         out_moved_ids->clear();
+    }
+    if (out_original_src_times_by_id != nullptr) {
+        out_original_src_times_by_id->clear();
     }
     auto const * src_owning_const = _storage.tryGetOwning();
     auto const * dst_owning_const = target._storage.tryGetOwning();
@@ -179,24 +183,40 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIds
         return {};
     }
 
+    TimeFrame const * const src_time_frame = _time_frame.get();
+    TimeFrame const * const dst_time_frame = target._time_frame.get();
+    bool const convert_clock =
+            (src_time_frame != nullptr && dst_time_frame != nullptr &&
+             src_time_frame != dst_time_frame &&
+             src_time_frame->getTotalFrameCount() > 0 &&
+             dst_time_frame->getTotalFrameCount() > 0);
+
     struct EventMoveEntry {
         size_t src_idx;
+        TimeFrameIndex src_time;
         TimeFrameIndex dst_time;
         size_t dst_cut;
         EntityId id;
     };
     std::vector<EventMoveEntry> to_move;
+    std::unordered_set<TimeFrameIndex> claimed_dst_times;
     std::span<TimeFrameIndex const> const dst_events_before = dst_owning_const->eventsSpan();
 
     for (size_t i = 0; i < n_src_before; ++i) {
         EntityId const eid = src_owning_const->getEntityId(i);
         if (eid.isValid() && entity_ids.contains(eid)) {
-            TimeFrameIndex const event_time = src_owning_const->getEvent(i);
-            auto const lb = std::ranges::lower_bound(dst_events_before, event_time);
-            if (lb == dst_events_before.end() || *lb != event_time) {
+            TimeFrameIndex const src_time = src_owning_const->getEvent(i);
+            TimeFrameIndex const dst_time =
+                    convert_clock
+                            ? convert_time_index(src_time, src_time_frame, dst_time_frame)
+                            : src_time;
+            auto const lb = std::ranges::lower_bound(dst_events_before, dst_time);
+            if ((lb == dst_events_before.end() || *lb != dst_time) &&
+                claimed_dst_times.insert(dst_time).second) {
                 to_move.push_back(EventMoveEntry{
                         .src_idx = i,
-                        .dst_time = event_time,
+                        .src_time = src_time,
+                        .dst_time = dst_time,
                         .dst_cut = static_cast<size_t>(lb - dst_events_before.begin()),
                         .id = eid});
             }
@@ -207,6 +227,8 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIds
         _assertCacheCoherent();
         return {};
     }
+
+    std::ranges::sort(to_move, {}, &EventMoveEntry::dst_time);
 
     std::size_t const moved_count = to_move.size();
     std::vector<size_t> moved_src_indices;
@@ -225,7 +247,11 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIds
         if (out_moved_ids != nullptr) {
             out_moved_ids->insert(entry.id);
         }
+        if (out_original_src_times_by_id != nullptr) {
+            out_original_src_times_by_id->emplace(entry.id, entry.src_time);
+        }
     }
+    std::ranges::sort(moved_src_indices);
     target._identity.bumpVersion();
     target._cacheOptimizationPointers();
 
@@ -389,8 +415,6 @@ Neuralyzer::Entity::Lineage::CopyReceipt DigitalEventSeries::copyByEntityIdsWith
         DigitalEventSeries & target,
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify,
-        TimeFrame const * const src_time_frame,
-        TimeFrame const * const dst_time_frame,
         std::unordered_set<EntityId> * const out_minted_dst_ids) const {
     if (out_minted_dst_ids != nullptr) {
         out_minted_dst_ids->clear();
@@ -409,9 +433,13 @@ Neuralyzer::Entity::Lineage::CopyReceipt DigitalEventSeries::copyByEntityIdsWith
         return {};
     }
 
+    TimeFrame const * const src_time_frame = _time_frame.get();
+    TimeFrame const * const dst_time_frame = target._time_frame.get();
     bool const convert_clock =
             (src_time_frame != nullptr && dst_time_frame != nullptr &&
-             src_time_frame != dst_time_frame);
+             src_time_frame != dst_time_frame &&
+             src_time_frame->getTotalFrameCount() > 0 &&
+             dst_time_frame->getTotalFrameCount() > 0);
 
     struct StagedEventCopy {
         std::size_t src_idx;

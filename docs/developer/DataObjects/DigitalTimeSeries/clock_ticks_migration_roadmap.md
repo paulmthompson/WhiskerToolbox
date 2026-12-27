@@ -288,7 +288,7 @@ public:
 - [x] **3.1 `createView` callers:**
   - `src/GatherResult/GatherResult.hpp` (lines 874, 892, 937): route `DigitalEventSeries` and `DigitalIntervalSeries` through `ClockTicksViewableDataType` (same physical `ClockTicks` window path as `RaggedTimeSeries`).
   - `src/DataManager/utils/DataManagerTemporalSubset.cpp` (lines 65, 67): pass `ClockTicks` bounds to `DigitalEventSeries::createView` and `DigitalIntervalSeries::createView`.
-- [ ] **3.2 `Commands` & Receipt Transfers:**
+- [x] **3.2 `Commands` & Receipt Transfers:**
   - Update `copyByEntityIdsWithReceipt` on both `DigitalEventSeries` and `DigitalIntervalSeries` to derive source/destination clocks from `this->_time_frame` and `target._time_frame` (retiring raw `src_time_frame`/`dst_time_frame` parameters in `CopyByEntityIds.cpp` and `CopyByTimeRange.cpp`).
   - Update `DigitalEventSeries::moveByEntityIdsWithReceipt` to perform cross-clock conversion internally (matching `RaggedTimeSeries` Pass 5.3) and simplify `MoveByEntityIds.cpp`.
   - Migrate leaf mutation commands (`AddInterval.cpp`, `ClearIntervalRange.cpp`, `FlipEventAtTime.cpp`, `SetEventAtTime.cpp`, `SetDigitalEventAtTime.cpp`, `CopyByEntityIds.cpp` undo, `DeleteByEntityIds.cpp` undo) to `ClockTicks` / `ClockTicksInterval` (preserving exact storage-coordinate undo restoration where cross-clock rounding could lose sub-frame precision).

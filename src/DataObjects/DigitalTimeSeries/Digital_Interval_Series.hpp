@@ -431,10 +431,10 @@ public:
      *        @ref Neuralyzer::Entity::Lineage::CopyReceipt (`0` heap allocations on no-op).
      *
      * Encapsulates `IntervalLayout::Disjoint` `inherited_id` expansion and multi-interval
-     * coalescing without snapshotting the entire destination container.
+     * coalescing without snapshotting the entire destination container. When `getTimeFrame()`
+     * and `target.getTimeFrame()` are both non-null, non-empty, and distinct, converts interval
+     * bounds through physical clock ticks before insertion.
      *
-     * @param src_time_frame Optional source clock for cross-clock interval bound conversion
-     * @param dst_time_frame Optional destination clock for cross-clock interval bound conversion
      * @param out_minted_or_expanded_dst_ids Optional set cleared and populated with minted or expanded `EntityId`s in @p target
      * @param out_absorbed_dst_intervals Optional vector cleared and populated with pre-copy @p target intervals absorbed/expanded by `Disjoint` merges
      */
@@ -442,10 +442,24 @@ public:
             DigitalIntervalSeries & target,
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify = NotifyObservers::Yes,
-            TimeFrame const * src_time_frame = nullptr,
-            TimeFrame const * dst_time_frame = nullptr,
             std::unordered_set<EntityId> * out_minted_or_expanded_dst_ids = nullptr,
             std::vector<TimeFrameInterval> * out_absorbed_dst_intervals = nullptr) const;
+
+    /**
+     * @brief Batch-insert intervals in internal storage `TimeFrameInterval` coordinates and return
+     *        the composed `before -> after` @ref Neuralyzer::Entity::Lineage::MappingDescriptor
+     *        (`std::nullopt` when no intervals changed).
+     *
+     * Preserves exact storage-coordinate restoration for undo and coalescing commands without
+     * round-tripping through `TimeFrame` lookup.
+     *
+     * @param intervals Storage-coordinate intervals to insert.
+     * @param notify If `NotifyObservers::Yes` and at least one interval changed, notifies observers once.
+     */
+    [[nodiscard]] std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor>
+    addIntervalsWithReceipt(
+            std::span<TimeFrameInterval const> intervals,
+            NotifyObservers notify = NotifyObservers::Yes);
 
     /**
      * @brief Delete intervals matching @p entity_ids in a single $O(N)$ pass and return a

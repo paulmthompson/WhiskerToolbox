@@ -741,8 +741,6 @@ Neuralyzer::Entity::Lineage::CopyReceipt DigitalIntervalSeries::copyByEntityIdsW
         DigitalIntervalSeries & target,
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify,
-        TimeFrame const * const src_time_frame,
-        TimeFrame const * const dst_time_frame,
         std::unordered_set<EntityId> * const out_minted_or_expanded_dst_ids,
         std::vector<TimeFrameInterval> * const out_absorbed_dst_intervals) const {
     if (out_minted_or_expanded_dst_ids != nullptr) {
@@ -757,9 +755,13 @@ Neuralyzer::Entity::Lineage::CopyReceipt DigitalIntervalSeries::copyByEntityIdsW
         return {};
     }
 
+    TimeFrame const * const src_time_frame = _time_frame.get();
+    TimeFrame const * const dst_time_frame = target._time_frame.get();
     bool const convert_clock =
             (src_time_frame != nullptr && dst_time_frame != nullptr &&
-             src_time_frame != dst_time_frame);
+             src_time_frame != dst_time_frame &&
+             src_time_frame->getTotalFrameCount() > 0 &&
+             dst_time_frame->getTotalFrameCount() > 0);
 
     struct StagedIntervalCopy {
         TimeFrameInterval dst_iv;
@@ -922,6 +924,41 @@ Neuralyzer::Entity::Lineage::CopyReceipt DigitalIntervalSeries::copyByEntityIdsW
             .copied_count = contributing_src_count,
             .dst_from_src = PiecewiseRunMap::fromIndexPairs(active_src_links),
             .dst_retained_or_absorbed = std::move(retained_or_absorbed)};
+}
+
+std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor>
+DigitalIntervalSeries::addIntervalsWithReceipt(
+        std::span<TimeFrameInterval const> const intervals,
+        NotifyObservers const notify) {
+    if (intervals.empty()) {
+        return std::nullopt;
+    }
+
+    using Neuralyzer::Entity::Lineage::composeFlatIndexMappings;
+    using Neuralyzer::Entity::Lineage::MappingDescriptor;
+
+    std::optional<MappingDescriptor> composed;
+    for (TimeFrameInterval const & iv: intervals) {
+        auto const splice = _addEventInternal(iv);
+        if (splice.changed) {
+            MappingDescriptor step_map = splice.toMappingDescriptor();
+            composed = composed.has_value()
+                               ? composeFlatIndexMappings(*composed, step_map)
+                               : std::move(step_map);
+        }
+    }
+
+    if (!composed.has_value()) {
+        _assertCacheCoherent();
+        return std::nullopt;
+    }
+
+    _identity.bumpVersion();
+    _cacheOptimizationPointers();
+    if (notify == NotifyObservers::Yes) {
+        notifyObservers();
+    }
+    return composed;
 }
 
 Neuralyzer::Entity::Lineage::RemovalReceipt DigitalIntervalSeries::deleteByEntityIdsWithReceipt(

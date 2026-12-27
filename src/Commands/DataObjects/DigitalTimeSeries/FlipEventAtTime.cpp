@@ -51,8 +51,12 @@ CommandResult FlipEventAtTime::execute(CommandContext const & ctx) {
                 auto const [lo, hi] =
                         series.getStoredOverlappingRange(target_frame, target_frame);
                 bool const had_interval = (lo < hi);
-                auto const receipt =
-                        series.setEventAtTime(target_frame, !had_interval);
+                auto const series_tf = series.getTimeFrame();
+                ClockTicks const target_ticks =
+                        (series_tf && series_tf->getTotalFrameCount() > 0)
+                                ? series_tf->getTimeAtIndex(target_frame)
+                                : ClockTicks{_params.time};
+                auto const receipt = series.setEventAtTime(target_ticks, !had_interval);
                 if (!receipt.changed) {
                     return std::optional<MappingDescriptor>{std::nullopt};
                 }

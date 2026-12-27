@@ -520,8 +520,6 @@ TEST_CASE("DigitalEventSeries - copyByEntityIdsWithReceipt reads View sources di
             dst,
             {view_src->getStoredEntityId(0U), view_src->getStoredEntityId(1U)},
             NotifyObservers::No,
-            nullptr,
-            nullptr,
             &minted);
     REQUIRE(static_cast<bool>(cr));
     CHECK(cr.copied_count == 2U);
@@ -535,6 +533,62 @@ TEST_CASE("DigitalEventSeries - copyByEntityIdsWithReceipt reads View sources di
     CHECK(scratch == std::vector<std::size_t>{0U});
     cr.dst_from_src.mapDstToSrc(2U, scratch);
     CHECK(scratch == std::vector<std::size_t>{1U});
+}
+
+TEST_CASE("DigitalEventSeries - cross-clock moveByEntityIdsWithReceipt and copyByEntityIdsWithReceipt convert via bound TimeFrames",
+          "[DataManager][events][lineage][ClockTicks]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const fast_clk = registry->registerTimeFrame("fast");
+    EntityId const slow_clk = registry->registerTimeFrame("slow");
+
+    // fast: frames 0..60 at ticks 0, 1, ..., 60
+    auto const fast_tf = makeTestTimeFrame(61);
+
+    // slow: frames 0..6 at ticks 0, 10, 20, 30, 40, 50, 60
+    auto const slow_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40, 50, 60});
+
+    DigitalEventSeries src({TimeFrameIndex(21), TimeFrameIndex(22), TimeFrameIndex(51)});
+    src.setTimeFrame(fast_tf);
+    static_cast<void>(src.bindAndRebuildEntityIds("fast_events", registry, fast_clk));
+
+    DigitalEventSeries dst;
+    dst.setTimeFrame(slow_tf);
+    static_cast<void>(dst.bindAndRebuildEntityIds("slow_events", registry, slow_clk));
+
+    EntityId const id_21 = src.getStoredEntityId(0U);
+    EntityId const id_22 = src.getStoredEntityId(1U);
+    EntityId const id_51 = src.getStoredEntityId(2U);
+
+    // Cross-clock copy derives clocks from bound _time_frame pointers:
+    // 21 & 22 both snap to slow frame 2 (collision skips 22); 51 snaps to slow frame 5.
+    std::unordered_set<EntityId> minted;
+    auto const cr = src.copyByEntityIdsWithReceipt(dst, {id_21, id_22, id_51}, NotifyObservers::No, &minted);
+    REQUIRE(cr.copied_count == 2U);
+    CHECK(minted.size() == 2U);
+    REQUIRE(dst.size() == 2U);
+    CHECK(dst.getStoredEvent(0U) == TimeFrameIndex(2));
+    CHECK(dst.getStoredEvent(1U) == TimeFrameIndex(5));
+
+    // Cross-clock move into a fresh slow target records exact original source frames for lossless undo
+    DigitalEventSeries dst_move;
+    dst_move.setTimeFrame(slow_tf);
+    static_cast<void>(dst_move.bindAndRebuildEntityIds("slow_events_move", registry, slow_clk));
+
+    std::unordered_set<EntityId> moved_ids;
+    std::unordered_map<EntityId, TimeFrameIndex> orig_src_times;
+    auto const tr = src.moveByEntityIdsWithReceipt(
+            dst_move, {id_21, id_22, id_51}, NotifyObservers::No, &moved_ids, &orig_src_times);
+    REQUIRE(tr.moved_count == 2U);
+    CHECK(moved_ids == std::unordered_set<EntityId>{id_21, id_51});
+    CHECK(orig_src_times.size() == 2U);
+    CHECK(orig_src_times.at(id_21) == TimeFrameIndex(21));
+    CHECK(orig_src_times.at(id_51) == TimeFrameIndex(51));
+    // Colliding id_22 remains intact in src
+    REQUIRE(src.size() == 1U);
+    CHECK(src.getStoredEntityId(0U) == id_22);
+    REQUIRE(dst_move.size() == 2U);
+    CHECK(dst_move.getStoredEvent(0U) == TimeFrameIndex(2));
+    CHECK(dst_move.getStoredEvent(1U) == TimeFrameIndex(5));
 }
 
 TEST_CASE("DigitalEventSeries - owningEventsSpan and owningEntityIdsSpan expose zero-copy owning buffers only",

@@ -308,6 +308,7 @@ TEST_CASE("JsonPipelineRunner executes root-level command sequences",
                                        {"create_if_missing", true}}}}})}};
 
     DataManager data_manager;
+    data_manager.setTime(TimeKey("time"), createLinearTimeFrame(20), /*overwrite=*/true);
     auto const result = Neuralyzer::DataManagerPipeline::runJsonPipeline(
             data_manager,
             config,
