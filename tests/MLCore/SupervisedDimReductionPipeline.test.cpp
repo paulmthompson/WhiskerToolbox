@@ -51,7 +51,9 @@ namespace {
 
 std::shared_ptr<DataManager> makeDM(std::string const & time_key, int frame_count) {
     auto dm = std::make_shared<DataManager>();
-    dm->setTime(TimeKey(time_key), createLinearTimeFrame(static_cast<std::size_t>(frame_count)));
+    dm->setTime(TimeKey(time_key),
+                createLinearTimeFrame(static_cast<std::size_t>(frame_count)),
+                /*overwrite=*/true);
     return dm;
 }
 
