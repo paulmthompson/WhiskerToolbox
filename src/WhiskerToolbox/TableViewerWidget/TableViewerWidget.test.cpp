@@ -107,12 +107,11 @@ protected:
 
         // Create row selector from behavior intervals
         auto behavior_time_frame = m_data_manager->getTime(TimeKey("behavior_time"));
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(100), *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         auto row_selector = std::make_unique<IntervalSelector>(row_intervals, behavior_time_frame);
@@ -202,12 +201,11 @@ protected:
         }
 
         auto behavior_time_frame = m_data_manager->getTime(TimeKey("behavior_time"));
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(100), *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         return std::make_unique<IntervalSelector>(row_intervals, behavior_time_frame);

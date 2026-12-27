@@ -321,17 +321,14 @@ public:
     /**
      * @brief Get overlapping intervals within an inclusive physical `ClockTicksInterval` as a lazy view.
      *
-     * Resolves @p interval against `_time_frame` to the exact inclusive range of frames whose
-     * timestamps lie inside `[interval.start, interval.end]` (1:1 fallback when `_time_frame == nullptr`,
-     * empty view on inverted intervals, empty clocks, or out-of-range bounds).
+     * Resolves @p interval against `_time_frame` (including intervals whose physical span straddles
+     * a sub-frame query gap, with 1:1 fallback when `_time_frame == nullptr`, and empty view on
+     * inverted intervals, empty clocks, or out-of-range bounds).
      */
     [[nodiscard]] auto viewInRange(ClockTicksInterval const & interval) const {
-        std::pair<size_t, size_t> range{0U, 0U};
-        if (auto const resolved = _resolveClockTicksRange(interval); resolved.has_value()) {
-            range = _storage.getOverlappingRange(resolved->start, resolved->end);
-        }
+        auto const [lo, hi] = _getOverlappingIndexRange(interval);
         TimeFrame const * time_frame = _time_frame.get();
-        return std::views::iota(range.first, range.second) |
+        return std::views::iota(lo, hi) |
                std::views::transform([this, time_frame](size_t idx) {
                    TimeFrameInterval const stored = _storage.getInterval(idx);
                    ClockTicksInterval const ticks_iv =
@@ -525,57 +522,6 @@ public:
      * @return IntervalLayout::Disjoint (default) or IntervalLayout::Overlapping
      */
     [[nodiscard]] IntervalLayout layout() const noexcept { return _layout; }
-
-    // ========== Range-Mode Interval Queries ==========
-
-    /**
-     * @brief Controls how intervals at range boundaries are handled
-     */
-    enum class RangeMode {
-        CONTAINED,  ///< Only intervals fully contained within range
-        OVERLAPPING,///< Any interval that overlaps with range
-        CLIP        ///< Clip intervals at range boundaries
-    };
-
-    /**
-     * @brief Get intervals in a time range with TimeFrame conversion
-     *
-     * @deprecated For OVERLAPPING mode, prefer viewInRange()
-     *             which provides lazy evaluation.
-     *
-     * @pre series time frame must be set (@ref getTimeFrame() non-null)
-     *
-     * @tparam mode RangeMode::CONTAINED (default), OVERLAPPING, or CLIP
-     * @param start_time Start time index in source_timeframe
-     * @param stop_time Stop time index in source_timeframe
-     * @param source_timeframe TimeFrame the indices are expressed in
-     * @return Lazy view of ClockTicksInterval objects (or vector for CLIP mode)
-     * @see viewInRange for preferred alternative
-     */
-    template<RangeMode mode = RangeMode::CONTAINED>
-    auto getIntervalsInRange(
-            TimeFrameIndex start_time,
-            TimeFrameIndex stop_time,
-            TimeFrame const & source_timeframe) const {
-        assert(_time_frame != nullptr && "getIntervalsInRange requires series time frame");
-
-        TimeFrameIndex query_start = start_time;
-        TimeFrameIndex query_stop = stop_time;
-        if (&source_timeframe != _time_frame.get()) {
-            auto converted = convertTimeFrameRange(start_time,
-                                                   stop_time,
-                                                   source_timeframe,
-                                                   *_time_frame);
-            query_start = converted.first;
-            query_stop = converted.second;
-        }
-
-        if constexpr (mode == RangeMode::CLIP) {
-            return _getClockTicksIntervalsClipped(query_start, query_stop);
-        } else {
-            return _getIntervalsInRangeLazy<mode>(query_start, query_stop);
-        }
-    }
 
     // ========== Time Frame ==========
 
@@ -897,93 +843,17 @@ private:
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _setEventAtTimeInternal(TimeFrameIndex time, bool event);
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _removeEventAtTimeInternal(TimeFrameIndex time);
 
-    /**
-     * @brief Lazy range of clock-tick intervals for CONTAINED or OVERLAPPING queries.
-     *
-     * @pre @ref getTimeFrame() must be non-null
-     * @tparam mode RangeMode::CONTAINED or RangeMode::OVERLAPPING
-     */
-    template<RangeMode mode>
-    auto _getIntervalsInRangeLazy(
-            TimeFrameIndex start_time,
-            TimeFrameIndex stop_time) const {
-        static_assert(mode == RangeMode::CONTAINED || mode == RangeMode::OVERLAPPING,
-                      "_getIntervalsInRangeLazy supports CONTAINED and OVERLAPPING only");
-
-        TimeFrame const * time_frame = _time_frame.get();
-        assert(time_frame != nullptr && "_getIntervalsInRangeLazy requires series time frame");
-
-        auto const [lo, hi] = (mode == RangeMode::OVERLAPPING)
-                                      ? _storage.getOverlappingRange(start_time, stop_time)
-                                      : _storage.getContainedRange(start_time, stop_time);
-
-        return std::views::iota(lo, hi) |
-               std::views::transform([this, time_frame](size_t idx) {
-                   return toClockTicksInterval(_storage.getInterval(idx), *time_frame);
-               });
-    }
-
-    /**
-     * @brief Materialized clipped intervals in clock-tick space.
-     *
-     * @pre @ref getTimeFrame() must be non-null
-     */
-    [[nodiscard]] std::vector<ClockTicksInterval> _getClockTicksIntervalsClipped(
-            TimeFrameIndex start_time,
-            TimeFrameIndex stop_time) const;
-
-    // Helper method to handle clipping intervals at range boundaries
-    std::vector<TimeFrameInterval> _getIntervalsAsVectorClipped(
-            TimeFrameIndex start_time,
-            TimeFrameIndex stop_time) const {
-
-        std::vector<TimeFrameInterval> result;
-
-        auto const [lo, hi] = _storage.getOverlappingRange(start_time, stop_time);
-        for (size_t i = lo; i < hi; ++i) {
-            TimeFrameInterval const interval = _storage.getInterval(i);
-
-            // Skip interior non-overlapping holes in IntervalLayout::Overlapping
-            if (interval.end < start_time || interval.start > stop_time)
-                continue;
-
-            // Create a new clipped interval based on original interval values
-            // but clipped at the transformed boundaries
-            TimeFrameIndex clipped_start = interval.start;
-            if (clipped_start < start_time) {
-                // Binary search or interpolation to find the original value
-                // that transforms to start_time would be ideal here
-                // For now, use a simple approach:
-                while (clipped_start < start_time && clipped_start < interval.end)
-                    clipped_start++;
-            }
-
-            TimeFrameIndex clipped_end = interval.end;
-            if (clipped_end > stop_time) {
-                while (clipped_end > interval.start && clipped_end > stop_time)
-                    clipped_end = clipped_end - TimeFrameIndex{1};
-            }
-
-            result.push_back(TimeFrameInterval{clipped_start, clipped_end});
-        }
-
-        return result;
-    }
-
-    /**
-     * @brief Get time values from TimeFrameIndex range
-     * 
-     * @param start_index Start time index
-     * @param stop_index Stop time index
-     * @return std::pair<ClockTicks, ClockTicks> Start and stop time values
-     * 
-     * @throw std::runtime_error if no time frame is set
-     */
-    [[nodiscard]] std::pair<ClockTicks, ClockTicks> _getTimeRangeFromIndices(
-            TimeFrameIndex start_index,
-            TimeFrameIndex stop_index) const;
-
     // ========== Private Range Query Helpers ==========
+
+    /**
+     * @brief Resolve a physical `ClockTicksInterval` to the half-open storage index range `[lo, hi)`
+     *        of intervals physically overlapping `[interval.start, interval.end]`.
+     *
+     * Handles sub-frame queries that fall strictly between two consecutive frames of `_time_frame`
+     * by matching intervals whose stored endpoints straddle the gap.
+     */
+    [[nodiscard]] std::pair<size_t, size_t> _getOverlappingIndexRange(
+            ClockTicksInterval const & interval) const;
 
     /**
      * @brief Resolve a physical `ClockTicks` timestamp into this series' storage `TimeFrameIndex`.

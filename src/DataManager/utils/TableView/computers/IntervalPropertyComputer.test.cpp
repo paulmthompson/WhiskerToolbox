@@ -611,13 +611,12 @@ TEST_CASE_METHOD(IntervalPropertyTestFixture, "DM - TV - IntervalPropertyCompute
 
         // Create row selector from behavior intervals
         auto behavior_time_frame = dm.getTime(TimeKey("behavior_time"));
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(200), *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         // Convert to TimeFrameIntervals for row selector
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         REQUIRE(row_intervals.size() == 5);
@@ -698,13 +697,12 @@ TEST_CASE_METHOD(IntervalPropertyTestFixture, "DM - TV - IntervalPropertyCompute
         REQUIRE(neural_source != nullptr);
 
         auto neural_time_frame = dm.getTime(TimeKey("high_res_time"));
-        auto neural_intervals = neural_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(200), *neural_time_frame);
+        auto neural_intervals = neural_source->view();
 
         // Convert to TimeFrameIntervals for row selector
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: neural_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *neural_time_frame));
+        for (auto const & interval_with_id: neural_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *neural_time_frame));
         }
 
         REQUIRE(row_intervals.size() == 4);
@@ -768,13 +766,12 @@ TEST_CASE_METHOD(IntervalPropertyTestFixture, "DM - TV - IntervalPropertyCompute
 
         // Create row selector for behavior intervals
         auto behavior_time_frame = dm.getTime(TimeKey("behavior_time"));
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(200), *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         // Convert to TimeFrameIntervals for row selector
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         REQUIRE(row_intervals.size() == 5);

@@ -376,20 +376,17 @@ std::unique_ptr<IRowSelector> TablePipeline::createRowSelector(nlohmann::json co
             }
 
             // Get all intervals from the source
-            auto intervals = interval_source->getIntervalsInRange(
-                    TimeFrameIndex(0),
-                    TimeFrameIndex(source_timeframe->getTotalFrameCount() - 1),
-                    *source_timeframe);
-
-            if (intervals.empty()) {
+            if (interval_source->size() == 0) {
                 std::cerr << "TablePipeline: No intervals found in source: " << source_key << std::endl;
                 return nullptr;
             }
 
             // Convert ClockTicksInterval objects to TimeFrameInterval objects
             std::vector<TimeFrameInterval> time_frame_intervals;
-            for (auto const & interval: intervals) {
-                time_frame_intervals.push_back(toTimeFrameInterval(interval, *source_timeframe));
+            time_frame_intervals.reserve(interval_source->size());
+            for (auto const & interval_with_id: interval_source->view()) {
+                time_frame_intervals.push_back(
+                        toTimeFrameInterval(interval_with_id.interval, *source_timeframe));
             }
 
             return std::make_unique<IntervalSelector>(std::move(time_frame_intervals), source_timeframe);

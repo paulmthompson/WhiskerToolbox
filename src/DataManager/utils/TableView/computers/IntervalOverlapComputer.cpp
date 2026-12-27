@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iostream>// Added for debug output
 #include <limits>
+#include <ranges>
 #include <stdexcept>
 
 
@@ -46,12 +47,9 @@ std::pair<std::vector<size_t>, ColumnEntityIds> IntervalOverlapComputer<size_t>:
     std::vector<size_t> results;
     results.reserve(rowIntervals.size());
     std::vector<std::vector<EntityId>> entity_ids;
-    // Get all column intervals from the source
-    // Use a reasonable range that covers the entire time frame
-    auto columnIntervals = m_source->getIntervalsInRange(
-            TimeFrameIndex(0),
-            TimeFrameIndex(1000000),// Use a large but reasonable upper bound
-            *destinationTimeFrame);
+    auto columnIntervals =
+            m_source->view() |
+            std::views::transform([](ClockTicksIntervalWithId const & item) { return item.interval; });
 
     // std::cout << "DEBUG: Retrieved " << columnIntervals.size() << " column intervals" << std::endl;
     //for (size_t i = 0; i < columnIntervals.size(); ++i) {

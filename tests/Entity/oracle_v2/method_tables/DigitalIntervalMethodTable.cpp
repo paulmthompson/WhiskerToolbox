@@ -85,19 +85,18 @@ struct IntervalMethodCatalog {
         for (auto const iv: primary.viewInRange(t0, t1, tf)) {
             (void) iv;
         }
-        for (auto const iv: primary.getIntervalsInRange<DigitalIntervalSeries::RangeMode::CONTAINED>(t0, t1, tf)) {
+        ClockTicksInterval const ticks_range{tf.getTimeAtIndex(t0), tf.getTimeAtIndex(t1)};
+        for (auto const iv: primary.viewInRange(ticks_range)) {
             (void) iv;
         }
-        auto const clipped =
-                primary.getIntervalsInRange<DigitalIntervalSeries::RangeMode::CLIP>(t0, t1, tf);
-        (void) clipped.size();
         (void) primary.hasIntervalAtTime(t0, tf);
+        (void) primary.hasIntervalAtTime(ticks_range.start);
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
                 .scope = makeReadOnlyScope(),
                 .type_name = kType,
-                .method_name = "viewInRange_getIntervalsInRange_and_hasIntervalAtTime"};
+                .method_name = "viewInRange_and_hasIntervalAtTime"};
     }
 
     static MethodInvocationOutcome invokeLookupByEntityId(
@@ -298,7 +297,7 @@ struct IntervalMethodCatalog {
 
     static constexpr std::array<DataObjectMethodEntry<DigitalIntervalSeries>, 10> kEntries = {{
             {.type_name = kType, .method_name = "view_and_getStoredInterval", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeViewAndStoredGetters},
-            {.type_name = kType, .method_name = "viewInRange_getIntervalsInRange_and_hasIntervalAtTime", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeRangeQueries},
+            {.type_name = kType, .method_name = "viewInRange_and_hasIntervalAtTime", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeRangeQueries},
             {.type_name = kType, .method_name = "getIntervalByEntityId", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeLookupByEntityId},
             {.type_name = kType, .method_name = "createView_createFullView_and_materialize", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeCreateViewsAndMaterialize},
             {.type_name = kType, .method_name = "addEvent", .declared_contract = IdentityContract::CoalesceOrBranch, .invoke = &invokeAddEvent},

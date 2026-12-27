@@ -599,7 +599,6 @@ TEST_CASE("DM - TV - IntervalOverlapComputer Utility Functions", "[IntervalOverl
         // The exact behavior depends on the implementation
         REQUIRE(result >= -1);// -1 means no containing interval found
     }
-
 }
 
 TEST_CASE_METHOD(IntervalOverlapTestFixture, "DM - TV - IntervalOverlapComputer with DataManager fixture", "[IntervalOverlapComputer][DataManager][Fixture]") {
@@ -617,13 +616,12 @@ TEST_CASE_METHOD(IntervalOverlapTestFixture, "DM - TV - IntervalOverlapComputer 
 
         // Create row selector from behavior intervals
         auto behavior_time_frame = dm.getTime(TimeKey("behavior_time"));
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(100), *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         // Convert to TimeFrameIntervals for row selector
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         REQUIRE(row_intervals.size() == 4);
@@ -1229,13 +1227,12 @@ TEST_CASE_METHOD(IntervalTableRegistryTestFixture, "DM - TV - IntervalOverlapCom
 
         // Create row selector from behavior intervals
         auto behavior_time_frame = dm.getTime(TimeKey("behavior_time"));
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(100), *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         // Convert to TimeFrameIntervals for row selector
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         REQUIRE(row_intervals.size() == 4);
@@ -1299,12 +1296,11 @@ TEST_CASE_METHOD(IntervalTableRegistryTestFixture, "DM - TV - IntervalOverlapCom
 
         // Create row selector from behavior intervals
         auto behavior_time_frame = dm.getTime(TimeKey("behavior_time"));
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(100), *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         auto row_selector = std::make_unique<IntervalSelector>(row_intervals, behavior_time_frame);
@@ -1367,12 +1363,11 @@ TEST_CASE_METHOD(IntervalTableRegistryTestFixture, "DM - TV - IntervalOverlapCom
 
         // Create row selector from behavior intervals
         auto behavior_time_frame = dm.getTime(TimeKey("behavior_time"));
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(100), *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         auto row_selector1 = std::make_unique<IntervalSelector>(row_intervals, behavior_time_frame);
@@ -1443,12 +1438,11 @@ TEST_CASE_METHOD(IntervalTableRegistryTestFixture, "DM - TV - IntervalOverlapCom
 
         // Create row selector from behavior intervals
         auto behavior_time_frame = dm.getTime(TimeKey("behavior_time"));
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(100), *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         auto row_selector = std::make_unique<IntervalSelector>(row_intervals, behavior_time_frame);
@@ -1501,9 +1495,9 @@ TEST_CASE_METHOD(IntervalTableRegistryTestFixture, "DM - TV - IntervalOverlapCom
         // (Not all source EntityIDs may appear in the table due to overlap filtering)
         for (auto const & table_entity_id: table_entity_ids) {
             bool found = std::ranges::find_if(source_stimulus_entity_ids,
-                                             [&](auto const & interval_with_id) {
-                                                 return interval_with_id.id() == table_entity_id;
-                                             }) != source_stimulus_entity_ids.end();
+                                              [&](auto const & interval_with_id) {
+                                                  return interval_with_id.id() == table_entity_id;
+                                              }) != source_stimulus_entity_ids.end();
             REQUIRE(found);
             INFO("✓ Table EntityID " << table_entity_id.id << " found in source data");
         }

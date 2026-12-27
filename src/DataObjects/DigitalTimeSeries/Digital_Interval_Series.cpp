@@ -1018,33 +1018,6 @@ std::optional<ClockTicksInterval> DigitalIntervalSeries::getIntervalByEntityId(E
     return std::nullopt;
 }
 
-std::pair<ClockTicks, ClockTicks> DigitalIntervalSeries::_getTimeRangeFromIndices(
-        TimeFrameIndex start_index,
-        TimeFrameIndex stop_index) const {
-
-    if (_time_frame) {
-        auto start_time_value = _time_frame->getTimeAtIndex(start_index);
-        auto stop_time_value = _time_frame->getTimeAtIndex(stop_index);
-        return {start_time_value, stop_time_value};
-    } else {
-        // We should never get here
-        throw std::runtime_error("No time frame set for DigitalIntervalSeries");
-    }
-}
-
-std::vector<ClockTicksInterval> DigitalIntervalSeries::_getClockTicksIntervalsClipped(
-        TimeFrameIndex start_time,
-        TimeFrameIndex stop_time) const {
-    TimeFrame const * time_frame = _time_frame.get();
-    assert(time_frame != nullptr && "_getClockTicksIntervalsClipped requires series time frame");
-
-    std::vector<ClockTicksInterval> result;
-    for (TimeFrameInterval const & interval: _getIntervalsAsVectorClipped(start_time, stop_time)) {
-        result.push_back(toClockTicksInterval(interval, *time_frame));
-    }
-    return result;
-}
-
 // ========== Storage Integration ==========
 
 void DigitalIntervalSeries::_cacheOptimizationPointers() {
@@ -1302,6 +1275,67 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::materialize() cons
     result->_syncStorageDisjointHint();
     result->_cacheOptimizationPointers();
     return result;
+}
+
+std::pair<size_t, size_t> DigitalIntervalSeries::_getOverlappingIndexRange(
+        ClockTicksInterval const & interval) const {
+    if (interval.start > interval.end) {
+        return {0U, 0U};
+    }
+    if (!_time_frame) {
+        return _storage.getOverlappingRange(
+                TimeFrameIndex{interval.start.getValue()},
+                TimeFrameIndex{interval.end.getValue()});
+    }
+    int const frame_count = _time_frame->getTotalFrameCount();
+    if (frame_count <= 0) {
+        return {0U, 0U};
+    }
+
+    auto const last_valid_idx = TimeFrameIndex{static_cast<std::int64_t>(frame_count - 1)};
+    ClockTicks const first_tick = _time_frame->getTimeAtIndex(TimeFrameIndex{0});
+    ClockTicks const last_tick = _time_frame->getTimeAtIndex(last_valid_idx);
+    if (interval.end < first_tick || interval.start > last_tick) {
+        return {0U, 0U};
+    }
+
+    TimeFrameIndex const start_idx =
+            _time_frame->getIndexAtTime(interval.start, /*preceding=*/false);
+
+    TimeFrameIndex end_idx = last_valid_idx;
+    if (interval.end < last_tick) {
+        TimeFrameIndex candidate =
+                _time_frame->getIndexAtTime(interval.end, /*preceding=*/false);
+        if (_time_frame->getTimeAtIndex(candidate) == interval.end) {
+            while (candidate < last_valid_idx &&
+                   _time_frame->getTimeAtIndex(TimeFrameIndex{candidate.getValue() + 1}) ==
+                           interval.end) {
+                candidate = TimeFrameIndex{candidate.getValue() + 1};
+            }
+            end_idx = candidate;
+        } else {
+            if (candidate <= TimeFrameIndex{0}) {
+                return {0U, 0U};
+            }
+            end_idx = TimeFrameIndex{candidate.getValue() - 1};
+        }
+    }
+
+    if (start_idx <= end_idx) {
+        return _storage.getOverlappingRange(start_idx, end_idx);
+    }
+
+    // Sub-frame gap: interval lies strictly inside (tf[end_idx], tf[start_idx]).
+    // A stored interval [a, b] physically overlaps [interval.start, interval.end]
+    // iff a <= end_idx && b >= start_idx.
+    auto [lo, hi] = _storage.getOverlappingRange(end_idx, start_idx);
+    while (lo < hi && _storage.getInterval(lo).end < start_idx) {
+        ++lo;
+    }
+    while (hi > lo && _storage.getInterval(hi - 1U).start > end_idx) {
+        --hi;
+    }
+    return {lo, hi};
 }
 
 std::optional<TimeFrameIndex> DigitalIntervalSeries::_resolveClockTicks(

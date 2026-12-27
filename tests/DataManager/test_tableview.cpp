@@ -197,13 +197,12 @@ TEST_CASE("TableView Different TimeFrames Test", "[TableView][TimeFrame]") {
         REQUIRE(rowIntervalSource != nullptr);
 
         // Get the intervals from the row source to create the row selector
-        auto rowIntervals = rowIntervalSource->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(10), *timeFrame1);
+        auto rowIntervals = rowIntervalSource->view();
 
         // Convert to TimeFrameIntervals for the selector
         std::vector<TimeFrameInterval> timeFrameIntervals;
-        for (auto const & interval: rowIntervals) {
-            timeFrameIntervals.push_back(toTimeFrameInterval(interval, *timeFrame1));
+        for (auto const & interval_with_id: rowIntervals) {
+            timeFrameIntervals.push_back(toTimeFrameInterval(interval_with_id.interval, *timeFrame1));
         }
         REQUIRE(timeFrameIntervals.size() == 3);
 
@@ -333,15 +332,12 @@ TEST_CASE("TableView Different TimeFrames Test", "[TableView][TimeFrame]") {
         REQUIRE(rowIntervalSource != nullptr);
 
         // Get the intervals from the row source
-        auto rowIntervals = rowIntervalSource->getIntervalsInRange(
-                TimeFrameIndex(0),
-                TimeFrameIndex(30000),
-                *fineTimeFrame);
+        auto rowIntervals = rowIntervalSource->view();
 
         // Convert to TimeFrameIntervals for the selector
         std::vector<TimeFrameInterval> timeFrameIntervals;
-        for (auto const & interval: rowIntervals) {
-            timeFrameIntervals.push_back(toTimeFrameInterval(interval, *fineTimeFrame));
+        for (auto const & interval_with_id: rowIntervals) {
+            timeFrameIntervals.push_back(toTimeFrameInterval(interval_with_id.interval, *fineTimeFrame));
         }
 
         REQUIRE(timeFrameIntervals.size() == 3);

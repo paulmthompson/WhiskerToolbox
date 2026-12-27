@@ -503,15 +503,12 @@ TEST_CASE_METHOD(IntervalReductionTestFixture, "DM - TV - IntervalReductionCompu
         auto behavior_source = dm.getData<DigitalIntervalSeries>("BehaviorPeriods");
         REQUIRE(behavior_source != nullptr);
 
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0),
-                TimeFrameIndex(100),
-                *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         // Convert to TimeFrameIntervals for row selector
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         REQUIRE(row_intervals.size() == 4);

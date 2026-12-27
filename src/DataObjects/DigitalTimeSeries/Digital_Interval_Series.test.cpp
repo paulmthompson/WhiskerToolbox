@@ -227,14 +227,12 @@ TEST_CASE("DigitalIntervalSeries - Range-based access", "[DataManager]") {
     dis.addEvent(TimeFrameIndex(30), TimeFrameIndex(40));// Interval from 30 to 40
 
     SECTION("View-based iteration") {
-        // Test using the range view directly
-        auto range = dis.getIntervalsInRange<DigitalIntervalSeries::RangeMode::OVERLAPPING>(TimeFrameIndex(5),
-                                                                                            TimeFrameIndex(35),
-                                                                                            *timeframe);
+        // Test using the range view directly in physical ClockTicks
+        auto range = dis.viewInRange(ClockTicks{5}, ClockTicks{35});
 
         std::vector<ClockTicksInterval> collected;
-        for (auto const & interval: range) {
-            collected.push_back(interval);
+        for (auto const & item: range) {
+            collected.push_back(item.interval);
         }
 
         REQUIRE(collected.size() == 3);
@@ -246,36 +244,19 @@ TEST_CASE("DigitalIntervalSeries - Range-based access", "[DataManager]") {
         REQUIRE(collected[2].end == timeframe->getTimeAtIndex(TimeFrameIndex(40)));
     }
 
-    SECTION("CONTAINED mode returns only fully contained intervals") {
-        auto range = dis.getIntervalsInRange<DigitalIntervalSeries::RangeMode::CONTAINED>(
-                TimeFrameIndex(12), TimeFrameIndex(28), *timeframe);
-
-        std::vector<ClockTicksInterval> collected(range.begin(), range.end());
-        REQUIRE(collected.size() == 1);
-        REQUIRE(collected[0].start == timeframe->getTimeAtIndex(TimeFrameIndex(15)));
-        REQUIRE(collected[0].end == timeframe->getTimeAtIndex(TimeFrameIndex(25)));
-    }
-
-    SECTION("CLIP mode returns clipped clock-tick intervals") {
-        auto clipped = dis.getIntervalsInRange<DigitalIntervalSeries::RangeMode::CLIP>(
-                TimeFrameIndex(5), TimeFrameIndex(32), *timeframe);
-
-        REQUIRE(clipped.size() == 3);
-        REQUIRE(clipped[0].start == timeframe->getTimeAtIndex(TimeFrameIndex(5)));
-        REQUIRE(clipped[0].end == timeframe->getTimeAtIndex(TimeFrameIndex(10)));
-        REQUIRE(clipped[2].start == timeframe->getTimeAtIndex(TimeFrameIndex(30)));
-        REQUIRE(clipped[2].end == timeframe->getTimeAtIndex(TimeFrameIndex(32)));
-    }
-
     SECTION("Cross-timeframe query returns absolute clock ticks") {
         std::vector<int> const sparse_times{0, 10, 20, 30, 40, 50};
         auto query_timeframe = std::make_shared<TimeFrame>(sparse_times);
 
         // Query indices 1..2 map to clock ticks [10, 20], excluding [30, 40].
-        auto range = dis.getIntervalsInRange<DigitalIntervalSeries::RangeMode::OVERLAPPING>(
-                TimeFrameIndex(1), TimeFrameIndex(2), *query_timeframe);
+        auto range = dis.viewInRange(
+                query_timeframe->getTimeAtIndex(TimeFrameIndex(1)),
+                query_timeframe->getTimeAtIndex(TimeFrameIndex(2)));
 
-        std::vector<ClockTicksInterval> collected(range.begin(), range.end());
+        std::vector<ClockTicksInterval> collected;
+        for (auto const & item: range) {
+            collected.push_back(item.interval);
+        }
         REQUIRE(collected.size() == 2);
         REQUIRE(collected[0].start == ClockTicks(0));
         REQUIRE(collected[0].end == ClockTicks(10));
@@ -290,10 +271,12 @@ TEST_CASE("DigitalIntervalSeries - Range-based access", "[DataManager]") {
             large_dis.addEvent(TimeFrameIndex(i), TimeFrameIndex(i + 5));
         }
 
-        auto range = large_dis.getIntervalsInRange<DigitalIntervalSeries::RangeMode::OVERLAPPING>(
-                TimeFrameIndex(38), TimeFrameIndex(42), *timeframe);
+        auto range = large_dis.viewInRange(ClockTicks{38}, ClockTicks{42});
 
-        std::vector<ClockTicksInterval> collected(range.begin(), range.end());
+        std::vector<ClockTicksInterval> collected;
+        for (auto const & item: range) {
+            collected.push_back(item.interval);
+        }
         REQUIRE(collected.size() == 1);
         REQUIRE(collected[0].start == ClockTicks(40));
         REQUIRE(collected[0].end == ClockTicks(45));
@@ -868,7 +851,23 @@ TEST_CASE("DigitalIntervalSeries - ClockTicks viewInRange and createView",
         CHECK(view->getStoredInterval(0U) == TimeFrameInterval{TimeFrameIndex{3}, TimeFrameIndex{4}});
     }
 
-    SECTION("Sub-frame gap, out-of-range, inverted, null, and empty-clock ranges return empty") {
+    SECTION("Sub-frame gap straddling returns enclosing interval while gaps between intervals return empty") {
+        // Sub-frame query strictly inside [10, 20] (between frame 0 tick 10 and frame 1 tick 20)
+        std::vector<ClockTicksInterval> inside_gap;
+        for (auto const iv: series->viewInRange(ClockTicks{11}, ClockTicks{19})) {
+            inside_gap.push_back(iv.interval);
+        }
+        REQUIRE(inside_gap.size() == 1U);
+        CHECK(inside_gap[0] == ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+
+        // Point query at tick 15 strictly inside [10, 20]
+        std::vector<ClockTicksInterval> point_in_gap;
+        for (auto const iv: series->viewInRange(ClockTicks{15}, ClockTicks{15})) {
+            point_in_gap.push_back(iv.interval);
+        }
+        REQUIRE(point_in_gap.size() == 1U);
+        CHECK(point_in_gap[0] == ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+
         // Sub-frame gap strictly between frame 1 (tick 20) and frame 2 (tick 30)
         CHECK(std::ranges::empty(series->viewInRange(ClockTicks{21}, ClockTicks{29})));
         CHECK(std::ranges::empty(series->viewInRange(ClockTicks{0}, ClockTicks{9})));
