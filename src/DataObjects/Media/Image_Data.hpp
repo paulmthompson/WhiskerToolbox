@@ -1,40 +1,30 @@
+/**
+ * @file Image_Data.hpp
+ * @brief Compatibility wrapper constructing `MediaData` with `ImageSequenceMediaStorage`.
+ *
+ * Delegates all image-sequence indexing and frame decoding through `MediaData`'s
+ * `MediaStorageWrapper` while preserving existing `ImageData` construction and
+ * `setImagePaths()` call sites.
+ *
+ * @note Owns no frame storage of its own; state lives inside `ImageSequenceMediaStorage`.
+ */
+
 #ifndef NEURALYZER_IMAGE_DATA_HPP
 #define NEURALYZER_IMAGE_DATA_HPP
 
 #include "Media/Media_Data.hpp"
 
 #include <filesystem>
-#include <string>
 #include <vector>
-
 
 class ImageData : public MediaData {
 public:
     ImageData();
-    
-    MediaType getMediaType() const override { return MediaType::Images; }
-    
-    [[nodiscard]] std::string GetFrameID(int frame_id) const override;
-
-    int getFrameIndexFromNumber(int frame_id) override;
 
     /**
-     * @brief Set the image paths directly
-     * 
-     * This method allows setting the image paths directly instead of loading from a directory.
-     * This is useful for the new loading pattern with options.
-     * 
-     * @param image_paths Vector of file paths to the image files
+     * @brief Set the image file paths directly without scanning a directory.
      */
     void setImagePaths(std::vector<std::filesystem::path> const & image_paths);
-
-protected:
-    void doLoadMedia(std::string const & name) override;
-    void doLoadFrame(int frame_id) override;
-
-private:
-    std::vector<std::filesystem::path> _image_paths;
 };
 
-
-#endif//NEURALYZER_IMAGE_DATA_HPP
+#endif// NEURALYZER_IMAGE_DATA_HPP

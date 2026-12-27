@@ -122,14 +122,17 @@ public:
 
     /**
      * @brief Recover a read-only pointer to concrete storage @p T via `dynamic_cast`.
-     * @return Pointer to stored @p T, or `nullptr` if empty or holding another backend.
+     * @return Non-owning pointer valid while this wrapper or a shared copy lives, or
+     *         `nullptr` if empty or holding another backend.
      */
     template<typename T>
     [[nodiscard]] T const * tryGetAs() const noexcept;
 
     /**
      * @brief Recover a mutable pointer to concrete storage @p T via `dynamic_cast`.
-     * @return Pointer to stored @p T, or `nullptr` if empty or holding another backend.
+     * @return Non-owning pointer valid while this wrapper or a shared copy lives, or
+     *         `nullptr` if empty or holding another backend.
+     * @note Mutations through this pointer are observed by all shared copies of this wrapper.
      */
     template<typename T>
     [[nodiscard]] T * tryGetMutableAs() noexcept;
@@ -138,7 +141,8 @@ public:
      * @brief Enum-checked `static_cast` recovery safe across hidden-visibility DSO boundaries.
      *
      * @pre @p expected_type must uniquely identify @p T.
-     * @return Pointer to stored @p T, or `nullptr` if empty or `getStorageType() != expected_type`.
+     * @return Non-owning pointer valid while this wrapper or a shared copy lives, or
+     *         `nullptr` if empty or `getStorageType() != expected_type`.
      */
     template<typename T>
     [[nodiscard]] T const * getAsChecked(MediaStorageType expected_type) const noexcept;
@@ -147,6 +151,7 @@ public:
      * @brief Mutable counterpart of `getAsChecked()`.
      *
      * @pre @p expected_type must uniquely identify @p T.
+     * @note Mutations through this pointer are observed by all shared copies of this wrapper.
      */
     template<typename T>
     [[nodiscard]] T * getMutableAsChecked(MediaStorageType expected_type) noexcept;

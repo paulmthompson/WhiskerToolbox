@@ -150,8 +150,14 @@ public:
     [[nodiscard]] int getFrameIndexFromNumberImpl(int /*frame_id*/) const { return 0; }
     [[nodiscard]] int findNearestSnapFrameImpl(int frame_id) const { return frame_id; }
 
-protected:
+private:
+    friend Derived;
+    MediaStorageBase() = default;
     ~MediaStorageBase() = default;
+    MediaStorageBase(MediaStorageBase const &) = default;
+    MediaStorageBase & operator=(MediaStorageBase const &) = default;
+    MediaStorageBase(MediaStorageBase &&) noexcept = default;
+    MediaStorageBase & operator=(MediaStorageBase &&) noexcept = default;
 };
 
 #endif// NEURALYZER_MEDIA_STORAGE_BASE_HPP

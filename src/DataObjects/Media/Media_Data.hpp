@@ -1,3 +1,16 @@
+/**
+ * @file Media_Data.hpp
+ * @brief Media container facade managing frame caching, display format, image processing,
+ *        temporal binding, and a type-erased `MediaStorageWrapper` backend.
+ *
+ * `MediaData` owns the active frame cache (`_rawData` / `_processedData`), bit-depth
+ * conversion buffers, optional `ImageProcessor` chain, `TimeFrame` association, and
+ * `ContainerIdentity`, while delegating media indexing, per-frame decoding, keyframe
+ * snap queries, and worker-thread handle cloning to `MediaStorageWrapper`.
+ *
+ * @note Public header intentionally excludes codec and file-format headers (`ffmpeg_wrapper`,
+ *       OpenCV, HDF5) and conditional feature macros (`ENABLE_*`).
+ */
 #ifndef NEURALYZER_MEDIA_DATA_HPP
 #define NEURALYZER_MEDIA_DATA_HPP
 
@@ -5,6 +18,7 @@
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "Entity/ContainerIdentity.hpp"
 #include "ImageProcessor.hpp"
+#include "Media/storage/MediaStorageWrapper.hpp"
 #include "MediaStorage.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -27,16 +41,43 @@ public:
     // Use shared MediaStorage types
     using BitDepth = MediaStorage::BitDepth;
     using DataStorage = MediaStorage::ImageDataVariant;
+    using DisplayFormat = MediaDisplayFormat;
 
     MediaData();
 
+    /**
+     * @brief Construct a `MediaData` container backed by @p storage.
+     */
+    explicit MediaData(MediaStorageWrapper storage);
+
     virtual ~MediaData();
+
+    /**
+     * @brief Return the underlying storage backend category.
+     */
+    [[nodiscard]] MediaStorageType getStorageType() const noexcept {
+        return _storage.getStorageType();
+    }
+
+    /**
+     * @brief Read-only access to the type-erased storage backend wrapper.
+     */
+    [[nodiscard]] MediaStorageWrapper const & storage() const noexcept {
+        return _storage;
+    }
+
+    /**
+     * @brief Mutable access to the type-erased storage backend wrapper.
+     */
+    [[nodiscard]] MediaStorageWrapper & mutableStorage() noexcept {
+        return _storage;
+    }
 
     /**
      * @brief Get the media type of this instance
      * @return The MediaType enum value
      */
-    virtual MediaType getMediaType() const = 0;
+    [[nodiscard]] virtual MediaType getMediaType() const;
 
     [[nodiscard]] std::string getFilename() const { return _filename; }
     void setFilename(std::string const & filename) {
@@ -45,11 +86,6 @@ public:
             _identity.bumpVersion();
         }
     }
-
-    enum DisplayFormat {
-        Gray,
-        Color
-    };
 
     void setFormat(DisplayFormat format);
 
@@ -119,14 +155,28 @@ public:
     void LoadFrame(int frame_id);
 
     [[nodiscard]] virtual std::string GetFrameID(int frame_id) const {
-        static_cast<void>(frame_id);
-        return "";
+        return _storage.getFrameID(frame_id);
     }
 
     virtual int getFrameIndexFromNumber(int frame_id) {
-        static_cast<void>(frame_id);
-        return 0;
+        return _storage.getFrameIndexFromNumber(frame_id);
     }
+
+    /**
+     * @brief Return the nearest fast-seek (e.g., keyframe) index to @p frame_id.
+     */
+    [[nodiscard]] int findNearestSnapFrame(int frame_id) const {
+        return _storage.findNearestSnapFrame(frame_id);
+    }
+
+    /**
+     * @brief Clone this media container with an independent backend handle for worker-thread decoding.
+     *
+     * Copies display format, dimensions, frame count, `TimeFrame`, and active image processor
+     * name onto a freshly initialized `MediaData` with `version() == 1`. Returns `nullptr` if
+     * the underlying storage backend cannot be cloned independently.
+     */
+    [[nodiscard]] std::shared_ptr<MediaData> cloneForWorker() const;
 
     // ========== Data Access Methods ==========
 
@@ -279,14 +329,11 @@ public:
             EntityId clock_entity_id = EntityId{0});
 
 protected:
-    virtual void doLoadMedia(std::string const & name) {
-        static_cast<void>(name);
-    }
-    virtual void doLoadFrame(int frame_id) {
-        static_cast<void>(frame_id);
-    }
+    virtual void doLoadMedia(std::string const & name);
+    virtual void doLoadFrame(int frame_id);
 
 private:
+    MediaStorageWrapper _storage;
     std::string _filename;
     int _totalFrameCount = 0;
 
@@ -314,6 +361,10 @@ private:
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
     ContainerIdentity _identity{};
 
+    void _initImageProcessor();
+    void _loadMediaFromStorage(std::string const & name);
+    void _loadFrameFromStorage(int frame_id);
+    void _applyDecodedFrame(DecodedMediaFrame && frame);
     void _processData();
 
     // Helper methods for data conversion
@@ -325,31 +376,11 @@ private:
 };
 
 /**
- * @brief Empty MediaData implementation for default/placeholder use
- * 
- * This class provides a concrete implementation of MediaData that can be
- * used as a default/placeholder when no specific media type is loaded.
+ * @brief Empty MediaData placeholder backed by `EmptyMediaStorage`.
  */
 class EmptyMediaData : public MediaData {
 public:
     EmptyMediaData() = default;
-
-    MediaType getMediaType() const override {
-        // Return Video as a default - this matches the old behavior
-        // where MediaData defaulted to Video type detection
-        return MediaType::Video;
-    }
-
-protected:
-    void doLoadMedia(std::string const & name) override {
-        // No-op for empty media data
-        static_cast<void>(name);
-    }
-
-    void doLoadFrame(int frame_id) override {
-        // No-op for empty media data
-        static_cast<void>(frame_id);
-    }
 };
 
 

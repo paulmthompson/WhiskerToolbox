@@ -37,6 +37,9 @@ public:
      *
      * Switching from 32-bit to 8-bit clears any previously stored 32-bit frames and
      * updates the active bit depth and image dimensions.
+     *
+     * @note `_image_size` is latched from the first frame appended for the active bit depth;
+     *       subsequent frames of the same bit depth are expected to share that uniform `ImageSize`.
      */
     void addImage8(MediaStorage::ImageData8 image_data, ImageSize image_size);
 
@@ -45,6 +48,9 @@ public:
      *
      * Switching from 8-bit to 32-bit clears any previously stored 8-bit frames and
      * updates the active bit depth and image dimensions.
+     *
+     * @note `_image_size` is latched from the first frame appended for the active bit depth;
+     *       subsequent frames of the same bit depth are expected to share that uniform `ImageSize`.
      */
     void addImage32(MediaStorage::ImageData32 image_data, ImageSize image_size);
 
@@ -80,13 +86,13 @@ public:
 
     // ========== MediaStorageBase CRTP Implementation ==========
 
-    [[nodiscard]] MediaStorageType getStorageTypeImpl() const noexcept {
+    [[nodiscard]] static MediaStorageType getStorageTypeImpl() noexcept {
         return MediaStorageType::InMemory;
     }
 
     [[nodiscard]] int getTotalFrameCountImpl() const noexcept;
 
-    [[nodiscard]] std::optional<MediaLoadMetadata> loadMediaImpl(
+    [[nodiscard]] static std::optional<MediaLoadMetadata> loadMediaImpl(
             std::string const & /*path*/,
             MediaDisplayFormat /*format*/) {
         return std::nullopt;

@@ -32,6 +32,8 @@ if(ENABLE_OPENCV)
         IO/JSON/Image_Data_JSON.cpp
         OpenCVImageProcessor.hpp
         OpenCVImageProcessor.cpp
+        storage/ImageSequenceMediaStorage.hpp
+        storage/ImageSequenceMediaStorage.cpp
     )
 endif()
 
@@ -41,6 +43,8 @@ if(ENABLE_HDF5)
         HDF5_Data.hpp
         HDF5_Data.cpp
         HDF5DataRegistration.cpp
+        storage/HDF5MediaStorage.hpp
+        storage/HDF5MediaStorage.cpp
     )
 endif()
 
@@ -50,6 +54,8 @@ if(ENABLE_FFMPEG)
         Video_Data.cpp
         Video_Data_Loader.hpp
         VideoDataRegistration.cpp
+        storage/VideoMediaStorage.hpp
+        storage/VideoMediaStorage.cpp
     )
 endif()
 

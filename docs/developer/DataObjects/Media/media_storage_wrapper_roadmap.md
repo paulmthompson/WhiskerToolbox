@@ -434,7 +434,7 @@ Migrate every remaining reference to `ImageData`, `VideoData`, `HDF5Data`, `Empt
 ## 4. Tracking Checklist
 
 - [x] **Phase 1:** `MediaStorageBase`, `MediaStorageWrapper`, `EmptyMediaStorage`, `InMemoryMediaStorage` + unit tests
-- [ ] **Phase 2:** `ImageSequenceMediaStorage`, `VideoMediaStorage`, `HDF5MediaStorage` + `MediaData` wired to `MediaStorageWrapper` + `version()` contract tests
+- [x] **Phase 2:** `ImageSequenceMediaStorage`, `VideoMediaStorage`, `HDF5MediaStorage` + `MediaData` wired to `MediaStorageWrapper` + `version()` contract tests
 - [ ] **Phase 3:** Migrate all external callers (`IO`, `DataManager`, `Commands`, `TimeScrollBar`, `DataInspector_Widget`, `DataImport_Widget`, `DeepLearning_Widget`, `Main_Window`) & tests
 - [ ] **Phase 4:** Delete `ImageData`/`VideoData`/`HDF5Data`/`EmptyMediaData`/`MockMediaData`, mark `MediaData final`, update Python bindings & docs
 - [ ] **Phase 5 *(optional)*:** Unify `DM_DataType::Video` + `DM_DataType::Images` → `DM_DataType::Media` + add `MediaData::DataTraits`

@@ -24,21 +24,21 @@ class EmptyMediaStorage : public MediaStorageBase<EmptyMediaStorage> {
 public:
     EmptyMediaStorage() = default;
 
-    [[nodiscard]] MediaStorageType getStorageTypeImpl() const noexcept {
+    [[nodiscard]] static MediaStorageType getStorageTypeImpl() noexcept {
         return MediaStorageType::Empty;
     }
 
-    [[nodiscard]] int getTotalFrameCountImpl() const noexcept {
+    [[nodiscard]] static int getTotalFrameCountImpl() noexcept {
         return 0;
     }
 
-    [[nodiscard]] std::optional<MediaLoadMetadata> loadMediaImpl(
+    [[nodiscard]] static std::optional<MediaLoadMetadata> loadMediaImpl(
             std::string const & /*path*/,
             MediaDisplayFormat /*format*/) {
         return std::nullopt;
     }
 
-    [[nodiscard]] std::optional<DecodedMediaFrame> loadFrameImpl(
+    [[nodiscard]] static std::optional<DecodedMediaFrame> loadFrameImpl(
             int /*frame_id*/,
             MediaDisplayFormat /*format*/) {
         return std::nullopt;
