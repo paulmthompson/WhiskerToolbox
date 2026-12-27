@@ -262,7 +262,7 @@ public:
 ---
 
 ### Pass 1 — Retire Obsolete & Non-Receipt Wrappers (API Consolidation)
-- [ ] **1.1 Delete 0-prod-caller dead methods:** Remove `setEventsAtTimes`, `viewIntervalsInRange`, and `getIntervalsByEntityIds` from `Digital_Interval_Series.hpp/.cpp` (and clean up their 4 test sites).
+- [x] **1.1 Delete 0-prod-caller dead methods:** Remove `setEventsAtTimes`, `viewIntervalsInRange`, and `getIntervalsByEntityIds` from `Digital_Interval_Series.hpp/.cpp` (and clean up their 4 test sites).
 - [ ] **1.2 Retire non-receipt entity bulk wrappers:** Migrate `src/WhiskerToolbox/DataViewer_Widget/Rendering/OpenGLWidget.cpp:1138` to `deleteByEntityIdsWithReceipt`, migrate unit/`ShadowOracle` test callers, and delete non-receipt `moveByEntityIds`, `moveByEntityIdsAtTimes`, `copyByEntityIds`, and `deleteByEntityIds` from both `DigitalEventSeries` and `DigitalIntervalSeries`.
 - [ ] **1.3 Retire deprecated `getIntervalsInRange`:** Migrate its 3 `TableView` production callers (`IntervalOverlapComputer.cpp:51`, `TimestampInIntervalComputer.cpp:38`, `TablePipeline.cpp:379`) and 9 test files to `viewInRange(ClockTicksInterval)` (plus a clean `ClockTicksInterval`-clipped helper if `RangeMode::CLIP` is still needed), then delete `getIntervalsInRange` and `RangeMode` / `_getIntervalsAsVectorClipped`.
 

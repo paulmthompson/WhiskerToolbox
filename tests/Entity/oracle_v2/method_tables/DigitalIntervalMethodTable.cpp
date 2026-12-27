@@ -82,18 +82,8 @@ struct IntervalMethodCatalog {
                 ((rng() & 1ULL) != 0ULL && session.secondary_clock)
                         ? *session.secondary_clock
                         : *session.primary_clock;
-        std::size_t c1 = 0;
         for (auto const iv: primary.viewInRange(t0, t1, tf)) {
             (void) iv;
-            ++c1;
-        }
-        std::size_t c2 = 0;
-        for (auto const iv: primary.viewIntervalsInRange(t0, t1, tf)) {
-            (void) iv;
-            ++c2;
-        }
-        if (c1 != c2) {
-            throw std::logic_error("DigitalIntervalSeries viewInRange vs viewIntervalsInRange mismatch");
         }
         for (auto const iv: primary.getIntervalsInRange<DigitalIntervalSeries::RangeMode::CONTAINED>(t0, t1, tf)) {
             (void) iv;
@@ -116,31 +106,23 @@ struct IntervalMethodCatalog {
             DigitalIntervalSeries & primary,
             std::mt19937_64 & rng) {
         auto const live_ids = currentContainerIds(session, key);
-        std::vector<EntityId> batch_query;
-        batch_query.reserve(2U);
         if (!live_ids.empty()) {
             EntityId const live_id =
                     live_ids[TestStochastic::randomIndex(rng, live_ids.size())];
             if (!primary.getIntervalByEntityId(live_id).has_value()) {
                 throw std::logic_error("DigitalIntervalSeries::getIntervalByEntityId missed live ID");
             }
-            batch_query.push_back(live_id);
         }
         EntityId const missing_id{session.current_snapshot.max_allocated_entity_id.id + 3ULL};
         if (primary.getIntervalByEntityId(missing_id).has_value()) {
             throw std::logic_error("DigitalIntervalSeries::getIntervalByEntityId found missing ID");
-        }
-        batch_query.push_back(missing_id);
-        auto const batch_found = primary.getIntervalsByEntityIds(batch_query);
-        if (!live_ids.empty() && batch_found.size() != 1U) {
-            throw std::logic_error("DigitalIntervalSeries::getIntervalsByEntityIds count mismatch");
         }
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
                 .scope = makeReadOnlyScope(),
                 .type_name = kType,
-                .method_name = "getIntervalByEntityId_and_getIntervalsByEntityIds"};
+                .method_name = "getIntervalByEntityId"};
     }
 
     static MethodInvocationOutcome invokeCreateViewsAndMaterialize(
@@ -314,41 +296,10 @@ struct IntervalMethodCatalog {
                 .method_name = "setEventAtTime_false"};
     }
 
-    static MethodInvocationOutcome invokeSetEventsAtTimesBatch(
-            MethodFuzzSession & session,
-            std::string const & key,
-            DigitalIntervalSeries & primary,
-            std::mt19937_64 & rng) {
-        std::string target_key = key;
-        DigitalIntervalSeries * target = &primary;
-        if (target->layout() != IntervalLayout::Disjoint) {
-            target_key = "iv_dis_a";
-            target = session.dm->getData<DigitalIntervalSeries>(target_key).get();
-        }
-
-        std::size_t const n = 1U + TestStochastic::randomIndex(rng, 4U);
-        std::vector<std::int64_t> times;
-        std::vector<bool> flags;
-        times.reserve(n);
-        flags.reserve(n);
-        for (std::size_t i = 0; i < n; ++i) {
-            times.push_back(
-                    TestStochastic::randomInt64(rng, 0, TestStochastic::kDefaultMaxFrameIndex));
-            flags.push_back((rng() & 1ULL) != 0ULL);
-        }
-        target->setEventsAtTimes(std::move(times), std::move(flags));
-
-        return MethodInvocationOutcome{
-                .effective_contract = IdentityContract::CoalesceOrBranch,
-                .scope = makeTargetScope(target_key),
-                .type_name = kType,
-                .method_name = "setEventsAtTimes"};
-    }
-
-    static constexpr std::array<DataObjectMethodEntry<DigitalIntervalSeries>, 11> kEntries = {{
+    static constexpr std::array<DataObjectMethodEntry<DigitalIntervalSeries>, 10> kEntries = {{
             {.type_name = kType, .method_name = "view_and_getStoredInterval", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeViewAndStoredGetters},
             {.type_name = kType, .method_name = "viewInRange_getIntervalsInRange_and_hasIntervalAtTime", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeRangeQueries},
-            {.type_name = kType, .method_name = "getIntervalByEntityId_and_getIntervalsByEntityIds", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeLookupByEntityId},
+            {.type_name = kType, .method_name = "getIntervalByEntityId", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeLookupByEntityId},
             {.type_name = kType, .method_name = "createView_createFullView_and_materialize", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeCreateViewsAndMaterialize},
             {.type_name = kType, .method_name = "addEvent", .declared_contract = IdentityContract::CoalesceOrBranch, .invoke = &invokeAddEvent},
             {.type_name = kType, .method_name = "copyByEntityIds", .declared_contract = IdentityContract::CoalesceOrBranch, .invoke = &invokeCopyByEntityIds},
@@ -356,7 +307,6 @@ struct IntervalMethodCatalog {
             {.type_name = kType, .method_name = "removeIntervals", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeRemoveIntervalsBatch},
             {.type_name = kType, .method_name = "setEventAtTime_true", .declared_contract = IdentityContract::CoalesceOrBranch, .invoke = &invokeSetEventAtTimeTrue},
             {.type_name = kType, .method_name = "setEventAtTime_false", .declared_contract = IdentityContract::CoalesceOrBranch, .invoke = &invokeSetEventAtTimeFalse},
-            {.type_name = kType, .method_name = "setEventsAtTimes", .declared_contract = IdentityContract::CoalesceOrBranch, .invoke = &invokeSetEventsAtTimesBatch},
     }};
 };
 

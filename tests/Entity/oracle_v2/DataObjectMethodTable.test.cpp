@@ -33,12 +33,12 @@ TEST_CASE("ShadowOracle - DataObjectMethodTable completeness and exhaustive per-
     REQUIRE(DataObjectMethodTable<LineData>::entries().size() == 15U);
     REQUIRE(DataObjectMethodTable<MaskData>::entries().size() == 15U);
     REQUIRE(DataObjectMethodTable<DigitalEventSeries>::entries().size() == 9U);
-    REQUIRE(DataObjectMethodTable<DigitalIntervalSeries>::entries().size() == 11U);
+    REQUIRE(DataObjectMethodTable<DigitalIntervalSeries>::entries().size() == 10U);
     REQUIRE(DataObjectMethodTable<AnalogTimeSeries>::entries().size() == 4U);
     REQUIRE(DataObjectMethodTable<TensorData>::entries().size() == 8U);
 
     auto const catalog = listAllDataObjectMethods();
-    REQUIRE(catalog.size() == 77U);
+    REQUIRE(catalog.size() == 76U);
 
     std::set<std::string> unique_qualified_names;
     std::set<IdentityContract> covered_contracts;

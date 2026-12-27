@@ -196,7 +196,7 @@ public:
      * 
      * This constructor creates an empty DigitalIntervalSeries with owning storage.
      */
-    DigitalIntervalSeries() = default;
+    DigitalIntervalSeries();
 
     /**
      * @brief Constructor for DigitalIntervalSeries from a vector of intervals
@@ -352,29 +352,6 @@ public:
     }
 
     /**
-     * @brief Get overlapping intervals in a range as a lazy view of clock-tick intervals.
-     *
-     * @pre series time frame must be set (@ref getTimeFrame() non-null)
-     *
-     * @param start_index Start time index (inclusive)
-     * @param stop_index Stop time index (inclusive)
-     * @param source_time_frame The time frame that start_index/stop_index are expressed in
-     * @return Lazy view of ClockTicksInterval values overlapping the range
-     */
-    [[nodiscard]] auto viewIntervalsInRange(TimeFrameIndex start_index,
-                                            TimeFrameIndex stop_index,
-                                            TimeFrame const & source_time_frame) const {
-        assert(_time_frame != nullptr && "viewIntervalsInRange requires series time frame");
-        auto const time_range = _getConvertedTimeRange(start_index, stop_index, source_time_frame);
-        TimeFrame const * time_frame = _time_frame.get();
-        auto const [lo, hi] = _storage.getOverlappingRange(time_range.first, time_range.second);
-        return std::views::iota(lo, hi) |
-               std::views::transform([this, time_frame](size_t idx) {
-                   return toClockTicksInterval(_storage.getInterval(idx), *time_frame);
-               });
-    }
-
-    /**
      * @brief Check if any interval contains the specified time
      * 
      * @param time The time index to check
@@ -419,7 +396,7 @@ public:
      * @brief Add a new interval specified in physical `ClockTicksInterval` coordinates.
      *
      * Resolves both endpoints against `_time_frame` under @p mode (falling back 1:1 when unbound).
-     * Returns a no-op receipt (`changed == false`) without mutating storage if `interval.start > interval.end`
+     * Returns a no-op receipt (`changed == false`) without mutating storage if `new_interval.start > new_interval.end`
      * or if either endpoint resolves to `std::nullopt`.
      */
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(
@@ -490,21 +467,6 @@ public:
     size_t removeIntervals(
             std::vector<ClockTicksInterval> const & intervals,
             ClockLookupMode mode = ClockLookupMode::Nearest);
-
-    template<typename T, typename B>
-    void setEventsAtTimes(std::vector<T> times, std::vector<B> events) {
-        bool changed = false;
-        for (size_t i = 0; i < times.size(); ++i) {
-            if (_setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i])) {
-                changed = true;
-            }
-        }
-        if (changed) {
-            _identity.bumpVersion();
-        }
-        _cacheOptimizationPointers();
-        notifyObservers();
-    }
 
     // ========== Entity-Based Bulk Operations ==========
 
@@ -611,8 +573,8 @@ public:
     /**
      * @brief Get intervals in a time range with TimeFrame conversion
      *
-     * @deprecated For OVERLAPPING mode, prefer viewInRange() or viewIntervalsInRange()
-     *             which provide lazy evaluation.
+     * @deprecated For OVERLAPPING mode, prefer viewInRange()
+     *             which provides lazy evaluation.
      *
      * @pre series time frame must be set (@ref getTimeFrame() non-null)
      *
@@ -621,7 +583,7 @@ public:
      * @param stop_time Stop time index in source_timeframe
      * @param source_timeframe TimeFrame the indices are expressed in
      * @return Lazy view of ClockTicksInterval objects (or vector for CLIP mode)
-     * @see viewIntervalsInRange for preferred alternative
+     * @see viewInRange for preferred alternative
      */
     template<RangeMode mode = RangeMode::CONTAINED>
     auto getIntervalsInRange(
@@ -739,17 +701,6 @@ public:
      * @return Optional containing the interval data if found, std::nullopt otherwise
      */
     [[nodiscard]] std::optional<ClockTicksInterval> getIntervalByEntityId(EntityId entity_id) const;
-
-    /**
-     * @brief Get all intervals that match the given EntityIds.
-     * 
-     * This method is optimized for batch lookup of multiple EntityIds,
-     * useful for group-based operations.
-     * 
-     * @param entity_ids Vector of EntityIds to look up
-     * @return Vector of pairs containing {EntityId, Interval} for found entities
-     */
-    [[nodiscard]] std::vector<std::pair<EntityId, ClockTicksInterval>> getIntervalsByEntityIds(std::vector<EntityId> const & entity_ids) const;
 
     // ========== Storage Type Queries ==========
 

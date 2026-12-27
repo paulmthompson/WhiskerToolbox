@@ -81,6 +81,11 @@ namespace {
 
 // ========== Constructors ==========
 
+DigitalIntervalSeries::DigitalIntervalSeries() {
+    _cacheOptimizationPointers();
+    _syncStorageDisjointHint();
+}
+
 DigitalIntervalSeries::DigitalIntervalSeries(std::vector<TimeFrameInterval> digital_vector)
     : _storage(OwningDigitalIntervalStorage{coalesceDisjointIntervals(std::move(digital_vector))}) {
     _cacheOptimizationPointers();
@@ -1098,21 +1103,6 @@ std::optional<ClockTicksInterval> DigitalIntervalSeries::getIntervalByEntityId(E
 
     return std::nullopt;
 }
-
-std::vector<std::pair<EntityId, ClockTicksInterval>> DigitalIntervalSeries::getIntervalsByEntityIds(std::vector<EntityId> const & entity_ids) const {
-    std::vector<std::pair<EntityId, ClockTicksInterval>> result;
-    result.reserve(entity_ids.size());
-
-    for (EntityId const entity_id: entity_ids) {
-        auto interval = getIntervalByEntityId(entity_id);
-        if (interval) {
-            result.emplace_back(entity_id, *interval);
-        }
-    }
-
-    return result;
-}
-
 
 std::pair<ClockTicks, ClockTicks> DigitalIntervalSeries::_getTimeRangeFromIndices(
         TimeFrameIndex start_index,

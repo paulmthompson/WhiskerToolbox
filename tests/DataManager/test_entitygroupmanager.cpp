@@ -788,22 +788,12 @@ TEST_CASE("EntityGroupManager Integration - DigitalIntervalSeries Entity Lookup"
             REQUIRE(duration > 100);
         }
 
-        // Test batch operations
-        std::vector<EntityId> batch_entities = {all_entity_ids[0].id(),
-                                                all_entity_ids[2].id(),
-                                                all_entity_ids[4].id()};
-        auto batch_intervals = interval_data->getIntervalsByEntityIds(batch_entities);
-
-        REQUIRE(batch_intervals.size() == 3);
-
-        // Verify batch results
-        REQUIRE(batch_intervals[0].first == all_entity_ids[0].id());
-        REQUIRE(batch_intervals[0].second.start == ClockTicks(100));
-        REQUIRE(batch_intervals[0].second.end == ClockTicks(200));
-
-        REQUIRE(batch_intervals[1].first == all_entity_ids[2].id());
-        REQUIRE(batch_intervals[1].second.start == ClockTicks(500));
-        REQUIRE(batch_intervals[1].second.end == ClockTicks(800));
+        // Verify specific reverse lookups by EntityId
+        REQUIRE(interval_data->getIntervalByEntityId(all_entity_ids[0].id()) ==
+                ClockTicksInterval{ClockTicks(100), ClockTicks(200)});
+        REQUIRE(interval_data->getIntervalByEntityId(all_entity_ids[2].id()) ==
+                ClockTicksInterval{ClockTicks(500), ClockTicks(800)});
+        REQUIRE(interval_data->getIntervalByEntityId(all_entity_ids[4].id()).has_value());
 
         INFO("Successfully tested DigitalIntervalSeries entity lookup and group membership integration");
     }
