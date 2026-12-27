@@ -411,4 +411,12 @@ set_target_properties(WhiskerToolbox PROPERTIES
         LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
 include(${CMAKE_SOURCE_DIR}/packaging/Install.cmake)
-enable_whiskertoolbox_pch(WhiskerToolbox)
+# Per-target Qt PCH: WhiskerToolbox inherits -fopenmp=libomp so it cannot REUSE_FROM
+# the non-OpenMP shared Qt PCH host. Skip PCH on the two pybind11/Python.h TUs to
+# avoid Qt's `slots` macro conflicting with Python.h.
+set_source_files_properties(
+    PythonRuntimeService.cpp
+    Spike2LoaderRegistration.cpp
+    PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+)
+enable_whiskertoolbox_qt_pch(WhiskerToolbox)

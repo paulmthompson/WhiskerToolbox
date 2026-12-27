@@ -23,4 +23,6 @@ target_include_directories(ScrollableComboBox PUBLIC
 
 set_target_compiler_warnings(ScrollableComboBox)
 
+enable_whiskertoolbox_shared_qt_pch(ScrollableComboBox)
+
 add_library(WhiskerToolbox::ScrollableComboBox ALIAS ScrollableComboBox)

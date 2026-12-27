@@ -74,4 +74,4 @@ set_target_compiler_warnings(PlottingOpenGL)
 set_target_properties(PlottingOpenGL PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
         LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-enable_whiskertoolbox_pch(PlottingOpenGL)
+enable_whiskertoolbox_shared_qt_pch(PlottingOpenGL)

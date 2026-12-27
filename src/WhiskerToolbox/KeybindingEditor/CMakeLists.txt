@@ -34,3 +34,5 @@ set_target_properties(KeybindingEditor PROPERTIES
 )
 
 set_target_compiler_warnings(KeybindingEditor)
+
+enable_whiskertoolbox_shared_qt_pch(KeybindingEditor)

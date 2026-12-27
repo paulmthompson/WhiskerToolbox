@@ -33,8 +33,11 @@
 
 #include <spdlog/spdlog.h>
 
-#include <ATen/core/Tensor.h> // at::Tensor
-#include <ATen/ops/zeros.h>   // at::zeros
+#include <ATen/core/Tensor.h>// at::Tensor
+#pragma push_macro("slots")
+#undef slots
+#include <ATen/ops/zeros.h>// at::zeros
+#pragma pop_macro("slots")
 #include <c10/core/Device.h>  // Device, kCPU, kCUDA
 #include <c10/core/GradMode.h>// c10::NoGradGuard
 

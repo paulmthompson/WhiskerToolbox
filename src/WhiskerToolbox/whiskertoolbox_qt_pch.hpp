@@ -31,6 +31,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTimer>
+#include <QUuid>
 #include <QVariant>
 
 // ── Qt6 Gui ──────────────────────────────────────────────────────────

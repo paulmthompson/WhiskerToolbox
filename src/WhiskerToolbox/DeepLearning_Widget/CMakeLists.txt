@@ -85,5 +85,4 @@ target_include_directories(DeepLearning_Widget PUBLIC
 
 set_target_compiler_warnings(DeepLearning_Widget)
 
-# Keep non-Qt PCH: SlotAssembler.cpp includes ATen/LibTorch headers that conflict with Qt's `slots` macro.
-enable_whiskertoolbox_shared_pch(DeepLearning_Widget)
+enable_whiskertoolbox_shared_qt_pch(DeepLearning_Widget)
