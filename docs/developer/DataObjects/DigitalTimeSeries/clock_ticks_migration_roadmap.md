@@ -285,7 +285,7 @@ public:
 ---
 
 ### Pass 3 — Wave 2: `createView`, `Commands`, Mutators, & Python Bindings
-- [ ] **3.1 `createView` callers:**
+- [x] **3.1 `createView` callers:**
   - `src/GatherResult/GatherResult.hpp` (lines 874, 892, 937): route `DigitalEventSeries` and `DigitalIntervalSeries` through `ClockTicksViewableDataType` (same physical `ClockTicks` window path as `RaggedTimeSeries`).
   - `src/DataManager/utils/DataManagerTemporalSubset.cpp` (lines 65, 67): pass `ClockTicks` bounds to `DigitalEventSeries::createView` and `DigitalIntervalSeries::createView`.
 - [ ] **3.2 `Commands` & Receipt Transfers:**
