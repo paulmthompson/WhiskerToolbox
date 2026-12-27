@@ -119,26 +119,9 @@ std::vector<SaverInfo> CapnProtoFormatLoader::getSaverInfo() const {
 LoadResult CapnProtoFormatLoader::loadLineDataCapnProto(std::string const & filepath,
                                                         nlohmann::json const & config) {
     try {
-        auto loaded_line_data = ::load(filepath, CapnProtoLineFormat{});
-        if (!loaded_line_data) {
+        auto line_data = ::load(filepath, CapnProtoLineFormat{});
+        if (!line_data) {
             return LoadResult("Failed to load CapnProto LineData from: " + filepath);
-        }
-
-        // Extract the data map from the loaded LineData
-        std::map<TimeFrameIndex, std::vector<Line2D>> line_map;
-        for (auto const & time: loaded_line_data->getTimesWithData()) {
-            auto line_view = loaded_line_data->getAtTime(time);
-            std::vector<Line2D> const line_copy(line_view.begin(), line_view.end());
-            line_map[time] = line_copy;
-        }
-
-        // Create LineData directly
-        auto line_data = std::make_shared<LineData>(line_map);
-
-        // Apply image size from the loaded data
-        ImageSize const image_size = loaded_line_data->getImageSize();
-        if (image_size.width > 0 && image_size.height > 0) {
-            line_data->setImageSize(image_size);
         }
 
         // Apply image size override from config if specified

@@ -40,26 +40,27 @@ TEST_CASE("DM - TV - LineLengthComputer basic integration", "[LineLengthComputer
     dm.setTime(TimeKey("test_time"), tf);
 
     // Create LineData and add one simple line at each timestamp
-    auto lineData = std::make_shared<LineData>();
+    auto line_builder = LineData::builder();
 
     // simple polyline: (0,0) -> (10,0) -> (10,10) -> (0,10) (perimeter = 30)
     {
         std::vector<float> xs = {0.0f, 10.0f, 10.0f, 0.0f};
         std::vector<float> ys = {0.0f, 0.0f, 10.0f, 10.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(0), xs, ys);
+        line_builder.append(TimeFrameIndex(0), Line2D(xs, ys));
     }
     // simple line: (0,0) -> (5,0) (length = 5)
     {
         std::vector<float> xs = {0.0f, 5.0f};
         std::vector<float> ys = {0.0f, 0.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(1), xs, ys);
+        line_builder.append(TimeFrameIndex(1), Line2D(xs, ys));
     }
     // simple line: (0,0) -> (3,4) (length = 5, 3-4-5 triangle)
     {
         std::vector<float> xs = {0.0f, 3.0f};
         std::vector<float> ys = {0.0f, 4.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(2), xs, ys);
+        line_builder.append(TimeFrameIndex(2), Line2D(xs, ys));
     }
+    auto lineData = std::move(line_builder).build();
 
     dm.setData<LineData>("TestLines", lineData, TimeKey("test_time"));
 
@@ -103,19 +104,20 @@ TEST_CASE("DM - TV - LineLengthComputer can be created via registry", "[LineLeng
     auto tf = std::make_shared<TimeFrame>(timeValues);
     dm.setTime(TimeKey("test_time"), tf);
 
-    auto lineData = std::make_shared<LineData>();
+    auto line_builder = LineData::builder();
     // Line 1: (0,0) -> (3,4) (length = 5)
     {
         std::vector<float> xs = {0.0f, 3.0f};
         std::vector<float> ys = {0.0f, 4.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(0), xs, ys);
+        line_builder.append(TimeFrameIndex(0), Line2D(xs, ys));
     }
     // Line 2: (0,0) -> (6,8) (length = 10)
     {
         std::vector<float> xs = {0.0f, 6.0f};
         std::vector<float> ys = {0.0f, 8.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(1), xs, ys);
+        line_builder.append(TimeFrameIndex(1), Line2D(xs, ys));
     }
+    auto lineData = std::move(line_builder).build();
 
     dm.setData<LineData>("RegLines", lineData, TimeKey("test_time"));
 
@@ -159,31 +161,32 @@ TEST_CASE("DM - TV - LineLengthComputer with per-line row expansion", "[LineLeng
     auto tf = std::make_shared<TimeFrame>(timeValues);
 
     // LineData with varying number of lines per timestamp
-    auto lineData = std::make_shared<LineData>();
+    auto line_builder = LineData::builder();
 
     // t=0: no lines (should be dropped)
     // t=1: one horizontal line from x=0..10 (length = 10)
     {
         std::vector<float> xs = {0.0f, 10.0f};
         std::vector<float> ys = {0.0f, 0.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(1), xs, ys);
+        line_builder.append(TimeFrameIndex(1), Line2D(xs, ys));
     }
     // t=2: two lines; l0 horizontal (x 0..10, length=10), l1 vertical (y 0..10, length=10)
     {
         std::vector<float> xs = {0.0f, 10.0f};
         std::vector<float> ys = {0.0f, 0.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(2), xs, ys);
+        line_builder.append(TimeFrameIndex(2), Line2D(xs, ys));
         std::vector<float> xs2 = {5.0f, 5.0f};
         std::vector<float> ys2 = {0.0f, 10.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(2), xs2, ys2);
+        line_builder.append(TimeFrameIndex(2), Line2D(xs2, ys2));
     }
     // t=3: no lines (should be dropped)
     // t=4: one diagonal line (0,0) -> (3,4) (length = 5)
     {
         std::vector<float> xs = {0.0f, 3.0f};
         std::vector<float> ys = {0.0f, 4.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(4), xs, ys);
+        line_builder.append(TimeFrameIndex(4), Line2D(xs, ys));
     }
+    auto lineData = std::move(line_builder).build();
 
     dm.setTime(TimeKey("test_time"), tf);
 
@@ -242,12 +245,13 @@ TEST_CASE("DM - TV - LineLengthComputer expansion with coexisting analog column"
     dm.setTime(TimeKey("test_time"), tf);
 
     // LineData: only at t=1
-    auto lineData = std::make_shared<LineData>();
+    auto line_builder = LineData::builder();
     {
         std::vector<float> xs = {0.0f, 10.0f};
         std::vector<float> ys = {1.0f, 1.0f};
-        lineData->emplaceAtTime(TimeFrameIndex(1), xs, ys);
+        line_builder.append(TimeFrameIndex(1), Line2D(xs, ys));
     }
+    auto lineData = std::move(line_builder).build();
 
     dm.setData<LineData>("MixedLines", lineData, TimeKey("test_time"));
 
@@ -431,7 +435,7 @@ private:
      */
     void createWhiskerTraces() {
         // Create whisker traces with varying curvature and length
-        auto whisker_lines = std::make_shared<LineData>();
+        auto whisker_builder = LineData::builder();
 
         // Create curved whisker traces at different time points
         for (int t = 10; t <= 90; t += 20) {
@@ -444,7 +448,7 @@ private:
                 xs.push_back(x);
                 ys.push_back(y);
             }
-            whisker_lines->emplaceAtTime(TimeFrameIndex(t), xs, ys);
+            whisker_builder.append(TimeFrameIndex(t), Line2D(xs, ys));
 
             // Secondary whisker - smaller arc below
             if (t >= 30) {
@@ -456,9 +460,10 @@ private:
                     xs2.push_back(x);
                     ys2.push_back(y);
                 }
-                whisker_lines->emplaceAtTime(TimeFrameIndex(t), xs2, ys2);
+                whisker_builder.append(TimeFrameIndex(t), Line2D(xs2, ys2));
             }
         }
+        auto whisker_lines = std::move(whisker_builder).build();
 
         whisker_lines->setIdentityContext("WhiskerTraces", m_data_manager->getEntityRegistry());
         whisker_lines->rebuildAllEntityIds();
@@ -471,20 +476,20 @@ private:
      */
     void createGeometricShapes() {
         // Create geometric shapes with different patterns
-        auto shape_lines = std::make_shared<LineData>();
+        auto shape_builder = LineData::builder();
 
         // Square at t=0 (perimeter = 40)
         {
             std::vector<float> xs = {0.0f, 10.0f, 10.0f, 0.0f, 0.0f};
             std::vector<float> ys = {0.0f, 0.0f, 10.0f, 10.0f, 0.0f};
-            shape_lines->emplaceAtTime(TimeFrameIndex(0), xs, ys);
+            shape_builder.append(TimeFrameIndex(0), Line2D(xs, ys));
         }
 
         // Triangle at t=20 (perimeter ≈ 32.36)
         {
             std::vector<float> xs = {5.0f, 10.0f, 0.0f, 5.0f};
             std::vector<float> ys = {0.0f, 10.0f, 10.0f, 0.0f};
-            shape_lines->emplaceAtTime(TimeFrameIndex(2), xs, ys);
+            shape_builder.append(TimeFrameIndex(2), Line2D(xs, ys));
         }
 
         // Circle (octagon approximation) at t=40 (circumference ≈ 30.61)
@@ -495,7 +500,7 @@ private:
                 xs.push_back(5.0f + 5.0f * std::cos(angle));
                 ys.push_back(5.0f + 5.0f * std::sin(angle));
             }
-            shape_lines->emplaceAtTime(TimeFrameIndex(4), xs, ys);
+            shape_builder.append(TimeFrameIndex(4), Line2D(xs, ys));
         }
 
         // Multiple shapes at different times - star at t=60, circle at t=80
@@ -508,7 +513,7 @@ private:
                 xs1.push_back(15.0f + radius * std::cos(angle));
                 ys1.push_back(15.0f + radius * std::sin(angle));
             }
-            shape_lines->emplaceAtTime(TimeFrameIndex(6), xs1, ys1);
+            shape_builder.append(TimeFrameIndex(6), Line2D(xs1, ys1));
 
             // Small circle at t=80
             std::vector<float> xs2, ys2;
@@ -517,8 +522,9 @@ private:
                 xs2.push_back(25.0f + 3.0f * std::cos(angle));
                 ys2.push_back(25.0f + 3.0f * std::sin(angle));
             }
-            shape_lines->emplaceAtTime(TimeFrameIndex(8), xs2, ys2);
+            shape_builder.append(TimeFrameIndex(8), Line2D(xs2, ys2));
         }
+        auto shape_lines = std::move(shape_builder).build();
 
         shape_lines->setIdentityContext("GeometricShapes", m_data_manager->getEntityRegistry());
         shape_lines->rebuildAllEntityIds();

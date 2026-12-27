@@ -17,7 +17,7 @@ static std::shared_ptr<MaskData> runRectangleMask(std::string const & json) {
 }
 
 static std::vector<Mask2D> getMasksAtTime(MaskData const & md, int frame) {
-    auto range = md.getAtTime(TimeFrameIndex(frame));
+    auto range = md.getAtTime(ClockTicks{frame});
     return {range.begin(), range.end()};
 }
 

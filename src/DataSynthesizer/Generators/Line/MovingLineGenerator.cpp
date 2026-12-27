@@ -92,7 +92,8 @@ DataTypeVariant generateMovingLine(MovingLineParams const & params) {
             params.trajectory_start_y,
             params.num_frames, tp);
 
-    auto line_data = std::make_shared<LineData>();
+    auto builder = LineData::builder();
+    builder.reserve(static_cast<std::size_t>(params.num_frames));
 
     for (int i = 0; i < params.num_frames; ++i) {
         auto const & pos = trajectory[static_cast<size_t>(i)];
@@ -101,11 +102,10 @@ DataTypeVariant generateMovingLine(MovingLineParams const & params) {
         for (auto const & offset: offsets) {
             points.emplace_back(pos.x + offset.x, pos.y + offset.y);
         }
-        Line2D const line(std::move(points));
-        line_data->addAtTime(TimeFrameIndex(i), line, NotifyObservers::No);
+        builder.append(TimeFrameIndex(i), Line2D(std::move(points)));
     }
 
-    return line_data;
+    return std::move(builder).build();
 }
 
 auto const moving_line_reg =

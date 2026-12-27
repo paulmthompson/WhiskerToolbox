@@ -16,7 +16,8 @@ BoundingBox calculateBoundsForPointData(PointData const * point_data) {
 
     bool has_points = false;
 
-    for (auto const & [time, entity_id, point]: point_data->flattened_data()) {
+    for (auto const elem: point_data->elements()) {
+        auto const & point = elem.data();
         min_x = std::min(min_x, point.x);
         max_x = std::max(max_x, point.x);
         min_y = std::min(min_y, point.y);

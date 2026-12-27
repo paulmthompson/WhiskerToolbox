@@ -1,9 +1,9 @@
 #include "line_angle.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
-#include "Lines/Line_Data.hpp"
 #include "CoreGeometry/angle.hpp"
 #include "CoreMath/polynomial_fit.hpp"
+#include "Lines/Line_Data.hpp"
 #include "transforms/utils/variant_type_check.hpp"
 
 #include <algorithm>
@@ -39,7 +39,8 @@ std::shared_ptr<AnalogTimeSeries> line_angle(LineData const * line_data,
             make_planar_orthonormal_basis(axis_x_x, axis_x_y, axis_y_x, axis_y_y);
     ArcLengthFractionSpan const span = compute_sliding_secant_span(position, window);
 
-    for (auto const & [time, entity_id, line]: line_data->flattened_data()) {
+    for (auto const elem: line_data->elements()) {
+        auto const & line = elem.data();
 
         if (line.size() < 2) {
             continue;
@@ -53,7 +54,7 @@ std::shared_ptr<AnalogTimeSeries> line_angle(LineData const * line_data,
             angle = calculate_polynomial_angle(line, position, window, polynomial_order, basis);
         }
 
-        angles[static_cast<int>(time.getValue())] = angle;
+        angles[static_cast<int>(elem.time().getValue())] = angle;
     }
 
     return std::make_shared<AnalogTimeSeries>(angles);

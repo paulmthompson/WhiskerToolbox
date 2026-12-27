@@ -11,16 +11,16 @@ std::shared_ptr<MaskData> load(std::string const & filepath, HDF5MaskLoadFormat 
     auto x_coords = Loader::read_ragged_hdf5({filepath, format.x_key});
     auto y_coords = Loader::read_ragged_hdf5({filepath, format.y_key});
 
-    auto mask_data_ptr = std::make_shared<MaskData>();
+    auto builder = MaskData::builder();
+    builder.reserve(frames.size());
 
     for (std::size_t i = 0; i < frames.size(); i++) {
         if (i < x_coords.size() && i < y_coords.size()) {
-            auto mask = Mask2D(x_coords[i], y_coords[i]);
-            mask_data_ptr->addAtTime(TimeFrameIndex(frames[i]),
-                                     std::move(mask),
-                                     NotifyObservers::No);
+            builder.append(TimeFrameIndex(frames[i]), Mask2D(x_coords[i], y_coords[i]));
         }
     }
+
+    auto mask_data_ptr = std::move(builder).build();
 
     if (format.width.has_value() && format.height.has_value()) {
         mask_data_ptr->setImageSize(ImageSize{format.width->value, format.height->value});

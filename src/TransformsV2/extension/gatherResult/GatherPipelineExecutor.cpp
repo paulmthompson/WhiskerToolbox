@@ -50,12 +50,12 @@ std::expected<float, PipelineError> extractSingleFloat(DataTypeVariant const & o
                     return values[0];
 
                 } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
-                    auto times = ptr->getTimesWithData();
-                    if (times.empty()) {
+                    auto elements = ptr->elements();
+                    auto it = elements.begin();
+                    if (it == elements.end()) {
                         return NAN;
                     }
-                    auto data = ptr->getSpanAtTime(*times.begin());
-                    return data.empty() ? NAN : data[0];
+                    return (*it).value();
 
                 } else {
                     return std::unexpected(PipelineError{
@@ -240,8 +240,7 @@ namespace {
 
                 constexpr bool can_gather =
                         ViewableDataType<T> ||
-                        ViewableDataTypeInt64<T> ||
-                        CopyableTimeRangeDataType<T>;
+                        ViewableDataTypeInt64<T>;
 
                 if constexpr (can_gather) {
                     auto gather = GatherResult<T>::create(ptr, intervals);

@@ -145,16 +145,18 @@ DataTypeVariant generateMovingMask(MovingMaskParams const & params) {
             params.start_y,
             params.num_frames, tp);
 
-    auto mask_data = std::make_shared<MaskData>();
-    mask_data->setImageSize(ImageSize{params.image_width, params.image_height});
+    auto builder = MaskData::builder();
+    builder.reserve(static_cast<std::size_t>(params.num_frames));
 
     for (int i = 0; i < params.num_frames; ++i) {
         auto const & pos = trajectory[static_cast<size_t>(i)];
         auto pixels = rasterizeShape(params, pos.x, pos.y);
         pixels = clipPixelsToImage(std::move(pixels), params.image_width, params.image_height);
-        Mask2D const mask(std::move(pixels));
-        mask_data->addAtTime(TimeFrameIndex(i), mask, NotifyObservers::No);
+        builder.append(TimeFrameIndex(i), Mask2D(std::move(pixels)));
     }
+
+    auto mask_data = std::move(builder).build();
+    mask_data->setImageSize(ImageSize{.width = params.image_width, .height = params.image_height});
 
     return mask_data;
 }

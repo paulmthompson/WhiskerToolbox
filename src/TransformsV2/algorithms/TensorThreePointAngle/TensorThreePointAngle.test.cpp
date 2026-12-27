@@ -247,29 +247,26 @@ TEST_CASE("TensorThreePointAngle executes via RunTransformsV2Pipeline after Buil
     auto const tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20});
     dm->setTime(TimeKey("cam"), tf);
 
-    auto kp1 = std::make_shared<PointData>();
-    auto kp2 = std::make_shared<PointData>();
-    auto kp3 = std::make_shared<PointData>();
-    kp1->setTimeFrame(tf);
-    kp2->setTimeFrame(tf);
-    kp3->setTimeFrame(tf);
+    auto kp1_b = PointData::builder();
+    auto kp2_b = PointData::builder();
+    auto kp3_b = PointData::builder();
 
     // Frame 0: 90 deg, Frame 1: 45 deg, Frame 2: 180 deg
-    kp1->addAtTime(TimeFrameIndex(0), Point2D<float>{1.0f, 0.0f}, NotifyObservers::No);
-    kp2->addAtTime(TimeFrameIndex(0), Point2D<float>{0.0f, 0.0f}, NotifyObservers::No);
-    kp3->addAtTime(TimeFrameIndex(0), Point2D<float>{0.0f, 1.0f}, NotifyObservers::No);
+    kp1_b.append(TimeFrameIndex(0), Point2D<float>{1.0f, 0.0f});
+    kp2_b.append(TimeFrameIndex(0), Point2D<float>{0.0f, 0.0f});
+    kp3_b.append(TimeFrameIndex(0), Point2D<float>{0.0f, 1.0f});
 
-    kp1->addAtTime(TimeFrameIndex(1), Point2D<float>{1.0f, 0.0f}, NotifyObservers::No);
-    kp2->addAtTime(TimeFrameIndex(1), Point2D<float>{0.0f, 0.0f}, NotifyObservers::No);
-    kp3->addAtTime(TimeFrameIndex(1), Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
+    kp1_b.append(TimeFrameIndex(1), Point2D<float>{1.0f, 0.0f});
+    kp2_b.append(TimeFrameIndex(1), Point2D<float>{0.0f, 0.0f});
+    kp3_b.append(TimeFrameIndex(1), Point2D<float>{1.0f, 1.0f});
 
-    kp1->addAtTime(TimeFrameIndex(2), Point2D<float>{1.0f, 0.0f}, NotifyObservers::No);
-    kp2->addAtTime(TimeFrameIndex(2), Point2D<float>{0.0f, 0.0f}, NotifyObservers::No);
-    kp3->addAtTime(TimeFrameIndex(2), Point2D<float>{-1.0f, 0.0f}, NotifyObservers::No);
+    kp1_b.append(TimeFrameIndex(2), Point2D<float>{1.0f, 0.0f});
+    kp2_b.append(TimeFrameIndex(2), Point2D<float>{0.0f, 0.0f});
+    kp3_b.append(TimeFrameIndex(2), Point2D<float>{-1.0f, 0.0f});
 
-    dm->setData<PointData>("kp1", kp1, TimeKey("cam"));
-    dm->setData<PointData>("kp2", kp2, TimeKey("cam"));
-    dm->setData<PointData>("kp3", kp3, TimeKey("cam"));
+    dm->setData<PointData>("kp1", std::move(kp1_b).build(tf), TimeKey("cam"));
+    dm->setData<PointData>("kp2", std::move(kp2_b).build(tf), TimeKey("cam"));
+    dm->setData<PointData>("kp3", std::move(kp3_b).build(tf), TimeKey("cam"));
 
     // Hop 1: BuildTensorDesign -> keypoints_table
     nlohmann::json const x_pipe = {

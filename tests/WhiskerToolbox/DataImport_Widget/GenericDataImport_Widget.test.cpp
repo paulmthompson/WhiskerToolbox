@@ -220,7 +220,7 @@ TEST_CASE("GenericDataImport_Widget imports PointData with custom TimeKey and Ch
     CHECK(points->getImageSize().width == 200);
     CHECK(points->getImageSize().height == 200);
 
-    auto const frame0 = points->getAtTime(TimeFrameIndex(0));
+    auto const frame0 = points->getAtTime(ClockTicks{0});
     REQUIRE(frame0.size() == 1);
     CHECK(frame0[0].x == Catch::Approx(20.0f));
     CHECK(frame0[0].y == Catch::Approx(40.0f));
@@ -414,11 +414,13 @@ TEST_CASE("GenericDataImport_Widget testParameters populates DataImportViewWidge
     CHECK(pt_view->tableView()->model()->rowCount() == 3);
 
     // Multi-object batch switching works cleanly on DataImportViewWidget
-    auto pts_a = std::make_shared<PointData>();
-    pts_a->addAtTime(TimeFrameIndex(0), Point2D<float>{1.0F, 2.0F}, NotifyObservers::No);
-    auto pts_b = std::make_shared<PointData>();
-    pts_b->addAtTime(TimeFrameIndex(0), Point2D<float>{3.0F, 4.0F}, NotifyObservers::No);
-    pts_b->addAtTime(TimeFrameIndex(1), Point2D<float>{5.0F, 6.0F}, NotifyObservers::No);
+    auto pts_a_builder = PointData::builder();
+    pts_a_builder.append(TimeFrameIndex(0), Point2D<float>{1.0F, 2.0F});
+    auto pts_a = std::move(pts_a_builder).build();
+    auto pts_b_builder = PointData::builder();
+    pts_b_builder.append(TimeFrameIndex(0), Point2D<float>{3.0F, 4.0F});
+    pts_b_builder.append(TimeFrameIndex(1), Point2D<float>{5.0F, 6.0F});
+    auto pts_b = std::move(pts_b_builder).build();
     std::vector<LoadResult> batch_items;
     batch_items.emplace_back(LoadedDataVariant{pts_a}, "nose");
     batch_items.emplace_back(LoadedDataVariant{pts_b}, "tail");
@@ -513,9 +515,10 @@ TEST_CASE("DataImport_Widget and DataImportViewWidget pass LayoutSanityChecker",
 
     // Center-zone preview view populated with a detached PointData preview
     DataImportViewWidget view;
-    auto pts = std::make_shared<PointData>();
-    pts->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0F, 20.0F}, NotifyObservers::No);
-    pts->addAtTime(TimeFrameIndex(1), Point2D<float>{30.0F, 40.0F}, NotifyObservers::No);
+    auto pts_builder = PointData::builder();
+    pts_builder.append(TimeFrameIndex(0), Point2D<float>{10.0F, 20.0F});
+    pts_builder.append(TimeFrameIndex(1), Point2D<float>{30.0F, 40.0F});
+    auto pts = std::move(pts_builder).build();
     std::vector<LoadResult> items;
     items.emplace_back(LoadedDataVariant{pts}, "preview_points");
     view.showTestResult(DM_DataType::Points, BatchLoadResult::fromVector(std::move(items)));

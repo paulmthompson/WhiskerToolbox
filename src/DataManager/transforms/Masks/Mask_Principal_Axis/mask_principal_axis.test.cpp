@@ -43,7 +43,7 @@ TEST_CASE("Mask principal axis - Horizontal line major axis",
     REQUIRE(times.size() == 1);
     REQUIRE(*times.begin() == TimeFrameIndex(20));
 
-    auto const & lines = result->getAtTime(TimeFrameIndex(20));
+    auto const & lines = result->getAtTime(ClockTicks{20});
     REQUIRE(lines.size() == 1);
     REQUIRE(lines[0].size() == 2);// Line should have 2 points
 
@@ -66,7 +66,7 @@ TEST_CASE("Mask principal axis - Vertical line major axis",
 
     auto result = calculate_mask_principal_axis(mask_data.get(), params.get());
 
-    auto const & lines = result->getAtTime(TimeFrameIndex(30));
+    auto const & lines = result->getAtTime(ClockTicks{30});
     REQUIRE(lines.size() == 1);
 
     // For a vertical line, major axis should be roughly vertical
@@ -88,7 +88,7 @@ TEST_CASE("Mask principal axis - Diagonal line major axis",
 
     auto result = calculate_mask_principal_axis(mask_data.get(), params.get());
 
-    auto const & lines = result->getAtTime(TimeFrameIndex(40));
+    auto const & lines = result->getAtTime(ClockTicks{40});
     REQUIRE(lines.size() == 1);
 
     // For a 45-degree line, major axis should be roughly at 45 degrees
@@ -116,8 +116,8 @@ TEST_CASE("Mask principal axis - Rectangle major vs minor axis",
     minor_params->axis_type = PrincipalAxisType::Minor;
     auto minor_result = calculate_mask_principal_axis(mask_data.get(), minor_params.get());
 
-    auto const & major_lines = major_result->getAtTime(TimeFrameIndex(50));
-    auto const & minor_lines = minor_result->getAtTime(TimeFrameIndex(50));
+    auto const & major_lines = major_result->getAtTime(ClockTicks{50});
+    auto const & minor_lines = minor_result->getAtTime(ClockTicks{50});
 
     REQUIRE(major_lines.size() == 1);
     REQUIRE(minor_lines.size() == 1);
@@ -146,7 +146,7 @@ TEST_CASE("Mask principal axis - Multiple masks at one timestamp",
 
     auto result = calculate_mask_principal_axis(mask_data.get());
 
-    auto const & lines = result->getAtTime(TimeFrameIndex(60));
+    auto const & lines = result->getAtTime(ClockTicks{60});
     REQUIRE(lines.size() == 2);// Two masks = two principal axis lines
 }
 
@@ -174,7 +174,7 @@ TEST_CASE("Mask principal axis - Two identical points",
     // Should still produce a result, even if axis direction is arbitrary
     auto const & times = result->getTimesWithData();
     if (!times.empty()) {
-        auto const & lines = result->getAtTime(TimeFrameIndex(10));
+        auto const & lines = result->getAtTime(ClockTicks{10});
         REQUIRE(lines.size() <= 1);// Should produce at most one line
     }
 }
@@ -185,7 +185,7 @@ TEST_CASE("Mask principal axis - Circular point distribution",
 
     auto result = calculate_mask_principal_axis(mask_data.get());
 
-    auto const & lines = result->getAtTime(TimeFrameIndex(20));
+    auto const & lines = result->getAtTime(ClockTicks{20});
     REQUIRE(lines.size() == 1);
 
     // For a circle, major and minor axes should be similar in magnitude
@@ -199,7 +199,7 @@ TEST_CASE("Mask principal axis - Large coordinates",
 
     auto result = calculate_mask_principal_axis(mask_data.get());
 
-    auto const & lines = result->getAtTime(TimeFrameIndex(30));
+    auto const & lines = result->getAtTime(ClockTicks{30});
     REQUIRE(lines.size() == 1);
     REQUIRE(lines[0].size() == 2);
 }
@@ -262,7 +262,7 @@ TEST_CASE("MaskPrincipalAxisOperation - Execute with major axis",
     auto result = std::get<std::shared_ptr<LineData>>(result_variant);
     REQUIRE(result != nullptr);
 
-    auto const & lines = result->getAtTime(TimeFrameIndex(50));
+    auto const & lines = result->getAtTime(ClockTicks{50});
     REQUIRE(lines.size() == 1);
     REQUIRE(lines[0].size() == 2);
 }
@@ -284,7 +284,7 @@ TEST_CASE("MaskPrincipalAxisOperation - Execute with minor axis",
     auto result = std::get<std::shared_ptr<LineData>>(result_variant);
     REQUIRE(result != nullptr);
 
-    auto const & lines = result->getAtTime(TimeFrameIndex(60));
+    auto const & lines = result->getAtTime(ClockTicks{60});
     REQUIRE(lines.size() == 1);
     REQUIRE(lines[0].size() == 2);
 }
@@ -308,7 +308,11 @@ TEST_CASE("Data Transform: Mask Principal Axis - JSON pipeline",
           "[mask][principal_axis][transform][json][scenario]") {
     // Create DataManager with time frame
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> tf_times(301);
+    for (int i = 0; i <= 300; ++i) {
+        tf_times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(tf_times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Add test data from scenario
@@ -367,7 +371,7 @@ TEST_CASE("Data Transform: Mask Principal Axis - JSON pipeline",
 
     // Verify each timestamp has exactly one line with 2 points
     for (auto const & time: times) {
-        auto const & lines = result_lines->getAtTime(time);
+        auto const & lines = result_lines->getAtTime(time_frame->getTimeAtIndex(time));
         REQUIRE(lines.size() == 1);
         REQUIRE(lines[0].size() == 2);
     }
@@ -384,7 +388,11 @@ TEST_CASE("Data Transform: Mask Principal Axis - Minor axis JSON pipeline",
           "[mask][principal_axis][transform][json][scenario]") {
     // Create DataManager with time frame
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(301);
+    for (int i = 0; i <= 300; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Add test data from scenario
@@ -441,7 +449,7 @@ TEST_CASE("Data Transform: Mask Principal Axis - Minor axis JSON pipeline",
 
     // Verify each timestamp has exactly one line with 2 points
     for (auto const & time: times_minor) {
-        auto const & lines = result_lines_minor->getAtTime(time);
+        auto const & lines = result_lines_minor->getAtTime(time_frame->getTimeAtIndex(time));
         REQUIRE(lines.size() == 1);
         REQUIRE(lines[0].size() == 2);
     }
@@ -458,7 +466,11 @@ TEST_CASE("Data Transform: Mask Principal Axis - Rectangle major axis JSON pipel
           "[mask][principal_axis][transform][json][scenario]") {
     // Create DataManager with time frame
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(401);
+    for (int i = 0; i <= 400; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Add test data from scenario
@@ -513,7 +525,7 @@ TEST_CASE("Data Transform: Mask Principal Axis - Rectangle major axis JSON pipel
     auto const & times_rect = result_lines_rect_major->getTimesWithData();
     REQUIRE(times_rect.size() == 1);
 
-    auto const & lines_rect = result_lines_rect_major->getAtTime(TimeFrameIndex(400));
+    auto const & lines_rect = result_lines_rect_major->getAtTime(ClockTicks{400});
     REQUIRE(lines_rect.size() == 1);
     REQUIRE(lines_rect[0].size() == 2);
 

@@ -47,22 +47,21 @@ using Catch::Matchers::UnorderedEquals;
 namespace {
 
 std::shared_ptr<MaskData> createTestMaskData(std::shared_ptr<TimeFrame> const & time_frame) {
-    auto mask_data = std::make_shared<MaskData>();
-    mask_data->setTimeFrame(time_frame);
+    auto builder = MaskData::builder();
 
     {
         Mask2D const mask({Point2D<uint32_t>{0, 0},
                            Point2D<uint32_t>{0, 1},
                            Point2D<uint32_t>{1, 0},
                            Point2D<uint32_t>{1, 1}});
-        mask_data->addAtTime(TimeFrameIndex(0), mask, NotifyObservers::No);
+        builder.append(TimeFrameIndex(0), mask);
     }
     {
         Mask2D const mask1({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{1, 0}});
         Mask2D const mask2(
                 {Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1}, Point2D<uint32_t>{0, 2}});
-        mask_data->addAtTime(TimeFrameIndex(1), mask1, NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(1), mask2, NotifyObservers::No);
+        builder.append(TimeFrameIndex(1), mask1);
+        builder.append(TimeFrameIndex(1), mask2);
     }
     {
         Mask2D const mask({Point2D<uint32_t>{0, 0},
@@ -70,90 +69,81 @@ std::shared_ptr<MaskData> createTestMaskData(std::shared_ptr<TimeFrame> const & 
                            Point2D<uint32_t>{1, 0},
                            Point2D<uint32_t>{1, 1},
                            Point2D<uint32_t>{2, 0}});
-        mask_data->addAtTime(TimeFrameIndex(2), mask, NotifyObservers::No);
+        builder.append(TimeFrameIndex(2), mask);
     }
-    return mask_data;
+    return std::move(builder).build(time_frame);
 }
 
 std::shared_ptr<MaskData> createMultipleMasksPerTimeData(
         std::shared_ptr<TimeFrame> const & time_frame) {
-    auto mask_data = std::make_shared<MaskData>();
-    mask_data->setTimeFrame(time_frame);
+    auto builder = MaskData::builder();
 
     // T0: 3 masks (areas 2, 4, 3)
-    mask_data->addAtTime(
+    builder.append(
             TimeFrameIndex(0),
-            Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1}}),
-            NotifyObservers::No);
-    mask_data->addAtTime(
+            Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1}}));
+    builder.append(
             TimeFrameIndex(0),
             Mask2D({Point2D<uint32_t>{1, 0},
                     Point2D<uint32_t>{1, 1},
                     Point2D<uint32_t>{2, 0},
-                    Point2D<uint32_t>{2, 1}}),
-            NotifyObservers::No);
-    mask_data->addAtTime(
+                    Point2D<uint32_t>{2, 1}}));
+    builder.append(
             TimeFrameIndex(0),
             Mask2D({Point2D<uint32_t>{3, 0},
                     Point2D<uint32_t>{3, 1},
-                    Point2D<uint32_t>{3, 2}}),
-            NotifyObservers::No);
+                    Point2D<uint32_t>{3, 2}}));
 
     // T1: 2 masks (areas 5, 1)
-    mask_data->addAtTime(
+    builder.append(
             TimeFrameIndex(1),
             Mask2D({Point2D<uint32_t>{0, 0},
                     Point2D<uint32_t>{0, 1},
                     Point2D<uint32_t>{0, 2},
                     Point2D<uint32_t>{1, 0},
-                    Point2D<uint32_t>{1, 1}}),
-            NotifyObservers::No);
-    mask_data->addAtTime(
+                    Point2D<uint32_t>{1, 1}}));
+    builder.append(
             TimeFrameIndex(1),
-            Mask2D({Point2D<uint32_t>{2, 0}}),
-            NotifyObservers::No);
+            Mask2D({Point2D<uint32_t>{2, 0}}));
 
     // T2: 4 masks (areas 1, 2, 3, 4)
-    mask_data->addAtTime(
+    builder.append(
             TimeFrameIndex(2),
-            Mask2D({Point2D<uint32_t>{0, 0}}),
-            NotifyObservers::No);
-    mask_data->addAtTime(
+            Mask2D({Point2D<uint32_t>{0, 0}}));
+    builder.append(
             TimeFrameIndex(2),
-            Mask2D({Point2D<uint32_t>{1, 0}, Point2D<uint32_t>{1, 1}}),
-            NotifyObservers::No);
-    mask_data->addAtTime(
+            Mask2D({Point2D<uint32_t>{1, 0}, Point2D<uint32_t>{1, 1}}));
+    builder.append(
             TimeFrameIndex(2),
             Mask2D({Point2D<uint32_t>{2, 0},
                     Point2D<uint32_t>{2, 1},
-                    Point2D<uint32_t>{2, 2}}),
-            NotifyObservers::No);
-    mask_data->addAtTime(
+                    Point2D<uint32_t>{2, 2}}));
+    builder.append(
             TimeFrameIndex(2),
             Mask2D({Point2D<uint32_t>{3, 0},
                     Point2D<uint32_t>{3, 1},
                     Point2D<uint32_t>{3, 2},
-                    Point2D<uint32_t>{3, 3}}),
-            NotifyObservers::No);
+                    Point2D<uint32_t>{3, 3}}));
 
     // T3: 1 mask (area 6)
-    mask_data->addAtTime(
+    builder.append(
             TimeFrameIndex(3),
             Mask2D({Point2D<uint32_t>{0, 0},
                     Point2D<uint32_t>{0, 1},
                     Point2D<uint32_t>{0, 2},
                     Point2D<uint32_t>{1, 0},
                     Point2D<uint32_t>{1, 1},
-                    Point2D<uint32_t>{1, 2}}),
-            NotifyObservers::No);
+                    Point2D<uint32_t>{1, 2}}));
 
-    return mask_data;
+    return std::move(builder).build(time_frame);
 }
 
 std::vector<RleFrameBoundary> collectRaggedTimeRle(RaggedAnalogTimeSeries const & ragged) {
+    auto const tf = ragged.getTimeFrame();
     std::vector<std::pair<TimeFrameIndex, std::uint32_t>> counts;
-    for (TimeFrameIndex const t: ragged.getTimeIndices()) {
-        counts.emplace_back(t, static_cast<std::uint32_t>(ragged.getCountAtTime(t)));
+    for (TimeFrameIndex const t: ragged.getTimesWithData()) {
+        ClockTicks const tick = tf ? tf->getTimeAtIndex(t) : ClockTicks{t.getValue()};
+        counts.emplace_back(t, static_cast<std::uint32_t>(ragged.getSpanAtTime(tick).size()));
     }
     return TimeGroupedMapping::encodeFrameCountsRle(counts);
 }
@@ -164,12 +154,16 @@ TEST_CASE("Transform Lineage Integration - MaskArea 1:1 OpNode & Root Entity Res
           "[lineage][transforms][integration]") {
     DataManager dm;
     auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40});
+    dm.setTime(TimeKey("time"), time_frame, /*overwrite=*/true);
     auto mask_data = createTestMaskData(time_frame);
     dm.setData<MaskData>("masks", mask_data, TimeKey("time"));
 
-    auto const mask_ids_t0 = mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
-    auto const mask_ids_t1 = mask_data->getEntityIdsAtTime(TimeFrameIndex(1));
-    auto const mask_ids_t2 = mask_data->getEntityIdsAtTime(TimeFrameIndex(2));
+    auto const mask_ids_t0 =
+            mask_data->getEntityIdsAtTime(time_frame->getTimeAtIndex(TimeFrameIndex(0)));
+    auto const mask_ids_t1 =
+            mask_data->getEntityIdsAtTime(time_frame->getTimeAtIndex(TimeFrameIndex(1)));
+    auto const mask_ids_t2 =
+            mask_data->getEntityIdsAtTime(time_frame->getTimeAtIndex(TimeFrameIndex(2)));
     REQUIRE(mask_ids_t0.size() == 1);
     REQUIRE(mask_ids_t1.size() == 2);
     REQUIRE(mask_ids_t2.size() == 1);
@@ -205,13 +199,14 @@ TEST_CASE("Transform Lineage Integration - Multi-Hop MaskArea -> SumReduction Pi
           "[lineage][transforms][integration][pipeline]") {
     DataManager dm;
     auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30});
+    dm.setTime(TimeKey("time"), time_frame, /*overwrite=*/true);
     auto mask_data = createMultipleMasksPerTimeData(time_frame);
     dm.setData<MaskData>("masks", mask_data, TimeKey("time"));
 
-    auto const ids_t0 = mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
-    auto const ids_t1 = mask_data->getEntityIdsAtTime(TimeFrameIndex(1));
-    auto const ids_t2 = mask_data->getEntityIdsAtTime(TimeFrameIndex(2));
-    auto const ids_t3 = mask_data->getEntityIdsAtTime(TimeFrameIndex(3));
+    auto const ids_t0 = mask_data->getEntityIdsAtTime(time_frame->getTimeAtIndex(TimeFrameIndex(0)));
+    auto const ids_t1 = mask_data->getEntityIdsAtTime(time_frame->getTimeAtIndex(TimeFrameIndex(1)));
+    auto const ids_t2 = mask_data->getEntityIdsAtTime(time_frame->getTimeAtIndex(TimeFrameIndex(2)));
+    auto const ids_t3 = mask_data->getEntityIdsAtTime(time_frame->getTimeAtIndex(TimeFrameIndex(3)));
     REQUIRE(ids_t0.size() == 3);
     REQUIRE(ids_t1.size() == 2);
     REQUIRE(ids_t2.size() == 4);
@@ -341,18 +336,17 @@ TEST_CASE("TransformsV2 - Unbound pipeline execution acquires zero EntityRegistr
           "[transforms][v2][batch][provenance]") {
     DataManager dm;
     auto tf = std::make_shared<TimeFrame>(std::vector<int>(1600, 0));
-    dm.setTime(TimeKey("time"), tf);
+    dm.setTime(TimeKey("time"), tf, /*overwrite=*/true);
 
-    auto masks = std::make_shared<MaskData>();
-    masks->setTimeFrame(tf);
+    auto masks_builder = MaskData::builder();
     for (int t = 0; t < 1500; ++t) {
-        masks->addAtTime(
+        masks_builder.append(
                 TimeFrameIndex(t),
                 Mask2D({Point2D<uint32_t>{0, 0},
                         Point2D<uint32_t>{1, 0},
-                        Point2D<uint32_t>{2, 0}}),
-                NotifyObservers::No);
+                        Point2D<uint32_t>{2, 0}}));
     }
+    auto masks = std::move(masks_builder).build(tf);
     dm.setData<MaskData>("masks", masks, TimeKey("time"));
 
     auto * reg = dm.getEntityRegistry();
@@ -383,35 +377,32 @@ TEST_CASE("TransformsV2 - DataManagerPipelineExecutor auto-commits OpNodes acros
           "[lineage][transforms][integration][provenance]") {
     DataManager dm;
     auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30});
-    dm.setTime(TimeKey("time"), tf);
+    dm.setTime(TimeKey("time"), tf, /*overwrite=*/true);
 
     // Frame 0: empty mask (dropped by MaskToLine) + valid 3-pixel mask (survives)
     // Frame 1: valid 4-pixel mask (survives)
     // Frame 2: empty mask (dropped by MaskToLine) + valid 2-pixel mask (survives)
-    auto masks = std::make_shared<MaskData>();
-    masks->setTimeFrame(tf);
-    (void) masks->addAtTime(TimeFrameIndex(0), Mask2D{}, NotifyObservers::No);
-    (void) masks->addAtTime(
+    auto masks_builder = MaskData::builder();
+    masks_builder.append(TimeFrameIndex(0), Mask2D{});
+    masks_builder.append(
             TimeFrameIndex(0),
-            Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{1, 0}, Point2D<uint32_t>{2, 0}}),
-            NotifyObservers::No);
-    (void) masks->addAtTime(
+            Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{1, 0}, Point2D<uint32_t>{2, 0}}));
+    masks_builder.append(
             TimeFrameIndex(1),
             Mask2D({Point2D<uint32_t>{0, 0},
                     Point2D<uint32_t>{1, 0},
                     Point2D<uint32_t>{2, 0},
-                    Point2D<uint32_t>{3, 0}}),
-            NotifyObservers::No);
-    (void) masks->addAtTime(TimeFrameIndex(2), Mask2D{}, NotifyObservers::No);
-    (void) masks->addAtTime(
+                    Point2D<uint32_t>{3, 0}}));
+    masks_builder.append(TimeFrameIndex(2), Mask2D{});
+    masks_builder.append(
             TimeFrameIndex(2),
-            Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1}}),
-            NotifyObservers::No);
+            Mask2D({Point2D<uint32_t>{0, 0}, Point2D<uint32_t>{0, 1}}));
+    auto masks = std::move(masks_builder).build(tf);
     dm.setData<MaskData>("masks", masks, TimeKey("time"));
 
-    auto const ids_t0 = masks->getEntityIdsAtTime(TimeFrameIndex(0));
-    auto const ids_t1 = masks->getEntityIdsAtTime(TimeFrameIndex(1));
-    auto const ids_t2 = masks->getEntityIdsAtTime(TimeFrameIndex(2));
+    auto const ids_t0 = masks->getEntityIdsAtTime(tf->getTimeAtIndex(TimeFrameIndex(0)));
+    auto const ids_t1 = masks->getEntityIdsAtTime(tf->getTimeAtIndex(TimeFrameIndex(1)));
+    auto const ids_t2 = masks->getEntityIdsAtTime(tf->getTimeAtIndex(TimeFrameIndex(2)));
     REQUIRE(ids_t0.size() == 2U);
     REQUIRE(ids_t1.size() == 1U);
     REQUIRE(ids_t2.size() == 2U);
@@ -420,10 +411,10 @@ TEST_CASE("TransformsV2 - DataManagerPipelineExecutor auto-commits OpNodes acros
     EntityId const survived_mask_2 = ids_t2[1];
 
     // Sparse pole points only on frames 0 and 2 (frame 1 has no point -> skipped in binary zip!)
-    auto pole_pts = std::make_shared<PointData>();
-    pole_pts->setTimeFrame(tf);
-    pole_pts->addAtTime(TimeFrameIndex(0), Point2D<float>{0.0f, 0.0f}, NotifyObservers::No);
-    pole_pts->addAtTime(TimeFrameIndex(2), Point2D<float>{0.0f, 0.0f}, NotifyObservers::No);
+    auto pole_builder = PointData::builder();
+    pole_builder.append(TimeFrameIndex(0), Point2D<float>{0.0f, 0.0f});
+    pole_builder.append(TimeFrameIndex(2), Point2D<float>{0.0f, 0.0f});
+    auto pole_pts = std::move(pole_builder).build(tf);
     dm.setData<PointData>("pole_pts", pole_pts, TimeKey("time"));
 
     // Step 1: MaskToLine -> "lines" (BitmaskSurvivor1To1: 3 survivors out of 5 masks)
@@ -479,9 +470,9 @@ TEST_CASE("TransformsV2 - DataManagerPipelineExecutor auto-commits OpNodes acros
         }
     }
 
-    auto const line_t0 = lines->getEntityIdsAtTime(TimeFrameIndex(0));
-    auto const line_t1 = lines->getEntityIdsAtTime(TimeFrameIndex(1));
-    auto const line_t2 = lines->getEntityIdsAtTime(TimeFrameIndex(2));
+    auto const line_t0 = lines->getEntityIdsAtTime(tf->getTimeAtIndex(TimeFrameIndex(0)));
+    auto const line_t1 = lines->getEntityIdsAtTime(tf->getTimeAtIndex(TimeFrameIndex(1)));
+    auto const line_t2 = lines->getEntityIdsAtTime(tf->getTimeAtIndex(TimeFrameIndex(2)));
     REQUIRE(line_t0.size() == 1U);
     REQUIRE(line_t1.size() == 1U);
     REQUIRE(line_t2.size() == 1U);
@@ -563,7 +554,7 @@ TEST_CASE("TransformsV2 Lineage - Unsorted ragged container to AnalogTimeSeries 
         times[static_cast<std::size_t>(i)] = i;
     }
     auto tf = std::make_shared<TimeFrame>(times);
-    dm.setTime(TimeKey("time"), tf);
+    dm.setTime(TimeKey("time"), tf, /*overwrite=*/true);
 
     // Build PointData with out-of-order timestamp blocks (1 point per frame):
     // flat order: idx 0 -> t=12, idx 1 -> t=3, idx 2 -> t=25, idx 3 -> t=8, idx 4 -> t=2
@@ -573,20 +564,20 @@ TEST_CASE("TransformsV2 Lineage - Unsorted ragged container to AnalogTimeSeries 
     //   dst 2 (t=8)  <- src 3
     //   dst 3 (t=12) <- src 0
     //   dst 4 (t=25) <- src 2
-    auto pts_single = std::make_shared<PointData>();
-    pts_single->setTimeFrame(tf);
-    pts_single->addAtTime(TimeFrameIndex(12), Point2D<float>{120.0f, 1.0f}, NotifyObservers::No);
-    pts_single->addAtTime(TimeFrameIndex(3), Point2D<float>{30.0f, 2.0f}, NotifyObservers::No);
-    pts_single->addAtTime(TimeFrameIndex(25), Point2D<float>{250.0f, 3.0f}, NotifyObservers::No);
-    pts_single->addAtTime(TimeFrameIndex(8), Point2D<float>{80.0f, 4.0f}, NotifyObservers::No);
-    pts_single->addAtTime(TimeFrameIndex(2), Point2D<float>{20.0f, 5.0f}, NotifyObservers::No);
+    auto pts_single_builder = PointData::builder();
+    pts_single_builder.append(TimeFrameIndex(12), Point2D<float>{120.0f, 1.0f});
+    pts_single_builder.append(TimeFrameIndex(3), Point2D<float>{30.0f, 2.0f});
+    pts_single_builder.append(TimeFrameIndex(25), Point2D<float>{250.0f, 3.0f});
+    pts_single_builder.append(TimeFrameIndex(8), Point2D<float>{80.0f, 4.0f});
+    pts_single_builder.append(TimeFrameIndex(2), Point2D<float>{20.0f, 5.0f});
+    auto pts_single = std::move(pts_single_builder).build(tf);
     dm.setData<PointData>("pts_single", pts_single, TimeKey("time"));
 
-    auto const eid_t12 = pts_single->getEntityIdsAtTime(TimeFrameIndex(12));
-    auto const eid_t3 = pts_single->getEntityIdsAtTime(TimeFrameIndex(3));
-    auto const eid_t25 = pts_single->getEntityIdsAtTime(TimeFrameIndex(25));
-    auto const eid_t8 = pts_single->getEntityIdsAtTime(TimeFrameIndex(8));
-    auto const eid_t2 = pts_single->getEntityIdsAtTime(TimeFrameIndex(2));
+    auto const eid_t12 = pts_single->getEntityIdsAtTime(ClockTicks{12});
+    auto const eid_t3 = pts_single->getEntityIdsAtTime(ClockTicks{3});
+    auto const eid_t25 = pts_single->getEntityIdsAtTime(ClockTicks{25});
+    auto const eid_t8 = pts_single->getEntityIdsAtTime(ClockTicks{8});
+    auto const eid_t2 = pts_single->getEntityIdsAtTime(ClockTicks{2});
     REQUIRE(eid_t12.size() == 1U);
     REQUIRE(eid_t3.size() == 1U);
     REQUIRE(eid_t25.size() == 1U);
@@ -648,21 +639,21 @@ TEST_CASE("TransformsV2 Lineage - Unsorted ragged container to AnalogTimeSeries 
         //   flat [2]    -> t=3  (x = 30)
         //   flat [3, 4, 5] -> t=25 (x = 250, 251, 252)
         //   flat [6]    -> t=8  (x = 80)
-        auto pts_multi = std::make_shared<PointData>();
-        pts_multi->setTimeFrame(tf);
-        pts_multi->addAtTime(TimeFrameIndex(12), Point2D<float>{120.0f, 0.0f}, NotifyObservers::No);
-        pts_multi->addAtTime(TimeFrameIndex(12), Point2D<float>{121.0f, 0.0f}, NotifyObservers::No);
-        pts_multi->addAtTime(TimeFrameIndex(3), Point2D<float>{30.0f, 0.0f}, NotifyObservers::No);
-        pts_multi->addAtTime(TimeFrameIndex(25), Point2D<float>{250.0f, 0.0f}, NotifyObservers::No);
-        pts_multi->addAtTime(TimeFrameIndex(25), Point2D<float>{251.0f, 0.0f}, NotifyObservers::No);
-        pts_multi->addAtTime(TimeFrameIndex(25), Point2D<float>{252.0f, 0.0f}, NotifyObservers::No);
-        pts_multi->addAtTime(TimeFrameIndex(8), Point2D<float>{80.0f, 0.0f}, NotifyObservers::No);
+        auto pts_multi_builder = PointData::builder();
+        pts_multi_builder.append(TimeFrameIndex(12), Point2D<float>{120.0f, 0.0f});
+        pts_multi_builder.append(TimeFrameIndex(12), Point2D<float>{121.0f, 0.0f});
+        pts_multi_builder.append(TimeFrameIndex(3), Point2D<float>{30.0f, 0.0f});
+        pts_multi_builder.append(TimeFrameIndex(25), Point2D<float>{250.0f, 0.0f});
+        pts_multi_builder.append(TimeFrameIndex(25), Point2D<float>{251.0f, 0.0f});
+        pts_multi_builder.append(TimeFrameIndex(25), Point2D<float>{252.0f, 0.0f});
+        pts_multi_builder.append(TimeFrameIndex(8), Point2D<float>{80.0f, 0.0f});
+        auto pts_multi = std::move(pts_multi_builder).build(tf);
         dm.setData<PointData>("pts_multi", pts_multi, TimeKey("time"));
 
-        auto const m_t12 = pts_multi->getEntityIdsAtTime(TimeFrameIndex(12));
-        auto const m_t3 = pts_multi->getEntityIdsAtTime(TimeFrameIndex(3));
-        auto const m_t25 = pts_multi->getEntityIdsAtTime(TimeFrameIndex(25));
-        auto const m_t8 = pts_multi->getEntityIdsAtTime(TimeFrameIndex(8));
+        auto const m_t12 = pts_multi->getEntityIdsAtTime(ClockTicks{12});
+        auto const m_t3 = pts_multi->getEntityIdsAtTime(ClockTicks{3});
+        auto const m_t25 = pts_multi->getEntityIdsAtTime(ClockTicks{25});
+        auto const m_t8 = pts_multi->getEntityIdsAtTime(ClockTicks{8});
         REQUIRE(m_t12.size() == 2U);
         REQUIRE(m_t3.size() == 1U);
         REQUIRE(m_t25.size() == 3U);

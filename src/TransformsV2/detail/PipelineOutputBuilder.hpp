@@ -29,22 +29,6 @@
 
 namespace Neuralyzer::Transforms::V2 {
 
-template<typename>
-inline constexpr bool always_false = false;
-
-/**
- * @brief Helper for adding a single element to an existing container instance when incremental
- *        mutation is explicitly requested by legacy callers.
- */
-template<typename Container, typename Element>
-void addElementToContainer(Container & container, TimeFrameIndex time, Element && element) {
-    if constexpr (requires { container.addAtTime(time, std::forward<Element>(element), NotifyObservers::No); }) {
-        container.addAtTime(time, std::forward<Element>(element), NotifyObservers::No);
-    } else {
-        static_assert(always_false<Container>, "Container type does not support addAtTime");
-    }
-}
-
 /**
  * @brief Bulk SoA output container builder with zero-overhead survivor bitmask capture.
  */

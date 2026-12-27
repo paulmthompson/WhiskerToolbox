@@ -37,7 +37,7 @@ public:
 
 protected:
     void createTestMaskData() {
-        original_mask_data = std::make_shared<MaskData>();
+        auto builder = MaskData::builder();
 
         // Create simple test masks at different time frames
 
@@ -73,9 +73,11 @@ protected:
         }
 
         // Add masks to MaskData at different time frames
-        original_mask_data->addAtTime(TimeFrameIndex(0), Mask2D(mask1_points), NotifyObservers::No);
-        original_mask_data->addAtTime(TimeFrameIndex(1), Mask2D(mask2_points), NotifyObservers::No);
-        original_mask_data->addAtTime(TimeFrameIndex(2), Mask2D(mask3_points), NotifyObservers::No);
+        builder.append(TimeFrameIndex(0), Mask2D(mask1_points));
+        builder.append(TimeFrameIndex(1), Mask2D(mask2_points));
+        builder.append(TimeFrameIndex(2), Mask2D(mask3_points));
+
+        original_mask_data = std::move(builder).build();
 
         // Set image size
         original_mask_data->setImageSize(ImageSize(320, 280));
@@ -160,8 +162,8 @@ protected:
             REQUIRE(original_times_vec[i] == loaded_times_vec[i]);
 
             TimeFrameIndex time = original_times_vec[i];
-            auto const & original_masks = original_mask_data->getAtTime(time);
-            auto const & loaded_masks = loaded_data.getAtTime(time);
+            auto const & original_masks = original_mask_data->getAtTime(ClockTicks{time.getValue()});
+            auto const & loaded_masks = loaded_data.getAtTime(ClockTicks{time.getValue()});
 
             REQUIRE(original_masks.size() == loaded_masks.size());
 
@@ -247,6 +249,9 @@ TEST_CASE_METHOD(MaskDataImageTestFixture, "DM - IO - MaskData - MaskData image 
 
         // Create DataManager and load data using JSON config
         auto data_manager = std::make_unique<DataManager>();
+        data_manager->setTime(TimeKey("time"),
+                              std::make_shared<TimeFrame>(std::vector<int>{0, 1, 2}),
+                              /*overwrite=*/true);
         auto data_info_list = load_data_from_json_config(data_manager.get(), json_filepath.string());
 
         // Verify that data was loaded successfully

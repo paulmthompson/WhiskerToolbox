@@ -36,12 +36,10 @@ std::string formatExtension(MaskImageFormat fmt) {
 
 std::shared_ptr<MaskData> load(std::string const & directory_path,
                                ImageMaskLoadFormat const & format) {
-    auto mask_data = std::make_shared<MaskData>();
-
     // Validate directory
     if (!std::filesystem::exists(directory_path) || !std::filesystem::is_directory(directory_path)) {
         std::cerr << "Error: Directory does not exist: " << directory_path << std::endl;
-        return mask_data;
+        return std::make_shared<MaskData>();
     }
 
     // Get list of image files matching the pattern
@@ -64,7 +62,7 @@ std::shared_ptr<MaskData> load(std::string const & directory_path,
     if (image_files.empty()) {
         std::cerr << "Warning: No image files found matching pattern '" << format.file_pattern
                   << "' in directory: " << directory_path << std::endl;
-        return mask_data;
+        return std::make_shared<MaskData>();
     }
 
     // Sort files to ensure consistent ordering
@@ -77,6 +75,8 @@ std::shared_ptr<MaskData> load(std::string const & directory_path,
     std::cout << "Found " << image_files.size() << " image files matching pattern: " << format.file_pattern << std::endl;
 
     std::vector<ImageSize> mask_sizes;
+    auto builder = MaskData::builder();
+    builder.reserve(image_files.size());
 
     for (auto const & file_path: image_files) {
         std::string const filename = file_path.filename().string();
@@ -138,15 +138,15 @@ std::shared_ptr<MaskData> load(std::string const & directory_path,
 
         // Add mask to data if we have points
         if (!mask_points.empty()) {
-            mask_data->addAtTime(TimeFrameIndex(frame_number),
-                                 Mask2D(std::move(mask_points)),
-                                 NotifyObservers::No);
+            builder.append(TimeFrameIndex(frame_number), Mask2D(std::move(mask_points)));
             files_loaded++;
         } else {
             std::cout << "Warning: No mask pixels found in image: " << filename << std::endl;
             files_skipped++;
         }
     }
+
+    auto mask_data = std::move(builder).build();
 
     // If all masks loaded have same size, change image size to mask data to that size
     if (!mask_sizes.empty()) {
@@ -200,7 +200,9 @@ bool save(std::string const & parent_dir,
     spdlog::info("Saving mask images to directory: {}", parent_dir);
 
     // Iterate through all masks with their timestamps
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
+    for (auto const elem: mask_data->elements()) {
+        auto const time = elem.time();
+        auto const & mask = elem.data();
 
         // Create output image with desired dimensions
         cv::Mat output_img = cv::Mat::zeros(img_height, img_width, CV_8UC1);

@@ -76,8 +76,7 @@ private:
      * - [700, 800] (indices 7-8)
      */
     void createTestMaskData() {
-        auto mask_data = std::make_shared<MaskData>();
-        mask_data->setTimeFrame(m_time_frame);
+        auto mask_builder = MaskData::builder();
 
         // Helper to create a mask with N pixels
         auto create_mask = [](int num_pixels) {
@@ -91,40 +90,41 @@ private:
         };
 
         // Time 0: single mask with 5 pixels (total area = 5)
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(5), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(0), create_mask(5));
 
         // Time 100: two masks: 3 + 5 = 8 pixels (total area = 8)
-        mask_data->addAtTime(TimeFrameIndex(1), create_mask(3), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(1), create_mask(5), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(1), create_mask(3));
+        mask_builder.append(TimeFrameIndex(1), create_mask(5));
 
         // Time 200: two masks: 10 + 5 = 15 pixels (total area = 15, ABOVE threshold)
-        mask_data->addAtTime(TimeFrameIndex(2), create_mask(10), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(2), create_mask(5), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(2), create_mask(10));
+        mask_builder.append(TimeFrameIndex(2), create_mask(5));
 
         // Time 300: single mask with 20 pixels (total area = 20, ABOVE threshold)
-        mask_data->addAtTime(TimeFrameIndex(3), create_mask(20), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(3), create_mask(20));
 
         // Time 400: three masks: 4 + 5 + 3 = 12 pixels (total area = 12, ABOVE threshold)
-        mask_data->addAtTime(TimeFrameIndex(4), create_mask(4), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(4), create_mask(5), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(4), create_mask(3), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(4), create_mask(4));
+        mask_builder.append(TimeFrameIndex(4), create_mask(5));
+        mask_builder.append(TimeFrameIndex(4), create_mask(3));
 
         // Time 500: single mask with 6 pixels (total area = 6, below threshold)
-        mask_data->addAtTime(TimeFrameIndex(5), create_mask(6), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(5), create_mask(6));
 
         // Time 600: single mask with 3 pixels (total area = 3, below threshold)
-        mask_data->addAtTime(TimeFrameIndex(6), create_mask(3), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(6), create_mask(3));
 
         // Time 700: two masks: 10 + 8 = 18 pixels (total area = 18, ABOVE threshold)
-        mask_data->addAtTime(TimeFrameIndex(7), create_mask(10), NotifyObservers::No);
-        mask_data->addAtTime(TimeFrameIndex(7), create_mask(8), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(7), create_mask(10));
+        mask_builder.append(TimeFrameIndex(7), create_mask(8));
 
         // Time 800: single mask with 25 pixels (total area = 25, ABOVE threshold)
-        mask_data->addAtTime(TimeFrameIndex(8), create_mask(25), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(8), create_mask(25));
 
         // Time 900: single mask with 4 pixels (total area = 4, below threshold)
-        mask_data->addAtTime(TimeFrameIndex(9), create_mask(4), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(9), create_mask(4));
 
+        auto mask_data = std::move(mask_builder).build(m_time_frame);
         m_data_manager->setData<MaskData>("input_masks", mask_data, TimeKey("default"));
     }
 
@@ -314,20 +314,20 @@ TEST_CASE_METHOD(MaskToIntervalPipelineFixture,
     // Time 100, 200, 400, 700 have multiple masks
 
     // Time 0: 1 mask
-    auto data_t0 = ragged_areas->getDataAtTime(TimeFrameIndex(0));
+    auto data_t0 = ragged_areas->getSpanAtTime(ClockTicks{0});
     REQUIRE(data_t0.size() == 1);
     REQUIRE_THAT(data_t0[0], Catch::Matchers::WithinAbs(5.0, 0.01));
 
     // Time 100 (index 1): 2 masks
-    auto data_t1 = ragged_areas->getDataAtTime(TimeFrameIndex(1));
+    auto data_t1 = ragged_areas->getSpanAtTime(ClockTicks{100});
     REQUIRE(data_t1.size() == 2);
 
     // Time 200 (index 2): 2 masks
-    auto data_t2 = ragged_areas->getDataAtTime(TimeFrameIndex(2));
+    auto data_t2 = ragged_areas->getSpanAtTime(ClockTicks{200});
     REQUIRE(data_t2.size() == 2);
 
     // Time 300 (index 3): 1 mask
-    auto data_t3 = ragged_areas->getDataAtTime(TimeFrameIndex(3));
+    auto data_t3 = ragged_areas->getSpanAtTime(ClockTicks{300});
     REQUIRE(data_t3.size() == 1);
     REQUIRE_THAT(data_t3[0], Catch::Matchers::WithinAbs(20.0, 0.01));
 

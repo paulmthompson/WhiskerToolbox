@@ -23,19 +23,27 @@ namespace commands {
 
 namespace {
 
-/// @brief Build a time index and frame for `clearAtTime` timeframe conversion.
-[[nodiscard]] TimeIndexAndFrame makeTimeIndexAndFrame(
+/// @brief Resolve `params.time` to physical `ClockTicks` using the active `TimeController` clock
+///        when present, or the target container's own `TimeFrame` otherwise.
+[[nodiscard]] ClockTicks resolveClockTicks(
         CommandContext const & ctx,
         ClearLineDataAtTimeParams const & params) {
     auto const time_index = TimeFrameIndex(params.time);
 
     if (ctx.time_controller != nullptr) {
-        return TimeIndexAndFrame(time_index, ctx.time_controller->currentTimeFrame().get());
+        if (auto const tc_tf = ctx.time_controller->currentTimeFrame();
+            tc_tf && tc_tf->getTotalFrameCount() > 0) {
+            return tc_tf->getTimeAtIndex(time_index);
+        }
     }
 
     auto const time_key = ctx.data_manager->getTimeKey(params.data_key);
-    auto const time_frame = ctx.data_manager->getTime(time_key);
-    return TimeIndexAndFrame(time_index, time_frame.get());
+    if (auto const time_frame = ctx.data_manager->getTime(time_key);
+        time_frame && time_frame->getTotalFrameCount() > 0) {
+        return time_frame->getTimeAtIndex(time_index);
+    }
+
+    return ClockTicks{params.time};
 }
 
 }// namespace
@@ -65,9 +73,9 @@ CommandResult ClearLineDataAtTime::execute(CommandContext const & ctx) {
                     -> std::expected<
                             std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor>,
                             std::string> {
-                auto const time_index_and_frame = makeTimeIndexAndFrame(ctx, _params);
+                ClockTicks const ticks = resolveClockTicks(ctx, _params);
                 if (auto receipt = line_data.clearAtTimeWithReceipt(
-                            time_index_and_frame, NotifyObservers::Yes)) {
+                            ticks, NotifyObservers::Yes)) {
                     return std::move(receipt).toMappingDescriptor();
                 }
                 return std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor>{std::nullopt};

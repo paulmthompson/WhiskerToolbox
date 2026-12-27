@@ -26,7 +26,7 @@ namespace {
  * CSV file and loads the directory back.
  *
  * Note: The multi-file saver only saves one line per frame (the first entity at each
- * timestamp via flattened_data). The fuzz test generates one line per unique frame.
+ * timestamp via elements()). The fuzz test generates one line per unique frame.
  *
  * @param frame_indices  Frame numbers (clamped to non-negative, deduplicated).
  * @param x_coords       X coordinates.
@@ -65,7 +65,7 @@ void FuzzCsvLineMultiRoundTrip(
         int const frame = std::abs(frame_indices[i]);
         auto const key = TimeFrameIndex(frame);
 
-        // Multi-file saver writes one file per (time, entity) from flattened_data,
+        // Multi-file saver writes one file per (time, entity) from elements(),
         // but the loader puts all points from one file into one line.
         // To get an exact round-trip, only store one line per frame.
         if (input_map.count(key) > 0) {

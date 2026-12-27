@@ -330,13 +330,14 @@ TEST_CASE("GroupManager - Reactive live count refresh via GroupCommandObserver a
     std::ranges::iota(times, 0);
     dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), true);
 
-    auto points = std::make_shared<PointData>();
-    points->addAtTime(TimeFrameIndex(1), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-    points->addAtTime(TimeFrameIndex(2), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+    auto points_builder = PointData::builder();
+    points_builder.append(TimeFrameIndex(1), Point2D<float>{10.0f, 20.0f});
+    points_builder.append(TimeFrameIndex(2), Point2D<float>{30.0f, 40.0f});
+    auto points = std::move(points_builder).build();
     dm->setData<PointData>("pts", points, TimeKey("time"));
 
-    auto const ids_t1 = points->getEntityIdsAtTime(TimeFrameIndex(1));
-    auto const ids_t2 = points->getEntityIdsAtTime(TimeFrameIndex(2));
+    auto const ids_t1 = points->getEntityIdsAtTime(ClockTicks{1});
+    auto const ids_t2 = points->getEntityIdsAtTime(ClockTicks{2});
     REQUIRE(ids_t1.size() == 1);
     REQUIRE(ids_t2.size() == 1);
 
@@ -398,16 +399,19 @@ TEST_CASE("GroupManager - deleteGroupAndEntities routes all five discrete types 
     std::ranges::iota(times, 0);
     dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), true);
 
-    auto points = std::make_shared<PointData>();
-    points->addAtTime(TimeFrameIndex(1), Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+    auto points_builder = PointData::builder();
+    points_builder.append(TimeFrameIndex(1), Point2D<float>{1.0f, 2.0f});
+    auto points = std::move(points_builder).build();
     dm->setData<PointData>("pts", points, TimeKey("time"));
 
-    auto lines = std::make_shared<LineData>();
-    lines->addAtTime(TimeFrameIndex(2), Line2D({Point2D<float>{0.0f, 0.0f}, Point2D<float>{5.0f, 5.0f}}), NotifyObservers::No);
+    auto lines_builder = LineData::builder();
+    lines_builder.append(TimeFrameIndex(2), Line2D({Point2D<float>{0.0f, 0.0f}, Point2D<float>{5.0f, 5.0f}}));
+    auto lines = std::move(lines_builder).build();
     dm->setData<LineData>("lines", lines, TimeKey("time"));
 
-    auto masks = std::make_shared<MaskData>();
-    masks->addAtTime(TimeFrameIndex(3), Mask2D({Point2D<uint32_t>{1, 1}, Point2D<uint32_t>{2, 2}}), NotifyObservers::No);
+    auto masks_builder = MaskData::builder();
+    masks_builder.append(TimeFrameIndex(3), Mask2D({Point2D<uint32_t>{1, 1}, Point2D<uint32_t>{2, 2}}));
+    auto masks = std::move(masks_builder).build();
     dm->setData<MaskData>("masks", masks, TimeKey("time"));
 
     auto events = std::make_shared<DigitalEventSeries>();
@@ -418,9 +422,9 @@ TEST_CASE("GroupManager - deleteGroupAndEntities routes all five discrete types 
     intervals->addEvent(TimeFrameIndex(5), TimeFrameIndex(10));
     dm->setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
 
-    EntityId const pt_id = points->getEntityIdsAtTime(TimeFrameIndex(1))[0];
-    EntityId const ln_id = lines->getEntityIdsAtTime(TimeFrameIndex(2))[0];
-    EntityId const mk_id = masks->getEntityIdsAtTime(TimeFrameIndex(3))[0];
+    EntityId const pt_id = points->getEntityIdsAtTime(ClockTicks{1})[0];
+    EntityId const ln_id = lines->getEntityIdsAtTime(ClockTicks{2})[0];
+    EntityId const mk_id = masks->getEntityIdsAtTime(ClockTicks{3})[0];
     EntityId const ev_id = (*events->view().begin()).entity_id;
     EntityId const iv_id = (*intervals->view().begin()).entity_id;
 

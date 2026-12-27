@@ -130,19 +130,21 @@ public:
 
 protected:
     void createTestMaskData() {
-        original_mask_data = std::make_shared<MaskData>();
+        auto builder = MaskData::builder();
 
         // Frame 0: small rectangular mask (3x2)
         Mask2D mask0({{0, 0}, {1, 0}, {2, 0}, {0, 1}, {1, 1}, {2, 1}});
-        original_mask_data->addAtTime(TimeFrameIndex(0), std::move(mask0), NotifyObservers::No);
+        builder.append(TimeFrameIndex(0), std::move(mask0));
 
         // Frame 5: single pixel mask
         Mask2D mask5({{10, 20}});
-        original_mask_data->addAtTime(TimeFrameIndex(5), std::move(mask5), NotifyObservers::No);
+        builder.append(TimeFrameIndex(5), std::move(mask5));
 
         // Frame 10: larger L-shaped mask
         Mask2D mask10({{0, 0}, {1, 0}, {2, 0}, {3, 0}, {0, 1}, {0, 2}});
-        original_mask_data->addAtTime(TimeFrameIndex(10), std::move(mask10), NotifyObservers::No);
+        builder.append(TimeFrameIndex(10), std::move(mask10));
+
+        original_mask_data = std::move(builder).build();
     }
 
     std::filesystem::path test_dir;
@@ -222,7 +224,7 @@ TEST_CASE_METHOD(MaskCSVRLETestFixture,
 
     // The original had 3 masks across 3 frames
     // Verify by checking a known frame
-    auto masks_at_0 = loaded_mask->getAtTime(TimeFrameIndex(0));
+    auto masks_at_0 = loaded_mask->getAtTime(ClockTicks{0});
     REQUIRE(std::ranges::distance(masks_at_0) == 1);
     auto const & first_mask = *masks_at_0.begin();
     CHECK(first_mask.size() == 6);

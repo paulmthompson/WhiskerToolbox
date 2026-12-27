@@ -79,8 +79,8 @@ protected:
             }
 
             // Add lines to data
-            line_data->addAtTime(TimeFrameIndex(frame), line1, NotifyObservers::No);
-            line_data->addAtTime(TimeFrameIndex(frame), line2, NotifyObservers::No);
+            line_data->addAtTime(ClockTicks{frame}, line1, NotifyObservers::No);
+            line_data->addAtTime(ClockTicks{frame}, line2, NotifyObservers::No);
         }
 
         // Get all entity IDs (should be 200 total: 2 per frame * 100 frames)
@@ -89,7 +89,7 @@ protected:
 
         // Store entity IDs for each line and frame for easy access
         for (int frame = 0; frame < 100; ++frame) {
-            auto entities_at_frame = line_data->getEntityIdsAtTime(TimeFrameIndex(frame));
+            auto entities_at_frame = line_data->getEntityIdsAtTime(ClockTicks{frame});
             REQUIRE(entities_at_frame.size() == 2);
 
             // Sort by line position to ensure consistent assignment
@@ -139,7 +139,7 @@ TEST_CASE_METHOD(LineKalmanGroupingTestFixture, "LineKalmanGrouping - Basic Func
 
         // Check that we have lines at all frames
         for (int frame = 0; frame < 100; ++frame) {
-            auto entities = line_data->getEntityIdsAtTime(TimeFrameIndex(frame));
+            auto entities = line_data->getEntityIdsAtTime(ClockTicks{frame});
             REQUIRE(entities.size() == 2);
         }
 
@@ -613,7 +613,7 @@ TEST_CASE("LineKalmanGrouping - Transform Operation Interface", "[LineKalmanGrou
         Line2D test_line;
         test_line.push_back({0.0f, 0.0f});
         test_line.push_back({10.0f, 0.0f});
-        test_line_data->addAtTime(TimeFrameIndex(0), test_line, NotifyObservers::No);
+        test_line_data->addAtTime(ClockTicks{0}, test_line, NotifyObservers::No);
 
         // Create parameters without group manager
         LineKalmanGroupingParameters params;// No group manager set (defaults to nullptr)

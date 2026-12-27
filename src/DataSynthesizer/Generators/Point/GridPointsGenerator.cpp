@@ -54,13 +54,14 @@ DataTypeVariant generateGridPoints(GridPointsParams const & params) {
         }
     }
 
-    auto point_data = std::make_shared<PointData>();
+    auto builder = PointData::builder();
+    builder.reserve(static_cast<std::size_t>(params.num_frames) * grid.size());
 
     for (int i = 0; i < params.num_frames; ++i) {
-        point_data->addAtTime(TimeFrameIndex(i), grid, NotifyObservers::No);
+        builder.appendBatch(TimeFrameIndex(i), grid);
     }
 
-    return point_data;
+    return std::move(builder).build();
 }
 
 auto const grid_points_reg =

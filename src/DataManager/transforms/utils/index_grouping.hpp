@@ -2,10 +2,11 @@
 #define INDEX_GROUPING_HPP
 
 #include "Entity/EntityGroupManager.hpp"
+#include "TimeFrame/TimeFrameIndex.hpp"
 
 #include <algorithm>
 #include <cstddef>
-#include <ranges>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -13,9 +14,9 @@
  * @brief Group elements of a `RaggedTimeSeries` directly by their within-timestamp ordinal index
  *        without copying element payloads or allocating intermediate maps.
  *
- * 1. Scans `series.getTimesWithData()` to find the maximum number of elements at any timestamp.
+ * 1. Scans `series.elements()` in a single pass to find the maximum number of elements at any timestamp.
  * 2. Creates `max_elements` groups (`"<prefix> 0"`, `"<prefix> 1"`, ...).
- * 3. Assigns each valid `EntityId` at within-frame ordinal `i` to `group_ids[i]`.
+ * 3. Scans `series.elements()` to assign each valid `EntityId` at within-frame ordinal `i` to `group_ids[i]`.
  *
  * @tparam RaggedSeries `RaggedTimeSeries` container type (`LineData`, `PointData`, `MaskData`)
  * @param series Source ragged container
@@ -35,9 +36,16 @@ inline std::size_t groupByIndex(
     }
 
     std::size_t max_elements = 0;
-    for (auto const time: series.getTimesWithData()) {
-        auto const ids_at_time = series.getEntityIdsAtTime(time);
-        max_elements = std::max(max_elements, static_cast<std::size_t>(std::ranges::distance(ids_at_time)));
+    std::optional<TimeFrameIndex> prev_time;
+    std::size_t run_count = 0;
+    for (auto const elem: series.elements()) {
+        if (prev_time.has_value() && elem.time() == *prev_time) {
+            ++run_count;
+        } else {
+            prev_time = elem.time();
+            run_count = 1;
+        }
+        max_elements = std::max(max_elements, run_count);
     }
 
     if (max_elements == 0) {
@@ -61,14 +69,17 @@ inline std::size_t groupByIndex(
         group_ids.push_back(group_manager->createGroup(group_name, description));
     }
 
-    for (auto const time: series.getTimesWithData()) {
-        std::size_t ordinal = 0;
-        for (EntityId const entity_id: series.getEntityIdsAtTime(time)) {
-            if (entity_id.isValid() && ordinal < group_ids.size()) {
-                group_manager->addEntityToGroup(group_ids[ordinal], entity_id);
-            }
-            ++ordinal;
+    prev_time.reset();
+    std::size_t ordinal = 0;
+    for (auto const elem: series.elements()) {
+        if (!prev_time.has_value() || elem.time() != *prev_time) {
+            prev_time = elem.time();
+            ordinal = 0;
         }
+        if (EntityId const entity_id = elem.id(); entity_id.isValid() && ordinal < group_ids.size()) {
+            group_manager->addEntityToGroup(group_ids[ordinal], entity_id);
+        }
+        ++ordinal;
     }
 
     group_manager->notifyGroupsChanged();

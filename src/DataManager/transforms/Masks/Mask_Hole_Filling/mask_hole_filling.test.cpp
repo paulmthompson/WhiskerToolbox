@@ -16,7 +16,7 @@ TEST_CASE("MaskHoleFilling - Fills holes in hollow rectangle",
     auto mask_data = mask_scenarios::hollow_rectangle_6x6();
 
     // Get original size for comparison
-    auto original_masks = mask_data->getAtTime(TimeFrameIndex(0));
+    auto original_masks = mask_data->getAtTime(ClockTicks{0});
     REQUIRE(original_masks.size() == 1);
     size_t original_size = original_masks[0].size();
 
@@ -26,7 +26,7 @@ TEST_CASE("MaskHoleFilling - Fills holes in hollow rectangle",
     REQUIRE(result);
     REQUIRE(result->getTimesWithData().size() == 1);
 
-    auto filled_masks = result->getAtTime(TimeFrameIndex(0));
+    auto filled_masks = result->getAtTime(ClockTicks{0});
     REQUIRE(filled_masks.size() == 1);
 
     // The hole should now be filled - should have more points than original
@@ -48,7 +48,7 @@ TEST_CASE("MaskHoleFilling - Preserves solid masks without holes",
     auto mask_data = mask_scenarios::solid_square_3x3();
 
     // Get original size for comparison
-    auto original_masks = mask_data->getAtTime(TimeFrameIndex(1));
+    auto original_masks = mask_data->getAtTime(ClockTicks{1});
     REQUIRE(original_masks.size() == 1);
     size_t original_size = original_masks[0].size();
 
@@ -58,7 +58,7 @@ TEST_CASE("MaskHoleFilling - Preserves solid masks without holes",
     REQUIRE(result);
     REQUIRE(result->getTimesWithData().size() == 1);
 
-    auto result_masks = result->getAtTime(TimeFrameIndex(1));
+    auto result_masks = result->getAtTime(ClockTicks{1});
     REQUIRE(result_masks.size() == 1);
 
     // Should have same number of points (no holes to fill)
@@ -73,7 +73,7 @@ TEST_CASE("MaskHoleFilling - Handles multiple masks at same time",
     auto result = fill_mask_holes(mask_data.get(), &params);
 
     REQUIRE(result);
-    auto result_masks = result->getAtTime(TimeFrameIndex(2));
+    auto result_masks = result->getAtTime(ClockTicks{2});
     REQUIRE(result_masks.size() == 2);
 
     // Verify we have the expected sizes
@@ -160,7 +160,7 @@ TEST_CASE("MaskHoleFillingOperation - Execute with valid input",
     auto result_mask_data = std::get<std::shared_ptr<MaskData>>(result_variant);
     REQUIRE(result_mask_data);
 
-    auto result_masks = result_mask_data->getAtTime(TimeFrameIndex(0));
+    auto result_masks = result_mask_data->getAtTime(ClockTicks{0});
     REQUIRE(result_masks.size() == 1);
 
     // Should have filled the hole (16 points total for 4x4 square)
@@ -187,7 +187,7 @@ TEST_CASE("Data Transform: Mask Hole Filling - JSON pipeline",
           "[transforms][mask_hole_filling][json][scenario]") {
     // Create DataManager with time frame
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0});
     dm.setTime(TimeKey("default"), time_frame);
 
     // Add test data from scenario
@@ -196,7 +196,7 @@ TEST_CASE("Data Transform: Mask Hole Filling - JSON pipeline",
     dm.setData("test_mask", test_mask, TimeKey("default"));
 
     // Get original size for comparison
-    auto original_masks = test_mask->getAtTime(TimeFrameIndex(0));
+    auto original_masks = test_mask->getAtTime(ClockTicks{0});
     REQUIRE(original_masks.size() == 1);
     size_t original_size = original_masks[0].size();
 
@@ -244,7 +244,7 @@ TEST_CASE("Data Transform: Mask Hole Filling - JSON pipeline",
     REQUIRE(result_mask != nullptr);
 
     // Verify the hole filling results
-    auto result_masks = result_mask->getAtTime(TimeFrameIndex(0));
+    auto result_masks = result_mask->getAtTime(ClockTicks{0});
     REQUIRE(result_masks.size() == 1);
 
     // The hole should now be filled - should have more points than original
@@ -272,7 +272,7 @@ TEST_CASE("Data Transform: Mask Hole Filling - Multi-mask JSON pipeline",
           "[transforms][mask_hole_filling][json][scenario]") {
     // Create DataManager with time frame
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0});
     dm.setTime(TimeKey("default"), time_frame);
 
     // Add test data from scenario
@@ -322,7 +322,7 @@ TEST_CASE("Data Transform: Mask Hole Filling - Multi-mask JSON pipeline",
     auto result_mask_multi = dm.getData<MaskData>("filled_mask_multi");
     REQUIRE(result_mask_multi != nullptr);
 
-    auto result_masks_multi = result_mask_multi->getAtTime(TimeFrameIndex(0));
+    auto result_masks_multi = result_mask_multi->getAtTime(ClockTicks{0});
     REQUIRE(result_masks_multi.size() == 2);
 
     // Verify we have the expected sizes

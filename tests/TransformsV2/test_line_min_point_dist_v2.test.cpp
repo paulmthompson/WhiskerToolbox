@@ -132,26 +132,24 @@ namespace {
 
 // Helper to create PointData
 std::shared_ptr<PointData> createPointData(std::vector<std::pair<int, std::vector<Point2D<float>>>> const & data) {
-    auto pd = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const & [time, points]: data) {
         for (auto const & p: points) {
-            Point2D<float> p_copy = p;
-            pd->addAtTime(TimeFrameIndex(time), std::move(p_copy), NotifyObservers::No);
+            builder.append(TimeFrameIndex(time), p);
         }
     }
-    return pd;
+    return std::move(builder).build();
 }
 
 // Helper to create LineData
 std::shared_ptr<LineData> createLineData(std::vector<std::pair<int, std::vector<Line2D>>> const & data) {
-    auto ld = std::make_shared<LineData>();
+    auto builder = LineData::builder();
     for (auto const & [time, lines]: data) {
         for (auto const & l: lines) {
-            Line2D l_copy = l;
-            ld->addAtTime(TimeFrameIndex(time), std::move(l_copy), NotifyObservers::No);
+            builder.append(TimeFrameIndex(time), l);
         }
     }
-    return ld;
+    return std::move(builder).build();
 }
 
 }// namespace

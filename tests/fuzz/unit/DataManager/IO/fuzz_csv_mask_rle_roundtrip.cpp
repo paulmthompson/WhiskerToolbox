@@ -39,7 +39,7 @@ void FuzzCsvMaskRleRoundTrip(
     }
 
     // Build MaskData from fuzzed inputs
-    auto mask_data = std::make_shared<MaskData>();
+    auto builder = MaskData::builder();
 
     // Deduplicate frame indices and make non-negative
     std::set<int> unique_frames(frame_indices.begin(), frame_indices.end());
@@ -72,12 +72,13 @@ void FuzzCsvMaskRleRoundTrip(
             continue;
         }
 
-        mask_data->addAtTime(TimeFrameIndex(frame), Mask2D(std::move(points)), NotifyObservers::No);
+        builder.append(TimeFrameIndex(frame), Mask2D(std::move(points)));
     }
 
+    auto mask_data = std::move(builder).build();
+
     // Skip if no masks were generated
-    auto const flattened = mask_data->flattened_data();
-    if (std::ranges::empty(flattened)) {
+    if (std::ranges::empty(mask_data->elements())) {
         return;
     }
 
@@ -110,14 +111,14 @@ void FuzzCsvMaskRleRoundTrip(
 
     // Collect original frames and their masks for comparison
     std::map<int64_t, std::vector<Point2D<uint32_t>>> original_masks;
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
-        auto pts = mask.points();
+    for (auto const elem: mask_data->elements()) {
+        auto pts = elem.data().points();
         auto cmp = [](auto const & a, auto const & b) {
             return (a.y < b.y) || (a.y == b.y && a.x < b.x);
         };
         std::sort(pts.begin(), pts.end(), cmp);
         for (auto const & pt: pts) {
-            original_masks[time.getValue()].push_back(pt);
+            original_masks[elem.time().getValue()].push_back(pt);
         }
     }
 
@@ -196,7 +197,7 @@ void FuzzCsvMaskRleRoundTripDelimiter(
     }
 
     // Build a simple MaskData with one mask per frame
-    auto mask_data = std::make_shared<MaskData>();
+    auto builder = MaskData::builder();
 
     std::set<int> unique_frames(frame_indices.begin(), frame_indices.end());
     size_t coord_idx = 0;
@@ -222,12 +223,13 @@ void FuzzCsvMaskRleRoundTripDelimiter(
         }
 
         if (!points.empty()) {
-            mask_data->addAtTime(TimeFrameIndex(frame), Mask2D(std::move(points)), NotifyObservers::No);
+            builder.append(TimeFrameIndex(frame), Mask2D(std::move(points)));
         }
     }
 
-    auto const flattened = mask_data->flattened_data();
-    if (std::ranges::empty(flattened)) {
+    auto mask_data = std::move(builder).build();
+
+    if (std::ranges::empty(mask_data->elements())) {
         return;
     }
 
@@ -256,8 +258,8 @@ void FuzzCsvMaskRleRoundTripDelimiter(
 
     // Collect original masks
     std::map<int64_t, size_t> original_pixel_counts;
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
-        original_pixel_counts[time.getValue()] += mask.size();
+    for (auto const elem: mask_data->elements()) {
+        original_pixel_counts[elem.time().getValue()] += elem.data().size();
     }
 
     // Verify same number of frames
@@ -306,7 +308,7 @@ void FuzzCsvMaskRleFormatRoundTrip(
         return;
     }
 
-    auto mask_data = std::make_shared<MaskData>();
+    auto builder = MaskData::builder();
     std::set<int> const unique_frames(frame_indices.begin(), frame_indices.end());
     size_t coord_idx = 0;
 
@@ -328,11 +330,13 @@ void FuzzCsvMaskRleFormatRoundTrip(
             }
         }
         if (!points.empty()) {
-            mask_data->addAtTime(TimeFrameIndex(frame), Mask2D(std::move(points)), NotifyObservers::No);
+            builder.append(TimeFrameIndex(frame), Mask2D(std::move(points)));
         }
     }
 
-    if (std::ranges::empty(mask_data->flattened_data())) {
+    auto mask_data = std::move(builder).build();
+
+    if (std::ranges::empty(mask_data->elements())) {
         return;
     }
 
@@ -360,10 +364,10 @@ void FuzzCsvMaskRleFormatRoundTrip(
         return (a.y < b.y) || (a.y == b.y && a.x < b.x);
     };
     std::map<int64_t, std::vector<Point2D<uint32_t>>> orig_masks;
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
-        auto pts = mask.points();
+    for (auto const elem: mask_data->elements()) {
+        auto pts = elem.data().points();
         std::sort(pts.begin(), pts.end(), cmp);
-        orig_masks[time.getValue()] = std::move(pts);
+        orig_masks[elem.time().getValue()] = std::move(pts);
     }
 
     ASSERT_EQ(loaded_map.size(), orig_masks.size());

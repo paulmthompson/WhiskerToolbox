@@ -20,6 +20,7 @@
 #include "fixtures/scenarios/line/base_flip_scenarios.hpp"
 
 #include <cmath>
+#include <numeric>
 
 using namespace Neuralyzer::Transforms::V2;
 using namespace Neuralyzer::Transforms::V2::Examples;
@@ -31,7 +32,7 @@ using Catch::Matchers::WithinAbs;
 
 // Helper to extract Line2D from LineData at a given time
 static Line2D getLineAt(LineData const * line_data, TimeFrameIndex time) {
-    auto lines_at_time = line_data->getAtTime(time);
+    auto lines_at_time = line_data->getAtTime(ClockTicks{time.getValue()});
     for (auto const & line: lines_at_time) {
         return line;// Return the first line at this time
     }
@@ -466,7 +467,7 @@ TEST_CASE("V2 Pipeline: LineBaseFlip on LineData Container",
 
     SECTION("Materialize pipeline result into LineData") {
         auto line_data = line_base_flip_scenarios::simple_horizontal_line();
-        auto time_frame = std::make_shared<TimeFrame>();
+        auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0, 1});
         line_data->setTimeFrame(time_frame);
 
         LineBaseFlipParams params;
@@ -484,7 +485,7 @@ TEST_CASE("V2 Pipeline: LineBaseFlip on LineData Container",
         auto result = std::make_shared<LineData>(view);
         result->setTimeFrame(time_frame);
 
-        auto result_lines = result->getAtTime(TimeFrameIndex(0));
+        auto result_lines = result->getAtTime(ClockTicks{0});
         REQUIRE(result_lines.size() == 1);
         REQUIRE_THAT(result_lines[0].front().x, WithinAbs(10.0f, 0.001f));
     }
@@ -500,7 +501,9 @@ TEST_CASE("V2 DataManager Integration: LineBaseFlip via load_data_from_json_conf
     using namespace pipeline_json_test;
 
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(400);
+    std::iota(times.begin(), times.end(), 0);
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     auto two_timesteps_data = line_base_flip_scenarios::json_pipeline_two_timesteps();
@@ -532,12 +535,12 @@ TEST_CASE("V2 DataManager Integration: LineBaseFlip via load_data_from_json_conf
         REQUIRE(result_lines != nullptr);
         REQUIRE(result_lines->getTimesWithData().size() == 2);
 
-        auto lines_t100 = result_lines->getAtTime(TimeFrameIndex(100));
+        auto lines_t100 = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(lines_t100.size() == 1);
         REQUIRE_THAT(lines_t100[0].front().x, WithinAbs(10.0f, 0.001f));
         REQUIRE_THAT(lines_t100[0].back().x, WithinAbs(0.0f, 0.001f));
 
-        auto lines_t200 = result_lines->getAtTime(TimeFrameIndex(200));
+        auto lines_t200 = result_lines->getAtTime(ClockTicks{200});
         REQUIRE(lines_t200.size() == 1);
         REQUIRE_THAT(lines_t200[0].front().x, WithinAbs(10.0f, 0.001f));
     }
@@ -559,15 +562,15 @@ TEST_CASE("V2 DataManager Integration: LineBaseFlip via load_data_from_json_conf
         REQUIRE(result_lines != nullptr);
         REQUIRE(result_lines->getTimesWithData().size() == 3);
 
-        auto lines_t100 = result_lines->getAtTime(TimeFrameIndex(100));
+        auto lines_t100 = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(lines_t100.size() == 1);
         REQUIRE_THAT(lines_t100[0].front().x, WithinAbs(10.0f, 0.001f));
 
-        auto lines_t200 = result_lines->getAtTime(TimeFrameIndex(200));
+        auto lines_t200 = result_lines->getAtTime(ClockTicks{200});
         REQUIRE(lines_t200.size() == 1);
         REQUIRE_THAT(lines_t200[0].front().x, WithinAbs(10.0f, 0.001f));
 
-        auto lines_t300 = result_lines->getAtTime(TimeFrameIndex(300));
+        auto lines_t300 = result_lines->getAtTime(ClockTicks{300});
         REQUIRE(lines_t300.size() == 1);
         REQUIRE_THAT(lines_t300[0].front().y, WithinAbs(8.0f, 0.001f));
     }
@@ -589,13 +592,13 @@ TEST_CASE("V2 DataManager Integration: LineBaseFlip via load_data_from_json_conf
         REQUIRE(result_lines != nullptr);
         REQUIRE(result_lines->getTimesWithData().size() == 2);
 
-        auto lines_t100 = result_lines->getAtTime(TimeFrameIndex(100));
+        auto lines_t100 = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(lines_t100.size() == 1);
         REQUIRE(lines_t100[0].size() == 1);
         REQUIRE_THAT(lines_t100[0].front().x, WithinAbs(5.0f, 0.001f));
         REQUIRE_THAT(lines_t100[0].front().y, WithinAbs(5.0f, 0.001f));
 
-        auto lines_t200 = result_lines->getAtTime(TimeFrameIndex(200));
+        auto lines_t200 = result_lines->getAtTime(ClockTicks{200});
         REQUIRE(lines_t200.size() == 1);
         REQUIRE_THAT(lines_t200[0].front().x, WithinAbs(10.0f, 0.001f));
         REQUIRE_THAT(lines_t200[0].front().y, WithinAbs(10.0f, 0.001f));
@@ -616,11 +619,11 @@ TEST_CASE("V2 DataManager Integration: LineBaseFlip via load_data_from_json_conf
         REQUIRE(result_lines != nullptr);
         REQUIRE(result_lines->getTimesWithData().size() == 2);
 
-        auto lines_t100 = result_lines->getAtTime(TimeFrameIndex(100));
+        auto lines_t100 = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(lines_t100.size() == 1);
         REQUIRE_THAT(lines_t100[0].front().x, WithinAbs(0.0f, 0.001f));
 
-        auto lines_t200 = result_lines->getAtTime(TimeFrameIndex(200));
+        auto lines_t200 = result_lines->getAtTime(ClockTicks{200});
         REQUIRE(lines_t200.size() == 1);
         REQUIRE_THAT(lines_t200[0].front().x, WithinAbs(0.0f, 0.001f));
     }

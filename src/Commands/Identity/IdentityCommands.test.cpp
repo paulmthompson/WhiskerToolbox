@@ -100,9 +100,10 @@ TEST_CASE("RenameData renames container alias in O(1) with collision check and u
 
     {
         CommandGuard const guard;
-        auto pts = std::make_shared<PointData>();
-        (void) pts->addAtTime(TimeFrameIndex{5}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
-        (void) pts->addAtTime(TimeFrameIndex{8}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+        auto pb = PointData::builder();
+        pb.append(TimeFrameIndex{5}, Point2D<float>{1.0f, 2.0f});
+        pb.append(TimeFrameIndex{8}, Point2D<float>{3.0f, 4.0f});
+        auto pts = std::move(pb).build();
         dm->setData("whisker_pts", pts, TimeKey("time"));
         dm->setData<PointData>("existing_pts", TimeKey("time"));
     }
@@ -259,11 +260,10 @@ TEST_CASE("DeleteData tombstones container and elements and restores under fresh
     std::vector<EntityId> old_elem_ids;
     {
         CommandGuard const guard;
-        auto lines = std::make_shared<LineData>();
-        (void) lines->addAtTime(
-                TimeFrameIndex{0}, Line2D({1.0f, 2.0f}, {3.0f, 4.0f}), NotifyObservers::No);
-        (void) lines->addAtTime(
-                TimeFrameIndex{2}, Line2D({5.0f, 6.0f}, {7.0f, 8.0f}), NotifyObservers::No);
+        auto lb = LineData::builder();
+        lb.append(TimeFrameIndex{0}, Line2D({1.0f, 2.0f}, {3.0f, 4.0f}));
+        lb.append(TimeFrameIndex{2}, Line2D({5.0f, 6.0f}, {7.0f, 8.0f}));
+        auto lines = std::move(lb).build();
         auto const w = dm->writeData(
                 "disk_lines",
                 lines,
@@ -328,10 +328,11 @@ TEST_CASE("MoveByEntityIds supports explicit IDs, GroupIds, cross-clock conversi
     SECTION("Ragged PointData cross-clock move by GroupId restores exact sub-frame timestamps on undo") {
         {
             CommandGuard const guard;
-            auto src = std::make_shared<PointData>();
-            (void) src->addAtTime(TimeFrameIndex{21}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
-            (void) src->addAtTime(TimeFrameIndex{22}, Point2D<float>{2.0f, 2.0f}, NotifyObservers::No);
-            (void) src->addAtTime(TimeFrameIndex{74}, Point2D<float>{3.0f, 3.0f}, NotifyObservers::No);
+            auto pb = PointData::builder();
+            pb.append(TimeFrameIndex{21}, Point2D<float>{1.0f, 1.0f});
+            pb.append(TimeFrameIndex{22}, Point2D<float>{2.0f, 2.0f});
+            pb.append(TimeFrameIndex{74}, Point2D<float>{3.0f, 3.0f});
+            auto src = std::move(pb).build();
             dm->setData("src_pts", src, TimeKey("fast_1khz"));
             dm->setData<PointData>("dst_pts", TimeKey("slow_100hz"));
         }
@@ -369,8 +370,8 @@ TEST_CASE("MoveByEntityIds supports explicit IDs, GroupIds, cross-clock conversi
         REQUIRE(move_cmd.execute(ctx).success);
         CHECK(src->getTotalEntryCount() == 1U);
         CHECK(dst->getTotalEntryCount() == 2U);
-        CHECK(dst->getTimeByEntityId(ids[0]) == TimeFrameIndex{2});
-        CHECK(dst->getTimeByEntityId(ids[1]) == TimeFrameIndex{2});
+        CHECK(dst->findTimeByEntityId(ids[0]) == TimeFrameIndex{2});
+        CHECK(dst->findTimeByEntityId(ids[1]) == TimeFrameIndex{2});
         CHECK(dm->getEntityGroupManager()->isEntityInGroup(gid, ids[0]));
         CHECK(dm->getEntityGroupManager()->isEntityInGroup(gid, ids[1]));
         requireWorkspaceInvariants(*dm);
@@ -379,9 +380,9 @@ TEST_CASE("MoveByEntityIds supports explicit IDs, GroupIds, cross-clock conversi
         REQUIRE(move_cmd.undo(ctx).success);
         CHECK(src->getTotalEntryCount() == 3U);
         CHECK(dst->getTotalEntryCount() == 0U);
-        CHECK(src->getTimeByEntityId(ids[0]) == TimeFrameIndex{21});
-        CHECK(src->getTimeByEntityId(ids[1]) == TimeFrameIndex{22});
-        CHECK(src->getTimeByEntityId(ids[2]) == TimeFrameIndex{74});
+        CHECK(src->findTimeByEntityId(ids[0]) == TimeFrameIndex{21});
+        CHECK(src->findTimeByEntityId(ids[1]) == TimeFrameIndex{22});
+        CHECK(src->findTimeByEntityId(ids[2]) == TimeFrameIndex{74});
         requireWorkspaceInvariants(*dm);
     }
 
@@ -433,10 +434,11 @@ TEST_CASE("MoveByEntityIds supports explicit IDs, GroupIds, cross-clock conversi
         std::vector<EntityId> base_pt_ids;
         {
             CommandGuard const guard;
-            auto base_pts = std::make_shared<PointData>();
-            (void) base_pts->addAtTime(TimeFrameIndex{10}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
-            (void) base_pts->addAtTime(TimeFrameIndex{20}, Point2D<float>{2.0f, 2.0f}, NotifyObservers::No);
-            (void) base_pts->addAtTime(TimeFrameIndex{30}, Point2D<float>{3.0f, 3.0f}, NotifyObservers::No);
+            auto pb = PointData::builder();
+            pb.append(TimeFrameIndex{10}, Point2D<float>{1.0f, 1.0f});
+            pb.append(TimeFrameIndex{20}, Point2D<float>{2.0f, 2.0f});
+            pb.append(TimeFrameIndex{30}, Point2D<float>{3.0f, 3.0f});
+            auto base_pts = std::move(pb).build();
             dm->setData("base_pts", base_pts, TimeKey("fast_1khz"));
             for (auto const e: base_pts->elementsView()) {
                 base_pt_ids.push_back(e.id());
@@ -546,21 +548,20 @@ TEST_CASE("DeleteByEntityIds deletes and restores across all 5 discrete containe
 
     {
         CommandGuard const guard;
-        auto pts = std::make_shared<PointData>();
-        (void) pts->addAtTime(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
-        (void) pts->addAtTime(TimeFrameIndex{2}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+        auto pb = PointData::builder();
+        pb.append(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f});
+        pb.append(TimeFrameIndex{2}, Point2D<float>{3.0f, 4.0f});
+        auto pts = std::move(pb).build();
         dm->setData("pts", pts, TimeKey("time"));
 
-        auto lines = std::make_shared<LineData>();
-        (void) lines->addAtTime(
-                TimeFrameIndex{3}, Line2D({1.0f, 2.0f}, {3.0f, 4.0f}), NotifyObservers::No);
+        auto lb = LineData::builder();
+        lb.append(TimeFrameIndex{3}, Line2D({1.0f, 2.0f}, {3.0f, 4.0f}));
+        auto lines = std::move(lb).build();
         dm->setData("lines", lines, TimeKey("time"));
 
-        auto masks = std::make_shared<MaskData>();
-        (void) masks->addAtTime(
-                TimeFrameIndex{4},
-                Mask2D(std::vector<Point2D<uint32_t>>{{1U, 1U}, {2U, 2U}}),
-                NotifyObservers::No);
+        auto mb = MaskData::builder();
+        mb.append(TimeFrameIndex{4}, Mask2D(std::vector<Point2D<uint32_t>>{{1U, 1U}, {2U, 2U}}));
+        auto masks = std::move(mb).build();
         dm->setData("masks", masks, TimeKey("time"));
 
         auto ev = std::make_shared<DigitalEventSeries>();
@@ -702,10 +703,11 @@ TEST_CASE("CloneData, CopyByEntityIds, interval coalescing, and undo emit multi-
     EntityId root_pts_cid{0};
     {
         CommandGuard const guard;
-        auto pts = std::make_shared<PointData>();
-        (void) pts->addAtTime(TimeFrameIndex{0}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
-        (void) pts->addAtTime(TimeFrameIndex{2}, Point2D<float>{2.0f, 2.0f}, NotifyObservers::No);
-        (void) pts->addAtTime(TimeFrameIndex{4}, Point2D<float>{3.0f, 3.0f}, NotifyObservers::No);
+        auto pb = PointData::builder();
+        pb.append(TimeFrameIndex{0}, Point2D<float>{1.0f, 1.0f});
+        pb.append(TimeFrameIndex{2}, Point2D<float>{2.0f, 2.0f});
+        pb.append(TimeFrameIndex{4}, Point2D<float>{3.0f, 3.0f});
+        auto pts = std::move(pb).build();
         auto const w = dm->writeData(
                 "root_pts",
                 pts,

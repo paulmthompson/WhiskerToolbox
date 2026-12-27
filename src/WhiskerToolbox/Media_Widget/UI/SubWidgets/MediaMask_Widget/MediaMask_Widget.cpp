@@ -23,6 +23,17 @@
 #include <cmath>
 #include <set>
 
+namespace {
+
+[[nodiscard]] ClockTicks resolveClockTicks(TimePosition const & position) {
+    if (position.time_frame && position.time_frame->getTotalFrameCount() > 0) {
+        return position.time_frame->getTimeAtIndex(position.index);
+    }
+    return ClockTicks{position.index.getValue()};
+}
+
+}// namespace
+
 MediaMask_Widget::MediaMask_Widget(std::shared_ptr<DataManager> data_manager, Media_Window * scene, MediaWidgetState * state, QWidget * parent)
     : QWidget(parent),
       ui(new Ui::MediaMask_Widget),
@@ -392,18 +403,15 @@ void MediaMask_Widget::_applyDilationPermanently() {
 
     auto preview_masks = _scene->getPreviewMaskData(_active_key);
 
-    auto time_position = _state->current_position;
-    auto current_index_and_frame = TimeIndexAndFrame(time_position.index,
-                                                     time_position.time_frame.get());
+    ClockTicks const current_ticks = resolveClockTicks(_state->current_position);
 
     // Clear existing masks at this time
-    mask_data->clearAtTime(current_index_and_frame,
-                           NotifyObservers::No);
+    mask_data->clearAtTime(current_ticks, NotifyObservers::No);
 
     // Add the dilated masks
     for (auto const & dilated_mask: preview_masks) {
         if (!dilated_mask.empty()) {
-            mask_data->addAtTime(current_index_and_frame, dilated_mask, NotifyObservers::No);
+            mask_data->addAtTime(current_ticks, dilated_mask, NotifyObservers::No);
         }
     }
 
@@ -433,10 +441,8 @@ void MediaMask_Widget::_storeOriginalMaskData() {
     }
 
     // Get current time and store the original mask data
-    auto const current_position = _state->current_position;
-
-    auto current_mask_index = current_position.convertTo(mask_data->getTimeFrame().get());
-    auto const & masks_at_time = mask_data->getAtTime(current_mask_index);
+    ClockTicks const current_ticks = resolveClockTicks(_state->current_position);
+    auto const masks_at_time = mask_data->getAtTime(current_ticks);
 
     _original_mask_data[_active_key] = std::vector<Mask2D>(masks_at_time.begin(), masks_at_time.end());
 }
@@ -502,10 +508,8 @@ void MediaMask_Widget::_addToMask(CanvasCoordinates const & canvas_coords) {
     // Generate ellipse pixels using the new general-purpose function
     auto brush_pixels = generate_ellipse_pixels(x_mask, y_mask, brush_radius_x, brush_radius_y);
 
-    auto time_position = _state->current_position;
-    auto current_index_and_frame = TimeIndexAndFrame(time_position.index,
-                                                     time_position.time_frame.get());
-    auto const & existing_masks = mask_data->getAtTime(current_index_and_frame);
+    ClockTicks const current_ticks = resolveClockTicks(_state->current_position);
+    auto const existing_masks = mask_data->getAtTime(current_ticks);
 
     // Get or create the primary mask (index 0)
     std::vector<Point2D<uint32_t>> primary_mask;
@@ -538,9 +542,8 @@ void MediaMask_Widget::_addToMask(CanvasCoordinates const & canvas_coords) {
     // Only update the mask data if we added new pixels
     if (added_count > 0) {
         // Clear all masks at this time
-        mask_data->clearAtTime(current_index_and_frame,
-                               NotifyObservers::No);
-        mask_data->addAtTime(current_index_and_frame, Mask2D(std::move(primary_mask)), NotifyObservers::No);
+        mask_data->clearAtTime(current_ticks, NotifyObservers::No);
+        mask_data->addAtTime(current_ticks, Mask2D(std::move(primary_mask)), NotifyObservers::No);
 
         // Notify observers
         mask_data->notifyObservers();
@@ -599,10 +602,8 @@ void MediaMask_Widget::_removeFromMask(CanvasCoordinates const & canvas_coords) 
     float const y_mask = y_mask_raw;
 
     // Get current time and existing masks
-    auto time_position = _state->current_position;
-    auto current_index_and_frame = TimeIndexAndFrame(time_position.index,
-                                                     time_position.time_frame.get());
-    auto const & existing_masks = mask_data->getAtTime(current_index_and_frame);
+    ClockTicks const current_ticks = resolveClockTicks(_state->current_position);
+    auto const existing_masks = mask_data->getAtTime(current_ticks);
 
     // Check if there's a primary mask (index 0) to remove from
     if (existing_masks.empty()) {
@@ -639,12 +640,11 @@ void MediaMask_Widget::_removeFromMask(CanvasCoordinates const & canvas_coords) 
     // Only update if we actually removed pixels
     if (removed_count > 0) {
 
-        mask_data->clearAtTime(current_index_and_frame,
-                               NotifyObservers::No);
+        mask_data->clearAtTime(current_ticks, NotifyObservers::No);
 
         // Add the filtered mask back if it still has points OR if empty masks are allowed
         if (!filtered_mask.empty() || _allow_empty_mask) {
-            mask_data->addAtTime(current_index_and_frame, Mask2D(std::move(filtered_mask)), NotifyObservers::No);
+            mask_data->addAtTime(current_ticks, Mask2D(std::move(filtered_mask)), NotifyObservers::No);
         }
 
         // Notify observers

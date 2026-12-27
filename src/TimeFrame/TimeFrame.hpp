@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +30,20 @@ struct ClockStepSummary {
     [[nodiscard]] bool operator==(ClockStepSummary const &) const noexcept = default;
 };
 
+/**
+ * @brief Lookup policy for resolving physical `ClockTicks` to a `TimeFrame`'s storage `TimeFrameIndex`.
+ *
+ * Distinguishes nearest-frame synchronization (the default for cross-clock alignment) from strict
+ * exact-timestamp probing where non-matching ticks must report absence rather than snapping to a
+ * neighbor.
+ *
+ * @note Pure temporal lookup policy; carries no container storage or upper-tier semantics.
+ */
+enum class ClockLookupMode {
+    Nearest,///< Select closest stored frame (ties prefer the preceding frame; clamps to `[0, N - 1]`; `std::nullopt` if empty)
+    Exact,  ///< Require an exact `ClockTicks` match in the clock table (`std::nullopt` if absent)
+};
+
 class TimeFrame {
 public:
     TimeFrame() = default;
@@ -47,6 +62,24 @@ public:
      * @perf_alloc zero
      */
     [[nodiscard]] TimeFrameIndex getIndexAtTime(ClockTicks time, bool preceding = true) const;
+
+    /**
+     * @brief Resolve a physical `ClockTicks` timestamp to a `TimeFrameIndex` under @p mode.
+     *
+     * Performs $O(\log N)$ binary search over the sorted clock table without throwing.
+     * Under `ClockLookupMode::Nearest` (default), returns the index whose timestamp is closest to
+     * @p time (breaking exact midpoint ties toward the preceding frame and clamping out-of-range
+     * queries to `0` or `N - 1`), or `std::nullopt` if this `TimeFrame` is empty.
+     * Under `ClockLookupMode::Exact`, returns the first index whose timestamp equals @p time, or
+     * `std::nullopt` if no exact match exists.
+     *
+     * @param time Physical clock tick to resolve.
+     * @param mode Resolution policy (`ClockLookupMode::Nearest` by default).
+     * @return Matching `TimeFrameIndex`, or `std::nullopt` on empty clock or `Exact` miss.
+     */
+    [[nodiscard]] std::optional<TimeFrameIndex> resolveIndexAtTime(
+            ClockTicks time,
+            ClockLookupMode mode = ClockLookupMode::Nearest) const;
 
     [[nodiscard]] int checkFrameInbounds(int frame_id) const;
 

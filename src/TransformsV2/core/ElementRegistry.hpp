@@ -44,8 +44,6 @@
 
 namespace Neuralyzer::Transforms::V2 {
 
-struct TimeSeriesOps;
-
 // ============================================================================
 // Empty parameter type for stateless transforms
 // ============================================================================
@@ -1226,48 +1224,9 @@ public:
         return (it != container_ops_.end()) ? &it->second : nullptr;
     }
 
-    // ========================================================================
-    // Time Series Operations (Type Erasure Support)
-    // ========================================================================
-
-public:
-    struct TimeSeriesOps {
-        std::function<std::any(std::any const & container, TimeFrameIndex time)> getAtTime;
-    };
-
-    /**
-     * @brief Register time series operations for a container type
-     */
-    template<typename Container>
-    void registerTimeSeriesOps() {
-        std::type_index type_idx = typeid(Container);
-        if (time_series_ops_.find(type_idx) != time_series_ops_.end()) {
-            return;
-        }
-
-        TimeSeriesOps ops;
-        ops.getAtTime = [](std::any const & container_any, TimeFrameIndex time) -> std::any {
-            auto const * container = std::any_cast<Container>(&container_any);
-            if (container == nullptr) {
-                return {};
-            }
-            return std::any{container->getAtTime(time)};
-        };
-        time_series_ops_[type_idx] = std::move(ops);
-    }
-
-    /**
-     * @brief Get time series operations for a type, or `nullptr` if unregistered.
-     */
-    [[nodiscard]] TimeSeriesOps const * getTimeSeriesOps(std::type_index type_idx) const noexcept {
-        auto it = time_series_ops_.find(type_idx);
-        return (it != time_series_ops_.end()) ? &it->second : nullptr;
-    }
-
 private:
     // Container operations for type erasure
     std::unordered_map<std::type_index, ContainerOps> container_ops_;
-    std::unordered_map<std::type_index, ElementRegistry::TimeSeriesOps> time_series_ops_;
 };
 
 // ============================================================================

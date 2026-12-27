@@ -26,7 +26,7 @@ static std::shared_ptr<LineData> runMovingLine(std::string const & json) {
 }
 
 static std::vector<Line2D> getLinesAtTime(LineData const & ld, int frame) {
-    auto range = ld.getAtTime(TimeFrameIndex(frame));
+    auto range = ld.getAtTime(ClockTicks{frame});
     return {range.begin(), range.end()};
 }
 
@@ -34,7 +34,7 @@ static std::vector<Line2D> getLinesAtTime(LineData const & ld, int frame) {
 static Point2D<float> lineCentroid(Line2D const & line) {
     float sx = 0.0f;
     float sy = 0.0f;
-    for (auto i : line) {
+    for (auto i: line) {
         sx += i.x;
         sy += i.y;
     }
@@ -160,7 +160,7 @@ TEST_CASE("MovingLine relative vertex distances are constant across frames", "[M
     auto c0 = lineCentroid(lines_0[0]);
 
     std::vector<Point2D<float>> ref_offsets;
-    for (auto i : lines_0[0]) {
+    for (auto i: lines_0[0]) {
         ref_offsets.emplace_back(i.x - c0.x, i.y - c0.y);
     }
 

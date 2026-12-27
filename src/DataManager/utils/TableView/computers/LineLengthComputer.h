@@ -64,7 +64,10 @@ public:
 
         for (size_t r = 0; r < rowCount; ++r) {
             TimeFrameIndex const tfIndex = indices[r];
-            auto entity_ids_view = m_lineSource->getEntityIdsAtTime(tfIndex, *targetTF);
+            ClockTicks const ticks = (targetTF != nullptr && targetTF->getTotalFrameCount() > 0)
+                                             ? targetTF->getTimeAtIndex(tfIndex)
+                                             : ClockTicks{tfIndex.getValue()};
+            auto entity_ids_view = m_lineSource->getEntityIdsAtTime(ticks);
             std::vector<EntityId> this_time_entityIds(entity_ids_view.begin(), entity_ids_view.end());
 
             // Check if lines exist at this timestamp
@@ -85,7 +88,7 @@ public:
                     }
 
                     // Get the specific line at this entity index
-                    auto lines_view = m_lineSource->getAtTime(tfIndex, *targetTF);
+                    auto lines_view = m_lineSource->getAtTime(ticks);
                     std::vector<Line2D> lines(lines_view.begin(), lines_view.end());
                     if (entity_index < lines.size()) {
                         results.push_back(calc_length(lines[entity_index]));
@@ -97,7 +100,7 @@ public:
                     entityIds.push_back(this_time_entityIds[0]);
 
                     // Get the first line at this timestamp
-                    auto lines_view = m_lineSource->getAtTime(tfIndex, *targetTF);
+                    auto lines_view = m_lineSource->getAtTime(ticks);
                     std::vector<Line2D> lines(lines_view.begin(), lines_view.end());
                     if (!lines.empty()) {
                         results.push_back(calc_length(lines[0]));

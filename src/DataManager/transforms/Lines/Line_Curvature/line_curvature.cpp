@@ -49,7 +49,9 @@ std::shared_ptr<AnalogTimeSeries> line_curvature(
     int polynomial_order = params->polynomial_order;
     float fitting_window = params->fitting_window_percentage;// Get fitting_window again
 
-    for (auto const & [time, entity_id, line]: line_data->flattened_data()) {
+    for (auto const elem: line_data->elements()) {
+        auto const time = elem.time();
+        auto const & line = elem.data();
 
         if (line.size() < 2) {// Need at least two points to define a direction/curvature
             processed_time_points++;

@@ -84,6 +84,9 @@ std::vector<EntityId> registerLineEntitiesInGroup(
         GroupId group_id,
         std::string const & data_key,
         std::vector<int64_t> const & time_values) {
+    if (!dm.getTime(TimeKey("time")) || dm.getTime(TimeKey("time"))->getTotalFrameCount() == 0) {
+        dm.setTime(TimeKey("time"), createLinearTimeFrame(100), /*overwrite=*/true);
+    }
     auto lines = dm.getData<LineData>(data_key);
     if (!lines) {
         lines = std::make_shared<LineData>();
@@ -95,7 +98,7 @@ std::vector<EntityId> registerLineEntitiesInGroup(
     ids.reserve(time_values.size());
     Line2D const sample_line{std::vector<float>{1.0f, 2.0f}, std::vector<float>{3.0f, 4.0f}};
     for (auto const tv: time_values) {
-        EntityId const eid = lines->addAtTime(TimeFrameIndex(tv), sample_line, NotifyObservers::No);
+        EntityId const eid = lines->addAtTime(ClockTicks{tv}, sample_line, NotifyObservers::No);
         ids.push_back(eid);
         groups->addEntityToGroup(group_id, eid);
     }
@@ -519,13 +522,14 @@ TEST_CASE("LabelAssembler: data entity groups with unlabeled rows", "[LabelAssem
 TEST_CASE("LabelAssembler: data entity groups supports PointData, DigitalEventSeries, and DigitalIntervalSeries containers",
           "[LabelAssembler]") {
     DataManager dm;
+    dm.setTime(TimeKey("time"), createLinearTimeFrame(100), /*overwrite=*/true);
     auto & groups = *dm.getEntityGroupManager();
     auto const g0 = groups.createGroup("Positive");
 
     auto pts = std::make_shared<PointData>();
     dm.setData("pts_key", pts, TimeKey("time"));
     EntityId const p_eid =
-            dm.getData<PointData>("pts_key")->addAtTime(TimeFrameIndex(10), Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+            dm.getData<PointData>("pts_key")->addAtTime(ClockTicks{10}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
     groups.addEntityToGroup(g0, p_eid);
 
     auto ev = std::make_shared<DigitalEventSeries>();
@@ -566,7 +570,7 @@ TEST_CASE("LabelAssembler: data entity groups ignores TimeEntity, ContainerEntit
     dm.setData("camera", masks, TimeKey("camera"));
     auto hosted_masks = dm.getData<MaskData>("camera");
     EntityId const mask_eid = hosted_masks->addAtTime(
-            TimeFrameIndex(10),
+            ClockTicks{10},
             Mask2D{std::vector<std::uint32_t>{1U}, std::vector<std::uint32_t>{1U}},
             NotifyObservers::No);
     EntityId const container_eid = hosted_masks->containerId();

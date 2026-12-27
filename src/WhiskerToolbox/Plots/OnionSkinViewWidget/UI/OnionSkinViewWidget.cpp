@@ -270,7 +270,11 @@ std::pair<double, double> OnionSkinViewWidget::computeVisibleYRange() const {
 
 void OnionSkinViewWidget::_onTimeChanged(TimePosition const & position) {
     if (_opengl_widget) {
-        _opengl_widget->setCurrentTime(position.index.getValue());
+        ClockTicks const current_ticks =
+                (position.time_frame && position.time_frame->getTotalFrameCount() > 0)
+                        ? position.time_frame->getTimeAtIndex(position.index)
+                        : ClockTicks{position.index.getValue()};
+        _opengl_widget->setCurrentTime(current_ticks);
     }
 }
 

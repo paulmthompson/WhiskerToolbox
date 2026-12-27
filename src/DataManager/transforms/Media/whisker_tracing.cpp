@@ -1,6 +1,7 @@
 #include "whisker_tracing.hpp"
 
 #include "Masks/Mask_Data.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "producer_consumer_pipeline.hpp"
 #include "transforms/utils/variant_type_check.hpp"
 #include "whiskertracker.hpp"
@@ -35,7 +36,7 @@ Line2D WhiskerTracingOperation::convert_to_Line2D(whisker::Line2D const & whiske
 
 // Convert mask data to binary mask format for whisker tracker
 std::vector<uint8_t> convert_mask_to_binary(MaskData const * mask_data,
-                                            TimeFrameIndex time_index,
+                                            ClockTicks time,
                                             ImageSize const & image_size) {
     std::vector<uint8_t> binary_mask(static_cast<size_t>(image_size.width * image_size.height), 0);
 
@@ -43,8 +44,8 @@ std::vector<uint8_t> convert_mask_to_binary(MaskData const * mask_data,
         return binary_mask;// Return empty mask if no mask data
     }
 
-    // Get mask at the specified time
-    auto const & masks_at_time = mask_data->getAtTime(time_index);
+    // Get mask at the specified physical clock tick
+    auto const masks_at_time = mask_data->getAtTime(time);
     if (masks_at_time.empty()) {
         return binary_mask;// Return empty mask if no mask at this time
     }
@@ -142,13 +143,13 @@ std::vector<Line2D> WhiskerTracingOperation::trace_single_image(
         ImageSize const & image_size,
         int clip_length,
         MaskData const * mask_data,
-        int time_index) {
+        ClockTicks time) {
 
     std::vector<Line2D> whisker_lines;
 
     if (mask_data) {
         // Use mask-based tracing
-        auto binary_mask = convert_mask_to_binary(mask_data, TimeFrameIndex(time_index), image_size);
+        auto binary_mask = convert_mask_to_binary(mask_data, time, image_size);
         auto whiskers = whisker_tracker.trace_with_mask(image_data, binary_mask, image_size.height, image_size.width);
 
         whisker_lines.reserve(whiskers.size());
@@ -179,19 +180,19 @@ std::vector<std::vector<Line2D>> WhiskerTracingOperation::trace_multiple_images(
         ImageSize const & image_size,
         int clip_length,
         MaskData const * mask_data,
-        std::vector<int> const & time_indices) {
+        std::vector<ClockTicks> const & times) {
 
     std::vector<std::vector<Line2D>> result;
     result.reserve(images.size());
 
-    if (mask_data && !time_indices.empty()) {
+    if (mask_data && !times.empty()) {
         // Use mask-based parallel tracing
         std::vector<std::vector<uint8_t>> masks;
         masks.reserve(images.size());
 
         for (size_t i = 0; i < images.size(); ++i) {
-            int const time_idx = (i < time_indices.size()) ? time_indices[i] : 0;
-            auto binary_mask = convert_mask_to_binary(mask_data, TimeFrameIndex(time_idx), image_size);
+            ClockTicks const ticks = (i < times.size()) ? times[i] : ClockTicks{0};
+            auto binary_mask = convert_mask_to_binary(mask_data, ticks, image_size);
             masks.push_back(std::move(binary_mask));
         }
 
@@ -301,14 +302,21 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
 
     if (progressCallback) progressCallback(0);
 
-    auto traced_whiskers = std::make_shared<LineData>();
-    traced_whiskers->setImageSize(media_data->getImageSize());
-
     auto total_frame_count = media_data->getTotalFrameCount();
     if (total_frame_count <= 0) {
         if (progressCallback) progressCallback(100);
         return {};
     }
+
+    auto builder = LineData::builder();
+
+    auto const media_tf = media_data->getTimeFrame();
+    auto const has_media_clock = media_tf && media_tf->getTotalFrameCount() > 0;
+    auto const resolve_media_ticks = [&](int frame_index) -> ClockTicks {
+        return has_media_clock
+                       ? media_tf->getTimeAtIndex(TimeFrameIndex(frame_index))
+                       : ClockTicks{frame_index};
+    };
 
     if (params->use_parallel_processing && params->batch_size > 1) {
         // --- Producer-Consumer Parallel Processing ---
@@ -348,12 +356,15 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
         auto consumer = [&](std::vector<MediaFrame> batch) {
             std::vector<std::vector<uint8_t>> batch_images;
             std::vector<int> batch_times;
+            std::vector<ClockTicks> batch_clock_ticks;
             batch_images.reserve(batch.size());
             batch_times.reserve(batch.size());
+            batch_clock_ticks.reserve(batch.size());
 
             for (auto & frame: batch) {
                 batch_images.push_back(std::move(frame.image_data));
                 batch_times.push_back(frame.time_index);
+                batch_clock_ticks.push_back(resolve_media_ticks(frame.time_index));
             }
 
             auto batch_results = trace_multiple_images(*tracker,
@@ -361,13 +372,13 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
                                                        media_data->getImageSize(),
                                                        params->clip_length,
                                                        params->use_mask_data ? params->mask_data.get() : nullptr,
-                                                       batch_times);
+                                                       batch_clock_ticks);
 
-            // Lock the mutex to safely update the shared results container
+            // Lock the mutex to safely update the shared results builder
             std::lock_guard<std::mutex> lock(results_mutex);
             for (size_t j = 0; j < batch_results.size(); ++j) {
-                for (auto const & line: batch_results[j]) {
-                    traced_whiskers->addAtTime(TimeFrameIndex(batch_times[j]), line, NotifyObservers::No);
+                for (auto & line: batch_results[j]) {
+                    builder.append(TimeFrameIndex(batch_times[j]), std::move(line));
                 }
             }
         };
@@ -403,10 +414,10 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
                 auto whisker_lines = trace_single_image(*tracker, image_data, media_data->getImageSize(),
                                                         params->clip_length,
                                                         params->use_mask_data ? params->mask_data.get() : nullptr,
-                                                        time);
+                                                        resolve_media_ticks(time));
 
-                for (auto const & line: whisker_lines) {
-                    traced_whiskers->addAtTime(TimeFrameIndex(static_cast<int64_t>(time)), line, NotifyObservers::No);
+                for (auto & line: whisker_lines) {
+                    builder.append(TimeFrameIndex(static_cast<int64_t>(time)), std::move(line));
                 }
             }
 
@@ -416,6 +427,9 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
             }
         }
     }
+
+    auto traced_whiskers = std::move(builder).build();
+    traced_whiskers->setImageSize(media_data->getImageSize());
 
     if (progressCallback) progressCallback(PROGRESS_COMPLETE);
 

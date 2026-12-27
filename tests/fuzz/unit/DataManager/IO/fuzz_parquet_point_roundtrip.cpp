@@ -63,19 +63,19 @@ std::shared_ptr<PointData> buildPointData(
         std::vector<float> const & y_coords,
         std::vector<int64_t> const & entity_ids,
         bool use_entity_ids) {
-    auto points = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     auto const n = std::min({frame_indices.size(), x_coords.size(), y_coords.size()});
+    builder.reserve(n);
     for (std::size_t i = 0; i < n; ++i) {
         TimeFrameIndex const t(frame_indices[i]);
         Point2D<float> const pt{x_coords[i], y_coords[i]};
         if (use_entity_ids && i < entity_ids.size()) {
-            points->addEntryAtTime(
-                    t, pt, EntityId(static_cast<uint64_t>(entity_ids[i])), NotifyObservers::No);
+            builder.appendWithEntityId(t, pt, EntityId(static_cast<uint64_t>(entity_ids[i])));
         } else {
-            points->addAtTime(t, pt, NotifyObservers::No);
+            builder.append(t, pt);
         }
     }
-    return points;
+    return std::move(builder).build();
 }
 
 void assertFloatBitEqual(float expected, float actual, char const * label, int64_t time) {
@@ -101,8 +101,12 @@ void assertBitExactPointEquality(
 
     auto flatten = [](PointData const & pd) {
         std::vector<FlatPoint> out;
-        for (auto const & [t, eid, pt]: pd.flattened_data()) {
-            out.push_back(FlatPoint{.time = t.getValue(), .entity_id = eid.id, .x = pt.x, .y = pt.y});
+        for (auto const elem: pd.elements()) {
+            out.push_back(FlatPoint{
+                    .time = elem.time().getValue(),
+                    .entity_id = elem.id().id,
+                    .x = elem.data().x,
+                    .y = elem.data().y});
         }
         return out;
     };

@@ -213,7 +213,7 @@ TEST_CASE("buildLineBatchFromLineData allocates O(N) bytes",
         for (std::size_t i = 0; i < n; ++i) {
             auto const y = static_cast<float>(i);
             Line2D line({Point2D<float>{0.0f, y}, Point2D<float>{5.0f, y + 1.0f}, Point2D<float>{10.0f, y}});
-            lines.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, std::move(line), NotifyObservers::No);
+            lines.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, std::move(line), NotifyObservers::No);
         }
         return lines;
     };

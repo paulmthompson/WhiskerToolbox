@@ -36,7 +36,7 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
 
-        auto const & points = result_points->getAtTime(TimeFrameIndex(100));
+        auto const & points = result_points->getAtTime(ClockTicks{100});
         REQUIRE(points.size() == 1);
         // At 50% position, should be between points 1 and 2 (indices 1 and 2)
         REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(1.5f, 0.001f));
@@ -60,7 +60,7 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
 
-        auto const & points = result_points->getAtTime(TimeFrameIndex(200));
+        auto const & points = result_points->getAtTime(ClockTicks{200});
         REQUIRE(points.size() == 1);
         // At 0% position, should be at the first point
         REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(0.0f, 0.001f));
@@ -77,7 +77,7 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
 
-        auto const & points = result_points->getAtTime(TimeFrameIndex(300));
+        auto const & points = result_points->getAtTime(ClockTicks{300});
         REQUIRE(points.size() == 1);
         // At 100% position, should be at the last point
         REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(3.0f, 0.001f));
@@ -94,7 +94,7 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
 
-        auto const & points = result_points->getAtTime(TimeFrameIndex(400));
+        auto const & points = result_points->getAtTime(ClockTicks{400});
         REQUIRE(points.size() == 1);
         // Parametric method should give a smooth interpolation
         REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(1.5f, 0.1f));
@@ -112,13 +112,13 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
         REQUIRE(result_points != nullptr);
 
         // Check first time point
-        auto const & points1 = result_points->getAtTime(TimeFrameIndex(500));
+        auto const & points1 = result_points->getAtTime(ClockTicks{500});
         REQUIRE(points1.size() == 1);
         REQUIRE_THAT(points1[0].x, Catch::Matchers::WithinAbs(2.0f, 0.001f));
         REQUIRE_THAT(points1[0].y, Catch::Matchers::WithinAbs(2.0f, 0.001f));
 
         // Check second time point
-        auto const & points2 = result_points->getAtTime(TimeFrameIndex(600));
+        auto const & points2 = result_points->getAtTime(ClockTicks{600});
         REQUIRE(points2.size() == 1);
         REQUIRE_THAT(points2[0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
         REQUIRE_THAT(points2[0].y, Catch::Matchers::WithinAbs(0.0f, 0.001f));
@@ -222,7 +222,7 @@ TEST_CASE("Data Transform: Extract Point from Line - Error and Edge Cases", "[tr
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
 
-        auto const & points = result_points->getAtTime(TimeFrameIndex(200));
+        auto const & points = result_points->getAtTime(ClockTicks{200});
         REQUIRE(points.size() == 1);
         // Single point should return the point regardless of position
         REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(1.5f, 0.001f));
@@ -239,7 +239,7 @@ TEST_CASE("Data Transform: Extract Point from Line - Error and Edge Cases", "[tr
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
 
-        auto const & points = result_points->getAtTime(TimeFrameIndex(300));
+        auto const & points = result_points->getAtTime(ClockTicks{300});
         REQUIRE(points.size() == 1);
         // Should clamp to the end of the line
         REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(2.0f, 0.001f));
@@ -256,7 +256,7 @@ TEST_CASE("Data Transform: Extract Point from Line - Error and Edge Cases", "[tr
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
 
-        auto const & points = result_points->getAtTime(TimeFrameIndex(400));
+        auto const & points = result_points->getAtTime(ClockTicks{400});
         REQUIRE(points.size() == 1);
         // Should clamp to the start of the line
         REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(0.0f, 0.001f));
@@ -273,7 +273,7 @@ TEST_CASE("Data Transform: Extract Point from Line - Error and Edge Cases", "[tr
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
 
-        auto const & points = result_points->getAtTime(TimeFrameIndex(500));
+        auto const & points = result_points->getAtTime(ClockTicks{500});
         REQUIRE(points.size() == 1);
         // Should fall back to direct method
         REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(0.5f, 0.001f));
@@ -294,7 +294,11 @@ TEST_CASE("Data Transform: Extract Point from Line - JSON pipeline", "[transform
     DataManager dm;
     TransformRegistry registry;
 
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(101);
+    for (int i = 0; i <= 100; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test line data using builder
@@ -314,7 +318,7 @@ TEST_CASE("Data Transform: Extract Point from Line - JSON pipeline", "[transform
     auto point_data = dm.getData<PointData>("ExtractedPoints");
     REQUIRE(point_data != nullptr);
 
-    auto const & points = point_data->getAtTime(TimeFrameIndex(100));
+    auto const & points = point_data->getAtTime(ClockTicks{100});
     REQUIRE(points.size() == 1);
     // At 50% position, should be between points 1 and 2
     REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(1.5f, 0.001f));
@@ -355,7 +359,11 @@ TEST_CASE("Data Transform: Extract Point from Line - load_data_from_json_config"
     DataManager dm;
 
     // Create a TimeFrame for our data
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(101);
+    for (int i = 0; i <= 100; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test line data using builder
@@ -418,7 +426,7 @@ TEST_CASE("Data Transform: Extract Point from Line - load_data_from_json_config"
     REQUIRE(result_points != nullptr);
 
     // Verify the point extraction results
-    auto const & points = result_points->getAtTime(TimeFrameIndex(100));
+    auto const & points = result_points->getAtTime(ClockTicks{100});
     REQUIRE(points.size() == 1);
     REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(1.5f, 0.001f));
     REQUIRE_THAT(points[0].y, Catch::Matchers::WithinAbs(1.5f, 0.001f));
@@ -467,7 +475,7 @@ TEST_CASE("Data Transform: Extract Point from Line - load_data_from_json_config"
     auto result_points_parametric = dm.getData<PointData>("extracted_points_parametric");
     REQUIRE(result_points_parametric != nullptr);
 
-    auto const & points_parametric = result_points_parametric->getAtTime(TimeFrameIndex(100));
+    auto const & points_parametric = result_points_parametric->getAtTime(ClockTicks{100});
     REQUIRE(points_parametric.size() == 1);
     // At 25% position, should be between points 0 and 1
     REQUIRE_THAT(points_parametric[0].x, Catch::Matchers::WithinAbs(0.75f, 0.1f));
@@ -517,7 +525,7 @@ TEST_CASE("Data Transform: Extract Point from Line - load_data_from_json_config"
     auto result_points_multiple = dm.getData<PointData>("extracted_points_multiple");
     REQUIRE(result_points_multiple != nullptr);
 
-    auto const & points_multiple = result_points_multiple->getAtTime(TimeFrameIndex(100));
+    auto const & points_multiple = result_points_multiple->getAtTime(ClockTicks{100});
     REQUIRE(points_multiple.size() == 1);
     // At 100% position, should be at the last point
     REQUIRE_THAT(points_multiple[0].x, Catch::Matchers::WithinAbs(3.0f, 0.001f));

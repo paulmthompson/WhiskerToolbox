@@ -34,7 +34,7 @@ namespace Neuralyzer::Transforms::V2 {
  * Works with:
  * - RaggedElement / TimeSeriesElement (via .time())
  * - pair<TimeFrameIndex, T> (e.g. RaggedAnalogTimeSeries::elements())
- * - tuple<TimeFrameIndex, EntityId, T> (from flattened_data())
+ * - tuple<TimeFrameIndex, EntityId, T>
  */
 template<typename T>
 struct TimeExtractor {
@@ -84,7 +84,7 @@ struct DataExtractor {
 /**
  * @brief A view that zips two time-ordered ranges with time synchronization and broadcasting
  * 
- * Works with ranges from RaggedTimeSeries::elements() or flattened_data().
+ * Works with ranges from RaggedTimeSeries::elements() and compatible time-ordered element views.
  * Handles three cases:
  * 1. 1:1 matching: Both ranges have the same number of entries at each time
  * 2. Broadcast left: Left has 1 entry at time, right has N entries - broadcast left to all right

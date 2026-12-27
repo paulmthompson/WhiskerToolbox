@@ -72,54 +72,7 @@ public:
         _image_size = other._image_size;
     }
 
-    // ========== Metadata-Preserving Copy & Lazy Factories ==========
-
-    /**
-     * @brief Create a filtered owning copy preserving canvas `ImageSize` and `TimeFrame`.
-     */
-    [[nodiscard]] SpatialRaggedTimeSeries<TData> createFilteredCopy(
-            std::unordered_set<EntityId> const & entity_ids) const {
-        SpatialRaggedTimeSeries<TData> result;
-        result._image_size = _image_size;
-        result.setTimeFrame(this->_time_frame);
-
-        for (size_t i = 0; i < this->_storage.size(); ++i) {
-            EntityId const eid = this->_storage.getEntityId(i);
-            if (entity_ids.contains(eid)) {
-                result.addEntryAtTime(
-                        this->_storage.getTime(i),
-                        this->_storage.getData(i),
-                        eid,
-                        NotifyObservers::No);
-            }
-        }
-        result._identity.edit_version = 1U;
-        return result;
-    }
-
-    /**
-     * @brief Create a time-range owning copy preserving canvas `ImageSize` and `TimeFrame`.
-     */
-    [[nodiscard]] SpatialRaggedTimeSeries<TData> createTimeRangeCopy(
-            TimeFrameIndex start_time,
-            TimeFrameIndex end_time) const {
-        SpatialRaggedTimeSeries<TData> result;
-        result._image_size = _image_size;
-        result.setTimeFrame(this->_time_frame);
-
-        for (size_t i = 0; i < this->_storage.size(); ++i) {
-            TimeFrameIndex const time = this->_storage.getTime(i);
-            if (time >= start_time && time <= end_time) {
-                result.addEntryAtTime(
-                        time,
-                        this->_storage.getData(i),
-                        this->_storage.getEntityId(i),
-                        NotifyObservers::No);
-            }
-        }
-        result._identity.edit_version = 1U;
-        return result;
-    }
+    // ========== Metadata-Preserving Lazy Factories ==========
 
     /**
      * @brief Create a lazy spatial ragged time series from a random-access view with canvas `ImageSize`.

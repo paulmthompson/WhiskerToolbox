@@ -92,12 +92,13 @@ TEST_CASE("createTemporalSubset - MaskData zero-copy payload", "[TemporalSubset]
     Mask2D const mask_b{{3, 4}};
     Mask2D const mask_c{{5, 6}};
 
-    auto source = std::make_shared<MaskData>();
-    source->addAtTime(TimeFrameIndex{10}, mask_a, NotifyObservers::No);
-    source->addAtTime(TimeFrameIndex{20}, mask_b, NotifyObservers::No);
-    source->addAtTime(TimeFrameIndex{30}, mask_c, NotifyObservers::No);
+    auto builder = MaskData::builder();
+    builder.append(TimeFrameIndex{10}, mask_a);
+    builder.append(TimeFrameIndex{20}, mask_b);
+    builder.append(TimeFrameIndex{30}, mask_c);
+    auto source = std::move(builder).build();
 
-    auto const source_at_20 = source->getAtTime(TimeFrameIndex{20});
+    auto const source_at_20 = source->getAtTime(ClockTicks{20});
     REQUIRE(std::ranges::distance(source_at_20) == 1);
     Mask2D const & stored_mask_b = *std::ranges::begin(source_at_20);
 
@@ -110,9 +111,9 @@ TEST_CASE("createTemporalSubset - MaskData zero-copy payload", "[TemporalSubset]
 
     auto const subset = requireSubsetPtr<MaskData>(result);
     REQUIRE(error.empty());
-    REQUIRE(std::ranges::distance(subset->getAtTime(TimeFrameIndex{10})) == 0);
+    REQUIRE(std::ranges::distance(subset->getAtTime(ClockTicks{10})) == 0);
 
-    auto const subset_at_20 = subset->getAtTime(TimeFrameIndex{20});
+    auto const subset_at_20 = subset->getAtTime(ClockTicks{20});
     REQUIRE(std::ranges::distance(subset_at_20) == 1);
 
     Mask2D const & view_mask = *std::ranges::begin(subset_at_20);

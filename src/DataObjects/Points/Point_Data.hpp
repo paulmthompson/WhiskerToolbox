@@ -83,6 +83,13 @@ public:
     // Inherit range constructor from base class for view-based construction
     using SpatialRaggedTimeSeries<Point2D<float>>::SpatialRaggedTimeSeries;
 
+    /**
+     * @brief Create a scoped unbound builder for zero-copy 1-by-1 `PointData` construction.
+     */
+    [[nodiscard]] static RaggedTimeSeriesBuilder<PointData> builder() {
+        return createBuilder<PointData>();
+    }
+
     // ========== Image Size ==========
     /*
     Image size is used to store the size of the image that the points belong to.

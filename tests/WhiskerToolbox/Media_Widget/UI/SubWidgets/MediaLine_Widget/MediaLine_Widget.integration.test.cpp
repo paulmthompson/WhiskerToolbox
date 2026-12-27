@@ -261,10 +261,10 @@ TEST_CASE("Points can be added to a line by clicking in media widget",
     // Create an initial line with a few points
     Line2D initial_line({Point2D<float>{100.0f, 100.0f},
                          Point2D<float>{120.0f, 120.0f}});
-    line_data->addAtTime(TimeFrameIndex{kTargetFrame}, initial_line, NotifyObservers::No);
+    line_data->addAtTime(ClockTicks{kTargetFrame}, initial_line, NotifyObservers::No);
 
     // Get the EntityId of the line we just created
-    auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex{kTargetFrame});
+    auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{kTargetFrame});
     REQUIRE_FALSE(entity_ids.empty());
     EntityId line_entity_id = entity_ids[0];
 
@@ -344,9 +344,9 @@ TEST_CASE("Pen tool click can append to the line base",
 
     Line2D initial_line({Point2D<float>{100.0f, 100.0f},
                          Point2D<float>{120.0f, 120.0f}});
-    line_data->addAtTime(TimeFrameIndex{kTargetFrame}, initial_line, NotifyObservers::No);
+    line_data->addAtTime(ClockTicks{kTargetFrame}, initial_line, NotifyObservers::No);
 
-    auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex{kTargetFrame});
+    auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{kTargetFrame});
     REQUIRE_FALSE(entity_ids.empty());
     EntityId line_entity_id = entity_ids[0];
 
@@ -410,9 +410,9 @@ TEST_CASE("Eraser tool removes contiguous line vertices within hover radius",
                          Point2D<float>{120.0f, 100.0f},
                          Point2D<float>{130.0f, 100.0f},
                          Point2D<float>{140.0f, 100.0f}});
-    line_data->addAtTime(TimeFrameIndex{kTargetFrame}, initial_line, NotifyObservers::No);
+    line_data->addAtTime(ClockTicks{kTargetFrame}, initial_line, NotifyObservers::No);
 
-    auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex{kTargetFrame});
+    auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{kTargetFrame});
     REQUIRE_FALSE(entity_ids.empty());
     EntityId line_entity_id = entity_ids[0];
 
@@ -467,9 +467,9 @@ TEST_CASE("Smooth tool smooths selected line vertices within hover radius",
                          Point2D<float>{120.0f, 100.0f},
                          Point2D<float>{130.0f, 105.0f},
                          Point2D<float>{140.0f, 100.0f}});
-    line_data->addAtTime(TimeFrameIndex{kTargetFrame}, initial_line, NotifyObservers::No);
+    line_data->addAtTime(ClockTicks{kTargetFrame}, initial_line, NotifyObservers::No);
 
-    auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex{kTargetFrame});
+    auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{kTargetFrame});
     REQUIRE_FALSE(entity_ids.empty());
     EntityId line_entity_id = entity_ids[0];
 
@@ -524,9 +524,9 @@ TEST_CASE("Multiple points can be added to a line",
 
     Line2D initial_line({Point2D<float>{50.0f, 50.0f},
                          Point2D<float>{60.0f, 60.0f}});
-    line_data->addAtTime(TimeFrameIndex{kTargetFrame}, initial_line, NotifyObservers::No);
+    line_data->addAtTime(ClockTicks{kTargetFrame}, initial_line, NotifyObservers::No);
 
-    auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex{kTargetFrame});
+    auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{kTargetFrame});
     REQUIRE_FALSE(entity_ids.empty());
     EntityId line_entity_id = entity_ids[0];
 
@@ -590,11 +590,11 @@ TEST_CASE("Adding points to line works at correct time frame",
 
     Line2D line1({Point2D<float>{100.0f, 100.0f},
                   Point2D<float>{110.0f, 110.0f}});
-    line_data->addAtTime(TimeFrameIndex{kFrame1}, line1, NotifyObservers::No);
+    line_data->addAtTime(ClockTicks{kFrame1}, line1, NotifyObservers::No);
 
     Line2D line2({Point2D<float>{200.0f, 200.0f},
                   Point2D<float>{210.0f, 210.0f}});
-    line_data->addAtTime(TimeFrameIndex{kFrame2}, line2, NotifyObservers::No);
+    line_data->addAtTime(ClockTicks{kFrame2}, line2, NotifyObservers::No);
 
     auto state = std::make_shared<MediaWidgetState>();
     auto media_window = std::make_unique<Media_Window>(data_manager);
@@ -612,7 +612,7 @@ TEST_CASE("Adding points to line works at correct time frame",
 
         // Add point to line at frame 20
         state->current_position = TimePosition(TimeFrameIndex{kFrame1}, time_frame);
-        auto entity_ids_frame1 = line_data->getEntityIdsAtTime(TimeFrameIndex{kFrame1});
+        auto entity_ids_frame1 = line_data->getEntityIdsAtTime(ClockTicks{kFrame1});
         REQUIRE_FALSE(entity_ids_frame1.empty());
         media_window->selectEntity(entity_ids_frame1[0], "test_line", "line");
         app->processEvents();
@@ -622,7 +622,7 @@ TEST_CASE("Adding points to line works at correct time frame",
 
         // Add point to line at frame 60
         state->current_position = TimePosition(TimeFrameIndex{kFrame2}, time_frame);
-        auto entity_ids_frame2 = line_data->getEntityIdsAtTime(TimeFrameIndex{kFrame2});
+        auto entity_ids_frame2 = line_data->getEntityIdsAtTime(ClockTicks{kFrame2});
         REQUIRE_FALSE(entity_ids_frame2.empty());
         media_window->selectEntity(entity_ids_frame2[0], "test_line", "line");
         app->processEvents();
@@ -665,9 +665,9 @@ TEST_CASE("Full integration: EditorRegistry creation with line point addition",
 
     Line2D initial_line({Point2D<float>{150.0f, 150.0f},
                          Point2D<float>{160.0f, 160.0f}});
-    line_data->addAtTime(TimeFrameIndex{kTargetFrame}, initial_line, NotifyObservers::No);
+    line_data->addAtTime(ClockTicks{kTargetFrame}, initial_line, NotifyObservers::No);
 
-    auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex{kTargetFrame});
+    auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{kTargetFrame});
     REQUIRE_FALSE(entity_ids.empty());
     EntityId line_entity_id = entity_ids[0];
 
@@ -752,9 +752,9 @@ TEST_CASE("Pen tool Alt+click deletes only the nearest vertex",
     Line2D initial_line({Point2D<float>{100.0f, 100.0f},
                          Point2D<float>{120.0f, 120.0f},
                          Point2D<float>{140.0f, 140.0f}});
-    line_data->addAtTime(TimeFrameIndex{kTargetFrame}, initial_line, NotifyObservers::No);
+    line_data->addAtTime(ClockTicks{kTargetFrame}, initial_line, NotifyObservers::No);
 
-    auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex{kTargetFrame});
+    auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{kTargetFrame});
     REQUIRE_FALSE(entity_ids.empty());
     EntityId const line_entity_id = entity_ids[0];
 
@@ -824,7 +824,7 @@ TEST_CASE("Pen tool new-line target creates line on empty frame and auto-switche
         simulateLineClick(line_widget, 150.0, 160.0, Qt::NoModifier);
         app->processEvents();
 
-        auto ids_at_frame = line_data->getEntityIdsAtTime(TimeFrameIndex{kTargetFrame});
+        auto ids_at_frame = line_data->getEntityIdsAtTime(ClockTicks{kTargetFrame});
         REQUIRE_FALSE(ids_at_frame.empty());
         EntityId const new_entity_id = ids_at_frame[0];
 
@@ -911,8 +911,8 @@ TEST_CASE("Pen append is blocked when selected line is not on current frame",
     REQUIRE(line_data != nullptr);
 
     Line2D initial_line({Point2D<float>{50.0f, 50.0f}, Point2D<float>{60.0f, 60.0f}});
-    line_data->addAtTime(TimeFrameIndex{10}, initial_line, NotifyObservers::No);
-    auto entity_ids = line_data->getEntityIdsAtTime(TimeFrameIndex{10});
+    line_data->addAtTime(ClockTicks{10}, initial_line, NotifyObservers::No);
+    auto entity_ids = line_data->getEntityIdsAtTime(ClockTicks{10});
     REQUIRE_FALSE(entity_ids.empty());
     EntityId const line_entity_id = entity_ids[0];
 
@@ -962,24 +962,23 @@ TEST_CASE("MediaLine_Widget routes move and copy across clocks preserving Entity
     auto coarse_tf = std::make_shared<TimeFrame>(coarse_times);
     data_manager->setTime(TimeKey("coarse"), coarse_tf, true);
 
-    auto src_lines = std::make_shared<LineData>();
-    src_lines->setImageSize({.width = 640, .height = 480});
-    src_lines->addAtTime(
+    auto src_lines_builder = LineData::builder();
+    src_lines_builder.append(
             TimeFrameIndex{20},
-            Line2D({Point2D<float>{10.0f, 15.0f}, Point2D<float>{30.0f, 35.0f}}),
-            NotifyObservers::No);
-    src_lines->addAtTime(
+            Line2D({Point2D<float>{10.0f, 15.0f}, Point2D<float>{30.0f, 35.0f}}));
+    src_lines_builder.append(
             TimeFrameIndex{40},
-            Line2D({Point2D<float>{50.0f, 55.0f}, Point2D<float>{70.0f, 75.0f}}),
-            NotifyObservers::No);
+            Line2D({Point2D<float>{50.0f, 55.0f}, Point2D<float>{70.0f, 75.0f}}));
+    auto src_lines = std::move(src_lines_builder).build();
+    src_lines->setImageSize({.width = 640, .height = 480});
     data_manager->setData<LineData>("src_lines", src_lines, TimeKey("master"));
 
     auto dst_lines = std::make_shared<LineData>();
     dst_lines->setImageSize({.width = 640, .height = 480});
     data_manager->setData<LineData>("dst_lines", dst_lines, TimeKey("coarse"));
 
-    EntityId const moved_id = src_lines->getEntityIdsAtTime(TimeFrameIndex{20})[0];
-    EntityId const copied_id = src_lines->getEntityIdsAtTime(TimeFrameIndex{40})[0];
+    EntityId const moved_id = src_lines->getEntityIdsAtTime(ClockTicks{20})[0];
+    EntityId const copied_id = src_lines->getEntityIdsAtTime(ClockTicks{40})[0];
     REQUIRE(moved_id != EntityId(0));
     REQUIRE(copied_id != EntityId(0));
 
@@ -1014,9 +1013,9 @@ TEST_CASE("MediaLine_Widget routes move and copy across clocks preserving Entity
                 Qt::DirectConnection,
                 Q_ARG(std::string, std::string("dst_lines")));
         REQUIRE(copied_ok);
-        REQUIRE(src_lines->getAtTime(TimeFrameIndex{40}).size() == 1);
-        REQUIRE(dst_lines->getAtTime(TimeFrameIndex{20}).size() == 1);
-        REQUIRE(dst_lines->getEntityIdsAtTime(TimeFrameIndex{20})[0] != copied_id);
+        REQUIRE(src_lines->getAtTime(ClockTicks{40}, ClockLookupMode::Exact).size() == 1);
+        REQUIRE(dst_lines->getAtTime(ClockTicks{40}, ClockLookupMode::Exact).size() == 1);
+        REQUIRE(dst_lines->getEntityIdsAtTime(ClockTicks{40}, ClockLookupMode::Exact)[0] != copied_id);
         REQUIRE(recorder.size() == 1);
         REQUIRE(recorder.trace()[0].command_name == "CopyByEntityIds");
 
@@ -1030,9 +1029,9 @@ TEST_CASE("MediaLine_Widget routes move and copy across clocks preserving Entity
                 Qt::DirectConnection,
                 Q_ARG(std::string, std::string("dst_lines")));
         REQUIRE(moved_ok);
-        REQUIRE(src_lines->getAtTime(TimeFrameIndex{20}).empty());
-        REQUIRE(dst_lines->getAtTime(TimeFrameIndex{10}).size() == 1);
-        REQUIRE(dst_lines->getEntityIdsAtTime(TimeFrameIndex{10})[0] == moved_id);
+        REQUIRE(src_lines->getAtTime(ClockTicks{20}, ClockLookupMode::Exact).empty());
+        REQUIRE(dst_lines->getAtTime(ClockTicks{20}, ClockLookupMode::Exact).size() == 1);
+        REQUIRE(dst_lines->getEntityIdsAtTime(ClockTicks{20}, ClockLookupMode::Exact)[0] == moved_id);
         REQUIRE(egm->isEntityInGroup(gid, moved_id));
         REQUIRE(media_window->getSelectedEntities().empty());
         REQUIRE(recorder.size() == 2);

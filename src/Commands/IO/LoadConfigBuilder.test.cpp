@@ -432,7 +432,7 @@ TEST_CASE("LoadConfigBuilder live DataManager reconciliation and full replay rou
         CHECK(fresh_dm->getTimeKey("whisker_pts") == TimeKey("master_clock"));
         CHECK(pts->getImageSize().width == 200);
         CHECK(pts->getImageSize().height == 400);
-        auto const frame0_pts = pts->getAtTime(TimeFrameIndex{0});
+        auto const frame0_pts = pts->getAtTime(ClockTicks{0});
         REQUIRE(frame0_pts.size() == 1);
         CHECK(frame0_pts[0].x == Catch::Approx(20.0f));
         CHECK(frame0_pts[0].y == Catch::Approx(80.0f));

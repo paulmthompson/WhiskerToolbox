@@ -8,7 +8,7 @@
  * Each specialization provides:
  *  - DataType          — the concrete RaggedTimeSeries-derived class (LineData, MaskData, PointData)
  *  - sample1/2/3()     — three distinct sample data objects (Line2D, Mask2D, Point2D<float>)
- *  - add(data, idx, s) — adds a sample to `data` at TimeFrameIndex `idx`
+ *  - add(data, t, s)   — adds a sample to `data` at ClockTicks `t`
  *  - type_tag          — Catch2 tag string for filtering ("[line]", "[mask]", "[point]")
  *
  * This allows TEMPLATE_TEST_CASE to exercise every shared RaggedTimeSeries
@@ -18,9 +18,10 @@
 
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
-#include "Points/Point_Data.hpp"
-#include "TimeFrame/StrongTimeTypes.hpp"
 #include "Observer/Observer_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
 
 // --------------------------------------------------------------------------
 // Primary template (unspecialized — intentionally incomplete)
@@ -51,9 +52,9 @@ struct RaggedTestTraits<LineData> {
                       std::vector<float>{7.0f, 8.0f, 9.0f});
     }
 
-    static void add(DataType & data, TimeFrameIndex idx, ElementType const & elem,
+    static void add(DataType & data, ClockTicks time, ElementType const & elem,
                     NotifyObservers notify = NotifyObservers::No) {
-        data.addAtTime(idx, elem, notify);
+        data.addAtTime(time, elem, notify);
     }
 
     /// Verify the first coordinate of an element (used for identity checks)
@@ -85,9 +86,9 @@ struct RaggedTestTraits<MaskData> {
                       std::vector<uint32_t>{10, 10, 11});
     }
 
-    static void add(DataType & data, TimeFrameIndex idx, ElementType const & elem,
+    static void add(DataType & data, ClockTicks time, ElementType const & elem,
                     NotifyObservers notify = NotifyObservers::No) {
-        data.addAtTime(idx, elem, notify);
+        data.addAtTime(time, elem, notify);
     }
 
     static bool starts_with(ElementType const & elem, float expected_x) {
@@ -109,9 +110,9 @@ struct RaggedTestTraits<PointData> {
     static ElementType sample2() { return Point2D<float>{4.0f, 5.0f}; }
     static ElementType sample3() { return Point2D<float>{7.0f, 8.0f}; }
 
-    static void add(DataType & data, TimeFrameIndex idx, ElementType const & elem,
+    static void add(DataType & data, ClockTicks time, ElementType const & elem,
                     NotifyObservers notify = NotifyObservers::No) {
-        data.addAtTime(idx, elem, notify);
+        data.addAtTime(time, elem, notify);
     }
 
     static bool starts_with(ElementType const & elem, float expected_x) {
@@ -119,4 +120,4 @@ struct RaggedTestTraits<PointData> {
     }
 };
 
-#endif // RAGGED_TEST_TRAITS_HPP
+#endif// RAGGED_TEST_TRAITS_HPP

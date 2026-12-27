@@ -15,15 +15,10 @@ std::shared_ptr<MaskData> apply_binary_image_algorithm(
         std::function<void(int)> const & progress_callback,
         bool preserve_empty_masks) {
 
-    auto result_mask_data = std::make_shared<MaskData>();
-
     if (!mask_data) {
         progress_callback(100);
-        return result_mask_data;
+        return std::make_shared<MaskData>();
     }
-
-    // Copy image size from input
-    result_mask_data->setImageSize(mask_data->getImageSize());
 
     // Get image dimensions
     auto image_size = mask_data->getImageSize();
@@ -31,26 +26,31 @@ std::shared_ptr<MaskData> apply_binary_image_algorithm(
         // Use default size if mask data doesn't specify
         image_size.width = 256;
         image_size.height = 256;
-        result_mask_data->setImageSize(image_size);
     }
 
     // Count total masks to process for progress calculation
     size_t const total_masks = mask_data->getTotalEntryCount();
 
     if (total_masks == 0) {
+        auto result_mask_data = std::make_shared<MaskData>();
+        result_mask_data->setImageSize(image_size);
         progress_callback(100);
         return result_mask_data;
     }
 
     progress_callback(0);
 
+    auto builder = MaskData::builder();
+    builder.reserve(total_masks);
     size_t processed_masks = 0;
 
-    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
+    for (auto const elem: mask_data->elements()) {
+        TimeFrameIndex const time = elem.time();
+        Mask2D const & mask = elem.data();
 
         if (mask.empty()) {
             if (preserve_empty_masks) {
-                result_mask_data->emplaceAtTime(TimeFrameIndex(time.getValue()), Mask2D());
+                builder.append(time, Mask2D{});
             }
             processed_masks++;
             continue;
@@ -63,11 +63,11 @@ std::shared_ptr<MaskData> apply_binary_image_algorithm(
         Image const processed_image = binary_processor(binary_image);
 
         // Convert processed image back to mask points
-        Mask2D const processed_mask = binary_image_to_mask(processed_image);
+        Mask2D processed_mask = binary_image_to_mask(processed_image);
 
         // Add the processed mask to result (only if it has points)
         if (!processed_mask.empty()) {
-            result_mask_data->addAtTime(time, processed_mask, NotifyObservers::No);
+            builder.append(time, std::move(processed_mask));
         }
 
         processed_masks++;
@@ -78,6 +78,8 @@ std::shared_ptr<MaskData> apply_binary_image_algorithm(
         progress_callback(progress);
     }
 
+    auto result_mask_data = std::move(builder).build();
+    result_mask_data->setImageSize(image_size);
     progress_callback(100);
     return result_mask_data;
 }

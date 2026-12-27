@@ -287,7 +287,7 @@ std::shared_ptr<LineData> lineKalmanGrouping(std::shared_ptr<LineData> line_data
 
         for (auto entity_id: entities_in_group) {
             // Find which frame this entity belongs to
-            auto time = line_data->getTimeByEntityId(entity_id);
+            auto time = line_data->findTimeByEntityId(entity_id);
             if (time.has_value()) {
                 ground_truth[time.value()][group_id] = entity_id;
             }

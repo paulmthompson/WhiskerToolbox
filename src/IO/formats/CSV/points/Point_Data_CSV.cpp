@@ -149,11 +149,12 @@ bool save(std::string const & filepath,
             out << format.header << format.line_delim.value;
         }
 
-        for (auto const & [time, entity_id, point]: point_data->flattened_data()) {
+        for (auto const elem: point_data->elements()) {
+            auto const & point = elem.data();
             if (format.nan_handling == NaNHandling::Skip && (std::isnan(point.x) || std::isnan(point.y))) {
                 continue;
             }
-            out << time.getValue();
+            out << elem.time().getValue();
             out << format.delimiter.value << point.x << format.delimiter.value << point.y;
             out << format.line_delim.value;
         }

@@ -113,7 +113,9 @@ std::shared_ptr<LineData> line_resample(
         progressCallback(0);
     }
 
-    for (auto const & [time, entity_id, line]: line_data->flattened_data()) {
+    for (auto const elem: line_data->elements()) {
+        auto const time = elem.time();
+        auto const & line = elem.data();
 
         Line2D new_line_at_time;
         if (!line.empty()) {
@@ -126,9 +128,7 @@ std::shared_ptr<LineData> line_resample(
             progressCallback(current_progress);
         }
 
-        if (!line_data->getAtTime(time).empty() || !new_line_at_time.empty()) {
-            resampled_line_map[time].push_back(std::move(new_line_at_time));
-        }
+        resampled_line_map[time].push_back(std::move(new_line_at_time));
     }
 
     result_line_data = std::make_shared<LineData>(resampled_line_map);

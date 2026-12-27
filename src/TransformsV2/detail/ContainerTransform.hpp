@@ -25,6 +25,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <string>
@@ -54,17 +55,17 @@ std::shared_ptr<OutContainer> applyElementTransform(
         return nullptr;
     }
 
-    auto output = std::make_shared<OutContainer>();
-    output->setTimeFrame(input.getTimeFrame());
+    // Stage transformed elements via zero-copy unbound builder
+    auto builder = OutContainer::builder();
+    builder.reserve(input.getTotalEntryCount());
 
     for (auto const & elem: input.elements()) {
         InElement const & data = extractElement<decltype(elem), InElement>(elem);
         OutElement result = transform->execute(data, params, ComputeContext{});
-        auto const time = extractTime(elem);
-        output->addAtTime(time, std::move(result), NotifyObservers::No);
+        builder.append(extractTime(elem), std::move(result));
     }
 
-    return output;
+    return std::move(builder).build(input.getTimeFrame());
 }
 
 /**
@@ -98,21 +99,30 @@ std::shared_ptr<OutContainer> applyTimeGroupedTransform(
 
     if constexpr (std::is_same_v<InContainer, RaggedAnalogTimeSeries> &&
                   std::is_same_v<OutContainer, AnalogTimeSeries>) {
-
-        auto const times_view = input.getTimesWithData();
-        std::vector<TimeFrameIndex> time_indices(times_view.begin(), times_view.end());
+        std::size_t const expected_times = input.getTimeCount();
+        std::vector<TimeFrameIndex> time_indices;
         std::vector<OutElement> output_values;
-        output_values.reserve(time_indices.size());
+        time_indices.reserve(expected_times);
+        output_values.reserve(expected_times);
 
-        for (auto time: time_indices) {
-            auto data_at_time = input.getSpanAtTime(time);
-            auto result = transform->execute(data_at_time, params);
+        std::vector<InElement> group_buffer;
+        auto const flush_group = [&](TimeFrameIndex time) {
+            auto result = transform->execute(std::span<InElement const>{group_buffer}, params);
+            time_indices.push_back(time);
+            output_values.push_back(result.empty() ? OutElement{} : result[0]);
+            group_buffer.clear();
+        };
 
-            if (!result.empty()) {
-                output_values.push_back(result[0]);
-            } else {
-                output_values.push_back(OutElement{});
+        std::optional<TimeFrameIndex> current_time;
+        for (auto const elem: input.elements()) {
+            if (current_time.has_value() && elem.time() != *current_time) {
+                flush_group(*current_time);
             }
+            current_time = elem.time();
+            group_buffer.push_back(elem.value());
+        }
+        if (current_time.has_value()) {
+            flush_group(*current_time);
         }
 
         auto output = std::make_shared<AnalogTimeSeries>(std::move(output_values), std::move(time_indices));

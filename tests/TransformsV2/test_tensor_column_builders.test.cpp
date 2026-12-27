@@ -149,11 +149,11 @@ std::shared_ptr<DigitalEventSeries> createEventSeries(
  */
 std::shared_ptr<PointData> createPointData(
         std::vector<std::pair<int64_t, Point2D<float>>> const & points) {
-    auto data = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const & [time, point]: points) {
-        data->addAtTime(TimeFrameIndex(time), point, NotifyObservers::No);
+        builder.append(TimeFrameIndex(time), point);
     }
-    return data;
+    return std::move(builder).build();
 }
 
 /**

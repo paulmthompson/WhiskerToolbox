@@ -119,44 +119,40 @@ std::shared_ptr<DigitalIntervalSeries> lineGroupToIntervals(
     // Convert to unordered_set for O(1) lookup
     std::unordered_set<EntityId> const group_entity_set(group_entities.begin(), group_entities.end());
 
-    // Get all times with data
-    auto times_view = line_data->getTimesWithData();
-    std::vector<TimeFrameIndex> all_times(times_view.begin(), times_view.end());
-
-    if (all_times.empty()) {
+    size_t const total_times = line_data->getTimeCount();
+    if (total_times == 0) {
         std::cerr << "lineGroupToIntervals: No data found in LineData" << std::endl;
         return std::make_shared<DigitalIntervalSeries>();// Return empty series
     }
 
-    // Sort times to ensure sequential processing
-    std::ranges::sort(all_times);
-
     progressCallback(10);
 
-    // For each time, check if any entity at that time is in the target group
-    std::vector<bool> frame_active(all_times.size(), false);
+    // Single pass over elements() (contiguously grouped in ascending TimeFrameIndex order)
+    std::vector<TimeFrameIndex> all_times;
+    std::vector<bool> frame_active;
+    all_times.reserve(total_times);
+    frame_active.reserve(total_times);
 
-    for (size_t i = 0; i < all_times.size(); ++i) {
-        auto const time = all_times[i];
-        auto entity_ids = line_data->getEntityIdsAtTime(time);
-
-        // Check if any entity is in the group
-        bool has_group_member = false;
-        for (auto entity_id: entity_ids) {
-            if (group_entity_set.contains(entity_id)) {
-                has_group_member = true;
-                break;
+    bool has_group_member = false;
+    for (auto const elem: line_data->elements()) {
+        if (all_times.empty() || elem.time() != all_times.back()) {
+            if (!all_times.empty()) {
+                frame_active.push_back(params->track_presence ? has_group_member : !has_group_member);
+                size_t const done = frame_active.size();
+                if (done % 100 == 0 || done == total_times) {
+                    int const progress = 10 + static_cast<int>((static_cast<double>(done) * 60.0) / static_cast<double>(total_times));
+                    progressCallback(progress);
+                }
             }
+            all_times.push_back(elem.time());
+            has_group_member = false;
         }
-
-        // Set frame_active based on track_presence parameter
-        frame_active[i] = params->track_presence ? has_group_member : !has_group_member;
-
-        // Update progress periodically
-        if (i % 100 == 0 || i == all_times.size() - 1) {
-            int const progress = 10 + static_cast<int>((static_cast<double>(i) * 60.0) / static_cast<double>(all_times.size()));
-            progressCallback(progress);
+        if (!has_group_member && group_entity_set.contains(elem.id())) {
+            has_group_member = true;
         }
+    }
+    if (!all_times.empty()) {
+        frame_active.push_back(params->track_presence ? has_group_member : !has_group_member);
     }
 
     progressCallback(70);

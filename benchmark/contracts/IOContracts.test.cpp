@@ -228,7 +228,7 @@ TEST_CASE("IO CSV PointData save and load allocate O(N) bytes",
         points.setIdentityContext("bench_points", &registry);
         for (std::size_t i = 0; i < n; ++i) {
             points.addAtTime(
-                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    ClockTicks{static_cast<std::int64_t>(i)},
                     Point2D<float>{static_cast<float>(i) * 0.5f, static_cast<float>(i) * 0.25f},
                     NotifyObservers::No);
         }
@@ -285,7 +285,7 @@ TEST_CASE("IO CSV LineData single-file save and load allocate O(N) bytes",
                          Point2D<float>{5.0f, y + 0.5f},
                          Point2D<float>{7.5f, y + 1.5f},
                          Point2D<float>{10.0f, y}});
-            lines.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, std::move(line), NotifyObservers::No);
+            lines.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, std::move(line), NotifyObservers::No);
         }
         return lines;
     };
@@ -335,7 +335,7 @@ TEST_CASE("IO CSV MaskData RLE save and load allocate O(N) bytes",
                     pts.emplace_back(x, y);
                 }
             }
-            masks.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Mask2D(std::move(pts)), NotifyObservers::No);
+            masks.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, Mask2D(std::move(pts)), NotifyObservers::No);
         }
         return masks;
     };
@@ -458,7 +458,7 @@ TEST_CASE("End-to-end CSVLoader::load + DataManager::setData PointData allocatio
         points.setIdentityContext("seed", &reg);
         for (std::size_t i = 0; i < kRows; ++i) {
             points.addAtTime(
-                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    ClockTicks{static_cast<std::int64_t>(i)},
                     Point2D<float>{static_cast<float>(i) * 0.5f, static_cast<float>(i) * 0.25f},
                     NotifyObservers::No);
         }

@@ -52,7 +52,7 @@ private:
             std::vector<Point2D<float>> points = {
                     {static_cast<float>(t), 0.0f},
                     {static_cast<float>(t + 1), 1.0f}};
-            singleSampleLines->addAtTime(TimeFrameIndex(t), Line2D(points), NotifyObservers::No);
+            singleSampleLines->addAtTime(ClockTicks{t}, Line2D(points), NotifyObservers::No);
         }
         m_dataManager.setData<LineData>("SingleSampleLines", singleSampleLines, TimeKey("test_time"));
 
@@ -63,7 +63,7 @@ private:
         // t=0: one line
         {
             std::vector<Point2D<float>> points = {{0.0f, 0.0f}, {1.0f, 1.0f}};
-            multiSampleLines->addAtTime(TimeFrameIndex(0), Line2D(points), NotifyObservers::No);
+            multiSampleLines->addAtTime(ClockTicks{0}, Line2D(points), NotifyObservers::No);
         }
 
         // t=1: three lines (multi-sample)
@@ -71,29 +71,29 @@ private:
             std::vector<Point2D<float>> points1 = {{1.0f, 0.0f}, {2.0f, 1.0f}};
             std::vector<Point2D<float>> points2 = {{1.0f, 1.0f}, {2.0f, 2.0f}};
             std::vector<Point2D<float>> points3 = {{1.0f, 2.0f}, {2.0f, 3.0f}};
-            multiSampleLines->addAtTime(TimeFrameIndex(1), Line2D(points1), NotifyObservers::No);
-            multiSampleLines->addAtTime(TimeFrameIndex(1), Line2D(points2), NotifyObservers::No);
-            multiSampleLines->addAtTime(TimeFrameIndex(1), Line2D(points3), NotifyObservers::No);
+            multiSampleLines->addAtTime(ClockTicks{1}, Line2D(points1), NotifyObservers::No);
+            multiSampleLines->addAtTime(ClockTicks{1}, Line2D(points2), NotifyObservers::No);
+            multiSampleLines->addAtTime(ClockTicks{1}, Line2D(points3), NotifyObservers::No);
         }
 
         // t=2: one line
         {
             std::vector<Point2D<float>> points = {{2.0f, 0.0f}, {3.0f, 1.0f}};
-            multiSampleLines->addAtTime(TimeFrameIndex(2), Line2D(points), NotifyObservers::No);
+            multiSampleLines->addAtTime(ClockTicks{2}, Line2D(points), NotifyObservers::No);
         }
 
         // t=3: two lines (multi-sample)
         {
             std::vector<Point2D<float>> points1 = {{3.0f, 0.0f}, {4.0f, 1.0f}};
             std::vector<Point2D<float>> points2 = {{3.0f, 1.0f}, {4.0f, 2.0f}};
-            multiSampleLines->addAtTime(TimeFrameIndex(3), Line2D(points1), NotifyObservers::No);
-            multiSampleLines->addAtTime(TimeFrameIndex(3), Line2D(points2), NotifyObservers::No);
+            multiSampleLines->addAtTime(ClockTicks{3}, Line2D(points1), NotifyObservers::No);
+            multiSampleLines->addAtTime(ClockTicks{3}, Line2D(points2), NotifyObservers::No);
         }
 
         // t=4: one line
         {
             std::vector<Point2D<float>> points = {{4.0f, 0.0f}, {5.0f, 1.0f}};
-            multiSampleLines->addAtTime(TimeFrameIndex(4), Line2D(points), NotifyObservers::No);
+            multiSampleLines->addAtTime(ClockTicks{4}, Line2D(points), NotifyObservers::No);
         }
 
         m_dataManager.setData<LineData>("MultiSampleLines", multiSampleLines, TimeKey("test_time"));
@@ -106,8 +106,8 @@ private:
         {
             std::vector<Point2D<float>> points1 = {{0.0f, 10.0f}, {1.0f, 11.0f}};
             std::vector<Point2D<float>> points2 = {{0.0f, 12.0f}, {1.0f, 13.0f}};
-            conflictMultiSampleLines->addAtTime(TimeFrameIndex(0), Line2D(points1), NotifyObservers::No);
-            conflictMultiSampleLines->addAtTime(TimeFrameIndex(0), Line2D(points2), NotifyObservers::No);
+            conflictMultiSampleLines->addAtTime(ClockTicks{0}, Line2D(points1), NotifyObservers::No);
+            conflictMultiSampleLines->addAtTime(ClockTicks{0}, Line2D(points2), NotifyObservers::No);
         }
 
         // t=1,2,3,4: one line each
@@ -115,7 +115,7 @@ private:
             std::vector<Point2D<float>> points = {
                     {static_cast<float>(t), 10.0f},
                     {static_cast<float>(t + 1), 11.0f}};
-            conflictMultiSampleLines->addAtTime(TimeFrameIndex(t), Line2D(points), NotifyObservers::No);
+            conflictMultiSampleLines->addAtTime(ClockTicks{t}, Line2D(points), NotifyObservers::No);
         }
 
         m_dataManager.setData<LineData>("ConflictMultiSampleLines", conflictMultiSampleLines, TimeKey("test_time"));
@@ -397,18 +397,20 @@ TEST_CASE("TableView PointData Multi-Sample Validation", "[TableView][MultiSampl
 
     SECTION("Mixed line and point sources - only one multi-sample allowed") {
         // Create single-sample LineData
-        auto singleLineData = std::make_shared<LineData>();
+        auto line_builder = LineData::builder();
         std::vector<float> xs = {0.0f, 10.0f, 20.0f};
         std::vector<float> ys = {0.0f, 5.0f, 10.0f};
-        singleLineData->emplaceAtTime(TimeFrameIndex(10), xs, ys);
-        singleLineData->emplaceAtTime(TimeFrameIndex(20), xs, ys);
+        line_builder.append(TimeFrameIndex(10), Line2D(xs, ys));
+        line_builder.append(TimeFrameIndex(20), Line2D(xs, ys));
+        auto singleLineData = std::move(line_builder).build();
         dm->setData<LineData>("SingleLines", singleLineData, timeKey);
 
         // Create multi-sample PointData
-        auto multiPointData = std::make_shared<PointData>();
-        multiPointData->addAtTime(TimeFrameIndex(10), {5.0f, 10.0f}, NotifyObservers::No);
-        multiPointData->addAtTime(TimeFrameIndex(10), {15.0f, 20.0f}, NotifyObservers::No);
-        multiPointData->addAtTime(TimeFrameIndex(20), {25.0f, 30.0f}, NotifyObservers::No);
+        auto point_builder = PointData::builder();
+        point_builder.append(TimeFrameIndex(10), Point2D<float>{5.0f, 10.0f});
+        point_builder.append(TimeFrameIndex(10), Point2D<float>{15.0f, 20.0f});
+        point_builder.append(TimeFrameIndex(20), Point2D<float>{25.0f, 30.0f});
+        auto multiPointData = std::move(point_builder).build();
         dm->setData<PointData>("MultiPoints", multiPointData, timeKey);
 
         // This should work - only PointData has multi-samples
@@ -434,22 +436,24 @@ TEST_CASE("TableView PointData Multi-Sample Validation", "[TableView][MultiSampl
 
     SECTION("Multiple multi-sample sources should fail validation") {
         // Create multi-sample LineData
-        auto multiLineData = std::make_shared<LineData>();
+        auto line_builder = LineData::builder();
         std::vector<float> xs1 = {0.0f, 10.0f};
         std::vector<float> ys1 = {0.0f, 5.0f};
         std::vector<float> xs2 = {20.0f, 30.0f};
         std::vector<float> ys2 = {10.0f, 15.0f};
 
-        multiLineData->emplaceAtTime(TimeFrameIndex(10), xs1, ys1);
-        multiLineData->emplaceAtTime(TimeFrameIndex(10), xs2, ys2);// Multiple lines at same time
-        multiLineData->emplaceAtTime(TimeFrameIndex(20), xs1, ys1);
+        line_builder.append(TimeFrameIndex(10), Line2D(xs1, ys1));
+        line_builder.append(TimeFrameIndex(10), Line2D(xs2, ys2));// Multiple lines at same time
+        line_builder.append(TimeFrameIndex(20), Line2D(xs1, ys1));
+        auto multiLineData = std::move(line_builder).build();
         dm->setData<LineData>("MultiLines", multiLineData, timeKey);
 
         // Create multi-sample PointData
-        auto multiPointData = std::make_shared<PointData>();
-        multiPointData->addAtTime(TimeFrameIndex(10), {5.0f, 10.0f}, NotifyObservers::No);
-        multiPointData->addAtTime(TimeFrameIndex(10), {15.0f, 20.0f}, NotifyObservers::No);// Multiple points at same time
-        multiPointData->addAtTime(TimeFrameIndex(20), {25.0f, 30.0f}, NotifyObservers::No);
+        auto point_builder = PointData::builder();
+        point_builder.append(TimeFrameIndex(10), Point2D<float>{5.0f, 10.0f});
+        point_builder.append(TimeFrameIndex(10), Point2D<float>{15.0f, 20.0f});// Multiple points at same time
+        point_builder.append(TimeFrameIndex(20), Point2D<float>{25.0f, 30.0f});
+        auto multiPointData = std::move(point_builder).build();
         dm->setData<PointData>("MultiPoints", multiPointData, timeKey);
 
         // Validation should catch this and reject

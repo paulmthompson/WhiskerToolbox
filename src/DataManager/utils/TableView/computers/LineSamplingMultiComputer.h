@@ -90,10 +90,13 @@ public:
 
         for (size_t r = 0; r < rowCount; ++r) {
             TimeFrameIndex const tfIndex = indices[r];
+            ClockTicks const ticks = (targetTF != nullptr && targetTF->getTotalFrameCount() > 0)
+                                             ? targetTF->getTimeAtIndex(tfIndex)
+                                             : ClockTicks{tfIndex.getValue()};
 
             // Get all entries (Line2D + EntityId pairs) at this time
-            auto entity_ids = m_lineSource->getEntityIdsAtTime(tfIndex, *targetTF);
-            auto lines = m_lineSource->getAtTime(tfIndex, *targetTF);
+            auto entity_ids = m_lineSource->getEntityIdsAtTime(ticks);
+            auto lines = m_lineSource->getAtTime(ticks);
 
 
             if (lines.empty()) {

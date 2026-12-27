@@ -32,10 +32,10 @@ TEST_CASE("commitNewLineAtTime creates entity on empty frame", "[LineDrawOperati
 
     Line2D const line({Point2D<float>{10.0f, 20.0f}});
     auto const entity_id =
-            commitNewLineAtTime(line_data, TimeFrameIndex{5}, line, NotifyObservers::No);
+            commitNewLineAtTime(line_data, ClockTicks{5}, line, NotifyObservers::No);
     REQUIRE(entity_id.has_value());
     REQUIRE(line_data.getTotalEntryCount() == 1);
-    REQUIRE(entityExistsAtTime(line_data, entity_id.value(), TimeFrameIndex{5}));
+    REQUIRE(entityExistsAtTime(line_data, entity_id.value(), ClockTicks{5}));
 }
 
 TEST_CASE("commitNewLineAtTime supports multiple lines on same frame", "[LineDrawOperations]") {
@@ -44,12 +44,12 @@ TEST_CASE("commitNewLineAtTime supports multiple lines on same frame", "[LineDra
 
     auto const first_id =
             commitNewLineAtTime(line_data,
-                                TimeFrameIndex{7},
+                                ClockTicks{7},
                                 Line2D({Point2D<float>{1.0f, 2.0f}}),
                                 NotifyObservers::No);
     auto const second_id =
             commitNewLineAtTime(line_data,
-                                TimeFrameIndex{7},
+                                ClockTicks{7},
                                 Line2D({Point2D<float>{3.0f, 4.0f}}),
                                 NotifyObservers::No);
 
@@ -65,10 +65,28 @@ TEST_CASE("entityExistsAtTime matches entity frame", "[LineDrawOperations]") {
 
     auto const entity_id =
             commitNewLineAtTime(line_data,
-                                TimeFrameIndex{3},
+                                ClockTicks{3},
                                 Line2D({Point2D<float>{0.0f, 0.0f}}),
                                 NotifyObservers::No);
     REQUIRE(entity_id.has_value());
-    REQUIRE(entityExistsAtTime(line_data, entity_id.value(), TimeFrameIndex{3}));
-    REQUIRE_FALSE(entityExistsAtTime(line_data, entity_id.value(), TimeFrameIndex{4}));
+    REQUIRE(entityExistsAtTime(line_data, entity_id.value(), ClockTicks{3}));
+    REQUIRE_FALSE(entityExistsAtTime(line_data, entity_id.value(), ClockTicks{4}));
+}
+
+TEST_CASE("commitNewLineAtTime and entityExistsAtTime resolve non-unit ClockTicks stride", "[LineDrawOperations]") {
+    EntityRegistry registry;
+    LineData line_data;
+    line_data.setTimeFrame(std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30}));
+    line_data.setIdentityContext("test_lines", &registry);
+
+    auto const entity_id =
+            commitNewLineAtTime(line_data,
+                                ClockTicks{20},
+                                Line2D({Point2D<float>{5.0f, 6.0f}}),
+                                NotifyObservers::No);
+    REQUIRE(entity_id.has_value());
+    REQUIRE(entityExistsAtTime(line_data, entity_id.value(), ClockTicks{20}));
+    // Nearest-clock resolution matches nearby timestamp between frames
+    REQUIRE(entityExistsAtTime(line_data, entity_id.value(), ClockTicks{22}));
+    REQUIRE_FALSE(entityExistsAtTime(line_data, entity_id.value(), ClockTicks{10}));
 }

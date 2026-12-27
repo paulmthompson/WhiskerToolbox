@@ -303,15 +303,15 @@ private:
                  .expected_key_count = 1});
 
         // 9. ("csv", Mask) (+ OpenCV image Mask below)
-        MaskData sample_masks;
-        sample_masks.addAtTime(TimeFrameIndex{1},
-                               Mask2D{Point2D<uint32_t>{1, 1}, Point2D<uint32_t>{2, 1}},
-                               NotifyObservers::No);
-        sample_masks.setImageSize(ImageSize{.width = 16, .height = 16});
+        auto sample_masks_builder = MaskData::builder();
+        sample_masks_builder.append(TimeFrameIndex{1},
+                                    Mask2D{Point2D<uint32_t>{1, 1}, Point2D<uint32_t>{2, 1}});
+        auto sample_masks = std::move(sample_masks_builder).build();
+        sample_masks->setImageSize(ImageSize{.width = 16, .height = 16});
 
         auto const mask_rle_csv = (dir / "masks_rle.csv").string();
         REQUIRE(registry.trySave("csv", DM_DataType::Mask, mask_rle_csv,
-                                 nlohmann::json::object(), &sample_masks)
+                                 nlohmann::json::object(), sample_masks.get())
                         .success);
         addCase("csv", DM_DataType::Mask,
                 {.case_name = "rle_mask_csv",
@@ -454,7 +454,7 @@ private:
                                  nlohmann::json{{"image_width", 16},
                                                 {"image_height", 16},
                                                 {"overwrite_existing", true}},
-                                 &sample_masks)
+                                 sample_masks.get())
                         .success);
         addCase("image", DM_DataType::Mask,
                 {.case_name = "opencv_png_masks",
@@ -853,6 +853,7 @@ TEST_CASE("SchemaLoadContract semantic regression checks for Bugs 1, 2, 3, and c
         auto const single_ui_json = roundTripThroughAutoParamWidget(
                 schema, nlohmann::json{{"all_bodyparts", false}, {"bodypart", "ear_l"}});
         auto dm_single = std::make_shared<DataManager>();
+        dm_single->setTime(TimeKey("time"), std::make_shared<TimeFrame>(std::vector<int>{0, 1, 2}), true);
         auto const res_single = runLoadDataCommand(
                 dm_single, nullptr,
                 {.data_key = "dlc_ear",
@@ -864,7 +865,7 @@ TEST_CASE("SchemaLoadContract semantic regression checks for Bugs 1, 2, 3, and c
         REQUIRE(res_single.affected_keys == std::vector<std::string>{"dlc_ear"});
         auto const ear_pts = dm_single->getData<PointData>("dlc_ear");
         REQUIRE(ear_pts != nullptr);
-        auto const f0 = ear_pts->getAtTime(TimeFrameIndex{0});
+        auto const f0 = ear_pts->getAtTime(ClockTicks{0});
         REQUIRE(f0.size() == 1);
         CHECK(f0[0].x == Catch::Approx(30.0f));
         CHECK(f0[0].y == Catch::Approx(40.0f));

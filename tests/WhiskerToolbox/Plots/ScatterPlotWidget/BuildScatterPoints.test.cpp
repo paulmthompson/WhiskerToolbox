@@ -367,9 +367,9 @@ TEST_CASE("buildScatterPoints: TensorEntityId x TensorEntityId same-buffer fast 
     auto hosted_whiskers = dm->getData<LineData>("whiskers");
     REQUIRE(hosted_whiskers != nullptr);
     std::vector<EntityId> const line_eids = {
-            hosted_whiskers->addAtTime(TimeFrameIndex{42}, sample_line, NotifyObservers::No),
-            hosted_whiskers->addAtTime(TimeFrameIndex{42}, sample_line, NotifyObservers::No),
-            hosted_whiskers->addAtTime(TimeFrameIndex{75}, sample_line, NotifyObservers::No)};
+            hosted_whiskers->addAtTime(ClockTicks{42}, sample_line, NotifyObservers::No),
+            hosted_whiskers->addAtTime(ClockTicks{42}, sample_line, NotifyObservers::No),
+            hosted_whiskers->addAtTime(ClockTicks{75}, sample_line, NotifyObservers::No)};
     REQUIRE(line_eids.size() == 3U);
 
     auto unit = std::make_shared<DigitalEventSeries>();

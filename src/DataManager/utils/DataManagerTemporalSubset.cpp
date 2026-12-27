@@ -15,9 +15,13 @@
 #include "Points/Point_Data.hpp"
 #include "RaggedTimeSeries/RaggedTimeSeries.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TimeFrame/ClockTicks.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -68,7 +72,25 @@ createTemporalSubsetImpl(DataTypeVariant const & source,
                                      std::is_same_v<T, LineData> ||
                                      std::is_same_v<T, PointData> ||
                                      std::is_same_v<T, RaggedAnalogTimeSeries>) {
-                    return T::createView(ptr, interval.start, interval.end);
+                    if (auto const tf = ptr->getTimeFrame();
+                        tf && tf->getTotalFrameCount() > 0) {
+                        int const frame_count = tf->getTotalFrameCount();
+                        if (interval.end.getValue() < 0 || interval.start.getValue() >= frame_count) {
+                            return T::createView(ptr, ClockTicks{1}, ClockTicks{0});
+                        }
+                        TimeFrameIndex const clamped_start{
+                                std::max<std::int64_t>(0, interval.start.getValue())};
+                        TimeFrameIndex const clamped_end{
+                                std::min<std::int64_t>(frame_count - 1, interval.end.getValue())};
+                        return T::createView(
+                                ptr,
+                                tf->getTimeAtIndex(clamped_start),
+                                tf->getTimeAtIndex(clamped_end));
+                    }
+                    return T::createView(
+                            ptr,
+                            ClockTicks{interval.start.getValue()},
+                            ClockTicks{interval.end.getValue()});
                 } else {
                     error_message =
                             "createTemporalSubset: unhandled data type " +

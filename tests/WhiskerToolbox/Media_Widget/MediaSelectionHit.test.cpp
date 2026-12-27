@@ -82,10 +82,10 @@ TEST_CASE("findBestEntityAtPosition prefers closest point over farther line", "[
     point_data->setImageSize(image_size);
 
     Line2D line({Point2D<float>{100.0f, 150.0f}, Point2D<float>{200.0f, 150.0f}});
-    line_data->addAtTime(TimeFrameIndex{0}, line, NotifyObservers::No);
+    line_data->addAtTime(ClockTicks{0}, line, NotifyObservers::No);
 
     Point2D<float> point{150.0f, 120.0f};
-    point_data->addAtTime(TimeFrameIndex{0}, point, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, point, NotifyObservers::No);
 
     MediaWidgetState state;
     Media_Window window(data_manager);
@@ -119,10 +119,10 @@ TEST_CASE("findBestEntityAtPosition picks closest line across multiple keys", "[
     near_line->setImageSize(image_size);
     far_line->setImageSize(image_size);
 
-    near_line->addAtTime(TimeFrameIndex{0},
+    near_line->addAtTime(ClockTicks{0},
                          Line2D({Point2D<float>{100.0f, 100.0f}, Point2D<float>{200.0f, 100.0f}}),
                          NotifyObservers::No);
-    far_line->addAtTime(TimeFrameIndex{0},
+    far_line->addAtTime(ClockTicks{0},
                         Line2D({Point2D<float>{100.0f, 200.0f}, Point2D<float>{200.0f, 200.0f}}),
                         NotifyObservers::No);
 
@@ -158,10 +158,10 @@ TEST_CASE("findBestEntityAtPosition honors SelectToolPrefs key filter", "[MediaS
     near_line->setImageSize(image_size);
     far_line->setImageSize(image_size);
 
-    near_line->addAtTime(TimeFrameIndex{0},
+    near_line->addAtTime(ClockTicks{0},
                          Line2D({Point2D<float>{100.0f, 100.0f}, Point2D<float>{200.0f, 100.0f}}),
                          NotifyObservers::No);
-    far_line->addAtTime(TimeFrameIndex{0},
+    far_line->addAtTime(ClockTicks{0},
                         Line2D({Point2D<float>{100.0f, 200.0f}, Point2D<float>{200.0f, 200.0f}}),
                         NotifyObservers::No);
 

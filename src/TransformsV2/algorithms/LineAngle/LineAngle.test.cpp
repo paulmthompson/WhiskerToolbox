@@ -16,6 +16,7 @@
 #include "fixtures/scenarios/line/geometry_scenarios.hpp"
 
 #include <cmath>
+#include <numeric>
 
 using namespace Neuralyzer::Transforms::V2;
 using namespace Neuralyzer::Transforms::V2::Examples;
@@ -27,7 +28,7 @@ using Catch::Matchers::WithinAbs;
 
 // Helper to extract Line2D from LineData at a given time
 static Line2D getLineAt(LineData const * line_data, TimeFrameIndex time) {
-    auto lines_at_time = line_data->getAtTime(time);
+    auto lines_at_time = line_data->getAtTime(ClockTicks{time.getValue()});
     for (auto const & line: lines_at_time) {
         return line;// Return the first line at this time
     }
@@ -434,7 +435,9 @@ TEST_CASE("V2 DataManager Integration: LineAngle via load_data_from_json_config_
     using namespace pipeline_json_test;
 
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(400);
+    std::iota(times.begin(), times.end(), 0);
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     auto two_timesteps_data = line_scenarios::json_pipeline_two_timesteps();
@@ -462,11 +465,11 @@ TEST_CASE("V2 DataManager Integration: LineAngle via load_data_from_json_config_
         REQUIRE(result_angles != nullptr);
         REQUIRE(result_angles->getTimeCount() == 2);
 
-        auto values_t100 = result_angles->getDataAtTime(TimeFrameIndex(100));
+        auto values_t100 = result_angles->getSpanAtTime(ClockTicks{100});
         REQUIRE(values_t100.size() == 1);
         REQUIRE_THAT(values_t100[0], WithinAbs(0.0f, 0.001f));
 
-        auto values_t200 = result_angles->getDataAtTime(TimeFrameIndex(200));
+        auto values_t200 = result_angles->getSpanAtTime(ClockTicks{200});
         REQUIRE(values_t200.size() == 1);
         REQUIRE_THAT(values_t200[0], WithinAbs(45.0f, 0.001f));
     }
@@ -488,15 +491,15 @@ TEST_CASE("V2 DataManager Integration: LineAngle via load_data_from_json_config_
         REQUIRE(result_angles != nullptr);
         REQUIRE(result_angles->getTimeCount() == 3);
 
-        auto values_t100 = result_angles->getDataAtTime(TimeFrameIndex(100));
+        auto values_t100 = result_angles->getSpanAtTime(ClockTicks{100});
         REQUIRE(values_t100.size() == 1);
         REQUIRE_THAT(values_t100[0], WithinAbs(0.0f, 0.001f));
 
-        auto values_t200 = result_angles->getDataAtTime(TimeFrameIndex(200));
+        auto values_t200 = result_angles->getSpanAtTime(ClockTicks{200});
         REQUIRE(values_t200.size() == 1);
         REQUIRE_THAT(values_t200[0], WithinAbs(90.0f, 0.001f));
 
-        auto values_t300 = result_angles->getDataAtTime(TimeFrameIndex(300));
+        auto values_t300 = result_angles->getSpanAtTime(ClockTicks{300});
         REQUIRE(values_t300.size() == 1);
         REQUIRE_THAT(values_t300[0], WithinAbs(45.0f, 0.001f));
     }
@@ -519,12 +522,12 @@ TEST_CASE("V2 DataManager Integration: LineAngle via load_data_from_json_config_
         REQUIRE(result_angles != nullptr);
         REQUIRE(result_angles->getTimeCount() == 2);
 
-        auto values_t100 = result_angles->getDataAtTime(TimeFrameIndex(100));
+        auto values_t100 = result_angles->getSpanAtTime(ClockTicks{100});
         REQUIRE(values_t100.size() == 1);
         REQUIRE(values_t100[0] >= -180.0f);
         REQUIRE(values_t100[0] <= 180.0f);
 
-        auto values_t200 = result_angles->getDataAtTime(TimeFrameIndex(200));
+        auto values_t200 = result_angles->getSpanAtTime(ClockTicks{200});
         REQUIRE(values_t200.size() == 1);
         REQUIRE(values_t200[0] >= -180.0f);
         REQUIRE(values_t200[0] <= 180.0f);
@@ -551,11 +554,11 @@ TEST_CASE("V2 DataManager Integration: LineAngle via load_data_from_json_config_
         REQUIRE(result_angles != nullptr);
         REQUIRE(result_angles->getTimeCount() == 2);
 
-        auto values_t100 = result_angles->getDataAtTime(TimeFrameIndex(100));
+        auto values_t100 = result_angles->getSpanAtTime(ClockTicks{100});
         REQUIRE(values_t100.size() == 1);
         REQUIRE_THAT(values_t100[0], WithinAbs(-90.0f, 0.001f));
 
-        auto values_t200 = result_angles->getDataAtTime(TimeFrameIndex(200));
+        auto values_t200 = result_angles->getSpanAtTime(ClockTicks{200});
         REQUIRE(values_t200.size() == 1);
         REQUIRE_THAT(values_t200[0], WithinAbs(-45.0f, 0.001f));
     }

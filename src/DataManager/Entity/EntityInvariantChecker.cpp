@@ -355,10 +355,10 @@ void auditRaggedContainer(
                     << ") returned nullopt for stored element at flat_idx=" << flat_idx;
                 recordViolation(report, oss.str());
             }
-            auto const looked_up_time = container.getTimeByEntityId(id);
+            auto const looked_up_time = container.findTimeByEntityId(id);
             if (!looked_up_time.has_value() || *looked_up_time != t) {
                 std::ostringstream oss;
-                oss << "Container '" << key << "' getTimeByEntityId(" << id.id
+                oss << "Container '" << key << "' findTimeByEntityId(" << id.id
                     << ") failed to match stored time=" << t.getValue();
                 recordViolation(report, oss.str());
             }

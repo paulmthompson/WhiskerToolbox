@@ -28,6 +28,8 @@
 #include "Media/Media_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TimeFrame/ClockTicks.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -70,6 +72,30 @@ struct SlotAssembler::Impl {
 // ════════════════════════════════════════════════════════════════════════════
 
 namespace {
+
+/// Resolve an inference frame index on the primary media clock to physical ClockTicks.
+/// Prefers the TimeFrame attached to the `"media"` MediaData (when present and non-empty),
+/// then `TimeKey("media")`, then the default DataManager clock, and falls back to the raw
+/// frame index only when no non-empty TimeFrame is registered.
+[[nodiscard]] ClockTicks resolveInferenceFrameToClockTicks(
+        DataManager & dm,
+        TimeFrameIndex frame) {
+    if (auto const media = dm.getData<MediaData>("media")) {
+        if (auto const media_tf = media->getTimeFrame();
+            media_tf && media_tf->getTotalFrameCount() > 0) {
+            return media_tf->getTimeAtIndex(frame);
+        }
+    }
+    if (auto const media_tf = dm.getTime(TimeKey("media"));
+        media_tf && media_tf->getTotalFrameCount() > 0) {
+        return media_tf->getTimeAtIndex(frame);
+    }
+    if (auto const default_tf = dm.getTime();
+        default_tf && default_tf->getTotalFrameCount() > 0) {
+        return default_tf->getTimeAtIndex(frame);
+    }
+    return ClockTicks{frame.getValue()};
+}
 
 [[nodiscard]] std::vector<dl::TensorSlotDescriptor>
 effectiveOutputSlotsFor(
@@ -215,8 +241,9 @@ dl::EncoderContext makeDynamicSlotEncoderContext(
                         return std::nullopt;
                     }
 
-                    auto points_at_frame =
-                            point_data->getAtTime(TimeFrameIndex(frame));
+                    auto const ticks = resolveInferenceFrameToClockTicks(
+                            dm, TimeFrameIndex(frame));
+                    auto points_at_frame = point_data->getAtTime(ticks);
                     std::vector<Point2D<float>> points_vec;
                     points_vec.reserve(
                             static_cast<std::size_t>(points_at_frame.size()));
@@ -232,8 +259,9 @@ dl::EncoderContext makeDynamicSlotEncoderContext(
                         return std::nullopt;
                     }
 
-                    auto masks_at_frame =
-                            mask_data->getAtTime(TimeFrameIndex(frame));
+                    auto const ticks = resolveInferenceFrameToClockTicks(
+                            dm, TimeFrameIndex(frame));
+                    auto masks_at_frame = mask_data->getAtTime(ticks);
                     Mask2D mask_to_encode;
                     for (auto const & m: masks_at_frame) {
                         mask_to_encode = m;
@@ -248,8 +276,9 @@ dl::EncoderContext makeDynamicSlotEncoderContext(
                         return std::nullopt;
                     }
 
-                    auto lines_at_frame =
-                            line_data->getAtTime(TimeFrameIndex(frame));
+                    auto const ticks = resolveInferenceFrameToClockTicks(
+                            dm, TimeFrameIndex(frame));
+                    auto lines_at_frame = line_data->getAtTime(ticks);
                     Line2D line_to_encode;
                     for (auto const & l: lines_at_frame) {
                         line_to_encode = l;
@@ -772,6 +801,7 @@ void writeDecodedGeometryToDataManager(
         dl::DecodedGeometryVariant decoded,
         ImageSize source_image_size) {
     assertOutputDataKeyReady(dm, data_key);
+    auto const ticks = resolveInferenceFrameToClockTicks(dm, frame_idx);
 
     std::visit(
             [&](auto && geometry) {
@@ -786,7 +816,7 @@ void writeDecodedGeometryToDataManager(
                     }
                     ensureMaskDataImageSize(*mask_data, source_image_size);
                     mask_data->addAtTime(
-                            frame_idx,
+                            ticks,
                             std::forward<decltype(geometry)>(geometry),
                             NotifyObservers::Yes);
                 } else if constexpr (std::is_same_v<GeometryT, Point2D<float>>) {
@@ -795,7 +825,7 @@ void writeDecodedGeometryToDataManager(
                         return;
                     }
                     point_data->addAtTime(
-                            frame_idx,
+                            ticks,
                             std::forward<decltype(geometry)>(geometry),
                             NotifyObservers::Yes);
                 } else if constexpr (std::is_same_v<GeometryT, Line2D>) {
@@ -807,7 +837,7 @@ void writeDecodedGeometryToDataManager(
                         return;
                     }
                     line_data->addAtTime(
-                            frame_idx,
+                            ticks,
                             std::forward<decltype(geometry)>(geometry),
                             NotifyObservers::Yes);
                 } else if constexpr (std::is_same_v<GeometryT, std::vector<float>>) {
@@ -1802,7 +1832,8 @@ void SlotAssembler::_updateSpatialPoint(DataManager & dm, int frame) {
     auto point_data = dm.getData<PointData>(point_key);
     if (!point_data) return;
 
-    auto points = point_data->getAtTime(TimeFrameIndex(frame));
+    auto const ticks = resolveInferenceFrameToClockTicks(dm, TimeFrameIndex(frame));
+    auto points = point_data->getAtTime(ticks);
     if (!points.empty()) {
         sp->setPoint(*points.begin());
     }

@@ -18,7 +18,7 @@ static std::shared_ptr<PointData> runGridPoints(std::string const & json) {
 }
 
 static std::vector<Point2D<float>> getPointsAtTime(PointData const & pd, int frame) {
-    auto range = pd.getAtTime(TimeFrameIndex(frame));
+    auto range = pd.getAtTime(ClockTicks{frame});
     return {range.begin(), range.end()};
 }
 

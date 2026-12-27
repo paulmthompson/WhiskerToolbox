@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <numeric>
 
 using namespace Neuralyzer::Transforms::V2;
 using namespace Neuralyzer::Transforms::V2::Examples;
@@ -70,11 +71,12 @@ TEST_CASE("TransformsV2 - Centroid: Empty mask data via scenario",
                                 .value();
 
     // Empty MaskData should produce empty result
-    auto result = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const elem: mask_data->elements()) {
         Point2D<float> const centroid = transform_fn(elem.data());
-        result->addAtTime(elem.time(), centroid, NotifyObservers::No);
+        builder.append(elem.time(), centroid);
     }
+    auto result = std::move(builder).build();
 
     REQUIRE(result->getTimesWithData().empty());
 }
@@ -89,18 +91,18 @@ TEST_CASE("TransformsV2 - Centroid: Single mask at one timestamp (triangle) via 
                                         "CalculateMaskCentroid", params)
                                 .value();
 
-    auto result = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const elem: mask_data->elements()) {
         Point2D<float> const centroid = transform_fn(elem.data());
-        result->addAtTime(elem.time(), centroid, NotifyObservers::No);
+        builder.append(elem.time(), centroid);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
 
     auto const & times = result->getTimesWithData();
     REQUIRE(times.size() == 1);
     REQUIRE(*times.begin() == TimeFrameIndex(10));
 
-    auto const & points = result->getAtTime(TimeFrameIndex(10));
+    auto const & points = result->getAtTime(ClockTicks{10});
     REQUIRE(points.size() == 1);
 
     // Centroid of triangle with vertices (0,0), (3,0), (0,3) should be (1,1)
@@ -118,18 +120,18 @@ TEST_CASE("TransformsV2 - Centroid: Multiple masks at one timestamp via scenario
                                         "CalculateMaskCentroid", params)
                                 .value();
 
-    auto result = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const elem: mask_data->elements()) {
         Point2D<float> const centroid = transform_fn(elem.data());
-        result->addAtTime(elem.time(), centroid, NotifyObservers::No);
+        builder.append(elem.time(), centroid);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
 
     auto const & times = result->getTimesWithData();
     REQUIRE(times.size() == 1);
     REQUIRE(*times.begin() == TimeFrameIndex(20));
 
-    auto const & points_view = result->getAtTime(TimeFrameIndex(20));
+    auto const & points_view = result->getAtTime(ClockTicks{20});
     std::vector<Point2D<float>> points(points_view.begin(), points_view.end());
     REQUIRE(points.size() == 2);// Two masks = two centroids
 
@@ -157,24 +159,24 @@ TEST_CASE("TransformsV2 - Centroid: Masks across multiple timestamps via scenari
                                         "CalculateMaskCentroid", params)
                                 .value();
 
-    auto result = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const elem: mask_data->elements()) {
         Point2D<float> const centroid = transform_fn(elem.data());
-        result->addAtTime(elem.time(), centroid, NotifyObservers::No);
+        builder.append(elem.time(), centroid);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
 
     auto const & times = result->getTimesWithData();
     REQUIRE(times.size() == 2);
 
     // Check timestamp 30 centroid: (0+2+4)/3 = 2, (0+0+0)/3 = 0
-    auto const & points30 = result->getAtTime(TimeFrameIndex(30));
+    auto const & points30 = result->getAtTime(ClockTicks{30});
     REQUIRE(points30.size() == 1);
     REQUIRE_THAT(points30[0].x, Catch::Matchers::WithinAbs(2.0f, 0.001f));
     REQUIRE_THAT(points30[0].y, Catch::Matchers::WithinAbs(0.0f, 0.001f));
 
     // Check timestamp 40 centroid: (1+1+1)/3 = 1, (0+3+6)/3 = 3
-    auto const & points40 = result->getAtTime(TimeFrameIndex(40));
+    auto const & points40 = result->getAtTime(ClockTicks{40});
     REQUIRE(points40.size() == 1);
     REQUIRE_THAT(points40[0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
     REQUIRE_THAT(points40[0].y, Catch::Matchers::WithinAbs(3.0f, 0.001f));
@@ -190,21 +192,20 @@ TEST_CASE("TransformsV2 - Centroid: Verify image size is preserved via scenario"
                                         "CalculateMaskCentroid", params)
                                 .value();
 
-    auto result = std::make_shared<PointData>();
-    result->setImageSize(mask_data->getImageSize());
-
+    auto builder = PointData::builder();
     for (auto const elem: mask_data->elements()) {
         Point2D<float> const centroid = transform_fn(elem.data());
-        result->addAtTime(elem.time(), centroid, NotifyObservers::No);
+        builder.append(elem.time(), centroid);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
+    result->setImageSize(mask_data->getImageSize());
 
     // Verify image size is copied
     REQUIRE(result->getImageSize().width == 640);
     REQUIRE(result->getImageSize().height == 480);
 
     // Verify calculation is correct: (100+200+300)/3 = 200, (100+150+200)/3 = 150
-    auto const & points = result->getAtTime(TimeFrameIndex(100));
+    auto const & points = result->getAtTime(ClockTicks{100});
     REQUIRE(points.size() == 1);
     REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(200.0f, 0.001f));
     REQUIRE_THAT(points[0].y, Catch::Matchers::WithinAbs(150.0f, 0.001f));
@@ -224,19 +225,19 @@ TEST_CASE("TransformsV2 - Centroid: Masks with zero points via scenario",
                                         "CalculateMaskCentroid", params)
                                 .value();
 
-    auto result = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const elem: mask_data->elements()) {
         Point2D<float> const centroid = transform_fn(elem.data());
         // V2 adds a (0,0) centroid for empty masks
-        result->addAtTime(elem.time(), centroid, NotifyObservers::No);
+        builder.append(elem.time(), centroid);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
 
     // V2 includes empty masks with (0,0) centroid (unlike V1 which skips them)
     auto const & times = result->getTimesWithData();
     REQUIRE(times.size() == 1);
 
-    auto const & points = result->getAtTime(TimeFrameIndex(10));
+    auto const & points = result->getAtTime(ClockTicks{10});
     REQUIRE(points.size() == 1);
     REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(0.0f, 0.001f));
     REQUIRE_THAT(points[0].y, Catch::Matchers::WithinAbs(0.0f, 0.001f));
@@ -252,18 +253,18 @@ TEST_CASE("TransformsV2 - Centroid: Mixed empty and non-empty masks via scenario
                                         "CalculateMaskCentroid", params)
                                 .value();
 
-    auto result = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const elem: mask_data->elements()) {
         Point2D<float> const centroid = transform_fn(elem.data());
-        result->addAtTime(elem.time(), centroid, NotifyObservers::No);
+        builder.append(elem.time(), centroid);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
 
     auto const & times = result->getTimesWithData();
     REQUIRE(times.size() == 1);
     REQUIRE(*times.begin() == TimeFrameIndex(20));
 
-    auto const & points_view = result->getAtTime(TimeFrameIndex(20));
+    auto const & points_view = result->getAtTime(ClockTicks{20});
     std::vector<Point2D<float>> points(points_view.begin(), points_view.end());
 
     // V2 includes both masks (empty gives (0,0), non-empty gives real centroid)
@@ -292,14 +293,14 @@ TEST_CASE("TransformsV2 - Centroid: Single point masks via scenario",
                                         "CalculateMaskCentroid", params)
                                 .value();
 
-    auto result = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const elem: mask_data->elements()) {
         Point2D<float> const centroid = transform_fn(elem.data());
-        result->addAtTime(elem.time(), centroid, NotifyObservers::No);
+        builder.append(elem.time(), centroid);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
 
-    auto const & points_view = result->getAtTime(TimeFrameIndex(30));
+    auto const & points_view = result->getAtTime(ClockTicks{30});
     std::vector<Point2D<float>> points(points_view.begin(), points_view.end());
     REQUIRE(points.size() == 2);
 
@@ -327,14 +328,14 @@ TEST_CASE("TransformsV2 - Centroid: Large coordinates via scenario",
                                         "CalculateMaskCentroid", params)
                                 .value();
 
-    auto result = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const elem: mask_data->elements()) {
         Point2D<float> const centroid = transform_fn(elem.data());
-        result->addAtTime(elem.time(), centroid, NotifyObservers::No);
+        builder.append(elem.time(), centroid);
     }
-    result->setTimeFrame(mask_data->getTimeFrame());
+    auto result = std::move(builder).build(mask_data->getTimeFrame());
 
-    auto const & points = result->getAtTime(TimeFrameIndex(40));
+    auto const & points = result->getAtTime(ClockTicks{40});
     REQUIRE(points.size() == 1);
 
     // Centroid: (1000000+1000001+1000002)/3 = 1000001, (2000000+2000001+2000002)/3 = 2000001
@@ -425,7 +426,9 @@ TEST_CASE("TransformsV2 - Centroid Registry Execute Element Transform", "[transf
 TEST_CASE("TransformsV2 - Centroid DataManager JSON load via scenario",
           "[transforms][v2][datamanager][centroid]") {
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times_vec(400);
+    std::iota(times_vec.begin(), times_vec.end(), 0);
+    auto time_frame = std::make_shared<TimeFrame>(times_vec);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Use scenario data
@@ -453,19 +456,19 @@ TEST_CASE("TransformsV2 - Centroid DataManager JSON load via scenario",
     REQUIRE(times.size() == 3);// 3 timestamps
 
     // Timestamp 100: Triangle (0,0), (3,0), (0,3) -> centroid at (1, 1)
-    auto const & points100 = centroids->getAtTime(TimeFrameIndex(100));
+    auto const & points100 = centroids->getAtTime(ClockTicks{100});
     REQUIRE(points100.size() == 1);
     REQUIRE_THAT(points100[0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
     REQUIRE_THAT(points100[0].y, Catch::Matchers::WithinAbs(1.0f, 0.001f));
 
     // Timestamp 200: Square (1,1), (3,1), (1,3), (3,3) -> centroid at (2, 2)
-    auto const & points200 = centroids->getAtTime(TimeFrameIndex(200));
+    auto const & points200 = centroids->getAtTime(ClockTicks{200});
     REQUIRE(points200.size() == 1);
     REQUIRE_THAT(points200[0].x, Catch::Matchers::WithinAbs(2.0f, 0.001f));
     REQUIRE_THAT(points200[0].y, Catch::Matchers::WithinAbs(2.0f, 0.001f));
 
     // Timestamp 300: Two squares -> centroids at (1, 1) and (6, 6)
-    auto const & points300_view = centroids->getAtTime(TimeFrameIndex(300));
+    auto const & points300_view = centroids->getAtTime(ClockTicks{300});
     std::vector<Point2D<float>> points300(points300_view.begin(), points300_view.end());
     REQUIRE(points300.size() == 2);
 
@@ -509,7 +512,9 @@ TEST_CASE("TransformsV2 - Centroid DataManager empty mask JSON via scenario",
 TEST_CASE("TransformsV2 - Centroid DataManager operation execute test via scenario",
           "[transforms][v2][datamanager][centroid]") {
     DataManager dm;
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(100);
+    std::iota(times.begin(), times.end(), 0);
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Use scenario data
@@ -532,7 +537,7 @@ TEST_CASE("TransformsV2 - Centroid DataManager operation execute test via scenar
     REQUIRE(centroids != nullptr);
 
     // Verify: Horizontal line mask (0, 0), (2, 0), (4, 0) -> centroid at (2, 0)
-    auto const & points = centroids->getAtTime(TimeFrameIndex(50));
+    auto const & points = centroids->getAtTime(ClockTicks{50});
     REQUIRE(points.size() == 1);
     REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(2.0f, 0.001f));
     REQUIRE_THAT(points[0].y, Catch::Matchers::WithinAbs(0.0f, 0.001f));

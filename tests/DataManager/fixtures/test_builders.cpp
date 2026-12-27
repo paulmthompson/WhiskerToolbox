@@ -109,7 +109,7 @@ TEST_CASE("MaskDataBuilder basic construction", "[fixtures][builders][mask]") {
                                  .build();
 
         REQUIRE(mask_data != nullptr);
-        auto masks = mask_data->getAtTime(TimeFrameIndex(0));
+        auto masks = mask_data->getAtTime(ClockTicks{0});
         REQUIRE(masks.size() == 1);
     }
 
@@ -119,7 +119,7 @@ TEST_CASE("MaskDataBuilder basic construction", "[fixtures][builders][mask]") {
                                  .build();
 
         REQUIRE(mask_data != nullptr);
-        auto masks = mask_data->getAtTime(TimeFrameIndex(0));
+        auto masks = mask_data->getAtTime(ClockTicks{0});
         REQUIRE(masks.size() == 1);
         REQUIRE(masks[0].size() == 25);// 5x5 = 25 pixels
     }
@@ -130,7 +130,7 @@ TEST_CASE("MaskDataBuilder basic construction", "[fixtures][builders][mask]") {
                                  .build();
 
         REQUIRE(mask_data != nullptr);
-        auto masks = mask_data->getAtTime(TimeFrameIndex(0));
+        auto masks = mask_data->getAtTime(ClockTicks{0});
         REQUIRE(masks.size() == 1);
         // Circle with radius 5 should have approximately 79 pixels (pi * r^2 ≈ 78.5)
         REQUIRE(masks[0].size() > 70);
@@ -148,8 +148,8 @@ TEST_CASE("MaskDataBuilder basic construction", "[fixtures][builders][mask]") {
                                  .build();
 
         REQUIRE(mask_data != nullptr);
-        auto masks_t0 = mask_data->getAtTime(TimeFrameIndex(0));
-        auto masks_t10 = mask_data->getAtTime(TimeFrameIndex(10));
+        auto masks_t0 = mask_data->getAtTime(ClockTicks{0});
+        auto masks_t10 = mask_data->getAtTime(ClockTicks{10});
         REQUIRE(masks_t0.size() == 1);
         REQUIRE(masks_t10.size() == 1);
     }
@@ -162,7 +162,7 @@ TEST_CASE("LineDataBuilder basic construction", "[fixtures][builders][line]") {
                                  .build();
 
         REQUIRE(line_data != nullptr);
-        auto lines = line_data->getAtTime(TimeFrameIndex(0));
+        auto lines = line_data->getAtTime(ClockTicks{0});
         REQUIRE(lines.size() == 1);
         REQUIRE(lines[0].size() == 4);
     }
@@ -173,7 +173,7 @@ TEST_CASE("LineDataBuilder basic construction", "[fixtures][builders][line]") {
                                  .build();
 
         REQUIRE(line_data != nullptr);
-        auto lines = line_data->getAtTime(TimeFrameIndex(0));
+        auto lines = line_data->getAtTime(ClockTicks{0});
         REQUIRE(lines.size() == 1);
         REQUIRE(lines[0].size() == 4);
     }
@@ -184,7 +184,7 @@ TEST_CASE("LineDataBuilder basic construction", "[fixtures][builders][line]") {
                                  .build();
 
         REQUIRE(line_data != nullptr);
-        auto lines = line_data->getAtTime(TimeFrameIndex(0));
+        auto lines = line_data->getAtTime(ClockTicks{0});
         REQUIRE(lines.size() == 1);
         REQUIRE(lines[0].size() == 3);
     }
@@ -223,7 +223,7 @@ TEST_CASE("DigitalTimeSeriesBuilder basic construction", "[fixtures][builders][d
                                                             TimeFrameIndex(100),
                                                             *(intervals->getTimeFrame()));
         std::vector<TimeFrameInterval> interval_data;
-        for (auto const & iv : interval_view) {
+        for (auto const & iv: interval_view) {
             interval_data.push_back(toTimeFrameInterval(iv, *(intervals->getTimeFrame())));
         }
         REQUIRE(interval_data.size() >= 2);
@@ -241,7 +241,7 @@ TEST_CASE("DigitalTimeSeriesBuilder basic construction", "[fixtures][builders][d
                                                             TimeFrameIndex(100),
                                                             *(intervals->getTimeFrame()));
         std::vector<TimeFrameInterval> interval_data;
-        for (auto const & iv : interval_view) {
+        for (auto const & iv: interval_view) {
             interval_data.push_back(toTimeFrameInterval(iv, *(intervals->getTimeFrame())));
         }
         REQUIRE(!interval_data.empty());
@@ -259,9 +259,9 @@ TEST_CASE("Builder chaining and composition", "[fixtures][builders][composition]
 
         REQUIRE(mask_data != nullptr);
         // Validate each timestamp has data
-        REQUIRE(mask_data->getAtTime(TimeFrameIndex(0)).size() > 0);
-        REQUIRE(mask_data->getAtTime(TimeFrameIndex(10)).size() > 0);
-        REQUIRE(mask_data->getAtTime(TimeFrameIndex(20)).size() > 0);
+        REQUIRE(mask_data->getAtTime(ClockTicks{0}).size() > 0);
+        REQUIRE(mask_data->getAtTime(ClockTicks{10}).size() > 0);
+        REQUIRE(mask_data->getAtTime(ClockTicks{20}).size() > 0);
     }
 
     SECTION("Complex line data with multiple types") {
@@ -274,8 +274,8 @@ TEST_CASE("Builder chaining and composition", "[fixtures][builders][composition]
 
         REQUIRE(line_data != nullptr);
         // Validate each timestamp has data
-        REQUIRE(line_data->getAtTime(TimeFrameIndex(0)).size() > 0);
-        REQUIRE(line_data->getAtTime(TimeFrameIndex(10)).size() > 0);
-        REQUIRE(line_data->getAtTime(TimeFrameIndex(20)).size() > 0);
+        REQUIRE(line_data->getAtTime(ClockTicks{0}).size() > 0);
+        REQUIRE(line_data->getAtTime(ClockTicks{10}).size() > 0);
+        REQUIRE(line_data->getAtTime(ClockTicks{20}).size() > 0);
     }
 }

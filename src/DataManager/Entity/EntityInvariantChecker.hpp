@@ -72,7 +72,7 @@ struct EntityInvariantOptions {
     /// No EntityId appears twice in the same owning container or across two distinct owning containers.
     bool check_unique_single_owner{true};
 
-    /// Container reverse-index lookups (getDataByEntityId / getTimeByEntityId / getIntervalByEntityId) round-trip.
+    /// Container reverse-index lookups (getDataByEntityId / findTimeByEntityId / getIntervalByEntityId) round-trip.
     bool check_container_lookup_roundtrip{true};
 
     /// Every stored EntityId has EntityRegistry::isAlive(id) == true and matching data_key / kind / time_value.

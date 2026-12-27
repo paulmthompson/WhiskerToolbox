@@ -21,18 +21,17 @@ class DigitalIntervalSeries;
 namespace commands {
 
 /// @brief Collect EntityIds in [start, end] from a RaggedTimeSeries type
-///        (LineData, PointData, MaskData) using flattened_data().
+///        (LineData, PointData, MaskData) using elements().
 template<typename RaggedT>
-    requires requires(RaggedT const & r) { r.flattened_data(); }
+    requires requires(RaggedT const & r) { r.elements(); }
 std::unordered_set<EntityId> getEntityIdsInRange(
         RaggedT const & data,
         TimeFrameIndex start,
         TimeFrameIndex end) {
     std::unordered_set<EntityId> result;
-    for (auto const & [time, entity_id, data_ref]: data.flattened_data()) {
-        (void) data_ref;
-        if (time >= start && time <= end) {
-            result.insert(entity_id);
+    for (auto const elem: data.elements()) {
+        if (elem.time() >= start && elem.time() <= end) {
+            result.insert(elem.id());
         }
     }
     return result;

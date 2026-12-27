@@ -35,20 +35,21 @@ namespace {
 std::shared_ptr<DataManager> makeThreeKeypointDataManager() {
     auto dm = std::make_shared<DataManager>();
     std::vector<int> times{0, 1, 2, 3, 4};
-    REQUIRE(dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), true));
+    auto const tf = std::make_shared<TimeFrame>(times);
+    REQUIRE(dm->setTime(TimeKey("time"), tf, true));
 
-    auto kp1 = std::make_shared<PointData>();
-    auto kp2 = std::make_shared<PointData>();
-    auto kp3 = std::make_shared<PointData>();
+    auto kp1_b = PointData::builder();
+    auto kp2_b = PointData::builder();
+    auto kp3_b = PointData::builder();
     for (int t = 0; t < 4; ++t) {
         auto const ft = static_cast<float>(t);
-        kp1->addAtTime(TimeFrameIndex{t}, Point2D<float>{10.0f + ft, 20.0f + ft}, NotifyObservers::No);
-        kp2->addAtTime(TimeFrameIndex{t}, Point2D<float>{30.0f + ft, 40.0f + ft}, NotifyObservers::No);
-        kp3->addAtTime(TimeFrameIndex{t}, Point2D<float>{50.0f + ft, 60.0f + ft}, NotifyObservers::No);
+        kp1_b.append(TimeFrameIndex{t}, Point2D<float>{10.0f + ft, 20.0f + ft});
+        kp2_b.append(TimeFrameIndex{t}, Point2D<float>{30.0f + ft, 40.0f + ft});
+        kp3_b.append(TimeFrameIndex{t}, Point2D<float>{50.0f + ft, 60.0f + ft});
     }
-    dm->setData<PointData>("kp1", kp1, TimeKey("time"));
-    dm->setData<PointData>("kp2", kp2, TimeKey("time"));
-    dm->setData<PointData>("kp3", kp3, TimeKey("time"));
+    dm->setData<PointData>("kp1", std::move(kp1_b).build(tf), TimeKey("time"));
+    dm->setData<PointData>("kp2", std::move(kp2_b).build(tf), TimeKey("time"));
+    dm->setData<PointData>("kp3", std::move(kp3_b).build(tf), TimeKey("time"));
     return dm;
 }
 

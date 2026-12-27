@@ -36,14 +36,16 @@ void LineTableModel::setLines(LineData const * lineData) {
     if (lineData) {
         auto current_time = TimeFrameIndex(-1);
         int lineIndex = 0;
-        for (auto [time, entity_id, line_ref]: lineData->flattened_data()) {
+        for (auto const elem: lineData->elements()) {
+            auto const time = elem.time();
+            auto const entity_id = elem.id();
             // Track local index within time
             if (time != current_time) {
                 current_time = time;
                 lineIndex = 0;
             }
             auto frame = time.getValue();
-            auto const & line = static_cast<Line2D const &>(line_ref);
+            auto const & line = elem.data();
             QString group_name = "No Group";
             if (_group_manager) {
                 int const group_id = _group_manager->getEntityGroup(entity_id);

@@ -176,12 +176,12 @@ TEST_CASE("V1 Transform: Line Min Point Dist - Operation Edge Cases",
 
     SECTION("Transform operation with null point data in parameters") {
         // Create minimal test data inline
-        auto line_data = std::make_shared<LineData>();
         auto time_frame = std::make_shared<TimeFrame>();
-        line_data->setTimeFrame(time_frame);
-        line_data->emplaceAtTime(TimeFrameIndex(10),
-                                 std::vector<float>{0.0f, 10.0f},
-                                 std::vector<float>{0.0f, 0.0f});
+        auto line_builder = LineData::builder();
+        line_builder.append(TimeFrameIndex(10),
+                            Line2D(std::vector<float>{0.0f, 10.0f},
+                                   std::vector<float>{0.0f, 0.0f}));
+        auto line_data = std::move(line_builder).build(time_frame);
 
         LineMinPointDistOperation operation;
         DataTypeVariant line_variant = line_data;
@@ -195,12 +195,11 @@ TEST_CASE("V1 Transform: Line Min Point Dist - Operation Edge Cases",
 
     SECTION("Transform operation with incorrect input type") {
         // Create minimal test data inline
-        auto point_data = std::make_shared<PointData>();
         auto time_frame = std::make_shared<TimeFrame>();
-        point_data->setTimeFrame(time_frame);
-        point_data->addAtTime(TimeFrameIndex(10),
-                              std::vector<Point2D<float>>{Point2D<float>{5.0f, 5.0f}},
-                              NotifyObservers::No);
+        auto point_builder = PointData::builder();
+        point_builder.appendBatch(TimeFrameIndex(10),
+                                  std::vector<Point2D<float>>{Point2D<float>{5.0f, 5.0f}});
+        auto point_data = std::move(point_builder).build(time_frame);
 
         LineMinPointDistOperation operation;
         DataTypeVariant point_variant = point_data;// Wrong input type
@@ -222,8 +221,12 @@ TEST_CASE("V1 Transform: Line Min Point Dist - JSON Pipeline",
 
     DataManager dm;
 
-    // Create TimeFrame for DataManager
-    auto time_frame = std::make_shared<TimeFrame>();
+    // Create populated TimeFrame for DataManager (covers scenario frames 0..400)
+    std::vector<int> times(451);
+    for (int i = 0; i <= 450; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Setup test data using scenarios
@@ -416,4 +419,29 @@ TEST_CASE("V1 Transform: Line Min Point Dist - JSON Pipeline",
             std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
         }
     }
+}
+
+TEST_CASE("V1 Transform: Line Min Point Dist - Cross-clock alignment via ClockTicks",
+          "[transforms][v1][line_min_point_dist][clock_ticks]") {
+    auto line_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20});
+    auto point_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 20, 40});
+
+    auto line_data = std::make_shared<LineData>();
+    line_data->setTimeFrame(line_tf);
+    // Horizontal line y=0 at line_tf index 2 (ClockTicks{20})
+    line_data->addAtTime(ClockTicks{20}, Line2D({{0.0f, 0.0f}, {10.0f, 0.0f}}), NotifyObservers::No);
+
+    auto point_data = std::make_shared<PointData>();
+    point_data->setTimeFrame(point_tf);
+    // Point at ClockTicks{20} (point_tf index 1): distance = 2.0
+    point_data->addAtTime(ClockTicks{20}, Point2D<float>{5.0f, 2.0f}, NotifyObservers::No);
+    // Decoy point at ClockTicks{40} (point_tf index 2): distance = 50.0
+    point_data->addAtTime(ClockTicks{40}, Point2D<float>{5.0f, 50.0f}, NotifyObservers::No);
+
+    auto result = line_min_point_dist(line_data.get(), point_data.get());
+
+    REQUIRE(result->getNumSamples() == 1);
+    REQUIRE(getTimeAtIndex(result.get(), 0) == TimeFrameIndex(2));
+    REQUIRE_THAT(getValueAtIndex(result.get(), 0),
+                 Catch::Matchers::WithinAbs(2.0f, 0.001f));
 }

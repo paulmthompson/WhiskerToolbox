@@ -174,9 +174,9 @@ bool save(std::string const & filepath,
             out << format.header << "\n";
         }
 
-        for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
-            std::string const rle_str = encode_mask_rle(mask, format.rle_delimiter.value);
-            out << time.getValue() << format.delimiter.value << "\"" << rle_str << "\"\n";
+        for (auto const elem: mask_data->elements()) {
+            std::string const rle_str = encode_mask_rle(elem.data(), format.rle_delimiter.value);
+            out << elem.time().getValue() << format.delimiter.value << "\"" << rle_str << "\"\n";
         }
         return out.good();
     });

@@ -37,13 +37,13 @@ MaskSkeletonizeParams skeletonizeParamsFromMaskData(MaskData const & mask_data) 
 }
 
 Mask2D getFirstMaskAt(MaskData const & mask_data, TimeFrameIndex time) {
-    auto const masks = mask_data.getAtTime(time);
+    auto const masks = mask_data.getAtTime(ClockTicks{time.getValue()});
     REQUIRE(!masks.empty());
     return masks[0];
 }
 
 Line2D getFirstLineAt(LineData const & line_data, TimeFrameIndex time) {
-    auto const lines = line_data.getAtTime(time);
+    auto const lines = line_data.getAtTime(ClockTicks{time.getValue()});
     for (auto const & line: lines) {
         return line;
     }
@@ -190,8 +190,9 @@ TEST_CASE("V2 Pipeline: RemoveLineOutliers on LineData Container",
     auto const ordered = orderedLineFromScenario(mask_data);
     REQUIRE_FALSE(ordered.empty());
 
-    auto line_data = std::make_shared<LineData>();
-    line_data->addAtTime(TimeFrameIndex(100), ordered, NotifyObservers::No);
+    auto line_builder = LineData::builder();
+    line_builder.append(TimeFrameIndex(100), ordered);
+    auto line_data = std::move(line_builder).build();
 
     TransformPipeline pipeline;
     pipeline.addStep("RemoveLineOutliers", RemoveLineOutliersParams{});

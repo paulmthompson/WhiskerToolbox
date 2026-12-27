@@ -36,14 +36,16 @@ void MaskTableModel::setMasks(MaskData const * maskData) {
     if (maskData) {
         auto current_time = TimeFrameIndex(-1);
         int maskIndex = 0;
-        for (auto [time, entity_id, mask_ref]: maskData->flattened_data()) {
+        for (auto const elem: maskData->elements()) {
+            auto const time = elem.time();
+            auto const entity_id = elem.id();
             // Track local index within time
             if (time != current_time) {
                 current_time = time;
                 maskIndex = 0;
             }
             auto frame = time.getValue();
-            auto const & mask = static_cast<Mask2D const &>(mask_ref);
+            auto const & mask = elem.data();
             QString group_name = "No Group";
             if (_group_manager) {
                 int const group_id = _group_manager->getEntityGroup(entity_id);

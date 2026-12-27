@@ -225,11 +225,11 @@ TEST_CASE("Parquet PointData round-trip covers multi-point frames, NaN, EntityId
 
     SECTION("Multiple points per frame and NaN coordinates round-trip") {
         PointData original;
-        original.addAtTime(TimeFrameIndex{0}, Point2D<float>{1.25f, 2.5f}, NotifyObservers::No);
-        original.addAtTime(TimeFrameIndex{0}, Point2D<float>{3.75f, 4.125f}, NotifyObservers::No);
-        original.addAtTime(TimeFrameIndex{10}, Point2D<float>{std::numeric_limits<float>::quiet_NaN(), 9.0f},
+        original.addAtTime(ClockTicks{0}, Point2D<float>{1.25f, 2.5f}, NotifyObservers::No);
+        original.addAtTime(ClockTicks{0}, Point2D<float>{3.75f, 4.125f}, NotifyObservers::No);
+        original.addAtTime(ClockTicks{10}, Point2D<float>{std::numeric_limits<float>::quiet_NaN(), 9.0f},
                            NotifyObservers::No);
-        original.addAtTime(TimeFrameIndex{25}, Point2D<float>{-5.5f, 100.25f}, NotifyObservers::No);
+        original.addAtTime(ClockTicks{25}, Point2D<float>{-5.5f, 100.25f}, NotifyObservers::No);
 
         for (auto const codec: {ParquetCompression::Snappy,
                                 ParquetCompression::Zstd,
@@ -245,19 +245,19 @@ TEST_CASE("Parquet PointData round-trip covers multi-point frames, NaN, EntityId
             auto const loaded = load(path, ParquetPointLoadFormat{});
             REQUIRE(loaded != nullptr);
 
-            auto const f0 = loaded->getAtTime(TimeFrameIndex{0});
+            auto const f0 = loaded->getAtTime(ClockTicks{0});
             REQUIRE(f0.size() == 2);
             CHECK(f0[0].x == 1.25f);
             CHECK(f0[0].y == 2.5f);
             CHECK(f0[1].x == 3.75f);
             CHECK(f0[1].y == 4.125f);
 
-            auto const f10 = loaded->getAtTime(TimeFrameIndex{10});
+            auto const f10 = loaded->getAtTime(ClockTicks{10});
             REQUIRE(f10.size() == 1);
             CHECK(std::isnan(f10[0].x));
             CHECK(f10[0].y == 9.0f);
 
-            auto const f25 = loaded->getAtTime(TimeFrameIndex{25});
+            auto const f25 = loaded->getAtTime(ClockTicks{25});
             REQUIRE(f25.size() == 1);
             CHECK(f25[0].x == -5.5f);
             CHECK(f25[0].y == 100.25f);
@@ -287,10 +287,9 @@ TEST_CASE("Parquet PointData round-trip covers multi-point frames, NaN, EntityId
 
         std::vector<uint64_t> loaded_eids;
         std::vector<int64_t> loaded_times;
-        for (auto const & [t, eid, pt]: loaded->flattened_data()) {
-            loaded_times.push_back(t.getValue());
-            loaded_eids.push_back(eid.id);
-            (void) pt;
+        for (auto const elem: loaded->elements()) {
+            loaded_times.push_back(elem.time().getValue());
+            loaded_eids.push_back(elem.id().id);
         }
         CHECK(loaded_times == std::vector<int64_t>{2, 2, 9});
         CHECK(loaded_eids == std::vector<uint64_t>{101, 202, 303});
@@ -309,7 +308,7 @@ TEST_CASE("Parquet PointData round-trip covers multi-point frames, NaN, EntityId
 
     SECTION("Missing column and corrupt file fail cleanly") {
         PointData pts;
-        pts.addAtTime(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+        pts.addAtTime(ClockTicks{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
         auto const path = tmp.file("points_valid.parquet");
         REQUIRE(save(path, &pts));
 
@@ -380,8 +379,8 @@ TEST_CASE("JsonPipelineRunner validates, describes, saves, and reloads Parquet A
         REQUIRE(save(in_analog_path, &in_analog));
 
         PointData in_points;
-        in_points.addAtTime(TimeFrameIndex{1}, Point2D<float>{4.5f, 8.25f}, NotifyObservers::No);
-        in_points.addAtTime(TimeFrameIndex{4}, Point2D<float>{12.75f, 16.5f}, NotifyObservers::No);
+        in_points.addAtTime(ClockTicks{1}, Point2D<float>{4.5f, 8.25f}, NotifyObservers::No);
+        in_points.addAtTime(ClockTicks{4}, Point2D<float>{12.75f, 16.5f}, NotifyObservers::No);
         REQUIRE(save(in_points_path, &in_points));
     }
 
@@ -445,7 +444,7 @@ TEST_CASE("JsonPipelineRunner validates, describes, saves, and reloads Parquet A
 
     auto const reloaded_points = load(out_points_path, ParquetPointLoadFormat{});
     REQUIRE(reloaded_points != nullptr);
-    auto const p4 = reloaded_points->getAtTime(TimeFrameIndex{4});
+    auto const p4 = reloaded_points->getAtTime(ClockTicks{4});
     REQUIRE(p4.size() == 1);
     CHECK(p4[0].x == 12.75f);
     CHECK(p4[0].y == 16.5f);

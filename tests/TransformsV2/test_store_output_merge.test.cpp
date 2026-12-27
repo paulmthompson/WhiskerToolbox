@@ -24,6 +24,7 @@
 
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <numeric>
 #include <vector>
 
 using namespace Neuralyzer::Transforms::V2;
@@ -32,7 +33,7 @@ using namespace Neuralyzer::Transforms::V2::Examples;
 namespace {
 
 [[nodiscard]] Line2D get_first_line_at(LineData const * line_data, TimeFrameIndex time) {
-    for (auto const & line: line_data->getAtTime(time)) {
+    for (auto const & line: line_data->getAtTime(ClockTicks{time.getValue()})) {
         return line;
     }
     return Line2D{};
@@ -56,16 +57,19 @@ struct TestSetup {
 TestSetup createTestData(std::string const & time_key_name = "camera_time") {
     auto dm = std::make_unique<DataManager>();
 
-    std::vector<int> const times = {0, 100, 200, 300, 400};
+    std::vector<int> times;
+    times.reserve(100);
+    for (int i = 0; i < 100; ++i) {
+        times.push_back(i * 100);
+    }
     auto const time_frame = std::make_shared<TimeFrame>(times);
     dm->setTime(TimeKey(time_key_name), time_frame);
 
-    auto mask_data = std::make_shared<MaskData>();
-    mask_data->setTimeFrame(time_frame);
-
+    auto mask_builder = MaskData::builder();
     for (int i = 0; i < 5; ++i) {
-        mask_data->addAtTime(TimeFrameIndex(i), make_mask(i + 1), NotifyObservers::No);
+        mask_builder.append(TimeFrameIndex(i), make_mask(i + 1));
     }
+    auto mask_data = std::move(mask_builder).build(time_frame);
 
     dm->setData<MaskData>("input_masks", mask_data, TimeKey(time_key_name));
 
@@ -82,15 +86,15 @@ TEST_CASE("Pipeline store path merges into existing MaskData output key",
 
     auto existing = std::make_shared<MaskData>();
     existing->setTimeFrame(time_frame);
-    existing->addAtTime(TimeFrameIndex(0), make_mask(1), NotifyObservers::No);
-    existing->addAtTime(TimeFrameIndex(100), make_mask(2), NotifyObservers::No);
-    existing->addAtTime(TimeFrameIndex(200), make_mask(3), NotifyObservers::No);
+    existing->addAtTime(ClockTicks{0}, make_mask(1), NotifyObservers::No);
+    existing->addAtTime(ClockTicks{100}, make_mask(2), NotifyObservers::No);
+    existing->addAtTime(ClockTicks{200}, make_mask(3), NotifyObservers::No);
     dm->setData<MaskData>("output_masks", existing, TimeKey("camera_time"));
 
     auto pipeline_output = std::make_shared<MaskData>();
     pipeline_output->setTimeFrame(time_frame);
-    pipeline_output->addAtTime(TimeFrameIndex(100), make_mask(9), NotifyObservers::No);
-    pipeline_output->addAtTime(TimeFrameIndex(400), make_mask(4), NotifyObservers::No);
+    pipeline_output->addAtTime(ClockTicks{100}, make_mask(9), NotifyObservers::No);
+    pipeline_output->addAtTime(ClockTicks{400}, make_mask(4), NotifyObservers::No);
 
     std::string error;
     auto const merged =
@@ -101,11 +105,11 @@ TEST_CASE("Pipeline store path merges into existing MaskData output key",
 
     auto const result = dm->getData<MaskData>("output_masks");
     REQUIRE(result.get() == existing.get());
-    REQUIRE(result->getAtTime(TimeFrameIndex(0)).size() == 1);
-    REQUIRE(result->getAtTime(TimeFrameIndex(100)).size() == 1);
-    REQUIRE(result->getAtTime(TimeFrameIndex(200)).size() == 1);
-    REQUIRE(result->getAtTime(TimeFrameIndex(400)).size() == 1);
-    REQUIRE((*result->getAtTime(TimeFrameIndex(100)).begin()).size() == 9);
+    REQUIRE(result->getAtTime(ClockTicks{0}).size() == 1);
+    REQUIRE(result->getAtTime(ClockTicks{100}).size() == 1);
+    REQUIRE(result->getAtTime(ClockTicks{200}).size() == 1);
+    REQUIRE(result->getAtTime(ClockTicks{400}).size() == 1);
+    REQUIRE((*result->getAtTime(ClockTicks{100}).begin()).size() == 9);
 }
 
 TEST_CASE("executeStep merge-overwrites existing RaggedAnalogTimeSeries output key",
@@ -113,12 +117,10 @@ TEST_CASE("executeStep merge-overwrites existing RaggedAnalogTimeSeries output k
     auto [dm, tk_name] = createTestData();
     auto const time_frame = dm->getTime(TimeKey(tk_name));
 
-    auto const existing_output = std::make_shared<RaggedAnalogTimeSeries>();
-    existing_output->setTimeFrame(time_frame);
-    existing_output->setDataAtTime(
-            TimeFrameIndex(0), std::vector<float>{99.0f}, NotifyObservers::No);
-    existing_output->setDataAtTime(
-            TimeFrameIndex(99), std::vector<float>{77.0f}, NotifyObservers::No);
+    auto existing_builder = RaggedAnalogTimeSeries::builder();
+    existing_builder.appendBatch(TimeFrameIndex(0), std::vector<float>{99.0f});
+    existing_builder.appendBatch(TimeFrameIndex(99), std::vector<float>{77.0f});
+    auto const existing_output = std::move(existing_builder).build(time_frame);
     dm->setData<RaggedAnalogTimeSeries>("mask_areas", existing_output, TimeKey(tk_name));
     auto const old_ptr = dm->getData<RaggedAnalogTimeSeries>("mask_areas");
 
@@ -140,8 +142,8 @@ TEST_CASE("executeStep merge-overwrites existing RaggedAnalogTimeSeries output k
     auto const new_ptr = dm->getData<RaggedAnalogTimeSeries>("mask_areas");
     REQUIRE(new_ptr.get() == old_ptr.get());
     REQUIRE(new_ptr->getTimeCount() == 6);
-    REQUIRE(new_ptr->getValuesAtTimeVec(TimeFrameIndex(0))[0] == 1.0f);
-    REQUIRE(new_ptr->getValuesAtTimeVec(TimeFrameIndex(99))[0] == 77.0f);
+    REQUIRE(new_ptr->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex(0)))[0] == 1.0f);
+    REQUIRE(new_ptr->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex(99)))[0] == 77.0f);
 }
 
 TEST_CASE("executeStep replaces existing non-mergeable output key",
@@ -149,10 +151,10 @@ TEST_CASE("executeStep replaces existing non-mergeable output key",
     auto [dm, tk_name] = createTestData();
     auto const time_frame = dm->getTime(TimeKey(tk_name));
 
-    auto const ragged_in = std::make_shared<RaggedAnalogTimeSeries>();
-    ragged_in->setTimeFrame(time_frame);
-    ragged_in->setDataAtTime(TimeFrameIndex(0), std::vector<float>{2.0f, 3.0f}, NotifyObservers::No);
-    ragged_in->setDataAtTime(TimeFrameIndex(1), std::vector<float>{4.0f}, NotifyObservers::No);
+    auto ragged_builder = RaggedAnalogTimeSeries::builder();
+    ragged_builder.appendBatch(TimeFrameIndex(0), std::vector<float>{2.0f, 3.0f});
+    ragged_builder.appendBatch(TimeFrameIndex(1), std::vector<float>{4.0f});
+    auto const ragged_in = std::move(ragged_builder).build(time_frame);
     dm->setData<RaggedAnalogTimeSeries>("in_areas", ragged_in, TimeKey(tk_name));
 
     auto const stale_analog = std::make_shared<AnalogTimeSeries>(
@@ -186,23 +188,23 @@ TEST_CASE("executeStep replaces existing non-mergeable output key",
 TEST_CASE("executeStep merge-overwrites existing LineData via ResampleLine",
           "[transforms][v2][executor][merge][line]") {
     auto dm = std::make_unique<DataManager>();
-    auto const time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(400);
+    std::iota(times.begin(), times.end(), 0);
+    auto const time_frame = std::make_shared<TimeFrame>(times);
     dm->setTime(TimeKey("default"), time_frame);
 
     auto const input_lines = resample_scenarios::two_diagonal_lines();
     input_lines->setTimeFrame(time_frame);
     dm->setData("input_lines", input_lines, TimeKey("default"));
 
-    auto const existing = std::make_shared<LineData>();
-    existing->setTimeFrame(time_frame);
-    existing->addAtTime(
+    auto existing_builder = LineData::builder();
+    existing_builder.append(
             TimeFrameIndex(100),
-            line_shapes::horizontal(0.0f, 100.0f, 5.0f, 20),
-            NotifyObservers::No);
-    existing->addAtTime(
+            line_shapes::horizontal(0.0f, 100.0f, 5.0f, 20));
+    existing_builder.append(
             TimeFrameIndex(300),
-            line_shapes::horizontal(0.0f, 50.0f, 25.0f, 4),
-            NotifyObservers::No);
+            line_shapes::horizontal(0.0f, 50.0f, 25.0f, 4));
+    auto const existing = std::move(existing_builder).build(time_frame);
     dm->setData<LineData>("output_lines", existing, TimeKey("default"));
 
     nlohmann::json const config = {
@@ -244,5 +246,5 @@ TEST_CASE("executeStep merge-overwrites existing LineData via ResampleLine",
     Line2D const expected_at_200 = resampleLine(input_at_200, params);
     Line2D const merged_at_200 = get_first_line_at(result.get(), TimeFrameIndex(200));
     REQUIRE(merged_at_200.size() == expected_at_200.size());
-    REQUIRE(result->getAtTime(TimeFrameIndex(200)).size() == 1);
+    REQUIRE(result->getAtTime(ClockTicks{200}).size() == 1);
 }

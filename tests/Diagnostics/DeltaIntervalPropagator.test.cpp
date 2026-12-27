@@ -81,36 +81,30 @@ struct KeypointAngleFixture {
     auto const tf = std::make_shared<TimeFrame>(frame_times);
     REQUIRE(dm->setTime(TimeKey("cam"), tf, true));
 
-    auto kp1 = std::make_shared<PointData>();
-    auto kp2 = std::make_shared<PointData>();
-    auto kp3 = std::make_shared<PointData>();
-    kp1->setTimeFrame(tf);
-    kp2->setTimeFrame(tf);
-    kp3->setTimeFrame(tf);
+    auto kp1_b = PointData::builder();
+    auto kp2_b = PointData::builder();
+    auto kp3_b = PointData::builder();
 
     for (std::size_t t = 0; t < angles_deg.size(); ++t) {
         double const rad = angles_deg[t] * (std::numbers::pi / 180.0);
         float const vx = 100.0f;
         float const vy = 100.0f;
-        kp1->addAtTime(
+        kp1_b.append(
                 TimeFrameIndex(static_cast<std::int64_t>(t)),
-                Point2D<float>{vx + static_cast<float>(lever_px), vy},
-                NotifyObservers::No);
-        kp2->addAtTime(
+                Point2D<float>{vx + static_cast<float>(lever_px), vy});
+        kp2_b.append(
                 TimeFrameIndex(static_cast<std::int64_t>(t)),
-                Point2D<float>{vx, vy},
-                NotifyObservers::No);
-        kp3->addAtTime(
+                Point2D<float>{vx, vy});
+        kp3_b.append(
                 TimeFrameIndex(static_cast<std::int64_t>(t)),
                 Point2D<float>{
                         vx + static_cast<float>(lever_px * std::cos(rad)),
-                        vy + static_cast<float>(lever_px * std::sin(rad))},
-                NotifyObservers::No);
+                        vy + static_cast<float>(lever_px * std::sin(rad))});
     }
 
-    dm->setData<PointData>("kp1", kp1, TimeKey("cam"));
-    dm->setData<PointData>("kp2", kp2, TimeKey("cam"));
-    dm->setData<PointData>("kp3", kp3, TimeKey("cam"));
+    dm->setData<PointData>("kp1", std::move(kp1_b).build(tf), TimeKey("cam"));
+    dm->setData<PointData>("kp2", std::move(kp2_b).build(tf), TimeKey("cam"));
+    dm->setData<PointData>("kp3", std::move(kp3_b).build(tf), TimeKey("cam"));
 
     nlohmann::json const x_pipe = {
             {"steps", nlohmann::json::array({{
@@ -196,7 +190,7 @@ struct KeypointAngleFixture {
 TEST_CASE("CoordinateShiftPerturbation shifts PointData, AnalogTimeSeries, and 2D TensorData axes accurately",
           "[Diagnostics][Perturbations]") {
     PointData pts;
-    pts.addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+    pts.addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
 
     auto const sx = requireExpected(shiftPointDataAxis(pts, {.axis = 0, .delta = 0.25f}));
     auto const sy = requireExpected(shiftPointDataAxis(pts, {.axis = 1, .delta = -0.5f}));

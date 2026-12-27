@@ -102,19 +102,19 @@ std::shared_ptr<LineData> lineOutlierDetection(std::shared_ptr<LineData> line_da
 
     if (params->verbose_output) {
         std::cout << "Initial groups to consider: " << groups_to_process.size() << std::endl;
-        for (auto gid : groups_to_process) {
+        for (auto gid: groups_to_process) {
             auto desc = group_manager->getGroupDescriptor(gid);
             if (desc) {
-                std::cout << "  Group " << gid << ": " << desc->name 
-                         << " (" << desc->entity_count << " entities)" << std::endl;
+                std::cout << "  Group " << gid << ": " << desc->name
+                          << " (" << desc->entity_count << " entities)" << std::endl;
             }
         }
     }
 
     // Filter to only groups that have entities in this LineData
     std::set<EntityId> entity_set;
-    for (auto const & [time, entity_id, line]: line_data->flattened_data()) {
-        entity_set.insert(entity_id);
+    for (auto const elem: line_data->elements()) {
+        entity_set.insert(elem.id());
     }
 
     if (params->verbose_output) {
@@ -168,16 +168,16 @@ std::shared_ptr<LineData> lineOutlierDetection(std::shared_ptr<LineData> line_da
     builder_config.dt = params->dt;
     builder_config.process_noise_position = params->process_noise_position;
     builder_config.process_noise_velocity = params->process_noise_velocity;
-    builder_config.measurement_noise = params->measurement_noise_position; // Default for kinematic features
-    builder_config.static_noise_scale = params->process_noise_length / params->process_noise_position; // Relative scale for static features
-    
+    builder_config.measurement_noise = params->measurement_noise_position;                            // Default for kinematic features
+    builder_config.static_noise_scale = params->process_noise_length / params->process_noise_position;// Relative scale for static features
+
     // Set per-feature measurement noise (length has different noise than position)
     builder_config.feature_measurement_noise["LineCentroid"] = params->measurement_noise_position;
     builder_config.feature_measurement_noise["LineLength"] = params->measurement_noise_length;
 
     // Build all matrices at once
     auto [F, H, Q, R] = StateEstimation::KalmanMatrixBuilder::buildAllMatricesFromMetadataPerFeature(
-        metadata_list, builder_config);
+            metadata_list, builder_config);
 
     if (params->verbose_output) {
         std::cout << "Kalman filter dimensions: state=" << F.rows()
@@ -216,7 +216,7 @@ std::shared_ptr<LineData> lineOutlierDetection(std::shared_ptr<LineData> line_da
     if (params->outlier_group_name != "outlier") {
         // Find the "outlier" group created by OutlierDetection
         auto all_groups = group_manager->getAllGroupIds();
-        for (auto gid : all_groups) {
+        for (auto gid: all_groups) {
             auto desc = group_manager->getGroupDescriptor(gid);
             if (desc && desc->name == "outlier") {
                 // Rename it to the desired name

@@ -126,17 +126,14 @@ concept ViewableDataTypeInt64 = requires(
 };
 
 /**
- * @brief Concept for types that support time range copy creation
- *
- * RaggedTimeSeries-based types use createTimeRangeCopy() which creates
- * an owning copy rather than a view.
+ * @brief Concept for types that support physical ClockTicks zero-copy view creation.
  */
 template<typename T>
-concept CopyableTimeRangeDataType = requires(
-        T & source,
-        TimeFrameIndex start,
-        TimeFrameIndex end) {
-    { source.createTimeRangeCopy(start, end) } -> std::same_as<T>;
+concept ClockTicksViewableDataType = requires(
+        std::shared_ptr<T> source,
+        ClockTicks start,
+        ClockTicks end) {
+    { T::createView(source, start, end) } -> std::same_as<std::shared_ptr<T>>;
 };
 
 /**
@@ -311,30 +308,6 @@ public:
     template<typename U = T>
         requires Neuralyzer::Gather::ViewableDataTypeInt64<U> &&
                  (!Neuralyzer::Gather::ViewableDataType<U>)
-    static GatherResult create(
-            std::shared_ptr<U> source,
-            std::shared_ptr<DigitalIntervalSeries const> windows,
-            std::shared_ptr<DigitalEventSeries const> alignment_points = nullptr) {
-        return _createFromPreparedWindows<U>(
-                std::move(source),
-                std::move(windows),
-                std::move(alignment_points));
-    }
-
-    /**
-     * @brief Create GatherResult using time range copies (for RaggedTimeSeries types)
-     *
-     * For types that don't support zero-copy views, this creates owning copies
-     * of data within each interval range.
-     *
-     * @param source Source data to create copies from
-     * @param intervals Alignment intervals (each interval becomes one copy)
-     * @return GatherResult containing copies for each interval
-     */
-    template<typename U = T>
-        requires Neuralyzer::Gather::CopyableTimeRangeDataType<U> &&
-                 (!Neuralyzer::Gather::ViewableDataType<U>) &&
-                 (!Neuralyzer::Gather::ViewableDataTypeInt64<U>)
     static GatherResult create(
             std::shared_ptr<U> source,
             std::shared_ptr<DigitalIntervalSeries const> windows,
@@ -920,27 +893,6 @@ private:
     }
 
     /**
-     * @brief Create one row DataObject as an owning time-range copy.
-     *
-     * @pre `source` must be non-null and `query_interval` must be expressed in source coordinates.
-     * @post Returns a row object with source TimeFrame and image-size metadata.
-     */
-    template<typename U>
-        requires Neuralyzer::Gather::CopyableTimeRangeDataType<U> &&
-                 (!Neuralyzer::Gather::ViewableDataType<U>) &&
-                 (!Neuralyzer::Gather::ViewableDataTypeInt64<U>)
-    static std::shared_ptr<U> _createRowForQueryInterval(
-            std::shared_ptr<U> const & source,
-            TimeFrameInterval const & query_interval) {
-        auto copy = std::make_shared<U>(source->createTimeRangeCopy(
-                query_interval.start,
-                query_interval.end));
-        copy->setTimeFrame(source->getTimeFrame());
-        copy->setImageSize(source->getImageSize());
-        return copy;
-    }
-
-    /**
      * @brief Create a GatherResult from prepared windows and optional alignment points.
      *
      * @pre `source` and `windows` must be non-null. If supplied, `alignment_points`
@@ -980,6 +932,15 @@ private:
                     window_tf,
                     source_tf);
             result._query_intervals.push_back(query_interval);
+            if constexpr (Neuralyzer::Gather::ClockTicksViewableDataType<U>) {
+                if (window_tf->getTotalFrameCount() > 0) {
+                    result._views.push_back(U::createView(
+                            result._source,
+                            window_tf->getTimeAtIndex(stored.start),
+                            window_tf->getTimeAtIndex(stored.end)));
+                    continue;
+                }
+            }
             result._views.push_back(_createRowForQueryInterval<U>(result._source, query_interval));
         }
 

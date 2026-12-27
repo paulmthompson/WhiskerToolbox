@@ -70,7 +70,8 @@ std::shared_ptr<PointData> load(
         }
     }
 
-    auto points = std::make_shared<PointData>();
+    auto builder = PointData::builder();
+    builder.reserve(raw_times.size());
     for (std::size_t i = 0; i < raw_times.size(); ++i) {
         TimeFrameIndex const t(raw_times[i]);
         Point2D<float> const pt{xs[i], ys[i]};
@@ -80,14 +81,14 @@ std::shared_ptr<PointData> load(
                         "Parquet PointData: negative EntityId value in column '" +
                         *format.entity_id_column + "'");
             }
-            points->addEntryAtTime(
-                    t, pt, EntityId(static_cast<uint64_t>(entity_ids[i])), NotifyObservers::No);
+            builder.appendWithEntityId(
+                    t, pt, EntityId(static_cast<uint64_t>(entity_ids[i])));
         } else {
-            points->addAtTime(t, pt, NotifyObservers::No);
+            builder.append(t, pt);
         }
     }
 
-    return points;
+    return std::move(builder).build();
 }
 
 bool save(
@@ -132,12 +133,12 @@ bool save(
         std::vector<float> ys;
         std::vector<int64_t> entity_ids;
 
-        for (auto const & [time, entity_id, point]: point_data->flattened_data()) {
-            times.push_back(time.getValue());
-            xs.push_back(point.x);
-            ys.push_back(point.y);
+        for (auto const elem: point_data->elements()) {
+            times.push_back(elem.time().getValue());
+            xs.push_back(elem.data().x);
+            ys.push_back(elem.data().y);
             if (format.include_entity_id) {
-                entity_ids.push_back(static_cast<int64_t>(entity_id.id));
+                entity_ids.push_back(static_cast<int64_t>(elem.id().id));
             }
         }
 

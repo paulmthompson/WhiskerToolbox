@@ -20,6 +20,7 @@
 #include "TensorDesign/TensorDesignSpec.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
@@ -377,9 +378,22 @@ struct ExtractedRowAxis {
                 } else if constexpr (std::is_same_v<T, RaggedAnalogTimeSeries>) {
                     std::vector<float> out;
                     out.reserve(row_times.size());
+                    auto const output_tf = ptr->getTimeFrame();
+                    int const frame_count = output_tf ? output_tf->getTotalFrameCount() : 0;
                     for (TimeFrameIndex const t: row_times) {
-                        auto const vals = ptr->getDataAtTime(t);
-                        out.push_back(vals.empty() ? kNaN : vals[0]);
+                        if (frame_count > 0) {
+                            if (t.getValue() < 0 || t.getValue() >= frame_count) {
+                                out.push_back(kNaN);
+                                continue;
+                            }
+                            auto const ticks = output_tf->getTimeAtIndex(t);
+                            auto const vals = ptr->getSpanAtTime(ticks, ClockLookupMode::Exact);
+                            out.push_back(vals.empty() ? kNaN : vals[0]);
+                        } else {
+                            auto const vals = ptr->getSpanAtTime(
+                                    ClockTicks{t.getValue()}, ClockLookupMode::Exact);
+                            out.push_back(vals.empty() ? kNaN : vals[0]);
+                        }
                     }
                     return out;
 

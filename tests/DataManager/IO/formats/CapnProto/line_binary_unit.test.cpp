@@ -58,7 +58,7 @@ TEST_CASE("DM - IO - LineData Binary Unit - Round-trip", "[LineData][Binary][IO]
         REQUIRE(times_vec.size() == 1);
         REQUIRE(times_vec[0] == TimeFrameIndex(5));
 
-        auto const & loaded_lines = loaded->getAtTime(TimeFrameIndex(5));
+        auto const & loaded_lines = loaded->getAtTime(ClockTicks{5});
         REQUIRE(loaded_lines.size() == 1);
         verifyLineMatch(input[TimeFrameIndex(5)][0], loaded_lines[0]);
     }
@@ -79,7 +79,7 @@ TEST_CASE("DM - IO - LineData Binary Unit - Round-trip", "[LineData][Binary][IO]
         auto loaded = ::load(filepath, CapnProtoLineFormat{});
         REQUIRE(loaded != nullptr);
 
-        auto const & loaded_lines = loaded->getAtTime(TimeFrameIndex(0));
+        auto const & loaded_lines = loaded->getAtTime(ClockTicks{0});
         REQUIRE(loaded_lines.size() == 2);
         verifyLineMatch(line1, loaded_lines[0]);
         verifyLineMatch(line2, loaded_lines[1]);
@@ -110,7 +110,7 @@ TEST_CASE("DM - IO - LineData Binary Unit - Round-trip", "[LineData][Binary][IO]
         REQUIRE(times_vec[2] == TimeFrameIndex(500));
 
         for (auto const & [frame, orig_lines]: input) {
-            auto const & loaded_lines = loaded->getAtTime(frame);
+            auto const & loaded_lines = loaded->getAtTime(ClockTicks{frame.getValue()});
             REQUIRE(loaded_lines.size() == orig_lines.size());
             for (size_t i = 0; i < orig_lines.size(); ++i) {
                 verifyLineMatch(orig_lines[i], loaded_lines[i]);
@@ -132,7 +132,7 @@ TEST_CASE("DM - IO - LineData Binary Unit - Round-trip", "[LineData][Binary][IO]
         auto loaded = ::load(filepath, CapnProtoLineFormat{});
         REQUIRE(loaded != nullptr);
 
-        auto const & loaded_lines = loaded->getAtTime(TimeFrameIndex(0));
+        auto const & loaded_lines = loaded->getAtTime(ClockTicks{0});
         REQUIRE(loaded_lines.size() == 1);
         verifyLineMatch(input[TimeFrameIndex(0)][0], loaded_lines[0]);
     }
@@ -184,10 +184,10 @@ TEST_CASE("DM - IO - LineData Binary Unit - Round-trip", "[LineData][Binary][IO]
         REQUIRE(loaded != nullptr);
         CHECK(loaded->getImageSize().width == 800);
         CHECK(loaded->getImageSize().height == 600);
-        REQUIRE(loaded->getAtTime(TimeFrameIndex(3)).size() == 1);
-        REQUIRE(loaded->getAtTime(TimeFrameIndex(9)).size() == 1);
-        CHECK(loaded->getAtTime(TimeFrameIndex(3))[0][0].x == 1.25f);
-        CHECK(loaded->getAtTime(TimeFrameIndex(9))[0][0].y == 6.5f);
+        REQUIRE(loaded->getAtTime(ClockTicks{3}).size() == 1);
+        REQUIRE(loaded->getAtTime(ClockTicks{9}).size() == 1);
+        CHECK(loaded->getAtTime(ClockTicks{3})[0][0].x == 1.25f);
+        CHECK(loaded->getAtTime(ClockTicks{9})[0][0].y == 6.5f);
     }
 
     // Cleanup

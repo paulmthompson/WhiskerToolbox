@@ -10,11 +10,7 @@
  * does NOT support MaskData/LineData/PointData because:
  *   1. GatherPipelineExecutor.cpp does not include their headers, so
  *      HasDataTraits<T> evaluates to false (no DataTraits visible).
- *   2. Even with includes, GatherResult<T>::create() fails because the
- *      CopyableTimeRangeDataType concept requires createTimeRangeCopy()
- *      to return T, but RaggedTimeSeries<ElementT>::createTimeRangeCopy()
- *      returns the base class type, not the derived type.
- *   3. element_type_of<T> has no specialization for these types.
+ *   2. element_type_of<T> has no specialization for these types.
  *
  * Tests annotated [IntervalGap] document this limitation and verify runtime
  * errors are raised. When gather support is added for these types, those tests
@@ -49,6 +45,7 @@
 
 #include <cmath>
 #include <memory>
+#include <numeric>
 #include <vector>
 
 using namespace Neuralyzer::TensorBuilders;
@@ -70,7 +67,7 @@ namespace {
  */
 std::shared_ptr<MaskData> createSquareMasks(
         std::vector<std::pair<int64_t, uint32_t>> const & time_size_pairs) {
-    auto masks = std::make_shared<MaskData>();
+    auto builder = MaskData::builder();
     for (auto const & [t, side]: time_size_pairs) {
         std::vector<Point2D<uint32_t>> pixels;
         for (uint32_t y = 0; y < side; ++y) {
@@ -78,9 +75,9 @@ std::shared_ptr<MaskData> createSquareMasks(
                 pixels.push_back(Point2D<uint32_t>{x, y});
             }
         }
-        masks->addAtTime(TimeFrameIndex(t), Mask2D(pixels), NotifyObservers::No);
+        builder.append(TimeFrameIndex(t), Mask2D(pixels));
     }
-    return masks;
+    return std::move(builder).build();
 }
 
 /**
@@ -89,12 +86,12 @@ std::shared_ptr<MaskData> createSquareMasks(
  */
 std::shared_ptr<LineData> createHorizontalLines(
         std::vector<std::pair<int64_t, float>> const & time_length_pairs) {
-    auto lines = std::make_shared<LineData>();
+    auto builder = LineData::builder();
     for (auto const & [t, length]: time_length_pairs) {
         Line2D line({Point2D<float>(0.0f, 0.0f), Point2D<float>(length, 0.0f)});
-        lines->addAtTime(TimeFrameIndex(t), line, NotifyObservers::No);
+        builder.append(TimeFrameIndex(t), line);
     }
-    return lines;
+    return std::move(builder).build();
 }
 
 /**
@@ -102,11 +99,11 @@ std::shared_ptr<LineData> createHorizontalLines(
  */
 std::shared_ptr<PointData> createPoints(
         std::vector<std::pair<int64_t, Point2D<float>>> const & time_point_pairs) {
-    auto points = std::make_shared<PointData>();
+    auto builder = PointData::builder();
     for (auto const & [t, pt]: time_point_pairs) {
-        points->addAtTime(TimeFrameIndex(t), pt, NotifyObservers::No);
+        builder.append(TimeFrameIndex(t), pt);
     }
-    return points;
+    return std::move(builder).build();
 }
 
 /**
@@ -134,6 +131,12 @@ std::vector<TimeFrameIndex> makeRowTimes(std::vector<int64_t> const & ts) {
     return result;
 }
 
+void populateDefaultTimeFrame(DataManager & dm, int num_frames = 20) {
+    std::vector<int> times(static_cast<std::size_t>(num_frames));
+    std::ranges::iota(times, 0);
+    dm.setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), /*overwrite=*/true);
+}
+
 }// anonymous namespace
 
 // =============================================================================
@@ -143,6 +146,7 @@ std::vector<TimeFrameIndex> makeRowTimes(std::vector<int64_t> const & ts) {
 TEST_CASE("MaskData - timestamp-row via CalculateMaskArea pipeline",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     // Masks at t=0 (2x2=4px), t=5 (3x3=9px), t=10 (5x5=25px)
     auto masks = createSquareMasks({{0, 2}, {5, 3}, {10, 5}});
     dm.setData<MaskData>("masks", masks, TimeKey("time"));
@@ -165,6 +169,7 @@ TEST_CASE("MaskData - timestamp-row via CalculateMaskArea pipeline",
 TEST_CASE("MaskData - timestamp-row with missing timestamps returns NaN",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     auto masks = createSquareMasks({{0, 2}, {5, 3}});
     dm.setData<MaskData>("masks", masks, TimeKey("time"));
 
@@ -200,9 +205,8 @@ TEST_CASE("MaskData - empty pipeline rejected (non-float source)",
 // =============================================================================
 // MaskData — Pattern B (interval-row) — NOT YET SUPPORTED
 //
-// GatherResult<MaskData>::create() fails because CopyableTimeRangeDataType
-// concept is not satisfied (createTimeRangeCopy returns RaggedTimeSeries<Mask2D>,
-// not MaskData), and element_type_of<MaskData> has no specialization.
+// GatherPipelineExecutor does not yet support MaskData/LineData/PointData
+// (no element_type_of<T> specialization or DataTraits header includes).
 // These tests verify the runtime error.
 // =============================================================================
 
@@ -230,6 +234,7 @@ TEST_CASE("MaskData - interval-row throws (gather not yet supported)",
 TEST_CASE("LineData - timestamp-row via CalculateLineLength pipeline",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     // Horizontal lines: t=0 (len=10), t=5 (len=20), t=10 (len=50)
     auto lines = createHorizontalLines({{0, 10.0f}, {5, 20.0f}, {10, 50.0f}});
     dm.setData<LineData>("lines", lines, TimeKey("time"));
@@ -252,6 +257,7 @@ TEST_CASE("LineData - timestamp-row via CalculateLineLength pipeline",
 TEST_CASE("LineData - timestamp-row with missing timestamps returns NaN",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     auto lines = createHorizontalLines({{0, 10.0f}, {5, 20.0f}});
     dm.setData<LineData>("lines", lines, TimeKey("time"));
 
@@ -344,6 +350,7 @@ TEST_CASE("PointData - interval-row throws (gather not supported)",
 TEST_CASE("Integration - lazy tensor with MaskData and LineData columns",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
 
     // Mask data: areas 4, 9, 16 at timestamps 0, 1, 2
     auto masks = createSquareMasks({{0, 2}, {1, 3}, {2, 4}});
@@ -400,6 +407,7 @@ TEST_CASE("Integration - lazy tensor with MaskData and LineData columns",
 TEST_CASE("MaskData - buildProviderFromRecipe with pipeline JSON",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     auto masks = createSquareMasks({{0, 2}, {5, 3}, {10, 5}});
     dm.setData<MaskData>("masks", masks, TimeKey("time"));
 
@@ -431,6 +439,7 @@ TEST_CASE("MaskData - buildProviderFromRecipe with pipeline JSON",
 TEST_CASE("LineData - buildProviderFromRecipe with pipeline JSON",
           "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     auto lines = createHorizontalLines({{0, 10.0f}, {5, 20.0f}, {10, 50.0f}});
     dm.setData<LineData>("lines", lines, TimeKey("time"));
 
@@ -495,11 +504,11 @@ TEST_CASE("RaggedAnalogTimeSeries - interval-row gatherAndExecutePipeline with M
     auto tf = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("cam"), tf);
 
-    auto ragged = std::make_shared<RaggedAnalogTimeSeries>();
-    ragged->setTimeFrame(tf);
-    ragged->setDataAtTime(TimeFrameIndex{0}, std::vector<float>{2.0f, 4.0f}, NotifyObservers::No);
-    ragged->setDataAtTime(TimeFrameIndex{1}, std::vector<float>{6.0f}, NotifyObservers::No);
-    ragged->setDataAtTime(TimeFrameIndex{10}, std::vector<float>{10.0f, 20.0f}, NotifyObservers::No);
+    auto ragged_builder = RaggedAnalogTimeSeries::builder();
+    ragged_builder.appendBatch(TimeFrameIndex{0}, std::vector<float>{2.0f, 4.0f});
+    ragged_builder.appendBatch(TimeFrameIndex{1}, std::vector<float>{6.0f});
+    ragged_builder.appendBatch(TimeFrameIndex{10}, std::vector<float>{10.0f, 20.0f});
+    auto ragged = std::move(ragged_builder).build(tf);
     dm.setData<RaggedAnalogTimeSeries>("areas", ragged, TimeKey("cam"));
 
     auto intervals = createIntervalSeries({{0, 2}, {10, 12}, {50, 60}});

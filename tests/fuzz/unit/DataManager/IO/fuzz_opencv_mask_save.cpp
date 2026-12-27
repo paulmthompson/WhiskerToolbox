@@ -45,8 +45,7 @@ void FuzzOpenCVMaskSave(
     }
 
     // Build MaskData from fuzzed inputs
-    auto mask_data = std::make_shared<MaskData>();
-    mask_data->setImageSize(ImageSize{image_width, image_height});
+    auto builder = MaskData::builder();
 
     // Deduplicate frame indices and make non-negative
     std::set<int> unique_frames(frame_indices.begin(), frame_indices.end());
@@ -81,13 +80,16 @@ void FuzzOpenCVMaskSave(
             continue;
         }
 
-        mask_data->addAtTime(TimeFrameIndex(frame), Mask2D(std::move(points)), NotifyObservers::No);
+        builder.append(TimeFrameIndex(frame), Mask2D(std::move(points)));
         ++frames_added;
     }
 
     if (frames_added == 0) {
         return;
     }
+
+    auto mask_data = std::move(builder).build();
+    mask_data->setImageSize(ImageSize{image_width, image_height});
 
     // Save to a temp directory
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_opencv_mask";
@@ -152,10 +154,9 @@ void FuzzOpenCVMaskSaveFormats(
     }
 
     // Build simple MaskData (one mask per frame, 5 pixels each)
-    auto mask_data = std::make_shared<MaskData>();
+    auto builder = MaskData::builder();
     int const img_w = 64;
     int const img_h = 64;
-    mask_data->setImageSize(ImageSize{img_w, img_h});
 
     std::set<int> unique_frames(frame_indices.begin(), frame_indices.end());
     size_t coord_idx = 0;
@@ -182,13 +183,16 @@ void FuzzOpenCVMaskSaveFormats(
             continue;
         }
 
-        mask_data->addAtTime(TimeFrameIndex(frame), Mask2D(std::move(points)), NotifyObservers::No);
+        builder.append(TimeFrameIndex(frame), Mask2D(std::move(points)));
         ++frames_added;
     }
 
     if (frames_added == 0) {
         return;
     }
+
+    auto mask_data = std::move(builder).build();
+    mask_data->setImageSize(ImageSize{img_w, img_h});
 
     MaskImageFormat img_fmt = MaskImageFormat::PNG;
     if (image_format == "PNG") {
@@ -252,8 +256,7 @@ void FuzzOpenCVMaskFormatRoundTrip(
 
     int constexpr img_w = 64;
     int constexpr img_h = 64;
-    auto mask_data = std::make_shared<MaskData>();
-    mask_data->setImageSize(ImageSize{img_w, img_h});
+    auto builder = MaskData::builder();
 
     std::set<int> const unique_frames(frame_indices.begin(), frame_indices.end());
     size_t coord_idx = 0;
@@ -274,13 +277,16 @@ void FuzzOpenCVMaskFormatRoundTrip(
         }
         if (!points.empty()) {
             expected_counts[frame] = points.size();
-            mask_data->addAtTime(TimeFrameIndex(frame), Mask2D(std::move(points)), NotifyObservers::No);
+            builder.append(TimeFrameIndex(frame), Mask2D(std::move(points)));
         }
     }
 
     if (expected_counts.empty()) {
         return;
     }
+
+    auto mask_data = std::move(builder).build();
+    mask_data->setImageSize(ImageSize{img_w, img_h});
 
     MaskImageFormat const img_fmt =
             fmt_idx == 0 ? MaskImageFormat::PNG
@@ -312,7 +318,7 @@ void FuzzOpenCVMaskFormatRoundTrip(
     auto loaded = load(temp_dir.string(), load_fmt);
     ASSERT_NE(loaded, nullptr);
     for (auto const & [frame, count]: expected_counts) {
-        auto const masks = loaded->getAtTime(TimeFrameIndex(frame));
+        auto const masks = loaded->getAtTime(ClockTicks{frame});
         ASSERT_EQ(masks.size(), 1u);
         EXPECT_EQ(masks[0].size(), count);
     }

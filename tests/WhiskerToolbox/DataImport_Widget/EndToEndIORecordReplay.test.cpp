@@ -81,17 +81,17 @@ void verifyReplayedState(DataManager & dm, std::filesystem::path const & exporte
     CHECK(pts->getImageSize().width == 200);
     CHECK(pts->getImageSize().height == 400);
 
-    auto const p0 = pts->getAtTime(TimeFrameIndex(0));
+    auto const p0 = pts->getAtTime(tf->getTimeAtIndex(TimeFrameIndex(0)));
     REQUIRE(p0.size() == 1);
     CHECK(p0[0].x == Catch::Approx(20.0f));
     CHECK(p0[0].y == Catch::Approx(80.0f));
 
-    auto const p2 = pts->getAtTime(TimeFrameIndex(2));
+    auto const p2 = pts->getAtTime(tf->getTimeAtIndex(TimeFrameIndex(2)));
     REQUIRE(p2.size() == 1);
     CHECK(p2[0].x == Catch::Approx(60.0f));
     CHECK(p2[0].y == Catch::Approx(160.0f));
 
-    auto const p5 = pts->getAtTime(TimeFrameIndex(5));
+    auto const p5 = pts->getAtTime(tf->getTimeAtIndex(TimeFrameIndex(5)));
     REQUIRE(p5.size() == 1);
     CHECK(p5[0].x == Catch::Approx(100.0f));
     CHECK(p5[0].y == Catch::Approx(240.0f));

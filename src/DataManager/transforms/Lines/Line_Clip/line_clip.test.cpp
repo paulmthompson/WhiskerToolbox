@@ -4,6 +4,7 @@
 
 #include "CoreGeometry/ImageSize.hpp"
 #include "Lines/Line_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 #include "transforms/Lines/Line_Clip/line_clip.hpp"
 #include "transforms/data_transforms.hpp"// For ProgressCallback
 
@@ -42,7 +43,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - Happy Path", "[transfor
         result_lines = clip_lines(line_data.get(), &params);
 
         // Should keep from start to intersection (x=0 to x=2.5)
-        auto const & clipped_lines = result_lines->getAtTime(TimeFrameIndex(100));
+        auto const & clipped_lines = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(clipped_lines.size() == 1);
 
         auto const & clipped_line = clipped_lines[0];
@@ -73,7 +74,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - Happy Path", "[transfor
         result_lines = clip_lines(line_data.get(), &params);
 
         // Should keep from intersection to end (x=2.5 to x=4.0)
-        auto const & clipped_lines = result_lines->getAtTime(TimeFrameIndex(100));
+        auto const & clipped_lines = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(clipped_lines.size() == 1);
 
         auto const & clipped_line = clipped_lines[0];
@@ -106,12 +107,12 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - Happy Path", "[transfor
         REQUIRE(times_with_data.size() == 2);
 
         // Check time frame 100
-        auto const & lines_100 = result_lines->getAtTime(TimeFrameIndex(100));
+        auto const & lines_100 = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(lines_100.size() == 1);
         REQUIRE(lines_100[0].back().x == Catch::Approx(2.0f).margin(0.001f));
 
         // Check time frame 200
-        auto const & lines_200 = result_lines->getAtTime(TimeFrameIndex(200));
+        auto const & lines_200 = result_lines->getAtTime(ClockTicks{200});
         REQUIRE(lines_200.size() == 1);
         REQUIRE(lines_200[0].back().x == Catch::Approx(2.0f).margin(0.001f));
         REQUIRE(lines_200[0].back().y == Catch::Approx(2.0f).margin(0.001f));
@@ -131,7 +132,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - Happy Path", "[transfor
         result_lines = clip_lines(line_data.get(), &params);
 
         // Line should remain unchanged
-        auto const & clipped_lines = result_lines->getAtTime(TimeFrameIndex(100));
+        auto const & clipped_lines = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(clipped_lines.size() == 1);
 
         auto const & clipped_line = clipped_lines[0];
@@ -267,7 +268,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - Error and Edge Cases", 
         result_lines = clip_lines(line_data.get(), &params);
 
         // Line should remain unchanged (parallel lines don't intersect)
-        auto const & clipped_lines = result_lines->getAtTime(TimeFrameIndex(100));
+        auto const & clipped_lines = result_lines->getAtTime(ClockTicks{100});
         REQUIRE(clipped_lines.size() == 1);
 
         auto const & clipped_line = clipped_lines[0];
@@ -317,7 +318,11 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - JSON pipeline", "[trans
     DataManager dm;
     TransformRegistry registry;
 
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(251);
+    for (int i = 0; i <= 250; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test line data using scenario
@@ -338,7 +343,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - JSON pipeline", "[trans
     auto clipped_lines = dm.getData<LineData>("ClippedLines");
     REQUIRE(clipped_lines != nullptr);
 
-    auto const & result_lines = clipped_lines->getAtTime(TimeFrameIndex(100));
+    auto const & result_lines = clipped_lines->getAtTime(ClockTicks{100});
     REQUIRE(result_lines.size() == 1);
 
     auto const & clipped_line = result_lines[0];
@@ -379,7 +384,11 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - load_data_from_json_con
     DataManager dm;
 
     // Create a TimeFrame for our data
-    auto time_frame = std::make_shared<TimeFrame>();
+    std::vector<int> times(251);
+    for (int i = 0; i <= 250; ++i) {
+        times[static_cast<std::size_t>(i)] = i;
+    }
+    auto time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test line data using scenario
@@ -442,7 +451,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - load_data_from_json_con
     REQUIRE(result_lines != nullptr);
 
     // Verify the line clipping results
-    auto const & clipped_lines = result_lines->getAtTime(TimeFrameIndex(100));
+    auto const & clipped_lines = result_lines->getAtTime(ClockTicks{100});
     REQUIRE(clipped_lines.size() == 1);
 
     auto const & clipped_line = clipped_lines[0];
@@ -495,7 +504,7 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - load_data_from_json_con
     auto result_lines_distal = dm.getData<LineData>("clipped_lines_distal");
     REQUIRE(result_lines_distal != nullptr);
 
-    auto const & clipped_lines_distal = result_lines_distal->getAtTime(TimeFrameIndex(100));
+    auto const & clipped_lines_distal = result_lines_distal->getAtTime(ClockTicks{100});
     REQUIRE(clipped_lines_distal.size() == 1);
 
     auto const & clipped_line_distal = clipped_lines_distal[0];
@@ -563,11 +572,11 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - load_data_from_json_con
     REQUIRE(times_with_data.size() == 2);
 
     // Check both time frames are processed correctly
-    auto const & lines_100 = result_lines_multi->getAtTime(TimeFrameIndex(100));
+    auto const & lines_100 = result_lines_multi->getAtTime(ClockTicks{100});
     REQUIRE(lines_100.size() == 1);
     REQUIRE(lines_100[0].back().x == Catch::Approx(2.5f).margin(0.001f));
 
-    auto const & lines_200 = result_lines_multi->getAtTime(TimeFrameIndex(200));
+    auto const & lines_200 = result_lines_multi->getAtTime(ClockTicks{200});
     REQUIRE(lines_200.size() == 1);
     REQUIRE(lines_200[0].back().x == Catch::Approx(2.5f).margin(0.001f));
     REQUIRE(lines_200[0].back().y == Catch::Approx(2.5f).margin(0.001f));
@@ -578,4 +587,36 @@ TEST_CASE("Data Transform: Clip Line by Reference Line - load_data_from_json_con
     } catch (std::exception const & e) {
         std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
     }
+}
+
+TEST_CASE("Data Transform: Clip Line by Reference Line - Cross-clock reference resolution",
+          "[transforms][line_clip][clock_ticks]") {
+    auto line_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20});
+    auto ref_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 20, 40});
+
+    auto line_data = std::make_shared<LineData>();
+    line_data->setImageSize({.width = 100, .height = 100});
+    line_data->setTimeFrame(line_tf);
+    line_data->addAtTime(ClockTicks{20},
+                         Line2D({{0.0f, 2.0f}, {1.0f, 2.0f}, {2.0f, 2.0f}, {3.0f, 2.0f}, {4.0f, 2.0f}}),
+                         NotifyObservers::No);
+
+    auto ref_data = std::make_shared<LineData>();
+    ref_data->setImageSize({.width = 100, .height = 100});
+    ref_data->setTimeFrame(ref_tf);
+    // True reference at ClockTicks{20} (ref_tf index 1): vertical line at x=2.5
+    ref_data->addAtTime(ClockTicks{20}, Line2D({{2.5f, 0.0f}, {2.5f, 5.0f}}), NotifyObservers::No);
+    // Decoy reference at ClockTicks{40} (ref_tf index 2): vertical line at x=1.0
+    ref_data->addAtTime(ClockTicks{40}, Line2D({{1.0f, 0.0f}, {1.0f, 5.0f}}), NotifyObservers::No);
+
+    LineClipParameters params;
+    params.reference_line_data = ref_data;
+    params.reference_frame = 2;// Frame 2 on line_tf -> ClockTicks{20} -> index 1 on ref_tf
+    params.clip_side = ClipSide::KeepBase;
+
+    auto result = clip_lines(line_data.get(), &params);
+    REQUIRE(result != nullptr);
+    auto const clipped = result->getAtTime(ClockTicks{2});
+    REQUIRE(clipped.size() == 1);
+    REQUIRE(clipped[0].back().x == Catch::Approx(2.5f).margin(0.001f));
 }

@@ -19,7 +19,7 @@ static std::shared_ptr<LineData> runStraightLine(std::string const & json) {
 }
 
 static std::vector<Line2D> getLinesAtTime(LineData const & ld, int frame) {
-    auto range = ld.getAtTime(TimeFrameIndex(frame));
+    auto range = ld.getAtTime(ClockTicks{frame});
     return {range.begin(), range.end()};
 }
 

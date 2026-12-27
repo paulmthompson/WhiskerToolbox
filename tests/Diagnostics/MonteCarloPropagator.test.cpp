@@ -88,12 +88,9 @@ struct KeypointAngleFixture {
     auto const tf = std::make_shared<TimeFrame>(frame_times);
     REQUIRE(dm->setTime(TimeKey("cam"), tf, true));
 
-    auto kp1 = std::make_shared<PointData>();
-    auto kp2 = std::make_shared<PointData>();
-    auto kp3 = std::make_shared<PointData>();
-    kp1->setTimeFrame(tf);
-    kp2->setTimeFrame(tf);
-    kp3->setTimeFrame(tf);
+    auto kp1_b = PointData::builder();
+    auto kp2_b = PointData::builder();
+    auto kp3_b = PointData::builder();
 
     for (std::size_t t = 0; t < angles_deg.size(); ++t) {
         double const rad = angles_deg[t] * (std::numbers::pi / 180.0);
@@ -104,14 +101,14 @@ struct KeypointAngleFixture {
         float const p3x = vx + static_cast<float>(lever_px * std::cos(rad));
         float const p3y = vy + static_cast<float>(lever_px * std::sin(rad));
 
-        kp1->addAtTime(TimeFrameIndex(static_cast<std::int64_t>(t)), Point2D<float>{p1x, p1y}, NotifyObservers::No);
-        kp2->addAtTime(TimeFrameIndex(static_cast<std::int64_t>(t)), Point2D<float>{vx, vy}, NotifyObservers::No);
-        kp3->addAtTime(TimeFrameIndex(static_cast<std::int64_t>(t)), Point2D<float>{p3x, p3y}, NotifyObservers::No);
+        kp1_b.append(TimeFrameIndex(static_cast<std::int64_t>(t)), Point2D<float>{p1x, p1y});
+        kp2_b.append(TimeFrameIndex(static_cast<std::int64_t>(t)), Point2D<float>{vx, vy});
+        kp3_b.append(TimeFrameIndex(static_cast<std::int64_t>(t)), Point2D<float>{p3x, p3y});
     }
 
-    dm->setData<PointData>("kp1", kp1, TimeKey("cam"));
-    dm->setData<PointData>("kp2", kp2, TimeKey("cam"));
-    dm->setData<PointData>("kp3", kp3, TimeKey("cam"));
+    dm->setData<PointData>("kp1", std::move(kp1_b).build(tf), TimeKey("cam"));
+    dm->setData<PointData>("kp2", std::move(kp2_b).build(tf), TimeKey("cam"));
+    dm->setData<PointData>("kp3", std::move(kp3_b).build(tf), TimeKey("cam"));
 
     nlohmann::json const x_pipe = {
             {"steps", nlohmann::json::array({{
@@ -202,8 +199,8 @@ TEST_CASE("GaussianPerturbation helpers perturb PointData, AnalogTimeSeries, and
           "[Diagnostics][Perturbations]") {
     SECTION("PointData isotropic Gaussian preserves timestamps and is seed-deterministic") {
         PointData src;
-        src.addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
-        src.addAtTime(TimeFrameIndex(5), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
+        src.addAtTime(ClockTicks{0}, Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+        src.addAtTime(ClockTicks{5}, Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);
 
         auto const p1 = requireExpected(perturbPointDataIsotropicGaussian(src, {.sd = 1.5, .seed = 99}));
         auto const p2 = requireExpected(perturbPointDataIsotropicGaussian(src, {.sd = 1.5, .seed = 99}));
@@ -250,9 +247,9 @@ TEST_CASE("CompiledShadowDag executes a single counterfactual pass independently
     CHECK(dag.matchedRootVids()[0].id == fx.kp3_id);
 
     // Counterfactual: move kp3 from 90 deg (100, 140) to 45 deg (140, 140)
-    auto cf_kp3 = std::make_shared<PointData>();
-    cf_kp3->setTimeFrame(fx.dm->getTime(TimeKey("cam")));
-    cf_kp3->addAtTime(TimeFrameIndex(0), Point2D<float>{140.0f, 140.0f}, NotifyObservers::No);
+    auto cf_kp3_b = PointData::builder();
+    cf_kp3_b.append(TimeFrameIndex(0), Point2D<float>{140.0f, 140.0f});
+    auto cf_kp3 = std::move(cf_kp3_b).build(fx.dm->getTime(TimeKey("cam")));
 
     OverlayPayloadProvider overlay(fx.dm.get());
     overlay.putPayload(dag.matchedRootVids()[0], DataTypeVariant{cf_kp3});

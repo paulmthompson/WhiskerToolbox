@@ -116,16 +116,17 @@ template<Neuralyzer::TypeTraits::RaggedContainer DerivedT>
         std::uint64_t & next_serial,
         std::int64_t max_frame_inclusive = kDefaultMaxFrameIndex) {
     using TData = Neuralyzer::TypeTraits::element_type_t<DerivedT>;
-    auto obj = std::make_shared<DerivedT>();
+    auto builder = DerivedT::builder();
+    std::size_t const init_n = 3U + randomIndex(rng, 3U);
+    builder.reserve(init_n);
+    for (std::size_t i = 0; i < init_n; ++i) {
+        builder.append(
+                randomFrame(rng, max_frame_inclusive),
+                synthesizeRaggedPayload<TData>(next_serial++));
+    }
+    auto obj = std::move(builder).build();
     if constexpr (Neuralyzer::TypeTraits::SpatialContainer<DerivedT>) {
         obj->setImageSize(ImageSize{.width = 8, .height = 8});
-    }
-    std::size_t const init_n = 3U + randomIndex(rng, 3U);
-    for (std::size_t i = 0; i < init_n; ++i) {
-        obj->addAtTime(
-                randomFrame(rng, max_frame_inclusive),
-                synthesizeRaggedPayload<TData>(next_serial++),
-                NotifyObservers::No);
     }
     return obj;
 }
@@ -369,18 +370,16 @@ template<Neuralyzer::TypeTraits::RaggedContainer DerivedT>
         std::shared_ptr<TimeFrame> const & clock,
         std::int32_t canvas_extent = 32) {
     using TData = Neuralyzer::TypeTraits::element_type_t<DerivedT>;
-    auto obj = std::make_shared<DerivedT>();
+    auto builder = DerivedT::builder();
+    builder.reserve(samples.size());
+    for (FuzzSamplePayload const & s: samples) {
+        builder.append(
+                TimeFrameIndex{std::clamp<std::int64_t>(s.time_offset, 0, 560)},
+                synthesizeRaggedPayloadFromSample<TData>(s, canvas_extent));
+    }
+    auto obj = std::move(builder).build(clock);
     if constexpr (Neuralyzer::TypeTraits::SpatialContainer<DerivedT>) {
         obj->setImageSize(ImageSize{.width = canvas_extent, .height = canvas_extent});
-    }
-    if (clock) {
-        obj->setTimeFrame(clock);
-    }
-    for (FuzzSamplePayload const & s: samples) {
-        obj->addAtTime(
-                TimeFrameIndex{std::clamp<std::int64_t>(s.time_offset, 0, 560)},
-                synthesizeRaggedPayloadFromSample<TData>(s, canvas_extent),
-                NotifyObservers::No);
     }
     return obj;
 }

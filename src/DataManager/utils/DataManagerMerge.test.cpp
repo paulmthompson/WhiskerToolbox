@@ -42,13 +42,13 @@ TEST_CASE("mergeOverwriteData - success for LineData", "[DataManagerMerge][Line]
     auto target = dm->getData<LineData>("target");
     auto source = dm->getData<LineData>("source");
 
-    target->addAtTime(TimeFrameIndex(10),
+    target->addAtTime(ClockTicks{10},
                       Line2D(std::vector<float>{1.0f}, std::vector<float>{1.0f}),
                       NotifyObservers::No);
-    source->addAtTime(TimeFrameIndex(10),
+    source->addAtTime(ClockTicks{10},
                       Line2D(std::vector<float>{2.0f}, std::vector<float>{2.0f}),
                       NotifyObservers::No);
-    source->addAtTime(TimeFrameIndex(30),
+    source->addAtTime(ClockTicks{30},
                       Line2D(std::vector<float>{3.0f}, std::vector<float>{3.0f}),
                       NotifyObservers::No);
 
@@ -58,9 +58,9 @@ TEST_CASE("mergeOverwriteData - success for LineData", "[DataManagerMerge][Line]
     REQUIRE(merged.has_value());
     REQUIRE(*merged == 2);
     REQUIRE(error.empty());
-    REQUIRE(target->getAtTime(TimeFrameIndex(10)).size() == 1);
-    REQUIRE(target->getAtTime(TimeFrameIndex(30)).size() == 1);
-    REQUIRE(source->getAtTime(TimeFrameIndex(10)).size() == 1);
+    REQUIRE(target->getAtTime(ClockTicks{10}).size() == 1);
+    REQUIRE(target->getAtTime(ClockTicks{30}).size() == 1);
+    REQUIRE(source->getAtTime(ClockTicks{10}).size() == 1);
 }
 
 TEST_CASE("mergeOverwriteData - type mismatch", "[DataManagerMerge]") {
@@ -118,10 +118,10 @@ TEST_CASE("mergeOverwriteData - TimeFrame mismatch", "[DataManagerMerge][TimeFra
 
     target->setTimeFrame(std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30}));
 
-    target->addAtTime(TimeFrameIndex(10),
+    target->addAtTime(ClockTicks{10},
                       Line2D(std::vector<float>{1.0f}, std::vector<float>{1.0f}),
                       NotifyObservers::No);
-    source->addAtTime(TimeFrameIndex(10),
+    source->addAtTime(ClockTicks{10},
                       Line2D(std::vector<float>{2.0f}, std::vector<float>{2.0f}),
                       NotifyObservers::No);
 
@@ -130,7 +130,7 @@ TEST_CASE("mergeOverwriteData - TimeFrame mismatch", "[DataManagerMerge][TimeFra
 
     REQUIRE_FALSE(merged.has_value());
     REQUIRE(error.find("TimeFrame") != std::string::npos);
-    REQUIRE(target->getAtTime(TimeFrameIndex(10)).size() == 1);
+    REQUIRE(target->getAtTime(ClockTicks{10}).size() == 1);
 }
 
 TEST_CASE("mergeOverwriteData - self-merge rejected", "[DataManagerMerge]") {
@@ -150,19 +150,19 @@ TEST_CASE("mergeOverwriteData - variant source into existing target", "[DataMana
 
     dm->setData<LineData>("output", TimeKey("test_time"));
     auto target = dm->getData<LineData>("output");
-    target->addAtTime(TimeFrameIndex(10),
+    target->addAtTime(ClockTicks{10},
                       Line2D(std::vector<float>{1.0f}, std::vector<float>{1.0f}),
                       NotifyObservers::No);
-    target->addAtTime(TimeFrameIndex(20),
+    target->addAtTime(ClockTicks{20},
                       Line2D(std::vector<float>{9.0f}, std::vector<float>{9.0f}),
                       NotifyObservers::No);
 
     auto pipeline_output = std::make_shared<LineData>();
     pipeline_output->setTimeFrame(time_frame);
-    pipeline_output->addAtTime(TimeFrameIndex(10),
+    pipeline_output->addAtTime(ClockTicks{10},
                                Line2D(std::vector<float>{2.0f}, std::vector<float>{2.0f}),
                                NotifyObservers::No);
-    pipeline_output->addAtTime(TimeFrameIndex(30),
+    pipeline_output->addAtTime(ClockTicks{30},
                                Line2D(std::vector<float>{3.0f}, std::vector<float>{3.0f}),
                                NotifyObservers::No);
 
@@ -174,10 +174,10 @@ TEST_CASE("mergeOverwriteData - variant source into existing target", "[DataMana
     REQUIRE(merged.has_value());
     REQUIRE(*merged == 2);
     REQUIRE(error.empty());
-    REQUIRE(target->getAtTime(TimeFrameIndex(10)).size() == 1);
-    REQUIRE(target->getAtTime(TimeFrameIndex(20)).size() == 1);
-    REQUIRE(target->getAtTime(TimeFrameIndex(30)).size() == 1);
-    REQUIRE(pipeline_output->getAtTime(TimeFrameIndex(10)).size() == 1);
+    REQUIRE(target->getAtTime(ClockTicks{10}).size() == 1);
+    REQUIRE(target->getAtTime(ClockTicks{20}).size() == 1);
+    REQUIRE(target->getAtTime(ClockTicks{30}).size() == 1);
+    REQUIRE(pipeline_output->getAtTime(ClockTicks{10}).size() == 1);
 }
 
 TEST_CASE("mergeOverwriteData - variant source type mismatch", "[DataManagerMerge][Variant]") {
@@ -202,7 +202,7 @@ TEST_CASE("mergeOverwriteData - variant source TimeFrame mismatch", "[DataManage
     auto pipeline_output = std::make_shared<LineData>();
     pipeline_output->setTimeFrame(
             std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30}));
-    pipeline_output->addAtTime(TimeFrameIndex(10),
+    pipeline_output->addAtTime(ClockTicks{10},
                                Line2D(std::vector<float>{2.0f}, std::vector<float>{2.0f}),
                                NotifyObservers::No);
 

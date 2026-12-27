@@ -150,6 +150,9 @@ TEST_CASE("JsonPipelineRunner loads object-root data config",
     }
 
     DataManager data_manager;
+    data_manager.setTime(TimeKey("time"),
+                         std::make_shared<TimeFrame>(std::vector<int>{0, 1, 2, 3, 4, 5}),
+                         /*overwrite=*/true);
     auto const result = Neuralyzer::DataManagerPipeline::runJsonPipelineFile(
             data_manager,
             json_path.string());
@@ -160,7 +163,7 @@ TEST_CASE("JsonPipelineRunner loads object-root data config",
     auto loaded = data_manager.getData<PointData>("tracked_points");
     REQUIRE(loaded != nullptr);
 
-    auto points_at_zero = loaded->getAtTime(TimeFrameIndex(0));
+    auto points_at_zero = loaded->getAtTime(ClockTicks{0});
     REQUIRE(points_at_zero.size() == 1);
     REQUIRE(points_at_zero.front().x == Catch::Approx(1.5f));
     REQUIRE(points_at_zero.front().y == Catch::Approx(2.5f));

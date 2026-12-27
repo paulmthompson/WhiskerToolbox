@@ -1,17 +1,17 @@
 #ifndef COREPLOTTING_MAPPERS_SPATIALMAPPER_HPP
 #define COREPLOTTING_MAPPERS_SPATIALMAPPER_HPP
 
+#include "Layout/SeriesLayout.hpp"
 #include "MappedElement.hpp"
 #include "MappedLineView.hpp"
 #include "MapperConcepts.hpp"
-#include "Layout/SeriesLayout.hpp"
 
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/points.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Points/Point_Data.hpp"
-#include "TimeFrame/TimeFrameIndex.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 
 #include <ranges>
 #include <vector>
@@ -39,14 +39,14 @@ namespace SpatialMapper {
 // ============================================================================
 
 /**
- * @brief Map points at a specific time to world-space positions (materialized)
- * 
- * Extracts points from PointData at the given time frame index and
- * transforms to world coordinates with optional scaling. Returns a vector
- * since we need to zip data and entity IDs together.
- * 
+ * @brief Map points at a physical clock timestamp to world-space positions (materialized)
+ *
+ * Extracts points from PointData at @p time (resolved against `points`'s own `TimeFrame`) and
+ * transforms to world coordinates with optional scaling. Returns a vector since data and
+ * entity IDs are zipped together.
+ *
  * @param points Point data source
- * @param time Current time frame index
+ * @param time Physical clock timestamp to query
  * @param x_scale X coordinate scale (e.g., for aspect ratio correction)
  * @param y_scale Y coordinate scale
  * @param x_offset X offset applied after scaling
@@ -54,37 +54,35 @@ namespace SpatialMapper {
  * @return Vector of MappedElement
  */
 [[nodiscard]] inline std::vector<MappedElement> mapPointsAtTime(
-    PointData const & points,
-    TimeFrameIndex time,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        PointData const & points,
+        ClockTicks time,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     std::vector<MappedElement> result;
-    
+
     auto point_data = points.getAtTime(time);
     auto entity_ids = points.getEntityIdsAtTime(time);
-    
+
     // Iterate through both ranges together
     auto data_it = std::ranges::begin(point_data);
     auto data_end = std::ranges::end(point_data);
     auto id_it = std::ranges::begin(entity_ids);
-    
+
     while (data_it != data_end) {
         Point2D<float> const & pt = *data_it;
         EntityId eid = *id_it;
-        
+
         result.emplace_back(
-            pt.x * x_scale + x_offset,
-            pt.y * y_scale + y_offset,
-            eid
-        );
-        
+                pt.x * x_scale + x_offset,
+                pt.y * y_scale + y_offset,
+                eid);
+
         ++data_it;
         ++id_it;
     }
-    
+
     return result;
 }
 
@@ -102,18 +100,16 @@ namespace SpatialMapper {
  * @return MappedElement with transformed coordinates
  */
 [[nodiscard]] inline MappedElement mapPoint(
-    Point2D<float> const & point,
-    EntityId entity_id,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        Point2D<float> const & point,
+        EntityId entity_id,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     return MappedElement{
-        point.x * x_scale + x_offset,
-        point.y * y_scale + y_offset,
-        entity_id
-    };
+            point.x * x_scale + x_offset,
+            point.y * y_scale + y_offset,
+            entity_id};
 }
 
 /**
@@ -129,40 +125,38 @@ namespace SpatialMapper {
  * @return Range of MappedElement
  */
 template<std::ranges::input_range R>
-requires requires(std::ranges::range_value_t<R> pt) {
-    { pt.x } -> std::convertible_to<float>;
-    { pt.y } -> std::convertible_to<float>;
-}
+    requires requires(std::ranges::range_value_t<R> pt) {
+        { pt.x } -> std::convertible_to<float>;
+        { pt.y } -> std::convertible_to<float>;
+    }
 [[nodiscard]] inline auto mapPoints(
-    R const & points,
-    std::function<EntityId(size_t)> get_entity_id,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        R const & points,
+        std::function<EntityId(size_t)> get_entity_id,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     size_t index = 0;
     return points | std::views::transform([=, &index, get_entity_id = std::move(get_entity_id)](auto const & pt) mutable {
-        return MappedElement{
-            pt.x * x_scale + x_offset,
-            pt.y * y_scale + y_offset,
-            get_entity_id(index++)
-        };
-    });
+               return MappedElement{
+                       pt.x * x_scale + x_offset,
+                       pt.y * y_scale + y_offset,
+                       get_entity_id(index++)};
+           });
 }
 
 // ============================================================================
-// Line Mapping: LineData → MappedLineView range  
+// Line Mapping: LineData → MappedLineView range
 // ============================================================================
 
 /**
- * @brief Map lines at a specific time to line views
- * 
- * Each line in LineData at the given time becomes an OwningLineView
- * with transformed vertices.
- * 
+ * @brief Map lines at a physical clock timestamp to line views
+ *
+ * Each line in LineData at @p time (resolved against `lines`'s own `TimeFrame`) becomes
+ * an OwningLineView with transformed vertices.
+ *
  * @param lines Line data source
- * @param time Current time frame index
+ * @param time Physical clock timestamp to query
  * @param x_scale X coordinate scale
  * @param y_scale Y coordinate scale
  * @param x_offset X offset
@@ -170,43 +164,41 @@ requires requires(std::ranges::range_value_t<R> pt) {
  * @return Vector of OwningLineView (vertices materialized for stable iteration)
  */
 [[nodiscard]] inline std::vector<OwningLineView> mapLinesAtTime(
-    LineData const & lines,
-    TimeFrameIndex time,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        LineData const & lines,
+        ClockTicks time,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     std::vector<OwningLineView> result;
-    
+
     auto line_data = lines.getAtTime(time);
     auto entity_ids = lines.getEntityIdsAtTime(time);
-    
+
     // Iterate through both ranges together
     auto data_it = std::ranges::begin(line_data);
     auto data_end = std::ranges::end(line_data);
     auto id_it = std::ranges::begin(entity_ids);
-    
+
     while (data_it != data_end) {
         Line2D const & line = *data_it;
         EntityId eid = *id_it;
-        
+
         std::vector<MappedVertex> vertices;
         vertices.reserve(line.size());
-        
-        for (auto const & pt : line) {
+
+        for (auto const & pt: line) {
             vertices.emplace_back(
-                pt.x * x_scale + x_offset,
-                pt.y * y_scale + y_offset
-            );
+                    pt.x * x_scale + x_offset,
+                    pt.y * y_scale + y_offset);
         }
-        
+
         result.emplace_back(eid, std::move(vertices));
-        
+
         ++data_it;
         ++id_it;
     }
-    
+
     return result;
 }
 
@@ -224,23 +216,21 @@ requires requires(std::ranges::range_value_t<R> pt) {
  * @return OwningLineView with transformed vertices
  */
 [[nodiscard]] inline OwningLineView mapLine(
-    Line2D const & line,
-    EntityId entity_id,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        Line2D const & line,
+        EntityId entity_id,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     std::vector<MappedVertex> vertices;
     vertices.reserve(line.size());
-    
-    for (auto const & pt : line) {
+
+    for (auto const & pt: line) {
         vertices.emplace_back(
-            pt.x * x_scale + x_offset,
-            pt.y * y_scale + y_offset
-        );
+                pt.x * x_scale + x_offset,
+                pt.y * y_scale + y_offset);
     }
-    
+
     return OwningLineView{entity_id, std::move(vertices)};
 }
 
@@ -259,13 +249,12 @@ requires requires(std::ranges::range_value_t<R> pt) {
  * @return MappedLineView with lazy transformation
  */
 [[nodiscard]] inline auto mapLineLazy(
-    Line2D const & line,
-    EntityId entity_id,
-    float x_scale = 1.0f,
-    float y_scale = 1.0f,
-    float x_offset = 0.0f,
-    float y_offset = 0.0f
-) {
+        Line2D const & line,
+        EntityId entity_id,
+        float x_scale = 1.0f,
+        float y_scale = 1.0f,
+        float x_offset = 0.0f,
+        float y_offset = 0.0f) {
     return makeLineView(entity_id, line, x_scale, y_scale, x_offset, y_offset);
 }
 
@@ -285,11 +274,11 @@ requires requires(std::ranges::range_value_t<R> pt) {
 template<MappedElementRange R>
 [[nodiscard]] inline std::vector<EntityId> extractEntityIds(R const & elements) {
     std::vector<EntityId> result;
-    
-    for (auto const & elem : elements) {
+
+    for (auto const & elem: elements) {
         result.push_back(elem.entity_id);
     }
-    
+
     return result;
 }
 
@@ -305,16 +294,16 @@ template<MappedElementRange R>
 template<MappedElementRange R>
 [[nodiscard]] inline std::vector<glm::vec2> extractPositions(R const & elements) {
     std::vector<glm::vec2> result;
-    
-    for (auto const & elem : elements) {
+
+    for (auto const & elem: elements) {
         result.push_back(elem.position());
     }
-    
+
     return result;
 }
 
-} // namespace SpatialMapper
+}// namespace SpatialMapper
 
-} // namespace CorePlotting
+}// namespace CorePlotting
 
-#endif // COREPLOTTING_MAPPERS_SPATIALMAPPER_HPP
+#endif// COREPLOTTING_MAPPERS_SPATIALMAPPER_HPP

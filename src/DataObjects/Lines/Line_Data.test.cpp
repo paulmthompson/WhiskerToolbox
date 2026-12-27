@@ -8,7 +8,7 @@
  *   tests/DataManager/ragged_entity_integration.test.cpp
  *
  * This file only tests behaviour that is unique to LineData / Line2D:
- *   - emplaceAtTime (x_vec, y_vec construction)
+ *   - Coordinate-vector Line2D insertion via addAtTime
  *   - Line2D-specific data verification (ordered coordinate access)
  */
 
@@ -27,9 +27,9 @@ TEST_CASE("LineData - emplaceAtTime with coordinate vectors",
     std::vector<float> x = {1.0f, 2.0f, 3.0f};
     std::vector<float> y = {4.0f, 5.0f, 6.0f};
 
-    line_data.emplaceAtTime(TimeFrameIndex(10), x, y);
+    line_data.addAtTime(ClockTicks{10}, Line2D(x, y), NotifyObservers::No);
 
-    auto lines = line_data.getAtTime(TimeFrameIndex(10));
+    auto lines = line_data.getAtTime(ClockTicks{10});
     REQUIRE(lines.size() == 1);
     REQUIRE(lines[0].size() == 3);
     REQUIRE(lines[0][0].x == 1.0f);
@@ -47,10 +47,10 @@ TEST_CASE("LineData - Multiple emplaceAtTime at same time",
     std::vector<float> x2 = {5.0f, 6.0f, 7.0f};
     std::vector<float> y2 = {5.0f, 6.0f, 5.0f};
 
-    line_data.emplaceAtTime(TimeFrameIndex(10), x1, y1);
-    line_data.emplaceAtTime(TimeFrameIndex(10), x2, y2);
+    line_data.addAtTime(ClockTicks{10}, Line2D(x1, y1), NotifyObservers::No);
+    line_data.addAtTime(ClockTicks{10}, Line2D(x2, y2), NotifyObservers::No);
 
-    auto lines = line_data.getAtTime(TimeFrameIndex(10));
+    auto lines = line_data.getAtTime(ClockTicks{10});
     REQUIRE(lines.size() == 2);
     REQUIRE(lines[0][0].x == 1.0f);
     REQUIRE(lines[1][0].x == 5.0f);

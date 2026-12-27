@@ -65,6 +65,13 @@ public:
     // Inherit range constructor from base class for view-based construction
     using SpatialRaggedTimeSeries<Mask2D>::SpatialRaggedTimeSeries;
 
+    /**
+     * @brief Create a scoped unbound builder for zero-copy 1-by-1 `MaskData` construction.
+     */
+    [[nodiscard]] static RaggedTimeSeriesBuilder<MaskData> builder() {
+        return createBuilder<MaskData>();
+    }
+
     // ========== Image Size ==========
     /**
      * @brief Change the size of the canvas the mask belongs to

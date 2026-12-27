@@ -174,7 +174,7 @@ void BM_IO_CSVPoint_Save(benchmark::State & state) {
     points.setIdentityContext("bench_points", &registry);
     for (std::size_t i = 0; i < n; ++i) {
         points.addAtTime(
-                TimeFrameIndex{static_cast<std::int64_t>(i)},
+                ClockTicks{static_cast<std::int64_t>(i)},
                 Point2D<float>{static_cast<float>(i) * 0.5f, static_cast<float>(i) * 0.25f},
                 NotifyObservers::No);
     }
@@ -204,7 +204,7 @@ void BM_IO_CSVPoint_Load(benchmark::State & state) {
         points.setIdentityContext("bench_points", &registry);
         for (std::size_t i = 0; i < n; ++i) {
             points.addAtTime(
-                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    ClockTicks{static_cast<std::int64_t>(i)},
                     Point2D<float>{static_cast<float>(i) * 0.5f, static_cast<float>(i) * 0.25f},
                     NotifyObservers::No);
         }
@@ -247,7 +247,7 @@ void BM_IO_CSVLine_Save(benchmark::State & state) {
                      Point2D<float>{5.0f, y + 0.5f},
                      Point2D<float>{7.5f, y + 1.5f},
                      Point2D<float>{10.0f, y}});
-        lines.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, std::move(line), NotifyObservers::No);
+        lines.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, std::move(line), NotifyObservers::No);
     }
     CSVSingleFileLineSaveFormat const fmt{};
 
@@ -279,7 +279,7 @@ void BM_IO_CSVLine_Load(benchmark::State & state) {
                          Point2D<float>{5.0f, y + 0.5f},
                          Point2D<float>{7.5f, y + 1.5f},
                          Point2D<float>{10.0f, y}});
-            lines.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, std::move(line), NotifyObservers::No);
+            lines.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, std::move(line), NotifyObservers::No);
         }
         (void) save(filepath, &lines, CSVSingleFileLineSaveFormat{});
     }
@@ -313,7 +313,7 @@ void BM_IO_CSVMaskRLE_Save(benchmark::State & state) {
                 pts.emplace_back(x, y);
             }
         }
-        masks.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Mask2D(std::move(pts)), NotifyObservers::No);
+        masks.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, Mask2D(std::move(pts)), NotifyObservers::No);
     }
     CSVMaskRLESaveFormat const fmt{};
 
@@ -346,7 +346,7 @@ void BM_IO_CSVMaskRLE_Load(benchmark::State & state) {
                     pts.emplace_back(x, y);
                 }
             }
-            masks.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Mask2D(std::move(pts)), NotifyObservers::No);
+            masks.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, Mask2D(std::move(pts)), NotifyObservers::No);
         }
         (void) save(filepath, &masks, CSVMaskRLESaveFormat{});
     }

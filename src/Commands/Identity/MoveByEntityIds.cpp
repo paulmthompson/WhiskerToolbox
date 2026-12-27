@@ -165,33 +165,13 @@ CommandResult MoveByEntityIds::execute(CommandContext const & ctx) {
                     VersionedEntityId const dst_before_vid =
                             detail::snapshotContainerVersion(*ctx.data_manager, dst_cid);
 
-                    Neuralyzer::Entity::Lineage::TransferReceipt receipt;
-                    if (!clocks_differ) {
-                        receipt = src_ptr->moveByEntityIdsWithReceipt(
-                                *dst_ptr, requested_ids, NotifyObservers::Yes, &_moved_ids);
-                    } else {
-                        std::unordered_map<EntityId, TimeFrameIndex> target_times;
-                        std::unordered_map<EntityId, TimeFrameIndex> orig_src_times;
-                        for (EntityId const eid: requested_ids) {
-                            if (auto const src_t = src_ptr->getTimeByEntityId(eid)) {
-                                TimeFrameIndex const dst_t =
-                                        convert_time_index(*src_t, src_tf.get(), dst_tf.get());
-                                target_times.emplace(eid, dst_t);
-                                orig_src_times.emplace(eid, *src_t);
-                            }
-                        }
-                        if (!target_times.empty()) {
-                            std::unordered_set<EntityId> actually_moved;
-                            receipt = src_ptr->moveByEntityIdsAtTimesWithReceipt(
-                                    *dst_ptr, target_times, NotifyObservers::Yes, &actually_moved);
-                            for (EntityId const eid: actually_moved) {
-                                if (auto const it = orig_src_times.find(eid);
-                                    it != orig_src_times.end()) {
-                                    _original_src_times_by_id.emplace(eid, it->second);
-                                }
-                            }
-                        }
-                    }
+                    Neuralyzer::Entity::Lineage::TransferReceipt receipt =
+                            src_ptr->moveByEntityIdsWithReceipt(
+                                    *dst_ptr,
+                                    requested_ids,
+                                    NotifyObservers::Yes,
+                                    clocks_differ ? nullptr : &_moved_ids,
+                                    clocks_differ ? &_original_src_times_by_id : nullptr);
                     if (receipt) {
                         static_cast<void>(detail::commitTransferReceiptOpNode(
                                 *ctx.data_manager,

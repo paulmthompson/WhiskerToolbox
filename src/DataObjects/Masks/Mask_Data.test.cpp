@@ -41,9 +41,9 @@ TEST_CASE("MaskData - Coordinate-style construction verifies data",
     std::vector<uint32_t> x1 = {1, 2, 3, 1};
     std::vector<uint32_t> y1 = {1, 1, 2, 2};
 
-    mask_data.addAtTime(TimeFrameIndex(0), Mask2D(x1, y1), NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{0}, Mask2D(x1, y1), NotifyObservers::No);
 
-    auto masks = mask_data.getAtTime(TimeFrameIndex(0));
+    auto masks = mask_data.getAtTime(ClockTicks{0});
     REQUIRE(masks.size() == 1);
     REQUIRE(masks[0].size() == 4);
     REQUIRE(masks[0][0].x == 1);
@@ -55,9 +55,9 @@ TEST_CASE("MaskData - Point-list construction verifies data",
     MaskData mask_data;
 
     Mask2D points = {{10, 10}, {11, 10}, {11, 11}, {10, 11}};
-    mask_data.addAtTime(TimeFrameIndex(0), points, NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{0}, points, NotifyObservers::No);
 
-    auto masks = mask_data.getAtTime(TimeFrameIndex(0));
+    auto masks = mask_data.getAtTime(ClockTicks{0});
     REQUIRE(masks.size() == 1);
     REQUIRE(masks[0].size() == 4);
     REQUIRE(masks[0][0].x == 10);
@@ -75,7 +75,7 @@ TEST_CASE("MaskData - changeImageSize matches resize_mask", "[mask][imagesize][s
             mask.push_back({x, y});
         }
     }
-    mask_data.addAtTime(TimeFrameIndex(0), mask, NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{0}, mask, NotifyObservers::No);
 
     auto const expected = resize_mask(mask, old_size, new_size);
 
@@ -84,7 +84,7 @@ TEST_CASE("MaskData - changeImageSize matches resize_mask", "[mask][imagesize][s
     REQUIRE(mask_data.getImageSize().width == 20);
     REQUIRE(mask_data.getImageSize().height == 20);
 
-    auto const scaled = mask_data.getAtTime(TimeFrameIndex(0));
+    auto const scaled = mask_data.getAtTime(ClockTicks{0});
     REQUIRE(scaled.size() == 1);
 
     auto to_set = [](Mask2D const & points) {
@@ -103,9 +103,9 @@ TEST_CASE("MaskData - Empty mask vectors", "[mask][data][empty]") {
 
     std::vector<uint32_t> empty_x;
     std::vector<uint32_t> empty_y;
-    mask_data.addAtTime(TimeFrameIndex(0), Mask2D(empty_x, empty_y), NotifyObservers::No);
+    mask_data.addAtTime(ClockTicks{0}, Mask2D(empty_x, empty_y), NotifyObservers::No);
 
-    auto masks = mask_data.getAtTime(TimeFrameIndex(0));
+    auto masks = mask_data.getAtTime(ClockTicks{0});
     REQUIRE(masks.size() == 1);
     REQUIRE(masks[0].empty());
 }

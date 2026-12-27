@@ -78,10 +78,10 @@ TEST_CASE("Media_Window getSceneDiagnostics reports plotted element counts", "[M
     point_data->setImageSize(image_size);
 
     Line2D line({Point2D<float>{100.0f, 150.0f}, Point2D<float>{200.0f, 150.0f}});
-    line_data->addAtTime(TimeFrameIndex{0}, line, NotifyObservers::No);
+    line_data->addAtTime(ClockTicks{0}, line, NotifyObservers::No);
 
     Point2D<float> point{150.0f, 120.0f};
-    point_data->addAtTime(TimeFrameIndex{0}, point, NotifyObservers::No);
+    point_data->addAtTime(ClockTicks{0}, point, NotifyObservers::No);
 
     MediaWidgetState state;
     Media_Window window(data_manager);

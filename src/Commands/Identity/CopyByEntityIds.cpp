@@ -173,8 +173,6 @@ CommandResult CopyByEntityIds::execute(CommandContext const & ctx) {
                                 *dst_ptr,
                                 requested_ids,
                                 NotifyObservers::Yes,
-                                src_tf.get(),
-                                dst_tf.get(),
                                 &_minted_dst_ids)) {
                         static_cast<void>(detail::commitCopyReceiptOpNode(
                                 *ctx.data_manager,

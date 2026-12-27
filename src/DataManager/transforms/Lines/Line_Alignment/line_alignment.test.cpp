@@ -636,7 +636,7 @@ TEST_CASE("Data Transform: Line Alignment - JSON pipeline", "[transforms][line_a
     DataManager dm;
 
     // Create a TimeFrame for our data
-    auto time_frame = std::make_shared<TimeFrame>();
+    auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0});
     dm.setTime(TimeKey("default"), time_frame);
 
     // Create test line data - a simple horizontal line
@@ -647,7 +647,7 @@ TEST_CASE("Data Transform: Line Alignment - JSON pipeline", "[transforms][line_a
 
     auto test_line_data = std::make_shared<LineData>();
     test_line_data->setTimeFrame(time_frame);
-    test_line_data->addAtTime(TimeFrameIndex(0), test_line, NotifyObservers::No);
+    test_line_data->addAtTime(ClockTicks{0}, test_line, NotifyObservers::No);
 
     // Store the line data in DataManager with a known key
     dm.setData("test_line", test_line_data, TimeKey("default"));
@@ -724,7 +724,7 @@ TEST_CASE("Data Transform: Line Alignment - JSON pipeline", "[transforms][line_a
     // Verify the line alignment results
     // The original line was at y=50, but there's a bright line at y=60
     // The aligned line should have vertices moved to y=60
-    auto aligned_lines = result_line->getAtTime(TimeFrameIndex(0));
+    auto aligned_lines = result_line->getAtTime(ClockTicks{0});
     REQUIRE(aligned_lines.size() == 1);
     auto aligned_vertices = aligned_lines[0];
     REQUIRE(aligned_vertices.size() == 3);
@@ -783,7 +783,7 @@ TEST_CASE("Data Transform: Line Alignment - JSON pipeline", "[transforms][line_a
     auto result_line_different_params = dm.getData<LineData>("aligned_line_different_params");
     REQUIRE(result_line_different_params != nullptr);
 
-    auto aligned_lines_different_params = result_line_different_params->getAtTime(TimeFrameIndex(0));
+    auto aligned_lines_different_params = result_line_different_params->getAtTime(ClockTicks{0});
     REQUIRE(aligned_lines_different_params.size() == 1);
     auto aligned_vertices_different_params = aligned_lines_different_params[0];
     REQUIRE(aligned_vertices_different_params.size() == 3);
@@ -842,7 +842,7 @@ TEST_CASE("Data Transform: Line Alignment - JSON pipeline", "[transforms][line_a
     auto result_line_fwhm_extents = dm.getData<LineData>("fwhm_extents_line");
     REQUIRE(result_line_fwhm_extents != nullptr);
 
-    auto fwhm_extents_lines = result_line_fwhm_extents->getAtTime(TimeFrameIndex(0));
+    auto fwhm_extents_lines = result_line_fwhm_extents->getAtTime(ClockTicks{0});
     REQUIRE(fwhm_extents_lines.size() == 3);// One line per vertex
     auto fwhm_extents_vertices = fwhm_extents_lines[0];
     // Should have 3 points per vertex: [left_extent, max_point, right_extent]
@@ -883,7 +883,7 @@ TEST_CASE("Data Transform: Line Alignment - Line alignment with 8-bit and 32-bit
         test_line.push_back(Point2D<float>{50.0f, 55.0f});// Should move to y=60
         test_line.push_back(Point2D<float>{70.0f, 45.0f});// Should move to y=60
 
-        line_data->addAtTime(TimeFrameIndex(0), test_line, NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, test_line, NotifyObservers::No);
 
         // Test the line alignment function
         auto aligned_line_data = line_alignment(
@@ -898,7 +898,7 @@ TEST_CASE("Data Transform: Line Alignment - Line alignment with 8-bit and 32-bit
         REQUIRE(aligned_line_data != nullptr);
 
         // Check that the lines were aligned
-        auto aligned_lines = aligned_line_data->getAtTime(TimeFrameIndex(0));
+        auto aligned_lines = aligned_line_data->getAtTime(ClockTicks{0});
         REQUIRE(aligned_lines.size() == 1);
 
         auto const & aligned_line = aligned_lines[0];
@@ -934,7 +934,7 @@ TEST_CASE("Data Transform: Line Alignment - Line alignment with 8-bit and 32-bit
         test_line.push_back(Point2D<float>{50.0f, 55.0f});// Should move to y=60
         test_line.push_back(Point2D<float>{70.0f, 45.0f});// Should move to y=60
 
-        line_data->addAtTime(TimeFrameIndex(0), test_line, NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, test_line, NotifyObservers::No);
 
         // Test the line alignment function
         auto aligned_line_data = line_alignment(
@@ -949,7 +949,7 @@ TEST_CASE("Data Transform: Line Alignment - Line alignment with 8-bit and 32-bit
         REQUIRE(aligned_line_data != nullptr);
 
         // Check that the lines were aligned
-        auto aligned_lines = aligned_line_data->getAtTime(TimeFrameIndex(0));
+        auto aligned_lines = aligned_line_data->getAtTime(ClockTicks{0});
         REQUIRE(aligned_lines.size() == 1);
 
         auto const & aligned_line = aligned_lines[0];
@@ -989,7 +989,7 @@ TEST_CASE("Data Transform: Line Alignment - Line alignment with 8-bit and 32-bit
         test_line.push_back(Point2D<float>{50.0f, 55.0f});
         test_line.push_back(Point2D<float>{70.0f, 45.0f});
 
-        line_data->addAtTime(TimeFrameIndex(0), test_line, NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, test_line, NotifyObservers::No);
 
         // Test alignment with 8-bit data
         auto aligned_line_data_8bit = line_alignment(
@@ -1011,8 +1011,8 @@ TEST_CASE("Data Transform: Line Alignment - Line alignment with 8-bit and 32-bit
         REQUIRE(aligned_line_data_32bit != nullptr);
 
         // Get aligned lines from both results
-        auto aligned_lines_8bit = aligned_line_data_8bit->getAtTime(TimeFrameIndex(0));
-        auto aligned_lines_32bit = aligned_line_data_32bit->getAtTime(TimeFrameIndex(0));
+        auto aligned_lines_8bit = aligned_line_data_8bit->getAtTime(ClockTicks{0});
+        auto aligned_lines_32bit = aligned_line_data_32bit->getAtTime(ClockTicks{0});
 
         REQUIRE(aligned_lines_8bit.size() == 1);
         REQUIRE(aligned_lines_32bit.size() == 1);

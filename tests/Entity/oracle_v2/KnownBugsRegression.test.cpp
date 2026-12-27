@@ -58,8 +58,16 @@ using Neuralyzer::Entity::OracleV2::IdentitySnapshot;
 using Neuralyzer::Entity::OracleV2::TombstoneLedger;
 using Neuralyzer::Entity::OracleV2::verifyContractTransition;
 
+std::shared_ptr<TimeFrame> makeLinearTimeFrame(int count) {
+    std::vector<int> ticks(static_cast<std::size_t>(count));
+    for (int i = 0; i < count; ++i) {
+        ticks[static_cast<std::size_t>(i)] = i;
+    }
+    return std::make_shared<TimeFrame>(std::move(ticks));
+}
+
 template<typename RaggedT>
-EntityId appendSample(RaggedT & series, TimeFrameIndex t, int seed_val) {
+EntityId appendSample(RaggedT & series, ClockTicks t, int seed_val) {
     if constexpr (std::is_same_v<RaggedT, PointData>) {
         return series.addAtTime(
                 t,
@@ -91,17 +99,18 @@ TEMPLATE_TEST_CASE("KnownBug [Bug A] - RaggedTimeSeries same-frame delete-then-a
                    PointData, LineData, MaskData) {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<TestType>("ragged", TimeKey("time"));
     auto series = dm.getData<TestType>("ragged");
 
-    EntityId const id0 = appendSample(*series, TimeFrameIndex{100}, 1);
-    (void) appendSample(*series, TimeFrameIndex{100}, 2);
-    (void) appendSample(*series, TimeFrameIndex{100}, 3);
+    EntityId const id0 = appendSample(*series, ClockTicks{100}, 1);
+    (void) appendSample(*series, ClockTicks{100}, 2);
+    (void) appendSample(*series, ClockTicks{100}, 3);
     REQUIRE(series->clearByEntityId(id0, NotifyObservers::No));
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
-    (void) appendSample(*series, TimeFrameIndex{100}, 4);
+    (void) appendSample(*series, ClockTicks{100}, 4);
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
     auto const report = verifyContractTransition(
@@ -114,26 +123,27 @@ TEMPLATE_TEST_CASE("KnownBug [Bug A] - RaggedTimeSeries same-frame delete-then-a
     REQUIRE(report.ok());
 }
 
-TEMPLATE_TEST_CASE("KnownBug [Bug B1] - RaggedTimeSeries moveByEntityIds rebinds EntityRegistry owner",
+TEMPLATE_TEST_CASE("KnownBug [Bug B1] - RaggedTimeSeries moveByEntityIdsWithReceipt rebinds EntityRegistry owner",
                    "[entity][oracle_v2][regression]",
                    PointData, LineData, MaskData) {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<TestType>("src", TimeKey("time"));
     dm.setData<TestType>("dst", TimeKey("time"));
     auto src = dm.getData<TestType>("src");
     auto dst = dm.getData<TestType>("dst");
 
-    (void) appendSample(*dst, TimeFrameIndex{50}, 1);
-    EntityId const id_src = appendSample(*src, TimeFrameIndex{50}, 2);
+    (void) appendSample(*dst, ClockTicks{50}, 1);
+    EntityId const id_src = appendSample(*src, ClockTicks{50}, 2);
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
-    REQUIRE(src->moveByEntityIds(*dst, {id_src}, NotifyObservers::No) == 1);
+    REQUIRE(src->moveByEntityIdsWithReceipt(*dst, {id_src}, NotifyObservers::No).moved_count == 1);
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
     ContractTargetScope scope =
-            ContractTargetScope::forTransfer("src", "dst", "RaggedTimeSeries::moveByEntityIds");
+            ContractTargetScope::forTransfer("src", "dst", "RaggedTimeSeries::moveByEntityIdsWithReceipt");
     scope.check_registry_local_index = true;
     auto const report = verifyContractTransition(
             IdentityContract::PartitionTransfer, scope, before, after, ledger);
@@ -145,17 +155,18 @@ TEST_CASE("KnownBug [Bug B2] - EntityRegistry rebind onto occupied timestamp pre
           "[entity][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<PointData>("src", TimeKey("time"));
     dm.setData<PointData>("dst", TimeKey("time"));
     auto src = dm.getData<PointData>("src");
     auto dst = dm.getData<PointData>("dst");
 
-    (void) appendSample(*dst, TimeFrameIndex{50}, 1);
-    EntityId const id_src = appendSample(*src, TimeFrameIndex{50}, 2);
+    (void) appendSample(*dst, ClockTicks{50}, 1);
+    EntityId const id_src = appendSample(*src, ClockTicks{50}, 2);
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
-    REQUIRE(src->moveByEntityIds(*dst, {id_src}, NotifyObservers::No) == 1);
+    REQUIRE(src->moveByEntityIdsWithReceipt(*dst, {id_src}, NotifyObservers::No).moved_count == 1);
     dm.getEntityRegistry()->rebindOwner(id_src, dst->containerId());
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
@@ -240,25 +251,26 @@ TEST_CASE("KnownBug [Bug D2] - DigitalEventSeries clear tombstones all cleared E
     REQUIRE(report.ok());
 }
 
-TEMPLATE_TEST_CASE("KnownBug [Bug D3] - RaggedTimeSeries clearByEntityIds tombstones removed EntityIds",
+TEMPLATE_TEST_CASE("KnownBug [Bug D3] - RaggedTimeSeries clearByEntityIdsWithReceipt tombstones removed EntityIds",
                    "[entity][oracle_v2][regression]",
                    PointData, LineData, MaskData) {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<TestType>("ragged", TimeKey("time"));
     auto series = dm.getData<TestType>("ragged");
 
-    EntityId const id0 = appendSample(*series, TimeFrameIndex{10}, 1);
-    (void) appendSample(*series, TimeFrameIndex{20}, 2);
+    EntityId const id0 = appendSample(*series, ClockTicks{10}, 1);
+    (void) appendSample(*series, ClockTicks{20}, 2);
 
     TombstoneLedger ledger;
     IdentitySnapshot const before = captureIdentitySnapshot(dm);
-    REQUIRE(series->clearByEntityIds({id0}, NotifyObservers::No) == 1);
+    REQUIRE(series->clearByEntityIdsWithReceipt({id0}, NotifyObservers::No).removed_count == 1);
     IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
     auto const report = verifyContractTransition(
             IdentityContract::MonotonicTombstone,
-            ContractTargetScope::forTarget("ragged", "RaggedTimeSeries::clearByEntityIds"),
+            ContractTargetScope::forTarget("ragged", "RaggedTimeSeries::clearByEntityIdsWithReceipt"),
             before,
             after,
             ledger);
@@ -400,19 +412,19 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
     TombstoneLedger ledger;
 
     // 1. Populate multi-sibling frame in pts_a and pts_b, move middle sibling, then re-append to pts_a
-    EntityId const pa0 = appendSample(*pts_a, TimeFrameIndex{40}, 1);
-    EntityId const pa1 = appendSample(*pts_a, TimeFrameIndex{40}, 2);
-    EntityId const pa2 = appendSample(*pts_a, TimeFrameIndex{40}, 3);
-    (void) appendSample(*pts_b, TimeFrameIndex{40}, 10);
+    EntityId const pa0 = appendSample(*pts_a, ClockTicks{40}, 1);
+    EntityId const pa1 = appendSample(*pts_a, ClockTicks{40}, 2);
+    EntityId const pa2 = appendSample(*pts_a, ClockTicks{40}, 3);
+    (void) appendSample(*pts_b, ClockTicks{40}, 10);
     (void) pa0;
     (void) pa2;
 
     {
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
-        REQUIRE(pts_a->moveByEntityIds(*pts_b, {pa1}, NotifyObservers::No) == 1);
+        REQUIRE(pts_a->moveByEntityIdsWithReceipt(*pts_b, {pa1}, NotifyObservers::No).moved_count == 1);
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
         ContractTargetScope scope =
-                ContractTargetScope::forTransfer("pts_a", "pts_b", "PointData::moveByEntityIds");
+                ContractTargetScope::forTransfer("pts_a", "pts_b", "PointData::moveByEntityIdsWithReceipt");
         scope.check_registry_local_index = true;
         auto const rep = verifyLiveContractTransition(
                 dm, IdentityContract::PartitionTransfer, scope, s0, s1, ledger);
@@ -421,7 +433,7 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
     }
     {
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
-        (void) appendSample(*pts_a, TimeFrameIndex{40}, 4);
+        (void) appendSample(*pts_a, ClockTicks{40}, 4);
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
         ContractTargetScope scope = ContractTargetScope::forTarget("pts_a", "PointData::addAtTime");
         scope.check_registry_local_index = true;
@@ -432,13 +444,13 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
     }
 
     // 2. clearAtTime on LineData and MaskData tombstones all cleared elements and permits clean re-append
-    (void) appendSample(*lines, TimeFrameIndex{75}, 1);
-    (void) appendSample(*lines, TimeFrameIndex{75}, 2);
-    (void) appendSample(*masks, TimeFrameIndex{75}, 1);
+    (void) appendSample(*lines, ClockTicks{75}, 1);
+    (void) appendSample(*lines, ClockTicks{75}, 2);
+    (void) appendSample(*masks, ClockTicks{75}, 1);
     {
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
         REQUIRE(lines->clearAtTime(
-                TimeIndexAndFrame{TimeFrameIndex{75}, dm.getTime(TimeKey("cam")).get()},
+                dm.getTime(TimeKey("cam"))->getTimeAtIndex(TimeFrameIndex{75}),
                 NotifyObservers::No));
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
         auto const rep = verifyLiveContractTransition(
@@ -453,7 +465,7 @@ TEST_CASE("KnownBug Integration - Multi-step compaction, clearAtTime, partial ev
     }
     {
         IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
-        (void) appendSample(*lines, TimeFrameIndex{75}, 9);
+        (void) appendSample(*lines, ClockTicks{75}, 9);
         IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
         ContractTargetScope scope = ContractTargetScope::forTarget("lines", "LineData::addAtTime");
         scope.check_registry_local_index = true;
@@ -597,14 +609,15 @@ TEST_CASE("KnownBug [Bug E1] - Implicit/Bitmask survivor lineage resolves by Ent
           "[entity][lineage][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<MaskData>("masks", TimeKey("time"));
     dm.setData<LineData>("lines", TimeKey("time"));
     auto masks = dm.getData<MaskData>("masks");
     auto lines = dm.getData<LineData>("lines");
 
-    (void) appendSample(*masks, TimeFrameIndex{5}, 1);// mask 0 dropped by MaskToLine
-    EntityId const mask_1_survived = appendSample(*masks, TimeFrameIndex{5}, 2);
-    EntityId const line_0 = appendSample(*lines, TimeFrameIndex{5}, 2);
+    (void) appendSample(*masks, ClockTicks{5}, 1);// mask 0 dropped by MaskToLine
+    EntityId const mask_1_survived = appendSample(*masks, ClockTicks{5}, 2);
+    EntityId const line_0 = appendSample(*lines, ClockTicks{5}, 2);
 
     EntityId const masks_cid = dm.resolveDataKey("masks");
     EntityId const lines_cid = dm.resolveDataKey("lines");
@@ -627,14 +640,15 @@ TEST_CASE("KnownBug [Bug E2] - Two-hop positional resolveToRoot composes across 
           "[entity][lineage][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<MaskData>("masks", TimeKey("time"));
     dm.setData<LineData>("lines", TimeKey("time"));
     auto masks = dm.getData<MaskData>("masks");
     auto lines = dm.getData<LineData>("lines");
 
-    (void) appendSample(*masks, TimeFrameIndex{5}, 1);// mask 0 dropped
-    EntityId const mask_1_survived = appendSample(*masks, TimeFrameIndex{5}, 2);
-    EntityId const line_0 = appendSample(*lines, TimeFrameIndex{5}, 2);
+    (void) appendSample(*masks, ClockTicks{5}, 1);// mask 0 dropped
+    EntityId const mask_1_survived = appendSample(*masks, ClockTicks{5}, 2);
+    EntityId const line_0 = appendSample(*lines, ClockTicks{5}, 2);
     (void) line_0;
 
     auto curv = std::make_shared<AnalogTimeSeries>(
@@ -671,6 +685,7 @@ TEST_CASE("KnownBug [Bug E3] - resolveEntityToRootIds traverses multi-hop chains
           "[entity][lineage][oracle_v2][regression]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    dm.setTime(TimeKey("time"), makeLinearTimeFrame(200), /*overwrite=*/true);
     dm.setData<MaskData>("masks", TimeKey("time"));
     dm.setData<LineData>("lines", TimeKey("time"));
     dm.setData<LineData>("resampled_lines", TimeKey("time"));
@@ -678,9 +693,9 @@ TEST_CASE("KnownBug [Bug E3] - resolveEntityToRootIds traverses multi-hop chains
     auto lines = dm.getData<LineData>("lines");
     auto resampled = dm.getData<LineData>("resampled_lines");
 
-    EntityId const mask_root = appendSample(*masks, TimeFrameIndex{5}, 1);
-    EntityId const line_mid = appendSample(*lines, TimeFrameIndex{5}, 2);
-    EntityId const line_leaf = appendSample(*resampled, TimeFrameIndex{5}, 3);
+    EntityId const mask_root = appendSample(*masks, ClockTicks{5}, 1);
+    EntityId const line_mid = appendSample(*lines, ClockTicks{5}, 2);
+    EntityId const line_leaf = appendSample(*resampled, ClockTicks{5}, 3);
     (void) line_mid;
 
     EntityId const masks_cid = dm.resolveDataKey("masks");

@@ -198,13 +198,13 @@ TEST_CASE("CoW Phase 0: AnalogTimeSeries and RaggedAnalogTimeSeries start at ver
     CHECK(ragged_ats.version() == 1U);
     ragged_ats.clearAll(NotifyObservers::No);// empty -> no-op
     CHECK(ragged_ats.version() == 1U);
-    ragged_ats.addAtTime(TimeFrameIndex{10}, std::vector<float>{}, NotifyObservers::No);// empty -> no-op
+    ragged_ats.addAtTime(ClockTicks{10}, std::vector<float>{}, NotifyObservers::No);// empty -> no-op
     CHECK(ragged_ats.version() == 1U);
-    ragged_ats.addAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+    ragged_ats.addAtTime(ClockTicks{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
     CHECK(ragged_ats.version() == 2U);
-    CHECK_FALSE(ragged_ats.clearAtTime(TimeFrameIndex{99}, NotifyObservers::No));
+    CHECK_FALSE(ragged_ats.clearAtTime(ClockTicks{99}, NotifyObservers::No));
     CHECK(ragged_ats.version() == 2U);
-    CHECK(ragged_ats.clearAtTime(TimeFrameIndex{10}, NotifyObservers::No));
+    CHECK(ragged_ats.clearAtTime(ClockTicks{10}, NotifyObservers::No));
     CHECK(ragged_ats.version() == 3U);
 }
 
@@ -1942,7 +1942,7 @@ TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen 
         std::vector<EntityId> all_ids;
         // 10 timestamps (100..1000), 2 points per timestamp = 20 points
         for (int f = 1; f <= 10; ++f) {
-            TimeFrameIndex const t{static_cast<std::int64_t>(f * 100)};
+            ClockTicks const t{static_cast<std::int64_t>(f * 100)};
             all_ids.push_back(pts->addAtTime(
                     t, Point2D<float>{static_cast<float>(f * 10), 1.0f}, NotifyObservers::No));
             all_ids.push_back(pts->addAtTime(
@@ -1994,11 +1994,11 @@ TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen 
         Point2D<float> const * const shared_data_ptr = pts->getStorageCache().data_ptr;
         std::uint32_t const ver_before_noops = pts->version();
         CHECK_FALSE(pts->clearByEntityId(EntityId{999999}, NotifyObservers::No));
-        CHECK(pts->clearByEntityIds({EntityId{999999}}, NotifyObservers::No) == 0);
-        CHECK_FALSE(pts->clearAtTime(TimeIndexAndFrame{TimeFrameIndex{9999}, tf.get()}, NotifyObservers::No));
+        CHECK(pts->clearByEntityIdsWithReceipt({EntityId{999999}}, NotifyObservers::No).removed_count == 0);
+        CHECK_FALSE(pts->clearAtTime(ClockTicks{9999}, NotifyObservers::No));
         CHECK_FALSE(pts->getMutableData(EntityId{999999}, NotifyObservers::No).has_value());
         PointData other_pts;
-        CHECK(pts->moveByEntityIds(other_pts, {EntityId{999999}}, NotifyObservers::No) == 0);
+        CHECK(pts->moveByEntityIdsWithReceipt(other_pts, {EntityId{999999}}, NotifyObservers::No).moved_count == 0);
         pts->changeImageSize(ImageSize{.width = 100, .height = 200});
         CHECK(pts->version() == ver_before_noops);
         CHECK(pts->isStorageShared());
@@ -2006,21 +2006,23 @@ TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen 
 
         // Read-only view must reject every mutation with std::runtime_error without registry side effects
         std::size_t const entity_count_before = registry.slotCount();
-        CHECK_THROWS_AS(range_view->addAtTime(TimeFrameIndex{300}, Point2D<float>{9.0f, 9.0f}, NotifyObservers::No),
+        CHECK_THROWS_AS(range_view->addAtTime(ClockTicks{300}, Point2D<float>{9.0f, 9.0f}, NotifyObservers::No),
                         std::runtime_error);
-        CHECK_THROWS_AS(range_view->emplaceAtTime(TimeFrameIndex{300}, 9.0f, 9.0f), std::runtime_error);
         CHECK_THROWS_AS(range_view->addEntryAtTime(TimeFrameIndex{300}, Point2D<float>{9.0f, 9.0f}, EntityId{0},
                                                    NotifyObservers::No),
                         std::runtime_error);
         CHECK_THROWS_AS(range_view->clearByEntityId(all_ids[5], NotifyObservers::No), std::runtime_error);
-        CHECK_THROWS_AS(range_view->clearByEntityIds({all_ids[5]}, NotifyObservers::No), std::runtime_error);
-        CHECK_THROWS_AS(range_view->clearAtTime(TimeIndexAndFrame{TimeFrameIndex{300}, tf.get()}, NotifyObservers::No),
+        CHECK_THROWS_AS((void) range_view->clearByEntityIdsWithReceipt({all_ids[5]}, NotifyObservers::No),
+                        std::runtime_error);
+        CHECK_THROWS_AS(range_view->clearAtTime(ClockTicks{300}, NotifyObservers::No),
                         std::runtime_error);
         CHECK_THROWS_AS(range_view->clearAll(NotifyObservers::No), std::runtime_error);
         CHECK_THROWS_AS((void) range_view->getMutableData(all_ids[5], NotifyObservers::No), std::runtime_error);
         CHECK_THROWS_AS(range_view->changeImageSize(ImageSize{.width = 200, .height = 400}), std::runtime_error);
-        CHECK_THROWS_AS(range_view->moveByEntityIds(other_pts, {all_ids[5]}, NotifyObservers::No), std::runtime_error);
-        CHECK_THROWS_AS(pts->moveByEntityIds(*range_view, {all_ids[5]}, NotifyObservers::No), std::runtime_error);
+        CHECK_THROWS_AS((void) range_view->moveByEntityIdsWithReceipt(other_pts, {all_ids[5]}, NotifyObservers::No),
+                        std::runtime_error);
+        CHECK_THROWS_AS((void) pts->moveByEntityIdsWithReceipt(*range_view, {all_ids[5]}, NotifyObservers::No),
+                        std::runtime_error);
         CHECK(registry.slotCount() == entity_count_before);
 
         // Mutate parent across getMutableData, changeImageSize, deletes, reallocating inserts, move, rebuild, clearAll
@@ -2055,11 +2057,11 @@ TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen 
         CHECK(range_view->getImageSize().width == 100);
 
         REQUIRE(pts->clearByEntityId(all_ids[0], NotifyObservers::No));
-        REQUIRE(pts->clearAtTime(TimeIndexAndFrame{TimeFrameIndex{500}, tf.get()}, NotifyObservers::No));
+        REQUIRE(pts->clearAtTime(ClockTicks{500}, NotifyObservers::No));
         other_pts.setTimeFrame(tf);
-        REQUIRE(pts->moveByEntityIds(other_pts, {all_ids[10]}, NotifyObservers::No) == 1);
+        REQUIRE(pts->moveByEntityIdsWithReceipt(other_pts, {all_ids[10]}, NotifyObservers::No).moved_count == 1);
         for (int extra = 0; extra < 2000; ++extra) {
-            pts->addAtTime(TimeFrameIndex{2000 + extra}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
+            pts->addAtTime(ClockTicks{2000 + extra}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
         }
         pts->rebuildAllEntityIds();
         pts->clearAll(NotifyObservers::No);
@@ -2089,11 +2091,11 @@ TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen 
         lines->setImageSize(ImageSize{.width = 64, .height = 64});
         lines->setIdentityContext("cow_lines_ooo", &registry);
         EntityId const l_300 = lines->addAtTime(
-                TimeFrameIndex{300}, Line2D{{3.0f, 6.0f}, {3.0f, 6.0f}}, NotifyObservers::No);
+                ClockTicks{300}, Line2D{{3.0f, 6.0f}, {3.0f, 6.0f}}, NotifyObservers::No);
         EntityId const l_100 = lines->addAtTime(
-                TimeFrameIndex{100}, Line2D{{1.0f, 2.0f}, {1.0f, 2.0f}}, NotifyObservers::No);
+                ClockTicks{100}, Line2D{{1.0f, 2.0f}, {1.0f, 2.0f}}, NotifyObservers::No);
         EntityId const l_200 = lines->addAtTime(
-                TimeFrameIndex{200}, Line2D{{2.0f, 4.0f}, {2.0f, 4.0f}}, NotifyObservers::No);
+                ClockTicks{200}, Line2D{{2.0f, 4.0f}, {2.0f, 4.0f}}, NotifyObservers::No);
 
         auto full_lines = LineData::createFullView(lines);
         // Sub-view [200, 300] over out-of-order blocks (t=200 at idx 2, t=300 at idx 0 -> discontiguous!)
@@ -2119,9 +2121,9 @@ TEST_CASE("CoW Step 3.2b: PointData, LineData, and MaskData views remain frozen 
         masks->setImageSize(ImageSize{.width = 32, .height = 32});
         masks->setIdentityContext("cow_masks_root", &registry);
         EntityId const m0 = masks->addAtTime(
-                TimeFrameIndex{50}, Mask2D{{2U, 3U}, {4U, 5U}}, NotifyObservers::No);
+                ClockTicks{50}, Mask2D{{2U, 3U}, {4U, 5U}}, NotifyObservers::No);
         EntityId const m1 = masks->addAtTime(
-                TimeFrameIndex{150}, Mask2D{{10U, 12U}}, NotifyObservers::No);
+                ClockTicks{150}, Mask2D{{10U, 12U}}, NotifyObservers::No);
 
         auto mask_view = MaskData::createView(masks, TimeFrameIndex{0}, TimeFrameIndex{100});
         REQUIRE(mask_view->getTotalEntryCount() == 1);
@@ -2161,7 +2163,7 @@ TEST_CASE("CoW Step 3.2b: 8-thread concurrent const readers on LineData views wh
     std::vector<EntityId> root_ids;
     root_ids.reserve(kFrames * 2);
     for (std::size_t f = 0; f < kFrames; ++f) {
-        TimeFrameIndex const t{static_cast<std::int64_t>(f * 10)};
+        ClockTicks const t{static_cast<std::int64_t>(f * 10)};
         root_ids.push_back(root->addAtTime(
                 t,
                 Line2D{{static_cast<float>(f), static_cast<float>(f) + 0.5f}, {1.0f, 2.0f}},
@@ -2250,7 +2252,7 @@ TEST_CASE("CoW Step 3.2b: 8-thread concurrent const readers on LineData views wh
             (void) root->clearByEntityId(root_ids[step], NotifyObservers::No);
         }
         root->addAtTime(
-                TimeFrameIndex{static_cast<std::int64_t>(2600 + step)},
+                ClockTicks{static_cast<std::int64_t>(2600 + step)},
                 Line2D{{-1.0f, -2.0f}, {-3.0f, -4.0f}},
                 NotifyObservers::No);
         if (step == 20U) {
@@ -2275,8 +2277,8 @@ TEST_CASE("CoW RaggedAnalogTimeSeries: createView, createFullView, nested views,
     auto source = std::make_shared<RaggedAnalogTimeSeries>();
     source->setTimeFrame(tf_primary);
     for (int t = 0; t < 10; ++t) {
-        source->setDataAtTime(
-                TimeFrameIndex{static_cast<int64_t>(t * 10)},
+        source->addAtTime(
+                ClockTicks{static_cast<int64_t>(t * 10)},
                 std::vector<float>{static_cast<float>(t), static_cast<float>(t) + 0.5f},
                 NotifyObservers::No);
     }
@@ -2310,22 +2312,20 @@ TEST_CASE("CoW RaggedAnalogTimeSeries: createView, createFullView, nested views,
     CHECK(nested_view->getTotalEntryCount() == 4U);
 
     // Non-owning view rejects mutations cleanly
-    CHECK_THROWS_AS(range_view->addAtTime(TimeFrameIndex{20}, 9.0f, NotifyObservers::No), std::runtime_error);
+    CHECK_THROWS_AS(range_view->addAtTime(ClockTicks{20}, 9.0f, NotifyObservers::No), std::runtime_error);
     CHECK_THROWS_AS(
-            range_view->setDataAtTime(TimeFrameIndex{20}, std::vector<float>{9.0f}, NotifyObservers::No),
-            std::runtime_error);
-    CHECK_THROWS_AS(
-            (void) range_view->clearAtTime(TimeFrameIndex{20}, NotifyObservers::No), std::runtime_error);
+            (void) range_view->clearAtTime(ClockTicks{20}, NotifyObservers::No), std::runtime_error);
     CHECK_THROWS_AS(range_view->clearAll(NotifyObservers::No), std::runtime_error);
 
     // Mutate, overwrite, clear, and force reallocation on source
-    source->setDataAtTime(TimeFrameIndex{20}, std::vector<float>{-99.0f}, NotifyObservers::No);
+    CHECK(source->clearAtTime(ClockTicks{20}, NotifyObservers::No));
+    source->addAtTime(ClockTicks{20}, std::vector<float>{-99.0f}, NotifyObservers::No);
     CHECK_FALSE(source->isStorageShared());
     CHECK(source->getStorageCache().data_ptr != original_buf);
-    CHECK(source->clearAtTime(TimeFrameIndex{30}, NotifyObservers::No));
+    CHECK(source->clearAtTime(ClockTicks{30}, NotifyObservers::No));
     for (int i = 0; i < 200; ++i) {
         source->addAtTime(
-                TimeFrameIndex{static_cast<int64_t>(500 + i)}, static_cast<float>(i), NotifyObservers::No);
+                ClockTicks{static_cast<int64_t>(500 + i)}, static_cast<float>(i), NotifyObservers::No);
     }
     source->clearAll(NotifyObservers::No);
     CHECK(source->getTotalEntryCount() == 0U);
@@ -2336,12 +2336,12 @@ TEST_CASE("CoW RaggedAnalogTimeSeries: createView, createFullView, nested views,
     CHECK(range_view->getTotalEntryCount() == 8U);
     CHECK(nested_view->getTotalEntryCount() == 4U);
 
-    auto const span20 = range_view->getSpanAtTime(TimeFrameIndex{20});
+    auto const span20 = range_view->getSpanAtTime(ClockTicks{20});
     REQUIRE(span20.size() == 2U);
     CHECK(span20[0] == 2.0f);
     CHECK(span20[1] == 2.5f);
 
-    auto const span30 = nested_view->getSpanAtTime(TimeFrameIndex{30});
+    auto const span30 = nested_view->getSpanAtTime(ClockTicks{30});
     REQUIRE(span30.size() == 2U);
     CHECK(span30[0] == 3.0f);
     CHECK(span30[1] == 3.5f);
@@ -2349,22 +2349,22 @@ TEST_CASE("CoW RaggedAnalogTimeSeries: createView, createFullView, nested views,
     // Out-of-order parent storage sparse range view stays isolated too
     auto ooo_source = std::make_shared<RaggedAnalogTimeSeries>();
     ooo_source->setTimeFrame(tf_primary);
-    ooo_source->addAtTime(TimeFrameIndex{50}, 50.0f, NotifyObservers::No);
-    ooo_source->addAtTime(TimeFrameIndex{10}, 10.0f, NotifyObservers::No);
-    ooo_source->addAtTime(TimeFrameIndex{30}, 30.0f, NotifyObservers::No);
-    ooo_source->addAtTime(TimeFrameIndex{50}, 50.5f, NotifyObservers::No);
+    ooo_source->addAtTime(ClockTicks{50}, 50.0f, NotifyObservers::No);
+    ooo_source->addAtTime(ClockTicks{10}, 10.0f, NotifyObservers::No);
+    ooo_source->addAtTime(ClockTicks{30}, 30.0f, NotifyObservers::No);
+    ooo_source->addAtTime(ClockTicks{50}, 50.5f, NotifyObservers::No);
 
     auto ooo_view = RaggedAnalogTimeSeries::createView(ooo_source, TimeFrameIndex{20}, TimeFrameIndex{50});
     REQUIRE(ooo_view->isView());
     CHECK(ooo_view->getTotalEntryCount() == 3U);
     ooo_source->clearAll(NotifyObservers::No);
 
-    auto const ooo_span50 = ooo_view->getSpanAtTime(TimeFrameIndex{50});
+    auto const ooo_span50 = ooo_view->getSpanAtTime(ClockTicks{50});
     REQUIRE(ooo_span50.size() == 2U);
     CHECK(ooo_span50[0] == 50.0f);
     CHECK(ooo_span50[1] == 50.5f);
-    CHECK(ooo_view->getSpanAtTime(TimeFrameIndex{30}).size() == 1U);
-    CHECK(ooo_view->getSpanAtTime(TimeFrameIndex{10}).empty());
+    CHECK(ooo_view->getSpanAtTime(ClockTicks{30}).size() == 1U);
+    CHECK(ooo_view->getSpanAtTime(ClockTicks{10}).empty());
 }
 
 TEST_CASE("CoW RaggedAnalogTimeSeries: worker-thread readers on CoW views are race-free across parent mutations",
@@ -2373,8 +2373,8 @@ TEST_CASE("CoW RaggedAnalogTimeSeries: worker-thread readers on CoW views are ra
     auto root = std::make_shared<RaggedAnalogTimeSeries>();
     root->setTimeFrame(tf);
     for (int t = 0; t < 200; ++t) {
-        root->setDataAtTime(
-                TimeFrameIndex{static_cast<int64_t>(t * 10)},
+        root->addAtTime(
+                ClockTicks{static_cast<int64_t>(t * 10)},
                 std::vector<float>{static_cast<float>(t), static_cast<float>(t) + 0.25f},
                 NotifyObservers::No);
     }
@@ -2409,7 +2409,7 @@ TEST_CASE("CoW RaggedAnalogTimeSeries: worker-thread readers on CoW views are ra
                 if (!cache.isValid() || cache.cache_size != 322U) {
                     failures.fetch_add(1U, std::memory_order_relaxed);
                 }
-                auto const span = contig_view->getSpanAtTime(TimeFrameIndex{500});
+                auto const span = contig_view->getSpanAtTime(ClockTicks{500});
                 if (span.size() != 2U || span[0] != 50.0f) {
                     failures.fetch_add(1U, std::memory_order_relaxed);
                 }
@@ -2419,11 +2419,12 @@ TEST_CASE("CoW RaggedAnalogTimeSeries: worker-thread readers on CoW views are ra
 
     start_gate.arrive_and_wait();
     for (int step = 0; step < 64; ++step) {
-        root->setDataAtTime(
-                TimeFrameIndex{static_cast<int64_t>(step * 10)},
+        (void) root->clearAtTime(ClockTicks{static_cast<int64_t>(step * 10)}, NotifyObservers::No);
+        root->addAtTime(
+                ClockTicks{static_cast<int64_t>(step * 10)},
                 std::vector<float>{-1.0f, -2.0f, -3.0f},
                 NotifyObservers::No);
-        root->addAtTime(TimeFrameIndex{static_cast<int64_t>(3000 + step)}, -99.0f, NotifyObservers::No);
+        root->addAtTime(ClockTicks{static_cast<int64_t>(3000 + step)}, -99.0f, NotifyObservers::No);
         if (step == 32) {
             root->clearAll(NotifyObservers::No);
         }

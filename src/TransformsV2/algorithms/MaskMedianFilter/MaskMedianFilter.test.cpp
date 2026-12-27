@@ -40,7 +40,7 @@ size_t countMaskPoints(Mask2D const & mask) {
 }
 
 Mask2D getFirstMaskAt(MaskData const & mask_data, TimeFrameIndex time) {
-    auto const masks = mask_data.getAtTime(time);
+    auto const masks = mask_data.getAtTime(ClockTicks{time.getValue()});
     REQUIRE(!masks.empty());
     return masks[0];
 }

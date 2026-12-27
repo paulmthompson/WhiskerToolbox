@@ -47,6 +47,13 @@
 
 namespace {
 
+[[nodiscard]] ClockTicks resolveClockTicks(TimePosition const & position) {
+    if (position.time_frame && position.time_frame->getTotalFrameCount() > 0) {
+        return position.time_frame->getTimeAtIndex(position.index);
+    }
+    return ClockTicks{position.index.getValue()};
+}
+
 /**
  * @brief Whether the Pen toolbar tool owns selected-line edit gestures
  * @param state Media widget state
@@ -329,13 +336,12 @@ void MediaLine_Widget::_clickedInVideoWithModifiers(qreal x_canvas, qreal y_canv
 
     if (isPenLineEditActive(_state)) {
         if (modifiers & Qt::AltModifier) {
-            std::string const line_key = _resolveSelectedLineKey();
-            auto const current_time_opt = _currentLineTime(line_key);
-            if (!current_time_opt.has_value()) {
+            auto const current_ticks_opt = _currentClockTicks();
+            if (!current_ticks_opt.has_value()) {
                 return;
             }
             spdlog::debug("MediaLine_Widget: Pen tool Alt+click - deleting nearest vertex");
-            _deleteNearestVertexFromLine(x_media, y_media, current_time_opt.value());
+            _deleteNearestVertexFromLine(x_media, y_media, current_ticks_opt.value());
             return;
         }
 
@@ -372,9 +378,6 @@ void MediaLine_Widget::_clickedInVideoWithModifiers(qreal x_canvas, qreal y_canv
         return;
     }
 
-    auto const current_position = _state->current_position;
-    auto const current_time = current_position.convertTo(line_data->getTimeFrame().get());
-
     if (isEraserToolActive(_state, _active_key)) {
         if ((modifiers & Qt::ControlModifier) || (modifiers & Qt::AltModifier)) {
             return;
@@ -382,7 +385,7 @@ void MediaLine_Widget::_clickedInVideoWithModifiers(qreal x_canvas, qreal y_canv
 
         spdlog::debug("MediaLine_Widget: Eraser tool click - erasing vertices within radius");
         _is_eraser_dragging = true;
-        _erasePointsFromLine(x_media, y_media, current_time);
+        _erasePointsFromLine(x_media, y_media);
         return;
     }
 
@@ -393,7 +396,7 @@ void MediaLine_Widget::_clickedInVideoWithModifiers(qreal x_canvas, qreal y_canv
 
         spdlog::debug("MediaLine_Widget: Smooth tool click - smoothing vertices within radius");
         _is_smooth_dragging = true;
-        _smoothPointsInLine(x_media, y_media, current_time);
+        _smoothPointsInLine(x_media, y_media);
         return;
     }
 
@@ -419,8 +422,6 @@ void MediaLine_Widget::_mouseMovedInVideo(qreal x_canvas, qreal y_canvas) {
         return;
     }
 
-    auto const current_time = _state->current_position.convertTo(line_data->getTimeFrame().get());
-
     bool const perf_logging = _scene != nullptr && _scene->hoverCirclePerfLogging();
 
     if (_is_eraser_dragging && isEraserToolActive(_state, _active_key)) {
@@ -429,8 +430,7 @@ void MediaLine_Widget::_mouseMovedInVideo(qreal x_canvas, qreal y_canvas) {
             timer.start();
         }
         _erasePointsFromLine(static_cast<float>(x_canvas),
-                             static_cast<float>(y_canvas),
-                             current_time);
+                             static_cast<float>(y_canvas));
         if (perf_logging) {
             spdlog::debug("[HoverCirclePerf] MediaLine_Widget eraser_drag us={} update_canvas=true",
                           timer.nsecsElapsed() / 1000);
@@ -444,8 +444,7 @@ void MediaLine_Widget::_mouseMovedInVideo(qreal x_canvas, qreal y_canvas) {
             timer.start();
         }
         _smoothPointsInLine(static_cast<float>(x_canvas),
-                            static_cast<float>(y_canvas),
-                            current_time);
+                            static_cast<float>(y_canvas));
         if (perf_logging) {
             spdlog::debug("[HoverCirclePerf] MediaLine_Widget smooth_drag us={} update_canvas=true",
                           timer.nsecsElapsed() / 1000);
@@ -458,17 +457,12 @@ void MediaLine_Widget::_mouseReleasedInVideo() {
     _is_smooth_dragging = false;
 }
 
-std::optional<TimeFrameIndex> MediaLine_Widget::_currentLineTime(std::string const & line_key) const {
-    if (_state == nullptr || line_key.empty()) {
+std::optional<ClockTicks> MediaLine_Widget::_currentClockTicks() const {
+    if (_state == nullptr) {
         return std::nullopt;
     }
 
-    auto line_data = _data_manager->getData<LineData>(line_key);
-    if (!line_data) {
-        return std::nullopt;
-    }
-
-    return _state->current_position.convertTo(line_data->getTimeFrame().get());
+    return resolveClockTicks(_state->current_position);
 }
 
 std::string MediaLine_Widget::_resolveSelectedLineKey() const {
@@ -504,13 +498,12 @@ void MediaLine_Widget::_handlePenToolClick(float x_media, float y_media) {
         return;
     }
 
-    std::string const line_key = _resolveSelectedLineKey();
-    auto const current_time_opt = _currentLineTime(line_key);
-    if (!current_time_opt.has_value()) {
+    auto const current_ticks_opt = _currentClockTicks();
+    if (!current_ticks_opt.has_value()) {
         return;
     }
 
-    _addPointToLine(x_media, y_media, current_time_opt.value());
+    _addPointToLine(x_media, y_media, current_ticks_opt.value());
 }
 
 void MediaLine_Widget::_createNewLineAtCurrentTime(float x_media, float y_media, std::string const & line_key) {
@@ -520,8 +513,8 @@ void MediaLine_Widget::_createNewLineAtCurrentTime(float x_media, float y_media,
         return;
     }
 
-    auto const current_time_opt = _currentLineTime(line_key);
-    if (!current_time_opt.has_value()) {
+    auto const current_ticks_opt = _currentClockTicks();
+    if (!current_ticks_opt.has_value()) {
         return;
     }
 
@@ -529,7 +522,7 @@ void MediaLine_Widget::_createNewLineAtCurrentTime(float x_media, float y_media,
             mediaCoordsToLineDataCoords(x_media, y_media, _scene, _state, *line_data, line_key);
 
     std::optional<EntityId> const new_entity_id =
-            commitNewLineAtTime(*line_data, current_time_opt.value(), Line2D{data_coords}, NotifyObservers::Yes);
+            commitNewLineAtTime(*line_data, current_ticks_opt.value(), Line2D{data_coords}, NotifyObservers::Yes);
     if (!new_entity_id.has_value()) {
         spdlog::debug("MediaLine_Widget: failed to create new line at current time");
         return;
@@ -546,7 +539,7 @@ void MediaLine_Widget::_createNewLineAtCurrentTime(float x_media, float y_media,
                   data_coords.y);
 }
 
-void MediaLine_Widget::_addPointToLine(float x_media, float y_media, TimeFrameIndex current_time) {
+void MediaLine_Widget::_addPointToLine(float x_media, float y_media, ClockTicks current_ticks) {
     // Get the EntityID for the selected line from the group system
     auto selected_entities = _scene->getSelectedEntities();
     if (selected_entities.empty()) {
@@ -563,7 +556,7 @@ void MediaLine_Widget::_addPointToLine(float x_media, float y_media, TimeFrameIn
 
     EntityId const selected_entity_id = *selected_entities.begin();
 
-    if (!entityExistsAtTime(*line_data, selected_entity_id, current_time)) {
+    if (!entityExistsAtTime(*line_data, selected_entity_id, current_ticks)) {
         spdlog::debug("MediaLine_Widget: selected line EntityID {} is not present at current frame",
                       selected_entity_id.id);
         return;
@@ -661,7 +654,7 @@ void MediaLine_Widget::_addPointToLine(float x_media, float y_media, TimeFrameIn
                   selected_entity_id.id);
 }
 
-void MediaLine_Widget::_deleteNearestVertexFromLine(float x_media, float y_media, TimeFrameIndex current_time) {
+void MediaLine_Widget::_deleteNearestVertexFromLine(float x_media, float y_media, ClockTicks current_ticks) {
     auto selected_entities = _scene->getSelectedEntities();
     if (selected_entities.empty()) {
         spdlog::debug("MediaLine_Widget: no line selected - cannot delete vertex");
@@ -677,7 +670,7 @@ void MediaLine_Widget::_deleteNearestVertexFromLine(float x_media, float y_media
 
     EntityId const selected_entity_id = *selected_entities.begin();
 
-    if (!entityExistsAtTime(*line_data, selected_entity_id, current_time)) {
+    if (!entityExistsAtTime(*line_data, selected_entity_id, current_ticks)) {
         spdlog::debug("MediaLine_Widget: selected line EntityID {} is not present at current frame",
                       selected_entity_id.id);
         return;
@@ -752,9 +745,7 @@ float MediaLine_Widget::_eraserRadiusPx() const {
     return 10.0f;
 }
 
-void MediaLine_Widget::_erasePointsFromLine(float x_media, float y_media, TimeFrameIndex current_time) {
-    static_cast<void>(current_time);
-
+void MediaLine_Widget::_erasePointsFromLine(float x_media, float y_media) {
     auto selected_entities = _scene->getSelectedEntities();
     if (selected_entities.empty()) {
         spdlog::debug("MediaLine_Widget: no line selected - cannot erase points");
@@ -812,9 +803,7 @@ void MediaLine_Widget::_erasePointsFromLine(float x_media, float y_media, TimeFr
                   line.size());
 }
 
-void MediaLine_Widget::_smoothPointsInLine(float x_media, float y_media, TimeFrameIndex current_time) {
-    static_cast<void>(current_time);
-
+void MediaLine_Widget::_smoothPointsInLine(float x_media, float y_media) {
     auto selected_entities = _scene->getSelectedEntities();
     if (selected_entities.empty()) {
         spdlog::debug("MediaLine_Widget: no line selected - cannot smooth points");
@@ -946,7 +935,12 @@ void MediaLine_Widget::LoadFrame(int frame_id) {
     if (!_active_key.empty()) {
         auto line_data = _data_manager->getData<LineData>(_active_key);
         if (line_data) {
-            auto lines = line_data->getAtTime(TimeFrameIndex(frame_id));
+            ClockTicks const query_ticks =
+                    (_state != nullptr && _state->current_position.time_frame &&
+                     _state->current_position.time_frame->getTotalFrameCount() > 0)
+                            ? _state->current_position.time_frame->getTimeAtIndex(TimeFrameIndex{frame_id})
+                            : ClockTicks{frame_id};
+            auto lines = line_data->getAtTime(query_ticks);
             int const num_lines = static_cast<int>(lines.size());
 
             spdlog::debug("MediaLine_Widget: frame {}: {} lines in {}", frame_id, num_lines, _active_key);
@@ -1296,10 +1290,9 @@ std::optional<EntityId> MediaLine_Widget::_findNearestLine(float x, float y) {
     if (!line_data) {
         return std::nullopt;
     }
-    auto const current_position = _state->current_position;
-    auto const current_time = current_position.convertTo(line_data->getTimeFrame().get());
-    auto entity_ids = line_data->getEntityIdsAtTime(current_time);
-    auto lines = line_data->getAtTime(current_time);
+    ClockTicks const current_ticks = resolveClockTicks(_state->current_position);
+    auto entity_ids = line_data->getEntityIdsAtTime(current_ticks);
+    auto lines = line_data->getAtTime(current_ticks);
 
     if (lines.empty()) {
         return std::nullopt;
@@ -1605,8 +1598,8 @@ void MediaLine_Widget::_applyLineToAllFrames() {
     _scene->UpdateCanvas();
 }
 
-std::vector<TimeFrameIndex> MediaLine_Widget::_getAllFrameTimes() {
-    std::vector<TimeFrameIndex> frame_times;
+std::vector<ClockTicks> MediaLine_Widget::_getAllFrameTimes() {
+    std::vector<ClockTicks> frame_times;
 
     // Get media data to determine total frame count
     auto media_data = _data_manager->getData<MediaData>("media");
@@ -1621,10 +1614,12 @@ std::vector<TimeFrameIndex> MediaLine_Widget::_getAllFrameTimes() {
         return frame_times;
     }
 
-    // Create TimeFrameIndex for each frame
+    auto const media_tf = media_data->getTimeFrame();
+    bool const has_clock = media_tf && media_tf->getTotalFrameCount() > 0;
+
     frame_times.reserve(static_cast<std::size_t>(total_frames));
     for (int i = 0; i < total_frames; ++i) {
-        frame_times.emplace_back(i);
+        frame_times.push_back(has_clock ? media_tf->getTimeAtIndex(TimeFrameIndex{i}) : ClockTicks{i});
     }
 
     return frame_times;

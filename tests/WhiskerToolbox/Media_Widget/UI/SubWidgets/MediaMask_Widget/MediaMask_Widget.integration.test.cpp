@@ -314,14 +314,12 @@ TEST_CASE("Setting current_position on state is visible to MediaMask_Widget oper
         REQUIRE(mask_data != nullptr);
 
         // Check frame 50 has mask data
-        auto frame50_idx = TimeIndexAndFrame(target_frame, time_frame.get());
-        auto const & masks_at_50 = mask_data->getAtTime(frame50_idx);
+        auto const masks_at_50 = mask_data->getAtTime(time_frame->getTimeAtIndex(target_frame));
         REQUIRE_FALSE(masks_at_50.empty());
         REQUIRE_FALSE(masks_at_50[0].empty());
 
         // Check frame 0 does NOT have mask data (this was the bug)
-        auto frame0_idx = TimeIndexAndFrame(TimeFrameIndex{0}, time_frame.get());
-        auto const & masks_at_0 = mask_data->getAtTime(frame0_idx);
+        auto const masks_at_0 = mask_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{0}));
         REQUIRE(masks_at_0.empty());
     }
 }
@@ -372,15 +370,13 @@ TEST_CASE("Adding mask pixels goes to current frame, not frame 0",
         REQUIRE(mask_data != nullptr);
 
         // Verify mask was added at the target frame
-        auto target_idx = TimeIndexAndFrame(TimeFrameIndex{kTargetFrame}, time_frame.get());
-        auto const & masks_at_target = mask_data->getAtTime(target_idx);
+        auto const masks_at_target = mask_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame}));
         INFO("Expected mask at frame " << kTargetFrame);
         REQUIRE_FALSE(masks_at_target.empty());
         REQUIRE_FALSE(masks_at_target[0].empty());
 
         // Verify frame 0 is empty
-        auto frame0_idx = TimeIndexAndFrame(TimeFrameIndex{0}, time_frame.get());
-        auto const & masks_at_0 = mask_data->getAtTime(frame0_idx);
+        auto const masks_at_0 = mask_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{0}));
         INFO("Frame 0 should be empty");
         REQUIRE(masks_at_0.empty());
     }
@@ -434,18 +430,15 @@ TEST_CASE("Changing time position affects where new mask pixels are added",
         auto mask_data = data_manager->getData<MaskData>("test_mask");
 
         // Frame 75 should have mask from first stroke
-        auto frame75_idx = TimeIndexAndFrame(TimeFrameIndex{kTargetFrame}, time_frame.get());
-        auto const & masks_at_75 = mask_data->getAtTime(frame75_idx);
+        auto const masks_at_75 = mask_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame}));
         REQUIRE_FALSE(masks_at_75.empty());
 
         // Frame 150 should have mask from second stroke
-        auto frame150_idx = TimeIndexAndFrame(TimeFrameIndex{kSecondFrame}, time_frame.get());
-        auto const & masks_at_150 = mask_data->getAtTime(frame150_idx);
+        auto const masks_at_150 = mask_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kSecondFrame}));
         REQUIRE_FALSE(masks_at_150.empty());
 
         // Frame 0 should still be empty
-        auto frame0_idx = TimeIndexAndFrame(TimeFrameIndex{0}, time_frame.get());
-        auto const & masks_at_0 = mask_data->getAtTime(frame0_idx);
+        auto const masks_at_0 = mask_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{0}));
         REQUIRE(masks_at_0.empty());
     }
 }
@@ -509,15 +502,13 @@ TEST_CASE("Full integration: EditorRegistry creation with mask editing at non-ze
     auto mask_data = data_manager->getData<MaskData>("test_mask");
     REQUIRE(mask_data != nullptr);
 
-    auto target_idx = TimeIndexAndFrame(TimeFrameIndex{kTargetFrame}, time_frame.get());
-    auto const & masks_at_target = mask_data->getAtTime(target_idx);
+    auto const masks_at_target = mask_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame}));
     INFO("Mask should be at frame " << kTargetFrame << " after LoadFrame and brush stroke");
     REQUIRE_FALSE(masks_at_target.empty());
     REQUIRE_FALSE(masks_at_target[0].empty());
 
     // Frame 0 should be empty
-    auto frame0_idx = TimeIndexAndFrame(TimeFrameIndex{0}, time_frame.get());
-    auto const & masks_at_0 = mask_data->getAtTime(frame0_idx);
+    auto const masks_at_0 = mask_data->getAtTime(time_frame->getTimeAtIndex(TimeFrameIndex{0}));
     INFO("Frame 0 should remain empty - this was the original bug");
     REQUIRE(masks_at_0.empty());
 }
@@ -569,8 +560,8 @@ TEST_CASE("Mask pixels can be erased using the Eraser toolbar tool",
         auto mask_data = data_manager->getData<MaskData>("test_mask");
         REQUIRE(mask_data != nullptr);
 
-        auto target_idx = TimeIndexAndFrame(TimeFrameIndex{kTargetFrame}, time_frame.get());
-        auto const & masks_at_target = mask_data->getAtTime(target_idx);
+        ClockTicks const target_ticks = time_frame->getTimeAtIndex(TimeFrameIndex{kTargetFrame});
+        auto const masks_at_target = mask_data->getAtTime(target_ticks);
         REQUIRE_FALSE(masks_at_target.empty());
         REQUIRE_FALSE(masks_at_target[0].empty());
 
@@ -585,7 +576,7 @@ TEST_CASE("Mask pixels can be erased using the Eraser toolbar tool",
         app->processEvents();
 
         // Verify pixels were erased
-        auto const & masks_after_erase = mask_data->getAtTime(target_idx);
+        auto const masks_after_erase = mask_data->getAtTime(target_ticks);
         REQUIRE_FALSE(masks_after_erase.empty());
 
         // The mask should still exist but with fewer pixels
@@ -642,11 +633,11 @@ TEST_CASE("Erasing mask pixels works at correct time frame",
         REQUIRE(mask_data != nullptr);
 
         // Verify both frames have masks
-        auto frame1_idx = TimeIndexAndFrame(TimeFrameIndex{kFrame1}, time_frame.get());
-        auto frame2_idx = TimeIndexAndFrame(TimeFrameIndex{kFrame2}, time_frame.get());
+        ClockTicks const frame1_ticks = time_frame->getTimeAtIndex(TimeFrameIndex{kFrame1});
+        ClockTicks const frame2_ticks = time_frame->getTimeAtIndex(TimeFrameIndex{kFrame2});
 
-        auto const & masks_at_frame1 = mask_data->getAtTime(frame1_idx);
-        auto const & masks_at_frame2 = mask_data->getAtTime(frame2_idx);
+        auto const masks_at_frame1 = mask_data->getAtTime(frame1_ticks);
+        auto const masks_at_frame2 = mask_data->getAtTime(frame2_ticks);
 
         REQUIRE_FALSE(masks_at_frame1.empty());
         REQUIRE_FALSE(masks_at_frame2.empty());
@@ -661,8 +652,8 @@ TEST_CASE("Erasing mask pixels works at correct time frame",
         app->processEvents();
 
         // Verify frame 30 has fewer pixels, frame 70 is unchanged
-        auto const & masks_at_frame1_after = mask_data->getAtTime(frame1_idx);
-        auto const & masks_at_frame2_after = mask_data->getAtTime(frame2_idx);
+        auto const masks_at_frame1_after = mask_data->getAtTime(frame1_ticks);
+        auto const masks_at_frame2_after = mask_data->getAtTime(frame2_ticks);
 
         REQUIRE_FALSE(masks_at_frame1_after.empty());
         REQUIRE_FALSE(masks_at_frame2_after.empty());

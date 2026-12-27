@@ -6,7 +6,7 @@
  * Reproduces the NeuroSAM batch-inference workflow: a memory-frame label is
  * written at frame 50 before batch predictions are appended in ascending order
  * for frames 1–100. Media_Widget reads via getAtTime() and shows spurious masks;
- * MaskTableModel reads via flattened_data() and shows the true per-entry frames.
+ * MaskTableModel reads via elements() and shows the true per-entry frames.
  */
 
 #include "Lines/Line_Data.hpp"
@@ -49,10 +49,8 @@ std::size_t countMatchingTimesInRange(
 template<typename Series>
 std::size_t countFlattenedEntriesAtTime(Series const & series, TimeFrameIndex time) {
     std::size_t count = 0;
-    for (auto const & [entry_time, entity_id, data_ref]: series.flattened_data()) {
-        (void) entity_id;
-        (void) data_ref;
-        if (entry_time == time) {
+    for (auto const elem: series.elements()) {
+        if (elem.time() == time) {
             ++count;
         }
     }
@@ -72,7 +70,7 @@ void appendBatchFramesAscending(
         typename Traits::DataType & data,
         InclusiveFrameRange frame_range) {
     for (int frame = frame_range.start_frame; frame <= frame_range.end_frame; ++frame) {
-        Traits::add(data, TimeFrameIndex(frame), Traits::sample2(), NotifyObservers::No);
+        Traits::add(data, ClockTicks{frame}, Traits::sample2(), NotifyObservers::No);
     }
 }
 
@@ -140,25 +138,25 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries - out-of-order append preserves getAtTime c
     TestType data;
 
     SECTION("Minimal repro: future frame, intermediate frame, future frame again") {
-        Traits::add(data, TimeFrameIndex(50), Traits::sample1(), NotifyObservers::No);
-        Traits::add(data, TimeFrameIndex(10), Traits::sample2(), NotifyObservers::No);
-        Traits::add(data, TimeFrameIndex(50), Traits::sample3(), NotifyObservers::No);
+        Traits::add(data, ClockTicks{50}, Traits::sample1(), NotifyObservers::No);
+        Traits::add(data, ClockTicks{10}, Traits::sample2(), NotifyObservers::No);
+        Traits::add(data, ClockTicks{50}, Traits::sample3(), NotifyObservers::No);
 
         REQUIRE(data.getTotalEntryCount() == 3);
-        REQUIRE(std::ranges::distance(data.getAtTime(TimeFrameIndex(50))) == 2);
-        REQUIRE(std::ranges::distance(data.getAtTime(TimeFrameIndex(10))) == 1);
+        REQUIRE(std::ranges::distance(data.getAtTime(ClockTicks{50})) == 2);
+        REQUIRE(std::ranges::distance(data.getAtTime(ClockTicks{10})) == 1);
         REQUIRE(countFlattenedEntriesAtTime(data, TimeFrameIndex(50)) == 2);
     }
 
     SECTION("NeuroSAM workflow: label frame 50 then batch-write frames 1-100") {
-        Traits::add(data, TimeFrameIndex(50), Traits::sample1(), NotifyObservers::No);
+        Traits::add(data, ClockTicks{50}, Traits::sample1(), NotifyObservers::No);
         appendBatchFramesAscending<Traits>(data, InclusiveFrameRange{.start_frame = 1, .end_frame = 100});
 
         REQUIRE(data.getTotalEntryCount() == 101);
-        REQUIRE(std::ranges::distance(data.getAtTime(TimeFrameIndex(50))) == 2);
-        REQUIRE(std::ranges::distance(data.getAtTime(TimeFrameIndex(1))) == 1);
-        REQUIRE(std::ranges::distance(data.getAtTime(TimeFrameIndex(49))) == 1);
-        REQUIRE(std::ranges::distance(data.getAtTime(TimeFrameIndex(100))) == 1);
+        REQUIRE(std::ranges::distance(data.getAtTime(ClockTicks{50})) == 2);
+        REQUIRE(std::ranges::distance(data.getAtTime(ClockTicks{1})) == 1);
+        REQUIRE(std::ranges::distance(data.getAtTime(ClockTicks{49})) == 1);
+        REQUIRE(std::ranges::distance(data.getAtTime(ClockTicks{100})) == 1);
         REQUIRE(countFlattenedEntriesAtTime(data, TimeFrameIndex(50)) == 2);
     }
 }
@@ -171,11 +169,11 @@ TEMPLATE_TEST_CASE(
     using Traits = RaggedTestTraits<TestType>;
     TestType data;
 
-    Traits::add(data, TimeFrameIndex(50), Traits::sample1(), NotifyObservers::No);
+    Traits::add(data, ClockTicks{50}, Traits::sample1(), NotifyObservers::No);
     appendBatchFramesAscending<Traits>(data, InclusiveFrameRange{.start_frame = 1, .end_frame = 100});
 
     for (auto const time: data.getTimesWithData()) {
-        std::size_t const range_count = std::ranges::distance(data.getAtTime(time));
+        std::size_t const range_count = std::ranges::distance(data.getAtTime(ClockTicks{time.getValue()}));
         std::size_t const flattened_count = countFlattenedEntriesAtTime(data, time);
 
         INFO("frame = " << time.getValue()

@@ -149,9 +149,9 @@ TEST_CASE("LineInspector saves data from DataManager", "[LineInspector][save]") 
             return line;
         };
 
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(10), create_line(20.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(20), create_line(30.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{10}, create_line(20.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{20}, create_line(30.0f), NotifyObservers::No);
         line_data->rebuildAllEntityIds();
 
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("time"));
@@ -225,9 +225,9 @@ TEST_CASE("LineInspector saves data from DataManager", "[LineInspector][save]") 
             return line;
         };
 
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(10), create_line(20.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(20), create_line(30.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{10}, create_line(20.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{20}, create_line(30.0f), NotifyObservers::No);
         line_data->rebuildAllEntityIds();
 
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("time"));
@@ -415,10 +415,10 @@ TEST_CASE("LineTableView displays line data", "[LineTableView]") {
         };
 
         // Add lines at different frames
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(0), create_line(20.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(10), create_line(30.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(20), create_line(40.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(20.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{10}, create_line(30.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{20}, create_line(40.0f), NotifyObservers::No);
 
         // Rebuild entity IDs
         line_data->rebuildAllEntityIds();
@@ -477,10 +477,10 @@ TEST_CASE("LineTableView group filtering", "[LineTableView][Groups]") {
         };
 
         // Add lines at different frames
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No); // Will be Group A
-        line_data->addAtTime(TimeFrameIndex(0), create_line(20.0f), NotifyObservers::No); // Will be Group B
-        line_data->addAtTime(TimeFrameIndex(10), create_line(30.0f), NotifyObservers::No);// Will be Group A
-        line_data->addAtTime(TimeFrameIndex(20), create_line(40.0f), NotifyObservers::No);// Will be ungrouped
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No); // Will be Group A
+        line_data->addAtTime(ClockTicks{0}, create_line(20.0f), NotifyObservers::No); // Will be Group B
+        line_data->addAtTime(ClockTicks{10}, create_line(30.0f), NotifyObservers::No);// Will be Group A
+        line_data->addAtTime(ClockTicks{20}, create_line(40.0f), NotifyObservers::No);// Will be ungrouped
 
         // Rebuild entity IDs
         line_data->rebuildAllEntityIds();
@@ -488,8 +488,8 @@ TEST_CASE("LineTableView group filtering", "[LineTableView][Groups]") {
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("time"));
 
         // Get entity IDs for the lines
-        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
@@ -585,10 +585,10 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
         };
 
         // Add lines
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(0), create_line(20.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(10), create_line(30.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(20), create_line(40.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(20.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{10}, create_line(30.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{20}, create_line(40.0f), NotifyObservers::No);
 
         // Rebuild entity IDs
         line_data->rebuildAllEntityIds();
@@ -596,8 +596,8 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
@@ -691,8 +691,8 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
             return line;
         };
 
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(10), create_line(20.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{10}, create_line(20.0f), NotifyObservers::No);
         line_data->rebuildAllEntityIds();
 
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("time"));
@@ -756,11 +756,11 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
         };
 
         // Add lines at different frames
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No); // Will be Group A
-        line_data->addAtTime(TimeFrameIndex(0), create_line(20.0f), NotifyObservers::No); // Will be Group B
-        line_data->addAtTime(TimeFrameIndex(10), create_line(30.0f), NotifyObservers::No);// Will be Group A
-        line_data->addAtTime(TimeFrameIndex(20), create_line(40.0f), NotifyObservers::No);// Will be Group B
-        line_data->addAtTime(TimeFrameIndex(30), create_line(50.0f), NotifyObservers::No);// Will be ungrouped
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No); // Will be Group A
+        line_data->addAtTime(ClockTicks{0}, create_line(20.0f), NotifyObservers::No); // Will be Group B
+        line_data->addAtTime(ClockTicks{10}, create_line(30.0f), NotifyObservers::No);// Will be Group A
+        line_data->addAtTime(ClockTicks{20}, create_line(40.0f), NotifyObservers::No);// Will be Group B
+        line_data->addAtTime(ClockTicks{30}, create_line(50.0f), NotifyObservers::No);// Will be ungrouped
 
         // Rebuild entity IDs
         line_data->rebuildAllEntityIds();
@@ -768,10 +768,10 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto entity_ids_frame20 = line_data->getEntityIdsAtTime(TimeFrameIndex(20));
-        auto entity_ids_frame30 = line_data->getEntityIdsAtTime(TimeFrameIndex(30));
+        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(ClockTicks{10});
+        auto entity_ids_frame20 = line_data->getEntityIdsAtTime(ClockTicks{20});
+        auto entity_ids_frame30 = line_data->getEntityIdsAtTime(ClockTicks{30});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
         REQUIRE(entity_ids_frame20.size() == 1);
@@ -882,9 +882,9 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
         };
 
         // Add initial lines
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No); // Will be Group A
-        line_data->addAtTime(TimeFrameIndex(10), create_line(20.0f), NotifyObservers::No);// Will be Group A
-        line_data->addAtTime(TimeFrameIndex(20), create_line(30.0f), NotifyObservers::No);// Will be ungrouped initially
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No); // Will be Group A
+        line_data->addAtTime(ClockTicks{10}, create_line(20.0f), NotifyObservers::No);// Will be Group A
+        line_data->addAtTime(ClockTicks{20}, create_line(30.0f), NotifyObservers::No);// Will be ungrouped initially
 
         // Rebuild entity IDs
         line_data->rebuildAllEntityIds();
@@ -892,9 +892,9 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto entity_ids_frame20 = line_data->getEntityIdsAtTime(TimeFrameIndex(20));
+        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(ClockTicks{10});
+        auto entity_ids_frame20 = line_data->getEntityIdsAtTime(ClockTicks{20});
         REQUIRE(entity_ids_frame0.size() == 1);
         REQUIRE(entity_ids_frame10.size() == 1);
         REQUIRE(entity_ids_frame20.size() == 1);
@@ -992,10 +992,10 @@ TEST_CASE("LineInspector and LineTableView move and copy operations", "[LineInsp
         };
 
         // Add lines to source
-        source_line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No);
-        source_line_data->addAtTime(TimeFrameIndex(0), create_line(20.0f), NotifyObservers::No);
-        source_line_data->addAtTime(TimeFrameIndex(10), create_line(30.0f), NotifyObservers::No);
-        source_line_data->addAtTime(TimeFrameIndex(20), create_line(40.0f), NotifyObservers::No);
+        source_line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No);
+        source_line_data->addAtTime(ClockTicks{0}, create_line(20.0f), NotifyObservers::No);
+        source_line_data->addAtTime(ClockTicks{10}, create_line(30.0f), NotifyObservers::No);
+        source_line_data->addAtTime(ClockTicks{20}, create_line(40.0f), NotifyObservers::No);
 
         // Rebuild entity IDs
         source_line_data->rebuildAllEntityIds();
@@ -1008,8 +1008,8 @@ TEST_CASE("LineInspector and LineTableView move and copy operations", "[LineInsp
         data_manager->setData<LineData>("target_lines", target_line_data, TimeKey("time"));
 
         // Get entity IDs from source
-        auto entity_ids_frame0 = source_line_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = source_line_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0 = source_line_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = source_line_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
@@ -1062,7 +1062,7 @@ TEST_CASE("LineInspector and LineTableView move and copy operations", "[LineInsp
         target_line_data->rebuildAllEntityIds();
         auto target_times = target_line_data->getTimesWithData();
         REQUIRE(target_times.size() == 1);// Should have data at frame 0
-        REQUIRE(target_line_data->getAtTime(TimeFrameIndex(0)).size() == 2);
+        REQUIRE(target_line_data->getAtTime(ClockTicks{0}).size() == 2);
 
         // Verify source still has entity2
         auto remaining_entities = view.getSelectedEntityIds();
@@ -1071,7 +1071,7 @@ TEST_CASE("LineInspector and LineTableView move and copy operations", "[LineInsp
         QCoreApplication::processEvents();
 
         // Check that entity2 is still in source
-        auto source_entity_ids_frame10 = source_line_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto source_entity_ids_frame10 = source_line_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(source_entity_ids_frame10.size() == 1);
         REQUIRE(source_entity_ids_frame10[0] == entity2);
     }
@@ -1099,9 +1099,9 @@ TEST_CASE("LineInspector and LineTableView move and copy operations", "[LineInsp
         };
 
         // Add lines to source
-        source_line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No);
-        source_line_data->addAtTime(TimeFrameIndex(0), create_line(20.0f), NotifyObservers::No);
-        source_line_data->addAtTime(TimeFrameIndex(10), create_line(30.0f), NotifyObservers::No);
+        source_line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No);
+        source_line_data->addAtTime(ClockTicks{0}, create_line(20.0f), NotifyObservers::No);
+        source_line_data->addAtTime(ClockTicks{10}, create_line(30.0f), NotifyObservers::No);
 
         // Rebuild entity IDs
         source_line_data->rebuildAllEntityIds();
@@ -1114,8 +1114,8 @@ TEST_CASE("LineInspector and LineTableView move and copy operations", "[LineInsp
         data_manager->setData<LineData>("target_lines", target_line_data, TimeKey("time"));
 
         // Get entity IDs from source
-        auto entity_ids_frame0 = source_line_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = source_line_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0 = source_line_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = source_line_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
@@ -1162,11 +1162,11 @@ TEST_CASE("LineInspector and LineTableView move and copy operations", "[LineInsp
         target_line_data->rebuildAllEntityIds();
         auto target_times = target_line_data->getTimesWithData();
         REQUIRE(target_times.size() == 1);// Should have data at frame 0
-        REQUIRE(target_line_data->getAtTime(TimeFrameIndex(0)).size() == 2);
+        REQUIRE(target_line_data->getAtTime(ClockTicks{0}).size() == 2);
 
         // Verify source still has all original lines
-        REQUIRE(source_line_data->getAtTime(TimeFrameIndex(0)).size() == 2);
-        REQUIRE(source_line_data->getAtTime(TimeFrameIndex(10)).size() == 1);
+        REQUIRE(source_line_data->getAtTime(ClockTicks{0}).size() == 2);
+        REQUIRE(source_line_data->getAtTime(ClockTicks{10}).size() == 1);
     }
 }
 
@@ -1203,9 +1203,9 @@ TEST_CASE("LineInspector and LineTableView group management context menu", "[Lin
         };
 
         // Add lines
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(0), create_line(20.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(10), create_line(30.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(20.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{10}, create_line(30.0f), NotifyObservers::No);
 
         // Rebuild entity IDs
         line_data->rebuildAllEntityIds();
@@ -1213,8 +1213,8 @@ TEST_CASE("LineInspector and LineTableView group management context menu", "[Lin
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
@@ -1320,9 +1320,9 @@ TEST_CASE("LineInspector and LineTableView group management context menu", "[Lin
         };
 
         // Add lines
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(0), create_line(20.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(10), create_line(30.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(20.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{10}, create_line(30.0f), NotifyObservers::No);
 
         // Rebuild entity IDs
         line_data->rebuildAllEntityIds();
@@ -1330,8 +1330,8 @@ TEST_CASE("LineInspector and LineTableView group management context menu", "[Lin
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
+        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(ClockTicks{10});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
@@ -1424,8 +1424,8 @@ TEST_CASE("LineInspector and LineTableView group management context menu", "[Lin
         };
 
         // Add lines
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(0), create_line(20.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(20.0f), NotifyObservers::No);
 
         // Rebuild entity IDs
         line_data->rebuildAllEntityIds();
@@ -1433,7 +1433,7 @@ TEST_CASE("LineInspector and LineTableView group management context menu", "[Lin
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(TimeFrameIndex(0));
+        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(ClockTicks{0});
         REQUIRE(entity_ids_frame0.size() == 2);
 
         EntityId entity0 = entity_ids_frame0[0];
@@ -1520,10 +1520,10 @@ TEST_CASE("LineInspector and LineTableView delete lines", "[LineInspector][LineT
         };
 
         // Add lines
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(0), create_line(20.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(10), create_line(30.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(20), create_line(40.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(20.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{10}, create_line(30.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{20}, create_line(40.0f), NotifyObservers::No);
 
         // Rebuild entity IDs
         line_data->rebuildAllEntityIds();
@@ -1531,9 +1531,9 @@ TEST_CASE("LineInspector and LineTableView delete lines", "[LineInspector][LineT
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("time"));
 
         // Get entity IDs
-        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(TimeFrameIndex(0));
-        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto entity_ids_frame20 = line_data->getEntityIdsAtTime(TimeFrameIndex(20));
+        auto entity_ids_frame0 = line_data->getEntityIdsAtTime(ClockTicks{0});
+        auto entity_ids_frame10 = line_data->getEntityIdsAtTime(ClockTicks{10});
+        auto entity_ids_frame20 = line_data->getEntityIdsAtTime(ClockTicks{20});
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
         REQUIRE(entity_ids_frame20.size() == 1);
@@ -1560,9 +1560,9 @@ TEST_CASE("LineInspector and LineTableView delete lines", "[LineInspector][LineT
 
         // Initially should have 4 lines
         REQUIRE(model->rowCount() == 4);
-        REQUIRE(line_data->getAtTime(TimeFrameIndex(0)).size() == 2);
-        REQUIRE(line_data->getAtTime(TimeFrameIndex(10)).size() == 1);
-        REQUIRE(line_data->getAtTime(TimeFrameIndex(20)).size() == 1);
+        REQUIRE(line_data->getAtTime(ClockTicks{0}).size() == 2);
+        REQUIRE(line_data->getAtTime(ClockTicks{10}).size() == 1);
+        REQUIRE(line_data->getAtTime(ClockTicks{20}).size() == 1);
 
         // Select first two rows (entity0 and entity1)
         auto * selection_model = table_view->selectionModel();
@@ -1587,17 +1587,17 @@ TEST_CASE("LineInspector and LineTableView delete lines", "[LineInspector][LineT
 
         // Should now have 2 lines (entity2 and entity3)
         REQUIRE(model->rowCount() == 2);
-        REQUIRE(line_data->getAtTime(TimeFrameIndex(0)).size() == 0); // Both lines at frame 0 deleted
-        REQUIRE(line_data->getAtTime(TimeFrameIndex(10)).size() == 1);// entity2 still exists
-        REQUIRE(line_data->getAtTime(TimeFrameIndex(20)).size() == 1);// entity3 still exists
+        REQUIRE(line_data->getAtTime(ClockTicks{0}).size() == 0); // Both lines at frame 0 deleted
+        REQUIRE(line_data->getAtTime(ClockTicks{10}).size() == 1);// entity2 still exists
+        REQUIRE(line_data->getAtTime(ClockTicks{20}).size() == 1);// entity3 still exists
 
         // Verify entity0 and entity1 are gone
-        auto remaining_entity_ids_frame0 = line_data->getEntityIdsAtTime(TimeFrameIndex(0));
+        auto remaining_entity_ids_frame0 = line_data->getEntityIdsAtTime(ClockTicks{0});
         REQUIRE(remaining_entity_ids_frame0.size() == 0);
 
         // Verify entity2 and entity3 still exist
-        auto remaining_entity_ids_frame10 = line_data->getEntityIdsAtTime(TimeFrameIndex(10));
-        auto remaining_entity_ids_frame20 = line_data->getEntityIdsAtTime(TimeFrameIndex(20));
+        auto remaining_entity_ids_frame10 = line_data->getEntityIdsAtTime(ClockTicks{10});
+        auto remaining_entity_ids_frame20 = line_data->getEntityIdsAtTime(ClockTicks{20});
         REQUIRE(remaining_entity_ids_frame10.size() == 1);
         REQUIRE(remaining_entity_ids_frame20.size() == 1);
         REQUIRE(remaining_entity_ids_frame10[0] == entity2);
@@ -1627,8 +1627,8 @@ TEST_CASE("LineInspector and LineTableView delete lines", "[LineInspector][LineT
         };
 
         // Add lines
-        line_data->addAtTime(TimeFrameIndex(0), create_line(10.0f), NotifyObservers::No);
-        line_data->addAtTime(TimeFrameIndex(10), create_line(20.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{0}, create_line(10.0f), NotifyObservers::No);
+        line_data->addAtTime(ClockTicks{10}, create_line(20.0f), NotifyObservers::No);
 
         // Rebuild entity IDs
         line_data->rebuildAllEntityIds();

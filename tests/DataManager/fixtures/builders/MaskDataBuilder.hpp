@@ -229,13 +229,15 @@ public:
      * @return Shared pointer to constructed MaskData
      */
     std::shared_ptr<MaskData> build() const {
-        auto mask_data = std::make_shared<MaskData>();
+        auto builder = MaskData::builder();
 
         for (auto const & [time, masks]: m_masks_by_time) {
             for (auto const & mask: masks) {
-                mask_data->addAtTime(time, mask, NotifyObservers::No);
+                builder.append(time, mask);
             }
         }
+
+        auto mask_data = std::move(builder).build();
 
         if (m_has_image_size) {
             mask_data->setImageSize(ImageSize(

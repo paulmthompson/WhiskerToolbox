@@ -371,25 +371,25 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
     RaggedAnalogTimeSeries series;
 
     SECTION("Basic operations unchanged") {
-        series.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
-        series.setDataAtTime(TimeFrameIndex{20}, std::vector<float>{3.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{20}, std::vector<float>{3.0f}, NotifyObservers::No);
 
         CHECK(series.getTimeCount() == 2);
         CHECK(series.getTotalEntryCount() == 3);
-        CHECK(series.hasDataAtTime(TimeFrameIndex{10}));
-        CHECK(series.hasDataAtTime(TimeFrameIndex{20}));
+        CHECK_FALSE(series.getSpanAtTime(ClockTicks{10}).empty());
+        CHECK_FALSE(series.getSpanAtTime(ClockTicks{20}).empty());
 
-        auto data = series.getDataAtTime(TimeFrameIndex{10});
+        auto data = series.getSpanAtTime(ClockTicks{10});
         REQUIRE(data.size() == 2);
         CHECK(data[0] == 1.0f);
         CHECK(data[1] == 2.0f);
     }
 
     SECTION("addAtTime batch append") {
-        series.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f}, NotifyObservers::No);
-        series.addAtTime(TimeFrameIndex{10}, std::vector<float>{2.0f, 3.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{10}, std::vector<float>{1.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{10}, std::vector<float>{2.0f, 3.0f}, NotifyObservers::No);
 
-        auto data = series.getDataAtTime(TimeFrameIndex{10});
+        auto data = series.getSpanAtTime(ClockTicks{10});
         REQUIRE(data.size() == 3);
         CHECK(data[0] == 1.0f);
         CHECK(data[1] == 2.0f);
@@ -397,19 +397,19 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
     }
 
     SECTION("clearAtTime") {
-        series.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
-        series.setDataAtTime(TimeFrameIndex{20}, std::vector<float>{3.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{20}, std::vector<float>{3.0f}, NotifyObservers::No);
 
-        bool const cleared = series.clearAtTime(TimeFrameIndex{10}, NotifyObservers::No);
+        bool const cleared = series.clearAtTime(ClockTicks{10}, NotifyObservers::No);
         CHECK(cleared);
-        CHECK_FALSE(series.hasDataAtTime(TimeFrameIndex{10}));
-        CHECK(series.hasDataAtTime(TimeFrameIndex{20}));
+        CHECK(series.getSpanAtTime(ClockTicks{10}).empty());
+        CHECK_FALSE(series.getSpanAtTime(ClockTicks{20}).empty());
         CHECK(series.getTotalEntryCount() == 1);
     }
 
     SECTION("clearAll") {
-        series.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
-        series.setDataAtTime(TimeFrameIndex{20}, std::vector<float>{3.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{20}, std::vector<float>{3.0f}, NotifyObservers::No);
 
         series.clearAll(NotifyObservers::No);
         CHECK(series.getTotalEntryCount() == 0);
@@ -417,8 +417,8 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
     }
 
     SECTION("elements() iteration") {
-        series.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
-        series.setDataAtTime(TimeFrameIndex{20}, std::vector<float>{3.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{20}, std::vector<float>{3.0f}, NotifyObservers::No);
 
         std::vector<std::pair<TimeFrameIndex, float>> collected;
         for (auto const elem: series.elements()) {
@@ -434,13 +434,13 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
         CHECK(collected[2].second == 3.0f);
     }
 
-    SECTION("time_slices() iteration") {
-        series.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
-        series.setDataAtTime(TimeFrameIndex{20}, std::vector<float>{3.0f, 4.0f, 5.0f}, NotifyObservers::No);
+    SECTION("getTimesWithData() + getSpanAtTime() iteration") {
+        series.addAtTime(ClockTicks{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{20}, std::vector<float>{3.0f, 4.0f, 5.0f}, NotifyObservers::No);
 
         std::vector<std::pair<TimeFrameIndex, size_t>> slice_info;
-        for (auto [time, values_span]: series.time_slices()) {
-            slice_info.emplace_back(time, values_span.size());
+        for (auto const time: series.getTimesWithData()) {
+            slice_info.emplace_back(time, series.getSpanAtTime(ClockTicks{time.getValue()}).size());
         }
 
         REQUIRE(slice_info.size() == 2);
@@ -451,7 +451,7 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
     }
 
     SECTION("Storage cache is valid") {
-        series.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+        series.addAtTime(ClockTicks{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
 
         auto cache = series.getStorageCache();
         CHECK(cache.isValid());
@@ -460,12 +460,11 @@ TEST_CASE("RaggedAnalogTimeSeries with unified storage", "[RaggedAnalogTimeSerie
 
 TEST_CASE("RaggedAnalogTimeSeries lazy storage", "[RaggedAnalogTimeSeries][lazy]") {
     // Create source series
-    RaggedAnalogTimeSeries source;
-    source.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
-    source.setDataAtTime(TimeFrameIndex{20}, std::vector<float>{3.0f, 4.0f, 5.0f}, NotifyObservers::No);
-
     auto time_frame = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30});
+    RaggedAnalogTimeSeries source;
     source.setTimeFrame(time_frame);
+    source.addAtTime(ClockTicks{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+    source.addAtTime(ClockTicks{20}, std::vector<float>{3.0f, 4.0f, 5.0f}, NotifyObservers::No);
 
     SECTION("createFromView creates lazy storage") {
         // Materialize the elements view to a vector for random access
@@ -492,15 +491,14 @@ TEST_CASE("RaggedAnalogTimeSeries lazy storage", "[RaggedAnalogTimeSeries][lazy]
     }
 
     SECTION("materialize converts to owning storage") {
-        // Use getValuesAtTimeVec which works for all storage types
         auto materialized = source.materialize();
 
         CHECK_FALSE(materialized->isLazy());
         CHECK(materialized->getTotalEntryCount() == source.getTotalEntryCount());
 
         // Verify data is preserved
-        auto source_data = source.getDataAtTime(TimeFrameIndex{10});
-        auto mat_data = materialized->getDataAtTime(TimeFrameIndex{10});
+        auto source_data = source.getSpanAtTime(ClockTicks{10});
+        auto mat_data = materialized->getSpanAtTime(ClockTicks{10});
         REQUIRE(source_data.size() == mat_data.size());
         CHECK(source_data[0] == mat_data[0]);
         CHECK(source_data[1] == mat_data[1]);
@@ -540,23 +538,23 @@ TEST_CASE("RaggedAnalogTimeSeries aligned ragged API", "[RaggedAnalogTimeSeries]
     CHECK(series.getTotalEntryCount() == 0);
     CHECK(series.getTimeCount() == 0);
 
-    series.addAtTime(TimeFrameIndex{10}, 1.5f, NotifyObservers::No);
-    series.addAtTime(TimeFrameIndex{10}, std::vector<float>{2.5f, 3.5f}, NotifyObservers::No);
-    series.addAtTime(TimeFrameIndex{20}, 4.5f, NotifyObservers::No);
+    series.addAtTime(ClockTicks{10}, 1.5f, NotifyObservers::No);
+    series.addAtTime(ClockTicks{10}, std::vector<float>{2.5f, 3.5f}, NotifyObservers::No);
+    series.addAtTime(ClockTicks{20}, 4.5f, NotifyObservers::No);
 
     CHECK(series.getTotalEntryCount() == 4);
     CHECK(series.getTimeCount() == 2);
-    CHECK(series.hasDataAtTime(TimeFrameIndex{10}));
-    CHECK_FALSE(series.hasDataAtTime(TimeFrameIndex{15}));
-    CHECK(series.getCountAtTime(TimeFrameIndex{10}) == 3);
-    CHECK(series.getCountAtTime(TimeFrameIndex{20}) == 1);
+    CHECK_FALSE(series.getSpanAtTime(ClockTicks{10}).empty());
+    CHECK(series.getSpanAtTime(ClockTicks{15}).empty());
+    CHECK(series.getSpanAtTime(ClockTicks{10}).size() == 3);
+    CHECK(series.getSpanAtTime(ClockTicks{20}).size() == 1);
 
-    auto const span10 = series.getSpanAtTime(TimeFrameIndex{10});
+    auto const span10 = series.getSpanAtTime(ClockTicks{10});
     REQUIRE(span10.size() == 3);
     CHECK(span10[0] == 1.5f);
     CHECK(span10[1] == 2.5f);
     CHECK(span10[2] == 3.5f);
-    CHECK(series.getSpanAtTime(TimeFrameIndex{15}).empty());
+    CHECK(series.getSpanAtTime(ClockTicks{15}).empty());
 
     std::vector<TimeFrameIndex> times;
     for (TimeFrameIndex const t: series.getTimesWithData()) {
@@ -572,4 +570,90 @@ TEST_CASE("RaggedAnalogTimeSeries aligned ragged API", "[RaggedAnalogTimeSeries]
         flat_vals.push_back(elem.data());
     }
     REQUIRE(flat_vals == std::vector<float>{1.5f, 2.5f, 3.5f, 4.5f});
+}
+
+TEST_CASE("RaggedAnalogTimeSeries - ClockTicks queries, mutations, views, and Builder",
+          "[ragged_analog][clock_ticks][builder]") {
+    auto const tf = std::make_shared<TimeFrame>(std::vector<ClockTicks>{
+            ClockTicks{100}, ClockTicks{200}, ClockTicks{5000}, ClockTicks{5100}});
+
+    SECTION("Builder constructs contiguous owning storage in O(1) with batch appends") {
+        auto builder = RaggedAnalogTimeSeries::builder();
+        CHECK(builder.empty());
+        builder.reserve(5);
+        builder.append(TimeFrameIndex{0}, 1.0f);
+        float const v = 2.0f;
+        builder.append(TimeFrameIndex{0}, v);
+        std::vector<float> const batch_copy{3.0f, 4.0f};
+        builder.appendBatch(TimeFrameIndex{1}, std::span<float const>{batch_copy});
+        builder.appendBatch(TimeFrameIndex{2}, std::vector<float>{5.0f});
+        CHECK(builder.size() == 5);
+
+        auto series = std::move(builder).build(tf);
+        REQUIRE(series != nullptr);
+        CHECK(series->isStorageContiguous());
+        CHECK(series->getStorageCache().isValid());
+        CHECK(series->version() == 1U);
+        CHECK(series->getTimeFrame() == tf);
+        CHECK(series->getTotalEntryCount() == 5);
+
+        // Nearest vs Exact queries
+        auto const exact_100 = series->getSpanAtTime(ClockTicks{100}, ClockLookupMode::Exact);
+        REQUIRE(exact_100.size() == 2);
+        CHECK(exact_100[0] == 1.0f);
+        CHECK(exact_100[1] == 2.0f);
+
+        CHECK(series->getSpanAtTime(ClockTicks{160}, ClockLookupMode::Nearest).size() == 2);// snaps to 200
+        CHECK(series->getSpanAtTime(ClockTicks{160}, ClockLookupMode::Exact).empty());
+        CHECK(series->getAtTime(ClockTicks{160}, ClockLookupMode::Exact).empty());
+
+        // Exact inclusive physical range view [150, 5050] -> frames 1 (200) & 2 (5000)
+        auto const view = RaggedAnalogTimeSeries::createView(series, ClockTicks{150}, ClockTicks{5050});
+        REQUIRE(view != nullptr);
+        CHECK(view->isView());
+        CHECK(view->getTotalEntryCount() == 3);
+        CHECK(view->getSpanAtTime(ClockTicks{100}, ClockLookupMode::Exact).empty());
+        CHECK(view->getSpanAtTime(ClockTicks{200}, ClockLookupMode::Exact).size() == 2);
+        CHECK(view->getSpanAtTime(ClockTicks{5000}, ClockLookupMode::Exact).size() == 1);
+
+        // Gap view strictly between frames is empty
+        auto const gap_view = RaggedAnalogTimeSeries::createView(
+                series, ClockTicksInterval{ClockTicks{250}, ClockTicks{4900}});
+        REQUIRE(gap_view != nullptr);
+        CHECK(gap_view->getTotalEntryCount() == 0);
+    }
+
+    SECTION("ClockTicks mutators, empty clock no-ops, and nullptr clock fallback") {
+        RaggedAnalogTimeSeries series;
+        series.setTimeFrame(tf);
+
+        // Exact miss does not mutate
+        auto const v0 = series.version();
+        series.addAtTime(ClockTicks{150}, 9.0f, NotifyObservers::No, ClockLookupMode::Exact);
+        CHECK(series.getTotalEntryCount() == 0);
+        CHECK(series.version() == v0);
+
+        // Exact hit and Nearest mutations
+        series.addAtTime(ClockTicks{200}, 10.0f, NotifyObservers::No, ClockLookupMode::Exact);
+        series.addAtTime(ClockTicks{199}, std::vector<float>{11.0f, 12.0f}, NotifyObservers::No, ClockLookupMode::Nearest);
+        CHECK(series.getSpanAtTime(ClockTicks{200}, ClockLookupMode::Exact).size() == 3);
+
+        CHECK_FALSE(series.clearAtTime(ClockTicks{199}, NotifyObservers::No, ClockLookupMode::Exact));
+        CHECK(series.clearAtTime(ClockTicks{199}, NotifyObservers::No, ClockLookupMode::Nearest));
+        CHECK(series.getTotalEntryCount() == 0);
+
+        // Empty clock no-ops cleanly
+        RaggedAnalogTimeSeries empty_clock_series;
+        empty_clock_series.setTimeFrame(std::make_shared<TimeFrame>());
+        empty_clock_series.addAtTime(ClockTicks{100}, 1.0f, NotifyObservers::No);
+        CHECK(empty_clock_series.getTotalEntryCount() == 0);
+        CHECK(empty_clock_series.getSpanAtTime(ClockTicks{100}).empty());
+
+        // Unbound (nullptr) falls back 1:1
+        RaggedAnalogTimeSeries unbound;
+        unbound.addAtTime(ClockTicks{4}, 42.0f, NotifyObservers::No, ClockLookupMode::Exact);
+        auto const span4 = unbound.getSpanAtTime(ClockTicks{4}, ClockLookupMode::Exact);
+        REQUIRE(span4.size() == 1);
+        CHECK(span4[0] == 42.0f);
+    }
 }

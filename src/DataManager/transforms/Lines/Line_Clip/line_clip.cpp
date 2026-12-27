@@ -2,11 +2,42 @@
 
 #include "CoreGeometry/line_geometry.hpp"
 #include "Lines/Line_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "transforms/utils/variant_type_check.hpp"
 
 #include <cmath>
 #include <iostream>
+#include <optional>
 #include <vector>
+
+namespace {
+
+[[nodiscard]] std::optional<ClockTicks> resolveReferenceFrameToClockTicks(
+        LineData const * line_data,
+        LineData const * reference_line_data,
+        int reference_frame) {
+    if (reference_frame < 0) {
+        return std::nullopt;
+    }
+    if (auto const line_tf = line_data->getTimeFrame();
+        line_tf && line_tf->getTotalFrameCount() > 0) {
+        if (reference_frame >= line_tf->getTotalFrameCount()) {
+            return std::nullopt;
+        }
+        return line_tf->getTimeAtIndex(TimeFrameIndex(reference_frame));
+    }
+    if (auto const ref_tf = reference_line_data->getTimeFrame();
+        ref_tf && ref_tf->getTotalFrameCount() > 0) {
+        if (reference_frame >= ref_tf->getTotalFrameCount()) {
+            return std::nullopt;
+        }
+        return ref_tf->getTimeAtIndex(TimeFrameIndex(reference_frame));
+    }
+    return ClockTicks{reference_frame};
+}
+
+}// namespace
 
 bool validateLineClipImageSizes(
         LineData const * input_line_data,
@@ -50,7 +81,7 @@ std::shared_ptr<LineData> clip_lines(
 std::shared_ptr<LineData> clip_lines(
         LineData const * line_data,
         LineClipParameters const * params,
-        const ProgressCallback& progressCallback) {
+        ProgressCallback const & progressCallback) {
 
     auto result_line_data = std::make_shared<LineData>();
 
@@ -67,8 +98,15 @@ std::shared_ptr<LineData> clip_lines(
 
     result_line_data->setImageSize(line_data->getImageSize());
 
-    // Get reference line from the specified frame
-    auto const & reference_lines = params->reference_line_data->getAtTime(TimeFrameIndex(params->reference_frame));
+    // Resolve reference frame to physical ClockTicks before querying reference_line_data
+    auto const ref_ticks = resolveReferenceFrameToClockTicks(
+            line_data, params->reference_line_data.get(), params->reference_frame);
+    if (!ref_ticks.has_value()) {
+        std::cerr << "LineClip: No reference line found at frame " << params->reference_frame << std::endl;
+        progressCallback(100);
+        return result_line_data;
+    }
+    auto const reference_lines = params->reference_line_data->getAtTime(*ref_ticks);
     if (reference_lines.empty()) {
         std::cerr << "LineClip: No reference line found at frame " << params->reference_frame << std::endl;
         progressCallback(100);
@@ -78,39 +116,46 @@ std::shared_ptr<LineData> clip_lines(
     // Use the first line from the reference frame
     Line2D const & reference_line = reference_lines[0];
 
-    // Get all times with data for progress calculation
-    auto times_with_data = line_data->getTimesWithData();
-    if (times_with_data.empty()) {
+    size_t const total_times = line_data->getTimeCount();
+    if (total_times == 0) {
         progressCallback(100);
         return result_line_data;
     }
 
     progressCallback(0);
 
+    auto builder = LineData::builder();
+    builder.reserve(line_data->getTotalEntryCount());
+
     size_t processed_times = 0;
+    std::optional<TimeFrameIndex> last_time;
 
-    for (auto time: times_with_data) {
-        auto const & lines_at_time = line_data->getAtTime(time);
+    for (auto const elem: line_data->elements()) {
+        auto const time = elem.time();
+        if (last_time.has_value() && time != *last_time) {
+            processed_times++;
+            int const progress = static_cast<int>(
+                    std::round(static_cast<double>(processed_times) / static_cast<double>(total_times) * 100.0));
+            progressCallback(progress);
+        }
+        last_time = time;
 
-        for (auto const & line: lines_at_time) {
-            if (line.size() < 2) {
-                continue;// Skip lines that are too short
-            }
-
-            // Clip the line using the reference line
-            Line2D const clipped_line = clip_line_at_intersection(line, reference_line, params->clip_side);
-
-            // Add clipped line to result (only if it has at least 2 points)
-            if (clipped_line.size() >= 2) {
-                result_line_data->addAtTime(time, clipped_line, NotifyObservers::No);
-            }
+        auto const & line = elem.data();
+        if (line.size() < 2) {
+            continue;// Skip lines that are too short
         }
 
-        processed_times++;
-        int const progress = static_cast<int>(
-                std::round(static_cast<double>(processed_times) / static_cast<double>(times_with_data.size()) * 100.0));
-        progressCallback(progress);
+        // Clip the line using the reference line
+        Line2D clipped_line = clip_line_at_intersection(line, reference_line, params->clip_side);
+
+        // Add clipped line to result (only if it has at least 2 points)
+        if (clipped_line.size() >= 2) {
+            builder.append(time, std::move(clipped_line));
+        }
     }
+
+    result_line_data = std::move(builder).build();
+    result_line_data->setImageSize(line_data->getImageSize());
 
     progressCallback(100);
     return result_line_data;

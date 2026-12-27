@@ -41,7 +41,7 @@ Mask2D createSquareMask() {
     return Mask2D{pixels};
 }
 
-} // namespace
+}// namespace
 
 // ============================================================================
 // MaskContourMapper::mapMaskContour Tests
@@ -70,7 +70,7 @@ TEST_CASE("MaskContourMapper::mapMaskContour - with scaling", "[Mappers][MaskCon
 
     REQUIRE(!result.vertices().empty());
     // All vertices should have the scale and offset applied
-    for (auto const & v : result.vertices()) {
+    for (auto const & v: result.vertices()) {
         // Original coordinates are in [0,2], so scaled x in [10, 14], y in [20, 26]
         REQUIRE(v.x >= 10.0f - 0.01f);
         REQUIRE(v.y >= 20.0f - 0.01f);
@@ -86,7 +86,7 @@ TEST_CASE("MaskContourMapper::mapMaskContoursAtTime - empty data", "[Mappers][Ma
     auto tf = createLinearTimeFrame(10);
     masks.setTimeFrame(tf);
 
-    auto result = MaskContourMapper::mapMaskContoursAtTime(masks, TimeFrameIndex{0});
+    auto result = MaskContourMapper::mapMaskContoursAtTime(masks, ClockTicks{0});
     REQUIRE(result.empty());
 }
 
@@ -97,9 +97,9 @@ TEST_CASE("MaskContourMapper::mapMaskContoursAtTime - single mask at time", "[Ma
 
     auto square = createSquareMask();
     std::vector<Mask2D> mask_vec = {square};
-    masks.addAtTime(TimeFrameIndex{3}, mask_vec, NotifyObservers::No);
+    masks.addAtTime(ClockTicks{3}, mask_vec, NotifyObservers::No);
 
-    auto result = MaskContourMapper::mapMaskContoursAtTime(masks, TimeFrameIndex{3});
+    auto result = MaskContourMapper::mapMaskContoursAtTime(masks, ClockTicks{3});
     REQUIRE(result.size() == 1);
     REQUIRE(!result[0].vertices().empty());
 }
@@ -112,9 +112,9 @@ TEST_CASE("MaskContourMapper::mapMaskContoursAtTime - multiple masks at time", "
     auto square1 = createSquareMask();
     auto square2 = createSquareMask();
     std::vector<Mask2D> mask_vec = {square1, square2};
-    masks.addAtTime(TimeFrameIndex{5}, mask_vec, NotifyObservers::No);
+    masks.addAtTime(ClockTicks{5}, mask_vec, NotifyObservers::No);
 
-    auto result = MaskContourMapper::mapMaskContoursAtTime(masks, TimeFrameIndex{5});
+    auto result = MaskContourMapper::mapMaskContoursAtTime(masks, ClockTicks{5});
     REQUIRE(result.size() == 2);
 }
 
@@ -125,9 +125,23 @@ TEST_CASE("MaskContourMapper::mapMaskContoursAtTime - no data at requested time"
 
     auto square = createSquareMask();
     std::vector<Mask2D> mask_vec = {square};
-    masks.addAtTime(TimeFrameIndex{3}, mask_vec, NotifyObservers::No);
+    masks.addAtTime(ClockTicks{3}, mask_vec, NotifyObservers::No);
 
     // Request a different time
-    auto result = MaskContourMapper::mapMaskContoursAtTime(masks, TimeFrameIndex{7});
+    auto result = MaskContourMapper::mapMaskContoursAtTime(masks, ClockTicks{7});
     REQUIRE(result.empty());
+}
+
+TEST_CASE("MaskContourMapper::mapMaskContoursAtTime - non-unit ClockTicks stride", "[Mappers][MaskContourMapper]") {
+    MaskData masks;
+    auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30});
+    masks.setTimeFrame(tf);
+
+    auto square = createSquareMask();
+    masks.addAtTime(ClockTicks{20}, std::vector<Mask2D>{square}, NotifyObservers::No);
+
+    auto result = MaskContourMapper::mapMaskContoursAtTime(masks, ClockTicks{20});
+    REQUIRE(result.size() == 1);
+    REQUIRE(!result[0].vertices().empty());
+    REQUIRE(MaskContourMapper::mapMaskContoursAtTime(masks, ClockTicks{10}).empty());
 }

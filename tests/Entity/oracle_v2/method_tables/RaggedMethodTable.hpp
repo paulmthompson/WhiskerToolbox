@@ -39,19 +39,27 @@ struct RaggedMethodCatalog {
     static constexpr std::string_view kType =
             Neuralyzer::TypeTraits::containerToString<DerivedT>();
 
+    static ClockTicks resolveFrameToTicks(RaggedTimeSeries<TData> const & series, TimeFrameIndex t) {
+        TimeFrame const * tf = series.getTimeFrame().get();
+        return (tf != nullptr && tf->getTotalFrameCount() > 0)
+                       ? tf->getTimeAtIndex(t)
+                       : ClockTicks{t.getValue()};
+    }
+
     static MethodInvocationOutcome invokeQueryAtTime(
             MethodFuzzSession & session,
             std::string const & /*key*/,
             DerivedT & primary,
             std::mt19937_64 & rng) {
         TimeFrameIndex const t = TestStochastic::randomFrame(rng);
+        ClockTicks const ticks = resolveFrameToTicks(primary, t);
         std::size_t data_cnt = 0;
-        for (auto const & elem: primary.getAtTime(t)) {
+        for (auto const & elem: primary.getAtTime(ticks)) {
             (void) elem;
             ++data_cnt;
         }
         std::size_t id_cnt = 0;
-        for (EntityId const eid: primary.getEntityIdsAtTime(t)) {
+        for (EntityId const eid: primary.getEntityIdsAtTime(ticks)) {
             if (eid == EntityId{0}) {
                 throw std::logic_error("Registered RaggedTimeSeries yielded sentinel EntityId{0}");
             }
@@ -61,7 +69,7 @@ struct RaggedMethodCatalog {
             throw std::logic_error("RaggedTimeSeries getAtTime vs getEntityIdsAtTime count mismatch");
         }
         if (session.secondary_clock) {
-            for (auto const & elem: primary.getAtTime(t, *session.secondary_clock)) {
+            for (auto const & elem: primary.getAtTime(session.secondary_clock->getTimeAtIndex(t))) {
                 (void) elem;
             }
         }
@@ -86,48 +94,35 @@ struct RaggedMethodCatalog {
             DerivedT & primary,
             std::mt19937_64 & rng) {
         auto const live_ids = currentContainerIds(session, key);
-        std::vector<EntityId> query_ids;
-        query_ids.reserve(2U);
         if (!live_ids.empty()) {
             EntityId const live_id =
                     live_ids[TestStochastic::randomIndex(rng, live_ids.size())];
-            auto const by_get_time = primary.getTimeByEntityId(live_id);
             auto const by_find_time = primary.findTimeByEntityId(live_id);
+            auto const by_clock_ticks = primary.getClockTicksByEntityId(live_id);
             if (!primary.getDataByEntityId(live_id).has_value() ||
-                !by_get_time.has_value() ||
-                by_find_time != by_get_time) {
+                !by_find_time.has_value() ||
+                !by_clock_ticks.has_value()) {
                 throw std::logic_error("RaggedTimeSeries failed reverse lookup for live EntityId");
             }
-            query_ids.push_back(live_id);
         }
         EntityId const missing_id{session.current_snapshot.max_allocated_entity_id.id + 5ULL};
         if (primary.getDataByEntityId(missing_id).has_value() ||
             primary.findTimeByEntityId(missing_id).has_value() ||
-            primary.findTimeByEntityId(EntityId{0}).has_value()) {
+            primary.findTimeByEntityId(EntityId{0}).has_value() ||
+            primary.getClockTicksByEntityId(missing_id).has_value()) {
             throw std::logic_error("RaggedTimeSeries returned value for unallocated or sentinel EntityId");
-        }
-        query_ids.push_back(missing_id);
-
-        std::size_t found_batch = 0;
-        for (auto const & [eid, data_ref]: primary.getDataByEntityIds(query_ids)) {
-            (void) eid;
-            (void) data_ref;
-            ++found_batch;
-        }
-        if (!live_ids.empty() && found_batch != 1U) {
-            throw std::logic_error("RaggedTimeSeries getDataByEntityIds batch mismatch");
         }
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
                 .scope = makeReadOnlyScope(),
                 .type_name = kType,
-                .method_name = "getDataByEntityId_and_getTimeByEntityId"};
+                .method_name = "getDataByEntityId_and_findTimeByEntityId"};
     }
 
     static MethodInvocationOutcome invokeRangeIteration(
             MethodFuzzSession & session,
-            std::string const & /*key*/,
+            std::string const & key,
             DerivedT & primary,
             std::mt19937_64 & rng) {
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
@@ -151,19 +146,26 @@ struct RaggedMethodCatalog {
         if (view_count != flat_count) {
             throw std::logic_error("RaggedTimeSeries view() count mismatch");
         }
-        TimeFrame const & query_tf =
-                ((rng() & 1ULL) != 0ULL && session.secondary_clock)
-                        ? *session.secondary_clock
-                        : *session.primary_clock;
-        for (auto const & tup: primary.getElementsInRange(TimeFrameInterval{t0, t1}, query_tf)) {
-            (void) tup;
+        if (auto const src_ptr = session.dm->getData<DerivedT>(key)) {
+            TimeFrame const & query_tf =
+                    ((rng() & 1ULL) != 0ULL && session.secondary_clock)
+                            ? *session.secondary_clock
+                            : *session.primary_clock;
+            auto const range_view = DerivedT::createView(
+                    src_ptr,
+                    ClockTicksInterval{query_tf.getTimeAtIndex(t0), query_tf.getTimeAtIndex(t1)});
+            if (range_view) {
+                for (auto const elem: range_view->elements()) {
+                    (void) elem;
+                }
+            }
         }
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
                 .scope = makeReadOnlyScope(),
                 .type_name = kType,
-                .method_name = "elementsView_view_and_getElementsInRange"};
+                .method_name = "elementsView_view_and_createView_ClockTicksInterval"};
     }
 
     static MethodInvocationOutcome invokeDetachedCopiesAndMaterialize(
@@ -174,16 +176,23 @@ struct RaggedMethodCatalog {
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
         switch (rng() % 6ULL) {
             case 0ULL: {
-                auto const live_ids = currentContainerIds(session, key);
-                auto const subset = TestStochastic::pickRandomEntityIdSubset(
-                        live_ids, session.current_snapshot.max_allocated_entity_id, rng);
-                auto filtered = primary.createFilteredCopy(subset);
-                (void) filtered.getTotalEntryCount();
+                if (auto const src_ptr = session.dm->getData<DerivedT>(key)) {
+                    auto const live_ids = currentContainerIds(session, key);
+                    auto const subset = TestStochastic::pickRandomEntityIdSubset(
+                            live_ids, session.current_snapshot.max_allocated_entity_id, rng);
+                    auto filtered = DerivedT::createView(src_ptr, subset)->materialize();
+                    (void) filtered->getTotalEntryCount();
+                }
                 break;
             }
             case 1ULL: {
-                auto range_copy = primary.createTimeRangeCopy(t0, t1);
-                (void) range_copy.getTotalEntryCount();
+                if (auto const src_ptr = session.dm->getData<DerivedT>(key)) {
+                    auto const tf = src_ptr->getTimeFrame();
+                    auto const c0 = tf ? tf->getTimeAtIndex(t0) : ClockTicks{t0.getValue()};
+                    auto const c1 = tf ? tf->getTimeAtIndex(t1) : ClockTicks{t1.getValue()};
+                    auto range_copy = DerivedT::createView(src_ptr, c0, c1)->materialize();
+                    (void) range_copy->getTotalEntryCount();
+                }
                 break;
             }
             case 2ULL: {
@@ -213,7 +222,7 @@ struct RaggedMethodCatalog {
             default: {
                 auto materialized = primary.materialize();
                 materialized->addAtTime(
-                        t0,
+                        resolveFrameToTicks(*materialized, t0),
                         TestStochastic::synthesizeRaggedPayload<TData>(session.next_payload_serial++),
                         NotifyObservers::No);
                 break;
@@ -224,7 +233,7 @@ struct RaggedMethodCatalog {
                 .effective_contract = IdentityContract::IdentityInvariant,
                 .scope = makeReadOnlyScope(),
                 .type_name = kType,
-                .method_name = "createFilteredCopy_createTimeRangeCopy_and_materialize"};
+                .method_name = "createView_and_materialize"};
     }
 
     static MethodInvocationOutcome invokeGetMutableData(
@@ -289,11 +298,12 @@ struct RaggedMethodCatalog {
                 TestStochastic::synthesizeRaggedPayload<TData>(session.next_payload_serial++);
         if ((rng() & 3ULL) == 0ULL && session.secondary_clock) {
             (void) primary.addAtTime(
-                    TimeIndexAndFrame{t, session.secondary_clock.get()},
+                    session.secondary_clock->getTimeAtIndex(t),
                     payload,
                     TestStochastic::randomNotify(rng));
         } else {
-            (void) primary.addAtTime(t, payload, TestStochastic::randomNotify(rng));
+            (void) primary.addAtTime(
+                    resolveFrameToTicks(primary, t), payload, TestStochastic::randomNotify(rng));
         }
 
         return MethodInvocationOutcome{
@@ -303,7 +313,7 @@ struct RaggedMethodCatalog {
                 .method_name = "addAtTime_copy"};
     }
 
-    static MethodInvocationOutcome invokeAddAtTimeMoveOrEmplace(
+    static MethodInvocationOutcome invokeAddAtTimeMove(
             MethodFuzzSession & session,
             std::string const & key,
             DerivedT & primary,
@@ -311,17 +321,17 @@ struct RaggedMethodCatalog {
         TimeFrameIndex const t = TestStochastic::randomFrame(rng);
         auto payload =
                 TestStochastic::synthesizeRaggedPayload<TData>(session.next_payload_serial++);
-        if ((rng() & 1ULL) != 0ULL) {
-            (void) primary.addAtTime(t, std::move(payload), TestStochastic::randomNotify(rng));
-        } else {
-            primary.emplaceAtTime(t, std::move(payload));
-        }
+        ClockTicks const ticks =
+                ((rng() & 3ULL) == 0ULL && session.secondary_clock)
+                        ? session.secondary_clock->getTimeAtIndex(t)
+                        : resolveFrameToTicks(primary, t);
+        (void) primary.addAtTime(ticks, std::move(payload), TestStochastic::randomNotify(rng));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
                 .scope = makeTargetScope(key),
                 .type_name = kType,
-                .method_name = "addAtTime_move_or_emplaceAtTime"};
+                .method_name = "addAtTime_move"};
     }
 
     static MethodInvocationOutcome invokeAddAtTimeBatchVector(
@@ -330,6 +340,7 @@ struct RaggedMethodCatalog {
             DerivedT & primary,
             std::mt19937_64 & rng) {
         TimeFrameIndex const t = TestStochastic::randomFrame(rng);
+        ClockTicks const ticks = resolveFrameToTicks(primary, t);
         std::size_t const batch_n = 1U + TestStochastic::randomIndex(rng, 3U);
         std::vector<TData> batch;
         batch.reserve(batch_n);
@@ -338,9 +349,9 @@ struct RaggedMethodCatalog {
                     TestStochastic::synthesizeRaggedPayload<TData>(session.next_payload_serial++));
         }
         if ((rng() & 1ULL) != 0ULL) {
-            primary.addAtTime(t, batch, TestStochastic::randomNotify(rng));
+            primary.addAtTime(ticks, batch, TestStochastic::randomNotify(rng));
         } else {
-            primary.addAtTime(t, std::move(batch), TestStochastic::randomNotify(rng));
+            primary.addAtTime(ticks, std::move(batch), TestStochastic::randomNotify(rng));
         }
 
         return MethodInvocationOutcome{
@@ -360,13 +371,13 @@ struct RaggedMethodCatalog {
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
-        (void) primary.copyByEntityIds(*dst_ptr, subset, TestStochastic::randomNotify(rng));
+        (void) primary.copyByEntityIdsWithReceipt(*dst_ptr, subset, TestStochastic::randomNotify(rng));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
                 .scope = makeCopyScope(dst_key, key),
                 .type_name = kType,
-                .method_name = "copyByEntityIds"};
+                .method_name = "copyByEntityIdsWithReceipt"};
     }
 
     static MethodInvocationOutcome invokeClearByEntityId(
@@ -400,14 +411,14 @@ struct RaggedMethodCatalog {
             auto const live_ids = currentContainerIds(session, key);
             auto const subset = TestStochastic::pickRandomEntityIdSubset(
                     live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
-            (void) primary.clearByEntityIds(subset, TestStochastic::randomNotify(rng));
+            (void) primary.clearByEntityIdsWithReceipt(subset, TestStochastic::randomNotify(rng));
         }
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
                 .scope = makeTargetScope(key),
                 .type_name = kType,
-                .method_name = "clearByEntityIds"};
+                .method_name = "clearByEntityIdsWithReceipt"};
     }
 
     static MethodInvocationOutcome invokeClearAtTime(
@@ -421,8 +432,8 @@ struct RaggedMethodCatalog {
             t = TimeFrameIndex{
                     snap.elements[TestStochastic::randomIndex(rng, snap.elements.size())].time_value};
         }
-        TimeFrame const * tf = primary.getTimeFrame().get();
-        (void) primary.clearAtTime(TimeIndexAndFrame{t, tf}, TestStochastic::randomNotify(rng));
+        ClockTicks const ticks = resolveFrameToTicks(primary, t);
+        (void) primary.clearAtTime(ticks, TestStochastic::randomNotify(rng));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
@@ -442,13 +453,13 @@ struct RaggedMethodCatalog {
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
-        (void) primary.moveByEntityIds(*dst_ptr, subset, TestStochastic::randomNotify(rng));
+        (void) primary.moveByEntityIdsWithReceipt(*dst_ptr, subset, TestStochastic::randomNotify(rng));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PartitionTransfer,
                 .scope = makeTransferScope(key, dst_key),
                 .type_name = kType,
-                .method_name = "moveByEntityIds"};
+                .method_name = "moveByEntityIdsWithReceipt"};
     }
 
     static MethodInvocationOutcome invokeMergeOverwriteTo(
@@ -456,9 +467,7 @@ struct RaggedMethodCatalog {
             std::string const & key,
             DerivedT & primary,
             std::mt19937_64 & rng) {
-        DerivedT transient;
-        transient.setTimeFrame(primary.getTimeFrame());
-        transient.setImageSize(primary.getImageSize());
+        auto builder = DerivedT::builder();
 
         std::size_t const num_entries = TestStochastic::randomIndex(rng, 4U);
         auto const & snap = session.current_snapshot.containers_by_key.at(key);
@@ -468,15 +477,16 @@ struct RaggedMethodCatalog {
                 t = TimeFrameIndex{
                         snap.elements[TestStochastic::randomIndex(rng, snap.elements.size())].time_value};
             }
-            transient.addAtTime(
+            builder.append(
                     t,
-                    TestStochastic::synthesizeRaggedPayload<TData>(session.next_payload_serial++),
-                    NotifyObservers::No);
+                    TestStochastic::synthesizeRaggedPayload<TData>(session.next_payload_serial++));
         }
-        transient.setIdentityContext(key, session.dm->getEntityRegistry());
-        transient.rebuildAllEntityIds();
+        auto transient = std::move(builder).build(primary.getTimeFrame());
+        transient->setImageSize(primary.getImageSize());
+        transient->setIdentityContext(key, session.dm->getEntityRegistry());
+        transient->rebuildAllEntityIds();
 
-        auto const merged = transient.mergeOverwriteTo(primary, TestStochastic::randomNotify(rng));
+        auto const merged = transient->mergeOverwriteTo(primary, TestStochastic::randomNotify(rng));
         if (!merged.has_value()) {
             throw std::logic_error("RaggedTimeSeries::mergeOverwriteTo unexpectedly failed preconditions");
         }
@@ -490,19 +500,19 @@ struct RaggedMethodCatalog {
 
     static constexpr std::array<DataObjectMethodEntry<DerivedT>, 15> kEntries = {{
             {.type_name = kType, .method_name = "getAtTime_and_getEntityIdsAtTime", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeQueryAtTime},
-            {.type_name = kType, .method_name = "getDataByEntityId_and_getTimeByEntityId", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeLookupByEntityId},
-            {.type_name = kType, .method_name = "elementsView_view_and_getElementsInRange", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeRangeIteration},
-            {.type_name = kType, .method_name = "createFilteredCopy_createTimeRangeCopy_and_materialize", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeDetachedCopiesAndMaterialize},
+            {.type_name = kType, .method_name = "getDataByEntityId_and_findTimeByEntityId", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeLookupByEntityId},
+            {.type_name = kType, .method_name = "elementsView_view_and_createView_ClockTicksInterval", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeRangeIteration},
+            {.type_name = kType, .method_name = "createView_and_materialize", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeDetachedCopiesAndMaterialize},
             {.type_name = kType, .method_name = "getMutableData", .declared_contract = IdentityContract::InPlaceValueMutation, .invoke = &invokeGetMutableData},
             {.type_name = kType, .method_name = "changeImageSize", .declared_contract = IdentityContract::InPlaceValueMutation, .invoke = &invokeChangeImageSize},
             {.type_name = kType, .method_name = "addAtTime_copy", .declared_contract = IdentityContract::PureMint, .invoke = &invokeAddAtTimeCopy},
-            {.type_name = kType, .method_name = "addAtTime_move_or_emplaceAtTime", .declared_contract = IdentityContract::PureMint, .invoke = &invokeAddAtTimeMoveOrEmplace},
+            {.type_name = kType, .method_name = "addAtTime_move", .declared_contract = IdentityContract::PureMint, .invoke = &invokeAddAtTimeMove},
             {.type_name = kType, .method_name = "addAtTime_vector_batch", .declared_contract = IdentityContract::PureMint, .invoke = &invokeAddAtTimeBatchVector},
-            {.type_name = kType, .method_name = "copyByEntityIds", .declared_contract = IdentityContract::PureMint, .invoke = &invokeCopyByEntityIds},
+            {.type_name = kType, .method_name = "copyByEntityIdsWithReceipt", .declared_contract = IdentityContract::PureMint, .invoke = &invokeCopyByEntityIds},
             {.type_name = kType, .method_name = "clearByEntityId", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeClearByEntityId},
-            {.type_name = kType, .method_name = "clearByEntityIds", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeClearByEntityIds},
+            {.type_name = kType, .method_name = "clearByEntityIdsWithReceipt", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeClearByEntityIds},
             {.type_name = kType, .method_name = "clearAtTime", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeClearAtTime},
-            {.type_name = kType, .method_name = "moveByEntityIds", .declared_contract = IdentityContract::PartitionTransfer, .invoke = &invokeMoveByEntityIds},
+            {.type_name = kType, .method_name = "moveByEntityIdsWithReceipt", .declared_contract = IdentityContract::PartitionTransfer, .invoke = &invokeMoveByEntityIds},
             {.type_name = kType, .method_name = "mergeOverwriteTo", .declared_contract = IdentityContract::CoalesceOrBranch, .invoke = &invokeMergeOverwriteTo},
     }};
 };

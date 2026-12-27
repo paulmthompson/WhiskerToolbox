@@ -49,13 +49,14 @@ DataTypeVariant generateStraightLine(StraightLineParams const & params) {
     }
     Line2D const line(std::move(points));
 
-    auto line_data = std::make_shared<LineData>();
+    auto builder = LineData::builder();
+    builder.reserve(static_cast<std::size_t>(params.num_frames));
 
     for (int i = 0; i < params.num_frames; ++i) {
-        line_data->addAtTime(TimeFrameIndex(i), line, NotifyObservers::No);
+        builder.append(TimeFrameIndex(i), line);
     }
 
-    return line_data;
+    return std::move(builder).build();
 }
 
 auto const straight_line_reg =

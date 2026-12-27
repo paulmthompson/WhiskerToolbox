@@ -33,6 +33,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <numeric>
 #include <set>
 #include <string>
 
@@ -67,6 +68,12 @@ private:
     std::filesystem::path temp_path;
 };
 
+void populateDefaultTimeFrame(DataManager & dm, int num_frames = 101) {
+    std::vector<int> times(static_cast<size_t>(num_frames));
+    std::iota(times.begin(), times.end(), 0);
+    dm.setTime(TimeKey("time"), std::make_shared<TimeFrame>(std::move(times)), /*overwrite=*/true);
+}
+
 /**
  * @brief Helper to verify point data equality between original and loaded data
  * 
@@ -82,7 +89,7 @@ void verifyPointsEqual(std::map<TimeFrameIndex, Point2D<float>> const & original
 
     for (auto const & [time, point]: original) {
         // Use getAtTime which returns a range of data at that time
-        auto points_at_time = loaded.getAtTime(time);
+        auto points_at_time = loaded.getAtTime(ClockTicks{time.getValue()});
 
         // Collect points into a vector for easier checking
         std::vector<Point2D<float>> loaded_points;
@@ -122,6 +129,7 @@ TEST_CASE("PointData CSV Integration - Simple CSV with Header",
                                     {"delimiter", ","}}});
 
         DataManager dm;
+        populateDefaultTimeFrame(dm);
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
 
         auto loaded = dm.getData<PointData>("test_simple_points");
@@ -147,6 +155,7 @@ TEST_CASE("PointData CSV Integration - Simple CSV with Header",
                                     {"delimiter", ","}}});
 
         DataManager dm;
+        populateDefaultTimeFrame(dm);
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
 
         auto loaded = dm.getData<PointData>("single_point");
@@ -173,6 +182,7 @@ TEST_CASE("PointData CSV Integration - Simple CSV with Header",
                                     {"delimiter", ","}}});
 
         DataManager dm;
+        populateDefaultTimeFrame(dm);
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
 
         auto loaded = dm.getData<PointData>("dense_points");
@@ -208,6 +218,7 @@ TEST_CASE("PointData CSV Integration - No Header / Space Delimiter",
                                     {"delimiter", " "}}});
 
         DataManager dm;
+        populateDefaultTimeFrame(dm);
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
 
         auto loaded = dm.getData<PointData>("space_delim_points");
@@ -242,6 +253,7 @@ TEST_CASE("PointData CSV Integration - Negative and Decimal Coordinates",
                                     {"delimiter", ","}}});
 
         DataManager dm;
+        populateDefaultTimeFrame(dm);
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
 
         auto loaded = dm.getData<PointData>("negative_coords");
@@ -267,6 +279,7 @@ TEST_CASE("PointData CSV Integration - Negative and Decimal Coordinates",
                                     {"delimiter", ","}}});
 
         DataManager dm;
+        populateDefaultTimeFrame(dm);
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
 
         auto loaded = dm.getData<PointData>("decimal_precision");
@@ -358,6 +371,7 @@ TEST_CASE("PointData CSV Integration - DLC Format Single Bodypart",
                                     {"likelihood_threshold", 0.0}}});
 
         DataManager dm;
+        populateDefaultTimeFrame(dm);
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
 
         // Both bodyparts should be loaded with suffix
@@ -700,6 +714,7 @@ TEST_CASE("PointData CSV Integration - Sparse Data and Large Time Gaps",
                                     {"delimiter", ","}}});
 
         DataManager dm;
+        populateDefaultTimeFrame(dm, 5001);
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
 
         auto loaded = dm.getData<PointData>("sparse_points");
@@ -709,7 +724,7 @@ TEST_CASE("PointData CSV Integration - Sparse Data and Large Time Gaps",
         verifyPointsEqual(original, *loaded);
 
         // Verify specific frame values using getAtTime
-        auto points_at_5000_view = loaded->getAtTime(TimeFrameIndex(5000));
+        auto points_at_5000_view = loaded->getAtTime(ClockTicks{5000});
         std::vector<Point2D<float>> points_at_5000(points_at_5000_view.begin(), points_at_5000_view.end());
         REQUIRE(points_at_5000.size() == 1);
         REQUIRE(points_at_5000[0].x == Catch::Approx(500.0f).epsilon(0.01));
