@@ -29,6 +29,7 @@ getKeysForTypes(DataManager & dm, std::vector<DM_DataType> const & types) {
         switch (type) {
             case DM_DataType::Video:
             case DM_DataType::Images:
+            case DM_DataType::Media:
                 keys = dm.getKeys<MediaData>();
                 break;
             case DM_DataType::Points:

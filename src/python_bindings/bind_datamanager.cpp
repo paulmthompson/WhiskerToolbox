@@ -25,6 +25,7 @@ void init_datamanager(py::module_ & m) {
                            "Enumeration of data types stored in the DataManager")
             .value("Video", DM_DataType::Video)
             .value("Images", DM_DataType::Images)
+            .value("Media", DM_DataType::Media)
             .value("Points", DM_DataType::Points)
             .value("Mask", DM_DataType::Mask)
             .value("Line", DM_DataType::Line)

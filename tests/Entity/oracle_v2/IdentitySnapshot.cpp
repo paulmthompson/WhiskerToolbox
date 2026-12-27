@@ -531,6 +531,7 @@ void captureIdentitySnapshotInto(
                 break;
             case DM_DataType::Video:
             case DM_DataType::Images:
+            case DM_DataType::Media:
                 if (auto const media = dm.getData<MediaData>(key)) {
                     c_snap.container_id = media->containerId();
                     c_snap.element_count =

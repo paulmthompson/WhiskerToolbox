@@ -1,0 +1,134 @@
+---
+title: "MediaData & MediaStorageWrapper"
+date: last-modified
+format:
+  html:
+    code-fold: false
+    toc: true
+    toc-depth: 3
+---
+
+## Overview
+
+`MediaData` (`src/DataObjects/Media/Media_Data.hpp`) is a concrete, `final` Tier-1 media
+container facade that manages active frame caching (`_rawData` / `_processedData`), bit-depth
+conversion buffers, optional `ImageProcessor` chains, `TimeFrame` association, and
+`ContainerIdentity`. Rather than using an inheritance hierarchy per media format, `MediaData`
+delegates all format-specific indexing, frame decoding, keyframe snapping, and worker-thread
+handle cloning to a type-erased `MediaStorageWrapper` following the same three-layer CRTP +
+Sean Parent concept/model pattern used by `AnalogTimeSeries`, `DigitalTimeSeries`,
+`RaggedTimeSeries`, and `TensorData`.
+
+## Three-Layer Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│  Facade: MediaData final : public ObserverData                          │
+│  Active frame cache, bit-depth conversion, ImageProcessor,              │
+│  TimeFrame, ContainerIdentity, version() tracking                       │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Layer 3: MediaStorageWrapper (Sean Parent Concept / Model)             │
+│  Type-erased handle hiding conditional backends (OpenCV, FFmpeg, HDF5)  │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Layer 2: Concrete Storage Backends                                     │
+│  EmptyMediaStorage | InMemoryMediaStorage | ImageSequenceMediaStorage | │
+│  VideoMediaStorage | HDF5MediaStorage                                   │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Layer 1: MediaStorageBase<Derived> (CRTP)                              │
+│  Compile-time backend contract & default fallbacks                      │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+### Header Isolation & Conditional Compilation
+
+`Media_Data.hpp` includes `Media/storage/MediaStorageWrapper.hpp`, which has zero codec or
+file-format dependencies. Optional third-party libraries (`OpenCV`, `ffmpeg_wrapper`, `HDF5`)
+and conditional build macros (`ENABLE_OPENCV`, `ENABLE_FFMPEG`, `ENABLE_HDF5`) are completely
+isolated behind their respective storage backend `.cpp` translation units and static factory
+registrations (`ImageDataRegistration.cpp`, `VideoDataRegistration.cpp`,
+`HDF5DataRegistration.cpp`).
+
+## Concrete Storage Backends
+
+| Backend | Header | Feature Gate | Copyable | `cloneForWorker()` Behavior |
+|---------|--------|--------------|----------|-----------------------------|
+| `EmptyMediaStorage` | `storage/EmptyMediaStorage.hpp` | Always | Yes | Copies empty storage |
+| `InMemoryMediaStorage` | `storage/InMemoryMediaStorage.hpp` | Always | Yes | Copies `std::shared_ptr` frame buffers (zero-copy read sharing) |
+| `ImageSequenceMediaStorage` | `storage/ImageSequenceMediaStorage.hpp` | `ENABLE_OPENCV` | Yes | Copies ordered `std::vector<std::filesystem::path>` |
+| `VideoMediaStorage` | `storage/VideoMediaStorage.hpp` | `ENABLE_FFMPEG` | No (move-only) | Opens a fresh, independent `ffmpeg_wrapper::VideoDecoder` handle for the source file and display format |
+| `HDF5MediaStorage` | `storage/HDF5MediaStorage.hpp` | `ENABLE_HDF5` | Yes | Shares the immutable `std::shared_ptr<std::vector<std::uint16_t> const>` volume buffer across threads |
+
+: Media storage backends {.striped}
+
+### Media Type & `DM_DataType` Mapping
+
+- `MediaStorageType::Empty`, `MediaStorageType::Video` → `MediaData::MediaType::Video` → `DM_DataType::Video`
+- `MediaStorageType::InMemory`, `MediaStorageType::Images` → `MediaData::MediaType::Images` → `DM_DataType::Images`
+- `MediaStorageType::HDF5` → `MediaData::MediaType::HDF5` → `DM_DataType::Video`
+
+Callers inspect `media->getStorageType()`, `media->getMediaType()`, `media->dmDataType()`,
+or call `media->findNearestSnapFrame(frame_id)` and `media->cloneForWorker()` directly
+without `dynamic_cast` or backend headers.
+
+## `MediaData::version()` Contract
+
+`MediaData` maintains a 1-based monotonic revision counter (`version()`) via
+`ContainerIdentity`:
+
+- **Advances `version()`:** `LoadMedia()`, `setFilename()`, `setFormat()` (when changed),
+  `updateWidth()` / `updateHeight()` (when changed), `setTotalFrameCount()` (when changed),
+  `setBitDepth()` (when changed), `setRawData()`, and `ImageProcessor` mutations
+  (`setImageProcessor()`, `addProcessingStep()`, `removeProcessingStep()`,
+  `clearProcessingSteps()`).
+- **Does NOT advance `version()`:** Lazy frame decoding via `LoadFrame()`, `getRawData8()`,
+  `getRawData32()`, `getRawDataVariant()`, `getProcessedData8()`, `getProcessedData32()`, and
+  `getProcessedDataVariant()`. Reading or scrubbing frames populates the internal cache
+  without invalidating downstream provenance or version-tracked consumers.
+
+## Usage Patterns
+
+### Default Empty Container
+
+```cpp
+#include "Media/Media_Data.hpp"
+
+auto empty = std::make_shared<MediaData>();
+// empty->getStorageType() == MediaStorageType::Empty
+// empty->getTotalFrameCount() == 0
+```
+
+### Synthetic / In-Memory Frames (Zero Codec Dependencies)
+
+```cpp
+#include "Media/Media_Data.hpp"
+#include "Media/storage/InMemoryMediaStorage.hpp"
+#include "Media/storage/MediaStorageWrapper.hpp"
+
+InMemoryMediaStorage storage(ImageSize{.width = 64, .height = 64}, MediaStorage::BitDepth::Bit8);
+storage.addFrame(std::vector<std::uint8_t>(64 * 64, 128));
+
+auto media = std::make_shared<MediaData>(MediaStorageWrapper{std::move(storage)});
+auto const & pixels = media->getRawData8(0);
+```
+
+### Factory Loading & Worker Cloning
+
+```cpp
+#include "Media/MediaDataFactory.hpp"
+
+auto video = loadMediaData(MediaData::MediaType::Video, "/path/to/video.mp4");
+int snap_frame = video->findNearestSnapFrame(120);
+
+// Obtain an independent decoder handle for a background worker thread
+auto worker_copy = video->cloneForWorker();
+```
+
+## Adding a New Storage Backend
+
+1. Derive from `MediaStorageBase<MyMediaStorage>` (`src/DataObjects/Media/storage/MediaStorageBase.hpp`).
+2. Implement `getStorageTypeImpl()`, `getTotalFrameCountImpl()`, `loadMediaImpl()`, and `loadFrameImpl()`.
+3. Optionally override `onDisplayFormatChangedImpl()`, `getFrameIDImpl()`,
+   `getFrameIndexFromNumberImpl()`, `findNearestSnapFrameImpl()`, and (for move-only backends)
+   `cloneForWorkerImpl()`.
+4. Construct `MediaData(MediaStorageWrapper{MyMediaStorage{...}})` and, if loaded via
+   `MediaDataFactory`, register a creator/loader in a dedicated `*Registration.cpp` unit.

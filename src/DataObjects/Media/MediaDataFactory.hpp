@@ -1,7 +1,19 @@
+/**
+ * @file MediaDataFactory.hpp
+ * @brief Runtime creator and file-loader registry for `MediaData` storage backends.
+ *
+ * Maps `MediaData::MediaType` (`Video`, `Images`, `HDF5`) to creator and JSON-configured
+ * loader callables registered during static initialization based on compile-time codec flags.
+ * Keeping both creator and loader registries keyed on `MediaData::MediaType` isolates media
+ * backend selection from external container-type enums and optional third-party headers.
+ *
+ * @note Owns only the static creator/loader maps and registration macros; does not include
+ *       codec headers (`ffmpeg_wrapper`, OpenCV, HDF5) or parse workspace-level JSON schemas.
+ */
+
 #ifndef NEURALYZER_MEDIA_DATA_FACTORY_HPP
 #define NEURALYZER_MEDIA_DATA_FACTORY_HPP
 
-#include "DataTypeEnum/DM_DataType.hpp"
 #include "Media/Media_Data.hpp"
 
 #include <nlohmann/json_fwd.hpp>
@@ -13,11 +25,7 @@
 #include <vector>
 
 /**
- * @brief Factory for creating MediaData subclasses
- * 
- * This factory uses runtime registration to create MediaData objects
- * based on compile-time availability. Media types register themselves
- * during static initialization based on CMake flags.
+ * @brief Runtime factory for creating and loading storage-backed `MediaData` instances.
  */
 class MediaDataFactory {
 public:
@@ -25,93 +33,94 @@ public:
     using MediaLoaderFunc = std::function<std::shared_ptr<MediaData>(std::string const &, nlohmann::json const &)>;
 
     /**
-     * @brief Register a media type creator function
-     * @param media_type The MediaData::MediaType to register
-     * @param creator Function that creates an instance of the media type
+     * @brief Register a creator function for a `MediaData::MediaType`.
+     * @param media_type The media backend category to register.
+     * @param creator Callable returning a newly constructed `MediaData` for @p media_type.
      */
     static void registerMediaType(MediaData::MediaType media_type, MediaCreatorFunc creator);
 
     /**
-     * @brief Register a media type loader function
-     * @param dm_type The DM_DataType to register
-     * @param loader Function that loads data and returns a MediaData instance
+     * @brief Register a file/directory loader function for a `MediaData::MediaType`.
+     * @param media_type The media backend category to register.
+     * @param loader Callable loading media from a path and JSON config into a `MediaData`.
      */
-    static void registerMediaLoader(DM_DataType dm_type, MediaLoaderFunc loader);
+    static void registerMediaLoader(MediaData::MediaType media_type, MediaLoaderFunc loader);
 
     /**
-     * @brief Create a MediaData instance of the specified type
-     * @param media_type The type of MediaData to create
-     * @return Shared pointer to the created MediaData, or nullptr if type not registered
+     * @brief Create an empty `MediaData` instance backed by the requested @p media_type storage.
+     * @param media_type The storage backend category to construct.
+     * @return Shared pointer to the created `MediaData`, or `nullptr` if @p media_type is not registered.
      */
-    static std::shared_ptr<MediaData> createMediaData(MediaData::MediaType media_type);
+    [[nodiscard]] static std::shared_ptr<MediaData> createMediaData(MediaData::MediaType media_type);
 
     /**
-     * @brief Load media data from file
-     * @param dm_type The DM_DataType indicating what to load
-     * @param file_path Path to the media file
-     * @param config JSON configuration for loading
-     * @return Shared pointer to the loaded MediaData, or nullptr if type not registered
+     * @brief Load media from disk using the registered loader for @p media_type.
+     * @param media_type The storage backend category to load.
+     * @param file_path Path to the media file or directory.
+     * @param config JSON configuration options forwarded to the backend loader.
+     * @return Shared pointer to the loaded `MediaData`, or `nullptr` if no loader is registered.
      */
-    static std::shared_ptr<MediaData> loadMediaData(DM_DataType dm_type, std::string const & file_path, nlohmann::json const & config);
+    [[nodiscard]] static std::shared_ptr<MediaData> loadMediaData(
+            MediaData::MediaType media_type,
+            std::string const & file_path,
+            nlohmann::json const & config);
 
     /**
-     * @brief Check if a media type is registered/available
-     * @param media_type The MediaType to check
-     * @return true if the type is registered and available
+     * @brief Check whether a creator is registered for @p media_type.
+     * @param media_type The media backend category to query.
+     * @return `true` if a creator is registered, `false` otherwise.
      */
-    static bool isMediaTypeAvailable(MediaData::MediaType media_type);
+    [[nodiscard]] static bool isMediaTypeAvailable(MediaData::MediaType media_type);
 
     /**
-     * @brief Check if a DM_DataType loader is registered/available
-     * @param dm_type The DM_DataType to check
-     * @return true if the type has a registered loader
+     * @brief Check whether a file/directory loader is registered for @p media_type.
+     * @param media_type The media backend category to query.
+     * @return `true` if a loader is registered, `false` otherwise.
      */
-    static bool isLoaderAvailable(DM_DataType dm_type);
+    [[nodiscard]] static bool isLoaderAvailable(MediaData::MediaType media_type);
 
     /**
-     * @brief Get all registered media types
-     * @return Vector of all registered MediaTypes
+     * @brief Return all `MediaData::MediaType` values with registered creators.
      */
-    static std::vector<MediaData::MediaType> getRegisteredMediaTypes();
+    [[nodiscard]] static std::vector<MediaData::MediaType> getRegisteredMediaTypes();
 
     /**
-     * @brief Get all registered DM_DataTypes with loaders
-     * @return Vector of all DM_DataTypes with registered loaders
+     * @brief Return all `MediaData::MediaType` values with registered loaders.
      */
-    static std::vector<DM_DataType> getRegisteredLoaderTypes();
+    [[nodiscard]] static std::vector<MediaData::MediaType> getRegisteredLoaderTypes();
 
 private:
     static std::map<MediaData::MediaType, MediaCreatorFunc> & getCreatorRegistry();
-    static std::map<DM_DataType, MediaLoaderFunc> & getLoaderRegistry();
+    static std::map<MediaData::MediaType, MediaLoaderFunc> & getLoaderRegistry();
 };
 
 /**
- * @brief Helper class for registering media types during static initialization
+ * @brief RAII helper registering a `MediaData` creator during static initialization.
  */
 template<MediaData::MediaType Type>
 class MediaTypeRegistrar {
 public:
-    MediaTypeRegistrar(MediaDataFactory::MediaCreatorFunc creator) {
+    explicit MediaTypeRegistrar(MediaDataFactory::MediaCreatorFunc creator) {
         MediaDataFactory::registerMediaType(Type, std::move(creator));
     }
 };
 
 /**
- * @brief Helper class for registering media loaders during static initialization
+ * @brief RAII helper registering a `MediaData` loader during static initialization.
  */
-template<DM_DataType Type>
+template<MediaData::MediaType Type>
 class MediaLoaderRegistrar {
 public:
-    MediaLoaderRegistrar(MediaDataFactory::MediaLoaderFunc loader) {
+    explicit MediaLoaderRegistrar(MediaDataFactory::MediaLoaderFunc loader) {
         MediaDataFactory::registerMediaLoader(Type, std::move(loader));
     }
 };
 
-// Convenience macros for registration
+// Convenience macros for static registration
 #define REGISTER_MEDIA_TYPE(type, creator_func) \
     static MediaTypeRegistrar<MediaData::MediaType::type> type##_registrar(creator_func)
 
-#define REGISTER_MEDIA_LOADER(dm_type, loader_func) \
-    static MediaLoaderRegistrar<DM_DataType::dm_type> dm_type##_loader_registrar(loader_func)
+#define REGISTER_MEDIA_LOADER(type, loader_func) \
+    static MediaLoaderRegistrar<MediaData::MediaType::type> type##_loader_registrar(loader_func)
 
 #endif// NEURALYZER_MEDIA_DATA_FACTORY_HPP

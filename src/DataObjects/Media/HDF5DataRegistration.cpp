@@ -14,6 +14,6 @@ REGISTER_MEDIA_TYPE(HDF5, []() -> std::shared_ptr<MediaData> {
     return std::make_shared<MediaData>(MediaStorageWrapper{HDF5MediaStorage{}});
 });
 
-// Note: HDF5 doesn't have a DM_DataType loader yet since it's typically
+// Note: HDF5 doesn't have a JSON file loader yet since it's typically
 // handled differently. This can be added when needed.
 }// namespace

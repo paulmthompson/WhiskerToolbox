@@ -166,6 +166,7 @@ MethodInvocationOutcome executeRandomStepOnTargets(
             return dispatchRandomTableEntry<TensorData>(session, key, allowed, rng);
         case DM_DataType::Video:
         case DM_DataType::Images:
+        case DM_DataType::Media:
         case DM_DataType::RaggedAnalog:
         case DM_DataType::Time:
         case DM_DataType::Unknown:

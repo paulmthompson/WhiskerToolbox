@@ -10,6 +10,8 @@ std::string convert_data_type_to_string(DM_DataType const type) {
             return "video";
         case DM_DataType::Images:
             return "images";
+        case DM_DataType::Media:
+            return "media";
         case DM_DataType::Points:
             return "points";
         case DM_DataType::Mask:
@@ -37,6 +39,7 @@ std::string convert_data_type_to_string(DM_DataType const type) {
 DM_DataType stringToDataType(std::string_view const data_type_str) {
     if (data_type_str == "video") return DM_DataType::Video;
     if (data_type_str == "images") return DM_DataType::Images;
+    if (data_type_str == "media") return DM_DataType::Media;
     if (data_type_str == "points") return DM_DataType::Points;
     if (data_type_str == "mask") return DM_DataType::Mask;
     if (data_type_str == "line") return DM_DataType::Line;
@@ -53,6 +56,7 @@ std::optional<DM_DataType> parseDataTypeName(std::string_view const name) {
     if (auto const dt = stringToDataType(name); dt != DM_DataType::Unknown) {
         return dt;
     }
+    if (name == "MediaData") return DM_DataType::Media;
     if (name == "PointData") return DM_DataType::Points;
     if (name == "LineData") return DM_DataType::Line;
     if (name == "MaskData") return DM_DataType::Mask;

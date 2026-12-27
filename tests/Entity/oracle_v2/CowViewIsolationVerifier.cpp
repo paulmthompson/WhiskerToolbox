@@ -840,6 +840,7 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
         }
         case DM_DataType::Video:
         case DM_DataType::Images:
+        case DM_DataType::Media:
         case DM_DataType::Time:
         case DM_DataType::Unknown:
             return false;

@@ -436,7 +436,7 @@ std::optional<MediaTimeFallbackCandidate> selectMediaForTimeFallback(DataManager
         if (frame_count <= 0) {
             continue;
         }
-        candidates.push_back({key, frame_count, dm.getType(key) == DM_DataType::Video});
+        candidates.push_back({key, frame_count, media->getMediaType() == MediaData::MediaType::Video});
     }
 
     if (candidates.empty()) {
@@ -880,7 +880,7 @@ std::vector<DataInfo> load_data_from_json_config(
         switch (data_type) {
             case DM_DataType::Video: {
                 saw_video_in_config = true;
-                auto media_data = MediaDataFactory::loadMediaData(data_type, file_path, item);
+                auto media_data = MediaDataFactory::loadMediaData(MediaData::MediaType::Video, file_path, item);
                 if (media_data) {
                     auto item_key = item.value("name", "media");
                     dm->setData<MediaData>(item_key, media_data, registration_time_key);
@@ -893,7 +893,7 @@ std::vector<DataInfo> load_data_from_json_config(
             }
 #ifdef ENABLE_OPENCV
             case DM_DataType::Images: {
-                auto media_data = MediaDataFactory::loadMediaData(data_type, file_path, item);
+                auto media_data = MediaDataFactory::loadMediaData(MediaData::MediaType::Images, file_path, item);
                 if (media_data) {
                     auto item_key = item.value("name", "media");
                     dm->setData<MediaData>(item_key, media_data, registration_time_key);

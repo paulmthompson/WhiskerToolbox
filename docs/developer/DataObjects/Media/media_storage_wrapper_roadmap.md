@@ -423,12 +423,43 @@ Split into three dependency-safe sub-steps (~6–13 files each) so no `dynamic_c
   - Add developer documentation under `docs/developer/DataObjects/Media/` (`MediaStorageWrapper.qmd`) and register it in `docs/_quarto.yml`.
 - **Verification:** Clean rebuild (testing both default flags and `-DENABLE_FFMPEG=OFF` / `-DENABLE_HDF5=OFF` if applicable), `clang-tidy` clean, full `ctest` pass.
 
-### Phase 5 — *(Optional Decision Gate)* Unify `DM_DataType::Media` for `DataObjectHandle`
-> Execute only if you want `DM_DataType` to serve directly as the 1:1 tag for replacing `DataTypeVariant` with `DataObjectHandle` (instead of maintaining a separate `ContainerTag` enum).
+### Phase 5 — Unify `DM_DataType::Media` & Add `MediaData::DataTraits`
+> Split into four dependency-safe sub-phases (`5a`–`5d`) so `DM_DataType`, JSON config loading, `TransformsV2`, and `MediaData::DataTraits` stay green at every step.
 
-- Add `DM_DataType::Media` to `DM_DataType.hpp`, map both `"video"` and `"images"` JSON strings to `DM_DataType::Media` (with loader format selecting `Video` vs `Images` storage), and migrate runtime distinctions in `JsonConfigLoading.cpp:439` and `Feature_Tree_Model.cpp:65-66` to query `media->getMediaType()` / `getStorageType()`.
-- Tighten `GatherPipelineExecutor.cpp:229`'s `can_gather` check (`requires { GatherResult<T>::create(ptr, intervals); }`), link `DataTypeTraits` to `MediaData`, and add `MediaData::DataTraits` (`dm_data_type = DM_DataType::Media`).
-- Delete all 3 `if constexpr (std::is_same_v<DataT, MediaData>)` special-cases in `DataManager.cpp` and collapse duplicate `case DM_DataType::Video: case DM_DataType::Images:` switches across `DataManager`, `DataInspector_Widget`, `Media_Widget`, `DeepLearning_Widget`, and `TriageSession_Widget`.
+#### Phase 5a — Decouple `MediaDataFactory` & Pre-flight `GatherPipelineExecutor` (~5 files)
+- `src/DataObjects/Media/MediaDataFactory.{hpp,cpp}`: Key the loader registry (`registerMediaLoader`, `loadMediaData`, `isLoaderAvailable`, `getRegisteredLoaderTypes`, `REGISTER_MEDIA_LOADER`) on `MediaData::MediaType` instead of `DM_DataType`, removing `DM_DataType.hpp` from `MediaDataFactory.hpp`.
+- `src/DataManager/IO/JsonConfigLoading.cpp`: Dispatch video/image JSON entries via `MediaDataFactory::loadMediaData(MediaData::MediaType::Video / Images, ...)` and migrate `selectMediaForTimeFallback()` (line 439) to query `media->getMediaType() == MediaData::MediaType::Video`.
+- `src/TransformsV2/extension/gatherResult/GatherPipelineExecutor.cpp`: Tighten `can_gather` to check `requires { GatherResult<T>::create(ptr, intervals); }` so adding `MediaData::DataTraits` in Phase 5c does not instantiate `GatherResult<MediaData>`.
+
+#### Phase 5b — Add `DM_DataType::Media` *(Additive Tier-0 Enum Extension; ~12 files)*
+- `src/DataObjects/DataTypeEnum/include/DataTypeEnum/DM_DataType.hpp`: Add `DM_DataType::Media` while temporarily retaining `Video` and `Images`.
+- `src/DataManager/DataManagerTypes.cpp`: Map `DM_DataType::Media` ↔ `"media"` and `"MediaData"` in `convert_data_type_to_string`, `stringToDataType`, and `parseDataTypeName`.
+- Add `case DM_DataType::Media:` alongside `Video`/`Images` in exhaustive `switch` statements across `DataManager`, `DataInspector_Widget`, `DataViewer_Widget`, `PythonBindings`, and Entity/stochastic tests so `-Wswitch` stays clean.
+
+#### Phase 5c — Flip `MediaData` to `DM_DataType::Media`, Add `MediaData::DataTraits`, & Migrate Runtime Callers (~16 files)
+- Link `DataTypeTraits` (`PUBLIC`) in `src/DataObjects/Media/CMakeLists.txt`, add `MediaData::DataTraits` (`dm_data_type = DM_DataType::Media`), and switch `MediaData::dmDataType()` to return `DM_DataType::Media`.
+- Delete all 3 `if constexpr (std::is_same_v<DataT, MediaData>)` special-cases in `src/DataManager/DataManager.cpp` (lines 189, 859, 1151); update `LoadData.cpp`, `JsonPipelineValidator.cpp`, and `JsonConfigLoading.cpp` (preserving backward-compatible `"data_type": "video"` / `"images"` alongside `"media"`).
+- Migrate Tier-3 Qt consumers (`DataImportViewWidget`, `ImageDataView`, `ImageInspector`, `DataSourceComboHelper`, `DynamicInputSlotWidget`, `MediaPropertiesWidget`, `Media_Widget`, `CommandRowWidget`, `Feature_Tree_Model`) and tests (`MediaStorageWrapper.test.cpp`, `test_data_manager.cpp`, `test_video_data_manager.cpp`, `DataViews.test.cpp`, `ScratchPipelineSynthesizer.cpp`) to `DM_DataType::Media`.
+
+#### Phase 5d — Delete `DM_DataType::Video` & `DM_DataType::Images` (~10 files)
+- Remove `Video` and `Images` from `DM_DataType.hpp`; map `"media"`, `"video"`, and `"images"` → `DM_DataType::Media` in `DataManagerTypes.cpp::stringToDataType()` for JSON config compatibility; remove `Video`/`Images` from `convert_data_type_to_string()`, remaining switches, and `bind_datamanager.cpp`.
+- Update `docs/developer/DataObjects/Media/MediaStorageWrapper.qmd` and verify `git grep -E "DM_DataType::(Video|Images)" src/ tests/` returns zero hits.
+
+### Phase 6 — Migrate Media Loading into `LoaderRegistry` & Retire `MediaDataFactory`
+> Aligns `MediaData` IO with all other `DataObject` types (`TensorData`, `MaskData`, `AnalogTimeSeries`, etc.) by moving format-specific loading into Tier-2 `src/IO/formats/` plugins, unlocking `AutoParamWidget` import UI, undoable `commands::LoadData`, and dry-run config validation while making Tier-1 `MediaData` JSON-free and removing `--whole-archive MediaData`.
+
+- **Format plugins (`src/IO/`):**
+  - Link `WhiskerToolbox::MediaData` in `src/IO/CMakeLists.txt`.
+  - Add `(format = "image_sequence", DM_DataType::Media)` + `ParameterSchema` (wrapping `ImageLoaderOptions` fields, `is_directory = true`) to `OpenCVFormatLoader`.
+  - Add `(format = "hdf5", DM_DataType::Media)` + `ParameterSchema` to `HDF5FormatLoader`.
+  - Add `src/IO/formats/FFmpeg/FFmpegFormatLoader.{hpp,cpp}` (`format = "video"`, `DM_DataType::Media`) under `if(ENABLE_FFMPEG)` and register it in `src/IO/core/LoaderRegistration.cpp`.
+- **Callers & Commands:**
+  - Enable `DM_DataType::Media` in `src/Commands/IO/LoadData.cpp:75` and `src/DataManager/JsonPipeline/JsonPipelineValidator.cpp:459`.
+  - Route `src/DataManager/IO/JsonConfigLoading.cpp` and `src/WhiskerToolbox/Main_Window/video_loader.cpp` through `LoaderRegistry` (inferring default `"format"` for legacy `"data_type": "video"` / `"images"` JSON configs that omit `"format"`).
+- **Cleanup:**
+  - Delete `MediaDataFactory.{hpp,cpp}`, `{Image,Video,HDF5}DataRegistration.cpp`, `IO/Image_Data_Loader.{hpp,cpp}`, `IO/JSON/Image_Data_JSON.{hpp,cpp}`, and `Video_Data_Loader.hpp` from `src/DataObjects/Media/`.
+  - Drop `nlohmann_json` from `src/DataObjects/Media/CMakeLists.txt` and remove `--whole-archive MediaData` linker flags from `src/WhiskerToolbox/CMakeLists.txt` and `tests/DataManager/CMakeLists.txt`.
+  - *(Optional follow-up)* Move `{Video,ImageSequence,HDF5}MediaStorage` into `src/IO/formats/{FFmpeg,OpenCV,HDF5}/` so Tier-1 `MediaData` carries zero FFmpeg/HDF5 dependencies.
 
 ---
 
@@ -440,4 +471,8 @@ Split into three dependency-safe sub-steps (~6–13 files each) so no `dynamic_c
 - [x] **Phase 3b:** Unify `LoadedDataVariant` & `DataViewObjectVariant` + `MainWindow`
 - [x] **Phase 3c:** Switch `Media/IO` loaders, `*Registration.cpp`, and remaining subclass tests
 - [x] **Phase 4:** Delete `ImageData`/`VideoData`/`HDF5Data`/`EmptyMediaData`/`MockMediaData`, mark `MediaData final`, update Python bindings & docs
-- [ ] **Phase 5 *(optional)*:** Unify `DM_DataType::Video` + `DM_DataType::Images` → `DM_DataType::Media` + add `MediaData::DataTraits`
+- [x] **Phase 5a:** Decouple `MediaDataFactory` from `DM_DataType` + pre-flight `GatherPipelineExecutor`
+- [x] **Phase 5b:** Add `DM_DataType::Media` (additive enum & exhaustive switch coverage)
+- [ ] **Phase 5c:** Add `MediaData::DataTraits`, flip `MediaData::dmDataType()` to `Media`, and migrate runtime callers & tests
+- [ ] **Phase 5d:** Delete `DM_DataType::Video` & `DM_DataType::Images` + update docs
+- [ ] **Phase 6:** Migrate Media loading into `LoaderRegistry` (`OpenCV`/`HDF5`/`FFmpeg` format loaders) & retire `MediaDataFactory`
