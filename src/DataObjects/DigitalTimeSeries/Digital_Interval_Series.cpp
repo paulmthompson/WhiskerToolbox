@@ -1085,22 +1085,6 @@ std::vector<ClockTicksInterval> DigitalIntervalSeries::_getClockTicksIntervalsCl
     return result;
 }
 
-int find_closest_preceding_event(DigitalIntervalSeries * digital_series, TimeFrameIndex time) {
-    int closest_index = -1;
-    for (size_t i = 0; i < digital_series->size(); ++i) {
-        TimeFrameInterval const interval = digital_series->getStoredInterval(i);
-        if (interval.start <= time) {
-            closest_index = static_cast<int>(i);
-            if (time <= interval.end) {
-                return static_cast<int>(i);
-            }
-        } else {
-            break;
-        }
-    }
-    return closest_index;
-}
-
 // ========== Storage Integration ==========
 
 void DigitalIntervalSeries::_cacheOptimizationPointers() {

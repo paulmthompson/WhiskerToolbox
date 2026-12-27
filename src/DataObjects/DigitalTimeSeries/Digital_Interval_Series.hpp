@@ -1034,6 +1034,4 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createFromView(
     return result;
 }
 
-int find_closest_preceding_event(DigitalIntervalSeries * digital_series, TimeFrameIndex time);
-
 #endif// DIGITAL_INTERVAL_SERIES_HPP
