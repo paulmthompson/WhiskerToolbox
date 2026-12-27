@@ -296,7 +296,7 @@ public:
   - `src/WhiskerToolbox/DataInspector_Widget/DigitalIntervalSeries/DigitalIntervalSeriesInspector.cpp` (lines 584, 587) & `DataViewer_Widget/Rendering/OpenGLWidget.cpp` (line 1141): pass `ClockTicks` / `ClockTicksInterval` instead of manual clock conversion.
   - `src/MLCore/entity_utils/TimeEntityUtils.cpp` (lines 116, 122), `src/MLCore/output/PredictionWriter.cpp` (lines 83, 99, 106), `src/WhiskerToolbox/Plots/EventPlotWidget/Core/IntervalEdgeExtraction.hpp` (lines 55, 57): accumulate into `std::vector<TimeFrameInterval>` / `std::vector<TimeFrameIndex>` and construct via the bulk vector constructors.
   - `src/WhiskerToolbox/Plots/Common/PlotAlignmentWindowPreparation.hpp` (lines 301–308): accumulate kept `(TimeFrameIndex, EntityId)` vectors and construct via `DigitalEventSeries(std::move(events), std::move(entity_ids))`.
-- [ ] **3.4 Python Bindings:**
+- [x] **3.4 Python Bindings:**
   - `src/python_bindings/bind_digital_event.cpp` & `bind_digital_interval.cpp`: expose primary `ClockTicks` / `ClockTicksInterval` overloads first, keeping backwards-compatible `TimeFrameIndex` / `int64_t` Python overloads delegating through the public `ClockTicks` C++ API (matching `bind_line/mask/point.cpp`).
 
 ---

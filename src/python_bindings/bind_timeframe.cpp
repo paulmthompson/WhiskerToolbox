@@ -50,6 +50,21 @@ void init_timeframe(py::module_ & m) {
             .value("Exact", ClockLookupMode::Exact,
                    "Match only an exact frame timestamp; return empty if none matches");
 
+    // --- ClockTicksInterval (ClockTicks start/end pair) ---
+    py::class_<ClockTicksInterval>(m, "ClockTicksInterval",
+                                   "Physical time interval with ClockTicks start and end")
+            .def(py::init([](ClockTicks start, ClockTicks end) {
+                     return ClockTicksInterval{start, end};
+                 }),
+                 py::arg("start"), py::arg("end"))
+            .def_readwrite("start", &ClockTicksInterval::start)
+            .def_readwrite("end", &ClockTicksInterval::end)
+            .def("__repr__", [](ClockTicksInterval const & iv) {
+                return "ClockTicksInterval(" + std::to_string(iv.start.getValue()) + ", " +
+                       std::to_string(iv.end.getValue()) + ")";
+            })
+            .def(py::self == py::self);
+
     // --- TimeFrameIndex (extended from Phase 1 with arithmetic / hash) ---
     py::class_<TimeFrameIndex>(m, "TimeFrameIndex",
                                "Strongly-typed index into a TimeFrame")
