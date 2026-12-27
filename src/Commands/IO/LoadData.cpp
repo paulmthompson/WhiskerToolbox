@@ -30,7 +30,7 @@ namespace {
 std::optional<DataTypeVariant> toDataTypeVariant(LoadedDataVariant && loaded) {
     return std::visit(
             []<typename T>(std::shared_ptr<T> && ptr) -> std::optional<DataTypeVariant> {
-                if constexpr (std::is_same_v<T, ImageData> || std::is_same_v<T, TimeFrame>) {
+                if constexpr (std::is_same_v<T, TimeFrame>) {
                     return std::nullopt;
                 } else {
                     return DataTypeVariant{std::move(ptr)};

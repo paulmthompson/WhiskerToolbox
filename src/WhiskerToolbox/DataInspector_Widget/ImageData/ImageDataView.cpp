@@ -4,7 +4,6 @@
 
 #include "DataInspector_Widget/Inspectors/DataViewUtils.hpp"
 #include "DataManager/DataManager.hpp"
-#include "Media/Image_Data.hpp"
 #include "Media/Media_Data.hpp"
 
 #include <QHeaderView>
@@ -53,9 +52,7 @@ void ImageDataView::setDataObjectImpl(DataViewObjectVariant const & data,
     _active_key.clear();
     _is_detached = true;
     _display_label = label;
-    if (auto const * img_ptr = std::get_if<std::shared_ptr<ImageData>>(&data)) {
-        _detached_data = *img_ptr;
-    } else if (auto const * media_ptr = std::get_if<std::shared_ptr<MediaData>>(&data)) {
+    if (auto const * media_ptr = std::get_if<std::shared_ptr<MediaData>>(&data)) {
         _detached_data = *media_ptr;
     } else {
         _detached_data.reset();

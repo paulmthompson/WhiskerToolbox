@@ -30,7 +30,7 @@
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
-#include "Media/Image_Data.hpp"
+#include "Media/Media_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
@@ -254,7 +254,7 @@ TEST_CASE("DataViews render detached Analog, Digital, Tensor, TimeFrame, and Ima
     }
 
     SECTION("ImageDataView") {
-        auto images = std::make_shared<ImageData>();
+        auto images = std::make_shared<MediaData>();
         auto view = ViewFactory::createView(DM_DataType::Images, nullptr);
         REQUIRE(view != nullptr);
         view->setDataObject(images, "stack");

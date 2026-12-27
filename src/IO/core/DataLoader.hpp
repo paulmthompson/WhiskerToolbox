@@ -1,3 +1,14 @@
+/**
+ * @file DataLoader.hpp
+ * @brief Format-plugin loader interface, `LoadedDataVariant` payload type, and `LoadResult`.
+ *
+ * Defines the polymorphic `DataLoader` plugin contract used by format plugins to load
+ * `DataObject` containers or `TimeFrame` clocks from disk into a uniform `LoadedDataVariant`
+ * without coupling callers to concrete format libraries.
+ *
+ * @note Owns only the loader interface and result envelope; format registration lives in
+ *       `LoaderRegistry` and session storage lives in `DataManager`.
+ */
 #ifndef DATAMANAGER_IO_DATALOADER_HPP
 #define DATAMANAGER_IO_DATALOADER_HPP
 
@@ -12,7 +23,7 @@
 class LineData;
 class PointData;
 class MaskData;
-class ImageData;
+class MediaData;
 class AnalogTimeSeries;
 class DigitalEventSeries;
 class DigitalIntervalSeries;
@@ -26,7 +37,7 @@ using LoadedDataVariant = std::variant<
         std::shared_ptr<LineData>,
         std::shared_ptr<PointData>,
         std::shared_ptr<MaskData>,
-        std::shared_ptr<ImageData>,
+        std::shared_ptr<MediaData>,
         std::shared_ptr<AnalogTimeSeries>,
         std::shared_ptr<DigitalEventSeries>,
         std::shared_ptr<DigitalIntervalSeries>,
