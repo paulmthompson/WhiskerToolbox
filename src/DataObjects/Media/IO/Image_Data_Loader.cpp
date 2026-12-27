@@ -1,21 +1,29 @@
+/**
+ * @file Image_Data_Loader.cpp
+ * @brief Implementation of the directory-scanning image-sequence `MediaData` loader.
+ */
+
 #include "Image_Data_Loader.hpp"
 
-#include "Media/Image_Data.hpp"
-#include "CoreUtilities/string_manip.hpp"
+#include "Media/storage/ImageSequenceMediaStorage.hpp"
+#include "Media/storage/MediaStorageWrapper.hpp"
 
 #include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <regex>
+#include <utility>
 #include <vector>
 
-std::shared_ptr<ImageData> load(ImageLoaderOptions const & opts) {
-    auto image_data = std::make_shared<ImageData>();
+std::shared_ptr<MediaData> load(ImageLoaderOptions const & opts) {
+    auto make_empty_image_media = []() {
+        return std::make_shared<MediaData>(MediaStorageWrapper{ImageSequenceMediaStorage{}});
+    };
 
     // Validate directory
     if (!std::filesystem::exists(opts.directory_path) || !std::filesystem::is_directory(opts.directory_path)) {
-        std::cerr << "Error: Directory does not exist: " << opts.directory_path << std::endl;
-        return image_data;
+        std::cerr << "Error: Directory does not exist: " << opts.directory_path << '\n';
+        return make_empty_image_media();
     }
 
     // Get list of image files matching the criteria
@@ -27,22 +35,22 @@ std::shared_ptr<ImageData> load(ImageLoaderOptions const & opts) {
         try {
             filename_regex = std::regex(opts.filename_pattern);
         } catch (std::regex_error const & e) {
-            std::cerr << "Error: Invalid regex pattern '" << opts.filename_pattern << "': " << e.what() << std::endl;
-            return image_data;
+            std::cerr << "Error: Invalid regex pattern '" << opts.filename_pattern << "': " << e.what() << '\n';
+            return make_empty_image_media();
         }
     }
 
     // Function to check if a file should be included
     auto should_include_file = [&](std::filesystem::path const & file_path) -> bool {
         // Check file extension
-        std::string extension = file_path.extension().string();
-        if (opts.file_extensions.find(extension) == opts.file_extensions.end()) {
+        std::string const extension = file_path.extension().string();
+        if (!opts.file_extensions.contains(extension)) {
             return false;
         }
 
         // Check filename pattern if provided
         if (!opts.filename_pattern.empty()) {
-            std::string filename = file_path.filename().string();
+            std::string const filename = file_path.filename().string();
             if (!std::regex_search(filename, filename_regex)) {
                 return false;
             }
@@ -67,7 +75,7 @@ std::shared_ptr<ImageData> load(ImageLoaderOptions const & opts) {
     }
 
     if (image_files.empty()) {
-        std::cout << "Warning: No image files found in directory with matching criteria: " << opts.directory_path << std::endl;
+        std::cout << "Warning: No image files found in directory with matching criteria: " << opts.directory_path << '\n';
         std::cout << "  Extensions: ";
         for (auto const & ext: opts.file_extensions) {
             std::cout << ext << " ";
@@ -75,22 +83,21 @@ std::shared_ptr<ImageData> load(ImageLoaderOptions const & opts) {
         if (!opts.filename_pattern.empty()) {
             std::cout << "  Pattern: " << opts.filename_pattern;
         }
-        std::cout << std::endl;
-        return image_data;
+        std::cout << '\n';
+        return make_empty_image_media();
     }
 
     // Sort files if requested
     if (opts.sort_by_name) {
-        std::sort(image_files.begin(), image_files.end());
+        std::ranges::sort(image_files);
     }
 
-    // Set up the ImageData object
-    image_data->setFormat(opts.display_format);
+    auto const file_count = image_files.size();
+    auto media_data = std::make_shared<MediaData>(
+            MediaStorageWrapper{ImageSequenceMediaStorage{std::move(image_files)}});
+    media_data->setFormat(opts.display_format);
 
-    // Store the file paths in the ImageData object using the new method
-    image_data->setImagePaths(image_files);
+    std::cout << "Loaded " << file_count << " image files from " << opts.directory_path << '\n';
 
-    std::cout << "Loaded " << image_files.size() << " image files from " << opts.directory_path << std::endl;
-
-    return image_data;
+    return media_data;
 }

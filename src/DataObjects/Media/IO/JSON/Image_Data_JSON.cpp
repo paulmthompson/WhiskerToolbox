@@ -1,14 +1,17 @@
+/**
+ * @file Image_Data_JSON.cpp
+ * @brief Implementation of the JSON-configured image-sequence `MediaData` loader.
+ */
+
 #include "Image_Data_JSON.hpp"
 
 #include "Media/IO/Image_Data_Loader.hpp"
-#include "Media/Image_Data.hpp"
-
-#include "CoreUtilities/loading_utils.hpp"
+#include "Media/Media_Data.hpp"
 
 #include <iostream>
 #include <nlohmann/json.hpp>
 
-std::shared_ptr<ImageData> load_into_ImageData(std::string const & file_path, nlohmann::basic_json<> const & item) {
+std::shared_ptr<MediaData> load_into_ImageData(std::string const & file_path, nlohmann::basic_json<> const & item) {
 
     auto opts = ImageLoaderOptions{};
     opts.directory_path = file_path;
@@ -33,13 +36,13 @@ std::shared_ptr<ImageData> load_into_ImageData(std::string const & file_path, nl
 
     // Parse display format
     if (item.contains("display_format")) {
-        std::string format_str = item["display_format"];
+        std::string const format_str = item["display_format"];
         if (format_str == "gray" || format_str == "Gray") {
             opts.display_format = MediaData::DisplayFormat::Gray;
         } else if (format_str == "color" || format_str == "Color") {
             opts.display_format = MediaData::DisplayFormat::Color;
         } else {
-            std::cout << "Warning: Unknown display format '" << format_str << "', using default Color" << std::endl;
+            std::cout << "Warning: Unknown display format '" << format_str << "', using default Color\n";
         }
     }
 
@@ -48,7 +51,5 @@ std::shared_ptr<ImageData> load_into_ImageData(std::string const & file_path, nl
         opts.recursive_search = item["recursive_search"];
     }
 
-    auto image_data = load(opts);
-
-    return image_data;
+    return load(opts);
 }

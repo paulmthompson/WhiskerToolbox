@@ -9,7 +9,7 @@
 #include "DataManager/DataManager.hpp"
 #include "DeepLearning/bindings/BindingParamSchemas.hpp"
 #include "Lines/Line_Data.hpp"
-#include "Media/Video_Data.hpp"
+#include "Media/Media_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 
@@ -186,7 +186,7 @@ TEST_CASE("uint8 ImageEncoder AutoParam JSON round-trips data_key",
 TEST_CASE("uint8 image slot preserves data_key through AutoParam",
           "[dl_widget][dynamic_input_widget]") {
     auto dm = std::make_shared<DataManager>();
-    dm->setData<VideoData>("media", TimeKey("time"));
+    dm->setData<MediaData>("media", TimeKey("time"));
 
     auto slot = makeTestSlot("encoder_image", "ImageEncoder");
     slot.dtype = dl::TensorDType::Byte;

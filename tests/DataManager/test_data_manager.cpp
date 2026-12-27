@@ -3,7 +3,8 @@
 #include "DataManager.hpp"
 #include "Media/Media_Data.hpp"
 #ifdef ENABLE_OPENCV
-#include "Media/Image_Data.hpp"
+#include "Media/storage/ImageSequenceMediaStorage.hpp"
+#include "Media/storage/MediaStorageWrapper.hpp"
 #endif
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
@@ -578,16 +579,17 @@ TEST_CASE("DataManager::getType returns correct data types", "[DataManager][getT
     DataManager dm;
 
     SECTION("Default media type") {
-        // By default, DataManager has MediaData with key "media"
-        // Since it's not VideoData or ImageData, it should return Video (default behavior)
+        // By default, DataManager has an empty MediaData with key "media"
+        // which reports DM_DataType::Video (default behavior)
         REQUIRE(dm.getType("media") == DM_DataType::Video);
     }
 
 #ifdef ENABLE_OPENCV
-    SECTION("ImageData type detection") {
-        // Create ImageData object without loading from folder
-        auto image_data = std::make_shared<ImageData>();
-        dm.setData<ImageData>("test_images", image_data, TimeKey("time"));
+    SECTION("Image-sequence MediaData type detection") {
+        // Create image-sequence MediaData object without loading from folder
+        auto image_data = std::make_shared<MediaData>(
+                MediaStorageWrapper{ImageSequenceMediaStorage{}});
+        dm.setData<MediaData>("test_images", image_data, TimeKey("time"));
 
         // getType should correctly identify it as Images
         REQUIRE(dm.getType("test_images") == DM_DataType::Images);
