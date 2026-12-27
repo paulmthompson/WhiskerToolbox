@@ -27,7 +27,6 @@
 
 // ── Standard library utilities ───────────────────────────────────────
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -44,9 +43,12 @@
 #include <utility>
 #include <variant>
 
-// ── Standard library I/O & formatting ────────────────────────────────
+// ── Standard library I/O & filesystem ────────────────────────────────
+// Note: <chrono> and <format> are intentionally excluded: <chrono> is rarely used
+// (~42 files) and adds ~1.9 MB / ~3 s to every PCH, while <format> is used in only
+// 3 files directly. <filesystem> and <sstream> remain precompiled for the ~500+ TUs
+// that use filesystem/stream headers.
 #include <filesystem>
-#include <format>
 #include <sstream>
 
 // ── Standard library concurrency ─────────────────────────────────────
