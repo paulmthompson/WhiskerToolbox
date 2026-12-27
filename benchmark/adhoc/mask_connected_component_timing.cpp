@@ -60,9 +60,6 @@ auto median_seconds(Func && fn, int warmup_runs, std::size_t sample_count) -> do
 }
 
 auto make_solid_square_mask_data() -> std::shared_ptr<MaskData> {
-    auto mask_data = std::make_shared<MaskData>();
-    mask_data->setImageSize({kDim, kDim});
-
     Mask2D dense;
     dense.reserve(static_cast<std::size_t>(kDim) * static_cast<std::size_t>(kDim));
     for (int y = 0; y < kDim; ++y) {
@@ -70,7 +67,10 @@ auto make_solid_square_mask_data() -> std::shared_ptr<MaskData> {
             dense.push_back({static_cast<uint32_t>(x), static_cast<uint32_t>(y)});
         }
     }
-    mask_data->addAtTime(TimeFrameIndex(0), dense, NotifyObservers::No);
+    auto builder = MaskData::builder();
+    builder.append(TimeFrameIndex(0), std::move(dense));
+    auto mask_data = std::move(builder).build();
+    mask_data->setImageSize({kDim, kDim});
     return mask_data;
 }
 
@@ -88,7 +88,6 @@ auto getenv_int(char const * name, int default_value) -> int {
     }
     return static_cast<int>(value);
 }
-
 
 
 TEST(MaskConnectedComponentTiming, EndToEndSolid256DefaultThreshold) {
@@ -118,7 +117,7 @@ TEST(MaskConnectedComponentTiming, EndToEndSolid256DefaultThreshold) {
 
 TEST(MaskConnectedComponentTiming, BreakdownSolid256) {
     auto const input = make_solid_square_mask_data();
-    auto const & mask = input->getAtTime(TimeFrameIndex(0))[0];
+    auto const & mask = input->getAtTime(ClockTicks{0})[0];
     ImageSize const size{kDim, kDim};
 
     int const warmup = getenv_int("MASK_CC_TIMING_WARMUP", 2);

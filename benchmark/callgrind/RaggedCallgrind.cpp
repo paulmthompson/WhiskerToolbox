@@ -53,7 +53,7 @@ __attribute__((noinline)) std::size_t bench_ragged_bulk_transfer(
         LineData & source,
         LineData & target,
         std::unordered_set<EntityId> const & to_move) {
-    auto const moved = source.moveByEntityIds(target, to_move, NotifyObservers::No);
+    auto const moved = source.moveByEntityIdsWithReceipt(target, to_move, NotifyObservers::No).moved_count;
     doNotOptimize(moved);
     return moved;
 }
@@ -112,7 +112,7 @@ int main(int argc, char ** argv) {
 
             for (std::size_t i = 0; i < kTotalLines; ++i) {
                 std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{1.0f, 2.0f});
-                source.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
+                source.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
             }
 
             std::unordered_set<EntityId> to_move;

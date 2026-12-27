@@ -158,7 +158,7 @@ void BM_LineBatch_BuildFromLineData(benchmark::State & state) {
     for (std::size_t i = 0; i < n; ++i) {
         auto const y = static_cast<float>(i);
         Line2D line({Point2D<float>{0.0f, y}, Point2D<float>{5.0f, y + 1.0f}, Point2D<float>{10.0f, y}});
-        lines.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, std::move(line), NotifyObservers::No);
+        lines.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, std::move(line), NotifyObservers::No);
     }
 
     for (auto _: state) {
@@ -180,7 +180,7 @@ void BM_LineBatch_CpuIntersect(benchmark::State & state) {
     for (std::size_t i = 0; i < n; ++i) {
         float const y = -0.9f + 1.8f * (static_cast<float>(i) / static_cast<float>(n));
         Line2D line({Point2D<float>{-0.8f, y}, Point2D<float>{0.0f, y + 0.01f}, Point2D<float>{0.8f, y}});
-        lines.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, std::move(line), NotifyObservers::No);
+        lines.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, std::move(line), NotifyObservers::No);
     }
     auto const batch = CorePlotting::buildLineBatchFromLineData(lines, 2.0f, 2.0f);
     CorePlotting::CpuLineBatchIntersector const intersector;

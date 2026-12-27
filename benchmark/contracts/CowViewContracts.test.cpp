@@ -556,7 +556,7 @@ TEST_CASE("CoW Phase 6 Contract: LineData no-op mutations, single-detach bursts,
     for (std::size_t i = 0; i < kLines; ++i) {
         std::vector<Point2D<float>> pts(16, Point2D<float>{1.0f, 2.0f});
         ids.push_back(source->addAtTime(
-                TimeFrameIndex{static_cast<std::int64_t>((i + 1) * 10)},
+                ClockTicks{static_cast<std::int64_t>((i + 1) * 10)},
                 Line2D{std::move(pts)},
                 NotifyObservers::No));
     }
@@ -568,15 +568,13 @@ TEST_CASE("CoW Phase 6 Contract: LineData no-op mutations, single-detach bursts,
 
         auto target = std::make_shared<LineData>();
         std::unordered_set<EntityId> const missing_ids{EntityId{999'999'999}};
-        TimeFrame const tf(std::vector<int>{0, 10, 20});
 
         auto const stats = measureAllocations([&] {
             bool const c1 = source->clearByEntityId(EntityId{999'999'999}, NotifyObservers::No);
-            auto const c2 = source->clearByEntityIds(missing_ids, NotifyObservers::No);
-            bool const c3 = source->clearAtTime(
-                    TimeIndexAndFrame{TimeFrameIndex{9'999'999}, &tf}, NotifyObservers::No);
+            auto const c2 = source->clearByEntityIdsWithReceipt(missing_ids, NotifyObservers::No).removed_count;
+            bool const c3 = source->clearAtTime(ClockTicks{9'999'999}, NotifyObservers::No);
             auto const m1 = source->getMutableData(EntityId{999'999'999}, NotifyObservers::No);
-            auto const mv = source->moveByEntityIds(*target, missing_ids, NotifyObservers::No);
+            auto const mv = source->moveByEntityIdsWithReceipt(*target, missing_ids, NotifyObservers::No).moved_count;
             source->changeImageSize(ImageSize{.width = 640, .height = 480});
             return static_cast<std::size_t>(c1) + c2 + static_cast<std::size_t>(c3) +
                    static_cast<std::size_t>(m1.has_value()) + mv;

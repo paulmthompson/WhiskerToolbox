@@ -314,7 +314,7 @@ TEST_CASE("PointData::addAtTime monotonic times allocates O(N) bytes",
             points.setIdentityContext("bench_points", &registry);
             for (std::size_t i = 0; i < n; ++i) {
                 points.addAtTime(
-                        TimeFrameIndex{static_cast<std::int64_t>(i)},
+                        ClockTicks{static_cast<std::int64_t>(i)},
                         Point2D<float>{static_cast<float>(i), static_cast<float>(i) * 0.5f},
                         NotifyObservers::No);
             }
@@ -349,7 +349,7 @@ TEST_CASE("LineData::addAtTime monotonic times allocates O(N) bytes",
             for (std::size_t i = 0; i < n; ++i) {
                 Line2D line({Point2D<float>{0.0f, 0.0f}, Point2D<float>{1.0f, 1.0f}});
                 lines.addAtTime(
-                        TimeFrameIndex{static_cast<std::int64_t>(i)},
+                        ClockTicks{static_cast<std::int64_t>(i)},
                         std::move(line),
                         NotifyObservers::No);
             }
@@ -384,7 +384,7 @@ TEST_CASE("MaskData::addAtTime monotonic times allocates O(N) bytes",
             for (std::size_t i = 0; i < n; ++i) {
                 Mask2D mask({Point2D<uint32_t>{1, 2}, Point2D<uint32_t>{3, 4}});
                 masks.addAtTime(
-                        TimeFrameIndex{static_cast<std::int64_t>(i)},
+                        ClockTicks{static_cast<std::int64_t>(i)},
                         std::move(mask),
                         NotifyObservers::No);
             }
@@ -462,7 +462,7 @@ TEST_CASE("Steady-state DataObjects queries perform zero heap allocations",
         points.setIdentityContext("bench_points", &registry);
         for (std::size_t i = 0; i < kEntries; ++i) {
             points.addAtTime(
-                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    ClockTicks{static_cast<std::int64_t>(i)},
                     Point2D<float>{static_cast<float>(i), 1.0f},
                     NotifyObservers::No);
         }
@@ -470,7 +470,7 @@ TEST_CASE("Steady-state DataObjects queries perform zero heap allocations",
         auto const stats = measureAllocations([&] {
             float acc = 0.0f;
             for (std::size_t i = 0; i < kEntries; ++i) {
-                for (auto const & pt: points.getAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)})) {
+                for (auto const & pt: points.getAtTime(ClockTicks{static_cast<std::int64_t>(i)})) {
                     acc += pt.x;
                 }
             }
@@ -596,7 +596,7 @@ TEST_CASE("AnalogTimeSeries::createView (TensorColumnAnalogStorage) allocates O(
 }
 
 // @covers RaggedTimeSeries::bulk_transfer
-TEST_CASE("LineData::moveByEntityIds transfers Line2D payloads without deep-copying points",
+TEST_CASE("LineData::moveByEntityIdsWithReceipt transfers Line2D payloads without deep-copying points",
           "[contracts][DataObjects][move]") {
     if constexpr (!kAllocationCountingSupported) {
         SKIP("Allocation hooks disabled under AddressSanitizer");
@@ -617,7 +617,7 @@ TEST_CASE("LineData::moveByEntityIds transfers Line2D payloads without deep-copy
     to_move.reserve(kMoveCount);
     for (std::size_t i = 0; i < kTotalLines; ++i) {
         std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{1.0f, 2.0f});
-        source.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
+        source.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
     }
     std::size_t seen = 0;
     for (auto const elem: source.elements()) {
@@ -627,7 +627,7 @@ TEST_CASE("LineData::moveByEntityIds transfers Line2D payloads without deep-copy
     }
 
     auto const stats = measureAllocations([&] {
-        return source.moveByEntityIds(target, to_move, NotifyObservers::No);
+        return source.moveByEntityIdsWithReceipt(target, to_move, NotifyObservers::No).moved_count;
     });
 
     INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
@@ -684,7 +684,7 @@ TEST_CASE("LineData::elements() flat iteration yields zero-copy RaggedElement ha
     lines.setIdentityContext("bench_flat_iter_lines", &registry);
     for (std::size_t i = 0; i < kLines; ++i) {
         std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{1.5f, 2.5f});
-        lines.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
+        lines.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
     }
 
     Line2D const * const storage_first_line = &lines.getStorageCache().getData(0);
@@ -1025,7 +1025,7 @@ TEST_CASE("RaggedAnalogTimeSeries::addAtTime monotonic times allocates O(N) byte
         RaggedAnalogTimeSeries ragged;
         for (std::size_t i = 0; i < n; ++i) {
             ragged.addAtTime(
-                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    ClockTicks{static_cast<std::int64_t>(i)},
                     batch,
                     NotifyObservers::No);
         }
@@ -1045,7 +1045,7 @@ TEST_CASE("RaggedAnalogTimeSeries::addAtTime monotonic times allocates O(N) byte
 }
 
 // @covers RaggedAnalogTimeSeries::steady_query
-TEST_CASE("RaggedAnalogTimeSeries::getDataAtTime steady-state queries perform zero heap allocations",
+TEST_CASE("RaggedAnalogTimeSeries::getSpanAtTime steady-state queries perform zero heap allocations",
           "[contracts][zero-alloc][RaggedAnalogTimeSeries]") {
     if constexpr (!kAllocationCountingSupported) {
         SKIP("Allocation hooks disabled under AddressSanitizer");
@@ -1055,14 +1055,14 @@ TEST_CASE("RaggedAnalogTimeSeries::getDataAtTime steady-state queries perform ze
     RaggedAnalogTimeSeries ragged;
     std::vector<float> const batch{1.0f, 2.5f};
     for (std::size_t i = 0; i < kEntries; ++i) {
-        ragged.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, batch, NotifyObservers::No);
+        ragged.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, batch, NotifyObservers::No);
     }
 
-    SECTION("getDataAtTime span lookup") {
+    SECTION("getSpanAtTime span lookup") {
         auto const stats = measureAllocations([&] {
             float acc = 0.0f;
             for (std::size_t i = 0; i < kEntries; ++i) {
-                for (float const v: ragged.getDataAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)})) {
+                for (float const v: ragged.getSpanAtTime(ClockTicks{static_cast<std::int64_t>(i)})) {
                     acc += v;
                 }
             }

@@ -164,7 +164,7 @@ void BM_PointData_AddMonotonic(benchmark::State & state) {
         points.setIdentityContext("bench_points", &registry);
         for (std::int64_t i = 0; i < n; ++i) {
             points.addAtTime(
-                    TimeFrameIndex{i},
+                    ClockTicks{i},
                     Point2D<float>{static_cast<float>(i), 0.0f},
                     NotifyObservers::No);
         }
@@ -323,7 +323,7 @@ void BM_RaggedAnalogTimeSeries_AppendMonotonic(benchmark::State & state) {
     for (auto _: state) {
         RaggedAnalogTimeSeries ragged;
         for (std::int64_t i = 0; i < n; ++i) {
-            ragged.addAtTime(TimeFrameIndex{i}, batch, NotifyObservers::No);
+            ragged.addAtTime(ClockTicks{i}, batch, NotifyObservers::No);
         }
         benchmark::DoNotOptimize(ragged.getTotalEntryCount());
     }
@@ -340,13 +340,13 @@ void BM_RaggedAnalogTimeSeries_GetDataAtTime(benchmark::State & state) {
     RaggedAnalogTimeSeries ragged;
     std::vector<float> const batch{1.0f, 2.5f};
     for (std::int64_t i = 0; i < n; ++i) {
-        ragged.addAtTime(TimeFrameIndex{i}, batch, NotifyObservers::No);
+        ragged.addAtTime(ClockTicks{i}, batch, NotifyObservers::No);
     }
 
     for (auto _: state) {
         float acc = 0.0f;
         for (std::int64_t i = 0; i < n; ++i) {
-            for (float const v: ragged.getDataAtTime(TimeFrameIndex{i})) {
+            for (float const v: ragged.getSpanAtTime(ClockTicks{i})) {
                 acc += v;
             }
         }
@@ -459,7 +459,7 @@ void BM_RaggedTimeSeries_BulkTransfer(benchmark::State & state) {
 
         for (std::size_t i = 0; i < n; ++i) {
             std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{1.0f, 2.0f});
-            source.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
+            source.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
         }
 
         std::unordered_set<EntityId> to_move;
@@ -472,7 +472,7 @@ void BM_RaggedTimeSeries_BulkTransfer(benchmark::State & state) {
         }
         state.ResumeTiming();
 
-        auto const moved = source.moveByEntityIds(target, to_move, NotifyObservers::No);
+        auto const moved = source.moveByEntityIdsWithReceipt(target, to_move, NotifyObservers::No).moved_count;
         benchmark::DoNotOptimize(moved);
     }
     state.SetComplexityN(state.range(0));
@@ -492,7 +492,7 @@ void BM_RaggedTimeSeries_FlatIteration(benchmark::State & state) {
     lines.setIdentityContext("bench_flat_iter_lines", &registry);
     for (std::size_t i = 0; i < n; ++i) {
         std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{1.0f, 2.0f});
-        lines.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
+        lines.addAtTime(ClockTicks{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
     }
 
     for (auto _: state) {
