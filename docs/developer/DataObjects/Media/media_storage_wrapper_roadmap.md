@@ -474,5 +474,5 @@ Split into three dependency-safe sub-steps (~6–13 files each) so no `dynamic_c
 - [x] **Phase 5a:** Decouple `MediaDataFactory` from `DM_DataType` + pre-flight `GatherPipelineExecutor`
 - [x] **Phase 5b:** Add `DM_DataType::Media` (additive enum & exhaustive switch coverage)
 - [x] **Phase 5c:** Add `MediaData::DataTraits`, flip `MediaData::dmDataType()` to `Media`, and migrate runtime callers & tests
-- [ ] **Phase 5d:** Delete `DM_DataType::Video` & `DM_DataType::Images` + update docs
+- [x] **Phase 5d:** Delete `DM_DataType::Video` & `DM_DataType::Images` + update docs
 - [ ] **Phase 6:** Migrate Media loading into `LoaderRegistry` (`OpenCV`/`HDF5`/`FFmpeg` format loaders) & retire `MediaDataFactory`

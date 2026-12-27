@@ -878,9 +878,7 @@ std::vector<DataInfo> load_data_from_json_config(
         std::vector<std::string> batch_loaded_keys;
 
         switch (data_type) {
-            case DM_DataType::Media:
-            case DM_DataType::Video:
-            case DM_DataType::Images: {
+            case DM_DataType::Media: {
                 std::string const format_hint = item.value("format", "");
                 std::error_code dir_ec;
                 bool const load_as_images =

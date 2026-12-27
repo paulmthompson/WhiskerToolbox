@@ -29,8 +29,6 @@ std::unique_ptr<BaseInspector> InspectorFactory::createInspector(
             return std::make_unique<MaskInspector>(
                     std::move(data_manager), group_manager, parent);
 
-        case DM_DataType::Images:
-        case DM_DataType::Video:
         case DM_DataType::Media:
             return std::make_unique<ImageInspector>(
                     std::move(data_manager), group_manager, parent);
@@ -65,8 +63,6 @@ bool InspectorFactory::hasInspector(DM_DataType type) {
         case DM_DataType::Points:
         case DM_DataType::Line:
         case DM_DataType::Mask:
-        case DM_DataType::Images:
-        case DM_DataType::Video:
         case DM_DataType::Media:
         case DM_DataType::Analog:
         case DM_DataType::DigitalEvent:

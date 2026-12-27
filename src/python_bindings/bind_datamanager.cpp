@@ -23,8 +23,6 @@ void init_datamanager(py::module_ & m) {
     // --- DM_DataType enum ---
     py::enum_<DM_DataType>(m, "DataType",
                            "Enumeration of data types stored in the DataManager")
-            .value("Video", DM_DataType::Video)
-            .value("Images", DM_DataType::Images)
             .value("Media", DM_DataType::Media)
             .value("Points", DM_DataType::Points)
             .value("Mask", DM_DataType::Mask)

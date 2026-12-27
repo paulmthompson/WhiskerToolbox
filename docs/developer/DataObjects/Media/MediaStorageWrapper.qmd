@@ -62,13 +62,17 @@ registrations (`ImageDataRegistration.cpp`, `VideoDataRegistration.cpp`,
 
 ### Media Type & `DM_DataType` Mapping
 
-- `MediaStorageType::Empty`, `MediaStorageType::Video` → `MediaData::MediaType::Video` → `DM_DataType::Video`
-- `MediaStorageType::InMemory`, `MediaStorageType::Images` → `MediaData::MediaType::Images` → `DM_DataType::Images`
-- `MediaStorageType::HDF5` → `MediaData::MediaType::HDF5` → `DM_DataType::Video`
+All `MediaData` instances map uniformly to `DM_DataType::Media` at compile time via
+`MediaData::DataTraits` (`HasDataTraits<MediaData>`), while the storage backend distinguishes
+media categories at runtime:
 
-Callers inspect `media->getStorageType()`, `media->getMediaType()`, `media->dmDataType()`,
-or call `media->findNearestSnapFrame(frame_id)` and `media->cloneForWorker()` directly
-without `dynamic_cast` or backend headers.
+- `MediaStorageType::Empty`, `MediaStorageType::Video` → `MediaData::MediaType::Video`
+- `MediaStorageType::InMemory`, `MediaStorageType::Images` → `MediaData::MediaType::Images`
+- `MediaStorageType::HDF5` → `MediaData::MediaType::HDF5`
+
+Callers inspect `media->getStorageType()`, `media->getMediaType()`, or call
+`media->findNearestSnapFrame(frame_id)` and `media->cloneForWorker()` directly without
+`dynamic_cast` or backend headers.
 
 ## `MediaData::version()` Contract
 

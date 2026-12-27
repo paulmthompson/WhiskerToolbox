@@ -44,8 +44,6 @@ namespace Neuralyzer::Entity {
             return EntityKind::EventEntity;
         case DM_DataType::DigitalInterval:
             return EntityKind::IntervalEntity;
-        case DM_DataType::Video:
-        case DM_DataType::Images:
         case DM_DataType::Media:
         case DM_DataType::Analog:
         case DM_DataType::RaggedAnalog:

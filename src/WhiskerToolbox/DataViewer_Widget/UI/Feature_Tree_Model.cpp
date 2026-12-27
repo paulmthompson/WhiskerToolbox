@@ -62,8 +62,6 @@ void Feature_Tree_Model::_initializeDefaultColors() {
     _default_colors[DM_DataType::Points] = "#0000FF";         // Blue for points
     _default_colors[DM_DataType::Line] = "#FF00FF";           // Magenta for lines
     _default_colors[DM_DataType::Mask] = "#FFFF00";           // Yellow for masks
-    _default_colors[DM_DataType::Video] = "#800080";          // Purple for video
-    _default_colors[DM_DataType::Images] = "#008080";         // Teal for images
     _default_colors[DM_DataType::Media] = "#800080";          // Purple for media
     _default_colors[DM_DataType::Tensor] = "#808080";         // Gray for tensors
     _default_colors[DM_DataType::Time] = "#000000";           // Black for time

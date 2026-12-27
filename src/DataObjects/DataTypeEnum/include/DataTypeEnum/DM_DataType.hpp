@@ -26,8 +26,6 @@ class TensorData;
  * @brief Discriminator identifying the logical category of a data container or clock.
  */
 enum class DM_DataType {
-    Video,
-    Images,
     Media,
     Points,
     Mask,

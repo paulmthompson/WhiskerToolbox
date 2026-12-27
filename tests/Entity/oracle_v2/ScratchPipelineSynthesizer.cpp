@@ -161,8 +161,7 @@ using Neuralyzer::TypeTraits::TypeIndexMapper;
     auto out = collectLiveContainers(dm);
     std::erase_if(out, [](LiveContainerEntry const & entry) {
         return entry.key == "media" || entry.data_type == DM_DataType::Media ||
-               entry.data_type == DM_DataType::Video ||
-               entry.data_type == DM_DataType::Images || entry.data_type == DM_DataType::Unknown;
+               entry.data_type == DM_DataType::Unknown;
     });
     return out;
 }

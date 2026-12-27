@@ -28,8 +28,6 @@ std::unique_ptr<BaseDataView> ViewFactory::createView(
         case DM_DataType::Mask:
             return std::make_unique<MaskTableView>(data_manager, parent);
 
-        case DM_DataType::Images:
-        case DM_DataType::Video:
         case DM_DataType::Media:
             return std::make_unique<ImageDataView>(data_manager, parent);
 
@@ -60,8 +58,6 @@ bool ViewFactory::hasView(DM_DataType type) {
         case DM_DataType::Points:
         case DM_DataType::Line:
         case DM_DataType::Mask:
-        case DM_DataType::Images:
-        case DM_DataType::Video:
         case DM_DataType::Media:
         case DM_DataType::Analog:
         case DM_DataType::DigitalEvent:
