@@ -210,11 +210,17 @@ template<typename Fn>
     return DigitalIntervalSeries::createOverlapping(std::move(stored), std::move(tf));
 }
 
+struct CompiledValueBinding {
+    EntityId source_id;
+    std::optional<TransformPipeline> source_pipeline;
+    std::string store_key;
+    std::string source_label;
+};
+
 [[nodiscard]] std::expected<std::vector<Neuralyzer::Transforms::V2::PipelineValueStore>, PipelineError>
-buildPipelineValueRowStores(
+evaluateCompiledValueBindings(
         IPayloadProvider const & payloads,
-        EntityRegistry const & registry,
-        std::vector<PipelineValueBindingRecipe> const & bindings,
+        std::span<CompiledValueBinding const> bindings,
         std::size_t row_count) {
     using Neuralyzer::Transforms::V2::executePipeline;
     using Neuralyzer::Transforms::V2::PipelineValueStore;
@@ -224,7 +230,75 @@ buildPipelineValueRowStores(
     }
     std::vector<PipelineValueStore> row_stores(row_count);
 
+    for (auto const & binding: bindings) {
+        auto source_variant = payloads.getLatestPayload(binding.source_id);
+        if (!source_variant) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::MissingInputSource,
+                    .operation_name = "pipeline_value_bindings",
+                    .message = "pipeline_value_bindings: source '" + binding.source_label +
+                               "' not found"});
+        }
+
+        DataTypeVariant binding_variant = *source_variant;
+        if (binding.source_pipeline.has_value() && !binding.source_pipeline->empty()) {
+            auto exec_res = executePipeline(binding_variant, *binding.source_pipeline);
+            if (!exec_res.has_value()) {
+                return std::unexpected(std::move(exec_res.error()));
+            }
+            binding_variant = std::move(*exec_res);
+        }
+
+        auto const * events_ptr =
+                std::get_if<std::shared_ptr<DigitalEventSeries>>(&binding_variant);
+        if (!events_ptr || !*events_ptr) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::OutputTypeMismatch,
+                    .operation_name = "pipeline_value_bindings",
+                    .message = "pipeline_value_bindings: source '" + binding.source_label +
+                               "' must resolve to DigitalEventSeries"});
+        }
+        auto const & events = **events_ptr;
+        if (events.size() != row_count) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::ShapeMismatch,
+                    .operation_name = "pipeline_value_bindings",
+                    .message = "pipeline_value_bindings: source '" + binding.source_label +
+                               "' row count does not match tensor row count"});
+        }
+
+        if (events.storesRelativeTimes() || events.getTimeFrame() != nullptr) {
+            std::size_t row = 0U;
+            for (auto const & event: events.view()) {
+                row_stores[row].set(binding.store_key, event.time());
+                ++row;
+            }
+        } else {
+            for (std::size_t row = 0U; row < row_count; ++row) {
+                row_stores[row].set(
+                        binding.store_key,
+                        ClockTicks{events.getStoredEvent(row).getValue()});
+            }
+        }
+    }
+
+    return row_stores;
+}
+
+[[nodiscard]] std::expected<std::vector<CompiledValueBinding>, PipelineError>
+compilePipelineValueBindings(
+        IPayloadProvider const & payloads,
+        EntityRegistry const & registry,
+        std::vector<PipelineValueBindingRecipe> const & bindings,
+        std::size_t row_count) {
+    if (bindings.empty()) {
+        return std::vector<CompiledValueBinding>{};
+    }
+
+    std::vector<CompiledValueBinding> compiled;
+    compiled.reserve(bindings.size());
     std::set<std::string> store_keys;
+
     for (auto const & binding: bindings) {
         if (binding.store_key.empty()) {
             return std::unexpected(PipelineError{
@@ -241,10 +315,7 @@ buildPipelineValueRowStores(
         }
 
         EntityId const binding_id = registry.findContainerByKey(binding.source_key);
-        auto source_variant = binding_id.isValid()
-                                      ? payloads.getLatestPayload(binding_id)
-                                      : std::nullopt;
-        if (!source_variant) {
+        if (!binding_id.isValid() || !payloads.getLatestPayload(binding_id).has_value()) {
             return std::unexpected(PipelineError{
                     .code = PipelineErrorCode::MissingInputSource,
                     .operation_name = "pipeline_value_bindings",
@@ -252,47 +323,32 @@ buildPipelineValueRowStores(
                                "' not found"});
         }
 
-        DataTypeVariant binding_variant = *source_variant;
+        std::optional<TransformPipeline> source_pipe;
         if (!binding.source_pipeline_json.empty()) {
-            auto pipe = loadOptionalPipelineFromJson(
+            auto loaded = loadOptionalPipelineFromJson(
                     binding.source_pipeline_json, "pipeline_value_bindings");
-            if (!pipe.has_value()) {
-                return std::unexpected(std::move(pipe.error()));
+            if (!loaded.has_value()) {
+                return std::unexpected(std::move(loaded.error()));
             }
-            if (!pipe->empty()) {
-                auto exec_res = executePipeline(binding_variant, *pipe);
-                if (!exec_res.has_value()) {
-                    return std::unexpected(std::move(exec_res.error()));
-                }
-                binding_variant = std::move(*exec_res);
+            if (!loaded->empty()) {
+                source_pipe = std::move(*loaded);
             }
         }
 
-        auto const * events_ptr = std::get_if<std::shared_ptr<DigitalEventSeries>>(&binding_variant);
-        if (!events_ptr || !*events_ptr) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::OutputTypeMismatch,
-                    .operation_name = "pipeline_value_bindings",
-                    .message = "pipeline_value_bindings: source '" + binding.source_key +
-                               "' must resolve to DigitalEventSeries"});
-        }
-        auto const & events = **events_ptr;
-        if (events.size() != row_count) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::ShapeMismatch,
-                    .operation_name = "pipeline_value_bindings",
-                    .message = "pipeline_value_bindings: source '" + binding.source_key +
-                               "' row count does not match tensor row count"});
-        }
-
-        std::size_t row = 0;
-        for (auto const & event: events.view()) {
-            row_stores[row].set(binding.store_key, event.time());
-            ++row;
-        }
+        compiled.push_back(CompiledValueBinding{
+                .source_id = binding_id,
+                .source_pipeline = std::move(source_pipe),
+                .store_key = binding.store_key,
+                .source_label = binding.source_key});
     }
 
-    return row_stores;
+    // Eagerly validate initial binding evaluation and row count at build time
+    auto initial_stores = evaluateCompiledValueBindings(payloads, compiled, row_count);
+    if (!initial_stores.has_value()) {
+        return std::unexpected(std::move(initial_stores.error()));
+    }
+
+    return compiled;
 }
 
 // ============================================================================
@@ -671,6 +727,119 @@ extractEventSeriesTimeAxis(
     return {TimeIndexStorageFactory::createFromTimeIndices(std::move(indices)), std::move(tf)};
 }
 
+[[nodiscard]] std::expected<ColumnProviderFn, PipelineError> buildIntervalPipelineProviderImpl(
+        IPayloadProvider const & payloads,
+        EntityId source_id,
+        std::shared_ptr<DigitalIntervalSeries const> const & intervals,
+        TransformPipeline pipeline,
+        std::vector<CompiledValueBinding> dynamic_bindings,
+        std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> static_row_stores) {
+    if (!intervals) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::MissingInputSource,
+                .operation_name = "buildIntervalPipelineProvider",
+                .message = "buildIntervalPipelineProvider: intervals must not be null"});
+    }
+
+    if (!static_row_stores.empty() && static_row_stores.size() != intervals->size()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::ShapeMismatch,
+                .operation_name = "buildIntervalPipelineProvider",
+                .message = "buildIntervalPipelineProvider: row store count must match interval count"});
+    }
+
+    auto const initial_var = payloads.getLatestPayload(source_id);
+    if (!initial_var) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::MissingInputSource,
+                .operation_name = "buildIntervalPipelineProvider",
+                .message = "buildIntervalPipelineProvider: source ContainerEntity #" +
+                           std::to_string(source_id.id) + " not found"});
+    }
+
+    std::string const label = "#" + std::to_string(source_id.id);
+    auto const src_type_index = resolvePayloadContainerTypeIndex(*initial_var, label);
+    if (!src_type_index.has_value()) {
+        return std::unexpected(src_type_index.error());
+    }
+
+    if (!Neuralyzer::Gather::supportsIntervalGather(*src_type_index)) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::UnsupportedOperation,
+                .operation_name = "buildIntervalPipelineProvider",
+                .message = "buildIntervalPipelineProvider: source " + label +
+                           " container type does not support interval gather"});
+    }
+
+    if (!pipeline.hasRangeReduction()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::UnsupportedOperation,
+                .operation_name = "buildIntervalPipelineProvider",
+                .message = "buildIntervalPipelineProvider: pipeline must have a range reduction"});
+    }
+
+    if (!pipelineProducesFloat(*src_type_index, pipeline)) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::OutputTypeMismatch,
+                .operation_name = "buildIntervalPipelineProvider",
+                .message = "buildIntervalPipelineProvider: pipeline does not produce float output "
+                           "for source " +
+                           label});
+    }
+
+    auto frozen_intervals =
+            snapshotImmutableRowIntervals(*intervals, extractContainerTimeFrame(*initial_var));
+    if (!frozen_intervals->getTimeFrame()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::MissingInputSource,
+                .operation_name = "buildIntervalPipelineProvider",
+                .message = "buildIntervalPipelineProvider: intervals and source " + label +
+                           " lack a TimeFrame"});
+    }
+
+    std::size_t const num_rows = frozen_intervals->size();
+    return makeFaultTolerantColumnProvider(
+            num_rows,
+            "buildIntervalPipelineProvider",
+            [payloads_ptr = &payloads,
+             source_id,
+             ivals = std::move(frozen_intervals),
+             pipe = std::move(pipeline),
+             bindings = std::move(dynamic_bindings),
+             stores = std::move(static_row_stores)]() -> std::expected<std::vector<float>, std::string> {
+                auto const var = payloads_ptr->getLatestPayload(source_id);
+                if (!var) {
+                    return std::unexpected(
+                            "source ContainerEntity #" + std::to_string(source_id.id) +
+                            " no longer available");
+                }
+                if (!bindings.empty()) {
+                    auto dynamic_stores =
+                            evaluateCompiledValueBindings(*payloads_ptr, bindings, ivals->size());
+                    if (!dynamic_stores.has_value()) {
+                        return std::unexpected(
+                                Neuralyzer::Transforms::V2::formatPipelineError(
+                                        dynamic_stores.error()));
+                    }
+                    auto values = Neuralyzer::Gather::gatherAndExecutePipeline(
+                            *var, ivals, pipe, *dynamic_stores);
+                    if (!values.has_value()) {
+                        return std::unexpected(
+                                Neuralyzer::Transforms::V2::formatPipelineError(values.error()));
+                    }
+                    return std::move(*values);
+                }
+                auto values = stores.empty()
+                                      ? Neuralyzer::Gather::gatherAndExecutePipeline(*var, ivals, pipe)
+                                      : Neuralyzer::Gather::gatherAndExecutePipeline(*var, ivals, pipe, stores);
+                if (!values.has_value()) {
+                    return std::unexpected(
+                            Neuralyzer::Transforms::V2::formatPipelineError(values.error()));
+                }
+                return std::move(*values);
+            });
+}
+
 [[nodiscard]] std::expected<ColumnProviderFn, PipelineError> buildProviderFromRecipeImpl(
         IPayloadProvider const & payloads,
         EntityRegistry const & registry,
@@ -757,18 +926,19 @@ extractEventSeriesTimeAxis(
                                "with a range reduction"});
         }
 
-        auto row_stores = buildPipelineValueRowStores(
+        auto compiled_bindings = compilePipelineValueBindings(
                 payloads, registry, recipe.pipeline_value_bindings, gather_windows->size());
-        if (!row_stores.has_value()) {
-            return std::unexpected(std::move(row_stores.error()));
+        if (!compiled_bindings.has_value()) {
+            return std::unexpected(std::move(compiled_bindings.error()));
         }
 
-        return buildIntervalPipelineProvider(
+        return buildIntervalPipelineProviderImpl(
                 payloads,
                 *source_id,
                 gather_windows,
                 std::move(*pipeline),
-                std::move(*row_stores));
+                std::move(*compiled_bindings),
+                {});
     }
 
     if (rows.empty()) {
@@ -988,93 +1158,8 @@ std::expected<ColumnProviderFn, PipelineError> buildIntervalPipelineProvider(
         std::shared_ptr<DigitalIntervalSeries const> const & intervals,
         TransformPipeline pipeline,
         std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> row_stores) {
-    if (!intervals) {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::MissingInputSource,
-                .operation_name = "buildIntervalPipelineProvider",
-                .message = "buildIntervalPipelineProvider: intervals must not be null"});
-    }
-
-    if (!row_stores.empty() && row_stores.size() != intervals->size()) {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::ShapeMismatch,
-                .operation_name = "buildIntervalPipelineProvider",
-                .message = "buildIntervalPipelineProvider: row store count must match interval count"});
-    }
-
-    auto const initial_var = payloads.getLatestPayload(source_id);
-    if (!initial_var) {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::MissingInputSource,
-                .operation_name = "buildIntervalPipelineProvider",
-                .message = "buildIntervalPipelineProvider: source ContainerEntity #" +
-                           std::to_string(source_id.id) + " not found"});
-    }
-
-    std::string const label = "#" + std::to_string(source_id.id);
-    auto const src_type_index = resolvePayloadContainerTypeIndex(*initial_var, label);
-    if (!src_type_index.has_value()) {
-        return std::unexpected(src_type_index.error());
-    }
-
-    if (!Neuralyzer::Gather::supportsIntervalGather(*src_type_index)) {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::UnsupportedOperation,
-                .operation_name = "buildIntervalPipelineProvider",
-                .message = "buildIntervalPipelineProvider: source " + label +
-                           " container type does not support interval gather"});
-    }
-
-    if (!pipeline.hasRangeReduction()) {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::UnsupportedOperation,
-                .operation_name = "buildIntervalPipelineProvider",
-                .message = "buildIntervalPipelineProvider: pipeline must have a range reduction"});
-    }
-
-    if (!pipelineProducesFloat(*src_type_index, pipeline)) {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::OutputTypeMismatch,
-                .operation_name = "buildIntervalPipelineProvider",
-                .message = "buildIntervalPipelineProvider: pipeline does not produce float output "
-                           "for source " +
-                           label});
-    }
-
-    auto frozen_intervals =
-            snapshotImmutableRowIntervals(*intervals, extractContainerTimeFrame(*initial_var));
-    if (!frozen_intervals->getTimeFrame()) {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::MissingInputSource,
-                .operation_name = "buildIntervalPipelineProvider",
-                .message = "buildIntervalPipelineProvider: intervals and source " + label +
-                           " lack a TimeFrame"});
-    }
-
-    std::size_t const num_rows = frozen_intervals->size();
-    return makeFaultTolerantColumnProvider(
-            num_rows,
-            "buildIntervalPipelineProvider",
-            [payloads_ptr = &payloads,
-             source_id,
-             ivals = std::move(frozen_intervals),
-             pipe = std::move(pipeline),
-             stores = std::move(row_stores)]() -> std::expected<std::vector<float>, std::string> {
-                auto const var = payloads_ptr->getLatestPayload(source_id);
-                if (!var) {
-                    return std::unexpected(
-                            "source ContainerEntity #" + std::to_string(source_id.id) +
-                            " no longer available");
-                }
-                auto values = stores.empty()
-                                      ? Neuralyzer::Gather::gatherAndExecutePipeline(*var, ivals, pipe)
-                                      : Neuralyzer::Gather::gatherAndExecutePipeline(*var, ivals, pipe, stores);
-                if (!values.has_value()) {
-                    return std::unexpected(
-                            Neuralyzer::Transforms::V2::formatPipelineError(values.error()));
-                }
-                return std::move(*values);
-            });
+    return buildIntervalPipelineProviderImpl(
+            payloads, source_id, intervals, std::move(pipeline), {}, std::move(row_stores));
 }
 
 std::expected<ColumnProviderFn, PipelineError> buildIntervalPipelineProvider(

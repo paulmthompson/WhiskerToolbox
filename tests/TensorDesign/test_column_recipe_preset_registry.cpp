@@ -286,3 +286,38 @@ TEST_CASE("ColumnAggregatorRegistry composition rules filter tensor columns",
                       Neuralyzer::TensorDesign::EffectiveRowType::Interval});
     }
 }
+
+TEST_CASE("trial_relative_event_count and raster_events_relative default omitted store_key to row_alignment_time",
+          "[TensorDesign][presets]") {
+    auto modifier_registry = Neuralyzer::TensorDesign::createBuiltInRowModifierRegistry();
+    auto aggregator_registry = createBuiltInColumnAggregatorRegistry();
+
+    auto const * bind_mod = modifier_registry.find("bind_interval_start");
+    auto const * raster = aggregator_registry.find("raster_events_relative");
+    auto const * trial_count = aggregator_registry.find("trial_relative_event_count");
+    REQUIRE(bind_mod != nullptr);
+    REQUIRE(raster != nullptr);
+    REQUIRE(trial_count != nullptr);
+
+    ColumnRecipePresetArgs const args{
+            .output_name = "early_spikes",
+            .source_key = "spikes",
+            .binding_source_key = "contacts",
+            .store_key = "",
+            .window_start = 0.0,
+            .window_end = 15.0};
+
+    auto const mod_exp = requireValue(bind_mod->expand(args));
+    REQUIRE(mod_exp.pipeline_value_bindings.size() == 1U);
+    CHECK(mod_exp.pipeline_value_bindings[0].store_key == "row_alignment_time");
+
+    auto const raster_exp = requireValue(raster->expand(args));
+    REQUIRE(raster_exp.columns.size() == 1U);
+    CHECK(raster_exp.columns[0].pipeline_json.find("\"alignment_time\": \"row_alignment_time\"") !=
+          std::string::npos);
+
+    auto const count_exp = requireValue(trial_count->expand(args));
+    REQUIRE(count_exp.columns.size() == 1U);
+    CHECK(count_exp.columns[0].pipeline_json.find("\"alignment_time\": \"row_alignment_time\"") !=
+          std::string::npos);
+}

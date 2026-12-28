@@ -39,7 +39,7 @@ namespace Neuralyzer::TensorDesign {
 namespace {
 
 using Neuralyzer::TensorBuilders::buildIntervalPropertyProvider;
-using Neuralyzer::TensorBuilders::buildInvalidationWiringFnForEntities;
+using Neuralyzer::TensorBuilders::buildInvalidationWiringFnForColumnEntities;
 using Neuralyzer::TensorBuilders::buildProviderFromRecipe;
 using Neuralyzer::TensorBuilders::ColumnRecipe;
 using Neuralyzer::TensorBuilders::IntervalProperty;
@@ -247,10 +247,17 @@ using Neuralyzer::TensorBuilders::IntervalProperty;
                 spdlog::error("TensorDesign: unknown row_modifier '{}'", row_modifier_id);
                 return std::nullopt;
             }
-            auto const args = Neuralyzer::TensorDesign::parseColumnRecipePresetArgs(parameters);
+            auto args = Neuralyzer::TensorDesign::parseColumnRecipePresetArgs(parameters);
             if (!args) {
                 spdlog::error("TensorDesign: failed to parse parameters for row_modifier '{}'", row_modifier_id);
                 return std::nullopt;
+            }
+            if (row_modifier_id == "bind_interval_start" && args->binding_source_key.empty() &&
+                design_json.contains("row_source") && design_json["row_source"].is_object()) {
+                auto const & rs = design_json["row_source"];
+                if (rs.contains("data_key") && rs["data_key"].is_string()) {
+                    args->binding_source_key = rs["data_key"].get<std::string>();
+                }
             }
             auto mod_exp = mod_desc->expand(*args);
             if (!mod_exp) {
@@ -601,9 +608,9 @@ std::optional<TensorData> buildTensor(DataManager & dm, TensorDesignSpec const &
     }
 
     std::vector<ColumnSource> column_sources;
-    std::vector<EntityId> source_ids;
+    std::vector<std::vector<EntityId>> per_column_source_ids;
     column_sources.reserve(spec.columns.size());
-    source_ids.reserve(spec.columns.size());
+    per_column_source_ids.reserve(spec.columns.size());
 
     for (auto const & recipe: spec.columns) {
         auto provider = buildColumnProvider(
@@ -625,9 +632,22 @@ std::optional<TensorData> buildTensor(DataManager & dm, TensorDesignSpec const &
                 .provider = std::move(*provider),
                 .cache = {}});
 
-        source_ids.push_back(recipe.interval_property.has_value() || recipe.source_key.empty()
-                                     ? EntityId{0}
-                                     : dm.resolveDataKey(recipe.source_key));
+        std::vector<EntityId> observed_ids;
+        auto const add_unique_valid = [&observed_ids](EntityId id) {
+            if (id.isValid() &&
+                std::ranges::find(observed_ids, id) == observed_ids.end()) {
+                observed_ids.push_back(id);
+            }
+        };
+        if (!recipe.interval_property.has_value() && !recipe.source_key.empty()) {
+            add_unique_valid(dm.resolveDataKey(recipe.source_key));
+        }
+        for (auto const & binding: recipe.pipeline_value_bindings) {
+            if (!binding.source_key.empty()) {
+                add_unique_valid(dm.resolveDataKey(binding.source_key));
+            }
+        }
+        per_column_source_ids.push_back(std::move(observed_ids));
     }
 
     if (row_ctx->num_rows == 0 || column_sources.empty()) {
@@ -635,7 +655,7 @@ std::optional<TensorData> buildTensor(DataManager & dm, TensorDesignSpec const &
         return std::nullopt;
     }
 
-    auto wiring = buildInvalidationWiringFnForEntities(dm, source_ids);
+    auto wiring = buildInvalidationWiringFnForColumnEntities(dm, per_column_source_ids);
 
     return TensorData::createFromLazyColumns(
             row_ctx->num_rows,

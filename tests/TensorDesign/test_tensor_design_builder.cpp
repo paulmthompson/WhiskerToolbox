@@ -2358,3 +2358,91 @@ TEST_CASE("Cross-clock Timestamp, DerivedFromSource, TimeFrame, and sample-time 
         CHECK(std::isnan(onset_vals[3]));
     }
 }
+
+TEST_CASE("Dynamic EntityId pipeline_value_bindings survive rename, invalidate on binding edits, and default omitted preset store_key",
+          "[TensorDesign][PipelineValueBindings]") {
+    DataManager dm;
+    setDefaultIdentityTimeFrame(dm, 1000);
+
+    auto trials = createIntervalSeries({{80, 130}, {180, 240}});
+    auto cues = createEventSeries({100, 200});
+    auto spikes = createEventSeries({95, 105, 112, 195, 205, 215});
+    dm.setData<DigitalIntervalSeries>("trials", trials, TimeKey("time"));
+    dm.setData<DigitalEventSeries>("cues", cues, TimeKey("time"));
+    dm.setData<DigitalEventSeries>("spikes", spikes, TimeKey("time"));
+
+    // 1. Omitted store_key and binding_source_key in trial_relative_event_count + bind_interval_start JSON
+    std::string const omitted_keys_json = R"({
+        "tensor_key": "trial_start_counts",
+        "row_source": {"data_key": "trials", "row_type": "interval"},
+        "columns": [
+            {
+                "preset": "trial_relative_event_count",
+                "row_modifier": "bind_interval_start",
+                "parameters": {
+                    "output_name": "onset_spikes",
+                    "source_key": "spikes",
+                    "window_start": 0.0,
+                    "window_end": 20.0
+                }
+            }
+        ]
+    })";
+    auto const preset_tensor = requireValue(buildTensorFromDesignJson(dm, omitted_keys_json));
+    // Trial 0 start=80 -> [80, 100]: spike at 95 (1); Trial 1 start=180 -> [180, 200]: spike at 195 (1)
+    CHECK(preset_tensor.getColumn(0) == std::vector<float>{1.0f, 1.0f});
+
+    // 2. Dynamic EntityId binding against external "cues" DigitalEventSeries:
+    //    RenameData + in-place cue edit invalidates column cache and recomputes with fresh alignment ticks
+    std::string const cue_aligned_json = R"({
+        "tensor_key": "cue_aligned_counts",
+        "row_source": {"data_key": "trials", "row_type": "interval"},
+        "columns": [
+            {
+                "name": "post_cue_spikes",
+                "source_key": "spikes",
+                "pipeline_json": "{\"steps\": [{\"step_id\": \"norm\", \"transform_name\": \"NormalizeDigitalEventSeriesRelative\", \"parameters\": {\"alignment_time\": 0}, \"param_bindings\": {\"alignment_time\": \"cue_time\"}}], \"range_reduction\": {\"reduction_name\": \"EventCountInWindow\", \"parameters\": {\"window_start\": 0.0, \"window_end\": 15.0}}}",
+                "pipeline_value_bindings": [
+                    {
+                        "source_key": "cues",
+                        "store_key": "cue_time"
+                    }
+                ]
+            }
+        ]
+    })";
+    auto const cue_spec = requireValue(parseDesignJson(cue_aligned_json));
+    REQUIRE(populateDataManager(dm, cue_spec));
+    auto hosted = dm.getData<TensorData>("cue_aligned_counts");
+    REQUIRE(hosted != nullptr);
+
+    // Initial cues {100, 200} with half-open [0, 15):
+    // row 0 [100, 115) -> {105, 112} (2); row 1 [200, 215) -> {205} (1; 215 is at upper bound)
+    CHECK(hosted->getColumn(0) == std::vector<float>{2.0f, 1.0f});
+
+    EntityId const cues_id = dm.resolveDataKey("cues");
+    REQUIRE(cues_id.isValid());
+    REQUIRE(dm.getEntityRegistry()->renameContainer(cues_id, "cues_renamed", NotifyObservers::Yes));
+
+    // Shift cues in place from {100, 200} -> {90, 220} without touching "spikes"
+    auto revised_cues = createEventSeries({90, 220});
+    revised_cues->setTimeFrame(dm.getTime(TimeKey("time")));
+    auto const rev = dm.reviseDataInPlace(
+            cues_id,
+            revised_cues,
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::InPlaceRevision,
+                    .allow_destructive_manual_overwrite = true});
+    REQUIRE(rev.ok());
+
+    // Row 0 [90, 105) -> {95} (1); Row 1 [220, 235) -> {} (0)
+    CHECK(hosted->getColumn(0) == std::vector<float>{1.0f, 0.0f});
+
+    // Post-build binding row-count mismatch (1 cue != 2 rows) degrades gracefully to NaN without throwing
+    (void) revised_cues->removeEvent(ClockTicks{220});
+    REQUIRE(revised_cues->size() == 1U);
+    auto const nan_col = hosted->getColumn(0);
+    REQUIRE(nan_col.size() == 2U);
+    CHECK(std::isnan(nan_col[0]));
+    CHECK(std::isnan(nan_col[1]));
+}

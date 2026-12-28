@@ -384,7 +384,7 @@ std::optional<ColumnAggregatorExpansion> RasterEventsRelativeAggregator::expand(
     TensorBuilders::ColumnRecipe recipe;
     recipe.column_name = args.output_name;
     recipe.source_key = args.source_key;
-    recipe.pipeline_json = normalizeEventsRelativePipelineJson(args.store_key);
+    recipe.pipeline_json = normalizeEventsRelativePipelineJson(bindingStoreKey(args));
     return ColumnAggregatorExpansion{.columns = {std::move(recipe)}};
 }
 
@@ -410,7 +410,7 @@ std::optional<ColumnAggregatorExpansion> TrialRelativeEventCountAggregator::expa
     TensorBuilders::ColumnRecipe recipe;
     recipe.column_name = args.output_name;
     recipe.source_key = args.source_key;
-    recipe.pipeline_json = normalizeEventsRelativePipelineJson(args.store_key);
+    recipe.pipeline_json = normalizeEventsRelativePipelineJson(bindingStoreKey(args));
     recipe.pipeline_json.erase(recipe.pipeline_json.size() - 1);
     recipe.pipeline_json += R"(, "range_reduction": {"reduction_name": "EventCountInWindow", "parameters": {"window_start": )" +
                             std::to_string(args.window_start) + R"(, "window_end": )" + std::to_string(args.window_end) +
