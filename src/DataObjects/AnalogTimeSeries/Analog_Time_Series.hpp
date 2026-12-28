@@ -1,11 +1,27 @@
 #ifndef ANALOG_TIME_SERIES_HPP
 #define ANALOG_TIME_SERIES_HPP
 
+/**
+ * @file Analog_Time_Series.hpp
+ * @brief Immutable continuous or sparsely sampled analog float time series with pluggable storage backends.
+ *
+ * `AnalogTimeSeries` pairs a type-erased float sample storage (`Vector`, `View`, `MemoryMapped`,
+ * `TensorColumn`, or `LazyView`) with a `TimeIndexStorage` (`Dense` or `Sparse`) and an optional
+ * `TimeFrame`. Sample payloads are immutable after construction; physical-time queries and
+ * zero-copy Copy-on-Write views resolve `ClockTicks` / `ClockTicksInterval` inputs internally
+ * against `_time_frame` (falling back 1:1 when unbound).
+ *
+ * @note Owns float sample storage, `TimeIndexStorage`, zero-copy range slicing, and `ContainerIdentity`;
+ *       does not own file I/O formats, cross-container orchestration, or rendering geometry.
+ */
+
 #include "Entity/ContainerIdentity.hpp"
 #include "Observer/Observer_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
+#include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
 #include "storage/AnalogDataStorage.hpp"
 #include "storage/LazyAnalogDataStorage.hpp"
@@ -278,6 +294,27 @@ public:
             TimeFrameIndex end_time);
 
     /**
+     * @brief Create a snapshot CoW view filtering by an inclusive physical `ClockTicksInterval`.
+     *
+     * Resolves @p interval against @p source's `TimeFrame` to the exact inclusive range of frames
+     * whose timestamps lie within `[interval.start, interval.end]` (1:1 fallback when unbound).
+     * Returns `nullptr` if @p source is `nullptr`, or an empty view preserving `TimeFrame` when no
+     * frames fall in range.
+     */
+    [[nodiscard]] static std::shared_ptr<AnalogTimeSeries> createView(
+            std::shared_ptr<AnalogTimeSeries const> const & source,
+            ClockTicksInterval const & interval);
+
+    /**
+     * @brief Create a snapshot CoW view filtering by inclusive physical `[start_time, end_time]` bounds.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] static std::shared_ptr<AnalogTimeSeries> createView(
+            std::shared_ptr<AnalogTimeSeries const> const & source,
+            ClockTicks start_time,
+            ClockTicks end_time);
+
+    /**
      * @brief Create an AnalogTimeSeries from a custom storage backend
      *
      * General-purpose factory that accepts a type-erased storage wrapper and
@@ -368,6 +405,21 @@ public:
                                                                       TimeFrameIndex end_time,
                                                                       TimeFrame const * source_timeFrame) const;
 
+    /**
+     * @brief Get a zero-copy span of sample values within an inclusive physical `ClockTicksInterval`.
+     *
+     * Resolves @p interval against `_time_frame` to the exact inclusive range of frames whose
+     * timestamps lie within `[interval.start, interval.end]` (1:1 fallback when unbound). Returns
+     * an empty span for inverted intervals, empty clocks, out-of-range bounds, or non-contiguous storage.
+     */
+    [[nodiscard]] std::span<float const> getDataInRange(ClockTicksInterval const & interval) const;
+
+    /**
+     * @brief Get a zero-copy span of sample values within inclusive physical `[start_time, end_time]` bounds.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] std::span<float const> getDataInRange(ClockTicks start_time, ClockTicks end_time) const;
+
     // ========== Time-Value Range Access ==========
 
     /**
@@ -400,6 +452,25 @@ public:
          * @brief Get the value of this sample (for ValueElement concept)
          * @return float The sample value
          */
+        [[nodiscard]] constexpr float value() const noexcept { return _value; }
+    };
+
+    /**
+     * @brief Single sample in physical `ClockTicks` time.
+     *
+     * Exposes a physical `ClockTicks` timestamp via `clock_ticks` / `time()` and a `float`
+     * sample payload via `value()`.
+     */
+    struct ClockTicksValuePoint {
+        ClockTicks clock_ticks{ClockTicks(0)};
+        float _value{0.0f};
+
+        constexpr ClockTicksValuePoint() = default;
+        constexpr ClockTicksValuePoint(ClockTicks ticks, float val) noexcept
+            : clock_ticks(ticks),
+              _value(val) {}
+
+        [[nodiscard]] constexpr ClockTicks time() const noexcept { return clock_ticks; }
         [[nodiscard]] constexpr float value() const noexcept { return _value; }
     };
 
@@ -583,6 +654,63 @@ public:
     [[nodiscard]] TimeValueSpanPair getTimeValueSpanInTimeFrameIndexRange(TimeFrameIndex start_time,
                                                                           TimeFrameIndex end_time,
                                                                           TimeFrame const * source_timeFrame) const;
+
+    /**
+     * @brief Get a lazy random-access range of `ClockTicksValuePoint` samples within an inclusive
+     *        physical `ClockTicksInterval`.
+     *
+     * Resolves @p interval against `_time_frame` (1:1 fallback when unbound) and maps each
+     * yielded sample's stored index to physical `ClockTicks` on demand.
+     *
+     * @note The returned lazy view borrows `*this` and its currently bound `TimeFrame`; callers
+     *       must keep this series alive and not replace its `TimeFrame` via `setTimeFrame()`
+     *       while iterating.
+     */
+    [[nodiscard]] auto viewInRange(ClockTicksInterval const & interval) const {
+        size_t start_idx = 0U;
+        size_t end_exclusive = 0U;
+        if (auto const resolved = _resolveClockTicksRange(interval); resolved.has_value()) {
+            auto const start_opt = _findDataArrayIndexGreaterOrEqual(resolved->start);
+            auto const end_opt = _findDataArrayIndexLessOrEqual(resolved->end);
+            if (start_opt.has_value() && end_opt.has_value() &&
+                start_opt->getValue() <= end_opt->getValue()) {
+                start_idx = start_opt->getValue();
+                end_exclusive = end_opt->getValue() + 1U;
+            }
+        }
+        TimeFrame const * time_frame = _time_frame.get();
+        return std::views::iota(start_idx, end_exclusive) |
+               std::views::transform([this, time_frame](size_t i) -> ClockTicksValuePoint {
+                   TimeFrameIndex const idx = _getTimeFrameIndexAtDataArrayIndex(DataArrayIndex(i));
+                   ClockTicks const ticks =
+                           (time_frame != nullptr && time_frame->getTotalFrameCount() > 0)
+                                   ? time_frame->getTimeAtIndex(idx)
+                                   : ClockTicks{idx.getValue()};
+                   return ClockTicksValuePoint{ticks, _getDataAtDataArrayIndex(DataArrayIndex(i))};
+               });
+    }
+
+    /**
+     * @brief Get a lazy random-access range of `ClockTicksValuePoint` samples within inclusive
+     *        physical `[start_time, end_time]` bounds.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] auto viewInRange(ClockTicks start_time, ClockTicks end_time) const {
+        return viewInRange(ClockTicksInterval{start_time, end_time});
+    }
+
+    /**
+     * @brief Get a zero-copy value span paired with a storage `TimeIndexRange` within an inclusive
+     *        physical `ClockTicksInterval`.
+     */
+    [[nodiscard]] TimeValueSpanPair getTimeValueSpanInRange(ClockTicksInterval const & interval) const;
+
+    /**
+     * @brief Get a zero-copy value span paired with a storage `TimeIndexRange` within inclusive
+     *        physical `[start_time, end_time]` bounds.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] TimeValueSpanPair getTimeValueSpanInRange(ClockTicks start_time, ClockTicks end_time) const;
 
     /**
      * @brief Get all samples as time-value pairs for range-based iteration
@@ -777,6 +905,24 @@ private:
      */
     [[nodiscard]] std::optional<DataArrayIndex> _findDataArrayIndexLessOrEqual(TimeFrameIndex target_time) const;
 
+    /**
+     * @brief Resolve a physical `ClockTicks` timestamp into this series' storage `TimeFrameIndex`.
+     *
+     * Falls back 1:1 to `TimeFrameIndex{time.getValue()}` when unbound (`_time_frame == nullptr`).
+     */
+    [[nodiscard]] std::optional<TimeFrameIndex> _resolveClockTicks(
+            ClockTicks time,
+            ClockLookupMode mode = ClockLookupMode::Nearest) const;
+
+    /**
+     * @brief Resolve an inclusive physical `ClockTicksInterval` to the exact inclusive range of
+     *        storage `TimeFrameIndex` frames whose clock timestamps lie within `[start, end]`.
+     *
+     * Returns `std::nullopt` for inverted intervals, empty clocks, or out-of-range bounds.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> _resolveClockTicksRange(
+            ClockTicksInterval const & interval) const;
+
 public:
     // ========== Iteration & Access ==========
 
@@ -835,6 +981,20 @@ public:
         }
         return std::nullopt;
     }
+
+    /**
+     * @brief Get sample value at a physical `ClockTicks` timestamp.
+     *
+     * Resolves @p time against `_time_frame` under @p mode (`Nearest` default, `Exact` opt-in;
+     * 1:1 fallback when unbound), then looks up the exact sample at the resolved frame index.
+     *
+     * @param time Physical clock timestamp to query.
+     * @param mode Lookup policy (`Nearest` default, `Exact` opt-in).
+     * @return Sample value if the resolved frame exists in storage, `std::nullopt` otherwise.
+     */
+    [[nodiscard]] std::optional<float> getAtTime(
+            ClockTicks time,
+            ClockLookupMode mode = ClockLookupMode::Nearest) const;
 
     // ========== Materialization ==========
 

@@ -159,6 +159,27 @@ std::shared_ptr<AnalogTimeSeries> AnalogTimeSeries::createView(
     return result;
 }
 
+std::shared_ptr<AnalogTimeSeries> AnalogTimeSeries::createView(
+        std::shared_ptr<AnalogTimeSeries const> const & source,
+        ClockTicksInterval const & interval) {
+    if (!source) {
+        return nullptr;
+    }
+    auto const resolved = source->_resolveClockTicksRange(interval);
+    if (!resolved.has_value()) {
+        return createView(source, TimeFrameIndex{1}, TimeFrameIndex{0});
+    }
+    return createView(source, resolved->start, resolved->end);
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+std::shared_ptr<AnalogTimeSeries> AnalogTimeSeries::createView(
+        std::shared_ptr<AnalogTimeSeries const> const & source,
+        ClockTicks const start_time,
+        ClockTicks const end_time) {
+    return createView(source, ClockTicksInterval{start_time, end_time});
+}
+
 std::shared_ptr<AnalogTimeSeries> AnalogTimeSeries::createFromStorage(
         AnalogDataStorageWrapper storage,
         std::shared_ptr<TimeIndexStorage> time_storage) {
@@ -294,6 +315,91 @@ std::span<float const> AnalogTimeSeries::getDataInTimeFrameIndexRange(TimeFrameI
     return getDataInTimeFrameIndexRange(target_start_index, target_end_index);
 }
 
+std::span<float const> AnalogTimeSeries::getDataInRange(ClockTicksInterval const & interval) const {
+    auto const resolved = _resolveClockTicksRange(interval);
+    if (!resolved.has_value()) {
+        return {};
+    }
+    return getDataInTimeFrameIndexRange(resolved->start, resolved->end);
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+std::span<float const> AnalogTimeSeries::getDataInRange(
+        ClockTicks const start_time,
+        ClockTicks const end_time) const {
+    return getDataInRange(ClockTicksInterval{start_time, end_time});
+}
+
+std::optional<float> AnalogTimeSeries::getAtTime(
+        ClockTicks const time,
+        ClockLookupMode const mode) const {
+    auto const resolved = _resolveClockTicks(time, mode);
+    if (!resolved.has_value()) {
+        return std::nullopt;
+    }
+    return getAtTime(*resolved);
+}
+
+std::optional<TimeFrameIndex> AnalogTimeSeries::_resolveClockTicks(
+        ClockTicks const time,
+        ClockLookupMode const mode) const {
+    if (!_time_frame) {
+        return TimeFrameIndex{time.getValue()};
+    }
+    return _time_frame->resolveIndexAtTime(time, mode);
+}
+
+std::optional<TimeFrameInterval> AnalogTimeSeries::_resolveClockTicksRange(
+        ClockTicksInterval const & interval) const {
+    if (interval.start > interval.end) {
+        return std::nullopt;
+    }
+    if (!_time_frame) {
+        return TimeFrameInterval{
+                TimeFrameIndex{interval.start.getValue()},
+                TimeFrameIndex{interval.end.getValue()}};
+    }
+    int const frame_count = _time_frame->getTotalFrameCount();
+    if (frame_count <= 0) {
+        return std::nullopt;
+    }
+
+    auto const last_valid_idx = TimeFrameIndex{static_cast<std::int64_t>(frame_count - 1)};
+    ClockTicks const first_tick = _time_frame->getTimeAtIndex(TimeFrameIndex{0});
+    ClockTicks const last_tick = _time_frame->getTimeAtIndex(last_valid_idx);
+
+    if (interval.end < first_tick || interval.start > last_tick) {
+        return std::nullopt;
+    }
+
+    TimeFrameIndex const start_idx =
+            _time_frame->getIndexAtTime(interval.start, /*preceding=*/false);
+
+    TimeFrameIndex end_idx = last_valid_idx;
+    if (interval.end < last_tick) {
+        TimeFrameIndex candidate =
+                _time_frame->getIndexAtTime(interval.end, /*preceding=*/false);
+        if (_time_frame->getTimeAtIndex(candidate) == interval.end) {
+            while (candidate < last_valid_idx &&
+                   _time_frame->getTimeAtIndex(TimeFrameIndex{candidate.getValue() + 1}) ==
+                           interval.end) {
+                candidate = TimeFrameIndex{candidate.getValue() + 1};
+            }
+            end_idx = candidate;
+        } else {
+            if (candidate <= TimeFrameIndex{0}) {
+                return std::nullopt;
+            }
+            end_idx = TimeFrameIndex{candidate.getValue() - 1};
+        }
+    }
+
+    if (start_idx > end_idx) {
+        return std::nullopt;
+    }
+    return TimeFrameInterval{start_idx, end_idx};
+}
+
 
 // ========== TimeFrame Support ==========
 
@@ -403,4 +509,20 @@ AnalogTimeSeries::TimeValueSpanPair AnalogTimeSeries::getTimeValueSpanInTimeFram
 
     // 3. Use the converted indices to get the data in the target timeframe
     return getTimeValueSpanInTimeFrameIndexRange(target_start_index, target_end_index);
+}
+
+AnalogTimeSeries::TimeValueSpanPair AnalogTimeSeries::getTimeValueSpanInRange(
+        ClockTicksInterval const & interval) const {
+    auto const resolved = _resolveClockTicksRange(interval);
+    if (!resolved.has_value()) {
+        return {std::span<float const>(), this, DataArrayIndex(0), DataArrayIndex(0)};
+    }
+    return getTimeValueSpanInTimeFrameIndexRange(resolved->start, resolved->end);
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+AnalogTimeSeries::TimeValueSpanPair AnalogTimeSeries::getTimeValueSpanInRange(
+        ClockTicks const start_time,
+        ClockTicks const end_time) const {
+    return getTimeValueSpanInRange(ClockTicksInterval{start_time, end_time});
 }

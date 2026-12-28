@@ -1418,3 +1418,153 @@ TEST_CASE("AnalogTimeSeries preserves value-to-timestamp alignment for unsorted 
               std::vector<float>{1.0f, 2.0f, 9.0f});
     }
 }
+
+TEST_CASE("AnalogTimeSeries ClockTicks query and view interface", "[analog][timeseries][clock_ticks]") {
+    auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40});
+
+    SECTION("getAtTime supports Nearest, Exact, sparse gaps, unbound fallback, and empty clock") {
+        std::vector<float> const vals{1.5f, 3.5f, 5.5f};
+        std::vector<TimeFrameIndex> const idxs{
+                TimeFrameIndex{0}, TimeFrameIndex{2}, TimeFrameIndex{4}};
+        AnalogTimeSeries sparse(vals, idxs);
+        sparse.setTimeFrame(tf);
+
+        // Exact hit on populated frame (index 2 -> tick 20)
+        CHECK(sparse.getAtTime(ClockTicks{20}, ClockLookupMode::Exact) == 3.5f);
+        // Exact miss on sub-frame tick
+        CHECK_FALSE(sparse.getAtTime(ClockTicks{19}, ClockLookupMode::Exact).has_value());
+        // Nearest snaps tick 19 -> tick 20 (index 2)
+        CHECK(sparse.getAtTime(ClockTicks{19}) == 3.5f);
+        CHECK(sparse.getAtTime(ClockTicks{19}, ClockLookupMode::Nearest) == 3.5f);
+        // Sparse gap: tick 10 is an exact frame in tf (index 1) but has no stored sample
+        CHECK_FALSE(sparse.getAtTime(ClockTicks{10}, ClockLookupMode::Exact).has_value());
+        CHECK_FALSE(sparse.getAtTime(ClockTicks{11}, ClockLookupMode::Nearest).has_value());
+
+        // Unbound 1:1 fallback
+        AnalogTimeSeries unbound(vals, idxs);
+        CHECK(unbound.getAtTime(ClockTicks{2}, ClockLookupMode::Exact) == 3.5f);
+        CHECK_FALSE(unbound.getAtTime(ClockTicks{1}, ClockLookupMode::Nearest).has_value());
+
+        // Empty 0-frame clock returns nullopt
+        AnalogTimeSeries empty_clk(vals, idxs);
+        empty_clk.setTimeFrame(std::make_shared<TimeFrame>());
+        CHECK_FALSE(empty_clk.getAtTime(ClockTicks{0}).has_value());
+        CHECK_FALSE(empty_clk.getAtTime(ClockTicks{0}, ClockLookupMode::Exact).has_value());
+    }
+
+    SECTION("getDataInRange resolves inclusive ClockTicks bounds and edge cases") {
+        std::vector<float> const vals{10.0f, 20.0f, 30.0f, 40.0f, 50.0f};
+        AnalogTimeSeries series(vals, vals.size());
+        series.setTimeFrame(tf);
+
+        auto const span = series.getDataInRange(ClockTicksInterval{ClockTicks{10}, ClockTicks{30}});
+        REQUIRE(span.size() == 3);
+        CHECK(span[0] == 20.0f);
+        CHECK(span[1] == 30.0f);
+        CHECK(span[2] == 40.0f);
+
+        // Sub-frame bounds strictly inside [10, 30] exclude outer ticks
+        auto const inner = series.getDataInRange(ClockTicks{11}, ClockTicks{29});
+        REQUIRE(inner.size() == 1);
+        CHECK(inner[0] == 30.0f);
+
+        // Sub-frame gap containing no frames yields empty span
+        CHECK(series.getDataInRange(ClockTicks{11}, ClockTicks{19}).empty());
+        // Out-of-range and inverted intervals yield empty span
+        CHECK(series.getDataInRange(ClockTicks{50}, ClockTicks{60}).empty());
+        CHECK(series.getDataInRange(ClockTicks{-20}, ClockTicks{-1}).empty());
+        CHECK(series.getDataInRange(ClockTicks{30}, ClockTicks{10}).empty());
+
+        // Empty 0-frame clock yields empty span
+        AnalogTimeSeries empty_clk(vals, vals.size());
+        empty_clk.setTimeFrame(std::make_shared<TimeFrame>());
+        CHECK(empty_clk.getDataInRange(ClockTicks{0}, ClockTicks{100}).empty());
+
+        // Unbound 1:1 fallback
+        AnalogTimeSeries unbound(vals, vals.size());
+        auto const ub = unbound.getDataInRange(ClockTicks{1}, ClockTicks{3});
+        REQUIRE(ub.size() == 3);
+        CHECK(ub[0] == 20.0f);
+        CHECK(ub[2] == 40.0f);
+    }
+
+    SECTION("viewInRange yields physical ClockTicksValuePoint elements") {
+        std::vector<float> const vals{1.0f, 2.0f, 3.0f};
+        std::vector<TimeFrameIndex> const idxs{
+                TimeFrameIndex{0}, TimeFrameIndex{2}, TimeFrameIndex{4}};
+        AnalogTimeSeries sparse(vals, idxs);
+        sparse.setTimeFrame(tf);
+
+        auto view = sparse.viewInRange(ClockTicks{5}, ClockTicks{40});
+        static_assert(std::ranges::sized_range<decltype(view)>);
+        static_assert(std::ranges::random_access_range<decltype(view)>);
+
+        REQUIRE(std::ranges::size(view) == 2);
+        std::vector<AnalogTimeSeries::ClockTicksValuePoint> collected(view.begin(), view.end());
+        CHECK(collected[0].time() == ClockTicks{20});
+        CHECK(collected[0].value() == 2.0f);
+        CHECK(collected[1].time() == ClockTicks{40});
+        CHECK(collected[1].value() == 3.0f);
+
+        // Unbound fallback uses 1:1 ClockTicks
+        AnalogTimeSeries unbound(vals, idxs);
+        auto ub_view = unbound.viewInRange(ClockTicks{1}, ClockTicks{4});
+        REQUIRE(std::ranges::size(ub_view) == 2);
+        CHECK(ub_view[0].time() == ClockTicks{2});
+        CHECK(ub_view[1].time() == ClockTicks{4});
+    }
+
+    SECTION("getTimeValueSpanInRange pairs contiguous values with storage indices") {
+        std::vector<float> const vals{10.0f, 20.0f, 30.0f, 40.0f, 50.0f};
+        AnalogTimeSeries series(vals, vals.size());
+        series.setTimeFrame(tf);
+
+        auto const pair = series.getTimeValueSpanInRange(ClockTicks{10}, ClockTicks{30});
+        REQUIRE(pair.values.size() == 3);
+        REQUIRE(pair.time_indices.size() == 3);
+        CHECK(pair.values[0] == 20.0f);
+        CHECK(pair.values[2] == 40.0f);
+
+        auto it = pair.time_indices.begin();
+        CHECK(**it == TimeFrameIndex{1});
+        ++(*it);
+        CHECK(**it == TimeFrameIndex{2});
+        ++(*it);
+        CHECK(**it == TimeFrameIndex{3});
+
+        auto const empty_pair = series.getTimeValueSpanInRange(ClockTicks{11}, ClockTicks{19});
+        CHECK(empty_pair.values.empty());
+        CHECK(empty_pair.time_indices.empty());
+    }
+
+    SECTION("createView resolves ClockTicksInterval zero-copy and handles edge cases") {
+        std::vector<float> const vals{10.0f, 20.0f, 30.0f, 40.0f, 50.0f};
+        auto root = std::make_shared<AnalogTimeSeries>(vals, vals.size());
+        root->setTimeFrame(tf);
+        float const * const root_ptr = root->getAnalogTimeSeries().data();
+
+        auto view = AnalogTimeSeries::createView(root, ClockTicksInterval{ClockTicks{10}, ClockTicks{30}});
+        REQUIRE(view != nullptr);
+        REQUIRE(view->getNumSamples() == 3);
+        CHECK(view->getAnalogTimeSeries().data() == root_ptr + 1);
+        CHECK(view->getAnalogTimeSeries()[0] == 20.0f);
+        CHECK(view->getAnalogTimeSeries()[2] == 40.0f);
+        CHECK(view->getTimeFrame() == tf);
+
+        // Nested ClockTicks createView flattens to root pointer
+        auto nested = AnalogTimeSeries::createView(view, ClockTicks{20}, ClockTicks{30});
+        REQUIRE(nested->getNumSamples() == 2);
+        CHECK(nested->getAnalogTimeSeries().data() == root_ptr + 2);
+        CHECK(nested->getAnalogTimeSeries()[0] == 30.0f);
+
+        // Empty gap returns 0-sample view preserving TimeFrame
+        auto empty_view = AnalogTimeSeries::createView(root, ClockTicks{11}, ClockTicks{19});
+        REQUIRE(empty_view != nullptr);
+        CHECK(empty_view->getNumSamples() == 0);
+        CHECK(empty_view->getTimeFrame() == tf);
+
+        // Null source returns nullptr
+        std::shared_ptr<AnalogTimeSeries const> null_src;
+        CHECK(AnalogTimeSeries::createView(null_src, ClockTicks{0}, ClockTicks{10}) == nullptr);
+    }
+}

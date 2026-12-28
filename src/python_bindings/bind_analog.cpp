@@ -68,7 +68,7 @@ void init_analog(py::module_ & m) {
 
                 return py::make_tuple(times_arr, values_arr); }, "Return (times, values) as a tuple of NumPy arrays")
 
-            .def("getAtTime", &AnalogTimeSeries::getAtTime, py::arg("time"), "Value at a specific time (None if not found)")
+            .def("getAtTime", static_cast<std::optional<float> (AnalogTimeSeries::*)(TimeFrameIndex) const>(&AnalogTimeSeries::getAtTime), py::arg("time"), "Value at a specific time (None if not found)")
 
             // --- TimeFrame ---
             .def("setTimeFrame", &AnalogTimeSeries::setTimeFrame, py::arg("time_frame"))
