@@ -1,23 +1,23 @@
 #include "ImageTableModel.hpp"
 
-#include "Media/Image_Data.hpp"
+#include "Media/Media_Data.hpp"
 
 #include <iostream>
 
 ImageTableModel::ImageTableModel(QObject * parent)
     : QAbstractTableModel(parent) {}
 
-void ImageTableModel::setImages(ImageData const * imageData) {
+void ImageTableModel::setImages(MediaData const * mediaData) {
     beginResetModel();
     _display_data.clear();
 
-    if (imageData) {
-        int const total_frames = imageData->getTotalFrameCount();
+    if (mediaData) {
+        int const total_frames = mediaData->getTotalFrameCount();
         if (total_frames > 0) {
             _display_data.reserve(static_cast<std::size_t>(total_frames));
 
             for (int frame_index = 0; frame_index < total_frames; ++frame_index) {
-                std::string filename = imageData->GetFrameID(frame_index);
+                std::string filename = mediaData->GetFrameID(frame_index);
                 _display_data.push_back({frame_index, filename});
             }
         }

@@ -29,6 +29,9 @@ LoadResult HDF5FormatLoader::load(std::string const & filepath,
         case DM_DataType::Time:
             return loadIdentityTimeFrameHDF5(filepath, config);
 
+        case DM_DataType::Media:
+            return loadMediaDataHDF5(filepath, config);
+
         default:
             return LoadResult("HDF5 loader does not support data type: " + std::to_string(static_cast<int>(dataType)));
     }
@@ -46,6 +49,7 @@ bool HDF5FormatLoader::supportsFormat(std::string const & format, DM_DataType da
         case DM_DataType::DigitalInterval:
         case DM_DataType::Analog:
         case DM_DataType::Time:
+        case DM_DataType::Media:
             return true;
         default:
             return false;
@@ -95,6 +99,13 @@ std::vector<LoaderInfo> HDF5FormatLoader::getLoaderInfo() const {
              .description = "HDF5 identity TimeFrame from dataset shape",
              .supports_batch = false,
              .schema = getHDF5TimeFrameLoaderSchema(),
+             .file_filter = kHdf5Filter,
+             .is_directory = false},
+            {.format = "hdf5",
+             .data_type = DM_DataType::Media,
+             .description = "HDF5 3D uint16 image stack (MediaData)",
+             .supports_batch = false,
+             .schema = getHDF5MediaLoaderSchema(),
              .file_filter = kHdf5Filter,
              .is_directory = false},
     };
@@ -174,5 +185,16 @@ LoadResult HDF5FormatLoader::loadAnalogDataHDF5(std::string const & filepath,
 
     } catch (std::exception const & e) {
         return LoadResult("HDF5 AnalogTimeSeries loading failed: " + std::string(e.what()));
+    }
+}
+
+LoadResult HDF5FormatLoader::loadMediaDataHDF5(std::string const & filepath,
+                                               nlohmann::json const & config) {
+    try {
+        HDF5Loader const hdf5_loader;
+        return hdf5_loader.loadData(filepath, DM_DataType::Media, config);
+
+    } catch (std::exception const & e) {
+        return LoadResult("HDF5 MediaData loading failed: " + std::string(e.what()));
     }
 }

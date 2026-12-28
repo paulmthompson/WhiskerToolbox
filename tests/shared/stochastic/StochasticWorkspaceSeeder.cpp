@@ -146,8 +146,7 @@ void seedWorkspaceFamily(
             out_slots.push_back(HostedDataSlot{.key = "ten_lazy", .data_type = family});
             break;
         }
-        case DM_DataType::Video:
-        case DM_DataType::Images:
+        case DM_DataType::Media:
         case DM_DataType::RaggedAnalog:
         case DM_DataType::Time:
         case DM_DataType::Unknown:

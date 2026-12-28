@@ -3,14 +3,55 @@
 #include "../../core/FormatConfigValidation.hpp"
 #include "CoreUtilities/json_reflection.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "maskdata/Mask_Data_Image.hpp"
 #include "maskdata/Mask_Data_Image_Schema.hpp"
+#include "mediadata/Media_Data_Image.hpp"
+#include "mediadata/Media_Data_Image_Schema.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <iostream>
 #include <nlohmann/json.hpp>
+
+namespace {
+
+[[nodiscard]] nlohmann::json normalizeImageSequenceMediaConfig(nlohmann::json const & config) {
+    nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
+
+    // Accept legacy JSON array for file_extensions (e.g. [".png", ".jpg"])
+    if (obj.contains("file_extensions") && obj["file_extensions"].is_array()) {
+        std::string joined;
+        for (auto const & ext: obj["file_extensions"]) {
+            if (!ext.is_string()) {
+                continue;
+            }
+            if (!joined.empty()) {
+                joined.push_back(',');
+            }
+            joined += ext.get<std::string>();
+        }
+        obj["file_extensions"] = joined;
+    }
+
+    // Accept case-insensitive display_format strings ("gray" / "color")
+    if (obj.contains("display_format") && obj["display_format"].is_string()) {
+        std::string fmt_str = obj["display_format"].get<std::string>();
+        std::string lower = fmt_str;
+        std::ranges::transform(lower, lower.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (lower == "gray") {
+            obj["display_format"] = "Gray";
+        } else if (lower == "color") {
+            obj["display_format"] = "Color";
+        }
+    }
+
+    return obj;
+}
+
+}// namespace
 
 LoadResult OpenCVFormatLoader::load(std::string const & filepath,
                                     DM_DataType dataType,
@@ -18,6 +59,9 @@ LoadResult OpenCVFormatLoader::load(std::string const & filepath,
     switch (dataType) {
         case DM_DataType::Mask:
             return loadMaskDataImage(filepath, config);
+
+        case DM_DataType::Media:
+            return loadMediaDataImage(filepath, config);
 
         default:
             return LoadResult("OpenCV loader does not support data type: " + std::to_string(static_cast<int>(dataType)));
@@ -27,6 +71,11 @@ LoadResult OpenCVFormatLoader::load(std::string const & filepath,
 bool OpenCVFormatLoader::supportsFormat(std::string const & format, DM_DataType dataType) const {
     // Support image format for MaskData
     if (format == "image" && dataType == DM_DataType::Mask) {
+        return true;
+    }
+
+    // Support image-sequence format (and legacy "images" alias) for MediaData
+    if ((format == "image_sequence" || format == "images") && dataType == DM_DataType::Media) {
         return true;
     }
 
@@ -90,6 +139,14 @@ std::optional<std::string> OpenCVFormatLoader::validateLoadConfig(
         std::string const & format,
         DM_DataType dataType,
         nlohmann::json const & config) const {
+    if (dataType == DM_DataType::Media) {
+        return io::validateLoadConfig<ImageSequenceMediaLoadFormat>(
+                *this, format, dataType, normalizeImageSequenceMediaConfig(config),
+                "OpenCV image-sequence media load",
+                [](ImageSequenceMediaLoadFormat const & fmt) -> std::optional<std::string> {
+                    return validateImageSequenceMediaLoadFormat(fmt);
+                });
+    }
     return io::validateLoadConfig<ImageMaskLoadFormat>(
             *this, format, dataType, config, "OpenCV image mask load");
 }
@@ -116,6 +173,13 @@ std::vector<LoaderInfo> OpenCVFormatLoader::getLoaderInfo() const {
              .description = "OpenCV binary image masks (one file per frame)",
              .supports_batch = false,
              .schema = getImageMaskLoaderSchema(),
+             .file_filter = {},
+             .is_directory = true},
+            {.format = "image_sequence",
+             .data_type = DM_DataType::Media,
+             .description = "OpenCV image sequence directory (PNG, JPG, TIFF)",
+             .supports_batch = false,
+             .schema = getImageSequenceMediaLoaderSchema(),
              .file_filter = {},
              .is_directory = true},
     };
@@ -163,5 +227,37 @@ LoadResult OpenCVFormatLoader::loadMaskDataImage(std::string const & filepath,
 
     } catch (std::exception const & e) {
         return LoadResult("OpenCV image loading failed: " + std::string(e.what()));
+    }
+}
+
+LoadResult OpenCVFormatLoader::loadMediaDataImage(std::string const & filepath,
+                                                  nlohmann::json const & config) {
+    try {
+        nlohmann::json const obj = normalizeImageSequenceMediaConfig(config);
+        auto fmt_result = Neuralyzer::Reflection::parseJson<ImageSequenceMediaLoadFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("OpenCV image-sequence media load parsing failed: " +
+                              std::string(fmt_result.error().what()));
+        }
+
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("OpenCV image-sequence media load validation failed: " + *err);
+        }
+        if (auto err = validateImageSequenceMediaLoadFormat(fmt)) {
+            return LoadResult("OpenCV image-sequence media load validation failed: " + *err);
+        }
+
+        std::string load_error;
+        auto loaded_media = loadImageSequenceMedia(filepath, fmt, &load_error);
+        if (!loaded_media) {
+            return LoadResult(load_error.empty()
+                                      ? "Failed to load image-sequence MediaData from: " + filepath
+                                      : load_error);
+        }
+
+        return LoadResult(std::move(loaded_media));
+    } catch (std::exception const & e) {
+        return LoadResult("OpenCV image-sequence media loading failed: " + std::string(e.what()));
     }
 }

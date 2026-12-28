@@ -96,8 +96,7 @@ TimeIndexResult extractTimeIndices(
         }
 
         // Types without meaningful time indices
-        case DM_DataType::Video:
-        case DM_DataType::Images:
+        case DM_DataType::Media:
         case DM_DataType::RaggedAnalog:
         case DM_DataType::Tensor:
         case DM_DataType::Time:

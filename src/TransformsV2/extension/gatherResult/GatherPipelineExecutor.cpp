@@ -9,7 +9,6 @@
 #include "TransformsV2/core/RangeReductionRegistry.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/extension/RangeReductionTypes.hpp"
-#include "TypeTraits/DataTypeTraits.hpp"
 
 #include <cmath>
 #include <memory>
@@ -210,6 +209,11 @@ namespace {
 
 namespace {
 
+template<typename T>
+concept GatherablePipelineSource =
+        (ViewableDataType<T> || ViewableDataTypeInt64<T> || ClockTicksViewableDataType<T>) &&
+        requires { typename element_type_of<T>::type; };
+
 [[nodiscard]] std::expected<std::vector<float>, PipelineError> gatherAndExecutePipelineImpl(
         DataTypeVariant const & source,
         std::shared_ptr<DigitalIntervalSeries const> intervals,
@@ -238,11 +242,10 @@ namespace {
                             .message = "gatherAndExecutePipeline: source container pointer is null"});
                 }
 
-                constexpr bool can_gather =
-                        ViewableDataType<T> ||
-                        ViewableDataTypeInt64<T>;
-
-                if constexpr (can_gather) {
+                // Gather is supported for complete viewable types that expose createView()
+                // and an element_type_of<T> specialization.
+                if constexpr (GatherablePipelineSource<T>) {
+                    // GatherResult converts interval bounds to the source TimeFrame at query time.
                     auto gather = GatherResult<T>::create(ptr, intervals);
 
                     std::vector<float> result;

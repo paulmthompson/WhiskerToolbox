@@ -94,3 +94,13 @@ ParameterSchema getHDF5TimeFrameLoaderSchema() {
                 "Row index for 2D datasets (default: 0)";
     });
 }
+
+ParameterSchema getHDF5MediaLoaderSchema() {
+    using parameter_schema::detail::extractParameterSchema;
+    using parameter_schema::detail::requireField;
+
+    return extractParameterSchema<HDF5MediaLoadFormat>([](ParameterSchema & schema) {
+        requireField(schema, "data_key").tooltip =
+                "HDF5 3D uint16 dataset path [frames, height, width] (default: Data)";
+    });
+}

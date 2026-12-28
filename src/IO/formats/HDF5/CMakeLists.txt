@@ -46,6 +46,7 @@ target_link_libraries(DataManagerHDF5 PRIVATE
     DataTypeEnum
     WhiskerToolbox::LineData
     WhiskerToolbox::MaskData
+    WhiskerToolbox::MediaData
     WhiskerToolbox::DigitalTimeSeries   # For DigitalEventSeries
     WhiskerToolbox::AnalogTimeSeries    # For AnalogTimeSeries
     WhiskerToolbox::TimeFrame           # For identity TimeFrame loading

@@ -177,6 +177,7 @@ target_link_libraries(SchemaLoadContract_test
         WhiskerToolbox::DigitalTimeSeries
         WhiskerToolbox::LineData
         WhiskerToolbox::MaskData
+        WhiskerToolbox::MediaData
         WhiskerToolbox::PointData
         WhiskerToolbox::TensorData
         WhiskerToolbox::TimeFrame
@@ -201,9 +202,17 @@ if(ENABLE_OPENCV)
     target_compile_definitions(SchemaLoadContract_test PRIVATE ENABLE_OPENCV)
 endif()
 
+if(ENABLE_FFMPEG)
+    target_compile_definitions(SchemaLoadContract_test PRIVATE ENABLE_FFMPEG)
+endif()
+
 if(ENABLE_PARQUET)
     target_compile_definitions(SchemaLoadContract_test PRIVATE ENABLE_PARQUET)
 endif()
+
+target_compile_definitions(SchemaLoadContract_test PRIVATE
+    TEST_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
 
 target_include_directories(SchemaLoadContract_test PRIVATE
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/WhiskerToolbox>"

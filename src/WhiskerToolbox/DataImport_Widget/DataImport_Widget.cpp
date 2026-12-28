@@ -24,13 +24,14 @@ struct StandardImportType {
     DM_DataType dm_type;
 };
 
-constexpr std::array<StandardImportType, 8> kStandardImportTypes = {{
+constexpr std::array<StandardImportType, 9> kStandardImportTypes = {{
         {.type_id = "TimeFrame", .display_name = "Time Frame", .dm_type = DM_DataType::Time},
         {.type_id = "AnalogTimeSeries", .display_name = "Analog Time Series", .dm_type = DM_DataType::Analog},
         {.type_id = "DigitalEventSeries", .display_name = "Digital Event Series", .dm_type = DM_DataType::DigitalEvent},
         {.type_id = "DigitalIntervalSeries", .display_name = "Digital Interval Series", .dm_type = DM_DataType::DigitalInterval},
         {.type_id = "LineData", .display_name = "Line Data", .dm_type = DM_DataType::Line},
         {.type_id = "MaskData", .display_name = "Mask Data", .dm_type = DM_DataType::Mask},
+        {.type_id = "MediaData", .display_name = "Media Data", .dm_type = DM_DataType::Media},
         {.type_id = "PointData", .display_name = "Point Data", .dm_type = DM_DataType::Points},
         {.type_id = "TensorData", .display_name = "Tensor Data", .dm_type = DM_DataType::Tensor},
 }};

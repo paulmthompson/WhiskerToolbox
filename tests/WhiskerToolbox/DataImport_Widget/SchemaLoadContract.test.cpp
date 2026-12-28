@@ -23,6 +23,7 @@
 #include "IO/core/LoaderRegistry.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -72,6 +73,8 @@ std::string dataTypeToCommandString(DM_DataType type) {
             return "LineData";
         case DM_DataType::Mask:
             return "MaskData";
+        case DM_DataType::Media:
+            return "MediaData";
         case DM_DataType::Analog:
             return "AnalogTimeSeries";
         case DM_DataType::DigitalEvent:
@@ -461,6 +464,32 @@ private:
                  .filepath = image_mask_dir.string(),
                  .sparse_config = nlohmann::json::object(),
                  .expected_key_count = 1});
+        addCase("image_sequence", DM_DataType::Media,
+                {.case_name = "opencv_image_sequence_media_default",
+                 .filepath = image_mask_dir.string(),
+                 .sparse_config = nlohmann::json::object(),
+                 .expected_key_count = 1});
+        addCase("image_sequence", DM_DataType::Media,
+                {.case_name = "opencv_image_sequence_media_gray",
+                 .filepath = image_mask_dir.string(),
+                 .sparse_config = nlohmann::json{{"file_extensions", ".png"},
+                                                 {"display_format", "Gray"},
+                                                 {"sort_by_name", true}},
+                 .expected_key_count = 1});
+#endif
+
+#ifdef ENABLE_FFMPEG
+        {
+            std::filesystem::path const video_fixture =
+                    std::filesystem::path(TEST_SOURCE_DIR) /
+                    "tests/DataManager/data/Media/test_each_frame_number.mp4";
+            REQUIRE(std::filesystem::exists(video_fixture));
+            addCase("video", DM_DataType::Media,
+                    {.case_name = "ffmpeg_video_media",
+                     .filepath = video_fixture.string(),
+                     .sparse_config = nlohmann::json::object(),
+                     .expected_key_count = 1});
+        }
 #endif
 
 #ifdef ENABLE_HDF5
@@ -511,6 +540,13 @@ private:
             };
             file.createDataSet("x", vlen_float, frame_space).write(x_vlen, vlen_float);
             file.createDataSet("y", vlen_float, frame_space).write(y_vlen, vlen_float);
+
+            // 3D uint16 image stack for HDF5 MediaData ([2 frames, 4 height, 4 width])
+            std::vector<uint16_t> const media_vol(std::size_t{2} * 4U * 4U, 1000U);
+            hsize_t const media_dims[3] = {2, 4, 4};
+            H5::DataSpace const media_space(3, media_dims);
+            file.createDataSet("Data", H5::PredType::NATIVE_UINT16, media_space)
+                    .write(media_vol.data(), H5::PredType::NATIVE_UINT16);
         }
 
         addCase("hdf5", DM_DataType::Mask,
@@ -555,6 +591,11 @@ private:
                 {.case_name = "hdf5_identity_timeframe",
                  .filepath = h5_path,
                  .sparse_config = nlohmann::json{{"data_key", "ttl"}},
+                 .expected_key_count = 1});
+        addCase("hdf5", DM_DataType::Media,
+                {.case_name = "hdf5_3d_media_volume",
+                 .filepath = h5_path,
+                 .sparse_config = nlohmann::json{{"data_key", "Data"}},
                  .expected_key_count = 1});
 #endif
 

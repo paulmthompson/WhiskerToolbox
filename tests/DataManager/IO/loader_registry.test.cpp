@@ -966,13 +966,13 @@ TEST_CASE("CapnProtoFormatLoader Line loader and saver schemas are annotated",
 #endif
 
 #ifdef ENABLE_HDF5
-TEST_CASE("HDF5FormatLoader exposes path-free annotated schemas for all 6 data types",
+TEST_CASE("HDF5FormatLoader exposes path-free annotated schemas for all 7 data types",
           "[LoaderRegistry][HDF5FormatLoader]") {
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<HDF5FormatLoader>());
 
     auto const all_hdf5 = registry.getSupportedLoadFormats();
-    REQUIRE(all_hdf5.size() == 6);
+    REQUIRE(all_hdf5.size() == 7);
 
     for (auto const & info: all_hdf5) {
         INFO("Checking HDF5 schema for: " << info.description);
@@ -1055,6 +1055,16 @@ TEST_CASE("HDF5FormatLoader exposes path-free annotated schemas for all 6 data t
         REQUIRE(tl != nullptr);
         CHECK(tl->type_name == "enum");
         CHECK(tl->allowed_values == std::vector<std::string>{"identity"});
+    }
+
+    SECTION("HDF5MediaLoadFormat via getLoaderInfo") {
+        auto loaders = registry.getSupportedLoadFormats(DM_DataType::Media);
+        REQUIRE(loaders.size() == 1);
+        auto const & schema = loaders[0].schema;
+        REQUIRE(schema.fields.size() == 1);
+        auto const * dk = schema.field("data_key");
+        REQUIRE(dk != nullptr);
+        CHECK_FALSE(dk->tooltip.empty());
     }
 }
 #endif

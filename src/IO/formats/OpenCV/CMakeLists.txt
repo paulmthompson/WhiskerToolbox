@@ -14,6 +14,10 @@ set(DATAMANAGER_OPENCV_SOURCES
     maskdata/Mask_Data_Image.cpp
     maskdata/Mask_Data_Image_Schema.hpp
     maskdata/Mask_Data_Image_Schema.cpp
+    mediadata/Media_Data_Image.hpp
+    mediadata/Media_Data_Image.cpp
+    mediadata/Media_Data_Image_Schema.hpp
+    mediadata/Media_Data_Image_Schema.cpp
 )
 
 add_library(DataManagerOpenCV STATIC ${DATAMANAGER_OPENCV_SOURCES})
@@ -36,6 +40,7 @@ target_link_libraries(DataManagerOpenCV PRIVATE
     ParameterSchema
     DataTypeEnum
     WhiskerToolbox::MaskData
+    WhiskerToolbox::MediaData
     opencv_core opencv_imgproc opencv_imgcodecs  # OpenCV components
     spdlog::spdlog
 )

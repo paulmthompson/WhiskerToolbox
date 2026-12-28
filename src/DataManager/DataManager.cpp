@@ -186,11 +186,7 @@ template<typename ElemT, typename TimeProj = DefaultTimeFrameIndexProjection>
     return std::visit(
             [](auto const & ptr) -> DM_DataType {
                 using DataT = std::decay_t<decltype(*ptr)>;
-                if constexpr (std::is_same_v<DataT, MediaData>) {
-                    return ptr ? ptr->dmDataType() : DM_DataType::Video;
-                } else {
-                    return DataT::DataTraits::dm_data_type;
-                }
+                return DataT::DataTraits::dm_data_type;
             },
             variant);
 }
@@ -260,11 +256,11 @@ void DataManager::_createDefaultSessionEntities() {
             &syncTimeFrameVersionCallback);
     _times_by_id[time_clock_id] = default_tf;
 
-    auto default_media = std::make_shared<EmptyMediaData>();
+    auto default_media = std::make_shared<MediaData>();
     default_media->setTimeFrame(default_tf);
     EntityId const media_cid = _entity_registry->registerContainer(
             "media",
-            default_media->dmDataType(),
+            MediaData::DataTraits::dm_data_type,
             time_clock_id,
             NotifyObservers::No,
             default_media->version(),
@@ -855,12 +851,7 @@ ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
                     replaced_observer_target = std::static_pointer_cast<ObserverData>(old_ptr);
                 }
 
-                DM_DataType expected_dt = DM_DataType::Unknown;
-                if constexpr (std::is_same_v<DataT, MediaData>) {
-                    expected_dt = new_ptr->dmDataType();
-                } else {
-                    expected_dt = DataT::DataTraits::dm_data_type;
-                }
+                DM_DataType const expected_dt = DataT::DataTraits::dm_data_type;
 
                 if (new_ptr == old_ptr) {
                     RevisionApplyResult const rev = _entity_registry->applyContainerRevision(
@@ -1147,12 +1138,7 @@ ContainerWriteResult DataManager::writeData(
                                   std::is_same_v<DataT, DigitalIntervalSeries>) {
                         return ptr->tryBindFreshContainer(_entity_registry, bind_request);
                     } else {
-                        DM_DataType expected_dt = DM_DataType::Unknown;
-                        if constexpr (std::is_same_v<DataT, MediaData>) {
-                            expected_dt = ptr->dmDataType();
-                        } else {
-                            expected_dt = DataT::DataTraits::dm_data_type;
-                        }
+                        DM_DataType const expected_dt = DataT::DataTraits::dm_data_type;
                         EntityId const preview_cid =
                                 (ptr->containerIdentity().owns_detached_preview_slot &&
                                  ptr->containerId().isValid())
