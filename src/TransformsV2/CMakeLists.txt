@@ -28,6 +28,8 @@ set(TRANSFORM_V2_SOURCES
         core/SegmentGapPolicy.cpp
         core/TensorColumnBuilders.hpp
         core/TensorColumnBuilders.cpp
+        core/TensorColumnInvalidation.hpp
+        core/TensorColumnInvalidation.cpp
         core/TransformCouplingCatalog.hpp
         core/TransformCouplingCatalog.cpp
 

@@ -23,8 +23,10 @@ TensorDesign (assembly)  →  TensorData::createFromLazyColumns()
 
 | File | Description |
 |------|-------------|
-| `src/TransformsV2/core/TensorColumnBuilders.hpp` | Public API: `ColumnRecipe`, builder functions |
-| `src/TransformsV2/core/TensorColumnBuilders.cpp` | Implementation |
+| `src/TransformsV2/core/TensorColumnBuilders.hpp` | Public API: `ColumnRecipe`, column provider builder functions |
+| `src/TransformsV2/core/TensorColumnBuilders.cpp` | Bulk `(TimeIndexStorage, TimeFrame)` & interval gather provider implementation |
+| `src/TransformsV2/core/TensorColumnInvalidation.hpp` | `DataManager` `ObserverData` → `LazyInvalidationRelay` wiring (`buildInvalidationWiringFn*`) |
+| `src/TransformsV2/core/TensorColumnInvalidation.cpp` | Multi-source-per-column observer subscription & teardown implementation |
 
 ## ColumnRecipe
 
@@ -48,11 +50,11 @@ Interval-row data columns route through row-gather geometry resolution before `b
 | Function | Row type | Description |
 |----------|----------|-------------|
 | `buildIntervalPropertyProvider` | Interval | Extract start, end, or duration from row intervals |
-| `buildAnalogSampleAtOffsetProvider` | Timestamp | Sample analog at `row_time + offset` |
-| `buildPipelineColumnProvider` | Timestamp | Passthrough or pipeline per timestamp row |
+| `buildAnalogSampleAtOffsetProvider` | Timestamp | Sample analog at `row_time + offset` (same-clock `TimeFrameIndex`) |
+| `buildPipelineColumnProvider` | Timestamp | Passthrough or pipeline over shared `(TimeIndexStorage, row_time_frame)` (fast bulk index-space copy/merge on matching clocks; on-the-fly physical `ClockTicks` preceding-sample lookup within `[first_tick, last_tick]` across heterogeneous clocks) |
 | `buildIntervalPipelineProvider` | Interval | Gather + pipeline + range reduction per interval |
-| `buildProviderFromRecipe` | Either | Dispatch from `ColumnRecipe` + JSON pipeline |
-| `buildInvalidationWiringFn` | — | Observer callbacks → column cache invalidation |
+| `buildProviderFromRecipe` | Either | Dispatch from `ColumnRecipe` + JSON pipeline (`(TimeIndexStorage, row_time_frame)` or `vector<TimeFrameIndex>` convenience overloads) |
+| `buildInvalidationWiringFn*` | — | Multi-source-per-column `ObserverData` → `LazyInvalidationRelay` wiring (implemented in [`TensorColumnInvalidation`](TensorColumnInvalidation.qmd)) |
 
 Interval-row pipelines **must** end with a `range_reduction` (e.g. `MeanValue`, `EventCount`). Timestamp-row pipelines must **not** have a terminal range reduction.
 

@@ -45,11 +45,7 @@ namespace {
         return result;
     }
 
-    std::vector<std::string> step_names;
-    step_names.reserve(pipeline.size());
-    for (std::size_t i = 0; i < pipeline.size(); ++i) {
-        step_names.push_back(pipeline.getStepName(i));
-    }
+    auto const step_names = pipeline.getStepNames();
 
     auto const chain = resolveTypeChain(*input_container, step_names);
     if (!chain.all_valid) {

@@ -31,6 +31,7 @@
 
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "TimeFrame/TimeIndexStorage.hpp"
 
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
@@ -1396,4 +1397,75 @@ TEST_CASE("Interval column builders isolate lazy closures from post-build interv
     auto unbound_prop = buildIntervalPropertyProvider(unbound_no_tf, IntervalProperty::Duration);
     REQUIRE(unbound_prop.has_value());
     CHECK((*unbound_prop)() == std::vector<float>{10.0f, 20.0f});
+}
+
+TEST_CASE("Shared TimeIndexStorage timestamp column builders resolve bulk same-clock and cross-clock samples",
+          "[TensorColumnBuilders][CrossClockTicks]") {
+    DataManager dm;
+
+    auto const slow_tf = std::make_shared<TimeFrame>(
+            std::vector<ClockTicks>{ClockTicks{100}, ClockTicks{200}, ClockTicks{300}});
+    REQUIRE(dm.setTime(TimeKey("slow"), slow_tf, true));
+    auto slow_analog = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{1.0f, 2.0f, 3.0f},
+            std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}});
+    dm.setData<AnalogTimeSeries>("slow_src", slow_analog, TimeKey("slow"));
+
+    auto const fast_tf = createIdentityTimeFrameForMax(500);
+    REQUIRE(dm.setTime(TimeKey("fast"), fast_tf, true));
+
+    // Same-clock dense TimeIndexStorage (0..2) uses direct index-space bulk copy
+    auto const dense_slow_rows = TimeIndexStorageFactory::createDenseFromZero(3U);
+    auto same_clk_provider = buildPipelineColumnProvider(
+            dm, "slow_src", dense_slow_rows, slow_tf, TransformPipeline{});
+    REQUIRE(same_clk_provider.has_value());
+    CHECK((*same_clk_provider)() == std::vector<float>{1.0f, 2.0f, 3.0f});
+
+    // Heterogeneous-clock TimeIndexStorage on fast_tf ({50, 100, 150, 290, 350}) uses causal
+    // preceding-sample lookup within [100, 300] and quiet NaN outside recording bounds
+    auto const fast_probe_rows = TimeIndexStorageFactory::createFromTimeIndices({TimeFrameIndex{50},
+                                                                                 TimeFrameIndex{100},
+                                                                                 TimeFrameIndex{150},
+                                                                                 TimeFrameIndex{290},
+                                                                                 TimeFrameIndex{350}});
+    auto cross_clk_provider = buildPipelineColumnProvider(
+            dm, "slow_src", fast_probe_rows, fast_tf, TransformPipeline{});
+    REQUIRE(cross_clk_provider.has_value());
+    auto const cross_vals = (*cross_clk_provider)();
+    REQUIRE(cross_vals.size() == 5U);
+    CHECK(std::isnan(cross_vals[0]));
+    CHECK_THAT(cross_vals[1], WithinAbs(1.0, 1e-5));
+    CHECK_THAT(cross_vals[2], WithinAbs(1.0, 1e-5));
+    CHECK_THAT(cross_vals[3], WithinAbs(2.0, 1e-5));
+    CHECK(std::isnan(cross_vals[4]));
+
+    // buildInvalidationWiringFnForColumnEntities invalidates a column when any subscribed entity notifies
+    auto aux_events = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex{100}});
+    dm.setData<DigitalEventSeries>("aux_events", aux_events, TimeKey("fast"));
+    EntityId const slow_id = dm.resolveDataKey("slow_src");
+    EntityId const aux_id = dm.resolveDataKey("aux_events");
+    REQUIRE(slow_id.isValid());
+    REQUIRE(aux_id.isValid());
+
+    std::size_t eval_count = 0U;
+    std::vector<ColumnSource> cols;
+    cols.push_back(ColumnSource{
+            .name = "multi_dep",
+            .provider = [&eval_count]() {
+                ++eval_count;
+                return std::vector<float>{static_cast<float>(eval_count)};
+            },
+            .cache = {}});
+    std::vector<std::vector<EntityId>> const per_col_ids{{slow_id, aux_id}};
+    auto wired_tensor = TensorData::createFromLazyColumns(
+            1U,
+            std::move(cols),
+            RowDescriptor::ordinal(1U),
+            buildInvalidationWiringFnForColumnEntities(dm, per_col_ids));
+
+    CHECK(wired_tensor.getColumn(0) == std::vector<float>{1.0f});
+    CHECK(wired_tensor.getColumn(0) == std::vector<float>{1.0f});// cached
+    aux_events->addEvent(ClockTicks{200});
+    CHECK(wired_tensor.getColumn(0) == std::vector<float>{2.0f});// invalidated by secondary entity
 }

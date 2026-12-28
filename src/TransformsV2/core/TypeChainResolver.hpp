@@ -1,31 +1,35 @@
 /**
  * @file TypeChainResolver.hpp
- * @brief Static type-chain resolution for transform pipelines
+ * @brief Static data-free type-chain and terminal float-compatibility resolution for `TransformPipeline`
  *
- * Provides a data-free way to walk a sequence of transform step names
- * and resolve the input/output container types at each step.  This
- * mirrors the logic in TransformPipeline::execute() (segment compilation
- * + is_ragged tracking) but without requiring actual data, making it
- * suitable for UI validation and display.
+ * Walks an ordered sequence of element or container transform step names against `ElementRegistry`
+ * metadata to resolve intermediate container/element types and raggedness transitions without
+ * instantiating or executing on data. Also checks whether an assembled `TransformPipeline`
+ * (including an optional terminal `RangeReductionRegistry` step) yields a `float`-compatible result.
+ *
+ * @note Owns static pipeline type validation only; does not execute transforms, inspect live
+ *       container instances, or depend on `DataManager`.
  */
 
 #ifndef NEURALYZER_V2_TYPE_CHAIN_RESOLVER_HPP
 #define NEURALYZER_V2_TYPE_CHAIN_RESOLVER_HPP
 
-#include <span>         // std::span
-#include <string>       // std::string
-#include <typeindex>    // std::type_index
-#include <vector>       // std::vector
+#include <span>     // std::span
+#include <string>   // std::string
+#include <typeindex>// std::type_index
+#include <vector>   // std::vector
 
 namespace Neuralyzer::Transforms::V2 {
+
+class TransformPipeline;
 
 /**
  * @brief Per-step type resolution result
  */
 struct StepTypeInfo {
-    std::string input_type_name;   ///< Human-readable input container type
-    std::string output_type_name;  ///< Human-readable output container type
-    bool is_valid = true;          ///< Whether the step's input type matches the chain
+    std::string input_type_name; ///< Human-readable input container type
+    std::string output_type_name;///< Human-readable output container type
+    bool is_valid = true;        ///< Whether the step's input type matches the chain
 };
 
 /**
@@ -65,6 +69,21 @@ TypeChainResult resolveTypeChain(
         std::type_index input_container_type,
         std::span<std::string const> step_names);
 
-} // namespace Neuralyzer::Transforms::V2
+/**
+ * @brief Resolve the type chain for an assembled `TransformPipeline`.
+ */
+[[nodiscard]] TypeChainResult resolvePipelineTypeChain(
+        std::type_index input_container_type,
+        TransformPipeline const & pipeline);
 
-#endif // NEURALYZER_V2_TYPE_CHAIN_RESOLVER_HPP
+/**
+ * @brief Return `true` when executing @p pipeline (including any terminal range reduction)
+ *        on @p input_container_type yields a `float`-valued container or scalar output.
+ */
+[[nodiscard]] bool pipelineProducesFloat(
+        std::type_index input_container_type,
+        TransformPipeline const & pipeline);
+
+}// namespace Neuralyzer::Transforms::V2
+
+#endif// NEURALYZER_V2_TYPE_CHAIN_RESOLVER_HPP

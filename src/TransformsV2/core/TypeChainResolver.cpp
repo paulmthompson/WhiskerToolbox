@@ -7,6 +7,9 @@
 
 #include "DataManager/utils/ContainerTypeIndex.hpp"
 #include "ElementRegistry.hpp"
+#include "RangeReductionRegistry.hpp"
+#include "TransformPipeline.hpp"
+#include "TransformsV2/extension/gatherResult/GatherPipelineExecutor.hpp"
 
 #include <optional>
 #include <ranges>
@@ -188,6 +191,44 @@ TypeChainResult resolveTypeChain(
     result.output_element_type = current_element;
     result.output_container_type = current_container;
     return result;
+}
+
+TypeChainResult resolvePipelineTypeChain(
+        std::type_index input_container_type,
+        TransformPipeline const & pipeline) {
+    auto const step_names = pipeline.getStepNames();
+    return resolveTypeChain(input_container_type, std::span<std::string const>{step_names});
+}
+
+bool pipelineProducesFloat(
+        std::type_index input_container_type,
+        TransformPipeline const & pipeline) {
+    std::type_index post_steps_container = input_container_type;
+    std::optional<std::type_index> post_steps_element =
+            TypeIndexMapper::tryContainerToElement(input_container_type);
+
+    if (!pipeline.empty()) {
+        auto const chain = resolvePipelineTypeChain(input_container_type, pipeline);
+        if (!chain.all_valid) {
+            return false;
+        }
+        post_steps_container = chain.output_container_type;
+        post_steps_element = chain.output_element_type;
+    }
+
+    if (auto const & range_reduction = pipeline.getRangeReduction();
+        range_reduction.has_value()) {
+        if (!Neuralyzer::Gather::isFloatCompatibleReductionOutput(range_reduction->output_type)) {
+            return false;
+        }
+        auto const red_in =
+                Neuralyzer::Gather::reductionElementTypeForContainer(post_steps_container);
+        return red_in.has_value() &&
+               RangeReductionRegistry::instance().hasReductionForInputType(
+                       range_reduction->reduction_name, *red_in);
+    }
+
+    return post_steps_element.has_value() && *post_steps_element == typeid(float);
 }
 
 }// namespace Neuralyzer::Transforms::V2

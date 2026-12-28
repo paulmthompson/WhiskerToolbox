@@ -311,7 +311,8 @@ using Neuralyzer::TensorBuilders::IntervalProperty;
 
 struct RowBuildContext {
     std::shared_ptr<DigitalIntervalSeries const> intervals;
-    std::vector<TimeFrameIndex> row_times;
+    std::shared_ptr<TimeIndexStorage> row_time_storage;
+    std::shared_ptr<TimeFrame> row_time_frame;
     RowDescriptor row_desc = RowDescriptor::ordinal(0);
     std::size_t num_rows = 0;
 };
@@ -367,6 +368,7 @@ struct RowBuildContext {
             ctx.intervals = DigitalIntervalSeries::createOverlapping(tfi_intervals, row_tf);
         }
 
+        ctx.row_time_frame = row_tf;
         ctx.row_desc = RowDescriptor::fromIntervals(
                 std::move(tfi_intervals), std::move(row_tf));
         return ctx;
@@ -381,14 +383,31 @@ struct RowBuildContext {
             return std::nullopt;
         }
         ctx.num_rows = events->size();
-        ctx.row_times.reserve(ctx.num_rows);
-        for (std::size_t i = 0; i < ctx.num_rows; ++i) {
-            ctx.row_times.push_back(events->getStoredEvent(i));
+
+        std::shared_ptr<TimeFrame> row_tf;
+        std::vector<TimeFrameIndex> row_times;
+        row_times.reserve(ctx.num_rows);
+        if (events->storesRelativeTimes()) {
+            for (std::size_t i = 0; i < ctx.num_rows; ++i) {
+                row_times.emplace_back(events->getStoredRelativeEvent(i).getValue());
+            }
+        } else {
+            row_tf = events->getTimeFrame();
+            if (!row_tf) {
+                auto const tk = dm.getTimeKey(spec.row_source_key);
+                if (!tk.empty()) {
+                    row_tf = dm.getTime(tk);
+                }
+            }
+            for (std::size_t i = 0; i < ctx.num_rows; ++i) {
+                row_times.push_back(events->getStoredEvent(i));
+            }
         }
 
-        auto time_storage = TimeIndexStorageFactory::createFromTimeIndices(ctx.row_times);
+        ctx.row_time_storage = TimeIndexStorageFactory::createFromTimeIndices(std::move(row_times));
+        ctx.row_time_frame = row_tf;
         ctx.row_desc = RowDescriptor::fromTimeIndices(
-                std::move(time_storage), events->getTimeFrame());
+                ctx.row_time_storage, std::move(row_tf));
         return ctx;
     }
 
@@ -405,12 +424,21 @@ struct RowBuildContext {
                     spec.row_source_key);
             return std::nullopt;
         }
-        ctx.row_times = std::move(result.indices);
-        ctx.num_rows = ctx.row_times.size();
+        ctx.num_rows = result.indices.size();
 
-        auto time_storage = TimeIndexStorageFactory::createFromTimeIndices(ctx.row_times);
+        auto row_tf = std::move(result.time_frame);
+        if (!row_tf) {
+            auto const tk = dm.getTimeKey(spec.row_source_key);
+            if (!tk.empty()) {
+                row_tf = dm.getTime(tk);
+            }
+        }
+
+        ctx.row_time_storage =
+                TimeIndexStorageFactory::createFromTimeIndices(std::move(result.indices));
+        ctx.row_time_frame = row_tf;
         ctx.row_desc = RowDescriptor::fromTimeIndices(
-                std::move(time_storage), std::move(result.time_frame));
+                ctx.row_time_storage, std::move(row_tf));
         return ctx;
     }
 
@@ -423,16 +451,11 @@ struct RowBuildContext {
             return std::nullopt;
         }
 
-        auto const count = static_cast<std::size_t>(time_frame->getTotalFrameCount());
-        ctx.row_times.reserve(count);
-        for (std::size_t i = 0; i < count; ++i) {
-            ctx.row_times.emplace_back(static_cast<int64_t>(i));
-        }
-        ctx.num_rows = ctx.row_times.size();
-
-        auto time_storage = TimeIndexStorageFactory::createFromTimeIndices(ctx.row_times);
+        ctx.num_rows = static_cast<std::size_t>(time_frame->getTotalFrameCount());
+        ctx.row_time_storage = TimeIndexStorageFactory::createDenseFromZero(ctx.num_rows);
+        ctx.row_time_frame = time_frame;
         ctx.row_desc = RowDescriptor::fromTimeIndices(
-                std::move(time_storage), std::move(time_frame));
+                ctx.row_time_storage, std::move(time_frame));
         return ctx;
     }
 
@@ -444,13 +467,15 @@ struct RowBuildContext {
 buildColumnProvider(
         DataManager & dm,
         ColumnRecipe const & recipe,
-        std::vector<TimeFrameIndex> const & row_times,
+        std::shared_ptr<TimeIndexStorage const> const & row_time_storage,
+        std::shared_ptr<TimeFrame const> const & row_time_frame,
         std::shared_ptr<DigitalIntervalSeries const> const & intervals) {
     if (recipe.interval_property.has_value()) {
         return buildIntervalPropertyProvider(intervals, recipe.interval_property.value());
     }
 
-    return buildProviderFromRecipe(dm, recipe, row_times, intervals);
+    return buildProviderFromRecipe(
+            dm, recipe, row_time_storage, row_time_frame, intervals);
 }
 
 }// namespace
@@ -582,7 +607,11 @@ std::optional<TensorData> buildTensor(DataManager & dm, TensorDesignSpec const &
 
     for (auto const & recipe: spec.columns) {
         auto provider = buildColumnProvider(
-                dm, recipe, row_ctx->row_times, row_ctx->intervals);
+                dm,
+                recipe,
+                row_ctx->row_time_storage,
+                row_ctx->row_time_frame,
+                row_ctx->intervals);
         if (!provider.has_value()) {
             spdlog::error(
                     "TensorDesign: failed to build column '{}': {}",

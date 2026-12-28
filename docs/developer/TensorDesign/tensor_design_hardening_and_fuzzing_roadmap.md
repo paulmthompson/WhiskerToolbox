@@ -26,7 +26,7 @@ Today, [`fuzz_tensor_design_registry.cpp`](../../../tests/fuzz/integration/Tenso
 | ID | Bug / Unstable Seam | Root Cause in Current `src/` | Planned Fix |
 | :---: | :--- | :--- | :--- |
 | **B1** | **In-place row-source `DigitalIntervalSeries` edit throws `std::runtime_error` on lazy read** | [`TensorDesignBuilder.cpp`](../../../src/TensorDesign/TensorDesignBuilder.cpp) freezes `num_rows = N_0` in `RowDescriptor` while passing the *live mutable* `shared_ptr<DigitalIntervalSeries const>` into [`TensorColumnBuilders.cpp`](../../../src/TransformsV2/core/TensorColumnBuilders.cpp) (`buildIntervalPropertyProvider` / `buildIntervalPipelineProvider`). Any subsequent `AddInterval`, `ClearIntervalRange`, or `DeleteByEntityIds` changes `intervals->size()` to `N_1 != N_0`, throwing `std::runtime_error` inside [`LazyColumnTensorStorage.cpp`](../../../src/DataObjects/Tensors/storage/LazyColumnTensorStorage.cpp) (and desynchronizing plain interval columns from `row_pipeline_json` columns, which snapshot detached windows at build time). | Snapshot an unbound, immutable `DigitalIntervalSeries` (`createOverlapping(tfi_intervals, tf)`, `0` `EntityRegistry` slots) in `buildRowContext` / `CompiledTensorDesignPlan` so `RowDescriptor`, `interval_property`, full-interval gather, and `row_pipeline_json` all share one immutable `N_0`-row geometry. |
-| **B2** | **Cross-clock silent wrong answers on `Timestamp`, `DerivedFromSource`, and `TimeFrame` rows** | Even after upstream privatized `AnalogTimeSeries::getAtTime(TimeFrameIndex)`, `TensorDesignBuilder` / `TensorColumnBuilders` / `CompiledShadowDag` still pass naked `std::vector<TimeFrameIndex> row_times` across container boundaries—forcing `sampleOutputAtRowTimes` ([`TensorColumnBuilders.cpp`](../../../src/TransformsV2/core/TensorColumnBuilders.cpp)) and `sampleFloatSeriesAtRowTimes` ([`CompiledShadowDag.cpp`](../../../src/Diagnostics/ShadowDag/CompiledShadowDag.cpp)) to convert `row_times[i]` via **`output_tf->getTimeAtIndex(t)`** (the *column's* clock rather than the *row source's* clock!), and forcing `Interval -> Event` `row_pipeline_json` to do a lossy `ClockTicks -> TimeFrameIndex -> ClockTicks` round-trip (`sampleTimesToTimeFrameIndices`). | Extract `std::vector<ClockTicks> row_clock_ticks` directly from the row source (`events->view()` or `row_tf->getTimeAtIndex(t)`), delete `sampleTimesToTimeFrameIndices`, and query `AnalogTimeSeries::getAtTime(ticks, mode)` and `RaggedAnalogTimeSeries::getSpanAtTime(ticks, mode)` directly in physical `ClockTicks` (`ClockLookupMode::Exact` on matching clocks; preceding-sample step-hold / `NaN` across recording bounds on heterogeneous clocks). |
+| **B2** | **Cross-clock silent wrong answers on `Timestamp`, `DerivedFromSource`, and `TimeFrame` rows** | Even after upstream privatized `AnalogTimeSeries::getAtTime(TimeFrameIndex)`, `TensorDesignBuilder` / `TensorColumnBuilders` / `CompiledShadowDag` passed naked `std::vector<TimeFrameIndex> row_times` across container boundaries without pairing them with `row_time_frame`—forcing column sampling to interpret row indices on **`output_tf`** (the *column's* clock rather than the *row source's* clock!), duplicating `N`-element index vectors across every column closure, and forcing `Interval -> Event` `row_pipeline_json` through a lossy `sampleTimesToTimeFrameIndices` round-trip. | Share `RowDescriptor`'s `std::shared_ptr<TimeIndexStorage const>` (`16 B` `DenseTimeIndexStorage` on `RowType::TimeFrame`) paired with `row_time_frame` across all column providers: evaluate same-clock columns directly in bulk index space ($O(N)$ contiguous copy / $O(1)$ dense lookup / $O(N + M)$ sorted two-pointer merge with `0` `ClockTicks` binary searches), and translate row indices through physical `ClockTicks` on the fly with `[first_tick, last_tick]` preceding-sample lookup across heterogeneous clocks. |
 | **B3** | **`pipeline_value_bindings` stale cache, missing invalidation observers, & empty `store_key` preset bug** | `buildPipelineValueRowStores` ([`TensorColumnBuilders.cpp`](../../../src/TransformsV2/core/TensorColumnBuilders.cpp)) freezes `row_stores` once at build time; `buildInvalidationWiringFnForEntities` ([`TensorDesignBuilder.cpp`](../../../src/TensorDesign/TensorDesignBuilder.cpp)) never observes `binding.source_key`; and [`BuiltInPresets.cpp`](../../../src/TensorDesign/Presets/BuiltInPresets.cpp) (`RasterEventsRelativeAggregator` / `TrialRelativeEventCountAggregator`) emits `"alignment_time": ""` when `args.store_key` is omitted (whereas `intervalStartBinding` defaults to `"row_alignment_time"`). | Pre-resolve bindings to `(EntityId, optional<TransformPipeline>, store_key)`, evaluate dynamically inside `ColumnProviderFn` via `IPayloadProvider` (returning `NaN` column on post-build deletion/shape change), subscribe all per-column `EntityId`s (`source_key` + binding sources) in `LazyInvalidationRelay`, and normalize empty `store_key` via `bindingStoreKey(args)`. |
 | **B4** | **Bogus `resolveElementToRoots` lineage on `RowType::TimeFrame` & multi-element ragged `DerivedFromSource`** | On `RowType::TimeFrame`, [`TensorDesignBuilder.cpp`](../../../src/TensorDesign/TensorDesignBuilder.cpp) leaves `mapping_input_slot = kAllElementInputSlots`, causing [`EntityRegistry.cpp`](../../../src/Entity/EntityRegistry.cpp) (`resolveElementToRoots`) to project clock frame indices `0..F-1` as raw flat array indices onto sparse/ragged column `DataContainer`s (`slots 1..k`). On ragged `DerivedFromSource` with `>1` entry/frame, `AffineBijection1To1(numRows())` misaligns flat element indices, and [`TimeIndexExtractor.cpp`](../../../src/DataManager/utils/TimeIndexExtractor.cpp) drops `RaggedAnalogTimeSeries`/`TensorData` and emits duplicate start timestamps on `Overlapping` intervals. | Always set `mapping_input_slot = 0U` on `"TensorDesign"` `OpOutputEdge`s: emit `PiecewiseRunMap{}` (empty element map) for `RowType::TimeFrame` (where slot `0` is a `TimeFrameClock`), `TimeGroupedMapping` (`AllToOneByTime`) for ragged `DerivedFromSource`, and `PiecewiseRunMap` when `Overlapping` interval starts deduplicate; extend `TimeIndexExtractor` to `RaggedAnalogTimeSeries` and `TimeFrameIndex`-backed `TensorData`. |
 | **B5** | **Adjoint `row_pipeline_json` stencil inversion, serial-vs-parallel column stencil sum, & split-brain `CompiledShadowDag`** | [`TensorDesignBuilder.cpp`](../../../src/TensorDesign/TensorDesignBuilder.cpp) (`computeTensorDesignStencil`) applies data-pipeline stencil signs to `row_pipeline_json` (`ShiftDigitalEventSeries(+10)` shifts the *row query* into the future, requiring `past_extent <-> future_extent` swap) and sums parallel columns with `composeCouplingStencils` (`+`) instead of envelope `max`; `registerDesignedTensor` collides `pipeline_value_bindings` edges onto `slot_idx = c + 1`; and [`CompiledShadowDag.cpp`](../../../src/Diagnostics/ShadowDag/CompiledShadowDag.cpp) duplicates ~270 lines of `TensorDesign` execution while rejecting `row_pipeline_json` and `pipeline_value_bindings`. | Swap `WindowStencil` `past_extent <-> future_extent` for query-side shifts in `row_pipeline_json`, combine parallel columns via `unionCouplingStencils` (`max` envelope), assign distinct binding slots (`columns.size() + 1 + b`), and extract `CompiledTensorDesignPlan` in `src/TensorDesign/` shared by `TensorDesignBuilder` and `CompiledShadowDag`. |
@@ -60,7 +60,10 @@ flowchart LR
 
 ### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tiers:**
-  * **`TransformsV2` (`Tier 2` — `src/TransformsV2/core/TensorColumnBuilders.{hpp,cpp}`):** Owns per-column lazy `ColumnProviderFn` closures over `IPayloadProvider`, physical `ClockTicks` row-timestamp resolution across heterogeneous `TimeFrame`s, dynamic `EntityId`-bound `PipelineValueStore` row evaluation, and multi-source-per-column `LazyInvalidationRelay` observer wiring.
+  * **`TransformsV2` (`Tier 2` — `src/TransformsV2/core/` & `extension/gatherResult/`):**
+    * `TransformPipeline`, `TypeChainResolver`, and `GatherPipelineExecutor` own static pipeline step-name extraction (`TransformPipeline::getStepNames()`), data-free `pipelineProducesFloat(input_type, pipeline)` resolution, and canonical interval-gather / float-reduction compatibility queries (`supportsIntervalGather`, `reductionElementTypeForContainer`, `isFloatCompatibleReductionOutput`).
+    * `TensorColumnBuilders.{hpp,cpp}` owns per-column lazy `ColumnProviderFn` closures over `IPayloadProvider`, zero-copy `(TimeIndexStorage, row_time_frame)` bulk row sampling (fast index-space bulk copy/scan on matching clocks; on-the-fly physical `ClockTicks` preceding-sample alignment across heterogeneous clocks), immutable row-interval snapshots, and dynamic `EntityId`-bound `PipelineValueStore` row evaluation.
+    * `TensorColumnInvalidation.{hpp,cpp}` owns `DataManager` `ObserverData` → `LazyInvalidationRelay` multi-source-per-column subscription and deterministic callback teardown (`0` `TransformPipeline` or `GatherResult` coupling).
   * **`TensorDesign` (`Tier 2` — `src/TensorDesign/`):** Owns `CompiledTensorDesignPlan` (the **single** `IPayloadProvider`-backed compiler/evaluator for all `RowType`s, `row_pipeline_json`, `pipeline_value_bindings`, and cross-clock `ClockTicks` alignment), `TensorDesignBuilder` (JSON/preset expansion, lazy `TensorData` assembly, exact slot-0 `MappingDescriptor` + adjoint/parallel `CouplingStencil` `OpNode` commitment), and `BuiltInPresets` store-key normalization.
   * **`Diagnostics` (`Tier 2` — `src/Diagnostics/ShadowDag/CompiledShadowDag.cpp`):** Delegates `"TensorDesign"` `OpNode` compilation and `OverlayPayloadProvider` replay to `TensorDesign::CompiledTensorDesignPlan`, retiring its private ~270-line duplicate evaluator while keeping subgraph DFS and `OverlayPayloadProvider` orchestration internal to `Diagnostics`.
   * **Test & Fuzz Harnesses (`Test` — `tests/shared/stochastic/`, `tests/fuzz/integration/TensorDesign/`, `tests/Entity/oracle_v2/`):**
@@ -77,7 +80,7 @@ flowchart LR
 | :--- | :---: | :--- | :--- | :--- |
 | `Tier 0` & `Tier 1` (`Entity`, `TensorData`, etc.) | `0–1` | `None` (`0 B` memory delta) | `None` | **Zero** Tier-0/1 rebuild |
 | `DataManager` | `Tier 2` | `None` (`TimeIndexExtractor.cpp` internal update for `RaggedAnalog`, `Tensor`, & sorted-unique interval starts) | `None` | `1` `.cpp` file (`TimeIndexExtractor.cpp`) |
-| `TransformsV2` | `Tier 2` | **MODIFY:** `core/TensorColumnBuilders.hpp` (`ClockTicks`-aware timestamp column overload + multi-entity per-column `buildInvalidationWiringFnForColumnEntities`) | `None` | `TensorColumnBuilders.cpp` + `TensorDesign` |
+| `TransformsV2` | `Tier 2` | **NEW:** `core/TensorColumnInvalidation.hpp` (multi-entity per-column `buildInvalidationWiringFnForColumnEntities`, split out of `TensorColumnBuilders`)<br>**MODIFY:** `core/TensorColumnBuilders.hpp` (shared `(TimeIndexStorage, row_time_frame)` bulk row overloads), `core/TransformPipeline.hpp` (`getStepNames()`), `core/TypeChainResolver.hpp` (`resolvePipelineTypeChain`, `pipelineProducesFloat`), `extension/gatherResult/GatherPipelineExecutor.hpp` (`supportsIntervalGather`, `reductionElementTypeForContainer`, `isFloatCompatibleReductionOutput`) | `None` | `TransformsV2` + `TensorDesign` |
 | `TensorDesign` | `Tier 2` | **NEW:** `CompiledTensorDesignPlan.hpp` (`IPayloadProvider` + `EntityId` compiled plan)<br>**MODIFY:** `Presets/BuiltInPresets.cpp` (`0` `.hpp` delta), `TensorDesignBuilder.cpp` (`0` `.hpp` delta) | `None` (already links `DataManager`, `TransformsV2`, `TensorData`) | `TensorDesign` + `Diagnostics` + `TableDesignerWidget` |
 | `Diagnostics` | `Tier 2` | `None` (`ShadowDag/CompiledShadowDag.cpp` replaces internal `CompiledTensorDesignNode` with `CompiledTensorDesignPlan`) | `None` (already links `PRIVATE WhiskerToolbox::TensorDesign`) | `1` `.cpp` file (`CompiledShadowDag.cpp`) |
 | `fuzz_tensor_design_registry` | `Test` | Consumes **NEW** `tests/shared/stochastic/TensorDesignFuzzFixtures.hpp` + `PipelineFuzzFixtures.hpp` | `None` (compiles `StochasticDataBuilders.cpp`, `SchemaParamSynthesizer.cpp`, `PipelineFuzzFixtures.cpp`, `TensorDesignFuzzFixtures.cpp`) | Single leaf fuzz binary |
@@ -88,44 +91,63 @@ flowchart LR
 ### 3. Literal C++ Header Sketches Grouped by Exact File Path (Google)
 
 ```cpp
-// MODIFY: src/TransformsV2/core/TensorColumnBuilders.hpp
-// Leverages the completed Tier-1 ClockTicks query surface (AnalogTimeSeries::getAtTime(ClockTicks)
-// & RaggedAnalogTimeSeries::getSpanAtTime(ClockTicks)) to pass physical ClockTicks directly from
-// row sources to column outputs (retiring lossy sampleTimesToTimeFrameIndices conversions), plus
-// multi-source-per-column invalidation wiring for recipe.source_key + pipeline_value_bindings.
-#include "TimeFrame/ClockTicks.hpp"
+// MODIFY: src/TransformsV2/core/TypeChainResolver.hpp & extension/gatherResult/GatherPipelineExecutor.hpp
+// Hoists static pipeline float-output & interval-gather type validation out of TensorColumnBuilders.cpp
+// so TypeChainResolver and GatherPipelineExecutor serve as a single source of truth.
+namespace Neuralyzer::Gather {
+[[nodiscard]] std::optional<std::type_index> reductionElementTypeForContainer(std::type_index container_type) noexcept;
+[[nodiscard]] bool supportsIntervalGather(std::type_index container_type) noexcept;
+[[nodiscard]] bool isFloatCompatibleReductionOutput(std::type_index output_type) noexcept;
+} // namespace Neuralyzer::Gather
 
-class TimeFrame;
+namespace Neuralyzer::Transforms::V2 {
+[[nodiscard]] TypeChainResult resolvePipelineTypeChain(std::type_index input_container_type, TransformPipeline const & pipeline);
+[[nodiscard]] bool pipelineProducesFloat(std::type_index input_container_type, TransformPipeline const & pipeline);
+} // namespace Neuralyzer::Transforms::V2
 
+
+// NEW: src/TransformsV2/core/TensorColumnInvalidation.hpp
+// Standalone DataManager ObserverData -> LazyInvalidationRelay wiring (0 pipeline execution coupling).
 namespace Neuralyzer::TensorBuilders {
-
-/// Build a timestamp-row `ColumnProviderFn` sampling `source_id` at physical `row_clock_ticks`
-/// (passing `ClockTicks` directly to `AnalogTimeSeries::getAtTime` / `RaggedAnalogTimeSeries::getSpanAtTime`:
-/// `ClockLookupMode::Exact` when row and output share a `TimeFrame`, or preceding-sample lookup
-/// within `[first_tick, last_tick]` across heterogeneous clocks, returning quiet `NaN` out of range).
-[[nodiscard]] std::expected<ColumnProviderFn, Transforms::V2::PipelineError>
-buildPipelineColumnProviderAtClockTicks(
-        IPayloadProvider const & payloads,
-        EntityRegistry const & registry,
-        EntityId source_id,
-        std::span<ClockTicks const> row_clock_ticks,
-        std::shared_ptr<TimeFrame const> row_time_frame,
-        Neuralyzer::Transforms::V2::TransformPipeline pipeline);
-
-/// Physical `ClockTicks` overload of `buildAnalogSampleAtOffsetProvider` (`row_clock_ticks[i] + offset`).
-[[nodiscard]] std::expected<ColumnProviderFn, Transforms::V2::PipelineError>
-buildAnalogSampleAtClockOffsetProvider(
-        IPayloadProvider const & payloads,
-        EntityId source_id,
-        std::span<ClockTicks const> row_clock_ticks,
-        ClockTicks offset,
-        ClockLookupMode lookup_mode = ClockLookupMode::Exact);
-
-/// Wire `LazyInvalidationRelay` observers when a single column depends on >= 1 `ContainerEntity`
-/// (e.g., primary `source_key` plus one or more `pipeline_value_bindings` alignment containers).
 [[nodiscard]] InvalidationWiringFn buildInvalidationWiringFnForColumnEntities(
         DataManager & dm,
         std::span<std::vector<EntityId> const> per_column_source_ids);
+[[nodiscard]] InvalidationWiringFn buildInvalidationWiringFnForEntities(
+        DataManager & dm,
+        std::span<EntityId const> source_ids);
+[[nodiscard]] InvalidationWiringFn buildInvalidationWiringFn(
+        DataManager & dm,
+        std::vector<std::string> const & source_keys);
+} // namespace Neuralyzer::TensorBuilders
+
+
+// MODIFY: src/TransformsV2/core/TensorColumnBuilders.hpp
+// Shares RowDescriptor's TimeIndexStorage (16 B DenseTimeIndexStorage on TimeFrame rows) paired
+// with row_time_frame across all lazy column closures: O(N) bulk index-space copy/merge when row
+// and output share a TimeFrame, or on-the-fly physical ClockTicks preceding-sample lookup within
+// [first_tick, last_tick] across heterogeneous clocks (quiet NaN out of range).
+class TimeFrame;
+class TimeIndexStorage;
+
+namespace Neuralyzer::TensorBuilders {
+
+[[nodiscard]] std::expected<ColumnProviderFn, Transforms::V2::PipelineError>
+buildPipelineColumnProvider(
+        IPayloadProvider const & payloads,
+        EntityRegistry const & registry,
+        EntityId source_id,
+        std::shared_ptr<TimeIndexStorage const> const & row_time_storage,
+        std::shared_ptr<TimeFrame const> const & row_time_frame,
+        Neuralyzer::Transforms::V2::TransformPipeline pipeline);
+
+[[nodiscard]] std::expected<ColumnProviderFn, Transforms::V2::PipelineError>
+buildProviderFromRecipe(
+        IPayloadProvider const & payloads,
+        EntityRegistry const & registry,
+        ColumnRecipe const & recipe,
+        std::shared_ptr<TimeIndexStorage const> const & row_time_storage,
+        std::shared_ptr<TimeFrame const> const & row_time_frame,
+        std::shared_ptr<DigitalIntervalSeries const> const & intervals);
 
 } // namespace Neuralyzer::TensorBuilders
 
@@ -316,6 +338,9 @@ namespace Neuralyzer::Entity::OracleV2 {
 * **Lazy Interval-Row Mutation Safety (`Bug B1`):**
   * *Selected:* Snapshot row intervals into an unbound detached `DigitalIntervalSeries` at `TensorData` build time (matching `RowDescriptor`, `RowType::Timestamp`, and `RowType::DerivedFromSource`, which all freeze row geometry at tensor construction; `0` Tier-1 edits; `0` exceptions).
   * *Rejected:* Dynamically resizing `LazyColumnTensorStorage::_num_rows` and `TensorData::_rows` when an upstream `DigitalIntervalSeries` mutates in place (breaks `TensorData` shape invariants, desynchronizes cached vs. uncached columns, and requires upward observer hooks inside Tier-1 `TensorData`).
+* **Time-Indexed Row Representation & Cross-Clock Sampling (`Bug B2`):**
+  * *Selected:* Pair `std::shared_ptr<TimeIndexStorage const>` (the exact storage owned by `RowDescriptor::fromTimeIndices`, e.g., `16 B` `DenseTimeIndexStorage` on `RowType::TimeFrame`) with `std::shared_ptr<TimeFrame const> row_time_frame` inside a single `buildPipelineColumnProvider` / `buildProviderFromRecipe` engine—evaluating same-clock columns directly in bulk index space ($O(N)$ contiguous copy or $O(N + M)$ sorted scan, `0` `ClockTicks` binary searches) and translating to physical `ClockTicks` on the fly only when `row_time_frame != output_tf` (`0` duplicated builder overloads).
+  * *Rejected:* Eagerly materializing `std::vector<ClockTicks>` row vectors and introducing a parallel `*AtClockTicks` / `*AtClockOffset` overload family (allocates $O(K \cdot N)$ redundant `ClockTicks` buffers across $K$ column closures on million-row `TimeFrame` tensors, degrades same-clock bulk evaluation to $O(N \log N)$ per-row `ClockTicks` binary searches, and duplicates builder validation/closure logic).
 * **`RowType::TimeFrame` Provenance Representation (`Bug B4`):**
   * *Selected:* Always bind `"TensorDesign"` `OpOutputEdge::mapping_input_slot = 0U` with an empty `PiecewiseRunMap{}` when `row_type == RowType::TimeFrame` (where slot `0` is `OpInputKind::TimeFrameClock`, so `resolveElementToRoots` claims zero bogus flat-array indices on column `DataContainer`s while `resolveInfluenceWindow` still dilates `ClockTicksWindow` across all column `DataContainer` inputs).
   * *Rejected:* Adding a new sentinel or special-case `"TensorDesign"` branching inside Tier-1 `EntityRegistry.cpp` (violates Mandatory Stop-Rule #3 when `mapping_input_slot = 0U` + `PiecewiseRunMap{}` already expresses it exactingly).
@@ -329,7 +354,7 @@ namespace Neuralyzer::Entity::OracleV2 {
 
 ### Phase 1: `TensorColumnBuilders` & Row-Extraction Bug Fixes (`Bugs B1, B2, B3, B4-partial`)
 - [x] **Immutable Row-Interval Snapshot (`B1`):** Update `buildRowContext` / `TensorColumnBuilders` so `RowType::Interval` constructs an unbound detached `DigitalIntervalSeries` snapshot (preserving `IntervalLayout` and a non-null `TimeFrame` whenever bound, with index-space fallback on unbound `interval_property` and `PipelineError` guards when `TimeFrame` is missing on gather inputs) shared uniformly by `RowDescriptor` and all column providers.
-- [ ] **Direct `ClockTicks` Row-Timestamp Sampling (`B2`):** Implement `buildPipelineColumnProviderAtClockTicks` (and `buildAnalogSampleAtClockOffsetProvider`) in `TensorColumnBuilders.cpp`, extracting `std::vector<ClockTicks>` directly from the row source (`events->view()` or `row_time_frame->getTimeAtIndex(t)`), deleting `sampleTimesToTimeFrameIndices`, and calling `AnalogTimeSeries::getAtTime(ticks, mode)` / `RaggedAnalogTimeSeries::getSpanAtTime(ticks, mode)` directly (`ClockLookupMode::Exact` on same clock; preceding-sample lookup with pre-/post-recording `NaN` bounds on heterogeneous clocks).
+- [x] **Shared `(TimeIndexStorage, TimeFrame)` Bulk Row Sampling & `TensorColumnBuilders` Modularization (`B2`):** Hoist `TransformPipeline::getStepNames()`, `TypeChainResolver::pipelineProducesFloat`, and `GatherPipelineExecutor` gather/reduction type traits into `TransformsV2`; split `DataManager` observer wiring into `TensorColumnInvalidation.{hpp,cpp}` (`buildInvalidationWiringFnForColumnEntities`); and unify `TensorColumnBuilders` + `TensorDesignBuilder` on shared `(std::shared_ptr<TimeIndexStorage const>, row_time_frame)` (`createDenseFromZero` on `RowType::TimeFrame`, deleting `sampleTimesToTimeFrameIndices`, fast index-space bulk copy/scan on matching clocks, and on-the-fly physical `ClockTicks` preceding-sample lookup with pre-/post-recording `NaN` bounds across heterogeneous clocks).
 - [ ] **Dynamic `EntityId`-Bound `pipeline_value_bindings` & Multi-Source Invalidation (`B3`):** Pre-resolve binding sources to `EntityId`s, re-evaluate `PipelineValueStore`s inside `ColumnProviderFn` via `IPayloadProvider`, wire `buildInvalidationWiringFnForColumnEntities` across `[source_id, binding_ids...]`, and fix empty `store_key` fallback via `bindingStoreKey(args)` in `BuiltInPresets.cpp`.
 - [ ] **`DerivedFromSource` Completeness (`B4-partial`):** Extend `TimeIndexExtractor.cpp` to `RaggedAnalogTimeSeries` and `TimeFrameIndex`-backed `TensorData`, and deduplicate sorted `interval.start` timestamps on `Overlapping` `DigitalIntervalSeries`.
 - [ ] **Gate 1:** Add colocated Catch2 regression tests in `tests/TensorDesign/test_tensor_design_builder.cpp` covering live interval mutation (`AddInterval`/`DeleteByEntityIds`) before/after lazy materialization (`0` exceptions), cross-clock `30 Hz -> 30 kHz` `Timestamp`/`DerivedFromSource`/`TimeFrame` columns, `RenameData` + Mode-2 `InPlaceRevision` invalidation on `pipeline_value_bindings` sources, and omitted `store_key` on `trial_relative_event_count`. Run `arch-reviewer`, `clang-format`, `run-clang-tidy`, and `ctest -R TensorDesign`.

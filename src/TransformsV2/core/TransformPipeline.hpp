@@ -760,6 +760,15 @@ public:
         return steps_.at(index).transform_name;
     }
 
+    [[nodiscard]] std::vector<std::string> getStepNames() const {
+        std::vector<std::string> names;
+        names.reserve(steps_.size());
+        for (auto const & step: steps_) {
+            names.push_back(step.transform_name);
+        }
+        return names;
+    }
+
     PipelineStep const & getStep(size_t index) const {
         return steps_.at(index);
     }

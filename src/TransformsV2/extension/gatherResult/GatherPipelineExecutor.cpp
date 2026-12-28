@@ -27,6 +27,35 @@ using RowStores = std::vector<Neuralyzer::Transforms::V2::PipelineValueStore>;
 
 }// namespace
 
+std::optional<std::type_index> reductionElementTypeForContainer(
+        std::type_index container_type) noexcept {
+    if (container_type == typeid(AnalogTimeSeries) ||
+        container_type == typeid(RaggedAnalogTimeSeries)) {
+        return std::type_index(typeid(AnalogTimeSeries::TimeValuePoint));
+    }
+    if (container_type == typeid(DigitalEventSeries)) {
+        return std::type_index(typeid(ClockTicksWithId));
+    }
+    if (container_type == typeid(DigitalIntervalSeries)) {
+        return std::type_index(typeid(ClockTicksIntervalWithId));
+    }
+    return std::nullopt;
+}
+
+bool supportsIntervalGather(std::type_index container_type) noexcept {
+    return reductionElementTypeForContainer(container_type).has_value();
+}
+
+bool isFloatCompatibleReductionOutput(std::type_index output_type) noexcept {
+    return output_type == typeid(float) ||
+           output_type == typeid(double) ||
+           output_type == typeid(int) ||
+           output_type == typeid(long) ||
+           output_type == typeid(long long) ||
+           output_type == typeid(unsigned) ||
+           output_type == typeid(std::size_t);
+}
+
 // ============================================================================
 // extractSingleFloat
 // ============================================================================

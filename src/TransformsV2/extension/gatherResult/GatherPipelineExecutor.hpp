@@ -18,6 +18,8 @@
 
 #include <expected>
 #include <memory>
+#include <optional>
+#include <typeindex>
 #include <vector>
 
 class DigitalIntervalSeries;
@@ -27,6 +29,26 @@ class TransformPipeline;
 }// namespace Neuralyzer::Transforms::V2
 
 namespace Neuralyzer::Gather {
+
+/**
+ * @brief Return the `RangeReductionRegistry` input element `std::type_index` used when reducing
+ *        a gathered slice of @p container_type, or `std::nullopt` if @p container_type does not
+ *        support interval gather-and-reduce.
+ */
+[[nodiscard]] std::optional<std::type_index> reductionElementTypeForContainer(
+        std::type_index container_type) noexcept;
+
+/**
+ * @brief Return `true` when @p container_type supports `GatherResult` interval slicing
+ *        (`AnalogTimeSeries`, `RaggedAnalogTimeSeries`, `DigitalEventSeries`, `DigitalIntervalSeries`).
+ */
+[[nodiscard]] bool supportsIntervalGather(std::type_index container_type) noexcept;
+
+/**
+ * @brief Return `true` when a `RangeReductionRegistry` scalar output `std::type_index` can be
+ *        converted to `float` by `gatherAndExecutePipeline`.
+ */
+[[nodiscard]] bool isFloatCompatibleReductionOutput(std::type_index output_type) noexcept;
 
 /**
  * @brief Extract a single float from a `DataTypeVariant` pipeline output.

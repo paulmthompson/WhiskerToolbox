@@ -2220,3 +2220,141 @@ TEST_CASE("Lazy interval-row tensor snapshots row intervals across live mutation
     REQUIRE(dm.deleteData("contacts"));
     CHECK(weak_contacts.expired());
 }
+
+TEST_CASE("Cross-clock Timestamp, DerivedFromSource, TimeFrame, and sample-time row_pipeline_json sample physical ClockTicks",
+          "[TensorDesign][CrossClockTicks]") {
+    DataManager dm;
+
+    // 30 Hz camera clock: 4 frames at physical ticks {0, 1000, 2000, 3000}
+    auto const camera_tf = std::make_shared<TimeFrame>(
+            std::vector<ClockTicks>{ClockTicks{0}, ClockTicks{1000}, ClockTicks{2000}, ClockTicks{3000}});
+    REQUIRE(dm.setTime(TimeKey("camera_30hz"), camera_tf, true));
+
+    // 30 kHz ephys clock: 3500 frames at physical ticks {0 .. 3499}, value[k] == float(k)
+    REQUIRE(dm.setTime(TimeKey("ephys_30khz"), createIdentityTimeFrameForMax(3500), true));
+    dm.setData<AnalogTimeSeries>("ephys", createLinearAnalog(3500), TimeKey("ephys_30khz"));
+
+    // Sparse PointData on 30 kHz clock at physical ticks 1000 and 2000 (produces RaggedAnalogTimeSeries via PointCoordinate)
+    auto ephys_pts = createPointData({
+            {1000, Point2D<float>{10.5f, 1.0f}},
+            {2000, Point2D<float>{20.5f, 2.0f}},
+    });
+    dm.setData<PointData>("ephys_pts", ephys_pts, TimeKey("ephys_30khz"));
+
+    // Offset 1 Hz slow signal: recording span [500, 2500] with values {50, 150, 250}
+    auto const slow_tf = std::make_shared<TimeFrame>(
+            std::vector<ClockTicks>{ClockTicks{500}, ClockTicks{1500}, ClockTicks{2500}});
+    REQUIRE(dm.setTime(TimeKey("slow_clock"), slow_tf, true));
+    auto slow_analog = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{50.0f, 150.0f, 250.0f},
+            std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}});
+    dm.setData<AnalogTimeSeries>("slow_signal", slow_analog, TimeKey("slow_clock"));
+
+    constexpr char const * kPointXPipelineJson =
+            R"({"steps": [{"step_id": "x", "transform_name": "PointCoordinate", "parameters": {"coordinate": "X"}}]})";
+
+    // 1. RowType::Timestamp on camera_30hz ({0, 1000, 2000, 3000})
+    dm.setData<DigitalEventSeries>("cam_events", createEventSeries({0, 1, 2, 3}), TimeKey("camera_30hz"));
+    {
+        TensorDesignSpec spec;
+        spec.row_type = DesignRowType::Timestamp;
+        spec.row_source_key = "cam_events";
+        spec.columns = {
+                {.column_name = "ephys_at_cam", .source_key = "ephys", .pipeline_json = ""},
+                {.column_name = "pt_x_at_cam", .source_key = "ephys_pts", .pipeline_json = kPointXPipelineJson},
+                {.column_name = "slow_held", .source_key = "slow_signal", .pipeline_json = ""},
+        };
+
+        auto const tensor = requireValue(buildTensor(dm, spec));
+        REQUIRE(tensor.numRows() == 4U);
+
+        auto const ephys_col = tensor.getColumn(0);
+        CHECK_THAT(ephys_col[0], WithinAbs(0.0, 1e-4));
+        CHECK_THAT(ephys_col[1], WithinAbs(1000.0, 1e-4));
+        CHECK_THAT(ephys_col[2], WithinAbs(2000.0, 1e-4));
+        CHECK_THAT(ephys_col[3], WithinAbs(3000.0, 1e-4));
+
+        auto const pt_col = tensor.getColumn(1);
+        CHECK(std::isnan(pt_col[0]));
+        CHECK_THAT(pt_col[1], WithinAbs(10.5, 1e-4));
+        CHECK_THAT(pt_col[2], WithinAbs(20.5, 1e-4));
+        CHECK(std::isnan(pt_col[3]));
+
+        // Tick 0 < 500 -> NaN; tick 1000 -> held 50.0 (at 500); tick 2000 -> held 150.0 (at 1500); tick 3000 > 2500 -> NaN
+        auto const slow_col = tensor.getColumn(2);
+        CHECK(std::isnan(slow_col[0]));
+        CHECK_THAT(slow_col[1], WithinAbs(50.0, 1e-4));
+        CHECK_THAT(slow_col[2], WithinAbs(150.0, 1e-4));
+        CHECK(std::isnan(slow_col[3]));
+    }
+
+    // 2. RowType::DerivedFromSource on camera_30hz PointData at frames {1, 2} -> ticks {1000, 2000}
+    auto cam_pts = createPointData({
+            {1, Point2D<float>{1.0f, 2.0f}},
+            {2, Point2D<float>{3.0f, 4.0f}},
+    });
+    dm.setData<PointData>("cam_pts", cam_pts, TimeKey("camera_30hz"));
+    {
+        TensorDesignSpec spec;
+        spec.row_type = DesignRowType::DerivedFromSource;
+        spec.row_source_key = "cam_pts";
+        spec.columns = {
+                {.column_name = "ephys_at_pts", .source_key = "ephys", .pipeline_json = ""},
+                {.column_name = "slow_at_pts", .source_key = "slow_signal", .pipeline_json = ""},
+        };
+
+        auto const tensor = requireValue(buildTensor(dm, spec));
+        REQUIRE(tensor.numRows() == 2U);
+        CHECK_THAT(tensor.getColumn(0)[0], WithinAbs(1000.0, 1e-4));
+        CHECK_THAT(tensor.getColumn(0)[1], WithinAbs(2000.0, 1e-4));
+        CHECK_THAT(tensor.getColumn(1)[0], WithinAbs(50.0, 1e-4));
+        CHECK_THAT(tensor.getColumn(1)[1], WithinAbs(150.0, 1e-4));
+    }
+
+    // 3. RowType::TimeFrame on camera_30hz ({0, 1000, 2000, 3000})
+    {
+        TensorDesignSpec spec;
+        spec.row_type = DesignRowType::TimeFrame;
+        spec.row_time_key = "camera_30hz";
+        spec.columns = {
+                {.column_name = "ephys_at_tf", .source_key = "ephys", .pipeline_json = ""},
+                {.column_name = "slow_at_tf", .source_key = "slow_signal", .pipeline_json = ""},
+        };
+
+        auto const tensor = requireValue(buildTensor(dm, spec));
+        REQUIRE(tensor.numRows() == 4U);
+        CHECK_THAT(tensor.getColumn(0)[0], WithinAbs(0.0, 1e-4));
+        CHECK_THAT(tensor.getColumn(0)[1], WithinAbs(1000.0, 1e-4));
+        CHECK_THAT(tensor.getColumn(0)[2], WithinAbs(2000.0, 1e-4));
+        CHECK_THAT(tensor.getColumn(0)[3], WithinAbs(3000.0, 1e-4));
+        CHECK(std::isnan(tensor.getColumn(1)[0]));
+        CHECK_THAT(tensor.getColumn(1)[1], WithinAbs(50.0, 1e-4));
+        CHECK_THAT(tensor.getColumn(1)[2], WithinAbs(150.0, 1e-4));
+        CHECK(std::isnan(tensor.getColumn(1)[3]));
+    }
+
+    // 4. RowType::Interval with IntervalToEvent row_pipeline_json across heterogeneous clocks
+    dm.setData<DigitalIntervalSeries>(
+            "cam_intervals",
+            createOverlappingIntervalSeries({{0, 1}, {1, 2}, {2, 3}, {3, 3}}),
+            TimeKey("camera_30hz"));
+    {
+        TensorDesignSpec spec;
+        spec.row_type = DesignRowType::Interval;
+        spec.row_source_key = "cam_intervals";
+        spec.columns = {
+                {.column_name = "slow_at_onset",
+                 .source_key = "slow_signal",
+                 .pipeline_json = "",
+                 .row_pipeline_json = R"({"steps": [{"step_id": "onset", "transform_name": "IntervalToEvent", "parameters": {"point": "start"}}]})"},
+        };
+
+        auto const tensor = requireValue(buildTensor(dm, spec));
+        REQUIRE(tensor.numRows() == 4U);
+        auto const onset_vals = tensor.getColumn(0);
+        CHECK(std::isnan(onset_vals[0]));
+        CHECK_THAT(onset_vals[1], WithinAbs(50.0, 1e-4));
+        CHECK_THAT(onset_vals[2], WithinAbs(150.0, 1e-4));
+        CHECK(std::isnan(onset_vals[3]));
+    }
+}
