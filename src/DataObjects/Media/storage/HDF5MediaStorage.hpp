@@ -21,6 +21,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 /**
@@ -29,6 +30,12 @@
 class HDF5MediaStorage : public MediaStorageBase<HDF5MediaStorage> {
 public:
     HDF5MediaStorage() = default;
+
+    /**
+     * @brief Construct with a specific HDF5 3D dataset path (default: `"Data"`).
+     */
+    explicit HDF5MediaStorage(std::string dataset_key)
+        : _dataset_key(std::move(dataset_key)) {}
 
     // ========== MediaStorageBase CRTP Implementation ==========
 
@@ -53,6 +60,7 @@ public:
     [[nodiscard]] static int getFrameIndexFromNumberImpl(int frame_id);
 
 private:
+    std::string _dataset_key{"Data"};
     std::shared_ptr<std::vector<std::uint16_t> const> _data;
     ImageSize _image_size{.width = 0, .height = 0};
     int _total_frame_count{0};

@@ -72,7 +72,7 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
     }
 
     auto const io_type = parseDataTypeName(_params.data_type);
-    if (!io_type || *io_type == DM_DataType::Media) {
+    if (!io_type) {
         return CommandResult::error(
                 "Unknown data_type '" + _params.data_type + "'");
     }

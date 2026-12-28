@@ -14,7 +14,6 @@
 #include "IO/formats/CSV/points/Point_Data_CSV.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
-#include "Media/MediaDataFactory.hpp"
 #include "Media/Media_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
@@ -29,6 +28,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -879,36 +879,42 @@ std::vector<DataInfo> load_data_from_json_config(
 
         switch (data_type) {
             case DM_DataType::Media: {
-                std::string const format_hint = item.value("format", "");
+                std::string format_str = item.value("format", "");
                 std::error_code dir_ec;
-                bool const load_as_images =
-                        (data_type_str == "images") ||
-                        (format_hint == "images") ||
-                        (format_hint == "image_sequence") ||
-                        std::filesystem::is_directory(file_path, dir_ec);
-                if (load_as_images) {
-#ifdef ENABLE_OPENCV
-                    auto media_data = MediaDataFactory::loadMediaData(MediaData::MediaType::Images, file_path, item);
-                    if (media_data) {
-                        auto item_key = item.value("name", "media");
-                        dm->setData<MediaData>(item_key, media_data, registration_time_key);
-                        recordLoadedFileSource(dm, item_key, file_path, item);
-                        data_info_list.push_back({name, "ImageData", ""});
+                if (format_str.empty()) {
+                    std::string ext = std::filesystem::path(file_path).extension().string();
+                    std::ranges::transform(ext, ext.begin(),
+                                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    if (data_type_str == "images" || std::filesystem::is_directory(file_path, dir_ec)) {
+                        format_str = "image_sequence";
+                    } else if (ext == ".h5" || ext == ".hdf5" || ext == ".mat") {
+                        format_str = "hdf5";
                     } else {
-                        std::cerr << "Failed to load image data: " << file_path << std::endl;
+                        format_str = "video";
                     }
-#endif
-                } else {
+                } else if (format_str == "images") {
+                    format_str = "image_sequence";
+                }
+
+                if (format_str == "video") {
                     saw_video_in_config = true;
-                    auto media_data = MediaDataFactory::loadMediaData(MediaData::MediaType::Video, file_path, item);
-                    if (media_data) {
-                        auto item_key = item.value("name", "media");
-                        dm->setData<MediaData>(item_key, media_data, registration_time_key);
-                        recordLoadedFileSource(dm, item_key, file_path, item);
-                        data_info_list.push_back({name, "VideoData", ""});
-                    } else {
-                        std::cerr << "Failed to load video data: " << file_path << std::endl;
-                    }
+                }
+
+                LoaderRegistry & registry = LoaderRegistry::getInstance();
+                LoadResult const result = registry.tryLoad(format_str, DM_DataType::Media, file_path, item);
+                if (result.success && std::holds_alternative<std::shared_ptr<MediaData>>(result.data)) {
+                    auto media_data = std::get<std::shared_ptr<MediaData>>(result.data);
+                    auto const item_key = item.value("name", "media");
+                    dm->setData<MediaData>(item_key, media_data, registration_time_key);
+                    recordLoadedFileSource(dm, item_key, file_path, item);
+                    std::string const data_class =
+                            (media_data && media_data->getMediaType() == MediaData::MediaType::Images)
+                                    ? "ImageData"
+                                    : "VideoData";
+                    data_info_list.push_back({name, data_class, ""});
+                } else {
+                    std::cerr << "Failed to load media data (" << format_str << "): " << file_path
+                              << " - " << result.error_message << std::endl;
                 }
                 break;
             }

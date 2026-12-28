@@ -22,6 +22,10 @@
 #include "formats/OpenCV/OpenCVFormatLoader.hpp"
 #endif
 
+#ifdef ENABLE_FFMPEG
+#include "formats/FFmpeg/FFmpegFormatLoader.hpp"
+#endif
+
 #ifdef ENABLE_PARQUET
 #include "formats/Parquet/ParquetFormatLoader.hpp"
 #endif
@@ -102,6 +106,12 @@ void registerExternalLoaders(LoaderRegistry & registry) {
     registry.registerLoader(std::make_unique<OpenCVFormatLoader>());
 #else
     std::cerr << "LoaderRegistration: OpenCV loader not available (ENABLE_OPENCV not defined)" << std::endl;
+#endif
+
+#ifdef ENABLE_FFMPEG
+    registry.registerLoader(std::make_unique<FFmpegFormatLoader>());
+#else
+    std::cerr << "LoaderRegistration: FFmpeg loader not available (ENABLE_FFMPEG not defined)" << std::endl;
 #endif
 
 #ifdef ENABLE_PARQUET

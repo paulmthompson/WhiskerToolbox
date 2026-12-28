@@ -1,6 +1,11 @@
 /**
  * @file HDF5_Load_Formats.hpp
- * @brief Path-free load format option structs for HDF5 Line, Digital, Analog, and TimeFrame loaders.
+ * @brief Path-free load format option structs for HDF5 Line, Digital, Analog, TimeFrame, and Media loaders.
+ *
+ * Defines `reflect-cpp`-serializable option structs used by `HDF5Loader`, `HDF5FormatLoader`,
+ * and `ParameterSchema` extraction for schema-driven HDF5 import configuration and validation.
+ *
+ * @note Owns only path-free option value types; file I/O and HDF5 API calls live in `HDF5Loader.cpp`.
  */
 #ifndef HDF5_LOAD_FORMATS_HPP
 #define HDF5_LOAD_FORMATS_HPP
@@ -95,6 +100,13 @@ struct HDF5TimeFrameLoadFormat {
     std::string data_key;
     HDF5TimeLayout time_layout = HDF5TimeLayout::identity;
     parameter_schema::NonNegativeInt sweep_row{0};
+};
+
+/**
+ * @brief Path-free format options for loading a 3D `uint16_t` volume as `MediaData` from HDF5.
+ */
+struct HDF5MediaLoadFormat {
+    std::string data_key = "Data";
 };
 
 #endif// HDF5_LOAD_FORMATS_HPP

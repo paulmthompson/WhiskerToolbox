@@ -1,8 +1,17 @@
+/**
+ * @file video_loader.hpp
+ * @brief MainWindow convenience helpers for loading `MediaData` via `LoaderRegistry`.
+ *
+ * Wraps format detection and `LoaderRegistry` lookup behind simple helpers for MainWindow
+ * file-open dialogs and workspace restoration.
+ *
+ * @note Owns only extension heuristics and `MediaLoadResult` error wrapping; actual media
+ *       decoding and format plugins live in `MediaData` and `DataManagerIO`.
+ */
 #ifndef VIDEO_LOADER_CONDITIONAL_HPP
 #define VIDEO_LOADER_CONDITIONAL_HPP
 
 #include "Media/Media_Data.hpp"
-#include <iostream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -20,10 +29,10 @@ struct MediaLoadResult {
 };
 
 /**
- * @brief Load media data using the factory system
- * @param media_type The type of media to create and load
- * @param file_path Path to the media file
- * @return MediaLoadResult containing the loaded data or error information
+ * @brief Load media data through `LoaderRegistry`.
+ * @param media_type The media backend category to load (`Video`, `Images`, or `HDF5`).
+ * @param file_path Path to the media file or image directory.
+ * @return MediaLoadResult containing the loaded data or error information.
  */
 MediaLoadResult loadMediaData(MediaData::MediaType media_type, std::string const & file_path);
 

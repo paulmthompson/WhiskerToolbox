@@ -1,15 +1,11 @@
-find_package(nlohmann_json CONFIG REQUIRED)
-
 if(ENABLE_HDF5)
     find_package(HDF5 COMPONENTS CXX REQUIRED)
 endif()
 
-# Create MediaData as a separate shared library including all IO formats
+# Create MediaData as a separate static library
 set(MEDIADATA_SOURCES
     Media_Data.hpp
     Media_Data.cpp
-    MediaDataFactory.hpp
-    MediaDataFactory.cpp
     ImageProcessor.hpp
     ImageProcessor.cpp
     storage/MediaStorageBase.hpp
@@ -23,11 +19,6 @@ set(MEDIADATA_SOURCES
 # Add OpenCV-specific sources conditionally
 if(ENABLE_OPENCV)
     list(APPEND MEDIADATA_SOURCES
-        ImageDataRegistration.cpp
-        IO/Image_Data_Loader.hpp
-        IO/Image_Data_Loader.cpp
-        IO/JSON/Image_Data_JSON.hpp
-        IO/JSON/Image_Data_JSON.cpp
         OpenCVImageProcessor.hpp
         OpenCVImageProcessor.cpp
         storage/ImageSequenceMediaStorage.hpp
@@ -38,7 +29,6 @@ endif()
 # Add HDF5-specific sources conditionally
 if(ENABLE_HDF5)
     list(APPEND MEDIADATA_SOURCES
-        HDF5DataRegistration.cpp
         storage/HDF5MediaStorage.hpp
         storage/HDF5MediaStorage.cpp
     )
@@ -46,8 +36,6 @@ endif()
 
 if(ENABLE_FFMPEG)
     list(APPEND MEDIADATA_SOURCES
-        Video_Data_Loader.hpp
-        VideoDataRegistration.cpp
         storage/VideoMediaStorage.hpp
         storage/VideoMediaStorage.cpp
     )
@@ -58,7 +46,7 @@ add_library(MediaData STATIC ${MEDIADATA_SOURCES})
 # Set up include directories
 target_include_directories(MediaData PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>  # For DataManager/utils and other utils
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>     # For IO subdirectories
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:include>
 )
 
@@ -68,7 +56,6 @@ target_link_libraries(MediaData PUBLIC
     WhiskerToolbox::ObserverData  # Observer
     TimeFrame                # TimeFrame  
     Entity                   # Entity
-    nlohmann_json::nlohmann_json  # For JSON support
     DataTypeEnum                 # DataTypeEnum
     DataTypeTraits               # DataTypeTraits
 )

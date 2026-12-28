@@ -25,7 +25,7 @@ std::optional<MediaLoadMetadata> HDF5MediaStorage::loadMediaImpl(
 
         H5::H5File file(path.c_str(), H5F_ACC_RDONLY);
 
-        std::string const key = "Data";
+        std::string const & key = _dataset_key.empty() ? std::string("Data") : _dataset_key;
         H5::DataSet const dataset{file.openDataSet(key)};
         H5::DataSpace const dataspace = dataset.getSpace();
 

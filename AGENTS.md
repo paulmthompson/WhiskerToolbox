@@ -98,7 +98,7 @@ Tests under `tests/` mirror `src/`. Both `TransformsV2` and `DataSynthesizer` us
 - **`ImageProcessing` (`src/ImageProcessing`)**: OpenCV image-processing wrappers for core geometry/media types (no `reflectcpp` dependency).
 
 ### Tier 2 — Headless Orchestration, IO, Compute, & Analysis (Zero Qt)
-- **`DataManagerIO` (`src/IO`)**: Plugin-style format loader/saver registry (CSV, Binary, Numpy, plus optional HDF5, CapnProto, OpenCV, Spike2).
+- **`DataManagerIO` (`src/IO`)**: Plugin-style format loader/saver registry (CSV, Binary, Numpy, plus optional HDF5, CapnProto, OpenCV, FFmpeg, Spike2).
 - **`Commands` (`src/Commands`)**: Serializable, undoable `ICommand` architecture, `CommandRegistry`, variable substitution, and sequence execution.
 - **`DataManager` (`src/DataManager`)**: Central `EntityId`-indexed container/clock orchestrator (`IPayloadProvider`), table views, and workspace lifecycle management.
 - **`GatherResult` (`src/GatherResult`)**: Trial-aligned sub-view gathering and reduction interface library.

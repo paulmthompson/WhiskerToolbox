@@ -8,29 +8,27 @@ target_link_libraries(DataManagerPipelineRunner PRIVATE Commands)
 target_link_libraries(DataManagerPipelineRunner PRIVATE DeepLearning)
 target_link_libraries(DataManagerPipelineRunner PRIVATE WhiskerToolbox::PythonRuntime)
 
-# MediaData, DataSynthesizer, and TransformsV2 use file-scope registration objects.
+# DataSynthesizer and TransformsV2 use file-scope registration objects.
 # Force whole-archive linking so headless JSON workflows see the same registrations
 # as the GUI and command tests.
 if(APPLE)
     # Link CMake targets for transitive static-lib deps (e.g. TransformsV2 -> MLCore).
     # -force_load alone only injects the .a path and skips that propagation.
     target_link_libraries(DataManagerPipelineRunner PRIVATE
-            MediaData DataSynthesizer TransformsV2
-            -Wl,-force_load,$<TARGET_FILE:MediaData>
+            DataSynthesizer TransformsV2
             -Wl,-force_load,$<TARGET_FILE:DataSynthesizer>
             -Wl,-force_load,$<TARGET_FILE:TransformsV2>
     )
 elseif(MSVC)
     target_link_options(DataManagerPipelineRunner PRIVATE
-            /WHOLEARCHIVE:MediaData
             /WHOLEARCHIVE:DataSynthesizer
             /WHOLEARCHIVE:TransformsV2
     )
     target_link_libraries(DataManagerPipelineRunner PRIVATE
-            MediaData DataSynthesizer TransformsV2)
+            DataSynthesizer TransformsV2)
 else()
     target_link_libraries(DataManagerPipelineRunner PRIVATE
-            -Wl,--whole-archive MediaData DataSynthesizer TransformsV2 -Wl,--no-whole-archive
+            -Wl,--whole-archive DataSynthesizer TransformsV2 -Wl,--no-whole-archive
     )
 endif()
 

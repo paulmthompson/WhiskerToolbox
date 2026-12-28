@@ -456,7 +456,7 @@ void validateDataSection(
             state.m_errors->push_back(item_label + ": requires non-empty string field 'filepath'");
         }
 
-        if (data_type == DM_DataType::Media) {
+        if (data_type == DM_DataType::Media && format.empty()) {
             continue;
         }
 

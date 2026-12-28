@@ -43,10 +43,10 @@ Sean Parent concept/model pattern used by `AnalogTimeSeries`, `DigitalTimeSeries
 
 `Media_Data.hpp` includes `Media/storage/MediaStorageWrapper.hpp`, which has zero codec or
 file-format dependencies. Optional third-party libraries (`OpenCV`, `ffmpeg_wrapper`, `HDF5`)
-and conditional build macros (`ENABLE_OPENCV`, `ENABLE_FFMPEG`, `ENABLE_HDF5`) are completely
-isolated behind their respective storage backend `.cpp` translation units and static factory
-registrations (`ImageDataRegistration.cpp`, `VideoDataRegistration.cpp`,
-`HDF5DataRegistration.cpp`).
+and conditional build macros (`ENABLE_OPENCV`, `ENABLE_FFMPEG`, `ENABLE_HDF5`) are isolated
+behind their respective storage backend `.cpp` translation units, while file loading and JSON
+configuration parsing live in Tier-2 `src/IO/formats/` plugins (`OpenCVFormatLoader`,
+`FFmpegFormatLoader`, `HDF5FormatLoader`) registered explicitly in `LoaderRegistration.cpp`.
 
 ## Concrete Storage Backends
 
@@ -115,12 +115,16 @@ auto media = std::make_shared<MediaData>(MediaStorageWrapper{std::move(storage)}
 auto const & pixels = media->getRawData8(0);
 ```
 
-### Factory Loading & Worker Cloning
+### `LoaderRegistry` Loading & Worker Cloning
 
 ```cpp
-#include "Media/MediaDataFactory.hpp"
+#include "IO/core/LoaderRegistration.hpp"
+#include "IO/core/LoaderRegistry.hpp"
 
-auto video = loadMediaData(MediaData::MediaType::Video, "/path/to/video.mp4");
+registerAllLoaders();
+auto res = LoaderRegistry::getInstance().tryLoad(
+        "video", DM_DataType::Media, "/path/to/video.mp4", nlohmann::json::object());
+auto video = std::get<std::shared_ptr<MediaData>>(res.data);
 int snap_frame = video->findNearestSnapFrame(120);
 
 // Obtain an independent decoder handle for a background worker thread
@@ -134,5 +138,6 @@ auto worker_copy = video->cloneForWorker();
 3. Optionally override `onDisplayFormatChangedImpl()`, `getFrameIDImpl()`,
    `getFrameIndexFromNumberImpl()`, `findNearestSnapFrameImpl()`, and (for move-only backends)
    `cloneForWorkerImpl()`.
-4. Construct `MediaData(MediaStorageWrapper{MyMediaStorage{...}})` and, if loaded via
-   `MediaDataFactory`, register a creator/loader in a dedicated `*Registration.cpp` unit.
+4. Construct `MediaData(MediaStorageWrapper{MyMediaStorage{...}})` inside a Tier-2
+   `IFormatLoader` plugin under `src/IO/formats/` and register it in
+   `src/IO/core/LoaderRegistration.cpp`.
