@@ -312,3 +312,33 @@ TEST_CASE("TensorTSNE rejects 1D or non-2D Barnes-Hut dimensions safely without 
     three_d_bh.theta = 0.5;
     CHECK(tensorTSNE(input, three_d_bh, ctx) == nullptr);
 }
+
+TEST_CASE("TensorTSNE rejects identical finite observations across distinct features safely",
+          "[TransformsV2][TensorTSNE]") {
+    ComputeContext const ctx;
+
+    // Every finite observation has identical feature values, though different features
+    // take different constants (so global matrix min != max, yet per-feature variance is 0).
+    constexpr std::size_t rows = 6;
+    constexpr std::size_t cols = 4;
+    float const nan_val = std::numeric_limits<float>::quiet_NaN();
+    std::vector<float> data = {
+            1.0f, -0.25f, 1.5f, -0.75f,
+            nan_val, 0.0f, 0.0f, 0.0f,
+            1.0f, -0.25f, 1.5f, -0.75f,
+            1.0f, -0.25f, 1.5f, -0.75f,
+            nan_val, nan_val, nan_val, nan_val,
+            1.0f, -0.25f, 1.5f, -0.75f};
+    auto const input = TensorData::createOrdinal2D(data, rows, cols, {"f0", "f1", "f2", "f3"});
+
+    TensorTSNEParams params;
+    params.n_components = 2U;
+    params.perplexity = 5.0;
+    params.theta = 0.5;
+
+    params.nan_policy = NaNPolicy::Drop;
+    CHECK(tensorTSNE(input, params, ctx) == nullptr);
+
+    params.nan_policy = NaNPolicy::Propagate;
+    CHECK(tensorTSNE(input, params, ctx) == nullptr);
+}

@@ -10,7 +10,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <armadillo>
+#include <cmath>
 #include <cstddef>
+#include <limits>
+#include <vector>
 
 using namespace MLCore;
 
@@ -170,4 +173,94 @@ TEST_CASE("TSNEOperation works with default parameters", "[MLCore][t-SNE]") {
     REQUIRE(ok);
     REQUIRE(result.n_rows == 2);
     REQUIRE(result.n_cols == 100);
+}
+
+TEST_CASE("TSNEOperation rejects identical observations with distinct constant features",
+          "[MLCore][t-SNE]") {
+    TSNEOperation tsne;
+
+    // 12 features × 4 identical observations (global min != max, per-feature variance == 0)
+    arma::vec const col = {1.0, -0.25, 1.5, -0.75, 2.0, -1.25,
+                           1.0, -0.25, 1.5, -0.75, 2.0, -1.25};
+    arma::mat data(col.n_elem, 4);
+    for (arma::uword c = 0; c < data.n_cols; ++c) {
+        data.col(c) = col;
+    }
+
+    TSNEParameters params;
+    params.n_components = 2;
+    params.perplexity = 1.0;
+    params.theta = 0.5;
+
+    arma::mat result;
+    REQUIRE_FALSE(tsne.fitTransform(data, &params, result));
+    REQUIRE_FALSE(tsne.isTrained());
+}
+
+TEST_CASE("TSNEOperation handles near-constant features without zeroMean cancellation crash",
+          "[MLCore][t-SNE]") {
+    TSNEOperation tsne;
+
+    // Without safe midpoint centering, (1 + 1 + 1 + (1 - eps/2)) / 4 rounds to 1.0,
+    // leaving centered maxCoeff == 0.0 and causing tapkee X /= 0.0 -> NaN.
+    constexpr double eps_half = std::numeric_limits<double>::epsilon() * 0.5;
+    arma::mat data(2, 4);
+    data.row(0) = arma::rowvec{1.0, 1.0, 1.0, 1.0 - eps_half};
+    data.row(1) = arma::rowvec{5.0, 5.0, 5.0, 5.0};
+
+    TSNEParameters params;
+    params.n_components = 2;
+    params.perplexity = 1.0;
+    params.theta = 0.5;
+
+    arma::mat result;
+    bool const ok = tsne.fitTransform(data, &params, result);
+    REQUIRE(ok);
+    REQUIRE(result.n_rows == 2);
+    REQUIRE(result.n_cols == 4);
+    REQUIRE(result.is_finite());
+}
+
+TEST_CASE("TSNEOperation handles extreme finite magnitudes without zeroMean overflow",
+          "[MLCore][t-SNE]") {
+    TSNEOperation tsne;
+
+    arma::mat data(2, 4);
+    data.row(0) = arma::rowvec{1e308, 1e308, 1e308, -1e308};
+    data.row(1) = arma::rowvec{-1e308, 0.0, 0.0, 1e308};
+
+    TSNEParameters params;
+    params.n_components = 2;
+    params.perplexity = 1.0;
+    params.theta = 0.5;
+
+    arma::mat result;
+    bool const ok = tsne.fitTransform(data, &params, result);
+    REQUIRE(ok);
+    REQUIRE(result.n_rows == 2);
+    REQUIRE(result.n_cols == 4);
+    REQUIRE(result.is_finite());
+}
+
+TEST_CASE("TSNEOperation clamps perplexity to (n_obs - 1) / 3", "[MLCore][t-SNE]") {
+    TSNEOperation tsne;
+
+    // For n_obs = 4, tapkee allows perplexity <= (4 - 1) / 3 = 1.0 (not 4 / 3 = 1.333).
+    arma::mat data(3, 4);
+    data.col(0) = arma::vec{0.0, 0.0, 0.0};
+    data.col(1) = arma::vec{1.0, 0.0, 0.0};
+    data.col(2) = arma::vec{0.0, 1.0, 0.0};
+    data.col(3) = arma::vec{0.0, 0.0, 1.0};
+
+    TSNEParameters params;
+    params.n_components = 2;
+    params.perplexity = 1.2;
+    params.theta = 0.5;
+
+    arma::mat result;
+    bool const ok = tsne.fitTransform(data, &params, result);
+    REQUIRE(ok);
+    REQUIRE(result.n_rows == 2);
+    REQUIRE(result.n_cols == 4);
+    REQUIRE(result.is_finite());
 }

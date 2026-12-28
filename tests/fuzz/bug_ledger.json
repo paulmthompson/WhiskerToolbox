@@ -401,6 +401,27 @@
       "minimized_reproducer": "swindaleEventDetection on 128x2 TensorData with +-1e25f excursion and enable_template_realignment = true",
       "fixed_in_commit": "49ee14b032",
       "regression_test": "src/TransformsV2/algorithms/SwindaleEventDetection/SwindaleEventDetection.test.cpp::SwindaleEventDetection validates extreme window parameters and large float amplitudes"
+    },
+    {
+      "id": "FUZZ-018",
+      "status": "fixed",
+      "classification": "production_bug",
+      "first_seen": "2026-12-27",
+      "last_seen": "2026-12-27",
+      "hit_count": 1,
+      "engine": "fuzztest",
+      "target": "fuzz_transforms_v2_execution::TransformsV2ExecutionFuzz.FuzzPreReductionBindingsExecution",
+      "fingerprint": "fuzz_transforms_v2_execution::TransformsV2ExecutionFuzz::GLIBCXX_ASSERT_vector_oob::tapkee_tsne_computeGaussianPerplexity_VpTree::TSNEOperation.cpp",
+      "suspected_files": [
+        "src/MLCore/models/unsupervised/TSNEOperation.cpp#L109-L170"
+      ],
+      "root_cause": "TSNEOperation::fitTransform checked only matrix-global `features.max() == features.min()`, missing matrices whose observations are all identical across differing feature constants. Tapkee's `tsne::TSNE::run` subtracts per-feature means (`zeroMean`), yielding an all-zero matrix whose `X.maxCoeff()` is 0.0; `X.array() /= 0.0` then fills X with NaN, causing `VpTree::search` to reject every node (`NaN < DBL_MAX` is false) and return empty `distances`/`indices` vectors, aborting on out-of-bounds `distances[m + 1]` in `computeGaussianPerplexity`. Additionally, perplexity clamping used `n_obs / 3.0` instead of tapkee's `(n_obs - 1) / 3.0` ceiling and extreme double magnitudes could overflow `zeroMean`.",
+      "condition": "TensorTemporalNeighbors -> TensorTSNE (or direct TSNEOperation::fitTransform) on >= 4 finite observations that are all identical across observations while distinct features have different constant values.",
+      "active_swarm": [],
+      "reproducer_cmd": "FUZZTEST_REPLAY=tests/fuzz/corpus/fuzz_transforms_v2_execution/TransformsV2ExecutionFuzz.FuzzPreReductionBindingsExecution/crashing/9ded79fe2ed3784e QT_QPA_PLATFORM=offscreen out/build/Clang/Fuzz/tests/fuzz/integration/TransformsV2/fuzz_transforms_v2_execution --fuzz=TransformsV2ExecutionFuzz.FuzzPreReductionBindingsExecution",
+      "minimized_reproducer": "TSNEOperation::fitTransform on 12x4 matrix with 4 identical observations across distinct constant features",
+      "fixed_in_commit": null,
+      "regression_test": "tests/MLCore/TSNEOperation.test.cpp::TSNEOperation rejects identical observations with distinct constant features"
     }
   ]
 }
