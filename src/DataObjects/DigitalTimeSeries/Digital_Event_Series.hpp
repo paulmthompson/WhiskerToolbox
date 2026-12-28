@@ -63,6 +63,9 @@
  *   storage) for zero-allocation batch tombstoning and in-place revision carry-forward.
  * 
  * @see DigitalEventStorage.hpp for storage implementation details
+ * @note Owns sorted discrete-event `TimeFrameIndex` / trial-relative storage, Copy-on-Write views,
+ *       per-event `EntityId` lifecycle, and mutation receipts; file I/O and cross-container session
+ *       orchestration live in upper-tier libraries.
  * @see ClockTicksWithId for the element type returned by view()
  * @see TimeFrame for time base management
  * @see ContainerIdentity for intrinsic container identity and version tracking
@@ -272,6 +275,12 @@ public:
     [[nodiscard]] EntityId getStoredEntityId(size_t index) const {
         return _storage.getEntityId(index);
     }
+
+    /**
+     * @brief Return the inclusive `[min, max]` internal storage `TimeFrameIndex` bounds occupied
+     *        by this series, or `std::nullopt` when empty or backed by trial-relative storage.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> storageTimeBounds() const;
 
     /**
      * @brief Add a new event at a physical `ClockTicks` timestamp.

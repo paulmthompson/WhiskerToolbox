@@ -1684,6 +1684,13 @@ std::shared_ptr<TimeFrame> TensorData::getTimeFrame() const noexcept {
     return _time_frame;
 }
 
+std::optional<TimeFrameInterval> TensorData::storageTimeBounds() const {
+    if (isEmpty()) {
+        return std::nullopt;
+    }
+    return _rows.storageTimeBounds();
+}
+
 // =============================================================================
 // Column Names Mutation
 // =============================================================================

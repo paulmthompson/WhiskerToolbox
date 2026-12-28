@@ -486,6 +486,7 @@ bool DataManager::removeTime(EntityId clock_id) {
         _property_cache->evictContainer(clock_id);
     }
     _times_by_id.erase(it);
+    _notifyObservers();
     return true;
 }
 
@@ -784,6 +785,34 @@ DM_DataType DataManager::getType(EntityId container_id) const {
 
 DM_DataType DataManager::getType(std::string const & key) const {
     return getType(resolveDataKey(key));
+}
+
+std::optional<StorageTimeBounds> DataManager::getStorageTimeBounds(EntityId container_id) const {
+    if (!container_id.isValid()) {
+        return std::nullopt;
+    }
+    auto const it = _data_by_id.find(container_id);
+    if (it == _data_by_id.end()) {
+        return std::nullopt;
+    }
+    return std::visit(
+            [](auto const & ptr) -> std::optional<StorageTimeBounds> {
+                if (!ptr) {
+                    return std::nullopt;
+                }
+                auto const bounds = ptr->storageTimeBounds();
+                if (!bounds.has_value()) {
+                    return std::nullopt;
+                }
+                return StorageTimeBounds{
+                        .index_bounds = *bounds,
+                        .time_frame = ptr->getTimeFrame()};
+            },
+            it->second);
+}
+
+std::optional<StorageTimeBounds> DataManager::getStorageTimeBounds(std::string_view key) const {
+    return getStorageTimeBounds(resolveDataKey(key));
 }
 
 ContainerWriteResult DataManager::_reviseHostedContainerInPlace(

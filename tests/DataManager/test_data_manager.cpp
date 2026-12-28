@@ -1,6 +1,11 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "DataManager.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Media/Media_Data.hpp"
 #ifdef ENABLE_OPENCV
 #include "Media/storage/ImageSequenceMediaStorage.hpp"
@@ -9,12 +14,15 @@
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
+#include "Tensors/DimensionDescriptor.hpp"
+#include "Tensors/TensorData.hpp"
+#include "TimeFrame/TimeIndexStorage.hpp"
 
 TEST_CASE("DataManager - Create", "[DataManager]") {
 
     auto dm = DataManager();
 
-    REQUIRE(dm.getKeys<PointData>().size() == 0);
+    REQUIRE(dm.getKeys<PointData>().empty());
 }
 
 TEST_CASE("DataManager::setTime successfully registers TimeFrame objects", "[DataManager][TimeFrame]") {
@@ -196,7 +204,7 @@ TEST_CASE("DataManager::getTimeFrameKeys returns all TimeFrame keys", "[DataMana
 
         // Check that all expected keys are present (order not guaranteed)
         auto has_key = [&keys](TimeKey const & key) {
-            return std::find(keys.begin(), keys.end(), key) != keys.end();
+            return std::ranges::find(keys, key) != keys.end();
         };
 
         REQUIRE(has_key(TimeKey("time")));
@@ -213,7 +221,7 @@ TEST_CASE("DataManager::getTimeFrameKeys returns all TimeFrame keys", "[DataMana
         {
             auto keys = dm.getTimeFrameKeys();
             REQUIRE(keys.size() == 2);
-            REQUIRE(std::find(keys.begin(), keys.end(), TimeKey("custom_time")) != keys.end());
+            REQUIRE(std::ranges::find(keys, TimeKey("custom_time")) != keys.end());
         }
 
         // Try to add a duplicate (which should fail)
@@ -224,7 +232,7 @@ TEST_CASE("DataManager::getTimeFrameKeys returns all TimeFrame keys", "[DataMana
         {
             auto keys = dm.getTimeFrameKeys();
             REQUIRE(keys.size() == 2);// Still just 2 keys
-            REQUIRE(std::find(keys.begin(), keys.end(), TimeKey("custom_time")) != keys.end());
+            REQUIRE(std::ranges::find(keys, TimeKey("custom_time")) != keys.end());
         }
     }
 }
@@ -443,7 +451,7 @@ TEST_CASE("DataManager::addObserver registers callbacks for state changes", "[Da
         // The observer should have captured the keys including our new one
         // (plus "media" which exists by default)
         REQUIRE(observed_keys.size() == 2);
-        REQUIRE(std::find(observed_keys.begin(), observed_keys.end(), "test_points") != observed_keys.end());
+        REQUIRE(std::ranges::find(observed_keys, "test_points") != observed_keys.end());
     }
 }
 
@@ -470,7 +478,7 @@ TEST_CASE("DataManager::getAllKeys returns all data keys", "[DataManager]") {
 
         // Check that all expected keys are present (order not guaranteed)
         auto has_key = [&keys](std::string const & key) {
-            return std::find(keys.begin(), keys.end(), key) != keys.end();
+            return std::ranges::find(keys, key) != keys.end();
         };
 
         REQUIRE(has_key("media"));
@@ -487,7 +495,7 @@ TEST_CASE("DataManager::getAllKeys returns all data keys", "[DataManager]") {
         {
             auto keys = dm.getAllKeys();
             REQUIRE(keys.size() == 2);// "media" + "temporary"
-            REQUIRE(std::find(keys.begin(), keys.end(), "temporary") != keys.end());
+            REQUIRE(std::ranges::find(keys, "temporary") != keys.end());
         }
 
         // Then remove it (assuming there's a removeData method, if not, this section would need to be adjusted)
@@ -498,7 +506,7 @@ TEST_CASE("DataManager::getAllKeys returns all data keys", "[DataManager]") {
 
         // Check the updated keys
         auto keys = dm.getAllKeys();
-        REQUIRE(std::find(keys.begin(), keys.end(), "permanent") != keys.end());
+        REQUIRE(std::ranges::find(keys, "permanent") != keys.end());
     }
 }
 
@@ -506,8 +514,8 @@ TEST_CASE("DataManager::getKeys returns keys of the specified data type", "[Data
     DataManager dm;
 
     SECTION("Empty DataManager returns empty vector for any type") {
-        REQUIRE(dm.getKeys<PointData>().size() == 0);
-        REQUIRE(dm.getKeys<LineData>().size() == 0);
+        REQUIRE(dm.getKeys<PointData>().empty());
+        REQUIRE(dm.getKeys<LineData>().empty());
     }
 
     SECTION("Returns only keys matching the requested type") {
@@ -520,19 +528,19 @@ TEST_CASE("DataManager::getKeys returns keys of the specified data type", "[Data
         // Get point keys
         auto point_keys = dm.getKeys<PointData>();
         REQUIRE(point_keys.size() == 2);
-        REQUIRE(std::find(point_keys.begin(), point_keys.end(), "points1") != point_keys.end());
-        REQUIRE(std::find(point_keys.begin(), point_keys.end(), "points2") != point_keys.end());
-        REQUIRE(std::find(point_keys.begin(), point_keys.end(), "line1") == point_keys.end());
+        REQUIRE(std::ranges::find(point_keys, "points1") != point_keys.end());
+        REQUIRE(std::ranges::find(point_keys, "points2") != point_keys.end());
+        REQUIRE(std::ranges::find(point_keys, "line1") == point_keys.end());
 
         // Get line keys
         auto line_keys = dm.getKeys<LineData>();
         REQUIRE(line_keys.size() == 1);
-        REQUIRE(std::find(line_keys.begin(), line_keys.end(), "line1") != line_keys.end());
+        REQUIRE(std::ranges::find(line_keys, "line1") != line_keys.end());
 
         // Get mask keys
         auto mask_keys = dm.getKeys<MaskData>();
         REQUIRE(mask_keys.size() == 1);
-        REQUIRE(std::find(mask_keys.begin(), mask_keys.end(), "mask1") != mask_keys.end());
+        REQUIRE(std::ranges::find(mask_keys, "mask1") != mask_keys.end());
     }
 
     SECTION("Returns correct default keys") {
@@ -543,12 +551,12 @@ TEST_CASE("DataManager::getKeys returns keys of the specified data type", "[Data
 
         // But no default PointData
         auto point_keys = dm.getKeys<PointData>();
-        REQUIRE(point_keys.size() == 0);
+        REQUIRE(point_keys.empty());
     }
 
     SECTION("Updates after adding new data") {
         // Start with no point data
-        REQUIRE(dm.getKeys<PointData>().size() == 0);
+        REQUIRE(dm.getKeys<PointData>().empty());
 
         // Add a point data object
         dm.setData<PointData>("dynamic_points", TimeKey("time"));
@@ -570,8 +578,8 @@ TEST_CASE("DataManager::getKeys returns keys of the specified data type", "[Data
         REQUIRE(dm.getKeys<LineData>().size() == 1);
 
         // No data of these types should exist yet
-        REQUIRE(dm.getKeys<DigitalEventSeries>().size() == 0);
-        REQUIRE(dm.getKeys<TensorData>().size() == 0);
+        REQUIRE(dm.getKeys<DigitalEventSeries>().empty());
+        REQUIRE(dm.getKeys<TensorData>().empty());
     }
 }
 
@@ -725,5 +733,207 @@ TEST_CASE("setData overwrite notifies deletion before addition", "[DataManager][
         // Notify through the new object — old callback should NOT fire
         dm.getData<PointData>("t")->notifyObservers();
         REQUIRE(per_obj_count == 0);
+    }
+}
+
+TEST_CASE("DataManager::removeTime notifies manager observers on removal", "[DataManager][TimeFrame][Observer]") {
+    DataManager dm;
+    REQUIRE(dm.setTime(TimeKey("aux_clock"), std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20})));
+
+    int notify_count = 0;
+    int const obs_id = dm.addObserver([&]() { ++notify_count; });
+
+    CHECK(dm.removeTime(TimeKey("aux_clock")));
+    CHECK(notify_count == 1);
+
+    // Removing a missing clock must not fire spurious notifications
+    CHECK_FALSE(dm.removeTime(TimeKey("aux_clock")));
+    CHECK(notify_count == 1);
+
+    dm.removeObserver(obs_id);
+}
+
+TEST_CASE("DataManager::getStorageTimeBounds queries storage TimeFrameIndex bounds across all container families",
+          "[DataManager][TimeFrame][StorageTimeBounds]") {
+    DataManager dm;
+    auto const stub_clock = std::make_shared<TimeFrame>();
+    REQUIRE(dm.setTime(TimeKey("stub_clk"), stub_clock));
+
+    CHECK_FALSE(dm.getStorageTimeBounds(EntityId{0}).has_value());
+    CHECK_FALSE(dm.getStorageTimeBounds("nonexistent_key").has_value());
+    // Default "media" has 0 frames -> std::nullopt
+    CHECK_FALSE(dm.getStorageTimeBounds("media").has_value());
+
+    SECTION("RaggedTimeSeries families (PointData, LineData, MaskData, RaggedAnalogTimeSeries)") {
+        dm.setData<PointData>("empty_pts", TimeKey("stub_clk"));
+        CHECK_FALSE(dm.getStorageTimeBounds("empty_pts").has_value());
+
+        auto pt_builder = PointData::builder();
+        pt_builder.append(TimeFrameIndex{12}, Point2D<float>{1.0f, 2.0f});
+        pt_builder.append(TimeFrameIndex{5}, Point2D<float>{3.0f, 4.0f});
+        pt_builder.append(TimeFrameIndex{44}, Point2D<float>{5.0f, 6.0f});
+        dm.setData<PointData>("pts", std::move(pt_builder).build(), TimeKey("stub_clk"));
+
+        auto const pt_bounds = dm.getStorageTimeBounds("pts");
+        REQUIRE(pt_bounds.has_value());
+        if (pt_bounds.has_value()) {
+            CHECK(pt_bounds->index_bounds == TimeFrameInterval{TimeFrameIndex{5}, TimeFrameIndex{44}});
+            CHECK(pt_bounds->time_frame == stub_clock);
+        }
+
+        auto line_builder = LineData::builder();
+        line_builder.append(TimeFrameIndex{3}, Line2D(std::vector<float>{0.0f, 1.0f}, std::vector<float>{0.0f, 1.0f}));
+        line_builder.append(TimeFrameIndex{19}, Line2D(std::vector<float>{1.0f, 2.0f}, std::vector<float>{1.0f, 2.0f}));
+        dm.setData<LineData>("lines", std::move(line_builder).build(), TimeKey("stub_clk"));
+        auto const line_bounds = dm.getStorageTimeBounds("lines");
+        REQUIRE(line_bounds.has_value());
+        if (line_bounds.has_value()) {
+            CHECK(line_bounds->index_bounds == TimeFrameInterval{TimeFrameIndex{3}, TimeFrameIndex{19}});
+        }
+
+        auto mask_builder = MaskData::builder();
+        mask_builder.append(TimeFrameIndex{8}, Mask2D(std::vector<uint32_t>{1U}, std::vector<uint32_t>{2U}));
+        dm.setData<MaskData>("masks", std::move(mask_builder).build(), TimeKey("stub_clk"));
+        auto const mask_bounds = dm.getStorageTimeBounds("masks");
+        REQUIRE(mask_bounds.has_value());
+        if (mask_bounds.has_value()) {
+            CHECK(mask_bounds->index_bounds == TimeFrameInterval{TimeFrameIndex{8}, TimeFrameIndex{8}});
+        }
+
+        auto ragged_analog_builder = RaggedAnalogTimeSeries::builder();
+        ragged_analog_builder.append(TimeFrameIndex{7}, 1.5f);
+        ragged_analog_builder.append(TimeFrameIndex{21}, 2.5f);
+        dm.setData<RaggedAnalogTimeSeries>(
+                "ragged_analog", std::move(ragged_analog_builder).build(), TimeKey("stub_clk"));
+        auto const ra_bounds = dm.getStorageTimeBounds("ragged_analog");
+        REQUIRE(ra_bounds.has_value());
+        if (ra_bounds.has_value()) {
+            CHECK(ra_bounds->index_bounds == TimeFrameInterval{TimeFrameIndex{7}, TimeFrameIndex{21}});
+        }
+    }
+
+    SECTION("AnalogTimeSeries (empty, dense, and sparse)") {
+        dm.setData<AnalogTimeSeries>("empty_analog", TimeKey("stub_clk"));
+        CHECK_FALSE(dm.getStorageTimeBounds("empty_analog").has_value());
+
+        auto sparse_analog = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{1.0f, 2.0f, 3.0f},
+                std::vector<TimeFrameIndex>{TimeFrameIndex{10}, TimeFrameIndex{25}, TimeFrameIndex{100}});
+        dm.setData<AnalogTimeSeries>("sparse_analog", sparse_analog, TimeKey("stub_clk"));
+
+        auto const bounds = dm.getStorageTimeBounds("sparse_analog");
+        REQUIRE(bounds.has_value());
+        if (bounds.has_value()) {
+            CHECK(bounds->index_bounds == TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{100}});
+            CHECK(bounds->time_frame == stub_clock);
+        }
+    }
+
+    SECTION("DigitalEventSeries (absolute vs trial-relative) and DigitalIntervalSeries (Disjoint vs Overlapping)") {
+        dm.setData<DigitalEventSeries>("empty_ev", TimeKey("stub_clk"));
+        CHECK_FALSE(dm.getStorageTimeBounds("empty_ev").has_value());
+
+        auto events = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{4}, TimeFrameIndex{17}, TimeFrameIndex{63}});
+        dm.setData<DigitalEventSeries>("ev", events, TimeKey("stub_clk"));
+        auto const ev_bounds = dm.getStorageTimeBounds("ev");
+        REQUIRE(ev_bounds.has_value());
+        if (ev_bounds.has_value()) {
+            CHECK(ev_bounds->index_bounds == TimeFrameInterval{TimeFrameIndex{4}, TimeFrameIndex{63}});
+        }
+
+        auto rel_events = DigitalEventSeries::createFromRelativeClockTicks(
+                std::vector<ClockTicks>{ClockTicks{-10}, ClockTicks{5}});
+        CHECK_FALSE(rel_events->storageTimeBounds().has_value());
+        dm.setData<DigitalEventSeries>("rel_ev", rel_events, TimeKey("stub_clk"));
+        CHECK_FALSE(dm.getStorageTimeBounds("rel_ev").has_value());
+
+        auto disjoint_iv = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex{5}, TimeFrameIndex{12}},
+                        TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{35}}});
+        dm.setData<DigitalIntervalSeries>("disjoint_iv", disjoint_iv, TimeKey("stub_clk"));
+        auto const disjoint_bounds = dm.getStorageTimeBounds("disjoint_iv");
+        REQUIRE(disjoint_bounds.has_value());
+        if (disjoint_bounds.has_value()) {
+            CHECK(disjoint_bounds->index_bounds == TimeFrameInterval{TimeFrameIndex{5}, TimeFrameIndex{35}});
+        }
+
+        // Overlapping layout where the FIRST interval [2, 500] dominates the max end while the
+        // last sorted interval [30, 40] ends much earlier.
+        auto overlapping_iv = DigitalIntervalSeries::createOverlapping(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex{2}, TimeFrameIndex{500}},
+                        TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}},
+                        TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}}},
+                nullptr);
+        dm.setData<DigitalIntervalSeries>("overlapping_iv", overlapping_iv, TimeKey("stub_clk"));
+        auto const overlap_bounds = dm.getStorageTimeBounds("overlapping_iv");
+        REQUIRE(overlap_bounds.has_value());
+        if (overlap_bounds.has_value()) {
+            CHECK(overlap_bounds->index_bounds == TimeFrameInterval{TimeFrameIndex{2}, TimeFrameIndex{500}});
+        }
+    }
+
+    SECTION("MediaData and TensorData across all four RowTypes") {
+        auto media = dm.getData<MediaData>("media");
+        REQUIRE(media != nullptr);
+        media->setTotalFrameCount(120);
+        auto const media_bounds = dm.getStorageTimeBounds("media");
+        REQUIRE(media_bounds.has_value());
+        if (media_bounds.has_value()) {
+            CHECK(media_bounds->index_bounds == TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{119}});
+        }
+
+        // RowType::TimeFrameIndex -> bounds from TimeIndexStorage
+        auto ts = TimeIndexStorageFactory::createFromTimeIndices(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{3}, TimeFrameIndex{9}, TimeFrameIndex{27}});
+        auto time_tensor = std::make_shared<TensorData>(TensorData::createTimeSeries2D(
+                std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f}, 3U, 2U, std::move(ts), nullptr));
+        dm.setData<TensorData>("time_tensor", time_tensor, TimeKey("stub_clk"));
+        auto const tt_bounds = dm.getStorageTimeBounds("time_tensor");
+        REQUIRE(tt_bounds.has_value());
+        if (tt_bounds.has_value()) {
+            CHECK(tt_bounds->index_bounds == TimeFrameInterval{TimeFrameIndex{3}, TimeFrameIndex{27}});
+        }
+
+        // RowType::Interval -> [min start, max end] even when intervals are unsorted/overlapping
+        auto iv_tensor = std::make_shared<TensorData>(TensorData::createFromIntervals(
+                std::vector<float>{1.0f, 2.0f, 3.0f},
+                3U,
+                1U,
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}},
+                        TimeFrameInterval{TimeFrameIndex{4}, TimeFrameIndex{80}},
+                        TimeFrameInterval{TimeFrameIndex{15}, TimeFrameIndex{30}}},
+                nullptr));
+        dm.setData<TensorData>("iv_tensor", iv_tensor, TimeKey("stub_clk"));
+        auto const ivt_bounds = dm.getStorageTimeBounds("iv_tensor");
+        REQUIRE(ivt_bounds.has_value());
+        if (ivt_bounds.has_value()) {
+            CHECK(ivt_bounds->index_bounds == TimeFrameInterval{TimeFrameIndex{4}, TimeFrameIndex{80}});
+        }
+
+        // RowType::Ordinal (2D and 3D) -> std::nullopt
+        auto ord_tensor = std::make_shared<TensorData>(
+                TensorData::createOrdinal2D(std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f}, 2U, 2U));
+        dm.setData<TensorData>("ord_tensor", ord_tensor, TimeKey("stub_clk"));
+        CHECK_FALSE(dm.getStorageTimeBounds("ord_tensor").has_value());
+
+        auto nd_tensor = std::make_shared<TensorData>(TensorData::createND(
+                std::vector<float>(12U, 0.0f),
+                std::vector<AxisDescriptor>{{"slice", 3U}, {"row", 2U}, {"col", 2U}}));
+        dm.setData<TensorData>("nd_tensor", nd_tensor, TimeKey("stub_clk"));
+        CHECK_FALSE(dm.getStorageTimeBounds("nd_tensor").has_value());
+
+        // RowType::EntityId -> std::nullopt
+        auto eid_tensor = std::make_shared<TensorData>(TensorData::createFromEntityIds(
+                std::vector<float>{1.0f, 2.0f},
+                2U,
+                1U,
+                std::vector<EntityId>{EntityId{101}, EntityId{102}},
+                nullptr));
+        dm.setData<TensorData>("eid_tensor", eid_tensor, TimeKey("stub_clk"));
+        CHECK_FALSE(dm.getStorageTimeBounds("eid_tensor").has_value());
     }
 }

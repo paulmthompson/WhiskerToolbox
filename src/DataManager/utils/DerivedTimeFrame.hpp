@@ -1,8 +1,22 @@
+/**
+ * @file DerivedTimeFrame.hpp
+ * @brief Pure in-memory `TimeFrame` clock synthesis and resampling builders.
+ *
+ * Constructs new `TimeFrame` clocks from uniform linear specifications (`createLinearTimeFrame`),
+ * storage-indexed subsampling of a master clock at interval edges or discrete events
+ * (`createDerivedTimeFrame`), or integer linear interpolation (`createUpsampledTimeFrame`).
+ * All builders validate index bounds and frame-count caps without throwing exceptions, returning
+ * `nullptr` on invalid inputs.
+ *
+ * @note Owns pure `TimeFrame` construction math; clock registration, provenance recording, and
+ *       session undo management belong to `DataManager` and upper-tier callers.
+ */
 #ifndef DERIVED_TIMEFRAME_HPP
 #define DERIVED_TIMEFRAME_HPP
 
 #include "TimeFrame/TimeFrame.hpp"
 
+#include <cstdint>
 #include <memory>
 
 class DigitalIntervalSeries;
@@ -58,7 +72,7 @@ struct DerivedTimeFrameFromEventsOptions {
  * // camera_timeframe now contains the ~500Hz timestamps for each camera frame
  * ```
  */
-std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromIntervalsOptions const & options);
+[[nodiscard]] std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromIntervalsOptions const & options);
 
 /**
  * @brief Create a derived TimeFrame by sampling a source TimeFrame at indices from a DigitalEventSeries
@@ -83,7 +97,25 @@ std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromIntervalsO
  * // camera_timeframe now contains the ~500Hz timestamps for each camera frame
  * ```
  */
-std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromEventsOptions const & options);
+[[nodiscard]] std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromEventsOptions const & options);
+
+/**
+ * @brief Options for synthesizing a uniform monotonic linear `TimeFrame`.
+ */
+struct LinearTimeFrameOptions {
+    std::int64_t count = 0;     ///< Number of clock entries (`> 0` and `<= 10'000'000`)
+    std::int64_t start_tick = 0;///< Physical `ClockTicks` timestamp at `TimeFrameIndex(0)`
+    std::int64_t step_ticks = 1;///< Positive tick increment per index (`> 0`)
+};
+
+/**
+ * @brief Synthesize a uniform monotonic `TimeFrame` with timestamps `t_k = start_tick + k * step_ticks`.
+ *
+ * @param options Linear clock count, starting tick, and positive tick stride.
+ * @return A shared pointer to the created `TimeFrame`, or `nullptr` if `count <= 0`,
+ *         `count > 10'000'000`, `step_ticks <= 0`, or 64-bit tick arithmetic would overflow.
+ */
+[[nodiscard]] std::shared_ptr<TimeFrame> createLinearTimeFrame(LinearTimeFrameOptions const & options);
 
 /**
  * @brief Options for creating an upsampled TimeFrame by interpolating between source clock values
@@ -118,6 +150,6 @@ struct DerivedTimeFrameFromUpsamplingOptions {
  * auto upsampled = createUpsampledTimeFrame(opts);
  * ```
  */
-std::shared_ptr<TimeFrame> createUpsampledTimeFrame(DerivedTimeFrameFromUpsamplingOptions const & options);
+[[nodiscard]] std::shared_ptr<TimeFrame> createUpsampledTimeFrame(DerivedTimeFrameFromUpsamplingOptions const & options);
 
 #endif// DERIVED_TIMEFRAME_HPP

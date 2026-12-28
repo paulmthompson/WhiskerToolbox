@@ -131,3 +131,14 @@ Media is a sequence of images.
 |                                                         |
 
 ### Time Frame
+
+`DataManager` pairs each hosted container with a `TimeFrame` clock (`EntityId` of `EntityKind::TimeFrameEntity`). Replacing a clock via `DataManager::setTime(key, new_tf, /*overwrite=*/true)` updates every bound container's `TimeFrame` pointer in place and notifies observers; removing a clock via `DataManager::removeTime(...)` tombstones the clock slot in `EntityRegistry`, evicts cached derived properties, and notifies `DataManager` observers.
+
+#### Storage Time-Index Bounds & Clock Synthesis (`StorageTimeBounds` & `DerivedTimeFrame`)
+
+- **Container-level `storageTimeBounds()`:** Each Tier-1 container family (`RaggedTimeSeries` covering `PointData`/`LineData`/`MaskData`/`RaggedAnalogTimeSeries`, `AnalogTimeSeries`, `DigitalEventSeries`, `DigitalIntervalSeries`, `MediaData`, and `TensorData` via `RowDescriptor`) exposes `[[nodiscard]] std::optional<TimeFrameInterval> storageTimeBounds() const`, returning its inclusive `[min, max]` internal storage `TimeFrameIndex` span (or `std::nullopt` when empty, backed by trial-relative `DigitalEventSeries` storage, or using non-temporal `RowType::Ordinal` / `RowType::EntityId` tensor rows).
+- **Session-level `DataManager::getStorageTimeBounds(EntityId / std::string_view)`:** Queries any hosted container without per-type `switch` ladders and returns `std::optional<StorageTimeBounds>` (`{ TimeFrameInterval index_bounds; std::shared_ptr<TimeFrame> time_frame; }`) so storage `TimeFrameIndex` offsets never cross `DataManager` boundaries detached from their bound `TimeFrame`.
+- **In-memory `TimeFrame` builders (`src/DataManager/utils/DerivedTimeFrame.hpp`):**
+  - `createLinearTimeFrame(LinearTimeFrameOptions)`: Overflow-safe uniform clock synthesis (`t_k = start_tick + k * step_ticks`, capped at `10'000'000` frames).
+  - `createDerivedTimeFrame(DerivedTimeFrameFromIntervalsOptions / DerivedTimeFrameFromEventsOptions)`: Samples a master `source_timeframe` at stored interval edges (`getStoredInterval`) or discrete event indices (`getStoredEvent`), rejecting relative-time event series and out-of-bounds storage indices without throwing.
+  - `createUpsampledTimeFrame(DerivedTimeFrameFromUpsamplingOptions)`: Integer linear interpolation between consecutive `ClockTicks` entries.

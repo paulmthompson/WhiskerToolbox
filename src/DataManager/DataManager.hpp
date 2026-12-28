@@ -21,6 +21,7 @@
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
+#include "TimeFrame/interval_data.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -43,6 +44,14 @@ class TimeFrame;
 namespace Neuralyzer {
 class DerivedPropertyCache;
 }// namespace Neuralyzer
+
+/**
+ * @brief Inclusive internal storage `TimeFrameIndex` bounds of a hosted container paired with its bound `TimeFrame`.
+ */
+struct StorageTimeBounds {
+    TimeFrameInterval index_bounds;         ///< Inclusive `[min, max]` internal storage `TimeFrameIndex` offsets
+    std::shared_ptr<TimeFrame> time_frame{};///< Bound `TimeFrame` (`nullptr` if unbound; `0` frames if unpopulated stub)
+};
 
 /**
  * @brief Explicit container write modes for `DataManager` (Decision 4).
@@ -203,6 +212,16 @@ public:
 
     [[nodiscard]] DM_DataType getType(EntityId container_id) const;
     [[nodiscard]] DM_DataType getType(std::string const & key) const;
+
+    /**
+     * @brief Query the inclusive storage `TimeFrameIndex` bounds and bound `TimeFrame` of a hosted container.
+     *
+     * @return `StorageTimeBounds` when @p container_id (or @p key) resolves to a non-empty,
+     *         frame-indexed container; `std::nullopt` when missing, empty, backed by trial-relative
+     *         event storage, or using `RowType::Ordinal` / `RowType::EntityId` tensor rows.
+     */
+    [[nodiscard]] std::optional<StorageTimeBounds> getStorageTimeBounds(EntityId container_id) const;
+    [[nodiscard]] std::optional<StorageTimeBounds> getStorageTimeBounds(std::string_view key) const;
 
     // ======= Container Writes (Modes 1–3) & Deletion =======
 

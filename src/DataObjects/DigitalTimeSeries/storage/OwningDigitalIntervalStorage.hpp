@@ -252,6 +252,12 @@ public:
         return _prefix_max_end.ready.load(std::memory_order_acquire);
     }
 
+    /**
+     * @brief Return the maximum `end` `TimeFrameIndex` across all stored intervals in $O(1)$
+     *        (using `_intervals.back().end` when disjoint or `_prefix_max_end` when overlapping).
+     */
+    [[nodiscard]] std::optional<TimeFrameIndex> maxEnd() const;
+
 private:
     struct LazyPrefixMaxEndCache {
         LazyPrefixMaxEndCache() noexcept = default;

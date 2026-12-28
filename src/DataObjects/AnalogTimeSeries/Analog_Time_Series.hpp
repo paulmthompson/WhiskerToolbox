@@ -613,6 +613,12 @@ public:
     [[nodiscard]] std::shared_ptr<TimeFrame> getTimeFrame() const { return _time_frame; }
 
     /**
+     * @brief Return the inclusive `[min, max]` internal storage `TimeFrameIndex` bounds occupied
+     *        by this series, or `std::nullopt` when empty.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> storageTimeBounds() const;
+
+    /**
      * @brief Monotonically increasing 1-based revision counter incremented on every mutation of this series.
      *
      * @note Starts at 1 on newly constructed series (`0` is reserved for invalid/uninitialized

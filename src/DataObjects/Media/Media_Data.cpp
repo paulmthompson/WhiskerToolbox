@@ -389,6 +389,16 @@ bool MediaData::hasProcessingStep(std::string const & key) const {
     return _image_processor ? _image_processor->hasProcessingStep(key) : false;
 }
 
+std::optional<TimeFrameInterval> MediaData::storageTimeBounds() const noexcept {
+    int const count = getTotalFrameCount();
+    if (count <= 0) {
+        return std::nullopt;
+    }
+    return TimeFrameInterval{
+            TimeFrameIndex{0},
+            TimeFrameIndex{static_cast<std::int64_t>(count - 1)}};
+}
+
 size_t MediaData::getProcessingStepCount() const {
     return _image_processor ? _image_processor->getProcessingStepCount() : 0;
 }

@@ -22,12 +22,14 @@
 #include "MediaStorage.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
 
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -320,6 +322,12 @@ public:
     void setTimeFrame(std::shared_ptr<TimeFrame> time_frame) { _time_frame = std::move(time_frame); }
 
     [[nodiscard]] std::shared_ptr<TimeFrame> getTimeFrame() const { return _time_frame; }
+
+    /**
+     * @brief Return the inclusive `[0, getTotalFrameCount() - 1]` storage `TimeFrameIndex` bounds,
+     *        or `std::nullopt` when `getTotalFrameCount() <= 0`.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> storageTimeBounds() const noexcept;
 
     /**
      * @brief Monotonically increasing 1-based revision counter incremented on media/processor mutations.
