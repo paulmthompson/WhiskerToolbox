@@ -139,6 +139,9 @@ CorePlotting::RenderableScene createTestScene(std::size_t point_count) {
 
 TEST_CASE("resolveFeatureColors from AnalogTimeSeries", "[FeatureColor]") {
     DataManager dm;
+    std::vector<int> times(10);
+    std::ranges::iota(times, 0);
+    dm.setTime(TimeKey("time"), std::make_shared<TimeFrame>(std::move(times)), /*overwrite=*/true);
     auto ats = createTestATS(5);// values: 0, 10, 20, 30, 40
     dm.setData<AnalogTimeSeries>("velocity", ats, TimeKey("time"));
 
@@ -162,6 +165,9 @@ TEST_CASE("resolveFeatureColors from AnalogTimeSeries", "[FeatureColor]") {
 
 TEST_CASE("resolveFeatureColors ATS missing time returns nullopt", "[FeatureColor]") {
     DataManager dm;
+    std::vector<int> times(105);
+    std::ranges::iota(times, 0);
+    dm.setTime(TimeKey("time"), std::make_shared<TimeFrame>(std::move(times)), /*overwrite=*/true);
     auto ats = createTestATS(3);// values at 0,1,2
     dm.setData<AnalogTimeSeries>("vel", ats, TimeKey("time"));
 

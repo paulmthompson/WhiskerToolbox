@@ -95,11 +95,19 @@ std::shared_ptr<DigitalEventSeries> find_interval_peaks(
         TimeFrameIndex const start_index(range_start);
         TimeFrameIndex const end_index(range_end);
 
-        // Get data and corresponding time indices in this range
-        // If interval_timeframe is set, pass it for automatic conversion
-        auto time_value_pair = interval_timeframe
-                                       ? analog_time_series->getTimeValueSpanInTimeFrameIndexRange(start_index, end_index, interval_timeframe.get())
-                                       : analog_time_series->getTimeValueSpanInTimeFrameIndexRange(start_index, end_index);
+        // Project interval bounds into physical ClockTicks for cross-clock resolution
+        auto const analog_tf = analog_time_series->getTimeFrame();
+        TimeFrame const * range_tf =
+                (interval_timeframe && interval_timeframe->getTotalFrameCount() > 0)
+                        ? interval_timeframe.get()
+                        : analog_tf.get();
+        ClockTicksInterval const ticks_range =
+                (analog_tf != nullptr && range_tf != nullptr && range_tf->getTotalFrameCount() > 0)
+                        ? ClockTicksInterval{range_tf->getTimeAtIndex(start_index),
+                                             range_tf->getTimeAtIndex(end_index)}
+                        : ClockTicksInterval{ClockTicks{start_index.getValue()},
+                                             ClockTicks{end_index.getValue()}};
+        auto time_value_pair = analog_time_series->getTimeValueSpanInRange(ticks_range);
 
         auto const & data_span = time_value_pair.values;
         if (data_span.empty()) {

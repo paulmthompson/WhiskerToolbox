@@ -27,11 +27,21 @@ namespace {
  */
 std::vector<std::optional<float>> resolveFromATS(
         std::shared_ptr<AnalogTimeSeries> const & ats,
-        std::span<TimeFrameIndex const> point_times) {
+        std::span<TimeFrameIndex const> point_times,
+        std::shared_ptr<TimeFrame> const & point_time_frame) {
 
     std::vector<std::optional<float>> result(point_times.size());
+    if (!point_time_frame || point_time_frame->getTotalFrameCount() <= 0) {
+        return result;
+    }
+
+    int const frame_count = point_time_frame->getTotalFrameCount();
     for (std::size_t i = 0; i < point_times.size(); ++i) {
-        result[i] = ats->getAtTime(point_times[i]);
+        if (point_times[i].getValue() < 0 || point_times[i].getValue() >= frame_count) {
+            continue;
+        }
+        ClockTicks const ticks = point_time_frame->getTimeAtIndex(point_times[i]);
+        result[i] = ats->getAtTime(ticks);
     }
     return result;
 }
@@ -183,7 +193,7 @@ std::vector<std::optional<float>> resolveFeatureColors(
 
     // Try AnalogTimeSeries
     if (auto ats = dm.getData<AnalogTimeSeries>(descriptor.data_key)) {
-        return resolveFromATS(ats, point_times);
+        return resolveFromATS(ats, point_times, point_time_frame);
     }
 
     // Try TensorData

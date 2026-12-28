@@ -166,7 +166,7 @@ private:
 ---
 
 ### Pass 1 — Migrate All 9 Production Callers
-- [ ] **1.1 Query & Range Callers (7 files):**
+- [x] **1.1 Query & Range Callers (7 files):**
   - `src/CorePlotting/FeatureColor/ResolveFeatureColors.cpp` (line 34): project `point_times[i]` through `point_time_frame` → `ats->getAtTime(ticks)`.
   - `src/CorePlotting/Mappers/TimeSeriesMapper.hpp` (lines 303, 370): project visible range through `query_time_frame` → `series.viewInRange(ticks_range)` and read `tv_point.time()` directly.
   - `src/WhiskerToolbox/DataViewer_Widget/Rendering/SceneBuildingHelpers.cpp` (lines 100, 307): project visible range through `master_time_frame` → `series.viewInRange(ticks_range)` and read `point.time()` directly.
