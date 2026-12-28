@@ -283,6 +283,48 @@ buildPipelineValueRowStores(
     return std::vector<float>(num_rows, std::numeric_limits<float>::quiet_NaN());
 }
 
+[[nodiscard]] std::shared_ptr<TimeFrame> extractPayloadTimeFrame(DataTypeVariant const & var) {
+    return std::visit(
+            [](auto const & ptr) -> std::shared_ptr<TimeFrame> {
+                if (!ptr) {
+                    return nullptr;
+                }
+                if constexpr (requires { ptr->getTimeFrame(); }) {
+                    return ptr->getTimeFrame();
+                } else {
+                    return nullptr;
+                }
+            },
+            var);
+}
+
+/// Snapshot an unbound, immutable copy of @p src (`containerId() == EntityId{0}`, `0` EntityRegistry
+/// allocations) so lazy column providers preserve fixed row geometry across live upstream edits.
+[[nodiscard]] std::shared_ptr<DigitalIntervalSeries const> snapshotImmutableRowIntervals(
+        DigitalIntervalSeries const & src,
+        std::shared_ptr<TimeFrame> fallback_time_frame = nullptr) {
+    std::size_t const n = src.size();
+    std::vector<TimeFrameInterval> stored;
+    stored.reserve(n);
+    for (std::size_t i = 0U; i < n; ++i) {
+        stored.push_back(src.getStoredInterval(i));
+    }
+
+    std::shared_ptr<TimeFrame> tf = src.getTimeFrame();
+    if (!tf) {
+        tf = std::move(fallback_time_frame);
+    }
+
+    if (src.layout() == IntervalLayout::Disjoint) {
+        auto snap = std::make_shared<DigitalIntervalSeries>(stored);
+        snap->setTimeFrame(tf);
+        if (snap->size() == n) {
+            return snap;
+        }
+    }
+    return DigitalIntervalSeries::createOverlapping(std::move(stored), std::move(tf));
+}
+
 }// anonymous namespace
 
 // ============================================================================
@@ -290,7 +332,7 @@ buildPipelineValueRowStores(
 // ============================================================================
 
 std::expected<ColumnProviderFn, PipelineError> buildIntervalPropertyProvider(
-        std::shared_ptr<DigitalIntervalSeries const> intervals,
+        std::shared_ptr<DigitalIntervalSeries const> const & intervals,
         IntervalProperty property) {
     if (!intervals) {
         return std::unexpected(PipelineError{
@@ -299,23 +341,43 @@ std::expected<ColumnProviderFn, PipelineError> buildIntervalPropertyProvider(
                 .message = "buildIntervalPropertyProvider: intervals must not be null"});
     }
 
+    auto frozen_intervals = snapshotImmutableRowIntervals(*intervals);
+
     return ColumnProviderFn{
-            [ivals = std::move(intervals), property]() -> std::vector<float> {
+            [ivals = std::move(frozen_intervals), property]() -> std::vector<float> {
                 std::vector<float> result;
                 result.reserve(ivals->size());
 
-                for (auto const & iv: ivals->view()) {
-                    switch (property) {
-                        case IntervalProperty::Start:
-                            result.push_back(static_cast<float>(iv.interval.start.getValue()));
-                            break;
-                        case IntervalProperty::End:
-                            result.push_back(static_cast<float>(iv.interval.end.getValue()));
-                            break;
-                        case IntervalProperty::Duration:
-                            result.push_back(static_cast<float>(
-                                    iv.interval.end.getValue() - iv.interval.start.getValue()));
-                            break;
+                if (ivals->getTimeFrame() != nullptr) {
+                    for (auto const & iv: ivals->view()) {
+                        switch (property) {
+                            case IntervalProperty::Start:
+                                result.push_back(static_cast<float>(iv.interval.start.getValue()));
+                                break;
+                            case IntervalProperty::End:
+                                result.push_back(static_cast<float>(iv.interval.end.getValue()));
+                                break;
+                            case IntervalProperty::Duration:
+                                result.push_back(static_cast<float>(
+                                        iv.interval.end.getValue() - iv.interval.start.getValue()));
+                                break;
+                        }
+                    }
+                } else {
+                    for (std::size_t i = 0U; i < ivals->size(); ++i) {
+                        TimeFrameInterval const iv = ivals->getStoredInterval(i);
+                        switch (property) {
+                            case IntervalProperty::Start:
+                                result.push_back(static_cast<float>(iv.start.getValue()));
+                                break;
+                            case IntervalProperty::End:
+                                result.push_back(static_cast<float>(iv.end.getValue()));
+                                break;
+                            case IntervalProperty::Duration:
+                                result.push_back(static_cast<float>(
+                                        iv.end.getValue() - iv.start.getValue()));
+                                break;
+                        }
                     }
                 }
                 return result;
@@ -646,7 +708,7 @@ std::expected<ColumnProviderFn, PipelineError> buildPipelineColumnProvider(
 std::expected<ColumnProviderFn, PipelineError> buildIntervalPipelineProvider(
         IPayloadProvider const & payloads,
         EntityId source_id,
-        std::shared_ptr<DigitalIntervalSeries const> intervals,
+        std::shared_ptr<DigitalIntervalSeries const> const & intervals,
         Neuralyzer::Transforms::V2::TransformPipeline pipeline,
         std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> row_stores) {
     if (!intervals) {
@@ -704,10 +766,20 @@ std::expected<ColumnProviderFn, PipelineError> buildIntervalPipelineProvider(
                            label});
     }
 
+    auto frozen_intervals =
+            snapshotImmutableRowIntervals(*intervals, extractPayloadTimeFrame(*initial_var));
+    if (!frozen_intervals->getTimeFrame()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::MissingInputSource,
+                .operation_name = "buildIntervalPipelineProvider",
+                .message = "buildIntervalPipelineProvider: intervals and source " + label +
+                           " lack a TimeFrame"});
+    }
+
     return ColumnProviderFn{
             [payloads_ptr = &payloads,
              source_id,
-             ivals = std::move(intervals),
+             ivals = std::move(frozen_intervals),
              pipe = std::move(pipeline),
              stores = std::move(row_stores)]() -> std::vector<float> {
                 auto const var = payloads_ptr->getLatestPayload(source_id);
@@ -732,16 +804,16 @@ std::expected<ColumnProviderFn, PipelineError> buildIntervalPipelineProvider(
 std::expected<ColumnProviderFn, PipelineError> buildIntervalPipelineProvider(
         DataManager & dm,
         std::string const & source_key,
-        std::shared_ptr<DigitalIntervalSeries const> intervals,
+        std::shared_ptr<DigitalIntervalSeries const> const & intervals,
         Neuralyzer::Transforms::V2::TransformPipeline pipeline) {
     return buildIntervalPipelineProvider(
-            dm, source_key, std::move(intervals), std::move(pipeline), {});
+            dm, source_key, intervals, std::move(pipeline), {});
 }
 
 std::expected<ColumnProviderFn, PipelineError> buildIntervalPipelineProvider(
         DataManager & dm,
         std::string const & source_key,
-        std::shared_ptr<DigitalIntervalSeries const> intervals,
+        std::shared_ptr<DigitalIntervalSeries const> const & intervals,
         Neuralyzer::Transforms::V2::TransformPipeline pipeline,
         std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> row_stores) {
     if (!intervals) {
@@ -758,7 +830,7 @@ std::expected<ColumnProviderFn, PipelineError> buildIntervalPipelineProvider(
     return buildIntervalPipelineProvider(
             static_cast<IPayloadProvider const &>(dm),
             *source_id,
-            std::move(intervals),
+            intervals,
             std::move(pipeline),
             std::move(row_stores));
 }
@@ -797,6 +869,8 @@ std::expected<ColumnProviderFn, PipelineError> buildProviderFromRecipe(
     }
 
     if (intervals) {
+        auto const frozen_intervals = snapshotImmutableRowIntervals(*intervals);
+
         Neuralyzer::Transforms::V2::TransformPipeline pipeline;
         auto const identity_pipeline =
                 Neuralyzer::Gather::isIdentityRowPipelineJson(recipe.pipeline_json);
@@ -817,7 +891,7 @@ std::expected<ColumnProviderFn, PipelineError> buildProviderFromRecipe(
         }
 
         auto row_geometry = Neuralyzer::Gather::resolveIntervalRowPipelineGeometry(
-                intervals, recipe.row_pipeline_json, intervals->size());
+                frozen_intervals, recipe.row_pipeline_json, frozen_intervals->size());
         if (!row_geometry.has_value()) {
             return std::unexpected(std::move(row_geometry.error()));
         }
@@ -870,7 +944,7 @@ std::expected<ColumnProviderFn, PipelineError> buildProviderFromRecipe(
         return buildIntervalPipelineProvider(
                 payloads,
                 *source_id,
-                std::move(gather_windows),
+                gather_windows,
                 std::move(pipeline),
                 std::move(*row_stores));
     }

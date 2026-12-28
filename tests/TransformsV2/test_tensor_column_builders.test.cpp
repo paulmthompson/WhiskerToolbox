@@ -1352,3 +1352,48 @@ TEST_CASE("Integration - cross-TimeFrame lazy tensor assembly",
     CHECK_THAT(maxes[1], WithinAbs(140.0, 1.0));
     CHECK_THAT(durations[1], WithinAbs(400.0, 0.01));
 }
+
+TEST_CASE("Interval column builders isolate lazy closures from post-build interval mutations and unbound clocks",
+          "[TensorColumnBuilders][LazyRowSnapshot]") {
+    DataManager dm;
+    setDefaultIdentityTimeFrame(dm, 100);
+    dm.setData<AnalogTimeSeries>("signal", createLinearAnalog(100), TimeKey("time"));
+
+    auto intervals = createIntervalSeries({{0, 10}, {20, 30}});
+
+    TransformPipeline mean_pipe;
+    mean_pipe.setRangeReductionErased("MeanValue", std::any{});
+    auto mean_provider = buildIntervalPipelineProvider(dm, "signal", intervals, std::move(mean_pipe));
+    REQUIRE(mean_provider.has_value());
+
+    auto dur_provider = buildIntervalPropertyProvider(intervals, IntervalProperty::Duration);
+    REQUIRE(dur_provider.has_value());
+
+    std::vector<ColumnSource> cols;
+    cols.push_back(ColumnSource{.name = "mean", .provider = std::move(*mean_provider), .cache = {}});
+    cols.push_back(ColumnSource{.name = "dur", .provider = std::move(*dur_provider), .cache = {}});
+    auto tensor = TensorData::createFromLazyColumns(2U, std::move(cols), RowDescriptor::ordinal(2U));
+
+    // Mutate caller's DigitalIntervalSeries (adding a 3rd interval, then clearing) before lazy evaluation
+    (void) intervals->addEvent(ClockTicksInterval{ClockTicks{50}, ClockTicks{70}});
+    REQUIRE(intervals->size() == 3U);
+
+    auto const means = tensor.getColumn(0);
+    auto const durs = tensor.getColumn(1);
+    REQUIRE(means.size() == 2U);
+    REQUIRE(durs.size() == 2U);
+    CHECK_THAT(means[0], WithinAbs(5.0, 1e-4));
+    CHECK_THAT(means[1], WithinAbs(25.0, 1e-4));
+    CHECK_THAT(durs[0], WithinAbs(10.0, 1e-4));
+    CHECK_THAT(durs[1], WithinAbs(10.0, 1e-4));
+
+    // Unbound DigitalIntervalSeries without an attached TimeFrame still evaluates interval_property safely
+    auto unbound_no_tf = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{
+                    TimeFrameInterval{TimeFrameIndex{5}, TimeFrameIndex{15}},
+                    TimeFrameInterval{TimeFrameIndex{25}, TimeFrameIndex{45}}});
+    REQUIRE(unbound_no_tf->getTimeFrame() == nullptr);
+    auto unbound_prop = buildIntervalPropertyProvider(unbound_no_tf, IntervalProperty::Duration);
+    REQUIRE(unbound_prop.has_value());
+    CHECK((*unbound_prop)() == std::vector<float>{10.0f, 20.0f});
+}

@@ -94,7 +94,7 @@ bool populateDataManager(DataManager& dm, TensorDesignSpec const& spec);
 }
 ```
 
-- **`buildTensor`** — returns an unbound lazy `TensorData` without registering in `DataManager` (`0` `EntityRegistry` slots or `OpNode`s)
+- **`buildTensor`** — returns an unbound lazy `TensorData` without registering in `DataManager` (`0` `EntityRegistry` slots or `OpNode`s). Interval-row designs snapshot the row source's intervals into an unbound immutable `DigitalIntervalSeries` at build time so lazy column closures never retain a strong reference to the live `DataManager` row container or shift row cardinality if the live interval series is mutated or deleted after construction.
 - **`registerDesignedTensor` / `populateDataManager`** — registers the built tensor in `DataManager` with `ContainerOrigin::Derived` and automatically commits a `"TensorDesign"` `OpNode` to `EntityRegistry` (`slot 0` = row source with `mapping_input_slot = 0`, `slots 1..k` = column sources, plus `OpInputKind::TimeFrameClock` and composed `CouplingStencil`)
 - Errors are logged via `spdlog` and surfaced as `std::nullopt` / `false`
 

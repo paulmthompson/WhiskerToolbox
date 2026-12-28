@@ -56,6 +56,8 @@ Interval-row data columns route through row-gather geometry resolution before `b
 
 Interval-row pipelines **must** end with a `range_reduction` (e.g. `MeanValue`, `EventCount`). Timestamp-row pipelines must **not** have a terminal range reduction.
 
+All interval-accepting builders (`buildIntervalPropertyProvider`, `buildIntervalPipelineProvider`, and interval-row dispatches through `buildProviderFromRecipe`) snapshot the supplied `DigitalIntervalSeries` into an unbound immutable copy (`0` `EntityRegistry` slots) at construction time. Lazy evaluation is therefore isolated from subsequent mutations or deletion of the caller's live `DigitalIntervalSeries` while preserving the build-time row count expected by `LazyColumnTensorStorage`.
+
 ## Example: interval-row column
 
 ```cpp

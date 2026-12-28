@@ -245,6 +245,11 @@ concept GatherablePipelineSource =
                 // Gather is supported for complete viewable types that expose createView()
                 // and an element_type_of<T> specialization.
                 if constexpr (GatherablePipelineSource<T>) {
+                    if (!ptr->getTimeFrame() || !intervals->getTimeFrame()) {
+                        return std::unexpected(PipelineError{
+                                .code = PipelineErrorCode::MissingInputSource,
+                                .message = "gatherAndExecutePipeline: source and intervals must carry non-null TimeFrames"});
+                    }
                     // GatherResult converts interval bounds to the source TimeFrame at query time.
                     auto gather = GatherResult<T>::create(ptr, intervals);
 

@@ -87,10 +87,13 @@ struct ColumnRecipe {
 
 /**
  * @brief Build a `ColumnProviderFn` that extracts a property (`Start`, `End`, or `Duration`) from row intervals.
+ *
+ * @note Snapshots @p intervals into an unbound immutable copy at build time so post-build edits
+ *       to @p intervals never alter the lazy column's row geometry.
  */
 [[nodiscard]] std::expected<ColumnProviderFn, Transforms::V2::PipelineError>
 buildIntervalPropertyProvider(
-        std::shared_ptr<DigitalIntervalSeries const> intervals,
+        std::shared_ptr<DigitalIntervalSeries const> const & intervals,
         IntervalProperty property);
 
 /**
@@ -137,12 +140,15 @@ buildPipelineColumnProvider(
 
 /**
  * @brief Build a generic `ColumnProviderFn` for interval-row tensors with a terminal range reduction.
+ *
+ * @note Snapshots @p intervals into an unbound immutable copy at build time so post-build edits
+ *       to @p intervals never alter the lazy column's row geometry.
  */
 [[nodiscard]] std::expected<ColumnProviderFn, Transforms::V2::PipelineError>
 buildIntervalPipelineProvider(
         DataManager & dm,
         std::string const & source_key,
-        std::shared_ptr<DigitalIntervalSeries const> intervals,
+        std::shared_ptr<DigitalIntervalSeries const> const & intervals,
         Neuralyzer::Transforms::V2::TransformPipeline pipeline);
 
 /**
@@ -152,7 +158,7 @@ buildIntervalPipelineProvider(
 buildIntervalPipelineProvider(
         DataManager & dm,
         std::string const & source_key,
-        std::shared_ptr<DigitalIntervalSeries const> intervals,
+        std::shared_ptr<DigitalIntervalSeries const> const & intervals,
         Neuralyzer::Transforms::V2::TransformPipeline pipeline,
         std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> row_stores);
 
@@ -163,7 +169,7 @@ buildIntervalPipelineProvider(
 buildIntervalPipelineProvider(
         IPayloadProvider const & payloads,
         EntityId source_id,
-        std::shared_ptr<DigitalIntervalSeries const> intervals,
+        std::shared_ptr<DigitalIntervalSeries const> const & intervals,
         Neuralyzer::Transforms::V2::TransformPipeline pipeline,
         std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> row_stores = {});
 

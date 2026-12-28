@@ -332,22 +332,43 @@ struct RowBuildContext {
     RowBuildContext ctx;
 
     if (spec.row_type == RowType::Interval) {
-        ctx.intervals = dm.getData<DigitalIntervalSeries>(spec.row_source_key);
-        if (!ctx.intervals || ctx.intervals->size() == 0) {
+        auto const live_intervals = dm.getData<DigitalIntervalSeries>(spec.row_source_key);
+        if (!live_intervals || live_intervals->size() == 0) {
             spdlog::error(
                     "TensorDesign: row source '{}' has no intervals",
                     spec.row_source_key);
             return std::nullopt;
         }
-        ctx.num_rows = ctx.intervals->size();
+        ctx.num_rows = live_intervals->size();
 
         std::vector<TimeFrameInterval> tfi_intervals;
         tfi_intervals.reserve(ctx.num_rows);
         for (std::size_t i = 0; i < ctx.num_rows; ++i) {
-            tfi_intervals.push_back(ctx.intervals->getStoredInterval(i));
+            tfi_intervals.push_back(live_intervals->getStoredInterval(i));
         }
+
+        auto row_tf = live_intervals->getTimeFrame();
+        if (!row_tf) {
+            auto const tk = dm.getTimeKey(spec.row_source_key);
+            if (!tk.empty()) {
+                row_tf = dm.getTime(tk);
+            }
+        }
+
+        if (live_intervals->layout() == IntervalLayout::Disjoint) {
+            auto detached = std::make_shared<DigitalIntervalSeries>(tfi_intervals);
+            detached->setTimeFrame(row_tf);
+            if (detached->size() == ctx.num_rows) {
+                ctx.intervals = std::move(detached);
+            } else {
+                ctx.intervals = DigitalIntervalSeries::createOverlapping(tfi_intervals, row_tf);
+            }
+        } else {
+            ctx.intervals = DigitalIntervalSeries::createOverlapping(tfi_intervals, row_tf);
+        }
+
         ctx.row_desc = RowDescriptor::fromIntervals(
-                std::move(tfi_intervals), ctx.intervals->getTimeFrame());
+                std::move(tfi_intervals), std::move(row_tf));
         return ctx;
     }
 

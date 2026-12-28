@@ -2134,3 +2134,89 @@ TEST_CASE("TensorDesign - buildTensor skips OpNode when unbound while populateDa
     CHECK(roots_row2[0].first.id == contact_cid);
     CHECK(roots_row2[0].second == 2U);
 }
+
+TEST_CASE("Lazy interval-row tensor snapshots row intervals across live mutations and row-source deletion",
+          "[TensorDesign][LazyRowSnapshot]") {
+    DataManager dm;
+    setDefaultIdentityTimeFrame(dm, 100);
+
+    dm.setData<AnalogTimeSeries>("curvature", createLinearAnalog(100), TimeKey("time"));
+    auto spikes = createEventSeries({12, 15, 45});
+    dm.setData<DigitalEventSeries>("spikes", spikes, TimeKey("time"));
+
+    auto contacts = createIntervalSeries({{10, 20}, {40, 50}});
+    dm.setData<DigitalIntervalSeries>("contacts", contacts, TimeKey("time"));
+    std::weak_ptr<DigitalIntervalSeries> const weak_contacts = contacts;
+
+    // Mix all three interval-row column forms: interval_property, full-interval gather, and row_pipeline_json
+    std::string const design_json = R"({
+        "tensor_key": "frozen_row_table",
+        "row_source": {
+            "data_key": "contacts",
+            "row_type": "interval"
+        },
+        "columns": [
+            {
+                "name": "duration",
+                "interval_property": "duration"
+            },
+            {
+                "name": "spike_count",
+                "source_key": "spikes",
+                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
+            },
+            {
+                "name": "onset_curvature",
+                "source_key": "curvature",
+                "row_pipeline_json": "{\"steps\": [{\"step_id\": \"start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}, {\"step_id\": \"win\", \"transform_name\": \"EventToInterval\", \"parameters\": {\"pre_expansion\": 1, \"post_expansion\": 1}}]}",
+                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"MeanValue\"}}"
+            }
+        ]
+    })";
+
+    auto const spec = requireValue(parseDesignJson(design_json));
+    std::size_t const slots_before_unbound = dm.getEntityRegistry()->slotCount();
+    auto unbound_lazy = requireValue(buildTensor(dm, spec));
+    CHECK(dm.getEntityRegistry()->slotCount() == slots_before_unbound);
+
+    REQUIRE(populateDataManager(dm, spec));
+    auto hosted = dm.getData<TensorData>("frozen_row_table");
+    REQUIRE(hosted != nullptr);
+    REQUIRE(hosted->numRows() == 2U);
+    REQUIRE(hosted->numColumns() == 3U);
+
+    // 1. Mutate live row-source DigitalIntervalSeries BEFORE first lazy evaluation:
+    //    grow from 2 -> 3 intervals; all three columns must evaluate cleanly at 2 rows without throwing.
+    (void) contacts->addEvent(ClockTicksInterval{ClockTicks{70}, ClockTicks{85}});
+    REQUIRE(contacts->size() == 3U);
+
+    CHECK(unbound_lazy.getColumn(0) == std::vector<float>{10.0f, 10.0f});
+    CHECK(unbound_lazy.getColumn(1) == std::vector<float>{2.0f, 1.0f});
+    CHECK_THAT(unbound_lazy.getColumn(2)[0], WithinAbs(10.0, 1e-4));
+    CHECK_THAT(unbound_lazy.getColumn(2)[1], WithinAbs(40.0, 1e-4));
+
+    CHECK(hosted->getColumn(0) == std::vector<float>{10.0f, 10.0f});
+    CHECK(hosted->getColumn(1) == std::vector<float>{2.0f, 1.0f});
+    CHECK_THAT(hosted->getColumn(2)[0], WithinAbs(10.0, 1e-4));
+    CHECK_THAT(hosted->getColumn(2)[1], WithinAbs(40.0, 1e-4));
+
+    // 2. Shrink live row-source DigitalIntervalSeries to 0 intervals AND mutate spikes in place
+    //    (triggering LazyInvalidationRelay on column 1): re-materialization must reflect the new
+    //    spike over the frozen 2-row geometry without throwing std::runtime_error.
+    (void) contacts->removeIntervals({ClockTicksInterval{ClockTicks{10}, ClockTicks{20}},
+                                      ClockTicksInterval{ClockTicks{40}, ClockTicks{50}},
+                                      ClockTicksInterval{ClockTicks{70}, ClockTicks{85}}});
+    REQUIRE(contacts->size() == 0U);
+    spikes->addEvent(ClockTicks{42});
+
+    CHECK(hosted->getColumn(0) == std::vector<float>{10.0f, 10.0f});
+    CHECK(hosted->getColumn(1) == std::vector<float>{2.0f, 2.0f});
+    auto const flat = hosted->materializeFlat();
+    REQUIRE(flat.size() == 6U);
+
+    // 3. Deleting the row source from DataManager releases the live DigitalIntervalSeries
+    //    (lazy column closures hold only their detached snapshot, not the live ObserverData object).
+    contacts.reset();
+    REQUIRE(dm.deleteData("contacts"));
+    CHECK(weak_contacts.expired());
+}
