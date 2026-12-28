@@ -117,29 +117,6 @@ bool DigitalEventSeries::removeEvent(ClockTicks const time, ClockLookupMode cons
     return removeEvent(*resolved);
 }
 
-void DigitalEventSeries::addEvent(TimeFrameIndex const event_time, EntityId const entity_id, NotifyObservers const notify) {
-    auto const * owning_const = _storage.tryGetOwning();
-    if (!owning_const) {
-        throw std::runtime_error("Cannot add events to view or lazy storage");
-    }
-    if (owning_const->findByTime(event_time).has_value()) {
-        _assertCacheCoherent();
-        return;
-    }
-
-    auto * owning = _storage.tryGetMutableOwning();
-    bool const added = owning->addEvent(event_time, entity_id);
-
-    if (added) {
-        _identity.bumpVersion();
-        _cacheOptimizationPointers();
-        if (notify == NotifyObservers::Yes) {
-            notifyObservers();
-        }
-    }
-    _assertCacheCoherent();
-}
-
 void DigitalEventSeries::clear() {
     auto const * owning_const = _storage.tryGetOwning();
     if (!owning_const) {

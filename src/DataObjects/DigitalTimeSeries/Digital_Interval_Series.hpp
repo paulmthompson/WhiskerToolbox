@@ -153,13 +153,13 @@ enum class IntervalLayout {
  * // Create and populate a series
  * DigitalIntervalSeries series;
  * series.setTimeFrame(my_time_frame);
- * series.addEvent(Interval{100, 200});
- * series.addEvent(Interval{300, 400});
+ * series.addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});
+ * series.addEvent(ClockTicksInterval{ClockTicks{300}, ClockTicks{400}});
  * 
  * // Iterate all intervals
  * for (auto interval : series.view()) {
- *     std::cout << "Interval [" << interval.interval.start 
- *               << ", " << interval.interval.end << "] with id " 
+ *     std::cout << "Interval [" << interval.interval.start.getValue()
+ *               << ", " << interval.interval.end.getValue() << "] with id "
  *               << interval.entity_id.getValue() << "\n";
  * }
  * 
@@ -171,7 +171,7 @@ enum class IntervalLayout {
  * // Create filtered view
  * auto filtered = DigitalIntervalSeries::createView(
  *     std::make_shared<DigitalIntervalSeries>(series),
- *     50, 250);  // Intervals overlapping [50, 250]
+ *     ClockTicks{50}, ClockTicks{250});  // Intervals overlapping [50, 250]
  * ```
  * 
  * @note Intervals are always sorted by start time.
@@ -334,25 +334,17 @@ public:
     // ========== Setters ==========
 
     /**
-     * @brief Add a new interval to the series in sorted order (coalescing overlaps in Disjoint layout).
+     * @brief Add a new interval specified in physical `ClockTicksInterval` coordinates.
      *
-     * Returns a zero-allocation stack @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt describing
-     * the exact contiguous flat-index splice (`changed == false` on duplicate/contained no-ops).
+     * Resolves both endpoints against `_time_frame` under @p mode (falling back 1:1 when unbound),
+     * maintaining sorted order and coalescing overlaps in `IntervalLayout::Disjoint`.
+     * Returns a zero-allocation stack @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt
+     * (`changed == false` if `new_interval.start > new_interval.end`, endpoint resolution yields
+     * `std::nullopt`, or the interval is duplicate/contained).
      *
      * @perf_role DigitalIntervalSeries::monotonic_append
      * @perf_time NlgN
      * @perf_alloc linear_bytes
-     */
-    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameInterval new_interval);
-
-    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameIndex start, TimeFrameIndex end);
-
-    /**
-     * @brief Add a new interval specified in physical `ClockTicksInterval` coordinates.
-     *
-     * Resolves both endpoints against `_time_frame` under @p mode (falling back 1:1 when unbound).
-     * Returns a no-op receipt (`changed == false`) without mutating storage if `new_interval.start > new_interval.end`
-     * or if either endpoint resolves to `std::nullopt`.
      */
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(
             ClockTicksInterval new_interval,
@@ -368,18 +360,11 @@ public:
             ClockLookupMode mode = ClockLookupMode::Nearest);
 
     /**
-     * @brief Set or clear single-frame interval coverage on a Disjoint series.
-     *
-     * @return Zero-allocation @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt capturing
-     *         insert, extend/trim (`1 -> 1`), bridge merge (`2 -> 1`), interior split (`1 -> 2`),
-     *         or 1-frame delete (`1 -> 0`).
-     */
-    Neuralyzer::Entity::Lineage::SortedSpliceReceipt setEventAtTime(TimeFrameIndex time, bool event);
-
-    /**
      * @brief Set or clear single-frame interval coverage at a physical `ClockTicks` timestamp.
      *
-     * Returns a no-op receipt (`changed == false`) without mutating storage if resolving @p time
+     * Returns a zero-allocation @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt capturing
+     * insert, extend/trim (`1 -> 1`), bridge merge (`2 -> 1`), interior split (`1 -> 2`), or
+     * 1-frame delete (`1 -> 0`), or a no-op receipt (`changed == false`) if resolving @p time
      * under @p mode yields `std::nullopt`.
      */
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt setEventAtTime(
@@ -388,31 +373,14 @@ public:
             ClockLookupMode mode = ClockLookupMode::Nearest);
 
     /**
-     * @brief Remove an exact-match interval from the series.
-     *
-     * @param interval The interval to remove
-     * @return @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt (`static_cast<bool>(receipt)` is
-     *         `true` if the interval was found and removed, `false` otherwise)
-     */
-    Neuralyzer::Entity::Lineage::SortedSpliceReceipt removeInterval(TimeFrameInterval const & interval);
-
-    /**
      * @brief Remove an interval specified in physical `ClockTicksInterval` coordinates.
      *
-     * Returns a no-op receipt (`changed == false`) if endpoint resolution yields `std::nullopt`
-     * or no stored interval matches the resolved bounds.
+     * Returns a @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt (`changed == false` if
+     * endpoint resolution yields `std::nullopt` or no stored interval matches the resolved bounds).
      */
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt removeInterval(
             ClockTicksInterval const & interval,
             ClockLookupMode mode = ClockLookupMode::Nearest);
-
-    /**
-     * @brief Remove multiple intervals from the series
-     * 
-     * @param intervals The intervals to remove
-     * @return The number of intervals that were successfully removed
-     */
-    size_t removeIntervals(std::vector<TimeFrameInterval> const & intervals);
 
     /**
      * @brief Remove multiple intervals specified in physical `ClockTicksInterval` coordinates.
@@ -450,8 +418,9 @@ public:
      *        the composed `before -> after` @ref Neuralyzer::Entity::Lineage::MappingDescriptor
      *        (`std::nullopt` when no intervals changed).
      *
-     * Preserves exact storage-coordinate restoration for undo and coalescing commands without
-     * round-tripping through `TimeFrame` lookup.
+     * Preserves exact storage-coordinate batch insertion without round-tripping through
+     * `TimeFrame` lookup. If backed by view or lazy storage, materializes into an independent
+     * owning copy before mutating.
      *
      * @param intervals Storage-coordinate intervals to insert.
      * @param notify If `NotifyObservers::Yes` and at least one interval changed, notifies observers once.
@@ -624,22 +593,19 @@ public:
             std::shared_ptr<TimeFrame> time_frame = nullptr);
 
     /**
-     * @brief Create a zero-copy CoW snapshot view filtering by overlapping time range [start, end].
+     * @brief Create a zero-copy CoW snapshot view filtering by inclusive physical `ClockTicksInterval`.
      *
-     * Returns a new DigitalIntervalSeries that references @p source's data without copying.
-     * The view includes intervals overlapping with [start, end].
-     *
-     * @param source Source series to create view from (owning, view, or lazy).
-     * @param start Start time (inclusive).
-     * @param end End time (inclusive).
-     * @return Shared pointer to new view-based series.
+     * Resolves @p interval against @p source's `TimeFrame` to the exact inclusive range of frames
+     * whose timestamps lie inside `[interval.start, interval.end]` (1:1 fallback when unbound).
+     * Returns `nullptr` if @p source is `nullptr`, or an empty view preserving layout and `TimeFrame`
+     * when no frames fall in range.
      *
      * @post The returned view observes an immutable snapshot of @p source at creation time.
      *       Subsequent mutations to @p source detach via Copy-on-Write and never alter, shift,
      *       or invalidate live views.
      * @post If @p source is already a view, the result strictly intersects with @p source's
      *       active subset and flattens to depth 1 (O(1) for disjoint contiguous range views).
-     * @note Views register zero ObserverData callbacks; widgets observe @p source once and
+     * @note Views register zero ObserverData callbacks; callers observe @p source once and
      *       re-create views (or check @ref version()) when notified.
      * @note Thread-safety: once createView() returns, the returned view may be read on another
      *       thread concurrently with later mutations on @p source. Calling createView()
@@ -649,19 +615,6 @@ public:
      * @perf_role DigitalIntervalSeries::zero_copy_view
      * @perf_time (1)
      * @perf_alloc max_bytes=4096
-     */
-    [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries> createView(
-            std::shared_ptr<DigitalIntervalSeries const> const & source,
-            TimeFrameIndex start,
-            TimeFrameIndex end);
-
-    /**
-     * @brief Create a zero-copy CoW snapshot view filtering by inclusive physical `ClockTicksInterval`.
-     *
-     * Resolves @p interval against @p source's `TimeFrame` to the exact inclusive range of frames
-     * whose timestamps lie inside `[interval.start, interval.end]` (1:1 fallback when unbound).
-     * Returns `nullptr` if @p source is `nullptr`, or an empty view preserving layout and `TimeFrame`
-     * when no frames fall in range.
      */
     [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries> createView(
             std::shared_ptr<DigitalIntervalSeries const> const & source,
@@ -814,6 +767,17 @@ private:
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _addEventInternal(TimeFrameInterval new_interval);
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _setEventAtTimeInternal(TimeFrameIndex time, bool event);
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _removeEventAtTimeInternal(TimeFrameIndex time);
+
+    // ========== Private Internal Index-Space Mutators & View Factory ==========
+
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameInterval new_interval);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt setEventAtTime(TimeFrameIndex time, bool event);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt removeInterval(TimeFrameInterval const & interval);
+    size_t removeIntervals(std::vector<TimeFrameInterval> const & intervals);
+    [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries> createView(
+            std::shared_ptr<DigitalIntervalSeries const> const & source,
+            TimeFrameIndex start,
+            TimeFrameIndex end);
 
     // ========== Private Range Query Helpers ==========
 

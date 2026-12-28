@@ -308,5 +308,5 @@ public:
 ---
 
 ### Pass 5 — Final Privatization Gate & Full Verification
-- [ ] **5.1** Move remaining naked `TimeFrameIndex` / `TimeFrameInterval` mutators and `createView` overloads on `DigitalEventSeries` and `DigitalIntervalSeries` to `private` (leaving explicit persistence/identity seams `getStoredEvent`, `getStoredInterval`, `getStoredOverlappingRange`, `findTimeByEntityId`, `findStoredIntervalByEntityId`, `findStartTimeByEntityId` public).
-- [ ] **5.2** Run full `cmake --build --preset my-clang-release`, full `ctest --preset my-clang-release`, `run-clang-tidy`, and `tools/static_analysis/check_architecture_layers.py` to verify zero remaining external naked `TimeFrameIndex` call sites.
+- [x] **5.1** Move remaining naked `TimeFrameIndex` / `TimeFrameInterval` mutators and `createView` overloads on `DigitalEventSeries` and `DigitalIntervalSeries` to `private` (leaving explicit persistence/identity seams `getStoredEvent`, `getStoredInterval`, `getStoredOverlappingRange`, `findTimeByEntityId`, `findStoredIntervalByEntityId`, `findStartTimeByEntityId` public).
+- [x] **5.2** Run full `cmake --build --preset my-clang-release`, full `ctest --preset my-clang-release`, `run-clang-tidy`, and `tools/static_analysis/check_architecture_layers.py` to verify zero remaining external naked `TimeFrameIndex` call sites.

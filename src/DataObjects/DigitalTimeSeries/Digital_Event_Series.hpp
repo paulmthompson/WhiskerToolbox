@@ -131,8 +131,8 @@ struct FreshContainerBindResult;
  * // Create and populate a series
  * DigitalEventSeries series;
  * series.setTimeFrame(my_time_frame);
- * series.addEvent(TimeFrameIndex{100});
- * series.addEvent(TimeFrameIndex{200});
+ * series.addEvent(ClockTicks{100});
+ * series.addEvent(ClockTicks{200});
  * 
  * // Iterate all events
  * for (auto event : series.view()) {
@@ -148,7 +148,7 @@ struct FreshContainerBindResult;
  * // Create filtered view
  * auto filtered = DigitalEventSeries::createView(
  *     std::make_shared<DigitalEventSeries>(series),
- *     TimeFrameIndex{50}, TimeFrameIndex{150});
+ *     ClockTicks{50}, ClockTicks{150});
  * ```
  * 
  * @note Events are always sorted by time. Duplicate times are rejected.
@@ -274,19 +274,6 @@ public:
     }
 
     /**
-     * @brief Add a new event at the specified time
-     * 
-     * Maintains sorted order. Duplicate times are rejected (no-op).
-     * 
-     * @param event_time The time index for the new event
-     * @throws std::runtime_error if storage is View or Lazy (read-only)
-     * @perf_role DigitalEventSeries::monotonic_append
-     * @perf_time NlgN
-     * @perf_alloc linear_bytes
-     */
-    void addEvent(TimeFrameIndex event_time);
-
-    /**
      * @brief Add a new event at a physical `ClockTicks` timestamp.
      *
      * Resolves @p time against `_time_frame` under @p mode (falling back 1:1 to
@@ -297,17 +284,11 @@ public:
      * @param time Physical clock timestamp for the new event.
      * @param mode Lookup policy (`Nearest` default, `Exact` opt-in).
      * @throws std::runtime_error if storage is View, Lazy, or Relative (read-only).
+     * @perf_role DigitalEventSeries::monotonic_append
+     * @perf_time NlgN
+     * @perf_alloc linear_bytes
      */
     void addEvent(ClockTicks time, ClockLookupMode mode = ClockLookupMode::Nearest);
-
-    /**
-     * @brief Remove an event at the specified time
-     * 
-     * @param event_time The time index of the event to remove
-     * @return true if an event was removed, false if no event existed at that time
-     * @throws std::runtime_error if storage is View or Lazy (read-only)
-     */
-    bool removeEvent(TimeFrameIndex event_time);
 
     /**
      * @brief Remove an event at a physical `ClockTicks` timestamp.
@@ -328,19 +309,6 @@ public:
      * @return Number of events
      */
     [[nodiscard]] size_t size() const { return _storage.size(); }
-
-    /**
-     * @brief Add a new event at the specified time with a specific EntityId
-     * 
-     * Maintains sorted order. Duplicate times are rejected (no-op).
-     * Used internally for move operations to preserve entity IDs.
-     * 
-     * @param event_time The time index for the new event
-     * @param entity_id The EntityId to assign to the event
-     * @param notify Whether to notify observers after the operation
-     * @throws std::runtime_error if storage is View or Lazy (read-only)
-     */
-    void addEvent(TimeFrameIndex event_time, EntityId entity_id, NotifyObservers notify);
 
     /**
      * @brief Remove all events from the series
@@ -707,19 +675,19 @@ public:
             std::vector<EntityId> entity_ids = {});
 
     /**
-     * @brief Create a zero-copy CoW snapshot view filtering by time range [start, end] inclusive.
+     * @brief Create a zero-copy CoW snapshot view filtering by inclusive physical `ClockTicksInterval`.
      *
-     * @param source Source series to create view from (owning, view, or lazy).
-     * @param start Start time (inclusive).
-     * @param end End time (inclusive).
-     * @return New read-only series backed by view storage.
+     * Resolves @p interval against @p source's `TimeFrame` to the exact inclusive range of frames
+     * whose timestamps lie inside `[interval.start, interval.end]` (1:1 fallback when unbound).
+     * Returns `nullptr` if @p source is `nullptr`, or an empty view when no frames fall in range.
+     * For relative-time series, returns a filtered relative-time copy over `[interval.start, interval.end]`.
      *
      * @post The returned view observes an immutable snapshot of @p source at creation time.
      *       Subsequent mutations to @p source detach via Copy-on-Write and never alter, shift,
      *       or invalidate live views.
      * @post If @p source is already a view, the result strictly intersects with @p source's
      *       active subset and flattens to depth 1 (O(1) for contiguous range views).
-     * @note Views register zero ObserverData callbacks; widgets observe @p source once and
+     * @note Views register zero ObserverData callbacks; callers observe @p source once and
      *       re-create views (or check @ref version()) when notified.
      * @note Thread-safety: once createView() returns, the returned view may be read on another
      *       thread concurrently with later mutations on @p source. Calling createView()
@@ -727,19 +695,6 @@ public:
      * @perf_role DigitalEventSeries::zero_copy_view
      * @perf_time (1)
      * @perf_alloc max_bytes=4096
-     */
-    static std::shared_ptr<DigitalEventSeries> createView(
-            std::shared_ptr<DigitalEventSeries const> const & source,
-            TimeFrameIndex start,
-            TimeFrameIndex end);
-
-    /**
-     * @brief Create a zero-copy CoW snapshot view filtering by inclusive physical `ClockTicksInterval`.
-     *
-     * Resolves @p interval against @p source's `TimeFrame` to the exact inclusive range of frames
-     * whose timestamps lie inside `[interval.start, interval.end]` (1:1 fallback when unbound).
-     * Returns `nullptr` if @p source is `nullptr`, or an empty view when no frames fall in range.
-     * For relative-time series, returns a filtered relative-time copy over `[interval.start, interval.end]`.
      */
     [[nodiscard]] static std::shared_ptr<DigitalEventSeries> createView(
             std::shared_ptr<DigitalEventSeries const> const & source,
@@ -816,6 +771,15 @@ private:
     DigitalEventStorageWrapper _storage;
     DigitalEventStorageCache _cached_storage;// Fast-path cache
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
+
+    // ========== Private Internal Index-Space Mutators & View Factory ==========
+
+    void addEvent(TimeFrameIndex event_time);
+    bool removeEvent(TimeFrameIndex event_time);
+    static std::shared_ptr<DigitalEventSeries> createView(
+            std::shared_ptr<DigitalEventSeries const> const & source,
+            TimeFrameIndex start,
+            TimeFrameIndex end);
 
     // ========== Private Range Query Helpers ==========
 

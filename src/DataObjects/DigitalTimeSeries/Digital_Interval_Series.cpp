@@ -173,17 +173,6 @@ Neuralyzer::Entity::Lineage::SortedSpliceReceipt DigitalIntervalSeries::addEvent
 }
 
 Neuralyzer::Entity::Lineage::SortedSpliceReceipt DigitalIntervalSeries::addEvent(
-        TimeFrameIndex start,
-        TimeFrameIndex end) {
-    if (start > end) {
-        std::cout << "Start time is greater than end time" << std::endl;
-        return {.n_before = _storage.size(), .changed = false};
-    }
-
-    return addEvent(TimeFrameInterval{start, end});
-}
-
-Neuralyzer::Entity::Lineage::SortedSpliceReceipt DigitalIntervalSeries::addEvent(
         ClockTicksInterval const new_interval,
         ClockLookupMode const mode) {
     auto const resolved = _resolveClockTicksIntervalEndpoints(new_interval, mode);
