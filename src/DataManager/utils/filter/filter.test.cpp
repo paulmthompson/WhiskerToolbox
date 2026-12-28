@@ -231,8 +231,9 @@ TEST_CASE("Zero-phase filtering with irregular sampling", "[filter]") {
         
         // Get filtered data
         auto filtered_times = result.filtered_data->getTimeSeries();
-        auto filtered_span = result.filtered_data->getDataInTimeFrameIndexRange(
-            filtered_times.front(), filtered_times.back());
+        auto filtered_span = result.filtered_data->getDataInRange(
+            ClockTicks(filtered_times.front().getValue()),
+            ClockTicks(filtered_times.back().getValue()));
         std::vector<float> filtered_data(filtered_span.begin(), filtered_span.end());
         
         // Analyze only the central portion (excluding padding)
@@ -304,8 +305,9 @@ TEST_CASE("Zero-phase filtering with irregular sampling", "[filter]") {
         
         // Get filtered data
         auto filtered_times = result.filtered_data->getTimeSeries();
-        auto filtered_span = result.filtered_data->getDataInTimeFrameIndexRange(
-            filtered_times.front(), filtered_times.back());
+        auto filtered_span = result.filtered_data->getDataInRange(
+            ClockTicks(filtered_times.front().getValue()),
+            ClockTicks(filtered_times.back().getValue()));
         std::vector<float> filtered_data(filtered_span.begin(), filtered_span.end());
         
         // Analyze only the central portion

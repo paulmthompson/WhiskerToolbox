@@ -358,8 +358,8 @@ TEST_CASE("CoW Phase 3a Contract: Contiguous Float32 MemoryMapped AnalogTimeSeri
     std::shared_ptr<AnalogTimeSeries> view1;
     std::shared_ptr<AnalogTimeSeries> view2;
     auto const stats = measureAllocations([&] {
-        view1 = AnalogTimeSeries::createView(mmap_series, TimeFrameIndex{10'000}, TimeFrameIndex{40'000});
-        view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{15'000}, TimeFrameIndex{35'000});
+        view1 = AnalogTimeSeries::createView(mmap_series, ClockTicks{10'000}, ClockTicks{40'000});
+        view2 = AnalogTimeSeries::createView(view1, ClockTicks{15'000}, ClockTicks{35'000});
         return view2->getNumSamples();
     });
 

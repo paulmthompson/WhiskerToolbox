@@ -6,10 +6,11 @@
  * @brief Immutable continuous or sparsely sampled analog float time series with pluggable storage backends.
  *
  * `AnalogTimeSeries` pairs a type-erased float sample storage (`Vector`, `View`, `MemoryMapped`,
- * `TensorColumn`, or `LazyView`) with a `TimeIndexStorage` (`Dense` or `Sparse`) and an optional
- * `TimeFrame`. Sample payloads are immutable after construction; physical-time queries and
- * zero-copy Copy-on-Write views resolve `ClockTicks` / `ClockTicksInterval` inputs internally
- * against `_time_frame` (falling back 1:1 when unbound).
+ * `LazyView`, or custom storage backends such as `TensorColumnAnalogStorage`) with a
+ * `TimeIndexStorage` (`Dense` or `Sparse`) and an optional `TimeFrame`. Sample payloads are
+ * immutable after construction; physical-time queries and zero-copy snapshot views resolve
+ * `ClockTicks` / `ClockTicksInterval` inputs internally against `_time_frame` (falling back
+ * 1:1 when unbound).
  *
  * @note Owns float sample storage, `TimeIndexStorage`, zero-copy range slicing, and `ContainerIdentity`;
  *       does not own file I/O formats, cross-container orchestration, or rendering geometry.
@@ -221,7 +222,7 @@ public:
      * );
      * 
      * // Access computes z-score on-demand
-     * float value = normalized_series->getAtTime(TimeFrameIndex(100)).value();
+     * float value = normalized_series->getAtTime(ClockTicks(100)).value();
      * @endcode
      * 
      * @tparam ViewType Random-access range type
@@ -257,28 +258,25 @@ public:
     }
 
     /**
-     * @brief Create a snapshot view of an AnalogTimeSeries within a time range [start_time, end_time].
+     * @brief Create a snapshot view filtering by an inclusive physical `ClockTicksInterval`.
      *
-     * For contiguous backends (`Vector`, `TensorColumn`, aligned single-channel `Float32`
-     * `MemoryMapped` with identity scale/offset, and existing `View`), returns an O(1)
+     * Resolves @p interval against @p source's `TimeFrame` to the exact inclusive range of frames
+     * whose timestamps lie within `[interval.start, interval.end]` (1:1 fallback when unbound).
+     * Returns `nullptr` if @p source is `nullptr`, or an empty view preserving `TimeFrame` when no
+     * frames fall in range.
+     *
+     * For contiguous backends (`Vector`, `TensorColumnAnalogStorage`, aligned single-channel
+     * `Float32` `MemoryMapped` with identity scale/offset, and existing `View`), returns an O(1)
      * zero-copy `ViewAnalogDataStorage` sharing ownership of the underlying backing buffer.
-     * Nested views (view-of-a-view) flatten directly to depth 1 with the cumulative pointer
-     * offset.
-     *
-     * For non-contiguous backends (strided/scaled/converted `MemoryMapped`, `LazyView`),
-     * materializes only the requested `[start_time, end_time]` slice rather than the entire
-     * source series.
-     *
-     * @param source Source AnalogTimeSeries to create a view from.
-     * @param start_time Start of the time range (inclusive).
-     * @param end_time End of the time range (inclusive).
-     * @return std::shared_ptr<AnalogTimeSeries> View into the requested range (empty if no samples match).
+     * Nested views flatten directly to depth 1 with the cumulative pointer offset. For
+     * non-contiguous backends (strided/scaled/converted `MemoryMapped`, `LazyView`), materializes
+     * only the requested slice.
      *
      * @post The returned view keeps its backing storage alive via shared ownership and remains
      *       valid even if @p source is subsequently destroyed.
      * @post Returned view storage is always contiguous (supports span access via getAnalogTimeSeries()).
      * @post Dense time index storage is sliced in O(1); sparse time index storage copies only
-     *       the time indices within `[start_time, end_time]`.
+     *       the time indices within the resolved range.
      * @note AnalogTimeSeries exposes no public data mutators after construction. Views register
      *       zero ObserverData callbacks.
      * @note Thread-safety: once createView() returns, the returned view may be read concurrently
@@ -290,23 +288,10 @@ public:
      */
     [[nodiscard]] static std::shared_ptr<AnalogTimeSeries> createView(
             std::shared_ptr<AnalogTimeSeries const> const & source,
-            TimeFrameIndex start_time,
-            TimeFrameIndex end_time);
-
-    /**
-     * @brief Create a snapshot CoW view filtering by an inclusive physical `ClockTicksInterval`.
-     *
-     * Resolves @p interval against @p source's `TimeFrame` to the exact inclusive range of frames
-     * whose timestamps lie within `[interval.start, interval.end]` (1:1 fallback when unbound).
-     * Returns `nullptr` if @p source is `nullptr`, or an empty view preserving `TimeFrame` when no
-     * frames fall in range.
-     */
-    [[nodiscard]] static std::shared_ptr<AnalogTimeSeries> createView(
-            std::shared_ptr<AnalogTimeSeries const> const & source,
             ClockTicksInterval const & interval);
 
     /**
-     * @brief Create a snapshot CoW view filtering by inclusive physical `[start_time, end_time]` bounds.
+     * @brief Create a snapshot view filtering by inclusive physical `[start_time, end_time]` bounds.
      */
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     [[nodiscard]] static std::shared_ptr<AnalogTimeSeries> createView(
@@ -358,59 +343,15 @@ public:
     [[nodiscard]] std::span<float const> getAnalogTimeSeries() const { return _data_storage.getSpan(); }
 
     /**
-     * @brief Get a span (view) of data values within a TimeFrameIndex range
-     * 
-     * This function returns a std::span over the data array for all points where 
-     * TimeFrameIndex >= start_time and TimeFrameIndex <= end_time. The span provides
-     * a zero-copy view into the underlying data.
-     * 
-     * If the exact start_time or end_time don't exist in the series, it finds the closest available times:
-     * - For start: finds the smallest TimeFrameIndex >= start_time  
-     * - For end: finds the largest TimeFrameIndex <= end_time
-     * 
-     * @param start_time The start time (inclusive boundary)
-     * @param end_time The end time (inclusive boundary)
-     * @return std::span<const float> view over the data in the specified range
-     * 
-     * @note Returns an empty span if no data points fall within the specified range
-     * @note The span is valid as long as the AnalogTimeSeries object exists and is not modified
-     * @see findDataArrayIndexGreaterOrEqual() and findDataArrayIndexLessOrEqual() for the underlying boundary logic
-     * @perf_role AnalogTimeSeries::range_query
-     * @perf_time NlgN
-     * @perf_alloc zero
-     */
-    [[nodiscard]] std::span<float const> getDataInTimeFrameIndexRange(TimeFrameIndex start_time, TimeFrameIndex end_time) const;
-
-    /**
-     * @brief Get a span (view) of data values within a TimeFrameIndex range, with timeframe conversion
-     *
-     * This function returns a std::span over the data array for all points where
-     * TimeFrameIndex >= start_time and TimeFrameIndex <= end_time. The span provides
-     * a zero-copy view into the underlying data.
-     *
-     * If the exact start_time or end_time don't exist in the series, it finds the closest available times:
-     * - For start: finds the smallest TimeFrameIndex >= start_time
-     * - For end: finds the largest TimeFrameIndex <= end_time
-     *
-     * @param start_time The start time (inclusive boundary)
-     * @param end_time The end time (inclusive boundary)
-     * @param source_timeFrame The timeframe that the start and end times are expressed in
-     * @return std::span<const float> view over the data in the specified range
-     *
-     * @note Returns an empty span if no data points fall within the specified range
-     * @note The span is valid as long as the AnalogTimeSeries object exists and is not modified
-     * @see findDataArrayIndexGreaterOrEqual() and findDataArrayIndexLessOrEqual() for the underlying boundary logic
-     */
-    [[nodiscard]] std::span<float const> getDataInTimeFrameIndexRange(TimeFrameIndex start_time,
-                                                                      TimeFrameIndex end_time,
-                                                                      TimeFrame const * source_timeFrame) const;
-
-    /**
      * @brief Get a zero-copy span of sample values within an inclusive physical `ClockTicksInterval`.
      *
      * Resolves @p interval against `_time_frame` to the exact inclusive range of frames whose
      * timestamps lie within `[interval.start, interval.end]` (1:1 fallback when unbound). Returns
      * an empty span for inverted intervals, empty clocks, out-of-range bounds, or non-contiguous storage.
+     *
+     * @perf_role AnalogTimeSeries::range_query
+     * @perf_time NlgN
+     * @perf_alloc zero
      */
     [[nodiscard]] std::span<float const> getDataInRange(ClockTicksInterval const & interval) const;
 
@@ -545,115 +486,6 @@ public:
 
         TimeValueSpanPair(std::span<float const> data_span, AnalogTimeSeries const * series, DataArrayIndex start_index, DataArrayIndex end_index);
     };
-
-    /**
-     * @brief Get time-value pairs as a range for convenient iteration
-     * 
-     * Returns a range view that can be used with range-based for loops to iterate over
-     * time-value pairs within the specified TimeFrameIndex range. This is the high-level,
-     * convenient interface.
-     * 
-     * @param start_time The start TimeFrameIndex (inclusive boundary)
-     * @param end_time The end TimeFrameIndex (inclusive boundary)
-     * @return Range view that supports range-based for loops
-     * 
-     * @note Uses the same boundary logic as getDataInTimeFrameIndexRange()
-     * @see getTimeValueSpanInTimeFrameIndexRange() for zero-copy alternative
-     */
-    [[nodiscard]] inline auto getTimeValueRangeInTimeFrameIndexRange(TimeFrameIndex start_time, TimeFrameIndex end_time) const {
-        // Use existing boundary-finding logic
-        auto start_index_opt = _findDataArrayIndexGreaterOrEqual(start_time);
-        auto end_index_opt = _findDataArrayIndexLessOrEqual(end_time);
-
-        // Handle cases where boundaries are not found
-        if (!start_index_opt.has_value() || !end_index_opt.has_value()) {
-            // Return empty range
-            return viewTimeValueRange(DataArrayIndex(0), DataArrayIndex(0));
-        }
-
-        size_t start_idx = start_index_opt.value().getValue();
-        size_t end_idx = end_index_opt.value().getValue();
-
-        // Validate that start <= end
-        if (start_idx > end_idx) {
-            // Return empty range for invalid range
-            return viewTimeValueRange(DataArrayIndex(0), DataArrayIndex(0));
-        }
-
-        // Create range view (end_idx + 1 because end is exclusive for the range)
-        return viewTimeValueRange(DataArrayIndex(start_idx), DataArrayIndex(end_idx + 1));
-    }
-
-    /**
-     * @brief Get time-value pairs as a range with timeframe conversion
-     * 
-     * Similar to getTimeValueRangeInTimeFrameIndexRange, but accepts a source timeframe
-     * to convert the start and end time indices from the source coordinate system to
-     * the analog time series coordinate system.
-     * 
-     * @param start_time The start TimeFrameIndex in source timeframe coordinates
-     * @param end_time The end TimeFrameIndex in source timeframe coordinates
-     * @param source_timeFrame The timeframe that start_time and end_time are expressed in
-     * @return Range view that supports range-based for loops
-     * 
-     * @note If source_timeFrame equals the analog series' timeframe, or if either is null,
-     *       falls back to the non-converting version
-     */
-    [[nodiscard]] inline auto getTimeValueRangeInTimeFrameIndexRange(TimeFrameIndex start_time,
-                                                                     TimeFrameIndex end_time,
-                                                                     TimeFrame const & source_timeFrame) const {
-        // If source timeframe is the same as our timeframe, no conversion needed
-        if (&source_timeFrame == _time_frame.get()) {
-            return getTimeValueRangeInTimeFrameIndexRange(start_time, end_time);
-        }
-
-        // If we don't have a timeframe, fall back to non-converting version
-        if (!_time_frame) {
-            return getTimeValueRangeInTimeFrameIndexRange(start_time, end_time);
-        }
-
-        // Convert the time indices from source timeframe to our timeframe
-        auto [target_start, target_end] = convertTimeFrameRange(
-                start_time, end_time, source_timeFrame, *_time_frame);
-
-        return getTimeValueRangeInTimeFrameIndexRange(target_start, target_end);
-    }
-
-    /**
-     * @brief Get time-value pairs as span and time iterator for zero-copy access
-     * 
-     * Returns a structure containing a zero-copy span over the data values and a
-     * time iterator for the corresponding TimeFrameIndex values. This is the 
-     * performance-optimized interface.
-     * 
-     * @param start_time The start TimeFrameIndex (inclusive boundary)
-     * @param end_time The end TimeFrameIndex (inclusive boundary)
-     * @return TimeValueSpanPair with zero-copy data access
-     * 
-     * @note Uses the same boundary logic as getDataInTimeFrameIndexRange()
-     * @see getTimeValueRangeInTimeFrameIndexRange() for convenient range-based alternative
-     */
-    [[nodiscard]] TimeValueSpanPair getTimeValueSpanInTimeFrameIndexRange(TimeFrameIndex start_time,
-                                                                          TimeFrameIndex end_time) const;
-
-    /**
-     * @brief Get time-value pairs with timeframe conversion
-     * 
-     * Similar to getTimeValueSpanInTimeFrameIndexRange, but accepts a source timeframe
-     * to convert the start and end time indices from the source coordinate system to
-     * the analog time series coordinate system.
-     * 
-     * @param start_time The start TimeFrameIndex in source timeframe coordinates
-     * @param end_time The end TimeFrameIndex in source timeframe coordinates
-     * @param source_timeFrame The timeframe that start_time and end_time are expressed in
-     * @return TimeValueSpanPair with zero-copy data access
-     * 
-     * @note If source_timeFrame equals the analog series' timeframe, or if either is null,
-     *       falls back to the non-converting version
-     */
-    [[nodiscard]] TimeValueSpanPair getTimeValueSpanInTimeFrameIndexRange(TimeFrameIndex start_time,
-                                                                          TimeFrameIndex end_time,
-                                                                          TimeFrame const * source_timeFrame) const;
 
     /**
      * @brief Get a lazy random-access range of `ClockTicksValuePoint` samples within an inclusive
@@ -923,6 +755,26 @@ private:
     [[nodiscard]] std::optional<TimeFrameInterval> _resolveClockTicksRange(
             ClockTicksInterval const & interval) const;
 
+    // ========== Private Internal Index-Space Queries & View Factory ==========
+
+    [[nodiscard]] static std::shared_ptr<AnalogTimeSeries> createView(
+            std::shared_ptr<AnalogTimeSeries const> const & source,
+            TimeFrameIndex start_time,
+            TimeFrameIndex end_time);
+    [[nodiscard]] std::span<float const> getDataInTimeFrameIndexRange(
+            TimeFrameIndex start_time,
+            TimeFrameIndex end_time) const;
+    [[nodiscard]] TimeValueSpanPair getTimeValueSpanInTimeFrameIndexRange(
+            TimeFrameIndex start_time,
+            TimeFrameIndex end_time) const;
+    [[nodiscard]] std::optional<float> getAtTime(TimeFrameIndex time) const {
+        auto idx = _findDataArrayIndexForTimeFrameIndex(time);
+        if (idx) {
+            return _getDataAtDataArrayIndex(*idx);
+        }
+        return std::nullopt;
+    }
+
 public:
     // ========== Iteration & Access ==========
 
@@ -969,20 +821,6 @@ public:
     }
 
     /**
-     * @brief Get value at specific time
-     * 
-     * @param time The time to get value for
-     * @return Optional float value if time exists
-     */
-    [[nodiscard]] std::optional<float> getAtTime(TimeFrameIndex time) const {
-        auto idx = _findDataArrayIndexForTimeFrameIndex(time);
-        if (idx) {
-            return _getDataAtDataArrayIndex(*idx);
-        }
-        return std::nullopt;
-    }
-
-    /**
      * @brief Get sample value at a physical `ClockTicks` timestamp.
      *
      * Resolves @p time against `_time_frame` under @p mode (`Nearest` default, `Exact` opt-in;
@@ -1023,7 +861,7 @@ public:
      * 
      * // Now random access is efficient
      * for (int i = 0; i < 1000; ++i) {
-     *     auto value = materialized->getAtTime(TimeFrameIndex(random_indices[i]));
+     *     auto value = materialized->getAtTime(ClockTicks(random_ticks[i]));
      * }
      * @endcode
      */

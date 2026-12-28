@@ -942,8 +942,8 @@ TEST_CASE("CoW Phase 3a: AnalogTimeSeries vector and nested views survive source
     }
     auto source = std::make_shared<AnalogTimeSeries>(std::move(samples), 500);
 
-    auto view1 = AnalogTimeSeries::createView(source, TimeFrameIndex{100}, TimeFrameIndex{300});
-    auto view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{150}, TimeFrameIndex{200});
+    auto view1 = AnalogTimeSeries::createView(source, ClockTicks{100}, ClockTicks{300});
+    auto view2 = AnalogTimeSeries::createView(view1, ClockTicks{150}, ClockTicks{200});
 
     // Drop source handle completely (AnalogTimeSeries has no public data mutators)
     source.reset();
@@ -991,13 +991,13 @@ TEST_CASE("CoW Phase 3a: AnalogTimeSeries::createView works on single-channel Fl
     REQUIRE(root_span.size() == kSamples);
     float const * const root_ptr = root_span.data();
 
-    auto view1 = AnalogTimeSeries::createView(mmap_series, TimeFrameIndex{100}, TimeFrameIndex{300});
+    auto view1 = AnalogTimeSeries::createView(mmap_series, ClockTicks{100}, ClockTicks{300});
     REQUIRE(view1->getNumSamples() == 201);
     CHECK(view1->getAnalogTimeSeries().data() == root_ptr + 100);
     CHECK(view1->getAnalogTimeSeries()[0] == Catch::Approx(300.0f));
     CHECK(view1->getAnalogTimeSeries()[200] == Catch::Approx(900.0f));
 
-    auto view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{150}, TimeFrameIndex{200});
+    auto view2 = AnalogTimeSeries::createView(view1, ClockTicks{150}, ClockTicks{200});
     REQUIRE(view2->getNumSamples() == 51);
     CHECK(view2->getAnalogTimeSeries().data() == root_ptr + 150);
     CHECK(view2->getAnalogTimeSeries()[0] == Catch::Approx(450.0f));
@@ -1056,7 +1056,7 @@ TEST_CASE("CoW Phase 3a: MemoryMappedAnalogDataStorage edge cases (aligned heade
         REQUIRE(root_span.size() == kSamples);
         CHECK(root_span[0] == Catch::Approx(8.0f));// raw[4] = 8.0f
 
-        auto view = AnalogTimeSeries::createView(mmap_series, TimeFrameIndex{10}, TimeFrameIndex{30});
+        auto view = AnalogTimeSeries::createView(mmap_series, ClockTicks{10}, ClockTicks{30});
         REQUIRE(view->getNumSamples() == 21);
         CHECK(view->getAnalogTimeSeries().data() == root_span.data() + 10);
         CHECK(view->getAnalogTimeSeries()[0] == Catch::Approx(28.0f));// raw[14] = 28.0f
@@ -1103,7 +1103,7 @@ TEST_CASE("CoW Phase 3a: MemoryMappedAnalogDataStorage edge cases (aligned heade
         auto mmap_series = AnalogTimeSeries::createMemoryMapped(config, times);
         CHECK(mmap_series->getAnalogTimeSeries().empty());// Unaligned -> non-contiguous
 
-        auto view = AnalogTimeSeries::createView(mmap_series, TimeFrameIndex{20}, TimeFrameIndex{40});
+        auto view = AnalogTimeSeries::createView(mmap_series, ClockTicks{20}, ClockTicks{40});
         REQUIRE(view->getNumSamples() == 21);
         CHECK(view->getAnalogTimeSeries()[0] == Catch::Approx(20.25f));
         CHECK(view->getAnalogTimeSeries()[20] == Catch::Approx(40.25f));
@@ -1152,13 +1152,13 @@ TEST_CASE("CoW Phase 3a: MemoryMappedAnalogDataStorage edge cases (aligned heade
         auto mmap_series = AnalogTimeSeries::createMemoryMapped(config, times);
         CHECK(mmap_series->getAnalogTimeSeries().empty());
 
-        auto view1 = AnalogTimeSeries::createView(mmap_series, TimeFrameIndex{50}, TimeFrameIndex{100});
+        auto view1 = AnalogTimeSeries::createView(mmap_series, ClockTicks{50}, ClockTicks{100});
         REQUIRE(view1->getNumSamples() == 51);
         // Channel 1 at i=50 -> raw=100 -> 100 * 0.5 + 10 = 60.0
         CHECK(view1->getAnalogTimeSeries()[0] == Catch::Approx(60.0f));
         CHECK(view1->getAnalogTimeSeries()[50] == Catch::Approx(110.0f));
 
-        auto view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{60}, TimeFrameIndex{70});
+        auto view2 = AnalogTimeSeries::createView(view1, ClockTicks{60}, ClockTicks{70});
         REQUIRE(view2->getNumSamples() == 11);
         CHECK(view2->getAnalogTimeSeries().data() == view1->getAnalogTimeSeries().data() + 10);
         CHECK(view2->getAnalogTimeSeries()[0] == Catch::Approx(70.0f));
@@ -1199,16 +1199,16 @@ TEST_CASE("CoW Phase 3a: MemoryMappedAnalogDataStorage edge cases (aligned heade
         REQUIRE(root_ptr != nullptr);
 
         // Request [105, 255] -> matches sparse times 110..250 (indices 11..25, 15 samples)
-        auto view = AnalogTimeSeries::createView(mmap_series, TimeFrameIndex{105}, TimeFrameIndex{255});
+        auto view = AnalogTimeSeries::createView(mmap_series, ClockTicks{105}, ClockTicks{255});
         REQUIRE(view->getNumSamples() == 15);
         CHECK(view->getAnalogTimeSeries().data() == root_ptr + 11);
         CHECK(view->getAnalogTimeSeries()[0] == Catch::Approx(55.0f));
-        CHECK(view->getAtTime(TimeFrameIndex{110}).value_or(0.0f) == Catch::Approx(55.0f));
-        CHECK(view->getAtTime(TimeFrameIndex{250}).value_or(0.0f) == Catch::Approx(125.0f));
-        CHECK_FALSE(view->getAtTime(TimeFrameIndex{100}).has_value());
+        CHECK(view->getAtTime(ClockTicks{110}).value_or(0.0f) == Catch::Approx(55.0f));
+        CHECK(view->getAtTime(ClockTicks{250}).value_or(0.0f) == Catch::Approx(125.0f));
+        CHECK_FALSE(view->getAtTime(ClockTicks{100}).has_value());
 
         mmap_series.reset();
-        CHECK(view->getAtTime(TimeFrameIndex{200}).value_or(0.0f) == Catch::Approx(100.0f));
+        CHECK(view->getAtTime(ClockTicks{200}).value_or(0.0f) == Catch::Approx(100.0f));
 
         view.reset();
         std::error_code ec;
@@ -1244,8 +1244,8 @@ TEST_CASE("CoW Phase 3a: AnalogTimeSeries 32-channel TensorColumn view-of-a-view
     double expected_sum = 0.0;
     for (std::size_t t = 0; t < 20; ++t) {
         auto const start = static_cast<std::int64_t>(t * 100);
-        auto v1 = AnalogTimeSeries::createView(ch17, TimeFrameIndex{start}, TimeFrameIndex{start + 80});
-        auto v2 = AnalogTimeSeries::createView(v1, TimeFrameIndex{start + 10}, TimeFrameIndex{start + 50});
+        auto v1 = AnalogTimeSeries::createView(ch17, ClockTicks{start}, ClockTicks{start + 80});
+        auto v2 = AnalogTimeSeries::createView(v1, ClockTicks{start + 10}, ClockTicks{start + 50});
         REQUIRE(v2->getNumSamples() == 41);
         CHECK(v2->getAnalogTimeSeries().data() == ch17_ptr + start + 10);
         for (float const sample: v2->getAnalogTimeSeries()) {
@@ -1305,7 +1305,7 @@ TEST_CASE("CoW Phase 3b: Small Ordinal TensorData appendRow detaches cleanly wit
 
     auto col_storage = TensorColumnAnalogStorage(tensor, 1);
     auto ch1 = AnalogTimeSeries::createFromStorage(AnalogDataStorageWrapper(col_storage), time_storage);
-    auto slice = AnalogTimeSeries::createView(ch1, TimeFrameIndex{10}, TimeFrameIndex{30});
+    auto slice = AnalogTimeSeries::createView(ch1, ClockTicks{10}, ClockTicks{30});
     REQUIRE(slice->getNumSamples() == 21);
     CHECK(slice->getAnalogTimeSeries()[0] == Catch::Approx(100.0f));
 
@@ -1341,7 +1341,7 @@ TEST_CASE("CoW Phase 3b: TimeFrameIndex TensorData upsertRows keeps TensorColumn
 
     auto col_storage = TensorColumnAnalogStorage(tensor, 1);
     auto ch1 = AnalogTimeSeries::createFromStorage(AnalogDataStorageWrapper(col_storage), time_storage);
-    auto slice = AnalogTimeSeries::createView(ch1, TimeFrameIndex{10}, TimeFrameIndex{30});
+    auto slice = AnalogTimeSeries::createView(ch1, ClockTicks{10}, ClockTicks{30});
     REQUIRE(ch1->getNumSamples() == kRows);
     REQUIRE(slice->getNumSamples() == 21);
     CHECK(slice->getAnalogTimeSeries()[0] == Catch::Approx(100.0f));
@@ -1379,7 +1379,7 @@ TEST_CASE("CoW Phase 3b: TensorData setRow and toArmadillo shallow-copy column v
     // Direct column view (TensorColumnViews pattern)
     auto direct_ch1 = AnalogTimeSeries::createFromStorage(
             AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 1)), time_storage);
-    auto direct_slice = AnalogTimeSeries::createView(direct_ch1, TimeFrameIndex{10}, TimeFrameIndex{20});
+    auto direct_slice = AnalogTimeSeries::createView(direct_ch1, ClockTicks{10}, ClockTicks{20});
 
     // Shallow-copy column view (exact TensorToAnalog.cpp pattern: std::make_shared<TensorData>(input.toArmadillo()))
     auto shallow_tensor = std::make_shared<TensorData>(tensor->toArmadillo());
@@ -1436,14 +1436,14 @@ TEST_CASE("CoW Phase 3b: TensorData insertRow, DenseTensorStorage, version(), po
         auto ch1 = AnalogTimeSeries::createFromStorage(
                 AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 1)), time_storage);
         REQUIRE(tensor->isStorageShared());
-        REQUIRE(ch1->getAtTime(TimeFrameIndex{10}).value_or(0.0f) == Catch::Approx(100.0f));
+        REQUIRE(ch1->getAtTime(ClockTicks{10}).value_or(0.0f) == Catch::Approx(100.0f));
 
         std::vector<float> const modified{0.0f, -888.0f, 0.0f, 0.0f};
         tensor->setRow(10, modified);
 
         CHECK(tensor->at(std::array<std::size_t, 2>{10, 1}) == Catch::Approx(-888.0f));
         CHECK(ch1->getNumSamples() == kRows);
-        CHECK(ch1->getAtTime(TimeFrameIndex{10}).value_or(0.0f) == Catch::Approx(100.0f));
+        CHECK(ch1->getAtTime(ClockTicks{10}).value_or(0.0f) == Catch::Approx(100.0f));
     }
 
     SECTION("Unshared and post-view-destruction setRow mutate in place without reallocating") {
@@ -1504,7 +1504,7 @@ TEST_CASE("CoW Phase 3b: TensorData insertRow, DenseTensorStorage, version(), po
 
         auto ch1 = AnalogTimeSeries::createFromStorage(
                 AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 1)), time_storage);
-        auto slice = AnalogTimeSeries::createView(ch1, TimeFrameIndex{10}, TimeFrameIndex{50});
+        auto slice = AnalogTimeSeries::createView(ch1, ClockTicks{10}, ClockTicks{50});
 
         double expected_sum = 0.0;
         for (float const v: slice->getAnalogTimeSeries()) {

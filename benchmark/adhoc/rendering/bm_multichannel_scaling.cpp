@@ -40,8 +40,8 @@ static void BM_MultiCh_Raw_TensorColumn(benchmark::State & state) {
     std::vector<std::span<float const>> spans;
     spans.reserve(num_channels);
     for (auto const & ch: result.channels) {
-        spans.push_back(ch->getDataInTimeFrameIndexRange(
-                TimeFrameIndex(0), TimeFrameIndex(static_cast<int64_t>(num_samples - 1))));
+        spans.push_back(ch->getDataInRange(
+                ClockTicks(0), ClockTicks(static_cast<int64_t>(num_samples - 1))));
     }
 
     for (auto _: state) {
@@ -80,8 +80,8 @@ static void BM_MultiCh_Decimated_TensorColumn(benchmark::State & state) {
     std::vector<std::span<float const>> spans;
     spans.reserve(num_channels);
     for (auto const & ch: result.channels) {
-        spans.push_back(ch->getDataInTimeFrameIndexRange(
-                TimeFrameIndex(0), TimeFrameIndex(static_cast<int64_t>(num_samples - 1))));
+        spans.push_back(ch->getDataInRange(
+                ClockTicks(0), ClockTicks(static_cast<int64_t>(num_samples - 1))));
     }
 
     // Pre-allocated buffers per channel
@@ -207,8 +207,8 @@ static void BM_ChannelScaling_Decimated(benchmark::State & state) {
     std::vector<std::span<float const>> spans;
     spans.reserve(num_channels);
     for (auto const & ch: result.channels) {
-        spans.push_back(ch->getDataInTimeFrameIndexRange(
-                TimeFrameIndex(0), TimeFrameIndex(static_cast<int64_t>(num_samples - 1))));
+        spans.push_back(ch->getDataInRange(
+                ClockTicks(0), ClockTicks(static_cast<int64_t>(num_samples - 1))));
     }
 
     std::vector<std::vector<float>> pixel_buffers(num_channels,

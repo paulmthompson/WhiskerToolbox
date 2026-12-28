@@ -31,8 +31,8 @@ TEST_CASE("PointCoordinateReduction FirstReduction") {
     REQUIRE(ts[0] == TimeFrameIndex(1));
     REQUIRE(ts[1] == TimeFrameIndex(2));
 
-    REQUIRE_THAT(output->getAtTime(TimeFrameIndex(1)).value(), Catch::Matchers::WithinAbs(10.0f, 1e-5f));
-    REQUIRE_THAT(output->getAtTime(TimeFrameIndex(2)).value(), Catch::Matchers::WithinAbs(30.0f, 1e-5f));
+    REQUIRE_THAT(output->getAtTime(ClockTicks(1)).value(), Catch::Matchers::WithinAbs(10.0f, 1e-5f));
+    REQUIRE_THAT(output->getAtTime(ClockTicks(2)).value(), Catch::Matchers::WithinAbs(30.0f, 1e-5f));
 }
 
 TEST_CASE("PointCoordinateReduction MeanReduction") {
@@ -50,8 +50,8 @@ TEST_CASE("PointCoordinateReduction MeanReduction") {
     auto output = pointCoordinateReduction(*input, params, ctx);
 
     REQUIRE(output != nullptr);
-    REQUIRE_THAT(output->getAtTime(TimeFrameIndex(1)).value(), Catch::Matchers::WithinAbs(25.0f, 1e-5f));
-    REQUIRE_THAT(output->getAtTime(TimeFrameIndex(2)).value(), Catch::Matchers::WithinAbs(40.0f, 1e-5f));
+    REQUIRE_THAT(output->getAtTime(ClockTicks(1)).value(), Catch::Matchers::WithinAbs(25.0f, 1e-5f));
+    REQUIRE_THAT(output->getAtTime(ClockTicks(2)).value(), Catch::Matchers::WithinAbs(40.0f, 1e-5f));
 }
 
 TEST_CASE("PointCoordinateReduction EmptyData") {

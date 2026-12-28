@@ -21,14 +21,14 @@ float calculate_mean(AnalogTimeSeries const & series) {
     if (series.getNumSamples() == 0) {
         return std::numeric_limits<float>::quiet_NaN();
     }
-    
+
     auto span = series.getAnalogTimeSeries();
     // If span is empty (non-contiguous storage like memory-mapped with stride),
     // fall back to iterator-based calculation
     if (span.empty()) {
         size_t count = 0;
         double sum = 0.0;
-        for (auto const& [time, value] : series.getAllSamples()) {
+        for (auto const & [time, value]: series.getAllSamples()) {
             sum += static_cast<double>(value);
             ++count;
         }
@@ -50,8 +50,9 @@ float calculate_mean(AnalogTimeSeries const & series, int64_t start, int64_t end
     return calculate_mean(span.subspan(ustart, uend - ustart));
 }
 
-float calculate_mean_in_time_range(AnalogTimeSeries const & series, TimeFrameIndex start_time, TimeFrameIndex end_time) {
-    auto data_span = series.getDataInTimeFrameIndexRange(start_time, end_time);
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+float calculate_mean_in_time_range(AnalogTimeSeries const & series, ClockTicks start_time, ClockTicks end_time) {
+    auto data_span = series.getDataInRange(start_time, end_time);
     return calculate_mean(data_span);
 }
 
@@ -69,7 +70,7 @@ float calculate_std_dev(AnalogTimeSeries const & series) {
     if (series.getNumSamples() == 0) {
         return std::numeric_limits<float>::quiet_NaN();
     }
-    
+
     auto span = series.getAnalogTimeSeries();
     // If span is empty (non-contiguous storage like memory-mapped with stride),
     // fall back to iterator-based calculation
@@ -77,7 +78,7 @@ float calculate_std_dev(AnalogTimeSeries const & series) {
         // First pass: calculate mean
         size_t count = 0;
         double sum = 0.0;
-        for (auto const& [time, value] : series.getAllSamples()) {
+        for (auto const & [time, value]: series.getAllSamples()) {
             sum += static_cast<double>(value);
             ++count;
         }
@@ -85,10 +86,10 @@ float calculate_std_dev(AnalogTimeSeries const & series) {
             return std::numeric_limits<float>::quiet_NaN();
         }
         double mean = sum / static_cast<double>(count);
-        
+
         // Second pass: calculate variance
         double variance_sum = 0.0;
-        for (auto const& [time, value] : series.getAllSamples()) {
+        for (auto const & [time, value]: series.getAllSamples()) {
             double diff = static_cast<double>(value) - mean;
             variance_sum += diff * diff;
         }
@@ -110,8 +111,9 @@ float calculate_std_dev(AnalogTimeSeries const & series, int64_t start, int64_t 
     return calculate_std_dev(span.subspan(ustart, uend - ustart));
 }
 
-float calculate_std_dev_in_time_range(AnalogTimeSeries const & series, TimeFrameIndex start_time, TimeFrameIndex end_time) {
-    auto data_span = series.getDataInTimeFrameIndexRange(start_time, end_time);
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+float calculate_std_dev_in_time_range(AnalogTimeSeries const & series, ClockTicks start_time, ClockTicks end_time) {
+    auto data_span = series.getDataInRange(start_time, end_time);
     return calculate_std_dev(data_span);
 }
 
@@ -122,9 +124,9 @@ float calculate_std_dev_approximate(AnalogTimeSeries const & series,
     if (series.getNumSamples() == 0) {
         return std::numeric_limits<float>::quiet_NaN();
     }
-    
+
     auto span = series.getAnalogTimeSeries();
-    
+
     // If span is empty (non-contiguous storage), fall back to exact calculation via iterators
     if (span.empty()) {
         return calculate_std_dev(series);
@@ -171,9 +173,9 @@ float calculate_std_dev_adaptive(AnalogTimeSeries const & series,
     if (series.getNumSamples() == 0) {
         return std::numeric_limits<float>::quiet_NaN();
     }
-    
+
     auto span = series.getAnalogTimeSeries();
-    
+
     // If span is empty (non-contiguous storage), fall back to exact calculation via iterators
     if (span.empty()) {
         return calculate_std_dev(series);
@@ -229,12 +231,13 @@ float calculate_std_dev_adaptive(AnalogTimeSeries const & series,
     return previous_std_dev;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 float calculate_std_dev_approximate_in_time_range(AnalogTimeSeries const & series,
-                                                  TimeFrameIndex start_time,
-                                                  TimeFrameIndex end_time,
+                                                  ClockTicks start_time,
+                                                  ClockTicks end_time,
                                                   float sample_percentage,
                                                   size_t min_sample_threshold) {
-    auto data_span = series.getDataInTimeFrameIndexRange(start_time, end_time);
+    auto data_span = series.getDataInRange(start_time, end_time);
     if (data_span.empty()) {
         return std::numeric_limits<float>::quiet_NaN();
     }
@@ -286,14 +289,14 @@ float calculate_min(AnalogTimeSeries const & series) {
     if (series.getNumSamples() == 0) {
         return std::numeric_limits<float>::quiet_NaN();
     }
-    
+
     auto span = series.getAnalogTimeSeries();
     // If span is empty (non-contiguous storage like memory-mapped with stride),
     // fall back to iterator-based calculation
     if (span.empty()) {
         float min_val = std::numeric_limits<float>::max();
         bool found_any = false;
-        for (auto const& [time, value] : series.getAllSamples()) {
+        for (auto const & [time, value]: series.getAllSamples()) {
             min_val = std::min(min_val, value);
             found_any = true;
         }
@@ -315,8 +318,9 @@ float calculate_min(AnalogTimeSeries const & series, int64_t start, int64_t end)
     return calculate_min(span.subspan(ustart, uend - ustart));
 }
 
-float calculate_min_in_time_range(AnalogTimeSeries const & series, TimeFrameIndex start_time, TimeFrameIndex end_time) {
-    auto data_span = series.getDataInTimeFrameIndexRange(start_time, end_time);
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+float calculate_min_in_time_range(AnalogTimeSeries const & series, ClockTicks start_time, ClockTicks end_time) {
+    auto data_span = series.getDataInRange(start_time, end_time);
     return calculate_min(data_span);
 }
 
@@ -334,14 +338,14 @@ float calculate_max(AnalogTimeSeries const & series) {
     if (series.getNumSamples() == 0) {
         return std::numeric_limits<float>::quiet_NaN();
     }
-    
+
     auto span = series.getAnalogTimeSeries();
     // If span is empty (non-contiguous storage like memory-mapped with stride),
     // fall back to iterator-based calculation
     if (span.empty()) {
         float max_val = std::numeric_limits<float>::lowest();
         bool found_any = false;
-        for (auto const& [time, value] : series.getAllSamples()) {
+        for (auto const & [time, value]: series.getAllSamples()) {
             max_val = std::max(max_val, value);
             found_any = true;
         }
@@ -363,7 +367,8 @@ float calculate_max(AnalogTimeSeries const & series, int64_t start, int64_t end)
     return calculate_max(span.subspan(ustart, uend - ustart));
 }
 
-float calculate_max_in_time_range(AnalogTimeSeries const & series, TimeFrameIndex start_time, TimeFrameIndex end_time) {
-    auto data_span = series.getDataInTimeFrameIndexRange(start_time, end_time);
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+float calculate_max_in_time_range(AnalogTimeSeries const & series, ClockTicks start_time, ClockTicks end_time) {
+    auto data_span = series.getDataInRange(start_time, end_time);
     return calculate_max(data_span);
 }

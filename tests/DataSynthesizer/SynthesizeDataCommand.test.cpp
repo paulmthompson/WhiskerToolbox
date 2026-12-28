@@ -99,7 +99,7 @@ TEST_CASE("SynthesizeData command produces deterministic sine wave",
     REQUIRE(ts->getNumSamples() == 1000);
 
     // sin(0) == 0
-    auto val = ts->getAtTime(TimeFrameIndex(0));
+    auto val = ts->getAtTime(ClockTicks(0));
     REQUIRE(val.has_value());
     REQUIRE(val.value() == Catch::Approx(0.0f).margin(1e-5f));// NOLINT(bugprone-unchecked-optional-access)
 }

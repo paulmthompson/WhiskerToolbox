@@ -1971,7 +1971,7 @@ TEST_CASE("buildProviderFromRecipe evaluates against OverlayPayloadProvider with
     REQUIRE(overlay_col.size() == 2);
     CHECK_THAT(overlay_col[0], WithinAbs(77.0, 1e-4));
     CHECK_THAT(overlay_col[1], WithinAbs(77.0, 1e-4));
-    CHECK_THAT(requireValue(dm.getData<AnalogTimeSeries>(curvature_id)->getAtTime(TimeFrameIndex{0})),
+    CHECK_THAT(requireValue(dm.getData<AnalogTimeSeries>(curvature_id)->getAtTime(ClockTicks{0})),
                WithinAbs(10.0, 1e-4));
 }
 

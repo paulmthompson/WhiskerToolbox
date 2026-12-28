@@ -532,7 +532,7 @@ TEST_CASE("AnalogTimeSeries::createView (vector-backed) allocates O(1) bytes wit
 
     std::shared_ptr<AnalogTimeSeries> view1;
     auto const stats = measureAllocations([&] {
-        view1 = AnalogTimeSeries::createView(source, TimeFrameIndex{10'000}, TimeFrameIndex{90'000});
+        view1 = AnalogTimeSeries::createView(source, ClockTicks{10'000}, ClockTicks{90'000});
         return view1->getNumSamples();
     });
 
@@ -544,7 +544,7 @@ TEST_CASE("AnalogTimeSeries::createView (vector-backed) allocates O(1) bytes wit
     // View-of-a-view: must stay O(1) and preserve exact cumulative offset
     std::shared_ptr<AnalogTimeSeries> view2;
     auto const nested_stats = measureAllocations([&] {
-        view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{25'000}, TimeFrameIndex{75'000});
+        view2 = AnalogTimeSeries::createView(view1, ClockTicks{25'000}, ClockTicks{75'000});
         return view2->getNumSamples();
     });
     REQUIRE(view2->getAnalogTimeSeries()[0] == 25'000.0f);
@@ -575,7 +575,7 @@ TEST_CASE("AnalogTimeSeries::createView (TensorColumnAnalogStorage) allocates O(
 
     std::shared_ptr<AnalogTimeSeries> view1;
     auto const stats = measureAllocations([&] {
-        view1 = AnalogTimeSeries::createView(source, TimeFrameIndex{10'000}, TimeFrameIndex{90'000});
+        view1 = AnalogTimeSeries::createView(source, ClockTicks{10'000}, ClockTicks{90'000});
         return view1->getNumSamples();
     });
 
@@ -587,7 +587,7 @@ TEST_CASE("AnalogTimeSeries::createView (TensorColumnAnalogStorage) allocates O(
     // View-of-a-view on tensor column: must stay O(1) and preserve exact cumulative offset
     std::shared_ptr<AnalogTimeSeries> view2;
     auto const nested_stats = measureAllocations([&] {
-        view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{25'000}, TimeFrameIndex{75'000});
+        view2 = AnalogTimeSeries::createView(view1, ClockTicks{25'000}, ClockTicks{75'000});
         return view2->getNumSamples();
     });
     REQUIRE(view2->getAnalogTimeSeries()[0] == 25'000.0f);
@@ -1089,7 +1089,7 @@ TEST_CASE("RaggedAnalogTimeSeries::getSpanAtTime steady-state queries perform ze
 }
 
 // @covers AnalogTimeSeries::range_query
-TEST_CASE("AnalogTimeSeries::getDataInTimeFrameIndexRange steady-state queries perform zero heap allocations",
+TEST_CASE("AnalogTimeSeries::getDataInRange steady-state queries perform zero heap allocations",
           "[contracts][zero-alloc][AnalogTimeSeries]") {
     if constexpr (!kAllocationCountingSupported) {
         SKIP("Allocation hooks disabled under AddressSanitizer");
@@ -1104,9 +1104,9 @@ TEST_CASE("AnalogTimeSeries::getDataInTimeFrameIndexRange steady-state queries p
         auto const stats = measureAllocations([&] {
             float acc = 0.0f;
             for (std::size_t i = 0; i < kEntries; ++i) {
-                auto const start = TimeFrameIndex{static_cast<std::int64_t>(i)};
-                auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i + 8)};
-                for (float const v: ats.getDataInTimeFrameIndexRange(start, stop)) {
+                auto const start = ClockTicks{static_cast<std::int64_t>(i)};
+                auto const stop = ClockTicks{static_cast<std::int64_t>(i + 8)};
+                for (float const v: ats.getDataInRange(start, stop)) {
                     acc += v;
                 }
             }
@@ -1129,9 +1129,9 @@ TEST_CASE("AnalogTimeSeries::getDataInTimeFrameIndexRange steady-state queries p
         auto const stats = measureAllocations([&] {
             float acc = 0.0f;
             for (std::size_t i = 0; i < kEntries; ++i) {
-                auto const start = TimeFrameIndex{static_cast<std::int64_t>(i * 3)};
-                auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i * 3 + 12)};
-                for (float const v: ats.getDataInTimeFrameIndexRange(start, stop)) {
+                auto const start = ClockTicks{static_cast<std::int64_t>(i * 3)};
+                auto const stop = ClockTicks{static_cast<std::int64_t>(i * 3 + 12)};
+                for (float const v: ats.getDataInRange(start, stop)) {
                     acc += v;
                 }
             }

@@ -373,9 +373,9 @@ void BM_AnalogTimeSeries_RangeQuery(benchmark::State & state) {
     for (auto _: state) {
         float acc = 0.0f;
         for (std::size_t i = 0; i < n; ++i) {
-            auto const start = TimeFrameIndex{static_cast<std::int64_t>(i * 3)};
-            auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i * 3 + 9)};
-            for (float const v: ats.getDataInTimeFrameIndexRange(start, stop)) {
+            auto const start = ClockTicks{static_cast<std::int64_t>(i * 3)};
+            auto const stop = ClockTicks{static_cast<std::int64_t>(i * 3 + 9)};
+            for (float const v: ats.getDataInRange(start, stop)) {
                 acc += v;
             }
         }

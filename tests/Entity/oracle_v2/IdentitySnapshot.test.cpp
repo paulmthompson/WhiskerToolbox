@@ -528,7 +528,7 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         // CoW views remain unbound with 0 EntityRegistry locks
         auto const ev_view = DigitalEventSeries::createView(events, ClockTicks{0}, ClockTicks{10});
         auto const iv_view = DigitalIntervalSeries::createView(intervals, ClockTicks{0}, ClockTicks{10});
-        auto const ana_view = AnalogTimeSeries::createView(analog_src, TimeFrameIndex{0}, TimeFrameIndex{1});
+        auto const ana_view = AnalogTimeSeries::createView(analog_src, ClockTicks{0}, ClockTicks{1});
         CHECK_FALSE(ev_view->containerId().isValid());
         CHECK_FALSE(iv_view->containerId().isValid());
         CHECK_FALSE(ana_view->containerId().isValid());

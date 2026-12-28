@@ -35,8 +35,8 @@ static void BM_PerPixel_SingleChannel(benchmark::State & state) {
     auto const canvas_width = static_cast<std::size_t>(state.range(1));
     auto [series, tf] = createVectorSeries(num_samples);
 
-    auto span = series->getDataInTimeFrameIndexRange(
-            TimeFrameIndex(0), TimeFrameIndex(static_cast<int64_t>(num_samples - 1)));
+    auto span = series->getDataInRange(
+            ClockTicks(0), ClockTicks(static_cast<int64_t>(num_samples - 1)));
 
     // Pre-allocate per-pixel buffer (one x,y pair per bin × 2 for min/max)
     std::vector<float> pixel_buffer(canvas_width * 4);
@@ -68,8 +68,8 @@ static void BM_PerPixel_MultiChannel(benchmark::State & state) {
     std::vector<std::span<float const>> channel_spans;
     channel_spans.reserve(num_channels);
     for (auto const & ch: result.channels) {
-        channel_spans.push_back(ch->getDataInTimeFrameIndexRange(
-                TimeFrameIndex(0), TimeFrameIndex(static_cast<int64_t>(num_samples - 1))));
+        channel_spans.push_back(ch->getDataInRange(
+                ClockTicks(0), ClockTicks(static_cast<int64_t>(num_samples - 1))));
     }
 
     // Per-channel pixel buffers (in practice: one large buffer with offsets)
@@ -100,8 +100,8 @@ static void BM_AllocEveryFrame_SingleChannel(benchmark::State & state) {
     auto const canvas_width = static_cast<std::size_t>(state.range(1));
     auto [series, tf] = createVectorSeries(num_samples);
 
-    auto span = series->getDataInTimeFrameIndexRange(
-            TimeFrameIndex(0), TimeFrameIndex(static_cast<int64_t>(num_samples - 1)));
+    auto span = series->getDataInRange(
+            ClockTicks(0), ClockTicks(static_cast<int64_t>(num_samples - 1)));
 
     for (auto _: state) {
         auto result = decimateSpan(span, canvas_width);
@@ -122,8 +122,8 @@ static void BM_PerPixel_CanvasResize(benchmark::State & state) {
     auto const num_samples = static_cast<std::size_t>(state.range(0));
     auto [series, tf] = createVectorSeries(num_samples);
 
-    auto span = series->getDataInTimeFrameIndexRange(
-            TimeFrameIndex(0), TimeFrameIndex(static_cast<int64_t>(num_samples - 1)));
+    auto span = series->getDataInRange(
+            ClockTicks(0), ClockTicks(static_cast<int64_t>(num_samples - 1)));
 
     // Alternate between two canvas sizes (simulating resizes)
     constexpr std::size_t width_a = 1000;

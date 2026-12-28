@@ -35,7 +35,9 @@
 #include <atomic>
 #include <fstream>
 #include <memory>
+#include <numeric>
 #include <string>
+#include <vector>
 
 // ── Shared engine (one per process) ────────────────────────────────────────
 
@@ -485,6 +487,9 @@ TEST_CASE("Bridge: resetNamespace then re-expose", "[bridge]") {
 
 TEST_CASE("Bridge: full workflow — C++ create, Python read, Python create, C++ verify", "[bridge][e2e]") {
     BridgeFixture f;
+    std::vector<int> times(10);
+    std::ranges::iota(times, 0);
+    f.dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(std::move(times)), /*overwrite=*/true);
 
     // 1. Create data in C++
     auto ts = std::make_shared<AnalogTimeSeries>(
@@ -515,11 +520,11 @@ dm.setData('filtered_signal', filtered, 'time')
     REQUIRE(filtered->getNumSamples() == 5);
 
     // Values should be doubled
-    auto val0 = filtered->getAtTime(TimeFrameIndex(0));
+    auto val0 = filtered->getAtTime(ClockTicks(0));
     REQUIRE(val0.has_value());
     REQUIRE(val0.value() == 2.0f);
 
-    auto val4 = filtered->getAtTime(TimeFrameIndex(4));
+    auto val4 = filtered->getAtTime(ClockTicks(4));
     REQUIRE(val4.has_value());
     REQUIRE(val4.value() == 10.0f);
 }

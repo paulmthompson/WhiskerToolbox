@@ -126,9 +126,9 @@ void runScenario(char const * name, ScenarioConfig const & cfg) {
     std::vector<std::span<float const>> spans;
     spans.reserve(cfg.num_channels);
     for (auto const & ch: result.channels) {
-        spans.push_back(ch->getDataInTimeFrameIndexRange(
-                TimeFrameIndex(0),
-                TimeFrameIndex(static_cast<int64_t>(cfg.num_samples - 1))));
+        spans.push_back(ch->getDataInRange(
+                ClockTicks(0),
+                ClockTicks(static_cast<int64_t>(cfg.num_samples - 1))));
     }
 
     runCurrentPipeline(spans, cfg);

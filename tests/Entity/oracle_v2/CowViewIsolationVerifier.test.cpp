@@ -110,7 +110,10 @@ TEST_CASE("ShadowOracle - FrozenCowViewPool verifies CoW detach and catches 1-UL
                     AnalogDataStorageWrapper(TensorColumnAnalogStorage(ten_ord, 0U)),
                     std::move(ts));
             col0->setTimeFrame(session.primary_clock);
-            sliced_col = AnalogTimeSeries::createView(col0, TimeFrameIndex{0}, TimeFrameIndex{2});
+            sliced_col = AnalogTimeSeries::createView(
+                    col0,
+                    session.primary_clock->getTimeAtIndex(TimeFrameIndex{0}),
+                    session.primary_clock->getTimeAtIndex(TimeFrameIndex{2}));
         }
         pool.pinAnalogView(sliced_col, "ten_ord", "TensorColumnAnalogStorage::createView", 4U);
         REQUIRE(pool.size() == 4U);

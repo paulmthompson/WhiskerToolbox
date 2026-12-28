@@ -181,11 +181,11 @@ private:
 ---
 
 ### Pass 2 — Test/Benchmark Migration & Final Privatization Gate
-- [ ] **2.1 Migrate Tests, Oracle Tables, Contracts, & Benchmarks (~16 files):**
+- [x] **2.1 Migrate Tests, Oracle Tables, Contracts, & Benchmarks (~16 files):**
   - `src/DataObjects/AnalogTimeSeries/Analog_Time_Series.test.cpp`, `src/DataObjects/AnalogTimeSeries/utils/statistics.test.cpp`, `src/DataManager/utils/filter/filter.test.cpp`, `src/TransformsV2/algorithms/TensorToAnalog/TensorColumnAnalogStorage.test.cpp`.
   - `tests/DataManager/cow_view_safety.test.cpp`, `tests/Entity/oracle_v2/method_tables/AnalogMethodTable.cpp`, `tests/Entity/oracle_v2/CowViewIsolationVerifier.cpp`, `tests/Entity/oracle_v2/CowViewIsolationVerifier.test.cpp`, `tests/Entity/oracle_v2/IdentitySnapshot.test.cpp`.
   - `benchmark/contracts/CowViewContracts.test.cpp`, `benchmark/contracts/DataObjectsContracts.test.cpp`, `benchmark/scaling/DataObjectsScaling.benchmark.cpp`, and the 6 `benchmark/adhoc/rendering/bm_*.cpp` files.
-- [ ] **2.2 Final Lock-In & Privatization Gate:**
+- [x] **2.2 Final Lock-In & Privatization Gate:**
   - Delete the three 3-arg `(..., TimeFrame const * / &)` cross-clock overloads and `getTimeValueRangeInTimeFrameIndexRange`.
   - Move `getAtTime(TimeFrameIndex)`, `getDataInTimeFrameIndexRange(TimeFrameIndex, TimeFrameIndex)`, `getTimeValueSpanInTimeFrameIndexRange(TimeFrameIndex, TimeFrameIndex)`, and `createView(source, TimeFrameIndex, TimeFrameIndex)` to `private` (transferring `@perf_role` tags to `getDataInRange` and `createView(ClockTicksInterval)`).
   - Run fresh `arch-reviewer`, full `cmake --build --preset my-clang-release`, full `ctest --preset my-clang-release`, `run-clang-tidy`, and `tools/static_analysis/check_architecture_layers.py`.
