@@ -90,13 +90,9 @@ DM_DataType variantToDmDataType(DataTypeVariant const & var) noexcept {
                     return DM_DataType::Unknown;
                 }
                 using T = std::decay_t<decltype(*ptr)>;
-                if constexpr (HasDataTraits<T>) {
-                    return dm_data_type_v<T>;
-                } else {
-                    return ptr->getMediaType() == MediaData::MediaType::Images
-                                   ? DM_DataType::Images
-                                   : DM_DataType::Video;
-                }
+                static_assert(HasDataTraits<T>,
+                              "All DataTypeVariant container types must satisfy HasDataTraits");
+                return dm_data_type_v<T>;
             },
             var);
 }
