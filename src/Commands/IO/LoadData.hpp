@@ -40,6 +40,7 @@ struct LoadDataParams {
     std::optional<rfl::Generic> format_options;///< Format-specific options (optional)
     std::optional<std::string> time_key;       ///< Target TimeKey (defaults to "time"; unused for TimeFrame)
     std::optional<bool> overwrite;             ///< Allow overwriting an existing TimeFrame (defaults to true)
+    std::optional<std::string> tensor_key;     ///< Optional non-empty key override for "__tensor__" batch outputs (defaults to data_key + "_tensor")
 };
 
 class LoadData : public ICommand {

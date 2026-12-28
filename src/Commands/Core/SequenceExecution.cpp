@@ -141,6 +141,14 @@ SequenceResult executeSequence(
     std::vector<std::string> all_affected_keys;
 
     for (int i = 0; std::cmp_less(i, seq.commands.size()); ++i) {
+        if (ctx.should_cancel && ctx.should_cancel()) {
+            seq_result.result = CommandResult::error(
+                    "Command sequence cancelled before index " + std::to_string(i));
+            seq_result.result.affected_keys = std::move(all_affected_keys);
+            seq_result.failed_index = i;
+            return seq_result;
+        }
+
         auto const & desc = seq.commands[static_cast<size_t>(i)];
 
         // Resolve parameters with two-pass variable substitution
@@ -219,10 +227,10 @@ SequenceResult executeSequence(
                     std::to_string(i) + "): " + cmd_result.error_message);
             seq_result.failed_index = i;
             if (stop_on_error) {
-                // Still retain the command for potential partial undo
-                seq_result.executed_commands.push_back(std::move(cmd));
+                seq_result.result.affected_keys = std::move(all_affected_keys);
                 return seq_result;
             }
+            continue;
         }
 
         all_affected_keys.insert(

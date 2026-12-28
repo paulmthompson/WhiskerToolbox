@@ -36,7 +36,8 @@ TEST_CASE("getAvailableCommands returns all known commands", "[commands][introsp
             "ChangeImageSize", "SetImageSize", "CreateData", "SetDigitalEventAtTime",
             "ClearIntervalRange", "RenameData", "RenameTimeFrame", "SetTimeFrame",
             "DeleteData", "MoveByEntityIds", "DeleteByEntityIds",
-            "CloneData", "CopyByEntityIds"};
+            "CloneData", "CopyByEntityIds", "DeclareTimeFrame",
+            "CreateLinearTimeFrame", "CreateDerivedTimeFrame", "CreateMaxValueTimeFrame"};
 
     REQUIRE(all.size() == expected_names.size());
 
@@ -188,6 +189,10 @@ TEST_CASE("All annotated core commands have tooltips on every field", "[commands
             "CreateData",
             "SetDigitalEventAtTime",
             "ClearIntervalRange",
+            "DeclareTimeFrame",
+            "CreateLinearTimeFrame",
+            "CreateDerivedTimeFrame",
+            "CreateMaxValueTimeFrame",
     };
 
     for (auto const & cmd_name: annotated_commands) {

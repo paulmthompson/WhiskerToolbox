@@ -1437,3 +1437,35 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_resolveClockTicksInterv
     }
     return TimeFrameInterval{*start_idx, *end_idx};
 }
+
+std::optional<TimeFrameInterval> DigitalIntervalSeries::storageTimeBounds() const {
+    std::size_t const n = _storage.size();
+    if (n == 0U) {
+        return std::nullopt;
+    }
+    if (auto const * owning = _storage.tryGetOwning()) {
+        auto const max_end = owning->maxEnd();
+        if (!max_end.has_value()) {
+            return std::nullopt;
+        }
+        return TimeFrameInterval{owning->intervals().front().start, *max_end};
+    }
+    if (!isLazy() && _layout == IntervalLayout::Disjoint) {
+        return TimeFrameInterval{
+                _storage.getInterval(0U).start,
+                _storage.getInterval(n - 1U).end};
+    }
+    TimeFrameInterval const first = _storage.getInterval(0U);
+    TimeFrameIndex min_start = first.start;
+    TimeFrameIndex max_end = first.end;
+    for (std::size_t i = 1U; i < n; ++i) {
+        TimeFrameInterval const iv = _storage.getInterval(i);
+        if (iv.start < min_start) {
+            min_start = iv.start;
+        }
+        if (iv.end > max_end) {
+            max_end = iv.end;
+        }
+    }
+    return TimeFrameInterval{min_start, max_end};
+}

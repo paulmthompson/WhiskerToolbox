@@ -2,9 +2,15 @@
  * @file IFormatLoader.hpp
  * @brief Interface for format-specific data loaders and batch loading result type.
  *
- * This header is intentionally free of shared-library export macros so that it
- * can be included by both DataManagerIO and its format-plugin shared libraries
- * without creating a circular dependency on the DataManagerIO export header.
+ * Defines the polymorphic `IFormatLoader` plugin contract (`load`, `loadBatch`, `save`,
+ * schema introspection, and dry-run config validation) and the `BatchLoadResult` envelope
+ * returned when a single source file or directory produces multiple data objects. This header
+ * is intentionally free of shared-library export macros so both `DataManagerIO` and external
+ * format-plugin libraries can include it without circular export-header dependencies.
+ *
+ * @note Owns format-plugin loader/saver contracts and batch result envelopes only; format
+ *       lookup resides in `LoaderRegistry`, and container residency and key registration reside
+ *       in upper-layer callers.
  */
 #ifndef DATAMANAGER_IO_IFORMATLOADER_HPP
 #define DATAMANAGER_IO_IFORMATLOADER_HPP
@@ -32,6 +38,9 @@ struct BatchLoadResult {
     std::vector<LoadResult> results;///< One LoadResult per loaded data object
     bool success = false;           ///< True if at least one object was loaded successfully
     std::string error_message;      ///< Error message if loading failed
+    /// When true, callers must suffix keys with `result.name` (or 0-based index) even when
+    /// `results.size() == 1` (e.g., multi-file directory loads or all-bodyparts DLC files).
+    bool always_suffix_keys = false;
 
     /** @brief Default constructor */
     BatchLoadResult() = default;
@@ -51,12 +60,15 @@ struct BatchLoadResult {
     /**
      * @brief Create a successful result from a vector of LoadResults
      * @param results Vector of individual LoadResults (moved)
+     * @param always_suffix True when callers must suffix single-item batches too
      * @return BatchLoadResult with success=true if results is non-empty
      */
-    static BatchLoadResult fromVector(std::vector<LoadResult> results) {
+    static BatchLoadResult fromVector(std::vector<LoadResult> results,
+                                      bool always_suffix = false) {
         BatchLoadResult batch;
         batch.results = std::move(results);
         batch.success = !batch.results.empty();
+        batch.always_suffix_keys = always_suffix;
         return batch;
     }
 

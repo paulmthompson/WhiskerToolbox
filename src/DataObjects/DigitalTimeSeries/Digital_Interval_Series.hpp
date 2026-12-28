@@ -285,6 +285,16 @@ public:
     }
 
     /**
+     * @brief Return the inclusive `[min_start, max_end]` internal storage `TimeFrameIndex` bounds
+     *        occupied by this series, or `std::nullopt` when empty.
+     *
+     * Uses $O(1)$ bounds lookup on `Owning` storage (including `IntervalLayout::Overlapping` via
+     * cached `prefix_max_end`) and `Disjoint` views, falling back to a single pass on overlapping
+     * views or lazy storage.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> storageTimeBounds() const;
+
+    /**
      * @brief Get overlapping intervals within an inclusive physical `ClockTicksInterval` as a lazy view.
      *
      * Resolves @p interval against `_time_frame` (including intervals whose physical span straddles

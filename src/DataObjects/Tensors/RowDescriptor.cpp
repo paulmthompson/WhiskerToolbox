@@ -118,6 +118,40 @@ std::shared_ptr<std::vector<EntityId> const> const & RowDescriptor::entityIdsPtr
 
 std::shared_ptr<TimeFrame> RowDescriptor::timeFrame() const noexcept { return _time_frame; }
 
+std::optional<TimeFrameInterval> RowDescriptor::storageTimeBounds() const {
+    switch (_type) {
+        case RowType::TimeFrameIndex: {
+            if (!_time_storage || _time_storage->size() == 0U) {
+                return std::nullopt;
+            }
+            std::size_t const n = _time_storage->size();
+            return TimeFrameInterval{
+                    _time_storage->getTimeFrameIndexAt(0U),
+                    _time_storage->getTimeFrameIndexAt(n - 1U)};
+        }
+        case RowType::Interval: {
+            if (_intervals.empty()) {
+                return std::nullopt;
+            }
+            TimeFrameIndex min_start = _intervals.front().start;
+            TimeFrameIndex max_end = _intervals.front().end;
+            for (std::size_t i = 1U; i < _intervals.size(); ++i) {
+                if (_intervals[i].start < min_start) {
+                    min_start = _intervals[i].start;
+                }
+                if (_intervals[i].end > max_end) {
+                    max_end = _intervals[i].end;
+                }
+            }
+            return TimeFrameInterval{min_start, max_end};
+        }
+        case RowType::Ordinal:
+        case RowType::EntityId:
+            return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 RowDescriptor RowDescriptor::filterRows(std::span<std::size_t const> valid_indices) const {
     auto const total = count();
     bool is_identity = (valid_indices.size() == total);

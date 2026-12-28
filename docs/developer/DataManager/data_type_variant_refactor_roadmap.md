@@ -53,7 +53,7 @@
    - `ContainerOps.cpp` (which includes all 9 container headers once) asserts both `static_assert(DataObjectTypeTag<T>::value == T::DataTraits::dm_data_type)` for every container and pairwise tag uniqueness across all 9 types so the tag table can never drift or collide.
    - **Empty vs. Typed-Null Policy:** Constructing `DataObjectHandle{std::shared_ptr<T>{nullptr}}` preserves `_type = DataObjectTypeTag<T>::value` while `operator bool()` returns `false` and `get<T>()` returns `nullptr` (matching `DataTypeVariant` semantics where `holds_alternative` is `true` on a null `shared_ptr`, without ever throwing `std::bad_variant_access`). **Caller validity rule:** because a typed-null handle has `isEmpty() == false` while `operator bool() == false`, callers checking for a usable non-null container must always write `if (handle)` (or `if (auto * ptr = handle.getPtr<T>())`), **never** `if (!handle.isEmpty())`. *(Alternative before Phase 2: normalize null inputs to `DM_DataType::Unknown` if you prefer `is<T>()` to imply non-null.)*
 3. **Static `ContainerOps` Dispatch Table Compiled Once in `ContainerOps.cpp` (`.cpp`-Only Include Boundary):**
-   - Exposes a 9-entry static table of plain function pointers indexed by `DM_DataType` for uniform container lifecycle ops (`asObserver`, zero-allocation aliasing `asObserverShared`, `getTimeFrame`, `setTimeFrame`, `version`, `containerId`, `containerIdentity`, `bindContainerIdentity`, `unbindContainerIdentity`, `owningEntityIds`, `tryBindFreshContainer`, `elementOrRowCount`, `containerTypeIndex`, `sharedPtrTypeIndex`).
+   - Exposes a 9-entry static table of plain function pointers indexed by `DM_DataType` for uniform container lifecycle ops (`asObserver`, zero-allocation aliasing `asObserverShared`, `getTimeFrame`, `setTimeFrame`, `version`, `containerId`, `containerIdentity`, `bindContainerIdentity`, `unbindContainerIdentity`, `owningEntityIds`, `tryBindFreshContainer`, `elementOrRowCount`, `storageTimeBounds`, `containerTypeIndex`, `sharedPtrTypeIndex`).
    - Eliminates uniform-op `std::visit` sites across `DataManager.cpp`, `Commands`, `TransformsV2`, and `TransformRegistry.cpp` with zero virtual functions added to Tier-1 containers.
    - **Strict `.cpp`-only include boundary:** `ContainerOps.hpp` includes `Entity/EntityTypes.hpp` and `<span>` (`std::span<EntityId const>` — under C++23 libstdc++ 15, `std::span` instantiations average ~62 ms each and total 231.4 s build-wide). Therefore **`DataObjectHandle.hpp`, `DataManagerTypes.hpp`, `DataManager.hpp`, and `IPayloadProvider.hpp` must NEVER `#include "ContainerOps.hpp"`** — only `.cpp` implementation files include it.
 4. **Opt-In `DataObjectDispatch.hpp` + Direct `switch` for Subset Callers:**
@@ -222,6 +222,7 @@ class TimeFrame;
 struct ContainerIdentity;
 struct FreshContainerBindRequest;
 struct FreshContainerBindResult;
+struct TimeFrameInterval;
 
 struct ContainerOps {
     ObserverData * (*as_observer)(void * obj) noexcept;
@@ -245,6 +246,8 @@ struct ContainerOps {
             FreshContainerBindRequest const & request);
     /// Sample/entry/row count for provenance & size validation; std::nullopt for MediaData.
     std::optional<std::size_t> (*element_or_row_count)(void const * obj) noexcept;
+    /// Inclusive [min, max] storage TimeFrameIndex bounds via T::storageTimeBounds(); std::nullopt when empty or non-time-indexed.
+    std::optional<TimeFrameInterval> (*storage_time_bounds)(void const * obj);
     std::type_index container_type_index;  ///< e.g. typeid(PointData)
     std::type_index shared_ptr_type_index; ///< e.g. typeid(std::shared_ptr<PointData>) (for V1 registry)
 };

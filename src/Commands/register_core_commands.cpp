@@ -29,6 +29,10 @@
 
 #include "AdvanceFrame.hpp"
 #include "CopyByTimeRange.hpp"
+#include "CreateDerivedTimeFrame.hpp"
+#include "CreateLinearTimeFrame.hpp"
+#include "CreateMaxValueTimeFrame.hpp"
+#include "DeclareTimeFrame.hpp"
 #include "ForEachKey.hpp"
 #include "MoveByTimeRange.hpp"
 #include "UpsampleTimeFrame.hpp"
@@ -176,6 +180,50 @@ void register_core_commands() {
              .supported_data_types = {},
              .parameter_schema = {}},
             annotateUpsampleTimeFrameSchema);
+
+    registerTypedCommand<DeclareTimeFrame, DeclareTimeFrameParams>(
+            reg,
+            "DeclareTimeFrame",
+            {.name = "DeclareTimeFrame",
+             .description = "Pre-declare an empty placeholder TimeFrame clock key if not already present",
+             .category = "timeframe",
+             .supports_undo = true,
+             .supported_data_types = {"TimeFrame"},
+             .parameter_schema = {}},
+            annotateDeclareTimeFrameSchema);
+
+    registerTypedCommand<CreateLinearTimeFrame, CreateLinearTimeFrameParams>(
+            reg,
+            "CreateLinearTimeFrame",
+            {.name = "CreateLinearTimeFrame",
+             .description = "Synthesize a uniform linear TimeFrame clock from count, start_tick, and step_ticks",
+             .category = "timeframe",
+             .supports_undo = true,
+             .supported_data_types = {"TimeFrame"},
+             .parameter_schema = {}},
+            annotateCreateLinearTimeFrameSchema);
+
+    registerTypedCommand<CreateDerivedTimeFrame, CreateDerivedTimeFrameParams>(
+            reg,
+            "CreateDerivedTimeFrame",
+            {.name = "CreateDerivedTimeFrame",
+             .description = "Derive a TimeFrame clock by indexing a source TimeFrame with a digital interval or event series",
+             .category = "timeframe",
+             .supports_undo = true,
+             .supported_data_types = {"DigitalIntervalSeries", "DigitalEventSeries", "TimeFrame"},
+             .parameter_schema = {}},
+            annotateCreateDerivedTimeFrameSchema);
+
+    registerTypedCommand<CreateMaxValueTimeFrame, CreateMaxValueTimeFrameParams>(
+            reg,
+            "CreateMaxValueTimeFrame",
+            {.name = "CreateMaxValueTimeFrame",
+             .description = "Synthesize an identity TimeFrame clock spanning a container's maximum storage TimeFrameIndex",
+             .category = "timeframe",
+             .supports_undo = true,
+             .supported_data_types = {"TimeFrame"},
+             .parameter_schema = {}},
+            annotateCreateMaxValueTimeFrameSchema);
 
     registerTypedCommand<RenameData, RenameDataParams>(
             reg,

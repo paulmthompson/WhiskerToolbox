@@ -11,9 +11,13 @@
 #include "Commands/Core/SequenceExecution.hpp"
 
 #include "DataManager/DataManager.hpp"
+#include "Lines/Line_Data.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
+#include <limits>
+#include <nlohmann/json.hpp>
 #include <rfl.hpp>
 #include <rfl/json.hpp>
 
@@ -401,4 +405,173 @@ TEST_CASE("resolveSequenceRelativePaths and relativizeSequencePaths handle RunTr
     auto const rel_nested_str = rfl::json::write(relativized.commands[2].parameters.value());
     CHECK(rel_nested_str.find("\"pipeline_path\":\"pipelines/nested.json\"") != std::string::npos);
     CHECK(rel_nested_str.find("\"pipeline_path\":\"${item}/tpl.json\"") != std::string::npos);
+}
+
+TEST_CASE("normalizeJsonNumbers(nlohmann::json&) converts integral doubles in [-2^63, 2^63) without INT64_MAX UB",
+          "[commands][variable-substitution]") {
+    nlohmann::json root = {
+            {"zero", 0.0},
+            {"negative", -42.0},
+            {"fractional", 10.5},
+            {"string_num", "10.0"},
+            {"flag", true},
+            {"nil", nullptr},
+            {"int64_min", -9223372036854775808.0},
+            {"max_exact_below_2p63", 9223372036854774784.0},
+            {"two_pow_63_out_of_range", 9223372036854775808.0},
+            {"nested", {{"arr", nlohmann::json::array({1.0, 2.25, -100.0})}}}};
+
+    normalizeJsonNumbers(root);
+
+    CHECK(root["zero"].is_number_integer());
+    CHECK(root["zero"].get<std::int64_t>() == 0);
+    CHECK(root["negative"].is_number_integer());
+    CHECK(root["negative"].get<std::int64_t>() == -42);
+    CHECK(root["fractional"].is_number_float());
+    CHECK(root["fractional"].get<double>() == 10.5);
+    CHECK(root["string_num"].is_string());
+    CHECK(root["string_num"].get<std::string>() == "10.0");
+    CHECK(root["flag"].is_boolean());
+    CHECK(root["nil"].is_null());
+
+    CHECK(root["int64_min"].is_number_integer());
+    CHECK(root["int64_min"].get<std::int64_t>() == std::numeric_limits<std::int64_t>::min());
+
+    CHECK(root["max_exact_below_2p63"].is_number_integer());
+    CHECK(root["max_exact_below_2p63"].get<std::int64_t>() == 9223372036854774784LL);
+
+    // +2^63 overflows signed int64_t and must stay a float without UB
+    CHECK(root["two_pow_63_out_of_range"].is_number_float());
+
+    CHECK(root["nested"]["arr"][0].is_number_integer());
+    CHECK(root["nested"]["arr"][0].get<std::int64_t>() == 1);
+    CHECK(root["nested"]["arr"][1].is_number_float());
+    CHECK(root["nested"]["arr"][2].is_number_integer());
+    CHECK(root["nested"]["arr"][2].get<std::int64_t>() == -100);
+}
+
+TEST_CASE("executeSequence retains only succeeded commands on failure under stop_on_error true and false",
+          "[commands][sequence][undo]") {
+    SECTION("stop_on_error=true omits the failing command and preserves prior affected_keys") {
+        auto dm = std::make_shared<DataManager>();
+        dm->setData<LineData>("k0", TimeKey("time"));
+
+        CommandSequenceDescriptor seq;
+        seq.commands = {
+                CommandDescriptor{
+                        .command_name = "RenameData",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"old_key": "k0", "new_key": "k1"})")
+                                              .value()},
+                CommandDescriptor{
+                        .command_name = "RenameData",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"old_key": "does_not_exist", "new_key": "k2"})")
+                                              .value()},
+                CommandDescriptor{
+                        .command_name = "RenameData",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"old_key": "k1", "new_key": "k3"})")
+                                              .value()}};
+
+        CommandContext ctx;
+        ctx.data_manager = dm;
+
+        auto res = executeSequence(seq, ctx, /*stop_on_error=*/true);
+        REQUIRE_FALSE(res.result.success);
+        CHECK(res.failed_index == 1);
+        CHECK(res.result.affected_keys == std::vector<std::string>{"k0", "k1"});
+        REQUIRE(res.executed_commands.size() == 1U);
+        CHECK(res.executed_commands[0]->commandName() == "RenameData");
+        CHECK(dm->getData<LineData>("k1") != nullptr);
+
+        REQUIRE(undoCommand(*res.executed_commands[0], ctx).success);
+        CHECK(dm->getData<LineData>("k0") != nullptr);
+    }
+
+    SECTION("stop_on_error=false retains only succeeded commands so LIFO undo succeeds cleanly") {
+        auto dm = std::make_shared<DataManager>();
+        dm->setData<LineData>("a", TimeKey("time"));
+        dm->setData<LineData>("b", TimeKey("time"));
+
+        CommandSequenceDescriptor seq;
+        seq.commands = {
+                CommandDescriptor{
+                        .command_name = "RenameData",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"old_key": "a", "new_key": "a_renamed"})")
+                                              .value()},
+                CommandDescriptor{
+                        .command_name = "RenameData",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"old_key": "missing", "new_key": "nope"})")
+                                              .value()},
+                CommandDescriptor{
+                        .command_name = "RenameData",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"old_key": "b", "new_key": "b_renamed"})")
+                                              .value()}};
+
+        CommandContext ctx;
+        ctx.data_manager = dm;
+
+        auto res = executeSequence(seq, ctx, /*stop_on_error=*/false);
+        REQUIRE_FALSE(res.result.success);
+        CHECK(res.failed_index == 1);
+        REQUIRE(res.executed_commands.size() == 2U);
+        CHECK(dm->getData<LineData>("a_renamed") != nullptr);
+        CHECK(dm->getData<LineData>("b_renamed") != nullptr);
+
+        REQUIRE(undoCommand(*res.executed_commands[1], ctx).success);
+        REQUIRE(undoCommand(*res.executed_commands[0], ctx).success);
+        CHECK(dm->getData<LineData>("a") != nullptr);
+        CHECK(dm->getData<LineData>("b") != nullptr);
+    }
+}
+
+TEST_CASE("executeSequence polls CommandContext::should_cancel before each step",
+          "[commands][sequence][cancel]") {
+    auto dm = std::make_shared<DataManager>();
+    dm->setData<LineData>("c0", TimeKey("time"));
+    dm->setData<LineData>("c1", TimeKey("time"));
+    dm->setData<LineData>("c2", TimeKey("time"));
+
+    CommandSequenceDescriptor seq;
+    seq.commands = {
+            CommandDescriptor{
+                    .command_name = "RenameData",
+                    .parameters = rfl::json::read<rfl::Generic>(
+                                          R"({"old_key": "c0", "new_key": "c0_new"})")
+                                          .value()},
+            CommandDescriptor{
+                    .command_name = "RenameData",
+                    .parameters = rfl::json::read<rfl::Generic>(
+                                          R"({"old_key": "c1", "new_key": "c1_new"})")
+                                          .value()},
+            CommandDescriptor{
+                    .command_name = "RenameData",
+                    .parameters = rfl::json::read<rfl::Generic>(
+                                          R"({"old_key": "c2", "new_key": "c2_new"})")
+                                          .value()}};
+
+    int poll_count = 0;
+    CommandContext ctx;
+    ctx.data_manager = dm;
+    ctx.should_cancel = [&poll_count]() {
+        ++poll_count;
+        return poll_count >= 2;// Allow command 0, cancel before command 1
+    };
+
+    auto res = executeSequence(seq, ctx, /*stop_on_error=*/false);
+    REQUIRE_FALSE(res.result.success);
+    CHECK(res.failed_index == 1);
+    CHECK(res.result.error_message.find("cancelled") != std::string::npos);
+    CHECK(res.result.affected_keys == std::vector<std::string>{"c0", "c0_new"});
+    REQUIRE(res.executed_commands.size() == 1U);
+    CHECK(dm->getData<LineData>("c0_new") != nullptr);
+    CHECK(dm->getData<LineData>("c1") != nullptr);
+    CHECK(dm->getData<LineData>("c2") != nullptr);
+
+    REQUIRE(undoCommand(*res.executed_commands[0], ctx).success);
+    CHECK(dm->getData<LineData>("c0") != nullptr);
 }

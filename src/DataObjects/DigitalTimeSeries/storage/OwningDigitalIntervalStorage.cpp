@@ -262,6 +262,17 @@ bool OwningDigitalIntervalStorage::containsInterval(TimeFrameInterval const & ta
     return lo < hi;
 }
 
+std::optional<TimeFrameIndex> OwningDigitalIntervalStorage::maxEnd() const {
+    if (_intervals.empty()) {
+        return std::nullopt;
+    }
+    if (_known_pairwise_disjoint) {
+        return _intervals.back().end;
+    }
+    auto const prefix_all = _prefix_max_end.ensureBuilt(_intervals);
+    return prefix_all.back();
+}
+
 std::pair<size_t, size_t> OwningDigitalIntervalStorage::getDisjointMergeCandidateRange(
         TimeFrameInterval const & target) const {
     if (_intervals.empty()) {

@@ -572,3 +572,128 @@ TEST_CASE("validateSequence returns valid for empty sequence",
     CHECK(result.errors.empty());
     CHECK(result.warnings.empty());
 }
+
+TEST_CASE("SubPayloadValidationResult defaults fail-closed and per-command registry round-trips cleanly",
+          "[commands][validation][subpayload]") {
+    SubPayloadValidationResult const default_res;
+    CHECK_FALSE(default_res.valid);
+    CHECK(default_res.errors.empty());
+    CHECK_FALSE(default_res.output_type.has_value());
+
+    std::string const test_cmd = "__UnitTestSubPayloadCommand__";
+    CHECK(findCommandSubPayloadValidator(test_cmd) == nullptr);
+
+    struct ScopedUnregister {
+        std::string name;
+        ~ScopedUnregister() { registerCommandSubPayloadValidator(name, {}); }
+    } const cleanup{test_cmd};
+
+    registerCommandSubPayloadValidator(
+            test_cmd,
+            [](SubPayloadSourceKind const kind,
+               std::string const & payload,
+               std::optional<DM_DataType> const input_type) {
+                SubPayloadValidationResult r;
+                if (kind == SubPayloadSourceKind::FilePath) {
+                    r.valid = (payload == "ok.json");
+                    r.output_type = input_type;
+                    if (!r.valid) {
+                        r.errors.emplace_back("bad path");
+                    }
+                } else {
+                    r.valid = !payload.empty();
+                    r.output_type = DM_DataType::Tensor;
+                }
+                return r;
+            });
+
+    auto const * validator = findCommandSubPayloadValidator(test_cmd);
+    REQUIRE(validator != nullptr);
+
+    auto const file_ok =
+            (*validator)(SubPayloadSourceKind::FilePath, "ok.json", DM_DataType::Analog);
+    CHECK(file_ok.valid);
+    CHECK(file_ok.output_type == DM_DataType::Analog);
+
+    auto const file_bad = (*validator)(SubPayloadSourceKind::FilePath, "bad.json", std::nullopt);
+    CHECK_FALSE(file_bad.valid);
+    REQUIRE(file_bad.errors.size() == 1U);
+
+    auto const inline_ok =
+            (*validator)(SubPayloadSourceKind::InlineJson, R"({"steps":[]})", DM_DataType::Points);
+    CHECK(inline_ok.valid);
+    CHECK(inline_ok.output_type == DM_DataType::Tensor);
+
+    // Passing an empty callback unregisters the entry cleanly
+    registerCommandSubPayloadValidator(test_cmd, {});
+    CHECK(findCommandSubPayloadValidator(test_cmd) == nullptr);
+}
+
+TEST_CASE("validateSequence validates DeclareTimeFrame and Create*TimeFrame commands",
+          "[commands][validation][timeframe]") {
+    auto dm = std::make_shared<DataManager>();
+    dm->setData<LineData>("lines_only", TimeKey("time"));
+
+    CommandContext ctx;
+    ctx.data_manager = dm;
+
+    SECTION("Valid DeclareTimeFrame and CreateLinearTimeFrame pass") {
+        CommandSequenceDescriptor seq;
+        seq.commands = {
+                CommandDescriptor{
+                        .command_name = "DeclareTimeFrame",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"time_key": "future_clk"})")
+                                              .value()},
+                CommandDescriptor{
+                        .command_name = "CreateLinearTimeFrame",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"output_time_key": "lin_clk", "count": 100, "step_ticks": 2})")
+                                              .value()}};
+        auto const res = validateSequence(seq, ctx);
+        CHECK(res.valid);
+        CHECK(res.errors.empty());
+    }
+
+    SECTION("Empty time_key and non-positive linear count are rejected") {
+        CommandSequenceDescriptor seq;
+        seq.commands = {
+                CommandDescriptor{
+                        .command_name = "DeclareTimeFrame",
+                        .parameters = rfl::json::read<rfl::Generic>(R"({"time_key": ""})").value()},
+                CommandDescriptor{
+                        .command_name = "CreateLinearTimeFrame",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"output_time_key": "lin_clk", "count": 0})")
+                                              .value()}};
+        auto const res = validateSequence(seq, CommandContext{});
+        CHECK_FALSE(res.valid);
+        CHECK(res.errors.size() == 2U);
+    }
+
+    SECTION("CreateDerivedTimeFrame detects incompatible source_series_key data type") {
+        CommandSequenceDescriptor seq;
+        seq.commands = {CommandDescriptor{
+                .command_name = "CreateDerivedTimeFrame",
+                .parameters = rfl::json::read<rfl::Generic>(
+                                      R"({"output_time_key": "d_clk", "source_time_key": "time", "source_series_key": "lines_only", "source_type": "interval"})")
+                                      .value()}};
+        auto const res = validateSequence(seq, ctx);
+        CHECK_FALSE(res.valid);
+        REQUIRE_FALSE(res.errors.empty());
+        CHECK(res.errors.front().find("lines_only") != std::string::npos);
+    }
+
+    SECTION("CreateMaxValueTimeFrame warns when source_data_key is not yet in DataManager") {
+        CommandSequenceDescriptor seq;
+        seq.commands = {CommandDescriptor{
+                .command_name = "CreateMaxValueTimeFrame",
+                .parameters = rfl::json::read<rfl::Generic>(
+                                      R"({"output_time_key": "m_clk", "source_data_key": "pending_pts"})")
+                                      .value()}};
+        auto const res = validateSequence(seq, ctx);
+        CHECK(res.valid);
+        REQUIRE(res.warnings.size() == 1U);
+        CHECK(res.warnings.front().find("pending_pts") != std::string::npos);
+    }
+}

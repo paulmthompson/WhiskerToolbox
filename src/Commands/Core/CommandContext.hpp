@@ -1,6 +1,13 @@
 /**
  * @file CommandContext.hpp
- * @brief Runtime context provided to commands during execution.
+ * @brief Non-serialized runtime environment passed to commands during execution and undo.
+ *
+ * Supplies `ICommand` implementations and `executeSequence()` with shared session services
+ * (`DataManager`, optional `TimeController`, lifecycle `ICommandObserver`), runtime `${variable}`
+ * bindings, progress reporting, cooperative sequence cancellation, and recursion depth tracking.
+ *
+ * @note Owns transient execution-time handles and callbacks only; serializable command parameters
+ *       belong in concrete command parameter structs and `CommandDescriptor`.
  */
 
 #ifndef COMMAND_CONTEXT_HPP
@@ -33,10 +40,9 @@ struct CommandContext {
     std::shared_ptr<DataManager> data_manager;
 
     /**
-     * @brief Optional visualization time controller.
+     * @brief Optional non-owning visualization time controller supplied by the host session.
      *
-     * Typically sourced from `EditorRegistry::timeController()`.
-     * Commands such as `AdvanceFrame` require this to be non-null.
+     * Navigation commands such as `AdvanceFrame` require this pointer to be non-null.
      */
     TimeController * time_controller = nullptr;
 
@@ -63,6 +69,14 @@ struct CommandContext {
      * @brief Active sequence nesting depth (0 for top-level sequences; incremented by composite commands).
      */
     std::uint32_t nesting_depth = 0;
+
+    /**
+     * @brief Optional cooperative cancellation predicate polled before each command in `executeSequence()`.
+     *
+     * Returning `true` aborts remaining commands cleanly with an error result while retaining
+     * all previously succeeded commands in `SequenceResult::executed_commands`.
+     */
+    std::function<bool()> should_cancel;
 };
 
 }// namespace commands

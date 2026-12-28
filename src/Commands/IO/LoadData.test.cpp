@@ -16,6 +16,7 @@
 #include "Commands/IO/SavePathResolver.hpp"
 #include "Commands/Identity/RenameData.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Points/Point_Data.hpp"
@@ -635,6 +636,168 @@ TEST_CASE("Recorded IO command sequence relativizes paths and replays cleanly in
     CHECK(dm2->getTimeKey("pts") == TimeKey("cam_clock"));
     CHECK(dm2->getData<PointData>("pts")->getImageSize().width == 200);
     CHECK(std::filesystem::exists(out_csv));
+
+    cleanupTempDir(temp_dir);
+}
+
+TEST_CASE("LoadData normalizes float-widened integer format_options and honors tensor_key override",
+          "[commands][LoadData][batch][tensor_key]") {
+    auto info = getCommandInfo("LoadData");
+    REQUIRE(info.has_value());
+    if (info.has_value()) {
+        auto const * tk_field = info->parameter_schema.field("tensor_key");
+        REQUIRE(tk_field != nullptr);
+        if (tk_field != nullptr) {
+            CHECK_FALSE(tk_field->tooltip.empty());
+            CHECK(tk_field->is_advanced);
+            CHECK(tk_field->is_hidden);
+        }
+    }
+
+    auto temp_dir = makeTempDir();
+    auto const bin_path = temp_dir / "two_ch_float_opts.bin";
+    {
+        std::ofstream ofs(bin_path, std::ios::binary);
+        std::vector<int16_t> const interleaved = {10, 100, 20, 200, 30, 300};
+        ofs.write(reinterpret_cast<char const *>(interleaved.data()),
+                  static_cast<std::streamsize>(interleaved.size() * sizeof(int16_t)));
+    }
+
+    // Integer options widened to JSON floats (simulating rfl::Generic round-trip)
+    auto const float_opts =
+            rfl::json::read<rfl::Generic>(
+                    R"({"num_channels": 2.0, "header_size": 0.0, "binary_data_type": "int16", "use_tensor_backed": true})")
+                    .value();
+
+    SECTION("Explicit non-empty tensor_key stores TensorData under tensor_key") {
+        auto dm = std::make_shared<DataManager>();
+        CommandContext ctx;
+        ctx.data_manager = dm;
+
+        LoadData cmd(LoadDataParams{
+                .data_key = "ephys",
+                .data_type = "AnalogTimeSeries",
+                .filepath = bin_path.string(),
+                .format = "binary",
+                .format_options = float_opts,
+                .tensor_key = std::string("ephys"),
+        });
+
+        auto res = cmd.execute(ctx);
+        INFO(res.error_message);
+        REQUIRE(res.success);
+        REQUIRE(res.affected_keys.size() == 3);
+        CHECK(dm->getData<TensorData>("ephys") != nullptr);
+        CHECK(dm->getData<TensorData>("ephys_tensor") == nullptr);
+        CHECK(dm->getData<AnalogTimeSeries>("ephys_0") != nullptr);
+        CHECK(dm->getData<AnalogTimeSeries>("ephys_1") != nullptr);
+
+        auto undo_res = cmd.undo(ctx);
+        REQUIRE(undo_res.success);
+        CHECK(dm->getData<TensorData>("ephys") == nullptr);
+        CHECK(dm->getData<AnalogTimeSeries>("ephys_0") == nullptr);
+        CHECK(dm->getData<AnalogTimeSeries>("ephys_1") == nullptr);
+    }
+
+    SECTION("Empty tensor_key falls back to data_key + _tensor") {
+        auto dm = std::make_shared<DataManager>();
+        CommandContext ctx;
+        ctx.data_manager = dm;
+
+        LoadData cmd(LoadDataParams{
+                .data_key = "ephys",
+                .data_type = "AnalogTimeSeries",
+                .filepath = bin_path.string(),
+                .format = "binary",
+                .format_options = float_opts,
+                .tensor_key = std::string(""),
+        });
+
+        auto res = cmd.execute(ctx);
+        INFO(res.error_message);
+        REQUIRE(res.success);
+        CHECK(dm->getData<TensorData>("ephys_tensor") != nullptr);
+        CHECK(dm->getData<AnalogTimeSeries>("ephys_0") != nullptr);
+        CHECK(dm->getData<AnalogTimeSeries>("ephys_1") != nullptr);
+    }
+
+    cleanupTempDir(temp_dir);
+}
+
+TEST_CASE("LoadData suffixes single-item batches when BatchLoadResult::always_suffix_keys is true",
+          "[commands][LoadData][batch][always_suffix_keys]") {
+    auto temp_dir = makeTempDir();
+
+    SECTION("1-file multi_file DigitalEventSeries directory registers as data_key_0") {
+        auto const spikes_dir = temp_dir / "single_spike_dir";
+        std::filesystem::create_directories(spikes_dir);
+        {
+            std::ofstream ofs(spikes_dir / "only.csv");
+            ofs << "42\n84\n";
+        }
+
+        auto dm = std::make_shared<DataManager>();
+        CommandContext ctx;
+        ctx.data_manager = dm;
+
+        auto const opts =
+                rfl::json::read<rfl::Generic>(
+                        R"({"multi_file": true, "event_column": 0.0, "has_header": false})")
+                        .value();
+
+        LoadData cmd(LoadDataParams{
+                .data_key = "spikes",
+                .data_type = "DigitalEventSeries",
+                .filepath = spikes_dir.string(),
+                .format = "csv",
+                .format_options = opts,
+        });
+
+        auto res = cmd.execute(ctx);
+        INFO(res.error_message);
+        REQUIRE(res.success);
+        REQUIRE(res.affected_keys == std::vector<std::string>{"spikes_0"});
+        CHECK(dm->getData<DigitalEventSeries>("spikes") == nullptr);
+        auto spikes0 = dm->getData<DigitalEventSeries>("spikes_0");
+        REQUIRE(spikes0 != nullptr);
+        CHECK(spikes0->size() == 2);
+
+        REQUIRE(cmd.undo(ctx).success);
+        CHECK(dm->getData<DigitalEventSeries>("spikes_0") == nullptr);
+    }
+
+    SECTION("1-bodypart dlc_csv PointData registers as data_key_bodypart") {
+        auto const dlc_path = temp_dir / "single_bodypart_dlc.csv";
+        {
+            std::ofstream ofs(dlc_path);
+            ofs << "scorer,dlc_scorer,dlc_scorer,dlc_scorer\n";
+            ofs << "bodyparts,nose,nose,nose\n";
+            ofs << "coords,x,y,likelihood\n";
+            ofs << "0,12.5,34.5,0.99\n";
+            ofs << "1,13.5,35.5,0.98\n";
+        }
+
+        auto dm = std::make_shared<DataManager>();
+        CommandContext ctx;
+        ctx.data_manager = dm;
+
+        LoadData cmd(LoadDataParams{
+                .data_key = "dlc",
+                .data_type = "PointData",
+                .filepath = dlc_path.string(),
+                .format = "dlc_csv",
+        });
+
+        auto res = cmd.execute(ctx);
+        INFO(res.error_message);
+        REQUIRE(res.success);
+        REQUIRE(res.affected_keys == std::vector<std::string>{"dlc_nose"});
+        CHECK(dm->getData<PointData>("dlc") == nullptr);
+        CHECK(dm->getData<PointData>("dlc_nose") != nullptr);
+
+        REQUIRE(cmd.undo(ctx).success);
+        CHECK(dm->getData<PointData>("dlc_nose") == nullptr);
+    }
 
     cleanupTempDir(temp_dir);
 }

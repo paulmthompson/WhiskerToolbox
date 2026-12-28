@@ -473,3 +473,13 @@ AnalogTimeSeries::TimeValueSpanPair AnalogTimeSeries::getTimeValueSpanInRange(
         ClockTicks const end_time) const {
     return getTimeValueSpanInRange(ClockTicksInterval{start_time, end_time});
 }
+
+std::optional<TimeFrameInterval> AnalogTimeSeries::storageTimeBounds() const {
+    if (getNumSamples() == 0U || !_time_storage || _time_storage->size() == 0U) {
+        return std::nullopt;
+    }
+    std::size_t const n = _time_storage->size();
+    return TimeFrameInterval{
+            _time_storage->getTimeFrameIndexAt(0U),
+            _time_storage->getTimeFrameIndexAt(n - 1U)};
+}

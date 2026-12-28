@@ -14,6 +14,7 @@
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
 #include <rfl/json.hpp>
 
 #include <memory>
@@ -151,4 +152,132 @@ TEST_CASE("CommandDispatcher forwards undoable commands to UndoableCommandSink f
     CHECK(dm->getData<DigitalIntervalSeries>("renamed_key") != nullptr);
     REQUIRE(undoCommand(*undo_stack[0], ctx).success);
     CHECK(dm->getData<DigitalIntervalSeries>("orig_name") != nullptr);
+}
+
+TEST_CASE("CommandDispatcher::dispatchSequence supports SequenceUndoPolicy AtomicComposite and Suppress",
+          "[commands][dispatcher][undo][policy]") {
+    SECTION("AtomicComposite bundles chained renames into one LIFO undoable/redoable command") {
+        auto dm = std::make_shared<DataManager>();
+        dm->setData<DigitalIntervalSeries>("step0", TimeKey("time"));
+
+        CommandDispatcher dispatcher(dm);
+        std::vector<std::unique_ptr<ICommand>> undo_stack;
+        dispatcher.setUndoableCommandSink([&undo_stack](std::unique_ptr<ICommand> cmd) {
+            undo_stack.push_back(std::move(cmd));
+        });
+
+        CommandSequenceDescriptor seq;
+        seq.name = "ChainedRenames";
+        seq.commands = {
+                CommandDescriptor{
+                        .command_name = "RenameData",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"old_key": "step0", "new_key": "step1"})")
+                                              .value()},
+                CommandDescriptor{
+                        .command_name = "AddInterval",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"interval_key": "step1", "start_frame": 1, "end_frame": 3, "create_if_missing": false})")
+                                              .value()},
+                CommandDescriptor{
+                        .command_name = "RenameData",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"old_key": "step1", "new_key": "step2"})")
+                                              .value()}};
+
+        auto seq_res = dispatcher.dispatchSequence(
+                seq, /*stop_on_error=*/true, {}, SequenceUndoPolicy::AtomicComposite);
+        REQUIRE(seq_res.result.success);
+        REQUIRE(undo_stack.size() == 1U);
+        CHECK(undo_stack[0]->commandName() == "CompositeUndoCommand");
+        CHECK(undo_stack[0]->isUndoable());
+        CHECK(undo_stack[0]->isMutating());
+        // Non-undoable AddInterval remains in executed_commands
+        REQUIRE(seq_res.executed_commands.size() == 1U);
+        CHECK(seq_res.executed_commands[0]->commandName() == "AddInterval");
+
+        auto const composite_json = nlohmann::json::parse(undo_stack[0]->toJson(), nullptr, false);
+        REQUIRE_FALSE(composite_json.is_discarded());
+        CHECK(composite_json["name"] == "ChainedRenames");
+        REQUIRE(composite_json["commands"].size() == 2U);
+
+        // LIFO undo must reverse step2 -> step1 -> step0 in one atomic call
+        auto ctx = dispatcher.makeContext();
+        REQUIRE(undoCommand(*undo_stack[0], ctx).success);
+        CHECK(dm->getData<DigitalIntervalSeries>("step0") != nullptr);
+        CHECK(dm->getData<DigitalIntervalSeries>("step1") == nullptr);
+        CHECK(dm->getData<DigitalIntervalSeries>("step2") == nullptr);
+
+        // Forward redo via execute() replays step0 -> step1 -> step2
+        REQUIRE(undo_stack[0]->execute(ctx).success);
+        CHECK(dm->getData<DigitalIntervalSeries>("step2") != nullptr);
+        CHECK(dm->getData<DigitalIntervalSeries>("step0") == nullptr);
+    }
+
+    SECTION("AtomicComposite forwards succeeded commands even on partial failure under stop_on_error=false") {
+        auto dm = std::make_shared<DataManager>();
+        dm->setData<DigitalIntervalSeries>("x", TimeKey("time"));
+
+        CommandDispatcher dispatcher(dm);
+        std::vector<std::unique_ptr<ICommand>> undo_stack;
+        dispatcher.setUndoableCommandSink([&undo_stack](std::unique_ptr<ICommand> cmd) {
+            undo_stack.push_back(std::move(cmd));
+        });
+
+        CommandSequenceDescriptor seq;
+        seq.commands = {
+                CommandDescriptor{
+                        .command_name = "RenameData",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"old_key": "x", "new_key": "x1"})")
+                                              .value()},
+                CommandDescriptor{
+                        .command_name = "RenameData",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"old_key": "missing_key", "new_key": "bad"})")
+                                              .value()},
+                CommandDescriptor{
+                        .command_name = "RenameData",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"old_key": "x1", "new_key": "x2"})")
+                                              .value()}};
+
+        auto seq_res = dispatcher.dispatchSequence(
+                seq, /*stop_on_error=*/false, {}, SequenceUndoPolicy::AtomicComposite);
+        REQUIRE_FALSE(seq_res.result.success);
+        CHECK(seq_res.failed_index == 1);
+        CHECK(dm->getData<DigitalIntervalSeries>("x2") != nullptr);
+
+        REQUIRE(undo_stack.size() == 1U);
+        auto ctx = dispatcher.makeContext();
+        REQUIRE(undoCommand(*undo_stack[0], ctx).success);
+        CHECK(dm->getData<DigitalIntervalSeries>("x") != nullptr);
+        CHECK(dm->getData<DigitalIntervalSeries>("x2") == nullptr);
+    }
+
+    SECTION("Suppress never invokes UndoableCommandSink") {
+        auto dm = std::make_shared<DataManager>();
+        dm->setData<DigitalIntervalSeries>("s0", TimeKey("time"));
+
+        CommandDispatcher dispatcher(dm);
+        std::vector<std::unique_ptr<ICommand>> undo_stack;
+        dispatcher.setUndoableCommandSink([&undo_stack](std::unique_ptr<ICommand> cmd) {
+            undo_stack.push_back(std::move(cmd));
+        });
+
+        CommandSequenceDescriptor seq;
+        seq.commands = {
+                CommandDescriptor{
+                        .command_name = "RenameData",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"old_key": "s0", "new_key": "s1"})")
+                                              .value()}};
+
+        auto seq_res = dispatcher.dispatchSequence(
+                seq, /*stop_on_error=*/true, {}, SequenceUndoPolicy::Suppress);
+        REQUIRE(seq_res.result.success);
+        CHECK(dm->getData<DigitalIntervalSeries>("s1") != nullptr);
+        CHECK(undo_stack.empty());
+        CHECK(seq_res.executed_commands.size() == 1U);
+    }
 }

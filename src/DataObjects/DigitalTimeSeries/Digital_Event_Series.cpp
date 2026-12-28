@@ -1153,3 +1153,28 @@ std::optional<TimeFrameInterval> DigitalEventSeries::_resolveClockTicksRange(
     }
     return TimeFrameInterval{start_idx, end_idx};
 }
+
+std::optional<TimeFrameInterval> DigitalEventSeries::storageTimeBounds() const {
+    if (storesRelativeTimes()) {
+        return std::nullopt;
+    }
+    std::size_t const n = _storage.size();
+    if (n == 0U) {
+        return std::nullopt;
+    }
+    if (!isLazy()) {
+        return TimeFrameInterval{_storage.getEvent(0U), _storage.getEvent(n - 1U)};
+    }
+    TimeFrameIndex min_t = _storage.getEvent(0U);
+    TimeFrameIndex max_t = min_t;
+    for (std::size_t i = 1U; i < n; ++i) {
+        TimeFrameIndex const t = _storage.getEvent(i);
+        if (t < min_t) {
+            min_t = t;
+        }
+        if (t > max_t) {
+            max_t = t;
+        }
+    }
+    return TimeFrameInterval{min_t, max_t};
+}

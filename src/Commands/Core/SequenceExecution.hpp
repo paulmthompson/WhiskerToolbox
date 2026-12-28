@@ -1,6 +1,14 @@
 /**
  * @file SequenceExecution.hpp
- * @brief Execution of command sequences with variable substitution.
+ * @brief Execution, undo, and path normalization for `CommandSequenceDescriptor` pipelines.
+ *
+ * Applies two-pass `${variable}` substitution (static sequence variables followed by runtime
+ * `CommandContext` variables), polls `CommandContext::should_cancel` before each step, instantiates
+ * registered commands, enforces `CommandGuard` mutation scopes, notifies `ICommandObserver`
+ * hooks, and retains strictly the commands whose `execute()` call succeeded.
+ *
+ * @note Owns stateless sequence execution and path rewriting; session-scoped observer fan-out
+ *       and undo-stack routing reside in `CommandDispatcher`.
  */
 
 #ifndef SEQUENCE_EXECUTION_HPP
@@ -27,13 +35,14 @@ struct SequenceResult {
     CommandResult result;
 
     /**
-     * @brief Commands that were successfully executed.
+     * @brief Commands whose `execute()` call succeeded, in execution order.
      *
-     * Retained for undo support and partial-failure recovery.
+     * Failed or uninstantiated commands are never retained here, so every entry with
+     * `isUndoable() == true` is in a valid post-execute state for LIFO `undo()`.
      */
     std::vector<std::unique_ptr<ICommand>> executed_commands;
 
-    /** @brief Index of the command that failed, or -1 if all succeeded. */
+    /** @brief 0-based index of the command that failed or was cancelled, or -1 if all succeeded. */
     int failed_index = -1;
 };
 

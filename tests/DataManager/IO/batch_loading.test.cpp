@@ -736,9 +736,19 @@ TEST_CASE("BatchLoadResult - successCount utility", "[BatchLoading][BatchLoadRes
         auto batch = BatchLoadResult::fromVector(std::move(results));
 
         REQUIRE(batch.success);
+        REQUIRE_FALSE(batch.always_suffix_keys);
         REQUIRE(batch.results.size() == 2);
         REQUIRE(batch.results[0].name == "result1");
         REQUIRE(batch.results[1].name == "result2");
+
+        std::vector<LoadResult> single_suffixed;
+        LoadResult r_only;
+        r_only.success = true;
+        r_only.name = "nose";
+        single_suffixed.push_back(std::move(r_only));
+        auto const suffixed_batch =
+                BatchLoadResult::fromVector(std::move(single_suffixed), /*always_suffix=*/true);
+        CHECK(suffixed_batch.always_suffix_keys);
     }
 
     SECTION("error creates failed batch result") {

@@ -11,7 +11,11 @@
 #include "Commands/Core/CommandDescriptor.hpp"
 #include "Commands/Core/Validation.hpp"
 #include "Commands/Core/VariableSubstitution.hpp"
+#include "Commands/CreateDerivedTimeFrame.hpp"
+#include "Commands/CreateLinearTimeFrame.hpp"
+#include "Commands/CreateMaxValueTimeFrame.hpp"
 #include "Commands/DataObjects/DigitalTimeSeries/AddInterval.hpp"
+#include "Commands/DeclareTimeFrame.hpp"
 #include "Commands/IO/LoadData.hpp"
 #include "Commands/IO/SaveData.hpp"
 #include "Commands/MoveByTimeRange.hpp"
@@ -121,12 +125,12 @@ struct GenericProducerParamsHeader {
     std::optional<std::string> key;
 };
 
-TransformsV2SubPipelineValidator & transformsV2SubPipelineValidator() {
+TransformsV2SubPipelineValidator & transformsV2SubPipelineValidatorOverride() {
     static TransformsV2SubPipelineValidator validator;
     return validator;
 }
 
-TransformsV2InlineSubPipelineValidator & transformsV2InlineSubPipelineValidator() {
+TransformsV2InlineSubPipelineValidator & transformsV2InlineSubPipelineValidatorOverride() {
     static TransformsV2InlineSubPipelineValidator validator;
     return validator;
 }
@@ -569,18 +573,36 @@ void inspectCommandsForProducersAndSubPipelines(
                     }
 
                     std::optional<DM_DataType> output_type;
+                    auto const * cmd_sub_validator =
+                            commands::findCommandSubPayloadValidator(cmd_name);
                     if (has_path && !detail::containsPlaceholder(*parsed->pipeline_path)) {
-                        auto const & validator = transformsV2SubPipelineValidator();
-                        if (validator) {
-                            auto sub_result = validator(*parsed->pipeline_path, input_type);
-                            if (!sub_result.m_valid) {
+                        auto const & override_validator =
+                                transformsV2SubPipelineValidatorOverride();
+                        if (override_validator || cmd_sub_validator != nullptr) {
+                            bool sub_valid = false;
+                            std::vector<std::string> sub_errors;
+                            if (override_validator) {
+                                auto sub_result =
+                                        override_validator(*parsed->pipeline_path, input_type);
+                                sub_valid = sub_result.m_valid;
+                                sub_errors = std::move(sub_result.m_errors);
+                                output_type = sub_result.m_output_type;
+                            } else {
+                                auto sub_result = (*cmd_sub_validator)(
+                                        commands::SubPayloadSourceKind::FilePath,
+                                        *parsed->pipeline_path,
+                                        input_type);
+                                sub_valid = sub_result.valid;
+                                sub_errors = std::move(sub_result.errors);
+                                output_type = sub_result.output_type;
+                            }
+                            if (!sub_valid) {
                                 std::string const prefix =
                                         label + " (pipeline '" + *parsed->pipeline_path + "'): ";
-                                for (auto const & err: sub_result.m_errors) {
+                                for (auto const & err: sub_errors) {
                                     state.m_errors->push_back(prefix + err);
                                 }
                             }
-                            output_type = sub_result.m_output_type;
                         } else {
                             validateSubPipelineFallbackJson(*parsed->pipeline_path, label, *state.m_errors);
                         }
@@ -593,16 +615,31 @@ void inspectCommandsForProducersAndSubPipelines(
                         } else {
                             std::string const inline_str =
                                     commands::normalizeJsonNumbers(rfl::json::write(*parsed->inline_pipeline));
-                            auto const & inline_validator = transformsV2InlineSubPipelineValidator();
-                            if (inline_validator) {
-                                auto sub_result = inline_validator(inline_str, input_type);
-                                if (!sub_result.m_valid) {
+                            auto const & inline_override =
+                                    transformsV2InlineSubPipelineValidatorOverride();
+                            if (inline_override || cmd_sub_validator != nullptr) {
+                                bool sub_valid = false;
+                                std::vector<std::string> sub_errors;
+                                if (inline_override) {
+                                    auto sub_result = inline_override(inline_str, input_type);
+                                    sub_valid = sub_result.m_valid;
+                                    sub_errors = std::move(sub_result.m_errors);
+                                    output_type = sub_result.m_output_type;
+                                } else {
+                                    auto sub_result = (*cmd_sub_validator)(
+                                            commands::SubPayloadSourceKind::InlineJson,
+                                            inline_str,
+                                            input_type);
+                                    sub_valid = sub_result.valid;
+                                    sub_errors = std::move(sub_result.errors);
+                                    output_type = sub_result.output_type;
+                                }
+                                if (!sub_valid) {
                                     std::string const prefix = label + " (inline_pipeline): ";
-                                    for (auto const & err: sub_result.m_errors) {
+                                    for (auto const & err: sub_errors) {
                                         state.m_errors->push_back(prefix + err);
                                     }
                                 }
-                                output_type = sub_result.m_output_type;
                             } else if (!params["inline_pipeline"].contains("steps") ||
                                        !params["inline_pipeline"]["steps"].is_array()) {
                                 state.m_errors->push_back(
@@ -665,10 +702,47 @@ void inspectCommandsForProducersAndSubPipelines(
                     return;
                 }
 
+                if (cmd_name == "DeclareTimeFrame") {
+                    if (auto const parsed = rfl::json::read<commands::DeclareTimeFrameParams, rfl::DefaultIfMissing>(params_json);
+                        parsed && !parsed->time_key.empty()) {
+                        state.m_known_clocks.insert(parsed->time_key);
+                        state.m_declared_clocks.insert(parsed->time_key);
+                    }
+                    return;
+                }
+
+                if (cmd_name == "CreateLinearTimeFrame") {
+                    if (auto const parsed = rfl::json::read<commands::CreateLinearTimeFrameParams, rfl::DefaultIfMissing>(params_json);
+                        parsed && !parsed->output_time_key.empty()) {
+                        state.m_known_clocks.insert(parsed->output_time_key);
+                        state.m_populated_clocks.insert(parsed->output_time_key);
+                    }
+                    return;
+                }
+
+                if (cmd_name == "CreateDerivedTimeFrame") {
+                    if (auto const parsed = rfl::json::read<commands::CreateDerivedTimeFrameParams, rfl::DefaultIfMissing>(params_json);
+                        parsed && !parsed->output_time_key.empty()) {
+                        state.m_known_clocks.insert(parsed->output_time_key);
+                        state.m_populated_clocks.insert(parsed->output_time_key);
+                    }
+                    return;
+                }
+
+                if (cmd_name == "CreateMaxValueTimeFrame") {
+                    if (auto const parsed = rfl::json::read<commands::CreateMaxValueTimeFrameParams, rfl::DefaultIfMissing>(params_json);
+                        parsed && !parsed->output_time_key.empty()) {
+                        state.m_known_clocks.insert(parsed->output_time_key);
+                        state.m_populated_clocks.insert(parsed->output_time_key);
+                    }
+                    return;
+                }
+
                 if (cmd_name == "UpsampleTimeFrame") {
                     if (auto const parsed = rfl::json::read<commands::UpsampleTimeFrameParams, rfl::DefaultIfMissing>(params_json);
                         parsed && !parsed->output_time_key.empty()) {
                         state.m_known_clocks.insert(parsed->output_time_key);
+                        state.m_populated_clocks.insert(parsed->output_time_key);
                     }
                     return;
                 }
@@ -677,7 +751,12 @@ void inspectCommandsForProducersAndSubPipelines(
                     if (auto const parsed = rfl::json::read<commands::LoadDataParams, rfl::DefaultIfMissing>(params_json)) {
                         auto const dt = parseDataTypeName(parsed->data_type);
                         if (!parsed->data_key.empty()) {
-                            state.m_known_data_keys[parsed->data_key] = dt;
+                            if (dt == DM_DataType::Time) {
+                                state.m_known_clocks.insert(parsed->data_key);
+                                state.m_populated_clocks.insert(parsed->data_key);
+                            } else {
+                                state.m_known_data_keys[parsed->data_key] = dt;
+                            }
                         }
                         if (dt.has_value() && !parsed->format.empty() && !detail::containsPlaceholder(parsed->format)) {
                             nlohmann::json const fmt_opts =
@@ -861,11 +940,11 @@ void validateSchemaHeaderAndKeys(
 }// namespace detail
 
 void setTransformsV2SubPipelineValidator(TransformsV2SubPipelineValidator validator) {
-    transformsV2SubPipelineValidator() = std::move(validator);
+    transformsV2SubPipelineValidatorOverride() = std::move(validator);
 }
 
 void setTransformsV2InlineSubPipelineValidator(TransformsV2InlineSubPipelineValidator validator) {
-    transformsV2InlineSubPipelineValidator() = std::move(validator);
+    transformsV2InlineSubPipelineValidatorOverride() = std::move(validator);
 }
 
 void routeDiagnosticsToStderr() {

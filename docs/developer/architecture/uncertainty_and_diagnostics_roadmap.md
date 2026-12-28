@@ -112,8 +112,8 @@ Running the 3-keypoint pilot through `Python synthetic generator -> DataManagerP
 
 1. **Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)**
    * **Owning Modules & Tiers:**
-     * **`TransformsV2` & `TensorDesign` (`Tier 2` — `Commands/`):** Accept structured `std::optional<rfl::Generic>` (`inline_pipeline` / `inline_design`, matching `LoadDataParams::format_options` and `SaveDataParams::format_options`), normalizing integral doubles from `rfl::Generic` round-trips before parsing `PipelineDescriptor` / `TensorDesignSpec`.
-     * **`DataManager` (`Tier 2` — `IO/JsonConfigLoading` & `JsonPipeline/JsonPipelineRunner`):** Reports `data[]` load errors out to `JsonPipelineRunner` (`JsonPipelinePhase::LoadAndTransform` fails fast when `stop_on_error` is active), synthesizes uniform linear `TimeFrame` clocks (`"format": "linear": t_k = start_tick + k * step_ticks`), and extends `"format": "max_value"` across `PointData` and `DigitalIntervalSeries`.
+     * **`TransformsV2` & `TensorDesign` (`Tier 2` — `Commands/`):** Accept structured `std::optional<rfl::Generic>` (`inline_pipeline` / `inline_design`, matching `LoadDataParams::format_options` and `SaveDataParams::format_options`), calling shared `commands::normalizeJsonNumbers(nlohmann::json &)` (`Commands/Core/VariableSubstitution.hpp` from [JsonConfigLoading `Phase 1b`](../DataManager/IO/json_config_loading_refactor_roadmap.md)) after `rfl::Generic` round-trips before parsing `PipelineDescriptor` / `TensorDesignSpec`.
+     * **`DataManager`, `Commands`, & `JsonPipeline` (`Tier 2` — co-implemented via [JsonConfigLoading `Phases 1–3`](../DataManager/IO/json_config_loading_refactor_roadmap.md)):** Synthesizes uniform linear `TimeFrame` clocks via `DerivedTimeFrame::createLinearTimeFrame` + undoable `CreateLinearTimeFrame` (`"format": "linear": t_k = start_tick + k * step_ticks`), generalizes `"format": "max_value"` (`CreateMaxValueTimeFrame`) across **all** frame-indexed `DataObject`s via uniform Tier-1 `T::storageTimeBounds()` + `DataManager::getStorageTimeBounds()` (`StorageTimeBounds { index_bounds, time_frame }`, returning `std::nullopt` on empty, relative-time `DigitalEventSeries`, or `RowType::Ordinal`/`EntityId` `TensorData`) + `createLinearTimeFrame` (`0` `DataObject` headers in `CreateMaxValueTimeFrame.cpp`), and exposes `load_errors_out` out to `JsonPipelineRunner` (`JsonPipelinePhase::LoadAndTransform` fails fast when `m_stop_on_error` is active; moves from `DataManager` into Tier-2c `src/JsonPipeline/` in `JsonConfigLoading Phase 3`).
      * **`DataManagerIO` (`Tier 2` — `CSV` & `Parquet`):** Auto-detects 1-column vs. $\ge 2$-column CSV analog layout on the first non-header row when `single_column_format` is omitted, and emits additive physical `clock_ticks` (`start_ticks` / `end_ticks` via `TimeFrame::getTimeAtIndex`) and `axis_coord` (`float64`, when `AxisDescriptor::scale` is populated) columns in `Tensor_Data_Parquet` while keeping the primary integer `row` column intact for lossless reload.
    * **Non-Goals / Forbidden Knowledge:** Zero Tier-0/Tier-1 edits (`ParameterSchema` and `TensorData` gain zero IO/CLI dependencies); `JsonPipelineResolver` does not mutate or recursively rewrite external files on disk.
 
@@ -123,7 +123,7 @@ Running the 3-keypoint pilot through `Python synthetic generator -> DataManagerP
 | :--- | :---: | :--- | :--- | :--- |
 | `TransformsV2` | `Tier 2` | **MODIFY:** `Commands/RunTransformsV2Pipeline.hpp`, `Commands/RunTransformsV2PipelineAtTime.hpp` (`<optional>`, `<rfl/Generic.hpp>`) | `None` | 2 command `.cpp` files + `CommandFuzzCatalog` |
 | `TensorDesign` | `Tier 2` | **MODIFY:** `Commands/BuildTensorDesign.hpp` (`<rfl/Generic.hpp>`) | `None` | `BuildTensorDesign.cpp` only |
-| `DataManager` | `Tier 2` | **MODIFY:** `IO/JsonConfigLoading.hpp` (optional `std::vector<std::string> * load_errors_out = nullptr`) | `None` | `JsonConfigLoading.cpp` + `JsonPipelineRunner.cpp` |
+| `DataObjects/*` / `DataManager` / `Commands` / `JsonPipeline` | `Tier 1–2` | **MODIFY / NEW ([JsonConfigLoading `Phases 1–3`](../DataManager/IO/json_config_loading_refactor_roadmap.md)):** `T::storageTimeBounds()`, `DataManager::getStorageTimeBounds()`, `DerivedTimeFrame.hpp` (`createLinearTimeFrame`), `Commands/CreateLinearTimeFrame.hpp`, `Commands/CreateMaxValueTimeFrame.hpp`, `JsonConfigLoading.hpp` (optional `std::vector<std::string> * load_errors_out = nullptr`, moved to `src/JsonPipeline/` in `Phase 3`) | `None` (per-phase delta in `json_config_loading_refactor_roadmap.md`) | `Commands` + `JsonConfigLoading` + `JsonPipelineRunner` |
 | `DataManagerIO` | `Tier 2` | **MODIFY:** `formats/CSV/analogtimeseries/Analog_Time_Series_CSV.hpp`, `formats/Parquet/tensors/Tensor_Data_Parquet.hpp` | `None` | 2 format loader/saver `.cpp` files |
 
 3. **Literal C++ Header Sketches Grouped by Exact File Path (Google)**
@@ -161,10 +161,12 @@ struct BuildTensorDesignParams {
 };
 } // namespace commands
 
-// MODIFY: src/DataManager/IO/JsonConfigLoading.hpp
-// Adds fail-fast error collection for JsonPipelineRunner; .cpp adds "format": "linear"
+// MODIFY (co-implemented in JsonConfigLoading Phases 1-3, moving to src/JsonPipeline/ in Phase 3):
+// src/DataManager/IO/JsonConfigLoading.hpp
+// Adds fail-fast error collection for JsonPipelineRunner; "format": "linear" lowers to CreateLinearTimeFrame
 // ({ "data_type": "time", "name": "ephys_30k", "format": "linear", "count": 300000, "start_tick": 0, "step_ticks": 1 })
-// and PointData / DigitalIntervalSeries support in "format": "max_value".
+// and "format": "max_value" lowers to CreateMaxValueTimeFrame querying DataManager::getStorageTimeBounds()
+// across all frame-indexed DataObjects (including PointData/LineData/MaskData, DigitalIntervalSeries, & TimeFrameIndex/Interval TensorData).
 std::vector<DataInfo> load_data_from_json_config(
         DataManager * dm,
         nlohmann::json const & j,
@@ -427,7 +429,7 @@ struct SobolParameterResult {
 * **Pulled Ahead From Level 5 (`Steps 6A.1–6A.2` in [entity_lineage_v2_roadmap.md](../Entity/entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-peri-event-tensordesign-presets--transformsv2-consolidation)):**
   1. **`EntityRegistry::findConsumerOps` & `AxisScale` (`Tier 1` `EntityRegistry.hpp`, `DimensionDescriptor.hpp`):** Forward `O(deg)` consumer `OpNode` discovery (replacing `UncertaintyStore`) + physical bin centers (e.g., `UniformAxisScale{-199.0, 2.0, "ms"}`) preserved through `TransformsV2` and `materializeSummaryTensor2D` directly into `.parquet` / `.csv` exports (`"axis_coord"`).
   2. **Unified `CompiledTensorDesignPlan` ([`tensor_design_hardening_and_fuzzing_roadmap.md`](../TensorDesign/tensor_design_hardening_and_fuzzing_roadmap.md) `[STANDALONE-PREREQ]`), `SufficiencyBundlePreset::PointProcessCountExposure`, & `peri_event_time_grid` (`Tier 2` `TensorDesign`):** One shared `IPayloadProvider`-backed `TensorDesign` compiler/evaluator (querying target containers directly in physical `ClockTicks` across heterogeneous `TimeFrame`s and supporting `row_pipeline_json` + `pipeline_value_bindings`) consumed by both `TensorDesignBuilder` and `CompiledShadowDag`, assembling per-trial `[N_trials, T_bins]` `TensorData` with **zero** duplicate replay code, **zero** new `OpNode` types, and **zero** non-`DataObject` wrapper structs.
-  3. **Core `TransformsV2` Container Transforms + `DerivedPropertyCache` Tags (`Tier 2`):** `CollapseTrialTensor` (`[N_trials^(k), T_bins] -> [T_bins, 1]`), `SmoothTensorAxis` (`Symmetric` / `SplitAtZero` / `CausalExponential`), `NormalizeTensorAxis`, `AnalogFilter` (wrapping `DataManager/utils/filter/FilterFactory.hpp`), `AdjustDigitalIntervals` (`ClockTicks` inward boundary trim + `min_duration_ticks` bout dropping applied as an upstream `TransformsV2` `OpNode` for Gotcha 1), and `Autocorrelation` (`-> TensorData [L_lags, 1]`), plus `DerivedPropertyCache` tags (`SignalDispersionTag`, `EmpiricalNoiseFloorTag`, `AutocorrelationSummaryTag`).
+  3. **Core `TransformsV2` Container Transforms + `DerivedPropertyCache` Tags (`Tier 2`):** `CollapseTrialTensor` (`[N_trials^(k), T_bins] -> [T_bins, 1]`), `SmoothTensorAxis` (`Symmetric` / `SplitAtZero` / `CausalExponential`), `NormalizeTensorAxis`, `AnalogFilter` (wrapping `DataManager/utils/filter/FilterFactory.hpp`), `AdjustDigitalIntervals` (`ClockTicks` inward boundary trim + `min_duration_ticks` bout dropping applied as an upstream `TransformsV2` `OpNode` for Gotcha 1), and `Autocorrelation` (`-> TensorData [L_lags, 1]`), plus `DerivedPropertyCache` tags (`SignalDispersionTag`, `EmpiricalNoiseFloorTag`, `AutocorrelationSummaryTag` hosted in `src/DataManager/TimeSeriesPropertyTags.hpp` alongside `GapSegmentsTag.hpp` so both `TransformsV2` and `Diagnostics` consume them without a circular CMake link).
 
 With **`Entity Phase 6A` + `TransformsV2::SummarizeTensorEstimand`**, `CompiledShadowDag` compiles **only `"TensorDesign"` and `TransformsV2` `OpNode`s**, and all 12 case studies across Levels 1–5 execute through the exact same 3 CLI verbs (`BuildTensorDesign`, `RunTransformsV2Pipeline`, `PropagateUncertainty` + `SaveData`):
 
@@ -458,9 +460,8 @@ With **`Entity Phase 6A` + `TransformsV2::SummarizeTensorEstimand`**, `CompiledS
 
 #### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tiers:**
-  * **`Diagnostics` (`Tier 2` — `src/Diagnostics/Analysis/` & `src/Diagnostics/Propagation/`):**
-    1. Owns `DerivedPropertyCache` tags (`SignalDispersionTag` for whole-session `1.4826 * MAD` & empirical exceedance quantiles, `AutocorrelationSummaryTag` for integrated Geyer/Bartlett $\tau_{\mathrm{ACF}}$ & $N_{\mathrm{eff}}$, and `EmpiricalNoiseFloorTag` computing high-frequency second-difference MAD $\hat{\sigma}_{\mathrm{meas}} = 1.4826 \times \operatorname{MAD}(\Delta^2 x) / \sqrt{6}$ plus 2D/3D Euclidean-RMSE-to-per-axis converters so non-experts need not guess `isotropic_sd`).
-    2. Owns `SurrogateNullPropagator` replaying upstream IAAFT phase-randomized or bout-permuted surrogates through `CompiledShadowDag` into a null `EnsembleTensor` (`source_label = "iaaft_null"` / `"bout_null"`).
+  * **`DataManager` (`Tier 2` — `src/DataManager/TimeSeriesPropertyTags.hpp`, pulled into `Entity Phase 6A`):** Owns pure statistical `DerivedPropertyCache` tags (`SignalDispersionTag` for whole-session `1.4826 * MAD` & empirical exceedance quantiles, `AutocorrelationSummaryTag` for integrated Geyer/Bartlett $\tau_{\mathrm{ACF}}$ & $N_{\mathrm{eff}}$, and `EmpiricalNoiseFloorTag` computing high-frequency second-difference MAD $\hat{\sigma}_{\mathrm{meas}} = 1.4826 \times \operatorname{MAD}(\Delta^2 x) / \sqrt{6}$ plus 2D/3D Euclidean-RMSE-to-per-axis converters so non-experts need not guess `isotropic_sd`). Hosting these tags in `DataManager` (alongside `GapSegmentsTag.hpp`, zero `Diagnostics` concepts) lets both `TransformsV2::NormalizeTensorAxis` and `Diagnostics` consume them without a `TransformsV2 ↔ Diagnostics` link cycle.
+  * **`Diagnostics` (`Tier 2` — `src/Diagnostics/Propagation/`):** Owns `SurrogateNullPropagator` replaying upstream IAAFT phase-randomized or bout-permuted surrogates through `CompiledShadowDag` into a null `EnsembleTensor` (`source_label = "iaaft_null"` / `"bout_null"`).
   * **`DataSynthesizer` (`Tier 2` — `src/DataSynthesizer/Surrogates/`):** Hosts stateless, pure-C++ surrogate math kernels (IAAFT, phase randomization, interval-bout permutation, local event jitter) shared directly by `Diagnostics` and standalone `SynthesizeData` generators without code duplication.
 * **Non-Goals / Forbidden Knowledge:** Zero Tier-0/Tier-1 edits; `DataManager` (`Tier 2`) knows nothing about photometry or IAAFT (`DerivedPropertyCache` stores type-erased tag buckets); zero `"legacy_wrong_zscore"` modes added to C++ (`photometry_baseline_collapse.qmd` contrasts a 12-line naive Python snippet against Neuralyzer).
 
@@ -468,18 +469,20 @@ With **`Entity Phase 6A` + `TransformsV2::SummarizeTensorEstimand`**, `CompiledS
 
 | CMake Target | Tier | Public `.hpp` Surface / Includes Added | `target_link_libraries` Delta | Rebuild Blast Radius |
 | :--- | :---: | :--- | :--- | :--- |
+| `DataManager` | `Tier 2` | **NEW (`Entity Phase 6A`):** `TimeSeriesPropertyTags.hpp` (`SignalDispersionTag`, `AutocorrelationSummaryTag`, `EmpiricalNoiseFloorTag`) | `None` (alongside `GapSegmentsTag.hpp`) | Leaf consumers in `TransformsV2` + `Diagnostics` |
 | `DataSynthesizer` | `Tier 2` | **NEW:** `Surrogates/SurrogateKernels.hpp` (stateless IAAFT, bout-swap, local event jitter) | `None` (already links Armadillo / FFT & `AnalogTimeSeries`) | `DataSynthesizer` + `Diagnostics` |
-| `Diagnostics` | `Tier 2` | **NEW:** `Analysis/TimeSeriesPropertyTags.hpp`, `Propagation/SurrogateNullPropagator.hpp`<br>**MODIFY:** `Commands/PropagateUncertainty.hpp` (`strategy: "iaaft_null" \| "bout_null"`) | `+ WhiskerToolbox::DataSynthesizer` (`PRIVATE`) | `Diagnostics` + `DataManagerPipelineRunner` leaf |
+| `Diagnostics` | `Tier 2` | **NEW:** `Propagation/SurrogateNullPropagator.hpp`<br>**MODIFY:** `Commands/PropagateUncertainty.hpp` (`strategy: "iaaft_null" \| "bout_null"`) | `+ WhiskerToolbox::DataSynthesizer` (`PRIVATE`) | `Diagnostics` + `DataManagerPipelineRunner` leaf |
 
 #### 3. Literal C++ Header Sketches Grouped by Exact File Path (Google)
 
 ```cpp
-// NEW [STANDALONE-PREREQ]: src/Diagnostics/Analysis/TimeSeriesPropertyTags.hpp
-// Zero-overhead DerivedPropertyCache tags memoized by (EntityId, clock_id, edit_version); 0 uncertainty-replay dependencies.
+// NEW [STANDALONE-PREREQ]: src/DataManager/TimeSeriesPropertyTags.hpp
+// Zero-overhead DerivedPropertyCache tags memoized by (EntityId, clock_id, edit_version) in DataManager
+// (alongside GapSegmentsTag.hpp so both TransformsV2 and Diagnostics consume them without circular links).
 #include "DataManager/DerivedPropertyCache.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 
-namespace Neuralyzer::Diagnostics {
+namespace Neuralyzer {
 
 struct SignalDispersionSummary {
     double median = 0.0;
@@ -521,7 +524,7 @@ struct EmpiricalNoiseFloorTag {
 
 /// Convert published 2D (`sqrt(pi/2)`) or 3D (`sqrt(8/pi)`) mean Euclidean tracking error to 1D per-axis `isotropic_sd` (Concept 2).
 [[nodiscard]] constexpr double euclideanMeanErrorToPerAxisSd(double mean_euclidean_err, std::size_t spatial_dims = 2) noexcept;
-} // namespace Neuralyzer::Diagnostics
+} // namespace Neuralyzer
 
 // NEW [STANDALONE-PREREQ]: src/DataSynthesizer/Surrogates/SurrogateKernels.hpp
 // Pure stateless array/FFT surrogate kernels; immediately testable with zero Diagnostics/Entity dependencies.
@@ -663,7 +666,7 @@ namespace Neuralyzer::Diagnostics {
 * **Owning Modules & Tiers:**
   * **`Diagnostics` (`Tier 2` — `src/Diagnostics/Perturbations/` & `ShadowDag/`):**
     1. **Unifies `RootNoiseModel` in one variant** (evolving `GaussianPerturbation.hpp` / `RootNoiseModels.hpp` rather than creating a duplicate `SourceUncertaintyModel` type) covering `IsotropicGaussianNoise`, `KeypointNoiseModel` (DLC `likelihood`-weighted), `PointProcessErrorModel` (spike-sorting ISI FP drop, amplitude-cutoff FN injection, `ClockTicks` jitter), `IntervalBoundaryErrorModel` (onset/offset `ClockTicks` jitter + bout FP/FN + `Predicted:prob_{class}` threshold-wobble draws), and `ClockSyncJitterModel`.
-    2. Extends `CompiledShadowDag` DFS to traverse `OpInputKind::TimeFrameClock` edges so `ClockSyncJitterModel` replays zero-copy (`withTimeFrame(perturbed_tf)`) across multi-clock subgraphs.
+    2. Extends `CompiledShadowDag` DFS to traverse `OpInputKind::TimeFrameClock` edges so `ClockSyncJitterModel` replays zero-copy (`withTimeFrame(perturbed_tf)`) across multi-clock subgraphs. Clocks carrying `CreateDerivedTimeFrame` / `CreateMaxValueTimeFrame` / `CreateLinearTimeFrame` / `UpsampleTimeFrame` producer `OpNode`s remain pinned base-payload leaf clocks whenever none of their upstream inputs are in `matchedRootVids()`, and replay pure `DerivedTimeFrame` builders via `OverlayPayloadProvider::putClock` when an upstream TTL series or master clock is itself perturbed.
     3. Provides an optional `EntityId`-keyed `UncertaintyRegistry` holding default `RootNoiseModel` priors attached at import or `MLCore` prediction time when `PropagateUncertaintyParams::root_uncertainties` omits explicit per-run overrides.
   * **`MLCore` & `TransformsV2` (`Tier 2` — Fit vs. Frozen-Apply Architectural Split) `[STANDALONE-PREREQ]`:**
     1. **Model Training / Fit (`ICommand`, co-scheduled with [Widget Command Routing `Phase W4`](../Commands/widget_command_routing_roadmap.md)):** Supervised classification and clustering training + `PredictionWriter` route through registered `ICommand`s (never re-trained inside shadow draws), writing `Predicted:{class}` (`DigitalIntervalSeries`) and `Predicted:prob_{class}` (`AnalogTimeSeries`) via `DataManager::writeData(..., ContainerOrigin::Derived)` and committing an `"MLPrediction"` `OpNode` carrying the feature `TensorData` input edge, companion probability-trace `EntityId`, decision threshold, and held-out validation FP/FN metrics in `StepRecipe::params_json`—powering zero-config **pre-DAG root classifier uncertainty** (`IntervalBoundaryErrorModel`).

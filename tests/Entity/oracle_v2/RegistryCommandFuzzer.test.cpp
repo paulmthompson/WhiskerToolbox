@@ -76,7 +76,7 @@ void registerAllCommandLibraries() {
     Neuralyzer::Transforms::V2::register_transformsv2_commands();
 }
 
-constexpr std::array<char const *, 27> kAllRegisteredCommandNames = {
+constexpr std::array<char const *, 31> kAllRegisteredCommandNames = {
         "AddInterval",
         "AdvanceFrame",
         "ChangeImageSize",
@@ -86,6 +86,10 @@ constexpr std::array<char const *, 27> kAllRegisteredCommandNames = {
         "CopyByEntityIds",
         "CopyByTimeRange",
         "CreateData",
+        "CreateDerivedTimeFrame",
+        "CreateLinearTimeFrame",
+        "CreateMaxValueTimeFrame",
+        "DeclareTimeFrame",
         "DeleteByEntityIds",
         "DeleteData",
         "FlipEventAtTime",
@@ -163,7 +167,7 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
     REQUIRE(unenrolled.empty());
 
     auto const enrolled = discoverEnrolledCommands(reg, catalog);
-    REQUIRE(enrolled.size() >= 27U);
+    REQUIRE(enrolled.size() >= 31U);
     REQUIRE(enrolled.size() == reg.availableCommands().size());
 
     auto const spec_errors = validateEnrolledCommandSpecs(enrolled, catalog);
@@ -194,6 +198,10 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
                  "CloneData",
                  "CopyByEntityIds",
                  "CreateData",
+                 "CreateDerivedTimeFrame",
+                 "CreateLinearTimeFrame",
+                 "CreateMaxValueTimeFrame",
+                 "DeclareTimeFrame",
                  "DeleteByEntityIds",
                  "DeleteData",
                  "LoadData",
@@ -345,6 +353,10 @@ TEST_CASE("ShadowOracle - 1000-seed randomized RegistryCommandFuzzer across all 
         for (char const * undo_cmd: {
                      "CloneData",
                      "CopyByEntityIds",
+                     "CreateDerivedTimeFrame",
+                     "CreateLinearTimeFrame",
+                     "CreateMaxValueTimeFrame",
+                     "DeclareTimeFrame",
                      "DeleteByEntityIds",
                      "DeleteData",
                      "ForEachKey",

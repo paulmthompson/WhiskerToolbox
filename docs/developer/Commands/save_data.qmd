@@ -58,7 +58,7 @@ Not undoable (`isUndoable()` returns `false`). File writes cannot be reversed.
 1. Look up the data type via `DataManager::getType(data_key)` → `DM_DataType`.
 2. Convert to `DM_DataType` via `toDM_DataType()`.
 3. Extract the raw `void const *` pointer from `DataManager::getDataVariant()`.
-4. Convert `format_options` (if present) from `rfl::Generic` to `nlohmann::json`.
+4. Convert `format_options` (if present) from `rfl::Generic` to `nlohmann::json` and normalize integral doubles via `commands::normalizeJsonNumbers(config)`.
 5. If `backup_existing` is true and `path` names an existing regular file, rename it to `path + backup_suffix`.
 6. Dispatch through `LoaderRegistry::getInstance().trySave()`.
 7. Return `CommandResult::ok()` on success, `CommandResult::error()` on failure.

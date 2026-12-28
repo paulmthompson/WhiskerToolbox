@@ -10,6 +10,8 @@
  * indices with no time semantics. RowDescriptor captures this as a
  * discriminated variant with factory constructors and type-specific accessors.
  *
+ * @note Owns row-axis coordinate metadata (`Ordinal`, `TimeFrameIndex`, `Interval`, `EntityId`)
+ *       and an optional `TimeFrame` pointer; numeric tensor element buffers belong to `TensorData`.
  */
 
 #include "Entity/EntityId.hpp"           // EntityId
@@ -219,6 +221,12 @@ public:
      * @brief Access the TimeFrame (may be nullptr for Ordinal or untimed EntityId rows)
      */
     [[nodiscard]] std::shared_ptr<TimeFrame> timeFrame() const noexcept;
+
+    /**
+     * @brief Return the inclusive `[min, max]` storage `TimeFrameIndex` bounds across rows,
+     *        or `std::nullopt` when empty or when `type()` is `RowType::Ordinal` or `RowType::EntityId`.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> storageTimeBounds() const;
 
     /**
      * @brief Construct a row-subset RowDescriptor keeping only @p valid_indices in order

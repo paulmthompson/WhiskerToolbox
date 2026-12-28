@@ -664,7 +664,7 @@ BatchLoadResult CSVLoader::loadPointDataDLCBatch(std::string const & filepath,
         std::cout << "CSVLoader: Batch loaded " << results.size()
                   << " DLC bodyparts from " << filepath << std::endl;
 
-        return BatchLoadResult::fromVector(std::move(results));
+        return BatchLoadResult::fromVector(std::move(results), /*always_suffix=*/true);
 
     } catch (std::exception const & e) {
         return BatchLoadResult::error("DLC batch loading failed: " + std::string(e.what()));
@@ -847,7 +847,7 @@ BatchLoadResult CSVLoader::loadDigitalEventCSVBatch(std::string const & filepath
             std::cout << "CSVLoader: Batch loaded " << results.size()
                       << " digital event series from directory " << filepath << std::endl;
 
-            return BatchLoadResult::fromVector(std::move(results));
+            return BatchLoadResult::fromVector(std::move(results), /*always_suffix=*/true);
         }
 
         if (obj.contains("label_column") && !obj.contains("identifier_column")) {

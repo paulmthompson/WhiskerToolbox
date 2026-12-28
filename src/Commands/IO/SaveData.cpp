@@ -6,6 +6,7 @@
 #include "SaveData.hpp"
 
 #include "Core/CommandContext.hpp"
+#include "Core/VariableSubstitution.hpp"
 
 #include "DataManager/DataManager.hpp"
 #include "DataManager/DataManagerTypes.hpp"
@@ -110,6 +111,7 @@ CommandResult SaveData::execute(CommandContext const & ctx) {
     if (!config.is_object()) {
         config = nlohmann::json::object();
     }
+    normalizeJsonNumbers(config);
     if (!config.contains("format")) {
         config["format"] = _params.format;
     }

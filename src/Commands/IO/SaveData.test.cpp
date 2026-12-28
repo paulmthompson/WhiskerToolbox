@@ -386,3 +386,37 @@ TEST_CASE("getCommandInfo returns metadata for SaveData",
     REQUIRE_FALSE(info->supports_undo);
     REQUIRE_FALSE(info->parameter_schema.fields.empty());
 }
+
+TEST_CASE("SaveData normalizes float-widened integer format_options after rfl::Generic round-trip",
+          "[commands][SaveData]") {
+    auto temp_dir = makeTempDir();
+    auto const out_dir = temp_dir / "multi_lines_padded";
+
+    auto dm = std::make_shared<DataManager>();
+    std::vector<std::pair<TimeFrameIndex, Line2D>> const line_entries = {
+            {TimeFrameIndex(7), Line2D({Point2D<float>{1.0f, 2.0f}, Point2D<float>{3.0f, 4.0f}})}};
+    dm->setData<LineData>("lines", std::make_shared<LineData>(line_entries), TimeKey("time"));
+
+    CommandContext ctx;
+    ctx.data_manager = dm;
+
+    // frame_id_padding serialized as 5.0 (simulating rfl::Generic double widening)
+    auto const float_opts =
+            rfl::json::read<rfl::Generic>(
+                    R"({"save_type": "multi", "frame_id_padding": 5.0, "overwrite_existing": true})")
+                    .value();
+
+    SaveData cmd(SaveDataParams{
+            .data_key = "lines",
+            .format = "csv",
+            .path = out_dir.string(),
+            .format_options = float_opts,
+    });
+
+    auto res = cmd.execute(ctx);
+    INFO(res.error_message);
+    REQUIRE(res.success);
+    CHECK(std::filesystem::exists(out_dir / "00007.csv"));
+
+    cleanupTempDir(temp_dir);
+}

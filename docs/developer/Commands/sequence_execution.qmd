@@ -59,8 +59,8 @@ struct SequenceResult {
 ```
 
 - `result` — overall success/failure with aggregated affected keys
-- `executed_commands` — retained for undo support (Phase 5)
-- `failed_index` — index of the command that failed (-1 if all succeeded)
+- `executed_commands` — commands whose `execute()` call succeeded (failed commands are never retained, guaranteeing every undoable entry can be reverted in LIFO order)
+- `failed_index` — index of the command that failed or was cancelled (-1 if all succeeded)
 
 ### executeSequence()
 
@@ -94,15 +94,26 @@ CommandResult undoCommand(
 
 Executes `command.undo(ctx)` inside a `CommandGuard` scope while notifying `ctx.observer->beforeUndo(...)` and `ctx.observer->afterUndo(...)` with `CommandDispatchInfo` at `ctx.nesting_depth`. Composite commands such as `ForEachKey::undo()` delegate reverse sub-command undo through `undoCommand()` at `ctx.nesting_depth + 1`.
 
-### Error Handling
+### Error Handling & Cooperative Cancellation
 
+- **`ctx.should_cancel`:** Polled before each command in `executeSequence()`. When it returns
+  `true`, execution stops immediately (even under `stop_on_error=false`), sets `failed_index`
+  to the cancelled command's index, and retains all previously succeeded commands in
+  `executed_commands`.
 - **`stop_on_error=true` (default):** Returns immediately on the first error. The
-  `executed_commands` vector contains all commands that completed before the failure, plus
-  the failed command itself.
-- **`stop_on_error=false`:** Continues past failures. The `SequenceResult::result` reflects
-  the last failure, and `failed_index` points to it.
-- **Parameter parse failure:** Always stops immediately (even with `stop_on_error=false`),
-  since malformed parameters indicate a structural problem.
+  `executed_commands` vector contains strictly the commands that succeeded prior to the failure
+  (the failed command itself is never retained).
+- **`stop_on_error=false`:** Continues past failures, retaining only the commands that succeeded.
+  `SequenceResult::result` reflects the last failure, `result.affected_keys` aggregates keys from
+  succeeded steps, and `failed_index` points to the last failure.
+- **`CommandDispatcher` `SequenceUndoPolicy`:** `CommandDispatcher::dispatchSequence` routes
+  succeeded undoable commands according to `SequenceUndoPolicy`:
+  - `PerCommand` (default): forwards each undoable command individually when overall sequence
+    execution succeeds.
+  - `AtomicComposite`: wraps all succeeded undoable commands into a single LIFO
+    `CompositeUndoCommand` forwarded to `UndoableCommandSink` whenever non-empty (including
+    partial-success runs under `stop_on_error=false` or cancellation).
+  - `Suppress`: never invokes `UndoableCommandSink` (e.g., non-interactive workspace restore).
 
 ## Examples
 

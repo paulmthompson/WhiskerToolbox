@@ -1697,6 +1697,21 @@ public:
     }
 
     /**
+     * @brief Return the inclusive `[min, max]` internal storage `TimeFrameIndex` bounds occupied
+     *        by this series, or `std::nullopt` when empty.
+     *
+     * Operates directly on sorted `_storage.timeRanges()` in $O(1)$ across `Owning`, `View`, and
+     * `Lazy` backends without consulting `_time_frame`.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> storageTimeBounds() const {
+        auto const ranges = _storage.timeRanges();
+        if (ranges.empty()) {
+            return std::nullopt;
+        }
+        return TimeFrameInterval{ranges.front().first, ranges.back().first};
+    }
+
+    /**
      * @brief Create a view of this time series.
      * This works for RaggedTimeSeries and any derived class (like PointData).
      */

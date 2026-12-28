@@ -1,6 +1,13 @@
 /**
  * @file JsonPipelineRunner.hpp
- * @brief Qt-free entry points for running DataManager JSON pipeline configs.
+ * @brief Qt-free entry points for resolving, validating, describing, and running JSON pipeline configs.
+ *
+ * Orchestrates multi-stage JSON pipeline execution (`Resolve`, `Normalize`, `LoadAndTransform`,
+ * `Command`, and `Save`) against a `DataManager` instance alongside zero-I/O static schema
+ * validation and static input/output manifest introspection.
+ *
+ * @note Owns pipeline-level JSON resolution, validation, and phased execution facades; container
+ *       residency lives in `DataManager` and format loading lives in format-plugin registries.
  */
 
 #ifndef JSON_PIPELINE_RUNNER_HPP
@@ -97,23 +104,23 @@ struct JsonPipelineResult {
 };
 
 /**
- * @brief Result of validating a TransformsV2 sub-pipeline JSON file.
+ * @brief Result of validating a sub-pipeline JSON file or inline payload.
  */
 struct SubPipelineValidationResult {
-    bool m_valid = false;                    ///< True when the sub-pipeline loaded and passed type-chain checks.
+    bool m_valid = false;                    ///< Fail-closed default; true when sub-pipeline loaded and passed type-chain checks.
     std::vector<std::string> m_errors;       ///< Diagnostic errors reported during sub-pipeline validation.
     std::optional<DM_DataType> m_output_type;///< Resolved output container data type when determinable.
 };
 
 /**
- * @brief Callback type for validating a TransformsV2 sub-pipeline JSON file without coupling DataManager to TransformsV2.
+ * @brief Callback type for validating a sub-pipeline JSON file given an optional input type.
  */
 using TransformsV2SubPipelineValidator = std::function<SubPipelineValidationResult(
         std::string const & pipeline_path,
         std::optional<DM_DataType> input_type)>;
 
 /**
- * @brief Callback type for validating an inline TransformsV2 sub-pipeline JSON string without file I/O.
+ * @brief Callback type for validating an inline sub-pipeline JSON string without file I/O.
  */
 using TransformsV2InlineSubPipelineValidator = std::function<SubPipelineValidationResult(
         std::string const & pipeline_json,

@@ -11,7 +11,7 @@
  * - RowDescriptor (time-indexed, interval, or ordinal rows)
  * - TensorStorageWrapper (Sean Parent type-erasure over storage backends)
  * - ObserverData (change propagation)
- * - DataTypeTraitsBase (trait-based dispatch in the v2 transform system)
+ * - DataTypeTraitsBase (compile-time container traits)
  *
  * ## Design Principles
  *
@@ -23,6 +23,9 @@
  *    always available. LibTorch is behind `#ifdef TENSOR_BACKEND_LIBTORCH`.
  * 5. **Views are immutable.** Mutation requires materialization.
  *
+ * @note Owns N-dimensional float storage, named `DimensionDescriptor` axes, `RowDescriptor`,
+ *       and `ContainerIdentity`; file I/O formats and cross-container orchestration reside in
+ *       upper-tier libraries.
  */
 
 #include "DimensionDescriptor.hpp"
@@ -41,6 +44,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -926,6 +930,12 @@ public:
      * @brief Get the time frame (may be nullptr for ordinal tensors)
      */
     [[nodiscard]] std::shared_ptr<TimeFrame> getTimeFrame() const noexcept;
+
+    /**
+     * @brief Return the inclusive `[min, max]` storage `TimeFrameIndex` bounds from `rows()`,
+     *        or `std::nullopt` when empty or when `rowType()` is `Ordinal` or `EntityId`.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> storageTimeBounds() const;
 
     // ========== Column Names Mutation ==========
 
