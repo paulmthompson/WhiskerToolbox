@@ -109,6 +109,7 @@ target_link_libraries(DataManagerIO PUBLIC
     LineData # Needed to populate CSV line data
     PointData # Needed for Point loaders
     MaskData # Needed for Mask RLE CSV loaders
+    MediaData # Needed for Media loaders (OpenCV, HDF5, FFmpeg)
     AnalogTimeSeries # Needed for Analog loaders
     DigitalTimeSeries # Needed for Digital loaders
     TensorData # Needed for Tensor CSV loaders
@@ -139,6 +140,12 @@ if(ENABLE_OPENCV)
     add_subdirectory(formats/OpenCV)
     target_compile_definitions(DataManagerIO PUBLIC ENABLE_OPENCV)
     target_link_libraries(DataManagerIO PRIVATE DataManagerOpenCV)
+endif()
+
+if(ENABLE_FFMPEG)
+    add_subdirectory(formats/FFmpeg)
+    target_compile_definitions(DataManagerIO PUBLIC ENABLE_FFMPEG)
+    target_link_libraries(DataManagerIO PRIVATE DataManagerFFmpeg)
 endif()
 
 # Numpy is always available (header-only libnpy fetched via FetchContent)

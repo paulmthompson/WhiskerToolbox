@@ -23,7 +23,7 @@ using dl::widget::DataSourceComboHelper;
 
 TEST_CASE("typesFromHint converts known type strings",
           "[dl_widget][combo_helper]") {
-    CHECK(DataSourceComboHelper::typesFromHint("MediaData").size() == 2);
+    CHECK(DataSourceComboHelper::typesFromHint("MediaData") == std::vector{DM_DataType::Media});
     CHECK(DataSourceComboHelper::typesFromHint("PointData") == std::vector{DM_DataType::Points});
     CHECK(DataSourceComboHelper::typesFromHint("MaskData") == std::vector{DM_DataType::Mask});
     CHECK(DataSourceComboHelper::typesFromHint("LineData") == std::vector{DM_DataType::Line});

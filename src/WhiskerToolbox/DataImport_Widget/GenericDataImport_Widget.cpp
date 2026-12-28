@@ -19,6 +19,7 @@
 #include "ImportPreviewContext.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Scaling_Widget/Scaling_Widget.hpp"
 #include "StateManagement/AppFileDialog.hpp"
@@ -60,6 +61,8 @@ QString defaultKeyForType(DM_DataType type) {
             return QStringLiteral("lines");
         case DM_DataType::Mask:
             return QStringLiteral("masks");
+        case DM_DataType::Media:
+            return QStringLiteral("media");
         case DM_DataType::Points:
             return QStringLiteral("points");
         case DM_DataType::Tensor:
@@ -89,6 +92,11 @@ QString summarizeLoadedVariant(LoadedDataVariant const & loaded) {
                     return QStringLiteral("%1 mask(s) across %2 frame(s)")
                             .arg(ptr->getTotalEntryCount())
                             .arg(ptr->getTimeCount());
+                } else if constexpr (std::is_same_v<T, MediaData>) {
+                    return QStringLiteral("%1 frame(s) (%2 x %3)")
+                            .arg(ptr->getTotalFrameCount())
+                            .arg(ptr->getWidth())
+                            .arg(ptr->getHeight());
                 } else if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
                     return QStringLiteral("%1 sample(s)").arg(ptr->getNumSamples());
                 } else if constexpr (std::is_same_v<T, DigitalEventSeries>) {

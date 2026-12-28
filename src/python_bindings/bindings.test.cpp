@@ -508,3 +508,20 @@ TEST_CASE("DataType enum exposed", "[bindings][datamanager]") {
     auto r = run("print(wt.DataType.Analog)");
     REQUIRE(r.stdout_text.find("Analog") != std::string::npos);
 }
+
+// ── MediaData ──────────────────────────────────────────────────────────────
+
+TEST_CASE("MediaData default construction and storage metadata", "[bindings][media]") {
+    Fixture f;
+    run("import whiskertoolbox_python as wt");
+
+    auto r = run(R"(
+m = wt.MediaData()
+print(m.getStorageType() == wt.MediaStorageType.Empty)
+print(m.getMediaType() == wt.MediaType.Video)
+print(m.getTotalFrameCount())
+print(m.findNearestSnapFrame(7))
+)");
+    REQUIRE(r.success);
+    REQUIRE(r.stdout_text == "True\nTrue\n0\n7\n");
+}

@@ -1,3 +1,13 @@
+/**
+ * @file HDF5FormatLoader.hpp
+ * @brief HDF5 `IFormatLoader` plugin for Mask, Line, Digital, Analog, TimeFrame, and Media containers.
+ *
+ * Exposes `"hdf5"` loading through `LoaderRegistry`, pairing each supported `DM_DataType`
+ * with its `ParameterSchema` and delegating actual file reads to `HDF5Loader`.
+ *
+ * @note Owns only the `IFormatLoader` interface and `LoaderInfo` catalog; dataset I/O lives
+ *       in `HDF5Loader` and `HDF5MediaStorage`.
+ */
 #ifndef HDF5_FORMAT_LOADER_HPP
 #define HDF5_FORMAT_LOADER_HPP
 
@@ -80,6 +90,12 @@ private:
      */
     static LoadResult loadAnalogDataHDF5(std::string const & filepath,
                                          nlohmann::json const & config);
+
+    /**
+     * @brief Load 3D volume `MediaData` from HDF5 file.
+     */
+    static LoadResult loadMediaDataHDF5(std::string const & filepath,
+                                        nlohmann::json const & config);
 };
 
 #endif// HDF5_FORMAT_LOADER_HPP

@@ -142,7 +142,9 @@ void Feature_Table_Widget::_addFeatureType(std::string const & key, int row, int
 
     // Apply custom type name filters
     std::string displayType = type;
-    if (type == "video") {
+    if (type == "media") {
+        displayType = "Media";
+    } else if (type == "video") {
         displayType = "Video";
     } else if (type == "digital_interval") {
         displayType = "Intervals";

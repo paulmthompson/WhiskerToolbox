@@ -11,6 +11,9 @@
 #include "IO/formats/Binary/common/binary_loaders.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
+#include "Media/storage/HDF5MediaStorage.hpp"
+#include "Media/storage/MediaStorageWrapper.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "common/hdf5_utilities.hpp"
@@ -83,6 +86,7 @@ bool HDF5Loader::supportsDataType(DM_DataType data_type) const {
         case DigitalInterval:
         case Analog:
         case Time:
+        case Media:
             return true;
         default:
             return false;
@@ -112,6 +116,9 @@ LoadResult HDF5Loader::loadData(
         }
         if (data_type == Time) {
             return loadIdentityTimeFrameData(file_path, config);
+        }
+        if (data_type == Media) {
+            return loadMediaData(file_path, config);
         }
         return LoadResult("Unsupported data type for HDF5 loader");
     } catch (std::exception const & e) {
@@ -186,6 +193,15 @@ std::optional<std::string> HDF5Loader::validateLoadConfig(
                         }
                         if (fmt.scale_divide && fmt.scale == 0.0) {
                             return "HDF5 Analog loader: 'scale' must be non-zero when scale_divide is true";
+                        }
+                        return std::nullopt;
+                    });
+        case Media:
+            return io::validateLoadConfig<HDF5MediaLoadFormat>(
+                    loader, format, data_type, config, "HDF5MediaLoader",
+                    [](HDF5MediaLoadFormat const & fmt) -> std::optional<std::string> {
+                        if (fmt.data_key.empty()) {
+                            return "HDF5 Media loader requires non-empty 'data_key' in config";
                         }
                         return std::nullopt;
                     });
@@ -571,6 +587,32 @@ LoadResult HDF5Loader::loadAnalogData(
 
     } catch (std::exception const & e) {
         return LoadResult("Error loading HDF5 Analog data: " + std::string(e.what()));
+    }
+}
+
+LoadResult HDF5Loader::loadMediaData(
+        std::string const & file_path,
+        nlohmann::json const & config) {
+    try {
+        HDF5MediaLoadFormat fmt;
+        if (auto err = parseAndValidateFormat(config, fmt, "HDF5MediaLoader")) {
+            return LoadResult(*err);
+        }
+        if (fmt.data_key.empty()) {
+            return LoadResult("HDF5 Media loader requires non-empty 'data_key' in config");
+        }
+
+        auto media = std::make_shared<MediaData>(
+                MediaStorageWrapper{HDF5MediaStorage{fmt.data_key}});
+        media->LoadMedia(file_path);
+        if (media->getTotalFrameCount() <= 0) {
+            return LoadResult("HDF5 Media loader: failed to load 3D uint16 dataset '" +
+                              fmt.data_key + "' from: " + file_path);
+        }
+
+        return LoadResult(std::move(media));
+    } catch (std::exception const & e) {
+        return LoadResult("Error loading HDF5 Media data: " + std::string(e.what()));
     }
 }
 

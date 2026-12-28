@@ -1,3 +1,13 @@
+/**
+ * @file HDF5Loader.hpp
+ * @brief HDF5 `DataLoader` implementation for Mask, Line, Digital, Analog, TimeFrame, and Media containers.
+ *
+ * Parses format-specific HDF5 JSON option structs and dispatches file reads into the matching
+ * Tier-1 containers, returning a uniform `LoadResult` without exposing HDF5 headers to callers.
+ *
+ * @note Owns only HDF5 dataset reading and option validation; `IFormatLoader` metadata and
+ *       `LoaderRegistry` registration live in `HDF5FormatLoader`.
+ */
 #ifndef DATAMANAGER_IO_HDF5LOADER_HPP
 #define DATAMANAGER_IO_HDF5LOADER_HPP
 
@@ -17,6 +27,7 @@ class IFormatLoader;
  * - DigitalIntervalSeries (bit-packed)
  * - AnalogTimeSeries
  * - TimeFrame (identity layout from dataset shape)
+ * - MediaData (3D uint16 volume)
  */
 class HDF5Loader : public DataLoader {
 public:
@@ -120,6 +131,13 @@ private:
      * @brief Load bit-packed uint16 TTL intervals from an HDF5 dataset
      */
     static LoadResult loadBitPackedDigitalIntervalData(
+            std::string const & file_path,
+            nlohmann::json const & config);
+
+    /**
+     * @brief Load a 3D uint16 HDF5 volume into `HDF5MediaStorage`-backed `MediaData`.
+     */
+    static LoadResult loadMediaData(
             std::string const & file_path,
             nlohmann::json const & config);
 };

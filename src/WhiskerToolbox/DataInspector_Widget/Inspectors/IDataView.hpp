@@ -36,7 +36,6 @@
 class AnalogTimeSeries;
 class DigitalEventSeries;
 class DigitalIntervalSeries;
-class ImageData;
 class LineData;
 class MaskData;
 class MediaData;
@@ -55,7 +54,6 @@ using DataViewObjectVariant = std::variant<
         std::shared_ptr<LineData>,
         std::shared_ptr<PointData>,
         std::shared_ptr<MaskData>,
-        std::shared_ptr<ImageData>,
         std::shared_ptr<MediaData>,
         std::shared_ptr<AnalogTimeSeries>,
         std::shared_ptr<DigitalEventSeries>,

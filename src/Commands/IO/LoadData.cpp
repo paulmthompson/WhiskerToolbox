@@ -30,7 +30,7 @@ namespace {
 std::optional<DataTypeVariant> toDataTypeVariant(LoadedDataVariant && loaded) {
     return std::visit(
             []<typename T>(std::shared_ptr<T> && ptr) -> std::optional<DataTypeVariant> {
-                if constexpr (std::is_same_v<T, ImageData> || std::is_same_v<T, TimeFrame>) {
+                if constexpr (std::is_same_v<T, TimeFrame>) {
                     return std::nullopt;
                 } else {
                     return DataTypeVariant{std::move(ptr)};
@@ -72,7 +72,7 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
     }
 
     auto const io_type = parseDataTypeName(_params.data_type);
-    if (!io_type || *io_type == DM_DataType::Video || *io_type == DM_DataType::Images) {
+    if (!io_type) {
         return CommandResult::error(
                 "Unknown data_type '" + _params.data_type + "'");
     }

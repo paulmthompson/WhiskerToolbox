@@ -4,9 +4,10 @@
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Media/Media_Data.hpp"
+#include "Media/storage/InMemoryMediaStorage.hpp"
+#include "Media/storage/MediaStorageWrapper.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
-#include "transforms/Lines/Line_Alignment/mock_media_data.hpp"
 #include "whiskertracker.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -32,8 +33,9 @@ TEST_CASE("Data Transform: Whisker Tracing - Mask-based seeding and tracing", "[
         }
 
         // Media data
-        auto media = std::make_shared<MockMediaData>(MediaData::BitDepth::Bit8);
-        media->addImage8(img, media_size);
+        InMemoryMediaStorage storage(MediaStorage::BitDepth::Bit8);
+        storage.addImage8(img, media_size);
+        auto media = std::make_shared<MediaData>(MediaStorageWrapper{std::move(storage)});
         media->setTimeFrame(std::make_shared<TimeFrame>(std::vector<int>{0}));
 
         // Mask: same size as media, seed pixels along the bright column to encourage tracing
@@ -91,8 +93,9 @@ TEST_CASE("Data Transform: Whisker Tracing - Mask-based seeding and tracing", "[
         }
 
         // Media data
-        auto media = std::make_shared<MockMediaData>(MediaData::BitDepth::Bit8);
-        media->addImage8(img, media_size);
+        InMemoryMediaStorage storage(MediaStorage::BitDepth::Bit8);
+        storage.addImage8(img, media_size);
+        auto media = std::make_shared<MediaData>(MediaStorageWrapper{std::move(storage)});
         media->setTimeFrame(std::make_shared<TimeFrame>(std::vector<int>{0}));
 
         // Mask: 256x256 grid, a vertical stripe of seeds near column 60 (of 256)

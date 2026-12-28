@@ -29,8 +29,7 @@ dataTypesFromClassNames(std::vector<std::string> const & class_names) {
 
     for (auto const & name: class_names) {
         if (name == "MediaData") {
-            types.push_back(DM_DataType::Video);
-            types.push_back(DM_DataType::Images);
+            types.push_back(DM_DataType::Media);
         } else if (name == "PointData") {
             types.push_back(DM_DataType::Points);
         } else if (name == "MaskData") {

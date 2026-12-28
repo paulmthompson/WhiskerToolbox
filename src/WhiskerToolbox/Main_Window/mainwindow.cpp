@@ -5,9 +5,7 @@
 
 #include "DataManager.hpp"
 #include "DataManager/IO/JsonConfigLoading.hpp"
-#include "Media/Image_Data.hpp"
 #include "Media/Media_Data.hpp"
-#include "Media/Video_Data.hpp"
 
 #include "DataManager_Widget/DataManager_Widget.hpp"
 #include "DataTransform_Widget/DataTransform_Widget.hpp"
@@ -611,11 +609,13 @@ void MainWindow::Load_Images() {
 
     _state_manager->workspace()->recordImagesLoad(dir_name);
 
-    auto media = std::make_shared<ImageData>();
-    media->LoadMedia(dir_name.toStdString());
-    _data_manager->setData<ImageData>("media", media, TimeKey("time"));
-
-    loadData();
+    if (auto result = loadMediaData(MediaData::MediaType::Images, dir_name.toStdString());
+        result.success && result.media_data) {
+        _data_manager->setData<MediaData>("media", result.media_data, TimeKey("time"));
+        loadData();
+    } else {
+        std::cerr << "Failed to load image directory: " << result.error_message << std::endl;
+    }
 }
 
 void MainWindow::_loadJSONFromFile(QString const & filename) {
@@ -1311,10 +1311,14 @@ void MainWindow::_openWorkspace() {
         } else if (entry.loader_type == "images") {
             auto const dir_path = QString::fromStdString(entry.source_path);
             if (QDir(dir_path).exists()) {
-                auto media = std::make_shared<ImageData>();
-                media->LoadMedia(entry.source_path);
-                _data_manager->setData<ImageData>("media", media, TimeKey("time"));
-                loadData();
+                if (auto result = loadMediaData(MediaData::MediaType::Images, entry.source_path);
+                    result.success && result.media_data) {
+                    _data_manager->setData<MediaData>("media", result.media_data, TimeKey("time"));
+                    loadData();
+                } else {
+                    std::cerr << "Workspace: Failed to load image directory '" << entry.source_path
+                              << "': " << result.error_message << std::endl;
+                }
             } else {
                 std::cerr << "Workspace: Image directory not found: " << entry.source_path << std::endl;
             }
@@ -1445,10 +1449,11 @@ void MainWindow::_checkCrashRecovery() {
                 }
             } else if (entry.loader_type == "images") {
                 if (QDir(QString::fromStdString(entry.source_path)).exists()) {
-                    auto media = std::make_shared<ImageData>();
-                    media->LoadMedia(entry.source_path);
-                    _data_manager->setData<ImageData>("media", media, TimeKey("time"));
-                    loadData();
+                    if (auto result = loadMediaData(MediaData::MediaType::Images, entry.source_path);
+                        result.success && result.media_data) {
+                        _data_manager->setData<MediaData>("media", result.media_data, TimeKey("time"));
+                        loadData();
+                    }
                 }
             }
         }
@@ -1545,10 +1550,11 @@ void MainWindow::_rebuildRecentWorkspacesMenu() {
                     }
                 } else if (entry.loader_type == "images") {
                     if (QDir(QString::fromStdString(entry.source_path)).exists()) {
-                        auto media = std::make_shared<ImageData>();
-                        media->LoadMedia(entry.source_path);
-                        _data_manager->setData<ImageData>("media", media, TimeKey("time"));
-                        loadData();
+                        if (auto result = loadMediaData(MediaData::MediaType::Images, entry.source_path);
+                            result.success && result.media_data) {
+                            _data_manager->setData<MediaData>("media", result.media_data, TimeKey("time"));
+                            loadData();
+                        }
                     }
                 }
             }

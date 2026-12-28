@@ -27,8 +27,7 @@ getKeysForTypes(DataManager & dm, std::vector<DM_DataType> const & types) {
     for (auto const type: types) {
         std::vector<std::string> keys;
         switch (type) {
-            case DM_DataType::Video:
-            case DM_DataType::Images:
+            case DM_DataType::Media:
                 keys = dm.getKeys<MediaData>();
                 break;
             case DM_DataType::Points:
@@ -62,7 +61,7 @@ getKeysForTypes(DataManager & dm, std::vector<DM_DataType> const & types) {
         result.insert(result.end(), keys.begin(), keys.end());
     }
 
-    // Deduplicate (e.g. Video + Images both yield MediaData keys)
+    // Deduplicate in case callers pass repeated DM_DataType entries
     std::sort(result.begin(), result.end());
     result.erase(std::unique(result.begin(), result.end()), result.end());
 

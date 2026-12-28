@@ -10,7 +10,6 @@
 #include "TransformsV2/core/RangeReductionRegistry.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/extension/RangeReductionTypes.hpp"
-#include "TypeTraits/DataTypeTraits.hpp"
 
 #include <cmath>// NAN
 #include <memory>
@@ -207,6 +206,11 @@ float applyRangeReductionToOutput(
 
 namespace {
 
+template<typename T>
+concept GatherablePipelineSource =
+        (ViewableDataType<T> || ViewableDataTypeInt64<T> || ClockTicksViewableDataType<T>) &&
+        requires { typename element_type_of<T>::type; };
+
 std::vector<float> gatherAndExecutePipelineImpl(
         DataTypeVariant const & source,
         std::shared_ptr<DigitalIntervalSeries const> intervals,
@@ -222,15 +226,9 @@ std::vector<float> gatherAndExecutePipelineImpl(
     return std::visit([&](auto const & ptr) -> std::vector<float> {
         using T = std::remove_reference_t<decltype(*ptr)>;
 
-        // Gather is supported for complete types with DataTraits (AnalogTimeSeries,
-        // RaggedAnalogTimeSeries) plus DigitalEventSeries and DigitalIntervalSeries
-        // (which have element_type_of specializations).
-        constexpr bool can_gather =
-                Neuralyzer::TypeTraits::HasDataTraits<T> ||
-                std::is_same_v<T, DigitalEventSeries> ||
-                std::is_same_v<T, DigitalIntervalSeries>;
-
-        if constexpr (can_gather) {
+        // Gather is supported for complete viewable types that expose createView()
+        // and an element_type_of<T> specialization.
+        if constexpr (GatherablePipelineSource<T>) {
             // GatherResult converts interval bounds to the source TimeFrame at query time.
             auto gather = GatherResult<T>::create(ptr, intervals);
 

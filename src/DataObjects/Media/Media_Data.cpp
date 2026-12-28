@@ -1,14 +1,40 @@
 
+/**
+ * @file Media_Data.cpp
+ * @brief Implementation of `MediaData` caching, format management, and storage delegation.
+ */
 #include "Media/Media_Data.hpp"
 #include "Entity/EntityRegistry.hpp"
+#include "Media/storage/InMemoryMediaStorage.hpp"
 #ifdef ENABLE_OPENCV
 #include "OpenCVImageProcessor.hpp"
 #endif
 
 #include <algorithm>
-#include <stdexcept>
+#include <utility>
 
 MediaData::MediaData() {
+    _initImageProcessor();
+}
+
+MediaData::MediaData(MediaStorageWrapper storage)
+    : _storage(std::move(storage)) {
+    _totalFrameCount = _storage.getTotalFrameCount();
+    if (auto const * mem = _storage.tryGetAs<InMemoryMediaStorage>()) {
+        _bit_depth = mem->bitDepth();
+        ImageSize const sz = mem->imageSize();
+        if (sz.width > 0 && sz.height > 0) {
+            _width = sz.width;
+            _height = sz.height;
+        }
+    }
+    _resizeDataStorage();
+    _initImageProcessor();
+}
+
+MediaData::~MediaData() = default;
+
+void MediaData::_initImageProcessor() {
 #ifdef ENABLE_OPENCV
     // Register OpenCV processor
     static bool opencv_registered = false;
@@ -23,7 +49,48 @@ MediaData::MediaData() {
 #endif
 }
 
-MediaData::~MediaData() = default;
+MediaData::MediaType MediaData::getMediaType() const {
+    switch (_storage.getStorageType()) {
+        case MediaStorageType::Empty:
+        case MediaStorageType::Video:
+            return MediaType::Video;
+        case MediaStorageType::InMemory:
+        case MediaStorageType::Images:
+            return MediaType::Images;
+        case MediaStorageType::HDF5:
+            return MediaType::HDF5;
+    }
+    return MediaType::Video;
+}
+
+std::shared_ptr<MediaData> MediaData::cloneForWorker() const {
+    auto cloned_storage = _storage.cloneForWorker(_filename, _format);
+    if (!cloned_storage.has_value()) {
+        return nullptr;
+    }
+
+    auto clone = std::make_shared<MediaData>(std::move(*cloned_storage));
+    clone->_filename = _filename;
+    clone->_format = _format;
+    clone->_display_format_bytes = _display_format_bytes;
+    clone->_width = _width;
+    clone->_height = _height;
+    clone->_bit_depth = _bit_depth;
+    if (clone->_totalFrameCount == 0 && _totalFrameCount > 0) {
+        clone->_totalFrameCount = _totalFrameCount;
+    }
+    clone->_resizeDataStorage();
+    clone->_last_loaded_frame = -1;
+    clone->_last_processed_frame = -1;
+    if (_time_frame) {
+        clone->setTimeFrame(_time_frame);
+    }
+    if (!_processor_name.empty()) {
+        clone->setImageProcessor(_processor_name);
+    }
+    clone->_identity.edit_version = 1U;
+    return clone;
+}
 
 void MediaData::bindContainerIdentity(
         std::shared_ptr<EntityRegistry> const & registry,
@@ -38,11 +105,12 @@ EntityId MediaData::bindDetachedPreview(
     EntityId const clock_id = clock_entity_id.isValid()
                                       ? clock_entity_id
                                       : (_time_frame ? _time_frame->containerId() : EntityId{0});
-    return registerDetachedPreviewContainer(_identity, registry, dmDataType(), clock_id);
+    return registerDetachedPreviewContainer(_identity, registry, DataTraits::dm_data_type, clock_id);
 }
 
 void MediaData::setFormat(DisplayFormat const format) {
-    if (_format != format) {
+    bool const changed = (_format != format);
+    if (changed) {
         _identity.bumpVersion();
     }
     _format = format;
@@ -53,11 +121,13 @@ void MediaData::setFormat(DisplayFormat const format) {
         case DisplayFormat::Color:
             _display_format_bytes = 4;
             break;
-        default:
-            _display_format_bytes = 1;
-            break;
     }
+    _storage.onDisplayFormatChanged(_format);
     _resizeDataStorage();
+    if (changed) {
+        _last_loaded_frame = -1;
+        _last_processed_frame = -1;
+    }
 }
 
 void MediaData::updateHeight(int const height) {
@@ -77,14 +147,75 @@ void MediaData::updateWidth(int const width) {
 }
 
 void MediaData::LoadMedia(std::string const & name) {
-    doLoadMedia(name);
+    _loadMediaFromStorage(name);
     _identity.bumpVersion();
 }
 
 void MediaData::LoadFrame(int const frame_id) {
-    doLoadFrame(frame_id);
+    _loadFrameFromStorage(frame_id);
 
     _last_loaded_frame = frame_id;
+}
+
+void MediaData::_loadMediaFromStorage(std::string const & name) {
+    _filename = name;
+    auto meta = _storage.loadMedia(name, _format);
+    if (!meta.has_value()) {
+        return;
+    }
+    if (meta->has_dimensions && meta->image_size.width > 0 && meta->image_size.height > 0) {
+        _width = meta->image_size.width;
+        _height = meta->image_size.height;
+    }
+    _bit_depth = meta->bit_depth;
+    _totalFrameCount = meta->total_frame_count;
+    _resizeDataStorage();
+    _last_loaded_frame = -1;
+    _last_processed_frame = -1;
+}
+
+void MediaData::_loadFrameFromStorage(int const frame_id) {
+    auto frame = _storage.loadFrame(frame_id, _format);
+    if (!frame.has_value()) {
+        return;
+    }
+    _applyDecodedFrame(std::move(*frame));
+}
+
+void MediaData::_applyDecodedFrame(DecodedMediaFrame && frame) {
+    bool dims_changed = false;
+    if (frame.image_size.width > 0 && frame.image_size.height > 0) {
+        if (_width != frame.image_size.width || _height != frame.image_size.height) {
+            _width = frame.image_size.width;
+            _height = frame.image_size.height;
+            dims_changed = true;
+        }
+    }
+
+    _bit_depth = frame.bit_depth;
+    _rawData = std::move(frame.pixels);
+
+    auto const expected_size = static_cast<std::size_t>(_height) *
+                               static_cast<std::size_t>(_width) *
+                               static_cast<std::size_t>(_display_format_bytes);
+    if (_bit_depth == BitDepth::Bit8) {
+        if (!MediaStorage::is8Bit(_processedData) ||
+            std::get<MediaStorage::ImageData8>(_processedData).size() != expected_size) {
+            _processedData = MediaStorage::ImageData8(expected_size);
+        }
+    } else {
+        if (!MediaStorage::is32Bit(_processedData) ||
+            std::get<MediaStorage::ImageData32>(_processedData).size() != expected_size) {
+            _processedData = MediaStorage::ImageData32(expected_size);
+        }
+    }
+
+    if (dims_changed || _temp_8bit_buffer.size() != expected_size) {
+        _temp_8bit_buffer.resize(expected_size);
+        _temp_32bit_buffer.resize(expected_size);
+    }
+
+    _last_processed_frame = -1;
 }
 
 std::vector<uint8_t> const & MediaData::getRawData8(int const frame_number) {

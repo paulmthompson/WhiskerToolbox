@@ -7,6 +7,8 @@
  * DataObjects hosted in a DataManager stay synchronized with the session
  * EntityRegistry (uniqueness, single ownership, reverse-index round-trips,
  * liveness, and within-frame local_index coherence).
+ *
+ * @note Diagnostic verification only; does not mutate DataManager or EntityRegistry state.
  */
 #ifndef NEURALYZER_DATAMANAGER_ENTITY_INVARIANT_CHECKER_HPP
 #define NEURALYZER_DATAMANAGER_ENTITY_INVARIANT_CHECKER_HPP
@@ -42,8 +44,7 @@ namespace Neuralyzer::Entity {
             return EntityKind::EventEntity;
         case DM_DataType::DigitalInterval:
             return EntityKind::IntervalEntity;
-        case DM_DataType::Video:
-        case DM_DataType::Images:
+        case DM_DataType::Media:
         case DM_DataType::Analog:
         case DM_DataType::RaggedAnalog:
         case DM_DataType::Tensor:

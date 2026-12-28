@@ -4,7 +4,6 @@
 
 #include "DataInspector_Widget/Inspectors/DataViewUtils.hpp"
 #include "DataManager/DataManager.hpp"
-#include "Media/Image_Data.hpp"
 #include "Media/Media_Data.hpp"
 
 #include <QHeaderView>
@@ -40,8 +39,7 @@ void ImageDataView::setActiveKey(std::string const & key) {
 
     auto media_data = _resolveData();
     if (media_data) {
-        auto * image_data = dynamic_cast<ImageData *>(media_data.get());
-        _table_model->setImages(image_data);
+        _table_model->setImages(media_data.get());
         _callback_id = media_data->addObserver([this]() { _onDataChanged(); });
     } else {
         _table_model->setImages(nullptr);
@@ -54,16 +52,13 @@ void ImageDataView::setDataObjectImpl(DataViewObjectVariant const & data,
     _active_key.clear();
     _is_detached = true;
     _display_label = label;
-    if (auto const * img_ptr = std::get_if<std::shared_ptr<ImageData>>(&data)) {
-        _detached_data = *img_ptr;
-    } else if (auto const * media_ptr = std::get_if<std::shared_ptr<MediaData>>(&data)) {
+    if (auto const * media_ptr = std::get_if<std::shared_ptr<MediaData>>(&data)) {
         _detached_data = *media_ptr;
     } else {
         _detached_data.reset();
     }
     if (_table_model) {
-        auto * image_data = _detached_data ? dynamic_cast<ImageData *>(_detached_data.get()) : nullptr;
-        _table_model->setImages(image_data);
+        _table_model->setImages(_detached_data.get());
     }
 }
 
@@ -84,8 +79,7 @@ std::shared_ptr<MediaData> ImageDataView::_resolveData() const {
 void ImageDataView::updateView() {
     if (_table_model) {
         auto media_data = _resolveData();
-        auto * image_data = media_data ? dynamic_cast<ImageData *>(media_data.get()) : nullptr;
-        _table_model->setImages(image_data);
+        _table_model->setImages(media_data.get());
     }
 }
 

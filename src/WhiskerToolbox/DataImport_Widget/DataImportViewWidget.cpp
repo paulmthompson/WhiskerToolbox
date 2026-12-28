@@ -34,8 +34,8 @@ namespace {
                     return DM_DataType::Points;
                 } else if constexpr (std::is_same_v<T, std::shared_ptr<MaskData>>) {
                     return DM_DataType::Mask;
-                } else if constexpr (std::is_same_v<T, std::shared_ptr<ImageData>>) {
-                    return DM_DataType::Images;
+                } else if constexpr (std::is_same_v<T, std::shared_ptr<MediaData>>) {
+                    return DM_DataType::Media;
                 } else if constexpr (std::is_same_v<T, std::shared_ptr<AnalogTimeSeries>>) {
                     return DM_DataType::Analog;
                 } else if constexpr (std::is_same_v<T, std::shared_ptr<DigitalEventSeries>>) {

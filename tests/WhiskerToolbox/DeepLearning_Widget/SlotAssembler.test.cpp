@@ -27,7 +27,9 @@
 #include "DeepLearning/registry/ModelRegistry.hpp"
 #include "DeepLearning/storage/DataBank.hpp"
 #include "Masks/Mask_Data.hpp"
-#include "Media/Video_Data.hpp"
+#include "Media/Media_Data.hpp"
+#include "Media/storage/MediaStorageWrapper.hpp"
+#include "Media/storage/VideoMediaStorage.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -446,14 +448,14 @@ TEST_CASE("SlotAssembler runBatchRangeOffline starting at P-frame 1 on cloned H.
     saveSplitNeuroSamForAssemblerTest(split_weights.path);
 
     auto dm = makeTestDataManagerWithTime(20);
-    auto video = std::make_shared<VideoData>();
+    auto video = std::make_shared<MediaData>(MediaStorageWrapper{VideoMediaStorage{}});
     video->LoadMedia(video_path.string());
-    // Simulate GUI Media_Widget having already displayed frame 0 on canonical VideoData
+    // Simulate GUI Media_Widget having already displayed frame 0 on canonical MediaData
     video->LoadFrame(0);
     ImageSize const vid_size = video->getImageSize();
     REQUIRE(vid_size.width > 0);
     REQUIRE(vid_size.height > 0);
-    dm->setData<VideoData>("media", video, TimeKey("time"));
+    dm->setData<MediaData>("media", video, TimeKey("time"));
     dm->setData<MaskData>("test", TimeKey("time"));
 
     SlotAssembler assembler;
@@ -482,7 +484,7 @@ TEST_CASE("SlotAssembler runBatchRangeOffline starting at P-frame 1 on cloned H.
             dl::DataManagerStaticSource{.data_key = "test", .time_offset = 0}};
     REQUIRE(assembler.captureToBank(*dm, "memory_masks_0", cap_mask, /*frame=*/0, vid_size));
 
-    // Clone VideoData for worker thread (brand-new VideoDecoder, frame 0 NOT yet decoded on clone!)
+    // Clone video MediaData for worker thread (brand-new VideoDecoder, frame 0 NOT yet decoded on clone!)
     auto cloned_media = cloneMediaForInference(*video);
     REQUIRE(cloned_media != nullptr);
     MediaOverrides overrides;
