@@ -14,6 +14,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
+#include <limits>
+#include <nlohmann/json.hpp>
 #include <rfl.hpp>
 #include <rfl/json.hpp>
 
@@ -401,4 +404,47 @@ TEST_CASE("resolveSequenceRelativePaths and relativizeSequencePaths handle RunTr
     auto const rel_nested_str = rfl::json::write(relativized.commands[2].parameters.value());
     CHECK(rel_nested_str.find("\"pipeline_path\":\"pipelines/nested.json\"") != std::string::npos);
     CHECK(rel_nested_str.find("\"pipeline_path\":\"${item}/tpl.json\"") != std::string::npos);
+}
+
+TEST_CASE("normalizeJsonNumbers(nlohmann::json&) converts integral doubles in [-2^63, 2^63) without INT64_MAX UB",
+          "[commands][variable-substitution]") {
+    nlohmann::json root = {
+            {"zero", 0.0},
+            {"negative", -42.0},
+            {"fractional", 10.5},
+            {"string_num", "10.0"},
+            {"flag", true},
+            {"nil", nullptr},
+            {"int64_min", -9223372036854775808.0},
+            {"max_exact_below_2p63", 9223372036854774784.0},
+            {"two_pow_63_out_of_range", 9223372036854775808.0},
+            {"nested", {{"arr", nlohmann::json::array({1.0, 2.25, -100.0})}}}};
+
+    normalizeJsonNumbers(root);
+
+    CHECK(root["zero"].is_number_integer());
+    CHECK(root["zero"].get<std::int64_t>() == 0);
+    CHECK(root["negative"].is_number_integer());
+    CHECK(root["negative"].get<std::int64_t>() == -42);
+    CHECK(root["fractional"].is_number_float());
+    CHECK(root["fractional"].get<double>() == 10.5);
+    CHECK(root["string_num"].is_string());
+    CHECK(root["string_num"].get<std::string>() == "10.0");
+    CHECK(root["flag"].is_boolean());
+    CHECK(root["nil"].is_null());
+
+    CHECK(root["int64_min"].is_number_integer());
+    CHECK(root["int64_min"].get<std::int64_t>() == std::numeric_limits<std::int64_t>::min());
+
+    CHECK(root["max_exact_below_2p63"].is_number_integer());
+    CHECK(root["max_exact_below_2p63"].get<std::int64_t>() == 9223372036854774784LL);
+
+    // +2^63 overflows signed int64_t and must stay a float without UB
+    CHECK(root["two_pow_63_out_of_range"].is_number_float());
+
+    CHECK(root["nested"]["arr"][0].is_number_integer());
+    CHECK(root["nested"]["arr"][0].get<std::int64_t>() == 1);
+    CHECK(root["nested"]["arr"][1].is_number_float());
+    CHECK(root["nested"]["arr"][2].is_number_integer());
+    CHECK(root["nested"]["arr"][2].get<std::int64_t>() == -100);
 }

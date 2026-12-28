@@ -164,6 +164,12 @@ inline void annotateLoadDataSchema(ParameterSchema & schema) {
     auto & overwrite = requireField(schema, "overwrite");
     overwrite.tooltip = "Allow overwriting an existing TimeFrame key (defaults to true)";
     overwrite.is_advanced = true;
+
+    auto & tensor_key = requireField(schema, "tensor_key");
+    tensor_key.tooltip =
+            "Optional non-empty DataManager key override for a companion \"__tensor__\" batch output (defaults to data_key + \"_tensor\")";
+    tensor_key.is_advanced = true;
+    tensor_key.is_hidden = true;
 }
 
 inline void annotateChangeImageSizeSchema(ParameterSchema & schema) {

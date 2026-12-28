@@ -1,3 +1,4 @@
+find_package(nlohmann_json CONFIG REQUIRED)
 find_package(reflectcpp CONFIG REQUIRED)
 
 set(COMMAND_SOURCES
@@ -103,6 +104,7 @@ target_link_libraries(Commands PRIVATE DataManager)
 target_link_libraries(Commands PRIVATE WhiskerToolbox::TimeController)
 target_link_libraries(Commands PRIVATE DataManagerIO)
 target_link_libraries(Commands PUBLIC
+    nlohmann_json::nlohmann_json
     reflectcpp::reflectcpp
     NEURALYZER_GEOMETRY
     WhiskerToolbox::ParameterSchema

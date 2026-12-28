@@ -7,7 +7,12 @@
 
 #include "CoreUtilities/json_helpers.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
 
 namespace commands {
 
@@ -148,6 +153,39 @@ std::string normalizeJsonNumbers(std::string const & json) {
     }
 
     return result;
+}
+
+void normalizeJsonNumbers(nlohmann::json & root) {
+    // -2^63 and +2^63 are exact powers of two in IEEE-754 double.
+    // Using strict `< kMaxInt64ExclusiveAsDouble` avoids the UB caused by
+    // `static_cast<double>(INT64_MAX)` rounding up to +2^63.
+    constexpr double kMinInt64AsDouble = -9223372036854775808.0;
+    constexpr double kMaxInt64ExclusiveAsDouble = 9223372036854775808.0;
+
+    std::vector<nlohmann::json *> stack;
+    stack.push_back(&root);
+
+    while (!stack.empty()) {
+        nlohmann::json * current = stack.back();
+        stack.pop_back();
+
+        if (current->is_object()) {
+            for (auto & [k, v]: current->items()) {
+                (void) k;
+                stack.push_back(&v);
+            }
+        } else if (current->is_array()) {
+            for (auto & elem: *current) {
+                stack.push_back(&elem);
+            }
+        } else if (current->is_number_float()) {
+            double const d = current->get<double>();
+            if (std::isfinite(d) && std::trunc(d) == d &&
+                d >= kMinInt64AsDouble && d < kMaxInt64ExclusiveAsDouble) {
+                *current = static_cast<std::int64_t>(d);
+            }
+        }
+    }
 }
 
 }// namespace commands

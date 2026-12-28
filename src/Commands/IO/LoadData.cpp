@@ -6,6 +6,7 @@
 #include "LoadData.hpp"
 
 #include "Core/CommandContext.hpp"
+#include "Core/VariableSubstitution.hpp"
 
 #include "DataManager/DataManager.hpp"
 #include "DataManager/DataManagerTypes.hpp"
@@ -89,6 +90,7 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
     if (!config.is_object()) {
         config = nlohmann::json::object();
     }
+    normalizeJsonNumbers(config);
     if (!config.contains("format")) {
         config["format"] = _params.format;
     }
@@ -229,7 +231,9 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
         }
 
         bool const single_result =
-                batch.results.size() == 1 && batch.results[0].name != "__tensor__";
+                !batch.always_suffix_keys &&
+                batch.results.size() == 1 &&
+                batch.results[0].name != "__tensor__";
 
         std::vector<std::string> affected_keys;
         for (std::size_t i = 0; i < batch.results.size(); ++i) {
@@ -244,7 +248,9 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
             if (single_result) {
                 key = _params.data_key;
             } else if (item.name == "__tensor__") {
-                key = _params.data_key + "_tensor";
+                key = (_params.tensor_key.has_value() && !_params.tensor_key->empty())
+                              ? *_params.tensor_key
+                              : (_params.data_key + "_tensor");
             } else if (!item.name.empty()) {
                 key = _params.data_key + "_" + item.name;
             } else {

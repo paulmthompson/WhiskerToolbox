@@ -7,6 +7,7 @@
 
 #include "Core/CommandRecorder.hpp"
 #include "Core/SequenceExecution.hpp"
+#include "Core/VariableSubstitution.hpp"
 #include "DataObjects/ChangeImageSize.hpp"
 #include "IO/LoadData.hpp"
 #include "UpsampleTimeFrame.hpp"
@@ -15,9 +16,6 @@
 #include "TimeFrame/StrongTimeTypes.hpp"
 
 #include <algorithm>
-#include <cmath>
-#include <cstdint>
-#include <limits>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <rfl/json.hpp>
@@ -29,34 +27,6 @@ namespace {
 
 [[nodiscard]] bool hasTemplatePlaceholder(std::string const & value) {
     return value.find("${") != std::string::npos;
-}
-
-/// Convert integral double values (e.g. 0.0 from rfl::Generic round-trips) back to JSON integers.
-void normalizeJsonNumbers(nlohmann::json & root) {
-    std::vector<nlohmann::json *> stack;
-    stack.push_back(&root);
-
-    while (!stack.empty()) {
-        nlohmann::json * current = stack.back();
-        stack.pop_back();
-
-        if (current->is_object()) {
-            for (auto & [k, v]: current->items()) {
-                stack.push_back(&v);
-            }
-        } else if (current->is_array()) {
-            for (auto & elem: *current) {
-                stack.push_back(&elem);
-            }
-        } else if (current->is_number_float()) {
-            double const d = current->get<double>();
-            if (std::isfinite(d) && std::trunc(d) == d &&
-                d >= static_cast<double>(std::numeric_limits<int64_t>::min()) &&
-                d <= static_cast<double>(std::numeric_limits<int64_t>::max())) {
-                *current = static_cast<int64_t>(d);
-            }
-        }
-    }
 }
 
 /// Parse a CommandDescriptor's parameters into a normalized nlohmann::json object.
