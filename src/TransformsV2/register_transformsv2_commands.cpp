@@ -6,7 +6,7 @@
 #include "TransformsV2/register_transformsv2_commands.hpp"
 
 #include "Commands/Core/CommandRegistry.hpp"
-#include "DataManager/JsonPipeline/JsonPipelineRunner.hpp"
+#include "Commands/Core/Validation.hpp"
 #include "DataManager/utils/DataTypeIndexBridge.hpp"
 #include "TransformsV2/Commands/RunTransformsV2Pipeline.hpp"
 #include "TransformsV2/Commands/RunTransformsV2PipelineAtTime.hpp"
@@ -23,25 +23,26 @@ namespace Neuralyzer::Transforms::V2 {
 
 namespace {
 
-[[nodiscard]] DataManagerPipeline::SubPipelineValidationResult validateLoadedSubPipeline(
+[[nodiscard]] commands::SubPayloadValidationResult validateLoadedSubPipeline(
         TransformPipeline const & pipeline,
         std::optional<DM_DataType> const input_type) {
-    DataManagerPipeline::SubPipelineValidationResult result;
+    commands::SubPayloadValidationResult result;
 
     if (!input_type.has_value()) {
-        result.m_valid = true;
+        result.valid = true;
         return result;
     }
 
-    auto const input_container = Neuralyzer::TypeTraits::tryDmDataTypeToContainerTypeIndex(*input_type);
+    auto const input_container =
+            Neuralyzer::TypeTraits::tryDmDataTypeToContainerTypeIndex(*input_type);
     if (!input_container.has_value()) {
-        result.m_valid = true;
+        result.valid = true;
         return result;
     }
 
     if (pipeline.empty()) {
-        result.m_valid = true;
-        result.m_output_type = input_type;
+        result.valid = true;
+        result.output_type = input_type;
         return result;
     }
 
@@ -53,10 +54,10 @@ namespace {
 
     auto const chain = resolveTypeChain(*input_container, step_names);
     if (!chain.all_valid) {
-        result.m_valid = false;
+        result.valid = false;
         for (std::size_t i = 0; i < chain.steps.size(); ++i) {
             if (!chain.steps[i].is_valid) {
-                result.m_errors.push_back(
+                result.errors.push_back(
                         "step " + std::to_string(i) + " ('" + step_names[i] +
                         "') is incompatible with input container type '" +
                         chain.steps[i].input_type_name + "'");
@@ -65,32 +66,23 @@ namespace {
         return result;
     }
 
-    result.m_valid = true;
-    result.m_output_type = Neuralyzer::TypeTraits::containerTypeIndexToDmDataType(chain.output_container_type);
+    result.valid = true;
+    result.output_type =
+            Neuralyzer::TypeTraits::containerTypeIndexToDmDataType(chain.output_container_type);
     return result;
 }
 
-[[nodiscard]] DataManagerPipeline::SubPipelineValidationResult validateSubPipelineFile(
-        std::string const & pipeline_path,
+[[nodiscard]] commands::SubPayloadValidationResult validateTransformsV2SubPayload(
+        commands::SubPayloadSourceKind const source_kind,
+        std::string const & payload,
         std::optional<DM_DataType> const input_type) {
-    auto pipeline_res = Examples::loadPipelineFromFile(pipeline_path);
+    auto pipeline_res = (source_kind == commands::SubPayloadSourceKind::FilePath)
+                                ? Examples::loadPipelineFromFile(payload)
+                                : Examples::loadPipelineFromJson(payload);
     if (!pipeline_res) {
-        DataManagerPipeline::SubPipelineValidationResult result;
-        result.m_valid = false;
-        result.m_errors.emplace_back(pipeline_res.error().what());
-        return result;
-    }
-    return validateLoadedSubPipeline(pipeline_res.value(), input_type);
-}
-
-[[nodiscard]] DataManagerPipeline::SubPipelineValidationResult validateSubPipelineJson(
-        std::string const & pipeline_json,
-        std::optional<DM_DataType> const input_type) {
-    auto pipeline_res = Examples::loadPipelineFromJson(pipeline_json);
-    if (!pipeline_res) {
-        DataManagerPipeline::SubPipelineValidationResult result;
-        result.m_valid = false;
-        result.m_errors.emplace_back(pipeline_res.error().what());
+        commands::SubPayloadValidationResult result;
+        result.valid = false;
+        result.errors.emplace_back(pipeline_res.error().what());
         return result;
     }
     return validateLoadedSubPipeline(pipeline_res.value(), input_type);
@@ -136,8 +128,10 @@ void register_transformsv2_commands() {
                 commands::annotateRunTransformsV2PipelineSchema);
     }
 
-    DataManagerPipeline::setTransformsV2SubPipelineValidator(validateSubPipelineFile);
-    DataManagerPipeline::setTransformsV2InlineSubPipelineValidator(validateSubPipelineJson);
+    commands::registerCommandSubPayloadValidator(
+            "RunTransformsV2Pipeline", validateTransformsV2SubPayload);
+    commands::registerCommandSubPayloadValidator(
+            "RunTransformsV2PipelineAtTime", validateTransformsV2SubPayload);
 }
 
 }// namespace Neuralyzer::Transforms::V2

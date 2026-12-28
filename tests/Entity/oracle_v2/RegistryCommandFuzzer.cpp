@@ -439,7 +439,11 @@ void runFuzzSeed(
                 commands::executeSequence(seq, step_ctx, /*stop_on_error=*/true);
         ++out.total_exec_attempts;
 
-        if (seq_res.executed_commands.empty()) {
+        bool const failed_to_instantiate =
+                (seq_res.result.success && seq_res.executed_commands.empty()) ||
+                (!seq_res.result.success &&
+                 seq_res.result.error_message.starts_with("Unknown command '"));
+        if (failed_to_instantiate) {
             fail_seed(
                     step,
                     info.name,
@@ -449,8 +453,10 @@ void runFuzzSeed(
             return;
         }
 
-        std::unique_ptr<commands::ICommand> executed_cmd =
-                std::move(seq_res.executed_commands.front());
+        std::unique_ptr<commands::ICommand> executed_cmd;
+        if (!seq_res.executed_commands.empty()) {
+            executed_cmd = std::move(seq_res.executed_commands.front());
+        }
 
         seed_trace.push_back(
                 "step " + std::to_string(step) + ": " + info.name + "(" + raw_params_json +

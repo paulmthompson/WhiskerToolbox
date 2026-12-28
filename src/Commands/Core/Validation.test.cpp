@@ -572,3 +572,59 @@ TEST_CASE("validateSequence returns valid for empty sequence",
     CHECK(result.errors.empty());
     CHECK(result.warnings.empty());
 }
+
+TEST_CASE("SubPayloadValidationResult defaults fail-closed and per-command registry round-trips cleanly",
+          "[commands][validation][subpayload]") {
+    SubPayloadValidationResult const default_res;
+    CHECK_FALSE(default_res.valid);
+    CHECK(default_res.errors.empty());
+    CHECK_FALSE(default_res.output_type.has_value());
+
+    std::string const test_cmd = "__UnitTestSubPayloadCommand__";
+    CHECK(findCommandSubPayloadValidator(test_cmd) == nullptr);
+
+    struct ScopedUnregister {
+        std::string name;
+        ~ScopedUnregister() { registerCommandSubPayloadValidator(name, {}); }
+    } const cleanup{test_cmd};
+
+    registerCommandSubPayloadValidator(
+            test_cmd,
+            [](SubPayloadSourceKind const kind,
+               std::string const & payload,
+               std::optional<DM_DataType> const input_type) {
+                SubPayloadValidationResult r;
+                if (kind == SubPayloadSourceKind::FilePath) {
+                    r.valid = (payload == "ok.json");
+                    r.output_type = input_type;
+                    if (!r.valid) {
+                        r.errors.emplace_back("bad path");
+                    }
+                } else {
+                    r.valid = !payload.empty();
+                    r.output_type = DM_DataType::Tensor;
+                }
+                return r;
+            });
+
+    auto const * validator = findCommandSubPayloadValidator(test_cmd);
+    REQUIRE(validator != nullptr);
+
+    auto const file_ok =
+            (*validator)(SubPayloadSourceKind::FilePath, "ok.json", DM_DataType::Analog);
+    CHECK(file_ok.valid);
+    CHECK(file_ok.output_type == DM_DataType::Analog);
+
+    auto const file_bad = (*validator)(SubPayloadSourceKind::FilePath, "bad.json", std::nullopt);
+    CHECK_FALSE(file_bad.valid);
+    REQUIRE(file_bad.errors.size() == 1U);
+
+    auto const inline_ok =
+            (*validator)(SubPayloadSourceKind::InlineJson, R"({"steps":[]})", DM_DataType::Points);
+    CHECK(inline_ok.valid);
+    CHECK(inline_ok.output_type == DM_DataType::Tensor);
+
+    // Passing an empty callback unregisters the entry cleanly
+    registerCommandSubPayloadValidator(test_cmd, {});
+    CHECK(findCommandSubPayloadValidator(test_cmd) == nullptr);
+}

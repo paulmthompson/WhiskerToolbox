@@ -25,6 +25,9 @@
 #include <rfl/DefaultIfMissing.hpp>
 #include <rfl/json.hpp>
 
+#include <unordered_map>
+#include <utility>
+
 namespace commands {
 
 std::vector<std::string> findUnresolvedVariables(std::string const & input) {
@@ -384,6 +387,39 @@ ValidationResult validateSequence(
     }
 
     return result;
+}
+
+namespace {
+
+std::unordered_map<std::string, CommandSubPayloadValidator> & subPayloadValidatorRegistry() {
+    static std::unordered_map<std::string, CommandSubPayloadValidator> registry;
+    return registry;
+}
+
+}// namespace
+
+void registerCommandSubPayloadValidator(
+        std::string command_name,
+        CommandSubPayloadValidator validator) {
+    if (command_name.empty()) {
+        return;
+    }
+    auto & reg = subPayloadValidatorRegistry();
+    if (validator) {
+        reg.insert_or_assign(std::move(command_name), std::move(validator));
+    } else {
+        reg.erase(command_name);
+    }
+}
+
+CommandSubPayloadValidator const * findCommandSubPayloadValidator(
+        std::string const & command_name) {
+    auto const & reg = subPayloadValidatorRegistry();
+    auto const it = reg.find(command_name);
+    if (it == reg.end() || !it->second) {
+        return nullptr;
+    }
+    return &it->second;
 }
 
 }// namespace commands

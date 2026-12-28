@@ -264,27 +264,35 @@ void normalizeJsonNumbers(nlohmann::json & root);
 ```
 
 ```cpp
-// MODIFY (Phase 1): src/Commands/Core/Validation.hpp
-// Hosts the thin sub-pipeline validator callback so TransformsV2 registers into Commands
-// and JsonPipelineValidator consumes it without TransformsV2 ever linking JsonPipeline.
+// MODIFY (Phase 1c): src/Commands/Core/Validation.hpp
+// Command-agnostic per-command sub-payload static validator sidecar registry so TransformsV2
+// (and any other command provider) registers into Commands and JsonPipelineValidator queries it
+// privately without leaking TransformsV2 vocabulary into Commands or Commands headers into DataManager.
 #include "DataTypeEnum/DM_DataType.hpp"
+#include <cstdint>
 #include <functional>
 #include <optional>
 
 namespace commands {
 
-struct SubPipelineValidationResult {
-    bool m_valid = false; ///< Fail-closed default matching existing JsonPipelineRunner.hpp
-    std::vector<std::string> m_errors;
-    std::optional<DM_DataType> m_output_type;
+struct SubPayloadValidationResult {
+    bool valid = false;                    ///< Fail-closed default
+    std::vector<std::string> errors;
+    std::optional<DM_DataType> output_type;
 };
 
-using TransformsV2SubPipelineValidator = std::function<SubPipelineValidationResult(
-        std::string const & pipeline_path,
+enum class SubPayloadSourceKind : std::uint8_t { FilePath, InlineJson };
+
+using CommandSubPayloadValidator = std::function<SubPayloadValidationResult(
+        SubPayloadSourceKind source_kind,
+        std::string const & payload,
         std::optional<DM_DataType> input_type)>;
 
-void setTransformsV2SubPipelineValidator(TransformsV2SubPipelineValidator validator);
-[[nodiscard]] TransformsV2SubPipelineValidator const & getTransformsV2SubPipelineValidator();
+void registerCommandSubPayloadValidator(
+        std::string command_name,
+        CommandSubPayloadValidator validator);
+[[nodiscard]] CommandSubPayloadValidator const * findCommandSubPayloadValidator(
+        std::string const & command_name);
 
 } // namespace commands
 ```
@@ -676,9 +684,9 @@ Every phase leaves the workspace cleanly buildable, `clang-format` / `clang-tidy
      - Add `std::function<bool()> should_cancel;` to `CommandContext` (`CommandContext.hpp`) and check it before each command in `SequenceExecution.cpp:141`.
      - In `SequenceExecution.cpp:214–231`, push `cmd` onto `seq_result.executed_commands` **only when `cmd_result.success` is `true`** (never retain failed `ICommand` instances that fail on `undo()`).
      - Add `SequenceUndoPolicy undo_policy = SequenceUndoPolicy::PerCommand` (`PerCommand`, `AtomicComposite`, `Suppress`) to `CommandDispatcher::dispatchSequence` (`CommandDispatcher.{hpp,cpp}`). Under `AtomicComposite`, wrap all undoable commands in `executed_commands` into a single LIFO `CompositeUndoCommand` forwarded to `_undo_sink` whenever non-empty (including partial-success runs under `stop_on_error == false`); under `Suppress`, do not invoke `_undo_sink`.
-  6. **Move `TransformsV2SubPipelineValidator` hook into `Commands/Core/Validation.{hpp,cpp}`:**
-     - Host `SubPipelineValidationResult` (keeping fail-closed `bool m_valid = false;`), `TransformsV2SubPipelineValidator`, `setTransformsV2SubPipelineValidator`, and `getTransformsV2SubPipelineValidator` in `src/Commands/Core/Validation.{hpp,cpp}` (with a forwarding alias in `JsonPipelineRunner.hpp` until Phase 3).
-     - Point `src/TransformsV2/register_transformsv2_commands.cpp` and `src/DataManager/JsonPipeline/JsonPipelineValidator.cpp` to `Commands/Core/Validation.hpp`.
+  6. **Add command-agnostic `CommandSubPayloadValidator` sidecar registry in `Commands/Core/Validation.{hpp,cpp}`:**
+     - Host `SubPayloadValidationResult` (fail-closed `bool valid = false;`), `SubPayloadSourceKind` (`FilePath`, `InlineJson`), `CommandSubPayloadValidator`, `registerCommandSubPayloadValidator`, and `findCommandSubPayloadValidator` in `src/Commands/Core/Validation.{hpp,cpp}` (zero `TransformsV2` vocabulary in `Commands`, and zero `#include "Commands/..."` leaked in `JsonPipelineRunner.hpp`).
+     - Register `"RunTransformsV2Pipeline"` and `"RunTransformsV2PipelineAtTime"` validators in `src/TransformsV2/register_transformsv2_commands.cpp` and query `commands::findCommandSubPayloadValidator(cmd_name)` privately in `src/DataManager/JsonPipeline/JsonPipelineValidator.cpp` (eliminating all `JsonPipeline` includes from `TransformsV2`).
   7. **Add 4 undoable `TimeFrame` commands in `src/Commands/` & enroll in `ShadowOracle` `CommandFuzzCatalog`:**
      - `DeclareTimeFrame.{hpp,cpp}`: when `hasTime(time_key)` is already true, fail if `reject_if_populated && getTotalFrameCount() > 0`, else no-op with `_created_stub = false`; when `_created_stub` is true, `undo()` verifies no live container in `DataManager` references `_declared_clock_id` before calling `removeTime`.
      - `CreateLinearTimeFrame.{hpp,cpp}`: synthesizes uniform `TimeFrame` (`count`, `start_tick`, `step_ticks`, `overwrite = true`) with full rename-safe undo snapshots (`_output_clock_id` / `_previous_tf` / `_previous_origin` / `_previous_file_origin`) and `ContainerOrigin::Derived`.
@@ -776,7 +784,7 @@ Every phase leaves the workspace cleanly buildable, `clang-format` / `clang-tidy
 
 - [x] **Phase 1a:** Add uniform `T::storageTimeBounds()` across the 6 Tier-1 container roots (covering all 9 `DM_DataType`s in $O(1)$ except unsorted `RowType::Interval` rows, returning `std::nullopt` for relative-time events and `Ordinal`/`EntityId` tensors), add `StorageTimeBounds` + branchless `DataManager::getStorageTimeBounds(EntityId / std::string_view)`, add overflow-safe `createLinearTimeFrame` (`TimeFrame(std::vector<ClockTicks>)`) in `DerivedTimeFrame.{hpp,cpp}`, fix `createDerivedTimeFrame(Intervals)` (`getStoredInterval` + `source_timeframe`), guard `!storesRelativeTimes()` in `createDerivedTimeFrame(Events)`, bounds-check `stored_index` in both `createDerivedTimeFrame` overloads, and add `_notifyObservers()` to `DataManager::removeTime`
 - [x] **Phase 1b:** Consolidate `normalizeJsonNumbers(nlohmann::json &)` in `Commands/Core/VariableSubstitution.{hpp,cpp}` (fixing `INT64_MAX` UB) and call in **both** `LoadData::execute` and `SaveData::execute` (also shared with `Diagnostics Step 1.5a` `inline_pipeline` / `inline_design`); add `BatchLoadResult::always_suffix_keys` + optional empty-safe `LoadDataParams::tensor_key`; retire `dlc_csv` `scaled_width`/`scaled_height` in legacy JSON configs
-- [ ] **Phase 1c:** Add `CommandContext::should_cancel` and fix `SequenceExecution` to retain only succeeded commands; add 3-state `SequenceUndoPolicy` (`PerCommand`, `AtomicComposite`, `Suppress`) in `CommandDispatcher::dispatchSequence`; move `TransformsV2SubPipelineValidator` hook (`m_valid = false` default) into `Commands/Core/Validation.{hpp,cpp}`
+- [x] **Phase 1c:** Add `CommandContext::should_cancel` and fix `SequenceExecution` to retain only succeeded commands; add 3-state `SequenceUndoPolicy` (`PerCommand`, `AtomicComposite`, `Suppress`) in `CommandDispatcher::dispatchSequence`; add command-agnostic `CommandSubPayloadValidator` sidecar registry (`valid = false` default) in `Commands/Core/Validation.{hpp,cpp}` and decouple `TransformsV2` from `JsonPipelineRunner.hpp`
 - [ ] **Phase 1d:** Add undoable `DeclareTimeFrame` (no-op when already present & `!reject_if_populated`), `CreateLinearTimeFrame`, `CreateDerivedTimeFrame` (2-input `OpNode`), and `CreateMaxValueTimeFrame` (1-`DataContainer` `OpNode`) commands; wire `register_core_commands`, non-empty `CommandUIHints` tooltips, `Validation`, `ShadowOracle` `CommandFuzzCatalog` (`31 / 31` core commands), `LoadConfigBuilder` (post-dedup topological Tier 0–3 classification + `DeclareTimeFrame` synthesis when both consumer & Tier-3 producer are selected), and `JsonPipelineValidator`
 - [ ] **Phase 2a:** Harden `JsonPipelineResolver::resolvePipelinePaths` (`{loop}` placeholders + `"max_value"` / `"linear"`) and `JsonPipelineIO` (`*`/`?` globs as dynamic); implement `JsonConfigCompiler` (whole-root `resolveJsonPipeline` covering `"python"`, `"clocks"`, `"loops"`, `"data"`, and V1 `"transformations"`, regex-free glob resolver omitting missing files & recording `non_fatal_errors` when `probe_filesystem=true`, `CreateLinearTimeFrame` lowering, `tensor_key` only when `use_tensor_backed=true`, `ChangeImageSize` with `original_width`/`height`, no `file_time`/`linear` stubbing, topo-sorted synthetic clocks, command-indexed explicit color hints)
 - [ ] **Phase 2b:** Rewrite `JsonConfigLoading.cpp` onto `commands::register_core_commands()` + `JsonConfigCompiler` + `plan.python_config` + `commands::executeSequence` (per-key `dm->getType` / `MediaType` `DataInfo` projection, `load_errors_out` fail-fast forwarding for `JsonPipelineRunner`, `explicit_clocks` + `auto_declared_clocks` validation → `ensureDefaultTimeFrameFallback` → V1 transforms, preserving `m_command_observer` scope); delete legacy loader/switch/CSV-prefilter/`dlc_csv`/`clock_mappings` scaffolding; update `JsonConfigLoading.qmd` & add regression tests (with C++ mock multi-channel non-CSV loader in `test_data_manager`)

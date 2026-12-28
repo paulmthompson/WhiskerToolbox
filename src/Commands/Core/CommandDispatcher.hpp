@@ -1,6 +1,13 @@
 /**
  * @file CommandDispatcher.hpp
- * @brief Qt-free session command dispatcher owning a CommandObserverHub and undo sink.
+ * @brief Qt-free session command dispatcher owning a `CommandObserverHub` and configurable undo routing.
+ *
+ * Wraps `executeSequence()` with session-level `DataManager`, `TimeController`, and observer-hub
+ * injection while routing executed undoable `ICommand` instances to an optional `UndoableCommandSink`
+ * according to `SequenceUndoPolicy` (`PerCommand`, `AtomicComposite`, or `Suppress`).
+ *
+ * @note Owns session dispatch context assembly and undo-sink policy routing; undo-stack storage and
+ *       UI presentation belong to upper-layer consumers.
  */
 
 #ifndef COMMAND_DISPATCHER_HPP
@@ -10,6 +17,7 @@
 #include "Commands/Core/ICommandObserver.hpp"
 #include "Commands/Core/SequenceExecution.hpp"
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -21,6 +29,16 @@ class TimeController;
 namespace commands {
 
 struct CommandSequenceDescriptor;
+
+/**
+ * @brief Policy governing how `CommandDispatcher::dispatchSequence()` forwards executed undoable
+ *        commands to its configured `UndoableCommandSink`.
+ */
+enum class SequenceUndoPolicy : std::uint8_t {
+    PerCommand,     ///< Default: forward each undoable command individually when the sequence succeeds overall
+    AtomicComposite,///< Wrap all succeeded undoable commands into one LIFO composite ICommand (even on partial failure)
+    Suppress,       ///< Do not forward any commands to UndoableCommandSink (e.g. non-interactive replay)
+};
 
 /**
  * @brief Central Qt-free session command runner (main-thread / single-owner).
@@ -101,18 +119,27 @@ public:
     /**
      * @brief Execute a command sequence through this dispatcher.
      *
-     * Notifies all registered observers and, on overall success, forwards any executed
-     * undoable `ICommand` instances to the configured `UndoableCommandSink`.
+     * Notifies all registered observers and routes executed undoable `ICommand` instances
+     * to the configured `UndoableCommandSink` according to @p undo_policy:
+     *   - `SequenceUndoPolicy::PerCommand`: forwards each undoable command individually when
+     *     overall `seq_result.result.success` is `true`.
+     *   - `SequenceUndoPolicy::AtomicComposite`: bundles all succeeded undoable commands into a
+     *     single LIFO composite `ICommand` whenever at least one undoable command succeeded
+     *     (including partial-success runs under `stop_on_error == false` or cancellation).
+     *   - `SequenceUndoPolicy::Suppress`: never invokes `UndoableCommandSink`.
      *
      * @param seq Command sequence descriptor to execute.
      * @param stop_on_error If true, stop on the first failing command.
      * @param extra_runtime_vars Optional additional runtime template variables.
-     * @return SequenceResult from `executeSequence()`.
+     * @param undo_policy Undo-sink forwarding policy (defaults to `SequenceUndoPolicy::PerCommand`).
+     * @return SequenceResult from `executeSequence()` with transferred undoable commands removed
+     *         from `executed_commands`.
      */
     SequenceResult dispatchSequence(
             CommandSequenceDescriptor const & seq,
             bool stop_on_error = true,
-            std::map<std::string, std::string> extra_runtime_vars = {});
+            std::map<std::string, std::string> extra_runtime_vars = {},
+            SequenceUndoPolicy undo_policy = SequenceUndoPolicy::PerCommand);
 
     /**
      * @brief Execute a single command through this dispatcher.
