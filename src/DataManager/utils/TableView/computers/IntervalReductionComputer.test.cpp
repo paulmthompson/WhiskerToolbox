@@ -133,19 +133,16 @@ private:
      */
     void createBehaviorIntervals() {
         // Create behavior periods for testing
-        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>();
-
-        // Period 1: time 10-20 (corresponds to signal indices 5-10)
-        behavior_intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
-
-        // Period 2: time 30-40 (corresponds to signal indices 15-20)
-        behavior_intervals->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
-
-        // Period 3: time 60-80 (corresponds to signal indices 30-40)
-        behavior_intervals->addEvent(TimeFrameIndex(60), TimeFrameIndex(80));
-
-        // Period 4: time 90-100 (corresponds to signal indices 45-50)
-        behavior_intervals->addEvent(TimeFrameIndex(90), TimeFrameIndex(100));
+        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        // Period 1: time 10-20 (corresponds to signal indices 5-10)
+                        TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)},
+                        // Period 2: time 30-40 (corresponds to signal indices 15-20)
+                        TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)},
+                        // Period 3: time 60-80 (corresponds to signal indices 30-40)
+                        TimeFrameInterval{TimeFrameIndex(60), TimeFrameIndex(80)},
+                        // Period 4: time 90-100 (corresponds to signal indices 45-50)
+                        TimeFrameInterval{TimeFrameIndex(90), TimeFrameIndex(100)}});
 
         m_data_manager->setData<DigitalIntervalSeries>("BehaviorPeriods", behavior_intervals, TimeKey("behavior_time"));
     }
@@ -503,15 +500,12 @@ TEST_CASE_METHOD(IntervalReductionTestFixture, "DM - TV - IntervalReductionCompu
         auto behavior_source = dm.getData<DigitalIntervalSeries>("BehaviorPeriods");
         REQUIRE(behavior_source != nullptr);
 
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0),
-                TimeFrameIndex(100),
-                *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         // Convert to TimeFrameIntervals for row selector
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         REQUIRE(row_intervals.size() == 4);

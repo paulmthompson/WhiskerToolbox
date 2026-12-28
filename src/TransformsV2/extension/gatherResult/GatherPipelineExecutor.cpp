@@ -211,7 +211,7 @@ namespace {
 
 template<typename T>
 concept GatherablePipelineSource =
-        (ViewableDataType<T> || ViewableDataTypeInt64<T> || ClockTicksViewableDataType<T>) &&
+        ClockTicksViewableDataType<T> &&
         requires { typename element_type_of<T>::type; };
 
 [[nodiscard]] std::expected<std::vector<float>, PipelineError> gatherAndExecutePipelineImpl(

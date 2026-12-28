@@ -52,7 +52,7 @@ TEST_CASE("AnalogTimeSeries - Core functionality", "[analog][timeseries][core]")
         REQUIRE(time_data == std::vector<TimeFrameIndex>{TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30), TimeFrameIndex(40), TimeFrameIndex(50)});
     }
 }
-TEST_CASE("AnalogTimeSeries - getDataInTimeFrameIndexRange functionality", "[analog][timeseries][span_range]") {
+TEST_CASE("AnalogTimeSeries - getDataInRange functionality", "[analog][timeseries][span_range]") {
 
     SECTION("Basic range extraction - sparse data") {
         // Create data with irregular TimeFrameIndex spacing
@@ -65,7 +65,7 @@ TEST_CASE("AnalogTimeSeries - getDataInTimeFrameIndexRange functionality", "[ana
         AnalogTimeSeries series(data, times);
 
         // Test exact range [5, 20] - should include indices 1, 2, 3, 4 (values 20.0f, 30.0f, 40.0f, 50.0f)
-        auto span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(5), TimeFrameIndex(20));
+        auto span = series.getDataInRange(ClockTicks(5), ClockTicks(20));
         REQUIRE(span.size() == 4);
         REQUIRE(span[0] == 20.0f);// TimeFrameIndex(5)
         REQUIRE(span[1] == 30.0f);// TimeFrameIndex(7)
@@ -73,18 +73,18 @@ TEST_CASE("AnalogTimeSeries - getDataInTimeFrameIndexRange functionality", "[ana
         REQUIRE(span[3] == 50.0f);// TimeFrameIndex(20)
 
         // Test boundary approximation [3, 50] - should find >= 3 (starts at 5) and <= 50 (ends at 20)
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(3), TimeFrameIndex(50));
+        span = series.getDataInRange(ClockTicks(3), ClockTicks(50));
         REQUIRE(span.size() == 4);
         REQUIRE(span[0] == 20.0f);// TimeFrameIndex(5) - first >= 3
         REQUIRE(span[3] == 50.0f);// TimeFrameIndex(20) - last <= 50
 
         // Test single element range [100, 100]
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(100), TimeFrameIndex(100));
+        span = series.getDataInRange(ClockTicks(100), ClockTicks(100));
         REQUIRE(span.size() == 1);
         REQUIRE(span[0] == 60.0f);// TimeFrameIndex(100)
 
         // Test larger range [200, 500]
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(200), TimeFrameIndex(500));
+        span = series.getDataInRange(ClockTicks(200), ClockTicks(500));
         REQUIRE(span.size() == 4);
         REQUIRE(span[0] == 70.0f); // TimeFrameIndex(200)
         REQUIRE(span[1] == 80.0f); // TimeFrameIndex(250)
@@ -100,32 +100,32 @@ TEST_CASE("AnalogTimeSeries - getDataInTimeFrameIndexRange functionality", "[ana
         AnalogTimeSeries series(data, times);
 
         // Test range that includes all data [0, 15]
-        auto span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(0), TimeFrameIndex(15));
+        auto span = series.getDataInRange(ClockTicks(0), ClockTicks(15));
         REQUIRE(span.size() == 5);
         for (size_t i = 0; i < span.size(); ++i) {
             REQUIRE(span[i] == data[i]);
         }
 
         // Test range before all data [0, 1] - should be empty
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(0), TimeFrameIndex(1));
+        span = series.getDataInRange(ClockTicks(0), ClockTicks(1));
         REQUIRE(span.empty());
 
         // Test range after all data [11, 20] - should be empty
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(11), TimeFrameIndex(20));
+        span = series.getDataInRange(ClockTicks(11), ClockTicks(20));
         REQUIRE(span.empty());
 
         // Test inverted range [10, 2] - should be empty
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(10), TimeFrameIndex(2));
+        span = series.getDataInRange(ClockTicks(10), ClockTicks(2));
         REQUIRE(span.empty());
 
         // Test partial overlap at start [1, 5] - should get TimeFrameIndex(2) and TimeFrameIndex(4)
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(1), TimeFrameIndex(5));
+        span = series.getDataInRange(ClockTicks(1), ClockTicks(5));
         REQUIRE(span.size() == 2);
         REQUIRE(span[0] == 10.0f);// TimeFrameIndex(2)
         REQUIRE(span[1] == 20.0f);// TimeFrameIndex(4)
 
         // Test partial overlap at end [7, 15] - should get TimeFrameIndex(8) and TimeFrameIndex(10)
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(7), TimeFrameIndex(15));
+        span = series.getDataInRange(ClockTicks(7), ClockTicks(15));
         REQUIRE(span.size() == 2);
         REQUIRE(span[0] == 40.0f);// TimeFrameIndex(8)
         REQUIRE(span[1] == 50.0f);// TimeFrameIndex(10)
@@ -139,21 +139,21 @@ TEST_CASE("AnalogTimeSeries - getDataInTimeFrameIndexRange functionality", "[ana
         AnalogTimeSeries series(data, times);
 
         // Test exact range [101, 103]
-        auto span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(101), TimeFrameIndex(103));
+        auto span = series.getDataInRange(ClockTicks(101), ClockTicks(103));
         REQUIRE(span.size() == 3);
         REQUIRE(span[0] == 2.2f);// TimeFrameIndex(101)
         REQUIRE(span[1] == 3.3f);// TimeFrameIndex(102)
         REQUIRE(span[2] == 4.4f);// TimeFrameIndex(103)
 
         // Test boundary approximation [99, 105] - should get all data
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(99), TimeFrameIndex(105));
+        span = series.getDataInRange(ClockTicks(99), ClockTicks(105));
         REQUIRE(span.size() == 5);
         for (size_t i = 0; i < span.size(); ++i) {
             REQUIRE(span[i] == data[i]);
         }
 
         // Test range within bounds [102, 102] - single element
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(102), TimeFrameIndex(102));
+        span = series.getDataInRange(ClockTicks(102), ClockTicks(102));
         REQUIRE(span.size() == 1);
         REQUIRE(span[0] == 3.3f);
     }
@@ -164,21 +164,21 @@ TEST_CASE("AnalogTimeSeries - getDataInTimeFrameIndexRange functionality", "[ana
         AnalogTimeSeries series(data, data.size());// Dense storage from TimeFrameIndex(0)
 
         // Test range [1, 3]
-        auto span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(1), TimeFrameIndex(3));
+        auto span = series.getDataInRange(ClockTicks(1), ClockTicks(3));
         REQUIRE(span.size() == 3);
         REQUIRE(span[0] == 6.6f);// TimeFrameIndex(1)
         REQUIRE(span[1] == 7.7f);// TimeFrameIndex(2)
         REQUIRE(span[2] == 8.8f);// TimeFrameIndex(3)
 
         // Test range including start [0, 2]
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(0), TimeFrameIndex(2));
+        span = series.getDataInRange(ClockTicks(0), ClockTicks(2));
         REQUIRE(span.size() == 3);
         REQUIRE(span[0] == 5.5f);// TimeFrameIndex(0)
         REQUIRE(span[1] == 6.6f);// TimeFrameIndex(1)
         REQUIRE(span[2] == 7.7f);// TimeFrameIndex(2)
 
         // Test all data [0, 4]
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(0), TimeFrameIndex(4));
+        span = series.getDataInRange(ClockTicks(0), ClockTicks(4));
         REQUIRE(span.size() == 5);
         for (size_t i = 0; i < span.size(); ++i) {
             REQUIRE(span[i] == data[i]);
@@ -192,21 +192,21 @@ TEST_CASE("AnalogTimeSeries - getDataInTimeFrameIndexRange functionality", "[ana
         AnalogTimeSeries series(data, times);
 
         // Test exact match [50, 50]
-        auto span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(50), TimeFrameIndex(50));
+        auto span = series.getDataInRange(ClockTicks(50), ClockTicks(50));
         REQUIRE(span.size() == 1);
         REQUIRE(span[0] == 42.0f);
 
         // Test range that includes the point [40, 60]
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(40), TimeFrameIndex(60));
+        span = series.getDataInRange(ClockTicks(40), ClockTicks(60));
         REQUIRE(span.size() == 1);
         REQUIRE(span[0] == 42.0f);
 
         // Test range before the point [30, 40]
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(30), TimeFrameIndex(40));
+        span = series.getDataInRange(ClockTicks(30), ClockTicks(40));
         REQUIRE(span.empty());
 
         // Test range after the point [60, 70]
-        span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(60), TimeFrameIndex(70));
+        span = series.getDataInRange(ClockTicks(60), ClockTicks(70));
         REQUIRE(span.empty());
     }
 
@@ -214,7 +214,7 @@ TEST_CASE("AnalogTimeSeries - getDataInTimeFrameIndexRange functionality", "[ana
         AnalogTimeSeries series;// Default constructor creates empty series
 
         // Test any range on empty series
-        auto span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(0), TimeFrameIndex(10));
+        auto span = series.getDataInRange(ClockTicks(0), ClockTicks(10));
         REQUIRE(span.empty());
     }
 
@@ -225,7 +225,7 @@ TEST_CASE("AnalogTimeSeries - getDataInTimeFrameIndexRange functionality", "[ana
 
         AnalogTimeSeries series(data, times);
 
-        auto span = series.getDataInTimeFrameIndexRange(TimeFrameIndex(20), TimeFrameIndex(40));
+        auto span = series.getDataInRange(ClockTicks(20), ClockTicks(40));
 
         // Verify span properties
         REQUIRE(span.size() == 3);
@@ -265,27 +265,27 @@ TEST_CASE("AnalogTimeSeries - Time-Value Range Interface", "[analog][timeseries]
         AnalogTimeSeries series(data, times);
 
         // Test range-based for loop iteration
-        auto range = series.getTimeValueRangeInTimeFrameIndexRange(TimeFrameIndex(3), TimeFrameIndex(9));
+        auto range = series.viewInRange(ClockTicks(3), ClockTicks(9));
 
-        std::vector<TimeFrameIndex> collected_times;
+        std::vector<ClockTicks> collected_times;
         std::vector<float> collected_values;
 
         for (auto const & point: range) {
-            collected_times.push_back(point.time_frame_index);
+            collected_times.push_back(point.time());
             collected_values.push_back(point.value());
         }
 
-        // Should get TimeFrameIndex 4, 6, 8 (data values 20.0f, 30.0f, 40.0f)
+        // Should get ClockTicks 4, 6, 8 (data values 20.0f, 30.0f, 40.0f)
         REQUIRE(collected_times.size() == 3);
         REQUIRE(collected_values.size() == 3);
 
-        REQUIRE(collected_times[0] == TimeFrameIndex(4));
+        REQUIRE(collected_times[0] == ClockTicks(4));
         REQUIRE(collected_values[0] == 20.0f);
 
-        REQUIRE(collected_times[1] == TimeFrameIndex(6));
+        REQUIRE(collected_times[1] == ClockTicks(6));
         REQUIRE(collected_values[1] == 30.0f);
 
-        REQUIRE(collected_times[2] == TimeFrameIndex(8));
+        REQUIRE(collected_times[2] == ClockTicks(8));
         REQUIRE(collected_values[2] == 40.0f);
     }
 
@@ -298,15 +298,15 @@ TEST_CASE("AnalogTimeSeries - Time-Value Range Interface", "[analog][timeseries]
         AnalogTimeSeries series(data, times);
 
         // Test range iteration [101, 103]
-        auto range = series.getTimeValueRangeInTimeFrameIndexRange(TimeFrameIndex(101), TimeFrameIndex(103));
+        auto range = series.viewInRange(ClockTicks(101), ClockTicks(103));
 
         std::vector<std::pair<int64_t, float>> collected_points;
 
         for (auto const & point: range) {
-            collected_points.emplace_back(point.time_frame_index.getValue(), point.value());
+            collected_points.emplace_back(point.time().getValue(), point.value());
         }
 
-        // Should get TimeFrameIndex 101, 102, 103 (values 2.2f, 3.3f, 4.4f)
+        // Should get ClockTicks 101, 102, 103 (values 2.2f, 3.3f, 4.4f)
         REQUIRE(collected_points.size() == 3);
 
         REQUIRE(collected_points[0].first == 101);
@@ -326,7 +326,7 @@ TEST_CASE("AnalogTimeSeries - Time-Value Range Interface", "[analog][timeseries]
         AnalogTimeSeries series(data, times);
 
         // Test range that doesn't overlap with data
-        auto range = series.getTimeValueRangeInTimeFrameIndexRange(TimeFrameIndex(40), TimeFrameIndex(50));
+        auto range = series.viewInRange(ClockTicks(40), ClockTicks(50));
 
         REQUIRE(range.empty());
         REQUIRE(range.size() == 0);
@@ -338,7 +338,7 @@ TEST_CASE("AnalogTimeSeries - Time-Value Range Interface", "[analog][timeseries]
 
         AnalogTimeSeries series(data, times);
 
-        auto range = series.getTimeValueRangeInTimeFrameIndexRange(TimeFrameIndex(45), TimeFrameIndex(55));
+        auto range = series.viewInRange(ClockTicks(45), ClockTicks(55));
 
         REQUIRE_FALSE(range.empty());
         REQUIRE(range.size() == 1);
@@ -346,8 +346,8 @@ TEST_CASE("AnalogTimeSeries - Time-Value Range Interface", "[analog][timeseries]
         auto it = range.begin();
         REQUIRE(it != range.end());
 
-        auto const & point = *it;
-        REQUIRE(point.time_frame_index == TimeFrameIndex(50));
+        auto const point = *it;
+        REQUIRE(point.time() == ClockTicks(50));
         REQUIRE(point.value() == 42.0f);
 
         ++it;
@@ -362,7 +362,7 @@ TEST_CASE("AnalogTimeSeries - Time-Value Range Interface", "[analog][timeseries]
         AnalogTimeSeries series(data, times);
 
         // Range covers times 20 and 30 (Values 2.0f and 3.0f)
-        auto range = series.getTimeValueRangeInTimeFrameIndexRange(TimeFrameIndex(15), TimeFrameIndex(35));
+        auto range = series.viewInRange(ClockTicks(15), ClockTicks(35));
 
         auto it = range.begin();
         auto end_it = range.end();
@@ -371,8 +371,8 @@ TEST_CASE("AnalogTimeSeries - Time-Value Range Interface", "[analog][timeseries]
         REQUIRE(range.size() == 2);// View_interface provides this now
 
         // 1. Test Dereference (Return by Value)
-        // Note: (*it) creates a temporary TimeValuePoint
-        REQUIRE((*it).time_frame_index == TimeFrameIndex(20));
+        // Note: (*it) creates a temporary ClockTicksValuePoint
+        REQUIRE((*it).time() == ClockTicks(20));
         REQUIRE((*it).value() == 2.0f);
 
         // 2. Test Random Access Indexing (operator[])
@@ -386,7 +386,7 @@ TEST_CASE("AnalogTimeSeries - Time-Value Range Interface", "[analog][timeseries]
 
         // 4. Test Pre/Post Increment
         ++it;
-        REQUIRE((*it).time_frame_index == TimeFrameIndex(30));
+        REQUIRE((*it).time() == ClockTicks(30));
         REQUIRE((*it).value() == 3.0f);
 
         // 5. Test Bidirectional (operator--)
@@ -415,7 +415,7 @@ TEST_CASE("AnalogTimeSeries - Time-Value Span Interface", "[analog][timeseries][
 
         AnalogTimeSeries series(data, times);
 
-        auto span_pair = series.getTimeValueSpanInTimeFrameIndexRange(TimeFrameIndex(3), TimeFrameIndex(9));
+        auto span_pair = series.getTimeValueSpanInRange(ClockTicks(3), ClockTicks(9));
 
         // Verify the data span
         REQUIRE(span_pair.values.size() == 3);
@@ -450,7 +450,7 @@ TEST_CASE("AnalogTimeSeries - Time-Value Span Interface", "[analog][timeseries][
 
         AnalogTimeSeries series(data, times);
 
-        auto span_pair = series.getTimeValueSpanInTimeFrameIndexRange(TimeFrameIndex(101), TimeFrameIndex(103));
+        auto span_pair = series.getTimeValueSpanInRange(ClockTicks(101), ClockTicks(103));
 
         // Verify the data span (zero-copy)
         REQUIRE(span_pair.values.size() == 3);
@@ -482,7 +482,7 @@ TEST_CASE("AnalogTimeSeries - Time-Value Span Interface", "[analog][timeseries][
 
         AnalogTimeSeries series(data, times);
 
-        auto span_pair = series.getTimeValueSpanInTimeFrameIndexRange(TimeFrameIndex(40), TimeFrameIndex(50));
+        auto span_pair = series.getTimeValueSpanInRange(ClockTicks(40), ClockTicks(50));
 
         REQUIRE(span_pair.values.empty());
         REQUIRE(span_pair.values.size() == 0);
@@ -496,7 +496,7 @@ TEST_CASE("AnalogTimeSeries - Time-Value Span Interface", "[analog][timeseries][
 
         AnalogTimeSeries series(data, times);
 
-        auto span_pair = series.getTimeValueSpanInTimeFrameIndexRange(TimeFrameIndex(45), TimeFrameIndex(55));
+        auto span_pair = series.getTimeValueSpanInRange(ClockTicks(45), ClockTicks(55));
 
         REQUIRE(span_pair.values.size() == 1);
         REQUIRE(span_pair.values[0] == 42.0f);
@@ -517,7 +517,7 @@ TEST_CASE("AnalogTimeSeries - Time-Value Span Interface", "[analog][timeseries][
         AnalogTimeSeries series(data, times);
 
         // Request range [3, 18] - should get [5, 15] due to boundary approximation
-        auto span_pair = series.getTimeValueSpanInTimeFrameIndexRange(TimeFrameIndex(3), TimeFrameIndex(18));
+        auto span_pair = series.getTimeValueSpanInRange(ClockTicks(3), ClockTicks(18));
 
         REQUIRE(span_pair.values.size() == 3);
         REQUIRE(span_pair.values[0] == 200.0f);// TimeFrameIndex(5)
@@ -535,14 +535,14 @@ TEST_CASE("AnalogTimeSeries - Time-Value Span Interface", "[analog][timeseries][
 
         AnalogTimeSeries series(data, times);
 
-        TimeFrameIndex start_time(18);
-        TimeFrameIndex end_time(32);
+        ClockTicks const start_time(18);
+        ClockTicks const end_time(32);
 
         // Get span from new interface
-        auto span_pair = series.getTimeValueSpanInTimeFrameIndexRange(start_time, end_time);
+        auto span_pair = series.getTimeValueSpanInRange(start_time, end_time);
 
         // Get span from existing method for comparison
-        auto existing_span = series.getDataInTimeFrameIndexRange(start_time, end_time);
+        auto existing_span = series.getDataInRange(start_time, end_time);
 
         // Should be identical
         REQUIRE(span_pair.values.size() == existing_span.size());
@@ -558,7 +558,7 @@ TEST_CASE("AnalogTimeSeries - Time-Value Span Interface", "[analog][timeseries][
         std::vector<float> data{5.5f, 6.6f, 7.7f, 8.8f, 9.9f};
         AnalogTimeSeries series(data, data.size());// Dense storage from TimeFrameIndex(0)
 
-        auto span_pair = series.getTimeValueSpanInTimeFrameIndexRange(TimeFrameIndex(1), TimeFrameIndex(3));
+        auto span_pair = series.getTimeValueSpanInRange(ClockTicks(1), ClockTicks(3));
 
         REQUIRE(span_pair.values.size() == 3);
         REQUIRE(span_pair.values[0] == 6.6f);// TimeFrameIndex(1)
@@ -586,19 +586,19 @@ TEST_CASE("AnalogTimeSeries - Time-Value Interface Comparison", "[analog][timese
 
         AnalogTimeSeries series(data, times);
 
-        TimeFrameIndex start_time(6);
-        TimeFrameIndex end_time(16);
+        ClockTicks const start_time(6);
+        ClockTicks const end_time(16);
 
         // Get data using range interface
-        auto range = series.getTimeValueRangeInTimeFrameIndexRange(start_time, end_time);
+        auto range = series.viewInRange(start_time, end_time);
         std::vector<std::pair<int64_t, float>> range_results;
 
         for (auto const & point: range) {
-            range_results.emplace_back(point.time_frame_index.getValue(), point.value());
+            range_results.emplace_back(point.time().getValue(), point.value());
         }
 
         // Get data using span interface - simple test just checking values match
-        auto span_pair = series.getTimeValueSpanInTimeFrameIndexRange(start_time, end_time);
+        auto span_pair = series.getTimeValueSpanInRange(start_time, end_time);
 
         // Results should have same size and values
         REQUIRE(range_results.size() == span_pair.values.size());
@@ -621,7 +621,7 @@ TEST_CASE("AnalogTimeSeries - Time-Value Interface Comparison", "[analog][timese
 
         AnalogTimeSeries series(data, times);
 
-        auto span_pair = series.getTimeValueSpanInTimeFrameIndexRange(TimeFrameIndex(100), TimeFrameIndex(500));
+        auto span_pair = series.getTimeValueSpanInRange(ClockTicks(100), ClockTicks(500));
 
         // Verify that span points to original memory
         auto const & original_data = series.getAnalogTimeSeries();
@@ -1011,7 +1011,7 @@ TEST_CASE("AnalogTimeSeries - Lazy View Storage", "[analog][timeseries][lazy][vi
         REQUIRE(lazy_series->getAnalogTimeSeries().empty());// No contiguous span available
     }
 
-    SECTION("Lazy transform - getDataInTimeFrameIndexRange") {
+    SECTION("Lazy transform - getDataInRange") {
         std::vector<float> data{10.0f, 20.0f, 30.0f, 40.0f, 50.0f};
         std::vector<TimeFrameIndex> times{
                 TimeFrameIndex(0), TimeFrameIndex(10), TimeFrameIndex(20),
@@ -1025,11 +1025,11 @@ TEST_CASE("AnalogTimeSeries - Lazy View Storage", "[analog][timeseries][lazy][vi
         auto scaled_series = AnalogTimeSeries::createFromView(scaled_view, base_series->getTimeStorage());
 
         // Range queries should work but return empty span (non-contiguous)
-        auto span = scaled_series->getDataInTimeFrameIndexRange(TimeFrameIndex(10), TimeFrameIndex(30));
+        auto span = scaled_series->getDataInRange(ClockTicks(10), ClockTicks(30));
         REQUIRE(span.empty());// Lazy storage doesn't provide contiguous spans
 
         // But iteration should work
-        auto range = scaled_series->getTimeValueRangeInTimeFrameIndexRange(TimeFrameIndex(10), TimeFrameIndex(30));
+        auto range = scaled_series->viewInRange(ClockTicks(10), ClockTicks(30));
         std::vector<float> collected;
         for (auto const & sample: range) {
             collected.push_back(sample.value());
@@ -1055,15 +1055,15 @@ TEST_CASE("AnalogTimeSeries - Lazy View Storage", "[analog][timeseries][lazy][vi
         auto cubed_series = AnalogTimeSeries::createFromView(cubed_view, base_series->getTimeStorage());
 
         // Random access should work
-        auto value = cubed_series->getAtTime(TimeFrameIndex(300));
+        auto value = cubed_series->getAtTime(ClockTicks(300));
         REQUIRE(value.has_value());
         REQUIRE(value.value() == Catch::Approx(27.0f));// 3^3
 
-        value = cubed_series->getAtTime(TimeFrameIndex(500));
+        value = cubed_series->getAtTime(ClockTicks(500));
         REQUIRE(value.has_value());
         REQUIRE(value.value() == Catch::Approx(125.0f));// 5^3
 
-        value = cubed_series->getAtTime(TimeFrameIndex(999));
+        value = cubed_series->getAtTime(ClockTicks(999));
         REQUIRE_FALSE(value.has_value());
     }
 
@@ -1203,7 +1203,7 @@ TEST_CASE("AnalogTimeSeries - Materialization", "[analog][timeseries][materializ
         // Random access pattern (would be expensive with lazy evaluation)
         std::vector<int> random_indices{100, 500, 200, 800, 50, 900, 300};
         for (auto idx: random_indices) {
-            auto value = materialized->getAtTime(TimeFrameIndex(idx));
+            auto value = materialized->getAtTime(ClockTicks(idx));
             REQUIRE(value.has_value());
         }
 
@@ -1317,25 +1317,25 @@ TEST_CASE("AnalogTimeSeries::createView view-of-a-view preserves offsets and fla
     float const * const root_ptr = root->getAnalogTimeSeries().data();
 
     SECTION("Nested view-of-a-view reads exact offset from root buffer") {
-        auto view1 = AnalogTimeSeries::createView(root, TimeFrameIndex{100}, TimeFrameIndex{500});
+        auto view1 = AnalogTimeSeries::createView(root, ClockTicks{100}, ClockTicks{500});
         REQUIRE(view1->getNumSamples() == 401);
         REQUIRE(view1->getAnalogTimeSeries().data() == root_ptr + 100);
         REQUIRE(view1->getAnalogTimeSeries()[0] == 200.0f);
 
-        auto view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{250}, TimeFrameIndex{350});
+        auto view2 = AnalogTimeSeries::createView(view1, ClockTicks{250}, ClockTicks{350});
         REQUIRE(view2->getNumSamples() == 101);
         REQUIRE(view2->getAnalogTimeSeries().data() == root_ptr + 250);
         REQUIRE(view2->getAnalogTimeSeries()[0] == 500.0f);
         REQUIRE(view2->getAnalogTimeSeries()[100] == 700.0f);
 
-        auto view3 = AnalogTimeSeries::createView(view2, TimeFrameIndex{300}, TimeFrameIndex{310});
+        auto view3 = AnalogTimeSeries::createView(view2, ClockTicks{300}, ClockTicks{310});
         REQUIRE(view3->getNumSamples() == 11);
         REQUIRE(view3->getAnalogTimeSeries().data() == root_ptr + 300);
         REQUIRE(view3->getAnalogTimeSeries()[0] == 600.0f);
         REQUIRE(view3->getAnalogTimeSeries()[10] == 620.0f);
 
         // Requesting a wider range than view1 must clamp to view1's active subset
-        auto clamped = AnalogTimeSeries::createView(view1, TimeFrameIndex{0}, TimeFrameIndex{999});
+        auto clamped = AnalogTimeSeries::createView(view1, ClockTicks{0}, ClockTicks{999});
         REQUIRE(clamped->getNumSamples() == 401);
         REQUIRE(clamped->getAnalogTimeSeries().data() == root_ptr + 100);
         REQUIRE(clamped->getAnalogTimeSeries()[0] == 200.0f);
@@ -1347,8 +1347,8 @@ TEST_CASE("AnalogTimeSeries::createView view-of-a-view preserves offsets and fla
         {
             auto local_root = std::make_shared<AnalogTimeSeries>(
                     std::vector<float>{0.0f, 10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f}, 7);
-            auto view1 = AnalogTimeSeries::createView(local_root, TimeFrameIndex{2}, TimeFrameIndex{6});
-            view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{4}, TimeFrameIndex{5});
+            auto view1 = AnalogTimeSeries::createView(local_root, ClockTicks{2}, ClockTicks{6});
+            view2 = AnalogTimeSeries::createView(view1, ClockTicks{4}, ClockTicks{5});
         }
         REQUIRE(view2->getNumSamples() == 2);
         REQUIRE(view2->getAnalogTimeSeries()[0] == 40.0f);
@@ -1356,8 +1356,8 @@ TEST_CASE("AnalogTimeSeries::createView view-of-a-view preserves offsets and fla
     }
 
     SECTION("Empty view-of-a-view") {
-        auto view1 = AnalogTimeSeries::createView(root, TimeFrameIndex{100}, TimeFrameIndex{200});
-        auto empty = AnalogTimeSeries::createView(view1, TimeFrameIndex{300}, TimeFrameIndex{400});
+        auto view1 = AnalogTimeSeries::createView(root, ClockTicks{100}, ClockTicks{200});
+        auto empty = AnalogTimeSeries::createView(view1, ClockTicks{300}, ClockTicks{400});
         REQUIRE(empty->getNumSamples() == 0);
         REQUIRE(empty->getAnalogTimeSeries().empty());
     }
@@ -1382,7 +1382,7 @@ TEST_CASE("AnalogTimeSeries preserves value-to-timestamp alignment for unsorted 
         CHECK(std::vector<float>(stored.begin(), stored.end()) ==
               std::vector<float>{10.0f, 20.0f, 50.0f, 70.0f});
 
-        auto const mid_range = series.getDataInTimeFrameIndexRange(TimeFrameIndex{2}, TimeFrameIndex{5});
+        auto const mid_range = series.getDataInRange(ClockTicks{2}, ClockTicks{5});
         REQUIRE(mid_range.size() == 2);
         CHECK(mid_range[0] == 20.0f);
         CHECK(mid_range[1] == 50.0f);
@@ -1416,5 +1416,155 @@ TEST_CASE("AnalogTimeSeries preserves value-to-timestamp alignment for unsorted 
         auto const stored = series.getAnalogTimeSeries();
         CHECK(std::vector<float>(stored.begin(), stored.end()) ==
               std::vector<float>{1.0f, 2.0f, 9.0f});
+    }
+}
+
+TEST_CASE("AnalogTimeSeries ClockTicks query and view interface", "[analog][timeseries][clock_ticks]") {
+    auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40});
+
+    SECTION("getAtTime supports Nearest, Exact, sparse gaps, unbound fallback, and empty clock") {
+        std::vector<float> const vals{1.5f, 3.5f, 5.5f};
+        std::vector<TimeFrameIndex> const idxs{
+                TimeFrameIndex{0}, TimeFrameIndex{2}, TimeFrameIndex{4}};
+        AnalogTimeSeries sparse(vals, idxs);
+        sparse.setTimeFrame(tf);
+
+        // Exact hit on populated frame (index 2 -> tick 20)
+        CHECK(sparse.getAtTime(ClockTicks{20}, ClockLookupMode::Exact) == 3.5f);
+        // Exact miss on sub-frame tick
+        CHECK_FALSE(sparse.getAtTime(ClockTicks{19}, ClockLookupMode::Exact).has_value());
+        // Nearest snaps tick 19 -> tick 20 (index 2)
+        CHECK(sparse.getAtTime(ClockTicks{19}) == 3.5f);
+        CHECK(sparse.getAtTime(ClockTicks{19}, ClockLookupMode::Nearest) == 3.5f);
+        // Sparse gap: tick 10 is an exact frame in tf (index 1) but has no stored sample
+        CHECK_FALSE(sparse.getAtTime(ClockTicks{10}, ClockLookupMode::Exact).has_value());
+        CHECK_FALSE(sparse.getAtTime(ClockTicks{11}, ClockLookupMode::Nearest).has_value());
+
+        // Unbound 1:1 fallback
+        AnalogTimeSeries unbound(vals, idxs);
+        CHECK(unbound.getAtTime(ClockTicks{2}, ClockLookupMode::Exact) == 3.5f);
+        CHECK_FALSE(unbound.getAtTime(ClockTicks{1}, ClockLookupMode::Nearest).has_value());
+
+        // Empty 0-frame clock returns nullopt
+        AnalogTimeSeries empty_clk(vals, idxs);
+        empty_clk.setTimeFrame(std::make_shared<TimeFrame>());
+        CHECK_FALSE(empty_clk.getAtTime(ClockTicks{0}).has_value());
+        CHECK_FALSE(empty_clk.getAtTime(ClockTicks{0}, ClockLookupMode::Exact).has_value());
+    }
+
+    SECTION("getDataInRange resolves inclusive ClockTicks bounds and edge cases") {
+        std::vector<float> const vals{10.0f, 20.0f, 30.0f, 40.0f, 50.0f};
+        AnalogTimeSeries series(vals, vals.size());
+        series.setTimeFrame(tf);
+
+        auto const span = series.getDataInRange(ClockTicksInterval{ClockTicks{10}, ClockTicks{30}});
+        REQUIRE(span.size() == 3);
+        CHECK(span[0] == 20.0f);
+        CHECK(span[1] == 30.0f);
+        CHECK(span[2] == 40.0f);
+
+        // Sub-frame bounds strictly inside [10, 30] exclude outer ticks
+        auto const inner = series.getDataInRange(ClockTicks{11}, ClockTicks{29});
+        REQUIRE(inner.size() == 1);
+        CHECK(inner[0] == 30.0f);
+
+        // Sub-frame gap containing no frames yields empty span
+        CHECK(series.getDataInRange(ClockTicks{11}, ClockTicks{19}).empty());
+        // Out-of-range and inverted intervals yield empty span
+        CHECK(series.getDataInRange(ClockTicks{50}, ClockTicks{60}).empty());
+        CHECK(series.getDataInRange(ClockTicks{-20}, ClockTicks{-1}).empty());
+        CHECK(series.getDataInRange(ClockTicks{30}, ClockTicks{10}).empty());
+
+        // Empty 0-frame clock yields empty span
+        AnalogTimeSeries empty_clk(vals, vals.size());
+        empty_clk.setTimeFrame(std::make_shared<TimeFrame>());
+        CHECK(empty_clk.getDataInRange(ClockTicks{0}, ClockTicks{100}).empty());
+
+        // Unbound 1:1 fallback
+        AnalogTimeSeries unbound(vals, vals.size());
+        auto const ub = unbound.getDataInRange(ClockTicks{1}, ClockTicks{3});
+        REQUIRE(ub.size() == 3);
+        CHECK(ub[0] == 20.0f);
+        CHECK(ub[2] == 40.0f);
+    }
+
+    SECTION("viewInRange yields physical ClockTicksValuePoint elements") {
+        std::vector<float> const vals{1.0f, 2.0f, 3.0f};
+        std::vector<TimeFrameIndex> const idxs{
+                TimeFrameIndex{0}, TimeFrameIndex{2}, TimeFrameIndex{4}};
+        AnalogTimeSeries sparse(vals, idxs);
+        sparse.setTimeFrame(tf);
+
+        auto view = sparse.viewInRange(ClockTicks{5}, ClockTicks{40});
+        static_assert(std::ranges::sized_range<decltype(view)>);
+        static_assert(std::ranges::random_access_range<decltype(view)>);
+
+        REQUIRE(std::ranges::size(view) == 2);
+        std::vector<AnalogTimeSeries::ClockTicksValuePoint> collected(view.begin(), view.end());
+        CHECK(collected[0].time() == ClockTicks{20});
+        CHECK(collected[0].value() == 2.0f);
+        CHECK(collected[1].time() == ClockTicks{40});
+        CHECK(collected[1].value() == 3.0f);
+
+        // Unbound fallback uses 1:1 ClockTicks
+        AnalogTimeSeries unbound(vals, idxs);
+        auto ub_view = unbound.viewInRange(ClockTicks{1}, ClockTicks{4});
+        REQUIRE(std::ranges::size(ub_view) == 2);
+        CHECK(ub_view[0].time() == ClockTicks{2});
+        CHECK(ub_view[1].time() == ClockTicks{4});
+    }
+
+    SECTION("getTimeValueSpanInRange pairs contiguous values with storage indices") {
+        std::vector<float> const vals{10.0f, 20.0f, 30.0f, 40.0f, 50.0f};
+        AnalogTimeSeries series(vals, vals.size());
+        series.setTimeFrame(tf);
+
+        auto const pair = series.getTimeValueSpanInRange(ClockTicks{10}, ClockTicks{30});
+        REQUIRE(pair.values.size() == 3);
+        REQUIRE(pair.time_indices.size() == 3);
+        CHECK(pair.values[0] == 20.0f);
+        CHECK(pair.values[2] == 40.0f);
+
+        auto it = pair.time_indices.begin();
+        CHECK(**it == TimeFrameIndex{1});
+        ++(*it);
+        CHECK(**it == TimeFrameIndex{2});
+        ++(*it);
+        CHECK(**it == TimeFrameIndex{3});
+
+        auto const empty_pair = series.getTimeValueSpanInRange(ClockTicks{11}, ClockTicks{19});
+        CHECK(empty_pair.values.empty());
+        CHECK(empty_pair.time_indices.empty());
+    }
+
+    SECTION("createView resolves ClockTicksInterval zero-copy and handles edge cases") {
+        std::vector<float> const vals{10.0f, 20.0f, 30.0f, 40.0f, 50.0f};
+        auto root = std::make_shared<AnalogTimeSeries>(vals, vals.size());
+        root->setTimeFrame(tf);
+        float const * const root_ptr = root->getAnalogTimeSeries().data();
+
+        auto view = AnalogTimeSeries::createView(root, ClockTicksInterval{ClockTicks{10}, ClockTicks{30}});
+        REQUIRE(view != nullptr);
+        REQUIRE(view->getNumSamples() == 3);
+        CHECK(view->getAnalogTimeSeries().data() == root_ptr + 1);
+        CHECK(view->getAnalogTimeSeries()[0] == 20.0f);
+        CHECK(view->getAnalogTimeSeries()[2] == 40.0f);
+        CHECK(view->getTimeFrame() == tf);
+
+        // Nested ClockTicks createView flattens to root pointer
+        auto nested = AnalogTimeSeries::createView(view, ClockTicks{20}, ClockTicks{30});
+        REQUIRE(nested->getNumSamples() == 2);
+        CHECK(nested->getAnalogTimeSeries().data() == root_ptr + 2);
+        CHECK(nested->getAnalogTimeSeries()[0] == 30.0f);
+
+        // Empty gap returns 0-sample view preserving TimeFrame
+        auto empty_view = AnalogTimeSeries::createView(root, ClockTicks{11}, ClockTicks{19});
+        REQUIRE(empty_view != nullptr);
+        CHECK(empty_view->getNumSamples() == 0);
+        CHECK(empty_view->getTimeFrame() == tf);
+
+        // Null source returns nullptr
+        std::shared_ptr<AnalogTimeSeries const> null_src;
+        CHECK(AnalogTimeSeries::createView(null_src, ClockTicks{0}, ClockTicks{10}) == nullptr);
     }
 }

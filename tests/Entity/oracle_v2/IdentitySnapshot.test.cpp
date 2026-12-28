@@ -102,17 +102,17 @@ TEST_CASE("ShadowOracle - captureIdentitySnapshot is non-mutating and idempotent
     EntityId const l0 = lines->addAtTime(ClockTicks{8}, sampleLine(1.0f), NotifyObservers::No);
     EntityId const m0 = masks->addAtTime(ClockTicks{9}, sampleMask(4U), NotifyObservers::No);
 
-    events->addEvent(TimeFrameIndex{10});
-    events->addEvent(TimeFrameIndex{20});
+    events->addEvent(ClockTicks{10});
+    events->addEvent(ClockTicks{20});
     EntityId const ev_dead = events->getStoredEntityId(0);
     EntityId const ev_live = events->getStoredEntityId(1);
-    REQUIRE(events->deleteByEntityIds({ev_dead}, NotifyObservers::No) == 1);
+    REQUIRE(events->deleteByEntityIdsWithReceipt({ev_dead}, NotifyObservers::No).removed_count == 1);
 
     // Register a read-only CoW view borrowing events' live EntityId
-    auto events_view = DigitalEventSeries::createView(events, TimeFrameIndex{0}, TimeFrameIndex{50});
+    auto events_view = DigitalEventSeries::createView(events, ClockTicks{0}, ClockTicks{50});
     dm.setData("events_view", events_view, TimeKey("cam"));
 
-    intervals->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
+    intervals->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
 
     auto analog = std::make_shared<AnalogTimeSeries>(
             std::vector<std::pair<TimeFrameIndex, float>>{{TimeFrameIndex{1}, 2.5f}, {TimeFrameIndex{2}, 3.5f}});
@@ -190,15 +190,15 @@ TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, Pa
     auto events_b = dm.getData<DigitalEventSeries>("events_b");
     auto pts = dm.getData<PointData>("pts");
 
-    events_a->addEvent(TimeFrameIndex{10});
-    events_a->addEvent(TimeFrameIndex{20});
+    events_a->addEvent(ClockTicks{10});
+    events_a->addEvent(ClockTicks{20});
     EntityId const e10 = events_a->getStoredEntityId(0);
     EntityId const e20 = events_a->getStoredEntityId(1);
     EntityId const p0 = pts->addAtTime(ClockTicks{5}, Point2D<float>{1.0f, 1.0f}, NotifyObservers::No);
 
     SECTION("PureMint transition") {
         IdentitySnapshot const before = captureIdentitySnapshot(dm);
-        events_a->addEvent(TimeFrameIndex{30});
+        events_a->addEvent(ClockTicks{30});
         EntityId const e30 = events_a->getStoredEntityId(2);
         IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
@@ -215,7 +215,7 @@ TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, Pa
 
     SECTION("MonotonicTombstone transition") {
         IdentitySnapshot const before = captureIdentitySnapshot(dm);
-        REQUIRE(events_a->deleteByEntityIds({e10}, NotifyObservers::No) == 1);
+        REQUIRE(events_a->deleteByEntityIdsWithReceipt({e10}, NotifyObservers::No).removed_count == 1);
         IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
         auto const diff = diffIdentitySnapshots(before, after);
@@ -229,7 +229,7 @@ TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, Pa
 
     SECTION("PartitionTransfer conservation transition") {
         IdentitySnapshot const before = captureIdentitySnapshot(dm);
-        REQUIRE(events_a->moveByEntityIds(*events_b, {e20}, NotifyObservers::No) == 1);
+        REQUIRE(events_a->moveByEntityIdsWithReceipt(*events_b, {e20}, NotifyObservers::No).moved_count == 1);
         IdentitySnapshot const after = captureIdentitySnapshot(dm);
 
         auto const diff = diffIdentitySnapshots(before, after);
@@ -323,6 +323,9 @@ TEST_CASE("ShadowOracle - TombstoneLedger enforces monotonic lifecycle and catch
           "[entity][oracle_v2][ledger]") {
     commands::CommandGuard const command_guard;
     DataManager dm;
+    std::vector<int> time_ticks(100);
+    std::ranges::iota(time_ticks, 0);
+    dm.setTime(TimeKey("time"), std::make_shared<TimeFrame>(std::move(time_ticks)), /*overwrite=*/true);
     dm.setData<DigitalEventSeries>("events", TimeKey("time"));
     auto events = dm.getData<DigitalEventSeries>("events");
 
@@ -335,8 +338,8 @@ TEST_CASE("ShadowOracle - TombstoneLedger enforces monotonic lifecycle and catch
     CHECK(events->containerId().isValid());
     CHECK(ledger.everSeenCount() == 3);
 
-    events->addEvent(TimeFrameIndex{10});
-    events->addEvent(TimeFrameIndex{20});
+    events->addEvent(ClockTicks{10});
+    events->addEvent(ClockTicks{20});
     EntityId const e10 = events->getStoredEntityId(0);
     EntityId const e20 = events->getStoredEntityId(1);
 
@@ -347,7 +350,7 @@ TEST_CASE("ShadowOracle - TombstoneLedger enforces monotonic lifecycle and catch
     CHECK_FALSE(ledger.isTombstoned(e10));
     CHECK(ledger.everSeenCount() == 5);
 
-    REQUIRE(events->deleteByEntityIds({e10}, NotifyObservers::No) == 1);
+    REQUIRE(events->deleteByEntityIdsWithReceipt({e10}, NotifyObservers::No).removed_count == 1);
     IdentitySnapshot const s_after_del = captureIdentitySnapshot(dm);
     CHECK(ledger.recordSnapshot(s_after_del).empty());
     CHECK(ledger.isTombstoned(e10));
@@ -355,7 +358,7 @@ TEST_CASE("ShadowOracle - TombstoneLedger enforces monotonic lifecycle and catch
     CHECK(ledger.tombstonedCount() == 1);
 
     // Re-adding an event at t = 10 must mint a brand-new EntityId rather than resurrecting e10
-    events->addEvent(TimeFrameIndex{10});
+    events->addEvent(ClockTicks{10});
     EntityId const e10_new = events->getStoredEntityId(0);
     CHECK(e10_new != e10);
     CHECK_FALSE(ledger.wasEverSeen(e10_new));
@@ -394,17 +397,16 @@ TEST_CASE("ShadowOracle - 1000-element multi-container snapshot + diff completes
 
     // Populate 5 x 200 = 1,000 discrete entities across all 5 owning container types
     for (std::int64_t i = 0; i < 200; ++i) {
-        TimeFrameIndex const t{i};
         ClockTicks const ct{i};
         pts->addAtTime(ct, Point2D<float>{static_cast<float>(i), 1.0f}, NotifyObservers::No);
         lines->addAtTime(ct, sampleLine(static_cast<float>(i)), NotifyObservers::No);
         masks->addAtTime(ct, sampleMask(static_cast<std::uint32_t>(i + 1)), NotifyObservers::No);
-        events->addEvent(t);
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{i * 3}, TimeFrameIndex{i * 3 + 1}});
+        events->addEvent(ct);
+        intervals->addEvent(ClockTicksInterval{ClockTicks{i * 3}, ClockTicks{i * 3 + 1}});
     }
 
     IdentitySnapshot const s_before = captureIdentitySnapshot(dm);
-    events->addEvent(TimeFrameIndex{1200});
+    events->addEvent(ClockTicks{1200});
     IdentitySnapshot const s_after = captureIdentitySnapshot(dm);
 
     // Warm-up
@@ -449,6 +451,9 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
 
     SECTION("Zero-registry default construction, copy non-aliasing, move transfer, and CoW views") {
         DataManager dm;
+        std::vector<int> time_ticks(128);
+        std::ranges::iota(time_ticks, 0);
+        dm.setTime(TimeKey("time"), std::make_shared<TimeFrame>(std::move(time_ticks)), /*overwrite=*/true);
         EntityRegistry const * reg = dm.getEntityRegistry();
         REQUIRE(reg != nullptr);
 
@@ -471,8 +476,8 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         auto intervals = dm.getData<DigitalIntervalSeries>("intervals");
         auto const default_tf = dm.getTime(TimeKey("time"));
         REQUIRE(default_tf != nullptr);
-        events->addEvent(TimeFrameIndex{2});
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{3}, TimeFrameIndex{5}});
+        events->addEvent(ClockTicks{2});
+        intervals->addEvent(ClockTicksInterval{ClockTicks{3}, ClockTicks{5}});
 
         std::size_t const slots_before = reg->slotCount();
         std::uint64_t const locks_before = reg->mutexLockCount();
@@ -506,8 +511,8 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         DigitalIntervalSeries copied_iv(*intervals);
         TensorData copied_ten(*tensor_src);
         TimeFrame const copied_tf(*default_tf);// NOLINT(performance-unnecessary-copy-initialization)
-        copied_ev.addEvent(TimeFrameIndex{99});
-        copied_iv.addEvent(TimeFrameInterval{TimeFrameIndex{90}, TimeFrameIndex{95}});
+        copied_ev.addEvent(ClockTicks{99});
+        copied_iv.addEvent(ClockTicksInterval{ClockTicks{90}, ClockTicks{95}});
         copied_ten.setColumnNames({"c0", "c1"});
         CHECK_FALSE(range_pts->containerId().isValid());
         CHECK_FALSE(copied_ev.containerId().isValid());
@@ -521,9 +526,9 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         CHECK(copied_tf.version() == 1U);
 
         // CoW views remain unbound with 0 EntityRegistry locks
-        auto const ev_view = DigitalEventSeries::createView(events, TimeFrameIndex{0}, TimeFrameIndex{10});
-        auto const iv_view = DigitalIntervalSeries::createView(intervals, TimeFrameIndex{0}, TimeFrameIndex{10});
-        auto const ana_view = AnalogTimeSeries::createView(analog_src, TimeFrameIndex{0}, TimeFrameIndex{1});
+        auto const ev_view = DigitalEventSeries::createView(events, ClockTicks{0}, ClockTicks{10});
+        auto const iv_view = DigitalIntervalSeries::createView(intervals, ClockTicks{0}, ClockTicks{10});
+        auto const ana_view = AnalogTimeSeries::createView(analog_src, ClockTicks{0}, ClockTicks{1});
         CHECK_FALSE(ev_view->containerId().isValid());
         CHECK_FALSE(iv_view->containerId().isValid());
         CHECK_FALSE(ana_view->containerId().isValid());
@@ -575,9 +580,9 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         EntityId const p0 = pts->addAtTime(ClockTicks{3}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
         EntityId const l0 = lines->addAtTime(ClockTicks{4}, sampleLine(2.0f), NotifyObservers::No);
         EntityId const m0 = masks->addAtTime(ClockTicks{5}, sampleMask(3U), NotifyObservers::No);
-        events->addEvent(TimeFrameIndex{6});
+        events->addEvent(ClockTicks{6});
         EntityId const e0 = events->getStoredEntityId(0);
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{7}, TimeFrameIndex{9}});
+        intervals->addEvent(ClockTicksInterval{ClockTicks{7}, ClockTicks{9}});
         EntityId const iv0 = intervals->getStoredEntityId(0);
         EntityId const t0 = Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("cam"), TimeFrameIndex{10});
         auto const t_seq = Neuralyzer::Entity::ensureTimeEntityIds(dm, TimeKey("cam"), TimeFrameIndex{20}, TimeFrameIndex{22});
@@ -607,7 +612,7 @@ TEST_CASE("ContainerIdentity - Embedding, zero-registry construction, preview re
         CHECK(inv.ok());
 
         // Deleting a registered CoW view tombstones only the view's ContainerEntity, NOT borrowed elements!
-        auto ev_view = DigitalEventSeries::createView(events, TimeFrameIndex{0}, TimeFrameIndex{20});
+        auto ev_view = DigitalEventSeries::createView(events, ClockTicks{0}, ClockTicks{20});
         dm.setData("ev_view", ev_view, TimeKey("cam"));
         EntityId const view_cid = ev_view->containerId();
         CHECK(view_cid.isValid());
@@ -1117,22 +1122,24 @@ TEST_CASE("DataManager - Randomized ShadowOracle multi-step write/revise/rename/
                     return std::move(pb).build();
                 }
                 case DM_DataType::DigitalEvent: {
-                    auto obj = std::make_shared<DigitalEventSeries>();
+                    std::vector<TimeFrameIndex> event_times;
+                    event_times.reserve(count);
                     std::int64_t cur_t = 1;
                     for (std::size_t i = 0U; i < count; ++i) {
                         cur_t += static_cast<std::int64_t>(1U + (rng() % 3U));
-                        obj->addEvent(TimeFrameIndex{cur_t});
+                        event_times.emplace_back(cur_t);
                     }
-                    return obj;
+                    return std::make_shared<DigitalEventSeries>(std::move(event_times));
                 }
                 case DM_DataType::DigitalInterval: {
-                    auto obj = std::make_shared<DigitalIntervalSeries>();
+                    std::vector<TimeFrameInterval> intervals;
+                    intervals.reserve(count);
                     std::int64_t cur_t = 1;
                     for (std::size_t i = 0U; i < count; ++i) {
                         cur_t += static_cast<std::int64_t>(4U + (rng() % 3U));
-                        obj->addEvent(TimeFrameIndex{cur_t}, TimeFrameIndex{cur_t + 2});
+                        intervals.push_back(TimeFrameInterval{TimeFrameIndex{cur_t}, TimeFrameIndex{cur_t + 2}});
                     }
-                    return obj;
+                    return std::make_shared<DigitalIntervalSeries>(std::move(intervals));
                 }
                 case DM_DataType::Analog: {
                     std::vector<float> vals(count);
@@ -1264,19 +1271,20 @@ TEST_CASE("DataManager - Randomized ShadowOracle multi-step write/revise/rename/
                     next_payload = std::move(pb).build();
                 } else if (dt == DM_DataType::DigitalEvent) {
                     auto const cur = dm.getData<DigitalEventSeries>(cid);
-                    auto next = std::make_shared<DigitalEventSeries>();
+                    std::vector<TimeFrameIndex> times;
+                    times.reserve(cur->size());
                     for (std::size_t i = 0U; i < cur->size(); ++i) {
-                        next->addEvent(cur->getStoredEvent(i));
+                        times.push_back(cur->getStoredEvent(i));
                     }
-                    next_payload = std::move(next);
+                    next_payload = std::make_shared<DigitalEventSeries>(std::move(times));
                 } else if (dt == DM_DataType::DigitalInterval) {
                     auto const cur = dm.getData<DigitalIntervalSeries>(cid);
-                    auto next = std::make_shared<DigitalIntervalSeries>();
+                    std::vector<TimeFrameInterval> ivs;
+                    ivs.reserve(cur->size());
                     for (std::size_t i = 0U; i < cur->size(); ++i) {
-                        TimeFrameInterval const iv = cur->getStoredInterval(i);
-                        next->addEvent(iv.start, iv.end);
+                        ivs.push_back(cur->getStoredInterval(i));
                     }
-                    next_payload = std::move(next);
+                    next_payload = std::make_shared<DigitalIntervalSeries>(std::move(ivs));
                 } else {
                     std::size_t const cur_n =
                             (dt == DM_DataType::Analog)
@@ -1331,25 +1339,26 @@ TEST_CASE("DataManager - Randomized ShadowOracle multi-step write/revise/rename/
                         filtered_payload = std::move(pb).build();
                     } else if (dt == DM_DataType::DigitalEvent) {
                         auto const cur = dm.getData<DigitalEventSeries>(cid);
-                        auto next = std::make_shared<DigitalEventSeries>();
+                        std::vector<TimeFrameIndex> times;
+                        times.reserve(cur->size());
                         for (std::size_t i = 0U; i < cur->size(); ++i) {
                             if ((rng() % 3U) != 0U) {
                                 survivors.push_back(i);
-                                next->addEvent(cur->getStoredEvent(i));
+                                times.push_back(cur->getStoredEvent(i));
                             }
                         }
-                        filtered_payload = std::move(next);
+                        filtered_payload = std::make_shared<DigitalEventSeries>(std::move(times));
                     } else {
                         auto const cur = dm.getData<DigitalIntervalSeries>(cid);
-                        auto next = std::make_shared<DigitalIntervalSeries>();
+                        std::vector<TimeFrameInterval> ivs;
+                        ivs.reserve(cur->size());
                         for (std::size_t i = 0U; i < cur->size(); ++i) {
                             if ((rng() % 3U) != 0U) {
                                 survivors.push_back(i);
-                                TimeFrameInterval const iv = cur->getStoredInterval(i);
-                                next->addEvent(iv.start, iv.end);
+                                ivs.push_back(cur->getStoredInterval(i));
                             }
                         }
-                        filtered_payload = std::move(next);
+                        filtered_payload = std::make_shared<DigitalIntervalSeries>(std::move(ivs));
                     }
 
                     ContainerWriteResult const rev = dm.reviseDataInPlace(
@@ -1512,19 +1521,24 @@ TEST_CASE("IdentityCommands - Randomized ShadowOracle identity command and LIFO 
             dm.setData("lines_0", std::move(lines_0_b).build(), TimeKey("time"));
             dm.setData("lines_1", lines_1, TimeKey("time"));
 
-            auto ev_0 = std::make_shared<DigitalEventSeries>();
-            auto ev_1 = std::make_shared<DigitalEventSeries>();
+            std::vector<TimeFrameIndex> ev0_times;
+            ev0_times.reserve(6U);
             for (int i = 0; i < 6; ++i) {
-                ev_0->addEvent(TimeFrameIndex{i * 11 + 3});
+                ev0_times.emplace_back(i * 11 + 3);
             }
-            ev_1->addEvent(TimeFrameIndex{1});
+            auto ev_0 = std::make_shared<DigitalEventSeries>(std::move(ev0_times));
+            auto ev_1 = std::make_shared<DigitalEventSeries>(
+                    std::vector<TimeFrameIndex>{TimeFrameIndex{1}});
             dm.setData("ev_0", ev_0, TimeKey("time"));
             dm.setData("ev_1", ev_1, TimeKey("aux_clk_0"));
 
-            auto iv_0 = std::make_shared<DigitalIntervalSeries>();
+            std::vector<TimeFrameInterval> iv0_intervals;
+            iv0_intervals.reserve(4U);
             for (int i = 0; i < 4; ++i) {
-                iv_0->addEvent(TimeFrameIndex{i * 10 + 1}, TimeFrameIndex{i * 10 + 4});
+                iv0_intervals.push_back(
+                        TimeFrameInterval{TimeFrameIndex{i * 10 + 1}, TimeFrameIndex{i * 10 + 4}});
             }
+            auto iv_0 = std::make_shared<DigitalIntervalSeries>(std::move(iv0_intervals));
             dm.setData("iv_0", iv_0, TimeKey("time"));
 
             dm.setData(
@@ -1900,10 +1914,10 @@ TEST_CASE("EntityGroupManager - DataManager cross-session logical group round-tr
     auto pts1 = std::move(pts1_b).build();
     dm1.setData("whisker_pts", pts1, TimeKey("cam_clk"));
 
-    auto u1 = std::make_shared<DigitalEventSeries>();
-    u1->addEvent(TimeFrameIndex{1});
-    auto u2 = std::make_shared<DigitalEventSeries>();
-    u2->addEvent(TimeFrameIndex{2});
+    auto u1 = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex{1}});
+    auto u2 = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex{2}});
     dm1.setData("unit_1", u1, TimeKey("cam_clk"));
     dm1.setData("unit_2", u2, TimeKey("cam_clk"));
 
@@ -1945,10 +1959,10 @@ TEST_CASE("EntityGroupManager - DataManager cross-session logical group round-tr
     // Session 2: register containers in different order (and with only 2 of the 3 points on disk)
     DataManager dm2;
     REQUIRE(dm2.setTime(TimeKey("cam_clk"), std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30})));
-    auto u2_s2 = std::make_shared<DigitalEventSeries>();
-    u2_s2->addEvent(TimeFrameIndex{2});
-    auto u1_s2 = std::make_shared<DigitalEventSeries>();
-    u1_s2->addEvent(TimeFrameIndex{1});
+    auto u2_s2 = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex{2}});
+    auto u1_s2 = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex{1}});
     dm2.setData("unit_2", u2_s2, TimeKey("cam_clk"));
     dm2.setData("unit_1", u1_s2, TimeKey("cam_clk"));
 
@@ -1990,8 +2004,8 @@ TEST_CASE("TensorData - RowType::EntityId foreign keys are never tombstoned or r
     auto lines = std::move(lines_b).build();
     dm->setData("whisker_lines", lines, TimeKey("cam_clk"));
 
-    auto unit_a = std::make_shared<DigitalEventSeries>();
-    unit_a->addEvent(TimeFrameIndex{1});
+    auto unit_a = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex{1}});
     dm->setData("unit_a", unit_a, TimeKey("cam_clk"));
 
     std::vector<EntityId> fk_ids;

@@ -41,11 +41,12 @@ arma::mat makeFeatures(std::size_t n_obs) {
 
 std::shared_ptr<DigitalIntervalSeries> makeIntervals(
         std::initializer_list<std::pair<int64_t, int64_t>> intervals) {
-    auto series = std::make_shared<DigitalIntervalSeries>();
+    std::vector<TimeFrameInterval> interval_vec;
+    interval_vec.reserve(intervals.size());
     for (auto const & [start, end]: intervals) {
-        series->addEvent(TimeFrameInterval{TimeFrameIndex(start), TimeFrameIndex(end)});
+        interval_vec.push_back(TimeFrameInterval{TimeFrameIndex(start), TimeFrameIndex(end)});
     }
-    return series;
+    return std::make_shared<DigitalIntervalSeries>(std::move(interval_vec));
 }
 
 }// anonymous namespace

@@ -361,10 +361,23 @@ std::expected<ColumnProviderFn, PipelineError> buildAnalogSampleAtOffsetProvider
 
                 std::vector<float> result;
                 result.reserve(times.size());
+                auto const src_tf = src->getTimeFrame();
+                int const frame_count = src_tf ? src_tf->getTotalFrameCount() : 0;
                 for (auto const & t: times) {
                     auto const offset_time = TimeFrameIndex(t.getValue() + off);
-                    auto const val = src->getAtTime(offset_time);
-                    result.push_back(val.value_or(NAN));
+                    if (frame_count > 0) {
+                        if (offset_time.getValue() < 0 || offset_time.getValue() >= frame_count) {
+                            result.push_back(NAN);
+                            continue;
+                        }
+                        auto const val = src->getAtTime(
+                                src_tf->getTimeAtIndex(offset_time), ClockLookupMode::Exact);
+                        result.push_back(val.value_or(NAN));
+                    } else {
+                        auto const val = src->getAtTime(
+                                ClockTicks{offset_time.getValue()}, ClockLookupMode::Exact);
+                        result.push_back(val.value_or(NAN));
+                    }
                 }
                 return result;
             }};
@@ -405,9 +418,22 @@ namespace {
                 if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
                     std::vector<float> result;
                     result.reserve(row_times.size());
+                    auto const output_tf = ptr->getTimeFrame();
+                    int const frame_count = output_tf ? output_tf->getTotalFrameCount() : 0;
                     for (auto const & t: row_times) {
-                        auto const val = ptr->getAtTime(t);
-                        result.push_back(val.value_or(NAN));
+                        if (frame_count > 0) {
+                            if (t.getValue() < 0 || t.getValue() >= frame_count) {
+                                result.push_back(NAN);
+                                continue;
+                            }
+                            auto const val = ptr->getAtTime(
+                                    output_tf->getTimeAtIndex(t), ClockLookupMode::Exact);
+                            result.push_back(val.value_or(NAN));
+                        } else {
+                            auto const val = ptr->getAtTime(
+                                    ClockTicks{t.getValue()}, ClockLookupMode::Exact);
+                            result.push_back(val.value_or(NAN));
+                        }
                     }
                     return result;
 

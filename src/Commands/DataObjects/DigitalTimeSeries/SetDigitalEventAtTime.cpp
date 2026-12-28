@@ -14,6 +14,7 @@
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Observer/Observer_Data.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
 #include <rfl/json.hpp>
@@ -60,7 +61,27 @@ namespace {
         return false;
     }
     auto const erase_idx = static_cast<std::size_t>(lb - ev_span.begin());
-    if (!series.removeEvent(target)) {
+    EntityId const erase_eid = series.getStoredEntityId(erase_idx);
+    if (erase_eid.isValid()) {
+        auto receipt = series.deleteByEntityIdsWithReceipt({erase_eid}, NotifyObservers::Yes);
+        if (!receipt) {
+            return false;
+        }
+        static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
+                dm,
+                before_vid,
+                std::move(receipt).toMappingDescriptor(),
+                Neuralyzer::Entity::Lineage::StepRecipe{
+                        .operation_name = op_name,
+                        .params_json = params_json}));
+        return true;
+    }
+    auto const series_tf = series.getTimeFrame();
+    ClockTicks const target_ticks =
+            (series_tf && series_tf->getTotalFrameCount() > 0)
+                    ? series_tf->getTimeAtIndex(target)
+                    : ClockTicks{target.getValue()};
+    if (!series.removeEvent(target_ticks)) {
         return false;
     }
     static_cast<void>(detail::commitSingleContainerInPlaceOpNode(

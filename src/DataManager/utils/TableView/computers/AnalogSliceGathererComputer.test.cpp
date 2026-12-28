@@ -3,26 +3,26 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "AnalogSliceGathererComputer.h"
+#include "TimeFrame/TimeFrame.hpp"
 #include "utils/TableView/core/ExecutionPlan.h"
 #include "utils/TableView/interfaces/IAnalogSource.h"
-#include "TimeFrame/TimeFrame.hpp"
 
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "utils/TableView/ComputerRegistry.hpp"
+#include "utils/TableView/TableRegistry.hpp"
 #include "utils/TableView/adapters/DataManagerExtension.h"
 #include "utils/TableView/core/TableView.h"
 #include "utils/TableView/core/TableViewBuilder.h"
 #include "utils/TableView/interfaces/IRowSelector.h"
 #include "utils/TableView/pipeline/TablePipeline.hpp"
-#include "utils/TableView/TableRegistry.hpp"
-#include "AnalogTimeSeries/Analog_Time_Series.hpp"
-#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 
 #include "fixtures/scenarios/analog/analog_slice_gatherer_scenarios.hpp"
 
 #include <memory>
-#include <vector>
 #include <nlohmann/json.hpp>
+#include <vector>
 
 // ---------------------------------------------------------------------------
 // Minimal IAnalogSource mock – wraps an AnalogTimeSeries + TimeFrame
@@ -43,14 +43,14 @@ public:
     auto getDataInRange(TimeFrameIndex start, TimeFrameIndex end,
                         TimeFrame const * target_timeFrame) -> std::vector<float> override {
         auto startTime = target_timeFrame->getTimeAtIndex(start);
-        auto endTime   = target_timeFrame->getTimeAtIndex(end);
+        auto endTime = target_timeFrame->getTimeAtIndex(end);
 
         auto startIndex = m_timeFrame->getIndexAtTime(startTime);
-        auto endIndex   = m_timeFrame->getIndexAtTime(endTime);
+        auto endIndex = m_timeFrame->getIndexAtTime(endTime);
 
         size_t startIdx = std::max(0L, static_cast<long>(startIndex.getValue()));
-        size_t endIdx   = std::min(static_cast<long>(m_data.size() - 1),
-                                   static_cast<long>(endIndex.getValue()));
+        size_t endIdx = std::min(static_cast<long>(m_data.size() - 1),
+                                 static_cast<long>(endIndex.getValue()));
 
         if (startIdx > endIdx || startIdx >= m_data.size()) {
             return {};
@@ -59,9 +59,9 @@ public:
     }
 
 private:
-    std::string                m_name;
+    std::string m_name;
     std::shared_ptr<TimeFrame> m_timeFrame;
-    std::vector<float>         m_data;
+    std::vector<float> m_data;
 };
 
 // ---------------------------------------------------------------------------
@@ -70,8 +70,7 @@ private:
 static std::shared_ptr<MockAnalogSource>
 makeMock(std::string name,
          std::shared_ptr<TimeFrame> tf,
-         std::shared_ptr<AnalogTimeSeries> ats)
-{
+         std::shared_ptr<AnalogTimeSeries> ats) {
     auto vals = ats->getAnalogTimeSeries();
     std::vector<float> data(vals.begin(), vals.end());
     return std::make_shared<MockAnalogSource>(std::move(name), std::move(tf), std::move(data));
@@ -86,18 +85,18 @@ protected:
         m_data_manager = std::make_unique<DataManager>();
         auto d = analog_slice_gatherer_scenarios::cross_timeframe_analog_with_behavior();
 
-        m_data_manager->setTime(TimeKey("analog_time"),   d.analog_timeframe,   true);
+        m_data_manager->setTime(TimeKey("analog_time"), d.analog_timeframe, true);
         m_data_manager->setTime(TimeKey("behavior_time"), d.behavior_timeframe, true);
 
         m_data_manager->setData<AnalogTimeSeries>(
-            "TriangularWave", d.triangular_wave, TimeKey("analog_time"));
+                "TriangularWave", d.triangular_wave, TimeKey("analog_time"));
         m_data_manager->setData<AnalogTimeSeries>(
-            "SineWave", d.sine_wave, TimeKey("analog_time"));
+                "SineWave", d.sine_wave, TimeKey("analog_time"));
         m_data_manager->setData<DigitalIntervalSeries>(
-            "BehaviorPeriods", d.behavior_periods, TimeKey("behavior_time"));
+                "BehaviorPeriods", d.behavior_periods, TimeKey("behavior_time"));
     }
 
-    DataManager &       getDataManager()       { return *m_data_manager; }
+    DataManager & getDataManager() { return *m_data_manager; }
     DataManager const & getDataManager() const { return *m_data_manager; }
 
 private:
@@ -110,15 +109,14 @@ private:
 class AnalogSliceTableRegistryTestFixture : public AnalogSliceGathererTestFixture {
 protected:
     AnalogSliceTableRegistryTestFixture()
-        : AnalogSliceGathererTestFixture()
-    {
+        : AnalogSliceGathererTestFixture() {
         m_table_registry_ptr = getDataManager().getTableRegistry();
-        m_table_pipeline     = std::make_unique<TablePipeline>(m_table_registry_ptr, &getDataManager());
+        m_table_pipeline = std::make_unique<TablePipeline>(m_table_registry_ptr, &getDataManager());
     }
 
-    TableRegistry &   getTableRegistry()    { return *m_table_registry_ptr; }
-    TablePipeline &   getTablePipeline()    { return *m_table_pipeline; }
-    TableRegistry *   getTableRegistryPtr() { return m_table_registry_ptr; }
+    TableRegistry & getTableRegistry() { return *m_table_registry_ptr; }
+    TablePipeline & getTablePipeline() { return *m_table_pipeline; }
+    TableRegistry * getTableRegistryPtr() { return m_table_registry_ptr; }
 
     std::shared_ptr<DataManagerExtension> getDataManagerExtension() {
         if (!m_dme) {
@@ -128,8 +126,8 @@ protected:
     }
 
 private:
-    TableRegistry *                       m_table_registry_ptr{nullptr};
-    std::unique_ptr<TablePipeline>        m_table_pipeline;
+    TableRegistry * m_table_registry_ptr{nullptr};
+    std::unique_ptr<TablePipeline> m_table_pipeline;
     std::shared_ptr<DataManagerExtension> m_dme;
 };
 
@@ -275,22 +273,23 @@ TEST_CASE_METHOD(AnalogSliceGathererTestFixture,
                  "[AnalogSliceGathererComputer][DataManager]") {
 
     SECTION("Triangular wave sliced by behavior intervals") {
-        auto & dm  = getDataManager();
-        auto   dme = std::make_shared<DataManagerExtension>(dm);
+        auto & dm = getDataManager();
+        auto dme = std::make_shared<DataManagerExtension>(dm);
 
         auto triangular_source = dme->getAnalogSource("TriangularWave");
         REQUIRE(triangular_source != nullptr);
 
-        auto behavior_tf              = dm.getTime(TimeKey("behavior_time"));
+        auto behavior_tf = dm.getTime(TimeKey("behavior_time"));
         auto behavior_interval_source = dm.getData<DigitalIntervalSeries>("BehaviorPeriods");
         REQUIRE(behavior_interval_source != nullptr);
 
-        auto raw = behavior_interval_source->getIntervalsInRange(
-            TimeFrameIndex(0), TimeFrameIndex(50), *behavior_tf);
+        auto raw = behavior_interval_source->viewInRange(
+                behavior_tf->getTimeAtIndex(TimeFrameIndex(0)),
+                behavior_tf->getTimeAtIndex(TimeFrameIndex(50)));
 
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & iv : raw) {
-            row_intervals.push_back(toTimeFrameInterval(iv, *behavior_tf));
+        for (auto const & iv: raw) {
+            row_intervals.push_back(toTimeFrameInterval(iv.interval, *behavior_tf));
         }
         REQUIRE(row_intervals.size() == 3);
 
@@ -299,21 +298,21 @@ TEST_CASE_METHOD(AnalogSliceGathererTestFixture,
         TableViewBuilder builder(dme);
         builder.setRowSelector(std::move(row_selector));
         builder.addColumn<std::vector<double>>(
-            "TriangularSlices",
-            std::make_unique<AnalogSliceGathererComputer<std::vector<double>>>(
-                triangular_source, "TriangularWave"));
+                "TriangularSlices",
+                std::make_unique<AnalogSliceGathererComputer<std::vector<double>>>(
+                        triangular_source, "TriangularWave"));
 
         TableView table = builder.build();
 
-        REQUIRE(table.getRowCount()    == 3);
+        REQUIRE(table.getRowCount() == 3);
         REQUIRE(table.getColumnCount() == 1);
         REQUIRE(table.hasColumn("TriangularSlices"));
 
         auto slices = table.getColumnValues<std::vector<double>>("TriangularSlices");
         REQUIRE(slices.size() == 3);
-        for (auto const & slice : slices) {
+        for (auto const & slice: slices) {
             REQUIRE(slice.size() > 0);
-            for (auto v : slice) {
+            for (auto v: slice) {
                 REQUIRE(v >= 0.0);
                 REQUIRE(v <= 50.0);
             }
@@ -321,23 +320,23 @@ TEST_CASE_METHOD(AnalogSliceGathererTestFixture,
     }
 
     SECTION("Cross-timeframe: behavior rows mapped onto analog signal") {
-        auto & dm  = getDataManager();
-        auto   dme = std::make_shared<DataManagerExtension>(dm);
+        auto & dm = getDataManager();
+        auto dme = std::make_shared<DataManagerExtension>(dm);
 
-        auto triangular_source        = dme->getAnalogSource("TriangularWave");
+        auto triangular_source = dme->getAnalogSource("TriangularWave");
         auto behavior_interval_source = dm.getData<DigitalIntervalSeries>("BehaviorPeriods");
         REQUIRE(triangular_source != nullptr);
         REQUIRE(behavior_interval_source != nullptr);
 
-        auto analog_tf   = triangular_source->getTimeFrame();
+        auto analog_tf = triangular_source->getTimeFrame();
         auto behavior_tf = behavior_interval_source->getTimeFrame();
-        REQUIRE(analog_tf   != behavior_tf);
-        REQUIRE(analog_tf->getTotalFrameCount()  == 101); // 0..100 step 1
-        REQUIRE(behavior_tf->getTotalFrameCount() ==  51); // 0,2,4,...,100
+        REQUIRE(analog_tf != behavior_tf);
+        REQUIRE(analog_tf->getTotalFrameCount() == 101); // 0..100 step 1
+        REQUIRE(behavior_tf->getTotalFrameCount() == 51);// 0,2,4,...,100
 
         // Single behavior window: indices [5,15] in behavior_time = times 10..30
         std::vector<TimeFrameInterval> test_intervals = {
-            TimeFrameInterval(TimeFrameIndex(5), TimeFrameIndex(15)),
+                TimeFrameInterval(TimeFrameIndex(5), TimeFrameIndex(15)),
         };
 
         auto row_selector = std::make_unique<IntervalSelector>(test_intervals, behavior_tf);
@@ -345,13 +344,13 @@ TEST_CASE_METHOD(AnalogSliceGathererTestFixture,
         TableViewBuilder builder(dme);
         builder.setRowSelector(std::move(row_selector));
         builder.addColumn<std::vector<double>>(
-            "TriangularSlice",
-            std::make_unique<AnalogSliceGathererComputer<std::vector<double>>>(
-                triangular_source, "TriangularWave"));
+                "TriangularSlice",
+                std::make_unique<AnalogSliceGathererComputer<std::vector<double>>>(
+                        triangular_source, "TriangularWave"));
 
         TableView table = builder.build();
 
-        REQUIRE(table.getRowCount()    == 1);
+        REQUIRE(table.getRowCount() == 1);
         REQUIRE(table.getColumnCount() == 1);
 
         auto slices = table.getColumnValues<std::vector<double>>("TriangularSlice");
@@ -359,7 +358,7 @@ TEST_CASE_METHOD(AnalogSliceGathererTestFixture,
         REQUIRE(slices[0].size() > 0);
 
         // Behavior window covers the rising edge (analog times 10–30), values 10..30
-        for (auto v : slices[0]) {
+        for (auto v: slices[0]) {
             REQUIRE(v >= 10.0);
             REQUIRE(v <= 30.0);
         }
@@ -374,33 +373,33 @@ TEST_CASE_METHOD(AnalogSliceTableRegistryTestFixture,
         auto & registry = getTableRegistry().getComputerRegistry();
 
         auto double_info = registry.findComputerInfo("Analog Slice Gatherer");
-        auto float_info  = registry.findComputerInfo("Analog Slice Gatherer Float");
+        auto float_info = registry.findComputerInfo("Analog Slice Gatherer Float");
 
         REQUIRE(double_info != nullptr);
-        REQUIRE(float_info  != nullptr);
+        REQUIRE(float_info != nullptr);
 
-        REQUIRE(double_info->name              == "Analog Slice Gatherer");
-        REQUIRE(double_info->outputType        == typeid(std::vector<double>));
-        REQUIRE(double_info->outputTypeName    == "std::vector<double>");
-        REQUIRE(double_info->isVectorType      == true);
-        REQUIRE(double_info->elementType       == typeid(double));
-        REQUIRE(double_info->elementTypeName   == "double");
+        REQUIRE(double_info->name == "Analog Slice Gatherer");
+        REQUIRE(double_info->outputType == typeid(std::vector<double>));
+        REQUIRE(double_info->outputTypeName == "std::vector<double>");
+        REQUIRE(double_info->isVectorType == true);
+        REQUIRE(double_info->elementType == typeid(double));
+        REQUIRE(double_info->elementTypeName == "double");
         REQUIRE(double_info->requiredRowSelector == RowSelectorType::IntervalBased);
-        REQUIRE(double_info->requiredSourceType  == typeid(std::shared_ptr<IAnalogSource>));
+        REQUIRE(double_info->requiredSourceType == typeid(std::shared_ptr<IAnalogSource>));
 
-        REQUIRE(float_info->name              == "Analog Slice Gatherer Float");
-        REQUIRE(float_info->outputType        == typeid(std::vector<float>));
-        REQUIRE(float_info->outputTypeName    == "std::vector<float>");
-        REQUIRE(float_info->isVectorType      == true);
-        REQUIRE(float_info->elementType       == typeid(float));
-        REQUIRE(float_info->elementTypeName   == "float");
+        REQUIRE(float_info->name == "Analog Slice Gatherer Float");
+        REQUIRE(float_info->outputType == typeid(std::vector<float>));
+        REQUIRE(float_info->outputTypeName == "std::vector<float>");
+        REQUIRE(float_info->isVectorType == true);
+        REQUIRE(float_info->elementType == typeid(float));
+        REQUIRE(float_info->elementTypeName == "float");
         REQUIRE(float_info->requiredRowSelector == RowSelectorType::IntervalBased);
-        REQUIRE(float_info->requiredSourceType  == typeid(std::shared_ptr<IAnalogSource>));
+        REQUIRE(float_info->requiredSourceType == typeid(std::shared_ptr<IAnalogSource>));
     }
 
     SECTION("Registry-created computers produce same results as directly-created ones") {
-        auto & dm       = getDataManager();
-        auto   dme      = getDataManagerExtension();
+        auto & dm = getDataManager();
+        auto dme = getDataManagerExtension();
         auto & registry = getTableRegistry().getComputerRegistry();
 
         auto triangular_source = dme->getAnalogSource("TriangularWave");
@@ -408,24 +407,24 @@ TEST_CASE_METHOD(AnalogSliceTableRegistryTestFixture,
 
         std::map<std::string, std::string> empty_params;
         auto registry_computer = registry.createTypedComputer<std::vector<double>>(
-            "Analog Slice Gatherer", triangular_source, empty_params);
+                "Analog Slice Gatherer", triangular_source, empty_params);
         auto direct_computer = std::make_unique<AnalogSliceGathererComputer<std::vector<double>>>(
-            triangular_source, "TriangularWave");
+                triangular_source, "TriangularWave");
 
         REQUIRE(registry_computer != nullptr);
-        REQUIRE(direct_computer   != nullptr);
+        REQUIRE(direct_computer != nullptr);
 
         auto behavior_tf = dm.getTime(TimeKey("behavior_time"));
         std::vector<TimeFrameInterval> test_intervals = {
-            TimeFrameInterval(TimeFrameIndex(20), TimeFrameIndex(30)),
+                TimeFrameInterval(TimeFrameIndex(20), TimeFrameIndex(30)),
         };
         ExecutionPlan plan(test_intervals, behavior_tf);
 
         auto [registry_result, reg_ids] = registry_computer->compute(plan);
-        auto [direct_result,   dir_ids] = direct_computer->compute(plan);
+        auto [direct_result, dir_ids] = direct_computer->compute(plan);
 
         REQUIRE(registry_result.size() == 1);
-        REQUIRE(direct_result.size()   == 1);
+        REQUIRE(direct_result.size() == 1);
         REQUIRE(registry_result[0].size() == direct_result[0].size());
 
         for (size_t i = 0; i < registry_result[0].size(); ++i) {
@@ -434,8 +433,8 @@ TEST_CASE_METHOD(AnalogSliceTableRegistryTestFixture,
     }
 
     SECTION("Registry-created computers integrated into TableViewBuilder") {
-        auto & dm       = getDataManager();
-        auto   dme      = getDataManagerExtension();
+        auto & dm = getDataManager();
+        auto dme = getDataManagerExtension();
         auto & registry = getTableRegistry().getComputerRegistry();
 
         auto triangular_source = dme->getAnalogSource("TriangularWave");
@@ -443,39 +442,39 @@ TEST_CASE_METHOD(AnalogSliceTableRegistryTestFixture,
 
         std::map<std::string, std::string> empty_params;
         auto double_computer = registry.createTypedComputer<std::vector<double>>(
-            "Analog Slice Gatherer", triangular_source, empty_params);
+                "Analog Slice Gatherer", triangular_source, empty_params);
         auto float_computer = registry.createTypedComputer<std::vector<float>>(
-            "Analog Slice Gatherer Float", triangular_source, empty_params);
+                "Analog Slice Gatherer Float", triangular_source, empty_params);
 
         REQUIRE(double_computer != nullptr);
-        REQUIRE(float_computer  != nullptr);
+        REQUIRE(float_computer != nullptr);
 
         auto behavior_tf = dm.getTime(TimeKey("behavior_time"));
         std::vector<TimeFrameInterval> test_intervals = {
-            TimeFrameInterval(TimeFrameIndex(20), TimeFrameIndex(30)),
+                TimeFrameInterval(TimeFrameIndex(20), TimeFrameIndex(30)),
         };
         auto row_selector = std::make_unique<IntervalSelector>(test_intervals, behavior_tf);
 
         TableViewBuilder builder(dme);
         builder.setRowSelector(std::move(row_selector));
         builder.addColumn("RegistryDoubleSlice", std::move(double_computer));
-        builder.addColumn("RegistryFloatSlice",  std::move(float_computer));
+        builder.addColumn("RegistryFloatSlice", std::move(float_computer));
 
         TableView table = builder.build();
 
-        REQUIRE(table.getRowCount()    == 1);
+        REQUIRE(table.getRowCount() == 1);
         REQUIRE(table.getColumnCount() == 2);
         REQUIRE(table.hasColumn("RegistryDoubleSlice"));
         REQUIRE(table.hasColumn("RegistryFloatSlice"));
 
         auto double_slices = table.getColumnValues<std::vector<double>>("RegistryDoubleSlice");
-        auto float_slices  = table.getColumnValues<std::vector<float>>("RegistryFloatSlice");
+        auto float_slices = table.getColumnValues<std::vector<float>>("RegistryFloatSlice");
 
         REQUIRE(double_slices.size() == 1);
-        REQUIRE(float_slices.size()  == 1);
+        REQUIRE(float_slices.size() == 1);
         REQUIRE(double_slices[0].size() == float_slices[0].size());
 
-        for (auto v : double_slices[0]) {
+        for (auto v: double_slices[0]) {
             REQUIRE(v >= 20.0);
             REQUIRE(v <= 50.0);
         }
@@ -529,11 +528,11 @@ TEST_CASE_METHOD(AnalogSliceTableRegistryTestFixture,
         REQUIRE(configs.size() == 1);
         REQUIRE(configs[0].table_id == "analog_slice_test");
         REQUIRE(configs[0].columns.size() == 2);
-        REQUIRE(configs[0].columns[0]["computer"]    == "Analog Slice Gatherer");
+        REQUIRE(configs[0].columns[0]["computer"] == "Analog Slice Gatherer");
         REQUIRE(configs[0].columns[0]["data_source"] == "TriangularWave");
-        REQUIRE(configs[0].columns[1]["computer"]    == "Analog Slice Gatherer");
+        REQUIRE(configs[0].columns[1]["computer"] == "Analog Slice Gatherer");
         REQUIRE(configs[0].columns[1]["data_source"] == "SineWave");
-        REQUIRE(configs[0].row_selector["type"]   == "interval");
+        REQUIRE(configs[0].row_selector["type"] == "interval");
         REQUIRE(configs[0].row_selector["source"] == "BehaviorPeriods");
 
         auto result = pipeline.execute();
@@ -544,27 +543,27 @@ TEST_CASE_METHOD(AnalogSliceTableRegistryTestFixture,
 
         auto built = reg.getBuiltTable("analog_slice_test");
         REQUIRE(built != nullptr);
-        REQUIRE(built->getRowCount()    == 3);
+        REQUIRE(built->getRowCount() == 3);
         REQUIRE(built->getColumnCount() == 2);
         REQUIRE(built->hasColumn("TriangularSlices"));
         REQUIRE(built->hasColumn("SineSlices"));
 
-        auto tri  = built->getColumnValues<std::vector<double>>("TriangularSlices");
+        auto tri = built->getColumnValues<std::vector<double>>("TriangularSlices");
         auto sine = built->getColumnValues<std::vector<double>>("SineSlices");
 
-        REQUIRE(tri.size()  == 3);
+        REQUIRE(tri.size() == 3);
         REQUIRE(sine.size() == 3);
 
         for (size_t i = 0; i < 3; ++i) {
-            REQUIRE(tri[i].size()  > 0);
+            REQUIRE(tri[i].size() > 0);
             REQUIRE(sine[i].size() > 0);
-            for (auto v : tri[i]) {
+            for (auto v: tri[i]) {
                 REQUIRE(v >= 0.0);
                 REQUIRE(v <= 50.0);
             }
-            for (auto v : sine[i]) {
+            for (auto v: sine[i]) {
                 REQUIRE(v >= -25.0);
-                REQUIRE(v <=  25.0);
+                REQUIRE(v <= 25.0);
             }
         }
     }
@@ -607,15 +606,15 @@ TEST_CASE_METHOD(AnalogSliceTableRegistryTestFixture,
 
         auto built = getTableRegistry().getBuiltTable("analog_slice_float_test");
         REQUIRE(built != nullptr);
-        REQUIRE(built->getRowCount()    == 3);
+        REQUIRE(built->getRowCount() == 3);
         REQUIRE(built->getColumnCount() == 1);
         REQUIRE(built->hasColumn("TriangularSlicesFloat"));
 
         auto float_slices = built->getColumnValues<std::vector<float>>("TriangularSlicesFloat");
         REQUIRE(float_slices.size() == 3);
-        for (auto const & slice : float_slices) {
+        for (auto const & slice: float_slices) {
             REQUIRE(slice.size() > 0);
-            for (auto v : slice) {
+            for (auto v: slice) {
                 REQUIRE(v >= 0.0f);
                 REQUIRE(v <= 50.0f);
             }

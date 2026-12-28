@@ -153,7 +153,8 @@ AssembledLabels assembleLabelsFromIntervals(
     result.unlabeled_count = 0;// binary mode: every row gets a label
 
     for (std::size_t i = 0; i < row_times.size(); ++i) {
-        bool const inside = intervals.hasIntervalAtTime(row_times[i], source_time_frame);
+        ClockTicks const ticks = source_time_frame.getTimeAtIndex(row_times[i]);
+        bool const inside = intervals.hasIntervalAtTime(ticks);
         result.labels(i) = inside ? 1 : 0;
     }
 
@@ -292,7 +293,8 @@ AssembledLabels assembleLabelsFromEvents(
     result.unlabeled_count = 0;// binary mode: every row gets a label
 
     for (std::size_t i = 0; i < row_times.size(); ++i) {
-        auto range = events.viewInRange(row_times[i], row_times[i], source_time_frame);
+        ClockTicks const ticks = source_time_frame.getTimeAtIndex(row_times[i]);
+        auto range = events.viewInRange(ticks, ticks);
         result.labels(i) = std::ranges::distance(range) > 0 ? 1 : 0;
     }
 
@@ -315,7 +317,8 @@ std::size_t countRowsInsideIntervals(
         std::span<TimeFrameIndex const> row_times) {
     std::size_t count = 0;
     for (auto const & t: row_times) {
-        if (intervals.hasIntervalAtTime(t, source_time_frame)) {
+        ClockTicks const ticks = source_time_frame.getTimeAtIndex(t);
+        if (intervals.hasIntervalAtTime(ticks)) {
             ++count;
         }
     }

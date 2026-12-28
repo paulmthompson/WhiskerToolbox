@@ -4,10 +4,28 @@
 
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "TimeFrame/ClockTicks.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
+
+namespace {
+
+[[nodiscard]] std::optional<ClockTicks> resolveIndexForSelf(
+        std::shared_ptr<TimeFrame> const & tf,
+        TimeFrameIndex t) {
+    if (tf && tf->getTotalFrameCount() > 0) {
+        if (t.getValue() < 0 || t.getValue() >= tf->getTotalFrameCount()) {
+            return std::nullopt;
+        }
+        return tf->getTimeAtIndex(t);
+    }
+    return ClockTicks{t.getValue()};
+}
+
+}// namespace
 
 void init_digital_event(py::module_ & m) {
 
@@ -20,12 +38,39 @@ void init_digital_event(py::module_ & m) {
                  "Construct from a vector of time indices")
 
             // --- Mutation ---
-            .def("addEvent", static_cast<void (DigitalEventSeries::*)(TimeFrameIndex)>(&DigitalEventSeries::addEvent),
-                 py::arg("time"),
-                 "Add an event at the specified time index")
-            .def("addEvent", [](DigitalEventSeries & self, int64_t t) { self.addEvent(TimeFrameIndex(t)); }, py::arg("time_int"), "Add an event at the specified time (as integer)")
-            .def("removeEvent", &DigitalEventSeries::removeEvent, py::arg("time"), "Remove an event at the specified time index")
-            .def("removeEvent", [](DigitalEventSeries & self, int64_t t) { return self.removeEvent(TimeFrameIndex(t)); }, py::arg("time_int"), "Remove an event at the specified time (as integer)")
+            .def(
+                    "addEvent",
+                    [](DigitalEventSeries & self, ClockTicks ticks, ClockLookupMode mode) {
+                        self.addEvent(ticks, mode);
+                    },
+                    py::arg("time"), py::arg("mode") = ClockLookupMode::Nearest,
+                    "Add an event at the given physical ClockTicks timestamp")
+            .def(
+                    "addEvent",
+                    [](DigitalEventSeries & self, TimeFrameIndex t) {
+                        if (auto const ticks = resolveIndexForSelf(self.getTimeFrame(), t)) {
+                            self.addEvent(*ticks, ClockLookupMode::Exact);
+                        }
+                    },
+                    py::arg("time"),
+                    "Add an event at the given TimeFrameIndex (resolved via this container's TimeFrame)")
+            .def(
+                    "removeEvent",
+                    [](DigitalEventSeries & self, ClockTicks ticks, ClockLookupMode mode) {
+                        return self.removeEvent(ticks, mode);
+                    },
+                    py::arg("time"), py::arg("mode") = ClockLookupMode::Nearest,
+                    "Remove an event at the given physical ClockTicks timestamp")
+            .def(
+                    "removeEvent",
+                    [](DigitalEventSeries & self, TimeFrameIndex t) {
+                        if (auto const ticks = resolveIndexForSelf(self.getTimeFrame(), t)) {
+                            return self.removeEvent(*ticks, ClockLookupMode::Exact);
+                        }
+                        return false;
+                    },
+                    py::arg("time"),
+                    "Remove an event at the given TimeFrameIndex (resolved via this container's TimeFrame)")
             .def("clear", &DigitalEventSeries::clear, "Remove all events")
 
             // --- Queries ---
@@ -42,7 +87,7 @@ void init_digital_event(py::module_ & m) {
                     }
                 } else {
                     for (std::size_t i = 0; i < self.size(); ++i) {
-                        result.push_back(ClockTicks(self.getStoredEvent(i).getValue()));
+                        result.emplace_back(self.getStoredEvent(i).getValue());
                     }
                 }
                 return result; }, "Get all event times as a list of ClockTicks")

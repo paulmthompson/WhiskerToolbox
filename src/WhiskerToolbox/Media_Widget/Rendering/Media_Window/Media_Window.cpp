@@ -1830,14 +1830,10 @@ void Media_Window::_plotDigitalIntervalSeries() {
         auto interval_series = _data_manager->getData<DigitalIntervalSeries>(key);
         if (!interval_series) continue;
 
-        // Get the timeframes for conversion
-        auto interval_timeframe = interval_series->getTimeFrame();
-        if (!interval_timeframe) {
+        if (!interval_series->getTimeFrame()) {
             std::cerr << "Error: No timeframe found for digital interval series: " << key << std::endl;
             continue;
         }
-
-        bool const needs_conversion = _needsTimeFrameConversion(video_timeframe, interval_timeframe);
 
         // Generate relative times based on frame range setting
         std::vector<int> relative_times;
@@ -1875,20 +1871,11 @@ void Media_Window::_plotDigitalIntervalSeries() {
             int64_t const current_time_value = current_position.index.getValue();
             int64_t const video_time = current_time_value + relative_times[i];
 
-            // Create TimePosition for the relative time
-            TimePosition const relative_position(TimeFrameIndex(video_time), video_timeframe);
-
-            auto query_time_index = TimeFrameIndex(video_time);// Default: no conversion needed
-
-            if (needs_conversion) {
-                // Convert from video timeframe to interval series timeframe
-                // Use TimePosition conversion
-                query_time_index = relative_position.convertTo(interval_timeframe.get());
+            bool event_present = false;
+            if (video_time >= 0 && video_time < video_timeframe->getTotalFrameCount()) {
+                ClockTicks const query_ticks = video_timeframe->getTimeAtIndex(TimeFrameIndex(video_time));
+                event_present = interval_series->hasIntervalAtTime(query_ticks);
             }
-
-            // Query using the interval's timeframe (query_time_index is already in that coordinate system)
-            bool const event_present = interval_series->hasIntervalAtTime(query_time_index,
-                                                                          *interval_timeframe);
 
             auto color = event_present ? plot_color : QColor(255, 255, 255, 10);// Transparent if no event
 
@@ -1915,6 +1902,9 @@ void Media_Window::_plotDigitalIntervalBorders() {
         return;// No valid time position
     }
 
+    ClockTicks const current_ticks =
+            current_position.time_frame->getTimeAtIndex(current_position.index);
+
     // Iterate over interval options from state registry
     auto const interval_keys = _media_widget_state->displayOptions().keys<DigitalIntervalDisplayOptions>();
     for (auto const & key_q: interval_keys) {
@@ -1928,10 +1918,8 @@ void Media_Window::_plotDigitalIntervalBorders() {
         auto interval_series = _data_manager->getData<DigitalIntervalSeries>(key);
         if (!interval_series) continue;
 
-        // Check if an interval is present at the current frame
-        // Use current_position - conversion handled internally
-        bool const interval_present = interval_series->hasIntervalAtTime(current_position.index,
-                                                                         *current_position.time_frame);
+        // Check if an interval is present at the current physical clock timestamp
+        bool const interval_present = interval_series->hasIntervalAtTime(current_ticks);
 
         // If an interval is present, draw a border around the entire image
         if (interval_present) {

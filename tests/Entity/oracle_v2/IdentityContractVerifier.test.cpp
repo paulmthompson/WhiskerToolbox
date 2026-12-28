@@ -85,16 +85,16 @@ struct MultiContainerFixture {
         p0 = pts->addAtTime(ClockTicks{5}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
         p1 = pts->addAtTime(ClockTicks{6}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
 
-        events_a->addEvent(TimeFrameIndex{10});
-        events_a->addEvent(TimeFrameIndex{20});
+        events_a->addEvent(ClockTicks{10});
+        events_a->addEvent(ClockTicks{20});
         ea_10 = events_a->getStoredEntityId(0);
         ea_20 = events_a->getStoredEntityId(1);
 
-        events_b->addEvent(TimeFrameIndex{50});
+        events_b->addEvent(ClockTicks{50});
         eb_50 = events_b->getStoredEntityId(0);
 
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
+        intervals->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+        intervals->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
         iv_0 = intervals->getStoredEntityId(0);
         iv_1 = intervals->getStoredEntityId(1);
 
@@ -147,7 +147,7 @@ TEST_CASE("ShadowOracle - Bucket 0 (IdentityInvariant) accepts queries/renames a
 
     SECTION("Valid read query and detached CoW view creation") {
         auto events_a = fix.dm.getData<DigitalEventSeries>("events_a");
-        auto detached_view = DigitalEventSeries::createView(events_a, TimeFrameIndex{0}, TimeFrameIndex{25});
+        auto detached_view = DigitalEventSeries::createView(events_a, ClockTicks{0}, ClockTicks{25});
         REQUIRE(detached_view->size() == 2);
 
         IdentitySnapshot const after = captureIdentitySnapshot(fix.dm);
@@ -360,12 +360,12 @@ TEST_CASE("ShadowOracle - Bucket 2 (PureMint) enforces fresh disjoint EntityIds 
         CHECK(r_add.ok());
 
         // Copy from events_a -> events_b leaves events_a untouched and mints fresh IDs in events_b
-        REQUIRE(events_a->copyByEntityIds(*events_b, {fix.ea_10}, NotifyObservers::No) == 1);
+        REQUIRE(events_a->copyByEntityIdsWithReceipt(*events_b, {fix.ea_10}, NotifyObservers::No).copied_count == 1);
         IdentitySnapshot const s2 = captureIdentitySnapshot(fix.dm);
         auto const r_copy = verifyLiveContractTransition(
                 fix.dm,
                 IdentityContract::PureMint,
-                ContractTargetScope::forCopy("events_b", "events_a", "DigitalEventSeries::copyByEntityIds"),
+                ContractTargetScope::forCopy("events_b", "events_a", "DigitalEventSeries::copyByEntityIdsWithReceipt"),
                 s1,
                 s2,
                 ledger,
@@ -379,7 +379,7 @@ TEST_CASE("ShadowOracle - Bucket 2 (PureMint) enforces fresh disjoint EntityIds 
         IdentitySnapshot const s0 = captureIdentitySnapshot(fix.dm);
 
         // Delete ea_10 properly first so ea_10 enters TombstoneLedger as Tombstoned
-        REQUIRE(events_a->deleteByEntityIds({fix.ea_10}, NotifyObservers::No) == 1);
+        REQUIRE(events_a->deleteByEntityIdsWithReceipt({fix.ea_10}, NotifyObservers::No).removed_count == 1);
         IdentitySnapshot const s1 = captureIdentitySnapshot(fix.dm);
         auto const r_del = verifyContractTransition(
                 IdentityContract::MonotonicTombstone,
@@ -460,17 +460,17 @@ TEST_CASE("ShadowOracle - Bucket 3 (MonotonicTombstone) catches missing tombston
     auto events_a = fix.dm.getData<DigitalEventSeries>("events_a");
 
     IdentitySnapshot const before = captureIdentitySnapshot(fix.dm);
-    REQUIRE(events_a->deleteByEntityIds({fix.ea_10}, NotifyObservers::No) == 1);
+    REQUIRE(events_a->deleteByEntityIdsWithReceipt({fix.ea_10}, NotifyObservers::No).removed_count == 1);
     IdentitySnapshot const after = captureIdentitySnapshot(fix.dm);
 
-    SECTION("Valid deleteByEntityIds and whole-container DeleteData") {
+    SECTION("Valid deleteByEntityIdsWithReceipt and whole-container DeleteData") {
         TombstoneLedger ledger;
         EntityInvariantOptions const inv_opts{};
 
         auto const r_live = verifyLiveContractTransition(
                 fix.dm,
                 IdentityContract::MonotonicTombstone,
-                ContractTargetScope::forTarget("events_a", "DigitalEventSeries::deleteByEntityIds"),
+                ContractTargetScope::forTarget("events_a", "DigitalEventSeries::deleteByEntityIdsWithReceipt"),
                 before,
                 after,
                 ledger,
@@ -574,17 +574,17 @@ TEST_CASE("ShadowOracle - Bucket 4 (PartitionTransfer) enforces set conservation
     auto events_b = fix.dm.getData<DigitalEventSeries>("events_b");
 
     IdentitySnapshot const before = captureIdentitySnapshot(fix.dm);
-    REQUIRE(events_a->moveByEntityIds(*events_b, {fix.ea_20}, NotifyObservers::No) == 1);
+    REQUIRE(events_a->moveByEntityIdsWithReceipt(*events_b, {fix.ea_20}, NotifyObservers::No).moved_count == 1);
     IdentitySnapshot const after = captureIdentitySnapshot(fix.dm);
 
-    SECTION("Valid moveByEntityIds passes live verifier with group membership conserved") {
+    SECTION("Valid moveByEntityIdsWithReceipt passes live verifier with group membership conserved") {
         TombstoneLedger ledger;
         EntityInvariantOptions const inv_opts{};
 
         auto const report = verifyLiveContractTransition(
                 fix.dm,
                 IdentityContract::PartitionTransfer,
-                ContractTargetScope::forTransfer("events_a", "events_b", "DigitalEventSeries::moveByEntityIds"),
+                ContractTargetScope::forTransfer("events_a", "events_b", "DigitalEventSeries::moveByEntityIdsWithReceipt"),
                 before,
                 after,
                 ledger,

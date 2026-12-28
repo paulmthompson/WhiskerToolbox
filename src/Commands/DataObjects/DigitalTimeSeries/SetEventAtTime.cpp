@@ -11,6 +11,7 @@
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 
+#include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
 #include <rfl/json.hpp>
@@ -46,8 +47,12 @@ CommandResult SetEventAtTime::execute(CommandContext const & ctx) {
                             "SetEventAtTime requires IntervalLayout::Disjoint on '" +
                             _params.data_key + "'");
                 }
-                auto const receipt =
-                        series.setEventAtTime(TimeFrameIndex(_params.time), _params.event);
+                auto const series_tf = series.getTimeFrame();
+                ClockTicks const target_ticks =
+                        (series_tf && series_tf->getTotalFrameCount() > 0)
+                                ? series_tf->getTimeAtIndex(TimeFrameIndex(_params.time))
+                                : ClockTicks{_params.time};
+                auto const receipt = series.setEventAtTime(target_ticks, _params.event);
                 if (!receipt.changed) {
                     return std::optional<MappingDescriptor>{std::nullopt};
                 }

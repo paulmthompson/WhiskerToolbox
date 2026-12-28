@@ -74,12 +74,12 @@ static void BM_SpanFastPath_Vector(benchmark::State & state) {
     auto const num_samples = static_cast<std::size_t>(state.range(0));
     auto [series, tf] = createVectorSeries(num_samples);
 
-    TimeFrameIndex const start(0);
-    TimeFrameIndex const end(static_cast<int64_t>(num_samples - 1));
+    ClockTicks const start(0);
+    ClockTicks const end(static_cast<int64_t>(num_samples - 1));
 
     for (auto _: state) {
         // Get contiguous span directly (bypasses virtual dispatch per sample)
-        auto span = series->getDataInTimeFrameIndexRange(start, end);
+        auto span = series->getDataInRange(start, end);
 
         std::vector<float> vertices;
         vertices.reserve(span.size() * 2);
@@ -172,18 +172,18 @@ static void BM_CurrentPipeline_BlockCached(benchmark::State & state) {
 }
 
 // ============================================================================
-// A2.5: getTimeValueSpanInTimeFrameIndexRange — existing zero-copy API
+// A2.5: getTimeValueSpanInRange — existing zero-copy API
 //       that the rendering pipeline doesn't currently use
 // ============================================================================
 static void BM_SpanPairPath_Vector(benchmark::State & state) {
     auto const num_samples = static_cast<std::size_t>(state.range(0));
     auto [series, tf] = createVectorSeries(num_samples);
 
-    TimeFrameIndex const start(0);
-    TimeFrameIndex const end(static_cast<int64_t>(num_samples - 1));
+    ClockTicks const start(0);
+    ClockTicks const end(static_cast<int64_t>(num_samples - 1));
 
     for (auto _: state) {
-        auto span_pair = series->getTimeValueSpanInTimeFrameIndexRange(start, end);
+        auto span_pair = series->getTimeValueSpanInRange(start, end);
 
         std::vector<float> vertices;
         vertices.reserve(span_pair.values.size() * 2);
@@ -223,7 +223,7 @@ BENCHMARK(BM_SpanFastPath_Vector)
         ->Arg(1'000'000)
         ->Unit(benchmark::kMicrosecond);
 
-// getTimeValueSpanInTimeFrameIndexRange path
+// getTimeValueSpanInRange path
 BENCHMARK(BM_SpanPairPath_Vector)
         ->Arg(10'000)
         ->Arg(100'000)

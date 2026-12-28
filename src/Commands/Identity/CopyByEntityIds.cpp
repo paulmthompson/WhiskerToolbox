@@ -212,8 +212,6 @@ CommandResult CopyByEntityIds::execute(CommandContext const & ctx) {
                                 *dst_ptr,
                                 requested_ids,
                                 NotifyObservers::Yes,
-                                src_tf.get(),
-                                dst_tf.get(),
                                 &_minted_dst_ids)) {
                         static_cast<void>(detail::commitCopyReceiptOpNode(
                                 *ctx.data_manager,
@@ -252,8 +250,6 @@ CommandResult CopyByEntityIds::execute(CommandContext const & ctx) {
                                 *dst_ptr,
                                 requested_ids,
                                 NotifyObservers::Yes,
-                                src_tf.get(),
-                                dst_tf.get(),
                                 &_minted_dst_ids,
                                 &_absorbed_dst_intervals)) {
                         static_cast<void>(detail::commitCopyReceiptOpNode(
@@ -358,12 +354,12 @@ CommandResult CopyByEntityIds::undo(CommandContext const & ctx) {
                             composed = std::move(receipt).toMappingDescriptor();
                         }
                     }
-                    for (TimeFrameInterval const & iv: _absorbed_dst_intervals) {
-                        if (auto const r = dst_ptr->addEvent(iv)) {
-                            MappingDescriptor step_map = r.toMappingDescriptor();
+                    if (!_absorbed_dst_intervals.empty()) {
+                        if (auto add_map = dst_ptr->addIntervalsWithReceipt(
+                                    _absorbed_dst_intervals, NotifyObservers::Yes)) {
                             composed = composed.has_value()
-                                               ? composeFlatIndexMappings(*composed, step_map)
-                                               : std::move(step_map);
+                                               ? composeFlatIndexMappings(*composed, *add_map)
+                                               : std::move(*add_map);
                         }
                     }
                     if (composed.has_value()) {

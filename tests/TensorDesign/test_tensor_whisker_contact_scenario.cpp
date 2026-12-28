@@ -93,8 +93,10 @@ std::string whiskerContactDesignJson(
     TimeFrameIndex const start_index = time_frame->getIndexAtTime(contact_interval.start, false);
     TimeFrameIndex const end_index(start_index.getValue() + 1);
 
-    auto const onset_events = scenario.spikes->viewInRange(
-            start_index, end_index, *time_frame);
+    ClockTicksInterval const onset_window{
+            time_frame->getTimeAtIndex(start_index),
+            time_frame->getTimeAtIndex(end_index)};
+    auto const onset_events = scenario.spikes->viewInRange(onset_window);
 
     for ([[maybe_unused]] auto const & event: onset_events) {
         return 1.0f;
@@ -143,16 +145,14 @@ TEST_CASE("Whisker contact scenario builds tensor from design JSON",
     }
 
     std::size_t row_index = 0;
-    auto const contact_time_frame = scenario.contact->getTimeFrame();
-    REQUIRE(contact_time_frame != nullptr);
+    REQUIRE(scenario.contact->getTimeFrame() != nullptr);
     for (auto const & contact_with_id: scenario.contact->view()) {
         auto const expected_presence = expectedOnsetSpikePresence(
                 scenario, contact_with_id.interval);
         REQUIRE(onset_spike_present[row_index] == expected_presence);
 
-        auto const contact_start_index = contact_time_frame->getIndexAtTime(
-                contact_with_id.interval.start, false);
-        auto const expected_angle = scenario.angle->getAtTime(contact_start_index);
+        auto const expected_angle = scenario.angle->getAtTime(
+                contact_with_id.interval.start, ClockLookupMode::Exact);
         REQUIRE(expected_angle.has_value());
         REQUIRE(angle_at_onset[row_index] == expected_angle.value());
 

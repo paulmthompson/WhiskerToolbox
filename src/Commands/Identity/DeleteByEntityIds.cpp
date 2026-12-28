@@ -294,27 +294,15 @@ CommandResult DeleteByEntityIds::undo(CommandContext const & ctx) {
                 } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
                     auto const * saved = std::get_if<SavedIntervals>(&_saved_elements);
                     if (saved != nullptr && !saved->empty()) {
-                        using Neuralyzer::Entity::Lineage::composeFlatIndexMappings;
-                        using Neuralyzer::Entity::Lineage::MappingDescriptor;
-                        using Neuralyzer::Entity::Lineage::StepRecipe;
-
                         VersionedEntityId const before_vid =
                                 detail::snapshotContainerVersion(*ctx.data_manager, target_cid);
-                        std::optional<MappingDescriptor> composed;
-                        for (TimeFrameInterval const & iv: *saved) {
-                            if (auto const r = ptr->addEvent(iv)) {
-                                MappingDescriptor step_map = r.toMappingDescriptor();
-                                composed = composed.has_value()
-                                                   ? composeFlatIndexMappings(*composed, step_map)
-                                                   : std::move(step_map);
-                            }
-                        }
-                        if (composed.has_value()) {
+                        if (auto restored =
+                                    ptr->addIntervalsWithReceipt(*saved, NotifyObservers::Yes)) {
                             static_cast<void>(detail::commitSingleContainerInPlaceOpNode(
                                     *ctx.data_manager,
                                     before_vid,
-                                    std::move(*composed),
-                                    StepRecipe{
+                                    std::move(*restored),
+                                    Neuralyzer::Entity::Lineage::StepRecipe{
                                             .operation_name = "Undo(DeleteByEntityIds)",
                                             .params_json = toJson()}));
                         }

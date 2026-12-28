@@ -38,23 +38,6 @@ namespace {
             0};
 }
 
-/**
- * @brief Return the physical-time scalar for a sample index in the data object's time frame.
- *
- * When @p data_time_frame is set, returns its time directly so that cross-TimeFrame mappings
- * express polyline X coordinates in the data object's own time scale rather than looking up
- * the same index into the master time frame.
- */
-[[nodiscard]] ClockTicks physicalTimeAtDataIndex(
-        TimeFrame const * data_time_frame,
-        TimeFrame const & query_time_frame,
-        TimeFrameIndex index_into_data_frame) {
-    if (data_time_frame) {
-        return data_time_frame->getTimeAtIndex(index_into_data_frame);
-    }
-    return query_time_frame.getTimeAtIndex(index_into_data_frame);
-}
-
 }// anonymous namespace
 
 // ============================================================================
@@ -97,8 +80,10 @@ CorePlotting::RenderablePolyLineBatch buildAnalogSeriesBatchSimplified(
 
     auto const * series_tf = series.getTimeFrame().get();
     auto const * gap_clock = (series_tf != nullptr) ? series_tf : master_time_frame.get();
-    auto mapped_range = series.getTimeValueRangeInTimeFrameIndexRange(
-            params.start_time, params.end_time, *master_time_frame);
+    ClockTicksInterval const ticks_range{
+            master_time_frame->getTimeAtIndex(params.start_time),
+            master_time_frame->getTimeAtIndex(params.end_time)};
+    auto mapped_range = series.viewInRange(ticks_range);
 
     if (!params.gap_spec.ignore_gaps) {
         // Use GapDetector for segmented rendering in lossless 64-bit ClockTicks
@@ -111,7 +96,7 @@ CorePlotting::RenderablePolyLineBatch buildAnalogSeriesBatchSimplified(
             vertices.reserve(static_cast<std::size_t>(std::ranges::size(mapped_range)));
         }
         for (auto const & point: mapped_range) {
-            ClockTicks const physical_x = physicalTimeAtDataIndex(series_tf, *master_time_frame, point.time_frame_index);
+            ClockTicks const physical_x = point.time();
             vertices.emplace_back(
                     std::bit_cast<float>(static_cast<int32_t>(physical_x.getValue())),
                     point.value(),
@@ -131,8 +116,7 @@ CorePlotting::RenderablePolyLineBatch buildAnalogSeriesBatchSimplified(
         std::vector<float> all_vertices;
 
         for (auto const & point: mapped_range) {
-            int32_t const physical_x = static_cast<int32_t>(
-                    physicalTimeAtDataIndex(series_tf, *master_time_frame, point.time_frame_index).getValue());
+            int32_t const physical_x = static_cast<int32_t>(point.time().getValue());
             all_vertices.push_back(std::bit_cast<float>(physical_x));
             all_vertices.push_back(point.value());
         }
@@ -304,17 +288,34 @@ std::vector<DataViewer::CachedAnalogVertex> generateVerticesForRange(
     }
 
     auto const * series_tf = series.getTimeFrame().get();
-    auto mapped_range = series.getTimeValueRangeInTimeFrameIndexRange(start_time, end_time, *master_time_frame);
-    if constexpr (std::ranges::sized_range<decltype(mapped_range)>) {
-        result.reserve(static_cast<std::size_t>(std::ranges::size(mapped_range)));
-    }
-
-    // Materialize into CachedAnalogVertex format, preserving absolute time exactly.
-    for (auto const & point: mapped_range) {
-        result.push_back(DataViewer::CachedAnalogVertex{
-                physicalTimeAtDataIndex(series_tf, *master_time_frame, point.time_frame_index),
-                point.value(),
-                point.time_frame_index});
+    ClockTicksInterval const ticks_range{
+            master_time_frame->getTimeAtIndex(start_time),
+            master_time_frame->getTimeAtIndex(end_time)};
+    auto const span_pair = series.getTimeValueSpanInRange(ticks_range);
+    if (span_pair.values.size() == span_pair.time_indices.size()) {
+        result.reserve(span_pair.values.size());
+        auto time_iter = span_pair.time_indices.begin();
+        for (float const value: span_pair.values) {
+            TimeFrameIndex const idx = **time_iter;
+            ClockTicks const abs_time =
+                    (series_tf != nullptr && series_tf->getTotalFrameCount() > 0)
+                            ? series_tf->getTimeAtIndex(idx)
+                            : master_time_frame->getTimeAtIndex(idx);
+            result.push_back(DataViewer::CachedAnalogVertex{abs_time, value, idx});
+            ++(*time_iter);
+        }
+    } else {
+        auto mapped_range = series.viewInRange(ticks_range);
+        if constexpr (std::ranges::sized_range<decltype(mapped_range)>) {
+            result.reserve(static_cast<std::size_t>(std::ranges::size(mapped_range)));
+        }
+        for (auto const & point: mapped_range) {
+            TimeFrameIndex const idx =
+                    (series_tf != nullptr && series_tf->getTotalFrameCount() > 0)
+                            ? series_tf->getIndexAtTime(point.time())
+                            : TimeFrameIndex{point.time().getValue()};
+            result.push_back(DataViewer::CachedAnalogVertex{point.time(), point.value(), idx});
+        }
     }
 
     return result;

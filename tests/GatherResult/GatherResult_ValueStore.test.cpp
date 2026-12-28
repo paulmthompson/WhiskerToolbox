@@ -79,12 +79,14 @@ struct V2TestFixture {
  * @brief Create a DigitalEventSeries with events at specified times
  */
 std::shared_ptr<DigitalEventSeries> createEventSeries(std::vector<int64_t> const & times) {
-    auto series = std::make_shared<DigitalEventSeries>();
+    std::vector<TimeFrameIndex> event_times;
+    event_times.reserve(times.size());
+    for (auto t: times) {
+        event_times.emplace_back(t);
+    }
+    auto series = std::make_shared<DigitalEventSeries>(std::move(event_times));
     auto const max_time = times.empty() ? int64_t{0} : *std::max_element(times.begin(), times.end());
     series->setTimeFrame(createIdentityTimeFrameForMax(max_time));
-    for (auto t: times) {
-        series->addEvent(TimeFrameIndex(t));
-    }
     return series;
 }
 

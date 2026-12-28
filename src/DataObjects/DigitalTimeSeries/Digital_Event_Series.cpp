@@ -28,6 +28,13 @@ DigitalEventSeries::DigitalEventSeries(std::vector<TimeFrameIndex> event_vector)
     _cacheOptimizationPointers();
 }
 
+DigitalEventSeries::DigitalEventSeries(std::vector<TimeFrameIndex> event_vector,
+                                       std::vector<EntityId> entity_ids) {
+    _storage = DigitalEventStorageWrapper{
+            OwningDigitalEventStorage{std::move(event_vector), std::move(entity_ids)}};
+    _cacheOptimizationPointers();
+}
+
 void DigitalEventSeries::addEvent(TimeFrameIndex const event_time) {
     // Check read-only first so duplicates never trigger a spurious CoW detach
     auto const * owning_const = _storage.tryGetOwning();
@@ -55,6 +62,17 @@ void DigitalEventSeries::addEvent(TimeFrameIndex const event_time) {
         notifyObservers();
     }
     _assertCacheCoherent();
+}
+
+void DigitalEventSeries::addEvent(ClockTicks const time, ClockLookupMode const mode) {
+    if (!_storage.tryGetOwning()) {
+        throw std::runtime_error("Cannot add events to view, lazy, or relative storage");
+    }
+    auto const resolved = _resolveClockTicks(time, mode);
+    if (!resolved.has_value()) {
+        return;
+    }
+    addEvent(*resolved);
 }
 
 bool DigitalEventSeries::removeEvent(TimeFrameIndex const event_time) {
@@ -88,27 +106,15 @@ bool DigitalEventSeries::removeEvent(TimeFrameIndex const event_time) {
     return removed;
 }
 
-void DigitalEventSeries::addEvent(TimeFrameIndex const event_time, EntityId const entity_id, NotifyObservers const notify) {
-    auto const * owning_const = _storage.tryGetOwning();
-    if (!owning_const) {
-        throw std::runtime_error("Cannot add events to view or lazy storage");
+bool DigitalEventSeries::removeEvent(ClockTicks const time, ClockLookupMode const mode) {
+    if (!_storage.tryGetOwning()) {
+        throw std::runtime_error("Cannot remove events from view, lazy, or relative storage");
     }
-    if (owning_const->findByTime(event_time).has_value()) {
-        _assertCacheCoherent();
-        return;
+    auto const resolved = _resolveClockTicks(time, mode);
+    if (!resolved.has_value()) {
+        return false;
     }
-
-    auto * owning = _storage.tryGetMutableOwning();
-    bool const added = owning->addEvent(event_time, entity_id);
-
-    if (added) {
-        _identity.bumpVersion();
-        _cacheOptimizationPointers();
-        if (notify == NotifyObservers::Yes) {
-            notifyObservers();
-        }
-    }
-    _assertCacheCoherent();
+    return removeEvent(*resolved);
 }
 
 void DigitalEventSeries::clear() {
@@ -130,49 +136,17 @@ void DigitalEventSeries::clear() {
     notifyObservers();
 }
 
-std::size_t DigitalEventSeries::moveByEntityIds(
-        DigitalEventSeries & target,
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify) {
-    return _moveByEntityIdsImpl(target, entity_ids, notify, /*build_receipt=*/false, nullptr)
-            .moved_count;
-}
-
 Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIdsWithReceipt(
         DigitalEventSeries & target,
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify,
-        std::unordered_set<EntityId> * const out_moved_ids) {
-    return _moveByEntityIdsImpl(
-            target, entity_ids, notify, /*build_receipt=*/true, out_moved_ids);
-}
-
-std::size_t DigitalEventSeries::moveByEntityIdsAtTimes(
-        DigitalEventSeries & target,
-        std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
-        NotifyObservers const notify) {
-    return _moveByEntityIdsAtTimesImpl(
-                   target, target_times_by_id, notify, /*build_receipt=*/false, nullptr)
-            .moved_count;
-}
-
-Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIdsAtTimesWithReceipt(
-        DigitalEventSeries & target,
-        std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
-        NotifyObservers const notify,
-        std::unordered_set<EntityId> * const out_moved_ids) {
-    return _moveByEntityIdsAtTimesImpl(
-            target, target_times_by_id, notify, /*build_receipt=*/true, out_moved_ids);
-}
-
-Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityIdsImpl(
-        DigitalEventSeries & target,
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify,
-        bool const build_receipt,
-        std::unordered_set<EntityId> * const out_moved_ids) {
+        std::unordered_set<EntityId> * const out_moved_ids,
+        std::unordered_map<EntityId, TimeFrameIndex> * const out_original_src_times_by_id) {
     if (out_moved_ids != nullptr) {
         out_moved_ids->clear();
+    }
+    if (out_original_src_times_by_id != nullptr) {
+        out_original_src_times_by_id->clear();
     }
     auto const * src_owning_const = _storage.tryGetOwning();
     auto const * dst_owning_const = target._storage.tryGetOwning();
@@ -186,24 +160,40 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityId
         return {};
     }
 
+    TimeFrame const * const src_time_frame = _time_frame.get();
+    TimeFrame const * const dst_time_frame = target._time_frame.get();
+    bool const convert_clock =
+            (src_time_frame != nullptr && dst_time_frame != nullptr &&
+             src_time_frame != dst_time_frame &&
+             src_time_frame->getTotalFrameCount() > 0 &&
+             dst_time_frame->getTotalFrameCount() > 0);
+
     struct EventMoveEntry {
         size_t src_idx;
+        TimeFrameIndex src_time;
         TimeFrameIndex dst_time;
         size_t dst_cut;
         EntityId id;
     };
     std::vector<EventMoveEntry> to_move;
+    std::unordered_set<TimeFrameIndex> claimed_dst_times;
     std::span<TimeFrameIndex const> const dst_events_before = dst_owning_const->eventsSpan();
 
     for (size_t i = 0; i < n_src_before; ++i) {
         EntityId const eid = src_owning_const->getEntityId(i);
         if (eid.isValid() && entity_ids.contains(eid)) {
-            TimeFrameIndex const event_time = src_owning_const->getEvent(i);
-            auto const lb = std::ranges::lower_bound(dst_events_before, event_time);
-            if (lb == dst_events_before.end() || *lb != event_time) {
+            TimeFrameIndex const src_time = src_owning_const->getEvent(i);
+            TimeFrameIndex const dst_time =
+                    convert_clock
+                            ? convert_time_index(src_time, src_time_frame, dst_time_frame)
+                            : src_time;
+            auto const lb = std::ranges::lower_bound(dst_events_before, dst_time);
+            if ((lb == dst_events_before.end() || *lb != dst_time) &&
+                claimed_dst_times.insert(dst_time).second) {
                 to_move.push_back(EventMoveEntry{
                         .src_idx = i,
-                        .dst_time = event_time,
+                        .src_time = src_time,
+                        .dst_time = dst_time,
                         .dst_cut = static_cast<size_t>(lb - dst_events_before.begin()),
                         .id = eid});
             }
@@ -214,6 +204,8 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityId
         _assertCacheCoherent();
         return {};
     }
+
+    std::ranges::sort(to_move, {}, &EventMoveEntry::dst_time);
 
     std::size_t const moved_count = to_move.size();
     std::vector<size_t> moved_src_indices;
@@ -232,7 +224,11 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityId
         if (out_moved_ids != nullptr) {
             out_moved_ids->insert(entry.id);
         }
+        if (out_original_src_times_by_id != nullptr) {
+            out_original_src_times_by_id->emplace(entry.id, entry.src_time);
+        }
     }
+    std::ranges::sort(moved_src_indices);
     target._identity.bumpVersion();
     target._cacheOptimizationPointers();
 
@@ -262,10 +258,6 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityId
         notifyObservers();
     }
 
-    if (!build_receipt) {
-        return Neuralyzer::Entity::Lineage::TransferReceipt{.moved_count = moved_count};
-    }
-
     std::vector<std::size_t> dst_cuts;
     std::vector<std::size_t> src_idx_by_cut;
     dst_cuts.reserve(moved_count);
@@ -278,11 +270,10 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityId
             n_src_before, moved_src_indices, n_dst_before, dst_cuts, src_idx_by_cut);
 }
 
-Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityIdsAtTimesImpl(
+Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIdsAtTimesWithReceipt(
         DigitalEventSeries & target,
         std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
         NotifyObservers const notify,
-        bool const build_receipt,
         std::unordered_set<EntityId> * const out_moved_ids) {
     if (out_moved_ids != nullptr) {
         out_moved_ids->clear();
@@ -385,10 +376,6 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityId
         notifyObservers();
     }
 
-    if (!build_receipt) {
-        return Neuralyzer::Entity::Lineage::TransferReceipt{.moved_count = moved_count};
-    }
-
     std::vector<std::size_t> dst_cuts;
     std::vector<std::size_t> src_idx_by_cut;
     dst_cuts.reserve(moved_count);
@@ -401,41 +388,10 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::_moveByEntityId
             n_src_before, moved_src_indices, n_dst_before, dst_cuts, src_idx_by_cut);
 }
 
-std::size_t DigitalEventSeries::copyByEntityIds(
-        DigitalEventSeries & target,
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify) {
-    return _copyByEntityIdsImpl(
-                   target, entity_ids, notify, nullptr, nullptr, /*build_receipt=*/false, nullptr)
-            .first;
-}
-
 Neuralyzer::Entity::Lineage::CopyReceipt DigitalEventSeries::copyByEntityIdsWithReceipt(
         DigitalEventSeries & target,
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify,
-        TimeFrame const * const src_time_frame,
-        TimeFrame const * const dst_time_frame,
-        std::unordered_set<EntityId> * const out_minted_dst_ids) const {
-    return _copyByEntityIdsImpl(
-                   target,
-                   entity_ids,
-                   notify,
-                   src_time_frame,
-                   dst_time_frame,
-                   /*build_receipt=*/true,
-                   out_minted_dst_ids)
-            .second;
-}
-
-std::pair<std::size_t, Neuralyzer::Entity::Lineage::CopyReceipt>
-DigitalEventSeries::_copyByEntityIdsImpl(
-        DigitalEventSeries & target,
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify,
-        TimeFrame const * const src_time_frame,
-        TimeFrame const * const dst_time_frame,
-        bool const build_receipt,
         std::unordered_set<EntityId> * const out_minted_dst_ids) const {
     if (out_minted_dst_ids != nullptr) {
         out_minted_dst_ids->clear();
@@ -451,12 +407,16 @@ DigitalEventSeries::_copyByEntityIdsImpl(
     std::size_t const n_src = _storage.size();
     std::size_t const n_dst_before = dst_owning_const->size();
     if (entity_ids.empty() || n_src == 0U) {
-        return {0U, {}};
+        return {};
     }
 
+    TimeFrame const * const src_time_frame = _time_frame.get();
+    TimeFrame const * const dst_time_frame = target._time_frame.get();
     bool const convert_clock =
             (src_time_frame != nullptr && dst_time_frame != nullptr &&
-             src_time_frame != dst_time_frame);
+             src_time_frame != dst_time_frame &&
+             src_time_frame->getTotalFrameCount() > 0 &&
+             dst_time_frame->getTotalFrameCount() > 0);
 
     struct StagedEventCopy {
         std::size_t src_idx;
@@ -493,7 +453,7 @@ DigitalEventSeries::_copyByEntityIdsImpl(
         if (notify == NotifyObservers::Yes && matched_count > 0U) {
             target.notifyObservers();
         }
-        return {matched_count, {}};
+        return {};
     }
 
     std::ranges::sort(staged, {}, &StagedEventCopy::dst_time);
@@ -531,11 +491,6 @@ DigitalEventSeries::_copyByEntityIdsImpl(
         target.notifyObservers();
     }
 
-    if (!build_receipt) {
-        return {matched_count,
-                Neuralyzer::Entity::Lineage::CopyReceipt{.copied_count = copied_count}};
-    }
-
     std::vector<std::size_t> dst_cuts;
     std::vector<std::size_t> src_idx_by_cut;
     dst_cuts.reserve(copied_count);
@@ -544,9 +499,8 @@ DigitalEventSeries::_copyByEntityIdsImpl(
         dst_cuts.push_back(entry.dst_cut);
         src_idx_by_cut.push_back(entry.src_idx);
     }
-    return {matched_count,
-            Neuralyzer::Entity::Lineage::CopyReceipt::fromSortedInsertCuts(
-                    n_dst_before, dst_cuts, src_idx_by_cut)};
+    return Neuralyzer::Entity::Lineage::CopyReceipt::fromSortedInsertCuts(
+            n_dst_before, dst_cuts, src_idx_by_cut);
 }
 
 std::optional<Neuralyzer::Entity::Lineage::PiecewiseRunMap>
@@ -610,22 +564,9 @@ DigitalEventSeries::addEventsWithReceipt(
             n_before, dst_cuts);
 }
 
-std::size_t DigitalEventSeries::deleteByEntityIds(
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify) {
-    return _deleteByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/false).removed_count;
-}
-
 Neuralyzer::Entity::Lineage::RemovalReceipt DigitalEventSeries::deleteByEntityIdsWithReceipt(
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify) {
-    return _deleteByEntityIdsImpl(entity_ids, notify, /*build_receipt=*/true);
-}
-
-Neuralyzer::Entity::Lineage::RemovalReceipt DigitalEventSeries::_deleteByEntityIdsImpl(
-        std::unordered_set<EntityId> const & entity_ids,
-        NotifyObservers const notify,
-        bool const build_receipt) {
     auto const * owning_const = _storage.tryGetOwning();
     if (!owning_const) {
         throw std::runtime_error("Cannot delete events from view or lazy storage");
@@ -667,11 +608,9 @@ Neuralyzer::Entity::Lineage::RemovalReceipt DigitalEventSeries::_deleteByEntityI
 
     Neuralyzer::Entity::Lineage::RemovalReceipt receipt;
     receipt.removed_count = removed;
-    if (build_receipt) {
-        receipt.survivors =
-                Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedIndices(
-                        n_before, indices_to_delete);
-    }
+    receipt.survivors =
+            Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromErasedIndices(
+                    n_before, indices_to_delete);
     return receipt;
 }
 
@@ -994,6 +933,42 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
 
 std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
         std::shared_ptr<DigitalEventSeries const> const & source,
+        ClockTicksInterval const & interval) {
+    if (!source) {
+        return nullptr;
+    }
+    if (source->storesRelativeTimes()) {
+        std::vector<ClockTicks> filtered_events;
+        std::vector<EntityId> filtered_ids;
+        if (interval.start <= interval.end) {
+            auto const [lo, hi] = source->_storage.getRelativeTimeRange(interval.start, interval.end);
+            filtered_events.reserve(hi - lo);
+            filtered_ids.reserve(hi - lo);
+            for (size_t i = lo; i < hi; ++i) {
+                filtered_events.push_back(source->_storage.getRelativeEvent(i));
+                filtered_ids.push_back(source->_storage.getEntityId(i));
+            }
+        }
+        return createFromRelativeClockTicks(std::move(filtered_events), std::move(filtered_ids));
+    }
+
+    auto const resolved = source->_resolveClockTicksRange(interval);
+    if (!resolved.has_value()) {
+        return createView(source, TimeFrameIndex{1}, TimeFrameIndex{0});
+    }
+    return createView(source, resolved->start, resolved->end);
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
+        std::shared_ptr<DigitalEventSeries const> const & source,
+        ClockTicks start,
+        ClockTicks end) {
+    return createView(source, ClockTicksInterval{start, end});
+}
+
+std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
+        std::shared_ptr<DigitalEventSeries const> const & source,
         std::unordered_set<EntityId> const & entity_ids) {
     if (source->storesRelativeTimes()) {
         std::vector<ClockTicks> filtered_events;
@@ -1117,4 +1092,64 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::materialize() const {
     result->_cacheOptimizationPointers();
 
     return result;
+}
+
+std::optional<TimeFrameIndex> DigitalEventSeries::_resolveClockTicks(
+        ClockTicks const time,
+        ClockLookupMode const mode) const {
+    if (!_time_frame) {
+        return TimeFrameIndex{time.getValue()};
+    }
+    return _time_frame->resolveIndexAtTime(time, mode);
+}
+
+std::optional<TimeFrameInterval> DigitalEventSeries::_resolveClockTicksRange(
+        ClockTicksInterval const & interval) const {
+    if (interval.start > interval.end) {
+        return std::nullopt;
+    }
+    if (!_time_frame) {
+        return TimeFrameInterval{
+                TimeFrameIndex{interval.start.getValue()},
+                TimeFrameIndex{interval.end.getValue()}};
+    }
+    int const frame_count = _time_frame->getTotalFrameCount();
+    if (frame_count <= 0) {
+        return std::nullopt;
+    }
+
+    auto const last_valid_idx = TimeFrameIndex{static_cast<std::int64_t>(frame_count - 1)};
+    ClockTicks const first_tick = _time_frame->getTimeAtIndex(TimeFrameIndex{0});
+    ClockTicks const last_tick = _time_frame->getTimeAtIndex(last_valid_idx);
+
+    if (interval.end < first_tick || interval.start > last_tick) {
+        return std::nullopt;
+    }
+
+    TimeFrameIndex const start_idx =
+            _time_frame->getIndexAtTime(interval.start, /*preceding=*/false);
+
+    TimeFrameIndex end_idx = last_valid_idx;
+    if (interval.end < last_tick) {
+        TimeFrameIndex candidate =
+                _time_frame->getIndexAtTime(interval.end, /*preceding=*/false);
+        if (_time_frame->getTimeAtIndex(candidate) == interval.end) {
+            while (candidate < last_valid_idx &&
+                   _time_frame->getTimeAtIndex(TimeFrameIndex{candidate.getValue() + 1}) ==
+                           interval.end) {
+                candidate = TimeFrameIndex{candidate.getValue() + 1};
+            }
+            end_idx = candidate;
+        } else {
+            if (candidate <= TimeFrameIndex{0}) {
+                return std::nullopt;
+            }
+            end_idx = TimeFrameIndex{candidate.getValue() - 1};
+        }
+    }
+
+    if (start_idx > end_idx) {
+        return std::nullopt;
+    }
+    return TimeFrameInterval{start_idx, end_idx};
 }

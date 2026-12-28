@@ -134,20 +134,6 @@ private:
     ContainerIdentity _identity{};
 };
 
-//TimeFrameIndex and TimeFrame struct
-struct TimeIndexAndFrame {
-    TimeFrameIndex index;
-    TimeFrame const * const time_frame;
-
-    TimeIndexAndFrame(int64_t index_value, TimeFrame const * time_frame_ptr)
-        : index(TimeFrameIndex(index_value)),
-          time_frame(time_frame_ptr) {}
-
-    TimeIndexAndFrame(TimeFrameIndex time_frame_index, TimeFrame const * time_frame_ptr)
-        : index(time_frame_index),
-          time_frame(time_frame_ptr) {}
-};
-
 /**
  * @brief Converts a time index range from one TimeFrame to another.
  *

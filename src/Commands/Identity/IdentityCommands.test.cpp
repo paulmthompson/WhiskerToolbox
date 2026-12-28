@@ -216,8 +216,8 @@ TEST_CASE("SetTimeFrame rebinds container clock, bumps version when changed, and
     REQUIRE(dm->setTime(TimeKey("daq_1khz"), std::make_shared<TimeFrame>(std::vector<int>{0, 1, 2, 3})));
     {
         CommandGuard const guard;
-        auto ev = std::make_shared<DigitalEventSeries>();
-        ev->addEvent(TimeFrameIndex{1});
+        auto ev = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{1}});
         dm->setData("lick_events", ev, TimeKey("time"));
     }
 
@@ -389,10 +389,11 @@ TEST_CASE("MoveByEntityIds supports explicit IDs, GroupIds, cross-clock conversi
     SECTION("DigitalEventSeries cross-clock move skips colliding coarse timestamps cleanly") {
         {
             CommandGuard const guard;
-            auto src = std::make_shared<DigitalEventSeries>();
-            src->addEvent(TimeFrameIndex{21});// maps to slow idx 2
-            src->addEvent(TimeFrameIndex{22});// also maps to slow idx 2 -> collides in batch!
-            src->addEvent(TimeFrameIndex{53});// maps to slow idx 5
+            auto src = std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                    TimeFrameIndex{21},// maps to slow idx 2
+                    TimeFrameIndex{22},// also maps to slow idx 2 -> collides in batch!
+                    TimeFrameIndex{53} // maps to slow idx 5
+            });
             dm->setData("src_ev", src, TimeKey("fast_1khz"));
             dm->setData<DigitalEventSeries>("dst_ev", TimeKey("slow_100hz"));
         }
@@ -454,15 +455,14 @@ TEST_CASE("MoveByEntityIds supports explicit IDs, GroupIds, cross-clock conversi
             dm->setData<PointData>("slow_pts", TimeKey("slow_100hz"));
             dm->setData<PointData>("empty_clk_pts", TimeKey("empty_clk"));
 
-            auto base_ev = std::make_shared<DigitalEventSeries>();
-            base_ev->addEvent(TimeFrameIndex{10});
-            base_ev->addEvent(TimeFrameIndex{30});
+            auto base_ev = std::make_shared<DigitalEventSeries>(
+                    std::vector<TimeFrameIndex>{TimeFrameIndex{10}, TimeFrameIndex{30}});
             dm->setData("base_ev", base_ev, TimeKey("fast_1khz"));
 
             auto view_ev = DigitalEventSeries::createView(
                     std::const_pointer_cast<DigitalEventSeries const>(base_ev),
-                    TimeFrameIndex{0},
-                    TimeFrameIndex{50});
+                    ClockTicks{0},
+                    ClockTicks{50});
             REQUIRE(view_ev->isView());
             dm->setData("view_ev", view_ev, TimeKey("fast_1khz"));
         }
@@ -564,9 +564,8 @@ TEST_CASE("DeleteByEntityIds deletes and restores across all 5 discrete containe
         auto masks = std::move(mb).build();
         dm->setData("masks", masks, TimeKey("time"));
 
-        auto ev = std::make_shared<DigitalEventSeries>();
-        ev->addEvent(TimeFrameIndex{10});
-        ev->addEvent(TimeFrameIndex{20});
+        auto ev = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{10}, TimeFrameIndex{20}});
         dm->setData("events", ev, TimeKey("time"));
 
         auto iv = DigitalIntervalSeries::createOverlapping(

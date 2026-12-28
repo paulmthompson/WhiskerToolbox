@@ -232,15 +232,15 @@ void BM_DigitalEvent_ViewInRange(benchmark::State & state) {
     events.setTimeFrame(tf);
     events.setIdentityContext("bench_events", &registry);
     for (std::size_t i = 0; i < n; ++i) {
-        events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i)});
+        events.addEvent(ClockTicks{static_cast<std::int64_t>(i)});
     }
 
     for (auto _: state) {
         std::int64_t acc = 0;
         for (std::size_t i = 0; i < n; ++i) {
-            auto const start = TimeFrameIndex{static_cast<std::int64_t>(i)};
-            auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i + 4)};
-            for (auto const & ev: events.viewInRange(start, stop, *tf)) {
+            auto const start = ClockTicks{static_cast<std::int64_t>(i)};
+            auto const stop = ClockTicks{static_cast<std::int64_t>(i + 4)};
+            for (auto const & ev: events.viewInRange(start, stop)) {
                 acc += ev.time().getValue();
             }
         }
@@ -277,9 +277,9 @@ void BM_DigitalInterval_ViewInRange(benchmark::State & state) {
     for (auto _: state) {
         std::int64_t acc = 0;
         for (std::size_t i = 0; i < n; ++i) {
-            auto const start = TimeFrameIndex{static_cast<std::int64_t>(i * 10)};
-            auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i * 10 + 15)};
-            for (auto const & iv: intervals.viewInRange(start, stop, *tf)) {
+            auto const start = ClockTicks{static_cast<std::int64_t>(i * 10)};
+            auto const stop = ClockTicks{static_cast<std::int64_t>(i * 10 + 15)};
+            for (auto const & iv: intervals.viewInRange(start, stop)) {
                 acc += iv.time().getValue();
             }
         }
@@ -373,9 +373,9 @@ void BM_AnalogTimeSeries_RangeQuery(benchmark::State & state) {
     for (auto _: state) {
         float acc = 0.0f;
         for (std::size_t i = 0; i < n; ++i) {
-            auto const start = TimeFrameIndex{static_cast<std::int64_t>(i * 3)};
-            auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i * 3 + 9)};
-            for (float const v: ats.getDataInTimeFrameIndexRange(start, stop)) {
+            auto const start = ClockTicks{static_cast<std::int64_t>(i * 3)};
+            auto const stop = ClockTicks{static_cast<std::int64_t>(i * 3 + 9)};
+            for (float const v: ats.getDataInRange(start, stop)) {
                 acc += v;
             }
         }

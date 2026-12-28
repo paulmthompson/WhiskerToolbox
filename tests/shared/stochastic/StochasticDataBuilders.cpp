@@ -234,11 +234,8 @@ DataTypeVariant buildFuzzContainer(FuzzContainerSpec const & spec) {
             if ((spec.clock_mode & 1U) != 0U) {
                 return DigitalIntervalSeries::createOverlapping(std::move(intervals), clock);
             }
-            auto iv_series = std::make_shared<DigitalIntervalSeries>();
+            auto iv_series = std::make_shared<DigitalIntervalSeries>(std::move(intervals));
             iv_series->setTimeFrame(clock);
-            for (TimeFrameInterval const & iv: intervals) {
-                iv_series->addEvent(iv);
-            }
             return iv_series;
         }
 

@@ -378,7 +378,7 @@ void BM_IO_CSVEvent_Load(benchmark::State & state) {
         DigitalEventSeries events;
         events.setIdentityContext("bench_events", &registry);
         for (std::size_t i = 0; i < n; ++i) {
-            events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i * 10)});
+            events.addEvent(ClockTicks{static_cast<std::int64_t>(i * 10)});
         }
         (void) save(filepath, &events, CSVEventSaveFormat{});
     }
@@ -438,7 +438,7 @@ void BM_IO_CSVEvent_Save(benchmark::State & state) {
     DigitalEventSeries events;
     events.setIdentityContext("bench_events", &registry);
     for (std::size_t i = 0; i < n; ++i) {
-        events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i * 10)});
+        events.addEvent(ClockTicks{static_cast<std::int64_t>(i * 10)});
     }
 
     CSVEventSaveFormat const fmt{};

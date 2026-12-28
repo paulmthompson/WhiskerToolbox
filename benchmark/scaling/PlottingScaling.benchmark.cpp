@@ -79,7 +79,7 @@ void BM_GatherResult_EventsByTrials(benchmark::State & state) {
     events->setTimeFrame(tf);
     events->setIdentityContext("bench_events", &registry);
     for (std::int64_t t = 0; t < static_cast<std::int64_t>(kMaxTimeline); t += 10) {
-        events->addEvent(TimeFrameIndex{t});
+        events->addEvent(ClockTicks{t});
     }
     auto trials = makeTrialIntervals(num_trials, kSpacing, kWindow, tf, registry);
 
@@ -213,7 +213,7 @@ void BM_SceneBuilder_AddGlyphsAndBuild(benchmark::State & state) {
     events.setTimeFrame(tf);
     events.setIdentityContext("bench_events", &registry);
     for (std::size_t i = 0; i < n; ++i) {
-        events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i)});
+        events.addEvent(ClockTicks{static_cast<std::int64_t>(i)});
     }
 
     CorePlotting::SeriesLayout const layout("events", CorePlotting::LayoutTransform(0.0f, 1.0f), 0);

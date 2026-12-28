@@ -690,11 +690,11 @@ TEST_CASE("EntityGroupManager Integration - DigitalIntervalSeries Entity Lookup"
         interval_data->setTimeFrame(timeframe);
 
         // Add test intervals at different times
-        interval_data->addEvent(TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(200)});  // Index 0: 100ms duration from t=100 to t=200
-        interval_data->addEvent(TimeFrameInterval{TimeFrameIndex(300), TimeFrameIndex(350)});  // Index 1: 50ms duration from t=300 to t=350
-        interval_data->addEvent(TimeFrameInterval{TimeFrameIndex(500), TimeFrameIndex(800)});  // Index 2: 300ms duration from t=500 to t=800
-        interval_data->addEvent(TimeFrameInterval{TimeFrameIndex(1000), TimeFrameIndex(1100)});// Index 3: 100ms duration from t=1000 to t=1100
-        interval_data->addEvent(TimeFrameInterval{TimeFrameIndex(1200), TimeFrameIndex(1300)});// Index 4: 100ms duration from t=1200 to t=1300
+        interval_data->addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});  // Index 0: 100ms duration from t=100 to t=200
+        interval_data->addEvent(ClockTicksInterval{ClockTicks{300}, ClockTicks{350}});  // Index 1: 50ms duration from t=300 to t=350
+        interval_data->addEvent(ClockTicksInterval{ClockTicks{500}, ClockTicks{800}});  // Index 2: 300ms duration from t=500 to t=800
+        interval_data->addEvent(ClockTicksInterval{ClockTicks{1000}, ClockTicks{1100}});// Index 3: 100ms duration from t=1000 to t=1100
+        interval_data->addEvent(ClockTicksInterval{ClockTicks{1200}, ClockTicks{1300}});// Index 4: 100ms duration from t=1200 to t=1300
 
         // Set up identity context before adding to DataManager
         interval_data->setIdentityContext("test_intervals", data_manager.getEntityRegistry());
@@ -788,22 +788,12 @@ TEST_CASE("EntityGroupManager Integration - DigitalIntervalSeries Entity Lookup"
             REQUIRE(duration > 100);
         }
 
-        // Test batch operations
-        std::vector<EntityId> batch_entities = {all_entity_ids[0].id(),
-                                                all_entity_ids[2].id(),
-                                                all_entity_ids[4].id()};
-        auto batch_intervals = interval_data->getIntervalsByEntityIds(batch_entities);
-
-        REQUIRE(batch_intervals.size() == 3);
-
-        // Verify batch results
-        REQUIRE(batch_intervals[0].first == all_entity_ids[0].id());
-        REQUIRE(batch_intervals[0].second.start == ClockTicks(100));
-        REQUIRE(batch_intervals[0].second.end == ClockTicks(200));
-
-        REQUIRE(batch_intervals[1].first == all_entity_ids[2].id());
-        REQUIRE(batch_intervals[1].second.start == ClockTicks(500));
-        REQUIRE(batch_intervals[1].second.end == ClockTicks(800));
+        // Verify specific reverse lookups by EntityId
+        REQUIRE(interval_data->getIntervalByEntityId(all_entity_ids[0].id()) ==
+                ClockTicksInterval{ClockTicks(100), ClockTicks(200)});
+        REQUIRE(interval_data->getIntervalByEntityId(all_entity_ids[2].id()) ==
+                ClockTicksInterval{ClockTicks(500), ClockTicks(800)});
+        REQUIRE(interval_data->getIntervalByEntityId(all_entity_ids[4].id()).has_value());
 
         INFO("Successfully tested DigitalIntervalSeries entity lookup and group membership integration");
     }

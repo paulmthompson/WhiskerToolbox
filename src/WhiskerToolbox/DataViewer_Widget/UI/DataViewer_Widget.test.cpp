@@ -186,17 +186,15 @@ private:
         m_test_data_keys.emplace_back("test_analog");
 
         // Add test DigitalEventSeries
-        auto event_data = std::make_shared<DigitalEventSeries>();
-        event_data->addEvent(TimeFrameIndex(1000));
-        event_data->addEvent(TimeFrameIndex(2000));
-        event_data->addEvent(TimeFrameIndex(3000));
+        auto event_data = std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                TimeFrameIndex(1000), TimeFrameIndex(2000), TimeFrameIndex(3000)});
         m_data_manager->setData<DigitalEventSeries>("test_events", event_data, time_key);
         m_test_data_keys.emplace_back("test_events");
 
         // Add test DigitalIntervalSeries
-        auto interval_data = std::make_shared<DigitalIntervalSeries>();
-        interval_data->addEvent(TimeFrameIndex(500), TimeFrameIndex(1500));
-        interval_data->addEvent(TimeFrameIndex(2500), TimeFrameIndex(3500));
+        auto interval_data = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex(500), TimeFrameIndex(1500)},
+                TimeFrameInterval{TimeFrameIndex(2500), TimeFrameIndex(3500)}});
         m_data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_data, time_key);
         m_test_data_keys.emplace_back("test_intervals");
     }
@@ -1196,8 +1194,8 @@ TEST_CASE_METHOD(DataViewerWidgetMultiAnalogTestFixture, "DataViewer_Widget - Pr
     if (opts3) REQUIRE_FALSE(opts3->get_is_visible());
 
     // Add a new DigitalIntervalSeries to the DataManager (should NOT clear visible analog series)
-    auto interval_series = std::make_shared<DigitalIntervalSeries>();
-    interval_series->addEvent(TimeFrameIndex(100), TimeFrameIndex(300));
+    auto interval_series = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(300)}});
     dm.setData<DigitalIntervalSeries>("interval_added_late", interval_series, TimeKey("time"));
 
     // Process events so the feature tree and any observers react
@@ -1243,8 +1241,8 @@ TEST_CASE_METHOD(DataViewerWidgetMultiAnalogTestFixture, "DataViewer_Widget - Ad
     }
 
     // Add a digital interval series that by default renders full-canvas
-    auto interval_series = std::make_shared<DigitalIntervalSeries>();
-    interval_series->addEvent(TimeFrameIndex(150), TimeFrameIndex(350));
+    auto interval_series = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(150), TimeFrameIndex(350)}});
     std::string const interval_key = "interval_fullcanvas";
     dm.setData<DigitalIntervalSeries>(interval_key, interval_series, TimeKey("time"));
     QApplication::processEvents();
@@ -1319,8 +1317,8 @@ TEST_CASE_METHOD(DataViewerWidgetMultiAnalogTestFixture, "DataViewer_Widget - Ad
     float const slope_before = map_delta(keys[0]);
 
     // Add and enable a full-canvas digital interval
-    auto interval_series = std::make_shared<DigitalIntervalSeries>();
-    interval_series->addEvent(TimeFrameIndex(100), TimeFrameIndex(300));
+    auto interval_series = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(300)}});
     std::string const int_key = "interval_fc";
     dm.setData<DigitalIntervalSeries>(int_key, interval_series, TimeKey("time"));
     QApplication::processEvents();
@@ -1382,11 +1380,9 @@ private:
         m_event_keys.reserve(static_cast<size_t>(count));
 
         for (int i = 0; i < count; ++i) {
-            auto series = std::make_shared<DigitalEventSeries>();
             // Add a few events within the visible range
-            series->addEvent(TimeFrameIndex(1000));
-            series->addEvent(TimeFrameIndex(2000));
-            series->addEvent(TimeFrameIndex(3000));
+            auto series = std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                    TimeFrameIndex(1000), TimeFrameIndex(2000), TimeFrameIndex(3000)});
 
             std::string key = std::string("event_") + std::to_string(i + 1);
             m_data_manager->setData<DigitalEventSeries>(key, series, m_time_key);
@@ -1497,10 +1493,8 @@ protected:
 
         // 2 event series
         for (int i = 0; i < 2; ++i) {
-            auto series = std::make_shared<DigitalEventSeries>();
-            series->addEvent(TimeFrameIndex(1000));
-            series->addEvent(TimeFrameIndex(2000));
-            series->addEvent(TimeFrameIndex(3000));
+            auto series = std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                    TimeFrameIndex(1000), TimeFrameIndex(2000), TimeFrameIndex(3000)});
             std::string const key = std::string("event_") + std::to_string(i + 1);
             m_event_keys.push_back(key);
             m_data_manager->setData<DigitalEventSeries>(key, series, m_time_key);
@@ -1516,8 +1510,8 @@ protected:
                 std::make_shared<AnalogTimeSeries>(zero_values, zero_values.size()),
                 m_time_key);
 
-        auto spikes7 = std::make_shared<DigitalEventSeries>();
-        spikes7->addEvent(TimeFrameIndex(500));
+        auto spikes7 = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex(500)});
         m_data_manager->setData<DigitalEventSeries>("spikes_7", spikes7, m_time_key);
 
         m_widget = std::make_unique<DataViewer_Widget>(m_data_manager, nullptr);

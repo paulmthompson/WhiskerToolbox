@@ -414,12 +414,12 @@ TEST_CASE("GroupManager - deleteGroupAndEntities routes all five discrete types 
     auto masks = std::move(masks_builder).build();
     dm->setData<MaskData>("masks", masks, TimeKey("time"));
 
-    auto events = std::make_shared<DigitalEventSeries>();
-    events->addEvent(TimeFrameIndex(4));
+    auto events = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex(4)});
     dm->setData<DigitalEventSeries>("events", events, TimeKey("time"));
 
-    auto intervals = std::make_shared<DigitalIntervalSeries>();
-    intervals->addEvent(TimeFrameIndex(5), TimeFrameIndex(10));
+    auto intervals = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(10)}});
     dm->setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
 
     EntityId const pt_id = points->getEntityIdsAtTime(ClockTicks{1})[0];

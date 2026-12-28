@@ -160,9 +160,9 @@ TEST_CASE("DigitalIntervalSeriesInspector data manipulation", "[DigitalIntervalS
         data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create interval series with some intervals
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
-        interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)},
+                TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)}});
         data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
         DigitalIntervalSeriesInspector inspector(data_manager, nullptr, nullptr);
@@ -247,9 +247,9 @@ TEST_CASE("DigitalIntervalSeriesInspector data manipulation", "[DigitalIntervalS
         data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create interval series with intervals [10,20] and [30,40]
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
-        interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)},
+                TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)}});
         data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
         // Set up state with current position at frame 15 (within first interval)
@@ -299,8 +299,8 @@ TEST_CASE("DigitalIntervalSeriesInspector data manipulation", "[DigitalIntervalS
         data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create interval series with initial intervals
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)}});
         data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
         DigitalIntervalSeriesInspector inspector(data_manager, nullptr, nullptr);
@@ -314,7 +314,7 @@ TEST_CASE("DigitalIntervalSeriesInspector data manipulation", "[DigitalIntervalS
         REQUIRE(total_intervals_label->text() == QStringLiteral("1"));
 
         // Add an interval externally
-        interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
+        interval_series->addEvent(ClockTicks(30), ClockTicks(40));
         QCoreApplication::processEvents();
 
         // Label should update to show 2 intervals
@@ -340,10 +340,10 @@ TEST_CASE("DigitalIntervalSeriesInspector saves data from DataManager", "[Digita
         auto tf = std::make_shared<TimeFrame>(t);
         data_manager->setTime(TimeKey("time"), tf, true);
 
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
-        interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
-        interval_series->addEvent(TimeFrameIndex(50), TimeFrameIndex(60));
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)},
+                TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)},
+                TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(60)}});
         data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
         DigitalIntervalSeriesInspector inspector(data_manager, nullptr, nullptr);
@@ -411,7 +411,7 @@ TEST_CASE("DigitalIntervalSeriesInspector callbacks", "[DigitalIntervalSeriesIns
         }// Inspector goes out of scope
 
         // Should not crash when data changes after inspector is destroyed
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+        interval_series->addEvent(ClockTicks(10), ClockTicks(20));
         QCoreApplication::processEvents();
     }
 
@@ -437,7 +437,7 @@ TEST_CASE("DigitalIntervalSeriesInspector callbacks", "[DigitalIntervalSeriesIns
         inspector.removeCallbacks();
 
         // Should not crash when data changes after callbacks removed
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+        interval_series->addEvent(ClockTicks(10), ClockTicks(20));
         QCoreApplication::processEvents();
     }
 }
@@ -479,9 +479,9 @@ TEST_CASE("DigitalIntervalSeriesDataView table model updates on external data ch
         data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create interval series with initial intervals
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
-        interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)},
+                TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)}});
         data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
         DigitalIntervalSeriesDataView view(data_manager, nullptr);
@@ -524,8 +524,8 @@ TEST_CASE("DigitalIntervalSeriesDataView table model updates on external data ch
         data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create interval series with initial intervals
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)}});
         data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
         DigitalIntervalSeriesDataView view(data_manager, nullptr);
@@ -541,7 +541,7 @@ TEST_CASE("DigitalIntervalSeriesDataView table model updates on external data ch
         REQUIRE(model->rowCount(QModelIndex()) == 1);
 
         // Add an interval externally
-        interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
+        interval_series->addEvent(ClockTicks(30), ClockTicks(40));
         QCoreApplication::processEvents();
 
         // Verify table model is automatically updated
@@ -562,9 +562,9 @@ TEST_CASE("DigitalIntervalSeriesDataView table model updates on external data ch
         data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create interval series with initial intervals
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
-        interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)},
+                TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)}});
         data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
         DigitalIntervalSeriesDataView view(data_manager, nullptr);
@@ -580,7 +580,7 @@ TEST_CASE("DigitalIntervalSeriesDataView table model updates on external data ch
         REQUIRE(model->rowCount(QModelIndex()) == 2);
 
         // Remove an interval externally
-        TimeFrameInterval const to_remove{TimeFrameIndex(10), TimeFrameIndex(20)};
+        ClockTicksInterval const to_remove{ClockTicks(10), ClockTicks(20)};
         interval_series->removeInterval(to_remove);
         QCoreApplication::processEvents();
 
@@ -602,8 +602,8 @@ TEST_CASE("DigitalIntervalSeriesDataView table model updates on external data ch
         data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create interval series with initial intervals
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)}});
         data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
         DigitalIntervalSeriesDataView view(data_manager, nullptr);
@@ -619,15 +619,15 @@ TEST_CASE("DigitalIntervalSeriesDataView table model updates on external data ch
         REQUIRE(model->rowCount(QModelIndex()) == 1);
 
         // Add multiple intervals externally
-        interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
+        interval_series->addEvent(ClockTicks(30), ClockTicks(40));
         QCoreApplication::processEvents();
         REQUIRE(model->rowCount(QModelIndex()) == 2);
 
-        interval_series->addEvent(TimeFrameIndex(50), TimeFrameIndex(60));
+        interval_series->addEvent(ClockTicks(50), ClockTicks(60));
         QCoreApplication::processEvents();
         REQUIRE(model->rowCount(QModelIndex()) == 3);
 
-        interval_series->addEvent(TimeFrameIndex(70), TimeFrameIndex(80));
+        interval_series->addEvent(ClockTicks(70), ClockTicks(80));
         QCoreApplication::processEvents();
 
         // Verify all intervals are in the table model
@@ -649,13 +649,13 @@ TEST_CASE("DigitalIntervalSeriesDataView table model updates on external data ch
         data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create two interval series
-        auto interval_series_1 = std::make_shared<DigitalIntervalSeries>();
-        interval_series_1->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+        auto interval_series_1 = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)}});
         data_manager->setData<DigitalIntervalSeries>("intervals_1", interval_series_1, TimeKey("time"));
 
-        auto interval_series_2 = std::make_shared<DigitalIntervalSeries>();
-        interval_series_2->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
-        interval_series_2->addEvent(TimeFrameIndex(50), TimeFrameIndex(60));
+        auto interval_series_2 = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)},
+                TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(60)}});
         data_manager->setData<DigitalIntervalSeries>("intervals_2", interval_series_2, TimeKey("time"));
 
         DigitalIntervalSeriesDataView view(data_manager, nullptr);
@@ -700,10 +700,10 @@ TEST_CASE("DigitalIntervalSeriesInspector selection mechanism", "[DigitalInterva
         data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create interval series with intervals
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
-        interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
-        interval_series->addEvent(TimeFrameIndex(50), TimeFrameIndex(60));
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)},
+                TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)},
+                TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(60)}});
         data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
         // Create view and inspector
@@ -759,10 +759,10 @@ TEST_CASE("DigitalIntervalSeriesInspector selection mechanism", "[DigitalInterva
         data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create interval series with intervals
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
-        interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
-        interval_series->addEvent(TimeFrameIndex(50), TimeFrameIndex(60));
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)},
+                TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)},
+                TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(60)}});
         data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
         // Create view and inspector
@@ -829,10 +829,10 @@ TEST_CASE("DigitalIntervalSeriesInspector selection mechanism", "[DigitalInterva
         data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create interval series with intervals
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
-        interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
-        interval_series->addEvent(TimeFrameIndex(50), TimeFrameIndex(60));
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)},
+                TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)},
+                TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(60)}});
         data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
         // Create view and inspector
@@ -874,8 +874,8 @@ TEST_CASE("DigitalIntervalSeriesInspector selection mechanism", "[DigitalInterva
         data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create interval series with an interval
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)}});
         data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
         // Set up state with current position at frame 70
@@ -940,9 +940,9 @@ TEST_CASE("DigitalIntervalSeriesDataView double-click emits frameSelected withou
     data_manager->setTime(TimeKey("time"), tf, true);
 
     // Interval data
-    auto interval_series = std::make_shared<DigitalIntervalSeries>();
-    interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
-    interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
+    auto interval_series = std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)},
+            TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)}});
     data_manager->setData<DigitalIntervalSeries>("test_intervals", interval_series, TimeKey("time"));
 
     // Full widget wiring (View + Properties share state)
@@ -1123,7 +1123,7 @@ TEST_CASE("DigitalIntervalSeriesInspector interval creation workflow", "[Digital
         auto intervals = data_manager->getData<DigitalIntervalSeries>("test_intervals");
         REQUIRE(intervals != nullptr);
         while (intervals->size() > 0) {
-            intervals->removeInterval(intervals->getStoredInterval(0));
+            intervals->removeInterval(intervals->view()[0].value());
         }
 
         state->current_position = TimePosition(TimeFrameIndex(300), tf);
@@ -1166,7 +1166,7 @@ TEST_CASE("DigitalIntervalSeriesInspector interval creation workflow", "[Digital
         auto intervals = data_manager->getData<DigitalIntervalSeries>("test_intervals");
         REQUIRE(intervals != nullptr);
         while (intervals->size() > 0) {
-            intervals->removeInterval(intervals->getStoredInterval(0));
+            intervals->removeInterval(intervals->view()[0].value());
         }
 
         state->current_position = TimePosition(TimeFrameIndex(50), tf);
@@ -1415,8 +1415,8 @@ TEST_CASE("DigitalIntervalSeriesInspector and DataView cross-timeframe move and 
     auto time_tf = std::make_shared<TimeFrame>(time_times);
     data_manager->setTime(TimeKey("time"), time_tf, true);
 
-    auto source_interval_series = std::make_shared<DigitalIntervalSeries>();
-    source_interval_series->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+    auto source_interval_series = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)}});
     data_manager->setData<DigitalIntervalSeries>("source_intervals", source_interval_series, TimeKey("master"));
 
     auto target_interval_series = std::make_shared<DigitalIntervalSeries>();
@@ -1432,8 +1432,8 @@ TEST_CASE("DigitalIntervalSeriesInspector and DataView cross-timeframe move and 
     };
 
     SECTION("Move intervals to target DigitalIntervalSeries on different timeframe") {
-        auto source_copy = std::make_shared<DigitalIntervalSeries>();
-        source_copy->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+        auto source_copy = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)}});
         data_manager->setData<DigitalIntervalSeries>("source_intervals", source_copy, TimeKey("master"));
 
         auto target_copy = std::make_shared<DigitalIntervalSeries>();
@@ -1466,8 +1466,8 @@ TEST_CASE("DigitalIntervalSeriesInspector and DataView cross-timeframe move and 
     }
 
     SECTION("Copy intervals to target DigitalIntervalSeries on different timeframe") {
-        auto source_copy = std::make_shared<DigitalIntervalSeries>();
-        source_copy->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+        auto source_copy = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)}});
         data_manager->setData<DigitalIntervalSeries>("source_intervals", source_copy, TimeKey("master"));
 
         auto target_copy = std::make_shared<DigitalIntervalSeries>();
@@ -1597,7 +1597,7 @@ TEST_CASE("DigitalIntervalSeriesInspector routes interval operations through Com
     REQUIRE(recorder.trace()[3].command_name == "CopyByEntityIds");
 
     // 5. Merge wide intervals ([10, 20] and [100000, 150000]) -> DeleteByEntityIds + AddInterval
-    src_intervals->addEvent(TimeFrameIndex(100000), TimeFrameIndex(150000));
+    src_intervals->addEvent(ClockTicks(100000), ClockTicks(150000));
     QCoreApplication::processEvents();
     auto * selection = table_view->selectionModel();
     auto * model = table_view->model();

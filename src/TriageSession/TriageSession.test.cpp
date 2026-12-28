@@ -19,7 +19,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <numeric>
 #include <rfl/json.hpp>
+#include <vector>
 
 using namespace triage;
 using namespace commands;
@@ -29,9 +31,16 @@ using namespace commands;
 // =============================================================================
 namespace {
 
+std::shared_ptr<TimeFrame> makeLinearTimeFrame(int count) {
+    std::vector<int> times(static_cast<std::size_t>(count));
+    std::ranges::iota(times, 0);
+    return std::make_shared<TimeFrame>(std::move(times));
+}
+
 /// Create a DataManager with source/destination LineData and populate source
 std::shared_ptr<DataManager> makeTestDataManager() {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), makeLinearTimeFrame(500), /*overwrite=*/true);
     dm->setData<LineData>("pred_w0", TimeKey("time"));
     dm->setData<LineData>("gt_w0", TimeKey("time"));
 
@@ -331,6 +340,7 @@ TEST_CASE("TriageSession commit populates correct runtime variables",
 
     session.mark(TimeFrameIndex(42000));
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), makeLinearTimeFrame(44000), /*overwrite=*/true);
     auto result = session.commit(TimeFrameIndex(43500), dm);
 
     REQUIRE(result.success);

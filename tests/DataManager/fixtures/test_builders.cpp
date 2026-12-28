@@ -219,12 +219,10 @@ TEST_CASE("DigitalTimeSeriesBuilder basic construction", "[fixtures][builders][d
         // Assign a default TimeFrame so getTimeFrame() is non-null
         intervals->setTimeFrame(TimeFrameBuilder().withCount(101).build());
         // Just check that we can get intervals in range
-        auto interval_view = intervals->getIntervalsInRange(TimeFrameIndex(0),
-                                                            TimeFrameIndex(100),
-                                                            *(intervals->getTimeFrame()));
+        auto interval_view = intervals->viewInRange(ClockTicks{0}, ClockTicks{100});
         std::vector<TimeFrameInterval> interval_data;
         for (auto const & iv: interval_view) {
-            interval_data.push_back(toTimeFrameInterval(iv, *(intervals->getTimeFrame())));
+            interval_data.push_back(toTimeFrameInterval(iv.interval, *(intervals->getTimeFrame())));
         }
         REQUIRE(interval_data.size() >= 2);
     }
@@ -237,12 +235,10 @@ TEST_CASE("DigitalTimeSeriesBuilder basic construction", "[fixtures][builders][d
         REQUIRE(intervals != nullptr);
         // Assign a default TimeFrame so getTimeFrame() is non-null
         intervals->setTimeFrame(TimeFrameBuilder().withCount(101).build());
-        auto interval_view = intervals->getIntervalsInRange(TimeFrameIndex(0),
-                                                            TimeFrameIndex(100),
-                                                            *(intervals->getTimeFrame()));
+        auto interval_view = intervals->viewInRange(ClockTicks{0}, ClockTicks{100});
         std::vector<TimeFrameInterval> interval_data;
         for (auto const & iv: interval_view) {
-            interval_data.push_back(toTimeFrameInterval(iv, *(intervals->getTimeFrame())));
+            interval_data.push_back(toTimeFrameInterval(iv.interval, *(intervals->getTimeFrame())));
         }
         REQUIRE(!interval_data.empty());
     }

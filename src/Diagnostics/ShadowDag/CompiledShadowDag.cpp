@@ -370,8 +370,22 @@ struct ExtractedRowAxis {
 
                     std::vector<float> out;
                     out.reserve(n_rows);
+                    auto const output_tf = ptr->getTimeFrame();
+                    int const frame_count = output_tf ? output_tf->getTotalFrameCount() : 0;
                     for (TimeFrameIndex const t: row_times) {
-                        out.push_back(ptr->getAtTime(t).value_or(kNaN));
+                        if (frame_count > 0) {
+                            if (t.getValue() < 0 || t.getValue() >= frame_count) {
+                                out.push_back(kNaN);
+                                continue;
+                            }
+                            out.push_back(
+                                    ptr->getAtTime(output_tf->getTimeAtIndex(t), ClockLookupMode::Exact)
+                                            .value_or(kNaN));
+                        } else {
+                            out.push_back(
+                                    ptr->getAtTime(ClockTicks{t.getValue()}, ClockLookupMode::Exact)
+                                            .value_or(kNaN));
+                        }
                     }
                     return out;
 

@@ -39,7 +39,8 @@ bool DataKeyFrameFilter::shouldSkip(TimeFrameIndex index) const {
         return false;
     }
 
-    bool const has_interval = series->hasIntervalAtTime(index, *_time_frame);
+    ClockTicks const query_ticks = _time_frame->getTimeAtIndex(index);
+    bool const has_interval = series->hasIntervalAtTime(query_ticks);
     return _skip_tracked ? has_interval : !has_interval;
 }
 

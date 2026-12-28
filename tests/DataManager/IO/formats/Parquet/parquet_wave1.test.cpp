@@ -440,7 +440,7 @@ TEST_CASE("JsonPipelineRunner validates, describes, saves, and reloads Parquet A
     auto const reloaded_analog = load(out_analog_path, ParquetAnalogLoadFormat{});
     REQUIRE(reloaded_analog != nullptr);
     REQUIRE(reloaded_analog->getNumSamples() == 3);
-    CHECK(reloaded_analog->getAtTime(TimeFrameIndex{3}) == 20.5f);
+    CHECK(reloaded_analog->getAtTime(ClockTicks{3}) == 20.5f);
 
     auto const reloaded_points = load(out_points_path, ParquetPointLoadFormat{});
     REQUIRE(reloaded_points != nullptr);

@@ -152,12 +152,13 @@ template<Neuralyzer::TypeTraits::RaggedContainer DerivedT>
 [[nodiscard]] inline std::shared_ptr<DigitalIntervalSeries> makeRandomDisjointIntervalSeries(
         std::mt19937_64 & rng,
         std::int64_t max_frame_inclusive = kDefaultMaxFrameIndex) {
-    auto iv_series = std::make_shared<DigitalIntervalSeries>();
+    std::vector<TimeFrameInterval> init_ivs;
     std::size_t const init_n = 2U + randomIndex(rng, 3U);
+    init_ivs.reserve(init_n);
     for (std::size_t i = 0; i < init_n; ++i) {
-        iv_series->addEvent(randomShortInterval(rng, max_frame_inclusive));
+        init_ivs.push_back(randomShortInterval(rng, max_frame_inclusive));
     }
-    return iv_series;
+    return std::make_shared<DigitalIntervalSeries>(std::move(init_ivs));
 }
 
 /**

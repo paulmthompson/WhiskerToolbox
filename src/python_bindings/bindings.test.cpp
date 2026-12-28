@@ -162,6 +162,19 @@ print(val)
     auto r = engine().execute("print(val)");
     REQUIRE(r.success);
     REQUIRE(r.stdout_text.find("20") != std::string::npos);
+
+    auto r2 = run(R"(
+tf = wt.TimeFrame([0, 10, 20])
+ts_clk = wt.AnalogTimeSeries([10.0, 20.0, 30.0], [wt.TimeFrameIndex(i) for i in range(3)])
+ts_clk.setTimeFrame(tf)
+assert ts_clk.getAtTime(wt.ClockTicks(10), wt.ClockLookupMode.Exact) == 20.0
+assert ts_clk.getAtTime(wt.ClockTicks(11), wt.ClockLookupMode.Exact) is None
+assert ts_clk.getAtTime(wt.ClockTicks(11), wt.ClockLookupMode.Nearest) == 20.0
+assert ts_clk.getAtTime(wt.ClockTicks(11)) == 20.0
+assert ts_clk.getAtTime(wt.TimeFrameIndex(2)) == 30.0
+print("ok")
+)");
+    REQUIRE(r2.stdout_text == "ok\n");
 }
 
 // ── DigitalEventSeries ─────────────────────────────────────────────────────
@@ -208,7 +221,7 @@ TEST_CASE("DigitalIntervalSeries construction", "[bindings][digital_interval]") 
 ivs = dis.toList()
 print(ivs[0].start, ivs[0].end)
 )");
-    REQUIRE(r.stdout_text.find("0") != std::string::npos);
+    REQUIRE(r.stdout_text.find('0') != std::string::npos);
     REQUIRE(r.stdout_text.find("100") != std::string::npos);
 }
 
@@ -332,6 +345,49 @@ print("ok")
     REQUIRE(r.stdout_text == "ok\n");
 }
 
+TEST_CASE("DigitalEventSeries and DigitalIntervalSeries ClockTicks and ClockLookupMode", "[bindings][clock_ticks]") {
+    Fixture f;
+    run("import whiskertoolbox_python as wt");
+
+    auto r = run(R"(
+tf = wt.TimeFrame([0, 10, 20, 30, 40])
+
+des = wt.DigitalEventSeries()
+des.setTimeFrame(tf)
+des.addEvent(wt.ClockTicks(20), wt.ClockLookupMode.Exact)
+des.addEvent(wt.ClockTicks(29), wt.ClockLookupMode.Exact)  # ignored: no exact frame
+assert des.size() == 1
+des.addEvent(wt.ClockTicks(29), wt.ClockLookupMode.Nearest)  # snaps to 30 (index 3)
+assert des.size() == 2
+des.addEvent(wt.TimeFrameIndex(1))  # index 1 -> tick 10
+assert des.size() == 3
+assert [int(t) for t in des.toList()] == [10, 20, 30]
+assert not des.removeEvent(wt.ClockTicks(21), wt.ClockLookupMode.Exact)
+assert des.removeEvent(wt.ClockTicks(21), wt.ClockLookupMode.Nearest)
+assert des.removeEvent(wt.TimeFrameIndex(1))
+assert [int(t) for t in des.toList()] == [30]
+
+dis = wt.DigitalIntervalSeries()
+dis.setTimeFrame(tf)
+dis.addEvent(wt.ClockTicksInterval(10, 30), wt.ClockLookupMode.Exact)
+assert dis.size() == 1
+assert dis.hasIntervalAtTime(wt.ClockTicks(20), wt.ClockLookupMode.Exact)
+assert not dis.hasIntervalAtTime(wt.ClockTicks(21), wt.ClockLookupMode.Exact)
+assert dis.hasIntervalAtTime(wt.ClockTicks(21), wt.ClockLookupMode.Nearest)
+assert dis.hasIntervalAtTime(wt.TimeFrameIndex(2))
+assert not dis.removeInterval(wt.ClockTicksInterval(11, 30), wt.ClockLookupMode.Exact)
+assert dis.removeInterval(wt.ClockTicksInterval(11, 30), wt.ClockLookupMode.Nearest)
+assert dis.size() == 0
+
+dis.addEvent(wt.Interval(1, 3))
+assert dis.size() == 1
+assert dis.removeInterval(wt.Interval(1, 3))
+assert dis.size() == 0
+print("ok")
+)");
+    REQUIRE(r.stdout_text == "ok\n");
+}
+
 // ── TensorData ─────────────────────────────────────────────────────────────
 
 TEST_CASE("TensorData creation and access", "[bindings][tensor]") {
@@ -400,7 +456,7 @@ print(type(retrieved).__name__)
 print(retrieved.getNumSamples())
 )");
     REQUIRE(r.stdout_text.find("AnalogTimeSeries") != std::string::npos);
-    REQUIRE(r.stdout_text.find("3") != std::string::npos);
+    REQUIRE(r.stdout_text.find('3') != std::string::npos);
 
     // Delete
     r = run("print(dm.deleteData('my_analog'))");

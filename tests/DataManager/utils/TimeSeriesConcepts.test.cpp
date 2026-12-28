@@ -38,6 +38,14 @@ static_assert(!EntityElement<AnalogTimeSeries::TimeValuePoint>,
 static_assert(ValueElement<AnalogTimeSeries::TimeValuePoint, float>,
               "TimeValuePoint must satisfy ValueElement<float> concept");
 
+// ========== ClockTicksValuePoint (AnalogTimeSeries viewInRange()) ==========
+static_assert(ClockTimeSeriesElement<AnalogTimeSeries::ClockTicksValuePoint>,
+              "ClockTicksValuePoint must satisfy ClockTimeSeriesElement concept");
+static_assert(!ClockEntityElement<AnalogTimeSeries::ClockTicksValuePoint>,
+              "ClockTicksValuePoint must NOT satisfy ClockEntityElement concept (no EntityId)");
+static_assert(ClockValueElement<AnalogTimeSeries::ClockTicksValuePoint, float>,
+              "ClockTicksValuePoint must satisfy ClockValueElement<float> concept");
+
 // ========== FlatElement (RaggedAnalogTimeSeries) ==========
 static_assert(TimeSeriesElement<RaggedAnalogTimeSeries::FlatElement>,
               "FlatElement must satisfy TimeSeriesElement concept");

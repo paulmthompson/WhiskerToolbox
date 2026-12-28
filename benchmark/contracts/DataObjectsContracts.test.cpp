@@ -532,7 +532,7 @@ TEST_CASE("AnalogTimeSeries::createView (vector-backed) allocates O(1) bytes wit
 
     std::shared_ptr<AnalogTimeSeries> view1;
     auto const stats = measureAllocations([&] {
-        view1 = AnalogTimeSeries::createView(source, TimeFrameIndex{10'000}, TimeFrameIndex{90'000});
+        view1 = AnalogTimeSeries::createView(source, ClockTicks{10'000}, ClockTicks{90'000});
         return view1->getNumSamples();
     });
 
@@ -544,7 +544,7 @@ TEST_CASE("AnalogTimeSeries::createView (vector-backed) allocates O(1) bytes wit
     // View-of-a-view: must stay O(1) and preserve exact cumulative offset
     std::shared_ptr<AnalogTimeSeries> view2;
     auto const nested_stats = measureAllocations([&] {
-        view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{25'000}, TimeFrameIndex{75'000});
+        view2 = AnalogTimeSeries::createView(view1, ClockTicks{25'000}, ClockTicks{75'000});
         return view2->getNumSamples();
     });
     REQUIRE(view2->getAnalogTimeSeries()[0] == 25'000.0f);
@@ -575,7 +575,7 @@ TEST_CASE("AnalogTimeSeries::createView (TensorColumnAnalogStorage) allocates O(
 
     std::shared_ptr<AnalogTimeSeries> view1;
     auto const stats = measureAllocations([&] {
-        view1 = AnalogTimeSeries::createView(source, TimeFrameIndex{10'000}, TimeFrameIndex{90'000});
+        view1 = AnalogTimeSeries::createView(source, ClockTicks{10'000}, ClockTicks{90'000});
         return view1->getNumSamples();
     });
 
@@ -587,7 +587,7 @@ TEST_CASE("AnalogTimeSeries::createView (TensorColumnAnalogStorage) allocates O(
     // View-of-a-view on tensor column: must stay O(1) and preserve exact cumulative offset
     std::shared_ptr<AnalogTimeSeries> view2;
     auto const nested_stats = measureAllocations([&] {
-        view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{25'000}, TimeFrameIndex{75'000});
+        view2 = AnalogTimeSeries::createView(view1, ClockTicks{25'000}, ClockTicks{75'000});
         return view2->getNumSamples();
     });
     REQUIRE(view2->getAnalogTimeSeries()[0] == 25'000.0f);
@@ -828,15 +828,15 @@ TEST_CASE("DigitalEventSeries::viewInRange steady-state queries perform zero hea
     events.setTimeFrame(tf);
     events.setIdentityContext("bench_events", &registry);
     for (std::size_t i = 0; i < kEntries; ++i) {
-        events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i)});
+        events.addEvent(ClockTicks{static_cast<std::int64_t>(i)});
     }
 
     auto const stats = measureAllocations([&] {
         std::int64_t acc = 0;
         for (std::size_t i = 0; i < kEntries; ++i) {
-            auto const start = TimeFrameIndex{static_cast<std::int64_t>(i)};
-            auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i + 10)};
-            for (auto const & ev: events.viewInRange(start, stop, *tf)) {
+            auto const start = ClockTicks{static_cast<std::int64_t>(i)};
+            auto const stop = ClockTicks{static_cast<std::int64_t>(i + 10)};
+            for (auto const & ev: events.viewInRange(start, stop)) {
                 acc += ev.time().getValue();
             }
         }
@@ -859,15 +859,15 @@ TEST_CASE("DigitalEventSeries::createView allocates O(1) bytes without copying e
     auto source = std::make_shared<DigitalEventSeries>();
     source->setIdentityContext("bench_events_view", &registry);
     for (std::size_t i = 0; i < kEvents; ++i) {
-        source->addEvent(TimeFrameIndex{static_cast<std::int64_t>(i)});
+        source->addEvent(ClockTicks{static_cast<std::int64_t>(i)});
     }
 
     std::shared_ptr<DigitalEventSeries> view1;
     auto const stats = measureAllocations([&] {
         view1 = DigitalEventSeries::createView(
                 source,
-                TimeFrameIndex{5'000},
-                TimeFrameIndex{45'000});
+                ClockTicks{5'000},
+                ClockTicks{45'000});
         return view1->size();
     });
 
@@ -881,8 +881,8 @@ TEST_CASE("DigitalEventSeries::createView allocates O(1) bytes without copying e
     auto const nested_stats = measureAllocations([&] {
         view2 = DigitalEventSeries::createView(
                 view1,
-                TimeFrameIndex{0},
-                TimeFrameIndex{25'000});
+                ClockTicks{0},
+                ClockTicks{25'000});
         return view2->size();
     });
     REQUIRE(view2->size() == 20'001);// [5000, 25000]
@@ -919,9 +919,9 @@ TEST_CASE("DigitalIntervalSeries::viewInRange steady-state queries perform zero 
     auto const stats = measureAllocations([&] {
         std::int64_t acc = 0;
         for (std::size_t i = 0; i < kEntries; ++i) {
-            auto const start = TimeFrameIndex{static_cast<std::int64_t>(i * 10)};
-            auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i * 10 + 15)};
-            for (auto const & iv: intervals.viewInRange(start, stop, *tf)) {
+            auto const start = ClockTicks{static_cast<std::int64_t>(i * 10)};
+            auto const stop = ClockTicks{static_cast<std::int64_t>(i * 10 + 15)};
+            for (auto const & iv: intervals.viewInRange(start, stop)) {
                 acc += iv.time().getValue();
             }
         }
@@ -955,8 +955,8 @@ TEST_CASE("DigitalIntervalSeries::createView allocates O(1) bytes without copyin
     auto const stats = measureAllocations([&] {
         view1 = DigitalIntervalSeries::createView(
                 source,
-                TimeFrameIndex{50'000},
-                TimeFrameIndex{450'000});
+                ClockTicks{50'000},
+                ClockTicks{450'000});
         return view1->size();
     });
 
@@ -970,8 +970,8 @@ TEST_CASE("DigitalIntervalSeries::createView allocates O(1) bytes without copyin
     auto const nested_stats = measureAllocations([&] {
         view2 = DigitalIntervalSeries::createView(
                 view1,
-                TimeFrameIndex{0},
-                TimeFrameIndex{250'000});
+                ClockTicks{0},
+                ClockTicks{250'000});
         return view2->size();
     });
     REQUIRE(view2->size() == 20'001);// [50000, 250000]
@@ -1089,7 +1089,7 @@ TEST_CASE("RaggedAnalogTimeSeries::getSpanAtTime steady-state queries perform ze
 }
 
 // @covers AnalogTimeSeries::range_query
-TEST_CASE("AnalogTimeSeries::getDataInTimeFrameIndexRange steady-state queries perform zero heap allocations",
+TEST_CASE("AnalogTimeSeries::getDataInRange steady-state queries perform zero heap allocations",
           "[contracts][zero-alloc][AnalogTimeSeries]") {
     if constexpr (!kAllocationCountingSupported) {
         SKIP("Allocation hooks disabled under AddressSanitizer");
@@ -1104,9 +1104,9 @@ TEST_CASE("AnalogTimeSeries::getDataInTimeFrameIndexRange steady-state queries p
         auto const stats = measureAllocations([&] {
             float acc = 0.0f;
             for (std::size_t i = 0; i < kEntries; ++i) {
-                auto const start = TimeFrameIndex{static_cast<std::int64_t>(i)};
-                auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i + 8)};
-                for (float const v: ats.getDataInTimeFrameIndexRange(start, stop)) {
+                auto const start = ClockTicks{static_cast<std::int64_t>(i)};
+                auto const stop = ClockTicks{static_cast<std::int64_t>(i + 8)};
+                for (float const v: ats.getDataInRange(start, stop)) {
                     acc += v;
                 }
             }
@@ -1129,9 +1129,9 @@ TEST_CASE("AnalogTimeSeries::getDataInTimeFrameIndexRange steady-state queries p
         auto const stats = measureAllocations([&] {
             float acc = 0.0f;
             for (std::size_t i = 0; i < kEntries; ++i) {
-                auto const start = TimeFrameIndex{static_cast<std::int64_t>(i * 3)};
-                auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i * 3 + 12)};
-                for (float const v: ats.getDataInTimeFrameIndexRange(start, stop)) {
+                auto const start = ClockTicks{static_cast<std::int64_t>(i * 3)};
+                auto const stop = ClockTicks{static_cast<std::int64_t>(i * 3 + 12)};
+                for (float const v: ats.getDataInRange(start, stop)) {
                     acc += v;
                 }
             }

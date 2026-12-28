@@ -783,10 +783,10 @@ TEST_CASE("createAlignedGatherResult - prevent_overlap preserves real EntityIds 
     auto spikes = std::make_shared<DigitalEventSeries>();
     spikes->setTimeFrame(tf);
     dm->setData<DigitalEventSeries>("spikes", spikes, TimeKey("clock"));
-    spikes->addEvent(TimeFrameIndex(1000));
-    spikes->addEvent(TimeFrameIndex(1020));
-    spikes->addEvent(TimeFrameIndex(2000));
-    spikes->addEvent(TimeFrameIndex(3000));
+    spikes->addEvent(ClockTicks(1000));
+    spikes->addEvent(ClockTicks(1020));
+    spikes->addEvent(ClockTicks(2000));
+    spikes->addEvent(ClockTicks(3000));
     REQUIRE(spikes->size() == 4);
 
     EntityId const id_1000 = spikes->getStoredEntityId(0);

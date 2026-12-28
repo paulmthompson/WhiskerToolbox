@@ -94,44 +94,39 @@ private:
      */
     void createIntervalData() {
         // Create behavior periods on behavior_time
-        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>();
-
-        // Exploration period 1: time 10-25
-        behavior_intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(25));
-
-        // Rest period: time 35-45
-        behavior_intervals->addEvent(TimeFrameIndex(35), TimeFrameIndex(45));
-
-        // Exploration period 2: time 60-80
-        behavior_intervals->addEvent(TimeFrameIndex(60), TimeFrameIndex(80));
-
-        // Social interaction: time 85-95
-        behavior_intervals->addEvent(TimeFrameIndex(85), TimeFrameIndex(95));
+        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        // Exploration period 1: time 10-25
+                        TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(25)},
+                        // Rest period: time 35-45
+                        TimeFrameInterval{TimeFrameIndex(35), TimeFrameIndex(45)},
+                        // Exploration period 2: time 60-80
+                        TimeFrameInterval{TimeFrameIndex(60), TimeFrameIndex(80)},
+                        // Social interaction: time 85-95
+                        TimeFrameInterval{TimeFrameIndex(85), TimeFrameIndex(95)}});
 
         m_data_manager->setData<DigitalIntervalSeries>("BehaviorPeriods", behavior_intervals, TimeKey("behavior_time"));
 
         // Create stimulus intervals on stimulus_time
-        auto stimulus_intervals = std::make_shared<DigitalIntervalSeries>();
-
-        // Stimulus 1: time 5-15 (index 1-3 = time 5-15)
-        stimulus_intervals->addEvent(TimeFrameIndex(1), TimeFrameIndex(3));
-
-        // Stimulus 2: time 25-35 (index 5-7 = time 25-35)
-        stimulus_intervals->addEvent(TimeFrameIndex(5), TimeFrameIndex(7));
-
-        // Stimulus 3: time 50-70 (index 10-14 = time 50-70)
-        stimulus_intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(14));
-
-        // Stimulus 4: time 90-100 (index 18-20 = time 90-100)
-        stimulus_intervals->addEvent(TimeFrameIndex(18), TimeFrameIndex(20));
+        auto stimulus_intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        // Stimulus 1: time 5-15 (index 1-3 = time 5-15)
+                        TimeFrameInterval{TimeFrameIndex(1), TimeFrameIndex(3)},
+                        // Stimulus 2: time 25-35 (index 5-7 = time 25-35)
+                        TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(7)},
+                        // Stimulus 3: time 50-70 (index 10-14 = time 50-70)
+                        TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(14)},
+                        // Stimulus 4: time 90-100 (index 18-20 = time 90-100)
+                        TimeFrameInterval{TimeFrameIndex(18), TimeFrameIndex(20)}});
 
         m_data_manager->setData<DigitalIntervalSeries>("StimulusIntervals", stimulus_intervals, TimeKey("stimulus_time"));
 
         // Create simple test intervals on behavior_time for basic testing
-        auto simple_intervals = std::make_shared<DigitalIntervalSeries>();
-        simple_intervals->addEvent(TimeFrameIndex(5), TimeFrameIndex(15)); // time 5-15
-        simple_intervals->addEvent(TimeFrameIndex(25), TimeFrameIndex(35));// time 25-35
-        simple_intervals->addEvent(TimeFrameIndex(50), TimeFrameIndex(60));// time 50-60
+        auto simple_intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(15)},   // time 5-15
+                        TimeFrameInterval{TimeFrameIndex(25), TimeFrameIndex(35)},  // time 25-35
+                        TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(60)}});// time 50-60
 
         m_data_manager->setData<DigitalIntervalSeries>("SimpleIntervals", simple_intervals, TimeKey("behavior_time"));
     }
@@ -897,9 +892,10 @@ TEST_CASE("TimestampInIntervalComputer basic integration", "[TimestampInInterval
     dm.setTime(TimeKey("cam"), tf, true);
 
     // Create digital interval series: [2,4] and [7,8]
-    auto dis = std::make_shared<DigitalIntervalSeries>();
-    dis->addEvent(TimeFrameInterval{TimeFrameIndex(2), TimeFrameIndex(4)});
-    dis->addEvent(TimeFrameInterval{TimeFrameIndex(7), TimeFrameIndex(8)});
+    auto dis = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{
+                    TimeFrameInterval{TimeFrameIndex(2), TimeFrameIndex(4)},
+                    TimeFrameInterval{TimeFrameIndex(7), TimeFrameIndex(8)}});
     dm.setData<DigitalIntervalSeries>("Intervals", dis, TimeKey("cam"));
 
     auto dme = std::make_shared<DataManagerExtension>(dm);
@@ -934,9 +930,10 @@ TEST_CASE("TimestampInIntervalComputer via registry", "[TimestampInIntervalCompu
     auto tf = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("cam"), tf, true);
 
-    auto dis = std::make_shared<DigitalIntervalSeries>();
-    dis->addEvent(TimeFrameInterval{TimeFrameIndex(0), TimeFrameIndex(2)});
-    dis->addEvent(TimeFrameInterval{TimeFrameIndex(4), TimeFrameIndex(5)});
+    auto dis = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{
+                    TimeFrameInterval{TimeFrameIndex(0), TimeFrameIndex(2)},
+                    TimeFrameInterval{TimeFrameIndex(4), TimeFrameIndex(5)}});
     dm.setData<DigitalIntervalSeries>("DInt", dis, TimeKey("cam"));
 
     auto dme = std::make_shared<DataManagerExtension>(dm);

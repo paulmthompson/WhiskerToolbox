@@ -376,20 +376,17 @@ std::unique_ptr<IRowSelector> TablePipeline::createRowSelector(nlohmann::json co
             }
 
             // Get all intervals from the source
-            auto intervals = interval_source->getIntervalsInRange(
-                    TimeFrameIndex(0),
-                    TimeFrameIndex(source_timeframe->getTotalFrameCount() - 1),
-                    *source_timeframe);
-
-            if (intervals.empty()) {
+            if (interval_source->size() == 0) {
                 std::cerr << "TablePipeline: No intervals found in source: " << source_key << std::endl;
                 return nullptr;
             }
 
             // Convert ClockTicksInterval objects to TimeFrameInterval objects
             std::vector<TimeFrameInterval> time_frame_intervals;
-            for (auto const & interval: intervals) {
-                time_frame_intervals.push_back(toTimeFrameInterval(interval, *source_timeframe));
+            time_frame_intervals.reserve(interval_source->size());
+            for (auto const & interval_with_id: interval_source->view()) {
+                time_frame_intervals.push_back(
+                        toTimeFrameInterval(interval_with_id.interval, *source_timeframe));
             }
 
             return std::make_unique<IntervalSelector>(std::move(time_frame_intervals), source_timeframe);
@@ -486,11 +483,11 @@ std::unique_ptr<IRowSelector> TablePipeline::createRowSelector(nlohmann::json co
                 // Get all event times using the source's timeframe
                 auto source_timeframe = event_source->getTimeFrame();
                 if (source_timeframe && source_timeframe->getTotalFrameCount() > 0) {
-                    TimeFrameIndex start_idx(0);
-                    TimeFrameIndex end_idx(source_timeframe->getTotalFrameCount() - 1);
-                    auto event_times = event_source->viewTimesInRange(start_idx,
-                                                                      end_idx,
-                                                                      *source_timeframe);
+                    ClockTicksInterval const full_range{
+                            source_timeframe->getTimeAtIndex(TimeFrameIndex(0)),
+                            source_timeframe->getTimeAtIndex(
+                                    TimeFrameIndex(source_timeframe->getTotalFrameCount() - 1))};
+                    auto event_times = event_source->viewTimesInRange(full_range);
 
                     for (auto time: event_times) {
                         timestamps.emplace_back(static_cast<int64_t>(time.getValue()));

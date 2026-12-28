@@ -47,12 +47,14 @@ std::shared_ptr<TimeFrame> createIdentityTimeFrameForMax(int64_t max_time) {
  * @brief Create a DigitalEventSeries with events at specified times
  */
 std::shared_ptr<DigitalEventSeries> createEventSeries(std::vector<int64_t> const & times) {
-    auto series = std::make_shared<DigitalEventSeries>();
+    std::vector<TimeFrameIndex> event_times;
+    event_times.reserve(times.size());
+    for (auto t: times) {
+        event_times.emplace_back(t);
+    }
+    auto series = std::make_shared<DigitalEventSeries>(std::move(event_times));
     auto const max_time = times.empty() ? int64_t{0} : *std::ranges::max_element(times);
     series->setTimeFrame(createIdentityTimeFrameForMax(max_time));
-    for (auto t: times) {
-        series->addEvent(TimeFrameIndex(t));
-    }
     return series;
 }
 
@@ -1103,7 +1105,7 @@ TEST_CASE("GatherResult::isStale() tracks 1-based unified version() on source an
     events->setTimeFrame(tf);
     CHECK(events->version() == 1U);
 
-    events->addEvent(TimeFrameIndex{10});
+    events->addEvent(ClockTicks{10});
     CHECK(events->version() == 2U);
 
     auto windows = createIntervalSeries({{0, 20}, {25, 50}});
@@ -1115,12 +1117,12 @@ TEST_CASE("GatherResult::isStale() tracks 1-based unified version() on source an
     CHECK_FALSE(gathered.isStale());
 
     // No-op duplicate event does not mark gathered result stale
-    events->addEvent(TimeFrameIndex{10});
+    events->addEvent(ClockTicks{10});
     CHECK(events->version() == 2U);
     CHECK_FALSE(gathered.isStale());
 
     // Real mutation increments DigitalEventSeries::version() and marks GatherResult stale
-    events->addEvent(TimeFrameIndex{30});
+    events->addEvent(ClockTicks{30});
     CHECK(events->version() == 3U);
     CHECK(gathered.isStale());
 }

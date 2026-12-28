@@ -227,13 +227,10 @@ TEST_CASE("MoveByTimeRange supports undo",
 TEST_CASE("MoveByTimeRange with DigitalEventSeries",
           "[commands][MoveByTimeRange]") {
     auto dm = std::make_shared<DataManager>();
-    dm->setData<DigitalEventSeries>("src_events", TimeKey("time"));
+    auto src = std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+            TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)});
+    dm->setData("src_events", src, TimeKey("time"));
     dm->setData<DigitalEventSeries>("dst_events", TimeKey("time"));
-
-    auto src = dm->getData<DigitalEventSeries>("src_events");
-    src->addEvent(TimeFrameIndex(10), EntityId(1), NotifyObservers::No);
-    src->addEvent(TimeFrameIndex(20), EntityId(2), NotifyObservers::No);
-    src->addEvent(TimeFrameIndex(30), EntityId(3), NotifyObservers::No);
 
     CommandContext ctx;
     ctx.data_manager = dm;
@@ -314,8 +311,8 @@ TEST_CASE("CopyByTimeRange with DigitalIntervalSeries",
 
 
     auto src = dm->getData<DigitalIntervalSeries>("src_intervals");
-    src->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
-    src->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
+    src->addEvent(ClockTicks(10), ClockTicks(20));
+    src->addEvent(ClockTicks(30), ClockTicks(40));
 
     CommandContext ctx;
     ctx.data_manager = dm;
@@ -363,6 +360,7 @@ TEST_CASE("CopyByTimeRange toJson round-trip",
 TEST_CASE("AddInterval appends to existing series",
           "[commands][AddInterval]") {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), createLinearTimeFrame(500), /*overwrite=*/true);
     dm->setData<DigitalIntervalSeries>("tracked", TimeKey("time"));
 
     CommandContext ctx;
@@ -379,6 +377,7 @@ TEST_CASE("AddInterval appends to existing series",
 TEST_CASE("AddInterval creates series when create_if_missing is true",
           "[commands][AddInterval]") {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), createLinearTimeFrame(500), /*overwrite=*/true);
 
     CommandContext ctx;
     ctx.data_manager = dm;
@@ -409,6 +408,7 @@ TEST_CASE("AddInterval errors when series missing and create_if_missing is false
 TEST_CASE("AddInterval multiple intervals accumulate",
           "[commands][AddInterval]") {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), createLinearTimeFrame(500), /*overwrite=*/true);
     dm->setData<DigitalIntervalSeries>("tracked", TimeKey("time"));
 
     CommandContext ctx;

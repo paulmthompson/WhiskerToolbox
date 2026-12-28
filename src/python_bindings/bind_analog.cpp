@@ -4,8 +4,27 @@
 #include <pybind11/stl.h>
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "TimeFrame/ClockTicks.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
+#include <optional>
 #include <string>
+
+namespace {
+
+[[nodiscard]] std::optional<ClockTicks> resolveIndexForSelf(
+        std::shared_ptr<TimeFrame> const & tf,
+        TimeFrameIndex t) {
+    if (tf && tf->getTotalFrameCount() > 0) {
+        if (t.getValue() < 0 || t.getValue() >= tf->getTotalFrameCount()) {
+            return std::nullopt;
+        }
+        return tf->getTimeAtIndex(t);
+    }
+    return ClockTicks{t.getValue()};
+}
+
+}// namespace
 
 void init_analog(py::module_ & m) {
 
@@ -30,9 +49,22 @@ void init_analog(py::module_ & m) {
                 auto span = self->getAnalogTimeSeries();
                 return wt::python::span_to_numpy_readonly(span, py::cast(self)); }, "Read-only NumPy view of the analog data (zero-copy)")
 
+            .def("getDataInRange", [](std::shared_ptr<AnalogTimeSeries> const & self, ClockTicksInterval const & interval) {
+                        auto span = self->getDataInRange(interval);
+                        return wt::python::span_to_numpy_readonly(span, py::cast(self)); }, py::arg("interval"), "Read-only NumPy view of data in inclusive ClockTicksInterval (zero-copy)")
+
+            .def("getDataInRange", [](std::shared_ptr<AnalogTimeSeries> const & self, ClockTicks start, ClockTicks end) {
+                        auto span = self->getDataInRange(start, end);
+                        return wt::python::span_to_numpy_readonly(span, py::cast(self)); }, py::arg("start"), py::arg("end"), "Read-only NumPy view of data in inclusive physical ClockTicks [start, end] (zero-copy)")
+
             .def("getDataInRange", [](std::shared_ptr<AnalogTimeSeries> const & self, TimeFrameIndex start, TimeFrameIndex end) {
-                auto span = self->getDataInTimeFrameIndexRange(start, end);
-                return wt::python::span_to_numpy_readonly(span, py::cast(self)); }, py::arg("start"), py::arg("end"), "Read-only NumPy view of data in [start, end) (zero-copy)")
+                        auto const start_ticks = resolveIndexForSelf(self->getTimeFrame(), start);
+                        auto const end_ticks = resolveIndexForSelf(self->getTimeFrame(), end);
+                        std::span<float const> span;
+                        if (start_ticks.has_value() && end_ticks.has_value()) {
+                            span = self->getDataInRange(*start_ticks, *end_ticks);
+                        }
+                        return wt::python::span_to_numpy_readonly(span, py::cast(self)); }, py::arg("start"), py::arg("end"), "Read-only NumPy view of data in inclusive TimeFrameIndex [start, end] (zero-copy)")
 
             // --- Copy-based accessors (always work, no NumPy) ---
             .def("toList", [](AnalogTimeSeries const & self) {
@@ -68,7 +100,13 @@ void init_analog(py::module_ & m) {
 
                 return py::make_tuple(times_arr, values_arr); }, "Return (times, values) as a tuple of NumPy arrays")
 
-            .def("getAtTime", &AnalogTimeSeries::getAtTime, py::arg("time"), "Value at a specific time (None if not found)")
+            .def("getAtTime", [](AnalogTimeSeries const & self, ClockTicks ticks, ClockLookupMode mode) { return self.getAtTime(ticks, mode); }, py::arg("time"), py::arg("mode") = ClockLookupMode::Nearest, "Value at a physical ClockTicks timestamp (None if not found)")
+
+            .def("getAtTime", [](AnalogTimeSeries const & self, TimeFrameIndex t) -> std::optional<float> {
+                        if (auto const ticks = resolveIndexForSelf(self.getTimeFrame(), t)) {
+                            return self.getAtTime(*ticks, ClockLookupMode::Exact);
+                        }
+                        return std::nullopt; }, py::arg("time"), "Value at a TimeFrameIndex resolved via this series' TimeFrame (None if not found)")
 
             // --- TimeFrame ---
             .def("setTimeFrame", &AnalogTimeSeries::setTimeFrame, py::arg("time_frame"))

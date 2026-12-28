@@ -606,13 +606,13 @@ TEST_CASE("DigitalEventSeries with new storage", "[DigitalEventSeries]") {
     SECTION("Add and remove events") {
         DigitalEventSeries series;
 
-        series.addEvent(TimeFrameIndex{20});
-        series.addEvent(TimeFrameIndex{10});
-        series.addEvent(TimeFrameIndex{30});
+        series.addEvent(ClockTicks{20});
+        series.addEvent(ClockTicks{10});
+        series.addEvent(ClockTicks{30});
 
         CHECK(series.size() == 3);
 
-        bool removed = series.removeEvent(TimeFrameIndex{20});
+        bool removed = series.removeEvent(ClockTicks{20});
         CHECK(removed);
         CHECK(series.size() == 2);
     }
@@ -648,7 +648,7 @@ TEST_CASE("DigitalEventSeries view creation", "[DigitalEventSeries][view]") {
     uniform_interval_test::assignUniformIntervalTestTimeFrame(source);
 
     SECTION("Create view by time range") {
-        auto view_series = DigitalEventSeries::createView(source, TimeFrameIndex{15}, TimeFrameIndex{35});
+        auto view_series = DigitalEventSeries::createView(source, ClockTicks{15}, ClockTicks{35});
 
         REQUIRE(view_series->size() == 2);
         CHECK(view_series->isView());
@@ -669,11 +669,11 @@ TEST_CASE("DigitalEventSeries view creation with DataManager", "[DigitalEventSer
     auto source = data_manager->getData<DigitalEventSeries>("source_events");
 
     // Add events - they will get unique EntityIds from the registry
-    source->addEvent(TimeFrameIndex{10});
-    source->addEvent(TimeFrameIndex{20});
-    source->addEvent(TimeFrameIndex{30});
-    source->addEvent(TimeFrameIndex{40});
-    source->addEvent(TimeFrameIndex{50});
+    source->addEvent(ClockTicks{10});
+    source->addEvent(ClockTicks{20});
+    source->addEvent(ClockTicks{30});
+    source->addEvent(ClockTicks{40});
+    source->addEvent(ClockTicks{50});
 
     REQUIRE(source->size() == 5);
 
@@ -710,7 +710,7 @@ TEST_CASE("DigitalEventSeries materialization", "[DigitalEventSeries][materializ
     uniform_interval_test::assignUniformIntervalTestTimeFrame(source);
 
     // Create view
-    auto view_series = DigitalEventSeries::createView(source, TimeFrameIndex{15}, TimeFrameIndex{35});
+    auto view_series = DigitalEventSeries::createView(source, ClockTicks{15}, ClockTicks{35});
     CHECK(view_series->isView());
 
     // Materialize
@@ -726,7 +726,7 @@ TEST_CASE("DigitalEventSeries materialization", "[DigitalEventSeries][materializ
     REQUIRE(events_mat[1].time() == ClockTicks{30});
 
     // Should now be mutable
-    materialized->addEvent(TimeFrameIndex{25});
+    materialized->addEvent(ClockTicks{25});
     CHECK(materialized->size() == 3);
 }
 
@@ -797,13 +797,13 @@ struct ViewBackend {
     static std::shared_ptr<DigitalEventSeries> create() {
         auto source = OwningBackend::create();
         // Create view of all events
-        return DigitalEventSeries::createView(source, TimeFrameIndex{0}, TimeFrameIndex{100});
+        return DigitalEventSeries::createView(source, ClockTicks{0}, ClockTicks{100});
     }
 
     static std::shared_ptr<DigitalEventSeries> createEmpty() {
         auto source = std::make_shared<DigitalEventSeries>();
         uniform_interval_test::assignUniformIntervalTestTimeFrame(source);
-        return DigitalEventSeries::createView(source, TimeFrameIndex{0}, TimeFrameIndex{100});
+        return DigitalEventSeries::createView(source, ClockTicks{0}, ClockTicks{100});
     }
 
     static constexpr bool is_mutable = false;
@@ -1081,10 +1081,10 @@ TEST_CASE("DigitalEventSeries mutation - Owning backend", "[DigitalEventSeries][
     auto series = OwningBackend::createEmpty();
 
     SECTION("addEvent works") {
-        series->addEvent(TimeFrameIndex{100});
+        series->addEvent(ClockTicks{100});
         CHECK(series->size() == 1);
 
-        series->addEvent(TimeFrameIndex{50});
+        series->addEvent(ClockTicks{50});
         CHECK(series->size() == 2);
 
         // Should be sorted
@@ -1096,22 +1096,22 @@ TEST_CASE("DigitalEventSeries mutation - Owning backend", "[DigitalEventSeries][
     }
 
     SECTION("removeEvent works") {
-        series->addEvent(TimeFrameIndex{10});
-        series->addEvent(TimeFrameIndex{20});
-        series->addEvent(TimeFrameIndex{30});
+        series->addEvent(ClockTicks{10});
+        series->addEvent(ClockTicks{20});
+        series->addEvent(ClockTicks{30});
 
-        bool removed = series->removeEvent(TimeFrameIndex{20});
+        bool removed = series->removeEvent(ClockTicks{20});
         CHECK(removed);
         CHECK(series->size() == 2);
 
         // Non-existent event
-        bool not_removed = series->removeEvent(TimeFrameIndex{999});
+        bool not_removed = series->removeEvent(ClockTicks{999});
         CHECK_FALSE(not_removed);
     }
 
     SECTION("clear works") {
-        series->addEvent(TimeFrameIndex{10});
-        series->addEvent(TimeFrameIndex{20});
+        series->addEvent(ClockTicks{10});
+        series->addEvent(ClockTicks{20});
 
         series->clear();
         CHECK(series->size() == 0);
@@ -1122,11 +1122,11 @@ TEST_CASE("DigitalEventSeries mutation - View backend throws", "[DigitalEventSer
     auto series = ViewBackend::create();
 
     SECTION("addEvent throws") {
-        CHECK_THROWS_AS(series->addEvent(TimeFrameIndex{100}), std::runtime_error);
+        CHECK_THROWS_AS(series->addEvent(ClockTicks{100}), std::runtime_error);
     }
 
     SECTION("removeEvent throws") {
-        CHECK_THROWS_AS(series->removeEvent(TimeFrameIndex{10}), std::runtime_error);
+        CHECK_THROWS_AS(series->removeEvent(ClockTicks{10}), std::runtime_error);
     }
 
     SECTION("clear throws") {
@@ -1138,11 +1138,11 @@ TEST_CASE("DigitalEventSeries mutation - Lazy backend throws", "[DigitalEventSer
     auto series = LazyBackend::create();
 
     SECTION("addEvent throws") {
-        CHECK_THROWS_AS(series->addEvent(TimeFrameIndex{100}), std::runtime_error);
+        CHECK_THROWS_AS(series->addEvent(ClockTicks{100}), std::runtime_error);
     }
 
     SECTION("removeEvent throws") {
-        CHECK_THROWS_AS(series->removeEvent(TimeFrameIndex{10}), std::runtime_error);
+        CHECK_THROWS_AS(series->removeEvent(ClockTicks{10}), std::runtime_error);
     }
 
     SECTION("clear throws") {
@@ -1176,7 +1176,7 @@ TEST_CASE("DigitalEventSeries::materialize() - All backends", "[DigitalEventSeri
         CHECK_FALSE(materialized->isView());
 
         // Should now be mutable
-        materialized->addEvent(TimeFrameIndex{25});
+        materialized->addEvent(ClockTicks{25});
         CHECK(materialized->size() == 6);
     }
 
@@ -1189,7 +1189,7 @@ TEST_CASE("DigitalEventSeries::materialize() - All backends", "[DigitalEventSeri
         CHECK_FALSE(materialized->isLazy());
 
         // Should now be mutable
-        materialized->addEvent(TimeFrameIndex{25});
+        materialized->addEvent(ClockTicks{25});
         CHECK(materialized->size() == 6);
     }
 
@@ -1245,7 +1245,7 @@ TEST_CASE("DigitalEventSeries TimeFrame integration", "[DigitalEventSeries][inte
         auto series = OwningBackend::create();
         series->setTimeFrame(uniform_time_frame);
 
-        auto range = series->viewTimesInRange(TimeFrameIndex{15}, TimeFrameIndex{35}, *uniform_time_frame);
+        auto range = series->viewTimesInRange(ClockTicks{15}, ClockTicks{35});
 
         std::vector<ClockTicks> events;
         for (auto e: range) {
@@ -1275,7 +1275,7 @@ TEST_CASE("DigitalEventSeries::viewInRange - All backends", "[DigitalEventSeries
         auto series = OwningBackend::create();
         series->setTimeFrame(time_frame);
 
-        auto range = series->viewInRange(TimeFrameIndex{15}, TimeFrameIndex{45}, *time_frame);
+        auto range = series->viewInRange(ClockTicks{15}, ClockTicks{45});
 
         std::vector<ClockTicks> events;
         for (auto e: range) {
@@ -1292,7 +1292,7 @@ TEST_CASE("DigitalEventSeries::viewInRange - All backends", "[DigitalEventSeries
         auto series = ViewBackend::create();
         series->setTimeFrame(time_frame);
 
-        auto range = series->viewInRange(TimeFrameIndex{25}, TimeFrameIndex{55}, *time_frame);
+        auto range = series->viewInRange(ClockTicks{25}, ClockTicks{55});
 
         std::vector<ClockTicks> events;
         for (auto e: range) {
@@ -1309,7 +1309,7 @@ TEST_CASE("DigitalEventSeries::viewInRange - All backends", "[DigitalEventSeries
         auto series = LazyBackend::create();
         series->setTimeFrame(time_frame);
 
-        auto range = series->viewInRange(TimeFrameIndex{10}, TimeFrameIndex{30}, *time_frame);
+        auto range = series->viewInRange(ClockTicks{10}, ClockTicks{30});
 
         std::vector<ClockTicks> events;
         for (auto e: range) {
@@ -1325,7 +1325,7 @@ TEST_CASE("DigitalEventSeries::viewInRange - All backends", "[DigitalEventSeries
     SECTION("Empty range returns empty") {
         auto series = OwningBackend::create();
         series->setTimeFrame(time_frame);
-        auto range = series->viewInRange(TimeFrameIndex{100}, TimeFrameIndex{200}, *time_frame);
+        auto range = series->viewInRange(ClockTicks{100}, ClockTicks{200});
         CHECK(std::ranges::distance(range) == 0);
     }
 
@@ -1334,7 +1334,7 @@ TEST_CASE("DigitalEventSeries::viewInRange - All backends", "[DigitalEventSeries
         series->setTimeFrame(time_frame);
 
         // Exact match on boundaries
-        auto range = series->viewInRange(TimeFrameIndex{20}, TimeFrameIndex{40}, *time_frame);
+        auto range = series->viewInRange(ClockTicks{20}, ClockTicks{40});
         std::vector<ClockTicks> events;
         for (auto e: range) {
             events.push_back(e.value());
@@ -1355,14 +1355,14 @@ TEST_CASE("DigitalEventSeries::createView by time range", "[DigitalEventSeries][
     auto source = OwningBackend::create();
 
     SECTION("Creates valid view") {
-        auto view_series = DigitalEventSeries::createView(source, TimeFrameIndex{15}, TimeFrameIndex{35});
+        auto view_series = DigitalEventSeries::createView(source, ClockTicks{15}, ClockTicks{35});
 
         CHECK(view_series->isView());
         CHECK(view_series->size() == 2);
     }
 
     SECTION("View reflects source data") {
-        auto view_series = DigitalEventSeries::createView(source, TimeFrameIndex{0}, TimeFrameIndex{100});
+        auto view_series = DigitalEventSeries::createView(source, ClockTicks{0}, ClockTicks{100});
 
         std::vector<ClockTicks> view_times;
         for (auto e: view_series->view()) {
@@ -1378,7 +1378,7 @@ TEST_CASE("DigitalEventSeries::createView by time range", "[DigitalEventSeries][
     }
 
     SECTION("Empty range creates empty view") {
-        auto view_series = DigitalEventSeries::createView(source, TimeFrameIndex{100}, TimeFrameIndex{200});
+        auto view_series = DigitalEventSeries::createView(source, ClockTicks{100}, ClockTicks{200});
         CHECK(view_series->size() == 0);
     }
 }
@@ -1392,11 +1392,11 @@ TEST_CASE("DigitalEventSeries::createView by EntityIds", "[DigitalEventSeries][i
     data_manager->setData<DigitalEventSeries>("events", TimeKey("test"));
     auto source = data_manager->getData<DigitalEventSeries>("events");
 
-    source->addEvent(TimeFrameIndex{10});
-    source->addEvent(TimeFrameIndex{20});
-    source->addEvent(TimeFrameIndex{30});
-    source->addEvent(TimeFrameIndex{40});
-    source->addEvent(TimeFrameIndex{50});
+    source->addEvent(ClockTicks{10});
+    source->addEvent(ClockTicks{20});
+    source->addEvent(ClockTicks{30});
+    source->addEvent(ClockTicks{40});
+    source->addEvent(ClockTicks{50});
 
     REQUIRE(source->size() == 5);
 
@@ -1458,16 +1458,16 @@ TEST_CASE("DigitalEventSeries::createView view-of-a-view strictly intersects par
     data_manager->setData<DigitalEventSeries>("events", TimeKey("test"));
     auto source = data_manager->getData<DigitalEventSeries>("events");
     for (int t = 10; t <= 90; t += 10) {
-        source->addEvent(TimeFrameIndex{t});
+        source->addEvent(ClockTicks{t});
     }
     REQUIRE(source->size() == 9);
 
     SECTION("Time-range view of time-range view cannot widen beyond parent") {
-        auto view1 = DigitalEventSeries::createView(source, TimeFrameIndex{30}, TimeFrameIndex{70});
+        auto view1 = DigitalEventSeries::createView(source, ClockTicks{30}, ClockTicks{70});
         REQUIRE(view1->size() == 5);// 30, 40, 50, 60, 70
 
         // Query wider on the left [10, 50] -> must intersect with [30, 70] -> {30, 40, 50}
-        auto view2 = DigitalEventSeries::createView(view1, TimeFrameIndex{10}, TimeFrameIndex{50});
+        auto view2 = DigitalEventSeries::createView(view1, ClockTicks{10}, ClockTicks{50});
         REQUIRE(view2->isView());
         REQUIRE(view2->size() == 3);
         CHECK(view2->view()[0].time() == ClockTicks{30});
@@ -1497,14 +1497,14 @@ TEST_CASE("DigitalEventSeries::createView view-of-a-view strictly intersects par
         auto view1 = DigitalEventSeries::createView(source, filter);
         REQUIRE(view1->size() == 3);
 
-        auto view2 = DigitalEventSeries::createView(view1, TimeFrameIndex{10}, TimeFrameIndex{50});
+        auto view2 = DigitalEventSeries::createView(view1, ClockTicks{10}, ClockTicks{50});
         REQUIRE(view2->size() == 2);
         CHECK(view2->view()[0].time() == ClockTicks{20});
         CHECK(view2->view()[1].time() == ClockTicks{40});
     }
 
     SECTION("EntityId view of time-range view preserves time-range filter") {
-        auto view1 = DigitalEventSeries::createView(source, TimeFrameIndex{30}, TimeFrameIndex{60});                // 30, 40, 50, 60
+        auto view1 = DigitalEventSeries::createView(source, ClockTicks{30}, ClockTicks{60});                        // 30, 40, 50, 60
         std::unordered_set<EntityId> filter{source->view()[0].id(), source->view()[3].id(), source->view()[7].id()};// 10, 40, 80
         auto view2 = DigitalEventSeries::createView(view1, filter);
         REQUIRE(view2->size() == 1);
@@ -1586,7 +1586,8 @@ TEST_CASE("DigitalEventSeries Step 3.1b LazyEntityIdIndex tiers, batch erase, an
         CHECK(series->findTimeByEntityId(e1) == TimeFrameIndex{3});
         CHECK(series->getEventByEntityId(e1) == ClockTicks{300});
 
-        auto subview = DigitalEventSeries::createView(series, TimeFrameIndex{2}, TimeFrameIndex{5});
+        auto subview = DigitalEventSeries::createView(
+                series, tf->getTimeAtIndex(TimeFrameIndex{2}), tf->getTimeAtIndex(TimeFrameIndex{5}));
         CHECK_FALSE(subview->findTimeByEntityId(e0).has_value());
         CHECK(subview->findTimeByEntityId(e2) == TimeFrameIndex{5});
         CHECK(subview->getEventByEntityId(e2) == ClockTicks{500});

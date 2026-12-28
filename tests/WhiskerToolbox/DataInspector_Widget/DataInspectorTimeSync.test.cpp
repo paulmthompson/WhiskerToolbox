@@ -79,8 +79,8 @@ struct InspectorTimeSyncFixture {
             data_manager->setTime(TimeKey("master"), master_tf, true);
         }
 
-        auto interval_series = std::make_shared<DigitalIntervalSeries>();
-        interval_series->addEvent(interval_start, interval_end);
+        auto interval_series = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{TimeFrameInterval{interval_start, interval_end}});
         data_manager->setData<DigitalIntervalSeries>(
                 "test_intervals", interval_series, interval_time_key);
 

@@ -7,7 +7,7 @@
  * - Basic construction and element access
  * - Zero-copy memory sharing (pointer comparison)
  * - Contiguous span access
- * - getDataInTimeFrameIndexRange returns non-empty span
+ * - getDataInRange returns non-empty span
  * - TensorToAnalog round-trip with zero-copy views
  * - Single column / single row edge cases
  * - Storage cache validity
@@ -264,7 +264,7 @@ TEST_CASE("createFromStorage provides contiguous span access", "[TensorColumnAna
     CHECK(span[rows - 1] == static_cast<float>(2000 + rows - 1));
 }
 
-TEST_CASE("createFromStorage getDataInTimeFrameIndexRange returns non-empty span", "[TensorColumnAnalogStorage]") {
+TEST_CASE("createFromStorage getDataInRange returns non-empty span", "[TensorColumnAnalogStorage]") {
     constexpr std::size_t rows = 100;
     auto tensor = makeTestTensor(rows, 3);
 
@@ -274,8 +274,8 @@ TEST_CASE("createFromStorage getDataInTimeFrameIndexRange returns non-empty span
 
     auto analog = AnalogTimeSeries::createFromStorage(std::move(wrapper), time_storage);
 
-    auto range_span = analog->getDataInTimeFrameIndexRange(
-            TimeFrameIndex(10), TimeFrameIndex(19));
+    auto range_span = analog->getDataInRange(
+            ClockTicks(10), ClockTicks(19));
     REQUIRE(range_span.size() == 10);
     for (std::size_t i = 0; i < 10; ++i) {
         CHECK(range_span[i] == static_cast<float>(10 + i));

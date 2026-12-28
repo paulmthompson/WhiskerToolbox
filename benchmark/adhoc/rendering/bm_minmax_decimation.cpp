@@ -38,8 +38,8 @@ static void BM_Decimate_Span_Alloc(benchmark::State & state) {
     auto [series, tf] = createVectorSeries(num_samples);
 
     // Get span once
-    auto span = series->getDataInTimeFrameIndexRange(
-            TimeFrameIndex(0), TimeFrameIndex(static_cast<int64_t>(num_samples - 1)));
+    auto span = series->getDataInRange(
+            ClockTicks(0), ClockTicks(static_cast<int64_t>(num_samples - 1)));
 
     for (auto _: state) {
         auto result = decimateSpan(span, num_bins);
@@ -62,8 +62,8 @@ static void BM_Decimate_Span_InPlace(benchmark::State & state) {
     auto const num_bins = static_cast<std::size_t>(state.range(1));
     auto [series, tf] = createVectorSeries(num_samples);
 
-    auto span = series->getDataInTimeFrameIndexRange(
-            TimeFrameIndex(0), TimeFrameIndex(static_cast<int64_t>(num_samples - 1)));
+    auto span = series->getDataInRange(
+            ClockTicks(0), ClockTicks(static_cast<int64_t>(num_samples - 1)));
 
     // Pre-allocate output buffer
     std::vector<float> out_buffer(num_bins * 4);
@@ -148,8 +148,8 @@ static void BM_RawVertices_NoDecimation(benchmark::State & state) {
     auto const num_samples = static_cast<std::size_t>(state.range(0));
     auto [series, tf] = createVectorSeries(num_samples);
 
-    auto span = series->getDataInTimeFrameIndexRange(
-            TimeFrameIndex(0), TimeFrameIndex(static_cast<int64_t>(num_samples - 1)));
+    auto span = series->getDataInRange(
+            ClockTicks(0), ClockTicks(static_cast<int64_t>(num_samples - 1)));
 
     for (auto _: state) {
         std::vector<float> vertices;

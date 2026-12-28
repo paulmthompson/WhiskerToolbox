@@ -18,6 +18,8 @@
 #include "Plots/Common/PlotAlignmentWidget/Core/PlotAlignmentData.hpp"
 
 #include <memory>
+#include <utility>
+#include <vector>
 
 namespace Neuralyzer::Plots {
 
@@ -40,27 +42,29 @@ namespace Neuralyzer::Plots {
         return nullptr;
     }
 
-    auto result = std::make_shared<DigitalEventSeries>();
-
-    // Propagate TimeFrame from the source interval series
-    auto time_frame = intervals->getTimeFrame();
-    if (time_frame) {
-        result->setTimeFrame(time_frame);
-    }
+    std::vector<TimeFrameIndex> edges;
+    edges.reserve(intervals->size());
 
     // Extract the appropriate edge from each interval
     for (size_t i = 0; i < intervals->size(); ++i) {
         auto const interval = intervals->getStoredInterval(i);
         if (edge == IntervalAlignmentType::Beginning) {
-            result->addEvent(interval.start);
+            edges.push_back(interval.start);
         } else {
-            result->addEvent(interval.end);
+            edges.push_back(interval.end);
         }
+    }
+
+    auto result = std::make_shared<DigitalEventSeries>(std::move(edges));
+
+    // Propagate TimeFrame from the source interval series
+    if (auto time_frame = intervals->getTimeFrame()) {
+        result->setTimeFrame(std::move(time_frame));
     }
 
     return result;
 }
 
-} // namespace Neuralyzer::Plots
+}// namespace Neuralyzer::Plots
 
-#endif // INTERVAL_EDGE_EXTRACTION_HPP
+#endif// INTERVAL_EDGE_EXTRACTION_HPP

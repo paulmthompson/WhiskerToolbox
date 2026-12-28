@@ -16,6 +16,7 @@
 #include "utils/DataManagerTemporalSubset.hpp"
 
 #include <memory>
+#include <numeric>
 #include <ranges>
 #include <string>
 #include <variant>
@@ -24,7 +25,11 @@
 namespace {
 
 [[nodiscard]] std::unique_ptr<DataManager> makeDataManager() {
-    return std::make_unique<DataManager>();
+    auto dm = std::make_unique<DataManager>();
+    std::vector<int> times(50);
+    std::ranges::iota(times, 0);
+    dm->setTime(TimeKey{"time"}, std::make_shared<TimeFrame>(std::move(times)), /*overwrite=*/true);
+    return dm;
 }
 
 template<typename T>

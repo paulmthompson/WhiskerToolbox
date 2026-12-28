@@ -103,10 +103,8 @@ private:
         m_data_manager->setData<AnalogTimeSeries>("test_analog", analog_data, time_key);
 
         // Add some test DigitalEventSeries
-        auto event_data = std::make_shared<DigitalEventSeries>();
-        event_data->addEvent(TimeFrameIndex(1000));
-        event_data->addEvent(TimeFrameIndex(2000));
-        event_data->addEvent(TimeFrameIndex(3000));
+        auto event_data = std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                TimeFrameIndex(1000), TimeFrameIndex(2000), TimeFrameIndex(3000)});
         m_data_manager->setData<DigitalEventSeries>("test_events", event_data, time_key);
     }
 
@@ -348,8 +346,8 @@ TEST_CASE_METHOD(FeatureTableWidgetTestFixture, "Feature_Table_Widget - No emiss
     REQUIRE(removeFeatureCount == 0);
 
     // Trigger another rebuild by adding digital events
-    auto ev = std::make_shared<DigitalEventSeries>();
-    ev->addEvent(TimeFrameIndex(1000));
+    auto ev = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex(1000)});
     dm.setData<DigitalEventSeries>("probe_table_events_1", ev, time_key);
     QApplication::processEvents();
 

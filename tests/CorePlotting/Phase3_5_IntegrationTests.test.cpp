@@ -89,13 +89,14 @@ std::unique_ptr<DigitalIntervalSeries> createIntervalSeries(
         std::string const & data_key,
         EntityRegistry & registry) {
 
-    auto series = std::make_unique<DigitalIntervalSeries>();
-    series->setIdentityContext(data_key, &registry);
-
+    std::vector<TimeFrameInterval> interval_vec;
+    interval_vec.reserve(intervals.size());
     for (auto const & [start, end]: intervals) {
-        series->addEvent(TimeFrameIndex{start}, TimeFrameIndex{end});
+        interval_vec.push_back(TimeFrameInterval{TimeFrameIndex{start}, TimeFrameIndex{end}});
     }
 
+    auto series = std::make_unique<DigitalIntervalSeries>(std::move(interval_vec));
+    series->setIdentityContext(data_key, &registry);
     series->rebuildAllEntityIds();
     return series;
 }

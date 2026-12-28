@@ -132,9 +132,9 @@ TEST_CASE("EventTableModel defaults to Frame ascending", "[InspectorTableSort][E
     auto tf = createLinearTimeFrame(100);
     auto event_series = std::make_shared<DigitalEventSeries>();
     event_series->setTimeFrame(tf);
-    event_series->addEvent(TimeFrameIndex(30));
-    event_series->addEvent(TimeFrameIndex(10));
-    event_series->addEvent(TimeFrameIndex(20));
+    event_series->addEvent(ClockTicks(30));
+    event_series->addEvent(ClockTicks(10));
+    event_series->addEvent(ClockTicks(20));
 
     EventTableModel model;
     model.setEvents(event_series.get());
@@ -155,9 +155,9 @@ TEST_CASE("IntervalTableModel sorts by duration", "[InspectorTableSort][Interval
     auto tf = createLinearTimeFrame(100);
     auto interval_series = std::make_shared<DigitalIntervalSeries>();
     interval_series->setTimeFrame(tf);
-    interval_series->addEvent(TimeFrameIndex(0), TimeFrameIndex(9));  // duration 10
-    interval_series->addEvent(TimeFrameIndex(20), TimeFrameIndex(22));// duration 3
-    interval_series->addEvent(TimeFrameIndex(30), TimeFrameIndex(34));// duration 5
+    interval_series->addEvent(ClockTicks(0), ClockTicks(9));  // duration 10
+    interval_series->addEvent(ClockTicks(20), ClockTicks(22));// duration 3
+    interval_series->addEvent(ClockTicks(30), ClockTicks(34));// duration 5
 
     IntervalTableModel model;
     model.setIntervals(interval_series.get());

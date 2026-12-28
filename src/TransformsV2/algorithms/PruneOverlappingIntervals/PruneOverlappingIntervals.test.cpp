@@ -132,9 +132,9 @@ TEST_CASE("V2 Container Transform: Prune Overlapping Intervals - Algorithm",
         REQUIRE(result->layout() == IntervalLayout::Overlapping);
 
         // Removing and re-inserting the middle window must not coalesce its adjacent neighbors
-        REQUIRE(result->removeInterval(TimeFrameInterval{TimeFrameIndex(51), TimeFrameIndex(100)}).changed);
+        REQUIRE(result->removeInterval(ClockTicksInterval{ClockTicks{51}, ClockTicks{100}}).changed);
         REQUIRE(result->size() == 2U);
-        REQUIRE(result->addEvent(TimeFrameInterval{TimeFrameIndex(51), TimeFrameIndex(100)}).changed);
+        REQUIRE(result->addEvent(ClockTicksInterval{ClockTicks{51}, ClockTicks{100}}).changed);
         requireIntervalsEqual(result, {
                                               TimeFrameInterval{TimeFrameIndex(0), TimeFrameIndex(50)},
                                               TimeFrameInterval{TimeFrameIndex(51), TimeFrameIndex(100)},

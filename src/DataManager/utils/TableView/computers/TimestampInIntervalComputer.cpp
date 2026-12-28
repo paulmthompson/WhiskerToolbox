@@ -31,14 +31,13 @@ std::pair<std::vector<bool>, ColumnEntityIds> TimestampInIntervalComputer::compu
 
     std::vector<bool> result(times.size(), false);
 
-    // Query intervals per timestamp using adapter timeframe conversion
+    // Query overlapping intervals in physical ClockTicks space
     for (size_t i = 0; i < times.size(); ++i) {
-        TimeFrameIndex const t = times[i];
-        ClockTicks const time_ticks = tf->getTimeAtIndex(t);
-        auto intervals = m_source->getIntervalsInRange<DigitalIntervalSeries::RangeMode::OVERLAPPING>(t, t, *tf);
+        ClockTicks const time_ticks = tf->getTimeAtIndex(times[i]);
+        auto intervals = m_source->viewInRange(ClockTicksInterval{time_ticks, time_ticks});
         bool inside = false;
         for (auto const & iv: intervals) {
-            if (is_contained(iv, time_ticks)) {
+            if (is_contained(iv.interval, time_ticks)) {
                 inside = true;
                 break;
             }

@@ -59,7 +59,7 @@ struct TestFixture {
         constexpr int kFrames = 100;
         std::vector<int> times(kFrames);
         std::iota(times.begin(), times.end(), 0);
-        dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times),true);
+        dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), true);
 
         state = std::make_shared<DataInspectorState>();
 
@@ -130,8 +130,8 @@ TEST_CASE("DataInspectorPropertiesWidget clears on data deletion", "[DataInspect
     }
 
     SECTION("DigitalEventSeries deletion clears inspector") {
-        auto events = std::make_shared<DigitalEventSeries>();
-        events->addEvent(TimeFrameIndex(5));
+        auto events = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex(5)});
         f.dm->setData<DigitalEventSeries>("test_events", events, TimeKey("time"));
         f.inspectKey("test_events");
 
@@ -144,8 +144,8 @@ TEST_CASE("DataInspectorPropertiesWidget clears on data deletion", "[DataInspect
     }
 
     SECTION("DigitalIntervalSeries deletion clears inspector") {
-        auto intervals = std::make_shared<DigitalIntervalSeries>();
-        intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+        auto intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)}});
         f.dm->setData<DigitalIntervalSeries>("test_intervals", intervals, TimeKey("time"));
         f.inspectKey("test_intervals");
 

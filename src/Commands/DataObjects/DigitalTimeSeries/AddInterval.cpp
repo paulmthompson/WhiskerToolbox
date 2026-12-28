@@ -12,11 +12,30 @@
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 
 #include "TimeFrame/StrongTimeTypes.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
+#include "TimeFrame/interval_data.hpp"
 
 #include <rfl/json.hpp>
 
 namespace commands {
+
+namespace {
+
+[[nodiscard]] ClockTicksInterval resolveIntervalToTicks(
+        DigitalIntervalSeries const & series,
+        int64_t const start_frame,
+        int64_t const end_frame) {
+    if (auto const tf = series.getTimeFrame();
+        tf && tf->getTotalFrameCount() > 0) {
+        return ClockTicksInterval{
+                tf->getTimeAtIndex(TimeFrameIndex(start_frame)),
+                tf->getTimeAtIndex(TimeFrameIndex(end_frame))};
+    }
+    return ClockTicksInterval{ClockTicks{start_frame}, ClockTicks{end_frame}};
+}
+
+}// namespace
 
 AddInterval::AddInterval(AddIntervalParams p)
     : _params(std::move(p)) {}
@@ -64,8 +83,7 @@ CommandResult AddInterval::execute(CommandContext const & ctx) {
                     "AddInterval: failed to create interval series '" + _params.interval_key + "'");
         }
         static_cast<void>(series->addEvent(
-                TimeFrameIndex(_params.start_frame),
-                TimeFrameIndex(_params.end_frame)));
+                resolveIntervalToTicks(*series, _params.start_frame, _params.end_frame)));
         return CommandResult::ok({_params.interval_key});
     }
 
@@ -79,8 +97,7 @@ CommandResult AddInterval::execute(CommandContext const & ctx) {
             [&](DigitalIntervalSeries & target)
                     -> std::expected<std::optional<MappingDescriptor>, std::string> {
                 auto const receipt = target.addEvent(
-                        TimeFrameIndex(_params.start_frame),
-                        TimeFrameIndex(_params.end_frame));
+                        resolveIntervalToTicks(target, _params.start_frame, _params.end_frame));
                 if (!receipt.changed) {
                     return std::optional<MappingDescriptor>{std::nullopt};
                 }

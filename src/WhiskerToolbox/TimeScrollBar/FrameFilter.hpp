@@ -62,7 +62,7 @@ public:
  * be used to confine playback to annotated regions.
  *
  * The filter is dynamic: it re-fetches the series on every call to
- * `shouldSkip()`, so changes made by hotkeys (Phase 2) are reflected
+ * `shouldSkip()`, so changes made by hotkeys are reflected
  * immediately during playback without needing to rebuild the filter.
  *
  * ## Usage
@@ -94,7 +94,7 @@ public:
      * @brief Set the TimeFrame used to interpret frame indices.
      *
      * Must be called (or updated) whenever the scrollbar switches TimeFrames so
-     * that coordinate conversion inside `hasIntervalAtTime()` stays correct.
+     * that `ClockTicks` resolution before querying `hasIntervalAtTime()` stays correct.
      *
      * @param time_frame The scrollbar's current TimeFrame (may be nullptr, in
      *                   which case raw index values are used for comparison).

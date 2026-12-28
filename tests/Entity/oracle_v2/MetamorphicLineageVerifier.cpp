@@ -201,13 +201,13 @@ template<typename RaggedT, typename PerturbFn>
                         }
                     }
 
-                    auto out = std::make_shared<DigitalEventSeries>();
-                    out->setTimeFrame(ptr->getTimeFrame());
+                    std::vector<TimeFrameIndex> next_events;
+                    next_events.reserve(n);
                     bool perturbed = false;
                     for (std::size_t i = 0U; i < n; ++i) {
                         TimeFrameIndex const orig = ptr->getStoredEvent(i);
                         if (!perturb_indices.contains(i)) {
-                            out->addEvent(orig);
+                            next_events.push_back(orig);
                             continue;
                         }
                         bool shifted = false;
@@ -227,7 +227,7 @@ template<typename RaggedT, typename PerturbFn>
                                 continue;
                             }
                             occupied.insert(cand);
-                            out->addEvent(TimeFrameIndex{cand});
+                            next_events.emplace_back(cand);
                             shifted = true;
                             perturbed = true;
                             break;
@@ -236,8 +236,12 @@ template<typename RaggedT, typename PerturbFn>
                             perturbed = true;// Drop event when no non-colliding shift exists
                         }
                     }
-                    return perturbed ? std::optional<DataTypeVariant>{std::move(out)}
-                                     : std::nullopt;
+                    if (!perturbed) {
+                        return std::nullopt;
+                    }
+                    auto out = std::make_shared<DigitalEventSeries>(std::move(next_events));
+                    out->setTimeFrame(ptr->getTimeFrame());
+                    return std::optional<DataTypeVariant>{std::move(out)};
                 } else if constexpr (std::is_same_v<T, DigitalIntervalSeries>) {
                     std::size_t const n = ptr->size();
                     std::vector<TimeFrameInterval> next_ivs;

@@ -56,8 +56,8 @@ static void BM_Vector_SpanRange(benchmark::State & state) {
     auto [series, tf] = createVectorSeries(num_samples);
 
     for (auto _: state) {
-        auto span = series->getDataInTimeFrameIndexRange(
-                TimeFrameIndex(0), TimeFrameIndex(static_cast<int64_t>(num_samples - 1)));
+        auto span = series->getDataInRange(
+                ClockTicks(0), ClockTicks(static_cast<int64_t>(num_samples - 1)));
         float sum = 0.0f;
         for (float v: span) {
             sum += v;
@@ -123,8 +123,8 @@ static void BM_TensorColumn_SpanRange(benchmark::State & state) {
     auto & series = result.channels[0];
 
     for (auto _: state) {
-        auto span = series->getDataInTimeFrameIndexRange(
-                TimeFrameIndex(0), TimeFrameIndex(static_cast<int64_t>(num_samples - 1)));
+        auto span = series->getDataInRange(
+                ClockTicks(0), ClockTicks(static_cast<int64_t>(num_samples - 1)));
         float sum = 0.0f;
         for (float v: span) {
             sum += v;
@@ -230,12 +230,12 @@ static void BM_Vector_ViewTimeValueRange(benchmark::State & state) {
     auto const num_samples = static_cast<std::size_t>(state.range(0));
     auto [series, tf] = createVectorSeries(num_samples);
 
-    TimeFrameIndex const start(0);
-    TimeFrameIndex const end(static_cast<int64_t>(num_samples - 1));
+    ClockTicks const start(0);
+    ClockTicks const end(static_cast<int64_t>(num_samples - 1));
 
     for (auto _: state) {
         float sum = 0.0f;
-        for (auto const & tv: series->getTimeValueRangeInTimeFrameIndexRange(start, end)) {
+        for (auto const & tv: series->viewInRange(start, end)) {
             sum += tv.value();
         }
         benchmark::DoNotOptimize(sum);

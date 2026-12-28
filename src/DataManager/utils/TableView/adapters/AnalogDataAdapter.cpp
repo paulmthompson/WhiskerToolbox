@@ -30,7 +30,15 @@ size_t AnalogDataAdapter::size() const {
 std::vector<float> AnalogDataAdapter::getDataInRange(TimeFrameIndex start,
                                                      TimeFrameIndex end,
                                                      TimeFrame const * target_timeFrame) {
-
-    auto data_span = m_analogData->getDataInTimeFrameIndexRange(start, end, target_timeFrame);
+    TimeFrame const * query_tf =
+            (target_timeFrame != nullptr && target_timeFrame->getTotalFrameCount() > 0)
+                    ? target_timeFrame
+                    : m_timeFrame.get();
+    ClockTicksInterval const ticks_range =
+            (m_analogData->getTimeFrame() != nullptr &&
+             query_tf != nullptr && query_tf->getTotalFrameCount() > 0)
+                    ? ClockTicksInterval{query_tf->getTimeAtIndex(start), query_tf->getTimeAtIndex(end)}
+                    : ClockTicksInterval{ClockTicks{start.getValue()}, ClockTicks{end.getValue()}};
+    auto data_span = m_analogData->getDataInRange(ticks_range);
     return std::vector<float>(data_span.begin(), data_span.end());
 }

@@ -81,12 +81,14 @@
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
 #include "storage/DigitalEventStorage.hpp"
 
 #include <cassert>
 #include <compare>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <stdexcept>
@@ -113,7 +115,7 @@ struct FreshContainerBindResult;
  * 
  * - **view()**: Returns a lazy range of ClockTicksWithId objects for iteration
  * - **getStoredEvent()**: Returns index-space event time at storage index (save/export)
- * - **viewInRange()**: Returns events in a time range (requires TimeFrame for conversion)
+ * - **viewInRange()**: Returns events within an inclusive physical `ClockTicksInterval` (or `[ClockTicks, ClockTicks]`)
  * - **addEvent()/removeEvent()**: Modify events (owning storage only)
  * - **createView()/createFromView()**: Create view/lazy backed series
  * - **materialize()**: Convert any storage type to owning storage
@@ -129,8 +131,8 @@ struct FreshContainerBindResult;
  * // Create and populate a series
  * DigitalEventSeries series;
  * series.setTimeFrame(my_time_frame);
- * series.addEvent(TimeFrameIndex{100});
- * series.addEvent(TimeFrameIndex{200});
+ * series.addEvent(ClockTicks{100});
+ * series.addEvent(ClockTicks{200});
  * 
  * // Iterate all events
  * for (auto event : series.view()) {
@@ -138,15 +140,15 @@ struct FreshContainerBindResult;
  *               << " with id " << event.id().getValue() << "\n";
  * }
  * 
- * // Query range with timeframe conversion
- * for (auto event : series.viewInRange(start, end, other_timeframe)) {
+ * // Query range in physical ClockTicks
+ * for (auto event : series.viewInRange(ClockTicks{100}, ClockTicks{200})) {
  *     process(event);
  * }
  * 
  * // Create filtered view
  * auto filtered = DigitalEventSeries::createView(
  *     std::make_shared<DigitalEventSeries>(series),
- *     TimeFrameIndex{50}, TimeFrameIndex{150});
+ *     ClockTicks{50}, ClockTicks{150});
  * ```
  * 
  * @note Events are always sorted by time. Duplicate times are rejected.
@@ -178,6 +180,19 @@ public:
      * @param event_vector Vector of event times (will be sorted/deduplicated)
      */
     explicit DigitalEventSeries(std::vector<TimeFrameIndex> event_vector);
+
+    /**
+     * @brief Construct from parallel vectors of event times and pre-existing EntityIds.
+     *
+     * Events and their aligned EntityIds are sorted together by timestamp and deduplicated
+     * (keeping the first entry for any duplicate timestamp).
+     *
+     * @param event_vector Vector of event times in internal storage coordinates.
+     * @param entity_ids Aligned vector of EntityIds (must have the same size as @p event_vector).
+     * @throws std::invalid_argument if @p event_vector and @p entity_ids have different sizes.
+     */
+    DigitalEventSeries(std::vector<TimeFrameIndex> event_vector,
+                       std::vector<EntityId> entity_ids);
 
     // =============================================================
     // ==================== RANGES INTERFACE =======================
@@ -259,45 +274,41 @@ public:
     }
 
     /**
-     * @brief Add a new event at the specified time
-     * 
-     * Maintains sorted order. Duplicate times are rejected (no-op).
-     * 
-     * @param event_time The time index for the new event
-     * @throws std::runtime_error if storage is View or Lazy (read-only)
+     * @brief Add a new event at a physical `ClockTicks` timestamp.
+     *
+     * Resolves @p time against `_time_frame` under @p mode (falling back 1:1 to
+     * `TimeFrameIndex{time.getValue()}` when unbound). No-ops without mutating storage if
+     * resolution yields `std::nullopt` (empty clock or `ClockLookupMode::Exact` miss) or if an
+     * event already exists at the resolved frame.
+     *
+     * @param time Physical clock timestamp for the new event.
+     * @param mode Lookup policy (`Nearest` default, `Exact` opt-in).
+     * @throws std::runtime_error if storage is View, Lazy, or Relative (read-only).
      * @perf_role DigitalEventSeries::monotonic_append
      * @perf_time NlgN
      * @perf_alloc linear_bytes
      */
-    void addEvent(TimeFrameIndex event_time);
+    void addEvent(ClockTicks time, ClockLookupMode mode = ClockLookupMode::Nearest);
 
     /**
-     * @brief Remove an event at the specified time
-     * 
-     * @param event_time The time index of the event to remove
-     * @return true if an event was removed, false if no event existed at that time
-     * @throws std::runtime_error if storage is View or Lazy (read-only)
+     * @brief Remove an event at a physical `ClockTicks` timestamp.
+     *
+     * Resolves @p time against `_time_frame` under @p mode (falling back 1:1 when unbound).
+     * Returns `false` without mutating storage if resolution yields `std::nullopt` or no event
+     * exists at the resolved frame.
+     *
+     * @param time Physical clock timestamp of the event to remove.
+     * @param mode Lookup policy (`Nearest` default, `Exact` opt-in).
+     * @return `true` if an event was removed, `false` otherwise.
+     * @throws std::runtime_error if storage is View, Lazy, or Relative (read-only).
      */
-    bool removeEvent(TimeFrameIndex event_time);
+    bool removeEvent(ClockTicks time, ClockLookupMode mode = ClockLookupMode::Nearest);
 
     /**
      * @brief Get the number of events in the series
      * @return Number of events
      */
     [[nodiscard]] size_t size() const { return _storage.size(); }
-
-    /**
-     * @brief Add a new event at the specified time with a specific EntityId
-     * 
-     * Maintains sorted order. Duplicate times are rejected (no-op).
-     * Used internally for move operations to preserve entity IDs.
-     * 
-     * @param event_time The time index for the new event
-     * @param entity_id The EntityId to assign to the event
-     * @param notify Whether to notify observers after the operation
-     * @throws std::runtime_error if storage is View or Lazy (read-only)
-     */
-    void addEvent(TimeFrameIndex event_time, EntityId entity_id, NotifyObservers notify);
 
     /**
      * @brief Remove all events from the series
@@ -308,55 +319,25 @@ public:
     // ========== Entity-Based Bulk Operations ==========
 
     /**
-     * @brief Move events with specific EntityIds to another DigitalEventSeries
-     * 
-     * Moves all events matching the given EntityIds to the target series.
-     * Moved events preserve their EntityIds in the target and are removed
-     * from this series.
-     * 
-     * @param target The target series to move events to
-     * @param entity_ids Set of EntityIds to move
-     * @param notify If Yes, both source and target notify observers after the operation
-     * @return The number of events actually moved
-     * @throws std::runtime_error if either source or target storage is View or Lazy
-     */
-    std::size_t moveByEntityIds(DigitalEventSeries & target,
-                                std::unordered_set<EntityId> const & entity_ids,
-                                NotifyObservers notify);
-
-    /**
      * @brief Move events matching @p entity_ids into @p target and return a zero-snapshot
      *        @ref Neuralyzer::Entity::Lineage::TransferReceipt (`0` heap allocations on no-op).
      *
-     * Events whose timestamp is already occupied in @p target remain intact in this series.
+     * When `getTimeFrame()` and `target.getTimeFrame()` are both non-null, non-empty, and
+     * distinct, converts each moved event's timestamp through physical clock ticks into
+     * @p target's `TimeFrame`. Events whose destination timestamp is already occupied in
+     * @p target (or claimed by an earlier event in the same batch) remain intact in this series.
      *
      * @param out_moved_ids Optional set cleared and populated with non-zero `EntityId`s actually transferred.
+     * @param out_original_src_times_by_id Optional map cleared and populated with each actually
+     *        transferred event's original storage `TimeFrameIndex` in this series (for lossless undo).
      * @throws std::runtime_error if either source or target storage is View, Lazy, or Relative
      */
     [[nodiscard]] Neuralyzer::Entity::Lineage::TransferReceipt moveByEntityIdsWithReceipt(
             DigitalEventSeries & target,
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify = NotifyObservers::Yes,
-            std::unordered_set<EntityId> * out_moved_ids = nullptr);
-
-    /**
-     * @brief Move events with specific EntityIds to another DigitalEventSeries at explicit target timestamps
-     *
-     * Supports cross-clock transfers (with converted destination timestamps) and exact-timestamp
-     * undo restoration while preserving EntityIds. If a mapped target timestamp is already occupied
-     * in @p target (or claimed by an earlier event in the same batch), that colliding event stays
-     * intact in this series.
-     *
-     * @param target The target series to move events to
-     * @param target_times_by_id Map from EntityId to destination TimeFrameIndex in @p target
-     * @param notify If Yes, both source and target notify observers after the operation
-     * @return The number of events actually moved
-     * @throws std::runtime_error if either source or target storage is View, Lazy, or Relative
-     */
-    std::size_t moveByEntityIdsAtTimes(
-            DigitalEventSeries & target,
-            std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
-            NotifyObservers notify);
+            std::unordered_set<EntityId> * out_moved_ids = nullptr,
+            std::unordered_map<EntityId, TimeFrameIndex> * out_original_src_times_by_id = nullptr);
 
     /**
      * @brief Move events to @p target at explicit per-entity timestamps and return a zero-snapshot
@@ -372,28 +353,13 @@ public:
             std::unordered_set<EntityId> * out_moved_ids = nullptr);
 
     /**
-     * @brief Copy events with specific EntityIds to another DigitalEventSeries
-     * 
-     * Copies all events matching the given EntityIds to the target series.
-     * Copied events receive fresh EntityIds in the target when the target is bound
-     * to an EntityRegistry (via addEvent).
-     * 
-     * @param target The target series to copy events to
-     * @param entity_ids Set of EntityIds to copy
-     * @param notify If Yes, the target notifies observers after the operation
-     * @return The number of events actually copied
-     */
-    std::size_t copyByEntityIds(DigitalEventSeries & target,
-                                std::unordered_set<EntityId> const & entity_ids,
-                                NotifyObservers notify);
-
-    /**
      * @brief Copy events matching @p entity_ids (directly from Owning, View, or Lazy storage
      *        without materializing temporary containers) into @p target and return a zero-snapshot
      *        @ref Neuralyzer::Entity::Lineage::CopyReceipt (`0` heap allocations on no-op).
      *
-     * Colliding destination timestamps are skipped cleanly; when @p src_time_frame and
-     * @p dst_time_frame are both non-null and differ, converts timestamps before insertion.
+     * Colliding destination timestamps are skipped cleanly; when `getTimeFrame()` and
+     * `target.getTimeFrame()` are both non-null, non-empty, and distinct, converts timestamps
+     * through physical clock ticks before insertion.
      *
      * @param out_minted_dst_ids Optional set cleared and populated with fresh non-zero `EntityId`s minted in @p target.
      * @throws std::runtime_error if source is relative-time or @p target is View, Lazy, or relative-time
@@ -402,8 +368,6 @@ public:
             DigitalEventSeries & target,
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify = NotifyObservers::Yes,
-            TimeFrame const * src_time_frame = nullptr,
-            TimeFrame const * dst_time_frame = nullptr,
             std::unordered_set<EntityId> * out_minted_dst_ids = nullptr) const;
 
     /**
@@ -417,19 +381,6 @@ public:
     addEventsWithReceipt(
             std::span<TimeFrameIndex const> event_times,
             NotifyObservers notify = NotifyObservers::Yes);
-
-    /**
-     * @brief Delete events with specific EntityIds from this series
-     * 
-     * Removes all events matching the given EntityIds.
-     * 
-     * @param entity_ids Set of EntityIds to delete
-     * @param notify If Yes, observers are notified after the operation
-     * @return The number of events actually deleted
-     * @throws std::runtime_error if storage is View or Lazy (read-only)
-     */
-    std::size_t deleteByEntityIds(std::unordered_set<EntityId> const & entity_ids,
-                                  NotifyObservers notify);
 
     /**
      * @brief Delete events matching @p entity_ids in a single $O(N)$ pass and return a
@@ -468,40 +419,53 @@ public:
      */
     [[nodiscard]] std::optional<ClockTicks> getEventByEntityId(EntityId entity_id) const;
 
-    // ========== Range Queries (Public - Require TimeFrame) ==========
+    // ========== Range Queries ==========
 
     /**
-     * @brief Get events in a time range as a lazy view of ClockTicksWithId objects
+     * @brief Get events within an inclusive physical `ClockTicksInterval` as a lazy view of `ClockTicksWithId`.
      *
-     * This is the primary range query interface. It requires a source TimeFrame
-     * parameter to enable proper time conversion when the query time base differs
-     * from the series' internal time base.
+     * For absolute-time series, resolves @p interval against `_time_frame` to the exact inclusive
+     * range of stored frames whose clock timestamps lie within `[interval.start, interval.end]`
+     * (falling back 1:1 when `_time_frame == nullptr`, and returning an empty view on inverted
+     * intervals, empty clocks, or out-of-range bounds). For relative-time series, queries stored
+     * relative `ClockTicks` directly.
      *
-     * @pre series time frame must be set (@ref getTimeFrame() non-null)
-     *
-     * @param start_index Start time index (inclusive)
-     * @param stop_index Stop time index (inclusive)
-     * @param source_time_frame The time frame that start_index/stop_index are expressed in
-     * @return Lazy view of ClockTicksWithId objects in the range
      * @perf_role DigitalEventSeries::steady_query
      * @perf_time NlgN
      * @perf_alloc zero
      */
-    [[nodiscard]] auto viewInRange(TimeFrameIndex start_index,
-                                   TimeFrameIndex stop_index,
-                                   TimeFrame const & source_time_frame) const {
-        if (storesRelativeTimes()) {
-            throw std::runtime_error(
-                    "viewInRange() requires absolute-time series; use viewInRelativeRange()");
+    [[nodiscard]] auto viewInRange(ClockTicksInterval const & interval) const {
+        bool const is_relative = storesRelativeTimes();
+        std::pair<size_t, size_t> range{0U, 0U};
+        if (is_relative) {
+            if (interval.start <= interval.end) {
+                range = _storage.getRelativeTimeRange(interval.start, interval.end);
+            }
+        } else if (auto const resolved = _resolveClockTicksRange(interval); resolved.has_value()) {
+            range = _storage.getTimeRange(resolved->start, resolved->end);
         }
-        assert(_time_frame != nullptr && "viewInRange requires series time frame");
-        auto [start_idx, end_idx] = _getTimeRangeIndices(start_index, stop_index, source_time_frame);
         TimeFrame const * time_frame = _time_frame.get();
-        return std::views::iota(start_idx, end_idx) | std::views::transform([this, time_frame](size_t idx) {
-                   return ClockTicksWithId(
-                           time_frame->getTimeAtIndex(_storage.getEvent(idx)),
-                           _storage.getEntityId(idx));
+        return std::views::iota(range.first, range.second) |
+               std::views::transform([this, is_relative, time_frame](size_t idx) -> ClockTicksWithId {
+                   if (is_relative) {
+                       return ClockTicksWithId(
+                               _storage.getRelativeEvent(idx),
+                               _storage.getEntityId(idx));
+                   }
+                   ClockTicks const ticks =
+                           time_frame != nullptr
+                                   ? time_frame->getTimeAtIndex(_storage.getEvent(idx))
+                                   : ClockTicks{_storage.getEvent(idx).getValue()};
+                   return ClockTicksWithId(ticks, _storage.getEntityId(idx));
                });
+    }
+
+    /**
+     * @brief Get events within inclusive physical `[start, end]` bounds as a lazy view of `ClockTicksWithId`.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] auto viewInRange(ClockTicks start, ClockTicks end) const {
+        return viewInRange(ClockTicksInterval{start, end});
     }
 
     /**
@@ -528,28 +492,39 @@ public:
     }
 
     /**
-     * @brief Get event times in a range as a lazy view of clock ticks.
+     * @brief Get event timestamps within an inclusive physical `ClockTicksInterval` as a lazy view of `ClockTicks`.
      *
-     * @pre series time frame must be set (@ref getTimeFrame() non-null)
-     *
-     * @param start_index Start time index (inclusive)
-     * @param stop_index Stop time index (inclusive)
-     * @param source_time_frame The time frame that start_index/stop_index are expressed in
-     * @return Lazy view of ClockTicks values in the range
+     * Supports both absolute-time series (resolved against `_time_frame`, with 1:1 fallback when
+     * unbound) and relative-time series.
      */
-    [[nodiscard]] auto viewTimesInRange(TimeFrameIndex start_index,
-                                        TimeFrameIndex stop_index,
-                                        TimeFrame const & source_time_frame) const {
-        if (storesRelativeTimes()) {
-            throw std::runtime_error(
-                    "viewTimesInRange() requires absolute-time series; use viewInRelativeRange()");
+    [[nodiscard]] auto viewTimesInRange(ClockTicksInterval const & interval) const {
+        bool const is_relative = storesRelativeTimes();
+        std::pair<size_t, size_t> range{0U, 0U};
+        if (is_relative) {
+            if (interval.start <= interval.end) {
+                range = _storage.getRelativeTimeRange(interval.start, interval.end);
+            }
+        } else if (auto const resolved = _resolveClockTicksRange(interval); resolved.has_value()) {
+            range = _storage.getTimeRange(resolved->start, resolved->end);
         }
-        assert(_time_frame != nullptr && "viewTimesInRange requires series time frame");
-        auto [start_idx, end_idx] = _getTimeRangeIndices(start_index, stop_index, source_time_frame);
         TimeFrame const * time_frame = _time_frame.get();
-        return std::views::iota(start_idx, end_idx) | std::views::transform([this, time_frame](size_t idx) {
-                   return time_frame->getTimeAtIndex(_storage.getEvent(idx));
+        return std::views::iota(range.first, range.second) |
+               std::views::transform([this, is_relative, time_frame](size_t idx) -> ClockTicks {
+                   if (is_relative) {
+                       return _storage.getRelativeEvent(idx);
+                   }
+                   return time_frame != nullptr
+                                  ? time_frame->getTimeAtIndex(_storage.getEvent(idx))
+                                  : ClockTicks{_storage.getEvent(idx).getValue()};
                });
+    }
+
+    /**
+     * @brief Get event timestamps within inclusive physical `[start, end]` bounds as a lazy view of `ClockTicks`.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] auto viewTimesInRange(ClockTicks start, ClockTicks end) const {
+        return viewTimesInRange(ClockTicksInterval{start, end});
     }
 
     // ========== Time Frame ==========
@@ -700,19 +675,19 @@ public:
             std::vector<EntityId> entity_ids = {});
 
     /**
-     * @brief Create a zero-copy CoW snapshot view filtering by time range [start, end] inclusive.
+     * @brief Create a zero-copy CoW snapshot view filtering by inclusive physical `ClockTicksInterval`.
      *
-     * @param source Source series to create view from (owning, view, or lazy).
-     * @param start Start time (inclusive).
-     * @param end End time (inclusive).
-     * @return New read-only series backed by view storage.
+     * Resolves @p interval against @p source's `TimeFrame` to the exact inclusive range of frames
+     * whose timestamps lie inside `[interval.start, interval.end]` (1:1 fallback when unbound).
+     * Returns `nullptr` if @p source is `nullptr`, or an empty view when no frames fall in range.
+     * For relative-time series, returns a filtered relative-time copy over `[interval.start, interval.end]`.
      *
      * @post The returned view observes an immutable snapshot of @p source at creation time.
      *       Subsequent mutations to @p source detach via Copy-on-Write and never alter, shift,
      *       or invalidate live views.
      * @post If @p source is already a view, the result strictly intersects with @p source's
      *       active subset and flattens to depth 1 (O(1) for contiguous range views).
-     * @note Views register zero ObserverData callbacks; widgets observe @p source once and
+     * @note Views register zero ObserverData callbacks; callers observe @p source once and
      *       re-create views (or check @ref version()) when notified.
      * @note Thread-safety: once createView() returns, the returned view may be read on another
      *       thread concurrently with later mutations on @p source. Calling createView()
@@ -721,10 +696,18 @@ public:
      * @perf_time (1)
      * @perf_alloc max_bytes=4096
      */
-    static std::shared_ptr<DigitalEventSeries> createView(
+    [[nodiscard]] static std::shared_ptr<DigitalEventSeries> createView(
             std::shared_ptr<DigitalEventSeries const> const & source,
-            TimeFrameIndex start,
-            TimeFrameIndex end);
+            ClockTicksInterval const & interval);
+
+    /**
+     * @brief Create a zero-copy CoW snapshot view filtering by inclusive physical `[start, end]` bounds.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] static std::shared_ptr<DigitalEventSeries> createView(
+            std::shared_ptr<DigitalEventSeries const> const & source,
+            ClockTicks start,
+            ClockTicks end);
 
     /**
      * @brief Create a zero-copy CoW snapshot view filtering by EntityIds.
@@ -789,57 +772,39 @@ private:
     DigitalEventStorageCache _cached_storage;// Fast-path cache
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
 
+    // ========== Private Internal Index-Space Mutators & View Factory ==========
+
+    void addEvent(TimeFrameIndex event_time);
+    bool removeEvent(TimeFrameIndex event_time);
+    static std::shared_ptr<DigitalEventSeries> createView(
+            std::shared_ptr<DigitalEventSeries const> const & source,
+            TimeFrameIndex start,
+            TimeFrameIndex end);
+
     // ========== Private Range Query Helpers ==========
 
     /**
-     * @brief Convert time range from source time frame to storage indices
-     * 
-     * @param start_index Start time index in source_time_frame
-     * @param stop_index Stop time index in source_time_frame
-     * @param source_time_frame The time frame the indices are expressed in
-     * @return Pair of (start_storage_idx, end_storage_idx) for use with storage
+     * @brief Resolve a physical `ClockTicks` timestamp into this series' storage `TimeFrameIndex`.
+     *
+     * Falls back 1:1 to `TimeFrameIndex{time.getValue()}` when unbound (`_time_frame == nullptr`).
      */
-    [[nodiscard]] std::pair<size_t, size_t> _getTimeRangeIndices(
-            TimeFrameIndex start_index,
-            TimeFrameIndex stop_index,
-            TimeFrame const & source_time_frame) const {
-        // Fast path: same time frame or no conversion needed
-        if (&source_time_frame == _time_frame.get() || !_time_frame.get()) {
-            return _storage.getTimeRange(start_index, stop_index);
-        }
-        // Convert to our time frame
-        auto [target_start, target_stop] = convertTimeFrameRange(
-                start_index, stop_index, source_time_frame, *_time_frame);
-        return _storage.getTimeRange(target_start, target_stop);
-    }
+    [[nodiscard]] std::optional<TimeFrameIndex> _resolveClockTicks(
+            ClockTicks time,
+            ClockLookupMode mode = ClockLookupMode::Nearest) const;
+
+    /**
+     * @brief Resolve an inclusive physical `ClockTicksInterval` to the exact inclusive range of
+     *        storage `TimeFrameIndex` frames whose clock timestamps lie within `[start, end]`.
+     *
+     * Returns `std::nullopt` when `interval.start > interval.end`, when `_time_frame` is empty,
+     * or when no frame timestamp in `_time_frame` falls inside `[interval.start, interval.end]`.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> _resolveClockTicksRange(
+            ClockTicksInterval const & interval) const;
 
     // Cache management
     void _cacheOptimizationPointers();
     void _assertCacheCoherent() const;
-    Neuralyzer::Entity::Lineage::RemovalReceipt _deleteByEntityIdsImpl(
-            std::unordered_set<EntityId> const & entity_ids,
-            NotifyObservers notify,
-            bool build_receipt);
-    Neuralyzer::Entity::Lineage::TransferReceipt _moveByEntityIdsImpl(
-            DigitalEventSeries & target,
-            std::unordered_set<EntityId> const & entity_ids,
-            NotifyObservers notify,
-            bool build_receipt,
-            std::unordered_set<EntityId> * out_moved_ids);
-    Neuralyzer::Entity::Lineage::TransferReceipt _moveByEntityIdsAtTimesImpl(
-            DigitalEventSeries & target,
-            std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
-            NotifyObservers notify,
-            bool build_receipt,
-            std::unordered_set<EntityId> * out_moved_ids);
-    std::pair<std::size_t, Neuralyzer::Entity::Lineage::CopyReceipt> _copyByEntityIdsImpl(
-            DigitalEventSeries & target,
-            std::unordered_set<EntityId> const & entity_ids,
-            NotifyObservers notify,
-            TimeFrame const * src_time_frame,
-            TimeFrame const * dst_time_frame,
-            bool build_receipt,
-            std::unordered_set<EntityId> * out_minted_dst_ids) const;
 
     // Intrinsic container identity & 1-based mutation counter
     ContainerIdentity _identity{};

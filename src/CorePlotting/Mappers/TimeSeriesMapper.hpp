@@ -73,30 +73,6 @@ namespace CorePlotting {
  */
 namespace TimeSeriesMapper {
 
-namespace {
-
-/**
- * @brief Physical-time scalar for an index into the data object's @c TimeFrame.
- *
- * @p index_into_data_frame is an index into @p data_time_frame when that pointer is
- * non-null; @c data_time_frame->getTimeAtIndex is used. When @p data_time_frame is null,
- * @p index_into_data_frame is interpreted as an index into @p query_time_frame.
- *
- * @note Per project convention, @c getTimeAtIndex values are comparable across
- *       @c TimeFrame instances for the same instant; only indices differ between frames.
- */
-[[nodiscard]] inline ClockTicks physicalTimeAtDataIndex(
-        TimeFrame const * data_time_frame,
-        TimeFrame const & query_time_frame,
-        TimeFrameIndex index_into_data_frame) {
-    if (data_time_frame != nullptr) {
-        return data_time_frame->getTimeAtIndex(index_into_data_frame);
-    }
-    return query_time_frame.getTimeAtIndex(index_into_data_frame);
-}
-
-}// namespace
-
 // ============================================================================
 // Event Mapping: DigitalEventSeries → MappedElement range
 // ============================================================================
@@ -134,19 +110,18 @@ namespace {
 /**
  * @brief Map events in a time range to world-space positions
  * 
- * Uses getEventsWithIdsInRange for proper cross-TimeFrame support and
- * EntityId preservation. The query_time_frame defines the coordinate
- * system for start_time/end_time, while the series' internal TimeFrame
- * is used for the actual event positions.
+ * Resolves `[start_time, end_time]` through @p query_time_frame to physical `ClockTicksInterval`
+ * and queries `series.viewInRange(ClockTicksInterval)` for cross-TimeFrame support and
+ * EntityId preservation.
  * 
- * Returns an owning range that can be iterated or materialized at the call site.
+ * Returns a lazy range that can be iterated or materialized at the call site.
  * 
  * @param series Event series to map
  * @param layout Layout allocation for Y positioning  
  * @param query_time_frame TimeFrame for range query (defines start/end coordinate space)
  * @param start_time Start of visible range (in query_time_frame coordinates)
  * @param end_time End of visible range (in query_time_frame coordinates)
- * @return Owning range of MappedElement for events in range
+ * @return Lazy range of MappedElement for events in range
  * 
  * @see mapEvents For mapping all events without range filtering
  * @see mapEventsToVector For materializing full series
@@ -159,8 +134,11 @@ namespace {
         TimeFrameIndex end_time,
         ClockTicks x_origin_time = ClockTicks(0)) {
     float const y_center = layout.y_transform.offset;
+    ClockTicksInterval const query_ticks{
+            query_time_frame.getTimeAtIndex(start_time),
+            query_time_frame.getTimeAtIndex(end_time)};
 
-    return series.viewInRange(start_time, end_time, query_time_frame) |
+    return series.viewInRange(query_ticks) |
            std::views::transform([y_center, x_origin_time](auto const & event) {
                float const x = static_cast<float>((event.event_time - x_origin_time.getValue()).getValue());
                return MappedElement{x, y_center, event.entity_id};
@@ -207,17 +185,18 @@ namespace {
 /**
  * @brief Map intervals in a time range to world-space rectangles
  * 
- * Uses getIntervalsWithIdsInRange for proper cross-TimeFrame support.
+ * Resolves `[start_time, end_time]` through @p query_time_frame to physical `ClockTicksInterval`
+ * and queries `series.viewInRange(ClockTicksInterval)` for cross-TimeFrame support.
  * Intervals are clipped to the visible range.
  * 
- * Returns an owning range that can be iterated or materialized at the call site.
+ * Returns a lazy range that can be iterated or materialized at the call site.
  * 
  * @param series Interval series to map
  * @param layout Layout allocation for Y positioning and height
  * @param query_time_frame TimeFrame for range query (defines start/end coordinate space)
  * @param start_time Start of visible range (in query_time_frame coordinates)
  * @param end_time End of visible range (in query_time_frame coordinates)
- * @return Owning range of MappedRectElement for intervals in range
+ * @return Lazy range of MappedRectElement for intervals in range
  * 
  * @see mapIntervals For mapping all intervals without range filtering
  * @see mapIntervalsToVector For materializing full series
@@ -233,10 +212,13 @@ namespace {
     float const height = layout.y_transform.gain * 2.0f;// gain is half-height
     float const y_bottom = y_center - height / 2.0f;
 
-    float const start_time_f = static_cast<float>((query_time_frame.getTimeAtIndex(start_time) - x_origin_time.getValue()).getValue());
-    float const end_time_f = static_cast<float>((query_time_frame.getTimeAtIndex(end_time) - x_origin_time.getValue()).getValue());
+    ClockTicks const start_ticks = query_time_frame.getTimeAtIndex(start_time);
+    ClockTicks const end_ticks = query_time_frame.getTimeAtIndex(end_time);
+    float const start_time_f = static_cast<float>((start_ticks - x_origin_time.getValue()).getValue());
+    float const end_time_f = static_cast<float>((end_ticks - x_origin_time.getValue()).getValue());
 
-    return series.viewInRange(start_time, end_time, query_time_frame) | std::views::transform([y_bottom, height, start_time_f, end_time_f, x_origin_time](auto const & interval_with_id) {
+    return series.viewInRange(ClockTicksInterval{start_ticks, end_ticks}) |
+           std::views::transform([y_bottom, height, start_time_f, end_time_f, x_origin_time](auto const & interval_with_id) {
                auto x_start = static_cast<float>((interval_with_id.interval.start - x_origin_time.getValue()).getValue());
                auto x_end = static_cast<float>((interval_with_id.interval.end - x_origin_time.getValue()).getValue());
 
@@ -291,13 +273,15 @@ namespace {
         TimeFrameIndex end_time,
         ClockTicks x_origin_time = ClockTicks(0)) {
     float const y_offset = layout.y_transform.offset;
-    auto const * series_tf = series.getTimeFrame().get();
+    ClockTicksInterval const ticks_range{
+            query_time_frame.getTimeAtIndex(start_time),
+            query_time_frame.getTimeAtIndex(end_time)};
 
-    // Use cross-timeframe query: start_time/end_time are in query_time_frame coordinates
-    return series.getTimeValueRangeInTimeFrameIndexRange(start_time, end_time, query_time_frame) | std::views::transform([series_tf, y_scale, y_offset, x_origin_time, &query_time_frame](auto const & tv_point) {
-               ClockTicks const abs_time = physicalTimeAtDataIndex(series_tf, query_time_frame, tv_point.time_frame_index);
+    return series.viewInRange(ticks_range) |
+           std::views::transform([y_scale, y_offset, x_origin_time](auto const & tv_point) {
+               ClockTicks const abs_time = tv_point.time();
                float const x = static_cast<float>(abs_time - x_origin_time);
-               float y = tv_point.value() * y_scale + y_offset;
+               float const y = tv_point.value() * y_scale + y_offset;
                return MappedVertex{x, y};
            });
 }
@@ -358,11 +342,13 @@ namespace {
         TimeFrameIndex end_time,
         ClockTicks x_origin_time = ClockTicks(0)) {
     float const y_offset = layout.y_transform.offset;
-    auto const * series_tf = series.getTimeFrame().get();
+    ClockTicksInterval const ticks_range{
+            query_time_frame.getTimeAtIndex(start_time),
+            query_time_frame.getTimeAtIndex(end_time)};
 
-    // Use cross-timeframe query: start_time/end_time are in query_time_frame coordinates
-    return series.getTimeValueRangeInTimeFrameIndexRange(start_time, end_time, query_time_frame) | std::views::transform([series_tf, y_scale, y_offset, x_origin_time, &query_time_frame](auto const & tv_point) {
-               ClockTicks const abs_time = physicalTimeAtDataIndex(series_tf, query_time_frame, tv_point.time_frame_index);
+    return series.viewInRange(ticks_range) |
+           std::views::transform([y_scale, y_offset, x_origin_time](auto const & tv_point) {
+               ClockTicks const abs_time = tv_point.time();
                float const x = static_cast<float>(abs_time - x_origin_time);
                float const y = tv_point.value() * y_scale + y_offset;
                return MappedAnalogVertex{x, y, abs_time};

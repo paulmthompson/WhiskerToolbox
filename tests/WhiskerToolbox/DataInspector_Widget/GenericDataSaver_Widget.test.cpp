@@ -23,6 +23,7 @@
 #include "IO/core/LoaderRegistry.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
 #include <QApplication>
 #include <QSignalSpy>
@@ -33,6 +34,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -249,9 +251,13 @@ TEST_CASE("GenericDataSaver_Widget backs up existing CSV on overwrite even witho
     auto dm = std::make_shared<DataManager>();
     dm->setOutputPath(temp.dir.string());
 
+    std::vector<int> times(100);
+    std::ranges::iota(times, 0);
+    dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), /*overwrite=*/true);
+
     // Newly created interval series (no FileOriginRecord)
-    auto intervals = std::make_shared<DigitalIntervalSeries>();
-    intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(20));
+    auto intervals = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)}});
     dm->setData<DigitalIntervalSeries>("my_intervals", intervals, TimeKey("time"));
 
     GenericDataSaver_Widget saver(DM_DataType::DigitalInterval, dm);
@@ -273,7 +279,7 @@ TEST_CASE("GenericDataSaver_Widget backs up existing CSV on overwrite even witho
     REQUIRE_FALSE(first_contents.empty());
 
     // Edit and save again to the same existing file: creates .bak with first-save contents
-    intervals->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
+    intervals->addEvent(ClockTicks(30), ClockTicks(40));
     REQUIRE(saver.executeSave());
     REQUIRE(std::filesystem::exists(bak_path));
     CHECK(readFileText(bak_path) == first_contents);
@@ -281,7 +287,7 @@ TEST_CASE("GenericDataSaver_Widget backs up existing CSV on overwrite even witho
     CHECK(second_contents != first_contents);
 
     // Edit and save a third time: refreshes .bak with second-save contents
-    intervals->addEvent(TimeFrameIndex(50), TimeFrameIndex(60));
+    intervals->addEvent(ClockTicks(50), ClockTicks(60));
     REQUIRE(saver.executeSave());
     CHECK(readFileText(bak_path) == second_contents);
     std::string const third_contents = readFileText(csv_path);
@@ -289,7 +295,7 @@ TEST_CASE("GenericDataSaver_Widget backs up existing CSV on overwrite even witho
 
     // Explicit opt-out is respected: .bak stays unchanged
     saver.setBackupExisting(false);
-    intervals->addEvent(TimeFrameIndex(70), TimeFrameIndex(80));
+    intervals->addEvent(ClockTicks(70), ClockTicks(80));
     REQUIRE(saver.executeSave());
     CHECK(readFileText(bak_path) == second_contents);
 }

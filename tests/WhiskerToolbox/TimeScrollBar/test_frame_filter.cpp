@@ -71,7 +71,7 @@ TEST_CASE("DataKeyFrameFilter: empty series — no frames skipped", "[FrameFilte
 
 TEST_CASE("DataKeyFrameFilter: single interval [3, 6] — correct frames skipped", "[FrameFilter]") {
     Fixture fix;
-    fix.series()->addEvent(TimeFrameIndex(3), TimeFrameIndex(6));
+    fix.series()->addEvent(ClockTicks(3), ClockTicks(6));
     auto filter = fix.makeFilter();
 
     // Outside interval
@@ -89,7 +89,7 @@ TEST_CASE("DataKeyFrameFilter: single interval [3, 6] — correct frames skipped
 
 TEST_CASE("DataKeyFrameFilter: first-frame boundary [0, 0]", "[FrameFilter]") {
     Fixture fix;
-    fix.series()->addEvent(TimeFrameIndex(0), TimeFrameIndex(0));
+    fix.series()->addEvent(ClockTicks(0), ClockTicks(0));
     auto filter = fix.makeFilter();
 
     REQUIRE(filter->shouldSkip(TimeFrameIndex(0)));
@@ -98,7 +98,7 @@ TEST_CASE("DataKeyFrameFilter: first-frame boundary [0, 0]", "[FrameFilter]") {
 
 TEST_CASE("DataKeyFrameFilter: last-frame boundary [9, 9]", "[FrameFilter]") {
     Fixture fix;
-    fix.series()->addEvent(TimeFrameIndex(9), TimeFrameIndex(9));
+    fix.series()->addEvent(ClockTicks(9), ClockTicks(9));
     auto filter = fix.makeFilter();
 
     REQUIRE_FALSE(filter->shouldSkip(TimeFrameIndex(8)));
@@ -107,7 +107,7 @@ TEST_CASE("DataKeyFrameFilter: last-frame boundary [9, 9]", "[FrameFilter]") {
 
 TEST_CASE("DataKeyFrameFilter: fully-tracked [0, 9] — all frames skipped", "[FrameFilter]") {
     Fixture fix;
-    fix.series()->addEvent(TimeFrameIndex(0), TimeFrameIndex(9));
+    fix.series()->addEvent(ClockTicks(0), ClockTicks(9));
     auto filter = fix.makeFilter();
 
     for (int i = 0; i <= 9; ++i) {
@@ -121,7 +121,7 @@ TEST_CASE("DataKeyFrameFilter: fully-tracked [0, 9] — all frames skipped", "[F
 
 TEST_CASE("DataKeyFrameFilter: inverted mode — skips frames outside interval", "[FrameFilter]") {
     Fixture fix;
-    fix.series()->addEvent(TimeFrameIndex(2), TimeFrameIndex(4));
+    fix.series()->addEvent(ClockTicks(2), ClockTicks(4));
     auto filter = fix.makeFilter(/*skip_tracked=*/false);
 
     // Frames inside the interval are NOT skipped.
@@ -142,7 +142,7 @@ TEST_CASE("DataKeyFrameFilter: inverted mode — skips frames outside interval",
 
 TEST_CASE("DataKeyFrameFilter: no TimeFrame set — never skips", "[FrameFilter]") {
     Fixture fix;
-    fix.series()->addEvent(TimeFrameIndex(0), TimeFrameIndex(9));
+    fix.series()->addEvent(ClockTicks(0), ClockTicks(9));
     // Deliberately do NOT call setTimeFrame().
     auto filter = std::make_unique<DataKeyFrameFilter>(fix.dm, fix.key);
 
@@ -178,7 +178,7 @@ TEST_CASE("scanToNextNonSkipped: no skipped frames — returns start immediately
 
 TEST_CASE("scanToNextNonSkipped: forward scan skips tracked interval [3,6]", "[FrameFilter][scan]") {
     Fixture fix;
-    fix.series()->addEvent(TimeFrameIndex(3), TimeFrameIndex(6));
+    fix.series()->addEvent(ClockTicks(3), ClockTicks(6));
     auto filter = fix.makeFilter();
 
     // Scan starts at 3 (tracked): should land on 7.
@@ -188,7 +188,7 @@ TEST_CASE("scanToNextNonSkipped: forward scan skips tracked interval [3,6]", "[F
 
 TEST_CASE("scanToNextNonSkipped: backward scan skips tracked interval [3,6]", "[FrameFilter][scan]") {
     Fixture fix;
-    fix.series()->addEvent(TimeFrameIndex(3), TimeFrameIndex(6));
+    fix.series()->addEvent(ClockTicks(3), ClockTicks(6));
     auto filter = fix.makeFilter();
 
     // Scan starts at 6 (tracked): should land on 2.
@@ -198,7 +198,7 @@ TEST_CASE("scanToNextNonSkipped: backward scan skips tracked interval [3,6]", "[
 
 TEST_CASE("scanToNextNonSkipped: fully-tracked — returns -1", "[FrameFilter][scan]") {
     Fixture fix;
-    fix.series()->addEvent(TimeFrameIndex(0), TimeFrameIndex(9));
+    fix.series()->addEvent(ClockTicks(0), ClockTicks(9));
     auto filter = fix.makeFilter();
 
     int result = frame_filter::scanToNextNonSkipped(*filter, 0, 1, 0, 9);
@@ -208,7 +208,7 @@ TEST_CASE("scanToNextNonSkipped: fully-tracked — returns -1", "[FrameFilter][s
 TEST_CASE("scanToNextNonSkipped: scan hits boundary — no wrap", "[FrameFilter][scan]") {
     Fixture fix;
     // Interval covers 7-9, scan starts at 7 forward: no non-skipped frame available.
-    fix.series()->addEvent(TimeFrameIndex(7), TimeFrameIndex(9));
+    fix.series()->addEvent(ClockTicks(7), ClockTicks(9));
     auto filter = fix.makeFilter();
 
     int result = frame_filter::scanToNextNonSkipped(*filter, 7, 1, 0, 9);

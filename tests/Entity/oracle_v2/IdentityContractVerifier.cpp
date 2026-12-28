@@ -1350,9 +1350,9 @@ void verifyBucket5CoalesceOrBranch(
         }
         for (EntityId const tomb_id: diff.newly_tombstoned_in_registry) {
             if (!std::ranges::binary_search(delta.lost_ids, tomb_id)) {
-                // Compound CoalesceOrBranch operations (e.g. DigitalIntervalSeries::setEventsAtTimes
-                // or multi-interval copyByEntityIds onto a Disjoint target) may mint an intermediate
-                // element inside target_key and coalesce/erase it within the same call.
+                // Compound CoalesceOrBranch operations (e.g. multi-interval copyByEntityIds onto a
+                // Disjoint target) may mint an intermediate element inside target_key and
+                // coalesce/erase it within the same call.
                 bool const is_ephemeral_internal_coalesce =
                         !ledger_through_before.wasEverSeen(tomb_id) &&
                         tomb_id > before.max_allocated_entity_id &&

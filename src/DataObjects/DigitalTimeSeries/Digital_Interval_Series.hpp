@@ -136,8 +136,8 @@ enum class IntervalLayout {
  * 
  * - **view()**: Returns a lazy range of ClockTicksIntervalWithId objects for iteration
  * - **getStoredInterval()**: Returns index-space interval at storage index (save/export)
- * - **viewInRange()**: Returns intervals overlapping a time range (requires TimeFrame)
- * - **hasIntervalAtTime()**: Check if any interval contains a time (requires TimeFrame)
+ * - **viewInRange()**: Returns intervals overlapping an inclusive physical `ClockTicksInterval`
+ * - **hasIntervalAtTime()**: Check if any interval contains a physical `ClockTicks` timestamp
  * - **addEvent()/removeInterval()**: Modify intervals (owning storage only)
  * - **createView()/createFromView()**: Create view/lazy backed series
  * - **materialize()**: Convert any storage type to owning storage
@@ -153,25 +153,25 @@ enum class IntervalLayout {
  * // Create and populate a series
  * DigitalIntervalSeries series;
  * series.setTimeFrame(my_time_frame);
- * series.addEvent(Interval{100, 200});
- * series.addEvent(Interval{300, 400});
+ * series.addEvent(ClockTicksInterval{ClockTicks{100}, ClockTicks{200}});
+ * series.addEvent(ClockTicksInterval{ClockTicks{300}, ClockTicks{400}});
  * 
  * // Iterate all intervals
  * for (auto interval : series.view()) {
- *     std::cout << "Interval [" << interval.interval.start 
- *               << ", " << interval.interval.end << "] with id " 
+ *     std::cout << "Interval [" << interval.interval.start.getValue()
+ *               << ", " << interval.interval.end.getValue() << "] with id "
  *               << interval.entity_id.getValue() << "\n";
  * }
  * 
- * // Query range with timeframe
- * for (auto interval : series.viewInRange(start, end, source_timeframe)) {
+ * // Query range in physical ClockTicks
+ * for (auto interval : series.viewInRange(ClockTicks{50}, ClockTicks{250})) {
  *     process(interval);
  * }
  * 
  * // Create filtered view
  * auto filtered = DigitalIntervalSeries::createView(
  *     std::make_shared<DigitalIntervalSeries>(series),
- *     50, 250);  // Intervals overlapping [50, 250]
+ *     ClockTicks{50}, ClockTicks{250});  // Intervals overlapping [50, 250]
  * ```
  * 
  * @note Intervals are always sorted by start time.
@@ -196,7 +196,7 @@ public:
      * 
      * This constructor creates an empty DigitalIntervalSeries with owning storage.
      */
-    DigitalIntervalSeries() = default;
+    DigitalIntervalSeries();
 
     /**
      * @brief Constructor for DigitalIntervalSeries from a vector of intervals
@@ -285,151 +285,113 @@ public:
     }
 
     /**
-     * @brief Get intervals in a time range as a lazy view of IntervalWithId objects
-     * 
-     * This is the primary range query interface. It requires a source TimeFrame
-     * parameter to enable proper time conversion when the query time base differs
-     * from the series' internal time base.
-     * 
-     * Returns intervals that overlap with the given range [start_index, stop_index].
-     * 
-     * @param start_index Start time index (inclusive)
-     * @param stop_index Stop time index (inclusive)
-     * @param source_time_frame The time frame that start_index/stop_index are expressed in
-     * @return Lazy view of ClockTicksIntervalWithId objects overlapping the range
+     * @brief Get overlapping intervals within an inclusive physical `ClockTicksInterval` as a lazy view.
      *
-     * @pre series time frame must be set (@ref getTimeFrame() non-null)
+     * Resolves @p interval against `_time_frame` (including intervals whose physical span straddles
+     * a sub-frame query gap, with 1:1 fallback when `_time_frame == nullptr`, and empty view on
+     * inverted intervals, empty clocks, or out-of-range bounds).
+     *
      * @perf_role DigitalIntervalSeries::steady_query
      * @perf_time NlgN
      * @perf_alloc zero
      */
-    [[nodiscard]] auto viewInRange(TimeFrameIndex start_index,
-                                   TimeFrameIndex stop_index,
-                                   TimeFrame const & source_time_frame) const {
-        assert(_time_frame != nullptr && "viewInRange requires series time frame");
-        auto const time_range = _getConvertedTimeRange(start_index, stop_index, source_time_frame);
+    [[nodiscard]] auto viewInRange(ClockTicksInterval const & interval) const {
+        auto const [lo, hi] = _getOverlappingIndexRange(interval);
         TimeFrame const * time_frame = _time_frame.get();
-        auto const [lo, hi] = _storage.getOverlappingRange(time_range.first, time_range.second);
         return std::views::iota(lo, hi) |
                std::views::transform([this, time_frame](size_t idx) {
-                   return ClockTicksIntervalWithId(
-                           toClockTicksInterval(_storage.getInterval(idx), *time_frame),
-                           _storage.getEntityId(idx));
+                   TimeFrameInterval const stored = _storage.getInterval(idx);
+                   ClockTicksInterval const ticks_iv =
+                           time_frame != nullptr
+                                   ? toClockTicksInterval(stored, *time_frame)
+                                   : ClockTicksInterval{ClockTicks{stored.start.getValue()},
+                                                        ClockTicks{stored.end.getValue()}};
+                   return ClockTicksIntervalWithId(ticks_iv, _storage.getEntityId(idx));
                });
     }
 
     /**
-     * @brief Get overlapping intervals in a range as a lazy view of clock-tick intervals.
-     *
-     * @pre series time frame must be set (@ref getTimeFrame() non-null)
-     *
-     * @param start_index Start time index (inclusive)
-     * @param stop_index Stop time index (inclusive)
-     * @param source_time_frame The time frame that start_index/stop_index are expressed in
-     * @return Lazy view of ClockTicksInterval values overlapping the range
+     * @brief Get overlapping intervals within inclusive physical `[start, end]` bounds as a lazy view.
      */
-    [[nodiscard]] auto viewIntervalsInRange(TimeFrameIndex start_index,
-                                            TimeFrameIndex stop_index,
-                                            TimeFrame const & source_time_frame) const {
-        assert(_time_frame != nullptr && "viewIntervalsInRange requires series time frame");
-        auto const time_range = _getConvertedTimeRange(start_index, stop_index, source_time_frame);
-        TimeFrame const * time_frame = _time_frame.get();
-        auto const [lo, hi] = _storage.getOverlappingRange(time_range.first, time_range.second);
-        return std::views::iota(lo, hi) |
-               std::views::transform([this, time_frame](size_t idx) {
-                   return toClockTicksInterval(_storage.getInterval(idx), *time_frame);
-               });
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] auto viewInRange(ClockTicks start, ClockTicks end) const {
+        return viewInRange(ClockTicksInterval{start, end});
     }
 
     /**
-     * @brief Check if any interval contains the specified time
-     * 
-     * @param time The time index to check
-     * @param source_time_frame The time frame that the time index is expressed in
-     * @return true if any interval contains the time, false otherwise
+     * @brief Check if any interval contains the specified physical `ClockTicks` timestamp.
+     *
+     * Resolves @p time against `_time_frame` under @p mode (falling back 1:1 when unbound);
+     * returns `false` if resolution yields `std::nullopt` (empty clock or `ClockLookupMode::Exact` miss).
      */
-    [[nodiscard]] bool hasIntervalAtTime(TimeFrameIndex time, TimeFrame const & source_time_frame) const {
-        auto converted_time = _getConvertedTime(time, source_time_frame);
-        return _hasIntervalAtTime(converted_time);
+    [[nodiscard]] bool hasIntervalAtTime(
+            ClockTicks time,
+            ClockLookupMode mode = ClockLookupMode::Nearest) const {
+        auto const resolved = _resolveClockTicks(time, mode);
+        return resolved.has_value() && _hasIntervalAtTime(*resolved);
     }
 
     // ========== Setters ==========
 
     /**
-     * @brief Add a new interval to the series in sorted order (coalescing overlaps in Disjoint layout).
+     * @brief Add a new interval specified in physical `ClockTicksInterval` coordinates.
      *
-     * Returns a zero-allocation stack @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt describing
-     * the exact contiguous flat-index splice (`changed == false` on duplicate/contained no-ops).
+     * Resolves both endpoints against `_time_frame` under @p mode (falling back 1:1 when unbound),
+     * maintaining sorted order and coalescing overlaps in `IntervalLayout::Disjoint`.
+     * Returns a zero-allocation stack @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt
+     * (`changed == false` if `new_interval.start > new_interval.end`, endpoint resolution yields
+     * `std::nullopt`, or the interval is duplicate/contained).
      *
      * @perf_role DigitalIntervalSeries::monotonic_append
      * @perf_time NlgN
      * @perf_alloc linear_bytes
      */
-    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameInterval new_interval);
-
-    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameIndex start, TimeFrameIndex end);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(
+            ClockTicksInterval new_interval,
+            ClockLookupMode mode = ClockLookupMode::Nearest);
 
     /**
-     * @brief Set or clear single-frame interval coverage on a Disjoint series.
+     * @brief Add a new interval specified by physical `[start, end]` `ClockTicks` endpoints.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(
+            ClockTicks start,
+            ClockTicks end,
+            ClockLookupMode mode = ClockLookupMode::Nearest);
+
+    /**
+     * @brief Set or clear single-frame interval coverage at a physical `ClockTicks` timestamp.
      *
-     * @return Zero-allocation @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt capturing
-     *         insert, extend/trim (`1 -> 1`), bridge merge (`2 -> 1`), interior split (`1 -> 2`),
-     *         or 1-frame delete (`1 -> 0`).
+     * Returns a zero-allocation @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt capturing
+     * insert, extend/trim (`1 -> 1`), bridge merge (`2 -> 1`), interior split (`1 -> 2`), or
+     * 1-frame delete (`1 -> 0`), or a no-op receipt (`changed == false`) if resolving @p time
+     * under @p mode yields `std::nullopt`.
      */
-    Neuralyzer::Entity::Lineage::SortedSpliceReceipt setEventAtTime(TimeFrameIndex time, bool event);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt setEventAtTime(
+            ClockTicks time,
+            bool event,
+            ClockLookupMode mode = ClockLookupMode::Nearest);
 
     /**
-     * @brief Remove an exact-match interval from the series.
+     * @brief Remove an interval specified in physical `ClockTicksInterval` coordinates.
      *
-     * @param interval The interval to remove
-     * @return @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt (`static_cast<bool>(receipt)` is
-     *         `true` if the interval was found and removed, `false` otherwise)
+     * Returns a @ref Neuralyzer::Entity::Lineage::SortedSpliceReceipt (`changed == false` if
+     * endpoint resolution yields `std::nullopt` or no stored interval matches the resolved bounds).
      */
-    Neuralyzer::Entity::Lineage::SortedSpliceReceipt removeInterval(TimeFrameInterval const & interval);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt removeInterval(
+            ClockTicksInterval const & interval,
+            ClockLookupMode mode = ClockLookupMode::Nearest);
 
     /**
-     * @brief Remove multiple intervals from the series
-     * 
-     * @param intervals The intervals to remove
-     * @return The number of intervals that were successfully removed
+     * @brief Remove multiple intervals specified in physical `ClockTicksInterval` coordinates.
+     *
+     * Intervals whose endpoints fail to resolve under @p mode are skipped without error.
      */
-    size_t removeIntervals(std::vector<TimeFrameInterval> const & intervals);
-
-    template<typename T, typename B>
-    void setEventsAtTimes(std::vector<T> times, std::vector<B> events) {
-        bool changed = false;
-        for (size_t i = 0; i < times.size(); ++i) {
-            if (_setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i])) {
-                changed = true;
-            }
-        }
-        if (changed) {
-            _identity.bumpVersion();
-        }
-        _cacheOptimizationPointers();
-        notifyObservers();
-    }
+    size_t removeIntervals(
+            std::vector<ClockTicksInterval> const & intervals,
+            ClockLookupMode mode = ClockLookupMode::Nearest);
 
     // ========== Entity-Based Bulk Operations ==========
-
-    /**
-     * @brief Copy intervals with specific EntityIds to another DigitalIntervalSeries
-     *
-     * Copies all intervals matching the given EntityIds to the target series.
-     * Copied intervals receive fresh EntityIds in the target when the target is bound
-     * to an EntityRegistry (via addEvent).
-     *
-     * @note When the target layout is Disjoint, addEvent merges overlapping intervals and
-     *       the number of intervals added may be fewer than the number of EntityIds matched.
-     *
-     * @param target The target series to copy intervals to
-     * @param entity_ids Set of EntityIds to copy
-     * @param notify If Yes, the target notifies observers after the operation
-     * @return The number of intervals actually copied (before any merging)
-     */
-    std::size_t copyByEntityIds(DigitalIntervalSeries & target,
-                                std::unordered_set<EntityId> const & entity_ids,
-                                NotifyObservers notify);
 
     /**
      * @brief Copy intervals matching @p entity_ids (directly from Owning, View, or Lazy storage
@@ -437,10 +399,10 @@ public:
      *        @ref Neuralyzer::Entity::Lineage::CopyReceipt (`0` heap allocations on no-op).
      *
      * Encapsulates `IntervalLayout::Disjoint` `inherited_id` expansion and multi-interval
-     * coalescing without snapshotting the entire destination container.
+     * coalescing without snapshotting the entire destination container. When `getTimeFrame()`
+     * and `target.getTimeFrame()` are both non-null, non-empty, and distinct, converts interval
+     * bounds through physical clock ticks before insertion.
      *
-     * @param src_time_frame Optional source clock for cross-clock interval bound conversion
-     * @param dst_time_frame Optional destination clock for cross-clock interval bound conversion
      * @param out_minted_or_expanded_dst_ids Optional set cleared and populated with minted or expanded `EntityId`s in @p target
      * @param out_absorbed_dst_intervals Optional vector cleared and populated with pre-copy @p target intervals absorbed/expanded by `Disjoint` merges
      */
@@ -448,24 +410,25 @@ public:
             DigitalIntervalSeries & target,
             std::unordered_set<EntityId> const & entity_ids,
             NotifyObservers notify = NotifyObservers::Yes,
-            TimeFrame const * src_time_frame = nullptr,
-            TimeFrame const * dst_time_frame = nullptr,
             std::unordered_set<EntityId> * out_minted_or_expanded_dst_ids = nullptr,
             std::vector<TimeFrameInterval> * out_absorbed_dst_intervals = nullptr) const;
 
     /**
-     * @brief Delete intervals matching specific EntityIds from this series
+     * @brief Batch-insert intervals in internal storage `TimeFrameInterval` coordinates and return
+     *        the composed `before -> after` @ref Neuralyzer::Entity::Lineage::MappingDescriptor
+     *        (`std::nullopt` when no intervals changed).
      *
-     * Removes matching intervals in O(N), tombstones their EntityIds in a single batch,
-     * compacts surviving same-start ordinals (for Overlapping layouts), bumps version(),
-     * and notifies observers when requested.
+     * Preserves exact storage-coordinate batch insertion without round-tripping through
+     * `TimeFrame` lookup. If backed by view or lazy storage, materializes into an independent
+     * owning copy before mutating.
      *
-     * @param entity_ids Set of EntityIds to delete
-     * @param notify If Yes, observers are notified after a non-empty deletion
-     * @return Number of intervals actually deleted
+     * @param intervals Storage-coordinate intervals to insert.
+     * @param notify If `NotifyObservers::Yes` and at least one interval changed, notifies observers once.
      */
-    std::size_t deleteByEntityIds(std::unordered_set<EntityId> const & entity_ids,
-                                  NotifyObservers notify = NotifyObservers::Yes);
+    [[nodiscard]] std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor>
+    addIntervalsWithReceipt(
+            std::span<TimeFrameInterval const> intervals,
+            NotifyObservers notify = NotifyObservers::Yes);
 
     /**
      * @brief Delete intervals matching @p entity_ids in a single $O(N)$ pass and return a
@@ -500,57 +463,6 @@ public:
      * @return IntervalLayout::Disjoint (default) or IntervalLayout::Overlapping
      */
     [[nodiscard]] IntervalLayout layout() const noexcept { return _layout; }
-
-    // ========== Range-Mode Interval Queries ==========
-
-    /**
-     * @brief Controls how intervals at range boundaries are handled
-     */
-    enum class RangeMode {
-        CONTAINED,  ///< Only intervals fully contained within range
-        OVERLAPPING,///< Any interval that overlaps with range
-        CLIP        ///< Clip intervals at range boundaries
-    };
-
-    /**
-     * @brief Get intervals in a time range with TimeFrame conversion
-     *
-     * @deprecated For OVERLAPPING mode, prefer viewInRange() or viewIntervalsInRange()
-     *             which provide lazy evaluation.
-     *
-     * @pre series time frame must be set (@ref getTimeFrame() non-null)
-     *
-     * @tparam mode RangeMode::CONTAINED (default), OVERLAPPING, or CLIP
-     * @param start_time Start time index in source_timeframe
-     * @param stop_time Stop time index in source_timeframe
-     * @param source_timeframe TimeFrame the indices are expressed in
-     * @return Lazy view of ClockTicksInterval objects (or vector for CLIP mode)
-     * @see viewIntervalsInRange for preferred alternative
-     */
-    template<RangeMode mode = RangeMode::CONTAINED>
-    auto getIntervalsInRange(
-            TimeFrameIndex start_time,
-            TimeFrameIndex stop_time,
-            TimeFrame const & source_timeframe) const {
-        assert(_time_frame != nullptr && "getIntervalsInRange requires series time frame");
-
-        TimeFrameIndex query_start = start_time;
-        TimeFrameIndex query_stop = stop_time;
-        if (&source_timeframe != _time_frame.get()) {
-            auto converted = convertTimeFrameRange(start_time,
-                                                   stop_time,
-                                                   source_timeframe,
-                                                   *_time_frame);
-            query_start = converted.first;
-            query_stop = converted.second;
-        }
-
-        if constexpr (mode == RangeMode::CLIP) {
-            return _getClockTicksIntervalsClipped(query_start, query_stop);
-        } else {
-            return _getIntervalsInRangeLazy<mode>(query_start, query_stop);
-        }
-    }
 
     // ========== Time Frame ==========
 
@@ -644,17 +556,6 @@ public:
      */
     [[nodiscard]] std::optional<ClockTicksInterval> getIntervalByEntityId(EntityId entity_id) const;
 
-    /**
-     * @brief Get all intervals that match the given EntityIds.
-     * 
-     * This method is optimized for batch lookup of multiple EntityIds,
-     * useful for group-based operations.
-     * 
-     * @param entity_ids Vector of EntityIds to look up
-     * @return Vector of pairs containing {EntityId, Interval} for found entities
-     */
-    [[nodiscard]] std::vector<std::pair<EntityId, ClockTicksInterval>> getIntervalsByEntityIds(std::vector<EntityId> const & entity_ids) const;
-
     // ========== Storage Type Queries ==========
 
     /**
@@ -692,22 +593,19 @@ public:
             std::shared_ptr<TimeFrame> time_frame = nullptr);
 
     /**
-     * @brief Create a zero-copy CoW snapshot view filtering by overlapping time range [start, end].
+     * @brief Create a zero-copy CoW snapshot view filtering by inclusive physical `ClockTicksInterval`.
      *
-     * Returns a new DigitalIntervalSeries that references @p source's data without copying.
-     * The view includes intervals overlapping with [start, end].
-     *
-     * @param source Source series to create view from (owning, view, or lazy).
-     * @param start Start time (inclusive).
-     * @param end End time (inclusive).
-     * @return Shared pointer to new view-based series.
+     * Resolves @p interval against @p source's `TimeFrame` to the exact inclusive range of frames
+     * whose timestamps lie inside `[interval.start, interval.end]` (1:1 fallback when unbound).
+     * Returns `nullptr` if @p source is `nullptr`, or an empty view preserving layout and `TimeFrame`
+     * when no frames fall in range.
      *
      * @post The returned view observes an immutable snapshot of @p source at creation time.
      *       Subsequent mutations to @p source detach via Copy-on-Write and never alter, shift,
      *       or invalidate live views.
      * @post If @p source is already a view, the result strictly intersects with @p source's
      *       active subset and flattens to depth 1 (O(1) for disjoint contiguous range views).
-     * @note Views register zero ObserverData callbacks; widgets observe @p source once and
+     * @note Views register zero ObserverData callbacks; callers observe @p source once and
      *       re-create views (or check @ref version()) when notified.
      * @note Thread-safety: once createView() returns, the returned view may be read on another
      *       thread concurrently with later mutations on @p source. Calling createView()
@@ -720,8 +618,16 @@ public:
      */
     [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries> createView(
             std::shared_ptr<DigitalIntervalSeries const> const & source,
-            TimeFrameIndex start,
-            TimeFrameIndex end);
+            ClockTicksInterval const & interval);
+
+    /**
+     * @brief Create a zero-copy CoW snapshot view filtering by inclusive physical `[start, end]` bounds.
+     */
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries> createView(
+            std::shared_ptr<DigitalIntervalSeries const> const & source,
+            ClockTicks start,
+            ClockTicks end);
 
     /**
      * @brief Create a zero-copy CoW snapshot view filtering by EntityIds.
@@ -861,148 +767,58 @@ private:
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _addEventInternal(TimeFrameInterval new_interval);
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _setEventAtTimeInternal(TimeFrameIndex time, bool event);
     Neuralyzer::Entity::Lineage::SortedSpliceReceipt _removeEventAtTimeInternal(TimeFrameIndex time);
-    Neuralyzer::Entity::Lineage::RemovalReceipt _deleteByEntityIdsImpl(
-            std::unordered_set<EntityId> const & entity_ids,
-            NotifyObservers notify,
-            bool build_receipt);
-    std::pair<std::size_t, Neuralyzer::Entity::Lineage::CopyReceipt> _copyByEntityIdsImpl(
-            DigitalIntervalSeries & target,
-            std::unordered_set<EntityId> const & entity_ids,
-            NotifyObservers notify,
-            TimeFrame const * src_time_frame,
-            TimeFrame const * dst_time_frame,
-            bool build_receipt,
-            std::unordered_set<EntityId> * out_minted_or_expanded_dst_ids,
-            std::vector<TimeFrameInterval> * out_absorbed_dst_intervals) const;
 
-    /**
-     * @brief Lazy range of clock-tick intervals for CONTAINED or OVERLAPPING queries.
-     *
-     * @pre @ref getTimeFrame() must be non-null
-     * @tparam mode RangeMode::CONTAINED or RangeMode::OVERLAPPING
-     */
-    template<RangeMode mode>
-    auto _getIntervalsInRangeLazy(
-            TimeFrameIndex start_time,
-            TimeFrameIndex stop_time) const {
-        static_assert(mode == RangeMode::CONTAINED || mode == RangeMode::OVERLAPPING,
-                      "_getIntervalsInRangeLazy supports CONTAINED and OVERLAPPING only");
+    // ========== Private Internal Index-Space Mutators & View Factory ==========
 
-        TimeFrame const * time_frame = _time_frame.get();
-        assert(time_frame != nullptr && "_getIntervalsInRangeLazy requires series time frame");
-
-        auto const [lo, hi] = (mode == RangeMode::OVERLAPPING)
-                                      ? _storage.getOverlappingRange(start_time, stop_time)
-                                      : _storage.getContainedRange(start_time, stop_time);
-
-        return std::views::iota(lo, hi) |
-               std::views::transform([this, time_frame](size_t idx) {
-                   return toClockTicksInterval(_storage.getInterval(idx), *time_frame);
-               });
-    }
-
-    /**
-     * @brief Materialized clipped intervals in clock-tick space.
-     *
-     * @pre @ref getTimeFrame() must be non-null
-     */
-    [[nodiscard]] std::vector<ClockTicksInterval> _getClockTicksIntervalsClipped(
-            TimeFrameIndex start_time,
-            TimeFrameIndex stop_time) const;
-
-    // Helper method to handle clipping intervals at range boundaries
-    std::vector<TimeFrameInterval> _getIntervalsAsVectorClipped(
-            TimeFrameIndex start_time,
-            TimeFrameIndex stop_time) const {
-
-        std::vector<TimeFrameInterval> result;
-
-        auto const [lo, hi] = _storage.getOverlappingRange(start_time, stop_time);
-        for (size_t i = lo; i < hi; ++i) {
-            TimeFrameInterval const interval = _storage.getInterval(i);
-
-            // Skip interior non-overlapping holes in IntervalLayout::Overlapping
-            if (interval.end < start_time || interval.start > stop_time)
-                continue;
-
-            // Create a new clipped interval based on original interval values
-            // but clipped at the transformed boundaries
-            TimeFrameIndex clipped_start = interval.start;
-            if (clipped_start < start_time) {
-                // Binary search or interpolation to find the original value
-                // that transforms to start_time would be ideal here
-                // For now, use a simple approach:
-                while (clipped_start < start_time && clipped_start < interval.end)
-                    clipped_start++;
-            }
-
-            TimeFrameIndex clipped_end = interval.end;
-            if (clipped_end > stop_time) {
-                while (clipped_end > interval.start && clipped_end > stop_time)
-                    clipped_end = clipped_end - TimeFrameIndex{1};
-            }
-
-            result.push_back(TimeFrameInterval{clipped_start, clipped_end});
-        }
-
-        return result;
-    }
-
-    /**
-     * @brief Get time values from TimeFrameIndex range
-     * 
-     * @param start_index Start time index
-     * @param stop_index Stop time index
-     * @return std::pair<ClockTicks, ClockTicks> Start and stop time values
-     * 
-     * @throw std::runtime_error if no time frame is set
-     */
-    [[nodiscard]] std::pair<ClockTicks, ClockTicks> _getTimeRangeFromIndices(
-            TimeFrameIndex start_index,
-            TimeFrameIndex stop_index) const;
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt addEvent(TimeFrameInterval new_interval);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt setEventAtTime(TimeFrameIndex time, bool event);
+    Neuralyzer::Entity::Lineage::SortedSpliceReceipt removeInterval(TimeFrameInterval const & interval);
+    size_t removeIntervals(std::vector<TimeFrameInterval> const & intervals);
+    [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries> createView(
+            std::shared_ptr<DigitalIntervalSeries const> const & source,
+            TimeFrameIndex start,
+            TimeFrameIndex end);
 
     // ========== Private Range Query Helpers ==========
 
     /**
-     * @brief Convert time range from source time frame to internal time values
-     * 
-     * @param start_index Start time index in source_time_frame
-     * @param stop_index Stop time index in source_time_frame
-     * @param source_time_frame The time frame the indices are expressed in
-     * @return Pair of (start_time, stop_time) as TimeFrameIndex values for internal use
+     * @brief Resolve a physical `ClockTicksInterval` to the half-open storage index range `[lo, hi)`
+     *        of intervals physically overlapping `[interval.start, interval.end]`.
+     *
+     * Handles sub-frame queries that fall strictly between two consecutive frames of `_time_frame`
+     * by matching intervals whose stored endpoints straddle the gap.
      */
-    [[nodiscard]] std::pair<TimeFrameIndex, TimeFrameIndex> _getConvertedTimeRange(
-            TimeFrameIndex start_index,
-            TimeFrameIndex stop_index,
-            TimeFrame const & source_time_frame) const {
-        // Fast path: same time frame or no conversion needed
-        if (&source_time_frame == _time_frame.get() || !_time_frame.get()) {
-            return {start_index, stop_index};
-        }
-        // Convert to our time frame
-        auto [target_start, target_stop] = convertTimeFrameRange(
-                start_index, stop_index, source_time_frame, *_time_frame);
-        return {target_start, target_stop};
-    }
+    [[nodiscard]] std::pair<size_t, size_t> _getOverlappingIndexRange(
+            ClockTicksInterval const & interval) const;
 
     /**
-     * @brief Convert a single time index from source time frame to internal time value
-     * 
-     * @param time_index Time index in source_time_frame
-     * @param source_time_frame The time frame the index is expressed in
-     * @return int64_t time value for internal use
+     * @brief Resolve a physical `ClockTicks` timestamp into this series' storage `TimeFrameIndex`.
+     *
+     * Falls back 1:1 to `TimeFrameIndex{time.getValue()}` when unbound (`_time_frame == nullptr`).
      */
-    [[nodiscard]] TimeFrameIndex _getConvertedTime(
-            TimeFrameIndex time_index,
-            TimeFrame const & source_time_frame) const {
-        if (&source_time_frame == _time_frame.get() || !_time_frame.get()) {
-            return time_index;
-        }
-        // Convert using the same logic as range conversion
-        auto [target, _] = convertTimeFrameRange(
-                time_index, time_index, source_time_frame, *_time_frame);
-        return target;
-    }
+    [[nodiscard]] std::optional<TimeFrameIndex> _resolveClockTicks(
+            ClockTicks time,
+            ClockLookupMode mode = ClockLookupMode::Nearest) const;
+
+    /**
+     * @brief Resolve an inclusive physical `ClockTicksInterval` to the exact inclusive range of
+     *        storage `TimeFrameIndex` frames whose clock timestamps lie within `[start, end]`.
+     *
+     * Returns `std::nullopt` when `interval.start > interval.end`, when `_time_frame` is empty,
+     * or when no frame timestamp in `_time_frame` falls inside `[interval.start, interval.end]`.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> _resolveClockTicksRange(
+            ClockTicksInterval const & interval) const;
+
+    /**
+     * @brief Resolve both endpoints of a `ClockTicksInterval` under @p mode for mutations.
+     *
+     * Returns `std::nullopt` if `interval.start > interval.end`, if either endpoint fails to
+     * resolve under @p mode, or if the resolved start exceeds the resolved end.
+     */
+    [[nodiscard]] std::optional<TimeFrameInterval> _resolveClockTicksIntervalEndpoints(
+            ClockTicksInterval const & interval,
+            ClockLookupMode mode = ClockLookupMode::Nearest) const;
 
     /**
      * @brief Internal implementation of hasIntervalAtTime without TimeFrame conversion
@@ -1033,7 +849,5 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createFromView(
     result->_cacheOptimizationPointers();
     return result;
 }
-
-int find_closest_preceding_event(DigitalIntervalSeries * digital_series, TimeFrameIndex time);
 
 #endif// DIGITAL_INTERVAL_SERIES_HPP

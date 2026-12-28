@@ -33,6 +33,13 @@ struct EventMethodCatalog {
     static constexpr std::string_view kType =
             Neuralyzer::TypeTraits::containerToString<DigitalEventSeries>();
 
+    static ClockTicks resolveFrameToTicks(DigitalEventSeries const & series, TimeFrameIndex t) {
+        TimeFrame const * tf = series.getTimeFrame().get();
+        return (tf != nullptr && tf->getTotalFrameCount() > 0)
+                       ? tf->getTimeAtIndex(t)
+                       : ClockTicks{t.getValue()};
+    }
+
     static MethodInvocationOutcome invokeViewAndStoredGetters(
             MethodFuzzSession & /*session*/,
             std::string const & /*key*/,
@@ -80,13 +87,14 @@ struct EventMethodCatalog {
                 ((rng() & 1ULL) != 0ULL && session.secondary_clock)
                         ? *session.secondary_clock
                         : *session.primary_clock;
+        ClockTicksInterval const ticks_range{tf.getTimeAtIndex(t0), tf.getTimeAtIndex(t1)};
         std::size_t n1 = 0;
-        for (auto const ev: primary.viewInRange(t0, t1, tf)) {
+        for (auto const ev: primary.viewInRange(ticks_range)) {
             (void) ev;
             ++n1;
         }
         std::size_t n2 = 0;
-        for (auto const tick: primary.viewTimesInRange(t0, t1, tf)) {
+        for (auto const tick: primary.viewTimesInRange(ticks_range)) {
             (void) tick;
             ++n2;
         }
@@ -108,7 +116,8 @@ struct EventMethodCatalog {
             std::mt19937_64 & rng) {
         auto const src_ptr = session.dm->getData<DigitalEventSeries>(key);
         auto const [t0, t1] = TestStochastic::randomOrderedFrameRange(rng);
-        auto range_view = DigitalEventSeries::createView(src_ptr, t0, t1);
+        auto range_view = DigitalEventSeries::createView(
+                src_ptr, resolveFrameToTicks(*src_ptr, t0), resolveFrameToTicks(*src_ptr, t1));
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng);
@@ -118,7 +127,7 @@ struct EventMethodCatalog {
             throw std::logic_error("DigitalEventSeries::createFullView size mismatch");
         }
         auto detached = primary.materialize();
-        detached->addEvent(TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex + 10});
+        detached->addEvent(resolveFrameToTicks(*detached, TimeFrameIndex{TestStochastic::kDefaultMaxFrameIndex}));
         (void) range_view->size();
         (void) id_view->size();
 
@@ -134,7 +143,7 @@ struct EventMethodCatalog {
             std::string const & key,
             DigitalEventSeries & primary,
             std::mt19937_64 & rng) {
-        primary.addEvent(TestStochastic::randomFrame(rng));
+        primary.addEvent(resolveFrameToTicks(primary, TestStochastic::randomFrame(rng)));
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
                 .scope = makeTargetScope(key),
@@ -152,13 +161,13 @@ struct EventMethodCatalog {
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
-        (void) primary.copyByEntityIds(*dst_ptr, subset, TestStochastic::randomNotify(rng));
+        (void) primary.copyByEntityIdsWithReceipt(*dst_ptr, subset, TestStochastic::randomNotify(rng));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PureMint,
                 .scope = makeCopyScope(dst_key, key),
                 .type_name = kType,
-                .method_name = "copyByEntityIds"};
+                .method_name = "copyByEntityIdsWithReceipt"};
     }
 
     static MethodInvocationOutcome invokeRemoveEvent(
@@ -172,7 +181,7 @@ struct EventMethodCatalog {
             t = TimeFrameIndex{
                     snap.elements[TestStochastic::randomIndex(rng, snap.elements.size())].time_value};
         }
-        (void) primary.removeEvent(t);
+        (void) primary.removeEvent(resolveFrameToTicks(primary, t));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
@@ -189,13 +198,13 @@ struct EventMethodCatalog {
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
-        (void) primary.deleteByEntityIds(subset, TestStochastic::randomNotify(rng));
+        (void) primary.deleteByEntityIdsWithReceipt(subset, TestStochastic::randomNotify(rng));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::MonotonicTombstone,
                 .scope = makeTargetScope(key),
                 .type_name = kType,
-                .method_name = "deleteByEntityIds"};
+                .method_name = "deleteByEntityIdsWithReceipt"};
     }
 
     static MethodInvocationOutcome invokeClear(
@@ -222,13 +231,13 @@ struct EventMethodCatalog {
         auto const live_ids = currentContainerIds(session, key);
         auto const subset = TestStochastic::pickRandomEntityIdSubset(
                 live_ids, session.current_snapshot.max_allocated_entity_id, rng, 3U);
-        (void) primary.moveByEntityIds(*dst_ptr, subset, TestStochastic::randomNotify(rng));
+        (void) primary.moveByEntityIdsWithReceipt(*dst_ptr, subset, TestStochastic::randomNotify(rng));
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::PartitionTransfer,
                 .scope = makeTransferScope(key, dst_key),
                 .type_name = kType,
-                .method_name = "moveByEntityIds"};
+                .method_name = "moveByEntityIdsWithReceipt"};
     }
 
     static constexpr std::array<DataObjectMethodEntry<DigitalEventSeries>, 9> kEntries = {{
@@ -236,11 +245,11 @@ struct EventMethodCatalog {
             {.type_name = kType, .method_name = "viewInRange_and_viewTimesInRange", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeViewInRange},
             {.type_name = kType, .method_name = "createView_createFullView_and_materialize", .declared_contract = IdentityContract::IdentityInvariant, .invoke = &invokeCreateViewsAndMaterialize},
             {.type_name = kType, .method_name = "addEvent", .declared_contract = IdentityContract::PureMint, .invoke = &invokeAddEvent},
-            {.type_name = kType, .method_name = "copyByEntityIds", .declared_contract = IdentityContract::PureMint, .invoke = &invokeCopyByEntityIds},
+            {.type_name = kType, .method_name = "copyByEntityIdsWithReceipt", .declared_contract = IdentityContract::PureMint, .invoke = &invokeCopyByEntityIds},
             {.type_name = kType, .method_name = "removeEvent", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeRemoveEvent},
-            {.type_name = kType, .method_name = "deleteByEntityIds", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeDeleteByEntityIds},
+            {.type_name = kType, .method_name = "deleteByEntityIdsWithReceipt", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeDeleteByEntityIds},
             {.type_name = kType, .method_name = "clear", .declared_contract = IdentityContract::MonotonicTombstone, .invoke = &invokeClear},
-            {.type_name = kType, .method_name = "moveByEntityIds", .declared_contract = IdentityContract::PartitionTransfer, .invoke = &invokeMoveByEntityIds},
+            {.type_name = kType, .method_name = "moveByEntityIdsWithReceipt", .declared_contract = IdentityContract::PartitionTransfer, .invoke = &invokeMoveByEntityIds},
     }};
 };
 

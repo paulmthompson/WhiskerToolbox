@@ -1,6 +1,19 @@
 #ifndef ANALOG_TIME_SERIES_STATISTICS_HPP
 #define ANALOG_TIME_SERIES_STATISTICS_HPP
 
+/**
+ * @file statistics.hpp
+ * @brief Summary statistics (mean, standard deviation, min, max) over numeric ranges and AnalogTimeSeries.
+ *
+ * Provides generic C++20 range statistics alongside convenience overloads over whole
+ * `AnalogTimeSeries` objects, contiguous sample index sub-spans, and inclusive physical
+ * `ClockTicks` windows (`calculate_*_in_time_range`).
+ *
+ * @note Owns stateless summary statistics over `AnalogTimeSeries` and numeric ranges; does not
+ *       own storage backends, caching, or upper-tier transform registration.
+ */
+
+#include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
@@ -31,19 +44,19 @@ class AnalogTimeSeries;
  */
 template<std::ranges::input_range Range>
     requires std::convertible_to<std::ranges::range_value_t<Range>, float>
-float calculate_mean(Range&& range) {
+float calculate_mean(Range && range) {
     if (std::ranges::empty(range)) {
         return std::numeric_limits<float>::quiet_NaN();
     }
 
     float sum = 0.0f;
     size_t count = 0;
-    
-    for (auto const& value : range) {
+
+    for (auto const & value: range) {
         sum += static_cast<float>(value);
         ++count;
     }
-    
+
     if (count == 0) {
         return std::numeric_limits<float>::quiet_NaN();
     }
@@ -94,18 +107,16 @@ float calculate_mean(AnalogTimeSeries const & series);
 float calculate_mean(AnalogTimeSeries const & series, int64_t start, int64_t end);
 
 /**
- * @brief Calculate the mean value of an AnalogTimeSeries within a TimeFrameIndex range
- * 
- * This function uses the new getDataInTimeFrameIndexRange functionality to efficiently
- * calculate the mean for data points where TimeFrameIndex >= start_time and <= end_time.
- * It automatically handles boundary approximation if exact times don't exist.
- * 
+ * @brief Calculate the mean value of an AnalogTimeSeries within an inclusive physical `ClockTicks` range.
+ *
+ * Queries the series via `getDataInRange(start_time, end_time)` (1:1 fallback when unbound).
+ *
  * @param series The time series to calculate the mean from
- * @param start_time The start TimeFrameIndex (inclusive boundary)
- * @param end_time The end TimeFrameIndex (inclusive boundary)
- * @return float The mean value in the specified time range
+ * @param start_time The start physical `ClockTicks` timestamp (inclusive boundary)
+ * @param end_time The end physical `ClockTicks` timestamp (inclusive boundary)
+ * @return float The mean value in the specified time range (NaN if empty)
  */
-float calculate_mean_in_time_range(AnalogTimeSeries const & series, TimeFrameIndex start_time, TimeFrameIndex end_time);
+float calculate_mean_in_time_range(AnalogTimeSeries const & series, ClockTicks start_time, ClockTicks end_time);
 
 // ========== Standard Deviation ==========
 
@@ -121,7 +132,7 @@ float calculate_mean_in_time_range(AnalogTimeSeries const & series, TimeFrameInd
  */
 template<std::ranges::forward_range Range>
     requires std::convertible_to<std::ranges::range_value_t<Range>, float>
-float calculate_std_dev(Range&& range) {
+float calculate_std_dev(Range && range) {
     if (std::ranges::empty(range)) {
         return std::numeric_limits<float>::quiet_NaN();
     }
@@ -135,13 +146,13 @@ float calculate_std_dev(Range&& range) {
     // Calculate variance
     float sum = 0.0f;
     size_t count = 0;
-    
-    for (auto const& value : range) {
+
+    for (auto const & value: range) {
         float const diff = static_cast<float>(value) - mean;
         sum += diff * diff;
         ++count;
     }
-    
+
     if (count == 0) {
         return std::numeric_limits<float>::quiet_NaN();
     }
@@ -192,18 +203,16 @@ float calculate_std_dev(AnalogTimeSeries const & series);
 float calculate_std_dev(AnalogTimeSeries const & series, int64_t start, int64_t end);
 
 /**
- * @brief Calculate the standard deviation of an AnalogTimeSeries within a TimeFrameIndex range
- * 
- * This function uses the getDataInTimeFrameIndexRange functionality to efficiently
- * calculate the standard deviation for data points where TimeFrameIndex >= start_time and <= end_time.
- * It automatically handles boundary approximation if exact times don't exist.
- * 
+ * @brief Calculate the standard deviation of an AnalogTimeSeries within an inclusive physical `ClockTicks` range.
+ *
+ * Queries the series via `getDataInRange(start_time, end_time)` (1:1 fallback when unbound).
+ *
  * @param series The time series to calculate the standard deviation from
- * @param start_time The start TimeFrameIndex (inclusive boundary)
- * @param end_time The end TimeFrameIndex (inclusive boundary)
- * @return float The standard deviation in the specified time range
+ * @param start_time The start physical `ClockTicks` timestamp (inclusive boundary)
+ * @param end_time The end physical `ClockTicks` timestamp (inclusive boundary)
+ * @return float The standard deviation in the specified time range (NaN if empty)
  */
-float calculate_std_dev_in_time_range(AnalogTimeSeries const & series, TimeFrameIndex start_time, TimeFrameIndex end_time);
+float calculate_std_dev_in_time_range(AnalogTimeSeries const & series, ClockTicks start_time, ClockTicks end_time);
 
 /**
  * @brief Calculate an approximate standard deviation using systematic sampling
@@ -238,21 +247,21 @@ float calculate_std_dev_adaptive(AnalogTimeSeries const & series,
                                  float convergence_tolerance = 0.01f);
 
 /**
- * @brief Calculate an approximate standard deviation using systematic sampling within a TimeFrameIndex range
+ * @brief Calculate an approximate standard deviation using systematic sampling within an inclusive physical `ClockTicks` range.
  *
- * Uses systematic sampling on the data within the specified time range to estimate standard deviation efficiently.
- * If the sample size would be below the minimum threshold, falls back to exact calculation.
+ * Queries the series via `getDataInRange(start_time, end_time)`. If the sample size would be
+ * below the minimum threshold, falls back to exact calculation.
  *
  * @param series The time series to calculate the standard deviation from
- * @param start_time The start TimeFrameIndex (inclusive boundary)
- * @param end_time The end TimeFrameIndex (inclusive boundary)
+ * @param start_time The start physical `ClockTicks` timestamp (inclusive boundary)
+ * @param end_time The end physical `ClockTicks` timestamp (inclusive boundary)
  * @param sample_percentage Percentage of data to sample (e.g., 0.1 for 0.1%)
  * @param min_sample_threshold Minimum number of samples before falling back to exact calculation
- * @return float The approximate standard deviation in the specified time range
+ * @return float The approximate standard deviation in the specified time range (NaN if empty)
  */
 float calculate_std_dev_approximate_in_time_range(AnalogTimeSeries const & series,
-                                                  TimeFrameIndex start_time,
-                                                  TimeFrameIndex end_time,
+                                                  ClockTicks start_time,
+                                                  ClockTicks end_time,
                                                   float sample_percentage = 0.1f,
                                                   size_t min_sample_threshold = 1000);
 
@@ -270,7 +279,7 @@ float calculate_std_dev_approximate_in_time_range(AnalogTimeSeries const & serie
  */
 template<std::ranges::forward_range Range>
     requires std::convertible_to<std::ranges::range_value_t<Range>, float>
-float calculate_min(Range&& range) {
+float calculate_min(Range && range) {
     if (std::ranges::empty(range)) {
         return std::numeric_limits<float>::quiet_NaN();
     }
@@ -326,18 +335,16 @@ float calculate_min(AnalogTimeSeries const & series);
 float calculate_min(AnalogTimeSeries const & series, int64_t start, int64_t end);
 
 /**
- * @brief Calculate the minimum value of an AnalogTimeSeries within a TimeFrameIndex range
- * 
- * This function uses the getDataInTimeFrameIndexRange functionality to efficiently
- * calculate the minimum for data points where TimeFrameIndex >= start_time and <= end_time.
- * It automatically handles boundary approximation if exact times don't exist.
- * 
+ * @brief Calculate the minimum value of an AnalogTimeSeries within an inclusive physical `ClockTicks` range.
+ *
+ * Queries the series via `getDataInRange(start_time, end_time)` (1:1 fallback when unbound).
+ *
  * @param series The time series to calculate the minimum from
- * @param start_time The start TimeFrameIndex (inclusive boundary)
- * @param end_time The end TimeFrameIndex (inclusive boundary)
- * @return float The minimum value in the specified time range
+ * @param start_time The start physical `ClockTicks` timestamp (inclusive boundary)
+ * @param end_time The end physical `ClockTicks` timestamp (inclusive boundary)
+ * @return float The minimum value in the specified time range (NaN if empty)
  */
-float calculate_min_in_time_range(AnalogTimeSeries const & series, TimeFrameIndex start_time, TimeFrameIndex end_time);
+float calculate_min_in_time_range(AnalogTimeSeries const & series, ClockTicks start_time, ClockTicks end_time);
 
 // ========== Maximum ==========
 
@@ -353,7 +360,7 @@ float calculate_min_in_time_range(AnalogTimeSeries const & series, TimeFrameInde
  */
 template<std::ranges::forward_range Range>
     requires std::convertible_to<std::ranges::range_value_t<Range>, float>
-float calculate_max(Range&& range) {
+float calculate_max(Range && range) {
     if (std::ranges::empty(range)) {
         return std::numeric_limits<float>::quiet_NaN();
     }
@@ -409,18 +416,16 @@ float calculate_max(AnalogTimeSeries const & series);
 float calculate_max(AnalogTimeSeries const & series, int64_t start, int64_t end);
 
 /**
- * @brief Calculate the maximum value of an AnalogTimeSeries within a TimeFrameIndex range
- * 
- * This function uses the getDataInTimeFrameIndexRange functionality to efficiently
- * calculate the maximum for data points where TimeFrameIndex >= start_time and <= end_time.
- * It automatically handles boundary approximation if exact times don't exist.
- * 
+ * @brief Calculate the maximum value of an AnalogTimeSeries within an inclusive physical `ClockTicks` range.
+ *
+ * Queries the series via `getDataInRange(start_time, end_time)` (1:1 fallback when unbound).
+ *
  * @param series The time series to calculate the maximum from
- * @param start_time The start TimeFrameIndex (inclusive boundary)
- * @param end_time The end TimeFrameIndex (inclusive boundary)
- * @return float The maximum value in the specified time range
+ * @param start_time The start physical `ClockTicks` timestamp (inclusive boundary)
+ * @param end_time The end physical `ClockTicks` timestamp (inclusive boundary)
+ * @return float The maximum value in the specified time range (NaN if empty)
  */
-float calculate_max_in_time_range(AnalogTimeSeries const & series, TimeFrameIndex start_time, TimeFrameIndex end_time);
+float calculate_max_in_time_range(AnalogTimeSeries const & series, ClockTicks start_time, ClockTicks end_time);
 
 
 #endif// ANALOG_TIME_SERIES_STATISTICS_HPP

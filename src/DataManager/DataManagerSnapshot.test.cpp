@@ -77,10 +77,11 @@ TEST_CASE("snapshotDataManager captures LineData key and count",
 TEST_CASE("snapshotDataManager captures DigitalIntervalSeries",
           "[snapshot]") {
     DataManager dm;
+    dm.setTime(TimeKey("time"), createLinearTimeFrame(100), /*overwrite=*/true);
     dm.setData<DigitalIntervalSeries>("intervals", TimeKey("time"));
     auto ivs = dm.getData<DigitalIntervalSeries>("intervals");
-    ivs->addEvent(TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)});
-    ivs->addEvent(TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)});
+    ivs->addEvent(ClockTicksInterval{ClockTicks{10}, ClockTicks{20}});
+    ivs->addEvent(ClockTicksInterval{ClockTicks{30}, ClockTicks{40}});
 
     auto snap = snapshotDataManager(dm);
 
@@ -91,11 +92,12 @@ TEST_CASE("snapshotDataManager captures DigitalIntervalSeries",
 TEST_CASE("snapshotDataManager captures DigitalEventSeries",
           "[snapshot]") {
     DataManager dm;
+    dm.setTime(TimeKey("time"), createLinearTimeFrame(100), /*overwrite=*/true);
     dm.setData<DigitalEventSeries>("events", TimeKey("time"));
     auto evs = dm.getData<DigitalEventSeries>("events");
-    evs->addEvent(TimeFrameIndex(5));
-    evs->addEvent(TimeFrameIndex(15));
-    evs->addEvent(TimeFrameIndex(25));
+    evs->addEvent(ClockTicks{5});
+    evs->addEvent(ClockTicks{15});
+    evs->addEvent(ClockTicks{25});
 
     auto snap = snapshotDataManager(dm);
 
@@ -280,6 +282,7 @@ TEST_CASE("golden trace: MoveByTimeRange moves entities and changes snapshot",
 TEST_CASE("golden trace: AddInterval creates series and adds interval",
           "[snapshot][golden-trace]") {
     auto dm = std::make_shared<DataManager>();
+    dm->setTime(TimeKey("time"), createLinearTimeFrame(500), /*overwrite=*/true);
 
     auto const json = R"({
         "name": "add_interval_trace",

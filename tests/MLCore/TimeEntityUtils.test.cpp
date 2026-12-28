@@ -54,12 +54,14 @@ std::vector<TimeFrameIndex> makeFrames(std::vector<int64_t> const & values) {
  */
 std::shared_ptr<DigitalIntervalSeries> makeIntervalSeries(
         std::vector<std::pair<int64_t, int64_t>> const & intervals_vec) {
-    auto series = std::make_shared<DigitalIntervalSeries>();
+    std::vector<TimeFrameInterval> intervals;
+    intervals.reserve(intervals_vec.size());
     int64_t max_end = 0;
     for (auto const & [s, e]: intervals_vec) {
-        series->addEvent(TimeFrameIndex(s), TimeFrameIndex(e));
+        intervals.push_back(TimeFrameInterval{TimeFrameIndex(s), TimeFrameIndex(e)});
         max_end = std::max({max_end, s, e});
     }
+    auto series = std::make_shared<DigitalIntervalSeries>(std::move(intervals));
     series->setTimeFrame(createLinearTimeFrame(static_cast<std::size_t>(max_end + 1)));
     return series;
 }

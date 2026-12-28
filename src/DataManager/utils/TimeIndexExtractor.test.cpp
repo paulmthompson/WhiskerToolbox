@@ -101,10 +101,11 @@ TEST_CASE("extractTimeIndices - DigitalIntervalSeries", "[TimeIndexExtractor][Di
     auto dm = makeDataManager();
 
     SECTION("Returns interval start times") {
-        auto intervals = std::make_shared<DigitalIntervalSeries>();
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(200)});
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex(300), TimeFrameIndex(400)});
-        intervals->addEvent(TimeFrameInterval{TimeFrameIndex(500), TimeFrameIndex(600)});
+        auto intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex(100), TimeFrameIndex(200)},
+                        TimeFrameInterval{TimeFrameIndex(300), TimeFrameIndex(400)},
+                        TimeFrameInterval{TimeFrameIndex(500), TimeFrameIndex(600)}});
         dm->setData<DigitalIntervalSeries>("intervals_key", intervals, TimeKey("time"));
 
         auto result = extractTimeIndices(*dm, "intervals_key");

@@ -92,19 +92,16 @@ private:
      */
     void createBehaviorIntervals() {
         // Create behavior periods: exploration, rest, exploration
-        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>();
-
-        // Exploration period 1: time 10-25
-        behavior_intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(25));
-
-        // Rest period: time 30-40
-        behavior_intervals->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));
-
-        // Exploration period 2: time 50-70
-        behavior_intervals->addEvent(TimeFrameIndex(50), TimeFrameIndex(70));
-
-        // Social interaction: time 80-95
-        behavior_intervals->addEvent(TimeFrameIndex(80), TimeFrameIndex(95));
+        auto behavior_intervals = std::make_shared<DigitalIntervalSeries>(
+                std::vector<TimeFrameInterval>{
+                        // Exploration period 1: time 10-25
+                        TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(25)},
+                        // Rest period: time 30-40
+                        TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)},
+                        // Exploration period 2: time 50-70
+                        TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(70)},
+                        // Social interaction: time 80-95
+                        TimeFrameInterval{TimeFrameIndex(80), TimeFrameIndex(95)}});
 
         m_data_manager->setData<DigitalIntervalSeries>("BehaviorPeriods", behavior_intervals, TimeKey("behavior_time"));
     }
@@ -261,8 +258,9 @@ TEST_CASE("DM - TV - EventInIntervalComputer Basic Functionality", "[EventInInte
     DataManager dm;
 
     SECTION("Presence operation - detect events in intervals") {
-        // Create time frame
-        std::vector<int> timeValues = {};
+        // Create uniform time frame where index i maps to clock tick i
+        std::vector<int> timeValues(11);
+        std::ranges::iota(timeValues, 0);
         auto timeFrame = std::make_shared<TimeFrame>(timeValues);
         dm.setTime(TimeKey("test_time"), timeFrame, true);
 
@@ -304,8 +302,9 @@ TEST_CASE("DM - TV - EventInIntervalComputer Basic Functionality", "[EventInInte
     }
 
     SECTION("Count operation - count events in intervals") {
-        // Create time frame
-        std::vector<int> timeValues = {};
+        // Create uniform time frame where index i maps to clock tick i
+        std::vector<int> timeValues(11);
+        std::ranges::iota(timeValues, 0);
         auto timeFrame = std::make_shared<TimeFrame>(timeValues);
 
         dm.setTime(TimeKey("test_time"), timeFrame, true);
@@ -457,8 +456,9 @@ TEST_CASE("DM - TV - EventInIntervalComputer Edge Cases", "[EventInIntervalCompu
     }
 
     SECTION("Single event scenarios") {
-        // Create time frame
-        std::vector<int> timeValues = {};
+        // Create uniform time frame where index i maps to clock tick i
+        std::vector<int> timeValues(6);
+        std::ranges::iota(timeValues, 0);
         auto timeFrame = std::make_shared<TimeFrame>(timeValues);
         dm.setTime(TimeKey("test_time"), timeFrame, true);
 
@@ -503,8 +503,9 @@ TEST_CASE("DM - TV - EventInIntervalComputer Edge Cases", "[EventInIntervalCompu
     }
 
     SECTION("Zero-length intervals") {
-        // Create time frame
-        std::vector<int> timeValues = {};
+        // Create uniform time frame where index i maps to clock tick i
+        std::vector<int> timeValues(6);
+        std::ranges::iota(timeValues, 0);
         auto timeFrame = std::make_shared<TimeFrame>(timeValues);
         dm.setTime(TimeKey("test_time"), timeFrame, true);
 
@@ -624,13 +625,12 @@ TEST_CASE_METHOD(EventInIntervalTestFixture, "DM - TV - EventInIntervalComputer 
         REQUIRE(behavior_source != nullptr);
 
         auto behavior_time_frame = dm.getTime(TimeKey("behavior_time"));
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(100), *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         // Convert to TimeFrameIntervals for row selector
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         REQUIRE(row_intervals.size() == 4);
@@ -1241,8 +1241,9 @@ TEST_CASE("DM - TV - EventInIntervalComputer Complex Scenarios", "[EventInInterv
     }
 
     SECTION("Events at interval boundaries") {
-        // Create time frame
-        std::vector<int> timeValues = {};
+        // Create uniform time frame where index i maps to clock tick i
+        std::vector<int> timeValues(11);
+        std::ranges::iota(timeValues, 0);
         auto timeFrame = std::make_shared<TimeFrame>(timeValues);
         dm.setTime(TimeKey("test_time"), timeFrame, true);
 
@@ -1448,14 +1449,12 @@ TEST_CASE_METHOD(EventTableRegistryTestFixture, "DM - TV - EventInIntervalComput
 
         // Get the behavior intervals to use as row selector
         auto behavior_time_frame = dm.getTime(TimeKey("behavior_time"));
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(100), *behavior_time_frame);
-
+        auto behavior_intervals = behavior_source->view();
 
         // Convert to TimeFrameIntervals for row selector
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         REQUIRE(row_intervals.size() == 4);
@@ -1540,12 +1539,11 @@ TEST_CASE_METHOD(EventTableRegistryTestFixture, "DM - TV - EventInIntervalComput
 
         // Create row selector from behavior intervals
         auto behavior_time_frame = dm.getTime(TimeKey("behavior_time"));
-        auto behavior_intervals = behavior_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(100), *behavior_time_frame);
+        auto behavior_intervals = behavior_source->view();
 
         std::vector<TimeFrameInterval> row_intervals;
-        for (auto const & interval: behavior_intervals) {
-            row_intervals.push_back(toTimeFrameInterval(interval, *behavior_time_frame));
+        for (auto const & interval_with_id: behavior_intervals) {
+            row_intervals.push_back(toTimeFrameInterval(interval_with_id.interval, *behavior_time_frame));
         }
 
         auto row_selector = std::make_unique<IntervalSelector>(row_intervals, behavior_time_frame);
