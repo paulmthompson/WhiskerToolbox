@@ -173,7 +173,7 @@ private:
   - `src/DataManager/utils/TableView/adapters/AnalogDataAdapter.cpp` (line 34): project `[start, end]` through `target_timeFrame` → `m_analogData->getDataInRange(ticks_range)`.
   - `src/DataManager/transforms/AnalogTimeSeries/Analog_Interval_Peak/analog_interval_peak.cpp` (lines 101–102) & `src/TransformsV2/algorithms/AnalogIntervalPeak/AnalogIntervalPeak.cpp` (lines 101–102): project search range to `ClockTicksInterval` → `getTimeValueSpanInRange(ticks_range)`.
   - `src/TransformsV2/core/TensorColumnBuilders.cpp` (lines 317, 359): project row/offset index through `src->getTimeFrame()` → `src->getAtTime(ticks, ClockLookupMode::Exact)` (matching the `RaggedAnalogTimeSeries` branch).
-- [ ] **1.2 `createView` Unification & Python Bindings (3 files):**
+- [x] **1.2 `createView` Unification & Python Bindings (3 files):**
   - `src/DataManager/utils/DataManagerTemporalSubset.cpp` (line 57): fold `AnalogTimeSeries` into the unified `ClockTicks` `T::createView` branch.
   - `src/GatherResult/GatherResult.hpp`: route `AnalogTimeSeries` through `ClockTicksViewableDataType` and delete the now-obsolete `ViewableDataType` (`TimeFrameIndex`) concept.
   - `src/python_bindings/bind_analog.cpp` & `bindings.test.cpp`: expose primary `ClockTicks` / `ClockTicksInterval` overloads for `getAtTime` and `getDataInRange`, keeping backwards-compatible `TimeFrameIndex` overloads delegating through `resolveIndexForSelf` → public `ClockTicks` C++ API.

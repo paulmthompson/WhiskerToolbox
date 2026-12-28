@@ -29,8 +29,8 @@
  * @code
  * static std::shared_ptr<T> createView(
  *     std::shared_ptr<T const> source,
- *     TimeFrameIndex start,
- *     TimeFrameIndex end);
+ *     ClockTicks start,
+ *     ClockTicks end);
  * @endcode
  *
  * This includes:
@@ -97,31 +97,6 @@
 // =============================================================================
 
 namespace Neuralyzer::Gather {
-
-/**
- * @brief Concept for types that support zero-copy view creation
- *
- * Requires a static createView() method that takes a source shared_ptr
- * and start/end TimeFrameIndex values.
- */
-template<typename T>
-concept ViewableDataType = requires(
-        std::shared_ptr<T> source,
-        TimeFrameIndex start,
-        TimeFrameIndex end) {
-    { T::createView(source, start, end) } -> std::same_as<std::shared_ptr<T>>;
-};
-
-/**
- * @brief Concept for types that support int64_t-based view creation.
- */
-template<typename T>
-concept ViewableDataTypeInt64 = requires(
-        std::shared_ptr<T> source,
-        int64_t start,
-        int64_t end) {
-    { T::createView(source, start, end) } -> std::same_as<std::shared_ptr<T>>;
-};
 
 /**
  * @brief Concept for types that support physical ClockTicks zero-copy view creation.
@@ -280,13 +255,10 @@ public:
      * @param alignment_points Optional row-aligned alignment events
      * @return GatherResult containing views for each interval
      *
-     * @note Requires T to satisfy ClockTicksViewableDataType, ViewableDataType,
-     *       or ViewableDataTypeInt64.
+     * @note Requires T to satisfy ClockTicksViewableDataType.
      */
     template<typename U = T>
-        requires Neuralyzer::Gather::ClockTicksViewableDataType<U> ||
-                 Neuralyzer::Gather::ViewableDataType<U> ||
-                 Neuralyzer::Gather::ViewableDataTypeInt64<U>
+        requires Neuralyzer::Gather::ClockTicksViewableDataType<U>
     static GatherResult create(
             std::shared_ptr<U> source,
             std::shared_ptr<DigitalIntervalSeries const> windows,
@@ -840,38 +812,6 @@ private:
     }
 
     /**
-     * @brief Create one row DataObject with TimeFrameIndex view bounds.
-     *
-     * @pre `source` must be non-null and `query_interval` must be expressed in source coordinates.
-     * @post Returns a row object created by the DataObject view API.
-     */
-    template<typename U>
-        requires Neuralyzer::Gather::ViewableDataType<U>
-    static std::shared_ptr<U> _createRowForQueryInterval(
-            std::shared_ptr<U> const & source,
-            TimeFrameInterval const & query_interval) {
-        return U::createView(
-                source,
-                query_interval.start,
-                query_interval.end);
-    }
-
-    /**
-     * @brief Create one row DataObject with int64 view bounds.
-     *
-     * @pre `source` must be non-null and `query_interval` must be expressed in source coordinates.
-     * @post Returns a row object created by the DataObject view API.
-     */
-    template<typename U>
-        requires Neuralyzer::Gather::ViewableDataTypeInt64<U> &&
-                 (!Neuralyzer::Gather::ViewableDataType<U>)
-    static std::shared_ptr<U> _createRowForQueryInterval(
-            std::shared_ptr<U> const & source,
-            TimeFrameInterval const & query_interval) {
-        return U::createView(source, query_interval.start, query_interval.end);
-    }
-
-    /**
      * @brief Create a GatherResult from prepared windows and optional alignment points.
      *
      * @pre `source` and `windows` must be non-null. If supplied, `alignment_points`
@@ -911,20 +851,16 @@ private:
                     window_tf,
                     source_tf);
             result._query_intervals.push_back(query_interval);
-            if constexpr (Neuralyzer::Gather::ClockTicksViewableDataType<U>) {
-                if (window_tf->getTotalFrameCount() > 0) {
-                    result._views.push_back(U::createView(
-                            result._source,
-                            window_tf->getTimeAtIndex(stored.start),
-                            window_tf->getTimeAtIndex(stored.end)));
-                } else {
-                    result._views.push_back(U::createView(
-                            result._source,
-                            ClockTicks{query_interval.start.getValue()},
-                            ClockTicks{query_interval.end.getValue()}));
-                }
+            if (window_tf->getTotalFrameCount() > 0) {
+                result._views.push_back(U::createView(
+                        result._source,
+                        window_tf->getTimeAtIndex(stored.start),
+                        window_tf->getTimeAtIndex(stored.end)));
             } else {
-                result._views.push_back(_createRowForQueryInterval<U>(result._source, query_interval));
+                result._views.push_back(U::createView(
+                        result._source,
+                        ClockTicks{query_interval.start.getValue()},
+                        ClockTicks{query_interval.end.getValue()}));
             }
         }
 

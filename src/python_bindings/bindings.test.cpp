@@ -162,6 +162,19 @@ print(val)
     auto r = engine().execute("print(val)");
     REQUIRE(r.success);
     REQUIRE(r.stdout_text.find("20") != std::string::npos);
+
+    auto r2 = run(R"(
+tf = wt.TimeFrame([0, 10, 20])
+ts_clk = wt.AnalogTimeSeries([10.0, 20.0, 30.0], [wt.TimeFrameIndex(i) for i in range(3)])
+ts_clk.setTimeFrame(tf)
+assert ts_clk.getAtTime(wt.ClockTicks(10), wt.ClockLookupMode.Exact) == 20.0
+assert ts_clk.getAtTime(wt.ClockTicks(11), wt.ClockLookupMode.Exact) is None
+assert ts_clk.getAtTime(wt.ClockTicks(11), wt.ClockLookupMode.Nearest) == 20.0
+assert ts_clk.getAtTime(wt.ClockTicks(11)) == 20.0
+assert ts_clk.getAtTime(wt.TimeFrameIndex(2)) == 30.0
+print("ok")
+)");
+    REQUIRE(r2.stdout_text == "ok\n");
 }
 
 // ── DigitalEventSeries ─────────────────────────────────────────────────────
