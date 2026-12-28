@@ -137,6 +137,87 @@ inline void annotateUpsampleTimeFrameSchema(ParameterSchema & schema) {
     overwrite.is_advanced = true;
 }
 
+inline void annotateDeclareTimeFrameSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "time_key").tooltip =
+            "TimeFrame clock key to pre-declare as an empty placeholder if not already present";
+
+    auto & reject = requireField(schema, "reject_if_populated");
+    reject.tooltip =
+            "Fail when time_key already exists with > 0 frames instead of leaving it untouched";
+    reject.is_advanced = true;
+}
+
+inline void annotateCreateLinearTimeFrameSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "output_time_key").tooltip =
+            "Target TimeFrame key to register with uniform linear ticks";
+
+    auto & count = requireField(schema, "count");
+    count.tooltip = "Total number of clock frames (> 0 and <= 10000000)";
+    count.min_value = 1.0;
+    count.max_value = 10000000.0;
+
+    auto & start_tick = requireField(schema, "start_tick");
+    start_tick.tooltip = "Initial ClockTicks timestamp at TimeFrameIndex(0) (defaults to 0)";
+    start_tick.is_advanced = true;
+
+    auto & step_ticks = requireField(schema, "step_ticks");
+    step_ticks.tooltip = "Strictly positive ClockTicks step per sample (defaults to 1)";
+    step_ticks.min_value = 1.0;
+    step_ticks.is_advanced = true;
+
+    auto & overwrite = requireField(schema, "overwrite");
+    overwrite.tooltip = "Replace an existing TimeFrame at output_time_key (defaults to true)";
+    overwrite.is_advanced = true;
+}
+
+inline void annotateCreateDerivedTimeFrameSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "output_time_key").tooltip =
+            "Target TimeFrame key to register with derived ClockTicks";
+    requireField(schema, "source_time_key").tooltip =
+            "Source TimeFrame key whose ClockTicks are indexed by source_series_key";
+    requireField(schema, "source_series_key").tooltip =
+            "DataManager key of the DigitalIntervalSeries or DigitalEventSeries providing indices";
+
+    auto & source_type = requireField(schema, "source_type");
+    source_type.tooltip =
+            "Series kind of source_series_key (\"interval\", \"interval_series\", \"event\", or \"event_series\")";
+    source_type.allowed_values = {"interval", "interval_series", "event", "event_series"};
+
+    auto & edge = requireField(schema, "edge");
+    edge.tooltip =
+            "Interval boundary to sample when source_type is an interval series (\"start\" or \"end\")";
+    edge.allowed_values = {"start", "end"};
+    edge.is_advanced = true;
+
+    auto & overwrite = requireField(schema, "overwrite");
+    overwrite.tooltip = "Replace an existing TimeFrame at output_time_key (defaults to true)";
+    overwrite.is_advanced = true;
+}
+
+inline void annotateCreateMaxValueTimeFrameSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "output_time_key").tooltip =
+            "Target TimeFrame key to register spanning [start_value .. max_index]";
+    requireField(schema, "source_data_key").tooltip =
+            "Hosted frame-indexed DataManager key whose storage TimeFrameIndex bounds define max_index";
+
+    auto & start_value = requireField(schema, "start_value");
+    start_value.tooltip =
+            "Initial tick value at TimeFrameIndex(0), must be <= max storage index (defaults to 0)";
+    start_value.is_advanced = true;
+
+    auto & overwrite = requireField(schema, "overwrite");
+    overwrite.tooltip = "Replace an existing TimeFrame at output_time_key (defaults to true)";
+    overwrite.is_advanced = true;
+}
+
 inline void annotateLoadDataSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 

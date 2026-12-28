@@ -55,6 +55,14 @@ set(COMMAND_SOURCES
         CopyByTimeRange.cpp
         AdvanceFrame.hpp
         AdvanceFrame.cpp
+        DeclareTimeFrame.hpp
+        DeclareTimeFrame.cpp
+        CreateLinearTimeFrame.hpp
+        CreateLinearTimeFrame.cpp
+        CreateDerivedTimeFrame.hpp
+        CreateDerivedTimeFrame.cpp
+        CreateMaxValueTimeFrame.hpp
+        CreateMaxValueTimeFrame.cpp
         UpsampleTimeFrame.hpp
         UpsampleTimeFrame.cpp
         ForEachKey.hpp

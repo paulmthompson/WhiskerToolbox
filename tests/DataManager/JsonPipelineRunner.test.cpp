@@ -1574,3 +1574,46 @@ TEST_CASE("JsonPipelineOptions::m_command_observer observes commands[] and saves
     REQUIRE(collector.before_names == std::vector<std::string>{"AddInterval", "SaveData"});
     REQUIRE(collector.after_names == std::vector<std::string>{"AddInterval", "SaveData"});
 }
+
+TEST_CASE("validateJsonPipeline accepts DeclareTimeFrame and Create*TimeFrame commands in commands section",
+          "[DataManager][JsonPipeline][validate][TimeFrame]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    nlohmann::json const config = {
+            {"schema_version", 2},
+            {"commands",
+             nlohmann::json::array({
+                     {{"command_name", "DeclareTimeFrame"},
+                      {"parameters", {{"time_key", "synth_max"}}}},
+                     {{"command_name", "CreateLinearTimeFrame"},
+                      {"parameters",
+                       {{"output_time_key", "daq_linear"},
+                        {"count", 1000},
+                        {"start_tick", 0},
+                        {"step_ticks", 10}}}},
+                     {{"command_name", "AddInterval"},
+                      {"parameters",
+                       {{"interval_key", "trials"},
+                        {"start_frame", 10},
+                        {"end_frame", 20},
+                        {"create_if_missing", true}}}},
+                     {{"command_name", "CreateMaxValueTimeFrame"},
+                      {"parameters",
+                       {{"output_time_key", "synth_max"},
+                        {"source_data_key", "trials"}}}},
+                     {{"command_name", "CreateDerivedTimeFrame"},
+                      {"parameters",
+                       {{"output_time_key", "trial_starts"},
+                        {"source_time_key", "daq_linear"},
+                        {"source_series_key", "trials"},
+                        {"source_type", "interval"},
+                        {"edge", "start"}}}},
+             })}};
+
+    ValidatePipelineOptions opts;
+    opts.m_allow_env_fallback = false;
+    auto const res = validateJsonPipeline(config, opts);
+    INFO((res.m_errors.empty() ? std::string{} : res.m_errors.front()));
+    CHECK(res.m_valid);
+    CHECK(res.m_errors.empty());
+}

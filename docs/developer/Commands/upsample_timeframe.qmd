@@ -63,3 +63,12 @@ in `registerTypedCommand`.
 After upsampling a TimeFrame, use TransformsV2 `SincInterpolation` (or similar)
 with `"output_time_key": "camera_time_4x"` to upsample analog data onto the new
 clock. See [TimeFrame roadmap](../TimeFrame/roadmap.md).
+
+## Companion Undoable TimeFrame Commands
+
+Four undoable `TimeFrame` commands complement `UpsampleTimeFrame` for declarative clock registration and synthesis:
+
+- **`DeclareTimeFrame` (`src/Commands/DeclareTimeFrame.{hpp,cpp}`):** Pre-declares an empty 0-frame `TimeFrame` placeholder at `time_key` if not already present (`reject_if_populated` fails on existing populated clocks when `true`, or leaves pre-existing clocks untouched as a no-op when `false`). `undo()` is a no-op when `execute()` left a pre-existing clock untouched and refuses removal while live containers still reference the declared clock's `EntityId`.
+- **`CreateLinearTimeFrame` (`src/Commands/CreateLinearTimeFrame.{hpp,cpp}`):** Synthesizes a uniform monotonic `TimeFrame` (`t_k = start_tick + k * step_ticks` for `k` in `[0, count)`) via `createLinearTimeFrame()`, stamps `ContainerOrigin::Derived`, and captures full rename-safe clock undo state (`_previous_tf`, `_previous_origin`, `_previous_file_origin`).
+- **`CreateDerivedTimeFrame` (`src/Commands/CreateDerivedTimeFrame.{hpp,cpp}`):** Derives a `TimeFrame` from `source_time_key` and a hosted `DigitalIntervalSeries` (`"start"` / `"end"` edge via `getStoredInterval`) or `DigitalEventSeries` (via `getStoredEvent`, rejecting relative-time series cleanly), commits a 2-input `ProvenanceDag` `OpNode` (`OpInputKind::TimeFrameClock` + `OpInputKind::DataContainer`), and supports rename-safe `undo()`.
+- **`CreateMaxValueTimeFrame` (`src/Commands/CreateMaxValueTimeFrame.{hpp,cpp}`):** Queries `DataManager::getStorageTimeBounds(source_data_key)` uniformly across all frame-indexed container types (with zero concrete `DataObject` header dependencies), synthesizes `[start_value .. max_index]` via `createLinearTimeFrame()`, commits a 1-input `ProvenanceDag` `OpNode` (`OpInputKind::DataContainer`), and supports rename-safe `undo()`.

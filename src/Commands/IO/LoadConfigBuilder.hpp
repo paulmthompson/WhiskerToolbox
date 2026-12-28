@@ -1,6 +1,16 @@
 /**
  * @file LoadConfigBuilder.hpp
- * @brief Qt-free builder that extracts clean, portable load JSON configurations from a recorded session.
+ * @brief Qt-free builder that extracts deduplicated, topologically ordered load configurations from a recorded session.
+ *
+ * Scans a `CommandRecorder` trace to recover file-backed container loads (`LoadData` + collapsed
+ * `ChangeImageSize` resizes) alongside clock-creation commands (`CreateLinearTimeFrame`,
+ * `UpsampleTimeFrame`, `CreateMaxValueTimeFrame`, `CreateDerivedTimeFrame`), reconciles them
+ * against live `DataManager` residency, partitions clocks and data into a 4-tier dependency DAG,
+ * and synthesizes forward `DeclareTimeFrame` stubs only when selected data loads bind to selected
+ * downstream data-derived clocks.
+ *
+ * @note Owns session-trace deduplication, clock/data topological ordering, and portable path
+ *       parameterization; interactive selection dialogs belong to presentation widgets.
  */
 
 #ifndef LOAD_CONFIG_BUILDER_HPP
@@ -32,16 +42,17 @@ enum class LoadConfigPathMode {
  * @brief One logical loadable entry extracted from a recorded session.
  *
  * Represents either a `LoadData` command (optionally paired with a collapsed final
- * `ChangeImageSize` command for the same key) or an `UpsampleTimeFrame` command.
+ * `ChangeImageSize` command for the same key) or a `TimeFrame` synthesis command
+ * (`CreateLinearTimeFrame`, `UpsampleTimeFrame`, `CreateMaxValueTimeFrame`, `CreateDerivedTimeFrame`).
  */
 struct LoadConfigItem {
     std::string data_key;                           ///< Target key (or batch base prefix / output TimeKey)
     std::string data_type;                          ///< e.g. "PointData", "AnalogTimeSeries", "TimeFrame"
-    std::string format;                             ///< e.g. "csv", "binary", "uint16_length", "upsample"
-    std::string filepath;                           ///< Source file or directory path (empty for upsampled clocks)
-    std::optional<std::string> time_key;            ///< Target TimeKey (or source_time_key for UpsampleTimeFrame)
+    std::string format;                             ///< e.g. "csv", "binary", "linear", "upsample", "max_value", "derived"
+    std::string filepath;                           ///< Source file or directory path (empty for synthesized clocks)
+    std::optional<std::string> time_key;            ///< Target TimeKey (or source_time_key for Upsample/CreateDerivedTimeFrame)
     bool is_batch = false;                          ///< True when LoadData populated multiple prefixed keys in DataManager
-    CommandDescriptor load_command;                 ///< The LoadData or UpsampleTimeFrame descriptor
+    CommandDescriptor load_command;                 ///< The LoadData or TimeFrame synthesis CommandDescriptor
     std::optional<CommandDescriptor> resize_command;///< Optional collapsed final ChangeImageSize descriptor
     bool selected = true;                           ///< Whether to include this item in the exported sequence
 };
@@ -61,14 +72,19 @@ struct LoadConfigBuildOptions {
  *
  * Walks @p recorder's trace, keeping only load/setup commands (`LoadData`, `UpsampleTimeFrame`,
  * `ChangeImageSize`):
- * - Ignores non-load commands (`SaveData`, edits, triage actions, etc.).
- * - Deduplicates repeated loads for the same `(is_timeframe, data_key)` so only the latest load
- *   is retained (discarding any earlier `ChangeImageSize` for that key).
+ * - Ignores raw `DeclareTimeFrame` stubs and non-load commands (`SaveData`, edits, triage actions, etc.).
+ * - Deduplicates repeated loads/clock definitions for the same `(is_timeframe, data_key)` so only the
+ *   latest definition is retained (discarding any earlier `ChangeImageSize` for that key).
  * - Collapses multiple consecutive `ChangeImageSize` commands targeting the same key into a
  *   single final resize command.
  * - When @p dm is non-null, drops items whose data/TimeFrame no longer exists in @p dm (including
  *   batch-loaded prefix keys) and synchronizes `time_key` bindings from live @p dm state.
- * - Topologically orders entries: `LoadData(TimeFrame)` -> `UpsampleTimeFrame` -> `LoadData(data)`.
+ * - Post-dedup 4-tier topological ordering:
+ *     - Tier 0: `LoadData(TimeFrame)` and `CreateLinearTimeFrame`
+ *     - Tier 1: `UpsampleTimeFrame` chains depending solely on Tier-0 or pre-existing clocks
+ *     - Tier 2: `LoadData(data)`
+ *     - Tier 3: topologically sorted `CreateMaxValueTimeFrame`, `CreateDerivedTimeFrame`, and any
+ *       `UpsampleTimeFrame` transitively depending on a Tier-3 clock.
  *
  * @param recorder CommandRecorder holding the session's executed command trace.
  * @param dm Optional non-owning pointer to the live DataManager for deletion/clock reconciliation.
@@ -91,8 +107,10 @@ struct LoadConfigBuildOptions {
 /**
  * @brief Assemble a CommandSequenceDescriptor from the selected @p items using @p opts.
  *
- * Emits only items with `selected == true`, appends each item's `resize_command` immediately
- * after its `load_command`, and applies the requested @ref LoadConfigPathMode.
+ * Prepends `DeclareTimeFrame(clock, reject_if_populated=false)` whenever a selected Tier-2
+ * `LoadData(data)` entry binds to a clock produced by a selected Tier-3 clock entry, emits
+ * items with `selected == true`, appends each item's `resize_command` immediately after its
+ * `load_command`, and applies the requested @ref LoadConfigPathMode.
  */
 [[nodiscard]] CommandSequenceDescriptor buildLoadConfigSequence(
         std::vector<LoadConfigItem> const & items,

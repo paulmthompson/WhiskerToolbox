@@ -628,3 +628,72 @@ TEST_CASE("SubPayloadValidationResult defaults fail-closed and per-command regis
     registerCommandSubPayloadValidator(test_cmd, {});
     CHECK(findCommandSubPayloadValidator(test_cmd) == nullptr);
 }
+
+TEST_CASE("validateSequence validates DeclareTimeFrame and Create*TimeFrame commands",
+          "[commands][validation][timeframe]") {
+    auto dm = std::make_shared<DataManager>();
+    dm->setData<LineData>("lines_only", TimeKey("time"));
+
+    CommandContext ctx;
+    ctx.data_manager = dm;
+
+    SECTION("Valid DeclareTimeFrame and CreateLinearTimeFrame pass") {
+        CommandSequenceDescriptor seq;
+        seq.commands = {
+                CommandDescriptor{
+                        .command_name = "DeclareTimeFrame",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"time_key": "future_clk"})")
+                                              .value()},
+                CommandDescriptor{
+                        .command_name = "CreateLinearTimeFrame",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"output_time_key": "lin_clk", "count": 100, "step_ticks": 2})")
+                                              .value()}};
+        auto const res = validateSequence(seq, ctx);
+        CHECK(res.valid);
+        CHECK(res.errors.empty());
+    }
+
+    SECTION("Empty time_key and non-positive linear count are rejected") {
+        CommandSequenceDescriptor seq;
+        seq.commands = {
+                CommandDescriptor{
+                        .command_name = "DeclareTimeFrame",
+                        .parameters = rfl::json::read<rfl::Generic>(R"({"time_key": ""})").value()},
+                CommandDescriptor{
+                        .command_name = "CreateLinearTimeFrame",
+                        .parameters = rfl::json::read<rfl::Generic>(
+                                              R"({"output_time_key": "lin_clk", "count": 0})")
+                                              .value()}};
+        auto const res = validateSequence(seq, CommandContext{});
+        CHECK_FALSE(res.valid);
+        CHECK(res.errors.size() == 2U);
+    }
+
+    SECTION("CreateDerivedTimeFrame detects incompatible source_series_key data type") {
+        CommandSequenceDescriptor seq;
+        seq.commands = {CommandDescriptor{
+                .command_name = "CreateDerivedTimeFrame",
+                .parameters = rfl::json::read<rfl::Generic>(
+                                      R"({"output_time_key": "d_clk", "source_time_key": "time", "source_series_key": "lines_only", "source_type": "interval"})")
+                                      .value()}};
+        auto const res = validateSequence(seq, ctx);
+        CHECK_FALSE(res.valid);
+        REQUIRE_FALSE(res.errors.empty());
+        CHECK(res.errors.front().find("lines_only") != std::string::npos);
+    }
+
+    SECTION("CreateMaxValueTimeFrame warns when source_data_key is not yet in DataManager") {
+        CommandSequenceDescriptor seq;
+        seq.commands = {CommandDescriptor{
+                .command_name = "CreateMaxValueTimeFrame",
+                .parameters = rfl::json::read<rfl::Generic>(
+                                      R"({"output_time_key": "m_clk", "source_data_key": "pending_pts"})")
+                                      .value()}};
+        auto const res = validateSequence(seq, ctx);
+        CHECK(res.valid);
+        REQUIRE(res.warnings.size() == 1U);
+        CHECK(res.warnings.front().find("pending_pts") != std::string::npos);
+    }
+}

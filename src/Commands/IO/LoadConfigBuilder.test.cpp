@@ -464,3 +464,152 @@ TEST_CASE("LoadConfigBuilder live DataManager reconciliation and full replay rou
         verifyReplay(opts);
     }
 }
+
+TEST_CASE("LoadConfigBuilder post-dedup Tier 0-3 ordering, DeclareTimeFrame synthesis, and synthetic clock replay",
+          "[commands][LoadConfigBuilder][TimeFrame]") {
+    SECTION("Post-dedup reclassification keeps UpsampleTimeFrame in Tier 1 after source clock redefinition to linear") {
+        CommandRecorder recorder;
+        // Raw DeclareTimeFrame in trace must be ignored during extraction
+        recorder.record(makeDesc("DeclareTimeFrame", {{"time_key", "base_clk"}}));
+
+        // Initial Tier-3 definition of base_clk (derived from intervals)
+        recorder.record(makeDesc("CreateDerivedTimeFrame", {
+                                                                   {"output_time_key", "base_clk"},
+                                                                   {"source_time_key", "time"},
+                                                                   {"source_series_key", "trials"},
+                                                                   {"source_type", "interval"},
+                                                           }));
+        recorder.record(makeDesc("UpsampleTimeFrame", {
+                                                              {"source_time_key", "base_clk"},
+                                                              {"output_time_key", "base_clk_2x"},
+                                                              {"upsampling_factor", 2},
+                                                      }));
+        recorder.record(makeDesc("LoadData", {
+                                                     {"data_key", "pts"},
+                                                     {"data_type", "PointData"},
+                                                     {"filepath", "/data/pts.csv"},
+                                                     {"format", "csv"},
+                                                     {"time_key", "base_clk_2x"},
+                                             }));
+        // Later in the session, user redefines base_clk via CreateLinearTimeFrame (Tier 0)!
+        recorder.record(makeDesc("CreateLinearTimeFrame", {
+                                                                  {"output_time_key", "base_clk"},
+                                                                  {"count", 10},
+                                                                  {"start_tick", 0},
+                                                                  {"step_ticks", 5},
+                                                          }));
+
+        auto const items = extractLoadConfigItems(recorder);
+        REQUIRE(items.size() == 3);
+        // Expected post-dedup order: CreateLinearTimeFrame (Tier 0) -> UpsampleTimeFrame (Tier 1) -> LoadData (Tier 2)
+        CHECK(items[0].data_key == "base_clk");
+        CHECK(items[0].format == "linear");
+        CHECK(items[1].data_key == "base_clk_2x");
+        CHECK(items[1].format == "upsample");
+        CHECK(items[2].data_key == "pts");
+
+        // No Tier-3 clock remains, so buildLoadConfigSequence must NOT prepend DeclareTimeFrame
+        auto const seq = buildLoadConfigSequence(items, {.path_mode = LoadConfigPathMode::Absolute});
+        REQUIRE(seq.commands.size() == 3);
+        CHECK(seq.commands[0].command_name == "CreateLinearTimeFrame");
+        CHECK(seq.commands[1].command_name == "UpsampleTimeFrame");
+        CHECK(seq.commands[2].command_name == "LoadData");
+    }
+
+    SECTION("Full Tier 0-3 topological replay and conditional DeclareTimeFrame synthesis on selection") {
+        TempDirGuard const temp("tier3_replay");
+        auto const pts_file = temp.path() / "pts.csv";
+        auto const iv_file = temp.path() / "intervals.csv";
+        writePointCsv(pts_file);
+        {
+            std::ofstream out(iv_file);
+            out << "0,0\n2,2\n";
+        }
+
+        CommandRecorder recorder;
+        // Record in arbitrary order (Tier-3 clocks recorded out of topological order!)
+        recorder.record(makeDesc("UpsampleTimeFrame", {
+                                                              {"source_time_key", "derived_clk"},
+                                                              {"output_time_key", "derived_clk_2x"},
+                                                              {"upsampling_factor", 2},
+                                                      }));
+        recorder.record(makeDesc("CreateDerivedTimeFrame", {
+                                                                   {"output_time_key", "derived_clk"},
+                                                                   {"source_time_key", "max_clk"},
+                                                                   {"source_series_key", "bouts"},
+                                                                   {"source_type", "interval"},
+                                                                   {"edge", "end"},
+                                                           }));
+        recorder.record(makeDesc("LoadData", {
+                                                     {"data_key", "pts"},
+                                                     {"data_type", "PointData"},
+                                                     {"filepath", pts_file.string()},
+                                                     {"format", "csv"},
+                                                     {"time_key", "derived_clk_2x"},
+                                                     {"format_options", {{"delimiter", ","}}},
+                                             }));
+        recorder.record(makeDesc("LoadData", {
+                                                     {"data_key", "bouts"},
+                                                     {"data_type", "DigitalIntervalSeries"},
+                                                     {"filepath", iv_file.string()},
+                                                     {"format", "csv"},
+                                                     {"time_key", "max_clk"},
+                                                     {"format_options", {{"delimiter", ","}, {"has_header", false}}},
+                                             }));
+        recorder.record(makeDesc("CreateMaxValueTimeFrame", {
+                                                                    {"output_time_key", "max_clk"},
+                                                                    {"source_data_key", "pts"},
+                                                            }));
+
+        auto items = extractLoadConfigItems(recorder);
+        REQUIRE(items.size() == 5);
+        // Tier 2 data loads first, then Tier 3 topologically sorted: max_clk -> derived_clk -> derived_clk_2x
+        CHECK(items[0].data_key == "pts");
+        CHECK(items[1].data_key == "bouts");
+        CHECK(items[2].data_key == "max_clk");
+        CHECK(items[3].data_key == "derived_clk");
+        CHECK(items[4].data_key == "derived_clk_2x");
+
+        LoadConfigBuildOptions build_opts;
+        build_opts.path_mode = LoadConfigPathMode::Absolute;
+
+        auto const full_seq = buildLoadConfigSequence(items, build_opts);
+        // Predeclared: derived_clk_2x (for pts) and max_clk (for bouts), NOT derived_clk (no data binds directly to it)
+        REQUIRE(full_seq.commands.size() == 7);
+        CHECK(full_seq.commands[0].command_name == "DeclareTimeFrame");
+        CHECK(full_seq.commands[1].command_name == "DeclareTimeFrame");
+        CHECK(full_seq.commands[2].command_name == "LoadData");
+        CHECK(full_seq.commands[3].command_name == "LoadData");
+        CHECK(full_seq.commands[4].command_name == "CreateMaxValueTimeFrame");
+        CHECK(full_seq.commands[5].command_name == "CreateDerivedTimeFrame");
+        CHECK(full_seq.commands[6].command_name == "UpsampleTimeFrame");
+
+        // Replay full_seq into a completely fresh DataManager!
+        auto fresh_dm = std::make_shared<DataManager>();
+        CommandContext replay_ctx;
+        replay_ctx.data_manager = fresh_dm;
+        auto const replay_res = executeSequence(full_seq, replay_ctx, /*stop_on_error=*/true);
+        INFO(replay_res.result.error_message);
+        REQUIRE(replay_res.result.success);
+        REQUIRE(fresh_dm->getTime(TimeKey("max_clk")) != nullptr);
+        CHECK(fresh_dm->getTime(TimeKey("max_clk"))->getTotalFrameCount() == 3);// [0, 1, 2]
+        REQUIRE(fresh_dm->getTime(TimeKey("derived_clk")) != nullptr);
+        CHECK(fresh_dm->getTime(TimeKey("derived_clk"))->getTotalFrameCount() == 2);// [0, 2]
+        REQUIRE(fresh_dm->getTime(TimeKey("derived_clk_2x")) != nullptr);
+        CHECK(fresh_dm->getTime(TimeKey("derived_clk_2x"))->getTotalFrameCount() == 3);
+        CHECK(fresh_dm->getData<PointData>("pts")->getTimeFrame() ==
+              fresh_dm->getTime(TimeKey("derived_clk_2x")));
+
+        // Deselecting Tier-3 derived_clk_2x omits DeclareTimeFrame("derived_clk_2x")
+        items[4].selected = false;
+        auto const partial_seq = buildLoadConfigSequence(items, build_opts);
+        REQUIRE(partial_seq.commands.size() == 5);// Only DeclareTimeFrame("max_clk") + 4 selected items
+        CHECK(partial_seq.commands[0].command_name == "DeclareTimeFrame");
+        auto const & decl0_params = partial_seq.commands[0].parameters;
+        REQUIRE(decl0_params.has_value());
+        if (decl0_params.has_value()) {
+            auto const decl0_json = nlohmann::json::parse(rfl::json::write(*decl0_params));
+            CHECK(decl0_json["time_key"] == "max_clk");
+        }
+    }
+}

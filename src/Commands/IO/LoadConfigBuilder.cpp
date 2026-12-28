@@ -8,7 +8,11 @@
 #include "Core/CommandRecorder.hpp"
 #include "Core/SequenceExecution.hpp"
 #include "Core/VariableSubstitution.hpp"
+#include "CreateDerivedTimeFrame.hpp"
+#include "CreateLinearTimeFrame.hpp"
+#include "CreateMaxValueTimeFrame.hpp"
 #include "DataObjects/ChangeImageSize.hpp"
+#include "DeclareTimeFrame.hpp"
 #include "IO/LoadData.hpp"
 #include "UpsampleTimeFrame.hpp"
 
@@ -16,9 +20,14 @@
 #include "TimeFrame/StrongTimeTypes.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <functional>
 #include <map>
 #include <nlohmann/json.hpp>
+#include <queue>
 #include <rfl/json.hpp>
+#include <set>
+#include <unordered_map>
 #include <utility>
 
 namespace commands {
@@ -121,9 +130,19 @@ std::vector<LoadConfigItem> extractLoadConfigItems(
         auto operator<=>(EntryKey const &) const = default;
     };
 
+    enum class TrackedKind : std::uint8_t {
+        Tier0Clock,        // LoadData(TimeFrame) or CreateLinearTimeFrame
+        UpsampleClock,     // UpsampleTimeFrame (classified post-dedup into Tier 1 or Tier 3)
+        DataLoad,          // LoadData(non-TimeFrame) -> Tier 2
+        SyntheticDataClock,// CreateMaxValueTimeFrame or CreateDerivedTimeFrame -> Tier 3
+    };
+
     struct TrackedEntry {
         std::size_t order = 0;
-        int tier = 2;// 0 = LoadData(TimeFrame), 1 = UpsampleTimeFrame, 2 = LoadData(data)
+        TrackedKind kind = TrackedKind::DataLoad;
+        int tier = 2;
+        std::size_t topo_rank = 0;
+        std::string upstream_clock_dep;
         LoadConfigItem item;
         std::optional<int> first_original_width;
         std::optional<int> first_original_height;
@@ -133,6 +152,9 @@ std::vector<LoadConfigItem> extractLoadConfigItems(
     std::size_t next_order = 0;
 
     for (auto const & desc: recorder.trace()) {
+        if (desc.command_name == "DeclareTimeFrame") {
+            continue;// Synthesized on demand by buildLoadConfigSequence
+        }
         if (desc.command_name == "LoadData") {
             auto params_opt = parseParamsObject(desc);
             if (!params_opt) {
@@ -162,7 +184,39 @@ std::vector<LoadConfigItem> extractLoadConfigItems(
             // Replacing an existing entry automatically drops any pre-reload ChangeImageSize.
             tracked[ek] = TrackedEntry{
                     .order = next_order++,
+                    .kind = is_tf ? TrackedKind::Tier0Clock : TrackedKind::DataLoad,
                     .tier = is_tf ? 0 : 2,
+                    .item = std::move(item),
+            };
+        } else if (desc.command_name == "CreateLinearTimeFrame") {
+            auto params_opt = parseParamsObject(desc);
+            if (!params_opt) {
+                continue;
+            }
+            auto parsed =
+                    rfl::json::read<CreateLinearTimeFrameParams, rfl::DefaultIfMissing>(
+                            params_opt->dump());
+            if (!parsed) {
+                continue;
+            }
+            auto const & p = parsed.value();
+            if (p.output_time_key.empty() || p.count <= 0) {
+                continue;
+            }
+
+            EntryKey const ek{.is_timeframe = true, .key = p.output_time_key};
+
+            LoadConfigItem item;
+            item.data_key = p.output_time_key;
+            item.data_type = "TimeFrame";
+            item.format = "linear";
+            item.load_command = desc;
+            item.selected = true;
+
+            tracked[ek] = TrackedEntry{
+                    .order = next_order++,
+                    .kind = TrackedKind::Tier0Clock,
+                    .tier = 0,
                     .item = std::move(item),
             };
         } else if (desc.command_name == "UpsampleTimeFrame") {
@@ -191,7 +245,74 @@ std::vector<LoadConfigItem> extractLoadConfigItems(
 
             tracked[ek] = TrackedEntry{
                     .order = next_order++,
+                    .kind = TrackedKind::UpsampleClock,
                     .tier = 1,
+                    .upstream_clock_dep = p.source_time_key,
+                    .item = std::move(item),
+            };
+        } else if (desc.command_name == "CreateMaxValueTimeFrame") {
+            auto params_opt = parseParamsObject(desc);
+            if (!params_opt) {
+                continue;
+            }
+            auto parsed =
+                    rfl::json::read<CreateMaxValueTimeFrameParams, rfl::DefaultIfMissing>(
+                            params_opt->dump());
+            if (!parsed) {
+                continue;
+            }
+            auto const & p = parsed.value();
+            if (p.output_time_key.empty() || p.source_data_key.empty()) {
+                continue;
+            }
+
+            EntryKey const ek{.is_timeframe = true, .key = p.output_time_key};
+
+            LoadConfigItem item;
+            item.data_key = p.output_time_key;
+            item.data_type = "TimeFrame";
+            item.format = "max_value";
+            item.load_command = desc;
+            item.selected = true;
+
+            tracked[ek] = TrackedEntry{
+                    .order = next_order++,
+                    .kind = TrackedKind::SyntheticDataClock,
+                    .tier = 3,
+                    .item = std::move(item),
+            };
+        } else if (desc.command_name == "CreateDerivedTimeFrame") {
+            auto params_opt = parseParamsObject(desc);
+            if (!params_opt) {
+                continue;
+            }
+            auto parsed =
+                    rfl::json::read<CreateDerivedTimeFrameParams, rfl::DefaultIfMissing>(
+                            params_opt->dump());
+            if (!parsed) {
+                continue;
+            }
+            auto const & p = parsed.value();
+            if (p.output_time_key.empty() || p.source_time_key.empty() ||
+                p.source_series_key.empty() || p.source_type.empty()) {
+                continue;
+            }
+
+            EntryKey const ek{.is_timeframe = true, .key = p.output_time_key};
+
+            LoadConfigItem item;
+            item.data_key = p.output_time_key;
+            item.data_type = "TimeFrame";
+            item.format = "derived";
+            item.time_key = p.source_time_key;
+            item.load_command = desc;
+            item.selected = true;
+
+            tracked[ek] = TrackedEntry{
+                    .order = next_order++,
+                    .kind = TrackedKind::SyntheticDataClock,
+                    .tier = 3,
+                    .upstream_clock_dep = p.source_time_key,
                     .item = std::move(item),
             };
         } else if (desc.command_name == "ChangeImageSize") {
@@ -292,15 +413,119 @@ std::vector<LoadConfigItem> extractLoadConfigItems(
         }
     }
 
-    // Sort topologically: TimeFrames (tier 0) -> Upsampled TimeFrames (tier 1) -> Data (tier 2)
+    // Post-dedup tier classification:
+    //   Tier 0: LoadData(TimeFrame), CreateLinearTimeFrame
+    //   Tier 1: UpsampleTimeFrame chains depending solely on Tier-0 or external clocks
+    //   Tier 2: LoadData(data)
+    //   Tier 3: CreateMaxValueTimeFrame, CreateDerivedTimeFrame, and UpsampleTimeFrame
+    //           chains transitively depending on any Tier-3 clock
     std::vector<TrackedEntry> ordered;
     ordered.reserve(tracked.size());
     for (auto & [k, entry]: tracked) {
+        (void) k;
         ordered.push_back(std::move(entry));
     }
+
+    std::set<std::string> tier3_clocks;
+    for (auto const & entry: ordered) {
+        if (entry.kind == TrackedKind::SyntheticDataClock) {
+            tier3_clocks.insert(entry.item.data_key);
+        }
+    }
+    bool promoted = true;
+    while (promoted) {
+        promoted = false;
+        for (auto & entry: ordered) {
+            if (entry.kind == TrackedKind::UpsampleClock && entry.tier != 3 &&
+                !entry.upstream_clock_dep.empty() &&
+                tier3_clocks.contains(entry.upstream_clock_dep)) {
+                entry.tier = 3;
+                tier3_clocks.insert(entry.item.data_key);
+                promoted = true;
+            }
+        }
+    }
+
+    auto assignTopoRanksForTier = [&](int const target_tier) {
+        std::vector<std::size_t> tier_indices;
+        std::unordered_map<std::string, std::size_t> index_by_clock;
+        for (std::size_t i = 0; i < ordered.size(); ++i) {
+            if (ordered[i].tier == target_tier) {
+                tier_indices.push_back(i);
+                index_by_clock.emplace(ordered[i].item.data_key, i);
+            }
+        }
+        if (tier_indices.size() <= 1U) {
+            return;
+        }
+
+        std::unordered_map<std::size_t, std::vector<std::size_t>> adj;
+        std::unordered_map<std::size_t, std::size_t> in_degree;
+        for (std::size_t const idx: tier_indices) {
+            in_degree.emplace(idx, 0U);
+        }
+        for (std::size_t const idx: tier_indices) {
+            auto const & dep = ordered[idx].upstream_clock_dep;
+            if (!dep.empty()) {
+                if (auto const it = index_by_clock.find(dep);
+                    it != index_by_clock.end() && it->second != idx) {
+                    adj[it->second].push_back(idx);
+                    ++in_degree[idx];
+                }
+            }
+        }
+
+        using OrderPair = std::pair<std::size_t, std::size_t>;// (order, index)
+        std::priority_queue<OrderPair, std::vector<OrderPair>, std::greater<>> ready;
+        for (std::size_t const idx: tier_indices) {
+            if (in_degree[idx] == 0U) {
+                ready.emplace(ordered[idx].order, idx);
+            }
+        }
+
+        std::size_t next_rank = 1U;
+        std::set<std::size_t> visited;
+        while (!ready.empty()) {
+            auto const [ord, u] = ready.top();
+            (void) ord;
+            ready.pop();
+            ordered[u].topo_rank = next_rank++;
+            visited.insert(u);
+            if (auto const adj_it = adj.find(u); adj_it != adj.end()) {
+                for (std::size_t const v: adj_it->second) {
+                    if (--in_degree[v] == 0U) {
+                        ready.emplace(ordered[v].order, v);
+                    }
+                }
+            }
+        }
+
+        // Cycle fallback: append any remaining unvisited nodes in recorded order
+        if (visited.size() < tier_indices.size()) {
+            std::vector<std::size_t> remaining;
+            for (std::size_t const idx: tier_indices) {
+                if (!visited.contains(idx)) {
+                    remaining.push_back(idx);
+                }
+            }
+            std::ranges::sort(remaining, [&](std::size_t const a, std::size_t const b) {
+                return ordered[a].order < ordered[b].order;
+            });
+            for (std::size_t const idx: remaining) {
+                ordered[idx].topo_rank = next_rank++;
+            }
+        }
+    };
+
+    assignTopoRanksForTier(1);
+    assignTopoRanksForTier(3);
+
     std::ranges::sort(ordered, [](TrackedEntry const & a, TrackedEntry const & b) {
         if (a.tier != b.tier) {
             return a.tier < b.tier;
+        }
+        if (a.topo_rank != b.topo_rank) {
+            return a.topo_rank < b.topo_rank;
         }
         return a.order < b.order;
     });
@@ -357,11 +582,89 @@ CommandSequenceDescriptor buildLoadConfigSequence(
         seq.name = opts.sequence_name;
     }
 
+    // Identify selected Tier-3 clocks (data-derived clocks + transitive upsamples)
+    std::set<std::string> selected_tier3_clocks;
     for (auto const & item: items) {
         if (!item.selected) {
             continue;
         }
-        seq.commands.push_back(item.load_command);
+        if (item.load_command.command_name == "CreateMaxValueTimeFrame" ||
+            item.load_command.command_name == "CreateDerivedTimeFrame") {
+            if (!item.data_key.empty()) {
+                selected_tier3_clocks.insert(item.data_key);
+            }
+        }
+    }
+    bool added_upsample = true;
+    while (added_upsample) {
+        added_upsample = false;
+        for (auto const & item: items) {
+            if (!item.selected || item.load_command.command_name != "UpsampleTimeFrame" ||
+                item.data_key.empty() || selected_tier3_clocks.contains(item.data_key)) {
+                continue;
+            }
+            std::string src_tk = item.time_key.value_or("");
+            if (src_tk.empty()) {
+                if (auto const params_opt = parseParamsObject(item.load_command);
+                    params_opt && params_opt->contains("source_time_key") &&
+                    (*params_opt)["source_time_key"].is_string()) {
+                    src_tk = (*params_opt)["source_time_key"].get<std::string>();
+                }
+            }
+            if (!src_tk.empty() && selected_tier3_clocks.contains(src_tk)) {
+                selected_tier3_clocks.insert(item.data_key);
+                added_upsample = true;
+            }
+        }
+    }
+
+    // Prepend DeclareTimeFrame(clock, reject_if_populated=false) ONLY when a selected
+    // Tier-2 LoadData(data) entry binds to a clock produced by a selected Tier-3 item.
+    std::set<std::string> predeclared_clocks;
+    for (auto const & item: items) {
+        if (!item.selected || item.load_command.command_name != "LoadData" ||
+            item.data_type == "TimeFrame") {
+            continue;
+        }
+        std::string target_tk = item.time_key.value_or("");
+        if (target_tk.empty()) {
+            if (auto const params_opt = parseParamsObject(item.load_command);
+                params_opt && params_opt->contains("time_key") &&
+                (*params_opt)["time_key"].is_string()) {
+                target_tk = (*params_opt)["time_key"].get<std::string>();
+            }
+        }
+        if (target_tk.empty()) {
+            target_tk = "time";
+        }
+        if (selected_tier3_clocks.contains(target_tk) &&
+            predeclared_clocks.insert(target_tk).second) {
+            if (auto decl_desc = makeDescriptor(
+                        "DeclareTimeFrame",
+                        nlohmann::json{{"time_key", target_tk},
+                                       {"reject_if_populated", false}})) {
+                seq.commands.push_back(std::move(*decl_desc));
+            }
+        }
+    }
+
+    for (auto const & item: items) {
+        if (!item.selected) {
+            continue;
+        }
+        CommandDescriptor cmd_to_emit = item.load_command;
+        if (item.data_type == "TimeFrame" && predeclared_clocks.contains(item.data_key)) {
+            if (auto params_opt = parseParamsObject(cmd_to_emit)) {
+                (*params_opt)["overwrite"] = true;
+                if (auto updated = makeDescriptor(
+                            cmd_to_emit.command_name,
+                            *params_opt,
+                            cmd_to_emit.description)) {
+                    cmd_to_emit = std::move(*updated);
+                }
+            }
+        }
+        seq.commands.push_back(std::move(cmd_to_emit));
         if (item.resize_command.has_value()) {
             seq.commands.push_back(*item.resize_command);
         }

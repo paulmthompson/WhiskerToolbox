@@ -460,6 +460,98 @@ namespace {
                              .related_field = "overwrite"}}}});
 
     cat.registerCommand(CommandFuzzSpec{
+            .command_name = "DeclareTimeFrame",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::PureMint,
+                            .contract_if_primary_exists = IdentityContract::IdentityInvariant,
+                            .undo_contract = IdentityContract::MonotonicTombstone,
+                            .undo_contract_if_primary_exists = IdentityContract::IdentityInvariant,
+                            .scope_kind = ContractScopeKind::SingleClock,
+                            .primary_key_field = "time_key"},
+            .field_bindings = {
+                    {"time_key", FuzzFieldBinding{.role = FuzzFieldRole::NewTimeKey}}}});
+
+    cat.registerCommand(CommandFuzzSpec{
+            .command_name = "CreateLinearTimeFrame",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::PureMint,
+                            .contract_if_primary_exists = IdentityContract::InPlaceValueMutation,
+                            .undo_contract = IdentityContract::MonotonicTombstone,
+                            .undo_contract_if_primary_exists =
+                                    IdentityContract::InPlaceValueMutation,
+                            .scope_kind = ContractScopeKind::SingleClock,
+                            .primary_key_field = "output_time_key"},
+            .field_bindings = {
+                    {"output_time_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::NewTimeKey,
+                             .related_field = "overwrite"}},
+                    {"count",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::PlainValue,
+                             .min_value_override = 16.0,
+                             .max_value_override = 256.0}},
+                    {"start_tick",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::PlainValue,
+                             .min_value_override = -1000.0,
+                             .max_value_override = 1000.0}},
+                    {"step_ticks",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::PlainValue,
+                             .min_value_override = 1.0,
+                             .max_value_override = 50.0}}}});
+
+    cat.registerCommand(CommandFuzzSpec{
+            .command_name = "CreateDerivedTimeFrame",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::PureMint,
+                            .contract_if_primary_exists = IdentityContract::InPlaceValueMutation,
+                            .undo_contract = IdentityContract::MonotonicTombstone,
+                            .undo_contract_if_primary_exists =
+                                    IdentityContract::InPlaceValueMutation,
+                            .scope_kind = ContractScopeKind::SingleClock,
+                            .primary_key_field = "output_time_key"},
+            .field_bindings = {
+                    {"output_time_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::NewTimeKey,
+                             .related_field = "overwrite"}},
+                    {"source_time_key", FuzzFieldBinding{.role = FuzzFieldRole::ExistingTimeKey}},
+                    {"source_series_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::ExistingDataKey,
+                             .allowed_data_types = {
+                                     DM_DataType::DigitalInterval,
+                                     DM_DataType::DigitalEvent}}}}});
+
+    cat.registerCommand(CommandFuzzSpec{
+            .command_name = "CreateMaxValueTimeFrame",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::PureMint,
+                            .contract_if_primary_exists = IdentityContract::InPlaceValueMutation,
+                            .undo_contract = IdentityContract::MonotonicTombstone,
+                            .undo_contract_if_primary_exists =
+                                    IdentityContract::InPlaceValueMutation,
+                            .scope_kind = ContractScopeKind::SingleClock,
+                            .primary_key_field = "output_time_key"},
+            .field_bindings = {
+                    {"output_time_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::NewTimeKey,
+                             .related_field = "overwrite"}},
+                    {"source_data_key", FuzzFieldBinding{.role = FuzzFieldRole::ExistingDataKey}},
+                    {"start_value",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::PlainValue,
+                             .min_value_override = 0.0,
+                             .max_value_override = 2.0}}}});
+
+    cat.registerCommand(CommandFuzzSpec{
             .command_name = "AdvanceFrame",
             .contract_spec =
                     CommandContractSpec{

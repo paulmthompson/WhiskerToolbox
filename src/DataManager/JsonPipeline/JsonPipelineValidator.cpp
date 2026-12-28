@@ -11,7 +11,11 @@
 #include "Commands/Core/CommandDescriptor.hpp"
 #include "Commands/Core/Validation.hpp"
 #include "Commands/Core/VariableSubstitution.hpp"
+#include "Commands/CreateDerivedTimeFrame.hpp"
+#include "Commands/CreateLinearTimeFrame.hpp"
+#include "Commands/CreateMaxValueTimeFrame.hpp"
 #include "Commands/DataObjects/DigitalTimeSeries/AddInterval.hpp"
+#include "Commands/DeclareTimeFrame.hpp"
 #include "Commands/IO/LoadData.hpp"
 #include "Commands/IO/SaveData.hpp"
 #include "Commands/MoveByTimeRange.hpp"
@@ -698,10 +702,47 @@ void inspectCommandsForProducersAndSubPipelines(
                     return;
                 }
 
+                if (cmd_name == "DeclareTimeFrame") {
+                    if (auto const parsed = rfl::json::read<commands::DeclareTimeFrameParams, rfl::DefaultIfMissing>(params_json);
+                        parsed && !parsed->time_key.empty()) {
+                        state.m_known_clocks.insert(parsed->time_key);
+                        state.m_declared_clocks.insert(parsed->time_key);
+                    }
+                    return;
+                }
+
+                if (cmd_name == "CreateLinearTimeFrame") {
+                    if (auto const parsed = rfl::json::read<commands::CreateLinearTimeFrameParams, rfl::DefaultIfMissing>(params_json);
+                        parsed && !parsed->output_time_key.empty()) {
+                        state.m_known_clocks.insert(parsed->output_time_key);
+                        state.m_populated_clocks.insert(parsed->output_time_key);
+                    }
+                    return;
+                }
+
+                if (cmd_name == "CreateDerivedTimeFrame") {
+                    if (auto const parsed = rfl::json::read<commands::CreateDerivedTimeFrameParams, rfl::DefaultIfMissing>(params_json);
+                        parsed && !parsed->output_time_key.empty()) {
+                        state.m_known_clocks.insert(parsed->output_time_key);
+                        state.m_populated_clocks.insert(parsed->output_time_key);
+                    }
+                    return;
+                }
+
+                if (cmd_name == "CreateMaxValueTimeFrame") {
+                    if (auto const parsed = rfl::json::read<commands::CreateMaxValueTimeFrameParams, rfl::DefaultIfMissing>(params_json);
+                        parsed && !parsed->output_time_key.empty()) {
+                        state.m_known_clocks.insert(parsed->output_time_key);
+                        state.m_populated_clocks.insert(parsed->output_time_key);
+                    }
+                    return;
+                }
+
                 if (cmd_name == "UpsampleTimeFrame") {
                     if (auto const parsed = rfl::json::read<commands::UpsampleTimeFrameParams, rfl::DefaultIfMissing>(params_json);
                         parsed && !parsed->output_time_key.empty()) {
                         state.m_known_clocks.insert(parsed->output_time_key);
+                        state.m_populated_clocks.insert(parsed->output_time_key);
                     }
                     return;
                 }
@@ -710,7 +751,12 @@ void inspectCommandsForProducersAndSubPipelines(
                     if (auto const parsed = rfl::json::read<commands::LoadDataParams, rfl::DefaultIfMissing>(params_json)) {
                         auto const dt = parseDataTypeName(parsed->data_type);
                         if (!parsed->data_key.empty()) {
-                            state.m_known_data_keys[parsed->data_key] = dt;
+                            if (dt == DM_DataType::Time) {
+                                state.m_known_clocks.insert(parsed->data_key);
+                                state.m_populated_clocks.insert(parsed->data_key);
+                            } else {
+                                state.m_known_data_keys[parsed->data_key] = dt;
+                            }
                         }
                         if (dt.has_value() && !parsed->format.empty() && !detail::containsPlaceholder(parsed->format)) {
                             nlohmann::json const fmt_opts =

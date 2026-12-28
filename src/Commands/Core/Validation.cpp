@@ -9,7 +9,11 @@
 #include "CommandDescriptor.hpp"
 #include "CommandFactory.hpp"
 #include "CopyByTimeRange.hpp"
+#include "CreateDerivedTimeFrame.hpp"
+#include "CreateLinearTimeFrame.hpp"
+#include "CreateMaxValueTimeFrame.hpp"
 #include "DataObjects/DigitalTimeSeries/AddInterval.hpp"
+#include "DeclareTimeFrame.hpp"
 #include "ForEachKey.hpp"
 #include "Identity/DeleteByEntityIds.hpp"
 #include "Identity/DeleteData.hpp"
@@ -198,6 +202,55 @@ ValidationResult validateSequence(
                 result.valid = false;
                 continue;
             }
+        } else if (resolved_name == "DeclareTimeFrame") {
+            auto p = rfl::json::read<DeclareTimeFrameParams, rfl::DefaultIfMissing>(
+                    params_to_validate);
+            if (p && p.value().time_key.empty()) {
+                result.errors.push_back(prefix + ": requires a non-empty time_key");
+                result.valid = false;
+                continue;
+            }
+        } else if (resolved_name == "CreateLinearTimeFrame") {
+            auto p = rfl::json::read<CreateLinearTimeFrameParams, rfl::DefaultIfMissing>(
+                    params_to_validate);
+            if (p) {
+                if (p.value().output_time_key.empty()) {
+                    result.errors.push_back(prefix + ": requires a non-empty output_time_key");
+                    result.valid = false;
+                    continue;
+                }
+                if (p.value().count <= 0 || p.value().step_ticks <= 0) {
+                    result.errors.push_back(
+                            prefix + ": count and step_ticks must both be strictly positive");
+                    result.valid = false;
+                    continue;
+                }
+            }
+        } else if (resolved_name == "CreateDerivedTimeFrame") {
+            auto p = rfl::json::read<CreateDerivedTimeFrameParams, rfl::DefaultIfMissing>(
+                    params_to_validate);
+            if (p) {
+                auto const & params = p.value();
+                if (params.output_time_key.empty() || params.source_time_key.empty() ||
+                    params.source_series_key.empty() || params.source_type.empty()) {
+                    result.errors.push_back(
+                            prefix +
+                            ": requires non-empty output_time_key, source_time_key, source_series_key, and source_type");
+                    result.valid = false;
+                    continue;
+                }
+            }
+        } else if (resolved_name == "CreateMaxValueTimeFrame") {
+            auto p = rfl::json::read<CreateMaxValueTimeFrameParams, rfl::DefaultIfMissing>(
+                    params_to_validate);
+            if (p) {
+                if (p.value().output_time_key.empty() || p.value().source_data_key.empty()) {
+                    result.errors.push_back(
+                            prefix + ": requires non-empty output_time_key and source_data_key");
+                    result.valid = false;
+                    continue;
+                }
+            }
         }
 
         // Checks 4 & 5: Data key existence and type compatibility
@@ -345,6 +398,46 @@ ValidationResult validateSequence(
                             result.valid = false;
                         }
                     }
+                }
+            } else if (resolved_name == "CreateDerivedTimeFrame") {
+                auto p = rfl::json::read<CreateDerivedTimeFrameParams, rfl::DefaultIfMissing>(
+                        params_to_validate);
+                if (p) {
+                    auto const & params = p.value();
+                    if (!ctx.data_manager->hasTime(TimeKey(params.source_time_key))) {
+                        result.warnings.push_back(
+                                prefix + ": source_time_key '" + params.source_time_key +
+                                "' not found in DataManager");
+                    }
+                    EntityId const cid = ctx.data_manager->resolveDataKey(params.source_series_key);
+                    if (!cid.isValid()) {
+                        result.warnings.push_back(
+                                prefix + ": source_series_key '" + params.source_series_key +
+                                "' not found in DataManager");
+                    } else {
+                        DM_DataType const dt = ctx.data_manager->getType(cid);
+                        bool const wants_interval =
+                                (params.source_type == "interval" ||
+                                 params.source_type == "interval_series");
+                        bool const wants_event =
+                                (params.source_type == "event" ||
+                                 params.source_type == "event_series");
+                        if ((wants_interval && dt != DM_DataType::DigitalInterval) ||
+                            (wants_event && dt != DM_DataType::DigitalEvent)) {
+                            result.errors.push_back(
+                                    prefix + ": source_series_key '" + params.source_series_key +
+                                    "' type does not match source_type '" + params.source_type + "'");
+                            result.valid = false;
+                        }
+                    }
+                }
+            } else if (resolved_name == "CreateMaxValueTimeFrame") {
+                auto p = rfl::json::read<CreateMaxValueTimeFrameParams, rfl::DefaultIfMissing>(
+                        params_to_validate);
+                if (p && !ctx.data_manager->hasData(p.value().source_data_key)) {
+                    result.warnings.push_back(
+                            prefix + ": source_data_key '" + p.value().source_data_key +
+                            "' not found in DataManager");
                 }
             }
         }
