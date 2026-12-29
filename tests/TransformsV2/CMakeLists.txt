@@ -65,6 +65,7 @@ add_executable(test_TransformsV2
         ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/MaskMedianFilter/MaskMedianFilter.test.cpp
         ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/MaskSkeletonize/MaskSkeletonize.test.cpp
         ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/MaskToLine/MaskToLine.test.cpp
+        ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/PointCoordinate/PointCoordinate.test.cpp
         ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/RemoveLineOutliers/RemoveLineOutliers.test.cpp
         ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/SampleAtTick/SampleAtTick.test.cpp
         #Range Reductions

@@ -3,12 +3,13 @@ title: "PointCoordinate"
 format: html
 ---
 
-`PointCoordinate` is a TransformsV2 container transform that projects one coordinate component from `PointData` into `RaggedAnalogTimeSeries`.
+`PointCoordinate` is a `TransformsV2` element transform (`Point2D<float> -> float`) that extracts the `X` or `Y` scalar coordinate from a 2D point.
 
 ## Signature
 
 ```text
-PointData -> RaggedAnalogTimeSeries
+Element:   Point2D<float> -> float
+Container: PointData -> RaggedAnalogTimeSeries  (via automatic L1-batched container lifting)
 ```
 
 Parameters:
@@ -23,7 +24,9 @@ struct PointCoordinateParams {
 
 ## Semantics
 
-For every time point in the input `PointData`, the transform emits one float value per point at that time:
+For a single `Point2D<float>{x, y}`, `PointCoordinate` returns `x` (`coordinate = "X"`) or `y` (`coordinate = "Y"`).
+
+When lifted over a `PointData` container, `TransformPipeline` emits one `float` value per point entry at each timestamp while preserving the input `TimeFrame` and ragged multi-point structure:
 
 ```text
 PointData[t] = [(x1, y1), (x2, y2)]
@@ -31,28 +34,36 @@ PointCoordinate(X)[t] = [x1, x2]
 PointCoordinate(Y)[t] = [y1, y2]
 ```
 
-The output preserves the input `TimeFrame`.
+Because `PointCoordinate` operates on `Point2D<float>`, it also composes directly after point-producing element transforms (`Mask2D -> CalculateMaskCentroid -> PointCoordinate` and `Line2D -> ExtractLinePoint -> PointCoordinate`) as well as directly on `PointEntity` row pipelines.
 
-## TensorDesign Use
+## Pipeline Examples
 
-For single-keypoint-per-time data, `PointCoordinate` can be sampled directly by timestamp or TimeFrame row providers:
+Direct `PointEntity` row column (one row per keypoint entity):
 
 ```json
 {
   "name": "nose_x",
-  "source_key": "Nose",
-  "pipeline_json": "{\"steps\": [{\"step_id\": \"x\", \"transform_name\": \"PointCoordinate\", \"parameters\": {\"coordinate\": \"X\"}}]}"
+  "pipeline": {
+    "steps": [
+      { "step_id": "x", "transform_name": "PointCoordinate", "parameters": { "coordinate": "X" } }
+    ]
+  }
 }
 ```
 
-For interval rows, use a terminal range reduction after coordinate projection:
+Interval-sliced `PointData` column reduced over a window:
 
 ```json
 {
   "name": "mean_nose_x",
-  "source_key": "Nose",
-  "pipeline_json": "{\"steps\": [{\"step_id\": \"x\", \"transform_name\": \"PointCoordinate\", \"parameters\": {\"coordinate\": \"X\"}}], \"range_reduction\": {\"reduction_name\": \"MeanValue\"}}"
+  "pipeline": {
+    "steps": [
+      { "step_id": "slice", "transform_name": "FilterInInterval", "parameters": { "source_key": "Nose" } },
+      { "step_id": "x",     "transform_name": "PointCoordinate",  "parameters": { "coordinate": "X" } }
+    ],
+    "range_reduction": { "reduction_name": "MeanValue" }
+  }
 }
 ```
 
-Timestamp sampling of `RaggedAnalogTimeSeries` currently uses the first value at a time point. This is intended for single-keypoint-per-time `PointData`. Multi-point-per-time data should use an explicit reduction or future sampling policy before being treated as a single scalar column.
+*(When collapsing multiple points within each single timestamp into an `AnalogTimeSeries` prior to further container steps, use `PointCoordinateReduction` or follow `PointCoordinate` with a time-grouped reduction.)*
