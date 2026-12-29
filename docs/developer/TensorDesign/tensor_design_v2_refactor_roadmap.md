@@ -25,11 +25,11 @@
 2. **Every `ColumnSpec` Is ONE `TransformPipeline` Terminating at `float` (`[N, 1]`) OR `TensorData` (`[N, K]`):**
    - Each `ColumnSpec` runs a **single `PipelineDescriptor`** starting at `RowInputDescriptor` (`EntityKind` + dereferenced value type) and statically resolving via `TypeChainResolver` to **either**:
      - **`float`** (`1` scalar column `[N, 1]`), **or**
-     - **`TensorData`** (`K` columns `[N, K]` carrying its own column names and optional `AxisDescriptor::scale`, e.g., `EventHistogramTensor` `[N_trials, 200]` with `UniformAxisScale{-199.0, 2.0, "ms"}`, `AnalogGridTensor` `[N_trials, 300]`, `PointXYTensor` `[N, 2]`, or `CountAndExposureTensor` `[N, 2]`).
+     - **`TensorData`** (`K` columns `[N, K]` carrying its own column names and optional `AxisDescriptor::scale`, such as downstream peri-event histogram or resampled analog-grid blocks).
    - Multiple `ColumnSpec` blocks concatenate horizontally along Axis 1 (`[N, K_1 + K_2 + ...]`); when `columns.size() == 1` and outputs `TensorData`, that `[N, K]` `TensorData` is returned directly with zero concatenation copy—eliminating `SufficiencyBundlePreset`, `TensorDesignSpec::column_axis_scale`, and macro preset expansion registries completely.
-   - Cross-container slicing/sampling is a registered `TransformsV2` step (`FilterInInterval`, `FilterAroundTick`, `SampleAtTick`, `TrialEvokedRateContrast`) resolving its external `DataObject` by compiled `EntityId` via `ComputeContext::payload_provider`.
+   - Cross-container slicing/sampling is a registered `TransformsV2` step (`FilterInInterval`, `SampleAtTick`) resolving its external `DataObject` by compiled `EntityId` via `ComputeContext::payload_provider`.
 3. **`GatherResult<X>` as an Internal Batched Execution Engine:**
-   - `GatherResult<X>` stays strictly internal (`0` new `DataTypeVariant` types in `DataManager`, `0` new `ContainerEntity` slots minted for ephemeral per-trial views): when `CompiledTensorDesignPlan` executes a column crossing `FilterInInterval` or `FilterAroundTick`, it batches the $N$ slices via `GatherResult<X>::createFromClockTicksWindows` and shares/memoizes those zero-copy views across sibling `ColumnSpec`s that slice the same `(window_geometry, source_id)`.
+   - `GatherResult<X>` stays strictly internal (`0` new `DataTypeVariant` types in `DataManager`, `0` new `ContainerEntity` slots minted for ephemeral per-trial views): when `CompiledTensorDesignPlan` executes a column crossing `FilterInInterval`, it batches the $N$ slices via `GatherResult<X>::createFromClockTicksWindows` and shares/memoizes those zero-copy views across sibling `ColumnSpec`s that slice the same `(window_geometry, source_id)`.
 
 ```mermaid
 flowchart LR
@@ -39,7 +39,7 @@ flowchart LR
 
     subgraph TD2["TensorDesign v2 (CompiledTensorDesignPlan)"]
         RS["1. RowSourceSpec (+ optional row_pipeline)\n• EntityContainer / EntityGroup -> RowDescriptor::EntityId\n• Synthesized / Unbound Row DAG -> RowDescriptor::Ordinal\n• ClockGrid -> RowDescriptor::TimeFrameIndex"]
-        CP["2. ColumnSpec = ONE TransformPipeline\nRowInputDescriptor -> [Geometry Steps] ->\n[FilterInInterval / FilterAroundTick / SampleAtTick] ->\n[Sub-DataObject Steps] -> float | TensorData [N, K]"]
+        CP["2. ColumnSpec = ONE TransformPipeline\nRowInputDescriptor -> [Geometry Steps] ->\n[FilterInInterval / SampleAtTick] ->\n[Sub-DataObject Steps] -> float | TensorData [N, K]"]
         EX["3. Vectorized Execution Shapes\n• Pure Element: 512-elem L1 batch (0 views)\n• Instant Sample: bulk ClockTicks / same-clock scan\n• Sub-DataObject Slice: memoized GatherResult<X>"]
         RS --> CP --> EX
     end
@@ -68,9 +68,9 @@ flowchart LR
   * **`GatherResult` (`Tier 2` — `src/GatherResult/GatherResult.hpp`):**
     * Exposes `GatherResult<T>::createFromClockTicksWindows(source, span<ClockTicksInterval const>)` preserving exact row order `0..N-1` and sub-frame physical `ClockTicks` without `DigitalIntervalSeries` `.start` re-sorting or `window_tf` quantization.
   * **`TransformsV2` (`Tier 2` — `src/TransformsV2/`):**
-    * Owns 1-to-1 temporal element transforms (`EntityToTick`, `IntervalToTick`, `TickToInterval`, `IntervalMetric`, `ShiftTick`) and payload-bound temporal projection transforms (`FilterInInterval`, `FilterAroundTick`, `SampleAtTick`) registered with `TransformCouplingCatalog` temporal stencils.
+    * Owns modular, single-responsibility 1-to-1 temporal element transforms (`IntervalToTick`, `TickToInterval`, `IntervalMetric`, `EntityTimestamp`) and payload-bound temporal projection transforms (`FilterInInterval`, `SampleAtTick`)—each in its own `algorithms/<TransformName>/<TransformName>.{hpp,cpp,test.cpp}` module with minimal forward-declared headers and `TransformCouplingCatalog` temporal stencils.
     * Resolves target containers inside slice/sample steps via `ComputeContext::payload_provider` (`IPayloadProvider const *`) + pre-resolved `EntityId` so `TransformPipeline` remains decoupled from `DataManager` and replays identically over `OverlayPayloadProvider`.
-    * Extends `TypeChainResolver` (`RowInputDescriptor`, `resolveRowPipelineTypeChain`, `rowPipelineProducesColumnBlock`) to start from a **typed row entity (`EntityKind` + optional `ContainerCohort` container `std::type_index`, or `ClockGrid` `ClockTicks`)**—supporting automatic payload dereference (`LineEntity -> Line2D`, `IntervalEntity -> ClockTicksInterval`, `EventEntity -> ClockTicks`, etc.) while retaining entity-level projections (`EntityToTick` via `IPayloadProvider::resolveEntityClockTicks`, `InEntityGroup`, `ConditionFactorLevel`) that raw value structs (`Line2D`, `Mask2D`) lack, and validating terminal scalar (`float` `[N, 1]`) or multi-column block (`TensorData` `[N, K]`) outputs.
+    * Extends `TypeChainResolver` (`RowInputDescriptor`, `resolveRowPipelineTypeChain`, `rowPipelineProducesColumnBlock`) to start from a **typed row entity (`EntityKind` + optional `ContainerCohort` container `std::type_index`, or `ClockGrid` `ClockTicks`)**—supporting automatic payload dereference (`LineEntity -> Line2D`, `IntervalEntity -> ClockTicksInterval`, `EventEntity -> ClockTicks`, etc.) while retaining entity-level projections (`EntityTimestamp` via `IPayloadProvider::resolveEntityClockTicks`) that raw value structs (`Line2D`, `Mask2D`) lack, and validating terminal scalar (`float` `[N, 1]`) or multi-column block (`TensorData` `[N, K]`) outputs.
     * Enables `GatherPipelineExecutor` across all 7 `ClockTicksViewableDataType` containers (`AnalogTimeSeries`, `RaggedAnalogTimeSeries`, `DigitalEventSeries`, `DigitalIntervalSeries`, `MaskData`, `LineData`, `PointData`).
   * **`TensorDesign` (`Tier 2` — `src/TensorDesign/`):**
     * Owns `RowSourceSpec` (`EntityContainer`, `EntityGroup`, `ClockGrid` + optional nested `row_pipeline`), 2-field `ColumnSpec` (`{ name, pipeline }` nested `PipelineDescriptor`), and `CompiledTensorDesignPlan` (the single `IPayloadProvider`-backed compiler/evaluator for lazy `TensorData` construction, incremental recipe rebuilds, and materialized shadow replay).
@@ -88,11 +88,11 @@ flowchart LR
 * **Cohesion With Sibling Roadmaps:**
   * **[Container Traits, Concepts, & Type-Mapping Consolidation (`container_traits_and_type_consolidation_roadmap.md`)](../DataManager/container_traits_and_type_consolidation_roadmap.md) *(merged)*:**
     * `EntityTrackedContainer<T>` (`DataTypeTraits.hpp`) matches the 5 discrete `RowSourceKind::EntityContainer` types (`DigitalIntervalSeries`, `DigitalEventSeries`, `LineData`, `MaskData`, `PointData`) 1-to-1, and `EntityIdElement` / `getEntityId` (`TimeSeriesConcepts.hpp`) extracts row `EntityId`s without ad-hoc 5-type switches.
-    * `ClockTicksViewableContainer<T>` (`ContainerConcepts.hpp`) constrains `FilterInInterval` and `FilterAroundTick` across all 7 viewable containers while rejecting `MediaData` and `TensorData` with `PipelineErrorCode::InputTypeMismatch`.
+    * `ClockTicksViewableContainer<T>` (`ContainerConcepts.hpp`) constrains `FilterInInterval` across all 7 viewable containers while rejecting `MediaData` and `TensorData` with `PipelineErrorCode::InputTypeMismatch`.
     * Non-throwing `TypeIndexMapper::try*` (`ContainerTypeIndex.hpp`) and `kDataTypeDescriptors` (`DataManagerTypes.hpp`, including `"TensorData"`) back `resolveRowPipelineTypeChain` and `rowPipelineProducesColumnBlock` (`RowInputDescriptor` maps `DigitalIntervalSeries` rows to pure `typeid(ClockTicksInterval)`—already enrolled in `TransformsV2/core/TransformTypes.hpp`'s `ElementVariant`/`BatchVariant`—rather than `DataTraits::element_type` `ClockTicksIntervalWithId`, matching `DigitalEventSeries -> typeid(ClockTicks)`).
     * `dataTypeClassName` and `dataTypeDisplayName` (`DataManagerTypes.hpp`) replace legacy `snake_case` `convert_data_type_to_string` in `ColumnConfigDialog` `TransformsV2Widget` envelopes and `TensorDesigner` UI labels.
   * **Parallel [`JsonConfigLoading` Refactor (`json_config_loading_refactor_roadmap.md`)](../DataManager/IO/json_config_loading_refactor_roadmap.md):** `TensorDesign` (`Tier 2b`) keeps zero CMake dependency on `src/JsonPipeline/` (`Tier 2c`), cleanly rejects 0-frame `DeclareTimeFrame` clock stubs, and enforces monotonic `ClockTicks` in `DerivedTimeFrame.cpp` (`createDerivedTimeFrame`).
-  * **[`Entity Phase 6A & 6B` (`entity_lineage_v2_roadmap.md`)](../Entity/entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-tensordesign-v2-entitymulti-column-pipelines--transformsv2-consolidation):** `RowSourceKind::EntityGroup` natively covers `Phase 6B`'s 400-unit `GroupRole::ContainerCohort` tables (`RowDescriptor::EntityId` with `T_row = DigitalEventSeries` + `TrialEvokedRateContrast`), and `Phase 6A`'s single-`ColumnSpec` block steps (`EventHistogramTensor` / `AnalogGridTensor` `[N_trials, T_bins]` with `AxisScale`) plug directly into `CompiledTensorDesignPlan`'s memoized `GatherResult` execution path.
+  * **[`Entity Phase 6A & 6B` (`entity_lineage_v2_roadmap.md`)](../Entity/entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-tensordesign-v2-entitymulti-column-pipelines--transformsv2-consolidation):** `RowSourceKind::EntityGroup` natively covers `Phase 6B`'s `GroupRole::ContainerCohort` tables (`RowDescriptor::EntityId` with `T_row = DigitalEventSeries`), and `TensorDesign` v2's `rowPipelineProducesColumnBlock` (`-> float | TensorData [N, K]`) allows `Phase 6A`'s modular multi-column block transforms (developed as separate one-transform-per-commit modules in `Entity Phase 6A`) to plug directly into `CompiledTensorDesignPlan` without modifying `TensorDesign`.
 * **Non-Goals / Forbidden Knowledge:**
   * **Zero edits** to `Tier 0` (`ParameterSchema`, `TimeFrame`, `DataTypeEnum`) or `TensorData` / `RowDescriptor` (`Tier 1`); **`0 B`** per-element SoA payload or `EntitySlot` size delta (only a single-lock read-only `EntityRegistry::resolveBatchEditVersions` helper in `Entity`).
   * **Zero test/fuzz hooks, flags, or contract structs** in `src/` (Mandatory Stop-Rule #1).
@@ -108,7 +108,7 @@ flowchart LR
 | `Entity` | `Tier 1` | **MODIFY:** `EntityRegistry.hpp` (`resolveBatchEditVersions(span<EntityId const>, span<uint32_t>) const`, 1-lock batch `EntitySlot::edit_version` reader; `0 B` `EntitySlot` delta) | `None` | `None` |
 | `DataManager` | `Tier 2` | Guard `!events->storesRelativeTimes()` in `utils/TimeIndexExtractor.cpp` & monotonic `ClockTicks` in `utils/DerivedTimeFrame.cpp` | `None` | `None` |
 | `GatherResult` | `Tier 2` | **MODIFY:** `GatherResult.hpp` (`createFromClockTicksWindows(source, span<ClockTicksInterval const>)` preserving row order `0..N-1` & sub-frame physical `ClockTicks` without `DigitalIntervalSeries` `.start` re-sorting or `window_tf` quantization) | `None` | `None` |
-| `TransformsV2` | `Tier 2` | **MODIFY:** `core/ComputeContext.hpp` (`IPayloadProvider const *`, `EntityRegistry const *`, `EntityGroupManager const *`), `core/TypeChainResolver.hpp` (`RowInputDescriptor`, `resolveRowPipelineTypeChain`, `rowPipelineProducesColumnBlock`), `core/TensorColumnBuilders.hpp` (unified row-stream scalar & `[N, K]` block builder), `extension/gatherResult/GatherPipelineExecutor.cpp` (`MaskData`/`LineData`/`PointData` gather)<br>**NEW:** `algorithms/Temporal/TemporalSliceTransforms.hpp` (`EntityToTick`, `IntervalToTick`, `TickToInterval`, `IntervalMetric`, `ShiftTick`, `InEntityGroup`, `ConditionFactorLevel`, `FilterInInterval`, `FilterAroundTick`, `SampleAtTick`, `EventHistogramTensor`, `AnalogGridTensor`, `CountAndExposureTensor`, `PointXYTensor`, `TrialEvokedRateContrast`) | **DELETE:** `extension/gatherResult/RowGatherGeometry.{hpp,cpp}`, `ColumnRecipe::row_pipeline_json`, `ColumnRecipe::pipeline_value_bindings`, `PipelineValueBindingRecipe`, `ColumnRecipe::interval_property`, `IntervalProperty`, `buildIntervalPropertyProvider` | `None` (already links `DataManager` / `Entity` / `GatherResult`) |
+| `TransformsV2` | `Tier 2` | **MODIFY:** `core/TransformTypes.hpp` (`EntityId` in `ElementVariant`/`BatchVariant`), `core/ComputeContext.hpp` (`IPayloadProvider const *`, `EntityRegistry const *`), `core/TypeChainResolver.hpp` (`RowInputDescriptor`, `resolveRowPipelineTypeChain`, `rowPipelineProducesColumnBlock`), `core/TensorColumnBuilders.hpp` (unified row-stream scalar & `[N, K]` block builder), `extension/gatherResult/GatherPipelineExecutor.cpp` (`MaskData`/`LineData`/`PointData` gather)<br>**NEW (1 modular directory & commit each):** `algorithms/IntervalToTick/IntervalToTick.hpp`, `algorithms/TickToInterval/TickToInterval.hpp`, `algorithms/IntervalMetric/IntervalMetric.hpp`, `algorithms/EntityTimestamp/EntityTimestamp.hpp`, `algorithms/FilterInInterval/FilterInInterval.hpp`, `algorithms/SampleAtTick/SampleAtTick.hpp` | **DELETE:** `extension/gatherResult/RowGatherGeometry.{hpp,cpp}`, `ColumnRecipe::row_pipeline_json`, `ColumnRecipe::pipeline_value_bindings`, `PipelineValueBindingRecipe`, `ColumnRecipe::interval_property`, `IntervalProperty`, `buildIntervalPropertyProvider` | `None` (already links `DataManager` / `Entity` / `GatherResult`) |
 | `TensorDesign` | `Tier 2` | **MODIFY:** `TensorDesignSpec.hpp` (`RowSourceKind`, `RowSourceSpec`, `ColumnSpec`), `TensorDesignBuilder.{hpp,cpp}`, `Presets/BuiltInPresets.{hpp,cpp}` (pure pipeline template expanders), `register_tensordesign_commands.cpp` (`registerCommandSubPayloadValidator`)<br>**NEW:** `CompiledTensorDesignPlan.hpp` | **DELETE:** `RowType::DerivedFromSource`, `RowType::Ordinal`, `IRowModifier`, `Presets/JsonRowModifier.{hpp,cpp}`, `EffectiveRowType`, `AggregatorCompositionRules`, `ColumnOutputKind`, `GatheredOutputType` | `None` (`0` `JsonPipeline` link) |
 | `Diagnostics` | `Tier 2` | `None` (`ShadowDag/CompiledShadowDag.cpp` delegates `"TensorDesign"` `OpNode`s to `CompiledTensorDesignPlan`) | **DELETE:** ~270-line private `CompiledTensorDesignNode` / `extractRowAxisFromPayload` / `sampleFloatSeriesAtRowTimes` duplicate engine | `None` (already links `PRIVATE WhiskerToolbox::TensorDesign`) |
 | `DataViews` (`TensorDesigner`) | `Tier 3` | **MODIFY:** `TensorDesigner.{hpp,cpp}`, `ColumnConfigDialog.{hpp,cpp}` (3-mode `RowSourceSpec` selector + single type-checked column `TransformPipeline` editor) | **DELETE:** Row-modifier combo/stitcher & `pipeline_value_bindings` dialog plumbing | `None` |
@@ -148,9 +148,8 @@ public:
 
 
 // MODIFY: src/TransformsV2/core/ComputeContext.hpp
-// Injects read-only IPayloadProvider, EntityRegistry, and EntityGroupManager handles so payload-bound
-// slice/sample and group-membership steps resolve identically on live DataManager and replay overlays.
-class EntityGroupManager;
+// Injects read-only IPayloadProvider and EntityRegistry handles so payload-bound
+// slice/sample and EntityTimestamp steps resolve identically on live DataManager and replay overlays.
 class EntityRegistry;
 class IPayloadProvider;
 
@@ -159,142 +158,112 @@ struct ComputeContext {
     // ... existing progress, cancellation, derived_property_cache fields ...
     IPayloadProvider const * payload_provider = nullptr;
     EntityRegistry const * entity_registry = nullptr;
-    EntityGroupManager const * entity_groups = nullptr;
 };
 } // namespace Neuralyzer::Transforms::V2
 
 
-// NEW: src/TransformsV2/algorithms/Temporal/TemporalSliceTransforms.hpp
-// 1-to-1 temporal geometry element transforms + payload-bound DataObject slice/sample steps.
-#ifndef NEURALYZER_V2_TEMPORAL_SLICE_TRANSFORMS_HPP
-#define NEURALYZER_V2_TEMPORAL_SLICE_TRANSFORMS_HPP
+// NEW (1 transform + unit test per commit, minimal forward-declared headers):
 
-#include "Entity/EntityId.hpp"
-#include "TimeFrame/StrongTimeTypes.hpp"
-#include "TimeFrame/interval_data.hpp"
-
-#include <cstdint>
-#include <string>
-
+// 1. src/TransformsV2/algorithms/IntervalToTick/IntervalToTick.hpp
+// Element transform: ClockTicksInterval -> ClockTicks (anchor + signed ClockTicks offset).
 namespace Neuralyzer::Transforms::V2 {
-
 enum class IntervalAnchor : std::uint8_t { Start = 0, End = 1, Center = 2 };
-enum class IntervalScalarMetric : std::uint8_t { StartTick = 0, EndTick = 1, DurationTicks = 2 };
 
-/// Entity-level group membership indicator: EntityId -> float (1.0f if in group_id, 0.0f otherwise)
-struct InEntityGroupParams {
-    GroupId group_id{0};
-};
-
-/// Entity-level categorical factor level: EntityId -> float (0-based level index in factor_id, or NaN if unlabeled)
-struct ConditionFactorLevelParams {
-    ConditionFactorId factor_id{0};
-};
-
-/// Entity-level temporal projection: timed EntityId (LineEntity, MaskEntity, PointEntity, EventEntity) -> ClockTicks
-/// Resolved via IPayloadProvider::resolveEntityClockTicks(eid) so spatial entities whose raw value struct
-/// (Line2D, Mask2D, Point2D) lacks a timestamp can still anchor cross-container slices/samples.
-struct EntityToTickParams {
-    ClockTicks offset{0};
-};
-
-/// Element transform: ClockTicksInterval -> ClockTicks
 struct IntervalToTickParams {
     IntervalAnchor anchor = IntervalAnchor::Start;
     ClockTicks offset{0};
 };
 
-/// Element transform: ClockTicks -> ClockTicksInterval ([tick - pre, tick + post])
+[[nodiscard]] ClockTicks intervalToTick(
+        ClockTicksInterval const & interval,
+        IntervalToTickParams const & params);
+} // namespace Neuralyzer::Transforms::V2
+
+
+// 2. src/TransformsV2/algorithms/TickToInterval/TickToInterval.hpp
+// Element transform: ClockTicks -> ClockTicksInterval ([tick - pre, tick + post]).
+namespace Neuralyzer::Transforms::V2 {
 struct TickToIntervalParams {
     ClockTicks pre{0};
     ClockTicks post{0};
 };
 
-/// Element transform: ClockTicks -> ClockTicks (tick + offset)
-struct ShiftTickParams {
-    ClockTicks offset{0};
-};
+[[nodiscard]] ClockTicksInterval tickToInterval(
+        ClockTicks const & tick,
+        TickToIntervalParams const & params);
+} // namespace Neuralyzer::Transforms::V2
 
-/// Element transform: ClockTicksInterval -> float (replaces ColumnRecipe::interval_property)
+
+// 3. src/TransformsV2/algorithms/IntervalMetric/IntervalMetric.hpp
+// Element transform: ClockTicksInterval -> float (replaces ColumnRecipe::interval_property).
+namespace Neuralyzer::Transforms::V2 {
+enum class IntervalScalarMetric : std::uint8_t { StartTick = 0, EndTick = 1, DurationTicks = 2 };
+
 struct IntervalMetricParams {
     IntervalScalarMetric metric = IntervalScalarMetric::DurationTicks;
 };
 
-/// Payload-bound projection: (ClockTicksInterval window, source: X) -> std::shared_ptr<X>
-/// Payload-bound projection: (ClockTicksInterval window, source: X) -> std::shared_ptr<X>
-/// Zero-copy view via X::createView(source, window.start, window.end) across all 7 viewable types
-/// (AnalogTimeSeries, RaggedAnalogTimeSeries, DigitalEventSeries, DigitalIntervalSeries,
-/// MaskData, LineData, PointData). When half_open == true, excludes events at exact window.end
-/// so contiguous bins ([0, 600), [600, 1200)) never double-count boundary spikes.
-struct FilterInIntervalParams {
-    std::string source_key;          ///< Authoring key; bound to resolved_source_id at plan compile time
-    EntityId resolved_source_id{0};  ///< RenameData- & OverlayPayloadProvider-safe ContainerEntity handle
-    bool half_open = false;          ///< True -> [window.start, window.end); False -> [window.start, window.end]
-};
+[[nodiscard]] float intervalMetric(
+        ClockTicksInterval const & interval,
+        IntervalMetricParams const & params);
+} // namespace Neuralyzer::Transforms::V2
 
-/// Multi-column block transforms (sub-DataObject / element -> TensorData [N_rows, K] with AxisScale):
-/// Allow a SINGLE ColumnSpec to emit K columns (e.g. 200 PSTH bins, 2 keypoint XY cols, or 2 count/exposure cols).
-/// `num_bins` uses StructuralSelector / FixedParameterTag so terminal [T_bins, 1] shapes stay invariant under Sobol sweeps.
-struct EventHistogramTensorParams {
-    std::size_t num_bins = 200;      ///< Excluded from Sobol perturbation (preserves fixed T_bins output shape)
-    SampleRateHz ticks_per_second{30000.0};
-    std::string time_unit = "ms";    ///< Populates AxisDescriptor::scale (UniformAxisScale) on Axis 1
-};
 
-struct AnalogGridTensorParams {
-    std::size_t num_bins = 200;      ///< Excluded from Sobol perturbation (preserves fixed T_bins output shape)
-    SampleRateHz ticks_per_second{30000.0};
-    std::string time_unit = "ms";
-};
-
-struct CountAndExposureTensorParams {
-    SampleRateHz ticks_per_second{30000.0}; ///< Emits 2 columns: ["spike_count", "exposure_sec"]
-};
-
-struct PointXYTensorParams {
-    std::string name_prefix;         ///< Emits 2 columns: ["<prefix>_x", "<prefix>_y"] in one PointData lookup
-};
-
-/// Dual of FilterInInterval for ContainerCohort rows (T_row = DigitalEventSeries):
-/// Scores each unit container against shared session stimulus vs. baseline DigitalIntervalSeries.
-struct TrialEvokedRateContrastParams {
-    std::string stim_intervals_key;
-    EntityId resolved_stim_id{0};
-    std::string base_intervals_key;
-    EntityId resolved_base_id{0};
-    SampleRateHz ticks_per_second{30000.0};
-};
-
-/// Payload-bound projection: (ClockTicks t_0, source: X) -> std::shared_ptr<X> over [t_0 - pre, t_0 + post].
-/// When X == DigitalEventSeries and relative_time == true, emits relative event times centered at t_0 = 0
-/// (eliminating pipeline_value_bindings while preserving pre-onset events with pre > 0).
-struct FilterAroundTickParams {
-    std::string source_key;
-    EntityId resolved_source_id{0};
-    ClockTicks pre{0};
-    ClockTicks post{0};
-    bool relative_time = true;
-};
-
-/// Payload-bound sample: (ClockTicks t_0, source: X) -> float (for AnalogTimeSeries, causal preceding
-/// sample within [first_tick, last_tick], NaN out of bounds) or 1-tick sub-DataObject view
-/// [t_0 + offset, t_0 + offset] (for RaggedAnalog / PointData / LineData / MaskData).
-struct SampleAtTickParams {
-    std::string source_key;
-    EntityId resolved_source_id{0};
+// 4. src/TransformsV2/algorithms/EntityTimestamp/EntityTimestamp.hpp
+// Entity-level temporal projection: EntityId (Line, Mask, Point, Event, Interval, TimeEntity) -> ClockTicks.
+// Resolved via IPayloadProvider::resolveEntityClockTicks(eid) so spatial entities whose raw value struct
+// (Line2D, Mask2D, Point2D) lacks a timestamp can anchor cross-container slices/samples.
+namespace Neuralyzer::Transforms::V2 {
+struct EntityTimestampParams {
     ClockTicks offset{0};
 };
 
-void registerTemporalSliceTransforms();
-
+[[nodiscard]] ClockTicks entityTimestamp(
+        EntityId const & entity_id,
+        EntityTimestampParams const & params,
+        ComputeContext const & ctx);
 } // namespace Neuralyzer::Transforms::V2
 
-#endif // NEURALYZER_V2_TEMPORAL_SLICE_TRANSFORMS_HPP
+
+// 5. src/TransformsV2/algorithms/FilterInInterval/FilterInInterval.hpp
+// Payload-bound projection: (ClockTicksInterval window, source: X) -> DataTypeVariant (zero-copy view).
+// Works across all 7 ClockTicksViewableContainer types. When half_open == true, excludes events at
+// exact window.end ([window.start, window.end)) so contiguous bins never double-count boundary events.
+namespace Neuralyzer::Transforms::V2 {
+struct FilterInIntervalParams {
+    std::string source_key;            ///< Authoring key; bound to resolved_source_id at plan compile time
+    std::uint64_t resolved_source_id = 0; ///< RenameData- & OverlayPayloadProvider-safe ContainerEntity handle
+    bool half_open = false;            ///< True -> [window.start, window.end); False -> [window.start, window.end]
+};
+
+[[nodiscard]] DataTypeVariant filterInInterval(
+        ClockTicksInterval const & window,
+        FilterInIntervalParams const & params,
+        ComputeContext const & ctx);
+} // namespace Neuralyzer::Transforms::V2
+
+
+// 6. src/TransformsV2/algorithms/SampleAtTick/SampleAtTick.hpp
+// Payload-bound instant sample: (ClockTicks t_0, source: X) -> float (for AnalogTimeSeries, strictly
+// causal preceding sample within [first_tick, last_tick], NaN out of bounds) or 1-tick sub-DataObject
+// view [t_0 + offset, t_0 + offset] (for RaggedAnalog / PointData / LineData / MaskData).
+namespace Neuralyzer::Transforms::V2 {
+struct SampleAtTickParams {
+    std::string source_key;
+    std::uint64_t resolved_source_id = 0;
+    ClockTicks offset{0};
+};
+
+[[nodiscard]] float sampleAtTick(
+        ClockTicks const & tick,
+        SampleAtTickParams const & params,
+        ComputeContext const & ctx);
+} // namespace Neuralyzer::Transforms::V2
 
 
 // MODIFY: src/TransformsV2/core/TypeChainResolver.hpp
 // Static type-chain validation starting from a typed row EntityKind (or ClockGrid ClockTicks):
-// allows both entity-level steps (EntityToTick, group membership) AND automatic payload dereference
+// allows both entity-level steps (EntityTimestamp) AND automatic payload dereference
 // (LineEntity -> Line2D, IntervalEntity -> ClockTicksInterval, ContainerEntity -> cohort container type).
 namespace Neuralyzer::Transforms::V2 {
 
@@ -481,8 +450,8 @@ class TensorData;
 namespace Neuralyzer::TestStochastic {
 
 struct FuzzColumnPipelineSpec {
-    std::uint8_t geometry_selector = 0;   ///< Direct T_row, IntervalToTick, TickToInterval, IntervalMetric
-    std::uint8_t projection_selector = 0; ///< None (pure element/cohort), FilterInInterval, FilterAroundTick, SampleAtTick
+    std::uint8_t geometry_selector = 0;   ///< Direct T_row, EntityTimestamp, IntervalToTick, TickToInterval, IntervalMetric
+    std::uint8_t projection_selector = 0; ///< None (pure element/cohort), FilterInInterval, SampleAtTick
     std::uint8_t target_slot_selector = 0;
     std::int16_t window_pre = 0;
     std::int16_t window_post = 0;
@@ -522,13 +491,13 @@ void populateFuzzTensorDesignWorkspace(DataManager & dm, FuzzTensorDesignWorkspa
 ### 4. Alternatives Considered
 
 * **Ephemeral Trial-Slice Sub-Containers vs. Persistent `ContainerEntity` Cohort Rows:**
-  * *Selected:* Persistent session containers in an `EntityGroup` (`ContainerCohort`, e.g., 400 sorted unit `DigitalEventSeries` containers) use their existing `ContainerEntity` `EntityId`s as rows (`RowSourceKind::EntityGroup`), whereas ephemeral sub-container views sliced per trial by `FilterInInterval` / `FilterAroundTick` remain unbound (`EntityId{0}`), zero-copy `GatherResult<X>` views keyed by the **row entity's `EntityId`** (e.g., `trial_id[i]`).
+  * *Selected:* Persistent session containers in an `EntityGroup` (`ContainerCohort`, e.g., 400 sorted unit `DigitalEventSeries` containers) use their existing `ContainerEntity` `EntityId`s as rows (`RowSourceKind::EntityGroup`), whereas ephemeral sub-container views sliced per trial by `FilterInInterval` remain unbound (`EntityId{0}`), zero-copy `GatherResult<X>` views keyed by the **row entity's `EntityId`** (e.g., `trial_id[i]`).
   * *Rejected:* Minting new `ContainerEntity` slots in `EntityRegistry` for every `(row, column)` slice view (breaks cross-column `EntityId` identity on row `i`, bloats `ContainerMeta` by $O(N \cdot K)$ per table, and violates the zero-lock, `0`-allocation invariant across $K = 1{,}000$ `CompiledShadowDag` Monte Carlo draws).
 * **Clock-Grid Signal Tensors (`RowDescriptor::TimeFrameIndex`) vs. Forcing `TimeEntity` Allocation:**
   * *Selected:* Keep `RowSourceKind::ClockGrid` emitting `RowDescriptor::TimeFrameIndex` (`16 B` `DenseTimeIndexStorage` + `TimeFrameEntity` clock edge) while all discrete tabular sources emit `RowDescriptor::EntityId`.
   * *Rejected:* Minting $1{,}000{,}000$ `TimeEntity` slots (`20 MB` overhead) to represent a `[1,000,000 × 64]` voltage matrix, which also breaks downstream signal transforms (`TensorCentralDifference`, `TensorTemporalNeighbors`, `TensorToAnalog`) that require `RowType::TimeFrameIndex`.
 * **External `DataObject` Resolution Inside Column Pipelines:**
-  * *Selected:* Payload-bound slice/sample steps (`FilterInInterval`, `FilterAroundTick`, `SampleAtTick`) store `source_key` for JSON authoring, bind `resolved_source_id` (`EntityId`) at plan compilation, and fetch payloads via `ComputeContext::payload_provider` (`IPayloadProvider const *`).
+  * *Selected:* Payload-bound slice/sample steps (`FilterInInterval`, `SampleAtTick`) store `source_key` for JSON authoring, bind `resolved_source_id` (`EntityId`) at plan compilation, and fetch payloads via `ComputeContext::payload_provider` (`IPayloadProvider const *`).
   * *Rejected:* (a) Keeping `ColumnRecipe::source_key` + `row_pipeline_json` + `pipeline_value_bindings` as separate fields outside `TransformPipeline` (splits one logical pipeline across three JSON strings and blocks pure element/cohort columns that need no second container); (b) passing `DataManager *` into `TransformPipeline` (breaks `OverlayPayloadProvider` shadow replay and couples `TransformPipeline` to mutable key strings).
 * **Cardinality-Changing Row Filters (`N_out != N_in`):**
   * *Selected:* Require operations that create, filter, merge, or drop row entities (e.g., `AdjustDigitalIntervals` with `min_duration_ticks`, `AnalogIntervalThreshold`) to run as upstream `TransformsV2` `OpNode`s (or `EntityGroup` filters) *before* `TensorDesign`, while column pipelines strictly map `1` `T_row` $\to$ `1` `float` (`NaN` on missing data).
@@ -548,8 +517,9 @@ void populateFuzzTensorDesignWorkspace(DataManager & dm, FuzzTensorDesignWorkspa
 | `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `FilterInInterval("curvature") -> RangeReduction("MeanValue")` | Memoized `GatherResult<Analog>` |
 | `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `FilterInInterval("masks") -> MaskArea -> RangeReduction("MaxValue")` | Memoized `GatherResult<MaskData>` *(newly unlocked)* |
 | `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `IntervalToTick(Start) -> SampleAtTick("angle")` | Bulk `ClockTicks` sample (`0` views) |
+| `EntityContainer("whiskers")` | `Line2D` | `EntityId` (`LineEntity`) | `EntityTimestamp -> SampleAtTick("lfp")` | Bulk `ClockTicks` sample (`0` views) |
 | `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `IntervalToTick(Start) -> SampleAtTick("nose_kp") -> PointCoordinate("X") -> RangeReduction("FirstValue")` | 1-tick view / direct point projection |
-| `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `IntervalToTick(Start) -> FilterAroundTick("spikes", pre=50, post=150, relative=true) -> RangeReduction("EventCountInWindow", [-50, 150])` | Memoized relative `GatherResult<Event>` *(fixes pre-onset clipping)* |
+| `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `IntervalToTick(Start) -> TickToInterval(pre=50, post=150) -> FilterInInterval("spikes") -> RangeReduction("EventCount")` | Memoized `GatherResult<Event>` *(preserves pre-onset `[-50, 0)` spikes)* |
 | `EntityContainer("stimuli")` | `ClockTicks` | `EntityId` (`EventEntity`) | `TickToInterval(pre=100, post=200) -> FilterInInterval("lfp") -> RangeReduction("MaxValue")` | `GatherResult<Analog>` on event rows *(newly unlocked)* |
 | `EntityGroup(cohort_400_units)` | `DigitalEventSeries` | `EntityId` (`ContainerEntity`) | `RangeReduction("EventCount")` | Direct per-unit container evaluation |
 | `ClockGrid(time_key="camera")` | `ClockTicks` | `TimeFrameIndex` (`16 B` dense) | `SampleAtTick("lfp")` | $O(N)$ same-clock copy or bulk `ClockTicks` scan |
@@ -579,11 +549,11 @@ void populateFuzzTensorDesignWorkspace(DataManager & dm, FuzzTensorDesignWorkspa
   "pipeline": {
     "steps": [
       { "step_id": "onset", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
-      { "step_id": "slice", "transform_name": "FilterAroundTick", "parameters": { "source_key": "spikes", "pre": 50, "post": 150, "relative_time": true } }
+      { "step_id": "win",   "transform_name": "TickToInterval", "parameters": { "pre": 50, "post": 150 } },
+      { "step_id": "slice", "transform_name": "FilterInInterval", "parameters": { "source_key": "spikes" } }
     ],
     "range_reduction": {
-      "reduction_name": "EventCountInWindow",
-      "parameters": { "window_start": -50.0, "window_end": 150.0 }
+      "reduction_name": "EventCount"
     }
   }
 }
@@ -652,7 +622,7 @@ struct FrozenEntityRowAxis {
   - Step 0 starts at `RowInputDescriptor{ .entity_kind = LineEntity, .dereferenced_value_type = typeid(Line2D) }`:
   - `"length"`: `LineEntity` $\xrightarrow{\text{deref}}$ `typeid(Line2D)` $\xrightarrow{\text{CalculateLineLength}}$ `typeid(float)` $\implies$ valid (`0` `RangeReduction` needed).
   - `"distal_curvature"`: `LineEntity` $\xrightarrow{\text{deref}}$ `typeid(Line2D)` $\xrightarrow{\text{ExtractLineSubsegment}}$ `typeid(Line2D)` $\xrightarrow{\text{CalculateLineCurvature}}$ `typeid(float)` $\implies$ valid.
-  - *(And if a third column on this same table starts with `EntityToTick()`, `LineEntity` projects its timestamp `ClockTicks` via `resolveEntityClockTicks(eid)` before slicing/sampling another container!)*
+  - *(And if a third column on this same table starts with `EntityTimestamp`, `LineEntity` projects its timestamp `ClockTicks` via `resolveEntityClockTicks(eid)` before slicing/sampling another container!)*
 
 #### 3. Lazy Column Evaluation Pseudocode (With Dirty-Row `edit_version` Cache)
 ```cpp
@@ -726,7 +696,7 @@ std::vector<float> evaluateLineElementColumn(
   * `CalculateLineLength`, `ExtractLineSubsegment`, `CalculateLineCurvature` (`ElementRegistry`), `RowDescriptor::fromEntityIds`, `RaggedTimeSeries::owningDataSpan()` / `getDataByEntityId(EntityId)`, 12-byte `EntitySlot::edit_version`, and 512-element `IParamExecutor::executeBatch`.
 * **New / updated plumbing required:**
   1. **Single-lock `EntityRegistry::resolveBatchEditVersions` & element `edit_version` audit:** Batch-read `EntitySlot::edit_version` (`0` if tombstoned) and verify every in-place discrete-element mutator bumps the element's `edit_version`.
-  2. **`RowInputDescriptor` in `TypeChainResolver`:** Start from `{ EntityKind::LineEntity, typeid(Line2D) }` (allowing direct `Line2D` element steps as well as `EntityToTick` timestamp projection).
+  2. **`RowInputDescriptor` in `TypeChainResolver`:** Start from `{ EntityKind::LineEntity, typeid(Line2D) }` (allowing direct `Line2D` element steps as well as `EntityTimestamp` projection).
   3. **Direct dirty-row element-chain executor (`TensorColumnBuilders`):** Evaluate `T_row -> ... -> float` directly into `std::vector<float>(N)` with Level-1 container `VersionedEntityId` + Level-2 per-row `edit_version` caching (eliminating intermediate `RaggedAnalogTimeSeries` allocation and timestamp re-indexing).
   4. **Row-container observer & slot-0 provenance:** Subscribe `per_column_observed_entities[c]` to `row_container_vid.id` and commit `slot 0 = row_container_vid` (`mapping_input_slot = 0U`, `AffineBijection1To1(N)` or `BitmaskSurvivor1To1`).
 
@@ -873,7 +843,7 @@ std::vector<float> evaluateIntervalSliceColumn(
   * `RangeReductionRegistry` `"EventCount"` (`EventRangeReductions.hpp`) and `EntitySlot::edit_version` bumps on in-place interval edits (`Digital_Interval_Series.cpp`).
 * **New / updated plumbing required:**
   1. **Row-order-preserving `GatherResult<T>::createFromClockTicksWindows(source, span<ClockTicksInterval const>)`:** Mandatory so `End`-anchored windows on overlapping trials (`[{89'700, 90'300}, {39'700, 40'300}]`) are never re-sorted by `.start` and `±300` sub-frame `ClockTicks` offsets are never quantized onto `"camera"`'s `30 Hz` grid.
-  2. **Pure `ClockTicks` element geometry steps (`IntervalToTick`, `TickToInterval`, `ShiftTick`):** Execute 1-to-1 on `ClockTicksInterval` / `ClockTicks` without intermediate `DigitalEventSeries` (which deduplicates equal anchor ticks!) or `DigitalIntervalSeries` (which re-sorts rows!).
+  2. **Pure `ClockTicks` element geometry steps (`IntervalToTick`, `TickToInterval`):** Execute 1-to-1 on `ClockTicksInterval` / `ClockTicks` (with `IntervalToTickParams::offset` absorbing anchor shifts) without intermediate `DigitalEventSeries` (which deduplicates equal anchor ticks!) or `DigitalIntervalSeries` (which re-sorts rows!).
   3. **Prefix/Suffix split at `FilterInInterval` + multi-source observer subscription:** Split the column pipeline at `FilterInInterval("spikes")` into geometry prefix (`ClockTicksInterval -> ClockTicksInterval`) + sub-`DataObject` suffix (`DigitalEventSeries -> float`), and subscribe `TensorColumnInvalidation` to **both** `rows.row_container_vid.id` (`"trials"`) and `target_source_id` (`"spikes"`).
   4. **Forward query-offset `CouplingStencil` envelope:** `IntervalToTick(End, offset = +30'000)` + `TickToInterval(pre = 300, post = 300)` dilates `IntervalWindowCoupling` by `past_extent = 300` (Col 1) and **`future_extent = 30'300`** (Col 3: `+offset + post`).
 
@@ -881,10 +851,7 @@ std::vector<float> evaluateIntervalSliceColumn(
 
 ### Scenario 3: Comparing Trial Spike Counts & PSTH Rows Across `EntityGroup`s / `ConditionFactor`s
 
-Because Scenario 2's tensor carries **`RowDescriptor::EntityId`** (`[e_201, e_202, ...]`), comparing those spike-count (or multi-bin PSTH) columns across experimental conditions (`"Lick_Left"` vs. `"Lick_Right"`, or `"Rewarded"` vs. `"Unrewarded"`) works in **two complementary ways** without ever re-slicing `"spikes"`:
-
-#### 1. Zero-Rebuild Consumer Partitioning (Downstream Plots, `CollapseTrialTensor`, & `MLCore`)
-Any consumer holding the `TensorData` and `EntityGroupManager` partitions rows directly by foreign-key `EntityId` ($O(N)$ hash lookup, `0` tensor rebuilds when trials are interactively re-grouped):
+Because Scenario 2's tensor carries **`RowDescriptor::EntityId`** (`[e_201, e_202, ...]`), comparing those spike-count (or multi-bin PSTH) columns across experimental conditions (`"Lick_Left"` vs. `"Lick_Right"`, or `"Rewarded"` vs. `"Unrewarded"`) requires **zero extra transforms and zero spike re-slicing**. Any consumer holding the `TensorData` and `EntityGroupManager` partitions rows directly by foreign-key `EntityId` ($O(N)$ hash lookup, `0` tensor rebuilds when trials are interactively re-grouped):
 
 ```cpp
 // Compare Column c ("spikes_start_pm300") across mutually exclusive ConditionFactor levels
@@ -898,77 +865,16 @@ for (std::size_t r = 0; r < row_ids.size(); ++r) {
     }
 }
 ```
-*(This is the exact mechanism already used by `MLCore` `LabelSourceEntityGroups` and `ScatterPlotWidget` point coloring/joining, and generalizes `CollapseTrialTensor` to emit per-condition PSTH curves from a single `[N_trials, T_bins]` trial matrix.)*
-
-#### 2. In-Table Group / Condition Indicator Columns (For Design Matrices, GLMs, & Parquet Export)
-Because Step 0 of every column pipeline receives the row's `EntityId` (and `ComputeContext` carries `EntityGroupManager const * entity_groups`), group ownership can also be materialized as an ordinary lazy column alongside the 3 spike-count columns:
-
-```json
-{
-  "name": "is_rewarded",
-  "pipeline": {
-    "steps": [
-      { "step_id": "grp", "transform_name": "InEntityGroup", "parameters": { "group_id": 7 } }
-    ]
-  }
-},
-{
-  "name": "choice_condition",
-  "pipeline": {
-    "steps": [
-      { "step_id": "fac", "transform_name": "ConditionFactorLevel", "parameters": { "factor_id": 2 } }
-    ]
-  }
-}
-```
-
-- **Independent Cache & Provenance Invalidation:**
-  - `EntityGroupManager` already tracks `groupEditVersion(group_id)` / `factorEditVersion(factor_id)` and exposes `getGroupObservers()` (`ObserverData &`), and `ProvenanceDag` already defines `OpInputKind::ConditionFactor`.
-  - `"is_rewarded"` caches against `groupEditVersion(GroupId{7})` and subscribes only to `getGroupObservers()`: reassigning trials between groups recomputes `"is_rewarded"` in microseconds while `"spikes_start_pm300"`, `"spikes_end_pm300"`, and `"spikes_post_end_30k_pm300"` remain **100% cached (`0` spike binary searches)**.
+*(This is the exact mechanism already used by `MLCore` `LabelSourceEntityGroups` and `ScatterPlotWidget` point coloring/joining, and allows downstream condition-grouped summaries without baking group indicator columns into `TensorDesign`. If in-table `0/1` group indicator columns are ever needed later for external CSV/Parquet export, they can be added as standalone modular `EntityId -> float` transforms without changing `TensorDesign`.)*
 
 ---
 
-### Scenario 4: Multi-Column `TensorData` Column Blocks (`1` `ColumnSpec` = `200` PSTH Bins) & Complete 12-Tutorial Uncertainty Coverage
+### Scenario 4: Multi-Column `TensorData` Column Blocks (`ColumnSpec` Terminating at `TensorData [N, K]`)
 
-When a `ColumnSpec` pipeline terminates in a `TensorData`-producing block transform (`EventHistogramTensor`, `AnalogGridTensor`, `PointXYTensor`, `CountAndExposureTensor`), **one `ColumnSpec` generates $K$ columns (`[N_rows, K]`) plus `AxisDescriptor::scale` (`UniformAxisScale`) in a single pass**—eliminating 200-column JSON repetition, `SufficiencyBundlePreset`, and `TensorDesignSpec::column_axis_scale`:
+Because `rowPipelineProducesColumnBlock` accepts any column pipeline whose terminal output type is **either `float` (`[N, 1]`) or 2D `TensorData` (`[N, K]`)**, `TensorDesign` v2 natively supports multi-column block outputs (horizontally concatenating blocks along Axis 1, or returning the single `[N, K]` `TensorData` directly when `columns.size() == 1`) without `SufficiencyBundlePreset`, `TensorDesignSpec::column_axis_scale`, or macro preset expansion registries.
 
-```json
-{
-  "tensor_key": "peri_stim_psth_matrix",
-  "row_source": { "kind": "entity_container", "data_key": "stim_onsets" },
-  "columns": [
-    {
-      "name": "psth_bin",
-      "pipeline": {
-        "steps": [
-          { "step_id": "win",   "transform_name": "TickToInterval",       "parameters": { "pre": 6000, "post": 6000 } },
-          { "step_id": "slice", "transform_name": "FilterInInterval",     "parameters": { "source_key": "spikes", "half_open": true } },
-          { "step_id": "hist",  "transform_name": "EventHistogramTensor", "parameters": { "num_bins": 200, "ticks_per_second": 30000.0, "time_unit": "ms" } }
-        ]
-      }
-    }
-  ]
-}
-```
-- **Output of `BuildTensorDesign`:** `[N_trials, 200]` `TensorData` with **`RowDescriptor::EntityId`** (`stim_onsets` IDs, or `Ordinal(N^(k))` on unbound shadow draws) on Axis 0 and `UniformAxisScale{-199.0, 2.0, "ms"}` on Axis 1.
-- **Output after `TransformsV2::CollapseTrialTensor`:** `[200, 1]` `TensorData` promoting Axis 1's `UniformAxisScale` onto Axis 0 with **`RowDescriptor::Ordinal(200)`**.
-
-#### Complete 12-Tutorial Uncertainty Scorecard ([`uncertainty_and_diagnostics_roadmap.md`](../architecture/uncertainty_and_diagnostics_roadmap.md))
-
-| Tutorial | Row DAG (`Root -> row_pipeline`) | `RowDescriptor` | `ColumnSpec`s (`# specs` $\to$ shape) | Downstream Unary `TransformsV2` (`RowDescriptor`) |
-| :--- | :--- | :--- | :--- | :--- |
-| **1. L1 3-Keypoint Angle** | `ClockGrid("camera")` | `TimeFrameIndex` | `3` specs (`PointXYTensor` $\times 3$) $\to$ `[N, 6]` | `TensorThreePointAngle` `[N, 1]` (`TimeFrameIndex`) |
-| **2. L1.7 Sobol Sensitivity** *(G9)* | `EntityContainer("cues")` | `EntityId` | `1` spec (`EventHistogramTensor`) $\to$ `[N_tr, 200]` | `CollapseTrialTensor` `[200, 1]` (`Ordinal` + `AxisScale`) |
-| **3. L2 Photometry Collapse** *(G7)* | `EntityContainer("cues")` *(on `RobustZ` `dff`)* | `EntityId` | `1` spec (`AnalogGridTensor`) $\to$ `[N_tr, 300]` | `CollapseTrialTensor` `[300, 1]` (`Ordinal` + `AxisScale`) |
-| **4. L2 Upstream Surrogates** *(G2)* | `EntityContainer("bouts") -> SubdivideDigitalIntervals` | `Ordinal` | `2` specs (`filt_x`, `filt_y`) $\to$ `[N, 2]` | `SummarizeTensorEstimand(Corr)` `[1, 1]` (`Ordinal`) |
-| **5. L3 PSTH Bleed & Bias** *(G6)* | `EntityContainer("stim_onsets")` | `EntityId` | `1` spec (`EventHistogramTensor`) $\to$ `[N_tr, 200]` | `CollapseTrialTensor -> SmoothTensorAxis` `[200, 1]` (`Ordinal`) |
-| **6. L3 Nonlinear `arccos` Bias** | `ClockGrid("camera")` | `TimeFrameIndex` | `3` specs (`PointXYTensor` $\times 3$) $\to$ `[N, 6]` | `TensorThreePointAngle` `[N, 1]` (`TimeFrameIndex`) |
-| **7. L4 Shot Noise `< LLOQ`** *(G5)* | `ClockGrid("bins_20ms")` | `TimeFrameIndex` | `2` specs (`CountAndExposureTensor`, `kin`) $\to$ `[N, 3]` | `SummarizeTensorEstimand(ExcessVarCorr)` `[1, 2]` (`Ordinal`) |
-| **8. L4 Timing & Classifier Noise** | `EntityContainer("Predicted:Contact")` | `EntityId` / `Ordinal(N^k)` | `1` spec (`EventHistogramTensor`) $\to$ `[N^k, 200]` | `CollapseTrialTensor` `[200, 1]` (`Ordinal` + `AxisScale`) |
-| **9. L4 State-Boundary Leakage** *(G1)* | `EntityContainer("Contact") -> AdjustDigitalIntervals -> SubdivideDigitalIntervals` | `Ordinal(N^k)` | `2` specs (`curvature`, `spike_presence`) $\to$ `[N^k, 2]` | `SummarizeTensorEstimand(BinaryLogitSlope)` `[1, 2]` (`Ordinal`) |
-| **10. L5 Double-Averaging** *(G3)* | `EntityContainer("trials")` | `EntityId` | `2` specs (`MeanPointXYTensor`, `CountAndExposureTensor`) $\to$ `[N, 4]` | `Bin2DSpatialGrid [36, 4]` $\to$ `TrialCVSummary [1, P]` (`Ordinal`) |
-| **11. L5 Condition Stereotypy** *(G4)* | `EntityContainer("trials")` | `EntityId` | `2` specs (`AnalogGridTensor` `[25]`, `EventHistogramTensor` `[25]`) $\to$ `[N_tr, 50]` | `ResidualizeTensorByCondition -> BlockCorr` `[1, 1]` (`Ordinal`) |
-| **12. L5 400-Unit Deconvolution** *(G8)* | `EntityGroup(cohort_400_units)` *(all 400 `OpInputEdge`s)* | `EntityId` | `1` spec (`TrialEvokedRateContrast`) $\to$ `[400, 1]` | `PropagateUncertainty [400, 5]` $\to$ `EmpiricalBayesShrinkage [400, 4]` (`EntityId`) |
+> [!NOTE]
+> **Separation of Concerns (Engine vs. Downstream Rate/Tutorial Transforms):** `TensorDesign` v2's core refactor (`Phases 1–4` below) implements the **generic `[N, K]` `TensorData` column-block contract** (`TypeChainResolver::rowPipelineProducesColumnBlock` + horizontal block assembly in `CompiledTensorDesignPlan`) using existing `TransformsV2` transforms (and simple 2-column scalar recipes like `FilterInInterval("spikes") -> EventCount` + `IntervalMetric(DurationTicks)` for count/exposure). Domain-specific container transforms needed by later peri-event rate / uncertainty phases (such as peri-event histogram or analog-grid container transforms with `AxisScale`, or `SubdivideDigitalIntervals` in [`Entity Phase 6A`](../Entity/entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-tensordesign-v2-entitymulti-column-pipelines--transformsv2-consolidation)) are authored separately—one modular `algorithms/<Name>/` directory and one commit per transform—when those phases execute.
 
 ---
 
@@ -982,11 +888,18 @@ When a `ColumnSpec` pipeline terminates in a `TensorData`-producing block transf
 
 ## 6. Phased Execution Checklist & Verification Gates
 
-### Phase 1: `Entity` Batch Version Reader, `GatherResult` Row-Order Windows, & `TransformsV2` Slice Steps
-- [x] **Batch `EntitySlot::edit_version` Reader & In-Place Element Version Audit (`src/Entity/`, `src/DataObjects/`):** Implement single-lock `EntityRegistry::resolveBatchEditVersions(span<EntityId const>, span<uint32_t>, EntityId expected_owner = EntityId{0}) const` (`0` for tombstoned/unknown/transferred-away IDs) and verify every in-place discrete-element mutator across `RaggedTimeSeries` and `Digital*` bumps `EntitySlot::edit_version` when preserving an `EntityId` (fixed missing element `bumpVersions` in `LineData`/`PointData`/`MaskData::changeImageSize`, `RaggedTimeSeries::mergeOverwriteTo` cross-time `EntityId` overwrites, and physical-timestamp-shifting `moveByEntityIds*` transfers).
-- [ ] **Row-Order-Preserving `ClockTicks` Gather, Slice Steps, & Multi-Column Block Builders (`src/GatherResult/`, `src/TransformsV2/`):** Add `GatherResult<T>::createFromClockTicksWindows(source, span<ClockTicksInterval const>)`; add `IPayloadProvider const *`, `EntityRegistry const *`, and `EntityGroupManager const *` to `ComputeContext`; and register `EntityToTick`, `IntervalToTick`, `TickToInterval`, `IntervalMetric`, `ShiftTick`, `InEntityGroup`, `ConditionFactorLevel`, `SubdivideDigitalIntervals`, `FilterInInterval` (with `half_open`), `FilterAroundTick`, `SampleAtTick` (`PointwiseCoupling` when `offset == 0`), `EventHistogramTensor`, `AnalogGridTensor`, `CountAndExposureTensor`, `PointXYTensor`, and `TrialEvokedRateContrast` with `TransformCouplingCatalog` stencils.
-- [ ] **Unlock All 7 Viewable Containers & `RowInputDescriptor` `TypeChainResolver`:** Include `Mask_Data.hpp`, `Line_Data.hpp`, and `Point_Data.hpp` in `GatherPipelineExecutor.cpp` and constrain slice dispatch on `Neuralyzer::Concepts::ClockTicksViewableContainer<T>`; implement `resolveRowPipelineTypeChain(RowInputDescriptor, ...)` and `rowPipelineProducesColumnBlock` (`-> float` or `-> TensorData [N, K]`) in `TypeChainResolver.{hpp,cpp}` over non-throwing `TypeIndexMapper::try*` (mapping `DigitalIntervalSeries` rows to pure `typeid(ClockTicksInterval)`).
-- [ ] **Gate 1:** Add Catch2 unit tests verifying `resolveBatchEditVersions`, `createFromClockTicksWindows` on out-of-order `End`-anchored windows, `TypeChainResolver` on `RowInputDescriptor` (`float` and `TensorData` block outputs), pure element rows (`Mask2D -> MaskArea`), `FilterInInterval` (`half_open = true`) over `MaskData -> MaskArea -> MaxValue`, and 200-bin `EventHistogramTensor` (`UniformAxisScale`). Run `arch-reviewer`, `clang-format`, `run-clang-tidy`, and `ctest -R "Entity|GatherResult|TransformsV2"`.
+### Phase 1: `Entity` Batch Version Reader, `GatherResult` Row-Order Windows, & Modular `TransformsV2` Primitives
+*(Each sub-step below is a single self-contained commit with its own dedicated unit test file.)*
+
+- [x] **1.0 Batch `EntitySlot::edit_version` Reader & In-Place Element Version Audit (`src/Entity/`, `src/DataObjects/`):** Implement single-lock `EntityRegistry::resolveBatchEditVersions(span<EntityId const>, span<uint32_t>, EntityId expected_owner = EntityId{0}) const` (`0` for tombstoned/unknown/transferred-away IDs) and verify every in-place discrete-element mutator across `RaggedTimeSeries` and `Digital*` bumps `EntitySlot::edit_version` when preserving an `EntityId` (fixed missing element `bumpVersions` in `LineData`/`PointData`/`MaskData::changeImageSize`, `RaggedTimeSeries::mergeOverwriteTo` cross-time `EntityId` overwrites, and physical-timestamp-shifting `moveByEntityIds*` transfers).
+- [ ] **1a. Row-Order-Preserving `GatherResult::createFromClockTicksWindows` (`src/GatherResult/`):** Add `GatherResult<T>::createFromClockTicksWindows(source, span<ClockTicksInterval const>, alignment_ticks, half_open)` preserving row order `0..N-1` and sub-frame `ClockTicks` without `DigitalIntervalSeries` `.start` re-sorting; add Catch2 tests in `tests/GatherResult/GatherResult.test.cpp`.
+- [ ] **1b. `IntervalToTick` Element Transform (`src/TransformsV2/algorithms/IntervalToTick/`):** Implement and register `IntervalToTick` (`ClockTicksInterval -> ClockTicks`, `{ anchor: Start | End | Center, offset: ClockTicks }`) with `TransformCouplingCatalog` stencil (`IntervalWindowCoupling`), `TransformFuzzCatalog` rule, and dedicated `IntervalToTick.test.cpp`.
+- [ ] **1c. `TickToInterval` Element Transform (`src/TransformsV2/algorithms/TickToInterval/`):** Implement and register `TickToInterval` (`ClockTicks -> ClockTicksInterval`, `[tick - pre, tick + post]`) with `TransformCouplingCatalog` stencil (`WindowStencil` in `ClockTicks`), `TransformFuzzCatalog` rule, and dedicated `TickToInterval.test.cpp`.
+- [ ] **1d. `IntervalMetric` Element Transform (`src/TransformsV2/algorithms/IntervalMetric/`):** Implement and register `IntervalMetric` (`ClockTicksInterval -> float`, `StartTick | EndTick | DurationTicks`) with `TransformCouplingCatalog` stencil, `TransformFuzzCatalog` rule, and dedicated `IntervalMetric.test.cpp`.
+- [ ] **1e. `EntityTimestamp` Element Transform (`src/TransformsV2/algorithms/EntityTimestamp/`):** Add `EntityId` to `ElementVariant`/`BatchVariant` (`TransformTypes.hpp`) and read-only `IPayloadProvider const *` / `EntityRegistry const *` pointers to `ComputeContext.hpp`; implement and register `EntityTimestamp` (`EntityId -> ClockTicks` via `IPayloadProvider::resolveEntityClockTicks` + `offset`) with `TransformCouplingCatalog` stencil, `TransformFuzzCatalog` rule, and dedicated `EntityTimestamp.test.cpp`.
+- [ ] **1f. `FilterInInterval` Slice Transform (`src/TransformsV2/algorithms/FilterInInterval/`):** Implement and register `FilterInInterval` (`ClockTicksInterval -> DataTypeVariant` zero-copy view across all 7 `ClockTicksViewableContainer` types, supporting `half_open`) with `TransformCouplingCatalog` stencil, `TransformFuzzCatalog` rule, and dedicated `FilterInInterval.test.cpp`.
+- [ ] **1g. `SampleAtTick` Instant-Sample Transform (`src/TransformsV2/algorithms/SampleAtTick/`):** Implement and register `SampleAtTick` (`ClockTicks -> float` strictly causal preceding `AnalogTimeSeries` sample within `[first_tick, last_tick]`, `NaN` out of bounds, plus 1-tick view helper for discrete/ragged viewable containers) with `TransformCouplingCatalog` stencil (`PointwiseCoupling` when `offset == 0`), `TransformFuzzCatalog` rule, and dedicated `SampleAtTick.test.cpp`.
+- [ ] **1h. Unlock All 7 Viewable Containers & `RowInputDescriptor` `TypeChainResolver` (`src/TransformsV2/`):** Include `Mask_Data.hpp`, `Line_Data.hpp`, and `Point_Data.hpp` in `GatherPipelineExecutor.cpp` constrained on `Neuralyzer::Concepts::ClockTicksViewableContainer<T>`; implement `resolveRowPipelineTypeChain(RowInputDescriptor, ...)` and `rowPipelineProducesColumnBlock` (`-> float` or `-> TensorData [N, K]`) in `TypeChainResolver.{hpp,cpp}` over non-throwing `TypeIndexMapper::try*` (mapping `DigitalIntervalSeries` rows to pure `typeid(ClockTicksInterval)`); verify Gate 1 (`arch-reviewer`, `clang-format`, `run-clang-tidy`, and `ctest -R "Entity|GatherResult|TransformsV2"`).
 
 ### Phase 2: `TensorDesign` v2 Core (`RowSourceSpec` Row DAG, Multi-Column `CompiledTensorDesignPlan`, Versioned Row Cache, & Clean Deletions)
 - [ ] **Implement `TensorDesignSpec` v2 & `CompiledTensorDesignPlan` (`src/TensorDesign/`):** Implement `RowSourceSpec` (`EntityContainer` constrained via `EntityTrackedContainer<T>` + `EntityIdElement`, `EntityGroup` including `ContainerCohort`, `ClockGrid`) + optional table-wide `row_pipeline` emitting `RowDescriptor::EntityId`, `TimeFrameIndex`, or `Ordinal`; support both scalar (`-> float`) and multi-column (`-> TensorData [N, K]` with `AxisScale`) `ColumnSpec` pipelines with horizontal Axis-1 block concatenation; implement Level-1 container `VersionedEntityId` + Level-2 per-row `edit_version` dirty-row caching and `rebuildLazy` incremental recipe rebuilds; wire `TensorColumnInvalidation` (including `EntityGroupManager::getGroupObservers()`); and emit exact `"TensorDesign"` `OpNode`s (`mapping_input_slot = 0U`, all $M$ member `OpInputEdge`s on `ContainerCohort`, `max`-envelope `CouplingStencil`).
