@@ -15,7 +15,6 @@
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 
-#include <stdexcept>
 #include <type_traits>
 #include <variant>
 
@@ -95,14 +94,6 @@ template<typename... Ts>
 
 std::optional<std::type_index> tryDmDataTypeToContainerTypeIndex(DM_DataType type) noexcept {
     return dmToTypeIndexImpl(ManagedContainers{}, type);
-}
-
-std::type_index dmDataTypeToContainerTypeIndex(DM_DataType type) {
-    if (auto const mapped = tryDmDataTypeToContainerTypeIndex(type)) {
-        return *mapped;
-    }
-    throw std::runtime_error(
-            "dmDataTypeToContainerTypeIndex: unsupported DM_DataType for container mapping");
 }
 
 std::optional<DM_DataType> containerTypeIndexToDmDataType(std::type_index container_type) noexcept {

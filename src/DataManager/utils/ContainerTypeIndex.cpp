@@ -20,8 +20,6 @@
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 
-#include <stdexcept>
-
 namespace Neuralyzer::TypeTraits {
 
 namespace {
@@ -100,32 +98,11 @@ std::optional<std::type_index> TypeIndexMapper::tryStringToContainer(
     return std::nullopt;
 }
 
-std::type_index TypeIndexMapper::elementToContainer(std::type_index element_type) {
-    if (auto const mapped = tryElementToContainer(element_type)) {
-        return *mapped;
-    }
-    throw std::runtime_error("Unknown element type in mapping");
-}
-
-std::type_index TypeIndexMapper::containerToElement(std::type_index container_type) {
-    if (auto const mapped = tryContainerToElement(container_type)) {
-        return *mapped;
-    }
-    throw std::runtime_error("Unknown container type in mapping");
-}
-
 std::string TypeIndexMapper::containerToString(std::type_index container_type) {
     if (auto const dm_type = containerTypeIndexToDmDataType(container_type)) {
         return std::string{dataTypeClassName(*dm_type)};
     }
     return "Unknown";
-}
-
-std::type_index TypeIndexMapper::stringToContainer(std::string const & name) {
-    if (auto const mapped = tryStringToContainer(name)) {
-        return *mapped;
-    }
-    throw std::runtime_error("Unknown container name: " + name);
 }
 
 bool TypeIndexMapper::isContainerRagged(std::type_index container_type) {

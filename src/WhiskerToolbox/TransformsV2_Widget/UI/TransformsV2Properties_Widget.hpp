@@ -139,7 +139,7 @@ private:
      *
      * Looks up the DM_DataType for the given key via DataManager::getType()
      * and converts it to the container class name string expected by
-     * TypeIndexMapper::stringToContainer (e.g. "MaskData", "LineData").
+     * TypeIndexMapper::tryStringToContainer (e.g. "MaskData", "LineData").
      *
      * @param key The data key in DataManager
      * @return Container type name string, or empty string if unresolvable

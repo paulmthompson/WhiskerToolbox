@@ -614,24 +614,21 @@ void TransformsV2Properties_Widget::resolveInputTypes() {
         return;
     }
 
-    try {
-        _input_container_type = TypeIndexMapper::stringToContainer(_input_data_type_name);
-    } catch (std::exception const & e) {
+    auto const container_opt = TypeIndexMapper::tryStringToContainer(_input_data_type_name);
+    if (!container_opt.has_value()) {
         std::cerr << "TransformsV2Properties_Widget: Could not resolve container type for '"
-                  << _input_data_type_name << "': " << e.what() << std::endl;
+                  << _input_data_type_name << "'" << std::endl;
         _input_element_type = typeid(void);
         _input_container_type = typeid(void);
         return;
     }
+    _input_container_type = *container_opt;
 
-    // Some container types (e.g., DigitalEventSeries, DigitalIntervalSeries)
+    // Some container types (e.g., MediaData, DigitalIntervalSeries, TensorData)
     // are container-only and don't have an element type mapping.
     // In that case we keep the container type valid but set element to void.
-    try {
-        _input_element_type = TypeIndexMapper::containerToElement(_input_container_type);
-    } catch (std::exception const &) {
-        _input_element_type = typeid(void);
-    }
+    _input_element_type =
+            TypeIndexMapper::tryContainerToElement(_input_container_type).value_or(typeid(void));
 }
 
 // ============================================================================

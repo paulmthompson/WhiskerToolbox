@@ -22,12 +22,8 @@
 
 namespace Neuralyzer::TypeTraits {
 
-/// @brief Map DM_DataType to the corresponding container std::type_index.
-/// @throws std::runtime_error for non-container types (Time, Unknown).
-[[nodiscard]] std::type_index dmDataTypeToContainerTypeIndex(DM_DataType type);
-
-/// @brief Non-throwing variant of dmDataTypeToContainerTypeIndex().
-/// @return Matching container std::type_index, or std::nullopt when @p type has no container mapping.
+/// @brief Map `DM_DataType` to the corresponding container `std::type_index`.
+/// @return Matching container `std::type_index`, or `std::nullopt` for non-container types (`Time`, `Unknown`).
 [[nodiscard]] std::optional<std::type_index> tryDmDataTypeToContainerTypeIndex(DM_DataType type) noexcept;
 
 /// @brief Reverse map container type_index to DM_DataType when unambiguous.

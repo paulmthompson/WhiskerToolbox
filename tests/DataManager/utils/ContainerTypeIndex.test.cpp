@@ -188,10 +188,18 @@ TEST_CASE("TypeIndexMapper resolves container types including MediaData and ragg
 }
 
 TEST_CASE("TypeIndexMapper round-trips container and element", "[datamanager][container_type_index]") {
-    auto const container = TypeIndexMapper::stringToContainer("MaskData");
-    auto const element = TypeIndexMapper::containerToElement(container);
-    auto const back = TypeIndexMapper::elementToContainer(element);
-    CHECK(back == container);
+    auto const container = TypeIndexMapper::tryStringToContainer("MaskData");
+    REQUIRE(container.has_value());
+    if (container.has_value()) {
+        auto const element = TypeIndexMapper::tryContainerToElement(*container);
+        REQUIRE(element.has_value());
+        if (element.has_value()) {
+            auto const back = TypeIndexMapper::tryElementToContainer(*element);
+            CHECK(back == *container);
+        }
+    }
+    CHECK_FALSE(TypeIndexMapper::tryElementToContainer(typeid(int)).has_value());
+    CHECK_FALSE(TypeIndexMapper::tryContainerToElement(typeid(int)).has_value());
 }
 
 TEST_CASE("TypeIndexMapper reports ragged containers", "[datamanager][container_type_index]") {
@@ -206,7 +214,7 @@ TEST_CASE("TypeIndexMapper reports ragged containers", "[datamanager][container_
     CHECK_FALSE(TypeIndexMapper::isContainerRagged(typeid(MediaData)));
 }
 
-TEST_CASE("dmDataTypeToContainerTypeIndex bridges all managed DM_DataType values", "[datamanager][container_type_index]") {
+TEST_CASE("tryDmDataTypeToContainerTypeIndex bridges all managed DM_DataType values", "[datamanager][container_type_index]") {
     constexpr std::array<DM_DataType, 9> kManagedTypes{
             DM_DataType::Media,
             DM_DataType::Points,
@@ -224,7 +232,6 @@ TEST_CASE("dmDataTypeToContainerTypeIndex bridges all managed DM_DataType values
         REQUIRE(type_idx.has_value());
         if (type_idx.has_value()) {
             auto const expected_idx = *type_idx;
-            CHECK(dmDataTypeToContainerTypeIndex(dm_type) == expected_idx);
             CHECK(containerTypeIndexToDmDataType(expected_idx) == dm_type);
             CHECK(TypeIndexMapper::containerToString(expected_idx) == dataTypeClassName(dm_type));
             CHECK(TypeIndexMapper::tryStringToContainer(dataTypeKey(dm_type)) == expected_idx);
@@ -232,11 +239,9 @@ TEST_CASE("dmDataTypeToContainerTypeIndex bridges all managed DM_DataType values
         }
     }
 
-    CHECK(dmDataTypeToContainerTypeIndex(DM_DataType::Media) == std::type_index(typeid(MediaData)));
+    CHECK(tryDmDataTypeToContainerTypeIndex(DM_DataType::Media) == std::type_index(typeid(MediaData)));
     CHECK_FALSE(tryDmDataTypeToContainerTypeIndex(DM_DataType::Time).has_value());
     CHECK_FALSE(tryDmDataTypeToContainerTypeIndex(DM_DataType::Unknown).has_value());
-    CHECK_THROWS(dmDataTypeToContainerTypeIndex(DM_DataType::Time));
-    CHECK_THROWS(dmDataTypeToContainerTypeIndex(DM_DataType::Unknown));
 
     // Variant helpers with MediaData
     DataTypeVariant const media_var{std::make_shared<MediaData>()};

@@ -38,19 +38,8 @@ public:
     [[nodiscard]] static std::optional<std::type_index> tryStringToContainer(
             std::string_view name) noexcept;
 
-    /// @brief Map element type_index to default container type_index.
-    /// @note `float` maps to `RaggedAnalogTimeSeries`; contextual ragged vs. dense resolution lives in callers.
-    [[nodiscard]] static std::type_index elementToContainer(std::type_index element_type);
-
-    /// @brief Map container type_index to element type_index.
-    [[nodiscard]] static std::type_index containerToElement(std::type_index container_type);
-
     /// @brief Runtime long container name (e.g. "MaskData") or "Unknown".
     [[nodiscard]] static std::string containerToString(std::type_index container_type);
-
-    /// @brief Resolve long or short container name to type_index.
-    /// @throws std::runtime_error if name is unknown.
-    [[nodiscard]] static std::type_index stringToContainer(std::string const & name);
 
     /// @brief Whether the container holds multiple elements per time frame.
     /// @return false for unknown types.

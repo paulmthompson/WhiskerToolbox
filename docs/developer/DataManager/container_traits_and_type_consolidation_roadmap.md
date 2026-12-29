@@ -308,9 +308,9 @@ using ManagedContainers = TypeList<
   - `ContainerElementMapping.hpp`: re-export `HasElements` from `ContainerConcepts.hpp` and clearly document `ElementFor_t<C>` (payload type) vs view-element types.
 - [x] **Verify:** Compile-time `static_assert` matrix in `tests/DataManager/utils/TimeSeriesConcepts.test.cpp` verifying every managed container (especially `MediaData` and `TensorData`) against every concept in `DataTypeTraits.hpp` and `ContainerConcepts.hpp`, plus runtime tests covering `ClockTicksWithId` / `ClockTicksIntervalWithId`.
 
-### Phase 4: Deprecate Throwing Type-Index Wrappers (Tier-2 Convention Alignment)
+### Phase 4: Deprecate Throwing Type-Index Wrappers (Tier-2 Convention Alignment) — Completed
 *Aligns `ContainerTypeIndex` and `DataTypeIndexBridge` with the Tier 0–2 non-throwing (`std::optional` / `std::expected`) convention.*
 
-- [ ] Migrate remaining callers of `TypeIndexMapper::stringToContainer`, `elementToContainer`, `containerToElement`, and `dmDataTypeToContainerTypeIndex` (`TransformsV2Properties_Widget.cpp`, tests) to the non-throwing `try*` variants.
-- [ ] Remove the throwing wrappers once zero production callers remain.
-- [ ] **Verify:** `git grep` confirms zero throwing type-index wrappers remain under `src/DataManager/` and `src/TransformsV2/`, and all `ctest` suites pass.
+- [x] Migrate remaining callers of `TypeIndexMapper::stringToContainer`, `elementToContainer`, `containerToElement`, and `dmDataTypeToContainerTypeIndex` (`TransformsV2Properties_Widget.{hpp,cpp}`, `MaskArea.test.cpp`, `ContainerTypeIndex.test.cpp`, `TransformsV2Widget.test.cpp`) to the non-throwing `try*` variants.
+- [x] Remove the throwing wrappers and unused `<stdexcept>` includes from `ContainerTypeIndex.{hpp,cpp}` and `DataTypeIndexBridge.{hpp,cpp}`.
+- [x] **Verify:** `git grep` confirms zero throwing type-index wrappers remain under `src/` and `tests/`, and all `ctest` suites pass.
