@@ -401,17 +401,21 @@ Neuralyzer::Entity::Lineage::CouplingStencil composeCouplingStencils(
                 .second_moment_h2 = w1->second_moment_h2 + w2->second_moment_h2};
     }
     auto const * iv1 = std::get_if<IntervalWindowCoupling>(&upstream);
+    auto const * iv2 = std::get_if<IntervalWindowCoupling>(&downstream);
+    if (iv1 != nullptr && iv2 != nullptr) {
+        return IntervalWindowCoupling{
+                .pre_offset_ticks = ClockTicks{iv1->pre_offset_ticks.getValue() + iv2->pre_offset_ticks.getValue()},
+                .post_offset_ticks = ClockTicks{iv1->post_offset_ticks.getValue() + iv2->post_offset_ticks.getValue()}};
+    }
     if (iv1 != nullptr && w2 != nullptr && w2->in_clock_ticks) {
         return IntervalWindowCoupling{
                 .pre_offset_ticks = ClockTicks{iv1->pre_offset_ticks.getValue() + w2->past_extent},
                 .post_offset_ticks = ClockTicks{iv1->post_offset_ticks.getValue() + w2->future_extent}};
     }
-    if (w1 != nullptr && w1->in_clock_ticks) {
-        if (auto const * iv2 = std::get_if<IntervalWindowCoupling>(&downstream)) {
-            return IntervalWindowCoupling{
-                    .pre_offset_ticks = ClockTicks{iv2->pre_offset_ticks.getValue() + w1->past_extent},
-                    .post_offset_ticks = ClockTicks{iv2->post_offset_ticks.getValue() + w1->future_extent}};
-        }
+    if (w1 != nullptr && w1->in_clock_ticks && iv2 != nullptr) {
+        return IntervalWindowCoupling{
+                .pre_offset_ticks = ClockTicks{iv2->pre_offset_ticks.getValue() + w1->past_extent},
+                .post_offset_ticks = ClockTicks{iv2->post_offset_ticks.getValue() + w1->future_extent}};
     }
     return GlobalMomentCoupling{.couples_all_times = true};
 }

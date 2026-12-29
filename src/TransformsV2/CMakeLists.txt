@@ -92,6 +92,8 @@ set(TRANSFORM_V2_SOURCES
         algorithms/PruneOverlappingIntervals/PruneOverlappingIntervals.cpp
         algorithms/IntervalReduction/IntervalReduction.hpp
         algorithms/IntervalReduction/IntervalReduction.cpp
+        algorithms/IntervalMetric/IntervalMetric.hpp
+        algorithms/IntervalMetric/IntervalMetric.cpp
         algorithms/IntervalToTick/IntervalToTick.hpp
         algorithms/IntervalToTick/IntervalToTick.cpp
         algorithms/TickToInterval/TickToInterval.hpp

@@ -2,6 +2,7 @@
  * @file RegisterTemporalElementTransforms.cpp
  * @brief Static registration shard for physical `ClockTicks` and `ClockTicksInterval` element transforms
  */
+#include "algorithms/IntervalMetric/IntervalMetric.hpp"
 #include "algorithms/IntervalToTick/IntervalToTick.hpp"
 #include "algorithms/TickToInterval/TickToInterval.hpp"
 #include "core/ElementRegistryRegistration.hpp"
@@ -92,6 +93,25 @@ auto const register_tick_to_interval = RegisterTransform<
                     .noise_variance_gain = 1.0,
                     .second_moment_h2 = 0.0};
         });
+
+auto const register_interval_metric = RegisterTransform<
+        ClockTicksInterval, float, IntervalMetricParams>(
+        "IntervalMetric",
+        intervalMetric,
+        TransformMetadata{
+                .name = "IntervalMetric",
+                .description = "Extract a scalar float metric (StartTick, EndTick, DurationTicks) from a ClockTicksInterval",
+                .category = "Temporal",
+                .input_type = typeid(ClockTicksInterval),
+                .output_type = typeid(float),
+                .params_type = typeid(IntervalMetricParams),
+                .input_type_name = "ClockTicksInterval",
+                .output_type_name = "float",
+                .params_type_name = "IntervalMetricParams",
+                .is_expensive = false,
+                .is_deterministic = true,
+                .supports_cancellation = false},
+        zeroIntervalWindowStencil);
 
 }// namespace
 

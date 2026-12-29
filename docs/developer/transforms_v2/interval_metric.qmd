@@ -1,0 +1,37 @@
+---
+title: "Interval Metric Transform"
+---
+
+## Overview
+
+`IntervalMetric` (`ClockTicksInterval -> float`) is a 1-to-1 element transform that extracts a scalar `float` property (`StartTick`, `EndTick`, or `DurationTicks`) from a physical `ClockTicksInterval`.
+
+Because `IntervalMetric` is a standard `ElementRegistry` transform operating on `ClockTicksInterval`, interval start, end, and duration columns participate directly in typed `TransformPipeline` chains without side-channel column properties.
+
+## Files
+
+| File | Purpose |
+|------|---------|
+| `src/TransformsV2/algorithms/IntervalMetric/IntervalMetric.hpp` | `IntervalScalarMetric`, `IntervalMetricParams`, and `intervalMetric` declaration |
+| `src/TransformsV2/algorithms/IntervalMetric/IntervalMetric.cpp` | Overflow-safe metric extraction and `quiet_NaN` sentinel handling |
+| `src/TransformsV2/algorithms/IntervalMetric/IntervalMetric.test.cpp` | Catch2 unit tests (metrics, overflow/NaN handling, pipeline composition, and `CouplingStencil`) |
+
+## Parameters
+
+```cpp
+enum class IntervalScalarMetric : std::uint8_t {
+    StartTick = 0,
+    EndTick = 1,
+    DurationTicks = 2
+};
+
+struct IntervalMetricParams {
+    IntervalScalarMetric metric = IntervalScalarMetric::DurationTicks;
+};
+```
+
+- Returns `quiet_NaN` when `interval.start > interval.end` (such as `unresolvedClockTicksInterval()`) or when either endpoint carries the unresolved `int64_t::min()` sentinel.
+
+## Temporal Coupling Stencil
+
+Registered in [`TransformCouplingCatalog`](TransformCouplingCatalog.qmd) via `zeroIntervalWindowStencil` (`IntervalWindowCoupling{0, 0}`), composing additively with upstream `IntervalWindowCoupling` and `ClockTicks` `WindowStencil` steps.
