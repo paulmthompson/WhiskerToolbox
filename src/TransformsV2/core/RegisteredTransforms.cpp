@@ -45,6 +45,7 @@
 #include "algorithms/TensorThreePointAngle/TensorThreePointAngle.hpp"
 #include "algorithms/TensorToAnalog/TensorToAnalog.hpp"
 #include "algorithms/TensorWhitening/TensorWhitening.hpp"
+#include "algorithms/TickToInterval/TickToInterval.hpp"
 #include "algorithms/ZScoreNormalization/ZScoreNormalizationV2.hpp"
 #include "core/ElementRegistryRegistration.hpp"
 #include "core/TransformCouplingCatalog.hpp"
@@ -107,6 +108,7 @@ bool const init_pipeline_factories = []() {
     registerPipelineStepFactoryFor<EventToIntervalParams>();
     registerPipelineStepFactoryFor<IntervalToEventParams>();
     registerPipelineStepFactoryFor<IntervalToTickParams>();
+    registerPipelineStepFactoryFor<TickToIntervalParams>();
     registerPipelineStepFactoryFor<PruneOverlappingIntervalsParams>();
     registerPipelineStepFactoryFor<PointCoordinateParams>();
     registerPipelineStepFactoryFor<PointCoordinateReductionParams>();
@@ -1282,6 +1284,47 @@ auto const register_interval_to_tick = RegisterTransform<
             return IntervalWindowCoupling{
                     .pre_offset_ticks = ClockTicks{pre},
                     .post_offset_ticks = ClockTicks{post}};
+        });
+
+auto const register_tick_to_interval = RegisterTransform<
+        ClockTicks, ClockTicksInterval, TickToIntervalParams>(
+        "TickToInterval",
+        tickToInterval,
+        TransformMetadata{
+                .name = "TickToInterval",
+                .description = "Expand a physical ClockTicks timestamp into a [tick - pre, tick + post] ClockTicksInterval",
+                .category = "Temporal",
+                .input_type = typeid(ClockTicks),
+                .output_type = typeid(ClockTicksInterval),
+                .params_type = typeid(TickToIntervalParams),
+                .input_type_name = "ClockTicks",
+                .output_type_name = "ClockTicksInterval",
+                .params_type_name = "TickToIntervalParams",
+                .annotate_schema = annotateTickToIntervalSchema,
+                .is_expensive = false,
+                .is_deterministic = true,
+                .supports_cancellation = false},
+        [](TickToIntervalParams const & p) -> CouplingStencil {
+            std::int64_t const pre_val = p.pre.getValue();
+            std::int64_t const post_val = p.post.getValue();
+            constexpr std::int64_t kSentinel = std::numeric_limits<std::int64_t>::min();
+            if (pre_val == kSentinel || post_val == kSentinel ||
+                (pre_val < 0 && post_val < 0) ||
+                (pre_val < 0 && -pre_val > post_val) ||
+                (post_val < 0 && -post_val > pre_val)) {
+                return PointwiseCoupling{};
+            }
+            std::int64_t const past = std::max<std::int64_t>(0, pre_val);
+            std::int64_t const future = std::max<std::int64_t>(0, post_val);
+            if (past == 0 && future == 0) {
+                return PointwiseCoupling{};
+            }
+            return WindowStencil{
+                    .past_extent = past,
+                    .future_extent = future,
+                    .in_clock_ticks = true,
+                    .noise_variance_gain = 1.0,
+                    .second_moment_h2 = 0.0};
         });
 
 auto const register_prune_overlapping_intervals = RegisterContainerTransform<

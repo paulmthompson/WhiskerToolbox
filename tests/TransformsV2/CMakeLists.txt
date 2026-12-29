@@ -45,6 +45,7 @@ add_executable(test_TransformsV2
     ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/EventToInterval/EventToInterval.test.cpp
     ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/IntervalToEvent/IntervalToEvent.test.cpp
     ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/IntervalToTick/IntervalToTick.test.cpp
+    ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/TickToInterval/TickToInterval.test.cpp
     ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/PruneOverlappingIntervals/PruneOverlappingIntervals.test.cpp
     ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/IntervalReduction/IntervalReduction.test.cpp
         ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/LineAngle/LineAngle.test.cpp
