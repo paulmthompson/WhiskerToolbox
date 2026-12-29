@@ -134,6 +134,17 @@ Specialized workflows live in version-controlled workspace skills under `.agents
 - **Code reviews & audits:** Read `.agents/skills/code-review/SKILL.md` (7-point rubric covering layering, `@pre`/`@post`, lifetimes, thread safety, error handling, and temporal types).
 - **Benchmarking, profiling, & deep static analysis:** Read `.agents/skills/benchmarking-and-profiling/SKILL.md` (Google Benchmark, `perf`/Hotspot, Heaptrack, `llvm-mca`, Coz, ClangBuildAnalyzer, IWYU, `cppcheck`, Infer).
 
+### Adding or Planning Data Transformations (`TransformsV2`)
+1. **Always Check Existing Transforms First:** Before proposing or writing any new transformation or range reduction, query the existing catalog via:
+   ```bash
+   python3 tools/static_analysis/list_transforms.py --include-headers
+   python3 tools/static_analysis/list_transforms.py -q "interval"
+   python3 tools/static_analysis/list_transforms.py --input Line2D --output float
+   ```
+   Reuse or compose existing element transforms, container transforms, and `RangeReduction`s whenever possible instead of inventing overlapping transforms.
+2. **Single-Responsibility Modular Layout:** Every transformation must do **one thing** and live in its own dedicated module (`src/TransformsV2/algorithms/<TransformName>/<TransformName>.{hpp,cpp,test.cpp}`) with minimal forward-declared `.hpp` includes. Never bundle multiple distinct transforms into a shared "kitchen-sink" header or `.cpp` file.
+3. **One Transformation + Unit Test = One Commit / Sub-Step:** If a roadmap phase or feature step requires multiple new transformations, decompose it into ordered sub-steps—one modular transformation (with its own `.test.cpp` unit test file) per commit—and complete/verify them one at a time rather than batching multiple transformations into a single large diff.
+
 ### Adding a New Feature
 1. **Doxygen Headers:** Every new C++ file (`.hpp`/`.cpp`) must start with an `@file` and `@brief` Doxygen comment. For non-trivial `.hpp` headers, follow `@brief` with a concise plain-language paragraph (2–4 sentences) explaining the mental model—what question or invariant the file owns and why its representation/tradeoff is shaped that way—plus a short `@note` boundary line stating what it intentionally does *not* own. Explain headers strictly using concepts from that library and its downward CMake dependencies (never name upper-tier consumers; cross-tier feature walkthroughs belong in `docs/developer/*.qmd`), and write timeless contracts—never include ephemeral roadmap, phase, step, cohort, wave, or refactor-history labels (e.g., `"Phase S3"`, `"Step 3.3"`, `"Track B"`, `"moved from X in Phase 2"`) in Doxygen, inline comments, `static_assert` messages, `CMakeLists.txt`, or `TEST_CASE` names; git history and roadmaps own milestones.
 2. **Auto-Formatting:** Run `clang-format -i` **only** on the C++ files you created or modified (never format the entire repo).
