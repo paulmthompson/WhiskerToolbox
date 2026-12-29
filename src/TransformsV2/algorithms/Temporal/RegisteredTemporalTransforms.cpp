@@ -6,8 +6,12 @@
 #include "TimeFrame/ClockTicks.hpp"
 #include "algorithms/Temporal/NormalizeTime.hpp"
 #include "core/ElementRegistryRegistration.hpp"
+#include "core/TransformCouplingCatalog.hpp"
 #include "extension/ParameterBindingRegistration.hpp"
 #include "io/PipelineLoader.hpp"
+
+#include <cstdint>
+#include <limits>
 
 namespace Neuralyzer::Transforms::V2::Temporal {
 
@@ -202,7 +206,30 @@ auto const register_normalize_digital_event_series_relative = RegisterContainerT
                 .params_type_name = "NormalizeTimeParamsV2",
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        [](NormalizeTimeParamsV2 const & p) -> Entity::Lineage::CouplingStencil {
+            std::int64_t const align = p.alignment_time.getValue();
+            if (align == 0) {
+                return Entity::Lineage::PointwiseCoupling{};
+            }
+            if (align > 0) {
+                return Entity::Lineage::WindowStencil{
+                        .past_extent = 0,
+                        .future_extent = align,
+                        .in_clock_ticks = true,
+                        .noise_variance_gain = 1.0,
+                        .second_moment_h2 = 0.0};
+            }
+            auto const mag = (align == std::numeric_limits<std::int64_t>::min())
+                                     ? std::numeric_limits<std::int64_t>::max()
+                                     : -align;
+            return Entity::Lineage::WindowStencil{
+                    .past_extent = mag,
+                    .future_extent = 0,
+                    .in_clock_ticks = true,
+                    .noise_variance_gain = 1.0,
+                    .second_moment_h2 = 0.0};
+        });
 
 auto const register_shift_digital_event_series = RegisterContainerTransform<
         DigitalEventSeries,
@@ -222,7 +249,29 @@ auto const register_shift_digital_event_series = RegisterContainerTransform<
                 .params_type_name = "ShiftDigitalEventSeriesParams",
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        [](ShiftDigitalEventSeriesParams const & p) -> Entity::Lineage::CouplingStencil {
+            if (p.offset == 0) {
+                return Entity::Lineage::PointwiseCoupling{};
+            }
+            if (p.offset > 0) {
+                return Entity::Lineage::WindowStencil{
+                        .past_extent = p.offset,
+                        .future_extent = 0,
+                        .in_clock_ticks = true,
+                        .noise_variance_gain = 1.0,
+                        .second_moment_h2 = 0.0};
+            }
+            auto const mag = (p.offset == std::numeric_limits<std::int64_t>::min())
+                                     ? std::numeric_limits<std::int64_t>::max()
+                                     : -p.offset;
+            return Entity::Lineage::WindowStencil{
+                    .past_extent = 0,
+                    .future_extent = mag,
+                    .in_clock_ticks = true,
+                    .noise_variance_gain = 1.0,
+                    .second_moment_h2 = 0.0};
+        });
 
 }// anonymous namespace
 

@@ -47,8 +47,14 @@
 #include "algorithms/TensorWhitening/TensorWhitening.hpp"
 #include "algorithms/ZScoreNormalization/ZScoreNormalizationV2.hpp"
 #include "core/ElementRegistryRegistration.hpp"
+#include "core/TransformCouplingCatalog.hpp"
 #include "extension/ParameterBindingRegistration.hpp"
 #include "io/PipelineLoader.hpp"// registerPipelineStepFactoryFor
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
@@ -134,6 +140,46 @@ bool const init_pipeline_factories = []() {
 // ============================================================================
 
 namespace {
+
+using Entity::Lineage::CouplingStencil;
+using Entity::Lineage::GlobalMomentCoupling;
+using Entity::Lineage::IntervalWindowCoupling;
+using Entity::Lineage::PointwiseCoupling;
+using Entity::Lineage::WindowStencil;
+
+[[nodiscard]] CouplingStencil imputeShortGapsStencil(ImputeShortGapsParams const & p) noexcept {
+    bool const in_ticks = (p.max_bridge_ticks.value() > 0);
+    std::int64_t const base = in_ticks ? p.max_bridge_ticks.value() : 2;
+    switch (p.method) {
+        case TemporalImputationMethod::ZeroOrderHold:
+            return WindowStencil{
+                    .past_extent = base,
+                    .future_extent = 0,
+                    .in_clock_ticks = in_ticks,
+                    .noise_variance_gain = 1.0,
+                    .second_moment_h2 = 0.0};
+        case TemporalImputationMethod::CubicSpline: {
+            constexpr std::int64_t kHalfMax = std::numeric_limits<std::int64_t>::max() / 2;
+            std::int64_t const ext =
+                    (base > kHalfMax) ? std::numeric_limits<std::int64_t>::max() : (base * 2);
+            return WindowStencil{
+                    .past_extent = ext,
+                    .future_extent = ext,
+                    .in_clock_ticks = in_ticks,
+                    .noise_variance_gain = 1.0,
+                    .second_moment_h2 = 0.0};
+        }
+        case TemporalImputationMethod::Linear:
+        case TemporalImputationMethod::Nearest:
+        default:
+            return WindowStencil{
+                    .past_extent = base,
+                    .future_extent = base,
+                    .in_clock_ticks = in_ticks,
+                    .noise_variance_gain = 1.0,
+                    .second_moment_h2 = 0.0};
+    }
+}
 
 // Register MaskAreaTransform
 auto const register_mask_area = RegisterTransform<Mask2D, float, MaskAreaParams>(
@@ -737,7 +783,10 @@ auto const register_zscore_normalization_v2 = RegisterTransform<float, float, ZS
                 .params_type_name = "ZScoreNormalizationParamsV2",
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = false});
+                .supports_cancellation = false},
+        [](ZScoreNormalizationParamsV2 const & /*p*/) -> CouplingStencil {
+            return GlobalMomentCoupling{.couples_all_times = true, .estimated_dofs = 2U};
+        });
 
 // Register AnalogEventThreshold (Container Transform)
 void registerAnalogEventThreshold() {
@@ -754,7 +803,14 @@ void registerAnalogEventThreshold() {
                     .annotate_schema = Examples::annotateAnalogEventThresholdSchema,
                     .is_expensive = false,
                     .is_deterministic = true,
-                    .supports_cancellation = true});
+                    .supports_cancellation = true},
+            [](AnalogEventThresholdParams const & p) -> CouplingStencil {
+                float const lockout = std::max(0.0f, p.lockout_time.value());
+                if (!(lockout > 0.0f) || !std::isfinite(lockout)) {
+                    return PointwiseCoupling{};
+                }
+                return GlobalMomentCoupling{.couples_all_times = true, .estimated_dofs = 1U};
+            });
 }
 
 // Register AnalogIntervalPeak (Binary Container Transform)
@@ -772,7 +828,8 @@ void registerAnalogIntervalPeak() {
                     .category = "Signal Processing / Time Series",
                     .is_expensive = false,
                     .is_deterministic = true,
-                    .supports_cancellation = true});
+                    .supports_cancellation = true},
+            zeroIntervalWindowStencil);
 }
 
 // Register AnalogIntervalThreshold (Container Transform)
@@ -790,7 +847,8 @@ void registerAnalogIntervalThreshold() {
                     .annotate_schema = annotateAnalogIntervalThresholdSchema,
                     .is_expensive = false,
                     .is_deterministic = true,
-                    .supports_cancellation = true});
+                    .supports_cancellation = true},
+            globalSingleDofStencil);
 }
 
 // Register DigitalIntervalBoolean (Binary Container Transform) - compile-time registration
@@ -821,7 +879,8 @@ auto const register_analog_interval_reduction = RegisterBinaryContainerTransform
                 .category = "Signal Processing / Reduction",
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        zeroIntervalWindowStencil);
 
 // Register EventIntervalReduction (Binary Container Transform)
 auto const register_event_interval_reduction = RegisterBinaryContainerTransform<
@@ -836,7 +895,8 @@ auto const register_event_interval_reduction = RegisterBinaryContainerTransform<
                 .category = "Signal Processing / Reduction",
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        zeroIntervalWindowStencil);
 
 // Register IntervalOverlapReduction (Binary Container Transform)
 auto const register_interval_overlap_reduction = RegisterBinaryContainerTransform<
@@ -851,7 +911,8 @@ auto const register_interval_overlap_reduction = RegisterBinaryContainerTransfor
                 .category = "Signal Processing / Reduction",
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        zeroIntervalWindowStencil);
 
 // Register SpikeWaveformExtraction (Binary Container Transform: TensorData + DigitalEventSeries → TensorData)
 auto const register_spike_waveform_extraction = RegisterBinaryContainerTransform<
@@ -867,7 +928,24 @@ auto const register_spike_waveform_extraction = RegisterBinaryContainerTransform
                 .annotate_schema = annotateSpikeWaveformExtractionSchema,
                 .is_expensive = true,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        [](SpikeWaveformExtractionParams const & p) -> CouplingStencil {
+            double const fs = static_cast<double>(p.sampling_rate_hz.value());
+            double const search_pad_ms =
+                    (p.alignment_mode == WaveformAlignmentMode::OriginalEventTime)
+                            ? 0.0
+                            : static_cast<double>(p.search_window_ms.value());
+            double const pre_ms = static_cast<double>(p.pre_window_ms.value()) + search_pad_ms;
+            double const post_ms = static_cast<double>(p.post_window_ms.value()) + search_pad_ms;
+            auto const pre_samples = static_cast<std::int64_t>(std::ceil((pre_ms * fs) / 1000.0));
+            auto const post_samples = static_cast<std::int64_t>(std::ceil((post_ms * fs) / 1000.0));
+            return WindowStencil{
+                    .past_extent = std::max<std::int64_t>(1, pre_samples),
+                    .future_extent = std::max<std::int64_t>(1, post_samples),
+                    .in_clock_ticks = false,
+                    .noise_variance_gain = 1.0,
+                    .second_moment_h2 = 0.0};
+        });
 
 // Register TensorPCA (Container Transform: TensorData → TensorData)
 auto const register_tensor_pca = RegisterContainerTransform<TensorData, TensorData, TensorPCAParams>(
@@ -881,7 +959,12 @@ auto const register_tensor_pca = RegisterContainerTransform<TensorData, TensorDa
                 .params_type_name = "TensorPCAParams",
                 .is_expensive = true,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        [](TensorPCAParams const & p) -> CouplingStencil {
+            return GlobalMomentCoupling{
+                    .couples_all_times = true,
+                    .estimated_dofs = clampCouplingDofs(p.n_components)};
+        });
 
 // Register TensorICA (Container Transform: TensorData → TensorData)
 auto const register_tensor_ica = RegisterContainerTransform<TensorData, TensorData, TensorICAParams>(
@@ -895,7 +978,8 @@ auto const register_tensor_ica = RegisterContainerTransform<TensorData, TensorDa
                 .params_type_name = "TensorICAParams",
                 .is_expensive = true,
                 .is_deterministic = false,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        globalSingleDofStencil);
 
 // Register TensorTSNE (Container Transform: TensorData → TensorData)
 auto const register_tensor_tsne = RegisterContainerTransform<TensorData, TensorData, TensorTSNEParams>(
@@ -909,7 +993,8 @@ auto const register_tensor_tsne = RegisterContainerTransform<TensorData, TensorD
                 .params_type_name = "TensorTSNEParams",
                 .is_expensive = true,
                 .is_deterministic = false,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        globalSingleDofStencil);
 
 // Register TensorRobustPCA (Container Transform: TensorData → TensorData)
 auto const register_tensor_robust_pca = RegisterContainerTransform<TensorData, TensorData, TensorRobustPCAParams>(
@@ -923,7 +1008,12 @@ auto const register_tensor_robust_pca = RegisterContainerTransform<TensorData, T
                 .params_type_name = "TensorRobustPCAParams",
                 .is_expensive = true,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        [](TensorRobustPCAParams const & p) -> CouplingStencil {
+            return GlobalMomentCoupling{
+                    .couples_all_times = true,
+                    .estimated_dofs = clampCouplingDofs(p.n_components)};
+        });
 
 // Register TensorCAR (Container Transform: TensorData → TensorData)
 auto const register_tensor_car = RegisterContainerTransform<TensorData, TensorData, TensorCARParams>(
@@ -953,7 +1043,8 @@ auto const register_tensor_whitening = RegisterContainerTransform<TensorData, Te
                 .annotate_schema = annotateTensorWhiteningSchema,
                 .is_expensive = true,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        globalSingleDofStencil);
 
 // Register TensorCentralDifference (Container Transform: TensorData → TensorData)
 auto const register_tensor_central_difference = RegisterContainerTransform<TensorData, TensorData, TensorCentralDifferenceParams>(
@@ -968,7 +1059,10 @@ auto const register_tensor_central_difference = RegisterContainerTransform<Tenso
                 .annotate_schema = annotateTensorCentralDifferenceSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        [](TensorCentralDifferenceParams const & p) -> CouplingStencil {
+            return buildSegmentedWindowStencil(1, 1, p.gap_policy, 0.5);
+        });
 
 // Register TensorTemporalNeighbors (Container Transform: TensorData → TensorData)
 auto const register_tensor_temporal_neighbors = RegisterContainerTransform<TensorData, TensorData, TensorTemporalNeighborParams>(
@@ -983,7 +1077,12 @@ auto const register_tensor_temporal_neighbors = RegisterContainerTransform<Tenso
                 .annotate_schema = annotateTensorTemporalNeighborsSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        [](TensorTemporalNeighborParams const & p) -> CouplingStencil {
+            auto const past = static_cast<std::int64_t>(std::max(0, p.lag_range));
+            auto const future = static_cast<std::int64_t>(std::max(0, p.lead_range));
+            return buildSegmentedWindowStencil(past, future, p.gap_policy, 1.0);
+        });
 
 // Register TensorThreePointAngle (Container Transform: TensorData → AnalogTimeSeries)
 auto const register_tensor_three_point_angle = RegisterContainerTransform<
@@ -1014,7 +1113,21 @@ auto const register_analog_difference = RegisterContainerTransform<
                 .annotate_schema = annotateAnalogDifferenceSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        [](AnalogDifferenceParams const & p) -> CouplingStencil {
+            auto const w = static_cast<std::int64_t>(std::max(1, p.window.value()));
+            switch (p.method) {
+                case DifferenceMethod::Backward:
+                    return buildSegmentedWindowStencil(w, 0, p.gap_policy, 2.0);
+                case DifferenceMethod::Forward:
+                    return buildSegmentedWindowStencil(0, w, p.gap_policy, 2.0);
+                case DifferenceMethod::Central:
+                default: {
+                    double const wd = static_cast<double>(w);
+                    return buildSegmentedWindowStencil(w, w, p.gap_policy, 1.0 / (2.0 * wd * wd));
+                }
+            }
+        });
 
 auto const register_impute_short_gaps = RegisterContainerTransform<
         AnalogTimeSeries, AnalogTimeSeries, ImputeShortGapsParams>(
@@ -1029,7 +1142,8 @@ auto const register_impute_short_gaps = RegisterContainerTransform<
                 .annotate_schema = annotateImputeShortGapsSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        imputeShortGapsStencil);
 
 auto const register_tensor_impute_short_gaps = RegisterContainerTransform<
         TensorData, TensorData, ImputeShortGapsParams>(
@@ -1044,7 +1158,8 @@ auto const register_tensor_impute_short_gaps = RegisterContainerTransform<
                 .annotate_schema = annotateImputeShortGapsSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        imputeShortGapsStencil);
 
 auto const register_sinc_interpolation = RegisterContainerTransform<
         AnalogTimeSeries, AnalogTimeSeries, SincInterpolationParams>(
@@ -1059,7 +1174,14 @@ auto const register_sinc_interpolation = RegisterContainerTransform<
                 .annotate_schema = annotateSincInterpolationSchema,
                 .is_expensive = true,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        [](SincInterpolationParams const & p) -> CouplingStencil {
+            if (p.upsampling_factor <= 1) {
+                return PointwiseCoupling{};
+            }
+            auto const half_w = static_cast<std::int64_t>(std::max(1, p.kernel_half_width));
+            return buildSegmentedWindowStencil(half_w, half_w, p.gap_policy, 1.0);
+        });
 
 auto const register_point_coordinate = RegisterContainerTransform<
         PointData, RaggedAnalogTimeSeries, PointCoordinateParams>(
@@ -1101,7 +1223,20 @@ auto const register_event_to_interval = RegisterContainerTransform<
                 .params_type_name = "EventToIntervalParams",
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        [](EventToIntervalParams const & p) -> CouplingStencil {
+            std::int64_t const pre = std::max<std::int64_t>(0, p.pre_expansion.getValue());
+            std::int64_t const post = std::max<std::int64_t>(0, p.post_expansion.getValue());
+            if (pre == 0 && post == 0) {
+                return PointwiseCoupling{};
+            }
+            return WindowStencil{
+                    .past_extent = pre,
+                    .future_extent = post,
+                    .in_clock_ticks = false,
+                    .noise_variance_gain = 1.0,
+                    .second_moment_h2 = 0.0};
+        });
 
 auto const register_interval_to_event = RegisterContainerTransform<
         DigitalIntervalSeries, DigitalEventSeries, IntervalToEventParams>(
@@ -1134,7 +1269,20 @@ auto const register_interval_to_tick = RegisterTransform<
                 .annotate_schema = annotateIntervalToTickSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = false});
+                .supports_cancellation = false},
+        [](IntervalToTickParams const & p) -> CouplingStencil {
+            std::int64_t const off = p.offset.getValue();
+            std::int64_t const pre =
+                    (off < 0)
+                            ? ((off == std::numeric_limits<std::int64_t>::min())
+                                       ? std::numeric_limits<std::int64_t>::max()
+                                       : -off)
+                            : 0;
+            std::int64_t const post = (off > 0) ? off : 0;
+            return IntervalWindowCoupling{
+                    .pre_offset_ticks = ClockTicks{pre},
+                    .post_offset_ticks = ClockTicks{post}};
+        });
 
 auto const register_prune_overlapping_intervals = RegisterContainerTransform<
         DigitalIntervalSeries, DigitalIntervalSeries, PruneOverlappingIntervalsParams>(
@@ -1148,7 +1296,8 @@ auto const register_prune_overlapping_intervals = RegisterContainerTransform<
                 .params_type_name = "PruneOverlappingIntervalsParams",
                 .is_expensive = false,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        globalSingleDofStencil);
 
 auto const register_swindale_event_detection = RegisterContainerTransform<
         TensorData, DigitalEventSeries, SwindaleEventDetectionParams>(
@@ -1163,7 +1312,8 @@ auto const register_swindale_event_detection = RegisterContainerTransform<
                 .annotate_schema = annotateSwindaleEventDetectionSchema,
                 .is_expensive = true,
                 .is_deterministic = true,
-                .supports_cancellation = true});
+                .supports_cancellation = true},
+        globalSingleDofStencil);
 
 auto const container_transform_registration = []() {
     registerAnalogEventThreshold();

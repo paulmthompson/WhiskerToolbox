@@ -1,20 +1,24 @@
 /**
  * @file TransformCouplingCatalog.hpp
- * @brief External sidecar registry mapping registered TransformsV2 names and JSON parameters to temporal `CouplingStencil`s.
+ * @brief Thread-safe catalog mapping registered `TransformsV2` names and JSON parameters to temporal `CouplingStencil`s.
  *
  * Transform algorithms remain pure value computations (`Out = F(In, Params)`) without embedding
- * provenance or temporal-support hooks inside individual algorithm headers. `TransformCouplingCatalog`
- * centralizes the mapping from `(transform_name, params_json)` to `Entity::Lineage::CouplingStencil`
- * (defaulting to `PointwiseCoupling{}` when a transform operates strictly within a single timestamp).
+ * provenance or temporal-support hooks inside individual algorithm `.hpp` headers. Pointwise
+ * transforms resolve automatically to `PointwiseCoupling{}` with zero registration code, while
+ * non-pointwise transforms pass an optional typed `CouplingStencil(Params const &)` callable directly
+ * at their `ElementRegistry` registration site—reusing the registry's parameter deserializer with
+ * zero duplicate `reflect-cpp` instantiations or secondary central switchboard tables.
  *
- * @note Decoupled sidecar: adding or updating a coupling extractor requires zero edits to
- *       `ElementRegistry`, `TransformMetadata`, or `Entity` headers.
+ * @note Owns runtime `(transform_name, params_json) -> CouplingStencil` lookup and shared stencil
+ *       construction helpers; transform registration lives in `ElementRegistryRegistration.hpp`.
  */
 #ifndef NEURALYZER_TRANSFORMS_V2_TRANSFORM_COUPLING_CATALOG_HPP
 #define NEURALYZER_TRANSFORMS_V2_TRANSFORM_COUPLING_CATALOG_HPP
 
 #include "Entity/Lineage/CouplingStencil.hpp"
 
+#include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -22,6 +26,8 @@
 #include <unordered_map>
 
 namespace Neuralyzer::Transforms::V2 {
+
+struct SegmentGapPolicy;
 
 /**
  * @brief Callback extracting a @ref Neuralyzer::Entity::Lineage::CouplingStencil from serialized
@@ -31,16 +37,57 @@ using StencilExtractorFn =
         std::function<Entity::Lineage::CouplingStencil(std::string_view params_json)>;
 
 /**
- * @brief Thread-safe sidecar catalog resolving temporal neighborhood coupling for `TransformsV2` steps.
+ * @brief Clamp a degree-of-freedom count `n` into `[1, uint16_t::max()]` for `GlobalMomentCoupling`.
+ */
+[[nodiscard]] std::uint16_t clampCouplingDofs(std::size_t n) noexcept;
+
+/**
+ * @brief Build a gap-policy-aware `WindowStencil` (or `PointwiseCoupling` / `GlobalMomentCoupling`)
+ *        for segmented sample-lag transforms (`AnalogDifference`, `SincInterpolation`, `TensorTemporalNeighbors`).
+ */
+[[nodiscard]] Entity::Lineage::CouplingStencil buildSegmentedWindowStencil(
+        std::int64_t past_samples,
+        std::int64_t future_samples,
+        SegmentGapPolicy const & gap_policy,
+        double noise_variance_gain = 1.0) noexcept;
+
+/**
+ * @brief Reusable parameter-independent callable returning `IntervalWindowCoupling{0, 0}`.
+ */
+struct ZeroIntervalWindowStencil {
+    template<typename Params>
+    [[nodiscard]] Entity::Lineage::CouplingStencil operator()(Params const & /*params*/) const noexcept {
+        return Entity::Lineage::IntervalWindowCoupling{
+                .pre_offset_ticks = ClockTicks{0},
+                .post_offset_ticks = ClockTicks{0}};
+    }
+};
+inline constexpr ZeroIntervalWindowStencil zeroIntervalWindowStencil{};
+
+/**
+ * @brief Reusable parameter-independent callable returning `GlobalMomentCoupling{true, 1U}`.
+ */
+struct GlobalSingleDofStencil {
+    template<typename Params>
+    [[nodiscard]] Entity::Lineage::CouplingStencil operator()(Params const & /*params*/) const noexcept {
+        return Entity::Lineage::GlobalMomentCoupling{
+                .couples_all_times = true,
+                .estimated_dofs = 1U};
+    }
+};
+inline constexpr GlobalSingleDofStencil globalSingleDofStencil{};
+
+/**
+ * @brief Thread-safe catalog resolving temporal neighborhood coupling for `TransformsV2` steps.
  */
 class TransformCouplingCatalog {
 public:
     /**
-     * @brief Access the process-wide catalog pre-populated with built-in `TransformsV2` extractors.
+     * @brief Access the process-wide catalog populated automatically during `ElementRegistry` registration.
      */
     static TransformCouplingCatalog & instance();
 
-    TransformCouplingCatalog();
+    TransformCouplingCatalog() = default;
 
     /**
      * @brief Register or override the stencil extractor for @p transform_name.
@@ -67,8 +114,6 @@ private:
             return std::hash<std::string_view>{}(sv);
         }
     };
-
-    void _registerBuiltInExtractors();
 
     mutable std::mutex _mutex;
     std::unordered_map<std::string, StencilExtractorFn, TransparentStringHash, std::equal_to<>>

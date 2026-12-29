@@ -15,6 +15,7 @@
 #include "ElementRegistry.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"// extractParameterSchema
 #include "ParamsValidation.hpp"
+#include "TransformCouplingCatalog.hpp"
 
 #include <rfl/DefaultIfMissing.hpp>
 #include <rfl/json.hpp>
@@ -65,6 +66,29 @@ template<typename Params>
     }
 }
 
+template<typename Params>
+void registerCouplingStencilIfProvided(
+        std::string const & name,
+        std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil) {
+    if (!coupling_stencil) {
+        return;
+    }
+    TransformCouplingCatalog::instance().registerExtractor(
+            name,
+            [name, fn = std::move(coupling_stencil)](
+                    std::string_view const params_json) -> Entity::Lineage::CouplingStencil {
+                if (params_json.empty() || params_json == "{}") {
+                    return fn(Params{});
+                }
+                auto const any_params = ElementRegistry::instance().deserializeParameters(
+                        name, std::string{params_json});
+                if (auto const * typed = std::any_cast<Params>(&any_params)) {
+                    return fn(*typed);
+                }
+                return fn(Params{});
+            });
+}
+
 }// namespace detail
 
 // ============================================================================
@@ -75,20 +99,23 @@ template<typename In, typename Out, typename Params>
 void ElementRegistry::registerTransform(
         std::string const & name,
         std::function<Out(In const &, Params const &)> func,
-        TransformMetadata metadata) {
+        TransformMetadata metadata,
+        std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil) {
     registerContextTransform<In, Out, Params>(
             name,
             [f = std::move(func)](In const & in, Params const & p, ComputeContext const &) -> Out {
                 return f(in, p);
             },
-            std::move(metadata));
+            std::move(metadata),
+            std::move(coupling_stencil));
 }
 
 template<typename In, typename Out, typename Params>
 void ElementRegistry::registerContextTransform(
         std::string const & name,
         std::function<Out(In const &, Params const &, ComputeContext const &)> func,
-        TransformMetadata metadata) {
+        TransformMetadata metadata,
+        std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil) {
 
     // Create typed transform preserving full ComputeContext forwarding
     auto transform = std::make_shared<TypedTransform<In, Out, Params>>(std::move(func));
@@ -129,6 +156,8 @@ void ElementRegistry::registerContextTransform(
     // Register container operations for input and output types
     registerContainerOps<In>();
     registerContainerOps<Out>();
+
+    detail::registerCouplingStencilIfProvided<Params>(name, std::move(coupling_stencil));
 }
 
 template<typename In, typename Out>
@@ -151,7 +180,8 @@ template<typename In, typename Out, typename Params>
 void ElementRegistry::registerTimeGroupedTransform(
         std::string const & name,
         std::function<std::vector<Out>(std::span<In const>, Params const &)> func,
-        TransformMetadata metadata) {
+        TransformMetadata metadata,
+        std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil) {
 
     // Create typed transform
     auto transform = std::make_shared<TypedTimeGroupedTransform<In, Out, Params>>(std::move(func));
@@ -194,6 +224,8 @@ void ElementRegistry::registerTimeGroupedTransform(
     // Register container operations for input and output types
     registerContainerOps<In>();
     registerContainerOps<Out>();
+
+    detail::registerCouplingStencilIfProvided<Params>(name, std::move(coupling_stencil));
 }
 
 template<typename In, typename Out>
@@ -216,7 +248,8 @@ template<typename In1, typename In2, typename Out, typename Params>
 void ElementRegistry::registerBinaryTransform(
         std::string const & name,
         std::function<Out(In1 const &, In2 const &, Params const &)> func,
-        TransformMetadata metadata) {
+        TransformMetadata metadata,
+        std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil) {
 
     // Wrap as tuple-input function
     auto wrapped = [f = std::move(func)](
@@ -263,6 +296,8 @@ void ElementRegistry::registerBinaryTransform(
         return std::make_unique<TypedParamExecutor<TupleIn, Out, Params>>(
                 transform, *params);
     };
+
+    detail::registerCouplingStencilIfProvided<Params>(name, std::move(coupling_stencil));
 }
 
 // ============================================================================
@@ -277,7 +312,8 @@ void ElementRegistry::registerContainerTransform(
                 Params const &,
                 ComputeContext const &)>
                 func,
-        ContainerTransformMetadata metadata) {
+        ContainerTransformMetadata metadata,
+        std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil) {
 
     // Create typed transform wrapper
     auto transform = std::make_shared<TypedContainerTransform<InContainer, OutContainer, Params>>(
@@ -303,6 +339,8 @@ void ElementRegistry::registerContainerTransform(
 
     // Register parameter deserializer and executor factory
     registerContainerParamHandling<InContainer, OutContainer, Params>(metadata.annotate_schema);
+
+    detail::registerCouplingStencilIfProvided<Params>(name, std::move(coupling_stencil));
 }
 
 template<typename InContainer1, typename InContainer2, typename OutContainer, typename Params>
@@ -314,7 +352,8 @@ void ElementRegistry::registerBinaryContainerTransform(
                 Params const &,
                 ComputeContext const &)>
                 func,
-        ContainerTransformMetadata metadata) {
+        ContainerTransformMetadata metadata,
+        std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil) {
 
     // Wrap as tuple-input function (consistent with element-level)
     // Use tuple of references to avoid copying large containers
@@ -357,6 +396,8 @@ void ElementRegistry::registerBinaryContainerTransform(
 
     // Register parameter handling
     registerContainerParamHandling<TupleIn, OutContainer, Params>(metadata.annotate_schema);
+
+    detail::registerCouplingStencilIfProvided<Params>(name, std::move(coupling_stencil));
 }
 
 // ============================================================================
@@ -558,9 +599,10 @@ public:
     RegisterTransform(
             std::string const & name,
             std::function<Out(In const &, Params const &)> func,
-            TransformMetadata metadata = {}) {
+            TransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {}) {
         ElementRegistry::instance().registerTransform<In, Out, Params>(
-                name, std::move(func), std::move(metadata));
+                name, std::move(func), std::move(metadata), std::move(coupling_stencil));
     }
 };
 
@@ -588,9 +630,10 @@ public:
     RegisterContextTransform(
             std::string const & name,
             std::function<Out(In const &, Params const &, ComputeContext const &)> func,
-            TransformMetadata metadata = {}) {
+            TransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {}) {
         ElementRegistry::instance().registerContextTransform<In, Out, Params>(
-                name, std::move(func), std::move(metadata));
+                name, std::move(func), std::move(metadata), std::move(coupling_stencil));
     }
 };
 
@@ -603,9 +646,10 @@ public:
     RegisterTimeGroupedTransform(
             std::string const & name,
             std::function<std::vector<Out>(std::span<In const>, Params const &)> func,
-            TransformMetadata metadata = {}) {
+            TransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {}) {
         ElementRegistry::instance().registerTimeGroupedTransform<In, Out, Params>(
-                name, std::move(func), std::move(metadata));
+                name, std::move(func), std::move(metadata), std::move(coupling_stencil));
     }
 };
 
@@ -633,14 +677,15 @@ public:
     RegisterContextTimeGroupedTransform(
             std::string const & name,
             std::function<std::vector<Out>(std::span<In const>, Params const &, ComputeContext const &)> func,
-            TransformMetadata metadata = {}) {
+            TransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {}) {
         // Wrap the context-aware function to match the expected signature
         auto wrapped = [func](std::span<In const> inputs, Params const & p) -> std::vector<Out> {
             ComputeContext ctx;// Default context
             return func(inputs, p, ctx);
         };
         ElementRegistry::instance().registerTimeGroupedTransform<In, Out, Params>(
-                name, wrapped, std::move(metadata));
+                name, wrapped, std::move(metadata), std::move(coupling_stencil));
     }
 };
 
@@ -655,9 +700,10 @@ public:
     RegisterBinaryTransform(
             std::string const & name,
             std::function<Out(In1 const &, In2 const &, Params const &)> func,
-            TransformMetadata metadata = {}) {
+            TransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {}) {
         ElementRegistry::instance().registerBinaryTransform<In1, In2, Out, Params>(
-                name, std::move(func), std::move(metadata));
+                name, std::move(func), std::move(metadata), std::move(coupling_stencil));
     }
 };
 
@@ -676,9 +722,10 @@ public:
                     Params const &,
                     ComputeContext const &)>
                     func,
-            ContainerTransformMetadata metadata = {}) {
+            ContainerTransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {}) {
         ElementRegistry::instance().registerContainerTransform<InContainer, OutContainer, Params>(
-                name, std::move(func), std::move(metadata));
+                name, std::move(func), std::move(metadata), std::move(coupling_stencil));
     }
 };
 
@@ -698,9 +745,10 @@ public:
                     Params const &,
                     ComputeContext const &)>
                     func,
-            ContainerTransformMetadata metadata = {}) {
+            ContainerTransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {}) {
         ElementRegistry::instance().registerBinaryContainerTransform<InContainer1, InContainer2, OutContainer, Params>(
-                name, std::move(func), std::move(metadata));
+                name, std::move(func), std::move(metadata), std::move(coupling_stencil));
     }
 };
 

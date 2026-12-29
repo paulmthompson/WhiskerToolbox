@@ -12,8 +12,8 @@ format: html
 Individual transform implementations under `src/TransformsV2/algorithms/` remain pure value transformations (`Out = F(In, Params)`) without virtual temporal-lineage hooks or provenance fields on `TransformMetadata` / `ContainerTransformMetadata`:
 
 1. **Zero Boilerplate for Pointwise Transforms:** Over 40 geometry and instantaneous math transforms (`CalculateMaskArea`, `MaskToLine`, `CalculateLineCurvature`, `TensorCAR`, etc.) operate strictly within a single timestamp and resolve automatically to `PointwiseCoupling{}` with zero per-algorithm registration code.
-2. **Parameter-Sensitive Stencil Extraction:** Windowed, refractory, peri-event, and global-moment transforms parse their existing `reflect-cpp` parameter structs to report exact temporal extents and degrees of freedom.
-3. **Deterministic Startup Without `--whole-archive` Fragility:** Built-in extractors are registered directly inside `TransformCouplingCatalog::TransformCouplingCatalog()`, while `registerExtractor()` remains open for external plugins and unit tests.
+2. **Parameter-Sensitive Stencil Extraction With Zero Double Registration:** Non-pointwise transforms pass an optional typed `CouplingStencil(Params const &)` callable directly at their single `ElementRegistry` registration site (`RegisterTransform`, `RegisterContainerTransform`, etc.). `ElementRegistryRegistration.hpp` reuses the registry's already-compiled `Params` JSON deserializer—requiring zero secondary central switchboard tables, zero `algorithms/` `#include`s in `TransformCouplingCatalog.cpp`, and zero duplicate `reflect-cpp` `rfl::json::read` instantiations.
+3. **Open Runtime Extension:** `TransformCouplingCatalog::registerExtractor()` remains available for external plugins and standalone unit tests.
 
 ---
 

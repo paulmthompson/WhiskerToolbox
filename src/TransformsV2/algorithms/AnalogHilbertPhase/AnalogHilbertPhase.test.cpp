@@ -9,6 +9,7 @@
 #include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/ElementRegistryRegistration.hpp"
+#include "TransformsV2/core/TransformCouplingCatalog.hpp"
 #include "TransformsV2/io/ParameterIO.hpp"
 
 #include <catch2/catch_approx.hpp>
@@ -40,7 +41,8 @@ struct RegisterAnalogHilbertPhase {
                         .description = "Calculate instantaneous phase or amplitude using Hilbert transform",
                         .category = "Signal Processing",
                         .annotate_schema = annotateAnalogHilbertPhaseSchema,
-                        .supports_cancellation = true});
+                        .supports_cancellation = true},
+                globalSingleDofStencil);
     }
 };
 

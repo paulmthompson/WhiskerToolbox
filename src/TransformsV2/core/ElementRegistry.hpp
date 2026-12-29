@@ -15,6 +15,7 @@
 
 #include "ComputeContext.hpp"
 #include "DataManager/utils/ContainerElementMapping.hpp"
+#include "Entity/Lineage/CouplingStencil.hpp"
 #include "ParamDeserializationResult.hpp"
 #include "ParameterSchema/ParameterSchema.hpp"// ParameterSchema
 #include "ParamsValidation.hpp"
@@ -148,7 +149,8 @@ public:
     void registerTransform(
             std::string const & name,
             std::function<Out(In const &, Params const &)> func,
-            TransformMetadata metadata = {});
+            TransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {});
 
     /**
      * @brief Register single-input context-aware element transform.
@@ -159,7 +161,8 @@ public:
     void registerContextTransform(
             std::string const & name,
             std::function<Out(In const &, Params const &, ComputeContext const &)> func,
-            TransformMetadata metadata = {});
+            TransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {});
 
     /**
      * @brief Register stateless transform (no parameters)
@@ -192,7 +195,8 @@ public:
     void registerTimeGroupedTransform(
             std::string const & name,
             std::function<std::vector<Out>(std::span<In const>, Params const &)> func,
-            TransformMetadata metadata = {});
+            TransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {});
 
     /**
      * @brief Register stateless time-grouped transform (no parameters)
@@ -219,7 +223,8 @@ public:
     void registerBinaryTransform(
             std::string const & name,
             std::function<Out(In1 const &, In2 const &, Params const &)> func,
-            TransformMetadata metadata = {});
+            TransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {});
 
     // ========================================================================
     // Transform Execution
@@ -317,7 +322,8 @@ public:
                     Params const &,
                     ComputeContext const &)>
                     func,
-            ContainerTransformMetadata metadata = {});
+            ContainerTransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {});
 
     /**
      * @brief Execute a container transform
@@ -420,7 +426,8 @@ public:
                     Params const &,
                     ComputeContext const &)>
                     func,
-            ContainerTransformMetadata metadata = {});
+            ContainerTransformMetadata metadata = {},
+            std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil = {});
 
     /**
      * @brief Execute binary container transform
