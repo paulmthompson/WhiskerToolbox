@@ -93,6 +93,7 @@ add_executable(test_TransformsV2
     ${CMAKE_SOURCE_DIR}/tests/DataManager/fixtures/pipeline/pipeline_json_test_helpers.cpp
 
     test_tensor_column_views.test.cpp
+    test_row_pipeline_type_chain.test.cpp
     PointCoordinateReduction.test.cpp
 )
 

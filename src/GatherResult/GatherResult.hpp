@@ -135,6 +135,13 @@ struct element_type_of {
     using type = typename T::element_type;
 };
 
+// Specialization for RaggedTimeSeries-derived containers (RaggedAnalogTimeSeries, PointData, LineData, MaskData)
+template<typename T>
+    requires(!HasElementType<T>) && requires { typename T::RaggedElement; }
+struct element_type_of<T> {
+    using type = typename T::RaggedElement;
+};
+
 // Specialization: DigitalEventSeries uses ClockTicksWithId
 template<>
 struct element_type_of<DigitalEventSeries> {
@@ -145,12 +152,6 @@ struct element_type_of<DigitalEventSeries> {
 template<>
 struct element_type_of<AnalogTimeSeries> {
     using type = AnalogTimeSeries::TimeValuePoint;
-};
-
-// Specialization: RaggedAnalogTimeSeries uses RaggedElement
-template<>
-struct element_type_of<RaggedAnalogTimeSeries> {
-    using type = RaggedAnalogTimeSeries::RaggedElement;
 };
 
 // Specialization: DigitalIntervalSeries uses ClockTicksIntervalWithId

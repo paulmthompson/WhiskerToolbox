@@ -6,15 +6,10 @@
  * works correctly with MaskData, LineData, and PointData sources via element-
  * transform pipelines.
  *
- * Pattern B (interval-row via `buildIntervalPipelineProvider()`) currently
- * does NOT support MaskData/LineData/PointData because:
- *   1. GatherPipelineExecutor.cpp does not include their headers, so
- *      HasDataTraits<T> evaluates to false (no DataTraits visible).
- *   2. element_type_of<T> has no specialization for these types.
- *
- * Tests annotated [IntervalGap] document this limitation and verify runtime
- * errors are raised. When gather support is added for these types, those tests
- * should be updated to verify correct values.
+ * Pattern B (interval-row via `buildIntervalPipelineProvider()`) supports
+ * MaskData, LineData, and PointData once transformed to a float-valued ragged
+ * series (e.g. `CalculateMaskArea`, `CalculateLineLength`, `PointCoordinate`)
+ * followed by a terminal range reduction.
  *
  * @see TensorColumnBuilders.hpp for API documentation
  * @see tensor_column_refactor_proposal.md for design rationale
@@ -33,6 +28,7 @@
 
 #include "TransformsV2/algorithms/LineLength/LineLength.hpp"
 #include "TransformsV2/algorithms/MaskArea/MaskArea.hpp"
+#include "TransformsV2/algorithms/PointCoordinate/PointCoordinate.hpp"
 #include "TransformsV2/core/RangeReductionRegistry.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 
@@ -203,28 +199,29 @@ TEST_CASE("MaskData - empty pipeline rejected (non-float source)",
 }
 
 // =============================================================================
-// MaskData — Pattern B (interval-row) — NOT YET SUPPORTED
-//
-// GatherPipelineExecutor does not yet support MaskData/LineData/PointData
-// (no element_type_of<T> specialization or DataTraits header includes).
-// These tests verify the runtime error.
+// MaskData — Pattern B (interval-row, CalculateMaskArea + MeanValue)
 // =============================================================================
 
-TEST_CASE("MaskData - interval-row throws (gather not yet supported)",
-          "[TensorColumnBuilders][NonAnalog][IntervalGap]") {
+TEST_CASE("MaskData - interval-row gathers and reduces mask areas",
+          "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
+    // Squares of sides 1, 2, 3 at timestamps 0, 1, 2 -> areas 1, 4, 9 (mean over [0, 2] = 14/3)
     auto masks = createSquareMasks({{0, 1}, {1, 2}, {2, 3}});
     dm.setData<MaskData>("masks", masks, TimeKey("time"));
 
     auto intervals = createIntervalSeries({{0, 2}});
+    intervals->setTimeFrame(dm.getTime(TimeKey("time")));
 
     TransformPipeline pipeline;
     pipeline.addStep("CalculateMaskArea", MaskAreaParams{});
     pipeline.setRangeReductionErased("MeanValue", std::any{});
 
-    // Eager build-time validation rejects unsupported gather containers without throwing.
     auto provider = buildIntervalPipelineProvider(dm, "masks", intervals, std::move(pipeline));
-    CHECK_FALSE(provider.has_value());
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
+    REQUIRE(values.size() == 1U);
+    CHECK_THAT(values[0], WithinAbs(14.0f / 3.0f, 0.01));
 }
 
 // =============================================================================
@@ -289,24 +286,29 @@ TEST_CASE("LineData - empty pipeline rejected (non-float source)",
 }
 
 // =============================================================================
-// LineData — Pattern B (interval-row) — NOT YET SUPPORTED
+// LineData — Pattern B (interval-row, CalculateLineLength + MeanValue)
 // =============================================================================
 
-TEST_CASE("LineData - interval-row throws (gather not yet supported)",
-          "[TensorColumnBuilders][NonAnalog][IntervalGap]") {
+TEST_CASE("LineData - interval-row gathers and reduces line lengths",
+          "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     auto lines = createHorizontalLines(
             {{0, 10.0f}, {1, 20.0f}, {2, 30.0f}});
     dm.setData<LineData>("lines", lines, TimeKey("time"));
 
     auto intervals = createIntervalSeries({{0, 2}});
+    intervals->setTimeFrame(dm.getTime(TimeKey("time")));
 
     TransformPipeline pipeline;
     pipeline.addStep("CalculateLineLength", LineLengthParams{});
     pipeline.setRangeReductionErased("MeanValue", std::any{});
 
     auto provider = buildIntervalPipelineProvider(dm, "lines", intervals, std::move(pipeline));
-    CHECK_FALSE(provider.has_value());
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
+    REQUIRE(values.size() == 1U);
+    CHECK_THAT(values[0], WithinAbs(20.0f, 0.01));
 }
 
 // =============================================================================
@@ -326,21 +328,32 @@ TEST_CASE("PointData - empty pipeline rejected (non-float element type)",
             buildPipelineColumnProvider(dm, "points", row_times, TransformPipeline{}).has_value());
 }
 
-TEST_CASE("PointData - interval-row throws (gather not supported)",
-          "[TensorColumnBuilders][NonAnalog][IntervalGap]") {
+TEST_CASE("PointData - interval-row rejects direct MeanValue without coordinate transform, succeeds with PointCoordinate",
+          "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
-    auto points = createPoints({{0, Point2D<float>(1.0f, 2.0f)}});
+    populateDefaultTimeFrame(dm);
+    auto points = createPoints({{0, Point2D<float>(10.0f, 2.0f)}, {1, Point2D<float>(30.0f, 4.0f)}});
     dm.setData<PointData>("points", points, TimeKey("time"));
 
     auto intervals = createIntervalSeries({{0, 1}});
+    intervals->setTimeFrame(dm.getTime(TimeKey("time")));
 
-    // MeanValue on PointData without a float-producing transform —
-    // gather is not supported for PointData.
-    TransformPipeline pipeline;
-    pipeline.setRangeReductionErased("MeanValue", std::any{});
+    // Direct MeanValue on PointData without a coordinate projection is rejected
+    TransformPipeline bad_pipeline;
+    bad_pipeline.setRangeReductionErased("MeanValue", std::any{});
+    auto const bad_provider =
+            buildIntervalPipelineProvider(dm, "points", intervals, std::move(bad_pipeline));
+    CHECK_FALSE(bad_provider.has_value());
 
-    auto provider = buildIntervalPipelineProvider(dm, "points", intervals, std::move(pipeline));
-    CHECK_FALSE(provider.has_value());
+    // PointCoordinate(X) -> MeanValue succeeds across gathered PointData view
+    TransformPipeline good_pipeline;
+    good_pipeline.addStep("PointCoordinate", Neuralyzer::Transforms::V2::Examples::PointCoordinateParams{});
+    good_pipeline.setRangeReductionErased("MeanValue", std::any{});
+    auto provider = buildIntervalPipelineProvider(dm, "points", intervals, std::move(good_pipeline));
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
+    REQUIRE(values.size() == 1U);
+    CHECK_THAT(values[0], WithinAbs(20.0f, 0.01));
 }
 
 // =============================================================================
@@ -468,13 +481,15 @@ TEST_CASE("LineData - buildProviderFromRecipe with pipeline JSON",
     CHECK_THAT(values[2], WithinAbs(50.0f, 0.01));
 }
 
-TEST_CASE("MaskData - interval recipe via JSON throws (gather not supported)",
-          "[TensorColumnBuilders][NonAnalog][IntervalGap]") {
+TEST_CASE("MaskData - interval recipe via JSON gathers and reduces mask areas",
+          "[TensorColumnBuilders][NonAnalog]") {
     DataManager dm;
+    populateDefaultTimeFrame(dm);
     auto masks = createSquareMasks({{0, 1}, {1, 2}, {2, 3}});
     dm.setData<MaskData>("masks", masks, TimeKey("time"));
 
     auto intervals = createIntervalSeries({{0, 2}});
+    intervals->setTimeFrame(dm.getTime(TimeKey("time")));
 
     ColumnRecipe recipe;
     recipe.column_name = "mean_mask_area";
@@ -493,7 +508,10 @@ TEST_CASE("MaskData - interval recipe via JSON throws (gather not supported)",
     })";
 
     auto provider = buildProviderFromRecipe(dm, recipe, {}, intervals);
-    CHECK_FALSE(provider.has_value());
+    REQUIRE(provider.has_value());
+    auto const values = (*provider)();
+    REQUIRE(values.size() == 1U);
+    CHECK_THAT(values[0], WithinAbs(14.0f / 3.0f, 0.01));
 }
 
 TEST_CASE("RaggedAnalogTimeSeries - interval-row gatherAndExecutePipeline with MeanValue reduction",

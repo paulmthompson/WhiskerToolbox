@@ -4,8 +4,14 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
+#include "DataManager/utils/ContainerConcepts.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "Tensors/TensorData.hpp"
 #include "TransformsV2/core/RangeReductionRegistry.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/extension/RangeReductionTypes.hpp"
@@ -43,7 +49,12 @@ std::optional<std::type_index> reductionElementTypeForContainer(
 }
 
 bool supportsIntervalGather(std::type_index container_type) noexcept {
-    return reductionElementTypeForContainer(container_type).has_value();
+    if (reductionElementTypeForContainer(container_type).has_value()) {
+        return true;
+    }
+    return container_type == typeid(MaskData) ||
+           container_type == typeid(LineData) ||
+           container_type == typeid(PointData);
 }
 
 bool isFloatCompatibleReductionOutput(std::type_index output_type) noexcept {
@@ -239,17 +250,57 @@ namespace {
 namespace {
 
 template<typename T>
-concept GatherablePipelineSource =
-        ClockTicksViewableDataType<T> &&
-        requires { typename element_type_of<T>::type; };
+[[nodiscard]] std::expected<std::vector<float>, PipelineError> executeGatheredRows(
+        GatherResult<T> const & gather,
+        Neuralyzer::Transforms::V2::TransformPipeline const & pipeline,
+        RowStores const * row_stores,
+        Neuralyzer::Transforms::V2::ComputeContext const & ctx) {
+    using Neuralyzer::Transforms::V2::executePipeline;
+
+    std::vector<float> result;
+    result.reserve(gather.size());
+    bool const has_steps = !pipeline.empty();
+
+    for (std::size_t i = 0; i < gather.size(); ++i) {
+        DataTypeVariant const segment_var{gather[i]};
+
+        std::optional<Neuralyzer::Transforms::V2::TransformPipeline> bound_copy;
+        if (row_stores != nullptr) {
+            auto bound_res = pipeline.withBoundParameters((*row_stores)[i]);
+            if (!bound_res.has_value()) {
+                return std::unexpected(std::move(bound_res.error()));
+            }
+            bound_copy = std::move(*bound_res);
+        }
+        auto const & row_pipeline = bound_copy.has_value() ? *bound_copy : pipeline;
+
+        if (has_steps) {
+            auto output = executePipeline(segment_var, row_pipeline, ctx);
+            if (!output.has_value()) {
+                return std::unexpected(std::move(output.error()));
+            }
+            auto scalar = applyRangeReductionToOutput(*output, row_pipeline);
+            if (!scalar.has_value()) {
+                return std::unexpected(std::move(scalar.error()));
+            }
+            result.push_back(*scalar);
+        } else {
+            auto scalar = applyRangeReductionToOutput(segment_var, row_pipeline);
+            if (!scalar.has_value()) {
+                return std::unexpected(std::move(scalar.error()));
+            }
+            result.push_back(*scalar);
+        }
+    }
+
+    return result;
+}
 
 [[nodiscard]] std::expected<std::vector<float>, PipelineError> gatherAndExecutePipelineImpl(
         DataTypeVariant const & source,
         std::shared_ptr<DigitalIntervalSeries const> intervals,
         Neuralyzer::Transforms::V2::TransformPipeline const & pipeline,
         RowStores const * row_stores) {
-    using Neuralyzer::Transforms::V2::executePipeline;
-
     if (!intervals) {
         return std::unexpected(PipelineError{
                 .code = PipelineErrorCode::MissingInputSource,
@@ -271,56 +322,15 @@ concept GatherablePipelineSource =
                             .message = "gatherAndExecutePipeline: source container pointer is null"});
                 }
 
-                // Gather is supported for complete viewable types that expose createView()
-                // and an element_type_of<T> specialization.
-                if constexpr (GatherablePipelineSource<T>) {
+                if constexpr (Neuralyzer::Concepts::ClockTicksViewableContainer<T>) {
                     if (!ptr->getTimeFrame() || !intervals->getTimeFrame()) {
                         return std::unexpected(PipelineError{
                                 .code = PipelineErrorCode::MissingInputSource,
                                 .message = "gatherAndExecutePipeline: source and intervals must carry non-null TimeFrames"});
                     }
-                    // GatherResult converts interval bounds to the source TimeFrame at query time.
-                    auto gather = GatherResult<T>::create(ptr, intervals);
-
-                    std::vector<float> result;
-                    result.reserve(gather.size());
-
-                    bool const has_element_steps = !pipeline.empty();
-
-                    for (std::size_t i = 0; i < gather.size(); ++i) {
-                        DataTypeVariant const segment_var{gather[i]};
-
-                        std::optional<Neuralyzer::Transforms::V2::TransformPipeline> bound_copy;
-                        if (row_stores != nullptr) {
-                            auto bound_res = pipeline.withBoundParameters((*row_stores)[i]);
-                            if (!bound_res.has_value()) {
-                                return std::unexpected(std::move(bound_res.error()));
-                            }
-                            bound_copy = std::move(*bound_res);
-                        }
-                        auto const & row_pipeline = bound_copy.has_value() ? *bound_copy : pipeline;
-
-                        if (has_element_steps) {
-                            auto output = executePipeline(segment_var, row_pipeline);
-                            if (!output.has_value()) {
-                                return std::unexpected(std::move(output.error()));
-                            }
-                            auto scalar = applyRangeReductionToOutput(*output, row_pipeline);
-                            if (!scalar.has_value()) {
-                                return std::unexpected(std::move(scalar.error()));
-                            }
-                            result.push_back(*scalar);
-                        } else {
-                            auto scalar = applyRangeReductionToOutput(segment_var, row_pipeline);
-                            if (!scalar.has_value()) {
-                                return std::unexpected(std::move(scalar.error()));
-                            }
-                            result.push_back(*scalar);
-                        }
-                    }
-
-                    return result;
-
+                    auto const gather = GatherResult<T>::create(ptr, intervals);
+                    Neuralyzer::Transforms::V2::ComputeContext const default_ctx;
+                    return executeGatheredRows(gather, pipeline, row_stores, default_ctx);
                 } else {
                     return std::unexpected(PipelineError{
                             .code = PipelineErrorCode::UnsupportedOperation,
@@ -346,6 +356,34 @@ std::expected<std::vector<float>, PipelineError> gatherAndExecutePipeline(
         Neuralyzer::Transforms::V2::TransformPipeline const & pipeline,
         RowStores const & row_stores) {
     return gatherAndExecutePipelineImpl(source, std::move(intervals), pipeline, &row_stores);
+}
+
+std::expected<std::vector<float>, PipelineError> gatherAndExecutePipelineOnClockWindows(
+        DataTypeVariant const & source,
+        std::span<ClockTicksInterval const> row_windows,
+        Neuralyzer::Transforms::V2::TransformPipeline const & pipeline,
+        bool const half_open,
+        Neuralyzer::Transforms::V2::ComputeContext const & ctx) {
+    return std::visit(
+            [&](auto const & ptr) -> std::expected<std::vector<float>, PipelineError> {
+                using T = std::remove_reference_t<decltype(*ptr)>;
+                if (!ptr) {
+                    return std::unexpected(PipelineError{
+                            .code = PipelineErrorCode::MissingInputSource,
+                            .message = "gatherAndExecutePipelineOnClockWindows: source container pointer is null"});
+                }
+                if constexpr (Neuralyzer::Concepts::ClockTicksViewableContainer<T>) {
+                    auto const gather = GatherResult<T>::createFromClockTicksWindows(
+                            ptr, row_windows, {}, half_open);
+                    return executeGatheredRows(gather, pipeline, nullptr, ctx);
+                } else {
+                    return std::unexpected(PipelineError{
+                            .code = PipelineErrorCode::UnsupportedOperation,
+                            .message = "gatherAndExecutePipelineOnClockWindows: source container type does not "
+                                       "satisfy ClockTicksViewableContainer"});
+                }
+            },
+            source);
 }
 
 }// namespace Neuralyzer::Gather

@@ -13,12 +13,15 @@
 #define GATHER_PIPELINE_EXECUTOR_HPP
 
 #include "DataManager/DataManagerTypes.hpp"
+#include "TimeFrame/interval_data.hpp"
 #include "TransformsV2/PipelineValueStore/PipelineValueStore.hpp"
+#include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/PipelineError.hpp"
 
 #include <expected>
 #include <memory>
 #include <optional>
+#include <span>
 #include <typeindex>
 #include <vector>
 
@@ -32,15 +35,16 @@ namespace Neuralyzer::Gather {
 
 /**
  * @brief Return the `RangeReductionRegistry` input element `std::type_index` used when reducing
- *        a gathered slice of @p container_type, or `std::nullopt` if @p container_type does not
- *        support interval gather-and-reduce.
+ *        a gathered slice of @p container_type directly, or `std::nullopt` if @p container_type
+ *        requires an intermediate float-producing step before terminal reduction.
  */
 [[nodiscard]] std::optional<std::type_index> reductionElementTypeForContainer(
         std::type_index container_type) noexcept;
 
 /**
- * @brief Return `true` when @p container_type supports `GatherResult` interval slicing
- *        (`AnalogTimeSeries`, `RaggedAnalogTimeSeries`, `DigitalEventSeries`, `DigitalIntervalSeries`).
+ * @brief Return `true` when @p container_type satisfies `ClockTicksViewableContainer`
+ *        (`AnalogTimeSeries`, `RaggedAnalogTimeSeries`, `DigitalEventSeries`,
+ *        `DigitalIntervalSeries`, `PointData`, `LineData`, `MaskData`).
  */
 [[nodiscard]] bool supportsIntervalGather(std::type_index container_type) noexcept;
 
@@ -78,6 +82,22 @@ gatherAndExecutePipeline(
         std::shared_ptr<DigitalIntervalSeries const> intervals,
         Neuralyzer::Transforms::V2::TransformPipeline const & pipeline,
         std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> const & row_stores);
+
+/**
+ * @brief Gather @p source over row-order-preserving physical `ClockTicksInterval` windows and
+ *        execute @p pipeline on each gathered view (`0..row_windows.size()-1`).
+ *
+ * Preserves caller row ordering when windows overlap or have out-of-order anchors without
+ * constructing an intermediate `DigitalIntervalSeries`. When @p half_open is `true`, slices each
+ * window as `[start, end)` (`[start, end - 1]` in integer `ClockTicks`).
+ */
+[[nodiscard]] std::expected<std::vector<float>, Transforms::V2::PipelineError>
+gatherAndExecutePipelineOnClockWindows(
+        DataTypeVariant const & source,
+        std::span<ClockTicksInterval const> row_windows,
+        Neuralyzer::Transforms::V2::TransformPipeline const & pipeline,
+        bool half_open = false,
+        Neuralyzer::Transforms::V2::ComputeContext const & ctx = {});
 
 }// namespace Neuralyzer::Gather
 
