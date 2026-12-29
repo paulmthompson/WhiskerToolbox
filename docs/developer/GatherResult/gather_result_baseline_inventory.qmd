@@ -72,6 +72,7 @@ ctest --preset my-clang-release --output-on-failure -R "GatherResult|PlotAlignme
 | `GatherResult - Mixed pre-and-post alignment events` | Mixed relative times |
 | `GatherResult - All events before alignment event` | All-negative relative times |
 | `GatherResult reorder preserves alignment times` | `alignmentTimeAt` after reorder |
+| `GatherResult - createFromClockTicksWindows preserves out-of-order and half-open windows` | Row-order-preserving physical `ClockTicksInterval` gather (`half_open`, `clockWindowAt`, `alignmentTimeAt`) |
 
 ### Value Store and Adapters (`tests/GatherResult/GatherResult_ValueStore.test.cpp`)
 

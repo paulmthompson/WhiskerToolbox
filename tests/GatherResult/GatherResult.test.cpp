@@ -1168,3 +1168,79 @@ TEST_CASE("GatherResult - Gather RaggedAnalogTimeSeries by intervals",
     CHECK(gathered[0]->getSpanAtTime(ClockTicks{5})[0] == 1.0f);
     CHECK(gathered[1]->getTotalEntryCount() == 3U);
 }
+
+TEST_CASE("GatherResult - createFromClockTicksWindows preserves out-of-order and half-open windows",
+          "[GatherResult][ClockTicksWindows]") {
+    auto spike_tf = createIdentityTimeFrameForMax(100000);
+    auto spikes = createEventSeries({0, 300, 600, 1200, 39800, 40000, 40200, 89900, 90100});
+    spikes->setTimeFrame(spike_tf);
+
+    SECTION("Out-of-order End-anchored windows preserve exact row order and sub-frame alignment") {
+        // Row 0 ends at 90,000 (+/-300 -> [89700, 90300]); Row 1 ends at 40,000 (+/-300 -> [39700, 40300]).
+        // DigitalIntervalSeries would sort by .start and swap Row 0 and Row 1.
+        std::vector<ClockTicksInterval> const windows{
+                ClockTicksInterval{ClockTicks{89700}, ClockTicks{90300}},
+                ClockTicksInterval{ClockTicks{39700}, ClockTicks{40300}}};
+        std::vector<ClockTicks> const anchors{ClockTicks{90000}, ClockTicks{40000}};
+
+        auto gathered = GatherResult<DigitalEventSeries>::createFromClockTicksWindows(
+                spikes, windows, anchors);
+
+        REQUIRE(gathered.size() == 2U);
+        CHECK(gathered.clockWindowAt(0) == windows[0]);
+        CHECK(gathered.clockWindowAt(1) == windows[1]);
+        CHECK(gathered.alignmentTimeAt(0) == ClockTicks{90000});
+        CHECK(gathered.alignmentTimeAt(1) == ClockTicks{40000});
+        CHECK(gathered[0]->size() == 2U);
+        CHECK(gathered[1]->size() == 3U);
+
+        // Reorder, materialize, and fromRowsLike preserve physical windows and alignment anchors
+        auto reordered = gathered.reorder({1U, 0U}).materialize();
+        CHECK(reordered.alignmentTimeAt(0) == ClockTicks{40000});
+        CHECK(reordered.alignmentTimeAt(1) == ClockTicks{90000});
+        CHECK(reordered.clockWindowAtReordered(0) == windows[1]);
+        CHECK(reordered.clockWindowAtReordered(1) == windows[0]);
+        CHECK(reordered[0]->size() == 3U);
+        CHECK(reordered[1]->size() == 2U);
+
+        auto derived = GatherResult<DigitalEventSeries>::fromRowsLike(
+                reordered, {reordered[0], reordered[1]});
+        CHECK(derived.alignmentTimeAt(0) == ClockTicks{40000});
+        CHECK(derived.clockWindowAtReordered(0) == windows[1]);
+    }
+
+    SECTION("Half-open windows exclude right-boundary events while retaining logical window bounds") {
+        std::vector<ClockTicksInterval> const contiguous_bins{
+                ClockTicksInterval{ClockTicks{0}, ClockTicks{600}},
+                ClockTicksInterval{ClockTicks{600}, ClockTicks{1200}},
+                ClockTicksInterval{ClockTicks{600}, ClockTicks{600}}};
+
+        auto half_open_gathered = GatherResult<DigitalEventSeries>::createFromClockTicksWindows(
+                spikes, contiguous_bins, {}, /*half_open=*/true);
+
+        REQUIRE(half_open_gathered.size() == 3U);
+        CHECK(half_open_gathered[0]->size() == 2U);// {0, 300}; excludes 600
+        CHECK(half_open_gathered[1]->size() == 1U);// {600}; excludes 1200
+        CHECK(half_open_gathered[2]->size() == 0U);// empty [600, 600)
+
+        CHECK(half_open_gathered.clockWindowAt(0) == contiguous_bins[0]);
+        CHECK(half_open_gathered.clockWindowAt(1) == contiguous_bins[1]);
+        CHECK(half_open_gathered.alignmentTimeAt(0) == ClockTicks{0});
+        CHECK(half_open_gathered.alignmentTimeAt(1) == ClockTicks{600});
+    }
+
+    SECTION("Precondition violations throw std::invalid_argument") {
+        std::vector<ClockTicksInterval> const windows{
+                ClockTicksInterval{ClockTicks{0}, ClockTicks{100}}};
+        std::vector<ClockTicks> const bad_anchors{ClockTicks{0}, ClockTicks{50}};
+
+        CHECK_THROWS_AS(
+                GatherResult<DigitalEventSeries>::createFromClockTicksWindows(
+                        std::shared_ptr<DigitalEventSeries>{nullptr}, windows),
+                std::invalid_argument);
+        CHECK_THROWS_AS(
+                GatherResult<DigitalEventSeries>::createFromClockTicksWindows(
+                        spikes, windows, bad_anchors),
+                std::invalid_argument);
+    }
+}

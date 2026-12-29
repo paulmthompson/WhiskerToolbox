@@ -88,6 +88,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -270,6 +271,76 @@ public:
     }
 
     /**
+     * @brief Create GatherResult directly from an ordered span of physical `ClockTicksInterval` windows.
+     *
+     * Preserves the exact caller-supplied row ordering `0 .. row_windows.size() - 1` without
+     * constructing an intermediate `DigitalIntervalSeries` (which auto-sorts by interval start)
+     * and without quantizing sub-frame `ClockTicks` offsets onto a coarser window `TimeFrame`.
+     *
+     * @param source Non-null source container to slice zero-copy views from
+     * @param row_windows Physical `ClockTicksInterval` bounds `[start, end]` (or `[start, end)` when @p half_open is true) for each output row
+     * @param alignment_ticks Optional per-row alignment anchor ticks (`empty()` defaults to `row_windows[i].start`)
+     * @param half_open When true, slices views over inclusive `[start, end - 1]` (or empty when `start >= end`) so contiguous bins never double-count right-boundary events, while `clockWindows()` retains the logical @p row_windows bounds
+     * @return GatherResult containing one view per entry in @p row_windows in identical order
+     * @throws std::invalid_argument if @p source is null or non-empty @p alignment_ticks size mismatches @p row_windows
+     */
+    template<typename U = T>
+        requires Neuralyzer::Gather::ClockTicksViewableDataType<U>
+    [[nodiscard]] static GatherResult createFromClockTicksWindows(
+            std::shared_ptr<U> source,
+            std::span<ClockTicksInterval const> row_windows,
+            std::span<ClockTicks const> alignment_ticks = {},
+            bool half_open = false) {
+        if (!source) {
+            throw std::invalid_argument(
+                    "GatherResult::createFromClockTicksWindows: source must not be null");
+        }
+        if (!alignment_ticks.empty() && alignment_ticks.size() != row_windows.size()) {
+            throw std::invalid_argument(
+                    "GatherResult::createFromClockTicksWindows: alignment_ticks size must match row_windows size");
+        }
+
+        GatherResult result;
+        result._source = std::move(source);
+        if constexpr (requires { result._source->version(); }) {
+            result._source_version = result._source->version();
+        }
+
+        std::size_t const n = row_windows.size();
+        result._views.reserve(n);
+        result._query_intervals.reserve(n);
+        result._clock_windows.assign(row_windows.begin(), row_windows.end());
+        result._clock_alignment_ticks.reserve(n);
+
+        auto const source_tf = result._source->getTimeFrame();
+        bool const has_source_clock = (source_tf != nullptr && source_tf->getTotalFrameCount() > 0);
+
+        for (std::size_t i = 0; i < n; ++i) {
+            ClockTicksInterval const & win = row_windows[i];
+            ClockTicksInterval const view_win =
+                    !half_open
+                            ? win
+                            : ((win.start < win.end)
+                                       ? ClockTicksInterval{win.start, ClockTicks{win.end.getValue() - 1}}
+                                       : ClockTicksInterval{ClockTicks{1}, ClockTicks{0}});
+            result._clock_alignment_ticks.push_back(
+                    alignment_ticks.empty() ? win.start : alignment_ticks[i]);
+            if (has_source_clock) {
+                result._query_intervals.push_back(TimeFrameInterval{
+                        source_tf->getIndexAtTime(win.start),
+                        source_tf->getIndexAtTime(win.end)});
+            } else {
+                result._query_intervals.push_back(TimeFrameInterval{
+                        TimeFrameIndex{win.start.getValue()},
+                        TimeFrameIndex{win.end.getValue()}});
+            }
+            result._views.push_back(U::createView(result._source, view_win.start, view_win.end));
+        }
+
+        return result;
+    }
+
+    /**
      * @brief Create a GatherResult from already-created row DataObjects.
      *
      * @param rows Row-aligned DataObjects in display order
@@ -331,6 +402,10 @@ public:
         result._windows = parent.windows();
         result._alignment_points = parent.alignmentPoints();
         result._query_intervals = parent.intervals();
+        result._clock_windows.assign(parent.clockWindows().begin(), parent.clockWindows().end());
+        result._clock_alignment_ticks.assign(
+                parent.clockAlignmentTicks().begin(),
+                parent.clockAlignmentTicks().end());
         if (parent.isReordered()) {
             result._reorder_indices.reserve(parent.size());
             for (size_type i = 0; i < parent.size(); ++i) {
@@ -410,6 +485,39 @@ public:
      * @brief Get the alignment intervals used to create views
      */
     [[nodiscard]] std::vector<TimeFrameInterval> const & intervals() const { return _query_intervals; }
+
+    /**
+     * @brief Get the physical `ClockTicksInterval` windows in original (unreordered) row order.
+     */
+    [[nodiscard]] std::span<ClockTicksInterval const> clockWindows() const noexcept {
+        return _clock_windows;
+    }
+
+    /**
+     * @brief Get the optional physical `ClockTicks` alignment anchors in original (unreordered) row order.
+     */
+    [[nodiscard]] std::span<ClockTicks const> clockAlignmentTicks() const noexcept {
+        return _clock_alignment_ticks;
+    }
+
+    /**
+     * @brief Get the physical `ClockTicksInterval` at an original (unreordered) row index.
+     *
+     * @throws std::out_of_range if @p i >= clockWindows().size()
+     */
+    [[nodiscard]] ClockTicksInterval clockWindowAt(size_type i) const {
+        if (i >= _clock_windows.size()) {
+            throw std::out_of_range("GatherResult::clockWindowAt: index out of range");
+        }
+        return _clock_windows[i];
+    }
+
+    /**
+     * @brief Get the physical `ClockTicksInterval` for a display position in a possibly reordered result.
+     */
+    [[nodiscard]] ClockTicksInterval clockWindowAtReordered(size_type reordered_idx) const {
+        return clockWindowAt(originalIndex(reordered_idx));
+    }
 
     /**
      * @brief Get the frozen prepared gather-window series used to define rows.
@@ -503,6 +611,10 @@ public:
 
         if (_alignment_points) {
             return _alignmentTimeFromCompanionEvent(orig_idx);
+        }
+
+        if (orig_idx < _clock_alignment_ticks.size()) {
+            return _clock_alignment_ticks[orig_idx];
         }
 
         if (orig_idx >= _query_intervals.size()) {
@@ -635,6 +747,8 @@ public:
         result._windows_version = _windows_version;
         result._alignment_version = _alignment_version;
         result._query_intervals = _query_intervals;
+        result._clock_windows = _clock_windows;
+        result._clock_alignment_ticks = _clock_alignment_ticks;
         result._reorder_indices = _reorder_indices;
         result._views.reserve(_views.size());
 
@@ -687,6 +801,8 @@ public:
         result._windows_version = _windows_version;
         result._alignment_version = _alignment_version;
         result._query_intervals = _query_intervals;
+        result._clock_windows = _clock_windows;
+        result._clock_alignment_ticks = _clock_alignment_ticks;
         result._views.reserve(size());
         result._reorder_indices = indices;// Store the reorder mapping
 
@@ -840,6 +956,7 @@ private:
         }
         result._views.reserve(result._windows->size());
         result._query_intervals.reserve(result._windows->size());
+        result._clock_windows.reserve(result._windows->size());
 
         auto const source_tf = result._source->getTimeFrame();
         auto const window_tf = result._windows->getTimeFrame();
@@ -852,15 +969,21 @@ private:
                     source_tf);
             result._query_intervals.push_back(query_interval);
             if (window_tf->getTotalFrameCount() > 0) {
+                ClockTicks const w_start = window_tf->getTimeAtIndex(stored.start);
+                ClockTicks const w_end = window_tf->getTimeAtIndex(stored.end);
+                result._clock_windows.push_back(ClockTicksInterval{w_start, w_end});
                 result._views.push_back(U::createView(
                         result._source,
-                        window_tf->getTimeAtIndex(stored.start),
-                        window_tf->getTimeAtIndex(stored.end)));
+                        w_start,
+                        w_end));
             } else {
+                ClockTicks const w_start{query_interval.start.getValue()};
+                ClockTicks const w_end{query_interval.end.getValue()};
+                result._clock_windows.push_back(ClockTicksInterval{w_start, w_end});
                 result._views.push_back(U::createView(
                         result._source,
-                        ClockTicks{query_interval.start.getValue()},
-                        ClockTicks{query_interval.end.getValue()}));
+                        w_start,
+                        w_end));
             }
         }
 
@@ -894,6 +1017,8 @@ private:
     std::uint32_t _windows_version{0};
     std::uint32_t _alignment_version{0};
     std::vector<TimeFrameInterval> _query_intervals;// Source-coordinate intervals used for row creation
+    std::vector<ClockTicksInterval> _clock_windows; // Physical ClockTicks windows in original row order
+    std::vector<ClockTicks> _clock_alignment_ticks; // Optional physical ClockTicks alignment anchors
     std::vector<value_type> _views;
     std::vector<size_type> _reorder_indices;// Maps reordered position → original index
 };
