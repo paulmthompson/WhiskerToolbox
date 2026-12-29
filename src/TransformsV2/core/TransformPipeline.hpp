@@ -20,6 +20,7 @@
 #include "PipelineValueStore/PipelineValueStore.hpp"
 #include "RangeReductionRegistry.hpp"
 #include "RangeReductionStep.hpp"
+#include "TransformTypes.hpp"
 #include "detail/ExtractElement.hpp"
 #include "detail/PipelineOutputBuilder.hpp"
 #include "detail/PipelineStep.hpp"
@@ -31,7 +32,6 @@
 #include "Entity/Lineage/CouplingStencil.hpp"
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
-#include "TransformTypes/TransformTypes.hpp"
 
 #include <algorithm>
 #include <any>

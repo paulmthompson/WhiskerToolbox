@@ -76,8 +76,8 @@ def classify_src_tier(rel_posix: str) -> int | None:
     if rel_posix.startswith(tier0_prefixes):
         return 0
 
-    # TimeFrame & TransformTypes sit at Tier 1 (pure temporal/transform types + header-only identity)
-    if rel_posix.startswith(("src/TimeFrame/", "src/TransformTypes/")):
+    # TimeFrame sits at Tier 1 (pure temporal clock identity boundary)
+    if rel_posix.startswith("src/TimeFrame/"):
         return 1
 
     # Tier 1 — Core Identity & Data Objects (Zero Qt, Zero DataManager)

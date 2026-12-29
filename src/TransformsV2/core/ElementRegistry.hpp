@@ -19,11 +19,11 @@
 #include "ParameterSchema/ParameterSchema.hpp"// ParameterSchema
 #include "ParamsValidation.hpp"
 #include "PipelineError.hpp"
-#include "TransformTypes/TransformTypes.hpp"// ElementVariant, TransformLineageType, BatchVariant
-#include "detail/ContainerExecutor.hpp"     // for IContainerExecutor
-#include "detail/ParamExecutor.hpp"         // IParamExecutor, TypedParamExecutor, ITimeGroupedParamExecutor, TypedTimeGroupedParamExecutor
-#include "extension/ContainerRegistry.hpp"  // ContainerTransformMetadata
-#include "extension/ElementTransform.hpp"   // TypedTimeGroupedTransform, TypedTransform, is_tuple_v
+#include "TransformTypes.hpp"             // ElementVariant, BatchVariant
+#include "detail/ContainerExecutor.hpp"   // for IContainerExecutor
+#include "detail/ParamExecutor.hpp"       // IParamExecutor, TypedParamExecutor, ITimeGroupedParamExecutor, TypedTimeGroupedParamExecutor
+#include "extension/ContainerRegistry.hpp"// ContainerTransformMetadata
+#include "extension/ElementTransform.hpp" // TypedTimeGroupedTransform, TypedTransform, is_tuple_v
 
 #include "DataManagerTypes.hpp"
 
@@ -76,9 +76,6 @@ struct TransformMetadata {
 
     bool is_time_grouped = false;       // True if this operates on span<Element> per time
     bool produces_single_output = false;// True if time-grouped transform produces exactly 1 output per time point
-
-    // Lineage tracking - describes the entity relationship between input and output
-    TransformLineageType lineage_type = TransformLineageType::None;
 
     // For UI generation
     std::string input_type_name;

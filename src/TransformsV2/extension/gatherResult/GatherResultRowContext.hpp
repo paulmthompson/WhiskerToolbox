@@ -3,11 +3,17 @@
 
 /**
  * @file GatherResultRowContext.hpp
- * @brief TransformsV2 helpers for row-wise GatherResult processing.
+ * @brief TransformsV2 row-context value stores, projections, reductions, and trial sorting over GatherResult
+ *
+ * Bridges `GatherResult<T>` trial slices with `TransformsV2` (`PipelineValueStore`,
+ * `ValueProjectionFactoryV2`, `ReducerFactoryV2`, and per-row `TransformPipeline` execution)
+ * while keeping `GatherResult` itself free of `TransformsV2` dependencies.
+ *
+ * @note Owns row-wise `PipelineValueStore` binding and `GatherResult` reduction/projection helpers;
+ *       zero-copy window view construction lives in `GatherResult.hpp`.
  */
 
 #include "GatherResult/GatherResult.hpp"
-#include "GatherResult/ViewAdaptorTypes.hpp"
 
 #include "DataManager/DataManagerTypes.hpp"
 #include "TransformsV2/PipelineValueStore/PipelineValueStore.hpp"
@@ -20,6 +26,7 @@
 #include <concepts>
 #include <cstddef>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <numeric>
 #include <span>
@@ -29,6 +36,19 @@
 #include <vector>
 
 namespace Neuralyzer::Gather {
+
+/**
+ * @brief Typed reducer consuming a span of gathered row elements and producing a scalar.
+ */
+template<typename InElement, typename Scalar>
+using ReducerFn = std::function<Scalar(std::span<InElement const>)>;
+
+/**
+ * @brief Factory binding a row-specific `PipelineValueStore` into a `ReducerFn`.
+ */
+template<typename InElement, typename Scalar>
+using ReducerFactoryV2 = std::function<
+        ReducerFn<InElement, Scalar>(Neuralyzer::Transforms::V2::PipelineValueStore const &)>;
 
 /**
  * @brief Build a TransformsV2 value store for one gathered row.

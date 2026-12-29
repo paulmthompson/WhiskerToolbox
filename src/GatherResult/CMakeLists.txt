@@ -10,5 +10,5 @@ INTERFACE
 
 target_link_libraries(GatherResult INTERFACE WhiskerToolbox::AnalogTimeSeries)
 target_link_libraries(GatherResult INTERFACE WhiskerToolbox::DigitalTimeSeries)
+target_link_libraries(GatherResult INTERFACE WhiskerToolbox::Entity)
 target_link_libraries(GatherResult INTERFACE WhiskerToolbox::TimeFrame)
-target_link_libraries(GatherResult INTERFACE TransformTypes)

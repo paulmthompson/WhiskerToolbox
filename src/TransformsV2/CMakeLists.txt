@@ -32,6 +32,7 @@ set(TRANSFORM_V2_SOURCES
         core/TensorColumnInvalidation.cpp
         core/TransformCouplingCatalog.hpp
         core/TransformCouplingCatalog.cpp
+        core/TransformTypes.hpp
 
         core/TransformPipeline.hpp
         core/TransformPipeline.cpp
@@ -192,7 +193,7 @@ target_link_libraries(TransformsV2 PUBLIC NEURALYZER_GEOMETRY)
 target_link_libraries(TransformsV2 PUBLIC WhiskerToolbox::TimeFrame)
 target_link_libraries(TransformsV2 PUBLIC WhiskerToolbox::Entity)
 target_link_libraries(TransformsV2 PUBLIC WhiskerToolbox::CoreMath)
-target_link_libraries(TransformsV2 PUBLIC TransformTypes)
+target_link_libraries(TransformsV2 PUBLIC GatherResult)
 
 target_link_libraries(TransformsV2 PUBLIC reflectcpp::reflectcpp)
 target_link_libraries(TransformsV2 PUBLIC WhiskerToolbox::ParameterSchema)

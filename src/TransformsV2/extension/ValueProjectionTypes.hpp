@@ -65,16 +65,15 @@
  *
  * ## Relationship to Other Types
  *
- * - `ViewAdaptorFn`: `span<In> → vector<Out>` (batch, materializing)
  * - `ValueProjectionFn`: `In → Value` (single element, computed)
- * - `ReducerFn`: `span<In> → Scalar` (batch, terminal)
+ * - `ReducerFn`: `span<In> → Scalar` (batch, terminal; see `GatherResultRowContext.hpp`)
  *
  * Value projections are element-level and can be used inside a reduction:
  * ```
  * span<EventWithId> → [project each] → span<float> → [reduce] → Scalar
  * ```
  *
- * @see ViewAdaptorTypes.hpp for batch adaptor types
+ * @see GatherResultRowContext.hpp for row-wise projection and reduction helpers
  * @see bindValueProjectionV2()
  * @see GatherResult.hpp for trial-aligned analysis
  */
