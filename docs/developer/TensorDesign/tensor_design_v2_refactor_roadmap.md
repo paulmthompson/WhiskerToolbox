@@ -1,81 +1,81 @@
-# `TensorDesign` v2 Refactor Roadmap: Entity Rows & Unified `TransformsV2` Column Pipelines (`[STANDALONE-PREREQ]`)
+# `TensorDesign` v2 Refactor Roadmap: Unified Row Sources & `TransformsV2` Column Pipelines (`[STANDALONE-PREREQ]`)
 
-> **Status:** Active — **Phase 1 (`1.0` & `1a–1h` + Gate 1) Complete** (archived in [`tensor_design_v2_refactor_completed.md`](tensor_design_v2_refactor_completed.md)); **Phases 1.5–4 Active** (`[STANDALONE-PREREQ]` superseding [`tensor_design_hardening_and_fuzzing_roadmap.md`](tensor_design_hardening_and_fuzzing_roadmap.md) ahead of [`Entity Phase 6`](../Entity/entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-tensordesign-v2-entitymulti-column-pipelines--transformsv2-consolidation) and [`Diagnostics Levels 1.6–5`](../architecture/uncertainty_and_diagnostics_roadmap.md#3-cumulative-implementation-plan-levels-15)).  
-> **Core Thesis:** **Rows are produced by one unified Row DAG (`Root -> optional Row TransformPipeline`, emitting `RowDescriptor::EntityId`, `TimeFrameIndex`, or `Ordinal`), and every `ColumnSpec` is ONE type-checked `TransformsV2` `TransformPipeline` (`RowInputDescriptor -> ... -> float | TensorData [N, K]`).**  
-> **Completed Diary & Shipped Phase 1 Signatures:** [`tensor_design_v2_refactor_completed.md`](tensor_design_v2_refactor_completed.md)  
+> **Status:** Active — **Phases 1 & 1.5 (`1.0` & `1a–1k` + Gate 1) Complete** (archived in [`tensor_design_v2_refactor_completed.md`](tensor_design_v2_refactor_completed.md)); **Phases 2–4 Active** (`[STANDALONE-PREREQ]` superseding [`tensor_design_hardening_and_fuzzing_roadmap.md`](tensor_design_hardening_and_fuzzing_roadmap.md) ahead of [`Entity Phase 6`](../Entity/entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-tensordesign-v2-entitymulti-column-pipelines--transformsv2-consolidation) and [`Diagnostics Levels 1.6–5`](../architecture/uncertainty_and_diagnostics_roadmap.md#3-cumulative-implementation-plan-levels-15)).  
+> **Core Thesis:** **`TensorDesignSpec::row_source` points to a workspace input (`DataContainer`, `TimeFrame`, or `EntityGroup` + optional `row_pipeline`); every `ColumnSpec` is ONE type-checked `TransformsV2` `TransformPipeline` (`RowInputDescriptor -> ... -> float | TensorData [N, K]`); and `CompiledTensorDesignPlan` deterministically derives the output `TensorData`'s Axis-0 metadata (`tensor.rowType()` $\in$ `{ EntityId, TimeFrameIndex, Ordinal }`).**  
+> **Completed Diary & Shipped Phase 1 / 1.5 Signatures:** [`tensor_design_v2_refactor_completed.md`](tensor_design_v2_refactor_completed.md)  
 > **Related Docs:** [`TensorDesignBuilder` (`TensorDesignBuilder.qmd`)](TensorDesignBuilder.qmd) · [`TensorColumnBuilders` (`../transforms_v2/TensorColumnBuilders.qmd`)](../transforms_v2/TensorColumnBuilders.qmd) · [Entity & Lineage v2 Roadmap (`../Entity/entity_lineage_v2_roadmap.md`)](../Entity/entity_lineage_v2_roadmap.md) · [`ShadowOracle` v2 Roadmap (`../Entity/shadow_oracle_v2_roadmap.md`)](../Entity/shadow_oracle_v2_roadmap.md) · [Uncertainty & Diagnostics Roadmap (`../architecture/uncertainty_and_diagnostics_roadmap.md`)](../architecture/uncertainty_and_diagnostics_roadmap.md) · [Workspace JSON Config Loading Roadmap (`../DataManager/IO/json_config_loading_refactor_roadmap.md`)](../DataManager/IO/json_config_loading_refactor_roadmap.md)
 
 ---
 
-## 1. Motivation & v2 Architecture Overview
+## 1. Motivation & 3-Stage Dataflow (`Input Spec` $\to$ `Pipeline Step-0` $\to$ `Output TensorData`)
 
-`TensorDesign` v1 predated `EntityRegistry`, `RowDescriptor::EntityId`, `ProvenanceDag` (`OpNode`), physical `ClockTicks` container queries, and `OverlayPayloadProvider`. As a result, v1 accumulated five `RowType`s (`Interval`, `Timestamp`, `DerivedFromSource`, `TimeFrame`, `Ordinal`), three nested string-encoded mini-DAGs per column (`pipeline_json`, `row_pipeline_json`, `pipeline_value_bindings[].source_pipeline_json`, plus `interval_property`), a parallel UI composition type system (`IRowModifier`, `EffectiveRowType`, `AggregatorCompositionRules`), and a ~270-line duplicate evaluator in [`CompiledShadowDag.cpp`](../../../src/Diagnostics/ShadowDag/CompiledShadowDag.cpp) that rejected `row_pipeline_json` and `pipeline_value_bindings`.
+`TensorDesign` v1 predated `EntityRegistry`, `TensorData`'s `RowType::EntityId`, `ProvenanceDag` (`OpNode`), physical `ClockTicks` container queries, and `OverlayPayloadProvider`. As a result, v1 conflated input selection with output row types across five `RowType`s (`Interval`, `Timestamp`, `DerivedFromSource`, `TimeFrame`, and an unimplemented `Ordinal` stub), accumulated three nested string-encoded mini-DAGs per column (`pipeline_json`, `row_pipeline_json`, `pipeline_value_bindings[].source_pipeline_json`, plus `interval_property`), maintained a parallel UI composition type system (`IRowModifier`, `EffectiveRowType`, `AggregatorCompositionRules`), and duplicated ~270 lines of `TensorDesign` evaluation inside [`CompiledShadowDag.cpp`](../../../src/Diagnostics/ShadowDag/CompiledShadowDag.cpp).
 
-### The `TensorDesign` v2 Simplification
+### Clean Separation of Input Source vs. Pipeline Step-0 Input vs. Output `TensorData::rows()`
 
-1. **One Unified Row DAG (`RowSourceSpec -> optional row_pipeline`) Spanning Three Crisp `RowDescriptor` Roles:**
-   - **Entity Rows (`RowDescriptor::EntityId`):** Produced when the Row DAG starts from a bound **`EntityContainer`** (`DigitalIntervalSeries`, `DigitalEventSeries`, `MaskData`, `LineData`, `PointData`) or homogeneous **`EntityGroup`** (discrete element subset *or* `ContainerCohort` of `ContainerEntity`s such as 400 sorted units) with an identity (`0`-step) or `BitmaskSurvivor1To1` filtering `row_pipeline`. Every row retains its bound `EntityId` (`8 B/row`) + parallel SoA `edit_version` (`4 B/row`) for dirty-row caching, `EntityGroup` / `ConditionFactor` comparisons, `MLCore` (`filterRows`), `ScatterPlotWidget`, and Parquet export.
-   - **Clock-Grid Signal Rows (`RowDescriptor::TimeFrameIndex`):** Produced from a **`ClockGrid`** (`TimeFrame` `time_key` via `16 B` `DenseTimeIndexStorage`, or an `AnalogTimeSeries` `TimeIndexStorage`), avoiding `20 MB` `TimeEntity` slot allocations on million-sample signal matrices feeding `TensorCAR`, `TensorWhitening`, `TensorCentralDifference`, and `TensorToAnalog`.
-   - **Ordinal Derived / Unbound Rows (`RowDescriptor::Ordinal`):** Produced automatically whenever `row_pipeline` synthesizes derived sub-items without 1:1 session `EntityId` retention or runs over unbound shadow containers in `CompiledShadowDag` (`EntityId == 0`, variable $N^{(k)}$ per draw).
-2. **Every `ColumnSpec` Is ONE `TransformPipeline` Terminating at `float` (`[N, 1]`) OR `TensorData` (`[N, K]`):**
-   - Validated statically via `TypeChainResolver::resolveRowPipelineTypeChain` / `rowPipelineProducesColumnBlock` *(shipped in Phase 1h)* starting from `RowInputDescriptor`.
-   - Multiple `ColumnSpec` blocks concatenate horizontally along Axis 1 (`[N, K_1 + K_2 + ...]`); when `columns.size() == 1` and outputs `TensorData`, that `[N, K]` `TensorData` is returned directly with zero concatenation copy.
-   - Cross-container slicing (`FilterInInterval`, all 7 `ClockTicksViewableContainer` types) and analog instant-sampling (`SampleAtTick`, `AnalogTimeSeries -> float`) resolve external payloads by compiled `ContainerEntity` `EntityId` via `ComputeContext::payload_provider` (`IPayloadProvider const *`), while 1-tick slices `[t, t]` of discrete/ragged containers compose `TickToInterval(0, 0) -> FilterInInterval`.
-3. **Batched `GatherResult<X>` Memoization:**
-   - Ephemeral trial slices remain unbound (`0` `EntityRegistry` locks/allocations): `CompiledTensorDesignPlan` batches per-row slices via `GatherResult<X>::createFromClockTicksWindows` *(shipped in Phase 1a/1h)* and shares zero-copy views across sibling `ColumnSpec`s that slice the same `(window_geometry, source_id)`.
+`TensorDesign` v2 separates **where rows come from in the workspace** (the *input* recipe in `TensorDesignSpec.hpp`) from **what Step 0 of each column pipeline receives** (`RowInputDescriptor` in `TypeChainResolver.hpp`) and **what Axis-0 metadata is stored on the built output `TensorData`** (`tensor.rows()` / `tensor.rowType()`, defined by Tier-1 [`RowDescriptor.hpp`](../../../src/DataObjects/Tensors/RowDescriptor.hpp)):
+
+1. **Stage 1 — Input Row Source (`TensorDesignSpec::row_source`, Tier 2 `TensorDesignSpec.hpp`):**
+   Names * strictly which workspace registry handle seeds the table*, mapping **1-to-1** to a single lookup key on `RowSourceSpec`:
+   - **`RowSourceKind::DataContainer` (`data_key`):** Any supported `DataObject` in `DataManager` (`DigitalIntervalSeries`, `DigitalEventSeries`, `LineData`, `MaskData`, `PointData`, or `AnalogTimeSeries`), optionally followed by a table-wide `row_pipeline`.
+   - **`RowSourceKind::TimeFrame` (`time_key`):** All `0..N-1` frames of a registered `TimeFrame` clock in `DataManager`.
+   - **`RowSourceKind::EntityGroup` (`group_id`):** A homogeneous `EntityGroup` in `EntityGroupManager` (either a `GroupRole::ContainerCohort` population where `1 container = 1 row`, such as 400 sorted spike units, or a homogeneous discrete element group).
+2. **Stage 2 — Column Pipeline Step-0 Input (`Transforms::V2::RowInputDescriptor`, Tier 2 `TypeChainResolver.hpp`):**
+   Running Stage 1 yields $N$ row items with a concrete Step-0 value type (`ClockTicksInterval`, `ClockTicks`, `Line2D`, `Mask2D`, `Point2D<float>`, or a cohort container type) plus an optional `EntityKind`. Every `ColumnSpec::pipeline` is a **single `PipelineDescriptor`** statically validated from that `RowInputDescriptor` to terminal **`float` (`[N, 1]`)** or **2D `TensorData` (`[N, K]`)** via `rowPipelineProducesColumnBlock`.
+3. **Stage 3 — Output `TensorData` Row-Axis Metadata (`tensor.rows()` / `tensor.rowType()`, Tier 1 `RowDescriptor.hpp`):**
+   The caller never specifies an output row type in `TensorDesignSpec`; `CompiledTensorDesignPlan` deterministically constructs the output `TensorData`'s `RowDescriptor`:
+   - **`RowType::EntityId` (`RowDescriptor::fromEntityIds`):** Emitted whenever each output row carries a valid `EntityId` (`DataContainer` on a bound discrete container with an identity or 1-to-1 survivor-filtering `row_pipeline`, or `EntityGroup`). Retains `EntityId`s (`8 B/row`) + parallel SoA `edit_version`s (`4 B/row`) for dirty-row caching, `EntityGroup` / `ConditionFactor` comparisons, `MLCore` (`filterRows`), `ScatterPlotWidget`, and Parquet export.
+   - **`RowType::TimeFrameIndex` (`RowDescriptor::fromTimeIndices`):** Emitted when rows represent sample indices on a clock (`RowSourceKind::TimeFrame` via `16 B` `DenseTimeIndexStorage`, or `RowSourceKind::DataContainer` pointing to an `AnalogTimeSeries`), avoiding `20 MB` `TimeEntity` allocations on million-sample signal matrices feeding `TensorCAR`, `TensorWhitening`, `TensorCentralDifference`, and `TensorToAnalog`.
+   - **`RowType::Ordinal` (`RowDescriptor::createOrdinal(N)`):** Emitted automatically whenever output rows carry neither `EntityId`s nor clock sample indices—specifically when `row_pipeline` synthesizes new sub-items without 1:1 `EntityId` retention (e.g., `EventToInterval`, `SubdivideDigitalIntervals`) or when evaluating over unbound containers (`EntityId == 0`, including perturbed shadow draws in `CompiledShadowDag`).
+
+| **Stage 1: Input `RowSourceSpec` (`TensorDesignSpec`)** | Active Field | **Stage 2: Pipeline Step-0 Input (`RowInputDescriptor`)** | **Stage 3: Output `TensorData::rows()` (`tensor.rowType()`)** |
+| :--- | :---: | :--- | :--- |
+| `DataContainer` (bound discrete container; identity or 1:1 filter `row_pipeline`) | `data_key` | `ClockTicksInterval`, `ClockTicks`, `Line2D`, `Mask2D`, or `Point2D<float>` (+ `EntityKind`) | `RowType::EntityId` |
+| `DataContainer` (unbound discrete container, e.g. `OverlayPayloadProvider` shadow draw) | `data_key` | Same concrete element type (`entity_kind = nullopt`) | `RowType::Ordinal` |
+| `DataContainer` + synthesizing `row_pipeline` (e.g. `EventToInterval`, `SubdivideDigitalIntervals`) | `data_key` | Output element type of `row_pipeline` (`entity_kind = nullopt`) | `RowType::Ordinal` |
+| `DataContainer` (`AnalogTimeSeries`) | `data_key` | `ClockTicks` (`entity_kind = nullopt`) | `RowType::TimeFrameIndex` *(reuses `AnalogTimeSeries` `TimeIndexStorage`)* |
+| `TimeFrame` | `time_key` | `ClockTicks` (`entity_kind = nullopt`) | `RowType::TimeFrameIndex` *(`16 B` `DenseTimeIndexStorage(0..N-1)`)* |
+| `EntityGroup` (`ContainerCohort` or homogeneous element group) | `group_id` | Cohort container type (e.g. `DigitalEventSeries`) or element type (+ `EntityKind`) | `RowType::EntityId` |
 
 ```mermaid
 flowchart LR
-    subgraph Upstream["Workspace ProvenanceDag (TransformsV2 OpNodes)"]
-        U1["Whole-Container & Row-Filtering Steps\n(AnalogFilter, AdjustDigitalIntervals,\nMaskArea, AnalogIntervalThreshold)"]
+    subgraph Stage1["Stage 1: Input Spec (TensorDesignSpec::row_source)"]
+        S1["RowSourceKind\n• DataContainer (data_key)\n• TimeFrame (time_key)\n• EntityGroup (group_id)\n+ optional row_pipeline"]
     end
 
-    subgraph TD2["TensorDesign v2 (CompiledTensorDesignPlan)"]
-        RS["1. RowSourceSpec (+ optional row_pipeline)\n• EntityContainer / EntityGroup -> RowDescriptor::EntityId\n• Synthesized / Unbound Row DAG -> RowDescriptor::Ordinal\n• ClockGrid -> RowDescriptor::TimeFrameIndex"]
-        CP["2. ColumnSpec = ONE TransformPipeline\nRowInputDescriptor -> [Geometry Steps] ->\n[FilterInInterval / SampleAtTick] ->\n[Sub-DataObject Steps] -> float | TensorData [N, K]"]
-        EX["3. Vectorized Execution Shapes\n• Pure Element: 512-elem L1 batch (0 views)\n• Instant Sample: bulk ClockTicks / same-clock scan\n• Sub-DataObject Slice: memoized GatherResult<X>"]
-        RS --> CP --> EX
+    subgraph Stage2["Stage 2: Column Pipelines (CompiledTensorDesignPlan)"]
+        S2["RowInputDescriptor -> ColumnSpec::pipeline\n• Pure Element: 512-elem L1 batch (0 views)\n• Instant Sample: SampleAtTick / same-clock scan\n• Sub-DataObject Slice: memoized GatherResult<X>\n-> float [N, 1] | TensorData [N, K]"]
     end
 
-    subgraph Consumers["Consumers & Dual-Engine Fuzzing"]
-        LIVE["LazyColumnTensorStorage +\nTensorColumnInvalidation"]
-        DAG["Diagnostics::CompiledShadowDag\n(Deletes ~270-LOC duplicate evaluator)"]
-        FUZZ["Google FuzzTest +\nShadowOracle v2 (32/32 cmds, Laws M1 & M2)"]
+    subgraph Stage3["Stage 3: Output TensorData (Tier 1)"]
+        S3["TensorData [N, sum(K_c)]\n+ derived tensor.rows() (RowDescriptor):\n• RowType::EntityId\n• RowType::TimeFrameIndex\n• RowType::Ordinal"]
     end
 
-    U1 --> RS
-    EX --> LIVE
-    EX --> DAG
-    EX --> FUZZ
+    S1 --> S2 --> S3
 ```
 
 ---
 
 ## 2. Remaining Architectural Design (Parnas + LLVM + Google)
 
-*(Completed Phase 1 primitives in `Entity`, `GatherResult`, and `TransformsV2` (`IntervalToTick`, `TickToInterval`, `IntervalMetric`, `EntityTimestamp`, `FilterInInterval`, `SampleAtTick`, 7-container `GatherPipelineExecutor`, and `RowInputDescriptor` `TypeChainResolver`) are documented in [`tensor_design_v2_refactor_completed.md`](tensor_design_v2_refactor_completed.md).)*
+*(Completed Phase 1 & 1.5 primitives in `Entity`, `GatherResult`, `DataManager`, and `TransformsV2` (`resolveBatchEditVersions`, `createFromClockTicksWindows`, `IntervalToTick`, `TickToInterval`, `IntervalMetric`, `EntityTimestamp`, `FilterInInterval`, `SampleAtTick`, `PointCoordinate`, `FirstValue`, `PipelineDescriptor.hpp`, 7-container `GatherPipelineExecutor`, and `RowInputDescriptor` `TypeChainResolver`) are archived in [`tensor_design_v2_refactor_completed.md`](tensor_design_v2_refactor_completed.md).)*
 
 ### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 
-* **Owning Modules & Tiers for Remaining Phases (`1.5–4`):**
-  * **`TransformsV2` (`Tier 2` — `src/TransformsV2/`):**
-    * Promotes `PointCoordinate` (`algorithms/PointCoordinate/`) from a manual `PointData -> RaggedAnalogTimeSeries` container transform to a pure `Point2D<float> -> float` element transform (retaining `PointData -> RaggedAnalogTimeSeries` automatically via `TransformPipeline::execute<PointData>` L1-batched lifting while unlocking `PointEntity` rows, `CalculateMaskCentroid -> PointCoordinate`, and `ExtractLinePoint -> PointCoordinate`).
-    * Adds `FirstValue` (`span<TimeValuePoint> -> float`) and `FirstValueRaw` (`span<float> -> float`) to `ValueRangeReductions` (`quiet_NaN` on empty span) for 1-tick `[t, t]` ragged/point slice reductions.
-    * Splits pure `PipelineDescriptor` DTO structs out of `TransformsV2/io/PipelineLoader.hpp` into lightweight `TransformsV2/io/PipelineDescriptor.hpp` (re-exported by `PipelineLoader.hpp`) so `TensorDesignSpec.hpp` avoids pulling `TransformPipeline.hpp` and `<fstream>` into downstream translation units.
-  * **`DataManager` (`Tier 2` — `src/DataManager/utils/DerivedTimeFrame.cpp`):**
-    * Enforces non-decreasing `ClockTicks` in `createDerivedTimeFrame` so overlapping `DigitalIntervalSeries` with `IntervalEdge::END` cannot construct non-monotonic `TimeFrame`s that violate binary-search preconditions.
+* **Owning Modules & Tiers for Remaining Phases (`2–4`):**
   * **`TensorDesign` (`Tier 2` — `src/TensorDesign/`):**
-    * Owns `RowSourceSpec` (`EntityContainer`, `EntityGroup`, `ClockGrid` + optional nested `row_pipeline`), 2-field `ColumnSpec` (`{ name, pipeline }`), and `CompiledTensorDesignPlan` (`buildLazy`, `rebuildLazy`, `evaluateMaterialized`, `compileFromSpec`, `compileFromOpNode`).
-    * Stores **only `EntityId`s (`RowDescriptor::EntityId`, `8 B/row`) + parallel SoA `std::vector<std::uint32_t> row_edit_versions` (`4 B/row`)** on entity-backed row axes, powering the **3-level exact cache**:
+    * Owns `RowSourceSpec` (`DataContainer`, `TimeFrame`, `EntityGroup` + optional nested `row_pipeline`), 2-field `ColumnSpec` (`{ name, pipeline }`), and `CompiledTensorDesignPlan` (`buildLazy`, `rebuildLazy`, `evaluateMaterialized`, `compileFromSpec`, `compileFromOpNode`).
+    * Stores **only `EntityId`s (`8 B/row`) + parallel SoA `std::vector<std::uint32_t> row_edit_versions` (`4 B/row`)** on entity-backed row axes (`0` copies of `Line2D` or `ClockTicksInterval` payloads), powering the **3-level exact cache**:
       1. *Level 1 — Container & clock `VersionedEntityId` short-circuit ($O(1)$)*: instant column hit when upstream container/clock revisions match.
       2. *Level 2 — Dirty-row partial recompute ($O(N)$ single-lock version compare via `EntityRegistry::resolveBatchEditVersions`, $O(\Delta N)$ compute)*: tombstoned rows (`version == 0`) write `quiet_NaN`, unchanged rows reuse cached floats, and only version-bumped rows re-evaluate.
       3. *Level 3 — Incremental table rebuild (`rebuildLazy`, $O(\Delta N)$)*: carries over cached floats for all surviving `(EntityId, edit_version)` rows whose external `VersionedEntityId`s match.
+    * Shares memoized zero-copy `GatherResult<X>` views across sibling `ColumnSpec`s that slice the same `(window_geometry, source_id)` (`0` `EntityRegistry` locks/allocations).
     * Subscribes `TensorColumnInvalidation` (`LazyInvalidationRelay`) to each column's external slice/sample `ContainerEntity` IDs plus the distinct owning `ContainerEntity` IDs of the row axis whenever `$row` is dereferenced (**never** `EntityGroupManager::getGroupObservers()`, so interactively re-grouping rows for condition comparisons causes `0` cache flushes).
     * Commits `"TensorDesign"` `OpNode`s (`slot 0` = row source with `mapping_input_slot = 0U`; `slots 1..M` = deduplicated external data containers or `ContainerCohort` member edges; unioned `max`-envelope `CouplingStencil`) and registers `"BuildTensorDesign"` in `commands::registerCommandSubPayloadValidator`.
   * **`Diagnostics` (`Tier 2` — `src/Diagnostics/ShadowDag/CompiledShadowDag.cpp`):**
     * Routes `"TensorDesign"` `OpNode` compilation and `OverlayPayloadProvider` replay through `CompiledTensorDesignPlan::compileFromOpNode` + `evaluateMaterialized`, deleting its ~270-line duplicate evaluator.
   * **`DataViews` (`Tier 3` — `src/WhiskerToolbox/DataInspector_Widget/TensorData/`):**
-    * `TensorDesigner` and `ColumnConfigDialog` configure `RowSourceSpec` (`EntityContainer`, `EntityGroup`, `ClockGrid`) and edit one type-checked `PipelineDescriptor` per column driven by `CompiledTensorDesignPlan::rowInputDescriptor` + `resolveRowPipelineTypeChain`, replacing legacy `convert_data_type_to_string` with `dataTypeClassName` / `dataTypeDisplayName`.
+    * `TensorDesigner` and `ColumnConfigDialog` select `RowSourceKind` (`DataContainer`, `TimeFrame`, `EntityGroup`) and edit one type-checked `PipelineDescriptor` per column driven by `CompiledTensorDesignPlan::rowInputDescriptor` + `resolveRowPipelineTypeChain`, replacing legacy `convert_data_type_to_string` with `dataTypeClassName` / `dataTypeDisplayName`.
   * **Test & Fuzz Harnesses (`Test` — `tests/shared/stochastic/`, `tests/fuzz/integration/TensorDesign/`, `tests/Entity/oracle_v2/`):**
     * `TensorDesignFuzzFixtures` drives both Google `FuzzTest` (`fuzz_tensor_design_registry`) and `ShadowOracle` v2 (`BuildTensorDesign` `32 / 32` commands + `verifyTensorDesignMetamorphicLineage` for `Laws M1 & M2`).
 * **Non-Goals / Forbidden Knowledge:**
@@ -89,12 +89,11 @@ flowchart LR
 
 | CMake Target | Tier | Public `.hpp` Surface Added / Modified | Deleted / Retired Surface | `target_link_libraries` Delta |
 | :--- | :---: | :--- | :--- | :--- |
-| `Tier 0` & `Tier 1` (`Entity`, `DataObjects`) | `0–1` | `None` *(Phase 1.0 `resolveBatchEditVersions` already shipped)* | `None` | `None` |
-| `DataManager` | `Tier 2` | `None` (internal monotonic `ClockTicks` guard in `utils/DerivedTimeFrame.cpp`) | `None` | `None` |
-| `TransformsV2` | `Tier 2` | **NEW:** `io/PipelineDescriptor.hpp` (lightweight DTO header split from `PipelineLoader.hpp`, `#include <rfl/Generic.hpp>` + STL only)<br>**MODIFY:** `algorithms/PointCoordinate/PointCoordinate.hpp` (`Point2D<float> -> float` element transform), `algorithms/RangeReductions/ValueRangeReductions.hpp` (`firstValue`, `firstValueRaw`) | **DELETE (Phase 3b):** `extension/gatherResult/RowGatherGeometry.{hpp,cpp}`, `ColumnRecipe::row_pipeline_json`, `ColumnRecipe::pipeline_value_bindings`, `PipelineValueBindingRecipe`, `ColumnRecipe::interval_property`, `IntervalProperty`, `buildIntervalPropertyProvider` | `None` |
-| `TensorDesign` | `Tier 2` | **NEW:** `CompiledTensorDesignPlan.hpp`<br>**MODIFY:** `TensorDesignSpec.hpp` (`RowSourceKind`, `RowSourceSpec`, `ColumnSpec`, `#include "TransformsV2/io/PipelineDescriptor.hpp"`), `TensorDesignBuilder.{hpp,cpp}`, `DesignPresetRegistry.{hpp,cpp}`, `ColumnRecipePresetRegistry.{hpp,cpp}`, `Presets/BuiltInPresets.{hpp,cpp}`, `register_tensordesign_commands.cpp` (`registerCommandSubPayloadValidator`) | **DELETE (Phase 3b):** `RowType` (`DerivedFromSource`, `Ordinal`, etc.), `IRowModifier`, `RowModifierRegistry`, `EffectiveRowType`, `AggregatorCompositionRules`, `ColumnOutputKind`, `GatheredOutputType` | `None` (`0` `JsonPipeline` link) |
+| `Tier 0` & `Tier 1` (`Entity`, `DataObjects`) | `0–1` | `None` | `None` | `None` |
+| `TransformsV2` | `Tier 2` | `None` *(all transform, reduction, type-chain, & `PipelineDescriptor.hpp` prerequisites shipped in Phases 1–1.5)* | **DELETE (Phase 3b):** `extension/gatherResult/RowGatherGeometry.{hpp,cpp}`, `ColumnRecipe::row_pipeline_json`, `ColumnRecipe::pipeline_value_bindings`, `PipelineValueBindingRecipe`, `ColumnRecipe::interval_property`, `IntervalProperty`, `buildIntervalPropertyProvider` | `None` |
+| `TensorDesign` | `Tier 2` | **NEW:** `CompiledTensorDesignPlan.hpp`<br>**MODIFY:** `TensorDesignSpec.hpp` (`RowSourceKind`, `RowSourceSpec`, `ColumnSpec`, `#include "TransformsV2/io/PipelineDescriptor.hpp"`), `TensorDesignBuilder.{hpp,cpp}`, `DesignPresetRegistry.{hpp,cpp}`, `ColumnRecipePresetRegistry.{hpp,cpp}`, `Presets/BuiltInPresets.{hpp,cpp}`, `register_tensordesign_commands.cpp` (`registerCommandSubPayloadValidator`) | **DELETE (Phase 3b):** `TensorDesign::RowType` (`DerivedFromSource`, `Ordinal`, etc.), `IRowModifier`, `RowModifierRegistry`, `EffectiveRowType`, `AggregatorCompositionRules`, `ColumnOutputKind`, `GatheredOutputType` | `None` (`0` `JsonPipeline` link) |
 | `Diagnostics` | `Tier 2` | `None` (`ShadowDag/CompiledShadowDag.cpp` delegates `"TensorDesign"` `OpNode`s to `CompiledTensorDesignPlan`) | **DELETE (Phase 2b):** ~270-line private `CompiledTensorDesignNode` / `extractRowAxisFromPayload` / `sampleFloatSeriesAtRowTimes` duplicate engine | `None` |
-| `DataViews` (`TensorDesigner`) | `Tier 3` | **MODIFY:** `TensorDesigner.{hpp,cpp}`, `ColumnConfigDialog.{hpp,cpp}` (3-mode `RowSourceSpec` selector + single type-checked `ColumnSpec` pipeline editor) | **DELETE (Phase 3a):** `DesignerRowType` 5-mode enum, row-modifier combo/stitcher, `interval_property` group, and `pipeline_value_bindings` dialog plumbing | `None` |
+| `DataViews` (`TensorDesigner`) | `Tier 3` | **MODIFY:** `TensorDesigner.{hpp,cpp}`, `ColumnConfigDialog.{hpp,cpp}` (3-mode `RowSourceKind` selector + single type-checked `ColumnSpec` pipeline editor) | **DELETE (Phase 3a):** `DesignerRowType` 5-mode enum, row-modifier combo/stitcher, `interval_property` group, and `pipeline_value_bindings` dialog plumbing | `None` |
 | `fuzz_tensor_design_registry` & `test_entity_state_machine` | `Test` | **NEW:** `tests/shared/stochastic/TensorDesignFuzzFixtures.hpp`, `tests/Entity/oracle_v2/TensorDesignFuzzCoverage.test.cpp`<br>**MODIFY:** `CommandFuzzCatalog.hpp`, `ScratchPipelineSynthesizer.hpp`, `MetamorphicLineageVerifier.hpp` | Retire obsolete static 10-pair `FuzzScalarPresetComposition` stub | `None` |
 
 ---
@@ -102,43 +101,11 @@ flowchart LR
 ### 3. Literal C++ Header Sketches for Remaining Phases (Google)
 
 ```cpp
-// MODIFY: src/TransformsV2/algorithms/PointCoordinate/PointCoordinate.hpp (Phase 1i)
-// Promoted from PointData -> RaggedAnalogTimeSeries container transform to pure Point2D<float> -> float
-// element transform (automatic L1-batched container lifting preserves PointData -> RaggedAnalogTimeSeries).
-namespace Neuralyzer::Transforms::V2::Examples {
-
-enum class PointCoordinateComponent { X, Y };
-
-struct PointCoordinateParams {
-    PointCoordinateComponent coordinate{PointCoordinateComponent::X};
-};
-
-[[nodiscard]] float pointCoordinate(
-        Point2D<float> const & point,
-        PointCoordinateParams const & params);
-
-} // namespace Neuralyzer::Transforms::V2::Examples
-
-
-// NEW: src/TransformsV2/io/PipelineDescriptor.hpp (Phase 1k)
-// Pure reflect-cpp DTO structs extracted from PipelineLoader.hpp (no TransformPipeline.hpp or <fstream>)
-// so TensorDesignSpec.hpp stays lightweight across Tier-2 and Tier-3 translation units.
-namespace Neuralyzer::Transforms::V2::Examples {
-struct PipelineMetadata { /* existing fields */ };
-struct PipelineStepDescriptor { /* existing fields */ };
-struct PreReductionStepDescriptor { /* existing fields */ };
-struct RangeReductionStepDescriptor { /* existing fields */ };
-struct PipelineDescriptor {
-    std::optional<PipelineMetadata> metadata;
-    std::optional<std::vector<PreReductionStepDescriptor>> pre_reductions;
-    std::vector<PipelineStepDescriptor> steps;
-    std::optional<RangeReductionStepDescriptor> range_reduction;
-};
-} // namespace Neuralyzer::Transforms::V2::Examples
-
-
 // MODIFY: src/TensorDesign/TensorDesignSpec.hpp (Phase 2a/2b)
-// Unified Row DAG (Root -> optional nested row_pipeline) + 1-pipeline ColumnSpec (-> float | TensorData [N, K]).
+// Pure INPUT design recipe: selects a workspace row source (1-to-1 with active handle field) +
+// optional row_pipeline + per-column TransformPipeline descriptors.
+// (Output TensorData row-axis metadata `tensor.rows()` / `RowType` in Tier-1 `RowDescriptor.hpp`
+// is derived automatically by `CompiledTensorDesignPlan` — never specified here.)
 #ifndef TENSOR_DESIGN_SPEC_HPP
 #define TENSOR_DESIGN_SPEC_HPP
 
@@ -152,25 +119,26 @@ struct PipelineDescriptor {
 
 namespace Neuralyzer::TensorDesign {
 
+/// Which workspace registry seeds the table's rows (1-to-1 with the active key field on RowSourceSpec).
 enum class RowSourceKind : std::uint8_t {
     None = 0,
-    EntityContainer = 1, ///< Discrete container -> EntityId (or Ordinal when row_pipeline synthesizes sub-items / unbound)
-    EntityGroup = 2,     ///< Homogeneous EntityGroup (element subset OR ContainerCohort) -> EntityId
-    ClockGrid = 3        ///< TimeFrame (time_key) or AnalogTimeSeries grid (data_key) -> TimeFrameIndex
+    DataContainer = 1, ///< `DataManager` data object via `data_key` (discrete containers or `AnalogTimeSeries`)
+    TimeFrame = 2,     ///< `DataManager` clock via `time_key` (dense `0..N-1` frames)
+    EntityGroup = 3    ///< `EntityGroupManager` group via `group_id` (`ContainerCohort` or homogeneous elements)
 };
 
 struct RowSourceSpec {
     RowSourceKind kind = RowSourceKind::None;
-    std::string data_key;          ///< Active for EntityContainer or Analog-backed ClockGrid
-    std::string time_key;          ///< Active for TimeFrame-backed ClockGrid
-    GroupId group_id{0};           ///< Active for EntityGroup
-    /// Optional table-wide Row TransformPipeline as a nested JSON object (e.g. AdjustDigitalIntervals)
+    std::string data_key;   ///< Active iff `kind == RowSourceKind::DataContainer`
+    std::string time_key;   ///< Active iff `kind == RowSourceKind::TimeFrame`
+    GroupId group_id{0};    ///< Active iff `kind == RowSourceKind::EntityGroup`
+    /// Optional table-wide Row TransformPipeline applied to the input source before columns run.
     std::optional<Transforms::V2::Examples::PipelineDescriptor> row_pipeline{};
 };
 
 struct ColumnSpec {
-    std::string name;              ///< Column name (for -> float) or prefix/block label (for -> TensorData [N, K])
-    /// Single nested PipelineDescriptor JSON object: RowInputDescriptor -> ... -> float | TensorData [N, K]
+    std::string name;       ///< Column name (for `-> float`) or prefix/block label (for `-> TensorData [N, K]`)
+    /// Single nested PipelineDescriptor JSON object: `RowInputDescriptor -> ... -> float | TensorData [N, K]`
     Transforms::V2::Examples::PipelineDescriptor pipeline{};
 };
 
@@ -303,7 +271,7 @@ struct FuzzTensorDesignWorkspaceSpec {
 };
 
 struct FuzzTensorDesignInput {
-    std::uint8_t row_kind_selector = 0;   ///< EntityContainer (all 5 discrete types), EntityGroup, ClockGrid, + negative None
+    std::uint8_t row_kind_selector = 0;   ///< DataContainer (5 discrete types + AnalogTimeSeries), TimeFrame, EntityGroup, + negative None
     std::uint8_t row_source_selector = 0;
     bool explicit_output_time_key = false;
     std::vector<FuzzColumnPipelineSpec> columns;
@@ -326,38 +294,40 @@ void populateFuzzTensorDesignWorkspace(DataManager & dm, FuzzTensorDesignWorkspa
 
 ### 4. Key Design Decisions & Alternatives Considered
 
-1. **`RowDescriptor::EntityId` Whenever a Row Has an `EntityId`:** Emit `RowDescriptor::EntityId` for every bound discrete container (`DigitalIntervalSeries`, `DigitalEventSeries`, `MaskData`, `LineData`, `PointData`) and `EntityGroup` whose Row DAG preserves 1-to-1 entity identity (identity or `BitmaskSurvivor1To1` filtering). Omit `EntityId` **only** when no `EntityId` exists: `ClockGrid` sample axes (`RowDescriptor::TimeFrameIndex` via `16 B` `DenseTimeIndexStorage`) and synthesized/unbound rows (`RowDescriptor::Ordinal`).
+1. **Pure Input `RowSourceKind` vs. Derived Output `TensorData::rows()` (`RowType`):** `RowSourceKind` (`DataContainer`, `TimeFrame`, `EntityGroup`) describes **only** which workspace registry seeds the rows (each mapping 1-to-1 to `data_key`, `time_key`, or `group_id`), never smuggling output `TensorData` row-axis metadata into the input enum. `CompiledTensorDesignPlan` derives the output `TensorData`'s `RowDescriptor` (`RowType::EntityId` whenever output rows carry valid `EntityId`s; `RowType::TimeFrameIndex` for `TimeFrame` or `AnalogTimeSeries` sample grids; `RowType::Ordinal` when `row_pipeline` synthesizes sub-items or inputs are unbound).
 2. **Ephemeral Trial-Slice Views vs. Persistent `ContainerCohort` Rows:** Persistent containers in an `EntityGroup` (`ContainerCohort`) use their existing `ContainerEntity` `EntityId`s as rows, whereas ephemeral per-trial sub-container views sliced by `FilterInInterval` remain unbound (`EntityId{0}`), zero-copy `GatherResult<X>` views (`0` `EntityRegistry` locks across $K = 1{,}000$ shadow draws).
 3. **Owner-Container Observer Wiring (Not `EntityGroupManager::getGroupObservers()`):** A built `TensorData`'s row axis is snapshotted at build time (`num_rows = N`), so interactively re-grouping rows for condition comparisons must **not** flush lazy column caches. Columns on `EntityGroup` tables subscribe `TensorColumnInvalidation` to the distinct owning `ContainerEntity` IDs of the snapshotted row entities (when `$row` is dereferenced) plus any external `FilterInInterval` / `SampleAtTick` target `ContainerEntity` IDs.
 4. **Clean v2 JSON Schema Cut & Nested `PipelineDescriptor` Objects:** `ColumnSpec::pipeline` and optional `RowSourceSpec::row_pipeline` serialize directly as nested `PipelineDescriptor` JSON objects via `reflect-cpp` (supporting `Commands` `--var` substitution), with zero legacy v1 JSON translation shim once v1 plumbing is deleted in Phase 3b.
 
 ---
 
-## 3. Supported Row Domains & Canonical Scenarios
+## 3. End-to-End Row Domains & Canonical Scenarios
 
-### Supported Row Domains & Single-Pipeline Column Chains
+### Input Source $\to$ Step-0 Type $\to$ Output `TensorData::rows()` & Column Examples
 
-| `RowSourceSpec` | Row `T_row` (`std::type_index`) | `RowDescriptor` | Example Single-Pipeline Column (`pipeline`) | Execution Shape |
+| **1. Input `RowSourceSpec`** | **2. Step-0 `T_row`** | **3. Output `tensor.rowType()`** | **4. Example Column (`ColumnSpec::pipeline`)** | **5. Execution Shape** |
 | :--- | :--- | :--- | :--- | :--- |
-| `EntityContainer("masks")` | `Mask2D` | `EntityId` (`MaskEntity`) | `MaskSkeletonize -> MaskToLine -> CalculateLineLength` | 512-elem L1 batch (`0` views) |
-| `EntityContainer("whiskers")` | `Line2D` | `EntityId` (`LineEntity`) | `CalculateLineCurvature` (`position = 0.5`) | 512-elem L1 batch (`0` views) |
-| `EntityContainer("keypoints")` | `Point2D<float>` | `EntityId` (`PointEntity`) | `PointCoordinate` (`coordinate = "X"`) | 512-elem L1 batch (`0` views) *(Phase 1i)* |
-| `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `IntervalMetric(DurationTicks)` | 512-elem L1 batch (`0` views) |
-| `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `FilterInInterval("curvature") -> RangeReduction("MeanValue")` | Memoized `GatherResult<Analog>` |
-| `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `FilterInInterval("masks") -> CalculateMaskArea -> RangeReduction("MaxValue")` | Memoized `GatherResult<MaskData>` |
-| `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `IntervalToTick(Start) -> SampleAtTick("angle")` | Bulk `ClockTicks` sample (`0` views) |
-| `EntityContainer("whiskers")` | `Line2D` | `EntityId` (`LineEntity`) | `EntityTimestamp -> SampleAtTick("lfp")` | Bulk `ClockTicks` sample (`0` views) |
-| `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `IntervalToTick(Start) -> TickToInterval(pre=0, post=0) -> FilterInInterval("nose_kp") -> PointCoordinate("X") -> RangeReduction("FirstValue")` | 1-tick `GatherResult<PointData>` view *(Phases 1i–1j)* |
-| `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `IntervalToTick(Start) -> TickToInterval(pre=50, post=150) -> FilterInInterval("spikes") -> RangeReduction("EventCount")` | Memoized `GatherResult<Event>` *(preserves pre-onset `[-50, 0)` spikes)* |
-| `EntityContainer("stimuli")` | `ClockTicks` | `EntityId` (`EventEntity`) | `TickToInterval(pre=100, post=200) -> FilterInInterval("lfp") -> RangeReduction("MaxValue")` | `GatherResult<Analog>` on event rows |
-| `EntityGroup(cohort_400_units)` | `DigitalEventSeries` | `EntityId` (`ContainerEntity`) | `RangeReduction("EventCount")` | Direct per-unit container evaluation |
-| `ClockGrid(time_key="camera")` | `ClockTicks` | `TimeFrameIndex` (`16 B` dense) | `SampleAtTick("lfp")` | $O(N)$ same-clock copy or bulk `ClockTicks` scan |
+| `DataContainer("masks")` | `Mask2D` (`MaskEntity`) | `RowType::EntityId` | `MaskSkeletonize -> MaskToLine -> CalculateLineLength` | 512-elem L1 batch (`0` views) |
+| `DataContainer("whiskers")` | `Line2D` (`LineEntity`) | `RowType::EntityId` | `CalculateLineCurvature` (`position = 0.5`) | 512-elem L1 batch (`0` views) |
+| `DataContainer("keypoints")` | `Point2D<float>` (`PointEntity`) | `RowType::EntityId` | `PointCoordinate` (`coordinate = "X"`) | 512-elem L1 batch (`0` views) |
+| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `IntervalMetric(DurationTicks)` | 512-elem L1 batch (`0` views) |
+| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `FilterInInterval("curvature") -> RangeReduction("MeanValue")` | Memoized `GatherResult<Analog>` |
+| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `FilterInInterval("masks") -> CalculateMaskArea -> RangeReduction("MaxValue")` | Memoized `GatherResult<MaskData>` |
+| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `IntervalToTick(Start) -> SampleAtTick("angle")` | Bulk `ClockTicks` sample (`0` views) |
+| `DataContainer("whiskers")` | `Line2D` (`LineEntity`) | `RowType::EntityId` | `EntityTimestamp -> SampleAtTick("lfp")` | Bulk `ClockTicks` sample (`0` views) |
+| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `IntervalToTick(Start) -> TickToInterval(0, 0) -> FilterInInterval("nose_kp") -> PointCoordinate("X") -> RangeReduction("FirstValue")` | 1-tick `GatherResult<PointData>` view |
+| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `IntervalToTick(Start) -> TickToInterval(pre=50, post=150) -> FilterInInterval("spikes") -> RangeReduction("EventCount")` | Memoized `GatherResult<Event>` *(preserves pre-onset `[-50, 0)` spikes)* |
+| `DataContainer("stimuli")` | `ClockTicks` (`EventEntity`) | `RowType::EntityId` | `TickToInterval(pre=100, post=200) -> FilterInInterval("lfp") -> RangeReduction("MaxValue")` | `GatherResult<Analog>` on event rows |
+| `DataContainer("stimuli")` + `row_pipeline: EventToInterval` | `ClockTicksInterval` (`nullopt`) | `RowType::Ordinal` | `FilterInInterval("spikes") -> RangeReduction("EventCount")` | `GatherResult<Event>` on synthesized windows |
+| `DataContainer("lfp")` (`AnalogTimeSeries`) | `ClockTicks` (`nullopt`) | `RowType::TimeFrameIndex` | `SampleAtTick("angle")` | $O(N)$ same-clock copy or bulk `ClockTicks` scan |
+| `TimeFrame("camera")` | `ClockTicks` (`nullopt`) | `RowType::TimeFrameIndex` | `SampleAtTick("lfp")` | $O(N)$ same-clock copy or bulk `ClockTicks` scan |
+| `EntityGroup(cohort_400_units)` | `DigitalEventSeries` (`ContainerEntity`) | `RowType::EntityId` | `RangeReduction("EventCount")` | Direct per-unit container evaluation |
 
 ---
 
-### Scenario 1: Multi-Line `LineData` Features (`LineEntity` Rows + Dirty-Row `edit_version` Cache)
+### Scenario 1: Multi-Line `LineData` Features (`DataContainer("whiskers")` $\to$ Output `RowType::EntityId`)
 
-`"whiskers"` (`LineData` on `"camera"`) holds `5` tracked lines across `2` frames (`[e_101, e_102, e_103]` at frame `10`; `[e_104, e_105]` at frame `11`). Every entity-backed table shares the same lightweight `FrozenEntityRowAxis` (`8 B` `EntityId` + `4 B` `edit_version` per row, `0` payload copies):
+`"whiskers"` (`LineData` on `"camera"`) holds `5` tracked lines across `2` frames (`[e_101, e_102, e_103]` at frame `10`; `[e_104, e_105]` at frame `11`). Every entity-backed output tensor shares the same internal `FrozenEntityRowAxis` (`8 B` `EntityId` + `4 B` `edit_version` per row, `0` payload copies):
 
 ```cpp
 struct FrozenEntityRowAxis {
@@ -366,7 +336,7 @@ struct FrozenEntityRowAxis {
     EntityKind row_entity_kind;                              // EntityKind::LineEntity
     std::shared_ptr<std::vector<EntityId> const> entity_ids; // [e_101..e_105] (N = 5)
     std::vector<std::uint32_t> build_edit_versions;          // Queried in 1 lock via EntityRegistry::resolveBatchEditVersions
-    RowDescriptor row_descriptor;                            // RowDescriptor::fromEntityIds(entity_ids, camera_tf)
+    RowDescriptor output_row_descriptor;                     // Output TensorData::rows() -> RowDescriptor::fromEntityIds(entity_ids, camera_tf)
     bool is_full_single_container = true;
 };
 ```
@@ -374,7 +344,7 @@ struct FrozenEntityRowAxis {
 ```json
 {
   "tensor_key": "whisker_line_features",
-  "row_source": { "kind": "EntityContainer", "data_key": "whiskers" },
+  "row_source": { "kind": "DataContainer", "data_key": "whiskers" },
   "columns": [
     {
       "name": "length",
@@ -400,14 +370,14 @@ struct FrozenEntityRowAxis {
 
 ---
 
-### Scenario 2: Cross-Clock Overlapping Trial Spike Counts (`Start ± 300`, `End ± 300`, `End + 30000 ± 300` `ClockTicks`)
+### Scenario 2: Cross-Clock Overlapping Trial Spike Counts (`DataContainer("trials")` $\to$ Output `RowType::EntityId`)
 
 `"trials"` (`DigitalIntervalSeries` on `30 Hz` `"camera"`, `1` frame = `1,000` `ClockTicks`) has overlapping intervals `e_201 = [10'000, 90'000]` and `e_202 = [20'000, 40'000]`; `"spikes"` (`DigitalEventSeries` on `30 kHz` `"ephys"`) is sliced around three anchors:
 
 ```json
 {
   "tensor_key": "trial_anchor_spike_counts",
-  "row_source": { "kind": "EntityContainer", "data_key": "trials" },
+  "row_source": { "kind": "DataContainer", "data_key": "trials" },
   "columns": [
     {
       "name": "spikes_start_pm300",
@@ -452,7 +422,7 @@ struct FrozenEntityRowAxis {
 
 ### Scenario 3: Condition-Grouped Row Partitioning & `[N, K]` `TensorData` Column Blocks
 
-- **`EntityGroup` / `ConditionFactor` Partitioning (`0` Rebuilds):** Because Scenario 2 emits `RowDescriptor::EntityId` (`[e_201, e_202]`), downstream consumers (`MLCore` `LabelSourceEntityGroups`, `ScatterPlotWidget`, summary tools) partition `tensor.rows().entityIds()` via `groups.getEntityFactorLevel(factor_id, row_ids[r])` in $O(N)$ with zero tensor rebuilds or cache invalidations when trials are re-grouped.
+- **`EntityGroup` / `ConditionFactor` Partitioning (`0` Rebuilds):** Because Scenario 2's output `TensorData` has `tensor.rowType() == RowType::EntityId` (`[e_201, e_202]`), downstream consumers (`MLCore` `LabelSourceEntityGroups`, `ScatterPlotWidget`, summary tools) partition `tensor.rows().entityIds()` via `groups.getEntityFactorLevel(factor_id, row_ids[r])` in $O(N)$ with zero tensor rebuilds or cache invalidations when trials are re-grouped.
 - **Multi-Column `TensorData [N, K]` Column Blocks:** Because `rowPipelineProducesColumnBlock` accepts terminal `float` (`[N, 1]`) or 2D `TensorData` (`[N, K]`), `CompiledTensorDesignPlan` horizontally concatenates `[N, K_c]` blocks along Axis 1 (or returns a single `[N, K]` block directly when `columns.size() == 1`). Downstream domain container transforms (e.g., peri-event histogram / analog-grid transforms in [`Entity Phase 6A`](../Entity/entity_lineage_v2_roadmap.md#phase-6-unified-tensordata-axis-contract-tensordesign-v2-entitymulti-column-pipelines--transformsv2-consolidation)) plug in as separate one-transform-per-commit modules later without modifying `TensorDesign`.
 
 ---
@@ -461,21 +431,14 @@ struct FrozenEntityRowAxis {
 
 *(Every sub-phase below is scoped to a single cohesive responsibility and leaves the entire repository compiling and passing tests after each commit.)*
 
-### Phase 1: `Entity`, `GatherResult`, & Modular `TransformsV2` Primitives *(✅ Complete)*
-- [x] **1.0 & `1a–1h` (+ Gate 1):** Completed and verified (`73/73` CTest suites); archived in [`tensor_design_v2_refactor_completed.md`](tensor_design_v2_refactor_completed.md).
-
-### Phase 1.5: Remaining Modular `TransformsV2` & `DataManager` Micro-Prerequisites (`[STANDALONE-PREREQ]`)
-*(One modular transform/reduction or guard + dedicated unit test per commit.)*
-
-- [x] **1i. Promote `PointCoordinate` to Element Transform (`Point2D<float> -> float`) (`src/TransformsV2/algorithms/PointCoordinate/`):** Convert `PointCoordinate` in `PointCoordinate.{hpp,cpp}` and `RegisterPointTransforms.cpp` from `RegisterContainerTransform<PointData, RaggedAnalogTimeSeries, PointCoordinateParams>` to `RegisterTransform<Point2D<float>, float, PointCoordinateParams>` (retaining `PointData -> RaggedAnalogTimeSeries` via automatic L1-batched container lifting while unlocking `PointEntity` rows, `CalculateMaskCentroid -> PointCoordinate`, and `ExtractLinePoint -> PointCoordinate`); add dedicated `PointCoordinate.test.cpp`.
-- [x] **1j. Add `FirstValue` (`& FirstValueRaw`) Range Reduction (`src/TransformsV2/algorithms/RangeReductions/`):** Implement `firstValue` (`span<TimeValuePoint> -> float`) and `firstValueRaw` (`span<float> -> float`) (`quiet_NaN` on empty span) in `ValueRangeReductions.hpp`, register `"FirstValue"` and `"FirstValueRaw"` in `RegisteredRangeReductions.cpp`, and add dedicated unit tests so 1-tick spatial/ragged slice columns (`FilterInInterval("nose_kp") -> PointCoordinate("X") -> RangeReduction("FirstValue")`) work out of the box.
-- [x] **1k. Monotonic `ClockTicks` Guard in `DerivedTimeFrame` & Lightweight `PipelineDescriptor.hpp` Split (`src/DataManager/`, `src/TransformsV2/io/`):** Enforce non-decreasing `ClockTicks` in `createDerivedTimeFrame` (`src/DataManager/utils/DerivedTimeFrame.cpp` + unit test in `DerivedTimeFrame.test.cpp` for overlapping intervals with `IntervalEdge::END`); extract pure DTO structs (`PipelineDescriptor`, `PipelineStepDescriptor`, `PreReductionStepDescriptor`, `RangeReductionStepDescriptor`, `PipelineMetadata`) into `src/TransformsV2/io/PipelineDescriptor.hpp` (re-exported by `PipelineLoader.hpp`).
+### Phases 1 & 1.5: `Entity`, `GatherResult`, `DataManager`, & `TransformsV2` Prerequisites *(✅ Complete)*
+- [x] **1.0 & `1a–1k` (+ Gate 1):** Completed and verified; archived in [`tensor_design_v2_refactor_completed.md`](tensor_design_v2_refactor_completed.md).
 
 ### Phase 2: `TensorDesign` v2 Core Engine, Built-In Presets, & `CompiledShadowDag` Unification
 *(Sequenced so `Tier 2` and `Tier 3` build cleanly after every sub-step without a multi-thousand-line flag-day commit.)*
 
-- [ ] **2a. Implement `CompiledTensorDesignPlan` & v2 Row/Column Spec Types (`src/TensorDesign/CompiledTensorDesignPlan.{hpp,cpp}`):** Add v2 `RowSourceKind` (`None`, `EntityContainer`, `EntityGroup`, `ClockGrid`), `RowSourceSpec` (+ optional `row_pipeline`), `ColumnSpec` (`{ name, pipeline }`), and `CompiledTensorDesignPlan` (`compileFromSpec`, `compileFromOpNode`, `rowInputDescriptor`, `buildLazy`, `rebuildLazy`, `evaluateMaterialized`, `provenance`) additively alongside v1 callers:
-  - Support all 5 `EntityTrackedContainer` row domains, homogeneous `EntityGroup` (discrete element groups + `ContainerCohort`), `ClockGrid` (`16 B` `DenseTimeIndexStorage` or `AnalogTimeSeries` `TimeIndexStorage`), and optional `row_pipeline` (`RowDescriptor::EntityId` on 1:1 / `BitmaskSurvivor1To1`, `RowDescriptor::Ordinal` on synthesized/unbound).
+- [ ] **2a. Implement `CompiledTensorDesignPlan` & v2 Row/Column Spec Types (`src/TensorDesign/CompiledTensorDesignPlan.{hpp,cpp}`):** Add v2 `RowSourceKind` (`None`, `DataContainer`, `TimeFrame`, `EntityGroup`), `RowSourceSpec` (`data_key` / `time_key` / `group_id` + optional `row_pipeline`), `ColumnSpec` (`{ name, pipeline }`), and `CompiledTensorDesignPlan` (`compileFromSpec`, `compileFromOpNode`, `rowInputDescriptor`, `buildLazy`, `rebuildLazy`, `evaluateMaterialized`, `provenance`) additively alongside v1 callers:
+  - Derive output `TensorData::rows()` (`RowDescriptor`) deterministically: `RowType::EntityId` on bound discrete `DataContainer`s (with identity or `BitmaskSurvivor1To1` `row_pipeline`) and `EntityGroup`s (homogeneous elements + `ContainerCohort`); `RowType::TimeFrameIndex` on `TimeFrame` (`16 B` `DenseTimeIndexStorage`) and `AnalogTimeSeries` `DataContainer`s; and `RowType::Ordinal` on synthesizing `row_pipeline` outputs or unbound containers.
   - Support scalar (`-> float` `[N, 1]`) and multi-column (`-> TensorData` `[N, K]`) column pipelines with horizontal Axis-1 concatenation, memoized `GatherResult<X>` views across sibling columns sharing `(window_geometry, source_id)`, Level-1 `VersionedEntityId` + Level-2 `resolveBatchEditVersions` dirty-row caching + Level-3 `rebuildLazy` carryover, owner-container `TensorColumnInvalidation` wiring, and `"TensorDesign"` `OpNode` provenance (`mapping_input_slot = 0U`, `max`-envelope `CouplingStencil`).
   - Add comprehensive unit tests in `tests/TensorDesign/test_compiled_tensor_design_plan.cpp`.
 - [ ] **2b. Cut `TensorDesignBuilder`, Built-In Presets, `BuildTensorDesign`, & `Diagnostics::CompiledShadowDag` Over to v2 (+ Gate 2):**
@@ -484,9 +447,9 @@ struct FrozenEntityRowAxis {
   - Migrate `tests/TensorDesign/*` directly to v2 JSON (keeping minimal adapter glue in `TensorDesigner` / `ColumnConfigDialog` / fuzzers if needed until Phase 3a so the full build stays green) and verify **Gate 2** (`arch-reviewer`, `run-clang-tidy`, `ctest -R "TensorDesign|TransformsV2|Diagnostics|Entity"`).
 
 ### Phase 3: `TensorDesigner` UI Simplification & Clean v1 Plumbing Deletion
-- [ ] **3a. Update `TensorDesigner` & `ColumnConfigDialog` (`src/WhiskerToolbox/DataInspector_Widget/TensorData/`):** Replace the 5-mode `DesignerRowType` combo with `EntityContainer` / `EntityGroup` / `ClockGrid` (`RowSourceSpec`), remove the separate row-modifier, `interval_property`, and `pipeline_value_bindings` dialog widgets, drive column pipeline editing and validation from `CompiledTensorDesignPlan::rowInputDescriptor` + `resolveRowPipelineTypeChain` / `rowPipelineProducesColumnBlock`, replace legacy `convert_data_type_to_string` with `dataTypeClassName` / `dataTypeDisplayName`, and update `ColumnConfigDialog.test.cpp`.
+- [ ] **3a. Update `TensorDesigner` & `ColumnConfigDialog` (`src/WhiskerToolbox/DataInspector_Widget/TensorData/`):** Replace the 5-mode `DesignerRowType` combo with `DataContainer` / `TimeFrame` / `EntityGroup` (`RowSourceSpec`), remove the separate row-modifier, `interval_property`, and `pipeline_value_bindings` dialog widgets, drive column pipeline editing and validation from `CompiledTensorDesignPlan::rowInputDescriptor` + `resolveRowPipelineTypeChain` / `rowPipelineProducesColumnBlock`, replace legacy `convert_data_type_to_string` with `dataTypeClassName` / `dataTypeDisplayName`, and update `ColumnConfigDialog.test.cpp`.
 - [ ] **3b. Delete Retired v1 Plumbing (+ Gate 3):** Delete `src/TransformsV2/extension/gatherResult/RowGatherGeometry.{hpp,cpp}`, `ColumnRecipe::row_pipeline_json`, `ColumnRecipe::pipeline_value_bindings`, `PipelineValueBindingRecipe`, `ColumnRecipe::interval_property`, `IntervalProperty`, `buildIntervalPropertyProvider`, `IRowModifier`, `RowModifierRegistry`, `EffectiveRowType`, and `AggregatorCompositionRules`; update `tests/TransformsV2/test_tensor_column_builders.test.cpp`; and verify **Gate 3** (`arch-reviewer`, `run-clang-tidy`, `ctest -R "TensorDesign|TransformsV2|ColumnConfigDialog|DataInspector|Diagnostics"`).
 
 ### Phase 4: Shared Stochastic Fixtures & Dual-Engine Fuzzing (`Google FuzzTest` + `ShadowOracle` v2)
-- [ ] **4a. Shared `TensorDesignFuzzFixtures` & `fuzz_tensor_design_registry` (`tests/shared/stochastic/`, `tests/fuzz/integration/TensorDesign/`):** Implement multi-clock workspace synthesis (`primary_clock_mode`, `secondary_clock_mode`, derived/linear/stub clocks), `RowSourceSpec × ColumnSpec` synthesis across all 5 discrete `EntityKind`s + `EntityGroup` (element & `ContainerCohort`) + `ClockGrid` + controlled negative `TypeChainResolver` mismatches, `verifyDesignedTensorInvariants` (`getColumn`, `materializeFlat`, lazy-vs-materialized bitwise parity, dirty-row mutation parity, post-`RenameData` re-evaluation), `FuzzTypedTensorDesignExecution`, and `FuzzArbitraryTensorDesignJson`.
+- [ ] **4a. Shared `TensorDesignFuzzFixtures` & `fuzz_tensor_design_registry` (`tests/shared/stochastic/`, `tests/fuzz/integration/TensorDesign/`):** Implement multi-clock workspace synthesis (`primary_clock_mode`, `secondary_clock_mode`, derived/linear/stub clocks), `RowSourceSpec × ColumnSpec` synthesis across `DataContainer` (all 5 discrete types + `AnalogTimeSeries`), `TimeFrame`, and `EntityGroup` (element & `ContainerCohort`) + controlled negative `TypeChainResolver` mismatches, `verifyDesignedTensorInvariants` (`getColumn`, `materializeFlat`, lazy-vs-materialized bitwise parity, dirty-row mutation parity, post-`RenameData` re-evaluation), `FuzzTypedTensorDesignExecution`, and `FuzzArbitraryTensorDesignJson`.
 - [ ] **4b. Enroll `BuildTensorDesign` in `ShadowOracle` v2 (`32 / 32` Commands + `Laws M1 & M2`), Gate 4, & Documentation Sync:** Register `BuildTensorDesign` in `CommandFuzzCatalog.cpp` and `ScratchPipelineSynthesizer.cpp`; implement `verifyTensorDesignMetamorphicLineage` in `MetamorphicLineageVerifier.cpp` via `OverlayPayloadProvider` + `CompiledTensorDesignPlan::evaluateMaterialized` (`0` `EntityRegistry` allocations); add `TensorDesignFuzzCoverage.test.cpp`; enroll in `tools/ci/run_nightly_fuzz.py`; verify **Gate 4** (`60 s` local `fuzz_tensor_design_registry` burn, `1,000`-seed `RegistryCommandFuzzer`, `python3 tools/ci/run_nightly_fuzz.py --profile smoke`, `run-clang-tidy`); and sync `TensorDesignBuilder.qmd`, `TensorColumnBuilders.qmd`, `fuzzing.qmd`, and sibling roadmaps (retiring `tensor_design_hardening_and_fuzzing_roadmap.md`).
