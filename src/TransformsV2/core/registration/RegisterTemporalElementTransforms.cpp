@@ -3,6 +3,7 @@
  * @brief Static registration shard for physical `ClockTicks` and `ClockTicksInterval` element transforms
  */
 #include "algorithms/EntityTimestamp/EntityTimestamp.hpp"
+#include "algorithms/FilterInInterval/FilterInInterval.hpp"
 #include "algorithms/IntervalMetric/IntervalMetric.hpp"
 #include "algorithms/IntervalToTick/IntervalToTick.hpp"
 #include "algorithms/TickToInterval/TickToInterval.hpp"
@@ -152,6 +153,26 @@ auto const register_entity_timestamp = RegisterContextTransform<
                     .noise_variance_gain = 1.0,
                     .second_moment_h2 = 0.0};
         });
+
+auto const register_filter_in_interval = RegisterContextTransform<
+        ClockTicksInterval, DataTypeVariant, FilterInIntervalParams>(
+        "FilterInInterval",
+        filterInInterval,
+        TransformMetadata{
+                .name = "FilterInInterval",
+                .description = "Project a target viewable container onto a zero-copy sub-view over a physical ClockTicksInterval",
+                .category = "Temporal",
+                .input_type = typeid(ClockTicksInterval),
+                .output_type = typeid(DataTypeVariant),
+                .params_type = typeid(FilterInIntervalParams),
+                .input_type_name = "ClockTicksInterval",
+                .output_type_name = "DataTypeVariant",
+                .params_type_name = "FilterInIntervalParams",
+                .annotate_schema = annotateFilterInIntervalSchema,
+                .is_expensive = false,
+                .is_deterministic = true,
+                .supports_cancellation = false},
+        zeroIntervalWindowStencil);
 
 }// namespace
 

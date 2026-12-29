@@ -62,7 +62,8 @@ TransformFuzzCatalog const & defaultTransformFuzzCatalog() {
                      "IntervalToTick",
                      "TickToInterval",
                      "IntervalMetric",
-                     "EntityTimestamp"}) {
+                     "EntityTimestamp",
+                     "FilterInInterval"}) {
             c.setRuleOverride(
                     bound_name,
                     TransformFuzzRule{

@@ -1,0 +1,34 @@
+---
+title: "Filter In Interval Transform"
+---
+
+## Overview
+
+`FilterInInterval` (`ClockTicksInterval -> DataTypeVariant`) is a payload-bound projection transform that slices a target session container over a physical `ClockTicksInterval` into a zero-copy `DataTypeVariant` sub-view via `T::createView`.
+
+It works uniformly across all seven `ClockTicksViewableContainer` types (`AnalogTimeSeries`, `RaggedAnalogTimeSeries`, `DigitalEventSeries`, `DigitalIntervalSeries`, `PointData`, `LineData`, and `MaskData`). When `resolved_source_id` is bound at plan compilation time, execution resolves directly by `ContainerEntity` `EntityId` through `ComputeContext::payload_provider`—remaining immune to post-compile `RenameData` operations and coherent across `OverlayPayloadProvider` shadow replays with zero `EntityRegistry` allocations.
+
+## Files
+
+| File | Purpose |
+|------|---------|
+| `src/TransformsV2/algorithms/FilterInInterval/FilterInInterval.hpp` | `FilterInIntervalParams` and `filterInInterval` declaration |
+| `src/TransformsV2/algorithms/FilterInInterval/FilterInInterval.cpp` | `ClockTicksViewableContainer` zero-copy view dispatch, `half_open` boundary handling, and schema annotation |
+| `src/TransformsV2/algorithms/FilterInInterval/FilterInInterval.test.cpp` | Catch2 unit tests across all 7 viewable containers, `half_open` bins, `RenameData`, and `OverlayPayloadProvider` |
+
+## Parameters
+
+```cpp
+struct FilterInIntervalParams {
+    std::string source_key;
+    std::uint64_t resolved_source_id = 0;
+    bool half_open = false;
+};
+```
+
+- `half_open = false` (default): closed `[window.start, window.end]` in physical `ClockTicks`.
+- `half_open = true`: half-open `[window.start, window.end)` (`[start, end - 1]` in integer `ClockTicks`, or empty when `start == end`), preventing boundary event double-counting across contiguous bins.
+
+## Temporal Coupling Stencil
+
+Registered in [`TransformCouplingCatalog`](TransformCouplingCatalog.qmd) via `zeroIntervalWindowStencil` (`IntervalWindowCoupling{0, 0}`).
