@@ -166,16 +166,10 @@ rfl::Result<std::pair<std::string, std::any>> loadRangeReductionFromDescriptor(
             std::make_pair(descriptor.reduction_name, std::any{NoReductionParams{}}));
 }
 
-rfl::Result<TransformPipeline> loadPipelineFromJson(std::string const & json_str) {
-    auto descriptor_result = rfl::json::read<PipelineDescriptor>(json_str);
-    if (!descriptor_result) {
-        return rfl::error("Failed to parse pipeline JSON: " +
-                          std::string(descriptor_result.error().what()));
-    }
-
-    auto const & descriptor = descriptor_result.value();
-
-    if (descriptor.steps.empty() && !descriptor.range_reduction.has_value()) {
+rfl::Result<TransformPipeline> loadPipelineFromDescriptor(
+        PipelineDescriptor const & descriptor,
+        bool allow_empty) {
+    if (!allow_empty && descriptor.steps.empty() && !descriptor.range_reduction.has_value()) {
         return rfl::error("Pipeline must have at least one step or a range reduction");
     }
 
@@ -221,6 +215,16 @@ rfl::Result<TransformPipeline> loadPipelineFromJson(std::string const & json_str
     }
 
     return rfl::Result<TransformPipeline>(std::move(pipeline));
+}
+
+rfl::Result<TransformPipeline> loadPipelineFromJson(std::string const & json_str) {
+    auto descriptor_result = rfl::json::read<PipelineDescriptor>(json_str);
+    if (!descriptor_result) {
+        return rfl::error("Failed to parse pipeline JSON: " +
+                          std::string(descriptor_result.error().what()));
+    }
+
+    return loadPipelineFromDescriptor(descriptor_result.value(), /*allow_empty=*/false);
 }
 
 rfl::Result<TransformPipeline> loadPipelineFromFile(std::string const & filepath) {

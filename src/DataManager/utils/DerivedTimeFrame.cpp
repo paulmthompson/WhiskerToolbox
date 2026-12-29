@@ -10,6 +10,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -70,6 +71,12 @@ std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromIntervalsO
         derived_times.push_back(options.source_timeframe->getTimeAtIndex(stored_index));
     }
 
+    if (!std::ranges::is_sorted(derived_times)) {
+        spdlog::error(
+                "createDerivedTimeFrame(intervals): derived ClockTicks are not monotonic non-decreasing");
+        return nullptr;
+    }
+
     return std::make_shared<TimeFrame>(std::move(derived_times));
 }
 
@@ -119,6 +126,12 @@ std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromEventsOpti
             return nullptr;
         }
         derived_times.push_back(options.source_timeframe->getTimeAtIndex(stored_index));
+    }
+
+    if (!std::ranges::is_sorted(derived_times)) {
+        spdlog::error(
+                "createDerivedTimeFrame(events): derived ClockTicks are not monotonic non-decreasing");
+        return nullptr;
     }
 
     return std::make_shared<TimeFrame>(std::move(derived_times));
@@ -222,6 +235,12 @@ std::shared_ptr<TimeFrame> createUpsampledTimeFrame(DerivedTimeFrameFromUpsampli
 
     upsampled_times.push_back(
             options.source_timeframe->getTimeAtIndex(TimeFrameIndex(n - 1)));
+
+    if (!std::ranges::is_sorted(upsampled_times)) {
+        spdlog::error(
+                "createUpsampledTimeFrame: upsampled ClockTicks are not monotonic non-decreasing");
+        return nullptr;
+    }
 
     return std::make_shared<TimeFrame>(std::move(upsampled_times));
 }

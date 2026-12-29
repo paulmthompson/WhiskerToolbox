@@ -863,3 +863,25 @@ TEST_CASE("validateJsonPipeline validates TransformsV2 sub-pipelines and TypeCha
         CHECK(res.m_errors.front().find("scale_factor") != std::string::npos);
     }
 }
+
+TEST_CASE("loadPipelineFromDescriptor compiles standalone PipelineDescriptor directly",
+          "[pipeline][descriptor]") {
+    PipelineDescriptor empty_desc;
+    CHECK_FALSE(loadPipelineFromDescriptor(empty_desc, /*allow_empty=*/false));
+    auto const allowed_empty = loadPipelineFromDescriptor(empty_desc, /*allow_empty=*/true);
+    REQUIRE(allowed_empty);
+    CHECK(allowed_empty.value().empty());
+    CHECK_FALSE(allowed_empty.value().hasRangeReduction());
+
+    PipelineDescriptor desc;
+    desc.steps.push_back(PipelineStepDescriptor{
+            .step_id = "area",
+            .transform_name = "CalculateMaskArea"});
+    desc.range_reduction = RangeReductionStepDescriptor{
+            .reduction_name = "FirstValue"};
+
+    auto const compiled = loadPipelineFromDescriptor(desc);
+    REQUIRE(compiled);
+    CHECK(compiled.value().size() == 1U);
+    CHECK(compiled.value().hasRangeReduction());
+}

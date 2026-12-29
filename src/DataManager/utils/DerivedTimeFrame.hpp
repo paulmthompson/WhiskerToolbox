@@ -5,7 +5,8 @@
  * Constructs new `TimeFrame` clocks from uniform linear specifications (`createLinearTimeFrame`),
  * storage-indexed subsampling of a master clock at interval edges or discrete events
  * (`createDerivedTimeFrame`), or integer linear interpolation (`createUpsampledTimeFrame`).
- * All builders validate index bounds and frame-count caps without throwing exceptions, returning
+ * All builders validate index bounds, frame-count caps, and non-decreasing `ClockTicks`
+ * monotonicity (required by `TimeFrame` binary search) without throwing exceptions, returning
  * `nullptr` on invalid inputs.
  *
  * @note Owns pure `TimeFrame` construction math; clock registration, provenance recording, and

@@ -374,4 +374,56 @@ TEST_CASE("createDerivedTimeFrame uses stored indices against source_timeframe a
                       .source_timeframe = master_clock,
                       .event_series = oob_events}) == nullptr);
     }
+
+    SECTION("Rejects non-monotonic derived ClockTicks from nested overlapping interval ends or unsorted source clocks") {
+        // Nested overlapping intervals: [0, 4] (ticks [0, 900]) and [1, 2] (ticks [100, 250]).
+        // START edges [0, 100] are monotonic -> valid; END edges [900, 250] decrease -> nullptr.
+        auto const nested_overlapping = DigitalIntervalSeries::createOverlapping(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{4}},
+                        TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{2}}},
+                master_clock);
+        REQUIRE(nested_overlapping != nullptr);
+        REQUIRE(nested_overlapping->size() == 2U);
+
+        auto const start_tf = createDerivedTimeFrame(DerivedTimeFrameFromIntervalsOptions{
+                .source_timeframe = master_clock,
+                .interval_series = nested_overlapping,
+                .edge = IntervalEdge::START});
+        REQUIRE(start_tf != nullptr);
+        CHECK(start_tf->getTimeAtIndex(TimeFrameIndex(0)) == ClockTicks(0));
+        CHECK(start_tf->getTimeAtIndex(TimeFrameIndex(1)) == ClockTicks(100));
+
+        CHECK(createDerivedTimeFrame(DerivedTimeFrameFromIntervalsOptions{
+                      .source_timeframe = master_clock,
+                      .interval_series = nested_overlapping,
+                      .edge = IntervalEdge::END}) == nullptr);
+
+        // Overlapping intervals whose END edges are non-decreasing ([0, 2] -> 250, [1, 4] -> 900) remain valid
+        auto const ordered_overlapping = DigitalIntervalSeries::createOverlapping(
+                std::vector<TimeFrameInterval>{
+                        TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{2}},
+                        TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{4}}},
+                master_clock);
+
+        auto const ordered_end_tf = createDerivedTimeFrame(DerivedTimeFrameFromIntervalsOptions{
+                .source_timeframe = master_clock,
+                .interval_series = ordered_overlapping,
+                .edge = IntervalEdge::END});
+        REQUIRE(ordered_end_tf != nullptr);
+        CHECK(ordered_end_tf->getTimeAtIndex(TimeFrameIndex(0)) == ClockTicks(250));
+        CHECK(ordered_end_tf->getTimeAtIndex(TimeFrameIndex(1)) == ClockTicks(900));
+
+        // Unsorted source_timeframe sampled by events or upsampled must also return nullptr
+        auto const unsorted_source = std::make_shared<TimeFrame>(
+                std::vector<ClockTicks>{ClockTicks{0}, ClockTicks{500}, ClockTicks{100}});
+        auto const all_events = std::make_shared<DigitalEventSeries>(
+                std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}});
+        CHECK(createDerivedTimeFrame(DerivedTimeFrameFromEventsOptions{
+                      .source_timeframe = unsorted_source,
+                      .event_series = all_events}) == nullptr);
+        CHECK(createUpsampledTimeFrame(DerivedTimeFrameFromUpsamplingOptions{
+                      .source_timeframe = unsorted_source,
+                      .upsampling_factor = 2}) == nullptr);
+    }
 }

@@ -59,6 +59,7 @@ set(TRANSFORM_V2_SOURCES
 
         io/ParameterIO.hpp
         io/ParameterIO.cpp
+        io/PipelineDescriptor.hpp
         io/PipelineLibrary.hpp
         io/PipelineLibrary.cpp
         io/PipelineLoader.hpp
