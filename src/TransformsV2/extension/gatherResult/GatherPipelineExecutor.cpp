@@ -243,6 +243,32 @@ namespace {
 
 }// anonymous namespace
 
+std::expected<float, PipelineError> executeContainerPipelineToScalar(
+        DataTypeVariant const & source,
+        Neuralyzer::Transforms::V2::TransformPipeline const & pipeline,
+        Neuralyzer::Transforms::V2::ComputeContext const & ctx) {
+    bool const is_null = std::visit([](auto const & ptr) { return ptr == nullptr; }, source);
+    if (is_null) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::MissingInputSource,
+                .message = "executeContainerPipelineToScalar: source container pointer is null"});
+    }
+    if (ctx.shouldCancel()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::Cancelled,
+                .message = "Computation cancelled"});
+    }
+
+    if (!pipeline.empty()) {
+        auto output = Neuralyzer::Transforms::V2::executePipeline(source, pipeline, ctx);
+        if (!output.has_value()) {
+            return std::unexpected(std::move(output.error()));
+        }
+        return applyRangeReductionToOutput(*output, pipeline);
+    }
+    return applyRangeReductionToOutput(source, pipeline);
+}
+
 // ============================================================================
 // gatherAndExecutePipeline
 // ============================================================================
@@ -255,11 +281,8 @@ template<typename T>
         Neuralyzer::Transforms::V2::TransformPipeline const & pipeline,
         RowStores const * row_stores,
         Neuralyzer::Transforms::V2::ComputeContext const & ctx) {
-    using Neuralyzer::Transforms::V2::executePipeline;
-
     std::vector<float> result;
     result.reserve(gather.size());
-    bool const has_steps = !pipeline.empty();
 
     for (std::size_t i = 0; i < gather.size(); ++i) {
         DataTypeVariant const segment_var{gather[i]};
@@ -274,23 +297,11 @@ template<typename T>
         }
         auto const & row_pipeline = bound_copy.has_value() ? *bound_copy : pipeline;
 
-        if (has_steps) {
-            auto output = executePipeline(segment_var, row_pipeline, ctx);
-            if (!output.has_value()) {
-                return std::unexpected(std::move(output.error()));
-            }
-            auto scalar = applyRangeReductionToOutput(*output, row_pipeline);
-            if (!scalar.has_value()) {
-                return std::unexpected(std::move(scalar.error()));
-            }
-            result.push_back(*scalar);
-        } else {
-            auto scalar = applyRangeReductionToOutput(segment_var, row_pipeline);
-            if (!scalar.has_value()) {
-                return std::unexpected(std::move(scalar.error()));
-            }
-            result.push_back(*scalar);
+        auto scalar = executeContainerPipelineToScalar(segment_var, row_pipeline, ctx);
+        if (!scalar.has_value()) {
+            return std::unexpected(std::move(scalar.error()));
         }
+        result.push_back(*scalar);
     }
 
     return result;

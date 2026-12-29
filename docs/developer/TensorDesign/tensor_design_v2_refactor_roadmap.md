@@ -90,7 +90,7 @@ flowchart LR
 | CMake Target | Tier | Public `.hpp` Surface Added / Modified | Deleted / Retired Surface | `target_link_libraries` Delta |
 | :--- | :---: | :--- | :--- | :--- |
 | `Tier 0` & `Tier 1` (`Entity`, `DataObjects`) | `0–1` | `None` | `None` | `None` |
-| `TransformsV2` | `Tier 2` | `None` *(all transform, reduction, type-chain, & `PipelineDescriptor.hpp` prerequisites shipped in Phases 1–1.5)* | **DELETE (Phase 3b):** `extension/gatherResult/RowGatherGeometry.{hpp,cpp}`, `ColumnRecipe::row_pipeline_json`, `ColumnRecipe::pipeline_value_bindings`, `PipelineValueBindingRecipe`, `ColumnRecipe::interval_property`, `IntervalProperty`, `buildIntervalPropertyProvider` | `None` |
+| `TransformsV2` | `Tier 2` | **MODIFY (`2a-1`):** `core/TransformPipeline.hpp` (`executeElementBatch` over `steps[begin..end)`), `extension/gatherResult/GatherPipelineExecutor.hpp` (`executeContainerPipelineToScalar`) | **DELETE (Phase 3b):** `extension/gatherResult/RowGatherGeometry.{hpp,cpp}`, `ColumnRecipe::row_pipeline_json`, `ColumnRecipe::pipeline_value_bindings`, `PipelineValueBindingRecipe`, `ColumnRecipe::interval_property`, `IntervalProperty`, `buildIntervalPropertyProvider` | `None` |
 | `TensorDesign` | `Tier 2` | **NEW:** `CompiledTensorDesignPlan.hpp`<br>**MODIFY:** `TensorDesignSpec.hpp` (`RowSourceKind`, `RowSourceSpec`, `ColumnSpec`, `#include "TransformsV2/io/PipelineDescriptor.hpp"`), `TensorDesignBuilder.{hpp,cpp}`, `DesignPresetRegistry.{hpp,cpp}`, `ColumnRecipePresetRegistry.{hpp,cpp}`, `Presets/BuiltInPresets.{hpp,cpp}`, `register_tensordesign_commands.cpp` (`registerCommandSubPayloadValidator`) | **DELETE (Phase 3b):** `TensorDesign::RowType` (`DerivedFromSource`, `Ordinal`, etc.), `IRowModifier`, `RowModifierRegistry`, `EffectiveRowType`, `AggregatorCompositionRules`, `ColumnOutputKind`, `GatheredOutputType` | `None` (`0` `JsonPipeline` link) |
 | `Diagnostics` | `Tier 2` | `None` (`ShadowDag/CompiledShadowDag.cpp` delegates `"TensorDesign"` `OpNode`s to `CompiledTensorDesignPlan`) | **DELETE (Phase 2b):** ~270-line private `CompiledTensorDesignNode` / `extractRowAxisFromPayload` / `sampleFloatSeriesAtRowTimes` duplicate engine | `None` |
 | `DataViews` (`TensorDesigner`) | `Tier 3` | **MODIFY:** `TensorDesigner.{hpp,cpp}`, `ColumnConfigDialog.{hpp,cpp}` (3-mode `RowSourceKind` selector + single type-checked `ColumnSpec` pipeline editor) | **DELETE (Phase 3a):** `DesignerRowType` 5-mode enum, row-modifier combo/stitcher, `interval_property` group, and `pipeline_value_bindings` dialog plumbing | `None` |
@@ -101,7 +101,28 @@ flowchart LR
 ### 3. Literal C++ Header Sketches for Remaining Phases (Google)
 
 ```cpp
-// MODIFY: src/TensorDesign/TensorDesignSpec.hpp (Phase 2a/2b)
+// MODIFY: src/TransformsV2/core/TransformPipeline.hpp & GatherPipelineExecutor.hpp (Phase 2a-1)
+// Keeps ElementRegistry / IParamExecutor / BatchVariant ping-ponging inside TransformsV2 so
+// TensorDesign never duplicates executor or RangeReduction dispatch loops.
+class TransformPipeline {
+public:
+    [[nodiscard]] std::expected<BatchVariant, PipelineError> executeElementBatch(
+            BatchVariant input,
+            ComputeContext const & ctx = {},
+            std::size_t begin_step = 0U,
+            std::optional<std::size_t> end_step = std::nullopt) const;
+};
+
+namespace Neuralyzer::Gather {
+[[nodiscard]] std::expected<float, Transforms::V2::PipelineError>
+executeContainerPipelineToScalar(
+        DataTypeVariant const & source,
+        Transforms::V2::TransformPipeline const & pipeline,
+        Transforms::V2::ComputeContext const & ctx = {});
+} // namespace Neuralyzer::Gather
+
+
+// MODIFY: src/TensorDesign/TensorDesignSpec.hpp (Phase 2a-2 / 2b)
 // Pure INPUT design recipe: selects a workspace row source (1-to-1 with active handle field) +
 // optional row_pipeline + per-column TransformPipeline descriptors.
 // (Output TensorData row-axis metadata `tensor.rows()` / `RowType` in Tier-1 `RowDescriptor.hpp`
@@ -109,7 +130,6 @@ flowchart LR
 #ifndef TENSOR_DESIGN_SPEC_HPP
 #define TENSOR_DESIGN_SPEC_HPP
 
-#include "Entity/EntityTypes.hpp"
 #include "TransformsV2/io/PipelineDescriptor.hpp"
 
 #include <cstdint>
@@ -129,9 +149,9 @@ enum class RowSourceKind : std::uint8_t {
 
 struct RowSourceSpec {
     RowSourceKind kind = RowSourceKind::None;
-    std::string data_key;   ///< Active iff `kind == RowSourceKind::DataContainer`
-    std::string time_key;   ///< Active iff `kind == RowSourceKind::TimeFrame`
-    GroupId group_id{0};    ///< Active iff `kind == RowSourceKind::EntityGroup`
+    std::string data_key;       ///< Active iff `kind == RowSourceKind::DataContainer`
+    std::string time_key;       ///< Active iff `kind == RowSourceKind::TimeFrame`
+    std::uint64_t group_id = 0U;///< Active iff `kind == RowSourceKind::EntityGroup` (`GroupId::id`)
     /// Optional table-wide Row TransformPipeline applied to the input source before columns run.
     std::optional<Transforms::V2::Examples::PipelineDescriptor> row_pipeline{};
 };
@@ -435,12 +455,15 @@ struct FrozenEntityRowAxis {
 - [x] **1.0 & `1a–1k` (+ Gate 1):** Completed and verified; archived in [`tensor_design_v2_refactor_completed.md`](tensor_design_v2_refactor_completed.md).
 
 ### Phase 2: `TensorDesign` v2 Core Engine, Built-In Presets, & `CompiledShadowDag` Unification
-*(Sequenced so `Tier 2` and `Tier 3` build cleanly after every sub-step without a multi-thousand-line flag-day commit.)*
+*(Decomposed into small ~70–300 LOC sub-commits so `TensorDesign` delegates execution to `TransformsV2` rather than duplicating executor loops, and `Tier 2` + `Tier 3` build cleanly after every step.)*
 
-- [ ] **2a. Implement `CompiledTensorDesignPlan` & v2 Row/Column Spec Types (`src/TensorDesign/CompiledTensorDesignPlan.{hpp,cpp}`):** Add v2 `RowSourceKind` (`None`, `DataContainer`, `TimeFrame`, `EntityGroup`), `RowSourceSpec` (`data_key` / `time_key` / `group_id` + optional `row_pipeline`), `ColumnSpec` (`{ name, pipeline }`), and `CompiledTensorDesignPlan` (`compileFromSpec`, `compileFromOpNode`, `rowInputDescriptor`, `buildLazy`, `rebuildLazy`, `evaluateMaterialized`, `provenance`) additively alongside v1 callers:
-  - Derive output `TensorData::rows()` (`RowDescriptor`) deterministically: `RowType::EntityId` on bound discrete `DataContainer`s (with identity or `BitmaskSurvivor1To1` `row_pipeline`) and `EntityGroup`s (homogeneous elements + `ContainerCohort`); `RowType::TimeFrameIndex` on `TimeFrame` (`16 B` `DenseTimeIndexStorage`) and `AnalogTimeSeries` `DataContainer`s; and `RowType::Ordinal` on synthesizing `row_pipeline` outputs or unbound containers.
-  - Support scalar (`-> float` `[N, 1]`) and multi-column (`-> TensorData` `[N, K]`) column pipelines with horizontal Axis-1 concatenation, memoized `GatherResult<X>` views across sibling columns sharing `(window_geometry, source_id)`, Level-1 `VersionedEntityId` + Level-2 `resolveBatchEditVersions` dirty-row caching + Level-3 `rebuildLazy` carryover, owner-container `TensorColumnInvalidation` wiring, and `"TensorDesign"` `OpNode` provenance (`mapping_input_slot = 0U`, `max`-envelope `CouplingStencil`).
-  - Add comprehensive unit tests in `tests/TensorDesign/test_compiled_tensor_design_plan.cpp`.
+- [x] **2a-1. `TransformPipeline` Execution Categorization, Shared Batch-Loop Refactor, `executeElementBatch`, & `executeContainerPipelineToScalar` (`src/TransformsV2/`):** Grouped `TransformPipeline`'s execution surfaces under Doxygen `@name` categories (`Container-to-Container`, `Row-Ordered Batch`, `Lazy Range and View`, and `Per-Element Scalar Value Projection`) with `@see` cross-references; factored out `compileElementBatchSteps` and `runCompiledBatchSteps` across `executeFused`, `executeFusedImpl`, `executeImpl`, `execute`, and `TransformPipeline::executeElementBatch(BatchVariant, ComputeContext const &, begin_step, end_step)` (with `512`-element L1 chunking); and exposed `Neuralyzer::Gather::executeContainerPipelineToScalar` in `GatherPipelineExecutor.{hpp,cpp}` (reused inside `executeGatheredRows`). Verified with unit tests in `tests/TransformsV2/test_row_pipeline_type_chain.test.cpp`, `arch-reviewer`, `clang-tidy`, and `ctest`.
+- [ ] **2a-2. Minimal Core `CompiledTensorDesignPlan` (`DataContainer` & `TimeFrame` $\to$ Scalar `float` Columns) (`src/TensorDesign/`):** Add v2 `RowSourceKind`, `RowSourceSpec`, `ColumnSpec`, and a compact (~250–300 LOC) baseline `CompiledTensorDesignPlan` sharing **one** `IPayloadProvider`-backed compiler across `compileFromSpec` and `compileFromOpNode`:
+  - Support `DataContainer` (all 5 discrete types emitting `RowType::EntityId`, or `RowType::Ordinal` when unbound; `AnalogTimeSeries` emitting `RowType::TimeFrameIndex`) and `TimeFrame` (`16 B` `DenseTimeIndexStorage` emitting `RowType::TimeFrameIndex`).
+  - Execute scalar (`-> float`) pure-element/sample columns via `TransformPipeline::executeElementBatch` and `FilterInInterval` slice columns via `gatherAndExecutePipelineOnClockWindows` (with window memoization across sibling columns in `evaluateMaterialized`), wire `TensorColumnInvalidation`, and compute `"TensorDesign"` `OpNode` provenance (`mapping_input_slot = 0U`, `max`-envelope `CouplingStencil`). Add `tests/TensorDesign/test_compiled_tensor_design_plan.cpp`.
+- [ ] **2a-3. Layer `row_pipeline` & `EntityGroup` (`ContainerCohort` + Element Groups) Onto `CompiledTensorDesignPlan` (`src/TensorDesign/`):** Add optional table-wide `row_pipeline` (`RowType::EntityId` on 1:1 `AffineBijection1To1`/`BitmaskSurvivor1To1` survivors; `RowType::Ordinal` on synthesized outputs) and `RowSourceKind::EntityGroup` (`GroupRole::ContainerCohort` via `executeContainerPipelineToScalar` + homogeneous discrete element groups) (~120 LOC + unit tests).
+- [ ] **2a-4. Layer Multi-Column `[N, K]` `TensorData` Block Concatenation (`src/TensorDesign/`):** Support `ColumnSpec` pipelines terminating at 2D `TensorData [N, K]` (returning `[N, K]` directly when `columns.size() == 1` and horizontally concatenating along Axis 1 alongside scalar columns otherwise) (~100 LOC + unit tests).
+- [ ] **2a-5. Layer Per-Row `edit_version` Dirty-Row Cache & `rebuildLazy` (`src/TensorDesign/`):** Add isolated Level-1 `VersionedEntityId` + Level-2 single-lock `EntityRegistry::resolveBatchEditVersions` dirty-row partial recompute (`quiet_NaN` on tombstoned `version == 0` rows) and Level-3 `rebuildLazy` surviving-row carryover (~120 LOC + unit tests).
 - [ ] **2b. Cut `TensorDesignBuilder`, Built-In Presets, `BuildTensorDesign`, & `Diagnostics::CompiledShadowDag` Over to v2 (+ Gate 2):**
   - Switch `TensorDesignSpec`, `TensorDesignBuilder` (`parseDesignJson`, `serializeDesignJson`, `buildTensor`, `registerDesignedTensor`, `populateDataManager`), `DesignPresetRegistry` (`whisker_contact_feature_table`), `ColumnRecipePresetRegistry` / `BuiltInPresets` (`mean_value`, `event_count`, `event_presence`, `analog_sample`, `point_xy`, `multi_point_xy`, `trial_relative_event_count` lowered directly to v2 `ColumnSpec` expansions), and `BuildTensorDesign` (`commands::registerCommandSubPayloadValidator`) to `CompiledTensorDesignPlan`.
   - Route `src/Diagnostics/ShadowDag/CompiledShadowDag.cpp` `"TensorDesign"` `OpNode`s through `CompiledTensorDesignPlan::compileFromOpNode` + `evaluateMaterialized`, deleting `CompiledShadowDag.cpp`'s ~270-line duplicate evaluator.

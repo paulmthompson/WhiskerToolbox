@@ -1,7 +1,8 @@
 /**
  * @file test_row_pipeline_type_chain.test.cpp
  * @brief Unit tests for `RowInputDescriptor`, `resolveRowPipelineTypeChain`,
- *        `rowPipelineProducesColumnBlock`, and 7-container `gatherAndExecutePipelineOnClockWindows`
+ *        `rowPipelineProducesColumnBlock`, `TransformPipeline::executeElementBatch`,
+ *        `executeContainerPipelineToScalar`, and 7-container `gatherAndExecutePipelineOnClockWindows`
  */
 #include "TransformsV2/core/TypeChainResolver.hpp"
 
@@ -350,4 +351,238 @@ TEST_CASE("gatherAndExecutePipelineOnClockWindows - Preserves overlapping End-an
     CHECK_THAT(pt_vec[0], WithinAbs(12.5f, 1e-4));
     CHECK(std::isnan(pt_vec[1]));
     CHECK_THAT(pt_vec[2], WithinAbs(-7.0f, 1e-4));
+}
+
+TEST_CASE("TransformPipeline::executeElementBatch - Full chain, context forwarding, prefix slicing, and L1 multi-chunk order preservation",
+          "[transforms][batch_execution][row_pipeline]") {
+    using Catch::Matchers::WithinAbs;
+
+    SECTION("Pure element batch execution and empty 0-element batch typing") {
+        auto const len_pipe = mustLoadPipeline(R"({
+            "steps": [{ "step_id": "len", "transform_name": "CalculateLineLength", "parameters": {} }]
+        })");
+
+        std::vector<Line2D> lines{
+                Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{3.0f, 4.0f}}},
+                Line2D{{Point2D<float>{1.0f, 2.0f}, Point2D<float>{1.0f, 14.0f}}}};
+        auto res = len_pipe.executeElementBatch(BatchVariant{std::move(lines)});
+        REQUIRE(res.has_value());
+        auto const * out_floats = std::get_if<std::vector<float>>(&res.value());
+        REQUIRE(out_floats != nullptr);
+        REQUIRE(out_floats->size() == 2U);
+        CHECK_THAT((*out_floats)[0], WithinAbs(5.0f, 1e-4));
+        CHECK_THAT((*out_floats)[1], WithinAbs(12.0f, 1e-4));
+
+        // 0-element input still produces typed std::vector<float> output
+        auto empty_res = len_pipe.executeElementBatch(BatchVariant{std::vector<Line2D>{}});
+        REQUIRE(empty_res.has_value());
+        auto const * empty_floats = std::get_if<std::vector<float>>(&empty_res.value());
+        REQUIRE(empty_floats != nullptr);
+        CHECK(empty_floats->empty());
+    }
+
+    SECTION("ComputeContext payload_provider forwarding for EntityId -> EntityTimestamp -> SampleAtTick") {
+        DataManager dm;
+        auto const cam_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 1000, 2000, 3000});
+        auto const lfp_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 1000, 2000, 3000});
+        REQUIRE(dm.setTime(TimeKey("camera_clk"), cam_tf, true));
+        REQUIRE(dm.setTime(TimeKey("lfp_clk"), lfp_tf, true));
+
+        dm.setData<LineData>("whiskers", std::make_shared<LineData>(), TimeKey("camera_clk"));
+        auto whiskers = dm.getData<LineData>("whiskers");
+        whiskers->addAtTime(
+                ClockTicks{3000},
+                Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{1.0f, 0.0f}}},
+                NotifyObservers::No);
+        whiskers->addAtTime(
+                ClockTicks{1000},
+                Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{2.0f, 0.0f}}},
+                NotifyObservers::No);
+
+        auto lfp = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{10.0f, 25.0f, 50.0f, 75.0f},
+                std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}, TimeFrameIndex{3}});
+        dm.setData<AnalogTimeSeries>("lfp", lfp, TimeKey("lfp_clk"));
+
+        auto const ids_at_3000 = whiskers->getEntityIdsAtTime(ClockTicks{3000});
+        auto const ids_at_1000 = whiskers->getEntityIdsAtTime(ClockTicks{1000});
+        REQUIRE(ids_at_3000.size() == 1U);
+        REQUIRE(ids_at_1000.size() == 1U);
+        // Out-of-order EntityId batch (tick 3000 first, tick 1000 second) to verify caller order preservation
+        std::vector<EntityId> const custom_order{*ids_at_3000.begin(), *ids_at_1000.begin()};
+
+        auto const ctx_pipe = mustLoadPipeline(R"({
+            "steps": [
+                { "step_id": "ts",  "transform_name": "EntityTimestamp", "parameters": { "offset": 0 } },
+                { "step_id": "smp", "transform_name": "SampleAtTick",    "parameters": { "source_key": "lfp" } }
+            ]
+        })");
+        ComputeContext ctx;
+        ctx.payload_provider = &dm;
+
+        auto res = ctx_pipe.executeElementBatch(BatchVariant{custom_order}, ctx);
+        REQUIRE(res.has_value());
+        auto const * vals = std::get_if<std::vector<float>>(&res.value());
+        REQUIRE(vals != nullptr);
+        REQUIRE(vals->size() == 2U);
+        CHECK_THAT((*vals)[0], WithinAbs(75.0f, 1e-4));
+        CHECK_THAT((*vals)[1], WithinAbs(25.0f, 1e-4));
+    }
+
+    SECTION("Prefix slice [0, slice_idx), identity slice [0, 0), and multi-chunk (>512) order preservation") {
+        auto const psth_pipe = mustLoadPipeline(R"({
+            "steps": [
+                { "step_id": "anchor", "transform_name": "IntervalToTick",   "parameters": { "anchor": "End", "offset": 30000 } },
+                { "step_id": "win",    "transform_name": "TickToInterval",   "parameters": { "pre": 300, "post": 300 } },
+                { "step_id": "slice",  "transform_name": "FilterInInterval", "parameters": { "source_key": "spikes" } }
+            ],
+            "range_reduction": { "reduction_name": "EventCount" }
+        })");
+
+        // Identity slice [0, 0) returns input unchanged
+        std::vector<ClockTicksInterval> const two_trials{
+                ClockTicksInterval{ClockTicks{10000}, ClockTicks{90000}},
+                ClockTicksInterval{ClockTicks{20000}, ClockTicks{40000}}};
+        auto id_res = psth_pipe.executeElementBatch(BatchVariant{two_trials}, {}, 0U, 0U);
+        REQUIRE(id_res.has_value());
+        auto const * id_out = std::get_if<std::vector<ClockTicksInterval>>(&id_res.value());
+        REQUIRE(id_out != nullptr);
+        REQUIRE(id_out->size() == 2U);
+        CHECK((*id_out)[0].end == ClockTicks{90000});
+        CHECK((*id_out)[1].end == ClockTicks{40000});
+
+        // Multi-chunk (> 512 elements) prefix slice [0, 2) stopping right before FilterInInterval
+        constexpr std::size_t kBatchCount = 1100U;
+        std::vector<ClockTicksInterval> large_trials;
+        large_trials.reserve(kBatchCount);
+        for (std::size_t i = 0U; i < kBatchCount; ++i) {
+            auto const end_tick = static_cast<std::int64_t>((kBatchCount - i) * 1000U);
+            large_trials.push_back(ClockTicksInterval{
+                    ClockTicks{end_tick - 500},
+                    ClockTicks{end_tick}});
+        }
+
+        auto prefix_res = psth_pipe.executeElementBatch(
+                BatchVariant{std::move(large_trials)}, {}, 0U, 2U);
+        REQUIRE(prefix_res.has_value());
+        auto const * windows = std::get_if<std::vector<ClockTicksInterval>>(&prefix_res.value());
+        REQUIRE(windows != nullptr);
+        REQUIRE(windows->size() == kBatchCount);
+        for (std::size_t i = 0U; i < kBatchCount; ++i) {
+            auto const expected_center = static_cast<std::int64_t>((kBatchCount - i) * 1000U) + 30000;
+            CHECK((*windows)[i].start == ClockTicks{expected_center - 300});
+            CHECK((*windows)[i].end == ClockTicks{expected_center + 300});
+        }
+    }
+
+    SECTION("Error attribution and cooperative cancellation") {
+        auto const psth_pipe = mustLoadPipeline(R"({
+            "steps": [
+                { "step_id": "anchor", "transform_name": "IntervalToTick",   "parameters": { "anchor": "End", "offset": 0 } },
+                { "step_id": "win",    "transform_name": "TickToInterval",   "parameters": { "pre": 10, "post": 10 } },
+                { "step_id": "slice",  "transform_name": "FilterInInterval", "parameters": { "source_key": "spikes" } }
+            ]
+        })");
+
+        std::vector<ClockTicksInterval> const one_iv{
+                ClockTicksInterval{ClockTicks{100}, ClockTicks{200}}};
+
+        // Out-of-range slice
+        auto bad_bounds = psth_pipe.executeElementBatch(BatchVariant{one_iv}, {}, 2U, 1U);
+        REQUIRE_FALSE(bad_bounds.has_value());
+        CHECK(bad_bounds.error().code == PipelineErrorCode::UnsupportedOperation);
+
+        // Including container transform step 2 (FilterInInterval) in batch slice is rejected cleanly
+        auto container_in_batch = psth_pipe.executeElementBatch(BatchVariant{one_iv}, {}, 0U, 3U);
+        REQUIRE_FALSE(container_in_batch.has_value());
+        CHECK(container_in_batch.error().code == PipelineErrorCode::UnsupportedOperation);
+        CHECK(container_in_batch.error().step_index == std::optional<std::size_t>{2U});
+
+        // Wrong input element type
+        auto wrong_type = psth_pipe.executeElementBatch(
+                BatchVariant{std::vector<float>{1.0f}}, {}, 0U, 2U);
+        REQUIRE_FALSE(wrong_type.has_value());
+        CHECK(wrong_type.error().code == PipelineErrorCode::InputTypeMismatch);
+        CHECK(wrong_type.error().step_index == std::optional<std::size_t>{0U});
+
+        // Cooperative cancellation
+        ComputeContext cancelled_ctx;
+        cancelled_ctx.is_cancelled = []() { return true; };
+        auto cancelled = psth_pipe.executeElementBatch(BatchVariant{one_iv}, cancelled_ctx, 0U, 2U);
+        REQUIRE_FALSE(cancelled.has_value());
+        CHECK(cancelled.error().code == PipelineErrorCode::Cancelled);
+    }
+}
+
+TEST_CASE("executeContainerPipelineToScalar - Evaluates standalone containers with and without transform steps",
+          "[transforms][gather_pipeline][scalar_reduction]") {
+    using Catch::Matchers::WithinAbs;
+
+    auto const tf = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300});
+
+    // 0-step direct reduction on DigitalEventSeries
+    auto events = std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+            TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{3}});
+    events->setTimeFrame(tf);
+
+    TransformPipeline count_pipe;
+    count_pipe.setRangeReductionErased("EventCount", std::any{});
+    auto const event_count = Neuralyzer::Gather::executeContainerPipelineToScalar(
+            DataTypeVariant{events}, count_pipe);
+    REQUIRE(event_count.has_value());
+    CHECK_THAT(event_count.value(), WithinAbs(3.0f, 1e-4));
+
+    auto empty_events = std::make_shared<DigitalEventSeries>();
+    empty_events->setTimeFrame(tf);
+    auto const empty_count = Neuralyzer::Gather::executeContainerPipelineToScalar(
+            DataTypeVariant{empty_events}, count_pipe);
+    REQUIRE(empty_count.has_value());
+    CHECK_THAT(empty_count.value(), WithinAbs(0.0f, 1e-4));
+
+    // Multi-step element transform + RangeReduction on MaskData
+    auto masks = std::make_shared<MaskData>();
+    masks->setTimeFrame(tf);
+    masks->addAtTime(
+            ClockTicks{100},
+            Mask2D{{Point2D<uint32_t>{0U, 0U}, Point2D<uint32_t>{1U, 0U}, Point2D<uint32_t>{2U, 0U}}},
+            NotifyObservers::No);
+    masks->addAtTime(
+            ClockTicks{200},
+            Mask2D{{Point2D<uint32_t>{0U, 0U},
+                    Point2D<uint32_t>{1U, 0U},
+                    Point2D<uint32_t>{2U, 0U},
+                    Point2D<uint32_t>{3U, 0U},
+                    Point2D<uint32_t>{4U, 0U},
+                    Point2D<uint32_t>{5U, 0U},
+                    Point2D<uint32_t>{6U, 0U}}},
+            NotifyObservers::No);
+
+    auto const mask_max_pipe = mustLoadPipeline(R"({
+        "steps": [{ "step_id": "area", "transform_name": "CalculateMaskArea", "parameters": {} }],
+        "range_reduction": { "reduction_name": "MaxValue" }
+    })");
+    auto const max_area = Neuralyzer::Gather::executeContainerPipelineToScalar(
+            DataTypeVariant{masks}, mask_max_pipe);
+    REQUIRE(max_area.has_value());
+    CHECK_THAT(max_area.value(), WithinAbs(7.0f, 1e-4));
+
+    // Direct reduction on AnalogTimeSeries
+    auto analog = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{2.0f, 4.0f, 6.0f},
+            std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}});
+    analog->setTimeFrame(tf);
+    TransformPipeline mean_pipe;
+    mean_pipe.setRangeReductionErased("MeanValue", std::any{});
+    auto const mean_val = Neuralyzer::Gather::executeContainerPipelineToScalar(
+            DataTypeVariant{analog}, mean_pipe);
+    REQUIRE(mean_val.has_value());
+    CHECK_THAT(mean_val.value(), WithinAbs(4.0f, 1e-4));
+
+    // Null container pointer returns MissingInputSource
+    std::shared_ptr<DigitalEventSeries> const null_events;
+    auto const null_res = Neuralyzer::Gather::executeContainerPipelineToScalar(
+            DataTypeVariant{null_events}, count_pipe);
+    REQUIRE_FALSE(null_res.has_value());
+    CHECK(null_res.error().code == PipelineErrorCode::MissingInputSource);
 }

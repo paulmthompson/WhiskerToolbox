@@ -1,13 +1,15 @@
 /**
  * @file GatherPipelineExecutor.hpp
- * @brief Gather-and-execute helpers for interval-row tensor columns without throwing on expected mismatches
+ * @brief Gather-and-execute and container-to-scalar reduction helpers without throwing on expected mismatches
  *
- * Bridges `GatherResult` view/slice gathering with `TransformPipeline` and `RangeReductionRegistry`
- * so interval-row column builders can gather per-interval slices, execute bound element/container
- * steps, and collapse each slice to a `float` scalar via `std::expected<..., PipelineError>`.
+ * Bridges `GatherResult` view/slice gathering and standalone `DataTypeVariant` container handles
+ * with `TransformPipeline` and `RangeReductionRegistry` so callers can evaluate bound element or
+ * container steps and collapse container outputs (or per-window slices) to `float` scalars via
+ * `std::expected<..., PipelineError>`.
  *
- * @note Owns per-interval slice execution and terminal scalar extraction; lazy column closure
- *       assembly and eager recipe validation live in `TensorColumnBuilders`.
+ * @note Owns single-container scalar evaluation (`executeContainerPipelineToScalar`) and
+ *       per-interval slice gathering/execution; lazy column closure assembly and eager recipe
+ *       validation live in `TensorColumnBuilders`.
  */
 #ifndef GATHER_PIPELINE_EXECUTOR_HPP
 #define GATHER_PIPELINE_EXECUTOR_HPP
@@ -60,9 +62,29 @@ namespace Neuralyzer::Gather {
  * - `AnalogTimeSeries` -> `values[0]`, or `NAN` if empty
  * - `RaggedAnalogTimeSeries` -> first value at first time point, or `NAN` if empty
  * - Any other type -> `std::unexpected(PipelineError{OutputTypeMismatch})`
+ *
+ * @see executeContainerPipelineToScalar
  */
 [[nodiscard]] std::expected<float, Transforms::V2::PipelineError>
 extractSingleFloat(DataTypeVariant const & output);
+
+/**
+ * @brief Execute @p pipeline (optional transform steps plus optional terminal `RangeReduction`)
+ *        on a single `DataTypeVariant` container and collapse the result to a `float` scalar.
+ *
+ * When @p pipeline has transform steps, runs `Transforms::V2::executePipeline(source, pipeline, ctx)`
+ * before applying @p pipeline's terminal `RangeReduction` (or `extractSingleFloat` when no range
+ * reduction is configured). When @p pipeline has zero steps, applies @p pipeline's terminal
+ * `RangeReduction` directly to @p source.
+ *
+ * @see gatherAndExecutePipelineOnClockWindows
+ * @see extractSingleFloat
+ */
+[[nodiscard]] std::expected<float, Transforms::V2::PipelineError>
+executeContainerPipelineToScalar(
+        DataTypeVariant const & source,
+        Neuralyzer::Transforms::V2::TransformPipeline const & pipeline,
+        Neuralyzer::Transforms::V2::ComputeContext const & ctx = {});
 
 /**
  * @brief Gather source data over intervals and execute a pipeline on each gathered view.

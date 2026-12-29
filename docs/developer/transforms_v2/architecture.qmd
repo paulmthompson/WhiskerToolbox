@@ -56,3 +56,16 @@ When a transform is registered in `ElementRegistry`, `ElementRegistryRegistratio
 -   **Single-Pass Materialization**: Avoids per-element `addAtTime` observer notifications, CoW detach checks, and temporary 1-float `std::vector<float>` heap allocations.
 -   **Lazy Survivor Bitmasks**: For empty-filterable spatial outputs (`Mask2D`, `Line2D`), empty results are dropped while lazily building a `BitmaskSurvivor1To1` rank/select mapping (collapsing automatically to `16 B` `AffineBijection1To1` when 100% of candidate elements survive).
 -   **Bound-Only `OpNode` Commitment**: Unbound `TransformPipeline::execute` / `executePipeline` calls incur **zero** `EntityRegistry` mutex locks and allocate **zero** `EntitySlot`s or `OpNode`s. Bound endpoints (`DataManagerPipelineExecutor`, `RunTransformsV2Pipeline`, `RunTransformsV2PipelineAtTime`, `TransformsV2Properties_Widget`) write derived outputs with `ContainerOrigin::Derived`, fuse unbound temporary steps into the terminal recipe, and commit `OpNode`s via `commitBoundPipelineOpNode` / `commitHostedPipelineOpNode`.
+
+### 7. `TransformPipeline` Execution Surface Categories
+
+`TransformPipeline` (`src/TransformsV2/core/TransformPipeline.hpp`) groups its execution entry points into four categories based on container allocation, ordering guarantees, and `ComputeContext` propagation:
+
+| Category | Entry Points | Input / Output | `ComputeContext` & Capabilities |
+| :--- | :--- | :--- | :--- |
+| **1. Container-to-Container Execution** | `execute`, `executeOptimized`, `executeFused`, `executePipeline`, `executePipelineWithProvenance` | Typed `.elements()` container or `DataTypeVariant` $\to$ new timestamped container | Forwards `ComputeContext`; supports pre-reductions, time-grouped segments, container transforms (`executePipeline`), and provenance capture |
+| **2. Row-Ordered Batch Execution** | `executeElementBatch(input, ctx, begin_step, end_step)` | `BatchVariant` (`std::vector<In>`) $\to$ `BatchVariant` (`std::vector<Out>`) | Shares `compileElementBatchSteps` and `512`-element L1-chunked `runCompiledBatchSteps` with `executeFused`; preserves caller `0..N-1` element order without container allocation and forwards `ComputeContext` |
+| **3. Lazy Range & View Execution** | `executeFromView`, `executeAsView`, `executeAsViewTyped` | `(TimeFrameIndex, Element)` range $\to$ lazy `std::views::transform` adaptor | Pull-based per-element evaluation without intermediate container allocation; does not forward `ComputeContext` or run time-grouped steps |
+| **4. Per-Element Scalar Value Projection** | `bindValueProjectionV2` | `PipelineValueStore` $\to$ `(InElement const & -> Value)` functor | Reusable single-element scalar projection with parameter bindings; no `ComputeContext` propagation |
+
+For standalone container-to-scalar collapse (e.g., per-window `GatherResult` slices or container-cohort reductions), `Neuralyzer::Gather::executeContainerPipelineToScalar` (`src/TransformsV2/extension/gatherResult/GatherPipelineExecutor.hpp`) composes `executePipeline` with terminal `RangeReductionRegistry` dispatch.

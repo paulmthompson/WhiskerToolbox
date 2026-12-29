@@ -491,10 +491,251 @@ TransformPipeline::withBoundParameters(PipelineValueStore const & store) const {
     return bound;
 }
 
+std::expected<TransformPipeline::CompiledElementBatchChain, PipelineError>
+TransformPipeline::compileElementBatchSteps(
+        std::type_index const initial_input_type,
+        std::size_t const begin_step,
+        std::size_t const end_step) const {
+    if (begin_step > end_step || end_step > steps_.size()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::UnsupportedOperation,
+                .step_index = begin_step,
+                .message = "Element batch step slice is out of bounds"});
+    }
+
+    auto const & registry = ElementRegistry::instance();
+    CompiledElementBatchChain compiled;
+    compiled.steps.reserve(end_step - begin_step);
+
+    std::type_index expected_in_type = initial_input_type;
+    for (std::size_t i = begin_step; i < end_step; ++i) {
+        auto const & step = steps_[i];
+        auto const * meta = registry.getMetadata(step.transform_name);
+        if (meta == nullptr) {
+            if (registry.isContainerTransform(step.transform_name)) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::UnsupportedOperation,
+                        .step_index = i,
+                        .operation_name = step.transform_name,
+                        .message = "Element batch execution does not support container transforms: " +
+                                   step.transform_name});
+            }
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::UnknownTransform,
+                    .step_index = i,
+                    .operation_name = step.transform_name,
+                    .message = "Transform not found: " + step.transform_name});
+        }
+        if (meta->is_time_grouped) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::UnsupportedOperation,
+                    .step_index = i,
+                    .operation_name = step.transform_name,
+                    .message = "Element batch execution does not support time-grouped transforms: " +
+                               step.transform_name});
+        }
+        if (meta->input_type != expected_in_type) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .step_index = i,
+                    .operation_name = step.transform_name,
+                    .message = "Step input type mismatch for transform: " + step.transform_name});
+        }
+        auto executor = registry.createTypedExecutor(
+                step.transform_name,
+                TypeTriple{
+                        .input_type = meta->input_type,
+                        .output_type = meta->output_type,
+                        .params_type = meta->params_type},
+                step.params);
+        if (!executor.has_value()) {
+            executor.error().step_index = i;
+            return std::unexpected(std::move(executor.error()));
+        }
+        compiled.steps.emplace_back(
+                step.transform_name,
+                std::shared_ptr<IParamExecutor const>(std::move(*executor)));
+        expected_in_type = meta->output_type;
+    }
+
+    compiled.output_type = expected_in_type;
+    return compiled;
+}
+
+std::expected<BatchVariant *, PipelineError> TransformPipeline::runCompiledBatchSteps(
+        std::span<CompiledBatchStep const> const batch_steps,
+        BatchVariant & primary,
+        ComputeContext const & ctx,
+        BatchVariant & scratch,
+        std::size_t const base_step_index) {
+    if (ctx.shouldCancel()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::Cancelled,
+                .step_index = base_step_index,
+                .message = "Computation cancelled"});
+    }
+
+    BatchVariant * curr = &primary;
+    BatchVariant * next = &scratch;
+    for (std::size_t idx = 0U; idx < batch_steps.size(); ++idx) {
+        auto const & [step_name, exec_ptr] = batch_steps[idx];
+        if (auto ok = exec_ptr->executeBatchErased(step_name, *curr, *next, ctx);
+            !ok.has_value()) {
+            if (!ok.error().step_index.has_value()) {
+                ok.error().step_index = base_step_index + idx;
+            }
+            return std::unexpected(std::move(ok.error()));
+        }
+        if (ctx.shouldCancel()) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::Cancelled,
+                    .step_index = base_step_index + idx,
+                    .operation_name = step_name,
+                    .message = "Computation cancelled"});
+        }
+        std::swap(curr, next);
+    }
+    return curr;
+}
+
+std::expected<BatchVariant, PipelineError> TransformPipeline::executeElementBatch(
+        BatchVariant input,
+        ComputeContext const & ctx,
+        std::size_t const begin_step,
+        std::optional<std::size_t> const end_step) const {
+    if (ctx.shouldCancel()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::Cancelled,
+                .step_index = begin_step,
+                .message = "Computation cancelled"});
+    }
+
+    std::size_t const resolved_end = end_step.value_or(steps_.size());
+    if (begin_step > resolved_end || resolved_end > steps_.size()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::UnsupportedOperation,
+                .step_index = begin_step,
+                .message = "Element batch step slice is out of bounds"});
+    }
+    if (begin_step == resolved_end) {
+        return input;
+    }
+
+    if (hasPreReductions()) {
+        if (begin_step != 0U) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::UnsupportedOperation,
+                    .step_index = begin_step,
+                    .message = "executeElementBatch() cannot apply pre-reductions when begin_step > 0"});
+        }
+        PipelineValueStore store;
+        auto pre_ok = std::visit(
+                [&](auto const & vec) -> std::expected<void, PipelineError> {
+                    using ElemT = typename std::decay_t<decltype(vec)>::value_type;
+                    return executePreReductions<ElemT>(std::span<ElemT const>{vec}, store);
+                },
+                input);
+        if (!pre_ok.has_value()) {
+            return std::unexpected(std::move(pre_ok.error()));
+        }
+        if (auto bind_ok = applyBindingsToSteps(store); !bind_ok.has_value()) {
+            return std::unexpected(std::move(bind_ok.error()));
+        }
+    }
+
+    std::type_index const initial_type = std::visit(
+            [](auto const & vec) -> std::type_index {
+                using ElemT = typename std::decay_t<decltype(vec)>::value_type;
+                return std::type_index(typeid(ElemT));
+            },
+            input);
+
+    auto compiled = compileElementBatchSteps(initial_type, begin_step, resolved_end);
+    if (!compiled.has_value()) {
+        return std::unexpected(std::move(compiled.error()));
+    }
+
+    if (compiled->steps.empty()) {
+        return input;
+    }
+
+    if (getBatchSize(input) <= kL1BatchChunkSize) {
+        BatchVariant scratch;
+        auto final_batch =
+                runCompiledBatchSteps(compiled->steps, input, ctx, scratch, begin_step);
+        if (!final_batch.has_value()) {
+            return std::unexpected(std::move(final_batch.error()));
+        }
+        return std::move(**final_batch);
+    }
+
+    return std::visit(
+            [&](auto const & full_in_vec) -> std::expected<BatchVariant, PipelineError> {
+                using InElem = typename std::decay_t<decltype(full_in_vec)>::value_type;
+                std::size_t const total_count = full_in_vec.size();
+
+                std::vector<InElem> init_chunk;
+                init_chunk.reserve(kL1BatchChunkSize);
+                BatchVariant chunk_a = std::move(init_chunk);
+                BatchVariant chunk_b;
+
+                BatchVariant accumulated_out;
+                bool out_initialized = false;
+
+                for (std::size_t offset = 0U; offset < total_count; offset += kL1BatchChunkSize) {
+                    std::size_t const chunk_end = std::min(offset + kL1BatchChunkSize, total_count);
+                    auto * in_chunk = std::get_if<std::vector<InElem>>(&chunk_a);
+                    if (in_chunk == nullptr) {
+                        in_chunk = &chunk_a.emplace<std::vector<InElem>>();
+                        in_chunk->reserve(kL1BatchChunkSize);
+                    } else {
+                        in_chunk->clear();
+                    }
+                    in_chunk->insert(
+                            in_chunk->end(),
+                            full_in_vec.begin() + static_cast<std::ptrdiff_t>(offset),
+                            full_in_vec.begin() + static_cast<std::ptrdiff_t>(chunk_end));
+
+                    auto final_chunk = runCompiledBatchSteps(
+                            compiled->steps, chunk_a, ctx, chunk_b, begin_step);
+                    if (!final_chunk.has_value()) {
+                        return std::unexpected(std::move(final_chunk.error()));
+                    }
+
+                    auto append_ok = std::visit(
+                            [&](auto & out_chunk_vec) -> std::expected<void, PipelineError> {
+                                using OutElem = typename std::decay_t<decltype(out_chunk_vec)>::value_type;
+                                if (!out_initialized) {
+                                    auto & dst = accumulated_out.emplace<std::vector<OutElem>>();
+                                    dst.reserve(total_count);
+                                    out_initialized = true;
+                                }
+                                auto * dst = std::get_if<std::vector<OutElem>>(&accumulated_out);
+                                if (dst == nullptr) {
+                                    return std::unexpected(PipelineError{
+                                            .code = PipelineErrorCode::OutputTypeMismatch,
+                                            .message = "Chunked batch execution changed output type across chunks"});
+                                }
+                                dst->insert(
+                                        dst->end(),
+                                        std::make_move_iterator(out_chunk_vec.begin()),
+                                        std::make_move_iterator(out_chunk_vec.end()));
+                                return {};
+                            },
+                            **final_chunk);
+                    if (!append_ok.has_value()) {
+                        return std::unexpected(std::move(append_ok.error()));
+                    }
+                }
+                return accumulated_out;
+            },
+            input);
+}
+
 std::expected<std::function<ElementVariant(ElementVariant)>, PipelineError>
 TransformPipeline::buildTypeErasedFunction(
         PipelineStep const & step,
-        TransformMetadata const * meta) const {
+        TransformMetadata const * meta) {
     if (meta == nullptr) {
         return std::unexpected(PipelineError{
                 .code = PipelineErrorCode::UnknownTransform,
@@ -505,13 +746,12 @@ TransformPipeline::buildTypeErasedFunction(
             step, meta->input_type, meta->output_type, meta->params_type);
 }
 
-// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 std::expected<std::function<ElementVariant(ElementVariant)>, PipelineError>
 TransformPipeline::buildTypeErasedFunctionWithParams(
         PipelineStep const & step,
         std::type_index input_type,
         std::type_index output_type,
-        std::type_index params_type) const {
+        std::type_index params_type) {
     auto & registry = ElementRegistry::instance();
 
     auto executor = registry.createTypedExecutor(
@@ -649,22 +889,13 @@ std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute(
 
     for (auto & seg: segments) {
         if (seg.is_element_wise) {
-            seg.batch_steps.reserve(seg.step_indices.size());
-            for (size_t const idx: seg.step_indices) {
-                auto const & step = steps_[idx];
-                auto const * meta = registry.getMetadata(step.transform_name);
-                auto executor = registry.createTypedExecutor(
-                        step.transform_name,
-                        TypeTriple{.input_type = meta->input_type, .output_type = meta->output_type, .params_type = meta->params_type},
-                        step.params);
-                if (!executor.has_value()) {
-                    executor.error().step_index = idx;
-                    return std::unexpected(std::move(executor.error()));
-                }
-                seg.batch_steps.emplace_back(
-                        step.transform_name,
-                        std::shared_ptr<IParamExecutor const>(std::move(*executor)));
+            std::size_t const seg_begin = seg.step_indices.front();
+            std::size_t const seg_end = seg.step_indices.back() + 1U;
+            auto compiled = compileElementBatchSteps(seg.input_type, seg_begin, seg_end);
+            if (!compiled.has_value()) {
+                return std::unexpected(std::move(compiled.error()));
             }
+            seg.batch_steps = std::move(compiled->steps);
         }
     }
 
