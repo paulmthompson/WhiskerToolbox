@@ -31,4 +31,26 @@ bool PipelineStep::hasBindings() const noexcept {
     return !param_bindings.empty();
 }
 
+std::unordered_map<std::type_index, PipelineStepFactoryFn> & getPipelineStepFactoryRegistry() {
+    static auto registry = []() {
+        std::unordered_map<std::type_index, PipelineStepFactoryFn> map;
+        map.emplace(
+                std::type_index(typeid(NoParams)),
+                [](std::string const & name,
+                   std::any const & params_any) -> std::expected<PipelineStep, PipelineError> {
+                    auto const * params = std::any_cast<NoParams>(&params_any);
+                    if (params == nullptr) {
+                        return std::unexpected(PipelineError{
+                                .code = PipelineErrorCode::ParameterParseError,
+                                .operation_name = name,
+                                .message = "Parameter std::any type mismatch while constructing PipelineStep for '" +
+                                           name + "'"});
+                    }
+                    return PipelineStep(name, *params);
+                });
+        return map;
+    }();
+    return registry;
+}
+
 }// namespace Neuralyzer::Transforms::V2

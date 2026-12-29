@@ -18,8 +18,11 @@
 
 #include <any>
 #include <expected>
+#include <functional>
 #include <map>
 #include <string>
+#include <typeindex>
+#include <unordered_map>
 #include <utility>
 
 namespace Neuralyzer::Transforms::V2 {
@@ -59,6 +62,54 @@ struct PipelineStep {
      * @brief Check if this step has any parameter bindings.
      */
     [[nodiscard]] bool hasBindings() const noexcept;
+};
+
+/// Factory signature constructing a typed `PipelineStep` from `(transform_name, std::any)`.
+using PipelineStepFactoryFn = std::function<std::expected<PipelineStep, PipelineError>(
+        std::string const &,
+        std::any const &)>;
+
+/**
+ * @brief Access the process-wide `std::type_index -> PipelineStepFactoryFn` table.
+ */
+std::unordered_map<std::type_index, PipelineStepFactoryFn> & getPipelineStepFactoryRegistry();
+
+/**
+ * @brief Idempotently register a `PipelineStep` factory for parameter type `Params`.
+ *
+ * Invoked automatically when transforms register with `ElementRegistry`; may also be called
+ * standalone for N-ary or multi-output parameter types not enrolled as single-output transforms.
+ */
+template<typename Params>
+inline void registerPipelineStepFactoryFor() {
+    auto & registry = getPipelineStepFactoryRegistry();
+    auto const type_idx = std::type_index(typeid(Params));
+    if (!registry.contains(type_idx)) {
+        registry.emplace(
+                type_idx,
+                [](std::string const & name,
+                   std::any const & params_any) -> std::expected<PipelineStep, PipelineError> {
+                    auto const * params = std::any_cast<Params>(&params_any);
+                    if (params == nullptr) {
+                        return std::unexpected(PipelineError{
+                                .code = PipelineErrorCode::ParameterParseError,
+                                .operation_name = name,
+                                .message = "Parameter std::any type mismatch while constructing PipelineStep for '" +
+                                           name + "'"});
+                    }
+                    return PipelineStep(name, *params);
+                });
+    }
+}
+
+/**
+ * @brief RAII helper registering a `PipelineStep` factory for `Params` during static initialization.
+ */
+template<typename Params>
+struct RegisterPipelineStepFactory {
+    RegisterPipelineStepFactory() {
+        registerPipelineStepFactoryFor<Params>();
+    }
 };
 
 }// namespace Neuralyzer::Transforms::V2

@@ -248,69 +248,10 @@ struct PipelineDescriptor {
 // Pipeline Step Factory Registry
 // ============================================================================
 
-/**
- * @brief Registry of PipelineStep factory functions
- * 
- * Maps type_index -> factory function that creates PipelineStep from std::any.
- * Factories are registered automatically via static initialization when
- * parameter types are used with RegisterTransform.
- */
-inline std::unordered_map<
-        std::type_index,
-        std::function<std::expected<PipelineStep, PipelineError>(
-                std::string const &,
-                std::any const &)>> &
-getPipelineStepFactoryRegistry() {
-    static std::unordered_map<
-            std::type_index,
-            std::function<std::expected<PipelineStep, PipelineError>(
-                    std::string const &,
-                    std::any const &)>>
-            registry;
-    return registry;
-}
-
-/**
- * @brief Helper to register a PipelineStep factory for a parameter type
- *
- * Call this once for each parameter type to register its factory.
- * Template automatically deduces the parameter type.
- */
-template<typename Params>
-inline void registerPipelineStepFactoryFor() {
-    auto & registry = getPipelineStepFactoryRegistry();
-    auto type_idx = std::type_index(typeid(Params));
-
-    // Only register if not already present
-    if (registry.find(type_idx) == registry.end()) {
-        registry[type_idx] = [](std::string const & name,
-                                std::any const & params_any)
-                -> std::expected<PipelineStep, PipelineError> {
-            auto const * params = std::any_cast<Params>(&params_any);
-            if (params == nullptr) {
-                return std::unexpected(PipelineError{
-                        .code = PipelineErrorCode::ParameterParseError,
-                        .operation_name = name,
-                        .message = "Parameter std::any type mismatch while constructing PipelineStep for '" +
-                                   name + "'"});
-            }
-            return PipelineStep(name, *params);
-        };
-    }
-}
-
-/**
- * @brief Auto-register a PipelineStep factory for a parameter type
- *
- * This template class registers a factory function during static initialization.
- * Used by transform registration to automatically register factories.
- */
-template<typename Params>
-struct RegisterPipelineStepFactory {
-    RegisterPipelineStepFactory() {
-        registerPipelineStepFactoryFor<Params>();
-    }
-};
+using Neuralyzer::Transforms::V2::getPipelineStepFactoryRegistry;
+using Neuralyzer::Transforms::V2::PipelineStepFactoryFn;
+using Neuralyzer::Transforms::V2::RegisterPipelineStepFactory;
+using Neuralyzer::Transforms::V2::registerPipelineStepFactoryFor;
 
 /**
  * @brief Create PipelineStep using the factory registry without throwing

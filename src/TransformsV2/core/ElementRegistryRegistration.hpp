@@ -16,6 +16,7 @@
 #include "ParameterSchema/ExtractParameterSchema.hpp"// extractParameterSchema
 #include "ParamsValidation.hpp"
 #include "TransformCouplingCatalog.hpp"
+#include "detail/PipelineStep.hpp"
 
 #include <rfl/DefaultIfMissing.hpp>
 #include <rfl/json.hpp>
@@ -468,6 +469,9 @@ void ElementRegistry::registerParamDeserializerIfNeeded(
         };
     }
 
+    // Register PipelineStep factory for JSON pipeline loading
+    registerPipelineStepFactoryFor<Params>();
+
     // Register default type-triple executor factories without populating custom override maps
     TypeTriple const triple{typeid(In), typeid(Out), typeid(Params)};
     typed_executor_factories_[triple] =
@@ -549,6 +553,9 @@ void ElementRegistry::registerContainerParamHandling(
                     parameter_schema::detail::NoUIHints);
         };
     }
+
+    // Register PipelineStep factory for JSON pipeline loading
+    registerPipelineStepFactoryFor<Params>();
 
     // Only register IContainerExecutor factory for single-input transforms
     // Binary transforms (tuple inputs) require specialized execution paths

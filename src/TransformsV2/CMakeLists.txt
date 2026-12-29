@@ -23,7 +23,14 @@ set(TRANSFORM_V2_SOURCES
         core/PipelineError.hpp
         core/RangeReductionRegistry.hpp
         core/RangeReductionRegistryRegistration.hpp
-        core/RegisteredTransforms.cpp
+        core/registration/ImputeShortGapsCoupling.hpp
+        core/registration/RegisterAnalogTransforms.cpp
+        core/registration/RegisterDigitalTransforms.cpp
+        core/registration/RegisterLineTransforms.cpp
+        core/registration/RegisterMaskTransforms.cpp
+        core/registration/RegisterPointTransforms.cpp
+        core/registration/RegisterTemporalElementTransforms.cpp
+        core/registration/RegisterTensorTransforms.cpp
         core/SegmentGapPolicy.hpp
         core/SegmentGapPolicy.cpp
         core/TensorColumnBuilders.hpp

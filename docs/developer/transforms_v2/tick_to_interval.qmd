@@ -1,0 +1,37 @@
+---
+title: "Tick To Interval Transform"
+---
+
+## Overview
+
+`TickToInterval` (`ClockTicks -> ClockTicksInterval`) is a 1-to-1 element transform that expands a physical `ClockTicks` timestamp `t` into the closed interval `[t - pre, t + post]`.
+
+Unlike the container-level [`EventToInterval`](event_to_interval.qmd) transform (`DigitalEventSeries -> DigitalIntervalSeries`), `TickToInterval` operates directly on `ClockTicks` elements inside `BatchVariant` without constructing or re-sorting an intermediate `DigitalIntervalSeries`—preserving caller row ordering, overlapping windows, duplicate windows, and sub-frame `ClockTicks` precision when chained after [`IntervalToTick`](interval_to_tick.qmd).
+
+## Files
+
+| File | Purpose |
+|------|---------|
+| `src/TransformsV2/algorithms/TickToInterval/TickToInterval.hpp` | `TickToIntervalParams`, `unresolvedClockTicksInterval`, and `tickToInterval` declaration |
+| `src/TransformsV2/algorithms/TickToInterval/TickToInterval.cpp` | Overflow-safe `[t - pre, t + post]` window construction and schema annotation |
+| `src/TransformsV2/algorithms/TickToInterval/TickToInterval.test.cpp` | Catch2 unit tests (symmetric/asymmetric windows, batch execution, pipeline composition, and `CouplingStencil`) |
+
+## Parameters
+
+```cpp
+struct TickToIntervalParams {
+    ClockTicks pre{0};
+    ClockTicks post{0};
+};
+```
+
+- Positive `pre` extends backward before `tick` (`start = tick - pre`); negative `pre` shifts `start` forward after `tick`.
+- Positive `post` extends forward after `tick` (`end = tick + post`); negative `post` shifts `end` backward before `tick`.
+- When `pre + post < 0` or any input carries the unresolved `int64_t::min()` sentinel, `tickToInterval` returns `unresolvedClockTicksInterval()` (`{ClockTicks{1}, ClockTicks{0}}`).
+
+## Temporal Coupling Stencil
+
+Registered in [`TransformCouplingCatalog`](TransformCouplingCatalog.qmd) as `WindowStencil` in physical `ClockTicks`:
+
+- `pre == 0 && post == 0` (or invalid `pre + post < 0`) $\to$ `PointwiseCoupling{}`
+- Otherwise $\to$ `WindowStencil{ .past_extent = max(0, pre), .future_extent = max(0, post), .in_clock_ticks = true }`

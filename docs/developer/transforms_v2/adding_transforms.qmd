@@ -39,14 +39,20 @@ float SumReduction(std::span<float const> inputs) {
 
 ## 2. Registration
 
-Register your transform in `RegisteredTransforms.cpp` (or a similar registry file).
+Register your transform in the matching primary-input domain shard under `src/TransformsV2/core/registration/` (`RegisterMaskTransforms.cpp`, `RegisterLineTransforms.cpp`, `RegisterPointTransforms.cpp`, `RegisterAnalogTransforms.cpp`, `RegisterDigitalTransforms.cpp`, `RegisterTemporalElementTransforms.cpp`, or `RegisterTensorTransforms.cpp`) so registration translation units compile in parallel without creating a monolithic rebuild bottleneck.
+
+`RegisterTransform` / `RegisterContainerTransform` automatically register JSON deserializers, `ParameterSchema` extractors, `PipelineStep` factories, and optional temporal `CouplingStencil` extractors at a single site:
 
 ``` cpp
-// In RegisteredTransforms.cpp
-registry.registerTransform<Point2D, Point2D, ScalePointParams>(
+// In src/TransformsV2/core/registration/RegisterPointTransforms.cpp
+auto const register_scale_point = RegisterTransform<Point2D<float>, Point2D<float>, ScalePointParams>(
     "ScalePoint",
-    ScalePoint,
-    "Scales a point by a factor."
+    scalePoint,
+    TransformMetadata{
+        .description = "Scale a 2D point by a factor",
+        .category = "Geometry"
+    }
+    // Optional trailing CouplingStencil(ScalePointParams const &) lambda if non-pointwise
 );
 ```
 
