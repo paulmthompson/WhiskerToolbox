@@ -3,28 +3,16 @@
 
 /**
  * @file ValueRangeReductions.hpp
- * @brief Range reductions for value-based time series (AnalogTimeSeries)
+ * @brief Stateless and parameterized range reductions over value-based time-series spans
  *
- * These reductions consume a range of value elements and produce a scalar.
- * They are designed for trial-aligned analysis where each trial's analog
- * data needs to be summarized (e.g., max value, time of peak).
+ * Summarizes contiguous `ValueElement` spans (`AnalogTimeSeries::TimeValuePoint`) or raw `float`
+ * spans into scalar statistics (`firstValue`, `maxValue`, `minValue`, `meanValue`, `stdValue`,
+ * `sumValue`, `areaUnderCurve`, threshold counts/crossings) for interval-gathered sub-views.
+ * Providing both `ValueElement` templates and raw `std::span<float const>` overloads avoids
+ * materializing `(time, value)` pairs when reducing contiguous float buffers directly.
  *
- * ## Element Requirements
- *
- * Input elements must satisfy ValueElement concept:
- * - `time()` → returns time (TimeFrameIndex or numeric)
- * - `value()` → returns the sample value (typically float)
- *
- * ## Usage with GatherResult
- *
- * ```cpp
- * auto behavior_gather = gather(behavior_series, trials);
- *
- * // Sort trials by peak behavior value
- * auto max_values = behavior_gather.reducePipeline<TimeValuePoint, float>(
- *     TransformPipeline()
- *         .addRangeReduction("MaxValue", NoReductionParams{}));
- * ```
+ * @note Pure span-to-scalar reduction kernels; carries no container ownership, `GatherResult`
+ *       orchestration, or registry state.
  *
  * @see RangeReductionTypes.hpp for concepts
  * @see AnalogTimeSeries::TimeValuePoint for the primary value element type
@@ -64,6 +52,21 @@ struct PercentileParams {
 // ============================================================================
 // Reduction Functions
 // ============================================================================
+
+/**
+ * @brief Return the first value in a range of value elements
+ *
+ * @tparam Element Value element type (must expose `value()`)
+ * @param points Range of value points
+ * @return First sample value as `float`, or `quiet_NaN` if @p points is empty
+ */
+template<typename Element>
+[[nodiscard]] inline float firstValue(std::span<Element const> points) noexcept {
+    if (points.empty()) {
+        return std::numeric_limits<float>::quiet_NaN();
+    }
+    return static_cast<float>(points.front().value());
+}
 
 /**
  * @brief Find maximum value in range
@@ -373,6 +376,19 @@ template<typename Element>
 // ============================================================================
 // Raw Float Overloads (for direct AnalogTimeSeries data access)
 // ============================================================================
+
+/**
+ * @brief Return the first value from a raw float span
+ *
+ * @param values Raw float values
+ * @return First element of @p values, or `quiet_NaN` if @p values is empty
+ */
+[[nodiscard]] inline float firstValueRaw(std::span<float const> values) noexcept {
+    if (values.empty()) {
+        return std::numeric_limits<float>::quiet_NaN();
+    }
+    return values.front();
+}
 
 /**
  * @brief Compute mean value from raw float span

@@ -209,15 +209,15 @@ TEST_CASE("resolveRowPipelineTypeChain & rowPipelineProducesColumnBlock - Row do
         })");
         CHECK(rowPipelineProducesColumnBlock(event_row, event_lfp_col, lookup));
 
-        // 1-tick PointData slice via TickToInterval(0, 0) -> FilterInInterval("nose_kp") -> PointCoordinate -> MeanValue
+        // 1-tick PointData slice via TickToInterval(0, 0) -> FilterInInterval("nose_kp") -> PointCoordinate -> FirstValue
         auto const kp_col = mustLoadPipeline(R"({
             "steps": [
                 { "step_id": "onset", "transform_name": "IntervalToTick",   "parameters": { "anchor": "Start" } },
                 { "step_id": "win",   "transform_name": "TickToInterval",   "parameters": { "pre": 0, "post": 0 } },
                 { "step_id": "slice", "transform_name": "FilterInInterval", "parameters": { "source_key": "nose_kp" } },
-                { "step_id": "x",     "transform_name": "PointCoordinate",  "parameters": {} }
+                { "step_id": "x",     "transform_name": "PointCoordinate",  "parameters": { "coordinate": "X" } }
             ],
-            "range_reduction": { "reduction_name": "MeanValue" }
+            "range_reduction": { "reduction_name": "FirstValue" }
         })");
         CHECK(rowPipelineProducesColumnBlock(iv_row, kp_col, lookup));
 
@@ -325,4 +325,29 @@ TEST_CASE("gatherAndExecutePipelineOnClockWindows - Preserves overlapping End-an
     CHECK_THAT(mask_vec[0], WithinAbs(5.0f, 1e-4));
     CHECK_THAT(mask_vec[1], WithinAbs(2.0f, 1e-4));
     CHECK(std::isnan(mask_vec[2]));
+
+    // 1-tick ragged PointData slice -> PointCoordinate(X) -> FirstValue returns first point or NaN
+    dm.setData<PointData>("nose_kp", std::make_shared<PointData>(), TimeKey("camera_clk"));
+    auto hosted_pts = dm.getData<PointData>("nose_kp");
+    hosted_pts->addAtTime(ClockTicks{1000}, Point2D<float>{12.5f, 1.0f}, NotifyObservers::No);
+    hosted_pts->addAtTime(ClockTicks{1000}, Point2D<float>{99.0f, 2.0f}, NotifyObservers::No);
+    hosted_pts->addAtTime(ClockTicks{3000}, Point2D<float>{-7.0f, 3.0f}, NotifyObservers::No);
+
+    auto const pt_first_pipe = mustLoadPipeline(R"({
+        "steps": [{ "step_id": "x", "transform_name": "PointCoordinate", "parameters": { "coordinate": "X" } }],
+        "range_reduction": { "reduction_name": "FirstValue" }
+    })");
+    std::vector<ClockTicksInterval> const pt_tick_windows{
+            ClockTicksInterval{ClockTicks{1000}, ClockTicks{1000}},// multi-point tick -> first X (12.5)
+            ClockTicksInterval{ClockTicks{2000}, ClockTicks{2000}},// empty tick -> NaN
+            ClockTicksInterval{ClockTicks{3000}, ClockTicks{3000}} // single-point tick -> -7.0
+    };
+    auto const pt_vals = Neuralyzer::Gather::gatherAndExecutePipelineOnClockWindows(
+            DataTypeVariant{hosted_pts}, pt_tick_windows, pt_first_pipe);
+    REQUIRE(pt_vals.has_value());
+    auto const & pt_vec = pt_vals.value();
+    REQUIRE(pt_vec.size() == 3U);
+    CHECK_THAT(pt_vec[0], WithinAbs(12.5f, 1e-4));
+    CHECK(std::isnan(pt_vec[1]));
+    CHECK_THAT(pt_vec[2], WithinAbs(-7.0f, 1e-4));
 }

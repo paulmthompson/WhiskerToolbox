@@ -576,3 +576,45 @@ TEST_CASE("Registry - Type-safe execution works", "[RangeReductions][Registry]")
         CHECK(*result == 3);// 0, 25, 50 are in [0, 100)
     }
 }
+
+TEST_CASE("FirstValue and FirstValueRaw - return leading sample or NaN on empty spans",
+          "[RangeReductions][Value]") {
+    using TimeValuePoint = AnalogTimeSeries::TimeValuePoint;
+
+    SECTION("Direct firstValue and firstValueRaw evaluation") {
+        auto const points = makePoints({{10, -4.5f}, {10, 99.0f}, {20, 12.0f}});
+        CHECK(firstValue(std::span<TimeValuePoint const>{points}) == -4.5f);
+
+        std::vector<TimeValuePoint> const empty_pts;
+        CHECK(std::isnan(firstValue(std::span<TimeValuePoint const>{empty_pts})));
+
+        std::vector<float> const raw{7.25f, -3.0f, 100.0f};
+        CHECK(firstValueRaw(std::span<float const>{raw}) == 7.25f);
+
+        std::vector<float> const empty_raw;
+        CHECK(std::isnan(firstValueRaw(std::span<float const>{empty_raw})));
+    }
+
+    SECTION("RangeReductionRegistry lookup and execution") {
+        auto & registry = RangeReductionRegistry::instance();
+        REQUIRE(registry.hasReduction("FirstValue"));
+        REQUIRE(registry.hasReduction("FirstValueRaw"));
+
+        auto const * meta = registry.getMetadata("FirstValue");
+        REQUIRE(meta != nullptr);
+        CHECK(meta->input_type == std::type_index(typeid(TimeValuePoint)));
+        CHECK(meta->output_type == std::type_index(typeid(float)));
+
+        auto const points = makePoints({{5, 42.0f}, {5, 84.0f}});
+        auto const res = registry.execute<TimeValuePoint, float, NoReductionParams>(
+                "FirstValue", std::span<TimeValuePoint const>{points}, NoReductionParams{});
+        REQUIRE(res.has_value());
+        CHECK(*res == 42.0f);
+
+        std::vector<float> const raw{-11.0f, 22.0f};
+        auto const raw_res = registry.execute<float, float, NoReductionParams>(
+                "FirstValueRaw", std::span<float const>{raw}, NoReductionParams{});
+        REQUIRE(raw_res.has_value());
+        CHECK(*raw_res == -11.0f);
+    }
+}

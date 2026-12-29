@@ -111,6 +111,18 @@ void registerValueRangeReductions() {
 
     using TimeValuePoint = AnalogTimeSeries::TimeValuePoint;
 
+    // FirstValue - stateless
+    registry.registerStatelessReduction<TimeValuePoint, float>(
+            "FirstValue",
+            [](std::span<TimeValuePoint const> points) -> float {
+                return firstValue(points);
+            },
+            RangeReductionMetadata{
+                    .description = "First value in range",
+                    .category = "Value Statistics",
+                    .requires_time_series_element = true,
+                    .requires_value_element = true});
+
     // MaxValue - stateless
     registry.registerStatelessReduction<TimeValuePoint, float>(
             "MaxValue",
@@ -259,6 +271,18 @@ void registerValueRangeReductions() {
     // ========================================================================
     // Raw Float Reductions (for direct AnalogTimeSeries data without copying)
     // ========================================================================
+
+    // FirstValueRaw - works on raw float spans
+    registry.registerStatelessReduction<float, float>(
+            "FirstValueRaw",
+            [](std::span<float const> values) -> float {
+                return firstValueRaw(values);
+            },
+            RangeReductionMetadata{
+                    .description = "First value from raw float data",
+                    .category = "Value Statistics (Raw)",
+                    .requires_time_series_element = false,
+                    .requires_value_element = false});
 
     // MeanValueRaw - works on raw float spans
     registry.registerStatelessReduction<float, float>(
