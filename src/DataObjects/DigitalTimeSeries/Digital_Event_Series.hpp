@@ -168,6 +168,7 @@ public:
         static constexpr bool is_ragged = false;
         static constexpr bool is_temporal = true;
         static constexpr bool has_entity_ids = true;
+        static constexpr bool is_spatial = false;
     };
 
     /**

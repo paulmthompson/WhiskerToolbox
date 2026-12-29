@@ -3,6 +3,8 @@
 
 #include "ContainerTypeIndex.hpp"
 
+#include "DataManager/DataManagerTypes.hpp"
+#include "DataTypeIndexBridge.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
@@ -14,20 +16,37 @@
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 
-#include <array>
 #include <stdexcept>
-#include <utility>
 
 namespace Neuralyzer::TypeTraits {
 
 namespace {
 
-template<typename Container>
-[[nodiscard]] bool isRaggedContainerType(std::type_index container_type) noexcept {
-    return container_type == typeid(Container) && is_ragged_v<Container>;
+template<typename... Ts>
+struct ContainerTypeList {};
+
+using ManagedContainers = ContainerTypeList<
+        MediaData,
+        PointData,
+        LineData,
+        MaskData,
+        AnalogTimeSeries,
+        RaggedAnalogTimeSeries,
+        DigitalEventSeries,
+        DigitalIntervalSeries,
+        TensorData>;
+
+template<typename... Ts>
+[[nodiscard]] bool isRaggedInList(
+        ContainerTypeList<Ts...>,
+        std::type_index const container_type) noexcept {
+    static_assert(sizeof...(Ts) == std::variant_size_v<DataTypeVariant>,
+                  "ManagedContainers must cover every DataTypeVariant alternative");
+    return ((container_type == typeid(Ts) && is_ragged_v<Ts>) || ...);
 }
 
 }// namespace
@@ -75,29 +94,8 @@ std::optional<std::type_index> TypeIndexMapper::tryContainerToElement(
 
 std::optional<std::type_index> TypeIndexMapper::tryStringToContainer(
         std::string_view name) noexcept {
-    if (name == "MaskData" || name == "mask") {
-        return std::type_index(typeid(MaskData));
-    }
-    if (name == "LineData" || name == "line") {
-        return std::type_index(typeid(LineData));
-    }
-    if (name == "PointData" || name == "points") {
-        return std::type_index(typeid(PointData));
-    }
-    if (name == "AnalogTimeSeries" || name == "analog") {
-        return std::type_index(typeid(AnalogTimeSeries));
-    }
-    if (name == "RaggedAnalogTimeSeries") {
-        return std::type_index(typeid(RaggedAnalogTimeSeries));
-    }
-    if (name == "DigitalEventSeries" || name == "digital_event") {
-        return std::type_index(typeid(DigitalEventSeries));
-    }
-    if (name == "DigitalIntervalSeries" || name == "digital_interval") {
-        return std::type_index(typeid(DigitalIntervalSeries));
-    }
-    if (name == "TensorData" || name == "tensor") {
-        return std::type_index(typeid(TensorData));
+    if (auto const dm_type = parseDataType(name)) {
+        return tryDmDataTypeToContainerTypeIndex(*dm_type);
     }
     return std::nullopt;
 }
@@ -117,29 +115,8 @@ std::type_index TypeIndexMapper::containerToElement(std::type_index container_ty
 }
 
 std::string TypeIndexMapper::containerToString(std::type_index container_type) {
-    if (container_type == typeid(MaskData)) {
-        return std::string{containerToString<MaskData>()};
-    }
-    if (container_type == typeid(LineData)) {
-        return std::string{containerToString<LineData>()};
-    }
-    if (container_type == typeid(PointData)) {
-        return std::string{containerToString<PointData>()};
-    }
-    if (container_type == typeid(AnalogTimeSeries)) {
-        return std::string{containerToString<AnalogTimeSeries>()};
-    }
-    if (container_type == typeid(RaggedAnalogTimeSeries)) {
-        return std::string{containerToString<RaggedAnalogTimeSeries>()};
-    }
-    if (container_type == typeid(DigitalEventSeries)) {
-        return std::string{containerToString<DigitalEventSeries>()};
-    }
-    if (container_type == typeid(DigitalIntervalSeries)) {
-        return std::string{containerToString<DigitalIntervalSeries>()};
-    }
-    if (container_type == typeid(TensorData)) {
-        return std::string{containerToString<TensorData>()};
+    if (auto const dm_type = containerTypeIndexToDmDataType(container_type)) {
+        return std::string{dataTypeClassName(*dm_type)};
     }
     return "Unknown";
 }
@@ -152,14 +129,7 @@ std::type_index TypeIndexMapper::stringToContainer(std::string const & name) {
 }
 
 bool TypeIndexMapper::isContainerRagged(std::type_index container_type) {
-    return isRaggedContainerType<MaskData>(container_type) ||
-           isRaggedContainerType<LineData>(container_type) ||
-           isRaggedContainerType<PointData>(container_type) ||
-           isRaggedContainerType<RaggedAnalogTimeSeries>(container_type) ||
-           isRaggedContainerType<AnalogTimeSeries>(container_type) ||
-           isRaggedContainerType<DigitalEventSeries>(container_type) ||
-           isRaggedContainerType<DigitalIntervalSeries>(container_type) ||
-           isRaggedContainerType<TensorData>(container_type);
+    return isRaggedInList(ManagedContainers{}, container_type);
 }
 
 }// namespace Neuralyzer::TypeTraits
