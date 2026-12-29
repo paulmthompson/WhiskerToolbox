@@ -10,6 +10,7 @@
 
 #include "CoreGeometry/ImageSize.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DataManager/utils/ContainerConcepts.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Lines/Line_Data.hpp"
@@ -51,7 +52,7 @@ void commitImageSizeChangeOpNode(
             .steps = {StepRecipe{.operation_name = "ChangeImageSize", .params_json = params_json}}}));
 }
 
-template<typename SpatialData>
+template<Neuralyzer::Concepts::MutableImageSizeContainer SpatialData>
 CommandResult applyImageSizeChange(
         DataManager & dm,
         EntityId cid,

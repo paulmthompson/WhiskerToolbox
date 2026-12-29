@@ -144,16 +144,12 @@ void Feature_Table_Widget::_addFeatureType(std::string const & key, int row, int
     std::string displayType = type;
     if (type == "media") {
         displayType = "Media";
-    } else if (type == "video") {
-        displayType = "Video";
     } else if (type == "digital_interval") {
         displayType = "Intervals";
     } else if (type == "analog") {
         displayType = "Analog";
     } else if (type == "digital_event") {
         displayType = "Events";
-    } else if (type == "images") {
-        displayType = "Images";
     }
     // If no match, displayType remains as the original type string
 

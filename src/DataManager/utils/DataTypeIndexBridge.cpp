@@ -3,7 +3,7 @@
 
 #include "DataTypeIndexBridge.hpp"
 
-#include "ContainerTypeIndex.hpp"
+#include "TypeTraits/DataTypeTraits.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
@@ -15,61 +15,89 @@
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 
-#include <stdexcept>
 #include <type_traits>
-#include <unordered_map>
 #include <variant>
 
 namespace Neuralyzer::TypeTraits {
 
-std::optional<std::type_index> tryDmDataTypeToContainerTypeIndex(DM_DataType type) {
-    switch (type) {
-        case DM_DataType::Analog:
-            return TypeIndexMapper::stringToContainer("AnalogTimeSeries");
-        case DM_DataType::RaggedAnalog:
-            return TypeIndexMapper::stringToContainer("RaggedAnalogTimeSeries");
-        case DM_DataType::Mask:
-            return TypeIndexMapper::stringToContainer("MaskData");
-        case DM_DataType::Line:
-            return TypeIndexMapper::stringToContainer("LineData");
-        case DM_DataType::Points:
-            return TypeIndexMapper::stringToContainer("PointData");
-        case DM_DataType::DigitalEvent:
-            return TypeIndexMapper::stringToContainer("DigitalEventSeries");
-        case DM_DataType::DigitalInterval:
-            return TypeIndexMapper::stringToContainer("DigitalIntervalSeries");
-        case DM_DataType::Tensor:
-            return TypeIndexMapper::stringToContainer("TensorData");
-        default:
-            return std::nullopt;
-    }
+namespace {
+
+template<typename... Ts>
+struct ContainerTypeList {};
+
+using ManagedContainers = ContainerTypeList<
+        MediaData,
+        PointData,
+        LineData,
+        MaskData,
+        AnalogTimeSeries,
+        RaggedAnalogTimeSeries,
+        DigitalEventSeries,
+        DigitalIntervalSeries,
+        TensorData>;
+
+template<typename T, typename Variant>
+struct IsSharedPtrInVariant : std::false_type {};
+
+template<typename T, typename... Alts>
+struct IsSharedPtrInVariant<T, std::variant<Alts...>>
+    : std::bool_constant<(std::is_same_v<std::shared_ptr<T>, Alts> || ...)> {};
+
+template<typename... Ts>
+consteval bool verifyManagedContainers(ContainerTypeList<Ts...>) noexcept {
+    static_assert(sizeof...(Ts) == std::variant_size_v<DataTypeVariant>,
+                  "ManagedContainers must cover every DataTypeVariant alternative");
+    static_assert((IsSharedPtrInVariant<Ts, DataTypeVariant>::value && ...),
+                  "Every ManagedContainers type must match a DataTypeVariant alternative");
+    static_assert((HasDataTraits<Ts> && ...),
+                  "Every managed container must satisfy HasDataTraits");
+    static_assert(((dataTypeClassName(containerToDmDataType<Ts>()) == containerToString<Ts>()) && ...),
+                  "DataTypeDescriptor::class_name must match Container::DataTraits::type_name");
+    return true;
 }
 
-std::type_index dmDataTypeToContainerTypeIndex(DM_DataType type) {
-    if (auto const mapped = tryDmDataTypeToContainerTypeIndex(type)) {
-        return *mapped;
-    }
-    throw std::runtime_error(
-            "dmDataTypeToContainerTypeIndex: unsupported DM_DataType for pipeline source");
-}
+static_assert(verifyManagedContainers(ManagedContainers{}));
 
-std::optional<DM_DataType> containerTypeIndexToDmDataType(std::type_index container_type) {
-    static std::unordered_map<std::type_index, DM_DataType> const map = {
-            {typeid(MaskData), containerToDmDataType<MaskData>()},
-            {typeid(LineData), containerToDmDataType<LineData>()},
-            {typeid(PointData), containerToDmDataType<PointData>()},
-            {typeid(AnalogTimeSeries), containerToDmDataType<AnalogTimeSeries>()},
-            {typeid(RaggedAnalogTimeSeries), containerToDmDataType<RaggedAnalogTimeSeries>()},
-            {typeid(DigitalEventSeries), containerToDmDataType<DigitalEventSeries>()},
-            {typeid(DigitalIntervalSeries), containerToDmDataType<DigitalIntervalSeries>()},
-            {typeid(TensorData), containerToDmDataType<TensorData>()},
+template<typename... Ts>
+[[nodiscard]] std::optional<std::type_index> dmToTypeIndexImpl(
+        ContainerTypeList<Ts...>,
+        DM_DataType const type) noexcept {
+    std::optional<std::type_index> result;
+    auto const try_match = [&]<typename T>() noexcept {
+        if (type == containerToDmDataType<T>()) {
+            result = std::type_index(typeid(T));
+            return true;
+        }
+        return false;
     };
+    (try_match.template operator()<Ts>() || ...);
+    return result;
+}
 
-    auto const it = map.find(container_type);
-    if (it != map.end()) {
-        return it->second;
-    }
-    return std::nullopt;
+template<typename... Ts>
+[[nodiscard]] std::optional<DM_DataType> typeIndexToDmImpl(
+        ContainerTypeList<Ts...>,
+        std::type_index const container_type) noexcept {
+    std::optional<DM_DataType> result;
+    auto const try_match = [&]<typename T>() noexcept {
+        if (container_type == typeid(T)) {
+            result = containerToDmDataType<T>();
+            return true;
+        }
+        return false;
+    };
+    (try_match.template operator()<Ts>() || ...);
+    return result;
+}
+
+}// namespace
+
+std::optional<std::type_index> tryDmDataTypeToContainerTypeIndex(DM_DataType type) noexcept {
+    return dmToTypeIndexImpl(ManagedContainers{}, type);
+}
+
+std::optional<DM_DataType> containerTypeIndexToDmDataType(std::type_index container_type) noexcept {
+    return typeIndexToDmImpl(ManagedContainers{}, container_type);
 }
 
 // NOLINTNEXTLINE(bugprone-exception-escape) -- DataTypeVariant holds only noexcept-movable shared_ptr alternatives

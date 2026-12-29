@@ -20,6 +20,7 @@
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "utils/DataTypeIndexBridge.hpp"
 #include "utils/TableView/TableRegistry.hpp"
 
 #include <algorithm>
@@ -180,15 +181,6 @@ template<typename ElemT, typename TimeProj = DefaultTimeFrameIndexProjection>
             return ContainerWriteStatus::ProtectedManualOrigin;
     }
     return ContainerWriteStatus::InvalidInput;
-}
-
-[[nodiscard]] DM_DataType variantDmDataType(DataTypeVariant const & variant) {
-    return std::visit(
-            [](auto const & ptr) -> DM_DataType {
-                using DataT = std::decay_t<decltype(*ptr)>;
-                return DataT::DataTraits::dm_data_type;
-            },
-            variant);
 }
 
 }// namespace
@@ -780,7 +772,7 @@ DM_DataType DataManager::getType(EntityId container_id) const {
     if (it == _data_by_id.end()) {
         return DM_DataType::Unknown;
     }
-    return variantDmDataType(it->second);
+    return Neuralyzer::TypeTraits::variantToDmDataType(it->second);
 }
 
 DM_DataType DataManager::getType(std::string const & key) const {

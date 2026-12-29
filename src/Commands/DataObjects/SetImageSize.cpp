@@ -9,6 +9,7 @@
 #include "Identity/CommandProvenanceHelpers.hpp"
 
 #include "DataManager/DataManager.hpp"
+#include "DataManager/utils/ContainerConcepts.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Lines/Line_Data.hpp"
@@ -53,7 +54,7 @@ void commitImageSizeMetadataOpNode(
             .steps = {StepRecipe{.operation_name = operation_name, .params_json = params_json}}}));
 }
 
-template<typename SpatialData>
+template<Neuralyzer::Concepts::MutableImageSizeContainer SpatialData>
 CommandResult applyMetadataImageSize(
         DataManager & dm,
         EntityId cid,
@@ -105,9 +106,7 @@ CommandResult applyMetadataImageSize(
                 if (!ptr) {
                     return CommandResult::error("Container pointer for '" + data_key + "' is null");
                 }
-                if constexpr (std::is_same_v<DataT, PointData> ||
-                              std::is_same_v<DataT, LineData> ||
-                              std::is_same_v<DataT, MaskData>) {
+                if constexpr (Neuralyzer::Concepts::MutableImageSizeContainer<DataT>) {
                     return applyMetadataImageSize(
                             dm,
                             cid,

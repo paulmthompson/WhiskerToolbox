@@ -43,14 +43,6 @@ namespace {
 }
 
 /**
- * @brief Map an individual input type (element or container) to a container type.
- */
-[[nodiscard]] std::type_index individualInputToContainerType(
-        std::type_index individual_type) noexcept {
-    return TypeIndexMapper::tryElementToContainer(individual_type).value_or(individual_type);
-}
-
-/**
  * @brief Check whether @p container matches any slot of a multi-input transform.
  */
 [[nodiscard]] bool containerMatchesMultiInput(
@@ -83,6 +75,11 @@ namespace {
 // ---------------------------------------------------------------------------
 // resolveTypeChain
 // ---------------------------------------------------------------------------
+
+std::type_index individualInputToContainerType(
+        std::type_index individual_type) noexcept {
+    return TypeIndexMapper::tryElementToContainer(individual_type).value_or(individual_type);
+}
 
 TypeChainResult resolveTypeChain(
         std::type_index input_container_type,

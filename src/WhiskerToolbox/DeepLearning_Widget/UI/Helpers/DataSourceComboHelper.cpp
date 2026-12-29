@@ -4,6 +4,7 @@
 #include "DataSourceComboHelper.hpp"
 
 #include "DataManager/DataManager.hpp"
+#include "DataManager/DataManagerTypes.hpp"
 #include "DataManager/utils/DataManagerKeys.hpp"
 
 #include <QComboBox>
@@ -100,13 +101,10 @@ int DataSourceComboHelper::trackedCount() const {
 
 std::vector<DM_DataType>
 DataSourceComboHelper::typesFromHint(std::string const & type_hint) {
-
-    if (type_hint == "MediaData") return {DM_DataType::Media};
-    if (type_hint == "PointData") return {DM_DataType::Points};
-    if (type_hint == "MaskData") return {DM_DataType::Mask};
-    if (type_hint == "LineData") return {DM_DataType::Line};
-    if (type_hint == "AnalogTimeSeries") return {DM_DataType::Analog};
-    if (type_hint == "TensorData") return {DM_DataType::Tensor};
+    if (auto const dt = parseDataType(type_hint);
+        dt.has_value() && *dt != DM_DataType::Time) {
+        return {*dt};
+    }
 
     return {};// empty = all keys
 }

@@ -14,6 +14,7 @@
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
+#include "utils/DataTypeIndexBridge.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -55,40 +56,6 @@ public:
 private:
     uint64_t _hash = fnv_offset_basis;
 };
-
-// ---------- Entity count helpers ----------
-
-std::size_t entityCount(std::shared_ptr<PointData> const & d) {
-    return d ? d->getTotalEntryCount() : 0;
-}
-
-std::size_t entityCount(std::shared_ptr<LineData> const & d) {
-    return d ? d->getTotalEntryCount() : 0;
-}
-
-std::size_t entityCount(std::shared_ptr<MaskData> const & d) {
-    return d ? d->getTotalEntryCount() : 0;
-}
-
-std::size_t entityCount(std::shared_ptr<AnalogTimeSeries> const & d) {
-    return d ? d->getNumSamples() : 0;
-}
-
-std::size_t entityCount(std::shared_ptr<RaggedAnalogTimeSeries> const & d) {
-    return d ? d->getTotalEntryCount() : 0;
-}
-
-std::size_t entityCount(std::shared_ptr<DigitalEventSeries> const & d) {
-    return d ? d->size() : 0;
-}
-
-std::size_t entityCount(std::shared_ptr<DigitalIntervalSeries> const & d) {
-    return d ? d->size() : 0;
-}
-
-std::size_t entityCount(std::shared_ptr<TensorData> const & d) {
-    return d ? d->numRows() : 0;
-}
 
 // ---------- Content hash helpers ----------
 
@@ -196,58 +163,37 @@ DataManagerSnapshot snapshotDataManager(DataManager & dm) {
         auto const type = dm.getType(key);
         snap.key_type[key] = convert_data_type_to_string(type);
 
+        auto const var = dm.getDataVariant(key);
+        snap.key_entity_count[key] =
+                var.has_value() ? Neuralyzer::TypeTraits::variantElementCount(*var).value_or(0U) : 0U;
+
         switch (type) {
-            case DM_DataType::Points: {
-                auto d = dm.getData<PointData>(key);
-                snap.key_entity_count[key] = entityCount(d);
-                snap.key_content_hash[key] = contentHash(d);
+            case DM_DataType::Points:
+                snap.key_content_hash[key] = contentHash(dm.getData<PointData>(key));
                 break;
-            }
-            case DM_DataType::Line: {
-                auto d = dm.getData<LineData>(key);
-                snap.key_entity_count[key] = entityCount(d);
-                snap.key_content_hash[key] = contentHash(d);
+            case DM_DataType::Line:
+                snap.key_content_hash[key] = contentHash(dm.getData<LineData>(key));
                 break;
-            }
-            case DM_DataType::Mask: {
-                auto d = dm.getData<MaskData>(key);
-                snap.key_entity_count[key] = entityCount(d);
-                snap.key_content_hash[key] = contentHash(d);
+            case DM_DataType::Mask:
+                snap.key_content_hash[key] = contentHash(dm.getData<MaskData>(key));
                 break;
-            }
-            case DM_DataType::Analog: {
-                auto d = dm.getData<AnalogTimeSeries>(key);
-                snap.key_entity_count[key] = entityCount(d);
-                snap.key_content_hash[key] = contentHash(d);
+            case DM_DataType::Analog:
+                snap.key_content_hash[key] = contentHash(dm.getData<AnalogTimeSeries>(key));
                 break;
-            }
-            case DM_DataType::RaggedAnalog: {
-                auto d = dm.getData<RaggedAnalogTimeSeries>(key);
-                snap.key_entity_count[key] = entityCount(d);
-                snap.key_content_hash[key] = contentHash(d);
+            case DM_DataType::RaggedAnalog:
+                snap.key_content_hash[key] = contentHash(dm.getData<RaggedAnalogTimeSeries>(key));
                 break;
-            }
-            case DM_DataType::DigitalEvent: {
-                auto d = dm.getData<DigitalEventSeries>(key);
-                snap.key_entity_count[key] = entityCount(d);
-                snap.key_content_hash[key] = contentHash(d);
+            case DM_DataType::DigitalEvent:
+                snap.key_content_hash[key] = contentHash(dm.getData<DigitalEventSeries>(key));
                 break;
-            }
-            case DM_DataType::DigitalInterval: {
-                auto d = dm.getData<DigitalIntervalSeries>(key);
-                snap.key_entity_count[key] = entityCount(d);
-                snap.key_content_hash[key] = contentHash(d);
+            case DM_DataType::DigitalInterval:
+                snap.key_content_hash[key] = contentHash(dm.getData<DigitalIntervalSeries>(key));
                 break;
-            }
-            case DM_DataType::Tensor: {
-                auto d = dm.getData<TensorData>(key);
-                snap.key_entity_count[key] = entityCount(d);
-                snap.key_content_hash[key] = contentHash(d);
+            case DM_DataType::Tensor:
+                snap.key_content_hash[key] = contentHash(dm.getData<TensorData>(key));
                 break;
-            }
             default:
-                // Video, Images, Time, Unknown — record type but skip count/hash
-                snap.key_entity_count[key] = 0;
+                // Media, Time, Unknown — record type but skip content hash
                 snap.key_content_hash[key] = "";
                 break;
         }

@@ -341,10 +341,6 @@ public:
 
     [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
 
-    [[nodiscard]] static constexpr DM_DataType dmDataType() noexcept {
-        return DataTraits::dm_data_type;
-    }
-
     void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
                                EntityId container_id,
                                std::uint32_t synced_version = 0U) noexcept;

@@ -28,7 +28,11 @@ TEST_CASE("typesFromHint converts known type strings",
     CHECK(DataSourceComboHelper::typesFromHint("MaskData") == std::vector{DM_DataType::Mask});
     CHECK(DataSourceComboHelper::typesFromHint("LineData") == std::vector{DM_DataType::Line});
     CHECK(DataSourceComboHelper::typesFromHint("AnalogTimeSeries") == std::vector{DM_DataType::Analog});
+    CHECK(DataSourceComboHelper::typesFromHint("RaggedAnalogTimeSeries") == std::vector{DM_DataType::RaggedAnalog});
+    CHECK(DataSourceComboHelper::typesFromHint("DigitalEventSeries") == std::vector{DM_DataType::DigitalEvent});
+    CHECK(DataSourceComboHelper::typesFromHint("DigitalIntervalSeries") == std::vector{DM_DataType::DigitalInterval});
     CHECK(DataSourceComboHelper::typesFromHint("TensorData") == std::vector{DM_DataType::Tensor});
+    CHECK(DataSourceComboHelper::typesFromHint("TimeFrame").empty());
 }
 
 TEST_CASE("typesFromHint returns empty for unknown strings",

@@ -1,9 +1,20 @@
-/// @file ContainerElementMapping.hpp
-/// @brief Compile-time mapping between data element types and container types.
+/**
+ * @file ContainerElementMapping.hpp
+ * @brief Compile-time mapping between data element types and container types.
+ *
+ * Maps core element types (`Mask2D`, `Line2D`, `Point2D<float>`, `float`, `ClockTicks`) to
+ * their default `DataManager` container types and projects container types back to their
+ * `DataTraits::element_type`, along with SFINAE-safe detection (`has_element_type_v`) for
+ * containers exposing `elements()`.
+ *
+ * @note Owns static compile-time element/container correspondence only; runtime
+ *       `std::type_index` lookups live in `ContainerTypeIndex.hpp`.
+ */
 
 #ifndef NEURALYZER_CONTAINER_ELEMENT_MAPPING_HPP
 #define NEURALYZER_CONTAINER_ELEMENT_MAPPING_HPP
 
+#include "ContainerConcepts.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
 
 #include <memory>
@@ -14,6 +25,7 @@ class DigitalEventSeries;
 class DigitalIntervalSeries;
 class LineData;
 class MaskData;
+class MediaData;
 class PointData;
 class RaggedAnalogTimeSeries;
 class TensorData;
@@ -82,7 +94,10 @@ using ContainerPtr_t = typename ContainerFor<Element>::container_ptr;
 // Container type → element type
 // ============================================================================
 
-/// @brief Maps container types to their element types.
+/// @brief Maps container types to their payload element types (`DataTraits::element_type`).
+/// @note Projects the stored payload type (e.g., `float` for `AnalogTimeSeries`, `Mask2D` for
+///       `MaskData`), which is distinct from view-wrapper element structs (e.g., `TimeValuePoint`,
+///       `ClockTicksWithId`) used by range filters and view collectors.
 template<typename ContainerType>
 struct ElementFor;
 
@@ -99,11 +114,8 @@ using ElementFor_t = typename ElementFor<Container>::type;
 // SFINAE helpers
 // ============================================================================
 
-/// @brief Concept for containers that provide an elements() method.
-template<typename T>
-concept HasElements = requires(T const & t) {
-    { t.elements() };
-};
+/// @brief Re-export `Neuralyzer::Concepts::HasElements` in `Neuralyzer::TypeTraits`.
+using Neuralyzer::Concepts::HasElements;
 
 /// @brief SFINAE-safe ElementFor; yields void for unsupported containers.
 template<typename Container, typename = void>

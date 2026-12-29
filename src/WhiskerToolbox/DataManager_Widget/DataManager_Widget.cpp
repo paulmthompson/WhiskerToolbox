@@ -32,8 +32,7 @@
 #include "Commands/Identity/DeleteData.hpp"
 #include "Commands/UpsampleTimeFrame.hpp"
 #include "Commands/register_core_commands.hpp"
-#include "DataManager/utils/ContainerTypeIndex.hpp"
-#include "DataManager/utils/DataTypeIndexBridge.hpp"
+#include "DataManager/DataManagerTypes.hpp"
 
 #include <rfl/json.hpp>
 
@@ -127,17 +126,9 @@ DataManager_Widget::DataManager_Widget(
                 this, [this](QString const & key) {
                     if (_selection_context) {
                         SelectionSource const source{EditorInstanceId(_state->getInstanceId()), QStringLiteral("feature_table")};
-                        QString type_str;
-                        try {
-                            auto const dm_type = _data_manager->getType(key.toStdString());
-                            auto const container =
-                                    Neuralyzer::TypeTraits::dmDataTypeToContainerTypeIndex(dm_type);
-                            type_str = QString::fromStdString(
-                                    Neuralyzer::TypeTraits::TypeIndexMapper::containerToString(container));
-                        } catch (...) {
-                            type_str = QString::fromStdString(
-                                    convert_data_type_to_string(_data_manager->getType(key.toStdString())));
-                        }
+                        auto const dm_type = _data_manager->getType(key.toStdString());
+                        auto const type_str = QString::fromStdString(
+                                std::string{dataTypeClassName(dm_type)});
                         _selection_context->setDataFocus(SelectedDataKey(key), type_str, source);
                     }
                 });

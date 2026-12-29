@@ -3,6 +3,7 @@
 
 #include "DataManagerTemporalSubset.hpp"
 
+#include "ContainerConcepts.hpp"
 #include "DataManager/DataManager.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
@@ -28,11 +29,6 @@
 
 namespace {
 
-template<typename T>
-[[nodiscard]] constexpr bool isUnsupportedTemporalSubsetType() {
-    return std::is_same_v<T, MediaData> || std::is_same_v<T, TensorData>;
-}
-
 [[nodiscard]] std::optional<DataTypeVariant>
 createTemporalSubsetImpl(DataTypeVariant const & source,
                          TimeFrameInterval const & interval,
@@ -47,19 +43,7 @@ createTemporalSubsetImpl(DataTypeVariant const & source,
                     return std::nullopt;
                 }
 
-                if constexpr (isUnsupportedTemporalSubsetType<T>()) {
-                    error_message =
-                            "createTemporalSubset: temporal subset is not supported for " +
-                            std::string(typeid(T).name()) + " in v1";
-                    spdlog::warn("{}", error_message);
-                    return std::nullopt;
-                } else if constexpr (std::is_same_v<T, AnalogTimeSeries> ||
-                                     std::is_same_v<T, DigitalEventSeries> ||
-                                     std::is_same_v<T, DigitalIntervalSeries> ||
-                                     std::is_same_v<T, MaskData> ||
-                                     std::is_same_v<T, LineData> ||
-                                     std::is_same_v<T, PointData> ||
-                                     std::is_same_v<T, RaggedAnalogTimeSeries>) {
+                if constexpr (Neuralyzer::Concepts::ClockTicksViewableContainer<T>) {
                     if constexpr (std::is_same_v<T, DigitalEventSeries>) {
                         if (ptr->storesRelativeTimes()) {
                             error_message =
@@ -89,8 +73,8 @@ createTemporalSubsetImpl(DataTypeVariant const & source,
                             ClockTicks{interval.end.getValue()});
                 } else {
                     error_message =
-                            "createTemporalSubset: unhandled data type " +
-                            std::string(typeid(T).name());
+                            "createTemporalSubset: temporal subset is not supported for " +
+                            std::string(Neuralyzer::TypeTraits::container_name_v<T>) + " in v1";
                     spdlog::warn("{}", error_message);
                     return std::nullopt;
                 }

@@ -1,6 +1,15 @@
 /**
  * @file DataTypeTraits.hpp
- * @brief Compile-time traits, concepts, and consteval metadata queries for DataObject containers
+ * @brief Compile-time traits, concepts, and consteval metadata queries for DataObject containers.
+ *
+ * Defines the intrusive `DataTypeTraitsBase` interface and `HasDataTraits` concept so every
+ * concrete container advertises its element type, canonical C++ class name, `DM_DataType`
+ * category, and structural properties (`is_ragged`, `is_temporal`, `has_entity_ids`,
+ * `is_spatial`) at compile time without requiring a central registry or concrete headers.
+ *
+ * @note Intentionally limited to zero-dependency compile-time traits over `DataTypeEnum`;
+ *       runtime `std::type_index` tables, string formatting/parsing, and container storage
+ *       live in upper-tier libraries.
  */
 #ifndef NEURALYZER_DATA_TYPE_TRAITS_HPP
 #define NEURALYZER_DATA_TYPE_TRAITS_HPP
@@ -31,7 +40,7 @@ struct DataTypeTraitsBase {
     /// Canonical C++ container class name (e.g., "MaskData", "TensorData")
     static constexpr std::string_view type_name{};
 
-    /// Corresponding DataManager DM_DataType enumerator
+    /// Corresponding DM_DataType enumerator
     static constexpr DM_DataType dm_data_type = DM_DataType::Unknown;
 
     /// True if container can hold multiple elements per time point
@@ -58,9 +67,12 @@ concept HasDataTraits = requires {
     typename T::DataTraits;
     typename T::DataTraits::container_type;
     typename T::DataTraits::element_type;
+    { T::DataTraits::type_name } -> std::convertible_to<std::string_view>;
+    { T::DataTraits::dm_data_type } -> std::convertible_to<DM_DataType>;
     { T::DataTraits::is_ragged } -> std::convertible_to<bool>;
     { T::DataTraits::is_temporal } -> std::convertible_to<bool>;
     { T::DataTraits::has_entity_ids } -> std::convertible_to<bool>;
+    { T::DataTraits::is_spatial } -> std::convertible_to<bool>;
 };
 
 /**
@@ -110,7 +122,7 @@ template<HasDataTraits Container>
 }
 
 /**
- * @brief Compile-time DataManager DM_DataType mapping for @p Container.
+ * @brief Compile-time DM_DataType mapping for @p Container.
  *
  * Evaluated strictly at compile time; fails via static_assert if DataTraits::dm_data_type is Unknown.
  */

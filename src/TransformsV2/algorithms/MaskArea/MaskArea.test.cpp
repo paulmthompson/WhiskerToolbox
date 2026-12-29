@@ -461,17 +461,17 @@ TEST_CASE("TransformsV2 - Container Traits", "[transforms][v2][traits]") {
 
 TEST_CASE("TransformsV2 - Type Index Mapper", "[transforms][v2][traits]") {
     // Test runtime type mapping
-    auto container_type = TypeIndexMapper::elementToContainer(typeid(Mask2D));
-    REQUIRE(container_type == typeid(MaskData));
+    auto const container_type = TypeIndexMapper::tryElementToContainer(typeid(Mask2D));
+    REQUIRE(container_type == std::type_index(typeid(MaskData)));
 
-    auto element_type = TypeIndexMapper::containerToElement(typeid(RaggedAnalogTimeSeries));
-    REQUIRE(element_type == typeid(float));
+    auto const element_type = TypeIndexMapper::tryContainerToElement(typeid(RaggedAnalogTimeSeries));
+    REQUIRE(element_type == std::type_index(typeid(float)));
 
-    auto name = TypeIndexMapper::containerToString(typeid(MaskData));
+    auto const name = TypeIndexMapper::containerToString(typeid(MaskData));
     REQUIRE(name == "MaskData");
 
-    auto type_from_str = TypeIndexMapper::stringToContainer("RaggedAnalogTimeSeries");
-    REQUIRE(type_from_str == typeid(RaggedAnalogTimeSeries));
+    auto const type_from_str = TypeIndexMapper::tryStringToContainer("RaggedAnalogTimeSeries");
+    REQUIRE(type_from_str == std::type_index(typeid(RaggedAnalogTimeSeries)));
 }
 
 TEST_CASE("TransformsV2 - MaskData to RaggedAnalogTimeSeries Manual", "[transforms][v2][integration]") {

@@ -4,7 +4,16 @@
 /**
  * @file MultiInputKeyResolver.hpp
  * @brief Helpers for resolving ordered DataManager keys for binary transforms.
+ *
+ * Maps a focused primary container type and user-selected secondary key to the exact
+ * `(input_key, additional_input_keys[0])` slot order expected by registered binary
+ * transforms, reusing `individualInputToContainerType` from `TypeChainResolver.hpp`.
+ *
+ * @note Owns key-slot ordering over `ElementRegistry` metadata only; does not mutate
+ *       `DataManager` or execute transforms.
  */
+
+#include "TransformsV2/core/TypeChainResolver.hpp"
 
 #include <optional>
 #include <span>
@@ -29,13 +38,6 @@ struct MultiInputTransformInfo {
  */
 [[nodiscard]] std::optional<MultiInputTransformInfo>
 getMultiInputTransformInfo(std::string const & transform_name);
-
-/**
- * @brief Map an individual input type (element or container) to a container type_index.
- * @param individual_type Element or container type from registry metadata
- * @return Container type_index suitable for DataManager key filtering
- */
-[[nodiscard]] std::type_index individualInputToContainerType(std::type_index individual_type);
 
 /**
  * @brief Determine the secondary container type for a binary transform.

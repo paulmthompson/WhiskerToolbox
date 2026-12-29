@@ -67,6 +67,22 @@ using namespace Neuralyzer::Transforms::V2;
 using namespace Neuralyzer::Transforms::V2::Examples;
 using namespace Neuralyzer::TypeTraits;
 
+namespace {
+
+std::type_index requireContainer(std::string_view name) {
+    auto const mapped = TypeIndexMapper::tryStringToContainer(name);
+    REQUIRE(mapped.has_value());
+    return mapped.value();
+}
+
+std::type_index requireElement(std::type_index container) {
+    auto const mapped = TypeIndexMapper::tryContainerToElement(container);
+    REQUIRE(mapped.has_value());
+    return mapped.value();
+}
+
+}// namespace
+
 // ============================================================================
 // Test Fixture
 // ============================================================================
@@ -259,8 +275,8 @@ TEST_CASE("PipelineStepListWidget discovers transforms for input types",
     auto & registry = ElementRegistry::instance();
 
     SECTION("MaskData input type finds Mask transforms") {
-        auto container_type = TypeIndexMapper::stringToContainer("MaskData");
-        auto element_type = TypeIndexMapper::containerToElement(container_type);
+        auto container_type = requireContainer("MaskData");
+        auto element_type = requireElement(container_type);
 
         PipelineStepListWidget widget;
         widget.setInputType(element_type, container_type);
@@ -281,8 +297,8 @@ TEST_CASE("PipelineStepListWidget discovers transforms for input types",
     }
 
     SECTION("LineData input type finds Line transforms") {
-        auto container_type = TypeIndexMapper::stringToContainer("LineData");
-        auto element_type = TypeIndexMapper::containerToElement(container_type);
+        auto container_type = requireContainer("LineData");
+        auto element_type = requireElement(container_type);
 
         auto names = registry.getTransformsForInputType(element_type);
         REQUIRE_FALSE(names.empty());
@@ -304,7 +320,7 @@ TEST_CASE("PipelineStepListWidget discovers transforms for input types",
     }
 
     SECTION("AnalogTimeSeries input type finds container transforms") {
-        auto container_type = TypeIndexMapper::stringToContainer("AnalogTimeSeries");
+        auto container_type = requireContainer("AnalogTimeSeries");
 
         auto container_names = registry.getContainerTransformsForInputType(container_type);
         REQUIRE_FALSE(container_names.empty());
@@ -320,8 +336,8 @@ TEST_CASE("PipelineStepListWidget discovers transforms for input types",
     }
 
     SECTION("addStep succeeds for valid transform name") {
-        auto container_type = TypeIndexMapper::stringToContainer("MaskData");
-        auto element_type = TypeIndexMapper::containerToElement(container_type);
+        auto container_type = requireContainer("MaskData");
+        auto element_type = requireElement(container_type);
 
         PipelineStepListWidget widget;
         widget.setInputType(element_type, container_type);
@@ -332,8 +348,8 @@ TEST_CASE("PipelineStepListWidget discovers transforms for input types",
     }
 
     SECTION("addStep fails for invalid transform name") {
-        auto container_type = TypeIndexMapper::stringToContainer("MaskData");
-        auto element_type = TypeIndexMapper::containerToElement(container_type);
+        auto container_type = requireContainer("MaskData");
+        auto element_type = requireElement(container_type);
 
         PipelineStepListWidget widget;
         widget.setInputType(element_type, container_type);
@@ -343,8 +359,8 @@ TEST_CASE("PipelineStepListWidget discovers transforms for input types",
     }
 
     SECTION("addStep updates output type correctly") {
-        auto container_type = TypeIndexMapper::stringToContainer("MaskData");
-        auto element_type = TypeIndexMapper::containerToElement(container_type);
+        auto container_type = requireContainer("MaskData");
+        auto element_type = requireElement(container_type);
 
         PipelineStepListWidget widget;
         widget.setInputType(element_type, container_type);
@@ -359,8 +375,8 @@ TEST_CASE("PipelineStepListWidget discovers transforms for input types",
     }
 
     SECTION("Multiple steps chain types correctly") {
-        auto container_type = TypeIndexMapper::stringToContainer("LineData");
-        auto element_type = TypeIndexMapper::containerToElement(container_type);
+        auto container_type = requireContainer("LineData");
+        auto element_type = requireElement(container_type);
 
         PipelineStepListWidget widget;
         widget.setInputType(element_type, container_type);
@@ -375,8 +391,8 @@ TEST_CASE("PipelineStepListWidget discovers transforms for input types",
     }
 
     SECTION("Type chain validation marks incompatible steps") {
-        auto container_type = TypeIndexMapper::stringToContainer("LineData");
-        auto element_type = TypeIndexMapper::containerToElement(container_type);
+        auto container_type = requireContainer("LineData");
+        auto element_type = requireElement(container_type);
 
         PipelineStepListWidget widget;
         widget.setInputType(element_type, container_type);
@@ -394,8 +410,8 @@ TEST_CASE("PipelineStepListWidget discovers transforms for input types",
     }
 
     SECTION("clearSteps empties the pipeline") {
-        auto container_type = TypeIndexMapper::stringToContainer("MaskData");
-        auto element_type = TypeIndexMapper::containerToElement(container_type);
+        auto container_type = requireContainer("MaskData");
+        auto element_type = requireElement(container_type);
 
         PipelineStepListWidget widget;
         widget.setInputType(element_type, container_type);
@@ -408,8 +424,8 @@ TEST_CASE("PipelineStepListWidget discovers transforms for input types",
     }
 
     SECTION("RaggedAnalogTimeSeries input finds float element transforms") {
-        auto container_type = TypeIndexMapper::stringToContainer("RaggedAnalogTimeSeries");
-        auto element_type = TypeIndexMapper::containerToElement(container_type);
+        auto container_type = requireContainer("RaggedAnalogTimeSeries");
+        auto element_type = requireElement(container_type);
 
         // float element type should find ZScoreNormalizeV2
         auto names = registry.getTransformsForInputType(element_type);
@@ -933,19 +949,21 @@ TEST_CASE("ElementRegistry has expected transforms registered",
     }
 
     SECTION("TypeIndexMapper resolves all expected container types") {
-        CHECK_NOTHROW(TypeIndexMapper::stringToContainer("MaskData"));
-        CHECK_NOTHROW(TypeIndexMapper::stringToContainer("LineData"));
-        CHECK_NOTHROW(TypeIndexMapper::stringToContainer("PointData"));
-        CHECK_NOTHROW(TypeIndexMapper::stringToContainer("AnalogTimeSeries"));
-        CHECK_NOTHROW(TypeIndexMapper::stringToContainer("RaggedAnalogTimeSeries"));
-        CHECK_NOTHROW(TypeIndexMapper::stringToContainer("DigitalEventSeries"));
-        CHECK_NOTHROW(TypeIndexMapper::stringToContainer("DigitalIntervalSeries"));
+        CHECK(TypeIndexMapper::tryStringToContainer("MaskData").has_value());
+        CHECK(TypeIndexMapper::tryStringToContainer("LineData").has_value());
+        CHECK(TypeIndexMapper::tryStringToContainer("PointData").has_value());
+        CHECK(TypeIndexMapper::tryStringToContainer("AnalogTimeSeries").has_value());
+        CHECK(TypeIndexMapper::tryStringToContainer("RaggedAnalogTimeSeries").has_value());
+        CHECK(TypeIndexMapper::tryStringToContainer("DigitalEventSeries").has_value());
+        CHECK(TypeIndexMapper::tryStringToContainer("DigitalIntervalSeries").has_value());
+        CHECK(TypeIndexMapper::tryStringToContainer("TensorData").has_value());
+        CHECK(TypeIndexMapper::tryStringToContainer("MediaData").has_value());
     }
 
     SECTION("TypeIndexMapper round-trips container string -> type -> element -> container") {
-        auto container = TypeIndexMapper::stringToContainer("MaskData");
-        auto element = TypeIndexMapper::containerToElement(container);
-        auto back_to_container = TypeIndexMapper::elementToContainer(element);
+        auto const container = requireContainer("MaskData");
+        auto const element = requireElement(container);
+        auto const back_to_container = TypeIndexMapper::tryElementToContainer(element);
         CHECK(back_to_container == container);
     }
 }
@@ -958,7 +976,7 @@ TEST_CASE("resolveTypeChain produces correct per-step type info",
           "[TransformsV2Widget][TypeChainResolver]") {
 
     SECTION("Empty step list returns input types unchanged") {
-        auto container = TypeIndexMapper::stringToContainer("MaskData");
+        auto container = requireContainer("MaskData");
         auto result = resolveTypeChain(container, {});
 
         CHECK(result.all_valid);
@@ -967,7 +985,7 @@ TEST_CASE("resolveTypeChain produces correct per-step type info",
     }
 
     SECTION("Single element transform: MaskData -> CalculateMaskArea -> RaggedAnalogTimeSeries") {
-        auto container = TypeIndexMapper::stringToContainer("MaskData");
+        auto container = requireContainer("MaskData");
         std::vector<std::string> names = {"CalculateMaskArea"};
 
         auto result = resolveTypeChain(container, names);
@@ -980,7 +998,7 @@ TEST_CASE("resolveTypeChain produces correct per-step type info",
     }
 
     SECTION("Two-step chain: MaskData -> CalculateMaskArea -> SumReduction -> AnalogTimeSeries") {
-        auto container = TypeIndexMapper::stringToContainer("MaskData");
+        auto container = requireContainer("MaskData");
         std::vector<std::string> names = {"CalculateMaskArea", "SumReduction"};
 
         auto result = resolveTypeChain(container, names);
@@ -1000,11 +1018,11 @@ TEST_CASE("resolveTypeChain produces correct per-step type info",
         CHECK(result.steps[1].is_valid);
 
         // Final output should be AnalogTimeSeries
-        CHECK(result.output_container_type == TypeIndexMapper::stringToContainer("AnalogTimeSeries"));
+        CHECK(result.output_container_type == requireContainer("AnalogTimeSeries"));
     }
 
     SECTION("Type mismatch marks step as invalid") {
-        auto container = TypeIndexMapper::stringToContainer("MaskData");
+        auto container = requireContainer("MaskData");
         // SumReduction expects float input, not Mask2D
         std::vector<std::string> names = {"SumReduction"};
 
@@ -1016,7 +1034,7 @@ TEST_CASE("resolveTypeChain produces correct per-step type info",
     }
 
     SECTION("AnalogTimeSeries preserves non-ragged container for float transforms") {
-        auto container = TypeIndexMapper::stringToContainer("AnalogTimeSeries");
+        auto container = requireContainer("AnalogTimeSeries");
         // ZScoreNormalizeV2 is float -> float, non-time-grouped
         std::vector<std::string> names = {"ZScoreNormalizeV2"};
 
@@ -1026,11 +1044,11 @@ TEST_CASE("resolveTypeChain produces correct per-step type info",
         CHECK(result.all_valid);
         CHECK(result.steps[0].input_type_name == "AnalogTimeSeries");
         CHECK(result.steps[0].output_type_name == "AnalogTimeSeries");
-        CHECK(result.output_container_type == TypeIndexMapper::stringToContainer("AnalogTimeSeries"));
+        CHECK(result.output_container_type == requireContainer("AnalogTimeSeries"));
     }
 
     SECTION("RaggedAnalogTimeSeries preserves ragged container for float transforms") {
-        auto container = TypeIndexMapper::stringToContainer("RaggedAnalogTimeSeries");
+        auto container = requireContainer("RaggedAnalogTimeSeries");
         // ZScoreNormalizeV2 is float -> float, non-time-grouped
         std::vector<std::string> names = {"ZScoreNormalizeV2"};
 
@@ -1040,11 +1058,11 @@ TEST_CASE("resolveTypeChain produces correct per-step type info",
         CHECK(result.all_valid);
         CHECK(result.steps[0].input_type_name == "RaggedAnalogTimeSeries");
         CHECK(result.steps[0].output_type_name == "RaggedAnalogTimeSeries");
-        CHECK(result.output_container_type == TypeIndexMapper::stringToContainer("RaggedAnalogTimeSeries"));
+        CHECK(result.output_container_type == requireContainer("RaggedAnalogTimeSeries"));
     }
 
     SECTION("Line transform chain: LineData -> CalculateLineAngle -> RaggedAnalogTimeSeries") {
-        auto container = TypeIndexMapper::stringToContainer("LineData");
+        auto container = requireContainer("LineData");
         std::vector<std::string> names = {"CalculateLineAngle"};
 
         auto result = resolveTypeChain(container, names);
@@ -1056,7 +1074,7 @@ TEST_CASE("resolveTypeChain produces correct per-step type info",
     }
 
     SECTION("Unknown transform name marks step invalid") {
-        auto container = TypeIndexMapper::stringToContainer("MaskData");
+        auto container = requireContainer("MaskData");
         std::vector<std::string> names = {"NonExistentTransform"};
 
         auto result = resolveTypeChain(container, names);
@@ -1076,8 +1094,8 @@ TEST_CASE("MultiInputKeyResolver orders keys for binary transforms",
           "[TransformsV2Widget][MultiInput][resolver]") {
 
     SECTION("CalculateLineMinPointDistance with LineData primary") {
-        auto const line_container = TypeIndexMapper::stringToContainer("LineData");
-        auto const point_container = TypeIndexMapper::stringToContainer("PointData");
+        auto const line_container = requireContainer("LineData");
+        auto const point_container = requireContainer("PointData");
         auto const info = getMultiInputTransformInfo("CalculateLineMinPointDistance");
         REQUIRE(info.has_value());
 
@@ -1093,8 +1111,8 @@ TEST_CASE("MultiInputKeyResolver orders keys for binary transforms",
     }
 
     SECTION("CalculateLineMinPointDistance with PointData primary swaps order") {
-        auto const line_container = TypeIndexMapper::stringToContainer("LineData");
-        auto const point_container = TypeIndexMapper::stringToContainer("PointData");
+        auto const line_container = requireContainer("LineData");
+        auto const point_container = requireContainer("PointData");
         auto const info = getMultiInputTransformInfo("CalculateLineMinPointDistance");
         REQUIRE(info.has_value());
 
@@ -1110,7 +1128,7 @@ TEST_CASE("MultiInputKeyResolver orders keys for binary transforms",
     }
 
     SECTION("Reject identical primary and secondary keys") {
-        auto const line_container = TypeIndexMapper::stringToContainer("LineData");
+        auto const line_container = requireContainer("LineData");
         auto const info = getMultiInputTransformInfo("ClipLineAtReference");
         REQUIRE(info.has_value());
 
@@ -1124,7 +1142,7 @@ TEST_CASE("resolveTypeChain accepts binary transforms for either input type",
           "[TransformsV2Widget][MultiInput][typechain]") {
 
     SECTION("LineData focus + CalculateLineMinPointDistance is valid") {
-        auto container = TypeIndexMapper::stringToContainer("LineData");
+        auto container = requireContainer("LineData");
         std::vector<std::string> names = {"CalculateLineMinPointDistance"};
         auto result = resolveTypeChain(container, names);
         REQUIRE(result.steps.size() == 1);
@@ -1133,7 +1151,7 @@ TEST_CASE("resolveTypeChain accepts binary transforms for either input type",
     }
 
     SECTION("PointData focus + CalculateLineMinPointDistance is valid") {
-        auto container = TypeIndexMapper::stringToContainer("PointData");
+        auto container = requireContainer("PointData");
         std::vector<std::string> names = {"CalculateLineMinPointDistance"};
         auto result = resolveTypeChain(container, names);
         REQUIRE(result.steps.size() == 1);
@@ -1147,8 +1165,8 @@ TEST_CASE("PipelineStepListWidget tracks multi-input step state",
 
     QtAppFixture const qt;
 
-    auto container_type = TypeIndexMapper::stringToContainer("LineData");
-    auto element_type = TypeIndexMapper::containerToElement(container_type);
+    auto container_type = requireContainer("LineData");
+    auto element_type = requireElement(container_type);
 
     PipelineStepListWidget widget;
     widget.setInputType(element_type, container_type);
@@ -1265,15 +1283,15 @@ TEST_CASE("Widget binary execution path — SpikeWaveformExtraction",
     events->setTimeFrame(time_frame);
     dm.setData<DigitalEventSeries>("spikes", events, TimeKey("default"));
 
-    auto const tensor_container = TypeIndexMapper::stringToContainer("TensorData");
-    auto const event_container = TypeIndexMapper::stringToContainer("DigitalEventSeries");
+    auto const tensor_container = requireContainer("TensorData");
+    auto const event_container = requireContainer("DigitalEventSeries");
     auto const info = getMultiInputTransformInfo("SpikeWaveformExtraction");
     REQUIRE(info.has_value());
 
     SECTION("resolveTypeChain accepts TensorData or DigitalEventSeries focus") {
         std::vector<std::string> const names = {"SpikeWaveformExtraction"};
         for (auto const * container_name: {"TensorData", "DigitalEventSeries"}) {
-            auto const container = TypeIndexMapper::stringToContainer(container_name);
+            auto const container = requireContainer(container_name);
             auto result = resolveTypeChain(container, names);
             REQUIRE(result.steps.size() == 1);
             CHECK(result.steps[0].is_valid);

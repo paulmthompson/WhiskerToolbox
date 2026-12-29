@@ -4,11 +4,11 @@
  *
  * Walks an ordered sequence of element or container transform step names against `ElementRegistry`
  * metadata to resolve intermediate container/element types and raggedness transitions without
- * instantiating or executing on data. Also checks whether an assembled `TransformPipeline`
+ * requiring live container instances. Also checks whether an assembled `TransformPipeline`
  * (including an optional terminal `RangeReductionRegistry` step) yields a `float`-compatible result.
  *
- * @note Owns static pipeline type validation only; does not execute transforms, inspect live
- *       container instances, or depend on `DataManager`.
+ * @note Inspects `ElementRegistry` metadata and static container/element mappings only;
+ *       does not execute transforms or access `DataManager` state.
  */
 
 #ifndef NEURALYZER_V2_TYPE_CHAIN_RESOLVER_HPP
@@ -44,6 +44,14 @@ struct TypeChainResult {
     std::type_index output_container_type{typeid(void)};
     bool all_valid = true;
 };
+
+/**
+ * @brief Map an individual registry input type (element or container) to its container type_index.
+ * @param individual_type Element or container type from `ElementRegistry` metadata.
+ * @return Corresponding container `std::type_index` (or @p individual_type if already a container).
+ */
+[[nodiscard]] std::type_index individualInputToContainerType(
+        std::type_index individual_type) noexcept;
 
 /**
  * @brief Resolve the type chain for a sequence of transform names

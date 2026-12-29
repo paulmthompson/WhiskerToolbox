@@ -3,6 +3,7 @@
 
 #include "DataManagerMerge.hpp"
 
+#include "ContainerConcepts.hpp"
 #include "DataManager/DataManager.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
@@ -77,11 +78,7 @@ mergeOverwriteDataImpl(DataManager & dm,
                     return std::nullopt;
                 }
 
-                if constexpr (requires(DataT const & source, DataT & target) {
-                                  {
-                                      source.mergeOverwriteTo(target, NotifyObservers::Yes)
-                                  } -> std::same_as<std::optional<std::size_t>>;
-                              }) {
+                if constexpr (Neuralyzer::Concepts::MergeOverwriteCapable<DataT>) {
                     auto const source_time_frame = src_ptr->getTimeFrame();
                     auto const target_time_frame = dst_ptr->getTimeFrame();
                     if (!source_time_frame || !target_time_frame ||
@@ -123,7 +120,7 @@ mergeOverwriteDataImpl(DataManager & dm,
                 } else {
                     error_message =
                             "mergeOverwriteData: overwrite merge is not supported for " +
-                            std::string(typeid(DataT).name());
+                            std::string(Neuralyzer::TypeTraits::container_name_v<DataT>);
                     spdlog::warn("{}", error_message);
                     return std::nullopt;
                 }
@@ -140,11 +137,7 @@ bool supportsMergeOverwrite(DataTypeVariant const & source) {
                     return false;
                 }
                 using DataT = std::decay_t<decltype(*src_ptr)>;
-                return requires(DataT const & src, DataT & target) {
-                    {
-                        src.mergeOverwriteTo(target, NotifyObservers::Yes)
-                    } -> std::same_as<std::optional<std::size_t>>;
-                };
+                return Neuralyzer::Concepts::MergeOverwriteCapable<DataT>;
             },
             source);
 }

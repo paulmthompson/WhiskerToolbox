@@ -50,7 +50,7 @@ public:
 #include "TypeTraits/DataTypeTraits.hpp"
 
 // Query traits
-using namespace WhiskerToolbox::TypeTraits;
+using namespace Neuralyzer::TypeTraits;
 
 static_assert(is_ragged_v<MaskData>, "MaskData should be ragged");
 using ElementType = element_type_t<MaskData>;  // Mask2D
@@ -106,7 +106,7 @@ All container types should define these properties:
 ```cpp
 class MyNewContainer {
 public:
-    struct DataTraits : WhiskerToolbox::TypeTraits::DataTypeTraitsBase<MyNewContainer, MyElement> {
+    struct DataTraits : Neuralyzer::TypeTraits::DataTypeTraitsBase<MyNewContainer, MyElement> {
         static constexpr bool is_ragged = false;
         static constexpr bool is_temporal = true;
         static constexpr bool has_entity_ids = false;
@@ -122,8 +122,8 @@ public:
 ```cpp
 #include "TypeTraits/DataTypeTraits.hpp"
 
-static_assert(WhiskerToolbox::TypeTraits::HasDataTraits<MyNewContainer>);
-static_assert(!WhiskerToolbox::TypeTraits::is_ragged_v<MyNewContainer>);
+static_assert(Neuralyzer::TypeTraits::HasDataTraits<MyNewContainer>);
+static_assert(!Neuralyzer::TypeTraits::is_ragged_v<MyNewContainer>);
 ```
 
 ## Integration with Transform System
@@ -136,7 +136,7 @@ The transform system (`DataManager/utils/ContainerElementMapping.hpp`) uses thes
 ```cpp
 // ContainerElementMapping queries DataTraits for container → element mapping
 template<typename T>
-inline constexpr bool is_ragged_v = WhiskerToolbox::TypeTraits::is_ragged_v<T>;
+inline constexpr bool is_ragged_v = Neuralyzer::TypeTraits::is_ragged_v<T>;
 ```
 
 ## Future Extensions
