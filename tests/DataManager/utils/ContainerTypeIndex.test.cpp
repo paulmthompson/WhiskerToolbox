@@ -94,15 +94,15 @@ static_assert(DigitalEventSeries::DataTraits::has_entity_ids);
 static_assert(!has_element_type_v<MediaData>);
 static_assert(!has_element_type_v<TensorData>);
 
-static_assert(TypeIndexMapper::containerToString<MediaData>() == "MediaData");
-static_assert(TypeIndexMapper::containerToString<PointData>() == "PointData");
-static_assert(TypeIndexMapper::containerToString<LineData>() == "LineData");
-static_assert(TypeIndexMapper::containerToString<MaskData>() == "MaskData");
-static_assert(TypeIndexMapper::containerToString<DigitalEventSeries>() == "DigitalEventSeries");
-static_assert(TypeIndexMapper::containerToString<DigitalIntervalSeries>() == "DigitalIntervalSeries");
-static_assert(TypeIndexMapper::containerToString<AnalogTimeSeries>() == "AnalogTimeSeries");
-static_assert(TypeIndexMapper::containerToString<RaggedAnalogTimeSeries>() == "RaggedAnalogTimeSeries");
-static_assert(TypeIndexMapper::containerToString<TensorData>() == "TensorData");
+static_assert(containerToString<MediaData>() == "MediaData");
+static_assert(containerToString<PointData>() == "PointData");
+static_assert(containerToString<LineData>() == "LineData");
+static_assert(containerToString<MaskData>() == "MaskData");
+static_assert(containerToString<DigitalEventSeries>() == "DigitalEventSeries");
+static_assert(containerToString<DigitalIntervalSeries>() == "DigitalIntervalSeries");
+static_assert(containerToString<AnalogTimeSeries>() == "AnalogTimeSeries");
+static_assert(containerToString<RaggedAnalogTimeSeries>() == "RaggedAnalogTimeSeries");
+static_assert(containerToString<TensorData>() == "TensorData");
 
 static_assert(containerToDmDataType<MediaData>() == DM_DataType::Media);
 static_assert(containerToDmDataType<PointData>() == DM_DataType::Points);

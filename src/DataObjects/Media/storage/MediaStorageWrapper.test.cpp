@@ -376,7 +376,7 @@ TEST_CASE("MediaData - Storage-backed construction, version contract, and worker
         MediaData media;
         REQUIRE(media.getStorageType() == MediaStorageType::Empty);
         REQUIRE(media.getMediaType() == MediaData::MediaType::Video);
-        REQUIRE(MediaData::dmDataType() == DM_DataType::Media);
+        REQUIRE(Neuralyzer::TypeTraits::containerToDmDataType<MediaData>() == DM_DataType::Media);
         REQUIRE(media.getTotalFrameCount() == 0);
         REQUIRE(media.version() == 1U);
         REQUIRE(media.findNearestSnapFrame(17) == 17);
@@ -391,7 +391,7 @@ TEST_CASE("MediaData - Storage-backed construction, version contract, and worker
         MediaData media(MediaStorageWrapper{std::move(storage)});
         REQUIRE(media.getStorageType() == MediaStorageType::InMemory);
         REQUIRE(media.getMediaType() == MediaData::MediaType::Images);
-        REQUIRE(MediaData::dmDataType() == DM_DataType::Media);
+        REQUIRE(Neuralyzer::TypeTraits::containerToDmDataType<MediaData>() == DM_DataType::Media);
         REQUIRE(media.getWidth() == 4);
         REQUIRE(media.getHeight() == 2);
         REQUIRE(media.getTotalFrameCount() == 2);
@@ -563,7 +563,7 @@ TEST_CASE("ImageSequenceMediaStorage - Directory load, frame decode, and MediaDa
         MediaData media(MediaStorageWrapper{ImageSequenceMediaStorage{{p0, p1}}});
         REQUIRE(media.getStorageType() == MediaStorageType::Images);
         REQUIRE(media.getMediaType() == MediaData::MediaType::Images);
-        REQUIRE(MediaData::dmDataType() == DM_DataType::Media);
+        REQUIRE(Neuralyzer::TypeTraits::containerToDmDataType<MediaData>() == DM_DataType::Media);
         REQUIRE(media.getTotalFrameCount() == 2);
         REQUIRE(media.GetFrameID(0) == "frame_0010.png");
         REQUIRE(media.GetFrameID(1) == "frame_0025.png");
@@ -604,7 +604,7 @@ TEST_CASE("VideoMediaStorage - Basic MediaData wrapper contracts",
     MediaData media(MediaStorageWrapper{VideoMediaStorage{}});
     REQUIRE(media.getStorageType() == MediaStorageType::Video);
     REQUIRE(media.getMediaType() == MediaData::MediaType::Video);
-    REQUIRE(MediaData::dmDataType() == DM_DataType::Media);
+    REQUIRE(Neuralyzer::TypeTraits::containerToDmDataType<MediaData>() == DM_DataType::Media);
     REQUIRE(media.getTotalFrameCount() == 0);
     REQUIRE(media.version() == 1U);
     REQUIRE(media.GetFrameID(5) == "5");
@@ -620,7 +620,7 @@ TEST_CASE("HDF5MediaStorage - Basic MediaData wrapper contracts",
     MediaData media(MediaStorageWrapper{HDF5MediaStorage{}});
     REQUIRE(media.getStorageType() == MediaStorageType::HDF5);
     REQUIRE(media.getMediaType() == MediaData::MediaType::HDF5);
-    REQUIRE(MediaData::dmDataType() == DM_DataType::Media);
+    REQUIRE(Neuralyzer::TypeTraits::containerToDmDataType<MediaData>() == DM_DataType::Media);
     REQUIRE(media.getTotalFrameCount() == 0);
     REQUIRE(media.version() == 1U);
     REQUIRE(media.GetFrameID(3) == "3");

@@ -743,9 +743,9 @@ void MainWindow::processLoadedData(std::vector<DataInfo> const & data_info) {
     bool hasMediaData = false;
 
     for (auto const & data: data_info) {
-        if (data.data_class == "VideoData") {
-            hasMediaData = true;
-        } else if (data.data_class == "ImageData") {
+        if (data.data_class == "MediaData" ||
+            data.data_class == "VideoData" ||
+            data.data_class == "ImageData") {
             hasMediaData = true;
         } else if (
                 (data.data_class == "PointData") ||

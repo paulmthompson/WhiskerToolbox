@@ -907,11 +907,8 @@ std::vector<DataInfo> load_data_from_json_config(
                     auto const item_key = item.value("name", "media");
                     dm->setData<MediaData>(item_key, media_data, registration_time_key);
                     recordLoadedFileSource(dm, item_key, file_path, item);
-                    std::string const data_class =
-                            (media_data && media_data->getMediaType() == MediaData::MediaType::Images)
-                                    ? "ImageData"
-                                    : "VideoData";
-                    data_info_list.push_back({name, data_class, ""});
+                    data_info_list.push_back(
+                            {name, std::string{dataTypeClassName(DM_DataType::Media)}, ""});
                 } else {
                     std::cerr << "Failed to load media data (" << format_str << "): " << file_path
                               << " - " << result.error_message << std::endl;

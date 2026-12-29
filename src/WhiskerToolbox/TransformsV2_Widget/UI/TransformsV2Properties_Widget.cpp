@@ -601,26 +601,10 @@ std::string TransformsV2Properties_Widget::resolveDataTypeFromManager(std::strin
     }
 
     auto const dm_type = dm->getType(key);
-    switch (dm_type) {
-        case DM_DataType::Mask:
-            return "MaskData";
-        case DM_DataType::Line:
-            return "LineData";
-        case DM_DataType::Points:
-            return "PointData";
-        case DM_DataType::Analog:
-            return "AnalogTimeSeries";
-        case DM_DataType::RaggedAnalog:
-            return "RaggedAnalogTimeSeries";
-        case DM_DataType::DigitalEvent:
-            return "DigitalEventSeries";
-        case DM_DataType::DigitalInterval:
-            return "DigitalIntervalSeries";
-        case DM_DataType::Tensor:
-            return "TensorData";
-        default:
-            return {};
+    if (dm_type == DM_DataType::Unknown || dm_type == DM_DataType::Time) {
+        return {};
     }
+    return std::string{dataTypeClassName(dm_type)};
 }
 
 void TransformsV2Properties_Widget::resolveInputTypes() {

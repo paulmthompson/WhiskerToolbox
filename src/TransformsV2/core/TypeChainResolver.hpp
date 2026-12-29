@@ -1,21 +1,23 @@
 /**
  * @file TypeChainResolver.hpp
- * @brief Static type-chain resolution for transform pipelines
+ * @brief Static type-chain resolution for transform pipelines.
  *
- * Provides a data-free way to walk a sequence of transform step names
- * and resolve the input/output container types at each step.  This
- * mirrors the logic in TransformPipeline::execute() (segment compilation
- * + is_ragged tracking) but without requiring actual data, making it
- * suitable for UI validation and display.
+ * Provides a data-free way to walk a sequence of transform step names and resolve the
+ * input/output container types at each step. Mirrors the segment-compilation and
+ * ragged-container tracking of `TransformPipeline::execute()` without requiring live
+ * container instances, making it suitable for static pipeline validation and inspection.
+ *
+ * @note Inspects `ElementRegistry` metadata and static container/element mappings only;
+ *       does not execute transforms or access `DataManager` state.
  */
 
 #ifndef NEURALYZER_V2_TYPE_CHAIN_RESOLVER_HPP
 #define NEURALYZER_V2_TYPE_CHAIN_RESOLVER_HPP
 
-#include <span>         // std::span
-#include <string>       // std::string
-#include <typeindex>    // std::type_index
-#include <vector>       // std::vector
+#include <span>     // std::span
+#include <string>   // std::string
+#include <typeindex>// std::type_index
+#include <vector>   // std::vector
 
 namespace Neuralyzer::Transforms::V2 {
 
@@ -23,9 +25,9 @@ namespace Neuralyzer::Transforms::V2 {
  * @brief Per-step type resolution result
  */
 struct StepTypeInfo {
-    std::string input_type_name;   ///< Human-readable input container type
-    std::string output_type_name;  ///< Human-readable output container type
-    bool is_valid = true;          ///< Whether the step's input type matches the chain
+    std::string input_type_name; ///< Human-readable input container type
+    std::string output_type_name;///< Human-readable output container type
+    bool is_valid = true;        ///< Whether the step's input type matches the chain
 };
 
 /**
@@ -40,6 +42,14 @@ struct TypeChainResult {
     std::type_index output_container_type{typeid(void)};
     bool all_valid = true;
 };
+
+/**
+ * @brief Map an individual registry input type (element or container) to its container type_index.
+ * @param individual_type Element or container type from `ElementRegistry` metadata.
+ * @return Corresponding container `std::type_index` (or @p individual_type if already a container).
+ */
+[[nodiscard]] std::type_index individualInputToContainerType(
+        std::type_index individual_type) noexcept;
 
 /**
  * @brief Resolve the type chain for a sequence of transform names
@@ -65,6 +75,6 @@ TypeChainResult resolveTypeChain(
         std::type_index input_container_type,
         std::span<std::string const> step_names);
 
-} // namespace Neuralyzer::Transforms::V2
+}// namespace Neuralyzer::Transforms::V2
 
-#endif // NEURALYZER_V2_TYPE_CHAIN_RESOLVER_HPP
+#endif// NEURALYZER_V2_TYPE_CHAIN_RESOLVER_HPP

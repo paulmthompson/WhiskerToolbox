@@ -7,6 +7,7 @@
 
 #include "AutoParamWidget/AutoParamWidget.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DataManager/DataManagerTypes.hpp"
 #include "DataManager/utils/DataManagerKeys.hpp"
 #include "DataTypeEnum/DM_DataType.hpp"
 
@@ -28,18 +29,9 @@ dataTypesFromClassNames(std::vector<std::string> const & class_names) {
     types.reserve(class_names.size());
 
     for (auto const & name: class_names) {
-        if (name == "MediaData") {
-            types.push_back(DM_DataType::Media);
-        } else if (name == "PointData") {
-            types.push_back(DM_DataType::Points);
-        } else if (name == "MaskData") {
-            types.push_back(DM_DataType::Mask);
-        } else if (name == "LineData") {
-            types.push_back(DM_DataType::Line);
-        } else if (name == "AnalogTimeSeries") {
-            types.push_back(DM_DataType::Analog);
-        } else if (name == "TensorData") {
-            types.push_back(DM_DataType::Tensor);
+        if (auto const dt = parseDataType(name);
+            dt.has_value() && *dt != DM_DataType::Time) {
+            types.push_back(*dt);
         }
     }
 

@@ -7,11 +7,7 @@
 
 #include "TransformsV2/core/ElementRegistry.hpp"
 
-#include "DataManager/utils/ContainerTypeIndex.hpp"
-
 namespace Neuralyzer::Transforms::V2 {
-
-using Neuralyzer::TypeTraits::TypeIndexMapper;
 
 namespace {
 
@@ -27,10 +23,6 @@ std::optional<size_t> findMatchingInputSlot(
 }
 
 }// namespace
-
-std::type_index individualInputToContainerType(std::type_index individual_type) {
-    return TypeIndexMapper::tryElementToContainer(individual_type).value_or(individual_type);
-}
 
 std::optional<MultiInputTransformInfo> getMultiInputTransformInfo(std::string const & transform_name) {
     auto & registry = ElementRegistry::instance();

@@ -277,18 +277,18 @@ using ManagedContainers = TypeList<
   - Fix stale `(Video, Images, Time, Unknown)` Doxygen in `DataTypeIndexBridge.hpp` and add `class MediaData;` forward declaration to `ContainerElementMapping.hpp`.
 - [x] **Verify:** Unit tests in `tests/DataManager/utils/ContainerTypeIndex.test.cpp` and `DataTypeIndexBridge` / `DataManagerTypes` tests covering all 9 containers including `MediaData` and `RaggedAnalogTimeSeries` (`"ragged_analog"`), plus `SelectionContext` focus check for `MediaData`.
 
-### Phase 2: Eliminate Downstream String/Enum/Variant Duplication `[STANDALONE-PREREQ]`
+### Phase 2: Eliminate Downstream String/Enum/Variant Duplication `[STANDALONE-PREREQ]` — Completed
 *Deletes the 6+ hand-written copy-pasted switches and stale `Video`/`Images` checks across `DataManager` and `WhiskerToolbox`.*
 
-- [ ] **`DataManager_Widget.cpp:131–142`:** Replace `try { dmDataTypeToContainerTypeIndex → containerToString } catch { convert_data_type_to_string }` with `dataTypeClassName(dm_type)` (zero exceptions, always emits `"MediaData"`).
-- [ ] **`TransformsV2Properties_Widget.cpp:597–624`:** Replace `resolveDataTypeFromManager` switch with `dataTypeClassName(dm->getType(key))` (filter out `Unknown`/`Time`).
-- [ ] **`CommandRowWidget.cpp:25–47` & `DataSourceComboHelper.cpp:101–112`:** Replace `dataTypesFromClassNames` and `typesFromHint` with `parseDataType(name)` (fixes missing `RaggedAnalog`, `DigitalEvent`, `DigitalInterval`).
-- [ ] **`DataManager.cpp:185–192`:** Delete anonymous `variantDmDataType` duplicate; use `variantToDmDataType` (or share one helper respecting nullability).
-- [ ] **`DataManagerSnapshot.cpp:62–92,249`:** Replace 8 `entityCount` overloads with `variantElementCount` (or a single helper); fix stale `// Video, Images, Time, Unknown` comment.
-- [ ] **`DataManagerMerge.cpp:126` & `DataManagerTemporalSubset.cpp:53,93`:** Replace mangled `typeid(T).name()` with `container_name_v<T>`.
-- [ ] **Stale `Video`/`Images` UI cleanup:** Remove dead `"video"`/`"images"` branches in `Feature_Table_Widget.cpp:147,155`; audit `JsonConfigLoading.cpp:910–914` and `mainwindow.cpp:746–749` (`"VideoData"`/`"ImageData"` → `"MediaData"` or document intentional backward-compat shim); remove redundant `TypeIndexMapper::containerToString<Container>()` wrapper and one-off `MediaData::dmDataType()` (migrate test assertions to `containerToDmDataType<MediaData>()`).
-- [ ] **Deduplicate `individualInputToContainerType`:** Share one helper between `TypeChainResolver.cpp` and `MultiInputKeyResolver.cpp`.
-- [ ] **Verify:** Full build + `ctest` across `DataManager`, `TransformsV2`, `Commands`, and `WhiskerToolbox` widget tests.
+- [x] **`DataManager_Widget.cpp:131–142`:** Replace `try { dmDataTypeToContainerTypeIndex → containerToString } catch { convert_data_type_to_string }` with `dataTypeClassName(dm_type)` (zero exceptions, always emits `"MediaData"`).
+- [x] **`TransformsV2Properties_Widget.cpp:597–624`:** Replace `resolveDataTypeFromManager` switch with `dataTypeClassName(dm->getType(key))` (filter out `Unknown`/`Time`).
+- [x] **`CommandRowWidget.cpp:25–47` & `DataSourceComboHelper.cpp:101–112`:** Replace `dataTypesFromClassNames` and `typesFromHint` with `parseDataType(name)` (fixes missing `RaggedAnalog`, `DigitalEvent`, `DigitalInterval`).
+- [x] **`DataManager.cpp:185–192`:** Delete anonymous `variantDmDataType` duplicate; use `variantToDmDataType` (or share one helper respecting nullability).
+- [x] **`DataManagerSnapshot.cpp:62–92,249`:** Replace 8 `entityCount` overloads with `variantElementCount` (or a single helper); fix stale `// Video, Images, Time, Unknown` comment.
+- [x] **`DataManagerMerge.cpp:126` & `DataManagerTemporalSubset.cpp:53,93`:** Replace mangled `typeid(T).name()` with `container_name_v<T>`.
+- [x] **Stale `Video`/`Images` UI cleanup:** Remove dead `"video"`/`"images"` branches in `Feature_Table_Widget.cpp:147,155`; update `JsonConfigLoading.cpp:910–914` to emit `dataTypeClassName(DM_DataType::Media)` (`"MediaData"`) and `mainwindow.cpp:746–749` to accept `"MediaData"` (with legacy `"VideoData"`/`"ImageData"` fallback); remove redundant `TypeIndexMapper::containerToString<Container>()` wrapper and one-off `MediaData::dmDataType()` (migrate test assertions to `containerToDmDataType<MediaData>()`).
+- [x] **Deduplicate `individualInputToContainerType`:** Share one helper between `TypeChainResolver.cpp` and `MultiInputKeyResolver.cpp`.
+- [x] **Verify:** Full build + `ctest` across `DataManager`, `TransformsV2`, `Commands`, and `WhiskerToolbox` widget tests.
 
 ### Phase 3: Concept Cleanup & Structural Container Concepts `[STANDALONE-PREREQ]`
 *Fixes `TimeSeriesConcepts.hpp` symmetry bugs and replaces ad-hoc `std::is_same_v` container lists with shared structural concepts.*

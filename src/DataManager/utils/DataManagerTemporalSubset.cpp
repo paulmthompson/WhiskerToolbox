@@ -50,7 +50,7 @@ createTemporalSubsetImpl(DataTypeVariant const & source,
                 if constexpr (isUnsupportedTemporalSubsetType<T>()) {
                     error_message =
                             "createTemporalSubset: temporal subset is not supported for " +
-                            std::string(typeid(T).name()) + " in v1";
+                            std::string(Neuralyzer::TypeTraits::container_name_v<T>) + " in v1";
                     spdlog::warn("{}", error_message);
                     return std::nullopt;
                 } else if constexpr (std::is_same_v<T, AnalogTimeSeries> ||
@@ -90,7 +90,7 @@ createTemporalSubsetImpl(DataTypeVariant const & source,
                 } else {
                     error_message =
                             "createTemporalSubset: unhandled data type " +
-                            std::string(typeid(T).name());
+                            std::string(Neuralyzer::TypeTraits::container_name_v<T>);
                     spdlog::warn("{}", error_message);
                     return std::nullopt;
                 }

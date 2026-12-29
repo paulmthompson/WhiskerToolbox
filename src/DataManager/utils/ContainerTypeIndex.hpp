@@ -1,6 +1,6 @@
 /**
  * @file ContainerTypeIndex.hpp
- * @brief Runtime and compile-time `std::type_index` and string mapping for data container types
+ * @brief Runtime `std::type_index` and string mapping for data container types.
  *
  * Bridges compile-time `DataTypeTraits` with runtime `std::type_index` and string identifiers so
  * type-erased registries, pipeline resolvers, and table builders can translate between element
@@ -15,8 +15,6 @@
 #ifndef NEURALYZER_CONTAINER_TYPE_INDEX_HPP
 #define NEURALYZER_CONTAINER_TYPE_INDEX_HPP
 
-#include "TypeTraits/DataTypeTraits.hpp"
-
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,7 +22,7 @@
 
 namespace Neuralyzer::TypeTraits {
 
-/// @brief Runtime and compile-time mapping between element/container types, strings, and raggedness.
+/// @brief Runtime mapping between element/container types, strings, and raggedness.
 class TypeIndexMapper {
 public:
     /// @brief Map element type_index to default container type_index, or `std::nullopt` if unmapped.
@@ -46,12 +44,6 @@ public:
 
     /// @brief Map container type_index to element type_index.
     [[nodiscard]] static std::type_index containerToElement(std::type_index container_type);
-
-    /// @brief Compile-time canonical container name (e.g. "MaskData").
-    template<HasDataTraits Container>
-    [[nodiscard]] static consteval std::string_view containerToString() noexcept {
-        return Neuralyzer::TypeTraits::containerToString<Container>();
-    }
 
     /// @brief Runtime long container name (e.g. "MaskData") or "Unknown".
     [[nodiscard]] static std::string containerToString(std::type_index container_type);

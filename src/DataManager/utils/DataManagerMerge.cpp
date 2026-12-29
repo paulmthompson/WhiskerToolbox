@@ -123,7 +123,7 @@ mergeOverwriteDataImpl(DataManager & dm,
                 } else {
                     error_message =
                             "mergeOverwriteData: overwrite merge is not supported for " +
-                            std::string(typeid(DataT).name());
+                            std::string(Neuralyzer::TypeTraits::container_name_v<DataT>);
                     spdlog::warn("{}", error_message);
                     return std::nullopt;
                 }
