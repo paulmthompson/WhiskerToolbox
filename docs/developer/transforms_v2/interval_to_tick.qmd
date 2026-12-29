@@ -1,0 +1,35 @@
+---
+title: "Interval To Tick Transform"
+---
+
+## Overview
+
+`IntervalToTick` (`ClockTicksInterval -> ClockTicks`) is a 1-to-1 element transform that projects a physical `ClockTicksInterval` to a scalar `ClockTicks` timestamp at its `Start`, `End`, or `Center` anchor plus a signed `ClockTicks` offset.
+
+Unlike the container-level [`IntervalToEvent`](interval_to_event.qmd) transform (`DigitalIntervalSeries -> DigitalEventSeries`), `IntervalToTick` operates directly on `ClockTicksInterval` elements inside `BatchVariant` without constructing an intermediate `DigitalEventSeries`—preserving caller row ordering when overlapping intervals have out-of-order `End` timestamps and preserving duplicate anchor timestamps across rows.
+
+## Files
+
+| File | Purpose |
+|------|---------|
+| `src/TransformsV2/algorithms/IntervalToTick/IntervalToTick.hpp` | `IntervalAnchor`, `IntervalToTickParams`, and `intervalToTick` declaration |
+| `src/TransformsV2/algorithms/IntervalToTick/IntervalToTick.cpp` | Overflow-safe anchor/offset projection and schema annotation |
+| `src/TransformsV2/algorithms/IntervalToTick/IntervalToTick.test.cpp` | Catch2 unit tests (anchors, batch execution, JSON, and `CouplingStencil`) |
+
+## Parameters
+
+```cpp
+enum class IntervalAnchor : std::uint8_t { Start = 0, End = 1, Center = 2 };
+
+struct IntervalToTickParams {
+    IntervalAnchor anchor = IntervalAnchor::Start;
+    ClockTicks offset{0};
+};
+```
+
+## Temporal Coupling Stencil
+
+Registered in [`TransformCouplingCatalog`](TransformCouplingCatalog.qmd) as `IntervalWindowCoupling`:
+
+- `offset >= 0` $\to$ `{ pre_offset_ticks = 0, post_offset_ticks = offset }`
+- `offset < 0` $\to$ `{ pre_offset_ticks = |offset|, post_offset_ticks = 0 }`

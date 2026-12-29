@@ -10,6 +10,7 @@
 #include "algorithms/ImputeShortGaps/ImputeShortGaps.hpp"
 #include "algorithms/IntervalReduction/IntervalReduction.hpp"
 #include "algorithms/IntervalToEvent/IntervalToEvent.hpp"
+#include "algorithms/IntervalToTick/IntervalToTick.hpp"
 #include "algorithms/LineAngle/LineAngle.hpp"
 #include "algorithms/LineBaseFlip/LineBaseFlip.hpp"
 #include "algorithms/LineClip/LineClip.hpp"
@@ -99,6 +100,7 @@ bool const init_pipeline_factories = []() {
     registerPipelineStepFactoryFor<DigitalIntervalBooleanParams>();
     registerPipelineStepFactoryFor<EventToIntervalParams>();
     registerPipelineStepFactoryFor<IntervalToEventParams>();
+    registerPipelineStepFactoryFor<IntervalToTickParams>();
     registerPipelineStepFactoryFor<PruneOverlappingIntervalsParams>();
     registerPipelineStepFactoryFor<PointCoordinateParams>();
     registerPipelineStepFactoryFor<PointCoordinateReductionParams>();
@@ -1114,6 +1116,25 @@ auto const register_interval_to_event = RegisterContainerTransform<
                 .is_expensive = false,
                 .is_deterministic = true,
                 .supports_cancellation = true});
+
+auto const register_interval_to_tick = RegisterTransform<
+        ClockTicksInterval, ClockTicks, IntervalToTickParams>(
+        "IntervalToTick",
+        intervalToTick,
+        TransformMetadata{
+                .name = "IntervalToTick",
+                .description = "Project a physical ClockTicksInterval anchor (Start, End, Center) plus offset to ClockTicks",
+                .category = "Temporal",
+                .input_type = typeid(ClockTicksInterval),
+                .output_type = typeid(ClockTicks),
+                .params_type = typeid(IntervalToTickParams),
+                .input_type_name = "ClockTicksInterval",
+                .output_type_name = "ClockTicks",
+                .params_type_name = "IntervalToTickParams",
+                .annotate_schema = annotateIntervalToTickSchema,
+                .is_expensive = false,
+                .is_deterministic = true,
+                .supports_cancellation = false});
 
 auto const register_prune_overlapping_intervals = RegisterContainerTransform<
         DigitalIntervalSeries, DigitalIntervalSeries, PruneOverlappingIntervalsParams>(

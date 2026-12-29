@@ -31,6 +31,7 @@ Individual transform implementations under `src/TransformsV2/algorithms/` remain
 | **`EventToInterval`** | `WindowStencil` (`!in_clock_ticks`) | `[pre_expansion, post_expansion]` |
 | **`SpikeWaveformExtraction`** | `WindowStencil` (`!in_clock_ticks`) | `ceil((pre_window_ms + search_pad) * fs / 1000)` / `ceil((post_window_ms + search_pad) * fs / 1000)` |
 | **`AnalogIntervalReduction`**, **`EventIntervalReduction`**, **`IntervalOverlapReduction`**, **`AnalogIntervalPeak`** | `IntervalWindowCoupling` | `{ClockTicks{0}, ClockTicks{0}}` over target intervals |
+| **`IntervalToTick`** | `IntervalWindowCoupling` | `{max(0, -offset), max(0, +offset)}` |
 | **`ZScoreNormalizeV2`** | `GlobalMomentCoupling` | `couples_all_times = true, estimated_dofs = 2` |
 | **`TensorPCA`**, **`TensorRobustPCA`** | `GlobalMomentCoupling` | `couples_all_times = true, estimated_dofs = n_components` |
 | **`TensorICA`**, **`TensorWhitening`**, **`TensorTSNE`**, **`AnalogHilbertPhase`**, **`SwindaleEventDetection`** | `GlobalMomentCoupling` | `couples_all_times = true, estimated_dofs = 1` |

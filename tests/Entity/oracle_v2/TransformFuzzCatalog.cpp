@@ -58,7 +58,8 @@ TransformFuzzCatalog const & defaultTransformFuzzCatalog() {
                      "NormalizeTimeValueV2",
                      "NormalizeEventTimeValueV2",
                      "NormalizeClockTicksValueV2",
-                     "NormalizeSampleTimeValueV2"}) {
+                     "NormalizeSampleTimeValueV2",
+                     "IntervalToTick"}) {
             c.setRuleOverride(
                     bound_name,
                     TransformFuzzRule{

@@ -4,12 +4,14 @@
  */
 #include "TransformsV2/core/TransformCouplingCatalog.hpp"
 
+#include "TimeFrame/ClockTicksReflector.hpp"
 #include "TimeFrame/TimeFrameIndexReflector.hpp"
 #include "TransformsV2/algorithms/AnalogDifference/AnalogDifference.hpp"
 #include "TransformsV2/algorithms/AnalogEventThreshold/AnalogEventThreshold.hpp"
 #include "TransformsV2/algorithms/AnalogIntervalThreshold/AnalogIntervalThreshold.hpp"
 #include "TransformsV2/algorithms/EventToInterval/EventToInterval.hpp"
 #include "TransformsV2/algorithms/ImputeShortGaps/ImputeShortGaps.hpp"
+#include "TransformsV2/algorithms/IntervalToTick/IntervalToTick.hpp"
 #include "TransformsV2/algorithms/SincInterpolation/SincInterpolation.hpp"
 #include "TransformsV2/algorithms/SpikeWaveformExtraction/SpikeWaveformExtraction.hpp"
 #include "TransformsV2/algorithms/Temporal/NormalizeTime.hpp"
@@ -372,6 +374,21 @@ void TransformCouplingCatalog::_registerBuiltInExtractors() {
                         .noise_variance_gain = 1.0,
                         .second_moment_h2 = 0.0};
             });
+
+    _extractors.emplace("IntervalToTick", [](std::string_view const json) -> CouplingStencil {
+        auto const p = parseOrDefault<IntervalToTickParams>(json);
+        std::int64_t const off = p.offset.getValue();
+        std::int64_t const pre =
+                (off < 0)
+                        ? ((off == std::numeric_limits<std::int64_t>::min())
+                                   ? std::numeric_limits<std::int64_t>::max()
+                                   : -off)
+                        : 0;
+        std::int64_t const post = (off > 0) ? off : 0;
+        return IntervalWindowCoupling{
+                .pre_offset_ticks = ClockTicks{pre},
+                .post_offset_ticks = ClockTicks{post}};
+    });
 }
 
 }// namespace Neuralyzer::Transforms::V2
