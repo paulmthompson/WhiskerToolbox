@@ -130,6 +130,8 @@ set(TRANSFORM_V2_SOURCES
         algorithms/MaskToLine/MaskToLine.cpp
         algorithms/RemoveLineOutliers/RemoveLineOutliers.hpp
         algorithms/RemoveLineOutliers/RemoveLineOutliers.cpp
+        algorithms/SampleAtTick/SampleAtTick.hpp
+        algorithms/SampleAtTick/SampleAtTick.cpp
         algorithms/SincInterpolation/SincInterpolation.hpp
         algorithms/SincInterpolation/SincInterpolation.cpp
         algorithms/TensorPCA/TensorPCA.hpp

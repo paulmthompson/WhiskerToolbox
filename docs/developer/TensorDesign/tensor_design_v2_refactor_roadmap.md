@@ -244,9 +244,9 @@ struct FilterInIntervalParams {
 
 
 // 6. src/TransformsV2/algorithms/SampleAtTick/SampleAtTick.hpp
-// Payload-bound instant sample: (ClockTicks t_0, source: X) -> float (for AnalogTimeSeries, strictly
-// causal preceding sample within [first_tick, last_tick], NaN out of bounds) or 1-tick sub-DataObject
-// view [t_0 + offset, t_0 + offset] (for RaggedAnalog / PointData / LineData / MaskData).
+// Payload-bound instant sample: (ClockTicks t_0, source: AnalogTimeSeries) -> float (strictly
+// causal preceding sample within [first_tick, last_tick], NaN out of bounds). (1-tick views of
+// discrete/ragged containers compose TickToInterval(0, 0) -> FilterInInterval instead.)
 namespace Neuralyzer::Transforms::V2 {
 struct SampleAtTickParams {
     std::string source_key;
@@ -518,7 +518,7 @@ void populateFuzzTensorDesignWorkspace(DataManager & dm, FuzzTensorDesignWorkspa
 | `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `FilterInInterval("masks") -> MaskArea -> RangeReduction("MaxValue")` | Memoized `GatherResult<MaskData>` *(newly unlocked)* |
 | `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `IntervalToTick(Start) -> SampleAtTick("angle")` | Bulk `ClockTicks` sample (`0` views) |
 | `EntityContainer("whiskers")` | `Line2D` | `EntityId` (`LineEntity`) | `EntityTimestamp -> SampleAtTick("lfp")` | Bulk `ClockTicks` sample (`0` views) |
-| `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `IntervalToTick(Start) -> SampleAtTick("nose_kp") -> PointCoordinate("X") -> RangeReduction("FirstValue")` | 1-tick view / direct point projection |
+| `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `IntervalToTick(Start) -> TickToInterval(pre=0, post=0) -> FilterInInterval("nose_kp") -> PointCoordinate("X") -> RangeReduction("FirstValue")` | 1-tick `GatherResult<PointData>` view |
 | `EntityContainer("contacts")` | `ClockTicksInterval` | `EntityId` (`IntervalEntity`) | `IntervalToTick(Start) -> TickToInterval(pre=50, post=150) -> FilterInInterval("spikes") -> RangeReduction("EventCount")` | Memoized `GatherResult<Event>` *(preserves pre-onset `[-50, 0)` spikes)* |
 | `EntityContainer("stimuli")` | `ClockTicks` | `EntityId` (`EventEntity`) | `TickToInterval(pre=100, post=200) -> FilterInInterval("lfp") -> RangeReduction("MaxValue")` | `GatherResult<Analog>` on event rows *(newly unlocked)* |
 | `EntityGroup(cohort_400_units)` | `DigitalEventSeries` | `EntityId` (`ContainerEntity`) | `RangeReduction("EventCount")` | Direct per-unit container evaluation |
@@ -898,7 +898,7 @@ Because `rowPipelineProducesColumnBlock` accepts any column pipeline whose termi
 - [x] **1d. `IntervalMetric` Element Transform (`src/TransformsV2/algorithms/IntervalMetric/`):** Implement and register `IntervalMetric` (`ClockTicksInterval -> float`, `StartTick | EndTick | DurationTicks`) with `TransformCouplingCatalog` stencil, `TransformFuzzCatalog` rule, and dedicated `IntervalMetric.test.cpp`.
 - [x] **1e. `EntityTimestamp` Element Transform (`src/TransformsV2/algorithms/EntityTimestamp/`):** Add `EntityId` to `ElementVariant`/`BatchVariant` (`TransformTypes.hpp`) and read-only `IPayloadProvider const *` / `EntityRegistry const *` pointers to `ComputeContext.hpp`; implement and register `EntityTimestamp` (`EntityId -> ClockTicks` via `IPayloadProvider::resolveEntityClockTicks` + `offset`) with `TransformCouplingCatalog` stencil, `TransformFuzzCatalog` rule, and dedicated `EntityTimestamp.test.cpp`.
 - [x] **1f. `FilterInInterval` Slice Transform (`src/TransformsV2/algorithms/FilterInInterval/`):** Implement and register `FilterInInterval` (`ClockTicksInterval -> DataTypeVariant` zero-copy view across all 7 `ClockTicksViewableContainer` types, supporting `half_open`) with `TransformCouplingCatalog` stencil, `TransformFuzzCatalog` rule, and dedicated `FilterInInterval.test.cpp`.
-- [ ] **1g. `SampleAtTick` Instant-Sample Transform (`src/TransformsV2/algorithms/SampleAtTick/`):** Implement and register `SampleAtTick` (`ClockTicks -> float` strictly causal preceding `AnalogTimeSeries` sample within `[first_tick, last_tick]`, `NaN` out of bounds, plus 1-tick view helper for discrete/ragged viewable containers) with `TransformCouplingCatalog` stencil (`PointwiseCoupling` when `offset == 0`), `TransformFuzzCatalog` rule, and dedicated `SampleAtTick.test.cpp`.
+- [x] **1g. `SampleAtTick` Instant-Sample Transform (`src/TransformsV2/algorithms/SampleAtTick/`):** Implement and register `SampleAtTick` (`ClockTicks -> float` strictly causal preceding `AnalogTimeSeries` sample within `[first_tick, last_tick]`, `NaN` out of bounds) with `TransformCouplingCatalog` stencil (`PointwiseCoupling` when `offset == 0`), `TransformFuzzCatalog` rule, and dedicated `SampleAtTick.test.cpp`.
 - [ ] **1h. Unlock All 7 Viewable Containers & `RowInputDescriptor` `TypeChainResolver` (`src/TransformsV2/`):** Include `Mask_Data.hpp`, `Line_Data.hpp`, and `Point_Data.hpp` in `GatherPipelineExecutor.cpp` constrained on `Neuralyzer::Concepts::ClockTicksViewableContainer<T>`; implement `resolveRowPipelineTypeChain(RowInputDescriptor, ...)` and `rowPipelineProducesColumnBlock` (`-> float` or `-> TensorData [N, K]`) in `TypeChainResolver.{hpp,cpp}` over non-throwing `TypeIndexMapper::try*` (mapping `DigitalIntervalSeries` rows to pure `typeid(ClockTicksInterval)`); verify Gate 1 (`arch-reviewer`, `clang-format`, `run-clang-tidy`, and `ctest -R "Entity|GatherResult|TransformsV2"`).
 
 ### Phase 2: `TensorDesign` v2 Core (`RowSourceSpec` Row DAG, Multi-Column `CompiledTensorDesignPlan`, Versioned Row Cache, & Clean Deletions)

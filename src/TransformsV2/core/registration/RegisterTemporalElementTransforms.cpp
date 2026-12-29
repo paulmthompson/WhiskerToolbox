@@ -6,6 +6,7 @@
 #include "algorithms/FilterInInterval/FilterInInterval.hpp"
 #include "algorithms/IntervalMetric/IntervalMetric.hpp"
 #include "algorithms/IntervalToTick/IntervalToTick.hpp"
+#include "algorithms/SampleAtTick/SampleAtTick.hpp"
 #include "algorithms/TickToInterval/TickToInterval.hpp"
 #include "core/ElementRegistryRegistration.hpp"
 #include "core/TransformCouplingCatalog.hpp"
@@ -173,6 +174,45 @@ auto const register_filter_in_interval = RegisterContextTransform<
                 .is_deterministic = true,
                 .supports_cancellation = false},
         zeroIntervalWindowStencil);
+
+auto const register_sample_at_tick = RegisterContextTransform<
+        ClockTicks, float, SampleAtTickParams>(
+        "SampleAtTick",
+        sampleAtTick,
+        TransformMetadata{
+                .name = "SampleAtTick",
+                .description = "Sample a target AnalogTimeSeries at tick + offset using strictly causal preceding lookup",
+                .category = "Temporal",
+                .input_type = typeid(ClockTicks),
+                .output_type = typeid(float),
+                .params_type = typeid(SampleAtTickParams),
+                .input_type_name = "ClockTicks",
+                .output_type_name = "float",
+                .params_type_name = "SampleAtTickParams",
+                .annotate_schema = annotateSampleAtTickSchema,
+                .is_expensive = false,
+                .is_deterministic = true,
+                .supports_cancellation = false},
+        [](SampleAtTickParams const & p) -> CouplingStencil {
+            std::int64_t const off = p.offset.getValue();
+            if (off == 0 || off == std::numeric_limits<std::int64_t>::min()) {
+                return PointwiseCoupling{};
+            }
+            if (off > 0) {
+                return WindowStencil{
+                        .past_extent = 0,
+                        .future_extent = off,
+                        .in_clock_ticks = true,
+                        .noise_variance_gain = 1.0,
+                        .second_moment_h2 = 0.0};
+            }
+            return WindowStencil{
+                    .past_extent = -off,
+                    .future_extent = 0,
+                    .in_clock_ticks = true,
+                    .noise_variance_gain = 1.0,
+                    .second_moment_h2 = 0.0};
+        });
 
 }// namespace
 
