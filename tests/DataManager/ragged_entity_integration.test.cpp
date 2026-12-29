@@ -522,3 +522,67 @@ TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - copyByEntityIdsWithReceipt and moveByE
     CHECK(orig_src_times.at(src_ids[0]) == TimeFrameIndex(2));
     CHECK(orig_src_times.at(src_ids[1]) == TimeFrameIndex(4));
 }
+
+TEMPLATE_TEST_CASE("RaggedTimeSeries+DM - In-place element mutations bump EntitySlot edit_version",
+                   "[ragged][entity][version][integration]",
+                   LineData, MaskData, PointData) {
+    using Traits = RaggedTestTraits<TestType>;
+    EntityTestFixture<TestType> const fx;
+    EntityRegistry * const reg = fx.dm->getEntityRegistry();
+    REQUIRE(reg != nullptr);
+
+    fx.source->setImageSize(ImageSize{100, 100});
+    fx.target->setImageSize(ImageSize{100, 100});
+
+    EntityId const e0 = fx.source->addAtTime(ClockTicks{10}, Traits::sample1(), NotifyObservers::No);
+    EntityId const e1 = fx.source->addAtTime(ClockTicks{20}, Traits::sample2(), NotifyObservers::No);
+    EntityId const t_keep =
+            fx.target->addAtTime(ClockTicks{0}, Traits::sample3(), NotifyObservers::No);
+    EntityId const t_overwritten =
+            fx.target->addAtTime(ClockTicks{20}, Traits::sample1(), NotifyObservers::No);
+
+    std::array<EntityId, 4> const tracked{e0, e1, t_keep, t_overwritten};
+    std::array<std::uint32_t, 4> versions{};
+    reg->resolveBatchEditVersions(tracked, versions);
+    CHECK(versions == std::array<std::uint32_t, 4>{1U, 1U, 1U, 1U});
+
+    // 1. getMutableData bumps only the mutated element's edit_version
+    {
+        auto mod = fx.source->getMutableData(e0, NotifyObservers::No);
+        REQUIRE(mod.has_value());
+        mod->get() = Traits::sample3();
+    }
+    reg->resolveBatchEditVersions(tracked, versions);
+    CHECK(versions == std::array<std::uint32_t, 4>{2U, 1U, 1U, 1U});
+
+    // 2. changeImageSize rescales all resident elements in place and bumps their edit_versions
+    fx.source->changeImageSize(ImageSize{100, 100});// same size -> no-op
+    reg->resolveBatchEditVersions(tracked, versions);
+    CHECK(versions == std::array<std::uint32_t, 4>{2U, 1U, 1U, 1U});
+
+    fx.source->changeImageSize(ImageSize{200, 200});
+    reg->resolveBatchEditVersions(tracked, versions);
+    CHECK(versions == std::array<std::uint32_t, 4>{3U, 2U, 1U, 1U});
+
+    // 3. mergeOverwriteTo: cross-time colliding e0 bumps (3 -> 4), untouched t_keep stays 1,
+    //    and overwritten t_overwritten at t=20 is tombstoned (1 -> 0).
+    fx.target->addEntryAtTime(TimeFrameIndex(3), Traits::sample2(), e0, NotifyObservers::No);
+    auto const merged = fx.source->mergeOverwriteTo(*fx.target, NotifyObservers::No);
+    REQUIRE(merged.has_value());
+    reg->resolveBatchEditVersions(tracked, versions);
+    CHECK(versions == std::array<std::uint32_t, 4>{4U, 2U, 1U, 0U});
+
+    // 4. moveByEntityIdsAtTimesWithReceipt bumps edit_version when timestamp shifts, not on same-tick transfer
+    std::unordered_map<EntityId, TimeFrameIndex> const shifted_times{
+            {e1, TimeFrameIndex(3)},     // shifted from t=20 (idx 2) -> t=30 (idx 3)
+            {t_keep, TimeFrameIndex(0)}};// unchanged at t=0 (idx 0)
+    auto const tr = fx.target->moveByEntityIdsAtTimesWithReceipt(
+            *fx.source, shifted_times, NotifyObservers::No);
+    REQUIRE(tr.moved_count == 2U);
+    reg->resolveBatchEditVersions(tracked, versions);
+    CHECK(versions == std::array<std::uint32_t, 4>{4U, 3U, 1U, 0U});
+
+    // Owner-scoped query on target evicts moved e1 and t_keep to 0 while keeping e0 live in target
+    reg->resolveBatchEditVersions(tracked, versions, fx.target->containerId());
+    CHECK(versions == std::array<std::uint32_t, 4>{4U, 0U, 0U, 0U});
+}

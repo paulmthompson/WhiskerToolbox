@@ -1160,8 +1160,18 @@ public:
 
             // Evict cross-time colliding EntityIds from target without tombstoning them,
             // because those exact EntityIds survive in target via _appendPreservedEntries below.
+            // Any EntityId already resident in target is overwritten in place and gets its
+            // per-element edit_version incremented before observers are notified.
             LockedEntityRegistry const dst_reg = acquireContainerRegistry(target_base._identity);
+            std::vector<EntityId> colliding_in_target;
             if (!registered_source_entity_ids.empty()) {
+                if (dst_reg) {
+                    for (EntityId const eid: registered_source_entity_ids) {
+                        if (target_base._storage.findByEntityId(eid).has_value()) {
+                            colliding_in_target.push_back(eid);
+                        }
+                    }
+                }
                 target_base._invalidateStorageCache();
                 target_base._storage.removeByEntityIds(registered_source_entity_ids);
                 target_base._updateStorageCache();
@@ -1189,6 +1199,12 @@ public:
             }
             if (dst_reg && !overwritten_ids.empty()) {
                 dst_reg->markDeletedBatch(overwritten_ids, NotifyObservers::No);
+            }
+            if (dst_reg && !colliding_in_target.empty()) {
+                if (target_base.containerId().isValid()) {
+                    dst_reg->rebindOwners(colliding_in_target, target_base.containerId());
+                }
+                dst_reg->bumpVersions(colliding_in_target);
             }
             target_base._updateStorageCache();
 
@@ -2281,17 +2297,36 @@ protected:
         erased_src_indices.reserve(moved_count);
         std::vector<EntityId> moved_ids;
         moved_ids.reserve(moved_count);
+        std::vector<EntityId> time_shifted_ids;
+
+        TimeFrame const * const src_tf = _time_frame.get();
+        TimeFrame const * const dst_tf = target_base._time_frame.get();
+        auto const resolve_tick = [](TimeFrame const * tf, TimeFrameIndex idx) noexcept
+                -> std::optional<ClockTicks> {
+            if (tf == nullptr) {
+                return ClockTicks{idx.getValue()};
+            }
+            if (idx >= TimeFrameIndex{0} &&
+                idx.getValue() < static_cast<std::int64_t>(tf->getTotalFrameCount())) {
+                return tf->getTimeAtIndex(idx);
+            }
+            return std::nullopt;
+        };
 
         for (auto const & [src_idx, dst_t]: matched_src) {
             erased_src_indices.push_back(src_idx);
             EntityId const eid = src_owning->getEntityId(src_idx);
+            TimeFrameIndex const src_t = src_owning->getTime(src_idx);
             if (eid.isValid()) {
                 moved_ids.push_back(eid);
+                if (resolve_tick(src_tf, src_t) != resolve_tick(dst_tf, dst_t)) {
+                    time_shifted_ids.push_back(eid);
+                }
                 if (out_moved_ids != nullptr) {
                     out_moved_ids->insert(eid);
                 }
                 if (out_original_src_times != nullptr) {
-                    out_original_src_times->emplace(eid, src_owning->getTime(src_idx));
+                    out_original_src_times->emplace(eid, src_t);
                 }
             }
             auto const [blk_start, blk_end] = dst_owning_const->getTimeRange(dst_t);
@@ -2343,6 +2378,13 @@ protected:
                 dst_reg->rebindOwners(moved_ids, target_base.containerId());
             } else if (src_reg) {
                 src_reg->rebindOwners(moved_ids, EntityId{0});
+            }
+            if (!time_shifted_ids.empty()) {
+                if (dst_reg) {
+                    dst_reg->bumpVersions(time_shifted_ids);
+                } else if (src_reg) {
+                    src_reg->bumpVersions(time_shifted_ids);
+                }
             }
         }
 

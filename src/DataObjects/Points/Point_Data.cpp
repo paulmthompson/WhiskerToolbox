@@ -61,6 +61,9 @@ void PointData::changeImageSize(ImageSize const & image_size) {
             point.y *= scale_y;
         }
         _updateStorageCache();
+        if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
+            reg->bumpVersions(this->owningEntityIdsSpan());
+        }
     }
     _image_size = image_size;
     _identity.bumpVersion();

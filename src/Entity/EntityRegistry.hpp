@@ -588,6 +588,24 @@ public:
     [[nodiscard]] VersionedEntityId versionedId(EntityId id) const;
 
     /**
+     * @brief Read live 1-based `EntitySlot::edit_version` values for @p ids into @p out_versions
+     *        under a single `m_mutex` lock (`0` for unknown, tombstoned, or non-matching owner IDs).
+     *
+     * Unlike historical `editVersion(EntityId)`, tombstoned slots always write `0` so callers
+     * tracking cached row entities detect deletions directly from the version snapshot. When
+     * @p expected_owner_container_id is valid (non-zero), also requires each slot's live owner to
+     * match @p expected_owner_container_id (writing `0` if an element was transferred to another
+     * container or if @p expected_owner_container_id is no longer a live `ContainerEntity`).
+     *
+     * @pre `out_versions.size() == ids.size()` (enforcement: assert)
+     * @note Thread-safe (acquires `m_mutex` at most once; `0` times when `ids.empty()`, `0` heap allocations)
+     */
+    void resolveBatchEditVersions(
+            std::span<EntityId const> ids,
+            std::span<std::uint32_t> out_versions,
+            EntityId expected_owner_container_id = EntityId{0}) const;
+
+    /**
      * @brief Increment `edit_version` of a live registered entity or container by 1.
      * @note Thread-safe; no-op if @p id is unknown or tombstoned
      */

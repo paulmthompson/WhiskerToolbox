@@ -212,6 +212,19 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIds
     moved_src_indices.reserve(moved_count);
     std::vector<EntityId> moved_ids;
     moved_ids.reserve(moved_count);
+    std::vector<EntityId> time_shifted_ids;
+
+    auto const resolve_tick = [](TimeFrame const * tf, TimeFrameIndex idx) noexcept
+            -> std::optional<ClockTicks> {
+        if (tf == nullptr) {
+            return ClockTicks{idx.getValue()};
+        }
+        if (idx >= TimeFrameIndex{0} &&
+            idx.getValue() < static_cast<std::int64_t>(tf->getTotalFrameCount())) {
+            return tf->getTimeAtIndex(idx);
+        }
+        return std::nullopt;
+    };
 
     auto * dst_owning = target._storage.tryGetMutableOwning();
     assert(dst_owning != nullptr);
@@ -221,6 +234,10 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIds
         (void) added;
         moved_src_indices.push_back(entry.src_idx);
         moved_ids.push_back(entry.id);
+        if (resolve_tick(src_time_frame, entry.src_time) !=
+            resolve_tick(dst_time_frame, entry.dst_time)) {
+            time_shifted_ids.push_back(entry.id);
+        }
         if (out_moved_ids != nullptr) {
             out_moved_ids->insert(entry.id);
         }
@@ -249,6 +266,13 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIds
         dst_reg->rebindOwners(moved_ids, target.containerId());
     } else if (src_reg) {
         src_reg->rebindOwners(moved_ids, EntityId{0});
+    }
+    if (!time_shifted_ids.empty()) {
+        if (dst_reg) {
+            dst_reg->bumpVersions(time_shifted_ids);
+        } else if (src_reg) {
+            src_reg->bumpVersions(time_shifted_ids);
+        }
     }
     _identity.bumpVersion();
     _cacheOptimizationPointers();
@@ -292,6 +316,7 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIds
 
     struct EventMoveEntry {
         size_t src_idx;
+        TimeFrameIndex src_time;
         TimeFrameIndex dst_time;
         size_t dst_cut;
         EntityId id;
@@ -307,12 +332,14 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIds
         }
         auto const map_it = target_times_by_id.find(eid);
         if (map_it != target_times_by_id.end()) {
+            TimeFrameIndex const src_time = src_owning_const->getEvent(i);
             TimeFrameIndex const dst_time = map_it->second;
             auto const lb = std::ranges::lower_bound(dst_events_before, dst_time);
             if ((lb == dst_events_before.end() || *lb != dst_time) &&
                 claimed_dst_times.insert(dst_time).second) {
                 to_move.push_back(EventMoveEntry{
                         .src_idx = i,
+                        .src_time = src_time,
                         .dst_time = dst_time,
                         .dst_cut = static_cast<size_t>(lb - dst_events_before.begin()),
                         .id = eid});
@@ -325,14 +352,33 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIds
         return {};
     }
 
+    TimeFrame const * const src_tf = _time_frame.get();
+    TimeFrame const * const dst_tf = target._time_frame.get();
+    auto const resolve_tick_at = [](TimeFrame const * tf, TimeFrameIndex idx) noexcept
+            -> std::optional<ClockTicks> {
+        if (tf == nullptr) {
+            return ClockTicks{idx.getValue()};
+        }
+        if (idx >= TimeFrameIndex{0} &&
+            idx.getValue() < static_cast<std::int64_t>(tf->getTotalFrameCount())) {
+            return tf->getTimeAtIndex(idx);
+        }
+        return std::nullopt;
+    };
+
     std::size_t const moved_count = to_move.size();
     std::vector<size_t> moved_src_indices;
     moved_src_indices.reserve(moved_count);
     std::vector<EntityId> moved_ids;
     moved_ids.reserve(moved_count);
+    std::vector<EntityId> time_shifted_ids;
     for (EventMoveEntry const & entry: to_move) {
         moved_src_indices.push_back(entry.src_idx);
         moved_ids.push_back(entry.id);
+        if (resolve_tick_at(src_tf, entry.src_time) !=
+            resolve_tick_at(dst_tf, entry.dst_time)) {
+            time_shifted_ids.push_back(entry.id);
+        }
         if (out_moved_ids != nullptr) {
             out_moved_ids->insert(entry.id);
         }
@@ -367,6 +413,13 @@ Neuralyzer::Entity::Lineage::TransferReceipt DigitalEventSeries::moveByEntityIds
         dst_reg->rebindOwners(moved_ids, target.containerId());
     } else if (src_reg) {
         src_reg->rebindOwners(moved_ids, EntityId{0});
+    }
+    if (!time_shifted_ids.empty()) {
+        if (dst_reg) {
+            dst_reg->bumpVersions(time_shifted_ids);
+        } else if (src_reg) {
+            src_reg->bumpVersions(time_shifted_ids);
+        }
     }
     _identity.bumpVersion();
     _cacheOptimizationPointers();

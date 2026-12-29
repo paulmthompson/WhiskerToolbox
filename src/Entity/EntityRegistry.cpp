@@ -1784,6 +1784,50 @@ VersionedEntityId EntityRegistry::versionedId(EntityId id) const {
     return VersionedEntityId{.id = id, .version = m_slots[id.id].edit_version};
 }
 
+void EntityRegistry::resolveBatchEditVersions(
+        std::span<EntityId const> ids,
+        std::span<std::uint32_t> out_versions,
+        EntityId expected_owner_container_id) const {
+    assert(ids.size() == out_versions.size());
+    if (out_versions.empty()) {
+        return;
+    }
+    if (ids.empty()) {
+        std::ranges::fill(out_versions, 0U);
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    std::size_t const n = std::min(ids.size(), out_versions.size());
+    bool const check_owner = expected_owner_container_id.isValid();
+    std::uint32_t expected_meta_idx = 0U;
+    if (check_owner) {
+        expected_meta_idx = resolveOwnerMetaForContainerUnlocked(
+                expected_owner_container_id, EntityKind::ContainerEntity);
+        if (expected_meta_idx == 0U) {
+            std::ranges::fill(out_versions, 0U);
+            return;
+        }
+    }
+
+    for (std::size_t i = 0U; i < n; ++i) {
+        EntityId const id = ids[i];
+        if (id.id > 0U && id.id < m_slots.size()) {
+            EntitySlot const & slot = m_slots[id.id];
+            bool const valid_live =
+                    slot.isAlive() && (!check_owner || slot.owner_or_meta_idx == expected_meta_idx);
+            out_versions[i] = valid_live ? slot.edit_version : 0U;
+        } else {
+            out_versions[i] = 0U;
+        }
+    }
+    if (out_versions.size() > n) {
+        std::ranges::fill(out_versions.subspan(n), 0U);
+    }
+}
+
 void EntityRegistry::bumpVersion(EntityId id) {
     std::scoped_lock const lock(m_mutex);
     recordLockAcquiredUnlocked();

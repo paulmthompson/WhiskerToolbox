@@ -589,6 +589,13 @@ TEST_CASE("DigitalEventSeries - cross-clock moveByEntityIdsWithReceipt and copyB
     REQUIRE(dst_move.size() == 2U);
     CHECK(dst_move.getStoredEvent(0U) == TimeFrameIndex(2));
     CHECK(dst_move.getStoredEvent(1U) == TimeFrameIndex(5));
+
+    // id_21 (21 -> 20 ticks) and id_51 (51 -> 50 ticks) shifted physical ClockTicks -> edit_version bumped;
+    // unmoved id_22 remains at version 1 in src.
+    std::array<EntityId, 3> const ev_ids{id_21, id_22, id_51};
+    std::array<std::uint32_t, 3> ev_versions{};
+    registry->resolveBatchEditVersions(ev_ids, ev_versions);
+    CHECK(ev_versions == std::array<std::uint32_t, 3>{2U, 1U, 2U});
 }
 
 TEST_CASE("DigitalEventSeries - owningEventsSpan and owningEntityIdsSpan expose zero-copy owning buffers only",

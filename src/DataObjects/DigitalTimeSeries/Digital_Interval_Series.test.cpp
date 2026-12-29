@@ -934,3 +934,43 @@ TEST_CASE("DigitalIntervalSeries - ClockTicks viewInRange and createView",
         CHECK(got[0] == ClockTicksInterval{ClockTicks{2}, ClockTicks{4}});
     }
 }
+
+TEST_CASE("DigitalIntervalSeries - Disjoint coalesce, trim, and split sync resolveBatchEditVersions",
+          "[DataManager][interval][entity][version]") {
+    auto registry = std::make_shared<EntityRegistry>();
+    EntityId const clk = registry->registerTimeFrame("time");
+    auto const tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40, 50, 60});
+
+    DigitalIntervalSeries series(std::vector<TimeFrameInterval>{
+            TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{2}},
+            TimeFrameInterval{TimeFrameIndex{4}, TimeFrameIndex{5}}});
+    series.setTimeFrame(tf);
+    EntityId const cid = series.bindAndRebuildEntityIds("trials", registry, clk);
+
+    EntityId const e0 = series.getStoredEntityId(0U);
+    EntityId const e1 = series.getStoredEntityId(1U);
+    std::array<EntityId, 2> const tracked{e0, e1};
+    std::array<std::uint32_t, 2> versions{};
+    registry->resolveBatchEditVersions(tracked, versions, cid);
+    CHECK(versions == std::array<std::uint32_t, 2>{1U, 1U});
+
+    // Bridging frame 3 (tick 30) coalesces [1, 2] and [4, 5] into [1, 5]:
+    // earliest e0 survives with bumped edit_version (2), absorbed e1 is tombstoned (0).
+    CHECK(series.setEventAtTime(ClockTicks{30}, true).changed);
+    registry->resolveBatchEditVersions(tracked, versions, cid);
+    CHECK(versions == std::array<std::uint32_t, 2>{2U, 0U});
+
+    // Trimming start endpoint (frame 1 / tick 10) mutates e0 in place -> edit_version 3.
+    CHECK(series.setEventAtTime(ClockTicks{10}, false).changed);
+    registry->resolveBatchEditVersions(tracked, versions, cid);
+    CHECK(versions == std::array<std::uint32_t, 2>{3U, 0U});
+
+    // Splitting interior frame 3 (tick 30) tombstones parent e0 (0) and mints two fresh v1 children.
+    CHECK(series.setEventAtTime(ClockTicks{30}, false).changed);
+    registry->resolveBatchEditVersions(tracked, versions, cid);
+    CHECK(versions == std::array<std::uint32_t, 2>{0U, 0U});
+    REQUIRE(series.size() == 2U);
+    std::array<EntityId, 2> const children{series.getStoredEntityId(0U), series.getStoredEntityId(1U)};
+    registry->resolveBatchEditVersions(children, versions, cid);
+    CHECK(versions == std::array<std::uint32_t, 2>{1U, 1U});
+}

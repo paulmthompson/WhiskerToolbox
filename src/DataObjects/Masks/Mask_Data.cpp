@@ -45,6 +45,9 @@ void MaskData::changeImageSize(ImageSize const & image_size) {
             mask = resize_mask(mask, old_size, image_size);
         }
         _updateStorageCache();
+        if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
+            reg->bumpVersions(this->owningEntityIdsSpan());
+        }
     }
     _image_size = image_size;
     _identity.bumpVersion();

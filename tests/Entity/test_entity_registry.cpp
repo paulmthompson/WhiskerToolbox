@@ -284,6 +284,56 @@ TEST_CASE("EntityRegistry - Pure rebindOwner/rebindOwners and edit_version track
     CHECK(registry.timeEntityTableBucketCount() == 0U);
 }
 
+TEST_CASE("EntityRegistry - resolveBatchEditVersions single-lock liveness, version, and owner filtering",
+          "[entityregistry][version][batch]") {
+    EntityRegistry registry;
+
+    EntityId const lines_a = registry.registerContainer("lines_a", DM_DataType::Line);
+    EntityId const lines_b = registry.registerContainer("lines_b", DM_DataType::Line);
+
+    EntityId const e0 = registry.mintElementId(lines_a, EntityKind::LineEntity);
+    EntityId const e1 = registry.mintElementId(lines_a, EntityKind::LineEntity);
+    EntityId const e2 = registry.mintElementId(lines_a, EntityKind::LineEntity);
+    EntityId const foreign = registry.mintElementId(lines_b, EntityKind::LineEntity);
+
+    registry.bumpVersion(e1);
+    registry.bumpVersion(e1);
+    registry.markDeleted(e2);
+
+    // Empty query acquires 0 mutex locks
+    std::uint64_t const locks_before_empty = registry.mutexLockCount();
+    registry.resolveBatchEditVersions({}, {});
+    CHECK(registry.mutexLockCount() - locks_before_empty == 0U);
+
+    // Unscoped query: live slots return current edit_version; sentinel, unknown, and tombstoned return 0 in 1 lock
+    std::array<EntityId, 6> const query_ids{EntityId{0}, e0, e1, e2, foreign, EntityId{99999}};
+    std::array<std::uint32_t, 6> versions{99U, 99U, 99U, 99U, 99U, 99U};
+
+    std::uint64_t const locks_before_batch = registry.mutexLockCount();
+    registry.resolveBatchEditVersions(query_ids, versions);
+    CHECK(registry.mutexLockCount() - locks_before_batch == 1U);
+    CHECK(versions == std::array<std::uint32_t, 6>{0U, 1U, 3U, 0U, 1U, 0U});
+
+    // Owner-scoped query (expected_owner_container_id = lines_a): foreign (owned by lines_b) returns 0
+    std::array<std::uint32_t, 6> scoped_versions{};
+    std::uint64_t const locks_before_scoped = registry.mutexLockCount();
+    registry.resolveBatchEditVersions(query_ids, scoped_versions, lines_a);
+    CHECK(registry.mutexLockCount() - locks_before_scoped == 1U);
+    CHECK(scoped_versions == std::array<std::uint32_t, 6>{0U, 1U, 3U, 0U, 0U, 0U});
+
+    // Transferring e0 to lines_b drops e0 to 0 in lines_a-scoped queries while keeping it live in lines_b
+    registry.rebindOwner(e0, lines_b);
+    registry.resolveBatchEditVersions(query_ids, scoped_versions, lines_a);
+    CHECK(scoped_versions == std::array<std::uint32_t, 6>{0U, 0U, 3U, 0U, 0U, 0U});
+    registry.resolveBatchEditVersions(query_ids, scoped_versions, lines_b);
+    CHECK(scoped_versions == std::array<std::uint32_t, 6>{0U, 1U, 0U, 0U, 1U, 0U});
+
+    // Deleting the expected owner container fills 0 across the entire output span in 1 lock
+    registry.markDeleted(lines_b);
+    registry.resolveBatchEditVersions(query_ids, scoped_versions, lines_b);
+    CHECK(scoped_versions == std::array<std::uint32_t, 6>{0U, 0U, 0U, 0U, 0U, 0U});
+}
+
 TEST_CASE("EntityRegistry - 200k-mask batch minting uses 12-byte slots, 1 lock, 0 hash inserts, and <= 4 MB arena",
           "[entityregistry][scale][memory][batch]") {
     EntityRegistry registry;
