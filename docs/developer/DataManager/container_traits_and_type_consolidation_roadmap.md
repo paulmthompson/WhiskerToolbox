@@ -51,7 +51,7 @@ Rather than picking one string style and breaking half of existing JSON files—
   - **Design Secret:** How runtime `std::type_index` tables, legacy string aliases, and container capability queries map across all managed containers without requiring UI or command callers to hard-code container lists.
   - **Non-Goals / Forbidden Knowledge:** No `tests/` or `benchmark/` vocabulary under `src/`. `DataManagerTypes.hpp` must never include concrete container headers or `<unordered_map>` (keep `DataTypeDescriptor` lookup `constexpr` over a small `std::array` in `.hpp` or `.cpp` with zero dynamic allocations).
 - **`GatherResult` (`Tier 2` — `src/GatherResult/`):**
-  - **Owns:** `GatherResult<T>` trial-aligned view collection and `element_type_of<T>` (view-element type mapping, clearly documented as distinct from `DataTraits::element_type` payload types). Reuses `Neuralyzer::Concepts::ClockTicksViewableContainer` instead of defining a private duplicate concept.
+  - **Owns:** `GatherResult<T>` trial-aligned view collection, its independent `ClockTicksViewableDataType<T>` concept (kept decoupled from `DataManager` because `GatherResult` is a sibling Tier-2 interface library that does not link `DataManager`), and `element_type_of<T>` (view-element type mapping, distinct from `DataTraits::element_type` payload types).
 
 ### 2.2 Layering & Build-Graph Delta Table (LLVM)
 
@@ -61,7 +61,7 @@ Rather than picking one string style and breaking half of existing JSON files—
 | `DataTypeTraits` | `0` | **Modify:** `DataTypeTraits.hpp` tightens existing `HasDataTraits` concept to also check `type_name`, `dm_data_type`, and `is_spatial` (all 3 already exist on `DataTypeTraitsBase`). **Zero new fields, enums, or includes.** | `None` | Tier 1–3 consumers of `DataTypeTraits.hpp` (one-time compile check) |
 | `DataObjects/Media` | `1` | **Optional cleanup:** remove one-off `MediaData::dmDataType()` (only if tests/callers migrated to `containerToDmDataType<MediaData>()`). `0 B` layout change. | `None` | Media consumers only |
 | `DataManager` | `2` | **Modify:** `DataManagerTypes.hpp` adds `DataTypeDescriptor`, `dataTypeKey`, `dataTypeClassName`, `dataTypeDisplayName`, `parseDataType` (`<array>`, `<optional>`, `<string_view>` only — no heavy headers); `TimeSeriesConcepts.hpp` fixes `EntityIdElement` refinement, `getEntityId`, `getTime`, removes misplaced `MergeOverwriteCapable`; `ContainerElementMapping.hpp` adds `class MediaData;` fwd-decl and re-exports `HasElements` from `ContainerConcepts.hpp`; `DataTypeIndexBridge.hpp` fixes stale Doxygen. **Add:** `utils/ContainerConcepts.hpp` (structural container concepts; includes `CoreGeometry/ImageSize.hpp`, `Observer/Observer_Data.hpp`, `TimeFrame/ClockTicks.hpp`, `<concepts>`, `<memory>`, `<optional>`). | `None` | Wide for `DataManagerTypes.hpp` (Phase 1); narrow for `utils/` headers |
-| `GatherResult` | `2` | **Modify:** `GatherResult.hpp` aliases `ClockTicksViewableDataType` to `Neuralyzer::Concepts::ClockTicksViewableContainer` (zero breaking change). | `None` | `GatherResult` + `TransformsV2` |
+| `GatherResult` | `2` | `None` (sibling Tier-2 interface library; keeps `ClockTicksViewableDataType` decoupled from `DataManager`) | `None` | **0 files** |
 | `TransformsV2`, `Commands`, `WhiskerToolbox` | `2 / 3` | **`.cpp` cleanups only** — replace duplicate string/enum switches, inline `requires`, and `typeid(T).name()` calls with canonical `DataManager` helpers. | `None` | Leaf `.cpp` TUs only |
 | `tests/*` | `Test` | Add/extend Catch2 tests for `DataTypeTraits`, `DataManagerTypes`, `ContainerTypeIndex`, `DataTypeIndexBridge`, `TimeSeriesConcepts`, `ContainerConcepts`. | `None` | Test targets only |
 
@@ -290,23 +290,23 @@ using ManagedContainers = TypeList<
 - [x] **Deduplicate `individualInputToContainerType`:** Share one helper between `TypeChainResolver.cpp` and `MultiInputKeyResolver.cpp`.
 - [x] **Verify:** Full build + `ctest` across `DataManager`, `TransformsV2`, `Commands`, and `WhiskerToolbox` widget tests.
 
-### Phase 3: Concept Cleanup & Structural Container Concepts `[STANDALONE-PREREQ]`
+### Phase 3: Concept Cleanup & Structural Container Concepts `[STANDALONE-PREREQ]` — Completed
 *Fixes `TimeSeriesConcepts.hpp` symmetry bugs and replaces ad-hoc `std::is_same_v` container lists with shared structural concepts.*
 
-- [ ] **New `src/DataManager/utils/ContainerConcepts.hpp`:** Define `HasElements`, `HasImageSize`, `MutableImageSizeContainer`, `MergeOverwriteCapable`, `ClockTicksViewableContainer`, and `MaterializableContainer`.
-- [ ] **Fix `src/DataManager/utils/TimeSeriesConcepts.hpp`:**
+- [x] **New `src/DataManager/utils/ContainerConcepts.hpp`:** Define `HasElements`, `HasImageSize`, `MutableImageSizeContainer`, `MergeOverwriteCapable`, `ClockTicksViewableContainer`, and `MaterializableContainer`.
+- [x] **Fix `src/DataManager/utils/TimeSeriesConcepts.hpp`:**
   - Make `EntityElement` and `ClockEntityElement` refine `EntityIdElement`.
   - Widen `getEntityId` to `EntityIdElement` (so `ClockTicksWithId` and `ClockTicksIntervalWithId` work).
   - Add `ClockTimeSeriesElement` overload of `getTime`.
-  - Remove `MergeOverwriteCapable` (re-export via `#include "ContainerConcepts.hpp"` temporarily if any external caller includes `TimeSeriesConcepts.hpp`, then drop unused `Observer_Data.hpp` include).
+  - Remove `MergeOverwriteCapable` (moved to `ContainerConcepts.hpp`) and drop unused `Observer_Data.hpp` include.
   - Update stale header Doxygen (`ClockTicksWithId`, note that `MediaData`/`TensorData` are non-element-iterable).
-- [ ] **Adopt structural concepts in consumers:**
+- [x] **Adopt structural concepts in consumers:**
   - `DataManagerMerge.cpp:81,144`: replace both inline `requires` blocks with `MergeOverwriteCapable<DataT>`.
   - `DataManagerTemporalSubset.cpp:31–62`: replace 7-type `std::is_same_v` list + `isUnsupportedTemporalSubsetType` with `ClockTicksViewableContainer<T>`.
-  - `GatherResult.hpp:105`: alias `ClockTicksViewableDataType` to `Neuralyzer::Concepts::ClockTicksViewableContainer`.
-  - `SetImageSize.cpp:108`, `ChangeImageSize.cpp`, `CloneData.cpp:47,63–81`: constrain on `MutableImageSizeContainer<DataT>` / `HasImageSize<DataT>` / `MaterializableContainer<DataT>`.
-  - `ContainerElementMapping.hpp`: re-export `HasElements` from `ContainerConcepts.hpp` and clearly document `ElementFor_t<C>` (payload type) vs `Gather::element_type_of_t<C>` (view-element type), plus audit `DigitalIntervalSeries::DataTraits::element_type` (`ClockTicksIntervalWithId` vs `TimeFrameInterval` / `ClockTicksInterval`).
-- [ ] **Verify:** Compile-time `static_assert` matrix in `tests/DataManager/utils/ContainerConcepts.test.cpp` verifying every container in `ManagedContainers` (especially `MediaData` and `TensorData`) against every concept in `DataTypeTraits.hpp` and `ContainerConcepts.hpp`, plus `TimeSeriesConcepts.test.cpp` covering `ClockTicksWithId` / `ClockTicksIntervalWithId`.
+  - `GatherResult.hpp:105`: intentionally kept decoupled (`GatherResult` is a sibling Tier-2 target that does not link `DataManager`).
+  - `SetImageSize.cpp:108`, `ChangeImageSize.cpp`, `CloneData.cpp:47,63–81`: constrain on `MutableImageSizeContainer<DataT>` / `RaggedContainer<DataT>` / `MaterializableContainer<DataT>`.
+  - `ContainerElementMapping.hpp`: re-export `HasElements` from `ContainerConcepts.hpp` and clearly document `ElementFor_t<C>` (payload type) vs view-element types.
+- [x] **Verify:** Compile-time `static_assert` matrix in `tests/DataManager/utils/TimeSeriesConcepts.test.cpp` verifying every managed container (especially `MediaData` and `TensorData`) against every concept in `DataTypeTraits.hpp` and `ContainerConcepts.hpp`, plus runtime tests covering `ClockTicksWithId` / `ClockTicksIntervalWithId`.
 
 ### Phase 4: Deprecate Throwing Type-Index Wrappers (Tier-2 Convention Alignment)
 *Aligns `ContainerTypeIndex` and `DataTypeIndexBridge` with the Tier 0–2 non-throwing (`std::optional` / `std::expected`) convention.*

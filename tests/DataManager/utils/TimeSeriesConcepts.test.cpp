@@ -13,14 +13,24 @@
  */
 
 #include "utils/TimeSeriesConcepts.hpp"
+#include "utils/ContainerConcepts.hpp"
+
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/points.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "DigitalTimeSeries/EventWithId.hpp"
 #include "DigitalTimeSeries/IntervalWithId.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
+#include "Points/Point_Data.hpp"
 #include "RaggedTimeSeries/RaggedTimeSeries.hpp"
+#include "Tensors/TensorData.hpp"
+#include "TypeTraits/DataTypeTraits.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -74,9 +84,23 @@ static_assert(ValueElement<IntervalWithId, TimeFrameInterval const &>,
 static_assert(FullElement<IntervalWithId, TimeFrameInterval const &>,
               "IntervalWithId must satisfy FullElement<TimeFrameInterval const&> concept");
 
+// ========== ClockTicksWithId (DigitalEventSeries view()) ==========
+static_assert(ClockTimeSeriesElement<ClockTicksWithId>,
+              "ClockTicksWithId must satisfy ClockTimeSeriesElement concept");
+static_assert(EntityIdElement<ClockTicksWithId>,
+              "ClockTicksWithId must satisfy EntityIdElement concept");
+static_assert(ClockEntityElement<ClockTicksWithId>,
+              "ClockTicksWithId must satisfy ClockEntityElement concept");
+static_assert(ClockValueElement<ClockTicksWithId, ClockTicks>,
+              "ClockTicksWithId must satisfy ClockValueElement<ClockTicks> concept");
+static_assert(ClockFullElement<ClockTicksWithId, ClockTicks>,
+              "ClockTicksWithId must satisfy ClockFullElement<ClockTicks> concept");
+
 // ========== ClockTicksIntervalWithId (DigitalIntervalSeries view()) ==========
 static_assert(ClockTimeSeriesElement<ClockTicksIntervalWithId>,
               "ClockTicksIntervalWithId must satisfy ClockTimeSeriesElement concept");
+static_assert(EntityIdElement<ClockTicksIntervalWithId>,
+              "ClockTicksIntervalWithId must satisfy EntityIdElement concept");
 static_assert(ClockEntityElement<ClockTicksIntervalWithId>,
               "ClockTicksIntervalWithId must satisfy ClockEntityElement concept");
 static_assert(ClockValueElement<ClockTicksIntervalWithId, ClockTicksInterval const &>,
@@ -123,6 +147,60 @@ static_assert(is_entity_element_v<EventWithId>,
               "is_entity_element_v should be true for EventWithId");
 static_assert(!is_entity_element_v<AnalogTimeSeries::TimeValuePoint>,
               "is_entity_element_v should be false for TimeValuePoint");
+
+// ========== Container Capability Concept Matrix (All 9 Managed Containers) ==========
+using Neuralyzer::TypeTraits::EntityTrackedContainer;
+using Neuralyzer::TypeTraits::RaggedContainer;
+using Neuralyzer::TypeTraits::SpatialContainer;
+
+// MediaData
+static_assert(!RaggedContainer<MediaData>);
+static_assert(!EntityTrackedContainer<MediaData>);
+static_assert(!SpatialContainer<MediaData>);
+static_assert(!HasElements<MediaData>);
+static_assert(HasImageSize<MediaData>);
+static_assert(!MutableImageSizeContainer<MediaData>);
+static_assert(!MergeOverwriteCapable<MediaData>);
+static_assert(!ClockTicksViewableContainer<MediaData>);
+static_assert(!MaterializableContainer<MediaData>);
+
+// PointData, LineData, MaskData
+static_assert(RaggedContainer<PointData> && EntityTrackedContainer<PointData> && SpatialContainer<PointData>);
+static_assert(HasElements<PointData> && HasImageSize<PointData> && MutableImageSizeContainer<PointData>);
+static_assert(MergeOverwriteCapable<PointData> && ClockTicksViewableContainer<PointData> && MaterializableContainer<PointData>);
+
+static_assert(RaggedContainer<LineData> && EntityTrackedContainer<LineData> && SpatialContainer<LineData>);
+static_assert(HasElements<LineData> && HasImageSize<LineData> && MutableImageSizeContainer<LineData>);
+static_assert(MergeOverwriteCapable<LineData> && ClockTicksViewableContainer<LineData> && MaterializableContainer<LineData>);
+
+static_assert(RaggedContainer<MaskData> && EntityTrackedContainer<MaskData> && SpatialContainer<MaskData>);
+static_assert(HasElements<MaskData> && HasImageSize<MaskData> && MutableImageSizeContainer<MaskData>);
+static_assert(MergeOverwriteCapable<MaskData> && ClockTicksViewableContainer<MaskData> && MaterializableContainer<MaskData>);
+
+// RaggedAnalogTimeSeries
+static_assert(RaggedContainer<RaggedAnalogTimeSeries> && !EntityTrackedContainer<RaggedAnalogTimeSeries> && !SpatialContainer<RaggedAnalogTimeSeries>);
+static_assert(HasElements<RaggedAnalogTimeSeries> && !HasImageSize<RaggedAnalogTimeSeries> && !MutableImageSizeContainer<RaggedAnalogTimeSeries>);
+static_assert(MergeOverwriteCapable<RaggedAnalogTimeSeries> && ClockTicksViewableContainer<RaggedAnalogTimeSeries> && MaterializableContainer<RaggedAnalogTimeSeries>);
+
+// AnalogTimeSeries
+static_assert(!RaggedContainer<AnalogTimeSeries> && !EntityTrackedContainer<AnalogTimeSeries> && !SpatialContainer<AnalogTimeSeries>);
+static_assert(HasElements<AnalogTimeSeries> && !HasImageSize<AnalogTimeSeries> && !MutableImageSizeContainer<AnalogTimeSeries>);
+static_assert(!MergeOverwriteCapable<AnalogTimeSeries> && ClockTicksViewableContainer<AnalogTimeSeries> && MaterializableContainer<AnalogTimeSeries>);
+
+// DigitalEventSeries
+static_assert(!RaggedContainer<DigitalEventSeries> && EntityTrackedContainer<DigitalEventSeries> && !SpatialContainer<DigitalEventSeries>);
+static_assert(!HasElements<DigitalEventSeries> && !HasImageSize<DigitalEventSeries> && !MutableImageSizeContainer<DigitalEventSeries>);
+static_assert(!MergeOverwriteCapable<DigitalEventSeries> && ClockTicksViewableContainer<DigitalEventSeries> && MaterializableContainer<DigitalEventSeries>);
+
+// DigitalIntervalSeries
+static_assert(!RaggedContainer<DigitalIntervalSeries> && EntityTrackedContainer<DigitalIntervalSeries> && !SpatialContainer<DigitalIntervalSeries>);
+static_assert(!HasElements<DigitalIntervalSeries> && !HasImageSize<DigitalIntervalSeries> && !MutableImageSizeContainer<DigitalIntervalSeries>);
+static_assert(!MergeOverwriteCapable<DigitalIntervalSeries> && ClockTicksViewableContainer<DigitalIntervalSeries> && MaterializableContainer<DigitalIntervalSeries>);
+
+// TensorData
+static_assert(!RaggedContainer<TensorData> && !EntityTrackedContainer<TensorData> && !SpatialContainer<TensorData>);
+static_assert(!HasElements<TensorData> && !HasImageSize<TensorData> && !MutableImageSizeContainer<TensorData>);
+static_assert(!MergeOverwriteCapable<TensorData> && !ClockTicksViewableContainer<TensorData> && MaterializableContainer<TensorData>);
 
 // =============================================================================
 // Runtime Tests
@@ -179,6 +257,26 @@ TEST_CASE("TimeSeriesConcepts - Utility Functions", "[concepts][timeseries][unit
 
         REQUIRE_FALSE(isInTimeRange(tvp, TimeFrameIndex(0), TimeFrameIndex(49)));
         REQUIRE_FALSE(isInTimeRange(tvp, TimeFrameIndex(51), TimeFrameIndex(100)));
+    }
+
+    SECTION("getTime, getEntityId, and isInClockTimeRange work with ClockTicks elements") {
+        ClockTicksWithId const clock_event{ClockTicks(450), EntityId(77)};
+        ClockTicksIntervalWithId const clock_interval{
+                ClockTicksInterval{ClockTicks(100), ClockTicks(250)},
+                EntityId(88)};
+
+        REQUIRE(getTime(clock_event) == ClockTicks(450));
+        REQUIRE(getEntityId(clock_event) == EntityId(77));
+        REQUIRE(isInClockTimeRange(clock_event, ClockTicks(400), ClockTicks(500)));
+        REQUIRE_FALSE(isInClockTimeRange(clock_event, ClockTicks(0), ClockTicks(449)));
+
+        REQUIRE(getTime(clock_interval) == ClockTicks(100));
+        REQUIRE(getEntityId(clock_interval) == EntityId(88));
+        REQUIRE(isInClockTimeRange(clock_interval, ClockTicks(100), ClockTicks(200)));
+
+        std::unordered_set<EntityId> const ids{EntityId(77)};
+        REQUIRE(isInEntitySet(clock_event, ids));
+        REQUIRE_FALSE(isInEntitySet(clock_interval, ids));
     }
 
     SECTION("isInEntitySet checks EntityId membership") {

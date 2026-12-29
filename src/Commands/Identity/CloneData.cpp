@@ -12,6 +12,7 @@
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DataManager/utils/ContainerConcepts.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
@@ -20,6 +21,7 @@
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TypeTraits/DataTypeTraits.hpp"
 
 #include <rfl/json.hpp>
 
@@ -32,8 +34,9 @@ namespace commands {
 
 namespace {
 
-template<typename RaggedT, typename ElemT>
+template<Neuralyzer::TypeTraits::RaggedContainer RaggedT>
 [[nodiscard]] std::shared_ptr<RaggedT> cloneRaggedContainer(RaggedT const & src) {
+    using ElemT = Neuralyzer::TypeTraits::element_type_t<RaggedT>;
     auto pair_view = src.elementsView() | std::views::transform([](auto const elem) {
                          if constexpr (std::is_trivially_copyable_v<ElemT> &&
                                        sizeof(ElemT) <= sizeof(void *)) {
@@ -44,7 +47,7 @@ template<typename RaggedT, typename ElemT>
                          }
                      });
     auto cloned = std::make_shared<RaggedT>(pair_view);
-    if constexpr (requires { cloned->setImageSize(src.getImageSize()); }) {
+    if constexpr (Neuralyzer::Concepts::MutableImageSizeContainer<RaggedT>) {
         cloned->setImageSize(src.getImageSize());
     }
     return cloned;
@@ -60,26 +63,22 @@ template<typename RaggedT, typename ElemT>
                     return std::nullopt;
                 }
                 using DataT = std::decay_t<decltype(*ptr)>;
-                if constexpr (std::is_same_v<DataT, PointData>) {
-                    return DataTypeVariant{cloneRaggedContainer<PointData, Point2D<float>>(*ptr)};
-                } else if constexpr (std::is_same_v<DataT, LineData>) {
-                    return DataTypeVariant{cloneRaggedContainer<LineData, Line2D>(*ptr)};
-                } else if constexpr (std::is_same_v<DataT, MaskData>) {
-                    return DataTypeVariant{cloneRaggedContainer<MaskData, Mask2D>(*ptr)};
-                } else if constexpr (std::is_same_v<DataT, AnalogTimeSeries> ||
-                                     std::is_same_v<DataT, DigitalIntervalSeries>) {
-                    return DataTypeVariant{ptr->materialize()};
-                } else if constexpr (std::is_same_v<DataT, RaggedAnalogTimeSeries>) {
-                    return DataTypeVariant{
-                            cloneRaggedContainer<RaggedAnalogTimeSeries, float>(*ptr)};
-                } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
-                    if (ptr->storesRelativeTimes()) {
-                        out_error = "Cannot clone relative-time DigitalEventSeries";
-                        return std::nullopt;
+                if constexpr (Neuralyzer::TypeTraits::RaggedContainer<DataT>) {
+                    return DataTypeVariant{cloneRaggedContainer<DataT>(*ptr)};
+                } else if constexpr (Neuralyzer::Concepts::MaterializableContainer<DataT>) {
+                    if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
+                        if (ptr->storesRelativeTimes()) {
+                            out_error = "Cannot clone relative-time DigitalEventSeries";
+                            return std::nullopt;
+                        }
                     }
-                    return DataTypeVariant{ptr->materialize()};
-                } else if constexpr (std::is_same_v<DataT, TensorData>) {
-                    return DataTypeVariant{std::make_shared<TensorData>(ptr->materialize())};
+                    auto materialized = ptr->materialize();
+                    if constexpr (std::is_same_v<decltype(materialized), DataT>) {
+                        return DataTypeVariant{
+                                std::make_shared<DataT>(std::move(materialized))};
+                    } else {
+                        return DataTypeVariant{std::move(materialized)};
+                    }
                 } else {
                     out_error = "Data type does not support CloneData";
                     return std::nullopt;
