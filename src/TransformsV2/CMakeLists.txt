@@ -80,6 +80,8 @@ set(TRANSFORM_V2_SOURCES
         algorithms/AnalogHilbertPhase/AnalogHilbertPhase.cpp
         algorithms/DigitalIntervalBoolean/DigitalIntervalBoolean.hpp
         algorithms/DigitalIntervalBoolean/DigitalIntervalBoolean.cpp
+        algorithms/EntityTimestamp/EntityTimestamp.hpp
+        algorithms/EntityTimestamp/EntityTimestamp.cpp
         algorithms/EventToInterval/EventToInterval.hpp
         algorithms/EventToInterval/EventToInterval.cpp
         algorithms/IntervalToEvent/IntervalToEvent.hpp

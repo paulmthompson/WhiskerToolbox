@@ -42,6 +42,7 @@ add_executable(test_TransformsV2
     ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/AnalogIntervalPeak/AnalogIntervalPeak.test.cpp
     ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/AnalogIntervalThreshold/AnalogIntervalThreshold.test.cpp
     ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/DigitalIntervalBoolean/DigitalIntervalBoolean.test.cpp
+    ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/EntityTimestamp/EntityTimestamp.test.cpp
     ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/EventToInterval/EventToInterval.test.cpp
     ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/IntervalToEvent/IntervalToEvent.test.cpp
     ${CMAKE_SOURCE_DIR}/src/TransformsV2/algorithms/IntervalMetric/IntervalMetric.test.cpp

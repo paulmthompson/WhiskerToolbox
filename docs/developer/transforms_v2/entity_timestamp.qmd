@@ -1,0 +1,35 @@
+---
+title: "Entity Timestamp Transform"
+---
+
+## Overview
+
+`EntityTimestamp` (`EntityId -> ClockTicks`) is a context-aware 1-to-1 element transform that resolves a live discrete or temporal entity (`PointEntity`, `LineEntity`, `MaskEntity`, `EventEntity`, `IntervalEntity`, or `TimeEntity`) to its physical `ClockTicks` timestamp via `IPayloadProvider::resolveEntityClockTicks(entity_id)` plus a signed `ClockTicks` offset.
+
+Spatial value structs (`Line2D`, `Mask2D`, `Point2D<float>`) intentionally carry no timestamp of their own. Starting a row-anchored `TransformPipeline` with `EntityTimestamp` projects a spatial row's `EntityId` into physical `ClockTicks` so it can drive cross-container temporal slicing (`TickToInterval -> FilterInInterval`) or instant sampling (`SampleAtTick`), while remaining coherent across `OverlayPayloadProvider` shadow replays.
+
+## Files
+
+| File | Purpose |
+|------|---------|
+| `src/TransformsV2/algorithms/EntityTimestamp/EntityTimestamp.hpp` | `EntityTimestampParams` and `entityTimestamp` declaration |
+| `src/TransformsV2/algorithms/EntityTimestamp/EntityTimestamp.cpp` | `IPayloadProvider::resolveEntityClockTicks` lookup, clamped offset addition, and schema annotation |
+| `src/TransformsV2/algorithms/EntityTimestamp/EntityTimestamp.test.cpp` | Catch2 unit tests (multi-clock entity kinds, `OverlayPayloadProvider`, sentinels, batch pipelines, and `CouplingStencil`) |
+
+## Parameters
+
+```cpp
+struct EntityTimestampParams {
+    ClockTicks offset{0};
+};
+```
+
+- Returns `ClockTicks{int64_t::min()}` when `ctx.payload_provider == nullptr` or when `entity_id` is null, unknown, tombstoned, or non-temporal (`ContainerEntity` / `TimeFrameEntity`), propagating cleanly to `quiet_NaN` through downstream temporal transforms.
+
+## Temporal Coupling Stencil
+
+Registered in [`TransformCouplingCatalog`](TransformCouplingCatalog.qmd):
+
+- `offset == 0` $\to$ `PointwiseCoupling{}`
+- `offset > 0` $\to$ `WindowStencil{ .past_extent = 0, .future_extent = offset, .in_clock_ticks = true }`
+- `offset < 0` $\to$ `WindowStencil{ .past_extent = |offset|, .future_extent = 0, .in_clock_ticks = true }`

@@ -2,6 +2,7 @@
  * @file RegisterTemporalElementTransforms.cpp
  * @brief Static registration shard for physical `ClockTicks` and `ClockTicksInterval` element transforms
  */
+#include "algorithms/EntityTimestamp/EntityTimestamp.hpp"
 #include "algorithms/IntervalMetric/IntervalMetric.hpp"
 #include "algorithms/IntervalToTick/IntervalToTick.hpp"
 #include "algorithms/TickToInterval/TickToInterval.hpp"
@@ -112,6 +113,45 @@ auto const register_interval_metric = RegisterTransform<
                 .is_deterministic = true,
                 .supports_cancellation = false},
         zeroIntervalWindowStencil);
+
+auto const register_entity_timestamp = RegisterContextTransform<
+        EntityId, ClockTicks, EntityTimestampParams>(
+        "EntityTimestamp",
+        entityTimestamp,
+        TransformMetadata{
+                .name = "EntityTimestamp",
+                .description = "Resolve a discrete or temporal EntityId to its physical ClockTicks timestamp plus offset",
+                .category = "Temporal",
+                .input_type = typeid(EntityId),
+                .output_type = typeid(ClockTicks),
+                .params_type = typeid(EntityTimestampParams),
+                .input_type_name = "EntityId",
+                .output_type_name = "ClockTicks",
+                .params_type_name = "EntityTimestampParams",
+                .annotate_schema = annotateEntityTimestampSchema,
+                .is_expensive = false,
+                .is_deterministic = true,
+                .supports_cancellation = false},
+        [](EntityTimestampParams const & p) -> CouplingStencil {
+            std::int64_t const off = p.offset.getValue();
+            if (off == 0 || off == std::numeric_limits<std::int64_t>::min()) {
+                return PointwiseCoupling{};
+            }
+            if (off > 0) {
+                return WindowStencil{
+                        .past_extent = 0,
+                        .future_extent = off,
+                        .in_clock_ticks = true,
+                        .noise_variance_gain = 1.0,
+                        .second_moment_h2 = 0.0};
+            }
+            return WindowStencil{
+                    .past_extent = -off,
+                    .future_extent = 0,
+                    .in_clock_ticks = true,
+                    .noise_variance_gain = 1.0,
+                    .second_moment_h2 = 0.0};
+        });
 
 }// namespace
 

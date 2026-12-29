@@ -3,8 +3,9 @@
  * @brief Execution context passed into V2 element and container transforms
  *
  * Supplies optional non-owning execution services—progress reporting, cancellation polling,
- * structured logging, provenance hooks, and a derived-property cache—without coupling transform
- * kernels to `DataManager`. Callers running standalone or unit tests may leave any field unset
+ * structured logging, provenance hooks, a derived-property cache, and read-only payload/entity
+ * resolvers (`IPayloadProvider` / `EntityRegistry`)—without coupling transform kernels to mutable
+ * `DataManager` state. Callers running standalone or unit tests may leave any field unset
  * (`nullptr` / empty callback) and transforms remain cache- and host-oblivious.
  *
  * @note Carries only lightweight callbacks and non-owning pointers; never owns data containers,
@@ -18,6 +19,9 @@
 #include <functional>
 #include <optional>
 #include <string>
+
+class EntityRegistry;
+class IPayloadProvider;
 
 namespace Neuralyzer {
 class DerivedPropertyCache;
@@ -34,6 +38,7 @@ namespace Neuralyzer::Transforms::V2 {
  * - Logging
  * - Provenance tracking and exact container-transform mapping emission
  * - Optional derived-property cache
+ * - Optional read-only `IPayloadProvider` and `EntityRegistry` resolvers
  */
 struct ComputeContext {
     using ProgressCallback = std::function<void(int progress)>;
@@ -55,6 +60,12 @@ struct ComputeContext {
 
     /// Optional non-owning derived-property cache for read-only memoization of container properties.
     Neuralyzer::DerivedPropertyCache * property_cache = nullptr;
+
+    /// Optional non-owning read-only payload/clock resolver (`DataManager` or `OverlayPayloadProvider`).
+    IPayloadProvider const * payload_provider = nullptr;
+
+    /// Optional non-owning read-only `EntityRegistry` handle (falls back to `payload_provider->entityRegistry()` when unset).
+    EntityRegistry const * entity_registry = nullptr;
 
     // Helper methods
     void reportProgress(int p) const {
