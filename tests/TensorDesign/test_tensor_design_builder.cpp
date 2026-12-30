@@ -36,12 +36,21 @@ using Catch::Matchers::WithinAbs;
 using Neuralyzer::TensorBuilders::IntervalProperty;
 using Neuralyzer::TensorDesign::buildTensor;
 using Neuralyzer::TensorDesign::buildTensorFromDesignJson;
+using Neuralyzer::TensorDesign::buildTensorFromDesignSpecJson;
 using Neuralyzer::TensorDesign::ColumnRecipePresetArgs;
+using Neuralyzer::TensorDesign::ColumnSpec;
 using Neuralyzer::TensorDesign::createBuiltInColumnRecipePresetRegistry;
+using Neuralyzer::TensorDesign::DesignSpec;
+using Neuralyzer::TensorDesign::expandPresetToColumnSpecs;
+using Neuralyzer::TensorDesign::parseAndExpandDesignSpecJson;
 using Neuralyzer::TensorDesign::parseDesignJson;
+using Neuralyzer::TensorDesign::parseDesignSpecJson;
 using Neuralyzer::TensorDesign::populateDataManager;
 using Neuralyzer::TensorDesign::resolveOutputTimeKey;
+using Neuralyzer::TensorDesign::RowSourceKind;
+using Neuralyzer::TensorDesign::RowSourceSpec;
 using Neuralyzer::TensorDesign::serializeDesignJson;
+using Neuralyzer::TensorDesign::serializeDesignSpecJson;
 using Neuralyzer::TensorDesign::TensorDesignSpec;
 
 namespace {
@@ -51,7 +60,6 @@ using Neuralyzer::Test::GatherFixtures::createTimeFrameForRate;
 
 constexpr char const * kMeanValuePipelineJson =
         R"({"steps": [], "range_reduction": {"reduction_name": "MeanValue"}})";
-constexpr char const * kIdentityRowPipelineJson = R"({"steps": []})";
 
 template<typename T>
 T requireValue(std::optional<T> const & opt) {
@@ -134,92 +142,76 @@ std::shared_ptr<PointData> createPointData(
 
 }// namespace
 
-TEST_CASE("parseDesignJson parses valid interval design", "[TensorDesign]") {
+TEST_CASE("parseAndExpandDesignSpecJson parses valid DataContainer, TimeFrame, and window_pipeline designs",
+          "[TensorDesign]") {
     std::string const json = R"({
         "tensor_key": "features",
         "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
+            "kind": "DataContainer",
+            "data_key": "intervals"
         },
         "columns": [
             {
                 "name": "mean_signal",
                 "source_key": "signal",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"MeanValue\"}}"
-            }
-        ]
-    })";
-
-    auto const parsed = requireValue(parseDesignJson(json));
-    REQUIRE(parsed.tensor_key == "features");
-    REQUIRE(parsed.row_source_key == "intervals");
-    REQUIRE(parsed.row_type == DesignRowType::Interval);
-    REQUIRE(parsed.columns.size() == 1);
-    REQUIRE(parsed.columns[0].column_name == "mean_signal");
-    REQUIRE(parsed.columns[0].row_pipeline_json.empty());
-}
-
-TEST_CASE("parseDesignJson parses row_pipeline_json", "[TensorDesign][Phase2]") {
-    std::string const expected_row_pipeline =
-            R"({"steps": [{"transform_name": "IntervalToEvent", "parameters": {"point": "start"}}]})";
-    std::string const json = R"({
-        "tensor_key": "features",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
-        "columns": [
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "MeanValue" } }
+            },
             {
                 "name": "onset_signal",
                 "source_key": "signal",
-                "row_pipeline_json": "{\"steps\": [{\"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}]}",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"MeanValue\"}}"
+                "window_pipeline": {
+                    "steps": [
+                        { "step_id": "s", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
+                        { "step_id": "w", "transform_name": "TickToInterval", "parameters": { "pre": 0, "post": 5 } }
+                    ]
+                },
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "MeanValue" } }
             }
         ]
     })";
 
-    auto const parsed = requireValue(parseDesignJson(json));
-    REQUIRE(parsed.columns.size() == 1);
-    REQUIRE(parsed.columns[0].column_name == "onset_signal");
-    REQUIRE(parsed.columns[0].pipeline_json == kMeanValuePipelineJson);
-    REQUIRE(parsed.columns[0].row_pipeline_json == expected_row_pipeline);
-}
+    auto const parsed = requireValue(parseAndExpandDesignSpecJson(json));
+    CHECK(parsed.tensor_key == "features");
+    CHECK(parsed.row_source.kind == RowSourceKind::DataContainer);
+    CHECK(parsed.row_source.data_key == "intervals");
+    REQUIRE(parsed.columns.size() == 2U);
+    CHECK(parsed.columns[0].name == "mean_signal");
+    CHECK_FALSE(parsed.columns[0].window_pipeline.has_value());
+    CHECK(parsed.columns[1].name == "onset_signal");
+    auto const onset_wp = requireValue(parsed.columns[1].window_pipeline);
+    CHECK(onset_wp.steps.size() == 2U);
 
-TEST_CASE("parseDesignJson parses TimeFrame row source", "[TensorDesign][Phase9a]") {
-    std::string const json = R"({
+    std::string const tf_json = R"({
         "tensor_key": "frame_features",
         "row_source": {
-            "time_key": "frame",
-            "row_type": "timeframe"
+            "kind": "TimeFrame",
+            "time_key": "frame"
         },
         "columns": [
             {
                 "name": "signal_value",
                 "source_key": "signal",
-                "pipeline_json": "{\"steps\": []}"
+                "pipeline": { "steps": [] }
             }
         ]
     })";
+    auto const tf_parsed = requireValue(parseAndExpandDesignSpecJson(tf_json));
+    CHECK(tf_parsed.row_source.kind == RowSourceKind::TimeFrame);
+    CHECK(tf_parsed.row_source.time_key == "frame");
+    CHECK(tf_parsed.row_source.data_key.empty());
 
-    auto const parsed = requireValue(parseDesignJson(json));
-    REQUIRE(parsed.row_type == DesignRowType::TimeFrame);
-    REQUIRE(parsed.row_time_key == "frame");
-    REQUIRE(parsed.row_source_key.empty());
-}
-
-TEST_CASE("parseDesignJson rejects unknown row_type", "[TensorDesign]") {
-    std::string const json = R"({
+    std::string const bad_kind_json = R"({
         "row_source": {
-            "data_key": "intervals",
-            "row_type": "unknown"
+            "kind": "UnknownKind",
+            "data_key": "intervals"
         },
         "columns": []
     })";
-
-    REQUIRE_FALSE(parseDesignJson(json).has_value());
+    CHECK_FALSE(parseAndExpandDesignSpecJson(bad_kind_json).has_value());
 }
 
-TEST_CASE("parseDesignJson expands design authoring preset to raw spec", "[TensorDesign][design-presets]") {
+TEST_CASE("parseAndExpandDesignSpecJson expands design authoring preset to raw DesignSpec",
+          "[TensorDesign][design-presets]") {
     std::string const json = R"({
         "tensor_key": "features",
         "preset": "whisker_contact_feature_table",
@@ -234,507 +226,220 @@ TEST_CASE("parseDesignJson expands design authoring preset to raw spec", "[Tenso
         }
     })";
 
-    auto const parsed = requireValue(parseDesignJson(json));
+    auto const parsed = requireValue(parseAndExpandDesignSpecJson(json));
     REQUIRE(parsed.tensor_key == "features");
-    REQUIRE(parsed.row_type == DesignRowType::Interval);
-    REQUIRE(parsed.row_source_key == "contacts");
-    REQUIRE(parsed.columns.size() == 6);
-    CHECK(parsed.columns[0].column_name == "mean_curvature");
-    CHECK(parsed.columns[1].column_name == "spike_count");
-    CHECK(parsed.columns[2].column_name == "spike_presence_at_onset");
-    CHECK(parsed.columns[3].column_name == "angle_at_onset");
-    CHECK(parsed.columns[4].column_name == "tip_x");
-    CHECK(parsed.columns[5].column_name == "tip_y");
+    REQUIRE(parsed.row_source.kind == RowSourceKind::DataContainer);
+    REQUIRE(parsed.row_source.data_key == "contacts");
+    REQUIRE(parsed.columns.size() == 6U);
+    CHECK(parsed.columns[0].name == "mean_curvature");
+    CHECK(parsed.columns[1].name == "spike_count");
+    CHECK(parsed.columns[2].name == "spike_presence_at_onset");
+    CHECK(parsed.columns[3].name == "angle_at_onset");
+    CHECK(parsed.columns[4].name == "tip_x");
+    CHECK(parsed.columns[5].name == "tip_y");
 
-    auto const serialized = serializeDesignJson(parsed);
+    auto const serialized = serializeDesignSpecJson(parsed);
     CHECK(serialized.find("whisker_contact_feature_table") == std::string::npos);
     CHECK(serialized.find("\"row_source\"") != std::string::npos);
     CHECK(serialized.find("\"columns\"") != std::string::npos);
 }
 
-TEST_CASE("buildTensor builds interval-row tensor from design spec", "[TensorDesign]") {
+TEST_CASE("buildTensor builds interval-row tensor from DesignSpec and counts events over full interval rows",
+          "[TensorDesign]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 100);
     auto analog = createLinearAnalog(100);
     dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("time"));
+    auto events = createEventSeries({5, 15, 25, 35, 45, 55});
+    dm.setData<DigitalEventSeries>("events", events, TimeKey("time"));
     auto intervals = createIntervalSeries({{10, 20}, {50, 60}});
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
 
-    TensorDesignSpec spec;
-    spec.row_source_key = "intervals";
-    spec.row_type = DesignRowType::Interval;
-    spec.columns.push_back({
-            .column_name = "mean_signal",
-            .source_key = "signal",
-            .pipeline_json = kMeanValuePipelineJson,
-    });
+    auto const spec = requireValue(parseAndExpandDesignSpecJson(R"({
+        "row_source": { "kind": "DataContainer", "data_key": "intervals" },
+        "columns": [
+            {
+                "name": "mean_signal",
+                "source_key": "signal",
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "MeanValue" } }
+            },
+            {
+                "name": "event_count",
+                "source_key": "events",
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventCount" } }
+            }
+        ]
+    })"));
 
     auto const built = requireValue(buildTensor(dm, spec));
-    REQUIRE(built.numRows() == 2);
-    REQUIRE(built.numColumns() == 1);
+    REQUIRE(built.numRows() == 2U);
+    REQUIRE(built.numColumns() == 2U);
 
-    auto const values = built.getColumn(0);
-    CHECK_THAT(values[0], WithinAbs(15.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(55.0, 0.01));
+    auto const mean_vals = built.getColumn(0);
+    CHECK_THAT(mean_vals[0], WithinAbs(15.0, 0.01));
+    CHECK_THAT(mean_vals[1], WithinAbs(55.0, 0.01));
+
+    auto const count_vals = built.getColumn(1);
+    CHECK_THAT(count_vals[0], WithinAbs(1.0, 0.01));
+    CHECK_THAT(count_vals[1], WithinAbs(1.0, 0.01));
 }
 
-TEST_CASE("buildTensorFromDesignJson counts events over full interval rows",
-          "[TensorDesign][Phase1]") {
-    DataManager dm;
-    setDefaultIdentityTimeFrame(dm, 100);
-    auto events = createEventSeries({5, 15, 25, 35, 45, 55});
-    dm.setData<DigitalEventSeries>("events", events, TimeKey("time"));
-    auto intervals = createIntervalSeries({{0, 20}, {30, 50}});
-    dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
-
-    std::string const json = R"({
-        "tensor_key": "event_features",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
-        "columns": [
-            {
-                "name": "event_count",
-                "source_key": "events",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 1);
-
-    auto const values = built.getColumn(0);
-    REQUIRE(values.size() == intervals->size());
-    CHECK_THAT(values[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(2.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson empty row_pipeline_json preserves event count",
-          "[TensorDesign][Phase3]") {
-    DataManager dm;
-    setDefaultIdentityTimeFrame(dm, 100);
-    auto events = createEventSeries({5, 15, 25, 35, 45, 55});
-    dm.setData<DigitalEventSeries>("events", events, TimeKey("time"));
-    auto intervals = createIntervalSeries({{0, 20}, {30, 50}});
-    dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
-
-    std::string const json = R"({
-        "tensor_key": "event_features",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
-        "columns": [
-            {
-                "name": "event_count",
-                "source_key": "events",
-                "row_pipeline_json": "",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 1);
-
-    auto const values = built.getColumn(0);
-    REQUIRE(values.size() == intervals->size());
-    CHECK_THAT(values[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(2.0, 0.01));
-}
-
-TEST_CASE("buildTensor explicit identity row_pipeline_json preserves full-interval mean",
-          "[TensorDesign][Phase3]") {
+TEST_CASE("buildTensor explicit empty window_pipeline preserves full-interval gathers",
+          "[TensorDesign]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 100);
     auto analog = createLinearAnalog(100);
     dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("time"));
+    auto events = createEventSeries({5, 15, 25, 35, 45, 55});
+    dm.setData<DigitalEventSeries>("events", events, TimeKey("time"));
     auto intervals = createIntervalSeries({{10, 20}, {50, 60}});
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
 
-    TensorDesignSpec spec;
-    spec.row_source_key = "intervals";
-    spec.row_type = DesignRowType::Interval;
-    spec.columns.push_back({
-            .column_name = "mean_signal",
-            .source_key = "signal",
-            .pipeline_json = kMeanValuePipelineJson,
-            .row_pipeline_json = kIdentityRowPipelineJson,
-    });
-
-    auto const built = requireValue(buildTensor(dm, spec));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 1);
-
-    auto const values = built.getColumn(0);
-    CHECK_THAT(values[0], WithinAbs(15.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(55.0, 0.01));
+    auto const built = requireValue(buildTensorFromDesignSpecJson(dm, R"({
+        "tensor_key": "explicit_empty_window_features",
+        "row_source": { "kind": "DataContainer", "data_key": "intervals" },
+        "columns": [
+            {
+                "name": "mean_signal",
+                "source_key": "signal",
+                "window_pipeline": { "steps": [] },
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "MeanValue" } }
+            },
+            {
+                "name": "event_count",
+                "source_key": "events",
+                "window_pipeline": { "steps": [] },
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventCount" } }
+            }
+        ]
+    })"));
+    REQUIRE(built.numRows() == 2U);
+    REQUIRE(built.numColumns() == 2U);
+    CHECK_THAT(built.getColumn(0)[0], WithinAbs(15.0, 0.01));
+    CHECK_THAT(built.getColumn(0)[1], WithinAbs(55.0, 0.01));
+    CHECK_THAT(built.getColumn(1)[0], WithinAbs(1.0, 0.01));
+    CHECK_THAT(built.getColumn(1)[1], WithinAbs(1.0, 0.01));
 }
 
-TEST_CASE("buildTensor converts interval-row windows across TimeFrames", "[TensorDesign][GatherResult]") {
+TEST_CASE("buildTensorFromDesignSpecJson converts interval-row and onset windows across TimeFrames",
+          "[TensorDesign][GatherResult]") {
     DataManager dm;
     REQUIRE(dm.setTime(TimeKey("source_time"), createIdentityTimeFrameForMax(100)));
     REQUIRE(dm.setTime(TimeKey("row_time"), createTimeFrameForRate(31, 2)));
 
     auto analog = createLinearAnalog(100);
     dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("source_time"));
-    auto intervals = createIntervalSeries({{5, 10}, {25, 30}});
-    dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("row_time"));
-
-    TensorDesignSpec spec;
-    spec.row_source_key = "intervals";
-    spec.row_type = DesignRowType::Interval;
-    spec.columns.push_back({
-            .column_name = "mean_signal",
-            .source_key = "signal",
-            .pipeline_json = kMeanValuePipelineJson,
-    });
-
-    auto const built = requireValue(buildTensor(dm, spec));
-    REQUIRE(built.numRows() == 2);
-    REQUIRE(built.numColumns() == 1);
-
-    auto const values = built.getColumn(0);
-    CHECK_THAT(values[0], WithinAbs(15.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(55.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson counts events across TimeFrames",
-          "[TensorDesign][GatherResult][Phase1]") {
-    DataManager dm;
-    REQUIRE(dm.setTime(TimeKey("source_time"), createIdentityTimeFrameForMax(100)));
-    REQUIRE(dm.setTime(TimeKey("row_time"), createTimeFrameForRate(31, 2)));
-
-    auto events = createEventSeries({12, 18, 22, 55, 59, 61});
+    auto events = createEventSeries({8, 10, 12, 18, 48, 50, 52, 59, 90});
     dm.setData<DigitalEventSeries>("events", events, TimeKey("source_time"));
+    // row_time frames {5, 10} -> ticks [10, 20]; frames {25, 30} -> ticks [50, 60]
     auto intervals = createIntervalSeries({{5, 10}, {25, 30}});
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("row_time"));
 
     std::string const json = R"({
-        "tensor_key": "cross_time_event_features",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
+        "tensor_key": "cross_time_features",
+        "row_source": { "kind": "DataContainer", "data_key": "intervals" },
         "columns": [
             {
-                "name": "event_count",
-                "source_key": "events",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 1);
-
-    auto const values = built.getColumn(0);
-    REQUIRE(values.size() == intervals->size());
-    CHECK_THAT(values[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(2.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson identity row_pipeline_json preserves cross-TimeFrame event count",
-          "[TensorDesign][GatherResult][Phase3]") {
-    DataManager dm;
-    REQUIRE(dm.setTime(TimeKey("source_time"), createIdentityTimeFrameForMax(100)));
-    REQUIRE(dm.setTime(TimeKey("row_time"), createTimeFrameForRate(31, 2)));
-
-    auto events = createEventSeries({12, 18, 22, 55, 59, 61});
-    dm.setData<DigitalEventSeries>("events", events, TimeKey("source_time"));
-    auto intervals = createIntervalSeries({{5, 10}, {25, 30}});
-    dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("row_time"));
-
-    std::string const json = R"({
-        "tensor_key": "cross_time_event_features",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
-        "columns": [
-            {
-                "name": "event_count",
-                "source_key": "events",
-                "row_pipeline_json": "{\"steps\": []}",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 1);
-
-    auto const values = built.getColumn(0);
-    REQUIRE(values.size() == intervals->size());
-    CHECK_THAT(values[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(2.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson counts events over row-pipeline onset windows",
-          "[TensorDesign][Phase4]") {
-    DataManager dm;
-    setDefaultIdentityTimeFrame(dm, 100);
-    auto events = createEventSeries({9, 11, 12, 29, 31, 90});
-    dm.setData<DigitalEventSeries>("events", events, TimeKey("time"));
-    auto intervals = createIntervalSeries({{10, 20}, {30, 40}});
-    dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
-
-    std::string const json = R"({
-        "tensor_key": "onset_event_features",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
-        "columns": [
-            {
-                "name": "onset_event_count",
-                "source_key": "events",
-                "row_pipeline_json": "{\"steps\": [{\"step_id\": \"interval_start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}, {\"step_id\": \"start_window\", \"transform_name\": \"EventToInterval\", \"parameters\": {\"pre_expansion\": 2, \"post_expansion\": 3}}]}",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 1);
-
-    auto const values = built.getColumn(0);
-    REQUIRE(values.size() == intervals->size());
-    CHECK_THAT(values[0], WithinAbs(3.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(2.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson mixes interval properties and row-pipeline windows",
-          "[TensorDesign][Phase4]") {
-    DataManager dm;
-    setDefaultIdentityTimeFrame(dm, 100);
-    auto events = createEventSeries({9, 11, 12, 29, 31, 90});
-    dm.setData<DigitalEventSeries>("events", events, TimeKey("time"));
-    auto intervals = createIntervalSeries({{10, 20}, {30, 40}});
-    dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
-
-    std::string const json = R"({
-        "tensor_key": "mixed_onset_features",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
-        "columns": [
-            {
-                "name": "contact_start",
-                "interval_property": "start"
+                "name": "mean_signal",
+                "source_key": "signal",
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "MeanValue" } }
             },
             {
-                "name": "onset_event_count",
+                "name": "full_event_count",
                 "source_key": "events",
-                "row_pipeline_json": "{\"steps\": [{\"step_id\": \"interval_start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}, {\"step_id\": \"start_window\", \"transform_name\": \"EventToInterval\", \"parameters\": {\"pre_expansion\": 2, \"post_expansion\": 3}}]}",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 2);
-
-    auto const starts = built.getColumn(0);
-    auto const event_counts = built.getColumn(1);
-    CHECK_THAT(starts[0], WithinAbs(10.0, 0.01));
-    CHECK_THAT(starts[1], WithinAbs(30.0, 0.01));
-    CHECK_THAT(event_counts[0], WithinAbs(3.0, 0.01));
-    CHECK_THAT(event_counts[1], WithinAbs(2.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson row-pipeline windows gather across TimeFrames",
-          "[TensorDesign][GatherResult][Phase4]") {
-    DataManager dm;
-    REQUIRE(dm.setTime(TimeKey("source_time"), createIdentityTimeFrameForMax(100)));
-    REQUIRE(dm.setTime(TimeKey("row_time"), createTimeFrameForRate(31, 2)));
-
-    auto events = createEventSeries({8, 10, 12, 48, 50, 52, 90});
-    dm.setData<DigitalEventSeries>("events", events, TimeKey("source_time"));
-    auto intervals = createIntervalSeries({{5, 10}, {25, 30}});
-    dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("row_time"));
-
-    std::string const json = R"({
-        "tensor_key": "cross_time_onset_event_features",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
-        "columns": [
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventCount" } }
+            },
             {
-                "name": "onset_event_count",
+                "name": "onset_pm2_ticks",
                 "source_key": "events",
-                "row_pipeline_json": "{\"steps\": [{\"step_id\": \"interval_start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}, {\"step_id\": \"start_window\", \"transform_name\": \"EventToInterval\", \"parameters\": {\"pre_expansion\": 1, \"post_expansion\": 1}}]}",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
+                "window_pipeline": {
+                    "steps": [
+                        { "step_id": "s", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
+                        { "step_id": "w", "transform_name": "TickToInterval", "parameters": { "pre": 2, "post": 2 } }
+                    ]
+                },
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventCount" } }
             }
         ]
     })";
 
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 1);
+    auto const built = requireValue(buildTensorFromDesignSpecJson(dm, json));
+    REQUIRE(built.numRows() == 2U);
+    REQUIRE(built.numColumns() == 3U);
 
-    auto const values = built.getColumn(0);
-    REQUIRE(values.size() == intervals->size());
-    CHECK_THAT(values[0], WithinAbs(3.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(3.0, 0.01));
+    CHECK_THAT(built.getColumn(0)[0], WithinAbs(15.0, 0.01));
+    CHECK_THAT(built.getColumn(0)[1], WithinAbs(55.0, 0.01));
+    // [10, 20] contains {10, 12, 18}; [50, 60] contains {50, 52, 59}
+    CHECK_THAT(built.getColumn(1)[0], WithinAbs(3.0, 0.01));
+    CHECK_THAT(built.getColumn(1)[1], WithinAbs(3.0, 0.01));
+    // [8, 12] contains {8, 10, 12}; [48, 52] contains {48, 50, 52}
+    CHECK_THAT(built.getColumn(2)[0], WithinAbs(3.0, 0.01));
+    CHECK_THAT(built.getColumn(2)[1], WithinAbs(3.0, 0.01));
 }
 
-TEST_CASE("buildTensorFromDesignJson builds interval_property columns",
-          "[TensorDesign][Phase1]") {
+TEST_CASE("buildTensorFromDesignSpecJson mixes IntervalMetric columns with onset and full-interval gathers",
+          "[TensorDesign]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 100);
-    auto intervals = createIntervalSeries({{10, 30}, {50, 80}});
+    auto analog = createLinearAnalog(100);
+    dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("time"));
+    auto events = createEventSeries({9, 11, 12, 15, 39, 41, 55, 90});
+    dm.setData<DigitalEventSeries>("events", events, TimeKey("time"));
+    auto intervals = createIntervalSeries({{10, 30}, {40, 60}});
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
 
     std::string const json = R"({
-        "tensor_key": "interval_properties",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
+        "tensor_key": "mixed_interval_features",
+        "row_source": { "kind": "DataContainer", "data_key": "intervals" },
         "columns": [
             {
                 "name": "contact_start",
-                "interval_property": "start"
+                "pipeline": {
+                    "steps": [{ "step_id": "st", "transform_name": "IntervalMetric", "parameters": { "metric": "StartTick" } }]
+                }
             },
             {
                 "name": "contact_duration",
-                "interval_property": "duration"
-            }
-        ]
-    })";
-
-    auto const parsed = requireValue(parseDesignJson(json));
-    REQUIRE(parsed.columns.size() == 2);
-    REQUIRE(parsed.columns[0].interval_property == IntervalProperty::Start);
-    REQUIRE(parsed.columns[1].interval_property == IntervalProperty::Duration);
-
-    auto const built = requireValue(buildTensor(dm, parsed));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 2);
-
-    auto const starts = built.getColumn(0);
-    auto const durations = built.getColumn(1);
-    CHECK_THAT(starts[0], WithinAbs(10.0, 0.01));
-    CHECK_THAT(starts[1], WithinAbs(50.0, 0.01));
-    CHECK_THAT(durations[0], WithinAbs(20.0, 0.01));
-    CHECK_THAT(durations[1], WithinAbs(30.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson mixes interval properties and gathered columns",
-          "[TensorDesign][Phase1]") {
-    DataManager dm;
-    setDefaultIdentityTimeFrame(dm, 100);
-    auto analog = createLinearAnalog(100);
-    dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("time"));
-    auto events = createEventSeries({5, 15, 25, 35, 45, 55});
-    dm.setData<DigitalEventSeries>("events", events, TimeKey("time"));
-    auto intervals = createIntervalSeries({{0, 20}, {30, 50}});
-    dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
-
-    std::string const json = R"({
-        "tensor_key": "mixed_interval_features",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
-        "columns": [
+                "pipeline": {
+                    "steps": [{ "step_id": "dur", "transform_name": "IntervalMetric", "parameters": { "metric": "DurationTicks" } }]
+                }
+            },
             {
                 "name": "mean_signal",
                 "source_key": "signal",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"MeanValue\"}}"
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "MeanValue" } }
             },
             {
-                "name": "duration",
-                "interval_property": "duration"
-            },
-            {
-                "name": "event_count",
+                "name": "onset_event_count",
                 "source_key": "events",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
+                "window_pipeline": {
+                    "steps": [
+                        { "step_id": "s", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
+                        { "step_id": "w", "transform_name": "TickToInterval", "parameters": { "pre": 2, "post": 3 } }
+                    ]
+                },
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventCount" } }
             }
         ]
     })";
 
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 3);
+    auto const built = requireValue(buildTensorFromDesignSpecJson(dm, json));
+    REQUIRE(built.numRows() == 2U);
+    REQUIRE(built.numColumns() == 4U);
 
-    auto const mean_signal = built.getColumn(0);
-    auto const duration = built.getColumn(1);
-    auto const event_count = built.getColumn(2);
-    CHECK_THAT(mean_signal[0], WithinAbs(10.0, 0.01));
-    CHECK_THAT(mean_signal[1], WithinAbs(40.0, 0.01));
-    CHECK_THAT(duration[0], WithinAbs(20.0, 0.01));
-    CHECK_THAT(duration[1], WithinAbs(20.0, 0.01));
-    CHECK_THAT(event_count[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(event_count[1], WithinAbs(2.0, 0.01));
+    CHECK_THAT(built.getColumn(0)[0], WithinAbs(10.0, 0.01));
+    CHECK_THAT(built.getColumn(0)[1], WithinAbs(40.0, 0.01));
+    CHECK_THAT(built.getColumn(1)[0], WithinAbs(20.0, 0.01));
+    CHECK_THAT(built.getColumn(1)[1], WithinAbs(20.0, 0.01));
+    CHECK_THAT(built.getColumn(2)[0], WithinAbs(20.0, 0.01));
+    CHECK_THAT(built.getColumn(2)[1], WithinAbs(50.0, 0.01));
+    // [8, 13] -> {9, 11, 12} = 3; [38, 43] -> {39, 41} = 2
+    CHECK_THAT(built.getColumn(3)[0], WithinAbs(3.0, 0.01));
+    CHECK_THAT(built.getColumn(3)[1], WithinAbs(2.0, 0.01));
 }
 
-TEST_CASE("buildTensorFromDesignJson identity row_pipeline_json preserves mixed interval columns",
-          "[TensorDesign][Phase3]") {
-    DataManager dm;
-    setDefaultIdentityTimeFrame(dm, 100);
-    auto analog = createLinearAnalog(100);
-    dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("time"));
-    auto events = createEventSeries({5, 15, 25, 35, 45, 55});
-    dm.setData<DigitalEventSeries>("events", events, TimeKey("time"));
-    auto intervals = createIntervalSeries({{0, 20}, {30, 50}});
-    dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
-
-    std::string const json = R"({
-        "tensor_key": "mixed_interval_features",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
-        "columns": [
-            {
-                "name": "mean_signal",
-                "source_key": "signal",
-                "row_pipeline_json": "{\"steps\": []}",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"MeanValue\"}}"
-            },
-            {
-                "name": "duration",
-                "interval_property": "duration"
-            },
-            {
-                "name": "event_count",
-                "source_key": "events",
-                "row_pipeline_json": "",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 3);
-
-    auto const mean_signal = built.getColumn(0);
-    auto const duration = built.getColumn(1);
-    auto const event_count = built.getColumn(2);
-    CHECK_THAT(mean_signal[0], WithinAbs(10.0, 0.01));
-    CHECK_THAT(mean_signal[1], WithinAbs(40.0, 0.01));
-    CHECK_THAT(duration[0], WithinAbs(20.0, 0.01));
-    CHECK_THAT(duration[1], WithinAbs(20.0, 0.01));
-    CHECK_THAT(event_count[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(event_count[1], WithinAbs(2.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson builds timestamp-row tensors",
-          "[TensorDesign][Phase1]") {
+TEST_CASE("buildTensorFromDesignSpecJson builds DigitalEventSeries, AnalogTimeSeries, and TimeFrame row tensors",
+          "[TensorDesign]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 100);
     auto analog = createLinearAnalog(100);
@@ -742,105 +447,49 @@ TEST_CASE("buildTensorFromDesignJson builds timestamp-row tensors",
     auto row_events = createEventSeries({0, 10, 20, 50, 99});
     dm.setData<DigitalEventSeries>("row_events", row_events, TimeKey("time"));
 
-    std::string const json = R"({
+    // 1. DigitalEventSeries row source -> bulk AnalogTimeSeries sample
+    auto const ev_built = requireValue(buildTensorFromDesignSpecJson(dm, R"({
         "tensor_key": "timestamp_features",
-        "row_source": {
-            "data_key": "row_events",
-            "row_type": "timestamp"
-        },
-        "columns": [
-            {
-                "name": "signal_at_event",
-                "source_key": "signal"
-            }
-        ]
-    })";
+        "row_source": { "kind": "DataContainer", "data_key": "row_events" },
+        "columns": [{ "name": "signal_at_event", "source_key": "signal", "pipeline": { "steps": [] } }]
+    })"));
+    REQUIRE(ev_built.numRows() == 5U);
+    CHECK(ev_built.getColumn(0) == std::vector<float>{0.0f, 10.0f, 20.0f, 50.0f, 99.0f});
 
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == row_events->size());
-    REQUIRE(built.numColumns() == 1);
+    // 2. AnalogTimeSeries row source
+    auto short_analog = createLinearAnalog(6);
+    dm.setData<AnalogTimeSeries>("short_sig", short_analog, TimeKey("time"));
+    auto const ana_built = requireValue(buildTensorFromDesignSpecJson(dm, R"({
+        "tensor_key": "analog_row_features",
+        "row_source": { "kind": "DataContainer", "data_key": "short_sig" },
+        "columns": [{ "name": "signal_at_own_times", "source_key": "short_sig", "pipeline": { "steps": [] } }]
+    })"));
+    REQUIRE(ana_built.numRows() == 6U);
+    CHECK(ana_built.getColumn(0) == std::vector<float>{0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f});
 
-    auto const values = built.getColumn(0);
-    REQUIRE(values.size() == row_events->size());
-    CHECK_THAT(values[0], WithinAbs(0.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(10.0, 0.01));
-    CHECK_THAT(values[2], WithinAbs(20.0, 0.01));
-    CHECK_THAT(values[3], WithinAbs(50.0, 0.01));
-    CHECK_THAT(values[4], WithinAbs(99.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson builds derived-from-source row tensors",
-          "[TensorDesign][Phase1]") {
-    DataManager dm;
-    setDefaultIdentityTimeFrame(dm, 10);
-    auto analog = createLinearAnalog(6);
-    dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("time"));
-
-    std::string const json = R"({
-        "tensor_key": "derived_timestamp_features",
-        "row_source": {
-            "data_key": "signal",
-            "row_type": "derived_from_source"
-        },
-        "columns": [
-            {
-                "name": "signal_at_own_times",
-                "source_key": "signal"
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == 6);
-    REQUIRE(built.numColumns() == 1);
-
-    auto const values = built.getColumn(0);
-    REQUIRE(values.size() == 6);
-    CHECK_THAT(values[0], WithinAbs(0.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(1.0, 0.01));
-    CHECK_THAT(values[2], WithinAbs(2.0, 0.01));
-    CHECK_THAT(values[3], WithinAbs(3.0, 0.01));
-    CHECK_THAT(values[4], WithinAbs(4.0, 0.01));
-    CHECK_THAT(values[5], WithinAbs(5.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson builds TimeFrame row tensors",
-          "[TensorDesign][Phase9a]") {
-    DataManager dm;
+    // 3. TimeFrame row source (including NaN on missing sparse AnalogTimeSeries frames)
     REQUIRE(dm.setTime(TimeKey("frame"), createTimeFrameFromTimes({0, 1, 2, 3, 4}), true));
-    auto analog = createLinearAnalog(5);
-    dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("frame"));
+    auto sparse_analog = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{10.0f, 30.0f},
+            std::vector<TimeFrameIndex>{TimeFrameIndex(1), TimeFrameIndex(3)});
+    dm.setData<AnalogTimeSeries>("sparse_sig", sparse_analog, TimeKey("frame"));
 
-    std::string const json = R"({
-        "tensor_key": "frame_features",
-        "row_source": {
-            "time_key": "frame",
-            "row_type": "timeframe"
-        },
-        "columns": [
-            {
-                "name": "signal_value",
-                "source_key": "signal",
-                "pipeline_json": "{\"steps\": []}"
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == 5);
-    REQUIRE(built.numColumns() == 1);
-
-    auto const values = built.getColumn(0);
-    REQUIRE(values.size() == 5);
-    CHECK_THAT(values[0], WithinAbs(0.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(1.0, 0.01));
-    CHECK_THAT(values[2], WithinAbs(2.0, 0.01));
-    CHECK_THAT(values[3], WithinAbs(3.0, 0.01));
-    CHECK_THAT(values[4], WithinAbs(4.0, 0.01));
+    auto const tf_built = requireValue(buildTensorFromDesignSpecJson(dm, R"({
+        "tensor_key": "sparse_features",
+        "row_source": { "kind": "TimeFrame", "time_key": "frame" },
+        "columns": [{ "name": "signal_value", "source_key": "sparse_sig", "pipeline": { "steps": [] } }]
+    })"));
+    auto const sparse_vals = tf_built.getColumn(0);
+    REQUIRE(sparse_vals.size() == 5U);
+    CHECK(std::isnan(sparse_vals[0]));
+    CHECK_THAT(sparse_vals[1], WithinAbs(10.0, 0.01));
+    CHECK(std::isnan(sparse_vals[2]));
+    CHECK_THAT(sparse_vals[3], WithinAbs(30.0, 0.01));
+    CHECK(std::isnan(sparse_vals[4]));
 }
 
-TEST_CASE("buildTensorFromDesignJson builds PointData x/y columns over TimeFrame rows",
-          "[TensorDesign][Phase9b]") {
+TEST_CASE("buildTensorFromDesignSpecJson builds PointData x/y columns via raw PointCoordinate over TimeFrame rows",
+          "[TensorDesign]") {
     DataManager dm;
     REQUIRE(dm.setTime(TimeKey("frame"), createTimeFrameFromTimes({0, 1, 2}), true));
     auto points = createPointData({
@@ -850,126 +499,34 @@ TEST_CASE("buildTensorFromDesignJson builds PointData x/y columns over TimeFrame
     });
     dm.setData<PointData>("Nose", points, TimeKey("frame"));
 
-    std::string const json = R"({
+    auto const built = requireValue(buildTensorFromDesignSpecJson(dm, R"({
         "tensor_key": "point_features",
-        "row_source": {
-            "time_key": "frame",
-            "row_type": "timeframe"
-        },
+        "row_source": { "kind": "TimeFrame", "time_key": "frame" },
         "columns": [
             {
                 "name": "nose_x",
                 "source_key": "Nose",
-                "pipeline_json": "{\"steps\": [{\"step_id\": \"x\", \"transform_name\": \"PointCoordinate\", \"parameters\": {\"coordinate\": \"X\"}}]}"
+                "pipeline": {
+                    "steps": [{ "step_id": "x", "transform_name": "PointCoordinate", "parameters": { "coordinate": "X" } }]
+                }
             },
             {
                 "name": "nose_y",
                 "source_key": "Nose",
-                "pipeline_json": "{\"steps\": [{\"step_id\": \"y\", \"transform_name\": \"PointCoordinate\", \"parameters\": {\"coordinate\": \"Y\"}}]}"
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == 3);
-    REQUIRE(built.numColumns() == 2);
-
-    auto const x = built.getColumn(0);
-    auto const y = built.getColumn(1);
-    REQUIRE(x.size() == 3);
-    REQUIRE(y.size() == 3);
-    CHECK_THAT(x[0], WithinAbs(1.0, 0.01));
-    CHECK_THAT(x[1], WithinAbs(3.0, 0.01));
-    CHECK_THAT(x[2], WithinAbs(5.0, 0.01));
-    CHECK_THAT(y[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(y[1], WithinAbs(4.0, 0.01));
-    CHECK_THAT(y[2], WithinAbs(6.0, 0.01));
-}
-
-TEST_CASE("parseDesignJson expands preset columns from JSON", "[TensorDesign][presets][Phase9c]") {
-    std::string const json = R"({
-        "tensor_key": "point_features",
-        "row_source": {
-            "time_key": "frame",
-            "row_type": "timeframe"
-        },
-        "columns": [
-            {
-                "preset": "point_xy",
-                "parameters": {
-                    "source_key": "Nose",
-                    "name_prefix": "nose"
-                }
-            },
-            {
-                "preset": "mean_value",
-                "parameters": {
-                    "output_name": "mean_signal",
-                    "source_key": "signal"
+                "pipeline": {
+                    "steps": [{ "step_id": "y", "transform_name": "PointCoordinate", "parameters": { "coordinate": "Y" } }]
                 }
             }
         ]
-    })";
-
-    auto const parsed = requireValue(parseDesignJson(json));
-    REQUIRE(parsed.columns.size() == 3);
-    CHECK(parsed.columns[0].column_name == "nose_x");
-    CHECK(parsed.columns[0].source_key == "Nose");
-    CHECK(parsed.columns[0].pipeline_json.find("PointCoordinate") != std::string::npos);
-    CHECK(parsed.columns[1].column_name == "nose_y");
-    CHECK(parsed.columns[1].source_key == "Nose");
-    CHECK(parsed.columns[1].pipeline_json.find("PointCoordinate") != std::string::npos);
-    CHECK(parsed.columns[2].column_name == "mean_signal");
-    CHECK(parsed.columns[2].source_key == "signal");
-    CHECK(parsed.columns[2].pipeline_json == kMeanValuePipelineJson);
+    })"));
+    REQUIRE(built.numRows() == 3U);
+    REQUIRE(built.numColumns() == 2U);
+    CHECK(built.getColumn("nose_x") == std::vector<float>{1.0f, 3.0f, 5.0f});
+    CHECK(built.getColumn("nose_y") == std::vector<float>{2.0f, 4.0f, 6.0f});
 }
 
-TEST_CASE("buildTensorFromDesignJson expands point_xy preset JSON",
-          "[TensorDesign][presets][Phase9c]") {
-    DataManager dm;
-    REQUIRE(dm.setTime(TimeKey("frame"), createTimeFrameFromTimes({0, 1, 2}), true));
-    auto points = createPointData({
-            {0, Point2D<float>{1.0f, 2.0f}},
-            {1, Point2D<float>{3.0f, 4.0f}},
-            {2, Point2D<float>{5.0f, 6.0f}},
-    });
-    dm.setData<PointData>("Nose", points, TimeKey("frame"));
-
-    std::string const json = R"({
-        "tensor_key": "point_features",
-        "row_source": {
-            "time_key": "frame",
-            "row_type": "timeframe"
-        },
-        "columns": [
-            {
-                "preset": "point_xy",
-                "parameters": {
-                    "source_key": "Nose",
-                    "name_prefix": "nose"
-                }
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == 3);
-    REQUIRE(built.numColumns() == 2);
-
-    auto const x = built.getColumn(0);
-    auto const y = built.getColumn(1);
-    REQUIRE(x.size() == 3);
-    REQUIRE(y.size() == 3);
-    CHECK_THAT(x[0], WithinAbs(1.0, 0.01));
-    CHECK_THAT(x[1], WithinAbs(3.0, 0.01));
-    CHECK_THAT(x[2], WithinAbs(5.0, 0.01));
-    CHECK_THAT(y[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(y[1], WithinAbs(4.0, 0.01));
-    CHECK_THAT(y[2], WithinAbs(6.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson expands multi_point_xy preset JSON",
-          "[TensorDesign][presets][Phase9c]") {
+TEST_CASE("buildTensorFromDesignSpecJson expands point_xy, multi_point_xy, analog_sample, and mean_value presets",
+          "[TensorDesign][presets]") {
     DataManager dm;
     REQUIRE(dm.setTime(TimeKey("frame"), createTimeFrameFromTimes({0, 1, 2}), true));
     auto nose = createPointData({
@@ -985,246 +542,68 @@ TEST_CASE("buildTensorFromDesignJson expands multi_point_xy preset JSON",
     dm.setData<PointData>("Nose", nose, TimeKey("frame"));
     dm.setData<PointData>("Paw", paw, TimeKey("frame"));
 
-    std::string const json = R"({
+    // 1. multi_point_xy preset over TimeFrame rows
+    auto const mp_built = requireValue(buildTensorFromDesignSpecJson(dm, R"({
         "tensor_key": "point_features",
-        "row_source": {
-            "time_key": "frame",
-            "row_type": "timeframe"
-        },
-        "columns": [
-            {
-                "preset": "multi_point_xy",
-                "parameters": {
-                    "source_keys": ["Nose", "Paw"]
-                }
-            }
-        ]
-    })";
+        "row_source": { "kind": "TimeFrame", "time_key": "frame" },
+        "columns": [{
+            "preset": "multi_point_xy",
+            "parameters": { "source_keys": ["Nose", "Paw"] }
+        }]
+    })"));
+    REQUIRE(mp_built.numRows() == 3U);
+    REQUIRE(mp_built.numColumns() == 4U);
+    CHECK(mp_built.getColumn("Nose_x") == std::vector<float>{1.0f, 3.0f, 5.0f});
+    CHECK(mp_built.getColumn("Nose_y") == std::vector<float>{2.0f, 4.0f, 6.0f});
+    CHECK(mp_built.getColumn("Paw_x") == std::vector<float>{10.0f, 30.0f, 50.0f});
+    CHECK(mp_built.getColumn("Paw_y") == std::vector<float>{20.0f, 40.0f, 60.0f});
 
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == 3);
-    REQUIRE(built.numColumns() == 4);
-
-    auto const nose_x = built.getColumn(0);
-    auto const nose_y = built.getColumn(1);
-    auto const paw_x = built.getColumn(2);
-    auto const paw_y = built.getColumn(3);
-    CHECK_THAT(nose_x[0], WithinAbs(1.0, 0.01));
-    CHECK_THAT(nose_x[1], WithinAbs(3.0, 0.01));
-    CHECK_THAT(nose_x[2], WithinAbs(5.0, 0.01));
-    CHECK_THAT(nose_y[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(nose_y[1], WithinAbs(4.0, 0.01));
-    CHECK_THAT(nose_y[2], WithinAbs(6.0, 0.01));
-    CHECK_THAT(paw_x[0], WithinAbs(10.0, 0.01));
-    CHECK_THAT(paw_x[1], WithinAbs(30.0, 0.01));
-    CHECK_THAT(paw_x[2], WithinAbs(50.0, 0.01));
-    CHECK_THAT(paw_y[0], WithinAbs(20.0, 0.01));
-    CHECK_THAT(paw_y[1], WithinAbs(40.0, 0.01));
-    CHECK_THAT(paw_y[2], WithinAbs(60.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson handles stitched point_xy at interval_start JSON",
-          "[TensorDesign][presets][Phase9c]") {
-    DataManager dm;
+    // 2. Stitched point_xy + analog_sample + mean_value at interval_start over overlapping intervals
     setDefaultIdentityTimeFrame(dm, 12);
-    auto points = createPointData({
-            {2, Point2D<float>{1.0f, 2.0f}},
-            {7, Point2D<float>{3.0f, 4.0f}},
-            {9, Point2D<float>{5.0f, 6.0f}},
-    });
-    dm.setData<PointData>("Nose", points, TimeKey("time"));
-    auto managed_points = dm.getData<PointData>("Nose");
-    REQUIRE(managed_points != nullptr);
-    REQUIRE(managed_points->getTimeFrame() != nullptr);
-    auto intervals = createOverlappingIntervalSeries({{2, 4}, {7, 8}, {9, 10}});
-    dm.setData<DigitalIntervalSeries>("Contact", intervals, TimeKey("time"));
+    dm.setData<AnalogTimeSeries>("signal", createLinearAnalog(12), TimeKey("time"));
+    dm.setData<PointData>(
+            "Tip",
+            createPointData({
+                    {2, Point2D<float>{1.0f, 2.0f}},
+                    {7, Point2D<float>{3.0f, 4.0f}},
+                    {9, Point2D<float>{5.0f, 6.0f}},
+            }),
+            TimeKey("time"));
+    dm.setData<DigitalIntervalSeries>(
+            "Contact", createOverlappingIntervalSeries({{2, 4}, {7, 9}, {9, 11}}), TimeKey("time"));
 
-    std::string const json = R"({
-        "tensor_key": "contact_point_features",
-        "row_source": {
-            "data_key": "Contact",
-            "row_type": "interval"
-        },
+    auto const contact_built = requireValue(buildTensorFromDesignSpecJson(dm, R"({
+        "tensor_key": "contact_preset_features",
+        "row_source": { "kind": "DataContainer", "data_key": "Contact" },
         "columns": [
             {
                 "preset": "point_xy",
                 "row_modifier": "interval_start",
-                "parameters": {
-                    "source_key": "Nose",
-                    "name_prefix": "nose"
-                }
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 2);
-
-    auto const x = built.getColumn(0);
-    auto const y = built.getColumn(1);
-    CHECK_THAT(x[0], WithinAbs(1.0, 0.01));
-    CHECK_THAT(x[1], WithinAbs(3.0, 0.01));
-    CHECK_THAT(x[2], WithinAbs(5.0, 0.01));
-    CHECK_THAT(y[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(y[1], WithinAbs(4.0, 0.01));
-    CHECK_THAT(y[2], WithinAbs(6.0, 0.01));
-}
-
-TEST_CASE("point_xy preset expansion builds PointData x/y columns over TimeFrame rows",
-          "[TensorDesign][presets][Phase9c]") {
-    DataManager dm;
-    REQUIRE(dm.setTime(TimeKey("frame"), createTimeFrameFromTimes({0, 1, 2}), true));
-    auto points = createPointData({
-            {0, Point2D<float>{1.0f, 2.0f}},
-            {1, Point2D<float>{3.0f, 4.0f}},
-            {2, Point2D<float>{5.0f, 6.0f}},
-    });
-    dm.setData<PointData>("Nose", points, TimeKey("frame"));
-
-    auto registry = createBuiltInColumnRecipePresetRegistry();
-    auto expansion = requireValue(registry.expand(
-            "point_xy",
-            ColumnRecipePresetArgs{
-                    .source_key = "Nose",
-                    .name_prefix = "nose"}));
-
-    TensorDesignSpec spec;
-    spec.tensor_key = "point_features";
-    spec.row_time_key = "frame";
-    spec.row_type = DesignRowType::TimeFrame;
-    spec.columns = std::move(expansion.columns);
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, serializeDesignJson(spec)));
-    REQUIRE(built.numRows() == 3);
-    REQUIRE(built.numColumns() == 2);
-
-    auto const x = built.getColumn(0);
-    auto const y = built.getColumn(1);
-    REQUIRE(x.size() == 3);
-    REQUIRE(y.size() == 3);
-    CHECK_THAT(x[0], WithinAbs(1.0, 0.01));
-    CHECK_THAT(x[1], WithinAbs(3.0, 0.01));
-    CHECK_THAT(x[2], WithinAbs(5.0, 0.01));
-    CHECK_THAT(y[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(y[1], WithinAbs(4.0, 0.01));
-    CHECK_THAT(y[2], WithinAbs(6.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson handles stitched analog_sample at interval_start JSON",
-          "[TensorDesign][presets][Phase9c]") {
-    DataManager dm;
-    setDefaultIdentityTimeFrame(dm, 12);
-    auto analog = createLinearAnalog(12);
-    dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("time"));
-    auto intervals = createOverlappingIntervalSeries({{2, 4}, {7, 8}, {9, 10}});
-    dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
-
-    std::string const saved_design_json = R"({
-        "tensor_key": "onset_features",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
-        "columns": [
+                "parameters": { "source_key": "Tip", "name_prefix": "tip" }
+            },
             {
                 "preset": "analog_sample",
                 "row_modifier": "interval_start",
-                "parameters": {
-                    "output_name": "signal_at_onset",
-                    "source_key": "signal"
-                }
-            }
-        ]
-    })";
-
-    auto const parsed = requireValue(parseDesignJson(saved_design_json));
-    REQUIRE(parsed.columns.size() == 1);
-    auto const & saved = parsed.columns.front();
-    CHECK(saved.column_name == "signal_at_onset");
-    CHECK(saved.source_key == "signal");
-    CHECK(saved.row_pipeline_json == "{\"steps\": [{\"step_id\": \"interval_start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}]}");
-    CHECK(saved.pipeline_json == "{\"steps\": []}");
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, saved_design_json));
-    REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 1);
-
-    auto const values = built.getColumn(0);
-    REQUIRE(values.size() == intervals->size());
-    CHECK_THAT(values[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(7.0, 0.01));
-    CHECK_THAT(values[2], WithinAbs(9.0, 0.01));
-}
-
-TEST_CASE("mean_value preset expansion builds tensor from expanded JSON",
-          "[TensorDesign][presets][Phase9c]") {
-    DataManager dm;
-    setDefaultIdentityTimeFrame(dm, 10);
-    auto analog = createLinearAnalog(10);
-    dm.setData<AnalogTimeSeries>("Curvature", analog, TimeKey("time"));
-    auto intervals = createOverlappingIntervalSeries({{0, 3}, {4, 6}});
-    dm.setData<DigitalIntervalSeries>("Contact", intervals, TimeKey("time"));
-
-    auto registry = createBuiltInColumnRecipePresetRegistry();
-    auto expansion = requireValue(registry.expand(
-            "mean_value",
-            ColumnRecipePresetArgs{
-                    .output_name = "mean_curvature",
-                    .source_key = "Curvature"}));
-
-    TensorDesignSpec spec;
-    spec.tensor_key = "contact_features";
-    spec.row_source_key = "Contact";
-    spec.row_type = DesignRowType::Interval;
-    spec.columns = std::move(expansion.columns);
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, serializeDesignJson(spec)));
-    REQUIRE(built.numRows() == 2);
-    REQUIRE(built.numColumns() == 1);
-
-    auto const mean = built.getColumn(0);
-    REQUIRE(mean.size() == 2);
-    CHECK_THAT(mean[0], WithinAbs(1.5, 0.01));
-    CHECK_THAT(mean[1], WithinAbs(5.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson leaves NaN for missing TimeFrame samples",
-          "[TensorDesign][Phase9a]") {
-    DataManager dm;
-    REQUIRE(dm.setTime(TimeKey("frame"), createTimeFrameFromTimes({0, 1, 2, 3, 4}), true));
-    auto analog = std::make_shared<AnalogTimeSeries>(
-            std::vector<float>{10.0f, 30.0f},
-            std::vector<TimeFrameIndex>{TimeFrameIndex(1), TimeFrameIndex(3)});
-    dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("frame"));
-
-    std::string const json = R"({
-        "tensor_key": "sparse_features",
-        "row_source": {
-            "time_key": "frame",
-            "row_type": "timeframe"
-        },
-        "columns": [
+                "parameters": { "output_name": "signal_at_onset", "source_key": "signal" }
+            },
             {
-                "name": "signal_value",
-                "source_key": "signal",
-                "pipeline_json": "{\"steps\": []}"
+                "preset": "mean_value",
+                "parameters": { "output_name": "mean_signal", "source_key": "signal" }
             }
         ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    auto const values = built.getColumn(0);
-    REQUIRE(values.size() == 5);
-    CHECK(std::isnan(values[0]));
-    CHECK_THAT(values[1], WithinAbs(10.0, 0.01));
-    CHECK(std::isnan(values[2]));
-    CHECK_THAT(values[3], WithinAbs(30.0, 0.01));
-    CHECK(std::isnan(values[4]));
+    })"));
+    REQUIRE(contact_built.numRows() == 3U);
+    REQUIRE(contact_built.numColumns() == 4U);
+    CHECK(contact_built.getColumn("tip_x") == std::vector<float>{1.0f, 3.0f, 5.0f});
+    CHECK(contact_built.getColumn("tip_y") == std::vector<float>{2.0f, 4.0f, 6.0f});
+    CHECK(contact_built.getColumn("signal_at_onset") == std::vector<float>{2.0f, 7.0f, 9.0f});
+    CHECK_THAT(contact_built.getColumn("mean_signal")[0], WithinAbs(3.0, 0.01));
+    CHECK_THAT(contact_built.getColumn("mean_signal")[1], WithinAbs(8.0, 0.01));
+    CHECK_THAT(contact_built.getColumn("mean_signal")[2], WithinAbs(10.0, 0.01));
 }
 
-TEST_CASE("buildTensorFromDesignJson samples analog source from DigitalEventSeries row_pipeline_json",
-          "[TensorDesign][Phase6]") {
+TEST_CASE("buildTensorFromDesignSpecJson samples analog source at shifted interval-start ClockTicks",
+          "[TensorDesign]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 12);
     auto analog = createLinearAnalog(12);
@@ -1234,35 +613,41 @@ TEST_CASE("buildTensorFromDesignJson samples analog source from DigitalEventSeri
 
     std::string const json = R"({
         "tensor_key": "offset_features",
-        "row_source": {
-            "data_key": "intervals",
-            "row_type": "interval"
-        },
+        "row_source": { "kind": "DataContainer", "data_key": "intervals" },
         "columns": [
             {
                 "name": "signal_plus_two",
-                "source_key": "signal",
-                "row_pipeline_json": "{\"steps\": [{\"step_id\": \"start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}, {\"step_id\": \"shift\", \"transform_name\": \"ShiftDigitalEventSeries\", \"parameters\": {\"offset\": 2}}]}",
-                "pipeline_json": "{\"steps\": []}"
+                "pipeline": {
+                    "steps": [
+                        { "step_id": "start", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 2 } },
+                        { "step_id": "smp",   "transform_name": "SampleAtTick",   "parameters": { "source_key": "signal", "offset": 0 } }
+                    ]
+                }
             },
             {
                 "name": "signal_no_offset",
-                "source_key": "signal",
-                "row_pipeline_json": "{\"steps\": [{\"step_id\": \"start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}]}",
-                "pipeline_json": "{\"steps\": []}"
+                "pipeline": {
+                    "steps": [
+                        { "step_id": "start", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
+                        { "step_id": "smp",   "transform_name": "SampleAtTick",   "parameters": { "source_key": "signal", "offset": 0 } }
+                    ]
+                }
             },
             {
                 "name": "signal_out_of_range",
-                "source_key": "signal",
-                "row_pipeline_json": "{\"steps\": [{\"step_id\": \"start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}, {\"step_id\": \"shift\", \"transform_name\": \"ShiftDigitalEventSeries\", \"parameters\": {\"offset\": 20}}]}",
-                "pipeline_json": "{\"steps\": []}"
+                "pipeline": {
+                    "steps": [
+                        { "step_id": "start", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 20 } },
+                        { "step_id": "smp",   "transform_name": "SampleAtTick",   "parameters": { "source_key": "signal", "offset": 0 } }
+                    ]
+                }
             }
         ]
     })";
 
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
+    auto const built = requireValue(buildTensorFromDesignSpecJson(dm, json));
     REQUIRE(built.numRows() == intervals->size());
-    REQUIRE(built.numColumns() == 3);
+    REQUIRE(built.numColumns() == 3U);
 
     auto const plus_two = built.getColumn(0);
     auto const no_offset = built.getColumn(1);
@@ -1364,9 +749,8 @@ TEST_CASE("resolveOutputTimeKey prefers row source TimeKey over missing default"
     spec.row_source_key = "intervals";
     spec.row_type = DesignRowType::Interval;
 
-    auto const resolved = resolveOutputTimeKey(dm, spec);
-    REQUIRE(resolved.has_value());
-    REQUIRE(resolved->str() == "time");
+    auto const resolved = requireValue(resolveOutputTimeKey(dm, spec));
+    REQUIRE(resolved.str() == "time");
 }
 
 TEST_CASE("populateDataManager cross-timeframe row and column sources", "[TensorDesign]") {

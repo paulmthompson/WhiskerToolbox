@@ -1,21 +1,28 @@
 /**
  * @file test_column_recipe_preset_registry.cpp
- * @brief Tests for TensorDesign column recipe preset expansion.
+ * @brief Tests for `TensorDesign` column preset lowering to `ColumnSpec` descriptors.
  */
 
 #include "TensorDesign/ColumnRecipePresetRegistry.hpp"
 #include "TensorDesign/Presets/BuiltInPresets.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <limits>
+#include <memory>
 #include <optional>
 #include <stdexcept>
+#include <vector>
 
 using Neuralyzer::TensorDesign::ColumnAggregatorRegistry;
 using Neuralyzer::TensorDesign::ColumnRecipePresetArgs;
 using Neuralyzer::TensorDesign::ColumnRecipePresetSource;
 using Neuralyzer::TensorDesign::createBuiltInColumnAggregatorRegistry;
 using Neuralyzer::TensorDesign::createBuiltInColumnRecipePresetRegistry;
+using Neuralyzer::TensorDesign::expandPresetJsonToColumnSpecs;
+using Neuralyzer::TensorDesign::expandPresetToColumnSpecs;
 
 namespace {
 
@@ -29,217 +36,197 @@ T requireValue(std::optional<T> const & opt) {
 
 }// namespace
 
-TEST_CASE("mean_value aggregator expands to raw ColumnRecipe", "[TensorDesign][presets]") {
-    auto registry = createBuiltInColumnAggregatorRegistry();
+TEST_CASE("mean_value, event_count, and event_presence lower directly to ColumnSpec",
+          "[TensorDesign][presets]") {
+    auto const registry = createBuiltInColumnAggregatorRegistry();
+    auto const * mean_desc = registry.find("mean_value");
+    REQUIRE(mean_desc != nullptr);
+    CHECK(mean_desc->id() == "mean_value");
+    CHECK(mean_desc->display_name() == "Mean Value");
+    CHECK(mean_desc->source() == ColumnRecipePresetSource::BuiltIn);
+    REQUIRE(mean_desc->parameters().field("output_name") != nullptr);
+    REQUIRE(mean_desc->parameters().field("source_key") != nullptr);
 
-    auto const * descriptor = registry.find("mean_value");
-    REQUIRE(descriptor != nullptr);
-    CHECK(descriptor->id() == "mean_value");
-    CHECK(descriptor->display_name() == "Mean Value");
-    CHECK(descriptor->source() == ColumnRecipePresetSource::BuiltIn);
-    REQUIRE(descriptor->parameters().field("output_name") != nullptr);
-    REQUIRE(descriptor->parameters().field("source_key") != nullptr);
-
-    auto expansion = requireValue(descriptor->expand(
+    auto const mean_cols = requireValue(expandPresetToColumnSpecs(
+            "mean_value",
             ColumnRecipePresetArgs{
                     .output_name = "mean_curvature",
                     .source_key = "Curvature"}));
+    REQUIRE(mean_cols.size() == 1U);
+    CHECK(mean_cols[0].name == "mean_curvature");
+    CHECK(mean_cols[0].source_key == "Curvature");
+    CHECK_FALSE(mean_cols[0].window_pipeline.has_value());
+    CHECK(mean_cols[0].pipeline.steps.empty());
+    auto const mean_rr = requireValue(mean_cols[0].pipeline.range_reduction);
+    CHECK(mean_rr.reduction_name == "MeanValue");
 
-    REQUIRE(expansion.columns.size() == 1);
-
-    auto const & column = expansion.columns.front();
-    CHECK(column.column_name == "mean_curvature");
-    CHECK(column.source_key == "Curvature");
-    CHECK(column.row_pipeline_json.empty());
-    CHECK(column.pipeline_value_bindings.empty());
-    CHECK_FALSE(column.interval_property.has_value());
-    CHECK(column.pipeline_json == R"({"steps": [], "range_reduction": {"reduction_name": "MeanValue"}})");
-}
-
-TEST_CASE("event_count aggregator expands to raw ColumnRecipe", "[TensorDesign][presets]") {
-    auto registry = createBuiltInColumnAggregatorRegistry();
-
-    auto const * descriptor = registry.find("event_count");
-    REQUIRE(descriptor != nullptr);
-
-    auto expansion = requireValue(descriptor->expand(
+    auto const count_cols = requireValue(expandPresetToColumnSpecs(
+            "event_count",
             ColumnRecipePresetArgs{
                     .output_name = "spike_count",
                     .source_key = "Spikes"}));
+    REQUIRE(count_cols.size() == 1U);
+    CHECK(count_cols[0].name == "spike_count");
+    CHECK(count_cols[0].source_key == "Spikes");
+    CHECK_FALSE(count_cols[0].window_pipeline.has_value());
+    auto const count_rr = requireValue(count_cols[0].pipeline.range_reduction);
+    CHECK(count_rr.reduction_name == "EventCount");
 
-    REQUIRE(expansion.columns.size() == 1);
-
-    auto const & column = expansion.columns.front();
-    CHECK(column.column_name == "spike_count");
-    CHECK(column.source_key == "Spikes");
-    CHECK(column.row_pipeline_json.empty());
-    CHECK(column.pipeline_json == R"({"steps": [], "range_reduction": {"reduction_name": "EventCount"}})");
-}
-
-TEST_CASE("window_around_interval_start RowModifier expands to row pipeline json", "[TensorDesign][presets]") {
-    auto registry = Neuralyzer::TensorDesign::createBuiltInRowModifierRegistry();
-    auto const * descriptor = registry.find("window_around_interval_start");
-    REQUIRE(descriptor != nullptr);
-
-    auto expansion = requireValue(descriptor->expand(
+    // window_around_interval_start attaches IntervalToTick(Start) -> TickToInterval(pre, post)
+    auto const onset_presence = requireValue(expandPresetToColumnSpecs(
+            "event_presence",
             ColumnRecipePresetArgs{
+                    .output_name = "onset_spike",
+                    .source_key = "Spikes",
                     .pre = 2,
-                    .post = 3}));
+                    .post = 3},
+            "window_around_interval_start"));
+    REQUIRE(onset_presence.size() == 1U);
+    auto const onset_wp = requireValue(onset_presence[0].window_pipeline);
+    REQUIRE(onset_wp.steps.size() == 2U);
+    CHECK(onset_wp.steps[0].transform_name == "IntervalToTick");
+    CHECK(onset_wp.steps[1].transform_name == "TickToInterval");
+    auto const onset_rr = requireValue(onset_presence[0].pipeline.range_reduction);
+    CHECK(onset_rr.reduction_name == "EventPresence");
 
-    CHECK(expansion.row_pipeline_json ==
-          R"({"steps": [{"step_id": "interval_start", "transform_name": "IntervalToEvent", "parameters": {"point": "start"}}, {"step_id": "window", "transform_name": "EventToInterval", "parameters": {"pre_expansion": 2, "post_expansion": 3}}]})");
+    CHECK_FALSE(expandPresetToColumnSpecs(
+                        "event_presence",
+                        ColumnRecipePresetArgs{
+                                .output_name = "bad_pre",
+                                .source_key = "Spikes",
+                                .pre = -1,
+                                .post = 3},
+                        "window_around_interval_start")
+                        .has_value());
 }
 
-TEST_CASE("point_xy aggregator expands to x and y ColumnRecipes", "[TensorDesign][presets]") {
-    auto registry = createBuiltInColumnAggregatorRegistry();
-    auto const * descriptor = registry.find("point_xy");
-    REQUIRE(descriptor != nullptr);
-
-    auto expansion = requireValue(descriptor->expand(
-            ColumnRecipePresetArgs{
-                    .source_key = "Nose",
-                    .name_prefix = "nose"}));
-
-    REQUIRE(expansion.columns.size() == 2);
-
-    CHECK(expansion.columns[0].column_name == "nose_x");
-    CHECK(expansion.columns[0].source_key == "Nose");
-    CHECK(expansion.columns[0].pipeline_json ==
-          R"({"steps": [{"step_id": "x", "transform_name": "PointCoordinateReduction", "parameters": {"coordinate": "X", "reduction": "First"}}]})");
-
-    CHECK(expansion.columns[1].column_name == "nose_y");
-    CHECK(expansion.columns[1].source_key == "Nose");
-    CHECK(expansion.columns[1].pipeline_json ==
-          R"({"steps": [{"step_id": "y", "transform_name": "PointCoordinateReduction", "parameters": {"coordinate": "Y", "reduction": "First"}}]})");
-}
-
-TEST_CASE("multi_point_xy aggregator expands multiple keys to x and y ColumnRecipes",
+TEST_CASE("analog_sample, point_xy, and multi_point_xy lower for timestamp and interval_start rows",
           "[TensorDesign][presets]") {
-    auto registry = createBuiltInColumnAggregatorRegistry();
-    auto const * descriptor = registry.find("multi_point_xy");
-    REQUIRE(descriptor != nullptr);
+    // 1. Timestamp rows (empty modifier -> bulk sampling)
+    auto const bulk_analog = requireValue(expandPresetToColumnSpecs(
+            "analog_sample",
+            ColumnRecipePresetArgs{.output_name = "lfp_val", .source_key = "lfp"}));
+    REQUIRE(bulk_analog.size() == 1U);
+    CHECK(bulk_analog[0].name == "lfp_val");
+    CHECK(bulk_analog[0].source_key == "lfp");
+    CHECK_FALSE(bulk_analog[0].window_pipeline.has_value());
+    CHECK(bulk_analog[0].pipeline.steps.empty());
+    CHECK_FALSE(bulk_analog[0].pipeline.range_reduction.has_value());
 
-    auto expansion = requireValue(descriptor->expand(
-            ColumnRecipePresetArgs{
-                    .source_keys = {"Nose", "Paw"}}));
+    auto const xy = requireValue(expandPresetToColumnSpecs(
+            "point_xy",
+            ColumnRecipePresetArgs{.source_key = "Nose", .name_prefix = "nose"}));
+    REQUIRE(xy.size() == 2U);
+    CHECK(xy[0].name == "nose_x");
+    CHECK(xy[0].source_key == "Nose");
+    CHECK_FALSE(xy[0].window_pipeline.has_value());
+    REQUIRE(xy[0].pipeline.steps.size() == 1U);
+    CHECK(xy[0].pipeline.steps[0].transform_name == "PointCoordinateReduction");
+    CHECK(xy[1].name == "nose_y");
+    CHECK(xy[1].source_key == "Nose");
 
-    REQUIRE(expansion.columns.size() == 4);
-    CHECK(expansion.columns[0].column_name == "Nose_x");
-    CHECK(expansion.columns[0].source_key == "Nose");
-    CHECK(expansion.columns[1].column_name == "Nose_y");
-    CHECK(expansion.columns[1].source_key == "Nose");
-    CHECK(expansion.columns[2].column_name == "Paw_x");
-    CHECK(expansion.columns[2].source_key == "Paw");
-    CHECK(expansion.columns[3].column_name == "Paw_y");
-    CHECK(expansion.columns[3].source_key == "Paw");
+    auto const multi_xy = requireValue(expandPresetToColumnSpecs(
+            "multi_point_xy",
+            ColumnRecipePresetArgs{.source_keys = {"Nose", "Paw"}}));
+    REQUIRE(multi_xy.size() == 4U);
+    CHECK(multi_xy[0].name == "Nose_x");
+    CHECK(multi_xy[1].name == "Nose_y");
+    CHECK(multi_xy[2].name == "Paw_x");
+    CHECK(multi_xy[3].name == "Paw_y");
+
+    // 2. Interval rows with interval_start modifier -> 1-tick window + FirstValue
+    auto const onset_analog = requireValue(expandPresetToColumnSpecs(
+            "analog_sample",
+            ColumnRecipePresetArgs{.output_name = "angle_at_onset", .source_key = "angle"},
+            "interval_start"));
+    REQUIRE(onset_analog.size() == 1U);
+    auto const onset_analog_wp = requireValue(onset_analog[0].window_pipeline);
+    CHECK(onset_analog_wp.steps.size() == 2U);
+    auto const onset_analog_rr = requireValue(onset_analog[0].pipeline.range_reduction);
+    CHECK(onset_analog_rr.reduction_name == "FirstValue");
+
+    auto const onset_xy = requireValue(expandPresetJsonToColumnSpecs(
+            "point_xy",
+            nlohmann::json{{"source_key", "Nose"}, {"name_prefix", "nose"}},
+            "interval_start"));
+    REQUIRE(onset_xy.size() == 2U);
+    REQUIRE(onset_xy[0].window_pipeline.has_value());
+    REQUIRE(onset_xy[0].pipeline.steps.size() == 1U);
+    CHECK(onset_xy[0].pipeline.steps[0].transform_name == "PointCoordinate");
+    auto const onset_xy_rr = requireValue(onset_xy[0].pipeline.range_reduction);
+    CHECK(onset_xy_rr.reduction_name == "FirstValue");
 }
 
-TEST_CASE("interval_start RowModifier expands to row pipeline json", "[TensorDesign][presets]") {
-    auto registry = Neuralyzer::TensorDesign::createBuiltInRowModifierRegistry();
-    auto const * descriptor = registry.find("interval_start");
-    REQUIRE(descriptor != nullptr);
-    CHECK(descriptor->id() == "interval_start");
-    CHECK(descriptor->display_name() == "At interval start");
-
-    auto expansion = requireValue(descriptor->expand(ColumnRecipePresetArgs{}));
-    CHECK(expansion.row_pipeline_json ==
-          R"({"steps": [{"step_id": "interval_start", "transform_name": "IntervalToEvent", "parameters": {"point": "start"}}]})");
-}
-
-TEST_CASE("raster_events_relative aggregator expands to normalized pipeline",
+TEST_CASE("trial_relative_event_count lowers signed onset windows and raster_events_relative is retired on ColumnSpec",
           "[TensorDesign][presets]") {
-    auto registry = Neuralyzer::TensorDesign::createBuiltInColumnAggregatorRegistry();
-    auto const * descriptor = registry.find("raster_events_relative");
-    REQUIRE(descriptor != nullptr);
-
-    auto expansion = requireValue(descriptor->expand(
-            ColumnRecipePresetArgs{
-                    .output_name = "relative_spikes",
-                    .source_key = "spikes",
-                    .store_key = "my_alignment_time"}));
-
-    REQUIRE(expansion.columns.size() == 1);
-    auto const & column = expansion.columns.front();
-    CHECK(column.column_name == "relative_spikes");
-    CHECK(column.source_key == "spikes");
-    CHECK(column.pipeline_value_bindings.empty());
-    CHECK(column.pipeline_json.find("NormalizeDigitalEventSeriesRelative") != std::string::npos);
-    CHECK(column.pipeline_json.find("\"alignment_time\": \"my_alignment_time\"") != std::string::npos);
-    CHECK(column.pipeline_json.find("EventCountInWindow") == std::string::npos);
-}
-
-TEST_CASE("trial_relative_event_count aggregator expands count-in-window pipeline",
-          "[TensorDesign][presets]") {
-    auto registry = Neuralyzer::TensorDesign::createBuiltInColumnAggregatorRegistry();
-    auto const * descriptor = registry.find("trial_relative_event_count");
-    REQUIRE(descriptor != nullptr);
-
-    auto expansion = requireValue(descriptor->expand(
+    auto const rel = requireValue(expandPresetToColumnSpecs(
+            "trial_relative_event_count",
             ColumnRecipePresetArgs{
                     .output_name = "early_spike_count",
                     .source_key = "spikes",
-                    .store_key = "my_alignment_time",
-                    .window_start = 0.0,
-                    .window_end = 15.0}));
+                    .window_start = -25.0,
+                    .window_end = 75.0},
+            "bind_interval_start"));
+    REQUIRE(rel.size() == 1U);
+    CHECK(rel[0].name == "early_spike_count");
+    CHECK(rel[0].source_key == "spikes");
+    auto const rel_wp = requireValue(rel[0].window_pipeline);
+    REQUIRE(rel_wp.steps.size() == 2U);
+    CHECK(rel_wp.steps[0].transform_name == "IntervalToTick");
+    CHECK(rel_wp.steps[1].transform_name == "TickToInterval");
+    auto const rel_rr = requireValue(rel[0].pipeline.range_reduction);
+    CHECK(rel_rr.reduction_name == "EventCount");
 
-    REQUIRE(expansion.columns.size() == 1);
-    auto const & column = expansion.columns.front();
-    CHECK(column.column_name == "early_spike_count");
-    CHECK(column.source_key == "spikes");
-    CHECK(column.pipeline_value_bindings.empty());
-    CHECK(column.pipeline_json.find("NormalizeDigitalEventSeriesRelative") != std::string::npos);
-    CHECK(column.pipeline_json.find("\"alignment_time\": \"my_alignment_time\"") != std::string::npos);
-    CHECK(column.pipeline_json.find("EventCountInWindow") != std::string::npos);
-    CHECK(column.pipeline_json.find("\"window_start\": 0.000000") != std::string::npos);
-    CHECK(column.pipeline_json.find("\"window_end\": 15.000000") != std::string::npos);
+    // Reject inverted or non-finite relative windows
+    CHECK_FALSE(expandPresetToColumnSpecs(
+                        "trial_relative_event_count",
+                        ColumnRecipePresetArgs{
+                                .output_name = "bad",
+                                .source_key = "spikes",
+                                .window_start = 20.0,
+                                .window_end = 10.0},
+                        "bind_interval_start")
+                        .has_value());
+    CHECK_FALSE(expandPresetToColumnSpecs(
+                        "trial_relative_event_count",
+                        ColumnRecipePresetArgs{
+                                .output_name = "bad_nan",
+                                .source_key = "spikes",
+                                .window_start = std::numeric_limits<double>::quiet_NaN(),
+                                .window_end = 10.0},
+                        "bind_interval_start")
+                        .has_value());
+
+    // raster_events_relative produces a non-scalar gathered object and is retired in ColumnSpec lowering
+    CHECK_FALSE(expandPresetToColumnSpecs(
+                        "raster_events_relative",
+                        ColumnRecipePresetArgs{
+                                .output_name = "relative_spikes",
+                                .source_key = "spikes"},
+                        "bind_interval_start")
+                        .has_value());
 }
 
-TEST_CASE("ColumnRecipePresetRegistry rejects duplicate preset ids", "[TensorDesign][presets]") {
-    auto registry = createBuiltInColumnRecipePresetRegistry();
+TEST_CASE("ColumnRecipePresetRegistry rejects duplicate preset ids and filters UI catalog queries",
+          "[TensorDesign][presets]") {
+    auto preset_registry = createBuiltInColumnRecipePresetRegistry();
+    REQUIRE(preset_registry.find("mean_value") != nullptr);
+    CHECK_FALSE(preset_registry.registerPreset(
+            std::make_unique<Neuralyzer::TensorDesign::MeanValueAggregator>()));
 
-    auto const * existing = registry.find("mean_value");
-    REQUIRE(existing != nullptr);
-
-    CHECK_FALSE(registry.registerPreset(std::make_unique<Neuralyzer::TensorDesign::MeanValueAggregator>()));
-}
-
-TEST_CASE("ColumnAggregatorRegistry getAggregatorsFor filters by EffectiveRowType",
-          "[TensorDesign][presets][Phase9f]") {
-    auto registry = createBuiltInColumnAggregatorRegistry();
-
-    SECTION("Filters for Interval") {
-        auto aggregators = registry.getAggregatorsFor(Neuralyzer::TensorDesign::EffectiveRowType::Interval);
-        REQUIRE_FALSE(aggregators.empty());
-        // Verify that mean_value is included
-        auto it_mean = std::ranges::find_if(aggregators, [](auto const * desc) { return desc->id() == "mean_value"; });
-        CHECK(it_mean != aggregators.end());
-        // Verify that point_xy is NOT included
-        auto it_point = std::ranges::find_if(aggregators, [](auto const * desc) { return desc->id() == "point_xy"; });
-        CHECK(it_point == aggregators.end());
-    }
-
-    SECTION("Filters for Timestamp") {
-        auto aggregators = registry.getAggregatorsFor(Neuralyzer::TensorDesign::EffectiveRowType::Timestamp);
-        REQUIRE_FALSE(aggregators.empty());
-        // Verify that point_xy is included
-        auto it_point = std::ranges::find_if(aggregators, [](auto const * desc) { return desc->id() == "point_xy"; });
-        CHECK(it_point != aggregators.end());
-        // Verify that event_count is NOT included
-        auto it_count = std::ranges::find_if(aggregators, [](auto const * desc) { return desc->id() == "event_count"; });
-        CHECK(it_count == aggregators.end());
-        // Verify that raster_events_relative is NOT included (interval-only gather fragment)
-        auto it_raster = std::ranges::find_if(aggregators, [](auto const * desc) {
-            return desc->id() == "raster_events_relative";
-        });
-        CHECK(it_raster == aggregators.end());
-    }
-}
-
-TEST_CASE("ColumnAggregatorRegistry composition rules filter tensor columns",
-          "[TensorDesign][presets][Phase9f]") {
-    auto modifier_registry = Neuralyzer::TensorDesign::createBuiltInRowModifierRegistry();
     auto aggregator_registry = createBuiltInColumnAggregatorRegistry();
+    auto const interval_aggs =
+            aggregator_registry.getAggregatorsFor(Neuralyzer::TensorDesign::EffectiveRowType::Interval);
+    CHECK(std::ranges::any_of(interval_aggs, [](auto const * d) { return d->id() == "mean_value"; }));
+    CHECK_FALSE(std::ranges::any_of(interval_aggs, [](auto const * d) { return d->id() == "point_xy"; }));
 
+    auto const ts_aggs =
+            aggregator_registry.getAggregatorsFor(Neuralyzer::TensorDesign::EffectiveRowType::Timestamp);
+    CHECK(std::ranges::any_of(ts_aggs, [](auto const * d) { return d->id() == "point_xy"; }));
+    CHECK_FALSE(std::ranges::any_of(ts_aggs, [](auto const * d) { return d->id() == "event_count"; }));
+    CHECK_FALSE(std::ranges::any_of(ts_aggs, [](auto const * d) { return d->id() == "raster_events_relative"; }));
+
+    auto modifier_registry = Neuralyzer::TensorDesign::createBuiltInRowModifierRegistry();
     auto const * bind_modifier = modifier_registry.find("bind_interval_start");
     auto const * window_modifier = modifier_registry.find("window_around_interval_start");
     auto const * interval_start_modifier = modifier_registry.find("interval_start");
@@ -252,72 +239,16 @@ TEST_CASE("ColumnAggregatorRegistry composition rules filter tensor columns",
     REQUIRE(raster != nullptr);
     REQUIRE(trial_count != nullptr);
 
-    SECTION("tensor_column_only excludes raster_events_relative") {
-        Neuralyzer::TensorDesign::AggregatorQueryContext const ctx{
-                .effective_row_type = Neuralyzer::TensorDesign::EffectiveRowType::Interval,
-                .selected_modifier = bind_modifier,
-                .tensor_column_only = true};
-        auto aggregators = aggregator_registry.getAggregatorsFor(ctx);
-        auto it_raster = std::ranges::find_if(aggregators, [](auto const * desc) {
-            return desc->id() == "raster_events_relative";
-        });
-        CHECK(it_raster == aggregators.end());
-        auto it_trial = std::ranges::find_if(aggregators, [](auto const * desc) {
-            return desc->id() == "trial_relative_event_count";
-        });
-        CHECK(it_trial != aggregators.end());
-    }
+    Neuralyzer::TensorDesign::AggregatorQueryContext const tensor_only_ctx{
+            .effective_row_type = Neuralyzer::TensorDesign::EffectiveRowType::Interval,
+            .selected_modifier = bind_modifier,
+            .tensor_column_only = true};
+    auto const filtered = aggregator_registry.getAggregatorsFor(tensor_only_ctx);
+    CHECK_FALSE(std::ranges::any_of(filtered, [](auto const * d) { return d->id() == "raster_events_relative"; }));
+    CHECK(std::ranges::any_of(filtered, [](auto const * d) { return d->id() == "trial_relative_event_count"; }));
 
-    SECTION("isCompatibleComposition enforces modifier pairing") {
-        CHECK(aggregator_registry.isCompatibleComposition(bind_modifier, *trial_count));
-        CHECK_FALSE(aggregator_registry.isCompatibleComposition(window_modifier, *raster));
-        CHECK_FALSE(aggregator_registry.isCompatibleComposition(interval_start_modifier, *raster));
-        CHECK_FALSE(aggregator_registry.isCompatibleComposition(nullptr, *trial_count));
-    }
-
-    SECTION("raster_events_relative metadata") {
-        CHECK(raster->composition_rules().output_kind ==
-              Neuralyzer::TensorDesign::ColumnOutputKind::GatheredDataObject);
-        CHECK(raster->composition_rules().gathered_output_type ==
-              Neuralyzer::TensorDesign::GatheredOutputType::DigitalEventSeries);
-        CHECK(raster->composition_rules().requires_pipeline_value_bindings);
-        CHECK(raster->supported_row_types() ==
-              std::vector<Neuralyzer::TensorDesign::EffectiveRowType>{
-                      Neuralyzer::TensorDesign::EffectiveRowType::Interval});
-    }
-}
-
-TEST_CASE("trial_relative_event_count and raster_events_relative default omitted store_key to row_alignment_time",
-          "[TensorDesign][presets]") {
-    auto modifier_registry = Neuralyzer::TensorDesign::createBuiltInRowModifierRegistry();
-    auto aggregator_registry = createBuiltInColumnAggregatorRegistry();
-
-    auto const * bind_mod = modifier_registry.find("bind_interval_start");
-    auto const * raster = aggregator_registry.find("raster_events_relative");
-    auto const * trial_count = aggregator_registry.find("trial_relative_event_count");
-    REQUIRE(bind_mod != nullptr);
-    REQUIRE(raster != nullptr);
-    REQUIRE(trial_count != nullptr);
-
-    ColumnRecipePresetArgs const args{
-            .output_name = "early_spikes",
-            .source_key = "spikes",
-            .binding_source_key = "contacts",
-            .store_key = "",
-            .window_start = 0.0,
-            .window_end = 15.0};
-
-    auto const mod_exp = requireValue(bind_mod->expand(args));
-    REQUIRE(mod_exp.pipeline_value_bindings.size() == 1U);
-    CHECK(mod_exp.pipeline_value_bindings[0].store_key == "row_alignment_time");
-
-    auto const raster_exp = requireValue(raster->expand(args));
-    REQUIRE(raster_exp.columns.size() == 1U);
-    CHECK(raster_exp.columns[0].pipeline_json.find("\"alignment_time\": \"row_alignment_time\"") !=
-          std::string::npos);
-
-    auto const count_exp = requireValue(trial_count->expand(args));
-    REQUIRE(count_exp.columns.size() == 1U);
-    CHECK(count_exp.columns[0].pipeline_json.find("\"alignment_time\": \"row_alignment_time\"") !=
-          std::string::npos);
+    CHECK(aggregator_registry.isCompatibleComposition(bind_modifier, *trial_count));
+    CHECK_FALSE(aggregator_registry.isCompatibleComposition(window_modifier, *raster));
+    CHECK_FALSE(aggregator_registry.isCompatibleComposition(interval_start_modifier, *raster));
+    CHECK_FALSE(aggregator_registry.isCompatibleComposition(nullptr, *trial_count));
 }

@@ -464,15 +464,15 @@ TEST_CASE("ShadowOracle - Law A2 RenameData/RenameTimeFrame commutativity, key h
                 std::vector<TimeFrameIndex>{TimeFrameIndex{1}, TimeFrameIndex{3}, TimeFrameIndex{5}});
         dm->setData("ev_rows", events, TimeKey("time"));
 
-        Neuralyzer::TensorDesign::TensorDesignSpec spec;
+        Neuralyzer::TensorDesign::DesignSpec spec;
         spec.tensor_key = "designed_tensor";
         spec.output_time_key = "time";
-        spec.row_source_key = "ev_rows";
-        spec.row_type = Neuralyzer::TensorDesign::RowType::Timestamp;
-        Neuralyzer::TensorBuilders::ColumnRecipe ana_col_recipe{};
-        ana_col_recipe.column_name = "ana_at_event";
-        ana_col_recipe.source_key = "ana_src";
-        spec.columns.push_back(std::move(ana_col_recipe));
+        spec.row_source = {
+                .kind = Neuralyzer::TensorDesign::RowSourceKind::DataContainer,
+                .data_key = "ev_rows"};
+        spec.columns.push_back(Neuralyzer::TensorDesign::ColumnSpec{
+                .name = "ana_at_event",
+                .source_key = "ana_src"});
         REQUIRE(Neuralyzer::TensorDesign::populateDataManager(*dm, spec));
     }
 
