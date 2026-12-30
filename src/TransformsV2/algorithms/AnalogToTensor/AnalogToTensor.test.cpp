@@ -289,4 +289,34 @@ TEST_CASE("TensorToAnalog handles ordinal tensor", "[TensorToAnalog]") {
     REQUIRE(analogs.size() == 2);
     REQUIRE(analogs[0]->getNumSamples() == 2);
     REQUIRE(analogs[1]->getNumSamples() == 2);
+    CHECK(analogs[0]->getTimeFrame() == nullptr);
+}
+
+TEST_CASE("TensorToAnalog rejects timed non-TimeFrameIndex tensors instead of fabricating timestamps",
+          "[TensorToAnalog]") {
+    auto tf = createLinearTimeFrame(20);
+    TensorToAnalogParams const params;
+
+    auto clock_bound_ordinal = TensorData::createOrdinal2D({1.0f, 2.0f}, 2, 1, {"v"});
+    clock_bound_ordinal.setTimeFrame(tf);
+    CHECK(tensorToAnalog(clock_bound_ordinal, params, makeCtx()).empty());
+
+    auto const interval_tensor = TensorData::createFromIntervals(
+            {1.0f, 2.0f},
+            2,
+            1,
+            {TimeFrameInterval{TimeFrameIndex{5}, TimeFrameIndex{8}},
+             TimeFrameInterval{TimeFrameIndex{12}, TimeFrameIndex{15}}},
+            tf,
+            {"v"});
+    CHECK(tensorToAnalog(interval_tensor, params, makeCtx()).empty());
+
+    auto const entity_tensor = TensorData::createFromEntityIds(
+            {1.0f, 2.0f},
+            2,
+            1,
+            {EntityId{10U}, EntityId{20U}},
+            tf,
+            {"v"});
+    CHECK(tensorToAnalog(entity_tensor, params, makeCtx()).empty());
 }

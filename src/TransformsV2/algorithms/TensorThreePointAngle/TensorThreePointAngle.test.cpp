@@ -209,6 +209,30 @@ TEST_CASE("TensorThreePointAngle validates input rank, column names, and degener
         nan_eps.degenerate_eps = std::numeric_limits<float>::quiet_NaN();
         CHECK(tensorThreePointAngle(tensor, nan_eps, ctx) == nullptr);
     }
+
+    SECTION("Timed non-TimeFrameIndex tensors return nullptr instead of fabricating timestamps") {
+        auto const tf = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300});
+        std::vector<float> const row = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+        std::vector<std::string> const cols = {"kp1_x", "kp1_y", "kp2_x", "kp2_y", "kp3_x", "kp3_y"};
+
+        auto clock_bound_ordinal = TensorData::createOrdinal2D(row, 1, 6, cols);
+        clock_bound_ordinal.setTimeFrame(tf);
+        CHECK(tensorThreePointAngle(clock_bound_ordinal, TensorThreePointAngleParams{}, ctx) == nullptr);
+
+        auto const interval_tensor = TensorData::createFromIntervals(
+                row, 1, 6, {TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{3}}}, tf, cols);
+        CHECK(tensorThreePointAngle(interval_tensor, TensorThreePointAngleParams{}, ctx) == nullptr);
+
+        auto const entity_tensor =
+                TensorData::createFromEntityIds(row, 1, 6, {EntityId{7U}}, tf, cols);
+        CHECK(tensorThreePointAngle(entity_tensor, TensorThreePointAngleParams{}, ctx) == nullptr);
+
+        auto const untimed_ordinal = TensorData::createOrdinal2D(row, 1, 6, cols);
+        auto const untimed_res =
+                tensorThreePointAngle(untimed_ordinal, TensorThreePointAngleParams{}, ctx);
+        REQUIRE(untimed_res != nullptr);
+        CHECK(untimed_res->getTimeFrame() == nullptr);
+    }
 }
 
 TEST_CASE("TensorThreePointAngle is registered with schema hints and pointwise coupling",

@@ -1,9 +1,6 @@
 /**
  * @file TensorToAnalog.cpp
- * @brief Implementation of TensorToAnalog container transform
- *
- * Phase 3 update: uses zero-copy TensorColumnAnalogStorage views
- * instead of copying column data.
+ * @brief Implementation of `TensorToAnalog` container transform using `TensorColumnAnalogStorage` views
  */
 
 #include "TensorToAnalog.hpp"
@@ -19,7 +16,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <numeric>
+#include <ranges>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace Neuralyzer::Transforms::V2::Examples {
@@ -41,12 +40,12 @@ auto tensorToAnalog(
     std::vector<int> columns = params.columns;
     if (columns.empty()) {
         columns.resize(num_cols);
-        std::iota(columns.begin(), columns.end(), 0);
+        std::ranges::iota(columns, 0);
     }
 
     // Validate column indices
-    for (auto col_idx: columns) {
-        if (col_idx < 0 || static_cast<std::size_t>(col_idx) >= num_cols) {
+    for (int const col_idx: columns) {
+        if (std::cmp_less(col_idx, 0) || std::cmp_greater_equal(col_idx, num_cols)) {
             ctx.logMessage("TensorToAnalog: column index " + std::to_string(col_idx) +
                            " out of range [0, " + std::to_string(num_cols) + ")");
             return {};
@@ -59,10 +58,26 @@ auto tensorToAnalog(
         return {};
     }
 
-    // Extract time information from TensorData
+    // Extract time information from TensorData without fabricating timestamps on timed non-index axes
     auto const & row_desc = input.rows();
     auto const row_type = row_desc.type();
-    auto time_frame = input.getTimeFrame();
+    auto time_frame = input.getTimeFrame() ? input.getTimeFrame() : row_desc.timeFrame();
+
+    std::shared_ptr<TimeIndexStorage> time_storage;
+    if (row_type == RowType::TimeFrameIndex) {
+        time_storage = row_desc.timeStoragePtr();
+        if (!time_storage) {
+            ctx.logMessage("TensorToAnalog: TimeFrameIndex tensor has null TimeIndexStorage");
+            return {};
+        }
+    } else if (row_type == RowType::Ordinal && !time_frame) {
+        time_storage = TimeIndexStorageFactory::createDenseFromZero(input.numRows());
+    } else {
+        ctx.logMessage(
+                "TensorToAnalog: requires RowType::TimeFrameIndex or untimed RowType::Ordinal; got " +
+                std::string(rowTypeToString(row_type)));
+        return {};
+    }
 
     // Create a shared_ptr<TensorData const> for the storage views to keep alive.
     // Convert to Armadillo (column-major) if needed so TensorColumnAnalogStorage
@@ -70,14 +85,6 @@ auto tensorToAnalog(
     // this is a cheap copy of the shared_ptr; for LibTorch/Dense backends
     // this is a single matrix-wide conversion shared by all column views.
     auto tensor_ptr = std::make_shared<TensorData>(input.toArmadillo());
-
-    // Resolve time storage
-    std::shared_ptr<TimeIndexStorage> time_storage;
-    if (row_type == RowType::TimeFrameIndex) {
-        time_storage = row_desc.timeStoragePtr();
-    } else {
-        time_storage = TimeIndexStorageFactory::createDenseFromZero(input.numRows());
-    }
 
     std::vector<std::shared_ptr<AnalogTimeSeries>> result;
     result.reserve(columns.size());
@@ -92,7 +99,7 @@ auto tensorToAnalog(
         auto analog = AnalogTimeSeries::createFromStorage(
                 std::move(wrapper), time_storage);
 
-        if (time_frame) {
+        if (row_type == RowType::TimeFrameIndex && time_frame) {
             analog->setTimeFrame(time_frame);
         }
 

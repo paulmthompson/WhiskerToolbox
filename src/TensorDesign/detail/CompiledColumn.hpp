@@ -60,6 +60,12 @@ struct IntervalGatherColumn {
     Transforms::V2::TransformPipeline slice_pipeline;
 };
 
+struct BulkClockSampleColumn {
+    VersionedEntityId target_vid{};
+    VersionedEntityId target_clock_vid{};
+    Transforms::V2::TransformPipeline pipeline;
+};
+
 struct TensorBlockColumn {
     std::optional<VersionedEntityId> external_vid{};
     Transforms::V2::TransformPipeline pipeline;
@@ -80,6 +86,7 @@ public:
             ElementBatchColumn,
             CohortScalarColumn,
             IntervalGatherColumn,
+            BulkClockSampleColumn,
             TensorBlockColumn>;
 
     CompiledColumn(

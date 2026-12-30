@@ -14,6 +14,8 @@ add_library(TensorDesign STATIC
     detail/DesignProvenance.cpp
     detail/RowSourceExtractor.hpp
     detail/RowSourceExtractor.cpp
+    detail/BulkSeriesSampler.hpp
+    detail/BulkSeriesSampler.cpp
     detail/CompiledRowSource.hpp
     detail/CompiledRowSource.cpp
     detail/CompiledColumn.hpp

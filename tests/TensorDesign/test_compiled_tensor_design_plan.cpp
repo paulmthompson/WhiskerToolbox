@@ -34,6 +34,8 @@
 #include "TimeFrame/TimeFrameIndex.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "TimeFrame/interval_data.hpp"
+#include "TransformsV2/algorithms/TensorThreePointAngle/TensorThreePointAngle.hpp"
+#include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -1439,4 +1441,194 @@ TEST_CASE(
         CHECK(draw_mat->rowType() == ::RowType::Ordinal);
         CHECK(draw_mat->getColumn("lfp_val") == std::vector<float>{20.0f, 50.0f});
     }
+}
+
+TEST_CASE(
+        "CompiledTensorDesignPlan - Bulk ClockTicks sampling over AnalogTimeSeries and PointCoordinateReduction without window_pipeline",
+        "[TensorDesign][CompiledTensorDesignPlan][BulkClockSample]") {
+    using Neuralyzer::Entity::Lineage::OpNode;
+    using Neuralyzer::Entity::Lineage::PointwiseCoupling;
+    using Neuralyzer::Transforms::V2::ComputeContext;
+    using Neuralyzer::Transforms::V2::Examples::tensorThreePointAngle;
+    using Neuralyzer::Transforms::V2::Examples::TensorThreePointAngleParams;
+
+    DataManager dm;
+    auto const cam_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300});
+    auto const ephys_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 50, 100, 150, 200, 250, 300});
+    REQUIRE(dm.setTime(TimeKey("camera"), cam_tf, true));
+    REQUIRE(dm.setTime(TimeKey("ephys"), ephys_tf, true));
+    auto * const reg = dm.getEntityRegistry();
+    REQUIRE(reg != nullptr);
+
+    // 1. 3-keypoint angle pilot on TimeFrame("camera") [4, 6] with an occluded frame 1 on kp3:
+    //    Frame 0: 90 deg, Frame 1: kp3 missing -> NaN, Frame 2: 45 deg, Frame 3: 180 deg
+    auto kp1_b = PointData::builder();
+    auto kp2_b = PointData::builder();
+    auto kp3_b = PointData::builder();
+    for (int f = 0; f < 4; ++f) {
+        kp1_b.append(TimeFrameIndex{f}, Point2D<float>{1.0f, 0.0f});
+        kp2_b.append(TimeFrameIndex{f}, Point2D<float>{0.0f, 0.0f});
+    }
+    kp3_b.append(TimeFrameIndex{0}, Point2D<float>{0.0f, 1.0f});
+    // Frame 1 intentionally omitted on kp3 (occluded keypoint -> must produce NaN, not hold frame 0!)
+    kp3_b.append(TimeFrameIndex{2}, Point2D<float>{1.0f, 1.0f});
+    kp3_b.append(TimeFrameIndex{3}, Point2D<float>{-1.0f, 0.0f});
+
+    dm.setData<PointData>("kp1", std::move(kp1_b).build(cam_tf), TimeKey("camera"));
+    dm.setData<PointData>("kp2", std::move(kp2_b).build(cam_tf), TimeKey("camera"));
+    dm.setData<PointData>("kp3", std::move(kp3_b).build(cam_tf), TimeKey("camera"));
+
+    auto const kp_spec = mustParseSpec(R"({
+        "row_source": { "kind": "TimeFrame", "time_key": "camera" },
+        "columns": [
+            {
+                "name": "kp1_x",
+                "source_key": "kp1",
+                "pipeline": { "steps": [{ "step_id": "x", "transform_name": "PointCoordinateReduction", "parameters": { "coordinate": "X", "reduction": "First" } }] }
+            },
+            {
+                "name": "kp1_y",
+                "source_key": "kp1",
+                "pipeline": { "steps": [{ "step_id": "y", "transform_name": "PointCoordinateReduction", "parameters": { "coordinate": "Y", "reduction": "First" } }] }
+            },
+            {
+                "name": "kp2_x",
+                "source_key": "kp2",
+                "pipeline": { "steps": [{ "step_id": "x", "transform_name": "PointCoordinateReduction", "parameters": { "coordinate": "X", "reduction": "First" } }] }
+            },
+            {
+                "name": "kp2_y",
+                "source_key": "kp2",
+                "pipeline": { "steps": [{ "step_id": "y", "transform_name": "PointCoordinateReduction", "parameters": { "coordinate": "Y", "reduction": "First" } }] }
+            },
+            {
+                "name": "kp3_x",
+                "source_key": "kp3",
+                "pipeline": { "steps": [{ "step_id": "x", "transform_name": "PointCoordinateReduction", "parameters": { "coordinate": "X", "reduction": "First" } }] }
+            },
+            {
+                "name": "kp3_y",
+                "source_key": "kp3",
+                "pipeline": { "steps": [{ "step_id": "y", "transform_name": "PointCoordinateReduction", "parameters": { "coordinate": "Y", "reduction": "First" } }] }
+            }
+        ]
+    })");
+
+    auto const kp_plan = CompiledTensorDesignPlan::compile(dm, kp_spec);
+    REQUIRE(kp_plan.has_value());
+    auto const & kp_core = Neuralyzer::TensorDesign::detail::getCompiledDesignCore(*kp_plan);
+    CHECK(std::holds_alternative<PointwiseCoupling>(kp_core->provenance.composed_stencil));
+
+    auto kp_lazy = kp_plan->buildLazy(dm);
+    REQUIRE(kp_lazy.has_value());
+    auto const kp_mat = kp_plan->materialize(dm);
+    REQUIRE(kp_mat.has_value());
+    CHECK(kp_mat->rowType() == ::RowType::TimeFrameIndex);
+    CHECK(kp_mat->numRows() == 4U);
+    CHECK(kp_mat->numColumns() == 6U);
+    CHECK(std::isnan(kp_mat->getColumn("kp3_x")[1]));
+    CHECK(std::isnan(kp_lazy->getColumn("kp3_x")[1]));
+
+    auto const angles = tensorThreePointAngle(*kp_mat, TensorThreePointAngleParams{}, ComputeContext{});
+    REQUIRE(angles != nullptr);
+    CHECK(angles->getTimeFrame() == cam_tf);
+    auto const angle_vals = angles->getAnalogTimeSeries();
+    REQUIRE(angle_vals.size() == 4U);
+    CHECK_THAT(angle_vals[0], WithinAbs(90.0f, 1e-4f));
+    CHECK(std::isnan(angle_vals[1]));
+    CHECK_THAT(angle_vals[2], WithinAbs(45.0f, 1e-4f));
+    CHECK_THAT(angle_vals[3], WithinAbs(180.0f, 1e-4f));
+
+    // Shadow replay via CompiledTensorDesignShadowOp perturbing kp3 on frame 2 from (1, 1) -> (0, 1) (90 deg)
+    OpNode kp_op;
+    kp_op.inputs = kp_core->provenance.input_edges;
+    kp_op.steps.push_back({.operation_name = "TensorDesign",
+                           .params_json = serializeDesignSpecJson(kp_spec)});
+    auto const shadow_kp = CompiledTensorDesignShadowOp::compile(kp_op, dm);
+    REQUIRE(shadow_kp.has_value());
+
+    auto kp3_draw_b = PointData::builder();
+    kp3_draw_b.append(TimeFrameIndex{0}, Point2D<float>{0.0f, 1.0f});
+    kp3_draw_b.append(TimeFrameIndex{2}, Point2D<float>{0.0f, 1.0f});// 45 -> 90 deg
+    kp3_draw_b.append(TimeFrameIndex{3}, Point2D<float>{-1.0f, 0.0f});
+    OverlayPayloadProvider overlay(&dm);
+    overlay.putPayload(
+            reg->versionedId(dm.resolveDataKey("kp3")),
+            DataTypeVariant{std::move(kp3_draw_b).build(cam_tf)});
+    auto const shadow_mat = shadow_kp->evaluate(overlay);
+    REQUIRE(shadow_mat.has_value());
+    auto const shadow_angles =
+            tensorThreePointAngle(**shadow_mat, TensorThreePointAngleParams{}, ComputeContext{});
+    REQUIRE(shadow_angles != nullptr);
+    CHECK_THAT(shadow_angles->getAnalogTimeSeries()[2], WithinAbs(90.0f, 1e-4f));
+    CHECK(std::isnan(shadow_angles->getAnalogTimeSeries()[1]));
+
+    // 2. Cross-clock DigitalEventSeries ("stimuli" on "camera" + out-of-bounds event) bulk-sampling
+    //    "fast_lfp" (AnalogTimeSeries on "ephys") and RaggedAnalogTimeSeries ("whiskers" -> CalculateLineLength)
+    auto const stim_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 120, 250, 500});
+    REQUIRE(dm.setTime(TimeKey("stim_clk"), stim_tf, true));
+    dm.setData<DigitalEventSeries>(
+            "stimuli",
+            std::make_shared<DigitalEventSeries>(
+                    std::vector<TimeFrameIndex>{TimeFrameIndex{1}, TimeFrameIndex{2}, TimeFrameIndex{3}}),// ticks 120, 250, 500
+            TimeKey("stim_clk"));
+
+    auto fast_lfp = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f, 70.0f},
+            std::vector<TimeFrameIndex>{
+                    TimeFrameIndex{0},
+                    TimeFrameIndex{1},
+                    TimeFrameIndex{2},
+                    TimeFrameIndex{3},
+                    TimeFrameIndex{4},
+                    TimeFrameIndex{5},
+                    TimeFrameIndex{6}});
+    dm.setData<AnalogTimeSeries>("fast_lfp", fast_lfp, TimeKey("ephys"));
+
+    dm.setData<LineData>("whiskers", std::make_shared<LineData>(), TimeKey("camera"));
+    auto whiskers = dm.getData<LineData>("whiskers");
+    whiskers->addAtTime(ClockTicks{0}, Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{3.0f, 4.0f}}}, NotifyObservers::No);  // 5
+    whiskers->addAtTime(ClockTicks{0}, Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{0.0f, 99.0f}}}, NotifyObservers::No); // second on frame 0
+    whiskers->addAtTime(ClockTicks{200}, Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{6.0f, 8.0f}}}, NotifyObservers::No);// 10
+
+    auto const cross_spec = mustParseSpec(R"({
+        "row_source": { "kind": "DataContainer", "data_key": "stimuli" },
+        "columns": [{
+            "name": "lfp_at_stim",
+            "source_key": "fast_lfp",
+            "pipeline": { "steps": [] }
+        }]
+    })");
+    auto const cross_plan = CompiledTensorDesignPlan::compile(dm, cross_spec);
+    REQUIRE(cross_plan.has_value());
+    auto cross_lazy = cross_plan->buildLazy(dm);
+    REQUIRE(cross_lazy.has_value());
+    CHECK(cross_lazy->rowType() == ::RowType::EntityId);
+    auto const lfp_col = cross_lazy->getColumn("lfp_at_stim");
+    REQUIRE(lfp_col.size() == 3U);
+    // Tick 120 -> preceding ephys tick 100 (frame 2 -> 30.0f); tick 250 -> exact ephys frame 5 (60.0f); tick 500 -> out of [0, 300] (NaN)
+    CHECK_THAT(lfp_col[0], WithinAbs(30.0f, 1e-4f));
+    CHECK_THAT(lfp_col[1], WithinAbs(60.0f, 1e-4f));
+    CHECK(std::isnan(lfp_col[2]));
+
+    auto const ragged_spec = mustParseSpec(R"({
+        "row_source": { "kind": "TimeFrame", "time_key": "camera" },
+        "columns": [{
+            "name": "first_whisker_len",
+            "source_key": "whiskers",
+            "pipeline": {
+                "steps": [{ "step_id": "len", "transform_name": "CalculateLineLength", "parameters": {} }]
+            }
+        }]
+    })");
+    auto const ragged_plan = CompiledTensorDesignPlan::compile(dm, ragged_spec);
+    REQUIRE(ragged_plan.has_value());
+    auto const ragged_mat = ragged_plan->materialize(dm);
+    REQUIRE(ragged_mat.has_value());
+    auto const rcol = ragged_mat->getColumn("first_whisker_len");
+    REQUIRE(rcol.size() == 4U);
+    CHECK_THAT(rcol[0], WithinAbs(5.0f, 1e-4f));
+    CHECK(std::isnan(rcol[1]));
+    CHECK_THAT(rcol[2], WithinAbs(10.0f, 1e-4f));
+    CHECK(std::isnan(rcol[3]));
 }

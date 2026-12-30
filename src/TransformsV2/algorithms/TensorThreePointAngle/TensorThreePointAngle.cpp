@@ -116,13 +116,26 @@ auto tensorThreePointAngle(
     std::size_t const num_rows = input.numRows();
     std::size_t const num_cols = input.numColumns();
 
-    bool const has_time_indices =
-            input.rows().type() == RowType::TimeFrameIndex &&
-            input.rows().timeStoragePtr() != nullptr;
-    std::shared_ptr<TimeIndexStorage> time_storage =
-            has_time_indices
-                    ? input.rows().timeStoragePtr()
-                    : TimeIndexStorageFactory::createDenseFromZero(num_rows);
+    auto const & row_desc = input.rows();
+    auto const row_type = row_desc.type();
+    auto time_frame = input.getTimeFrame() ? input.getTimeFrame() : row_desc.timeFrame();
+
+    std::shared_ptr<TimeIndexStorage> time_storage;
+    bool const has_time_indices = (row_type == RowType::TimeFrameIndex);
+    if (has_time_indices) {
+        time_storage = row_desc.timeStoragePtr();
+        if (!time_storage) {
+            ctx.logMessage("TensorThreePointAngle: TimeFrameIndex tensor has null TimeIndexStorage");
+            return nullptr;
+        }
+    } else if (row_type == RowType::Ordinal && !time_frame) {
+        time_storage = TimeIndexStorageFactory::createDenseFromZero(num_rows);
+    } else {
+        ctx.logMessage(
+                "TensorThreePointAngle: requires RowType::TimeFrameIndex or untimed RowType::Ordinal; got " +
+                std::string(rowTypeToString(row_type)));
+        return nullptr;
+    }
 
     std::vector<float> angles(num_rows, std::numeric_limits<float>::quiet_NaN());
 
@@ -194,10 +207,8 @@ auto tensorThreePointAngle(
             AnalogDataStorageWrapper(VectorAnalogDataStorage(std::move(angles))),
             std::move(time_storage));
 
-    if (has_time_indices) {
-        if (auto tf = input.getTimeFrame()) {
-            analog->setTimeFrame(std::move(tf));
-        }
+    if (has_time_indices && time_frame) {
+        analog->setTimeFrame(std::move(time_frame));
     }
 
     ctx.reportProgress(100);

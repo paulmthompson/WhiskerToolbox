@@ -66,8 +66,10 @@ struct TensorThreePointAngleParams {
  *
  * Resolves the six coordinate columns by name, computes the vertex angle in degrees for each row
  * (emitting `NaN` for degenerate or non-finite rows), and preserves `TimeIndexStorage` and
- * `TimeFrame` when the input uses `RowType::TimeFrameIndex`. For non-time-indexed 2D tensors,
- * dense zero-based ordinal indices are attached to the output `AnalogTimeSeries`.
+ * `TimeFrame` when the input uses `RowType::TimeFrameIndex`. Untimed `RowType::Ordinal` tensors
+ * (`timeFrame == nullptr`) receive dense zero-based ordinal indices with a null `TimeFrame`, while
+ * `RowType::EntityId`, `RowType::Interval`, and clock-bound `RowType::Ordinal` tensors are rejected
+ * rather than fabricating timestamps onto a `TimeFrame`.
  *
  * @param input  2D `TensorData` containing the six named coordinate columns.
  * @param params Column selection, sign convention, and degeneracy tolerance.
@@ -76,6 +78,7 @@ struct TensorThreePointAngleParams {
  *         or `nullptr` if validation fails or execution is cancelled.
  *
  * @pre `input.ndim() == 2` (enforcement: logs diagnostic and returns `nullptr` otherwise)
+ * @pre `input.rowType() == RowType::TimeFrameIndex` or untimed `RowType::Ordinal` (`timeFrame == nullptr`)
  * @pre All six named columns exist in `input.dimensions()` (enforcement: logs diagnostic and returns `nullptr` otherwise)
  * @pre `params.degenerate_eps >= 0.0f` and finite (enforcement: logs diagnostic and returns `nullptr` otherwise)
  * @post When non-null, `result->getNumSamples() == input.numRows()`.

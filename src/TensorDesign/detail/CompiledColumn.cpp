@@ -6,6 +6,7 @@
 
 #include "DataManager/detail/IPayloadProvider.hpp"
 #include "DataManager/utils/DataTypeIndexBridge.hpp"
+#include "TensorDesign/detail/BulkSeriesSampler.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TransformsV2/algorithms/SampleAtTick/SampleAtTick.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
@@ -62,6 +63,13 @@ void appendUniqueValidId(std::vector<EntityId> & vec, EntityId const id) {
     }
     auto const chain = Transforms::V2::resolvePipelineTypeChain(container_type, pipe);
     return chain.all_valid && chain.output_container_type == std::type_index(typeid(TensorData));
+}
+
+[[nodiscard]] bool pipelineOutputsBulkFloatSeries(
+        std::type_index const container_type,
+        TransformPipeline const & pipe) {
+    return !pipe.hasRangeReduction() &&
+           Transforms::V2::pipelineProducesFloat(container_type, pipe);
 }
 
 [[nodiscard]] std::vector<std::string> expandBlockColumnNames(
@@ -232,6 +240,27 @@ struct BoundSampleTarget {
             .stencil = stencil};
 }
 
+[[nodiscard]] std::expected<CompiledColumnResult, PipelineError> compileBulkClockSampleColumn(
+        ColumnSpec const & cs,
+        VersionedEntityId const target_vid,
+        VersionedEntityId const target_clock_vid,
+        TransformPipeline pipeline) {
+    CouplingStencil const stencil = pipeline.computeCouplingStencil();
+    return CompiledColumnResult{
+            .column = CompiledColumn{
+                    cs.name,
+                    makeColumnRecipeSignature(cs),
+                    {cs.name},
+                    ColumnExternalBinding{
+                            .container_id = target_vid.id,
+                            .clock_id = target_clock_vid.id},
+                    BulkClockSampleColumn{
+                            .target_vid = target_vid,
+                            .target_clock_vid = target_clock_vid,
+                            .pipeline = std::move(pipeline)}},
+            .stencil = stencil};
+}
+
 [[nodiscard]] std::expected<CompiledColumnResult, PipelineError> compileIntervalGatherColumn(
         ColumnSpec const & cs,
         VersionedEntityId const target_vid,
@@ -379,6 +408,7 @@ bool CompiledColumn::supportsDirtyRowCache(CompiledRowSource const & row_source)
                                 ig.window_pipeline->hasPreReductions();
                         return !win_pre && !ig.slice_pipeline.hasPreReductions();
                     },
+                    [](BulkClockSampleColumn const &) { return true; },
                     [](TensorBlockColumn const &) { return false; }},
             _plan);
 }
@@ -493,6 +523,27 @@ std::expected<std::vector<float>, PipelineError> CompiledColumn::evaluateScalar(
                         return Gather::gatherAndExecutePipelineOnClockWindows(
                                 *target, windows, ig.slice_pipeline, ig.half_open, ctx);
                     },
+                    [&](BulkClockSampleColumn const & bs)
+                            -> std::expected<std::vector<float>, PipelineError> {
+                        auto const target = resolveDesignPayload(payloads, bs.target_vid, mode);
+                        if (!target.has_value()) {
+                            return makeDesignError(
+                                    PipelineErrorCode::MissingInputSource,
+                                    "Column source unavailable",
+                                    _name);
+                        }
+                        DataTypeVariant series_var = *target;
+                        if (!bs.pipeline.empty()) {
+                            auto out = Transforms::V2::executePipeline(*target, bs.pipeline, ctx);
+                            if (!out.has_value()) {
+                                return std::unexpected(std::move(out.error()));
+                            }
+                            series_var = std::move(*out);
+                        }
+                        auto const fallback_tf =
+                                resolveDesignClock(payloads, bs.target_clock_vid, mode);
+                        return sampleFloatSeriesAtRowAxis(series_var, rows, fallback_tf, _name);
+                    },
                     [&](TensorBlockColumn const &) -> std::expected<std::vector<float>, PipelineError> {
                         return makeDesignError(
                                 PipelineErrorCode::UnsupportedOperation,
@@ -593,6 +644,12 @@ std::expected<CompiledColumnResult, PipelineError> compileOneColumn(
             return compileTensorBlockColumn(
                     cs, ext->container_vid, ext->clock_vid.id, std::move(pipeline),
                     single_spec, row_source, num_rows, resolver);
+        }
+        if (!cs.window_pipeline.has_value() &&
+            row_input_desc.dereferenced_value_type == std::type_index(typeid(ClockTicks)) &&
+            pipelineOutputsBulkFloatSeries(target_type, pipeline)) {
+            return compileBulkClockSampleColumn(
+                    cs, ext->container_vid, ext->clock_vid, std::move(pipeline));
         }
         CouplingStencil const slice_stencil = pipeline.computeCouplingStencil();
         return compileIntervalGatherColumn(
