@@ -4,6 +4,7 @@
  */
 
 #include "TensorDesign/ColumnRecipePresetRegistry.hpp"
+#include "TensorDesign/CompiledTensorDesignPlan.hpp"
 #include "TensorDesign/TensorDesignBuilder.hpp"
 
 #include "../fixtures/GatherAlignmentFixtures.hpp"
@@ -16,7 +17,6 @@
 #include "Observer/Observer_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
-#include "TransformsV2/core/TensorColumnBuilders.hpp"
 
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -25,41 +25,60 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
-using DesignRowType = Neuralyzer::TensorDesign::RowType;
 using Catch::Matchers::WithinAbs;
-using Neuralyzer::TensorBuilders::IntervalProperty;
 using Neuralyzer::TensorDesign::buildTensor;
-using Neuralyzer::TensorDesign::buildTensorFromDesignJson;
 using Neuralyzer::TensorDesign::buildTensorFromDesignSpecJson;
 using Neuralyzer::TensorDesign::ColumnRecipePresetArgs;
 using Neuralyzer::TensorDesign::ColumnSpec;
-using Neuralyzer::TensorDesign::createBuiltInColumnRecipePresetRegistry;
+using Neuralyzer::TensorDesign::CompiledTensorDesignPlan;
 using Neuralyzer::TensorDesign::DesignSpec;
 using Neuralyzer::TensorDesign::expandPresetToColumnSpecs;
 using Neuralyzer::TensorDesign::parseAndExpandDesignSpecJson;
-using Neuralyzer::TensorDesign::parseDesignJson;
 using Neuralyzer::TensorDesign::parseDesignSpecJson;
 using Neuralyzer::TensorDesign::populateDataManager;
 using Neuralyzer::TensorDesign::resolveOutputTimeKey;
 using Neuralyzer::TensorDesign::RowSourceKind;
 using Neuralyzer::TensorDesign::RowSourceSpec;
-using Neuralyzer::TensorDesign::serializeDesignJson;
 using Neuralyzer::TensorDesign::serializeDesignSpecJson;
-using Neuralyzer::TensorDesign::TensorDesignSpec;
 
 namespace {
 
 using Neuralyzer::Test::GatherFixtures::createIdentityTimeFrameForMax;
 using Neuralyzer::Test::GatherFixtures::createTimeFrameForRate;
 
-constexpr char const * kMeanValuePipelineJson =
-        R"({"steps": [], "range_reduction": {"reduction_name": "MeanValue"}})";
+Neuralyzer::Transforms::V2::Examples::PipelineDescriptor makeReductionPipeline(
+        std::string reduction_name) {
+    Neuralyzer::Transforms::V2::Examples::PipelineDescriptor desc;
+    Neuralyzer::Transforms::V2::Examples::RangeReductionStepDescriptor rr;
+    rr.reduction_name = std::move(reduction_name);
+    desc.range_reduction = std::move(rr);
+    return desc;
+}
+
+RowSourceSpec makeDataRowSource(std::string data_key) {
+    RowSourceSpec rs;
+    rs.kind = RowSourceKind::DataContainer;
+    rs.data_key = std::move(data_key);
+    return rs;
+}
+
+ColumnSpec makeReductionColumn(
+        std::string name,
+        std::string source_key,
+        std::string reduction_name) {
+    ColumnSpec col;
+    col.name = std::move(name);
+    col.source_key = std::move(source_key);
+    col.pipeline = makeReductionPipeline(std::move(reduction_name));
+    return col;
+}
 
 template<typename T>
 T requireValue(std::optional<T> const & opt) {
@@ -75,6 +94,14 @@ T requireValue(std::optional<T> && opt) {
         throw std::runtime_error("expected optional value");
     }
     return std::move(*opt);
+}
+
+template<typename T, typename E>
+T requireValue(std::expected<T, E> && exp) {
+    if (!exp.has_value()) {
+        throw std::runtime_error("expected value");
+    }
+    return std::move(*exp);
 }
 
 std::shared_ptr<AnalogTimeSeries> createLinearAnalog(std::size_t num_samples) {
@@ -669,26 +696,24 @@ TEST_CASE("buildTensor fails when columns are empty", "[TensorDesign]") {
     auto intervals = createIntervalSeries({{0, 5}});
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
 
-    TensorDesignSpec spec;
-    spec.row_source_key = "intervals";
-    spec.row_type = DesignRowType::Interval;
+    DesignSpec spec;
+    spec.row_source = makeDataRowSource("intervals");
 
     REQUIRE_FALSE(buildTensor(dm, spec).has_value());
 }
 
-TEST_CASE("buildTensor rejects ordinal row type", "[TensorDesign]") {
+TEST_CASE("buildTensor rejects missing or empty row source container", "[TensorDesign]") {
     DataManager dm;
+    setDefaultIdentityTimeFrame(dm, 5);
 
-    TensorDesignSpec spec;
-    spec.row_source_key = "signal";
-    spec.row_type = DesignRowType::Ordinal;
-    spec.columns.push_back({
-            .column_name = "mean_signal",
-            .source_key = "signal",
-            .pipeline_json = kMeanValuePipelineJson,
-    });
+    DesignSpec missing_spec;
+    missing_spec.row_source = makeDataRowSource("signal");
+    missing_spec.columns.push_back(makeReductionColumn("mean_signal", "signal", "MeanValue"));
+    REQUIRE_FALSE(buildTensor(dm, missing_spec).has_value());
 
-    REQUIRE_FALSE(buildTensor(dm, spec).has_value());
+    DesignSpec empty_key_spec = missing_spec;
+    empty_key_spec.row_source.data_key.clear();
+    REQUIRE_FALSE(buildTensor(dm, empty_key_spec).has_value());
 }
 
 TEST_CASE("populateDataManager requires tensor_key", "[TensorDesign]") {
@@ -699,14 +724,9 @@ TEST_CASE("populateDataManager requires tensor_key", "[TensorDesign]") {
     auto intervals = createIntervalSeries({{0, 5}});
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
 
-    TensorDesignSpec spec;
-    spec.row_source_key = "intervals";
-    spec.row_type = DesignRowType::Interval;
-    spec.columns.push_back({
-            .column_name = "mean_signal",
-            .source_key = "signal",
-            .pipeline_json = kMeanValuePipelineJson,
-    });
+    DesignSpec spec;
+    spec.row_source = makeDataRowSource("intervals");
+    spec.columns.push_back(makeReductionColumn("mean_signal", "signal", "MeanValue"));
 
     REQUIRE_FALSE(populateDataManager(dm, spec));
 }
@@ -719,38 +739,40 @@ TEST_CASE("populateDataManager registers tensor in DataManager", "[TensorDesign]
     auto intervals = createIntervalSeries({{0, 5}});
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
 
-    TensorDesignSpec spec;
+    DesignSpec spec;
     spec.tensor_key = "designed";
-    spec.row_source_key = "intervals";
-    spec.row_type = DesignRowType::Interval;
-    spec.columns.push_back({
-            .column_name = "mean_signal",
-            .source_key = "signal",
-            .pipeline_json = kMeanValuePipelineJson,
-    });
+    spec.row_source = makeDataRowSource("intervals");
+    spec.columns.push_back(makeReductionColumn("mean_signal", "signal", "MeanValue"));
 
     REQUIRE(populateDataManager(dm, spec));
     auto const tensor = dm.getData<TensorData>("designed");
     REQUIRE(tensor != nullptr);
-    REQUIRE(tensor->numRows() == 1);
+    REQUIRE(tensor->numRows() == 1U);
     REQUIRE(dm.getTimeKey("designed").str() == "time");
 }
 
-TEST_CASE("resolveOutputTimeKey prefers row source TimeKey over missing default", "[TensorDesign]") {
+TEST_CASE("resolveOutputTimeKey prefers explicit and row-source TimeKeys over fallback default",
+          "[TensorDesign]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 20);
+    REQUIRE(dm.setTime(TimeKey("master"), createIdentityTimeFrameForMax(20), true));
     auto analog = createLinearAnalog(20);
     dm.setData<AnalogTimeSeries>("signal", analog, TimeKey("time"));
     auto intervals = createIntervalSeries({{0, 5}});
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
 
-    TensorDesignSpec spec;
+    DesignSpec spec;
     spec.tensor_key = "designed";
-    spec.row_source_key = "intervals";
-    spec.row_type = DesignRowType::Interval;
+    spec.row_source = makeDataRowSource("intervals");
+    CHECK(requireValue(resolveOutputTimeKey(dm, spec)).str() == "time");
 
-    auto const resolved = requireValue(resolveOutputTimeKey(dm, spec));
-    REQUIRE(resolved.str() == "time");
+    spec.output_time_key = "master";
+    CHECK(requireValue(resolveOutputTimeKey(dm, spec)).str() == "master");
+
+    DesignSpec tf_spec;
+    tf_spec.row_source.kind = RowSourceKind::TimeFrame;
+    tf_spec.row_source.time_key = "master";
+    CHECK(requireValue(resolveOutputTimeKey(dm, tf_spec)).str() == "master");
 }
 
 TEST_CASE("populateDataManager cross-timeframe row and column sources", "[TensorDesign]") {
@@ -759,28 +781,23 @@ TEST_CASE("populateDataManager cross-timeframe row and column sources", "[Tensor
     REQUIRE(dm.setTime(TimeKey("master"), createIdentityTimeFrameForMax(1000), true));
 
     auto intervals = createIntervalSeries({{100, 120}, {200, 230}});
-    auto contacts = createIntervalSeries({{100, 120}, {200, 230}});
     auto spikes = createEventSeries({95, 105, 112, 190, 205, 220});
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
-    dm.setData<DigitalIntervalSeries>("contacts", contacts, TimeKey("time"));
     dm.setData<DigitalEventSeries>("spikes", spikes, TimeKey("master"));
 
-    TensorDesignSpec spec;
+    auto const cols = requireValue(expandPresetToColumnSpecs(
+            "trial_relative_event_count",
+            ColumnRecipePresetArgs{
+                    .output_name = "early_spike_count",
+                    .source_key = "spikes",
+                    .window_start = 0.0,
+                    .window_end = 15.0},
+            "bind_interval_start"));
+
+    DesignSpec spec;
     spec.tensor_key = "cross_tf_features";
-    spec.row_source_key = "intervals";
-    spec.row_type = DesignRowType::Interval;
-    spec.columns.push_back({
-            .column_name = "early_spike_count",
-            .source_key = "spikes",
-            .pipeline_json =
-                    R"({"steps": [{"step_id": "normalize", "transform_name": "NormalizeDigitalEventSeriesRelative", "parameters": {"alignment_time": 0}, "param_bindings": {"alignment_time": "row_alignment_time"}}], "range_reduction": {"reduction_name": "EventCountInWindow", "parameters": {"window_start": 0.0, "window_end": 15.0}}})",
-            .pipeline_value_bindings = {{
-                    .source_key = "contacts",
-                    .source_pipeline_json =
-                            R"({"steps": [{"step_id": "interval_start", "transform_name": "IntervalToEvent", "parameters": {"point": "start"}}]})",
-                    .store_key = "row_alignment_time",
-            }},
-    });
+    spec.row_source = makeDataRowSource("intervals");
+    spec.columns = cols;
 
     REQUIRE(populateDataManager(dm, spec));
     auto const tensor = dm.getData<TensorData>("cross_tf_features");
@@ -804,16 +821,10 @@ TEST_CASE("populateDataManager cross-timeframe event_presence on master spikes",
     dm.setData<DigitalIntervalSeries>("contact_0", intervals, TimeKey("time"));
     dm.setData<DigitalEventSeries>("spikes_1", spikes, TimeKey("master"));
 
-    TensorDesignSpec spec;
+    DesignSpec spec;
     spec.tensor_key = "presence_features";
-    spec.row_source_key = "contact_0";
-    spec.row_type = DesignRowType::Interval;
-    spec.columns.push_back({
-            .column_name = "spike_presence",
-            .source_key = "spikes_1",
-            .pipeline_json =
-                    R"({"steps": [], "range_reduction": {"reduction_name": "EventPresence"}})",
-    });
+    spec.row_source = makeDataRowSource("contact_0");
+    spec.columns.push_back(makeReductionColumn("spike_presence", "spikes_1", "EventPresence"));
 
     REQUIRE(populateDataManager(dm, spec));
     auto const tensor = dm.getData<TensorData>("presence_features");
@@ -838,214 +849,205 @@ TEST_CASE("setData rejects unknown TimeKey without orphan data key", "[TensorDes
     REQUIRE(dm.getTimeKey("orphan_signal").empty());
 }
 
-TEST_CASE("serializeDesignJson round-trips through parseDesignJson", "[TensorDesign]") {
-    std::string const row_pipeline_json =
-            R"({"steps": [{"transform_name": "IntervalToEvent", "parameters": {"point": "start"}}]})";
-    TensorDesignSpec original;
-    original.tensor_key = "features";
-    original.output_time_key = "time";
-    original.row_source_key = "intervals";
-    original.row_type = DesignRowType::Interval;
-    original.columns.push_back({
-            .column_name = "mean_signal",
-            .source_key = "signal",
-            .pipeline_json = kMeanValuePipelineJson,
-            .row_pipeline_json = row_pipeline_json,
-    });
-    original.columns.push_back({
-            .column_name = "contact_duration",
-            .interval_property = IntervalProperty::Duration,
-    });
-
-    auto const json = serializeDesignJson(original);
-    auto const roundtrip = requireValue(parseDesignJson(json));
-    REQUIRE(roundtrip.tensor_key == original.tensor_key);
-    REQUIRE(roundtrip.output_time_key == original.output_time_key);
-    REQUIRE(roundtrip.row_source_key == original.row_source_key);
-    REQUIRE(roundtrip.row_type == original.row_type);
-    REQUIRE(roundtrip.columns.size() == 2);
-    REQUIRE(roundtrip.columns[0].column_name == original.columns[0].column_name);
-    REQUIRE(roundtrip.columns[0].row_pipeline_json == row_pipeline_json);
-    REQUIRE(roundtrip.columns[1].column_name == original.columns[1].column_name);
-    REQUIRE(roundtrip.columns[1].row_pipeline_json.empty());
-    REQUIRE(roundtrip.columns[1].interval_property == IntervalProperty::Duration);
-}
-
-TEST_CASE("serializeDesignJson omits empty row_pipeline_json", "[TensorDesign][Phase2]") {
-    TensorDesignSpec original;
-    original.tensor_key = "features";
-    original.row_source_key = "intervals";
-    original.row_type = DesignRowType::Interval;
-    original.columns.push_back({
-            .column_name = "mean_signal",
-            .source_key = "signal",
-            .pipeline_json = kMeanValuePipelineJson,
-    });
-
-    auto const json = serializeDesignJson(original);
-    REQUIRE(json.find("row_pipeline_json") == std::string::npos);
-
-    auto const roundtrip = requireValue(parseDesignJson(json));
-    REQUIRE(roundtrip.columns.size() == 1);
-    REQUIRE(roundtrip.columns[0].row_pipeline_json.empty());
-}
-
-TEST_CASE("serializeDesignJson round-trips TimeFrame row source", "[TensorDesign][Phase9a]") {
-    TensorDesignSpec original;
-    original.tensor_key = "frame_features";
-    original.row_time_key = "frame";
-    original.row_type = DesignRowType::TimeFrame;
-    original.columns.push_back({
-            .column_name = "signal_value",
-            .source_key = "signal",
-            .pipeline_json = R"({"steps": []})",
-    });
-
-    auto const json = serializeDesignJson(original);
-    REQUIRE(json.find("time_key") != std::string::npos);
-    REQUIRE(json.find("data_key") == std::string::npos);
-
-    auto const roundtrip = requireValue(parseDesignJson(json));
-    REQUIRE(roundtrip.row_type == DesignRowType::TimeFrame);
-    REQUIRE(roundtrip.row_time_key == "frame");
-    REQUIRE(roundtrip.row_source_key.empty());
-}
-
-TEST_CASE("parseDesignJson parses pipeline_value_bindings", "[TensorDesign][Phase5]") {
-    std::string const json = R"({
+TEST_CASE("serializeDesignSpecJson round-trips through parseDesignSpecJson", "[TensorDesign]") {
+    auto const original = requireValue(parseAndExpandDesignSpecJson(R"({
         "tensor_key": "features",
-        "row_source": {"data_key": "intervals", "row_type": "interval"},
+        "output_time_key": "time",
+        "row_source": { "kind": "DataContainer", "data_key": "intervals" },
         "columns": [
             {
-                "name": "relative_spikes",
-                "source_key": "spikes",
-                "pipeline_value_bindings": [
-                    {
-                        "source_key": "contacts",
-                        "source_pipeline_json": "{\"steps\": [{\"step_id\": \"start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}]}",
-                        "store_key": "row_alignment_time"
-                    }
-                ],
-                "pipeline_json": "{\"steps\": []}"
+                "name": "onset_signal",
+                "source_key": "signal",
+                "half_open": true,
+                "window_pipeline": {
+                    "steps": [
+                        { "step_id": "s", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
+                        { "step_id": "w", "transform_name": "TickToInterval", "parameters": { "pre": 1, "post": 2 } }
+                    ]
+                },
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "MeanValue" } }
+            },
+            {
+                "name": "contact_duration",
+                "pipeline": {
+                    "steps": [{ "step_id": "dur", "transform_name": "IntervalMetric", "parameters": { "metric": "DurationTicks" } }]
+                }
             }
         ]
-    })";
+    })"));
 
-    auto const parsed = requireValue(parseDesignJson(json));
-    REQUIRE(parsed.columns.size() == 1);
-    REQUIRE(parsed.columns[0].pipeline_value_bindings.size() == 1);
-    auto const & binding = parsed.columns[0].pipeline_value_bindings[0];
-    REQUIRE(binding.source_key == "contacts");
-    REQUIRE(binding.store_key == "row_alignment_time");
-    REQUIRE(binding.source_pipeline_json.find("IntervalToEvent") != std::string::npos);
+    auto const json = serializeDesignSpecJson(original);
+    auto const roundtrip = requireValue(parseDesignSpecJson(json));
+    CHECK(roundtrip.tensor_key == original.tensor_key);
+    CHECK(roundtrip.output_time_key == original.output_time_key);
+    CHECK(roundtrip.row_source.kind == RowSourceKind::DataContainer);
+    CHECK(roundtrip.row_source.data_key == "intervals");
+    REQUIRE(roundtrip.columns.size() == 2U);
+    CHECK(roundtrip.columns[0].name == "onset_signal");
+    CHECK(roundtrip.columns[0].source_key == "signal");
+    CHECK(roundtrip.columns[0].half_open);
+    auto const wp = requireValue(roundtrip.columns[0].window_pipeline);
+    CHECK(wp.steps.size() == 2U);
+    CHECK(roundtrip.columns[1].name == "contact_duration");
+    CHECK(roundtrip.columns[1].source_key.empty());
+    CHECK_FALSE(roundtrip.columns[1].window_pipeline.has_value());
+    REQUIRE(roundtrip.columns[1].pipeline.steps.size() == 1U);
+    CHECK(roundtrip.columns[1].pipeline.steps[0].transform_name == "IntervalMetric");
 }
 
-TEST_CASE("buildTensorFromDesignJson applies derived pipeline_value_bindings",
-          "[TensorDesign][Phase5]") {
+TEST_CASE("serializeDesignSpecJson round-trips omitted optional source_key and window_pipeline",
+          "[TensorDesign]") {
+    DesignSpec original;
+    original.tensor_key = "features";
+    original.row_source = makeDataRowSource("intervals");
+    original.columns.push_back(makeReductionColumn("mean_signal", "signal", "MeanValue"));
+
+    auto const json = serializeDesignSpecJson(original);
+    auto const roundtrip = requireValue(parseDesignSpecJson(json));
+    REQUIRE(roundtrip.columns.size() == 1U);
+    CHECK_FALSE(roundtrip.columns[0].window_pipeline.has_value());
+    CHECK_FALSE(roundtrip.columns[0].half_open);
+}
+
+TEST_CASE("serializeDesignSpecJson round-trips TimeFrame and EntityGroup row sources",
+          "[TensorDesign]") {
+    DesignSpec tf_original;
+    tf_original.tensor_key = "frame_features";
+    tf_original.row_source.kind = RowSourceKind::TimeFrame;
+    tf_original.row_source.time_key = "frame";
+    ColumnSpec sig_col;
+    sig_col.name = "signal_value";
+    sig_col.source_key = "signal";
+    tf_original.columns.push_back(std::move(sig_col));
+
+    auto const tf_roundtrip = requireValue(parseDesignSpecJson(serializeDesignSpecJson(tf_original)));
+    CHECK(tf_roundtrip.row_source.kind == RowSourceKind::TimeFrame);
+    CHECK(tf_roundtrip.row_source.time_key == "frame");
+    CHECK(tf_roundtrip.row_source.data_key.empty());
+
+    DesignSpec group_original;
+    group_original.tensor_key = "group_features";
+    group_original.row_source.kind = RowSourceKind::EntityGroup;
+    group_original.row_source.group_id = 42U;
+    group_original.columns.push_back(makeReductionColumn("count", "", "EventCount"));
+
+    auto const grp_roundtrip = requireValue(parseDesignSpecJson(serializeDesignSpecJson(group_original)));
+    CHECK(grp_roundtrip.row_source.kind == RowSourceKind::EntityGroup);
+    CHECK(grp_roundtrip.row_source.group_id == 42U);
+}
+
+TEST_CASE("buildTensorFromDesignSpecJson handles stitched trial_relative_event_count at interval_start JSON",
+          "[TensorDesign][presets]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 1000);
 
     auto intervals = createIntervalSeries({{100, 120}, {200, 230}});
-    auto contacts = createIntervalSeries({{100, 120}, {200, 230}});
     auto spikes = createEventSeries({95, 105, 112, 190, 205, 220});
     dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
-    dm.setData<DigitalIntervalSeries>("contacts", contacts, TimeKey("time"));
     dm.setData<DigitalEventSeries>("spikes", spikes, TimeKey("time"));
 
     std::string const json = R"({
         "tensor_key": "features",
-        "row_source": {"data_key": "intervals", "row_type": "interval"},
-        "columns": [
-            {
-                "name": "relative_spikes",
-                "source_key": "spikes",
-                "pipeline_value_bindings": [
-                    {
-                        "source_key": "contacts",
-                        "source_pipeline_json": "{\"steps\": [{\"step_id\": \"start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}]}",
-                        "store_key": "row_alignment_time"
-                    }
-                ],
-                "pipeline_json": "{\"steps\": [{\"step_id\": \"normalize\", \"transform_name\": \"NormalizeDigitalEventSeriesRelative\", \"parameters\": {\"alignment_time\": 0}, \"param_bindings\": {\"alignment_time\": \"row_alignment_time\"}}], \"range_reduction\": {\"reduction_name\": \"EventCountInWindow\", \"parameters\": {\"window_start\": 0.0, \"window_end\": 15.0}}}"
-            }
-        ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    auto const values = built.getColumn(0);
-
-    REQUIRE(values.size() == intervals->size());
-    CHECK_THAT(values[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(1.0, 0.01));
-}
-
-TEST_CASE("buildTensorFromDesignJson handles stitched trial_relative_event_count at interval_start JSON",
-          "[TensorDesign][presets][Phase9c]") {
-    DataManager dm;
-    setDefaultIdentityTimeFrame(dm, 1000);
-
-    auto intervals = createIntervalSeries({{100, 120}, {200, 230}});
-    auto contacts = createIntervalSeries({{100, 120}, {200, 230}});
-    auto spikes = createEventSeries({95, 105, 112, 190, 205, 220});
-    dm.setData<DigitalIntervalSeries>("intervals", intervals, TimeKey("time"));
-    dm.setData<DigitalIntervalSeries>("contacts", contacts, TimeKey("time"));
-    dm.setData<DigitalEventSeries>("spikes", spikes, TimeKey("time"));
-
-    std::string const json = R"({
-        "tensor_key": "features",
-        "row_source": {"data_key": "intervals", "row_type": "interval"},
+        "row_source": { "kind": "DataContainer", "data_key": "intervals" },
         "columns": [
             {
                 "preset": "trial_relative_event_count",
                 "row_modifier": "bind_interval_start",
                 "parameters": {
-                    "output_name": "relative_spikes",
+                    "output_name": "post_onset_spikes",
                     "source_key": "spikes",
-                    "binding_source_key": "contacts",
-                    "store_key": "row_alignment_time",
                     "window_start": 0.0,
+                    "window_end": 15.0
+                }
+            },
+            {
+                "preset": "trial_relative_event_count",
+                "row_modifier": "bind_interval_start",
+                "parameters": {
+                    "output_name": "peri_onset_spikes",
+                    "source_key": "spikes",
+                    "window_start": -10.0,
                     "window_end": 15.0
                 }
             }
         ]
     })";
 
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
-    auto const values = built.getColumn(0);
+    auto const built = requireValue(buildTensorFromDesignSpecJson(dm, json));
+    REQUIRE(built.numRows() == intervals->size());
+    REQUIRE(built.numColumns() == 2U);
 
-    REQUIRE(values.size() == intervals->size());
-    CHECK_THAT(values[0], WithinAbs(2.0, 0.01));
-    CHECK_THAT(values[1], WithinAbs(1.0, 0.01));
+    // [100, 115] -> {105, 112} = 2; [200, 215] -> {205} = 1
+    CHECK_THAT(built.getColumn(0)[0], WithinAbs(2.0, 0.01));
+    CHECK_THAT(built.getColumn(0)[1], WithinAbs(1.0, 0.01));
+    // [90, 115] -> {95, 105, 112} = 3; [190, 215] -> {190, 205} = 2
+    CHECK_THAT(built.getColumn(1)[0], WithinAbs(3.0, 0.01));
+    CHECK_THAT(built.getColumn(1)[1], WithinAbs(2.0, 0.01));
 }
 
-TEST_CASE("serializeDesignJson round-trips pipeline_value_bindings", "[TensorDesign][Phase5]") {
-    TensorDesignSpec original;
-    original.tensor_key = "features";
-    original.row_source_key = "intervals";
-    original.row_type = DesignRowType::Interval;
-    Neuralyzer::TensorBuilders::ColumnRecipe recipe;
-    recipe.column_name = "relative_spikes";
-    recipe.source_key = "spikes";
-    recipe.pipeline_json = R"({"steps": []})";
-    recipe.pipeline_value_bindings.push_back(Neuralyzer::TensorBuilders::PipelineValueBindingRecipe{
-            .source_key = "contacts",
-            .source_pipeline_json = R"({"steps": [{"step_id": "start", "transform_name": "IntervalToEvent", "parameters": {"point": "start"}}]})",
-            .store_key = "row_alignment_time"});
-    original.columns.push_back(std::move(recipe));
+TEST_CASE("ColumnSpec half_open controls upper-bound inclusion and cue-row gathers survive rename and revision",
+          "[TensorDesign][RenameData]") {
+    DataManager dm;
+    setDefaultIdentityTimeFrame(dm, 1000);
 
-    auto const json = serializeDesignJson(original);
-    REQUIRE(json.find("pipeline_value_bindings") != std::string::npos);
+    auto cues = createEventSeries({100, 200});
+    auto spikes = createEventSeries({95, 105, 112, 195, 205, 215});
+    dm.setData<DigitalEventSeries>("cues", cues, TimeKey("time"));
+    dm.setData<DigitalEventSeries>("spikes", spikes, TimeKey("time"));
 
-    auto const roundtrip = requireValue(parseDesignJson(json));
-    REQUIRE(roundtrip.columns.size() == 1);
-    REQUIRE(roundtrip.columns[0].pipeline_value_bindings.size() == 1);
-    REQUIRE(roundtrip.columns[0].pipeline_value_bindings[0].source_key == "contacts");
-    REQUIRE(roundtrip.columns[0].pipeline_value_bindings[0].store_key == "row_alignment_time");
-    REQUIRE(roundtrip.columns[0].pipeline_value_bindings[0].source_pipeline_json.find("IntervalToEvent") != std::string::npos);
+    auto const cue_spec = requireValue(parseAndExpandDesignSpecJson(R"({
+        "tensor_key": "cue_aligned_counts",
+        "row_source": { "kind": "DataContainer", "data_key": "cues" },
+        "columns": [
+            {
+                "name": "half_open_spikes",
+                "source_key": "spikes",
+                "half_open": true,
+                "window_pipeline": {
+                    "steps": [{ "step_id": "w", "transform_name": "TickToInterval", "parameters": { "pre": 0, "post": 15 } }]
+                },
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventCount" } }
+            },
+            {
+                "name": "closed_spikes",
+                "source_key": "spikes",
+                "half_open": false,
+                "window_pipeline": {
+                    "steps": [{ "step_id": "w", "transform_name": "TickToInterval", "parameters": { "pre": 0, "post": 15 } }]
+                },
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventCount" } }
+            }
+        ]
+    })"));
+
+    REQUIRE(populateDataManager(dm, cue_spec));
+    auto hosted = dm.getData<TensorData>("cue_aligned_counts");
+    REQUIRE(hosted != nullptr);
+
+    // Cue 0 [100, 115): {105, 112} = 2; Cue 1 [200, 215): {205} = 1 (215 excluded by half_open=true, included by half_open=false)
+    CHECK(hosted->getColumn(0) == std::vector<float>{2.0f, 1.0f});
+    CHECK(hosted->getColumn(1) == std::vector<float>{2.0f, 2.0f});
+
+    EntityId const spikes_id = dm.resolveDataKey("spikes");
+    REQUIRE(spikes_id.isValid());
+    REQUIRE(dm.getEntityRegistry()->renameContainer(spikes_id, "spikes_renamed", NotifyObservers::Yes));
+
+    auto revised_spikes = createEventSeries({105, 220});
+    revised_spikes->setTimeFrame(dm.getTime(TimeKey("time")));
+    auto const rev = dm.reviseDataInPlace(
+            spikes_id,
+            revised_spikes,
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::InPlaceRevision,
+                    .allow_destructive_manual_overwrite = true});
+    REQUIRE(rev.ok());
+
+    CHECK(hosted->getColumn(0) == std::vector<float>{1.0f, 0.0f});
+    CHECK(hosted->getColumn(1) == std::vector<float>{1.0f, 0.0f});
 }
 
 // =============================================================================
-// Lazy TensorColumnBuilders ContainerEntity Binding & Overlay Evaluation
+// Lazy CompiledTensorDesignPlan ContainerEntity Binding & Overlay Evaluation
 // =============================================================================
 
 namespace {
@@ -1064,25 +1066,25 @@ std::shared_ptr<AnalogTimeSeries> createConstantAnalog(
 
 }// namespace
 
-TEST_CASE("Lazy analog offset column survives upstream container rename",
-          "[TensorDesign][RenameData][Step2_5]") {
+TEST_CASE("Lazy SampleAtTick analog offset column survives upstream container rename",
+          "[TensorDesign][RenameData]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 100);
     dm.setData<AnalogTimeSeries>("signal", createLinearAnalog(20), TimeKey("time"));
+    dm.setData<DigitalEventSeries>("triggers", createEventSeries({0, 5, 10}), TimeKey("time"));
 
     EntityId const signal_id = dm.resolveDataKey("signal");
     REQUIRE(signal_id.isValid());
 
-    std::vector<TimeFrameIndex> const row_times{
-            TimeFrameIndex{0}, TimeFrameIndex{5}, TimeFrameIndex{10}};
-    auto provider = Neuralyzer::TensorBuilders::buildAnalogSampleAtOffsetProvider(
-            dm, "signal", row_times, /*offset=*/2);
-    REQUIRE(provider.has_value());
-
-    std::vector<ColumnSource> cols;
-    cols.push_back(ColumnSource{.name = "sig_plus_2", .provider = std::move(*provider), .cache = {}});
-    auto tensor = TensorData::createFromLazyColumns(
-            row_times.size(), std::move(cols), RowDescriptor::ordinal(row_times.size()));
+    auto const tensor = requireValue(buildTensorFromDesignSpecJson(dm, R"({
+        "row_source": { "kind": "DataContainer", "data_key": "triggers" },
+        "columns": [{
+            "name": "sig_plus_2",
+            "pipeline": {
+                "steps": [{ "step_id": "smp", "transform_name": "SampleAtTick", "parameters": { "source_key": "signal", "offset": 2 } }]
+            }
+        }]
+    })"));
 
     // Rename upstream container BEFORE lazy materialization
     REQUIRE(dm.getEntityRegistry()->renameContainer(
@@ -1091,14 +1093,14 @@ TEST_CASE("Lazy analog offset column survives upstream container rename",
     REQUIRE(dm.hasData("signal_renamed"));
 
     auto const values = tensor.getColumn(0);
-    REQUIRE(values.size() == 3);
+    REQUIRE(values.size() == 3U);
     CHECK_THAT(values[0], WithinAbs(2.0, 1e-4));
     CHECK_THAT(values[1], WithinAbs(7.0, 1e-4));
     CHECK_THAT(values[2], WithinAbs(12.0, 1e-4));
 }
 
 TEST_CASE("Lazy timestamp pipeline columns survive upstream container rename",
-          "[TensorDesign][RenameData][Step2_5]") {
+          "[TensorDesign][RenameData]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 100);
     dm.setData<AnalogTimeSeries>("trace", createLinearAnalog(20), TimeKey("time"));
@@ -1116,26 +1118,23 @@ TEST_CASE("Lazy timestamp pipeline columns survive upstream container rename",
     REQUIRE(trace_id.isValid());
     REQUIRE(keypoints_id.isValid());
 
-    std::string const json = R"({
-        "row_source": {
-            "data_key": "triggers",
-            "row_type": "timestamp"
-        },
+    auto const built = requireValue(buildTensorFromDesignSpecJson(dm, R"({
+        "row_source": { "kind": "DataContainer", "data_key": "triggers" },
         "columns": [
             {
                 "name": "raw_trace",
                 "source_key": "trace",
-                "pipeline_json": ""
+                "pipeline": { "steps": [] }
             },
             {
                 "name": "keypoint_x",
                 "source_key": "keypoints",
-                "pipeline_json": "{\"steps\": [{\"step_id\": \"x\", \"transform_name\": \"PointCoordinate\", \"parameters\": {\"coordinate\": \"X\"}}]}"
+                "pipeline": {
+                    "steps": [{ "step_id": "x", "transform_name": "PointCoordinate", "parameters": { "coordinate": "X" } }]
+                }
             }
         ]
-    })";
-
-    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
+    })"));
 
     // Rename BOTH upstream containers BEFORE lazy materialization
     REQUIRE(dm.getEntityRegistry()->renameContainer(
@@ -1145,8 +1144,8 @@ TEST_CASE("Lazy timestamp pipeline columns survive upstream container rename",
 
     auto const raw_col = built.getColumn(0);
     auto const kp_x_col = built.getColumn(1);
-    REQUIRE(raw_col.size() == 3);
-    REQUIRE(kp_x_col.size() == 3);
+    REQUIRE(raw_col.size() == 3U);
+    REQUIRE(kp_x_col.size() == 3U);
     CHECK_THAT(raw_col[0], WithinAbs(2.0, 1e-4));
     CHECK_THAT(raw_col[1], WithinAbs(6.0, 1e-4));
     CHECK_THAT(raw_col[2], WithinAbs(10.0, 1e-4));
@@ -1156,7 +1155,7 @@ TEST_CASE("Lazy timestamp pipeline columns survive upstream container rename",
 }
 
 TEST_CASE("Lazy interval-gather column survives upstream container rename",
-          "[TensorDesign][RenameData][Step2_5]") {
+          "[TensorDesign][RenameData]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 100);
     dm.setData<DigitalIntervalSeries>(
@@ -1166,16 +1165,9 @@ TEST_CASE("Lazy interval-gather column survives upstream container rename",
     EntityId const curvature_id = dm.resolveDataKey("curvature");
     REQUIRE(curvature_id.isValid());
 
-    TensorDesignSpec spec;
-    spec.row_source_key = "contacts";
-    spec.row_type = DesignRowType::Interval;
-    spec.columns.push_back(Neuralyzer::TensorBuilders::ColumnRecipe{
-            .column_name = "mean_curvature",
-            .source_key = "curvature",
-            .pipeline_json = kMeanValuePipelineJson,
-            .row_pipeline_json = {},
-            .interval_property = std::nullopt,
-            .pipeline_value_bindings = {}});
+    DesignSpec spec;
+    spec.row_source = makeDataRowSource("contacts");
+    spec.columns.push_back(makeReductionColumn("mean_curvature", "curvature", "MeanValue"));
 
     auto const built = requireValue(buildTensor(dm, spec));
 
@@ -1184,13 +1176,13 @@ TEST_CASE("Lazy interval-gather column survives upstream container rename",
             curvature_id, "whisker_curvature", NotifyObservers::Yes));
 
     auto const col = built.getColumn(0);
-    REQUIRE(col.size() == 2);
+    REQUIRE(col.size() == 2U);
     CHECK_THAT(col[0], WithinAbs(2.0, 1e-4));// mean of [0, 1, 2, 3, 4]
     CHECK_THAT(col[1], WithinAbs(7.5, 1e-4));// mean of [6, 7, 8, 9]
 }
 
 TEST_CASE("Lazy column stays bound to original ContainerEntity when old key name is reused",
-          "[TensorDesign][RenameData][Step2_5]") {
+          "[TensorDesign][RenameData]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 100);
     dm.setData<DigitalIntervalSeries>(
@@ -1200,16 +1192,9 @@ TEST_CASE("Lazy column stays bound to original ContainerEntity when old key name
     EntityId const original_curvature_id = dm.resolveDataKey("curvature");
     REQUIRE(original_curvature_id.isValid());
 
-    TensorDesignSpec spec;
-    spec.row_source_key = "contacts";
-    spec.row_type = DesignRowType::Interval;
-    spec.columns.push_back(Neuralyzer::TensorBuilders::ColumnRecipe{
-            .column_name = "mean_curvature",
-            .source_key = "curvature",
-            .pipeline_json = kMeanValuePipelineJson,
-            .row_pipeline_json = {},
-            .interval_property = std::nullopt,
-            .pipeline_value_bindings = {}});
+    DesignSpec spec;
+    spec.row_source = makeDataRowSource("contacts");
+    spec.columns.push_back(makeReductionColumn("mean_curvature", "curvature", "MeanValue"));
 
     auto const built = requireValue(buildTensor(dm, spec));
 
@@ -1222,13 +1207,13 @@ TEST_CASE("Lazy column stays bound to original ContainerEntity when old key name
 
     // Must read 10.0f from original_curvature_id, NOT 999.0f from the new "curvature" squatter!
     auto const col = built.getColumn(0);
-    REQUIRE(col.size() == 2);
+    REQUIRE(col.size() == 2U);
     CHECK_THAT(col[0], WithinAbs(10.0, 1e-4));
     CHECK_THAT(col[1], WithinAbs(10.0, 1e-4));
 }
 
-TEST_CASE("Mixed interval_property and data columns invalidate and re-materialize after rename",
-          "[TensorDesign][RenameData][Step2_5]") {
+TEST_CASE("Mixed IntervalMetric and data columns invalidate and re-materialize after rename",
+          "[TensorDesign][RenameData]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 100);
     dm.setData<DigitalIntervalSeries>(
@@ -1239,26 +1224,22 @@ TEST_CASE("Mixed interval_property and data columns invalidate and re-materializ
     EntityId const spikes_id = dm.resolveDataKey("spikes");
     REQUIRE(spikes_id.isValid());
 
-    TensorDesignSpec spec;
-    spec.row_source_key = "contacts";
-    spec.row_type = DesignRowType::Interval;
-    // Column 0 has no source_key (interval_property); Column 1 depends on spikes_id.
-    spec.columns.push_back(Neuralyzer::TensorBuilders::ColumnRecipe{
-            .column_name = "duration",
-            .source_key = "",
-            .pipeline_json = {},
-            .row_pipeline_json = {},
-            .interval_property = IntervalProperty::Duration,
-            .pipeline_value_bindings = {}});
-    spec.columns.push_back(Neuralyzer::TensorBuilders::ColumnRecipe{
-            .column_name = "spike_count",
-            .source_key = "spikes",
-            .pipeline_json = R"({"steps": [], "range_reduction": {"reduction_name": "EventCount"}})",
-            .row_pipeline_json = {},
-            .interval_property = std::nullopt,
-            .pipeline_value_bindings = {}});
-
-    auto built = requireValue(buildTensor(dm, spec));
+    auto built = requireValue(buildTensorFromDesignSpecJson(dm, R"({
+        "row_source": { "kind": "DataContainer", "data_key": "contacts" },
+        "columns": [
+            {
+                "name": "duration",
+                "pipeline": {
+                    "steps": [{ "step_id": "dur", "transform_name": "IntervalMetric", "parameters": { "metric": "DurationTicks" } }]
+                }
+            },
+            {
+                "name": "spike_count",
+                "source_key": "spikes",
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventCount" } }
+            }
+        ]
+    })"));
 
     // Materialize initial cache: 1 spike in [0, 4], 1 spike in [10, 14]
     REQUIRE_THAT(built.getColumn(0)[0], WithinAbs(4.0, 1e-4));
@@ -1270,15 +1251,15 @@ TEST_CASE("Mixed interval_property and data columns invalidate and re-materializ
             spikes_id, "unit_01_spikes", NotifyObservers::Yes));
     spikes->addEvent(ClockTicks{2});
 
-    // Column 1 must have been invalidated (not Column 0!) and must re-materialize from spikes_id
+    // Column 1 must have been invalidated and must re-materialize from spikes_id
     auto const updated_col1 = built.getColumn(1);
-    REQUIRE(updated_col1.size() == 2);
+    REQUIRE(updated_col1.size() == 2U);
     CHECK_THAT(updated_col1[0], WithinAbs(2.0, 1e-4));
     CHECK_THAT(updated_col1[1], WithinAbs(1.0, 1e-4));
 }
 
 TEST_CASE("populateDataManager lazy tensor survives move, rename, invalidation, and deletion",
-          "[TensorDesign][RenameData][Step2_5]") {
+          "[TensorDesign][RenameData]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 100);
     dm.setData<DigitalIntervalSeries>(
@@ -1287,18 +1268,11 @@ TEST_CASE("populateDataManager lazy tensor survives move, rename, invalidation, 
     dm.setData<DigitalEventSeries>("spikes", spikes, TimeKey("time"));
     EntityId const spikes_id = dm.resolveDataKey("spikes");
 
-    TensorDesignSpec spec;
+    DesignSpec spec;
     spec.tensor_key = "hosted_lazy";
     spec.output_time_key = "time";
-    spec.row_source_key = "contacts";
-    spec.row_type = DesignRowType::Interval;
-    spec.columns.push_back(Neuralyzer::TensorBuilders::ColumnRecipe{
-            .column_name = "spike_count",
-            .source_key = "spikes",
-            .pipeline_json = R"({"steps": [], "range_reduction": {"reduction_name": "EventCount"}})",
-            .row_pipeline_json = {},
-            .interval_property = std::nullopt,
-            .pipeline_value_bindings = {}});
+    spec.row_source = makeDataRowSource("contacts");
+    spec.columns.push_back(makeReductionColumn("spike_count", "spikes", "EventCount"));
 
     REQUIRE(populateDataManager(dm, spec));
     auto hosted = dm.getData<TensorData>("hosted_lazy");
@@ -1321,40 +1295,34 @@ TEST_CASE("populateDataManager lazy tensor survives move, rename, invalidation, 
     CHECK(notify_count == 1);
 }
 
-TEST_CASE("buildProviderFromRecipe evaluates against OverlayPayloadProvider without DataManager lookup",
-          "[TensorDesign][RenameData][Step2_5]") {
+TEST_CASE("CompiledTensorDesignPlan materializes against OverlayPayloadProvider after container rename",
+          "[TensorDesign][RenameData][Overlay]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 100);
     auto const intervals = createIntervalSeries({{0, 4}, {6, 9}});
     dm.setData<DigitalIntervalSeries>("contacts", intervals, TimeKey("time"));
     dm.setData<AnalogTimeSeries>("curvature", createConstantAnalog(20, 10.0f), TimeKey("time"));
     EntityId const curvature_id = dm.resolveDataKey("curvature");
+    VersionedEntityId const pinned_curvature_vid = dm.getEntityRegistry()->versionedId(curvature_id);
+
+    DesignSpec spec;
+    spec.row_source = makeDataRowSource("contacts");
+    spec.columns.push_back(makeReductionColumn("mean_curvature", "curvature", "MeanValue"));
+
+    auto const plan = requireValue(CompiledTensorDesignPlan::compile(dm, spec));
 
     auto perturbed = createConstantAnalog(20, 77.0f);
     perturbed->setTimeFrame(dm.getTime(TimeKey("time")));
 
     OverlayPayloadProvider overlay(&dm);
-    overlay.putPayload(
-            VersionedEntityId{.id = curvature_id, .version = 2U},
-            DataTypeVariant{perturbed});
-
-    Neuralyzer::TensorBuilders::ColumnRecipe const recipe{
-            .column_name = "mean_curvature",
-            .source_key = "curvature",
-            .pipeline_json = kMeanValuePipelineJson,
-            .row_pipeline_json = {},
-            .interval_property = std::nullopt,
-            .pipeline_value_bindings = {}};
-
-    auto provider = Neuralyzer::TensorBuilders::buildProviderFromRecipe(
-            overlay, *dm.getEntityRegistry(), recipe, {}, intervals);
-    REQUIRE(provider.has_value());
+    overlay.putPayload(pinned_curvature_vid, DataTypeVariant{perturbed});
 
     REQUIRE(dm.getEntityRegistry()->renameContainer(
             curvature_id, "whisker_curvature", NotifyObservers::Yes));
 
-    auto const overlay_col = (*provider)();
-    REQUIRE(overlay_col.size() == 2);
+    auto const overlay_tensor = requireValue(plan.materialize(overlay));
+    auto const overlay_col = overlay_tensor.getColumn(0);
+    REQUIRE(overlay_col.size() == 2U);
     CHECK_THAT(overlay_col[0], WithinAbs(77.0, 1e-4));
     CHECK_THAT(overlay_col[1], WithinAbs(77.0, 1e-4));
     CHECK_THAT(requireValue(dm.getData<AnalogTimeSeries>(curvature_id)->getAtTime(ClockTicks{0})),
@@ -1450,27 +1418,19 @@ TEST_CASE("TensorDesign - buildTensor skips OpNode when unbound while populateDa
     auto spikes = createEventSeries({12, 15, 45, 72, 75, 79});
     dm.setData<DigitalEventSeries>("Spikes", spikes, TimeKey("session_clk"));
 
-    TensorDesignSpec spec;
+    DesignSpec spec;
     spec.tensor_key = "contact_table";
-    spec.row_type = DesignRowType::Interval;
-    spec.row_source_key = "Contact";
-    spec.columns.push_back({.column_name = "mean_curv",
-                            .source_key = "Curvature",
-                            .pipeline_json = kMeanValuePipelineJson});
-    spec.columns.push_back({.column_name = "spike_count",
-                            .source_key = "Spikes",
-                            .pipeline_json = R"({"steps":[],"range_reduction":{"reduction_name":"EventCount"}})"});
+    spec.row_source = makeDataRowSource("Contact");
+    spec.columns.push_back(makeReductionColumn("mean_curv", "Curvature", "MeanValue"));
+    spec.columns.push_back(makeReductionColumn("spike_count", "Spikes", "EventCount"));
 
     auto * reg = dm.getEntityRegistry();
     REQUIRE(reg != nullptr);
     REQUIRE(reg->opNodeCount() == 0U);
 
     // 1. Unbound buildTensor allocates 0 OpNodes
-    auto const unbound_tensor = buildTensor(dm, spec);
-    REQUIRE(unbound_tensor.has_value());
-    if (unbound_tensor.has_value()) {
-        CHECK_FALSE(unbound_tensor->containerIdentity().isBound());
-    }
+    auto const unbound_tensor = requireValue(buildTensor(dm, spec));
+    CHECK_FALSE(unbound_tensor.containerIdentity().isBound());
     CHECK(reg->opNodeCount() == 0U);
 
     // 2. Bound populateDataManager registers ContainerOrigin::Derived and commits 1 OpNode
@@ -1484,42 +1444,39 @@ TEST_CASE("TensorDesign - buildTensor skips OpNode when unbound while populateDa
     REQUIRE(tensor_cid.isValid());
     CHECK(reg->containerOrigin(tensor_cid) == ContainerOrigin::Derived);
 
-    auto const op = reg->findProducerOp(VersionedEntityId{.id = tensor_cid, .version = 0U});
-    REQUIRE(op.has_value());
-    if (op.has_value()) {
-        REQUIRE(op->steps.size() == 1U);
-        CHECK(op->steps[0].operation_name == "TensorDesign");
+    auto const op = requireValue(reg->findProducerOp(reg->versionedId(tensor_cid)));
+    REQUIRE(op.steps.size() == 1U);
+    CHECK(op.steps[0].operation_name == "TensorDesign");
 
-        // Slot 0 = Contact (row_source), Slot 1 = Curvature, Slot 2 = Spikes, plus TimeFrameClock
-        REQUIRE(op->inputs.size() == 4U);
-        CHECK(op->inputs[0].kind == OpInputKind::DataContainer);
-        CHECK(op->inputs[0].source.id == contact_cid);
-        CHECK(op->inputs[0].input_slot_idx == 0U);
+    // Slot 0 = Contact + deduplicated session_clk, Slot 1 = Curvature, Slot 2 = Spikes
+    REQUIRE(op.inputs.size() == 4U);
+    CHECK(op.inputs[0].kind == OpInputKind::DataContainer);
+    CHECK(op.inputs[0].source.id == contact_cid);
+    CHECK(op.inputs[0].input_slot_idx == 0U);
 
-        CHECK(op->inputs[1].kind == OpInputKind::DataContainer);
-        CHECK(op->inputs[1].source.id == curv_cid);
-        CHECK(op->inputs[1].input_slot_idx == 1U);
+    CHECK(op.inputs[1].kind == OpInputKind::TimeFrameClock);
+    CHECK(op.inputs[1].input_slot_idx == 0U);
 
-        CHECK(op->inputs[2].kind == OpInputKind::DataContainer);
-        CHECK(op->inputs[2].source.id == spikes_cid);
-        CHECK(op->inputs[2].input_slot_idx == 2U);
+    CHECK(op.inputs[2].kind == OpInputKind::DataContainer);
+    CHECK(op.inputs[2].source.id == curv_cid);
+    CHECK(op.inputs[2].input_slot_idx == 1U);
 
-        CHECK(op->inputs[3].kind == OpInputKind::TimeFrameClock);
+    CHECK(op.inputs[3].kind == OpInputKind::DataContainer);
+    CHECK(op.inputs[3].source.id == spikes_cid);
+    CHECK(op.inputs[3].input_slot_idx == 2U);
 
-        REQUIRE(op->outputs.size() == 1U);
-        CHECK(op->outputs[0].mapping_input_slot == 0U);
-        CHECK(std::holds_alternative<IntervalWindowCoupling>(op->outputs[0].stencil));
-    }
+    REQUIRE(op.outputs.size() == 1U);
+    CHECK(op.outputs[0].mapping_input_slot == 0U);
+    CHECK(std::holds_alternative<IntervalWindowCoupling>(op.outputs[0].stencil));
 
     // Row flat-index resolution traverses only slot 0 (Contact intervals), skipping Curvature and Spikes
-    auto const roots_row2 = reg->resolveElementToRoots(
-            VersionedEntityId{.id = tensor_cid, .version = 0U}, 2U);
+    auto const roots_row2 = reg->resolveElementToRoots(reg->versionedId(tensor_cid), 2U);
     REQUIRE(roots_row2.size() == 1U);
     CHECK(roots_row2[0].first.id == contact_cid);
     CHECK(roots_row2[0].second == 2U);
 }
 
-TEST_CASE("Lazy interval-row tensor snapshots row intervals across live mutations and row-source deletion",
+TEST_CASE("Lazy interval-row tensor isolates row EntityIds across live additions, tombstoning, and row-source deletion",
           "[TensorDesign][LazyRowSnapshot]") {
     DataManager dm;
     setDefaultIdentityTimeFrame(dm, 100);
@@ -1532,33 +1489,35 @@ TEST_CASE("Lazy interval-row tensor snapshots row intervals across live mutation
     dm.setData<DigitalIntervalSeries>("contacts", contacts, TimeKey("time"));
     std::weak_ptr<DigitalIntervalSeries> const weak_contacts = contacts;
 
-    // Mix all three interval-row column forms: interval_property, full-interval gather, and row_pipeline_json
-    std::string const design_json = R"({
+    auto const spec = requireValue(parseAndExpandDesignSpecJson(R"({
         "tensor_key": "frozen_row_table",
-        "row_source": {
-            "data_key": "contacts",
-            "row_type": "interval"
-        },
+        "row_source": { "kind": "DataContainer", "data_key": "contacts" },
         "columns": [
             {
                 "name": "duration",
-                "interval_property": "duration"
+                "pipeline": {
+                    "steps": [{ "step_id": "dur", "transform_name": "IntervalMetric", "parameters": { "metric": "DurationTicks" } }]
+                }
             },
             {
                 "name": "spike_count",
                 "source_key": "spikes",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventCount" } }
             },
             {
                 "name": "onset_curvature",
                 "source_key": "curvature",
-                "row_pipeline_json": "{\"steps\": [{\"step_id\": \"start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}, {\"step_id\": \"win\", \"transform_name\": \"EventToInterval\", \"parameters\": {\"pre_expansion\": 1, \"post_expansion\": 1}}]}",
-                "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"MeanValue\"}}"
+                "window_pipeline": {
+                    "steps": [
+                        { "step_id": "start", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
+                        { "step_id": "win",   "transform_name": "TickToInterval", "parameters": { "pre": 1, "post": 1 } }
+                    ]
+                },
+                "pipeline": { "steps": [], "range_reduction": { "reduction_name": "MeanValue" } }
             }
         ]
-    })";
+    })"));
 
-    auto const spec = requireValue(parseDesignJson(design_json));
     std::size_t const slots_before_unbound = dm.getEntityRegistry()->slotCount();
     auto unbound_lazy = requireValue(buildTensor(dm, spec));
     CHECK(dm.getEntityRegistry()->slotCount() == slots_before_unbound);
@@ -1569,8 +1528,8 @@ TEST_CASE("Lazy interval-row tensor snapshots row intervals across live mutation
     REQUIRE(hosted->numRows() == 2U);
     REQUIRE(hosted->numColumns() == 3U);
 
-    // 1. Mutate live row-source DigitalIntervalSeries BEFORE first lazy evaluation:
-    //    grow from 2 -> 3 intervals; all three columns must evaluate cleanly at 2 rows without throwing.
+    // 1. Append a 3rd interval to live row-source DigitalIntervalSeries BEFORE first lazy evaluation:
+    //    all three columns evaluate strictly over the 2 captured row EntityIds without throwing.
     (void) contacts->addEvent(ClockTicksInterval{ClockTicks{70}, ClockTicks{85}});
     REQUIRE(contacts->size() == 3U);
 
@@ -1584,28 +1543,36 @@ TEST_CASE("Lazy interval-row tensor snapshots row intervals across live mutation
     CHECK_THAT(hosted->getColumn(2)[0], WithinAbs(10.0, 1e-4));
     CHECK_THAT(hosted->getColumn(2)[1], WithinAbs(40.0, 1e-4));
 
-    // 2. Shrink live row-source DigitalIntervalSeries to 0 intervals AND mutate spikes in place
-    //    (triggering LazyInvalidationRelay on column 1): re-materialization must reflect the new
-    //    spike over the frozen 2-row geometry without throwing std::runtime_error.
+    // 2. Mutating spikes while the 2 row EntityIds remain alive updates ONLY the surviving rows
+    spikes->addEvent(ClockTicks{42});
+    CHECK(hosted->getColumn(1) == std::vector<float>{2.0f, 2.0f});
+
+    // 3. Tombstoning the row intervals transitions tombstoned RowType::EntityId rows cleanly to quiet_NaN
+    //    without throwing std::runtime_error.
     (void) contacts->removeIntervals({ClockTicksInterval{ClockTicks{10}, ClockTicks{20}},
                                       ClockTicksInterval{ClockTicks{40}, ClockTicks{50}},
                                       ClockTicksInterval{ClockTicks{70}, ClockTicks{85}}});
     REQUIRE(contacts->size() == 0U);
-    spikes->addEvent(ClockTicks{42});
 
-    CHECK(hosted->getColumn(0) == std::vector<float>{10.0f, 10.0f});
-    CHECK(hosted->getColumn(1) == std::vector<float>{2.0f, 2.0f});
+    auto const dead_col0 = hosted->getColumn(0);
+    auto const dead_col1 = hosted->getColumn(1);
+    REQUIRE(dead_col0.size() == 2U);
+    REQUIRE(dead_col1.size() == 2U);
+    CHECK(std::isnan(dead_col0[0]));
+    CHECK(std::isnan(dead_col0[1]));
+    CHECK(std::isnan(dead_col1[0]));
+    CHECK(std::isnan(dead_col1[1]));
     auto const flat = hosted->materializeFlat();
     REQUIRE(flat.size() == 6U);
 
-    // 3. Deleting the row source from DataManager releases the live DigitalIntervalSeries
-    //    (lazy column closures hold only their detached snapshot, not the live ObserverData object).
+    // 4. Deleting the row source from DataManager releases the live DigitalIntervalSeries
+    //    (lazy column closures retain only EntityIds, never a shared_ptr to the live container).
     contacts.reset();
     REQUIRE(dm.deleteData("contacts"));
     CHECK(weak_contacts.expired());
 }
 
-TEST_CASE("Cross-clock Timestamp, DerivedFromSource, TimeFrame, and sample-time row_pipeline_json sample physical ClockTicks",
+TEST_CASE("Cross-clock event, PointData, TimeFrame, and IntervalToTick -> SampleAtTick columns sample physical ClockTicks",
           "[TensorDesign][CrossClockTicks]") {
     DataManager dm;
 
@@ -1634,22 +1601,23 @@ TEST_CASE("Cross-clock Timestamp, DerivedFromSource, TimeFrame, and sample-time 
             std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}});
     dm.setData<AnalogTimeSeries>("slow_signal", slow_analog, TimeKey("slow_clock"));
 
-    constexpr char const * kPointXPipelineJson =
-            R"({"steps": [{"step_id": "x", "transform_name": "PointCoordinate", "parameters": {"coordinate": "X"}}]})";
-
-    // 1. RowType::Timestamp on camera_30hz ({0, 1000, 2000, 3000})
+    // 1. DigitalEventSeries rows on camera_30hz ({0, 1000, 2000, 3000})
     dm.setData<DigitalEventSeries>("cam_events", createEventSeries({0, 1, 2, 3}), TimeKey("camera_30hz"));
     {
-        TensorDesignSpec spec;
-        spec.row_type = DesignRowType::Timestamp;
-        spec.row_source_key = "cam_events";
-        spec.columns = {
-                {.column_name = "ephys_at_cam", .source_key = "ephys", .pipeline_json = ""},
-                {.column_name = "pt_x_at_cam", .source_key = "ephys_pts", .pipeline_json = kPointXPipelineJson},
-                {.column_name = "slow_held", .source_key = "slow_signal", .pipeline_json = ""},
-        };
-
-        auto const tensor = requireValue(buildTensor(dm, spec));
+        auto const tensor = requireValue(buildTensorFromDesignSpecJson(dm, R"({
+            "row_source": { "kind": "DataContainer", "data_key": "cam_events" },
+            "columns": [
+                { "name": "ephys_at_cam", "source_key": "ephys", "pipeline": { "steps": [] } },
+                {
+                    "name": "pt_x_at_cam",
+                    "source_key": "ephys_pts",
+                    "pipeline": {
+                        "steps": [{ "step_id": "x", "transform_name": "PointCoordinate", "parameters": { "coordinate": "X" } }]
+                    }
+                },
+                { "name": "slow_held", "source_key": "slow_signal", "pipeline": { "steps": [] } }
+            ]
+        })"));
         REQUIRE(tensor.numRows() == 4U);
 
         auto const ephys_col = tensor.getColumn(0);
@@ -1672,22 +1640,36 @@ TEST_CASE("Cross-clock Timestamp, DerivedFromSource, TimeFrame, and sample-time 
         CHECK(std::isnan(slow_col[3]));
     }
 
-    // 2. RowType::DerivedFromSource on camera_30hz PointData at frames {1, 2} -> ticks {1000, 2000}
+    // 2. PointData rows on camera_30hz at frames {1, 2} -> ticks {1000, 2000} via EntityTimestamp -> SampleAtTick
     auto cam_pts = createPointData({
             {1, Point2D<float>{1.0f, 2.0f}},
             {2, Point2D<float>{3.0f, 4.0f}},
     });
     dm.setData<PointData>("cam_pts", cam_pts, TimeKey("camera_30hz"));
     {
-        TensorDesignSpec spec;
-        spec.row_type = DesignRowType::DerivedFromSource;
-        spec.row_source_key = "cam_pts";
-        spec.columns = {
-                {.column_name = "ephys_at_pts", .source_key = "ephys", .pipeline_json = ""},
-                {.column_name = "slow_at_pts", .source_key = "slow_signal", .pipeline_json = ""},
-        };
-
-        auto const tensor = requireValue(buildTensor(dm, spec));
+        auto const tensor = requireValue(buildTensorFromDesignSpecJson(dm, R"({
+            "row_source": { "kind": "DataContainer", "data_key": "cam_pts" },
+            "columns": [
+                {
+                    "name": "ephys_at_pts",
+                    "pipeline": {
+                        "steps": [
+                            { "step_id": "ts",  "transform_name": "EntityTimestamp" },
+                            { "step_id": "smp", "transform_name": "SampleAtTick", "parameters": { "source_key": "ephys", "offset": 0 } }
+                        ]
+                    }
+                },
+                {
+                    "name": "slow_at_pts",
+                    "pipeline": {
+                        "steps": [
+                            { "step_id": "ts",  "transform_name": "EntityTimestamp" },
+                            { "step_id": "smp", "transform_name": "SampleAtTick", "parameters": { "source_key": "slow_signal", "offset": 0 } }
+                        ]
+                    }
+                }
+            ]
+        })"));
         REQUIRE(tensor.numRows() == 2U);
         CHECK_THAT(tensor.getColumn(0)[0], WithinAbs(1000.0, 1e-4));
         CHECK_THAT(tensor.getColumn(0)[1], WithinAbs(2000.0, 1e-4));
@@ -1695,17 +1677,15 @@ TEST_CASE("Cross-clock Timestamp, DerivedFromSource, TimeFrame, and sample-time 
         CHECK_THAT(tensor.getColumn(1)[1], WithinAbs(150.0, 1e-4));
     }
 
-    // 3. RowType::TimeFrame on camera_30hz ({0, 1000, 2000, 3000})
+    // 3. RowSourceKind::TimeFrame on camera_30hz ({0, 1000, 2000, 3000})
     {
-        TensorDesignSpec spec;
-        spec.row_type = DesignRowType::TimeFrame;
-        spec.row_time_key = "camera_30hz";
-        spec.columns = {
-                {.column_name = "ephys_at_tf", .source_key = "ephys", .pipeline_json = ""},
-                {.column_name = "slow_at_tf", .source_key = "slow_signal", .pipeline_json = ""},
-        };
-
-        auto const tensor = requireValue(buildTensor(dm, spec));
+        auto const tensor = requireValue(buildTensorFromDesignSpecJson(dm, R"({
+            "row_source": { "kind": "TimeFrame", "time_key": "camera_30hz" },
+            "columns": [
+                { "name": "ephys_at_tf", "source_key": "ephys", "pipeline": { "steps": [] } },
+                { "name": "slow_at_tf",  "source_key": "slow_signal", "pipeline": { "steps": [] } }
+            ]
+        })"));
         REQUIRE(tensor.numRows() == 4U);
         CHECK_THAT(tensor.getColumn(0)[0], WithinAbs(0.0, 1e-4));
         CHECK_THAT(tensor.getColumn(0)[1], WithinAbs(1000.0, 1e-4));
@@ -1717,23 +1697,24 @@ TEST_CASE("Cross-clock Timestamp, DerivedFromSource, TimeFrame, and sample-time 
         CHECK(std::isnan(tensor.getColumn(1)[3]));
     }
 
-    // 4. RowType::Interval with IntervalToEvent row_pipeline_json across heterogeneous clocks
+    // 4. DigitalIntervalSeries rows on camera_30hz with IntervalToTick -> SampleAtTick across heterogeneous clocks
     dm.setData<DigitalIntervalSeries>(
             "cam_intervals",
             createOverlappingIntervalSeries({{0, 1}, {1, 2}, {2, 3}, {3, 3}}),
             TimeKey("camera_30hz"));
     {
-        TensorDesignSpec spec;
-        spec.row_type = DesignRowType::Interval;
-        spec.row_source_key = "cam_intervals";
-        spec.columns = {
-                {.column_name = "slow_at_onset",
-                 .source_key = "slow_signal",
-                 .pipeline_json = "",
-                 .row_pipeline_json = R"({"steps": [{"step_id": "onset", "transform_name": "IntervalToEvent", "parameters": {"point": "start"}}]})"},
-        };
-
-        auto const tensor = requireValue(buildTensor(dm, spec));
+        auto const tensor = requireValue(buildTensorFromDesignSpecJson(dm, R"({
+            "row_source": { "kind": "DataContainer", "data_key": "cam_intervals" },
+            "columns": [{
+                "name": "slow_at_onset",
+                "pipeline": {
+                    "steps": [
+                        { "step_id": "onset", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
+                        { "step_id": "smp",   "transform_name": "SampleAtTick",   "parameters": { "source_key": "slow_signal", "offset": 0 } }
+                    ]
+                }
+            }]
+        })"));
         REQUIRE(tensor.numRows() == 4U);
         auto const onset_vals = tensor.getColumn(0);
         CHECK(std::isnan(onset_vals[0]));
@@ -1741,92 +1722,4 @@ TEST_CASE("Cross-clock Timestamp, DerivedFromSource, TimeFrame, and sample-time 
         CHECK_THAT(onset_vals[2], WithinAbs(150.0, 1e-4));
         CHECK(std::isnan(onset_vals[3]));
     }
-}
-
-TEST_CASE("Dynamic EntityId pipeline_value_bindings survive rename, invalidate on binding edits, and default omitted preset store_key",
-          "[TensorDesign][PipelineValueBindings]") {
-    DataManager dm;
-    setDefaultIdentityTimeFrame(dm, 1000);
-
-    auto trials = createIntervalSeries({{80, 130}, {180, 240}});
-    auto cues = createEventSeries({100, 200});
-    auto spikes = createEventSeries({95, 105, 112, 195, 205, 215});
-    dm.setData<DigitalIntervalSeries>("trials", trials, TimeKey("time"));
-    dm.setData<DigitalEventSeries>("cues", cues, TimeKey("time"));
-    dm.setData<DigitalEventSeries>("spikes", spikes, TimeKey("time"));
-
-    // 1. Omitted store_key and binding_source_key in trial_relative_event_count + bind_interval_start JSON
-    std::string const omitted_keys_json = R"({
-        "tensor_key": "trial_start_counts",
-        "row_source": {"data_key": "trials", "row_type": "interval"},
-        "columns": [
-            {
-                "preset": "trial_relative_event_count",
-                "row_modifier": "bind_interval_start",
-                "parameters": {
-                    "output_name": "onset_spikes",
-                    "source_key": "spikes",
-                    "window_start": 0.0,
-                    "window_end": 20.0
-                }
-            }
-        ]
-    })";
-    auto const preset_tensor = requireValue(buildTensorFromDesignJson(dm, omitted_keys_json));
-    // Trial 0 start=80 -> [80, 100]: spike at 95 (1); Trial 1 start=180 -> [180, 200]: spike at 195 (1)
-    CHECK(preset_tensor.getColumn(0) == std::vector<float>{1.0f, 1.0f});
-
-    // 2. Dynamic EntityId binding against external "cues" DigitalEventSeries:
-    //    RenameData + in-place cue edit invalidates column cache and recomputes with fresh alignment ticks
-    std::string const cue_aligned_json = R"({
-        "tensor_key": "cue_aligned_counts",
-        "row_source": {"data_key": "trials", "row_type": "interval"},
-        "columns": [
-            {
-                "name": "post_cue_spikes",
-                "source_key": "spikes",
-                "pipeline_json": "{\"steps\": [{\"step_id\": \"norm\", \"transform_name\": \"NormalizeDigitalEventSeriesRelative\", \"parameters\": {\"alignment_time\": 0}, \"param_bindings\": {\"alignment_time\": \"cue_time\"}}], \"range_reduction\": {\"reduction_name\": \"EventCountInWindow\", \"parameters\": {\"window_start\": 0.0, \"window_end\": 15.0}}}",
-                "pipeline_value_bindings": [
-                    {
-                        "source_key": "cues",
-                        "store_key": "cue_time"
-                    }
-                ]
-            }
-        ]
-    })";
-    auto const cue_spec = requireValue(parseDesignJson(cue_aligned_json));
-    REQUIRE(populateDataManager(dm, cue_spec));
-    auto hosted = dm.getData<TensorData>("cue_aligned_counts");
-    REQUIRE(hosted != nullptr);
-
-    // Initial cues {100, 200} with half-open [0, 15):
-    // row 0 [100, 115) -> {105, 112} (2); row 1 [200, 215) -> {205} (1; 215 is at upper bound)
-    CHECK(hosted->getColumn(0) == std::vector<float>{2.0f, 1.0f});
-
-    EntityId const cues_id = dm.resolveDataKey("cues");
-    REQUIRE(cues_id.isValid());
-    REQUIRE(dm.getEntityRegistry()->renameContainer(cues_id, "cues_renamed", NotifyObservers::Yes));
-
-    // Shift cues in place from {100, 200} -> {90, 220} without touching "spikes"
-    auto revised_cues = createEventSeries({90, 220});
-    revised_cues->setTimeFrame(dm.getTime(TimeKey("time")));
-    auto const rev = dm.reviseDataInPlace(
-            cues_id,
-            revised_cues,
-            ContainerWriteOptions{
-                    .mode = ContainerWriteMode::InPlaceRevision,
-                    .allow_destructive_manual_overwrite = true});
-    REQUIRE(rev.ok());
-
-    // Row 0 [90, 105) -> {95} (1); Row 1 [220, 235) -> {} (0)
-    CHECK(hosted->getColumn(0) == std::vector<float>{1.0f, 0.0f});
-
-    // Post-build binding row-count mismatch (1 cue != 2 rows) degrades gracefully to NaN without throwing
-    (void) revised_cues->removeEvent(ClockTicks{220});
-    REQUIRE(revised_cues->size() == 1U);
-    auto const nan_col = hosted->getColumn(0);
-    REQUIRE(nan_col.size() == 2U);
-    CHECK(std::isnan(nan_col[0]));
-    CHECK(std::isnan(nan_col[1]));
 }
