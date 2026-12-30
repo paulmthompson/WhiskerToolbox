@@ -1,6 +1,13 @@
 /**
  * @file DesignPresetRegistry.hpp
- * @brief Registry and built-in expansions for TensorDesign design authoring presets.
+ * @brief Catalog and lowering helpers for full-table `TensorDesign` authoring presets
+ *
+ * Expands domain-level multi-column table templates (such as `whisker_contact_feature_table`) and
+ * their `ParameterSchema`-described arguments into standalone declarative `DesignSpec` (and legacy
+ * `TensorDesignSpec`) recipes.
+ *
+ * @note Owns declarative full-table preset expansion; plan compilation, lazy column assembly, and
+ *       `DataManager` registration live in `CompiledTensorDesignPlan` and `TensorDesignBuilder`.
  */
 #ifndef DESIGN_PRESET_REGISTRY_HPP
 #define DESIGN_PRESET_REGISTRY_HPP
@@ -54,6 +61,12 @@ public:
             std::string const & id,
             DesignPresetArgs const & args) const;
     [[nodiscard]] std::optional<DesignPresetExpansion> expandJson(
+            std::string const & id,
+            nlohmann::json const & parameters) const;
+    [[nodiscard]] std::optional<DesignSpec> expandToDesignSpec(
+            std::string const & id,
+            DesignPresetArgs const & args) const;
+    [[nodiscard]] std::optional<DesignSpec> expandJsonToDesignSpec(
             std::string const & id,
             nlohmann::json const & parameters) const;
     [[nodiscard]] std::vector<DesignPresetDescriptor const *> descriptors() const;

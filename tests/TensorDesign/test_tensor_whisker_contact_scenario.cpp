@@ -4,9 +4,13 @@
  */
 
 #include "TensorDesign/TensorDesignBuilder.hpp"
+#include "TensorDesign/TensorDesignShadowReplay.hpp"
 
 #include "fixtures/whisker_contact_test_fixture.hpp"
 
+#include "DataManager/Replay/OverlayPayloadProvider.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/interval_data.hpp"
 
@@ -30,44 +34,56 @@ T requireValue(std::optional<T> const & opt) {
     return opt.value();
 }
 
-std::string whiskerContactDesignJson(
+std::string whiskerContactDesignSpecJson(
         std::string const & contact_key,
         std::string const & curvature_key,
         std::string const & angle_key,
-        std::string const & spikes_key) {
+        std::string const & spikes_key,
+        std::int64_t const one_frame_ticks) {
     return R"({
   "tensor_key": "contact_features",
   "row_source": {
+    "kind": "DataContainer",
     "data_key": ")" +
-           contact_key + R"(",
-    "row_type": "interval"
+           contact_key + R"("
   },
   "columns": [
     {
       "name": "mean_curvature",
       "source_key": ")" +
            curvature_key + R"(",
-      "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"MeanValue\"}}"
+      "pipeline": { "steps": [], "range_reduction": { "reduction_name": "MeanValue" } }
     },
     {
       "name": "spike_count",
       "source_key": ")" +
            spikes_key + R"(",
-      "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
+      "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventCount" } }
     },
     {
       "name": "onset_spike_present",
       "source_key": ")" +
            spikes_key + R"(",
-      "row_pipeline_json": "{\"steps\": [{\"step_id\": \"contact_start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}, {\"step_id\": \"onset_window\", \"transform_name\": \"EventToInterval\", \"parameters\": {\"pre_expansion\": 0, \"post_expansion\": 1}}]}",
-      "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventPresence\"}}"
+      "window_pipeline": {
+        "steps": [
+          { "step_id": "contact_start", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
+          { "step_id": "onset_window",  "transform_name": "TickToInterval", "parameters": { "pre": 0, "post": )" +
+           std::to_string(one_frame_ticks) + R"( } }
+        ]
+      },
+      "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventPresence" } }
     },
     {
       "name": "angle_at_onset",
       "source_key": ")" +
            angle_key + R"(",
-      "row_pipeline_json": "{\"steps\": [{\"step_id\": \"contact_start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}]}",
-      "pipeline_json": "{\"steps\": []}"
+      "window_pipeline": {
+        "steps": [
+          { "step_id": "contact_start", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
+          { "step_id": "point_window",  "transform_name": "TickToInterval", "parameters": { "pre": 0, "post": 0 } }
+        ]
+      },
+      "pipeline": { "steps": [], "range_reduction": { "reduction_name": "FirstValue" } }
     }
   ]
 })";
@@ -116,13 +132,16 @@ TEST_CASE("Whisker contact scenario builds tensor from design JSON",
     auto const num_rows = scenario.contact->size();
     REQUIRE(num_rows > 0);
 
-    auto const json = whiskerContactDesignJson(
+    auto const one_frame_ticks = static_cast<std::int64_t>(scenario.config.samplesPerTimeFrame());
+    auto const json = whiskerContactDesignSpecJson(
             scenario.config.contact_key,
             scenario.config.curvature_key,
             scenario.config.angle_key,
-            scenario.config.spikes_key);
+            scenario.config.spikes_key,
+            one_frame_ticks);
 
-    auto const built = requireValue(buildTensorFromDesignJson(fixture.dm(), json));
+    auto const built = requireValue(buildTensorFromDesignSpecJson(fixture.dm(), json));
+    CHECK(built.rowType() == ::RowType::EntityId);
     REQUIRE(built.numRows() == num_rows);
     REQUIRE(built.numColumns() == 4);
 
@@ -168,4 +187,41 @@ TEST_CASE("Whisker contact scenario builds tensor from design JSON",
     double const mean_spikes_per_contact = total_spikes / static_cast<double>(num_rows);
     REQUIRE(mean_spikes_per_contact > 1.0);
     REQUIRE(onset_spike_contacts > 0.0);
+
+    // Verify top-level preset JSON -> populateDataManager -> OpNode -> CompiledTensorDesignShadowOp replay parity
+    std::string const preset_json = R"({
+      "tensor_key": "preset_contact_features",
+      "preset": "whisker_contact_feature_table",
+      "parameters": {
+        "row_source_key": ")" + scenario.config.contact_key +
+                                    R"(",
+        "curvature_source_key": ")" +
+                                    scenario.config.curvature_key + R"(",
+        "spike_source_key": ")" + scenario.config.spikes_key +
+                                    R"(",
+        "angle_source_key": ")" + scenario.config.angle_key +
+                                    R"(",
+        "onset_pre": 0,
+        "onset_post": )" + std::to_string(one_frame_ticks) +
+                                    R"(
+      }
+    })";
+    auto const preset_spec = requireValue(parseAndExpandDesignSpecJson(preset_json));
+    REQUIRE(populateDataManager(fixture.dm(), preset_spec));
+
+    auto const hosted = fixture.dm().getData<TensorData>("preset_contact_features");
+    REQUIRE(hosted != nullptr);
+    CHECK(hosted->rowType() == ::RowType::EntityId);
+    CHECK(hosted->materializeFlat() == built.materializeFlat());
+
+    auto const * const reg = fixture.dm().getEntityRegistry();
+    REQUIRE(reg != nullptr);
+    auto const op = reg->findProducerOp(reg->versionedId(hosted->containerId()));
+    REQUIRE(op.has_value());
+    auto const shadow_op = CompiledTensorDesignShadowOp::compile(*op, fixture.dm());
+    REQUIRE(shadow_op.has_value());
+    OverlayPayloadProvider const overlay(&fixture.dm());
+    auto const replayed = shadow_op->evaluate(overlay);
+    REQUIRE(replayed.has_value());
+    CHECK((*replayed)->materializeFlat() == hosted->materializeFlat());
 }

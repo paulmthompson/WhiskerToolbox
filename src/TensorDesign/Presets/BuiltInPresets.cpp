@@ -1,10 +1,15 @@
 #include "BuiltInPresets.hpp"
+#include "ColumnRecipePresetRegistry.hpp"
 #include "PresetInterfaces.hpp"
 
 #include "DataManager/DataManager.hpp"
 #include "Points/Point_Data.hpp"
 
+#include <rfl/json.hpp>
+
+#include <cmath>
 #include <string>
+#include <utility>
 
 namespace Neuralyzer::TensorDesign {
 
@@ -416,6 +421,191 @@ std::optional<ColumnAggregatorExpansion> TrialRelativeEventCountAggregator::expa
                             std::to_string(args.window_start) + R"(, "window_end": )" + std::to_string(args.window_end) +
                             R"(}}})";
     return ColumnAggregatorExpansion{.columns = {std::move(recipe)}};
+}
+
+namespace {
+
+using Transforms::V2::Examples::PipelineDescriptor;
+using Transforms::V2::Examples::PipelineStepDescriptor;
+using Transforms::V2::Examples::RangeReductionStepDescriptor;
+
+[[nodiscard]] rfl::Generic mustParseGenericParams(std::string const & json_obj) {
+    return rfl::json::read<rfl::Generic>(json_obj).value();
+}
+
+[[nodiscard]] PipelineStepDescriptor makeStepDesc(
+        std::string step_id,
+        std::string transform_name,
+        std::string const & params_json) {
+    return PipelineStepDescriptor{
+            .step_id = std::move(step_id),
+            .transform_name = std::move(transform_name),
+            .parameters = mustParseGenericParams(params_json)};
+}
+
+[[nodiscard]] PipelineDescriptor makeOnsetWindowPipeline(
+        std::int64_t const anchor_offset,
+        std::int64_t const pre,
+        std::int64_t const post) {
+    PipelineDescriptor desc;
+    desc.steps.push_back(makeStepDesc(
+            "onset_tick",
+            "IntervalToTick",
+            R"({"anchor":"Start","offset":)" + std::to_string(anchor_offset) + "}"));
+    desc.steps.push_back(makeStepDesc(
+            "onset_window",
+            "TickToInterval",
+            R"({"pre":)" + std::to_string(pre) + R"(,"post":)" + std::to_string(post) + "}"));
+    return desc;
+}
+
+[[nodiscard]] PipelineDescriptor makeReductionOnlyPipeline(std::string reduction_name) {
+    PipelineDescriptor desc;
+    desc.range_reduction =
+            RangeReductionStepDescriptor{.reduction_name = std::move(reduction_name)};
+    return desc;
+}
+
+[[nodiscard]] std::optional<std::vector<ColumnSpec>> makeIntervalReductionColumn(
+        ColumnRecipePresetArgs const & args,
+        std::string_view const row_modifier_id,
+        std::string reduction_name) {
+    if (args.output_name.empty() || args.source_key.empty()) {
+        return std::nullopt;
+    }
+    ColumnSpec col{
+            .name = args.output_name,
+            .source_key = args.source_key,
+            .pipeline = makeReductionOnlyPipeline(std::move(reduction_name))};
+    if (row_modifier_id == "window_around_interval_start") {
+        if (args.pre < 0 || args.post < 0) {
+            return std::nullopt;
+        }
+        col.window_pipeline = makeOnsetWindowPipeline(0, args.pre, args.post);
+    } else if (!row_modifier_id.empty()) {
+        return std::nullopt;
+    }
+    return std::vector<ColumnSpec>{std::move(col)};
+}
+
+[[nodiscard]] std::optional<std::vector<ColumnSpec>> makePointXyColumns(
+        std::string const & source_key,// NOLINT(bugprone-easily-swappable-parameters)
+        std::string const & prefix,
+        std::string_view const row_modifier_id) {
+    if (source_key.empty() || prefix.empty()) {
+        return std::nullopt;
+    }
+    auto make_coord_col = [&](bool const is_x) {
+        char const * const suffix = is_x ? "_x" : "_y";
+        char const * const step_id = is_x ? "x" : "y";
+        char const * const coord = is_x ? "X" : "Y";
+        ColumnSpec col{.name = prefix + suffix, .source_key = source_key};
+        if (row_modifier_id == "interval_start") {
+            col.window_pipeline = makeOnsetWindowPipeline(0, 0, 0);
+            col.pipeline.steps.push_back(makeStepDesc(
+                    step_id,
+                    "PointCoordinate",
+                    std::string{R"({"coordinate":")"} + coord + R"("})"));
+            col.pipeline.range_reduction =
+                    RangeReductionStepDescriptor{.reduction_name = "FirstValue"};
+        } else {
+            col.pipeline.steps.push_back(makeStepDesc(
+                    step_id,
+                    "PointCoordinateReduction",
+                    std::string{R"({"coordinate":")"} + coord + R"(","reduction":"First"})"));
+        }
+        return col;
+    };
+    if (!row_modifier_id.empty() && row_modifier_id != "interval_start") {
+        return std::nullopt;
+    }
+    return std::vector<ColumnSpec>{make_coord_col(true), make_coord_col(false)};
+}
+
+}// namespace
+
+std::optional<std::vector<ColumnSpec>> expandPresetToColumnSpecs(
+        std::string_view const preset_id,
+        ColumnRecipePresetArgs const & args,
+        std::string_view const row_modifier_id) {
+    if (preset_id == "mean_value") {
+        return makeIntervalReductionColumn(args, row_modifier_id, "MeanValue");
+    }
+    if (preset_id == "event_count") {
+        return makeIntervalReductionColumn(args, row_modifier_id, "EventCount");
+    }
+    if (preset_id == "event_presence") {
+        return makeIntervalReductionColumn(args, row_modifier_id, "EventPresence");
+    }
+    if (preset_id == "analog_sample") {
+        if (args.output_name.empty() || args.source_key.empty()) {
+            return std::nullopt;
+        }
+        if (row_modifier_id.empty()) {
+            return std::vector<ColumnSpec>{
+                    ColumnSpec{.name = args.output_name, .source_key = args.source_key}};
+        }
+        if (row_modifier_id == "interval_start") {
+            return std::vector<ColumnSpec>{ColumnSpec{
+                    .name = args.output_name,
+                    .source_key = args.source_key,
+                    .window_pipeline = makeOnsetWindowPipeline(0, 0, 0),
+                    .pipeline = makeReductionOnlyPipeline("FirstValue")}};
+        }
+        return std::nullopt;
+    }
+    if (preset_id == "point_xy") {
+        std::string const prefix = args.name_prefix.empty() ? args.source_key : args.name_prefix;
+        return makePointXyColumns(args.source_key, prefix, row_modifier_id);
+    }
+    if (preset_id == "multi_point_xy") {
+        if (args.source_keys.empty()) {
+            return std::nullopt;
+        }
+        std::vector<ColumnSpec> out;
+        out.reserve(args.source_keys.size() * 2U);
+        for (auto const & key: args.source_keys) {
+            auto xy = makePointXyColumns(key, key, row_modifier_id);
+            if (!xy.has_value()) {
+                return std::nullopt;
+            }
+            out.insert(out.end(), xy->begin(), xy->end());
+        }
+        return out;
+    }
+    if (preset_id == "trial_relative_event_count") {
+        constexpr double kMaxAbsWindowTicks = 1e15;
+        if (args.output_name.empty() || args.source_key.empty() ||
+            !std::isfinite(args.window_start) || !std::isfinite(args.window_end) ||
+            std::abs(args.window_start) > kMaxAbsWindowTicks ||
+            std::abs(args.window_end) > kMaxAbsWindowTicks ||
+            args.window_end < args.window_start ||
+            (!row_modifier_id.empty() && row_modifier_id != "bind_interval_start")) {
+            return std::nullopt;
+        }
+        auto const w0 = static_cast<std::int64_t>(std::llround(args.window_start));
+        auto const w1 = static_cast<std::int64_t>(std::llround(args.window_end));
+        if (w1 < w0) {
+            return std::nullopt;
+        }
+        return std::vector<ColumnSpec>{ColumnSpec{
+                .name = args.output_name,
+                .source_key = args.source_key,
+                .window_pipeline = makeOnsetWindowPipeline(w0, 0, w1 - w0),
+                .pipeline = makeReductionOnlyPipeline("EventCount")}};
+    }
+    return std::nullopt;
+}
+
+std::optional<std::vector<ColumnSpec>> expandPresetJsonToColumnSpecs(
+        std::string_view const preset_id,
+        nlohmann::json const & parameters,
+        std::string_view const row_modifier_id) {
+    auto const args = parseColumnRecipePresetArgs(parameters);
+    if (!args.has_value()) {
+        return std::nullopt;
+    }
+    return expandPresetToColumnSpecs(preset_id, *args, row_modifier_id);
 }
 
 }// namespace Neuralyzer::TensorDesign

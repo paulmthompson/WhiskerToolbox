@@ -1,13 +1,21 @@
 /**
  * @file ColumnRecipePresetRegistry.hpp
- * @brief Registry and built-in expansions for TensorDesign column recipe presets.
+ * @brief Catalogs and lowering helpers for reusable `TensorDesign` column-recipe presets
+ *
+ * Maps high-level parameterized column authoring templates (such as interval mean, event count,
+ * onset analog sample, and 2D keypoint expansion) together with optional row-window modifiers into
+ * concrete `ColumnSpec` pipeline descriptors (and legacy `ColumnRecipe` expansions).
+ *
+ * @note Owns pure preset metadata and specification lowering; runtime pipeline compilation and
+ *       workspace evaluation live in `CompiledTensorDesignPlan` and `TensorDesignBuilder`.
  */
 #ifndef COLUMN_RECIPE_PRESET_REGISTRY_HPP
 #define COLUMN_RECIPE_PRESET_REGISTRY_HPP
 
 #include "ParameterSchema/ParameterSchema.hpp"
-#include "TransformsV2/core/TensorColumnBuilders.hpp"
 #include "Presets/PresetInterfaces.hpp"
+#include "TensorDesignSpec.hpp"
+#include "TransformsV2/core/TensorColumnBuilders.hpp"
 
 #include <nlohmann/json_fwd.hpp>
 
@@ -15,6 +23,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Neuralyzer::TensorDesign {
@@ -35,8 +44,6 @@ public:
 private:
     std::vector<std::unique_ptr<IColumnAggregator>> _aggregators;
 };
-
-// Phase 9e: Decoupling Row Modifiers and Column Aggregators
 
 class RowModifierRegistry {
 public:
@@ -71,6 +78,23 @@ private:
 
 [[nodiscard]] std::optional<ColumnRecipePresetArgs> parseColumnRecipePresetArgs(
         nlohmann::json const & parameters);
+
+/**
+ * @brief Lower a built-in column preset (with optional @p row_modifier_id) directly into
+ *        declarative `ColumnSpec` entries without string-escaped sub-pipelines.
+ */
+[[nodiscard]] std::optional<std::vector<ColumnSpec>> expandPresetToColumnSpecs(
+        std::string_view preset_id,
+        ColumnRecipePresetArgs const & args,
+        std::string_view row_modifier_id = {});
+
+/**
+ * @brief Parse @p parameters and lower @p preset_id (with optional @p row_modifier_id) into `ColumnSpec` entries.
+ */
+[[nodiscard]] std::optional<std::vector<ColumnSpec>> expandPresetJsonToColumnSpecs(
+        std::string_view preset_id,
+        nlohmann::json const & parameters,
+        std::string_view row_modifier_id = {});
 
 }// namespace Neuralyzer::TensorDesign
 

@@ -83,13 +83,13 @@ namespace {
         if (!agg_desc) return false;
         auto agg_exp = agg_desc->expand(agg_args);
         if (!agg_exp) return false;
-        
+
         if (!mod_id.empty()) {
             auto mod_desc = row_registry.find(mod_id);
             if (!mod_desc) return false;
             auto mod_exp = mod_desc->expand(agg_args);
             if (!mod_exp) return false;
-            for (auto & col : agg_exp->columns) {
+            for (auto & col: agg_exp->columns) {
                 col.row_pipeline_json = mod_exp->row_pipeline_json;
             }
         }
@@ -112,6 +112,74 @@ namespace {
     }
 
     return expansion;
+}
+
+[[nodiscard]] std::optional<DesignSpec> expandWhiskerContactToDesignSpec(
+        DesignPresetArgs const & args) {
+    if (args.row_source_key.empty() || args.curvature_source_key.empty() ||
+        args.spike_source_key.empty() || args.angle_source_key.empty() ||
+        args.onset_pre < 0 || args.onset_post < 0) {
+        return std::nullopt;
+    }
+
+    DesignSpec spec;
+    spec.row_source = RowSourceSpec{
+            .kind = RowSourceKind::DataContainer,
+            .data_key = args.row_source_key};
+
+    auto append_preset = [&](std::string_view const preset_id,
+                             ColumnRecipePresetArgs const & col_args,
+                             std::string_view const mod_id = {}) -> bool {
+        auto cols = expandPresetToColumnSpecs(preset_id, col_args, mod_id);
+        if (!cols.has_value()) {
+            return false;
+        }
+        spec.columns.insert(spec.columns.end(), cols->begin(), cols->end());
+        return true;
+    };
+
+    if (!append_preset(
+                "mean_value",
+                ColumnRecipePresetArgs{
+                        .output_name = "mean_curvature",
+                        .source_key = args.curvature_source_key})) {
+        return std::nullopt;
+    }
+    if (!append_preset(
+                "event_count",
+                ColumnRecipePresetArgs{
+                        .output_name = "spike_count",
+                        .source_key = args.spike_source_key})) {
+        return std::nullopt;
+    }
+    if (!append_preset(
+                "event_presence",
+                ColumnRecipePresetArgs{
+                        .output_name = "spike_presence_at_onset",
+                        .source_key = args.spike_source_key,
+                        .pre = args.onset_pre,
+                        .post = args.onset_post},
+                "window_around_interval_start")) {
+        return std::nullopt;
+    }
+    if (!append_preset(
+                "analog_sample",
+                ColumnRecipePresetArgs{
+                        .output_name = "angle_at_onset",
+                        .source_key = args.angle_source_key},
+                "interval_start")) {
+        return std::nullopt;
+    }
+    for (auto const & kp_key: args.keypoint_source_keys) {
+        if (kp_key.empty() ||
+            !append_preset(
+                    "point_xy",
+                    ColumnRecipePresetArgs{.source_key = kp_key, .name_prefix = kp_key},
+                    "interval_start")) {
+            return std::nullopt;
+        }
+    }
+    return spec;
 }
 
 [[nodiscard]] DesignPresetDescriptor whiskerContactFeatureTableDescriptor() {
@@ -169,6 +237,28 @@ std::optional<DesignPresetExpansion> DesignPresetRegistry::expandJson(
         return std::nullopt;
     }
     return expand(id, args.value());
+}
+
+std::optional<DesignSpec> DesignPresetRegistry::expandToDesignSpec(
+        std::string const & id,
+        DesignPresetArgs const & args) const {
+    if (find(id) == nullptr) {
+        return std::nullopt;
+    }
+    if (id == "whisker_contact_feature_table") {
+        return expandWhiskerContactToDesignSpec(args);
+    }
+    return std::nullopt;
+}
+
+std::optional<DesignSpec> DesignPresetRegistry::expandJsonToDesignSpec(
+        std::string const & id,
+        nlohmann::json const & parameters) const {
+    auto const args = parseDesignPresetArgs(parameters);
+    if (!args.has_value()) {
+        return std::nullopt;
+    }
+    return expandToDesignSpec(id, *args);
 }
 
 std::vector<DesignPresetDescriptor const *> DesignPresetRegistry::descriptors() const {
