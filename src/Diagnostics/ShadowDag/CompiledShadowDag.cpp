@@ -17,6 +17,7 @@
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "TensorDesign/TensorDesignBuilder.hpp"
+#include "TensorDesign/TensorDesignShadowReplay.hpp"
 #include "TensorDesign/TensorDesignSpec.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
@@ -77,7 +78,15 @@ struct CompiledTransformsV2Node {
     TransformPipeline pipeline;
 };
 
-using CompiledNode = std::variant<CompiledTensorDesignNode, CompiledTransformsV2Node>;
+struct CompiledTensorDesignShadowNode {
+    VersionedEntityId output_vid{};
+    Neuralyzer::TensorDesign::CompiledTensorDesignShadowOp shadow_op;
+};
+
+using CompiledNode = std::variant<
+        CompiledTensorDesignShadowNode,
+        CompiledTensorDesignNode,
+        CompiledTransformsV2Node>;
 
 [[nodiscard]] std::optional<VersionedEntityId> findSlotDataEdge(
         OpNode const & op,
@@ -682,6 +691,14 @@ std::expected<CompiledShadowDag, std::string> CompiledShadowDag::compile(
     impl->nodes.reserve(ordered_ops.size());
     for (auto const & [out_vid, op]: ordered_ops) {
         if (op.steps.size() == 1U && op.steps.front().operation_name == "TensorDesign") {
+            if (auto v2_shadow = Neuralyzer::TensorDesign::CompiledTensorDesignShadowOp::compile(
+                        op, base_payloads);
+                v2_shadow.has_value()) {
+                impl->nodes.emplace_back(CompiledTensorDesignShadowNode{
+                        .output_vid = out_vid,
+                        .shadow_op = std::move(*v2_shadow)});
+                continue;
+            }
             auto compiled = compileTensorDesignOp(op, out_vid);
             if (!compiled.has_value()) {
                 return std::unexpected(compiled.error());
@@ -724,7 +741,16 @@ std::expected<void, std::string> CompiledShadowDag::evaluateOnce(
         auto step_res = std::visit(
                 [&overlay](auto const & concrete_node) -> std::expected<void, std::string> {
                     using NodeT = std::decay_t<decltype(concrete_node)>;
-                    if constexpr (std::is_same_v<NodeT, CompiledTensorDesignNode>) {
+                    if constexpr (std::is_same_v<NodeT, CompiledTensorDesignShadowNode>) {
+                        auto out = concrete_node.shadow_op.evaluate(overlay);
+                        if (!out.has_value()) {
+                            return std::unexpected(
+                                    "CompiledShadowDag: TensorDesign shadow replay failed: " +
+                                    Neuralyzer::Transforms::V2::formatPipelineError(out.error()));
+                        }
+                        overlay.putPayload(concrete_node.output_vid, DataTypeVariant{std::move(*out)});
+                        return {};
+                    } else if constexpr (std::is_same_v<NodeT, CompiledTensorDesignNode>) {
                         return executeTensorDesignNode(concrete_node, overlay);
                     } else {
                         return executeTransformsV2Node(concrete_node, overlay);

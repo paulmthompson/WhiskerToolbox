@@ -34,7 +34,7 @@ namespace {
 
 std::shared_ptr<DataManager> makeThreeKeypointDataManager() {
     auto dm = std::make_shared<DataManager>();
-    std::vector<int> times{0, 1, 2, 3, 4};
+    std::vector<int> times{0, 1, 2, 3};
     auto const tf = std::make_shared<TimeFrame>(times);
     REQUIRE(dm->setTime(TimeKey("time"), tf, true));
 
@@ -67,14 +67,14 @@ std::string makeThreeKeypointDesignJson() {
                               {"parameters", {{"coordinate", "Y"}, {"reduction", "First"}}},
                       }})}};
     nlohmann::json const design = {
-            {"row_source", {{"row_type", "derived_from_source"}, {"data_key", "kp1"}}},
+            {"row_source", {{"kind", "TimeFrame"}, {"time_key", "time"}}},
             {"columns", nlohmann::json::array({
-                                {{"name", "kp1_x"}, {"source_key", "kp1"}, {"pipeline_json", x_pipe.dump()}},
-                                {{"name", "kp1_y"}, {"source_key", "kp1"}, {"pipeline_json", y_pipe.dump()}},
-                                {{"name", "kp2_x"}, {"source_key", "kp2"}, {"pipeline_json", x_pipe.dump()}},
-                                {{"name", "kp2_y"}, {"source_key", "kp2"}, {"pipeline_json", y_pipe.dump()}},
-                                {{"name", "kp3_x"}, {"source_key", "kp3"}, {"pipeline_json", x_pipe.dump()}},
-                                {{"name", "kp3_y"}, {"source_key", "kp3"}, {"pipeline_json", y_pipe.dump()}},
+                                {{"name", "kp1_x"}, {"source_key", "kp1"}, {"pipeline", x_pipe}},
+                                {{"name", "kp1_y"}, {"source_key", "kp1"}, {"pipeline", y_pipe}},
+                                {{"name", "kp2_x"}, {"source_key", "kp2"}, {"pipeline", x_pipe}},
+                                {{"name", "kp2_y"}, {"source_key", "kp2"}, {"pipeline", y_pipe}},
+                                {{"name", "kp3_x"}, {"source_key", "kp3"}, {"pipeline", x_pipe}},
+                                {{"name", "kp3_y"}, {"source_key", "kp3"}, {"pipeline", y_pipe}},
                         })},
     };
     return design.dump();
@@ -287,4 +287,21 @@ TEST_CASE("BuildTensorDesign executes structured inline_design with CLI --var su
     CHECK(tensor->numColumns() == 6);
     CHECK(tensor->storage().getStorageType() == TensorStorageType::Armadillo);
     CHECK_THAT(tensor->row(2)[0], WithinAbs(12.0f, 1e-5));
+
+    // Static CommandSubPayloadValidator rejects malformed DesignSpec during dry-run validateJsonPipeline
+    nlohmann::json const invalid_pipeline_json = {
+            {"schema_version", 2},
+            {"commands",
+             nlohmann::json::array({{
+                     {"command_name", "BuildTensorDesign"},
+                     {"parameters",
+                      {
+                              {"output_key", "bad_tbl"},
+                              {"inline_design",
+                               {{"row_source", {{"kind", "TimeFrame"}, {"time_key", "time"}}},
+                                {"columns", nlohmann::json::array()}}},
+                      }},
+             }})},
+    };
+    CHECK_FALSE(Neuralyzer::DataManagerPipeline::validateJsonPipeline(invalid_pipeline_json).m_valid);
 }

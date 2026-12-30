@@ -7,6 +7,7 @@
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/VariableSubstitution.hpp"
 #include "DataManager/DataManager.hpp"
+#include "TensorDesign/CompiledTensorDesignPlan.hpp"
 #include "TensorDesign/TensorDesignBuilder.hpp"
 #include "Tensors/TensorData.hpp"
 
@@ -88,7 +89,7 @@ CommandResult BuildTensorDesign::execute(CommandContext const & ctx) {
         design_json = _params.inline_design_json.value();
     }
 
-    auto spec_opt = Neuralyzer::TensorDesign::parseDesignJson(design_json);
+    auto spec_opt = Neuralyzer::TensorDesign::parseAndExpandDesignSpecJson(design_json);
     if (!spec_opt.has_value()) {
         return CommandResult::error(
                 std::string(kCommandName) + ": failed to parse TensorDesign JSON specification");
@@ -115,15 +116,25 @@ CommandResult BuildTensorDesign::execute(CommandContext const & ctx) {
                 ": could not resolve a valid output TimeKey for '" + spec.tensor_key + "'");
     }
 
-    auto built_opt = Neuralyzer::TensorDesign::buildTensor(*ctx.data_manager, spec);
-    if (!built_opt.has_value()) {
+    auto const plan = Neuralyzer::TensorDesign::CompiledTensorDesignPlan::compile(
+            *ctx.data_manager, spec);
+    if (!plan.has_value()) {
         return CommandResult::error(
                 std::string(kCommandName) + ": failed to build TensorData for '" +
-                spec.tensor_key + "'");
+                spec.tensor_key + "': " +
+                Neuralyzer::Transforms::V2::formatPipelineError(plan.error()));
     }
 
-    auto tensor_ptr = std::make_shared<TensorData>(
-            _params.materialize ? built_opt->materialize() : std::move(*built_opt));
+    auto built_res = _params.materialize ? plan->materialize(*ctx.data_manager)
+                                         : plan->buildLazy(*ctx.data_manager);
+    if (!built_res.has_value()) {
+        return CommandResult::error(
+                std::string(kCommandName) + ": failed to build TensorData for '" +
+                spec.tensor_key + "': " +
+                Neuralyzer::Transforms::V2::formatPipelineError(built_res.error()));
+    }
+
+    auto tensor_ptr = std::make_shared<TensorData>(std::move(*built_res));
 
     if (!Neuralyzer::TensorDesign::registerDesignedTensor(
                 *ctx.data_manager, std::move(tensor_ptr), spec, *time_key)) {

@@ -675,6 +675,49 @@ void inspectCommandsForProducersAndSubPipelines(
                     } else if (has_inline_obj && params.contains("inline_design") &&
                                !params["inline_design"].is_object()) {
                         state.m_errors->push_back(label + ": 'inline_design' must be a JSON object");
+                    } else if (auto const * sub_val =
+                                       commands::findCommandSubPayloadValidator(cmd_name);
+                               sub_val != nullptr) {
+                        auto report_sub_errors = [&](commands::SubPayloadValidationResult const & r,
+                                                     std::string const & ctx_label) {
+                            if (!r.valid) {
+                                std::string prefix = label;
+                                prefix += " (";
+                                prefix += ctx_label;
+                                prefix += "): ";
+                                for (auto const & err: r.errors) {
+                                    state.m_errors->push_back(prefix + err);
+                                }
+                            }
+                        };
+                        if (has_path && !detail::containsPlaceholder(*parsed->design_json_path)) {
+                            report_sub_errors(
+                                    (*sub_val)(
+                                            commands::SubPayloadSourceKind::FilePath,
+                                            *parsed->design_json_path,
+                                            std::nullopt),
+                                    "design '" + *parsed->design_json_path + "'");
+                        } else if (has_inline_str &&
+                                   !(state.m_allow_unbound_vars &&
+                                     detail::containsPlaceholder(*parsed->inline_design_json))) {
+                            report_sub_errors(
+                                    (*sub_val)(
+                                            commands::SubPayloadSourceKind::InlineJson,
+                                            *parsed->inline_design_json,
+                                            std::nullopt),
+                                    "inline_design_json");
+                        } else if (has_inline_obj && params.contains("inline_design") &&
+                                   !(state.m_allow_unbound_vars &&
+                                     detail::jsonContainsPlaceholder(params["inline_design"]))) {
+                            std::string const inline_str =
+                                    commands::normalizeJsonNumbers(rfl::json::write(*parsed->inline_design));
+                            report_sub_errors(
+                                    (*sub_val)(
+                                            commands::SubPayloadSourceKind::InlineJson,
+                                            inline_str,
+                                            std::nullopt),
+                                    "inline_design");
+                        }
                     }
 
                     std::string resolved_out = parsed->output_key;

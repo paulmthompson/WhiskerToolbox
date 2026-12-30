@@ -123,14 +123,14 @@ struct KeypointAngleFixture {
                               {"parameters", {{"coordinate", "Y"}, {"reduction", "First"}}},
                       }})}};
     nlohmann::json const design = {
-            {"row_source", {{"row_type", "derived_from_source"}, {"data_key", "kp1"}}},
+            {"row_source", {{"kind", "TimeFrame"}, {"time_key", "cam"}}},
             {"columns", nlohmann::json::array({
-                                {{"name", "kp1_x"}, {"source_key", "kp1"}, {"pipeline_json", x_pipe.dump()}},
-                                {{"name", "kp1_y"}, {"source_key", "kp1"}, {"pipeline_json", y_pipe.dump()}},
-                                {{"name", "kp2_x"}, {"source_key", "kp2"}, {"pipeline_json", x_pipe.dump()}},
-                                {{"name", "kp2_y"}, {"source_key", "kp2"}, {"pipeline_json", y_pipe.dump()}},
-                                {{"name", "kp3_x"}, {"source_key", "kp3"}, {"pipeline_json", x_pipe.dump()}},
-                                {{"name", "kp3_y"}, {"source_key", "kp3"}, {"pipeline_json", y_pipe.dump()}},
+                                {{"name", "kp1_x"}, {"source_key", "kp1"}, {"pipeline", x_pipe}},
+                                {{"name", "kp1_y"}, {"source_key", "kp1"}, {"pipeline", y_pipe}},
+                                {{"name", "kp2_x"}, {"source_key", "kp2"}, {"pipeline", x_pipe}},
+                                {{"name", "kp2_y"}, {"source_key", "kp2"}, {"pipeline", y_pipe}},
+                                {{"name", "kp3_x"}, {"source_key", "kp3"}, {"pipeline", x_pipe}},
+                                {{"name", "kp3_y"}, {"source_key", "kp3"}, {"pipeline", y_pipe}},
                         })},
     };
 
