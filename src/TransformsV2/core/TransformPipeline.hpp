@@ -20,7 +20,6 @@
 #include "ElementRegistry.hpp"
 #include "PipelineError.hpp"
 #include "PipelineValueStore/PipelineValueStore.hpp"
-#include "RangeReductionRegistry.hpp"
 #include "RangeReductionStep.hpp"
 #include "TransformTypes.hpp"
 #include "detail/ExtractElement.hpp"
@@ -140,36 +139,12 @@ public:
     /// @name Pre-Execution and Terminal Range Reductions
     /// @{
 
+    /**
+     * @brief Append a registered stateless pre-reduction step whose result is stored in
+     *        `PipelineValueStore` under @p output_key.
+     */
     TransformPipeline & addPreReduction(std::string const & reduction_name,
-                                        std::string const & output_key) {
-        ReductionStep step(reduction_name, output_key);
-
-        auto & registry = RangeReductionRegistry::instance();
-        if (auto const * meta = registry.getMetadata(reduction_name)) {
-            step.input_type = meta->input_type;
-            step.output_type = meta->output_type;
-            step.params_type = meta->params_type;
-        }
-
-        pre_reductions_.push_back(std::move(step));
-        return *this;
-    }
-
-    template<typename Params>
-    TransformPipeline & addPreReduction(std::string const & reduction_name,
-                                        std::string const & output_key,
-                                        Params params) {
-        ReductionStep step(reduction_name, output_key, std::move(params));
-
-        auto & registry = RangeReductionRegistry::instance();
-        if (auto const * meta = registry.getMetadata(reduction_name)) {
-            step.input_type = meta->input_type;
-            step.output_type = meta->output_type;
-        }
-
-        pre_reductions_.push_back(std::move(step));
-        return *this;
-    }
+                                        std::string const & output_key);
 
     TransformPipeline & addPreReduction(ReductionStep step) {
         pre_reductions_.push_back(std::move(step));
@@ -199,37 +174,11 @@ public:
     // Terminal Range Reduction
     // ========================================================================
 
-    template<typename IntermediateElement, typename Scalar, typename Params>
-    TransformPipeline & setRangeReduction(std::string const & reduction_name, Params params) {
-        range_reduction_ = RangeReductionStep{reduction_name, std::move(params)};
-        range_reduction_->input_type = typeid(IntermediateElement);
-        range_reduction_->output_type = typeid(Scalar);
-        return *this;
-    }
-
-    template<typename IntermediateElement, typename Scalar>
-    TransformPipeline & setRangeReduction(std::string const & reduction_name) {
-        return setRangeReduction<IntermediateElement, Scalar, NoReductionParams>(
-                reduction_name, NoReductionParams{});
-    }
-
+    /**
+     * @brief Set the terminal range reduction by registered name and type-erased parameters.
+     */
     TransformPipeline & setRangeReductionErased(std::string const & reduction_name,
-                                                std::any params) {
-        auto & registry = RangeReductionRegistry::instance();
-        auto const * meta = registry.getMetadata(reduction_name);
-
-        range_reduction_ = RangeReductionStep{};
-        range_reduction_->reduction_name = reduction_name;
-        range_reduction_->params = std::move(params);
-
-        if (meta) {
-            range_reduction_->input_type = meta->input_type;
-            range_reduction_->output_type = meta->output_type;
-            range_reduction_->params_type = meta->params_type;
-        }
-
-        return *this;
-    }
+                                                std::any params);
 
     [[nodiscard]] bool hasRangeReduction() const noexcept {
         return range_reduction_.has_value();
@@ -963,57 +912,15 @@ public:
     /// @}
 
 private:
+    [[nodiscard]] std::expected<void, PipelineError> executePreReductionsErased(
+            std::any const & input_span_any,
+            PipelineValueStore & store) const;
+
     template<typename InputElement>
     [[nodiscard]] std::expected<void, PipelineError> executePreReductions(
             std::span<InputElement const> input_span,
             PipelineValueStore & store) const {
-        if (pre_reductions_.empty()) {
-            return {};
-        }
-
-        auto & registry = RangeReductionRegistry::instance();
-
-        for (size_t i = 0; i < pre_reductions_.size(); ++i) {
-            auto const & reduction = pre_reductions_[i];
-            std::any input_any{input_span};
-
-            std::any params_to_use = reduction.params.has_value()
-                                             ? reduction.params
-                                             : std::any{NoReductionParams{}};
-
-            auto result_any = registry.executeErased(
-                    reduction.reduction_name,
-                    reduction.input_type,
-                    input_any,
-                    params_to_use);
-            if (!result_any.has_value()) {
-                result_any.error().step_index = i;
-                return std::unexpected(std::move(result_any.error()));
-            }
-
-            if (reduction.output_type == std::type_index(typeid(float))) {
-                if (auto const * v = std::any_cast<float>(&result_any->value)) {
-                    store.set(reduction.output_key, *v);
-                }
-            } else if (reduction.output_type == std::type_index(typeid(double))) {
-                if (auto const * v = std::any_cast<double>(&result_any->value)) {
-                    store.set(reduction.output_key, static_cast<float>(*v));
-                }
-            } else if (reduction.output_type == std::type_index(typeid(int))) {
-                if (auto const * v = std::any_cast<int>(&result_any->value)) {
-                    store.set(reduction.output_key, *v);
-                }
-            } else if (reduction.output_type == std::type_index(typeid(int64_t))) {
-                if (auto const * v = std::any_cast<int64_t>(&result_any->value)) {
-                    store.set(reduction.output_key, *v);
-                }
-            } else if (reduction.output_type == std::type_index(typeid(std::string))) {
-                if (auto const * v = std::any_cast<std::string>(&result_any->value)) {
-                    store.set(reduction.output_key, *v);
-                }
-            }
-        }
-        return {};
+        return executePreReductionsErased(std::any{input_span}, store);
     }
 
     [[nodiscard]] std::expected<void, PipelineError> applyBindingsToSteps(

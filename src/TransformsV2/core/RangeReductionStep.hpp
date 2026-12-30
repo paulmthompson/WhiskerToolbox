@@ -10,7 +10,7 @@ namespace Neuralyzer::Transforms::V2 {
 /**
  * @brief Descriptor for a terminal range reduction in a pipeline
  *
- * This is stored in TransformPipeline when setRangeReduction() is called.
+ * This is stored in TransformPipeline when setRangeReductionErased() is called.
  * It contains the reduction name and type-erased parameters.
  */
 struct RangeReductionStep {
@@ -40,4 +40,4 @@ struct RangeReductionStep {
 
 }// namespace Neuralyzer::Transforms::V2
 
-#endif // NEURALYZER_V2_RANGE_REDUCTION_STEP_HPP
+#endif// NEURALYZER_V2_RANGE_REDUCTION_STEP_HPP

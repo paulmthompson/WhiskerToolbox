@@ -9,6 +9,7 @@
 #include "Media/Media_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
+#include "core/RangeReductionRegistry.hpp"
 #include "core/TransformCouplingCatalog.hpp"
 #include "detail/ContainerMappingDerivation.hpp"
 #include "extension/ParameterBinding.hpp"
@@ -231,6 +232,91 @@ void clearBatch(BatchVariant & batch) {
 // ============================================================================
 // Transform Pipeline
 // ============================================================================
+
+TransformPipeline & TransformPipeline::addPreReduction(
+        std::string const & reduction_name,
+        std::string const & output_key) {
+    ReductionStep step(reduction_name, output_key);
+
+    auto const & registry = RangeReductionRegistry::instance();
+    if (auto const * meta = registry.getMetadata(reduction_name)) {
+        step.input_type = meta->input_type;
+        step.output_type = meta->output_type;
+        step.params_type = meta->params_type;
+    }
+
+    pre_reductions_.push_back(std::move(step));
+    return *this;
+}
+
+TransformPipeline & TransformPipeline::setRangeReductionErased(
+        std::string const & reduction_name,
+        std::any params) {
+    auto const & registry = RangeReductionRegistry::instance();
+    auto const * meta = registry.getMetadata(reduction_name);
+
+    range_reduction_ = RangeReductionStep{};
+    range_reduction_->reduction_name = reduction_name;
+    range_reduction_->params = std::move(params);
+
+    if (meta != nullptr) {
+        range_reduction_->input_type = meta->input_type;
+        range_reduction_->output_type = meta->output_type;
+        range_reduction_->params_type = meta->params_type;
+    }
+
+    return *this;
+}
+
+std::expected<void, PipelineError> TransformPipeline::executePreReductionsErased(
+        std::any const & input_span_any,
+        PipelineValueStore & store) const {
+    if (pre_reductions_.empty()) {
+        return {};
+    }
+
+    auto & registry = RangeReductionRegistry::instance();
+
+    for (std::size_t i = 0U; i < pre_reductions_.size(); ++i) {
+        auto const & reduction = pre_reductions_[i];
+        std::any const params_to_use = reduction.params.has_value()
+                                               ? reduction.params
+                                               : std::any{NoReductionParams{}};
+
+        auto result_any = registry.executeErased(
+                reduction.reduction_name,
+                reduction.input_type,
+                input_span_any,
+                params_to_use);
+        if (!result_any.has_value()) {
+            result_any.error().step_index = i;
+            return std::unexpected(std::move(result_any.error()));
+        }
+
+        if (reduction.output_type == std::type_index(typeid(float))) {
+            if (auto const * v = std::any_cast<float>(&result_any->value)) {
+                store.set(reduction.output_key, *v);
+            }
+        } else if (reduction.output_type == std::type_index(typeid(double))) {
+            if (auto const * v = std::any_cast<double>(&result_any->value)) {
+                store.set(reduction.output_key, static_cast<float>(*v));
+            }
+        } else if (reduction.output_type == std::type_index(typeid(int))) {
+            if (auto const * v = std::any_cast<int>(&result_any->value)) {
+                store.set(reduction.output_key, *v);
+            }
+        } else if (reduction.output_type == std::type_index(typeid(int64_t))) {
+            if (auto const * v = std::any_cast<int64_t>(&result_any->value)) {
+                store.set(reduction.output_key, *v);
+            }
+        } else if (reduction.output_type == std::type_index(typeid(std::string))) {
+            if (auto const * v = std::any_cast<std::string>(&result_any->value)) {
+                store.set(reduction.output_key, *v);
+            }
+        }
+    }
+    return {};
+}
 
 std::expected<TransformPipeline, PipelineError>
 TransformPipeline::withBoundParameters(PipelineValueStore const & store) const {

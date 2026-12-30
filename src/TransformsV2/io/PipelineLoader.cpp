@@ -1,6 +1,7 @@
 #include "PipelineLoader.hpp"
 
 #include "core/ElementRegistry.hpp"
+#include "core/RangeReductionRegistry.hpp"
 #include "io/ParameterIO.hpp"
 
 #include <rfl/json.hpp>
