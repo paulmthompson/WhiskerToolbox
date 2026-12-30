@@ -51,11 +51,9 @@ std::shared_ptr<DigitalIntervalSeries> runLineGroupToIntervals(
 class LineGroupToIntervalsTestFixture {
 protected:
     LineGroupToIntervalsTestFixture() {
-        // Create DataManager and initialize components
+        // Create DataManager and obtain its EntityRegistry-owned EntityGroupManager
         data_manager = std::make_unique<DataManager>();
-
-        // Create EntityGroupManager
-        group_manager = std::make_unique<EntityGroupManager>();
+        group_manager = data_manager->getEntityGroupManager();
 
         // Create LineData with entity tracking enabled
         line_data = std::make_shared<LineData>();
@@ -145,7 +143,7 @@ protected:
     }
 
     std::unique_ptr<DataManager> data_manager;
-    std::unique_ptr<EntityGroupManager> group_manager;
+    EntityGroupManager * group_manager = nullptr;
     std::shared_ptr<LineData> line_data;
 
     GroupId group_a_id;
@@ -184,7 +182,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Track presence of Group A (discontinuous)") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_a_id;
         params.track_presence = true;
 
@@ -206,7 +204,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Track presence of Group B (discontinuous)") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_b_id;
         params.track_presence = true;
 
@@ -228,7 +226,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Track presence of Group C (discontinuous)") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_c_id;
         params.track_presence = true;
 
@@ -255,7 +253,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Track absence of Group A") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_a_id;
         params.track_presence = false;// Track absence
 
@@ -277,7 +275,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Track absence of Group B") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_b_id;
         params.track_presence = false;// Track absence
 
@@ -307,7 +305,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Filter short intervals with min_interval_length = 6") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_a_id;// Has intervals of length 5
         params.track_presence = true;
         params.min_interval_length = 6;// Filter out intervals shorter than 6
@@ -322,7 +320,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Allow intervals with min_interval_length = 5") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_a_id;
         params.track_presence = true;
         params.min_interval_length = 5;// Exact match
@@ -336,7 +334,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Filter with min_interval_length on absence tracking") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_b_id;
         params.track_presence = false; // Track absence
         params.min_interval_length = 6;// Filter intervals < 6
@@ -358,7 +356,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Merge intervals with gap_threshold = 6") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_a_id;// Present in 0-4 and 10-14 (gap of 5)
         params.track_presence = true;
         params.merge_gap_threshold = 6;// Merge if gap <= 6
@@ -377,7 +375,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Do not merge intervals with gap_threshold = 4") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_a_id;// Gap of 5 between intervals
         params.track_presence = true;
         params.merge_gap_threshold = 4;// Don't merge if gap > 4
@@ -391,7 +389,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Merge multiple gaps with high threshold") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_b_id;// Present in 5-9 and 15-19 (gap of 5)
         params.track_presence = true;
         params.merge_gap_threshold = 10;// Large threshold
@@ -415,7 +413,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Merge then filter") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_c_id;// Present in 5-9 and 20-24
         params.track_presence = true;
         params.merge_gap_threshold = 15;// Merge (gap is 10)
@@ -435,7 +433,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Merge then filter out") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_c_id;
         params.track_presence = true;
         params.merge_gap_threshold = 15;// Merge
@@ -460,7 +458,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
         empty_line_data->setTimeFrame(TimeFrameBuilder().withCount(100).build());
 
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_a_id;
 
         auto result = runLineGroupToIntervals(empty_line_data, &params);
@@ -471,7 +469,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Null line data") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_a_id;
 
         auto result = lineGroupToIntervals(nullptr, &params);
@@ -491,7 +489,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Invalid group ID") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = GroupId{9999};// Non-existent group
 
         auto result = runLineGroupToIntervals(line_data, &params);
@@ -503,7 +501,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
         auto empty_group = group_manager->createGroup("Empty Group", "No entities");
 
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = empty_group;
 
         auto result = runLineGroupToIntervals(line_data, &params);
@@ -514,7 +512,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Zero target_group_id") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = GroupId{0};
 
         auto result = runLineGroupToIntervals(line_data, &params);
@@ -561,7 +559,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
         LineGroupToIntervalsOperation op;
 
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_a_id;
         params.track_presence = true;
 
@@ -579,7 +577,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
         LineGroupToIntervalsOperation op;
 
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_b_id;
         params.track_presence = true;
 
@@ -605,7 +603,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Check isEventAtTime for presence tracking") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_a_id;// Present in 0-4, 10-14
         params.track_presence = true;
 
@@ -637,7 +635,7 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
     SECTION("Check isEventAtTime for absence tracking") {
         LineGroupToIntervalsParameters params;
-        params.group_manager = group_manager.get();
+        params.group_manager = group_manager;
         params.target_group_id = group_a_id;// Present in 0-4, 10-14
         params.track_presence = false;      // Track absence
 

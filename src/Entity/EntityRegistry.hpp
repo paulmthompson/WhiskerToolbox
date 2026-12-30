@@ -10,8 +10,8 @@
  * strictly for `EntityKind::TimeEntity` frames. Owning discrete containers remain the sole
  * authoritative store of their elements' internal `TimeFrameIndex` timestamps and ordinals.
  *
- * @note Owns session identity, catalog metadata, and declarative provenance graphs; never stores
- *       container payload buffers or executes domain algorithms.
+ * @note Owns session identity, catalog metadata, declarative provenance graphs, and the session
+ *       `EntityGroupManager`; never stores container payload buffers or executes domain algorithms.
  */
 #ifndef ENTITYREGISTRY_HPP
 #define ENTITYREGISTRY_HPP
@@ -38,6 +38,8 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+class EntityGroupManager;
 
 /**
  * @brief Interned logical string-key identifier inside EntityRegistry (`0` = empty `""` / detached).
@@ -776,8 +778,18 @@ public:
     [[nodiscard]] ObserverData const & catalogObservers() const noexcept { return m_catalog_observers; }
 
     /**
-     * @brief Clear all registered entities, containers, and interned keys (session reset).
-     * @note Thread-safe
+     * @brief Access the session-scoped `EntityGroupManager` owned by this `EntityRegistry`.
+     *
+     * Returned directly without acquiring `m_mutex` so `EntityGroupManager` observer callbacks
+     * may query `EntityRegistry` without lock-inversion hazards; concurrent `const` reads across
+     * detached replay workers are safe while group mutations remain main-thread synchronized.
+     */
+    [[nodiscard]] EntityGroupManager & groupManager() noexcept;
+    [[nodiscard]] EntityGroupManager const & groupManager() const noexcept;
+
+    /**
+     * @brief Clear all registered entities, containers, interned keys, and session groups.
+     * @note Thread-safe (`m_mutex` is released before clearing `groupManager()`)
      */
     void clear();
 
@@ -917,6 +929,9 @@ private:
 
     /// Observer channel for container/clock catalog changes (invoked strictly outside `m_mutex`).
     ObserverData m_catalog_observers{"EntityRegistryCatalog"};
+
+    /// Session-scoped entity group and condition-factor manager (owned by this registry).
+    std::unique_ptr<EntityGroupManager> m_group_manager;
 
     /// Lazily allocated lifetime token for stack-allocated `EntityRegistry` instances in unit tests.
     std::shared_ptr<EntityRegistry *> m_stack_token;

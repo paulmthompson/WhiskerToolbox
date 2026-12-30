@@ -27,9 +27,9 @@
 class LineOutlierDetectionTestFixture {
 public:
     LineOutlierDetectionTestFixture() {
-        // Create DataManager and EntityGroupManager
+        // Create DataManager and obtain its EntityRegistry-owned EntityGroupManager
         data_manager = std::make_unique<DataManager>();
-        group_manager = std::make_unique<EntityGroupManager>();
+        group_manager = data_manager->getEntityGroupManager();
 
         std::vector<int> timeValues;
         for (int i = 0; i <= 100; ++i) {
@@ -121,7 +121,7 @@ public:
     }
 
     std::unique_ptr<DataManager> data_manager;
-    std::unique_ptr<EntityGroupManager> group_manager;
+    EntityGroupManager * group_manager = nullptr;
     std::shared_ptr<LineData> line_data;
 
     GroupId group1_id;
@@ -160,7 +160,7 @@ TEST_CASE_METHOD(LineOutlierDetectionTestFixture, "Data Transform: LineOutlierDe
 
     SECTION("Basic outlier detection with default parameters") {
         // Create parameters
-        LineOutlierDetectionParameters params(group_manager.get());
+        LineOutlierDetectionParameters params(group_manager);
         params.verbose_output = true;
         params.mad_threshold = 3.0;// Lower threshold to be more sensitive
 
@@ -207,7 +207,7 @@ TEST_CASE_METHOD(LineOutlierDetectionTestFixture, "Data Transform: LineOutlierDe
 
     SECTION("Process specific groups only") {
         // Create parameters to only process group 1
-        LineOutlierDetectionParameters params(group_manager.get());
+        LineOutlierDetectionParameters params(group_manager);
         params.groups_to_process = {group1_id};
         params.verbose_output = true;
         params.mad_threshold = 3.0;
@@ -236,7 +236,7 @@ TEST_CASE_METHOD(LineOutlierDetectionTestFixture, "Data Transform: LineOutlierDe
 
     SECTION("Custom outlier group name") {
         // Create parameters with custom outlier group name
-        LineOutlierDetectionParameters params(group_manager.get());
+        LineOutlierDetectionParameters params(group_manager);
         params.outlier_group_name = "Custom Outliers";
         params.verbose_output = false;
         params.mad_threshold = 3.0;
@@ -268,7 +268,7 @@ TEST_CASE_METHOD(LineOutlierDetectionTestFixture, "Data Transform: LineOutlierDe
     }
 
     SECTION("Null line data") {
-        LineOutlierDetectionParameters params(group_manager.get());
+        LineOutlierDetectionParameters params(group_manager);
         auto result = ::lineOutlierDetection(nullptr, &params);
         REQUIRE(result == nullptr);
     }
@@ -295,7 +295,7 @@ TEST_CASE_METHOD(LineOutlierDetectionTestFixture, "Data Transform: LineOutlierDe
     SECTION("Execute via operation interface") {
         LineOutlierDetectionOperation op;
 
-        auto params = std::make_unique<LineOutlierDetectionParameters>(group_manager.get());
+        auto params = std::make_unique<LineOutlierDetectionParameters>(group_manager);
         params->mad_threshold = 3.0;
 
         DataTypeVariant input(line_data);

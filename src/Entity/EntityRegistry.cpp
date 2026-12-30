@@ -6,6 +6,8 @@
  */
 #include "EntityRegistry.hpp"
 
+#include "Entity/EntityGroupManager.hpp"
+
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
@@ -38,7 +40,8 @@ void releaseDetachedPreviewCallback(ContainerIdentity & identity) noexcept {
 
 }// namespace
 
-EntityRegistry::EntityRegistry() {
+EntityRegistry::EntityRegistry()
+    : m_group_manager(std::make_unique<EntityGroupManager>()) {
     resetUnlocked();
 }
 
@@ -2899,10 +2902,23 @@ std::size_t EntityRegistry::memoryUsageBytes() const {
     return bytes;
 }
 
+EntityGroupManager & EntityRegistry::groupManager() noexcept {
+    return *m_group_manager;
+}
+
+EntityGroupManager const & EntityRegistry::groupManager() const noexcept {
+    return *m_group_manager;
+}
+
 void EntityRegistry::clear() {
-    std::scoped_lock const lock(m_mutex);
-    recordLockAcquiredUnlocked();
-    resetUnlocked();
+    {
+        std::scoped_lock const lock(m_mutex);
+        recordLockAcquiredUnlocked();
+        resetUnlocked();
+    }
+    if (m_group_manager) {
+        m_group_manager->clear();
+    }
 }
 
 std::weak_ptr<EntityRegistry *> EntityRegistry::stackLifetimeToken() {

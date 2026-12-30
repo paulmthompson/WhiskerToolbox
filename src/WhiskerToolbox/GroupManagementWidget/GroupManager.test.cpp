@@ -14,6 +14,7 @@
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
@@ -31,9 +32,9 @@
 #include <vector>
 
 TEST_CASE("GroupManager - Group CRUD", "[groupmanager][groups][crud]") {
-    EntityGroupManager egm;
     auto dm = std::make_shared<DataManager>();
-    GroupManager gm(&egm, dm);
+    auto & egm = dm->getEntityRegistry()->groupManager();
+    GroupManager gm(dm);
 
     SECTION("Create groups and retrieve") {
         int g1 = gm.createGroup(QString("Alpha"));
@@ -85,9 +86,9 @@ TEST_CASE("GroupManager - Group CRUD", "[groupmanager][groups][crud]") {
 }
 
 TEST_CASE("GroupManager - Assign and Remove Entities", "[groupmanager][entities]") {
-    EntityGroupManager egm;
     auto dm = std::make_shared<DataManager>();
-    GroupManager gm(&egm, dm);
+    auto & egm = dm->getEntityRegistry()->groupManager();
+    GroupManager gm(dm);
 
     int g = gm.createGroup(QString("Members"));
     GroupId const gid{static_cast<std::uint64_t>(g)};
@@ -144,9 +145,8 @@ TEST_CASE("GroupManager - Assign and Remove Entities", "[groupmanager][entities]
 }
 
 TEST_CASE("GroupManager - Group Visibility", "[groupmanager][visibility]") {
-    EntityGroupManager egm;
     auto dm = std::make_shared<DataManager>();
-    GroupManager gm(&egm, dm);
+    GroupManager gm(dm);
 
     int g = gm.createGroup(QString("VisibleGroup"));
 
@@ -203,9 +203,9 @@ TEST_CASE("GroupManager - Group Visibility", "[groupmanager][visibility]") {
 }
 
 TEST_CASE("GroupManager - Group Merge", "[groupmanager][merge]") {
-    EntityGroupManager egm;
     auto dm = std::make_shared<DataManager>();
-    GroupManager gm(&egm, dm);
+    auto & egm = dm->getEntityRegistry()->groupManager();
+    GroupManager gm(dm);
 
     int g1 = gm.createGroup(QString("Group1"));
     int g2 = gm.createGroup(QString("Group2"));
@@ -284,9 +284,8 @@ TEST_CASE("GroupManager - Group Merge", "[groupmanager][merge]") {
 }
 
 TEST_CASE("GroupManager - Signals emit once per logical change", "[groupmanager][signals]") {
-    EntityGroupManager egm;
     auto dm = std::make_shared<DataManager>();
-    GroupManager gm(&egm, dm);
+    GroupManager gm(dm);
 
     int g = gm.createGroup(QString("G1"));
     REQUIRE(g >= 0);
@@ -347,7 +346,7 @@ TEST_CASE("GroupManager - Reactive live count refresh via GroupCommandObserver a
     auto * egm = dm->getEntityGroupManager();
     REQUIRE(egm != nullptr);
 
-    GroupManager gm(egm, dm);
+    GroupManager gm(dm);
     commands::CommandDispatcher dispatcher(dm);
     commands::CommandRecorder recorder;
     GroupCommandObserver group_observer(&gm);
@@ -429,7 +428,7 @@ TEST_CASE("GroupManager - deleteGroupAndEntities routes all five discrete types 
     EntityId const iv_id = (*intervals->view().begin()).entity_id;
 
     auto * egm = dm->getEntityGroupManager();
-    GroupManager gm(egm, dm);
+    GroupManager gm(dm);
     commands::CommandDispatcher dispatcher(dm);
     commands::CommandRecorder recorder;
     dispatcher.addObserver(&recorder);

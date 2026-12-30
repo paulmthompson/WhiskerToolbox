@@ -27,11 +27,9 @@
 class LineIndexGroupingTestFixture {
 protected:
     LineIndexGroupingTestFixture() {
-        // Initialize DataManager
+        // Initialize DataManager and obtain its EntityRegistry-owned EntityGroupManager
         data_manager = std::make_unique<DataManager>();
-
-        // Create EntityGroupManager
-        group_manager = std::make_unique<EntityGroupManager>();
+        group_manager = data_manager->getEntityGroupManager();
 
         // Create a TimeFrame (20 frames - smaller than Kalman test for simplicity)
         auto timeValues = std::vector<int>();
@@ -93,7 +91,7 @@ protected:
     }
 
     std::unique_ptr<DataManager> data_manager;
-    std::unique_ptr<EntityGroupManager> group_manager;
+    EntityGroupManager * group_manager = nullptr;
     std::shared_ptr<LineData> line_data;
 
     std::map<int, std::vector<EntityId>> frame_entities;// frame -> entity_ids
@@ -140,7 +138,7 @@ TEST_CASE_METHOD(LineIndexGroupingTestFixture, "Data Transform: LineIndexGroupin
 
     SECTION("Basic grouping with default parameters") {
         // Create parameters
-        LineIndexGroupingParameters params(group_manager.get());
+        LineIndexGroupingParameters params(group_manager);
         params.group_name_prefix = "Line";
 
         // Run the algorithm
@@ -169,7 +167,7 @@ TEST_CASE_METHOD(LineIndexGroupingTestFixture, "Data Transform: LineIndexGroupin
     }
 
     SECTION("Verify correct entity assignment by index") {
-        LineIndexGroupingParameters params(group_manager.get());
+        LineIndexGroupingParameters params(group_manager);
         params.group_name_prefix = "TestGroup";
 
         auto result = lineIndexGrouping(line_data, &params);
@@ -225,7 +223,7 @@ TEST_CASE_METHOD(LineIndexGroupingTestFixture, "Data Transform: LineIndexGroupin
     }
 
     SECTION("Custom group name prefix") {
-        LineIndexGroupingParameters params(group_manager.get());
+        LineIndexGroupingParameters params(group_manager);
         params.group_name_prefix = "Whisker";
 
         auto result = lineIndexGrouping(line_data, &params);
@@ -249,7 +247,7 @@ TEST_CASE_METHOD(LineIndexGroupingTestFixture, "Data Transform: LineIndexGroupin
     }
 
     SECTION("Custom group description template") {
-        LineIndexGroupingParameters params(group_manager.get());
+        LineIndexGroupingParameters params(group_manager);
         params.group_name_prefix = "Object";
         params.group_description_template = "Object number {} detected at index {}";
 
@@ -283,7 +281,7 @@ TEST_CASE_METHOD(LineIndexGroupingTestFixture, "Data Transform: LineIndexGroupin
 
         REQUIRE(group_manager->getAllGroupIds().size() == 2);
 
-        LineIndexGroupingParameters params(group_manager.get());
+        LineIndexGroupingParameters params(group_manager);
         params.clear_existing_groups = true;
 
         auto result = lineIndexGrouping(line_data, &params);
@@ -304,7 +302,7 @@ TEST_CASE_METHOD(LineIndexGroupingTestFixture, "Data Transform: LineIndexGroupin
 
         REQUIRE(group_manager->getAllGroupIds().size() == 2);
 
-        LineIndexGroupingParameters params(group_manager.get());
+        LineIndexGroupingParameters params(group_manager);
         params.clear_existing_groups = false;// default
 
         auto result = lineIndexGrouping(line_data, &params);
@@ -323,7 +321,7 @@ TEST_CASE_METHOD(LineIndexGroupingTestFixture, "Data Transform: LineIndexGroupin
 
     SECTION("Empty line data") {
         auto empty_line_data = std::make_shared<LineData>();
-        LineIndexGroupingParameters params(group_manager.get());
+        LineIndexGroupingParameters params(group_manager);
 
         auto result = lineIndexGrouping(empty_line_data, &params);
         REQUIRE(result == empty_line_data);
@@ -350,8 +348,8 @@ TEST_CASE_METHOD(LineIndexGroupingTestFixture, "Data Transform: LineIndexGroupin
         line.push_back({10.0f, 10.0f});
         single_line_data->addAtTime(ClockTicks{0}, line, NotifyObservers::No);
 
-        auto single_group_manager = std::make_unique<EntityGroupManager>();
-        LineIndexGroupingParameters params(single_group_manager.get());
+        auto * single_group_manager = data_manager->getEntityGroupManager();
+        LineIndexGroupingParameters params(single_group_manager);
 
         auto result = lineIndexGrouping(single_line_data, &params);
         REQUIRE(result == single_line_data);
@@ -380,7 +378,7 @@ TEST_CASE_METHOD(LineIndexGroupingTestFixture, "Data Transform: LineIndexGroupin
     }
 
     SECTION("Invalid parameters - null line data") {
-        LineIndexGroupingParameters params(group_manager.get());
+        LineIndexGroupingParameters params(group_manager);
 
         auto result = lineIndexGrouping(nullptr, &params);
         REQUIRE(result == nullptr);
@@ -460,8 +458,8 @@ TEST_CASE("Data Transform: LineIndexGrouping - Transform Operation Interface", "
         }
 
         // Create group manager and parameters
-        auto group_manager = std::make_unique<EntityGroupManager>();
-        auto params = std::make_unique<LineIndexGroupingParameters>(group_manager.get());
+        auto * group_manager = data_manager->getEntityGroupManager();
+        auto params = std::make_unique<LineIndexGroupingParameters>(group_manager);
         params->group_name_prefix = "OperationTest";
 
         // Execute through operation interface
@@ -521,8 +519,8 @@ TEST_CASE("Data Transform: LineIndexGrouping - Comprehensive Scenarios", "[LineI
             }
         }
 
-        auto group_manager = std::make_unique<EntityGroupManager>();
-        LineIndexGroupingParameters params(group_manager.get());
+        auto * group_manager = data_manager->getEntityGroupManager();
+        LineIndexGroupingParameters params(group_manager);
 
         auto result = lineIndexGrouping(uniform_data, &params);
 
@@ -562,8 +560,8 @@ TEST_CASE("Data Transform: LineIndexGrouping - Comprehensive Scenarios", "[LineI
             }
         }
 
-        auto group_manager = std::make_unique<EntityGroupManager>();
-        LineIndexGroupingParameters params(group_manager.get());
+        auto * group_manager = data_manager->getEntityGroupManager();
+        LineIndexGroupingParameters params(group_manager);
 
         auto result = lineIndexGrouping(increasing_data, &params);
 

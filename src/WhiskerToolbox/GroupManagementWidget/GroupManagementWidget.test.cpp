@@ -1,6 +1,7 @@
 #include "GroupManagementWidget.hpp"
 #include "DataManager/DataManager.hpp"
 #include "Entity/EntityGroupManager.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "GroupManager.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -49,9 +50,8 @@ int findRowForGroupId(QTableWidget * table, int group_id) {
 }// namespace
 
 TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Rows update on group CRUD", "[groupmanagementwidget][rows]") {
-    EntityGroupManager egm;
     auto dm = std::make_shared<DataManager>();
-    GroupManager gm(&egm, dm);
+    GroupManager gm(dm);
     GroupManagementWidget widget(&gm);
 
     auto * table = findGroupsTable(widget);
@@ -69,9 +69,8 @@ TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Rows u
 }
 
 TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Member counts update after assignments (via groupModified)", "[groupmanagementwidget][members]") {
-    EntityGroupManager egm;
     auto dm = std::make_shared<DataManager>();
-    GroupManager gm(&egm, dm);
+    GroupManager gm(dm);
     GroupManagementWidget widget(&gm);
     auto * table = findGroupsTable(widget);
 
@@ -110,9 +109,8 @@ TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Member
 }
 
 TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Members column updates on add/remove", "[groupmanagementwidget][members][signals]") {
-    EntityGroupManager egm;
     auto dm = std::make_shared<DataManager>();
-    GroupManager gm(&egm, dm);
+    GroupManager gm(dm);
     GroupManagementWidget widget(&gm);
     auto * table = findGroupsTable(widget);
 
@@ -146,9 +144,8 @@ TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Member
 }
 
 TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Visibility column updates", "[groupmanagementwidget][visibility]") {
-    EntityGroupManager egm;
     auto dm = std::make_shared<DataManager>();
-    GroupManager gm(&egm, dm);
+    GroupManager gm(dm);
     GroupManagementWidget widget(&gm);
     auto * table = findGroupsTable(widget);
 
@@ -183,9 +180,9 @@ TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Visibi
 }
 
 TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Observer-driven bulk update does not duplicate existing groups", "[groupmanagementwidget][observer][dedupe]") {
-    EntityGroupManager egm;
     auto dm = std::make_shared<DataManager>();
-    GroupManager gm(&egm, dm);
+    auto & egm = dm->getEntityRegistry()->groupManager();
+    GroupManager gm(dm);
     GroupManagementWidget widget(&gm);
 
     auto * table = findGroupsTable(widget);

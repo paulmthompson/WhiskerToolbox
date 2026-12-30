@@ -276,8 +276,7 @@ TEST_CASE("LineInspector group filter updates when groups are added", "[LineInsp
 
     SECTION("Group filter combo updates when groups are created") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         LineInspector const inspector(data_manager, group_manager.get(), nullptr);
         QCoreApplication::processEvents();
@@ -322,8 +321,7 @@ TEST_CASE("LineInspector group filter updates when groups are added", "[LineInsp
 
     SECTION("Group filter combo updates when groups are removed") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         LineInspector const inspector(data_manager, group_manager.get(), nullptr);
         QCoreApplication::processEvents();
@@ -454,8 +452,7 @@ TEST_CASE("LineTableView group filtering", "[LineTableView][Groups]") {
 
     SECTION("Table filters by group correctly") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -562,8 +559,7 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
 
     SECTION("Group filter combo updates and table filters when groups are added") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -670,8 +666,7 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
 
     SECTION("Adding new groups updates combo box while maintaining filter") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -733,8 +728,7 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
 
     SECTION("Group filter combo box changes update table with correct filtered rows") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -859,8 +853,7 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
 
     SECTION("Table automatically updates when new members are added to filtered group") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -1180,8 +1173,7 @@ TEST_CASE("LineInspector and LineTableView group management context menu", "[Lin
 
     SECTION("Move lines to group via context menu") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -1297,8 +1289,7 @@ TEST_CASE("LineInspector and LineTableView group management context menu", "[Lin
 
     SECTION("Remove lines from group via context menu") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -1401,8 +1392,7 @@ TEST_CASE("LineInspector and LineTableView group management context menu", "[Lin
 
     SECTION("Move lines from one group to another via context menu") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;

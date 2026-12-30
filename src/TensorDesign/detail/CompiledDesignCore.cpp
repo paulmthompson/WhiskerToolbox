@@ -174,7 +174,6 @@ std::vector<std::string> CompiledDesignCore::expandedColumnNames() const {
 std::expected<std::shared_ptr<CompiledDesignCore const>, PipelineError> CompiledDesignCore::compile(
         DesignSpec const & spec,
         IPayloadProvider const & payloads,
-        EntityGroupManager const * const groups,
         std::span<OpInputEdge const> const slot_edges) {
     EntityRegistry const * const registry = payloads.entityRegistry();
     if (registry == nullptr) {
@@ -200,7 +199,7 @@ std::expected<std::shared_ptr<CompiledDesignCore const>, PipelineError> Compiled
                                        : PayloadResolutionMode::PinnedRevision,
             .out_edges = prov.input_edges};
 
-    auto row_bundle = compileRowSource(spec.row_source, groups, resolver);
+    auto row_bundle = compileRowSource(spec.row_source, resolver);
     if (!row_bundle.has_value()) {
         return std::unexpected(std::move(row_bundle.error()));
     }

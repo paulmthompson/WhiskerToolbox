@@ -54,7 +54,7 @@ public:
               visible(group_visible) {}
     };
 
-    explicit GroupManager(EntityGroupManager * entity_group_manager, std::shared_ptr<DataManager> data_manager, QObject * parent = nullptr);
+    explicit GroupManager(std::shared_ptr<DataManager> data_manager, QObject * parent = nullptr);
     ~GroupManager() override;
 
     /**

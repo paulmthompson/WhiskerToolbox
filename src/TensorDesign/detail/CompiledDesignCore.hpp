@@ -26,7 +26,6 @@
 #include <vector>
 
 class DataManager;
-class EntityGroupManager;
 class IPayloadProvider;
 class TensorData;
 
@@ -51,7 +50,6 @@ struct CompiledDesignCore {
     compile(
             DesignSpec const & spec,
             IPayloadProvider const & payloads,
-            EntityGroupManager const * groups,
             std::span<Entity::Lineage::OpInputEdge const> slot_edges);
 
     [[nodiscard]] static std::expected<TensorData, Transforms::V2::PipelineError>

@@ -32,7 +32,6 @@
 #include <variant>
 #include <vector>
 
-class EntityGroupManager;
 class IPayloadProvider;
 
 namespace Neuralyzer::TensorDesign::detail {
@@ -115,12 +114,11 @@ struct CompiledRowSourceBundle {
 validateRowSourceSpec(RowSourceSpec const & rs);
 
 /**
- * @brief Compile @p rs against @p resolver and optional @p groups.
+ * @brief Compile @p rs against @p resolver (using `resolver.registry.groupManager()` for groups).
  */
 [[nodiscard]] std::expected<CompiledRowSourceBundle, Transforms::V2::PipelineError>
 compileRowSource(
         RowSourceSpec const & rs,
-        EntityGroupManager const * groups,
         CompileSlotResolver & resolver);
 
 }// namespace Neuralyzer::TensorDesign::detail

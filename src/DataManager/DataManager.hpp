@@ -4,11 +4,11 @@
  *        with explicit three-mode container writes coordinated against `EntityRegistry`
  *
  * Hosts materialized `DataObject` containers and `TimeFrame` clocks indexed directly by session
- * `EntityId`, delegating logical key aliasing, element ownership, and `OpNode` provenance graphs
- * to `EntityRegistry` and entity grouping to `EntityGroupManager`.
+ * `EntityId`, delegating logical key aliasing, element ownership, `OpNode` provenance graphs,
+ * and session `EntityGroupManager` ownership to `EntityRegistry`.
  *
  * @note Owns live in-memory payload residency and table/observer coordination; identity minting,
- *       provenance DAG storage, and group partitions reside in `EntityRegistry` and `EntityGroupManager`.
+ *       provenance DAG storage, and session group partitions reside in `EntityRegistry`.
  */
 #ifndef DATAMANAGER_HPP
 #define DATAMANAGER_HPP
@@ -272,9 +272,7 @@ public:
         return _entity_registry;
     }
 
-    [[nodiscard]] EntityGroupManager * getEntityGroupManager() const {
-        return _entity_group_manager.get();
-    }
+    [[nodiscard]] EntityGroupManager * getEntityGroupManager() const noexcept;
 
     TableRegistry * getTableRegistry();
     TableRegistry const * getTableRegistry() const;
@@ -321,7 +319,6 @@ private:
     std::unordered_map<int, TableObserver> _table_observers;
     int _next_table_observer_id{1};
 
-    std::unique_ptr<EntityGroupManager> _entity_group_manager;
     std::unique_ptr<Neuralyzer::DerivedPropertyCache> _property_cache;
 };
 

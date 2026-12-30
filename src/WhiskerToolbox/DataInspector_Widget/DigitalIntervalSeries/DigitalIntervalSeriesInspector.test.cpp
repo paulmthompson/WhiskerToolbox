@@ -1526,7 +1526,7 @@ TEST_CASE("DigitalIntervalSeriesInspector routes interval operations through Com
     auto dst_intervals = std::make_shared<DigitalIntervalSeries>();
     dm->setData<DigitalIntervalSeries>("dst_iv", dst_intervals, TimeKey("half"));
 
-    GroupManager group_manager(dm->getEntityGroupManager(), dm);
+    GroupManager group_manager(dm);
     commands::CommandDispatcher dispatcher(dm);
     commands::CommandRecorder recorder;
     GroupCommandObserver group_observer(&group_manager);

@@ -55,14 +55,17 @@ QVector<QColor> const GroupManager::DEFAULT_COLORS = {
         QColor(23, 190, 207)  // Cyan
 };
 
-GroupManager::GroupManager(EntityGroupManager * entity_group_manager, std::shared_ptr<DataManager> data_manager, QObject * parent)
+GroupManager::GroupManager(std::shared_ptr<DataManager> data_manager, QObject * parent)
     : QObject(parent),
-      m_entity_group_manager(entity_group_manager),
+      m_entity_group_manager(
+              data_manager && data_manager->getEntityRegistry()
+                      ? &data_manager->getEntityRegistry()->groupManager()
+                      : nullptr),
       m_data_manager(std::move(data_manager)),
       m_next_group_id(1) {
     // Assert that we have valid managers
-    Q_ASSERT(m_entity_group_manager != nullptr);
     Q_ASSERT(m_data_manager != nullptr);
+    Q_ASSERT(m_entity_group_manager != nullptr);
 
     // Initialize known groups set and live member counts
     auto ids = m_entity_group_manager->getAllGroupIds();

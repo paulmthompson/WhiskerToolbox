@@ -400,8 +400,7 @@ TEST_CASE("MaskInspector group filter updates when groups are added", "[MaskInsp
 
     SECTION("Group filter combo updates when groups are created") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         MaskInspector inspector(data_manager, group_manager.get(), nullptr);
         app->processEvents();
@@ -446,8 +445,7 @@ TEST_CASE("MaskInspector group filter updates when groups are added", "[MaskInsp
 
     SECTION("Group filter combo updates when groups are removed") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         MaskInspector inspector(data_manager, group_manager.get(), nullptr);
         app->processEvents();
@@ -702,8 +700,7 @@ TEST_CASE("MaskTableView group filtering", "[MaskTableView][Groups]") {
 
     SECTION("Table filters by group correctly when combo box selection changes") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -1019,8 +1016,7 @@ TEST_CASE("MaskInspector and MaskTableView group management context menu", "[Mas
 
     SECTION("Move masks to group via context menu") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -1137,8 +1133,7 @@ TEST_CASE("MaskInspector and MaskTableView group management context menu", "[Mas
 
     SECTION("Remove masks from group via context menu") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -1242,8 +1237,7 @@ TEST_CASE("MaskInspector and MaskTableView group management context menu", "[Mas
 
     SECTION("Move masks from one group to another via context menu") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;

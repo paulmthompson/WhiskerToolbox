@@ -27,11 +27,9 @@
 class LineKalmanGroupingTestFixture {
 protected:
     LineKalmanGroupingTestFixture() {
-        // Initialize DataManager
+        // Initialize DataManager and obtain its EntityRegistry-owned EntityGroupManager
         data_manager = std::make_unique<DataManager>();
-
-        // Create EntityGroupManager
-        group_manager = std::make_unique<EntityGroupManager>();
+        group_manager = data_manager->getEntityGroupManager();
 
         // Create a TimeFrame (100 frames)
         auto timeValues = std::vector<int>();
@@ -119,7 +117,7 @@ protected:
     }
 
     std::unique_ptr<DataManager> data_manager;
-    std::unique_ptr<EntityGroupManager> group_manager;
+    EntityGroupManager * group_manager = nullptr;
     std::shared_ptr<LineData> line_data;
 
     GroupId group1_id;
@@ -157,7 +155,7 @@ TEST_CASE_METHOD(LineKalmanGroupingTestFixture, "LineKalmanGrouping - Full Algor
 
     SECTION("Basic grouping with default parameters") {
         // Create parameters
-        LineKalmanGroupingParameters params(group_manager.get());
+        LineKalmanGroupingParameters params(group_manager);
         params.verbose_output = false;
 
         // Count ungrouped entities before
@@ -210,7 +208,7 @@ TEST_CASE_METHOD(LineKalmanGroupingTestFixture, "LineKalmanGrouping - Full Algor
 
     SECTION("Verify correct line assignment") {
         // Create parameters with verbose output for debugging
-        LineKalmanGroupingParameters params(group_manager.get());
+        LineKalmanGroupingParameters params(group_manager);
         params.verbose_output = true;// Enable for debugging
 
         // Debug: Check initial state
@@ -316,7 +314,7 @@ TEST_CASE_METHOD(LineKalmanGroupingTestFixture, "LineKalmanGrouping - Full Algor
 
     SECTION("Test with different parameter settings") {
         // Test with stricter distance threshold
-        LineKalmanGroupingParameters strict_params(group_manager.get());
+        LineKalmanGroupingParameters strict_params(group_manager);
         strict_params.process_noise_position = 5.0;
         strict_params.measurement_noise_position = 2.0;
         strict_params.measurement_noise_length = 5.0;
@@ -366,7 +364,7 @@ TEST_CASE_METHOD(LineKalmanGroupingTestFixture, "LineKalmanGrouping - Full Algor
         }
 
         // Test with lenient distance threshold
-        LineKalmanGroupingParameters lenient_params(group_manager.get());
+        LineKalmanGroupingParameters lenient_params(group_manager);
         lenient_params.process_noise_position = 20.0;
         lenient_params.measurement_noise_position = 10.0;
         lenient_params.measurement_noise_length = 20.0;
@@ -400,7 +398,7 @@ TEST_CASE_METHOD(LineKalmanGroupingTestFixture, "LineKalmanGrouping - Full Algor
 
     SECTION("Test auto-estimation parameters") {
         // Test with auto-estimation enabled
-        LineKalmanGroupingParameters auto_params(group_manager.get());
+        LineKalmanGroupingParameters auto_params(group_manager);
         auto_params.auto_estimate_static_noise = true;
         auto_params.auto_estimate_measurement_noise = true;
         auto_params.static_noise_percentile = 0.1;
@@ -437,7 +435,7 @@ TEST_CASE_METHOD(LineKalmanGroupingTestFixture, "LineKalmanGrouping - Full Algor
 
     SECTION("Test static feature noise scale parameter") {
         // Test with different static noise scales
-        LineKalmanGroupingParameters params1(group_manager.get());
+        LineKalmanGroupingParameters params1(group_manager);
         params1.static_feature_process_noise_scale = 0.001;// Very small
         params1.verbose_output = false;
 
@@ -472,7 +470,7 @@ TEST_CASE_METHOD(LineKalmanGroupingTestFixture, "LineKalmanGrouping - Full Algor
         }
 
         // Test with larger static noise scale
-        LineKalmanGroupingParameters params2(group_manager.get());
+        LineKalmanGroupingParameters params2(group_manager);
         params2.static_feature_process_noise_scale = 0.1;// Larger
         params2.verbose_output = false;
 
@@ -504,7 +502,7 @@ TEST_CASE_METHOD(LineKalmanGroupingTestFixture, "LineKalmanGrouping - Full Algor
     }
 
     SECTION("Test per-feature measurement noise") {
-        LineKalmanGroupingParameters params(group_manager.get());
+        LineKalmanGroupingParameters params(group_manager);
         params.measurement_noise_position = 2.0;// Low noise for position
         params.measurement_noise_length = 20.0; // High noise for length
         params.verbose_output = false;
@@ -542,7 +540,7 @@ TEST_CASE_METHOD(LineKalmanGroupingTestFixture, "LineKalmanGrouping - Edge Cases
 
     SECTION("Empty line data") {
         auto empty_line_data = std::make_shared<LineData>();
-        LineKalmanGroupingParameters params(group_manager.get());
+        LineKalmanGroupingParameters params(group_manager);
 
         auto result = lineKalmanGrouping(empty_line_data, &params);
         REQUIRE(result == empty_line_data);
@@ -569,7 +567,7 @@ TEST_CASE_METHOD(LineKalmanGroupingTestFixture, "LineKalmanGrouping - Edge Cases
         REQUIRE(result1 == line_data);
 
         // Test with null line data
-        LineKalmanGroupingParameters params(group_manager.get());
+        LineKalmanGroupingParameters params(group_manager);
         auto result2 = lineKalmanGrouping(nullptr, &params);
         REQUIRE(result2 == nullptr);
     }

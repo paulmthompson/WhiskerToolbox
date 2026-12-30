@@ -37,7 +37,7 @@ CompiledTensorDesignPlan::CompiledTensorDesignPlan(
 
 std::expected<CompiledTensorDesignPlan, PipelineError>
 CompiledTensorDesignPlan::compile(DataManager const & dm, DesignSpec const & spec) {
-    auto core = CompiledDesignCore::compile(spec, dm, dm.getEntityGroupManager(), {});
+    auto core = CompiledDesignCore::compile(spec, dm, {});
     if (!core.has_value()) {
         return std::unexpected(std::move(core.error()));
     }
@@ -60,7 +60,7 @@ CompiledTensorDesignPlan::describeRowSource(
             .slot_edges = {},
             .mode = PayloadResolutionMode::LiveLatest,
             .out_edges = scratch_edges};
-    auto bundle = detail::compileRowSource(row_source, dm.getEntityGroupManager(), resolver);
+    auto bundle = detail::compileRowSource(row_source, resolver);
     if (!bundle.has_value()) {
         return std::unexpected(std::move(bundle.error()));
     }

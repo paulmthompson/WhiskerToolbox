@@ -252,22 +252,17 @@ void appendUniqueValidId(std::vector<EntityId> & vec, EntityId const id) {
 
 [[nodiscard]] std::expected<CompiledRowSourceBundle, PipelineError> compileEntityGroupSource(
         RowSourceSpec const & rs,
-        EntityGroupManager const * const groups,
         CompileSlotResolver & resolver) {
+    EntityGroupManager const & groups = resolver.registry.groupManager();
     GroupId const gid{rs.group_id};
-    std::vector<EntityId> members;
+    auto const gdesc = groups.getGroupDescriptor(gid);
+    if (!gdesc.has_value()) {
+        return makeDesignError(PipelineErrorCode::MissingInputSource, "EntityGroup not found");
+    }
+    bool const treat_as_cohort = (gdesc->role == GroupRole::ContainerCohort);
     std::vector<VersionedEntityId> slot0_vids;
-    bool treat_as_cohort = false;
-
-    if (groups != nullptr) {
-        auto const gdesc = groups->getGroupDescriptor(gid);
-        if (!gdesc.has_value()) {
-            return makeDesignError(PipelineErrorCode::MissingInputSource, "EntityGroup not found");
-        }
-        treat_as_cohort = (gdesc->role == GroupRole::ContainerCohort);
-        members = treat_as_cohort ? groups->resolveLiveCohortContainers(gid, resolver.registry)
-                                  : groups->getLiveEntitiesInGroup(gid, resolver.registry);
-    } else {
+    std::vector<EntityId> members;
+    if (treat_as_cohort && !resolver.slot_edges.empty()) {
         for (OpInputEdge const & e: resolver.slot_edges) {
             if (e.input_slot_idx == 0U && e.kind == OpInputKind::DataContainer &&
                 e.source.id.isValid()) {
@@ -275,12 +270,10 @@ void appendUniqueValidId(std::vector<EntityId> & vec, EntityId const id) {
                 members.push_back(e.source.id);
             }
         }
-        if (members.empty()) {
-            return makeDesignError(
-                    PipelineErrorCode::MissingInputSource,
-                    "EntityGroupManager required to compile EntityGroup");
-        }
-        treat_as_cohort = true;
+    }
+    if (members.empty()) {
+        members = treat_as_cohort ? groups.resolveLiveCohortContainers(gid, resolver.registry)
+                                  : groups.getLiveEntitiesInGroup(gid, resolver.registry);
     }
     if (members.empty()) {
         return makeDesignError(PipelineErrorCode::ShapeMismatch, "EntityGroup has no live members");
@@ -459,7 +452,6 @@ std::expected<void, PipelineError> validateRowSourceSpec(RowSourceSpec const & r
 
 std::expected<CompiledRowSourceBundle, PipelineError> compileRowSource(
         RowSourceSpec const & rs,
-        EntityGroupManager const * const groups,
         CompileSlotResolver & resolver) {
     if (auto ok = validateRowSourceSpec(rs); !ok.has_value()) {
         return std::unexpected(std::move(ok.error()));
@@ -470,7 +462,7 @@ std::expected<CompiledRowSourceBundle, PipelineError> compileRowSource(
         case RowSourceKind::DataContainer:
             return compileDataContainerSource(rs, resolver);
         case RowSourceKind::EntityGroup:
-            return compileEntityGroupSource(rs, groups, resolver);
+            return compileEntityGroupSource(rs, resolver);
         case RowSourceKind::None:
             break;
     }

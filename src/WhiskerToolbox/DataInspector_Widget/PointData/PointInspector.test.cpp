@@ -184,8 +184,7 @@ TEST_CASE("PointInspector group filter updates when groups are added", "[PointIn
 
     SECTION("Group filter combo updates when groups are created") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         PointInspector inspector(data_manager, group_manager.get(), nullptr);
         app->processEvents();
@@ -230,8 +229,7 @@ TEST_CASE("PointInspector group filter updates when groups are added", "[PointIn
 
     SECTION("Group filter combo updates when groups are removed") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         PointInspector inspector(data_manager, group_manager.get(), nullptr);
         app->processEvents();
@@ -353,8 +351,7 @@ TEST_CASE("PointTableView group filtering", "[PointTableView][Groups]") {
 
     SECTION("Table filters by group correctly") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -453,8 +450,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
 
     SECTION("Group filter combo updates and table filters when groups are added") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -553,8 +549,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
 
     SECTION("Adding new groups updates combo box while maintaining filter") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -609,8 +604,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
 
     SECTION("Group filter combo box changes update table with correct filtered rows") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -727,8 +721,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
 
     SECTION("Table automatically updates when new members are added to filtered group") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -1024,8 +1017,7 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
 
     SECTION("Move points to group via context menu") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -1133,8 +1125,7 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
 
     SECTION("Remove points from group via context menu") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -1229,8 +1220,7 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
 
     SECTION("Move points from one group to another via context menu") {
         auto data_manager = std::make_shared<DataManager>();
-        auto entity_group_manager = std::make_unique<EntityGroupManager>();
-        auto group_manager = std::make_unique<GroupManager>(entity_group_manager.get(), data_manager);
+        auto group_manager = std::make_unique<GroupManager>(data_manager);
 
         // Create timeframe
         constexpr int kNumTimes = 100;
@@ -1500,7 +1490,7 @@ TEST_CASE("PointInspector - Routes move, copy, delete, and image scaling through
     EntityId const e0 = src_points->getEntityIdsAtTime(ClockTicks{0})[0];
     EntityId const e1 = src_points->getEntityIdsAtTime(ClockTicks{10})[0];
 
-    GroupManager group_manager(data_manager->getEntityGroupManager(), data_manager);
+    GroupManager group_manager(data_manager);
     commands::CommandDispatcher dispatcher(data_manager);
     commands::CommandRecorder recorder;
     GroupCommandObserver group_observer(&group_manager);

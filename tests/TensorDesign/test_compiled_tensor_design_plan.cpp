@@ -1018,3 +1018,101 @@ TEST_CASE("CompiledTensorDesignPlan - 3-level dirty-row edit_version cache, tomb
     CHECK(lazy_from_mat->getColumn("len") == std::vector<float>{5.0f, 25.0f, 40.0f});
     CHECK(counter.payload_fetches == 0U);
 }
+
+TEST_CASE(
+        "CompiledTensorDesignShadowOp replays discrete ElementGroup tables via EntityRegistry::groupManager",
+        "[TensorDesign][CompiledTensorDesignPlan][ShadowReplay][EntityGroup]") {
+    DataManager dm;
+    auto const cam_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300});
+    REQUIRE(dm.setTime(TimeKey("camera"), cam_tf, true));
+
+    auto * const reg = dm.getEntityRegistry();
+    REQUIRE(reg != nullptr);
+    CHECK(dm.getEntityGroupManager() == &reg->groupManager());
+
+    dm.setData<LineData>("whiskers_a", std::make_shared<LineData>(), TimeKey("camera"));
+    dm.setData<LineData>("whiskers_b", std::make_shared<LineData>(), TimeKey("camera"));
+    auto wa = dm.getData<LineData>("whiskers_a");
+    auto wb = dm.getData<LineData>("whiskers_b");
+    wa->addAtTime(ClockTicks{0}, Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{3.0f, 4.0f}}}, NotifyObservers::No);   // len 5
+    wa->addAtTime(ClockTicks{100}, Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{6.0f, 8.0f}}}, NotifyObservers::No); // len 10
+    wb->addAtTime(ClockTicks{200}, Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{0.0f, 15.0f}}}, NotifyObservers::No);// len 15
+
+    std::vector<EntityId> a_ids;
+    for (auto const & e: wa->elementsView()) a_ids.push_back(e.id());
+    std::vector<EntityId> b_ids;
+    for (auto const & e: wb->elementsView()) b_ids.push_back(e.id());
+    REQUIRE(a_ids.size() == 2U);
+    REQUIRE(b_ids.size() == 1U);
+
+    auto & groups = reg->groupManager();
+    GroupId const gid = groups.createGroup("selected_whiskers");
+    groups.addEntityToGroup(gid, a_ids[1]);// len 10
+    groups.addEntityToGroup(gid, b_ids[0]);// len 15
+
+    DesignSpec spec = mustParseSpec(R"({
+        "row_source": { "kind": "EntityGroup", "group_id": 1 },
+        "columns": [{
+            "name": "len",
+            "pipeline": { "steps": [{ "step_id": "l", "transform_name": "CalculateLineLength", "parameters": {} }] }
+        }]
+    })");
+    spec.row_source.group_id = gid.id;
+
+    auto const plan = CompiledTensorDesignPlan::compile(dm, spec);
+    REQUIRE(plan.has_value());
+    auto const base_mat = plan->materialize(dm);
+    REQUIRE(base_mat.has_value());
+    REQUIRE(base_mat->rowType() == ::RowType::EntityId);
+    auto const expected_ids = groups.getLiveEntitiesInGroup(gid, *reg);
+
+    Neuralyzer::Entity::Lineage::OpNode op;
+    op.inputs = Neuralyzer::TensorDesign::detail::getCompiledDesignCore(*plan)->provenance.input_edges;
+    op.steps.push_back({.operation_name = "TensorDesign",
+                        .params_json = serializeDesignSpecJson(spec)});
+
+    auto const shadow_op = CompiledTensorDesignShadowOp::compile(op, dm);
+    REQUIRE(shadow_op.has_value());
+
+    // Build an unbound counterfactual clone of whiskers_a preserving foreign-key element EntityIds
+    auto wa_perturbed = std::make_shared<LineData>();
+    wa_perturbed->setTimeFrame(cam_tf);
+    wa_perturbed->addEntryAtTime(
+            TimeFrameIndex{0},
+            Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{3.0f, 4.0f}}},
+            a_ids[0],
+            NotifyObservers::No);
+    wa_perturbed->addEntryAtTime(
+            TimeFrameIndex{1},
+            Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{0.0f, 25.0f}}},
+            a_ids[1],
+            NotifyObservers::No);// len 10 -> 25
+    REQUIRE_FALSE(wa_perturbed->containerId().isValid());
+
+    EntityId const wa_cid = dm.resolveDataKey("whiskers_a");
+    VersionedEntityId const wa_vid = reg->versionedId(wa_cid);
+    OverlayPayloadProvider overlay(&dm);
+    overlay.putPayload(wa_vid, DataTypeVariant{wa_perturbed});
+
+    auto const shadow_out = shadow_op->evaluate(overlay);
+    REQUIRE(shadow_out.has_value());
+    REQUIRE(*shadow_out != nullptr);
+    CHECK((*shadow_out)->rowType() == ::RowType::EntityId);
+    auto const out_ids = (*shadow_out)->rows().entityIds();
+    REQUIRE(out_ids.size() == 2U);
+    auto const out_col = (*shadow_out)->getColumn("len");
+    for (std::size_t r = 0U; r < 2U; ++r) {
+        if (out_ids[r] == a_ids[1]) {
+            CHECK_THAT(out_col[r], WithinAbs(25.0f, 1e-4));
+        } else if (out_ids[r] == b_ids[0]) {
+            CHECK_THAT(out_col[r], WithinAbs(15.0f, 1e-4));
+        } else {
+            FAIL("Unexpected row EntityId in discrete ElementGroup shadow replay");
+        }
+    }
+    CHECK(std::vector<EntityId>(out_ids.begin(), out_ids.end()) == expected_ids);
+
+    // Clearing EntityRegistry also clears its owned EntityGroupManager
+    dm.reset();
+    CHECK_FALSE(reg->groupManager().hasGroup(gid));
+}

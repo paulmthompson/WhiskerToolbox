@@ -196,7 +196,6 @@ DataManager::DataManager()
             [this]() { _notifyObservers(); },
             "DataManagerEntityCatalogForwarder");
 
-    _entity_group_manager = std::make_unique<EntityGroupManager>();
     _property_cache = std::make_unique<Neuralyzer::DerivedPropertyCache>();
 
     static bool loaders_registered = false;
@@ -219,6 +218,10 @@ DataManager::~DataManager() {
     // _entity_registry drops; external shared_ptr handles hold only weak_ptr<EntityRegistry>.
     _data_by_id.clear();
     _times_by_id.clear();
+}
+
+EntityGroupManager * DataManager::getEntityGroupManager() const noexcept {
+    return _entity_registry ? &_entity_registry->groupManager() : nullptr;
 }
 
 Neuralyzer::DerivedPropertyCache & DataManager::propertyCache() noexcept {
@@ -329,9 +332,6 @@ void DataManager::reset() {
 
     if (_entity_registry) {
         _entity_registry->clear();
-    }
-    if (_entity_group_manager) {
-        _entity_group_manager->clear();
     }
 
     _createDefaultSessionEntities();

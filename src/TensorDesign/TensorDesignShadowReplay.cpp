@@ -36,7 +36,7 @@ CompiledTensorDesignShadowOp::compile(
     if (!spec.has_value()) {
         return std::unexpected(std::move(spec.error()));
     }
-    auto core = CompiledDesignCore::compile(*spec, base_payloads, /*groups=*/nullptr, op.inputs);
+    auto core = CompiledDesignCore::compile(*spec, base_payloads, op.inputs);
     if (!core.has_value()) {
         return std::unexpected(std::move(core.error()));
     }

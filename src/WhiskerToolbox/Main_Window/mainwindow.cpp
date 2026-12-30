@@ -245,11 +245,10 @@ MainWindow::MainWindow(QWidget * parent)
     //This is necessary to accept keyboard events
     this->setFocusPolicy(Qt::StrongFocus);
 
-    // Create the GroupManager with the DataManager's EntityGroupManager
+    // Create the GroupManager backed by _data_manager's EntityRegistry::groupManager()
     // Note: GroupManagementWidget is created via EditorCreationController in _buildInitialLayout
-    auto * entity_group_manager = _data_manager->getEntityGroupManager();
-    if (entity_group_manager) {
-        _group_manager = std::make_unique<GroupManager>(entity_group_manager, _data_manager, this);
+    if (_data_manager && _data_manager->getEntityRegistry()) {
+        _group_manager = std::make_unique<GroupManager>(_data_manager, this);
         _group_manager->setCommandDispatcher(_command_dispatcher.get());
         _group_command_observer = std::make_unique<GroupCommandObserver>(_group_manager.get());
         _command_dispatcher->addObserver(_group_command_observer.get());

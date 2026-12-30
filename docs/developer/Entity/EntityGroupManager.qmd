@@ -5,7 +5,7 @@ description: "Per-group edit_version tracking, mutually exclusive Condition Fact
 
 ## Overview
 
-`EntityGroupManager` (`src/Entity/EntityGroupManager.hpp` / `.cpp`) manages `GroupId -> std::unordered_set<EntityId>` mappings and reverse `EntityId -> std::unordered_set<GroupId>` indexes using strongly-typed `GroupId` and `ConditionFactorId` handles (`src/Entity/EntityTypes.hpp`, `0` = invalid sentinel, `.isValid()`) across three semantic group roles (`GroupRole`):
+`EntityGroupManager` (`src/Entity/EntityGroupManager.hpp` / `.cpp`) is owned directly by the session `EntityRegistry` (`EntityRegistry::groupManager()`, forwarded by `DataManager::getEntityGroupManager()` and cleared automatically on `EntityRegistry::clear()`; standalone scratch instances remain default-constructible for isolated unit tests). It manages `GroupId -> std::unordered_set<EntityId>` mappings and reverse `EntityId -> std::unordered_set<GroupId>` indexes using strongly-typed `GroupId` and `ConditionFactorId` handles (`src/Entity/EntityTypes.hpp`, `0` = invalid sentinel, `.isValid()`) across three semantic group roles (`GroupRole`):
 
 1. **`GroupRole::Scratchpad` (Default):** Ad-hoc, potentially overlapping working selections and staging buckets.
 2. **`GroupRole::ConditionLevel` (`ConditionFactorId`):** Mutually exclusive categorical levels of a named experimental Condition Factor (e.g., `"TrialChoice"` with levels `"Lick_Left"` and `"Lick_Right"`), formalizing condition framing for `MLCore::LabelAssembler`, Provenance DAG staleness (`OpInputKind::ConditionFactor`), and Gotcha 4 diagnostics.
