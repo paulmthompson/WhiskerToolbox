@@ -1,39 +1,37 @@
 /**
  * @file IPayloadProvider.hpp
- * @brief Minimal read-only payload, clock, and provenance element resolution interface
- *        implemented by `DataManager` and thread-local `OverlayPayloadProvider` replay overlays
+ * @brief Internal read-only payload, clock, and element-coordinate resolution base interface
  *
- * Decouples consumers that read materialized container payloads, `TimeFrame` clocks, or root
- * element ancestry by `VersionedEntityId` / `EntityId` from mutable `DataManager` session state.
- * `OverlayPayloadProvider` layers thread-local historical or counterfactual container revisions
- * on top of a read-only base provider with zero session locks or observer side effects.
+ * Provides the low-level read-only `EntityId` / `VersionedEntityId` lookup seam shared by
+ * `DataManager` and detached `OverlayPayloadProvider` instances. Resolves materialized
+ * `DataTypeVariant` containers, `TimeFrame` clocks, container-authoritative temporal coordinates,
+ * and multi-hop root `EntityId` provenance without exposing mutable workspace state.
  *
- * @note Read-only query boundary; container registration, mutation, and `OpNode` recording belong
- *       to `DataManager`, `EntityRegistry`, and mutating commands/pipelines.
+ * @note Low-level engine base class; front-facing workspace consumers should accept `DataManager`
+ *       directly, using `OverlayPayloadProvider` overloads only where detached replay is required.
  */
-#ifndef NEURALYZER_DATAMANAGER_IPAYLOAD_PROVIDER_HPP
-#define NEURALYZER_DATAMANAGER_IPAYLOAD_PROVIDER_HPP
+#ifndef NEURALYZER_DATAMANAGER_DETAIL_IPAYLOAD_PROVIDER_HPP
+#define NEURALYZER_DATAMANAGER_DETAIL_IPAYLOAD_PROVIDER_HPP
 
-#include "DataManagerTypes.hpp"
+#include "DataManager/DataManagerTypes.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Entity/IElementCoordinateResolver.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
-#include <unordered_map>
-#include <utility>
 #include <vector>
 
 class EntityRegistry;
 class TimeFrame;
 
 /**
- * @brief Minimal read-only interface for resolving materialized `DataObject` payloads and
- *        `TimeFrame` clocks by `VersionedEntityId` / `EntityId` without `DataManager` coupling.
+ * @brief Read-only base interface for resolving materialized `DataObject` payloads,
+ *        `TimeFrame` clocks, and discrete element coordinates by `VersionedEntityId` / `EntityId`.
  *
  * Version semantics:
  * - `getPayload({id, version})`:
@@ -77,11 +75,11 @@ public:
      * @brief Resolve a materialized `TimeFrame` clock matching exact `(clock_id, version)`
      *        (or latest when `clock_rev.version == 0`).
      */
-    [[nodiscard]] virtual std::shared_ptr<TimeFrame>
+    [[nodiscard]] std::shared_ptr<TimeFrame>
     getClock(VersionedEntityId clock_rev) const;
 
     /**
-     * @brief Return the associated `EntityRegistry` catalog (may be `nullptr` on standalone overlays).
+     * @brief Return the associated `EntityRegistry` catalog (may be `nullptr` on standalone providers).
      */
     [[nodiscard]] EntityRegistry const *
     entityRegistry() const noexcept override {
@@ -144,10 +142,9 @@ public:
      * Enforces the cross-object `ClockTicks` boundary rule without leaking raw `TimeFrameIndex`es:
      * - Returns `std::nullopt` if @p entity_id is unknown, tombstoned (`!isAlive`), missing from its
      *   owning container, or a `ContainerEntity` / `TimeFrameEntity`.
-     * - Automatically consults `this->getLatestPayload(owner_container_id)` and `this->getClock(clock_id)`
-     *   so both in-place element timestamp realignment and `OverlayPayloadProvider` shadow workers
-     *   (whether perturbing element timestamps or `TimeFrame` clocks) stay 100% coherent without
-     *   mutating `EntityRegistry`.
+     * - Consults `this->getLatestPayload(owner_container_id)` and `this->getClock(clock_id)`
+     *   virtually so both live workspace containers and detached replay overlays remain coherent
+     *   without mutating `EntityRegistry`.
      */
     [[nodiscard]] std::optional<ClockTicks>
     resolveEntityClockTicks(EntityId entity_id) const;
@@ -196,103 +193,4 @@ public:
             std::size_t local_index = 0U) const;
 };
 
-/**
- * @brief Lightweight thread-local overlay `IPayloadProvider` for `ShadowDagEvaluator` and
- *        detached provenance replay (`0` `DataManager` clones, `0` observer notifications,
- *        `0` `EntityRegistry` mutex locks).
- *
- * Can store multiple historical revisions `(C, v=1)` and `(C, v=2)` simultaneously in its
- * local map while falling back to an optional read-only `base` provider (such as `DataManager`)
- * for unperturbed upstream inputs and clocks.
- */
-class OverlayPayloadProvider final : public IPayloadProvider {
-public:
-    explicit OverlayPayloadProvider(IPayloadProvider const * base = nullptr) noexcept
-        : _base(base) {}
-
-    /**
-     * @brief Insert or replace an overlay payload for @p id (`id.version == 0` defaults to `1`).
-     */
-    void putPayload(VersionedEntityId id, DataTypeVariant payload) {
-        if (!id.id.isValid()) {
-            return;
-        }
-        std::uint32_t const ver = (id.version == 0U) ? 1U : id.version;
-        VersionedEntityId const key{.id = id.id, .version = ver};
-        _versioned_payloads[key] = std::move(payload);
-        auto const it = _latest_version_by_id.find(id.id);
-        if (it == _latest_version_by_id.end() || ver >= it->second) {
-            _latest_version_by_id[id.id] = ver;
-        }
-    }
-
-    /**
-     * @brief Insert or replace an overlay `TimeFrame` clock for @p clock_id.
-     */
-    void putClock(EntityId clock_id, std::shared_ptr<TimeFrame> clock) {
-        if (!clock_id.isValid()) {
-            return;
-        }
-        _clocks[clock_id] = std::move(clock);
-    }
-
-    void clear() noexcept {
-        _versioned_payloads.clear();
-        _latest_version_by_id.clear();
-        _clocks.clear();
-    }
-
-    [[nodiscard]] std::optional<DataTypeVariant>
-    getPayload(VersionedEntityId id) const override {
-        if (!id.id.isValid()) {
-            return std::nullopt;
-        }
-        if (id.version == 0U) {
-            if (auto const latest_it = _latest_version_by_id.find(id.id);
-                latest_it != _latest_version_by_id.end()) {
-                VersionedEntityId const key{.id = id.id, .version = latest_it->second};
-                if (auto const pay_it = _versioned_payloads.find(key);
-                    pay_it != _versioned_payloads.end()) {
-                    return pay_it->second;
-                }
-            }
-        } else {
-            if (auto const pay_it = _versioned_payloads.find(id);
-                pay_it != _versioned_payloads.end()) {
-                return pay_it->second;
-            }
-        }
-        return _base != nullptr ? _base->getPayload(id) : std::nullopt;
-    }
-
-    using IPayloadProvider::getClock;
-
-    [[nodiscard]] std::shared_ptr<TimeFrame>
-    getClock(EntityId clock_id) const override {
-        if (!clock_id.isValid()) {
-            return nullptr;
-        }
-        if (auto const it = _clocks.find(clock_id); it != _clocks.end()) {
-            return it->second;
-        }
-        return _base != nullptr ? _base->getClock(clock_id) : nullptr;
-    }
-
-    [[nodiscard]] EntityRegistry const *
-    entityRegistry() const noexcept override {
-        return _base != nullptr ? _base->entityRegistry() : nullptr;
-    }
-
-    [[nodiscard]] EntityRegistry *
-    mutableEntityRegistry() const noexcept override {
-        return _base != nullptr ? _base->mutableEntityRegistry() : nullptr;
-    }
-
-private:
-    IPayloadProvider const * _base{nullptr};
-    std::unordered_map<VersionedEntityId, DataTypeVariant> _versioned_payloads;
-    std::unordered_map<EntityId, std::uint32_t> _latest_version_by_id;
-    std::unordered_map<EntityId, std::shared_ptr<TimeFrame>> _clocks;
-};
-
-#endif// NEURALYZER_DATAMANAGER_IPAYLOAD_PROVIDER_HPP
+#endif// NEURALYZER_DATAMANAGER_DETAIL_IPAYLOAD_PROVIDER_HPP

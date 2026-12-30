@@ -5,7 +5,7 @@
 #include "TensorDesign/CompiledTensorDesignPlan.hpp"
 
 #include "DataManager/DataManager.hpp"
-#include "DataManager/IPayloadProvider.hpp"
+#include "DataManager/detail/IPayloadProvider.hpp"
 #include "DataManager/utils/DataTypeIndexBridge.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"

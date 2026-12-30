@@ -3,7 +3,7 @@
  * @brief Container-authoritative coordinate, timestamp, flat-index, and root-EntityId resolution
  *        implementations on `IPayloadProvider` (shared by `DataManager` and `OverlayPayloadProvider`).
  */
-#include "IPayloadProvider.hpp"
+#include "DataManager/detail/IPayloadProvider.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"

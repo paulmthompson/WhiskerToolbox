@@ -3,6 +3,7 @@
 
 #include "DataManager.hpp"
 #include "DataManager/Entity/TimeEntityGroupQueries.hpp"
+#include "DataManager/Replay/OverlayPayloadProvider.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"

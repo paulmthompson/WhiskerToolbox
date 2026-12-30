@@ -1,6 +1,6 @@
 /**
  * @file DataManager.hpp
- * @brief `EntityId`-primary materialized payload and `TimeFrame` clock store (`IPayloadProvider`)
+ * @brief `EntityId`-primary workspace container and `TimeFrame` clock store
  *        with explicit three-mode container writes coordinated against `EntityRegistry`
  *
  * Hosts materialized `DataObject` containers and `TimeFrame` clocks indexed directly by session
@@ -14,7 +14,7 @@
 #define DATAMANAGER_HPP
 
 #include "DataManagerTypes.hpp"
-#include "IPayloadProvider.hpp"
+#include "detail/IPayloadProvider.hpp"
 
 #include "Commands/MutationGuard.hpp"
 #include "Entity/EntityTypes.hpp"

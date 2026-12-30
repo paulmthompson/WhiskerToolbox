@@ -4,7 +4,7 @@ title: "EntityId-Primary DataManager, IPayloadProvider & Container Write Modes"
 
 ## Overview
 
-`src/DataManager/IPayloadProvider.hpp` (`IPayloadProvider.cpp`) and `src/DataManager/DataManager.hpp` (`DataManager.cpp`) decouple container naming and provenance identity from materialized payload residency:
+`src/DataManager/detail/IPayloadProvider.hpp` (`detail/IPayloadProvider.cpp`), `src/DataManager/Replay/OverlayPayloadProvider.hpp` (`Replay/OverlayPayloadProvider.cpp`), and `src/DataManager/DataManager.hpp` (`DataManager.cpp`) decouple container naming and provenance identity from materialized payload residency:
 
 - **`EntityRegistry`** is the single source of truth for container and clock identity (`ContainerEntity`, `TimeFrameEntity`), user-facing string names (`containerName`, `findContainerByKey`, `findTimeFrameByKey`, `renameContainer`), historical key collisions (`historicalContainersForKey`), temporal clock links (`ContainerMeta::clock_entity_id`), and provenance origin (`ContainerOrigin`).
 - **`DataManager`** stores live materialized payloads and clocks exclusively by integer `EntityId` (`_data_by_id` and `_times_by_id` — zero duplicate string keys stored in `DataManager`), while delegating string-key resolution to `EntityRegistry` so renaming a container or clock in `EntityRegistry` updates every `DataManager` lookup in $O(1)$ with zero drift.

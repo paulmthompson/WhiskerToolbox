@@ -24,6 +24,7 @@
 #include "CoreGeometry/points.hpp"
 #include "DataManager.hpp"
 #include "DataManager/Entity/TimeEntityGroupQueries.hpp"
+#include "DataManager/Replay/OverlayPayloadProvider.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"

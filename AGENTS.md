@@ -100,7 +100,7 @@ Tests under `tests/` mirror `src/`. Both `TransformsV2` and `DataSynthesizer` us
 ### Tier 2 — Headless Orchestration, IO, Compute, & Analysis (Zero Qt)
 - **`DataManagerIO` (`src/IO`)**: Plugin-style format loader/saver registry (CSV, Binary, Numpy, plus optional HDF5, CapnProto, OpenCV, FFmpeg, Spike2).
 - **`Commands` (`src/Commands`)**: Serializable, undoable `ICommand` architecture, `CommandRegistry`, variable substitution, and sequence execution.
-- **`DataManager` (`src/DataManager`)**: Central `EntityId`-indexed container/clock orchestrator (`IPayloadProvider`), table views, and workspace lifecycle management.
+- **`DataManager` (`src/DataManager`)**: Central `EntityId`-indexed container/clock workspace orchestrator, counterfactual `Replay/OverlayPayloadProvider`, table views, and workspace lifecycle management.
 - **`GatherResult` (`src/GatherResult`)**: Trial-aligned sub-view gathering and reduction interface library.
 - **`TransformsV2` (`src/TransformsV2`)**: Static-registered element and container transformation pipeline engine (`ElementRegistry`, `ContainerRegistry`, `TypeChainResolver`).
 - **`TensorDesign` (`src/TensorDesign`)**: JSON-driven lazy-column `TensorData` assembly (`TensorDesignBuilder`) and tensor↔analog view bridges.

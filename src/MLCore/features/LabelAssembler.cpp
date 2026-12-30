@@ -5,7 +5,7 @@
 
 #include "LabelAssembler.hpp"
 
-#include "DataManager/IPayloadProvider.hpp"
+#include "DataManager/detail/IPayloadProvider.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"

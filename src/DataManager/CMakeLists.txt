@@ -21,8 +21,10 @@ set(DATAMANAGER_SOURCES
         DerivedPropertyCache.hpp
         DerivedPropertyCache.cpp
         GapSegmentsTag.hpp
-        IPayloadProvider.hpp
-        IPayloadProvider.cpp
+        detail/IPayloadProvider.hpp
+        detail/IPayloadProvider.cpp
+        Replay/OverlayPayloadProvider.hpp
+        Replay/OverlayPayloadProvider.cpp
         IO/JsonConfigLoading.hpp
         IO/JsonConfigLoading.cpp
         DataManagerSnapshot.hpp

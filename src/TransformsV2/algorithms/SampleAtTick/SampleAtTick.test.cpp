@@ -7,7 +7,7 @@
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "DataManager.hpp"
-#include "DataManager/IPayloadProvider.hpp"
+#include "DataManager/Replay/OverlayPayloadProvider.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Entity/Lineage/CouplingStencil.hpp"

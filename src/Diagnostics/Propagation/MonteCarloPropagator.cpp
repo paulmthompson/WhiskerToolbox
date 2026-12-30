@@ -9,7 +9,7 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager/DataManagerTypes.hpp"
-#include "DataManager/IPayloadProvider.hpp"
+#include "DataManager/Replay/OverlayPayloadProvider.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 

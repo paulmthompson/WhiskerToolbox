@@ -7,8 +7,8 @@
 #include "DataManager.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
-#include "IPayloadProvider.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "detail/IPayloadProvider.hpp"
 
 #include <cstddef>
 

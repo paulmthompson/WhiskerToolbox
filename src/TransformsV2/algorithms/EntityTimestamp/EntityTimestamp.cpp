@@ -4,7 +4,7 @@
  */
 #include "TransformsV2/algorithms/EntityTimestamp/EntityTimestamp.hpp"
 
-#include "DataManager/IPayloadProvider.hpp"
+#include "DataManager/detail/IPayloadProvider.hpp"
 #include "ParameterSchema/ParameterSchema.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
 

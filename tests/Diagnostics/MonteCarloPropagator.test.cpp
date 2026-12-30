@@ -12,7 +12,7 @@
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Identity/RenameData.hpp"
 #include "DataManager/DataManager.hpp"
-#include "DataManager/IPayloadProvider.hpp"
+#include "DataManager/Replay/OverlayPayloadProvider.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Points/Point_Data.hpp"
 #include "TensorDesign/Commands/BuildTensorDesign.hpp"

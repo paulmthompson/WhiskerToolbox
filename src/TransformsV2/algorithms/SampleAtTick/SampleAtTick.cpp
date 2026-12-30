@@ -5,7 +5,7 @@
 #include "TransformsV2/algorithms/SampleAtTick/SampleAtTick.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
-#include "DataManager/IPayloadProvider.hpp"
+#include "DataManager/detail/IPayloadProvider.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "ParameterSchema/ParameterSchema.hpp"
 #include "TimeFrame/TimeFrame.hpp"
