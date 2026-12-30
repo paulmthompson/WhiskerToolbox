@@ -23,7 +23,6 @@
 #include "RangeReductionStep.hpp"
 #include "TransformTypes.hpp"
 #include "detail/ExtractElement.hpp"
-#include "detail/PipelineOutputBuilder.hpp"
 #include "detail/PipelineStep.hpp"
 #include "detail/ReductionStep.hpp"
 #include "extension/ParameterBinding.hpp"
@@ -34,7 +33,6 @@
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
 
-#include <algorithm>
 #include <any>
 #include <cassert>
 #include <expected>
@@ -68,18 +66,6 @@ struct PipelineExecutionProvenance {
 };
 
 // ============================================================================
-// Batch Variant Helpers
-// ============================================================================
-
-[[nodiscard]] bool pushToBatch(BatchVariant & batch, ElementVariant const & element);
-
-BatchVariant initBatchFromElement(ElementVariant const & element);
-
-size_t getBatchSize(BatchVariant const & batch);
-
-void clearBatch(BatchVariant & batch);
-
-// ============================================================================
 // Transform Pipeline
 // ============================================================================
 
@@ -87,14 +73,15 @@ void clearBatch(BatchVariant & batch);
  * @brief Builder and executor for chaining element-wise, time-grouped, container, and reduction steps.
  *
  * Exposes four execution categories tailored to different ownership and allocation boundaries:
- * 1. **Container-to-Container Execution** (@see execute, @see executeOptimized, @see executeFused,
- *    @see executePipeline, @see executePipelineWithProvenance): evaluates a timestamped container
- *    (supporting pre-reductions, time-grouped segments, and container transforms via `executePipeline`)
- *    and materializes a new timestamped `OutputContainer` with optional provenance capture.
+ * 1. **Container-to-Container Execution** (@see execute, @see executePipeline,
+ *    @see executePipelineWithProvenance): evaluates a timestamped container (selecting L1-chunked
+ *    `BatchVariant` fusion automatically when all steps are element-wise, and supporting
+ *    pre-reductions, time-grouped segments, and container transforms via `executePipeline`) and
+ *    materializes a new timestamped `OutputContainer` with optional provenance capture.
  * 2. **Row-Ordered Batch Execution** (@see executeElementBatch): evaluates an element-wise step slice
  *    `[begin_step, end_step)` directly over a contiguous `BatchVariant` (`std::vector<In> -> std::vector<Out>`)
- *    using the shared L1-chunked `CompiledBatchStep` loop, forwarding `ComputeContext` and preserving
- *    caller element ordering without allocating an `OutputContainer`.
+ *    using the shared L1-chunked batch loop, forwarding `ComputeContext` and preserving caller
+ *    element ordering without allocating an `OutputContainer`.
  * 3. **Lazy Range and View Execution** (@see executeFromView, @see executeAsView,
  *    @see executeAsViewTyped): wraps an input `(TimeFrameIndex, Element)` range in a lazy
  *    `std::views::transform` adaptor yielding transformed elements on demand without intermediate
@@ -199,356 +186,6 @@ public:
     }
     /// @}
 
-private:
-    using CompiledBatchStep = std::pair<std::string, std::shared_ptr<IParamExecutor const>>;
-    static constexpr std::size_t kL1BatchChunkSize = 512U;
-
-    struct CompiledElementBatchChain {
-        std::vector<CompiledBatchStep> steps;
-        std::type_index output_type = typeid(void);
-    };
-
-    [[nodiscard]] std::expected<CompiledElementBatchChain, PipelineError>
-    compileElementBatchSteps(
-            std::type_index initial_input_type,
-            std::size_t begin_step,
-            std::size_t end_step) const;
-
-    [[nodiscard]] static std::expected<BatchVariant *, PipelineError>
-    runCompiledBatchSteps(
-            std::span<CompiledBatchStep const> batch_steps,
-            BatchVariant & primary,
-            ComputeContext const & ctx,
-            BatchVariant & scratch,
-            std::size_t base_step_index = 0U);
-
-    struct Segment {
-        bool is_element_wise = false;
-        std::vector<size_t> step_indices;
-        std::type_index input_type = typeid(void);
-        std::type_index output_type = typeid(void);
-
-        std::vector<CompiledBatchStep> batch_steps;
-
-        std::function<std::expected<BatchVariant, PipelineError>(BatchVariant const &)> time_grouped_fn;
-    };
-
-    template<typename InputContainer>
-    [[nodiscard]] static std::size_t estimateInputElementCount(InputContainer const & input) {
-        if constexpr (requires { input.getNumSamples(); }) {
-            return input.getNumSamples();
-        } else if constexpr (requires { input.getTotalEntryCount(); }) {
-            return input.getTotalEntryCount();
-        } else {
-            return 0U;
-        }
-    }
-
-    /**
-     * @brief Internal L1-chunked execution for pure element-wise segments.
-     */
-    template<typename InputContainer, typename OutputContainer>
-    [[nodiscard]] std::expected<std::shared_ptr<OutputContainer>, PipelineError> executeFusedImpl(
-            InputContainer const & input,
-            std::vector<CompiledBatchStep> const & batch_steps,
-            PipelineExecutionProvenance * out_provenance = nullptr,
-            ComputeContext const & ctx = {}) const {
-
-        if (ctx.shouldCancel()) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::Cancelled,
-                    .message = "Computation cancelled"});
-        }
-
-        using InputElement = ElementFor_t<InputContainer>;
-        using OutputElement = ElementFor_t<OutputContainer>;
-
-        PipelineOutputBuilder<OutputContainer, OutputElement> builder(
-                input.getTimeFrame(),
-                estimateInputElementCount(input));
-
-        if constexpr (is_in_variant_v<std::vector<InputElement>, BatchVariant> &&
-                      is_in_variant_v<std::vector<OutputElement>, BatchVariant>) {
-            std::vector<TimeFrameIndex> chunk_times;
-            chunk_times.reserve(kL1BatchChunkSize);
-
-            BatchVariant batch_a = std::vector<InputElement>{};
-            std::get<std::vector<InputElement>>(batch_a).reserve(kL1BatchChunkSize);
-            BatchVariant batch_b;
-
-            auto flush_chunk = [&]() -> std::expected<void, PipelineError> {
-                if (chunk_times.empty()) {
-                    return {};
-                }
-                auto final_batch = runCompiledBatchSteps(batch_steps, batch_a, ctx, batch_b);
-                if (!final_batch.has_value()) {
-                    return std::unexpected(std::move(final_batch.error()));
-                }
-                auto * out_vec = std::get_if<std::vector<OutputElement>>(*final_batch);
-                if (out_vec == nullptr) {
-                    return std::unexpected(PipelineError{
-                            .code = PipelineErrorCode::OutputTypeMismatch,
-                            .message = "Fused batch execution produced unexpected output type"});
-                }
-                builder.addBatch(chunk_times, *out_vec);
-                chunk_times.clear();
-                if (auto * in_vec = std::get_if<std::vector<InputElement>>(&batch_a)) {
-                    in_vec->clear();
-                } else {
-                    auto & restored = batch_a.emplace<std::vector<InputElement>>();
-                    restored.reserve(kL1BatchChunkSize);
-                }
-                return {};
-            };
-
-            for (auto const & elem: input.elements()) {
-                chunk_times.push_back(extractTime(elem));
-                std::get<std::vector<InputElement>>(batch_a).push_back(
-                        extractElement<decltype(elem), InputElement>(elem));
-                if (chunk_times.size() >= kL1BatchChunkSize) {
-                    if (auto ok = flush_chunk(); !ok.has_value()) {
-                        return std::unexpected(std::move(ok.error()));
-                    }
-                }
-            }
-            if (auto ok = flush_chunk(); !ok.has_value()) {
-                return std::unexpected(std::move(ok.error()));
-            }
-        } else {
-            for (auto const & elem: input.elements()) {
-                if (ctx.shouldCancel()) {
-                    return std::unexpected(PipelineError{
-                            .code = PipelineErrorCode::Cancelled,
-                            .message = "Computation cancelled"});
-                }
-                auto const time = extractTime(elem);
-                InputElement const & data = extractElement<decltype(elem), InputElement>(elem);
-                ElementVariant current{data};
-                for (auto const & [step_name, exec_ptr]: batch_steps) {
-                    auto next_elem = exec_ptr->execute(step_name, current);
-                    if (!next_elem.has_value()) {
-                        return std::unexpected(std::move(next_elem.error()));
-                    }
-                    current = std::move(*next_elem);
-                }
-                if (auto const * result = std::get_if<OutputElement>(&current)) {
-                    builder.add(time, *result);
-                } else {
-                    return std::unexpected(PipelineError{
-                            .code = PipelineErrorCode::OutputTypeMismatch,
-                            .message = "Fused execution produced unexpected type"});
-                }
-            }
-        }
-
-        if (out_provenance != nullptr) {
-            out_provenance->mapping = builder.buildElementMapping();
-        }
-        return builder.finalize();
-    }
-
-    /**
-     * @brief Internal execution logic with known types and time-grouped segment transitions.
-     */
-    template<typename InputContainer, typename OutputContainer>
-    [[nodiscard]] std::expected<std::shared_ptr<OutputContainer>, PipelineError> executeImpl(
-            InputContainer const & input,
-            std::vector<Segment> const & segments,
-            PipelineExecutionProvenance * out_provenance = nullptr,
-            ComputeContext const & ctx = {}) const {
-        if (segments.size() == 1 && segments[0].is_element_wise) {
-            return executeFusedImpl<InputContainer, OutputContainer>(
-                    input, segments[0].batch_steps, out_provenance, ctx);
-        }
-
-        if (ctx.shouldCancel()) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::Cancelled,
-                    .message = "Computation cancelled"});
-        }
-
-        PipelineOutputBuilder<OutputContainer, ElementFor_t<OutputContainer>> builder(
-                input.getTimeFrame());
-
-        using InputElement = ElementFor_t<InputContainer>;
-        using OutputElement = ElementFor_t<OutputContainer>;
-
-        BatchVariant time_buffer;
-        bool buffer_initialized = false;
-
-        struct FrameProvenanceRecord {
-            TimeFrameIndex time{0};
-            std::size_t src_flat_start{0U};
-            std::uint32_t src_count{0U};
-        };
-
-        TimeFrameIndex current_time{0};
-        bool first_element = true;
-        std::size_t src_flat_cursor = 0U;
-        std::size_t frame_src_start = 0U;
-        std::uint32_t frame_input_count = 0U;
-        bool all_frames_single_output = true;
-        bool frames_strictly_sorted = true;
-        bool any_frame_dropped = false;
-        std::vector<FrameProvenanceRecord> retained_frames;
-
-        auto process_buffer = [&](TimeFrameIndex t,
-                                  std::size_t src_start,
-                                  std::uint32_t src_count_at_t) -> std::expected<void, PipelineError> {
-            if (!buffer_initialized || getBatchSize(time_buffer) == 0) {
-                return {};
-            }
-            if (ctx.shouldCancel()) {
-                return std::unexpected(PipelineError{
-                        .code = PipelineErrorCode::Cancelled,
-                        .message = "Computation cancelled"});
-            }
-
-            BatchVariant current_batch = std::move(time_buffer);
-            buffer_initialized = false;
-
-            for (auto const & seg: segments) {
-                if (seg.is_element_wise) {
-                    BatchVariant next_batch;
-                    std::size_t const base_idx =
-                            seg.step_indices.empty() ? 0U : seg.step_indices.front();
-                    auto final_batch = runCompiledBatchSteps(
-                            seg.batch_steps, current_batch, ctx, next_batch, base_idx);
-                    if (!final_batch.has_value()) {
-                        return std::unexpected(std::move(final_batch.error()));
-                    }
-                    if (*final_batch != &current_batch) {
-                        current_batch = std::move(**final_batch);
-                    }
-                } else {
-                    auto next_grouped = seg.time_grouped_fn(current_batch);
-                    if (!next_grouped.has_value()) {
-                        return std::unexpected(std::move(next_grouped.error()));
-                    }
-                    current_batch = std::move(*next_grouped);
-                }
-            }
-
-            return std::visit(
-                    [&](auto const & vec) -> std::expected<void, PipelineError> {
-                        using VecT = std::decay_t<decltype(vec)>;
-                        using ValT = typename VecT::value_type;
-
-                        if constexpr (std::is_same_v<ValT, OutputElement>) {
-                            std::size_t const before_out = builder.size();
-                            for (auto const & val: vec) {
-                                builder.add(t, val);
-                            }
-                            std::size_t const produced = builder.size() - before_out;
-                            if (out_provenance != nullptr) {
-                                if (produced == 1U) {
-                                    if (!retained_frames.empty() && t <= retained_frames.back().time) {
-                                        frames_strictly_sorted = false;
-                                    }
-                                    retained_frames.push_back(FrameProvenanceRecord{
-                                            .time = t,
-                                            .src_flat_start = src_start,
-                                            .src_count = src_count_at_t});
-                                } else if (produced == 0U) {
-                                    any_frame_dropped = true;
-                                } else {
-                                    all_frames_single_output = false;
-                                }
-                            }
-                            return {};
-                        } else {
-                            return std::unexpected(PipelineError{
-                                    .code = PipelineErrorCode::OutputTypeMismatch,
-                                    .message = "Pipeline output type mismatch"});
-                        }
-                    },
-                    current_batch);
-        };
-
-        for (auto const & elem: input.elements()) {
-            auto const time = extractTime(elem);
-
-            if (!first_element && time != current_time) {
-                if (auto ok = process_buffer(current_time, frame_src_start, frame_input_count);
-                    !ok.has_value()) {
-                    return std::unexpected(std::move(ok.error()));
-                }
-                frame_src_start = src_flat_cursor;
-                frame_input_count = 0U;
-            }
-
-            current_time = time;
-            first_element = false;
-            ++src_flat_cursor;
-            ++frame_input_count;
-
-            InputElement const & data = extractElement<decltype(elem), InputElement>(elem);
-            ElementVariant const val{data};
-
-            if (!buffer_initialized) {
-                time_buffer = initBatchFromElement(val);
-                buffer_initialized = true;
-            } else if (!pushToBatch(time_buffer, val)) {
-                return std::unexpected(PipelineError{
-                        .code = PipelineErrorCode::InputTypeMismatch,
-                        .message = "Type mismatch in pushToBatch"});
-            }
-        }
-
-        if (buffer_initialized && getBatchSize(time_buffer) > 0) {
-            if (auto ok = process_buffer(current_time, frame_src_start, frame_input_count);
-                !ok.has_value()) {
-                return std::unexpected(std::move(ok.error()));
-            }
-        }
-
-        if (out_provenance != nullptr) {
-            if (all_frames_single_output && retained_frames.size() == builder.size()) {
-                if (frames_strictly_sorted && !any_frame_dropped) {
-                    std::vector<std::pair<TimeFrameIndex, std::uint32_t>> rle_counts;
-                    rle_counts.reserve(retained_frames.size());
-                    for (auto const & rec: retained_frames) {
-                        rle_counts.emplace_back(rec.time, rec.src_count);
-                    }
-                    out_provenance->mapping = Neuralyzer::Entity::Lineage::TimeGroupedMapping{
-                            .kind = Neuralyzer::Entity::Lineage::TimeGroupKind::AllToOneByTime,
-                            .retained_src_frame_rle =
-                                    Neuralyzer::Entity::Lineage::TimeGroupedMapping::encodeFrameCountsRle(
-                                            rle_counts)};
-                } else {
-                    if constexpr (std::is_same_v<OutputContainer, AnalogTimeSeries>) {
-                        if (!frames_strictly_sorted) {
-                            std::ranges::stable_sort(
-                                    retained_frames,
-                                    {},
-                                    &FrameProvenanceRecord::time);
-                        }
-                    }
-                    std::vector<std::pair<std::size_t, std::size_t>> dst_src_pairs;
-                    dst_src_pairs.reserve(src_flat_cursor);
-                    for (std::size_t dst_idx = 0U; dst_idx < retained_frames.size(); ++dst_idx) {
-                        auto const & rec = retained_frames[dst_idx];
-                        for (std::uint32_t k = 0U; k < rec.src_count; ++k) {
-                            dst_src_pairs.emplace_back(
-                                    dst_idx,
-                                    rec.src_flat_start + static_cast<std::size_t>(k));
-                        }
-                    }
-                    out_provenance->mapping =
-                            Neuralyzer::Entity::Lineage::PiecewiseRunMap::fromIndexPairs(
-                                    dst_src_pairs);
-                }
-            } else {
-                out_provenance->mapping = Neuralyzer::Entity::Lineage::TimeGroupedMapping{
-                        .kind = Neuralyzer::Entity::Lineage::TimeGroupKind::AllToOneByTime,
-                        .retained_src_frame_rle = {}};
-            }
-        }
-
-        return builder.finalize();
-    }
-
-public:
     /// @name Container-to-Container Execution
     /// @brief Materialize a timestamped `OutputContainer` from a typed `.elements()` container.
     /// @see executePipeline
@@ -559,6 +196,9 @@ public:
     /**
      * @brief Execute element-wise and time-grouped segments on @p input and return a boxed
      *        `DataTypeVariant` output container, optionally recording provenance.
+     *
+     * Automatically selects single-pass L1-chunked (`512`-element) `BatchVariant` fusion whenever
+     * all steps are element-wise.
      *
      * @see executePipeline
      * @see executePipelineWithProvenance
@@ -578,102 +218,11 @@ public:
             ComputeContext const & ctx = {}) const {
         return execute<InputContainer>(input, nullptr, ctx);
     }
-
-    /**
-     * @brief Execute pipeline into a compile-time-known `OutputContainer`, selecting single-pass
-     *        L1 batch fusion (`executeFused`) when all steps are element-wise.
-     *
-     * @see executeFused
-     * @see execute
-     */
-    template<typename InputContainer, typename OutputContainer>
-    [[nodiscard]] std::expected<std::shared_ptr<OutputContainer>, PipelineError> executeOptimized(
-            InputContainer const & input,
-            ComputeContext const & ctx = {}) const {
-        if (steps_.empty()) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::EmptyPipeline,
-                    .message = "Pipeline has no steps"});
-        }
-
-        if (isElementWiseOnly()) {
-            return executeFused<InputContainer, OutputContainer>(input, ctx);
-        }
-
-        auto result_variant = execute<InputContainer>(input, nullptr, ctx);
-        if (!result_variant.has_value()) {
-            return std::unexpected(std::move(result_variant.error()));
-        }
-
-        auto const * result = std::get_if<std::shared_ptr<OutputContainer>>(&*result_variant);
-        if (result == nullptr) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::OutputTypeMismatch,
-                    .message = "Pipeline output container type mismatch"});
-        }
-        return *result;
-    }
-
-    /**
-     * @brief Execute a pure element-wise pipeline in L1-sized (`512`-element) batches and assemble
-     *        `OutputContainer` via single-pass `PipelineOutputBuilder::finalize()`.
-     *
-     * Shares `compileElementBatchSteps` and `runCompiledBatchSteps` with `executeElementBatch`.
-     *
-     * @see executeElementBatch
-     * @see executeOptimized
-     */
-    template<typename InputContainer, typename OutputContainer>
-    [[nodiscard]] std::expected<std::shared_ptr<OutputContainer>, PipelineError> executeFused(
-            InputContainer const & input,
-            ComputeContext const & ctx = {}) const {
-        if (steps_.empty()) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::EmptyPipeline,
-                    .message = "Pipeline has no steps"});
-        }
-
-        using InputElement = ElementFor_t<InputContainer>;
-        using OutputElement = ElementFor_t<OutputContainer>;
-
-        PipelineValueStore store;
-        if (hasPreReductions()) {
-            if constexpr (requires { input.getAnalogTimeSeries(); }) {
-                auto data_span = input.getAnalogTimeSeries();
-                if (auto ok = executePreReductions<float>(data_span, store); !ok.has_value()) {
-                    return std::unexpected(std::move(ok.error()));
-                }
-            } else if constexpr (requires { input.getData(); }) {
-                auto const & data = input.getData();
-                std::span<InputElement const> data_span(data.data(), data.size());
-                if (auto ok = executePreReductions<InputElement>(data_span, store); !ok.has_value()) {
-                    return std::unexpected(std::move(ok.error()));
-                }
-            }
-            if (auto ok = applyBindingsToSteps(store); !ok.has_value()) {
-                return std::unexpected(std::move(ok.error()));
-            }
-        }
-
-        auto compiled = compileElementBatchSteps(typeid(InputElement), 0U, steps_.size());
-        if (!compiled.has_value()) {
-            return std::unexpected(std::move(compiled.error()));
-        }
-
-        if (compiled->output_type != typeid(OutputElement)) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::OutputTypeMismatch,
-                    .message = "Pipeline output element type does not match OutputContainer"});
-        }
-
-        return executeFusedImpl<InputContainer, OutputContainer>(
-                input, compiled->steps, nullptr, ctx);
-    }
     /// @}
 
     /// @name Row-Ordered Batch Execution
     /// @brief Execute element-wise step slices directly over contiguous `BatchVariant` buffers.
-    /// @see executeFused
+    /// @see execute
     /// @see executeFromView
     /// @{
 
@@ -681,11 +230,10 @@ public:
      * @brief Execute element-wise steps `[begin_step, end_step)` over a contiguous `BatchVariant`
      *        without constructing an `OutputContainer`.
      *
-     * Reuses the shared `compileElementBatchSteps` and L1-chunked (`512`-element)
-     * `runCompiledBatchSteps` machinery used by `executeFused`, preserving caller element order
-     * `0..N-1` (including unsorted or overlapping `ClockTicksInterval`, `ClockTicks`, or `EntityId`
-     * spans) and forwarding @p ctx (`payload_provider`, cancellation, progress) to every step.
-     * When `begin_step == resolved_end`, returns @p input unchanged.
+     * Reuses the shared L1-chunked (`512`-element) batch loop used by `execute`, preserving caller
+     * element order `0..N-1` (including unsorted or overlapping `ClockTicksInterval`, `ClockTicks`,
+     * or `EntityId` spans) and forwarding @p ctx (`payload_provider`, cancellation, progress) to
+     * every step. When `begin_step == resolved_end`, returns @p input unchanged.
      *
      * @param input Contiguous `std::vector<InElement>` wrapped in `BatchVariant`
      * @param ctx Execution context supplying `payload_provider` and cancellation callbacks
@@ -694,7 +242,7 @@ public:
      * @return Transformed `BatchVariant` of identical length, or `PipelineError` on out-of-range
      *         indices, container/time-grouped steps in the slice, type mismatch, or cancellation
      *
-     * @see executeFused
+     * @see execute
      * @see executePipeline
      */
     [[nodiscard]] std::expected<BatchVariant, PipelineError> executeElementBatch(
@@ -912,31 +460,6 @@ public:
     /// @}
 
 private:
-    [[nodiscard]] std::expected<void, PipelineError> executePreReductionsErased(
-            std::any const & input_span_any,
-            PipelineValueStore & store) const;
-
-    template<typename InputElement>
-    [[nodiscard]] std::expected<void, PipelineError> executePreReductions(
-            std::span<InputElement const> input_span,
-            PipelineValueStore & store) const {
-        return executePreReductionsErased(std::any{input_span}, store);
-    }
-
-    [[nodiscard]] std::expected<void, PipelineError> applyBindingsToSteps(
-            PipelineValueStore const & store) const {
-        for (size_t i = 0; i < steps_.size(); ++i) {
-            auto const & step = steps_[i];
-            if (step.hasBindings()) {
-                if (auto ok = step.applyBindings(store); !ok.has_value()) {
-                    ok.error().step_index = i;
-                    return std::unexpected(std::move(ok.error()));
-                }
-            }
-        }
-        return {};
-    }
-
     [[nodiscard]] static std::expected<std::function<ElementVariant(ElementVariant)>, PipelineError>
     buildTypeErasedFunction(
             PipelineStep const & step,

@@ -12,6 +12,7 @@
 #include "core/RangeReductionRegistry.hpp"
 #include "core/TransformCouplingCatalog.hpp"
 #include "detail/ContainerMappingDerivation.hpp"
+#include "detail/PipelineOutputBuilder.hpp"
 #include "extension/ParameterBinding.hpp"
 
 #include <algorithm>
@@ -191,13 +192,24 @@ void populatePipelineStepRecipesAndStencil(
     return result;
 }
 
-}// namespace
+using CompiledBatchStep = std::pair<std::string, std::shared_ptr<IParamExecutor const>>;
+constexpr std::size_t kL1BatchChunkSize = 512U;
 
-// ============================================================================
-// Batch Variant Helpers
-// ============================================================================
+struct CompiledElementBatchChain {
+    std::vector<CompiledBatchStep> steps;
+    std::type_index output_type = typeid(void);
+};
 
-bool pushToBatch(BatchVariant & batch, ElementVariant const & element) {
+struct Segment {
+    bool is_element_wise = false;
+    std::vector<std::size_t> step_indices;
+    std::type_index input_type = typeid(void);
+    std::type_index output_type = typeid(void);
+    std::vector<CompiledBatchStep> batch_steps;
+    std::function<std::expected<BatchVariant, PipelineError>(BatchVariant const &)> time_grouped_fn;
+};
+
+[[nodiscard]] bool pushToBatch(BatchVariant & batch, ElementVariant const & element) {
     return std::visit(
             [&](auto & vec, auto const & elem) -> bool {
                 using VecT = std::decay_t<decltype(vec)>;
@@ -212,7 +224,7 @@ bool pushToBatch(BatchVariant & batch, ElementVariant const & element) {
             batch, element);
 }
 
-BatchVariant initBatchFromElement(ElementVariant const & element) {
+[[nodiscard]] BatchVariant initBatchFromElement(ElementVariant const & element) {
     return std::visit(
             [](auto const & elem) -> BatchVariant {
                 using ElemT = std::decay_t<decltype(elem)>;
@@ -221,64 +233,22 @@ BatchVariant initBatchFromElement(ElementVariant const & element) {
             element);
 }
 
-size_t getBatchSize(BatchVariant const & batch) {
+[[nodiscard]] std::size_t getBatchSize(BatchVariant const & batch) {
     return std::visit([](auto const & vec) { return vec.size(); }, batch);
 }
 
-void clearBatch(BatchVariant & batch) {
-    std::visit([](auto & vec) { vec.clear(); }, batch);
-}
-
-// ============================================================================
-// Transform Pipeline
-// ============================================================================
-
-TransformPipeline & TransformPipeline::addPreReduction(
-        std::string const & reduction_name,
-        std::string const & output_key) {
-    ReductionStep step(reduction_name, output_key);
-
-    auto const & registry = RangeReductionRegistry::instance();
-    if (auto const * meta = registry.getMetadata(reduction_name)) {
-        step.input_type = meta->input_type;
-        step.output_type = meta->output_type;
-        step.params_type = meta->params_type;
-    }
-
-    pre_reductions_.push_back(std::move(step));
-    return *this;
-}
-
-TransformPipeline & TransformPipeline::setRangeReductionErased(
-        std::string const & reduction_name,
-        std::any params) {
-    auto const & registry = RangeReductionRegistry::instance();
-    auto const * meta = registry.getMetadata(reduction_name);
-
-    range_reduction_ = RangeReductionStep{};
-    range_reduction_->reduction_name = reduction_name;
-    range_reduction_->params = std::move(params);
-
-    if (meta != nullptr) {
-        range_reduction_->input_type = meta->input_type;
-        range_reduction_->output_type = meta->output_type;
-        range_reduction_->params_type = meta->params_type;
-    }
-
-    return *this;
-}
-
-std::expected<void, PipelineError> TransformPipeline::executePreReductionsErased(
+[[nodiscard]] std::expected<void, PipelineError> executePreReductionsErased(
+        std::span<ReductionStep const> const pre_reductions,
         std::any const & input_span_any,
-        PipelineValueStore & store) const {
-    if (pre_reductions_.empty()) {
+        PipelineValueStore & store) {
+    if (pre_reductions.empty()) {
         return {};
     }
 
     auto & registry = RangeReductionRegistry::instance();
 
-    for (std::size_t i = 0U; i < pre_reductions_.size(); ++i) {
-        auto const & reduction = pre_reductions_[i];
+    for (std::size_t i = 0U; i < pre_reductions.size(); ++i) {
+        auto const & reduction = pre_reductions[i];
         std::any const params_to_use = reduction.params.has_value()
                                                ? reduction.params
                                                : std::any{NoReductionParams{}};
@@ -318,49 +288,35 @@ std::expected<void, PipelineError> TransformPipeline::executePreReductionsErased
     return {};
 }
 
-std::expected<TransformPipeline, PipelineError>
-TransformPipeline::withBoundParameters(PipelineValueStore const & store) const {
-    TransformPipeline bound = *this;
+template<typename InputElement>
+[[nodiscard]] std::expected<void, PipelineError> executePreReductions(
+        std::span<ReductionStep const> const pre_reductions,
+        std::span<InputElement const> const input_span,
+        PipelineValueStore & store) {
+    return executePreReductionsErased(pre_reductions, std::any{input_span}, store);
+}
 
-    for (std::size_t i = 0U; i < bound.steps_.size(); ++i) {
-        auto & step = bound.steps_[i];
+[[nodiscard]] std::expected<void, PipelineError> applyBindingsToSteps(
+        std::span<PipelineStep const> const steps,
+        PipelineValueStore const & store) {
+    for (std::size_t i = 0U; i < steps.size(); ++i) {
+        auto const & step = steps[i];
         if (step.hasBindings()) {
-            auto const * element_meta = ElementRegistry::instance().getMetadata(step.transform_name);
-            auto const * container_meta = ElementRegistry::instance().getContainerMetadata(step.transform_name);
-            auto const params_type = element_meta     ? element_meta->params_type
-                                     : container_meta ? container_meta->params_type
-                                                      : std::type_index(typeid(void));
-            auto bound_params = applyBindingsErased(
-                    params_type,
-                    step.params,
-                    step.param_bindings,
-                    store);
-            if (!bound_params.has_value()) {
-                bound_params.error().step_index = i;
-                if (bound_params.error().operation_name.empty()) {
-                    bound_params.error().operation_name = step.transform_name;
-                }
-                return std::unexpected(std::move(bound_params.error()));
+            if (auto ok = step.applyBindings(store); !ok.has_value()) {
+                ok.error().step_index = i;
+                return std::unexpected(std::move(ok.error()));
             }
-            step.params = std::move(bound_params->value);
         }
     }
-
-    return bound;
+    return {};
 }
 
-Neuralyzer::Entity::Lineage::CouplingStencil TransformPipeline::computeCouplingStencil() const {
-    PipelineExecutionProvenance prov;
-    populatePipelineStepRecipesAndStencil(*this, prov);
-    return prov.stencil;
-}
-
-std::expected<TransformPipeline::CompiledElementBatchChain, PipelineError>
-TransformPipeline::compileElementBatchSteps(
+[[nodiscard]] std::expected<CompiledElementBatchChain, PipelineError> compileElementBatchSteps(
+        std::span<PipelineStep const> const steps,
         std::type_index const initial_input_type,
         std::size_t const begin_step,
-        std::size_t const end_step) const {
-    if (begin_step > end_step || end_step > steps_.size()) {
+        std::size_t const end_step) {
+    if (begin_step > end_step || end_step > steps.size()) {
         return std::unexpected(PipelineError{
                 .code = PipelineErrorCode::UnsupportedOperation,
                 .step_index = begin_step,
@@ -373,7 +329,7 @@ TransformPipeline::compileElementBatchSteps(
 
     std::type_index expected_in_type = initial_input_type;
     for (std::size_t i = begin_step; i < end_step; ++i) {
-        auto const & step = steps_[i];
+        auto const & step = steps[i];
         auto const * meta = registry.getMetadata(step.transform_name);
         if (meta == nullptr) {
             if (registry.isContainerTransform(step.transform_name)) {
@@ -426,12 +382,12 @@ TransformPipeline::compileElementBatchSteps(
     return compiled;
 }
 
-std::expected<BatchVariant *, PipelineError> TransformPipeline::runCompiledBatchSteps(
+[[nodiscard]] std::expected<BatchVariant *, PipelineError> runCompiledBatchSteps(
         std::span<CompiledBatchStep const> const batch_steps,
         BatchVariant & primary,
         ComputeContext const & ctx,
         BatchVariant & scratch,
-        std::size_t const base_step_index) {
+        std::size_t const base_step_index = 0U) {
     if (ctx.shouldCancel()) {
         return std::unexpected(PipelineError{
                 .code = PipelineErrorCode::Cancelled,
@@ -460,6 +416,392 @@ std::expected<BatchVariant *, PipelineError> TransformPipeline::runCompiledBatch
         std::swap(curr, next);
     }
     return curr;
+}
+
+template<typename InputContainer>
+[[nodiscard]] std::size_t estimateInputElementCount(InputContainer const & input) {
+    if constexpr (requires { input.getNumSamples(); }) {
+        return input.getNumSamples();
+    } else if constexpr (requires { input.getTotalEntryCount(); }) {
+        return input.getTotalEntryCount();
+    } else {
+        return 0U;
+    }
+}
+
+template<typename InputContainer, typename OutputContainer>
+[[nodiscard]] std::expected<std::shared_ptr<OutputContainer>, PipelineError> executeFusedImpl(
+        InputContainer const & input,
+        std::vector<CompiledBatchStep> const & batch_steps,
+        PipelineExecutionProvenance * out_provenance,
+        ComputeContext const & ctx) {
+    if (ctx.shouldCancel()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::Cancelled,
+                .message = "Computation cancelled"});
+    }
+
+    using InputElement = ElementFor_t<InputContainer>;
+    using OutputElement = ElementFor_t<OutputContainer>;
+
+    PipelineOutputBuilder<OutputContainer, OutputElement> builder(
+            input.getTimeFrame(),
+            estimateInputElementCount(input));
+
+    if constexpr (is_in_variant_v<std::vector<InputElement>, BatchVariant> &&
+                  is_in_variant_v<std::vector<OutputElement>, BatchVariant>) {
+        std::vector<TimeFrameIndex> chunk_times;
+        chunk_times.reserve(kL1BatchChunkSize);
+
+        BatchVariant batch_a = std::vector<InputElement>{};
+        std::get<std::vector<InputElement>>(batch_a).reserve(kL1BatchChunkSize);
+        BatchVariant batch_b;
+
+        auto flush_chunk = [&]() -> std::expected<void, PipelineError> {
+            if (chunk_times.empty()) {
+                return {};
+            }
+            auto final_batch = runCompiledBatchSteps(batch_steps, batch_a, ctx, batch_b);
+            if (!final_batch.has_value()) {
+                return std::unexpected(std::move(final_batch.error()));
+            }
+            auto * out_vec = std::get_if<std::vector<OutputElement>>(*final_batch);
+            if (out_vec == nullptr) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::OutputTypeMismatch,
+                        .message = "Fused batch execution produced unexpected output type"});
+            }
+            builder.addBatch(chunk_times, *out_vec);
+            chunk_times.clear();
+            if (auto * in_vec = std::get_if<std::vector<InputElement>>(&batch_a)) {
+                in_vec->clear();
+            } else {
+                auto & restored = batch_a.emplace<std::vector<InputElement>>();
+                restored.reserve(kL1BatchChunkSize);
+            }
+            return {};
+        };
+
+        for (auto const & elem: input.elements()) {
+            chunk_times.push_back(extractTime(elem));
+            std::get<std::vector<InputElement>>(batch_a).push_back(
+                    extractElement<decltype(elem), InputElement>(elem));
+            if (chunk_times.size() >= kL1BatchChunkSize) {
+                if (auto ok = flush_chunk(); !ok.has_value()) {
+                    return std::unexpected(std::move(ok.error()));
+                }
+            }
+        }
+        if (auto ok = flush_chunk(); !ok.has_value()) {
+            return std::unexpected(std::move(ok.error()));
+        }
+    } else {
+        for (auto const & elem: input.elements()) {
+            if (ctx.shouldCancel()) {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::Cancelled,
+                        .message = "Computation cancelled"});
+            }
+            auto const time = extractTime(elem);
+            InputElement const & data = extractElement<decltype(elem), InputElement>(elem);
+            ElementVariant current{data};
+            for (auto const & [step_name, exec_ptr]: batch_steps) {
+                auto next_elem = exec_ptr->execute(step_name, current);
+                if (!next_elem.has_value()) {
+                    return std::unexpected(std::move(next_elem.error()));
+                }
+                current = std::move(*next_elem);
+            }
+            if (auto const * result = std::get_if<OutputElement>(&current)) {
+                builder.add(time, *result);
+            } else {
+                return std::unexpected(PipelineError{
+                        .code = PipelineErrorCode::OutputTypeMismatch,
+                        .message = "Fused execution produced unexpected type"});
+            }
+        }
+    }
+
+    if (out_provenance != nullptr) {
+        out_provenance->mapping = builder.buildElementMapping();
+    }
+    return builder.finalize();
+}
+
+template<typename InputContainer, typename OutputContainer>
+[[nodiscard]] std::expected<std::shared_ptr<OutputContainer>, PipelineError> executeImpl(
+        InputContainer const & input,
+        std::vector<Segment> const & segments,
+        PipelineExecutionProvenance * out_provenance,
+        ComputeContext const & ctx) {
+    if (segments.size() == 1 && segments[0].is_element_wise) {
+        return executeFusedImpl<InputContainer, OutputContainer>(
+                input, segments[0].batch_steps, out_provenance, ctx);
+    }
+
+    if (ctx.shouldCancel()) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::Cancelled,
+                .message = "Computation cancelled"});
+    }
+
+    PipelineOutputBuilder<OutputContainer, ElementFor_t<OutputContainer>> builder(
+            input.getTimeFrame());
+
+    using InputElement = ElementFor_t<InputContainer>;
+    using OutputElement = ElementFor_t<OutputContainer>;
+
+    BatchVariant time_buffer;
+    bool buffer_initialized = false;
+
+    struct FrameProvenanceRecord {
+        TimeFrameIndex time{0};
+        std::size_t src_flat_start{0U};
+        std::uint32_t src_count{0U};
+    };
+
+    TimeFrameIndex current_time{0};
+    bool first_element = true;
+    std::size_t src_flat_cursor = 0U;
+    std::size_t frame_src_start = 0U;
+    std::uint32_t frame_input_count = 0U;
+    bool all_frames_single_output = true;
+    bool frames_strictly_sorted = true;
+    bool any_frame_dropped = false;
+    std::vector<FrameProvenanceRecord> retained_frames;
+
+    auto process_buffer = [&](TimeFrameIndex t,
+                              std::size_t src_start,
+                              std::uint32_t src_count_at_t) -> std::expected<void, PipelineError> {
+        if (!buffer_initialized || getBatchSize(time_buffer) == 0) {
+            return {};
+        }
+        if (ctx.shouldCancel()) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::Cancelled,
+                    .message = "Computation cancelled"});
+        }
+
+        BatchVariant current_batch = std::move(time_buffer);
+        buffer_initialized = false;
+
+        for (auto const & seg: segments) {
+            if (seg.is_element_wise) {
+                BatchVariant next_batch;
+                std::size_t const base_idx =
+                        seg.step_indices.empty() ? 0U : seg.step_indices.front();
+                auto final_batch = runCompiledBatchSteps(
+                        seg.batch_steps, current_batch, ctx, next_batch, base_idx);
+                if (!final_batch.has_value()) {
+                    return std::unexpected(std::move(final_batch.error()));
+                }
+                if (*final_batch != &current_batch) {
+                    current_batch = std::move(**final_batch);
+                }
+            } else {
+                auto next_grouped = seg.time_grouped_fn(current_batch);
+                if (!next_grouped.has_value()) {
+                    return std::unexpected(std::move(next_grouped.error()));
+                }
+                current_batch = std::move(*next_grouped);
+            }
+        }
+
+        return std::visit(
+                [&](auto const & vec) -> std::expected<void, PipelineError> {
+                    using VecT = std::decay_t<decltype(vec)>;
+                    using ValT = typename VecT::value_type;
+
+                    if constexpr (std::is_same_v<ValT, OutputElement>) {
+                        std::size_t const before_out = builder.size();
+                        for (auto const & val: vec) {
+                            builder.add(t, val);
+                        }
+                        std::size_t const produced = builder.size() - before_out;
+                        if (out_provenance != nullptr) {
+                            if (produced == 1U) {
+                                if (!retained_frames.empty() && t <= retained_frames.back().time) {
+                                    frames_strictly_sorted = false;
+                                }
+                                retained_frames.push_back(FrameProvenanceRecord{
+                                        .time = t,
+                                        .src_flat_start = src_start,
+                                        .src_count = src_count_at_t});
+                            } else if (produced == 0U) {
+                                any_frame_dropped = true;
+                            } else {
+                                all_frames_single_output = false;
+                            }
+                        }
+                        return {};
+                    } else {
+                        return std::unexpected(PipelineError{
+                                .code = PipelineErrorCode::OutputTypeMismatch,
+                                .message = "Pipeline output type mismatch"});
+                    }
+                },
+                current_batch);
+    };
+
+    for (auto const & elem: input.elements()) {
+        auto const time = extractTime(elem);
+
+        if (!first_element && time != current_time) {
+            if (auto ok = process_buffer(current_time, frame_src_start, frame_input_count);
+                !ok.has_value()) {
+                return std::unexpected(std::move(ok.error()));
+            }
+            frame_src_start = src_flat_cursor;
+            frame_input_count = 0U;
+        }
+
+        current_time = time;
+        first_element = false;
+        ++src_flat_cursor;
+        ++frame_input_count;
+
+        InputElement const & data = extractElement<decltype(elem), InputElement>(elem);
+        ElementVariant const val{data};
+
+        if (!buffer_initialized) {
+            time_buffer = initBatchFromElement(val);
+            buffer_initialized = true;
+        } else if (!pushToBatch(time_buffer, val)) {
+            return std::unexpected(PipelineError{
+                    .code = PipelineErrorCode::InputTypeMismatch,
+                    .message = "Type mismatch in pushToBatch"});
+        }
+    }
+
+    if (buffer_initialized && getBatchSize(time_buffer) > 0) {
+        if (auto ok = process_buffer(current_time, frame_src_start, frame_input_count);
+            !ok.has_value()) {
+            return std::unexpected(std::move(ok.error()));
+        }
+    }
+
+    if (out_provenance != nullptr) {
+        if (all_frames_single_output && retained_frames.size() == builder.size()) {
+            if (frames_strictly_sorted && !any_frame_dropped) {
+                std::vector<std::pair<TimeFrameIndex, std::uint32_t>> rle_counts;
+                rle_counts.reserve(retained_frames.size());
+                for (auto const & rec: retained_frames) {
+                    rle_counts.emplace_back(rec.time, rec.src_count);
+                }
+                out_provenance->mapping = Neuralyzer::Entity::Lineage::TimeGroupedMapping{
+                        .kind = Neuralyzer::Entity::Lineage::TimeGroupKind::AllToOneByTime,
+                        .retained_src_frame_rle =
+                                Neuralyzer::Entity::Lineage::TimeGroupedMapping::encodeFrameCountsRle(
+                                        rle_counts)};
+            } else {
+                if constexpr (std::is_same_v<OutputContainer, AnalogTimeSeries>) {
+                    if (!frames_strictly_sorted) {
+                        std::ranges::stable_sort(
+                                retained_frames,
+                                {},
+                                &FrameProvenanceRecord::time);
+                    }
+                }
+                std::vector<std::pair<std::size_t, std::size_t>> dst_src_pairs;
+                dst_src_pairs.reserve(src_flat_cursor);
+                for (std::size_t dst_idx = 0U; dst_idx < retained_frames.size(); ++dst_idx) {
+                    auto const & rec = retained_frames[dst_idx];
+                    for (std::uint32_t k = 0U; k < rec.src_count; ++k) {
+                        dst_src_pairs.emplace_back(
+                                dst_idx,
+                                rec.src_flat_start + static_cast<std::size_t>(k));
+                    }
+                }
+                out_provenance->mapping =
+                        Neuralyzer::Entity::Lineage::PiecewiseRunMap::fromIndexPairs(
+                                dst_src_pairs);
+            }
+        } else {
+            out_provenance->mapping = Neuralyzer::Entity::Lineage::TimeGroupedMapping{
+                    .kind = Neuralyzer::Entity::Lineage::TimeGroupKind::AllToOneByTime,
+                    .retained_src_frame_rle = {}};
+        }
+    }
+
+    return builder.finalize();
+}
+
+}// namespace
+
+// ============================================================================
+// Transform Pipeline
+// ============================================================================
+
+TransformPipeline & TransformPipeline::addPreReduction(
+        std::string const & reduction_name,
+        std::string const & output_key) {
+    ReductionStep step(reduction_name, output_key);
+
+    auto const & registry = RangeReductionRegistry::instance();
+    if (auto const * meta = registry.getMetadata(reduction_name)) {
+        step.input_type = meta->input_type;
+        step.output_type = meta->output_type;
+        step.params_type = meta->params_type;
+    }
+
+    pre_reductions_.push_back(std::move(step));
+    return *this;
+}
+
+TransformPipeline & TransformPipeline::setRangeReductionErased(
+        std::string const & reduction_name,
+        std::any params) {
+    auto const & registry = RangeReductionRegistry::instance();
+    auto const * meta = registry.getMetadata(reduction_name);
+
+    range_reduction_ = RangeReductionStep{};
+    range_reduction_->reduction_name = reduction_name;
+    range_reduction_->params = std::move(params);
+
+    if (meta != nullptr) {
+        range_reduction_->input_type = meta->input_type;
+        range_reduction_->output_type = meta->output_type;
+        range_reduction_->params_type = meta->params_type;
+    }
+
+    return *this;
+}
+
+std::expected<TransformPipeline, PipelineError>
+TransformPipeline::withBoundParameters(PipelineValueStore const & store) const {
+    TransformPipeline bound = *this;
+
+    for (std::size_t i = 0U; i < bound.steps_.size(); ++i) {
+        auto & step = bound.steps_[i];
+        if (step.hasBindings()) {
+            auto const * element_meta = ElementRegistry::instance().getMetadata(step.transform_name);
+            auto const * container_meta = ElementRegistry::instance().getContainerMetadata(step.transform_name);
+            auto const params_type = element_meta     ? element_meta->params_type
+                                     : container_meta ? container_meta->params_type
+                                                      : std::type_index(typeid(void));
+            auto bound_params = applyBindingsErased(
+                    params_type,
+                    step.params,
+                    step.param_bindings,
+                    store);
+            if (!bound_params.has_value()) {
+                bound_params.error().step_index = i;
+                if (bound_params.error().operation_name.empty()) {
+                    bound_params.error().operation_name = step.transform_name;
+                }
+                return std::unexpected(std::move(bound_params.error()));
+            }
+            step.params = std::move(bound_params->value);
+        }
+    }
+
+    return bound;
+}
+
+Neuralyzer::Entity::Lineage::CouplingStencil TransformPipeline::computeCouplingStencil() const {
+    PipelineExecutionProvenance prov;
+    populatePipelineStepRecipesAndStencil(*this, prov);
+    return prov.stencil;
 }
 
 std::expected<BatchVariant, PipelineError> TransformPipeline::executeElementBatch(
@@ -496,13 +838,13 @@ std::expected<BatchVariant, PipelineError> TransformPipeline::executeElementBatc
         auto pre_ok = std::visit(
                 [&](auto const & vec) -> std::expected<void, PipelineError> {
                     using ElemT = typename std::decay_t<decltype(vec)>::value_type;
-                    return executePreReductions<ElemT>(std::span<ElemT const>{vec}, store);
+                    return executePreReductions<ElemT>(pre_reductions_, std::span<ElemT const>{vec}, store);
                 },
                 input);
         if (!pre_ok.has_value()) {
             return std::unexpected(std::move(pre_ok.error()));
         }
-        if (auto bind_ok = applyBindingsToSteps(store); !bind_ok.has_value()) {
+        if (auto bind_ok = applyBindingsToSteps(steps_, store); !bind_ok.has_value()) {
             return std::unexpected(std::move(bind_ok.error()));
         }
     }
@@ -514,7 +856,7 @@ std::expected<BatchVariant, PipelineError> TransformPipeline::executeElementBatc
             },
             input);
 
-    auto compiled = compileElementBatchSteps(initial_type, begin_step, resolved_end);
+    auto compiled = compileElementBatchSteps(steps_, initial_type, begin_step, resolved_end);
     if (!compiled.has_value()) {
         return std::unexpected(std::move(compiled.error()));
     }
@@ -675,17 +1017,17 @@ std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute(
     if (hasPreReductions()) {
         if constexpr (requires { input.getAnalogTimeSeries(); }) {
             auto data_span = input.getAnalogTimeSeries();
-            if (auto ok = executePreReductions<float>(data_span, store); !ok.has_value()) {
+            if (auto ok = executePreReductions<float>(pre_reductions_, data_span, store); !ok.has_value()) {
                 return std::unexpected(std::move(ok.error()));
             }
         } else if constexpr (requires { input.getData(); }) {
             auto const & data = input.getData();
             std::span<InputElement const> data_span(data.data(), data.size());
-            if (auto ok = executePreReductions<InputElement>(data_span, store); !ok.has_value()) {
+            if (auto ok = executePreReductions<InputElement>(pre_reductions_, data_span, store); !ok.has_value()) {
                 return std::unexpected(std::move(ok.error()));
             }
         }
-        if (auto ok = applyBindingsToSteps(store); !ok.has_value()) {
+        if (auto ok = applyBindingsToSteps(steps_, store); !ok.has_value()) {
             return std::unexpected(std::move(ok.error()));
         }
     }
@@ -755,7 +1097,7 @@ std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute(
         if (seg.is_element_wise) {
             std::size_t const seg_begin = seg.step_indices.front();
             std::size_t const seg_end = seg.step_indices.back() + 1U;
-            auto compiled = compileElementBatchSteps(seg.input_type, seg_begin, seg_end);
+            auto compiled = compileElementBatchSteps(steps_, seg.input_type, seg_begin, seg_end);
             if (!compiled.has_value()) {
                 return std::unexpected(std::move(compiled.error()));
             }

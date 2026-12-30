@@ -109,9 +109,9 @@ TEST_CASE("ZScoreNormalizationV2 - Value Store Pattern", "[transforms][zscore][v
         pipeline.addStepWithBindings("ZScoreNormalizeV2", params, bindings);
 
         // Execute pipeline
-        auto result_res = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.execute<AnalogTimeSeries>(*input);
         REQUIRE(result_res.has_value());
-        auto result = *result_res;
+        auto result = std::get<std::shared_ptr<AnalogTimeSeries>>(*result_res);
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 5);
@@ -160,9 +160,9 @@ TEST_CASE("ZScoreNormalizationV2 - Value Store Pattern", "[transforms][zscore][v
 
         pipeline.addStepWithBindings("ZScoreNormalizeV2", params, bindings);
 
-        auto result_res = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.execute<AnalogTimeSeries>(*input);
         REQUIRE(result_res.has_value());
-        auto result = *result_res;
+        auto result = std::get<std::shared_ptr<AnalogTimeSeries>>(*result_res);
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 5);
@@ -191,9 +191,9 @@ TEST_CASE("ZScoreNormalizationV2 - Value Store Pattern", "[transforms][zscore][v
         TransformPipeline pipeline;
         pipeline.addStep("ZScoreNormalizeV2", params);
 
-        auto result_res = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.execute<AnalogTimeSeries>(*input);
         REQUIRE(result_res.has_value());
-        auto result = *result_res;
+        auto result = std::get<std::shared_ptr<AnalogTimeSeries>>(*result_res);
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 5);
@@ -250,9 +250,9 @@ TEST_CASE("ZScoreNormalizationV2 - JSON Pipeline Loading", "[transforms][zscore]
         auto input = std::make_shared<AnalogTimeSeries>(data, times);
 
         // Execute the loaded pipeline
-        auto result_res = pipeline.value().executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.value().execute<AnalogTimeSeries>(*input);
         REQUIRE(result_res.has_value());
-        auto result = *result_res;
+        auto result = std::get<std::shared_ptr<AnalogTimeSeries>>(*result_res);
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 5);
@@ -306,9 +306,9 @@ TEST_CASE("ZScoreNormalizationV2 - JSON Pipeline Loading", "[transforms][zscore]
 
         auto input = std::make_shared<AnalogTimeSeries>(data, times);
 
-        auto result_res = pipeline.value().executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.value().execute<AnalogTimeSeries>(*input);
         REQUIRE(result_res.has_value());
-        auto result = *result_res;
+        auto result = std::get<std::shared_ptr<AnalogTimeSeries>>(*result_res);
 
         REQUIRE(result != nullptr);
 
@@ -376,9 +376,9 @@ TEST_CASE("ZScoreNormalizationV2 - Edge Cases", "[transforms][zscore][v2][edge]"
                 {"std_dev", "computed_std"}};
         pipeline.addStepWithBindings("ZScoreNormalizeV2", params, bindings);
 
-        auto result_res = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.execute<AnalogTimeSeries>(*input);
         REQUIRE(result_res.has_value());
-        auto result = *result_res;
+        auto result = std::get<std::shared_ptr<AnalogTimeSeries>>(*result_res);
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 0);
@@ -400,9 +400,9 @@ TEST_CASE("ZScoreNormalizationV2 - Edge Cases", "[transforms][zscore][v2][edge]"
                 {"std_dev", "computed_std"}};
         pipeline.addStepWithBindings("ZScoreNormalizeV2", params, bindings);
 
-        auto result_res = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.execute<AnalogTimeSeries>(*input);
         REQUIRE(result_res.has_value());
-        auto result = *result_res;
+        auto result = std::get<std::shared_ptr<AnalogTimeSeries>>(*result_res);
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 1);
@@ -429,9 +429,9 @@ TEST_CASE("ZScoreNormalizationV2 - Edge Cases", "[transforms][zscore][v2][edge]"
                 {"std_dev", "computed_std"}};
         pipeline.addStepWithBindings("ZScoreNormalizeV2", params, bindings);
 
-        auto result_res = pipeline.executeOptimized<AnalogTimeSeries, AnalogTimeSeries>(*input);
+        auto result_res = pipeline.execute<AnalogTimeSeries>(*input);
         REQUIRE(result_res.has_value());
-        auto result = *result_res;
+        auto result = std::get<std::shared_ptr<AnalogTimeSeries>>(*result_res);
 
         REQUIRE(result != nullptr);
         REQUIRE(result->getNumSamples() == 5);

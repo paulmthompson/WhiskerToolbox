@@ -266,9 +266,9 @@ TEST_CASE("V2 Pipeline: MaskToLine on MaskData Container",
         pipeline.addStep("SkeletonizeMask", skeletonizeParamsFromMaskData(*mask_data));
         pipeline.addStep("MaskToLine", MaskToLineParams{});
 
-        auto const result_res = pipeline.executeOptimized<MaskData, LineData>(*mask_data);
+        auto const result_res = pipeline.execute<MaskData>(*mask_data);
         REQUIRE(result_res.has_value());
-        auto const & result = *result_res;
+        auto const & result = std::get<std::shared_ptr<LineData>>(*result_res);
         REQUIRE(result != nullptr);
         REQUIRE(result->getTotalEntryCount() > 0);
     }
@@ -357,9 +357,9 @@ TEST_CASE("V2 MaskToLine - V1 parity via skeletonize chain",
         resample_params.target_spacing = 5.0f;
         pipeline.addStep("ResampleLine", resample_params);
 
-        auto const v2_res = pipeline.executeOptimized<MaskData, LineData>(*mask_data);
+        auto const v2_res = pipeline.execute<MaskData>(*mask_data);
         REQUIRE(v2_res.has_value());
-        auto const & v2_result = *v2_res;
+        auto const & v2_result = std::get<std::shared_ptr<LineData>>(*v2_res);
         REQUIRE(v2_result != nullptr);
 
         auto const v1_line = getFirstLineAt(*v1_result, TimeFrameIndex(100));
@@ -400,9 +400,9 @@ TEST_CASE("V2 MaskToLine - V1 parity nearest-to-reference chain",
     resample_params.target_spacing = 5.0f;
     pipeline.addStep("ResampleLine", resample_params);
 
-    auto const v2_res = pipeline.executeOptimized<MaskData, LineData>(*mask_data);
+    auto const v2_res = pipeline.execute<MaskData>(*mask_data);
     REQUIRE(v2_res.has_value());
-    auto const & v2_result = *v2_res;
+    auto const & v2_result = std::get<std::shared_ptr<LineData>>(*v2_res);
     REQUIRE(v2_result != nullptr);
 
     auto const v1_line = getFirstLineAt(*v1_result, TimeFrameIndex(100));

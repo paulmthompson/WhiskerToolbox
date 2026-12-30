@@ -936,9 +936,9 @@ TEST_CASE("TransformsV2 - Fused Pipeline Execution", "[transforms][v2][pipeline]
     TransformPipeline single_step_pipeline;
     single_step_pipeline.addStep("CalculateMaskArea", MaskAreaParams{});
 
-    auto ragged_res = single_step_pipeline.executeFused<MaskData, RaggedAnalogTimeSeries>(mask_data);
+    auto ragged_res = single_step_pipeline.execute<MaskData>(mask_data);
     REQUIRE(ragged_res.has_value());
-    auto ragged = *ragged_res;
+    auto ragged = std::get<std::shared_ptr<RaggedAnalogTimeSeries>>(*ragged_res);
 
     REQUIRE(ragged != nullptr);
     REQUIRE(ragged->getTimeCount() == 3);
