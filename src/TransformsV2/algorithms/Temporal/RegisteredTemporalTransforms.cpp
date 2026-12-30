@@ -1,6 +1,6 @@
 /**
  * @file RegisteredTemporalTransforms.cpp
- * @brief Static registration of temporal value-projection and event-shifting transforms
+ * @brief Static registration of temporal container transforms and parameter bindings
  */
 #include "algorithms/Temporal/RegisteredTemporalTransforms.hpp"
 
@@ -29,7 +29,7 @@ namespace {
 /**
  * @brief Register binding applicator for NormalizeTimeParamsV2
  *
- * This enables parameter binding from PipelineValueStore in bindValueProjectionV2.
+ * Enables parameter binding from `PipelineValueStore` for `NormalizeDigitalEventSeriesRelative`.
  */
 RegisterBindingApplicator<NormalizeTimeParamsV2> const register_binding_applicator_v2;
 
@@ -43,90 +43,6 @@ bool const init_pipeline_factories = []() {
     registerPipelineStepFactoryFor<ShiftDigitalEventSeriesParams>();
     return true;
 }();
-
-/**
- * @brief Registration helper for element transforms
- *
- * Uses static initialization to register transforms at program startup.
- */
-template<typename In, typename Out, typename Params>
-struct RegisterTransform {
-    RegisterTransform(
-            std::string const & name,
-            Out (*func)(In const &, Params const &),
-            TransformMetadata metadata) {
-        metadata.name = name;
-        metadata.input_type = typeid(In);
-        metadata.output_type = typeid(Out);
-        metadata.params_type = typeid(Params);
-
-        ElementRegistry::instance().registerTransform<In, Out, Params>(
-                name,
-                func,
-                std::move(metadata));
-    }
-};
-
-// ============================================================================
-// V2 Value Projection Registrations (Using param bindings)
-// ============================================================================
-
-/**
- * @brief Register NormalizeTimeValueV2 transform (value projection with bindings)
- *
- * This is the V2 version that uses NormalizeTimeParamsV2 with parameter bindings
- * instead of context injection. Use with bindValueProjectionV2().
- *
- * Pipeline JSON:
- * {
- *   "transform": "NormalizeTimeValueV2",
- *   "param_bindings": {"alignment_time": "alignment_time"}
- * }
- */
-auto const register_normalize_time_value_v2 = RegisterTransform<
-        TimeFrameIndex,
-        float,
-        NormalizeTimeParamsV2>(
-        "NormalizeTimeValueV2",
-        normalizeTimeValueV2,
-        TransformMetadata{
-                .name = "NormalizeTimeValueV2",
-                .description = "Compute normalized time offset as float (V2 - uses param bindings)",
-                .category = "Temporal",
-                .input_type = typeid(TimeFrameIndex),
-                .output_type = typeid(float),
-                .params_type = typeid(NormalizeTimeParamsV2),
-                .input_type_name = "TimeFrameIndex",
-                .output_type_name = "float",
-                .params_type_name = "NormalizeTimeParamsV2",
-                .is_expensive = false,
-                .is_deterministic = true,
-                .supports_cancellation = false});
-
-/**
- * @brief Register NormalizeClockTicksValueV2 transform (value projection with bindings)
- *
- * Normalizes a ClockTicks value extracted from ClockTicksWithId via bindValueProjectionV2.
- */
-auto const register_normalize_clock_ticks_value_v2 = RegisterTransform<
-        ClockTicks,
-        ClockTicks,
-        NormalizeTimeParamsV2>(
-        "NormalizeClockTicksValueV2",
-        normalizeClockTicksValueV2,
-        TransformMetadata{
-                .name = "NormalizeClockTicksValueV2",
-                .description = "Compute normalized clock-tick time offset (V2 - uses param bindings)",
-                .category = "Temporal",
-                .input_type = typeid(ClockTicks),
-                .output_type = typeid(ClockTicks),
-                .params_type = typeid(NormalizeTimeParamsV2),
-                .input_type_name = "ClockTicks",
-                .output_type_name = "ClockTicks",
-                .params_type_name = "NormalizeTimeParamsV2",
-                .is_expensive = false,
-                .is_deterministic = true,
-                .supports_cancellation = false});
 
 /**
  * @brief Register NormalizeDigitalEventSeriesRelative container transform.
@@ -232,12 +148,7 @@ void registerTemporalTransforms() {
     // 2. Documentation of what gets registered
     // 3. Forcing the translation unit to be linked
 
-    // Force instantiation of static registrations (V1)
     (void) init_pipeline_factories;
-
-    // Force instantiation of V2 registrations (param bindings)
-    (void) register_normalize_time_value_v2;
-    (void) register_normalize_clock_ticks_value_v2;
     (void) register_normalize_digital_event_series_relative;
     (void) register_shift_digital_event_series;
     (void) register_binding_applicator_v2;

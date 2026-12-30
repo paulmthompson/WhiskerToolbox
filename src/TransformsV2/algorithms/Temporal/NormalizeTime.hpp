@@ -3,12 +3,12 @@
 
 /**
  * @file NormalizeTime.hpp
- * @brief Temporal normalization and clock-tick shifting transforms for event and analog time series
+ * @brief Temporal normalization and clock-tick shifting container transforms for event time series
  *
- * Provides element-level value projections that normalize timestamps relative to a bound alignment
- * time (`PipelineValueStore`) and container-level event transforms that materialize relative
- * `ClockTicks` series or shift event timestamps by a constant `ClockTicks` offset while preserving
- * valid `TimeFrameIndex` storage and exact flat-index provenance when quantization merges events.
+ * Provides container-level event transforms that materialize relative `ClockTicks` series
+ * (`normalizeDigitalEventSeriesRelative`) or shift event timestamps by a constant `ClockTicks`
+ * offset (`shiftDigitalEventSeries`) while preserving valid `TimeFrameIndex` storage and exact
+ * flat-index provenance when quantization merges events.
  *
  * @note Operates purely on series containers, `TimeFrame` clocks, and `ComputeContext`; does not
  *       own trial-gathering orchestration or host workspace registries.
@@ -20,56 +20,19 @@
 #include "core/ComputeContext.hpp"
 
 #include <memory>
-#include <optional>
-#include <span>
 #include <utility>
 #include <vector>
 
 namespace Neuralyzer::Transforms::V2 {
 
-// ============================================================================
-// V1 Parameters (manual alignment time setting)
-// ============================================================================
-
-// ============================================================================
-// V2 Parameters (using param bindings)
-// ============================================================================
-
 /**
- * @brief Parameters for time normalization using value store bindings (V2 pattern)
+ * @brief Parameters for time normalization using `PipelineValueStore` parameter bindings.
  *
- * This is the recommended V2 replacement for NormalizeTimeParams that uses regular fields
- * populated via JSON parameter bindings instead of manual setAlignmentTime().
- *
- * ## Key Differences from NormalizeTimeParams
- *
- * - `alignment_time` is a regular ClockTicks field, not rfl::Skip
- * - No setAlignmentTime() method - values come from pipeline bindings
- * - Fully serializable via reflect-cpp
- *
- * ## Usage with Pipeline Bindings
- *
- * @code
- * // JSON pipeline definition
- * {
- *   "steps": [{
- *     "transform": "NormalizeTimeValueV2",
- *     "params": {},
- *     "param_bindings": {"alignment_time": "alignment_time"}
- *   }]
- * }
- *
- * // At runtime with GatherResult
- * auto store = buildGatherRowStore(gather_result, i);  // Contains "alignment_time"
- * // Pipeline applies bindings automatically
- * @endcode
- *
- * @see NormalizeTimeParams for legacy approach
- * @see PipelineValueStore for value store documentation
- * @see ParameterBinding.hpp for binding mechanism
+ * `alignment_time` is a regular `ClockTicks` field serializable via reflect-cpp and bindable
+ * from a `PipelineValueStore` entry (for example an `"alignment_time"` key).
  */
 struct NormalizeTimeParamsV2 {
-    /// Alignment time (t=0 reference point) - populated via binding
+    /// Alignment time (t=0 reference point) - populated via binding or explicit parameter
     ClockTicks alignment_time{0};
 };
 
@@ -82,45 +45,8 @@ struct ShiftDigitalEventSeriesParams {
 };
 
 // ============================================================================
-// V2 Transform Functions
+// Container Transform Functions
 // ============================================================================
-
-/**
- * @brief Normalize a TimeFrameIndex to float value (V2 - uses bound params)
- *
- * This is the V2 version that uses NormalizeTimeParamsV2 with regular fields
- * populated via parameter bindings.
- *
- * @param time Input time to normalize
- * @param params Parameters with alignment_time bound from store
- * @return float The normalized time (time - alignment_time)
- *
- * @code
- * TimeFrameIndex event_time{125};
- * NormalizeTimeParamsV2 params{.alignment_time = 100};
- *
- * float norm_time = normalizeTimeValueV2(event_time, params);
- * // norm_time == 25.0f
- * @endcode
- */
-[[nodiscard]] inline float normalizeTimeValueV2(
-        TimeFrameIndex const & time,
-        NormalizeTimeParamsV2 const & params) {
-    return static_cast<float>(time.getValue() - params.alignment_time.getValue());
-}
-
-/**
- * @brief Normalize a ClockTicks value (V2 - uses bound params)
- *
- * @param time Input clock-tick time to normalize
- * @param params Parameters with alignment_time bound from store
- * @return ClockTicks The normalized time (time - alignment_time)
- */
-[[nodiscard]] inline ClockTicks normalizeClockTicksValueV2(
-        ClockTicks const & time,
-        NormalizeTimeParamsV2 const & params) {
-    return ClockTicks{time.getValue() - params.alignment_time.getValue()};
-}
 
 /**
  * @brief Normalize every event in a DigitalEventSeries into relative ClockTicks.

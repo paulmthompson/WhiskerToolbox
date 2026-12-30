@@ -3,13 +3,13 @@
 
 /**
  * @file GatherResultRowContext.hpp
- * @brief TransformsV2 row-context value stores, projections, reductions, and trial sorting over GatherResult
+ * @brief TransformsV2 row-context value stores, reductions, and trial sorting over GatherResult
  *
  * Bridges `GatherResult<T>` trial slices with `TransformsV2` (`PipelineValueStore`,
- * `ValueProjectionFactoryV2`, `ReducerFactoryV2`, and per-row `TransformPipeline` execution)
- * while keeping `GatherResult` itself free of `TransformsV2` dependencies.
+ * `ReducerFactoryV2`, and per-row `TransformPipeline` execution) while keeping `GatherResult`
+ * itself free of `TransformsV2` dependencies.
  *
- * @note Owns row-wise `PipelineValueStore` binding and `GatherResult` reduction/projection helpers;
+ * @note Owns row-wise `PipelineValueStore` binding and `GatherResult` reduction/transform helpers;
  *       zero-copy window view construction lives in `GatherResult.hpp`.
  */
 
@@ -18,7 +18,6 @@
 #include "DataManager/DataManagerTypes.hpp"
 #include "TransformsV2/PipelineValueStore/PipelineValueStore.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
-#include "TransformsV2/extension/ValueProjectionTypes.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -86,37 +85,6 @@ buildGatherRowStore(
     store.set("trial_duration", (interval.end - interval.start).getValue());
     store.set("end_time", interval.end.getValue());
     return store;
-}
-
-/**
- * @brief Project each gathered row with a row-context-aware projection factory.
- *
- * @tparam T GatherResult row DataObject type
- * @tparam Value Projected value type
- * @param gather GatherResult supplying rows and metadata
- * @param factory Factory that binds one projection per row store
- * @return One projection function per row
- *
- * @pre @p factory must return a valid projection for each row store.
- * @post Return size equals `gather.size()`.
- */
-template<typename T, typename Value>
-[[nodiscard]] std::vector<Neuralyzer::Transforms::V2::ValueProjectionFn<typename GatherResult<T>::element_type, Value>>
-projectGatherRows(
-        GatherResult<T> const & gather,
-        Neuralyzer::Transforms::V2::ValueProjectionFactoryV2<typename GatherResult<T>::element_type, Value> const & factory) {
-    using ProjectionFn = Neuralyzer::Transforms::V2::ValueProjectionFn<typename GatherResult<T>::element_type, Value>;
-
-    std::vector<ProjectionFn> projections;
-    projections.reserve(gather.size());
-
-    for (typename GatherResult<T>::size_type i = 0; i < gather.size(); ++i) {
-        auto row_store = buildGatherRowStore(gather, i);
-        assert(row_store.has_value());
-        projections.push_back(factory(*row_store));
-    }
-
-    return projections;
 }
 
 /**

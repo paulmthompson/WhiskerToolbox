@@ -3,37 +3,21 @@
 
 /**
  * @file RegisteredTemporalTransforms.hpp
- * @brief Registration declarations for temporal transforms
+ * @brief Registration declarations for temporal container transforms
  *
- * This file declares the registration functions for temporal transforms.
- * The actual registration happens in RegisteredTemporalTransforms.cpp.
+ * Declares the explicit registration entry point for `NormalizeDigitalEventSeriesRelative`
+ * and `ShiftDigitalEventSeries` along with their `PipelineValueStore` binding applicators.
  *
- * ## Included Transforms
- *
- * - NormalizeEventTime: EventWithId → NormalizedEvent
- * - NormalizeValueTime: TimeValuePoint → NormalizedValue
- *
- * ## Trial-aligned usage
- *
- * For per-trial alignment, use `NormalizeTimeParamsV2` with
- * `param_bindings` and `PipelineValueStore` from `buildGatherRowStore()`,
- * or `bindValueProjectionV2()` for value projections.
- *
- * @see NormalizeTime.hpp for transform implementation
- * @see PipelineValueStore.hpp
+ * @note Registration occurs automatically via static initialization when
+ *       `RegisteredTemporalTransforms.cpp` is linked; calling `registerTemporalTransforms()`
+ *       forces linker symbol retention in executables linked without whole-archive flags.
  */
 
 namespace Neuralyzer::Transforms::V2::Temporal {
 
 /**
- * @brief Register all temporal transforms with ElementRegistry
- *
- * This is called automatically at static initialization time
- * when RegisteredTemporalTransforms.cpp is linked.
- *
- * Registers:
- * - NormalizeEventTime: Normalize event times relative to alignment
- * - NormalizeValueTime: Normalize analog sample times relative to alignment
+ * @brief Ensure all temporal container transforms and parameter bindings are registered
+ *        with `ElementRegistry`.
  */
 void registerTemporalTransforms();
 

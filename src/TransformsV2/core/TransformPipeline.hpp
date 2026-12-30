@@ -1,18 +1,17 @@
 /**
  * @file TransformPipeline.hpp
- * @brief Composable multi-step transform pipeline supporting container, batch, lazy-view, and scalar-projection execution
+ * @brief Composable multi-step transform pipeline supporting container, batch, and lazy-view execution
  *
  * Compiles ordered sequences of element-wise, time-grouped, container, and reduction steps into
  * fused execution segments with pre-bound parameter executors and `PipelineValueStore` bindings.
- * Pure element-wise chains share a single `CompiledBatchStep` compiler and L1-chunked (`512`-element)
- * `BatchVariant` ping-pong loop across both timestamped container assembly (`PipelineOutputBuilder`)
- * and direct row-ordered batch evaluation, returning expected configuration, lookup, type, binding,
- * and cooperative-cancellation failures via `std::expected<..., PipelineError>`.
+ * Pure element-wise chains share a single L1-chunked (`512`-element) `BatchVariant` ping-pong loop
+ * across both timestamped container assembly and direct row-ordered batch evaluation, returning
+ * expected configuration, lookup, type, binding, and cooperative-cancellation failures via
+ * `std::expected<..., PipelineError>`.
  *
- * @note Owns pipeline step composition and the four pipeline execution surfaces (container-to-container,
- *       row-ordered `BatchVariant` batch execution, lazy range views, and per-element value projections);
- *       `DataManager` key lookup and bound `EntityRegistry::commitOpNode` recording belong to
- *       `DataManagerIntegration` and commands.
+ * @note Owns pipeline step composition and execution surfaces (container-to-container, row-ordered
+ *       `BatchVariant` batch execution, and lazy range views); `DataManager` key lookup and bound
+ *       `EntityRegistry::commitOpNode` recording belong to `DataManagerIntegration` and commands.
  */
 #ifndef NEURALYZER_V2_TRANSFORM_PIPELINE_HPP
 #define NEURALYZER_V2_TRANSFORM_PIPELINE_HPP
@@ -25,8 +24,6 @@
 #include "detail/ExtractElement.hpp"
 #include "detail/PipelineStep.hpp"
 #include "detail/ReductionStep.hpp"
-#include "extension/ParameterBinding.hpp"
-#include "extension/ValueProjectionTypes.hpp"
 
 #include "DataManager/DataManagerTypes.hpp"
 #include "Entity/Lineage/CouplingStencil.hpp"
@@ -41,7 +38,6 @@
 #include <memory>
 #include <optional>
 #include <ranges>
-#include <span>
 #include <string>
 #include <type_traits>
 #include <typeindex>
@@ -72,7 +68,7 @@ struct PipelineExecutionProvenance {
 /**
  * @brief Builder and executor for chaining element-wise, time-grouped, container, and reduction steps.
  *
- * Exposes four execution categories tailored to different ownership and allocation boundaries:
+ * Exposes three execution categories tailored to different ownership and allocation boundaries:
  * 1. **Container-to-Container Execution** (@see execute, @see executePipeline,
  *    @see executePipelineWithProvenance): evaluates a timestamped container (selecting L1-chunked
  *    `BatchVariant` fusion automatically when all steps are element-wise, and supporting
@@ -86,8 +82,6 @@ struct PipelineExecutionProvenance {
  *    @see executeAsViewTyped): wraps an input `(TimeFrameIndex, Element)` range in a lazy
  *    `std::views::transform` adaptor yielding transformed elements on demand without intermediate
  *    container allocation or `ComputeContext` propagation.
- * 4. **Per-Element Scalar Value Projection** (@see bindValueProjectionV2): compiles an element-wise
- *    pipeline with `PipelineValueStore` parameter bindings into a reusable per-element scalar functor.
  */
 class TransformPipeline {
 public:
@@ -478,29 +472,8 @@ private:
 };
 
 // ============================================================================
-// Per-Element Scalar Value Projection & Variant Container Execution
+// Variant Container-to-Container Execution
 // ============================================================================
-
-/// @name Per-Element Scalar Value Projection
-/// @brief Compile an element-wise pipeline with `PipelineValueStore` bindings into a per-element functor.
-/// @see TransformPipeline::executeElementBatch
-/// @see TransformPipeline::withBoundParameters
-/// @{
-
-/**
- * @brief Bind an element-wise pipeline with parameter bindings to produce a reusable
- *        `PipelineValueStore -> (InElement const & -> Value)` projection factory.
- *
- * @note Evaluates single elements without `ComputeContext` propagation; prefer
- *       `TransformPipeline::withBoundParameters` + `TransformPipeline::executeElementBatch`
- *       for context-aware or contiguous batch execution.
- * @see TransformPipeline::executeElementBatch
- * @see TransformPipeline::withBoundParameters
- */
-template<typename InElement, typename Value>
-[[nodiscard]] std::expected<ValueProjectionFactoryV2<InElement, Value>, PipelineError>
-bindValueProjectionV2(TransformPipeline const & pipeline);
-/// @}
 
 /// @name Variant Container-to-Container Execution
 /// @brief Execute pipelines (including container-level transform steps) over `DataTypeVariant` handles.
@@ -544,146 +517,6 @@ extern template std::expected<DataTypeVariant, PipelineError> TransformPipeline:
         LineData const &, PipelineExecutionProvenance *, ComputeContext const &) const;
 extern template std::expected<DataTypeVariant, PipelineError> TransformPipeline::execute<PointData>(
         PointData const &, PipelineExecutionProvenance *, ComputeContext const &) const;
-
-// ============================================================================
-// Template Implementations: Value Projection Binding
-// ============================================================================
-
-namespace detail {
-
-template<typename InElement>
-[[nodiscard]] auto extractProjectionInitialVariant(InElement const & input) -> ElementVariant {
-    if constexpr (std::is_constructible_v<ElementVariant, InElement>) {
-        return ElementVariant{input};
-    } else {
-        return ElementVariant{input.time()};
-    }
-}
-
-template<typename InElement>
-[[nodiscard]] std::type_index projectionInitialElementType() noexcept {
-    if constexpr (std::is_constructible_v<ElementVariant, InElement>) {
-        return std::type_index(typeid(InElement));
-    } else {
-        using TimeT = std::remove_cvref_t<decltype(std::declval<InElement const &>().time())>;
-        return std::type_index(typeid(TimeT));
-    }
-}
-
-}// namespace detail
-
-template<typename InElement, typename Value>
-std::expected<ValueProjectionFactoryV2<InElement, Value>, PipelineError>
-bindValueProjectionV2(TransformPipeline const & pipeline) {
-    if (pipeline.empty()) {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::EmptyPipeline,
-                .message = "Pipeline has no steps"});
-    }
-
-    auto & registry = ElementRegistry::instance();
-    std::type_index expected_in_type = detail::projectionInitialElementType<InElement>();
-
-    for (size_t i = 0; i < pipeline.size(); ++i) {
-        auto const & step = pipeline.getStep(i);
-        auto const * meta = registry.getMetadata(step.transform_name);
-        if (!meta) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::UnknownTransform,
-                    .step_index = i,
-                    .operation_name = step.transform_name,
-                    .message = "Transform not found: " + step.transform_name});
-        }
-        if (meta->is_time_grouped) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::UnsupportedOperation,
-                    .step_index = i,
-                    .operation_name = step.transform_name,
-                    .message = "bindValueProjectionV2 does not support time-grouped transforms. "
-                               "Step '" +
-                               step.transform_name + "' is time-grouped."});
-        }
-        if (meta->input_type != expected_in_type) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::InputTypeMismatch,
-                    .step_index = i,
-                    .operation_name = step.transform_name,
-                    .message = "Step input type mismatch in bindValueProjectionV2: " +
-                               step.transform_name});
-        }
-        if (!step.param_bindings.empty() && !hasBindingApplicator(meta->params_type)) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::ParameterBindingError,
-                    .step_index = i,
-                    .operation_name = step.transform_name,
-                    .message = "No binding applicator registered for step parameters: " +
-                               step.transform_name});
-        }
-        auto base_exec = registry.createTypedExecutor(
-                step.transform_name,
-                TypeTriple{meta->input_type, meta->output_type, meta->params_type},
-                step.params);
-        if (!base_exec.has_value()) {
-            base_exec.error().step_index = i;
-            return std::unexpected(std::move(base_exec.error()));
-        }
-        expected_in_type = meta->output_type;
-    }
-
-    if (expected_in_type != std::type_index(typeid(Value))) {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::OutputTypeMismatch,
-                .message = "bindValueProjectionV2 output element type does not match requested Value type"});
-    }
-
-    return ValueProjectionFactoryV2<InElement, Value>{
-            [pipeline](PipelineValueStore const & store) -> ValueProjectionFn<InElement, Value> {
-                auto & reg = ElementRegistry::instance();
-
-                std::vector<std::function<ElementVariant(ElementVariant const &)>> chain;
-                chain.reserve(pipeline.size());
-
-                for (size_t i = 0; i < pipeline.size(); ++i) {
-                    auto const & step = pipeline.getStep(i);
-                    auto const * meta = reg.getMetadata(step.transform_name);
-                    assert(meta != nullptr);
-
-                    std::any params_copy = step.params;
-                    if (!step.param_bindings.empty()) {
-                        params_copy = tryApplyBindingsErased(
-                                meta->params_type,
-                                step.params,
-                                step.param_bindings,
-                                store);
-                    }
-
-                    auto executor = reg.createTypedExecutor(
-                            step.transform_name,
-                            TypeTriple{meta->input_type, meta->output_type, meta->params_type},
-                            params_copy);
-                    assert(executor.has_value());
-                    auto shared_executor = std::shared_ptr<IParamExecutor const>(std::move(*executor));
-
-                    chain.push_back([exec = std::move(shared_executor),
-                                     name = step.transform_name](
-                                            ElementVariant const & input) -> ElementVariant {
-                        auto res = exec->execute(name, input);
-                        assert(res.has_value());
-                        return std::move(*res);
-                    });
-                }
-
-                return [chain = std::move(chain)](InElement const & input) -> Value {
-                    ElementVariant current = detail::extractProjectionInitialVariant(input);
-                    for (auto const & fn: chain) {
-                        current = fn(current);
-                    }
-                    auto const * val = std::get_if<Value>(&current);
-                    assert(val != nullptr);
-                    return *val;
-                };
-            }};
-}
 
 }// namespace Neuralyzer::Transforms::V2
 

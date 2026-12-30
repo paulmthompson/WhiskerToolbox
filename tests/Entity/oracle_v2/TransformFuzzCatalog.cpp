@@ -55,8 +55,6 @@ TransformFuzzCatalog const & defaultTransformFuzzCatalog() {
         for (char const * bound_name: {
                      "ZScoreNormalizeV2",
                      "SumReductionWithContext",
-                     "NormalizeTimeValueV2",
-                     "NormalizeClockTicksValueV2",
                      "IntervalToTick",
                      "TickToInterval",
                      "IntervalMetric",

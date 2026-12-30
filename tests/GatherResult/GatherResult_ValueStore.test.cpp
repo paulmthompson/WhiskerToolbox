@@ -1,12 +1,11 @@
 /**
  * @file GatherResult_ValueStore.test.cpp
- * @brief Tests for GatherResult V2 pattern with PipelineValueStore
+ * @brief Tests for GatherResult row-context PipelineValueStore integration and container transforms
  *
  * These tests verify the Value Store integration:
  * - buildGatherRowStore() - produces correct PipelineValueStore for each trial
- * - projectGatherRows() - applies value projection factory with store bindings
- * - bindValueProjectionV2() - creates factories from pipelines with bindings
- * - NormalizeTimeParamsV2 - binding-based normalization parameters
+ * - reduceGatherRows() / sortGatherRowsBy() / transformGatherRows() - per-trial reductions and transforms
+ * - NormalizeTimeParamsV2 - binding-based normalization parameters with NormalizeDigitalEventSeriesRelative
  *
  */
 
@@ -22,7 +21,6 @@
 #include "TransformsV2/core/ElementRegistryRegistration.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/extension/ParameterBindingRegistration.hpp"
-#include "TransformsV2/extension/ValueProjectionTypes.hpp"
 #include "TransformsV2/extension/gatherResult/GatherResultRowContext.hpp"
 
 #include "fixtures/GatherAlignmentFixtures.hpp"
@@ -136,11 +134,12 @@ std::string requireStoreJson(PipelineValueStore const & store, std::string const
 }
 
 /**
- * @brief Build a pipeline that normalizes ClockTicksWithId event times via store bindings.
+ * @brief Build a container pipeline that normalizes a DigitalEventSeries into relative ClockTicks
+ *        using per-trial `alignment_time` bindings from `PipelineValueStore`.
  */
-TransformPipeline makeNormalizeClockTicksPipeline() {
+TransformPipeline makeNormalizeEventSeriesPipeline() {
     TransformPipeline pipeline;
-    auto step = PipelineStep("NormalizeClockTicksValueV2", NormalizeTimeParamsV2{});
+    auto step = PipelineStep("NormalizeDigitalEventSeriesRelative", NormalizeTimeParamsV2{});
     step.param_bindings = {{"alignment_time", "alignment_time"}};
     pipeline.addStep(step);
     return pipeline;
@@ -266,7 +265,7 @@ TEST_CASE("GatherResult extension - buildGatherRowStore with reordering",
 // NormalizeTimeParamsV2 Tests
 // =============================================================================
 
-TEST_CASE("NormalizeTimeParamsV2 - basic functionality", "[NormalizeTimeParamsV2][ValueStore][Phase3]") {
+TEST_CASE("NormalizeTimeParamsV2 - basic functionality", "[NormalizeTimeParamsV2][ValueStore]") {
     SECTION("Default initialization") {
         NormalizeTimeParamsV2 const params{};
         CHECK(params.alignment_time == ClockTicks{0});
@@ -276,37 +275,13 @@ TEST_CASE("NormalizeTimeParamsV2 - basic functionality", "[NormalizeTimeParamsV2
         NormalizeTimeParamsV2 const params{.alignment_time = ClockTicks{100}};
         CHECK(params.alignment_time == ClockTicks{100});
     }
-
-    SECTION("Transform with params") {
-        NormalizeTimeParamsV2 const params{.alignment_time = ClockTicks{100}};
-
-        TimeFrameIndex const event_time{125};
-        float norm_time = normalizeTimeValueV2(event_time, params);
-        CHECK_THAT(norm_time, WithinAbs(25.0f, 0.001f));
-    }
-
-    SECTION("Clock-tick transform with params") {
-        NormalizeTimeParamsV2 const params{.alignment_time = ClockTicks{50}};
-
-        ClockTicks const time{75};
-        ClockTicks const norm_time = normalizeClockTicksValueV2(time, params);
-        CHECK(norm_time == ClockTicks{25});
-    }
-
-    SECTION("Clock-tick event view element normalizes via time value") {
-        NormalizeTimeParamsV2 const params{.alignment_time = ClockTicks{50}};
-
-        ClockTicksWithId const event{ClockTicks{75}, EntityId{1}};
-        ClockTicks const norm_time = normalizeClockTicksValueV2(event.time(), params);
-        CHECK(norm_time == ClockTicks{25});
-    }
 }
 
 // =============================================================================
 // Parameter Binding Tests
 // =============================================================================
 
-TEST_CASE("NormalizeTimeParamsV2 - parameter binding", "[NormalizeTimeParamsV2][ValueStore][Phase3]") {
+TEST_CASE("NormalizeTimeParamsV2 - parameter binding", "[NormalizeTimeParamsV2][ValueStore]") {
     V2TestFixture const fixture;
 
     SECTION("Apply bindings from store") {
@@ -345,141 +320,6 @@ TEST_CASE("NormalizeTimeParamsV2 - parameter binding", "[NormalizeTimeParamsV2][
                 {"alignment_time", "nonexistent_key"}};
 
         CHECK_FALSE(applyBindings(base_params, bindings, store).has_value());
-    }
-}
-
-// =============================================================================
-// bindValueProjectionV2 Tests
-// =============================================================================
-
-TEST_CASE("bindValueProjectionV2 - basic usage", "[TransformPipeline][ValueStore][Phase3]") {
-    V2TestFixture const fixture;
-
-    SECTION("Create factory from pipeline (legacy EventWithId path)") {
-        // Build pipeline with param bindings
-        TransformPipeline pipeline;
-
-        // Add step with param bindings set in the step
-        // Use NormalizeTimeValueV2 since bindValueProjectionV2 extracts .time() from EventWithId
-        auto step = PipelineStep("NormalizeTimeValueV2", NormalizeTimeParamsV2{});
-        step.param_bindings = {{"alignment_time", "alignment_time"}};
-        pipeline.addStep(step);
-
-        auto factory = bindValueProjectionV2<EventWithId, float>(pipeline);
-        REQUIRE(factory.has_value());
-
-        // Create store with alignment time
-        PipelineValueStore store;
-        store.set("alignment_time", int64_t{100});
-
-        // Get projection from factory
-        auto projection = (*factory)(store);
-
-        // Test projection
-        EventWithId const event{TimeFrameIndex{125}, EntityId{1}};
-        float norm_time = projection(event);
-        CHECK_THAT(norm_time, WithinAbs(25.0f, 0.001f));
-    }
-
-    SECTION("Create factory from pipeline (ClockTicksWithId gather path)") {
-        auto pipeline = makeNormalizeClockTicksPipeline();
-        auto factory = bindValueProjectionV2<ClockTicksWithId, ClockTicks>(pipeline);
-        REQUIRE(factory.has_value());
-
-        PipelineValueStore store;
-        store.set("alignment_time", int64_t{100});
-
-        auto projection = (*factory)(store);
-
-        ClockTicksWithId const event{ClockTicks{125}, EntityId{1}};
-        ClockTicks const norm_time = projection(event);
-        CHECK(norm_time == ClockTicks{25});
-    }
-
-    SECTION("Factory produces different projections for different stores") {
-        TransformPipeline pipeline;
-        // Use NormalizeTimeValueV2 since bindValueProjectionV2 extracts .time() from EventWithId
-        auto step = PipelineStep("NormalizeTimeValueV2", NormalizeTimeParamsV2{});
-        step.param_bindings = {{"alignment_time", "alignment_time"}};
-        pipeline.addStep(step);
-
-        auto factory = bindValueProjectionV2<EventWithId, float>(pipeline);
-        REQUIRE(factory.has_value());
-
-        // Create projections with different alignment times
-        PipelineValueStore store1;
-        store1.set("alignment_time", int64_t{0});
-        auto proj1 = (*factory)(store1);
-
-        PipelineValueStore store2;
-        store2.set("alignment_time", int64_t{100});
-        auto proj2 = (*factory)(store2);
-
-        // Same event, different projections
-        EventWithId const event{TimeFrameIndex{150}, EntityId{1}};
-        CHECK_THAT(proj1(event), WithinAbs(150.0f, 0.001f));// 150 - 0
-        CHECK_THAT(proj2(event), WithinAbs(50.0f, 0.001f)); // 150 - 100
-    }
-
-    SECTION("Empty pipeline returns error") {
-        TransformPipeline const pipeline;// Empty
-        CHECK_FALSE((bindValueProjectionV2<TimeFrameIndex, float>(pipeline)).has_value());
-    }
-}
-
-// =============================================================================
-// project Tests
-// =============================================================================
-
-TEST_CASE("GatherResult - project", "[GatherResult][ValueStore][Phase3]") {
-    V2TestFixture const fixture;
-
-    // Create events
-    auto events = createEventSeries({5, 15, 35, 45, 65, 75});
-    auto intervals = createIntervalSeries({
-            {0, 20}, // Trial 0: events 5, 15
-            {30, 50},// Trial 1: events 35, 45
-            {60, 80} // Trial 2: events 65, 75
-    });
-
-    auto result = gather(events, intervals);
-
-    SECTION("project creates per-trial projections") {
-        // Create pipeline with bindings for gathered clock-tick events
-        auto pipeline = makeNormalizeClockTicksPipeline();
-
-        auto factory = bindValueProjectionV2<ClockTicksWithId, ClockTicks>(pipeline);
-        REQUIRE(factory.has_value());
-        auto projections = projectGatherRows(result, *factory);
-
-        REQUIRE(projections.size() == 3);
-
-        // Test trial 0 projection (alignment = 0)
-        std::vector<ClockTicks> trial0_values;
-        for (auto const & event: result[0]->view()) {
-            trial0_values.push_back(projections[0](event));
-        }
-        REQUIRE(trial0_values.size() == 2);
-        CHECK(trial0_values[0] == ClockTicks{5});
-        CHECK(trial0_values[1] == ClockTicks{15});
-
-        // Test trial 1 projection (alignment = 30)
-        std::vector<ClockTicks> trial1_values;
-        for (auto const & event: result[1]->view()) {
-            trial1_values.push_back(projections[1](event));
-        }
-        REQUIRE(trial1_values.size() == 2);
-        CHECK(trial1_values[0] == ClockTicks{5});
-        CHECK(trial1_values[1] == ClockTicks{15});
-
-        // Test trial 2 projection (alignment = 60)
-        std::vector<ClockTicks> trial2_values;
-        for (auto const & event: result[2]->view()) {
-            trial2_values.push_back(projections[2](event));
-        }
-        REQUIRE(trial2_values.size() == 2);
-        CHECK(trial2_values[0] == ClockTicks{5});
-        CHECK(trial2_values[1] == ClockTicks{15});
     }
 }
 
@@ -545,83 +385,6 @@ TEST_CASE("GatherResult extension - transform rows preserves metadata",
     CHECK(transformed->alignmentTimeAt(1) == raster.alignmentTimeAt(1));
     CHECK((*transformed)[0]->size() == raster[0]->size());
     CHECK((*transformed)[1]->size() == raster[1]->size());
-}
-
-// =============================================================================
-// Integration: Full Raster Plot Workflow with V2 Pattern
-// =============================================================================
-
-TEST_CASE("GatherResult - V2 raster plot workflow", "[GatherResult][ValueStore][Integration][Phase3]") {
-    V2TestFixture const fixture;
-
-    // Setup: Create spike events at various times
-    auto spikes = createEventSeries({
-            10, 25, 40,  // Trial 0 events
-            110, 130,    // Trial 1 events
-            215, 220, 230// Trial 2 events
-    });
-
-    // Create trial intervals
-    auto trials = createIntervalSeries({
-            {0, 50},   // Trial 0
-            {100, 150},// Trial 1
-            {200, 250} // Trial 2
-    });
-
-    auto raster = gather(spikes, trials);
-    REQUIRE(raster.size() == 3);
-
-    // Build pipeline for time normalization using V2 pattern (clock-tick gathered events)
-    auto pipeline = makeNormalizeClockTicksPipeline();
-
-    auto factory = bindValueProjectionV2<ClockTicksWithId, ClockTicks>(pipeline);
-    REQUIRE(factory.has_value());
-    auto projections = projectGatherRows(raster, *factory);
-
-    SECTION("Verify normalized times for raster plot") {
-        // Trial 0: alignment = 0
-        std::vector<ClockTicks> trial0_times;
-        for (auto const & event: raster[0]->view()) {
-            trial0_times.push_back(projections[0](event));
-        }
-        REQUIRE(trial0_times.size() == 3);
-        CHECK(trial0_times[0] == ClockTicks{10});
-        CHECK(trial0_times[1] == ClockTicks{25});
-        CHECK(trial0_times[2] == ClockTicks{40});
-
-        // Trial 1: alignment = 100
-        std::vector<ClockTicks> trial1_times;
-        for (auto const & event: raster[1]->view()) {
-            trial1_times.push_back(projections[1](event));
-        }
-        REQUIRE(trial1_times.size() == 2);
-        CHECK(trial1_times[0] == ClockTicks{10});
-        CHECK(trial1_times[1] == ClockTicks{30});
-
-        // Trial 2: alignment = 200
-        std::vector<ClockTicks> trial2_times;
-        for (auto const & event: raster[2]->view()) {
-            trial2_times.push_back(projections[2](event));
-        }
-        REQUIRE(trial2_times.size() == 3);
-        CHECK(trial2_times[0] == ClockTicks{15});
-        CHECK(trial2_times[1] == ClockTicks{20});
-        CHECK(trial2_times[2] == ClockTicks{30});
-    }
-
-    SECTION("Verify EntityId access preserved") {
-        // The key benefit: we can still access EntityId from source elements
-        for (size_t trial = 0; trial < raster.size(); ++trial) {
-            for (auto const & event: raster[trial]->view()) {
-                ClockTicks const norm_time = projections[trial](event);
-                EntityId const id = event.id();// Still accessible!
-
-                // Both values should be valid
-                CHECK(norm_time >= ClockTicks{0});
-                // EntityId is valid (even if uninitialized in test data)
-            }
-        }
-    }
 }
 
 // =============================================================================
@@ -750,7 +513,8 @@ TEST_CASE("Prepared interval alignment events - alignment options", "[GatherResu
     }
 }
 
-TEST_CASE("Prepared event windows with time normalization", "[GatherResult][ValueStore][Phase6]") {
+TEST_CASE("Prepared event windows with per-trial relative event normalization",
+          "[GatherResult][ValueStore]") {
     V2TestFixture const fixture;
 
     // Create alignment events at 100, 200, 300
@@ -769,42 +533,27 @@ TEST_CASE("Prepared event windows with time normalization", "[GatherResult][Valu
 
     REQUIRE(raster.size() == 3);
 
-    // Build pipeline for normalization (clock-tick gathered events)
-    auto pipeline = makeNormalizeClockTicksPipeline();
+    auto const base_pipeline = makeNormalizeEventSeriesPipeline();
 
-    auto factory = bindValueProjectionV2<ClockTicksWithId, ClockTicks>(pipeline);
-    REQUIRE(factory.has_value());
-    auto projections = projectGatherRows(raster, *factory);
+    SECTION("Each trial binds its alignment_time and normalizes into relative ClockTicks") {
+        for (std::size_t trial = 0U; trial < raster.size(); ++trial) {
+            auto const row_store = buildGatherRowStore(raster, trial);
+            REQUIRE(row_store.has_value());
+            auto const bound = base_pipeline.withBoundParameters(*row_store);
+            REQUIRE(bound.has_value());
 
-    SECTION("Each trial uses correct alignment time") {
-        // Trial 0: alignment = 100
-        std::vector<ClockTicks> trial0_times;
-        for (auto const & event: raster[0]->view()) {
-            trial0_times.push_back(projections[0](event));
+            auto const out = executePipeline(DataTypeVariant{raster[trial]}, *bound);
+            REQUIRE(out.has_value());
+            auto const rel_series = std::get<std::shared_ptr<DigitalEventSeries>>(*out);
+            REQUIRE(rel_series != nullptr);
+            REQUIRE(rel_series->storesRelativeTimes());
+
+            std::vector<ClockTicks> trial_times;
+            for (auto const & event: rel_series->view()) {
+                trial_times.push_back(event.time());
+            }
+            CHECK(trial_times == std::vector<ClockTicks>{
+                                         ClockTicks{-20}, ClockTicks{0}, ClockTicks{20}});
         }
-        REQUIRE(trial0_times.size() == 3);
-        CHECK(trial0_times[0] == ClockTicks{-20});
-        CHECK(trial0_times[1] == ClockTicks{0});
-        CHECK(trial0_times[2] == ClockTicks{20});
-
-        // Trial 1: alignment = 200
-        std::vector<ClockTicks> trial1_times;
-        for (auto const & event: raster[1]->view()) {
-            trial1_times.push_back(projections[1](event));
-        }
-        REQUIRE(trial1_times.size() == 3);
-        CHECK(trial1_times[0] == ClockTicks{-20});
-        CHECK(trial1_times[1] == ClockTicks{0});
-        CHECK(trial1_times[2] == ClockTicks{20});
-
-        // Trial 2: alignment = 300
-        std::vector<ClockTicks> trial2_times;
-        for (auto const & event: raster[2]->view()) {
-            trial2_times.push_back(projections[2](event));
-        }
-        REQUIRE(trial2_times.size() == 3);
-        CHECK(trial2_times[0] == ClockTicks{-20});
-        CHECK(trial2_times[1] == ClockTicks{0});
-        CHECK(trial2_times[2] == ClockTicks{20});
     }
 }
