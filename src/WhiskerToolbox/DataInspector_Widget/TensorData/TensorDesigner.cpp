@@ -1,29 +1,29 @@
+/**
+ * @file TensorDesigner.cpp
+ * @brief Implementation of `TensorDesigner` `RowSourceSpec` selection, `ColumnSpec` list management, and lazy builds
+ */
 #include "TensorDesigner.hpp"
 
 #include "ColumnConfigDialog.hpp"
 
 #include "DataInspector_Widget/DataInspectorState.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DataManager/DataManagerTypes.hpp"
+#include "DataManager/utils/DataTypeIndexBridge.hpp"
+#include "EditorState/SelectionContext.hpp"
+#include "Entity/EntityGroupManager.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "TensorDesign/ColumnRecipePresetRegistry.hpp"
+#include "TensorDesign/CompiledTensorDesignPlan.hpp"
 #include "TensorDesign/DesignPresetRegistry.hpp"
 #include "TensorDesign/TensorDesignBuilder.hpp"
+#include "TensorDesign/TensorDesignSpec.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
 //https://stackoverflow.com/questions/72533139/libtorch-errors-when-used-with-qt-opencv-and-point-cloud-library
 #undef slots
 #include "Tensors/TensorData.hpp"
-#include "Tensors/storage/LazyColumnTensorStorage.hpp"
-#include "TransformsV2/core/TensorColumnBuilders.hpp"
 #define slots Q_SLOTS
-
-#include "DataManager/utils/TimeIndexExtractor.hpp"
-#include "DigitalTimeSeries/Digital_Event_Series.hpp"
-#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
-#include "EditorState/SelectionContext.hpp"
-#include "TimeFrame/StrongTimeTypes.hpp"
-#include "TimeFrame/TimeIndexStorage.hpp"
-
-#include <nlohmann/json.hpp>
-#include <type_traits>
 
 #include <QComboBox>
 #include <QDialog>
@@ -41,109 +41,83 @@
 #include <QSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QVariant>
 
 #include <chrono>
+#include <cstdint>
 #include <fstream>
-#include <iostream>
-#include <sstream>
+#include <iterator>
+#include <type_traits>
 #include <utility>
-
-using namespace Neuralyzer::TensorBuilders;
 
 namespace {
 
-using DesignRowType = Neuralyzer::TensorDesign::RowType;
+using Neuralyzer::TensorDesign::ColumnSpec;
+using Neuralyzer::TensorDesign::CompiledTensorDesignPlan;
+using Neuralyzer::TensorDesign::DesignSpec;
+using Neuralyzer::TensorDesign::RowSourceKind;
+using Neuralyzer::TensorDesign::RowSourceSpec;
 
-[[nodiscard]] DesignRowType toTensorDesignRowType(DesignerRowType row_type) {
-    switch (row_type) {
-        case DesignerRowType::Interval:
-            return DesignRowType::Interval;
-        case DesignerRowType::Timestamp:
-            return DesignRowType::Timestamp;
-        case DesignerRowType::Ordinal:
-            return DesignRowType::Ordinal;
-        case DesignerRowType::DerivedFromSource:
-            return DesignRowType::DerivedFromSource;
-        case DesignerRowType::TimeFrame:
-            return DesignRowType::TimeFrame;
-        case DesignerRowType::None:
-            return DesignRowType::None;
-    }
-    return DesignRowType::None;
-}
-
-[[nodiscard]] DesignerRowType fromTensorDesignRowType(DesignRowType row_type) {
-    switch (row_type) {
-        case DesignRowType::Interval:
-            return DesignerRowType::Interval;
-        case DesignRowType::Timestamp:
-            return DesignerRowType::Timestamp;
-        case DesignRowType::Ordinal:
-            return DesignerRowType::Ordinal;
-        case DesignRowType::DerivedFromSource:
-            return DesignerRowType::DerivedFromSource;
-        case DesignRowType::TimeFrame:
-            return DesignerRowType::TimeFrame;
-        case DesignRowType::None:
-            return DesignerRowType::None;
-    }
-    return DesignerRowType::None;
-}
-
-[[nodiscard]] int rowTypeComboIndex(DesignerRowType row_type) {
-    switch (row_type) {
-        case DesignerRowType::Interval:
+[[nodiscard]] int rowSourceKindToComboIndex(RowSourceKind const kind) noexcept {
+    switch (kind) {
+        case RowSourceKind::DataContainer:
             return 1;
-        case DesignerRowType::Timestamp:
+        case RowSourceKind::TimeFrame:
             return 2;
-        case DesignerRowType::Ordinal:
+        case RowSourceKind::EntityGroup:
             return 3;
-        case DesignerRowType::DerivedFromSource:
-            return 4;
-        case DesignerRowType::TimeFrame:
-            return 5;
-        case DesignerRowType::None:
+        case RowSourceKind::None:
             return 0;
     }
     return 0;
 }
 
-[[nodiscard]] QString rowTypeDescription(int combo_index) {
-    switch (combo_index) {
+[[nodiscard]] RowSourceKind comboIndexToRowSourceKind(int const index) noexcept {
+    switch (index) {
         case 1:
-            return QStringLiteral(
-                    "One row per interval (e.g. contact bouts). "
-                    "Columns summarize data within each interval.");
+            return RowSourceKind::DataContainer;
         case 2:
-            return QStringLiteral(
-                    "One row per event timestamp (e.g. each spike). "
-                    "Columns extract a value at or around each event.");
+            return RowSourceKind::TimeFrame;
         case 3:
-            return QStringLiteral(
-                    "One row per index 0…N−1. "
-                    "Not yet supported for building tensors.");
-        case 4:
-            return QStringLiteral(
-                    "One row per timestamp extracted from any time-series data object "
-                    "(analog, events, intervals, masks, lines, or points).");
-        case 5:
-            return QStringLiteral(
-                    "One row per video frame or time index. "
-                    "Use for frame-aligned features (e.g. keypoint x/y).");
-        case 0:
+            return RowSourceKind::EntityGroup;
         default:
-            return QStringLiteral("Choose how tensor rows are defined.");
+            return RowSourceKind::None;
     }
 }
 
-}// namespace
+[[nodiscard]] QString rowSourceDescription(int const combo_index) {
+    switch (combo_index) {
+        case 1:
+            return QStringLiteral(
+                    "One row per element or sample of a DataManager container "
+                    "(intervals, events, points, lines, masks, analog series, or 2D tensor).");
+        case 2:
+            return QStringLiteral(
+                    "One row per frame (0…N−1) of a registered TimeFrame clock.");
+        case 3:
+            return QStringLiteral(
+                    "One row per live member of an EntityGroup (ContainerCohort or homogeneous discrete elements).");
+        default:
+            return QStringLiteral("Choose which workspace source seeds the table rows.");
+    }
+}
 
-namespace {
+[[nodiscard]] QString toQString(std::string_view const sv) {
+    return QString::fromUtf8(sv.data(), static_cast<qsizetype>(sv.size()));
+}
+
+[[nodiscard]] bool isValidRowDataContainerType(DM_DataType const type) noexcept {
+    return type == DM_DataType::Analog || type == DM_DataType::DigitalEvent ||
+           type == DM_DataType::DigitalInterval || type == DM_DataType::Mask ||
+           type == DM_DataType::Line || type == DM_DataType::Points ||
+           type == DM_DataType::Tensor;
+}
 
 template<typename Descriptor>
 [[nodiscard]] QString presetParameterHint(Descriptor const & descriptor) {
     QStringList names;
-    if constexpr (std::is_same_v<std::decay_t<Descriptor>, Neuralyzer::TensorDesign::DesignPresetDescriptor>) {
+    if constexpr (std::is_same_v<std::decay_t<Descriptor>,
+                                 Neuralyzer::TensorDesign::DesignPresetDescriptor>) {
         for (auto const & field: descriptor.parameters.fields) {
             names << QString::fromStdString(field.name);
         }
@@ -157,8 +131,7 @@ template<typename Descriptor>
 
 [[nodiscard]] std::vector<std::string> parseSourceKeys(QString const & text) {
     std::vector<std::string> keys;
-    auto const parts = text.split(QStringLiteral(","), Qt::SkipEmptyParts);
-    for (auto const & part: parts) {
+    for (auto const & part: text.split(QStringLiteral(","), Qt::SkipEmptyParts)) {
         auto const trimmed = part.trimmed();
         if (!trimmed.isEmpty()) {
             keys.push_back(trimmed.toStdString());
@@ -167,35 +140,53 @@ template<typename Descriptor>
     return keys;
 }
 
-}// namespace
+[[nodiscard]] QString describeColumnSpec(
+        ColumnSpec const & col,
+        DataManager const * const dm) {
+    QString text = QString::fromStdString(col.name);
+    if (!col.source_key.empty()) {
+        text += QStringLiteral(" [src: %1]").arg(QString::fromStdString(col.source_key));
+        if (dm != nullptr) {
+            DM_DataType const src_type = dm->getType(col.source_key);
+            if (src_type != DM_DataType::Unknown) {
+                text += QStringLiteral(" (%1)").arg(toQString(dataTypeDisplayName(src_type)));
+            }
+        }
+    }
+    if (col.window_pipeline.has_value() && !col.window_pipeline->steps.empty()) {
+        text += QStringLiteral(" [window: %1 step(s)]")
+                        .arg(static_cast<int>(col.window_pipeline->steps.size()));
+    }
+    if (col.pipeline.range_reduction.has_value()) {
+        text += QStringLiteral(" \u2192 %1")
+                        .arg(QString::fromStdString(col.pipeline.range_reduction->reduction_name));
+    } else if (!col.pipeline.steps.empty()) {
+        text += QStringLiteral(" \u2192 %1")
+                        .arg(QString::fromStdString(col.pipeline.steps.back().transform_name));
+    }
+    return text;
+}
 
-// =============================================================================
-// Construction
-// =============================================================================
+}// namespace
 
 TensorDesigner::TensorDesigner(
         std::shared_ptr<DataManager> data_manager,
-        QWidget * parent)
+        QWidget * const parent)
     : QWidget(parent),
-      _data_manager(std::move(data_manager)) {
+      _data_manager(std::move(data_manager)),
+      _row_source(std::make_unique<RowSourceSpec>()) {
     _setupUi();
     _connectSignals();
 }
 
 TensorDesigner::~TensorDesigner() = default;
 
-// =============================================================================
-// SelectionContext
-// =============================================================================
-
-void TensorDesigner::setSelectionContext(SelectionContext * context) {
-    if (_selection_context) {
+void TensorDesigner::setSelectionContext(SelectionContext * const context) {
+    if (_selection_context != nullptr) {
         disconnect(_selection_context, nullptr, this, nullptr);
     }
-
     _selection_context = context;
-
-    if (_selection_context) {
+    if (_selection_context != nullptr) {
         connect(_selection_context, &SelectionContext::dataFocusChanged,
                 this, [this](auto const & key, auto const & type, auto const & /*source*/) {
                     _onDataFocusChanged(key.toString(), type);
@@ -203,7 +194,7 @@ void TensorDesigner::setSelectionContext(SelectionContext * context) {
     }
 }
 
-void TensorDesigner::setOperationContext(EditorLib::OperationContext * context) {
+void TensorDesigner::setOperationContext(EditorLib::OperationContext * const context) {
     _operation_context = context;
 }
 
@@ -215,127 +206,57 @@ void TensorDesigner::setInspectorState(std::shared_ptr<DataInspectorState> state
     _inspector_state = std::move(state);
 }
 
-// =============================================================================
-// Tensor management
-// =============================================================================
-
 void TensorDesigner::setTensorKey(std::string const & key) {
     _tensor_key = key;
-    // TODO: If the tensor has LazyColumnTensorStorage, reconstruct recipes from it
 }
 
-// =============================================================================
-// JSON Serialization
-// =============================================================================
-
 std::string TensorDesigner::toJson() const {
-    Neuralyzer::TensorDesign::TensorDesignSpec spec;
+    DesignSpec spec;
     spec.tensor_key = _tensor_key;
-    spec.row_type = toTensorDesignRowType(_row_type);
-    if (_row_type == DesignerRowType::TimeFrame) {
-        spec.row_time_key = _row_source_key;
-    } else {
-        spec.row_source_key = _row_source_key;
-    }
-    spec.columns = _column_recipes;
-    return Neuralyzer::TensorDesign::serializeDesignJson(spec);
+    spec.row_source = *_row_source;
+    spec.columns = _columns;
+    return Neuralyzer::TensorDesign::serializeDesignSpecJson(spec);
 }
 
 bool TensorDesigner::fromJson(std::string const & json) {
-    auto const spec = Neuralyzer::TensorDesign::parseDesignJson(json);
+    auto spec = Neuralyzer::TensorDesign::parseAndExpandDesignSpecJson(json);
     if (!spec.has_value()) {
-        _updateStatus(QStringLiteral("Failed to load JSON"));
+        _updateStatus(QStringLiteral("Failed to load DesignSpec JSON"));
         return false;
     }
 
-    _row_type = fromTensorDesignRowType(spec->row_type);
-    std::string const target_row_source_key =
-            _row_type == DesignerRowType::TimeFrame ? spec->row_time_key
-                                                    : spec->row_source_key;
-    _row_source_key = target_row_source_key;
+    *_row_source = spec->row_source;
     if (!spec->tensor_key.empty()) {
         _tensor_key = spec->tensor_key;
     }
-    _column_recipes = spec->columns;
+    _columns = std::move(spec->columns);
 
-    switch (_row_type) {
-        case DesignerRowType::Interval:
-            _row_type_combo->setCurrentIndex(1);
-            break;
-        case DesignerRowType::Timestamp:
-            _row_type_combo->setCurrentIndex(2);
-            break;
-        case DesignerRowType::Ordinal:
-            _row_type_combo->setCurrentIndex(3);
-            break;
-        case DesignerRowType::DerivedFromSource:
-            _row_type_combo->setCurrentIndex(4);
-            break;
-        case DesignerRowType::TimeFrame:
-            _row_type_combo->setCurrentIndex(5);
-            break;
-        case DesignerRowType::None:
-            _row_type_combo->setCurrentIndex(0);
-            break;
-    }
+    int const combo_idx = rowSourceKindToComboIndex(_row_source->kind);
+    _row_type_combo->blockSignals(true);
+    _row_type_combo->setCurrentIndex(combo_idx);
+    _row_type_combo->blockSignals(false);
+    _updateRowTypeDescription(combo_idx);
 
-    bool matched_row_source = false;
-    for (int i = 0; i < _row_source_combo->count(); ++i) {
-        if (_row_source_combo->itemData(i).toString().toStdString() == target_row_source_key) {
-            if (_row_source_combo->currentIndex() != i) {
-                _row_source_combo->setCurrentIndex(i);
-            } else {
-                _onRowSourceKeyChanged(i);
-            }
-            matched_row_source = true;
-            break;
-        }
-    }
-    if (!matched_row_source) {
-        _row_source_key = target_row_source_key;
-    }
+    RowSourceSpec const target_rs = *_row_source;
+    _populateRowSourceKeys();
+    *_row_source = target_rs;
+    _selectCurrentRowSourceItem();
 
     _refreshColumnList();
-    _updateStatus(QStringLiteral("Configuration loaded: %1 columns")
-                          .arg(static_cast<int>(_column_recipes.size())));
+    _updateStatus(QStringLiteral("Configuration loaded: %1 column(s)")
+                          .arg(static_cast<int>(_columns.size())));
     return true;
 }
 
-// =============================================================================
-// =============================================================================
-// Slots
-// =============================================================================
-
-void TensorDesigner::_onRowSourceTypeChanged(int index) {
-    switch (index) {
-        case 0:
-            _row_type = DesignerRowType::None;
-            break;
-        case 1:
-            _row_type = DesignerRowType::Interval;
-            break;
-        case 2:
-            _row_type = DesignerRowType::Timestamp;
-            break;
-        case 3:
-            _row_type = DesignerRowType::Ordinal;
-            break;
-        case 4:
-            _row_type = DesignerRowType::DerivedFromSource;
-            break;
-        case 5:
-            _row_type = DesignerRowType::TimeFrame;
-            break;
-        default:
-            _row_type = DesignerRowType::None;
-            break;
-    }
+void TensorDesigner::_onRowSourceTypeChanged(int const index) {
+    RowSourceKind const kind = comboIndexToRowSourceKind(index);
+    *_row_source = RowSourceSpec{.kind = kind};
     _updateRowTypeDescription(index);
     _populateRowSourceKeys();
 }
 
-void TensorDesigner::_updateRowTypeDescription(int combo_index) {
-    auto const description = rowTypeDescription(combo_index);
+void TensorDesigner::_updateRowTypeDescription(int const combo_index) {
+    QString const description = rowSourceDescription(combo_index);
     if (_row_type_description_label != nullptr) {
         _row_type_description_label->setText(description);
     }
@@ -344,51 +265,84 @@ void TensorDesigner::_updateRowTypeDescription(int combo_index) {
     }
 }
 
-void TensorDesigner::_onRowSourceKeyChanged(int index) {
-    if (index < 0) {
-        _row_source_key.clear();
+void TensorDesigner::_onRowSourceKeyChanged(int const index) {
+    if (index < 0 || !_data_manager) {
+        _row_source->data_key.clear();
+        _row_source->time_key.clear();
+        _row_source->group_id = 0U;
         _row_info_label->setText(QStringLiteral("No row source selected"));
         return;
     }
 
-    _row_source_key = _row_source_combo->currentData().toString().toStdString();
-
-    // Show row count info
-    if (_row_type == DesignerRowType::Interval) {
-        auto intervals = _data_manager->getData<DigitalIntervalSeries>(_row_source_key);
-        if (intervals) {
-            _row_info_label->setText(
-                    QStringLiteral("Rows: %1 intervals").arg(static_cast<int>(intervals->size())));
+    QVariant const data = _row_source_combo->itemData(index);
+    switch (_row_source->kind) {
+        case RowSourceKind::DataContainer: {
+            _row_source->data_key = data.toString().toStdString();
+            _row_source->time_key.clear();
+            _row_source->group_id = 0U;
+            auto const var = _data_manager->getDataVariant(_row_source->data_key);
+            auto const count = var.has_value()
+                                       ? Neuralyzer::TypeTraits::variantElementCount(*var)
+                                       : std::nullopt;
+            DM_DataType const dt = _data_manager->getType(_row_source->data_key);
+            if (count.has_value()) {
+                _row_info_label->setText(
+                        QStringLiteral("Rows: %1 (%2)")
+                                .arg(static_cast<qulonglong>(*count))
+                                .arg(toQString(dataTypeDisplayName(dt))));
+            } else {
+                _row_info_label->setText(QStringLiteral("Container unavailable"));
+            }
+            break;
         }
-    } else if (_row_type == DesignerRowType::Timestamp) {
-        auto events = _data_manager->getData<DigitalEventSeries>(_row_source_key);
-        if (events) {
-            _row_info_label->setText(
-                    QStringLiteral("Rows: %1 timestamps").arg(static_cast<int>(events->size())));
+        case RowSourceKind::TimeFrame: {
+            _row_source->time_key = data.toString().toStdString();
+            _row_source->data_key.clear();
+            _row_source->group_id = 0U;
+            auto const tf = _data_manager->getTime(TimeKey(_row_source->time_key));
+            if (tf) {
+                _row_info_label->setText(
+                        QStringLiteral("Rows: %1 TimeFrame indices")
+                                .arg(tf->getTotalFrameCount()));
+            } else {
+                _row_info_label->setText(QStringLiteral("TimeFrame unavailable"));
+            }
+            break;
         }
-    } else if (_row_type == DesignerRowType::DerivedFromSource) {
-        auto result = extractTimeIndices(*_data_manager, _row_source_key);
-        _row_info_label->setText(
-                QStringLiteral("Rows: %1 timestamps (derived from source)")
-                        .arg(static_cast<int>(result.size())));
-    } else if (_row_type == DesignerRowType::TimeFrame) {
-        auto time_frame = _data_manager->getTime(TimeKey(_row_source_key));
-        if (time_frame) {
-            _row_info_label->setText(
-                    QStringLiteral("Rows: %1 TimeFrame indices")
-                            .arg(time_frame->getTotalFrameCount()));
+        case RowSourceKind::EntityGroup: {
+            _row_source->group_id = data.toULongLong();
+            _row_source->data_key.clear();
+            _row_source->time_key.clear();
+            auto const * groups = _data_manager->getEntityGroupManager();
+            auto const desc = (groups != nullptr)
+                                      ? groups->getGroupDescriptor(GroupId{_row_source->group_id})
+                                      : std::nullopt;
+            if (desc.has_value()) {
+                QString const role_str =
+                        (desc->role == GroupRole::ContainerCohort)
+                                ? QStringLiteral("ContainerCohort")
+                                : QStringLiteral("ElementGroup");
+                _row_info_label->setText(
+                        QStringLiteral("Rows: %1 members (%2)")
+                                .arg(static_cast<qulonglong>(desc->entity_count))
+                                .arg(role_str));
+            } else {
+                _row_info_label->setText(QStringLiteral("EntityGroup unavailable"));
+            }
+            break;
         }
+        case RowSourceKind::None:
+            _row_info_label->setText(QStringLiteral("No row source selected"));
+            break;
     }
 }
 
 void TensorDesigner::_onAddColumnClicked() {
-    if (_row_type == DesignerRowType::None) {
+    if (_row_source->kind == RowSourceKind::None) {
         QMessageBox::warning(this, QStringLiteral("No Row Source"),
-                             QStringLiteral("Please select a row source type first."));
+                             QStringLiteral("Please select a row source first."));
         return;
     }
-
-    // If a dialog is already open, just raise it
     if (_active_dialog) {
         _active_dialog->raise();
         _active_dialog->activateWindow();
@@ -398,7 +352,7 @@ void TensorDesigner::_onAddColumnClicked() {
     _pinInspectorForDialog();
 
     auto * dialog = new ColumnConfigDialog(
-            _data_manager, _row_type, _operation_context, _pipeline_library_dir, _row_source_key, this);
+            _data_manager, *_row_source, _operation_context, _pipeline_library_dir, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowModality(Qt::NonModal);
     _active_dialog = dialog;
@@ -408,13 +362,12 @@ void TensorDesigner::_onAddColumnClicked() {
         _active_dialog = nullptr;
         _unpinInspectorAfterDialog();
     });
-
     dialog->show();
 }
 
 void TensorDesigner::_onApplyDesignPresetClicked() {
-    auto registry = Neuralyzer::TensorDesign::createBuiltInDesignPresetRegistry();
-    auto descriptors = registry.descriptors();
+    auto const registry = Neuralyzer::TensorDesign::createBuiltInDesignPresetRegistry();
+    auto const descriptors = registry.descriptors();
     if (descriptors.empty()) {
         _updateStatus(QStringLiteral("No design presets are registered."));
         return;
@@ -452,8 +405,8 @@ void TensorDesigner::_onApplyDesignPresetClicked() {
     form->addRow(QStringLiteral("Spike source key"), spike_source_key_edit);
     form->addRow(QStringLiteral("Angle source key"), angle_source_key_edit);
     form->addRow(QStringLiteral("Keypoint keys (comma-separated)"), keypoint_source_keys_edit);
-    form->addRow(QStringLiteral("Onset pre"), onset_pre_spin);
-    form->addRow(QStringLiteral("Onset post"), onset_post_spin);
+    form->addRow(QStringLiteral("Onset pre (ClockTicks)"), onset_pre_spin);
+    form->addRow(QStringLiteral("Onset post (ClockTicks)"), onset_post_spin);
 
     auto * hint_label = new QLabel(&dialog);
     hint_label->setWordWrap(true);
@@ -483,7 +436,7 @@ void TensorDesigner::_onApplyDesignPresetClicked() {
         return;
     }
 
-    if (_row_type != DesignerRowType::None || !_row_source_key.empty() || !_column_recipes.empty()) {
+    if (_row_source->kind != RowSourceKind::None || !_columns.empty()) {
         auto const answer = QMessageBox::question(
                 this,
                 QStringLiteral("Replace Current Design?"),
@@ -503,33 +456,38 @@ void TensorDesigner::_onApplyDesignPresetClicked() {
     args.onset_post = onset_post_spin->value();
 
     auto const preset_id = preset_combo->currentData().toString().toStdString();
-    auto expansion = registry.expand(preset_id, args);
-    if (!expansion.has_value()) {
+    auto spec = registry.expandToDesignSpec(preset_id, args);
+    if (!spec.has_value()) {
         QMessageBox::warning(this, QStringLiteral("Preset Expansion Failed"),
                              QStringLiteral("Required preset parameters are missing or invalid."));
         return;
     }
 
-    _row_type = fromTensorDesignRowType(expansion->spec.row_type);
-    _row_source_key = _row_type == DesignerRowType::TimeFrame ? expansion->spec.row_time_key
-                                                              : expansion->spec.row_source_key;
-    _column_recipes = std::move(expansion->spec.columns);
-    _row_type_combo->setCurrentIndex(rowTypeComboIndex(_row_type));
+    *_row_source = spec->row_source;
+    _columns = std::move(spec->columns);
+    int const combo_idx = rowSourceKindToComboIndex(_row_source->kind);
+    _row_type_combo->blockSignals(true);
+    _row_type_combo->setCurrentIndex(combo_idx);
+    _row_type_combo->blockSignals(false);
+    _updateRowTypeDescription(combo_idx);
+    RowSourceSpec const target_rs = *_row_source;
     _populateRowSourceKeys();
+    *_row_source = target_rs;
+    _selectCurrentRowSourceItem();
     _refreshColumnList();
     _updateStatus(QStringLiteral("Table preset applied: %1 columns")
-                          .arg(static_cast<int>(_column_recipes.size())));
+                          .arg(static_cast<int>(_columns.size())));
 }
 
 void TensorDesigner::_onAddPresetClicked() {
-    if (_row_type == DesignerRowType::None) {
+    if (_row_source->kind == RowSourceKind::None) {
         QMessageBox::warning(this, QStringLiteral("No Row Source"),
-                             QStringLiteral("Please select a row source type first."));
+                             QStringLiteral("Please select a row source first."));
         return;
     }
 
-    auto registry = Neuralyzer::TensorDesign::createBuiltInColumnRecipePresetRegistry();
-    auto descriptors = registry.descriptors();
+    auto const registry = Neuralyzer::TensorDesign::createBuiltInColumnRecipePresetRegistry();
+    auto const descriptors = registry.descriptors();
     if (descriptors.empty()) {
         _updateStatus(QStringLiteral("No column presets are registered."));
         return;
@@ -542,11 +500,25 @@ void TensorDesigner::_onAddPresetClicked() {
 
     auto * preset_combo = new QComboBox(&dialog);
     for (auto const * descriptor: descriptors) {
+        if (descriptor->id() == "raster_events_relative") {
+            continue;
+        }
         preset_combo->addItem(
                 QString::fromStdString(descriptor->display_name()),
                 QString::fromStdString(descriptor->id()));
     }
     form->addRow(QStringLiteral("Preset"), preset_combo);
+
+    auto * modifier_combo = new QComboBox(&dialog);
+    modifier_combo->addItem(QStringLiteral("Full row / timestamp"), QString{});
+    modifier_combo->addItem(QStringLiteral("Interval start (1-tick onset)"), QStringLiteral("interval_start"));
+    modifier_combo->addItem(
+            QStringLiteral("Window around interval start [-pre, +post]"),
+            QStringLiteral("window_around_interval_start"));
+    modifier_combo->addItem(
+            QStringLiteral("Relative to interval start [window_start, window_end]"),
+            QStringLiteral("bind_interval_start"));
+    form->addRow(QStringLiteral("Row alignment"), modifier_combo);
 
     auto * description_label = new QLabel(&dialog);
     description_label->setWordWrap(true);
@@ -554,8 +526,6 @@ void TensorDesigner::_onAddPresetClicked() {
 
     auto * output_name_edit = new QLineEdit(&dialog);
     auto * source_key_edit = new QLineEdit(&dialog);
-    auto * binding_source_key_edit = new QLineEdit(&dialog);
-    auto * store_key_edit = new QLineEdit(QStringLiteral("row_alignment_time"), &dialog);
     auto * name_prefix_edit = new QLineEdit(&dialog);
     auto * source_keys_edit = new QLineEdit(&dialog);
     auto * pre_spin = new QSpinBox(&dialog);
@@ -573,19 +543,16 @@ void TensorDesigner::_onAddPresetClicked() {
 
     form->addRow(QStringLiteral("Output name"), output_name_edit);
     form->addRow(QStringLiteral("Source key"), source_key_edit);
-    form->addRow(QStringLiteral("Binding source key"), binding_source_key_edit);
-    form->addRow(QStringLiteral("Store key"), store_key_edit);
     form->addRow(QStringLiteral("Name prefix"), name_prefix_edit);
     form->addRow(QStringLiteral("Source keys (comma-separated)"), source_keys_edit);
-    form->addRow(QStringLiteral("Pre"), pre_spin);
-    form->addRow(QStringLiteral("Post"), post_spin);
+    form->addRow(QStringLiteral("Pre (ClockTicks)"), pre_spin);
+    form->addRow(QStringLiteral("Post (ClockTicks)"), post_spin);
     form->addRow(QStringLiteral("Window start"), window_start_spin);
     form->addRow(QStringLiteral("Window end"), window_end_spin);
 
     auto * hint_label = new QLabel(&dialog);
     hint_label->setWordWrap(true);
     form->addRow(QStringLiteral("Used fields"), hint_label);
-
     layout->addLayout(form);
 
     auto update_description = [&]() {
@@ -614,8 +581,6 @@ void TensorDesigner::_onAddPresetClicked() {
     Neuralyzer::TensorDesign::ColumnRecipePresetArgs args;
     args.output_name = output_name_edit->text().trimmed().toStdString();
     args.source_key = source_key_edit->text().trimmed().toStdString();
-    args.binding_source_key = binding_source_key_edit->text().trimmed().toStdString();
-    args.store_key = store_key_edit->text().trimmed().toStdString();
     args.name_prefix = name_prefix_edit->text().trimmed().toStdString();
     args.source_keys = parseSourceKeys(source_keys_edit->text());
     args.pre = pre_spin->value();
@@ -624,50 +589,47 @@ void TensorDesigner::_onAddPresetClicked() {
     args.window_end = window_end_spin->value();
 
     auto const preset_id = preset_combo->currentData().toString().toStdString();
-    auto expansion = registry.expand(preset_id, args);
-    if (!expansion.has_value()) {
+    auto const modifier_id = modifier_combo->currentData().toString().toStdString();
+    auto lowered = Neuralyzer::TensorDesign::expandPresetToColumnSpecs(preset_id, args, modifier_id);
+    if (!lowered.has_value()) {
         QMessageBox::warning(this, QStringLiteral("Preset Expansion Failed"),
-                             QStringLiteral("Required preset parameters are missing or invalid."));
+                             QStringLiteral("Required preset parameters or row alignment are invalid."));
         return;
     }
 
-    auto const added_count = expansion->columns.size();
-    for (auto & recipe: expansion->columns) {
-        _column_recipes.push_back(std::move(recipe));
+    std::size_t const added_count = lowered->size();
+    for (auto & col: *lowered) {
+        _columns.push_back(std::move(col));
     }
     _refreshColumnList();
     _updateStatus(QStringLiteral("Preset added: %1 columns total (+%2)")
-                          .arg(static_cast<int>(_column_recipes.size()))
+                          .arg(static_cast<int>(_columns.size()))
                           .arg(static_cast<int>(added_count)));
 }
 
 void TensorDesigner::_onRemoveColumnClicked() {
     auto * item = _column_list->currentItem();
-    if (!item) {
+    if (item == nullptr) {
         return;
     }
-
     int const row = _column_list->row(item);
-    if (row >= 0 && std::cmp_less(row, _column_recipes.size())) {
-        _column_recipes.erase(_column_recipes.begin() + row);
+    if (row >= 0 && std::cmp_less(row, _columns.size())) {
+        _columns.erase(_columns.begin() + row);
         _refreshColumnList();
         _updateStatus(QStringLiteral("Column removed: %1 columns remaining")
-                              .arg(static_cast<int>(_column_recipes.size())));
+                              .arg(static_cast<int>(_columns.size())));
     }
 }
 
 void TensorDesigner::_onEditColumnClicked() {
     auto * item = _column_list->currentItem();
-    if (!item) {
+    if (item == nullptr) {
         return;
     }
-
     int const row = _column_list->row(item);
-    if (row < 0 || std::cmp_greater_equal(row, _column_recipes.size())) {
+    if (row < 0 || std::cmp_greater_equal(row, _columns.size())) {
         return;
     }
-
-    // If a dialog is already open, just raise it
     if (_active_dialog) {
         _active_dialog->raise();
         _active_dialog->activateWindow();
@@ -676,13 +638,13 @@ void TensorDesigner::_onEditColumnClicked() {
 
     _pinInspectorForDialog();
 
-    auto * dialog = new ColumnConfigDialog(_data_manager,
-                                           _row_type,
-                                           _column_recipes[static_cast<size_t>(row)],
-                                           _operation_context,
-                                           _pipeline_library_dir,
-                                           _row_source_key,
-                                           this);
+    auto * dialog = new ColumnConfigDialog(
+            _data_manager,
+            *_row_source,
+            _columns[static_cast<std::size_t>(row)],
+            _operation_context,
+            _pipeline_library_dir,
+            this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowModality(Qt::NonModal);
     _active_dialog = dialog;
@@ -694,12 +656,11 @@ void TensorDesigner::_onEditColumnClicked() {
         _active_dialog = nullptr;
         _unpinInspectorAfterDialog();
     });
-
     dialog->show();
 }
 
-void TensorDesigner::_onColumnDoubleClicked(QListWidgetItem * item) {
-    if (item) {
+void TensorDesigner::_onColumnDoubleClicked(QListWidgetItem * const item) {
+    if (item != nullptr) {
         _onEditColumnClicked();
     }
 }
@@ -712,7 +673,6 @@ void TensorDesigner::_onSaveJsonClicked() {
     QString const file_path = QFileDialog::getSaveFileName(
             this, QStringLiteral("Save Configuration"),
             QString(), QStringLiteral("JSON Files (*.json)"));
-
     if (file_path.isEmpty()) {
         return;
     }
@@ -730,7 +690,6 @@ void TensorDesigner::_onLoadJsonClicked() {
     QString const file_path = QFileDialog::getOpenFileName(
             this, QStringLiteral("Load Configuration"),
             QString(), QStringLiteral("JSON Files (*.json)"));
-
     if (file_path.isEmpty()) {
         return;
     }
@@ -748,29 +707,20 @@ void TensorDesigner::_onLoadJsonClicked() {
 void TensorDesigner::_onDataFocusChanged(
         QString const & data_key,
         QString const & /*data_type*/) {
-
-    // If user focuses a data key that could be a column source, do nothing
-    // automatically — just update status to suggest it
     if (!data_key.isEmpty() && _data_manager) {
-        auto const type = _data_manager->getType(data_key.toStdString());
-        if (type == DM_DataType::Analog || type == DM_DataType::DigitalEvent ||
-            type == DM_DataType::DigitalInterval || type == DM_DataType::Line) {
-            _updateStatus(QStringLiteral("Focused: %1 — use 'Add Column' to include")
-                                  .arg(data_key));
+        DM_DataType const type = _data_manager->getType(data_key.toStdString());
+        if (isValidRowDataContainerType(type)) {
+            _updateStatus(QStringLiteral("Focused: %1 (%2) — use 'Add Column' to include")
+                                  .arg(data_key, toQString(dataTypeDisplayName(type))));
         }
     }
 }
-
-// =============================================================================
-// Private implementation
-// =============================================================================
 
 void TensorDesigner::_setupUi() {
     _main_layout = new QVBoxLayout(this);
     _main_layout->setContentsMargins(4, 4, 4, 4);
     _main_layout->setSpacing(6);
 
-    // === Row Source Section ===
     _row_section_label = new QLabel(QStringLiteral("<b>Row Source</b>"), this);
     _main_layout->addWidget(_row_section_label);
 
@@ -778,14 +728,12 @@ void TensorDesigner::_setupUi() {
     row_layout->setSpacing(4);
 
     _row_type_combo = new QComboBox(this);
-    _row_type_combo->addItem(QStringLiteral("(Select type...)"));
-    _row_type_combo->addItem(QStringLiteral("Interval Rows"));
-    _row_type_combo->addItem(QStringLiteral("Timestamp Rows"));
-    _row_type_combo->addItem(QStringLiteral("Ordinal Rows"));
-    _row_type_combo->addItem(QStringLiteral("Derived from Source"));
-    _row_type_combo->addItem(QStringLiteral("TimeFrame Rows"));
+    _row_type_combo->addItem(QStringLiteral("(Select source...)"));
+    _row_type_combo->addItem(QStringLiteral("Data Container"));
+    _row_type_combo->addItem(QStringLiteral("TimeFrame"));
+    _row_type_combo->addItem(QStringLiteral("Entity Group"));
     for (int i = 0; i < _row_type_combo->count(); ++i) {
-        _row_type_combo->setItemData(i, rowTypeDescription(i), Qt::ToolTipRole);
+        _row_type_combo->setItemData(i, rowSourceDescription(i), Qt::ToolTipRole);
     }
     _row_type_combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     row_layout->addWidget(_row_type_combo);
@@ -805,7 +753,6 @@ void TensorDesigner::_setupUi() {
     _row_info_label->setStyleSheet(QStringLiteral("color: gray; font-size: 11px;"));
     _main_layout->addWidget(_row_info_label);
 
-    // === Column Management Section ===
     _col_section_label = new QLabel(QStringLiteral("<b>Columns</b>"), this);
     _main_layout->addWidget(_col_section_label);
 
@@ -829,10 +776,8 @@ void TensorDesigner::_setupUi() {
     _col_button_layout->addWidget(_edit_col_btn);
     _col_button_layout->addWidget(_remove_col_btn);
     _col_button_layout->addStretch();
-
     _main_layout->addLayout(_col_button_layout);
 
-    // === Build / Config Section ===
     _action_layout = new QHBoxLayout();
     _action_layout->setSpacing(4);
 
@@ -844,10 +789,8 @@ void TensorDesigner::_setupUi() {
     _action_layout->addWidget(_build_btn);
     _action_layout->addWidget(_save_json_btn);
     _action_layout->addWidget(_load_json_btn);
-
     _main_layout->addLayout(_action_layout);
 
-    // === Status ===
     _status_label = new QLabel(this);
     _status_label->setStyleSheet(QStringLiteral("color: gray; font-size: 11px;"));
     _status_label->setWordWrap(true);
@@ -856,6 +799,7 @@ void TensorDesigner::_setupUi() {
     _main_layout->addStretch();
 
     _updateRowTypeDescription(_row_type_combo->currentIndex());
+    _populateRowSourceKeys();
 }
 
 void TensorDesigner::_connectSignals() {
@@ -887,218 +831,197 @@ void TensorDesigner::_populateRowSourceKeys() {
     _row_source_combo->blockSignals(true);
     _row_source_combo->clear();
 
-    if (!_data_manager) {
-        _row_source_combo->blockSignals(false);
-        return;
-    }
-
-    if (_row_type == DesignerRowType::Interval) {
-        auto keys = _data_manager->getKeys<DigitalIntervalSeries>();
-        for (auto const & key: keys) {
-            _row_source_combo->addItem(
-                    QString::fromStdString(key), QString::fromStdString(key));
-        }
-    } else if (_row_type == DesignerRowType::Timestamp) {
-        auto keys = _data_manager->getKeys<DigitalEventSeries>();
-        for (auto const & key: keys) {
-            _row_source_combo->addItem(
-                    QString::fromStdString(key), QString::fromStdString(key));
-        }
-    } else if (_row_type == DesignerRowType::DerivedFromSource) {
-        // Show all data sources that have timestamps (Analog, DigitalEvent,
-        // DigitalInterval) so the user can derive row timestamps from any of them.
-        auto all_keys = _data_manager->getAllKeys();
-        for (auto const & key: all_keys) {
-            auto const type = _data_manager->getType(key);
-            bool const has_timestamps = (type == DM_DataType::Analog ||
-                                         type == DM_DataType::DigitalEvent ||
-                                         type == DM_DataType::DigitalInterval ||
-                                         type == DM_DataType::Mask ||
-                                         type == DM_DataType::Line ||
-                                         type == DM_DataType::Points);
-            if (has_timestamps) {
-                auto type_str = QString::fromStdString(convert_data_type_to_string(type));
-                auto display = QString::fromStdString(key) +
-                               QStringLiteral(" [") + type_str + QStringLiteral("]");
+    if (_data_manager) {
+        if (_row_source->kind == RowSourceKind::DataContainer) {
+            for (auto const & key: _data_manager->getAllKeys()) {
+                DM_DataType const dt = _data_manager->getType(key);
+                if (!isValidRowDataContainerType(dt)) {
+                    continue;
+                }
+                QString const display = QString::fromStdString(key) +
+                                        QStringLiteral(" [") + toQString(dataTypeDisplayName(dt)) +
+                                        QStringLiteral("]");
                 _row_source_combo->addItem(display, QString::fromStdString(key));
             }
-        }
-    } else if (_row_type == DesignerRowType::TimeFrame) {
-        auto time_keys = _data_manager->getTimeFrameKeys();
-        for (auto const & key: time_keys) {
-            auto const key_string = key.str();
-            _row_source_combo->addItem(
-                    QString::fromStdString(key_string), QString::fromStdString(key_string));
+        } else if (_row_source->kind == RowSourceKind::TimeFrame) {
+            for (auto const & key: _data_manager->getTimeFrameKeys()) {
+                QString const key_qstr = QString::fromStdString(key.str());
+                _row_source_combo->addItem(key_qstr, key_qstr);
+            }
+        } else if (_row_source->kind == RowSourceKind::EntityGroup) {
+            if (auto const * groups = _data_manager->getEntityGroupManager(); groups != nullptr) {
+                for (auto const & desc: groups->getAllGroupDescriptors()) {
+                    QString const display =
+                            QStringLiteral("%1 (#%2, %3 members)")
+                                    .arg(QString::fromStdString(desc.name))
+                                    .arg(desc.id.id)
+                                    .arg(static_cast<qulonglong>(desc.entity_count));
+                    _row_source_combo->addItem(display, static_cast<qulonglong>(desc.id.id));
+                }
+            }
         }
     }
-    // For Ordinal, no source key needed
 
     _row_source_combo->blockSignals(false);
-
-    _row_source_combo->setVisible(_row_type == DesignerRowType::Interval ||
-                                  _row_type == DesignerRowType::Timestamp ||
-                                  _row_type == DesignerRowType::DerivedFromSource ||
-                                  _row_type == DesignerRowType::TimeFrame);
+    _row_source_combo->setVisible(_row_source->kind != RowSourceKind::None);
 
     if (_row_source_combo->count() > 0) {
         _onRowSourceKeyChanged(0);
     } else {
-        _row_source_key.clear();
         _row_info_label->setText(
-                _row_type == DesignerRowType::None
+                _row_source->kind == RowSourceKind::None
                         ? QStringLiteral("No row source selected")
-                        : QStringLiteral("No compatible data found for this row type"));
+                        : QStringLiteral("No compatible source found in workspace"));
+    }
+}
+
+void TensorDesigner::_selectCurrentRowSourceItem() {
+    for (int i = 0; i < _row_source_combo->count(); ++i) {
+        QVariant const item = _row_source_combo->itemData(i);
+        bool matches = false;
+        if (_row_source->kind == RowSourceKind::DataContainer) {
+            matches = (item.toString().toStdString() == _row_source->data_key);
+        } else if (_row_source->kind == RowSourceKind::TimeFrame) {
+            matches = (item.toString().toStdString() == _row_source->time_key);
+        } else if (_row_source->kind == RowSourceKind::EntityGroup) {
+            matches = (item.toULongLong() == _row_source->group_id);
+        }
+        if (matches) {
+            _row_source_combo->blockSignals(true);
+            _row_source_combo->setCurrentIndex(i);
+            _row_source_combo->blockSignals(false);
+            _onRowSourceKeyChanged(i);
+            return;
+        }
     }
 }
 
 void TensorDesigner::_refreshColumnList() {
     _column_list->clear();
-    for (auto const & recipe: _column_recipes) {
-        QString text = QString::fromStdString(recipe.column_name);
-        if (!recipe.source_key.empty()) {
-            text += QStringLiteral(" [src: %1]").arg(QString::fromStdString(recipe.source_key));
-        }
-        if (recipe.interval_property.has_value()) {
-            text += QStringLiteral(" (interval property)");
-        } else if (!recipe.source_key.empty() && _data_manager) {
-            auto const src_type = _data_manager->getType(recipe.source_key);
-            if (src_type != DM_DataType::Unknown) {
-                text += QStringLiteral(" \u2192 %1").arg(QString::fromStdString(convert_data_type_to_string(src_type)));
-            }
-        }
-        _column_list->addItem(text);
+    for (auto const & col: _columns) {
+        _column_list->addItem(describeColumnSpec(col, _data_manager.get()));
     }
 }
 
 void TensorDesigner::_buildTensor() {
-    if (_column_recipes.empty()) {
+    if (_columns.empty()) {
         _updateStatus(QStringLiteral("No columns configured. Add at least one column."));
         return;
     }
-
-    if (_row_type == DesignerRowType::None) {
-        _updateStatus(QStringLiteral("Please select a row source type."));
+    if (_row_source->kind == RowSourceKind::None || !_data_manager) {
+        _updateStatus(QStringLiteral("Please select a row source."));
         return;
     }
-
     if (_tensor_key.empty()) {
         _tensor_key = "designed_tensor_" +
                       std::to_string(
                               std::chrono::steady_clock::now().time_since_epoch().count());
     }
 
-    // Pin the inspector so SelectionContext / feature-table refreshes during
-    // setData() do not tear down this widget while the build is in flight.
     _pinInspectorForDialog();
 
-    Neuralyzer::TensorDesign::TensorDesignSpec spec;
+    DesignSpec spec;
     spec.tensor_key = _tensor_key;
-    spec.row_type = toTensorDesignRowType(_row_type);
-    if (_row_type == DesignerRowType::TimeFrame) {
-        spec.row_time_key = _row_source_key;
-    } else {
-        spec.row_source_key = _row_source_key;
-    }
-    spec.columns = _column_recipes;
+    spec.row_source = *_row_source;
+    spec.columns = _columns;
 
-    auto built = Neuralyzer::TensorDesign::buildTensor(*_data_manager, spec);
-    if (!built.has_value()) {
+    auto plan = CompiledTensorDesignPlan::compile(*_data_manager, spec);
+    if (!plan.has_value()) {
         _unpinInspectorAfterDialog();
-        _updateStatus(QStringLiteral("Build failed. Check row source and column configuration."));
+        _updateStatus(QStringLiteral("Compile failed: %1")
+                              .arg(QString::fromStdString(plan.error().message)));
         return;
     }
 
-    auto const output_time_key = Neuralyzer::TensorDesign::resolveOutputTimeKey(*_data_manager, spec);
+    auto prev_tensor = _data_manager->getData<TensorData>(_tensor_key);
+    auto built = prev_tensor ? plan->rebuildLazy(*_data_manager, *prev_tensor)
+                             : plan->buildLazy(*_data_manager);
+    if (!built.has_value()) {
+        _unpinInspectorAfterDialog();
+        _updateStatus(QStringLiteral("Build failed: %1")
+                              .arg(QString::fromStdString(built.error().message)));
+        return;
+    }
+
+    auto const output_time_key =
+            Neuralyzer::TensorDesign::resolveOutputTimeKey(*_data_manager, spec);
     if (!output_time_key.has_value()) {
         _unpinInspectorAfterDialog();
         _updateStatus(QStringLiteral(
-                "Build succeeded but registration failed: no valid output TimeKey. "
-                "Ensure the row source is assigned to a TimeFrame."));
+                "Build succeeded but registration failed: no valid output TimeKey."));
         return;
     }
 
     spec.output_time_key = output_time_key->str();
 
-    auto const num_rows = built->numRows();
-    auto const column_count = _column_recipes.size();
-    auto const tensor_key = _tensor_key;
-    auto tensor_ptr = std::make_shared<TensorData>(std::move(built.value()));
+    std::size_t const num_rows = built->numRows();
+    std::size_t const column_count = built->numColumns();
+    std::string const tensor_key = _tensor_key;
+    auto tensor_ptr = std::make_shared<TensorData>(std::move(*built));
     auto dm = _data_manager;
-    auto const & time_key = output_time_key.value();
+    TimeKey const & time_key = *output_time_key;
 
-    // Defer registration so DataManager observer callbacks (feature table refresh,
-    // inspector deletion checks) do not run while this click handler is unwinding.
     QPointer<TensorDesigner> const guard(this);
-    QTimer::singleShot(0, this, [guard, dm, spec, tensor_key, tensor_ptr, time_key, num_rows, column_count]() {
-        if (!guard || !dm) {
-            return;
-        }
+    QTimer::singleShot(
+            0,
+            this,
+            [guard, dm, spec, tensor_key, tensor_ptr, time_key, num_rows, column_count]() {
+                if (!guard || !dm) {
+                    return;
+                }
 
-        static_cast<void>(Neuralyzer::TensorDesign::registerDesignedTensor(
-                *dm, tensor_ptr, spec, time_key));
+                static_cast<void>(Neuralyzer::TensorDesign::registerDesignedTensor(
+                        *dm, tensor_ptr, spec, time_key));
 
-        auto const registered = dm->getData<TensorData>(tensor_key);
-        if (!registered || dm->getTimeKey(tensor_key).empty()) {
-            guard->_unpinInspectorAfterDialog();
-            guard->_updateStatus(QStringLiteral(
-                                         "Build succeeded but registration failed for '%1'. "
-                                         "Check TimeFrame assignment and duplicate data keys.")
-                                         .arg(QString::fromStdString(tensor_key)));
-            return;
-        }
+                auto const registered = dm->getData<TensorData>(tensor_key);
+                if (!registered || dm->getTimeKey(tensor_key).empty()) {
+                    guard->_unpinInspectorAfterDialog();
+                    guard->_updateStatus(
+                            QStringLiteral("Build succeeded but registration failed for '%1'.")
+                                    .arg(QString::fromStdString(tensor_key)));
+                    return;
+                }
 
-        guard->_updateStatus(QStringLiteral("Tensor built: %1 rows × %2 columns → '%3'")
-                                     .arg(static_cast<int>(num_rows))
-                                     .arg(static_cast<int>(column_count))
-                                     .arg(QString::fromStdString(tensor_key)));
+                guard->_updateStatus(
+                        QStringLiteral("Tensor built: %1 rows × %2 columns → '%3'")
+                                .arg(static_cast<int>(num_rows))
+                                .arg(static_cast<int>(column_count))
+                                .arg(QString::fromStdString(tensor_key)));
 
-        emit guard->tensorCreated(QString::fromStdString(tensor_key));
-        guard->_unpinInspectorAfterDialog();
-    });
+                emit guard->tensorCreated(QString::fromStdString(tensor_key));
+                guard->_unpinInspectorAfterDialog();
+            });
 }
 
 void TensorDesigner::_updateStatus(QString const & message) {
     _status_label->setText(message);
 }
 
-// =============================================================================
-// Dialog result handlers
-// =============================================================================
-
 void TensorDesigner::_onDialogAcceptedAdd() {
-    if (!_active_dialog) return;
-
-    auto recipes = _active_dialog->getRecipes();
-    for (auto & recipe: recipes) {
-        if (recipe.column_name.empty()) {
-            recipe.column_name = "column_" + std::to_string(_column_recipes.size());
-        }
-        _column_recipes.push_back(std::move(recipe));
+    if (!_active_dialog) {
+        return;
     }
+    ColumnSpec col = _active_dialog->getColumnSpec();
+    if (col.name.empty()) {
+        col.name = "column_" + std::to_string(_columns.size());
+    }
+    _columns.push_back(std::move(col));
     _refreshColumnList();
-    _updateStatus(QStringLiteral("Column(s) added: %1 columns total")
-                          .arg(static_cast<int>(_column_recipes.size())));
+    _updateStatus(QStringLiteral("Column added: %1 columns total")
+                          .arg(static_cast<int>(_columns.size())));
 }
 
-void TensorDesigner::_onDialogAcceptedEdit(int row) {
-    if (!_active_dialog) return;
-    if (row < 0 || std::cmp_greater_equal(row, _column_recipes.size())) return;
-
-    auto recipes = _active_dialog->getRecipes();
-    if (recipes.empty()) return;
-
-    _column_recipes[static_cast<size_t>(row)] = std::move(recipes[0]);
-    if (recipes.size() > 1) {
-        _column_recipes.insert(_column_recipes.begin() + row + 1,
-                               std::make_move_iterator(recipes.begin() + 1),
-                               std::make_move_iterator(recipes.end()));
+void TensorDesigner::_onDialogAcceptedEdit(int const row) {
+    if (!_active_dialog || row < 0 || std::cmp_greater_equal(row, _columns.size())) {
+        return;
     }
+    ColumnSpec col = _active_dialog->getColumnSpec();
+    if (col.name.empty()) {
+        col.name = _columns[static_cast<std::size_t>(row)].name;
+    }
+    _columns[static_cast<std::size_t>(row)] = std::move(col);
     _refreshColumnList();
 }
-
-// =============================================================================
-// Inspector pin helpers
-// =============================================================================
 
 void TensorDesigner::_pinInspectorForDialog() {
     if (_inspector_state) {

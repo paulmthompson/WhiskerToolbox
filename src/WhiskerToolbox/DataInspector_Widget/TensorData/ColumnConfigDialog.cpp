@@ -1,27 +1,31 @@
+/**
+ * @file ColumnConfigDialog.cpp
+ * @brief Implementation of `ColumnConfigDialog` `ColumnSpec` authoring and type-chain validation
+ */
 #include "ColumnConfigDialog.hpp"
 
-#include "TensorDesigner.hpp"// For DesignerRowType
-
 #include "DataManager/DataManager.hpp"
+#include "DataManager/DataManagerTypes.hpp"
+#include "DataManager/utils/DataTypeIndexBridge.hpp"
+#include "EditorState/OperationContext.hpp"
+#include "TensorDesign/CompiledTensorDesignPlan.hpp"
+#include "TensorDesign/TensorDesignSpec.hpp"
+#include "TransformsV2_Widget/UI/PipelineLibraryDialog.hpp"
 
 //https://stackoverflow.com/questions/72533139/libtorch-errors-when-used-with-qt-opencv-and-point-cloud-library
 #undef slots
-#include "TransformsV2/core/TensorColumnBuilders.hpp"
-#define slots Q_SLOTS
-
-#include <nlohmann/json.hpp>
-
-//https://stackoverflow.com/questions/72533139/libtorch-errors-when-used-with-qt-opencv-and-point-cloud-library
-#undef slots
+#include "Tensors/TensorData.hpp"
+#include "TimeFrame/interval_data.hpp"
+#include "TransformsV2/core/TypeChainResolver.hpp"
+#include "TransformsV2/extension/gatherResult/GatherPipelineExecutor.hpp"
+#include "TransformsV2/io/PipelineDescriptor.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
 #define slots Q_SLOTS
 
-#include "AutoParamWidget/AutoParamWidget.hpp"
-#include "EditorState/OperationContext.hpp"
-#include "TransformsV2_Widget/UI/PipelineLibraryDialog.hpp"
+#include <nlohmann/json.hpp>
+#include <rfl/json.hpp>
+
 #include <QCheckBox>
-
-
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -33,28 +37,207 @@
 #include <QTextEdit>
 #include <QVBoxLayout>
 
-using namespace Neuralyzer::TensorBuilders;
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
 
-// =============================================================================
-// Construction
-// =============================================================================
+namespace {
+
+using Neuralyzer::TensorDesign::ColumnSpec;
+using Neuralyzer::TensorDesign::CompiledTensorDesignPlan;
+using Neuralyzer::TensorDesign::RowSourceKind;
+using Neuralyzer::TensorDesign::RowSourceSpec;
+using Neuralyzer::Transforms::V2::ExternalSourceTypeLookupFn;
+using Neuralyzer::Transforms::V2::RowInputDescriptor;
+using Neuralyzer::Transforms::V2::TransformPipeline;
+using Neuralyzer::Transforms::V2::Examples::PipelineDescriptor;
+
+[[nodiscard]] std::optional<PipelineDescriptor> tryParseDescriptorJson(
+        std::string const & text,
+        QString * error_out) {
+    if (text.empty()) {
+        return PipelineDescriptor{};
+    }
+    auto const parsed = nlohmann::json::parse(text, nullptr, /*allow_exceptions=*/false);
+    if (parsed.is_discarded() || !parsed.is_object()) {
+        if (error_out != nullptr) {
+            *error_out = QStringLiteral("Pipeline JSON must be a valid JSON object.");
+        }
+        return std::nullopt;
+    }
+    auto desc = rfl::json::read<PipelineDescriptor>(parsed.dump());
+    if (!desc) {
+        if (error_out != nullptr) {
+            *error_out = QStringLiteral("Pipeline schema error: ") +
+                         QString::fromStdString(desc.error().what());
+        }
+        return std::nullopt;
+    }
+    return std::move(desc.value());
+}
+
+[[nodiscard]] QString prettyFormatPipelineJson(std::string const & raw_json) {
+    auto const parsed = nlohmann::json::parse(raw_json, nullptr, /*allow_exceptions=*/false);
+    if (!parsed.is_discarded()) {
+        return QString::fromStdString(parsed.dump(2));
+    }
+    return QString::fromStdString(raw_json);
+}
+
+[[nodiscard]] QString summarizePipeline(TransformPipeline const & pipeline) {
+    QString detail;
+    if (!pipeline.empty()) {
+        detail += QString::number(pipeline.size()) + QStringLiteral(" transform step(s)");
+    }
+    if (auto const & rr = pipeline.getRangeReduction(); rr.has_value()) {
+        if (!detail.isEmpty()) {
+            detail += QStringLiteral(", ");
+        }
+        detail += QStringLiteral("range reduction: ") + QString::fromStdString(rr->reduction_name);
+    }
+    return detail.isEmpty() ? QStringLiteral("passthrough") : detail;
+}
+
+[[nodiscard]] ExternalSourceTypeLookupFn makeSourceTypeLookup(DataManager const * const dm) {
+    return [dm](std::string_view const source_key, EntityId const resolved_id)
+                   -> std::optional<std::type_index> {
+        if (dm == nullptr) {
+            return std::nullopt;
+        }
+        DM_DataType const dt = resolved_id.isValid()
+                                       ? dm->getType(resolved_id)
+                                       : dm->getType(std::string{source_key});
+        return Neuralyzer::TypeTraits::tryDmDataTypeToContainerTypeIndex(dt);
+    };
+}
+
+[[nodiscard]] bool validateDirectRowColumn(
+        RowInputDescriptor const & row_desc,
+        TransformPipeline const & pipeline,
+        ExternalSourceTypeLookupFn const & lookup,
+        QString * out_msg) {
+    auto const chain =
+            Neuralyzer::Transforms::V2::resolveRowPipelineTypeChain(row_desc, pipeline, lookup);
+    if (!chain.all_valid ||
+        !Neuralyzer::Transforms::V2::rowPipelineProducesColumnBlock(row_desc, pipeline, lookup)) {
+        if (out_msg != nullptr) {
+            *out_msg = QStringLiteral(
+                    "Row pipeline does not type-check to a scalar float or 2D TensorData column.");
+        }
+        return false;
+    }
+    if (out_msg != nullptr) {
+        *out_msg = QStringLiteral("\u2713 Valid direct row pipeline: ") + summarizePipeline(pipeline);
+    }
+    return true;
+}
+
+[[nodiscard]] bool validateExternalSourceColumn(
+        DataManager const & dm,
+        std::optional<RowInputDescriptor> const & row_desc,
+        std::string const & source_key,
+        std::optional<TransformPipeline> const & win_pipeline,
+        TransformPipeline const & pipeline,
+        ExternalSourceTypeLookupFn const & lookup,
+        QString * out_msg) {
+    auto const target_type_opt =
+            Neuralyzer::TypeTraits::tryDmDataTypeToContainerTypeIndex(dm.getType(source_key));
+    if (!target_type_opt.has_value()) {
+        if (out_msg != nullptr) {
+            *out_msg = QStringLiteral("Source key '%1' was not found in DataManager.")
+                               .arg(QString::fromStdString(source_key));
+        }
+        return false;
+    }
+    std::type_index const target_type = *target_type_opt;
+
+    bool const has_non_empty_win = win_pipeline.has_value() && !win_pipeline->empty();
+    if (has_non_empty_win && row_desc.has_value()) {
+        auto const w_chain = Neuralyzer::Transforms::V2::resolveRowPipelineTypeChain(
+                *row_desc, *win_pipeline, lookup);
+        if (!w_chain.all_valid || win_pipeline->hasRangeReduction() ||
+            w_chain.output_element_type != std::type_index(typeid(ClockTicksInterval))) {
+            if (out_msg != nullptr) {
+                *out_msg = QStringLiteral(
+                        "Window pipeline must map each row element to ClockTicksInterval.");
+            }
+            return false;
+        }
+    }
+
+    auto const target_chain =
+            Neuralyzer::Transforms::V2::resolvePipelineTypeChain(target_type, pipeline);
+    if (!target_chain.all_valid) {
+        if (out_msg != nullptr) {
+            *out_msg = QStringLiteral("Column pipeline steps do not match source container type.");
+        }
+        return false;
+    }
+
+    bool const produces_block =
+            !has_non_empty_win && !pipeline.hasRangeReduction() &&
+            ((pipeline.empty() && target_type == std::type_index(typeid(TensorData))) ||
+             target_chain.output_container_type == std::type_index(typeid(TensorData)));
+    bool const produces_float =
+            Neuralyzer::Transforms::V2::pipelineProducesFloat(target_type, pipeline);
+    if (!produces_block && !produces_float) {
+        if (out_msg != nullptr) {
+            *out_msg = QStringLiteral(
+                    "External source pipeline must produce a float scalar, float series, or 2D TensorData.");
+        }
+        return false;
+    }
+
+    if (row_desc.has_value() && !produces_block) {
+        bool const is_clock_rows =
+                !has_non_empty_win && !pipeline.hasRangeReduction() &&
+                row_desc->dereferenced_value_type == std::type_index(typeid(ClockTicks));
+        bool const is_interval_gather =
+                (has_non_empty_win ||
+                 row_desc->dereferenced_value_type == std::type_index(typeid(ClockTicksInterval))) &&
+                Neuralyzer::Gather::supportsIntervalGather(target_type);
+        if (!is_clock_rows && !is_interval_gather) {
+            if (out_msg != nullptr) {
+                *out_msg = QStringLiteral(
+                        "Non-interval row source requires a window_pipeline (or ClockTicks row axis for bulk float sampling).");
+            }
+            return false;
+        }
+    }
+
+    if (out_msg != nullptr) {
+        *out_msg = QStringLiteral("\u2713 Valid source pipeline: ") + summarizePipeline(pipeline);
+    }
+    return true;
+}
+
+}// namespace
 
 ColumnConfigDialog::ColumnConfigDialog(
         std::shared_ptr<DataManager> data_manager,
-        DesignerRowType row_type,
-        EditorLib::OperationContext * operation_context,
+        EditorLib::OperationContext * const operation_context,
         QString pipeline_library_dir,
-        std::string row_source_key,
-        QWidget * parent)
+        QWidget * const parent)
+    : ColumnConfigDialog(
+              std::move(data_manager),
+              RowSourceSpec{},
+              operation_context,
+              std::move(pipeline_library_dir),
+              parent) {}
+
+ColumnConfigDialog::ColumnConfigDialog(
+        std::shared_ptr<DataManager> data_manager,
+        RowSourceSpec const & row_source,
+        EditorLib::OperationContext * const operation_context,
+        QString pipeline_library_dir,
+        QWidget * const parent)
     : QDialog(parent),
       _data_manager(std::move(data_manager)),
-      _row_type(row_type),
-      _row_source_key(std::move(row_source_key)),
+      _row_source(std::make_unique<RowSourceSpec>(row_source)),
       _operation_context(operation_context),
       _requester_id(EditorLib::EditorInstanceId::generate().toString()),
       _pipeline_library_dir(std::move(pipeline_library_dir)) {
-    _modifier_registry = Neuralyzer::TensorDesign::createBuiltInRowModifierRegistry();
-    _aggregator_registry = Neuralyzer::TensorDesign::createBuiltInColumnAggregatorRegistry();
     _setupUi();
     _connectSignals();
     _populateSourceKeys();
@@ -62,178 +245,180 @@ ColumnConfigDialog::ColumnConfigDialog(
 
 ColumnConfigDialog::ColumnConfigDialog(
         std::shared_ptr<DataManager> data_manager,
-        DesignerRowType row_type,
-        ColumnRecipe const & recipe,
-        EditorLib::OperationContext * operation_context,
+        RowSourceSpec const & row_source,
+        ColumnSpec const & column,
+        EditorLib::OperationContext * const operation_context,
         QString pipeline_library_dir,
-        std::string row_source_key,
-        QWidget * parent)
-    : QDialog(parent),
-      _data_manager(std::move(data_manager)),
-      _row_type(row_type),
-      _row_source_key(std::move(row_source_key)),
-      _operation_context(operation_context),
-      _requester_id(EditorLib::EditorInstanceId::generate().toString()),
-      _pipeline_library_dir(std::move(pipeline_library_dir)) {
-    _modifier_registry = Neuralyzer::TensorDesign::createBuiltInRowModifierRegistry();
-    _aggregator_registry = Neuralyzer::TensorDesign::createBuiltInColumnAggregatorRegistry();
-    _setupUi();
-    _connectSignals();
-    _populateSourceKeys();
-    _applyRecipe(recipe);
+        QWidget * const parent)
+    : ColumnConfigDialog(
+              std::move(data_manager),
+              row_source,
+              operation_context,
+              std::move(pipeline_library_dir),
+              parent) {
+    _applyColumnSpec(column);
 }
 
 ColumnConfigDialog::~ColumnConfigDialog() {
     _cleanupPendingOperation();
 }
 
-// =============================================================================
-// Public API
-// =============================================================================
-
-std::vector<ColumnRecipe> ColumnConfigDialog::getRecipes() const {
-    // Interval property takes priority — no pipeline needed
-    if (_interval_property_group && _interval_property_group->isChecked()) {
-        ColumnRecipe recipe;
-        recipe.column_name = _name_edit->text().toStdString();
-        // Source key is optional for interval property, but we can set it if selected
-        int const source_idx = _source_combo->currentIndex();
-        if (source_idx >= 0) {
-            recipe.source_key = _source_combo->currentData().toString().toStdString();
-        }
-
-        int const prop_idx = _interval_property_combo->currentIndex();
-        switch (prop_idx) {
-            case 0:
-                recipe.interval_property = IntervalProperty::Start;
-                break;
-            case 1:
-                recipe.interval_property = IntervalProperty::End;
-                break;
-            case 2:
-                recipe.interval_property = IntervalProperty::Duration;
-                break;
-            default:
-                break;
-        }
-        recipe.pipeline_json.clear();
-        return {recipe};
+ColumnSpec ColumnConfigDialog::getColumnSpec() const {
+    ColumnSpec spec;
+    spec.name = _name_edit->text().trimmed().toStdString();
+    if (_source_combo->currentIndex() >= 0) {
+        spec.source_key = _source_combo->currentData().toString().toStdString();
     }
+    spec.half_open = !spec.source_key.empty() && _half_open_check->isChecked();
 
-    if (_advanced_mode_check && !_advanced_mode_check->isChecked()) {
-        // Preset mode
-        Neuralyzer::TensorDesign::ColumnRecipePresetArgs args;
-        args.source_key = _source_combo->currentIndex() >= 0 ? _source_combo->currentData().toString().toStdString() : "";
-        args.output_name = _name_edit->text().toStdString();
-
-        std::string row_pipeline_json;
-        std::vector<Neuralyzer::TensorBuilders::PipelineValueBindingRecipe> bindings;
-
-        if (_row_modifier_check->isChecked()) {
-            auto const mod_id = _row_modifier_combo->currentData().toString().toStdString();
-            if (auto const * mod_desc = _modifier_registry.find(mod_id)) {
-                auto params_json = _row_modifier_params->toJson();
-                auto parsed_params = nlohmann::json::parse(params_json);
-                auto mod_args_opt = Neuralyzer::TensorDesign::parseColumnRecipePresetArgs(parsed_params);
-                if (mod_args_opt) {
-                    mod_args_opt->source_key = args.source_key;
-                    mod_args_opt->output_name = args.output_name;
-                    if (mod_id == "bind_interval_start" && !_row_source_key.empty()) {
-                        mod_args_opt->binding_source_key = _row_source_key;
-                    }
-                    if (auto mod_exp = mod_desc->expand(*mod_args_opt)) {
-                        row_pipeline_json = mod_exp->row_pipeline_json;
-                        bindings = mod_exp->pipeline_value_bindings;
-                    }
-                }
+    if (!spec.source_key.empty()) {
+        std::string const win_text = _window_pipeline_edit->toPlainText().trimmed().toStdString();
+        if (!win_text.empty()) {
+            if (auto win_desc = tryParseDescriptorJson(win_text, nullptr);
+                win_desc.has_value() && !win_desc->steps.empty()) {
+                spec.window_pipeline = std::move(*win_desc);
             }
         }
-
-        auto const agg_id = _aggregator_combo->currentData().toString().toStdString();
-        if (auto const * agg_desc = _aggregator_registry.find(agg_id)) {
-            auto params_json = _aggregator_params->toJson();
-            auto parsed_params = nlohmann::json::parse(params_json);
-            auto agg_args_opt = Neuralyzer::TensorDesign::parseColumnRecipePresetArgs(parsed_params);
-            if (agg_args_opt) {
-                agg_args_opt->source_key = args.source_key;
-                agg_args_opt->output_name = args.output_name;
-                if (!_row_source_key.empty() && agg_args_opt->binding_source_key.empty()) {
-                    agg_args_opt->binding_source_key = _row_source_key;
-                }
-                if (auto agg_exp = agg_desc->expand(*agg_args_opt)) {
-                    auto cols = std::move(agg_exp->columns);
-                    for (auto & col: cols) {
-                        col.row_pipeline_json = row_pipeline_json;
-                        col.pipeline_value_bindings = bindings;
-                    }
-                    return cols;
-                }
-            }
-        }
-
-        return {};
     }
 
-    // Advanced mode
-    ColumnRecipe recipe;
-    recipe.column_name = _name_edit->text().toStdString();
-
-    // Source key
-    int const source_idx = _source_combo->currentIndex();
-    if (source_idx >= 0) {
-        recipe.source_key = _source_combo->currentData().toString().toStdString();
+    std::string const pipe_text = _pipeline_json_edit->toPlainText().trimmed().toStdString();
+    if (auto pipe_desc = tryParseDescriptorJson(pipe_text, nullptr); pipe_desc.has_value()) {
+        spec.pipeline = std::move(*pipe_desc);
     }
-
-    // Pipeline JSON
-    recipe.pipeline_json = _pipeline_json_edit->toPlainText().trimmed().toStdString();
-
-    return {recipe};
+    return spec;
 }
 
-// =============================================================================
-// Slots
-// =============================================================================
+bool ColumnConfigDialog::validateCurrentSpec(QString * const diagnostic_out) const {
+    std::string const source_key =
+            _source_combo->currentIndex() >= 0
+                    ? _source_combo->currentData().toString().toStdString()
+                    : std::string{};
+
+    QString parse_err;
+    std::string const pipe_text = _pipeline_json_edit->toPlainText().trimmed().toStdString();
+    auto const pipe_desc = tryParseDescriptorJson(pipe_text, &parse_err);
+    if (!pipe_desc.has_value()) {
+        if (diagnostic_out != nullptr) {
+            *diagnostic_out = parse_err;
+        }
+        return false;
+    }
+    auto loaded_pipe = Neuralyzer::Transforms::V2::Examples::loadPipelineFromDescriptor(
+            *pipe_desc, /*allow_empty=*/true);
+    if (!loaded_pipe) {
+        if (diagnostic_out != nullptr) {
+            *diagnostic_out = QStringLiteral("Pipeline load error: ") +
+                              QString::fromStdString(loaded_pipe.error().what());
+        }
+        return false;
+    }
+
+    std::optional<TransformPipeline> loaded_win;
+    std::string const win_text = _window_pipeline_edit->toPlainText().trimmed().toStdString();
+    if (!win_text.empty()) {
+        if (source_key.empty()) {
+            if (diagnostic_out != nullptr) {
+                *diagnostic_out = QStringLiteral(
+                        "Window pipeline requires selecting an external Data Source.");
+            }
+            return false;
+        }
+        auto const win_desc = tryParseDescriptorJson(win_text, &parse_err);
+        if (!win_desc.has_value()) {
+            if (diagnostic_out != nullptr) {
+                *diagnostic_out = QStringLiteral("Window pipeline: ") + parse_err;
+            }
+            return false;
+        }
+        auto win_res = Neuralyzer::Transforms::V2::Examples::loadPipelineFromDescriptor(
+                *win_desc, /*allow_empty=*/true);
+        if (!win_res) {
+            if (diagnostic_out != nullptr) {
+                *diagnostic_out = QStringLiteral("Window pipeline load error: ") +
+                                  QString::fromStdString(win_res.error().what());
+            }
+            return false;
+        }
+        loaded_win = std::move(win_res.value());
+    }
+
+    std::optional<RowInputDescriptor> row_desc;
+    if (_data_manager && _row_source && _row_source->kind != RowSourceKind::None) {
+        auto desc_res = CompiledTensorDesignPlan::describeRowSource(*_data_manager, *_row_source);
+        if (!desc_res.has_value()) {
+            if (diagnostic_out != nullptr) {
+                *diagnostic_out = QStringLiteral("Row source error: ") +
+                                  QString::fromStdString(desc_res.error().message);
+            }
+            return false;
+        }
+        row_desc = *desc_res;
+    }
+
+    auto const lookup = makeSourceTypeLookup(_data_manager.get());
+    if (source_key.empty()) {
+        if (!row_desc.has_value()) {
+            if (diagnostic_out != nullptr) {
+                *diagnostic_out =
+                        QStringLiteral("\u2713 Valid pipeline syntax: ") +
+                        summarizePipeline(loaded_pipe.value());
+            }
+            return true;
+        }
+        return validateDirectRowColumn(*row_desc, loaded_pipe.value(), lookup, diagnostic_out);
+    }
+
+    if (!_data_manager) {
+        if (diagnostic_out != nullptr) {
+            *diagnostic_out =
+                    QStringLiteral("\u2713 Valid pipeline syntax: ") +
+                    summarizePipeline(loaded_pipe.value());
+        }
+        return true;
+    }
+    return validateExternalSourceColumn(
+            *_data_manager, row_desc, source_key, loaded_win,
+            loaded_pipe.value(), lookup, diagnostic_out);
+}
 
 void ColumnConfigDialog::_onSourceKeyChanged(int /*index*/) {
-    // Update the source type label
-    int const source_idx = _source_combo->currentIndex();
-    if (source_idx >= 0 && _data_manager) {
-        auto const source_key = _source_combo->currentData().toString().toStdString();
-        auto const source_type = _data_manager->getType(source_key);
+    std::string const source_key =
+            _source_combo->currentIndex() >= 0
+                    ? _source_combo->currentData().toString().toStdString()
+                    : std::string{};
+    if (!source_key.empty() && _data_manager) {
+        DM_DataType const dt = _data_manager->getType(source_key);
         _source_type_label->setText(
-                QString::fromStdString(convert_data_type_to_string(source_type)));
+                QString::fromUtf8(dataTypeDisplayName(dt).data(),
+                                  static_cast<qsizetype>(dataTypeDisplayName(dt).size())));
     } else {
-        _source_type_label->clear();
+        _source_type_label->setText(QStringLiteral("Direct row pipeline (no external container)"));
     }
+    _updateSourceDependentControls();
     _updateAutoName();
-    _updateAggregatorOptions();
 }
 
 void ColumnConfigDialog::_onColumnNameEdited(QString const & /*text*/) {
-    _auto_name = false;// User typed a custom name
+    _auto_name = false;
 }
 
 void ColumnConfigDialog::_updateAutoName() {
     if (!_auto_name) {
         return;
     }
-
     QString name;
-    if (_interval_property_group && _interval_property_group->isChecked()) {
-        name = QString::fromStdString(_row_source_key);
-    } else {
-        int const source_idx = _source_combo->currentIndex();
-        if (source_idx >= 0) {
-            name = _source_combo->currentData().toString();
+    if (_source_combo->currentIndex() >= 0) {
+        name = _source_combo->currentData().toString();
+    }
+    if (name.isEmpty() && _row_source) {
+        if (_row_source->kind == RowSourceKind::DataContainer) {
+            name = QString::fromStdString(_row_source->data_key);
+        } else if (_row_source->kind == RowSourceKind::TimeFrame) {
+            name = QString::fromStdString(_row_source->time_key);
+        } else if (_row_source->kind == RowSourceKind::EntityGroup) {
+            name = QStringLiteral("group_%1").arg(_row_source->group_id);
         }
     }
-
-    // If interval property is active, append property name
-    if (_interval_property_group && _interval_property_group->isChecked()) {
-        if (!name.isEmpty()) name += QStringLiteral("_");
-        name += _interval_property_combo->currentText();
-    }
-
     name.replace(QStringLiteral(" "), QStringLiteral("_"));
 
     _name_edit->blockSignals(true);
@@ -241,141 +426,20 @@ void ColumnConfigDialog::_updateAutoName() {
     _name_edit->blockSignals(false);
 }
 
-
-Neuralyzer::TensorDesign::EffectiveRowType ColumnConfigDialog::_getBaseEffectiveRowType() const {
-    if (_row_type == DesignerRowType::Interval) return Neuralyzer::TensorDesign::EffectiveRowType::Interval;
-    if (_row_type == DesignerRowType::Timestamp || _row_type == DesignerRowType::DerivedFromSource || _row_type == DesignerRowType::TimeFrame) return Neuralyzer::TensorDesign::EffectiveRowType::Timestamp;
-    return Neuralyzer::TensorDesign::EffectiveRowType::Unchanged;
+void ColumnConfigDialog::_updateSourceDependentControls() {
+    bool const has_external_source =
+            _source_combo->currentIndex() >= 0 &&
+            !_source_combo->currentData().toString().isEmpty();
+    _half_open_check->setEnabled(has_external_source);
+    _window_group->setEnabled(has_external_source);
 }
-
-void ColumnConfigDialog::_updateAggregatorOptions() {
-    _aggregator_combo->blockSignals(true);
-    _aggregator_combo->clear();
-
-    auto eff_row_type = _getBaseEffectiveRowType();
-    Neuralyzer::TensorDesign::IRowModifier const * selected_modifier = nullptr;
-    if (_row_modifier_check->isChecked()) {
-        auto const mod_id = _row_modifier_combo->currentData().toString().toStdString();
-        selected_modifier = _modifier_registry.find(mod_id);
-        if (selected_modifier != nullptr &&
-            selected_modifier->output_row_type() != Neuralyzer::TensorDesign::EffectiveRowType::Unchanged) {
-            eff_row_type = selected_modifier->output_row_type();
-        }
-    }
-
-    DM_DataType source_type = DM_DataType::Unknown;
-    int const source_idx = _source_combo->currentIndex();
-    if (source_idx >= 0 && _data_manager) {
-        source_type = _data_manager->getType(_source_combo->currentData().toString().toStdString());
-    }
-
-    Neuralyzer::TensorDesign::AggregatorQueryContext const query_ctx{
-            .effective_row_type = eff_row_type,
-            .selected_modifier = selected_modifier,
-            .tensor_column_only = true,
-            .source_type = source_type};
-    auto aggregators = _aggregator_registry.getAggregatorsFor(query_ctx);
-    for (auto const * agg: aggregators) {
-        _aggregator_combo->addItem(QString::fromStdString(agg->display_name()), QString::fromStdString(agg->id()));
-        _aggregator_combo->setItemData(_aggregator_combo->count() - 1, QString::fromStdString(agg->description()), Qt::ToolTipRole);
-    }
-    _aggregator_combo->blockSignals(false);
-
-    if (_aggregator_combo->count() > 0) {
-        _aggregator_combo->setCurrentIndex(0);
-        _onAggregatorChanged(0);
-    } else {
-        _aggregator_params->clear();
-    }
-}
-
-void ColumnConfigDialog::_onAdvancedModeToggled(bool checked) {
-    _preset_group->setVisible(!checked);
-    _pipeline_group->setVisible(checked);
-}
-
-void ColumnConfigDialog::_onRowModifierToggled(bool checked) {
-    _row_modifier_combo->setEnabled(checked);
-    _row_modifier_params->setEnabled(checked);
-    _updateAggregatorOptions();
-}
-
-void ColumnConfigDialog::_onRowModifierChanged(int index) {
-    if (index >= 0) {
-        auto const mod_id = _row_modifier_combo->currentData().toString().toStdString();
-        if (auto const * mod_desc = _modifier_registry.find(mod_id)) {
-            auto filtered_schema = mod_desc->parameters();
-            std::erase_if(filtered_schema.fields, [](auto const & field) {
-                return field.name == "source_key" || field.name == "output_name";
-            });
-            _row_modifier_params->setSchema(filtered_schema);
-            if (_data_manager) {
-                auto const keys = _data_manager->getAllKeys();
-                for (auto const & field: filtered_schema.fields) {
-                    if (field.type_name == "data_key") {
-                        _row_modifier_params->updateAllowedValues(field.name, keys);
-                    } else if (field.dynamic_combo) {
-                        _row_modifier_params->updateAllowedValues(field.name, mod_desc->getDynamicOptions(field.name, _data_manager.get()));
-                    }
-                }
-            }
-        }
-    }
-    _updateAggregatorOptions();
-}
-
-void ColumnConfigDialog::_onAggregatorChanged(int index) {
-    if (index >= 0) {
-        auto const agg_id = _aggregator_combo->currentData().toString().toStdString();
-        if (auto const * agg_desc = _aggregator_registry.find(agg_id)) {
-            auto filtered_schema = agg_desc->parameters();
-            std::erase_if(filtered_schema.fields, [](auto const & field) {
-                return field.name == "source_key" || field.name == "output_name";
-            });
-            _aggregator_params->setSchema(filtered_schema);
-            if (_data_manager) {
-                auto const keys = _data_manager->getAllKeys();
-                for (auto const & field: filtered_schema.fields) {
-                    if (field.type_name == "data_key") {
-                        _aggregator_params->updateAllowedValues(field.name, keys);
-                    } else if (field.dynamic_combo) {
-                        _aggregator_params->updateAllowedValues(field.name, agg_desc->getDynamicOptions(field.name, _data_manager.get()));
-                    }
-                }
-            }
-        }
-    }
-}
-
-void ColumnConfigDialog::_onIntervalPropertyToggled(bool checked) {
-    // When interval property is checked, the source/pipeline sections
-    // become irrelevant (but remain visible for context)
-    _source_combo->setEnabled(!checked);
-    _preset_group->setEnabled(!checked);
-    _advanced_mode_check->setEnabled(!checked);
-    _pipeline_json_edit->setEnabled(!checked);
-    _validate_btn->setEnabled(!checked);
-    if (_load_from_library_btn) {
-        _load_from_library_btn->setEnabled(!checked && !_pipeline_library_dir.isEmpty());
-    }
-    _request_tv2_btn->setEnabled(!checked && _operation_context != nullptr);
-    _edit_in_tv2_btn->setEnabled(
-            !checked && _operation_context != nullptr &&
-            !_pipeline_json_edit->toPlainText().trimmed().isEmpty());
-    _updateAutoName();
-}
-
-// =============================================================================
-// Setup
-// =============================================================================
 
 void ColumnConfigDialog::_setupUi() {
     setWindowTitle(QStringLiteral("Configure Column"));
-    setMinimumWidth(450);
+    setMinimumWidth(460);
 
     _layout = new QVBoxLayout(this);
 
-    // --- Source selection ---
     auto * source_group = new QGroupBox(QStringLiteral("Data Source"), this);
     auto * source_layout = new QFormLayout(source_group);
 
@@ -387,140 +451,75 @@ void ColumnConfigDialog::_setupUi() {
     _source_type_label->setStyleSheet(QStringLiteral("color: gray;"));
     source_layout->addRow(QStringLiteral("Type:"), _source_type_label);
 
+    _half_open_check = new QCheckBox(
+            QStringLiteral("Half-open gather window [start, end)"), source_group);
+    source_layout->addRow(QString(), _half_open_check);
     _layout->addWidget(source_group);
 
-    // --- Preset Mode (Two-Step Builder) ---
-    _preset_group = new QGroupBox(QStringLiteral("Presets (Recommended)"), this);
-    auto * preset_layout = new QVBoxLayout(_preset_group);
+    _window_group = new QGroupBox(QStringLiteral("Window Pipeline (Optional)"), this);
+    auto * win_layout = new QVBoxLayout(_window_group);
+    _window_pipeline_edit = new QTextEdit(_window_group);
+    _window_pipeline_edit->setPlaceholderText(
+            QStringLiteral("Optional element pipeline mapping each row -> ClockTicksInterval.\n"
+                           "Leave empty to gather over each row interval directly or sample at row ClockTicks."));
+    _window_pipeline_edit->setAcceptRichText(false);
+    _window_pipeline_edit->setTabChangesFocus(false);
+    auto mono_font = _window_pipeline_edit->font();
+    mono_font.setFamily(QStringLiteral("monospace"));
+    mono_font.setPointSize(9);
+    _window_pipeline_edit->setFont(mono_font);
+    _window_pipeline_edit->setMaximumHeight(110);
+    win_layout->addWidget(_window_pipeline_edit);
+    _layout->addWidget(_window_group);
 
-    auto * modifier_layout = new QHBoxLayout();
-    _row_modifier_check = new QCheckBox(QStringLiteral("Row Modifier (Optional)"));
-    _row_modifier_combo = new QComboBox();
-    auto const base_type = _getBaseEffectiveRowType();
-    auto const valid_modifiers = _modifier_registry.getModifiersFor(base_type);
-    for (auto const * mod: valid_modifiers) {
-        _row_modifier_combo->addItem(QString::fromStdString(mod->display_name()), QString::fromStdString(mod->id()));
-        _row_modifier_combo->setItemData(_row_modifier_combo->count() - 1, QString::fromStdString(mod->description()), Qt::ToolTipRole);
-    }
-    if (valid_modifiers.empty()) {
-        _row_modifier_check->setEnabled(false);
-    }
-    modifier_layout->addWidget(_row_modifier_check);
-    modifier_layout->addWidget(_row_modifier_combo);
-    preset_layout->addLayout(modifier_layout);
+    _pipeline_group = new QGroupBox(QStringLiteral("Column Pipeline"), this);
+    auto * pipeline_layout = new QVBoxLayout(_pipeline_group);
 
-    _row_modifier_params = new AutoParamWidget();
-    preset_layout->addWidget(_row_modifier_params);
-
-    auto * agg_layout = new QHBoxLayout();
-    agg_layout->addWidget(new QLabel(QStringLiteral("Data Aggregator:")));
-    _aggregator_combo = new QComboBox();
-    agg_layout->addWidget(_aggregator_combo);
-    preset_layout->addLayout(agg_layout);
-
-    _aggregator_params = new AutoParamWidget();
-    preset_layout->addWidget(_aggregator_params);
-
-    _layout->addWidget(_preset_group);
-
-    // --- Advanced Mode Toggle ---
-    _advanced_mode_check = new QCheckBox(QStringLiteral("Advanced Mode (Raw Pipeline JSON)"), this);
-    _layout->addWidget(_advanced_mode_check);
-
-    // --- Pipeline JSON (primary column configuration) ---
-    auto * pipeline_group = new QGroupBox(QStringLiteral("Advanced Pipeline"), this);
-    _pipeline_group = pipeline_group;
-    auto * pipeline_layout = new QVBoxLayout(pipeline_group);
-
-    _pipeline_json_edit = new QTextEdit(pipeline_group);
+    _pipeline_json_edit = new QTextEdit(_pipeline_group);
     _pipeline_json_edit->setPlaceholderText(
-            QStringLiteral("Pipeline JSON (empty = passthrough).\n"
-                           "Use 'Request from Transforms V2' to build a pipeline,\n"
-                           "or type JSON directly.\n\n"
-                           "Example:\n"
-                           "{\n"
-                           "  \"range_reduction\": {\n"
-                           "    \"name\": \"MeanValue\",\n"
-                           "    \"parameters\": {}\n"
-                           "  }\n"
-                           "}"));
+            QStringLiteral("PipelineDescriptor JSON (empty = passthrough).\n"
+                           "Use 'Request from Transforms V2' or 'Load from Library...', or edit JSON directly."));
     _pipeline_json_edit->setAcceptRichText(false);
     _pipeline_json_edit->setTabChangesFocus(false);
-    auto font = _pipeline_json_edit->font();
-    font.setFamily(QStringLiteral("monospace"));
-    font.setPointSize(9);
-    _pipeline_json_edit->setFont(font);
-    _pipeline_json_edit->setMaximumHeight(200);
+    _pipeline_json_edit->setFont(mono_font);
+    _pipeline_json_edit->setMaximumHeight(190);
     pipeline_layout->addWidget(_pipeline_json_edit);
 
     auto * btn_layout = new QHBoxLayout();
 
-    _load_from_library_btn = new QPushButton(QStringLiteral("Load from Library..."), pipeline_group);
+    _load_from_library_btn = new QPushButton(QStringLiteral("Load from Library..."), _pipeline_group);
     _load_from_library_btn->setToolTip(
             QStringLiteral("Choose a saved TransformsV2 pipeline from the library folder."));
     _load_from_library_btn->setEnabled(!_pipeline_library_dir.isEmpty());
     btn_layout->addWidget(_load_from_library_btn);
 
     _request_tv2_btn = new QPushButton(
-            QStringLiteral("Request from Transforms V2"), pipeline_group);
-    _request_tv2_btn->setToolTip(
-            QStringLiteral("Open the Transforms V2 widget and request a pipeline. "
-                           "Configure your pipeline there, then click 'Send Pipeline' "
-                           "to deliver it here."));
+            QStringLiteral("Request from Transforms V2"), _pipeline_group);
     _request_tv2_btn->setEnabled(_operation_context != nullptr);
     btn_layout->addWidget(_request_tv2_btn);
 
     _edit_in_tv2_btn = new QPushButton(
-            QStringLiteral("Edit in Transforms V2"), pipeline_group);
-    _edit_in_tv2_btn->setToolTip(
-            QStringLiteral("Send the current pipeline JSON to Transforms V2 for editing. "
-                           "Modify the pipeline there, then click 'Send Pipeline' to "
-                           "deliver the updated version back."));
+            QStringLiteral("Edit in Transforms V2"), _pipeline_group);
     _edit_in_tv2_btn->setEnabled(false);
     btn_layout->addWidget(_edit_in_tv2_btn);
 
-    _validate_btn = new QPushButton(QStringLiteral("Validate"), pipeline_group);
+    _validate_btn = new QPushButton(QStringLiteral("Validate"), _pipeline_group);
     btn_layout->addWidget(_validate_btn);
     pipeline_layout->addLayout(btn_layout);
 
-    _validation_label = new QLabel(pipeline_group);
+    _validation_label = new QLabel(_pipeline_group);
     _validation_label->setWordWrap(true);
     pipeline_layout->addWidget(_validation_label);
 
-    _layout->addWidget(pipeline_group);
+    _layout->addWidget(_pipeline_group);
 
-    // --- Interval property section (only for interval row type) ---
-    if (_row_type == DesignerRowType::Interval) {
-        _interval_property_group = new QGroupBox(
-                QStringLiteral("Interval Property Column"), this);
-        _interval_property_group->setCheckable(true);
-        _interval_property_group->setChecked(false);
-        _interval_property_group->setToolTip(
-                QStringLiteral("Extract a property from the row intervals themselves "
-                               "(start time, end time, or duration). No data source or "
-                               "pipeline is needed for interval property columns."));
-        auto * ip_layout = new QFormLayout(_interval_property_group);
-
-        _interval_property_combo = new QComboBox(_interval_property_group);
-        _interval_property_combo->addItem(QStringLiteral("Start"));
-        _interval_property_combo->addItem(QStringLiteral("End"));
-        _interval_property_combo->addItem(QStringLiteral("Duration"));
-        ip_layout->addRow(QStringLiteral("Property:"), _interval_property_combo);
-
-        _layout->addWidget(_interval_property_group);
-    }
-
-    // --- Column name ---
     auto * name_group = new QGroupBox(QStringLiteral("Column Name"), this);
     auto * name_layout = new QFormLayout(name_group);
-
     _name_edit = new QLineEdit(name_group);
     _name_edit->setPlaceholderText(QStringLiteral("Auto-generated from source key"));
     name_layout->addRow(QStringLiteral("Name:"), _name_edit);
-
     _layout->addWidget(name_group);
 
-    // --- Dialog buttons ---
     auto * button_box = new QDialogButtonBox(
             QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(button_box, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -542,40 +541,13 @@ void ColumnConfigDialog::_connectSignals() {
     connect(_edit_in_tv2_btn, &QPushButton::clicked,
             this, &ColumnConfigDialog::_onEditInTV2Clicked);
 
-    // Update "Edit in Transforms V2" enabled state when pipeline text changes
     connect(_pipeline_json_edit, &QTextEdit::textChanged, this, [this]() {
         bool const has_text = !_pipeline_json_edit->toPlainText().trimmed().isEmpty();
         bool const no_pending = _pending_operation_id.isEmpty();
-        _edit_in_tv2_btn->setEnabled(
-                has_text && no_pending && _operation_context != nullptr);
+        _edit_in_tv2_btn->setEnabled(has_text && no_pending && _operation_context != nullptr);
     });
 
-    connect(_advanced_mode_check, &QCheckBox::toggled, this, &ColumnConfigDialog::_onAdvancedModeToggled);
-    connect(_row_modifier_check, &QCheckBox::toggled, this, &ColumnConfigDialog::_onRowModifierToggled);
-    connect(_row_modifier_combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ColumnConfigDialog::_onRowModifierChanged);
-    connect(_aggregator_combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ColumnConfigDialog::_onAggregatorChanged);
-
-    // Initial state
-    _advanced_mode_check->setChecked(false);
-    _onAdvancedModeToggled(false);
-    _row_modifier_check->setChecked(false);
-    _onRowModifierToggled(false);
-
-    if (_row_modifier_combo->count() > 0) {
-        _row_modifier_combo->setCurrentIndex(0);
-        _onRowModifierChanged(0);
-    }
-
-    // Interval property
-    if (_interval_property_group) {
-        connect(_interval_property_group, &QGroupBox::toggled,
-                this, &ColumnConfigDialog::_onIntervalPropertyToggled);
-        connect(_interval_property_combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-                this, &ColumnConfigDialog::_updateAutoName);
-    }
-
-    // OperationContext delivery and close signals
-    if (_operation_context) {
+    if (_operation_context != nullptr) {
         connect(_operation_context, &EditorLib::OperationContext::operationDelivered,
                 this, &ColumnConfigDialog::_onOperationDelivered);
         connect(_operation_context, &EditorLib::OperationContext::operationClosed,
@@ -586,141 +558,71 @@ void ColumnConfigDialog::_connectSignals() {
 void ColumnConfigDialog::_populateSourceKeys() {
     _source_combo->blockSignals(true);
     _source_combo->clear();
+    _source_combo->addItem(
+            QStringLiteral("(Row source — direct row pipeline)"), QString{});
 
-    if (!_data_manager) {
-        _source_combo->blockSignals(false);
-        return;
-    }
-
-    auto all_keys = _data_manager->getAllKeys();
-    for (auto const & key: all_keys) {
-        auto const type = _data_manager->getType(key);
-
-        // Show all concrete data types that are valid column sources.
-        bool const compatible = (type != DM_DataType::Unknown &&
-                                 type != DM_DataType::Time &&
-                                 type != DM_DataType::Tensor);
-
-        if (compatible) {
-            auto type_str = QString::fromStdString(convert_data_type_to_string(type));
-            auto display = QString::fromStdString(key) +
-                           QStringLiteral(" [") + type_str + QStringLiteral("]");
+    if (_data_manager) {
+        for (auto const & key: _data_manager->getAllKeys()) {
+            DM_DataType const dt = _data_manager->getType(key);
+            if (dt == DM_DataType::Unknown || dt == DM_DataType::Time || dt == DM_DataType::Media) {
+                continue;
+            }
+            auto const label_sv = dataTypeDisplayName(dt);
+            QString const type_label = QString::fromUtf8(
+                    label_sv.data(), static_cast<qsizetype>(label_sv.size()));
+            QString const display = QString::fromStdString(key) +
+                                    QStringLiteral(" [") + type_label + QStringLiteral("]");
             _source_combo->addItem(display, QString::fromStdString(key));
         }
     }
 
     _source_combo->blockSignals(false);
-
-    if (_source_combo->count() > 0) {
-        _onSourceKeyChanged(0);
-    }
+    int const initial_idx = (_source_combo->count() > 1) ? 1 : 0;
+    _source_combo->setCurrentIndex(initial_idx);
+    _onSourceKeyChanged(initial_idx);
 }
 
-void ColumnConfigDialog::_applyRecipe(ColumnRecipe const & recipe) {
+void ColumnConfigDialog::_applyColumnSpec(ColumnSpec const & column) {
     _auto_name = false;
 
-    // Set source key
+    int matched_idx = 0;
     for (int i = 0; i < _source_combo->count(); ++i) {
-        if (_source_combo->itemData(i).toString().toStdString() == recipe.source_key) {
-            _source_combo->setCurrentIndex(i);
+        if (_source_combo->itemData(i).toString().toStdString() == column.source_key) {
+            matched_idx = i;
             break;
         }
     }
+    _source_combo->setCurrentIndex(matched_idx);
+    _onSourceKeyChanged(matched_idx);
 
-    // Set pipeline JSON
-    if (!recipe.pipeline_json.empty()) {
-        try {
-            auto j = nlohmann::json::parse(recipe.pipeline_json);
-            _pipeline_json_edit->setPlainText(
-                    QString::fromStdString(j.dump(2)));
-        } catch (...) {
-            _pipeline_json_edit->setPlainText(
-                    QString::fromStdString(recipe.pipeline_json));
-        }
+    _half_open_check->setChecked(column.half_open);
+
+    if (column.window_pipeline.has_value() && !column.window_pipeline->steps.empty()) {
+        _window_pipeline_edit->setPlainText(
+                prettyFormatPipelineJson(rfl::json::write(*column.window_pipeline)));
+    } else {
+        _window_pipeline_edit->clear();
     }
 
-
-    if (!recipe.pipeline_json.empty() || !recipe.row_pipeline_json.empty()) {
-        _advanced_mode_check->setChecked(true);
+    bool const has_pipe =
+            !column.pipeline.steps.empty() || column.pipeline.range_reduction.has_value();
+    if (has_pipe) {
+        _pipeline_json_edit->setPlainText(
+                prettyFormatPipelineJson(rfl::json::write(column.pipeline)));
+    } else {
+        _pipeline_json_edit->clear();
     }
 
-    // Set interval property
-    if (recipe.interval_property.has_value() && _interval_property_group) {
-        _interval_property_group->setChecked(true);
-        switch (recipe.interval_property.value()) {
-            case IntervalProperty::Start:
-                _interval_property_combo->setCurrentIndex(0);
-                break;
-            case IntervalProperty::End:
-                _interval_property_combo->setCurrentIndex(1);
-                break;
-            case IntervalProperty::Duration:
-                _interval_property_combo->setCurrentIndex(2);
-                break;
-        }
-    }
-
-    // Set column name
-    _name_edit->setText(QString::fromStdString(recipe.column_name));
+    _name_edit->setText(QString::fromStdString(column.name));
 }
-
-// =============================================================================
-// Pipeline Validation
-// =============================================================================
 
 void ColumnConfigDialog::_onValidateClicked() {
-    auto const json_text = _pipeline_json_edit->toPlainText().trimmed().toStdString();
-    if (json_text.empty()) {
-        _validation_label->setStyleSheet(QStringLiteral("color: green;"));
-        _validation_label->setText(
-                QStringLiteral("\u2713 Empty pipeline (passthrough / direct value)"));
-        return;
-    }
-
-    // Check if it's valid JSON
-    try {
-        [[maybe_unused]] auto const parsed = nlohmann::json::parse(json_text);
-    } catch (nlohmann::json::parse_error const & e) {
-        _validation_label->setStyleSheet(QStringLiteral("color: red;"));
-        _validation_label->setText(
-                QStringLiteral("JSON parse error: ") +
-                QString::fromStdString(e.what()));
-        return;
-    }
-
-    // Try to load as a TransformPipeline
-    auto result = Neuralyzer::Transforms::V2::Examples::loadPipelineFromJson(json_text);
-    if (result) {
-        auto const & pipeline = result.value();
-        QString detail;
-        auto const step_count = pipeline.size();
-        auto const & rr = pipeline.getRangeReduction();
-        if (step_count > 0) {
-            detail += QString::number(step_count) +
-                      QStringLiteral(" transform step(s)");
-        }
-        if (rr.has_value()) {
-            if (!detail.isEmpty()) detail += QStringLiteral(", ");
-            detail += QStringLiteral("range reduction: ") +
-                      QString::fromStdString(rr->reduction_name);
-        }
-        if (detail.isEmpty()) {
-            detail = QStringLiteral("empty pipeline (passthrough)");
-        }
-        _validation_label->setStyleSheet(QStringLiteral("color: green;"));
-        _validation_label->setText(
-                QStringLiteral("\u2713 Valid pipeline: ") + detail);
-    } else {
-        _validation_label->setStyleSheet(QStringLiteral("color: red;"));
-        _validation_label->setText(
-                QStringLiteral("Pipeline load error: ") +
-                QString::fromStdString(result.error().what()));
-    }
+    QString msg;
+    bool const ok = validateCurrentSpec(&msg);
+    _validation_label->setStyleSheet(
+            ok ? QStringLiteral("color: green;") : QStringLiteral("color: red;"));
+    _validation_label->setText(msg);
 }
-
-// =============================================================================
-// Pipeline library
-// =============================================================================
 
 void ColumnConfigDialog::_onLoadFromLibraryClicked() {
     if (_pipeline_library_dir.isEmpty()) {
@@ -736,27 +638,21 @@ void ColumnConfigDialog::_onLoadFromLibraryClicked() {
     }
 
     _pipeline_json_edit->setPlainText(QString::fromStdString(dialog.loadedPipelineJson()));
-    _edit_in_tv2_btn->setEnabled(true);
+    _edit_in_tv2_btn->setEnabled(_operation_context != nullptr && _pending_operation_id.isEmpty());
     _onValidateClicked();
     _updateAutoName();
 }
 
-// =============================================================================
-// TransformsV2 Integration
-// =============================================================================
-
 void ColumnConfigDialog::_onRequestTV2Clicked() {
-    if (!_operation_context) {
+    if (_operation_context == nullptr) {
         _validation_label->setStyleSheet(QStringLiteral("color: red;"));
         _validation_label->setText(
                 QStringLiteral("OperationContext not available. Cannot request pipeline."));
         return;
     }
 
-    // Clean up any previous request
     _cleanupPendingOperation();
 
-    // Request a pipeline from TransformsV2Widget
     auto result = _operation_context->requestOperation(
             EditorLib::EditorInstanceId(_requester_id),
             EditorLib::EditorTypeId(QStringLiteral("TransformsV2Widget")),
@@ -783,14 +679,14 @@ void ColumnConfigDialog::_onRequestTV2Clicked() {
 }
 
 void ColumnConfigDialog::_onEditInTV2Clicked() {
-    if (!_operation_context) {
+    if (_operation_context == nullptr) {
         _validation_label->setStyleSheet(QStringLiteral("color: red;"));
         _validation_label->setText(
                 QStringLiteral("OperationContext not available. Cannot edit pipeline."));
         return;
     }
 
-    auto const pipeline_text = _pipeline_json_edit->toPlainText().trimmed().toStdString();
+    std::string const pipeline_text = _pipeline_json_edit->toPlainText().trimmed().toStdString();
     if (pipeline_text.empty()) {
         _validation_label->setStyleSheet(QStringLiteral("color: red;"));
         _validation_label->setText(
@@ -798,25 +694,26 @@ void ColumnConfigDialog::_onEditInTV2Clicked() {
         return;
     }
 
-    // Clean up any previous request
     _cleanupPendingOperation();
 
-    // Build the seed envelope with the current pipeline JSON and source key
     nlohmann::json envelope;
-    try {
-        envelope["pipeline"] = nlohmann::json::parse(pipeline_text);
-    } catch (...) {
-        envelope["pipeline"] = pipeline_text;
-    }
+    auto const parsed = nlohmann::json::parse(pipeline_text, nullptr, /*allow_exceptions=*/false);
+    envelope["pipeline"] = parsed.is_discarded() ? nlohmann::json(pipeline_text) : parsed;
 
-    // Include source key and type for context
-    int const source_idx = _source_combo->currentIndex();
-    if (source_idx >= 0) {
-        auto const source_key = _source_combo->currentData().toString().toStdString();
+    std::string source_key =
+            _source_combo->currentIndex() >= 0
+                    ? _source_combo->currentData().toString().toStdString()
+                    : std::string{};
+    if (source_key.empty() && _row_source && _row_source->kind == RowSourceKind::DataContainer) {
+        source_key = _row_source->data_key;
+    }
+    if (!source_key.empty()) {
         envelope["input_key"] = source_key;
         if (_data_manager) {
-            auto const source_type = _data_manager->getType(source_key);
-            envelope["input_type"] = convert_data_type_to_string(source_type);
+            DM_DataType const dt = _data_manager->getType(source_key);
+            if (dt != DM_DataType::Unknown && dt != DM_DataType::Time) {
+                envelope["input_type"] = std::string{dataTypeClassName(dt)};
+            }
         }
     }
 
@@ -824,7 +721,6 @@ void ColumnConfigDialog::_onEditInTV2Clicked() {
             EditorLib::DataChannels::TransformPipeline,
             envelope.dump());
 
-    // Request with seed, keep open for iteration
     auto result = _operation_context->requestOperation(
             EditorLib::EditorInstanceId(_requester_id),
             EditorLib::EditorTypeId(QStringLiteral("TransformsV2Widget")),
@@ -843,8 +739,7 @@ void ColumnConfigDialog::_onEditInTV2Clicked() {
         _validation_label->setStyleSheet(QStringLiteral("color: #0066cc;"));
         _validation_label->setText(
                 QStringLiteral("Pipeline sent to Transforms V2 for editing. "
-                               "Modify the pipeline there, then click 'Send Pipeline' "
-                               "to deliver the updated version."));
+                               "Modify the pipeline there, then click 'Send Pipeline'."));
     } else {
         _validation_label->setStyleSheet(QStringLiteral("color: red;"));
         _validation_label->setText(
@@ -855,15 +750,12 @@ void ColumnConfigDialog::_onEditInTV2Clicked() {
 void ColumnConfigDialog::_onOperationDelivered(
         EditorLib::PendingOperation const & op,
         EditorLib::OperationResult const & result) {
-
-    // Check if this delivery is for our request
     if (op.requester.toString() != _requester_id) {
         return;
     }
 
-    // Extract the envelope JSON from the result
     auto const * json_ptr = result.peek<std::string>();
-    if (!json_ptr) {
+    if (json_ptr == nullptr) {
         _validation_label->setStyleSheet(QStringLiteral("color: red;"));
         _validation_label->setText(
                 QStringLiteral("Received result but could not extract pipeline JSON."));
@@ -871,34 +763,27 @@ void ColumnConfigDialog::_onOperationDelivered(
         return;
     }
 
-    // Parse the envelope — it may contain { pipeline, input_key, input_type }
-    std::string pipeline_json_str;
+    std::string pipeline_json_str = *json_ptr;
     std::string input_key;
     std::string input_type;
-    try {
-        auto envelope = nlohmann::json::parse(*json_ptr);
+    auto const envelope = nlohmann::json::parse(*json_ptr, nullptr, /*allow_exceptions=*/false);
+    if (!envelope.is_discarded() && envelope.is_object()) {
         if (envelope.contains("pipeline")) {
             auto const & pipe = envelope["pipeline"];
-            pipeline_json_str = pipe.is_string()
-                                        ? pipe.get<std::string>()
-                                        : pipe.dump();
-        } else {
-            // Fallback: treat entire string as pipeline JSON
-            pipeline_json_str = *json_ptr;
+            pipeline_json_str = pipe.is_string() ? pipe.get<std::string>() : pipe.dump();
         }
-        if (envelope.contains("input_key")) {
+        if (envelope.contains("input_key") && envelope["input_key"].is_string()) {
             input_key = envelope["input_key"].get<std::string>();
         }
-        if (envelope.contains("input_type")) {
+        if (envelope.contains("input_type") && envelope["input_type"].is_string()) {
             input_type = envelope["input_type"].get<std::string>();
         }
-    } catch (...) {
-        // If envelope parsing fails, treat entire string as pipeline JSON
-        pipeline_json_str = *json_ptr;
     }
 
-    // Auto-select the source key from the delivered metadata
-    if (!input_key.empty()) {
+    if (!input_key.empty() &&
+        !(_row_source && _row_source->kind == RowSourceKind::DataContainer &&
+          _row_source->data_key == input_key &&
+          _source_combo->currentData().toString().isEmpty())) {
         bool found = false;
         for (int i = 0; i < _source_combo->count(); ++i) {
             if (_source_combo->itemData(i).toString().toStdString() == input_key) {
@@ -908,41 +793,27 @@ void ColumnConfigDialog::_onOperationDelivered(
             }
         }
         if (!found) {
-            // Key not in combo — add it dynamically
-            QString display_type;
-            if (!input_type.empty()) {
-                display_type = QString::fromStdString(input_type);
-            } else if (_data_manager) {
-                display_type = QString::fromStdString(
-                        convert_data_type_to_string(_data_manager->getType(input_key)));
+            QString display_type = QString::fromStdString(input_type);
+            if (display_type.isEmpty() && _data_manager) {
+                auto const label_sv = dataTypeDisplayName(_data_manager->getType(input_key));
+                display_type = QString::fromUtf8(
+                        label_sv.data(), static_cast<qsizetype>(label_sv.size()));
             }
-            auto display = QString::fromStdString(input_key) +
-                           QStringLiteral(" [") + display_type + QStringLiteral("]");
+            QString const display = QString::fromStdString(input_key) +
+                                    QStringLiteral(" [") + display_type + QStringLiteral("]");
             _source_combo->addItem(display, QString::fromStdString(input_key));
             _source_combo->setCurrentIndex(_source_combo->count() - 1);
         }
     }
 
-    // Populate the pipeline text edit
-    try {
-        auto j = nlohmann::json::parse(pipeline_json_str);
-        _pipeline_json_edit->setPlainText(
-                QString::fromStdString(j.dump(2)));
-    } catch (...) {
-        _pipeline_json_edit->setPlainText(
-                QString::fromStdString(pipeline_json_str));
-    }
-
-    // Auto-validate the received pipeline
+    _pipeline_json_edit->setPlainText(prettyFormatPipelineJson(pipeline_json_str));
     _onValidateClicked();
 
-    // If operation stays open for iteration, keep the pending state active
     if (op.keep_open_for_iteration) {
         _request_tv2_btn->setText(QStringLiteral("Editing in Transforms V2..."));
         _request_tv2_btn->setEnabled(false);
         _edit_in_tv2_btn->setEnabled(false);
     } else {
-        // Reset the button and clear the pending operation ID
         _pending_operation_id.clear();
         _resetRequestButton();
     }
@@ -957,7 +828,7 @@ void ColumnConfigDialog::_onOperationClosed(EditorLib::OperationId const & id) {
 }
 
 void ColumnConfigDialog::_cleanupPendingOperation() {
-    if (!_pending_operation_id.isEmpty() && _operation_context) {
+    if (!_pending_operation_id.isEmpty() && _operation_context != nullptr) {
         _operation_context->closeOperation(
                 EditorLib::OperationId(_pending_operation_id),
                 EditorLib::OperationCloseReason::RequesterClosed);
@@ -966,13 +837,12 @@ void ColumnConfigDialog::_cleanupPendingOperation() {
 }
 
 void ColumnConfigDialog::_resetRequestButton() {
-    if (_request_tv2_btn) {
+    if (_request_tv2_btn != nullptr) {
         _request_tv2_btn->setText(QStringLiteral("Request from Transforms V2"));
         _request_tv2_btn->setEnabled(_operation_context != nullptr);
     }
-    if (_edit_in_tv2_btn) {
+    if (_edit_in_tv2_btn != nullptr) {
         bool const has_text = !_pipeline_json_edit->toPlainText().trimmed().isEmpty();
-        _edit_in_tv2_btn->setEnabled(
-                has_text && _operation_context != nullptr);
+        _edit_in_tv2_btn->setEnabled(has_text && _operation_context != nullptr);
     }
 }
