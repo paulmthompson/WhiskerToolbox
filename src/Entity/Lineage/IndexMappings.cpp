@@ -775,13 +775,31 @@ void coalesceAbuttingRuns(std::vector<ContiguousIndexRun> & runs) {
 MappingDescriptor composeFlatIndexMappings(
         MappingDescriptor const & first,
         MappingDescriptor const & second) {
+    auto const * a1 = std::get_if<AffineBijection1To1>(&first);
+    auto const * a2 = std::get_if<AffineBijection1To1>(&second);
+
     if (std::holds_alternative<TimeGroupedMapping>(first) ||
         std::holds_alternative<TimeGroupedMapping>(second)) {
+        if (a1 != nullptr && a1->src_offset == 0) {
+            if (auto const * tg2 = std::get_if<TimeGroupedMapping>(&second)) {
+                return *tg2;
+            }
+        }
+        if (a2 != nullptr && a2->src_offset == 0) {
+            if (auto const * tg1 = std::get_if<TimeGroupedMapping>(&first);
+                tg1 != nullptr && !tg1->retained_src_frame_rle.empty()) {
+                std::size_t total_frames = 0U;
+                for (auto const & run: tg1->retained_src_frame_rle) {
+                    total_frames += static_cast<std::size_t>(run.frame_run_length);
+                }
+                if (total_frames == a2->element_count) {
+                    return *tg1;
+                }
+            }
+        }
         return TimeGroupedMapping{.kind = TimeGroupKind::AllToOneByTime};
     }
 
-    auto const * a1 = std::get_if<AffineBijection1To1>(&first);
-    auto const * a2 = std::get_if<AffineBijection1To1>(&second);
     if (a1 != nullptr && a2 != nullptr) {
         if (a2->element_count == 0U || a1->element_count == 0U) {
             return AffineBijection1To1{.element_count = 0U, .src_offset = 0};
@@ -791,6 +809,23 @@ MappingDescriptor composeFlatIndexMappings(
             return AffineBijection1To1{
                     .element_count = a2->element_count,
                     .src_offset = a1->src_offset + a2->src_offset};
+        }
+    }
+    if (auto const * bm1 = std::get_if<BitmaskSurvivor1To1>(&first)) {
+        if (auto const * bm2 = std::get_if<BitmaskSurvivor1To1>(&second)) {
+            if (bm2->sourceCount() != bm1->survivorCount()) {
+                return TimeGroupedMapping{.kind = TimeGroupKind::AllToOneByTime};
+            }
+            std::vector<std::size_t> composed_survivors;
+            composed_survivors.reserve(bm2->survivorCount());
+            for (std::size_t dst_idx = 0U; dst_idx < bm2->survivorCount(); ++dst_idx) {
+                if (auto const mid_idx = bm2->mapDstToSrc(dst_idx)) {
+                    if (auto const src_idx = bm1->mapDstToSrc(*mid_idx)) {
+                        composed_survivors.push_back(*src_idx);
+                    }
+                }
+            }
+            return BitmaskSurvivor1To1::fromSurvivorIndices(bm1->sourceCount(), composed_survivors);
         }
     }
     if (a2 != nullptr && a2->src_offset == 0) {

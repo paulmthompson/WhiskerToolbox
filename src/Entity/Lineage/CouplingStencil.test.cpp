@@ -17,6 +17,7 @@
 namespace {
 
 using Neuralyzer::Entity::Lineage::ClockTicksWindow;
+using Neuralyzer::Entity::Lineage::composeCouplingStencils;
 using Neuralyzer::Entity::Lineage::CoupledStepClock;
 using Neuralyzer::Entity::Lineage::CouplingStencil;
 using Neuralyzer::Entity::Lineage::dilateBackwardSupport;
@@ -28,6 +29,7 @@ using Neuralyzer::Entity::Lineage::IntervalWindowCoupling;
 using Neuralyzer::Entity::Lineage::isAcausalStencil;
 using Neuralyzer::Entity::Lineage::PointwiseCoupling;
 using Neuralyzer::Entity::Lineage::stencilNoiseVarianceGain;
+using Neuralyzer::Entity::Lineage::unionCouplingStencils;
 using Neuralyzer::Entity::Lineage::WindowStencil;
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
@@ -206,4 +208,72 @@ TEST_CASE("CouplingStencil - Multi-clock O(M) chain dilation across 30kHz, 500Hz
         CHECK(sup.start == ClockTicks{0});
         CHECK(sup.end == ClockTicks{30000});
     }
+}
+
+TEST_CASE("CouplingStencil - Serial composeCouplingStencils and parallel unionCouplingStencils algebra",
+          "[entity][lineage][coupling_stencil]") {
+    using Catch::Matchers::WithinAbs;
+
+    WindowStencil const w_frame_a{
+            .past_extent = 3,
+            .future_extent = 1,
+            .in_clock_ticks = false,
+            .noise_variance_gain = 0.5,
+            .second_moment_h2 = 2.0};
+    WindowStencil const w_frame_b{
+            .past_extent = 2,
+            .future_extent = 4,
+            .in_clock_ticks = false,
+            .noise_variance_gain = 0.25,
+            .second_moment_h2 = 3.5};
+
+    // Identity element: PointwiseCoupling
+    CHECK(composeCouplingStencils(PointwiseCoupling{}, w_frame_a) == CouplingStencil{w_frame_a});
+    CHECK(composeCouplingStencils(w_frame_a, PointwiseCoupling{}) == CouplingStencil{w_frame_a});
+    CHECK(unionCouplingStencils(PointwiseCoupling{}, w_frame_a) == CouplingStencil{w_frame_a});
+    CHECK(unionCouplingStencils(w_frame_a, PointwiseCoupling{}) == CouplingStencil{w_frame_a});
+
+    // Serial same-unit WindowStencil sums extents and h2, takes min noise_variance_gain
+    auto const serial_w = composeCouplingStencils(w_frame_a, w_frame_b);
+    auto const * sw = std::get_if<WindowStencil>(&serial_w);
+    REQUIRE(sw != nullptr);
+    CHECK_FALSE(sw->in_clock_ticks);
+    CHECK(sw->past_extent == 5);
+    CHECK(sw->future_extent == 5);
+    CHECK_THAT(sw->noise_variance_gain, WithinAbs(0.25, 1e-12));
+    CHECK_THAT(sw->second_moment_h2, WithinAbs(5.5, 1e-12));
+
+    // Parallel same-unit WindowStencil takes max envelope
+    auto const parallel_w = unionCouplingStencils(w_frame_a, w_frame_b);
+    auto const * pw = std::get_if<WindowStencil>(&parallel_w);
+    REQUIRE(pw != nullptr);
+    CHECK_FALSE(pw->in_clock_ticks);
+    CHECK(pw->past_extent == 3);
+    CHECK(pw->future_extent == 4);
+    CHECK_THAT(pw->noise_variance_gain, WithinAbs(0.5, 1e-12));
+    CHECK_THAT(pw->second_moment_h2, WithinAbs(3.5, 1e-12));
+
+    // IntervalWindowCoupling <-> ClockTicks WindowStencil composition and parallel union
+    IntervalWindowCoupling const iv_a{
+            .pre_offset_ticks = ClockTicks{300},
+            .post_offset_ticks = ClockTicks{100}};
+    WindowStencil const w_ticks{
+            .past_extent = 50,
+            .future_extent = 450,
+            .in_clock_ticks = true};
+
+    CHECK(composeCouplingStencils(iv_a, w_ticks) ==
+          CouplingStencil{IntervalWindowCoupling{
+                  .pre_offset_ticks = ClockTicks{350},
+                  .post_offset_ticks = ClockTicks{550}}});
+    CHECK(unionCouplingStencils(iv_a, w_ticks) ==
+          CouplingStencil{IntervalWindowCoupling{
+                  .pre_offset_ticks = ClockTicks{300},
+                  .post_offset_ticks = ClockTicks{450}}});
+
+    // Mixed frame-unit WindowStencil and tick-unit WindowStencil conservatively widens to GlobalMomentCoupling
+    CHECK(std::holds_alternative<GlobalMomentCoupling>(
+            composeCouplingStencils(w_frame_a, w_ticks)));
+    CHECK(std::holds_alternative<GlobalMomentCoupling>(
+            unionCouplingStencils(w_frame_a, w_ticks)));
 }

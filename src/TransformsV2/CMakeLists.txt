@@ -10,6 +10,8 @@ set(TRANSFORM_V2_SOURCES
     PipelineValueStore/PipelineValueStore.hpp
     PipelineValueStore/PipelineValueStore.cpp
 
+    detail/ContainerMappingDerivation.hpp
+    detail/ContainerMappingDerivation.cpp
     detail/PipelineStep.hpp
     detail/PipelineStep.cpp
     detail/SegmentedExecution.hpp

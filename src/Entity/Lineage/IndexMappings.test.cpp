@@ -597,3 +597,42 @@ TEST_CASE("IndexMappings - CopyReceipt::fromSortedInsertCuts and toSelfCopyRunMa
     self_map.mapSrcToDst(2U, scratch);
     CHECK(scratch == std::vector<std::size_t>{3U, 4U});
 }
+
+TEST_CASE("IndexMappings - composeFlatIndexMappings preserves chained BitmaskSurvivor1To1 and identity TimeGroupedMapping RLE",
+          "[Entity][Lineage][IndexMappings]") {
+    using Neuralyzer::Entity::Lineage::composeFlatIndexMappings;
+
+    // Chained BitmaskSurvivor1To1 stays BitmaskSurvivor1To1 without expanding to PiecewiseRunMap
+    std::vector<std::size_t> const s1{0U, 2U, 4U, 6U, 7U};
+    auto const bm1 = BitmaskSurvivor1To1::fromSurvivorIndices(8U, s1);
+    std::vector<std::size_t> const s2{1U, 3U, 4U};
+    auto const bm2 = BitmaskSurvivor1To1::fromSurvivorIndices(5U, s2);
+
+    MappingDescriptor const composed_bm = composeFlatIndexMappings(bm1, bm2);
+    auto const * cbm = std::get_if<BitmaskSurvivor1To1>(&composed_bm);
+    REQUIRE(cbm != nullptr);
+    CHECK(cbm->sourceCount() == 8U);
+    CHECK(cbm->survivorCount() == 3U);
+    CHECK(cbm->mapDstToSrc(0U) == std::optional<std::size_t>{2U});
+    CHECK(cbm->mapDstToSrc(1U) == std::optional<std::size_t>{6U});
+    CHECK(cbm->mapDstToSrc(2U) == std::optional<std::size_t>{7U});
+
+    // Identity AffineBijection1To1 composed before or after TimeGroupedMapping preserves RLE runs
+    TimeGroupedMapping const rle_tg{
+            .kind = TimeGroupKind::AllToOneByTime,
+            .retained_src_frame_rle = TimeGroupedMapping::encodeFrameCountsRle(
+                    std::vector<std::pair<TimeFrameIndex, std::uint32_t>>{
+                            {TimeFrameIndex{0}, 2U},
+                            {TimeFrameIndex{1}, 3U},
+                            {TimeFrameIndex{2}, 1U}})};
+    CHECK(composeFlatIndexMappings(
+                  AffineBijection1To1{.element_count = 6U, .src_offset = 0}, rle_tg) ==
+          MappingDescriptor{rle_tg});
+    CHECK(composeFlatIndexMappings(
+                  rle_tg, AffineBijection1To1{.element_count = 3U, .src_offset = 0}) ==
+          MappingDescriptor{rle_tg});
+    // Non-matching trailing count degrades cleanly to RLE-free AllToOneByTime
+    CHECK(composeFlatIndexMappings(
+                  rle_tg, AffineBijection1To1{.element_count = 2U, .src_offset = 0}) ==
+          MappingDescriptor{TimeGroupedMapping{.kind = TimeGroupKind::AllToOneByTime}});
+}

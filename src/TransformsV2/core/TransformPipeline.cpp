@@ -2,7 +2,6 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
-#include "DataManager/utils/DataTypeIndexBridge.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Lines/Line_Data.hpp"
@@ -11,6 +10,7 @@
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 #include "core/TransformCouplingCatalog.hpp"
+#include "detail/ContainerMappingDerivation.hpp"
 #include "extension/ParameterBinding.hpp"
 
 #include <algorithm>
@@ -109,7 +109,8 @@ void populatePipelineStepRecipesAndStencil(
                                             ? std::move(*step_emitted_map)
                                             : deriveContainerTransformMapping(current, *next_data);
                     composed_mapping = has_composed_mapping
-                                               ? composeSequentialMappings(composed_mapping, step_map)
+                                               ? Neuralyzer::Entity::Lineage::composeFlatIndexMappings(
+                                                         composed_mapping, step_map)
                                                : std::move(step_map);
                     has_composed_mapping = true;
                 }
@@ -147,7 +148,8 @@ void populatePipelineStepRecipesAndStencil(
                 }
                 if (out_provenance != nullptr) {
                     composed_mapping = has_composed_mapping
-                                               ? composeSequentialMappings(composed_mapping, step_prov.mapping)
+                                               ? Neuralyzer::Entity::Lineage::composeFlatIndexMappings(
+                                                         composed_mapping, step_prov.mapping)
                                                : std::move(step_prov.mapping);
                     has_composed_mapping = true;
                 }
@@ -189,236 +191,6 @@ void populatePipelineStepRecipesAndStencil(
 }
 
 }// namespace
-
-Neuralyzer::Entity::Lineage::MappingDescriptor deriveContainerTransformMapping(
-        DataTypeVariant const & input,
-        DataTypeVariant const & output) {
-    using namespace Neuralyzer::Entity::Lineage;
-
-    if (auto const * out_analog_ptr = std::get_if<std::shared_ptr<AnalogTimeSeries>>(&output);
-        out_analog_ptr != nullptr && *out_analog_ptr != nullptr) {
-        auto const & out_analog = **out_analog_ptr;
-
-        struct FrameBlock {
-            TimeFrameIndex time{0};
-            std::size_t src_flat_start{0U};
-            std::uint32_t src_count{0U};
-        };
-
-        auto build_ragged_to_analog = [&](auto const & ragged_input) -> MappingDescriptor {
-            std::vector<FrameBlock> blocks;
-            bool strictly_sorted = true;
-            std::size_t src_flat_cursor = 0U;
-            for (auto const & elem: ragged_input.elements()) {
-                TimeFrameIndex const t = extractTime(elem);
-                if (blocks.empty() || t != blocks.back().time) {
-                    if (!blocks.empty() && t <= blocks.back().time) {
-                        strictly_sorted = false;
-                    }
-                    blocks.push_back(FrameBlock{
-                            .time = t,
-                            .src_flat_start = src_flat_cursor,
-                            .src_count = 1U});
-                } else {
-                    ++blocks.back().src_count;
-                }
-                ++src_flat_cursor;
-            }
-
-            std::size_t const out_count = out_analog.getNumSamples();
-            if (blocks.size() != out_count) {
-                return TimeGroupedMapping{
-                        .kind = TimeGroupKind::AllToOneByTime,
-                        .retained_src_frame_rle = {}};
-            }
-
-            if (!strictly_sorted) {
-                std::ranges::stable_sort(blocks, {}, &FrameBlock::time);
-            }
-
-            auto const & out_time_storage = out_analog.getTimeStorage();
-            if (!out_time_storage) {
-                return TimeGroupedMapping{
-                        .kind = TimeGroupKind::AllToOneByTime,
-                        .retained_src_frame_rle = {}};
-            }
-            for (std::size_t dst_idx = 0U; dst_idx < out_count; ++dst_idx) {
-                if (out_time_storage->getTimeFrameIndexAt(dst_idx) != blocks[dst_idx].time) {
-                    return TimeGroupedMapping{
-                            .kind = TimeGroupKind::AllToOneByTime,
-                            .retained_src_frame_rle = {}};
-                }
-            }
-
-            if (strictly_sorted) {
-                if (src_flat_cursor == out_count) {
-                    return AffineBijection1To1{.element_count = out_count, .src_offset = 0};
-                }
-                std::vector<std::pair<TimeFrameIndex, std::uint32_t>> rle_counts;
-                rle_counts.reserve(blocks.size());
-                for (auto const & blk: blocks) {
-                    rle_counts.emplace_back(blk.time, blk.src_count);
-                }
-                return TimeGroupedMapping{
-                        .kind = TimeGroupKind::AllToOneByTime,
-                        .retained_src_frame_rle =
-                                TimeGroupedMapping::encodeFrameCountsRle(rle_counts)};
-            }
-
-            std::vector<std::pair<std::size_t, std::size_t>> dst_src_pairs;
-            dst_src_pairs.reserve(src_flat_cursor);
-            for (std::size_t dst_idx = 0U; dst_idx < blocks.size(); ++dst_idx) {
-                auto const & blk = blocks[dst_idx];
-                for (std::uint32_t k = 0U; k < blk.src_count; ++k) {
-                    dst_src_pairs.emplace_back(
-                            dst_idx,
-                            blk.src_flat_start + static_cast<std::size_t>(k));
-                }
-            }
-            return PiecewiseRunMap::fromIndexPairs(dst_src_pairs);
-        };
-
-        if (auto const * pts = std::get_if<std::shared_ptr<PointData>>(&input);
-            pts != nullptr && *pts != nullptr) {
-            return build_ragged_to_analog(**pts);
-        }
-        if (auto const * lines = std::get_if<std::shared_ptr<LineData>>(&input);
-            lines != nullptr && *lines != nullptr) {
-            return build_ragged_to_analog(**lines);
-        }
-        if (auto const * masks = std::get_if<std::shared_ptr<MaskData>>(&input);
-            masks != nullptr && *masks != nullptr) {
-            return build_ragged_to_analog(**masks);
-        }
-        if (auto const * ragged_analog = std::get_if<std::shared_ptr<RaggedAnalogTimeSeries>>(&input);
-            ragged_analog != nullptr && *ragged_analog != nullptr) {
-            return build_ragged_to_analog(**ragged_analog);
-        }
-    }
-
-    auto const in_count = Neuralyzer::TypeTraits::variantElementCount(input);
-    auto const out_count = Neuralyzer::TypeTraits::variantElementCount(output);
-    if (in_count.has_value() && out_count.has_value() && *in_count == *out_count) {
-        return AffineBijection1To1{.element_count = *out_count};
-    }
-    return TimeGroupedMapping{
-            .kind = TimeGroupKind::AllToOneByTime,
-            .retained_src_frame_rle = {}};
-}
-
-Neuralyzer::Entity::Lineage::MappingDescriptor composeSequentialMappings(
-        Neuralyzer::Entity::Lineage::MappingDescriptor const & first,
-        Neuralyzer::Entity::Lineage::MappingDescriptor const & second) {
-    using namespace Neuralyzer::Entity::Lineage;
-    auto const * a1 = std::get_if<AffineBijection1To1>(&first);
-    auto const * a2 = std::get_if<AffineBijection1To1>(&second);
-    if (a1 != nullptr && a2 != nullptr && a1->element_count == a2->element_count) {
-        return AffineBijection1To1{
-                .element_count = a2->element_count,
-                .src_offset = a1->src_offset + a2->src_offset};
-    }
-    auto const * bm1 = std::get_if<BitmaskSurvivor1To1>(&first);
-    if (bm1 != nullptr) {
-        if (a2 != nullptr && a2->src_offset == 0 && a2->element_count == bm1->survivorCount()) {
-            return *bm1;
-        }
-        if (auto const * bm2 = std::get_if<BitmaskSurvivor1To1>(&second)) {
-            if (bm2->sourceCount() != bm1->survivorCount()) {
-                return TimeGroupedMapping{
-                        .kind = TimeGroupKind::AllToOneByTime,
-                        .retained_src_frame_rle = {}};
-            }
-            std::vector<std::size_t> composed_survivors;
-            composed_survivors.reserve(bm2->survivorCount());
-            for (std::size_t dst_idx = 0U; dst_idx < bm2->survivorCount(); ++dst_idx) {
-                if (auto const mid_idx = bm2->mapDstToSrc(dst_idx)) {
-                    if (auto const src_idx = bm1->mapDstToSrc(*mid_idx)) {
-                        composed_survivors.push_back(*src_idx);
-                    }
-                }
-            }
-            return BitmaskSurvivor1To1::fromSurvivorIndices(bm1->sourceCount(), composed_survivors);
-        }
-    }
-    if (a1 != nullptr && a1->src_offset == 0) {
-        if (auto const * bm2 = std::get_if<BitmaskSurvivor1To1>(&second);
-            bm2 != nullptr && bm2->sourceCount() == a1->element_count) {
-            return *bm2;
-        }
-        if (auto const * tg2 = std::get_if<TimeGroupedMapping>(&second)) {
-            return *tg2;
-        }
-    }
-    if (a2 != nullptr && a2->src_offset == 0) {
-        if (auto const * tg1 = std::get_if<TimeGroupedMapping>(&first);
-            tg1 != nullptr && !tg1->retained_src_frame_rle.empty()) {
-            std::size_t total_frames = 0U;
-            for (auto const & run: tg1->retained_src_frame_rle) {
-                total_frames += static_cast<std::size_t>(run.frame_run_length);
-            }
-            if (total_frames == a2->element_count) {
-                return *tg1;
-            }
-        }
-    }
-    if ((std::holds_alternative<PiecewiseRunMap>(first) ||
-         std::holds_alternative<PiecewiseRunMap>(second)) &&
-        !std::holds_alternative<TimeGroupedMapping>(first) &&
-        !std::holds_alternative<TimeGroupedMapping>(second)) {
-        return composeFlatIndexMappings(first, second);
-    }
-    return TimeGroupedMapping{.kind = TimeGroupKind::AllToOneByTime, .retained_src_frame_rle = {}};
-}
-
-Neuralyzer::Entity::Lineage::CouplingStencil composeCouplingStencils(
-        Neuralyzer::Entity::Lineage::CouplingStencil const & upstream,
-        Neuralyzer::Entity::Lineage::CouplingStencil const & downstream) noexcept {
-    using namespace Neuralyzer::Entity::Lineage;
-    if (std::holds_alternative<PointwiseCoupling>(upstream)) {
-        return downstream;
-    }
-    if (std::holds_alternative<PointwiseCoupling>(downstream)) {
-        return upstream;
-    }
-    if (auto const * g_down = std::get_if<GlobalMomentCoupling>(&downstream)) {
-        if (g_down->couples_all_times) {
-            return *g_down;
-        }
-    }
-    if (auto const * g_up = std::get_if<GlobalMomentCoupling>(&upstream)) {
-        if (g_up->couples_all_times) {
-            return *g_up;
-        }
-    }
-    auto const * w1 = std::get_if<WindowStencil>(&upstream);
-    auto const * w2 = std::get_if<WindowStencil>(&downstream);
-    if (w1 != nullptr && w2 != nullptr && w1->in_clock_ticks == w2->in_clock_ticks) {
-        return WindowStencil{
-                .past_extent = w1->past_extent + w2->past_extent,
-                .future_extent = w1->future_extent + w2->future_extent,
-                .in_clock_ticks = w1->in_clock_ticks,
-                .noise_variance_gain = std::min(w1->noise_variance_gain, w2->noise_variance_gain),
-                .second_moment_h2 = w1->second_moment_h2 + w2->second_moment_h2};
-    }
-    auto const * iv1 = std::get_if<IntervalWindowCoupling>(&upstream);
-    auto const * iv2 = std::get_if<IntervalWindowCoupling>(&downstream);
-    if (iv1 != nullptr && iv2 != nullptr) {
-        return IntervalWindowCoupling{
-                .pre_offset_ticks = ClockTicks{iv1->pre_offset_ticks.getValue() + iv2->pre_offset_ticks.getValue()},
-                .post_offset_ticks = ClockTicks{iv1->post_offset_ticks.getValue() + iv2->post_offset_ticks.getValue()}};
-    }
-    if (iv1 != nullptr && w2 != nullptr && w2->in_clock_ticks) {
-        return IntervalWindowCoupling{
-                .pre_offset_ticks = ClockTicks{iv1->pre_offset_ticks.getValue() + w2->past_extent},
-                .post_offset_ticks = ClockTicks{iv1->post_offset_ticks.getValue() + w2->future_extent}};
-    }
-    if (w1 != nullptr && w1->in_clock_ticks && iv2 != nullptr) {
-        return IntervalWindowCoupling{
-                .pre_offset_ticks = ClockTicks{iv2->pre_offset_ticks.getValue() + w1->past_extent},
-                .post_offset_ticks = ClockTicks{iv2->post_offset_ticks.getValue() + w1->future_extent}};
-    }
-    return GlobalMomentCoupling{.couples_all_times = true};
-}
 
 // ============================================================================
 // Batch Variant Helpers
@@ -489,6 +261,12 @@ TransformPipeline::withBoundParameters(PipelineValueStore const & store) const {
     }
 
     return bound;
+}
+
+Neuralyzer::Entity::Lineage::CouplingStencil TransformPipeline::computeCouplingStencil() const {
+    PipelineExecutionProvenance prov;
+    populatePipelineStepRecipesAndStencil(*this, prov);
+    return prov.stencil;
 }
 
 std::expected<TransformPipeline::CompiledElementBatchChain, PipelineError>

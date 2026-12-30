@@ -5,6 +5,10 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(TensorDesign STATIC
     TensorDesignSpec.hpp
+    RowSourceExtractor.hpp
+    RowSourceExtractor.cpp
+    CompiledTensorDesignPlan.hpp
+    CompiledTensorDesignPlan.cpp
     ColumnRecipePresetRegistry.hpp
     ColumnRecipePresetRegistry.cpp
     DesignPresetRegistry.hpp

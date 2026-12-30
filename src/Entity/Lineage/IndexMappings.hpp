@@ -527,13 +527,14 @@ struct CopyReceipt {
 };
 
 /**
- * @brief Compose two sequential flat-index mappings `first` (`V_0 -> V_1`) and `second` (`V_1 -> V_2`)
+ * @brief Compose two sequential mappings `first` (`V_0 -> V_1`) and `second` (`V_1 -> V_2`)
  *        into a single `V_0 -> V_2` @ref MappingDescriptor.
  *
- * Preserves $O(1)$ @ref AffineBijection1To1 and identity-bitmask fast paths, and intersects
- * @ref ContiguousIndexRun intervals plus propagates @ref SparseIndexOutlier pairs in
- * $O((R_1 + R_2) \log R_1 + K_1 + K_2)$ (independent of container element count $N$).
- * If either operand is @ref TimeGroupedMapping, degrades to an `AllToOneByTime` @ref TimeGroupedMapping.
+ * Preserves $O(1)$ @ref AffineBijection1To1, chained @ref BitmaskSurvivor1To1, and identity-offset
+ * @ref TimeGroupedMapping RLE fast paths, and intersects @ref ContiguousIndexRun intervals plus
+ * propagates @ref SparseIndexOutlier pairs in $O((R_1 + R_2) \log R_1 + K_1 + K_2)$ (independent of
+ * container element count $N$). Non-identity compositions involving @ref TimeGroupedMapping degrade
+ * to an `AllToOneByTime` @ref TimeGroupedMapping.
  */
 [[nodiscard]] MappingDescriptor composeFlatIndexMappings(
         MappingDescriptor const & first,

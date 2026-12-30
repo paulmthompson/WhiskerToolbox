@@ -158,7 +158,11 @@ struct RowSourceSpec {
 
 struct ColumnSpec {
     std::string name;       ///< Column name (for `-> float`) or prefix/block label (for `-> TensorData [N, K]`)
-    /// Single nested PipelineDescriptor JSON object: `RowInputDescriptor -> ... -> float | TensorData [N, K]`
+    std::string source_key; ///< Optional external container key sliced via `GatherResult` (empty = direct row pipeline)
+    /// Optional pure element pipeline mapping each row (`RowInputDescriptor`) -> `ClockTicksInterval` when `source_key` is set.
+    std::optional<Transforms::V2::Examples::PipelineDescriptor> window_pipeline{};
+    bool half_open = false; ///< When `true` (and `source_key` is set), slices `[start, end)` half-open `ClockTicks` windows
+    /// Pipeline producing `float` | `TensorData [N, K]` (directly on the row when `source_key` is empty, or on each gathered `source_key` slice).
     Transforms::V2::Examples::PipelineDescriptor pipeline{};
 };
 
@@ -331,14 +335,14 @@ void populateFuzzTensorDesignWorkspace(DataManager & dm, FuzzTensorDesignWorkspa
 | `DataContainer("whiskers")` | `Line2D` (`LineEntity`) | `RowType::EntityId` | `CalculateLineCurvature` (`position = 0.5`) | 512-elem L1 batch (`0` views) |
 | `DataContainer("keypoints")` | `Point2D<float>` (`PointEntity`) | `RowType::EntityId` | `PointCoordinate` (`coordinate = "X"`) | 512-elem L1 batch (`0` views) |
 | `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `IntervalMetric(DurationTicks)` | 512-elem L1 batch (`0` views) |
-| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `FilterInInterval("curvature") -> RangeReduction("MeanValue")` | Memoized `GatherResult<Analog>` |
-| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `FilterInInterval("masks") -> CalculateMaskArea -> RangeReduction("MaxValue")` | Memoized `GatherResult<MaskData>` |
+| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `source_key: "curvature"`, `pipeline: RangeReduction("MeanValue")` | Memoized `GatherResult<Analog>` |
+| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `source_key: "masks"`, `pipeline: CalculateMaskArea -> RangeReduction("MaxValue")` | Memoized `GatherResult<MaskData>` |
 | `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `IntervalToTick(Start) -> SampleAtTick("angle")` | Bulk `ClockTicks` sample (`0` views) |
 | `DataContainer("whiskers")` | `Line2D` (`LineEntity`) | `RowType::EntityId` | `EntityTimestamp -> SampleAtTick("lfp")` | Bulk `ClockTicks` sample (`0` views) |
-| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `IntervalToTick(Start) -> TickToInterval(0, 0) -> FilterInInterval("nose_kp") -> PointCoordinate("X") -> RangeReduction("FirstValue")` | 1-tick `GatherResult<PointData>` view |
-| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `IntervalToTick(Start) -> TickToInterval(pre=50, post=150) -> FilterInInterval("spikes") -> RangeReduction("EventCount")` | Memoized `GatherResult<Event>` *(preserves pre-onset `[-50, 0)` spikes)* |
-| `DataContainer("stimuli")` | `ClockTicks` (`EventEntity`) | `RowType::EntityId` | `TickToInterval(pre=100, post=200) -> FilterInInterval("lfp") -> RangeReduction("MaxValue")` | `GatherResult<Analog>` on event rows |
-| `DataContainer("stimuli")` + `row_pipeline: EventToInterval` | `ClockTicksInterval` (`nullopt`) | `RowType::Ordinal` | `FilterInInterval("spikes") -> RangeReduction("EventCount")` | `GatherResult<Event>` on synthesized windows |
+| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `source_key: "nose_kp"`, `window_pipeline: IntervalToTick(Start) -> TickToInterval(0, 0)`, `pipeline: PointCoordinate("X") -> RangeReduction("FirstValue")` | 1-tick `GatherResult<PointData>` view |
+| `DataContainer("contacts")` | `ClockTicksInterval` (`IntervalEntity`) | `RowType::EntityId` | `source_key: "spikes"`, `window_pipeline: IntervalToTick(Start) -> TickToInterval(pre=50, post=150)`, `pipeline: RangeReduction("EventCount")` | Memoized `GatherResult<Event>` *(preserves pre-onset `[-50, 0)` spikes)* |
+| `DataContainer("stimuli")` | `ClockTicks` (`EventEntity`) | `RowType::EntityId` | `source_key: "lfp"`, `window_pipeline: TickToInterval(pre=100, post=200)`, `pipeline: RangeReduction("MaxValue")` | `GatherResult<Analog>` on event rows |
+| `DataContainer("stimuli")` + `row_pipeline: EventToInterval` | `ClockTicksInterval` (`nullopt`) | `RowType::Ordinal` | `source_key: "spikes"`, `pipeline: RangeReduction("EventCount")` | `GatherResult<Event>` on synthesized windows |
 | `DataContainer("lfp")` (`AnalogTimeSeries`) | `ClockTicks` (`nullopt`) | `RowType::TimeFrameIndex` | `SampleAtTick("angle")` | $O(N)$ same-clock copy or bulk `ClockTicks` scan |
 | `TimeFrame("camera")` | `ClockTicks` (`nullopt`) | `RowType::TimeFrameIndex` | `SampleAtTick("lfp")` | $O(N)$ same-clock copy or bulk `ClockTicks` scan |
 | `EntityGroup(cohort_400_units)` | `DigitalEventSeries` (`ContainerEntity`) | `RowType::EntityId` | `RangeReduction("EventCount")` | Direct per-unit container evaluation |
@@ -401,34 +405,40 @@ struct FrozenEntityRowAxis {
   "columns": [
     {
       "name": "spikes_start_pm300",
-      "pipeline": {
+      "source_key": "spikes",
+      "window_pipeline": {
         "steps": [
           { "step_id": "anchor", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
-          { "step_id": "win",    "transform_name": "TickToInterval", "parameters": { "pre": 300, "post": 300 } },
-          { "step_id": "slice",  "transform_name": "FilterInInterval", "parameters": { "source_key": "spikes" } }
-        ],
+          { "step_id": "win",    "transform_name": "TickToInterval", "parameters": { "pre": 300, "post": 300 } }
+        ]
+      },
+      "pipeline": {
         "range_reduction": { "reduction_name": "EventCount" }
       }
     },
     {
       "name": "spikes_end_pm300",
-      "pipeline": {
+      "source_key": "spikes",
+      "window_pipeline": {
         "steps": [
           { "step_id": "anchor", "transform_name": "IntervalToTick", "parameters": { "anchor": "End", "offset": 0 } },
-          { "step_id": "win",    "transform_name": "TickToInterval", "parameters": { "pre": 300, "post": 300 } },
-          { "step_id": "slice",  "transform_name": "FilterInInterval", "parameters": { "source_key": "spikes" } }
-        ],
+          { "step_id": "win",    "transform_name": "TickToInterval", "parameters": { "pre": 300, "post": 300 } }
+        ]
+      },
+      "pipeline": {
         "range_reduction": { "reduction_name": "EventCount" }
       }
     },
     {
       "name": "spikes_post_end_30k_pm300",
-      "pipeline": {
+      "source_key": "spikes",
+      "window_pipeline": {
         "steps": [
           { "step_id": "anchor", "transform_name": "IntervalToTick", "parameters": { "anchor": "End", "offset": 30000 } },
-          { "step_id": "win",    "transform_name": "TickToInterval", "parameters": { "pre": 300, "post": 300 } },
-          { "step_id": "slice",  "transform_name": "FilterInInterval", "parameters": { "source_key": "spikes" } }
-        ],
+          { "step_id": "win",    "transform_name": "TickToInterval", "parameters": { "pre": 300, "post": 300 } }
+        ]
+      },
+      "pipeline": {
         "range_reduction": { "reduction_name": "EventCount" }
       }
     }
@@ -436,7 +446,7 @@ struct FrozenEntityRowAxis {
 }
 ```
 
-- `CompiledTensorDesignPlan` splits each column at `FilterInInterval("spikes")` into its element geometry prefix (`ClockTicksInterval -> ClockTicksInterval`) and post-slice suffix (`DigitalEventSeries -> EventCount -> float`), evaluating dirty row windows via `GatherResult<DigitalEventSeries>::createFromClockTicksWindows` so Row `0` (`[89'700, 90'300]`) and Row `1` (`[39'700, 40'300]`) are **never** re-sorted by `.start` and `±300` sub-frame `ClockTicks` offsets are **never** quantized onto `"camera"`.
+- Each column explicitly names `source_key: "spikes"`, an element-only `window_pipeline` (`ClockTicksInterval -> ClockTicksInterval`), and a container `pipeline` (`DigitalEventSeries -> EventCount -> float`), evaluating row windows via `GatherResult<DigitalEventSeries>::createFromClockTicksWindows` so Row `0` (`[89'700, 90'300]`) and Row `1` (`[39'700, 40'300]`) are **never** re-sorted by `.start` and `±300` sub-frame `ClockTicks` offsets are **never** quantized onto `"camera"`.
 
 ---
 
@@ -458,9 +468,7 @@ struct FrozenEntityRowAxis {
 *(Decomposed into small ~70–300 LOC sub-commits so `TensorDesign` delegates execution to `TransformsV2` rather than duplicating executor loops, and `Tier 2` + `Tier 3` build cleanly after every step.)*
 
 - [x] **2a-1. `TransformPipeline` Execution Categorization, Shared Batch-Loop Refactor, `executeElementBatch`, & `executeContainerPipelineToScalar` (`src/TransformsV2/`):** Grouped `TransformPipeline`'s execution surfaces under Doxygen `@name` categories (`Container-to-Container`, `Row-Ordered Batch`, `Lazy Range and View`, and `Per-Element Scalar Value Projection`) with `@see` cross-references; factored out `compileElementBatchSteps` and `runCompiledBatchSteps` across `executeFused`, `executeFusedImpl`, `executeImpl`, `execute`, and `TransformPipeline::executeElementBatch(BatchVariant, ComputeContext const &, begin_step, end_step)` (with `512`-element L1 chunking); and exposed `Neuralyzer::Gather::executeContainerPipelineToScalar` in `GatherPipelineExecutor.{hpp,cpp}` (reused inside `executeGatheredRows`). Verified with unit tests in `tests/TransformsV2/test_row_pipeline_type_chain.test.cpp`, `arch-reviewer`, `clang-tidy`, and `ctest`.
-- [ ] **2a-2. Minimal Core `CompiledTensorDesignPlan` (`DataContainer` & `TimeFrame` $\to$ Scalar `float` Columns) (`src/TensorDesign/`):** Add v2 `RowSourceKind`, `RowSourceSpec`, `ColumnSpec`, and a compact (~250–300 LOC) baseline `CompiledTensorDesignPlan` sharing **one** `IPayloadProvider`-backed compiler across `compileFromSpec` and `compileFromOpNode`:
-  - Support `DataContainer` (all 5 discrete types emitting `RowType::EntityId`, or `RowType::Ordinal` when unbound; `AnalogTimeSeries` emitting `RowType::TimeFrameIndex`) and `TimeFrame` (`16 B` `DenseTimeIndexStorage` emitting `RowType::TimeFrameIndex`).
-  - Execute scalar (`-> float`) pure-element/sample columns via `TransformPipeline::executeElementBatch` and `FilterInInterval` slice columns via `gatherAndExecutePipelineOnClockWindows` (with window memoization across sibling columns in `evaluateMaterialized`), wire `TensorColumnInvalidation`, and compute `"TensorDesign"` `OpNode` provenance (`mapping_input_slot = 0U`, `max`-envelope `CouplingStencil`). Add `tests/TensorDesign/test_compiled_tensor_design_plan.cpp`.
+- [x] **2a-2. Minimal Core `CompiledTensorDesignPlan` (`DataContainer` & `TimeFrame` $\to$ Scalar `float` Columns) (`src/TensorDesign/`):** Added `RowSourceKind`, `RowSourceSpec`, `ColumnSpec` (`name`, optional `source_key`, optional `window_pipeline`, `half_open`, `pipeline`), `DesignSpec` (`TensorDesignSpec.hpp`), `RowSourceExtractor.{hpp,cpp}` (isolating `EntityTrackedContainer` / `AnalogTimeSeries` / `TimeFrame` row extraction), `TransformPipeline::computeCouplingStencil()`, `Entity::Lineage::composeCouplingStencils` / `unionCouplingStencils` (`CouplingStencil.{hpp,cpp}`) & `detail/ContainerMappingDerivation.{hpp,cpp}` (relocated out of `TransformPipeline.hpp`, with `composeSequentialMappings` folded into `Entity::Lineage::composeFlatIndexMappings`), and compact `CompiledTensorDesignPlan.{hpp,cpp}` sharing **one** `(IPayloadProvider, EntityRegistry)` compiler across `compileFromSpec` and `compileFromOpNode`, plus `tests/TensorDesign/test_compiled_tensor_design_plan.cpp`.
 - [ ] **2a-3. Layer `row_pipeline` & `EntityGroup` (`ContainerCohort` + Element Groups) Onto `CompiledTensorDesignPlan` (`src/TensorDesign/`):** Add optional table-wide `row_pipeline` (`RowType::EntityId` on 1:1 `AffineBijection1To1`/`BitmaskSurvivor1To1` survivors; `RowType::Ordinal` on synthesized outputs) and `RowSourceKind::EntityGroup` (`GroupRole::ContainerCohort` via `executeContainerPipelineToScalar` + homogeneous discrete element groups) (~120 LOC + unit tests).
 - [ ] **2a-4. Layer Multi-Column `[N, K]` `TensorData` Block Concatenation (`src/TensorDesign/`):** Support `ColumnSpec` pipelines terminating at 2D `TensorData [N, K]` (returning `[N, K]` directly when `columns.size() == 1` and horizontally concatenating along Axis 1 alongside scalar columns otherwise) (~100 LOC + unit tests).
 - [ ] **2a-5. Layer Per-Row `edit_version` Dirty-Row Cache & `rebuildLazy` (`src/TensorDesign/`):** Add isolated Level-1 `VersionedEntityId` + Level-2 single-lock `EntityRegistry::resolveBatchEditVersions` dirty-row partial recompute (`quiet_NaN` on tombstoned `version == 0` rows) and Level-3 `rebuildLazy` surviving-row carryover (~120 LOC + unit tests).

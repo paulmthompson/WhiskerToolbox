@@ -68,28 +68,6 @@ struct PipelineExecutionProvenance {
     std::vector<Neuralyzer::Entity::Lineage::StepRecipe> steps;
 };
 
-/**
- * @brief Compose two sequential `CouplingStencil` descriptors along a pipeline chain.
- */
-[[nodiscard]] Neuralyzer::Entity::Lineage::CouplingStencil composeCouplingStencils(
-        Neuralyzer::Entity::Lineage::CouplingStencil const & upstream,
-        Neuralyzer::Entity::Lineage::CouplingStencil const & downstream) noexcept;
-
-/**
- * @brief Compose two sequential `MappingDescriptor`s (`first`: A -> B, `second`: B -> C)
- *        into a single A -> C mapping descriptor.
- */
-[[nodiscard]] Neuralyzer::Entity::Lineage::MappingDescriptor composeSequentialMappings(
-        Neuralyzer::Entity::Lineage::MappingDescriptor const & first,
-        Neuralyzer::Entity::Lineage::MappingDescriptor const & second);
-
-/**
- * @brief Derive the flat-index provenance mapping for a single-input container transform step.
- */
-[[nodiscard]] Neuralyzer::Entity::Lineage::MappingDescriptor deriveContainerTransformMapping(
-        DataTypeVariant const & input,
-        DataTypeVariant const & output);
-
 // ============================================================================
 // Batch Variant Helpers
 // ============================================================================
@@ -812,6 +790,11 @@ public:
         }
         return true;
     }
+
+    /**
+     * @brief Compute the sequentially composed `CouplingStencil` across all steps and pre-reductions.
+     */
+    [[nodiscard]] Neuralyzer::Entity::Lineage::CouplingStencil computeCouplingStencil() const;
     /// @}
 
     /// @name Lazy Range and View Execution

@@ -28,6 +28,15 @@ Element-to-element index mappings ([`IndexMappings.hpp`](IndexMappings.qmd)) ans
 
 ---
 
+## Stencil Composition & Parallel Union
+
+`CouplingStencil.hpp` provides two algebraic combinators over `CouplingStencil`:
+
+- **`composeCouplingStencils(upstream, downstream)`**: Serial pipeline composition (`PointwiseCoupling` identity, `GlobalMomentCoupling` absorbing element, additive extents for same-unit `WindowStencil` and `ClockTicks`-unit `WindowStencil` $\leftrightarrow$ `IntervalWindowCoupling`, conservative `GlobalMomentCoupling` fallback on mixed frame/tick units).
+- **`unionCouplingStencils(lhs, rhs)`**: Parallel `max`-envelope union across sibling branches sharing an upstream domain (such as sibling columns in `TensorDesign`).
+
+---
+
 ## Cross-Clock `ClockTicksWindow` Dilation & Adjoint Duality
 
 All cross-container dilation operates in physical `ClockTicks` (`ClockTicksWindow { ClockTicks start; ClockTicks end; bool couples_entire_session; }`):

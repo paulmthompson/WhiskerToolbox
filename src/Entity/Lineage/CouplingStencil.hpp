@@ -150,6 +150,32 @@ struct CoupledStepClock {
 [[nodiscard]] double stencilNoiseVarianceGain(CouplingStencil const & stencil) noexcept;
 
 /**
+ * @brief Compose two sequential `CouplingStencil` descriptors (`upstream` followed by `downstream`)
+ *        along a serial transformation chain.
+ *
+ * `PointwiseCoupling` acts as the identity element and `GlobalMomentCoupling` (`couples_all_times`)
+ * acts as an absorbing whole-session element. Same-unit `WindowStencil` pairs and `ClockTicks`-unit
+ * `WindowStencil` / `IntervalWindowCoupling` pairs sum their lookback and lookahead extents; mixed
+ * frame-vs-tick window units without clock context conservatively widen to `GlobalMomentCoupling`.
+ */
+[[nodiscard]] CouplingStencil composeCouplingStencils(
+        CouplingStencil const & upstream,
+        CouplingStencil const & downstream) noexcept;
+
+/**
+ * @brief Compute the parallel `max`-envelope union of two `CouplingStencil` descriptors sharing
+ *        a common upstream domain (such as sibling columns in a tabular design).
+ *
+ * `PointwiseCoupling` acts as the identity element and `GlobalMomentCoupling` (`couples_all_times`)
+ * acts as an absorbing element. Compatible `WindowStencil` and `IntervalWindowCoupling` pairs take
+ * the component-wise maximum of their lookback/lookahead extents and kernel moments; mixed
+ * frame-vs-tick window units conservatively widen to `GlobalMomentCoupling`.
+ */
+[[nodiscard]] CouplingStencil unionCouplingStencils(
+        CouplingStencil const & lhs,
+        CouplingStencil const & rhs) noexcept;
+
+/**
  * @brief Dilate an output query window `[query.start, query.end]` backward across one step to find
  *        its upstream causal/acausal support in physical `ClockTicks`.
  *

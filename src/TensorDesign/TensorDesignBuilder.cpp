@@ -725,7 +725,7 @@ namespace {
             } else if (step.contains("params") && step["params"].is_object()) {
                 params_str = step["params"].dump();
             }
-            composed = Neuralyzer::Transforms::V2::composeCouplingStencils(
+            composed = Neuralyzer::Entity::Lineage::composeCouplingStencils(
                     composed, catalog.resolveStencil(name, params_str));
         }
     }
@@ -742,9 +742,9 @@ namespace {
         if (!col.pipeline_value_bindings.empty()) {
             return GlobalMomentCoupling{.couples_all_times = true};
         }
-        stencil = Neuralyzer::Transforms::V2::composeCouplingStencils(
+        stencil = Neuralyzer::Entity::Lineage::composeCouplingStencils(
                 stencil, extractPipelineJsonStencil(col.pipeline_json));
-        stencil = Neuralyzer::Transforms::V2::composeCouplingStencils(
+        stencil = Neuralyzer::Entity::Lineage::composeCouplingStencils(
                 stencil, extractPipelineJsonStencil(col.row_pipeline_json));
     }
     return stencil;

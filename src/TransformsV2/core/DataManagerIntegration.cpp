@@ -11,6 +11,7 @@
 #include "core/RegisteredTransforms.hpp"
 #include "core/TransformCouplingCatalog.hpp"
 #include "core/TransformPipeline.hpp"
+#include "detail/ContainerMappingDerivation.hpp"
 #include "detail/FlatZipView.hpp"
 #include "detail/PipelineOutputBuilder.hpp"
 #include "io/ParameterIO.hpp"// loadParametersForTransform
@@ -307,7 +308,7 @@ V2StepResult DataManagerPipelineExecutor::executeStep(
             pending.mapping_input_slot = up.mapping_input_slot;
 
             // Compose flat-index mapping across the unbound temporary hop
-            pending.execution.mapping = composeSequentialMappings(
+            pending.execution.mapping = composeFlatIndexMappings(
                     up.execution.mapping, pending.execution.mapping);
 
             pending.execution.stencil = composeCouplingStencils(

@@ -11,6 +11,7 @@ endif()
 add_executable(test_tensor_design
     test_build_tensor_design_command.cpp
     test_column_recipe_preset_registry.cpp
+    test_compiled_tensor_design_plan.cpp
     test_design_preset_registry.cpp
     test_tensor_design_builder.cpp
     test_tensor_whisker_contact_scenario.cpp
