@@ -13,20 +13,17 @@
 
 #include "DataManager/DataManagerTypes.hpp"
 #include "Entity/EntityTypes.hpp"
-#include "Entity/Lineage/CouplingStencil.hpp"
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "TensorDesign/TensorDesignSpec.hpp"
 #include "TensorDesign/detail/DesignProvenance.hpp"
 #include "TensorDesign/detail/DirtyRowColumnCache.hpp"
 #include "TensorDesign/detail/RowSourceExtractor.hpp"
 #include "TransformsV2/core/PipelineError.hpp"
-#include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/core/TypeChainResolver.hpp"
 
 #include <cstddef>
 #include <expected>
 #include <memory>
-#include <optional>
 #include <span>
 #include <typeindex>
 #include <variant>
@@ -44,7 +41,6 @@ struct DataContainerRowSource {
     VersionedEntityId container_vid{};
     VersionedEntityId clock_vid{};
     std::type_index output_container_type = typeid(void);
-    std::optional<Transforms::V2::TransformPipeline> row_pipeline{};
 };
 
 struct ContainerCohortRowSource {
@@ -78,7 +74,6 @@ public:
     }
 
     [[nodiscard]] bool isContainerCohort() const noexcept;
-    [[nodiscard]] bool hasRowPipeline() const noexcept;
     [[nodiscard]] std::span<VersionedEntityId const> cohortMemberVids() const noexcept;
     [[nodiscard]] DataContainerRowSource const * asDataContainer() const noexcept;
 
@@ -103,12 +98,10 @@ struct CompiledRowSourceBundle {
     CompiledRowSource source;
     std::size_t num_rows = 0U;
     Entity::Lineage::MappingDescriptor row_mapping{Entity::Lineage::AffineBijection1To1{}};
-    Entity::Lineage::CouplingStencil row_stencil{Entity::Lineage::PointwiseCoupling{}};
 };
 
 /**
- * @brief Validate that @p rs selects exactly one active handle matching `rs.kind` and respects
- *        `row_pipeline` domain constraints.
+ * @brief Validate that @p rs selects exactly one active handle matching `rs.kind`.
  */
 [[nodiscard]] std::expected<void, Transforms::V2::PipelineError>
 validateRowSourceSpec(RowSourceSpec const & rs);

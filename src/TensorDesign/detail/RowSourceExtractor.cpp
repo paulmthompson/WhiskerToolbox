@@ -310,42 +310,6 @@ std::expected<ExtractedRowAxis, PipelineError> extractContainerRows(DataTypeVari
             payload);
 }
 
-void applyRowPipelineSurvivorIds(
-        ExtractedRowAxis const & source_rows,
-        std::type_index const source_container_type,
-        ExtractedRowAxis & derived_rows,
-        std::type_index const derived_container_type,
-        Entity::Lineage::MappingDescriptor const & mapping) {
-    if (source_rows.entity_ids == nullptr || source_container_type != derived_container_type) {
-        return;
-    }
-    auto const & src_ids = *source_rows.entity_ids;
-    auto const map_one = [&mapping](std::size_t const dst_idx) -> std::optional<std::size_t> {
-        if (auto const * a = std::get_if<Entity::Lineage::AffineBijection1To1>(&mapping)) {
-            return a->mapDstToSrc(dst_idx);
-        }
-        if (auto const * bm = std::get_if<Entity::Lineage::BitmaskSurvivor1To1>(&mapping)) {
-            return bm->mapDstToSrc(dst_idx);
-        }
-        return std::nullopt;
-    };
-
-    std::vector<EntityId> mapped;
-    mapped.reserve(derived_rows.num_rows);
-    for (std::size_t r = 0U; r < derived_rows.num_rows; ++r) {
-        auto const src_idx = map_one(r);
-        if (!src_idx.has_value() || *src_idx >= src_ids.size() || !src_ids[*src_idx].isValid()) {
-            return;
-        }
-        mapped.push_back(src_ids[*src_idx]);
-    }
-    auto shared_ids = std::make_shared<std::vector<EntityId> const>(std::move(mapped));
-    derived_rows.entity_ids = shared_ids;
-    derived_rows.row_descriptor =
-            RowDescriptor::fromEntityIds(shared_ids, source_rows.row_descriptor.timeFrame());
-    derived_rows.input_descriptor.entity_kind = source_rows.input_descriptor.entity_kind;
-}
-
 Transforms::V2::BatchVariant ExtractedRowAxis::step0Batch(bool const wants_entity_ids) const {
     if (wants_entity_ids && entity_ids != nullptr) {
         return Transforms::V2::BatchVariant{*entity_ids};

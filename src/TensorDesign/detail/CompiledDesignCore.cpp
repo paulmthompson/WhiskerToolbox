@@ -216,8 +216,7 @@ std::expected<std::shared_ptr<CompiledDesignCore const>, PipelineError> Compiled
             return std::unexpected(std::move(compiled_col.error()));
         }
 
-        CouplingStencil const col_stencil = Entity::Lineage::composeCouplingStencils(
-                row_bundle->row_stencil, compiled_col->stencil);
+        CouplingStencil const & col_stencil = compiled_col->stencil;
         prov.composed_stencil = (c == 0U)
                                         ? col_stencil
                                         : Entity::Lineage::unionCouplingStencils(

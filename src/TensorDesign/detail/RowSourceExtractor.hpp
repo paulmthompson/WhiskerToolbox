@@ -15,7 +15,6 @@
 
 #include "DataManager/DataManagerTypes.hpp"
 #include "Entity/EntityTypes.hpp"
-#include "Entity/Lineage/IndexMappings.hpp"
 #include "TensorDesign/detail/DesignProvenance.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "TransformsV2/core/PipelineError.hpp"
@@ -26,7 +25,6 @@
 #include <expected>
 #include <memory>
 #include <span>
-#include <typeindex>
 #include <vector>
 
 class IPayloadProvider;
@@ -66,19 +64,6 @@ extractTimeFrameRows(std::shared_ptr<TimeFrame> const & tf);
  */
 [[nodiscard]] std::expected<ExtractedRowAxis, Transforms::V2::PipelineError>
 extractContainerRows(DataTypeVariant const & payload);
-
-/**
- * @brief Propagate surviving source `EntityId`s onto @p derived_rows when a `row_pipeline`
- *        preserves container domain (`source_container_type == derived_container_type`) and emits
- *        a 1:1 `AffineBijection1To1` or `BitmaskSurvivor1To1` provenance mapping; leaves
- *        @p derived_rows unchanged (`Ordinal` or `TimeFrameIndex`) on synthesized outputs.
- */
-void applyRowPipelineSurvivorIds(
-        ExtractedRowAxis const & source_rows,
-        std::type_index source_container_type,
-        ExtractedRowAxis & derived_rows,
-        std::type_index derived_container_type,
-        Entity::Lineage::MappingDescriptor const & mapping);
 
 /**
  * @brief Extract step-0 row values and a `RowType::EntityId` `RowDescriptor` for a homogeneous

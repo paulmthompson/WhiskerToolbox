@@ -91,7 +91,7 @@ Held-out folds—even block-wise **leave-one-interval-out cross-validation**—c
 
 #### Candidate Systems to Catch Gotcha 1 in Neuralyzer
 
-Because `TensorDesign` ([`tensor_design_v2_refactor_roadmap.md`](../TensorDesign/tensor_design_v2_refactor_roadmap.md)) separates the **table-wide Row DAG** (`row_source` + optional `row_pipeline`) from **column feature pipelines** (`ColumnSpec::pipeline`), and `DataManager` retains the complement frames ($\hat{C}_t = 0$) on the shared `TimeFrame`, four complementary mechanisms can detect this before or at model-fit time:
+Because `TensorDesign` ([`tensor_design_v2_refactor_roadmap.md`](../TensorDesign/tensor_design_v2_refactor_roadmap.md)) separates **upstream row-container `TransformsV2` `OpNode`s + hosted `row_source` selection** from **column feature pipelines** (`ColumnSpec::pipeline`), and `DataManager` retains the complement frames ($\hat{C}_t = 0$) on the shared `TimeFrame`, four complementary mechanisms can detect this before or at model-fit time:
 
 ##### 1. Row-Source Boundary Erosion & Perturbation Sweep ("Boundary Stress Test")
 * **Principle:** Contamination from onset/offset frame misidentification concentrates near interval edges $[t_{\mathrm{start}}, t_{\mathrm{start}} + k)$ and $(t_{\mathrm{end}} - k, t_{\mathrm{end}}]$.
@@ -99,7 +99,7 @@ Because `TensorDesign` ([`tensor_design_v2_refactor_roadmap.md`](../TensorDesign
 * **Diagnostic signature:**
   * *True within-state tuning:* Removing noisy boundary frames reduces label dilution, so $|\hat{\beta}_1(k)|$ stays stable or **increases** slightly for small $k$ (while confidence intervals widen modestly from smaller $N$).
   * *State-boundary leakage (Gotcha 1):* $|\hat{\beta}_1(k)|$ **collapses toward zero** as soon as $k$ exceeds the annotation boundary error radius $\Delta t$.
-* **Architectural hook:** Expressible directly either as an upstream `TransformsV2::AdjustDigitalIntervals` (`ClockTicks` inward erosion + `min_duration_ticks` bout filter) `OpNode` or inside `RowSourceSpec::row_pipeline` (`AdjustDigitalIntervals -> SubdivideDigitalIntervals`) feeding `BuildTensorDesign` -> `TransformsV2::SummarizeTensorEstimand(BinaryLogitSlope)` (where intermediate draw row count $N^{(k)}$ varies freely as short false-positive bouts erode away).
+* **Architectural hook:** Expressible directly as upstream `TransformsV2::AdjustDigitalIntervals` (`ClockTicks` inward erosion + `min_duration_ticks` bout filter) $\to$ `TransformsV2::SubdivideDigitalIntervals` `OpNode`s feeding `BuildTensorDesign` $\to$ `TransformsV2::SummarizeTensorEstimand(BinaryLogitSlope)` (where intermediate draw row count $N^{(k)}$ varies freely as short false-positive bouts erode away, and `SobolParameterPropagator` sweeps `AdjustDigitalIntervals` / `SubdivideDigitalIntervals` step knobs directly).
 
 ##### 2. Full-TimeFrame State-Contrast & Non-Specificity Audit
 * **Principle:** Once a table is exported to CSV, the non-contact rows ($\hat{C}_t = 0$) are gone. Inside Neuralyzer, `DataManager` still holds both `Curvature` across the entire `TimeFrame` and the gating `Contact` `DigitalIntervalSeries`.

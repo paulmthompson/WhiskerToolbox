@@ -9,7 +9,6 @@
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Tensors/TensorData.hpp"
-#include "TransformsV2/io/PipelineLoader.hpp"
 
 #include <algorithm>
 #include <unordered_set>
@@ -20,16 +19,13 @@ namespace Neuralyzer::TensorDesign::detail {
 namespace {
 
 using Entity::Lineage::AffineBijection1To1;
-using Entity::Lineage::CouplingStencil;
 using Entity::Lineage::MappingDescriptor;
 using Entity::Lineage::OpInputEdge;
 using Entity::Lineage::OpInputKind;
 using Transforms::V2::BatchVariant;
 using Transforms::V2::PipelineError;
 using Transforms::V2::PipelineErrorCode;
-using Transforms::V2::PipelineExecutionProvenance;
 using Transforms::V2::RowInputDescriptor;
-using Transforms::V2::TransformPipeline;
 
 template<class... Ts>
 struct Overloaded : Ts... {
@@ -40,45 +36,6 @@ void appendUniqueValidId(std::vector<EntityId> & vec, EntityId const id) {
     if (id.isValid() && std::ranges::find(vec, id) == vec.end()) {
         vec.push_back(id);
     }
-}
-
-[[nodiscard]] std::expected<ExtractedRowAxis, PipelineError> extractRowsFromBasePayload(
-        DataTypeVariant const & base_payload,
-        std::optional<TransformPipeline> const & row_pipeline,
-        IPayloadProvider const & payloads,
-        PipelineExecutionProvenance * out_row_prov = nullptr,
-        std::type_index * out_container_type = nullptr) {
-    if (!row_pipeline.has_value()) {
-        if (out_container_type != nullptr) {
-            *out_container_type = TypeTraits::variantContainerTypeIndex(base_payload);
-        }
-        return extractContainerRows(base_payload);
-    }
-
-    PipelineExecutionProvenance local_prov;
-    auto & prov = (out_row_prov != nullptr) ? *out_row_prov : local_prov;
-    auto derived = Transforms::V2::executePipelineWithProvenance(
-            base_payload, *row_pipeline, prov, makeDesignComputeContext(payloads));
-    if (!derived.has_value()) {
-        return std::unexpected(std::move(derived.error()));
-    }
-    std::type_index const derived_type = TypeTraits::variantContainerTypeIndex(*derived);
-    if (out_container_type != nullptr) {
-        *out_container_type = derived_type;
-    }
-    auto derived_rows = extractContainerRows(*derived);
-    if (!derived_rows.has_value()) {
-        return derived_rows;
-    }
-    if (auto const src_rows = extractContainerRows(base_payload); src_rows.has_value()) {
-        applyRowPipelineSurvivorIds(
-                *src_rows,
-                TypeTraits::variantContainerTypeIndex(base_payload),
-                *derived_rows,
-                derived_type,
-                prov.mapping);
-    }
-    return derived_rows;
 }
 
 [[nodiscard]] std::expected<CompiledRowSourceBundle, PipelineError> compileTimeFrameSource(
@@ -108,31 +65,12 @@ void appendUniqueValidId(std::vector<EntityId> & vec, EntityId const id) {
     }
     resolver.recordResolvedContainer(0U, *rc);
 
-    DataContainerRowSource src{
+    DataContainerRowSource const src{
             .container_vid = rc->container_vid,
             .clock_vid = rc->clock_vid,
             .output_container_type = TypeTraits::variantContainerTypeIndex(rc->payload)};
-    if (rs.row_pipeline.has_value()) {
-        auto rp_loaded = Transforms::V2::Examples::loadPipelineFromDescriptor(
-                *rs.row_pipeline, /*allow_empty=*/true);
-        if (!rp_loaded) {
-            return makeDesignError(
-                    PipelineErrorCode::ParameterParseError, rp_loaded.error().what(), "row_pipeline");
-        }
-        if (rp_loaded->hasRangeReduction()) {
-            return makeDesignError(
-                    PipelineErrorCode::ParameterParseError,
-                    "row_pipeline cannot define a terminal range_reduction");
-        }
-        if (!rp_loaded->empty()) {
-            src.row_pipeline = std::move(rp_loaded.value());
-        }
-    }
 
-    PipelineExecutionProvenance row_prov;
-    auto rows = extractRowsFromBasePayload(
-            rc->payload, src.row_pipeline, resolver.payloads,
-            src.row_pipeline ? &row_prov : nullptr, &src.output_container_type);
+    auto rows = extractContainerRows(rc->payload);
     if (!rows.has_value()) {
         return std::unexpected(std::move(rows.error()));
     }
@@ -146,14 +84,10 @@ void appendUniqueValidId(std::vector<EntityId> & vec, EntityId const id) {
         }
     }
 
-    bool const has_rp = src.row_pipeline.has_value();
     return CompiledRowSourceBundle{
-            .source = CompiledRowSource{std::move(src), input_desc},
+            .source = CompiledRowSource{src, input_desc},
             .num_rows = rows->num_rows,
-            .row_mapping = has_rp ? std::move(row_prov.mapping)
-                                  : MappingDescriptor{AffineBijection1To1{.element_count = rows->num_rows}},
-            .row_stencil = has_rp ? row_prov.stencil
-                                  : CouplingStencil{Entity::Lineage::PointwiseCoupling{}}};
+            .row_mapping = AffineBijection1To1{.element_count = rows->num_rows}};
 }
 
 [[nodiscard]] std::expected<CompiledRowSourceBundle, PipelineError> compileCohortGroupSource(
@@ -306,11 +240,6 @@ bool CompiledRowSource::isContainerCohort() const noexcept {
     return std::holds_alternative<ContainerCohortRowSource>(_source);
 }
 
-bool CompiledRowSource::hasRowPipeline() const noexcept {
-    auto const * dc = std::get_if<DataContainerRowSource>(&_source);
-    return dc != nullptr && dc->row_pipeline.has_value();
-}
-
 std::span<VersionedEntityId const> CompiledRowSource::cohortMemberVids() const noexcept {
     if (auto const * cohort = std::get_if<ContainerCohortRowSource>(&_source)) {
         return cohort->member_vids;
@@ -338,7 +267,7 @@ std::expected<ExtractedRowAxis, PipelineError> CompiledRowSource::extractRows(
                                     PipelineErrorCode::MissingInputSource,
                                     "Row source payload unavailable");
                         }
-                        return extractRowsFromBasePayload(*base, s.row_pipeline, payloads);
+                        return extractContainerRows(*base);
                     },
                     [&](ContainerCohortRowSource const & s)
                             -> std::expected<ExtractedRowAxis, PipelineError> {
@@ -372,12 +301,7 @@ std::expected<DataTypeVariant, PipelineError> CompiledRowSource::evaluateContain
         return makeDesignError(
                 PipelineErrorCode::MissingInputSource, "Row source payload unavailable");
     }
-    if (!dc->row_pipeline.has_value()) {
-        return std::move(*base);
-    }
-    PipelineExecutionProvenance local_prov;
-    return Transforms::V2::executePipelineWithProvenance(
-            *base, *dc->row_pipeline, local_prov, makeDesignComputeContext(payloads));
+    return std::move(*base);
 }
 
 std::vector<EntityId> CompiledRowSource::collectObservedEntities(EntityId const external_id) const {
@@ -427,11 +351,6 @@ void CompiledRowSource::populateDirtyRowDeps(DirtyRowColumnDeps & deps) const {
 }
 
 std::expected<void, PipelineError> validateRowSourceSpec(RowSourceSpec const & rs) {
-    if (rs.row_pipeline.has_value() && rs.kind != RowSourceKind::DataContainer) {
-        return makeDesignError(
-                PipelineErrorCode::ParameterParseError,
-                "row_pipeline is only supported on DataContainer row sources");
-    }
     bool const ok_data =
             (rs.kind == RowSourceKind::DataContainer && !rs.data_key.empty() &&
              rs.time_key.empty() && rs.group_id == 0U);
