@@ -40,18 +40,18 @@
  * }
  * ```
  *
+ * @note Owns only the runtime pre-reduction step descriptor; JSON serialization descriptors live
+ *       in `io/PipelineDescriptor.hpp` and execution lives in `RangeReductionRegistry` / `TransformPipeline`.
  * @see PipelineValueStore.hpp for the value storage
  * @see ParameterBinding.hpp for applying bound values to parameters
  * @see TransformPipeline for integration with pipeline execution
  */
 
-#include <rfl/Generic.hpp>
-
 #include <any>
 #include <map>
-#include <optional>
 #include <string>
 #include <typeindex>
+#include <utility>
 
 namespace Neuralyzer::Transforms::V2 {
 
@@ -149,29 +149,6 @@ struct ReductionStep {
     [[nodiscard]] bool hasTypeInfo() const noexcept {
         return input_type != typeid(void) && output_type != typeid(void);
     }
-};
-
-/**
- * @brief JSON descriptor for loading ReductionStep from pipelines
- *
- * This mirrors PipelineStepDescriptor for consistency with the JSON
- * pipeline loading infrastructure.
- */
-struct ReductionStepDescriptor {
-    /// Name of the reduction (must exist in RangeReductionRegistry)
-    std::string reduction_name;
-
-    /// Store key for the result
-    std::string output_key;
-
-    /// Raw JSON parameters (optional)
-    std::optional<rfl::Generic> parameters;
-
-    /// Bindings from store keys to param fields (optional)
-    std::optional<std::map<std::string, std::string>> bindings;
-
-    /// Optional description for documentation
-    std::optional<std::string> description;
 };
 
 }// namespace Neuralyzer::Transforms::V2
