@@ -8,13 +8,14 @@
  * `RowDescriptor`, and `RowInputDescriptor` without pulling every spatial, digital, and analog
  * container header into plan translation units.
  *
- * @note Read-only row-axis extraction helper; performs zero `EntityRegistry` mutations or locks.
+ * @note Read-only row-axis extraction helper; performs zero `EntityRegistry` mutations.
  */
 #ifndef NEURALYZER_TENSORDESIGN_ROW_SOURCE_EXTRACTOR_HPP
 #define NEURALYZER_TENSORDESIGN_ROW_SOURCE_EXTRACTOR_HPP
 
 #include "DataManager/DataManagerTypes.hpp"
-#include "Entity/EntityId.hpp"
+#include "Entity/EntityTypes.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "TransformsV2/core/PipelineError.hpp"
 #include "TransformsV2/core/TransformTypes.hpp"
@@ -23,8 +24,12 @@
 #include <cstddef>
 #include <expected>
 #include <memory>
+#include <span>
+#include <typeindex>
 #include <vector>
 
+class EntityRegistry;
+class IPayloadProvider;
 class TimeFrame;
 
 namespace Neuralyzer::TensorDesign {
@@ -55,6 +60,33 @@ extractTimeFrameRows(std::shared_ptr<TimeFrame> const & tf);
  */
 [[nodiscard]] std::expected<ExtractedRowAxis, Transforms::V2::PipelineError>
 extractContainerRows(DataTypeVariant const & payload);
+
+/**
+ * @brief Propagate surviving source `EntityId`s onto @p derived_rows when a `row_pipeline`
+ *        preserves container domain (`source_container_type == derived_container_type`) and emits
+ *        a 1:1 `AffineBijection1To1` or `BitmaskSurvivor1To1` provenance mapping; leaves
+ *        @p derived_rows unchanged (`Ordinal` or `TimeFrameIndex`) on synthesized outputs.
+ */
+void applyRowPipelineSurvivorIds(
+        ExtractedRowAxis const & source_rows,
+        std::type_index source_container_type,
+        ExtractedRowAxis & derived_rows,
+        std::type_index derived_container_type,
+        Entity::Lineage::MappingDescriptor const & mapping);
+
+/**
+ * @brief Extract step-0 row values and a `RowType::EntityId` `RowDescriptor` for a homogeneous
+ *        non-container `EntityGroup` (`PointEntity`, `LineEntity`, `MaskEntity`, `EventEntity`,
+ *        `IntervalEntity`, or `TimeEntity`) by resolving owning containers through @p payloads.
+ */
+[[nodiscard]] std::expected<ExtractedRowAxis, Transforms::V2::PipelineError>
+extractEntityGroupRows(
+        std::shared_ptr<std::vector<EntityId> const> const & entity_ids,
+        EntityKind kind,
+        IPayloadProvider const & payloads,
+        EntityRegistry const & registry,
+        std::span<VersionedEntityId const> pinned_owner_vids,
+        bool prefer_latest);
 
 }// namespace Neuralyzer::TensorDesign
 

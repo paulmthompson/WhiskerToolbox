@@ -6,6 +6,7 @@
 #include "PruneOverlappingIntervals.hpp"
 
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
 #include "TimeFrame/interval_data.hpp"
 #include "core/ComputeContext.hpp"
 
@@ -69,6 +70,10 @@ std::shared_ptr<DigitalIntervalSeries> pruneOverlappingIntervals(
     auto const time_frame = input.getTimeFrame();
 
     if (input.size() == 0) {
+        if (ctx.output_mapping != nullptr) {
+            *ctx.output_mapping =
+                    Neuralyzer::Entity::Lineage::AffineBijection1To1{.element_count = 0U};
+        }
         ctx.reportProgress(100);
         return makeEmptyResult(time_frame);
     }
@@ -104,6 +109,11 @@ std::shared_ptr<DigitalIntervalSeries> pruneOverlappingIntervals(
         }
     }
 
+    if (ctx.output_mapping != nullptr) {
+        *ctx.output_mapping =
+                Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1::fromSurvivorIndices(
+                        input.size(), kept_indices);
+    }
     ctx.reportProgress(100);
     return DigitalIntervalSeries::createOverlapping(std::move(kept_intervals), time_frame);
 }

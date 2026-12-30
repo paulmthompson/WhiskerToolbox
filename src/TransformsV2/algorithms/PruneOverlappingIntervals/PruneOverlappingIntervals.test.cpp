@@ -195,4 +195,19 @@ TEST_CASE("V2 Container Transform: Prune Overlapping Intervals - Registry",
     requireIntervalsEqual(result, {{TimeFrameInterval{TimeFrameIndex(50), TimeFrameIndex(150)},
                                     TimeFrameInterval{TimeFrameIndex(250), TimeFrameIndex(350)}}});
     REQUIRE(result->layout() == IntervalLayout::Overlapping);
+
+    std::optional<Neuralyzer::Entity::Lineage::MappingDescriptor> emitted;
+    ComputeContext mapping_ctx;
+    mapping_ctx.output_mapping = &emitted;
+    auto const mapped_out = Examples::pruneOverlappingIntervals(
+            *intervals, PruneOverlappingIntervalsParams{}, mapping_ctx);
+    REQUIRE(mapped_out != nullptr);
+    REQUIRE(emitted.has_value());
+    auto const * bm =
+            std::get_if<Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1>(&*emitted);
+    REQUIRE(bm != nullptr);
+    CHECK(bm->sourceCount() == 3U);
+    CHECK(bm->survivorCount() == 2U);
+    CHECK(bm->mapDstToSrc(0U) == 0U);
+    CHECK(bm->mapDstToSrc(1U) == 2U);
 }

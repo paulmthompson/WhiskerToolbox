@@ -14,8 +14,10 @@
 #include "DataManager/IPayloadProvider.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/Lineage/CouplingStencil.hpp"
+#include "Entity/Lineage/IndexMappings.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
@@ -31,6 +33,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -334,4 +337,279 @@ TEST_CASE("CompiledTensorDesignPlan - TimeFrame and AnalogTimeSeries row sources
         }]
     })");
     CHECK_FALSE(CompiledTensorDesignPlan::compileFromSpec(dm, bad_type).has_value());
+}
+
+TEST_CASE("CompiledTensorDesignPlan - row_pipeline preserves RowType::EntityId on 1:1/survivor maps and derives RowType::Ordinal on synthesized rows",
+          "[TensorDesign][CompiledTensorDesignPlan][RowPipeline]") {
+    DataManager dm;
+    auto const cam_tf = std::make_shared<TimeFrame>(
+            std::vector<int>{0, 100, 200, 300, 400, 500, 600, 700, 800, 900});
+    REQUIRE(dm.setTime(TimeKey("camera"), cam_tf, true));
+
+    // 1. 1:1 AffineBijection1To1 row_pipeline (LineData -> ExtractLineSubsegment[0.5..1.0])
+    dm.setData<LineData>("whiskers", std::make_shared<LineData>(), TimeKey("camera"));
+    auto whiskers = dm.getData<LineData>("whiskers");
+    whiskers->addAtTime(
+            ClockTicks{100},
+            Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{0.0f, 5.0f}, Point2D<float>{0.0f, 10.0f}}},
+            NotifyObservers::No);
+    whiskers->addAtTime(
+            ClockTicks{400},
+            Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{10.0f, 0.0f}, Point2D<float>{20.0f, 0.0f}}},
+            NotifyObservers::No);
+    std::vector<EntityId> src_line_ids;
+    for (auto const & entry: whiskers->elementsView()) {
+        src_line_ids.push_back(entry.id());
+    }
+    REQUIRE(src_line_ids.size() == 2U);
+
+    auto const subseg_spec = mustParseSpec(R"({
+        "row_source": {
+            "kind": "DataContainer",
+            "data_key": "whiskers",
+            "row_pipeline": {
+                "steps": [{
+                    "step_id": "tip",
+                    "transform_name": "ExtractLineSubsegment",
+                    "parameters": { "start_position": 0.5, "end_position": 1.0 }
+                }]
+            }
+        },
+        "columns": [
+            {
+                "name": "tip_length",
+                "pipeline": {
+                    "steps": [{ "step_id": "len", "transform_name": "CalculateLineLength", "parameters": {} }]
+                }
+            },
+            {
+                "name": "line_tick",
+                "pipeline": {
+                    "steps": [
+                        { "step_id": "ts",  "transform_name": "EntityTimestamp", "parameters": { "offset": 0 } },
+                        { "step_id": "win", "transform_name": "TickToInterval",  "parameters": { "pre": 0, "post": 0 } },
+                        { "step_id": "st",  "transform_name": "IntervalMetric",  "parameters": { "metric": "StartTick" } }
+                    ]
+                }
+            }
+        ]
+    })");
+    auto const subseg_plan = CompiledTensorDesignPlan::compileFromSpec(dm, subseg_spec);
+    REQUIRE(subseg_plan.has_value());
+    auto subseg_mat = subseg_plan->evaluateMaterialized(dm, *dm.getEntityRegistry());
+    REQUIRE(subseg_mat.has_value());
+    CHECK((*subseg_mat)->rowType() == ::RowType::EntityId);
+    CHECK(std::ranges::equal((*subseg_mat)->rows().entityIds(), src_line_ids));
+    CHECK_THAT((*subseg_mat)->getColumn("tip_length")[0], WithinAbs(5.0f, 1e-3));
+    CHECK_THAT((*subseg_mat)->getColumn("tip_length")[1], WithinAbs(10.0f, 1e-3));
+    CHECK((*subseg_mat)->getColumn("line_tick") == std::vector<float>{100.0f, 400.0f});
+
+    // 2. BitmaskSurvivor1To1 row_pipeline (DigitalIntervalSeries -> PruneOverlappingIntervals)
+    auto overlapping = DigitalIntervalSeries::createOverlapping(
+            {TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{4}}, // [100, 400] -> survives (idx 0)
+             TimeFrameInterval{TimeFrameIndex{2}, TimeFrameIndex{5}}, // [200, 500] -> pruned   (idx 1)
+             TimeFrameInterval{TimeFrameIndex{6}, TimeFrameIndex{9}}},// [600, 900] -> survives (idx 2)
+            cam_tf);
+    dm.setData<DigitalIntervalSeries>("raw_trials", overlapping, TimeKey("camera"));
+    std::vector<EntityId> trial_ids;
+    for (auto const & iv: dm.getData<DigitalIntervalSeries>("raw_trials")->view()) {
+        trial_ids.push_back(iv.id());
+    }
+    REQUIRE(trial_ids.size() == 3U);
+
+    auto const prune_spec = mustParseSpec(R"({
+        "row_source": {
+            "kind": "DataContainer",
+            "data_key": "raw_trials",
+            "row_pipeline": {
+                "steps": [{ "step_id": "prune", "transform_name": "PruneOverlappingIntervals", "parameters": {} }]
+            }
+        },
+        "columns": [{
+            "name": "duration",
+            "pipeline": {
+                "steps": [{ "step_id": "d", "transform_name": "IntervalMetric", "parameters": { "metric": "DurationTicks" } }]
+            }
+        }]
+    })");
+    auto const prune_plan = CompiledTensorDesignPlan::compileFromSpec(dm, prune_spec);
+    REQUIRE(prune_plan.has_value());
+    CHECK(std::holds_alternative<Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1>(
+            prune_plan->provenance().row_mapping));
+
+    auto prune_lazy = prune_plan->buildLazy(dm, *dm.getEntityRegistry(), &dm);
+    REQUIRE(prune_lazy.has_value());
+    CHECK(prune_lazy->rowType() == ::RowType::EntityId);
+    CHECK(std::ranges::equal(
+            prune_lazy->rows().entityIds(),
+            std::vector<EntityId>{trial_ids[0], trial_ids[2]}));
+    CHECK(prune_lazy->getColumn("duration") == std::vector<float>{300.0f, 300.0f});
+
+    // 3. Synthesizing cross-domain row_pipeline (DigitalEventSeries -> EventToInterval) -> RowType::Ordinal
+    dm.setData<DigitalEventSeries>(
+            "stimuli",
+            std::make_shared<DigitalEventSeries>(
+                    std::vector<TimeFrameIndex>{TimeFrameIndex{2}, TimeFrameIndex{7}}),
+            TimeKey("camera"));
+    dm.setData<DigitalEventSeries>(
+            "spikes",
+            std::make_shared<DigitalEventSeries>(
+                    std::vector<TimeFrameIndex>{
+                            TimeFrameIndex{1}, TimeFrameIndex{2}, TimeFrameIndex{3}, TimeFrameIndex{7}}),
+            TimeKey("camera"));
+
+    auto const synth_spec = mustParseSpec(R"({
+        "row_source": {
+            "kind": "DataContainer",
+            "data_key": "stimuli",
+            "row_pipeline": {
+                "steps": [{
+                    "step_id": "win",
+                    "transform_name": "EventToInterval",
+                    "parameters": { "pre_expansion": 1, "post_expansion": 1 }
+                }]
+            }
+        },
+        "columns": [{
+            "name": "spike_count",
+            "source_key": "spikes",
+            "pipeline": { "range_reduction": { "reduction_name": "EventCount" } }
+        }]
+    })");
+    auto const synth_plan = CompiledTensorDesignPlan::compileFromSpec(dm, synth_spec);
+    REQUIRE(synth_plan.has_value());
+    CHECK_FALSE(synth_plan->rowInputDescriptor().entity_kind.has_value());
+
+    auto const synth_mat = synth_plan->evaluateMaterialized(dm, *dm.getEntityRegistry());
+    REQUIRE(synth_mat.has_value());
+    CHECK((*synth_mat)->rowType() == ::RowType::Ordinal);
+    CHECK((*synth_mat)->getColumn("spike_count") == std::vector<float>{3.0f, 1.0f});
+}
+
+TEST_CASE("CompiledTensorDesignPlan - EntityGroup ContainerCohort and discrete element groups preserve RowType::EntityId and isolate group observers",
+          "[TensorDesign][CompiledTensorDesignPlan][EntityGroup]") {
+    DataManager dm;
+    auto const cam_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300, 400});
+    REQUIRE(dm.setTime(TimeKey("camera"), cam_tf, true));
+    auto * groups = dm.getEntityGroupManager();
+    auto * reg = dm.getEntityRegistry();
+    REQUIRE(groups != nullptr);
+
+    // 1. GroupRole::ContainerCohort (3 DigitalEventSeries spike units)
+    dm.setData<DigitalEventSeries>(
+            "unit_a",
+            std::make_shared<DigitalEventSeries>(
+                    std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{2}}),
+            TimeKey("camera"));
+    dm.setData<DigitalEventSeries>(
+            "unit_b",
+            std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{TimeFrameIndex{1}}),
+            TimeKey("camera"));
+    dm.setData<DigitalEventSeries>(
+            "unit_c",
+            std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                    TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{3}, TimeFrameIndex{4}}),
+            TimeKey("camera"));
+
+    EntityId const cid_a = dm.resolveDataKey("unit_a");
+    EntityId const cid_b = dm.resolveDataKey("unit_b");
+    EntityId const cid_c = dm.resolveDataKey("unit_c");
+
+    GroupId const cohort_gid = groups->createContainerCohort("sorted_units", DM_DataType::DigitalEvent);
+    groups->addEntitiesToGroup(cohort_gid, std::vector<EntityId>{cid_c, cid_a, cid_b});
+
+    std::string const cohort_json =
+            R"({"row_source":{"kind":"EntityGroup","group_id":)" + std::to_string(cohort_gid.id) +
+            R"(},"columns":[{"name":"total_spikes","pipeline":{"range_reduction":{"reduction_name":"EventCount"}}}]})";
+    auto const cohort_spec = mustParseSpec(cohort_json.c_str());
+    auto const cohort_plan = CompiledTensorDesignPlan::compileFromSpec(dm, cohort_spec);
+    REQUIRE(cohort_plan.has_value());
+    CHECK(cohort_plan->rowInputDescriptor().entity_kind == EntityKind::ContainerEntity);
+
+    auto cohort_lazy = cohort_plan->buildLazy(dm, *reg, &dm);
+    REQUIRE(cohort_lazy.has_value());
+    CHECK(cohort_lazy->rowType() == ::RowType::EntityId);
+    CHECK(std::ranges::equal(
+            cohort_lazy->rows().entityIds(),
+            std::vector<EntityId>{cid_a, cid_b, cid_c}));
+    CHECK(cohort_lazy->getColumn("total_spikes") == std::vector<float>{2.0f, 1.0f, 4.0f});
+
+    // Mutating EntityGroupManager membership does NOT invalidate or reshape already-built lazy tensor
+    REQUIRE(groups->removeEntityFromGroup(cohort_gid, cid_c));
+    groups->notifyGroupsChanged();
+    CHECK(cohort_lazy->getColumn("total_spikes") == std::vector<float>{2.0f, 1.0f, 4.0f});
+
+    // Mutating cohort member unit_b DOES invalidate and recompute lazy column
+    dm.getData<DigitalEventSeries>("unit_b")->addEvent(ClockTicks{300});
+    CHECK(cohort_lazy->getColumn("total_spikes") == std::vector<float>{2.0f, 2.0f, 4.0f});
+
+    // Headless compileFromOpNode(groups == nullptr) replays ContainerCohort from slot-0 edges
+    Neuralyzer::Entity::Lineage::OpNode cohort_op;
+    cohort_op.inputs = cohort_plan->provenance().input_edges;
+    cohort_op.steps.push_back({.operation_name = "TensorDesign",
+                               .params_json = serializeDesignSpecJson(cohort_spec)});
+    auto const replayed_cohort =
+            CompiledTensorDesignPlan::compileFromOpNode(cohort_op, dm, *reg, /*groups=*/nullptr);
+    REQUIRE(replayed_cohort.has_value());
+    OverlayPayloadProvider overlay(&dm);
+    auto shadow_unit_a = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex{0}});
+    shadow_unit_a->setTimeFrame(cam_tf);
+    overlay.putPayload(reg->versionedId(cid_a), DataTypeVariant{shadow_unit_a});
+    auto const shadow_cohort = replayed_cohort->evaluateMaterialized(overlay, *reg);
+    REQUIRE(shadow_cohort.has_value());
+    CHECK((*shadow_cohort)->getColumn("total_spikes") == std::vector<float>{1.0f, 2.0f, 4.0f});
+
+    // 2. Homogeneous discrete element EntityGroup spanning two LineData containers
+    dm.setData<LineData>("whisker_c1", std::make_shared<LineData>(), TimeKey("camera"));
+    dm.setData<LineData>("whisker_c2", std::make_shared<LineData>(), TimeKey("camera"));
+    dm.getData<LineData>("whisker_c1")
+            ->addAtTime(
+                    ClockTicks{100},
+                    Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{3.0f, 4.0f}}},
+                    NotifyObservers::No);
+    dm.getData<LineData>("whisker_c1")
+            ->addAtTime(
+                    ClockTicks{200},
+                    Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{0.0f, 99.0f}}},
+                    NotifyObservers::No);
+    dm.getData<LineData>("whisker_c2")
+            ->addAtTime(
+                    ClockTicks{300},
+                    Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{6.0f, 8.0f}}},
+                    NotifyObservers::No);
+
+    EntityId const c1_first = (*dm.getData<LineData>("whisker_c1")->elementsView().begin()).id();
+    EntityId const c2_first = (*dm.getData<LineData>("whisker_c2")->elementsView().begin()).id();
+    GroupId const line_gid = groups->createGroup("selected_lines");
+    groups->addEntitiesToGroup(line_gid, std::vector<EntityId>{c1_first, c2_first});
+
+    std::string const elem_group_json =
+            R"({"row_source":{"kind":"EntityGroup","group_id":)" + std::to_string(line_gid.id) +
+            R"(},"columns":[{"name":"len","pipeline":{"steps":[{"step_id":"l","transform_name":"CalculateLineLength","parameters":{}}]}}]})";
+    auto const elem_group_spec = mustParseSpec(elem_group_json.c_str());
+    auto const elem_group_plan = CompiledTensorDesignPlan::compileFromSpec(dm, elem_group_spec);
+    REQUIRE(elem_group_plan.has_value());
+    auto const elem_group_mat = elem_group_plan->evaluateMaterialized(dm, *reg);
+    REQUIRE(elem_group_mat.has_value());
+    CHECK((*elem_group_mat)->rowType() == ::RowType::EntityId);
+    CHECK(std::ranges::equal(
+            (*elem_group_mat)->rows().entityIds(),
+            std::vector<EntityId>{c1_first, c2_first}));
+    CHECK_THAT((*elem_group_mat)->getColumn("len")[0], WithinAbs(5.0f, 1e-4));
+    CHECK_THAT((*elem_group_mat)->getColumn("len")[1], WithinAbs(10.0f, 1e-4));
+
+    // 3. Reject heterogeneous EntityGroup (LineEntity + EventEntity) and row_pipeline on EntityGroup
+    EntityId const ev_first = (*dm.getData<DigitalEventSeries>("unit_a")->view().begin()).id();
+    GroupId const mixed_gid = groups->createGroup("mixed");
+    groups->addEntitiesToGroup(mixed_gid, std::vector<EntityId>{c1_first, ev_first});
+    std::string const mixed_json =
+            R"({"row_source":{"kind":"EntityGroup","group_id":)" + std::to_string(mixed_gid.id) +
+            R"(},"columns":[{"name":"len","pipeline":{"steps":[{"step_id":"l","transform_name":"CalculateLineLength","parameters":{}}]}}]})";
+    CHECK_FALSE(CompiledTensorDesignPlan::compileFromSpec(dm, mustParseSpec(mixed_json.c_str())).has_value());
+
+    std::string const bad_rp_group_json =
+            R"({"row_source":{"kind":"EntityGroup","group_id":)" + std::to_string(line_gid.id) +
+            R"(,"row_pipeline":{"steps":[]}},"columns":[{"name":"len","pipeline":{"steps":[{"step_id":"l","transform_name":"CalculateLineLength","parameters":{}}]}}]})";
+    CHECK_FALSE(CompiledTensorDesignPlan::compileFromSpec(dm, mustParseSpec(bad_rp_group_json.c_str())).has_value());
 }
