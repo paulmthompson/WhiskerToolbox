@@ -639,6 +639,8 @@ ComputeContext DataManagerPipelineExecutor::makeComputeContext() const noexcept 
     ComputeContext ctx;
     if (data_manager_ != nullptr) {
         ctx.property_cache = &data_manager_->propertyCache();
+        ctx.payload_provider = data_manager_;
+        ctx.entity_registry = data_manager_->getEntityRegistry();
     }
     return ctx;
 }

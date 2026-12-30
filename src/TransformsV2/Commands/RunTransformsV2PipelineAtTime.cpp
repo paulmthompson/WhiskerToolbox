@@ -13,6 +13,7 @@
 #include "DataManager/utils/DataManagerTemporalSubset.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 #include "TimeFrame/interval_data.hpp"
+#include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
@@ -113,9 +114,14 @@ CommandResult RunTransformsV2PipelineAtTime::execute(CommandContext const & ctx)
             Neuralyzer::Transforms::V2::snapshotHostedContainerVersion(
                     *ctx.data_manager, _params.output_key);
 
+    Neuralyzer::Transforms::V2::ComputeContext exec_ctx;
+    exec_ctx.property_cache = &ctx.data_manager->propertyCache();
+    exec_ctx.payload_provider = ctx.data_manager.get();
+    exec_ctx.entity_registry = ctx.data_manager->getEntityRegistry();
+
     Neuralyzer::Transforms::V2::PipelineExecutionProvenance prov;
     auto output = Neuralyzer::Transforms::V2::executePipelineWithProvenance(
-            subset.value(), pipeline, prov);
+            subset.value(), pipeline, prov, exec_ctx);
     if (!output.has_value()) {
         return CommandResult::error(
                 std::string(kCommandName) + ": pipeline execution failed: " +

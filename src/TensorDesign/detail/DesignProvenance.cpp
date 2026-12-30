@@ -36,9 +36,7 @@ std::optional<DataTypeVariant> resolveDesignPayload(
         return std::nullopt;
     }
     if (mode == PayloadResolutionMode::PinnedRevision && vid.version != 0U) {
-        if (auto exact = payloads.getPayload(vid); exact.has_value()) {
-            return exact;
-        }
+        return payloads.getPayload(vid);
     }
     return payloads.getLatestPayload(vid.id);
 }

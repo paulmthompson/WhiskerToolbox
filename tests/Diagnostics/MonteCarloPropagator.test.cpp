@@ -9,10 +9,12 @@
 #include "Diagnostics/ShadowDag/CompiledShadowDag.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Identity/RenameData.hpp"
 #include "DataManager/DataManager.hpp"
 #include "DataManager/Replay/OverlayPayloadProvider.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Points/Point_Data.hpp"
 #include "TensorDesign/Commands/BuildTensorDesign.hpp"
@@ -545,4 +547,167 @@ TEST_CASE("CompiledShadowDag fault injection propagates kernel exceptions unswal
 
     std::error_code ec;
     (void) std::filesystem::remove(tmp_path, ec);
+}
+
+namespace {
+
+struct ShadowDagContextProbeParams {
+    float fallback_on_missing_ctx = -999.0f;
+};
+
+constexpr char kShadowDagContextProbeTransformName[] = "__ShadowDagContextProbe__";
+
+void ensureShadowDagContextProbeRegistered() {
+    auto & reg = Neuralyzer::Transforms::V2::ElementRegistry::instance();
+    if (reg.isContainerTransform(kShadowDagContextProbeTransformName)) {
+        return;
+    }
+    Neuralyzer::Transforms::V2::Examples::registerPipelineStepFactoryFor<ShadowDagContextProbeParams>();
+    Neuralyzer::Transforms::V2::ContainerTransformMetadata meta{};
+    meta.name = kShadowDagContextProbeTransformName;
+    meta.description = "Shadow DAG ComputeContext forwarding probe";
+    meta.category = "Tests";
+    meta.is_expensive = false;
+    meta.is_deterministic = true;
+    meta.supports_cancellation = false;
+    static auto const s_reg =
+            Neuralyzer::Transforms::V2::RegisterContainerTransform<
+                    AnalogTimeSeries,
+                    AnalogTimeSeries,
+                    ShadowDagContextProbeParams>(
+                    kShadowDagContextProbeTransformName,
+                    [](AnalogTimeSeries const & in,
+                       ShadowDagContextProbeParams const & p,
+                       Neuralyzer::Transforms::V2::ComputeContext const & ctx)
+                            -> std::shared_ptr<AnalogTimeSeries> {
+                        bool const has_ctx =
+                                (ctx.payload_provider != nullptr) &&
+                                (ctx.entity_registry != nullptr) &&
+                                (ctx.payload_provider->entityRegistry() == ctx.entity_registry);
+                        auto const vals = in.getAnalogTimeSeries();
+                        std::vector<float> out_vals(vals.begin(), vals.end());
+                        for (float & v: out_vals) {
+                            v = has_ctx ? (v * 2.0f) : p.fallback_on_missing_ctx;
+                        }
+                        auto out = std::make_shared<AnalogTimeSeries>(
+                                std::move(out_vals), in.getTimeSeries());
+                        out->setTimeFrame(in.getTimeFrame());
+                        return out;
+                    },
+                    std::move(meta));
+    (void) s_reg;
+}
+
+}// namespace
+
+TEST_CASE("CompiledShadowDag enforces ComputeContext forwarding and strict PinnedRevision staleness",
+          "[Diagnostics][CompiledShadowDag][PinnedRevision]") {
+    Neuralyzer::TensorDesign::register_tensordesign_commands();
+    Neuralyzer::Transforms::V2::register_transformsv2_commands();
+    ensureShadowDagContextProbeRegistered();
+
+    SECTION("TransformsV2 nodes receive ComputeContext with active IPayloadProvider and EntityRegistry") {
+        auto dm = std::make_shared<DataManager>();
+        auto cam_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20});
+        REQUIRE(dm->setTime(TimeKey("cam"), cam_tf, true));
+
+        auto sig = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{3.0f, 5.0f, 7.0f},
+                std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}});
+        dm->setData<AnalogTimeSeries>("sig", sig, TimeKey("cam"));
+        EntityId const sig_id = dm->resolveDataKey("sig");
+        REQUIRE(sig_id.isValid());
+
+        std::string const pipe_json =
+                std::string{R"({"steps":[{"step_id":"probe","transform_name":")"} +
+                kShadowDagContextProbeTransformName +
+                R"(","parameters":{"fallback_on_missing_ctx":-999.0}}]})";
+        auto const pipe_generic = rfl::json::read<rfl::Generic>(pipe_json);
+        REQUIRE(pipe_generic);
+
+        commands::RunTransformsV2Pipeline cmd(commands::RunTransformsV2PipelineParams{
+                .input_key = "sig",
+                .output_key = "sig_probed",
+                .pipeline_path = std::nullopt,
+                .inline_pipeline = pipe_generic.value(),
+                .output_time_key = {}});
+        commands::CommandContext cmd_ctx;
+        cmd_ctx.data_manager = dm;
+        REQUIRE(cmd.execute(cmd_ctx).success);
+
+        auto const live_out = dm->getData<AnalogTimeSeries>("sig_probed");
+        REQUIRE(live_out != nullptr);
+        CHECK_THAT(live_out->getAnalogTimeSeries()[0], WithinAbs(6.0f, 1e-4f));
+
+        EntityId const out_id = dm->resolveDataKey("sig_probed");
+        std::array<EntityId, 1> const roots{sig_id};
+        auto const dag = requireExpected(CompiledShadowDag::compile(
+                *dm, VersionedEntityId{.id = out_id, .version = 0U}, roots));
+
+        auto perturbed_sig = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{10.0f, 20.0f, 30.0f},
+                std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}});
+        perturbed_sig->setTimeFrame(cam_tf);
+
+        OverlayPayloadProvider overlay(dm.get());
+        overlay.putPayload(dag.matchedRootVids()[0], DataTypeVariant{perturbed_sig});
+        REQUIRE(dag.evaluateOnce(overlay).has_value());
+
+        auto const out_var = requireOptional(overlay.getPayload(dag.targetVid()));
+        auto const * out_analog = std::get_if<std::shared_ptr<AnalogTimeSeries>>(&out_var);
+        REQUIRE(out_analog != nullptr);
+        REQUIRE(*out_analog != nullptr);
+        CHECK_THAT((*out_analog)->getAnalogTimeSeries()[0], WithinAbs(20.0f, 1e-4f));
+    }
+
+    SECTION("In-place revision of an unperturbed base container rejects stale PinnedRevision replay") {
+        auto const fx = buildThreeKeypointAnglePipeline({90.0}, 40.0);
+        auto const * reg = fx.dm->getEntityRegistry();
+        REQUIRE(reg != nullptr);
+
+        VersionedEntityId const kp1_v1_vid = reg->versionedId(fx.kp1_id);
+        VersionedEntityId const angle_v1_vid = reg->versionedId(fx.angle_id);
+        DataTypeVariant const kp1_v1_snapshot = requireOptional(fx.dm->getPayload(kp1_v1_vid));
+
+        std::array<EntityId, 1> const roots{fx.kp3_id};
+        auto const dag = requireExpected(CompiledShadowDag::compile(*fx.dm, angle_v1_vid, roots));
+
+        // Destructively revise kp1 in place from (140, 100) -> (60, 100) (v1 -> v2) without rebuilding joint_angle@v1
+        auto mutated_kp1_b = PointData::builder();
+        mutated_kp1_b.append(TimeFrameIndex{0}, Point2D<float>{60.0f, 100.0f});
+        auto mutated_kp1 = std::move(mutated_kp1_b).build(fx.dm->getTime(TimeKey("cam")));
+        REQUIRE(fx.dm->reviseDataInPlace(
+                             fx.kp1_id,
+                             mutated_kp1,
+                             ContainerWriteOptions{
+                                     .mode = ContainerWriteMode::InPlaceRevision,
+                                     .allow_destructive_manual_overwrite = true})
+                        .ok());
+        REQUIRE(reg->editVersion(fx.kp1_id) > kp1_v1_vid.version);
+
+        auto cf_kp3_b = PointData::builder();
+        cf_kp3_b.append(TimeFrameIndex{0}, Point2D<float>{140.0f, 140.0f});// 45 deg against kp1@v1, 135 deg against kp1@v2
+        auto cf_kp3 = std::move(cf_kp3_b).build(fx.dm->getTime(TimeKey("cam")));
+
+        // 1. Without kp1@v1 in overlay, both compile and evaluateOnce must fail cleanly instead of leaking kp1@v2
+        CHECK_FALSE(CompiledShadowDag::compile(*fx.dm, angle_v1_vid, roots).has_value());
+
+        OverlayPayloadProvider stale_overlay(fx.dm.get());
+        stale_overlay.putPayload(dag.matchedRootVids()[0], DataTypeVariant{cf_kp3});
+        CHECK_FALSE(dag.evaluateOnce(stale_overlay).has_value());
+
+        // 2. Supplying the historical kp1@v1 snapshot in overlay restores valid replay at 45 deg
+        OverlayPayloadProvider restored_overlay(fx.dm.get());
+        restored_overlay.putPayload(kp1_v1_vid, kp1_v1_snapshot);
+        restored_overlay.putPayload(dag.matchedRootVids()[0], DataTypeVariant{cf_kp3});
+        CHECK(dag.evaluateOnce(restored_overlay).has_value());
+        if (auto const out_var = restored_overlay.getPayload(dag.targetVid()); out_var.has_value()) {
+            auto const * out_analog = std::get_if<std::shared_ptr<AnalogTimeSeries>>(&*out_var);
+            REQUIRE(out_analog != nullptr);
+            REQUIRE(*out_analog != nullptr);
+            CHECK_THAT((*out_analog)->getAnalogTimeSeries()[0], WithinAbs(45.0f, 1e-4f));
+        }
+    }
 }

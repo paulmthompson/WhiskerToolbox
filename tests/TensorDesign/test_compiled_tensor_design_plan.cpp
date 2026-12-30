@@ -619,11 +619,19 @@ TEST_CASE("CompiledTensorDesignPlan - EntityGroup ContainerCohort and discrete e
     dm.getData<DigitalEventSeries>("unit_b")->addEvent(ClockTicks{300});
     CHECK(cohort_lazy->getColumn("total_spikes") == std::vector<float>{2.0f, 2.0f, 4.0f});
 
-    // Headless CompiledTensorDesignShadowOp::compile replays ContainerCohort from slot-0 edges
+    // Headless CompiledTensorDesignShadowOp::compile rejects stale in-place-mutated slot-0 revision (unit_b@v1),
+    // and replays ContainerCohort from slot-0 edges (even after cid_c was removed from cohort_gid) when pinned to live revisions
     Neuralyzer::Entity::Lineage::OpNode cohort_op;
     cohort_op.inputs = Neuralyzer::TensorDesign::detail::getCompiledDesignCore(*cohort_plan)->provenance.input_edges;
     cohort_op.steps.push_back({.operation_name = "TensorDesign",
                                .params_json = serializeDesignSpecJson(cohort_spec)});
+    CHECK_FALSE(CompiledTensorDesignShadowOp::compile(cohort_op, dm).has_value());
+
+    for (auto & edge: cohort_op.inputs) {
+        if (edge.source.id == cid_b) {
+            edge.source = reg->versionedId(cid_b);
+        }
+    }
     auto const replayed_cohort = CompiledTensorDesignShadowOp::compile(cohort_op, dm);
     REQUIRE(replayed_cohort.has_value());
     OverlayPayloadProvider overlay(&dm);

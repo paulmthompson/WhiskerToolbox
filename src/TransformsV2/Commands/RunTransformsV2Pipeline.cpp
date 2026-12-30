@@ -10,6 +10,7 @@
 #include "Commands/TransformsV2PipelineOutput.hpp"
 
 #include "DataManager/DataManager.hpp"
+#include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
@@ -118,11 +119,17 @@ CommandResult RunTransformsV2Pipeline::execute(CommandContext const & ctx) {
         }
     }
 
+    Neuralyzer::Transforms::V2::ComputeContext exec_ctx;
+    exec_ctx.property_cache = &ctx.data_manager->propertyCache();
+    exec_ctx.payload_provider = ctx.data_manager.get();
+    exec_ctx.entity_registry = ctx.data_manager->getEntityRegistry();
+
     Neuralyzer::Transforms::V2::PipelineExecutionProvenance prov;
     auto output = Neuralyzer::Transforms::V2::executePipelineWithProvenance(
             input_variant.value(),
             pipeline_result.value(),
-            prov);
+            prov,
+            exec_ctx);
     if (!output.has_value()) {
         return CommandResult::error(
                 std::string(kCommandName) + ": pipeline execution failed: " +

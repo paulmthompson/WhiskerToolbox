@@ -196,16 +196,22 @@ public:
         }
         std::optional<DataTypeVariant> resolved;
         if (_mode == PayloadResolutionMode::PinnedRevision) {
+            bool found_pinned = false;
             for (VersionedEntityId const vid: _pinned_owner_vids) {
                 if (vid.id == owner_id && vid.version != 0U) {
+                    found_pinned = true;
                     resolved = _payloads.getPayload(vid);
                     break;
                 }
             }
+            if (found_pinned) {
+                if (!resolved.has_value()) {
+                    return nullptr;
+                }
+                return &_cache.emplace(owner_id, std::move(*resolved)).first->second;
+            }
         }
-        if (!resolved.has_value()) {
-            resolved = _payloads.getLatestPayload(owner_id);
-        }
+        resolved = _payloads.getLatestPayload(owner_id);
         if (!resolved.has_value()) {
             return nullptr;
         }
