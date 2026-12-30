@@ -278,7 +278,8 @@ void registerAllFuzzableCommands();
 // MODIFY: tests/Entity/oracle_v2/MetamorphicLineageVerifier.hpp
 namespace Neuralyzer::Entity::OracleV2 {
 /// Counterfactual Laws M1 & M2 audit across multi-input "TensorDesign" OpNodes:
-/// checks slot-0 row source (mapping_input_slot == 0) and column sources (slots 1..k) independently.
+/// checks slot-0 row source (mapping_input_slot == 0) and column sources (slots 1..k) independently
+/// via OverlayPayloadProvider + TensorDesign::CompiledTensorDesignShadowOp (`0` EntityRegistry allocs).
 [[nodiscard]] MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
         DataManager const & dm,
         EntityId designed_tensor_id,

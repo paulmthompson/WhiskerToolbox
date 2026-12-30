@@ -64,15 +64,15 @@ Full step-by-step receipts and rejected alternatives are archived in [entity_lin
     1. **Per-trial matrix (`[N_trials, T_bins]`) = one `TensorDesign` v2 `ColumnSpec` pipeline terminating in a `TensorData`-output `TransformsV2` step (`EventHistogramTensor` or `AnalogGridTensor`)** producing a 2D `TensorData` (`Axis 0` = trial `RowDescriptor`, `Axis 1` = `T_bins` with `UniformAxisScale` in ms/ticks). That `TensorData` *is* the per-trial checkpoint—inheriting `ContainerIdentity::version()`, `ProvenanceDag` `"TensorDesign"` `OpNode`, `bindDetachedPreview` single-slot reuse, `TensorInspector`, and `.parquet`/`.npy`/`.csv` `SaveData` for free, without needing bespoke `SufficiencyBundlePreset` or `column_axis_scale` fields on `TensorDesignSpec`.
     2. **Trial collapse, kernel smoothing (`Symmetric` / `SplitAtZero` / `CausalExponential`), rate scaling (`FiringRateHz` / `ZScore`), condition-group demeaning (`ResidualizeTensorByCondition`), IIR filtering (`FilterFactory`), interval erosion/subdivision (`AdjustDigitalIntervals`, `SubdivideDigitalIntervals`), and ACF = `TransformsV2` container transforms** (`TensorData -> TensorData`, `AnalogTimeSeries -> AnalogTimeSeries`, `DigitalIntervalSeries -> DigitalIntervalSeries`). `CompiledShadowDag` replays them with **zero new `OpNode` types**, and `TransformFuzzCatalog` fuzzes them with **zero new harness code**.
   * **Syllabus-Aligned Two-Stage Split:**
-    * **`Phase 6A` (`Steps 6A.1–6A.2` — Pulled Ahead of [Diagnostics `Levels 2–4`](../architecture/uncertainty_and_diagnostics_roadmap.md#pre-level-2-prerequisite-gate-entity-phase-6a--unified-12-tutorial-dag-recipe-map)):** Ships `EntityRegistry::findConsumerOps` (forward `"PropagateUncertainty"` / derived `OpNode` discovery with automatic `edit_version` staleness filtering) + `EntityRegistry::resolveBatchEditVersions`, `AxisScale`, unified `IPayloadProvider`-backed **`TensorDesign` v2** ([`tensor_design_v2_refactor_roadmap.md`](../TensorDesign/tensor_design_v2_refactor_roadmap.md): `RowSourceSpec` Row DAG, 2-field `ColumnSpec` `-> float | TensorData [N, K]`, `CompiledTensorDesignPlan` shared by live `TensorDesignBuilder` and `CompiledShadowDag`, and 3-level `(EntityId, edit_version)` row cache), `TransformsV2` temporal slice & multi-column block steps (`FilterInInterval`, `FilterAroundTick`, `SampleAtTick`, `EventHistogramTensor`, `AnalogGridTensor`, `CountAndExposureTensor`, `PointXYTensor`), and the `TransformsV2` container transforms (`CollapseTrialTensor`, `SmoothTensorAxis`, `NormalizeTensorAxis`, `AnalogFilter`, `AdjustDigitalIntervals`, `SubdivideDigitalIntervals`, `Autocorrelation`) + `DerivedPropertyCache` tags.
-    * **`Phase 6B` (`Step 6B.1` — Co-Scheduled With [Diagnostics `Level 5`](../architecture/uncertainty_and_diagnostics_roadmap.md#level-5-hierarchical--population-consumers--ambient-gui-integration)):** Wires the already-shipped Tier-1 `GroupRole::ContainerCohort` (`EntityGroupManager`) into `TensorDesign` v2 (`RowSourceKind::EntityGroup` 400-unit `RowDescriptor::EntityId` population tables + `TrialEvokedRateContrast` for Gotcha 8, recording all $M$ cohort members as `OpInputEdge`s) and `OpInputKind::ConditionFactor` (`ProvenanceDag`) into unary `TransformsV2::ResidualizeTensorByCondition(ConditionFactorId)` (`TensorData -> TensorData` for Gotcha 4).
+    * **`Phase 6A` (`Steps 6A.1–6A.2` — Pulled Ahead of [Diagnostics `Levels 2–4`](../architecture/uncertainty_and_diagnostics_roadmap.md#pre-level-2-prerequisite-gate-entity-phase-6a--unified-12-tutorial-dag-recipe-map)):** Ships `EntityRegistry::findConsumerOps` (forward `"PropagateUncertainty"` / derived `OpNode` discovery with automatic `edit_version` staleness filtering; `resolveBatchEditVersions` already shipped) + `EntityRegistry::groupManager()` ownership of the session `EntityGroupManager`, `AxisScale` on ordinal axes (`RowDescriptor::ordinal(count, scale)` + `AxisDescriptor::scale`), unified **`TensorDesign` v2** ([`tensor_design_v2_refactor_roadmap.md`](../TensorDesign/tensor_design_v2_refactor_roadmap.md): `RowSourceSpec` `{ DataContainer, TimeFrame, EntityGroup }` + optional `row_pipeline`, explicit `ColumnSpec` `{ name, source_key, window_pipeline, half_open, pipeline }` `-> float | TensorData [N, K]`, `CompiledTensorDesignPlan` + `CompiledTensorDesignShadowOp` shared by live `TensorDesignBuilder` and `CompiledShadowDag`, and 3-level `(EntityId, edit_version)` row cache), modular row-query-driven `[N, K]` block reductions (`EventHistogramTensor`, `AnalogGridTensor`, `CountAndExposureTensor`, `PointXYTensor`—each taking `(target_container, row_ticks_or_windows, params) -> TensorData [N, K]` in its own dedicated single-transform module), and the `TransformsV2` container transforms (`CollapseTrialTensor`, `SmoothTensorAxis`, `NormalizeTensorAxis`, `AnalogFilter`, `AdjustDigitalIntervals`, `SubdivideDigitalIntervals`, `Autocorrelation`) + `DerivedPropertyCache` tags. *(See [Cross-Cutting Hard Edges (`Edges A–I`)](../TensorDesign/tensor_design_v2_refactor_roadmap.md#5-cross-cutting-architectural-hard-edges-edges-ai).)*
+    * **`Phase 6B` (`Step 6B.1` — Co-Scheduled With [Diagnostics `Level 5`](../architecture/uncertainty_and_diagnostics_roadmap.md#level-5-hierarchical--population-consumers--ambient-gui-integration)):** Reuses `RowSourceKind::EntityGroup` (`GroupRole::ContainerCohort`, already supported in `CompiledTensorDesignPlan` with all-$M$-member `OpInputEdge`s) alongside `TrialEvokedRateContrast` for 400-unit `RowDescriptor::EntityId` population tables (Gotcha 8) and wires `OpInputKind::ConditionFactor` (`ProvenanceDag`) into unary `TransformsV2::ResidualizeTensorByCondition(ConditionFactorId)` (`TensorData -> TensorData` for Gotcha 4).
 
 #### 1. Module Secrets, Tier Placement, & Explicit Non-Goals (Parnas)
 * **Owning Modules & Tiers:**
   * **`Entity` (`Tier 1` — `src/Entity/EntityRegistry.hpp`, `Phase 6A` / `Diagnostics Step 1.6`):** Exposes (a) `findConsumerOps(VersionedEntityId source, std::string_view operation_name = {})` returning live `OpNode`s whose `OpInputEdge` matches exact `(source.id, source.version)` and whose output containers remain at their produced `edit_version` (`UncertaintyStore` retired), and (b) single-lock `resolveBatchEditVersions(std::span<EntityId const>, std::span<std::uint32_t>) const` (`0` for tombstoned/unknown, `>= 1` for live `EntitySlot::edit_version`; `0 B` `EntitySlot` delta) powering `TensorDesign` v2's $O(\Delta N)$ dirty-row lazy recompute and `rebuildLazy`.
-  * **`TensorData` (`Tier 1` — `src/DataObjects/Tensors/DimensionDescriptor.hpp`, `Phase 6A`):** Owns optional physical axis coordinate scales (`AxisScale`) on `AxisDescriptor` (`std::nullopt` default; `0` new dependencies; exported automatically as `axis_coord` + `neuralyzer_axis_unit` metadata by `Tensor_Data_Parquet` / `Tensor_Data_CSV`—see [Headless Tutorial CLI & IO Quick Wins (`Step 1.5a`)](../architecture/uncertainty_and_diagnostics_roadmap.md#step-15a-specification-headless-tutorial-cli--io-quick-wins-python---datamanagerpipelinerunner---parquetcsv)).
-  * **`TensorDesign` (`Tier 2` — `src/TensorDesign/`):** Refactored in [`tensor_design_v2_refactor_roadmap.md`](../TensorDesign/tensor_design_v2_refactor_roadmap.md) (`[STANDALONE-PREREQ]` superseding `tensor_design_hardening_and_fuzzing_roadmap.md`): unifies row extraction into one Row DAG (`RowSourceSpec` = `EntityContainer`, `EntityGroup`, or `ClockGrid` + optional nested `row_pipeline` emitting `RowDescriptor::EntityId`, `TimeFrameIndex`, or `Ordinal`), simplifies every column to one type-checked `ColumnSpec` nested `PipelineDescriptor` (`RowInput -> ... -> float | TensorData [N, K]`, concatenating multi-column blocks along Axis 1 and returning single-block `[N, K]` `TensorData` with its `AxisScale` directly), shares one `IPayloadProvider`-backed `CompiledTensorDesignPlan` with `CompiledShadowDag`, caches `(EntityId, edit_version)` per row, and retires double-escaped `pipeline_json` / `row_pipeline_json`, `pipeline_value_bindings`, `interval_property`, `DerivedFromSource`, and `IRowModifier`. `Phase 6B` reuses `RowSourceKind::EntityGroup` for `GroupRole::ContainerCohort` (`0` extra `RowType` enums) with all-$M$-member `OpInputEdge` lineage.
-  * **`TransformsV2` (`Tier 2` — `src/TransformsV2/algorithms/` & `core/`, `Phase 6A` + `Phase 6B`):** Owns row-order-preserving `ClockTicks` slice/sample and `[N, K]` block steps (`FilterInInterval` with `half_open`, `FilterAroundTick`, `SampleAtTick`, `EventHistogramTensor`, `AnalogGridTensor`, `CountAndExposureTensor`, `PointXYTensor`, and `Phase 6B` `TrialEvokedRateContrast`; see [`tensor_design_v2_refactor_roadmap.md`](../TensorDesign/tensor_design_v2_refactor_roadmap.md)), plus pure container transforms for trial collapse/scaling (`CollapseTrialTensor` promoting Axis 1's `AxisScale` onto collapsed Axis 0 `[T_bins, 1]`), 1D kernel smoothing with $t=0$ boundary policy (`SmoothTensorAxis`), baseline/axis normalization (`NormalizeTensorAxis`), condition-group demeaning (`Phase 6B` `ResidualizeTensorByCondition` consuming `RowDescriptor::EntityId` + `ConditionFactorId`), gap-aware IIR/zero-phase filtering (`AnalogFilter` wrapping `DataManager/utils/filter/FilterFactory.hpp`), `ClockTicks` interval trimming and uniform sub-window tiling (`AdjustDigitalIntervals`, `SubdivideDigitalIntervals` feeding `RowSourceSpec::row_pipeline` so variable bout/bin counts $N^{(k)}$ emit `RowDescriptor::Ordinal` cleanly), and lag-curve autocorrelation (`Autocorrelation`), plus `TransformCouplingCatalog` stencils.
+  * **`TensorData` (`Tier 1` — `src/DataObjects/Tensors/DimensionDescriptor.hpp` & `RowDescriptor.hpp`, `Phase 6A`):** Owns optional physical axis coordinate scales (`AxisScale`) strictly on ordinal axes (`RowDescriptor::ordinal(count, scale)` on Axis 0 when `RowType == RowType::Ordinal` so `RowDescriptor::operator==` rejects mismatched grids, and `AxisDescriptor::scale` on Axis 1..D-1; `std::nullopt` default; `0` new dependencies; exported automatically as `axis_coord` + `neuralyzer_axis_unit` metadata by `Tensor_Data_Parquet` / `Tensor_Data_CSV`—see [Headless Tutorial CLI & IO Quick Wins (`Step 1.5a`)](../architecture/uncertainty_and_diagnostics_roadmap.md#step-15a-specification-headless-tutorial-cli--io-quick-wins-python---datamanagerpipelinerunner---parquetcsv)).
+  * **`TensorDesign` (`Tier 2` — `src/TensorDesign/`):** Refactored in [`tensor_design_v2_refactor_roadmap.md`](../TensorDesign/tensor_design_v2_refactor_roadmap.md) (`[STANDALONE-PREREQ]` superseding `tensor_design_hardening_and_fuzzing_roadmap.md`): unifies input row selection into `RowSourceSpec` (`DataContainer`, `TimeFrame`, or `EntityGroup` + optional nested `row_pipeline`, deriving output `RowDescriptor::EntityId`, `TimeFrameIndex`, or `Ordinal`), evaluates each `ColumnSpec` (`{ name, source_key, window_pipeline, half_open, pipeline }` `-> float | TensorData [N, K]`, including fast $O(N)$ bulk `ClockTicks` sampling on `-> AnalogTimeSeries` pipelines without `window_pipeline`, concatenating multi-column blocks along Axis 1, and returning single-block `[N, K]` `TensorData`), shares one `detail::CompiledDesignCore` across `CompiledTensorDesignPlan` (`DataManager` & `OverlayPayloadProvider`) and `CompiledTensorDesignShadowOp` (`CompiledShadowDag`), caches `(EntityId, edit_version)` per row, and retires double-escaped `pipeline_json` / `row_pipeline_json`, `pipeline_value_bindings`, `interval_property`, `DerivedFromSource`, and `IRowModifier`.
+  * **`TransformsV2` (`Tier 2` — `src/TransformsV2/algorithms/` & `core/`, `Phase 6A` + `Phase 6B`):** Owns one-transform-per-module temporal element steps (`IntervalToTick`, `TickToInterval`, `IntervalMetric`, `EntityTimestamp`, `SampleAtTick` — *shipped*), row-query-driven `[N, K]` block builders (`EventHistogramTensor`, `AnalogGridTensor`, `CountAndExposureTensor`, `PointXYTensor` taking `(target_container, row_ticks_or_windows, params) -> TensorData [N, K]`, plus `Phase 6B` `TrialEvokedRateContrast`), and pure container transforms for trial collapse/scaling (`CollapseTrialTensor` promoting Axis 1's `AxisScale` into `RowDescriptor::ordinal(T_bins, scale)` on collapsed Axis 0 `[T_bins, 1]`), 1D kernel smoothing with $t=0$ boundary policy (`SmoothTensorAxis`), baseline/axis normalization (`NormalizeTensorAxis`), condition-group demeaning (`Phase 6B` `ResidualizeTensorByCondition` consuming `RowDescriptor::EntityId` + `ConditionFactorId`), gap-aware IIR/zero-phase filtering (`AnalogFilter` wrapping `DataManager/utils/filter/FilterFactory.hpp`), `ClockTicks` interval trimming and uniform sub-window tiling (`AdjustDigitalIntervals` preserving 1-to-1 survivor `RowDescriptor::EntityId` via `BitmaskSurvivor1To1`; 1-to-many `SubdivideDigitalIntervals` emitting `RowDescriptor::Ordinal` for tiled sub-windows $N^{(k)}$), and lag-curve autocorrelation (`Autocorrelation`).
   * **`DataManager` (`Tier 2` — `src/DataManager/TimeSeriesPropertyTags.hpp` `DerivedPropertyCache` tags, `Phase 6A`):** Memoizes scalar whole-session robust dispersion (`MAD` / quantiles), high-frequency measurement noise floor (`MAD(Delta^2 x) / sqrt(6)`), and integrated autocorrelation ($\tau_{\mathrm{ACF}}$, $N_{\mathrm{eff}}$) keyed automatically by `(EntityId, edit_version)` alongside `GapSegmentsTag.hpp` (consumable by both `TransformsV2` and `Diagnostics` with zero circular CMake links).
 * **Non-Goals / Forbidden Knowledge:** **Zero new static libraries** (`src/EventRateEstimation/` is not created), **zero non-`DataObject` rate/checkpoint wrapper structs**, **zero duplicate `TensorDesign` execution engines inside `Diagnostics`**, and **zero new CLI commands or `CompiledShadowDag` `OpNode` categories**. `Entity` and `TensorData` (`Tier 1`) stay completely unaware of rate estimation, filtering, and `Diagnostics`.
 
@@ -82,8 +82,8 @@ Full step-by-step receipts and rejected alternatives are archived in [entity_lin
 | :--- | :---: | :--- | :--- | :--- |
 | `Entity` | `Tier 1` | **`Phase 6A` MODIFY:** `EntityRegistry.hpp` (`findConsumerOps(VersionedEntityId, std::string_view)`, `resolveBatchEditVersions(span<EntityId const>, span<uint32_t>)`) | `None` | `EntityRegistry` + consumers |
 | `TensorData` | `Tier 1` | **`Phase 6A` MODIFY:** `DimensionDescriptor.hpp` (`UniformAxisScale`, `ExplicitAxisCenters`, `AxisScale`, `AxisDescriptor::scale`) | `None` | `TensorData` + tensor consumers |
-| `TensorDesign` | `Tier 2` | **`Phase 6A` MODIFY/NEW** ([`tensor_design_v2_refactor_roadmap.md`](../TensorDesign/tensor_design_v2_refactor_roadmap.md)): `TensorDesignSpec.hpp` (`RowSourceKind`, `RowSourceSpec`, `ColumnSpec`), `CompiledTensorDesignPlan.hpp` (`IPayloadProvider` + `(EntityId, edit_version)` row cache shared w/ `CompiledShadowDag`), delete v1 `IRowModifier` / `JsonRowModifier`<br>**`Phase 6B`:** Cohort `OpInputEdge` expansion on `RowSourceKind::EntityGroup` (`0` `.hpp` schema additions) | `None` (already links `Entity` & `TransformsV2`) | `TensorDesign`, `Diagnostics`, + `TensorDesigner` |
-| `TransformsV2` | `Tier 2` | **`Phase 6A` MODIFY/NEW:** `algorithms/Temporal/TemporalSliceTransforms.hpp` (`FilterInInterval`, `FilterAroundTick`, `SampleAtTick`, `EventHistogramTensor`, `AnalogGridTensor`, `CountAndExposureTensor`, `PointXYTensor`), `algorithms/TensorTrialSummary/{CollapseTrialTensor,SmoothTensorAxis,NormalizeTensorAxis}.hpp`, `algorithms/AnalogFilter/AnalogFilter.hpp`, `algorithms/AdjustDigitalIntervals/{AdjustDigitalIntervals,SubdivideDigitalIntervals}.hpp`, `algorithms/Autocorrelation/Autocorrelation.hpp` (deletes `RowGatherGeometry` & v1 `ColumnRecipe` bindings)<br>**`Phase 6B` NEW:** `TrialEvokedRateContrast` & `algorithms/TensorTrialSummary/ResidualizeTensorByCondition.hpp` | `None` (already links `DataManager` `FilterFactory`, `TensorData`, `DigitalTimeSeries`, `GatherResult`) | `TransformsV2` only (`0` downstream header churn) |
+| `TensorDesign` | `Tier 2` | **`Phase 6A` MODIFY/NEW** ([`tensor_design_v2_refactor_roadmap.md`](../TensorDesign/tensor_design_v2_refactor_roadmap.md)): `TensorDesignSpec.hpp` (`RowSourceKind`, `RowSourceSpec`, `ColumnSpec`, `DesignSpec`), `CompiledTensorDesignPlan.hpp` (`DataManager` & `OverlayPayloadProvider`), `TensorDesignShadowReplay.hpp` (`CompiledTensorDesignShadowOp`), delete v1 `IRowModifier` / `JsonRowModifier` | `None` (already links `Entity` & `TransformsV2`) | `TensorDesign`, `Diagnostics`, + `TensorDesigner` |
+| `TransformsV2` | `Tier 2` | **`Phase 6A` NEW (one dedicated `algorithms/<Name>/` module per transform):** `EventHistogramTensor`, `AnalogGridTensor`, `CountAndExposureTensor`, `PointXYTensor`, `CollapseTrialTensor`, `SmoothTensorAxis`, `NormalizeTensorAxis`, `AnalogFilter`, `AdjustDigitalIntervals`, `SubdivideDigitalIntervals`, `Autocorrelation` (deletes `RowGatherGeometry` & v1 `ColumnRecipe` bindings)<br>**`Phase 6B` NEW:** `TrialEvokedRateContrast` & `ResidualizeTensorByCondition` | `None` (already links `DataManager` `FilterFactory`, `TensorData`, `DigitalTimeSeries`, `GatherResult`) | `TransformsV2` only (`0` downstream header churn) |
 | `PSTHWidget` / `HeatmapWidget` | `Tier 3` | Migrate off legacy `Plots/Common/EventRateEstimation` (`RateEstimate`, `PerTrialData`, `RateUncertainty` stubs) onto `bindDetachedPreview` `TensorData` | **`- EventRateEstimation`** (retires stub library once migrated) | Leaf plot widgets only |
 
 #### 3. Literal C++ Header Sketches Grouped by Exact File Path (Google)
@@ -106,24 +106,20 @@ public:
             std::span<std::uint32_t> out_versions) const;
 };
 
-// NEW (Phase 6A — full contract in tensor_design_v2_refactor_roadmap.md):
-// src/TensorDesign/CompiledTensorDesignPlan.hpp
-// Single IPayloadProvider-backed TensorDesign v2 compiler/evaluator shared by TensorDesignBuilder
-// and Diagnostics::CompiledShadowDag (retiring CompiledShadowDag.cpp's ~270-line duplicate evaluator).
+// NEW (Phase 6A — shipped in src/TensorDesign/TensorDesignShadowReplay.hpp; full contract in tensor_design_v2_refactor_roadmap.md):
+// Dedicated OpNode replay wrapper over detail::CompiledDesignCore consumed by Diagnostics::CompiledShadowDag.
 namespace Neuralyzer::TensorDesign {
-class CompiledTensorDesignPlan {
+class CompiledTensorDesignShadowOp {
 public:
-    [[nodiscard]] static std::expected<CompiledTensorDesignPlan, Transforms::V2::PipelineError>
-    compileFromOpNode(Entity::Lineage::OpNode const & op,
-                      VersionedEntityId output_vid,
-                      EntityRegistry const & registry);
+    [[nodiscard]] static std::expected<CompiledTensorDesignShadowOp, Transforms::V2::PipelineError>
+    compile(Entity::Lineage::OpNode const & op, IPayloadProvider const & base_payloads);
 
     [[nodiscard]] std::expected<std::shared_ptr<TensorData>, Transforms::V2::PipelineError>
-    evaluateMaterialized(IPayloadProvider const & payloads) const;
+    evaluate(OverlayPayloadProvider const & overlay) const;
 };
 } // namespace Neuralyzer::TensorDesign
 
-// MODIFY (Phase 6A): src/DataObjects/Tensors/DimensionDescriptor.hpp
+// MODIFY (Phase 6A): src/DataObjects/Tensors/DimensionDescriptor.hpp & RowDescriptor.hpp
 struct UniformAxisScale {
     double start = 0.0;     ///< Coordinate of index 0 (e.g., -199.0)
     double step = 1.0;      ///< Spacing per index (e.g., 2.0)
@@ -140,37 +136,42 @@ using AxisScale = std::variant<UniformAxisScale, ExplicitAxisCenters>;
 struct AxisDescriptor {
     std::string name;
     std::size_t size = 0;
-    std::optional<AxisScale> scale{}; ///< Optional physical coordinates; nullopt preserves legacy equality
+    std::optional<AxisScale> scale{}; ///< Non-empty only on ordinal axes (Axis 0 iff RowType::Ordinal, or Axis 1..D-1)
     bool operator==(AxisDescriptor const & other) const = default;
 };
 
-// MODIFY (Phase 6A + Phase 6B — full contract in tensor_design_v2_refactor_roadmap.md):
-// src/TensorDesign/TensorDesignSpec.hpp
-// Unified Row DAG (Root -> optional nested row_pipeline) + 1-pipeline ColumnSpec (-> float | TensorData [N, K]).
-// Replaces v1 RowType, SufficiencyBundlePreset, column_axis_scale, escaped pipeline_json / row_pipeline_json, & bindings.
+// In RowDescriptor (src/DataObjects/Tensors/RowDescriptor.hpp):
+// static RowDescriptor ordinal(std::size_t count, std::optional<AxisScale> scale = std::nullopt);
+// [[nodiscard]] std::optional<AxisScale> const & ordinalScale() const noexcept; // compared by operator==
+
+// MODIFY (Phase 6A + Phase 6B — shipped in src/TensorDesign/TensorDesignSpec.hpp):
+// 1-to-1 input RowSourceKind + explicit ColumnSpec (-> float | TensorData [N, K]); output RowDescriptor is derived.
 namespace Neuralyzer::TensorDesign {
 
 enum class RowSourceKind : std::uint8_t {
     None = 0,
-    EntityContainer = 1, ///< Discrete container -> EntityId (or Ordinal when row_pipeline synthesizes sub-items / unbound)
-    EntityGroup = 2,     ///< Homogeneous EntityGroup (element subset OR Phase 6B ContainerCohort) -> EntityId
-    ClockGrid = 3        ///< TimeFrame (time_key) or AnalogTimeSeries grid (data_key) -> TimeFrameIndex
+    DataContainer = 1, ///< DataManager container via data_key (discrete -> EntityId/Ordinal; AnalogTimeSeries -> TimeFrameIndex)
+    TimeFrame = 2,     ///< DataManager clock via time_key (0..N-1 frames -> TimeFrameIndex)
+    EntityGroup = 3    ///< EntityGroupManager group via group_id (element subset OR ContainerCohort -> EntityId)
 };
 
 struct RowSourceSpec {
     RowSourceKind kind = RowSourceKind::None;
     std::string data_key;
     std::string time_key;
-    GroupId group_id{0};
+    std::uint64_t group_id = 0U;
     std::optional<Transforms::V2::Examples::PipelineDescriptor> row_pipeline{};
 };
 
 struct ColumnSpec {
-    std::string name;              ///< Scalar column name (-> float) or block prefix (-> TensorData [N, K] w/ AxisScale)
+    std::string name;
+    std::string source_key;
+    std::optional<Transforms::V2::Examples::PipelineDescriptor> window_pipeline{};
+    bool half_open = false;
     Transforms::V2::Examples::PipelineDescriptor pipeline{};
 };
 
-struct TensorDesignSpec {
+struct DesignSpec {
     std::string tensor_key;
     std::string output_time_key = "default";
     RowSourceSpec row_source;
@@ -228,8 +229,8 @@ struct AnalogFilterParams {
 };
 
 // src/TransformsV2/algorithms/AdjustDigitalIntervals/AdjustDigitalIntervals.hpp
-// Applied inside RowSourceSpec::row_pipeline (or as an upstream TransformsV2 OpNode) so eroded/subdivided
-// bouts with variable count N^(k) cleanly produce RowDescriptor::Ordinal rows.
+// AdjustDigitalIntervals preserves 1-to-1 survivor EntityIds (BitmaskSurvivor1To1 -> RowDescriptor::EntityId);
+// 1-to-many SubdivideDigitalIntervals tiles bouts into variable count N^(k) -> RowDescriptor::Ordinal.
 struct AdjustDigitalIntervalsParams {
     ClockTicks erode_start_ticks{0};   ///< Positive trims inward from interval start (Gotcha 1 boundary stress test)
     ClockTicks erode_end_ticks{0};     ///< Positive trims inward from interval end
