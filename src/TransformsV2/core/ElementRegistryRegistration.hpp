@@ -117,6 +117,10 @@ void ElementRegistry::registerContextTransform(
         std::function<Out(In const &, Params const &, ComputeContext const &)> func,
         TransformMetadata metadata,
         std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil) {
+    static_assert(is_valid_element_input_v<In>,
+                  "Element transform input type must belong to ElementVariant (or a tuple of ElementVariant types)");
+    static_assert(is_in_variant_v<Out, ElementVariant>,
+                  "Element transform output type must belong to ElementVariant");
 
     // Create typed transform preserving full ComputeContext forwarding
     auto transform = std::make_shared<TypedTransform<In, Out, Params>>(std::move(func));
@@ -183,6 +187,10 @@ void ElementRegistry::registerTimeGroupedTransform(
         std::function<std::vector<Out>(std::span<In const>, Params const &)> func,
         TransformMetadata metadata,
         std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil) {
+    static_assert(is_in_variant_v<In, ElementVariant>,
+                  "Time-grouped transform input type must belong to ElementVariant");
+    static_assert(is_in_variant_v<Out, ElementVariant>,
+                  "Time-grouped transform output type must belong to ElementVariant");
 
     // Create typed transform
     auto transform = std::make_shared<TypedTimeGroupedTransform<In, Out, Params>>(std::move(func));
@@ -251,6 +259,10 @@ void ElementRegistry::registerBinaryTransform(
         std::function<Out(In1 const &, In2 const &, Params const &)> func,
         TransformMetadata metadata,
         std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil) {
+    static_assert(is_in_variant_v<In1, ElementVariant> && is_in_variant_v<In2, ElementVariant>,
+                  "Binary element transform input types must belong to ElementVariant");
+    static_assert(is_in_variant_v<Out, ElementVariant>,
+                  "Binary element transform output type must belong to ElementVariant");
 
     // Wrap as tuple-input function
     auto wrapped = [f = std::move(func)](
@@ -315,6 +327,10 @@ void ElementRegistry::registerContainerTransform(
                 func,
         ContainerTransformMetadata metadata,
         std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil) {
+    static_assert(is_in_variant_v<std::shared_ptr<InContainer>, DataTypeVariant>,
+                  "Container transform input type must belong to DataTypeVariant");
+    static_assert(is_in_variant_v<std::shared_ptr<OutContainer>, DataTypeVariant>,
+                  "Container transform output type must belong to DataTypeVariant");
 
     // Create typed transform wrapper
     auto transform = std::make_shared<TypedContainerTransform<InContainer, OutContainer, Params>>(
@@ -355,6 +371,11 @@ void ElementRegistry::registerBinaryContainerTransform(
                 func,
         ContainerTransformMetadata metadata,
         std::function<Entity::Lineage::CouplingStencil(Params const &)> coupling_stencil) {
+    static_assert(is_in_variant_v<std::shared_ptr<InContainer1>, DataTypeVariant> &&
+                          is_in_variant_v<std::shared_ptr<InContainer2>, DataTypeVariant>,
+                  "Binary container transform input types must belong to DataTypeVariant");
+    static_assert(is_in_variant_v<std::shared_ptr<OutContainer>, DataTypeVariant>,
+                  "Binary container transform output type must belong to DataTypeVariant");
 
     // Wrap as tuple-input function (consistent with element-level)
     // Use tuple of references to avoid copying large containers
@@ -483,14 +504,16 @@ void ElementRegistry::registerParamDeserializerIfNeeded(
         return std::make_unique<TypedParamExecutor<In, Out, Params>>(*params);
     };
 
-    time_grouped_executor_factories_[triple] =
-            [](std::any const & params_any) -> std::unique_ptr<ITimeGroupedParamExecutor> {
-        auto const * params = std::any_cast<Params>(&params_any);
-        if (params == nullptr || detail::checkStructParamsValidation(*params).has_value()) {
-            return nullptr;
-        }
-        return std::make_unique<TypedTimeGroupedParamExecutor<In, Out, Params>>(*params);
-    };
+    if constexpr (!is_tuple_v<In>) {
+        time_grouped_executor_factories_[triple] =
+                [](std::any const & params_any) -> std::unique_ptr<ITimeGroupedParamExecutor> {
+            auto const * params = std::any_cast<Params>(&params_any);
+            if (params == nullptr || detail::checkStructParamsValidation(*params).has_value()) {
+                return nullptr;
+            }
+            return std::make_unique<TypedTimeGroupedParamExecutor<In, Out, Params>>(*params);
+        };
+    }
 }
 
 template<typename InContainer, typename OutContainer, typename Params>

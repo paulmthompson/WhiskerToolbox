@@ -123,7 +123,7 @@ TEST_CASE("resolveRowPipelineTypeChain & rowPipelineProducesColumnBlock - Row do
         CHECK(chain.output_container_type == std::type_index(typeid(void)));
         CHECK(rowPipelineProducesColumnBlock(line_row, len_pipe, lookup));
 
-        // Attaching a RangeReduction to a single scalar row element (without FilterInInterval) is rejected
+        // Attaching a RangeReduction to a single scalar row element is rejected
         TransformPipeline bad_reduced = len_pipe;
         bad_reduced.setRangeReductionErased("MeanValue", std::any{});
         CHECK_FALSE(rowPipelineProducesColumnBlock(line_row, bad_reduced, lookup));
@@ -171,67 +171,6 @@ TEST_CASE("resolveRowPipelineTypeChain & rowPipelineProducesColumnBlock - Row do
             "steps": [{ "step_id": "smp", "transform_name": "SampleAtTick", "parameters": { "source_key": "masks" } }]
         })");
         CHECK_FALSE(rowPipelineProducesColumnBlock(clock_grid_row, bad_sample_target, lookup));
-    }
-
-    SECTION("FilterInInterval unlocks DigitalEventSeries, AnalogTimeSeries, MaskData, LineData, and PointData") {
-        auto const iv_row = mustRowDescriptor(typeid(DigitalIntervalSeries));
-        auto const psth_col = mustLoadPipeline(R"({
-            "steps": [
-                { "step_id": "anchor", "transform_name": "IntervalToTick",   "parameters": { "anchor": "End", "offset": 30000 } },
-                { "step_id": "win",    "transform_name": "TickToInterval",   "parameters": { "pre": 300, "post": 300 } },
-                { "step_id": "slice",  "transform_name": "FilterInInterval", "parameters": { "source_key": "spikes" } }
-            ],
-            "range_reduction": { "reduction_name": "EventCount" }
-        })");
-        auto const psth_chain = resolveRowPipelineTypeChain(iv_row, psth_col, lookup);
-        REQUIRE(psth_chain.all_valid);
-        REQUIRE(psth_chain.steps.size() == 3U);
-        CHECK(psth_chain.steps[2].output_type_name == "DigitalEventSeries");
-        CHECK(rowPipelineProducesColumnBlock(iv_row, psth_col, lookup));
-
-        // Newly unlocked: FilterInInterval("masks") -> CalculateMaskArea -> MaxValue
-        auto const mask_slice_col = mustLoadPipeline(R"({
-            "steps": [
-                { "step_id": "slice", "transform_name": "FilterInInterval",  "parameters": { "source_key": "masks" } },
-                { "step_id": "area",  "transform_name": "CalculateMaskArea", "parameters": {} }
-            ],
-            "range_reduction": { "reduction_name": "MaxValue" }
-        })");
-        CHECK(rowPipelineProducesColumnBlock(iv_row, mask_slice_col, lookup));
-
-        // Newly unlocked: EventEntity -> TickToInterval -> FilterInInterval("lfp") -> MaxValue
-        auto const event_row = mustRowDescriptor(typeid(DigitalEventSeries));
-        auto const event_lfp_col = mustLoadPipeline(R"({
-            "steps": [
-                { "step_id": "win",   "transform_name": "TickToInterval",   "parameters": { "pre": 100, "post": 200 } },
-                { "step_id": "slice", "transform_name": "FilterInInterval", "parameters": { "source_key": "lfp" } }
-            ],
-            "range_reduction": { "reduction_name": "MaxValue" }
-        })");
-        CHECK(rowPipelineProducesColumnBlock(event_row, event_lfp_col, lookup));
-
-        // 1-tick PointData slice via TickToInterval(0, 0) -> FilterInInterval("nose_kp") -> PointCoordinate -> FirstValue
-        auto const kp_col = mustLoadPipeline(R"({
-            "steps": [
-                { "step_id": "onset", "transform_name": "IntervalToTick",   "parameters": { "anchor": "Start" } },
-                { "step_id": "win",   "transform_name": "TickToInterval",   "parameters": { "pre": 0, "post": 0 } },
-                { "step_id": "slice", "transform_name": "FilterInInterval", "parameters": { "source_key": "nose_kp" } },
-                { "step_id": "x",     "transform_name": "PointCoordinate",  "parameters": { "coordinate": "X" } }
-            ],
-            "range_reduction": { "reduction_name": "FirstValue" }
-        })");
-        CHECK(rowPipelineProducesColumnBlock(iv_row, kp_col, lookup));
-
-        // Negative cases: non-viewable TensorData target, missing RangeReduction on gathered slice, or nested FilterInInterval
-        auto const tensor_slice = mustLoadPipeline(R"({
-            "steps": [{ "step_id": "slice", "transform_name": "FilterInInterval", "parameters": { "source_key": "tensor_mat" } }]
-        })");
-        CHECK_FALSE(rowPipelineProducesColumnBlock(iv_row, tensor_slice, lookup));
-
-        auto const unreduced_slice = mustLoadPipeline(R"({
-            "steps": [{ "step_id": "slice", "transform_name": "FilterInInterval", "parameters": { "source_key": "lfp" } }]
-        })");
-        CHECK_FALSE(rowPipelineProducesColumnBlock(iv_row, unreduced_slice, lookup));
     }
 
     SECTION("ContainerCohort rows and multi-column [N, K] TensorData block outputs") {
@@ -430,21 +369,20 @@ TEST_CASE("TransformPipeline::executeElementBatch - Full chain, context forwardi
         CHECK_THAT((*vals)[1], WithinAbs(25.0f, 1e-4));
     }
 
-    SECTION("Prefix slice [0, slice_idx), identity slice [0, 0), and multi-chunk (>512) order preservation") {
-        auto const psth_pipe = mustLoadPipeline(R"({
+    SECTION("Prefix slice [0, end_step), identity slice [0, 0), and multi-chunk (>512) order preservation") {
+        auto const window_pipe = mustLoadPipeline(R"({
             "steps": [
-                { "step_id": "anchor", "transform_name": "IntervalToTick",   "parameters": { "anchor": "End", "offset": 30000 } },
-                { "step_id": "win",    "transform_name": "TickToInterval",   "parameters": { "pre": 300, "post": 300 } },
-                { "step_id": "slice",  "transform_name": "FilterInInterval", "parameters": { "source_key": "spikes" } }
-            ],
-            "range_reduction": { "reduction_name": "EventCount" }
+                { "step_id": "anchor", "transform_name": "IntervalToTick", "parameters": { "anchor": "End", "offset": 30000 } },
+                { "step_id": "win",    "transform_name": "TickToInterval", "parameters": { "pre": 300, "post": 300 } },
+                { "step_id": "dur",    "transform_name": "IntervalMetric", "parameters": { "metric": "DurationTicks" } }
+            ]
         })");
 
         // Identity slice [0, 0) returns input unchanged
         std::vector<ClockTicksInterval> const two_trials{
                 ClockTicksInterval{ClockTicks{10000}, ClockTicks{90000}},
                 ClockTicksInterval{ClockTicks{20000}, ClockTicks{40000}}};
-        auto id_res = psth_pipe.executeElementBatch(BatchVariant{two_trials}, {}, 0U, 0U);
+        auto id_res = window_pipe.executeElementBatch(BatchVariant{two_trials}, {}, 0U, 0U);
         REQUIRE(id_res.has_value());
         auto const * id_out = std::get_if<std::vector<ClockTicksInterval>>(&id_res.value());
         REQUIRE(id_out != nullptr);
@@ -452,7 +390,7 @@ TEST_CASE("TransformPipeline::executeElementBatch - Full chain, context forwardi
         CHECK((*id_out)[0].end == ClockTicks{90000});
         CHECK((*id_out)[1].end == ClockTicks{40000});
 
-        // Multi-chunk (> 512 elements) prefix slice [0, 2) stopping right before FilterInInterval
+        // Multi-chunk (> 512 elements) prefix slice [0, 2) stopping at ClockTicksInterval
         constexpr std::size_t kBatchCount = 1100U;
         std::vector<ClockTicksInterval> large_trials;
         large_trials.reserve(kBatchCount);
@@ -463,7 +401,7 @@ TEST_CASE("TransformPipeline::executeElementBatch - Full chain, context forwardi
                     ClockTicks{end_tick}});
         }
 
-        auto prefix_res = psth_pipe.executeElementBatch(
+        auto prefix_res = window_pipe.executeElementBatch(
                 BatchVariant{std::move(large_trials)}, {}, 0U, 2U);
         REQUIRE(prefix_res.has_value());
         auto const * windows = std::get_if<std::vector<ClockTicksInterval>>(&prefix_res.value());
@@ -477,11 +415,11 @@ TEST_CASE("TransformPipeline::executeElementBatch - Full chain, context forwardi
     }
 
     SECTION("Error attribution and cooperative cancellation") {
-        auto const psth_pipe = mustLoadPipeline(R"({
+        auto const mixed_pipe = mustLoadPipeline(R"({
             "steps": [
-                { "step_id": "anchor", "transform_name": "IntervalToTick",   "parameters": { "anchor": "End", "offset": 0 } },
-                { "step_id": "win",    "transform_name": "TickToInterval",   "parameters": { "pre": 10, "post": 10 } },
-                { "step_id": "slice",  "transform_name": "FilterInInterval", "parameters": { "source_key": "spikes" } }
+                { "step_id": "anchor", "transform_name": "IntervalToTick", "parameters": { "anchor": "End", "offset": 0 } },
+                { "step_id": "win",    "transform_name": "TickToInterval", "parameters": { "pre": 10, "post": 10 } },
+                { "step_id": "prune",  "transform_name": "PruneOverlappingIntervals", "parameters": {} }
             ]
         })");
 
@@ -489,18 +427,18 @@ TEST_CASE("TransformPipeline::executeElementBatch - Full chain, context forwardi
                 ClockTicksInterval{ClockTicks{100}, ClockTicks{200}}};
 
         // Out-of-range slice
-        auto bad_bounds = psth_pipe.executeElementBatch(BatchVariant{one_iv}, {}, 2U, 1U);
+        auto bad_bounds = mixed_pipe.executeElementBatch(BatchVariant{one_iv}, {}, 2U, 1U);
         REQUIRE_FALSE(bad_bounds.has_value());
         CHECK(bad_bounds.error().code == PipelineErrorCode::UnsupportedOperation);
 
-        // Including container transform step 2 (FilterInInterval) in batch slice is rejected cleanly
-        auto container_in_batch = psth_pipe.executeElementBatch(BatchVariant{one_iv}, {}, 0U, 3U);
+        // Including container transform step 2 (PruneOverlappingIntervals) in batch slice is rejected cleanly
+        auto container_in_batch = mixed_pipe.executeElementBatch(BatchVariant{one_iv}, {}, 0U, 3U);
         REQUIRE_FALSE(container_in_batch.has_value());
         CHECK(container_in_batch.error().code == PipelineErrorCode::UnsupportedOperation);
         CHECK(container_in_batch.error().step_index == std::optional<std::size_t>{2U});
 
         // Wrong input element type
-        auto wrong_type = psth_pipe.executeElementBatch(
+        auto wrong_type = mixed_pipe.executeElementBatch(
                 BatchVariant{std::vector<float>{1.0f}}, {}, 0U, 2U);
         REQUIRE_FALSE(wrong_type.has_value());
         CHECK(wrong_type.error().code == PipelineErrorCode::InputTypeMismatch);
@@ -509,7 +447,7 @@ TEST_CASE("TransformPipeline::executeElementBatch - Full chain, context forwardi
         // Cooperative cancellation
         ComputeContext cancelled_ctx;
         cancelled_ctx.is_cancelled = []() { return true; };
-        auto cancelled = psth_pipe.executeElementBatch(BatchVariant{one_iv}, cancelled_ctx, 0U, 2U);
+        auto cancelled = mixed_pipe.executeElementBatch(BatchVariant{one_iv}, cancelled_ctx, 0U, 2U);
         REQUIRE_FALSE(cancelled.has_value());
         CHECK(cancelled.error().code == PipelineErrorCode::Cancelled);
     }

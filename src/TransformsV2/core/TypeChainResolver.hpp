@@ -131,8 +131,8 @@ TypeChainResult resolveTypeChain(
 
 /**
  * @brief Resolve the static type chain for a row-anchored `TransformPipeline` starting from
- *        @p row_input, resolving payload-bound `FilterInInterval` / `SampleAtTick` steps via
- *        @p resolve_external_source.
+ *        @p row_input, resolving payload-bound external target steps (such as `SampleAtTick`)
+ *        via @p resolve_external_source.
  */
 [[nodiscard]] TypeChainResult resolveRowPipelineTypeChain(
         RowInputDescriptor const & row_input,

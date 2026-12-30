@@ -1385,22 +1385,15 @@ TypedParamExecutor<In, Out, Params>::executeAny(
                 .message = "Input std::any does not hold expected type: " + std::string(typeid(In).name())});
     }
 
-    if constexpr (!is_in_variant_v<Out, ElementVariant>) {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::OutputTypeMismatch,
-                .operation_name = name,
-                .message = "Output type not supported by ElementVariant: " + std::string(typeid(Out).name())});
-    } else {
-        if (bound_fn_ != nullptr) {
-            return ElementVariant{bound_fn_->execute(*input, params_)};
-        }
-        auto & registry = ElementRegistry::instance();
-        auto result = registry.execute<In, Out, Params>(name, *input, params_);
-        if (!result.has_value()) {
-            return std::unexpected(std::move(result.error()));
-        }
-        return ElementVariant{std::move(*result)};
+    if (bound_fn_ != nullptr) {
+        return ElementVariant{bound_fn_->execute(*input, params_)};
     }
+    auto & registry = ElementRegistry::instance();
+    auto result = registry.execute<In, Out, Params>(name, *input, params_);
+    if (!result.has_value()) {
+        return std::unexpected(std::move(result.error()));
+    }
+    return ElementVariant{std::move(*result)};
 }
 
 template<typename In, typename Out, typename Params>
@@ -1494,34 +1487,24 @@ std::expected<BatchVariant, PipelineError>
 TypedTimeGroupedParamExecutor<In, Out, Params>::execute(
         std::string const & name,
         BatchVariant const & input_batch) const {
-
     using InVec = std::vector<In>;
-    using OutVec = std::vector<Out>;
 
-    if constexpr (is_in_variant_v<InVec, BatchVariant> && is_in_variant_v<OutVec, BatchVariant>) {
-        if (auto const * input_vec = std::get_if<InVec>(&input_batch)) {
-            std::span<In const> const input_span(*input_vec);
-            if (bound_fn_ != nullptr) {
-                return BatchVariant{bound_fn_->execute(input_span, params_)};
-            }
-            auto & registry = ElementRegistry::instance();
-            auto result = registry.executeTimeGrouped<In, Out, Params>(name, input_span, params_);
-            if (!result.has_value()) {
-                return std::unexpected(std::move(result.error()));
-            }
-            return BatchVariant{std::move(*result)};
+    if (auto const * input_vec = std::get_if<InVec>(&input_batch)) {
+        std::span<In const> const input_span(*input_vec);
+        if (bound_fn_ != nullptr) {
+            return BatchVariant{bound_fn_->execute(input_span, params_)};
         }
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::InputTypeMismatch,
-                .operation_name = name,
-                .message = "Input batch does not hold expected type: " + std::string(typeid(InVec).name())});
-    } else {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::UnsupportedOperation,
-                .operation_name = name,
-                .message = "Type combination not supported by BatchVariant: " +
-                           std::string(typeid(InVec).name()) + " -> " + std::string(typeid(OutVec).name())});
+        auto & registry = ElementRegistry::instance();
+        auto result = registry.executeTimeGrouped<In, Out, Params>(name, input_span, params_);
+        if (!result.has_value()) {
+            return std::unexpected(std::move(result.error()));
+        }
+        return BatchVariant{std::move(*result)};
     }
+    return std::unexpected(PipelineError{
+            .code = PipelineErrorCode::InputTypeMismatch,
+            .operation_name = name,
+            .message = "Input batch does not hold expected type: " + std::string(typeid(InVec).name())});
 }
 
 // ============================================================================

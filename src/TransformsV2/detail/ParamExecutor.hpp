@@ -24,6 +24,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <typeindex>
 #include <utility>
@@ -72,6 +73,17 @@ struct is_in_variant<T, std::variant<Ts...>> : std::disjunction<std::is_same<T, 
 
 template<typename T, typename Variant>
 inline constexpr bool is_in_variant_v = is_in_variant<T, Variant>::value;
+
+/// True when `T` is directly in `ElementVariant` or is a non-empty `std::tuple` of `ElementVariant` types.
+template<typename T>
+struct is_valid_element_input : std::bool_constant<is_in_variant_v<T, ElementVariant>> {};
+
+template<typename... Ts>
+struct is_valid_element_input<std::tuple<Ts...>>
+    : std::bool_constant<(sizeof...(Ts) > 0U) && (is_in_variant_v<Ts, ElementVariant> && ...)> {};
+
+template<typename T>
+inline constexpr bool is_valid_element_input_v = is_valid_element_input<T>::value;
 
 // ============================================================================
 // Typed Parameter Executor (stores bound callable, parameters, and types)
@@ -176,6 +188,13 @@ public:
  */
 template<typename In, typename Out, typename Params>
 class TypedParamExecutor final : public IParamExecutor {
+    static_assert(is_valid_element_input_v<In>,
+                  "Element transform input type must belong to ElementVariant (or a tuple of ElementVariant types)");
+    static_assert(is_in_variant_v<Out, ElementVariant>,
+                  "Element transform output type must belong to ElementVariant");
+    static_assert(is_in_variant_v<std::vector<Out>, BatchVariant>,
+                  "Element transform output vector must belong to BatchVariant");
+
 public:
     TypedParamExecutor(TypedTransform<In, Out, Params> bound_fn, Params params);
 
@@ -222,6 +241,14 @@ private:
  */
 template<typename In, typename Out, typename Params>
 class TypedTimeGroupedParamExecutor final : public ITimeGroupedParamExecutor {
+    static_assert(is_in_variant_v<In, ElementVariant>,
+                  "Time-grouped transform input type must belong to ElementVariant");
+    static_assert(is_in_variant_v<Out, ElementVariant>,
+                  "Time-grouped transform output type must belong to ElementVariant");
+    static_assert(is_in_variant_v<std::vector<In>, BatchVariant> &&
+                          is_in_variant_v<std::vector<Out>, BatchVariant>,
+                  "Time-grouped transform input and output vectors must belong to BatchVariant");
+
 public:
     TypedTimeGroupedParamExecutor(
             std::shared_ptr<TypedTimeGroupedTransform<In, Out, Params> const> bound_fn,

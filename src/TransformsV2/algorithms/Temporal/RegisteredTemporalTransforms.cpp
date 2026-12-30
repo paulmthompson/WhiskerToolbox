@@ -1,8 +1,10 @@
+/**
+ * @file RegisteredTemporalTransforms.cpp
+ * @brief Static registration of temporal value-projection and event-shifting transforms
+ */
 #include "algorithms/Temporal/RegisteredTemporalTransforms.hpp"
 
-#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
-#include "DigitalTimeSeries/EventWithId.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "algorithms/Temporal/NormalizeTime.hpp"
 #include "core/ElementRegistryRegistration.hpp"
@@ -29,7 +31,7 @@ namespace {
  *
  * This enables parameter binding from PipelineValueStore in bindValueProjectionV2.
  */
-static RegisterBindingApplicator<NormalizeTimeParamsV2> const register_binding_applicator_v2;
+RegisterBindingApplicator<NormalizeTimeParamsV2> const register_binding_applicator_v2;
 
 /**
  * @brief Register PipelineStep factories for temporal parameter types
@@ -50,7 +52,7 @@ bool const init_pipeline_factories = []() {
 template<typename In, typename Out, typename Params>
 struct RegisterTransform {
     RegisterTransform(
-            std::string name,
+            std::string const & name,
             Out (*func)(In const &, Params const &),
             TransformMetadata metadata) {
         metadata.name = name;
@@ -102,31 +104,6 @@ auto const register_normalize_time_value_v2 = RegisterTransform<
                 .supports_cancellation = false});
 
 /**
- * @brief Register NormalizeEventTimeValueV2 transform (value projection with bindings)
- *
- * Convenience transform for EventWithId that extracts time and normalizes.
- */
-auto const register_normalize_event_time_value_v2 = RegisterTransform<
-        EventWithId,
-        float,
-        NormalizeTimeParamsV2>(
-        "NormalizeEventTimeValueV2",
-        normalizeEventTimeValueV2,
-        TransformMetadata{
-                .name = "NormalizeEventTimeValueV2",
-                .description = "Compute normalized event time as float (V2 - uses param bindings)",
-                .category = "Temporal",
-                .input_type = typeid(EventWithId),
-                .output_type = typeid(float),
-                .params_type = typeid(NormalizeTimeParamsV2),
-                .input_type_name = "EventWithId",
-                .output_type_name = "float",
-                .params_type_name = "NormalizeTimeParamsV2",
-                .is_expensive = false,
-                .is_deterministic = true,
-                .supports_cancellation = false});
-
-/**
  * @brief Register NormalizeClockTicksValueV2 transform (value projection with bindings)
  *
  * Normalizes a ClockTicks value extracted from ClockTicksWithId via bindValueProjectionV2.
@@ -146,37 +123,6 @@ auto const register_normalize_clock_ticks_value_v2 = RegisterTransform<
                 .params_type = typeid(NormalizeTimeParamsV2),
                 .input_type_name = "ClockTicks",
                 .output_type_name = "ClockTicks",
-                .params_type_name = "NormalizeTimeParamsV2",
-                .is_expensive = false,
-                .is_deterministic = true,
-                .supports_cancellation = false});
-
-// ClockTicksWithId is intentionally not registered as an Element transform.
-// ElementVariant contains ClockTicks, not ClockTicksWithId; bindValueProjectionV2
-// extracts .time() from ClockTicksWithId view elements before running the
-// TransformPipeline. This preserves EntityId access outside the pipeline while
-// keeping the pipeline's temporal normalize transform focused on ClockTicks.
-
-/**
- * @brief Register NormalizeSampleTimeValueV2 transform (value projection with bindings)
- *
- * V2 version for normalizing analog sample times.
- */
-auto const register_normalize_sample_time_value_v2 = RegisterTransform<
-        AnalogTimeSeries::TimeValuePoint,
-        float,
-        NormalizeTimeParamsV2>(
-        "NormalizeSampleTimeValueV2",
-        normalizeSampleTimeValueV2,
-        TransformMetadata{
-                .name = "NormalizeSampleTimeValueV2",
-                .description = "Compute normalized sample time as float (V2 - uses param bindings)",
-                .category = "Temporal",
-                .input_type = typeid(AnalogTimeSeries::TimeValuePoint),
-                .output_type = typeid(float),
-                .params_type = typeid(NormalizeTimeParamsV2),
-                .input_type_name = "TimeValuePoint",
-                .output_type_name = "float",
                 .params_type_name = "NormalizeTimeParamsV2",
                 .is_expensive = false,
                 .is_deterministic = true,
@@ -291,9 +237,7 @@ void registerTemporalTransforms() {
 
     // Force instantiation of V2 registrations (param bindings)
     (void) register_normalize_time_value_v2;
-    (void) register_normalize_event_time_value_v2;
     (void) register_normalize_clock_ticks_value_v2;
-    (void) register_normalize_sample_time_value_v2;
     (void) register_normalize_digital_event_series_relative;
     (void) register_shift_digital_event_series;
     (void) register_binding_applicator_v2;

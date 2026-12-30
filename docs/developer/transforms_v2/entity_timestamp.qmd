@@ -6,7 +6,7 @@ title: "Entity Timestamp Transform"
 
 `EntityTimestamp` (`EntityId -> ClockTicks`) is a context-aware 1-to-1 element transform that resolves a live discrete or temporal entity (`PointEntity`, `LineEntity`, `MaskEntity`, `EventEntity`, `IntervalEntity`, or `TimeEntity`) to its physical `ClockTicks` timestamp via `IPayloadProvider::resolveEntityClockTicks(entity_id)` plus a signed `ClockTicks` offset.
 
-Spatial value structs (`Line2D`, `Mask2D`, `Point2D<float>`) intentionally carry no timestamp of their own. Starting a row-anchored `TransformPipeline` with `EntityTimestamp` projects a spatial row's `EntityId` into physical `ClockTicks` so it can drive cross-container temporal slicing (`TickToInterval -> FilterInInterval`) or instant sampling (`SampleAtTick`), while remaining coherent across `OverlayPayloadProvider` shadow replays.
+Spatial value structs (`Line2D`, `Mask2D`, `Point2D<float>`) intentionally carry no timestamp of their own. Starting a row-anchored `TransformPipeline` with `EntityTimestamp` projects a spatial row's `EntityId` into physical `ClockTicks` so it can drive cross-container window generation ([`TickToInterval`](tick_to_interval.qmd)) or instant sampling ([`SampleAtTick`](sample_at_tick.qmd)), while remaining coherent across `OverlayPayloadProvider` shadow replays.
 
 ## Files
 

@@ -16,7 +16,6 @@
 #include "TimeFrame/TimeFrameIndex.hpp"
 #include "TimeFrame/interval_data.hpp"
 #include "TransformPipeline.hpp"
-#include "TransformsV2/algorithms/FilterInInterval/FilterInInterval.hpp"
 #include "TransformsV2/algorithms/SampleAtTick/SampleAtTick.hpp"
 #include "TransformsV2/extension/gatherResult/GatherPipelineExecutor.hpp"
 
@@ -120,13 +119,6 @@ namespace {
         ElementRegistry const & registry) {
     StepTypeInfo info;
     info.input_type_name = TypeIndexMapper::containerToString(current_container);
-
-    // Payload-bound row-window gather steps cannot nest inside an already-gathered container stream
-    if (name == "FilterInInterval") {
-        info.is_valid = false;
-        info.output_type_name = "Unknown";
-        return info;
-    }
 
     auto const * cmeta = registry.getContainerMetadata(name);
     if (cmeta != nullptr) {
@@ -356,40 +348,7 @@ TypeChainResult resolveRowPipelineTypeChain(
         StepTypeInfo info;
         info.input_type_name = describeValueOrContainerType(current_element);
 
-        // 1. Payload-bound gather transition: ClockTicksInterval -> concrete viewable container
-        if (name == "FilterInInterval") {
-            auto const * fp = std::any_cast<FilterInIntervalParams>(&step.params);
-            bool const has_source =
-                    fp != nullptr && (!fp->source_key.empty() || fp->resolved_source_id != 0U);
-            std::optional<std::type_index> target_container;
-            if (has_source && resolve_external_source) {
-                target_container = resolve_external_source(
-                        fp->source_key, EntityId{fp->resolved_source_id});
-            }
-            bool const valid_gather =
-                    (current_element == std::type_index(typeid(ClockTicksInterval))) &&
-                    target_container.has_value() &&
-                    Neuralyzer::Gather::supportsIntervalGather(*target_container);
-
-            info.is_valid = valid_gather;
-            if (valid_gather) {
-                in_container_mode = true;
-                current_container = *target_container;
-                current_element = TypeIndexMapper::tryContainerToElement(current_container)
-                                          .value_or(std::type_index(typeid(void)));
-                is_ragged = TypeIndexMapper::isContainerRagged(current_container);
-                info.output_type_name = TypeIndexMapper::containerToString(current_container);
-            } else {
-                info.output_type_name = target_container.has_value()
-                                                ? TypeIndexMapper::containerToString(*target_container)
-                                                : "Unknown";
-                result.all_valid = false;
-            }
-            result.steps.push_back(std::move(info));
-            continue;
-        }
-
-        // 2. Payload-bound instant sample: ClockTicks -> float (requires AnalogTimeSeries target)
+        // 1. Payload-bound instant sample: ClockTicks -> float (requires AnalogTimeSeries target)
         if (name == "SampleAtTick") {
             auto const * sp = std::any_cast<SampleAtTickParams>(&step.params);
             bool const has_source =
@@ -413,7 +372,7 @@ TypeChainResult resolveRowPipelineTypeChain(
             continue;
         }
 
-        // 3. Pure 1-to-1 row element transform (including Step-0 EntityId -> ... on temporal entities)
+        // 2. Pure 1-to-1 row element transform (including Step-0 EntityId -> ... on temporal entities)
         if (registry.getContainerMetadata(name) != nullptr) {
             info.is_valid = false;
             info.output_type_name = "Unknown";

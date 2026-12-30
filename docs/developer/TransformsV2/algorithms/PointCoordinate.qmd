@@ -51,18 +51,14 @@ Direct `PointEntity` row column (one row per keypoint entity):
 }
 ```
 
-Interval-sliced `PointData` column reduced over a window:
+Gathered `PointData` slice reduced over a window:
 
 ```json
 {
-  "name": "mean_nose_x",
-  "pipeline": {
-    "steps": [
-      { "step_id": "slice", "transform_name": "FilterInInterval", "parameters": { "source_key": "Nose" } },
-      { "step_id": "x",     "transform_name": "PointCoordinate",  "parameters": { "coordinate": "X" } }
-    ],
-    "range_reduction": { "reduction_name": "MeanValue" }
-  }
+  "steps": [
+    { "step_id": "x", "transform_name": "PointCoordinate", "parameters": { "coordinate": "X" } }
+  ],
+  "range_reduction": { "reduction_name": "MeanValue" }
 }
 ```
 

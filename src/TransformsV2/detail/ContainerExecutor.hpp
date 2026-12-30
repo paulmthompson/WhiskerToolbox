@@ -21,6 +21,8 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <type_traits>
+#include <variant>
 
 namespace Neuralyzer::Transforms::V2 {
 
@@ -90,6 +92,17 @@ private:
  */
 template<typename InContainer, typename OutContainer, typename Params>
 class TypedContainerExecutor : public IContainerExecutor {
+    template<typename T, typename Variant>
+    struct is_variant_member : std::false_type {};
+
+    template<typename T, typename... Ts>
+    struct is_variant_member<T, std::variant<Ts...>> : std::disjunction<std::is_same<T, Ts>...> {};
+
+    static_assert(is_variant_member<std::shared_ptr<InContainer>, DataTypeVariant>::value,
+                  "Container transform input type must belong to DataTypeVariant");
+    static_assert(is_variant_member<std::shared_ptr<OutContainer>, DataTypeVariant>::value,
+                  "Container transform output type must belong to DataTypeVariant");
+
 public:
     explicit TypedContainerExecutor(Params params);
 

@@ -6,7 +6,7 @@ title: "Sample At Tick Transform"
 
 `SampleAtTick` (`ClockTicks -> float`) is a payload-bound instant-sample element transform that evaluates a target `AnalogTimeSeries` at the physical timestamp `t_query = tick + offset` via `ComputeContext::payload_provider`.
 
-To prevent acausal future-sample leakage across irregular sampling intervals or gaps, `sampleAtTick` performs a strictly causal preceding binary search (`upper_bound - 1` over stored sample `ClockTicks` within `[first_tick, last_tick]`), returning `quiet_NaN` whenever `t_query < first_tick` or `t_query > last_tick`. (For 1-tick slices `[t, t]` of discrete or ragged containers such as `PointData`, compose [`TickToInterval`](tick_to_interval.qmd) `pre = 0, post = 0` with [`FilterInInterval`](filter_in_interval.qmd).)
+To prevent acausal future-sample leakage across irregular sampling intervals or gaps, `sampleAtTick` performs a strictly causal preceding binary search (`upper_bound - 1` over stored sample `ClockTicks` within `[first_tick, last_tick]`), returning `quiet_NaN` whenever `t_query < first_tick` or `t_query > last_tick`. (For 1-tick slices `[t, t]` of discrete or ragged containers such as `PointData`, use [`TickToInterval`](tick_to_interval.qmd) with `pre = 0, post = 0` to produce `[t, t]` gather windows.)
 
 ## Files
 

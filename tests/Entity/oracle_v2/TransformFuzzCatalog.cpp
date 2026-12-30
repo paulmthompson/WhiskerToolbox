@@ -56,14 +56,11 @@ TransformFuzzCatalog const & defaultTransformFuzzCatalog() {
                      "ZScoreNormalizeV2",
                      "SumReductionWithContext",
                      "NormalizeTimeValueV2",
-                     "NormalizeEventTimeValueV2",
                      "NormalizeClockTicksValueV2",
-                     "NormalizeSampleTimeValueV2",
                      "IntervalToTick",
                      "TickToInterval",
                      "IntervalMetric",
                      "EntityTimestamp",
-                     "FilterInInterval",
                      "SampleAtTick"}) {
             c.setRuleOverride(
                     bound_name,

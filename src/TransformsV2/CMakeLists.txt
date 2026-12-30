@@ -85,8 +85,6 @@ set(TRANSFORM_V2_SOURCES
         algorithms/EntityTimestamp/EntityTimestamp.cpp
         algorithms/EventToInterval/EventToInterval.hpp
         algorithms/EventToInterval/EventToInterval.cpp
-        algorithms/FilterInInterval/FilterInInterval.hpp
-        algorithms/FilterInInterval/FilterInInterval.cpp
         algorithms/IntervalToEvent/IntervalToEvent.hpp
         algorithms/IntervalToEvent/IntervalToEvent.cpp
         algorithms/PointCoordinate/PointCoordinate.hpp
