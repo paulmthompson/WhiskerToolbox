@@ -123,6 +123,23 @@ public:
             DataManager * dm_for_observers = nullptr) const;
 
     /**
+     * @brief Incrementally rebuild a lazy-column `TensorData` after row-source additions,
+     *        deletions, or in-place edits, carrying over cached column floats for all surviving
+     *        `(EntityId, edit_version)` rows whose column recipe and external upstream
+     *        `VersionedEntityId` dependencies match @p previous_tensor and @p previous_op.
+     *
+     * @pre @p payloads, @p registry, and (when non-null) `*dm_for_observers` must outlive the
+     *      returned `TensorData` and all lazy column evaluations on it.
+     */
+    [[nodiscard]] std::expected<TensorData, Transforms::V2::PipelineError>
+    rebuildLazy(
+            IPayloadProvider const & payloads,
+            EntityRegistry const & registry,
+            TensorData const & previous_tensor,
+            Entity::Lineage::OpNode const & previous_op,
+            DataManager * dm_for_observers = nullptr) const;
+
+    /**
      * @brief Eagerly evaluate all columns against @p payloads (preferring pinned `OpInputEdge`
      *        `VersionedEntityId` revisions before falling back to latest) with sibling-column
      *        gather-window memoization, returning a materialized 2D `TensorData`.

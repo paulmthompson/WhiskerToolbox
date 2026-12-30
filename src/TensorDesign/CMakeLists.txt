@@ -7,6 +7,8 @@ add_library(TensorDesign STATIC
     TensorDesignSpec.hpp
     RowSourceExtractor.hpp
     RowSourceExtractor.cpp
+    DirtyRowColumnCache.hpp
+    DirtyRowColumnCache.cpp
     CompiledTensorDesignPlan.hpp
     CompiledTensorDesignPlan.cpp
     ColumnRecipePresetRegistry.hpp

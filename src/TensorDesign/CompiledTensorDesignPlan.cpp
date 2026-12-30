@@ -9,6 +9,7 @@
 #include "DataManager/utils/DataTypeIndexBridge.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
+#include "TensorDesign/DirtyRowColumnCache.hpp"
 #include "TensorDesign/RowSourceExtractor.hpp"
 #include "Tensors/TensorData.hpp"
 #include "Tensors/storage/LazyColumnTensorStorage.hpp"
@@ -166,8 +167,10 @@ using ColumnExecutionPlan = std::variant<
 
 struct CompiledColumn {
     std::string name;
+    std::string recipe_signature;
     std::vector<std::string> expanded_names;
     EntityId external_observed_id{0};
+    EntityId external_clock_id{0};
     ColumnExecutionPlan plan;
 
     [[nodiscard]] std::size_t width() const noexcept { return expanded_names.size(); }
@@ -254,6 +257,71 @@ struct LazyBlockCache {
             row_source);
     append_unique(external_id);
     return observed;
+}
+
+[[nodiscard]] std::string makeColumnRecipeSignature(ColumnSpec spec_copy) {
+    spec_copy.name.clear();
+    return rfl::json::write(spec_copy);
+}
+
+[[nodiscard]] bool columnSupportsDirtyRowCache(
+        CompiledRowSource const & row_source,
+        RowInputDescriptor const & row_input_desc,
+        CompiledColumn const & col) {
+    if (auto const * dc = std::get_if<DataContainerRowSource>(&row_source);
+        dc != nullptr && dc->row_pipeline.has_value()) {
+        return false;
+    }
+    if (!row_input_desc.entity_kind.has_value()) {
+        return false;
+    }
+    return std::visit(
+            Overloaded{
+                    [](ElementBatchColumn const & eb) { return !eb.pipeline.hasPreReductions(); },
+                    [](CohortScalarColumn const & cs) { return !cs.pipeline.hasPreReductions(); },
+                    [](IntervalGatherColumn const & ig) {
+                        bool const win_pre =
+                                ig.window_pipeline.has_value() && ig.window_pipeline->hasPreReductions();
+                        return !win_pre && !ig.slice_pipeline.hasPreReductions();
+                    },
+                    [](TensorBlockColumn const &) { return false; }},
+            col.plan);
+}
+
+[[nodiscard]] DirtyRowColumnDeps buildDirtyRowDeps(
+        CompiledRowSource const & row_source,
+        CompiledColumn const & col) {
+    DirtyRowColumnDeps deps{
+            .column_name = col.name,
+            .recipe_signature = col.recipe_signature};
+    auto const append_unique = [](std::vector<EntityId> & vec, EntityId const id) {
+        if (id.isValid() && std::ranges::find(vec, id) == vec.end()) {
+            vec.push_back(id);
+        }
+    };
+    std::visit(
+            Overloaded{
+                    [](TimeFrameRowSource const &) {},
+                    [&](DataContainerRowSource const & s) {
+                        deps.expected_single_owner_id = s.container_vid.id;
+                        append_unique(deps.row_owner_ids, s.container_vid.id);
+                        append_unique(deps.external_dep_ids, s.clock_vid.id);
+                    },
+                    [&](ContainerCohortRowSource const & s) {
+                        for (VersionedEntityId const v: s.member_vids) {
+                            append_unique(deps.row_owner_ids, v.id);
+                        }
+                        append_unique(deps.external_dep_ids, s.shared_clock_vid.id);
+                    },
+                    [&](ElementGroupRowSource const & s) {
+                        for (VersionedEntityId const v: s.owner_vids) {
+                            append_unique(deps.row_owner_ids, v.id);
+                        }
+                    }},
+            row_source);
+    append_unique(deps.external_dep_ids, col.external_observed_id);
+    append_unique(deps.external_dep_ids, col.external_clock_id);
+    return deps;
 }
 
 [[nodiscard]] std::expected<void, PipelineError> validateSpecHeader(DesignSpec const & spec) {
@@ -554,6 +622,57 @@ struct LazyBlockCache {
                         return fail(PipelineErrorCode::UnsupportedOperation, "Block column requires block evaluator", col.name);
                     }},
             col.plan);
+}
+
+[[nodiscard]] std::expected<std::vector<float>, PipelineError> evaluateScalarColumnForEntitySubset(
+        CompiledColumn const & col,
+        CompiledRowSource const & row_source,
+        RowInputDescriptor const & row_input_desc,
+        std::span<EntityId const> const dirty_ids,
+        IPayloadProvider const & payloads,
+        EntityRegistry const & registry) {
+    ComputeContext const ctx = makeComputeContext(payloads, registry);
+    if (auto const * cs = std::get_if<CohortScalarColumn>(&col.plan)) {
+        std::vector<float> out;
+        out.reserve(dirty_ids.size());
+        for (EntityId const cid: dirty_ids) {
+            auto const member = payloads.getLatestPayload(cid);
+            if (!member.has_value()) {
+                return fail(PipelineErrorCode::MissingInputSource, "Cohort container unavailable", col.name);
+            }
+            auto val = Gather::executeContainerPipelineToScalar(*member, cs->pipeline, ctx);
+            if (!val.has_value()) return std::unexpected(std::move(val.error()));
+            out.push_back(*val);
+        }
+        return out;
+    }
+
+    auto shared_ids = std::make_shared<std::vector<EntityId> const>(dirty_ids.begin(), dirty_ids.end());
+    bool const takes_entity_id = std::visit(
+            Overloaded{
+                    [](ElementBatchColumn const & eb) { return eb.step0_takes_entity_id; },
+                    [](IntervalGatherColumn const & ig) { return ig.step0_takes_entity_id; },
+                    [](auto const &) { return false; }},
+            col.plan);
+    if (takes_entity_id) {
+        ExtractedRowAxis const id_only_rows{
+                .values = BatchVariant{std::vector<float>(dirty_ids.size(), 0.0f)},
+                .entity_ids = shared_ids,
+                .row_descriptor = RowDescriptor::fromEntityIds(shared_ids, nullptr),
+                .input_descriptor = row_input_desc,
+                .num_rows = dirty_ids.size()};
+        return evaluateScalarColumn(
+                col, row_source, id_only_rows, payloads, registry, /*prefer_latest=*/true, nullptr);
+    }
+
+    EntityKind const kind = row_input_desc.entity_kind.value_or(EntityKind::ContainerEntity);
+    auto subset_rows = extractEntityGroupRows(
+            shared_ids, kind, payloads, registry, {}, /*prefer_latest=*/true);
+    if (!subset_rows.has_value()) {
+        return std::unexpected(std::move(subset_rows.error()));
+    }
+    return evaluateScalarColumn(
+            col, row_source, *subset_rows, payloads, registry, /*prefer_latest=*/true, nullptr);
 }
 
 // =============================================================================
@@ -874,6 +993,7 @@ struct CompiledColumnResult {
 [[nodiscard]] std::expected<CompiledColumnResult, PipelineError> compileTensorBlockColumn(
         ColumnSpec const & cs,
         std::optional<VersionedEntityId> const external_vid,
+        EntityId const external_clock_id,
         TransformPipeline pipeline,
         bool const single_spec,
         CompiledRowSource const & row_source,
@@ -892,8 +1012,10 @@ struct CompiledColumnResult {
     return CompiledColumnResult{
             .column = CompiledColumn{
                     .name = cs.name,
+                    .recipe_signature = makeColumnRecipeSignature(cs),
                     .expanded_names = expandBlockColumnNames(cs.name, **blk, single_spec),
                     .external_observed_id = external_vid.value_or(VersionedEntityId{}).id,
+                    .external_clock_id = external_clock_id,
                     .plan = std::move(block_plan)},
             .stencil = stencil};
 }
@@ -901,6 +1023,7 @@ struct CompiledColumnResult {
 [[nodiscard]] std::expected<CompiledColumnResult, PipelineError> compileIntervalGatherColumn(
         ColumnSpec const & cs,
         VersionedEntityId const target_vid,
+        EntityId const target_clock_id,
         std::type_index const target_type,
         TransformPipeline slice_pipeline,
         RowInputDescriptor const & row_input_desc,
@@ -945,18 +1068,25 @@ struct CompiledColumnResult {
     return CompiledColumnResult{
             .column = CompiledColumn{
                     .name = cs.name,
+                    .recipe_signature = makeColumnRecipeSignature(cs),
                     .expanded_names = {cs.name},
                     .external_observed_id = target_vid.id,
+                    .external_clock_id = target_clock_id,
                     .plan = std::move(gather)},
             .stencil = Entity::Lineage::composeCouplingStencils(win_stencil, slice_stencil)};
 }
 
-[[nodiscard]] std::pair<std::optional<std::type_index>, EntityId> bindSampleAtTickSteps(
+struct BoundSampleTarget {
+    std::optional<std::type_index> target_type{};
+    EntityId observed_id{0};
+    EntityId clock_id{0};
+};
+
+[[nodiscard]] BoundSampleTarget bindSampleAtTickSteps(
         TransformPipeline & pipeline,
         std::uint16_t const slot_idx,
         CompileSlotResolver & resolver) {
-    std::optional<std::type_index> target_type;
-    EntityId observed_id{0};
+    BoundSampleTarget bound_target;
     for (std::size_t s = 0U; s < pipeline.size(); ++s) {
         auto const & step = pipeline.getStep(s);
         if (step.transform_name != "SampleAtTick") continue;
@@ -968,11 +1098,12 @@ struct CompiledColumnResult {
         SampleAtTickParams bound = *sp;
         bound.resolved_source_id = ext->container_vid.id.id;
         step.params = bound;
-        target_type = TypeTraits::variantContainerTypeIndex(ext->payload);
-        observed_id = ext->container_vid.id;
+        bound_target.target_type = TypeTraits::variantContainerTypeIndex(ext->payload);
+        bound_target.observed_id = ext->container_vid.id;
+        bound_target.clock_id = ext->clock_vid.id;
         resolver.recordResolvedContainer(slot_idx, *ext);
     }
-    return {target_type, observed_id};
+    return bound_target;
 }
 
 [[nodiscard]] std::expected<CompiledColumnResult, PipelineError> compileDirectScalarColumn(
@@ -983,10 +1114,9 @@ struct CompiledColumnResult {
         bool const is_cohort,
         CompileSlotResolver & resolver) {
     CouplingStencil const stencil = pipeline.computeCouplingStencil();
-    auto const [sample_target_type, observed_id] =
-            bindSampleAtTickSteps(pipeline, slot_idx, resolver);
-    auto const lookup = [&sample_target_type](std::string_view, EntityId) {
-        return sample_target_type;
+    auto const sample_target = bindSampleAtTickSteps(pipeline, slot_idx, resolver);
+    auto const lookup = [&sample_target](std::string_view, EntityId) {
+        return sample_target.target_type;
     };
     auto const chain =
             Transforms::V2::resolveRowPipelineTypeChain(row_input_desc, pipeline, lookup);
@@ -996,12 +1126,15 @@ struct CompiledColumnResult {
         return fail(PipelineErrorCode::InputTypeMismatch, "Column pipeline failed type validation", cs.name);
     }
 
+    std::string recipe_sig = makeColumnRecipeSignature(cs);
     if (is_cohort) {
         return CompiledColumnResult{
                 .column = CompiledColumn{
                         .name = cs.name,
+                        .recipe_signature = std::move(recipe_sig),
                         .expanded_names = {cs.name},
-                        .external_observed_id = observed_id,
+                        .external_observed_id = sample_target.observed_id,
+                        .external_clock_id = sample_target.clock_id,
                         .plan = CohortScalarColumn{.pipeline = std::move(pipeline)}},
                 .stencil = stencil};
     }
@@ -1009,8 +1142,10 @@ struct CompiledColumnResult {
     return CompiledColumnResult{
             .column = CompiledColumn{
                     .name = cs.name,
+                    .recipe_signature = std::move(recipe_sig),
                     .expanded_names = {cs.name},
-                    .external_observed_id = observed_id,
+                    .external_observed_id = sample_target.observed_id,
+                    .external_clock_id = sample_target.clock_id,
                     .plan = ElementBatchColumn{
                             .pipeline = std::move(pipeline),
                             .step0_takes_entity_id = takes_entity}},
@@ -1049,11 +1184,11 @@ struct CompiledColumnResult {
 
         if (!cs.window_pipeline.has_value() && pipelineOutputsTensorBlock(target_type, pipeline)) {
             return compileTensorBlockColumn(
-                    cs, ext->container_vid, std::move(pipeline), single_spec, row_source, num_rows, resolver);
+                    cs, ext->container_vid, ext->clock_vid.id, std::move(pipeline), single_spec, row_source, num_rows, resolver);
         }
         CouplingStencil const slice_stencil = pipeline.computeCouplingStencil();
         return compileIntervalGatherColumn(
-                cs, ext->container_vid, target_type, std::move(pipeline), row_input_desc, slice_stencil);
+                cs, ext->container_vid, ext->clock_vid.id, target_type, std::move(pipeline), row_input_desc, slice_stencil);
     }
 
     if (cs.window_pipeline.has_value()) {
@@ -1062,7 +1197,7 @@ struct CompiledColumnResult {
     if (auto const * dc = std::get_if<DataContainerRowSource>(&row_source);
         dc != nullptr && pipelineOutputsTensorBlock(dc->output_container_type, pipeline)) {
         return compileTensorBlockColumn(
-                cs, std::nullopt, std::move(pipeline), single_spec, row_source, num_rows, resolver);
+                cs, std::nullopt, dc->clock_vid.id, std::move(pipeline), single_spec, row_source, num_rows, resolver);
     }
     return compileDirectScalarColumn(
             cs, slot_idx, std::move(pipeline), row_input_desc, is_cohort, resolver);
@@ -1144,6 +1279,129 @@ struct CompiledTensorDesignPlan::Impl {
             }
             return std::move(*res);
         };
+    }
+
+    [[nodiscard]] static ColumnProviderFn makeDirtyRowScalarColumnProvider(
+            std::shared_ptr<Impl const> const & shared_impl,
+            std::size_t const col_idx,
+            std::shared_ptr<DirtyRowColumnCache> const & row_cache,
+            IPayloadProvider const & payloads,
+            EntityRegistry const & registry) {
+        return [shared_impl, col_idx, row_cache, &payloads, &registry]() -> std::vector<float> {
+            return row_cache->evaluate(
+                    registry,
+                    [&](std::span<EntityId const> const dirty_ids, bool const is_full_table)
+                            -> std::expected<std::vector<float>, PipelineError> {
+                        auto const & col = shared_impl->columns[col_idx];
+                        if (is_full_table) {
+                            auto live_rows =
+                                    shared_impl->extractRows(payloads, registry, /*prefer_latest=*/true);
+                            if (live_rows.has_value() && live_rows->entity_ids != nullptr &&
+                                std::ranges::equal(*live_rows->entity_ids, dirty_ids)) {
+                                return evaluateScalarColumn(
+                                        col, shared_impl->row_source, *live_rows,
+                                        payloads, registry, /*prefer_latest=*/true, nullptr);
+                            }
+                        }
+                        return evaluateScalarColumnForEntitySubset(
+                                col, shared_impl->row_source, shared_impl->row_input_desc,
+                                dirty_ids, payloads, registry);
+                    });
+        };
+    }
+
+    [[nodiscard]] static std::expected<TensorData, PipelineError> assembleLazyTensor(
+            std::shared_ptr<Impl const> const & shared_impl,
+            IPayloadProvider const & payloads,
+            EntityRegistry const & registry,
+            DataManager * const dm_for_observers,
+            TensorData const * const previous_tensor,
+            OpNode const * const previous_op) {
+        auto initial_rows = shared_impl->extractRows(payloads, registry, /*prefer_latest=*/true);
+        if (!initial_rows.has_value()) {
+            return std::unexpected(std::move(initial_rows.error()));
+        }
+
+        std::size_t const num_rows = initial_rows->num_rows;
+        std::vector<ColumnSource> sources;
+        std::vector<std::shared_ptr<LazyBlockCache>> block_caches;
+
+        std::shared_ptr<TableDirtyRowState> dirty_table_state;
+        if (initial_rows->entity_ids != nullptr) {
+            dirty_table_state = std::make_shared<TableDirtyRowState>();
+            dirty_table_state->row_entity_ids = initial_rows->entity_ids;
+            dirty_table_state->column_caches.reserve(shared_impl->columns.size());
+        }
+
+        for (std::size_t c = 0U; c < shared_impl->columns.size(); ++c) {
+            auto const & col = shared_impl->columns[c];
+            if (std::holds_alternative<TensorBlockColumn>(col.plan)) {
+                if (dirty_table_state) dirty_table_state->column_caches.push_back(nullptr);
+                auto cell = std::make_shared<LazyBlockCache>(col.width());
+                block_caches.push_back(cell);
+                for (std::size_t k = 0U; k < col.width(); ++k) {
+                    sources.push_back(ColumnSource{
+                            .name = col.expanded_names[k],
+                            .provider = makeLazyBlockSubColumnProvider(
+                                    shared_impl, c, k, num_rows, cell, payloads, registry),
+                            .cache = {}});
+                }
+                continue;
+            }
+
+            if (dirty_table_state &&
+                columnSupportsDirtyRowCache(shared_impl->row_source, shared_impl->row_input_desc, col)) {
+                auto row_cache = std::make_shared<DirtyRowColumnCache>(
+                        initial_rows->entity_ids, buildDirtyRowDeps(shared_impl->row_source, col));
+                dirty_table_state->column_caches.push_back(row_cache);
+                sources.push_back(ColumnSource{
+                        .name = col.name,
+                        .provider = makeDirtyRowScalarColumnProvider(
+                                shared_impl, c, row_cache, payloads, registry),
+                        .cache = {}});
+            } else {
+                if (dirty_table_state) dirty_table_state->column_caches.push_back(nullptr);
+                sources.push_back(ColumnSource{
+                        .name = col.name,
+                        .provider = makeLazyScalarColumnProvider(shared_impl, c, num_rows, payloads, registry),
+                        .cache = {}});
+            }
+        }
+
+        if (dirty_table_state && previous_tensor != nullptr && previous_op != nullptr) {
+            seedTableStateFromPrevious(*dirty_table_state, registry, *previous_tensor, *previous_op);
+        }
+
+        InvalidationWiringFn base_wiring;
+        if (dm_for_observers != nullptr) {
+            base_wiring = TensorBuilders::buildInvalidationWiringFnForColumnEntities(
+                    *dm_for_observers, shared_impl->provenance.per_column_observed_entities);
+        }
+        InvalidationWiringFn wiring;
+        if (base_wiring || !block_caches.empty() || dirty_table_state) {
+            wiring = [bw = std::move(base_wiring),
+                      caches = std::move(block_caches),
+                      table_state = std::move(dirty_table_state)](
+                             LazyColumnTensorStorage & storage, TensorData & tensor) {
+                if (table_state) {
+                    registerTableDirtyRowState(&storage, table_state);
+                    if (auto relay = tensor.ensureLazyInvalidationRelay()) {
+                        LazyColumnTensorStorage const * const key = &storage;
+                        relay->addCleanup([key, table_state]() noexcept {
+                            unregisterTableDirtyRowState(key);
+                        });
+                    }
+                }
+                if (!caches.empty()) {
+                    static_cast<void>(tensor.addObserver([caches]() {
+                        for (auto const & bc: caches) bc->invalidate();
+                    }));
+                }
+                if (bw) bw(storage, tensor);
+            };
+        }
+        return TensorData::createFromLazyColumns(
+                num_rows, std::move(sources), std::move(initial_rows->row_descriptor), wiring);
     }
 
     [[nodiscard]] static std::expected<std::shared_ptr<Impl>, PipelineError> compile(
@@ -1242,52 +1500,17 @@ std::expected<TensorData, PipelineError> CompiledTensorDesignPlan::buildLazy(
         IPayloadProvider const & payloads,
         EntityRegistry const & registry,
         DataManager * const dm_for_observers) const {
-    auto initial_rows = _impl->extractRows(payloads, registry, /*prefer_latest=*/true);
-    if (!initial_rows.has_value()) return std::unexpected(std::move(initial_rows.error()));
+    return Impl::assembleLazyTensor(_impl, payloads, registry, dm_for_observers, nullptr, nullptr);
+}
 
-    std::size_t const num_rows = initial_rows->num_rows;
-    std::vector<ColumnSource> sources;
-    std::vector<std::shared_ptr<LazyBlockCache>> block_caches;
-
-    for (std::size_t c = 0U; c < _impl->columns.size(); ++c) {
-        auto const & col = _impl->columns[c];
-        if (std::holds_alternative<TensorBlockColumn>(col.plan)) {
-            auto cell = std::make_shared<LazyBlockCache>(col.width());
-            block_caches.push_back(cell);
-            for (std::size_t k = 0U; k < col.width(); ++k) {
-                sources.push_back(ColumnSource{
-                        .name = col.expanded_names[k],
-                        .provider = Impl::makeLazyBlockSubColumnProvider(
-                                _impl, c, k, num_rows, cell, payloads, registry),
-                        .cache = {}});
-            }
-        } else {
-            sources.push_back(ColumnSource{
-                    .name = col.name,
-                    .provider = Impl::makeLazyScalarColumnProvider(_impl, c, num_rows, payloads, registry),
-                    .cache = {}});
-        }
-    }
-
-    InvalidationWiringFn base_wiring;
-    if (dm_for_observers != nullptr) {
-        base_wiring = TensorBuilders::buildInvalidationWiringFnForColumnEntities(
-                *dm_for_observers, _impl->provenance.per_column_observed_entities);
-    }
-    InvalidationWiringFn wiring;
-    if (base_wiring || !block_caches.empty()) {
-        wiring = [bw = std::move(base_wiring), caches = std::move(block_caches)](
-                         LazyColumnTensorStorage & storage, TensorData & tensor) {
-            if (!caches.empty()) {
-                static_cast<void>(tensor.addObserver([caches]() {
-                    for (auto const & bc: caches) bc->invalidate();
-                }));
-            }
-            if (bw) bw(storage, tensor);
-        };
-    }
-    return TensorData::createFromLazyColumns(
-            num_rows, std::move(sources), std::move(initial_rows->row_descriptor), wiring);
+std::expected<TensorData, PipelineError> CompiledTensorDesignPlan::rebuildLazy(
+        IPayloadProvider const & payloads,
+        EntityRegistry const & registry,
+        TensorData const & previous_tensor,
+        OpNode const & previous_op,
+        DataManager * const dm_for_observers) const {
+    return Impl::assembleLazyTensor(
+            _impl, payloads, registry, dm_for_observers, &previous_tensor, &previous_op);
 }
 
 std::expected<std::shared_ptr<TensorData>, PipelineError> CompiledTensorDesignPlan::evaluateMaterialized(

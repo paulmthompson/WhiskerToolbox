@@ -25,6 +25,7 @@
 #include "Points/Point_Data.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
+#include "Tensors/storage/LazyColumnTensorStorage.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
@@ -801,4 +802,189 @@ TEST_CASE("CompiledTensorDesignPlan - Single [N, K] TensorData block direct retu
     auto const bad_rows_plan = CompiledTensorDesignPlan::compileFromSpec(dm, bad_rows_spec);
     REQUIRE_FALSE(bad_rows_plan.has_value());
     CHECK(bad_rows_plan.error().code == Neuralyzer::Transforms::V2::PipelineErrorCode::ShapeMismatch);
+}
+
+namespace {
+
+class CountingPayloadProvider final : public IPayloadProvider {
+public:
+    explicit CountingPayloadProvider(IPayloadProvider const & base) noexcept
+        : _base(base) {}
+
+    [[nodiscard]] std::optional<DataTypeVariant> getPayload(VersionedEntityId const id) const override {
+        ++payload_fetches;
+        return _base.getPayload(id);
+    }
+
+    [[nodiscard]] std::shared_ptr<TimeFrame> getClock(EntityId const clock_id) const override {
+        return _base.getClock(clock_id);
+    }
+
+    [[nodiscard]] EntityRegistry const * entityRegistry() const noexcept override {
+        return _base.entityRegistry();
+    }
+
+    mutable std::size_t payload_fetches = 0U;
+
+private:
+    IPayloadProvider const & _base;
+};
+
+}// namespace
+
+TEST_CASE("CompiledTensorDesignPlan - 3-level dirty-row edit_version cache, tombstoned NaN rows, and rebuildLazy row carryover",
+          "[TensorDesign][CompiledTensorDesignPlan][DirtyRowCache][RebuildLazy]") {
+    DataManager dm;
+    auto const cam_tf = std::make_shared<TimeFrame>(
+            std::vector<int>{0, 100, 200, 300, 400, 500, 600});
+    REQUIRE(dm.setTime(TimeKey("camera"), cam_tf, true));
+    auto * reg = dm.getEntityRegistry();
+    auto * groups = dm.getEntityGroupManager();
+
+    // Part A: ContainerCohort exact O(1) Level-1, O(delta N) Level-2, and Level-3 rebuildLazy counts
+    auto make_spikes = [&](std::initializer_list<int> frames) {
+        std::vector<TimeFrameIndex> idx;
+        for (int const f: frames) idx.emplace_back(f);
+        return std::make_shared<DigitalEventSeries>(std::move(idx));
+    };
+    dm.setData<DigitalEventSeries>("u0", make_spikes({0, 1}), TimeKey("camera"));      // 2
+    dm.setData<DigitalEventSeries>("u1", make_spikes({2}), TimeKey("camera"));         // 1
+    dm.setData<DigitalEventSeries>("u2", make_spikes({0, 2, 3}), TimeKey("camera"));   // 3
+    dm.setData<DigitalEventSeries>("u3", make_spikes({1, 2, 3, 4}), TimeKey("camera"));// 4
+
+    GroupId const cohort_gid = groups->createContainerCohort("units", DM_DataType::DigitalEvent);
+    groups->addEntitiesToGroup(
+            cohort_gid,
+            std::vector<EntityId>{
+                    dm.resolveDataKey("u0"),
+                    dm.resolveDataKey("u1"),
+                    dm.resolveDataKey("u2"),
+                    dm.resolveDataKey("u3")});
+
+    std::string const cohort_json =
+            R"({"row_source":{"kind":"EntityGroup","group_id":)" + std::to_string(cohort_gid.id) +
+            R"(},"columns":[{"name":"count","pipeline":{"range_reduction":{"reduction_name":"EventCount"}}}]})";
+    auto const cohort_spec = mustParseSpec(cohort_json.c_str());
+    auto const cohort_plan0 = CompiledTensorDesignPlan::compileFromSpec(dm, cohort_spec);
+    REQUIRE(cohort_plan0.has_value());
+
+    CountingPayloadProvider counter(dm);
+    auto lazy_cohort0 = cohort_plan0->buildLazy(counter, *reg, &dm);
+    REQUIRE(lazy_cohort0.has_value());
+    counter.payload_fetches = 0U;
+
+    // Initial evaluation fetches all 4 cohort members once
+    CHECK(lazy_cohort0->getColumn("count") == std::vector<float>{2.0f, 1.0f, 3.0f, 4.0f});
+    CHECK(counter.payload_fetches == 4U);
+
+    // Level 1: Spurious LazyColumnTensorStorage invalidation with 0 upstream edits -> 0 payload fetches!
+    counter.payload_fetches = 0U;
+    auto * lazy_storage = const_cast<LazyColumnTensorStorage *>(
+            lazy_cohort0->storage().tryGetAs<LazyColumnTensorStorage>());
+    REQUIRE(lazy_storage != nullptr);
+    lazy_storage->invalidateAll();
+    CHECK(lazy_cohort0->getColumn("count") == std::vector<float>{2.0f, 1.0f, 3.0f, 4.0f});
+    CHECK(counter.payload_fetches == 0U);
+
+    // Level 2 (edit 1 unit): Mutate ONLY u2 -> recomputes ONLY u2 (1 payload fetch out of 4!)
+    counter.payload_fetches = 0U;
+    dm.getData<DigitalEventSeries>("u2")->addEvent(ClockTicks{500});
+    CHECK(lazy_cohort0->getColumn("count") == std::vector<float>{2.0f, 1.0f, 4.0f, 4.0f});
+    CHECK(counter.payload_fetches == 1U);
+
+    // Level 2 (tombstone 1 unit): Delete u1 -> 0 payload fetches, u1 becomes quiet_NaN while others stay intact!
+    counter.payload_fetches = 0U;
+    REQUIRE(dm.deleteData("u1"));
+    lazy_storage->invalidateAll();
+    auto const post_del = lazy_cohort0->getColumn("count");
+    CHECK(counter.payload_fetches == 0U);
+    CHECK(post_del[0] == 2.0f);
+    CHECK(std::isnan(post_del[1]));
+    CHECK(post_del[2] == 4.0f);
+    CHECK(post_del[3] == 4.0f);
+
+    // Level 3 (rebuildLazy): Add new unit u4 (5 spikes) and edit u0 (2 -> 3 spikes); u2 & u3 untouched!
+    dm.setData<DigitalEventSeries>("u4", make_spikes({0, 1, 2, 3, 4}), TimeKey("camera"));
+    groups->addEntityToGroup(cohort_gid, dm.resolveDataKey("u4"));
+    dm.getData<DigitalEventSeries>("u0")->addEvent(ClockTicks{400});
+
+    Neuralyzer::Entity::Lineage::OpNode prev_op;
+    prev_op.inputs = cohort_plan0->provenance().input_edges;
+    prev_op.steps.push_back({.operation_name = "TensorDesign",
+                             .params_json = serializeDesignSpecJson(cohort_spec)});
+
+    auto const cohort_plan1 = CompiledTensorDesignPlan::compileFromSpec(dm, cohort_spec);
+    REQUIRE(cohort_plan1.has_value());
+    auto lazy_cohort1 = cohort_plan1->rebuildLazy(counter, *reg, *lazy_cohort0, prev_op, &dm);
+    REQUIRE(lazy_cohort1.has_value());
+    REQUIRE(lazy_cohort1->numRows() == 4U);// [u0, u2, u3, u4]
+
+    counter.payload_fetches = 0U;
+    CHECK(lazy_cohort1->getColumn("count") == std::vector<float>{3.0f, 4.0f, 4.0f, 5.0f});
+    // ONLY edited u0 and newly added u4 are fetched (2 fetches out of 4; u2 & u3 carried over!)
+    CHECK(counter.payload_fetches == 2U);
+
+    // Part B: Discrete LineData per-element in-place edit, tombstoned NaN, pre-rebuild append, and materialized rebuildLazy
+    dm.setData<LineData>("whiskers", std::make_shared<LineData>(), TimeKey("camera"));
+    auto whiskers = dm.getData<LineData>("whiskers");
+    whiskers->addAtTime(ClockTicks{0}, Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{3.0f, 4.0f}}}, NotifyObservers::No);   // 5
+    whiskers->addAtTime(ClockTicks{100}, Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{6.0f, 8.0f}}}, NotifyObservers::No); // 10
+    whiskers->addAtTime(ClockTicks{200}, Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{0.0f, 15.0f}}}, NotifyObservers::No);// 15
+    std::vector<EntityId> line_ids;
+    for (auto const & entry: whiskers->elementsView()) line_ids.push_back(entry.id());
+    REQUIRE(line_ids.size() == 3U);
+
+    auto const line_spec = mustParseSpec(R"({
+        "row_source": { "kind": "DataContainer", "data_key": "whiskers" },
+        "columns": [{
+            "name": "len",
+            "pipeline": { "steps": [{ "step_id": "l", "transform_name": "CalculateLineLength", "parameters": {} }] }
+        }]
+    })");
+    auto const line_plan0 = CompiledTensorDesignPlan::compileFromSpec(dm, line_spec);
+    REQUIRE(line_plan0.has_value());
+    auto lazy_lines0 = line_plan0->buildLazy(counter, *reg, &dm);
+    REQUIRE(lazy_lines0.has_value());
+    CHECK(lazy_lines0->getColumn("len") == std::vector<float>{5.0f, 10.0f, 15.0f});
+
+    // In-place element edit via DataModifier bumps ONLY line_ids[2]'s edit_version (15 -> 25)
+    {
+        auto mod = whiskers->getMutableData(line_ids[2], NotifyObservers::Yes);
+        REQUIRE(mod.has_value());
+        mod->get() = Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{0.0f, 25.0f}}};
+    }
+    CHECK(lazy_lines0->getColumn("len") == std::vector<float>{5.0f, 10.0f, 25.0f});
+
+    // Tombstone line_ids[1] AND append a new 4th line BEFORE rebuildLazy:
+    // existing snapshotted 3-row tensor writes quiet_NaN strictly at row 1 and keeps [5, NaN, 25]!
+    REQUIRE(whiskers->clearByEntityId(line_ids[1], NotifyObservers::Yes));
+    whiskers->addAtTime(ClockTicks{300}, Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{0.0f, 40.0f}}}, NotifyObservers::Yes);
+    auto const mid_col = lazy_lines0->getColumn("len");
+    REQUIRE(mid_col.size() == 3U);
+    CHECK_THAT(mid_col[0], WithinAbs(5.0f, 1e-4));
+    CHECK(std::isnan(mid_col[1]));
+    CHECK_THAT(mid_col[2], WithinAbs(25.0f, 1e-4));
+
+    // Rebuild into the new 3-row [line_ids[0], line_ids[2], new_line] table carrying over [5, 25] with 0 container fetches when unedited!
+    Neuralyzer::Entity::Lineage::OpNode line_op0;
+    line_op0.inputs = line_plan0->provenance().input_edges;
+    line_op0.steps.push_back({.operation_name = "TensorDesign",
+                              .params_json = serializeDesignSpecJson(line_spec)});
+    auto const line_plan1 = CompiledTensorDesignPlan::compileFromSpec(dm, line_spec);
+    REQUIRE(line_plan1.has_value());
+    auto lazy_lines1 = line_plan1->rebuildLazy(counter, *reg, *lazy_lines0, line_op0, &dm);
+    REQUIRE(lazy_lines1.has_value());
+    CHECK(lazy_lines1->getColumn("len") == std::vector<float>{5.0f, 25.0f, 40.0f});
+
+    // Also verify materialized fallback in rebuildLazy when previous_tensor is materialized and slot-0 revision matches
+    TensorData const mat_prev = lazy_lines1->materialize();
+    Neuralyzer::Entity::Lineage::OpNode line_op1;
+    line_op1.inputs = line_plan1->provenance().input_edges;
+    line_op1.steps.push_back({.operation_name = "TensorDesign",
+                              .params_json = serializeDesignSpecJson(line_spec)});
+    auto lazy_from_mat = line_plan1->rebuildLazy(counter, *reg, mat_prev, line_op1, &dm);
+    REQUIRE(lazy_from_mat.has_value());
+    counter.payload_fetches = 0U;
+    CHECK(lazy_from_mat->getColumn("len") == std::vector<float>{5.0f, 25.0f, 40.0f});
+    CHECK(counter.payload_fetches == 0U);
 }
