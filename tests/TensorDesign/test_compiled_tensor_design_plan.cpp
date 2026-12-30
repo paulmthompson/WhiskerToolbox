@@ -28,6 +28,7 @@
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
+#include "TimeFrame/TimeIndexStorage.hpp"
 #include "TimeFrame/interval_data.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -612,4 +613,192 @@ TEST_CASE("CompiledTensorDesignPlan - EntityGroup ContainerCohort and discrete e
             R"({"row_source":{"kind":"EntityGroup","group_id":)" + std::to_string(line_gid.id) +
             R"(,"row_pipeline":{"steps":[]}},"columns":[{"name":"len","pipeline":{"steps":[{"step_id":"l","transform_name":"CalculateLineLength","parameters":{}}]}}]})";
     CHECK_FALSE(CompiledTensorDesignPlan::compileFromSpec(dm, mustParseSpec(bad_rp_group_json.c_str())).has_value());
+}
+
+TEST_CASE("CompiledTensorDesignPlan - Single [N, K] TensorData block direct return, Axis-1 block+scalar concatenation, and lazy block cache invalidation",
+          "[TensorDesign][CompiledTensorDesignPlan][TensorBlock]") {
+    DataManager dm;
+    auto const cam_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300});
+    REQUIRE(dm.setTime(TimeKey("camera"), cam_tf, true));
+
+    // 4 rows x 2 columns time-indexed TensorData: col0 = [1, 2, 4, 8], col1 = [10, 20, 30, 40]
+    auto const ts = TimeIndexStorageFactory::createDenseFromZero(4U);
+    auto base_tensor = std::make_shared<TensorData>(TensorData::createTimeSeries2D(
+            std::vector<float>{
+                    1.0f, 10.0f,
+                    2.0f, 20.0f,
+                    4.0f, 30.0f,
+                    8.0f, 40.0f},
+            4U,
+            2U,
+            ts,
+            cam_tf,
+            std::vector<std::string>{"c0", "c1"}));
+    dm.setData<TensorData>("raw_mat", base_tensor, TimeKey("camera"));
+
+    auto lfp = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{100.0f, 200.0f, 300.0f, 400.0f},
+            std::vector<TimeFrameIndex>{
+                    TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}, TimeFrameIndex{3}});
+    dm.setData<AnalogTimeSeries>("lfp", lfp, TimeKey("camera"));
+
+    // 1. Single [N, K] TensorData block (columns.size() == 1) -> returns [4, 2] directly with native names
+    auto const single_block_spec = mustParseSpec(R"({
+        "row_source": { "kind": "DataContainer", "data_key": "raw_mat" },
+        "columns": [{
+            "name": "diff",
+            "pipeline": {
+                "steps": [{
+                    "step_id": "cd",
+                    "transform_name": "TensorCentralDifference",
+                    "parameters": {
+                        "boundary_policy": "Zero",
+                        "include_original": false,
+                        "scaling": "PerSample"
+                    }
+                }]
+            }
+        }]
+    })");
+    auto const single_plan = CompiledTensorDesignPlan::compileFromSpec(dm, single_block_spec);
+    REQUIRE(single_plan.has_value());
+
+    auto const single_mat = single_plan->evaluateMaterialized(dm, *dm.getEntityRegistry());
+    REQUIRE(single_mat.has_value());
+    CHECK((*single_mat)->rowType() == ::RowType::TimeFrameIndex);
+    CHECK((*single_mat)->numRows() == 4U);
+    CHECK((*single_mat)->numColumns() == 2U);
+    CHECK((*single_mat)->columnNames() == std::vector<std::string>{"c0_delta", "c1_delta"});
+    // Central difference (PerSample, Zero boundary):
+    // c0 = [1, 2, 4, 8] -> [0, (4-1)/2=1.5, (8-2)/2=3.0, 0]
+    // c1 = [10, 20, 30, 40] -> [0, (30-10)/2=10.0, (40-20)/2=10.0, 0]
+    CHECK((*single_mat)->getColumn("c0_delta") == std::vector<float>{0.0f, 1.5f, 3.0f, 0.0f});
+    CHECK((*single_mat)->getColumn("c1_delta") == std::vector<float>{0.0f, 10.0f, 10.0f, 0.0f});
+
+    // 2. Multi-column horizontal concatenation along Axis 1:
+    //    [4, 2] pass-through block ("raw") + [4, 1] scalar SampleAtTick ("lfp_val") + [4, 2] TensorCentralDifference ("vel") -> [4, 5]
+    auto const concat_spec = mustParseSpec(R"({
+        "row_source": { "kind": "DataContainer", "data_key": "raw_mat" },
+        "columns": [
+            {
+                "name": "raw",
+                "pipeline": { "steps": [] }
+            },
+            {
+                "name": "lfp_val",
+                "pipeline": {
+                    "steps": [{ "step_id": "s", "transform_name": "SampleAtTick", "parameters": { "source_key": "lfp" } }]
+                }
+            },
+            {
+                "name": "vel",
+                "pipeline": {
+                    "steps": [{
+                        "step_id": "cd",
+                        "transform_name": "TensorCentralDifference",
+                        "parameters": {
+                            "boundary_policy": "Zero",
+                            "include_original": false,
+                            "scaling": "PerSample"
+                        }
+                    }]
+                }
+            }
+        ]
+    })");
+    auto const concat_plan = CompiledTensorDesignPlan::compileFromSpec(dm, concat_spec);
+    REQUIRE(concat_plan.has_value());
+    CHECK(concat_plan->provenance().per_column_observed_entities.size() == 5U);
+
+    auto concat_lazy = concat_plan->buildLazy(dm, *dm.getEntityRegistry(), &dm);
+    REQUIRE(concat_lazy.has_value());
+    CHECK(concat_lazy->rowType() == ::RowType::TimeFrameIndex);
+    CHECK(concat_lazy->numRows() == 4U);
+    CHECK(concat_lazy->numColumns() == 5U);
+    CHECK(concat_lazy->columnNames() ==
+          std::vector<std::string>{"raw_c0", "raw_c1", "lfp_val", "vel_c0_delta", "vel_c1_delta"});
+
+    auto const concat_mat = concat_plan->evaluateMaterialized(dm, *dm.getEntityRegistry());
+    REQUIRE(concat_mat.has_value());
+    CHECK((*concat_mat)->materializeFlat() == concat_lazy->materializeFlat());
+
+    // Fetch ONLY sub-column 0 ("vel_c0_delta") on a fresh lazy tensor, revise raw_mat in place,
+    // and then fetch sibling sub-column 1 ("vel_c1_delta") to verify shared LazyBlockCache
+    // invalidates across all sub-columns and re-attaches observers across reviseDataInPlace!
+    auto seq3_lazy = concat_plan->buildLazy(dm, *dm.getEntityRegistry(), &dm);
+    REQUIRE(seq3_lazy.has_value());
+    CHECK(seq3_lazy->getColumn("vel_c0_delta") == std::vector<float>{0.0f, 1.5f, 3.0f, 0.0f});
+
+    auto revised_mat = std::make_shared<TensorData>(TensorData::createTimeSeries2D(
+            std::vector<float>{
+                    1.0f, 100.0f,
+                    2.0f, 200.0f,
+                    4.0f, 300.0f,
+                    8.0f, 400.0f},
+            4U,
+            2U,
+            ts,
+            cam_tf,
+            std::vector<std::string>{"c0", "c1"}));
+    REQUIRE(dm.reviseDataInPlace(
+                      dm.resolveDataKey("raw_mat"),
+                      DataTypeVariant{revised_mat},
+                      ContainerWriteOptions{
+                              .mode = ContainerWriteMode::InPlaceRevision,
+                              .allow_destructive_manual_overwrite = true})
+                    .status == ContainerWriteStatus::Success);
+    CHECK(seq3_lazy->getColumn("vel_c1_delta") == std::vector<float>{0.0f, 100.0f, 100.0f, 0.0f});
+    CHECK(seq3_lazy->getColumn("raw_c1") == std::vector<float>{100.0f, 200.0f, 300.0f, 400.0f});
+
+    // 3. External source_key [N, K] TensorData block concatenated alongside an EntityId row source,
+    //    plus ShapeMismatch rejection when external TensorData row count != N
+    dm.setData<LineData>("lines4", std::make_shared<LineData>(), TimeKey("camera"));
+    auto lines4 = dm.getData<LineData>("lines4");
+    for (int i = 0; i < 4; ++i) {
+        lines4->addAtTime(
+                ClockTicks{i * 100},
+                Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{static_cast<float>(i + 1), 0.0f}}},
+                NotifyObservers::No);
+    }
+    auto const ext_block_spec = mustParseSpec(R"({
+        "row_source": { "kind": "DataContainer", "data_key": "lines4" },
+        "columns": [
+            {
+                "name": "len",
+                "pipeline": { "steps": [{ "step_id": "l", "transform_name": "CalculateLineLength", "parameters": {} }] }
+            },
+            {
+                "name": "pca",
+                "source_key": "raw_mat",
+                "pipeline": { "steps": [{ "step_id": "p", "transform_name": "TensorPCA", "parameters": { "n_components": 2 } }] }
+            }
+        ]
+    })");
+    auto const ext_plan = CompiledTensorDesignPlan::compileFromSpec(dm, ext_block_spec);
+    REQUIRE(ext_plan.has_value());
+    auto const ext_mat = ext_plan->evaluateMaterialized(dm, *dm.getEntityRegistry());
+    REQUIRE(ext_mat.has_value());
+    CHECK((*ext_mat)->rowType() == ::RowType::EntityId);
+    CHECK((*ext_mat)->numRows() == 4U);
+    CHECK((*ext_mat)->numColumns() == 3U);
+    CHECK((*ext_mat)->columnNames() == std::vector<std::string>{"len", "pca_PC1", "pca_PC2"});
+    CHECK((*ext_mat)->getColumn("len") == std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f});
+
+    // External TensorData with mismatched row count (2 != 4) fails cleanly with ShapeMismatch
+    dm.setData<TensorData>(
+            "short_mat",
+            std::make_shared<TensorData>(TensorData::createOrdinal2D(
+                    std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f}, 2U, 2U)),
+            TimeKey("camera"));
+    auto const bad_rows_spec = mustParseSpec(R"({
+        "row_source": { "kind": "DataContainer", "data_key": "lines4" },
+        "columns": [{
+            "name": "bad",
+            "source_key": "short_mat",
+            "pipeline": { "steps": [] }
+        }]
+    })");
+    auto const bad_rows_plan = CompiledTensorDesignPlan::compileFromSpec(dm, bad_rows_spec);
+    REQUIRE_FALSE(bad_rows_plan.has_value());
+    CHECK(bad_rows_plan.error().code == Neuralyzer::Transforms::V2::PipelineErrorCode::ShapeMismatch);
 }
