@@ -16,7 +16,7 @@
 #ifndef NEURALYZER_V2_TRANSFORM_PIPELINE_HPP
 #define NEURALYZER_V2_TRANSFORM_PIPELINE_HPP
 
-#include "ElementRegistry.hpp"
+#include "ComputeContext.hpp"
 #include "PipelineError.hpp"
 #include "PipelineValueStore/PipelineValueStore.hpp"
 #include "RangeReductionStep.hpp"
@@ -235,11 +235,11 @@ public:
 
     /// @name Pipeline Inspection
     /// @{
-    size_t size() const { return steps_.size(); }
+    [[nodiscard]] std::size_t size() const { return steps_.size(); }
 
-    bool empty() const { return steps_.empty(); }
+    [[nodiscard]] bool empty() const { return steps_.empty(); }
 
-    std::string const & getStepName(size_t index) const {
+    [[nodiscard]] std::string const & getStepName(std::size_t index) const {
         return steps_.at(index).transform_name;
     }
 
@@ -252,22 +252,14 @@ public:
         return names;
     }
 
-    PipelineStep const & getStep(size_t index) const {
+    [[nodiscard]] PipelineStep const & getStep(std::size_t index) const {
         return steps_.at(index);
     }
 
-    [[nodiscard]] bool isElementWiseOnly() const {
-        if (steps_.empty()) return true;
-
-        auto & registry = ElementRegistry::instance();
-        for (auto const & step: steps_) {
-            auto const * meta = registry.getMetadata(step.transform_name);
-            if (!meta || meta->is_time_grouped) {
-                return false;
-            }
-        }
-        return true;
-    }
+    /**
+     * @brief Return `true` when every step in the pipeline is a registered element-wise transform.
+     */
+    [[nodiscard]] bool isElementWiseOnly() const;
 
     /**
      * @brief Compute the sequentially composed `CouplingStencil` across all steps and pre-reductions.

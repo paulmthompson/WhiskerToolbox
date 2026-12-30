@@ -28,6 +28,11 @@
 namespace Neuralyzer::Transforms::V2 {
 
 /**
+ * @brief Empty parameter tag struct for stateless transforms that take no configuration.
+ */
+struct NoParams {};
+
+/**
  * @brief Variant type for single elements in an element-level transform pipeline.
  *
  * Includes `float` first for cheap default construction, temporal coordinate and identity

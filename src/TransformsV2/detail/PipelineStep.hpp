@@ -13,7 +13,6 @@
 #define PIPELINE_STEP_HPP
 
 #include "PipelineValueStore/PipelineValueStore.hpp"
-#include "core/ElementRegistry.hpp"
 #include "core/PipelineError.hpp"
 
 #include <any>
@@ -46,8 +45,7 @@ struct PipelineStep {
         : transform_name(std::move(name)),
           params(std::move(p)) {}
 
-    explicit PipelineStep(std::string name)
-        : PipelineStep(std::move(name), NoParams{}) {}
+    explicit PipelineStep(std::string name);
 
     /**
      * @brief Apply value store bindings to `params`.

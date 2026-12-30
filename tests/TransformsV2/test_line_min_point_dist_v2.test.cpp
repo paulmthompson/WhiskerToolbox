@@ -4,6 +4,7 @@
 #include "Lines/Line_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "TransformsV2/algorithms/LineMinPointDist/LineMinPointDist.hpp"
+#include "TransformsV2/core/ElementRegistry.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/detail/FlatZipView.hpp"
 

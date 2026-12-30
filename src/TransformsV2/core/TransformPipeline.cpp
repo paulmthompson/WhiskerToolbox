@@ -9,6 +9,7 @@
 #include "Media/Media_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
+#include "core/ElementRegistry.hpp"
 #include "core/RangeReductionRegistry.hpp"
 #include "core/TransformCouplingCatalog.hpp"
 #include "detail/ContainerMappingDerivation.hpp"
@@ -797,6 +798,14 @@ TransformPipeline::withBoundParameters(PipelineValueStore const & store) const {
     }
 
     return bound;
+}
+
+bool TransformPipeline::isElementWiseOnly() const {
+    auto const & registry = ElementRegistry::instance();
+    return std::ranges::all_of(steps_, [&registry](PipelineStep const & step) {
+        auto const * meta = registry.getMetadata(step.transform_name);
+        return meta != nullptr && !meta->is_time_grouped;
+    });
 }
 
 Neuralyzer::Entity::Lineage::CouplingStencil TransformPipeline::computeCouplingStencil() const {

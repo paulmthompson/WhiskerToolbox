@@ -46,16 +46,6 @@
 namespace Neuralyzer::Transforms::V2 {
 
 // ============================================================================
-// Empty parameter type for stateless transforms
-// ============================================================================
-
-/**
- * @brief Empty parameter struct for transforms that don't need configuration
- */
-struct NoParams {};
-
-
-// ============================================================================
 // Transform Metadata
 // ============================================================================
 

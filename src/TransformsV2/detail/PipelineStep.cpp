@@ -1,8 +1,13 @@
 #include "PipelineStep.hpp"
 
+#include "core/TransformTypes.hpp"
 #include "extension/ParameterBinding.hpp"
 
 namespace Neuralyzer::Transforms::V2 {
+
+PipelineStep::PipelineStep(std::string name)
+    : transform_name(std::move(name)),
+      params(NoParams{}) {}
 
 std::expected<void, PipelineError> PipelineStep::applyBindings(
         PipelineValueStore const & store) const {
