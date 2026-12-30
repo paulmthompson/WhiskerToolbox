@@ -2,10 +2,10 @@
  * @file DirtyRowColumnCache.cpp
  * @brief Implementation of 3-level dirty-row `edit_version` column caching and `rebuildLazy` carryover
  */
-#include "TensorDesign/DirtyRowColumnCache.hpp"
+#include "TensorDesign/detail/DirtyRowColumnCache.hpp"
 
 #include "Entity/EntityRegistry.hpp"
-#include "TensorDesign/CompiledTensorDesignPlan.hpp"
+#include "TensorDesign/TensorDesignSpec.hpp"
 #include "Tensors/TensorData.hpp"
 #include "Tensors/storage/LazyColumnTensorStorage.hpp"
 
@@ -17,7 +17,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace Neuralyzer::TensorDesign {
+namespace Neuralyzer::TensorDesign::detail {
 
 namespace {
 
@@ -294,7 +294,7 @@ void seedTableStateFromPrevious(
         TableDirtyRowState & new_state,
         EntityRegistry const & registry,
         TensorData const & previous_tensor,
-        Entity::Lineage::OpNode const & previous_op) {
+        Entity::Lineage::OpNode const * const previous_op) {
     if (!new_state.row_entity_ids || new_state.row_entity_ids->empty()) {
         return;
     }
@@ -320,7 +320,16 @@ void seedTableStateFromPrevious(
         }
         return;
     }
-    seedFromMaterializedFallback(new_state, registry, previous_tensor, previous_op);
+    if (previous_op != nullptr) {
+        seedFromMaterializedFallback(new_state, registry, previous_tensor, *previous_op);
+        return;
+    }
+    if (previous_tensor.containerId().isValid()) {
+        if (auto const found_op =
+                    registry.findProducerOp(registry.versionedId(previous_tensor.containerId()))) {
+            seedFromMaterializedFallback(new_state, registry, previous_tensor, *found_op);
+        }
+    }
 }
 
-}// namespace Neuralyzer::TensorDesign
+}// namespace Neuralyzer::TensorDesign::detail

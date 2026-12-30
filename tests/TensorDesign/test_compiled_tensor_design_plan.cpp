@@ -3,6 +3,9 @@
  * @brief Unit tests for `CompiledTensorDesignPlan` across `DataContainer` and `TimeFrame` row sources
  */
 #include "TensorDesign/CompiledTensorDesignPlan.hpp"
+#include "TensorDesign/TensorDesignShadowReplay.hpp"
+#include "TensorDesign/TensorDesignSpec.hpp"
+#include "TensorDesign/detail/CompiledDesignCore.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "Commands/Core/CommandContext.hpp"
@@ -101,12 +104,17 @@ TEST_CASE("CompiledTensorDesignPlan - LineData, MaskData, PointData, and Event r
         ]
     })");
 
-    auto plan_res = CompiledTensorDesignPlan::compileFromSpec(dm, spec);
+    auto const row_desc = CompiledTensorDesignPlan::describeRowSource(dm, spec.row_source);
+    REQUIRE(row_desc.has_value());
+    CHECK(row_desc->entity_kind == EntityKind::LineEntity);
+
+    auto plan_res = CompiledTensorDesignPlan::compile(dm, spec);
     REQUIRE(plan_res.has_value());
     auto const & plan = *plan_res;
     CHECK(plan.rowInputDescriptor().entity_kind == EntityKind::LineEntity);
+    CHECK(plan.expandedColumnNames() == std::vector<std::string>{"length", "lfp_at_frame"});
 
-    auto lazy_res = plan.buildLazy(dm, *dm.getEntityRegistry(), &dm);
+    auto lazy_res = plan.buildLazy(dm);
     REQUIRE(lazy_res.has_value());
     TensorData & lazy_tensor = *lazy_res;
     CHECK(lazy_tensor.rowType() == ::RowType::EntityId);
@@ -122,11 +130,26 @@ TEST_CASE("CompiledTensorDesignPlan - LineData, MaskData, PointData, and Event r
     CHECK_THAT(lfp_col[1], WithinAbs(35.0f, 1e-4));
 
     // Materialized evaluation matches lazy evaluation bit-for-bit
-    auto mat_res = plan.evaluateMaterialized(dm, *dm.getEntityRegistry());
+    auto mat_res = plan.materialize(dm);
     REQUIRE(mat_res.has_value());
-    CHECK((*mat_res)->rowType() == ::RowType::EntityId);
-    CHECK((*mat_res)->getColumn("length") == len_col);
-    CHECK((*mat_res)->getColumn("lfp_at_frame") == lfp_col);
+    CHECK(mat_res->rowType() == ::RowType::EntityId);
+    CHECK(mat_res->getColumn("length") == len_col);
+    CHECK(mat_res->getColumn("lfp_at_frame") == lfp_col);
+
+    // Ephemeral widget counterfactual draw via plan.materialize(overlay) without OpNode registration
+    OverlayPayloadProvider lfp_overlay(&dm);
+    auto perturbed_lfp = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{50.0f, 150.0f, 250.0f, 350.0f},
+            std::vector<TimeFrameIndex>{
+                    TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}, TimeFrameIndex{3}});
+    perturbed_lfp->setTimeFrame(lfp_tf);
+    lfp_overlay.putPayload(
+            dm.getEntityRegistry()->versionedId(dm.resolveDataKey("lfp")),
+            DataTypeVariant{perturbed_lfp});
+    auto const overlay_mat = plan.materialize(lfp_overlay);
+    REQUIRE(overlay_mat.has_value());
+    CHECK_THAT(overlay_mat->getColumn("lfp_at_frame")[0], WithinAbs(150.0f, 1e-4));
+    CHECK_THAT(overlay_mat->getColumn("lfp_at_frame")[1], WithinAbs(350.0f, 1e-4));
 
     // PointData and MaskData row sources also derive RowType::EntityId cleanly
     dm.setData<PointData>("keypoints", std::make_shared<PointData>(), TimeKey("camera"));
@@ -138,12 +161,12 @@ TEST_CASE("CompiledTensorDesignPlan - LineData, MaskData, PointData, and Event r
             "pipeline": { "steps": [{ "step_id": "x", "transform_name": "PointCoordinate", "parameters": { "coordinate": "X" } }] }
         }]
     })");
-    auto const pt_plan = CompiledTensorDesignPlan::compileFromSpec(dm, pt_spec);
+    auto const pt_plan = CompiledTensorDesignPlan::compile(dm, pt_spec);
     REQUIRE(pt_plan.has_value());
-    auto const pt_mat = pt_plan->evaluateMaterialized(dm, *dm.getEntityRegistry());
+    auto const pt_mat = pt_plan->materialize(dm);
     REQUIRE(pt_mat.has_value());
-    CHECK((*pt_mat)->rowType() == ::RowType::EntityId);
-    CHECK_THAT((*pt_mat)->getColumn("x")[0], WithinAbs(42.0f, 1e-4));
+    CHECK(pt_mat->rowType() == ::RowType::EntityId);
+    CHECK_THAT(pt_mat->getColumn("x")[0], WithinAbs(42.0f, 1e-4));
 }
 
 TEST_CASE("CompiledTensorDesignPlan - Overlapping cross-clock trial gathers, window memoization, RenameData immunity, and OpNode replay",
@@ -224,12 +247,12 @@ TEST_CASE("CompiledTensorDesignPlan - Overlapping cross-clock trial gathers, win
         ]
     })");
 
-    auto plan_res = CompiledTensorDesignPlan::compileFromSpec(dm, spec);
+    auto plan_res = CompiledTensorDesignPlan::compile(dm, spec);
     REQUIRE(plan_res.has_value());
     auto const & plan = *plan_res;
 
     // Provenance verifies slot 0 row mapping and max-envelope IntervalWindowCoupling{300, 30300}
-    auto const & prov = plan.provenance();
+    auto const & prov = Neuralyzer::TensorDesign::detail::getCompiledDesignCore(plan)->provenance;
     CHECK(prov.mapping_input_slot == 0U);
     auto const * iv_stencil =
             std::get_if<Neuralyzer::Entity::Lineage::IntervalWindowCoupling>(&prov.composed_stencil);
@@ -242,14 +265,14 @@ TEST_CASE("CompiledTensorDesignPlan - Overlapping cross-clock trial gathers, win
             commands::RenameDataParams{.old_key = "spikes", .new_key = "spikes_renamed"});
     REQUIRE(rename_cmd.execute(commands::CommandContext{.data_manager = dm_shared}).success);
 
-    auto lazy_res = plan.buildLazy(dm, *dm.getEntityRegistry(), &dm);
+    auto lazy_res = plan.buildLazy(dm);
     REQUIRE(lazy_res.has_value());
     CHECK(lazy_res->rowType() == ::RowType::EntityId);
     CHECK(lazy_res->getColumn("spikes_start_pm300") == std::vector<float>{2.0f, 1.0f});
     CHECK(lazy_res->getColumn("spikes_end_pm300") == std::vector<float>{2.0f, 3.0f});
     CHECK(lazy_res->getColumn("spikes_post_end_30k_pm300") == std::vector<float>{4.0f, 1.0f});
 
-    // Record an OpNode and verify compileFromOpNode + unbound OverlayPayloadProvider -> RowType::Ordinal
+    // Record an OpNode and verify CompiledTensorDesignShadowOp + unbound OverlayPayloadProvider -> RowType::Ordinal
     EntityId const trials_cid = dm.resolveDataKey("trials");
     Neuralyzer::Entity::Lineage::OpNode op;
     op.inputs = prov.input_edges;
@@ -257,7 +280,7 @@ TEST_CASE("CompiledTensorDesignPlan - Overlapping cross-clock trial gathers, win
             .operation_name = "TensorDesign",
             .params_json = serializeDesignSpecJson(spec)});
 
-    auto op_plan = CompiledTensorDesignPlan::compileFromOpNode(op, dm, *dm.getEntityRegistry());
+    auto op_plan = CompiledTensorDesignShadowOp::compile(op, dm);
     REQUIRE(op_plan.has_value());
 
     OverlayPayloadProvider overlay(&dm);
@@ -266,7 +289,7 @@ TEST_CASE("CompiledTensorDesignPlan - Overlapping cross-clock trial gathers, win
             {TimeFrameInterval{TimeFrameIndex{20}, TimeFrameIndex{40}}}, camera_tf);
     overlay.putPayload(dm.getEntityRegistry()->versionedId(trials_cid), DataTypeVariant{unbound_trials});
 
-    auto shadow_tensor = op_plan->evaluateMaterialized(overlay, *dm.getEntityRegistry());
+    auto shadow_tensor = op_plan->evaluate(overlay);
     REQUIRE(shadow_tensor.has_value());
     CHECK((*shadow_tensor)->rowType() == ::RowType::Ordinal);
     REQUIRE((*shadow_tensor)->numRows() == 1U);
@@ -293,9 +316,9 @@ TEST_CASE("CompiledTensorDesignPlan - TimeFrame and AnalogTimeSeries row sources
             "pipeline": { "steps": [{ "step_id": "s", "transform_name": "SampleAtTick", "parameters": { "source_key": "signal" } }] }
         }]
     })");
-    auto const tf_plan = CompiledTensorDesignPlan::compileFromSpec(dm, tf_spec);
+    auto const tf_plan = CompiledTensorDesignPlan::compile(dm, tf_spec);
     REQUIRE(tf_plan.has_value());
-    auto tf_lazy = tf_plan->buildLazy(dm, *dm.getEntityRegistry(), &dm);
+    auto tf_lazy = tf_plan->buildLazy(dm);
     REQUIRE(tf_lazy.has_value());
     CHECK(tf_lazy->rowType() == ::RowType::TimeFrameIndex);
     CHECK(tf_lazy->getColumn("sig") == std::vector<float>{1.0f, 2.0f, 3.0f});
@@ -308,19 +331,19 @@ TEST_CASE("CompiledTensorDesignPlan - TimeFrame and AnalogTimeSeries row sources
             "pipeline": { "steps": [{ "step_id": "s", "transform_name": "SampleAtTick", "parameters": { "source_key": "signal" } }] }
         }]
     })");
-    auto const analog_plan = CompiledTensorDesignPlan::compileFromSpec(dm, analog_row_spec);
+    auto const analog_plan = CompiledTensorDesignPlan::compile(dm, analog_row_spec);
     REQUIRE(analog_plan.has_value());
-    auto const analog_mat = analog_plan->evaluateMaterialized(dm, *dm.getEntityRegistry());
+    auto const analog_mat = analog_plan->materialize(dm);
     REQUIRE(analog_mat.has_value());
-    CHECK((*analog_mat)->rowType() == ::RowType::TimeFrameIndex);
-    CHECK((*analog_mat)->getColumn("sig_copy") == std::vector<float>{1.0f, 2.0f, 3.0f});
+    CHECK(analog_mat->rowType() == ::RowType::TimeFrameIndex);
+    CHECK(analog_mat->getColumn("sig_copy") == std::vector<float>{1.0f, 2.0f, 3.0f});
 
     // 3. Expected validation rejections (conflicting row_source keys, duplicate column names, mismatched pipeline)
     auto const bad_conflict = mustParseSpec(R"({
         "row_source": { "kind": "DataContainer", "data_key": "signal", "time_key": "camera" },
         "columns": [{ "name": "c", "pipeline": { "steps": [] } }]
     })");
-    CHECK_FALSE(CompiledTensorDesignPlan::compileFromSpec(dm, bad_conflict).has_value());
+    CHECK_FALSE(CompiledTensorDesignPlan::compile(dm, bad_conflict).has_value());
 
     auto const bad_dup = mustParseSpec(R"({
         "row_source": { "kind": "TimeFrame", "time_key": "camera" },
@@ -329,7 +352,7 @@ TEST_CASE("CompiledTensorDesignPlan - TimeFrame and AnalogTimeSeries row sources
             { "name": "dup", "pipeline": { "steps": [{ "step_id": "s", "transform_name": "SampleAtTick", "parameters": { "source_key": "signal" } }] } }
         ]
     })");
-    CHECK_FALSE(CompiledTensorDesignPlan::compileFromSpec(dm, bad_dup).has_value());
+    CHECK_FALSE(CompiledTensorDesignPlan::compile(dm, bad_dup).has_value());
 
     auto const bad_type = mustParseSpec(R"({
         "row_source": { "kind": "TimeFrame", "time_key": "camera" },
@@ -338,7 +361,7 @@ TEST_CASE("CompiledTensorDesignPlan - TimeFrame and AnalogTimeSeries row sources
             "pipeline": { "steps": [{ "step_id": "len", "transform_name": "CalculateLineLength", "parameters": {} }] }
         }]
     })");
-    CHECK_FALSE(CompiledTensorDesignPlan::compileFromSpec(dm, bad_type).has_value());
+    CHECK_FALSE(CompiledTensorDesignPlan::compile(dm, bad_type).has_value());
 }
 
 TEST_CASE("CompiledTensorDesignPlan - row_pipeline preserves RowType::EntityId on 1:1/survivor maps and derives RowType::Ordinal on synthesized rows",
@@ -396,15 +419,15 @@ TEST_CASE("CompiledTensorDesignPlan - row_pipeline preserves RowType::EntityId o
             }
         ]
     })");
-    auto const subseg_plan = CompiledTensorDesignPlan::compileFromSpec(dm, subseg_spec);
+    auto const subseg_plan = CompiledTensorDesignPlan::compile(dm, subseg_spec);
     REQUIRE(subseg_plan.has_value());
-    auto subseg_mat = subseg_plan->evaluateMaterialized(dm, *dm.getEntityRegistry());
+    auto subseg_mat = subseg_plan->materialize(dm);
     REQUIRE(subseg_mat.has_value());
-    CHECK((*subseg_mat)->rowType() == ::RowType::EntityId);
-    CHECK(std::ranges::equal((*subseg_mat)->rows().entityIds(), src_line_ids));
-    CHECK_THAT((*subseg_mat)->getColumn("tip_length")[0], WithinAbs(5.0f, 1e-3));
-    CHECK_THAT((*subseg_mat)->getColumn("tip_length")[1], WithinAbs(10.0f, 1e-3));
-    CHECK((*subseg_mat)->getColumn("line_tick") == std::vector<float>{100.0f, 400.0f});
+    CHECK(subseg_mat->rowType() == ::RowType::EntityId);
+    CHECK(std::ranges::equal(subseg_mat->rows().entityIds(), src_line_ids));
+    CHECK_THAT(subseg_mat->getColumn("tip_length")[0], WithinAbs(5.0f, 1e-3));
+    CHECK_THAT(subseg_mat->getColumn("tip_length")[1], WithinAbs(10.0f, 1e-3));
+    CHECK(subseg_mat->getColumn("line_tick") == std::vector<float>{100.0f, 400.0f});
 
     // 2. BitmaskSurvivor1To1 row_pipeline (DigitalIntervalSeries -> PruneOverlappingIntervals)
     auto overlapping = DigitalIntervalSeries::createOverlapping(
@@ -434,12 +457,12 @@ TEST_CASE("CompiledTensorDesignPlan - row_pipeline preserves RowType::EntityId o
             }
         }]
     })");
-    auto const prune_plan = CompiledTensorDesignPlan::compileFromSpec(dm, prune_spec);
+    auto const prune_plan = CompiledTensorDesignPlan::compile(dm, prune_spec);
     REQUIRE(prune_plan.has_value());
     CHECK(std::holds_alternative<Neuralyzer::Entity::Lineage::BitmaskSurvivor1To1>(
-            prune_plan->provenance().row_mapping));
+            Neuralyzer::TensorDesign::detail::getCompiledDesignCore(*prune_plan)->provenance.row_mapping));
 
-    auto prune_lazy = prune_plan->buildLazy(dm, *dm.getEntityRegistry(), &dm);
+    auto prune_lazy = prune_plan->buildLazy(dm);
     REQUIRE(prune_lazy.has_value());
     CHECK(prune_lazy->rowType() == ::RowType::EntityId);
     CHECK(std::ranges::equal(
@@ -478,14 +501,14 @@ TEST_CASE("CompiledTensorDesignPlan - row_pipeline preserves RowType::EntityId o
             "pipeline": { "range_reduction": { "reduction_name": "EventCount" } }
         }]
     })");
-    auto const synth_plan = CompiledTensorDesignPlan::compileFromSpec(dm, synth_spec);
+    auto const synth_plan = CompiledTensorDesignPlan::compile(dm, synth_spec);
     REQUIRE(synth_plan.has_value());
     CHECK_FALSE(synth_plan->rowInputDescriptor().entity_kind.has_value());
 
-    auto const synth_mat = synth_plan->evaluateMaterialized(dm, *dm.getEntityRegistry());
+    auto const synth_mat = synth_plan->materialize(dm);
     REQUIRE(synth_mat.has_value());
-    CHECK((*synth_mat)->rowType() == ::RowType::Ordinal);
-    CHECK((*synth_mat)->getColumn("spike_count") == std::vector<float>{3.0f, 1.0f});
+    CHECK(synth_mat->rowType() == ::RowType::Ordinal);
+    CHECK(synth_mat->getColumn("spike_count") == std::vector<float>{3.0f, 1.0f});
 }
 
 TEST_CASE("CompiledTensorDesignPlan - EntityGroup ContainerCohort and discrete element groups preserve RowType::EntityId and isolate group observers",
@@ -524,11 +547,11 @@ TEST_CASE("CompiledTensorDesignPlan - EntityGroup ContainerCohort and discrete e
             R"({"row_source":{"kind":"EntityGroup","group_id":)" + std::to_string(cohort_gid.id) +
             R"(},"columns":[{"name":"total_spikes","pipeline":{"range_reduction":{"reduction_name":"EventCount"}}}]})";
     auto const cohort_spec = mustParseSpec(cohort_json.c_str());
-    auto const cohort_plan = CompiledTensorDesignPlan::compileFromSpec(dm, cohort_spec);
+    auto const cohort_plan = CompiledTensorDesignPlan::compile(dm, cohort_spec);
     REQUIRE(cohort_plan.has_value());
     CHECK(cohort_plan->rowInputDescriptor().entity_kind == EntityKind::ContainerEntity);
 
-    auto cohort_lazy = cohort_plan->buildLazy(dm, *reg, &dm);
+    auto cohort_lazy = cohort_plan->buildLazy(dm);
     REQUIRE(cohort_lazy.has_value());
     CHECK(cohort_lazy->rowType() == ::RowType::EntityId);
     CHECK(std::ranges::equal(
@@ -545,20 +568,19 @@ TEST_CASE("CompiledTensorDesignPlan - EntityGroup ContainerCohort and discrete e
     dm.getData<DigitalEventSeries>("unit_b")->addEvent(ClockTicks{300});
     CHECK(cohort_lazy->getColumn("total_spikes") == std::vector<float>{2.0f, 2.0f, 4.0f});
 
-    // Headless compileFromOpNode(groups == nullptr) replays ContainerCohort from slot-0 edges
+    // Headless CompiledTensorDesignShadowOp::compile replays ContainerCohort from slot-0 edges
     Neuralyzer::Entity::Lineage::OpNode cohort_op;
-    cohort_op.inputs = cohort_plan->provenance().input_edges;
+    cohort_op.inputs = Neuralyzer::TensorDesign::detail::getCompiledDesignCore(*cohort_plan)->provenance.input_edges;
     cohort_op.steps.push_back({.operation_name = "TensorDesign",
                                .params_json = serializeDesignSpecJson(cohort_spec)});
-    auto const replayed_cohort =
-            CompiledTensorDesignPlan::compileFromOpNode(cohort_op, dm, *reg, /*groups=*/nullptr);
+    auto const replayed_cohort = CompiledTensorDesignShadowOp::compile(cohort_op, dm);
     REQUIRE(replayed_cohort.has_value());
     OverlayPayloadProvider overlay(&dm);
     auto shadow_unit_a = std::make_shared<DigitalEventSeries>(
             std::vector<TimeFrameIndex>{TimeFrameIndex{0}});
     shadow_unit_a->setTimeFrame(cam_tf);
     overlay.putPayload(reg->versionedId(cid_a), DataTypeVariant{shadow_unit_a});
-    auto const shadow_cohort = replayed_cohort->evaluateMaterialized(overlay, *reg);
+    auto const shadow_cohort = replayed_cohort->evaluate(overlay);
     REQUIRE(shadow_cohort.has_value());
     CHECK((*shadow_cohort)->getColumn("total_spikes") == std::vector<float>{1.0f, 2.0f, 4.0f});
 
@@ -590,16 +612,16 @@ TEST_CASE("CompiledTensorDesignPlan - EntityGroup ContainerCohort and discrete e
             R"({"row_source":{"kind":"EntityGroup","group_id":)" + std::to_string(line_gid.id) +
             R"(},"columns":[{"name":"len","pipeline":{"steps":[{"step_id":"l","transform_name":"CalculateLineLength","parameters":{}}]}}]})";
     auto const elem_group_spec = mustParseSpec(elem_group_json.c_str());
-    auto const elem_group_plan = CompiledTensorDesignPlan::compileFromSpec(dm, elem_group_spec);
+    auto const elem_group_plan = CompiledTensorDesignPlan::compile(dm, elem_group_spec);
     REQUIRE(elem_group_plan.has_value());
-    auto const elem_group_mat = elem_group_plan->evaluateMaterialized(dm, *reg);
+    auto const elem_group_mat = elem_group_plan->materialize(dm);
     REQUIRE(elem_group_mat.has_value());
-    CHECK((*elem_group_mat)->rowType() == ::RowType::EntityId);
+    CHECK(elem_group_mat->rowType() == ::RowType::EntityId);
     CHECK(std::ranges::equal(
-            (*elem_group_mat)->rows().entityIds(),
+            elem_group_mat->rows().entityIds(),
             std::vector<EntityId>{c1_first, c2_first}));
-    CHECK_THAT((*elem_group_mat)->getColumn("len")[0], WithinAbs(5.0f, 1e-4));
-    CHECK_THAT((*elem_group_mat)->getColumn("len")[1], WithinAbs(10.0f, 1e-4));
+    CHECK_THAT(elem_group_mat->getColumn("len")[0], WithinAbs(5.0f, 1e-4));
+    CHECK_THAT(elem_group_mat->getColumn("len")[1], WithinAbs(10.0f, 1e-4));
 
     // 3. Reject heterogeneous EntityGroup (LineEntity + EventEntity) and row_pipeline on EntityGroup
     EntityId const ev_first = (*dm.getData<DigitalEventSeries>("unit_a")->view().begin()).id();
@@ -608,12 +630,12 @@ TEST_CASE("CompiledTensorDesignPlan - EntityGroup ContainerCohort and discrete e
     std::string const mixed_json =
             R"({"row_source":{"kind":"EntityGroup","group_id":)" + std::to_string(mixed_gid.id) +
             R"(},"columns":[{"name":"len","pipeline":{"steps":[{"step_id":"l","transform_name":"CalculateLineLength","parameters":{}}]}}]})";
-    CHECK_FALSE(CompiledTensorDesignPlan::compileFromSpec(dm, mustParseSpec(mixed_json.c_str())).has_value());
+    CHECK_FALSE(CompiledTensorDesignPlan::compile(dm, mustParseSpec(mixed_json.c_str())).has_value());
 
     std::string const bad_rp_group_json =
             R"({"row_source":{"kind":"EntityGroup","group_id":)" + std::to_string(line_gid.id) +
             R"(,"row_pipeline":{"steps":[]}},"columns":[{"name":"len","pipeline":{"steps":[{"step_id":"l","transform_name":"CalculateLineLength","parameters":{}}]}}]})";
-    CHECK_FALSE(CompiledTensorDesignPlan::compileFromSpec(dm, mustParseSpec(bad_rp_group_json.c_str())).has_value());
+    CHECK_FALSE(CompiledTensorDesignPlan::compile(dm, mustParseSpec(bad_rp_group_json.c_str())).has_value());
 }
 
 TEST_CASE("CompiledTensorDesignPlan - Single [N, K] TensorData block direct return, Axis-1 block+scalar concatenation, and lazy block cache invalidation",
@@ -661,20 +683,20 @@ TEST_CASE("CompiledTensorDesignPlan - Single [N, K] TensorData block direct retu
             }
         }]
     })");
-    auto const single_plan = CompiledTensorDesignPlan::compileFromSpec(dm, single_block_spec);
+    auto const single_plan = CompiledTensorDesignPlan::compile(dm, single_block_spec);
     REQUIRE(single_plan.has_value());
 
-    auto const single_mat = single_plan->evaluateMaterialized(dm, *dm.getEntityRegistry());
+    auto const single_mat = single_plan->materialize(dm);
     REQUIRE(single_mat.has_value());
-    CHECK((*single_mat)->rowType() == ::RowType::TimeFrameIndex);
-    CHECK((*single_mat)->numRows() == 4U);
-    CHECK((*single_mat)->numColumns() == 2U);
-    CHECK((*single_mat)->columnNames() == std::vector<std::string>{"c0_delta", "c1_delta"});
+    CHECK(single_mat->rowType() == ::RowType::TimeFrameIndex);
+    CHECK(single_mat->numRows() == 4U);
+    CHECK(single_mat->numColumns() == 2U);
+    CHECK(single_mat->columnNames() == std::vector<std::string>{"c0_delta", "c1_delta"});
     // Central difference (PerSample, Zero boundary):
     // c0 = [1, 2, 4, 8] -> [0, (4-1)/2=1.5, (8-2)/2=3.0, 0]
     // c1 = [10, 20, 30, 40] -> [0, (30-10)/2=10.0, (40-20)/2=10.0, 0]
-    CHECK((*single_mat)->getColumn("c0_delta") == std::vector<float>{0.0f, 1.5f, 3.0f, 0.0f});
-    CHECK((*single_mat)->getColumn("c1_delta") == std::vector<float>{0.0f, 10.0f, 10.0f, 0.0f});
+    CHECK(single_mat->getColumn("c0_delta") == std::vector<float>{0.0f, 1.5f, 3.0f, 0.0f});
+    CHECK(single_mat->getColumn("c1_delta") == std::vector<float>{0.0f, 10.0f, 10.0f, 0.0f});
 
     // 2. Multi-column horizontal concatenation along Axis 1:
     //    [4, 2] pass-through block ("raw") + [4, 1] scalar SampleAtTick ("lfp_val") + [4, 2] TensorCentralDifference ("vel") -> [4, 5]
@@ -707,11 +729,11 @@ TEST_CASE("CompiledTensorDesignPlan - Single [N, K] TensorData block direct retu
             }
         ]
     })");
-    auto const concat_plan = CompiledTensorDesignPlan::compileFromSpec(dm, concat_spec);
+    auto const concat_plan = CompiledTensorDesignPlan::compile(dm, concat_spec);
     REQUIRE(concat_plan.has_value());
-    CHECK(concat_plan->provenance().per_column_observed_entities.size() == 5U);
+    CHECK(Neuralyzer::TensorDesign::detail::getCompiledDesignCore(*concat_plan)->provenance.per_column_observed_entities.size() == 5U);
 
-    auto concat_lazy = concat_plan->buildLazy(dm, *dm.getEntityRegistry(), &dm);
+    auto concat_lazy = concat_plan->buildLazy(dm);
     REQUIRE(concat_lazy.has_value());
     CHECK(concat_lazy->rowType() == ::RowType::TimeFrameIndex);
     CHECK(concat_lazy->numRows() == 4U);
@@ -719,14 +741,14 @@ TEST_CASE("CompiledTensorDesignPlan - Single [N, K] TensorData block direct retu
     CHECK(concat_lazy->columnNames() ==
           std::vector<std::string>{"raw_c0", "raw_c1", "lfp_val", "vel_c0_delta", "vel_c1_delta"});
 
-    auto const concat_mat = concat_plan->evaluateMaterialized(dm, *dm.getEntityRegistry());
+    auto const concat_mat = concat_plan->materialize(dm);
     REQUIRE(concat_mat.has_value());
-    CHECK((*concat_mat)->materializeFlat() == concat_lazy->materializeFlat());
+    CHECK(concat_mat->materializeFlat() == concat_lazy->materializeFlat());
 
     // Fetch ONLY sub-column 0 ("vel_c0_delta") on a fresh lazy tensor, revise raw_mat in place,
     // and then fetch sibling sub-column 1 ("vel_c1_delta") to verify shared LazyBlockCache
     // invalidates across all sub-columns and re-attaches observers across reviseDataInPlace!
-    auto seq3_lazy = concat_plan->buildLazy(dm, *dm.getEntityRegistry(), &dm);
+    auto seq3_lazy = concat_plan->buildLazy(dm);
     REQUIRE(seq3_lazy.has_value());
     CHECK(seq3_lazy->getColumn("vel_c0_delta") == std::vector<float>{0.0f, 1.5f, 3.0f, 0.0f});
 
@@ -775,15 +797,15 @@ TEST_CASE("CompiledTensorDesignPlan - Single [N, K] TensorData block direct retu
             }
         ]
     })");
-    auto const ext_plan = CompiledTensorDesignPlan::compileFromSpec(dm, ext_block_spec);
+    auto const ext_plan = CompiledTensorDesignPlan::compile(dm, ext_block_spec);
     REQUIRE(ext_plan.has_value());
-    auto const ext_mat = ext_plan->evaluateMaterialized(dm, *dm.getEntityRegistry());
+    auto const ext_mat = ext_plan->materialize(dm);
     REQUIRE(ext_mat.has_value());
-    CHECK((*ext_mat)->rowType() == ::RowType::EntityId);
-    CHECK((*ext_mat)->numRows() == 4U);
-    CHECK((*ext_mat)->numColumns() == 3U);
-    CHECK((*ext_mat)->columnNames() == std::vector<std::string>{"len", "pca_PC1", "pca_PC2"});
-    CHECK((*ext_mat)->getColumn("len") == std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f});
+    CHECK(ext_mat->rowType() == ::RowType::EntityId);
+    CHECK(ext_mat->numRows() == 4U);
+    CHECK(ext_mat->numColumns() == 3U);
+    CHECK(ext_mat->columnNames() == std::vector<std::string>{"len", "pca_PC1", "pca_PC2"});
+    CHECK(ext_mat->getColumn("len") == std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f});
 
     // External TensorData with mismatched row count (2 != 4) fails cleanly with ShapeMismatch
     dm.setData<TensorData>(
@@ -799,7 +821,7 @@ TEST_CASE("CompiledTensorDesignPlan - Single [N, K] TensorData block direct retu
             "pipeline": { "steps": [] }
         }]
     })");
-    auto const bad_rows_plan = CompiledTensorDesignPlan::compileFromSpec(dm, bad_rows_spec);
+    auto const bad_rows_plan = CompiledTensorDesignPlan::compile(dm, bad_rows_spec);
     REQUIRE_FALSE(bad_rows_plan.has_value());
     CHECK(bad_rows_plan.error().code == Neuralyzer::Transforms::V2::PipelineErrorCode::ShapeMismatch);
 }
@@ -865,11 +887,12 @@ TEST_CASE("CompiledTensorDesignPlan - 3-level dirty-row edit_version cache, tomb
             R"({"row_source":{"kind":"EntityGroup","group_id":)" + std::to_string(cohort_gid.id) +
             R"(},"columns":[{"name":"count","pipeline":{"range_reduction":{"reduction_name":"EventCount"}}}]})";
     auto const cohort_spec = mustParseSpec(cohort_json.c_str());
-    auto const cohort_plan0 = CompiledTensorDesignPlan::compileFromSpec(dm, cohort_spec);
+    auto const cohort_plan0 = CompiledTensorDesignPlan::compile(dm, cohort_spec);
     REQUIRE(cohort_plan0.has_value());
 
     CountingPayloadProvider counter(dm);
-    auto lazy_cohort0 = cohort_plan0->buildLazy(counter, *reg, &dm);
+    auto lazy_cohort0 = Neuralyzer::TensorDesign::detail::CompiledDesignCore::assembleLazy(
+            Neuralyzer::TensorDesign::detail::getCompiledDesignCore(*cohort_plan0), counter, &dm);
     REQUIRE(lazy_cohort0.has_value());
     counter.payload_fetches = 0U;
 
@@ -908,14 +931,10 @@ TEST_CASE("CompiledTensorDesignPlan - 3-level dirty-row edit_version cache, tomb
     groups->addEntityToGroup(cohort_gid, dm.resolveDataKey("u4"));
     dm.getData<DigitalEventSeries>("u0")->addEvent(ClockTicks{400});
 
-    Neuralyzer::Entity::Lineage::OpNode prev_op;
-    prev_op.inputs = cohort_plan0->provenance().input_edges;
-    prev_op.steps.push_back({.operation_name = "TensorDesign",
-                             .params_json = serializeDesignSpecJson(cohort_spec)});
-
-    auto const cohort_plan1 = CompiledTensorDesignPlan::compileFromSpec(dm, cohort_spec);
+    auto const cohort_plan1 = CompiledTensorDesignPlan::compile(dm, cohort_spec);
     REQUIRE(cohort_plan1.has_value());
-    auto lazy_cohort1 = cohort_plan1->rebuildLazy(counter, *reg, *lazy_cohort0, prev_op, &dm);
+    auto lazy_cohort1 = Neuralyzer::TensorDesign::detail::CompiledDesignCore::assembleLazy(
+            Neuralyzer::TensorDesign::detail::getCompiledDesignCore(*cohort_plan1), counter, &dm, &*lazy_cohort0);
     REQUIRE(lazy_cohort1.has_value());
     REQUIRE(lazy_cohort1->numRows() == 4U);// [u0, u2, u3, u4]
 
@@ -924,7 +943,7 @@ TEST_CASE("CompiledTensorDesignPlan - 3-level dirty-row edit_version cache, tomb
     // ONLY edited u0 and newly added u4 are fetched (2 fetches out of 4; u2 & u3 carried over!)
     CHECK(counter.payload_fetches == 2U);
 
-    // Part B: Discrete LineData per-element in-place edit, tombstoned NaN, pre-rebuild append, and materialized rebuildLazy
+    // Part B: Discrete LineData per-element in-place edit, tombstoned NaN, pre-rebuild append, and public rebuildLazy
     dm.setData<LineData>("whiskers", std::make_shared<LineData>(), TimeKey("camera"));
     auto whiskers = dm.getData<LineData>("whiskers");
     whiskers->addAtTime(ClockTicks{0}, Line2D{{Point2D<float>{0.0f, 0.0f}, Point2D<float>{3.0f, 4.0f}}}, NotifyObservers::No);   // 5
@@ -941,9 +960,9 @@ TEST_CASE("CompiledTensorDesignPlan - 3-level dirty-row edit_version cache, tomb
             "pipeline": { "steps": [{ "step_id": "l", "transform_name": "CalculateLineLength", "parameters": {} }] }
         }]
     })");
-    auto const line_plan0 = CompiledTensorDesignPlan::compileFromSpec(dm, line_spec);
+    auto const line_plan0 = CompiledTensorDesignPlan::compile(dm, line_spec);
     REQUIRE(line_plan0.has_value());
-    auto lazy_lines0 = line_plan0->buildLazy(counter, *reg, &dm);
+    auto lazy_lines0 = line_plan0->buildLazy(dm);
     REQUIRE(lazy_lines0.has_value());
     CHECK(lazy_lines0->getColumn("len") == std::vector<float>{5.0f, 10.0f, 15.0f});
 
@@ -965,24 +984,35 @@ TEST_CASE("CompiledTensorDesignPlan - 3-level dirty-row edit_version cache, tomb
     CHECK(std::isnan(mid_col[1]));
     CHECK_THAT(mid_col[2], WithinAbs(25.0f, 1e-4));
 
-    // Rebuild into the new 3-row [line_ids[0], line_ids[2], new_line] table carrying over [5, 25] with 0 container fetches when unedited!
-    Neuralyzer::Entity::Lineage::OpNode line_op0;
-    line_op0.inputs = line_plan0->provenance().input_edges;
-    line_op0.steps.push_back({.operation_name = "TensorDesign",
-                              .params_json = serializeDesignSpecJson(line_spec)});
-    auto const line_plan1 = CompiledTensorDesignPlan::compileFromSpec(dm, line_spec);
+    // Public rebuildLazy(dm, previous_tensor) carries over [5, 25] without requiring an OpNode!
+    auto const line_plan1 = CompiledTensorDesignPlan::compile(dm, line_spec);
     REQUIRE(line_plan1.has_value());
-    auto lazy_lines1 = line_plan1->rebuildLazy(counter, *reg, *lazy_lines0, line_op0, &dm);
+    auto lazy_lines1 = line_plan1->rebuildLazy(dm, *lazy_lines0);
     REQUIRE(lazy_lines1.has_value());
     CHECK(lazy_lines1->getColumn("len") == std::vector<float>{5.0f, 25.0f, 40.0f});
 
-    // Also verify materialized fallback in rebuildLazy when previous_tensor is materialized and slot-0 revision matches
-    TensorData const mat_prev = lazy_lines1->materialize();
+    // Materialized fallback in rebuildLazy: register materialized tensor + OpNode in DataManager
+    // so previous_tensor.containerId() automatically resolves findProducerOp with 0 fetches!
+    auto hosted_mat = std::make_shared<TensorData>(lazy_lines1->materialize());
+    auto const write_res = dm.writeData(
+            "whiskers_mat",
+            DataTypeVariant{hosted_mat},
+            TimeKey("camera"),
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::NewContainer,
+                    .origin = ContainerOrigin::Derived});
+    REQUIRE(write_res.ok());
     Neuralyzer::Entity::Lineage::OpNode line_op1;
-    line_op1.inputs = line_plan1->provenance().input_edges;
+    line_op1.inputs = Neuralyzer::TensorDesign::detail::getCompiledDesignCore(*line_plan1)->provenance.input_edges;
     line_op1.steps.push_back({.operation_name = "TensorDesign",
                               .params_json = serializeDesignSpecJson(line_spec)});
-    auto lazy_from_mat = line_plan1->rebuildLazy(counter, *reg, mat_prev, line_op1, &dm);
+    line_op1.outputs.push_back({.target = VersionedEntityId{.id = write_res.container_id, .version = write_res.version},
+                                .mapping = Neuralyzer::TensorDesign::detail::getCompiledDesignCore(*line_plan1)->provenance.row_mapping,
+                                .mapping_input_slot = 0U});
+    static_cast<void>(reg->commitOpNode(std::move(line_op1)));
+
+    auto lazy_from_mat = Neuralyzer::TensorDesign::detail::CompiledDesignCore::assembleLazy(
+            Neuralyzer::TensorDesign::detail::getCompiledDesignCore(*line_plan1), counter, &dm, hosted_mat.get());
     REQUIRE(lazy_from_mat.has_value());
     counter.payload_fetches = 0U;
     CHECK(lazy_from_mat->getColumn("len") == std::vector<float>{5.0f, 25.0f, 40.0f});

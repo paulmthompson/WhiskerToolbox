@@ -1,97 +1,60 @@
 /**
  * @file CompiledTensorDesignPlan.hpp
- * @brief IPayloadProvider-backed compiler and lazy/materialized evaluator for declarative tensor designs
+ * @brief Workspace compiler and lazy/materialized evaluator for declarative `DesignSpec` tables
  *
- * Compiles a declarative `DesignSpec` (or a recorded `"TensorDesign"` `OpNode`) once against an
- * `IPayloadProvider` and `EntityRegistry`: resolves row-source and external column target
- * `VersionedEntityId`s, validates each `ColumnSpec` statically via `TypeChainResolver`, computes
- * slot-indexed `OpInputEdge` provenance and the `max`-envelope `CouplingStencil`, and evaluates
- * either lazy-column `TensorData` instances (`buildLazy`) or materialized `TensorData` snapshots
- * (`evaluateMaterialized`) by delegating directly to `TransformPipeline` and `GatherPipelineExecutor`.
+ * Compiles a declarative `DesignSpec` once against a `DataManager` workspace, resolving row-source
+ * and column target handles, statically validating each column's `TransformPipeline` type chain,
+ * and deriving output `TensorData` row-axis metadata (`EntityId`, `TimeFrameIndex`, or `Ordinal`).
+ * Once compiled, a plan can produce reactive lazy-column `TensorData` tables (`buildLazy`,
+ * `rebuildLazy`), nominal materialized snapshots (`materialize(DataManager const &)`), or
+ * counterfactual draw snapshots (`materialize(OverlayPayloadProvider const &)`).
  *
- * @note Owns row-axis derivation (`EntityId`, `TimeFrameIndex`, `Ordinal`), sibling-column gather
- *       window memoization, and lazy column closure wiring; does not own workspace `TensorData`
- *       registration, container writes, or `EntityRegistry::commitOpNode` provenance commits.
+ * @note Produces in-memory `TensorData` values without modifying `DataManager`'s container map;
+ *       workspace registration and provenance `OpNode` persistence belong to `TensorDesignBuilder`.
  */
 #ifndef NEURALYZER_TENSORDESIGN_COMPILED_TENSOR_DESIGN_PLAN_HPP
 #define NEURALYZER_TENSORDESIGN_COMPILED_TENSOR_DESIGN_PLAN_HPP
 
-#include "Entity/EntityTypes.hpp"
-#include "Entity/Lineage/CouplingStencil.hpp"
-#include "Entity/Lineage/IndexMappings.hpp"
-#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "TensorDesign/TensorDesignSpec.hpp"
 #include "TransformsV2/core/PipelineError.hpp"
 #include "TransformsV2/core/TypeChainResolver.hpp"
 
-#include <cstdint>
 #include <expected>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <vector>
 
 class DataManager;
-class EntityGroupManager;
-class EntityRegistry;
-class IPayloadProvider;
+class OverlayPayloadProvider;
 class TensorData;
 
 namespace Neuralyzer::TensorDesign {
 
-/**
- * @brief Parse a declarative `DesignSpec` JSON document using `reflect-cpp` (`DefaultIfMissing`).
- */
-[[nodiscard]] std::expected<DesignSpec, Transforms::V2::PipelineError>
-parseDesignSpecJson(std::string_view json);
+class CompiledTensorDesignPlan;
+
+namespace detail {
+struct CompiledDesignCore;
+[[nodiscard]] std::shared_ptr<CompiledDesignCore const> const &
+getCompiledDesignCore(CompiledTensorDesignPlan const & plan) noexcept;
+}// namespace detail
 
 /**
- * @brief Serialize a `DesignSpec` into canonical JSON using `reflect-cpp`.
- */
-[[nodiscard]] std::string serializeDesignSpecJson(DesignSpec const & spec);
-
-/**
- * @brief Provenance input edges, per-column observer targets, row mapping, and temporal coupling
- *        envelope resolved during `CompiledTensorDesignPlan` compilation.
- *
- * `mapping_input_slot` identifies the primary row-source slot (`0`), and
- * `per_column_observed_entities[c]` lists the upstream `ContainerEntity` IDs whose mutations
- * invalidate lazy column `c`.
- */
-struct ResolvedTensorDesignProvenance {
-    std::vector<Entity::Lineage::OpInputEdge> input_edges;
-    std::vector<std::vector<EntityId>> per_column_observed_entities;
-    Entity::Lineage::MappingDescriptor row_mapping{Entity::Lineage::PiecewiseRunMap{}};
-    Entity::Lineage::CouplingStencil composed_stencil{Entity::Lineage::PointwiseCoupling{}};
-    std::uint16_t mapping_input_slot = 0U;
-};
-
-/**
- * @brief Immutable compiled plan for evaluating a `DesignSpec` lazily or into a materialized 2D `TensorData`.
+ * @brief Immutable compiled plan for building lazy or materialized 2D `TensorData` tables from a `DesignSpec`.
  */
 class CompiledTensorDesignPlan {
 public:
     /**
-     * @brief Compile and statically validate @p spec against live containers and clocks in @p dm.
+     * @brief Compile and statically validate @p spec against live containers, clocks, and groups in @p dm.
      */
     [[nodiscard]] static std::expected<CompiledTensorDesignPlan, Transforms::V2::PipelineError>
-    compileFromSpec(DataManager const & dm, DesignSpec const & spec);
+    compile(DataManager const & dm, DesignSpec const & spec);
 
     /**
-     * @brief Compile a recorded `"TensorDesign"` `OpNode` against @p base_payloads and @p registry
-     *        using slot-indexed `OpInputEdge` `VersionedEntityId` handles (`RenameData`-immune).
-     *
-     * @param op Recorded `"TensorDesign"` provenance node
-     * @param base_payloads Read-only payload/clock provider supplying referenced revisions
-     * @param registry Session entity registry for fallback key/metadata lookup
-     * @param groups Optional non-owning `EntityGroupManager` handle (`nullptr` when unused)
+     * @brief Inspect the step-0 row input domain produced by @p row_source in @p dm
+     *        (usable before any columns have been configured).
      */
-    [[nodiscard]] static std::expected<CompiledTensorDesignPlan, Transforms::V2::PipelineError>
-    compileFromOpNode(
-            Entity::Lineage::OpNode const & op,
-            IPayloadProvider const & base_payloads,
-            EntityRegistry const & registry,
-            EntityGroupManager const * groups = nullptr);
+    [[nodiscard]] static std::expected<Transforms::V2::RowInputDescriptor, Transforms::V2::PipelineError>
+    describeRowSource(DataManager const & dm, RowSourceSpec const & row_source);
 
     /**
      * @brief Return the declarative `DesignSpec` compiled into this plan.
@@ -99,60 +62,61 @@ public:
     [[nodiscard]] DesignSpec const & spec() const noexcept;
 
     /**
-     * @brief Return the derived Step-0 `RowInputDescriptor` for column pipelines on this table.
+     * @brief Return the derived step-0 `RowInputDescriptor` for column pipelines on this table.
      */
     [[nodiscard]] Transforms::V2::RowInputDescriptor rowInputDescriptor() const noexcept;
 
     /**
-     * @brief Return the resolved provenance edges, per-column observer targets, and coupling stencil.
+     * @brief Return the flattened output column names across all scalar and `[N, K]` block columns.
      */
-    [[nodiscard]] ResolvedTensorDesignProvenance const & provenance() const noexcept;
+    [[nodiscard]] std::vector<std::string> expandedColumnNames() const;
 
     /**
-     * @brief Assemble a lazy-column `TensorData` resolving latest container revisions from
-     *        @p payloads on demand and wiring `ObserverData` cache invalidation when
-     *        @p dm_for_observers is non-null (`nullptr` omits observer wiring).
+     * @brief Build a lazy-column `TensorData` wired to @p dm for observer cache invalidation
+     *        and per-row `edit_version` dirty tracking. Does not register the tensor in @p dm.
      *
-     * @pre @p payloads, @p registry, and (when non-null) `*dm_for_observers` must outlive the
-     *      returned `TensorData` and all lazy column evaluations on it.
+     * @pre @p dm must outlive the returned `TensorData` and all lazy column evaluations on it.
      */
     [[nodiscard]] std::expected<TensorData, Transforms::V2::PipelineError>
-    buildLazy(
-            IPayloadProvider const & payloads,
-            EntityRegistry const & registry,
-            DataManager * dm_for_observers = nullptr) const;
+    buildLazy(DataManager & dm) const;
 
     /**
-     * @brief Incrementally rebuild a lazy-column `TensorData` after row-source additions,
-     *        deletions, or in-place edits, carrying over cached column floats for all surviving
-     *        `(EntityId, edit_version)` rows whose column recipe and external upstream
-     *        `VersionedEntityId` dependencies match @p previous_tensor and @p previous_op.
+     * @brief Build a detached lazy-column `TensorData` against read-only @p dm without observer wiring.
      *
-     * @pre @p payloads, @p registry, and (when non-null) `*dm_for_observers` must outlive the
-     *      returned `TensorData` and all lazy column evaluations on it.
+     * @pre @p dm must outlive the returned `TensorData` and all lazy column evaluations on it.
      */
     [[nodiscard]] std::expected<TensorData, Transforms::V2::PipelineError>
-    rebuildLazy(
-            IPayloadProvider const & payloads,
-            EntityRegistry const & registry,
-            TensorData const & previous_tensor,
-            Entity::Lineage::OpNode const & previous_op,
-            DataManager * dm_for_observers = nullptr) const;
+    buildLazyReadOnly(DataManager const & dm) const;
 
     /**
-     * @brief Eagerly evaluate all columns against @p payloads (preferring pinned `OpInputEdge`
-     *        `VersionedEntityId` revisions before falling back to latest) with sibling-column
-     *        gather-window memoization, returning a materialized 2D `TensorData`.
+     * @brief Incrementally rebuild a lazy-column `TensorData` after row additions, deletions,
+     *        or in-place edits in @p dm, carrying over cached column floats for unchanged
+     *        `(EntityId, edit_version)` rows from @p previous_tensor.
+     *
+     * @pre @p dm must outlive the returned `TensorData` and all lazy column evaluations on it.
      */
-    [[nodiscard]] std::expected<std::shared_ptr<TensorData>, Transforms::V2::PipelineError>
-    evaluateMaterialized(
-            IPayloadProvider const & payloads,
-            EntityRegistry const & registry) const;
+    [[nodiscard]] std::expected<TensorData, Transforms::V2::PipelineError>
+    rebuildLazy(DataManager & dm, TensorData const & previous_tensor) const;
+
+    /**
+     * @brief Eagerly evaluate all columns against current live data in @p dm into a 2D `TensorData`.
+     */
+    [[nodiscard]] std::expected<TensorData, Transforms::V2::PipelineError>
+    materialize(DataManager const & dm) const;
+
+    /**
+     * @brief Eagerly evaluate all columns against counterfactual @p overlay revisions into a 2D `TensorData`
+     *        with zero workspace mutations or observer side effects.
+     */
+    [[nodiscard]] std::expected<TensorData, Transforms::V2::PipelineError>
+    materialize(OverlayPayloadProvider const & overlay) const;
 
 private:
-    struct Impl;
-    explicit CompiledTensorDesignPlan(std::shared_ptr<Impl const> impl) noexcept;
-    std::shared_ptr<Impl const> _impl;
+    friend std::shared_ptr<detail::CompiledDesignCore const> const &
+    detail::getCompiledDesignCore(CompiledTensorDesignPlan const & plan) noexcept;
+
+    explicit CompiledTensorDesignPlan(std::shared_ptr<detail::CompiledDesignCore const> core) noexcept;
+    std::shared_ptr<detail::CompiledDesignCore const> _core;
 };
 
 }// namespace Neuralyzer::TensorDesign

@@ -2,7 +2,7 @@
  * @file RowSourceExtractor.cpp
  * @brief Implementation of `TimeFrame`, `DataTypeVariant`, and `EntityGroup` row-axis extraction
  */
-#include "TensorDesign/RowSourceExtractor.hpp"
+#include "TensorDesign/detail/RowSourceExtractor.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
@@ -26,7 +26,7 @@
 #include <utility>
 #include <variant>
 
-namespace Neuralyzer::TensorDesign {
+namespace Neuralyzer::TensorDesign::detail {
 
 namespace {
 
@@ -185,17 +185,17 @@ public:
     GroupOwnerPayloadCache(
             IPayloadProvider const & payloads,
             std::span<VersionedEntityId const> const pinned_owner_vids,
-            bool const prefer_latest) noexcept
+            PayloadResolutionMode const mode) noexcept
         : _payloads(payloads),
           _pinned_owner_vids(pinned_owner_vids),
-          _prefer_latest(prefer_latest) {}
+          _mode(mode) {}
 
     [[nodiscard]] DataTypeVariant const * get(EntityId const owner_id) {
         if (auto const it = _cache.find(owner_id); it != _cache.end()) {
             return &it->second;
         }
         std::optional<DataTypeVariant> resolved;
-        if (!_prefer_latest) {
+        if (_mode == PayloadResolutionMode::PinnedRevision) {
             for (VersionedEntityId const vid: _pinned_owner_vids) {
                 if (vid.id == owner_id && vid.version != 0U) {
                     resolved = _payloads.getPayload(vid);
@@ -215,7 +215,7 @@ public:
 private:
     IPayloadProvider const & _payloads;
     std::span<VersionedEntityId const> _pinned_owner_vids;
-    bool _prefer_latest = true;
+    PayloadResolutionMode _mode = PayloadResolutionMode::LiveLatest;
     std::unordered_map<EntityId, DataTypeVariant> _cache;
 };
 
@@ -346,19 +346,29 @@ void applyRowPipelineSurvivorIds(
     derived_rows.input_descriptor.entity_kind = source_rows.input_descriptor.entity_kind;
 }
 
+Transforms::V2::BatchVariant ExtractedRowAxis::step0Batch(bool const wants_entity_ids) const {
+    if (wants_entity_ids && entity_ids != nullptr) {
+        return Transforms::V2::BatchVariant{*entity_ids};
+    }
+    return values;
+}
+
 std::expected<ExtractedRowAxis, PipelineError> extractEntityGroupRows(
         std::shared_ptr<std::vector<EntityId> const> const & entity_ids,
         EntityKind const kind,
         IPayloadProvider const & payloads,
-        EntityRegistry const & registry,
         std::span<VersionedEntityId const> const pinned_owner_vids,
-        bool const prefer_latest) {
+        PayloadResolutionMode const mode) {
+    EntityRegistry const * const registry = payloads.entityRegistry();
+    if (registry == nullptr) {
+        return makeRowError(PipelineErrorCode::MissingInputSource, "EntityRegistry unavailable on payload provider");
+    }
     if (!entity_ids || entity_ids->empty()) {
         return makeRowError(PipelineErrorCode::ShapeMismatch, "EntityGroup row source is empty");
     }
     std::size_t const n = entity_ids->size();
     std::vector<ResolvedEntityRouting> routing(n);
-    registry.resolveBatchRouting(*entity_ids, routing);
+    registry->resolveBatchRouting(*entity_ids, routing);
 
     auto shared_tf = validateRoutingAndResolveClock(routing, kind, payloads);
     if (!shared_tf.has_value()) {
@@ -385,7 +395,7 @@ std::expected<ExtractedRowAxis, PipelineError> extractEntityGroupRows(
                 .num_rows = n};
     }
 
-    GroupOwnerPayloadCache owners(payloads, pinned_owner_vids, prefer_latest);
+    GroupOwnerPayloadCache owners(payloads, pinned_owner_vids, mode);
     switch (kind) {
         case EntityKind::PointEntity:
             return collectDiscreteGroupRows<PointData, Point2D<float>>(
@@ -427,4 +437,4 @@ std::expected<ExtractedRowAxis, PipelineError> extractEntityGroupRows(
     }
 }
 
-}// namespace Neuralyzer::TensorDesign
+}// namespace Neuralyzer::TensorDesign::detail

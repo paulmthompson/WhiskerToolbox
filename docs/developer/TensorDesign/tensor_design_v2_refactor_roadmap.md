@@ -178,78 +178,62 @@ struct TensorDesignSpec {
 #endif // TENSOR_DESIGN_SPEC_HPP
 
 
-// NEW: src/TensorDesign/CompiledTensorDesignPlan.hpp (Phase 2a)
-// Single canonical IPayloadProvider-backed compiler/evaluator shared by TensorDesignBuilder (lazy)
-// and Diagnostics::CompiledShadowDag / MetamorphicLineageVerifier (materialized counterfactuals).
+// NEW: src/TensorDesign/CompiledTensorDesignPlan.hpp & TensorDesignShadowReplay.hpp (Phase 2a)
+// Public domain compiler/evaluator speaks strictly in DataManager & OverlayPayloadProvider terms;
+// provenance internals live under src/TensorDesign/detail/ and OpNode replay in TensorDesignShadowReplay.hpp.
 #ifndef NEURALYZER_TENSORDESIGN_COMPILED_TENSOR_DESIGN_PLAN_HPP
 #define NEURALYZER_TENSORDESIGN_COMPILED_TENSOR_DESIGN_PLAN_HPP
 
-#include "Entity/EntityTypes.hpp"
-#include "Entity/Lineage/CouplingStencil.hpp"
-#include "Entity/Lineage/IndexMappings.hpp"
-#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "TensorDesign/TensorDesignSpec.hpp"
 #include "TransformsV2/core/PipelineError.hpp"
 #include "TransformsV2/core/TypeChainResolver.hpp"
 
 #include <expected>
 #include <memory>
+#include <string>
 #include <vector>
 
 class DataManager;
-class EntityGroupManager;
-class EntityRegistry;
-class IPayloadProvider;
+class OverlayPayloadProvider;
 class TensorData;
 
 namespace Neuralyzer::TensorDesign {
 
-struct ResolvedTensorDesignProvenance {
-    std::vector<Entity::Lineage::OpInputEdge> input_edges;
-    std::vector<std::vector<EntityId>> per_column_observed_entities;
-    Entity::Lineage::MappingDescriptor row_mapping{Entity::Lineage::PiecewiseRunMap{}};
-    Entity::Lineage::CouplingStencil composed_stencil{Entity::Lineage::PointwiseCoupling{}};
-    std::uint16_t mapping_input_slot = 0U; ///< Always slot 0 (never kAllElementInputSlots)
-};
-
 class CompiledTensorDesignPlan {
 public:
     [[nodiscard]] static std::expected<CompiledTensorDesignPlan, Transforms::V2::PipelineError>
-    compileFromSpec(DataManager const & dm, TensorDesignSpec const & spec);
+    compile(DataManager const & dm, DesignSpec const & spec);
 
-    [[nodiscard]] static std::expected<CompiledTensorDesignPlan, Transforms::V2::PipelineError>
-    compileFromOpNode(
-            Entity::Lineage::OpNode const & op,
-            IPayloadProvider const & base_payloads,
-            EntityRegistry const & registry,
-            EntityGroupManager const * groups = nullptr);
+    [[nodiscard]] static std::expected<Transforms::V2::RowInputDescriptor, Transforms::V2::PipelineError>
+    describeRowSource(DataManager const & dm, RowSourceSpec const & row_source);
 
+    [[nodiscard]] DesignSpec const & spec() const noexcept;
     [[nodiscard]] Transforms::V2::RowInputDescriptor rowInputDescriptor() const noexcept;
+    [[nodiscard]] std::vector<std::string> expandedColumnNames() const;
 
     [[nodiscard]] std::expected<TensorData, Transforms::V2::PipelineError>
-    buildLazy(
-            IPayloadProvider const & payloads,
-            EntityRegistry const & registry,
-            DataManager * dm_for_observers = nullptr) const;
+    buildLazy(DataManager & dm) const;
 
     [[nodiscard]] std::expected<TensorData, Transforms::V2::PipelineError>
-    rebuildLazy(
-            IPayloadProvider const & payloads,
-            EntityRegistry const & registry,
-            TensorData const & previous_tensor,
-            Entity::Lineage::OpNode const & previous_op,
-            DataManager * dm_for_observers = nullptr) const;
+    buildLazyReadOnly(DataManager const & dm) const;
+
+    [[nodiscard]] std::expected<TensorData, Transforms::V2::PipelineError>
+    rebuildLazy(DataManager & dm, TensorData const & previous_tensor) const;
+
+    [[nodiscard]] std::expected<TensorData, Transforms::V2::PipelineError>
+    materialize(DataManager const & dm) const;
+
+    [[nodiscard]] std::expected<TensorData, Transforms::V2::PipelineError>
+    materialize(OverlayPayloadProvider const & overlay) const;
+};
+
+class CompiledTensorDesignShadowOp {
+public:
+    [[nodiscard]] static std::expected<CompiledTensorDesignShadowOp, Transforms::V2::PipelineError>
+    compile(Entity::Lineage::OpNode const & op, IPayloadProvider const & base_payloads);
 
     [[nodiscard]] std::expected<std::shared_ptr<TensorData>, Transforms::V2::PipelineError>
-    evaluateMaterialized(
-            IPayloadProvider const & payloads,
-            EntityRegistry const & registry) const;
-
-    [[nodiscard]] ResolvedTensorDesignProvenance const & provenance() const noexcept;
-
-private:
-    struct Impl;
-    std::shared_ptr<Impl const> _impl;
+    evaluate(OverlayPayloadProvider const & overlay) const;
 };
 
 } // namespace Neuralyzer::TensorDesign

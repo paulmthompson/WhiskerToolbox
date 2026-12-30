@@ -14,12 +14,15 @@
 #ifndef TENSOR_DESIGN_SPEC_HPP
 #define TENSOR_DESIGN_SPEC_HPP
 
+#include "TransformsV2/core/PipelineError.hpp"
 #include "TransformsV2/core/TensorColumnBuilders.hpp"
 #include "TransformsV2/io/PipelineDescriptor.hpp"
 
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Neuralyzer::TensorDesign {
@@ -71,6 +74,17 @@ struct DesignSpec {
     RowSourceSpec row_source;
     std::vector<ColumnSpec> columns;
 };
+
+/**
+ * @brief Parse a declarative `DesignSpec` JSON document using `reflect-cpp` (`DefaultIfMissing`).
+ */
+[[nodiscard]] std::expected<DesignSpec, Transforms::V2::PipelineError>
+parseDesignSpecJson(std::string_view json);
+
+/**
+ * @brief Serialize a `DesignSpec` into canonical JSON using `reflect-cpp`.
+ */
+[[nodiscard]] std::string serializeDesignSpecJson(DesignSpec const & spec);
 
 /**
  * @brief Row source type for a tensor design specification.

@@ -5,12 +5,23 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(TensorDesign STATIC
     TensorDesignSpec.hpp
-    RowSourceExtractor.hpp
-    RowSourceExtractor.cpp
-    DirtyRowColumnCache.hpp
-    DirtyRowColumnCache.cpp
+    TensorDesignSpec.cpp
     CompiledTensorDesignPlan.hpp
     CompiledTensorDesignPlan.cpp
+    TensorDesignShadowReplay.hpp
+    TensorDesignShadowReplay.cpp
+    detail/DesignProvenance.hpp
+    detail/DesignProvenance.cpp
+    detail/RowSourceExtractor.hpp
+    detail/RowSourceExtractor.cpp
+    detail/CompiledRowSource.hpp
+    detail/CompiledRowSource.cpp
+    detail/CompiledColumn.hpp
+    detail/CompiledColumn.cpp
+    detail/DirtyRowColumnCache.hpp
+    detail/DirtyRowColumnCache.cpp
+    detail/CompiledDesignCore.hpp
+    detail/CompiledDesignCore.cpp
     ColumnRecipePresetRegistry.hpp
     ColumnRecipePresetRegistry.cpp
     DesignPresetRegistry.hpp

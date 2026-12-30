@@ -17,8 +17,8 @@
  *       `LazyColumnTensorStorage` free of `EntityRegistry` dependencies via a weak sidecar table
  *       keyed by `LazyColumnTensorStorage const *` and cleaned up on `LazyInvalidationRelay` teardown.
  */
-#ifndef NEURALYZER_TENSORDESIGN_DIRTY_ROW_COLUMN_CACHE_HPP
-#define NEURALYZER_TENSORDESIGN_DIRTY_ROW_COLUMN_CACHE_HPP
+#ifndef NEURALYZER_TENSORDESIGN_DETAIL_DIRTY_ROW_COLUMN_CACHE_HPP
+#define NEURALYZER_TENSORDESIGN_DETAIL_DIRTY_ROW_COLUMN_CACHE_HPP
 
 #include "Entity/EntityTypes.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
@@ -38,7 +38,7 @@ class EntityRegistry;
 class LazyColumnTensorStorage;
 class TensorData;
 
-namespace Neuralyzer::TensorDesign {
+namespace Neuralyzer::TensorDesign::detail {
 
 /**
  * @brief Callback evaluating a scalar column strictly on @p dirty_row_ids (`1 <= size <= num_rows`).
@@ -148,14 +148,14 @@ void unregisterTableDirtyRowState(LazyColumnTensorStorage const * storage_key) n
 
 /**
  * @brief Seed @p new_state's column caches from @p previous_tensor (via its `TableDirtyRowState`
- *        when lazy, or via @p previous_op `VersionedEntityId` checks when materialized).
+ *        sidecar when lazy, or via @p previous_op / `EntityRegistry::findProducerOp` when materialized).
  */
 void seedTableStateFromPrevious(
         TableDirtyRowState & new_state,
         EntityRegistry const & registry,
         TensorData const & previous_tensor,
-        Entity::Lineage::OpNode const & previous_op);
+        Entity::Lineage::OpNode const * previous_op = nullptr);
 
-}// namespace Neuralyzer::TensorDesign
+}// namespace Neuralyzer::TensorDesign::detail
 
-#endif// NEURALYZER_TENSORDESIGN_DIRTY_ROW_COLUMN_CACHE_HPP
+#endif// NEURALYZER_TENSORDESIGN_DETAIL_DIRTY_ROW_COLUMN_CACHE_HPP
