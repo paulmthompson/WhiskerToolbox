@@ -77,27 +77,23 @@ TEST_CASE("TransformPipeline - Multi-Input Execution", "[transforms][v2][pipelin
     FlatZipView zip_view(lines->elements(), points->elements());
 
 
-    // 4. Adapt View to pair<Time, tuple> format expected by pipeline
-    auto pipeline_input_view = zip_view | std::views::transform([](auto const & triplet) {
-                                   auto const & [time, line, point] = triplet;
-                                   // Data is already raw (Line2D, Point2D<float>), no DataEntry wrapper
-                                   return std::make_pair(time, std::make_tuple(line, point));
-                               });
-
-    // 5. Create Pipeline
-    TransformPipeline pipeline;
-    pipeline.addStep<TestDistParams>("TestBinaryDist", TestDistParams{});
-
-    // 6. Execute Pipeline using new executeFromView
-    // We must specify the InputElement type explicitly as tuple<Line2D, Point2D<float>>
+    // 4. Create typed executor for the registered binary transform and execute over FlatZipView
     using InputTuple = std::tuple<Line2D, Point2D<float>>;
-    auto result_view = pipeline.executeFromView<InputTuple>(pipeline_input_view);
-    REQUIRE(result_view.has_value());
+    auto executor = registry.createTypedExecutor(
+            "TestBinaryDist",
+            TypeTriple{
+                    .input_type = std::type_index(typeid(InputTuple)),
+                    .output_type = std::type_index(typeid(float)),
+                    .params_type = std::type_index(typeid(TestDistParams))},
+            std::any{TestDistParams{}});
+    REQUIRE(executor.has_value());
 
-    // 7. Verify Results
+    // 5. Verify Results
     int count = 0;
-    for (auto [time, result_variant]: *result_view) {
-        float val = std::get<float>(result_variant);
+    for (auto const & [time, line, point]: zip_view) {
+        auto result_variant = (*executor)->executeAny("TestBinaryDist", std::any{std::make_tuple(line, point)});
+        REQUIRE(result_variant.has_value());
+        float const val = std::get<float>(*result_variant);
 
         if (count == 0) {
             REQUIRE(time == TimeFrameIndex(0));

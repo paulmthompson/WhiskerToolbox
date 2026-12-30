@@ -197,14 +197,15 @@ TEST_CASE("V2 Pipeline: RemoveLineOutliers on LineData Container",
     TransformPipeline pipeline;
     pipeline.addStep("RemoveLineOutliers", RemoveLineOutliersParams{});
 
-    auto view_res = pipeline.executeAsViewTyped<LineData, Line2D>(*line_data);
-    REQUIRE(view_res.has_value());
-    auto view = std::move(*view_res);
+    auto result_res = pipeline.execute<LineData>(*line_data);
+    REQUIRE(result_res.has_value());
+    auto const & result = std::get<std::shared_ptr<LineData>>(*result_res);
+    REQUIRE(result != nullptr);
 
     size_t count = 0;
-    for (auto const & [time, line]: view) {
-        REQUIRE(time == TimeFrameIndex(100));
-        REQUIRE_FALSE(line.empty());
+    for (auto const & elem: result->elements()) {
+        REQUIRE(elem.time() == TimeFrameIndex(100));
+        REQUIRE_FALSE(elem.data().empty());
         ++count;
     }
     REQUIRE(count == 1);

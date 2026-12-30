@@ -167,29 +167,25 @@ TEST_CASE("Pipeline Execution with FlatZipView and LineMinPointDist", "[line_min
     // 2. Create Zipped View using FlatZipView with elements()
     FlatZipView zip_view(lines->elements(), points->elements());
 
-    // 3. Adapt View to pair<Time, tuple> format expected by pipeline
-    auto pipeline_input_view = zip_view | std::views::transform([](auto const & triplet) {
-                                   auto const & [time, line, point] = triplet;
-                                   // Data is already raw (Line2D, Point2D<float>), extracted from DataEntry by FlatZipView
-                                   return std::make_pair(time, std::make_tuple(line, point));
-                               });
-
-    // 4. Create Pipeline
-    TransformPipeline pipeline;
-    pipeline.addStep<LineMinPointDistParams>("CalculateLineMinPointDistance", LineMinPointDistParams{});
-
-    // 5. Execute Pipeline
-    // We must specify the InputElement type explicitly as tuple<Line2D, Point2D<float>>
+    // 3. Create typed executor for the registered binary transform and execute over FlatZipView
     using InputTuple = std::tuple<Line2D, Point2D<float>>;
-    auto result_view = pipeline.executeFromView<InputTuple>(pipeline_input_view);
-    REQUIRE(result_view.has_value());
+    auto executor = ElementRegistry::instance().createTypedExecutor(
+            "CalculateLineMinPointDistance",
+            TypeTriple{
+                    .input_type = std::type_index(typeid(InputTuple)),
+                    .output_type = std::type_index(typeid(float)),
+                    .params_type = std::type_index(typeid(LineMinPointDistParams))},
+            std::any{LineMinPointDistParams{}});
+    REQUIRE(executor.has_value());
 
-    // 6. Verify Results
+    // 4. Verify Results
     int count = 0;
-    for (auto const & [time, result_variant]: *result_view) {
-        // Result should be float
-        REQUIRE(std::holds_alternative<float>(result_variant));
-        float dist = std::get<float>(result_variant);
+    for (auto const & [time, line, point]: zip_view) {
+        auto result_variant = (*executor)->executeAny(
+                "CalculateLineMinPointDistance", std::any{std::make_tuple(line, point)});
+        REQUIRE(result_variant.has_value());
+        REQUIRE(std::holds_alternative<float>(*result_variant));
+        float const dist = std::get<float>(*result_variant);
 
         if (time.getValue() == 0) {
             REQUIRE_THAT(dist, Catch::Matchers::WithinAbs(1.0f, 0.001f));

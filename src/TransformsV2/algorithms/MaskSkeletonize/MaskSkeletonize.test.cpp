@@ -644,15 +644,16 @@ TEST_CASE("V2 Pipeline: SkeletonizeMask on MaskData Container",
         TransformPipeline pipeline;
         pipeline.addStep("SkeletonizeMask", params);
 
-        auto view_res = pipeline.executeAsViewTyped<MaskData, Mask2D>(*mask_data);
-        REQUIRE(view_res.has_value());
-        auto view = std::move(*view_res);
+        auto result_res = pipeline.execute<MaskData>(*mask_data);
+        REQUIRE(result_res.has_value());
+        auto const & result = std::get<std::shared_ptr<MaskData>>(*result_res);
+        REQUIRE(result != nullptr);
 
         size_t count = 0;
-        for (auto const & [time, mask]: view) {
-            REQUIRE(time == TimeFrameIndex(100));
-            REQUIRE_FALSE(mask.empty());
-            REQUIRE(mask.size() < getFirstMaskAt(*mask_data, time).size());
+        for (auto const & elem: result->elements()) {
+            REQUIRE(elem.time() == TimeFrameIndex(100));
+            REQUIRE_FALSE(elem.data().empty());
+            REQUIRE(elem.data().size() < getFirstMaskAt(*mask_data, elem.time()).size());
             ++count;
         }
         REQUIRE(count == 1);
@@ -670,14 +671,15 @@ TEST_CASE("V2 Pipeline: SkeletonizeMask on MaskData Container",
         TransformPipeline pipeline;
         pipeline.addStep("SkeletonizeMask", params);
 
-        auto view_res = pipeline.executeAsViewTyped<MaskData, Mask2D>(*mask_data);
-        REQUIRE(view_res.has_value());
-        auto view = std::move(*view_res);
+        auto result_res = pipeline.execute<MaskData>(*mask_data);
+        REQUIRE(result_res.has_value());
+        auto const & result = std::get<std::shared_ptr<MaskData>>(*result_res);
+        REQUIRE(result != nullptr);
 
         std::vector<TimeFrameIndex> times;
-        for (auto const & [time, mask]: view) {
-            times.push_back(time);
-            REQUIRE_FALSE(mask.empty());
+        for (auto const & elem: result->elements()) {
+            times.push_back(elem.time());
+            REQUIRE_FALSE(elem.data().empty());
         }
 
         REQUIRE(times.size() == 2);
@@ -699,11 +701,10 @@ TEST_CASE("V2 Pipeline: SkeletonizeMask on MaskData Container",
         TransformPipeline pipeline;
         pipeline.addStep("SkeletonizeMask", params);
 
-        auto view_res = pipeline.executeAsViewTyped<MaskData, Mask2D>(*mask_data);
-        REQUIRE(view_res.has_value());
-        auto view = std::move(*view_res);
-        auto const result = std::make_shared<MaskData>(view);
-        result->setTimeFrame(time_frame);
+        auto result_res = pipeline.execute<MaskData>(*mask_data);
+        REQUIRE(result_res.has_value());
+        auto const & result = std::get<std::shared_ptr<MaskData>>(*result_res);
+        REQUIRE(result != nullptr);
 
         REQUIRE(countMaskPoints(*result, TimeFrameIndex(100)) < original_points);
     }

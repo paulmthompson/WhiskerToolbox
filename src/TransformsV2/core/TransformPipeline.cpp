@@ -12,6 +12,7 @@
 #include "core/RangeReductionRegistry.hpp"
 #include "core/TransformCouplingCatalog.hpp"
 #include "detail/ContainerMappingDerivation.hpp"
+#include "detail/ExtractElement.hpp"
 #include "detail/PipelineOutputBuilder.hpp"
 #include "extension/ParameterBinding.hpp"
 
@@ -936,46 +937,6 @@ std::expected<BatchVariant, PipelineError> TransformPipeline::executeElementBatc
                 return accumulated_out;
             },
             input);
-}
-
-std::expected<std::function<ElementVariant(ElementVariant)>, PipelineError>
-TransformPipeline::buildTypeErasedFunction(
-        PipelineStep const & step,
-        TransformMetadata const * meta) {
-    if (meta == nullptr) {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::UnknownTransform,
-                .operation_name = step.transform_name,
-                .message = "Transform not found: " + step.transform_name});
-    }
-    return buildTypeErasedFunctionWithParams(
-            step, meta->input_type, meta->output_type, meta->params_type);
-}
-
-std::expected<std::function<ElementVariant(ElementVariant)>, PipelineError>
-TransformPipeline::buildTypeErasedFunctionWithParams(
-        PipelineStep const & step,
-        std::type_index input_type,
-        std::type_index output_type,
-        std::type_index params_type) {
-    auto & registry = ElementRegistry::instance();
-
-    auto executor = registry.createTypedExecutor(
-            step.transform_name,
-            TypeTriple{.input_type = input_type, .output_type = output_type, .params_type = params_type},
-            step.params);
-    if (!executor.has_value()) {
-        return std::unexpected(std::move(executor.error()));
-    }
-    auto shared_executor = std::shared_ptr<IParamExecutor const>(std::move(*executor));
-
-    return std::function<ElementVariant(ElementVariant)>{
-            [exec = std::move(shared_executor),
-             name = step.transform_name](ElementVariant const & input) -> ElementVariant {
-                auto res = exec->execute(name, input);
-                assert(res.has_value());
-                return std::move(*res);
-            }};
 }
 
 std::expected<DataTypeVariant, PipelineError> executePipeline(

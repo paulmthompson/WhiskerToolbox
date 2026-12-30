@@ -416,15 +416,16 @@ TEST_CASE("V2 Pipeline: LineBaseFlip on LineData Container",
         TransformPipeline pipeline;
         pipeline.addStep("FlipLineBase", params);
 
-        // Execute and get view typed to Line2D output
-        auto view_res = pipeline.executeAsViewTyped<LineData, Line2D>(*line_data);
-        REQUIRE(view_res.has_value());
-        auto view = std::move(*view_res);
+        // Execute pipeline into LineData output
+        auto result_res = pipeline.execute<LineData>(*line_data);
+        REQUIRE(result_res.has_value());
+        auto const & result = std::get<std::shared_ptr<LineData>>(*result_res);
+        REQUIRE(result != nullptr);
 
         // Collect results
         std::vector<std::pair<TimeFrameIndex, Line2D>> results;
-        for (auto pair: view) {
-            results.emplace_back(pair.first, pair.second);
+        for (auto const & elem: result->elements()) {
+            results.emplace_back(elem.time(), elem.data());
         }
 
         REQUIRE(results.size() == 1);
@@ -445,13 +446,14 @@ TEST_CASE("V2 Pipeline: LineBaseFlip on LineData Container",
         TransformPipeline pipeline;
         pipeline.addStep("FlipLineBase", params);
 
-        auto view_res = pipeline.executeAsViewTyped<LineData, Line2D>(*line_data);
-        REQUIRE(view_res.has_value());
-        auto view = std::move(*view_res);
+        auto result_res = pipeline.execute<LineData>(*line_data);
+        REQUIRE(result_res.has_value());
+        auto const & result = std::get<std::shared_ptr<LineData>>(*result_res);
+        REQUIRE(result != nullptr);
 
         std::vector<std::pair<TimeFrameIndex, Line2D>> results;
-        for (auto pair: view) {
-            results.emplace_back(pair.first, pair.second);
+        for (auto const & elem: result->elements()) {
+            results.emplace_back(elem.time(), elem.data());
         }
 
         REQUIRE(results.size() == 2);
@@ -477,13 +479,10 @@ TEST_CASE("V2 Pipeline: LineBaseFlip on LineData Container",
         TransformPipeline pipeline;
         pipeline.addStep("FlipLineBase", params);
 
-        auto view_res = pipeline.executeAsViewTyped<LineData, Line2D>(*line_data);
-        REQUIRE(view_res.has_value());
-        auto view = std::move(*view_res);
-
-        // Materialize into new LineData
-        auto result = std::make_shared<LineData>(view);
-        result->setTimeFrame(time_frame);
+        auto result_res = pipeline.execute<LineData>(*line_data);
+        REQUIRE(result_res.has_value());
+        auto const & result = std::get<std::shared_ptr<LineData>>(*result_res);
+        REQUIRE(result != nullptr);
 
         auto result_lines = result->getAtTime(ClockTicks{0});
         REQUIRE(result_lines.size() == 1);

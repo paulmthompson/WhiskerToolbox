@@ -244,14 +244,15 @@ TEST_CASE("V2 Pipeline: MaskToLine on MaskData Container",
         TransformPipeline pipeline;
         pipeline.addStep("MaskToLine", params);
 
-        auto view_res = pipeline.executeAsViewTyped<MaskData, Line2D>(*mask_data);
-        REQUIRE(view_res.has_value());
-        auto view = std::move(*view_res);
+        auto result_res = pipeline.execute<MaskData>(*mask_data);
+        REQUIRE(result_res.has_value());
+        auto const & result = std::get<std::shared_ptr<LineData>>(*result_res);
+        REQUIRE(result != nullptr);
 
         size_t count = 0;
-        for (auto const & [time, line]: view) {
-            REQUIRE(time == TimeFrameIndex(100));
-            REQUIRE_FALSE(line.empty());
+        for (auto const & elem: result->elements()) {
+            REQUIRE(elem.time() == TimeFrameIndex(100));
+            REQUIRE_FALSE(elem.data().empty());
             ++count;
         }
         REQUIRE(count == 1);
@@ -282,14 +283,15 @@ TEST_CASE("V2 Pipeline: MaskToLine on MaskData Container",
         pipeline.addStep("SkeletonizeMask", skeletonizeParamsFromMaskData(*mask_data));
         pipeline.addStep("MaskToLine", MaskToLineParams{});
 
-        auto view_res = pipeline.executeAsViewTyped<MaskData, Line2D>(*mask_data);
-        REQUIRE(view_res.has_value());
-        auto view = std::move(*view_res);
+        auto result_res = pipeline.execute<MaskData>(*mask_data);
+        REQUIRE(result_res.has_value());
+        auto const & result = std::get<std::shared_ptr<LineData>>(*result_res);
+        REQUIRE(result != nullptr);
 
         std::vector<TimeFrameIndex> times;
-        for (auto const & [time, line]: view) {
-            times.push_back(time);
-            REQUIRE_FALSE(line.empty());
+        for (auto const & elem: result->elements()) {
+            times.push_back(elem.time());
+            REQUIRE_FALSE(elem.data().empty());
         }
         REQUIRE(times.size() == 2);
     }
