@@ -4,7 +4,7 @@ description: "Unified ClockTicks-based continuity, temporal imputation, chunked 
 format: html
 ---
 
-> **Related Docs:** [TimeFrame Resampling & Upsampling Roadmap](roadmap.md) · [ShadowOracle v2 Roadmap](../Entity/shadow_oracle_v2_roadmap.md) · [Fuzzing Bug Ledger](../fuzz/fuzz_bug_ledger.md) · [Uncertainty & Pre-Analytical Diagnostics](../architecture/experimental_gotchas_and_uncertainty.qmd)
+> **Related Docs:** [TimeFrame Resampling & Upsampling Roadmap](roadmap.md) · [Entity Invariant Checker & `ShadowOracle` Harness](../DataManager/Entity/EntityInvariantChecker.qmd) · [Fuzzing Bug Ledger](../fuzz/fuzz_bug_ledger.md) · [Uncertainty & Pre-Analytical Diagnostics](../architecture/experimental_gotchas_and_uncertainty.qmd)
 
 ---
 

@@ -1,7 +1,7 @@
 # Fuzzing Bug Ledger & Triage Protocol
 
 > **Machine-Readable Backing File:** [`tests/fuzz/bug_ledger.json`](../../../tests/fuzz/bug_ledger.json)  
-> **Related Docs:** [Nightly Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md) · [Completed Phases (N1–N4)](nightly_fuzzing_ci_completed.md) · [Fuzz Testing Overview](fuzzing.qmd) · [`ShadowOracle` v2 Roadmap](../Entity/shadow_oracle_v2_roadmap.md)
+> **Related Docs:** [Nightly Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md) · [Completed Phases (N1–N4)](nightly_fuzzing_ci_completed.md) · [Fuzz Testing Overview](fuzzing.qmd) · [Entity Invariant Checker & `ShadowOracle` Harness](../DataManager/Entity/EntityInvariantChecker.qmd)
 
 ---
 

@@ -1,7 +1,7 @@
 # Inspector & Viewer Widget Command-Routing Roadmap (`Phases W1–W4`)
 
 > **Status:** Ready to Refine & Execute (`CommandDispatcher`, `ICommandObserver`, reactive `CommandLogWidget`, and `WorkspaceCommandObserver` — documented in [core_types.qmd](core_types.qmd#icommandobserver-commandobserverhub-commandrecorder--commanddispatcher) — are ✅ Complete; `Phases W1–W3` ✅ Complete; `Phase W4` remaining).  
-> **Companion Docs:** [Command Core Types & Session Dispatch (`core_types.qmd`)](core_types.qmd) · [GUI Verb Audit (`gui_verb_audit.qmd`)](gui_verb_audit.qmd) · [Identity & Ownership Commands (`identity_commands.qmd`)](identity_commands.qmd) · [Entity & Lineage System v2 Roadmap (`../Entity/entity_lineage_v2_roadmap.md`)](../Entity/entity_lineage_v2_roadmap.md) · [`ShadowOracle` v2 Roadmap (`../Entity/shadow_oracle_v2_roadmap.md`)](../Entity/shadow_oracle_v2_roadmap.md)
+> **Companion Docs:** [Command Core Types & Session Dispatch (`core_types.qmd`)](core_types.qmd) · [GUI Verb Audit (`gui_verb_audit.qmd`)](gui_verb_audit.qmd) · [Identity & Ownership Commands (`identity_commands.qmd`)](identity_commands.qmd) · [Entity & Lineage System v2 Roadmap (`../Entity/entity_lineage_v2_roadmap.md`)](../Entity/entity_lineage_v2_roadmap.md) · [Entity Invariant Checker & `ShadowOracle` Harness (`../DataManager/Entity/EntityInvariantChecker.qmd`)](../DataManager/Entity/EntityInvariantChecker.qmd)
 
 ---
 
