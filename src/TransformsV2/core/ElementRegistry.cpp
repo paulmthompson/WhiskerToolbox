@@ -214,9 +214,17 @@ std::vector<std::string> ElementRegistry::getCompatibleTransformsForContainer(
         }
     }
 
-    if (auto const elem_type = TypeTraits::TypeIndexMapper::tryContainerToElement(container_type)) {
+    auto const is_liftable_elem = [](std::type_index const elem_t) noexcept {
+        return elem_t == typeid(float) || elem_t == typeid(Mask2D) ||
+               elem_t == typeid(Line2D) || elem_t == typeid(Point2D<float>);
+    };
+
+    if (auto const elem_type = TypeTraits::TypeIndexMapper::tryContainerToElement(container_type);
+        elem_type.has_value() && is_liftable_elem(*elem_type)) {
         for (std::string const & ename: getTransformsForInputType(*elem_type)) {
-            if (include_multi_input || !isMultiInputTransform(ename)) {
+            auto const * emeta = getMetadata(ename);
+            if (emeta != nullptr && is_liftable_elem(emeta->output_type) &&
+                (include_multi_input || !isMultiInputTransform(ename))) {
                 candidates.push_back(ename);
             }
         }

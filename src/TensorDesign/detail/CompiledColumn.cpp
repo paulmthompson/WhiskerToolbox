@@ -395,7 +395,7 @@ bool CompiledColumn::isBlock() const noexcept {
 }
 
 bool CompiledColumn::supportsDirtyRowCache(CompiledRowSource const & row_source) const {
-    if (!row_source.inputDescriptor().entity_kind.has_value()) {
+    if (!row_source.supportsDirtyRowCache()) {
         return false;
     }
     return std::visit(

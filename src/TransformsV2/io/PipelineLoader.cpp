@@ -120,9 +120,11 @@ rfl::Result<ReductionStep> loadPreReductionFromDescriptor(
     reduction.output_type = metadata->output_type;
     reduction.params_type = metadata->params_type;
 
-    if (descriptor.parameters.has_value()) {
-        auto json_str = rfl::json::write(descriptor.parameters.value());
-
+    std::string const json_str = descriptor.parameters.has_value()
+                                         ? rfl::json::write(descriptor.parameters.value())
+                                         : std::string{"{}"};
+    if (descriptor.parameters.has_value() ||
+        metadata->params_type != std::type_index(typeid(NoReductionParams))) {
         auto params_res = registry.deserializeParametersWithError(descriptor.reduction_name, json_str);
         if (!params_res.has_value()) {
             return rfl::error("Failed to load parameters for reduction '" +
@@ -151,9 +153,11 @@ rfl::Result<std::pair<std::string, std::any>> loadRangeReductionFromDescriptor(
         return rfl::error("Range reduction '" + descriptor.reduction_name + "' not found in registry");
     }
 
-    if (descriptor.parameters.has_value()) {
-        auto json_str = rfl::json::write(descriptor.parameters.value());
-
+    std::string const json_str = descriptor.parameters.has_value()
+                                         ? rfl::json::write(descriptor.parameters.value())
+                                         : std::string{"{}"};
+    if (descriptor.parameters.has_value() ||
+        metadata->params_type != std::type_index(typeid(NoReductionParams))) {
         auto params_res = registry.deserializeParametersWithError(descriptor.reduction_name, json_str);
         if (!params_res.has_value()) {
             return rfl::error("Failed to load parameters for reduction '" +

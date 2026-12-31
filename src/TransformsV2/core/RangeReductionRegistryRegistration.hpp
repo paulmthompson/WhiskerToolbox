@@ -144,6 +144,17 @@ void RangeReductionRegistry::registerParamHandling(std::string const & name) {
         };
     }
 
+    if constexpr (!std::is_same_v<Params, NoReductionParams>) {
+        if (param_serializers_.find(params_type_index) == param_serializers_.end()) {
+            param_serializers_[params_type_index] = [](std::any const & any_val) -> std::string {
+                if (auto const * typed = std::any_cast<Params>(&any_val)) {
+                    return rfl::json::write(*typed);
+                }
+                return "{}";
+            };
+        }
+    }
+
     // Store type triple for discovery
     ReductionTypeTriple triple{
             std::type_index(typeid(Element)),

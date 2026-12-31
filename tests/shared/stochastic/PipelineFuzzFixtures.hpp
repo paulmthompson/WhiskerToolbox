@@ -4,8 +4,9 @@
  *        $O(M)$ output/provenance invariant verifiers shared across property and fuzz suites.
  *
  * Container synthesis lives in `StochasticDataBuilders.hpp`; this header owns only
- * `TransformsV2` pipeline step/pre-reduction decoding (`ElementRegistry`, `TypeChainResolver`,
- * `SchemaParamSynthesizer`) and `PipelineExecutionProvenance` invariant verification.
+ * `TransformsV2` pipeline step/pre-reduction/terminal-reduction decoding (`ElementRegistry`,
+ * `RangeReductionRegistry`, `TypeChainResolver`, `SchemaParamSynthesizer`) and
+ * `PipelineExecutionProvenance` invariant verification.
  *
  * @note Test-only shared utility under `tests/shared/stochastic/`; takes zero dependency on
  *       Catch2 or GoogleTest/FuzzTest.
@@ -16,13 +17,16 @@
 
 #include "DataManager/DataManagerTypes.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
+#include "TransformsV2/core/TypeChainResolver.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
 #include "stochastic/StochasticDataBuilders.hpp"
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <tuple>
+#include <typeindex>
 #include <vector>
 
 namespace Neuralyzer::TestStochastic {
@@ -33,8 +37,8 @@ namespace Neuralyzer::TestStochastic {
 struct FuzzStepSpec {
     std::uint16_t transform_selector = 0;
     bool allow_out_of_range_params = false;
-    std::vector<double> numeric_knobs;
-    std::vector<std::uint8_t> choice_knobs;
+    std::vector<double> numeric_knobs{};
+    std::vector<std::uint8_t> choice_knobs{};
 };
 
 /**
@@ -43,8 +47,18 @@ struct FuzzStepSpec {
 struct FuzzPreReductionSpec {
     std::uint16_t reduction_selector = 0;
     std::uint8_t target_field_selector = 0;
-    std::vector<double> reduction_knobs;
+    std::vector<double> reduction_knobs{};
 };
+
+/**
+ * @brief Decode `1..N` step specs (and optional pre-reduction bindings) into a type-valid
+ *        `PipelineDescriptor` starting from @p start_container.
+ */
+[[nodiscard]] std::optional<Transforms::V2::Examples::PipelineDescriptor>
+decodeTypedPipelineDescriptorForContainerType(
+        std::type_index start_container,
+        std::span<FuzzStepSpec const> step_specs,
+        std::span<FuzzPreReductionSpec const> pre_reduction_specs = {});
 
 /**
  * @brief Decode `1..N` step specs (and optional pre-reduction bindings) into a type-valid
@@ -57,16 +71,39 @@ decodeTypedPipelineDescriptor(
         std::vector<FuzzPreReductionSpec> const & pre_reduction_specs = {});
 
 /**
+ * @brief Decode `0..N` deterministic single-input steps plus a compatible terminal
+ *        `RangeReductionStepDescriptor` reducing @p start_container to a `float` scalar.
+ */
+[[nodiscard]] std::optional<Transforms::V2::Examples::PipelineDescriptor>
+decodeTypedContainerToScalarDescriptor(
+        std::type_index start_container,
+        std::span<FuzzStepSpec const> step_specs,
+        std::uint16_t reduction_selector);
+
+/**
+ * @brief Decode a deterministic `1..2`-step row-anchored `PipelineDescriptor` mapping @p row_input
+ *        to @p target_output_type (`typeid(float)`, `typeid(ClockTicksInterval)`, or
+ *        `typeid(TensorData)`), binding `SampleAtTick` steps to @p sample_target_keys when present.
+ */
+[[nodiscard]] std::optional<Transforms::V2::Examples::PipelineDescriptor>
+decodeTypedRowPipelineDescriptor(
+        Transforms::V2::RowInputDescriptor const & row_input,
+        std::span<FuzzStepSpec const> step_specs,
+        std::type_index target_output_type,
+        std::span<std::string const> sample_target_keys = {});
+
+/**
  * @brief Build deterministic seed `(pipeline_json, FuzzContainerSpec)` pairs covering every
- *        registered unary transform (plus a pre-reduction `ZScoreNormalizeV2` pipeline).
+ *        registered single-input transform plus a `PipelineValueStore` pre-reduction seed.
  */
 [[nodiscard]] std::vector<std::tuple<std::string, FuzzContainerSpec>>
 collectRegisteredUnaryPipelineJsonSeeds();
 
 /**
- * @brief Check $O(M)$ output container invariants and `PipelineExecutionProvenance` index bounds.
+ * @brief Audit structural container invariants and $O(1)$/endpoint `MappingDescriptor` bounds
+ *        after a successful `executePipelineWithProvenance()` invocation.
  *
- * @return `std::nullopt` when all invariants hold, or a diagnostic description of the first violation.
+ * @return `std::nullopt` when all invariants hold, or a diagnostic description of the violation.
  */
 [[nodiscard]] std::optional<std::string> verifyPipelineOutputAndProvenance(
         DataTypeVariant const & input,

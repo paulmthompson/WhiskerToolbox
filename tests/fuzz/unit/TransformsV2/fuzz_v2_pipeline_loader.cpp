@@ -4,6 +4,8 @@
 #include "algorithms/LineMinPointDist/LineMinPointDist.hpp"
 #include "algorithms/MaskArea/MaskArea.hpp"
 #include "algorithms/SumReduction/SumReduction.hpp"
+#include "core/TransformPipeline.hpp"
+#include "extension/PipelineDescriptorBuilder.hpp"
 #include "io/ParameterIO.hpp"
 #include "io/PipelineLoader.hpp"
 
@@ -69,15 +71,14 @@ void FuzzValidPipelineDescriptor(std::string const & step_id,
         params.scale_factor = scale_factor;
         params.min_area = min_area;
 
-        std::string param_json = saveParametersToJson(params);
-        auto param_result = rfl::json::read<rfl::Generic>(param_json);
-        if (!param_result) {
-            return;// Skip if parameter serialization failed
-        }
-        descriptor.steps[0].parameters = param_result.value();
+        TransformPipeline built;
+        built.addStep("CalculateMaskArea", params);
+        auto exported = exportPipelineToDescriptor(built);
+        ASSERT_TRUE(exported.has_value());
+        exported->steps[0].step_id = step_id;
 
         // Should succeed for valid transform and parameters
-        std::string json = savePipelineToJson(descriptor);
+        std::string json = savePipelineToJson(*exported);
         auto result = loadPipelineFromJson(json);
         EXPECT_TRUE(result);
     }
@@ -153,29 +154,13 @@ void FuzzMultiStepPipeline(float scale_factor1, float scale_factor2, bool ignore
     SumReductionParams params2;
     params2.ignore_nan = ignore_nan;
 
-    PipelineDescriptor descriptor;
+    TransformPipeline built;
+    built.addStep("CalculateMaskArea", params1);
+    built.addStep("SumReduction", params2);
+    auto exported = exportPipelineToDescriptor(built);
+    ASSERT_TRUE(exported.has_value());
 
-    std::string param1_json = saveParametersToJson(params1);
-    std::string param2_json = saveParametersToJson(params2);
-
-    auto param1_result = rfl::json::read<rfl::Generic>(param1_json);
-    auto param2_result = rfl::json::read<rfl::Generic>(param2_json);
-
-    if (!param1_result || !param2_result) {
-        return;// Skip if parameter serialization failed
-    }
-
-    descriptor.steps = {
-            PipelineStepDescriptor{
-                    .step_id = "step1",
-                    .transform_name = "CalculateMaskArea",
-                    .parameters = param1_result.value()},
-            PipelineStepDescriptor{
-                    .step_id = "step2",
-                    .transform_name = "SumReduction",
-                    .parameters = param2_result.value()}};
-
-    std::string json = savePipelineToJson(descriptor);
+    std::string json = savePipelineToJson(*exported);
     auto result = loadPipelineFromJson(json);
 
     // Should succeed with valid parameters
@@ -272,22 +257,12 @@ void FuzzBinaryTransformPipeline(bool return_squared_distance) {
     LineMinPointDistParams params;
     params.return_squared_distance = return_squared_distance;
 
-    PipelineDescriptor descriptor;
+    TransformPipeline built;
+    built.addStep("CalculateLineMinPointDistance", params);
+    auto exported = exportPipelineToDescriptor(built);
+    ASSERT_TRUE(exported.has_value());
 
-    std::string param_json = saveParametersToJson(params);
-    auto param_result = rfl::json::read<rfl::Generic>(param_json);
-
-    if (!param_result) {
-        return;// Skip if parameter serialization failed
-    }
-
-    descriptor.steps = {
-            PipelineStepDescriptor{
-                    .step_id = "line_point_distance",
-                    .transform_name = "CalculateLineMinPointDistance",
-                    .parameters = param_result.value()}};
-
-    std::string json = savePipelineToJson(descriptor);
+    std::string json = savePipelineToJson(*exported);
     auto result = loadPipelineFromJson(json);
 
     // Should succeed with valid binary transform

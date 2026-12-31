@@ -53,6 +53,8 @@ set(TRANSFORM_V2_SOURCES
         extension/ParameterBinding.hpp
         extension/ParameterBindingRegistration.hpp
         extension/ParameterBinding.cpp
+        extension/PipelineDescriptorBuilder.hpp
+        extension/PipelineDescriptorBuilder.cpp
         extension/RangeReductionTypes.hpp
 
         io/ParameterIO.hpp

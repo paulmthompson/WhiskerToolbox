@@ -33,12 +33,25 @@ using Neuralyzer::TypeTraits::TypeIndexMapper;
 
 namespace {
 
+[[nodiscard]] bool isLiftableOutputElementType(std::type_index const element_type) noexcept {
+    return element_type == typeid(float) || element_type == typeid(Mask2D) ||
+           element_type == typeid(Line2D) || element_type == typeid(Point2D<float>);
+}
+
+[[nodiscard]] bool containerSupportsElementLifting(std::type_index const container_type) noexcept {
+    auto const elem_opt = TypeIndexMapper::tryContainerToElement(container_type);
+    return elem_opt.has_value() && isLiftableOutputElementType(*elem_opt);
+}
+
 /**
- * @brief Resolve the container type from an element type and ragged state.
+ * @brief Resolve the container type from a container-liftable element type and ragged state.
  */
 [[nodiscard]] std::optional<std::type_index> resolveContainerFromElement(
         std::type_index element_type,
         bool is_ragged) noexcept {
+    if (!isLiftableOutputElementType(element_type)) {
+        return std::nullopt;
+    }
     if (element_type == typeid(float)) {
         return is_ragged
                        ? TypeIndexMapper::tryStringToContainer("RaggedAnalogTimeSeries")
@@ -159,36 +172,34 @@ namespace {
     }
 
     if (meta->is_multi_input && meta->individual_input_types.size() >= 2) {
-        info.is_valid = containerMatchesMultiInput(current_container, meta->individual_input_types);
+        auto const resolved = resolveMultiInputElementOutput(*meta, is_ragged);
+        info.is_valid = containerSupportsElementLifting(current_container) &&
+                        containerMatchesMultiInput(current_container, meta->individual_input_types) &&
+                        resolved.has_value();
 
         if (info.is_valid) {
             current_element = meta->output_type;
-            if (auto const resolved = resolveMultiInputElementOutput(*meta, is_ragged)) {
-                current_container = *resolved;
-            }
+            current_container = *resolved;
             info.output_type_name = TypeIndexMapper::containerToString(current_container);
-        } else if (auto const hypothetical = resolveMultiInputElementOutput(*meta, is_ragged)) {
-            info.output_type_name = TypeIndexMapper::containerToString(*hypothetical);
+        } else if (resolved.has_value()) {
+            info.output_type_name = TypeIndexMapper::containerToString(*resolved);
         } else {
-            info.output_type_name = meta->output_type_name;
+            info.output_type_name = meta->output_type_name.empty() ? "Unknown" : meta->output_type_name;
         }
     } else {
-        info.is_valid = (meta->input_type == current_element);
+        bool const next_ragged =
+                meta->is_time_grouped ? !meta->produces_single_output : is_ragged;
+        auto const resolved = resolveContainerFromElement(meta->output_type, next_ragged);
+        info.is_valid = containerSupportsElementLifting(current_container) &&
+                        (meta->input_type == current_element) && resolved.has_value();
 
         if (info.is_valid) {
             current_element = meta->output_type;
-
-            // Mirror TransformPipeline::execute() ragged tracking
-            if (meta->is_time_grouped) {
-                is_ragged = !meta->produces_single_output;
-            }
-
-            if (auto const resolved = resolveContainerFromElement(current_element, is_ragged)) {
-                current_container = *resolved;
-            }
+            is_ragged = next_ragged;
+            current_container = *resolved;
             info.output_type_name = TypeIndexMapper::containerToString(current_container);
-        } else if (auto const hypothetical = resolveContainerFromElement(meta->output_type, is_ragged)) {
-            info.output_type_name = TypeIndexMapper::containerToString(*hypothetical);
+        } else if (resolved.has_value()) {
+            info.output_type_name = TypeIndexMapper::containerToString(*resolved);
         } else {
             info.output_type_name = "Unknown";
         }

@@ -4,7 +4,10 @@
  *        executing `TransformsV2::TransformPipeline` under SanitizerCoverage + AddressSanitizer.
  */
 
+#include "DataManager/utils/DataTypeIndexBridge.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
+#include "TransformsV2/extension/PipelineDescriptorBuilder.hpp"
+#include "TransformsV2/extension/gatherResult/GatherPipelineExecutor.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
 #include "stochastic/PipelineFuzzFixtures.hpp"
 
@@ -135,5 +138,36 @@ FUZZ_TEST(TransformsV2ExecutionFuzz, FuzzArbitraryPipelineJsonExecute)
                 fuzztest::Arbitrary<std::string>().WithMaxSize(4096),
                 containerSpecDomain())
         .WithSeeds(collectRegisteredUnaryPipelineJsonSeeds);
+
+void FuzzContainerToScalarReductionExecution(
+        FuzzContainerSpec const & root_spec,
+        std::vector<FuzzStepSpec> const & step_specs,
+        std::uint16_t const reduction_selector) {
+    DataTypeVariant const input = buildFuzzContainer(root_spec);
+    auto const descriptor = decodeTypedContainerToScalarDescriptor(
+            Neuralyzer::TypeTraits::variantContainerTypeIndex(input),
+            step_specs,
+            reduction_selector);
+    if (!descriptor.has_value()) {
+        return;
+    }
+
+    auto loaded = loadPipelineFromJson(savePipelineToJson(*descriptor));
+    if (!loaded) {
+        return;
+    }
+
+    auto const round_tripped = Neuralyzer::Transforms::V2::exportPipelineToDescriptor(loaded.value());
+    EXPECT_TRUE(round_tripped.has_value());
+
+    auto const scalar = Neuralyzer::Gather::executeContainerPipelineToScalar(input, loaded.value());
+    // Execution must either return a float (finite or NaN on empty slices) or a structured PipelineError
+    static_cast<void>(scalar);
+}
+FUZZ_TEST(TransformsV2ExecutionFuzz, FuzzContainerToScalarReductionExecution)
+        .WithDomains(
+                containerSpecDomain(),
+                fuzztest::VectorOf(stepSpecDomain()).WithMaxSize(2),
+                fuzztest::Arbitrary<std::uint16_t>());
 
 }// namespace

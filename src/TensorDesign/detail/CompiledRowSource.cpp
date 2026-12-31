@@ -65,15 +65,25 @@ void appendUniqueValidId(std::vector<EntityId> & vec, EntityId const id) {
     }
     resolver.recordResolvedContainer(0U, *rc);
 
-    DataContainerRowSource const src{
-            .container_vid = rc->container_vid,
-            .clock_vid = rc->clock_vid,
-            .output_container_type = TypeTraits::variantContainerTypeIndex(rc->payload)};
-
     auto rows = extractContainerRows(rc->payload);
     if (!rows.has_value()) {
         return std::unexpected(std::move(rows.error()));
     }
+
+    bool owns_entities = false;
+    if (rows->entity_ids != nullptr && !rows->entity_ids->empty() &&
+        rc->container_vid.id.isValid()) {
+        std::vector<std::uint32_t> vers(rows->entity_ids->size(), 0U);
+        resolver.registry.resolveBatchEditVersions(
+                *rows->entity_ids, vers, rc->container_vid.id);
+        owns_entities = std::ranges::all_of(vers, [](std::uint32_t const v) { return v != 0U; });
+    }
+
+    DataContainerRowSource const src{
+            .container_vid = rc->container_vid,
+            .clock_vid = rc->clock_vid,
+            .output_container_type = TypeTraits::variantContainerTypeIndex(rc->payload),
+            .owns_row_entities = owns_entities};
 
     RowInputDescriptor input_desc = rows->input_descriptor;
     if (src.output_container_type == std::type_index(typeid(TensorData)) &&
@@ -238,6 +248,17 @@ CompiledRowSource::CompiledRowSource(Variant source, RowInputDescriptor const in
 
 bool CompiledRowSource::isContainerCohort() const noexcept {
     return std::holds_alternative<ContainerCohortRowSource>(_source);
+}
+
+bool CompiledRowSource::supportsDirtyRowCache() const noexcept {
+    if (!_input_desc.entity_kind.has_value() ||
+        std::holds_alternative<TimeFrameRowSource>(_source)) {
+        return false;
+    }
+    if (auto const * dc = std::get_if<DataContainerRowSource>(&_source)) {
+        return dc->owns_row_entities;
+    }
+    return true;
 }
 
 std::span<VersionedEntityId const> CompiledRowSource::cohortMemberVids() const noexcept {

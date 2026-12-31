@@ -240,14 +240,14 @@ public:
 #endif // NEURALYZER_TENSORDESIGN_COMPILED_TENSOR_DESIGN_PLAN_HPP
 
 
-// NEW: tests/shared/stochastic/TensorDesignFuzzFixtures.hpp (Phase 4a)
-// Shared stochastic generator & invariant oracle for Google FuzzTest and ShadowOracle v2.
+// NEW: tests/shared/stochastic/TensorDesignFuzzFixtures.hpp (Phase 4a-1)
+// Reuses StochasticWorkspaceSeeder + PipelineFuzzFixtures / SchemaParamSynthesizer; zero Catch2/FuzzTest coupling.
 #ifndef NEURALYZER_TESTS_SHARED_STOCHASTIC_TENSOR_DESIGN_FUZZ_FIXTURES_HPP
 #define NEURALYZER_TESTS_SHARED_STOCHASTIC_TENSOR_DESIGN_FUZZ_FIXTURES_HPP
 
 #include "TensorDesign/TensorDesignSpec.hpp"
 #include "stochastic/PipelineFuzzFixtures.hpp"
-#include "stochastic/StochasticDataBuilders.hpp"
+#include "stochastic/StochasticWorkspaceSeeder.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -262,23 +262,24 @@ namespace Neuralyzer::TestStochastic {
 
 struct FuzzColumnPipelineSpec {
     std::uint8_t geometry_selector = 0;   ///< Direct T_row, EntityTimestamp, IntervalToTick, TickToInterval, IntervalMetric
-    std::uint8_t projection_selector = 0; ///< None (pure element/cohort), source_key interval gather, SampleAtTick, or bulk AnalogTimeSeries sample
+    std::uint8_t projection_selector = 0; ///< None ($row batch/cohort), source_key window gather, SampleAtTick, bulk AnalogTimeSeries sample, or [N, K] TensorData block
     std::uint8_t target_slot_selector = 0;
     std::int16_t window_pre = 0;
     std::int16_t window_post = 0;
+    bool half_open = false;
     bool allow_type_mismatch = false;     ///< Controlled negative fuzzing of TypeChainResolver rejections
     std::vector<FuzzStepSpec> post_slice_steps;
     std::uint16_t reduction_selector = 0;
 };
 
 struct FuzzTensorDesignWorkspaceSpec {
-    std::uint8_t primary_clock_mode = 0;
-    std::uint8_t secondary_clock_mode = 3;
-    std::vector<FuzzContainerSpec> containers;
+    std::uint64_t rng_seed = 1ULL;
+    std::uint8_t extra_clock_mode = 0;    ///< Optional 0-frame stub / derived clock atop seedAllWorkspaceFamilies()
+    std::uint8_t upstream_hop_mode = 0;   ///< Optional 1-hop hosted TransformsV2 derived container (EventToInterval, MaskToLine, PruneOverlappingIntervals)
 };
 
 struct FuzzTensorDesignInput {
-    std::uint8_t row_kind_selector = 0;   ///< DataContainer (5 discrete types + AnalogTimeSeries), TimeFrame, EntityGroup, + negative None
+    std::uint8_t row_kind_selector = 0;   ///< DataContainer (5 discrete + AnalogTimeSeries + 2D TensorData + 1-hop derived), TimeFrame, EntityGroup (ElementGroup + ContainerCohort), + negative None
     std::uint8_t row_source_selector = 0;
     bool explicit_output_time_key = false;
     std::vector<FuzzColumnPipelineSpec> columns;
@@ -295,6 +296,20 @@ void populateFuzzTensorDesignWorkspace(DataManager & dm, FuzzTensorDesignWorkspa
 } // namespace Neuralyzer::TestStochastic
 
 #endif // NEURALYZER_TESTS_SHARED_STOCHASTIC_TENSOR_DESIGN_FUZZ_FIXTURES_HPP
+
+
+// MODIFY: tests/Entity/oracle_v2/MetamorphicLineageVerifier.hpp (Phase 4a-2 — shared by FuzzTest 4a-3 & ShadowOracle 4b)
+// Reuses MetamorphicLineageVerifier's 7-container non-ancestor perturber + OverlayPayloadProvider + CompiledTensorDesignShadowOp
+// (`0` EntityRegistry allocations) so Google FuzzTest and ShadowOracle v2 share one multi-hop cell-lineage oracle.
+namespace Neuralyzer::Entity::OracleV2 {
+
+[[nodiscard]] MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
+        DataManager const & dm,
+        EntityId tensor_container_id,
+        std::mt19937_64 & rng,
+        std::size_t max_sampled_rows = 12U);
+
+} // namespace Neuralyzer::Entity::OracleV2
 ```
 
 ---
@@ -508,5 +523,9 @@ struct FrozenEntityRowAxis {
 - [x] **3c. Dead-Code & Developer Documentation Sweep (`src/TransformsV2/`, `src/DataManager/`, `tests/TransformsV2/`, `docs/`):** Retired unreferenced v1 `src/TransformsV2/core/TensorColumnBuilders.{hpp,cpp}`, `src/DataManager/utils/TimeIndexExtractor.{hpp,cpp,test.cpp}`, and `src/TransformsV2/core/RegisteredTransforms.hpp` (preserving standalone `TensorColumnInvalidation`, `GatherPipelineExecutor`, `IntervalRangeReductions`, `EventPresence`, and `LineLength` test suites in `tests/TransformsV2/`); deleted superseded v1 `TensorColumnBuilders.qmd`, `row_gather_geometry.qmd`, and `column_row_pipeline*.qmd`; and added/updated `CompiledTensorDesignPlan.qmd`, `TensorDesignBuilder.qmd`, `ColumnRecipePresetRegistry.qmd`, `DesignPresetRegistry.qmd`, `TensorColumnInvalidation.qmd`, `tensor_stack.qmd`, `tensor_inspector.qmd`, and `whisker_contact.qmd`.
 
 ### Phase 4: Shared Stochastic Fixtures & Dual-Engine Fuzzing (`Google FuzzTest` + `ShadowOracle` v2)
-- [ ] **4a. Shared `TensorDesignFuzzFixtures`, Cell-Lineage Subset Oracle, & `fuzz_tensor_design_registry` (`tests/shared/stochastic/`, `tests/fuzz/integration/TensorDesign/`):** Implement multi-clock workspace synthesis (`primary_clock_mode`, `secondary_clock_mode`, derived/linear/stub clocks, optional upstream `TransformsV2` container hops), `RowSourceSpec × ColumnSpec` synthesis across `DataContainer` (all 5 discrete types + `AnalogTimeSeries` + `TensorData`), `TimeFrame`, and `EntityGroup` (element & `ContainerCohort`) + controlled negative `TypeChainResolver` mismatches, `verifyDesignedTensorInvariants` (exact derived `RowDescriptor`, `getColumn`, `materializeFlat`, `buildLazy` vs. `materialize(dm)` vs. `CompiledTensorDesignShadowOp::evaluate(overlay)` bitwise parity, dirty-row mutation parity, post-`RenameData` re-evaluation, and **Cell Lineage Subset Containment (`Law M1` on Tensor Cells)**—perturbing upstream entities/samples outside cell `(r, c)`'s multi-hop `resolveElementToRoots` + `resolveInfluenceWindow` subset in `OverlayPayloadProvider` leaves cell `(r, c)` bit-identical), `FuzzTypedTensorDesignExecution`, and `FuzzArbitraryTensorDesignJson`.
-- [ ] **4b. Enroll `BuildTensorDesign` in `ShadowOracle` v2 (`32 / 32` Commands + `Laws M1 & M2`), Gate 4, & Documentation Sync:** Register `BuildTensorDesign` in `CommandFuzzCatalog.cpp` and `ScratchPipelineSynthesizer.cpp`; implement `verifyTensorDesignMetamorphicLineage` in `MetamorphicLineageVerifier.cpp` via `OverlayPayloadProvider` + `CompiledTensorDesignShadowOp` (`0` `EntityRegistry` allocations); add `TensorDesignFuzzCoverage.test.cpp`; enroll in `tools/ci/run_nightly_fuzz.py`; verify **Gate 4** (`60 s` local `fuzz_tensor_design_registry` burn, `1,000`-seed `RegistryCommandFuzzer`, `python3 tools/ci/run_nightly_fuzz.py --profile smoke`, `run-clang-tidy`); and sync `fuzzing.qmd` and sibling roadmaps (retiring `tensor_design_hardening_and_fuzzing_roadmap.md`).
+*(Decomposed into compact ~120–250 LOC sub-steps reusing `StochasticWorkspaceSeeder`, `PipelineFuzzFixtures` / `SchemaParamSynthesizer`, and `MetamorphicLineageVerifier` so zero container-seeding or non-ancestor perturbation logic is duplicated across `FuzzTest` and `ShadowOracle`.)*
+
+- [x] **4a-1. Shared `TensorDesignFuzzFixtures` Synthesis & Functional/Cache/Replay Oracle (`tests/shared/stochastic/`, `tests/TensorDesign/`):** Layer `populateFuzzTensorDesignWorkspace` atop `StochasticWorkspaceSeeder::seedAllWorkspaceFamilies` (+ `ElementGroup`, `ContainerCohort`, optional 0-frame/derived clock, and 1-hop upstream `TransformsV2` derived container), `decodeFuzzTensorDesignSpec` / `collectTensorDesignJsonSeeds` across `DataContainer` (all 5 discrete types + `AnalogTimeSeries` + 2D `TensorData`), `TimeFrame`, and `EntityGroup` + controlled negative `TypeChainResolver` mismatches, and `verifyDesignedTensorInvariants` (derived `RowDescriptor` contract, 3-way bit-exact parity across `buildLazy(dm)` vs. `materialize(dm)` vs. `CompiledTensorDesignShadowOp::evaluate(unperturbed_overlay)`, single-row dirty mutation + `rebuildLazy` parity, and post-`RenameData` lazy column invariance), verified with deterministic Catch2 property tests in `test_tensor_design`.
+- [ ] **4a-2. Shared Multi-Hop `"TensorDesign"` Cell-Lineage Subset Verifier (`Law M1` on Tensor Cells) (`tests/Entity/oracle_v2/`):** Extend `MetamorphicLineageVerifier.{hpp,cpp}` with `verifyTensorDesignMetamorphicLineage` (reusing its 7-container non-ancestor perturber + `OverlayPayloadProvider` + `CompiledTensorDesignShadowOp`, `0` `EntityRegistry` allocations) to audit multi-hop `slot 0` `resolveElementToRoots` ancestry, multi-clock `resolveInfluenceWindow` (`[min_tick, max_tick]`) exclusion across `slots 1..M` `DataContainer`s (filtering out `TimeFrameClock` edges), `ContainerCohort` per-row slot isolation, and `GlobalMomentCoupling` skips; verify with targeted 2-hop (`EventToInterval` / `MaskToLine` $\to$ `TensorDesign`), cross-clock window, and `ContainerCohort` Catch2 tests.
+- [ ] **4a-3. Upgrade `fuzz_tensor_design_registry` (`Google FuzzTest`) (`tests/fuzz/integration/TensorDesign/`):** Wire `TensorDesignFuzzFixtures` + `verifyTensorDesignMetamorphicLineage` into `fuzz_tensor_design_registry.cpp`, replacing the temporary preset-only stub with `FuzzTypedTensorDesignExecution` (positive invariant + cell-lineage checks, plus clean `PipelineError` rejection on negative type-mismatch inputs) and `FuzzArbitraryTensorDesignJson` (seed corpus + arbitrary JSON string mutation under ASan).
+- [ ] **4b. Enroll `BuildTensorDesign` in `ShadowOracle` v2 (`32 / 32` Commands + `Laws M1 & M2`), Gate 4, & Roadmap Retirement:** Register `BuildTensorDesign` in `CommandFuzzCatalog.cpp` and `ScratchPipelineSynthesizer.cpp` (invoking `verifyTensorDesignMetamorphicLineage` from `4a-2`); add `TensorDesignFuzzCoverage.test.cpp`; enroll in `tools/ci/run_nightly_fuzz.py`; verify **Gate 4** (`60 s` local `fuzz_tensor_design_registry` burn, `1,000`-seed `RegistryCommandFuzzer`, `python3 tools/ci/run_nightly_fuzz.py --profile smoke`, `run-clang-tidy`); and sync `fuzzing.qmd` and sibling roadmaps (retiring `tensor_design_hardening_and_fuzzing_roadmap.md` and archiving `tensor_design_v2_refactor_roadmap.md`).

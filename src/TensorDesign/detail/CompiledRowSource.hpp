@@ -41,6 +41,7 @@ struct DataContainerRowSource {
     VersionedEntityId container_vid{};
     VersionedEntityId clock_vid{};
     std::type_index output_container_type = typeid(void);
+    bool owns_row_entities = false;
 };
 
 struct ContainerCohortRowSource {
@@ -74,6 +75,7 @@ public:
     }
 
     [[nodiscard]] bool isContainerCohort() const noexcept;
+    [[nodiscard]] bool supportsDirtyRowCache() const noexcept;
     [[nodiscard]] std::span<VersionedEntityId const> cohortMemberVids() const noexcept;
     [[nodiscard]] DataContainerRowSource const * asDataContainer() const noexcept;
 

@@ -11,15 +11,21 @@
 #include "DataManager/utils/DataTypeIndexBridge.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityId.hpp"
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "ParameterSchema/ParameterSchema.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "TimeFrame/interval_data.hpp"
+#include "TransformsV2/algorithms/SampleAtTick/SampleAtTick.hpp"
+#include "TransformsV2/algorithms/TickToInterval/TickToInterval.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
 #include "TransformsV2/core/RangeReductionRegistry.hpp"
 #include "TransformsV2/core/TypeChainResolver.hpp"
+#include "TransformsV2/extension/PipelineDescriptorBuilder.hpp"
+#include "TransformsV2/extension/gatherResult/GatherPipelineExecutor.hpp"
 #include "stochastic/SchemaParamSynthesizer.hpp"
 
 #include <rfl/Generic.hpp>
@@ -47,10 +53,15 @@ using Entity::Lineage::BitmaskSurvivor1To1;
 using Entity::Lineage::PiecewiseRunMap;
 using Entity::Lineage::TimeGroupedMapping;
 using Transforms::V2::ElementRegistry;
+using Transforms::V2::makePipelineStepDescriptor;
+using Transforms::V2::makeRangeReductionDescriptor;
 using Transforms::V2::NoReductionParams;
 using Transforms::V2::PipelineExecutionProvenance;
 using Transforms::V2::RangeReductionRegistry;
 using Transforms::V2::resolveTypeChain;
+using Transforms::V2::RowInputDescriptor;
+using Transforms::V2::Examples::loadPipelineFromDescriptor;
+using Transforms::V2::Examples::loadStepFromDescriptor;
 using Transforms::V2::Examples::PipelineDescriptor;
 using Transforms::V2::Examples::PipelineMetadata;
 using Transforms::V2::Examples::PipelineStepDescriptor;
@@ -76,18 +87,127 @@ using TypeTraits::variantElementCount;
     return names;
 }
 
+[[nodiscard]] PipelineStepDescriptor synthesizeStepFromSchema(
+        ElementRegistry const & reg,
+        std::string const & transform_name,
+        FuzzStepSpec const & step_spec,
+        std::size_t const step_idx,
+        std::span<std::string const> const sample_target_keys = {}) {
+    std::string const step_id = "step_" + std::to_string(step_idx);
+
+    if (transform_name == "SampleAtTick" && !sample_target_keys.empty()) {
+        std::int64_t offset = static_cast<std::int64_t>(step_spec.transform_selector % 9U) - 4;
+        if (!step_spec.numeric_knobs.empty() && std::isfinite(step_spec.numeric_knobs[0])) {
+            offset = std::clamp<std::int64_t>(
+                    static_cast<std::int64_t>(step_spec.numeric_knobs[0]), -50, 50);
+        }
+        Transforms::V2::SampleAtTickParams const params{
+                .source_key = sample_target_keys[step_spec.transform_selector % sample_target_keys.size()],
+                .resolved_source_id = 0U,
+                .offset = ClockTicks{offset}};
+        if (auto built = makePipelineStepDescriptor(
+                    transform_name, rfl::json::write(params), step_id)) {
+            return std::move(*built);
+        }
+    }
+
+    if (transform_name == "TickToInterval" && !step_spec.allow_out_of_range_params) {
+        auto clamp_window = [](std::span<double const> const knobs,
+                               std::size_t const idx,
+                               ClockTicks const default_ticks) {
+            if (idx < knobs.size() && std::isfinite(knobs[idx])) {
+                return ClockTicks{
+                        std::clamp<std::int64_t>(std::llabs(static_cast<std::int64_t>(knobs[idx])) % 41LL, 0, 40)};
+            }
+            return default_ticks;
+        };
+        Transforms::V2::TickToIntervalParams const params{
+                .pre = clamp_window(step_spec.numeric_knobs, 0U, ClockTicks{10}),
+                .post = clamp_window(step_spec.numeric_knobs, 1U, ClockTicks{20})};
+        if (auto built = makePipelineStepDescriptor(
+                    transform_name, rfl::json::write(params), step_id)) {
+            return std::move(*built);
+        }
+    }
+
+    if (ParameterSchema const * schema = reg.getParameterSchema(transform_name);
+        schema != nullptr && !schema->fields.empty() &&
+        (!step_spec.numeric_knobs.empty() || !step_spec.choice_knobs.empty())) {
+        std::string const params_json = SchemaParamSynthesizer::synthesizeJsonFromKnobs(
+                *schema,
+                DeterministicKnobSlice{
+                        .numeric_knobs = step_spec.numeric_knobs,
+                        .choice_knobs = step_spec.choice_knobs,
+                        .fallback_seed = step_spec.transform_selector,
+                        .allow_out_of_range = step_spec.allow_out_of_range_params});
+        if (auto built = makePipelineStepDescriptor(transform_name, params_json, step_id)) {
+            if (step_spec.allow_out_of_range_params || loadStepFromDescriptor(*built)) {
+                return std::move(*built);
+            }
+        }
+    }
+
+    return makePipelineStepDescriptor(transform_name, "{}", step_id)
+            .value_or(PipelineStepDescriptor{.step_id = step_id, .transform_name = transform_name});
+}
+
+[[nodiscard]] std::vector<std::string> floatReductionsForContainer(
+        std::type_index const container_type) {
+    auto const red_elem = Gather::reductionElementTypeForContainer(container_type);
+    if (!red_elem.has_value()) {
+        return {};
+    }
+    auto const & red_reg = RangeReductionRegistry::instance();
+    std::vector<std::string> out;
+    for (std::string const & name: red_reg.getReductionsForInputType(*red_elem)) {
+        auto const * meta = red_reg.getMetadata(name);
+        if (meta != nullptr && Gather::isFloatCompatibleReductionOutput(meta->output_type)) {
+            out.push_back(name);
+        }
+    }
+    std::ranges::sort(out);
+    return out;
+}
+
+[[nodiscard]] bool isDeterministicFastElementTransform(
+        ElementRegistry const & reg,
+        std::string const & name,
+        bool const has_sample_targets) {
+    if (name == "SumReductionWithContext" ||
+        (name == "SampleAtTick" && !has_sample_targets)) {
+        return false;
+    }
+    auto const * meta = reg.getMetadata(name);
+    return meta != nullptr && !meta->is_multi_input && !meta->is_time_grouped &&
+           meta->is_deterministic && !meta->is_expensive;
+}
+
+[[nodiscard]] std::vector<std::string> sortedDirectElementTransforms(
+        ElementRegistry const & reg,
+        std::type_index const input_type,
+        bool const has_sample_targets) {
+    std::vector<std::string> out;
+    for (std::string const & name: reg.getTransformsForInputType(input_type)) {
+        if (isDeterministicFastElementTransform(reg, name, has_sample_targets)) {
+            out.push_back(name);
+        }
+    }
+    std::ranges::sort(out);
+    out.erase(std::ranges::unique(out).begin(), out.end());
+    return out;
+}
+
 }// namespace
 
-std::optional<PipelineDescriptor> decodeTypedPipelineDescriptor(
-        DataTypeVariant const & input,
-        std::vector<FuzzStepSpec> const & step_specs,
-        std::vector<FuzzPreReductionSpec> const & pre_reduction_specs) {
+std::optional<PipelineDescriptor> decodeTypedPipelineDescriptorForContainerType(
+        std::type_index const start_container,
+        std::span<FuzzStepSpec const> const step_specs,
+        std::span<FuzzPreReductionSpec const> const pre_reduction_specs) {
     if (step_specs.empty()) {
         return std::nullopt;
     }
 
     auto const & reg = ElementRegistry::instance();
-    std::type_index const start_container = variantContainerTypeIndex(input);
     std::type_index running_container = start_container;
 
     std::vector<std::string> chosen_names;
@@ -139,30 +259,9 @@ std::optional<PipelineDescriptor> decodeTypedPipelineDescriptor(
             .version = "1.0"};
 
     for (std::size_t s = 0U; s < chosen_names.size(); ++s) {
-        PipelineStepDescriptor step_desc;
-        step_desc.step_id = "step_" + std::to_string(s);
-        step_desc.transform_name = chosen_names[s];
-
-        ParameterSchema const * schema = reg.getParameterSchema(chosen_names[s]);
-        if (schema != nullptr && !schema->fields.empty() &&
-            (!step_specs[s].numeric_knobs.empty() || !step_specs[s].choice_knobs.empty())) {
-            std::string const params_json = SchemaParamSynthesizer::synthesizeJsonFromKnobs(
-                    *schema,
-                    DeterministicKnobSlice{
-                            .numeric_knobs = step_specs[s].numeric_knobs,
-                            .choice_knobs = step_specs[s].choice_knobs,
-                            .fallback_seed = step_specs[s].transform_selector,
-                            .allow_out_of_range = step_specs[s].allow_out_of_range_params});
-            if (auto parsed = rfl::json::read<rfl::Generic>(params_json)) {
-                step_desc.parameters = std::move(parsed.value());
-            }
-        }
-
-        descriptor.steps.push_back(std::move(step_desc));
+        descriptor.steps.push_back(synthesizeStepFromSchema(reg, chosen_names[s], step_specs[s], s));
     }
 
-    // TransformPipeline::execute runs pre_reductions over AnalogTimeSeries (float) and
-    // RaggedTimeSeries::getData() spans (Point2D, Line2D, Mask2D, float).
     if (!pre_reduction_specs.empty() &&
         start_container != std::type_index(typeid(DigitalEventSeries))) {
         if (auto const red_elem_opt = TypeIndexMapper::tryContainerToElement(start_container)) {
@@ -224,6 +323,170 @@ std::optional<PipelineDescriptor> decodeTypedPipelineDescriptor(
     return descriptor;
 }
 
+std::optional<PipelineDescriptor> decodeTypedPipelineDescriptor(
+        DataTypeVariant const & input,
+        std::vector<FuzzStepSpec> const & step_specs,
+        std::vector<FuzzPreReductionSpec> const & pre_reduction_specs) {
+    return decodeTypedPipelineDescriptorForContainerType(
+            variantContainerTypeIndex(input), step_specs, pre_reduction_specs);
+}
+
+std::optional<PipelineDescriptor> decodeTypedContainerToScalarDescriptor(
+        std::type_index const start_container,
+        std::span<FuzzStepSpec const> const step_specs,
+        std::uint16_t const reduction_selector) {
+    auto const & reg = ElementRegistry::instance();
+    PipelineDescriptor desc;
+    std::type_index terminal_container = start_container;
+
+    auto direct_reds = floatReductionsForContainer(start_container);
+    bool const want_pre_step =
+            direct_reds.empty() || (!step_specs.empty() && (reduction_selector % 2U == 1U));
+
+    if (want_pre_step) {
+        auto candidates =
+                reg.getCompatibleTransformsForContainer(start_container, /*include_multi_input=*/false);
+        std::erase_if(candidates, [&](std::string const & name) {
+            if (name == "SumReductionWithContext" || reg.isExpensiveTransform(name)) {
+                return true;
+            }
+            if (auto const * cm = reg.getContainerMetadata(name)) {
+                return !cm->is_deterministic;
+            }
+            if (auto const * em = reg.getMetadata(name)) {
+                return !em->is_deterministic;
+            }
+            return true;
+        });
+
+        std::vector<std::pair<std::string, std::type_index>> reducible_steps;
+        for (std::string const & cand: candidates) {
+            std::vector<std::string> const one{cand};
+            auto const chain = resolveTypeChain(start_container, one);
+            if (chain.all_valid && !floatReductionsForContainer(chain.output_container_type).empty()) {
+                reducible_steps.emplace_back(cand, chain.output_container_type);
+            }
+        }
+        if (!reducible_steps.empty()) {
+            FuzzStepSpec const s0 =
+                    step_specs.empty() ? FuzzStepSpec{.transform_selector = reduction_selector}
+                                       : step_specs[0];
+            auto const & [chosen_name, out_ctype] =
+                    reducible_steps[static_cast<std::size_t>(s0.transform_selector) %
+                                    reducible_steps.size()];
+            desc.steps.push_back(synthesizeStepFromSchema(reg, chosen_name, s0, 0U));
+            terminal_container = out_ctype;
+            direct_reds = floatReductionsForContainer(terminal_container);
+        }
+    }
+
+    if (direct_reds.empty()) {
+        return std::nullopt;
+    }
+    std::string const & chosen_red =
+            direct_reds[static_cast<std::size_t>(reduction_selector) % direct_reds.size()];
+    desc.range_reduction = makeRangeReductionDescriptor(chosen_red);
+
+    auto loaded = loadPipelineFromDescriptor(desc);
+    if (!loaded || !Transforms::V2::pipelineProducesFloat(start_container, loaded.value())) {
+        return std::nullopt;
+    }
+    return desc;
+}
+
+std::optional<PipelineDescriptor> decodeTypedRowPipelineDescriptor(
+        RowInputDescriptor const & row_input,
+        std::span<FuzzStepSpec const> const step_specs,
+        std::type_index const target_output_type,
+        std::span<std::string const> const sample_target_keys) {
+    std::uint16_t const sel = step_specs.empty() ? 0U : step_specs[0].transform_selector;
+    auto const & reg = ElementRegistry::instance();
+
+    // 1. ContainerCohort row domain -> container-to-scalar reduction
+    if (row_input.entity_kind == EntityKind::ContainerEntity &&
+        row_input.dereferenced_value_type != std::type_index(typeid(TensorData))) {
+        if (target_output_type != std::type_index(typeid(float))) {
+            return std::nullopt;
+        }
+        return decodeTypedContainerToScalarDescriptor(
+                row_input.dereferenced_value_type, step_specs, sel);
+    }
+
+    // 2. 2D TensorData block row domain -> deterministic TensorData -> TensorData container transform
+    if (row_input.dereferenced_value_type == std::type_index(typeid(TensorData))) {
+        if (target_output_type != std::type_index(typeid(TensorData))) {
+            return std::nullopt;
+        }
+        auto cands = reg.getContainerTransformsForInputType(typeid(TensorData));
+        std::erase_if(cands, [&](std::string const & name) {
+            auto const * cm = reg.getContainerMetadata(name);
+            return cm == nullptr || cm->is_multi_input || !cm->is_deterministic ||
+                   cm->is_expensive ||
+                   cm->output_container_type != std::type_index(typeid(TensorData));
+        });
+        std::ranges::sort(cands);
+        if (cands.empty()) {
+            return std::nullopt;
+        }
+        FuzzStepSpec const s0 =
+                step_specs.empty() ? FuzzStepSpec{.transform_selector = sel} : step_specs[0];
+        PipelineDescriptor desc;
+        desc.steps.push_back(synthesizeStepFromSchema(
+                reg, cands[static_cast<std::size_t>(sel) % cands.size()], s0, 0U));
+        return desc;
+    }
+
+    // 3. Element-level 1..2-step chains from row_input -> target_output_type
+    bool const has_sample = !sample_target_keys.empty();
+    std::vector<std::string> step0_cands =
+            sortedDirectElementTransforms(reg, row_input.dereferenced_value_type, has_sample);
+    if (row_input.entity_kind.has_value() &&
+        *row_input.entity_kind != EntityKind::ContainerEntity) {
+        auto const eid_cands = sortedDirectElementTransforms(reg, typeid(EntityId), has_sample);
+        step0_cands.insert(step0_cands.end(), eid_cands.begin(), eid_cands.end());
+        std::ranges::sort(step0_cands);
+        step0_cands.erase(std::ranges::unique(step0_cands).begin(), step0_cands.end());
+    }
+
+    std::vector<std::vector<std::string>> one_step_paths;
+    std::vector<std::vector<std::string>> two_step_paths;
+    for (std::string const & t0: step0_cands) {
+        auto const * m0 = reg.getMetadata(t0);
+        if (m0 == nullptr) {
+            continue;
+        }
+        if (m0->output_type == target_output_type) {
+            one_step_paths.push_back({t0});
+        }
+        for (std::string const & t1:
+             sortedDirectElementTransforms(reg, m0->output_type, has_sample)) {
+            auto const * m1 = reg.getMetadata(t1);
+            if (m1 != nullptr && m1->output_type == target_output_type) {
+                two_step_paths.push_back({t0, t1});
+            }
+        }
+    }
+
+    bool const prefer_two =
+            !two_step_paths.empty() &&
+            (one_step_paths.empty() || (step_specs.size() >= 2U && (sel % 2U == 1U)));
+    auto const & pool = prefer_two ? two_step_paths : one_step_paths;
+    if (pool.empty()) {
+        return std::nullopt;
+    }
+
+    auto const & chosen_path = pool[static_cast<std::size_t>(sel) % pool.size()];
+    PipelineDescriptor desc;
+    for (std::size_t i = 0U; i < chosen_path.size(); ++i) {
+        FuzzStepSpec const s_spec =
+                (i < step_specs.size()) ? step_specs[i]
+                                        : FuzzStepSpec{.transform_selector = static_cast<std::uint16_t>(sel + i)};
+        desc.steps.push_back(
+                synthesizeStepFromSchema(reg, chosen_path[i], s_spec, i, sample_target_keys));
+    }
+    return desc;
+}
+
 std::vector<std::tuple<std::string, FuzzContainerSpec>> collectRegisteredUnaryPipelineJsonSeeds() {
     std::vector<std::tuple<std::string, FuzzContainerSpec>> seeds;
     auto const & reg = ElementRegistry::instance();
@@ -254,8 +517,10 @@ std::vector<std::tuple<std::string, FuzzContainerSpec>> collectRegisteredUnaryPi
                 continue;
             }
             PipelineDescriptor desc;
-            desc.steps = {PipelineStepDescriptor{.step_id = "seed_0", .transform_name = tname}};
-            seeds.emplace_back(savePipelineToJson(desc), make_default_root(dt));
+            if (auto step = makePipelineStepDescriptor(tname, "{}", "seed_0")) {
+                desc.steps.push_back(std::move(*step));
+                seeds.emplace_back(savePipelineToJson(desc), make_default_root(dt));
+            }
         }
     }
 

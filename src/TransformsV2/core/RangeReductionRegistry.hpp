@@ -569,6 +569,35 @@ public:
         return res.has_value() ? std::move(res.value) : std::any{};
     }
 
+    /**
+     * @brief Serialize type-erased parameters for a range reduction into canonical JSON.
+     *
+     * Returns `"{}"` when @p params_any is empty, holds `NoReductionParams`, or has no registered serializer.
+     */
+    [[nodiscard]] std::string serializeParameters(
+            std::string const & reduction_name,
+            std::any const & params_any) const {
+        if (!params_any.has_value()) {
+            return "{}";
+        }
+        std::type_index params_type = params_any.type();
+        if (!reduction_name.empty()) {
+            if (auto const * meta = getMetadata(reduction_name)) {
+                params_type = meta->params_type;
+            }
+        }
+        if (params_type == std::type_index(typeid(NoReductionParams)) ||
+            params_type == std::type_index(typeid(void))) {
+            return "{}";
+        }
+        auto const it = param_serializers_.find(params_type);
+        if (it == param_serializers_.end()) {
+            return "{}";
+        }
+        std::string json = it->second(params_any);
+        return json.empty() ? "{}" : json;
+    }
+
     // ========================================================================
     // Type-Erased Execution (for pipeline use)
     // ========================================================================
@@ -637,6 +666,10 @@ private:
     // Diagnostic parameter deserializers preserving rfl::Error / validateFields() messages
     std::unordered_map<std::type_index, std::function<ParamDeserializationResult(std::string const &)>>
             param_deserializers_with_error_;
+
+    // Parameter serializers (params_type -> canonical JSON string)
+    std::unordered_map<std::type_index, std::function<std::string(std::any const &)>>
+            param_serializers_;
 
     // Type triple to name mapping
     std::unordered_map<ReductionTypeTriple, std::string, ReductionTypeTripleHash> type_to_name_;
