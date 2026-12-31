@@ -10,6 +10,7 @@
 #include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/points.hpp"
 #include "DataManager.hpp"
+#include "DataManager/Replay/OverlayPayloadProvider.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
@@ -19,10 +20,14 @@
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
+#include "TensorDesign/TensorDesignShadowReplay.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "TransformsV2/core/ComputeContext.hpp"
+#include "TransformsV2/extension/PipelineDescriptorBuilder.hpp"
+#include "TransformsV2/io/PipelineLoader.hpp"
 #include "oracle_v2/ContainerDigest.hpp"
 
 #include <algorithm>
@@ -34,6 +39,7 @@
 #include <memory>
 #include <numeric>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <sstream>
 #include <string>
@@ -119,17 +125,82 @@ template<typename RaggedT, typename PerturbFn>
     return DataTypeVariant{std::move(builder).build(src.getTimeFrame())};
 }
 
+void preserveDiscreteEntityIdsIfSameCount(
+        DataTypeVariant const & base,
+        DataTypeVariant & clone) {
+    auto extract_ids = [](DataTypeVariant const & v) -> std::vector<EntityId> {
+        return std::visit(
+                [](auto const & ptr) -> std::vector<EntityId> {
+                    std::vector<EntityId> ids;
+                    if (!ptr) {
+                        return ids;
+                    }
+                    using T = std::decay_t<decltype(*ptr)>;
+                    if constexpr (std::is_same_v<T, PointData> || std::is_same_v<T, LineData> ||
+                                  std::is_same_v<T, MaskData>) {
+                        ids.reserve(ptr->getTotalEntryCount());
+                        for (auto const elem: ptr->elementsView()) {
+                            ids.push_back(elem.id());
+                        }
+                    } else if constexpr (std::is_same_v<T, DigitalEventSeries>) {
+                        if (!ptr->storesRelativeTimes()) {
+                            ids.reserve(ptr->size());
+                            for (std::size_t i = 0U; i < ptr->size(); ++i) {
+                                ids.push_back(ptr->getStoredEntityId(i));
+                            }
+                        }
+                    } else if constexpr (std::is_same_v<T, DigitalIntervalSeries>) {
+                        ids.reserve(ptr->size());
+                        for (std::size_t i = 0U; i < ptr->size(); ++i) {
+                            ids.push_back(ptr->getStoredEntityId(i));
+                        }
+                    }
+                    return ids;
+                },
+                v);
+    };
+
+    std::vector<EntityId> ids = extract_ids(base);
+    if (ids.empty() ||
+        std::ranges::none_of(ids, [](EntityId const id) { return id.isValid(); })) {
+        return;
+    }
+    std::visit(
+            [&ids](auto & ptr) {
+                if (!ptr) {
+                    return;
+                }
+                using T = std::decay_t<decltype(*ptr)>;
+                if constexpr (std::is_same_v<T, PointData> || std::is_same_v<T, LineData> ||
+                              std::is_same_v<T, MaskData>) {
+                    if (ptr->getTotalEntryCount() == ids.size()) {
+                        ptr->assignRevisionEntityIds(nullptr, EntityId{0}, 0U, std::move(ids));
+                    }
+                } else if constexpr (std::is_same_v<T, DigitalEventSeries>) {
+                    if (!ptr->storesRelativeTimes() && ptr->size() == ids.size()) {
+                        ptr->assignRevisionEntityIds(nullptr, EntityId{0}, 0U, std::move(ids));
+                    }
+                } else if constexpr (std::is_same_v<T, DigitalIntervalSeries>) {
+                    if (ptr->size() == ids.size()) {
+                        ptr->assignRevisionEntityIds(nullptr, EntityId{0}, 0U, std::move(ids));
+                    }
+                }
+            },
+            clone);
+}
+
 /// Build an unbound counterfactual copy of @p src with elements at @p perturb_indices perturbed.
 [[nodiscard]] std::optional<DataTypeVariant> cloneWithPerturbedElements(
         DataTypeVariant const & src,
         std::unordered_set<std::size_t> const & perturb_indices,
         std::span<ClockTicksWindow const> forbidden_windows,
-        TimeFrame const * src_clock) {
+        TimeFrame const * src_clock,
+        bool const preserve_count_and_ids = false) {
     if (perturb_indices.empty()) {
         return std::nullopt;
     }
 
-    return std::visit(
+    auto cloned = std::visit(
             [&](auto const & ptr) -> std::optional<DataTypeVariant> {
                 if (!ptr) {
                     return std::nullopt;
@@ -233,7 +304,11 @@ template<typename RaggedT, typename PerturbFn>
                             break;
                         }
                         if (!shifted) {
-                            perturbed = true;// Drop event when no non-colliding shift exists
+                            if (preserve_count_and_ids) {
+                                next_events.push_back(orig);
+                            } else {
+                                perturbed = true;// Drop event when no non-colliding shift exists
+                            }
                         }
                     }
                     if (!perturbed) {
@@ -256,8 +331,12 @@ template<typename RaggedT, typename PerturbFn>
                         if (orig.end.getValue() > orig.start.getValue()) {
                             next_ivs.push_back(TimeFrameInterval{
                                     orig.start, TimeFrameIndex{orig.end.getValue() - 1}});
+                            perturbed = true;
+                        } else if (!preserve_count_and_ids) {
+                            perturbed = true;
+                        } else {
+                            next_ivs.push_back(orig);
                         }
-                        perturbed = true;
                     }
                     if (!perturbed) {
                         return std::nullopt;
@@ -313,6 +392,10 @@ template<typename RaggedT, typename PerturbFn>
                 return std::nullopt;
             },
             src);
+    if (preserve_count_and_ids && cloned.has_value()) {
+        preserveDiscreteEntityIdsIfSameCount(src, *cloned);
+    }
+    return cloned;
 }
 
 [[nodiscard]] bool digestPreserved(
@@ -596,6 +679,675 @@ MetamorphicVerificationReport verifyPipelineMetamorphicLineage(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    return report;
+}
+
+namespace {
+
+using Lineage::OpInputEdge;
+using Lineage::OpInputKind;
+using Lineage::OpNode;
+
+[[nodiscard]] std::vector<std::uint64_t> hashTensorRowCellsCanonical(TensorData const & tensor) {
+    std::size_t const n_rows = tensor.numRows();
+    std::size_t const n_cols = tensor.numColumns();
+    std::vector<float> const flat = tensor.materializeFlat();
+    std::vector<std::uint64_t> out;
+    out.reserve(n_rows);
+    for (std::size_t r = 0U; r < n_rows; ++r) {
+        BitDigest64 h;
+        h.mixU64(n_cols);
+        for (std::size_t c = 0U; c < n_cols; ++c) {
+            h.mixF32Canonical(flat[r * n_cols + c]);
+        }
+        out.push_back(h.value());
+    }
+    return out;
+}
+
+[[nodiscard]] std::optional<std::size_t> findDiscreteElementFlatIndex(
+        DataTypeVariant const & container,
+        EntityId const target_id) {
+    if (!target_id.isValid()) {
+        return std::nullopt;
+    }
+    return std::visit(
+            [target_id](auto const & ptr) -> std::optional<std::size_t> {
+                if (!ptr) {
+                    return std::nullopt;
+                }
+                using T = std::decay_t<decltype(*ptr)>;
+                if constexpr (std::is_same_v<T, PointData> || std::is_same_v<T, LineData> ||
+                              std::is_same_v<T, MaskData>) {
+                    std::size_t idx = 0U;
+                    for (auto const elem: ptr->elementsView()) {
+                        if (elem.id() == target_id) {
+                            return idx;
+                        }
+                        ++idx;
+                    }
+                } else if constexpr (std::is_same_v<T, DigitalEventSeries>) {
+                    for (std::size_t i = 0U; i < ptr->size(); ++i) {
+                        if (ptr->getStoredEntityId(i) == target_id) {
+                            return i;
+                        }
+                    }
+                } else if constexpr (std::is_same_v<T, DigitalIntervalSeries>) {
+                    for (std::size_t i = 0U; i < ptr->size(); ++i) {
+                        if (ptr->getStoredEntityId(i) == target_id) {
+                            return i;
+                        }
+                    }
+                }
+                return std::nullopt;
+            },
+            container);
+}
+
+[[nodiscard]] std::vector<std::optional<ClockTicksWindow>> extractTensorRowQueryWindows(
+        DataManager const & dm,
+        EntityRegistry const & reg,
+        TensorData const & tensor,
+        TimeFrame const * const dst_clock) {
+    std::size_t const n = tensor.numRows();
+    std::vector<std::optional<ClockTicksWindow>> out(n, std::nullopt);
+    auto const & rows = tensor.rows();
+
+    switch (rows.type()) {
+        case RowType::TimeFrameIndex: {
+            auto const & ts = rows.timeStorage();
+            TimeFrame const * const tf =
+                    rows.timeFrame() ? rows.timeFrame().get() : dst_clock;
+            for (std::size_t r = 0U; r < n; ++r) {
+                ClockTicks const tick = frameIndexToClockTicks(ts.getTimeFrameIndexAt(r), tf);
+                out[r] = ClockTicksWindow{.start = tick, .end = tick};
+            }
+            break;
+        }
+        case RowType::Interval: {
+            auto const ivs = rows.intervals();
+            TimeFrame const * const tf =
+                    rows.timeFrame() ? rows.timeFrame().get() : dst_clock;
+            for (std::size_t r = 0U; r < n; ++r) {
+                ClockTicks const s = frameIndexToClockTicks(ivs[r].start, tf);
+                ClockTicks const e = frameIndexToClockTicks(ivs[r].end, tf);
+                out[r] = ClockTicksWindow{.start = std::min(s, e), .end = std::max(s, e)};
+            }
+            break;
+        }
+        case RowType::EntityId: {
+            auto const ids = rows.entityIds();
+            std::vector<ResolvedEntityRouting> routing(n);
+            reg.resolveBatchRouting(ids, routing);
+            for (std::size_t r = 0U; r < n; ++r) {
+                if (!routing[r].alive || routing[r].kind == EntityKind::ContainerEntity ||
+                    routing[r].kind == EntityKind::TimeFrameEntity) {
+                    continue;
+                }
+                if (routing[r].kind == EntityKind::IntervalEntity &&
+                    routing[r].owner_container_id.isValid()) {
+                    if (auto const iv_s = dm.getData<DigitalIntervalSeries>(
+                                routing[r].owner_container_id)) {
+                        if (auto const iv = iv_s->getIntervalByEntityId(ids[r])) {
+                            out[r] = ClockTicksWindow{
+                                    .start = std::min(iv->start, iv->end),
+                                    .end = std::max(iv->start, iv->end)};
+                            continue;
+                        }
+                    }
+                }
+                if (auto const tick = dm.resolveEntityClockTicks(ids[r])) {
+                    out[r] = ClockTicksWindow{.start = *tick, .end = *tick};
+                }
+            }
+            break;
+        }
+        case RowType::Ordinal:
+            break;
+    }
+    return out;
+}
+
+[[nodiscard]] std::vector<ClockTicksWindow> buildExternalHoldWindows(
+        DataTypeVariant const & payload,
+        std::span<ClockTicksWindow const> const elem_windows,
+        TimeFrame const * const clock) {
+    std::vector<ClockTicksWindow> hold(elem_windows.begin(), elem_windows.end());
+    if (std::holds_alternative<std::shared_ptr<AnalogTimeSeries>>(payload)) {
+        for (std::size_t i = 0U; i + 1U < hold.size(); ++i) {
+            std::int64_t const next_start = elem_windows[i + 1U].start.getValue();
+            if (next_start > hold[i].end.getValue()) {
+                hold[i].end = ClockTicks{next_start - 1};
+            }
+        }
+        return hold;
+    }
+    if (auto const * pts = std::get_if<std::shared_ptr<PointData>>(&payload);
+        pts != nullptr && *pts && clock != nullptr && clock->getTotalFrameCount() > 1) {
+        int const total_frames = clock->getTotalFrameCount();
+        std::size_t i = 0U;
+        for (auto const elem: (*pts)->elementsView()) {
+            std::int64_t const f_next = elem.time().getValue() + 1;
+            if (i < hold.size() && f_next >= 0 && f_next < total_frames) {
+                std::int64_t const next_tick =
+                        clock->getTimeAtIndex(TimeFrameIndex{f_next}).getValue();
+                if (next_tick > hold[i].end.getValue()) {
+                    hold[i].end = ClockTicks{next_tick - 1};
+                }
+            }
+            ++i;
+        }
+    }
+    return hold;
+}
+
+struct TensorDagRootInfo {
+    VersionedEntityId vid{};
+    DataTypeVariant payload{};
+    std::shared_ptr<TimeFrame> clock{};
+    std::vector<ClockTicksWindow> elem_windows{};
+    std::vector<ClockTicksWindow> external_hold_windows{};
+    bool feeds_slot0 = false;
+    bool feeds_external_slot = false;
+    bool slot0_has_temporal_stencil = false;
+    std::unordered_set<std::size_t> cohort_rows{};
+};
+
+struct IntermediateOpReplayEntry {
+    VersionedEntityId target_vid{};
+    OpNode op{};
+    std::unordered_set<EntityId> upstream_root_ids{};
+};
+
+void setPayloadTimeFrameIfUnset(
+        DataTypeVariant & payload,
+        std::shared_ptr<TimeFrame> const & clock) {
+    if (!clock) {
+        return;
+    }
+    std::visit(
+            [&clock](auto & ptr) {
+                if (!ptr) {
+                    return;
+                }
+                if constexpr (requires {
+                                  ptr->getTimeFrame();
+                                  ptr->setTimeFrame(clock);
+                              }) {
+                    if (!ptr->getTimeFrame()) {
+                        ptr->setTimeFrame(clock);
+                    }
+                }
+            },
+            payload);
+}
+
+[[nodiscard]] bool replayIntermediateOpIntoOverlay(
+        DataManager const & dm,
+        EntityRegistry const & reg,
+        IntermediateOpReplayEntry const & entry,
+        OverlayPayloadProvider & overlay) {
+    if (!entry.op.steps.empty() && entry.op.steps.front().operation_name == "TensorDesign") {
+        auto sub_td = TensorDesign::CompiledTensorDesignShadowOp::compile(entry.op, dm);
+        if (!sub_td.has_value()) {
+            return false;
+        }
+        auto sub_res = sub_td->evaluate(overlay);
+        if (!sub_res.has_value() || !*sub_res) {
+            return false;
+        }
+        overlay.putPayload(entry.target_vid, DataTypeVariant{*sub_res});
+        return true;
+    }
+
+    std::optional<VersionedEntityId> in_vid;
+    for (OpInputEdge const & in_edge: entry.op.inputs) {
+        if (in_edge.kind == OpInputKind::DataContainer && in_edge.input_slot_idx == 0U &&
+            in_edge.source.id.isValid()) {
+            in_vid = in_edge.source;
+            break;
+        }
+    }
+    if (!in_vid.has_value()) {
+        return false;
+    }
+    auto const in_payload = overlay.getPayload(*in_vid);
+    if (!in_payload.has_value()) {
+        return false;
+    }
+
+    Transforms::V2::Examples::PipelineDescriptor desc;
+    for (std::size_t i = 0U; i < entry.op.steps.size(); ++i) {
+        auto step_desc = Transforms::V2::makePipelineStepDescriptor(
+                entry.op.steps[i].operation_name,
+                entry.op.steps[i].params_json,
+                "s_" + std::to_string(i));
+        if (!step_desc.has_value()) {
+            return false;
+        }
+        desc.steps.push_back(std::move(*step_desc));
+    }
+    auto loaded = Transforms::V2::Examples::loadPipelineFromDescriptor(desc);
+    if (!loaded) {
+        return false;
+    }
+
+    Transforms::V2::ComputeContext ctx;
+    ctx.payload_provider = &overlay;
+    ctx.entity_registry = &reg;
+    auto out_res = Transforms::V2::executePipeline(*in_payload, loaded.value(), ctx);
+    if (!out_res.has_value()) {
+        return false;
+    }
+
+    if (auto const meta = reg.containerMeta(entry.target_vid.id);
+        meta.has_value() && meta->clock_entity_id.isValid()) {
+        setPayloadTimeFrameIfUnset(*out_res, dm.getClock(meta->clock_entity_id));
+    }
+    if (auto const base_mid = dm.getPayload(entry.target_vid); base_mid.has_value()) {
+        preserveDiscreteEntityIdsIfSameCount(*base_mid, *out_res);
+    }
+    overlay.putPayload(entry.target_vid, std::move(*out_res));
+    return true;
+}
+
+}// namespace
+
+MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
+        DataManager const & dm,
+        EntityId const tensor_container_id,
+        std::mt19937_64 & rng,
+        std::size_t const max_sampled_rows) {
+    MetamorphicVerificationReport report;
+
+    EntityRegistry const * const reg = dm.entityRegistry();
+    if (reg == nullptr) {
+        report.ok = false;
+        report.violations.emplace_back("DataManager has null EntityRegistry");
+        return report;
+    }
+    auto const dst_tensor = dm.getData<TensorData>(tensor_container_id);
+    if (!dst_tensor) {
+        report.ok = false;
+        report.violations.emplace_back("Target designed TensorData container not found");
+        return report;
+    }
+    std::size_t const n_rows = dst_tensor->numRows();
+    std::size_t const n_cols = dst_tensor->numColumns();
+    if (n_rows == 0U || n_cols == 0U) {
+        return report;
+    }
+
+    VersionedEntityId const dst_vid = reg->versionedId(tensor_container_id);
+    auto const td_op_opt = reg->findProducerOp(dst_vid);
+    if (!td_op_opt.has_value() || td_op_opt->steps.empty() ||
+        td_op_opt->steps.front().operation_name != "TensorDesign") {
+        report.ok = false;
+        report.violations.emplace_back("Target TensorData is missing a 'TensorDesign' producer OpNode");
+        return report;
+    }
+    OpOutputEdge const * td_out_edge = nullptr;
+    for (OpOutputEdge const & e: td_op_opt->outputs) {
+        if (e.target == dst_vid) {
+            td_out_edge = &e;
+            break;
+        }
+    }
+    if (td_out_edge == nullptr) {
+        report.ok = false;
+        report.violations.emplace_back("TensorDesign OpNode is missing matching OpOutputEdge");
+        return report;
+    }
+
+    auto const shadow_op = TensorDesign::CompiledTensorDesignShadowOp::compile(*td_op_opt, dm);
+    if (!shadow_op.has_value()) {
+        report.ok = false;
+        report.violations.emplace_back("CompiledTensorDesignShadowOp::compile failed");
+        return report;
+    }
+
+    // Detect ContainerCohort vs ElementGroup vs DataContainer/TimeFrame row structure
+    std::vector<VersionedEntityId> slot0_data_vids;
+    for (OpInputEdge const & in_e: td_op_opt->inputs) {
+        if (in_e.kind == OpInputKind::DataContainer && in_e.input_slot_idx == 0U &&
+            in_e.source.id.isValid()) {
+            slot0_data_vids.push_back(in_e.source);
+        }
+    }
+    bool is_container_cohort = false;
+    bool is_element_group = false;
+    if (dst_tensor->rowType() == RowType::EntityId) {
+        auto const row_ids = dst_tensor->rows().entityIds();
+        if (!row_ids.empty()) {
+            auto const slot0_meta = reg->getSlotIfAlive(row_ids.front());
+            is_container_cohort =
+                    slot0_meta.has_value() && slot0_meta->kind == EntityKind::ContainerEntity &&
+                    slot0_data_vids.size() == n_rows;
+            is_element_group =
+                    !is_container_cohort &&
+                    std::holds_alternative<Lineage::PiecewiseRunMap>(td_out_edge->mapping) &&
+                    std::get<Lineage::PiecewiseRunMap>(td_out_edge->mapping).runs().empty() &&
+                    std::get<Lineage::PiecewiseRunMap>(td_out_edge->mapping).outliers().empty();
+        }
+    }
+
+    // Iteratively walk upstream DataContainer DAG (filtering out TimeFrameClock and ConditionFactor edges)
+    std::unordered_map<EntityId, TensorDagRootInfo> roots_by_id;
+    std::vector<IntermediateOpReplayEntry> intermediate_ops;
+    std::unordered_set<EntityId> visited_intermediate;
+    std::unordered_map<EntityId, std::unordered_set<EntityId>> leaf_roots_by_node;
+
+    struct DagWalkFrame {
+        VersionedEntityId curr_vid{};
+        bool via_slot0 = false;
+        bool via_ext = false;
+        bool temporal_on_path = false;
+        std::optional<std::size_t> cohort_row{};
+        bool expanded = false;
+        std::optional<OpNode> prod{};
+        std::vector<VersionedEntityId> data_parents{};
+    };
+
+    auto collect_branch_iterative = [&](VersionedEntityId const start_vid,
+                                        bool const via_slot0,
+                                        bool const via_ext,
+                                        bool const initial_temporal,
+                                        std::optional<std::size_t> const cohort_row) {
+        std::vector<DagWalkFrame> stack;
+        stack.push_back(DagWalkFrame{
+                .curr_vid = start_vid,
+                .via_slot0 = via_slot0,
+                .via_ext = via_ext,
+                .temporal_on_path = initial_temporal,
+                .cohort_row = cohort_row});
+
+        while (!stack.empty()) {
+            DagWalkFrame frame = std::move(stack.back());
+            stack.pop_back();
+
+            if (frame.expanded) {
+                std::unordered_set<EntityId> leaf_roots;
+                for (VersionedEntityId const p_vid: frame.data_parents) {
+                    if (auto const it = leaf_roots_by_node.find(p_vid.id);
+                        it != leaf_roots_by_node.end()) {
+                        leaf_roots.insert(it->second.begin(), it->second.end());
+                    }
+                }
+                leaf_roots_by_node[frame.curr_vid.id].insert(leaf_roots.begin(), leaf_roots.end());
+                if (frame.prod.has_value() &&
+                    visited_intermediate.insert(frame.curr_vid.id).second) {
+                    intermediate_ops.push_back(IntermediateOpReplayEntry{
+                            .target_vid = frame.curr_vid,
+                            .op = std::move(*frame.prod),
+                            .upstream_root_ids = std::move(leaf_roots)});
+                }
+                continue;
+            }
+
+            frame.prod = reg->findProducerOp(frame.curr_vid);
+            bool step_has_temporal = frame.temporal_on_path;
+            if (frame.prod.has_value()) {
+                for (OpOutputEdge const & oe: frame.prod->outputs) {
+                    if (oe.target == frame.curr_vid &&
+                        !std::holds_alternative<PointwiseCoupling>(oe.stencil)) {
+                        step_has_temporal = true;
+                    }
+                }
+                for (OpInputEdge const & ie: frame.prod->inputs) {
+                    if (ie.kind == OpInputKind::DataContainer && ie.source.id.isValid()) {
+                        frame.data_parents.push_back(ie.source);
+                    }
+                }
+            }
+
+            if (!frame.prod.has_value() || frame.data_parents.empty()) {
+                auto const payload_opt = dm.getPayload(frame.curr_vid);
+                if (!payload_opt.has_value()) {
+                    continue;
+                }
+                auto [it, inserted] = roots_by_id.try_emplace(frame.curr_vid.id);
+                if (inserted) {
+                    it->second.vid = frame.curr_vid;
+                    it->second.payload = *payload_opt;
+                    if (auto const meta = reg->containerMeta(frame.curr_vid.id);
+                        meta.has_value() && meta->clock_entity_id.isValid()) {
+                        it->second.clock = dm.getClock(meta->clock_entity_id);
+                    }
+                    it->second.elem_windows =
+                            extractElementClockTicksWindows(*payload_opt, it->second.clock.get());
+                    it->second.external_hold_windows = buildExternalHoldWindows(
+                            *payload_opt, it->second.elem_windows, it->second.clock.get());
+                }
+                it->second.feeds_slot0 = it->second.feeds_slot0 || frame.via_slot0;
+                it->second.feeds_external_slot = it->second.feeds_external_slot || frame.via_ext;
+                it->second.slot0_has_temporal_stencil =
+                        it->second.slot0_has_temporal_stencil ||
+                        (frame.via_slot0 && step_has_temporal);
+                if (frame.cohort_row.has_value()) {
+                    it->second.cohort_rows.insert(*frame.cohort_row);
+                }
+                leaf_roots_by_node[frame.curr_vid.id].insert(frame.curr_vid.id);
+                continue;
+            }
+
+            std::vector<VersionedEntityId> const parents = frame.data_parents;
+            frame.expanded = true;
+            stack.push_back(std::move(frame));
+            for (VersionedEntityId const p_vid: std::views::reverse(parents)) {
+                stack.push_back(DagWalkFrame{
+                        .curr_vid = p_vid,
+                        .via_slot0 = via_slot0,
+                        .via_ext = via_ext,
+                        .temporal_on_path = step_has_temporal,
+                        .cohort_row = cohort_row});
+            }
+        }
+    };
+
+    bool const td_has_temporal_stencil =
+            !std::holds_alternative<PointwiseCoupling>(td_out_edge->stencil);
+    bool const has_only_slot0_data_inputs =
+            std::ranges::none_of(td_op_opt->inputs, [](OpInputEdge const & e) {
+                return e.kind == OpInputKind::DataContainer && e.input_slot_idx != 0U;
+            });
+    std::size_t slot0_ord = 0U;
+    for (OpInputEdge const & in_e: td_op_opt->inputs) {
+        if (in_e.kind != OpInputKind::DataContainer || !in_e.source.id.isValid()) {
+            continue;
+        }
+        bool const is_s0 = (in_e.input_slot_idx == 0U);
+        std::optional<std::size_t> cohort_r;
+        if (is_s0 && is_container_cohort) {
+            cohort_r = slot0_ord;
+        }
+        if (is_s0) {
+            ++slot0_ord;
+        }
+        collect_branch_iterative(
+                in_e.source,
+                is_s0,
+                !is_s0,
+                is_s0 && td_has_temporal_stencil && has_only_slot0_data_inputs,
+                cohort_r);
+    }
+
+    if (roots_by_id.empty()) {
+        return report;
+    }
+
+    std::shared_ptr<TimeFrame> const dst_clock = [&]() -> std::shared_ptr<TimeFrame> {
+        if (auto const meta = reg->containerMeta(tensor_container_id);
+            meta.has_value() && meta->clock_entity_id.isValid()) {
+            return dm.getClock(meta->clock_entity_id);
+        }
+        return nullptr;
+    }();
+    auto const clock_lookup = [&dm](EntityId const clock_id) -> std::shared_ptr<TimeFrame const> {
+        return dm.getClock(clock_id);
+    };
+
+    auto const row_windows = extractTensorRowQueryWindows(dm, *reg, *dst_tensor, dst_clock.get());
+    auto const base_row_digests = hashTensorRowCellsCanonical(*dst_tensor);
+    auto const sampled_rows =
+            sampleIndices(n_rows, std::max<std::size_t>(1U, max_sampled_rows), rng);
+
+    std::vector<EntityId> sorted_root_ids;
+    sorted_root_ids.reserve(roots_by_id.size());
+    for (auto const & [rid, _]: roots_by_id) {
+        sorted_root_ids.push_back(rid);
+    }
+    std::ranges::sort(sorted_root_ids, [](EntityId const a, EntityId const b) { return a.id < b.id; });
+
+    for (std::size_t const j: sampled_rows) {
+        ++report.sampled_outputs_checked;
+        ClockTicksWindow const probe_win =
+                row_windows[j].value_or(ClockTicksWindow{.start = ClockTicks{0}, .end = ClockTicks{0}});
+        ClockTicksWindow const base_inf =
+                reg->resolveInfluenceWindow(dst_vid, probe_win, clock_lookup);
+        if (base_inf.couples_entire_session) {
+            ++report.global_coupling_outputs;
+            continue;
+        }
+
+        auto const slot0_roots_j = reg->resolveElementToRoots(dst_vid, j);
+
+        // Also resolve direct EntityId owner ancestry (ElementGroup & borrowed/foreign-key EntityIds)
+        std::vector<std::pair<VersionedEntityId, std::size_t>> eid_owner_roots_j;
+        if (dst_tensor->rowType() == RowType::EntityId) {
+            EntityId const row_eid = dst_tensor->rows().entityIds()[j];
+            std::vector<ResolvedEntityRouting> one_route(1U);
+            reg->resolveBatchRouting(std::span<EntityId const>{&row_eid, 1U}, one_route);
+            if (one_route[0].alive && one_route[0].owner_container_id.isValid() &&
+                one_route[0].kind != EntityKind::ContainerEntity) {
+                VersionedEntityId const owner_vid =
+                        reg->versionedId(one_route[0].owner_container_id);
+                if (auto const owner_pay = dm.getPayload(owner_vid); owner_pay.has_value()) {
+                    if (auto const flat_idx = findDiscreteElementFlatIndex(*owner_pay, row_eid)) {
+                        auto resolved = reg->resolveElementToRoots(owner_vid, *flat_idx);
+                        eid_owner_roots_j.insert(
+                                eid_owner_roots_j.end(), resolved.begin(), resolved.end());
+                    }
+                }
+            }
+        }
+
+        for (EntityId const root_id: sorted_root_ids) {
+            TensorDagRootInfo const & root = roots_by_id.at(root_id);
+            std::size_t const n_src = containerElementCount(root.payload);
+            if (n_src == 0U || root.elem_windows.size() != n_src) {
+                continue;
+            }
+
+            ClockTicksWindow inf_win = base_inf;
+            if (row_windows[j].has_value()) {
+                ClockTicksWindow const local_dilated = Lineage::dilateBackwardSupport(
+                        *row_windows[j], td_out_edge->stencil, root.clock.get());
+                inf_win.start = std::min(inf_win.start, local_dilated.start);
+                inf_win.end = std::max(inf_win.end, local_dilated.end);
+            }
+
+            std::unordered_set<std::size_t> claimed;
+            if (root.feeds_slot0) {
+                if (is_container_cohort) {
+                    if (root.cohort_rows.contains(j)) {
+                        for (std::size_t s = 0U; s < n_src; ++s) {
+                            claimed.insert(s);
+                        }
+                    }
+                } else {
+                    if (!is_element_group) {
+                        for (auto const & [r_vid, r_idx]: slot0_roots_j) {
+                            if (r_vid.id == root.vid.id && r_idx < n_src) {
+                                claimed.insert(r_idx);
+                            }
+                        }
+                    }
+                    for (auto const & [r_vid, r_idx]: eid_owner_roots_j) {
+                        if (r_vid.id == root.vid.id && r_idx < n_src) {
+                            claimed.insert(r_idx);
+                        }
+                    }
+                    if (root.slot0_has_temporal_stencil && row_windows[j].has_value()) {
+                        for (std::size_t s = 0U; s < n_src; ++s) {
+                            if (inf_win.overlaps(root.elem_windows[s])) {
+                                claimed.insert(s);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (root.feeds_external_slot) {
+                if (row_windows[j].has_value()) {
+                    for (std::size_t s = 0U; s < n_src; ++s) {
+                        if (inf_win.overlaps(root.external_hold_windows[s])) {
+                            claimed.insert(s);
+                        }
+                    }
+                } else if (j < n_src) {
+                    claimed.insert(j);
+                }
+            }
+
+            std::unordered_set<std::size_t> non_ancestors;
+            for (std::size_t s = 0U; s < n_src; ++s) {
+                if (!claimed.contains(s)) {
+                    non_ancestors.insert(s);
+                }
+            }
+            if (non_ancestors.empty()) {
+                continue;
+            }
+
+            std::vector<ClockTicksWindow> forbidden;
+            if ((root.feeds_external_slot || root.slot0_has_temporal_stencil) &&
+                row_windows[j].has_value()) {
+                forbidden.push_back(inf_win);
+            }
+
+            auto const root_prime = cloneWithPerturbedElements(
+                    root.payload, non_ancestors, forbidden, root.clock.get(),
+                    /*preserve_count_and_ids=*/true);
+            if (!root_prime.has_value()) {
+                continue;
+            }
+
+            OverlayPayloadProvider overlay(&dm);
+            overlay.putPayload(root.vid, *root_prime);
+
+            bool replay_ok = true;
+            for (IntermediateOpReplayEntry const & mid: intermediate_ops) {
+                if (mid.upstream_root_ids.contains(root.vid.id)) {
+                    if (!replayIntermediateOpIntoOverlay(dm, *reg, mid, overlay)) {
+                        replay_ok = false;
+                        break;
+                    }
+                }
+            }
+            if (!replay_ok) {
+                continue;
+            }
+
+            auto const cf_tensor = shadow_op->evaluate(overlay);
+            if (!cf_tensor.has_value() || !*cf_tensor) {
+                continue;
+            }
+
+            auto const cf_row_digests = hashTensorRowCellsCanonical(**cf_tensor);
+            ++report.law_m1_checks;
+            bool const same_row_count = (cf_row_digests.size() == n_rows);
+            if (!digestPreserved(
+                        base_row_digests[j], j, n_rows, !same_row_count, cf_row_digests)) {
+                report.ok = false;
+                report.violations.push_back(
+                        "TensorDesign Law M1 violation at row=" + std::to_string(j) +
+                        " when perturbing " + std::to_string(non_ancestors.size()) +
+                        " non-ancestor element(s) in root container EntityId{" +
+                        std::to_string(root.vid.id.id) + "}");
             }
         }
     }

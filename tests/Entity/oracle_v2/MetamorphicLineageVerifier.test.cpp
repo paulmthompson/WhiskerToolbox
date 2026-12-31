@@ -11,29 +11,43 @@
 #include "DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/Lineage/CouplingStencil.hpp"
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "TensorDesign/CompiledTensorDesignPlan.hpp"
+#include "TensorDesign/TensorDesignBuilder.hpp"
+#include "TensorDesign/TensorDesignSpec.hpp"
+#include "Tensors/TensorData.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TransformsV2/Commands/RunTransformsV2Pipeline.hpp"
 #include "TransformsV2/algorithms/AnalogDifference/AnalogDifference.hpp"
 #include "TransformsV2/algorithms/EventToInterval/EventToInterval.hpp"
 #include "TransformsV2/algorithms/ImputeShortGaps/ImputeShortGaps.hpp"
+#include "TransformsV2/algorithms/IntervalMetric/IntervalMetric.hpp"
+#include "TransformsV2/algorithms/IntervalToTick/IntervalToTick.hpp"
+#include "TransformsV2/algorithms/LineLength/LineLength.hpp"
 #include "TransformsV2/algorithms/LineSubsegment/LineSubsegment.hpp"
 #include "TransformsV2/algorithms/MaskToLine/MaskToLine.hpp"
 #include "TransformsV2/algorithms/PruneOverlappingIntervals/PruneOverlappingIntervals.hpp"
+#include "TransformsV2/algorithms/SampleAtTick/SampleAtTick.hpp"
 #include "TransformsV2/algorithms/Temporal/NormalizeTime.hpp"
+#include "TransformsV2/algorithms/TensorWhitening/TensorWhitening.hpp"
+#include "TransformsV2/algorithms/TickToInterval/TickToInterval.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/ElementRegistryRegistration.hpp"
 #include "TransformsV2/core/PipelineError.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
+#include "TransformsV2/extension/PipelineDescriptorBuilder.hpp"
+#include "TransformsV2/extension/RangeReductionTypes.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
 #include "oracle_v2/IdentitySnapshot.hpp"
+#include "stochastic/TensorDesignFuzzFixtures.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -678,4 +692,317 @@ TEST_CASE("ShadowOracle Fault Injection - RunTransformsV2Pipeline and metamorphi
 
     std::error_code ec;
     (void) std::filesystem::remove(tmp_path, ec);
+}
+
+TEST_CASE("ShadowOracle Metamorphic - TensorDesign multi-hop cell lineage, cross-clock windows, and cohorts",
+          "[entity][oracle_v2][metamorphic][tensor_design]") {
+    using Neuralyzer::Entity::OracleV2::verifyTensorDesignMetamorphicLineage;
+    using Neuralyzer::TensorDesign::ColumnSpec;
+    using Neuralyzer::TensorDesign::CompiledTensorDesignPlan;
+    using Neuralyzer::TensorDesign::DesignSpec;
+    using Neuralyzer::TensorDesign::populateDataManager;
+    using Neuralyzer::TensorDesign::RowSourceKind;
+    using Neuralyzer::Transforms::V2::exportPipelineToDescriptor;
+    using Neuralyzer::Transforms::V2::NoReductionParams;
+
+    SECTION("2-hop EventToInterval -> TensorDesign and cross-clock GatherResult windows allocate 0 registry slots") {
+        DataManager dm;
+        dm.removeTime(TimeKey("time"));
+        dm.setTime(TimeKey("time"), makeStrideClock(40U, 10));
+        dm.setTime(TimeKey("fast_clk"), makeStrideClock(80U, 5));
+
+        dm.setData(
+                "ev_a",
+                std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{4}, TimeFrameIndex{12}, TimeFrameIndex{24}, TimeFrameIndex{35}}),
+                TimeKey("time"));
+        dm.setData(
+                "ev_fast",
+                std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{1}, TimeFrameIndex{8}, TimeFrameIndex{25},
+                        TimeFrameIndex{48}, TimeFrameIndex{75}}),
+                TimeKey("fast_clk"));
+
+        std::vector<float> fast_vals(80, 0.0f);
+        std::vector<TimeFrameIndex> fast_tfi;
+        for (int i = 0; i < 80; ++i) {
+            fast_vals[static_cast<std::size_t>(i)] = static_cast<float>(i) * 2.0f + 1.0f;
+            fast_tfi.emplace_back(i);
+        }
+        dm.setData(
+                "ana_fast",
+                std::make_shared<AnalogTimeSeries>(std::move(fast_vals), std::move(fast_tfi)),
+                TimeKey("fast_clk"));
+
+        // Hop 1: ev_a -> EventToInterval(pre=1, post=2) -> hop_iv
+        TransformPipeline e2i_pipe;
+        e2i_pipe.addStep(
+                "EventToInterval",
+                Neuralyzer::Transforms::V2::Examples::EventToIntervalParams{
+                        .pre_expansion = TimeFrameIndex{1},
+                        .post_expansion = TimeFrameIndex{2}});
+        {
+            commands::CommandGuard const guard;
+            PipelineExecutionProvenance prov;
+            REQUIRE(executeAndStoreDerived(
+                            dm,
+                            DerivedPipelineTarget{.src_key = "ev_a", .dst_key = "hop_iv"},
+                            e2i_pipe,
+                            prov)
+                            .isValid());
+        }
+
+        // Hop 2: hop_iv -> TensorDesign (direct IntervalMetric + cross-clock ev_fast & ana_fast gathers)
+        TransformPipeline dur_pipe;
+        dur_pipe.addStep(
+                "IntervalMetric",
+                Neuralyzer::Transforms::V2::IntervalMetricParams{
+                        .metric = Neuralyzer::Transforms::V2::IntervalScalarMetric::DurationTicks});
+        TransformPipeline cnt_pipe;
+        cnt_pipe.setRangeReductionErased("EventCount", std::any{NoReductionParams{}});
+        TransformPipeline mean_pipe;
+        mean_pipe.setRangeReductionErased("MeanValue", std::any{NoReductionParams{}});
+
+        DesignSpec spec;
+        spec.tensor_key = "td_2hop_ev";
+        spec.output_time_key = "time";
+        spec.row_source.kind = RowSourceKind::DataContainer;
+        spec.row_source.data_key = "hop_iv";
+        ColumnSpec c0;
+        c0.name = "dur";
+        c0.pipeline = exportPipelineToDescriptor(dur_pipe).value();
+        ColumnSpec c1;
+        c1.name = "fast_cnt";
+        c1.source_key = "ev_fast";
+        c1.pipeline = exportPipelineToDescriptor(cnt_pipe).value();
+        ColumnSpec c2;
+        c2.name = "fast_mean";
+        c2.source_key = "ana_fast";
+        c2.pipeline = exportPipelineToDescriptor(mean_pipe).value();
+        spec.columns = {std::move(c0), std::move(c1), std::move(c2)};
+        REQUIRE(populateDataManager(dm, spec));
+
+        IdentitySnapshot before;
+        IdentitySnapshot after;
+        captureIdentitySnapshotInto(dm, before);
+
+        std::mt19937_64 rng(0x4A201ULL);// NOLINT(cert-msc51-cpp)
+        auto const report =
+                verifyTensorDesignMetamorphicLineage(dm, dm.resolveDataKey("td_2hop_ev"), rng);
+        INFO(report.formatReport());
+        CHECK(report.ok);
+        CHECK(report.sampled_outputs_checked == 4U);
+        CHECK(report.law_m1_checks >= 8U);
+
+        captureIdentitySnapshotInto(dm, after);
+        CHECK(before.max_allocated_entity_id == after.max_allocated_entity_id);
+        CHECK(before == after);
+    }
+
+    SECTION("2-hop MaskToLine -> TensorDesign isolates same-frame sibling masks via resolveElementToRoots") {
+        DataManager dm;
+        dm.removeTime(TimeKey("time"));
+        dm.setTime(TimeKey("time"), makeStrideClock(30U, 10));
+
+        auto mask_builder = MaskData::builder();
+        // Two distinct masks on the SAME frame 5, plus masks on frames 12 and 20
+        mask_builder.append(TimeFrameIndex{5}, makeHorizontalBarMask(10U, 4U));
+        mask_builder.append(TimeFrameIndex{5}, makeHorizontalBarMask(40U, 20U));
+        mask_builder.append(TimeFrameIndex{12}, makeHorizontalBarMask(25U, 8U));
+        mask_builder.append(TimeFrameIndex{20}, makeHorizontalBarMask(60U, 14U));
+        dm.setData("mask_a", std::move(mask_builder).build(dm.getTime(TimeKey("time"))), TimeKey("time"));
+
+        TransformPipeline m2l_pipe;
+        m2l_pipe.addStep("MaskToLine", MaskToLineParams{});
+        {
+            commands::CommandGuard const guard;
+            PipelineExecutionProvenance prov;
+            REQUIRE(executeAndStoreDerived(
+                            dm,
+                            DerivedPipelineTarget{.src_key = "mask_a", .dst_key = "hop_line"},
+                            m2l_pipe,
+                            prov)
+                            .isValid());
+        }
+
+        TransformPipeline len_pipe;
+        len_pipe.addStep("ExtractLineSubsegment", LineSubsegmentParams{});
+        len_pipe.addStep("CalculateLineLength");
+
+        DesignSpec spec;
+        spec.tensor_key = "td_2hop_mask";
+        spec.output_time_key = "time";
+        spec.row_source.kind = RowSourceKind::DataContainer;
+        spec.row_source.data_key = "hop_line";
+        ColumnSpec len_col;
+        len_col.name = "sub_len";
+        len_col.pipeline = exportPipelineToDescriptor(len_pipe).value();
+        spec.columns = {std::move(len_col)};
+        REQUIRE(populateDataManager(dm, spec));
+
+        std::mt19937_64 rng(0x4A202ULL);// NOLINT(cert-msc51-cpp)
+        auto const report =
+                verifyTensorDesignMetamorphicLineage(dm, dm.resolveDataKey("td_2hop_mask"), rng);
+        INFO(report.formatReport());
+        CHECK(report.ok);
+        CHECK(report.law_m1_checks == 4U);
+    }
+
+    SECTION("ContainerCohort per-row isolation, GlobalMomentCoupling skip, and under-reported stencil detection") {
+        DataManager dm;
+        dm.removeTime(TimeKey("time"));
+        dm.setTime(TimeKey("time"), makeStrideClock(50U, 10));
+
+        dm.setData(
+                "unit_0",
+                std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{2}, TimeFrameIndex{10}, TimeFrameIndex{20}}),
+                TimeKey("time"));
+        dm.setData(
+                "unit_1",
+                std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{5}, TimeFrameIndex{15}}),
+                TimeKey("time"));
+        dm.setData(
+                "unit_2",
+                std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{8}, TimeFrameIndex{18}, TimeFrameIndex{28}, TimeFrameIndex{38}}),
+                TimeKey("time"));
+
+        auto & groups = dm.getEntityRegistry()->groupManager();
+        GroupId const cohort_gid =
+                groups.createContainerCohort("units", DM_DataType::DigitalEvent);
+        std::vector<EntityId> const cohort_members = {
+                dm.resolveDataKey("unit_0"),
+                dm.resolveDataKey("unit_1"),
+                dm.resolveDataKey("unit_2")};
+        REQUIRE(groups.addEntitiesToGroup(cohort_gid, cohort_members) == 3U);
+
+        TransformPipeline cnt_pipe;
+        cnt_pipe.setRangeReductionErased("EventCount", std::any{NoReductionParams{}});
+
+        DesignSpec cohort_spec;
+        cohort_spec.tensor_key = "td_cohort";
+        cohort_spec.output_time_key = "time";
+        cohort_spec.row_source.kind = RowSourceKind::EntityGroup;
+        cohort_spec.row_source.group_id = cohort_gid.id;
+        ColumnSpec cohort_col;
+        cohort_col.name = "spike_count";
+        cohort_col.pipeline = exportPipelineToDescriptor(cnt_pipe).value();
+        cohort_spec.columns = {std::move(cohort_col)};
+        REQUIRE(populateDataManager(dm, cohort_spec));
+
+        std::mt19937_64 rng(0x4A203ULL);// NOLINT(cert-msc51-cpp)
+        auto const cohort_report =
+                verifyTensorDesignMetamorphicLineage(dm, dm.resolveDataKey("td_cohort"), rng);
+        INFO(cohort_report.formatReport());
+        CHECK(cohort_report.ok);
+        // Each of the 3 rows perturbs the other 2 sibling cohort containers -> 6 M1 checks
+        CHECK(cohort_report.law_m1_checks == 6U);
+
+        // GlobalMomentCoupling skip (TensorWhitening over ordinal 2D TensorData)
+        dm.setData(
+                "ten_src",
+                std::make_shared<TensorData>(TensorData::createOrdinal2D(
+                        {1.0f, 2.0f, 3.0f, 5.0f, 8.0f, 13.0f, 21.0f, 34.0f},
+                        4U,
+                        2U,
+                        {"c0", "c1"})),
+                TimeKey("time"));
+        TransformPipeline whiten_pipe;
+        whiten_pipe.addStep(
+                "TensorWhitening",
+                Neuralyzer::Transforms::V2::Examples::TensorWhiteningParams{});
+        DesignSpec global_spec;
+        global_spec.tensor_key = "td_global";
+        global_spec.output_time_key = "time";
+        global_spec.row_source.kind = RowSourceKind::DataContainer;
+        global_spec.row_source.data_key = "ten_src";
+        ColumnSpec whiten_col;
+        whiten_col.name = "whitened";
+        whiten_col.pipeline = exportPipelineToDescriptor(whiten_pipe).value();
+        global_spec.columns = {std::move(whiten_col)};
+        REQUIRE(populateDataManager(dm, global_spec));
+
+        auto const global_report =
+                verifyTensorDesignMetamorphicLineage(dm, dm.resolveDataKey("td_global"), rng);
+        INFO(global_report.formatReport());
+        CHECK(global_report.ok);
+        CHECK(global_report.global_coupling_outputs == 4U);
+
+        // Negative fault-injection: under-reporting a [-30, +30] window gather as PointwiseCoupling
+        // must fail verifyTensorDesignMetamorphicLineage (!report.ok)
+        std::vector<float> dense_vals(50, 0.0f);
+        std::vector<TimeFrameIndex> dense_tfi;
+        for (int i = 0; i < 50; ++i) {
+            dense_vals[static_cast<std::size_t>(i)] = static_cast<float>(i + 1);
+            dense_tfi.emplace_back(i);
+        }
+        dm.setData(
+                "ana_sig",
+                std::make_shared<AnalogTimeSeries>(std::move(dense_vals), std::move(dense_tfi)),
+                TimeKey("time"));
+
+        TransformPipeline win_pipe;
+        win_pipe.addStep(
+                "TickToInterval",
+                Neuralyzer::Transforms::V2::TickToIntervalParams{
+                        .pre = ClockTicks{30},
+                        .post = ClockTicks{30}});
+        TransformPipeline sum_pipe;
+        sum_pipe.setRangeReductionErased("SumValue", std::any{NoReductionParams{}});
+
+        DesignSpec win_spec;
+        win_spec.tensor_key = "td_bad_stencil";
+        win_spec.output_time_key = "time";
+        win_spec.row_source.kind = RowSourceKind::DataContainer;
+        win_spec.row_source.data_key = "unit_0";
+        ColumnSpec win_col;
+        win_col.name = "win_sum";
+        win_col.source_key = "ana_sig";
+        win_col.window_pipeline = exportPipelineToDescriptor(win_pipe).value();
+        win_col.pipeline = exportPipelineToDescriptor(sum_pipe).value();
+        win_spec.columns = {std::move(win_col)};
+        REQUIRE(populateDataManager(dm, win_spec));
+
+        // Overwrite OpNode with a forged PointwiseCoupling{} stencil (under-reporting the +-30 window)
+        EntityRegistry * const reg = dm.getEntityRegistry();
+        EntityId const bad_cid = dm.resolveDataKey("td_bad_stencil");
+        auto const orig_op = reg->findProducerOp(reg->versionedId(bad_cid));
+        REQUIRE(orig_op.has_value());
+        reg->bumpVersion(bad_cid);
+        VersionedEntityId const forged_vid = reg->versionedId(bad_cid);
+        OpNode forged_op = orig_op.value_or(OpNode{});
+        forged_op.outputs[0].target = forged_vid;
+        forged_op.outputs[0].stencil = PointwiseCoupling{};
+        auto const forged_op_id = reg->commitOpNode(std::move(forged_op));
+        REQUIRE(forged_op_id != 0U);
+
+        auto const bad_report = verifyTensorDesignMetamorphicLineage(dm, bad_cid, rng);
+        CHECK_FALSE(bad_report.ok);
+        CHECK_FALSE(bad_report.violations.empty());
+    }
+
+    SECTION("Stochastic TensorDesignFuzzFixtures sweep satisfies Law M1 across all row domains") {
+        std::mt19937_64 rng(0x4A204ULL);// NOLINT(cert-msc51-cpp)
+        std::size_t verified_tables = 0U;
+        for (auto const & [json_str, ws_spec]:
+             Neuralyzer::TestStochastic::collectTensorDesignJsonSeeds()) {
+            DataManager dm;
+            Neuralyzer::TestStochastic::populateFuzzTensorDesignWorkspace(dm, ws_spec);
+            auto parsed = Neuralyzer::TensorDesign::parseDesignSpecJson(json_str);
+            REQUIRE(parsed.has_value());
+            if (!populateDataManager(dm, *parsed)) {
+                continue;
+            }
+            EntityId const tid = dm.resolveDataKey(parsed->tensor_key);
+            REQUIRE(tid.isValid());
+            auto const report = verifyTensorDesignMetamorphicLineage(dm, tid, rng, 8U);
+            INFO("spec JSON: " << json_str);
+            INFO(report.formatReport());
+            REQUIRE(report.ok);
+            ++verified_tables;
+        }
+        CHECK(verified_tables >= 12U);
+    }
 }

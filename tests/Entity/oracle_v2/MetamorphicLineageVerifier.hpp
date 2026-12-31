@@ -63,6 +63,25 @@ struct MetamorphicVerificationReport {
         std::mt19937_64 & rng,
         std::size_t max_sampled_outputs = 16U);
 
+/**
+ * @brief Verify Law M1 counterfactual cell-lineage invariance across multi-hop upstream
+ *        `DataContainer` roots for a hosted `"TensorDesign"` `TensorData` container in @p dm.
+ *
+ * Replays perturbed non-ancestor upstream `DataContainer` clones through intermediate
+ * `TransformsV2` `OpNode`s and `TensorDesign::CompiledTensorDesignShadowOp` inside a read-only
+ * `OverlayPayloadProvider` (`0` `EntityRegistry` slot or `OpNode` allocations), auditing:
+ * - Multi-hop `slot 0` `resolveElementToRoots` ancestry and `ElementGroup` owner isolation,
+ * - `ContainerCohort` per-row container slot isolation,
+ * - Multi-clock `resolveInfluenceWindow` (`[min_tick, max_tick]`) exclusion across `slots 1..M`
+ *   `DataContainer`s (filtering out `TimeFrameClock` and `ConditionFactor` edges), and
+ * - `GlobalMomentCoupling` session-wide coupling skips.
+ */
+[[nodiscard]] MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
+        DataManager const & dm,
+        EntityId tensor_container_id,
+        std::mt19937_64 & rng,
+        std::size_t max_sampled_rows = 12U);
+
 }// namespace Neuralyzer::Entity::OracleV2
 
 #endif// NEURALYZER_TESTS_ENTITY_ORACLE_V2_METAMORPHIC_LINEAGE_VERIFIER_HPP
