@@ -596,134 +596,159 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
             seed_trace.clear();
 
             bool seed_failed = false;
-            for (std::size_t step = 0; step < config.steps_per_seed; ++step) {
-                if (config.enable_cow_view_pool &&
-                    config.cow_pin_stride > 0U &&
-                    (step % config.cow_pin_stride) == 0U) {
-                    if (cow_pool.pinRandomViewFromSession(session, active_targets, step, aux_rng)) {
-                        ++out.cow_views_pinned;
+            std::size_t current_step = 0U;
+            std::string_view current_verb = "SeedInit";
+            try {
+                for (std::size_t step = 0; step < config.steps_per_seed; ++step) {
+                    current_step = step;
+                    if (config.enable_cow_view_pool &&
+                        config.cow_pin_stride > 0U &&
+                        (step % config.cow_pin_stride) == 0U) {
+                        current_verb = "FrozenCowViewPool::pin";
+                        if (cow_pool.pinRandomViewFromSession(
+                                    session, active_targets, step, aux_rng)) {
+                            ++out.cow_views_pinned;
+                        }
                     }
-                }
 
-                std::string_view selected_key;
-                MethodInvocationOutcome const outcome = executeRandomStepOnTargets(
-                        session, active_targets, per_family_active, step_rng, selected_key);
-                seed_trace.push_back(TraceRecord{
-                        .type_name = outcome.type_name,
-                        .method_name = outcome.method_name,
-                        .primary_key = outcome.scope.primary_key,
-                        .secondary_key = outcome.scope.secondary_key,
-                        .fallback_key = selected_key});
+                    current_verb = "DataObjectMethod";
+                    std::string_view selected_key;
+                    MethodInvocationOutcome const outcome = executeRandomStepOnTargets(
+                            session, active_targets, per_family_active, step_rng, selected_key);
+                    current_verb = outcome.method_name;
+                    seed_trace.push_back(TraceRecord{
+                            .type_name = outcome.type_name,
+                            .method_name = outcome.method_name,
+                            .primary_key = outcome.scope.primary_key,
+                            .secondary_key = outcome.scope.secondary_key,
+                            .fallback_key = selected_key});
 
-                captureIdentitySnapshotInto(*session.dm, next_snapshot);
-                bool const run_live_audit =
-                        (step + 1U == config.steps_per_seed) ||
-                        (config.live_invariant_stride > 0U &&
-                         ((step + 1U) % config.live_invariant_stride) == 0U);
-
-                verifyContractTransitionInto(
-                        outcome.effective_contract,
-                        outcome.scope,
-                        session.current_snapshot,
-                        next_snapshot,
-                        session.ledger,
-                        step_ver);
-
-                bool const should_verify_cow =
-                        config.enable_cow_view_pool &&
-                        cow_pool.size() > 0U &&
-                        (outcome.effective_contract != IdentityContract::IdentityInvariant ||
-                         (step + 1U == config.steps_per_seed));
-                if (should_verify_cow) {
-                    ++out.cow_view_verifications_run;
-                    if (auto cow_err = cow_pool.verifyAllPinnedViews(step)) {
-                        step_ver.violations.push_back(std::move(*cow_err));
-                    }
-                }
-
-                if (run_live_audit) {
-                    EntityInvariantOptions live_opts{};
-                    live_opts.expected_deleted_ids = next_snapshot.sorted_registry_tombstoned_ids;
-                    EntityInvariantReport live_inv =
-                            validateEntityInvariants(*session.dm, live_opts);
-                    for (std::string & v: live_inv.violations) {
-                        step_ver.violations.push_back(
-                                "Live DataManager invariant violation: " + std::move(v));
-                    }
-                    ++out.live_invariant_audits_run;
-                }
-
-                ++out.total_operations_executed;
-                ++out.contract_counts[static_cast<std::size_t>(outcome.effective_contract)];
-                record_method_hit(outcome.type_name, outcome.method_name);
-
-                if (!step_ver.ok()) {
-                    step_ver.operation_label = formatTraceRecord(seed_trace.back());
-                    std::vector<std::string> formatted_trace;
-                    formatted_trace.reserve(seed_trace.size());
-                    for (TraceRecord const & tr: seed_trace) {
-                        formatted_trace.push_back(formatTraceRecord(tr));
-                    }
-                    std::string const qualified_verb =
-                            std::string(outcome.type_name) + "::" +
-                            std::string(outcome.method_name);
-                    record_dedup_failure(
-                            seed,
-                            step,
-                            qualified_verb,
-                            "exec",
-                            step_ver.formatReport(),
-                            build_swarm_methods_for_failure(),
-                            std::move(formatted_trace));
-                    seed_failed = true;
-                    break;
-                }
-
-                std::swap(session.current_snapshot, next_snapshot);
-
-                bool const run_clock_audit =
-                        config.enable_multi_clock_time_entities &&
-                        ((step + 1U == config.steps_per_seed) ||
-                         (config.multi_clock_audit_stride > 0U &&
-                          ((step + 1U) % config.multi_clock_audit_stride) == 0U));
-                if (run_clock_audit) {
-                    ContractTargetScope const clk_scope =
-                            time_tracker.executeRandomClockMintStep(session, aux_rng);
                     captureIdentitySnapshotInto(*session.dm, next_snapshot);
+                    bool const run_live_audit =
+                            (step + 1U == config.steps_per_seed) ||
+                            (config.live_invariant_stride > 0U &&
+                             ((step + 1U) % config.live_invariant_stride) == 0U);
+
                     verifyContractTransitionInto(
-                            IdentityContract::PureMint,
-                            clk_scope,
+                            outcome.effective_contract,
+                            outcome.scope,
                             session.current_snapshot,
                             next_snapshot,
                             session.ledger,
                             step_ver);
-                    std::swap(session.current_snapshot, next_snapshot);
 
-                    if (auto clk_err = time_tracker.verifyInvariants(session)) {
-                        step_ver.violations.push_back(std::move(*clk_err));
+                    bool const should_verify_cow =
+                            config.enable_cow_view_pool &&
+                            cow_pool.size() > 0U &&
+                            (outcome.effective_contract != IdentityContract::IdentityInvariant ||
+                             (step + 1U == config.steps_per_seed));
+                    if (should_verify_cow) {
+                        ++out.cow_view_verifications_run;
+                        if (auto cow_err = cow_pool.verifyAllPinnedViews(step)) {
+                            step_ver.violations.push_back(std::move(*cow_err));
+                        }
                     }
-                    ++out.multi_clock_audits_run;
+
+                    if (run_live_audit) {
+                        EntityInvariantOptions live_opts{};
+                        live_opts.expected_deleted_ids = next_snapshot.sorted_registry_tombstoned_ids;
+                        EntityInvariantReport live_inv =
+                                validateEntityInvariants(*session.dm, live_opts);
+                        for (std::string & v: live_inv.violations) {
+                            step_ver.violations.push_back(
+                                    "Live DataManager invariant violation: " + std::move(v));
+                        }
+                        ++out.live_invariant_audits_run;
+                    }
+
+                    ++out.total_operations_executed;
+                    ++out.contract_counts[static_cast<std::size_t>(outcome.effective_contract)];
+                    record_method_hit(outcome.type_name, outcome.method_name);
 
                     if (!step_ver.ok()) {
-                        step_ver.operation_label = clk_scope.operation_label;
+                        step_ver.operation_label = formatTraceRecord(seed_trace.back());
                         std::vector<std::string> formatted_trace;
-                        formatted_trace.reserve(seed_trace.size() + 1U);
+                        formatted_trace.reserve(seed_trace.size());
                         for (TraceRecord const & tr: seed_trace) {
                             formatted_trace.push_back(formatTraceRecord(tr));
                         }
-                        formatted_trace.push_back(clk_scope.operation_label);
+                        std::string const qualified_verb =
+                                std::string(outcome.type_name) + "::" +
+                                std::string(outcome.method_name);
                         record_dedup_failure(
                                 seed,
                                 step,
-                                "MultiClockTimeEntity",
-                                "clock_audit",
+                                qualified_verb,
+                                "exec",
                                 step_ver.formatReport(),
                                 build_swarm_methods_for_failure(),
                                 std::move(formatted_trace));
                         seed_failed = true;
                         break;
                     }
+
+                    std::swap(session.current_snapshot, next_snapshot);
+
+                    bool const run_clock_audit =
+                            config.enable_multi_clock_time_entities &&
+                            ((step + 1U == config.steps_per_seed) ||
+                             (config.multi_clock_audit_stride > 0U &&
+                              ((step + 1U) % config.multi_clock_audit_stride) == 0U));
+                    if (run_clock_audit) {
+                        current_verb = "MultiClockTimeEntity";
+                        ContractTargetScope const clk_scope =
+                                time_tracker.executeRandomClockMintStep(session, aux_rng);
+                        captureIdentitySnapshotInto(*session.dm, next_snapshot);
+                        verifyContractTransitionInto(
+                                IdentityContract::PureMint,
+                                clk_scope,
+                                session.current_snapshot,
+                                next_snapshot,
+                                session.ledger,
+                                step_ver);
+                        std::swap(session.current_snapshot, next_snapshot);
+
+                        if (auto clk_err = time_tracker.verifyInvariants(session)) {
+                            step_ver.violations.push_back(std::move(*clk_err));
+                        }
+                        ++out.multi_clock_audits_run;
+
+                        if (!step_ver.ok()) {
+                            step_ver.operation_label = clk_scope.operation_label;
+                            std::vector<std::string> formatted_trace;
+                            formatted_trace.reserve(seed_trace.size() + 1U);
+                            for (TraceRecord const & tr: seed_trace) {
+                                formatted_trace.push_back(formatTraceRecord(tr));
+                            }
+                            formatted_trace.push_back(clk_scope.operation_label);
+                            record_dedup_failure(
+                                    seed,
+                                    step,
+                                    "MultiClockTimeEntity",
+                                    "clock_audit",
+                                    step_ver.formatReport(),
+                                    build_swarm_methods_for_failure(),
+                                    std::move(formatted_trace));
+                            seed_failed = true;
+                            break;
+                        }
+                    }
                 }
+            } catch (std::exception const & ex) {
+                std::vector<std::string> formatted_trace;
+                formatted_trace.reserve(seed_trace.size());
+                for (TraceRecord const & tr: seed_trace) {
+                    formatted_trace.push_back(formatTraceRecord(tr));
+                }
+                record_dedup_failure(
+                        seed,
+                        current_step,
+                        current_verb,
+                        "exception",
+                        std::string{"[UncaughtException] "} + ex.what(),
+                        build_swarm_methods_for_failure(),
+                        std::move(formatted_trace));
+                seed_failed = true;
             }
 
             if (seed_failed) {

@@ -220,8 +220,9 @@ void seedWorkspaceEntityGroups(DataManager & dm) {
     }
     if (mode == 4U) {
         if (EntityRegistry const * const reg = dm.getEntityRegistry(); reg != nullptr) {
-            auto const gids = reg->groupManager().getAllGroupIds();
+            auto gids = reg->groupManager().getAllGroupIds();
             if (!gids.empty()) {
+                std::ranges::sort(gids);
                 return RowSourceSpec{
                         .kind = RowSourceKind::EntityGroup,
                         .group_id = gids[input.row_source_selector % gids.size()].id};

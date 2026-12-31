@@ -26,6 +26,7 @@
 #include "TransformsV2/core/TypeChainResolver.hpp"
 #include "TransformsV2/extension/PipelineDescriptorBuilder.hpp"
 #include "TransformsV2/extension/gatherResult/GatherPipelineExecutor.hpp"
+#include "stochastic/FuzzRng.hpp"
 #include "stochastic/SchemaParamSynthesizer.hpp"
 
 #include <rfl/Generic.hpp>
@@ -98,8 +99,7 @@ using TypeTraits::variantElementCount;
     if (transform_name == "SampleAtTick" && !sample_target_keys.empty()) {
         std::int64_t offset = static_cast<std::int64_t>(step_spec.transform_selector % 9U) - 4;
         if (!step_spec.numeric_knobs.empty() && std::isfinite(step_spec.numeric_knobs[0])) {
-            offset = std::clamp<std::int64_t>(
-                    static_cast<std::int64_t>(step_spec.numeric_knobs[0]), -50, 50);
+            offset = clampFiniteToInt64(step_spec.numeric_knobs[0], -50, 50, offset);
         }
         Transforms::V2::SampleAtTickParams const params{
                 .source_key = sample_target_keys[step_spec.transform_selector % sample_target_keys.size()],
@@ -116,8 +116,7 @@ using TypeTraits::variantElementCount;
                                std::size_t const idx,
                                ClockTicks const default_ticks) {
             if (idx < knobs.size() && std::isfinite(knobs[idx])) {
-                return ClockTicks{
-                        std::clamp<std::int64_t>(std::llabs(static_cast<std::int64_t>(knobs[idx])) % 41LL, 0, 40)};
+                return ClockTicks{static_cast<std::int64_t>(finiteAbsModUint32(knobs[idx], 41U))};
             }
             return default_ticks;
         };

@@ -343,14 +343,8 @@ template<typename TData>
         std::vector<std::uint32_t> ys;
         xs.reserve(p_count);
         ys.reserve(p_count);
-        std::uint32_t const base_x =
-                std::isfinite(sample.primary)
-                        ? (static_cast<std::uint32_t>(std::abs(sample.primary)) % extent)
-                        : 0U;
-        std::uint32_t const base_y =
-                std::isfinite(sample.secondary)
-                        ? (static_cast<std::uint32_t>(std::abs(sample.secondary)) % extent)
-                        : 0U;
+        std::uint32_t const base_x = finiteAbsModUint32(sample.primary, extent);
+        std::uint32_t const base_y = finiteAbsModUint32(sample.secondary, extent);
         for (std::size_t p = 0U; p < p_count; ++p) {
             xs.push_back((base_x + static_cast<std::uint32_t>(p % 4U)) % extent);
             ys.push_back((base_y + static_cast<std::uint32_t>(p / 4U)) % extent);

@@ -1018,7 +1018,18 @@ CommandFuzzReport runRegistryCommandFuzzer(
                 return;
             }
             std::uint64_t const seed = config.base_seed + static_cast<std::uint64_t>(s_idx);
-            runFuzzSeed(seed, seed_ctx, initial_snapshot, seed_trace, out);
+            try {
+                runFuzzSeed(seed, seed_ctx, initial_snapshot, seed_trace, out);
+            } catch (std::exception const & ex) {
+                failure_collector.record(
+                        seed,
+                        seed_trace.size(),
+                        "RegistryCommandFuzzer",
+                        "exception",
+                        std::string{"[UncaughtException] "} + ex.what(),
+                        {},
+                        seed_trace);
+            }
         }
     };
 

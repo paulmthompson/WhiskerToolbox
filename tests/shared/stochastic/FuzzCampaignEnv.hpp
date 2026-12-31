@@ -37,6 +37,7 @@ struct FuzzCampaignEnv {
     std::optional<std::size_t> steps_per_seed;
     std::optional<std::uint64_t> base_seed;
     bool use_utc_date_base_seed = false;
+    std::uint64_t resolved_utc_yyyymmdd = 0;
     std::optional<std::uint64_t> single_seed;
     std::optional<double> swarm_fraction;
     std::optional<std::size_t> max_threads;
@@ -61,6 +62,12 @@ struct FuzzCampaignEnv {
 
     /// Deterministic 64-bit SplitMix64 hash of UTC `YYYYMMDD` mixed with @p suite_salt.
     [[nodiscard]] static std::uint64_t utcDateBaseSeed(std::uint64_t suite_salt) noexcept;
+
+    /// Resolve effective worker thread count (`0` -> auto-capped hardware concurrency, bounded by @p num_seeds).
+    [[nodiscard]] static std::size_t resolveWorkerThreads(
+            std::size_t requested_threads,// NOLINT(bugprone-easily-swappable-parameters)
+            std::size_t num_seeds,
+            std::size_t max_default_threads = 8U) noexcept;
 
     /// Deterministic SplitMix64 mixer.
     [[nodiscard]] static std::uint64_t splitMix64(std::uint64_t value) noexcept;

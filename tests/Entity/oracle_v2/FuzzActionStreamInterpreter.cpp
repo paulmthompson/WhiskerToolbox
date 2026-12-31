@@ -33,6 +33,7 @@
 #include "TransformsV2/Commands/RunTransformsV2Pipeline.hpp"
 #include "oracle_v2/CommandContractGuard.hpp"
 #include "oracle_v2/CommandFuzzCatalog.hpp"
+#include "oracle_v2/ContainerDigest.hpp"
 #include "oracle_v2/CowViewIsolationVerifier.hpp"
 #include "oracle_v2/DataObjectMethodTable.hpp"
 #include "oracle_v2/MetamorphicLineageVerifier.hpp"
@@ -80,21 +81,39 @@ namespace {
 }
 
 [[nodiscard]] bool isSeededFamilyIntact(DataManager & dm, DM_DataType const family) {
+    auto has_non_empty_clock = [](auto const & ptr) -> bool {
+        auto const tf = ptr->getTimeFrame();
+        return tf != nullptr && tf->getTotalFrameCount() > 0;
+    };
+
     switch (family) {
-        case DM_DataType::Points:
-            return dm.getData<PointData>("pts_a") != nullptr &&
-                   dm.getData<PointData>("pts_b") != nullptr;
-        case DM_DataType::Line:
-            return dm.getData<LineData>("line_a") != nullptr &&
-                   dm.getData<LineData>("line_b") != nullptr;
-        case DM_DataType::Mask:
-            return dm.getData<MaskData>("mask_a") != nullptr &&
-                   dm.getData<MaskData>("mask_b") != nullptr;
+        case DM_DataType::Points: {
+            auto const a = dm.getData<PointData>("pts_a");
+            auto const b = dm.getData<PointData>("pts_b");
+            return a != nullptr && b != nullptr && !a->isView() && !a->isLazy() &&
+                   !b->isView() && !b->isLazy() && has_non_empty_clock(a) &&
+                   has_non_empty_clock(b);
+        }
+        case DM_DataType::Line: {
+            auto const a = dm.getData<LineData>("line_a");
+            auto const b = dm.getData<LineData>("line_b");
+            return a != nullptr && b != nullptr && !a->isView() && !a->isLazy() &&
+                   !b->isView() && !b->isLazy() && has_non_empty_clock(a) &&
+                   has_non_empty_clock(b);
+        }
+        case DM_DataType::Mask: {
+            auto const a = dm.getData<MaskData>("mask_a");
+            auto const b = dm.getData<MaskData>("mask_b");
+            return a != nullptr && b != nullptr && !a->isView() && !a->isLazy() &&
+                   !b->isView() && !b->isLazy() && has_non_empty_clock(a) &&
+                   has_non_empty_clock(b);
+        }
         case DM_DataType::DigitalEvent: {
             auto const a = dm.getData<DigitalEventSeries>("ev_a");
             auto const b = dm.getData<DigitalEventSeries>("ev_b");
             return a != nullptr && b != nullptr && !a->storesRelativeTimes() && !a->isView() &&
-                   !a->isLazy() && !b->storesRelativeTimes() && !b->isView() && !b->isLazy();
+                   !a->isLazy() && !b->storesRelativeTimes() && !b->isView() && !b->isLazy() &&
+                   has_non_empty_clock(a) && has_non_empty_clock(b);
         }
         case DM_DataType::DigitalInterval: {
             auto const da = dm.getData<DigitalIntervalSeries>("iv_dis_a");
@@ -102,12 +121,22 @@ namespace {
             auto const oa = dm.getData<DigitalIntervalSeries>("iv_ovl_a");
             auto const ob = dm.getData<DigitalIntervalSeries>("iv_ovl_b");
             return da != nullptr && db != nullptr && oa != nullptr && ob != nullptr &&
+                   !da->isView() && !da->isLazy() && !db->isView() && !db->isLazy() &&
+                   !oa->isView() && !oa->isLazy() && !ob->isView() && !ob->isLazy() &&
                    da->layout() == IntervalLayout::Disjoint &&
-                   db->layout() == IntervalLayout::Disjoint;
+                   db->layout() == IntervalLayout::Disjoint &&
+                   oa->layout() == IntervalLayout::Overlapping &&
+                   ob->layout() == IntervalLayout::Overlapping && has_non_empty_clock(da) &&
+                   has_non_empty_clock(db) && has_non_empty_clock(oa) && has_non_empty_clock(ob);
         }
-        case DM_DataType::Analog:
-            return dm.getData<AnalogTimeSeries>("ana_dense") != nullptr &&
-                   dm.getData<AnalogTimeSeries>("ana_sparse") != nullptr;
+        case DM_DataType::Analog: {
+            auto const d = dm.getData<AnalogTimeSeries>("ana_dense");
+            auto const s = dm.getData<AnalogTimeSeries>("ana_sparse");
+            return d != nullptr && s != nullptr &&
+                   d->getAnalogTimeSeries().size() == d->getNumSamples() &&
+                   s->getAnalogTimeSeries().size() == s->getNumSamples() &&
+                   has_non_empty_clock(d) && has_non_empty_clock(s);
+        }
         case DM_DataType::Tensor: {
             auto const ord = dm.getData<TensorData>("ten_ord");
             auto const iv = dm.getData<TensorData>("ten_iv");
@@ -117,11 +146,65 @@ namespace {
             return ord != nullptr && iv != nullptr && tm != nullptr && eid != nullptr &&
                    lz != nullptr && ord->ndim() == 2U && iv->ndim() == 2U && tm->ndim() == 2U &&
                    eid->ndim() == 2U && lz->ndim() == 2U && ord->numRows() > 0U &&
-                   ord->rowType() == RowType::Ordinal &&
+                   ord->numColumns() > 0U && iv->numColumns() > 0U && tm->numColumns() > 0U &&
+                   eid->numColumns() > 0U && lz->numColumns() > 0U &&
+                   ord->rowType() == RowType::Ordinal && iv->rowType() == RowType::Interval &&
+                   tm->rowType() == RowType::TimeFrameIndex &&
+                   eid->rowType() == RowType::EntityId &&
+                   ord->storage().getStorageType() != TensorStorageType::Lazy &&
+                   iv->storage().getStorageType() != TensorStorageType::Lazy &&
+                   tm->storage().getStorageType() != TensorStorageType::Lazy &&
+                   eid->storage().getStorageType() != TensorStorageType::Lazy &&
                    lz->storage().getStorageType() == TensorStorageType::Lazy;
         }
         default:
             return false;
+    }
+}
+
+void recordSavedScratchArtifactIfApplicable(
+        commands::CommandInfo const & info,
+        CommandFuzzSpec const & fuzz_spec,
+        commands::ICommand const & executed_cmd,
+        DataManager const & dm,
+        TestStochastic::ScratchArtifactPool & scratch_pool) {
+    for (ParameterFieldDescriptor const & f: info.parameter_schema.fields) {
+        auto const it_b = fuzz_spec.field_bindings.find(f.name);
+        if (it_b == fuzz_spec.field_bindings.end() ||
+            it_b->second.role != TestStochastic::FuzzFieldRole::ScratchFilePath ||
+            f.path_field_kind != PathFieldKind::SaveFilePath ||
+            it_b->second.related_field.empty()) {
+            continue;
+        }
+        std::string const effective_json = executed_cmd.toJson();
+        auto const parsed_exec = rfl::json::read<rfl::Generic>(effective_json);
+        auto const * exec_obj =
+                parsed_exec ? std::get_if<rfl::Generic::Object>(&parsed_exec->get()) : nullptr;
+        if (exec_obj == nullptr) {
+            break;
+        }
+        auto extract_str = [exec_obj](std::string const & field_name) -> std::string {
+            if (auto const res = exec_obj->get(field_name)) {
+                if (auto const * s = std::get_if<std::string>(&res.value().get())) {
+                    return *s;
+                }
+            }
+            return {};
+        };
+        std::string const saved_path = extract_str(f.name);
+        std::string const saved_key = extract_str(it_b->second.related_field);
+        std::string const saved_fmt = extract_str("format");
+        EntityId const saved_cid = dm.resolveDataKey(saved_key);
+        if (!saved_path.empty() && saved_cid.isValid()) {
+            auto const var = dm.getLatestPayload(saved_cid);
+            bool const has_rows = var.has_value() && containerElementCount(*var) > 0U;
+            scratch_pool.recordSavedArtifact(
+                    saved_path,
+                    saved_fmt.empty() ? "csv" : saved_fmt,
+                    dm.getType(saved_cid),
+                    has_rows);
+        }
+        break;
     }
 }
 
@@ -160,8 +243,9 @@ template<typename ContainerT>
         case DM_DataType::DigitalInterval: {
             static constexpr std::array<char const *, 4> kIvKeys = {
                     "iv_dis_a", "iv_dis_b", "iv_ovl_a", "iv_ovl_b"};
+            auto const iv_method_sel = static_cast<std::uint16_t>(selector >> 2U);
             return invokeMethodTableAt<DigitalIntervalSeries>(
-                    session, kIvKeys[selector % kIvKeys.size()], method_sel, rng);
+                    session, kIvKeys[selector & 3U], iv_method_sel, rng);
         }
         case DM_DataType::Analog:
             return invokeMethodTableAt<AnalogTimeSeries>(
@@ -169,8 +253,9 @@ template<typename ContainerT>
         case DM_DataType::Tensor: {
             static constexpr std::array<char const *, 5> kTenKeys = {
                     "ten_ord", "ten_iv", "ten_time", "ten_eid", "ten_lazy"};
+            auto const ten_method_sel = static_cast<std::uint16_t>(selector / kTenKeys.size());
             return invokeMethodTableAt<TensorData>(
-                    session, kTenKeys[selector % kTenKeys.size()], method_sel, rng);
+                    session, kTenKeys[selector % kTenKeys.size()], ten_method_sel, rng);
         }
         default:
             return MethodInvocationOutcome{};
@@ -276,8 +361,9 @@ ContractVerificationReport executeFuzzActionStream(
 
     for (std::size_t step = 0U; step < actions.size(); ++step) {
         FuzzActionDescriptor const act = actions[step];
-        std::mt19937_64 step_rng(
-                act.param_seed ^ (static_cast<std::uint64_t>(step + 1U) * 0x9E37'79B9'7F4A'7C15ULL));
+        // Seed strictly from act.param_seed (independent of step index) so shrinking by deleting
+        // earlier irrelevant actions preserves downstream parameter draws.
+        std::mt19937_64 step_rng(act.param_seed);
 
         switch (act.kind) {
             case FuzzActionKind::DataObjectMethod: {
@@ -377,11 +463,28 @@ ContractVerificationReport executeFuzzActionStream(
                         .command_name = info.name,
                         .parameters = std::move(parsed.value())});
                 auto seq_res = commands::executeSequence(seq, cmd_ctx, /*stop_on_error=*/true);
+                bool const failed_to_instantiate =
+                        (seq_res.result.success && seq_res.executed_commands.empty()) ||
+                        (!seq_res.result.success &&
+                         seq_res.result.error_message.starts_with("Unknown command '"));
+                if (failed_to_instantiate) {
+                    return makeStepFailure(
+                            step,
+                            info.name,
+                            "executeSequence failed to instantiate '" + info.name +
+                                    "' from raw JSON: " + raw_json + " (" +
+                                    seq_res.result.error_message + ")");
+                }
                 if (!contract_guard.ok()) {
                     return makeStepFailure(step, info.name, contract_guard.formatViolations());
                 }
 
                 captureIdentitySnapshotInto(*session.dm, session.current_snapshot);
+
+                if (seq_res.result.success && !seq_res.executed_commands.empty()) {
+                    recordSavedScratchArtifactIfApplicable(
+                            info, *fuzz_spec, *seq_res.executed_commands.front(), *session.dm, scratch_pool);
+                }
 
                 if (seq_res.result.success && info.name == "BuildTensorDesign" &&
                     !seq_res.result.affected_keys.empty()) {

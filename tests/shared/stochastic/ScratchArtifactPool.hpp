@@ -48,8 +48,8 @@ public:
 
     ScratchArtifactPool(ScratchArtifactPool const &) = delete;
     ScratchArtifactPool & operator=(ScratchArtifactPool const &) = delete;
-    ScratchArtifactPool(ScratchArtifactPool &&) noexcept = default;
-    ScratchArtifactPool & operator=(ScratchArtifactPool &&) noexcept = default;
+    ScratchArtifactPool(ScratchArtifactPool && other) noexcept;
+    ScratchArtifactPool & operator=(ScratchArtifactPool && other) noexcept;
 
     /// Root temporary directory owned by this pool (removed recursively by destructor).
     [[nodiscard]] std::filesystem::path const & rootDir() const noexcept { return _root_dir; }

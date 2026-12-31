@@ -42,6 +42,7 @@
 #include "oracle_v2/CommandContractGuard.hpp"
 #include "oracle_v2/ScratchPipelineSynthesizer.hpp"
 #include "stochastic/FuzzCampaignEnv.hpp"
+#include "stochastic/FuzzRng.hpp"
 #include "stochastic/ScratchArtifactPool.hpp"
 #include "stochastic/SwarmSubsetSampler.hpp"
 
@@ -51,6 +52,7 @@
 
 #include <array>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <random>
 #include <set>
@@ -441,6 +443,101 @@ TEST_CASE("ShadowOracle - FuzzCampaignEnv and SwarmSubsetSampler determinism and
     CHECK(key_a == key_b);
     CHECK(key_a != key_other_cmd);
     CHECK(key_a != key_undo);
+
+    // Embedded JSON arrays inside Cmd(<params_json>) and numeric cell[N] indices must never
+    // hijack the extracted contract/checker tag, contractions must stay intact, and scientific
+    // notation must normalize uniformly.
+    std::string const json_arr_a = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "MoveByEntityIds",
+            "exec",
+            "CommandContractGuard recorded 1 violation(s):\n"
+            "  1. [CommandContractGuard afterExecute depth=0] MoveByEntityIds({\"source_key\":\"ev_a\",\"entity_ids\":[12, 47]}): [PartitionTransfer] (MoveByEntityIds): FAILED with 1 violation(s):\n"
+            "  1. PartitionTransfer('ev_a' -> 'ev_b') left 1 EntityId(s) in both containers (first=12)");
+    std::string const json_arr_b = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "MoveByEntityIds",
+            "exec",
+            "CommandContractGuard recorded 1 violation(s):\n"
+            "  1. [CommandContractGuard afterExecute depth=0] MoveByEntityIds({\"source_key\":\"ev_b\",\"entity_ids\":[99, 100, 101]}): [PartitionTransfer] (MoveByEntityIds): FAILED with 1 violation(s):\n"
+            "  1. PartitionTransfer('ev_b' -> 'ev_a') left 2 EntityId(s) in both containers (first=99)");
+    CHECK(json_arr_a == json_arr_b);
+    CHECK(json_arr_a.find("| PartitionTransfer |") != std::string::npos);
+
+    std::string const cell_a = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "BuildTensorDesign",
+            "parity",
+            "TensorDesign cell[14] mismatch: container's value doesn't match -1.25e-05 vs 0.5");
+    std::string const cell_b = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "BuildTensorDesign",
+            "parity",
+            "TensorDesign cell[205] mismatch: container's value doesn't match 3.75 vs -42.0");
+    CHECK(cell_a == cell_b);
+    CHECK(cell_a.find("| Invariant |") != std::string::npos);
+    CHECK(cell_a.find("container's value doesn't match <N> vs <N>") != std::string::npos);
+
+    // FuzzCampaignEnv thread resolution & override detection
+    CHECK(FuzzCampaignEnv::resolveWorkerThreads(0U, 1000U) >= 1U);
+    CHECK(FuzzCampaignEnv::resolveWorkerThreads(0U, 1000U) <= 8U);
+    CHECK(FuzzCampaignEnv::resolveWorkerThreads(4U, 2U) == 2U);
+    FuzzCampaignEnv threads_env;
+    threads_env.max_threads = 1U;
+    CHECK(threads_env.isExtendedOrSingleSeedRun(1000U, 52U));
+
+    // ScratchArtifactPool: PID-qualified dir, safe move ops, and stale empty-save eviction
+    {
+        Neuralyzer::TestStochastic::ScratchArtifactPool pool_a("move_test_a", /*seed_baseline=*/false);
+        auto const dir_a = pool_a.rootDir();
+        REQUIRE_FALSE(dir_a.empty());
+        CHECK(dir_a.filename().string().find("_p") != std::string::npos);
+        CHECK(std::filesystem::exists(dir_a));
+
+        std::string const fake_csv = (dir_a / "saved_1.csv").string();
+        pool_a.recordSavedArtifact(fake_csv, "csv", DM_DataType::Points, /*container_has_rows=*/true);
+        REQUIRE(pool_a.findByPath(fake_csv) != nullptr);
+        pool_a.recordSavedArtifact(fake_csv, "csv", DM_DataType::Points, /*container_has_rows=*/false);
+        CHECK(pool_a.findByPath(fake_csv) == nullptr);
+
+        Neuralyzer::TestStochastic::ScratchArtifactPool pool_b(std::move(pool_a));
+        CHECK(pool_a.rootDir().empty());// NOLINT(bugprone-use-after-move)
+        CHECK(pool_b.rootDir() == dir_a);
+        CHECK(std::filesystem::exists(dir_a));
+
+        Neuralyzer::TestStochastic::ScratchArtifactPool pool_c("move_test_c", /*seed_baseline=*/false);
+        auto const dir_c = pool_c.rootDir();
+        REQUIRE(std::filesystem::exists(dir_c));
+        pool_c = std::move(pool_b);
+        CHECK(pool_b.rootDir().empty());// NOLINT(bugprone-use-after-move)
+        CHECK_FALSE(std::filesystem::exists(dir_c));
+        CHECK(pool_c.rootDir() == dir_a);
+        pool_c.cleanup();
+        CHECK(pool_c.rootDir().empty());
+        CHECK_FALSE(std::filesystem::exists(dir_a));
+    }
+
+    // FuzzRng UB-safe float-to-integer clamping and inverted/degenerate range guards
+    {
+        using Neuralyzer::TestStochastic::clampFiniteToInt64;
+        using Neuralyzer::TestStochastic::finiteAbsModUint32;
+        using Neuralyzer::TestStochastic::randomInt64;
+        using Neuralyzer::TestStochastic::randomShortInterval;
+        using Neuralyzer::TestStochastic::roundFiniteToInt64Clamped;
+
+        CHECK(clampFiniteToInt64(1e38, -50, 50, 0) == 50);
+        CHECK(clampFiniteToInt64(-9223372036854775808.0, 0, 64, 7) == 0);
+        CHECK(clampFiniteToInt64(std::numeric_limits<double>::quiet_NaN(), -5, 5, 3) == 3);
+        CHECK(roundFiniteToInt64Clamped(1e30, -2, 64, -1) == 64);
+        CHECK(roundFiniteToInt64Clamped(-std::numeric_limits<double>::infinity(), -2, 64, -1) == -1);
+        CHECK(finiteAbsModUint32(3.4e38, 32U) < 32U);
+        CHECK(finiteAbsModUint32(-9223372036854775808.0, 41U) < 41U);
+        CHECK(finiteAbsModUint32(std::numeric_limits<double>::quiet_NaN(), 16U, 5U) == 5U);
+
+        std::mt19937_64 edge_rng(77ULL);// NOLINT(cert-msc51-cpp)
+        std::int64_t const v = randomInt64(edge_rng, 10, 2);
+        CHECK(v >= 2);
+        CHECK(v <= 10);
+        auto const degenerate = randomShortInterval(edge_rng, 0, -5);
+        CHECK(degenerate.start == TimeFrameIndex{0});
+        CHECK(degenerate.end == TimeFrameIndex{0});
+    }
 }
 
 TEST_CASE("ShadowOracle - Law A2 RenameData/RenameTimeFrame commutativity, key history, & lazy TensorDesign immunity",

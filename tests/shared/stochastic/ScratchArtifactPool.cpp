@@ -6,16 +6,32 @@
 
 #include "stochastic/FuzzRng.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <fstream>
 #include <numeric>
 #include <ranges>
+#include <utility>
+
+#if defined(_WIN32)
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace Neuralyzer::TestStochastic {
 
 namespace {
 
 std::atomic<std::uint64_t> g_scratch_pool_instance_counter{0ULL};
+
+[[nodiscard]] std::uint64_t currentProcessId() noexcept {
+#if defined(_WIN32)
+    return static_cast<std::uint64_t>(_getpid());
+#else
+    return static_cast<std::uint64_t>(::getpid());
+#endif
+}
 
 }// namespace
 
@@ -24,6 +40,8 @@ ScratchArtifactPool::ScratchArtifactPool(std::string_view unique_tag, bool seed_
             g_scratch_pool_instance_counter.fetch_add(1ULL, std::memory_order_relaxed) + 1ULL;
     std::string dir_name = "wt_scratch_";
     dir_name.append(unique_tag);
+    dir_name.append("_p");
+    dir_name.append(std::to_string(currentProcessId()));
     dir_name.push_back('_');
     dir_name.append(std::to_string(instance_id));
 
@@ -44,11 +62,31 @@ ScratchArtifactPool::~ScratchArtifactPool() {
     cleanup();
 }
 
+ScratchArtifactPool::ScratchArtifactPool(ScratchArtifactPool && other) noexcept
+    : _root_dir(std::move(other._root_dir)),
+      _artifacts(std::move(other._artifacts)) {
+    other._root_dir.clear();
+    other._artifacts.clear();
+}
+
+ScratchArtifactPool & ScratchArtifactPool::operator=(ScratchArtifactPool && other) noexcept {
+    if (this != &other) {
+        cleanup();
+        _root_dir = std::move(other._root_dir);
+        _artifacts = std::move(other._artifacts);
+        other._root_dir.clear();
+        other._artifacts.clear();
+    }
+    return *this;
+}
+
 void ScratchArtifactPool::cleanup() noexcept {
     if (!_root_dir.empty()) {
         std::error_code ec;
         std::filesystem::remove_all(_root_dir, ec);
+        _root_dir.clear();
     }
+    _artifacts.clear();
 }
 
 void ScratchArtifactPool::_seedBaselineArtifacts() {
@@ -121,7 +159,13 @@ void ScratchArtifactPool::recordSavedArtifact(
         std::string const & format,
         DM_DataType dm_type,
         bool container_has_rows) {
-    if (!container_has_rows || format != "csv" || filepath.empty()) {
+    if (filepath.empty()) {
+        return;
+    }
+    if (!container_has_rows || format != "csv") {
+        std::erase_if(_artifacts, [&](ScratchArtifactEntry const & entry) {
+            return entry.filepath == filepath;
+        });
         return;
     }
     std::string type_name = canonicalDataTypeName(dm_type);

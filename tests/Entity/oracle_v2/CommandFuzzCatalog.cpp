@@ -10,6 +10,7 @@
 #include "TensorDesign/register_tensordesign_commands.hpp"
 #include "TransformsV2/register_transformsv2_commands.hpp"
 
+#include <mutex>
 #include <utility>
 
 namespace Neuralyzer::Entity::OracleV2 {
@@ -773,11 +774,14 @@ CommandFuzzCatalog const & defaultCommandFuzzCatalog() {
 }
 
 void registerAllEnrolledCommandLibraries() {
-    commands::register_core_commands();
-    Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
-    Neuralyzer::Transforms::V2::register_transformsv2_commands();
-    Neuralyzer::TensorDesign::register_tensordesign_commands();
-    Neuralyzer::Diagnostics::register_diagnostics_commands();
+    static std::once_flag registered_once;
+    std::call_once(registered_once, []() {
+        commands::register_core_commands();
+        Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
+        Neuralyzer::Transforms::V2::register_transformsv2_commands();
+        Neuralyzer::TensorDesign::register_tensordesign_commands();
+        Neuralyzer::Diagnostics::register_diagnostics_commands();
+    });
 }
 
 }// namespace Neuralyzer::Entity::OracleV2

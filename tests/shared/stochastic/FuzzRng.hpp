@@ -12,8 +12,10 @@
 #include "TimeFrame/interval_data.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <random>
 #include <span>
 #include <unordered_set>
@@ -38,14 +40,76 @@ inline constexpr std::int64_t kDefaultMaxFrameIndex = 31;
 }
 
 /**
- * @brief Draw a uniform signed 64-bit integer in `[lo_inclusive, hi_inclusive]`.
+ * @brief Draw a uniform signed 64-bit integer in `[lo_inclusive, hi_inclusive]` (swaps if inverted).
  */
 [[nodiscard]] inline std::int64_t randomInt64(
         std::mt19937_64 & rng,
         std::int64_t lo_inclusive,// NOLINT(bugprone-easily-swappable-parameters)
         std::int64_t hi_inclusive) noexcept {
+    if (lo_inclusive > hi_inclusive) {
+        std::swap(lo_inclusive, hi_inclusive);
+    }
     std::uniform_int_distribution<std::int64_t> dist(lo_inclusive, hi_inclusive);
     return dist(rng);
+}
+
+/**
+ * @brief Safely convert a floating-point fuzz input to a bounded signed 64-bit integer without UB.
+ *
+ * Clamps in floating-point prior to integer conversion so extreme finite values (`FLT_MAX`,
+ * `-2^63`, etc.) and non-finite inputs (`NaN`, `±Inf`) never trigger integer-conversion overflow.
+ */
+[[nodiscard]] inline std::int64_t clampFiniteToInt64(
+        double value,
+        std::int64_t lo_inclusive,// NOLINT(bugprone-easily-swappable-parameters)
+        std::int64_t hi_inclusive,
+        std::int64_t fallback = 0) noexcept {
+    if (lo_inclusive > hi_inclusive) {
+        std::swap(lo_inclusive, hi_inclusive);
+    }
+    if (!std::isfinite(value)) {
+        return std::clamp(fallback, lo_inclusive, hi_inclusive);
+    }
+    double const clamped = std::clamp(
+            value, static_cast<double>(lo_inclusive), static_cast<double>(hi_inclusive));
+    return std::clamp(static_cast<std::int64_t>(clamped), lo_inclusive, hi_inclusive);
+}
+
+/**
+ * @brief Safely round and clamp a floating-point fuzz input to `[lo_inclusive, hi_inclusive]` without UB.
+ */
+[[nodiscard]] inline std::int64_t roundFiniteToInt64Clamped(
+        double value,
+        std::int64_t lo_inclusive,// NOLINT(bugprone-easily-swappable-parameters)
+        std::int64_t hi_inclusive,
+        std::int64_t fallback = 0) noexcept {
+    if (lo_inclusive > hi_inclusive) {
+        std::swap(lo_inclusive, hi_inclusive);
+    }
+    if (!std::isfinite(value)) {
+        return std::clamp(fallback, lo_inclusive, hi_inclusive);
+    }
+    double const clamped = std::clamp(
+            value, static_cast<double>(lo_inclusive), static_cast<double>(hi_inclusive));
+    return std::clamp(static_cast<std::int64_t>(std::llround(clamped)), lo_inclusive, hi_inclusive);
+}
+
+/**
+ * @brief Safely map `|value|` modulo @p modulus into `[0, modulus - 1]` without float-to-int UB.
+ */
+[[nodiscard]] inline std::uint32_t finiteAbsModUint32(
+        double value,
+        std::uint32_t modulus,
+        std::uint32_t fallback = 0U) noexcept {
+    if (modulus == 0U || !std::isfinite(value)) {
+        return (modulus == 0U) ? 0U : (fallback % modulus);
+    }
+    double const mag = std::fmod(std::abs(std::trunc(value)), static_cast<double>(modulus));
+    if (!std::isfinite(mag) || mag < 0.0) {
+        return fallback % modulus;
+    }
+    auto const out = static_cast<std::uint32_t>(mag);
+    return (out < modulus) ? out : (out % modulus);
 }
 
 /**
@@ -85,10 +149,14 @@ inline constexpr std::int64_t kDefaultMaxFrameIndex = 31;
         std::mt19937_64 & rng,
         std::int64_t max_frame_inclusive = kDefaultMaxFrameIndex,// NOLINT(bugprone-easily-swappable-parameters)
         std::int64_t max_width = 5) noexcept {
-    std::int64_t const s = randomInt64(rng, 0, max_frame_inclusive - 1);
-    std::int64_t const width = randomInt64(rng, 0, max_width);
-    std::int64_t const e = std::min(max_frame_inclusive, s + width);
-    return TimeFrameInterval{TimeFrameIndex{s}, TimeFrameIndex{e}};
+    if (max_frame_inclusive <= 0) {
+        return TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{0}};
+    }
+    std::int64_t const safe_width = std::max<std::int64_t>(0, max_width);
+    std::int64_t const s = randomInt64(rng, 0, max_frame_inclusive);
+    std::int64_t const max_room = max_frame_inclusive - s;
+    std::int64_t const width = randomInt64(rng, 0, std::min(safe_width, max_room));
+    return TimeFrameInterval{TimeFrameIndex{s}, TimeFrameIndex{s + width}};
 }
 
 /**
@@ -108,8 +176,12 @@ inline constexpr std::int64_t kDefaultMaxFrameIndex = 31;
         }
     }
     if ((rng() & 3ULL) == 0ULL) {
-        std::uint64_t const upper = max_allocated.id + 4ULL;
-        picked.insert(EntityId{1ULL + (rng() % upper)});
+        std::uint64_t const upper =
+                (max_allocated.id <= std::numeric_limits<std::uint64_t>::max() - 4ULL)
+                        ? (max_allocated.id + 4ULL)
+                        : std::numeric_limits<std::uint64_t>::max();
+        std::uniform_int_distribution<std::uint64_t> phantom_dist(1ULL, upper);
+        picked.insert(EntityId{phantom_dist(rng)});
     }
     return picked;
 }

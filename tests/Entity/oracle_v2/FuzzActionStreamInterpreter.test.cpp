@@ -56,4 +56,42 @@ TEST_CASE("ShadowOracle - FuzzActionStreamInterpreter replays minimal 2-to-4 ste
                      << rep.formatReport());
         REQUIRE(rep.ok());
     }
+
+    // 4. Exhaustive DigitalInterval selector sweep verifies all (layout x method) combinations
+    //    (including both even and odd method indices on Disjoint and Overlapping intervals).
+    {
+        std::vector<FuzzActionDescriptor> interval_sweep;
+        interval_sweep.reserve(40U);
+        // kSeededWorkspaceFamilies[4] == DM_DataType::DigitalInterval.
+        // Because gcd(7, 40) == 1, sel = 7*k + 4 satisfies sel % 7 == 4 (DigitalInterval) while
+        // (sel & 3, (sel >> 2) % 10) bijects over all 4 keys x 10 interval methods.
+        for (std::uint16_t k = 0U; k < 40U; ++k) {
+            auto const selector = static_cast<std::uint16_t>(k * 7U + 4U);
+            interval_sweep.push_back(FuzzActionDescriptor{
+                    .kind = FuzzActionKind::DataObjectMethod,
+                    .selector = selector,
+                    .param_seed = 0x7100ULL + k});
+        }
+        auto const rep = executeFuzzActionStream(interval_sweep, 0x494E'5456ULL);
+        INFO(rep.formatReport());
+        REQUIRE(rep.ok());
+    }
+
+    // 5. Shift-invariant step_rng: deleting a leading no-op PopLifoUndo preserves downstream replay
+    {
+        std::vector<FuzzActionDescriptor> const full_stream{
+                {.kind = FuzzActionKind::PopLifoUndo, .selector = 0U, .param_seed = 1ULL},
+                {.kind = FuzzActionKind::PinCowView, .selector = 2U, .param_seed = 200ULL},
+                {.kind = FuzzActionKind::RegisteredCommand, .selector = 5U, .param_seed = 300ULL},
+                {.kind = FuzzActionKind::DataObjectMethod, .selector = 9U, .param_seed = 400ULL},
+        };
+        std::vector<FuzzActionDescriptor> const shrunk_stream(
+                full_stream.begin() + 1, full_stream.end());
+        auto const rep_full = executeFuzzActionStream(full_stream, 0x5348'524BULL);
+        auto const rep_shrunk = executeFuzzActionStream(shrunk_stream, 0x5348'524BULL);
+        INFO(rep_full.formatReport());
+        REQUIRE(rep_full.ok());
+        INFO(rep_shrunk.formatReport());
+        REQUIRE(rep_shrunk.ok());
+    }
 }

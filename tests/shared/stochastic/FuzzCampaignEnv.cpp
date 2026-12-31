@@ -15,6 +15,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <thread>
 
 namespace Neuralyzer::TestStochastic {
 
@@ -114,18 +115,39 @@ std::uint64_t FuzzCampaignEnv::utcDateBaseSeed(std::uint64_t suite_salt) noexcep
     return splitMix64(yyyymmdd ^ splitMix64(suite_salt));
 }
 
+std::size_t FuzzCampaignEnv::resolveWorkerThreads(
+        std::size_t requested_threads,// NOLINT(bugprone-easily-swappable-parameters)
+        std::size_t num_seeds,
+        std::size_t max_default_threads) noexcept {
+    std::size_t workers = requested_threads;
+    if (workers == 0U) {
+        std::size_t const hw = std::max<std::size_t>(1U, std::thread::hardware_concurrency());
+        workers = std::min(hw, std::max<std::size_t>(1U, max_default_threads));
+    }
+    return std::max<std::size_t>(1U, std::min(workers, std::max<std::size_t>(1U, num_seeds)));
+}
+
 FuzzCampaignEnv FuzzCampaignEnv::fromEnvironment() {
     FuzzCampaignEnv env;
+
+    auto warn_invalid = [](char const * var_name, std::string_view raw, char const * expected) {
+        std::cerr << "[WT_FUZZ] WARNING: ignoring invalid " << var_name << "='" << raw
+                  << "' (expected " << expected << ")\n";
+    };
 
     if (auto const raw = readEnv("WT_FUZZ_SEEDS")) {
         if (auto const parsed = parseUint64(*raw); parsed && *parsed > 0ULL) {
             env.num_seeds = static_cast<std::size_t>(*parsed);
+        } else {
+            warn_invalid("WT_FUZZ_SEEDS", *raw, "positive integer");
         }
     }
 
     if (auto const raw = readEnv("WT_FUZZ_STEPS")) {
         if (auto const parsed = parseUint64(*raw); parsed && *parsed > 0ULL) {
             env.steps_per_seed = static_cast<std::size_t>(*parsed);
+        } else {
+            warn_invalid("WT_FUZZ_STEPS", *raw, "positive integer");
         }
     }
 
@@ -133,27 +155,36 @@ FuzzCampaignEnv FuzzCampaignEnv::fromEnvironment() {
         std::string_view const trimmed = trimWhitespace(*raw);
         if (equalsIgnoreCase(trimmed, "date")) {
             env.use_utc_date_base_seed = true;
-            env.base_seed = utcDateBaseSeed(0ULL);
+            env.resolved_utc_yyyymmdd = currentUtcYyyymmdd();
+            env.base_seed = splitMix64(env.resolved_utc_yyyymmdd ^ splitMix64(0ULL));
         } else if (auto const parsed = parseUint64(trimmed)) {
             env.base_seed = parsed;
+        } else {
+            warn_invalid("WT_FUZZ_BASE_SEED", *raw, "'date' or decimal/0x-hex uint64");
         }
     }
 
     if (auto const raw = readEnv("WT_FUZZ_SWARM_FRACTION")) {
         if (auto const parsed = parseDouble(*raw)) {
             env.swarm_fraction = std::clamp(*parsed, 0.0, 1.0);
+        } else {
+            warn_invalid("WT_FUZZ_SWARM_FRACTION", *raw, "finite float in [0.0, 1.0]");
         }
     }
 
     if (auto const raw = readEnv("WT_FUZZ_THREADS")) {
         if (auto const parsed = parseUint64(*raw)) {
             env.max_threads = static_cast<std::size_t>(*parsed);
+        } else {
+            warn_invalid("WT_FUZZ_THREADS", *raw, "non-negative integer");
         }
     }
 
     if (auto const raw = readEnv("WT_FUZZ_MAX_FAILURES")) {
         if (auto const parsed = parseUint64(*raw); parsed && *parsed > 0ULL) {
             env.max_unique_failures = static_cast<std::size_t>(*parsed);
+        } else {
+            warn_invalid("WT_FUZZ_MAX_FAILURES", *raw, "positive integer");
         }
     }
 
@@ -166,6 +197,8 @@ FuzzCampaignEnv FuzzCampaignEnv::fromEnvironment() {
             env.use_utc_date_base_seed = false;
             env.max_threads = 1U;
             env.max_unique_failures = 1U;
+        } else {
+            warn_invalid("WT_FUZZ_SINGLE_SEED", *raw, "decimal/0x-hex uint64");
         }
     }
 
@@ -186,7 +219,11 @@ bool FuzzCampaignEnv::hasAnyOverride() const noexcept {
 bool FuzzCampaignEnv::isExtendedOrSingleSeedRun(
         std::size_t default_num_seeds,// NOLINT(bugprone-easily-swappable-parameters)
         std::size_t default_steps_per_seed) const noexcept {
-    if (single_seed.has_value()) {
+    if (single_seed.has_value() ||
+        max_threads.has_value() ||
+        base_seed.has_value() ||
+        use_utc_date_base_seed ||
+        swarm_fraction.has_value()) {
         return true;
     }
     if (num_seeds.has_value() && *num_seeds != default_num_seeds) {
@@ -205,7 +242,9 @@ std::uint64_t FuzzCampaignEnv::resolveBaseSeed(
         return *single_seed;
     }
     if (use_utc_date_base_seed) {
-        return utcDateBaseSeed(suite_salt);
+        std::uint64_t const yyyymmdd =
+                (resolved_utc_yyyymmdd != 0ULL) ? resolved_utc_yyyymmdd : currentUtcYyyymmdd();
+        return splitMix64(yyyymmdd ^ splitMix64(suite_salt));
     }
     if (base_seed.has_value()) {
         return *base_seed;
@@ -224,24 +263,37 @@ void FuzzCampaignEnv::logResolvedBanner(
     if (!hasAnyOverride()) {
         return;
     }
+    std::size_t const effective_threads =
+            (resolved_threads == 0U) ? resolveWorkerThreads(0U, resolved_seeds) : resolved_threads;
     std::ostringstream oss;
     oss << "[WT_FUZZ] suite=" << suite_name
         << " seeds=" << resolved_seeds
         << " steps=" << resolved_steps
         << " base_seed=0x" << std::hex << resolved_base_seed << std::dec
         << " (" << resolved_base_seed << ")"
-        << " swarm_fraction=" << std::fixed << std::setprecision(2) << resolved_swarm_fraction
-        << " threads=" << resolved_threads
+        << " swarm_fraction=" << std::fixed << std::setprecision(4) << resolved_swarm_fraction
+        << " threads=" << effective_threads
         << " max_failures=" << resolved_max_failures;
     if (single_seed.has_value()) {
         oss << " mode=single_seed_replay";
     } else if (use_utc_date_base_seed) {
-        oss << " seed_source=utc_date(" << currentUtcYyyymmdd() << ")";
+        std::uint64_t const yyyymmdd =
+                (resolved_utc_yyyymmdd != 0ULL) ? resolved_utc_yyyymmdd : currentUtcYyyymmdd();
+        oss << " seed_source=utc_date(" << yyyymmdd << ")";
     }
     std::cout << oss.str() << '\n';
 }
 
 namespace {
+
+[[nodiscard]] bool isValidContractOrCheckerTag(std::string_view tag) noexcept {
+    if (tag.empty() || std::isalpha(static_cast<unsigned char>(tag.front())) == 0) {
+        return false;
+    }
+    return std::ranges::none_of(tag, [](char ch) noexcept {
+        return ch == '"' || ch == '{' || ch == '}' || ch == ',' || ch == ':';
+    });
+}
 
 [[nodiscard]] std::string extractContractOrCheckerTag(std::string_view text) {
     std::string best_tag;
@@ -256,16 +308,25 @@ namespace {
             break;
         }
         std::string_view const tag = text.substr(open + 1U, close - open - 1U);
-        if (!tag.empty()) {
-            // Prefer specific contract/checker tags over outer CommandContractGuard wrapper
-            if (best_tag.empty() || !tag.starts_with("CommandContractGuard")) {
-                best_tag.assign(tag);
-                if (!tag.starts_with("CommandContractGuard")) {
-                    break;
-                }
-            }
-        }
         pos = close + 1U;
+        if (!isValidContractOrCheckerTag(tag)) {
+            continue;
+        }
+        if (tag.starts_with("CommandContractGuard")) {
+            if (best_tag.empty()) {
+                best_tag.assign(tag);
+            }
+            // Skip past `Cmd(<params_json>): ` so embedded JSON arrays (e.g. "entity_ids":[12, 47])
+            // are never mistaken for contract/checker tags.
+            std::size_t const nl = text.find('\n', pos);
+            std::size_t const sep = text.find("): ", pos);
+            if (sep != std::string_view::npos && (nl == std::string_view::npos || sep < nl)) {
+                pos = sep + 3U;
+            }
+            continue;
+        }
+        best_tag.assign(tag);
+        break;
     }
     return best_tag.empty() ? std::string{"Invariant"} : best_tag;
 }
@@ -314,7 +375,9 @@ namespace {
     std::size_t i = 0U;
     while (i < line.size()) {
         char const c = line[i];
-        if (c == '\'') {
+        bool const prev_is_alnum =
+                (i > 0U && std::isalnum(static_cast<unsigned char>(line[i - 1U])) != 0);
+        if (c == '\'' && !prev_is_alnum) {
             std::size_t const end = line.find('\'', i + 1U);
             if (end != std::string_view::npos) {
                 out.append("'<key>'");
@@ -336,9 +399,35 @@ namespace {
             }
             out.append("<N>");
             continue;
-        } else if (std::isdigit(static_cast<unsigned char>(c)) != 0) {
+        } else if (std::isdigit(static_cast<unsigned char>(c)) != 0 ||
+                   ((c == '-' || c == '+') && !prev_is_alnum && i + 1U < line.size() &&
+                    std::isdigit(static_cast<unsigned char>(line[i + 1U])) != 0)) {
+            if (c == '-' || c == '+') {
+                ++i;
+            }
             while (i < line.size() && std::isdigit(static_cast<unsigned char>(line[i])) != 0) {
                 ++i;
+            }
+            if (i + 1U < line.size() && line[i] == '.' &&
+                std::isdigit(static_cast<unsigned char>(line[i + 1U])) != 0) {
+                ++i;
+                while (i < line.size() && std::isdigit(static_cast<unsigned char>(line[i])) != 0) {
+                    ++i;
+                }
+            }
+            if (i < line.size() && (line[i] == 'e' || line[i] == 'E')) {
+                std::size_t exp_i = i + 1U;
+                if (exp_i < line.size() && (line[exp_i] == '+' || line[exp_i] == '-')) {
+                    ++exp_i;
+                }
+                if (exp_i < line.size() &&
+                    std::isdigit(static_cast<unsigned char>(line[exp_i])) != 0) {
+                    i = exp_i;
+                    while (i < line.size() &&
+                           std::isdigit(static_cast<unsigned char>(line[i])) != 0) {
+                        ++i;
+                    }
+                }
             }
             out.append("<N>");
             continue;

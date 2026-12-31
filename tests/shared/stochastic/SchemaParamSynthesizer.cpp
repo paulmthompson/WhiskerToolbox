@@ -1198,9 +1198,11 @@ void synthesizeObjectFromSchema(
                 }
                 auto const owned_ids = collectOwnedDiscreteElements(dm, bound_cid);
                 auto const picked_set = pickRandomEntityIdSubset(owned_ids, max_alloc, rng, 3U);
+                std::vector<EntityId> sorted_picked(picked_set.begin(), picked_set.end());
+                std::ranges::sort(sorted_picked);
                 rfl::Generic::Array id_arr;
-                id_arr.reserve(picked_set.size());
-                for (EntityId const eid: picked_set) {
+                id_arr.reserve(sorted_picked.size());
+                for (EntityId const eid: sorted_picked) {
                     if (eid.id <= static_cast<std::uint64_t>(std::numeric_limits<int>::max())) {
                         id_arr.emplace_back(static_cast<int>(eid.id));
                     }
@@ -1612,19 +1614,11 @@ struct KnobStreamCursor {
         scalar_type == "size_t" || scalar_type == "uint32_t") {
         double const raw = cursor.nextDouble();
         if (field.name == "image_width" || field.name == "image_height") {
-            std::int64_t const bounded =
-                    std::isfinite(raw)
-                            ? std::clamp<std::int64_t>(
-                                      static_cast<std::int64_t>(std::llround(raw)), -2, 64)
-                            : -1;
+            std::int64_t const bounded = roundFiniteToInt64Clamped(raw, -2, 64, -1);
             return rfl::Generic{static_cast<int>(bounded)};
         }
         if (cursor.slice.allow_out_of_range) {
-            std::int64_t const wild =
-                    std::isfinite(raw)
-                            ? std::clamp<std::int64_t>(
-                                      static_cast<std::int64_t>(std::llround(raw)), -64, 128)
-                            : -1;
+            std::int64_t const wild = roundFiniteToInt64Clamped(raw, -64, 128, -1);
             return rfl::Generic{static_cast<int>(wild)};
         }
 
@@ -1648,13 +1642,12 @@ struct KnobStreamCursor {
         hi = std::min<std::int64_t>(hi, lo + 64);
 
         if (std::isfinite(raw)) {
-            auto const candidate = static_cast<std::int64_t>(std::llround(raw));
-            if (candidate >= lo && candidate <= hi) {
-                return rfl::Generic{static_cast<int>(candidate)};
+            if (raw >= static_cast<double>(lo) && raw <= static_cast<double>(hi)) {
+                return rfl::Generic{
+                        static_cast<int>(roundFiniteToInt64Clamped(raw, lo, hi, lo))};
             }
-            std::uint64_t const span = static_cast<std::uint64_t>(hi - lo) + 1ULL;
-            std::uint64_t const folded =
-                    static_cast<std::uint64_t>(std::abs(candidate % 1048576LL)) % span;
+            auto const span = static_cast<std::uint32_t>((hi - lo) + 1);
+            std::uint32_t const folded = finiteAbsModUint32(std::round(raw), span);
             return rfl::Generic{static_cast<int>(lo + static_cast<std::int64_t>(folded))};
         }
         return rfl::Generic{static_cast<int>(lo)};

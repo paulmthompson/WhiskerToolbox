@@ -225,10 +225,7 @@ DataTypeVariant buildFuzzContainer(FuzzContainerSpec const & spec) {
             for (FuzzSamplePayload const & s: bounded_samples) {
                 std::int64_t const start = clampFrameOffset(s.time_offset);
                 std::int64_t const width =
-                        std::isfinite(s.primary)
-                                ? std::clamp<std::int64_t>(
-                                          std::abs(static_cast<std::int64_t>(s.primary)), 0, 64)
-                                : 0;
+                        clampFiniteToInt64(std::abs(static_cast<double>(s.primary)), 0, 64, 0);
                 intervals.emplace_back(TimeFrameIndex{start}, TimeFrameIndex{start + width});
             }
             if ((spec.clock_mode & 1U) != 0U) {
