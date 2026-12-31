@@ -26,7 +26,7 @@ namespace Neuralyzer::TensorBuilders {
 
 /**
  * @brief Wire `LazyInvalidationRelay` observers when each column depends on zero or more
- *        `ContainerEntity` slots (e.g., primary `source_key` plus `pipeline_value_bindings`).
+ *        `ContainerEntity` slots (e.g., row owner containers plus external column source containers).
  *
  * @pre @p dm must outlive the returned `InvalidationWiringFn` and any active observer callbacks
  *      attached to the target `TensorData`.

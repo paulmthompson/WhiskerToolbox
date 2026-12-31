@@ -500,9 +500,6 @@ void TensorDesigner::_onAddPresetClicked() {
 
     auto * preset_combo = new QComboBox(&dialog);
     for (auto const * descriptor: descriptors) {
-        if (descriptor->id() == "raster_events_relative") {
-            continue;
-        }
         preset_combo->addItem(
                 QString::fromStdString(descriptor->display_name()),
                 QString::fromStdString(descriptor->id()));

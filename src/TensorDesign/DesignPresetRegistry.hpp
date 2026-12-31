@@ -3,8 +3,8 @@
  * @brief Catalog and lowering helpers for full-table `TensorDesign` authoring presets
  *
  * Expands domain-level multi-column table templates (such as `whisker_contact_feature_table`) and
- * their `ParameterSchema`-described arguments into standalone declarative `DesignSpec` (and legacy
- * `TensorDesignSpec`) recipes.
+ * their `ParameterSchema`-described arguments directly into standalone declarative `DesignSpec`
+ * recipes.
  *
  * @note Owns declarative full-table preset expansion; plan compilation, lazy column assembly, and
  *       `DataManager` registration live in `CompiledTensorDesignPlan` and `TensorDesignBuilder`.
@@ -17,6 +17,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -39,17 +40,13 @@ struct DesignPresetArgs {
     int64_t onset_post = 0;
 };
 
-struct DesignPresetExpansion {
-    TensorDesignSpec spec;
-};
-
 struct DesignPresetDescriptor {
     std::string id;
     std::string display_name;
     std::string description;
     ParameterSchema parameters;
     DesignPresetSource source = DesignPresetSource::BuiltIn;
-    std::function<std::optional<DesignPresetExpansion>(DesignPresetArgs const &)> expand;
+    std::function<std::optional<DesignSpec>(DesignPresetArgs const &)> expand;
 };
 
 class DesignPresetRegistry {
@@ -57,12 +54,6 @@ public:
     bool registerPreset(DesignPresetDescriptor descriptor);
 
     [[nodiscard]] DesignPresetDescriptor const * find(std::string const & id) const;
-    [[nodiscard]] std::optional<DesignPresetExpansion> expand(
-            std::string const & id,
-            DesignPresetArgs const & args) const;
-    [[nodiscard]] std::optional<DesignPresetExpansion> expandJson(
-            std::string const & id,
-            nlohmann::json const & parameters) const;
     [[nodiscard]] std::optional<DesignSpec> expandToDesignSpec(
             std::string const & id,
             DesignPresetArgs const & args) const;

@@ -40,7 +40,7 @@ inline void annotateBuildTensorDesignSchema(ParameterSchema & schema) {
 
     auto & inline_design = requireField(schema, "inline_design");
     inline_design.tooltip =
-            "Structured inline TensorDesignSpec JSON object (mutually exclusive with design_json_path and inline_design_json)";
+            "Structured inline DesignSpec JSON object (mutually exclusive with design_json_path and inline_design_json)";
     inline_design.is_advanced = true;
 
     requireField(schema, "output_time_key").tooltip =

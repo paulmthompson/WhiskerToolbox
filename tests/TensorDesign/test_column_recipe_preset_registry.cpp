@@ -9,17 +9,14 @@
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <vector>
 
-using Neuralyzer::TensorDesign::ColumnAggregatorRegistry;
 using Neuralyzer::TensorDesign::ColumnRecipePresetArgs;
 using Neuralyzer::TensorDesign::ColumnRecipePresetSource;
-using Neuralyzer::TensorDesign::createBuiltInColumnAggregatorRegistry;
 using Neuralyzer::TensorDesign::createBuiltInColumnRecipePresetRegistry;
 using Neuralyzer::TensorDesign::expandPresetJsonToColumnSpecs;
 using Neuralyzer::TensorDesign::expandPresetToColumnSpecs;
@@ -38,7 +35,7 @@ T requireValue(std::optional<T> const & opt) {
 
 TEST_CASE("mean_value, event_count, and event_presence lower directly to ColumnSpec",
           "[TensorDesign][presets]") {
-    auto const registry = createBuiltInColumnAggregatorRegistry();
+    auto const registry = createBuiltInColumnRecipePresetRegistry();
     auto const * mean_desc = registry.find("mean_value");
     REQUIRE(mean_desc != nullptr);
     CHECK(mean_desc->id() == "mean_value");
@@ -197,7 +194,7 @@ TEST_CASE("trial_relative_event_count lowers signed onset windows and raster_eve
                         "bind_interval_start")
                         .has_value());
 
-    // raster_events_relative produces a non-scalar gathered object and is retired in ColumnSpec lowering
+    // raster_events_relative produces a non-scalar gathered object and is retired
     CHECK_FALSE(expandPresetToColumnSpecs(
                         "raster_events_relative",
                         ColumnRecipePresetArgs{
@@ -207,48 +204,20 @@ TEST_CASE("trial_relative_event_count lowers signed onset windows and raster_eve
                         .has_value());
 }
 
-TEST_CASE("ColumnRecipePresetRegistry rejects duplicate preset ids and filters UI catalog queries",
+TEST_CASE("ColumnRecipePresetRegistry rejects duplicate preset ids and exposes built-in descriptors",
           "[TensorDesign][presets]") {
     auto preset_registry = createBuiltInColumnRecipePresetRegistry();
+    CHECK(preset_registry.descriptors().size() == 7U);
     REQUIRE(preset_registry.find("mean_value") != nullptr);
+    CHECK(preset_registry.find("raster_events_relative") == nullptr);
+    CHECK_FALSE(preset_registry.registerPreset(nullptr));
     CHECK_FALSE(preset_registry.registerPreset(
             std::make_unique<Neuralyzer::TensorDesign::MeanValueAggregator>()));
 
-    auto aggregator_registry = createBuiltInColumnAggregatorRegistry();
-    auto const interval_aggs =
-            aggregator_registry.getAggregatorsFor(Neuralyzer::TensorDesign::EffectiveRowType::Interval);
-    CHECK(std::ranges::any_of(interval_aggs, [](auto const * d) { return d->id() == "mean_value"; }));
-    CHECK_FALSE(std::ranges::any_of(interval_aggs, [](auto const * d) { return d->id() == "point_xy"; }));
-
-    auto const ts_aggs =
-            aggregator_registry.getAggregatorsFor(Neuralyzer::TensorDesign::EffectiveRowType::Timestamp);
-    CHECK(std::ranges::any_of(ts_aggs, [](auto const * d) { return d->id() == "point_xy"; }));
-    CHECK_FALSE(std::ranges::any_of(ts_aggs, [](auto const * d) { return d->id() == "event_count"; }));
-    CHECK_FALSE(std::ranges::any_of(ts_aggs, [](auto const * d) { return d->id() == "raster_events_relative"; }));
-
-    auto modifier_registry = Neuralyzer::TensorDesign::createBuiltInRowModifierRegistry();
-    auto const * bind_modifier = modifier_registry.find("bind_interval_start");
-    auto const * window_modifier = modifier_registry.find("window_around_interval_start");
-    auto const * interval_start_modifier = modifier_registry.find("interval_start");
-    REQUIRE(bind_modifier != nullptr);
-    REQUIRE(window_modifier != nullptr);
-    REQUIRE(interval_start_modifier != nullptr);
-
-    auto const * raster = aggregator_registry.find("raster_events_relative");
-    auto const * trial_count = aggregator_registry.find("trial_relative_event_count");
-    REQUIRE(raster != nullptr);
-    REQUIRE(trial_count != nullptr);
-
-    Neuralyzer::TensorDesign::AggregatorQueryContext const tensor_only_ctx{
-            .effective_row_type = Neuralyzer::TensorDesign::EffectiveRowType::Interval,
-            .selected_modifier = bind_modifier,
-            .tensor_column_only = true};
-    auto const filtered = aggregator_registry.getAggregatorsFor(tensor_only_ctx);
-    CHECK_FALSE(std::ranges::any_of(filtered, [](auto const * d) { return d->id() == "raster_events_relative"; }));
-    CHECK(std::ranges::any_of(filtered, [](auto const * d) { return d->id() == "trial_relative_event_count"; }));
-
-    CHECK(aggregator_registry.isCompatibleComposition(bind_modifier, *trial_count));
-    CHECK_FALSE(aggregator_registry.isCompatibleComposition(window_modifier, *raster));
-    CHECK_FALSE(aggregator_registry.isCompatibleComposition(interval_start_modifier, *raster));
-    CHECK_FALSE(aggregator_registry.isCompatibleComposition(nullptr, *trial_count));
+    auto const expanded_json = requireValue(preset_registry.expandJson(
+            "mean_value",
+            nlohmann::json{{"name", "mean_lfp"}, {"source_key", "lfp"}}));
+    REQUIRE(expanded_json.size() == 1U);
+    CHECK(expanded_json[0].name == "mean_lfp");
+    CHECK(expanded_json[0].source_key == "lfp");
 }

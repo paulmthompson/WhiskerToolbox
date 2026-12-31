@@ -35,9 +35,6 @@ add_library(TensorDesign STATIC
     Presets/PresetInterfaces.hpp
     Presets/BuiltInPresets.hpp
     Presets/BuiltInPresets.cpp
-    Presets/JsonPresetDto.hpp
-    Presets/JsonColumnAggregator.hpp
-    Presets/JsonColumnAggregator.cpp
     Commands/BuildTensorDesign.hpp
     Commands/BuildTensorDesign.cpp
     Commands/BuildTensorDesignUIHints.hpp

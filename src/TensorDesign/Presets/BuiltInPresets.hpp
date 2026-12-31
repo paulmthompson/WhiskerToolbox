@@ -1,137 +1,101 @@
+/**
+ * @file BuiltInPresets.hpp
+ * @brief Built-in `TensorDesign` column preset descriptors lowering directly to `ColumnSpec` entries
+ *
+ * Declares the standard scalar and keypoint-expanding column presets registered by
+ * `createBuiltInColumnRecipePresetRegistry()`, lowering parameterized templates (with optional
+ * onset/window row alignment) into typed `ColumnSpec` pipeline descriptors.
+ *
+ * @note Owns built-in preset descriptor implementations only; catalog lookup and JSON argument
+ *       parsing live in `ColumnRecipePresetRegistry`.
+ */
 #ifndef TENSORDESIGN_BUILTINPRESETS_HPP
 #define TENSORDESIGN_BUILTINPRESETS_HPP
 
 #include "PresetInterfaces.hpp"
-#include <memory>
 
 namespace Neuralyzer::TensorDesign {
 
-// --- Row Modifiers ---
-
-class IntervalStartModifier : public IRowModifier {
+class MeanValueAggregator final : public IColumnAggregator {
 public:
-    std::string id() const override;
-    std::string display_name() const override;
-    std::string description() const override;
-    EffectiveRowType output_row_type() const override;
-    std::vector<EffectiveRowType> supported_row_types() const override;
-    ParameterSchema parameters() const override;
-    std::optional<RowModifierExpansion> expand(ColumnRecipePresetArgs const & args) const override;
+    [[nodiscard]] std::string id() const override;
+    [[nodiscard]] std::string display_name() const override;
+    [[nodiscard]] std::string description() const override;
+    [[nodiscard]] ParameterSchema parameters() const override;
+    [[nodiscard]] std::optional<std::vector<ColumnSpec>> expand(
+            ColumnRecipePresetArgs const & args,
+            std::string_view row_modifier_id) const override;
 };
 
-class WindowAroundIntervalStartModifier : public IRowModifier {
+class EventCountAggregator final : public IColumnAggregator {
 public:
-    std::string id() const override;
-    std::string display_name() const override;
-    std::string description() const override;
-    EffectiveRowType output_row_type() const override;
-    std::vector<EffectiveRowType> supported_row_types() const override;
-    ParameterSchema parameters() const override;
-    std::optional<RowModifierExpansion> expand(ColumnRecipePresetArgs const & args) const override;
+    [[nodiscard]] std::string id() const override;
+    [[nodiscard]] std::string display_name() const override;
+    [[nodiscard]] std::string description() const override;
+    [[nodiscard]] ParameterSchema parameters() const override;
+    [[nodiscard]] std::optional<std::vector<ColumnSpec>> expand(
+            ColumnRecipePresetArgs const & args,
+            std::string_view row_modifier_id) const override;
 };
 
-class BindIntervalStartModifier : public IRowModifier {
+class EventPresenceAggregator final : public IColumnAggregator {
 public:
-    std::string id() const override;
-    std::string display_name() const override;
-    std::string description() const override;
-    EffectiveRowType output_row_type() const override;
-    std::vector<EffectiveRowType> supported_row_types() const override;
-    ParameterSchema parameters() const override;
-    std::optional<RowModifierExpansion> expand(ColumnRecipePresetArgs const & args) const override;
+    [[nodiscard]] std::string id() const override;
+    [[nodiscard]] std::string display_name() const override;
+    [[nodiscard]] std::string description() const override;
+    [[nodiscard]] ParameterSchema parameters() const override;
+    [[nodiscard]] std::optional<std::vector<ColumnSpec>> expand(
+            ColumnRecipePresetArgs const & args,
+            std::string_view row_modifier_id) const override;
 };
 
-// --- Column Aggregators ---
-
-class MeanValueAggregator : public IColumnAggregator {
+class AnalogSampleAggregator final : public IColumnAggregator {
 public:
-    std::string id() const override;
-    std::string display_name() const override;
-    std::string description() const override;
-    std::vector<EffectiveRowType> supported_row_types() const override;
-    AggregatorCompositionRules composition_rules() const override;
-    ParameterSchema parameters() const override;
-    std::optional<ColumnAggregatorExpansion> expand(ColumnRecipePresetArgs const & args) const override;
+    [[nodiscard]] std::string id() const override;
+    [[nodiscard]] std::string display_name() const override;
+    [[nodiscard]] std::string description() const override;
+    [[nodiscard]] ParameterSchema parameters() const override;
+    [[nodiscard]] std::optional<std::vector<ColumnSpec>> expand(
+            ColumnRecipePresetArgs const & args,
+            std::string_view row_modifier_id) const override;
 };
 
-class EventCountAggregator : public IColumnAggregator {
+class PointXyAggregator final : public IColumnAggregator {
 public:
-    std::string id() const override;
-    std::string display_name() const override;
-    std::string description() const override;
-    std::vector<EffectiveRowType> supported_row_types() const override;
-    AggregatorCompositionRules composition_rules() const override;
-    ParameterSchema parameters() const override;
-    std::optional<ColumnAggregatorExpansion> expand(ColumnRecipePresetArgs const & args) const override;
+    [[nodiscard]] std::string id() const override;
+    [[nodiscard]] std::string display_name() const override;
+    [[nodiscard]] std::string description() const override;
+    [[nodiscard]] ParameterSchema parameters() const override;
+    [[nodiscard]] std::optional<std::vector<ColumnSpec>> expand(
+            ColumnRecipePresetArgs const & args,
+            std::string_view row_modifier_id) const override;
 };
 
-class EventPresenceAggregator : public IColumnAggregator {
+class MultiPointXyAggregator final : public IColumnAggregator {
 public:
-    std::string id() const override;
-    std::string display_name() const override;
-    std::string description() const override;
-    std::vector<EffectiveRowType> supported_row_types() const override;
-    AggregatorCompositionRules composition_rules() const override;
-    ParameterSchema parameters() const override;
-    std::optional<ColumnAggregatorExpansion> expand(ColumnRecipePresetArgs const & args) const override;
+    [[nodiscard]] std::string id() const override;
+    [[nodiscard]] std::string display_name() const override;
+    [[nodiscard]] std::string description() const override;
+    [[nodiscard]] ParameterSchema parameters() const override;
+    [[nodiscard]] std::optional<std::vector<ColumnSpec>> expand(
+            ColumnRecipePresetArgs const & args,
+            std::string_view row_modifier_id) const override;
+    [[nodiscard]] std::vector<std::string> getDynamicOptions(
+            std::string const & field_name,
+            DataManager const * data_manager) const override;
 };
 
-class AnalogSampleAggregator : public IColumnAggregator {
+class TrialRelativeEventCountAggregator final : public IColumnAggregator {
 public:
-    std::string id() const override;
-    std::string display_name() const override;
-    std::string description() const override;
-    std::vector<EffectiveRowType> supported_row_types() const override;
-    AggregatorCompositionRules composition_rules() const override;
-    ParameterSchema parameters() const override;
-    std::optional<ColumnAggregatorExpansion> expand(ColumnRecipePresetArgs const & args) const override;
+    [[nodiscard]] std::string id() const override;
+    [[nodiscard]] std::string display_name() const override;
+    [[nodiscard]] std::string description() const override;
+    [[nodiscard]] ParameterSchema parameters() const override;
+    [[nodiscard]] std::optional<std::vector<ColumnSpec>> expand(
+            ColumnRecipePresetArgs const & args,
+            std::string_view row_modifier_id) const override;
 };
 
-class PointXyAggregator : public IColumnAggregator {
-public:
-    std::string id() const override;
-    std::string display_name() const override;
-    std::string description() const override;
-    std::vector<EffectiveRowType> supported_row_types() const override;
-    AggregatorCompositionRules composition_rules() const override;
-    ParameterSchema parameters() const override;
-    std::optional<ColumnAggregatorExpansion> expand(ColumnRecipePresetArgs const & args) const override;
-};
+}// namespace Neuralyzer::TensorDesign
 
-class MultiPointXyAggregator : public IColumnAggregator {
-public:
-    std::string id() const override;
-    std::string display_name() const override;
-    std::string description() const override;
-    std::vector<EffectiveRowType> supported_row_types() const override;
-    AggregatorCompositionRules composition_rules() const override;
-    ParameterSchema parameters() const override;
-    std::optional<ColumnAggregatorExpansion> expand(ColumnRecipePresetArgs const & args) const override;
-    std::vector<std::string> getDynamicOptions(std::string const& field_name, DataManager const * data_manager = nullptr) const override;
-};
-
-class RasterEventsRelativeAggregator : public IColumnAggregator {
-public:
-    std::string id() const override;
-    std::string display_name() const override;
-    std::string description() const override;
-    std::vector<EffectiveRowType> supported_row_types() const override;
-    AggregatorCompositionRules composition_rules() const override;
-    ParameterSchema parameters() const override;
-    std::optional<ColumnAggregatorExpansion> expand(ColumnRecipePresetArgs const & args) const override;
-};
-
-class TrialRelativeEventCountAggregator : public IColumnAggregator {
-public:
-    std::string id() const override;
-    std::string display_name() const override;
-    std::string description() const override;
-    std::vector<EffectiveRowType> supported_row_types() const override;
-    AggregatorCompositionRules composition_rules() const override;
-    ParameterSchema parameters() const override;
-    std::optional<ColumnAggregatorExpansion> expand(ColumnRecipePresetArgs const & args) const override;
-};
-
-} // namespace Neuralyzer::TensorDesign
-
-#endif // TENSORDESIGN_BUILTINPRESETS_HPP
+#endif// TENSORDESIGN_BUILTINPRESETS_HPP

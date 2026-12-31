@@ -27,7 +27,6 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -45,49 +44,17 @@ class TransformPipeline;
 namespace Neuralyzer::TensorBuilders {
 
 /**
- * @brief Property to extract from row intervals.
- */
-enum class IntervalProperty : std::uint8_t {
-    Start,  ///< Returns the start time of the interval
-    End,    ///< Returns the end time of the interval
-    Duration///< Returns the duration (end - start) of the interval
-};
-
-/**
- * @brief Row-aligned DataObject source used to populate one `PipelineValueStore` key.
- */
-struct PipelineValueBindingRecipe {
-    std::string source_key;
-    std::string source_pipeline_json;
-    std::string store_key;
-};
-
-/**
- * @brief Describes how one tensor column is computed.
+ * @brief Describes how one scalar lazy tensor column is computed from a single source container.
  */
 struct ColumnRecipe {
     std::string column_name;
     std::string source_key;
     std::string pipeline_json;
-    std::string row_pipeline_json;
-    std::optional<IntervalProperty> interval_property;
-    std::vector<PipelineValueBindingRecipe> pipeline_value_bindings;
 };
 
 // ============================================================================
-// Interval Property & Sample-at-Offset Builders
+// Sample-at-Offset Builders
 // ============================================================================
-
-/**
- * @brief Build a `ColumnProviderFn` that extracts `Start`, `End`, or `Duration` from row intervals.
- *
- * @note Snapshots @p intervals into an unbound immutable copy at build time so post-build edits
- *       to @p intervals never alter the lazy column's row geometry.
- */
-[[nodiscard]] std::expected<ColumnProviderFn, Transforms::V2::PipelineError>
-buildIntervalPropertyProvider(
-        std::shared_ptr<DigitalIntervalSeries const> const & intervals,
-        IntervalProperty property);
 
 /**
  * @brief Build a `ColumnProviderFn` that samples an `AnalogTimeSeries` at each row index plus a fixed offset.

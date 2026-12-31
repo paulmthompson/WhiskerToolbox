@@ -1,6 +1,6 @@
 /**
  * @file DesignPresetRegistry.cpp
- * @brief Built-in TensorDesign design authoring preset registry implementation.
+ * @brief Built-in `TensorDesign` full-table preset registry implementation
  */
 
 #include "DesignPresetRegistry.hpp"
@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 namespace Neuralyzer::TensorDesign {
 
@@ -62,56 +63,6 @@ namespace {
             .display_name = "Onset Post",
             .tooltip = "Clock ticks after contact onset for the spike-presence window."});
     return schema;
-}
-
-[[nodiscard]] std::optional<DesignPresetExpansion> expandWhiskerContactFeatureTable(
-        DesignPresetArgs const & args) {
-    if (args.row_source_key.empty() || args.curvature_source_key.empty() ||
-        args.spike_source_key.empty() || args.angle_source_key.empty() || args.onset_pre < 0 ||
-        args.onset_post < 0) {
-        return std::nullopt;
-    }
-
-    auto row_registry = createBuiltInRowModifierRegistry();
-    auto agg_registry = createBuiltInColumnAggregatorRegistry();
-    DesignPresetExpansion expansion;
-    expansion.spec.row_type = RowType::Interval;
-    expansion.spec.row_source_key = args.row_source_key;
-
-    auto stitch = [&](std::string const & mod_id, std::string const & agg_id, ColumnRecipePresetArgs const & agg_args) -> bool {
-        auto agg_desc = agg_registry.find(agg_id);
-        if (!agg_desc) return false;
-        auto agg_exp = agg_desc->expand(agg_args);
-        if (!agg_exp) return false;
-
-        if (!mod_id.empty()) {
-            auto mod_desc = row_registry.find(mod_id);
-            if (!mod_desc) return false;
-            auto mod_exp = mod_desc->expand(agg_args);
-            if (!mod_exp) return false;
-            for (auto & col: agg_exp->columns) {
-                col.row_pipeline_json = mod_exp->row_pipeline_json;
-            }
-        }
-        for (auto & col: agg_exp->columns) {
-            expansion.spec.columns.push_back(std::move(col));
-        }
-        return true;
-    };
-
-    if (!stitch("", "mean_value", ColumnRecipePresetArgs{.output_name = "mean_curvature", .source_key = args.curvature_source_key})) return std::nullopt;
-    if (!stitch("", "event_count", ColumnRecipePresetArgs{.output_name = "spike_count", .source_key = args.spike_source_key})) return std::nullopt;
-    if (!stitch("window_around_interval_start", "event_presence", ColumnRecipePresetArgs{.output_name = "spike_presence_at_onset", .source_key = args.spike_source_key, .pre = args.onset_pre, .post = args.onset_post})) return std::nullopt;
-    if (!stitch("interval_start", "analog_sample", ColumnRecipePresetArgs{.output_name = "angle_at_onset", .source_key = args.angle_source_key})) return std::nullopt;
-
-    for (auto const & keypoint_source_key: args.keypoint_source_keys) {
-        if (keypoint_source_key.empty()) {
-            return std::nullopt;
-        }
-        if (!stitch("interval_start", "point_xy", ColumnRecipePresetArgs{.source_key = keypoint_source_key, .name_prefix = keypoint_source_key})) return std::nullopt;
-    }
-
-    return expansion;
 }
 
 [[nodiscard]] std::optional<DesignSpec> expandWhiskerContactToDesignSpec(
@@ -189,7 +140,7 @@ namespace {
             .description = "Create a contact-interval feature table with curvature, spike count, onset spike presence, angle at onset, and optional keypoint x/y columns.",
             .parameters = whiskerContactFeatureTableSchema(),
             .source = DesignPresetSource::BuiltIn,
-            .expand = expandWhiskerContactFeatureTable};
+            .expand = expandWhiskerContactToDesignSpec};
 }
 
 }// namespace
@@ -219,7 +170,7 @@ DesignPresetDescriptor const * DesignPresetRegistry::find(std::string const & id
     return &(*iter);
 }
 
-std::optional<DesignPresetExpansion> DesignPresetRegistry::expand(
+std::optional<DesignSpec> DesignPresetRegistry::expandToDesignSpec(
         std::string const & id,
         DesignPresetArgs const & args) const {
     auto const * descriptor = find(id);
@@ -227,28 +178,6 @@ std::optional<DesignPresetExpansion> DesignPresetRegistry::expand(
         return std::nullopt;
     }
     return descriptor->expand(args);
-}
-
-std::optional<DesignPresetExpansion> DesignPresetRegistry::expandJson(
-        std::string const & id,
-        nlohmann::json const & parameters) const {
-    auto args = parseDesignPresetArgs(parameters);
-    if (!args.has_value()) {
-        return std::nullopt;
-    }
-    return expand(id, args.value());
-}
-
-std::optional<DesignSpec> DesignPresetRegistry::expandToDesignSpec(
-        std::string const & id,
-        DesignPresetArgs const & args) const {
-    if (find(id) == nullptr) {
-        return std::nullopt;
-    }
-    if (id == "whisker_contact_feature_table") {
-        return expandWhiskerContactToDesignSpec(args);
-    }
-    return std::nullopt;
 }
 
 std::optional<DesignSpec> DesignPresetRegistry::expandJsonToDesignSpec(

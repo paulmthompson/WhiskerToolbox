@@ -2,7 +2,7 @@
  * @file BuildTensorDesign.hpp
  * @brief Headless command executing a declarative TensorDesign JSON specification into DataManager
  *
- * Bridges declarative `TensorDesignSpec` JSON workflows (multi-source `PointData`, `AnalogTimeSeries`,
+ * Bridges declarative `DesignSpec` JSON workflows (multi-source `PointData`, `AnalogTimeSeries`,
  * `LineData`, `MaskData`, and event/interval reductions) into the `ICommand` architecture so
  * headless command sequences and serialized workflows can assemble multi-column `TensorData` tables
  * with full `ProvenanceDag` `"TensorDesign"` `OpNode` recording.
@@ -33,7 +33,7 @@ struct BuildTensorDesignParams {
     std::optional<std::string> design_json_path{};
     /// Optional inline declarative TensorDesign JSON string (mutually exclusive with design_json_path / inline_design).
     std::optional<std::string> inline_design_json{};
-    /// Optional structured inline TensorDesignSpec JSON object supporting typed --var substitution.
+    /// Optional structured inline `DesignSpec` JSON object supporting typed --var substitution.
     std::optional<rfl::Generic> inline_design{};
     /// Optional TimeKey override (when absent/empty, resolves from design JSON or row source).
     std::optional<std::string> output_time_key{};

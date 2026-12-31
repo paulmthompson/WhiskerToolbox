@@ -7,7 +7,7 @@
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/core/TypeChainResolver.hpp"
 #include "TransformsV2/extension/gatherResult/GatherPipelineExecutor.hpp"
-#include "TransformsV2/extension/gatherResult/RowGatherGeometry.hpp"
+#include "TransformsV2/io/PipelineDescriptor.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
@@ -26,13 +26,14 @@
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 
+#include <rfl/json.hpp>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <limits>
 #include <optional>
-#include <set>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -163,16 +164,24 @@ template<typename Fn>
 [[nodiscard]] std::expected<TransformPipeline, PipelineError> loadOptionalPipelineFromJson(
         std::string_view pipeline_json,
         char const * caller_name) {
-    auto const is_identity = Neuralyzer::Gather::isIdentityRowPipelineJson(pipeline_json);
-    if (!is_identity.has_value()) {
-        return std::unexpected(is_identity.error());
-    }
-    if (*is_identity) {
+    bool const all_whitespace = std::ranges::all_of(
+            pipeline_json,
+            [](unsigned char const ch) { return std::isspace(ch) != 0; });
+    if (all_whitespace) {
         return TransformPipeline{};
     }
 
-    auto loaded = Neuralyzer::Transforms::V2::Examples::loadPipelineFromJson(
-            std::string{pipeline_json});
+    using Neuralyzer::Transforms::V2::Examples::loadPipelineFromDescriptor;
+    using Neuralyzer::Transforms::V2::Examples::PipelineDescriptor;
+    auto const descriptor = rfl::json::read<PipelineDescriptor>(std::string{pipeline_json});
+    if (!descriptor) {
+        return std::unexpected(PipelineError{
+                .code = PipelineErrorCode::ParameterParseError,
+                .operation_name = caller_name,
+                .message = std::string(caller_name) + ": failed to parse pipeline JSON: " +
+                           descriptor.error().what()});
+    }
+    auto loaded = loadPipelineFromDescriptor(*descriptor, /*allow_empty=*/true);
     if (!loaded) {
         return std::unexpected(PipelineError{
                 .code = PipelineErrorCode::ParameterParseError,
@@ -208,147 +217,6 @@ template<typename Fn>
         }
     }
     return DigitalIntervalSeries::createOverlapping(std::move(stored), std::move(tf));
-}
-
-struct CompiledValueBinding {
-    EntityId source_id;
-    std::optional<TransformPipeline> source_pipeline;
-    std::string store_key;
-    std::string source_label;
-};
-
-[[nodiscard]] std::expected<std::vector<Neuralyzer::Transforms::V2::PipelineValueStore>, PipelineError>
-evaluateCompiledValueBindings(
-        IPayloadProvider const & payloads,
-        std::span<CompiledValueBinding const> bindings,
-        std::size_t row_count) {
-    using Neuralyzer::Transforms::V2::executePipeline;
-    using Neuralyzer::Transforms::V2::PipelineValueStore;
-
-    if (bindings.empty()) {
-        return std::vector<PipelineValueStore>{};
-    }
-    std::vector<PipelineValueStore> row_stores(row_count);
-
-    for (auto const & binding: bindings) {
-        auto source_variant = payloads.getLatestPayload(binding.source_id);
-        if (!source_variant) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::MissingInputSource,
-                    .operation_name = "pipeline_value_bindings",
-                    .message = "pipeline_value_bindings: source '" + binding.source_label +
-                               "' not found"});
-        }
-
-        DataTypeVariant binding_variant = *source_variant;
-        if (binding.source_pipeline.has_value() && !binding.source_pipeline->empty()) {
-            auto exec_res = executePipeline(binding_variant, *binding.source_pipeline);
-            if (!exec_res.has_value()) {
-                return std::unexpected(std::move(exec_res.error()));
-            }
-            binding_variant = std::move(*exec_res);
-        }
-
-        auto const * events_ptr =
-                std::get_if<std::shared_ptr<DigitalEventSeries>>(&binding_variant);
-        if (!events_ptr || !*events_ptr) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::OutputTypeMismatch,
-                    .operation_name = "pipeline_value_bindings",
-                    .message = "pipeline_value_bindings: source '" + binding.source_label +
-                               "' must resolve to DigitalEventSeries"});
-        }
-        auto const & events = **events_ptr;
-        if (events.size() != row_count) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::ShapeMismatch,
-                    .operation_name = "pipeline_value_bindings",
-                    .message = "pipeline_value_bindings: source '" + binding.source_label +
-                               "' row count does not match tensor row count"});
-        }
-
-        if (events.storesRelativeTimes() || events.getTimeFrame() != nullptr) {
-            std::size_t row = 0U;
-            for (auto const & event: events.view()) {
-                row_stores[row].set(binding.store_key, event.time());
-                ++row;
-            }
-        } else {
-            for (std::size_t row = 0U; row < row_count; ++row) {
-                row_stores[row].set(
-                        binding.store_key,
-                        ClockTicks{events.getStoredEvent(row).getValue()});
-            }
-        }
-    }
-
-    return row_stores;
-}
-
-[[nodiscard]] std::expected<std::vector<CompiledValueBinding>, PipelineError>
-compilePipelineValueBindings(
-        IPayloadProvider const & payloads,
-        EntityRegistry const & registry,
-        std::vector<PipelineValueBindingRecipe> const & bindings,
-        std::size_t row_count) {
-    if (bindings.empty()) {
-        return std::vector<CompiledValueBinding>{};
-    }
-
-    std::vector<CompiledValueBinding> compiled;
-    compiled.reserve(bindings.size());
-    std::set<std::string> store_keys;
-
-    for (auto const & binding: bindings) {
-        if (binding.store_key.empty()) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::ParameterBindingError,
-                    .operation_name = "pipeline_value_bindings",
-                    .message = "pipeline_value_bindings: store_key must not be empty"});
-        }
-        if (!store_keys.insert(binding.store_key).second) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::ParameterBindingError,
-                    .operation_name = "pipeline_value_bindings",
-                    .message = "pipeline_value_bindings: duplicate store_key '" +
-                               binding.store_key + "'"});
-        }
-
-        EntityId const binding_id = registry.findContainerByKey(binding.source_key);
-        if (!binding_id.isValid() || !payloads.getLatestPayload(binding_id).has_value()) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::MissingInputSource,
-                    .operation_name = "pipeline_value_bindings",
-                    .message = "pipeline_value_bindings: source_key '" + binding.source_key +
-                               "' not found"});
-        }
-
-        std::optional<TransformPipeline> source_pipe;
-        if (!binding.source_pipeline_json.empty()) {
-            auto loaded = loadOptionalPipelineFromJson(
-                    binding.source_pipeline_json, "pipeline_value_bindings");
-            if (!loaded.has_value()) {
-                return std::unexpected(std::move(loaded.error()));
-            }
-            if (!loaded->empty()) {
-                source_pipe = std::move(*loaded);
-            }
-        }
-
-        compiled.push_back(CompiledValueBinding{
-                .source_id = binding_id,
-                .source_pipeline = std::move(source_pipe),
-                .store_key = binding.store_key,
-                .source_label = binding.source_key});
-    }
-
-    // Eagerly validate initial binding evaluation and row count at build time
-    auto initial_stores = evaluateCompiledValueBindings(payloads, compiled, row_count);
-    if (!initial_stores.has_value()) {
-        return std::unexpected(std::move(initial_stores.error()));
-    }
-
-    return compiled;
 }
 
 // ============================================================================
@@ -704,35 +572,11 @@ struct RowClockContext {
             });
 }
 
-[[nodiscard]] std::pair<std::shared_ptr<TimeIndexStorage const>, std::shared_ptr<TimeFrame const>>
-extractEventSeriesTimeAxis(
-        DigitalEventSeries const & events,
-        std::shared_ptr<TimeFrame const> const & fallback_tf) {
-    std::vector<TimeFrameIndex> indices;
-    indices.reserve(events.size());
-    if (events.storesRelativeTimes()) {
-        for (std::size_t i = 0U; i < events.size(); ++i) {
-            indices.emplace_back(events.getStoredRelativeEvent(i).getValue());
-        }
-        return {TimeIndexStorageFactory::createFromTimeIndices(std::move(indices)), nullptr};
-    }
-
-    for (std::size_t i = 0U; i < events.size(); ++i) {
-        indices.push_back(events.getStoredEvent(i));
-    }
-    std::shared_ptr<TimeFrame const> tf = events.getTimeFrame();
-    if (!tf) {
-        tf = fallback_tf;
-    }
-    return {TimeIndexStorageFactory::createFromTimeIndices(std::move(indices)), std::move(tf)};
-}
-
 [[nodiscard]] std::expected<ColumnProviderFn, PipelineError> buildIntervalPipelineProviderImpl(
         IPayloadProvider const & payloads,
         EntityId source_id,
         std::shared_ptr<DigitalIntervalSeries const> const & intervals,
         TransformPipeline pipeline,
-        std::vector<CompiledValueBinding> dynamic_bindings,
         std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> static_row_stores) {
     if (!intervals) {
         return std::unexpected(PipelineError{
@@ -805,29 +649,12 @@ extractEventSeriesTimeAxis(
              source_id,
              ivals = std::move(frozen_intervals),
              pipe = std::move(pipeline),
-             bindings = std::move(dynamic_bindings),
              stores = std::move(static_row_stores)]() -> std::expected<std::vector<float>, std::string> {
                 auto const var = payloads_ptr->getLatestPayload(source_id);
                 if (!var) {
                     return std::unexpected(
                             "source ContainerEntity #" + std::to_string(source_id.id) +
                             " no longer available");
-                }
-                if (!bindings.empty()) {
-                    auto dynamic_stores =
-                            evaluateCompiledValueBindings(*payloads_ptr, bindings, ivals->size());
-                    if (!dynamic_stores.has_value()) {
-                        return std::unexpected(
-                                Neuralyzer::Transforms::V2::formatPipelineError(
-                                        dynamic_stores.error()));
-                    }
-                    auto values = Neuralyzer::Gather::gatherAndExecutePipeline(
-                            *var, ivals, pipe, *dynamic_stores);
-                    if (!values.has_value()) {
-                        return std::unexpected(
-                                Neuralyzer::Transforms::V2::formatPipelineError(values.error()));
-                    }
-                    return std::move(*values);
                 }
                 auto values = stores.empty()
                                       ? Neuralyzer::Gather::gatherAndExecutePipeline(*var, ivals, pipe)
@@ -847,21 +674,11 @@ extractEventSeriesTimeAxis(
         RowTimeSequence rows,
         std::shared_ptr<TimeFrame const> const & row_time_frame,
         std::shared_ptr<DigitalIntervalSeries const> const & intervals) {
-    if (recipe.interval_property.has_value()) {
-        if (!intervals) {
-            return std::unexpected(PipelineError{
-                    .code = PipelineErrorCode::MissingInputSource,
-                    .operation_name = "buildProviderFromRecipe",
-                    .message = "buildProviderFromRecipe: interval_property column requires intervals"});
-        }
-        return buildIntervalPropertyProvider(intervals, *recipe.interval_property);
-    }
-
     if (recipe.source_key.empty()) {
         return std::unexpected(PipelineError{
                 .code = PipelineErrorCode::MissingInputSource,
                 .operation_name = "buildProviderFromRecipe",
-                .message = "buildProviderFromRecipe: source_key is empty and no interval_property set"});
+                .message = "buildProviderFromRecipe: source_key must not be empty"});
     }
 
     auto const source_id =
@@ -876,68 +693,18 @@ extractEventSeriesTimeAxis(
     }
 
     if (intervals) {
-        auto const frozen_intervals = snapshotImmutableRowIntervals(*intervals);
-        auto row_geometry = Neuralyzer::Gather::resolveIntervalRowPipelineGeometry(
-                frozen_intervals, recipe.row_pipeline_json, frozen_intervals->size());
-        if (!row_geometry.has_value()) {
-            return std::unexpected(std::move(row_geometry.error()));
-        }
-
-        if (auto const * sample_times =
-                    std::get_if<std::shared_ptr<DigitalEventSeries const>>(&*row_geometry)) {
-            if (pipeline->hasRangeReduction()) {
-                return std::unexpected(PipelineError{
-                        .code = PipelineErrorCode::UnsupportedOperation,
-                        .operation_name = "buildProviderFromRecipe",
-                        .message = "buildProviderFromRecipe: DigitalEventSeries row_pipeline_json output "
-                                   "selects sample times and cannot be combined with a range reduction"});
-            }
-            auto const source_tf =
-                    resolveSourceTimeFrame(payloads, &registry, *source_id, recipe.source_key);
-            if (!source_tf.has_value()) {
-                return std::unexpected(source_tf.error());
-            }
-            if (!*source_tf) {
-                return std::unexpected(PipelineError{
-                        .code = PipelineErrorCode::MissingInputSource,
-                        .operation_name = "buildProviderFromRecipe",
-                        .message = "buildProviderFromRecipe: source '" + recipe.source_key +
-                                   "' has no TimeFrame for sample-time row pipeline output"});
-            }
-            auto [sample_storage, sample_tf] =
-                    extractEventSeriesTimeAxis(**sample_times, frozen_intervals->getTimeFrame());
-            return buildTimestampPipelineProviderImpl(
-                    payloads,
-                    &registry,
-                    *source_id,
-                    RowTimeSequence::fromStorage(std::move(sample_storage)),
-                    sample_tf,
-                    std::move(*pipeline));
-        }
-
-        auto gather_windows =
-                std::get<std::shared_ptr<DigitalIntervalSeries const>>(std::move(*row_geometry));
-
-        if (pipeline->empty() && !pipeline->hasRangeReduction()) {
+        if (!pipeline->hasRangeReduction()) {
             return std::unexpected(PipelineError{
                     .code = PipelineErrorCode::UnsupportedOperation,
                     .operation_name = "buildProviderFromRecipe",
                     .message = "buildProviderFromRecipe: interval-row gather columns require a pipeline "
                                "with a range reduction"});
         }
-
-        auto compiled_bindings = compilePipelineValueBindings(
-                payloads, registry, recipe.pipeline_value_bindings, gather_windows->size());
-        if (!compiled_bindings.has_value()) {
-            return std::unexpected(std::move(compiled_bindings.error()));
-        }
-
         return buildIntervalPipelineProviderImpl(
                 payloads,
                 *source_id,
-                gather_windows,
+                intervals,
                 std::move(*pipeline),
-                std::move(*compiled_bindings),
                 {});
     }
 
@@ -962,50 +729,6 @@ extractEventSeriesTimeAxis(
 // ============================================================================
 // Public Builder Implementations
 // ============================================================================
-
-std::expected<ColumnProviderFn, PipelineError> buildIntervalPropertyProvider(
-        std::shared_ptr<DigitalIntervalSeries const> const & intervals,
-        IntervalProperty property) {
-    if (!intervals) {
-        return std::unexpected(PipelineError{
-                .code = PipelineErrorCode::MissingInputSource,
-                .operation_name = "buildIntervalPropertyProvider",
-                .message = "buildIntervalPropertyProvider: intervals must not be null"});
-    }
-
-    auto frozen_intervals = snapshotImmutableRowIntervals(*intervals);
-
-    return ColumnProviderFn{
-            [ivals = std::move(frozen_intervals), property]() -> std::vector<float> {
-                std::vector<float> result;
-                result.reserve(ivals->size());
-
-                auto const extract = [property](int64_t start, int64_t end) -> float {
-                    switch (property) {
-                        case IntervalProperty::Start:
-                            return static_cast<float>(start);
-                        case IntervalProperty::End:
-                            return static_cast<float>(end);
-                        case IntervalProperty::Duration:
-                            return static_cast<float>(end - start);
-                    }
-                    return std::numeric_limits<float>::quiet_NaN();
-                };
-
-                if (ivals->getTimeFrame() != nullptr) {
-                    for (auto const & iv: ivals->view()) {
-                        result.push_back(extract(
-                                iv.interval.start.getValue(), iv.interval.end.getValue()));
-                    }
-                } else {
-                    for (std::size_t i = 0U; i < ivals->size(); ++i) {
-                        TimeFrameInterval const iv = ivals->getStoredInterval(i);
-                        result.push_back(extract(iv.start.getValue(), iv.end.getValue()));
-                    }
-                }
-                return result;
-            }};
-}
 
 std::expected<ColumnProviderFn, PipelineError> buildAnalogSampleAtOffsetProvider(
         IPayloadProvider const & payloads,
@@ -1159,7 +882,7 @@ std::expected<ColumnProviderFn, PipelineError> buildIntervalPipelineProvider(
         TransformPipeline pipeline,
         std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> row_stores) {
     return buildIntervalPipelineProviderImpl(
-            payloads, source_id, intervals, std::move(pipeline), {}, std::move(row_stores));
+            payloads, source_id, intervals, std::move(pipeline), std::move(row_stores));
 }
 
 std::expected<ColumnProviderFn, PipelineError> buildIntervalPipelineProvider(

@@ -1,6 +1,6 @@
 /**
  * @file fuzz_tensor_design_registry.cpp
- * @brief Fuzzes allowlisted scalar TensorDesign row-modifier and aggregator compositions.
+ * @brief Fuzzes allowlisted scalar `TensorDesign` column preset compositions lowered to `DesignSpec`.
  */
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
@@ -42,29 +42,20 @@ struct ScalarCompositionCase {
     bool fuzz_window = false;
 };
 
-// Scalar float tensor compositions only. Add cases incrementally as coverage grows.
-//
-// Tier 0 — full-interval gather, no row modifier (replaces mean/event_count/event_presence over interval).
-// Tier 1 — interval_start + timestamp aggregators (replaces *_at_interval_start monolithic presets).
-// Tier 2 — window_around_interval_start + interval reducers (replaces event_presence_around_interval_start).
-// Tier 3 — bind_interval_start + trial_relative_event_count (replaces trial_relative_event_count_from_interval_start).
-//
-// Excluded until a ragged-column or dedicated raster test harness exists:
-//   raster_events_relative — NormalizeDigitalEventSeriesRelative output stays DigitalEventSeries, not float.
 constexpr std::array<ScalarCompositionCase, 10> kScalarCompositionCases{{
-        // Tier 0
+        // Full-interval gather
         {.modifier_id = {}, .aggregator_id = "mean_value"},
         {.modifier_id = {}, .aggregator_id = "event_count"},
         {.modifier_id = {}, .aggregator_id = "event_presence"},
-        // Tier 1
+        // 1-tick onset sample
         {.modifier_id = "interval_start", .aggregator_id = "analog_sample"},
         {.modifier_id = "interval_start", .aggregator_id = "point_xy"},
         {.modifier_id = "interval_start", .aggregator_id = "multi_point_xy"},
-        // Tier 2
+        // [-pre, +post] onset window
         {.modifier_id = "window_around_interval_start", .aggregator_id = "mean_value", .fuzz_window = true},
         {.modifier_id = "window_around_interval_start", .aggregator_id = "event_count", .fuzz_window = true},
         {.modifier_id = "window_around_interval_start", .aggregator_id = "event_presence", .fuzz_window = true},
-        // Tier 3
+        // Signed [window_start, window_end] relative to interval start
         {.modifier_id = "bind_interval_start", .aggregator_id = "trial_relative_event_count"},
 }};
 
@@ -120,7 +111,7 @@ std::shared_ptr<PointData> createPointSeries() {
     return std::move(builder).build();
 }
 
-void populateDataManager(DataManager & manager) {
+void populateWorkspace(DataManager & manager) {
     static_cast<void>(manager.setTime(TimeKey("time"), createIdentityTimeFrame(), true));
     manager.setData<AnalogTimeSeries>("analog", createAnalogSeries(), TimeKey("time"));
     manager.setData<DigitalEventSeries>("events", createEventSeries(), TimeKey("time"));
@@ -135,8 +126,6 @@ Neuralyzer::TensorDesign::ColumnRecipePresetArgs createArgs(
     args.output_name = "feature";
     args.pre = window.pre;
     args.post = window.post;
-    args.binding_source_key = "intervals";
-    args.store_key = "interval_start";
     args.window_start = 0.0;
     args.window_end = 10.0;
 
@@ -153,78 +142,46 @@ Neuralyzer::TensorDesign::ColumnRecipePresetArgs createArgs(
     return args;
 }
 
-[[nodiscard]] Neuralyzer::TensorDesign::IRowModifier const * findModifier(
-        Neuralyzer::TensorDesign::RowModifierRegistry const & registry,
-        std::string_view modifier_id) {
-    if (modifier_id.empty()) {
-        return nullptr;
-    }
-    return registry.find(std::string(modifier_id));
-}
-
-[[nodiscard]] Neuralyzer::TensorDesign::IColumnAggregator const * findAggregator(
-        Neuralyzer::TensorDesign::ColumnAggregatorRegistry const & registry,
-        std::string_view aggregator_id) {
-    return registry.find(std::string(aggregator_id));
-}
-
 void FuzzScalarPresetComposition(uint16_t encoded_input) {
     auto const case_index = static_cast<uint8_t>(encoded_input % kScalarCompositionCases.size());
     auto const window_seed = static_cast<int64_t>(encoded_input / kScalarCompositionCases.size());
     auto const & composition_case = kScalarCompositionCases[case_index];
 
-    auto modifier_registry = Neuralyzer::TensorDesign::createBuiltInRowModifierRegistry();
-    auto aggregator_registry = Neuralyzer::TensorDesign::createBuiltInColumnAggregatorRegistry();
-
-    auto const * modifier = findModifier(modifier_registry, composition_case.modifier_id);
-    if (!composition_case.modifier_id.empty()) {
-        ASSERT_NE(modifier, nullptr);
-    }
-
-    auto const * aggregator = findAggregator(aggregator_registry, composition_case.aggregator_id);
-    ASSERT_NE(aggregator, nullptr);
-
     RowWindowOffsets const window{
             .pre = composition_case.fuzz_window ? window_seed % (kMaxWindowTicks + 1) : 0,
-            .post = composition_case.fuzz_window ? (window_seed / (kMaxWindowTicks + 1)) % (kMaxWindowTicks + 1)
-                                                 : 0};
-    auto args = createArgs(composition_case.aggregator_id, window);
+            .post = composition_case.fuzz_window
+                            ? (window_seed / (kMaxWindowTicks + 1)) % (kMaxWindowTicks + 1)
+                            : 0};
+    auto const args = createArgs(composition_case.aggregator_id, window);
 
-    auto aggregator_expansion = aggregator->expand(args);
-    if (!aggregator_expansion.has_value()) {
-        FAIL() << "aggregator expansion failed for " << composition_case.aggregator_id;
+    auto columns = Neuralyzer::TensorDesign::expandPresetToColumnSpecs(
+            composition_case.aggregator_id,
+            args,
+            composition_case.modifier_id);
+    if (!columns.has_value()) {
+        FAIL() << "expandPresetToColumnSpecs failed for modifier=" << composition_case.modifier_id
+               << " aggregator=" << composition_case.aggregator_id;
     }
-    if (aggregator_expansion->columns.empty()) {
-        FAIL() << "aggregator expansion produced no columns for " << composition_case.aggregator_id;
-    }
-
-    auto recipes = std::move(aggregator_expansion->columns);
-    if (modifier != nullptr) {
-        auto modifier_expansion = modifier->expand(args);
-        if (!modifier_expansion.has_value()) {
-            FAIL() << "modifier expansion failed for " << composition_case.modifier_id;
-        }
-        auto const & modifier_recipe = *modifier_expansion;
-        for (auto & recipe: recipes) {
-            recipe.row_pipeline_json = modifier_recipe.row_pipeline_json;
-            recipe.pipeline_value_bindings = modifier_recipe.pipeline_value_bindings;
-        }
+    if (columns->empty()) {
+        FAIL() << "expandPresetToColumnSpecs produced no columns for "
+               << composition_case.aggregator_id;
     }
 
-    auto const column_count = recipes.size();
-    Neuralyzer::TensorDesign::TensorDesignSpec const design{
+    auto const column_count = columns->size();
+    Neuralyzer::TensorDesign::DesignSpec const design{
             .tensor_key = "fuzz_tensor",
-            .row_source_key = "intervals",
-            .row_type = Neuralyzer::TensorDesign::RowType::Interval,
-            .columns = std::move(recipes)};
+            .row_source = Neuralyzer::TensorDesign::RowSourceSpec{
+                    .kind = Neuralyzer::TensorDesign::RowSourceKind::DataContainer,
+                    .data_key = "intervals"},
+            .columns = std::move(*columns)};
 
     DataManager manager;
-    populateDataManager(manager);
+    populateWorkspace(manager);
     if (!Neuralyzer::TensorDesign::populateDataManager(manager, design)) {
         FAIL() << "populateDataManager failed for modifier=" << composition_case.modifier_id
                << " aggregator=" << composition_case.aggregator_id;
     }
-    auto tensor = manager.getData<TensorData>("fuzz_tensor");
+    auto const tensor = manager.getData<TensorData>("fuzz_tensor");
     ASSERT_NE(tensor, nullptr);
     EXPECT_EQ(tensor->numRows(), kRowCount);
     EXPECT_EQ(tensor->numColumns(), column_count);
