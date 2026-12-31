@@ -358,10 +358,12 @@ bool DataManager::setTime(
     }
 
     bool same_ptr = false;
+    std::shared_ptr<TimeFrame> replaced_tf;
     if (existed) {
         auto const old_it = _times_by_id.find(existing_clock_id);
         same_ptr = (old_it != _times_by_id.end() && old_it->second == timeframe);
         if (!same_ptr && old_it != _times_by_id.end() && old_it->second) {
+            replaced_tf = old_it->second;
             old_it->second->bindContainerIdentity({}, EntityId{0});
         }
         if (!same_ptr && _property_cache) {
@@ -390,6 +392,7 @@ bool DataManager::setTime(
 
     _times_by_id[clock_id] = std::move(timeframe);
 
+    std::vector<std::shared_ptr<ObserverData>> containers_to_notify;
     if (_entity_registry && clock_id.isValid()) {
         auto const & new_tf = _times_by_id[clock_id];
         for (auto const & [cid, data]: _data_by_id) {
@@ -403,19 +406,41 @@ bool DataManager::setTime(
                      _entity_registry->containerName(meta->clock_entity_id) == key.str());
             if (matches_clock) {
                 std::visit(
-                        [this, &new_tf, clock_id](auto const & x) {
+                        [this, &new_tf, &replaced_tf, &containers_to_notify, clock_id, existed, same_ptr](
+                                auto const & x) {
                             if (!x) {
                                 return;
+                            }
+                            if constexpr (std::is_same_v<std::decay_t<decltype(*x)>, TensorData>) {
+                                if (replaced_tf) {
+                                    static_cast<void>(x->replaceRowTimeFrame(replaced_tf, new_tf));
+                                }
                             }
                             x->setTimeFrame(new_tf);
                             if (x->containerId().isValid() &&
                                 !x->containerIdentity().owns_detached_preview_slot) {
                                 _entity_registry->setContainerClock(x->containerId(), clock_id);
                             }
+                            if (existed && !same_ptr) {
+                                containers_to_notify.push_back(
+                                        std::static_pointer_cast<ObserverData>(x));
+                            }
                         },
                         data);
+            } else if (replaced_tf) {
+                if (auto const * td_ptr = std::get_if<std::shared_ptr<TensorData>>(&data);
+                    td_ptr != nullptr && *td_ptr != nullptr) {
+                    if ((*td_ptr)->replaceRowTimeFrame(replaced_tf, new_tf)) {
+                        containers_to_notify.push_back(
+                                std::static_pointer_cast<ObserverData>(*td_ptr));
+                    }
+                }
             }
         }
+    }
+
+    for (auto const & obs: containers_to_notify) {
+        obs->notifyObservers();
     }
 
     _notifyObservers();
@@ -495,11 +520,23 @@ bool DataManager::setTimeKey(EntityId container_id, EntityId clock_id) {
 
     EntityId const prev_clock_id = getClockId(container_id);
     bool const clock_changed = (prev_clock_id != clock_id);
+    std::shared_ptr<TimeFrame> prev_tf;
+    if (clock_changed && prev_clock_id.isValid()) {
+        if (auto const prev_it = _times_by_id.find(prev_clock_id);
+            prev_it != _times_by_id.end()) {
+            prev_tf = prev_it->second;
+        }
+    }
 
     std::visit(
-            [this, &time_it, container_id, clock_id, clock_changed](auto const & x) {
+            [this, &time_it, &prev_tf, container_id, clock_id, clock_changed](auto const & x) {
                 if (!x) {
                     return;
+                }
+                if constexpr (std::is_same_v<std::decay_t<decltype(*x)>, TensorData>) {
+                    if (clock_changed && prev_tf) {
+                        static_cast<void>(x->replaceRowTimeFrame(prev_tf, time_it->second));
+                    }
                 }
                 x->setTimeFrame(time_it->second);
                 if (_entity_registry && !x->containerIdentity().owns_detached_preview_slot) {

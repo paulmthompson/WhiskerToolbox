@@ -562,6 +562,67 @@
       "minimized_reproducer": "IntervalGather(AnalogDifference with DropChunk -> MaxValue) where row 0 has 4 samples and row 1 has 0 samples",
       "fixed_in_commit": null,
       "regression_test": "tests/TensorDesign/test_compiled_tensor_design_plan.cpp :: \"CompiledTensorDesignPlan - Out-of-bounds event/interval rows emit unresolved sentinels and ContainerCohort omits bogus 1:1 root mapping\""
+    },
+    {
+      "id": "FUZZ-024",
+      "status": "fixed",
+      "classification": "production_bug",
+      "first_seen": "2026-12-31",
+      "last_seen": "2026-12-31",
+      "hit_count": 12,
+      "engine": "shadow-oracle",
+      "target": "RegistryCommandFuzzer",
+      "fingerprint": "RegistryCommandFuzzer::TensorCAR::LibTorchBackendDivergence::oob_exclude_channels_and_even_median",
+      "suspected_files": [
+        "src/TransformsV2/algorithms/TensorCAR/TensorCAR.cpp#L126-L162"
+      ],
+      "root_cause": "tensorCARLibTorch() set `all_included = excluded_set.empty() || excluded_set.size() >= num_cols` before filtering out-of-bounds indices. Any out-of-bounds entry in `exclude_channels` (e.g. `[0, 7]` on a 2-channel LibTorch-backed TensorData) inflated `excluded_set.size()` to `>= num_cols`, silently disabling channel exclusion and averaging all channels instead of excluding channel 0 (and when all valid channels were excluded, silently averaging all channels instead of returning nullptr like the Armadillo path). Additionally, LibTorch's `t.median(dim=1)` returned the lower middle element on even channel counts rather than the midpoint average computed by Armadillo.",
+      "condition": "BuildTensorDesign applies TensorCAR(method=Mean, exclude_channels=[0, 7]) to a 2-column LibTorch-backed TensorData (diverging from Armadillo CPU evaluation on counterfactual replay).",
+      "active_swarm": [
+        "BuildTensorDesign",
+        "CopyByEntityIds",
+        "CreateData",
+        "DeleteData",
+        "MoveByEntityIds",
+        "UpsampleTimeFrame"
+      ],
+      "reproducer_cmd": "WT_FUZZ_SINGLE_SEED=7002227958815685356 WT_FUZZ_STEPS=64 WT_FUZZ_SWARM_FRACTION=0.70 ctest --preset my-clang-fuzz -R \"ShadowOracle - 1000-seed randomized RegistryCommandFuzzer\" --output-on-failure",
+      "minimized_reproducer": "tensorCAR on 2x2 LibTorch-backed TensorData with exclude_channels=[0, 7]",
+      "fixed_in_commit": null,
+      "regression_test": "src/TransformsV2/algorithms/TensorCAR/TensorCAR.test.cpp :: \"TensorCAR out-of-bounds exclude_channels, all-excluded rejection, and even-channel Median match across backends\""
+    },
+    {
+      "id": "FUZZ-025",
+      "status": "fixed",
+      "classification": "production_bug",
+      "first_seen": "2026-12-31",
+      "last_seen": "2026-12-31",
+      "hit_count": 1,
+      "engine": "shadow-oracle",
+      "target": "RegistryCommandFuzzer",
+      "fingerprint": "RegistryCommandFuzzer::BuildTensorDesign::MetamorphicM1::stale_row_descriptor_timeframe_after_clock_overwrite",
+      "suspected_files": [
+        "src/DataObjects/Tensors/RowDescriptor.hpp#L316-L326",
+        "src/DataObjects/Tensors/TensorData.hpp#L922-L953",
+        "src/DataObjects/Tensors/TensorData.cpp#L1679-L1705",
+        "src/DataManager/DataManager.cpp#L358-L445",
+        "src/DataManager/DataManager.cpp#L510-L545"
+      ],
+      "root_cause": "TensorData::setTimeFrame() only updated _time_frame and never updated _rows._time_frame. When DataManager::setTime(key, new_tf, overwrite=true) replaced an existing TimeFrame in place (e.g. CreateMaxValueTimeFrame overwriting stride-10 'time' with a unit-stride clock) or DataManager::setTimeKey() rebound a TensorData's clock, existing TensorData containers retained the stale, unbound replaced TimeFrame pointer inside rows().timeFrame(). Downstream TensorDesign builds using that TensorData as a row_source read stale ClockTicks from the overwritten clock while shadow-DAG replay resolved the new TimeFrame from DataManager, diverging on row alignment.",
+      "condition": "CreateMaxValueTimeFrame overwrites 'time' (stride-10 -> unit-stride) while seed_derived_td retains old_time_tf in rows().timeFrame(); a subsequent BuildTensorDesign(row_source=DataContainer('seed_derived_td'), col_0=ana_dense) evaluates rows against old_time_tf ticks while counterfactual replay evaluates seed_derived_td against the new 'time' clock.",
+      "active_swarm": [
+        "BuildTensorDesign",
+        "CreateMaxValueTimeFrame",
+        "ForEachKey",
+        "LoadData",
+        "PropagateUncertainty",
+        "RunTransformsV2PipelineAtTime",
+        "SetImageSize"
+      ],
+      "reproducer_cmd": "WT_FUZZ_SINGLE_SEED=7002227958815686289 WT_FUZZ_STEPS=64 WT_FUZZ_SWARM_FRACTION=0.70 ctest --preset my-clang-fuzz -R \"ShadowOracle - 1000-seed randomized RegistryCommandFuzzer\" --output-on-failure",
+      "minimized_reproducer": "DataManager::setTime('time', unit_stride_tf, overwrite=true) with existing TimeFrameIndex TensorData bound to 'time' followed by downstream BuildTensorDesign(row_source=DataContainer(tensor))",
+      "fixed_in_commit": null,
+      "regression_test": "src/DataObjects/Tensors/TensorData.test.cpp :: \"TensorData setTimeFrame populates null row clock and replaceRowTimeFrame updates matching row clock\" & tests/DataManager/test_data_manager.cpp :: \"DataManager::setTime overwrite repoints TensorData RowDescriptor TimeFrame and invalidates lazy caches\""
     }
   ]
 }

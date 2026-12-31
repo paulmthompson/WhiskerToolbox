@@ -29,9 +29,11 @@
 
 #pragma push_macro("CHECK")
 #include <ATen/core/Tensor.h>// at::Tensor
-#include <ATen/ops/tensor.h> // at::tensor
-#include <c10/core/Device.h> // Device, kCPU, kCUDA
-#include <torch/cuda.h>      // torch::cuda::is_available
+#include <ATen/ops/full_like.h>
+#include <ATen/ops/tensor.h>// at::tensor
+#include <ATen/ops/where.h>
+#include <c10/core/Device.h>// Device, kCPU, kCUDA
+#include <torch/cuda.h>     // torch::cuda::is_available
 #pragma pop_macro("CHECK")
 #endif
 
@@ -129,13 +131,41 @@ auto tensorCARLibTorch(
 
     ctx.reportProgress(20);
 
-    // Build column mask for excluded channels
+    // Build included-column index list (matching Armadillo path semantics):
+    // out-of-bounds entries in exclude_channels are ignored, and excluding every
+    // valid channel returns nullptr rather than falling back to all channels.
     std::set<int> const excluded_set(
             params.exclude_channels.begin(),
             params.exclude_channels.end());
 
-    bool const all_included = excluded_set.empty() ||
-                              excluded_set.size() >= num_cols;
+    std::vector<int64_t> included_indices;
+    included_indices.reserve(num_cols);
+    for (std::size_t c = 0; c < num_cols; ++c) {
+        if (excluded_set.find(static_cast<int>(c)) == excluded_set.end()) {
+            included_indices.push_back(static_cast<int64_t>(c));
+        }
+    }
+
+    if (included_indices.empty()) {
+        ctx.logMessage("TensorCAR: All channels are excluded — no reference to compute");
+        return nullptr;
+    }
+
+    auto const compute_torch_row_median = [](at::Tensor const & mat) -> at::Tensor {
+        int64_t const k = mat.size(1);
+        auto const sorted = std::get<0>(mat.sort(/*dim=*/1));
+        at::Tensor med =
+                ((k % 2) == 1)
+                        ? sorted.narrow(1, k / 2, 1)
+                        : sorted.narrow(1, (k / 2) - 1, 1).add(sorted.narrow(1, k / 2, 1)).mul(0.5F);
+        auto const has_nan = mat.isnan().any(/*dim=*/1, /*keepdim=*/true);
+        return at::where(
+                has_nan,
+                at::full_like(med, std::numeric_limits<float>::quiet_NaN()),
+                med);
+    };
+
+    bool const all_included = (included_indices.size() == num_cols);
 
     // Compute reference signal: shape [num_rows, 1]
     at::Tensor ref;
@@ -143,23 +173,15 @@ auto tensorCARLibTorch(
         if (params.method == CARMethod::Mean) {
             ref = t.mean(/*dim=*/1, /*keepdim=*/true);
         } else {
-            ref = std::get<0>(t.median(/*dim=*/1, /*keepdim=*/true));
+            ref = compute_torch_row_median(t);
         }
     } else {
-        // Build index tensor for included columns
-        std::vector<int64_t> included_indices;
-        included_indices.reserve(num_cols);
-        for (std::size_t c = 0; c < num_cols; ++c) {
-            if (excluded_set.find(static_cast<int>(c)) == excluded_set.end()) {
-                included_indices.push_back(static_cast<int64_t>(c));
-            }
-        }
         auto idx = at::tensor(included_indices, at::kLong).to(device);
         auto ref_source = t.index_select(/*dim=*/1, idx);
         if (params.method == CARMethod::Mean) {
             ref = ref_source.mean(/*dim=*/1, /*keepdim=*/true);
         } else {
-            ref = std::get<0>(ref_source.median(/*dim=*/1, /*keepdim=*/true));
+            ref = compute_torch_row_median(ref_source);
         }
     }
 

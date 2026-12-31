@@ -440,3 +440,65 @@ TEST_CASE("TensorCAR Median propagates NaN rows without throwing on Armadillo te
     CHECK_THAT(flat_out[10], Catch::Matchers::WithinAbs(5.0F, 1e-5F));
     CHECK_THAT(flat_out[11], Catch::Matchers::WithinAbs(15.0F, 1e-5F));
 }
+
+TEST_CASE("TensorCAR out-of-bounds exclude_channels, all-excluded rejection, and even-channel Median match across backends",
+          "[TransformsV2][TensorCAR]") {
+    std::vector<float> const flat_in{0.5F, 1.5F, 2.5F, 3.5F};
+    TensorData const arma_in = TensorData::createOrdinal2D(flat_in, 2U, 2U, {"c0", "c1"});
+
+    // Out-of-bounds index 7 in exclude_channels must NOT inflate excluded count to >= num_cols
+    TensorCARParams mean_oob;
+    mean_oob.method = CARMethod::Mean;
+    mean_oob.exclude_channels = {0, 7};
+    mean_oob.use_gpu = false;
+
+    auto const arma_oob = tensorCAR(arma_in, mean_oob, makeCtx());
+    REQUIRE(arma_oob != nullptr);
+    auto const arma_oob_flat = arma_oob->materializeFlat();
+    REQUIRE(arma_oob_flat.size() == 4U);
+    CHECK_THAT(arma_oob_flat[0], Catch::Matchers::WithinAbs(-1.0F, 1e-5F));
+    CHECK_THAT(arma_oob_flat[1], Catch::Matchers::WithinAbs(0.0F, 1e-5F));
+    CHECK_THAT(arma_oob_flat[2], Catch::Matchers::WithinAbs(-1.0F, 1e-5F));
+    CHECK_THAT(arma_oob_flat[3], Catch::Matchers::WithinAbs(0.0F, 1e-5F));
+
+#ifdef TENSOR_BACKEND_LIBTORCH
+    TensorData const torch_in = arma_in.toLibTorch();
+    auto const torch_oob = tensorCAR(torch_in, mean_oob, makeCtx());
+    REQUIRE(torch_oob != nullptr);
+    auto const torch_oob_flat = torch_oob->materializeFlat();
+    REQUIRE(torch_oob_flat.size() == 4U);
+    for (std::size_t i = 0U; i < 4U; ++i) {
+        CHECK_THAT(torch_oob_flat[i], Catch::Matchers::WithinAbs(arma_oob_flat[i], 1e-5F));
+    }
+
+    // Excluding every valid channel must return nullptr on LibTorch just as on Armadillo
+    TensorCARParams all_excl;
+    all_excl.method = CARMethod::Mean;
+    all_excl.exclude_channels = {0, 1};
+    CHECK(tensorCAR(torch_in, all_excl, makeCtx()) == nullptr);
+
+    // Even-channel Median (midpoint + NaN propagation) must match Armadillo on LibTorch
+    float const nan_val = std::numeric_limits<float>::quiet_NaN();
+    TensorData const med_in = TensorData::createOrdinal2D(
+            {1.0F, 3.0F, 5.0F, 11.0F, 2.0F, nan_val, 6.0F, 8.0F},
+            2U,
+            4U,
+            {"c0", "c1", "c2", "c3"});
+    TensorCARParams med_params;
+    med_params.method = CARMethod::Median;
+    med_params.use_gpu = false;
+    auto const arma_med = tensorCAR(med_in, med_params, makeCtx());
+    auto const torch_med = tensorCAR(med_in.toLibTorch(), med_params, makeCtx());
+    REQUIRE(arma_med != nullptr);
+    REQUIRE(torch_med != nullptr);
+    auto const a_flat = arma_med->materializeFlat();
+    auto const t_flat = torch_med->materializeFlat();
+    REQUIRE(a_flat.size() == t_flat.size());
+    for (std::size_t i = 0U; i < 4U; ++i) {
+        CHECK_THAT(t_flat[i], Catch::Matchers::WithinAbs(a_flat[i], 1e-5F));
+    }
+    for (std::size_t i = 4U; i < 8U; ++i) {
+        CHECK(std::isnan(t_flat[i]));
+    }
+#endif
+}

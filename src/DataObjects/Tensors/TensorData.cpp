@@ -1678,6 +1678,27 @@ bool TensorData::isEmpty() const noexcept {
 
 void TensorData::setTimeFrame(std::shared_ptr<TimeFrame> tf) {
     _time_frame = std::move(tf);
+    if (_time_frame &&
+        (_rows.type() == RowType::TimeFrameIndex || _rows.type() == RowType::Interval) &&
+        !_rows.timeFrame()) {
+        _rows.setTimeFrame(_time_frame);
+    }
+}
+
+bool TensorData::replaceRowTimeFrame(
+        std::shared_ptr<TimeFrame> const & expected_old,
+        std::shared_ptr<TimeFrame> new_tf) {
+    if (!expected_old || _rows.type() == RowType::Ordinal ||
+        _rows.timeFrame() != expected_old || expected_old == new_tf) {
+        return false;
+    }
+    _rows.setTimeFrame(std::move(new_tf));
+    if (_storage.isValid()) {
+        if (auto * lazy = _storage.tryGetMutableAs<LazyColumnTensorStorage>()) {
+            lazy->invalidateAll();
+        }
+    }
+    return true;
 }
 
 std::shared_ptr<TimeFrame> TensorData::getTimeFrame() const noexcept {

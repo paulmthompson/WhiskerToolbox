@@ -923,8 +923,27 @@ public:
      *
      * This is set automatically by factory methods that take a TimeFrame.
      * Can also be set manually for ordinal tensors that later gain time semantics.
+     * When `rowType()` is `TimeFrameIndex` or `Interval` and `rows().timeFrame()` is
+     * currently null, the row descriptor's time frame is populated with @p tf as well;
+     * an existing non-null row-axis time frame is preserved.
      */
     void setTimeFrame(std::shared_ptr<TimeFrame> tf);
+
+    /**
+     * @brief Replace `rows().timeFrame()` when it currently points to @p expected_old
+     *
+     * Repoints a non-ordinal row descriptor's `TimeFrame` reference when an existing
+     * `TimeFrame` object is replaced or rebound, while preserving distinct row-axis
+     * clocks that do not match @p expected_old. Invalidates any cached lazy columns
+     * when the row-axis `TimeFrame` pointer changes.
+     *
+     * @param expected_old Existing `TimeFrame` pointer to match against `rows().timeFrame()`
+     * @param new_tf Replacement `TimeFrame` pointer
+     * @return true if `rows().timeFrame()` matched @p expected_old and was updated to a different pointer
+     */
+    bool replaceRowTimeFrame(
+            std::shared_ptr<TimeFrame> const & expected_old,
+            std::shared_ptr<TimeFrame> new_tf);
 
     /**
      * @brief Get the time frame (may be nullptr for ordinal tensors)

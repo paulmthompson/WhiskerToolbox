@@ -287,6 +287,13 @@ void RowDescriptor::insertEntityId(std::size_t index, EntityId entity_id) {
     _entity_ids = std::make_shared<std::vector<EntityId> const>(std::move(copy));
 }
 
+void RowDescriptor::setTimeFrame(std::shared_ptr<TimeFrame> time_frame) noexcept {
+    if (_type == RowType::Ordinal) {
+        return;
+    }
+    _time_frame = std::move(time_frame);
+}
+
 // =============================================================================
 // Comparison
 // =============================================================================

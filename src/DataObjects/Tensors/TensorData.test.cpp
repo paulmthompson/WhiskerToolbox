@@ -492,6 +492,64 @@ TEST_CASE("TensorData setTimeFrame and getTimeFrame", "[TensorData]") {
     CHECK(tensor.getTimeFrame() == nullptr);
 }
 
+TEST_CASE("TensorData setTimeFrame populates null row clock and replaceRowTimeFrame updates matching row clock",
+          "[TensorData][TimeFrame]") {
+    auto tf_a = makeTimeFrame(10);
+    auto tf_b = makeTimeFrame(10);
+    auto tf_c = makeTimeFrame(10);
+
+    // TimeFrameIndex tensor constructed with nullptr clock gets row clock populated on setTimeFrame
+    auto ts = TimeIndexStorageFactory::createDenseFromZero(3);
+    auto td_null = TensorData::createTimeSeries2D({1.0f, 2.0f, 3.0f}, 3, 1, ts, nullptr);
+    REQUIRE(td_null.rows().timeFrame() == nullptr);
+    td_null.setTimeFrame(tf_a);
+    CHECK(td_null.getTimeFrame() == tf_a);
+    CHECK(td_null.rows().timeFrame() == tf_a);
+
+    // Distinct non-null row clock is preserved by setTimeFrame (cross-clock container registration)
+    td_null.setTimeFrame(tf_b);
+    CHECK(td_null.getTimeFrame() == tf_b);
+    CHECK(td_null.rows().timeFrame() == tf_a);
+
+    // replaceRowTimeFrame only updates when expected_old matches rows().timeFrame()
+    CHECK_FALSE(td_null.replaceRowTimeFrame(tf_b, tf_c));
+    CHECK(td_null.rows().timeFrame() == tf_a);
+    CHECK(td_null.replaceRowTimeFrame(tf_a, tf_c));
+    CHECK(td_null.rows().timeFrame() == tf_c);
+
+    // Untimed EntityId row descriptor is not given a clock by setTimeFrame
+    auto td_eid = TensorData::createFromEntityIds(
+            {1.0f, 2.0f}, 2, 1, std::vector<EntityId>{EntityId{1}, EntityId{2}}, nullptr);
+    td_eid.setTimeFrame(tf_a);
+    CHECK(td_eid.getTimeFrame() == tf_a);
+    CHECK(td_eid.rows().timeFrame() == nullptr);
+
+    // LazyColumnTensorStorage cache is invalidated when replaceRowTimeFrame changes the row clock
+    int compute_count = 0;
+    std::vector<ColumnSource> cols;
+    cols.push_back(ColumnSource{
+            .name = "c0",
+            .provider = [&compute_count]() -> std::vector<float> {
+                ++compute_count;
+                return {static_cast<float>(compute_count), static_cast<float>(compute_count)};
+            },
+            .cache = {}});
+    auto td_lazy = TensorData::createFromLazyColumns(
+            2,
+            std::move(cols),
+            RowDescriptor::fromTimeIndices(
+                    TimeIndexStorageFactory::createDenseFromZero(2), tf_a));
+    auto const v1 = td_lazy.getColumn("c0");
+    REQUIRE(compute_count == 1);
+    CHECK(v1[0] == 1.0f);
+
+    CHECK(td_lazy.replaceRowTimeFrame(tf_a, tf_b));
+    CHECK(td_lazy.rows().timeFrame() == tf_b);
+    auto const v2 = td_lazy.getColumn("c0");
+    CHECK(compute_count == 2);
+    CHECK(v2[0] == 2.0f);
+}
+
 // =============================================================================
 // Column Names
 // =============================================================================

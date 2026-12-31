@@ -314,6 +314,16 @@ public:
      */
     void insertEntityId(std::size_t index, EntityId entity_id);
 
+    /**
+     * @brief Update the row-axis TimeFrame reference for non-ordinal descriptors
+     *
+     * Replaces the stored `TimeFrame` pointer without altering row indices, intervals,
+     * or entity IDs. Has no effect when `type() == RowType::Ordinal`.
+     *
+     * @param time_frame Replacement TimeFrame reference (may be nullptr)
+     */
+    void setTimeFrame(std::shared_ptr<TimeFrame> time_frame) noexcept;
+
     // ========== Comparison ==========
 
     bool operator==(RowDescriptor const & other) const;

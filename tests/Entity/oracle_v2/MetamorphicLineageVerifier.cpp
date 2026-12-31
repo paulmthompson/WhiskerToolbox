@@ -189,6 +189,86 @@ void preserveDiscreteEntityIdsIfSameCount(
             clone);
 }
 
+void carryReplayedDiscreteEntityIds(
+        DataTypeVariant const & base,
+        DataTypeVariant & replayed) {
+    if (auto const * base_iv = std::get_if<std::shared_ptr<DigitalIntervalSeries>>(&base);
+        base_iv != nullptr && *base_iv != nullptr) {
+        if (auto * rep_iv = std::get_if<std::shared_ptr<DigitalIntervalSeries>>(&replayed);
+            rep_iv != nullptr && *rep_iv != nullptr && !(*rep_iv)->isView() && !(*rep_iv)->isLazy()) {
+            using IntervalKey = std::pair<std::int64_t, std::int64_t>;
+            std::map<IntervalKey, std::vector<EntityId>> by_span;
+            for (std::size_t i = 0U; i < (*base_iv)->size(); ++i) {
+                EntityId const eid = (*base_iv)->getStoredEntityId(i);
+                if (!eid.isValid()) {
+                    continue;
+                }
+                TimeFrameInterval const iv = (*base_iv)->getStoredInterval(i);
+                by_span[{iv.start.getValue(), iv.end.getValue()}].push_back(eid);
+            }
+            if (by_span.empty()) {
+                return;
+            }
+            std::map<IntervalKey, std::size_t> cursor;
+            std::vector<EntityId> carried((*rep_iv)->size(), EntityId{0});
+            bool any_valid = false;
+            for (std::size_t i = 0U; i < (*rep_iv)->size(); ++i) {
+                TimeFrameInterval const iv = (*rep_iv)->getStoredInterval(i);
+                IntervalKey const key{iv.start.getValue(), iv.end.getValue()};
+                if (auto const it = by_span.find(key); it != by_span.end()) {
+                    std::size_t & pos = cursor[key];
+                    if (pos < it->second.size()) {
+                        carried[i] = it->second[pos++];
+                        any_valid = true;
+                    }
+                }
+            }
+            if (any_valid) {
+                (*rep_iv)->assignRevisionEntityIds(nullptr, EntityId{0}, 0U, std::move(carried));
+            }
+            return;
+        }
+    }
+
+    if (auto const * base_ev = std::get_if<std::shared_ptr<DigitalEventSeries>>(&base);
+        base_ev != nullptr && *base_ev != nullptr && !(*base_ev)->storesRelativeTimes()) {
+        if (auto * rep_ev = std::get_if<std::shared_ptr<DigitalEventSeries>>(&replayed);
+            rep_ev != nullptr && *rep_ev != nullptr && !(*rep_ev)->storesRelativeTimes() &&
+            !(*rep_ev)->isView() && !(*rep_ev)->isLazy()) {
+            std::map<std::int64_t, std::vector<EntityId>> by_frame;
+            for (std::size_t i = 0U; i < (*base_ev)->size(); ++i) {
+                EntityId const eid = (*base_ev)->getStoredEntityId(i);
+                if (!eid.isValid()) {
+                    continue;
+                }
+                by_frame[(*base_ev)->getStoredEvent(i).getValue()].push_back(eid);
+            }
+            if (by_frame.empty()) {
+                return;
+            }
+            std::map<std::int64_t, std::size_t> cursor;
+            std::vector<EntityId> carried((*rep_ev)->size(), EntityId{0});
+            bool any_valid = false;
+            for (std::size_t i = 0U; i < (*rep_ev)->size(); ++i) {
+                std::int64_t const key = (*rep_ev)->getStoredEvent(i).getValue();
+                if (auto const it = by_frame.find(key); it != by_frame.end()) {
+                    std::size_t & pos = cursor[key];
+                    if (pos < it->second.size()) {
+                        carried[i] = it->second[pos++];
+                        any_valid = true;
+                    }
+                }
+            }
+            if (any_valid) {
+                (*rep_ev)->assignRevisionEntityIds(nullptr, EntityId{0}, 0U, std::move(carried));
+            }
+            return;
+        }
+    }
+
+    preserveDiscreteEntityIdsIfSameCount(base, replayed);
+}
+
 /// Build an unbound counterfactual copy of @p src with elements at @p perturb_indices perturbed.
 [[nodiscard]] std::optional<DataTypeVariant> cloneWithPerturbedElements(
         DataTypeVariant const & src,
@@ -1023,7 +1103,7 @@ void setPayloadTimeFrameIfUnset(
         setPayloadTimeFrameIfUnset(*out_res, dm.getClock(meta->clock_entity_id));
     }
     if (auto const base_mid = dm.getPayload(entry.target_vid); base_mid.has_value()) {
-        preserveDiscreteEntityIdsIfSameCount(*base_mid, *out_res);
+        carryReplayedDiscreteEntityIds(*base_mid, *out_res);
     }
     overlay.putPayload(entry.target_vid, std::move(*out_res));
     return true;

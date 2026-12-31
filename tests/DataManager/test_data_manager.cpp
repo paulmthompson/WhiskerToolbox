@@ -937,3 +937,76 @@ TEST_CASE("DataManager::getStorageTimeBounds queries storage TimeFrameIndex boun
         CHECK_FALSE(dm.getStorageTimeBounds("eid_tensor").has_value());
     }
 }
+
+TEST_CASE("DataManager::setTime overwrite repoints TensorData RowDescriptor TimeFrame and invalidates lazy caches",
+          "[DataManager][TimeFrame][TensorData]") {
+    DataManager dm;
+    auto old_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30});
+    auto fast_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 1, 2, 3, 4, 5});
+    REQUIRE(dm.setTime(TimeKey("time"), old_tf, /*overwrite=*/true));
+    REQUIRE(dm.setTime(TimeKey("fast_clk"), fast_tf, /*overwrite=*/true));
+
+    // Tensor registered on "time" with row clock == old_tf (lazy column to check cache invalidation)
+    int lazy_evals = 0;
+    std::vector<ColumnSource> cols;
+    cols.push_back(ColumnSource{
+            .name = "val",
+            .provider = [&lazy_evals]() -> std::vector<float> {
+                ++lazy_evals;
+                return std::vector<float>(4U, static_cast<float>(lazy_evals));
+            },
+            .cache = {}});
+    auto same_clk_td = std::make_shared<TensorData>(TensorData::createFromLazyColumns(
+            4U,
+            std::move(cols),
+            RowDescriptor::fromTimeIndices(
+                    TimeIndexStorageFactory::createDenseFromZero(4U), old_tf)));
+    dm.setData<TensorData>("same_clk_td", same_clk_td, TimeKey("time"));
+    REQUIRE(same_clk_td->getColumn("val")[0] == 1.0f);
+    REQUIRE(lazy_evals == 1);
+
+    // Cross-clock tensor registered under "fast_clk" whose row descriptor still references old_tf
+    auto cross_clk_td = std::make_shared<TensorData>(TensorData::createTimeSeries2D(
+            std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f},
+            4U,
+            1U,
+            TimeIndexStorageFactory::createDenseFromZero(4U),
+            old_tf));
+    dm.setData<TensorData>("cross_clk_td", cross_clk_td, TimeKey("fast_clk"));
+    REQUIRE(cross_clk_td->getTimeFrame() == fast_tf);
+    REQUIRE(cross_clk_td->rows().timeFrame() == old_tf);
+
+    int same_obs_hits = 0;
+    int cross_obs_hits = 0;
+    int const same_cb = same_clk_td->addObserver([&same_obs_hits]() { ++same_obs_hits; });
+    int const cross_cb = cross_clk_td->addObserver([&cross_obs_hits]() { ++cross_obs_hits; });
+
+    // Overwrite "time" with unit-stride TimeFrame
+    auto new_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 1, 2, 3});
+    REQUIRE(dm.setTime(TimeKey("time"), new_tf, /*overwrite=*/true));
+
+    CHECK(same_clk_td->getTimeFrame() == new_tf);
+    CHECK(same_clk_td->rows().timeFrame() == new_tf);
+    CHECK(same_obs_hits == 1);
+    CHECK(same_clk_td->getColumn("val")[0] == 2.0f);
+    CHECK(lazy_evals == 2);
+
+    // Cross-clock tensor keeps container clock == fast_tf but repoints its row clock from old_tf -> new_tf
+    CHECK(cross_clk_td->getTimeFrame() == fast_tf);
+    CHECK(cross_clk_td->rows().timeFrame() == new_tf);
+    CHECK(cross_obs_hits == 1);
+
+    // setTimeKey on same_clk_td updates both container and row clocks; cross_clk_td keeps its distinct row clock
+    REQUIRE(dm.setTimeKey("same_clk_td", TimeKey("fast_clk")));
+    CHECK(same_clk_td->getTimeFrame() == fast_tf);
+    CHECK(same_clk_td->rows().timeFrame() == fast_tf);
+
+    auto third_tf = std::make_shared<TimeFrame>(std::vector<int>{100, 200, 300, 400});
+    REQUIRE(dm.setTime(TimeKey("third_clk"), third_tf, /*overwrite=*/true));
+    REQUIRE(dm.setTimeKey("cross_clk_td", TimeKey("third_clk")));
+    CHECK(cross_clk_td->getTimeFrame() == third_tf);
+    CHECK(cross_clk_td->rows().timeFrame() == new_tf);
+
+    same_clk_td->removeObserver(same_cb);
+    cross_clk_td->removeObserver(cross_cb);
+}
