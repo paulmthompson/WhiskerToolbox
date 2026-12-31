@@ -1,0 +1,47 @@
+---
+title: "CompiledTensorDesignPlan & Shadow Replay"
+format: html
+---
+
+**CompiledTensorDesignPlan** (`src/TensorDesign/CompiledTensorDesignPlan.hpp`) and **CompiledTensorDesignShadowOp** (`src/TensorDesign/TensorDesignShadowReplay.hpp`) share one internal `detail::CompiledDesignCore` engine to compile, type-check, and evaluate declarative `DesignSpec` tables across both live `DataManager` sessions and counterfactual `OverlayPayloadProvider` uncertainty replays.
+
+## Three-Stage Dataflow (`RowSourceSpec` $\to$ `RowInputDescriptor` $\to$ `RowDescriptor`)
+
+1. **Input Row Source (`DesignSpec::row_source`, `TensorDesignSpec.hpp`):**
+   Names strictly which hosted workspace handle seeds the table's rows:
+   - `RowSourceKind::DataContainer` (`data_key`): Any discrete container (`DigitalIntervalSeries`, `DigitalEventSeries`, `LineData`, `MaskData`, `PointData`), `AnalogTimeSeries`, or 2D `TensorData`.
+   - `RowSourceKind::TimeFrame` (`time_key`): Dense `0..N-1` frames of a registered `TimeFrame` clock.
+   - `RowSourceKind::EntityGroup` (`group_id`): Either a `GroupRole::ContainerCohort` population (`1 container = 1 row`) or a homogeneous discrete element group from `EntityRegistry::groupManager()`.
+2. **Column Pipeline Step-0 Input (`Transforms::V2::RowInputDescriptor`):**
+   `CompiledTensorDesignPlan::describeRowSource(dm, row_source)` derives the concrete Step-0 value type (`ClockTicksInterval`, `ClockTicks`, `Line2D`, `Mask2D`, `Point2D<float>`, `TensorData`, or cohort container type) plus optional `EntityKind`. Every `ColumnSpec` is validated statically through `TypeChainResolver` (`resolveRowPipelineTypeChain` / `rowPipelineProducesColumnBlock`) to terminal `float` (`[N, 1]`) or 2D `TensorData` (`[N, K]`).
+3. **Derived Output `TensorData::rows()` (`RowDescriptor`):**
+   - `RowType::EntityId`: Emitted whenever rows carry live hosted `EntityId`s (`DataContainer` on a bound discrete container or `EntityId`-row `TensorData`, or `EntityGroup`).
+   - `RowType::TimeFrameIndex`: Emitted for `TimeFrame` clocks (`16 B` `DenseTimeIndexStorage`) and `AnalogTimeSeries` / time-indexed `TensorData` row containers.
+   - `RowType::Ordinal`: Emitted for ordinal `TensorData` inputs and unbound generative `OverlayPayloadProvider` shadow draws (`EntityId == 0`).
+
+## Execution Shapes Inside `detail::CompiledColumn`
+
+| Column Configuration | Execution Shape | Allocations / Locks |
+|---|---|---|
+| `source_key` empty, element steps $\to$ `float` | `TransformPipeline::executeElementBatch` (`512`-element L1 chunks) | `0` intermediate containers, `0` views |
+| `source_key` empty, `ContainerCohort` rows $\to$ `float` | `Gather::executeContainerPipelineToScalar` per cohort container | `0` `EntityRegistry` locks |
+| `source_key` set, no `window_pipeline`, `ClockTicks` row axis, `pipeline` $\to$ `AnalogTimeSeries` / `RaggedAnalogTimeSeries` | `detail::BulkSeriesSampler` ($O(N)$ same-clock index scan or bounded physical `ClockTicks` lookup) | `PointwiseCoupling{}`, `0` `GatherResult` views |
+| `source_key` set, interval rows or `window_pipeline` $\to$ `ClockTicksInterval` | Memoized `GatherResult<X>::createFromClockTicksWindows` + `gatherAndExecutePipelineOnClockWindows` | Shared window slice across sibling columns, `0` `EntityRegistry` locks |
+| `pipeline` $\to$ 2D `TensorData [N, K]` | Direct `[N, K]` return (`columns.size() == 1`) or horizontal Axis-1 block concatenation (`SharedLazyBlockCache`) | Single evaluation shared across `K` lazy sub-columns |
+
+## Three-Level `(EntityId, edit_version)` Dirty-Row Cache
+
+For `RowType::EntityId` tables, `detail::DirtyRowColumnCache` stores only `EntityId`s (`8 B/row`) and parallel `uint32_t edit_version`s (`4 B/row`, `0` geometry/interval payload copies):
+
+1. **Level 1 — Container & Clock `VersionedEntityId` Short-Circuit ($O(1)$):** Returns cached column vector immediately when upstream container and clock revisions match.
+2. **Level 2 — Single-Lock Dirty-Row Recompute ($O(N)$ version check, $O(\Delta N)$ compute):** Queries `EntityRegistry::resolveBatchEditVersions` under one mutex lock; tombstoned rows (`version == 0`) write `quiet_NaN`, unchanged rows keep cached floats, and only edited rows re-evaluate.
+3. **Level 3 — Incremental `rebuildLazy(dm, previous_tensor)` ($O(\Delta N)$):** Carries over cached values for all surviving `(EntityId, edit_version)` rows when rebuilding after row insertions or deletions.
+
+Observer invalidation subscribes via [`TensorColumnInvalidation`](../transforms_v2/TensorColumnInvalidation.qmd) strictly to owning `ContainerEntity` IDs (never `EntityGroupManager` group observers, so re-grouping trials for condition comparisons causes `0` cache flushes).
+
+## Counterfactual Shadow Replay (`CompiledTensorDesignShadowOp`)
+
+`Diagnostics::CompiledShadowDag` compiles recorded `"TensorDesign"` `OpNode`s through `CompiledTensorDesignShadowOp::compile(op, base_payloads)` and evaluates perturbed draws via `evaluate(overlay)` against `OverlayPayloadProvider`:
+
+- Enforces strict `PinnedRevision` lookup (`getPayload(vid)` without `getLatestPayload` fallback when `vid.version != 0`) so stale unperturbed base containers are rejected cleanly rather than leaking mismatched revisions.
+- Reuses the exact same `detail::CompiledDesignCore` execution paths as live `DataManager` builds with `0` `EntityRegistry` allocations across Monte Carlo or Delta-interval draws.

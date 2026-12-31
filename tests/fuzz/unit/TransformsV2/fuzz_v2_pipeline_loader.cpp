@@ -4,7 +4,6 @@
 #include "algorithms/LineMinPointDist/LineMinPointDist.hpp"
 #include "algorithms/MaskArea/MaskArea.hpp"
 #include "algorithms/SumReduction/SumReduction.hpp"
-#include "core/RegisteredTransforms.hpp"
 #include "io/ParameterIO.hpp"
 #include "io/PipelineLoader.hpp"
 

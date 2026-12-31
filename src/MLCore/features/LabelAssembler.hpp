@@ -20,8 +20,8 @@
  * All assembly functions produce an AssembledLabels struct containing the label
  * vector, class names, class count, and an unlabeled count for group-based modes.
  *
- * Feature assembly is handled by TensorDesigner / TensorColumnBuilders.
- * The LabelAssembler only concerns itself with producing aligned labels.
+ * Caller-supplied `TensorData` instances own feature matrix values and
+ * `RowDescriptor` alignment; `LabelAssembler` only produces row-aligned labels.
  *
  */
 

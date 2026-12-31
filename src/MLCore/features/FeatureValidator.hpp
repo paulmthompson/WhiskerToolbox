@@ -5,9 +5,8 @@
  * @file FeatureValidator.hpp
  * @brief Validates that a TensorData feature matrix is suitable for ML workflows
  *
- * The TensorDesigner/TensorColumnBuilders infrastructure handles the complex work
- * of gathering data from heterogeneous sources, applying transforms, and aligning
- * time bases. This validator checks the ML-specific requirements:
+ * Validates structural and row-alignment invariants on a caller-supplied 2D
+ * `TensorData` feature matrix and its `RowDescriptor` before ML execution:
  * - The tensor is non-empty and 2D
  * - Row type is compatible with the label source
  * - Row counts match between features and labels
@@ -148,7 +147,7 @@ struct FeatureLabelValidationResult {
  * - Row count matches the label source's expected count
  * - For time-indexed features with time-indexed labels: verifies compatible row types
  *
- * @param features The feature tensor (built by TensorDesigner)
+ * @param features The 2D feature tensor to validate
  * @param label_source Description of the label source
  * @return Detailed validation result
  */

@@ -3,20 +3,20 @@ title: "Tensor Inspector"
 format: html
 ---
 
-The **Tensor Inspector** allows you to view and manipulate multi-dimensional array data (Tensors).
-
-> \[!NOTE\] This documentation is currently under construction.
+The **Tensor Inspector** views, designs, packs, and exports multi-dimensional `TensorData` tables.
 
 ## Overview
 
-Tensors in this toolbox are flexible containers that can hold various types of data in a tabular or multi-dimensional format. The Tensor Inspector provides tools to:
+From the Tensor Inspector side panel you can:
 
--   View tensor contents.
--   Design new tensor columns using the **Tensor Designer**.
+- Inspect 2D and multi-dimensional tensor values and row metadata (`EntityId`, `TimeFrameIndex`, or `Ordinal` rows).
+- Assemble new feature tables in **Tensor Designer** by choosing a row source (**Data Container**, **TimeFrame** clock, or **Entity Group**) and configuring per-column transformation pipelines (`ColumnConfigDialog`) or built-in column/table presets.
+- Pack matching-prefix `AnalogTimeSeries` channels into a dense 2D tensor, or expose 2D tensor columns as zero-copy `AnalogTimeSeries` views.
 
-## Integration with Transform Widget
+## Designing Columns With Pipelines
 
-The Tensor Inspector works closely with the [Transform Widget](transforms_v2_widget.qmd). You can define a transformation pipeline to generate data for a specific column in a tensor.
+Each column in **Tensor Designer** is backed by a [Transforms V2](../data_transformations/transforms_v2_widget.qmd) pipeline:
 
--   **Column Population**: Use a transformation pipeline to calculate values for a column based on other data.
--   **Lazy Evaluation**: Some tensor columns can be calculated on-the-fly using these pipelines.
+- **Direct row columns** compute features directly from each row element or cohort container (for example, `CalculateLineLength` on tracked lines or `IntervalMetric` on intervals).
+- **External source columns** slice or sample another container in `DataManager` across each row (or across a custom `ClockTicks` onset/offset `window_pipeline`) and reduce or project it into one or more columns.
+- **Lazy evaluation & JSON save/load**: Designed columns evaluate on demand, update automatically when upstream data changes, and save/load as portable `DesignSpec` JSON configurations usable in `DataManagerPipelineRunner` (`BuildTensorDesign`).

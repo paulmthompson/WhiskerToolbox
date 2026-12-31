@@ -8,7 +8,6 @@
 #include "algorithms/IntervalReduction/IntervalReduction.hpp"
 #include "algorithms/SpikeWaveformExtraction/SpikeWaveformExtraction.hpp"
 #include "core/ElementRegistry.hpp"
-#include "core/RegisteredTransforms.hpp"
 #include "core/TransformCouplingCatalog.hpp"
 #include "core/TransformPipeline.hpp"
 #include "detail/ContainerMappingDerivation.hpp"

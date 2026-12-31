@@ -1,165 +1,142 @@
 ---
-title: "TensorDesign Library"
+title: "TensorDesign Library & Builder"
 format: html
 ---
 
-The **TensorDesign** library (`src/TensorDesign/`) provides Qt-free `DataManager` operations for tensor workflows. It is the headless counterpart to the TensorDesigner UI panel and TensorInspector column-view actions.
+The **TensorDesign** library (`src/TensorDesign/`) provides Qt-free declarative `TensorData` compilation, preset lowering, `DataManager` registration, `"TensorDesign"` `OpNode` provenance recording, and analog column-view bridges. It backs the `TensorDesigner` UI panel, the headless `BuildTensorDesign` command, and `CompiledShadowDag` uncertainty replay.
 
-## Motivation
+## Architecture Overview
 
-`TensorColumnBuilders` can build individual column providers from `ColumnRecipe` + pipeline JSON, but assembling a full tensor (row source, `RowDescriptor`, invalidation wiring, optional `DataManager` registration) was previously duplicated in `TensorDesigner::_buildTensor()`. Similarly, tensor↔analog `DataManager` glue lived in `TensorColumnViewCreator` inside the UI library. Extracting both enables:
-
-- Integration tests that exercise production code without linking `DataInspector_Widget`
-- Future workspace hooks (`tensor_designs` after `data_loads`)
-- A single source of truth shared by UI and library code
-
-See [Tensor stack overview](../tensor_stack.qmd) for how build, pack, and view operations relate.
-
-## Dependency graph
-
-```
-TensorData  ←  TransformsV2  ←  TensorDesign  ←  DataInspector_Widget
-DataManager  ←─────────────────┘
+```mermaid
+flowchart LR
+    JSON["DesignSpec JSON\n(+ optional design/column presets)"] --> TDB["TensorDesignBuilder\nparseAndExpandDesignSpecJson"]
+    TDB --> Plan["CompiledTensorDesignPlan\n(detail::CompiledDesignCore)"]
+    Plan -->|"buildLazy / rebuildLazy"| Lazy["LazyColumnTensorStorage\n+ TensorColumnInvalidation"]
+    Plan -->|"materialize(dm | overlay)"| Dense["ArmadilloTensorStorage\n2D TensorData"]
+    TDB -->|"registerDesignedTensor /\npopulateDataManager"| DM["DataManager (ContainerOrigin::Derived)\n+ ProvenanceDag 'TensorDesign' OpNode"]
+    DM -->|"OpNode replay"| Shadow["CompiledTensorDesignShadowOp\n(Diagnostics::CompiledShadowDag)"]
 ```
 
-Consumers that execute pipelines must link `TransformsV2` with **whole-archive** on Linux so static transform registrations are not stripped.
+See [`CompiledTensorDesignPlan`](CompiledTensorDesignPlan.qmd) for row-source derivation, dirty-row `(EntityId, edit_version)` caching, and shadow replay internals, and [Tensor Stack Overview](../tensor_stack.qmd) for how build, pack, and view workflows fit together.
 
-## JSON envelope
+## Declarative `DesignSpec` JSON Schema
 
-The format matches `TensorDesigner::toJson()` / `fromJson()`:
+`DesignSpec` (`src/TensorDesign/TensorDesignSpec.hpp`) serializes directly via `reflect-cpp` (`parseDesignSpecJson` / `serializeDesignSpecJson`) with nested [`PipelineDescriptor`](../transforms_v2/pipeline_library.qmd) objects (no double-encoded pipeline strings):
 
 ```json
 {
   "tensor_key": "contact_features",
   "output_time_key": "default",
   "row_source": {
-    "data_key": "Contact",
-    "row_type": "interval"
+    "kind": "DataContainer",
+    "data_key": "Contact"
   },
   "columns": [
     {
-      "name": "mean_curvature",
-      "source_key": "Curvature",
-      "row_pipeline_json": "{\"steps\": []}",
-      "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"MeanValue\"}}"
+      "name": "duration_ticks",
+      "pipeline": {
+        "steps": [
+          {
+            "step_id": "dur",
+            "transform_name": "IntervalMetric",
+            "parameters": { "metric": "DurationTicks" }
+          }
+        ]
+      }
     },
     {
-      "name": "spike_count",
+      "name": "mean_curvature",
+      "source_key": "Curvature",
+      "pipeline": {
+        "steps": [],
+        "range_reduction": { "reduction_name": "MeanValue" }
+      }
+    },
+    {
+      "name": "onset_spike_present",
       "source_key": "Spikes",
-      "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
+      "window_pipeline": {
+        "steps": [
+          {
+            "step_id": "onset",
+            "transform_name": "IntervalToTick",
+            "parameters": { "anchor": "Start", "offset": 0 }
+          },
+          {
+            "step_id": "win",
+            "transform_name": "TickToInterval",
+            "parameters": { "pre": 0, "post": 60 }
+          }
+        ]
+      },
+      "pipeline": {
+        "steps": [],
+        "range_reduction": { "reduction_name": "EventPresence" }
+      }
     }
   ]
 }
 ```
 
+### Schema Reference
+
 | Field | Required | Description |
-|-------|----------|-------------|
-| `tensor_key` | For `populateDataManager` only | DataManager key for the output tensor |
-| `output_time_key` | No | `TimeKey` when registering in DataManager. When omitted or `"default"`, `resolveOutputTimeKey()` derives the row source's `TimeKey`, then falls back to `"time"` or `"default"` if registered. TensorDesigner uses the same resolution when building tensors. |
-| `row_source.data_key` | For data-object row sources | Row source object in DataManager |
-| `row_source.time_key` | For `timeframe` row sources | TimeFrame key in DataManager |
-| `row_source.row_type` | Yes | `interval`, `timestamp`, `timeframe`, `derived_from_source`, `ordinal` (unsupported), or `none` |
-| `columns[].name` | Yes | Column display name |
-| `columns[].source_key` | For data columns | DataManager source key |
-| `columns[].row_pipeline_json` | No | Embedded row `PipelineDescriptor` JSON string. Empty or explicit identity (`{"steps": []}`) preserves current row geometry; interval-row pipelines that produce a row-aligned `DigitalIntervalSeries` provide prepared gather windows. |
-| `columns[].pipeline_json` | For interval/timestamp data columns | Embedded `PipelineDescriptor` JSON string |
-| `columns[].interval_property` | For property columns | `start`, `end`, or `duration` (no `source_key` needed) |
+|---|---|---|
+| `tensor_key` | For `DataManager` registration | Destination `DataManager` key for the assembled `TensorData`. |
+| `output_time_key` | No (`"default"`) | Explicit `TimeKey` override; otherwise `resolveOutputTimeKey()` derives the row source's `TimeKey`, falling back to `"time"` or `"default"`. |
+| `row_source.kind` | Yes | `"DataContainer"` (`data_key`), `"TimeFrame"` (`time_key`), or `"EntityGroup"` (`group_id`). |
+| `columns[].name` | Yes | Column name (for `-> float` columns) or block prefix (for `-> TensorData [N, K]` multi-column blocks). |
+| `columns[].source_key` | No (`""`) | Empty runs `pipeline` directly on the row axis (`$row`). Non-empty slices or bulk-samples the named `DataManager` container. |
+| `columns[].window_pipeline` | No | Pure element `PipelineDescriptor` mapping each row to a `ClockTicksInterval` when `source_key` is set (defaults to the row's own interval on interval rows). |
+| `columns[].half_open` | No (`false`) | When `true`, slices `source_key` over half-open `[start, end)` `ClockTicks` windows instead of closed `[start, end]`. |
+| `columns[].pipeline` | Yes | `PipelineDescriptor` producing `float` (`[N, 1]`) or 2D `TensorData` (`[N, K]`). |
 
-Each `pipeline_json` string is a [`PipelineDescriptor`](../transforms_v2/pipeline_loader.qmd) fragment. Interval-row columns require a terminal `range_reduction`.
+Top-level `"preset"` invocations ([`DesignPresetRegistry`](DesignPresetRegistry.qmd)) and per-column `"preset"` entries ([`ColumnRecipePresetRegistry`](ColumnRecipePresetRegistry.qmd)) are expanded automatically by `parseAndExpandDesignSpecJson()`.
 
-Current interval-row tensor columns gather over the full row interval when `row_pipeline_json` is omitted, empty, or an explicit identity descriptor such as `{"steps": []}`. Non-identity row pipelines may run against the original interval row source when they produce a `DigitalIntervalSeries` with the same row count; the output is used as prepared gather windows for that column. Row pipelines that produce `DigitalEventSeries` with the same row count are routed to timestamp/sample provider behavior when the column pipeline has no terminal range reduction. Per-row normalization markers should be bound into the column TransformPipeline through TransformsV2 `PipelineValueStore` parameter bindings rather than through `row_pipeline_json`; `GatherResult` remains only the row container and direct gather executor.
+## `TensorDesignBuilder` API
 
-TimeFrame row sources use `row_source.time_key` and build one row per index in the selected `TimeFrame`. The previous temporary compatibility path that detected a top-level `"offset"` field inside `pipeline_json` has been removed; offsets should be expressed as row-pipeline transforms such as `ShiftDigitalEventSeries`.
-
-## Build API (lazy-column tensors)
-
-Header: `TensorDesign/TensorDesignBuilder.hpp`
+Header: `src/TensorDesign/TensorDesignBuilder.hpp`
 
 ```cpp
 namespace Neuralyzer::TensorDesign {
 
-std::optional<TensorDesignSpec> parseDesignJson(std::string const& json);
-std::string serializeDesignJson(TensorDesignSpec const& spec);
+std::optional<DesignSpec> parseAndExpandDesignSpecJson(std::string_view json);
 
-std::optional<TensorData> buildTensor(DataManager& dm, TensorDesignSpec const& spec);
-std::optional<TensorData> buildTensorFromDesignJson(DataManager& dm, std::string const& json);
+std::optional<TimeKey> resolveOutputTimeKey(
+        DataManager const & dm,
+        DesignSpec const & spec);
+
+std::optional<TensorData> buildTensor(
+        DataManager & dm,
+        DesignSpec const & spec);
+
+std::optional<TensorData> buildTensorFromDesignSpecJson(
+        DataManager & dm,
+        std::string_view json);
 
 bool registerDesignedTensor(
-    DataManager& dm,
-    std::shared_ptr<TensorData> tensor,
-    TensorDesignSpec const& spec,
-    TimeKey const& output_time_key);
-bool populateDataManager(DataManager& dm, TensorDesignSpec const& spec);
+        DataManager & dm,
+        std::shared_ptr<TensorData> tensor,
+        DesignSpec const & spec,
+        TimeKey const & output_time_key);
 
-}
+bool populateDataManager(
+        DataManager & dm,
+        DesignSpec const & spec,
+        bool materialize = false);
+
+} // namespace Neuralyzer::TensorDesign
 ```
 
-- **`buildTensor`** — returns an unbound lazy `TensorData` without registering in `DataManager` (`0` `EntityRegistry` slots or `OpNode`s). Interval-row designs snapshot the row source's intervals into an unbound immutable `DigitalIntervalSeries` at build time so lazy column closures never retain a strong reference to the live `DataManager` row container or shift row cardinality if the live interval series is mutated or deleted after construction. Any `pipeline_value_bindings` on a column pre-resolve their upstream `ContainerEntity` IDs at build time, re-evaluate `PipelineValueStore` alignment markers dynamically on lazy evaluation (surviving `RenameData` and degrading cleanly to `NaN` on post-build deletion or row-count mismatch), and subscribe `LazyInvalidationRelay` observers across both primary `source_key` and binding containers via `buildInvalidationWiringFnForColumnEntities`.
-- **`registerDesignedTensor` / `populateDataManager`** — registers the built tensor in `DataManager` with `ContainerOrigin::Derived` and automatically commits a `"TensorDesign"` `OpNode` to `EntityRegistry` (`slot 0` = row source with `mapping_input_slot = 0`, `slots 1..k` = column sources, plus `OpInputKind::TimeFrameClock` and composed `CouplingStencil`)
-- Errors are logged via `spdlog` and surfaced as `std::nullopt` / `false`
+- **`buildTensor` / `buildTensorFromDesignSpecJson`:** Compiles the `DesignSpec` via `CompiledTensorDesignPlan` and returns an unregistered lazy `TensorData` (`0` `EntityRegistry` slot allocations or `OpNode` commits).
+- **`registerDesignedTensor` / `populateDataManager`:** Writes the `TensorData` into `DataManager` with `ContainerOrigin::Derived` (lazy by default, or contiguous Armadillo storage when `materialize = true`) and commits a slot-indexed `"TensorDesign"` `OpNode` to `EntityRegistry` (`slot 0` = row source with `mapping_input_slot = 0`, `slots 1..M` = deduplicated external `DataContainer` or `ContainerCohort` inputs, plus `TimeFrameClock` edges and the `max`-envelope union `CouplingStencil`).
+- **Headless Command (`BuildTensorDesign`):** Registered in `CommandRegistry` (and `registerCommandSubPayloadValidator` for dry-run `JsonPipelineValidator` checks), accepting `design_json_path`, `inline_design` (structured JSON supporting `--var` numeric substitution), or `inline_design_json`.
 
-## Tensor column views (pack / view in DataManager)
+## Tensor Column Views (`TensorColumnViews`) {#tensor-column-views}
 
-Header: `TensorDesign/TensorColumnViews.hpp`
+Header: `src/TensorDesign/TensorColumnViews.hpp`
 
-```cpp
-namespace Neuralyzer::TensorDesign {
+Provides Qt-free bridges between multi-column 2D `TensorData` and `AnalogTimeSeries` channels in `DataManager`:
 
-struct AnalogKeyGroup {
-    std::string prefix;
-    std::vector<std::string> keys;
-};
-
-std::size_t createTensorColumnViews(
-    DataManager& dm, std::string const& tensor_key,
-    std::string const& prefix, std::vector<int> const& columns);
-
-std::vector<AnalogKeyGroup> discoverAnalogKeyGroups(DataManager& dm);
-
-bool populateTensorFromAnalogKeys(
-    DataManager& dm, std::string const& tensor_key,
-    std::vector<std::string> const& analog_keys);
-
-}
-```
-
-| Function | Direction | Description |
-|----------|-----------|-------------|
-| `createTensorColumnViews` | Tensor → Analog | Zero-copy views registered as `{prefix}/{column_name}` |
-| `discoverAnalogKeyGroups` | — | Find analog keys sharing a prefix (≥2 keys) |
-| `populateTensorFromAnalogKeys` | Analog → Tensor | Pack channels into an existing `TensorData` |
-
-`TensorInspector` delegates to these functions for its Column Views and Populate from AnalogTimeSeries sections.
-
-## Example (build)
-
-After loading scenario data (see [Whisker contact scenario](../testing/scenarios/whisker_contact.qmd)):
-
-```cpp
-#include "TensorDesign/TensorDesignBuilder.hpp"
-
-auto tensor = Neuralyzer::TensorDesign::buildTensorFromDesignJson(dm, json);
-REQUIRE(tensor.has_value());
-```
-
-## Tests
-
-| Binary | Tags |
-|--------|------|
-| `test_tensor_design` | `[TensorDesign]` |
-| `test_TransformsV2` | `[TensorColumnViews][TensorDesign]`, `[TensorColumnBuilders][whisker_contact]` |
-
-## Related documentation
-
-- [Tensor stack overview](../tensor_stack.qmd)
-- [Column row pipeline design](column_row_pipeline.qmd) — planned per-column gather geometry through row TransformPipelines
-- [Column row pipeline roadmap](column_row_pipeline_roadmap.qmd) — implementation sequence for `row_pipeline_json`
-- [Tensor Inspector (Dev)](../ui/data_inspectors/tensor_inspector.qmd) — UI delegates to this library
-- [TensorColumnBuilders](../transforms_v2/TensorColumnBuilders.qmd) — per-column builder layer
-- [Integration test scenarios](../testing/test_scenarios.qmd)
-
-## Limitations
-
-- **Ordinal rows** — not yet supported (same as TensorDesigner UI)
-- **Round-trip from built tensor** — cannot recover `ColumnRecipe` list from existing `LazyColumnTensorStorage`
-- **Workspace restore** — tensor designs are not replayed automatically after `data_loads` (future work)
+- **`createTensorColumnViews(dm, tensor_key, prefix, column_indices)`:** Exposes selected 2D `TensorData` columns as zero-copy `AnalogTimeSeries` views (`TensorColumnAnalogStorage`) under `{prefix}/{column_name}`.
+- **`discoverAnalogKeyGroups(dm)` & `populateTensorFromAnalogKeys(dm, tensor_key, analog_keys)`:** Groups matching-prefix `AnalogTimeSeries` keys and packs them into a dense 2D `TensorData` via `AnalogToTensor`.

@@ -35,8 +35,6 @@ set(TRANSFORM_V2_SOURCES
         core/registration/RegisterTensorTransforms.cpp
         core/SegmentGapPolicy.hpp
         core/SegmentGapPolicy.cpp
-        core/TensorColumnBuilders.hpp
-        core/TensorColumnBuilders.cpp
         core/TensorColumnInvalidation.hpp
         core/TensorColumnInvalidation.cpp
         core/TransformCouplingCatalog.hpp

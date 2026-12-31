@@ -28,11 +28,9 @@ add_executable(test_TransformsV2
         RunTransformsV2Pipeline.test.cpp
         test_transform_coupling_catalog.test.cpp
         test_transform_lineage_integration.test.cpp
-        test_tensor_column_builders.test.cpp
-        test_nonanalog_column_builders.test.cpp
+        test_tensor_column_invalidation.test.cpp
+        test_gather_pipeline_executor.test.cpp
         test_phase1_3_4_reductions_transforms.test.cpp
-        test_multistep_column_builders.test.cpp
-        test_tensor_whisker_contact_scenario.cpp
         test_executor_timekey.test.cpp
         test_store_output_merge.test.cpp
 
@@ -118,8 +116,8 @@ if(TENSOR_BACKEND_LIBTORCH)
 endif()
 
 # Force whole-archive linking for TransformsV2 to ensure static transform registration
-# (RegisteredTransforms.cpp has file-scope RAII objects that register transforms into
-# ElementRegistry, but the linker would strip them since tests have no direct symbol references)
+# (core/registration/Register*Transforms.cpp have file-scope RAII objects that register
+# transforms into ElementRegistry, which the linker would otherwise strip)
 if(APPLE)
     target_link_libraries(test_TransformsV2 PRIVATE -Wl,-force_load,$<TARGET_FILE:TransformsV2>)
 elseif(MSVC)

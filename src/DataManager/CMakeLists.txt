@@ -50,8 +50,6 @@ set(DATAMANAGER_SOURCES
         utils/DataManagerTemporalSubset.cpp
         utils/DataManagerMerge.hpp
         utils/DataManagerMerge.cpp
-        utils/TimeIndexExtractor.hpp
-        utils/TimeIndexExtractor.cpp
         utils/DerivedTimeFrame.hpp
         utils/DerivedTimeFrame.cpp
         utils/JsonDataLoadExpansion.hpp

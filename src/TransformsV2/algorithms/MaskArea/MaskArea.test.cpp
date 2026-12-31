@@ -414,7 +414,7 @@ TEST_CASE("TransformsV2 - Mask Area Full Mask", "[transforms][v2][element]") {
 }
 
 TEST_CASE("TransformsV2 - Registry Basic Registration", "[transforms][v2][registry]") {
-    // Transforms are now registered at compile time via RegisteredTransforms.hpp
+    // Transforms are registered via static RAII registration units
     auto & registry = ElementRegistry::instance();
 
     // Verify it was registered
@@ -539,7 +539,7 @@ TEST_CASE("TransformsV2 - Registry Materialize Container", "[transforms][v2][int
     // Test automatic container transform materialization
     auto & registry = ElementRegistry::instance();
 
-    // Transforms are already registered via RegisteredTransforms.hpp
+    // Transforms are registered via static RAII registration units
 
 
     // Create test data: MaskData with multiple masks
@@ -691,7 +691,7 @@ TEST_CASE("TransformsV2 - Chained Transform: Mask Area + Sum Reduction", "[trans
     std::cout << "  Time 100: 3 masks (areas 3, 7, 2)\n";
     std::cout << "  Time 200: 1 mask (area 20)\n";
 
-    // Use global registry (transforms registered via RegisteredTransforms.hpp)
+    // Use global registry (transforms registered via static RAII registration units)
     auto & registry = ElementRegistry::instance();
 
 

@@ -101,8 +101,7 @@ Spikes are drawn via **Lewis–Shedler thinning** (`fixtures/stochastic/PoissonT
 | `tests/DataManager/fixtures/whisker_contact_test_fixture.hpp` | Catch2 fixture |
 | `tests/DataManager/fixtures/stochastic/*.hpp` | AR(1), intervals, rate builder, thinning |
 | `tests/DataManager/test_whisker_contact_scenario.cpp` | Scenario unit / property tests |
-| `tests/TransformsV2/test_tensor_whisker_contact_scenario.cpp` | Programmatic TransformsV2 column-provider / lazy tensor integration |
-| `tests/TensorDesign/test_tensor_whisker_contact_scenario.cpp` | TensorDesign JSON integration, including contact-aligned spike windows and angle-at-onset point sampling |
+| `tests/TensorDesign/test_tensor_whisker_contact_scenario.cpp` | `TensorDesign` `DesignSpec` JSON, table preset lowering, and `CompiledTensorDesignShadowOp` replay parity |
 
 ## Configuration
 
@@ -140,57 +139,49 @@ Increase `duration_sec` for statistical tests that need more contact intervals (
 | `assertCurvatureOnsetModulation(scenario, min_spearman)` | Higher onset curvature → more onset-window spikes |
 | `assertAR1Autocorrelation(signal, phi, tol)` | Lag-1 autocorrelation ≈ φ |
 
-## Example: tensor per contact interval
+## Example: tensor per contact interval (`DesignSpec`)
 
-### Programmatic assembly
-
-The TransformsV2 scenario test builds a lazy tensor programmatically with:
-
-- **Rows**: `Contact` intervals
-- **Columns**: mean `Curvature`, spike count in interval
-
-```cpp
-WhiskerContactTestFixture fixture(cfg);
-auto mean_provider = buildIntervalPipelineProvider(
-    fixture.dm(), "Curvature", scenario.contact, mean_pipeline);
-auto spike_provider = buildIntervalPipelineProvider(
-    fixture.dm(), "Spikes", scenario.contact, count_pipeline);
-auto tensor = TensorData::createFromLazyColumns(...);
-```
-
-### JSON design specification
-
-The TensorDesign scenario test builds the same feature set plus contact-aligned spike presence and angle-at-contact-onset point sampling from a [TensorDesigner-compatible JSON envelope](../../TensorDesign/TensorDesignBuilder.qmd) using the Qt-free `TensorDesign` library:
+The `TensorDesign` scenario test (`tests/TensorDesign/test_tensor_whisker_contact_scenario.cpp`) builds a contact-interval feature table (`RowType::EntityId`) with full-interval reductions, contact-onset spike presence, and contact-onset angle sampling from a declarative [`DesignSpec` JSON document](../../TensorDesign/TensorDesignBuilder.qmd):
 
 ```json
 {
   "tensor_key": "contact_features",
   "row_source": {
-    "data_key": "Contact",
-    "row_type": "interval"
+    "kind": "DataContainer",
+    "data_key": "Contact"
   },
   "columns": [
     {
       "name": "mean_curvature",
       "source_key": "Curvature",
-      "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"MeanValue\"}}"
+      "pipeline": { "steps": [], "range_reduction": { "reduction_name": "MeanValue" } }
     },
     {
       "name": "spike_count",
       "source_key": "Spikes",
-      "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventCount\"}}"
+      "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventCount" } }
     },
     {
       "name": "onset_spike_present",
       "source_key": "Spikes",
-      "row_pipeline_json": "{\"steps\": [{\"step_id\": \"contact_start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}, {\"step_id\": \"onset_window\", \"transform_name\": \"EventToInterval\", \"parameters\": {\"pre_expansion\": 0, \"post_expansion\": 1}}]}",
-      "pipeline_json": "{\"steps\": [], \"range_reduction\": {\"reduction_name\": \"EventPresence\"}}"
+      "window_pipeline": {
+        "steps": [
+          { "step_id": "contact_start", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
+          { "step_id": "onset_window",  "transform_name": "TickToInterval", "parameters": { "pre": 0, "post": 60 } }
+        ]
+      },
+      "pipeline": { "steps": [], "range_reduction": { "reduction_name": "EventPresence" } }
     },
     {
       "name": "angle_at_onset",
       "source_key": "Angle",
-      "row_pipeline_json": "{\"steps\": [{\"step_id\": \"contact_start\", \"transform_name\": \"IntervalToEvent\", \"parameters\": {\"point\": \"start\"}}]}",
-      "pipeline_json": "{\"steps\": []}"
+      "window_pipeline": {
+        "steps": [
+          { "step_id": "contact_start", "transform_name": "IntervalToTick", "parameters": { "anchor": "Start", "offset": 0 } },
+          { "step_id": "point_window",  "transform_name": "TickToInterval", "parameters": { "pre": 0, "post": 0 } }
+        ]
+      },
+      "pipeline": { "steps": [], "range_reduction": { "reduction_name": "FirstValue" } }
     }
   ]
 }
@@ -200,15 +191,11 @@ The TensorDesign scenario test builds the same feature set plus contact-aligned 
 #include "TensorDesign/TensorDesignBuilder.hpp"
 
 WhiskerContactTestFixture fixture(cfg);
-auto tensor = Neuralyzer::TensorDesign::buildTensorFromDesignJson(fixture.dm(), json);
+auto tensor = Neuralyzer::TensorDesign::buildTensorFromDesignSpecJson(fixture.dm(), json);
 REQUIRE(tensor.has_value());
 ```
 
-Note that `pipeline_json` and `row_pipeline_json` are **embedded JSON strings** (double-encoded in the outer file). Cross-timeframe spike counting works because interval gather resolves timebases automatically. The `onset_spike_present` column keeps the tensor rows tied to the original `Contact` intervals while its `row_pipeline_json` converts each contact to a start event and expands that event into a one-frame prepared window before running the `EventPresence` reduction over `Spikes`.
-
-The `angle_at_onset` column uses the same `Contact -> IntervalToEvent(start)` row pipeline but does not expand the event into a window. The resulting `DigitalEventSeries` supplies one sample time per contact row, and TensorDesign samples `Angle` at those contact-onset times. This validates the motivating point-sampling workflow.
-
-For future per-row normalization examples (trial-relative rasters, tuning-curve tables), see the [column row pipeline design](../../TensorDesign/column_row_pipeline.qmd) and [roadmap](../../TensorDesign/column_row_pipeline_roadmap.qmd).
+Cross-timeframe spike counting works directly in physical `ClockTicks` (`500 Hz` `Time` contact intervals vs `30 kHz` `Master` spikes, where `1` camera frame = `60` `ClockTicks`). The same table can also be authored via the `whisker_contact_feature_table` preset in [`DesignPresetRegistry`](../../TensorDesign/DesignPresetRegistry.qmd) and replayed bit-identically through [`CompiledTensorDesignShadowOp`](../../TensorDesign/CompiledTensorDesignPlan.qmd).
 
 ## Running tests
 

@@ -69,11 +69,9 @@ scenario.populate(dm);
 
 ## Specifying tensors from JSON
 
-After a scenario (or any data load) populates `DataManager`, lazy-column tensors can be built from a JSON design envelope via the Qt-free [`TensorDesign`](../../TensorDesign/TensorDesignBuilder.qmd) library. The format matches TensorDesigner save/load files.
+After a scenario (or any data load) populates `DataManager`, lazy-column tensors can be built from a `DesignSpec` JSON configuration via the Qt-free [`TensorDesign`](../TensorDesign/TensorDesignBuilder.qmd) library. The format matches `TensorDesigner` save/load files and `BuildTensorDesign`.
 
-See [Whisker contact — JSON example](scenarios/whisker_contact.qmd#json-design-specification) for a full cross-timeframe tensor spec.
-
-Planned per-column gather geometry (onset windows, point samples) is described in [Column row pipeline design](../TensorDesign/column_row_pipeline.qmd), with implementation steps in the [Column row pipeline roadmap](../TensorDesign/column_row_pipeline_roadmap.qmd).
+See [Whisker contact — `DesignSpec` example](scenarios/whisker_contact.qmd#example-tensor-per-contact-interval-designspec) for a full cross-timeframe tensor spec, and [`CompiledTensorDesignPlan`](../TensorDesign/CompiledTensorDesignPlan.qmd) for per-column `window_pipeline` gather windows and bulk `ClockTicks` sampling.
 
 ## Running scenario tests
 
@@ -82,9 +80,7 @@ Build and run with the `my-clang-release` preset:
 ```bash
 cmake --build --preset my-clang-release > build_log.txt 2>&1
 
-# Catch2 tag filter (bundled test binaries)
-out/build/Clang/Release/bin/test_data_manager "[whisker_contact]"
-out/build/Clang/Release/tests/TransformsV2/test_TransformsV2 "[whisker_contact]"
+ctest --preset my-clang-release --output-on-failure -R "test_data_manager_all|test_tensor_design_all" > test_log.txt 2>&1
 ```
 
 ## Documented scenarios

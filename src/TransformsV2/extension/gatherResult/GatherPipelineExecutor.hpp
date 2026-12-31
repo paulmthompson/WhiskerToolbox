@@ -8,8 +8,8 @@
  * `std::expected<..., PipelineError>`.
  *
  * @note Owns single-container scalar evaluation (`executeContainerPipelineToScalar`) and
- *       per-interval slice gathering/execution; lazy column closure assembly and eager recipe
- *       validation live in `TensorColumnBuilders`.
+ *       per-interval / `ClockTicksInterval` slice gathering and execution; `DataManager` observer
+ *       invalidation wiring lives in `TensorColumnInvalidation.hpp`.
  */
 #ifndef GATHER_PIPELINE_EXECUTOR_HPP
 #define GATHER_PIPELINE_EXECUTOR_HPP

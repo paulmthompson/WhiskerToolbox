@@ -3,12 +3,12 @@ title: "TensorColumnInvalidation"
 format: html
 ---
 
-**TensorColumnInvalidation** (`src/TransformsV2/core/TensorColumnInvalidation.hpp`) wires `DataManager` `ObserverData` change notifications into `LazyInvalidationRelay` column-cache invalidation for [`LazyColumnTensorStorage`](../DataObjects/Tensors/LazyColumnTensorStorage.qmd).
+**TensorColumnInvalidation** (`src/TransformsV2/core/TensorColumnInvalidation.hpp`) wires `DataManager` `ObserverData` change notifications into `LazyInvalidationRelay` column-cache invalidation for `LazyColumnTensorStorage`.
 
 ## Responsibilities
 
-Unlike [`TensorColumnBuilders`](TensorColumnBuilders.qmd), `TensorColumnInvalidation` has zero `TransformPipeline` or `GatherResult` dependency: it strictly owns the `ObserverData` callback lifecycle between live `DataManager` `ContainerEntity` slots and a `TensorData` instance's `LazyInvalidationRelay`:
+`TensorColumnInvalidation` has zero `TransformPipeline`, `GatherResult`, or `TensorDesign` dependency. It owns only the `ObserverData` callback lifecycle between live `DataManager` `ContainerEntity` slots and a `TensorData` instance's `LazyInvalidationRelay`:
 
-- **Multi-entity per-column subscriptions (`buildInvalidationWiringFnForColumnEntities`):** Subscribes a single lazy column to one or more upstream `ContainerEntity` slots (for example, a column's primary `source_key` plus any `pipeline_value_bindings` alignment containers).
-- **Single-entity convenience (`buildInvalidationWiringFnForEntities` / `buildInvalidationWiringFn`):** Wraps per-column `EntityId`s (or resolves initial `DataManager` string keys to `EntityId`s) and delegates to `buildInvalidationWiringFnForColumnEntities`.
-- **In-place revision tracking & deterministic cleanup:** Re-attaches observer callbacks if an in-place revision replaces the underlying `ObserverData` pointer on the same `ContainerEntity`, and unregisters every `CallbackID` in `LazyInvalidationRelay` cleanup hooks when the owning `TensorData` is destroyed.
+- **Multi-entity per-column subscriptions (`buildInvalidationWiringFnForColumnEntities`):** Subscribes a single lazy column to zero or more upstream `ContainerEntity` slots (for example, row owner containers when `$row` is dereferenced plus external `source_key` or `SampleAtTick` target containers).
+- **Single-entity convenience (`buildInvalidationWiringFnForEntities` / `buildInvalidationWiringFn`):** Wraps per-column `EntityId`s (or resolves initial `DataManager` string keys to `ContainerEntity` IDs) and delegates to `buildInvalidationWiringFnForColumnEntities`.
+- **In-place revision tracking & deterministic cleanup:** Re-attaches observer callbacks automatically across in-place container revisions (`ContainerWriteMode::InPlaceRevision`) on the same `ContainerEntity`, and unregisters every `CallbackID` in `LazyInvalidationRelay` teardown hooks when the owning `TensorData` is destroyed.

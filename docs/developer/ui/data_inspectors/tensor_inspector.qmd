@@ -13,18 +13,14 @@ The **Tensor Inspector** is designed to view and manipulate `TensorData` objects
     -   **View**: `TensorDataView` (the main table/grid view).
     -   **Designer**: `TensorDesigner` (side panel for adding/editing columns).
 
-## Row Source Guidance
+## Row Source Guidance & Pipeline Integration
 
-`TensorDesigner` row-type combo items expose `Qt::ToolTipRole` descriptions for each
-category (interval, timestamp, ordinal, derived, TimeFrame). A description label
-below the combo mirrors the current selection so users do not need to hover to read it.
+`TensorDesigner` selects which workspace handle seeds the table's rows via a 3-mode `RowSourceKind` combo (`DataContainer`, `TimeFrame`, or `EntityGroup`), exposing `Qt::ToolTipRole` hints and a live description label below the selector. Output `RowDescriptor` metadata (`EntityId`, `TimeFrameIndex`, or `Ordinal`) is derived automatically by [`CompiledTensorDesignPlan`](../../TensorDesign/CompiledTensorDesignPlan.qmd).
 
-## Pipeline Integration
+Each column is edited in `ColumnConfigDialog` as a single `ColumnSpec` (`name`, optional external `source_key`, optional `window_pipeline`, `half_open`, and `pipeline`) statically validated via `CompiledTensorDesignPlan::describeRowSource` and `TypeChainResolver`.
 
-The `TensorDesigner` uses `TransformPipeline` to define how computed columns are populated.
-
--   **Lazy Columns**: Columns can be defined by a pipeline but not computed until requested.
--   **Serialization**: TensorDesigner save/load files use a JSON envelope (`row_source` + `columns` with embedded `pipeline_json` strings). The same format is consumed headlessly by the [`TensorDesign`](../../TensorDesign/TensorDesignBuilder.qmd) library for integration tests and future workspace hooks.
+- **Lazy & Incremental Builds**: `TensorDesigner` builds via `CompiledTensorDesignPlan::buildLazy` / `rebuildLazy` and registers derived tensors via `registerDesignedTensor` (committing a `"TensorDesign"` `OpNode`).
+- **Serialization**: Save/load files use the canonical `DesignSpec` JSON schema (`row_source` + `columns` with structured `PipelineDescriptor` objects), consumed headlessly by [`TensorDesignBuilder`](../../TensorDesign/TensorDesignBuilder.qmd) and `BuildTensorDesign`.
 
 ## Column Views
 
