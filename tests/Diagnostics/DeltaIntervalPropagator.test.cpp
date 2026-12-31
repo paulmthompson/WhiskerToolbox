@@ -7,6 +7,7 @@
 #include "Diagnostics/Consumers/UncertaintyConsumers.hpp"
 #include "Diagnostics/Perturbations/CoordinateShiftPerturbation.hpp"
 #include "Diagnostics/Propagation/MonteCarloPropagator.hpp"
+#include "Diagnostics/ShadowDag/CompiledShadowDag.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "Commands/Core/CommandContext.hpp"
@@ -286,4 +287,111 @@ TEST_CASE("DeltaIntervalPropagator matches exact analytical 3-keypoint angle SD 
     auto const delta_after_rename = requireExpected(propagateDeltaInterval(*fx.dm, delta_cfg));
     CHECK(rawCubeTensor(delta_after_rename.uncertainty)->materializeFlat() ==
           rawCubeTensor(delta_res.uncertainty)->materializeFlat());
+}
+
+TEST_CASE("DeltaIntervalPropagator rejects temporal and global coupling subgraphs via CompiledShadowDag stencil guard",
+          "[Diagnostics][Propagation][DeltaInterval][CouplingStencil]") {
+    Neuralyzer::Transforms::V2::register_transformsv2_commands();
+
+    auto const pointwise_fx = buildKeypointAnglePipeline({45.0, 90.0}, 40.0);
+    std::vector<EntityId> const kp_roots{pointwise_fx.kp1_id, pointwise_fx.kp2_id, pointwise_fx.kp3_id};
+    auto const pointwise_dag = requireExpected(CompiledShadowDag::compile(
+            *pointwise_fx.dm, VersionedEntityId{.id = pointwise_fx.angle_id, .version = 0U}, kp_roots));
+    CHECK(std::holds_alternative<Neuralyzer::Entity::Lineage::PointwiseCoupling>(
+            pointwise_dag.composedPathStencil()));
+    CHECK_FALSE(pointwise_dag.hasTemporalOrGlobalCoupling());
+
+    auto dm = std::make_shared<DataManager>();
+    auto const tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40});
+    REQUIRE(dm->setTime(TimeKey("cam"), tf, true));
+
+    auto sig = std::make_shared<AnalogTimeSeries>(
+            std::vector<float>{1.0f, 3.0f, 6.0f, 10.0f, 15.0f},
+            std::vector<TimeFrameIndex>{
+                    TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2},
+                    TimeFrameIndex{3}, TimeFrameIndex{4}});
+    sig->setTimeFrame(tf);
+    dm->setData<AnalogTimeSeries>("sig", sig, TimeKey("cam"));
+    EntityId const sig_id = dm->resolveDataKey("sig");
+
+    commands::CommandContext ctx;
+    ctx.data_manager = dm;
+
+    SECTION("Temporal finite-difference WindowStencil is rejected by propagateDeltaInterval") {
+        auto const diff_pipe = rfl::json::read<rfl::Generic>(R"({
+            "steps": [{
+                "step_id": "diff",
+                "transform_name": "AnalogDifference",
+                "parameters": {}
+            }]
+        })");
+        REQUIRE(diff_pipe);
+        REQUIRE(commands::RunTransformsV2Pipeline(commands::RunTransformsV2PipelineParams{
+                                                          .input_key = "sig",
+                                                          .output_key = "sig_diff",
+                                                          .inline_pipeline = diff_pipe.value()})
+                        .execute(ctx)
+                        .success);
+
+        EntityId const diff_id = dm->resolveDataKey("sig_diff");
+        std::vector<EntityId> const roots{sig_id};
+        auto const dag = requireExpected(CompiledShadowDag::compile(
+                *dm, VersionedEntityId{.id = diff_id, .version = 0U}, roots));
+        CHECK(dag.hasTemporalOrGlobalCoupling());
+
+        auto const delta_res = propagateDeltaInterval(
+                dag,
+                *dm,
+                DeltaIntervalConfig{
+                        .target = dag.targetVid(),
+                        .perturbations = {DeltaRootSpec{.root_container_id = sig_id, .isotropic_sd = 1.0}},
+                });
+        CHECK_FALSE(delta_res.has_value());
+
+        // Monte Carlo succeeds on the same temporal subgraph and captures non-zero derivative noise
+        auto const mc_res = requireExpected(propagateMonteCarlo(
+                dag,
+                *dm,
+                MonteCarloConfig{
+                        .target = dag.targetVid(),
+                        .perturbations = {RootNoiseSpec{
+                                .root_container_id = sig_id,
+                                .model = IsotropicGaussianNoise{.sd = 1.0}}},
+                        .num_draws = 64,
+                        .seed = 7,
+                }));
+        auto const mc_sd = requireOptional(extractStandardError(mc_res.uncertainty, 0));
+        CHECK(mc_sd[2] > 0.01f);
+    }
+
+    SECTION("Whole-series GlobalMomentCoupling is rejected by propagateDeltaInterval") {
+        auto const z_pipe = rfl::json::read<rfl::Generic>(R"({
+            "steps": [{
+                "step_id": "z",
+                "transform_name": "ZScoreNormalizeV2",
+                "parameters": {}
+            }]
+        })");
+        REQUIRE(z_pipe);
+        REQUIRE(commands::RunTransformsV2Pipeline(commands::RunTransformsV2PipelineParams{
+                                                          .input_key = "sig",
+                                                          .output_key = "sig_z",
+                                                          .inline_pipeline = z_pipe.value()})
+                        .execute(ctx)
+                        .success);
+
+        EntityId const z_id = dm->resolveDataKey("sig_z");
+        std::vector<EntityId> const roots{sig_id};
+        auto const dag = requireExpected(CompiledShadowDag::compile(
+                *dm, VersionedEntityId{.id = z_id, .version = 0U}, roots));
+        CHECK(dag.hasTemporalOrGlobalCoupling());
+
+        auto const delta_res = propagateDeltaInterval(
+                *dm,
+                DeltaIntervalConfig{
+                        .target = VersionedEntityId{.id = z_id, .version = 0U},
+                        .perturbations = {DeltaRootSpec{.root_container_id = sig_id, .isotropic_sd = 1.0}},
+                });
+        CHECK_FALSE(delta_res.has_value());
+    }
 }

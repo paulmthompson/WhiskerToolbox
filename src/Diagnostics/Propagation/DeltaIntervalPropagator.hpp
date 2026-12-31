@@ -85,6 +85,7 @@ struct DeltaIntervalResult {
  * @return `DeltaIntervalResult` containing an `IntervalTensor`, or a diagnostic error string.
  *
  * @pre `!config.perturbations.empty()`, `0 < config.confidence_level < 1`, and `config.relative_step_fraction > 0`
+ * @pre `!dag.hasTemporalOrGlobalCoupling()` on the compiled subgraph (uniform whole-series shifts are valid only for `PointwiseCoupling`; enforcement: returns `std::unexpected`)
  * @post Zero `EntityRegistry` slot allocations and zero `OpNode` commits occur during replay.
  */
 [[nodiscard]] std::expected<DeltaIntervalResult, std::string> propagateDeltaInterval(
@@ -95,6 +96,8 @@ struct DeltaIntervalResult {
  * @brief Execute central-difference Delta-method propagation over an already-compiled `CompiledShadowDag`.
  *
  * Note: `config.target` is ignored in favor of `dag.targetVid()`.
+ *
+ * @pre `!dag.hasTemporalOrGlobalCoupling()` (enforcement: returns `std::unexpected`)
  */
 [[nodiscard]] std::expected<DeltaIntervalResult, std::string> propagateDeltaInterval(
         CompiledShadowDag const & dag,

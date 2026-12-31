@@ -711,3 +711,123 @@ TEST_CASE("CompiledShadowDag enforces ComputeContext forwarding and strict Pinne
         }
     }
 }
+
+TEST_CASE("GaussianPerturbation and MonteCarloPropagator apply shared_offset_sd across container types",
+          "[Diagnostics][Perturbations][MonteCarlo][SharedOffset]") {
+    auto const tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30});
+
+    SECTION("Validation rejects negative or non-finite shared_offset_sd") {
+        AnalogTimeSeries const src(
+                std::vector<float>{1.0f, 2.0f},
+                std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{1}});
+        CHECK_FALSE(perturbAnalogGaussian(src, {.sd = 0.0, .shared_offset_sd = -0.5, .seed = 1}).has_value());
+        CHECK_FALSE(perturbAnalogGaussian(
+                            src,
+                            {.sd = 0.0, .shared_offset_sd = std::numeric_limits<double>::quiet_NaN(), .seed = 1})
+                            .has_value());
+    }
+
+    SECTION("Pure shared_offset_sd broadcasts a constant per-axis shift across frames and columns") {
+        AnalogTimeSeries analog_src(
+                std::vector<float>{10.0f, 20.0f, 30.0f, 40.0f},
+                std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}, TimeFrameIndex{3}});
+        analog_src.setTimeFrame(tf);
+
+        auto const p_analog = requireExpected(
+                perturbAnalogGaussian(analog_src, {.sd = 0.0, .shared_offset_sd = 3.0, .seed = 123}));
+        float const d_analog = p_analog->getAnalogTimeSeries()[0] - 10.0f;
+        CHECK(std::abs(d_analog) > 1e-4f);
+        for (std::size_t i = 1; i < 4; ++i) {
+            float const di = p_analog->getAnalogTimeSeries()[i] - analog_src.getAnalogTimeSeries()[i];
+            CHECK_THAT(di, WithinAbs(d_analog, 1e-5f));
+        }
+
+        auto pts_b = PointData::builder();
+        pts_b.append(TimeFrameIndex{0}, Point2D<float>{1.0f, 2.0f});
+        pts_b.append(TimeFrameIndex{1}, Point2D<float>{5.0f, 6.0f});
+        pts_b.append(TimeFrameIndex{2}, Point2D<float>{9.0f, 10.0f});
+        auto const pts_src = std::move(pts_b).build(tf);
+        auto const p_pts = requireExpected(
+                perturbPointDataIsotropicGaussian(*pts_src, {.sd = 0.0, .shared_offset_sd = 4.0, .seed = 456}));
+        std::vector<Point2D<float>> out_pts;
+        for (auto const elem: p_pts->elements()) {
+            out_pts.push_back(elem.data());
+        }
+        REQUIRE(out_pts.size() == 3U);
+        float const dx = out_pts[0].x - 1.0f;
+        float const dy = out_pts[0].y - 2.0f;
+        CHECK_THAT(out_pts[1].x - 5.0f, WithinAbs(dx, 1e-5f));
+        CHECK_THAT(out_pts[2].x - 9.0f, WithinAbs(dx, 1e-5f));
+        CHECK_THAT(out_pts[1].y - 6.0f, WithinAbs(dy, 1e-5f));
+        CHECK_THAT(out_pts[2].y - 10.0f, WithinAbs(dy, 1e-5f));
+
+        auto const tensor_src = TensorData::createOrdinal2D(
+                std::vector<float>{1.0f, 100.0f, 2.0f, 200.0f, 3.0f, 300.0f}, 3, 2, {"c0", "c1"});
+        auto const p_tensor = requireExpected(
+                perturbTensor2DGaussian(tensor_src, {.sd = 0.0, .shared_offset_sd = 2.5, .seed = 789}));
+        float const dc0 = p_tensor->row(0)[0] - 1.0f;
+        float const dc1 = p_tensor->row(0)[1] - 100.0f;
+        CHECK_THAT(p_tensor->row(1)[0] - 2.0f, WithinAbs(dc0, 1e-5f));
+        CHECK_THAT(p_tensor->row(2)[0] - 3.0f, WithinAbs(dc0, 1e-5f));
+        CHECK_THAT(p_tensor->row(1)[1] - 200.0f, WithinAbs(dc1, 5e-5f));
+        CHECK_THAT(p_tensor->row(2)[1] - 300.0f, WithinAbs(dc1, 5e-5f));
+    }
+
+    SECTION("Shared Step-1 offset cancels in finite differences while contributing marginal variance on angles") {
+        Neuralyzer::Transforms::V2::register_transformsv2_commands();
+        auto dm = std::make_shared<DataManager>();
+        REQUIRE(dm->setTime(TimeKey("cam"), tf, true));
+        auto sig = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{10.0f, 12.0f, 15.0f, 19.0f},
+                std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}, TimeFrameIndex{3}});
+        sig->setTimeFrame(tf);
+        dm->setData<AnalogTimeSeries>("sig", sig, TimeKey("cam"));
+        EntityId const sig_id = dm->resolveDataKey("sig");
+
+        commands::CommandContext ctx;
+        ctx.data_manager = dm;
+        auto const diff_pipe = rfl::json::read<rfl::Generic>(R"({
+            "steps": [{"step_id": "d", "transform_name": "AnalogDifference", "parameters": {}}]
+        })");
+        REQUIRE(diff_pipe);
+        REQUIRE(commands::RunTransformsV2Pipeline(commands::RunTransformsV2PipelineParams{
+                                                          .input_key = "sig",
+                                                          .output_key = "sig_diff",
+                                                          .inline_pipeline = diff_pipe.value()})
+                        .execute(ctx)
+                        .success);
+        EntityId const diff_id = dm->resolveDataKey("sig_diff");
+
+        auto const diff_mc = requireExpected(propagateMonteCarlo(
+                *dm,
+                MonteCarloConfig{
+                        .target = VersionedEntityId{.id = diff_id, .version = 0U},
+                        .perturbations = {RootNoiseSpec{
+                                .root_container_id = sig_id,
+                                .model = IsotropicGaussianNoise{.sd = 0.0, .shared_offset_sd = 5.0}}},
+                        .num_draws = 64,
+                        .seed = 99,
+                }));
+        auto const diff_sd = requireOptional(extractStandardError(diff_mc.uncertainty, 0));
+        CHECK_THAT(diff_sd[1], WithinAbs(0.0f, 1e-4f));
+        CHECK_THAT(diff_sd[2], WithinAbs(0.0f, 1e-4f));
+
+        // On pointwise 3-keypoint angle, shared_offset_sd on kp2 (vertex) alone produces non-zero cross-frame SD
+        auto const fx = buildThreeKeypointAnglePipeline({90.0, 90.0}, 40.0);
+        auto const angle_mc = requireExpected(propagateMonteCarlo(
+                *fx.dm,
+                MonteCarloConfig{
+                        .target = VersionedEntityId{.id = fx.angle_id, .version = 0U},
+                        .perturbations = {RootNoiseSpec{
+                                .root_container_id = fx.kp2_id,
+                                .model = IsotropicGaussianNoise{.sd = 0.0, .shared_offset_sd = 2.0}}},
+                        .num_draws = 256,
+                        .seed = 101,
+                }));
+        auto const angle_sd = requireOptional(extractStandardError(angle_mc.uncertainty, 0));
+        CHECK(angle_sd[0] > 3.0f);
+        CHECK_THAT(angle_sd[0], WithinAbs(angle_sd[1], 1e-4f));
+    }
+}

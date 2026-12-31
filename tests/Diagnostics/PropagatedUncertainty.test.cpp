@@ -1,11 +1,10 @@
 /**
  * @file PropagatedUncertainty.test.cpp
- * @brief Unit tests for PropagatedUncertainty contracts, UncertaintyStore, and UncertaintyConsumers.
+ * @brief Unit tests for PropagatedUncertainty contracts and UncertaintyConsumers.
  */
 
 #include "Diagnostics/Contracts/PropagatedUncertainty.hpp"
 #include "Diagnostics/Consumers/UncertaintyConsumers.hpp"
-#include "Diagnostics/Uncertainty/UncertaintyStore.hpp"
 
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
@@ -116,60 +115,6 @@ TEST_CASE("PropagatedUncertainty validates EnsembleTensor structural invariants"
                 TensorData::createOrdinal2D(std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f}, 2, 2));
         PropagatedUncertainty const bad_rank{EnsembleTensor{.draws = wrong_rank, .nominal = valid_ens.nominal}};
         CHECK_FALSE(isValid(bad_rank));
-    }
-}
-
-TEST_CASE("UncertaintyStore keys entries by exact VersionedEntityId and source_label",
-          "[Diagnostics][UncertaintyStore]") {
-    UncertaintyStore store;
-    CHECK(store.empty());
-
-    PropagatedUncertainty const u1{makeSimpleEnsemble()};
-    PropagatedUncertainty const u2{makeSimpleEnsemble()};
-
-    VersionedEntityId const cid1_v1{.id = EntityId{42}, .version = 1U};
-    VersionedEntityId const cid1_v2{.id = EntityId{42}, .version = 2U};
-    VersionedEntityId const cid2_v1{.id = EntityId{99}, .version = 1U};
-
-    SECTION("Rejects invalid target, empty label, or invalid uncertainty") {
-        CHECK_FALSE(store.put(VersionedEntityId{.id = EntityId{0}, .version = 1U}, "mc", u1));
-        CHECK_FALSE(store.put(cid1_v1, "", u1));
-        CHECK_FALSE(store.put(cid1_v1, "mc", PropagatedUncertainty{EnsembleTensor{}}));
-        CHECK(store.empty());
-    }
-
-    SECTION("Exact version lookup misses automatically when edit_version advances") {
-        REQUIRE(store.put(cid1_v1, "mc_64", u1));
-        REQUIRE(store.put(cid1_v1, "mc_16", u2));
-        REQUIRE(store.put(cid2_v1, "mc_64", u1));
-        CHECK(store.size() == 3);
-
-        CHECK(store.get(cid1_v1, "mc_64").has_value());
-        CHECK(store.get(cid1_v1, "mc_16").has_value());
-        CHECK_FALSE(store.get(cid1_v1, "missing").has_value());
-        CHECK_FALSE(store.get(cid1_v2, "mc_64").has_value());
-
-        auto const listed = store.listFor(cid1_v1);
-        REQUIRE(listed.size() == 2);
-        CHECK(listed[0].first == "mc_16");
-        CHECK(listed[1].first == "mc_64");
-    }
-
-    SECTION("pruneStale and eraseContainer remove expected entries") {
-        REQUIRE(store.put(cid1_v1, "mc", u1));
-        REQUIRE(store.put(cid1_v2, "mc", u2));
-        REQUIRE(store.put(cid2_v1, "mc", u1));
-
-        CHECK(store.pruneStale(EntityId{42}, 2U) == 1);
-        CHECK_FALSE(store.get(cid1_v1, "mc").has_value());
-        CHECK(store.get(cid1_v2, "mc").has_value());
-        CHECK(store.get(cid2_v1, "mc").has_value());
-
-        CHECK(store.eraseContainer(EntityId{42}) == 1);
-        CHECK(store.size() == 1);
-
-        store.clear();
-        CHECK(store.empty());
     }
 }
 

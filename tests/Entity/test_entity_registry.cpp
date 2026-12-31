@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "Entity/EntityRegistry.hpp"
+#include "Entity/Lineage/ProvenanceDag.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <array>
@@ -490,4 +491,90 @@ TEST_CASE("EntityRegistry v2 - Authoritative renameContainer, collision guard, k
     CHECK(registry.historicalContainersForKey("lines") == std::vector<EntityId>{lines_b});
 
     registry.catalogObservers().removeObserver(cb_id);
+}
+
+TEST_CASE("EntityRegistry - findConsumerOps discovers live forward consumers and filters stale revisions",
+          "[entityregistry][provenance]") {
+    using namespace Neuralyzer::Entity::Lineage;
+    EntityRegistry registry;
+
+    EntityId const src_a = registry.registerContainer("src_a", DM_DataType::Analog);
+    EntityId const src_b = registry.registerContainer("src_b", DM_DataType::Points);
+    EntityId const out_1 = registry.registerContainer("out_1", DM_DataType::Tensor);
+    EntityId const out_2a = registry.registerContainer("out_2a", DM_DataType::Tensor);
+    EntityId const out_2b = registry.registerContainer("out_2b", DM_DataType::Tensor);
+
+    CHECK(registry.findConsumerOps(VersionedEntityId{}).empty());
+    CHECK(registry.findConsumerOps(VersionedEntityId{.id = src_a, .version = 0U}).empty());
+
+    // Duplicate input slots referencing src_a on the same OpNode must deduplicate to 1 match
+    OpNodeId const op_1 = registry.commitOpNode(OpNode{
+            .inputs = {
+                    OpInputEdge{.source = VersionedEntityId{.id = src_a, .version = 0U}, .kind = OpInputKind::DataContainer, .input_slot_idx = 0U},
+                    OpInputEdge{.source = VersionedEntityId{.id = src_a, .version = 0U}, .kind = OpInputKind::DataContainer, .input_slot_idx = 1U},
+            },
+            .outputs = {OpOutputEdge{.target = VersionedEntityId{.id = out_1, .version = 0U}}},
+            .steps = {StepRecipe{.operation_name = "TransformAlpha", .params_json = "{}"}}});
+    REQUIRE(op_1 != 0U);
+
+    // Multi-output consumer consuming (src_a@v1, src_b@v1) -> (out_2a@v1, out_2b@v1)
+    OpNodeId const op_2 = registry.commitOpNode(OpNode{
+            .inputs = {
+                    OpInputEdge{.source = VersionedEntityId{.id = src_a, .version = 0U}, .kind = OpInputKind::DataContainer, .input_slot_idx = 0U},
+                    OpInputEdge{.source = VersionedEntityId{.id = src_b, .version = 0U}, .kind = OpInputKind::DataContainer, .input_slot_idx = 1U},
+            },
+            .outputs = {
+                    OpOutputEdge{.target = VersionedEntityId{.id = out_2a, .version = 0U}},
+                    OpOutputEdge{.target = VersionedEntityId{.id = out_2b, .version = 0U}},
+            },
+            .steps = {StepRecipe{.operation_name = "TransformBeta", .params_json = R"({"label":"b1"})"}}});
+    REQUIRE(op_2 != 0U);
+
+    auto const all_a = registry.findConsumerOps(VersionedEntityId{.id = src_a, .version = 0U});
+    REQUIRE(all_a.size() == 2U);
+    CHECK(all_a[0].op_id == op_1);
+    CHECK(all_a[1].op_id == op_2);
+
+    auto const beta_a = registry.findConsumerOps(VersionedEntityId{.id = src_a, .version = 0U}, "TransformBeta");
+    REQUIRE(beta_a.size() == 1U);
+    CHECK(beta_a[0].op_id == op_2);
+    CHECK(registry.findConsumerOps(VersionedEntityId{.id = src_a, .version = 0U}, "NonexistentOp").empty());
+
+    // Deleting one output of a 2-output OpNode retains discovery while the sibling output stays live at v1
+    registry.markDeleted(out_2b);
+    CHECK(registry.findConsumerOps(VersionedEntityId{.id = src_b, .version = 0U}, "TransformBeta").size() == 1U);
+
+    // Mutating out_1 (v1 -> v2) invalidates op_1 because out_1 is no longer at its produced revision
+    registry.bumpVersion(out_1);
+    auto const after_out1_bump = registry.findConsumerOps(VersionedEntityId{.id = src_a, .version = 0U});
+    REQUIRE(after_out1_bump.size() == 1U);
+    CHECK(after_out1_bump[0].op_id == op_2);
+
+    // Advancing src_a (v1 -> v2) excludes v1 consumers on live queries (`version == 0`) while explicit v1 queries still resolve
+    registry.bumpVersion(src_a);
+    CHECK(registry.findConsumerOps(VersionedEntityId{.id = src_a, .version = 0U}).empty());
+    CHECK(registry.findConsumerOps(VersionedEntityId{.id = src_a, .version = 1U}).size() == 1U);
+
+    // Tombstoning the remaining live output out_2a retires op_2 from all consumer queries
+    registry.markDeleted(out_2a);
+    CHECK(registry.findConsumerOps(VersionedEntityId{.id = src_a, .version = 1U}).empty());
+    CHECK(registry.findConsumerOps(VersionedEntityId{.id = src_b, .version = 0U}).empty());
+
+    // Unnamed detached preview OpNode reuse updates consumer index edges in place
+    EntityId const preview_out = registry.registerContainer("", DM_DataType::Tensor);
+    OpNodeId const preview_op_first = registry.commitOpNode(OpNode{
+            .inputs = {OpInputEdge{.source = VersionedEntityId{.id = src_a, .version = 0U}, .kind = OpInputKind::DataContainer, .input_slot_idx = 0U}},
+            .outputs = {OpOutputEdge{.target = VersionedEntityId{.id = preview_out, .version = 0U}}},
+            .steps = {StepRecipe{.operation_name = "PreviewStep", .params_json = "{}"}}});
+    REQUIRE(preview_op_first != 0U);
+    CHECK(registry.findConsumerOps(VersionedEntityId{.id = src_a, .version = 0U}, "PreviewStep").size() == 1U);
+
+    registry.bumpVersion(preview_out);
+    OpNodeId const preview_op_second = registry.commitOpNode(OpNode{
+            .inputs = {OpInputEdge{.source = VersionedEntityId{.id = src_b, .version = 0U}, .kind = OpInputKind::DataContainer, .input_slot_idx = 0U}},
+            .outputs = {OpOutputEdge{.target = VersionedEntityId{.id = preview_out, .version = 0U}}},
+            .steps = {StepRecipe{.operation_name = "PreviewStep", .params_json = "{}"}}});
+    CHECK(preview_op_second == preview_op_first);
+    CHECK(registry.findConsumerOps(VersionedEntityId{.id = src_a, .version = 0U}, "PreviewStep").empty());
+    CHECK(registry.findConsumerOps(VersionedEntityId{.id = src_b, .version = 0U}, "PreviewStep").size() == 1U);
 }

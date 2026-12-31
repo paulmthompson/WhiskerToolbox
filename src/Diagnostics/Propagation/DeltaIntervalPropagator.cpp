@@ -241,6 +241,12 @@ std::expected<DeltaIntervalResult, std::string> propagateDeltaInterval(
         CompiledShadowDag const & dag,
         IPayloadProvider const & base_payloads,
         DeltaIntervalConfig const & config) {
+    if (dag.hasTemporalOrGlobalCoupling()) {
+        return std::unexpected(
+                "DeltaIntervalPropagator: compiled subgraph traverses temporal or global coupling "
+                "(WindowStencil, IntervalWindowCoupling, or GlobalMomentCoupling); uniform "
+                "coordinate-shift linearization requires PointwiseCoupling (use strategy 'ensemble')");
+    }
     if (config.perturbations.empty()) {
         return std::unexpected("DeltaIntervalPropagator: perturbations must not be empty");
     }

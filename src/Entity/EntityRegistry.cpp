@@ -80,6 +80,7 @@ void EntityRegistry::resetUnlocked() {
     m_op_nodes.clear();
     m_op_nodes.push_back(Neuralyzer::Entity::Lineage::OpNode{});// OpNodeId 0 reserved sentinel
     m_producer_by_versioned_target.clear();
+    m_consumers_by_versioned_source.clear();
     m_merkle_by_versioned_entity.clear();
     m_file_origins.clear();
     m_generator_recipes.clear();
@@ -2132,11 +2133,26 @@ Neuralyzer::Entity::Lineage::OpNodeId EntityRegistry::commitOpNode(
         node.op_id = assigned_id;
         m_op_nodes.push_back(node);
     } else {
+        for (OpInputEdge const & old_in: m_op_nodes[assigned_id].inputs) {
+            if (auto const cit = m_consumers_by_versioned_source.find(old_in.source);
+                cit != m_consumers_by_versioned_source.end()) {
+                std::erase(cit->second, assigned_id);
+                if (cit->second.empty()) {
+                    m_consumers_by_versioned_source.erase(cit);
+                }
+            }
+        }
         node.op_id = assigned_id;
         m_op_nodes[assigned_id] = node;
     }
 
     OpNode const & stored = m_op_nodes[assigned_id];
+    for (OpInputEdge const & in_edge: stored.inputs) {
+        auto & consumers = m_consumers_by_versioned_source[in_edge.source];
+        if (std::ranges::find(consumers, assigned_id) == consumers.end()) {
+            consumers.push_back(assigned_id);
+        }
+    }
     for (OpOutputEdge const & out_edge: stored.outputs) {
         m_producer_by_versioned_target[out_edge.target] = assigned_id;
         m_merkle_by_versioned_entity[out_edge.target] = stored.merkle_hash;
@@ -2186,6 +2202,63 @@ std::optional<Neuralyzer::Entity::Lineage::OpNode> EntityRegistry::findProducerO
         return std::nullopt;
     }
     return m_op_nodes[it->second];
+}
+
+std::vector<Neuralyzer::Entity::Lineage::OpNode> EntityRegistry::findConsumerOps(
+        VersionedEntityId source,
+        std::string_view operation_name) const {
+    using namespace Neuralyzer::Entity::Lineage;
+    if (!source.isValid()) {
+        return {};
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (source.version == 0U) {
+        if (source.id.id >= m_slots.size() || !m_slots[source.id.id].isAlive()) {
+            return {};
+        }
+        source.version = m_slots[source.id.id].edit_version;
+    }
+
+    auto const it = m_consumers_by_versioned_source.find(source);
+    if (it == m_consumers_by_versioned_source.end()) {
+        return {};
+    }
+
+    std::vector<OpNode> matches;
+    matches.reserve(it->second.size());
+    for (OpNodeId const op_id: it->second) {
+        if (op_id == 0U || op_id >= m_op_nodes.size()) {
+            continue;
+        }
+        OpNode const & op = m_op_nodes[op_id];
+        if (!operation_name.empty() &&
+            (op.steps.empty() || op.steps.front().operation_name != operation_name)) {
+            continue;
+        }
+
+        bool const has_live_current_output = std::ranges::any_of(
+                op.outputs,
+                [this, op_id](OpOutputEdge const & out_edge) noexcept {
+                    EntityId const cid = out_edge.target.id;
+                    if (!cid.isValid() || cid.id >= m_slots.size()) {
+                        return false;
+                    }
+                    EntitySlot const & slot = m_slots[cid.id];
+                    if (!slot.isAlive() || slot.edit_version != out_edge.target.version) {
+                        return false;
+                    }
+                    auto const prod_it = m_producer_by_versioned_target.find(out_edge.target);
+                    return prod_it != m_producer_by_versioned_target.end() &&
+                           prod_it->second == op_id;
+                });
+        if (has_live_current_output) {
+            matches.push_back(op);
+        }
+    }
+    return matches;
 }
 
 std::size_t EntityRegistry::opNodeCount() const {
@@ -2899,6 +2972,13 @@ std::size_t EntityRegistry::memoryUsageBytes() const {
                      (sizeof(std::pair<EntityId const,
                                        Neuralyzer::Entity::Lineage::GeneratorRecipeRecord>) +
                       16U);
+    bytes += m_consumers_by_versioned_source.bucket_count() * sizeof(void *);
+    for (auto const & [_, consumer_ids]: m_consumers_by_versioned_source) {
+        bytes += sizeof(std::pair<VersionedEntityId const,
+                                  std::vector<Neuralyzer::Entity::Lineage::OpNodeId>>) +
+                 16U +
+                 consumer_ids.capacity() * sizeof(Neuralyzer::Entity::Lineage::OpNodeId);
+    }
     return bytes;
 }
 

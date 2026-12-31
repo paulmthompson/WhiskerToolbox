@@ -35,8 +35,11 @@ struct RootUncertaintyInput {
     /// DataManager key of an upstream root container (e.g. "kp1")
     std::string data_key;
 
-    /// Isotropic Gaussian standard deviation in native container units (must be >= 0)
+    /// Independent per-sample isotropic Gaussian standard deviation in native container units (must be >= 0)
     double isotropic_sd = 0.0;
+
+    /// Optional constant-across-session shared offset standard deviation per axis (must be >= 0)
+    double shared_offset_sd = 0.0;
 };
 
 /**
@@ -69,6 +72,9 @@ struct PropagateUncertaintyParams {
 
     /// Optional destination DataManager key for the raw 3D draws TensorData [K, N, C]
     std::optional<std::string> output_draws_key;
+
+    /// Semantic uncertainty budget label recorded in the produced "PropagateUncertainty" OpNode recipe
+    std::string source_label = "input_measurement";
 };
 
 /**
@@ -91,7 +97,8 @@ public:
      * @pre `target_key` resolves to an existing `AnalogTimeSeries` or 2D `TensorData`.
      * @pre At least one of `output_key` or `output_draws_key` is non-empty.
      * @post On success, requested summary and/or draw `TensorData` keys are registered in
-     *       `ctx.data_manager` with `ContainerOrigin::Derived`.
+     *       `ctx.data_manager` with `ContainerOrigin::Derived` and linked to `target_key` and
+     *       reachable root containers via a `"PropagateUncertainty"` `OpNode` in `EntityRegistry`.
      */
     CommandResult execute(CommandContext const & ctx) override;
 

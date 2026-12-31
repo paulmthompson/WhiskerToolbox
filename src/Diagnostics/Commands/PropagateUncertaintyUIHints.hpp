@@ -56,6 +56,9 @@ inline void annotatePropagateUncertaintySchema(ParameterSchema & schema) {
 
     requireField(schema, "output_draws_key").tooltip =
             "Optional destination DataManager key for the raw 3D draws TensorData [K, N, C]";
+
+    requireField(schema, "source_label").tooltip =
+            "Semantic uncertainty budget label recorded in the provenance OpNode (e.g. 'input_measurement')";
 }
 
 }// namespace commands
