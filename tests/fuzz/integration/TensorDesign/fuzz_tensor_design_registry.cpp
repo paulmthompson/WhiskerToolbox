@@ -1,197 +1,250 @@
 /**
  * @file fuzz_tensor_design_registry.cpp
- * @brief Fuzzes allowlisted scalar `TensorDesign` column preset compositions lowered to `DesignSpec`.
+ * @brief Coverage-guided Google `FuzzTest` suite for `TensorDesign` compilation, 3-way
+ *        lazy/eager/shadow-replay parity, counterfactual cell lineage, and JSON/preset parsing.
+ *
+ * Thin `FuzzTest` domain adapter over `tests/shared/stochastic/TensorDesignFuzzFixtures` and
+ * `tests/Entity/oracle_v2/MetamorphicLineageVerifier` exercising `CompiledTensorDesignPlan`,
+ * `TensorDesignBuilder`, and `CompiledTensorDesignShadowOp` under SanitizerCoverage + ASan.
+ *
+ * @note Test-only fuzz target; all workspace seeding, registry-driven `DesignSpec` synthesis,
+ *       and oracle logic live in shared test libraries.
  */
 
-#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Points/Point_Data.hpp"
-#include "TensorDesign/ColumnRecipePresetRegistry.hpp"
+#include "TensorDesign/CompiledTensorDesignPlan.hpp"
 #include "TensorDesign/TensorDesignBuilder.hpp"
+#include "TensorDesign/TensorDesignSpec.hpp"
 #include "Tensors/TensorData.hpp"
-#include "TimeFrame/StrongTimeTypes.hpp"
-#include "TimeFrame/TimeFrame.hpp"
+#include "TransformsV2/core/ElementRegistry.hpp"
+#include "oracle_v2/MetamorphicLineageVerifier.hpp"
+#include "stochastic/TensorDesignFuzzFixtures.hpp"
 
-#include "fuzztest/fuzztest.h"
-#include "gtest/gtest.h"
+#include <fuzztest/fuzztest.h>
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
-#include <array>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
+#include <random>
 #include <string>
-#include <string_view>
-#include <utility>
+#include <tuple>
 #include <vector>
 
 namespace {
 
-constexpr std::size_t kRowCount = 3;
-constexpr int64_t kMaxWindowTicks = 20;
+using namespace Neuralyzer::TestStochastic;
+using Neuralyzer::Entity::OracleV2::verifyTensorDesignMetamorphicLineage;
+using Neuralyzer::TensorDesign::ColumnSpec;
+using Neuralyzer::TensorDesign::CompiledTensorDesignPlan;
+using Neuralyzer::TensorDesign::DesignSpec;
+using Neuralyzer::TensorDesign::parseAndExpandDesignSpecJson;
+using Neuralyzer::TensorDesign::populateDataManager;
+using Neuralyzer::TensorDesign::RowSourceKind;
+using Neuralyzer::TensorDesign::serializeDesignSpecJson;
+using Neuralyzer::Transforms::V2::ElementRegistry;
+using Neuralyzer::Transforms::V2::Examples::PipelineDescriptor;
 
-struct RowWindowOffsets {
-    int64_t pre = 0;
-    int64_t post = 0;
-};
+[[nodiscard]] bool isDeterministicPipelineDescriptor(PipelineDescriptor const & desc) {
+    auto const & reg = ElementRegistry::instance();
+    return std::ranges::all_of(desc.steps, [&reg](auto const & step) {
+        if (auto const * cm = reg.getContainerMetadata(step.transform_name)) {
+            return cm->is_deterministic;
+        }
+        if (auto const * em = reg.getMetadata(step.transform_name)) {
+            return em->is_deterministic;
+        }
+        return true;
+    });
+}
 
-struct ScalarCompositionCase {
-    std::string_view modifier_id;
-    std::string_view aggregator_id;
-    bool fuzz_window = false;
-};
+[[nodiscard]] bool isDeterministicDesignSpec(DesignSpec const & spec) {
+    return std::ranges::all_of(spec.columns, [](ColumnSpec const & col) {
+        if (col.window_pipeline.has_value() &&
+            !isDeterministicPipelineDescriptor(*col.window_pipeline)) {
+            return false;
+        }
+        return isDeterministicPipelineDescriptor(col.pipeline);
+    });
+}
 
-constexpr std::array<ScalarCompositionCase, 10> kScalarCompositionCases{{
-        // Full-interval gather
-        {.modifier_id = {}, .aggregator_id = "mean_value"},
-        {.modifier_id = {}, .aggregator_id = "event_count"},
-        {.modifier_id = {}, .aggregator_id = "event_presence"},
-        // 1-tick onset sample
-        {.modifier_id = "interval_start", .aggregator_id = "analog_sample"},
-        {.modifier_id = "interval_start", .aggregator_id = "point_xy"},
-        {.modifier_id = "interval_start", .aggregator_id = "multi_point_xy"},
-        // [-pre, +post] onset window
-        {.modifier_id = "window_around_interval_start", .aggregator_id = "mean_value", .fuzz_window = true},
-        {.modifier_id = "window_around_interval_start", .aggregator_id = "event_count", .fuzz_window = true},
-        {.modifier_id = "window_around_interval_start", .aggregator_id = "event_presence", .fuzz_window = true},
-        // Signed [window_start, window_end] relative to interval start
-        {.modifier_id = "bind_interval_start", .aggregator_id = "trial_relative_event_count"},
-}};
+[[nodiscard]] std::vector<std::tuple<std::string, FuzzTensorDesignWorkspaceSpec>>
+collectFuzzerJsonSeeds() {
+    auto seeds = collectTensorDesignJsonSeeds();
 
-static_assert(!kScalarCompositionCases.empty());
+    FuzzTensorDesignWorkspaceSpec const ws{
+            .rng_seed = 99ULL,
+            .extra_clock_mode = 2U,
+            .upstream_hop_mode = 0U};
+    DataManager dm;
+    populateFuzzTensorDesignWorkspace(dm, ws);
 
-std::shared_ptr<TimeFrame> createIdentityTimeFrame() {
-    std::vector<int> times;
-    times.reserve(100);
-    for (int time = 0; time < 100; ++time) {
-        times.push_back(time);
+    auto const iv_keys = dm.getKeys<DigitalIntervalSeries>();
+    auto const ev_keys = dm.getKeys<DigitalEventSeries>();
+    auto const pt_keys = dm.getKeys<PointData>();
+    if (!iv_keys.empty() && !ev_keys.empty() && !pt_keys.empty()) {
+        nlohmann::json preset_doc = {
+                {"tensor_key", "preset_seed_tensor"},
+                {"row_source", {{"kind", "DataContainer"}, {"data_key", iv_keys.front()}}},
+                {"columns",
+                 nlohmann::json::array(
+                         {{{"preset", "event_count"},
+                           {"row_modifier", "window_around_interval_start"},
+                           {"parameters",
+                            {{"source_key", ev_keys.front()},
+                             {"output_name", "ev_cnt"},
+                             {"pre", 5},
+                             {"post", 10}}}},
+                          {{"preset", "point_xy"},
+                           {"row_modifier", "interval_start"},
+                           {"parameters",
+                            {{"source_key", pt_keys.front()}, {"name_prefix", "pt"}}}},
+                          {{"preset", "trial_relative_event_count"},
+                           {"row_modifier", "bind_interval_start"},
+                           {"parameters",
+                            {{"source_key", ev_keys.front()},
+                             {"output_name", "rel_cnt"},
+                             {"window_start", -5.0},
+                             {"window_end", 15.0}}}}})}};
+        std::string const dumped = preset_doc.dump();
+        if (parseAndExpandDesignSpecJson(dumped).has_value()) {
+            seeds.emplace_back(dumped, ws);
+        }
     }
-    return std::make_shared<TimeFrame>(std::move(times));
+    return seeds;
 }
 
-std::shared_ptr<AnalogTimeSeries> createAnalogSeries() {
-    std::vector<float> values;
-    std::vector<TimeFrameIndex> times;
-    values.reserve(100);
-    times.reserve(100);
-    for (int64_t time = 0; time < 100; ++time) {
-        values.push_back(static_cast<float>(time));
-        times.emplace_back(time);
-    }
-    return std::make_shared<AnalogTimeSeries>(std::move(values), std::move(times));
+auto stepSpecDomain() {
+    return fuzztest::StructOf<FuzzStepSpec>(
+            fuzztest::Arbitrary<std::uint16_t>(),
+            fuzztest::Arbitrary<bool>(),
+            fuzztest::VectorOf(fuzztest::Arbitrary<double>()).WithMaxSize(8),
+            fuzztest::VectorOf(fuzztest::Arbitrary<std::uint8_t>()).WithMaxSize(8));
 }
 
-std::shared_ptr<DigitalEventSeries> createEventSeries() {
-    return std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
-            TimeFrameIndex(10),
-            TimeFrameIndex(12),
-            TimeFrameIndex(30),
-            TimeFrameIndex(33),
-            TimeFrameIndex(50),
-            TimeFrameIndex(54)});
+auto columnPipelineSpecDomain() {
+    return fuzztest::StructOf<FuzzColumnPipelineSpec>(
+            fuzztest::Arbitrary<std::uint8_t>(),
+            fuzztest::Arbitrary<std::uint8_t>(),
+            fuzztest::Arbitrary<bool>(),
+            fuzztest::Arbitrary<bool>(),
+            fuzztest::Arbitrary<bool>(),
+            fuzztest::VectorOf(stepSpecDomain()).WithMaxSize(2),
+            fuzztest::VectorOf(stepSpecDomain()).WithMaxSize(3),
+            fuzztest::Arbitrary<std::uint16_t>());
 }
 
-std::shared_ptr<DigitalIntervalSeries> createIntervalSeries() {
-    std::vector<TimeFrameInterval> intervals;
-    intervals.emplace_back(TimeFrameIndex(10), TimeFrameIndex(20));
-    intervals.emplace_back(TimeFrameIndex(30), TimeFrameIndex(40));
-    intervals.emplace_back(TimeFrameIndex(50), TimeFrameIndex(60));
-    return std::make_shared<DigitalIntervalSeries>(std::move(intervals));
+auto workspaceSpecDomain() {
+    return fuzztest::StructOf<FuzzTensorDesignWorkspaceSpec>(
+            fuzztest::Arbitrary<std::uint64_t>(),
+            fuzztest::InRange<std::uint8_t>(0, 2),
+            fuzztest::Arbitrary<std::uint8_t>());
 }
 
-std::shared_ptr<PointData> createPointSeries() {
-    auto builder = PointData::builder();
-    builder.reserve(100);
-    for (int64_t time = 0; time < 100; ++time) {
-        builder.append(
-                TimeFrameIndex(time),
-                Point2D<float>{static_cast<float>(time), static_cast<float>(-time)});
-    }
-    return std::move(builder).build();
+auto tensorDesignInputDomain() {
+    return fuzztest::StructOf<FuzzTensorDesignInput>(
+            fuzztest::Arbitrary<std::uint8_t>(),
+            fuzztest::Arbitrary<std::uint8_t>(),
+            fuzztest::Arbitrary<bool>(),
+            fuzztest::VectorOf(columnPipelineSpecDomain()).WithMaxSize(4));
 }
 
-void populateWorkspace(DataManager & manager) {
-    static_cast<void>(manager.setTime(TimeKey("time"), createIdentityTimeFrame(), true));
-    manager.setData<AnalogTimeSeries>("analog", createAnalogSeries(), TimeKey("time"));
-    manager.setData<DigitalEventSeries>("events", createEventSeries(), TimeKey("time"));
-    manager.setData<DigitalIntervalSeries>("intervals", createIntervalSeries(), TimeKey("time"));
-    manager.setData<PointData>("points", createPointSeries(), TimeKey("time"));
-}
+void FuzzTypedTensorDesignExecution(
+        FuzzTensorDesignWorkspaceSpec const & ws_spec,
+        FuzzTensorDesignInput const & input) {
+    DataManager dm;
+    populateFuzzTensorDesignWorkspace(dm, ws_spec);
 
-Neuralyzer::TensorDesign::ColumnRecipePresetArgs createArgs(
-        std::string_view aggregator_id,
-        RowWindowOffsets window) {
-    Neuralyzer::TensorDesign::ColumnRecipePresetArgs args;
-    args.output_name = "feature";
-    args.pre = window.pre;
-    args.post = window.post;
-    args.window_start = 0.0;
-    args.window_end = 10.0;
-
-    if (aggregator_id == "mean_value" || aggregator_id == "analog_sample") {
-        args.source_key = "analog";
-    } else if (aggregator_id == "point_xy") {
-        args.source_key = "points";
-        args.name_prefix = "point";
-    } else if (aggregator_id == "multi_point_xy") {
-        args.source_keys = {"points"};
-    } else {
-        args.source_key = "events";
-    }
-    return args;
-}
-
-void FuzzScalarPresetComposition(uint16_t encoded_input) {
-    auto const case_index = static_cast<uint8_t>(encoded_input % kScalarCompositionCases.size());
-    auto const window_seed = static_cast<int64_t>(encoded_input / kScalarCompositionCases.size());
-    auto const & composition_case = kScalarCompositionCases[case_index];
-
-    RowWindowOffsets const window{
-            .pre = composition_case.fuzz_window ? window_seed % (kMaxWindowTicks + 1) : 0,
-            .post = composition_case.fuzz_window
-                            ? (window_seed / (kMaxWindowTicks + 1)) % (kMaxWindowTicks + 1)
-                            : 0};
-    auto const args = createArgs(composition_case.aggregator_id, window);
-
-    auto columns = Neuralyzer::TensorDesign::expandPresetToColumnSpecs(
-            composition_case.aggregator_id,
-            args,
-            composition_case.modifier_id);
-    if (!columns.has_value()) {
-        FAIL() << "expandPresetToColumnSpecs failed for modifier=" << composition_case.modifier_id
-               << " aggregator=" << composition_case.aggregator_id;
-    }
-    if (columns->empty()) {
-        FAIL() << "expandPresetToColumnSpecs produced no columns for "
-               << composition_case.aggregator_id;
+    DesignSpec const spec = decodeFuzzTensorDesignSpec(dm, input);
+    bool expected_compile_rejection =
+            (spec.row_source.kind == RowSourceKind::None) || spec.columns.empty();
+    for (std::size_t c = 0U; c < spec.columns.size() && c < input.columns.size(); ++c) {
+        if (input.columns[c].allow_type_mismatch) {
+            expected_compile_rejection = true;
+            break;
+        }
     }
 
-    auto const column_count = columns->size();
-    Neuralyzer::TensorDesign::DesignSpec const design{
-            .tensor_key = "fuzz_tensor",
-            .row_source = Neuralyzer::TensorDesign::RowSourceSpec{
-                    .kind = Neuralyzer::TensorDesign::RowSourceKind::DataContainer,
-                    .data_key = "intervals"},
-            .columns = std::move(*columns)};
-
-    DataManager manager;
-    populateWorkspace(manager);
-    if (!Neuralyzer::TensorDesign::populateDataManager(manager, design)) {
-        FAIL() << "populateDataManager failed for modifier=" << composition_case.modifier_id
-               << " aggregator=" << composition_case.aggregator_id;
+    auto const plan = CompiledTensorDesignPlan::compile(dm, spec);
+    if (expected_compile_rejection) {
+        EXPECT_FALSE(plan.has_value())
+                << "Expected negative DesignSpec to fail compilation with PipelineError: "
+                << serializeDesignSpecJson(spec);
+        return;
     }
-    auto const tensor = manager.getData<TensorData>("fuzz_tensor");
-    ASSERT_NE(tensor, nullptr);
-    EXPECT_EQ(tensor->numRows(), kRowCount);
-    EXPECT_EQ(tensor->numColumns(), column_count);
-    EXPECT_EQ(manager.getTimeKey("fuzz_tensor").str(), "time");
-}
+    if (!plan.has_value()) {
+        return;
+    }
 
-FUZZ_TEST(TensorDesignRegistryFuzz, FuzzScalarPresetComposition)
-        .WithDomains(fuzztest::InRange<uint16_t>(
-                0,
-                static_cast<uint16_t>(
-                        kScalarCompositionCases.size() * (kMaxWindowTicks + 1) * (kMaxWindowTicks + 1) - 1)));
+    auto lazy = plan->buildLazy(dm);
+    if (!lazy.has_value()) {
+        return;
+    }
+
+    auto const inv_err = verifyDesignedTensorInvariants(dm, spec, *lazy);
+    EXPECT_FALSE(inv_err.has_value())
+            << inv_err.value_or("") << "\nSpec JSON: " << serializeDesignSpecJson(spec);
+    if (inv_err.has_value()) {
+        return;
+    }
+
+    DesignSpec lineage_spec = spec;
+    lineage_spec.tensor_key = "__fuzz_td_lineage__";
+    if (!populateDataManager(dm, lineage_spec, /*materialize=*/true)) {
+        return;
+    }
+    EntityId const tensor_id = dm.resolveDataKey(lineage_spec.tensor_key);
+    ASSERT_TRUE(tensor_id.isValid());
+
+    std::mt19937_64 lineage_rng(ws_spec.rng_seed ^ 0x9E3779B97F4A7C15ULL);
+    auto const report = verifyTensorDesignMetamorphicLineage(
+            dm, tensor_id, lineage_rng, /*max_sampled_rows=*/6U);
+    EXPECT_TRUE(report.ok) << report.formatReport()
+                           << "\nSpec JSON: " << serializeDesignSpecJson(spec);
+}
+FUZZ_TEST(TensorDesignRegistryFuzz, FuzzTypedTensorDesignExecution)
+        .WithDomains(workspaceSpecDomain(), tensorDesignInputDomain());
+
+void FuzzArbitraryTensorDesignJson(
+        std::string const & design_json,
+        FuzzTensorDesignWorkspaceSpec const & ws_spec) {
+    auto const spec_opt = parseAndExpandDesignSpecJson(design_json);
+    if (!spec_opt.has_value()) {
+        return;
+    }
+
+    DataManager dm;
+    populateFuzzTensorDesignWorkspace(dm, ws_spec);
+
+    auto const plan = CompiledTensorDesignPlan::compile(dm, *spec_opt);
+    if (!plan.has_value()) {
+        return;
+    }
+
+    auto lazy = plan->buildLazy(dm);
+    if (!lazy.has_value()) {
+        return;
+    }
+
+    if (!isDeterministicDesignSpec(*spec_opt)) {
+        auto const flat = lazy->materializeFlat();
+        EXPECT_EQ(flat.size(), lazy->numRows() * lazy->numColumns());
+        if (auto const eager = plan->materialize(dm); eager.has_value()) {
+            EXPECT_EQ(eager->numRows(), lazy->numRows());
+            EXPECT_EQ(eager->numColumns(), lazy->numColumns());
+        }
+        return;
+    }
+
+    auto const inv_err = verifyDesignedTensorInvariants(dm, *spec_opt, *lazy);
+    EXPECT_FALSE(inv_err.has_value()) << inv_err.value_or("");
+}
+FUZZ_TEST(TensorDesignRegistryFuzz, FuzzArbitraryTensorDesignJson)
+        .WithDomains(fuzztest::Arbitrary<std::string>().WithMaxSize(4096), workspaceSpecDomain())
+        .WithSeeds(collectFuzzerJsonSeeds);
 
 }// namespace
