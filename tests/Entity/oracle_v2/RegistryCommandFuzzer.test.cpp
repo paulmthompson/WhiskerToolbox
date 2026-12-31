@@ -474,6 +474,30 @@ TEST_CASE("ShadowOracle - FuzzCampaignEnv and SwarmSubsetSampler determinism and
     CHECK(cell_a.find("| Invariant |") != std::string::npos);
     CHECK(cell_a.find("container's value doesn't match <N> vs <N>") != std::string::npos);
 
+    // Multi-line metamorphic verifier headers must skip to the primary violation bullet so
+    // distinct Law M1 / M2 / U1..U4 failures do not collapse into one bucket.
+    std::string const meta_m1 = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "BuildTensorDesign",
+            "metamorphic",
+            "MetamorphicLineageVerifier FAIL (1 violation(s)):\n"
+            "  - TensorDesign Law M1 violation at row=2 when perturbing 4 non-ancestor element(s) in root container EntityId{68}\n");
+    std::string const meta_missing = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "BuildTensorDesign",
+            "metamorphic",
+            "MetamorphicLineageVerifier FAIL (1 violation(s)):\n"
+            "  - CompiledTensorDesignShadowOp::compile failed\n");
+    CHECK(meta_m1 != meta_missing);
+    CHECK(meta_m1.find("TensorDesign Law M<N> violation") != std::string::npos);
+    CHECK(meta_missing.find("CompiledTensorDesignShadowOp::compile failed") != std::string::npos);
+
+    std::string const unc_u1 = Neuralyzer::TestStochastic::normalizeFailureDedupKey(
+            "PropagateUncertainty",
+            "metamorphic",
+            "[MetamorphicUncertaintyVerifier] FAILED (U1=1, U2=0, U3=0, U4=0):\n"
+            "  1. Law U1 zero-noise bound exceeded at row=3\n");
+    CHECK(unc_u1.find("| MetamorphicUncertaintyVerifier |") != std::string::npos);
+    CHECK(unc_u1.find("Law U<N> zero-noise bound exceeded") != std::string::npos);
+
     // FuzzCampaignEnv thread resolution & override detection
     CHECK(FuzzCampaignEnv::resolveWorkerThreads(0U, 1000U) >= 1U);
     CHECK(FuzzCampaignEnv::resolveWorkerThreads(0U, 1000U) <= 8U);

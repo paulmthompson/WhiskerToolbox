@@ -197,19 +197,21 @@ void carryReplayedDiscreteEntityIds(
         if (auto * rep_iv = std::get_if<std::shared_ptr<DigitalIntervalSeries>>(&replayed);
             rep_iv != nullptr && *rep_iv != nullptr && !(*rep_iv)->isView() && !(*rep_iv)->isLazy()) {
             using IntervalKey = std::pair<std::int64_t, std::int64_t>;
-            std::map<IntervalKey, std::vector<EntityId>> by_span;
-            for (std::size_t i = 0U; i < (*base_iv)->size(); ++i) {
+            std::size_t const base_n = (*base_iv)->size();
+            std::map<IntervalKey, std::vector<std::pair<std::size_t, EntityId>>> by_span;
+            for (std::size_t i = 0U; i < base_n; ++i) {
                 EntityId const eid = (*base_iv)->getStoredEntityId(i);
                 if (!eid.isValid()) {
                     continue;
                 }
                 TimeFrameInterval const iv = (*base_iv)->getStoredInterval(i);
-                by_span[{iv.start.getValue(), iv.end.getValue()}].push_back(eid);
+                by_span[{iv.start.getValue(), iv.end.getValue()}].emplace_back(i, eid);
             }
             if (by_span.empty()) {
                 return;
             }
             std::map<IntervalKey, std::size_t> cursor;
+            std::vector<bool> base_used(base_n, false);
             std::vector<EntityId> carried((*rep_iv)->size(), EntityId{0});
             bool any_valid = false;
             for (std::size_t i = 0U; i < (*rep_iv)->size(); ++i) {
@@ -218,9 +220,28 @@ void carryReplayedDiscreteEntityIds(
                 if (auto const it = by_span.find(key); it != by_span.end()) {
                     std::size_t & pos = cursor[key];
                     if (pos < it->second.size()) {
-                        carried[i] = it->second[pos++];
+                        auto const [base_idx, eid] = it->second[pos++];
+                        carried[i] = eid;
+                        base_used[base_idx] = true;
                         any_valid = true;
                     }
+                }
+            }
+            // Assign unused valid base EntityIds to perturbed/shifted elements so downstream
+            // row-source extraction preserves RowType::EntityId instead of degrading to Ordinal.
+            std::size_t next_base = 0U;
+            for (EntityId & slot: carried) {
+                if (slot.isValid()) {
+                    continue;
+                }
+                while (next_base < base_n &&
+                       (base_used[next_base] || !(*base_iv)->getStoredEntityId(next_base).isValid())) {
+                    ++next_base;
+                }
+                if (next_base < base_n) {
+                    slot = (*base_iv)->getStoredEntityId(next_base);
+                    base_used[next_base] = true;
+                    any_valid = true;
                 }
             }
             if (any_valid) {
@@ -235,18 +256,20 @@ void carryReplayedDiscreteEntityIds(
         if (auto * rep_ev = std::get_if<std::shared_ptr<DigitalEventSeries>>(&replayed);
             rep_ev != nullptr && *rep_ev != nullptr && !(*rep_ev)->storesRelativeTimes() &&
             !(*rep_ev)->isView() && !(*rep_ev)->isLazy()) {
-            std::map<std::int64_t, std::vector<EntityId>> by_frame;
-            for (std::size_t i = 0U; i < (*base_ev)->size(); ++i) {
+            std::size_t const base_n = (*base_ev)->size();
+            std::map<std::int64_t, std::vector<std::pair<std::size_t, EntityId>>> by_frame;
+            for (std::size_t i = 0U; i < base_n; ++i) {
                 EntityId const eid = (*base_ev)->getStoredEntityId(i);
                 if (!eid.isValid()) {
                     continue;
                 }
-                by_frame[(*base_ev)->getStoredEvent(i).getValue()].push_back(eid);
+                by_frame[(*base_ev)->getStoredEvent(i).getValue()].emplace_back(i, eid);
             }
             if (by_frame.empty()) {
                 return;
             }
             std::map<std::int64_t, std::size_t> cursor;
+            std::vector<bool> base_used(base_n, false);
             std::vector<EntityId> carried((*rep_ev)->size(), EntityId{0});
             bool any_valid = false;
             for (std::size_t i = 0U; i < (*rep_ev)->size(); ++i) {
@@ -254,9 +277,28 @@ void carryReplayedDiscreteEntityIds(
                 if (auto const it = by_frame.find(key); it != by_frame.end()) {
                     std::size_t & pos = cursor[key];
                     if (pos < it->second.size()) {
-                        carried[i] = it->second[pos++];
+                        auto const [base_idx, eid] = it->second[pos++];
+                        carried[i] = eid;
+                        base_used[base_idx] = true;
                         any_valid = true;
                     }
+                }
+            }
+            // Assign unused valid base EntityIds to shifted events so downstream
+            // row-source extraction preserves RowType::EntityId instead of degrading to Ordinal.
+            std::size_t next_base = 0U;
+            for (EntityId & slot: carried) {
+                if (slot.isValid()) {
+                    continue;
+                }
+                while (next_base < base_n &&
+                       (base_used[next_base] || !(*base_ev)->getStoredEntityId(next_base).isValid())) {
+                    ++next_base;
+                }
+                if (next_base < base_n) {
+                    slot = (*base_ev)->getStoredEntityId(next_base);
+                    base_used[next_base] = true;
+                    any_valid = true;
                 }
             }
             if (any_valid) {
@@ -362,26 +404,34 @@ void carryReplayedDiscreteEntityIds(
                             continue;
                         }
                         bool shifted = false;
-                        for (std::int64_t const delta: {1, -1, 2, -2, 3, -3}) {
-                            std::int64_t const cand = orig.getValue() + delta;
-                            if (cand < 0 || cand > max_frame ||
-                                cand <= prev_unperturbed[i] || cand >= next_unperturbed[i] ||
-                                occupied.contains(cand)) {
-                                continue;
+                        // Keep out-of-range events from crossing into [0, max_frame]: TimeFrame::getTimeAtIndex
+                        // maps out-of-range frames to ClockTicks{0}, so shifting one into bounds teleports it
+                        // across every unperturbed in-bounds event in clock-ordered downstream transforms.
+                        bool const orig_out_of_clock_bounds =
+                                (src_clock != nullptr && src_clock->getTotalFrameCount() > 0) &&
+                                (orig.getValue() < 0 || orig.getValue() > max_frame);
+                        if (!orig_out_of_clock_bounds) {
+                            for (std::int64_t const delta: {1, -1, 2, -2, 3, -3}) {
+                                std::int64_t const cand = orig.getValue() + delta;
+                                if (cand < 0 || cand > max_frame ||
+                                    cand <= prev_unperturbed[i] || cand >= next_unperturbed[i] ||
+                                    occupied.contains(cand)) {
+                                    continue;
+                                }
+                                ClockTicks const ct =
+                                        frameIndexToClockTicks(TimeFrameIndex{cand}, src_clock);
+                                ClockTicksWindow const cwin{.start = ct, .end = ct};
+                                if (std::ranges::any_of(forbidden_windows, [&](ClockTicksWindow const & fw) {
+                                        return fw.overlaps(cwin);
+                                    })) {
+                                    continue;
+                                }
+                                occupied.insert(cand);
+                                next_events.emplace_back(cand);
+                                shifted = true;
+                                perturbed = true;
+                                break;
                             }
-                            ClockTicks const ct =
-                                    frameIndexToClockTicks(TimeFrameIndex{cand}, src_clock);
-                            ClockTicksWindow const cwin{.start = ct, .end = ct};
-                            if (std::ranges::any_of(forbidden_windows, [&](ClockTicksWindow const & fw) {
-                                    return fw.overlaps(cwin);
-                                })) {
-                                continue;
-                            }
-                            occupied.insert(cand);
-                            next_events.emplace_back(cand);
-                            shifted = true;
-                            perturbed = true;
-                            break;
                         }
                         if (!shifted) {
                             if (preserve_count_and_ids) {
@@ -1725,9 +1775,23 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
 
             auto const cf_row_digests = hashTensorRowCellsCanonical(**cf_tensor);
             ++report.law_m1_checks;
-            bool const same_row_count = (cf_row_digests.size() == n_rows);
-            if (!digestPreserved(
-                        base_row_digests[j], j, n_rows, !same_row_count, cf_row_digests)) {
+            bool row_preserved = false;
+            if (dst_tensor->rowType() == RowType::EntityId &&
+                (*cf_tensor)->rowType() == RowType::EntityId) {
+                EntityId const target_eid = dst_tensor->rows().entityIds()[j];
+                auto const cf_eids = (*cf_tensor)->rows().entityIds();
+                if (auto const it = std::ranges::find(cf_eids, target_eid); it != cf_eids.end()) {
+                    auto const cf_idx =
+                            static_cast<std::size_t>(std::distance(cf_eids.begin(), it));
+                    row_preserved = (cf_idx < cf_row_digests.size() &&
+                                     cf_row_digests[cf_idx] == base_row_digests[j]);
+                }
+            } else {
+                bool const same_row_count = (cf_row_digests.size() == n_rows);
+                row_preserved = digestPreserved(
+                        base_row_digests[j], j, n_rows, !same_row_count, cf_row_digests);
+            }
+            if (!row_preserved) {
                 report.ok = false;
                 report.violations.push_back(
                         "TensorDesign Law M1 violation at row=" + std::to_string(j) +

@@ -349,11 +349,15 @@ namespace {
         }
         if (line.starts_with("SnapshotDiff:") ||
             line.find("recorded ") != std::string_view::npos ||
-            line.find("FAILED with ") != std::string_view::npos) {
+            line.find("FAILED with ") != std::string_view::npos ||
+            line.find(" FAIL (") != std::string_view::npos ||
+            line.find(" FAILED (") != std::string_view::npos) {
             continue;
         }
-        // Strip leading "1. " list numbering when present
-        if (line.size() >= 3U && std::isdigit(static_cast<unsigned char>(line[0])) != 0) {
+        // Strip leading "- " bullet or "1. " list numbering when present
+        if (line.starts_with("- ")) {
+            line = trimWhitespace(line.substr(2U));
+        } else if (line.size() >= 3U && std::isdigit(static_cast<unsigned char>(line[0])) != 0) {
             std::size_t idx = 0U;
             while (idx < line.size() && std::isdigit(static_cast<unsigned char>(line[idx])) != 0) {
                 ++idx;
