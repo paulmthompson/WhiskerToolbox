@@ -422,6 +422,124 @@
       "minimized_reproducer": "TSNEOperation::fitTransform on 12x4 matrix with 4 identical observations across distinct constant features",
       "fixed_in_commit": null,
       "regression_test": "tests/MLCore/TSNEOperation.test.cpp::TSNEOperation rejects identical observations with distinct constant features"
+    },
+    {
+      "id": "FUZZ-019",
+      "status": "fixed",
+      "classification": "production_bug",
+      "first_seen": "2026-12-31",
+      "last_seen": "2026-12-31",
+      "hit_count": 128,
+      "engine": "shadow-oracle",
+      "target": "RegistryCommandFuzzer",
+      "fingerprint": "RegistryCommandFuzzer::BuildTensorDesign::MetamorphicM1::out_of_bounds_event_index_aliased_to_tick_zero",
+      "suspected_files": [
+        "src/TensorDesign/detail/RowSourceExtractor.cpp#L48-L165",
+        "src/TensorDesign/detail/RowSourceExtractor.cpp#L323-L405",
+        "src/TensorDesign/detail/BulkSeriesSampler.cpp#L94-L108"
+      ],
+      "root_cause": "RowSourceExtractor::extractContainerRows and extractEntityGroupRows called DigitalEventSeries::view()/getEventByEntityId() and DigitalIntervalSeries::view()/getIntervalByEntityId(), which invoke TimeFrame::getTimeAtIndex() without bounds checking. When an upstream command (such as CreateDerivedTimeFrame) overwrote a clock with a shorter TimeFrame, out-of-bounds TimeFrameIndex values silently resolved to ClockTicks{0} instead of kUnresolvedSentinelTick (INT64_MIN) / unresolved inverted intervals, causing BulkClockSampleColumn and SampleAtTick to silently read sample 0 (t=0) of external AnalogTimeSeries and disagree with IPayloadProvider::resolveEntityClockTicks(). Additionally, extractTicksFromTimeStorage fabricated raw ClockTicks{tfi} on out-of-bounds indices for bound clocks and BulkSeriesSampler did not skip INT64_MIN when series_tf == nullptr.",
+      "condition": "CreateDerivedTimeFrame overwrites fast_clk with a 2-frame TimeFrame while ev_b retains stored events at frames {2, 7, 29}; subsequent BuildTensorDesign on row_source=ev_b with BulkClockSample(ana_dense) silently sampled ana_dense[0] at t=0 for out-of-range rows.",
+      "active_swarm": [
+        "AddInterval",
+        "BuildTensorDesign",
+        "CreateDerivedTimeFrame",
+        "DeclareTimeFrame",
+        "FlipEventAtTime",
+        "RenameData"
+      ],
+      "reproducer_cmd": "WT_FUZZ_SINGLE_SEED=7002227958815672864 WT_FUZZ_STEPS=64 WT_FUZZ_SWARM_FRACTION=0.70 ctest --preset my-clang-fuzz -R \"ShadowOracle - 1000-seed randomized RegistryCommandFuzzer\" --output-on-failure",
+      "minimized_reproducer": "BuildTensorDesign(row_source=DigitalEventSeries with out-of-bounds frames on truncated TimeFrame, col=BulkClockSample(ana))",
+      "fixed_in_commit": null,
+      "regression_test": "tests/TensorDesign/test_compiled_tensor_design_plan.cpp :: \"CompiledTensorDesignPlan - Out-of-bounds event/interval rows emit unresolved sentinels and ContainerCohort omits bogus 1:1 root mapping\""
+    },
+    {
+      "id": "FUZZ-020",
+      "status": "fixed",
+      "classification": "production_bug",
+      "first_seen": "2026-12-31",
+      "last_seen": "2026-12-31",
+      "hit_count": 190,
+      "engine": "shadow-oracle",
+      "target": "TensorDesignFuzzCoverage",
+      "fingerprint": "TensorDesignFuzzCoverage::BuildTensorDesign::MetamorphicM1::container_cohort_bogus_bijection_and_multihop_ancestry",
+      "suspected_files": [
+        "src/TensorDesign/detail/CompiledRowSource.cpp#L150-L160",
+        "tests/Entity/oracle_v2/MetamorphicLineageVerifier.cpp#L1030-L1110"
+      ],
+      "root_cause": "CompiledRowSource::compileCohortGroupSource emitted row_mapping = AffineBijection1To1{element_count = n} on ContainerCohort OpOutputEdges despite slot 0 holding N distinct member containers (one container per row, aggregated via full-container range reductions). EntityRegistry::resolveElementToRoots() therefore fabricated false flat-index element pairs (member_k, j) across all sibling cohort containers (and out-of-bounds indices when member_k.size() < n). Downstream 2-hop TensorDesign ops over a ContainerCohort tensor (e.g. ten_eid -> TensorImputeShortGaps) then mapped row 0 only to element 0 of ev_a instead of recognizing the intermediate ContainerCohort aggregation over all elements of ev_a.",
+      "condition": "BuildTensorDesign creates a ContainerCohort tensor (ten_eid) with EventTimeSpan over [ev_a, ev_b, ...], followed by a 2nd-hop BuildTensorDesign taking row_source=DataContainer(ten_eid) with TensorImputeShortGaps.",
+      "active_swarm": [
+        "TimeFrameRows",
+        "EntityGroupRows",
+        "UpstreamHopDerived",
+        "CrossClockOffsets",
+        "NegativeFaults"
+      ],
+      "reproducer_cmd": "WT_FUZZ_SINGLE_SEED=4666569144505663116 WT_FUZZ_STEPS=4 WT_FUZZ_SWARM_FRACTION=0.70 ctest --preset my-clang-fuzz -R \"ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildTensorDesign contract & metamorphic fuzzer\" --output-on-failure",
+      "minimized_reproducer": "ContainerCohort(EventTimeSpan) -> BuildTensorDesign(DataContainer(cohort_tensor), TensorImputeShortGaps)",
+      "fixed_in_commit": null,
+      "regression_test": "tests/TensorDesign/test_compiled_tensor_design_plan.cpp :: \"CompiledTensorDesignPlan - Out-of-bounds event/interval rows emit unresolved sentinels and ContainerCohort omits bogus 1:1 root mapping\" & tests/Entity/oracle_v2/MetamorphicLineageVerifier.test.cpp :: \"2-hop ContainerCohort -> TensorImputeShortGaps isolates sibling cohort containers under Law M1\""
+    },
+    {
+      "id": "FUZZ-021",
+      "status": "fixed",
+      "classification": "production_bug",
+      "first_seen": "2026-12-31",
+      "last_seen": "2026-12-31",
+      "hit_count": 1,
+      "engine": "shadow-oracle",
+      "target": "RegistryCommandFuzzer",
+      "fingerprint": "RegistryCommandFuzzer::TensorTemporalNeighbors::MetamorphicM1::container_timeframe_overrides_row_descriptor_timeframe",
+      "suspected_files": [
+        "src/TransformsV2/detail/SegmentedExecution.hpp#L250-L265",
+        "src/TransformsV2/algorithms/ImputeShortGaps/ImputeShortGaps.cpp#L570-L578",
+        "src/TransformsV2/algorithms/TensorToAnalog/TensorToAnalog.cpp#L62-L67",
+        "src/TransformsV2/algorithms/TensorThreePointAngle/TensorThreePointAngle.cpp#L119-L124"
+      ],
+      "root_cause": "SegmentedExecution::queryContiguousSegments() (and TensorImputeShortGaps, TensorToAnalog, TensorThreePointAngle) preferred input.getTimeFrame() over input.rows().timeFrame() for RowType::TimeFrameIndex TensorData. When a TensorDesign has a TimeFrame row source (e.g. 63-frame t_s3_4) registered under a different output_time_key (e.g. 15-frame t_s3_11), DataManager::writeData() sets TensorData::setTimeFrame(t_s3_11) while RowDescriptor retains rows().timeFrame() == t_s3_4. TensorTemporalNeighbors therefore segmented the 63-row tensor using the 15-frame container clock (introducing a spurious gap at row 14->15 and zero-clamping lead columns) while emitting output with row_desc.timeFrame() == t_s3_4.",
+      "condition": "BuildTensorDesign builds a TimeFrame-row TensorData on 63-frame clock t_s3_4 registered under 15-frame output_time_key t_s3_11, followed by a 2nd-hop BuildTensorDesign running TensorTemporalNeighbors(boundary_policy=Zero, respect_gaps=true) on that tensor.",
+      "active_swarm": [
+        "BuildTensorDesign",
+        "CloneData",
+        "CopyByEntityIds",
+        "CopyByTimeRange",
+        "CreateLinearTimeFrame",
+        "FlipEventAtTime",
+        "LoadData",
+        "SetTimeFrame"
+      ],
+      "reproducer_cmd": "WT_FUZZ_SINGLE_SEED=7002227958815673459 WT_FUZZ_STEPS=64 WT_FUZZ_SWARM_FRACTION=0.70 ctest --preset my-clang-fuzz -R \"ShadowOracle - 1000-seed randomized RegistryCommandFuzzer\" --output-on-failure",
+      "minimized_reproducer": "TensorTemporalNeighbors on 20-row RowType::TimeFrameIndex TensorData with rows().timeFrame()=20-frame clock and setTimeFrame(5-frame clock)",
+      "fixed_in_commit": null,
+      "regression_test": "src/TransformsV2/algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.test.cpp :: \"TensorTemporalNeighbors prefers RowDescriptor TimeFrame over mismatched container TimeFrame\""
+    },
+    {
+      "id": "FUZZ-022",
+      "status": "fixed",
+      "classification": "production_bug",
+      "first_seen": "2026-12-31",
+      "last_seen": "2026-12-31",
+      "hit_count": 1,
+      "engine": "shadow-oracle",
+      "target": "TensorDesignFuzzCoverage",
+      "fingerprint": "TensorDesignFuzzCoverage::GatherPipelineExecutor::MetamorphicM1::row_null_container_output_poisons_sibling_rows",
+      "suspected_files": [
+        "src/TransformsV2/extension/gatherResult/GatherPipelineExecutor.cpp#L280-L300",
+        "src/TensorDesign/detail/CompiledColumn.cpp#L480-L492",
+        "src/TensorDesign/detail/CompiledColumn.cpp#L555-L567"
+      ],
+      "root_cause": "Gather::executeGatheredRows() (and CohortScalarColumn evaluation) aborted the entire column with std::unexpected(NullContainerOutput) whenever a single gathered trial/interval slice returned nullptr (e.g. AnalogDifference with DropChunk on an empty or too-short trial window). Under lazy TensorData evaluation, makeLazyScalarColumnProvider caught the column error and filled ALL rows with NaN, breaking per-row causal isolation (Law M1: perturbing row 0 toggled row 1 between NaN and its true value) and diverging from materialize().",
+      "condition": "Lazy BuildTensorDesign with an IntervalGather column running AnalogDifference(short_chunk_policy=DropChunk) -> TimeOfMax over an interval row source where one interval window drops all chunks while sibling intervals have valid samples.",
+      "active_swarm": [
+        "DataContainerRows",
+        "TimeFrameRows",
+        "UpstreamHopDerived"
+      ],
+      "reproducer_cmd": "WT_FUZZ_SINGLE_SEED=4666569144505666323 WT_FUZZ_STEPS=4 WT_FUZZ_SWARM_FRACTION=0.70 ctest --preset my-clang-fuzz -R \"ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildTensorDesign contract & metamorphic fuzzer\" --output-on-failure",
+      "minimized_reproducer": "IntervalGather(AnalogDifference with DropChunk -> MaxValue) where row 0 has 4 samples and row 1 has 0 samples",
+      "fixed_in_commit": null,
+      "regression_test": "tests/TensorDesign/test_compiled_tensor_design_plan.cpp :: \"CompiledTensorDesignPlan - Out-of-bounds event/interval rows emit unresolved sentinels and ContainerCohort omits bogus 1:1 root mapping\""
     }
   ]
 }

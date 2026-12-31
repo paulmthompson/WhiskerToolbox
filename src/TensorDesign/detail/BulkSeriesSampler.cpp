@@ -93,11 +93,17 @@ struct AlignedIndexQueries {
     }
 
     if (series_tf == nullptr) {
+        constexpr std::int64_t kUnresolvedSentinelTick = std::numeric_limits<std::int64_t>::min();
+        std::optional<TimeFrameIndex> prev_valid;
         for (std::size_t i = 0U; i < n; ++i) {
+            if (row_ticks[i].getValue() == kUnresolvedSentinelTick) {
+                continue;
+            }
             TimeFrameIndex const idx{row_ticks[i].getValue()};
-            if (i > 0U && idx < out.indices[i - 1U]) {
+            if (prev_valid.has_value() && idx < *prev_valid) {
                 out.is_sorted = false;
             }
+            prev_valid = idx;
             out.indices[i] = idx;
             out.valid[i] = 1U;
         }

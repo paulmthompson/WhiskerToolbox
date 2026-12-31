@@ -900,6 +900,42 @@ TEST_CASE("ShadowOracle Metamorphic - TensorDesign multi-hop cell lineage, cross
         // Each of the 3 rows perturbs the other 2 sibling cohort containers -> 6 M1 checks
         CHECK(cohort_report.law_m1_checks == 6U);
 
+        // 2-hop ContainerCohort -> TensorImputeShortGaps (block transform on cohort tensor) must still
+        // treat all elements of unit_j as ancestors of row j while isolating sibling cohort containers.
+        TransformPipeline span_pipe;
+        span_pipe.setRangeReductionErased("EventTimeSpan", std::any{NoReductionParams{}});
+        DesignSpec cohort_span_spec;
+        cohort_span_spec.tensor_key = "td_cohort_span";
+        cohort_span_spec.output_time_key = "time";
+        cohort_span_spec.row_source.kind = RowSourceKind::EntityGroup;
+        cohort_span_spec.row_source.group_id = cohort_gid.id;
+        ColumnSpec span_col;
+        span_col.name = "time_span";
+        span_col.pipeline = exportPipelineToDescriptor(span_pipe).value();
+        cohort_span_spec.columns = {std::move(span_col)};
+        REQUIRE(populateDataManager(dm, cohort_span_spec));
+
+        TransformPipeline impute_pipe;
+        impute_pipe.addStep(
+                "TensorImputeShortGaps",
+                Neuralyzer::Transforms::V2::Examples::ImputeShortGapsParams{});
+        DesignSpec hop2_cohort_spec;
+        hop2_cohort_spec.tensor_key = "td_cohort_hop2";
+        hop2_cohort_spec.output_time_key = "time";
+        hop2_cohort_spec.row_source.kind = RowSourceKind::DataContainer;
+        hop2_cohort_spec.row_source.data_key = "td_cohort_span";
+        ColumnSpec hop2_col;
+        hop2_col.name = "imputed";
+        hop2_col.pipeline = exportPipelineToDescriptor(impute_pipe).value();
+        hop2_cohort_spec.columns = {std::move(hop2_col)};
+        REQUIRE(populateDataManager(dm, hop2_cohort_spec));
+
+        auto const hop2_cohort_report =
+                verifyTensorDesignMetamorphicLineage(dm, dm.resolveDataKey("td_cohort_hop2"), rng);
+        INFO(hop2_cohort_report.formatReport());
+        CHECK(hop2_cohort_report.ok);
+        CHECK(hop2_cohort_report.law_m1_checks == 6U);
+
         // GlobalMomentCoupling skip (TensorWhitening over ordinal 2D TensorData)
         dm.setData(
                 "ten_src",

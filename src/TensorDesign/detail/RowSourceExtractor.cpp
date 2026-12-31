@@ -19,6 +19,8 @@
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
 
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <type_traits>
@@ -43,20 +45,136 @@ using Transforms::V2::RowInputDescriptor;
             .message = std::move(message)});
 }
 
+constexpr std::int64_t kUnresolvedSentinelTick = std::numeric_limits<std::int64_t>::min();
+
+[[nodiscard]] constexpr ClockTicksInterval unresolvedRowInterval() noexcept {
+    return ClockTicksInterval{ClockTicks{1}, ClockTicks{0}};
+}
+
+[[nodiscard]] ClockTicks resolveBoundFrameTick(
+        TimeFrameIndex const tfi,
+        TimeFrame const * const tf) noexcept {
+    if (tf == nullptr) {
+        return ClockTicks{kUnresolvedSentinelTick};
+    }
+    int const frame_count = tf->getTotalFrameCount();
+    if (frame_count <= 0 || tfi.getValue() < 0 || tfi.getValue() >= frame_count) {
+        return ClockTicks{kUnresolvedSentinelTick};
+    }
+    return tf->getTimeAtIndex(tfi);
+}
+
 [[nodiscard]] std::vector<ClockTicks> extractTicksFromTimeStorage(
         TimeIndexStorage const & ts,
         TimeFrame const * const tf,
         std::size_t const count) {
-    int const frame_count = (tf != nullptr) ? tf->getTotalFrameCount() : 0;
     std::vector<ClockTicks> ticks;
     ticks.reserve(count);
     for (std::size_t r = 0U; r < count; ++r) {
         TimeFrameIndex const tfi = ts.getTimeFrameIndexAt(r);
-        bool const in_bounds =
-                (frame_count > 0 && tfi.getValue() >= 0 && tfi.getValue() < frame_count);
-        ticks.push_back(in_bounds ? tf->getTimeAtIndex(tfi) : ClockTicks{tfi.getValue()});
+        if (tf == nullptr) {
+            ticks.emplace_back(tfi.getValue());
+        } else {
+            ticks.push_back(resolveBoundFrameTick(tfi, tf));
+        }
     }
     return ticks;
+}
+
+[[nodiscard]] std::expected<ExtractedRowAxis, PipelineError> extractDigitalEventRows(
+        DigitalEventSeries const & series) {
+    std::size_t const n = series.size();
+    if (n == 0U) {
+        return makeRowError(PipelineErrorCode::ShapeMismatch, "Row source container is empty");
+    }
+    auto const tf = series.getTimeFrame();
+    TimeFrame const * const tf_ptr = tf.get();
+    bool const relative = series.storesRelativeTimes();
+
+    std::vector<ClockTicks> vals;
+    std::vector<EntityId> ids;
+    vals.reserve(n);
+    ids.reserve(n);
+    bool all_valid = true;
+    for (std::size_t i = 0U; i < n; ++i) {
+        vals.push_back(
+                relative ? series.getStoredRelativeEvent(i)
+                         : resolveBoundFrameTick(series.getStoredEvent(i), tf_ptr));
+        EntityId const eid = series.getStoredEntityId(i);
+        all_valid = all_valid && eid.isValid();
+        ids.push_back(eid);
+    }
+
+    RowInputDescriptor const base =
+            Transforms::V2::rowInputDescriptorForContainer(typeid(DigitalEventSeries))
+                    .value_or(RowInputDescriptor{});
+    if (all_valid) {
+        auto shared_ids = std::make_shared<std::vector<EntityId> const>(std::move(ids));
+        return ExtractedRowAxis{
+                .values = BatchVariant{std::move(vals)},
+                .entity_ids = shared_ids,
+                .row_descriptor = RowDescriptor::fromEntityIds(shared_ids, tf),
+                .input_descriptor = base,
+                .num_rows = n};
+    }
+    return ExtractedRowAxis{
+            .values = BatchVariant{std::move(vals)},
+            .entity_ids = nullptr,
+            .row_descriptor = RowDescriptor::ordinal(n),
+            .input_descriptor = {
+                    .entity_kind = std::nullopt,
+                    .dereferenced_value_type = base.dereferenced_value_type},
+            .num_rows = n};
+}
+
+[[nodiscard]] std::expected<ExtractedRowAxis, PipelineError> extractDigitalIntervalRows(
+        DigitalIntervalSeries const & series) {
+    std::size_t const n = series.size();
+    if (n == 0U) {
+        return makeRowError(PipelineErrorCode::ShapeMismatch, "Row source container is empty");
+    }
+    auto const tf = series.getTimeFrame();
+    TimeFrame const * const tf_ptr = tf.get();
+
+    std::vector<ClockTicksInterval> vals;
+    std::vector<EntityId> ids;
+    vals.reserve(n);
+    ids.reserve(n);
+    bool all_valid = true;
+    for (std::size_t i = 0U; i < n; ++i) {
+        TimeFrameInterval const iv = series.getStoredInterval(i);
+        ClockTicks const s = resolveBoundFrameTick(iv.start, tf_ptr);
+        ClockTicks const e = resolveBoundFrameTick(iv.end, tf_ptr);
+        if (s.getValue() == kUnresolvedSentinelTick || e.getValue() == kUnresolvedSentinelTick) {
+            vals.push_back(unresolvedRowInterval());
+        } else {
+            vals.push_back(ClockTicksInterval{s, e});
+        }
+        EntityId const eid = series.getStoredEntityId(i);
+        all_valid = all_valid && eid.isValid();
+        ids.push_back(eid);
+    }
+
+    RowInputDescriptor const base =
+            Transforms::V2::rowInputDescriptorForContainer(typeid(DigitalIntervalSeries))
+                    .value_or(RowInputDescriptor{});
+    if (all_valid) {
+        auto shared_ids = std::make_shared<std::vector<EntityId> const>(std::move(ids));
+        return ExtractedRowAxis{
+                .values = BatchVariant{std::move(vals)},
+                .entity_ids = shared_ids,
+                .row_descriptor = RowDescriptor::fromEntityIds(shared_ids, tf),
+                .input_descriptor = base,
+                .num_rows = n};
+    }
+    return ExtractedRowAxis{
+            .values = BatchVariant{std::move(vals)},
+            .entity_ids = nullptr,
+            .row_descriptor = RowDescriptor::ordinal(n),
+            .input_descriptor = {
+                    .entity_kind = std::nullopt,
+                    .dereferenced_value_type = base.dereferenced_value_type},
+            .num_rows = n};
 }
 
 template<typename Range>
@@ -295,14 +413,13 @@ std::expected<ExtractedRowAxis, PipelineError> extractContainerRows(DataTypeVari
                             PipelineErrorCode::MissingInputSource,
                             "Row source container pointer is null");
                 }
-                if constexpr (TypeTraits::EntityTrackedContainer<T>) {
-                    if constexpr (requires { ptr->elementsView(); }) {
-                        return extractDiscreteRangeRows(
-                                ptr->elementsView(), typeid(T), ptr->getTimeFrame());
-                    } else {
-                        return extractDiscreteRangeRows(
-                                ptr->view(), typeid(T), ptr->getTimeFrame());
-                    }
+                if constexpr (std::is_same_v<T, DigitalEventSeries>) {
+                    return extractDigitalEventRows(*ptr);
+                } else if constexpr (std::is_same_v<T, DigitalIntervalSeries>) {
+                    return extractDigitalIntervalRows(*ptr);
+                } else if constexpr (TypeTraits::EntityTrackedContainer<T>) {
+                    return extractDiscreteRangeRows(
+                            ptr->elementsView(), typeid(T), ptr->getTimeFrame());
                 } else if constexpr (std::is_same_v<T, AnalogTimeSeries>) {
                     return extractAnalogRows(*ptr);
                 } else if constexpr (std::is_same_v<T, TensorData>) {
@@ -391,14 +508,33 @@ std::expected<ExtractedRowAxis, PipelineError> extractEntityGroupRows(
         case EntityKind::EventEntity:
             return collectDiscreteGroupRows<DigitalEventSeries, ClockTicks>(
                     entity_ids, routing, kind, *shared_tf, owners,
-                    [](DigitalEventSeries const & c, EntityId const id) {
-                        return c.getEventByEntityId(id);
+                    [](DigitalEventSeries const & c, EntityId const id) -> std::optional<ClockTicks> {
+                        if (c.storesRelativeTimes()) {
+                            return c.getEventByEntityId(id);
+                        }
+                        auto const tfi = c.findTimeByEntityId(id);
+                        if (!tfi.has_value()) {
+                            return std::nullopt;
+                        }
+                        return resolveBoundFrameTick(*tfi, c.getTimeFrame().get());
                     });
         case EntityKind::IntervalEntity:
             return collectDiscreteGroupRows<DigitalIntervalSeries, ClockTicksInterval>(
                     entity_ids, routing, kind, *shared_tf, owners,
-                    [](DigitalIntervalSeries const & c, EntityId const id) {
-                        return c.getIntervalByEntityId(id);
+                    [](DigitalIntervalSeries const & c,
+                       EntityId const id) -> std::optional<ClockTicksInterval> {
+                        auto const iv = c.findStoredIntervalByEntityId(id);
+                        if (!iv.has_value()) {
+                            return std::nullopt;
+                        }
+                        TimeFrame const * const tf_ptr = c.getTimeFrame().get();
+                        ClockTicks const s = resolveBoundFrameTick(iv->start, tf_ptr);
+                        ClockTicks const e = resolveBoundFrameTick(iv->end, tf_ptr);
+                        if (s.getValue() == kUnresolvedSentinelTick ||
+                            e.getValue() == kUnresolvedSentinelTick) {
+                            return unresolvedRowInterval();
+                        }
+                        return ClockTicksInterval{s, e};
                     });
         default:
             return makeRowError(

@@ -252,10 +252,10 @@ queryContiguousSegments(
         TensorData const & input,
         SegmentGapPolicy const & gap_policy,
         ComputeContext const & ctx) {
-    TimeFrame const * clock = input.getTimeFrame().get();
-    if (clock == nullptr && input.rowType() == RowType::TimeFrameIndex) {
-        clock = input.rows().timeFrame().get();
-    }
+    TimeFrame const * clock =
+            (input.rowType() == RowType::TimeFrameIndex && input.rows().timeFrame())
+                    ? input.rows().timeFrame().get()
+                    : input.getTimeFrame().get();
     return Neuralyzer::queryProperty<Neuralyzer::GapSegmentsTag>(
             ctx.property_cache,
             input,

@@ -3,6 +3,7 @@
  * @brief Unit tests for `CompiledTensorDesignPlan` across `DataContainer` and `TimeFrame` row sources
  */
 #include "TensorDesign/CompiledTensorDesignPlan.hpp"
+#include "TensorDesign/TensorDesignBuilder.hpp"
 #include "TensorDesign/TensorDesignShadowReplay.hpp"
 #include "TensorDesign/TensorDesignSpec.hpp"
 #include "TensorDesign/detail/CompiledDesignCore.hpp"
@@ -1639,4 +1640,163 @@ TEST_CASE(
     CHECK(std::isnan(rcol[1]));
     CHECK_THAT(rcol[2], WithinAbs(10.0f, 1e-4f));
     CHECK(std::isnan(rcol[3]));
+}
+
+TEST_CASE("CompiledTensorDesignPlan - Out-of-bounds event/interval rows emit unresolved sentinels and ContainerCohort omits bogus 1:1 root mapping",
+          "[TensorDesign][CompiledTensorDesignPlan][RowSourceExtractor][ContainerCohort]") {
+    DataManager dm;
+    auto const full_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40, 50, 60, 70, 80, 90});
+    auto const short_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10});
+    REQUIRE(dm.setTime(TimeKey("short_clk"), full_tf, true));
+    REQUIRE(dm.setTime(TimeKey("ana_clk"), full_tf, true));
+
+    dm.setData<AnalogTimeSeries>(
+            "ana",
+            std::make_shared<AnalogTimeSeries>(
+                    std::vector<float>{11.0f, 22.0f, 33.0f, 44.0f},
+                    std::vector<TimeFrameIndex>{
+                            TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}, TimeFrameIndex{3}}),
+            TimeKey("ana_clk"));
+    dm.setData<DigitalEventSeries>(
+            "ev_oob",
+            std::make_shared<DigitalEventSeries>(
+                    std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{2}, TimeFrameIndex{7}}),
+            TimeKey("short_clk"));
+    dm.setData<DigitalIntervalSeries>(
+            "iv_oob",
+            std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                    TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{1}},
+                    TimeFrameInterval{TimeFrameIndex{3}, TimeFrameIndex{5}}}),
+            TimeKey("short_clk"));
+
+    // Overwrite short_clk with a 2-frame clock, leaving ev_oob frames {2, 7} and iv_oob [2, 5] out of bounds
+    REQUIRE(dm.setTime(TimeKey("short_clk"), short_tf, /*overwrite=*/true));
+
+    // 1. Out-of-bounds DigitalEventSeries rows must NOT silently alias to ClockTicks{0} (ana[0] = 11.0f)
+    auto const ev_spec = mustParseSpec(R"({
+        "row_source": { "kind": "DataContainer", "data_key": "ev_oob" },
+        "columns": [
+            { "name": "bulk_ana", "source_key": "ana", "pipeline": { "steps": [] } },
+            { "name": "sample_ana", "pipeline": { "steps": [{
+                "step_id": "s0",
+                "transform_name": "SampleAtTick",
+                "parameters": { "source_key": "ana", "offset": 0 }
+            }] } }
+        ]
+    })");
+    auto const ev_plan = CompiledTensorDesignPlan::compile(dm, ev_spec);
+    REQUIRE(ev_plan.has_value());
+    auto const ev_mat = ev_plan->materialize(dm);
+    REQUIRE(ev_mat.has_value());
+    auto const bulk_col = ev_mat->getColumn("bulk_ana");
+    auto const smp_col = ev_mat->getColumn("sample_ana");
+    REQUIRE(bulk_col.size() == 3U);
+    REQUIRE(smp_col.size() == 3U);
+    CHECK_THAT(bulk_col[0], WithinAbs(11.0f, 1e-4f));
+    CHECK(std::isnan(bulk_col[1]));
+    CHECK(std::isnan(bulk_col[2]));
+    CHECK_THAT(smp_col[0], WithinAbs(11.0f, 1e-4f));
+    CHECK(std::isnan(smp_col[1]));
+    CHECK(std::isnan(smp_col[2]));
+
+    // 2. Out-of-bounds DigitalIntervalSeries rows must emit unresolved intervals -> NaN metric
+    auto const iv_spec = mustParseSpec(R"({
+        "row_source": { "kind": "DataContainer", "data_key": "iv_oob" },
+        "columns": [{
+            "name": "dur",
+            "pipeline": { "steps": [{
+                "step_id": "m0",
+                "transform_name": "IntervalMetric",
+                "parameters": { "metric": "DurationTicks" }
+            }] }
+        }]
+    })");
+    auto const iv_plan = CompiledTensorDesignPlan::compile(dm, iv_spec);
+    REQUIRE(iv_plan.has_value());
+    auto const iv_mat = iv_plan->materialize(dm);
+    REQUIRE(iv_mat.has_value());
+    auto const dur_col = iv_mat->getColumn("dur");
+    REQUIRE(dur_col.size() == 2U);
+    CHECK_THAT(dur_col[0], WithinAbs(10.0f, 1e-4f));
+    CHECK(std::isnan(dur_col[1]));
+
+    // 3. ContainerCohort row provenance must NOT emit bogus AffineBijection1To1 element mappings across sibling containers
+    dm.setData<DigitalEventSeries>(
+            "cohort_u0",
+            std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{5}}),
+            TimeKey("ana_clk"));
+    dm.setData<DigitalEventSeries>(
+            "cohort_u1",
+            std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{TimeFrameIndex{2}}),
+            TimeKey("ana_clk"));
+    auto * groups = dm.getEntityGroupManager();
+    auto * reg = dm.getEntityRegistry();
+    REQUIRE(groups != nullptr);
+    REQUIRE(reg != nullptr);
+    GroupId const gid = groups->createContainerCohort("units_cov", DM_DataType::DigitalEvent);
+    groups->addEntitiesToGroup(gid, std::vector<EntityId>{dm.resolveDataKey("cohort_u0"), dm.resolveDataKey("cohort_u1")});
+
+    std::string const cohort_json =
+            R"({"tensor_key":"cohort_tbl","row_source":{"kind":"EntityGroup","group_id":)" +
+            std::to_string(gid.id) +
+            R"(},"columns":[{"name":"span","pipeline":{"range_reduction":{"reduction_name":"EventTimeSpan"}}}]})";
+    auto const cohort_spec = mustParseSpec(cohort_json.c_str());
+    REQUIRE(Neuralyzer::TensorDesign::populateDataManager(dm, cohort_spec));
+    VersionedEntityId const cohort_vid = reg->versionedId(dm.resolveDataKey("cohort_tbl"));
+    auto const op = reg->findProducerOp(cohort_vid);
+    REQUIRE(op.has_value());
+    if (op.has_value()) {
+        REQUIRE(op->outputs.size() == 1U);
+        CHECK(std::holds_alternative<Neuralyzer::Entity::Lineage::PiecewiseRunMap>(
+                op->outputs[0].mapping));
+    }
+    // resolveElementToRoots must NOT fabricate element-level pairs like (cohort_u0, 1) or (cohort_u1, 0)
+    CHECK(reg->resolveElementToRoots(cohort_vid, 0U).empty());
+    CHECK(reg->resolveElementToRoots(cohort_vid, 1U).empty());
+
+    // 4. Per-row NullContainerOutput in an IntervalGather column must return NaN ONLY for the
+    //    degenerate row without aborting or poisoning sibling rows (preserving lazy/materialized parity)
+    dm.setData<DigitalIntervalSeries>(
+            "trial_ivs",
+            std::make_shared<DigitalIntervalSeries>(std::vector<TimeFrameInterval>{
+                    TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{3}},// 4 samples in ana -> valid diff
+                    TimeFrameInterval{TimeFrameIndex{7}, TimeFrameIndex{9}} // 0 samples in ana -> NullContainerOutput
+            }),
+            TimeKey("ana_clk"));
+    auto const gather_spec = mustParseSpec(R"({
+        "row_source": { "kind": "DataContainer", "data_key": "trial_ivs" },
+        "columns": [{
+            "name": "max_diff",
+            "source_key": "ana",
+            "pipeline": {
+                "steps": [{
+                    "step_id": "diff",
+                    "transform_name": "AnalogDifference",
+                    "parameters": {
+                        "method": "Backward",
+                        "window": 1,
+                        "edge_policy": "Clamp",
+                        "scaling": "PerSample",
+                        "gap_policy": { "respect_gaps": true, "short_chunk_policy": "DropChunk" }
+                    }
+                }],
+                "range_reduction": { "reduction_name": "MaxValue" }
+            }
+        }]
+    })");
+    auto const gather_plan = CompiledTensorDesignPlan::compile(dm, gather_spec);
+    REQUIRE(gather_plan.has_value());
+    auto const gather_mat = gather_plan->materialize(dm);
+    REQUIRE(gather_mat.has_value());
+    auto const gather_lazy = gather_plan->buildLazy(dm);
+    REQUIRE(gather_lazy.has_value());
+    auto const mat_vals = gather_mat->getColumn("max_diff");
+    auto const lazy_vals = gather_lazy->getColumn("max_diff");
+    REQUIRE(mat_vals.size() == 2U);
+    REQUIRE(lazy_vals.size() == 2U);
+    // Row 0 succeeds (ana step = 11.0f), row 1 degrades cleanly to NaN without poisoning row 0
+    CHECK_THAT(mat_vals[0], WithinAbs(11.0f, 1e-4f));
+    CHECK(std::isnan(mat_vals[1]));
+    CHECK_THAT(lazy_vals[0], WithinAbs(11.0f, 1e-4f));
+    CHECK(std::isnan(lazy_vals[1]));
 }

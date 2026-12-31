@@ -733,3 +733,41 @@ TEST_CASE("TensorTemporalNeighbors rejects excessive output column expansion cle
     auto const result = tensorTemporalNeighbors(tensor, params, makeCtx());
     CHECK(result == nullptr);
 }
+
+TEST_CASE("TensorTemporalNeighbors prefers RowDescriptor TimeFrame over mismatched container TimeFrame",
+          "[TensorTemporalNeighbors]") {
+    // RowDescriptor owns a 10-frame uniform clock (step=1); container-level setTimeFrame() holds
+    // a shorter 4-frame clock (e.g. from a different output_time_key). Gap segmentation must use
+    // rows().timeFrame() rather than introducing a spurious gap after row 3.
+    auto row_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+    auto short_container_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 7, 14, 21});
+
+    std::vector<float> vals(10U);
+    for (std::size_t i = 0U; i < 10U; ++i) {
+        vals[i] = static_cast<float>(i + 1U) * 10.0f;
+    }
+    auto ts = TimeIndexStorageFactory::createDenseFromZero(10U);
+    auto tensor = TensorData::createTimeSeries2D(vals, 10U, 1U, ts, row_tf, {"x"});
+    tensor.setTimeFrame(short_container_tf);
+
+    TensorTemporalNeighborParams params;
+    params.lag_range = 1;
+    params.lag_step = 1;
+    params.lead_range = 1;
+    params.lead_step = 1;
+    params.boundary_policy = BoundaryPolicy::Zero;
+    params.include_original = true;
+    params.gap_policy.respect_gaps = true;
+    params.gap_policy.max_gap_ticks = 2;
+
+    auto const result = tensorTemporalNeighbors(tensor, params, makeCtx());
+    REQUIRE(result != nullptr);
+    REQUIRE(result->numRows() == 10U);
+    REQUIRE(result->numColumns() == 3U);
+    auto const flat = result->materializeFlat();
+    // Row 3 (value 40) must see row 4 (value 50) as lead+1, NOT 0.0f from a spurious short-clock gap
+    CHECK(flat[3U * 3U + 2U] == 50.0f);
+    // Row 4 (value 50) must see row 3 (value 40) as lag-1 and row 5 (value 60) as lead+1
+    CHECK(flat[4U * 3U + 1U] == 40.0f);
+    CHECK(flat[4U * 3U + 2U] == 60.0f);
+}

@@ -570,10 +570,7 @@ TensorImputationExecutionResult tensorImputeShortGapsWithProvenance(
 
     TimeFrame const * clock = nullptr;
     if (is_time_rows) {
-        clock = input.getTimeFrame().get();
-        if (clock == nullptr) {
-            clock = row_desc.timeFrame().get();
-        }
+        clock = row_desc.timeFrame() ? row_desc.timeFrame().get() : input.getTimeFrame().get();
     }
     auto const total_frames =
             (clock != nullptr) ? static_cast<std::int64_t>(clock->getTotalFrameCount()) : 0;
@@ -771,10 +768,7 @@ TensorImputationExecutionResult tensorImputeShortGapsWithProvenance(
             }
             out_ts = buildOutputTimeStorage(std::move(out_times));
         }
-        auto tf_sp = input.getTimeFrame();
-        if (!tf_sp) {
-            tf_sp = row_desc.timeFrame();
-        }
+        auto tf_sp = row_desc.timeFrame() ? row_desc.timeFrame() : input.getTimeFrame();
         out_tensor = std::make_shared<TensorData>(
                 TensorData::createTimeSeries2D(
                         std::move(out_mat), std::move(out_ts), tf_sp, col_names));

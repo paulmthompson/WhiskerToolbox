@@ -17,6 +17,7 @@
 #include "TransformsV2/extension/RangeReductionTypes.hpp"
 
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <type_traits>
@@ -299,6 +300,10 @@ template<typename T>
 
         auto scalar = executeContainerPipelineToScalar(segment_var, row_pipeline, ctx);
         if (!scalar.has_value()) {
+            if (scalar.error().code == PipelineErrorCode::NullContainerOutput) {
+                result.push_back(std::numeric_limits<float>::quiet_NaN());
+                continue;
+            }
             return std::unexpected(std::move(scalar.error()));
         }
         result.push_back(*scalar);

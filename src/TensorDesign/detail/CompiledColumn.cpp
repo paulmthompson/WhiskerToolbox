@@ -16,6 +16,7 @@
 #include <rfl/json.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace Neuralyzer::TensorDesign::detail {
@@ -485,6 +486,10 @@ std::expected<std::vector<float>, PipelineError> CompiledColumn::evaluateScalar(
                             auto val = Gather::executeContainerPipelineToScalar(
                                     *member, cs.pipeline, ctx);
                             if (!val.has_value()) {
+                                if (val.error().code == PipelineErrorCode::NullContainerOutput) {
+                                    out.push_back(std::numeric_limits<float>::quiet_NaN());
+                                    continue;
+                                }
                                 return std::unexpected(std::move(val.error()));
                             }
                             out.push_back(*val);
@@ -571,6 +576,10 @@ std::expected<std::vector<float>, PipelineError> CompiledColumn::evaluateScalarS
             }
             auto val = Gather::executeContainerPipelineToScalar(*member, cs->pipeline, ctx);
             if (!val.has_value()) {
+                if (val.error().code == PipelineErrorCode::NullContainerOutput) {
+                    out.push_back(std::numeric_limits<float>::quiet_NaN());
+                    continue;
+                }
                 return std::unexpected(std::move(val.error()));
             }
             out.push_back(*val);

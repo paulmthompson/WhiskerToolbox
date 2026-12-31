@@ -156,7 +156,7 @@ void appendUniqueValidId(std::vector<EntityId> & vec, EntityId const id) {
                             .shared_clock_vid = shared_clk_vid},
                     input_desc},
             .num_rows = n,
-            .row_mapping = AffineBijection1To1{.element_count = n}};
+            .row_mapping = Entity::Lineage::PiecewiseRunMap{}};
 }
 
 [[nodiscard]] std::expected<CompiledRowSourceBundle, PipelineError> compileElementGroupSource(

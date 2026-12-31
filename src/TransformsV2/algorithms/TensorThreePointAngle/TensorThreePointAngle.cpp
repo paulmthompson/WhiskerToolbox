@@ -118,7 +118,9 @@ auto tensorThreePointAngle(
 
     auto const & row_desc = input.rows();
     auto const row_type = row_desc.type();
-    auto time_frame = input.getTimeFrame() ? input.getTimeFrame() : row_desc.timeFrame();
+    auto time_frame = (row_type == RowType::TimeFrameIndex && row_desc.timeFrame())
+                              ? row_desc.timeFrame()
+                              : input.getTimeFrame();
 
     std::shared_ptr<TimeIndexStorage> time_storage;
     bool const has_time_indices = (row_type == RowType::TimeFrameIndex);
