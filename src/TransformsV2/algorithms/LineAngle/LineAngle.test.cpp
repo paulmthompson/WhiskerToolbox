@@ -16,6 +16,7 @@
 #include "fixtures/scenarios/line/geometry_scenarios.hpp"
 
 #include <cmath>
+#include <limits>
 #include <numeric>
 
 using namespace Neuralyzer::Transforms::V2;
@@ -562,4 +563,38 @@ TEST_CASE("V2 DataManager Integration: LineAngle via load_data_from_json_config_
         REQUIRE(values_t200.size() == 1);
         REQUIRE_THAT(values_t200[0], WithinAbs(-45.0f, 0.001f));
     }
+}
+
+TEST_CASE("V2 Element Transform: LineAngle - PolynomialFit extreme polynomial_order falls back cleanly",
+          "[transforms][v2][element][line_angle][regression]") {
+    Line2D const diagonal{
+            Point2D<float>{0.0f, 0.0f},
+            Point2D<float>{5.0f, 5.0f},
+            Point2D<float>{10.0f, 10.0f}};
+
+    LineAngleParams direct_params;
+    direct_params.position = 0.5f;
+    direct_params.window = 0.4f;
+    direct_params.method = LineAngleMethod::DirectPoints;
+    float const expected_secant = calculateLineAngle(diagonal, direct_params);
+
+    for (int const extreme_order: {127, 128, 1000, std::numeric_limits<int>::max()}) {
+        LineAngleParams params = direct_params;
+        params.method = LineAngleMethod::PolynomialFit;
+        params.polynomial_order = extreme_order;
+
+        float const angle = calculateLineAngle(diagonal, params);
+        REQUIRE(std::isfinite(angle));
+        if (extreme_order >= 128) {
+            CHECK_THAT(angle, WithinAbs(expected_secant, 0.001f));
+        } else {
+            CHECK(angle >= -180.0f);
+            CHECK(angle <= 180.0f);
+        }
+    }
+
+    LineAngleParams neg_params = direct_params;
+    neg_params.method = LineAngleMethod::PolynomialFit;
+    neg_params.polynomial_order = -1;
+    CHECK(calculateLineAngle(diagonal, neg_params) == 0.0f);
 }
