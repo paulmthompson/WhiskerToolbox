@@ -11,6 +11,9 @@
 #include "DataManager/utils/ContainerTypeIndex.hpp"
 #include "DataManager/utils/DataTypeIndexBridge.hpp"
 #include "Entity/EntityRegistry.hpp"
+#include "TensorDesign/Commands/BuildTensorDesign.hpp"
+#include "TensorDesign/CompiledTensorDesignPlan.hpp"
+#include "TensorDesign/TensorDesignSpec.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TransformsV2/Commands/RunTransformsV2Pipeline.hpp"
 #include "TransformsV2/Commands/RunTransformsV2PipelineAtTime.hpp"
@@ -19,9 +22,11 @@
 #include "TransformsV2/io/PipelineLoader.hpp"
 #include "oracle_v2/TransformFuzzCatalog.hpp"
 #include "stochastic/FuzzRng.hpp"
+#include "stochastic/PipelineFuzzFixtures.hpp"
 #include "stochastic/SchemaParamSynthesizer.hpp"
 #include "stochastic/ScratchArtifactPool.hpp"
 #include "stochastic/StochasticWorkspaceSeeder.hpp"
+#include "stochastic/TensorDesignFuzzFixtures.hpp"
 
 #include <rfl/Generic.hpp>
 #include <rfl/json.hpp>
@@ -563,6 +568,154 @@ std::string synthesizeForEachKeyCommandJson(
                             std::to_string(batch_id) +
                             R"(","start_frame":0,"end_frame":2,"create_if_missing":true})")};
         }
+    }
+
+    return rfl::json::write(params);
+}
+
+std::string synthesizeBuildTensorDesignCommandJson(
+        DataManager & dm,
+        ScratchArtifactPool & scratch_pool,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_symbol_serial,
+        double const negative_fault_probability) {
+    using Neuralyzer::TensorDesign::CompiledTensorDesignPlan;
+    using Neuralyzer::TensorDesign::DesignSpec;
+    using Neuralyzer::TensorDesign::serializeDesignSpecJson;
+    using Neuralyzer::TestStochastic::decodeFuzzTensorDesignSpec;
+    using Neuralyzer::TestStochastic::FuzzColumnPipelineSpec;
+    using Neuralyzer::TestStochastic::FuzzStepSpec;
+    using Neuralyzer::TestStochastic::FuzzTensorDesignInput;
+
+    std::uniform_real_distribution<double> u01(0.0, 1.0);
+    bool const inject_fault = (u01(rng) < negative_fault_probability);
+
+    auto draw_step = [&rng]() {
+        FuzzStepSpec s;
+        s.transform_selector = static_cast<std::uint16_t>(rng() & 0xFFFFU);
+        s.numeric_knobs = {
+                static_cast<double>(static_cast<int>(rng() % 21ULL) - 10),
+                static_cast<double>(1ULL + (rng() % 15ULL))};
+        s.choice_knobs = {static_cast<std::uint8_t>(rng() & 0xFFU)};
+        return s;
+    };
+
+    auto draw_input = [&](bool const force_mismatch) {
+        FuzzTensorDesignInput in;
+        in.row_kind_selector = static_cast<std::uint8_t>(rng() % 5U);
+        in.row_source_selector = static_cast<std::uint8_t>(rng() & 0xFFU);
+        in.explicit_output_time_key = (rng() % 3ULL == 0ULL);
+        std::size_t const n_cols = 1U + (rng() % 3ULL);
+        for (std::size_t c = 0U; c < n_cols; ++c) {
+            FuzzColumnPipelineSpec col;
+            col.projection_selector = static_cast<std::uint8_t>(rng() & 0xFFU);
+            col.target_slot_selector = static_cast<std::uint8_t>(rng() & 0xFFU);
+            col.use_window_pipeline = (rng() & 1ULL) != 0ULL;
+            col.half_open = (rng() & 1ULL) != 0ULL;
+            col.allow_type_mismatch = force_mismatch && (c == 0U);
+            col.window_steps = {draw_step(), draw_step()};
+            col.pipeline_steps = {draw_step(), draw_step()};
+            col.reduction_selector = static_cast<std::uint16_t>(rng() & 0xFFFFU);
+            in.columns.push_back(std::move(col));
+        }
+        return in;
+    };
+
+    if (inject_fault) {
+        commands::BuildTensorDesignParams bad;
+        bad.output_key = "td_bad_" + std::to_string(++next_symbol_serial);
+        switch (randomIndex(rng, 5U)) {
+            case 0U:
+                // Zero sources specified -> mutually exclusive source count != 1
+                break;
+            case 1U:
+                // Two sources specified simultaneously
+                bad.design_json_path = scratch_pool.nonexistentPath(next_symbol_serial);
+                bad.inline_design_json = "{}";
+                break;
+            case 2U:
+                // Nonexistent design_json_path
+                bad.design_json_path = scratch_pool.nonexistentPath(next_symbol_serial);
+                break;
+            case 3U: {
+                // Type-mismatched column rejected by CompiledTensorDesignPlan::compile
+                DesignSpec bad_spec = decodeFuzzTensorDesignSpec(dm, draw_input(true));
+                if (bad_spec.columns.empty()) {
+                    bad_spec.row_source.kind = Neuralyzer::TensorDesign::RowSourceKind::None;
+                }
+                bad.inline_design_json = serializeDesignSpecJson(bad_spec);
+                break;
+            }
+            default: {
+                // Empty destination key in both output_key and JSON tensor_key
+                DesignSpec no_key = decodeFuzzTensorDesignSpec(dm, draw_input(false));
+                no_key.tensor_key.clear();
+                bad.output_key.clear();
+                bad.inline_design_json = serializeDesignSpecJson(no_key);
+                break;
+            }
+        }
+        return rfl::json::write(bad);
+    }
+
+    DesignSpec spec = decodeFuzzTensorDesignSpec(dm, draw_input(false));
+    for (int attempt = 0; attempt < 3 && !CompiledTensorDesignPlan::compile(dm, spec).has_value();
+         ++attempt) {
+        spec = decodeFuzzTensorDesignSpec(dm, draw_input(false));
+    }
+
+    std::string dest_key = "td_out_" + std::to_string(++next_symbol_serial);
+    if ((rng() % 3ULL) == 0ULL) {
+        auto const all_live = collectNonMediaLiveContainers(dm);
+        std::vector<std::string> candidate_tensors;
+        for (LiveContainerEntry const & entry: all_live) {
+            if (entry.data_type != DM_DataType::Tensor || entry.key == spec.row_source.data_key) {
+                continue;
+            }
+            bool const used_by_col = std::ranges::any_of(
+                    spec.columns, [&](auto const & col) { return col.source_key == entry.key; });
+            if (!used_by_col) {
+                candidate_tensors.push_back(entry.key);
+            }
+        }
+        if (!candidate_tensors.empty()) {
+            dest_key = candidate_tensors[randomIndex(rng, candidate_tensors.size())];
+        }
+    }
+
+    bool const use_embedded_tensor_key = ((rng() % 4ULL) == 0ULL);
+    spec.tensor_key = dest_key;
+
+    commands::BuildTensorDesignParams params;
+    params.output_key = use_embedded_tensor_key ? std::string{} : dest_key;
+    params.materialize = ((rng() & 1ULL) != 0ULL);
+    if ((rng() % 3ULL) == 0ULL) {
+        auto const clocks = collectLiveClockKeys(dm);
+        if (!clocks.empty()) {
+            params.output_time_key = clocks[randomIndex(rng, clocks.size())];
+        }
+    }
+
+    std::string const spec_json = serializeDesignSpecJson(spec);
+    switch (randomIndex(rng, 3U)) {
+        case 0U: {
+            auto const path = scratch_pool.rootDir() /
+                              ("tensor_design_" + std::to_string(++next_symbol_serial) + ".json");
+            std::ofstream ofs(path);
+            ofs << spec_json;
+            params.design_json_path = path.string();
+            break;
+        }
+        case 1U:
+            if (auto parsed = rfl::json::read<rfl::Generic>(spec_json)) {
+                params.inline_design = std::move(parsed.value());
+            } else {
+                params.inline_design_json = spec_json;
+            }
+            break;
+        default:
+            params.inline_design_json = spec_json;
+            break;
     }
 
     return rfl::json::write(params);

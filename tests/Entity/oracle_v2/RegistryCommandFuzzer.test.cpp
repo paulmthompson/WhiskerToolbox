@@ -71,14 +71,13 @@ __asan_default_options() {// NOLINT(bugprone-reserved-identifier,cert-dcl37-c,ce
 namespace {
 
 void registerAllCommandLibraries() {
-    commands::register_core_commands();
-    Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
-    Neuralyzer::Transforms::V2::register_transformsv2_commands();
+    Neuralyzer::Entity::OracleV2::registerAllEnrolledCommandLibraries();
 }
 
-constexpr std::array<char const *, 31> kAllRegisteredCommandNames = {
+constexpr std::array<char const *, 32> kAllRegisteredCommandNames = {
         "AddInterval",
         "AdvanceFrame",
+        "BuildTensorDesign",
         "ChangeImageSize",
         "ClearIntervalRange",
         "ClearLineDataAtTime",
@@ -167,7 +166,7 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
     REQUIRE(unenrolled.empty());
 
     auto const enrolled = discoverEnrolledCommands(reg, catalog);
-    REQUIRE(enrolled.size() >= 31U);
+    REQUIRE(enrolled.size() >= 32U);
     REQUIRE(enrolled.size() == reg.availableCommands().size());
 
     auto const spec_errors = validateEnrolledCommandSpecs(enrolled, catalog);

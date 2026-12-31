@@ -7,10 +7,10 @@ format: html
 
 WhiskerToolbox uses two complementary fuzzing engines to catch both low-level parsing/memory bugs and high-level multi-step state-machine bugs:
 
-1. **Google `FuzzTest` (`tests/fuzz/`, `26` binaries / `138` `FUZZ_TEST`s, Linux + Clang only):**
-   Coverage-guided byte- and structure-mutated fuzzing for file loaders/savers (CSV, Binary, Cap'n Proto, Parquet, OpenCV), JSON pipelines, `TransformsV2` parameters and full multi-step `TransformPipeline` execution (`fuzz_transforms_v2_execution`), `AutoParamWidget`, `TensorDesign`, and headless `EditorState` / ADS workspace docking.
+1. **Google `FuzzTest` (`tests/fuzz/`, `26` binaries / `139` `FUZZ_TEST`s, Linux + Clang only):**
+   Coverage-guided byte- and structure-mutated fuzzing for file loaders/savers (CSV, Binary, Cap'n Proto, Parquet, OpenCV), JSON pipelines, `TransformsV2` parameters and full multi-step `TransformPipeline` execution (`fuzz_transforms_v2_execution`), `AutoParamWidget`, `TensorDesign` v2 compilation/3-way parity/cell lineage (`fuzz_tensor_design_registry`), and headless `EditorState` / ADS workspace docking.
 2. **`ShadowOracle` v2 (`tests/Entity/oracle_v2/`, Catch2 target `test_entity_state_machine`):**
-   Stateful multi-step algebraic and metamorphic fuzzing across `DataManager`, `EntityRegistry`, `EntityGroupManager`, `77` `DataObject` methods, `27` core `ICommand`s (expanding to `29` cross-module commands with `BuildTensorDesign` and `PropagateUncertainty`, wrapping `TransformsV2` pipelines, `DataSynthesizer` generators, `IO`, and `ForEachKey`), Copy-on-Write views (`Law A3`), LIFO `undo()` stacks (`Law A1`), and counterfactual lineage (`Laws M1 & M2`), amplified by deterministic **Swarm Testing** verb-subset selection.
+   Stateful multi-step algebraic and metamorphic fuzzing across `DataManager`, `EntityRegistry`, `EntityGroupManager`, `77` `DataObject` methods, `32` enrolled cross-module `ICommand`s (including `BuildTensorDesign`, `RunTransformsV2Pipeline*`, `SynthesizeData`, `IO` + `TimeFrame` commands, and `ForEachKey`; expanding to `33` with `PropagateUncertainty`), Copy-on-Write views (`Law A3`), LIFO `undo()` stacks (`Law A1`), and counterfactual pipeline & multi-hop `TensorDesign` cell lineage (`Laws M1 & M2`), amplified by deterministic **Swarm Testing** verb-subset selection.
 
 Both engines are unified behind a single CLI runner ([`tools/ci/run_nightly_fuzz.py`](../../../tools/ci/run_nightly_fuzz.py)) usable identically on a local Linux workstation and in GitHub Actions ([`.github/workflows/nightly_fuzz.yml`](../../../.github/workflows/nightly_fuzz.yml)).
 
@@ -121,7 +121,7 @@ python3 tools/ci/run_nightly_fuzz.py \
   --preset linux-clang-fuzz \
   --stage fuzztest \
   --profile nightly \
-  --fuzz-filter "fuzz_transforms_v2_execution|fuzz_transform_pipeline|fuzz_workspace_file|fuzz_real_widget_roundtrip|fuzz_json_pipeline_resolver|fuzz_v2_parameter_io" \
+  --fuzz-filter "fuzz_transforms_v2_execution|fuzz_tensor_design_registry|fuzz_transform_pipeline|fuzz_workspace_file|fuzz_real_widget_roundtrip|fuzz_json_pipeline_resolver|fuzz_v2_parameter_io" \
   --plateau-window-sec 120 \
   --max-target-sec 900 \
   --total-fuzz-budget-sec 3600 \
@@ -155,7 +155,7 @@ python3 tools/ci/run_nightly_fuzz.py \
 
 ## Scaling & Replaying `ShadowOracle` Directly (`WT_FUZZ_*`)
 
-You can also drive the four randomized `ShadowOracle` v2 suites (`RegistryCommandFuzzer`, `DataObjectMethodTable`, `CowViewIsolationVerifier`, and `TransformFuzzCoverage`) in `test_entity_state_machine` directly through `ctest` using environment variables parsed by `tests/shared/stochastic/FuzzCampaignEnv`:
+You can also drive the five randomized `ShadowOracle` v2 suites (`RegistryCommandFuzzer`, `DataObjectMethodTable`, `CowViewIsolationVerifier`, `TransformFuzzCoverage`, and `TensorDesignFuzzCoverage`) in `test_entity_state_machine` directly through `ctest` using environment variables parsed by `tests/shared/stochastic/FuzzCampaignEnv`:
 
 | Variable | Values | Effect |
 | :--- | :--- | :--- |

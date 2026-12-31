@@ -91,7 +91,7 @@ Held-out folds—even block-wise **leave-one-interval-out cross-validation**—c
 
 #### Candidate Systems to Catch Gotcha 1 in Neuralyzer
 
-Because `TensorDesign` ([`tensor_design_v2_refactor_roadmap.md`](../TensorDesign/tensor_design_v2_refactor_roadmap.md)) separates **upstream row-container `TransformsV2` `OpNode`s + hosted `row_source` selection** from **column feature pipelines** (`ColumnSpec::pipeline`), and `DataManager` retains the complement frames ($\hat{C}_t = 0$) on the shared `TimeFrame`, four complementary mechanisms can detect this before or at model-fit time:
+Because `TensorDesign` ([`CompiledTensorDesignPlan.qmd`](../TensorDesign/CompiledTensorDesignPlan.qmd)) separates **upstream row-container `TransformsV2` `OpNode`s + hosted `row_source` selection** from **column feature pipelines** (`ColumnSpec::pipeline`), and `DataManager` retains the complement frames ($\hat{C}_t = 0$) on the shared `TimeFrame`, four complementary mechanisms can detect this before or at model-fit time:
 
 ##### 1. Row-Source Boundary Erosion & Perturbation Sweep ("Boundary Stress Test")
 * **Principle:** Contamination from onset/offset frame misidentification concentrates near interval edges $[t_{\mathrm{start}}, t_{\mathrm{start}} + k)$ and $(t_{\mathrm{end}} - k, t_{\mathrm{end}}]$.

@@ -365,28 +365,40 @@ void preserveDiscreteEntityIdsIfSameCount(
                     auto const & rows = ptr->rows();
                     auto const cols = ptr->columnNames();
                     switch (rows.type()) {
-                        case RowType::TimeFrameIndex:
-                            return DataTypeVariant{std::make_shared<TensorData>(
+                        case RowType::TimeFrameIndex: {
+                            auto out = std::make_shared<TensorData>(
                                     TensorData::createTimeSeries2D(
                                             flat, n_rows, n_cols, rows.timeStoragePtr(),
-                                            ptr->getTimeFrame(), cols))};
-                        case RowType::Interval:
-                            return DataTypeVariant{std::make_shared<TensorData>(
+                                            rows.timeFrame(), cols));
+                            out->setTimeFrame(ptr->getTimeFrame());
+                            return DataTypeVariant{std::move(out)};
+                        }
+                        case RowType::Interval: {
+                            auto out = std::make_shared<TensorData>(
                                     TensorData::createFromIntervals(
                                             flat, n_rows, n_cols,
                                             std::vector<TimeFrameInterval>(
                                                     rows.intervals().begin(), rows.intervals().end()),
-                                            ptr->getTimeFrame(), cols))};
-                        case RowType::Ordinal:
-                            return DataTypeVariant{std::make_shared<TensorData>(
-                                    TensorData::createOrdinal2D(flat, n_rows, n_cols, cols))};
-                        case RowType::EntityId:
-                            return DataTypeVariant{std::make_shared<TensorData>(
+                                            rows.timeFrame(), cols));
+                            out->setTimeFrame(ptr->getTimeFrame());
+                            return DataTypeVariant{std::move(out)};
+                        }
+                        case RowType::Ordinal: {
+                            auto out = std::make_shared<TensorData>(
+                                    TensorData::createOrdinal2D(flat, n_rows, n_cols, cols));
+                            out->setTimeFrame(ptr->getTimeFrame());
+                            return DataTypeVariant{std::move(out)};
+                        }
+                        case RowType::EntityId: {
+                            auto out = std::make_shared<TensorData>(
                                     TensorData::createFromEntityIds(
                                             flat, n_rows, n_cols,
                                             std::vector<EntityId>(
                                                     rows.entityIds().begin(), rows.entityIds().end()),
-                                            ptr->getTimeFrame(), cols))};
+                                            rows.timeFrame(), cols));
+                            out->setTimeFrame(ptr->getTimeFrame());
+                            return DataTypeVariant{std::move(out)};
+                        }
                     }
                 }
                 return std::nullopt;
@@ -752,6 +764,7 @@ using Lineage::OpNode;
         DataManager const & dm,
         EntityRegistry const & reg,
         TensorData const & tensor,
+        std::span<VersionedEntityId const> const slot0_data_vids,
         TimeFrame const * const dst_clock) {
     std::size_t const n = tensor.numRows();
     std::vector<std::optional<ClockTicksWindow>> out(n, std::nullopt);
@@ -806,8 +819,27 @@ using Lineage::OpNode;
             }
             break;
         }
-        case RowType::Ordinal:
+        case RowType::Ordinal: {
+            if (slot0_data_vids.size() == 1U) {
+                VersionedEntityId const s0_vid = slot0_data_vids.front();
+                if (auto const s0_pay = dm.getPayload(s0_vid);
+                    s0_pay.has_value() &&
+                    !std::holds_alternative<std::shared_ptr<TensorData>>(*s0_pay)) {
+                    std::shared_ptr<TimeFrame> s0_clk;
+                    if (auto const meta = reg.containerMeta(s0_vid.id);
+                        meta.has_value() && meta->clock_entity_id.isValid()) {
+                        s0_clk = dm.getClock(meta->clock_entity_id);
+                    }
+                    auto const s0_wins = extractElementClockTicksWindows(*s0_pay, s0_clk.get());
+                    if (s0_wins.size() == n) {
+                        for (std::size_t r = 0U; r < n; ++r) {
+                            out[r] = s0_wins[r];
+                        }
+                    }
+                }
+            }
             break;
+        }
     }
     return out;
 }
@@ -815,31 +847,40 @@ using Lineage::OpNode;
 [[nodiscard]] std::vector<ClockTicksWindow> buildExternalHoldWindows(
         DataTypeVariant const & payload,
         std::span<ClockTicksWindow const> const elem_windows,
-        TimeFrame const * const clock) {
+        TimeFrame const * const clock,
+        bool const feeds_analog_external_slot) {
     std::vector<ClockTicksWindow> hold(elem_windows.begin(), elem_windows.end());
-    if (std::holds_alternative<std::shared_ptr<AnalogTimeSeries>>(payload)) {
-        for (std::size_t i = 0U; i + 1U < hold.size(); ++i) {
-            std::int64_t const next_start = elem_windows[i + 1U].start.getValue();
-            if (next_start > hold[i].end.getValue()) {
-                hold[i].end = ClockTicks{next_start - 1};
-            }
-        }
-        return hold;
-    }
-    if (auto const * pts = std::get_if<std::shared_ptr<PointData>>(&payload);
-        pts != nullptr && *pts && clock != nullptr && clock->getTotalFrameCount() > 1) {
+    bool const supports_preceding_frame_lookup =
+            feeds_analog_external_slot ||
+            std::holds_alternative<std::shared_ptr<AnalogTimeSeries>>(payload) ||
+            std::holds_alternative<std::shared_ptr<RaggedAnalogTimeSeries>>(payload) ||
+            std::holds_alternative<std::shared_ptr<PointData>>(payload);
+    if (supports_preceding_frame_lookup && clock != nullptr && clock->getTotalFrameCount() > 1) {
         int const total_frames = clock->getTotalFrameCount();
-        std::size_t i = 0U;
-        for (auto const elem: (*pts)->elementsView()) {
-            std::int64_t const f_next = elem.time().getValue() + 1;
-            if (i < hold.size() && f_next >= 0 && f_next < total_frames) {
+        for (ClockTicksWindow & w: hold) {
+            TimeFrameIndex const f = clock->getIndexAtTime(w.start, /*preceding=*/false);
+            if (f.getValue() >= 0 && f.getValue() + 1 < total_frames &&
+                clock->getTimeAtIndex(f) == w.start) {
                 std::int64_t const next_tick =
-                        clock->getTimeAtIndex(TimeFrameIndex{f_next}).getValue();
-                if (next_tick > hold[i].end.getValue()) {
-                    hold[i].end = ClockTicks{next_tick - 1};
+                        clock->getTimeAtIndex(TimeFrameIndex{f.getValue() + 1}).getValue();
+                if (next_tick > w.end.getValue()) {
+                    w.end = ClockTicks{next_tick - 1};
                 }
             }
-            ++i;
+        }
+    }
+    if (feeds_analog_external_slot ||
+        std::holds_alternative<std::shared_ptr<AnalogTimeSeries>>(payload)) {
+        for (std::size_t i = 0U; i < hold.size(); ++i) {
+            for (std::size_t k = i + 1U; k < elem_windows.size(); ++k) {
+                std::int64_t const next_start = elem_windows[k].start.getValue();
+                if (next_start > elem_windows[i].start.getValue()) {
+                    if (next_start - 1 > hold[i].end.getValue()) {
+                        hold[i].end = ClockTicks{next_start - 1};
+                    }
+                    break;
+                }
+            }
         }
     }
     return hold;
@@ -851,8 +892,10 @@ struct TensorDagRootInfo {
     std::shared_ptr<TimeFrame> clock{};
     std::vector<ClockTicksWindow> elem_windows{};
     std::vector<ClockTicksWindow> external_hold_windows{};
+    std::vector<ClockTicksWindow> analog_external_hold_windows{};
     bool feeds_slot0 = false;
     bool feeds_external_slot = false;
+    bool feeds_analog_external_slot = false;
     bool slot0_has_temporal_stencil = false;
     std::unordered_set<std::size_t> cohort_rows{};
 };
@@ -955,6 +998,109 @@ void setPayloadTimeFrameIfUnset(
     return true;
 }
 
+[[nodiscard]] bool canReplayIntermediateOpBaseline(
+        DataManager const & dm,
+        EntityRegistry const & reg,
+        VersionedEntityId const curr_vid,
+        OpNode const & prod,
+        std::span<VersionedEntityId const> const data_parents) {
+    if (data_parents.empty() || prod.steps.empty()) {
+        return false;
+    }
+    auto const live_curr = dm.getPayload(curr_vid);
+    if (!live_curr.has_value()) {
+        return false;
+    }
+    if (prod.steps.front().operation_name != "TensorDesign") {
+        auto const curr_meta = reg.containerMeta(curr_vid.id);
+        auto const parent_meta = reg.containerMeta(data_parents.front().id);
+        if (!curr_meta.has_value() || !parent_meta.has_value() ||
+            curr_meta->clock_entity_id != parent_meta->clock_entity_id) {
+            return false;
+        }
+    }
+    for (VersionedEntityId const p_vid: data_parents) {
+        if (!dm.getPayload(p_vid).has_value()) {
+            return false;
+        }
+    }
+    OverlayPayloadProvider baseline_overlay(&dm);
+    IntermediateOpReplayEntry const probe{.target_vid = curr_vid, .op = prod};
+    if (!replayIntermediateOpIntoOverlay(dm, reg, probe, baseline_overlay)) {
+        return false;
+    }
+    auto const replayed = baseline_overlay.getPayload(curr_vid);
+    return replayed.has_value() &&
+           hashContainerBitExact(*replayed) == hashContainerBitExact(*live_curr);
+}
+
+void resolveExpandedSubgraphSlot0Ancestors(
+        VersionedEntityId const start_vid,
+        std::size_t const start_idx,
+        VersionedEntityId const td_vid,
+        OpNode const & td_op,
+        std::span<IntermediateOpReplayEntry const> const intermediate_ops,
+        VersionedEntityId const target_root_vid,
+        std::size_t const n_src,
+        std::unordered_set<std::size_t> & claimed,
+        bool & hit_time_grouped_on_path) {
+    std::vector<std::pair<VersionedEntityId, std::size_t>> work;
+    work.emplace_back(start_vid, start_idx);
+    while (!work.empty()) {
+        auto const [curr_vid, curr_idx] = work.back();
+        work.pop_back();
+        if (curr_vid == target_root_vid) {
+            if (curr_idx < n_src) {
+                claimed.insert(curr_idx);
+            }
+            continue;
+        }
+        OpNode const * op_ptr = nullptr;
+        if (curr_vid == td_vid) {
+            op_ptr = &td_op;
+        } else {
+            for (IntermediateOpReplayEntry const & mid: intermediate_ops) {
+                if (mid.target_vid == curr_vid) {
+                    op_ptr = &mid.op;
+                    break;
+                }
+            }
+        }
+        if (op_ptr == nullptr) {
+            continue;
+        }
+        OpOutputEdge const * out_e = nullptr;
+        for (OpOutputEdge const & oe: op_ptr->outputs) {
+            if (oe.target == curr_vid) {
+                out_e = &oe;
+                break;
+            }
+        }
+        if (out_e == nullptr) {
+            continue;
+        }
+        std::optional<VersionedEntityId> parent_vid;
+        for (OpInputEdge const & ie: op_ptr->inputs) {
+            if (ie.kind == OpInputKind::DataContainer &&
+                ie.input_slot_idx == out_e->mapping_input_slot && ie.source.id.isValid()) {
+                parent_vid = ie.source;
+                break;
+            }
+        }
+        if (!parent_vid.has_value()) {
+            continue;
+        }
+        std::vector<std::size_t> parent_indices;
+        if (Lineage::tryMapDstToSrcIndices(out_e->mapping, curr_idx, parent_indices)) {
+            for (std::size_t const p_idx: parent_indices) {
+                work.emplace_back(*parent_vid, p_idx);
+            }
+        } else {
+            hit_time_grouped_on_path = true;
+        }
+    }
+}
+
 }// namespace
 
 MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
@@ -1045,6 +1191,7 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
         VersionedEntityId curr_vid{};
         bool via_slot0 = false;
         bool via_ext = false;
+        bool via_analog_ext = false;
         bool temporal_on_path = false;
         std::optional<std::size_t> cohort_row{};
         bool expanded = false;
@@ -1055,6 +1202,7 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
     auto collect_branch_iterative = [&](VersionedEntityId const start_vid,
                                         bool const via_slot0,
                                         bool const via_ext,
+                                        bool const via_analog_ext,
                                         bool const initial_temporal,
                                         std::optional<std::size_t> const cohort_row) {
         std::vector<DagWalkFrame> stack;
@@ -1062,6 +1210,7 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
                 .curr_vid = start_vid,
                 .via_slot0 = via_slot0,
                 .via_ext = via_ext,
+                .via_analog_ext = via_analog_ext,
                 .temporal_on_path = initial_temporal,
                 .cohort_row = cohort_row});
 
@@ -1102,6 +1251,11 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
                         frame.data_parents.push_back(ie.source);
                     }
                 }
+                if (!canReplayIntermediateOpBaseline(
+                            dm, *reg, frame.curr_vid, *frame.prod, frame.data_parents)) {
+                    frame.data_parents.clear();
+                    step_has_temporal = frame.temporal_on_path;
+                }
             }
 
             if (!frame.prod.has_value() || frame.data_parents.empty()) {
@@ -1120,10 +1274,14 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
                     it->second.elem_windows =
                             extractElementClockTicksWindows(*payload_opt, it->second.clock.get());
                     it->second.external_hold_windows = buildExternalHoldWindows(
-                            *payload_opt, it->second.elem_windows, it->second.clock.get());
+                            *payload_opt, it->second.elem_windows, it->second.clock.get(), false);
+                    it->second.analog_external_hold_windows = buildExternalHoldWindows(
+                            *payload_opt, it->second.elem_windows, it->second.clock.get(), true);
                 }
                 it->second.feeds_slot0 = it->second.feeds_slot0 || frame.via_slot0;
                 it->second.feeds_external_slot = it->second.feeds_external_slot || frame.via_ext;
+                it->second.feeds_analog_external_slot =
+                        it->second.feeds_analog_external_slot || frame.via_analog_ext;
                 it->second.slot0_has_temporal_stencil =
                         it->second.slot0_has_temporal_stencil ||
                         (frame.via_slot0 && step_has_temporal);
@@ -1142,6 +1300,7 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
                         .curr_vid = p_vid,
                         .via_slot0 = via_slot0,
                         .via_ext = via_ext,
+                        .via_analog_ext = via_analog_ext,
                         .temporal_on_path = step_has_temporal,
                         .cohort_row = cohort_row});
             }
@@ -1160,6 +1319,14 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
             continue;
         }
         bool const is_s0 = (in_e.input_slot_idx == 0U);
+        bool is_analog_ext = false;
+        if (!is_s0) {
+            if (auto const ext_pay = dm.getPayload(in_e.source); ext_pay.has_value()) {
+                is_analog_ext =
+                        std::holds_alternative<std::shared_ptr<AnalogTimeSeries>>(*ext_pay) ||
+                        std::holds_alternative<std::shared_ptr<RaggedAnalogTimeSeries>>(*ext_pay);
+            }
+        }
         std::optional<std::size_t> cohort_r;
         if (is_s0 && is_container_cohort) {
             cohort_r = slot0_ord;
@@ -1171,6 +1338,7 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
                 in_e.source,
                 is_s0,
                 !is_s0,
+                is_analog_ext,
                 is_s0 && td_has_temporal_stencil && has_only_slot0_data_inputs,
                 cohort_r);
     }
@@ -1190,7 +1358,8 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
         return dm.getClock(clock_id);
     };
 
-    auto const row_windows = extractTensorRowQueryWindows(dm, *reg, *dst_tensor, dst_clock.get());
+    auto const row_windows =
+            extractTensorRowQueryWindows(dm, *reg, *dst_tensor, slot0_data_vids, dst_clock.get());
     auto const base_row_digests = hashTensorRowCellsCanonical(*dst_tensor);
     auto const sampled_rows =
             sampleIndices(n_rows, std::max<std::size_t>(1U, max_sampled_rows), rng);
@@ -1217,6 +1386,7 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
 
         // Also resolve direct EntityId owner ancestry (ElementGroup & borrowed/foreign-key EntityIds)
         std::vector<std::pair<VersionedEntityId, std::size_t>> eid_owner_roots_j;
+        std::optional<std::pair<VersionedEntityId, std::size_t>> direct_owner_j;
         if (dst_tensor->rowType() == RowType::EntityId) {
             EntityId const row_eid = dst_tensor->rows().entityIds()[j];
             std::vector<ResolvedEntityRouting> one_route(1U);
@@ -1227,6 +1397,8 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
                         reg->versionedId(one_route[0].owner_container_id);
                 if (auto const owner_pay = dm.getPayload(owner_vid); owner_pay.has_value()) {
                     if (auto const flat_idx = findDiscreteElementFlatIndex(*owner_pay, row_eid)) {
+                        direct_owner_j = std::pair{owner_vid, *flat_idx};
+                        eid_owner_roots_j.emplace_back(owner_vid, *flat_idx);
                         auto resolved = reg->resolveElementToRoots(owner_vid, *flat_idx);
                         eid_owner_roots_j.insert(
                                 eid_owner_roots_j.end(), resolved.begin(), resolved.end());
@@ -1259,19 +1431,30 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
                         }
                     }
                 } else {
+                    bool hit_time_grouped = false;
                     if (!is_element_group) {
                         for (auto const & [r_vid, r_idx]: slot0_roots_j) {
-                            if (r_vid.id == root.vid.id && r_idx < n_src) {
+                            if (r_vid == root.vid && r_idx < n_src) {
                                 claimed.insert(r_idx);
                             }
                         }
+                        resolveExpandedSubgraphSlot0Ancestors(
+                                dst_vid, j, dst_vid, *td_op_opt, intermediate_ops, root.vid,
+                                n_src, claimed, hit_time_grouped);
                     }
                     for (auto const & [r_vid, r_idx]: eid_owner_roots_j) {
-                        if (r_vid.id == root.vid.id && r_idx < n_src) {
+                        if (r_vid == root.vid && r_idx < n_src) {
                             claimed.insert(r_idx);
                         }
                     }
-                    if (root.slot0_has_temporal_stencil && row_windows[j].has_value()) {
+                    if (direct_owner_j.has_value()) {
+                        resolveExpandedSubgraphSlot0Ancestors(
+                                direct_owner_j->first, direct_owner_j->second, dst_vid,
+                                *td_op_opt, intermediate_ops, root.vid, n_src, claimed,
+                                hit_time_grouped);
+                    }
+                    if ((root.slot0_has_temporal_stencil || hit_time_grouped) &&
+                        row_windows[j].has_value()) {
                         for (std::size_t s = 0U; s < n_src; ++s) {
                             if (inf_win.overlaps(root.elem_windows[s])) {
                                 claimed.insert(s);
@@ -1283,8 +1466,11 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
 
             if (root.feeds_external_slot) {
                 if (row_windows[j].has_value()) {
+                    auto const & hold_wins = root.feeds_analog_external_slot
+                                                     ? root.analog_external_hold_windows
+                                                     : root.external_hold_windows;
                     for (std::size_t s = 0U; s < n_src; ++s) {
-                        if (inf_win.overlaps(root.external_hold_windows[s])) {
+                        if (inf_win.overlaps(hold_wins[s])) {
                             claimed.insert(s);
                         }
                     }

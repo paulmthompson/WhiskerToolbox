@@ -128,6 +128,18 @@ struct SynthesizedScratchPipeline {
         std::uint64_t & next_symbol_serial,
         double negative_fault_probability);
 
+/**
+ * @brief Synthesize a JSON parameter string for `BuildTensorDesign` across `design_json_path`,
+ *        `inline_design`, and `inline_design_json` payloads (reusing `TensorDesignFuzzFixtures`
+ *        plus controlled negative failure-atomicity draws).
+ */
+[[nodiscard]] std::string synthesizeBuildTensorDesignCommandJson(
+        DataManager & dm,
+        TestStochastic::ScratchArtifactPool & scratch_pool,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_symbol_serial,
+        double negative_fault_probability);
+
 }// namespace Neuralyzer::Entity::OracleV2
 
 #endif// NEURALYZER_TESTS_ENTITY_ORACLE_V2_SCRATCH_PIPELINE_SYNTHESIZER_HPP

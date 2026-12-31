@@ -4,6 +4,11 @@
  */
 #include "oracle_v2/CommandFuzzCatalog.hpp"
 
+#include "Commands/register_core_commands.hpp"
+#include "DataSynthesizer/register_datasynthesizer_commands.hpp"
+#include "TensorDesign/register_tensordesign_commands.hpp"
+#include "TransformsV2/register_transformsv2_commands.hpp"
+
 #include <utility>
 
 namespace Neuralyzer::Entity::OracleV2 {
@@ -701,6 +706,19 @@ namespace {
                      FuzzFieldBinding{.role = FuzzFieldRole::ScratchFilePath}}}});
 
     cat.registerCommand(CommandFuzzSpec{
+            .command_name = "BuildTensorDesign",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::DerivedTransformMapping,
+                            .scope_kind = ContractScopeKind::DerivedOutput,
+                            .primary_key_field = "output_key",
+                            .upstream_key_fields = {}},
+            .field_bindings = {
+                    {"output_key", FuzzFieldBinding{.role = FuzzFieldRole::TargetDataKey}},
+                    {"design_json_path", FuzzFieldBinding{.role = FuzzFieldRole::ScratchFilePath}},
+                    {"output_time_key", FuzzFieldBinding{.role = FuzzFieldRole::ExistingTimeKey}}}});
+
+    cat.registerCommand(CommandFuzzSpec{
             .command_name = "ForEachKey",
             .contract_spec =
                     CommandContractSpec{
@@ -734,6 +752,13 @@ namespace {
 CommandFuzzCatalog const & defaultCommandFuzzCatalog() {
     static CommandFuzzCatalog const kDefaultCatalog = buildDefaultCatalog();
     return kDefaultCatalog;
+}
+
+void registerAllEnrolledCommandLibraries() {
+    commands::register_core_commands();
+    Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
+    Neuralyzer::Transforms::V2::register_transformsv2_commands();
+    Neuralyzer::TensorDesign::register_tensordesign_commands();
 }
 
 }// namespace Neuralyzer::Entity::OracleV2

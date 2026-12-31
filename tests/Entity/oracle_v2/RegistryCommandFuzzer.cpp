@@ -21,6 +21,7 @@
 #include "TransformsV2/register_transformsv2_commands.hpp"
 #include "oracle_v2/CommandContractGuard.hpp"
 #include "oracle_v2/ContainerDigest.hpp"
+#include "oracle_v2/MetamorphicLineageVerifier.hpp"
 #include "oracle_v2/ScratchPipelineSynthesizer.hpp"
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/SchemaParamSynthesizer.hpp"
@@ -33,6 +34,8 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -57,6 +60,47 @@ namespace {
     }
     if (auto const * s = std::get_if<std::string>(&val->get())) {
         return *s;
+    }
+    return {};
+}
+
+[[nodiscard]] std::string resolveBuildTensorDesignPrimaryKey(rfl::Generic::Object const * obj) {
+    std::string direct = extractJsonStringField(obj, "output_key");
+    if (!direct.empty() || obj == nullptr) {
+        return direct;
+    }
+    if (auto const in_obj_val = obj->get("inline_design")) {
+        if (auto const * in_obj = std::get_if<rfl::Generic::Object>(&in_obj_val->get())) {
+            if (std::string const tk = extractJsonStringField(in_obj, "tensor_key"); !tk.empty()) {
+                return tk;
+            }
+        }
+    }
+    auto extract_from_json_text = [](std::string const & text) -> std::string {
+        if (text.empty()) {
+            return {};
+        }
+        auto const parsed = rfl::json::read<rfl::Generic>(text);
+        auto const * sub_obj =
+                parsed ? std::get_if<rfl::Generic::Object>(&parsed->get()) : nullptr;
+        return extractJsonStringField(sub_obj, "tensor_key");
+    };
+    if (std::string const inline_str = extractJsonStringField(obj, "inline_design_json");
+        !inline_str.empty()) {
+        if (std::string const tk = extract_from_json_text(inline_str); !tk.empty()) {
+            return tk;
+        }
+    }
+    if (std::string const path = extractJsonStringField(obj, "design_json_path");
+        !path.empty()) {
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(path, ec)) {
+            std::ifstream ifs(path);
+            std::string const raw(
+                    (std::istreambuf_iterator<char>(ifs)),
+                    std::istreambuf_iterator<char>());
+            return extract_from_json_text(raw);
+        }
     }
     return {};
 }
@@ -401,6 +445,9 @@ void runFuzzSeed(
             raw_params_json = synthesizeRunTransformsPipelineCommandJson(
                     true, *dm, scratch_pool, rng, symbol_serial,
                     fctx.config.negative_fault_probability);
+        } else if (info.name == "BuildTensorDesign") {
+            raw_params_json = synthesizeBuildTensorDesignCommandJson(
+                    *dm, scratch_pool, rng, symbol_serial, fctx.config.negative_fault_probability);
         } else if (info.name == "ForEachKey") {
             raw_params_json = synthesizeForEachKeyCommandJson(
                     *dm, scratch_pool, rng, symbol_serial, fctx.config.negative_fault_probability);
@@ -489,6 +536,19 @@ void runFuzzSeed(
         if (!contract_guard.ok()) {
             fail_seed(step, info.name, "exec", contract_guard.formatViolations());
             return;
+        }
+
+        if (seq_res.result.success && info.name == "BuildTensorDesign" &&
+            !seq_res.result.affected_keys.empty()) {
+            EntityId const td_cid = dm->resolveDataKey(seq_res.result.affected_keys.front());
+            if (td_cid.isValid()) {
+                auto const meta_rep =
+                        verifyTensorDesignMetamorphicLineage(*dm, td_cid, rng, /*max_sampled_rows=*/4U);
+                if (!meta_rep.ok) {
+                    fail_seed(step, info.name, "metamorphic", meta_rep.formatReport());
+                    return;
+                }
+            }
         }
 
         if (seq_res.result.success && executed_cmd != nullptr) {
@@ -655,7 +715,10 @@ ResolvedCommandContract resolveCommandContract(
     rfl::Generic::Object const * obj =
             parsed ? std::get_if<rfl::Generic::Object>(&parsed->get()) : nullptr;
 
-    std::string const primary_val = extractJsonStringField(obj, spec.primary_key_field);
+    std::string primary_val = extractJsonStringField(obj, spec.primary_key_field);
+    if (primary_val.empty() && info.name == "BuildTensorDesign") {
+        primary_val = resolveBuildTensorDesignPrimaryKey(obj);
+    }
     std::string const secondary_val = extractJsonStringField(obj, spec.secondary_key_field);
 
     ContractScopeKind effective_scope = spec.scope_kind;
@@ -807,9 +870,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
         CommandFuzzCatalog const & catalog) {
     auto const t_start = std::chrono::steady_clock::now();
 
-    commands::register_core_commands();
-    Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
-    Neuralyzer::Transforms::V2::register_transformsv2_commands();
+    registerAllEnrolledCommandLibraries();
 
     {
         commands::CommandGuard const warm_guard;

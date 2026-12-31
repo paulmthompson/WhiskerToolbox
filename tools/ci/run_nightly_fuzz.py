@@ -2,7 +2,7 @@
 """Unified runner for ShadowOracle stateful campaigns and Google FuzzTest coverage campaigns.
 
 Usable identically on a local Linux workstation and in GitHub Actions:
-  - Stage 1 (shadow-oracle): runs the four randomized ShadowOracle v2 suites in
+  - Stage 1 (shadow-oracle): runs the five randomized ShadowOracle v2 suites in
     `test_entity_state_machine` with `WT_FUZZ_*` campaign scaling and Swarm Testing.
   - Stage 2 (fuzztest): dynamically discovers every CTest entry labeled `fuzz`
     (`add_fuzz_test(...)`). In continuous plateau-stop mode (default for `burn`
@@ -53,6 +53,10 @@ SHADOW_ORACLE_SUITES: list[tuple[str, str]] = [
     (
         "TransformFuzzCoverage",
         "ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline contract & metamorphic fuzzer",
+    ),
+    (
+        "TensorDesignFuzzCoverage",
+        "ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildTensorDesign contract & metamorphic fuzzer",
     ),
 ]
 

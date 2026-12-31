@@ -139,6 +139,12 @@ private:
  */
 [[nodiscard]] CommandFuzzCatalog const & defaultCommandFuzzCatalog();
 
+/**
+ * @brief Idempotently register all Tier-2 command libraries enrolled in `CommandFuzzCatalog`
+ *        (`Commands`, `DataSynthesizer`, `TransformsV2`, and `TensorDesign`).
+ */
+void registerAllEnrolledCommandLibraries();
+
 }// namespace Neuralyzer::Entity::OracleV2
 
 #endif// NEURALYZER_TESTS_ENTITY_ORACLE_V2_COMMAND_FUZZ_CATALOG_HPP

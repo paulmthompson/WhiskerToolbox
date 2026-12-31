@@ -222,12 +222,14 @@ std::vector<Lineage::ClockTicksWindow> extractElementClockTicksWindows(
                     std::size_t const n = ptr->numRows();
                     windows.reserve(n);
                     auto const & rows = ptr->rows();
+                    TimeFrame const * const row_tf =
+                            rows.timeFrame() ? rows.timeFrame().get() : clock;
                     switch (rows.type()) {
                         case RowType::TimeFrameIndex: {
                             auto const & ts = rows.timeStorage();
                             for (std::size_t i = 0U; i < n; ++i) {
                                 ClockTicks const tick =
-                                        frameIndexToClockTicks(ts.getTimeFrameIndexAt(i), clock);
+                                        frameIndexToClockTicks(ts.getTimeFrameIndexAt(i), row_tf);
                                 windows.push_back(ClockTicksWindow{.start = tick, .end = tick});
                             }
                             break;
@@ -235,8 +237,8 @@ std::vector<Lineage::ClockTicksWindow> extractElementClockTicksWindows(
                         case RowType::Interval: {
                             auto const ivs = rows.intervals();
                             for (std::size_t i = 0U; i < n; ++i) {
-                                ClockTicks const s = frameIndexToClockTicks(ivs[i].start, clock);
-                                ClockTicks const e = frameIndexToClockTicks(ivs[i].end, clock);
+                                ClockTicks const s = frameIndexToClockTicks(ivs[i].start, row_tf);
+                                ClockTicks const e = frameIndexToClockTicks(ivs[i].end, row_tf);
                                 windows.push_back(ClockTicksWindow{
                                         .start = std::min(s, e),
                                         .end = std::max(s, e)});
