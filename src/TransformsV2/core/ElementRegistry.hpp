@@ -36,6 +36,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <shared_mutex>
 #include <string>
 #include <typeindex>
 #include <unordered_map>
@@ -540,11 +541,13 @@ public:
      *
      * @param transform_name Name of the transform
      * @return Pointer to ParameterSchema, or nullptr if not found
+     * @note Thread-safe for concurrent reads once transform registration is complete.
      */
     ParameterSchema const * getParameterSchema(std::string const & transform_name) const;
 
     /**
      * @brief Get the parameter schema for a params type_index directly
+     * @note Thread-safe for concurrent reads once transform registration is complete.
      */
     ParameterSchema const * getParameterSchemaByType(std::type_index params_type) const;
 
@@ -1104,7 +1107,9 @@ private:
             std::function<ParameterSchema()>>
             schema_factories_;
 
-    // Cached schemas (lazily populated on first access)
+    // Cached schemas (lazily populated on first access; heap-allocated mutex preserves movability)
+    mutable std::unique_ptr<std::shared_mutex> schema_cache_mutex_ =
+            std::make_unique<std::shared_mutex>();
     mutable std::unordered_map<std::type_index, ParameterSchema> schema_cache_;
 
     // ========================================================================

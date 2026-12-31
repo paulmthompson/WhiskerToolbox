@@ -18,10 +18,14 @@
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
+#include <cstdint>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <type_traits>
 #include <unordered_map>
-#include <unordered_set>
+#include <variant>
+#include <vector>
 
 namespace Neuralyzer::Entity {
 
@@ -31,8 +35,58 @@ struct ObservedElement {
     EntityId id{0};
     EntityKind expected_kind{};
     TimeFrameIndex time{0};
-    int expected_local_index{0};
     std::size_t flat_index{0};
+};
+
+class OwnerIdTracker {
+public:
+    explicit OwnerIdTracker(std::size_t slot_count)
+        : _owner_by_id(slot_count + 1U, -1) {}
+
+    [[nodiscard]] std::int32_t registerOwnerTag(std::string tag) {
+        auto const idx = static_cast<std::int32_t>(_owner_tags.size());
+        _owner_tags.push_back(std::move(tag));
+        return idx;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> claim(EntityId id, std::int32_t owner_idx) {
+        if (id.id < _owner_by_id.size()) {
+            std::int32_t & slot = _owner_by_id[id.id];
+            if (slot != -1) {
+                return slot;
+            }
+            slot = owner_idx;
+            return std::nullopt;
+        }
+        auto const [it, inserted] = _overflow_owner_by_id.emplace(id, owner_idx);
+        if (!inserted) {
+            return it->second;
+        }
+        return std::nullopt;
+    }
+
+    [[nodiscard]] std::string_view tagAt(std::int32_t owner_idx) const noexcept {
+        return _owner_tags[static_cast<std::size_t>(owner_idx)];
+    }
+
+    [[nodiscard]] std::optional<std::string_view> ownerOf(EntityId id) const noexcept {
+        if (id.id < _owner_by_id.size()) {
+            std::int32_t const idx = _owner_by_id[id.id];
+            if (idx >= 0) {
+                return _owner_tags[static_cast<std::size_t>(idx)];
+            }
+            return std::nullopt;
+        }
+        if (auto const it = _overflow_owner_by_id.find(id); it != _overflow_owner_by_id.end()) {
+            return _owner_tags[static_cast<std::size_t>(it->second)];
+        }
+        return std::nullopt;
+    }
+
+private:
+    std::vector<std::int32_t> _owner_by_id;
+    std::unordered_map<EntityId, std::int32_t> _overflow_owner_by_id;
+    std::vector<std::string> _owner_tags;
 };
 
 void recordViolation(EntityInvariantReport & report, std::string message) {
@@ -44,7 +98,7 @@ void auditClockIdentity(
         TimeFrame const & tf,
         EntityRegistry const & registry,
         EntityInvariantOptions const & options,
-        std::unordered_map<EntityId, std::string> & global_owner_by_id,
+        OwnerIdTracker & owner_tracker,
         EntityInvariantReport & report) {
     EntityId const clock_id = tf.containerId();
     if (options.check_registered_nonzero && !clock_id.isValid()) {
@@ -58,12 +112,12 @@ void auditClockIdentity(
     }
 
     if (options.check_unique_single_owner) {
-        std::string const clock_tag = "clock:" + tk.str();
-        auto const [it, inserted] = global_owner_by_id.emplace(clock_id, clock_tag);
-        if (!inserted && it->second != clock_tag) {
+        std::int32_t const clock_owner_idx = owner_tracker.registerOwnerTag("clock:" + tk.str());
+        if (auto const existing = owner_tracker.claim(clock_id, clock_owner_idx);
+            existing.has_value() && *existing != clock_owner_idx) {
             std::ostringstream oss;
             oss << "TimeFrameEntity " << clock_id.id << " for clock '" << tk.str()
-                << "' collides with '" << it->second << "'";
+                << "' collides with '" << owner_tracker.tagAt(*existing) << "'";
             recordViolation(report, oss.str());
         }
     }
@@ -123,7 +177,7 @@ void auditContainerIdentity(
         EntityId expected_clock_id,
         EntityRegistry const & registry,
         EntityInvariantOptions const & options,
-        std::unordered_map<EntityId, std::string> & global_owner_by_id,
+        OwnerIdTracker & owner_tracker,
         EntityInvariantReport & report) {
     EntityId const cid = obj.containerId();
     if (options.check_registered_nonzero && !cid.isValid()) {
@@ -137,12 +191,12 @@ void auditContainerIdentity(
     }
 
     if (options.check_unique_single_owner) {
-        std::string const container_tag = "container:" + key;
-        auto const [it, inserted] = global_owner_by_id.emplace(cid, container_tag);
-        if (!inserted && it->second != container_tag) {
+        std::int32_t const container_owner_idx = owner_tracker.registerOwnerTag("container:" + key);
+        if (auto const existing = owner_tracker.claim(cid, container_owner_idx);
+            existing.has_value() && *existing != container_owner_idx) {
             std::ostringstream oss;
             oss << "ContainerEntity " << cid.id << " for container '" << key
-                << "' collides with '" << it->second << "'";
+                << "' collides with '" << owner_tracker.tagAt(*existing) << "'";
             recordViolation(report, oss.str());
         }
     }
@@ -214,13 +268,13 @@ void auditContainerIdentity(
 
 void auditCommonElementInvariants(
         std::string const & key,
+        std::int32_t owner_idx,
         std::optional<DataKeyId> expected_key_id,
         EntityId expected_owner_container_id,
         ObservedElement const & elem,
         EntityRegistry const & registry,
         EntityInvariantOptions const & options,
-        std::unordered_map<EntityId, std::string> & global_owner_by_id,
-        std::unordered_set<EntityId> & container_seen_ids,
+        OwnerIdTracker & owner_tracker,
         EntityInvariantReport & report) {
     ++report.live_elements_checked;
 
@@ -239,18 +293,18 @@ void auditCommonElementInvariants(
     }
 
     if (options.check_unique_single_owner) {
-        if (!container_seen_ids.insert(elem.id).second) {
-            std::ostringstream oss;
-            oss << "Container '" << key << "' [flat_idx=" << elem.flat_index
-                << ", t=" << elem.time.getValue() << "] contains duplicate EntityId "
-                << elem.id.id;
-            recordViolation(report, oss.str());
-        } else {
-            auto const [it, inserted] = global_owner_by_id.emplace(elem.id, key);
-            if (!inserted && it->second != key) {
+        if (auto const existing = owner_tracker.claim(elem.id, owner_idx); existing.has_value()) {
+            if (*existing == owner_idx) {
                 std::ostringstream oss;
-                oss << "EntityId " << elem.id.id << " is claimed simultaneously by owning containers '"
-                    << it->second << "' and '" << key << "'";
+                oss << "Container '" << key << "' [flat_idx=" << elem.flat_index
+                    << ", t=" << elem.time.getValue() << "] contains duplicate EntityId "
+                    << elem.id.id;
+                recordViolation(report, oss.str());
+            } else {
+                std::ostringstream oss;
+                oss << "EntityId " << elem.id.id
+                    << " is claimed simultaneously by owning containers '"
+                    << owner_tracker.tagAt(*existing) << "' and '" << key << "'";
                 recordViolation(report, oss.str());
             }
         }
@@ -315,7 +369,7 @@ void auditRaggedContainer(
         EntityKind expected_kind,
         EntityRegistry const & registry,
         EntityInvariantOptions const & options,
-        std::unordered_map<EntityId, std::string> & global_owner_by_id,
+        OwnerIdTracker & owner_tracker,
         EntityInvariantReport & report) {
     if (!container.isStorageContiguous() || container.isLazy()) {
         return;
@@ -323,29 +377,26 @@ void auditRaggedContainer(
 
     ++report.owning_containers_checked;
     std::optional<DataKeyId> const expected_key_id = registry.findInternedKeyId(key);
-    std::unordered_set<EntityId> container_seen_ids;
-    std::unordered_map<std::int64_t, int> per_time_ordinal;
+    std::int32_t const owner_idx = owner_tracker.registerOwnerTag(key);
 
     std::size_t flat_idx = 0;
     for (auto const elem: container.elementsView()) {
         TimeFrameIndex const t = elem.time();
         EntityId const id = elem.id();
-        int const local_idx = per_time_ordinal[t.getValue()]++;
 
         auditCommonElementInvariants(
                 key,
+                owner_idx,
                 expected_key_id,
                 container.containerId(),
                 ObservedElement{
                         .id = id,
                         .expected_kind = expected_kind,
                         .time = t,
-                        .expected_local_index = local_idx,
                         .flat_index = flat_idx},
                 registry,
                 options,
-                global_owner_by_id,
-                container_seen_ids,
+                owner_tracker,
                 report);
 
         if (options.check_container_lookup_roundtrip && id != EntityId{0}) {
@@ -373,7 +424,7 @@ void auditEventContainer(
         DigitalEventSeries const & container,
         EntityRegistry const & registry,
         EntityInvariantOptions const & options,
-        std::unordered_map<EntityId, std::string> & global_owner_by_id,
+        OwnerIdTracker & owner_tracker,
         EntityInvariantReport & report) {
     if (container.isView() || container.isLazy() || container.storesRelativeTimes()) {
         return;
@@ -381,33 +432,25 @@ void auditEventContainer(
 
     ++report.owning_containers_checked;
     std::optional<DataKeyId> const expected_key_id = registry.findInternedKeyId(key);
-    std::unordered_set<EntityId> container_seen_ids;
-    std::unordered_map<std::int64_t, int> per_time_ordinal;
+    std::int32_t const owner_idx = owner_tracker.registerOwnerTag(key);
 
     for (std::size_t i = 0; i < container.size(); ++i) {
         TimeFrameIndex const t = container.getStoredEvent(i);
         EntityId const id = container.getStoredEntityId(i);
-        int const local_idx = per_time_ordinal[t.getValue()]++;
-
-        EntityInvariantOptions event_options = options;
-        if (!options.check_event_local_index_zero) {
-            event_options.check_local_index_coherence = false;
-        }
 
         auditCommonElementInvariants(
                 key,
+                owner_idx,
                 expected_key_id,
                 container.containerId(),
                 ObservedElement{
                         .id = id,
                         .expected_kind = EntityKind::EventEntity,
                         .time = t,
-                        .expected_local_index = local_idx,
                         .flat_index = i},
                 registry,
-                event_options,
-                global_owner_by_id,
-                container_seen_ids,
+                options,
+                owner_tracker,
                 report);
 
         if (options.check_container_lookup_roundtrip && id != EntityId{0}) {
@@ -427,7 +470,7 @@ void auditIntervalContainer(
         DigitalIntervalSeries const & container,
         EntityRegistry const & registry,
         EntityInvariantOptions const & options,
-        std::unordered_map<EntityId, std::string> & global_owner_by_id,
+        OwnerIdTracker & owner_tracker,
         EntityInvariantReport & report) {
     if (container.isView() || container.isLazy()) {
         return;
@@ -435,28 +478,25 @@ void auditIntervalContainer(
 
     ++report.owning_containers_checked;
     std::optional<DataKeyId> const expected_key_id = registry.findInternedKeyId(key);
-    std::unordered_set<EntityId> container_seen_ids;
-    std::unordered_map<std::int64_t, int> per_time_ordinal;
+    std::int32_t const owner_idx = owner_tracker.registerOwnerTag(key);
 
     for (std::size_t i = 0; i < container.size(); ++i) {
         TimeFrameInterval const iv = container.getStoredInterval(i);
         EntityId const id = container.getStoredEntityId(i);
-        int const local_idx = per_time_ordinal[iv.start.getValue()]++;
 
         auditCommonElementInvariants(
                 key,
+                owner_idx,
                 expected_key_id,
                 container.containerId(),
                 ObservedElement{
                         .id = id,
                         .expected_kind = EntityKind::IntervalEntity,
                         .time = iv.start,
-                        .expected_local_index = local_idx,
                         .flat_index = i},
                 registry,
                 options,
-                global_owner_by_id,
-                container_seen_ids,
+                owner_tracker,
                 report);
 
         if (options.check_container_lookup_roundtrip && id != EntityId{0}) {
@@ -490,7 +530,7 @@ EntityInvariantReport validateEntityInvariants(
         return report;
     }
 
-    std::unordered_map<EntityId, std::string> global_owner_by_id;
+    OwnerIdTracker owner_tracker(registry->slotCount());
 
     auto const tf_keys = dm.getTimeFrameKeys();
     auto const tf_ids = dm.getTimeFrameIds();
@@ -503,7 +543,7 @@ EntityInvariantReport validateEntityInvariants(
 
     for (TimeKey const & tk: tf_keys) {
         if (auto const tf = dm.getTime(tk)) {
-            auditClockIdentity(tk, *tf, *registry, options, global_owner_by_id, report);
+            auditClockIdentity(tk, *tf, *registry, options, owner_tracker, report);
             EntityId const clock_id = tf->containerId();
             if (clock_id.isValid()) {
                 if (dm.resolveTimeKey(tk) != clock_id) {
@@ -545,10 +585,12 @@ EntityInvariantReport validateEntityInvariants(
         auto const tf = tk.empty() ? nullptr : dm.getTime(tk);
         EntityId const expected_clock_id = tf ? tf->containerId() : EntityId{0};
         EntityId const resolved_cid = dm.resolveDataKey(key);
+        std::optional<DataTypeVariant> var_opt;
         if (!resolved_cid.isValid() || !dm.hasData(resolved_cid)) {
             recordViolation(
                     report,
                     "DataManager::resolveDataKey('" + key + "') failed to resolve hosted container");
+            var_opt = dm.getDataVariant(key);
         } else {
             if (dm.getType(resolved_cid) != expected_dt) {
                 recordViolation(
@@ -560,11 +602,12 @@ EntityInvariantReport validateEntityInvariants(
                         report,
                         "DataManager::getTimeKey(EntityId) / getClockId(EntityId) mismatched '" + key + "'");
             }
-            auto const var_opt = dm.getDataVariant(resolved_cid);
+            var_opt = dm.getDataVariant(resolved_cid);
             if (!var_opt.has_value()) {
                 recordViolation(
                         report,
                         "DataManager::getDataVariant(EntityId) returned nullopt for '" + key + "'");
+                var_opt = dm.getDataVariant(key);
             } else {
                 std::uint32_t const obj_ver = std::visit(
                         [](auto const & ptr) -> std::uint32_t { return ptr ? ptr->version() : 0U; },
@@ -580,50 +623,41 @@ EntityInvariantReport validateEntityInvariants(
             }
         }
 
-        if (auto const pts = dm.getData<PointData>(key)) {
-            auditContainerIdentity(
-                    key, *pts, expected_dt, expected_clock_id, *registry,
-                    options, global_owner_by_id, report);
-            auditRaggedContainer(key, *pts, EntityKind::PointEntity, *registry,
-                                 options, global_owner_by_id, report);
-        } else if (auto const lines = dm.getData<LineData>(key)) {
-            auditContainerIdentity(
-                    key, *lines, expected_dt, expected_clock_id, *registry,
-                    options, global_owner_by_id, report);
-            auditRaggedContainer(key, *lines, EntityKind::LineEntity, *registry,
-                                 options, global_owner_by_id, report);
-        } else if (auto const masks = dm.getData<MaskData>(key)) {
-            auditContainerIdentity(
-                    key, *masks, expected_dt, expected_clock_id, *registry,
-                    options, global_owner_by_id, report);
-            auditRaggedContainer(key, *masks, EntityKind::MaskEntity, *registry,
-                                 options, global_owner_by_id, report);
-        } else if (auto const events = dm.getData<DigitalEventSeries>(key)) {
-            auditContainerIdentity(
-                    key, *events, expected_dt, expected_clock_id, *registry,
-                    options, global_owner_by_id, report);
-            auditEventContainer(key, *events, *registry, options, global_owner_by_id, report);
-        } else if (auto const intervals = dm.getData<DigitalIntervalSeries>(key)) {
-            auditContainerIdentity(
-                    key, *intervals, expected_dt, expected_clock_id, *registry,
-                    options, global_owner_by_id, report);
-            auditIntervalContainer(key, *intervals, *registry, options, global_owner_by_id, report);
-        } else if (auto const analog = dm.getData<AnalogTimeSeries>(key)) {
-            auditContainerIdentity(
-                    key, *analog, expected_dt, expected_clock_id, *registry,
-                    options, global_owner_by_id, report);
-        } else if (auto const ragged_analog = dm.getData<RaggedAnalogTimeSeries>(key)) {
-            auditContainerIdentity(
-                    key, *ragged_analog, expected_dt, expected_clock_id, *registry,
-                    options, global_owner_by_id, report);
-        } else if (auto const tensor = dm.getData<TensorData>(key)) {
-            auditContainerIdentity(
-                    key, *tensor, expected_dt, expected_clock_id, *registry,
-                    options, global_owner_by_id, report);
-        } else if (auto const media = dm.getData<MediaData>(key)) {
-            auditContainerIdentity(
-                    key, *media, expected_dt, expected_clock_id, *registry,
-                    options, global_owner_by_id, report);
+        if (var_opt.has_value()) {
+            std::visit(
+                    [&](auto const & ptr) {
+                        if (!ptr) {
+                            return;
+                        }
+                        using ObjT = std::decay_t<decltype(*ptr)>;
+                        auditContainerIdentity(
+                                key,
+                                *ptr,
+                                expected_dt,
+                                expected_clock_id,
+                                *registry,
+                                options,
+                                owner_tracker,
+                                report);
+                        if constexpr (std::is_same_v<ObjT, PointData>) {
+                            auditRaggedContainer(
+                                    key, *ptr, EntityKind::PointEntity, *registry,
+                                    options, owner_tracker, report);
+                        } else if constexpr (std::is_same_v<ObjT, LineData>) {
+                            auditRaggedContainer(
+                                    key, *ptr, EntityKind::LineEntity, *registry,
+                                    options, owner_tracker, report);
+                        } else if constexpr (std::is_same_v<ObjT, MaskData>) {
+                            auditRaggedContainer(
+                                    key, *ptr, EntityKind::MaskEntity, *registry,
+                                    options, owner_tracker, report);
+                        } else if constexpr (std::is_same_v<ObjT, DigitalEventSeries>) {
+                            auditEventContainer(key, *ptr, *registry, options, owner_tracker, report);
+                        } else if constexpr (std::is_same_v<ObjT, DigitalIntervalSeries>) {
+                            auditIntervalContainer(key, *ptr, *registry, options, owner_tracker, report);
+                        }
+                    },
+                    *var_opt);
         }
     }
 
@@ -631,10 +665,10 @@ EntityInvariantReport validateEntityInvariants(
         if (dead_id == EntityId{0}) {
             continue;
         }
-        if (auto const it = global_owner_by_id.find(dead_id); it != global_owner_by_id.end()) {
+        if (auto const owner_tag = owner_tracker.ownerOf(dead_id); owner_tag.has_value()) {
             std::ostringstream oss;
             oss << "Deleted EntityId " << dead_id.id
-                << " is still stored inside owning container '" << it->second << "'";
+                << " is still stored inside owning container '" << *owner_tag << "'";
             recordViolation(report, oss.str());
         }
         if (options.check_registry_liveness_and_owner && registry->isAlive(dead_id)) {

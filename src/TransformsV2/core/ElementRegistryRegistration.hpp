@@ -26,6 +26,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -482,7 +483,12 @@ void ElementRegistry::registerParamDeserializerIfNeeded(
         schema_factories_[type_idx] = [annotator = std::move(annotate_schema)]() -> ParameterSchema {
             return parameter_schema::detail::extractParameterSchema<Params>(annotator);
         };
-        schema_cache_.erase(type_idx);
+        if (schema_cache_mutex_) {
+            std::unique_lock const lock(*schema_cache_mutex_);
+            schema_cache_.erase(type_idx);
+        } else {
+            schema_cache_.erase(type_idx);
+        }
     } else if (schema_factories_.find(type_idx) == schema_factories_.end()) {
         schema_factories_[type_idx] = []() -> ParameterSchema {
             return parameter_schema::detail::extractParameterSchema<Params>(
@@ -569,7 +575,12 @@ void ElementRegistry::registerContainerParamHandling(
         schema_factories_[type_idx] = [annotator = std::move(annotate_schema)]() -> ParameterSchema {
             return parameter_schema::detail::extractParameterSchema<Params>(annotator);
         };
-        schema_cache_.erase(type_idx);
+        if (schema_cache_mutex_) {
+            std::unique_lock const lock(*schema_cache_mutex_);
+            schema_cache_.erase(type_idx);
+        } else {
+            schema_cache_.erase(type_idx);
+        }
     } else if (schema_factories_.find(type_idx) == schema_factories_.end()) {
         schema_factories_[type_idx] = []() -> ParameterSchema {
             return parameter_schema::detail::extractParameterSchema<Params>(

@@ -3,6 +3,8 @@
 #include "DataManager/utils/ContainerTypeIndex.hpp"
 
 #include <algorithm>
+#include <mutex>
+#include <shared_mutex>
 
 namespace Neuralyzer::Transforms::V2 {
 
@@ -126,33 +128,33 @@ ParameterSchema const * ElementRegistry::getParameterSchema(std::string const & 
         }
     }
 
-    auto it = schema_cache_.find(params_type);
-    if (it != schema_cache_.end()) {
-        return &it->second;
-    }
-
-    // Generate and cache the schema on first access
-    auto factory_it = schema_factories_.find(params_type);
-    if (factory_it == schema_factories_.end()) {
-        return nullptr;
-    }
-
-    auto [cache_it, _] = schema_cache_.emplace(params_type, factory_it->second());
-    return &cache_it->second;
+    return getParameterSchemaByType(params_type);
 }
 
 ParameterSchema const * ElementRegistry::getParameterSchemaByType(std::type_index params_type) const {
-    auto it = schema_cache_.find(params_type);
-    if (it != schema_cache_.end()) {
+    if (schema_cache_mutex_) {
+        std::shared_lock const read_lock(*schema_cache_mutex_);
+        if (auto const it = schema_cache_.find(params_type); it != schema_cache_.end()) {
+            return &it->second;
+        }
+    } else if (auto const it = schema_cache_.find(params_type); it != schema_cache_.end()) {
         return &it->second;
     }
 
-    auto factory_it = schema_factories_.find(params_type);
+    // Generate outside the write lock so schema extraction never contends or deadlocks.
+    auto const factory_it = schema_factories_.find(params_type);
     if (factory_it == schema_factories_.end()) {
         return nullptr;
     }
 
-    auto [cache_it, _] = schema_cache_.emplace(params_type, factory_it->second());
+    ParameterSchema built = factory_it->second();
+    if (schema_cache_mutex_) {
+        std::unique_lock const write_lock(*schema_cache_mutex_);
+        auto [cache_it, _] = schema_cache_.try_emplace(params_type, std::move(built));
+        return &cache_it->second;
+    }
+
+    auto [cache_it, _] = schema_cache_.try_emplace(params_type, std::move(built));
     return &cache_it->second;
 }
 

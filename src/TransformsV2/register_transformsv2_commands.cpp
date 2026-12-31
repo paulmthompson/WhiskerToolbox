@@ -101,6 +101,8 @@ void register_transformsv2_commands() {
                  .supports_undo = false,
                  .supported_data_types = {"LineData", "MaskData", "PointData"}},
                 commands::annotateRunTransformsV2PipelineAtTimeSchema);
+        commands::registerCommandSubPayloadValidator(
+                "RunTransformsV2PipelineAtTime", validateTransformsV2SubPayload);
     }
 
     if (!reg.isKnown("RunTransformsV2Pipeline")) {
@@ -122,12 +124,9 @@ void register_transformsv2_commands() {
                                           "DigitalIntervalSeries",
                                           "TensorData"}},
                 commands::annotateRunTransformsV2PipelineSchema);
+        commands::registerCommandSubPayloadValidator(
+                "RunTransformsV2Pipeline", validateTransformsV2SubPayload);
     }
-
-    commands::registerCommandSubPayloadValidator(
-            "RunTransformsV2Pipeline", validateTransformsV2SubPayload);
-    commands::registerCommandSubPayloadValidator(
-            "RunTransformsV2PipelineAtTime", validateTransformsV2SubPayload);
 }
 
 }// namespace Neuralyzer::Transforms::V2

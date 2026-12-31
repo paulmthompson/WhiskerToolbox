@@ -105,10 +105,9 @@ void register_tensordesign_commands() {
                  .supports_undo = false,
                  .supported_data_types = {"TensorData"}},
                 commands::annotateBuildTensorDesignSchema);
+        commands::registerCommandSubPayloadValidator(
+                "BuildTensorDesign", validateTensorDesignSubPayload);
     }
-
-    commands::registerCommandSubPayloadValidator(
-            "BuildTensorDesign", validateTensorDesignSubPayload);
 }
 
 }// namespace Neuralyzer::TensorDesign

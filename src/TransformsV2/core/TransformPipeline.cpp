@@ -685,16 +685,22 @@ template<typename InputContainer, typename OutputContainer>
     if (out_provenance != nullptr) {
         if (all_frames_single_output && retained_frames.size() == builder.size()) {
             if (frames_strictly_sorted && !any_frame_dropped) {
-                std::vector<std::pair<TimeFrameIndex, std::uint32_t>> rle_counts;
-                rle_counts.reserve(retained_frames.size());
-                for (auto const & rec: retained_frames) {
-                    rle_counts.emplace_back(rec.time, rec.src_count);
+                if (src_flat_cursor == retained_frames.size()) {
+                    out_provenance->mapping = Neuralyzer::Entity::Lineage::AffineBijection1To1{
+                            .element_count = retained_frames.size(),
+                            .src_offset = 0};
+                } else {
+                    std::vector<std::pair<TimeFrameIndex, std::uint32_t>> rle_counts;
+                    rle_counts.reserve(retained_frames.size());
+                    for (auto const & rec: retained_frames) {
+                        rle_counts.emplace_back(rec.time, rec.src_count);
+                    }
+                    out_provenance->mapping = Neuralyzer::Entity::Lineage::TimeGroupedMapping{
+                            .kind = Neuralyzer::Entity::Lineage::TimeGroupKind::AllToOneByTime,
+                            .retained_src_frame_rle =
+                                    Neuralyzer::Entity::Lineage::TimeGroupedMapping::
+                                            encodeFrameCountsRle(rle_counts)};
                 }
-                out_provenance->mapping = Neuralyzer::Entity::Lineage::TimeGroupedMapping{
-                        .kind = Neuralyzer::Entity::Lineage::TimeGroupKind::AllToOneByTime,
-                        .retained_src_frame_rle =
-                                Neuralyzer::Entity::Lineage::TimeGroupedMapping::encodeFrameCountsRle(
-                                        rle_counts)};
             } else {
                 if constexpr (std::is_same_v<OutputContainer, AnalogTimeSeries>) {
                     if (!frames_strictly_sorted) {

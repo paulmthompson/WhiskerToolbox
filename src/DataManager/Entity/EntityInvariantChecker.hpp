@@ -6,7 +6,7 @@
  * Provides structural bijection and coherence checks verifying that owning
  * DataObjects hosted in a DataManager stay synchronized with the session
  * EntityRegistry (uniqueness, single ownership, reverse-index round-trips,
- * liveness, and within-frame local_index coherence).
+ * container/clock metadata parity, and liveness).
  *
  * @note Diagnostic verification only; does not mutate DataManager or EntityRegistry state.
  */
@@ -76,14 +76,8 @@ struct EntityInvariantOptions {
     /// Container reverse-index lookups (getDataByEntityId / findTimeByEntityId / getIntervalByEntityId) round-trip.
     bool check_container_lookup_roundtrip{true};
 
-    /// Every stored EntityId has EntityRegistry::isAlive(id) == true and matching data_key / kind / time_value.
+    /// Every stored EntityId has EntityRegistry::isAlive(id) == true and matching owner key / container / kind.
     bool check_registry_liveness_and_owner{true};
-
-    /// Every stored EntityId's descriptor local_index matches its current within-time ordinal (or v1 interval end).
-    bool check_local_index_coherence{true};
-
-    /// Also enforce local_index == 0 on DigitalEventSeries (false only when testing legacy v1 addEvent size()-indexing).
-    bool check_event_local_index_zero{true};
 
     /// Known tombstoned EntityIds that must have isAlive(id) == false and appear in zero owning containers.
     std::span<EntityId const> expected_deleted_ids{};

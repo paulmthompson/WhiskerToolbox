@@ -27,6 +27,7 @@
 #include <cassert>
 #include <filesystem>
 #include <iostream>
+#include <mutex>
 #include <optional>
 #include <unordered_map>
 #include <utility>
@@ -198,11 +199,8 @@ DataManager::DataManager()
 
     _property_cache = std::make_unique<Neuralyzer::DerivedPropertyCache>();
 
-    static bool loaders_registered = false;
-    if (!loaders_registered) {
-        registerAllLoaders();
-        loaders_registered = true;
-    }
+    static std::once_flag loaders_registered_once;
+    std::call_once(loaders_registered_once, []() { registerAllLoaders(); });
 }
 
 DataManager::~DataManager() {
