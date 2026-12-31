@@ -46,12 +46,12 @@ perturbPointDataIsotropicGaussian(
         return std::unexpected(ok.error());
     }
 
-    std::vector<std::pair<TimeFrameIndex, Point2D<float>>> pairs;
-    pairs.reserve(src.getTotalEntryCount());
+    auto builder = PointData::builder();
+    builder.reserve(src.getTotalEntryCount());
 
     if (params.sd == 0.0 && params.shared_offset_sd == 0.0) {
         for (auto const elem: src.elements()) {
-            pairs.emplace_back(elem.time(), elem.data());
+            builder.appendWithEntityId(elem.time(), elem.data(), elem.id());
         }
     } else {
         std::mt19937_64 rng(params.seed);
@@ -68,20 +68,19 @@ perturbPointDataIsotropicGaussian(
                 Point2D<float> p = elem.data();
                 p.x += offset_x + static_cast<float>(dist(rng));
                 p.y += offset_y + static_cast<float>(dist(rng));
-                pairs.emplace_back(elem.time(), p);
+                builder.appendWithEntityId(elem.time(), p, elem.id());
             }
         } else {
             for (auto const elem: src.elements()) {
                 Point2D<float> p = elem.data();
                 p.x += offset_x;
                 p.y += offset_y;
-                pairs.emplace_back(elem.time(), p);
+                builder.appendWithEntityId(elem.time(), p, elem.id());
             }
         }
     }
 
-    auto perturbed = std::make_shared<PointData>(std::move(pairs));
-    perturbed->setTimeFrame(src.getTimeFrame());
+    auto perturbed = std::move(builder).build(src.getTimeFrame());
     perturbed->setImageSize(src.getImageSize());
     return perturbed;
 }

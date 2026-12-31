@@ -79,6 +79,9 @@ struct CommandContractSpec {
     /// Parameter field name identifying a secondary container or clock target.
     std::string secondary_key_field{};
 
+    /// Optional secondary derived output container key field (e.g. `"output_draws_key"` on `PropagateUncertainty`).
+    std::string secondary_output_key_field{};
+
     /// Parameter field names identifying upstream input containers (for `DerivedOutput`).
     std::vector<std::string> upstream_key_fields{};
 
@@ -141,7 +144,7 @@ private:
 
 /**
  * @brief Idempotently register all Tier-2 command libraries enrolled in `CommandFuzzCatalog`
- *        (`Commands`, `DataSynthesizer`, `TransformsV2`, and `TensorDesign`).
+ *        (`Commands`, `DataSynthesizer`, `TransformsV2`, `TensorDesign`, and `Diagnostics`).
  */
 void registerAllEnrolledCommandLibraries();
 

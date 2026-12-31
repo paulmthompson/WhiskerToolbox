@@ -74,7 +74,7 @@ void registerAllCommandLibraries() {
     Neuralyzer::Entity::OracleV2::registerAllEnrolledCommandLibraries();
 }
 
-constexpr std::array<char const *, 32> kAllRegisteredCommandNames = {
+constexpr std::array<char const *, 33> kAllRegisteredCommandNames = {
         "AddInterval",
         "AdvanceFrame",
         "BuildTensorDesign",
@@ -96,6 +96,7 @@ constexpr std::array<char const *, 32> kAllRegisteredCommandNames = {
         "LoadData",
         "MoveByEntityIds",
         "MoveByTimeRange",
+        "PropagateUncertainty",
         "RenameData",
         "RenameTimeFrame",
         "RunTransformsV2Pipeline",
@@ -166,7 +167,7 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
     REQUIRE(unenrolled.empty());
 
     auto const enrolled = discoverEnrolledCommands(reg, catalog);
-    REQUIRE(enrolled.size() >= 32U);
+    REQUIRE(enrolled.size() >= 33U);
     REQUIRE(enrolled.size() == reg.availableCommands().size());
 
     auto const spec_errors = validateEnrolledCommandSpecs(enrolled, catalog);
@@ -263,6 +264,14 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
     auto const * foreach_spec = catalog.findCommand("ForEachKey");
     REQUIRE(foreach_spec != nullptr);
     CHECK(foreach_spec->contract_spec.kind == CommandContractKind::CompositeMetaCommand);
+
+    auto const * prop_unc_spec = catalog.findCommand("PropagateUncertainty");
+    REQUIRE(prop_unc_spec != nullptr);
+    CHECK(prop_unc_spec->contract_spec.contract == IdentityContract::DerivedTransformMapping);
+    CHECK(prop_unc_spec->contract_spec.primary_key_field == "output_key");
+    CHECK(prop_unc_spec->contract_spec.secondary_output_key_field == "output_draws_key");
+    CHECK(prop_unc_spec->contract_spec.upstream_key_fields ==
+          std::vector<std::string>{"target_key"});
 }
 
 TEST_CASE("ShadowOracle - 1000-seed randomized RegistryCommandFuzzer across all 21 commands via executeSequence and CommandContractGuard",
@@ -1207,5 +1216,119 @@ TEST_CASE("ShadowOracle - ICommandObserver/CommandObserverHub, RunTransformsV2Pi
         CHECK(dm->getEntityRegistry()->isAlive(upstream_ev0));
     }
 
+    REQUIRE(Neuralyzer::Entity::validateEntityInvariants(*dm).ok());
+}
+
+TEST_CASE("ShadowOracle - PropagateUncertainty dual 2D+3D outputs, RenameData immunity, & findConsumerOps staleness gate",
+          "[entity][oracle_v2][command_fuzzer][diagnostics]") {
+    using Neuralyzer::Entity::OracleV2::CommandContractGuard;
+
+    registerAllCommandLibraries();
+
+    auto dm = std::make_shared<DataManager>();
+    {
+        commands::CommandGuard const seed_guard;
+        auto const tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40, 50});
+        REQUIRE(dm->setTime(TimeKey("time"), tf, /*overwrite=*/true));
+
+        auto ana = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{1.0f, 2.0f, 4.0f, 7.0f, 11.0f, 16.0f},
+                std::size_t{6U});
+        dm->setData("ana_root", ana, TimeKey("time"));
+    }
+
+    CommandContractGuard guard;
+    commands::CommandContext ctx;
+    ctx.data_manager = dm;
+    ctx.observer = &guard;
+
+    auto run_step = [&](std::string const & cmd_name,
+                        std::string const & raw_json,
+                        bool const expect_success) -> std::unique_ptr<commands::ICommand> {
+        auto seq_res = dispatchSingleViaSequence(cmd_name, raw_json, ctx);
+        INFO("Command " << cmd_name << "(" << raw_json << ") error=" << seq_res.result.error_message);
+        REQUIRE(seq_res.result.success == expect_success);
+        INFO(guard.formatViolations());
+        REQUIRE(guard.ok());
+        REQUIRE(Neuralyzer::Entity::validateEntityInvariants(*dm).ok());
+        if (seq_res.executed_commands.empty()) {
+            return nullptr;
+        }
+        return std::move(seq_res.executed_commands.front());
+    };
+
+    // 1. Build derived 2D TensorData via BuildTensorDesign
+    std::string const build_td_json =
+            R"({"output_key":"derived_td","materialize":true,"inline_design":{"row_source":{"kind":"TimeFrame","time_key":"time"},"columns":[{"name":"sig","source_key":"ana_root"}]}})";
+    (void) run_step("BuildTensorDesign", build_td_json, /*expect_success=*/true);
+
+    EntityRegistry const * reg = dm->getEntityRegistry();
+    REQUIRE(reg != nullptr);
+    EntityId const root_cid = dm->resolveDataKey("ana_root");
+    VersionedEntityId const target_vid_v1 = reg->versionedId(dm->resolveDataKey("derived_td"));
+    REQUIRE(root_cid.isValid());
+    REQUIRE(target_vid_v1.isValid());
+
+    // 2. Dual-output PropagateUncertainty (2D output_key + 3D output_draws_key + shared_offset_sd)
+    (void) run_step(
+            "PropagateUncertainty",
+            R"({"target_key":"derived_td","strategy":"ensemble","num_draws":8,"seed":17,"confidence_level":0.95,"feature_col":0,"root_uncertainties":[{"data_key":"ana_root","isotropic_sd":0.1,"shared_offset_sd":0.05}],"output_key":"unc_summary","output_draws_key":"unc_draws","source_label":"sensor_calibration"})",
+            /*expect_success=*/true);
+
+    auto const sum_tensor = dm->getData<TensorData>("unc_summary");
+    auto const draws_tensor = dm->getData<TensorData>("unc_draws");
+    REQUIRE(sum_tensor != nullptr);
+    REQUIRE(draws_tensor != nullptr);
+    CHECK(sum_tensor->ndim() == 2U);
+    CHECK(draws_tensor->ndim() == 3U);
+
+    auto const consumers_v1 = reg->findConsumerOps(target_vid_v1, "PropagateUncertainty");
+    REQUIRE(consumers_v1.size() == 1U);
+    CHECK(consumers_v1.front().outputs.size() == 2U);
+
+    // 3. Draws-only PropagateUncertainty (empty output_key, populated output_draws_key)
+    (void) run_step(
+            "PropagateUncertainty",
+            R"({"target_key":"derived_td","strategy":"interval","confidence_level":0.90,"feature_col":0,"root_uncertainties":[{"data_key":"ana_root","isotropic_sd":0.1,"shared_offset_sd":0.05}],"output_key":"","output_draws_key":"unc_interval_bounds"})",
+            /*expect_success=*/true);
+    REQUIRE(dm->getData<TensorData>("unc_interval_bounds") != nullptr);
+    CHECK(reg->findConsumerOps(target_vid_v1, "PropagateUncertainty").size() == 2U);
+
+    // 4. Failure-atomicity check: colliding output_key == output_draws_key rejected with zero mutations
+    (void) run_step(
+            "PropagateUncertainty",
+            R"({"target_key":"derived_td","strategy":"ensemble","num_draws":4,"root_uncertainties":[{"data_key":"ana_root","isotropic_sd":0.1}],"output_key":"dup_out","output_draws_key":"dup_out"})",
+            /*expect_success=*/false);
+    CHECK_FALSE(dm->hasData("dup_out"));
+
+    // 5. RenameData + Undo across root, target, and PropagateUncertainty outputs preserves consumer OpNode edges
+    auto ren_cmd = run_step(
+            "RenameData",
+            R"({"old_key":"unc_summary","new_key":"unc_summary_ren"})",
+            /*expect_success=*/true);
+    REQUIRE(ren_cmd != nullptr);
+    CHECK(reg->findConsumerOps(target_vid_v1, "PropagateUncertainty").size() == 2U);
+    REQUIRE(commands::undoCommand(*ren_cmd, ctx).success);
+    REQUIRE(guard.ok());
+
+    // 6. Advancing target_key via WholesaleReplacement excludes stale PropagateUncertainty ops on the new target revision
+    (void) run_step("BuildTensorDesign", build_td_json, /*expect_success=*/true);
+    VersionedEntityId const target_vid_v2 = reg->versionedId(dm->resolveDataKey("derived_td"));
+    REQUIRE(target_vid_v2.isValid());
+    CHECK(target_vid_v2 != target_vid_v1);
+    CHECK(reg->findConsumerOps(target_vid_v2, "PropagateUncertainty").empty());
+
+    // 7. DeleteData + Undo on dual outputs cleanly tombstones and restores without violating contracts
+    auto del_draws_cmd =
+            run_step("DeleteData", R"({"data_key":"unc_draws"})", /*expect_success=*/true);
+    auto del_sum_cmd =
+            run_step("DeleteData", R"({"data_key":"unc_summary"})", /*expect_success=*/true);
+    REQUIRE(del_draws_cmd != nullptr);
+    REQUIRE(del_sum_cmd != nullptr);
+    CHECK(reg->findConsumerOps(target_vid_v1, "PropagateUncertainty").size() == 1U);
+
+    REQUIRE(commands::undoCommand(*del_sum_cmd, ctx).success);
+    REQUIRE(commands::undoCommand(*del_draws_cmd, ctx).success);
+    REQUIRE(guard.ok());
     REQUIRE(Neuralyzer::Entity::validateEntityInvariants(*dm).ok());
 }

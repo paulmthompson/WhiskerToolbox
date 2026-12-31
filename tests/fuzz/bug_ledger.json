@@ -422,6 +422,28 @@
       "minimized_reproducer": "TSNEOperation::fitTransform on 12x4 matrix with 4 identical observations across distinct constant features",
       "fixed_in_commit": null,
       "regression_test": "tests/MLCore/TSNEOperation.test.cpp::TSNEOperation rejects identical observations with distinct constant features"
+    },
+    {
+      "id": "FUZZ-019",
+      "status": "fixed",
+      "classification": "production_bug",
+      "first_seen": "2026-12-31",
+      "last_seen": "2026-12-31",
+      "hit_count": 1,
+      "engine": "shadow-oracle",
+      "target": "MetamorphicUncertaintyVerifier",
+      "fingerprint": "MetamorphicUncertaintyVerifier::LawU2::PointDataEntityIdDroppedOnPerturbation::EntityTimestamp_input_type_mismatch",
+      "suspected_files": [
+        "src/Diagnostics/Perturbations/GaussianPerturbation.cpp#L41-L86",
+        "src/Diagnostics/Perturbations/CoordinateShiftPerturbation.cpp#L26-L55"
+      ],
+      "root_cause": "perturbPointDataIsotropicGaussian and shiftPointDataAxis constructed counterfactual PointData instances from std::vector<std::pair<TimeFrameIndex, Point2D<float>>>, resetting all element EntityIds to EntityId{0}. When CompiledShadowDag replayed a TensorDesign whose row_source was that PointData (RowType::EntityId), row extraction saw EntityId{0} and degraded the row axis to RowType::Ordinal, breaking downstream EntityTimestamp / EntityId-keyed column pipelines.",
+      "condition": "Monte Carlo or Delta-method shadow-DAG uncertainty propagation over any TensorDesign using a perturbed PointData container as an entity-bearing row source (Seed 10 of MetamorphicUncertaintyVerifier).",
+      "active_swarm": [],
+      "reproducer_cmd": "ctest --preset my-clang-release --output-on-failure -R \"ShadowOracle - Laws U1-U3\"",
+      "minimized_reproducer": "BuildTensorDesign(row_source=DataContainer('kp1'), column=EntityTimestamp -> SampleAtTick) under propagateMonteCarlo / propagateDeltaInterval",
+      "fixed_in_commit": null,
+      "regression_test": "tests/Entity/oracle_v2/MetamorphicUncertaintyVerifier.test.cpp::ShadowOracle - Laws U1-U3 on multi-clock 3-keypoint BuildTensorDesign -> TensorThreePointAngle & TensorCAR subgraphs (kp1_entity_rows_td)"
     }
   ]
 }

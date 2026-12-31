@@ -45,6 +45,9 @@ struct ContractTargetScope {
     /// Destination container B in Bucket 4 (PartitionTransfer), or optional copy source A in Bucket 2 (PureMint).
     std::string secondary_key{};
 
+    /// Optional secondary derived output container Y_2 in Bucket 6 (e.g. 3D draws output alongside 2D summary).
+    std::string secondary_output_key{};
+
     /// Upstream read-only input container keys {X_1, ..., X_k} in Bucket 6 (DerivedTransformMapping).
     std::vector<std::string> upstream_keys{};
 

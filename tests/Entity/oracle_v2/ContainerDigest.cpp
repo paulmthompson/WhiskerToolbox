@@ -131,11 +131,13 @@ std::vector<std::uint64_t> hashElementsBitExact(DataTypeVariant const & containe
                 } else if constexpr (std::is_same_v<T, TensorData>) {
                     std::size_t const n_rows = ptr->numRows();
                     std::size_t const n_cols = ptr->numColumns();
+                    std::size_t const nd = ptr->ndim();
                     digests.reserve(n_rows);
                     auto const & rows = ptr->rows();
                     for (std::size_t r = 0U; r < n_rows; ++r) {
                         BitDigest64 h;
                         h.mixU64(8U);
+                        h.mixU64(nd);
                         h.mixU64(static_cast<std::uint64_t>(rows.type()));
                         h.mixU64(n_cols);
                         if (rows.type() == RowType::TimeFrameIndex) {
@@ -149,9 +151,15 @@ std::vector<std::uint64_t> hashElementsBitExact(DataTypeVariant const & containe
                         } else {
                             h.mixU64(r);
                         }
-                        for (std::size_t c = 0U; c < n_cols; ++c) {
-                            std::array<std::size_t, 2> const idx{r, c};
-                            h.mixF32Canonical(ptr->at(idx));
+                        if (nd == 2U) {
+                            for (std::size_t c = 0U; c < n_cols; ++c) {
+                                std::array<std::size_t, 2> const idx{r, c};
+                                h.mixF32Canonical(ptr->at(idx));
+                            }
+                        } else {
+                            for (float const v: ptr->row(r)) {
+                                h.mixF32Canonical(v);
+                            }
                         }
                         digests.push_back(h.value());
                     }

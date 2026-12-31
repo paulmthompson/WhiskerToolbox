@@ -34,25 +34,24 @@ shiftPointDataAxis(
         return std::unexpected("CoordinateShiftPerturbation: delta must be finite");
     }
 
-    std::vector<std::pair<TimeFrameIndex, Point2D<float>>> pairs;
-    pairs.reserve(src.getTotalEntryCount());
+    auto builder = PointData::builder();
+    builder.reserve(src.getTotalEntryCount());
 
     if (params.axis == 0) {
         for (auto const elem: src.elements()) {
             Point2D<float> p = elem.data();
             p.x += params.delta;
-            pairs.emplace_back(elem.time(), p);
+            builder.appendWithEntityId(elem.time(), p, elem.id());
         }
     } else {
         for (auto const elem: src.elements()) {
             Point2D<float> p = elem.data();
             p.y += params.delta;
-            pairs.emplace_back(elem.time(), p);
+            builder.appendWithEntityId(elem.time(), p, elem.id());
         }
     }
 
-    auto shifted = std::make_shared<PointData>(std::move(pairs));
-    shifted->setTimeFrame(src.getTimeFrame());
+    auto shifted = std::move(builder).build(src.getTimeFrame());
     shifted->setImageSize(src.getImageSize());
     return shifted;
 }

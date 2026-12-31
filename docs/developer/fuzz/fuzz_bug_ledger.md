@@ -237,3 +237,20 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 - **`FUZZ-015` (`TSNEOperation.cpp`, `TensorTSNE.cpp`):** Tapkee's Barnes-Hut t-SNE hardcodes a 2D `tsne::QuadTree`, causing an ASan `heap-buffer-overflow` when `n_components == 1` or `(theta > 0.0 && n_components != 2)`. Enforced `n_components >= 2`, `(theta == 0.0 || n_components == 2)`, finite `perplexity >= 1.0`, `theta in [0.0, 1.0)`, finite features, and non-zero variance.
 - **`FUZZ-016` (`NormalizeTime.hpp`):** Guarded `shiftDigitalEventSeries` and `normalizeDigitalEventSeriesRelative` against non-empty absolute-time `DigitalEventSeries` lacking an attached `TimeFrame` (produced when `SwindaleEventDetection` runs on an ordinal `TensorData`), preventing a null `TimeFrame` dereference inside `input.view()`.
 - **`FUZZ-017` (`SwindaleEventDetection.{hpp,cpp}`, `MultichannelTemplateRealigner.cpp`):** Added `SwindaleEventDetectionParams::validate() const` capping `window_ms * sampling_rate_hz` discrete sample windows, filtered non-finite samples before `std::nth_element` in `computeChannelMAD`, promoted `V2WeightedCOG` energy accumulation to `double` with `[t_start, t_end]` clamping (fixing `v * v -> +Inf -> Inf/Inf = NaN -> INT64_MIN` signed underflow into `MultichannelTemplateRealigner::computeCrossCorrelation`), and hardened `MultichannelTemplateRealigner` against `int64_t` shift wraparound and `int` window-length overflow.
+- **`FUZZ-018` (`TSNEOperation.cpp`):** Rejected matrices whose observations are identical across rows across differing constant feature columns (preventing `zeroMean` division-by-zero `NaN` corruption in Tapkee's `VpTree::search` / `computeGaussianPerplexity`).
+
+---
+
+### `FUZZ-019` — Counterfactual `PointData` perturbation dropping element `EntityId`s during `CompiledShadowDag` `TensorDesign` replay
+
+- **Status:** `fixed` · **Classification:** `production_bug` (counterfactual identity loss) · **First Seen:** `2026-12-31`
+- **Engine / Target:** `ShadowOracle` / `MetamorphicUncertaintyVerifier`
+- **Fingerprint:** `MetamorphicUncertaintyVerifier::LawU2::PointDataEntityIdDroppedOnPerturbation::EntityTimestamp_input_type_mismatch`
+- **Diagnosed Locations:**
+  - `src/Diagnostics/Perturbations/GaussianPerturbation.cpp` (`perturbPointDataIsotropicGaussian`)
+  - `src/Diagnostics/Perturbations/CoordinateShiftPerturbation.cpp` (`shiftPointDataAxis`)
+- **Root Cause & Trigger Condition:**
+  - Both perturbation functions rebuilt counterfactual `PointData` instances from `std::vector<std::pair<TimeFrameIndex, Point2D<float>>>`, zeroing element `EntityId`s to `EntityId{0}` on non-zero-noise draws/shifts. Replaying a `TensorDesign` with `RowSourceKind::DataContainer` over that `PointData` degraded `RowType::EntityId` rows to `RowType::Ordinal` and failed `EntityTimestamp` column steps.
+- **Resolution & Regression Test:**
+  - Migrated `perturbPointDataIsotropicGaussian` and `shiftPointDataAxis` to `PointData::builder()` + `appendWithEntityId(elem.time(), p, elem.id())`, preserving 1:1 element `EntityId`s on detached overlay payloads with zero `EntityRegistry` allocations.
+  - Regression test: `tests/Entity/oracle_v2/MetamorphicUncertaintyVerifier.test.cpp` (`kp1_entity_rows_td`).

@@ -6,6 +6,7 @@
 
 #include "Commands/register_core_commands.hpp"
 #include "DataSynthesizer/register_datasynthesizer_commands.hpp"
+#include "Diagnostics/register_diagnostics_commands.hpp"
 #include "TensorDesign/register_tensordesign_commands.hpp"
 #include "TransformsV2/register_transformsv2_commands.hpp"
 
@@ -719,6 +720,23 @@ namespace {
                     {"output_time_key", FuzzFieldBinding{.role = FuzzFieldRole::ExistingTimeKey}}}});
 
     cat.registerCommand(CommandFuzzSpec{
+            .command_name = "PropagateUncertainty",
+            .contract_spec =
+                    CommandContractSpec{
+                            .contract = IdentityContract::DerivedTransformMapping,
+                            .scope_kind = ContractScopeKind::DerivedOutput,
+                            .primary_key_field = "output_key",
+                            .secondary_output_key_field = "output_draws_key",
+                            .upstream_key_fields = {"target_key"}},
+            .field_bindings = {
+                    {"target_key",
+                     FuzzFieldBinding{
+                             .role = FuzzFieldRole::ExistingDataKey,
+                             .allowed_data_types = {DM_DataType::Analog, DM_DataType::Tensor}}},
+                    {"output_key", FuzzFieldBinding{.role = FuzzFieldRole::TargetDataKey}},
+                    {"output_draws_key", FuzzFieldBinding{.role = FuzzFieldRole::TargetDataKey}}}});
+
+    cat.registerCommand(CommandFuzzSpec{
             .command_name = "ForEachKey",
             .contract_spec =
                     CommandContractSpec{
@@ -759,6 +777,7 @@ void registerAllEnrolledCommandLibraries() {
     Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
     Neuralyzer::Transforms::V2::register_transformsv2_commands();
     Neuralyzer::TensorDesign::register_tensordesign_commands();
+    Neuralyzer::Diagnostics::register_diagnostics_commands();
 }
 
 }// namespace Neuralyzer::Entity::OracleV2
