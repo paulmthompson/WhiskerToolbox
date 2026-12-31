@@ -48,6 +48,14 @@ Defining gaps solely in `ClockTicks` does **not** eliminate `TimeFrameIndex` or 
 3. **Explicit Discrete Sample-Index Operations:**
    A transform or user option that deliberately operates on array/row order (e.g., an explicitly requested `StorageIndex` row-shift on ordinal tables) is orthogonal to physical continuity. Whenever an algorithm ignores `ClockTicks` gaps, it must declare that fact explicitly to `TransformCouplingCatalog` rather than masquerading as a bounded physical-time stencil.
 
+### Tier-1 Temporal Container `ClockTicks` Interface Summary
+
+All eight Tier-1 temporal container types (`AnalogTimeSeries`, `RaggedAnalogTimeSeries`, `DigitalEventSeries`, `DigitalIntervalSeries`, `PointData`, `LineData`, `MaskData`, and timed `TensorData`) plus Tier-2 `GatherResult` (`ClockTicksViewableDataType`) enforce physical `ClockTicks` / `ClockTicksInterval` at public object boundaries (privatizing naked `TimeFrameIndex` query, `createView`, and mutator overloads):
+
+- **`AnalogTimeSeries`:** `getAtTime(ClockTicks, ClockLookupMode = Nearest)`, zero-copy `getDataInRange(ClockTicksInterval)`, lazy `viewInRange(ClockTicksInterval)` yielding physical `ClockTicksValuePoint` (`time() : ClockTicks`, `value() : float`), `getTimeValueSpanInRange(ClockTicksInterval)`, and `createView(source, ClockTicksInterval)`.
+- **`DigitalEventSeries` & `DigitalIntervalSeries`:** `view()` / `viewInRange(ClockTicksInterval)` yielding `ClockTicks` / `ClockTicksInterval`, `hasIntervalAtTime(ClockTicks)`, `createView(source, ClockTicksInterval)`, receipt-returning `*WithReceipt` mutations, and explicit storage seams (`getStoredEvent`, `getStoredInterval`, `storageTimeBounds()`) strictly for persistence and `DerivedTimeFrame`.
+- **`RaggedTimeSeries` (`PointData`, `LineData`, `MaskData`, `RaggedAnalogTimeSeries`):** `getAtTime(ClockTicks, ClockLookupMode)`, `getSpanAtTime(ClockTicks, ClockLookupMode)`, `getEntityIdsAtTime(ClockTicks, ClockLookupMode)`, `createView(source, ClockTicksInterval)`, and zero-copy unbound bulk construction via `Derived::builder()`.
+
 ---
 
 ## 3. Canonical Continuity Model (`ClockTicks` Contiguous Segmentation)

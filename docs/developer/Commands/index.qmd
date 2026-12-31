@@ -12,7 +12,7 @@ atomically.
 ## Source Location
 
 - Core command library: `src/Commands/` (standalone static library)
-  - `src/Commands/Core/` — framework: `ICommand`, `CommandFactory`, `CommandRegistry`, `CommandRecorder`, `SequenceExecution`, `Validation`, `VariableSubstitution`
+  - `src/Commands/Core/` — framework: `ICommand`, `ICommandObserver`, `CommandDispatcher`, `CommandFactory`, `CommandRegistry`, `CommandRecorder`, `SequenceExecution`, `Validation`, `VariableSubstitution`
   - `src/Commands/IO/` — persistence commands: `SaveData`, `LoadData`, `SavePathResolver`
   - `src/Commands/DataObjects/` — type-specific mutation commands (e.g. `AddInterval`, `SetEventAtTime`, `ClearLineDataAtTime`)
   - `src/Commands/` (root) — range/meta commands: `MoveByTimeRange`, `CopyByTimeRange`, `ForEachKey`, `AdvanceFrame`
@@ -149,6 +149,8 @@ global `CommandStack`. This would be an EditorState feature, not a command archi
 | Component | Location | Qt dependency? |
 |-----------|----------|---------------|
 | `ICommand`, `CommandResult`, `CommandContext` | `src/Commands/Core/` | **No** |
+| `ICommandObserver`, `CommandObserverHub`, `CommandRecorder`, `CommandDispatcher` | `src/Commands/Core/` | **No** |
+| `WorkspaceCommandObserver` | `src/WhiskerToolbox/StateManagement/` | Yes |
 | `CommandDescriptor`, `CommandSequenceDescriptor` | `src/Commands/Core/` | **No** |
 | Concrete commands (`MoveByTimeRange`, `AddInterval`, etc.) | `src/Commands/` | **No** |
 | IO commands (`SaveData`, `LoadData`) | `src/Commands/IO/` | **No** |

@@ -22,6 +22,14 @@ auto series = DigitalIntervalSeries::createOverlapping(std::vector<Interval>{...
 
 Layout propagates through `materialize()` and `createView()`. Owning storage's disjoint hint is synced via `DigitalIntervalSeries::_syncStorageDisjointHint()`.
 
+## Physical `ClockTicks` Public Surface (`DigitalEventSeries` & `DigitalIntervalSeries`)
+
+Live temporal queries, views, and mutators on both `DigitalEventSeries` and `DigitalIntervalSeries` accept physical `ClockTicks` / `ClockTicksInterval` exclusively (`TimeIndexAndFrame` is retired and naked `TimeFrameIndex` / `TimeFrameInterval` mutators and range queries are `private`):
+
+- **Live Queries & Views:** `view()` and `viewInRange(ClockTicksInterval)` project through `_time_frame` into `ClockTicks` / `ClockTicksInterval`; `hasIntervalAtTime(ClockTicks)` and `createView(source, ClockTicksInterval)` resolve inclusive physical ranges against `_time_frame` (1:1 fallback when unbound; empty on 0-frame clocks or inverted intervals).
+- **Receipt-Returning Entity Mutations:** Cross-container and subset operations use receipt-returning APIs (`moveByEntityIdsWithReceipt`, `copyByEntityIdsWithReceipt`, `deleteByEntityIdsWithReceipt`) resolving clock conversions internally via target/source `_time_frame`s.
+- **Explicit Storage-Index Seams:** Raw storage-index accessors (`getStoredEvent(i)`, `getStoredInterval(i)`, `getStoredOverlappingRange(start, end)`, `storageTimeBounds()`) exist strictly for serialization and synthetic `TimeFrame` derivation (`DerivedTimeFrame`).
+
 ## Mutation APIs
 
 - `setEventAtTime()` / `setEventsAtTimes()` require `Disjoint` layout (debug `assert`).
