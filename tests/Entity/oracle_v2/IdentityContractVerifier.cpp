@@ -1408,6 +1408,11 @@ void verifyBucket6DerivedTransformMapping(
         return;
     }
 
+    std::string const & secondary_output_key =
+            (!scope.secondary_output_key.empty() && scope.secondary_output_key != output_key)
+                    ? scope.secondary_output_key
+                    : std::string{};
+
     for (std::string const & up_key: scope.upstream_keys) {
         auto const it_up_b = before.containers_by_key.find(up_key);
         auto const it_up_a = after.containers_by_key.find(up_key);
@@ -1416,54 +1421,45 @@ void verifyBucket6DerivedTransformMapping(
                     report,
                     "DerivedTransformMapping upstream input '" + up_key +
                             "' missing in S_before or S_after");
-        } else if (up_key != output_key && it_up_a->second != it_up_b->second) {
+        } else if (up_key != output_key && up_key != secondary_output_key &&
+                   it_up_a->second != it_up_b->second) {
             addViolation(
                     report,
                     "DerivedTransformMapping mutated upstream input container '" + up_key + "'");
         }
     }
 
-    auto const it_out_a = after.containers_by_key.find(output_key);
-    if (it_out_a == after.containers_by_key.end()) {
-        addViolation(
-                report,
-                "DerivedTransformMapping output container '" + output_key + "' missing in S_after");
-        return;
+    std::vector<std::string> output_keys{output_key};
+    if (!secondary_output_key.empty()) {
+        output_keys.push_back(secondary_output_key);
     }
 
-    auditBystanderContainersUnchanged(before, after, output_key, {}, report);
+    for (std::string const & out_k: output_keys) {
+        if (!after.containers_by_key.contains(out_k)) {
+            addViolation(
+                    report,
+                    "DerivedTransformMapping output container '" + out_k + "' missing in S_after");
+            return;
+        }
+    }
+
+    auditBystanderContainersUnchanged(before, after, output_key, secondary_output_key, report);
 
     std::vector<EntityId> minted_ids;
     std::vector<EntityId> replaced_lost_ids;
-    auto const it_out_b = before.containers_by_key.find(output_key);
-    if (it_out_b == before.containers_by_key.end()) {
+    bool any_output_overwritten = false;
+
+    for (std::string const & out_k: output_keys) {
+        auto const it_out_a = after.containers_by_key.find(out_k);
+        auto const it_out_b = before.containers_by_key.find(out_k);
+
         if (it_out_a->second.is_owning) {
-            minted_ids = it_out_a->second.sorted_unique_ids;
+            for (EntityId const eid: it_out_a->second.sorted_unique_ids) {
+                insertSortedUnique(minted_ids, eid);
+            }
         }
-        RegistrySlotSnapshot const * prev_c_slot = before.findRegistrySlot(it_out_a->second.container_id);
-        bool const was_live_unnamed_preview =
-                prev_c_slot != nullptr &&
-                prev_c_slot->alive &&
-                prev_c_slot->kind == EntityKind::ContainerEntity &&
-                before.registryOwnerKey(it_out_a->second.container_id).empty();
-        if (!was_live_unnamed_preview) {
-            insertSortedUnique(minted_ids, it_out_a->second.container_id);
-        }
-        if (!diff.newly_tombstoned_in_registry.empty()) {
-            addViolation(
-                    report,
-                    "DerivedTransformMapping creating new container '" + output_key +
-                            "' unexpectedly tombstoned EntityIds");
-        }
-    } else {
-        // Mode 3 wholesale overwrite of existing output_key
-        if (it_out_a->second.is_owning) {
-            minted_ids = it_out_a->second.sorted_unique_ids;
-        }
-        if (it_out_b->second.is_owning) {
-            replaced_lost_ids = it_out_b->second.sorted_unique_ids;
-        }
-        if (it_out_a->second.container_id != it_out_b->second.container_id) {
+
+        if (it_out_b == before.containers_by_key.end()) {
             RegistrySlotSnapshot const * prev_c_slot =
                     before.findRegistrySlot(it_out_a->second.container_id);
             bool const was_live_unnamed_preview =
@@ -1474,8 +1470,38 @@ void verifyBucket6DerivedTransformMapping(
             if (!was_live_unnamed_preview) {
                 insertSortedUnique(minted_ids, it_out_a->second.container_id);
             }
-            insertSortedUnique(replaced_lost_ids, it_out_b->second.container_id);
+        } else {
+            // Mode 3 wholesale overwrite of existing out_k
+            any_output_overwritten = true;
+            if (it_out_b->second.is_owning) {
+                for (EntityId const eid: it_out_b->second.sorted_unique_ids) {
+                    insertSortedUnique(replaced_lost_ids, eid);
+                }
+            }
+            if (it_out_a->second.container_id != it_out_b->second.container_id) {
+                RegistrySlotSnapshot const * prev_c_slot =
+                        before.findRegistrySlot(it_out_a->second.container_id);
+                bool const was_live_unnamed_preview =
+                        prev_c_slot != nullptr &&
+                        prev_c_slot->alive &&
+                        prev_c_slot->kind == EntityKind::ContainerEntity &&
+                        before.registryOwnerKey(it_out_a->second.container_id).empty();
+                if (!was_live_unnamed_preview) {
+                    insertSortedUnique(minted_ids, it_out_a->second.container_id);
+                }
+                insertSortedUnique(replaced_lost_ids, it_out_b->second.container_id);
+            }
         }
+    }
+
+    if (!any_output_overwritten) {
+        if (!diff.newly_tombstoned_in_registry.empty()) {
+            addViolation(
+                    report,
+                    "DerivedTransformMapping creating new container '" + output_key +
+                            "' unexpectedly tombstoned EntityIds");
+        }
+    } else {
         for (EntityId const lost_id: replaced_lost_ids) {
             if (!after.registry_slots_by_id.empty() &&
                 !std::ranges::binary_search(diff.newly_tombstoned_in_registry, lost_id)) {
@@ -1506,7 +1532,10 @@ void verifyBucket6DerivedTransformMapping(
 
     auditClockTransitions(scope, before, after, diff, ledger_through_before, report);
     auditGroupMembershipBounds(before, after, replaced_lost_ids, {}, report);
-    auditTargetRegistrySlots(after, output_key, it_out_a->second, scope, report);
+    for (std::string const & out_k: output_keys) {
+        auditTargetRegistrySlots(
+                after, out_k, after.containers_by_key.at(out_k), scope, report);
+    }
 }
 
 }// namespace

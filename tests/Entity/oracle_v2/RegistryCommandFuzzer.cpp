@@ -4,6 +4,7 @@
  */
 #include "oracle_v2/RegistryCommandFuzzer.hpp"
 
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "Commands/Core/CommandContext.hpp"
 #include "Commands/Core/CommandDescriptor.hpp"
 #include "Commands/Core/ICommand.hpp"
@@ -16,6 +17,9 @@
 #include "DataSynthesizer/register_datasynthesizer_commands.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityInvariantChecker.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "TensorDesign/TensorDesignBuilder.hpp"
+#include "TensorDesign/TensorDesignSpec.hpp"
 #include "TimeController/TimeController.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TransformsV2/register_transformsv2_commands.hpp"
@@ -152,6 +156,19 @@ void seedFuzzWorkspace(DataManager & dm, std::mt19937_64 & rng) {
         if (cid.isValid() && fast_clk_id.isValid()) {
             (void) dm.setTimeKey(cid, fast_clk_id);
         }
+    }
+
+    if (auto const ana_keys = dm.getKeys<AnalogTimeSeries>(); !ana_keys.empty()) {
+        Neuralyzer::TensorDesign::DesignSpec seed_spec;
+        seed_spec.tensor_key = "seed_derived_td";
+        seed_spec.output_time_key = "time";
+        seed_spec.row_source = {
+                .kind = Neuralyzer::TensorDesign::RowSourceKind::TimeFrame,
+                .time_key = "time"};
+        seed_spec.columns.push_back(Neuralyzer::TensorDesign::ColumnSpec{
+                .name = "ana_col",
+                .source_key = ana_keys.front()});
+        (void) Neuralyzer::TensorDesign::populateDataManager(dm, seed_spec);
     }
 
     auto * gm = dm.getEntityGroupManager();
@@ -448,6 +465,9 @@ void runFuzzSeed(
         } else if (info.name == "BuildTensorDesign") {
             raw_params_json = synthesizeBuildTensorDesignCommandJson(
                     *dm, scratch_pool, rng, symbol_serial, fctx.config.negative_fault_probability);
+        } else if (info.name == "PropagateUncertainty") {
+            raw_params_json = synthesizePropagateUncertaintyCommandJson(
+                    *dm, rng, symbol_serial, fctx.config.negative_fault_probability);
         } else if (info.name == "ForEachKey") {
             raw_params_json = synthesizeForEachKeyCommandJson(
                     *dm, scratch_pool, rng, symbol_serial, fctx.config.negative_fault_probability);
@@ -547,6 +567,44 @@ void runFuzzSeed(
                 if (!meta_rep.ok) {
                     fail_seed(step, info.name, "metamorphic", meta_rep.formatReport());
                     return;
+                }
+            }
+        }
+
+        if (seq_res.result.success && info.name == "PropagateUncertainty" &&
+            !seq_res.result.affected_keys.empty()) {
+            if (EntityRegistry const * reg = dm->getEntityRegistry(); reg != nullptr) {
+                for (std::string const & out_k: seq_res.result.affected_keys) {
+                    EntityId const out_cid = dm->resolveDataKey(out_k);
+                    auto const prod = reg->findProducerOp(
+                            VersionedEntityId{.id = out_cid, .version = 0U});
+                    if (!out_cid.isValid() || !prod.has_value() || prod->steps.empty() ||
+                        prod->steps.front().operation_name != "PropagateUncertainty" ||
+                        prod->inputs.empty()) {
+                        fail_seed(
+                                step,
+                                info.name,
+                                "provenance",
+                                "PropagateUncertainty output '" + out_k +
+                                        "' missing committed 'PropagateUncertainty' OpNode");
+                        return;
+                    }
+                    VersionedEntityId const target_vid = prod->inputs.front().source;
+                    if (reg->isAlive(target_vid.id) &&
+                        reg->editVersion(target_vid.id) == target_vid.version) {
+                        auto const consumers =
+                                reg->findConsumerOps(target_vid, "PropagateUncertainty");
+                        bool const found = std::ranges::any_of(
+                                consumers, [&](auto const & op) { return op.op_id == prod->op_id; });
+                        if (!found) {
+                            fail_seed(
+                                    step,
+                                    info.name,
+                                    "provenance",
+                                    "EntityRegistry::findConsumerOps failed to index live PropagateUncertainty OpNode on target");
+                            return;
+                        }
+                    }
                 }
             }
         }
@@ -679,6 +737,10 @@ std::vector<std::string> validateEnrolledCommandSpecs(
                 break;
             case ContractScopeKind::DerivedOutput:
                 require_schema_field(spec.primary_key_field, "primary_key_field");
+                if (!spec.secondary_output_key_field.empty()) {
+                    require_schema_field(
+                            spec.secondary_output_key_field, "secondary_output_key_field");
+                }
                 for (std::string const & up: spec.upstream_key_fields) {
                     require_schema_field(up, "upstream_key_fields");
                 }
@@ -718,6 +780,12 @@ ResolvedCommandContract resolveCommandContract(
     std::string primary_val = extractJsonStringField(obj, spec.primary_key_field);
     if (primary_val.empty() && info.name == "BuildTensorDesign") {
         primary_val = resolveBuildTensorDesignPrimaryKey(obj);
+    }
+    std::string secondary_output_val =
+            extractJsonStringField(obj, spec.secondary_output_key_field);
+    if (primary_val.empty() && !secondary_output_val.empty()) {
+        primary_val = std::move(secondary_output_val);
+        secondary_output_val.clear();
     }
     std::string const secondary_val = extractJsonStringField(obj, spec.secondary_key_field);
 
@@ -835,6 +903,9 @@ ResolvedCommandContract resolveCommandContract(
             }
             out.exec_scope =
                     ContractTargetScope::forDerived(primary_val, std::move(upstreams), info.name);
+            if (!secondary_output_val.empty() && secondary_output_val != primary_val) {
+                out.exec_scope.secondary_output_key = std::move(secondary_output_val);
+            }
             out.undo_scope = ContractTargetScope::forTarget(primary_val, undo_label);
             if (!primary_exists) {
                 out.undo_scope.allow_primary_container_removal = true;

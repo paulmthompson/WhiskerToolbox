@@ -41,8 +41,6 @@ add_library(Diagnostics STATIC
     Sampling/ParameterPerturbation.cpp
     ShadowDag/CompiledShadowDag.hpp
     ShadowDag/CompiledShadowDag.cpp
-    Uncertainty/UncertaintyStore.hpp
-    Uncertainty/UncertaintyStore.cpp
     register_diagnostics_commands.hpp
     register_diagnostics_commands.cpp
 )

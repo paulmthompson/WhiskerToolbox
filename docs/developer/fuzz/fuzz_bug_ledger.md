@@ -1,7 +1,7 @@
 # Fuzzing Bug Ledger & Triage Protocol
 
 > **Machine-Readable Backing File:** [`tests/fuzz/bug_ledger.json`](../../../tests/fuzz/bug_ledger.json)  
-> **Related Docs:** [Nightly Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md) · [Completed Phases (N1–N4)](nightly_fuzzing_ci_completed.md) · [Fuzz Testing Overview](fuzzing.qmd) · [`ShadowOracle` v2 Roadmap](../Entity/shadow_oracle_v2_roadmap.md)
+> **Related Docs:** [Nightly Fuzzing CI Roadmap](nightly_fuzzing_ci_roadmap.md) · [Completed Phases (N1–N4)](nightly_fuzzing_ci_completed.md) · [Fuzz Testing Overview](fuzzing.qmd) · [Entity Invariant Checker & `ShadowOracle` Harness](../DataManager/Entity/EntityInvariantChecker.qmd)
 
 ---
 
@@ -51,6 +51,12 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 | **`FUZZ-015`** | 🟢 `fixed` | `production_bug` | `FuzzTest` / `fuzz_transforms_v2_execution` | `TSNEOperation.cpp`, `TensorTSNE.cpp` | Tapkee's hardcoded 2D `tsne::QuadTree` suffered ASan `heap-buffer-overflow` when `n_components == 1` or `theta > 0 && n_components != 2` (plus unguarded non-finite/zero-variance inputs) (`49ee14b032`) | `TensorTSNE.test.cpp` (`rejects 1D or non-2D Barnes-Hut dimensions safely without quadtree overflow`) |
 | **`FUZZ-016`** | 🟢 `fixed` | `production_bug` | `FuzzTest` / `fuzz_transforms_v2_execution` | `NormalizeTime.hpp` | `shiftDigitalEventSeries` / `normalizeDigitalEventSeriesRelative` dereferenced null `TimeFrame` via `input.view()` when chained after `SwindaleEventDetection` on ordinal `TensorData` (`SEGV`) (`49ee14b032`) | `NormalizeTime.test.cpp` (`rejects non-empty absolute series lacking a TimeFrame`) |
 | **`FUZZ-017`** | 🟢 `fixed` | `production_bug` | `FuzzTest` / `fuzz_transforms_v2_execution` | `SwindaleEventDetection.{hpp,cpp}`, `MultichannelTemplateRealigner.cpp` | Unbounded `window_ms * sampling_rate_hz` sample windows (hang/overflow) and `float32` `v * v` overflow in `V2WeightedCOG` (`Inf/Inf = NaN -> INT64_MIN` underflowing `shifted_center` into ASan `heap-buffer-overflow` at `MultichannelTemplateRealigner.cpp:98`) (`49ee14b032`) | `SwindaleEventDetection.test.cpp` (`validates extreme window parameters and large float amplitudes`) |
+| **`FUZZ-018`** | 🟢 `fixed` | `production_bug` | `FuzzTest` / `fuzz_transforms_v2_execution` | `TSNEOperation.cpp` | Identical observations across differing constant features caused `zeroMean` division-by-zero `NaN` corruption and OOB `distances[m + 1]` abort in Tapkee `VpTree` | `TSNEOperation.test.cpp` (`rejects identical observations with distinct constant features`) |
+| **`FUZZ-019`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `MetamorphicUncertaintyVerifier` | `GaussianPerturbation.cpp`, `CoordinateShiftPerturbation.cpp` | Counterfactual `PointData` perturbation dropped element `EntityId`s (`EntityId{0}`), degrading `RowType::EntityId` `TensorDesign` rows to `Ordinal` during shadow-DAG replay | `MetamorphicUncertaintyVerifier.test.cpp` (`kp1_entity_rows_td`) |
+| **`FUZZ-020`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `RegistryCommandFuzzer` | `RowSourceExtractor.cpp`, `BulkSeriesSampler.cpp` | Out-of-bounds `TimeFrameIndex` in `DigitalEventSeries` / `DigitalIntervalSeries` row extraction fell through `TimeFrame::getTimeAtIndex()` to `ClockTicks{0}`, silently aliasing out-of-range rows to `t=0` | `test_compiled_tensor_design_plan.cpp` (`Out-of-bounds event/interval rows emit unresolved sentinels and ContainerCohort omits bogus 1:1 root mapping`) |
+| **`FUZZ-021`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TensorDesignFuzzCoverage` | `CompiledRowSource.cpp`, `MetamorphicLineageVerifier.cpp` | `ContainerCohort` emitted `AffineBijection1To1` over `N` slot-0 containers, fabricating cross-container flat-index pairs in `resolveElementToRoots()` and breaking 2-hop cohort Law M1 verification | `test_compiled_tensor_design_plan.cpp` & `MetamorphicLineageVerifier.test.cpp` (`2-hop ContainerCohort -> TensorImputeShortGaps`) |
+| **`FUZZ-022`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `RegistryCommandFuzzer` | `SegmentedExecution.hpp`, `ImputeShortGaps.cpp`, `TensorToAnalog.cpp`, `TensorThreePointAngle.cpp` | `RowType::TimeFrameIndex` transforms preferred container `getTimeFrame()` over authoritative `rows().timeFrame()`, introducing spurious gaps under mismatched `output_time_key` | `TensorTemporalNeighbors.test.cpp` (`prefers RowDescriptor TimeFrame over mismatched container TimeFrame`) |
+| **`FUZZ-023`** | 🟢 `fixed` | `production_bug` | `ShadowOracle` / `TensorDesignFuzzCoverage` | `GatherPipelineExecutor.cpp`, `CompiledColumn.cpp` | Single-row `NullContainerOutput` in `executeGatheredRows()` / `CohortScalarColumn` aborted the entire column, poisoning sibling rows with `NaN` under lazy evaluation | `test_compiled_tensor_design_plan.cpp` (`Out-of-bounds event/interval rows emit unresolved sentinels and ContainerCohort omits bogus 1:1 root mapping`) |
 
 ---
 
@@ -237,3 +243,29 @@ Every failure reported by `ShadowOracle` or Google `FuzzTest` follows a 5-stage 
 - **`FUZZ-015` (`TSNEOperation.cpp`, `TensorTSNE.cpp`):** Tapkee's Barnes-Hut t-SNE hardcodes a 2D `tsne::QuadTree`, causing an ASan `heap-buffer-overflow` when `n_components == 1` or `(theta > 0.0 && n_components != 2)`. Enforced `n_components >= 2`, `(theta == 0.0 || n_components == 2)`, finite `perplexity >= 1.0`, `theta in [0.0, 1.0)`, finite features, and non-zero variance.
 - **`FUZZ-016` (`NormalizeTime.hpp`):** Guarded `shiftDigitalEventSeries` and `normalizeDigitalEventSeriesRelative` against non-empty absolute-time `DigitalEventSeries` lacking an attached `TimeFrame` (produced when `SwindaleEventDetection` runs on an ordinal `TensorData`), preventing a null `TimeFrame` dereference inside `input.view()`.
 - **`FUZZ-017` (`SwindaleEventDetection.{hpp,cpp}`, `MultichannelTemplateRealigner.cpp`):** Added `SwindaleEventDetectionParams::validate() const` capping `window_ms * sampling_rate_hz` discrete sample windows, filtered non-finite samples before `std::nth_element` in `computeChannelMAD`, promoted `V2WeightedCOG` energy accumulation to `double` with `[t_start, t_end]` clamping (fixing `v * v -> +Inf -> Inf/Inf = NaN -> INT64_MIN` signed underflow into `MultichannelTemplateRealigner::computeCrossCorrelation`), and hardened `MultichannelTemplateRealigner` against `int64_t` shift wraparound and `int` window-length overflow.
+- **`FUZZ-018` (`TSNEOperation.cpp`):** Rejected matrices whose observations are identical across rows across differing constant feature columns (preventing `zeroMean` division-by-zero `NaN` corruption in Tapkee's `VpTree::search` / `computeGaussianPerplexity`).
+
+---
+
+### `FUZZ-019` — Counterfactual `PointData` perturbation dropping element `EntityId`s during `CompiledShadowDag` `TensorDesign` replay
+
+- **Status:** `fixed` · **Classification:** `production_bug` (counterfactual identity loss) · **First Seen:** `2026-12-31`
+- **Engine / Target:** `ShadowOracle` / `MetamorphicUncertaintyVerifier`
+- **Fingerprint:** `MetamorphicUncertaintyVerifier::LawU2::PointDataEntityIdDroppedOnPerturbation::EntityTimestamp_input_type_mismatch`
+- **Diagnosed Locations:**
+  - `src/Diagnostics/Perturbations/GaussianPerturbation.cpp` (`perturbPointDataIsotropicGaussian`)
+  - `src/Diagnostics/Perturbations/CoordinateShiftPerturbation.cpp` (`shiftPointDataAxis`)
+- **Root Cause & Trigger Condition:**
+  - Both perturbation functions rebuilt counterfactual `PointData` instances from `std::vector<std::pair<TimeFrameIndex, Point2D<float>>>`, zeroing element `EntityId`s to `EntityId{0}` on non-zero-noise draws/shifts. Replaying a `TensorDesign` with `RowSourceKind::DataContainer` over that `PointData` degraded `RowType::EntityId` rows to `RowType::Ordinal` and failed `EntityTimestamp` column steps.
+- **Resolution & Regression Test:**
+  - Migrated `perturbPointDataIsotropicGaussian` and `shiftPointDataAxis` to `PointData::builder()` + `appendWithEntityId(elem.time(), p, elem.id())`, preserving 1:1 element `EntityId`s on detached overlay payloads with zero `EntityRegistry` allocations.
+  - Regression test: `tests/Entity/oracle_v2/MetamorphicUncertaintyVerifier.test.cpp` (`kp1_entity_rows_td`).
+
+---
+
+### `FUZZ-020`..`FUZZ-023` — Stage 1 `TensorDesign` & `RegistryCommandFuzzer` Burn Findings
+
+- **`FUZZ-020` (`RowSourceExtractor.cpp`, `BulkSeriesSampler.cpp`):** Bounds-checked bound-clock `TimeFrameIndex` extraction for `DigitalEventSeries`, `DigitalIntervalSeries`, and `TimeIndexStorage` row sources so out-of-range indices after clock truncation emit `kUnresolvedSentinelTick` (`INT64_MIN`) / canonical inverted intervals (`{1, 0}`) instead of silently aliasing to `ClockTicks{0}`, and guarded `INT64_MIN` in `BulkSeriesSampler` when `series_tf == nullptr`.
+- **`FUZZ-021` (`CompiledRowSource.cpp`, `MetamorphicLineageVerifier.cpp`):** Changed `ContainerCohort` row provenance from `AffineBijection1To1` to empty `PiecewiseRunMap{}` (preventing fabricated cross-container `(member_k, j)` root mappings) and added multi-hop `ContainerCohort` resolution in `MetamorphicLineageVerifier`.
+- **`FUZZ-022` (`SegmentedExecution.hpp`, `ImputeShortGaps.cpp`, `TensorToAnalog.cpp`, `TensorThreePointAngle.cpp`):** Preferred `input.rows().timeFrame()` over `input.getTimeFrame()` for `RowType::TimeFrameIndex` tensors so a mismatched container `output_time_key` cannot inject spurious temporal gaps.
+- **`FUZZ-023` (`GatherPipelineExecutor.cpp`, `CompiledColumn.cpp`):** Degraded per-row `NullContainerOutput` in `executeGatheredRows()` and `CohortScalarColumn` to `quiet_NaN` instead of aborting the whole column and poisoning sibling rows.

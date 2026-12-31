@@ -5,15 +5,21 @@
 
 #include "oracle_v2/ScratchPipelineSynthesizer.hpp"
 
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "Commands/Core/CommandDescriptor.hpp"
 #include "Commands/ForEachKey.hpp"
 #include "DataManager.hpp"
+#include "DataManager/Replay/OverlayPayloadProvider.hpp"
 #include "DataManager/utils/ContainerTypeIndex.hpp"
 #include "DataManager/utils/DataTypeIndexBridge.hpp"
+#include "Diagnostics/Commands/PropagateUncertainty.hpp"
+#include "Diagnostics/ShadowDag/CompiledShadowDag.hpp"
 #include "Entity/EntityRegistry.hpp"
+#include "Points/Point_Data.hpp"
 #include "TensorDesign/Commands/BuildTensorDesign.hpp"
 #include "TensorDesign/CompiledTensorDesignPlan.hpp"
 #include "TensorDesign/TensorDesignSpec.hpp"
+#include "Tensors/TensorData.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TransformsV2/Commands/RunTransformsV2Pipeline.hpp"
 #include "TransformsV2/Commands/RunTransformsV2PipelineAtTime.hpp"
@@ -715,6 +721,241 @@ std::string synthesizeBuildTensorDesignCommandJson(
             break;
         default:
             params.inline_design_json = spec_json;
+            break;
+    }
+
+    return rfl::json::write(params);
+}
+
+std::string synthesizePropagateUncertaintyCommandJson(
+        DataManager & dm,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_symbol_serial,
+        double const negative_fault_probability) {
+    using Neuralyzer::Diagnostics::CompiledShadowDag;
+    using Neuralyzer::Entity::Lineage::OpInputKind;
+
+    std::uniform_real_distribution<double> u01(0.0, 1.0);
+    bool const inject_fault = (u01(rng) < negative_fault_probability);
+
+    auto const all_live = collectNonMediaLiveContainers(dm);
+    EntityRegistry const * reg = dm.getEntityRegistry();
+
+    auto is_perturbable_live_root = [&](EntityId const cid) -> bool {
+        if (!cid.isValid() || !dm.hasData(cid)) {
+            return false;
+        }
+        switch (dm.getType(cid)) {
+            case DM_DataType::Points: {
+                auto const p = dm.getData<PointData>(cid);
+                return p != nullptr && p->getTotalEntryCount() > 0U;
+            }
+            case DM_DataType::Analog: {
+                auto const a = dm.getData<AnalogTimeSeries>(cid);
+                return a != nullptr && a->getNumSamples() > 0U;
+            }
+            case DM_DataType::Tensor: {
+                auto const t = dm.getData<TensorData>(cid);
+                return t != nullptr && t->ndim() == 2U && t->numRows() > 0U &&
+                       t->numColumns() > 0U;
+            }
+            default:
+                return false;
+        }
+    };
+
+    struct UncertaintyCandidate {
+        std::string target_key;
+        EntityId target_id{0};
+        std::size_t num_cols = 1U;
+        std::vector<std::string> root_keys;
+        std::vector<EntityId> root_ids;
+        bool has_temporal_or_global_coupling = false;
+    };
+
+    std::vector<UncertaintyCandidate> candidates;
+    if (reg != nullptr) {
+        for (LiveContainerEntry const & entry: all_live) {
+            std::size_t target_cols = 0U;
+            if (entry.data_type == DM_DataType::Analog) {
+                auto const a = dm.getData<AnalogTimeSeries>(entry.container_id);
+                if (a == nullptr || a->getNumSamples() == 0U) {
+                    continue;
+                }
+                target_cols = 1U;
+            } else if (entry.data_type == DM_DataType::Tensor) {
+                auto const t = dm.getData<TensorData>(entry.container_id);
+                if (t == nullptr || t->ndim() != 2U || t->numRows() == 0U ||
+                    t->numColumns() == 0U) {
+                    continue;
+                }
+                target_cols = t->numColumns();
+            } else {
+                continue;
+            }
+
+            auto const prod = reg->findProducerOp(
+                    VersionedEntityId{.id = entry.container_id, .version = 0U});
+            if (!prod.has_value() || prod->steps.empty() ||
+                prod->steps.front().operation_name == "PropagateUncertainty") {
+                continue;
+            }
+
+            std::vector<VersionedEntityId> queue{
+                    VersionedEntityId{.id = entry.container_id, .version = 0U}};
+            std::vector<EntityId> visited{entry.container_id};
+            std::vector<EntityId> candidate_roots;
+
+            while (!queue.empty()) {
+                VersionedEntityId const cur = queue.back();
+                queue.pop_back();
+                auto const op = reg->findProducerOp(cur);
+                if (!op.has_value()) {
+                    continue;
+                }
+                for (auto const & in_edge: op->inputs) {
+                    if (in_edge.kind != OpInputKind::DataContainer ||
+                        !in_edge.source.id.isValid()) {
+                        continue;
+                    }
+                    EntityId const src_id = in_edge.source.id;
+                    if (std::ranges::find(visited, src_id) != visited.end()) {
+                        continue;
+                    }
+                    visited.push_back(src_id);
+                    if (is_perturbable_live_root(src_id) && !reg->containerName(src_id).empty()) {
+                        candidate_roots.push_back(src_id);
+                    }
+                    queue.push_back(in_edge.source);
+                }
+            }
+
+            if (candidate_roots.empty()) {
+                continue;
+            }
+
+            auto const dag_res = CompiledShadowDag::compile(
+                    dm,
+                    VersionedEntityId{.id = entry.container_id, .version = 0U},
+                    candidate_roots);
+            if (!dag_res.has_value()) {
+                continue;
+            }
+            OverlayPayloadProvider probe(&dm);
+            if (!dag_res->evaluateOnce(probe).has_value()) {
+                continue;
+            }
+
+            UncertaintyCandidate cand;
+            cand.target_key = entry.key;
+            cand.target_id = entry.container_id;
+            cand.num_cols = target_cols;
+            cand.has_temporal_or_global_coupling = dag_res->hasTemporalOrGlobalCoupling();
+            for (VersionedEntityId const r_vid: dag_res->matchedRootVids()) {
+                std::string const r_name = reg->containerName(r_vid.id);
+                if (!r_name.empty()) {
+                    cand.root_keys.push_back(r_name);
+                    cand.root_ids.push_back(r_vid.id);
+                }
+            }
+            if (!cand.root_keys.empty()) {
+                candidates.push_back(std::move(cand));
+            }
+        }
+    }
+
+    if (inject_fault || candidates.empty()) {
+        commands::PropagateUncertaintyParams bad;
+        bad.target_key = candidates.empty()
+                                 ? (all_live.empty() ? std::string{"__missing_unc_target__"}
+                                                     : all_live.front().key)
+                                 : candidates.front().target_key;
+        bad.output_key = "unc_bad_" + std::to_string(++next_symbol_serial);
+        bad.num_draws = 4U;
+        bad.root_uncertainties = {
+                commands::RootUncertaintyInput{.data_key = bad.target_key, .isotropic_sd = 0.05}};
+
+        switch (randomIndex(rng, 6U)) {
+            case 0U:
+                bad.target_key = "__missing_unc_target__";
+                break;
+            case 1U:
+                bad.output_key.clear();
+                bad.output_draws_key = std::nullopt;
+                break;
+            case 2U:
+                bad.output_draws_key = bad.output_key;
+                break;
+            case 3U:
+                bad.confidence_level = 1.25;
+                break;
+            case 4U:
+                bad.feature_col = 9999U;
+                break;
+            default:
+                bad.root_uncertainties.clear();
+                break;
+        }
+        return rfl::json::write(bad);
+    }
+
+    UncertaintyCandidate const & cand = candidates[randomIndex(rng, candidates.size())];
+    commands::PropagateUncertaintyParams params;
+    params.target_key = cand.target_key;
+    params.strategy = (!cand.has_temporal_or_global_coupling && ((rng() % 3ULL) == 0ULL))
+                              ? "interval"
+                              : "ensemble";
+    params.num_draws = 3U + randomIndex(rng, 4U);
+    params.seed = rng();
+    params.confidence_level = ((rng() & 1ULL) != 0ULL) ? 0.95 : 0.90;
+    params.feature_col = randomIndex(rng, cand.num_cols);
+    params.source_label =
+            ((rng() % 3ULL) == 0ULL) ? "tracker_keypoint_jitter" : "input_measurement";
+
+    std::size_t const n_roots =
+            1U + randomIndex(rng, std::min<std::size_t>(cand.root_keys.size(), 3U));
+    for (std::size_t i = 0U; i < n_roots; ++i) {
+        bool const zero_noise = ((rng() % 6ULL) == 0ULL);
+        double const iso_sd =
+                zero_noise ? 0.0 : (0.01 * static_cast<double>(1U + randomIndex(rng, 10U)));
+        double const shared_sd =
+                (zero_noise || ((rng() & 1ULL) == 0ULL))
+                        ? 0.0
+                        : (0.01 * static_cast<double>(1U + randomIndex(rng, 5U)));
+        params.root_uncertainties.push_back(commands::RootUncertaintyInput{
+                .data_key = cand.root_keys[i],
+                .isotropic_sd = iso_sd,
+                .shared_offset_sd = shared_sd});
+    }
+
+    std::vector<std::string> reusable_tensors;
+    for (LiveContainerEntry const & entry: all_live) {
+        if (entry.data_type != DM_DataType::Tensor || entry.container_id == cand.target_id) {
+            continue;
+        }
+        if (std::ranges::find(cand.root_ids, entry.container_id) == cand.root_ids.end()) {
+            reusable_tensors.push_back(entry.key);
+        }
+    }
+
+    std::string sum_key = "unc_sum_" + std::to_string(++next_symbol_serial);
+    std::string draws_key = "unc_draws_" + std::to_string(++next_symbol_serial);
+    if (!reusable_tensors.empty() && ((rng() % 4ULL) == 0ULL)) {
+        sum_key = reusable_tensors[randomIndex(rng, reusable_tensors.size())];
+    }
+
+    switch (randomIndex(rng, 3U)) {
+        case 0U:
+            params.output_key = std::move(sum_key);
+            params.output_draws_key = std::nullopt;
+            break;
+        case 1U:
+            params.output_key.clear();
+            params.output_draws_key = std::move(draws_key);
+            break;
+        default:
+            params.output_key = std::move(sum_key);
+            params.output_draws_key = std::move(draws_key);
             break;
     }
 

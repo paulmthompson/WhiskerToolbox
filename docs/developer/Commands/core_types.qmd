@@ -14,8 +14,10 @@ and command consumers depend on.
 - `src/Commands/Core/CommandResult.hpp` — Result type for command execution
 - `src/Commands/Core/CommandContext.hpp` — Runtime context provided to commands
 - `src/Commands/Core/CommandDescriptor.hpp` — JSON-serializable command descriptors
-- `src/Commands/Core/ICommand.hpp` — Abstract base class for all commands
+- `src/Commands/Core/ICommand.hpp` — Abstract base class for all commands (`execute`, `undo`, `isMutating`)
 - `src/Commands/Core/ICommandObserver.hpp` / `.cpp` — Lifecycle dispatch observer (`CommandDispatchInfo`, `ICommandObserver`, `CommandObserverHub`)
+- `src/Commands/Core/CommandRecorder.hpp` / `.cpp` — Top-level (`nesting_depth == 0`) `ICommandObserver` trace recorder with synchronous `ObserverData` push notifications
+- `src/Commands/Core/CommandDispatcher.hpp` / `.cpp` — Qt-free session command runner (`CommandObserverHub`, `UndoableCommandSink`, `SequenceUndoPolicy`)
 - `src/Commands/Core/CommandFactory.hpp` / `.cpp` — Thin wrappers delegating to `CommandRegistry`
 - `src/Commands/Core/CommandRegistry.hpp` / `.cpp` — Singleton registry and `registerTypedCommand<>`
 
@@ -40,7 +42,7 @@ struct CommandResult {
 
 ### CommandContext
 
-Runtime environment passed to commands. Not serialized — constructed at execution time:
+Runtime environment passed to commands. Not serialized — constructed at execution time (or via `CommandDispatcher::makeContext()`):
 
 ```cpp
 struct CommandContext {
@@ -48,13 +50,13 @@ struct CommandContext {
     std::shared_ptr<TimeController> time_controller;
     std::map<std::string, std::string> runtime_variables;
     std::function<void(float)> on_progress;
-    CommandRecorder * recorder = nullptr;
+    std::function<bool()> should_cancel;
     ICommandObserver * observer = nullptr;
     std::uint32_t nesting_depth = 0;
 };
 ```
 
-### ICommandObserver & CommandObserverHub
+### ICommandObserver, CommandObserverHub, CommandRecorder, & CommandDispatcher
 
 `ICommandObserver` (`src/Commands/Core/ICommandObserver.hpp`) provides a zero-Qt, non-mutating lifecycle hook notified by `executeSequence()` and `undoCommand()`:
 
@@ -63,7 +65,11 @@ struct CommandContext {
 - `beforeUndo(CommandDispatchInfo const &, ICommand const &, CommandContext const &)`
 - `afterUndo(CommandDispatchInfo const &, ICommand const &, CommandResult const &, CommandContext const &)`
 
-`CommandDispatchInfo` carries the post-substitution `command_name`, `effective_params_json`, `sequence_index`, and `nesting_depth` (`0` for top-level sequence entries; `> 0` for nested sub-sequences such as `ForEachKey`). `CommandObserverHub` implements `ICommandObserver` to fan out events across multiple non-owning observers on a single `CommandContext::observer` pointer.
+`CommandDispatchInfo` carries the post-substitution `command_name`, `effective_params_json`, optional `description`, `sequence_index`, and `nesting_depth` (`0` for top-level sequence entries; `> 0` for nested sub-sequences such as `ForEachKey`). `CommandObserverHub` implements `ICommandObserver` to fan out events across multiple non-owning session observers:
+
+- **`CommandRecorder` (`src/Commands/Core/CommandRecorder.hpp`):** `final : public ICommandObserver` implementation recording successful top-level (`nesting_depth == 0`) `CommandDescriptor`s and firing synchronous `ObserverData` callbacks (`addObserver` / `removeObserver`) on `record()` and `clear()` so `CommandLogWidget` updates reactively without timer polling.
+- **`WorkspaceCommandObserver` (`src/WhiskerToolbox/StateManagement/WorkspaceCommandObserver.hpp`, Tier 3):** Marks `WorkspaceManager` dirty on successful top-level commands where `command.isMutating()` is `true` and on successful top-level `afterUndo` events.
+- **`CommandDispatcher` (`src/Commands/Core/CommandDispatcher.hpp`):** Central Qt-free session runner owning a `CommandObserverHub` and optional `UndoableCommandSink`. Populates runtime frame variables (`current_frame`, `current_time_key`), dispatches single commands or sequences across GUI widgets, `KeymapCommandBridge`, and `TriageSession`, and routes succeeded undoable handles according to `SequenceUndoPolicy` (`PerCommand`, `AtomicComposite`, `Suppress`). Headless `JsonPipelineRunner` similarly forwards `JsonPipelineOptions::m_command_observer` across both `commands[]` and `saves[]` phases.
 
 ### CommandDescriptor
 
@@ -98,6 +104,7 @@ All commands inherit from `ICommand`. The interface provides:
 - `execute()` — pure virtual, performs the command's action
 - `commandName()` — pure virtual, returns a human-readable name
 - `toJson()` — pure virtual, serializes parameters to JSON
+- `isMutating()` — opt-in, defaults to `true` (overridden to `false` by read-only commands such as `SaveData` and `AdvanceFrame`, and dynamically computed by `ForEachKey`; mirrored in static `CommandInfo::is_mutating` and enforced in debug builds by 3-state `CommandGuard(bool allow_mutations)`)
 - `isUndoable()` — opt-in, defaults to `false`
 - `undo()` — opt-in, defaults to returning an error
 - `mergeId()` / `mergeWith()` — for undo coalescing (Phase 5)

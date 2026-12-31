@@ -54,6 +54,14 @@ out-of-order timestamps append their contiguous block at the back of `_times`,
 incremental index shifts test `range.first > idx` / `range.first >= end` across
 all `_time_ranges` entries.
 
+## Physical `ClockTicks` Interface & Unbound `Builder`
+
+Public temporal queries, zero-copy views, and mutators on `RaggedTimeSeries` (`PointData`, `LineData`, `MaskData`, `RaggedAnalogTimeSeries`) operate exclusively in physical `ClockTicks` / `ClockTicksInterval`:
+
+- **Queries & Views:** `getAtTime(ClockTicks, ClockLookupMode)`, `getSpanAtTime(ClockTicks, ClockLookupMode)`, `getEntityIdsAtTime(ClockTicks, ClockLookupMode)`, and `createView(source, ClockTicksInterval)` resolve physical `ClockTicks` against the bound `_time_frame` (`ClockLookupMode::Nearest` default, `ClockLookupMode::Exact` opt-in; 1:1 fallback when `_time_frame == nullptr`; empty/`std::nullopt` on 0-frame clocks).
+- **Storage-Coordinate Boundary:** Naked `TimeFrameIndex` query and mutation overloads are `private`. Explicit storage-index inspection is restricted to internal/persistence seams such as `elements()` and `getEntityIdsAtStorageIndex(TimeFrameIndex)`.
+- **Unbound Bulk Construction:** Unbound algorithms and tests construct owning ragged containers without per-append CoW/observer overhead via `Derived::builder()` (`RaggedTimeSeries::Builder<Derived>::reserve(n)`, `addAtIndex(TimeFrameIndex, ...)`, `build()`).
+
 ## Copy-on-Write (`RaggedStorageWrapper`) & Zero-Copy Views (`ViewRaggedStorage`)
 
 `RaggedStorageWrapper<TData, WithEntityIds>` holds a shared `std::shared_ptr<StorageConcept> _impl` enabling $O(1)$ zero-copy snapshot views (`<= 4 KB`, unbound `ContainerIdentity`) across `PointData`, `LineData`, `MaskData`, and `RaggedAnalogTimeSeries`:

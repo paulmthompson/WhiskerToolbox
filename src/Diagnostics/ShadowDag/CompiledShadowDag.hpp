@@ -20,6 +20,7 @@
 #define NEURALYZER_DIAGNOSTICS_SHADOW_DAG_COMPILED_SHADOW_DAG_HPP
 
 #include "Entity/EntityTypes.hpp"
+#include "Entity/Lineage/CouplingStencil.hpp"
 
 #include <cstddef>
 #include <expected>
@@ -71,6 +72,19 @@ public:
 
     /// Number of compiled `OpNode`s executed per `evaluateOnce()` call.
     [[nodiscard]] std::size_t nodeCount() const noexcept;
+
+    /**
+     * @brief Composed temporal/global `CouplingStencil` across all compiled edges connecting
+     *        `matchedRootVids()` to `targetVid()`.
+     */
+    [[nodiscard]] Entity::Lineage::CouplingStencil composedPathStencil() const noexcept;
+
+    /**
+     * @brief Return `true` when any compiled edge traverses a non-zero `WindowStencil`
+     *        (`past_extent > 0 || future_extent > 0`), `IntervalWindowCoupling`, or
+     *        `GlobalMomentCoupling`.
+     */
+    [[nodiscard]] bool hasTemporalOrGlobalCoupling() const noexcept;
 
     /**
      * @brief Replay every compiled `OpNode` once in topological order over @p overlay.

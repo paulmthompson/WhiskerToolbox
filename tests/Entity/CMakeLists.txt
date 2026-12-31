@@ -92,6 +92,11 @@ add_executable(test_entity_state_machine
     oracle_v2/RegistryCommandFuzzer.test.cpp
     oracle_v2/MetamorphicLineageVerifier.cpp
     oracle_v2/MetamorphicLineageVerifier.test.cpp
+    oracle_v2/MetamorphicUncertaintyVerifier.cpp
+    oracle_v2/MetamorphicUncertaintyVerifier.test.cpp
+    oracle_v2/FuzzActionStreamInterpreter.cpp
+    oracle_v2/FuzzActionStreamInterpreter.test.cpp
+    oracle_v2/LineageScalingGate.test.cpp
     oracle_v2/TransformFuzzCoverage.test.cpp
     oracle_v2/TensorDesignFuzzCoverage.test.cpp
 )
@@ -100,6 +105,7 @@ target_link_libraries(test_entity_state_machine PRIVATE
     Catch2::Catch2WithMain
     Commands
     DataManager
+    WhiskerToolbox::Diagnostics
     WhiskerToolbox::TensorDesign
     WhiskerToolbox::ParameterSchema
     WhiskerToolbox::Entity

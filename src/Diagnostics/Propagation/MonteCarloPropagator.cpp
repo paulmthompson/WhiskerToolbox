@@ -44,6 +44,10 @@ namespace {
                 if (!std::isfinite(g.sd) || g.sd < 0.0) {
                     return std::unexpected("MonteCarloPropagator: isotropic_sd must be finite and >= 0");
                 }
+                if (!std::isfinite(g.shared_offset_sd) || g.shared_offset_sd < 0.0) {
+                    return std::unexpected(
+                            "MonteCarloPropagator: shared_offset_sd must be finite and >= 0");
+                }
                 return {};
             },
             model);
@@ -53,7 +57,7 @@ namespace {
         DataTypeVariant const & base_payload,
         GaussianDrawParams params) {
     // Zero noise skips both RNG and deep copy — immutable base payload passes straight through.
-    if (params.sd == 0.0) {
+    if (params.sd == 0.0 && params.shared_offset_sd == 0.0) {
         return base_payload;
     }
 
@@ -102,7 +106,10 @@ namespace {
             [&](IsotropicGaussianNoise const & g) {
                 return applyIsotropicGaussianToVariant(
                         base_payload,
-                        GaussianDrawParams{.sd = g.sd, .seed = draw_seed});
+                        GaussianDrawParams{
+                                .sd = g.sd,
+                                .shared_offset_sd = g.shared_offset_sd,
+                                .seed = draw_seed});
             },
             model);
 }
@@ -215,7 +222,7 @@ struct NominalTargetInfo {
 
 struct BoundRoot {
     VersionedEntityId vid{};
-    RootNoiseModel model{IsotropicGaussianNoise{0.0}};
+    RootNoiseModel model{IsotropicGaussianNoise{.sd = 0.0}};
     DataTypeVariant base_payload;
 };
 

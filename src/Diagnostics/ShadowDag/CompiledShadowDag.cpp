@@ -34,12 +34,29 @@ namespace Neuralyzer::Diagnostics {
 
 namespace {
 
+using Neuralyzer::Entity::Lineage::CouplingStencil;
+using Neuralyzer::Entity::Lineage::GlobalMomentCoupling;
+using Neuralyzer::Entity::Lineage::IntervalWindowCoupling;
 using Neuralyzer::Entity::Lineage::OpInputEdge;
 using Neuralyzer::Entity::Lineage::OpInputKind;
 using Neuralyzer::Entity::Lineage::OpNode;
+using Neuralyzer::Entity::Lineage::OpOutputEdge;
+using Neuralyzer::Entity::Lineage::PointwiseCoupling;
+using Neuralyzer::Entity::Lineage::WindowStencil;
 using Neuralyzer::Transforms::V2::ComputeContext;
 using Neuralyzer::Transforms::V2::ElementRegistry;
 using Neuralyzer::Transforms::V2::TransformPipeline;
+
+[[nodiscard]] CouplingStencil extractRecordedOutputStencil(
+        OpNode const & op,
+        VersionedEntityId const output_vid) noexcept {
+    for (OpOutputEdge const & out_edge: op.outputs) {
+        if (out_edge.target == output_vid) {
+            return out_edge.stencil;
+        }
+    }
+    return PointwiseCoupling{};
+}
 
 struct CompiledTransformsV2Node {
     VersionedEntityId input_vid{};
@@ -143,6 +160,7 @@ struct CompiledShadowDag::Impl {
     VersionedEntityId target_vid{};
     std::vector<VersionedEntityId> matched_root_vids;
     std::vector<CompiledNode> nodes;
+    CouplingStencil composed_stencil{PointwiseCoupling{}};
 };
 
 CompiledShadowDag::CompiledShadowDag(std::unique_ptr<Impl> impl) noexcept
@@ -289,8 +307,27 @@ std::expected<CompiledShadowDag, std::string> CompiledShadowDag::compile(
         }
     }
 
+    std::unordered_map<VersionedEntityId, CouplingStencil> cumulative_stencils;
+    cumulative_stencils.reserve(impl->matched_root_vids.size() + ordered_ops.size());
+    for (VersionedEntityId const root_vid: impl->matched_root_vids) {
+        cumulative_stencils.emplace(root_vid, PointwiseCoupling{});
+    }
+
     impl->nodes.reserve(ordered_ops.size());
     for (auto const & [out_vid, op]: ordered_ops) {
+        CouplingStencil upstream_union{PointwiseCoupling{}};
+        for (OpInputEdge const & edge: op.inputs) {
+            if (edge.kind != OpInputKind::DataContainer) {
+                continue;
+            }
+            if (auto const st_it = cumulative_stencils.find(edge.source);
+                st_it != cumulative_stencils.end()) {
+                upstream_union = Neuralyzer::Entity::Lineage::unionCouplingStencils(
+                        upstream_union, st_it->second);
+            }
+        }
+
+        CouplingStencil node_stencil = extractRecordedOutputStencil(op, out_vid);
         if (op.steps.size() == 1U && op.steps.front().operation_name == "TensorDesign") {
             auto shadow_op = Neuralyzer::TensorDesign::CompiledTensorDesignShadowOp::compile(
                     op, base_payloads);
@@ -317,8 +354,18 @@ std::expected<CompiledShadowDag, std::string> CompiledShadowDag::compile(
             if (!compiled.has_value()) {
                 return std::unexpected(compiled.error());
             }
+            node_stencil = Neuralyzer::Entity::Lineage::unionCouplingStencils(
+                    node_stencil, compiled->pipeline.computeCouplingStencil());
             impl->nodes.emplace_back(std::move(compiled.value()));
         }
+
+        cumulative_stencils[out_vid] =
+                Neuralyzer::Entity::Lineage::composeCouplingStencils(upstream_union, node_stencil);
+    }
+
+    if (auto const target_st_it = cumulative_stencils.find(target);
+        target_st_it != cumulative_stencils.end()) {
+        impl->composed_stencil = target_st_it->second;
     }
 
     return CompiledShadowDag(std::move(impl));
@@ -337,6 +384,23 @@ std::span<VersionedEntityId const> CompiledShadowDag::matchedRootVids() const no
 
 std::size_t CompiledShadowDag::nodeCount() const noexcept {
     return _impl ? _impl->nodes.size() : 0U;
+}
+
+CouplingStencil CompiledShadowDag::composedPathStencil() const noexcept {
+    return _impl ? _impl->composed_stencil : CouplingStencil{PointwiseCoupling{}};
+}
+
+bool CompiledShadowDag::hasTemporalOrGlobalCoupling() const noexcept {
+    if (!_impl) {
+        return false;
+    }
+    if (std::holds_alternative<PointwiseCoupling>(_impl->composed_stencil)) {
+        return false;
+    }
+    if (auto const * ws = std::get_if<WindowStencil>(&_impl->composed_stencil)) {
+        return ws->past_extent > 0 || ws->future_extent > 0;
+    }
+    return true;
 }
 
 std::expected<void, std::string> CompiledShadowDag::evaluateOnce(

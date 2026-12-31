@@ -182,7 +182,7 @@ This document tracks every concrete area in the codebase to revisit once C++26 r
 
 ## 9. `ShadowOracle` v2: Member-Function Reflection, `[[= entity::contract(...)]]` Annotations, & `consteval` Contract Completeness
 
-**Current state / C++23 bridge ([`ShadowOracle` v2 Roadmap](../Entity/shadow_oracle_v2_roadmap.md)):**
+**Current state / C++23 bridge ([Entity Invariant Checker & `ShadowOracle` Harness](../DataManager/Entity/EntityInvariantChecker.qmd)):**
 - `ShadowOracle` v2 verifies entity identity, ownership, tombstoning, and lineage invariants across randomized operation traces by classifying operations into seven declarative `IdentityContract` buckets (`IdentityInvariant`, `InPlaceValueMutation`, `PureMint`, `MonotonicTombstone`, `PartitionTransfer`, `CoalesceOrBranch`, `DerivedTransformMapping`) checked against pre/post `IdentitySnapshot`s and [EntityInvariantChecker](../DataManager/Entity/EntityInvariantChecker.qmd).
 - For `CommandRegistry` and `TransformsV2`, C++23 `ParameterSchema` already allows runtime parameter synthesis once fields carry `SchemaFieldSemantic` hints (`ExistingDataKey`, `TargetDataKey`, `ExistingTimeKey`, `EntityGroupId`, `FrameIndex`) via `CommandUIHints.hpp`.
 - However, because C++23 `reflect-cpp` cannot reflect **class member functions**, low-level C++ `DataObject` methods (`addAtTime`, `clearByEntityIds`, `moveByEntityIds`, `copyByEntityIds`, `mergeOverwriteTo`, `createView`, `getMutableData`) still require a ~100-line hand-maintained templated `DataObjectMethodTable<T>`, and nothing at compile time prevents a developer from adding a new mutator to a `DataObject` without enrolling it in `ShadowOracle` v2.

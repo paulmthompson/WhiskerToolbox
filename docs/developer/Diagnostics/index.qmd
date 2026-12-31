@@ -13,7 +13,7 @@ Both libraries sit strictly **above** Tier-0 (`ParameterSchema`, `TimeFrame`) an
 | CMake Target | Tier | Public Dependencies | Private Dependencies | Role & Design Secret |
 | :--- | :---: | :--- | :--- | :--- |
 | `WhiskerToolbox::DiagnosticsContracts` | `Tier 2` | *None* (forward-declares `TensorData`) | `WhiskerToolbox::TensorData` | Lightweight value contract `PropagatedUncertainty = std::variant<EnsembleTensor, IntervalTensor>` usable by exporters and plot mappers without pulling heavy container headers |
-| `WhiskerToolbox::Diagnostics` | `Tier 2` | `Commands`, `DiagnosticsContracts`, `Entity`, `ParameterSchema` | `DataManager`, `TransformsV2`, `TensorDesign`, `TensorData`, `AnalogTimeSeries`, `PointData`, `DigitalTimeSeries`, `LineData`, `MaskData`, `reflectcpp` | Detached `CompiledShadowDag` compiler/replayer, input/parameter perturbation policies, `MonteCarloPropagator` & `DeltaIntervalPropagator`, `UncertaintyStore`, `UncertaintyConsumers`, and `PropagateUncertainty` `ICommand` |
+| `WhiskerToolbox::Diagnostics` | `Tier 2` | `Commands`, `DiagnosticsContracts`, `Entity`, `ParameterSchema` | `DataManager`, `TransformsV2`, `TensorDesign`, `TensorData`, `AnalogTimeSeries`, `PointData`, `DigitalTimeSeries`, `LineData`, `MaskData`, `reflectcpp` | Detached `CompiledShadowDag` compiler/replayer, input/parameter perturbation policies, `MonteCarloPropagator` & `DeltaIntervalPropagator`, `UncertaintyConsumers`, and `PropagateUncertainty` `ICommand` |
 
 ## Source Layout
 
@@ -23,23 +23,21 @@ src/Diagnostics/
 ├── register_diagnostics_commands.{hpp,cpp}       — Registers PropagateUncertainty into CommandRegistry
 ├── Contracts/
 │   └── PropagatedUncertainty.{hpp,cpp}           — EnsembleTensor, IntervalTensor, PropagatedUncertainty variant
-├── Uncertainty/
-│   └── UncertaintyStore.{hpp,cpp}                — External (VersionedEntityId, source_label) sidecar store
 ├── Consumers/
 │   └── UncertaintyConsumers.{hpp,cpp}            — std::visit bounds, SE, nonlinear bias, & 2D summary tensor builders
 ├── ShadowDag/
-│   └── CompiledShadowDag.{hpp,cpp}               — Strategy-/noise-agnostic subgraph compiler & evaluateOnce(overlay)
+│   └── CompiledShadowDag.{hpp,cpp}               — Strategy-/noise-agnostic subgraph compiler, composedPathStencil(), & evaluateOnce(overlay)
 ├── Perturbations/
-│   ├── GaussianPerturbation.{hpp,cpp}            — Seeded isotropic Gaussian draws for PointData / Analog / 2D TensorData
+│   ├── GaussianPerturbation.{hpp,cpp}            — Seeded isotropic + shared-offset Gaussian draws for PointData / Analog / 2D TensorData
 │   └── CoordinateShiftPerturbation.{hpp,cpp}     — Deterministic ±h per-axis shifts for finite-difference Jacobians
 ├── Propagation/
 │   ├── MonteCarloPropagator.{hpp,cpp}            — K-draw Monte Carlo strategy producing 3D EnsembleTensor [K, N, C]
-│   └── DeltaIntervalPropagator.{hpp,cpp}         — 2d-pass central-difference Delta strategy producing IntervalTensor [3, N, C]
+│   └── DeltaIntervalPropagator.{hpp,cpp}         — 2d-pass central-difference Delta strategy (guarded on PointwiseCoupling)
 ├── Sampling/
 │   ├── SobolSequence.{hpp,cpp}                   — Pure [0, 1)^D Joe & Kuo GF(2) quasi-Monte Carlo sequence
 │   └── ParameterPerturbation.{hpp,cpp}           — ParameterSchema knob discovery, ±x% mapping, & TransformSensitivityRegistry
 └── Commands/
-    ├── PropagateUncertainty.{hpp,cpp}            — Headless ICommand ("ensemble" | "interval") writing 2D summary & 3D cubes
+    ├── PropagateUncertainty.{hpp,cpp}            — Headless ICommand ("ensemble" | "interval") writing 2D summary & 3D cubes + "PropagateUncertainty" OpNode
     └── PropagateUncertaintyUIHints.hpp           — AutoParamWidget ParameterUIHints specialization
 ```
 
@@ -52,9 +50,9 @@ Pairs a 3D `TensorData` cube (`[K_slices, N_rows, C_features]`) with a 2D nomina
 - **`EnsembleTensor`**: `draws` shaped `[K_draws, N_rows, C_features]`, `nominal` shaped `[N_rows, C_features]`, and `n_degenerate_draws`. Captures arbitrary skew, hard physical boundaries (e.g., `[0°, 180°]` joint angles), and nonlinear Jensen mean shift.
 - **`IntervalTensor`**: `bounds` shaped `[3, N_rows, C_features]` (`slice 0 = nominal`, `slice 1 = lower`, `slice 2 = upper`), `nominal` shaped `[N_rows, C_features]`, and `nominal_confidence_level`.
 
-### 2. Session Persistence via `DataManager` `TensorData` & `"PropagateUncertainty"` `OpNode`s (Retiring `UncertaintyStore`)
+### 2. Session Persistence via `DataManager` `TensorData` & `"PropagateUncertainty"` `OpNode`s
 
-In live `DataManager` sessions and CLI workflows, propagated uncertainty is persisted directly as **first-class 2D summary `TensorData` (`["nominal", "lower", "upper", "sd", ("bias")]`) and 3D draws/bounds `TensorData` (`[K, N, C]`)** registered in `DataManager` and linked to `target_vid` via a `"PropagateUncertainty"` `OpNode` in `EntityRegistry` (discovered forward via `EntityRegistry::findConsumerOps` with automatic `edit_version` staleness rejection, inspectable in `TensorInspector`, composable with downstream `TransformsV2` steps, and exportable via `.parquet`/`.npy`/`.csv` `SaveData`). The Gate-4 `UncertaintyStore` sidecar (`Diagnostics/Uncertainty/UncertaintyStore.hpp`) is deprecated and scheduled for removal in `Step 1.6` ([uncertainty_and_diagnostics_roadmap.md](../architecture/uncertainty_and_diagnostics_roadmap.md#step-16-specification-level-1-propagation-guardrails-shared-step-1-noise-uncertaintystore-retirement--provenance-continuity)).
+In live `DataManager` sessions and CLI workflows, propagated uncertainty is persisted directly as **first-class 2D summary `TensorData` (`["nominal", "lower", "upper", "sd", ("bias")]`) and 3D draws/bounds `TensorData` (`[K, N, C]`)** registered in `DataManager` (`ContainerOrigin::Derived`) and linked to `target_vid` (`input_slot_idx = 0`) and reachable root containers (`input_slot_idx = 1..R`) via a `"PropagateUncertainty"` `OpNode` in `EntityRegistry`. Downstream plot widgets, audits, and exporters discover live uncertainty budgets (`source_label`) forward in $O(\text{deg})$ via `EntityRegistry::findConsumerOps(target_vid, "PropagateUncertainty")`, which automatically excludes stale summaries whenever `target` advances to a newer `edit_version` or produced outputs are deleted.
 
 ### 3. `UncertaintyConsumers` (`Diagnostics/Consumers/UncertaintyConsumers.hpp`)
 
@@ -69,13 +67,13 @@ Pure `std::visit` extractors ensuring each strategy only answers statistical que
 
 PIMPL, immutable, strategy- and noise-agnostic subgraph compiler:
 
-- `CompiledShadowDag::compile(base_payloads, target_vid, affected_root_ids)` walks backward via `EntityRegistry::findProducerOp`, prunes unreached branches, and pre-compiles reachable `"TensorDesign"` (slot `0` row/clock + slots `1..k` columns) and unary `TransformsV2` `OpNode`s in topological order.
+- `CompiledShadowDag::compile(base_payloads, target_vid, affected_root_ids)` walks backward via `EntityRegistry::findProducerOp`, prunes unreached branches, composes edge `CouplingStencil`s (`composedPathStencil()` / `hasTemporalOrGlobalCoupling()`), and pre-compiles reachable `"TensorDesign"` (slot `0` row/clock + slots `1..k` columns) and unary `TransformsV2` `OpNode`s in topological order.
 - `evaluateOnce(OverlayPayloadProvider & overlay)` executes one counterfactual pass reading unperturbed inputs from `base_payloads` and writing intermediate/target payloads strictly into `overlay`, performing **`0` `EntityRegistry` slot allocations** and **`0` `OpNode` commits**.
 
 ### 5. `Perturbations/` & `Propagation/` (`MonteCarloPropagator`, `DeltaIntervalPropagator`)
 
-- **`MonteCarloPropagator`**: Seeds each `(draw, root)` pair deterministically via `splitmix64`, perturbs roots via `GaussianPerturbation`, replays `CompiledShadowDag::evaluateOnce`, and packs slices into `EnsembleTensor`.
-- **`DeltaIntervalPropagator`**: Perturbs each root coordinate axis by `±h` via `CoordinateShiftPerturbation` (`2 * sum(axes)` passes—e.g., `12` passes for three 2D keypoints, ~10× faster than `K = 64` Monte Carlo), accumulates first-order variance $\sum_i (\frac{y(+h) - y(-h)}{2h}\sigma_i)^2$, and packs `IntervalTensor`.
+- **`MonteCarloPropagator`**: Seeds each `(draw, root)` pair deterministically via `splitmix64`, perturbs roots via `GaussianPerturbation` (supporting both independent per-sample `sd` and once-per-axis session-constant `shared_offset_sd`), replays `CompiledShadowDag::evaluateOnce`, and packs slices into `EnsembleTensor`.
+- **`DeltaIntervalPropagator`**: Enforces `!dag.hasTemporalOrGlobalCoupling()` (rejecting `WindowStencil`, `IntervalWindowCoupling`, and `GlobalMomentCoupling` subgraphs where uniform whole-series shifts would cancel or mis-scale), perturbs each root coordinate axis by `±h` via `CoordinateShiftPerturbation` (`2 * sum(axes)` passes—e.g., `12` passes for three 2D keypoints, ~10× faster than `K = 64` Monte Carlo), accumulates first-order variance $\sum_i (\frac{y(+h) - y(-h)}{2h}\sigma_i)^2$, and packs `IntervalTensor`.
 
 ### 6. `SobolSequence`, `ParameterPerturbation`, & `TransformSensitivityRegistry` (`Diagnostics/Sampling/`)
 
@@ -87,7 +85,7 @@ Declarative hyperparameter sampling sitting above `ParameterSchema`:
 
 ### 7. `PropagateUncertainty` Command (`Diagnostics/Commands/PropagateUncertainty.hpp`)
 
-Serializable `ICommand` registered via `register_diagnostics_commands()` (wired into `DataManagerPipelineRunner`): accepts `target_key`, `strategy` (`"ensemble"` or `"interval"`), `num_draws`, `seed`, `confidence_level`, `feature_col`, `root_uncertainties`, `output_key` (2D summary), and optional `output_draws_key` (3D draws/bounds cube).
+Serializable `ICommand` registered via `register_diagnostics_commands()` (wired into `DataManagerPipelineRunner`): accepts `target_key`, `strategy` (`"ensemble"` or `"interval"`), `num_draws`, `seed`, `confidence_level`, `feature_col`, `root_uncertainties` (`isotropic_sd` + optional `shared_offset_sd`), `output_key` (2D summary), optional `output_draws_key` (3D draws/bounds cube), and `source_label` (recorded in the committed `"PropagateUncertainty"` `OpNode`).
 
 ## Tests
 

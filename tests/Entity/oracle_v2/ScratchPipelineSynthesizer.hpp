@@ -140,6 +140,18 @@ struct SynthesizedScratchPipeline {
         std::uint64_t & next_symbol_serial,
         double negative_fault_probability);
 
+/**
+ * @brief Synthesize a JSON parameter string for `PropagateUncertainty` discovering live derived
+ *        `AnalogTimeSeries` / 2D `TensorData` targets and reachable perturbable ancestor roots
+ *        (exercising 2D summary, 3D draws, dual 2D+3D outputs, `shared_offset_sd`, `"ensemble"` /
+ *        `"interval"` strategies, and controlled negative failure-atomicity draws).
+ */
+[[nodiscard]] std::string synthesizePropagateUncertaintyCommandJson(
+        DataManager & dm,
+        std::mt19937_64 & rng,
+        std::uint64_t & next_symbol_serial,
+        double negative_fault_probability);
+
 }// namespace Neuralyzer::Entity::OracleV2
 
 #endif// NEURALYZER_TESTS_ENTITY_ORACLE_V2_SCRATCH_PIPELINE_SYNTHESIZER_HPP

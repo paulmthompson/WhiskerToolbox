@@ -651,6 +651,22 @@ public:
             VersionedEntityId target) const;
 
     /**
+     * @brief Return committed `OpNode`s that consume the exact revision @p source (`source.version == 0`
+     *        queries the current `editVersion` of a live registered entity) and still have at least one
+     *        produced `OpOutputEdge::target` container alive at its recorded `edit_version`.
+     *
+     * Automatically excludes stale consumer operations whose input revision has been superseded on
+     * @p source or whose produced outputs have all been tombstoned or mutated to newer revisions.
+     * When @p operation_name is non-empty, restricts results to nodes whose leading
+     * `StepRecipe::operation_name` equals @p operation_name.
+     *
+     * @note Thread-safe (1 mutex acquisition)
+     */
+    [[nodiscard]] std::vector<Neuralyzer::Entity::Lineage::OpNode> findConsumerOps(
+            VersionedEntityId source,
+            std::string_view operation_name = {}) const;
+
+    /**
      * @brief Return the number of committed `OpNode` entries in this session's provenance arena.
      * @note Thread-safe
      */
@@ -922,6 +938,8 @@ private:
     std::vector<Neuralyzer::Entity::Lineage::OpNode> m_op_nodes;
     std::unordered_map<VersionedEntityId, Neuralyzer::Entity::Lineage::OpNodeId>
             m_producer_by_versioned_target;
+    std::unordered_map<VersionedEntityId, std::vector<Neuralyzer::Entity::Lineage::OpNodeId>>
+            m_consumers_by_versioned_source;
     std::unordered_map<VersionedEntityId, std::uint64_t> m_merkle_by_versioned_entity;
     std::unordered_map<EntityId, Neuralyzer::Entity::Lineage::FileOriginRecord> m_file_origins;
     std::unordered_map<EntityId, Neuralyzer::Entity::Lineage::GeneratorRecipeRecord>

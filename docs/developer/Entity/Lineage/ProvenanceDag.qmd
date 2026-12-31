@@ -33,6 +33,7 @@ Tier-1 `OpInputEdge` intentionally separates **what identifier namespace `source
 
 ## Multi-Hop $O(M)$ Queries & Tier-2 `IPayloadProvider` Bridge
 
+- **Tier-1 `EntityRegistry::findProducerOp(target)` & `EntityRegistry::findConsumerOps(source, operation_name)`:** Reverse ($O(1)$) and forward ($O(\text{deg})$) `OpNode` lookups in `VersionedEntityId` space (`version == 0` resolves the current `editVersion`). `findConsumerOps` automatically excludes stale consumer nodes whose input revision on `source` has been superseded or whose produced target containers have all been tombstoned or mutated to newer revisions.
 - **Tier-1 `EntityRegistry::resolveElementToRoots(target_container, target_flat_index)`:** Traverses $M$ `OpNode` hops purely via flat-index `mapTargetToSources(mapping, idx)` ($O(M)$, zero container payload access, traversing only `OpInputKind::DataContainer` edges matching `OpOutputEdge::mapping_input_slot`).
 - **Tier-1 `EntityRegistry::resolveInfluenceWindow(target_container, query, clock_lookup)`:** Snapshots the reachable upstream `OpNode` subgraph under `m_mutex`, releases `m_mutex` (preventing re-entrant lock deadlocks inside `clock_lookup`), and dilates `ClockTicksWindow` backward support across heterogeneous `TimeFrame` clocks in $O(M)$.
 - **Tier-2 `IPayloadProvider` Convenience Resolvers (`src/DataManager/IPayloadProvider.hpp`):**
