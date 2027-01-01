@@ -22,7 +22,7 @@ void CommandFuzzCatalog::registerCommand(CommandFuzzSpec spec) {
 
 CommandFuzzSpec const * CommandFuzzCatalog::findCommand(
         std::string_view command_name) const noexcept {
-    auto const it = _commands.find(std::string{command_name});
+    auto const it = _commands.find(command_name);
     return (it != _commands.end()) ? &it->second : nullptr;
 }
 
@@ -34,7 +34,7 @@ void CommandFuzzCatalog::registerGeneratorBindings(
 
 TestStochastic::FuzzFieldBindingMap const * CommandFuzzCatalog::findGeneratorBindings(
         std::string_view generator_name) const noexcept {
-    auto const it = _generator_bindings.find(std::string{generator_name});
+    auto const it = _generator_bindings.find(generator_name);
     return (it != _generator_bindings.end()) ? &it->second : nullptr;
 }
 

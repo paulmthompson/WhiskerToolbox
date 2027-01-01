@@ -16,7 +16,6 @@
 #include "oracle_v2/RegistryCommandFuzzer.hpp"
 
 #include <cstddef>
-#include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -83,21 +82,22 @@ public:
     [[nodiscard]] std::size_t leafUndoCount() const noexcept { return _leaf_undo_count; }
     [[nodiscard]] std::size_t failedAtomicCount() const noexcept { return _failed_atomic_count; }
 
-    [[nodiscard]] std::map<std::string, std::size_t> const & succeededByCommand() const noexcept {
-        return _succeeded_by_command;
-    }
-    [[nodiscard]] std::map<std::string, std::size_t> const & failedAtomicByCommand() const noexcept {
-        return _failed_atomic_by_command;
-    }
-    [[nodiscard]] std::map<std::string, std::size_t> const & undoneByCommand() const noexcept {
-        return _undone_by_command;
-    }
-
-    /// Clear recorded violations and counters while preserving or resetting the ledger.
+    /// Clear recorded violations while preserving ledger and snapshot buffers.
     void clearViolations() noexcept { _violations.clear(); }
 
     /// Release tracked raw ICommand* bindings whenever the caller clears its undo stack.
     void clearPendingUndos() noexcept { _pending_undos.clear(); }
+
+    /// Reset per-seed state against @p external_ledger while reusing allocated snapshot buffers.
+    void reset(TombstoneLedger & external_ledger) noexcept;
+
+    /// Reset per-seed state and internal owned ledger while reusing allocated snapshot buffers.
+    void reset() noexcept;
+
+    /// Return the most recently captured post-command `IdentitySnapshot` (`nullptr` if none).
+    [[nodiscard]] IdentitySnapshot const * lastAfterSnapshot() const noexcept {
+        return _has_last_leaf_after_snapshot ? &_last_leaf_after_snapshot : nullptr;
+    }
 
 private:
     struct PendingUndoBinding {
@@ -166,9 +166,6 @@ private:
     std::size_t _leaf_exec_count = 0;
     std::size_t _leaf_undo_count = 0;
     std::size_t _failed_atomic_count = 0;
-    std::map<std::string, std::size_t> _succeeded_by_command;
-    std::map<std::string, std::size_t> _failed_atomic_by_command;
-    std::map<std::string, std::size_t> _undone_by_command;
 };
 
 }// namespace Neuralyzer::Entity::OracleV2

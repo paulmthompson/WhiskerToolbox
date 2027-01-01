@@ -29,6 +29,7 @@
 #include <map>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class DataManager;
@@ -131,11 +132,11 @@ struct CommandFuzzReport {
         CommandFuzzCatalog const & catalog = defaultCommandFuzzCatalog());
 
 /**
- * @brief Resolve forward (`execute`) and reverse (`undo`) contract expectations for @p info
+ * @brief Resolve forward (`execute`) and reverse (`undo`) contract expectations for @p command_name
  *        given @p params_json, pre-execution snapshot @p before, and sidecar @p catalog.
  */
 [[nodiscard]] ResolvedCommandContract resolveCommandContract(
-        commands::CommandInfo const & info,
+        std::string_view command_name,
         std::string const & params_json,
         IdentitySnapshot const & before,
         CommandFuzzCatalog const & catalog = defaultCommandFuzzCatalog());

@@ -19,6 +19,7 @@
 #include "TypeTraits/DataTypeTraits.hpp"
 #include "oracle_v2/CowViewIsolationVerifier.hpp"
 #include "stochastic/FuzzRng.hpp"
+#include "stochastic/SchemaParamSynthesizer.hpp"
 #include "stochastic/StochasticWorkspaceSeeder.hpp"
 
 #include <algorithm>
@@ -66,16 +67,24 @@ void seedSessionClocks(MethodFuzzSession & session) {
     session.secondary_clock = std::move(clocks.secondary_clock);
 }
 
-void finalizeSessionSnapshotAndGroups(MethodFuzzSession & session) {
+void finalizeSessionSnapshotAndGroups(
+        MethodFuzzSession & session,
+        bool const capture_final_snapshot = true) {
     DataManager & dm = *session.dm;
-    session.current_snapshot = captureIdentitySnapshot(dm);
-    (void) session.ledger.recordSnapshot(session.current_snapshot);
 
     if (EntityGroupManager * gm = dm.getEntityGroupManager()) {
         session.group_alpha = gm->createGroup("g_alpha", "Alpha");
         session.group_beta = gm->createGroup("g_beta", "Beta");
 
-        auto const & all_live = session.current_snapshot.sorted_owning_container_live_ids;
+        std::vector<EntityId> all_live;
+        for (EntityId const cid: dm.getAllContainerIds()) {
+            auto owned = TestStochastic::collectOwnedDiscreteElements(dm, cid);
+            all_live.insert(all_live.end(), owned.begin(), owned.end());
+        }
+        std::ranges::sort(all_live);
+        auto const [dup_begin, dup_end] = std::ranges::unique(all_live);
+        all_live.erase(dup_begin, dup_end);
+
         for (std::size_t i = 0; i < all_live.size(); ++i) {
             if ((i % 3U) == 0U) {
                 gm->addEntityToGroup(session.group_alpha, all_live[i]);
@@ -83,7 +92,11 @@ void finalizeSessionSnapshotAndGroups(MethodFuzzSession & session) {
                 gm->addEntityToGroup(session.group_beta, all_live[i]);
             }
         }
-        session.current_snapshot = captureIdentitySnapshot(dm);
+    }
+
+    if (capture_final_snapshot) {
+        captureIdentitySnapshotInto(dm, session.current_snapshot);
+        (void) session.ledger.recordSnapshot(session.current_snapshot);
     }
 }
 
@@ -615,7 +628,7 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
                         session.next_payload_serial,
                         active_targets);
             }
-            finalizeSessionSnapshotAndGroups(session);
+            finalizeSessionSnapshotAndGroups(session, !config.enable_multi_clock_time_entities);
 
             if (config.enable_multi_clock_time_entities) {
                 time_tracker.seedSessionTimeEntities(session, aux_rng);

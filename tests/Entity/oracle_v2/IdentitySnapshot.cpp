@@ -762,11 +762,9 @@ void diffIdentitySnapshotsInto(
             delta.version_after = ca.container_version;
             delta.gained_ids.clear();
             delta.lost_ids.clear();
-            delta.retained_ids.clear();
 
             if (delta.identity_unchanged) {
                 delta.element_id_sequence_unchanged = true;
-                delta.retained_ids.assign(cb.sorted_unique_ids.begin(), cb.sorted_unique_ids.end());
             } else {
                 delta.element_id_sequence_unchanged =
                         sameOrderedEntityIdSequence(cb.elements, ca.elements);
@@ -778,10 +776,6 @@ void diffIdentitySnapshotsInto(
                         cb.sorted_unique_ids,
                         ca.sorted_unique_ids,
                         std::back_inserter(delta.lost_ids));
-                std::ranges::set_intersection(
-                        cb.sorted_unique_ids,
-                        ca.sorted_unique_ids,
-                        std::back_inserter(delta.retained_ids));
             }
 
             ++it_b;

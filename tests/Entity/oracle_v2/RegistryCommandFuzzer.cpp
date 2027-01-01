@@ -303,6 +303,50 @@ struct DedupFailureCollector {
     }
 };
 
+struct CommandTraceRecord {
+    bool is_undo = false;
+    std::size_t step = 0U;
+    std::string_view command_name;
+    std::string params_json;
+    bool success = false;
+    std::string error_message;
+};
+
+[[nodiscard]] std::vector<std::string> formatCommandTrace(
+        std::span<CommandTraceRecord const> const records) {
+    std::vector<std::string> out;
+    out.reserve(records.size());
+    for (CommandTraceRecord const & rec: records) {
+        if (rec.is_undo) {
+            out.push_back(
+                    "undo(" + std::string{rec.command_name} + ") -> " +
+                    (rec.success ? std::string{"OK"} : ("ERR: " + rec.error_message)));
+        } else {
+            out.push_back(
+                    "step " + std::to_string(rec.step) + ": " + std::string{rec.command_name} +
+                    "(" + rec.params_json + ") -> " +
+                    (rec.success ? std::string{"OK"} : ("FAIL: " + rec.error_message)));
+        }
+    }
+    return out;
+}
+
+[[nodiscard]] bool commandHasSaveFilePathBinding(
+        commands::CommandInfo const & info,
+        CommandFuzzSpec const * const fuzz_spec) {
+    if (fuzz_spec == nullptr) {
+        return false;
+    }
+    return std::ranges::any_of(
+            info.parameter_schema.fields, [&](ParameterFieldDescriptor const & f) {
+                auto const it_b = fuzz_spec->field_bindings.find(f.name);
+                return it_b != fuzz_spec->field_bindings.end() &&
+                       it_b->second.role == TestStochastic::FuzzFieldRole::ScratchFilePath &&
+                       f.path_field_kind == PathFieldKind::SaveFilePath &&
+                       !it_b->second.related_field.empty();
+            });
+}
+
 struct FuzzSeedContext {
     CommandFuzzConfig const & config;
     commands::CommandRegistry const & registry;
@@ -310,6 +354,7 @@ struct FuzzSeedContext {
     std::span<commands::CommandInfo const> enrolled;
     std::span<CommandFuzzSpec const * const> enrolled_specs;
     std::span<std::uint8_t const> destructive_mask;
+    std::span<std::uint8_t const> has_save_file_mask;
     std::vector<TestStochastic::DynamicGeneratorSpec> const & generator_catalog;
     DedupFailureCollector & failures;
 };
@@ -318,8 +363,9 @@ void runFuzzSeed(
         std::uint64_t const seed,
         FuzzSeedContext const & fctx,
         TestStochastic::ScratchArtifactPool & scratch_pool,
+        CommandContractGuard & contract_guard,
         IdentitySnapshot & initial_snapshot,
-        std::vector<std::string> & seed_trace,
+        std::vector<CommandTraceRecord> & seed_trace,
         FuzzWorkerResult & out) {
     using Neuralyzer::TestStochastic::ContractFuzzSynthesisOptions;
     using Neuralyzer::TestStochastic::randomIndex;
@@ -366,7 +412,7 @@ void runFuzzSeed(
                 phase,
                 std::move(msg),
                 build_swarm_verbs_for_failure(),
-                seed_trace);
+                formatCommandTrace(seed_trace));
     };
 
     std::shared_ptr<DataManager> dm;
@@ -386,7 +432,7 @@ void runFuzzSeed(
         return;
     }
 
-    CommandContractGuard contract_guard(ledger, fctx.catalog, fctx.registry);
+    contract_guard.reset(ledger);
     commands::CommandContext ctx;
     ctx.data_manager = dm;
     ctx.time_controller = &time_controller;
@@ -395,7 +441,7 @@ void runFuzzSeed(
     struct UndoEntry {
         std::size_t cmd_idx = 0;
         std::unique_ptr<commands::ICommand> cmd;
-        std::string cmd_name;
+        std::string_view cmd_name;
     };
     std::vector<UndoEntry> undo_stack;
     undo_stack.reserve(fctx.config.steps_per_seed);
@@ -405,9 +451,13 @@ void runFuzzSeed(
         undo_stack.pop_back();
 
         commands::CommandResult const undo_res = commands::undoCommand(*top.cmd, ctx);
-        seed_trace.push_back(
-                "undo(" + top.cmd_name + ") -> " +
-                (undo_res.success ? "OK" : ("ERR: " + undo_res.error_message)));
+        seed_trace.push_back(CommandTraceRecord{
+                .is_undo = true,
+                .step = step_num,
+                .command_name = top.cmd_name,
+                .params_json = {},
+                .success = undo_res.success,
+                .error_message = undo_res.success ? std::string{} : undo_res.error_message});
 
         ++out.undo_verifications_run;
         if (undo_res.success) {
@@ -420,7 +470,7 @@ void runFuzzSeed(
                     "undo",
                     !contract_guard.ok()
                             ? contract_guard.formatViolations()
-                            : ("LIFO undo() failed on '" + top.cmd_name +
+                            : ("LIFO undo() failed on '" + std::string{top.cmd_name} +
                                "': " + undo_res.error_message));
             return false;
         }
@@ -494,16 +544,17 @@ void runFuzzSeed(
                 .command_name = info.name,
                 .parameters = std::move(parsed_generic.value())});
 
-        commands::CommandContext step_ctx = ctx;
-        if (!injected_negative_fault &&
-            fuzz_spec.contract_spec.kind == CommandContractKind::Direct &&
-            fuzz_spec.contract_spec.scope_kind == ContractScopeKind::ReadOnly &&
-            u01(rng) < fctx.config.negative_fault_probability) {
-            step_ctx.time_controller = nullptr;
+        bool const null_time_controller_fault =
+                !injected_negative_fault &&
+                fuzz_spec.contract_spec.kind == CommandContractKind::Direct &&
+                fuzz_spec.contract_spec.scope_kind == ContractScopeKind::ReadOnly &&
+                u01(rng) < fctx.config.negative_fault_probability;
+        if (null_time_controller_fault) {
+            ctx.time_controller = nullptr;
         }
-
         commands::SequenceResult seq_res =
-                commands::executeSequence(seq, step_ctx, /*stop_on_error=*/true);
+                commands::executeSequence(seq, ctx, /*stop_on_error=*/true);
+        ctx.time_controller = &time_controller;
         ++out.total_exec_attempts;
 
         bool const failed_to_instantiate =
@@ -525,9 +576,13 @@ void runFuzzSeed(
             executed_cmd = std::move(seq_res.executed_commands.front());
         }
 
-        seed_trace.push_back(
-                "step " + std::to_string(step) + ": " + info.name + "(" + raw_params_json +
-                ") -> " + (seq_res.result.success ? "OK" : ("FAIL: " + seq_res.result.error_message)));
+        seed_trace.push_back(CommandTraceRecord{
+                .is_undo = false,
+                .step = step,
+                .command_name = info.name,
+                .params_json = std::move(raw_params_json),
+                .success = seq_res.result.success,
+                .error_message = seq_res.result.success ? std::string{} : seq_res.result.error_message});
 
         if (!seq_res.result.success) {
             ++out.failed_atomic_exec_count;
@@ -611,7 +666,9 @@ void runFuzzSeed(
         }
 
         if (seq_res.result.success && executed_cmd != nullptr) {
-            recordSavedScratchArtifact(info, fuzz_spec, *executed_cmd, *dm, scratch_pool);
+            if (fctx.has_save_file_mask[cmd_idx] != 0U) {
+                recordSavedScratchArtifact(info, fuzz_spec, *executed_cmd, *dm, scratch_pool);
+            }
             if (executed_cmd->isUndoable()) {
                 undo_stack.push_back(UndoEntry{
                         .cmd_idx = cmd_idx,
@@ -763,15 +820,15 @@ std::vector<std::string> validateEnrolledCommandSpecs(
 }
 
 ResolvedCommandContract resolveCommandContract(
-        commands::CommandInfo const & info,
+        std::string_view const command_name,
         std::string const & params_json,
         IdentitySnapshot const & before,
         CommandFuzzCatalog const & catalog) {
     ResolvedCommandContract out;
-    CommandFuzzSpec const * fuzz_spec = catalog.findCommand(info.name);
+    CommandFuzzSpec const * fuzz_spec = catalog.findCommand(command_name);
     if (fuzz_spec == nullptr) {
-        out.exec_scope = ContractTargetScope::readOnly(info.name);
-        out.undo_scope = ContractTargetScope::readOnly("Undo(" + info.name + ")");
+        out.exec_scope = ContractTargetScope::readOnly(std::string{command_name});
+        out.undo_scope = ContractTargetScope::readOnly("Undo(" + std::string{command_name} + ")");
         return out;
     }
 
@@ -781,7 +838,7 @@ ResolvedCommandContract resolveCommandContract(
             parsed ? std::get_if<rfl::Generic::Object>(&parsed->get()) : nullptr;
 
     std::string primary_val = extractJsonStringField(obj, spec.primary_key_field);
-    if (primary_val.empty() && info.name == "BuildTensorDesign") {
+    if (primary_val.empty() && command_name == "BuildTensorDesign") {
         primary_val = resolveBuildTensorDesignPrimaryKey(obj);
     }
     std::string secondary_output_val =
@@ -845,14 +902,14 @@ ResolvedCommandContract resolveCommandContract(
         //   and only CoalesceOrBranch on DigitalInterval (Disjoint coalescing/absorption).
         // - SetDigitalEventAtTime is PureMint/MonotonicTombstone for present=true and
         //   MonotonicTombstone/PureMint for present=false.
-        if (info.name == "CopyByEntityIds") {
+        if (command_name == "CopyByEntityIds") {
             auto const it_dst = before.containers_by_key.find(primary_val);
             if (it_dst != before.containers_by_key.end() &&
                 it_dst->second.data_type == DM_DataType::DigitalInterval) {
                 out.exec_contract = IdentityContract::CoalesceOrBranch;
                 out.undo_contract = IdentityContract::CoalesceOrBranch;
             }
-        } else if (info.name == "SetDigitalEventAtTime" && obj != nullptr) {
+        } else if (command_name == "SetDigitalEventAtTime" && obj != nullptr) {
             bool present = true;
             if (auto const res = obj->get("present"); res.has_value()) {
                 if (auto const * b = std::get_if<bool>(&res->get()); b != nullptr) {
@@ -866,14 +923,15 @@ ResolvedCommandContract resolveCommandContract(
         }
     }
 
-    std::string const undo_label = "Undo(" + info.name + ")";
+    std::string const exec_label{command_name};
+    std::string const undo_label = "Undo(" + exec_label + ")";
     switch (effective_scope) {
         case ContractScopeKind::ReadOnly:
-            out.exec_scope = ContractTargetScope::readOnly(info.name);
+            out.exec_scope = ContractTargetScope::readOnly(exec_label);
             out.undo_scope = ContractTargetScope::readOnly(undo_label);
             break;
         case ContractScopeKind::SingleContainer:
-            out.exec_scope = ContractTargetScope::forTarget(primary_val, info.name);
+            out.exec_scope = ContractTargetScope::forTarget(primary_val, exec_label);
             out.exec_scope.allow_primary_container_removal = spec.allow_primary_container_removal;
             out.undo_scope = ContractTargetScope::forTarget(primary_val, undo_label);
             if (!primary_exists && out.undo_contract == IdentityContract::MonotonicTombstone) {
@@ -881,7 +939,7 @@ ResolvedCommandContract resolveCommandContract(
             }
             break;
         case ContractScopeKind::SingleClock:
-            out.exec_scope = ContractTargetScope::forClock(primary_val, info.name);
+            out.exec_scope = ContractTargetScope::forClock(primary_val, exec_label);
             out.undo_scope = ContractTargetScope::forClock(primary_val, undo_label);
             if (!primary_exists && out.undo_contract == IdentityContract::MonotonicTombstone) {
                 out.undo_scope.allow_primary_container_removal = true;
@@ -889,19 +947,19 @@ ResolvedCommandContract resolveCommandContract(
             break;
         case ContractScopeKind::ContainerRename:
             out.exec_scope =
-                    ContractTargetScope::forContainerRename(primary_val, secondary_val, info.name);
+                    ContractTargetScope::forContainerRename(primary_val, secondary_val, exec_label);
             out.undo_scope =
                     ContractTargetScope::forContainerRename(secondary_val, primary_val, undo_label);
             break;
         case ContractScopeKind::ClockRename:
             out.exec_scope =
-                    ContractTargetScope::forClockRename(primary_val, secondary_val, info.name);
+                    ContractTargetScope::forClockRename(primary_val, secondary_val, exec_label);
             out.undo_scope =
                     ContractTargetScope::forClockRename(secondary_val, primary_val, undo_label);
             break;
         case ContractScopeKind::ClockRebind: {
             out.exec_scope =
-                    ContractTargetScope::forClockRebind(primary_val, secondary_val, info.name);
+                    ContractTargetScope::forClockRebind(primary_val, secondary_val, exec_label);
             std::string prev_time_key = secondary_val;
             auto const it_c = before.containers_by_key.find(primary_val);
             if (it_c != before.containers_by_key.end()) {
@@ -913,12 +971,12 @@ ResolvedCommandContract resolveCommandContract(
         }
         case ContractScopeKind::TransferPair:
             out.exec_scope =
-                    ContractTargetScope::forTransfer(primary_val, secondary_val, info.name);
+                    ContractTargetScope::forTransfer(primary_val, secondary_val, exec_label);
             out.undo_scope =
                     ContractTargetScope::forTransfer(secondary_val, primary_val, undo_label);
             break;
         case ContractScopeKind::CopyPair:
-            out.exec_scope = ContractTargetScope::forCopy(primary_val, secondary_val, info.name);
+            out.exec_scope = ContractTargetScope::forCopy(primary_val, secondary_val, exec_label);
             out.undo_scope = ContractTargetScope::forTarget(primary_val, undo_label);
             break;
         case ContractScopeKind::DerivedOutput: {
@@ -930,7 +988,7 @@ ResolvedCommandContract resolveCommandContract(
                 }
             }
             out.exec_scope =
-                    ContractTargetScope::forDerived(primary_val, std::move(upstreams), info.name);
+                    ContractTargetScope::forDerived(primary_val, std::move(upstreams), exec_label);
             if (!secondary_output_val.empty() && secondary_output_val != primary_val) {
                 out.exec_scope.secondary_output_key = std::move(secondary_output_val);
             }
@@ -997,10 +1055,13 @@ CommandFuzzReport runRegistryCommandFuzzer(
     enrolled_specs.reserve(enrolled.size());
     std::vector<std::uint8_t> destructive_mask;
     destructive_mask.reserve(enrolled.size());
+    std::vector<std::uint8_t> has_save_file_mask;
+    has_save_file_mask.reserve(enrolled.size());
     for (commands::CommandInfo const & info: enrolled) {
         CommandFuzzSpec const * spec = catalog.findCommand(info.name);
         enrolled_specs.push_back(spec);
         destructive_mask.push_back(spec != nullptr && spec->is_destructive ? 1U : 0U);
+        has_save_file_mask.push_back(commandHasSaveFilePathBinding(info, spec) ? 1U : 0U);
     }
 
     std::size_t num_workers = config.max_threads;
@@ -1028,6 +1089,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
             .enrolled = enrolled,
             .enrolled_specs = enrolled_specs,
             .destructive_mask = destructive_mask,
+            .has_save_file_mask = has_save_file_mask,
             .generator_catalog = generator_catalog,
             .failures = failure_collector};
 
@@ -1041,15 +1103,24 @@ CommandFuzzReport runRegistryCommandFuzzer(
         FuzzWorkerResult & out = worker_results[slice.worker_idx];
         TestStochastic::ScratchArtifactPool scratch_pool(
                 "worker_" + std::to_string(slice.worker_idx));
+        CommandContractGuard contract_guard(catalog, registry);
         IdentitySnapshot initial_snapshot;
-        std::vector<std::string> seed_trace;
+        std::vector<CommandTraceRecord> seed_trace;
+        seed_trace.reserve(config.steps_per_seed);
         for (std::size_t s_idx = slice.s_begin; s_idx < slice.s_end; ++s_idx) {
             if (stop_requested.load(std::memory_order_relaxed)) {
                 return;
             }
             std::uint64_t const seed = config.base_seed + static_cast<std::uint64_t>(s_idx);
             try {
-                runFuzzSeed(seed, seed_ctx, scratch_pool, initial_snapshot, seed_trace, out);
+                runFuzzSeed(
+                        seed,
+                        seed_ctx,
+                        scratch_pool,
+                        contract_guard,
+                        initial_snapshot,
+                        seed_trace,
+                        out);
             } catch (std::exception const & ex) {
                 failure_collector.record(
                         seed,
@@ -1058,7 +1129,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
                         "exception",
                         std::string{"[UncaughtException] "} + ex.what(),
                         {},
-                        seed_trace);
+                        formatCommandTrace(seed_trace));
             }
         }
     };

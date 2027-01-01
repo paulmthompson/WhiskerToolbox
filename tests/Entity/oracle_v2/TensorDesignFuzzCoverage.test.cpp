@@ -473,6 +473,7 @@ TEST_CASE("ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildT
 
     auto run_seed = [&](std::uint64_t const seed,
                         ScratchArtifactPool & scratch,
+                        CommandContractGuard & contract_guard,
                         WorkerStats & stats) {
         scratch.resetForNextSeed();
         std::mt19937_64 rng(seed);
@@ -521,7 +522,7 @@ TEST_CASE("ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildT
                                                          : std::uint8_t{0}});
         }
 
-        CommandContractGuard contract_guard;
+        contract_guard.reset();
         commands::CommandContext ctx;
         ctx.data_manager = dm;
         ctx.observer = &contract_guard;
@@ -594,11 +595,12 @@ TEST_CASE("ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildT
         WorkerStats & stats = worker_stats[slice.worker_idx];
         ScratchArtifactPool scratch(
                 "td_cov_w" + std::to_string(slice.worker_idx), /*seed_baseline=*/false);
+        CommandContractGuard contract_guard;
         for (std::size_t s = slice.s_begin; s < slice.s_end; ++s) {
             if (stop_requested.load(std::memory_order_relaxed)) {
                 return;
             }
-            run_seed(start_seed + static_cast<std::uint64_t>(s), scratch, stats);
+            run_seed(start_seed + static_cast<std::uint64_t>(s), scratch, contract_guard, stats);
         }
     };
 

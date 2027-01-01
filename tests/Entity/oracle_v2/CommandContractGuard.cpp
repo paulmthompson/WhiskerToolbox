@@ -114,6 +114,26 @@ CommandContractGuard::CommandContractGuard(
       _catalog(&catalog),
       _registry(&registry) {}
 
+void CommandContractGuard::reset(TombstoneLedger & external_ledger) noexcept {
+    _ledger = &external_ledger;
+    _ledger_seeded =
+            (external_ledger.everSeenCount() > 0U || external_ledger.tombstonedCount() > 0U);
+    _exec_stack.clear();
+    _undo_stack.clear();
+    _has_last_leaf_after_snapshot = false;
+    _pending_undos.clear();
+    _violations.clear();
+    _top_level_exec_count = 0U;
+    _leaf_exec_count = 0U;
+    _leaf_undo_count = 0U;
+    _failed_atomic_count = 0U;
+}
+
+void CommandContractGuard::reset() noexcept {
+    _owned_ledger = TombstoneLedger{};
+    reset(_owned_ledger);
+}
+
 void CommandContractGuard::_ensurePoolDepth(std::size_t const depth) {
     if (_before_snapshots.size() <= depth) {
         _before_snapshots.resize(depth + 1U);
@@ -186,9 +206,9 @@ void CommandContractGuard::beforeExecute(
         frame.has_before_snapshot = true;
 
         if (!is_composite) {
-            if (auto const cmd_info = _registry->commandInfo(frame.command_name)) {
+            if (_registry->isKnown(frame.command_name)) {
                 frame.resolved = resolveCommandContract(
-                        *cmd_info,
+                        frame.command_name,
                         frame.effective_params_json,
                         _before_snapshots[slot],
                         *_catalog);
@@ -261,11 +281,8 @@ void CommandContractGuard::afterExecute(
         ++_top_level_exec_count;
     }
 
-    if (result.success) {
-        ++_succeeded_by_command[frame.command_name];
-    } else {
+    if (!result.success) {
         ++_failed_atomic_count;
-        ++_failed_atomic_by_command[frame.command_name];
     }
 
     if (!frame.has_before_snapshot || ctx.data_manager == nullptr) {
@@ -313,6 +330,8 @@ void CommandContractGuard::afterExecute(
                         _scratch_report.formatReport());
             }
         }
+        std::swap(_last_leaf_after_snapshot, _after_snapshots[slot]);
+        _has_last_leaf_after_snapshot = true;
         return;
     }
 
@@ -347,9 +366,6 @@ void CommandContractGuard::afterExecute(
                 _scratch_report.formatReport());
     }
 
-    _last_leaf_after_snapshot = _after_snapshots[slot];
-    _has_last_leaf_after_snapshot = true;
-
     if (result.success && !frame.is_composite && command.isUndoable()) {
         // Prefer S_after lookup first so Mode 3 replacements (e.g. CreateData/CloneData/LoadData
         // overwrite) latch the newly minted live EntityId instead of the tombstoned pre-ID,
@@ -369,6 +385,9 @@ void CommandContractGuard::afterExecute(
                 .primary_entity_id = primary_id,
                 .secondary_entity_id = frame.pre_secondary_entity_id};
     }
+
+    std::swap(_last_leaf_after_snapshot, _after_snapshots[slot]);
+    _has_last_leaf_after_snapshot = true;
 }
 
 void CommandContractGuard::beforeUndo(
@@ -410,9 +429,9 @@ void CommandContractGuard::beforeUndo(
                         info.nesting_depth,
                         info.effective_params_json,
                         "Undone command is missing from CommandFuzzCatalog");
-            } else if (auto const cmd_info = _registry->commandInfo(frame.command_name)) {
+            } else if (_registry->isKnown(frame.command_name)) {
                 auto const resolved = resolveCommandContract(
-                        *cmd_info,
+                        frame.command_name,
                         frame.effective_params_json,
                         _before_snapshots[slot],
                         *_catalog);
@@ -450,10 +469,6 @@ void CommandContractGuard::afterUndo(
     std::size_t const slot = _exec_stack.size() + _undo_stack.size() - 1U;
     ActiveUndoFrame frame = std::move(_undo_stack.back());
     _undo_stack.pop_back();
-
-    if (result.success) {
-        ++_undone_by_command[frame.command_name];
-    }
 
     if (!frame.has_before_snapshot || ctx.data_manager == nullptr) {
         return;
@@ -501,6 +516,8 @@ void CommandContractGuard::afterUndo(
                         _scratch_report.formatReport());
             }
         }
+        std::swap(_last_leaf_after_snapshot, _after_snapshots[slot]);
+        _has_last_leaf_after_snapshot = true;
         return;
     }
 
@@ -542,7 +559,7 @@ void CommandContractGuard::afterUndo(
                 _scratch_report.formatReport());
     }
 
-    _last_leaf_after_snapshot = _after_snapshots[slot];
+    std::swap(_last_leaf_after_snapshot, _after_snapshots[slot]);
     _has_last_leaf_after_snapshot = true;
 }
 

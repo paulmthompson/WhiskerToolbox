@@ -194,7 +194,6 @@ struct ContainerSnapshotDelta {
 
     std::vector<EntityId> gained_ids;
     std::vector<EntityId> lost_ids;
-    std::vector<EntityId> retained_ids;
 };
 
 /**

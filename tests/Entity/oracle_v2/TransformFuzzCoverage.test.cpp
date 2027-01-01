@@ -7,6 +7,7 @@
 #include "DataManager.hpp"
 #include "DataManager/utils/ContainerTypeIndex.hpp"
 #include "DataManager/utils/DataTypeIndexBridge.hpp"
+#include "Entity/EntityInvariantChecker.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/Lineage/IndexMappings.hpp"
 #include "Entity/Lineage/ProvenanceDag.hpp"
@@ -53,13 +54,14 @@ using Neuralyzer::Entity::Lineage::OpInputKind;
 using Neuralyzer::Entity::OracleV2::captureIdentitySnapshotInto;
 using Neuralyzer::Entity::OracleV2::containerElementCount;
 using Neuralyzer::Entity::OracleV2::ContractTargetScope;
+using Neuralyzer::Entity::OracleV2::ContractVerificationReport;
 using Neuralyzer::Entity::OracleV2::defaultTransformFuzzCatalog;
 using Neuralyzer::Entity::OracleV2::IdentitySnapshot;
 using Neuralyzer::Entity::OracleV2::synthesizeTransformPipeline;
 using Neuralyzer::Entity::OracleV2::TombstoneLedger;
 using Neuralyzer::Entity::OracleV2::TransformFuzzCatalog;
 using Neuralyzer::Entity::OracleV2::TransformFuzzRule;
-using Neuralyzer::Entity::OracleV2::verifyLiveContractTransition;
+using Neuralyzer::Entity::OracleV2::verifyContractTransitionInto;
 using Neuralyzer::Entity::OracleV2::verifyPipelineMetamorphicLineage;
 using Neuralyzer::TestStochastic::DeduplicatedSeedFailure;
 using Neuralyzer::TestStochastic::formatDeduplicatedFailures;
@@ -156,9 +158,16 @@ struct PipelineVerificationFailure {
     return std::nullopt;
 }
 
+struct PipelineVerifyScratch {
+    IdentitySnapshot curr_snap;
+    IdentitySnapshot next_snap;
+    ContractVerificationReport report;
+};
+
 /// Execute @p pipeline under Mode 1 (DerivedTransformMapping) + Laws M1/M2, plus Mode 2
 /// (ManualInMemory protection + Derived InPlaceRevision) when output type matches input type.
 /// Thread-safe across independent `DataManager` instances (performs zero Catch2 macro calls).
+/// Requires `scratch.curr_snap` to reflect the current state of `dm` on entry; maintains it on exit.
 [[nodiscard]] std::optional<PipelineVerificationFailure> verifyPipelineModesAndLineage(
         DataManager & dm,
         TombstoneLedger & ledger,
@@ -170,7 +179,35 @@ struct PipelineVerificationFailure {
         std::mt19937_64 & rng,
         std::uint64_t & next_serial,
         std::size_t const max_metamorphic_samples,
+        bool const check_live_invariants_each_step,
+        PipelineVerifyScratch & scratch,
         CoverageCounters & counters) {
+    auto verify_transition = [&](IdentityContract const contract,
+                                 ContractTargetScope const & scope,
+                                 std::string_view const fail_phase)
+            -> std::optional<PipelineVerificationFailure> {
+        captureIdentitySnapshotInto(dm, scratch.next_snap);
+        verifyContractTransitionInto(
+                contract, scope, scratch.curr_snap, scratch.next_snap, ledger, scratch.report);
+        if (check_live_invariants_each_step) {
+            Neuralyzer::Entity::EntityInvariantOptions opts{};
+            opts.expected_deleted_ids = scratch.next_snap.sorted_registry_tombstoned_ids;
+            auto inv = Neuralyzer::Entity::validateEntityInvariants(dm, opts);
+            for (std::string & v: inv.violations) {
+                scratch.report.violations.push_back(
+                        "Live DataManager invariant violation: " + std::move(v));
+            }
+        }
+        std::swap(scratch.curr_snap, scratch.next_snap);
+        if (!scratch.report.ok()) {
+            return PipelineVerificationFailure{
+                    .verb = scope.operation_label,
+                    .phase = std::string{fail_phase},
+                    .report = scratch.report.formatReport()};
+        }
+        return std::nullopt;
+    };
+
     std::string const src_key{src_slot.key};
     auto const src_var = dm.getDataVariant(src_key);
     EntityId const src_cid = dm.resolveDataKey(src_key);
@@ -210,9 +247,6 @@ struct PipelineVerificationFailure {
     TimeKey const src_tk = dm.getTimeKey(src_cid);
     VersionedEntityId const src_vid = snapshotHostedContainerVersion(dm, src_key);
 
-    IdentitySnapshot before_m1;
-    IdentitySnapshot after_m1;
-    captureIdentitySnapshotInto(dm, before_m1);
     {
         commands::CommandGuard const guard;
         auto const w = dm.writeData(
@@ -234,20 +268,13 @@ struct PipelineVerificationFailure {
                 .input_slot_idx = 0U}};
         (void) commitHostedPipelineOpNode(dm, out_key, in_edges, prov, 0U);
     }
-    captureIdentitySnapshotInto(dm, after_m1);
 
-    auto const m1_rep = verifyLiveContractTransition(
-            dm,
-            IdentityContract::DerivedTransformMapping,
-            ContractTargetScope::forDerived(out_key, {src_key}, "Mode1[" + label + "]"),
-            before_m1,
-            after_m1,
-            ledger);
-    if (!m1_rep.ok()) {
-        return PipelineVerificationFailure{
-                .verb = label,
-                .phase = "Mode1Contract",
-                .report = m1_rep.formatReport()};
+    if (auto fail = verify_transition(
+                IdentityContract::DerivedTransformMapping,
+                ContractTargetScope::forDerived(out_key, {src_key}, "Mode1[" + label + "]"),
+                "Mode1Contract")) {
+        fail->verb = label;
+        return fail;
     }
     ++counters.mode1_checked;
     for (std::string const & s: step_names) {
@@ -293,9 +320,6 @@ struct PipelineVerificationFailure {
         bool const valid_probe = std::visit(
                 [](auto const & p) -> bool { return static_cast<bool>(p); }, probe);
         if (valid_probe) {
-            IdentitySnapshot before_prot;
-            IdentitySnapshot after_prot;
-            captureIdentitySnapshotInto(dm, before_prot);
             ContainerWriteResult prot_res{};
             {
                 commands::CommandGuard const guard;
@@ -309,7 +333,6 @@ struct PipelineVerificationFailure {
                                 .surviving_source_indices = surviving,
                                 .allow_destructive_manual_overwrite = false});
             }
-            captureIdentitySnapshotInto(dm, after_prot);
             // Relative-time replacements (e.g., NormalizeDigitalEventSeriesRelative) fail storage
             // validation with InvalidInput before ProtectedManualOrigin; both must be atomic no-ops.
             bool const expected_rejection =
@@ -322,18 +345,12 @@ struct PipelineVerificationFailure {
                         .report = "Expected ProtectedManualOrigin or InvalidInput on ManualInMemory reviseDataInPlace for [" +
                                   label + "]"};
             }
-            auto const prot_rep = verifyLiveContractTransition(
-                    dm,
-                    IdentityContract::IdentityInvariant,
-                    ContractTargetScope::readOnly("Mode2Protected[" + label + "]"),
-                    before_prot,
-                    after_prot,
-                    ledger);
-            if (!prot_rep.ok()) {
-                return PipelineVerificationFailure{
-                        .verb = label,
-                        .phase = "Mode2ProtectedContract",
-                        .report = prot_rep.formatReport()};
+            if (auto fail = verify_transition(
+                        IdentityContract::IdentityInvariant,
+                        ContractTargetScope::readOnly("Mode2Protected[" + label + "]"),
+                        "Mode2ProtectedContract")) {
+                fail->verb = label;
+                return fail;
             }
             if (prot_res.status == ContainerWriteStatus::ProtectedManualOrigin) {
                 ++counters.mode2_protected_checked;
@@ -355,9 +372,6 @@ struct PipelineVerificationFailure {
     std::size_t const after_count = containerElementCount(revised);
 
     VersionedEntityId const before_vid = snapshotHostedContainerVersion(dm, out_key);
-    IdentitySnapshot before_m2;
-    IdentitySnapshot after_m2;
-    captureIdentitySnapshotInto(dm, before_m2);
 
     ContainerWriteResult m2_res{};
     {
@@ -380,21 +394,16 @@ struct PipelineVerificationFailure {
         }
     }
     if (m2_res.status != ContainerWriteStatus::Success) {
-        captureIdentitySnapshotInto(dm, after_m2);
-        auto const fail_scope =
-                ContractTargetScope::readOnly("Mode2FailedAtomic[" + label + "]");
-        auto const fail_rep = verifyLiveContractTransition(
-                dm, IdentityContract::IdentityInvariant, fail_scope, before_m2, after_m2, ledger);
-        if (!fail_rep.ok()) {
-            return PipelineVerificationFailure{
-                    .verb = label,
-                    .phase = "Mode2FailedAtomic",
-                    .report = fail_rep.formatReport()};
+        if (auto fail = verify_transition(
+                    IdentityContract::IdentityInvariant,
+                    ContractTargetScope::readOnly("Mode2FailedAtomic[" + label + "]"),
+                    "Mode2FailedAtomic")) {
+            fail->verb = label;
+            return fail;
         }
         return std::nullopt;
     }
 
-    captureIdentitySnapshotInto(dm, after_m2);
     IdentityContract expected_m2 = mode2_contract;
     if (expected_m2 == IdentityContract::InPlaceValueMutation) {
         if (auto const * bm = std::get_if<BitmaskSurvivor1To1>(&rev_prov.mapping);
@@ -409,13 +418,9 @@ struct PipelineVerificationFailure {
     if (expected_m2 == IdentityContract::InPlaceValueMutation) {
         m2_scope.require_version_increment = true;
     }
-    auto const m2_rep = verifyLiveContractTransition(
-            dm, expected_m2, m2_scope, before_m2, after_m2, ledger);
-    if (!m2_rep.ok()) {
-        return PipelineVerificationFailure{
-                .verb = label,
-                .phase = "Mode2Contract",
-                .report = m2_rep.formatReport()};
+    if (auto fail = verify_transition(expected_m2, m2_scope, "Mode2Contract")) {
+        fail->verb = label;
+        return fail;
     }
     ++counters.mode2_checked;
     return std::nullopt;
@@ -484,9 +489,9 @@ TEST_CASE("ShadowOracle TransformsV2 - Exhaustive single-transform coverage veri
     }
 
     TombstoneLedger ledger;
-    IdentitySnapshot init_snap;
-    captureIdentitySnapshotInto(dm, init_snap);
-    (void) ledger.recordSnapshot(init_snap);
+    PipelineVerifyScratch scratch;
+    captureIdentitySnapshotInto(dm, scratch.curr_snap);
+    (void) ledger.recordSnapshot(scratch.curr_snap);
 
     CoverageCounters counters;
     for (std::string const & name: all_names) {
@@ -539,7 +544,7 @@ TEST_CASE("ShadowOracle TransformsV2 - Exhaustive single-transform coverage veri
 
         auto const failure = verifyPipelineModesAndLineage(
                 dm, ledger, *matched_slot, pipe, steps, *out_dm, catalog, rng, next_serial, 6U,
-                counters);
+                /*check_live_invariants_each_step=*/true, scratch, counters);
         if (failure.has_value()) {
             INFO(failure->report);
         }
@@ -662,7 +667,9 @@ TEST_CASE("ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline c
         return std::ranges::binary_search(eligible_transforms, name);
     };
 
-    auto run_seed = [&](std::uint64_t const seed, WorkerStats & stats) {
+    auto run_seed = [&](std::uint64_t const seed,
+                        PipelineVerifyScratch & scratch,
+                        WorkerStats & stats) {
         std::mt19937_64 rng(seed);
         std::vector<std::size_t> const active_indices = selectSwarmVerbIndices(
                 eligible_transforms.size(), empty_destructive_mask, swarm_policy, rng);
@@ -695,9 +702,8 @@ TEST_CASE("ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline c
         }
 
         TombstoneLedger ledger;
-        IdentitySnapshot init_snap;
-        captureIdentitySnapshotInto(dm, init_snap);
-        if (auto const init_errs = ledger.recordSnapshot(init_snap); !init_errs.empty()) {
+        captureIdentitySnapshotInto(dm, scratch.curr_snap);
+        if (auto const init_errs = ledger.recordSnapshot(scratch.curr_snap); !init_errs.empty()) {
             record_failure(
                     seed,
                     0U,
@@ -743,9 +749,28 @@ TEST_CASE("ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline c
 
             auto failure = verifyPipelineModesAndLineage(
                     dm, ledger, chosen, synth->pipeline, synth->step_names, synth->output_data_type,
-                    catalog, rng, next_serial, /*max_metamorphic_samples=*/4U, stats.counters);
+                    catalog, rng, next_serial, /*max_metamorphic_samples=*/4U,
+                    /*check_live_invariants_each_step=*/false, scratch, stats.counters);
             if (failure.has_value()) {
                 record_failure(seed, p, std::move(*failure), std::move(active_names), std::move(seed_trace));
+                return;
+            }
+        }
+        // Strided end-of-seed live invariant audit (matching RegistryCommandFuzzer & MethodTableFuzzer)
+        {
+            Neuralyzer::Entity::EntityInvariantOptions inv_opts{};
+            inv_opts.expected_deleted_ids = scratch.curr_snap.sorted_registry_tombstoned_ids;
+            if (auto const inv = Neuralyzer::Entity::validateEntityInvariants(dm, inv_opts);
+                !inv.ok()) {
+                record_failure(
+                        seed,
+                        pipelines_per_seed,
+                        PipelineVerificationFailure{
+                                .verb = "EndOfSeedInvariants",
+                                .phase = "EntityInvariants",
+                                .report = inv.violations.front()},
+                        std::move(active_names),
+                        std::move(seed_trace));
                 return;
             }
         }
@@ -760,11 +785,12 @@ TEST_CASE("ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline c
 
     auto run_worker = [&](WorkerSlice const slice) {
         WorkerStats & stats = worker_stats[slice.worker_idx];
+        PipelineVerifyScratch scratch;
         for (std::size_t s_idx = slice.s_begin; s_idx < slice.s_end; ++s_idx) {
             if (stop_requested.load(std::memory_order_relaxed)) {
                 return;
             }
-            run_seed(start_seed + static_cast<std::uint64_t>(s_idx), stats);
+            run_seed(start_seed + static_cast<std::uint64_t>(s_idx), scratch, stats);
         }
     };
 

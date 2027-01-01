@@ -283,7 +283,36 @@ ContractVerificationReport executeFuzzActionStream(
     auto const & catalog = defaultCommandFuzzCatalog();
     static std::vector<TestStochastic::DynamicGeneratorSpec> const kGenerators =
             buildCachedGeneratorCatalog(catalog);
-    std::vector<commands::CommandInfo> const enrolled = discoverEnrolledCommands(cmd_reg, catalog);
+    static std::vector<commands::CommandInfo> const kEnrolled =
+            discoverEnrolledCommands(cmd_reg, catalog);
+    static std::vector<CommandFuzzSpec const *> const kEnrolledSpecs = [&]() {
+        std::vector<CommandFuzzSpec const *> specs;
+        specs.reserve(kEnrolled.size());
+        for (auto const & info: kEnrolled) {
+            specs.push_back(catalog.findCommand(info.name));
+        }
+        return specs;
+    }();
+    static std::vector<std::uint8_t> const kHasSaveFile = [&]() {
+        std::vector<std::uint8_t> flags(kEnrolled.size(), 0U);
+        for (std::size_t i = 0U; i < kEnrolled.size(); ++i) {
+            CommandFuzzSpec const * spec = kEnrolledSpecs[i];
+            if (spec == nullptr) {
+                continue;
+            }
+            for (ParameterFieldDescriptor const & f: kEnrolled[i].parameter_schema.fields) {
+                auto const it_b = spec->field_bindings.find(f.name);
+                if (it_b != spec->field_bindings.end() &&
+                    it_b->second.role == TestStochastic::FuzzFieldRole::ScratchFilePath &&
+                    f.path_field_kind == PathFieldKind::SaveFilePath &&
+                    !it_b->second.related_field.empty()) {
+                    flags[i] = 1U;
+                    break;
+                }
+            }
+        }
+        return flags;
+    }();
 
     MethodFuzzSession session;
     std::mt19937_64 ws_rng(workspace_seed);
@@ -408,11 +437,12 @@ ContractVerificationReport executeFuzzActionStream(
             }
 
             case FuzzActionKind::RegisteredCommand: {
-                if (enrolled.empty()) {
+                if (kEnrolled.empty()) {
                     break;
                 }
-                commands::CommandInfo const & info = enrolled[act.selector % enrolled.size()];
-                CommandFuzzSpec const * fuzz_spec = catalog.findCommand(info.name);
+                std::size_t const cmd_idx = act.selector % kEnrolled.size();
+                commands::CommandInfo const & info = kEnrolled[cmd_idx];
+                CommandFuzzSpec const * fuzz_spec = kEnrolledSpecs[cmd_idx];
                 if (fuzz_spec == nullptr) {
                     return makeStepFailure(step, info.name, "Missing CommandFuzzSpec");
                 }
@@ -480,9 +510,14 @@ ContractVerificationReport executeFuzzActionStream(
                     return makeStepFailure(step, info.name, contract_guard.formatViolations());
                 }
 
-                captureIdentitySnapshotInto(*session.dm, session.current_snapshot);
+                if (auto const * guard_after = contract_guard.lastAfterSnapshot()) {
+                    session.current_snapshot = *guard_after;
+                } else {
+                    captureIdentitySnapshotInto(*session.dm, session.current_snapshot);
+                }
 
-                if (seq_res.result.success && !seq_res.executed_commands.empty()) {
+                if (kHasSaveFile[cmd_idx] != 0U && seq_res.result.success &&
+                    !seq_res.executed_commands.empty()) {
                     recordSavedScratchArtifactIfApplicable(
                             info, *fuzz_spec, *seq_res.executed_commands.front(), *session.dm, scratch_pool);
                 }
@@ -575,7 +610,11 @@ ContractVerificationReport executeFuzzActionStream(
                             !contract_guard.ok() ? contract_guard.formatViolations()
                                                  : undo_res.error_message);
                 }
-                captureIdentitySnapshotInto(*session.dm, session.current_snapshot);
+                if (auto const * guard_after = contract_guard.lastAfterSnapshot()) {
+                    session.current_snapshot = *guard_after;
+                } else {
+                    captureIdentitySnapshotInto(*session.dm, session.current_snapshot);
+                }
                 break;
             }
 

@@ -15,6 +15,7 @@
 #include "stochastic/SchemaParamSynthesizer.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -133,8 +134,21 @@ public:
             std::string_view generator_name) const noexcept;
 
 private:
-    std::unordered_map<std::string, CommandFuzzSpec> _commands;
-    std::unordered_map<std::string, TestStochastic::FuzzFieldBindingMap> _generator_bindings;
+    struct TransparentStringHash {
+        using is_transparent = void;
+        [[nodiscard]] std::size_t operator()(std::string_view const sv) const noexcept {
+            return std::hash<std::string_view>{}(sv);
+        }
+    };
+
+    std::unordered_map<std::string, CommandFuzzSpec, TransparentStringHash, std::equal_to<>>
+            _commands;
+    std::unordered_map<
+            std::string,
+            TestStochastic::FuzzFieldBindingMap,
+            TransparentStringHash,
+            std::equal_to<>>
+            _generator_bindings;
 };
 
 /**

@@ -1002,7 +1002,7 @@ void MultiClockTimeEntityTracker::seedSessionTimeEntities(
         std::ranges::sort(m_group_beta_time_entities);
     }
 
-    session.current_snapshot = captureIdentitySnapshot(dm);
+    captureIdentitySnapshotInto(dm, session.current_snapshot);
     auto const ledger_errs = session.ledger.recordSnapshot(session.current_snapshot);
     if (!ledger_errs.empty()) {
         throw std::logic_error("TombstoneLedger rejected seeded TimeEntities: " + ledger_errs.front());

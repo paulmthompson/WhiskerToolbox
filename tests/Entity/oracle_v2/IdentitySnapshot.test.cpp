@@ -225,7 +225,7 @@ TEST_CASE("ShadowOracle - diffIdentitySnapshots captures PureMint, Tombstone, Pa
         CHECK(diff.newly_tombstoned_in_registry == std::vector<EntityId>{e10});
         CHECK(diff.resurrected_in_registry.empty());
         CHECK(diff.container_deltas.at("events_a").lost_ids == std::vector<EntityId>{e10});
-        CHECK(diff.container_deltas.at("events_a").retained_ids == std::vector<EntityId>{e20});
+        CHECK(after.containers_by_key.at("events_a").sorted_unique_ids == std::vector<EntityId>{e20});
     }
 
     SECTION("PartitionTransfer conservation transition") {
