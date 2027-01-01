@@ -52,12 +52,14 @@
 #include <rfl/json.hpp>
 
 #include <array>
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <memory>
 #include <random>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -552,6 +554,139 @@ TEST_CASE("ShadowOracle - FuzzCampaignEnv and SwarmSubsetSampler determinism and
     FuzzCampaignEnv threads_env;
     threads_env.max_threads = 1U;
     CHECK(threads_env.isExtendedOrSingleSeedRun(1000U, 52U));
+
+    // DedupFailureCollector: structural deduplication, lowest-seed retention, cap, and ascending sort
+    {
+        using Neuralyzer::TestStochastic::DedupFailureCollector;
+        using Neuralyzer::TestStochastic::ParallelFuzzCampaignConfig;
+        using Neuralyzer::TestStochastic::runParallelFuzzCampaign;
+
+        DedupFailureCollector collector(/*max_unique_failures=*/2U);
+        CHECK(collector.empty());
+        CHECK_FALSE(collector.shouldStop());
+
+        collector.record(50ULL, 7U, "MoveByEntityIds", "exec", "[PartitionTransfer] key 'a' id=50", {"MoveByEntityIds"}, {"s50"});
+        collector.record(12ULL, 3U, "MoveByEntityIds", "exec", "[PartitionTransfer] key 'b' id=12", {"MoveByEntityIds"}, {"s12"});
+        CHECK(collector.uniqueFailureCount() == 1U);
+        CHECK_FALSE(collector.shouldStop());
+
+        collector.record(5ULL, 1U, "RenameData", "undo", "[ContainerRename] mismatch 5", {}, {"s5"});
+        CHECK(collector.uniqueFailureCount() == 2U);
+        CHECK(collector.shouldStop());
+
+        // Third distinct key past cap is ignored; duplicates of existing keys still count hits
+        collector.record(1ULL, 0U, "DeleteData", "exec", "[MonotonicTombstone] extra", {}, {"s1"});
+        collector.record(99ULL, 9U, "MoveByEntityIds", "exec", "[PartitionTransfer] key 'c' id=99", {}, {"s99"});
+
+        auto const finalized = collector.finalize();
+        REQUIRE(finalized.size() == 2U);
+        CHECK(finalized[0].first_seed == 5ULL);
+        CHECK(finalized[0].duplicate_hits == 1U);
+        CHECK(finalized[1].first_seed == 12ULL);
+        CHECK(finalized[1].failing_step == 3U);
+        CHECK(finalized[1].duplicate_hits == 3U);
+        REQUIRE(finalized[1].failing_seed_trace.size() == 1U);
+        CHECK(finalized[1].failing_seed_trace.front() == "s12");
+
+        // Zero-seed campaign invokes neither worker factory nor seed callback
+        DedupFailureCollector empty_collector(1U);
+        std::atomic<std::size_t> factory_calls{0U};
+        std::atomic<std::size_t> seed_calls{0U};
+        runParallelFuzzCampaign(
+                ParallelFuzzCampaignConfig{
+                        .num_seeds = 0U,
+                        .start_seed = 100ULL,
+                        .num_workers = 4U,
+                        .batch_size = 4U,
+                        .suite_name = "EmptyCampaign"},
+                empty_collector,
+                [&](std::size_t const idx) {
+                    factory_calls.fetch_add(1U, std::memory_order_relaxed);
+                    return idx;
+                },
+                [&](std::size_t, std::uint64_t) {
+                    seed_calls.fetch_add(1U, std::memory_order_relaxed);
+                });
+        CHECK(factory_calls.load() == 0U);
+        CHECK(seed_calls.load() == 0U);
+
+        // Multi-threaded exact-once seed dispatch with non-movable per-worker RAII state
+        constexpr std::size_t kTestSeeds = 128U;
+        constexpr std::uint64_t kStartSeed = 1000ULL;
+        std::array<std::atomic<std::uint32_t>, kTestSeeds> hit_counts{};
+        for (auto & c: hit_counts) {
+            c.store(0U, std::memory_order_relaxed);
+        }
+        struct NonMovableWorkerState {
+            std::size_t worker_idx = 0U;
+            explicit NonMovableWorkerState(std::size_t const idx)
+                : worker_idx(idx) {}
+            NonMovableWorkerState(NonMovableWorkerState const &) = delete;
+            NonMovableWorkerState & operator=(NonMovableWorkerState const &) = delete;
+            NonMovableWorkerState(NonMovableWorkerState &&) = delete;
+            NonMovableWorkerState & operator=(NonMovableWorkerState &&) = delete;
+            ~NonMovableWorkerState() = default;
+        };
+        DedupFailureCollector coverage_collector(1U);
+        std::atomic<bool> bad_worker_or_seed{false};
+        runParallelFuzzCampaign(
+                ParallelFuzzCampaignConfig{
+                        .num_seeds = kTestSeeds,
+                        .start_seed = kStartSeed,
+                        .num_workers = 4U,
+                        .batch_size = 7U,
+                        .suite_name = "CoverageCampaign"},
+                coverage_collector,
+                [](std::size_t const worker_idx) {
+                    return NonMovableWorkerState(worker_idx);
+                },
+                [&](NonMovableWorkerState const & w, std::uint64_t const seed) {
+                    if (w.worker_idx >= 4U || seed < kStartSeed) {
+                        bad_worker_or_seed.store(true, std::memory_order_relaxed);
+                        return;
+                    }
+                    std::size_t const offset = static_cast<std::size_t>(seed - kStartSeed);
+                    if (offset >= kTestSeeds) {
+                        bad_worker_or_seed.store(true, std::memory_order_relaxed);
+                        return;
+                    }
+                    hit_counts[offset].fetch_add(1U, std::memory_order_relaxed);
+                });
+        CHECK_FALSE(bad_worker_or_seed.load());
+        CHECK(coverage_collector.empty());
+        for (std::size_t i = 0U; i < kTestSeeds; ++i) {
+            CHECK(hit_counts[i].load() == 1U);
+        }
+
+        // Uncaught exception capture + early stop across workers
+        DedupFailureCollector exception_collector(2U);
+        runParallelFuzzCampaign(
+                ParallelFuzzCampaignConfig{
+                        .num_seeds = 64U,
+                        .start_seed = 500ULL,
+                        .num_workers = 4U,
+                        .batch_size = 2U,
+                        .suite_name = "ExceptionCampaign"},
+                exception_collector,
+                [&](std::size_t, std::uint64_t const seed) {
+                    if ((seed % 2ULL) == 0ULL) {
+                        throw std::runtime_error("boom at seed " + std::to_string(seed));
+                    }
+                    exception_collector.record(
+                            seed, 1U, "CustomVerb", "exec", "[Invariant] odd failure " + std::to_string(seed));
+                });
+        CHECK(exception_collector.shouldStop());
+        auto const ex_failures = exception_collector.finalize();
+        REQUIRE(ex_failures.size() == 2U);
+        CHECK(ex_failures[0].first_seed < ex_failures[1].first_seed);
+        bool saw_uncaught = false;
+        for (auto const & f: ex_failures) {
+            if (f.failure_report.find("[UncaughtException] boom at seed") != std::string::npos) {
+                saw_uncaught = true;
+            }
+        }
+        CHECK(saw_uncaught);
+    }
 
     // ScratchArtifactPool: lazy init, resetForNextSeed, PID-qualified dir, safe move ops, and stale empty-save eviction
     {

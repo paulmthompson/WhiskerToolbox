@@ -1,6 +1,6 @@
 /**
  * @file FuzzCampaignEnv.cpp
- * @brief Implementation of FuzzCampaignEnv parsing and UTC date seed derivation
+ * @brief Implementation of FuzzCampaignEnv, DedupFailureCollector, and failure formatting
  */
 #include "stochastic/FuzzCampaignEnv.hpp"
 
@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 
 namespace Neuralyzer::TestStochastic {
 
@@ -257,8 +258,8 @@ void FuzzCampaignEnv::logResolvedBanner(
         std::size_t resolved_seeds,// NOLINT(bugprone-easily-swappable-parameters)
         std::size_t resolved_steps,
         std::uint64_t resolved_base_seed,
-        double resolved_swarm_fraction,
-        std::size_t resolved_threads,
+        double resolved_swarm_fraction,// NOLINT(bugprone-easily-swappable-parameters)
+        std::size_t resolved_threads,  // NOLINT(bugprone-easily-swappable-parameters)
         std::size_t resolved_max_failures) const {
     if (!hasAnyOverride()) {
         return;
@@ -505,6 +506,74 @@ std::string formatDeduplicatedFailures(
         }
     }
     return oss.str();
+}
+
+DedupFailureCollector::DedupFailureCollector(std::size_t const max_unique_failures)
+    : _max_unique_failures(std::max<std::size_t>(1U, max_unique_failures)) {}
+
+void DedupFailureCollector::record(
+        std::uint64_t const seed,// NOLINT(bugprone-easily-swappable-parameters)
+        std::size_t const step,
+        std::string_view const verb,// NOLINT(bugprone-easily-swappable-parameters)
+        std::string_view const phase,
+        std::string failure_msg,
+        std::vector<std::string> swarm_verbs,// NOLINT(bugprone-easily-swappable-parameters)
+        std::vector<std::string> trace) {
+    std::string const key = normalizeFailureDedupKey(verb, phase, failure_msg);
+    std::scoped_lock const lock(_mutex);
+    if (auto const it = _seen_keys.find(key); it != _seen_keys.end()) {
+        auto & rec = _unique_failures[it->second];
+        ++rec.duplicate_hits;
+        if (seed < rec.first_seed) {
+            rec.first_seed = seed;
+            rec.failing_step = step;
+            rec.failure_report = std::move(failure_msg);
+            rec.active_swarm_verbs = std::move(swarm_verbs);
+            rec.failing_seed_trace = std::move(trace);
+        }
+        return;
+    }
+    if (_unique_failures.size() < _max_unique_failures) {
+        _seen_keys.emplace(key, _unique_failures.size());
+        _unique_failures.push_back(DeduplicatedSeedFailure{
+                .dedup_key = key,
+                .first_seed = seed,
+                .failing_step = step,
+                .duplicate_hits = 1U,
+                .failure_report = std::move(failure_msg),
+                .active_swarm_verbs = std::move(swarm_verbs),
+                .failing_seed_trace = std::move(trace)});
+    }
+    if (_unique_failures.size() >= _max_unique_failures) {
+        _stop_requested.store(true, std::memory_order_relaxed);
+    }
+}
+
+bool DedupFailureCollector::shouldStop() const noexcept {
+    return _stop_requested.load(std::memory_order_relaxed);
+}
+
+std::size_t DedupFailureCollector::uniqueFailureCount() const {
+    std::scoped_lock const lock(_mutex);
+    return _unique_failures.size();
+}
+
+bool DedupFailureCollector::empty() const {
+    std::scoped_lock const lock(_mutex);
+    return _unique_failures.empty();
+}
+
+std::vector<DeduplicatedSeedFailure> DedupFailureCollector::finalize() {
+    std::scoped_lock const lock(_mutex);
+    std::ranges::sort(
+            _unique_failures,
+            [](DeduplicatedSeedFailure const & a, DeduplicatedSeedFailure const & b) {
+                return a.first_seed < b.first_seed;
+            });
+    _seen_keys.clear();
+    auto out = std::move(_unique_failures);
+    _unique_failures.clear();
+    return out;
 }
 
 }// namespace Neuralyzer::TestStochastic

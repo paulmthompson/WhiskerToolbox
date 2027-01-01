@@ -33,16 +33,12 @@
 #include <rfl/json.hpp>
 
 #include <algorithm>
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
-#include <map>
 #include <memory>
-#include <mutex>
 #include <random>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -55,12 +51,13 @@ using Neuralyzer::Entity::OracleV2::verifyTensorDesignMetamorphicLineage;
 using Neuralyzer::TensorDesign::parseAndExpandDesignSpecJson;
 using Neuralyzer::TensorDesign::serializeDesignSpecJson;
 using Neuralyzer::TestStochastic::collectTensorDesignJsonSeeds;
-using Neuralyzer::TestStochastic::DeduplicatedSeedFailure;
+using Neuralyzer::TestStochastic::DedupFailureCollector;
 using Neuralyzer::TestStochastic::formatDeduplicatedFailures;
 using Neuralyzer::TestStochastic::FuzzCampaignEnv;
 using Neuralyzer::TestStochastic::FuzzTensorDesignWorkspaceSpec;
-using Neuralyzer::TestStochastic::normalizeFailureDedupKey;
+using Neuralyzer::TestStochastic::ParallelFuzzCampaignConfig;
 using Neuralyzer::TestStochastic::populateFuzzTensorDesignWorkspace;
+using Neuralyzer::TestStochastic::runParallelFuzzCampaign;
 using Neuralyzer::TestStochastic::ScratchArtifactPool;
 using Neuralyzer::TestStochastic::selectSwarmVerbIndices;
 using Neuralyzer::TestStochastic::SwarmPolicy;
@@ -404,12 +401,8 @@ TEST_CASE("ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildT
             .max_subset_size = 5U,
             .suppress_destructive_probability = 0.0};
 
-    std::size_t const hw_threads = std::max<std::size_t>(1U, std::thread::hardware_concurrency());
-    std::size_t num_workers = env.max_threads.value_or(0U);
-    if (num_workers == 0U) {
-        num_workers = std::min<std::size_t>(hw_threads, 8U);
-    }
-    num_workers = std::max<std::size_t>(1U, std::min(num_workers, num_seeds));
+    std::size_t const num_workers = FuzzCampaignEnv::resolveWorkerThreads(
+            env.max_threads.value_or(0U), num_seeds);
 
     env.logResolvedBanner(
             "TensorDesignFuzzCoverage",
@@ -429,10 +422,7 @@ TEST_CASE("ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildT
     };
     std::vector<WorkerStats> worker_stats(num_workers);
 
-    std::atomic<bool> stop_requested{false};
-    std::mutex failure_mutex;
-    std::map<std::string, std::size_t> seen_failure_keys;
-    std::vector<DeduplicatedSeedFailure> unique_failures;
+    DedupFailureCollector failure_collector(max_unique_failures);
 
     auto record_failure = [&](std::uint64_t const seed,
                               std::size_t const step,
@@ -440,35 +430,14 @@ TEST_CASE("ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildT
                               std::string report_msg,
                               std::vector<std::string> swarm_verbs,
                               std::vector<std::string> trace) {
-        std::string const key =
-                normalizeFailureDedupKey("BuildTensorDesign", phase, report_msg);
-        std::scoped_lock const lock(failure_mutex);
-        if (auto const it = seen_failure_keys.find(key); it != seen_failure_keys.end()) {
-            auto & rec = unique_failures[it->second];
-            ++rec.duplicate_hits;
-            if (seed < rec.first_seed) {
-                rec.first_seed = seed;
-                rec.failing_step = step;
-                rec.failure_report = std::move(report_msg);
-                rec.active_swarm_verbs = std::move(swarm_verbs);
-                rec.failing_seed_trace = std::move(trace);
-            }
-            return;
-        }
-        if (unique_failures.size() < max_unique_failures) {
-            seen_failure_keys.emplace(key, unique_failures.size());
-            unique_failures.push_back(DeduplicatedSeedFailure{
-                    .dedup_key = key,
-                    .first_seed = seed,
-                    .failing_step = step,
-                    .duplicate_hits = 1U,
-                    .failure_report = std::move(report_msg),
-                    .active_swarm_verbs = std::move(swarm_verbs),
-                    .failing_seed_trace = std::move(trace)});
-        }
-        if (unique_failures.size() >= max_unique_failures) {
-            stop_requested.store(true, std::memory_order_relaxed);
-        }
+        failure_collector.record(
+                seed,
+                step,
+                "BuildTensorDesign",
+                phase,
+                std::move(report_msg),
+                std::move(swarm_verbs),
+                std::move(trace));
     };
 
     auto run_seed = [&](std::uint64_t const seed,
@@ -586,49 +555,33 @@ TEST_CASE("ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildT
         ++stats.seeds_completed;
     };
 
-    std::atomic<std::size_t> next_seed_idx{0U};
-    constexpr std::size_t kWorkStealBatchSize = 8U;
-
-    auto run_worker = [&](std::size_t const worker_idx) {
-        WorkerStats & stats = worker_stats[worker_idx];
-        ScratchArtifactPool scratch(
-                "td_cov_w" + std::to_string(worker_idx), /*seed_baseline=*/false);
+    struct WorkerContext {
+        WorkerStats & stats;
+        ScratchArtifactPool scratch;
         CommandContractGuard contract_guard;
-        while (!stop_requested.load(std::memory_order_relaxed)) {
-            std::size_t const batch_begin =
-                    next_seed_idx.fetch_add(kWorkStealBatchSize, std::memory_order_relaxed);
-            if (batch_begin >= num_seeds) {
-                break;
-            }
-            std::size_t const batch_end = std::min(num_seeds, batch_begin + kWorkStealBatchSize);
-            for (std::size_t s = batch_begin; s < batch_end; ++s) {
-                if (stop_requested.load(std::memory_order_relaxed)) {
-                    return;
-                }
-                run_seed(start_seed + static_cast<std::uint64_t>(s), scratch, contract_guard, stats);
-            }
-        }
+
+        WorkerContext(std::size_t const worker_idx, WorkerStats & s)
+            : stats(s),
+              scratch("td_cov_w" + std::to_string(worker_idx), /*seed_baseline=*/false) {}
     };
 
-    if (num_workers <= 1U) {
-        run_worker(0U);
-    } else {
-        std::vector<std::thread> pool;
-        pool.reserve(num_workers);
-        for (std::size_t w = 0U; w < num_workers; ++w) {
-            pool.emplace_back(run_worker, w);
-        }
-        for (std::thread & t: pool) {
-            t.join();
-        }
-    }
+    runParallelFuzzCampaign(
+            ParallelFuzzCampaignConfig{
+                    .num_seeds = num_seeds,
+                    .start_seed = start_seed,
+                    .num_workers = num_workers,
+                    .batch_size = 8U,
+                    .suite_name = "TensorDesignFuzzCoverage"},
+            failure_collector,
+            [&](std::size_t const worker_idx) {
+                return WorkerContext(worker_idx, worker_stats[worker_idx]);
+            },
+            [&](WorkerContext & w, std::uint64_t const seed) {
+                run_seed(seed, w.scratch, w.contract_guard, w.stats);
+            });
 
+    auto const unique_failures = failure_collector.finalize();
     if (!unique_failures.empty()) {
-        std::ranges::sort(
-                unique_failures,
-                [](DeduplicatedSeedFailure const & a, DeduplicatedSeedFailure const & b) {
-                    return a.first_seed < b.first_seed;
-                });
         INFO(formatDeduplicatedFailures(unique_failures, design_modes.size(), "design_modes"));
         REQUIRE(unique_failures.empty());
     }
