@@ -59,14 +59,6 @@ enable_whiskertoolbox_shared_test_pch(test_entity)
 
 # Contract-based Entity & Lineage verification harness (ShadowOracle v2 + EntityInvariantChecker)
 add_executable(test_entity_state_machine
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/FuzzCampaignEnv.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/SwarmSubsetSampler.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticDataBuilders.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticWorkspaceSeeder.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/SchemaParamSynthesizer.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/ScratchArtifactPool.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/PipelineFuzzFixtures.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/TensorDesignFuzzFixtures.cpp
     oracle_v2/IdentitySnapshot.cpp
     oracle_v2/IdentitySnapshot.test.cpp
     oracle_v2/IdentityContractVerifier.cpp
@@ -103,6 +95,7 @@ add_executable(test_entity_state_machine
 
 target_link_libraries(test_entity_state_machine PRIVATE
     Catch2::Catch2WithMain
+    test_stochastic_helpers
     Commands
     DataManager
     WhiskerToolbox::Diagnostics

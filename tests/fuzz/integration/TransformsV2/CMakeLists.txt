@@ -2,11 +2,6 @@
 
 add_executable(fuzz_transforms_v2_execution
     fuzz_transforms_v2_execution.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/PipelineFuzzFixtures.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticDataBuilders.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/SchemaParamSynthesizer.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/ScratchArtifactPool.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticWorkspaceSeeder.cpp
 )
 
 add_fuzz_test_with_instantiations(fuzz_transforms_v2_execution)
@@ -19,6 +14,7 @@ target_include_directories(fuzz_transforms_v2_execution
 
 target_link_libraries(fuzz_transforms_v2_execution
     PRIVATE
+        test_stochastic_helpers
         DataManager
         WhiskerToolbox::TensorData
         ParameterSchema

@@ -43,14 +43,6 @@ add_subdirectory(TransformsV2)
 # ShadowOracle v2 shrinkable multi-step state-machine fuzz test
 add_executable(fuzz_shadow_oracle_v2
     fuzz_shadow_oracle_v2.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/FuzzCampaignEnv.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/SwarmSubsetSampler.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticDataBuilders.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticWorkspaceSeeder.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/SchemaParamSynthesizer.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/ScratchArtifactPool.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/PipelineFuzzFixtures.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/TensorDesignFuzzFixtures.cpp
     ${CMAKE_SOURCE_DIR}/tests/Entity/oracle_v2/IdentitySnapshot.cpp
     ${CMAKE_SOURCE_DIR}/tests/Entity/oracle_v2/IdentityContractVerifier.cpp
     ${CMAKE_SOURCE_DIR}/tests/Entity/oracle_v2/ContainerDigest.cpp
@@ -84,6 +76,7 @@ target_include_directories(fuzz_shadow_oracle_v2
 
 target_link_libraries(fuzz_shadow_oracle_v2
     PRIVATE
+        test_stochastic_helpers
         Commands
         DataManager
         WhiskerToolbox::Diagnostics

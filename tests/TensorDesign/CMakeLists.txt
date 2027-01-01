@@ -16,12 +16,6 @@ add_executable(test_tensor_design
     test_tensor_design_builder.cpp
     test_tensor_design_fuzz_fixtures.cpp
     test_tensor_whisker_contact_scenario.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/TensorDesignFuzzFixtures.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/PipelineFuzzFixtures.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticDataBuilders.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/SchemaParamSynthesizer.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/ScratchArtifactPool.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticWorkspaceSeeder.cpp
 )
 
 target_include_directories(test_tensor_design PRIVATE
@@ -31,6 +25,7 @@ target_include_directories(test_tensor_design PRIVATE
 )
 
 target_link_libraries(test_tensor_design PRIVATE Catch2::Catch2WithMain)
+target_link_libraries(test_tensor_design PRIVATE test_stochastic_helpers)
 target_link_libraries(test_tensor_design PRIVATE TensorDesign)
 target_link_libraries(test_tensor_design PRIVATE Commands)
 target_link_libraries(test_tensor_design PRIVATE DataManager)

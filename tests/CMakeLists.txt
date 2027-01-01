@@ -41,6 +41,10 @@ function(set_catch_discovered_tests_properties target)
     set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${_props_file}")
 endfunction()
 
+# Shared test-only helper libraries (built with the preset's own optimization/sanitizer flags
+# so both Catch2 suites and FuzzTest harnesses link against a single compiled archive).
+add_subdirectory(shared)
+
 # Keep fuzz harnesses on the preset's own optimization/sanitizer flags.
 if (ENABLE_FUZZ_TESTING)
     add_subdirectory(fuzz)

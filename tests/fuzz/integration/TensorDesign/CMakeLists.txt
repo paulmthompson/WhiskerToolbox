@@ -2,12 +2,6 @@
 
 add_executable(fuzz_tensor_design_registry
     fuzz_tensor_design_registry.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/TensorDesignFuzzFixtures.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/PipelineFuzzFixtures.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticDataBuilders.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/SchemaParamSynthesizer.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/ScratchArtifactPool.cpp
-    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticWorkspaceSeeder.cpp
     ${CMAKE_SOURCE_DIR}/tests/Entity/oracle_v2/ContainerDigest.cpp
     ${CMAKE_SOURCE_DIR}/tests/Entity/oracle_v2/MetamorphicLineageVerifier.cpp
 )
@@ -24,6 +18,8 @@ target_include_directories(fuzz_tensor_design_registry
 
 target_link_libraries(fuzz_tensor_design_registry
     PRIVATE
+        test_stochastic_helpers
+        WhiskerToolbox::Diagnostics
         TensorDesign
         Commands
         DataManager
