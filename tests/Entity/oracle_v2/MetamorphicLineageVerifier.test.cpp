@@ -37,6 +37,7 @@
 #include "TransformsV2/algorithms/SampleAtTick/SampleAtTick.hpp"
 #include "TransformsV2/algorithms/Temporal/NormalizeTime.hpp"
 #include "TransformsV2/algorithms/TensorCAR/TensorCAR.hpp"
+#include "TransformsV2/algorithms/TensorCentralDifference/TensorCentralDifference.hpp"
 #include "TransformsV2/algorithms/TensorWhitening/TensorWhitening.hpp"
 #include "TransformsV2/algorithms/TickToInterval/TickToInterval.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
@@ -1114,6 +1115,105 @@ TEST_CASE("ShadowOracle Metamorphic - TensorDesign multi-hop cell lineage, cross
         INFO(car_report.formatReport());
         CHECK(car_report.ok);
         CHECK(car_report.law_m1_checks > 0U);
+    }
+
+    SECTION("NormalizeDigitalEventSeriesRelative preserves Law M1/M2 when events exceed a short TimeFrame") {
+        DataManager dm;
+        dm.removeTime(TimeKey("time"));
+        dm.setTime(TimeKey("time"), makeStrideClock(4U, 10));
+
+        dm.setData(
+                "ev_short_clk",
+                std::make_shared<DigitalEventSeries>(std::vector<TimeFrameIndex>{
+                        TimeFrameIndex{1},
+                        TimeFrameIndex{2},
+                        TimeFrameIndex{13},
+                        TimeFrameIndex{15},
+                        TimeFrameIndex{22}}),
+                TimeKey("time"));
+
+        TransformPipeline norm_pipe;
+        norm_pipe.addStep(
+                "NormalizeDigitalEventSeriesRelative",
+                Neuralyzer::Transforms::V2::NormalizeTimeParamsV2{.alignment_time = ClockTicks{0}});
+        {
+            commands::CommandGuard const guard;
+            PipelineExecutionProvenance prov;
+            REQUIRE(executeAndStoreDerived(
+                            dm,
+                            DerivedPipelineTarget{.src_key = "ev_short_clk", .dst_key = "ev_rel_short"},
+                            norm_pipe,
+                            prov)
+                            .isValid());
+        }
+
+        std::mt19937_64 rng(0x4A206ULL);// NOLINT(cert-msc51-cpp)
+        auto const report = verifyPipelineMetamorphicLineage(
+                dm,
+                norm_pipe,
+                dm.resolveDataKey("ev_short_clk"),
+                dm.resolveDataKey("ev_rel_short"),
+                rng,
+                8U);
+        INFO(report.formatReport());
+        CHECK(report.ok);
+        CHECK(report.law_m1_checks > 0U);
+    }
+
+    SECTION("TensorCentralDifference with max_gap_ticks below boundary clock stride preserves Law M1 past clock end") {
+        DataManager dm;
+        dm.removeTime(TimeKey("time"));
+        auto const short_stride10 = makeStrideClock(40U, 10);
+        dm.setTime(TimeKey("time"), short_stride10);
+
+        // 80-row TimeFrameIndex tensor rebound onto 40-frame stride-10 clock (rows 40..79 exceed clock)
+        constexpr std::size_t kExtendedRows = 80U;
+        constexpr std::size_t kExtendedCols = 2U;
+        std::vector<float> flat(kExtendedRows * kExtendedCols, 0.0f);
+        for (std::size_t r = 0U; r < kExtendedRows; ++r) {
+            flat[r * kExtendedCols] = static_cast<float>(r) * 1.5f + 0.25f;
+            flat[r * kExtendedCols + 1U] = static_cast<float>(r * r) * 0.1f;
+        }
+        auto ts = TimeIndexStorageFactory::createDenseFromZero(kExtendedRows);
+        auto td_src = std::make_shared<TensorData>(TensorData::createTimeSeries2D(
+                flat,
+                kExtendedRows,
+                kExtendedCols,
+                std::move(ts),
+                short_stride10,
+                {"f0", "f1"}));
+        dm.setData("td_extended", std::move(td_src), TimeKey("time"));
+
+        TransformPipeline cd_pipe;
+        cd_pipe.addStep(
+                "TensorCentralDifference",
+                Neuralyzer::Transforms::V2::Examples::TensorCentralDifferenceParams{
+                        .boundary_policy = Neuralyzer::Transforms::V2::Examples::DeltaBoundaryPolicy::Zero,
+                        .include_original = true,
+                        .scaling = Neuralyzer::Transforms::V2::DerivativeScaling::PerSample,
+                        .gap_policy = Neuralyzer::Transforms::V2::SegmentGapPolicy{
+                                .respect_gaps = true,
+                                .max_gap_ticks = 8,
+                                .cadence_multiplier = 3.0}});
+
+        DesignSpec spec;
+        spec.tensor_key = "td_cd_extended";
+        spec.output_time_key = "time";
+        spec.row_source.kind = RowSourceKind::DataContainer;
+        spec.row_source.data_key = "td_extended";
+        ColumnSpec col;
+        col.name = "cd";
+        col.source_key = "td_extended";
+        col.pipeline = exportPipelineToDescriptor(cd_pipe).value();
+        spec.columns = {std::move(col)};
+        REQUIRE(populateDataManager(dm, spec));
+
+        std::mt19937_64 rng(0x4A207ULL);// NOLINT(cert-msc51-cpp)
+        auto const report = verifyTensorDesignMetamorphicLineage(
+                dm, dm.resolveDataKey("td_cd_extended"), rng, 16U);
+        INFO(report.formatReport());
+        CHECK(report.ok);
+        CHECK(report.law_m1_checks > 0U);
     }
 
     SECTION("Stochastic TensorDesignFuzzFixtures sweep satisfies Law M1 across all row domains") {

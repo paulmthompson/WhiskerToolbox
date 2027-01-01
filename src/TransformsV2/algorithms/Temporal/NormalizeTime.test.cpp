@@ -145,4 +145,63 @@ TEST_CASE("ShiftDigitalEventSeries converts shifted ClockTicks back to TimeFrame
         CHECK(empty_rel->storesRelativeTimes());
         CHECK(empty_rel->size() == 0U);
     }
+
+    SECTION("NormalizeDigitalEventSeriesRelative emits exact PiecewiseRunMap when short TimeFrame collapses out-of-range events") {
+        using Neuralyzer::Entity::Lineage::AffineBijection1To1;
+        using Neuralyzer::Entity::Lineage::MappingDescriptor;
+        using Neuralyzer::Entity::Lineage::tryMapDstToSrcIndices;
+
+        // Monotonic in-bounds input emits compact O(1) AffineBijection1To1
+        auto const full_tf = makeStrideTimeFrame(StrideClockSpec{.count = 30U, .stride = 10});
+        DigitalEventSeries in_bounds(std::vector<TimeFrameIndex>{
+                TimeFrameIndex{1}, TimeFrameIndex{2}, TimeFrameIndex{5}});
+        in_bounds.setTimeFrame(full_tf);
+
+        std::optional<MappingDescriptor> bijective_map;
+        ComputeContext bijective_ctx;
+        bijective_ctx.output_mapping = &bijective_map;
+        auto const rel_bijective = normalizeDigitalEventSeriesRelative(
+                in_bounds, NormalizeTimeParamsV2{.alignment_time = ClockTicks{5}}, bijective_ctx);
+        REQUIRE(rel_bijective != nullptr);
+        REQUIRE(rel_bijective->size() == 3U);
+        REQUIRE(bijective_map.has_value());
+        if (bijective_map.has_value()) {
+            CHECK(std::holds_alternative<AffineBijection1To1>(*bijective_map));
+        }
+
+        // Short 4-frame TimeFrame maps out-of-range events (13, 15, 22) to ClockTicks{0},
+        // causing RelativeOwningDigitalEventStorage to reorder and deduplicate them ahead of in-bounds events.
+        auto const short_tf = makeStrideTimeFrame(StrideClockSpec{.count = 4U, .stride = 10});
+        DigitalEventSeries out_of_range(std::vector<TimeFrameIndex>{
+                TimeFrameIndex{1},
+                TimeFrameIndex{2},
+                TimeFrameIndex{13},
+                TimeFrameIndex{15},
+                TimeFrameIndex{22}});
+        out_of_range.setTimeFrame(short_tf);
+
+        std::optional<MappingDescriptor> collapsed_map;
+        ComputeContext collapsed_ctx;
+        collapsed_ctx.output_mapping = &collapsed_map;
+        auto const rel_collapsed = normalizeDigitalEventSeriesRelative(
+                out_of_range, NormalizeTimeParamsV2{.alignment_time = ClockTicks{0}}, collapsed_ctx);
+        REQUIRE(rel_collapsed != nullptr);
+        REQUIRE(rel_collapsed->size() == 3U);
+        CHECK(rel_collapsed->getStoredRelativeEvent(0U) == ClockTicks{0});
+        CHECK(rel_collapsed->getStoredRelativeEvent(1U) == ClockTicks{10});
+        CHECK(rel_collapsed->getStoredRelativeEvent(2U) == ClockTicks{20});
+
+        REQUIRE(collapsed_map.has_value());
+        if (collapsed_map.has_value()) {
+            std::vector<std::size_t> src0;
+            std::vector<std::size_t> src1;
+            std::vector<std::size_t> src2;
+            REQUIRE(tryMapDstToSrcIndices(*collapsed_map, 0U, src0));
+            REQUIRE(tryMapDstToSrcIndices(*collapsed_map, 1U, src1));
+            REQUIRE(tryMapDstToSrcIndices(*collapsed_map, 2U, src2));
+            CHECK(src0 == std::vector<std::size_t>{2U, 3U, 4U});
+            CHECK(src1 == std::vector<std::size_t>{0U});
+            CHECK(src2 == std::vector<std::size_t>{1U});
+        }
+    }
 }

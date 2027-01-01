@@ -10,6 +10,7 @@
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
+#include "TransformsV2/detail/SegmentedExecution.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -24,17 +25,6 @@ namespace Neuralyzer::Transforms::V2::Examples {
 
 namespace {
 
-[[nodiscard]] std::int64_t lookupTicksForFrame(
-        TimeFrameIndex const tfi,
-        TimeFrame const * clock,
-        std::int64_t const total_frames) noexcept {
-    std::int64_t const raw = tfi.getValue();
-    if (clock != nullptr && raw >= 0 && raw < total_frames) {
-        return clock->getTimeAtIndex(tfi).getValue();
-    }
-    return raw;
-}
-
 template<typename PredFn, typename IndexAtFn>
 [[nodiscard]] bool scanThresholdEvents(
         std::span<float const> values,
@@ -45,8 +35,6 @@ template<typename PredFn, typename IndexAtFn>
         IndexAtFn && index_at,
         std::vector<TimeFrameIndex> & out_events) {
     std::size_t const total_samples = values.size();
-    auto const total_frames =
-            (clock != nullptr) ? static_cast<std::int64_t>(clock->getTotalFrameCount()) : 0;
     bool const has_lockout = (lockout_ticks > 0.0);
     std::optional<std::int64_t> last_event_ticks;
 
@@ -69,7 +57,7 @@ template<typename PredFn, typename IndexAtFn>
             continue;
         }
 
-        std::int64_t const curr_ticks = lookupTicksForFrame(tfi, clock, total_frames);
+        std::int64_t const curr_ticks = detail::extrapolateFrameClockTicks(tfi, clock);
         if (!last_event_ticks.has_value() ||
             static_cast<double>(curr_ticks - *last_event_ticks) >= lockout_ticks) {
             out_events.push_back(tfi);

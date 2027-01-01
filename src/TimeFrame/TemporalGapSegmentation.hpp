@@ -76,8 +76,11 @@ struct ContiguousIndexSegment {
  * Takes an $O(1)$ single-segment fast path when `spec.ignore_gaps` is `true`, or when @p storage
  * is a `DenseTimeIndexStorage` whose in-bounds `TimeFrame` satisfies `0 <= min_step_ticks` and
  * `max_step_ticks <= resolved_max_step` (covering all uniform and bounded-jitter dense clocks).
- * When @p clock is `nullptr` (or an index falls outside @p clock), each `TimeFrameIndex` value is
- * treated directly as `ClockTicks` (`1` tick per index).
+ * When @p clock is `nullptr` or empty, each `TimeFrameIndex` value is treated directly as
+ * `ClockTicks` (`1` tick per index). When @p clock is non-empty and an index falls outside
+ * `[0, total_frames)`, timestamps are linearly extrapolated with overflow-clamped `int64_t`
+ * arithmetic using the local boundary step (`max(1, t[1] - t[0])` below frame `0`,
+ * `max(1, t[N - 1] - t[N - 2])` past frame `N - 1`, or `1` tick/index when `total_frames == 1`).
  *
  * @post Returned segments are non-empty, sorted, disjoint, and cover `[0, storage.size())` exactly.
  */

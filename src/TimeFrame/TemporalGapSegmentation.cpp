@@ -13,16 +13,78 @@ namespace Neuralyzer::Time {
 
 namespace {
 
-[[nodiscard]] std::int64_t lookupTicks(
-        TimeFrameIndex const idx,
-        TimeFrame const * clock,
-        std::int64_t const clock_frame_count) noexcept {
-    std::int64_t const raw = idx.getValue();
-    if (clock != nullptr && raw >= 0 && raw < clock_frame_count) {
-        return clock->getTimeAtIndex(idx).getValue();
+[[nodiscard]] std::int64_t clampAddInt64(std::int64_t const a, std::int64_t const b) noexcept {
+    if (b > 0 && a > std::numeric_limits<std::int64_t>::max() - b) {
+        return std::numeric_limits<std::int64_t>::max();
     }
-    return raw;
+    if (b < 0 && a < std::numeric_limits<std::int64_t>::min() - b) {
+        return std::numeric_limits<std::int64_t>::min();
+    }
+    return a + b;
 }
+
+[[nodiscard]] std::int64_t clampSubInt64(std::int64_t const a, std::int64_t const b) noexcept {
+    if (b > 0 && a < std::numeric_limits<std::int64_t>::min() + b) {
+        return std::numeric_limits<std::int64_t>::min();
+    }
+    if (b < 0 && a > std::numeric_limits<std::int64_t>::max() + b) {
+        return std::numeric_limits<std::int64_t>::max();
+    }
+    return a - b;
+}
+
+[[nodiscard]] std::int64_t clampMulNonNegInt64(
+        std::int64_t const non_neg_a,
+        std::int64_t const non_neg_b) noexcept {
+    if (non_neg_a <= 0 || non_neg_b <= 0) {
+        return 0;
+    }
+    if (non_neg_a > std::numeric_limits<std::int64_t>::max() / non_neg_b) {
+        return std::numeric_limits<std::int64_t>::max();
+    }
+    return non_neg_a * non_neg_b;
+}
+
+struct ClockBoundaryExtrapolator {
+    TimeFrame const * clock = nullptr;
+    std::int64_t total_frames = 0;
+    std::int64_t t0 = 0;
+    std::int64_t step0 = 1;
+    std::int64_t t_last = 0;
+    std::int64_t step_end = 1;
+
+    explicit ClockBoundaryExtrapolator(TimeFrame const * tf) noexcept
+        : clock(tf),
+          total_frames(tf != nullptr ? static_cast<std::int64_t>(tf->getTotalFrameCount()) : 0) {
+        if (clock != nullptr && total_frames > 0) {
+            t0 = clock->getTimeAtIndex(TimeFrameIndex{0}).getValue();
+            t_last = clock->getTimeAtIndex(TimeFrameIndex{total_frames - 1}).getValue();
+            if (total_frames >= 2) {
+                std::int64_t const t1 = clock->getTimeAtIndex(TimeFrameIndex{1}).getValue();
+                std::int64_t const t_prev =
+                        clock->getTimeAtIndex(TimeFrameIndex{total_frames - 2}).getValue();
+                step0 = std::max<std::int64_t>(1, clampSubInt64(t1, t0));
+                step_end = std::max<std::int64_t>(1, clampSubInt64(t_last, t_prev));
+            }
+        }
+    }
+
+    [[nodiscard]] std::int64_t lookupTicks(TimeFrameIndex const idx) const noexcept {
+        std::int64_t const raw = idx.getValue();
+        if (clock == nullptr || total_frames <= 0) {
+            return raw;
+        }
+        if (raw >= 0 && raw < total_frames) {
+            return clock->getTimeAtIndex(idx).getValue();
+        }
+        if (raw < 0) {
+            std::int64_t const deficit = clampSubInt64(0, raw);
+            return clampSubInt64(t0, clampMulNonNegInt64(deficit, step0));
+        }
+        std::int64_t const excess = clampSubInt64(raw, total_frames - 1);
+        return clampAddInt64(t_last, clampMulNonNegInt64(excess, step_end));
+    }
+};
 
 template<typename IndexAtFn>
 [[nodiscard]] std::vector<ContiguousIndexSegment> scanContiguousSegments(
@@ -30,15 +92,14 @@ template<typename IndexAtFn>
         TimeFrame const * clock,
         std::int64_t const max_step,
         IndexAtFn && index_at) {
-    std::int64_t const clock_frames =
-            (clock != nullptr) ? static_cast<std::int64_t>(clock->getTotalFrameCount()) : 0;
+    ClockBoundaryExtrapolator const extrapolator(clock);
 
     std::vector<ContiguousIndexSegment> segments;
     std::size_t seg_start = 0U;
-    std::int64_t prev_ticks = lookupTicks(index_at(0U), clock, clock_frames);
+    std::int64_t prev_ticks = extrapolator.lookupTicks(index_at(0U));
 
     for (std::size_t i = 1U; i < n; ++i) {
-        std::int64_t const curr_ticks = lookupTicks(index_at(i), clock, clock_frames);
+        std::int64_t const curr_ticks = extrapolator.lookupTicks(index_at(i));
         bool const is_gap = (curr_ticks < prev_ticks) ||
                             ((curr_ticks - prev_ticks) > max_step);
         if (is_gap) {

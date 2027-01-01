@@ -41,27 +41,84 @@
 namespace Neuralyzer::Transforms::V2::detail {
 
 /**
+ * @brief Convert @p tfi to physical `ClockTicks` under @p clock, linearly extrapolating beyond
+ *        clock boundaries with local boundary step (matching `partitionContiguousSegments` and
+ *        `CouplingStencil` virtual-frame clock extrapolation).
+ */
+[[nodiscard]] inline std::int64_t extrapolateFrameClockTicks(
+        TimeFrameIndex const tfi,
+        TimeFrame const * clock) noexcept {
+    std::int64_t const raw = tfi.getValue();
+    if (clock == nullptr) {
+        return raw;
+    }
+    auto const total = static_cast<std::int64_t>(clock->getTotalFrameCount());
+    if (total <= 0) {
+        return raw;
+    }
+    if (raw >= 0 && raw < total) {
+        return clock->getTimeAtIndex(tfi).getValue();
+    }
+    auto const clamp_add = [](std::int64_t const a, std::int64_t const b) noexcept -> std::int64_t {
+        if (b > 0 && a > std::numeric_limits<std::int64_t>::max() - b) {
+            return std::numeric_limits<std::int64_t>::max();
+        }
+        if (b < 0 && a < std::numeric_limits<std::int64_t>::min() - b) {
+            return std::numeric_limits<std::int64_t>::min();
+        }
+        return a + b;
+    };
+    auto const clamp_sub = [](std::int64_t const a, std::int64_t const b) noexcept -> std::int64_t {
+        if (b > 0 && a < std::numeric_limits<std::int64_t>::min() + b) {
+            return std::numeric_limits<std::int64_t>::min();
+        }
+        if (b < 0 && a > std::numeric_limits<std::int64_t>::max() + b) {
+            return std::numeric_limits<std::int64_t>::max();
+        }
+        return a - b;
+    };
+    auto const clamp_mul_non_neg =
+            [](std::int64_t const a, std::int64_t const b) noexcept -> std::int64_t {
+        if (a <= 0 || b <= 0) {
+            return 0;
+        }
+        if (a > std::numeric_limits<std::int64_t>::max() / b) {
+            return std::numeric_limits<std::int64_t>::max();
+        }
+        return a * b;
+    };
+
+    if (raw < 0) {
+        std::int64_t const t0 = clock->getTimeAtIndex(TimeFrameIndex{0}).getValue();
+        std::int64_t step0 = 1;
+        if (total >= 2) {
+            std::int64_t const t1 = clock->getTimeAtIndex(TimeFrameIndex{1}).getValue();
+            step0 = std::max<std::int64_t>(1, clamp_sub(t1, t0));
+        }
+        return clamp_sub(t0, clamp_mul_non_neg(clamp_sub(0, raw), step0));
+    }
+    std::int64_t const t_last = clock->getTimeAtIndex(TimeFrameIndex{total - 1}).getValue();
+    std::int64_t step_end = 1;
+    if (total >= 2) {
+        std::int64_t const t_prev = clock->getTimeAtIndex(TimeFrameIndex{total - 2}).getValue();
+        step_end = std::max<std::int64_t>(1, clamp_sub(t_last, t_prev));
+    }
+    return clamp_add(t_last, clamp_mul_non_neg(clamp_sub(raw, total - 1), step_end));
+}
+
+/**
  * @brief Resolve the effective physical `ClockTicks` timestamp at storage position @p idx.
  *
  * @pre `idx < storage.size()`
  *
- * Uses @p clock when non-null and `storage.getTimeFrameIndexAt(idx)` is in `[0, total_frames)`;
- * otherwise falls back to `ClockTicks{tfi.getValue()}` (1 tick per `TimeFrameIndex`), matching
- * `Neuralyzer::Time::partitionContiguousSegments`.
+ * Uses @p clock when non-null and linearly extrapolates beyond `[0, total_frames)` using the
+ * boundary tick step, matching `Neuralyzer::Time::partitionContiguousSegments`.
  */
 [[nodiscard]] inline ClockTicks resolveSampleClockTicks(
         TimeIndexStorage const & storage,
         TimeFrame const * clock,
         std::size_t idx) noexcept {
-    TimeFrameIndex const tfi = storage.getTimeFrameIndexAt(idx);
-    if (clock != nullptr) {
-        int const total = clock->getTotalFrameCount();
-        std::int64_t const v = tfi.getValue();
-        if (v >= 0 && v < static_cast<std::int64_t>(total)) {
-            return clock->getTimeAtIndex(tfi);
-        }
-    }
-    return ClockTicks{tfi.getValue()};
+    return ClockTicks{extrapolateFrameClockTicks(storage.getTimeFrameIndexAt(idx), clock)};
 }
 
 /**
@@ -120,11 +177,8 @@ namespace Neuralyzer::Transforms::V2::detail {
 
     auto const total_frames =
             (clock != nullptr) ? static_cast<std::int64_t>(clock->getTotalFrameCount()) : 0;
-    auto const resolve = [clock, total_frames](std::int64_t const raw) noexcept -> std::int64_t {
-        if (clock != nullptr && raw >= 0 && raw < total_frames) {
-            return clock->getTimeAtIndex(TimeFrameIndex{raw}).getValue();
-        }
-        return raw;
+    auto const resolve = [clock](std::int64_t const raw) noexcept -> std::int64_t {
+        return extrapolateFrameClockTicks(TimeFrameIndex{raw}, clock);
     };
 
     if (auto const * dense = dynamic_cast<DenseTimeIndexStorage const *>(&storage)) {

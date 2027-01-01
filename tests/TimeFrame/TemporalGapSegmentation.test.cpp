@@ -235,4 +235,22 @@ TEST_CASE("partitionContiguousSegments splits container gaps and clock-level har
         CHECK(segs[0] == ContiguousIndexSegment{.begin_idx = 0U, .end_idx = 2U});
         CHECK(segs[1] == ContiguousIndexSegment{.begin_idx = 2U, .end_idx = 3U});
     }
+
+    SECTION("Out-of-range indices linearly extrapolate at boundary clock stride rather than unit stride") {
+        // 40-frame clock with 10-tick stride (0, 10, ..., 390); 80 dense indices (0..79)
+        auto const stride10_tf = createLinearTimeFrame(40, 0, 10);
+        DenseTimeIndexStorage const extended(TimeFrameIndex{0}, 80U);
+
+        // max_step_ticks = 8 < stride 10: every adjacent pair (including 40..79) exceeds 8 ticks
+        ClockTicksGapSpec const tight_spec{.max_step_ticks = ClockTicks{8}};
+        auto const tight_segs = partitionContiguousSegments(extended, stride10_tf.get(), tight_spec);
+        REQUIRE(tight_segs.size() == 80U);
+        CHECK(tight_segs.front() == ContiguousIndexSegment{.begin_idx = 0U, .end_idx = 1U});
+        CHECK(tight_segs.back() == ContiguousIndexSegment{.begin_idx = 79U, .end_idx = 80U});
+
+        // max_step_ticks = 10 == stride 10: smooth linear boundary extrapolation keeps [0, 80) unbroken
+        ClockTicksGapSpec const match_spec{.max_step_ticks = ClockTicks{10}};
+        auto const match_segs = partitionContiguousSegments(extended, stride10_tf.get(), match_spec);
+        CHECK(match_segs == std::vector<ContiguousIndexSegment>{{0U, 80U}});
+    }
 }

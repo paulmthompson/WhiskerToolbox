@@ -28,17 +28,6 @@ namespace Neuralyzer::Transforms::V2 {
 
 namespace {
 
-[[nodiscard]] std::int64_t lookupTicksForFrame(
-        TimeFrameIndex const tfi,
-        TimeFrame const * clock,
-        std::int64_t const total_frames) noexcept {
-    std::int64_t const raw = tfi.getValue();
-    if (clock != nullptr && raw >= 0 && raw < total_frames) {
-        return clock->getTimeAtIndex(tfi).getValue();
-    }
-    return raw;
-}
-
 struct IntervalScanConfig {
     double min_duration_ticks{0.0};
     double lockout_ticks{0.0};
@@ -57,8 +46,6 @@ template<typename PredFn, typename IndexAtFn>
         IndexAtFn && index_at,
         std::vector<TimeFrameInterval> & out_intervals) {
     std::size_t const total_samples = values.size();
-    auto const total_frames =
-            (clock != nullptr) ? static_cast<std::int64_t>(clock->getTotalFrameCount()) : 0;
 
     bool in_interval = false;
     TimeFrameIndex interval_start_tfi{0};
@@ -94,7 +81,7 @@ template<typename PredFn, typename IndexAtFn>
             std::size_t const prev_sample_idx = segments[seg_idx - 1U].end_idx - 1U;
             TimeFrameIndex const prev_tfi = index_at(prev_sample_idx);
             TimeFrameIndex const curr_tfi = index_at(seg.begin_idx);
-            std::int64_t const prev_ticks = lookupTicksForFrame(prev_tfi, clock, total_frames);
+            std::int64_t const prev_ticks = detail::extrapolateFrameClockTicks(prev_tfi, clock);
 
             if (in_interval && !cfg.zero_meets_threshold) {
                 try_emit(interval_start_tfi, interval_start_ticks, prev_tfi, prev_ticks);
@@ -103,7 +90,7 @@ template<typename PredFn, typename IndexAtFn>
                        curr_tfi.getValue() > prev_tfi.getValue() + 1) {
                 TimeFrameIndex const gap_first_tfi{prev_tfi.getValue() + 1};
                 std::int64_t const gap_first_ticks =
-                        lookupTicksForFrame(gap_first_tfi, clock, total_frames);
+                        detail::extrapolateFrameClockTicks(gap_first_tfi, clock);
                 if (outside_lockout(gap_first_ticks)) {
                     interval_start_tfi = gap_first_tfi;
                     interval_start_ticks = gap_first_ticks;
@@ -119,7 +106,7 @@ template<typename PredFn, typename IndexAtFn>
                                 ? TimeFrameIndex{curr_tfi.getValue() - 1}
                                 : prev_tfi;
                 std::int64_t const gap_end_ticks =
-                        lookupTicksForFrame(gap_end_tfi, clock, total_frames);
+                        detail::extrapolateFrameClockTicks(gap_end_tfi, clock);
                 try_emit(interval_start_tfi, interval_start_ticks, gap_end_tfi, gap_end_ticks);
                 in_interval = false;
             }
@@ -143,7 +130,7 @@ template<typename PredFn, typename IndexAtFn>
 
             if (met) {
                 TimeFrameIndex const tfi = index_at(i);
-                std::int64_t const ticks = lookupTicksForFrame(tfi, clock, total_frames);
+                std::int64_t const ticks = detail::extrapolateFrameClockTicks(tfi, clock);
                 if (outside_lockout(ticks)) {
                     interval_start_tfi = tfi;
                     interval_start_ticks = ticks;
@@ -156,7 +143,7 @@ template<typename PredFn, typename IndexAtFn>
                                 ? index_at(i - 1U)
                                 : ((seg_idx > 0U) ? index_at(segments[seg_idx - 1U].end_idx - 1U)
                                                   : interval_start_tfi);
-                std::int64_t const end_ticks = lookupTicksForFrame(end_tfi, clock, total_frames);
+                std::int64_t const end_ticks = detail::extrapolateFrameClockTicks(end_tfi, clock);
                 try_emit(interval_start_tfi, interval_start_ticks, end_tfi, end_ticks);
                 in_interval = false;
             }
@@ -165,7 +152,7 @@ template<typename PredFn, typename IndexAtFn>
 
     if (in_interval) {
         TimeFrameIndex const last_tfi = index_at(total_samples - 1U);
-        std::int64_t const last_ticks = lookupTicksForFrame(last_tfi, clock, total_frames);
+        std::int64_t const last_ticks = detail::extrapolateFrameClockTicks(last_tfi, clock);
         try_emit(interval_start_tfi, interval_start_ticks, last_tfi, last_ticks);
     }
 

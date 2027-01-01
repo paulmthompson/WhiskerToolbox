@@ -2143,7 +2143,15 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
                         "TensorDesign Law M1 violation at row=" + std::to_string(j) +
                         " when perturbing " + std::to_string(non_ancestors.size()) +
                         " non-ancestor element(s) in root container EntityId{" +
-                        std::to_string(root.vid.id.id) + "}");
+                        std::to_string(root.vid.id.id) + "}\n    context: root_key='" +
+                        reg->containerName(root.vid.id) + "' n_src=" + std::to_string(n_src) +
+                        " claimed=" + std::to_string(claimed.size()) +
+                        " feeds_slot0=" + std::to_string(root.feeds_slot0 ? 1 : 0) +
+                        " feeds_ext=" + std::to_string(root.feeds_external_slot ? 1 : 0) +
+                        " slot0_temporal=" + std::to_string(root.slot0_has_temporal_stencil ? 1 : 0) +
+                        " q_wins=" + std::to_string(q_wins.size()) +
+                        " intermediate_ops=" + std::to_string(intermediate_ops.size()) +
+                        " spec=" + td_op_opt->steps.front().params_json);
             }
         }
     }
