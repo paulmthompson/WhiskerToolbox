@@ -898,11 +898,12 @@ ResolvedCommandContract resolveCommandContract(
         }
 
         // Refine per-container / per-flag contracts that are stricter than CoalesceOrBranch:
-        // - CopyByEntityIds is PureMint/MonotonicTombstone on Points/Line/Mask/DigitalEvent,
-        //   and only CoalesceOrBranch on DigitalInterval (Disjoint coalescing/absorption).
+        // - CopyByEntityIds and CopyByTimeRange are PureMint/MonotonicTombstone on
+        //   Points/Line/Mask/DigitalEvent, and only CoalesceOrBranch on DigitalInterval
+        //   (Disjoint coalescing/absorption).
         // - SetDigitalEventAtTime is PureMint/MonotonicTombstone for present=true and
         //   MonotonicTombstone/PureMint for present=false.
-        if (command_name == "CopyByEntityIds") {
+        if (command_name == "CopyByEntityIds" || command_name == "CopyByTimeRange") {
             auto const it_dst = before.containers_by_key.find(primary_val);
             if (it_dst != before.containers_by_key.end() &&
                 it_dst->second.data_type == DM_DataType::DigitalInterval) {

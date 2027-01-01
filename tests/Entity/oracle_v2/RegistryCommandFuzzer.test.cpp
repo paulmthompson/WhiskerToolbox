@@ -288,6 +288,35 @@ TEST_CASE("ShadowOracle - 100% CommandRegistry completeness gate and schema meta
     CHECK(prop_unc_spec->contract_spec.secondary_output_key_field == "output_draws_key");
     CHECK(prop_unc_spec->contract_spec.upstream_key_fields ==
           std::vector<std::string>{"target_key"});
+
+    // Cross-check CommandFuzzCatalog allowed_data_types against CommandInfo::supported_data_types
+    // via DataManager's canonical parseDataType() so registration/catalog drift fails fast.
+    for (commands::CommandInfo const & info: enrolled) {
+        std::set<DM_DataType> registered_container_types;
+        for (std::string const & type_str: info.supported_data_types) {
+            auto const parsed_dt = parseDataType(type_str);
+            INFO("Command '" << info.name << "' has unparseable supported_data_types entry: '"
+                             << type_str << "'");
+            REQUIRE(parsed_dt.has_value());
+            if (parsed_dt.has_value() && *parsed_dt != DM_DataType::Time) {
+                registered_container_types.insert(*parsed_dt);
+            }
+        }
+        auto const * spec = catalog.findCommand(info.name);
+        REQUIRE(spec != nullptr);
+        for (auto const & [field_name, binding]: spec->field_bindings) {
+            if ((binding.role != FuzzFieldRole::ExistingDataKey &&
+                 binding.role != FuzzFieldRole::TargetDataKey) ||
+                binding.allowed_data_types.empty()) {
+                continue;
+            }
+            std::set<DM_DataType> const catalog_types(
+                    binding.allowed_data_types.begin(), binding.allowed_data_types.end());
+            INFO("Command '" << info.name << "' field '" << field_name
+                             << "' allowed_data_types drifted from CommandInfo::supported_data_types");
+            CHECK(catalog_types == registered_container_types);
+        }
+    }
 }
 
 TEST_CASE("ShadowOracle - 1000-seed randomized RegistryCommandFuzzer across all 21 commands via executeSequence and CommandContractGuard",

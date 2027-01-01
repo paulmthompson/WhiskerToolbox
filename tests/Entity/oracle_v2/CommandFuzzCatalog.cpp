@@ -310,11 +310,11 @@ namespace {
                     {"source_key",
                      FuzzFieldBinding{
                              .role = FuzzFieldRole::ExistingDataKey,
-                             .allowed_data_types = kMovableDiscreteTypes}},
+                             .allowed_data_types = kAllDiscreteTypes}},
                     {"destination_key",
                      FuzzFieldBinding{
                              .role = FuzzFieldRole::ExistingDataKey,
-                             .allowed_data_types = kMovableDiscreteTypes,
+                             .allowed_data_types = kAllDiscreteTypes,
                              .related_field = "source_key",
                              .prefer_distinct_from_related = true}},
                     {"start_frame", FuzzFieldBinding{.role = FuzzFieldRole::FrameIndex}},

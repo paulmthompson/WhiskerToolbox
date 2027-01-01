@@ -11,6 +11,7 @@
 #include "CoreGeometry/points.hpp"
 #include "DataManager.hpp"
 #include "DataManager/Replay/OverlayPayloadProvider.hpp"
+#include "Diagnostics/ShadowDag/CompiledShadowDag.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
@@ -27,7 +28,6 @@
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
-#include "TransformsV2/extension/PipelineDescriptorBuilder.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
 #include "oracle_v2/ContainerDigest.hpp"
 
@@ -119,13 +119,18 @@ template<typename RaggedT, typename PerturbFn>
 [[nodiscard]] DataTypeVariant clonePerturbedRagged(
         RaggedT const & src,
         std::unordered_set<std::size_t> const & perturb_indices,
+        bool const preserve_count_and_ids,
         PerturbFn && perturb_fn) {
     auto builder = RaggedT::builder();
+    builder.reserve(src.getTotalEntryCount());
     std::size_t flat_idx = 0U;
     for (auto const & elem: src.elements()) {
-        builder.append(
-                elem.time(),
-                perturb_indices.contains(flat_idx) ? perturb_fn(elem.data()) : elem.data());
+        auto val = perturb_indices.contains(flat_idx) ? perturb_fn(elem.data()) : elem.data();
+        if (preserve_count_and_ids) {
+            builder.appendWithEntityId(elem.time(), std::move(val), elem.id());
+        } else {
+            builder.append(elem.time(), std::move(val));
+        }
         ++flat_idx;
     }
     auto out = std::move(builder).build(src.getTimeFrame());
@@ -138,6 +143,8 @@ template<typename RaggedT, typename PerturbFn>
 void preserveDiscreteEntityIdsIfSameCount(
         DataTypeVariant const & base,
         DataTypeVariant & clone) {
+    // Ragged containers (PointData, LineData, MaskData) carry EntityIds inline via
+    // builder.appendWithEntityId(); only DigitalEventSeries / DigitalIntervalSeries need post-copy assignment.
     auto extract_ids = [](DataTypeVariant const & v) -> std::vector<EntityId> {
         return std::visit(
                 [](auto const & ptr) -> std::vector<EntityId> {
@@ -146,13 +153,7 @@ void preserveDiscreteEntityIdsIfSameCount(
                         return ids;
                     }
                     using T = std::decay_t<decltype(*ptr)>;
-                    if constexpr (std::is_same_v<T, PointData> || std::is_same_v<T, LineData> ||
-                                  std::is_same_v<T, MaskData>) {
-                        ids.reserve(ptr->getTotalEntryCount());
-                        for (auto const elem: ptr->elementsView()) {
-                            ids.push_back(elem.id());
-                        }
-                    } else if constexpr (std::is_same_v<T, DigitalEventSeries>) {
+                    if constexpr (std::is_same_v<T, DigitalEventSeries>) {
                         if (!ptr->storesRelativeTimes()) {
                             ids.reserve(ptr->size());
                             for (std::size_t i = 0U; i < ptr->size(); ++i) {
@@ -181,12 +182,7 @@ void preserveDiscreteEntityIdsIfSameCount(
                     return;
                 }
                 using T = std::decay_t<decltype(*ptr)>;
-                if constexpr (std::is_same_v<T, PointData> || std::is_same_v<T, LineData> ||
-                              std::is_same_v<T, MaskData>) {
-                    if (ptr->getTotalEntryCount() == ids.size()) {
-                        ptr->assignRevisionEntityIds(nullptr, EntityId{0}, 0U, std::move(ids));
-                    }
-                } else if constexpr (std::is_same_v<T, DigitalEventSeries>) {
+                if constexpr (std::is_same_v<T, DigitalEventSeries>) {
                     if (!ptr->storesRelativeTimes() && ptr->size() == ids.size()) {
                         ptr->assignRevisionEntityIds(nullptr, EntityId{0}, 0U, std::move(ids));
                     }
@@ -383,11 +379,14 @@ void carryReplayedDiscreteEntityIds(
                     }
                     return DataTypeVariant{std::move(builder).build(ptr->getTimeFrame())};
                 } else if constexpr (std::is_same_v<T, PointData>) {
-                    return clonePerturbedRagged(*ptr, perturb_indices, perturbPoint);
+                    return clonePerturbedRagged(
+                            *ptr, perturb_indices, preserve_count_and_ids, perturbPoint);
                 } else if constexpr (std::is_same_v<T, LineData>) {
-                    return clonePerturbedRagged(*ptr, perturb_indices, perturbLine);
+                    return clonePerturbedRagged(
+                            *ptr, perturb_indices, preserve_count_and_ids, perturbLine);
                 } else if constexpr (std::is_same_v<T, MaskData>) {
-                    return clonePerturbedRagged(*ptr, perturb_indices, perturbMaskBounded);
+                    return clonePerturbedRagged(
+                            *ptr, perturb_indices, preserve_count_and_ids, perturbMaskBounded);
                 } else if constexpr (std::is_same_v<T, DigitalEventSeries>) {
                     if (ptr->storesRelativeTimes()) {
                         return std::nullopt;
@@ -708,44 +707,13 @@ void carryReplayedDiscreteEntityIds(
                             }
                         }
                     }
-                    auto const & rows = ptr->rows();
-                    auto const cols = ptr->columnNames();
-                    switch (rows.type()) {
-                        case RowType::TimeFrameIndex: {
-                            auto out = std::make_shared<TensorData>(
-                                    TensorData::createTimeSeries2D(
-                                            flat, n_rows, n_cols, rows.timeStoragePtr(),
-                                            rows.timeFrame(), cols));
-                            out->setTimeFrame(ptr->getTimeFrame());
-                            return DataTypeVariant{std::move(out)};
-                        }
-                        case RowType::Interval: {
-                            auto out = std::make_shared<TensorData>(
-                                    TensorData::createFromIntervals(
-                                            flat, n_rows, n_cols,
-                                            std::vector<TimeFrameInterval>(
-                                                    rows.intervals().begin(), rows.intervals().end()),
-                                            rows.timeFrame(), cols));
-                            out->setTimeFrame(ptr->getTimeFrame());
-                            return DataTypeVariant{std::move(out)};
-                        }
-                        case RowType::Ordinal: {
-                            auto out = std::make_shared<TensorData>(
-                                    TensorData::createOrdinal2D(flat, n_rows, n_cols, cols));
-                            out->setTimeFrame(ptr->getTimeFrame());
-                            return DataTypeVariant{std::move(out)};
-                        }
-                        case RowType::EntityId: {
-                            auto out = std::make_shared<TensorData>(
-                                    TensorData::createFromEntityIds(
-                                            flat, n_rows, n_cols,
-                                            std::vector<EntityId>(
-                                                    rows.entityIds().begin(), rows.entityIds().end()),
-                                            rows.timeFrame(), cols));
-                            out->setTimeFrame(ptr->getTimeFrame());
-                            return DataTypeVariant{std::move(out)};
-                        }
-                    }
+                    return DataTypeVariant{std::make_shared<TensorData>(TensorData::create2D(
+                            flat,
+                            n_rows,
+                            n_cols,
+                            ptr->rows(),
+                            ptr->columnNames(),
+                            ptr->getTimeFrame()))};
                 }
                 return std::nullopt;
             },
@@ -1362,9 +1330,8 @@ struct IntermediateOpReplayEntry {
     VersionedEntityId target_vid{};
     OpNode op{};
     std::unordered_set<EntityId> upstream_root_ids{};
-    std::optional<TensorDesign::CompiledTensorDesignShadowOp> compiled_td_op{};
-    std::optional<Transforms::V2::TransformPipeline> compiled_pipeline{};
-    std::optional<VersionedEntityId> pipeline_input_vid{};
+    std::optional<Diagnostics::CompiledShadowDag> compiled_dag{};
+    bool needs_post_fixup = false;
     std::shared_ptr<TimeFrame> target_clock{};
     std::optional<DataTypeVariant> base_payload{};
 };
@@ -1396,96 +1363,63 @@ void setPayloadTimeFrameIfUnset(
         DataManager const & dm,
         EntityRegistry const & reg,
         VersionedEntityId const target_vid,
-        OpNode op) {
-    if (op.steps.empty()) {
+        OpNode op,
+        std::span<VersionedEntityId const> const data_parents) {
+    if (op.steps.empty() || data_parents.empty()) {
         return std::nullopt;
     }
+
+    std::vector<EntityId> unique_parent_ids;
+    unique_parent_ids.reserve(data_parents.size());
+    for (VersionedEntityId const p_vid: data_parents) {
+        if (!p_vid.id.isValid() || p_vid.id == target_vid.id) {
+            return std::nullopt;
+        }
+        if (std::ranges::find(unique_parent_ids, p_vid.id) == unique_parent_ids.end()) {
+            unique_parent_ids.push_back(p_vid.id);
+        }
+    }
+
+    auto compiled = Diagnostics::CompiledShadowDag::compile(dm, target_vid, unique_parent_ids);
+    if (!compiled.has_value() || compiled->nodeCount() != 1U) {
+        return std::nullopt;
+    }
+
     IntermediateOpReplayEntry entry;
     entry.target_vid = target_vid;
+    entry.needs_post_fixup = (op.steps.front().operation_name != "TensorDesign");
     entry.op = std::move(op);
+    entry.compiled_dag = std::move(*compiled);
 
-    if (entry.op.steps.front().operation_name == "TensorDesign") {
-        auto sub_td = TensorDesign::CompiledTensorDesignShadowOp::compile(entry.op, dm);
-        if (!sub_td.has_value()) {
-            return std::nullopt;
+    if (entry.needs_post_fixup) {
+        if (auto const meta = reg.containerMeta(entry.target_vid.id);
+            meta.has_value() && meta->clock_entity_id.isValid()) {
+            entry.target_clock = dm.getClock(meta->clock_entity_id);
         }
-        entry.compiled_td_op = std::move(*sub_td);
-        return entry;
+        entry.base_payload = dm.getPayload(entry.target_vid);
     }
-
-    for (OpInputEdge const & in_edge: entry.op.inputs) {
-        if (in_edge.kind == OpInputKind::DataContainer && in_edge.input_slot_idx == 0U &&
-            in_edge.source.id.isValid()) {
-            entry.pipeline_input_vid = in_edge.source;
-            break;
-        }
-    }
-    if (!entry.pipeline_input_vid.has_value()) {
-        return std::nullopt;
-    }
-
-    Transforms::V2::Examples::PipelineDescriptor desc;
-    desc.steps.reserve(entry.op.steps.size());
-    for (std::size_t i = 0U; i < entry.op.steps.size(); ++i) {
-        auto step_desc = Transforms::V2::makePipelineStepDescriptor(
-                entry.op.steps[i].operation_name,
-                entry.op.steps[i].params_json,
-                "s_" + std::to_string(i));
-        if (!step_desc.has_value()) {
-            return std::nullopt;
-        }
-        desc.steps.push_back(std::move(*step_desc));
-    }
-    auto loaded = Transforms::V2::Examples::loadPipelineFromDescriptor(desc);
-    if (!loaded) {
-        return std::nullopt;
-    }
-    entry.compiled_pipeline = std::move(loaded.value());
-
-    if (auto const meta = reg.containerMeta(entry.target_vid.id);
-        meta.has_value() && meta->clock_entity_id.isValid()) {
-        entry.target_clock = dm.getClock(meta->clock_entity_id);
-    }
-    entry.base_payload = dm.getPayload(entry.target_vid);
     return entry;
 }
 
 [[nodiscard]] bool replayIntermediateOpIntoOverlay(
-        EntityRegistry const & reg,
         IntermediateOpReplayEntry const & entry,
         OverlayPayloadProvider & overlay) {
-    if (entry.compiled_td_op.has_value()) {
-        auto sub_res = entry.compiled_td_op->evaluate(overlay);
-        if (!sub_res.has_value() || !*sub_res) {
+    if (!entry.compiled_dag.has_value() || !entry.compiled_dag->evaluateOnce(overlay).has_value()) {
+        return false;
+    }
+    if (entry.needs_post_fixup) {
+        auto out_res = overlay.getPayload(entry.target_vid);
+        if (!out_res.has_value()) {
             return false;
         }
-        overlay.putPayload(entry.target_vid, DataTypeVariant{*sub_res});
-        return true;
+        if (entry.target_clock) {
+            setPayloadTimeFrameIfUnset(*out_res, entry.target_clock);
+        }
+        if (entry.base_payload.has_value()) {
+            carryReplayedDiscreteEntityIds(*entry.base_payload, *out_res);
+        }
+        overlay.putPayload(entry.target_vid, std::move(*out_res));
     }
-
-    if (!entry.compiled_pipeline.has_value() || !entry.pipeline_input_vid.has_value()) {
-        return false;
-    }
-    auto const in_payload = overlay.getPayload(*entry.pipeline_input_vid);
-    if (!in_payload.has_value()) {
-        return false;
-    }
-
-    Transforms::V2::ComputeContext ctx;
-    ctx.payload_provider = &overlay;
-    ctx.entity_registry = &reg;
-    auto out_res = Transforms::V2::executePipeline(*in_payload, *entry.compiled_pipeline, ctx);
-    if (!out_res.has_value()) {
-        return false;
-    }
-
-    if (entry.target_clock) {
-        setPayloadTimeFrameIfUnset(*out_res, entry.target_clock);
-    }
-    if (entry.base_payload.has_value()) {
-        carryReplayedDiscreteEntityIds(*entry.base_payload, *out_res);
-    }
-    overlay.putPayload(entry.target_vid, std::move(*out_res));
     return true;
 }
 
@@ -1515,12 +1449,12 @@ void setPayloadTimeFrameIfUnset(
             return std::nullopt;
         }
     }
-    auto compiled = compileIntermediateOpReplayEntry(dm, reg, curr_vid, prod);
+    auto compiled = compileIntermediateOpReplayEntry(dm, reg, curr_vid, prod, data_parents);
     if (!compiled.has_value()) {
         return std::nullopt;
     }
     OverlayPayloadProvider baseline_overlay(&dm);
-    if (!replayIntermediateOpIntoOverlay(reg, *compiled, baseline_overlay)) {
+    if (!replayIntermediateOpIntoOverlay(*compiled, baseline_overlay)) {
         return std::nullopt;
     }
     auto const replayed = baseline_overlay.getPayload(curr_vid);
@@ -2170,7 +2104,7 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
             bool replay_ok = true;
             for (IntermediateOpReplayEntry const & mid: intermediate_ops) {
                 if (mid.upstream_root_ids.contains(root.vid.id)) {
-                    if (!replayIntermediateOpIntoOverlay(*reg, mid, overlay)) {
+                    if (!replayIntermediateOpIntoOverlay(mid, overlay)) {
                         replay_ok = false;
                         break;
                     }

@@ -4,6 +4,7 @@
  */
 #include "stochastic/ScratchArtifactPool.hpp"
 
+#include "DataManagerTypes.hpp"
 #include "stochastic/FuzzRng.hpp"
 
 #include <algorithm>
@@ -323,26 +324,12 @@ std::string ScratchArtifactPool::saveFormatOptionsJsonFor(DM_DataType dm_type) {
 }
 
 std::string ScratchArtifactPool::canonicalDataTypeName(DM_DataType dm_type) {
-    switch (dm_type) {
-        case DM_DataType::Points:
-            return "PointData";
-        case DM_DataType::Line:
-            return "LineData";
-        case DM_DataType::Mask:
-            return "MaskData";
-        case DM_DataType::Analog:
-            return "AnalogTimeSeries";
-        case DM_DataType::DigitalEvent:
-            return "DigitalEventSeries";
-        case DM_DataType::DigitalInterval:
-            return "DigitalIntervalSeries";
-        case DM_DataType::Tensor:
-            return "TensorData";
-        case DM_DataType::Time:
-            return "TimeFrame";
-        default:
-            return {};
+    if (dm_type == DM_DataType::Unknown ||
+        dm_type == DM_DataType::Media ||
+        dm_type == DM_DataType::RaggedAnalog) {
+        return {};
     }
+    return std::string{dataTypeClassName(dm_type)};
 }
 
 std::string ScratchArtifactPool::loadFormatOptionsJsonFor(DM_DataType dm_type) {

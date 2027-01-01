@@ -65,7 +65,12 @@ void register_core_commands() {
              .description = "Copy entities in a time range from one data object to another",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"},
+             .supported_data_types = {
+                     "LineData",
+                     "PointData",
+                     "MaskData",
+                     "DigitalEventSeries",
+                     "DigitalIntervalSeries"},
              .parameter_schema = {}},
             annotateCopyByTimeRangeSchema);
 
