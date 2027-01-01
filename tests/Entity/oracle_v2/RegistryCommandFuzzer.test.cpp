@@ -53,6 +53,7 @@
 
 #include <array>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <random>
@@ -523,10 +524,57 @@ TEST_CASE("ShadowOracle - FuzzCampaignEnv and SwarmSubsetSampler determinism and
     threads_env.max_threads = 1U;
     CHECK(threads_env.isExtendedOrSingleSeedRun(1000U, 52U));
 
-    // ScratchArtifactPool: PID-qualified dir, safe move ops, and stale empty-save eviction
+    // ScratchArtifactPool: lazy init, resetForNextSeed, PID-qualified dir, safe move ops, and stale empty-save eviction
     {
+        Neuralyzer::TestStochastic::ScratchArtifactPool lazy_pool("lazy_test", /*seed_baseline=*/true);
+        CHECK_FALSE(lazy_pool.isInitialized());
+        std::uint64_t serial = 1ULL;
+        std::string const missing_p = lazy_pool.nonexistentPath(serial);
+        CHECK_FALSE(missing_p.empty());
+        CHECK_FALSE(lazy_pool.isInitialized());
+        CHECK_FALSE(std::filesystem::exists(std::filesystem::path(missing_p).parent_path()));
+
+        // First read of artifacts() materializes directory + baseline fixtures
+        REQUIRE(lazy_pool.artifacts().size() == 2U);
+        CHECK(lazy_pool.isInitialized());
+        auto const lazy_dir = lazy_pool.rootDir();
+        REQUIRE(std::filesystem::exists(lazy_dir / "seed_points.csv"));
+        REQUIRE(std::filesystem::exists(lazy_dir / "seed_clock_32.bin"));
+
+        // Write an ephemeral file and corrupt/evict baseline seed_points.csv, then verify resetForNextSeed()
+        auto const eph_file = lazy_dir / "saved_99.csv";
+        {
+            std::ofstream ofs(eph_file);
+            ofs << "1,2,3\n";
+        }
+        lazy_pool.recordSavedArtifact(eph_file.string(), "csv", DM_DataType::Points, true);
+        auto const base_pts = lazy_dir / "seed_points.csv";
+        {
+            std::ofstream ofs(base_pts);
+            ofs << "corrupted\n";
+        }
+        lazy_pool.recordSavedArtifact(base_pts.string(), "csv", DM_DataType::Points, false);
+        CHECK(lazy_pool.findByPath(base_pts.string()) == nullptr);
+
+        lazy_pool.resetForNextSeed();
+        CHECK_FALSE(std::filesystem::exists(eph_file));
+        CHECK(lazy_pool.findByPath(eph_file.string()) == nullptr);
+        REQUIRE(lazy_pool.artifacts().size() == 2U);
+        CHECK(lazy_pool.findByPath(base_pts.string()) != nullptr);
+        REQUIRE(std::filesystem::exists(base_pts));
+        {
+            std::ifstream ifs(base_pts);
+            std::string first_line;
+            std::getline(ifs, first_line);
+            CHECK(first_line == "0,1.5,2.5");
+        }
+        lazy_pool.cleanup();
+        CHECK_FALSE(std::filesystem::exists(lazy_dir));
+
         Neuralyzer::TestStochastic::ScratchArtifactPool pool_a("move_test_a", /*seed_baseline=*/false);
+        CHECK_FALSE(pool_a.isInitialized());
         auto const dir_a = pool_a.rootDir();
+        CHECK(pool_a.isInitialized());
         REQUIRE_FALSE(dir_a.empty());
         CHECK(dir_a.filename().string().find("_p") != std::string::npos);
         CHECK(std::filesystem::exists(dir_a));

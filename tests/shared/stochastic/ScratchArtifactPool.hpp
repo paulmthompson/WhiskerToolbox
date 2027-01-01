@@ -39,8 +39,12 @@ struct ScratchArtifactEntry {
 class ScratchArtifactPool {
 public:
     /**
-     * @brief Create an isolated `/tmp` scratch directory named with @p unique_tag and optionally
-     *        seed compact baseline CSV/binary artifacts so step-0 `LoadData` calls have valid inputs.
+     * @brief Reserve an isolated `/tmp` scratch directory name with @p unique_tag and optionally
+     *        seed compact baseline CSV/binary artifacts on first disk access.
+     *
+     * Directory creation and baseline artifact writes are deferred until a caller accesses the
+     * pool's filesystem state (`rootDir()`, `artifacts()`, `findByPath()`, `allocateSavePath()`,
+     * or `recordSavedArtifact()`).
      */
     explicit ScratchArtifactPool(std::string_view unique_tag, bool seed_baseline = true);
 
@@ -51,16 +55,21 @@ public:
     ScratchArtifactPool(ScratchArtifactPool && other) noexcept;
     ScratchArtifactPool & operator=(ScratchArtifactPool && other) noexcept;
 
-    /// Root temporary directory owned by this pool (removed recursively by destructor).
-    [[nodiscard]] std::filesystem::path const & rootDir() const noexcept { return _root_dir; }
+    /// Root temporary directory owned by this pool (lazily created on disk; removed on destruction).
+    [[nodiscard]] std::filesystem::path const & rootDir() const;
+
+    /// Whether the underlying `/tmp` scratch directory has been materialized on disk.
+    [[nodiscard]] bool isInitialized() const noexcept { return _initialized; }
+
+    /// Remove per-seed ephemeral files while retaining the root directory and baseline fixtures
+    /// so a worker thread can reuse one pool across thousands of seeds.
+    void resetForNextSeed() noexcept;
 
     /// Explicitly remove the owned scratch directory tree (safe to call multiple times).
     void cleanup() noexcept;
 
-    /// All currently loadable scratch artifacts in this pool.
-    [[nodiscard]] std::span<ScratchArtifactEntry const> artifacts() const noexcept {
-        return _artifacts;
-    }
+    /// All currently loadable scratch artifacts in this pool (materializes baseline on first read).
+    [[nodiscard]] std::span<ScratchArtifactEntry const> artifacts() const;
 
     /// Look up a recorded loadable artifact by exact `filepath` (`nullptr` if unknown).
     [[nodiscard]] ScratchArtifactEntry const * findByPath(std::string_view filepath) const noexcept;
@@ -92,10 +101,16 @@ public:
     [[nodiscard]] static std::string loadFormatOptionsJsonFor(DM_DataType dm_type);
 
 private:
-    void _seedBaselineArtifacts();
+    void _ensureInitialized() const;
+    void _seedBaselineArtifacts() const;
 
     std::filesystem::path _root_dir;
-    std::vector<ScratchArtifactEntry> _artifacts;
+    bool _seed_baseline{true};
+    mutable bool _initialized{false};
+    mutable bool _has_ephemeral_files{false};
+    mutable bool _baseline_modified{false};
+    mutable std::size_t _baseline_count{0U};
+    mutable std::vector<ScratchArtifactEntry> _artifacts;
 };
 
 }// namespace Neuralyzer::TestStochastic

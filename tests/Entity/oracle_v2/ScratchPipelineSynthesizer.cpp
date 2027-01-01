@@ -324,13 +324,16 @@ std::string synthesizeRunTransformsPipelineCommandJson(
     LiveContainerEntry const & chosen_in =
             eligible_inputs[randomIndex(rng, eligible_inputs.size())];
     bool const prefer_mergeable = single_frame_at_time && ((rng() & 1ULL) != 0ULL);
-    SynthesizedScratchPipeline const pipe = synthesizeScratchPipeline(
-            chosen_in.data_type, dm, scratch_pool, rng, next_symbol_serial, prefer_mergeable);
+    auto const synth = synthesizeTransformPipeline(
+            chosen_in.data_type, dm, rng, next_symbol_serial, 3U, prefer_mergeable);
+    DM_DataType const output_data_type =
+            synth.has_value() ? synth->output_data_type : DM_DataType::Unknown;
 
     std::string input_key = chosen_in.key;
     std::string output_key = "pipe_out_" + std::to_string(++next_symbol_serial);
-    std::string pipeline_path = pipe.pipeline_filepath;
+    std::string pipeline_path;
     std::string output_time_key;
+    bool need_pipeline_file = synth.has_value();
 
     if (!inject_fault) {
         // Positive target selection:
@@ -338,12 +341,12 @@ std::string synthesizeRunTransformsPipelineCommandJson(
         //  1 -> existing same-type container (exercises Mode 3 WholesaleReplacement or Bucket 5 frame merge!)
         //  2 -> in-place self-key (output_key == input_key) when output_data_type == chosen_in.data_type
         std::size_t const target_mode = randomIndex(rng, 3U);
-        if (target_mode == 2U && pipe.output_data_type == chosen_in.data_type) {
+        if (target_mode == 2U && output_data_type == chosen_in.data_type) {
             output_key = chosen_in.key;
         } else if (target_mode >= 1U) {
             std::vector<std::string> compatible_existing;
             for (LiveContainerEntry const & cand: all_live) {
-                if (cand.data_type == pipe.output_data_type &&
+                if (cand.data_type == output_data_type &&
                     (!single_frame_at_time || cand.time_key == chosen_in.time_key)) {
                     compatible_existing.push_back(cand.key);
                 }
@@ -368,6 +371,7 @@ std::string synthesizeRunTransformsPipelineCommandJson(
                 break;
             case 1U:
                 pipeline_path = scratch_pool.nonexistentPath(next_symbol_serial);
+                need_pipeline_file = false;
                 break;
             case 2U: {
                 // Malformed / invalid-transform pipeline file
@@ -377,13 +381,14 @@ std::string synthesizeRunTransformsPipelineCommandJson(
                 std::ofstream ofs(bad_path);
                 ofs << R"({"steps":[{"step_id":"bad","transform_name":"__NonexistentTransform__"}]})";
                 pipeline_path = bad_path.string();
+                need_pipeline_file = false;
                 break;
             }
             case 3U: {
                 // Wrong-type existing output_key collision!
                 bool found_mismatch = false;
                 for (LiveContainerEntry const & cand: all_live) {
-                    if (cand.data_type != pipe.output_data_type) {
+                    if (cand.data_type != output_data_type) {
                         output_key = cand.key;
                         found_mismatch = true;
                         break;
@@ -406,14 +411,20 @@ std::string synthesizeRunTransformsPipelineCommandJson(
 
     bool const use_inline = !inject_fault && ((rng() % 3ULL) == 0ULL);
     std::optional<rfl::Generic> inline_obj;
-    if (use_inline) {
-        std::ifstream ifs(pipeline_path);
-        std::string const raw_json(
-                (std::istreambuf_iterator<char>(ifs)),
-                std::istreambuf_iterator<char>());
+    if (use_inline && synth.has_value()) {
+        std::string const raw_json = rfl::json::write(synth->descriptor);
         if (auto parsed = rfl::json::read<rfl::Generic>(raw_json)) {
             inline_obj = std::move(parsed.value());
+            need_pipeline_file = false;
         }
+    }
+
+    if (need_pipeline_file && synth.has_value()) {
+        auto const filepath =
+                scratch_pool.rootDir() /
+                ("pipeline_" + std::to_string(++next_symbol_serial) + ".json");
+        (void) savePipelineToFile(filepath.string(), synth->descriptor);
+        pipeline_path = filepath.string();
     }
 
     if (single_frame_at_time) {

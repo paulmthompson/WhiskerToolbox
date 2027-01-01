@@ -334,6 +334,26 @@ void eraseObjectField(
     return rfl::Generic{"s_" + std::to_string(++next_symbol_serial)};
 }
 
+struct LazyWorkspaceInventory {
+    DataManager & dm;
+    mutable std::optional<std::vector<LiveContainerEntry>> containers_cache;
+    mutable std::optional<std::vector<std::string>> clocks_cache;
+
+    [[nodiscard]] std::vector<LiveContainerEntry> const & containers() const {
+        if (!containers_cache.has_value()) {
+            containers_cache = collectLiveContainers(dm);
+        }
+        return *containers_cache;
+    }
+
+    [[nodiscard]] std::vector<std::string> const & clocks() const {
+        if (!clocks_cache.has_value()) {
+            clocks_cache = collectLiveClockKeys(dm);
+        }
+        return *clocks_cache;
+    }
+};
+
 // NOLINTNEXTLINE(misc-no-recursion)
 void synthesizeObjectFromSchema(
         ParameterSchema const & schema,
@@ -341,8 +361,7 @@ void synthesizeObjectFromSchema(
         std::mt19937_64 & rng,
         std::uint64_t & next_symbol_serial,
         ContractFuzzSynthesisOptions const & options,
-        std::vector<LiveContainerEntry> const & live_containers,
-        std::vector<std::string> const & live_clocks,
+        LazyWorkspaceInventory const & workspace,
         rfl::Generic::Object & out_obj,
         bool & io_satisfies_workspace);
 
@@ -354,8 +373,7 @@ void synthesizeObjectFromSchema(
         std::mt19937_64 & rng,
         std::uint64_t & next_symbol_serial,
         ContractFuzzSynthesisOptions const & options,
-        std::vector<LiveContainerEntry> const & live_containers,
-        std::vector<std::string> const & live_clocks,
+        LazyWorkspaceInventory const & workspace,
         bool & io_satisfies_workspace) {
     if (field.is_variant && !field.variant_alternatives.empty()) {
         VariantAlternative const & alt =
@@ -371,8 +389,7 @@ void synthesizeObjectFromSchema(
                     rng,
                     next_symbol_serial,
                     sub_opts,
-                    live_containers,
-                    live_clocks,
+                    workspace,
                     sub_obj,
                     io_satisfies_workspace);
         }
@@ -388,8 +405,7 @@ void synthesizeObjectFromSchema(
                 rng,
                 next_symbol_serial,
                 sub_opts,
-                live_containers,
-                live_clocks,
+                workspace,
                 sub_obj,
                 io_satisfies_workspace);
         return rfl::Generic{std::move(sub_obj)};
@@ -425,8 +441,7 @@ void synthesizeObjectFromSchema(
         std::mt19937_64 & rng,
         std::uint64_t & next_symbol_serial,
         ContractFuzzSynthesisOptions const & options,
-        std::vector<LiveContainerEntry> const & live_containers,
-        std::vector<std::string> const & live_clocks,
+        LazyWorkspaceInventory const & workspace,
         rfl::Generic::Object & out_obj,
         bool & io_satisfies_workspace) {
     std::vector<ParameterFieldDescriptor const *> entity_list_fields;
@@ -476,14 +491,13 @@ void synthesizeObjectFromSchema(
                                 rng,
                                 next_symbol_serial,
                                 options,
-                                live_containers,
-                                live_clocks,
+                                workspace,
                                 io_satisfies_workspace));
                 break;
             }
             case FuzzFieldRole::ExistingDataKey: {
                 std::vector<LiveContainerEntry const *> candidates;
-                for (LiveContainerEntry const & entry: live_containers) {
+                for (LiveContainerEntry const & entry: workspace.containers()) {
                     if (!containsString(options.excluded_primary_keys, entry.key) &&
                         matchesAllowedDataTypes(entry.data_type, binding.allowed_data_types)) {
                         candidates.push_back(&entry);
@@ -525,7 +539,7 @@ void synthesizeObjectFromSchema(
                             rfl::Generic{mintFreshDataKey(dm, next_symbol_serial)});
                 } else {
                     std::vector<LiveContainerEntry const *> compatible;
-                    for (LiveContainerEntry const & entry: live_containers) {
+                    for (LiveContainerEntry const & entry: workspace.containers()) {
                         if (!containsString(options.excluded_primary_keys, entry.key) &&
                             matchesAllowedDataTypes(entry.data_type, binding.allowed_data_types)) {
                             compatible.push_back(&entry);
@@ -546,6 +560,7 @@ void synthesizeObjectFromSchema(
                 break;
             }
             case FuzzFieldRole::ExistingTimeKey: {
+                auto const & live_clocks = workspace.clocks();
                 if (live_clocks.empty()) {
                     io_satisfies_workspace = false;
                     setOrReplaceObjectField(out_obj, field.name, rfl::Generic{"time"});
@@ -741,8 +756,7 @@ void synthesizeObjectFromSchema(
                                 rng,
                                 next_symbol_serial,
                                 options,
-                                live_containers,
-                                live_clocks,
+                                workspace,
                                 io_satisfies_workspace));
                 break;
             }
@@ -758,7 +772,7 @@ void synthesizeObjectFromSchema(
                             *rel_field_desc->default_value_json == "true";
                     bool const flag_val = related_bool.value_or(default_bool);
                     std::vector<LiveContainerEntry const *> compatible;
-                    for (LiveContainerEntry const & entry: live_containers) {
+                    for (LiveContainerEntry const & entry: workspace.containers()) {
                         if (!containsString(options.excluded_primary_keys, entry.key) &&
                             matchesAllowedDataTypes(entry.data_type, binding.allowed_data_types)) {
                             compatible.push_back(&entry);
@@ -811,6 +825,7 @@ void synthesizeObjectFromSchema(
                             FuzzFieldRole::DataTypeIdentifier &&
                     related_val.has_value()) {
                     if (*related_val == "TimeFrame") {
+                        auto const & live_clocks = workspace.clocks();
                         bool const allow_ow = getObjectBool(out_obj, "overwrite").value_or(true);
                         if (allow_ow && !live_clocks.empty() && (rng() % 3ULL) == 0ULL) {
                             std::vector<std::string const *> non_shrinking;
@@ -840,7 +855,7 @@ void synthesizeObjectFromSchema(
                         }
                     } else {
                         std::vector<LiveContainerEntry const *> candidates;
-                        for (LiveContainerEntry const & entry: live_containers) {
+                        for (LiveContainerEntry const & entry: workspace.containers()) {
                             if (!containsString(options.excluded_primary_keys, entry.key) &&
                                 matchesAllowedDataTypes(
                                         entry.data_type, binding.allowed_data_types)) {
@@ -918,6 +933,7 @@ void synthesizeObjectFromSchema(
                         }
                     }
 
+                    auto const & live_clocks = workspace.clocks();
                     if (allow_overwrite && !live_clocks.empty() && (rng() & 1ULL) != 0ULL) {
                         std::vector<std::string const *> non_shrinking;
                         for (std::string const & tk: live_clocks) {
@@ -954,7 +970,7 @@ void synthesizeObjectFromSchema(
                     std::string const mode = related_val.value_or("create_new");
                     if (mode == "use_existing") {
                         std::vector<std::string const *> compatible_clocks;
-                        for (std::string const & tk: live_clocks) {
+                        for (std::string const & tk: workspace.clocks()) {
                             if (auto const tf = dm.getTime(TimeKey(tk));
                                 tf && tf->getTotalFrameCount() >= 20) {
                                 compatible_clocks.push_back(&tk);
@@ -976,7 +992,7 @@ void synthesizeObjectFromSchema(
                         }
                     } else if (mode == "overwrite") {
                         std::vector<std::string const *> non_shrinking;
-                        for (std::string const & tk: live_clocks) {
+                        for (std::string const & tk: workspace.clocks()) {
                             if (auto const tf = dm.getTime(TimeKey(tk));
                                 tf && tf->getTotalFrameCount() <= 8) {
                                 non_shrinking.push_back(&tk);
@@ -1044,7 +1060,7 @@ void synthesizeObjectFromSchema(
 
                 std::vector<LiveContainerEntry const *> distinct_same_clock;
                 std::vector<LiveContainerEntry const *> distinct_any_clock;
-                for (LiveContainerEntry const & entry: live_containers) {
+                for (LiveContainerEntry const & entry: workspace.containers()) {
                     if (entry.data_type != required_dt || entry.container_id == src_cid) {
                         continue;
                     }
@@ -1204,8 +1220,7 @@ void synthesizeObjectFromSchema(
                                 rng,
                                 next_symbol_serial,
                                 sub_opts,
-                                live_containers,
-                                live_clocks,
+                                workspace,
                                 sub_obj,
                                 io_satisfies_workspace);
                         setOrReplaceObjectField(
@@ -1312,8 +1327,7 @@ void synthesizeObjectFromSchema(
 [[nodiscard]] bool injectNegativeDomainFault(
         ParameterSchema const & schema,
         ContractFuzzSynthesisOptions const & options,
-        std::vector<LiveContainerEntry> const & live_containers,
-        std::vector<std::string> const & live_clocks,
+        LazyWorkspaceInventory const & workspace,
         std::mt19937_64 & rng,
         rfl::Generic::Object & obj) {
     struct FaultCandidate {
@@ -1370,7 +1384,7 @@ void synthesizeObjectFromSchema(
                     .payload = ""});
 
             if (!binding.allowed_data_types.empty()) {
-                for (LiveContainerEntry const & other_e: live_containers) {
+                for (LiveContainerEntry const & other_e: workspace.containers()) {
                     if (!matchesAllowedDataTypes(other_e.data_type, binding.allowed_data_types)) {
                         faults.push_back(FaultCandidate{
                                 .kind = FaultCandidate::MismatchedExistingDataType,
@@ -1384,6 +1398,7 @@ void synthesizeObjectFromSchema(
 
             if (!binding.related_field.empty()) {
                 if (auto const src_key = getObjectString(obj, binding.related_field)) {
+                    auto const & live_containers = workspace.containers();
                     for (LiveContainerEntry const & src_e: live_containers) {
                         if (src_e.key != *src_key) {
                             continue;
@@ -1419,7 +1434,7 @@ void synthesizeObjectFromSchema(
             ParameterFieldDescriptor const * const rel_desc = schema.field(binding.related_field);
             bool const rel_is_bool = (rel_desc != nullptr && rel_desc->type_name == "bool");
             if (binding.target_must_not_exist && rel_is_bool) {
-                for (LiveContainerEntry const & entry: live_containers) {
+                for (LiveContainerEntry const & entry: workspace.containers()) {
                     faults.push_back(FaultCandidate{
                             .kind = FaultCandidate::CollidingNewTimeKeyWithoutOverwrite,
                             .field_a = field.name,
@@ -1431,7 +1446,7 @@ void synthesizeObjectFromSchema(
                 auto const old_key = binding.related_field.empty()
                                              ? std::nullopt
                                              : getObjectString(obj, binding.related_field);
-                for (LiveContainerEntry const & entry: live_containers) {
+                for (LiveContainerEntry const & entry: workspace.containers()) {
                     if (!old_key.has_value() || entry.key != *old_key) {
                         faults.push_back(FaultCandidate{
                                 .kind = FaultCandidate::CollidingNewDataKey,
@@ -1448,7 +1463,7 @@ void synthesizeObjectFromSchema(
                         .field_b = binding.related_field,
                         .payload = "__nonexistent_target_key__"});
                 if (!binding.allowed_data_types.empty()) {
-                    for (LiveContainerEntry const & entry: live_containers) {
+                    for (LiveContainerEntry const & entry: workspace.containers()) {
                         if (!matchesAllowedDataTypes(entry.data_type, binding.allowed_data_types)) {
                             faults.push_back(FaultCandidate{
                                     .kind = FaultCandidate::MismatchedTargetDataType,
@@ -1469,6 +1484,7 @@ void synthesizeObjectFromSchema(
         } else if (binding.role == FuzzFieldRole::NewTimeKey) {
             ParameterFieldDescriptor const * const rel_desc = schema.field(binding.related_field);
             bool const rel_is_bool = (rel_desc != nullptr && rel_desc->type_name == "bool");
+            auto const & live_clocks = workspace.clocks();
             if (rel_is_bool) {
                 if (!live_clocks.empty()) {
                     faults.push_back(FaultCandidate{
@@ -1636,8 +1652,7 @@ SynthesizedParamDraw SchemaParamSynthesizer::synthesizeContractFuzz(
         std::mt19937_64 & rng,
         std::uint64_t & next_symbol_serial,
         ContractFuzzSynthesisOptions const & options) {
-    auto const live_containers = collectLiveContainers(dm);
-    auto const live_clocks = collectLiveClockKeys(dm);
+    LazyWorkspaceInventory const workspace{.dm = dm};
 
     rfl::Generic::Object obj;
     bool satisfies = true;
@@ -1647,8 +1662,7 @@ SynthesizedParamDraw SchemaParamSynthesizer::synthesizeContractFuzz(
             rng,
             next_symbol_serial,
             options,
-            live_containers,
-            live_clocks,
+            workspace,
             obj,
             satisfies);
 
@@ -1657,7 +1671,7 @@ SynthesizedParamDraw SchemaParamSynthesizer::synthesizeContractFuzz(
         std::uniform_real_distribution<double> u01(0.0, 1.0);
         if (u01(rng) < options.negative_fault_probability) {
             injected_fault = injectNegativeDomainFault(
-                    schema, options, live_containers, live_clocks, rng, obj);
+                    schema, options, workspace, rng, obj);
         }
     }
 

@@ -317,14 +317,15 @@ struct FuzzSeedContext {
 void runFuzzSeed(
         std::uint64_t const seed,
         FuzzSeedContext const & fctx,
+        TestStochastic::ScratchArtifactPool & scratch_pool,
         IdentitySnapshot & initial_snapshot,
         std::vector<std::string> & seed_trace,
         FuzzWorkerResult & out) {
     using Neuralyzer::TestStochastic::ContractFuzzSynthesisOptions;
     using Neuralyzer::TestStochastic::randomIndex;
     using Neuralyzer::TestStochastic::SchemaParamSynthesizer;
-    using Neuralyzer::TestStochastic::ScratchArtifactPool;
 
+    scratch_pool.resetForNextSeed();
     std::mt19937_64 rng(seed);
     std::vector<std::size_t> const active_cmd_indices = TestStochastic::selectSwarmVerbIndices(
             fctx.enrolled.size(), fctx.destructive_mask, fctx.config.swarm_policy, rng);
@@ -346,7 +347,6 @@ void runFuzzSeed(
     std::uint64_t symbol_serial = 1ULL;
     seed_trace.clear();
 
-    ScratchArtifactPool scratch_pool("seed_" + std::to_string(seed));
     ContractFuzzSynthesisOptions synth_opts;
     synth_opts.negative_fault_probability = fctx.config.negative_fault_probability;
     synth_opts.allow_runtime_frame_variables = true;
@@ -1039,6 +1039,8 @@ CommandFuzzReport runRegistryCommandFuzzer(
 
     auto run_worker = [&](WorkerSlice const slice) {
         FuzzWorkerResult & out = worker_results[slice.worker_idx];
+        TestStochastic::ScratchArtifactPool scratch_pool(
+                "worker_" + std::to_string(slice.worker_idx));
         IdentitySnapshot initial_snapshot;
         std::vector<std::string> seed_trace;
         for (std::size_t s_idx = slice.s_begin; s_idx < slice.s_end; ++s_idx) {
@@ -1047,7 +1049,7 @@ CommandFuzzReport runRegistryCommandFuzzer(
             }
             std::uint64_t const seed = config.base_seed + static_cast<std::uint64_t>(s_idx);
             try {
-                runFuzzSeed(seed, seed_ctx, initial_snapshot, seed_trace, out);
+                runFuzzSeed(seed, seed_ctx, scratch_pool, initial_snapshot, seed_trace, out);
             } catch (std::exception const & ex) {
                 failure_collector.record(
                         seed,

@@ -94,7 +94,7 @@ TEST_CASE("ShadowOracle TensorDesign - BuildTensorDesign failure atomicity, sub-
           "[Entity][ShadowOracle][TensorDesign]") {
     registerAllEnrolledCommandLibraries();
 
-    ScratchArtifactPool scratch("td_oracle_unit");
+    ScratchArtifactPool scratch("td_oracle_unit", /*seed_baseline=*/false);
     auto dm = std::make_shared<DataManager>();
     {
         commands::CommandGuard const guard;
@@ -471,7 +471,10 @@ TEST_CASE("ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildT
         }
     };
 
-    auto run_seed = [&](std::uint64_t const seed, WorkerStats & stats) {
+    auto run_seed = [&](std::uint64_t const seed,
+                        ScratchArtifactPool & scratch,
+                        WorkerStats & stats) {
+        scratch.resetForNextSeed();
         std::mt19937_64 rng(seed);
         auto const active_idx = selectSwarmVerbIndices(
                 design_modes.size(), empty_destructive_mask, swarm_policy, rng);
@@ -503,7 +506,6 @@ TEST_CASE("ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildT
             }
         }
 
-        ScratchArtifactPool scratch("td_cov_seed_" + std::to_string(seed));
         auto dm = std::make_shared<DataManager>();
         {
             commands::CommandGuard const guard;
@@ -590,11 +592,13 @@ TEST_CASE("ShadowOracle TensorDesign - Multi-clock & multi-hop randomized BuildT
     };
     auto run_worker = [&](WorkerSlice const slice) {
         WorkerStats & stats = worker_stats[slice.worker_idx];
+        ScratchArtifactPool scratch(
+                "td_cov_w" + std::to_string(slice.worker_idx), /*seed_baseline=*/false);
         for (std::size_t s = slice.s_begin; s < slice.s_end; ++s) {
             if (stop_requested.load(std::memory_order_relaxed)) {
                 return;
             }
-            run_seed(start_seed + static_cast<std::uint64_t>(s), stats);
+            run_seed(start_seed + static_cast<std::uint64_t>(s), scratch, stats);
         }
     };
 

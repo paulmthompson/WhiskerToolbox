@@ -349,7 +349,7 @@ TEST_CASE("ShadowOracle - Randomized multi-seed BuildTensorDesign + TransformsV2
 
     registerAllEnrolledCommandLibraries();
 
-    ScratchArtifactPool scratch("metamorphic_unc_fuzz");
+    ScratchArtifactPool scratch("metamorphic_unc_fuzz", /*seed_baseline=*/false);
     std::size_t verified_subgraphs = 0U;
 
     for (std::uint64_t seed = 1ULL; seed <= 32ULL; ++seed) {

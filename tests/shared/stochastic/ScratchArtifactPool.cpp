@@ -33,9 +33,22 @@ std::atomic<std::uint64_t> g_scratch_pool_instance_counter{0ULL};
 #endif
 }
 
+[[nodiscard]] std::filesystem::path const & cachedTempBaseDir() {
+    static std::filesystem::path const base_dir = []() {
+        std::error_code ec;
+        auto p = std::filesystem::temp_directory_path(ec);
+        if (ec || p.empty()) {
+            return std::filesystem::path("/tmp");
+        }
+        return p;
+    }();
+    return base_dir;
+}
+
 }// namespace
 
-ScratchArtifactPool::ScratchArtifactPool(std::string_view unique_tag, bool seed_baseline) {
+ScratchArtifactPool::ScratchArtifactPool(std::string_view unique_tag, bool seed_baseline)
+    : _seed_baseline(seed_baseline) {
     std::uint64_t const instance_id =
             g_scratch_pool_instance_counter.fetch_add(1ULL, std::memory_order_relaxed) + 1ULL;
     std::string dir_name = "wt_scratch_";
@@ -45,17 +58,7 @@ ScratchArtifactPool::ScratchArtifactPool(std::string_view unique_tag, bool seed_
     dir_name.push_back('_');
     dir_name.append(std::to_string(instance_id));
 
-    std::error_code ec;
-    _root_dir = std::filesystem::temp_directory_path(ec) / dir_name;
-    if (ec) {
-        _root_dir = std::filesystem::path("/tmp") / dir_name;
-        ec.clear();
-    }
-    std::filesystem::create_directories(_root_dir, ec);
-
-    if (seed_baseline) {
-        _seedBaselineArtifacts();
-    }
+    _root_dir = cachedTempBaseDir() / dir_name;
 }
 
 ScratchArtifactPool::~ScratchArtifactPool() {
@@ -64,8 +67,17 @@ ScratchArtifactPool::~ScratchArtifactPool() {
 
 ScratchArtifactPool::ScratchArtifactPool(ScratchArtifactPool && other) noexcept
     : _root_dir(std::move(other._root_dir)),
+      _seed_baseline(other._seed_baseline),
+      _initialized(other._initialized),
+      _has_ephemeral_files(other._has_ephemeral_files),
+      _baseline_modified(other._baseline_modified),
+      _baseline_count(other._baseline_count),
       _artifacts(std::move(other._artifacts)) {
     other._root_dir.clear();
+    other._initialized = false;
+    other._has_ephemeral_files = false;
+    other._baseline_modified = false;
+    other._baseline_count = 0U;
     other._artifacts.clear();
 }
 
@@ -73,26 +85,108 @@ ScratchArtifactPool & ScratchArtifactPool::operator=(ScratchArtifactPool && othe
     if (this != &other) {
         cleanup();
         _root_dir = std::move(other._root_dir);
+        _seed_baseline = other._seed_baseline;
+        _initialized = other._initialized;
+        _has_ephemeral_files = other._has_ephemeral_files;
+        _baseline_modified = other._baseline_modified;
+        _baseline_count = other._baseline_count;
         _artifacts = std::move(other._artifacts);
         other._root_dir.clear();
+        other._initialized = false;
+        other._has_ephemeral_files = false;
+        other._baseline_modified = false;
+        other._baseline_count = 0U;
         other._artifacts.clear();
     }
     return *this;
 }
 
-void ScratchArtifactPool::cleanup() noexcept {
+std::filesystem::path const & ScratchArtifactPool::rootDir() const {
     if (!_root_dir.empty()) {
-        std::error_code ec;
-        std::filesystem::remove_all(_root_dir, ec);
-        _root_dir.clear();
+        _ensureInitialized();
+        _has_ephemeral_files = true;
     }
-    _artifacts.clear();
+    return _root_dir;
 }
 
-void ScratchArtifactPool::_seedBaselineArtifacts() {
+std::span<ScratchArtifactEntry const> ScratchArtifactPool::artifacts() const {
+    if (!_root_dir.empty()) {
+        _ensureInitialized();
+    }
+    return _artifacts;
+}
+
+void ScratchArtifactPool::resetForNextSeed() noexcept {
+    if (!_initialized || _root_dir.empty()) {
+        return;
+    }
+    if (_has_ephemeral_files) {
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it(_root_dir, ec), end; !ec && it != end;
+             it.increment(ec)) {
+            auto const name = it->path().filename();
+            bool const keep_baseline =
+                    _seed_baseline &&
+                    ((name == "seed_clock_32.bin") ||
+                     (!_baseline_modified && name == "seed_points.csv"));
+            if (!keep_baseline) {
+                std::error_code rm_ec;
+                std::filesystem::remove_all(it->path(), rm_ec);
+            }
+        }
+        _has_ephemeral_files = false;
+    }
+    if (_baseline_modified) {
+        _artifacts.clear();
+        _baseline_count = 0U;
+        if (_seed_baseline) {
+            try {
+                _seedBaselineArtifacts();
+                _baseline_modified = false;
+            } catch (...) {
+                _artifacts.clear();
+                _baseline_count = 0U;
+                _baseline_modified = true;
+            }
+        } else {
+            _baseline_modified = false;
+        }
+    } else if (_artifacts.size() > _baseline_count) {
+        _artifacts.resize(_baseline_count);
+    }
+}
+
+void ScratchArtifactPool::cleanup() noexcept {
+    if (_initialized && !_root_dir.empty()) {
+        std::error_code ec;
+        std::filesystem::remove_all(_root_dir, ec);
+    }
+    _root_dir.clear();
+    _artifacts.clear();
+    _baseline_count = 0U;
+    _initialized = false;
+    _has_ephemeral_files = false;
+    _baseline_modified = false;
+}
+
+void ScratchArtifactPool::_ensureInitialized() const {
+    if (_initialized || _root_dir.empty()) {
+        return;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(_root_dir, ec);
+    _initialized = true;
+    if (_seed_baseline) {
+        _seedBaselineArtifacts();
+    }
+}
+
+void ScratchArtifactPool::_seedBaselineArtifacts() const {
+    std::error_code ec;
+
     // 1. Compact baseline PointData CSV (comma-delimited, headerless)
     auto const pts_path = _root_dir / "seed_points.csv";
-    {
+    if (!std::filesystem::exists(pts_path, ec)) {
         std::ofstream ofs(pts_path);
         ofs << "0,1.5,2.5\n3,4.0,5.0\n6,7.5,8.5\n";
     }
@@ -106,7 +200,8 @@ void ScratchArtifactPool::_seedBaselineArtifacts() {
     // 2. Compact 32-tick binary TimeFrame artifact ("uint16_length") so TimeFrame loads & overwrites
     //    never shrink 32-frame seeded workspace clocks
     auto const clk_path = _root_dir / "seed_clock_32.bin";
-    {
+    ec.clear();
+    if (!std::filesystem::exists(clk_path, ec)) {
         std::ofstream ofs(clk_path, std::ios::binary);
         std::vector<std::uint16_t> words(32U);
         std::ranges::iota(words, static_cast<std::uint16_t>(0U));
@@ -120,10 +215,18 @@ void ScratchArtifactPool::_seedBaselineArtifacts() {
             .data_type_name = "TimeFrame",
             .dm_type = DM_DataType::Time,
             .load_format_options_json = {}});
+    _baseline_count = _artifacts.size();
 }
 
 ScratchArtifactEntry const * ScratchArtifactPool::findByPath(
         std::string_view filepath) const noexcept {
+    if (!_root_dir.empty() && !_initialized) {
+        try {
+            _ensureInitialized();
+        } catch (...) {
+            return nullptr;
+        }
+    }
     for (ScratchArtifactEntry const & entry: _artifacts) {
         if (entry.filepath == filepath) {
             return &entry;
@@ -136,15 +239,23 @@ std::string ScratchArtifactPool::allocateSavePath(
         DM_DataType dm_type,
         std::uint64_t & serial,
         std::mt19937_64 & rng) const {
+    if (!_root_dir.empty()) {
+        _ensureInitialized();
+        _has_ephemeral_files = true;
+    }
     if ((rng() % 3ULL) == 0ULL) {
-        std::vector<ScratchArtifactEntry const *> same_type;
-        for (ScratchArtifactEntry const & entry: _artifacts) {
-            if (entry.dm_type == dm_type && entry.format == "csv") {
-                same_type.push_back(&entry);
+        std::vector<std::size_t> same_type_indices;
+        for (std::size_t i = 0U; i < _artifacts.size(); ++i) {
+            if (_artifacts[i].dm_type == dm_type && _artifacts[i].format == "csv") {
+                same_type_indices.push_back(i);
             }
         }
-        if (!same_type.empty()) {
-            return same_type[randomIndex(rng, same_type.size())]->filepath;
+        if (!same_type_indices.empty()) {
+            std::size_t const picked = same_type_indices[randomIndex(rng, same_type_indices.size())];
+            if (picked < _baseline_count) {
+                _baseline_modified = true;
+            }
+            return _artifacts[picked].filepath;
         }
     }
     return (_root_dir / ("saved_" + std::to_string(++serial) + ".csv")).string();
@@ -161,6 +272,14 @@ void ScratchArtifactPool::recordSavedArtifact(
         bool container_has_rows) {
     if (filepath.empty()) {
         return;
+    }
+    if (!_root_dir.empty()) {
+        _ensureInitialized();
+        _has_ephemeral_files = true;
+    }
+    auto const fname = std::filesystem::path(filepath).filename();
+    if (_seed_baseline && (fname == "seed_points.csv" || fname == "seed_clock_32.bin")) {
+        _baseline_modified = true;
     }
     if (!container_has_rows || format != "csv") {
         std::erase_if(_artifacts, [&](ScratchArtifactEntry const & entry) {
