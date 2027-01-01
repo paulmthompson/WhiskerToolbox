@@ -41,7 +41,41 @@ void recordViolation(UncertaintyOracleReport & report, std::string msg) {
     if (!ptr) {
         return 0ULL;
     }
-    return hashContainerBitExact(DataTypeVariant{std::make_shared<TensorData>(*ptr)});
+    BitDigest64 h;
+    h.mixU64(ptr->ndim());
+    for (std::size_t const dim: ptr->shape()) {
+        h.mixU64(dim);
+    }
+    auto const & rows = ptr->rows();
+    h.mixU64(static_cast<std::uint64_t>(rows.type()));
+    std::size_t const n_rows = ptr->numRows();
+    if (rows.type() == RowType::TimeFrameIndex) {
+        auto const & ts = rows.timeStorage();
+        for (std::size_t r = 0U; r < n_rows; ++r) {
+            h.mixI64(ts.getTimeFrameIndexAt(r).getValue());
+        }
+    } else if (rows.type() == RowType::Interval) {
+        for (TimeFrameInterval const & iv: rows.intervals()) {
+            h.mixI64(iv.start.getValue());
+            h.mixI64(iv.end.getValue());
+        }
+    } else if (rows.type() == RowType::EntityId) {
+        for (EntityId const eid: rows.entityIds()) {
+            h.mixU64(eid.id);
+        }
+    }
+    if (!ptr->isEmpty()) {
+        if (ptr->isContiguous()) {
+            for (float const v: ptr->flatData()) {
+                h.mixF32Canonical(v);
+            }
+        } else {
+            for (float const v: ptr->materializeFlat()) {
+                h.mixF32Canonical(v);
+            }
+        }
+    }
+    return h.value();
 }
 
 [[nodiscard]] bool floatsAgreeZeroNoise(float const a, float const b) noexcept {

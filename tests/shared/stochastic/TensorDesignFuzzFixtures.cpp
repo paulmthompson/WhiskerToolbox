@@ -446,7 +446,9 @@ collectTensorDesignJsonSeeds() {
 std::optional<std::string> verifyDesignedTensorInvariants(
         DataManager & dm,
         DesignSpec const & spec,
-        TensorData & lazy_tensor) {
+        TensorData & lazy_tensor,
+        CompiledTensorDesignPlan const * const precompiled_plan,
+        std::string const * const keep_registered_key) {
     if (lazy_tensor.ndim() != 2U || lazy_tensor.numRows() == 0U ||
         lazy_tensor.numColumns() == 0U) {
         return "Built TensorData must be a non-empty 2D matrix";
@@ -465,9 +467,15 @@ std::optional<std::string> verifyDesignedTensorInvariants(
     }
 
     // 1. Eager materialize(dm) parity
-    auto const plan = CompiledTensorDesignPlan::compile(dm, spec);
-    if (!plan.has_value()) {
-        return "CompiledTensorDesignPlan::compile failed on a successfully built DesignSpec";
+    std::optional<CompiledTensorDesignPlan> owned_plan;
+    CompiledTensorDesignPlan const * plan = precompiled_plan;
+    if (plan == nullptr) {
+        auto compiled = CompiledTensorDesignPlan::compile(dm, spec);
+        if (!compiled.has_value()) {
+            return "CompiledTensorDesignPlan::compile failed on a successfully built DesignSpec";
+        }
+        owned_plan.emplace(std::move(*compiled));
+        plan = &*owned_plan;
     }
     auto const eager = plan->materialize(dm);
     if (!eager.has_value()) {
@@ -493,8 +501,10 @@ std::optional<std::string> verifyDesignedTensorInvariants(
     }
 
     // 2. OpNode registration + CompiledTensorDesignShadowOp::evaluate(unperturbed_overlay) parity
+    bool const keep_registered =
+            (keep_registered_key != nullptr && !keep_registered_key->empty());
     DesignSpec reg_spec = spec;
-    reg_spec.tensor_key = "__fuzz_td_registered__";
+    reg_spec.tensor_key = keep_registered ? *keep_registered_key : std::string{"__fuzz_td_registered__"};
     auto const out_tk = TensorDesign::resolveOutputTimeKey(dm, reg_spec);
     if (!out_tk.has_value()) {
         return "resolveOutputTimeKey returned nullopt on populated fuzz workspace";
@@ -529,7 +539,9 @@ std::optional<std::string> verifyDesignedTensorInvariants(
             }
         }
     }
-    static_cast<void>(dm.deleteData(reg_spec.tensor_key));
+    if (!keep_registered || shadow_err.has_value()) {
+        static_cast<void>(dm.deleteData(reg_spec.tensor_key));
+    }
     return shadow_err;
 }
 

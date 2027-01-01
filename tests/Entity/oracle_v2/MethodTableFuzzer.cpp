@@ -496,16 +496,12 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
     };
 
     std::vector<WorkerSliceResult> worker_results(num_workers);
+    std::atomic<std::size_t> next_seed_idx{0U};
+    constexpr std::size_t kWorkStealBatchSize = 16U;
 
-    struct WorkerSliceAssignment {
-        std::size_t worker_idx{0};
-        std::size_t s_begin{0};
-        std::size_t s_end{0};
-    };
-
-    auto run_worker_slice = [&](WorkerSliceAssignment const task) {
+    auto run_worker_slice = [&](std::size_t const worker_idx) {
         commands::CommandGuard const command_guard;
-        WorkerSliceResult & out = worker_results[task.worker_idx];
+        WorkerSliceResult & out = worker_results[worker_idx];
         out.method_histogram.reserve(80U);
 
         auto record_method_hit = [&](std::string_view t_name, std::string_view m_name) {
@@ -532,300 +528,301 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
             vec.reserve(16U);
         }
 
-        for (std::size_t s = task.s_begin; s < task.s_end; ++s) {
-            if (stop_requested.load(std::memory_order_relaxed)) {
-                return;
+        while (!stop_requested.load(std::memory_order_relaxed)) {
+            std::size_t const batch_begin =
+                    next_seed_idx.fetch_add(kWorkStealBatchSize, std::memory_order_relaxed);
+            if (batch_begin >= config.num_seeds) {
+                break;
             }
-            std::uint64_t const seed = config.start_seed + static_cast<std::uint64_t>(s);
-            std::mt19937_64 init_rng(seed ^ 0x9E37'79B9'7F4A'7C15ULL);
-            std::mt19937_64 aux_rng(seed ^ 0xD1B5'4A32'D192'ED03ULL);
-
-            MethodFuzzSession session;
-            seedSessionClocks(session);
-            active_targets.clear();
-            cow_pool.clear();
-            time_tracker.reset();
-
-            std::mt19937_64 step_rng(seed);
-            std::vector<std::size_t> const global_active =
-                    TestStochastic::selectSwarmVerbIndices(
-                            flat_catalog.size(), destructive_mask, config.swarm_policy, step_rng);
-            bool const is_swarm_seed = global_active.size() < flat_catalog.size();
-            for (auto & vec: per_family_active) {
-                vec.clear();
-            }
-            if (is_swarm_seed) {
-                ++out.swarm_seeds_executed;
-                for (std::size_t const g_idx: global_active) {
-                    auto const & item = flat_catalog[g_idx];
-                    per_family_active[item.family_idx].push_back(item.local_idx);
+            std::size_t const batch_end = std::min(config.num_seeds, batch_begin + kWorkStealBatchSize);
+            for (std::size_t s = batch_begin; s < batch_end; ++s) {
+                if (stop_requested.load(std::memory_order_relaxed)) {
+                    return;
                 }
-            }
+                std::uint64_t const seed = config.start_seed + static_cast<std::uint64_t>(s);
+                std::mt19937_64 init_rng(seed ^ 0x9E37'79B9'7F4A'7C15ULL);
+                std::mt19937_64 aux_rng(seed ^ 0xD1B5'4A32'D192'ED03ULL);
 
-            auto const & all_families = TestStochastic::kSeededWorkspaceFamilies;
-            DM_DataType fam_a = DM_DataType::Points;
-            DM_DataType fam_b = DM_DataType::Line;
-            if (is_swarm_seed) {
-                // Only seed families that actually drew >= 1 active method in the Swarm subset,
-                // so executeRandomStepOnTargets never falls back to the unrestricted method table.
-                std::vector<DM_DataType> active_discrete;
-                std::vector<DM_DataType> active_all;
-                active_discrete.reserve(kDiscreteFamilies.size());
-                active_all.reserve(all_families.size());
-                for (std::size_t fi = 0U; fi < all_families.size(); ++fi) {
-                    if (!per_family_active[fi].empty()) {
-                        active_all.push_back(all_families[fi]);
-                        if (std::ranges::find(kDiscreteFamilies, all_families[fi]) !=
-                            kDiscreteFamilies.end()) {
-                            active_discrete.push_back(all_families[fi]);
+                MethodFuzzSession session;
+                seedSessionClocks(session);
+                active_targets.clear();
+                cow_pool.clear();
+                time_tracker.reset();
+
+                std::mt19937_64 step_rng(seed);
+                std::vector<std::size_t> const global_active =
+                        TestStochastic::selectSwarmVerbIndices(
+                                flat_catalog.size(), destructive_mask, config.swarm_policy, step_rng);
+                bool const is_swarm_seed = global_active.size() < flat_catalog.size();
+                for (auto & vec: per_family_active) {
+                    vec.clear();
+                }
+                if (is_swarm_seed) {
+                    ++out.swarm_seeds_executed;
+                    for (std::size_t const g_idx: global_active) {
+                        auto const & item = flat_catalog[g_idx];
+                        per_family_active[item.family_idx].push_back(item.local_idx);
+                    }
+                }
+
+                auto const & all_families = TestStochastic::kSeededWorkspaceFamilies;
+                DM_DataType fam_a = DM_DataType::Points;
+                DM_DataType fam_b = DM_DataType::Line;
+                if (is_swarm_seed) {
+                    // Only seed families that actually drew >= 1 active method in the Swarm subset,
+                    // so executeRandomStepOnTargets never falls back to the unrestricted method table.
+                    std::vector<DM_DataType> active_discrete;
+                    std::vector<DM_DataType> active_all;
+                    active_discrete.reserve(kDiscreteFamilies.size());
+                    active_all.reserve(all_families.size());
+                    for (std::size_t fi = 0U; fi < all_families.size(); ++fi) {
+                        if (!per_family_active[fi].empty()) {
+                            active_all.push_back(all_families[fi]);
+                            if (std::ranges::find(kDiscreteFamilies, all_families[fi]) !=
+                                kDiscreteFamilies.end()) {
+                                active_discrete.push_back(all_families[fi]);
+                            }
                         }
                     }
-                }
-                if (!active_discrete.empty()) {
-                    fam_a = active_discrete[static_cast<std::size_t>(seed % active_discrete.size())];
-                } else if (!active_all.empty()) {
-                    fam_a = active_all[static_cast<std::size_t>(seed % active_all.size())];
-                }
-                std::vector<DM_DataType> second_pool;
-                second_pool.reserve(active_all.size());
-                for (DM_DataType const cand: active_all) {
-                    if (cand != fam_a) {
-                        second_pool.push_back(cand);
+                    if (!active_discrete.empty()) {
+                        fam_a = active_discrete[static_cast<std::size_t>(seed % active_discrete.size())];
+                    } else if (!active_all.empty()) {
+                        fam_a = active_all[static_cast<std::size_t>(seed % active_all.size())];
                     }
-                }
-                fam_b = !second_pool.empty()
-                                ? second_pool[TestStochastic::randomIndex(
-                                          init_rng, second_pool.size())]
-                                : fam_a;
-            } else {
-                fam_a = kDiscreteFamilies[static_cast<std::size_t>(
-                        seed % kDiscreteFamilies.size())];
-                std::size_t fam_a_idx = 0U;
-                for (std::size_t fi = 0U; fi < all_families.size(); ++fi) {
-                    if (all_families[fi] == fam_a) {
-                        fam_a_idx = fi;
-                        break;
+                    std::vector<DM_DataType> second_pool;
+                    second_pool.reserve(active_all.size());
+                    for (DM_DataType const cand: active_all) {
+                        if (cand != fam_a) {
+                            second_pool.push_back(cand);
+                        }
                     }
+                    fam_b = !second_pool.empty()
+                                    ? second_pool[TestStochastic::randomIndex(
+                                              init_rng, second_pool.size())]
+                                    : fam_a;
+                } else {
+                    fam_a = kDiscreteFamilies[static_cast<std::size_t>(
+                            seed % kDiscreteFamilies.size())];
+                    std::size_t fam_a_idx = 0U;
+                    for (std::size_t fi = 0U; fi < all_families.size(); ++fi) {
+                        if (all_families[fi] == fam_a) {
+                            fam_a_idx = fi;
+                            break;
+                        }
+                    }
+                    std::size_t const offset =
+                            1U + TestStochastic::randomIndex(init_rng, all_families.size() - 1U);
+                    fam_b = all_families[(fam_a_idx + offset) % all_families.size()];
                 }
-                std::size_t const offset =
-                        1U + TestStochastic::randomIndex(init_rng, all_families.size() - 1U);
-                fam_b = all_families[(fam_a_idx + offset) % all_families.size()];
-            }
 
-            TestStochastic::seedWorkspaceFamily(
-                    *session.dm,
-                    fam_a,
-                    session.primary_clock,
-                    init_rng,
-                    session.next_payload_serial,
-                    active_targets);
-            if (fam_b != fam_a) {
                 TestStochastic::seedWorkspaceFamily(
                         *session.dm,
-                        fam_b,
+                        fam_a,
                         session.primary_clock,
                         init_rng,
                         session.next_payload_serial,
                         active_targets);
-            }
-            finalizeSessionSnapshotAndGroups(session, !config.enable_multi_clock_time_entities);
-
-            if (config.enable_multi_clock_time_entities) {
-                time_tracker.seedSessionTimeEntities(session, aux_rng);
-            }
-            auto build_swarm_methods_for_failure = [&]() {
-                std::vector<std::string> names;
-                if (is_swarm_seed) {
-                    names.reserve(global_active.size());
-                    for (std::size_t const g_idx: global_active) {
-                        auto const & item = flat_catalog[g_idx];
-                        names.push_back(
-                                std::string(item.type_name) + "::" +
-                                std::string(item.method_name));
-                    }
+                if (fam_b != fam_a) {
+                    TestStochastic::seedWorkspaceFamily(
+                            *session.dm,
+                            fam_b,
+                            session.primary_clock,
+                            init_rng,
+                            session.next_payload_serial,
+                            active_targets);
                 }
-                return names;
-            };
-            seed_trace.clear();
+                finalizeSessionSnapshotAndGroups(session, !config.enable_multi_clock_time_entities);
 
-            bool seed_failed = false;
-            std::size_t current_step = 0U;
-            std::string_view current_verb = "SeedInit";
-            try {
-                for (std::size_t step = 0; step < config.steps_per_seed; ++step) {
-                    current_step = step;
-                    if (config.enable_cow_view_pool &&
-                        config.cow_pin_stride > 0U &&
-                        (step % config.cow_pin_stride) == 0U) {
-                        current_verb = "FrozenCowViewPool::pin";
-                        if (cow_pool.pinRandomViewFromSession(
-                                    session, active_targets, step, aux_rng)) {
-                            ++out.cow_views_pinned;
+                if (config.enable_multi_clock_time_entities) {
+                    time_tracker.seedSessionTimeEntities(session, aux_rng);
+                }
+                auto build_swarm_methods_for_failure = [&]() {
+                    std::vector<std::string> names;
+                    if (is_swarm_seed) {
+                        names.reserve(global_active.size());
+                        for (std::size_t const g_idx: global_active) {
+                            auto const & item = flat_catalog[g_idx];
+                            names.push_back(
+                                    std::string(item.type_name) + "::" +
+                                    std::string(item.method_name));
                         }
                     }
+                    return names;
+                };
+                seed_trace.clear();
 
-                    current_verb = "DataObjectMethod";
-                    std::string_view selected_key;
-                    MethodInvocationOutcome const outcome = executeRandomStepOnTargets(
-                            session, active_targets, per_family_active, step_rng, selected_key);
-                    current_verb = outcome.method_name;
-                    seed_trace.push_back(TraceRecord{
-                            .type_name = outcome.type_name,
-                            .method_name = outcome.method_name,
-                            .primary_key = outcome.scope.primary_key,
-                            .secondary_key = outcome.scope.secondary_key,
-                            .fallback_key = selected_key});
-
-                    captureIdentitySnapshotInto(*session.dm, next_snapshot);
-                    bool const run_live_audit =
-                            (step + 1U == config.steps_per_seed) ||
-                            (config.live_invariant_stride > 0U &&
-                             ((step + 1U) % config.live_invariant_stride) == 0U);
-
-                    verifyContractTransitionInto(
-                            outcome.effective_contract,
-                            outcome.scope,
-                            session.current_snapshot,
-                            next_snapshot,
-                            session.ledger,
-                            step_ver);
-
-                    bool const should_verify_cow =
-                            config.enable_cow_view_pool &&
-                            cow_pool.size() > 0U &&
-                            (outcome.effective_contract != IdentityContract::IdentityInvariant ||
-                             (step + 1U == config.steps_per_seed));
-                    if (should_verify_cow) {
-                        ++out.cow_view_verifications_run;
-                        if (auto cow_err = cow_pool.verifyAllPinnedViews(step)) {
-                            step_ver.violations.push_back(std::move(*cow_err));
+                bool seed_failed = false;
+                std::size_t current_step = 0U;
+                std::string_view current_verb = "SeedInit";
+                try {
+                    for (std::size_t step = 0; step < config.steps_per_seed; ++step) {
+                        current_step = step;
+                        if (config.enable_cow_view_pool &&
+                            config.cow_pin_stride > 0U &&
+                            (step % config.cow_pin_stride) == 0U) {
+                            current_verb = "FrozenCowViewPool::pin";
+                            if (cow_pool.pinRandomViewFromSession(
+                                        session, active_targets, step, aux_rng)) {
+                                ++out.cow_views_pinned;
+                            }
                         }
-                    }
 
-                    if (run_live_audit) {
-                        EntityInvariantOptions live_opts{};
-                        live_opts.expected_deleted_ids = next_snapshot.sorted_registry_tombstoned_ids;
-                        EntityInvariantReport live_inv =
-                                validateEntityInvariants(*session.dm, live_opts);
-                        for (std::string & v: live_inv.violations) {
-                            step_ver.violations.push_back(
-                                    "Live DataManager invariant violation: " + std::move(v));
-                        }
-                        ++out.live_invariant_audits_run;
-                    }
+                        current_verb = "DataObjectMethod";
+                        std::string_view selected_key;
+                        MethodInvocationOutcome const outcome = executeRandomStepOnTargets(
+                                session, active_targets, per_family_active, step_rng, selected_key);
+                        current_verb = outcome.method_name;
+                        seed_trace.push_back(TraceRecord{
+                                .type_name = outcome.type_name,
+                                .method_name = outcome.method_name,
+                                .primary_key = outcome.scope.primary_key,
+                                .secondary_key = outcome.scope.secondary_key,
+                                .fallback_key = selected_key});
 
-                    ++out.total_operations_executed;
-                    ++out.contract_counts[static_cast<std::size_t>(outcome.effective_contract)];
-                    record_method_hit(outcome.type_name, outcome.method_name);
-
-                    if (!step_ver.ok()) {
-                        step_ver.operation_label = formatTraceRecord(seed_trace.back());
-                        std::vector<std::string> formatted_trace;
-                        formatted_trace.reserve(seed_trace.size());
-                        for (TraceRecord const & tr: seed_trace) {
-                            formatted_trace.push_back(formatTraceRecord(tr));
-                        }
-                        std::string const qualified_verb =
-                                std::string(outcome.type_name) + "::" +
-                                std::string(outcome.method_name);
-                        record_dedup_failure(
-                                seed,
-                                step,
-                                qualified_verb,
-                                "exec",
-                                step_ver.formatReport(),
-                                build_swarm_methods_for_failure(),
-                                std::move(formatted_trace));
-                        seed_failed = true;
-                        break;
-                    }
-
-                    std::swap(session.current_snapshot, next_snapshot);
-
-                    bool const run_clock_audit =
-                            config.enable_multi_clock_time_entities &&
-                            ((step + 1U == config.steps_per_seed) ||
-                             (config.multi_clock_audit_stride > 0U &&
-                              ((step + 1U) % config.multi_clock_audit_stride) == 0U));
-                    if (run_clock_audit) {
-                        current_verb = "MultiClockTimeEntity";
-                        ContractTargetScope const clk_scope =
-                                time_tracker.executeRandomClockMintStep(session, aux_rng);
                         captureIdentitySnapshotInto(*session.dm, next_snapshot);
+                        bool const run_live_audit =
+                                (step + 1U == config.steps_per_seed) ||
+                                (config.live_invariant_stride > 0U &&
+                                 ((step + 1U) % config.live_invariant_stride) == 0U);
+
                         verifyContractTransitionInto(
-                                IdentityContract::PureMint,
-                                clk_scope,
+                                outcome.effective_contract,
+                                outcome.scope,
                                 session.current_snapshot,
                                 next_snapshot,
                                 session.ledger,
                                 step_ver);
-                        std::swap(session.current_snapshot, next_snapshot);
 
-                        if (auto clk_err = time_tracker.verifyInvariants(session)) {
-                            step_ver.violations.push_back(std::move(*clk_err));
+                        bool const should_verify_cow =
+                                config.enable_cow_view_pool &&
+                                cow_pool.size() > 0U &&
+                                (outcome.effective_contract != IdentityContract::IdentityInvariant ||
+                                 (step + 1U == config.steps_per_seed));
+                        if (should_verify_cow) {
+                            ++out.cow_view_verifications_run;
+                            if (auto cow_err = cow_pool.verifyAllPinnedViews(step)) {
+                                step_ver.violations.push_back(std::move(*cow_err));
+                            }
                         }
-                        ++out.multi_clock_audits_run;
+
+                        if (run_live_audit) {
+                            EntityInvariantOptions live_opts{};
+                            live_opts.expected_deleted_ids = next_snapshot.sorted_registry_tombstoned_ids;
+                            EntityInvariantReport live_inv =
+                                    validateEntityInvariants(*session.dm, live_opts);
+                            for (std::string & v: live_inv.violations) {
+                                step_ver.violations.push_back(
+                                        "Live DataManager invariant violation: " + std::move(v));
+                            }
+                            ++out.live_invariant_audits_run;
+                        }
+
+                        ++out.total_operations_executed;
+                        ++out.contract_counts[static_cast<std::size_t>(outcome.effective_contract)];
+                        record_method_hit(outcome.type_name, outcome.method_name);
 
                         if (!step_ver.ok()) {
-                            step_ver.operation_label = clk_scope.operation_label;
+                            step_ver.operation_label = formatTraceRecord(seed_trace.back());
                             std::vector<std::string> formatted_trace;
-                            formatted_trace.reserve(seed_trace.size() + 1U);
+                            formatted_trace.reserve(seed_trace.size());
                             for (TraceRecord const & tr: seed_trace) {
                                 formatted_trace.push_back(formatTraceRecord(tr));
                             }
-                            formatted_trace.push_back(clk_scope.operation_label);
+                            std::string const qualified_verb =
+                                    std::string(outcome.type_name) + "::" +
+                                    std::string(outcome.method_name);
                             record_dedup_failure(
                                     seed,
                                     step,
-                                    "MultiClockTimeEntity",
-                                    "clock_audit",
+                                    qualified_verb,
+                                    "exec",
                                     step_ver.formatReport(),
                                     build_swarm_methods_for_failure(),
                                     std::move(formatted_trace));
                             seed_failed = true;
                             break;
                         }
+
+                        std::swap(session.current_snapshot, next_snapshot);
+
+                        bool const run_clock_audit =
+                                config.enable_multi_clock_time_entities &&
+                                ((step + 1U == config.steps_per_seed) ||
+                                 (config.multi_clock_audit_stride > 0U &&
+                                  ((step + 1U) % config.multi_clock_audit_stride) == 0U));
+                        if (run_clock_audit) {
+                            current_verb = "MultiClockTimeEntity";
+                            ContractTargetScope const clk_scope =
+                                    time_tracker.executeRandomClockMintStep(session, aux_rng);
+                            captureIdentitySnapshotInto(*session.dm, next_snapshot);
+                            verifyContractTransitionInto(
+                                    IdentityContract::PureMint,
+                                    clk_scope,
+                                    session.current_snapshot,
+                                    next_snapshot,
+                                    session.ledger,
+                                    step_ver);
+                            std::swap(session.current_snapshot, next_snapshot);
+
+                            if (auto clk_err = time_tracker.verifyInvariants(session)) {
+                                step_ver.violations.push_back(std::move(*clk_err));
+                            }
+                            ++out.multi_clock_audits_run;
+
+                            if (!step_ver.ok()) {
+                                step_ver.operation_label = clk_scope.operation_label;
+                                std::vector<std::string> formatted_trace;
+                                formatted_trace.reserve(seed_trace.size() + 1U);
+                                for (TraceRecord const & tr: seed_trace) {
+                                    formatted_trace.push_back(formatTraceRecord(tr));
+                                }
+                                formatted_trace.push_back(clk_scope.operation_label);
+                                record_dedup_failure(
+                                        seed,
+                                        step,
+                                        "MultiClockTimeEntity",
+                                        "clock_audit",
+                                        step_ver.formatReport(),
+                                        build_swarm_methods_for_failure(),
+                                        std::move(formatted_trace));
+                                seed_failed = true;
+                                break;
+                            }
+                        }
                     }
+                } catch (std::exception const & ex) {
+                    std::vector<std::string> formatted_trace;
+                    formatted_trace.reserve(seed_trace.size());
+                    for (TraceRecord const & tr: seed_trace) {
+                        formatted_trace.push_back(formatTraceRecord(tr));
+                    }
+                    record_dedup_failure(
+                            seed,
+                            current_step,
+                            current_verb,
+                            "exception",
+                            std::string{"[UncaughtException] "} + ex.what(),
+                            build_swarm_methods_for_failure(),
+                            std::move(formatted_trace));
+                    seed_failed = true;
                 }
-            } catch (std::exception const & ex) {
-                std::vector<std::string> formatted_trace;
-                formatted_trace.reserve(seed_trace.size());
-                for (TraceRecord const & tr: seed_trace) {
-                    formatted_trace.push_back(formatTraceRecord(tr));
+
+                if (seed_failed) {
+                    continue;
                 }
-                record_dedup_failure(
-                        seed,
-                        current_step,
-                        current_verb,
-                        "exception",
-                        std::string{"[UncaughtException] "} + ex.what(),
-                        build_swarm_methods_for_failure(),
-                        std::move(formatted_trace));
-                seed_failed = true;
-            }
 
-            if (seed_failed) {
-                continue;
+                ++out.seeds_completed;
             }
-
-            ++out.seeds_completed;
         }
     };
 
     if (num_workers == 1U) {
-        run_worker_slice(WorkerSliceAssignment{
-                .worker_idx = 0U,
-                .s_begin = 0U,
-                .s_end = config.num_seeds});
+        run_worker_slice(0U);
     } else {
         std::vector<std::thread> threads;
         threads.reserve(num_workers);
         for (std::size_t w = 0; w < num_workers; ++w) {
-            std::size_t const s_begin = (w * config.num_seeds) / num_workers;
-            std::size_t const s_end = ((w + 1U) * config.num_seeds) / num_workers;
-            threads.emplace_back(
-                    run_worker_slice,
-                    WorkerSliceAssignment{.worker_idx = w, .s_begin = s_begin, .s_end = s_end});
+            threads.emplace_back(run_worker_slice, w);
         }
         for (std::thread & th: threads) {
             th.join();

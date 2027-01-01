@@ -1093,62 +1093,59 @@ CommandFuzzReport runRegistryCommandFuzzer(
             .generator_catalog = generator_catalog,
             .failures = failure_collector};
 
-    struct WorkerSlice {
-        std::size_t worker_idx = 0;
-        std::size_t s_begin = 0;
-        std::size_t s_end = 0;
-    };
+    std::atomic<std::size_t> next_seed_idx{0U};
+    constexpr std::size_t kWorkStealBatchSize = 8U;
 
-    auto run_worker = [&](WorkerSlice const slice) {
-        FuzzWorkerResult & out = worker_results[slice.worker_idx];
+    auto run_worker = [&](std::size_t const worker_idx) {
+        FuzzWorkerResult & out = worker_results[worker_idx];
         TestStochastic::ScratchArtifactPool scratch_pool(
-                "worker_" + std::to_string(slice.worker_idx));
+                "worker_" + std::to_string(worker_idx));
         CommandContractGuard contract_guard(catalog, registry);
         IdentitySnapshot initial_snapshot;
         std::vector<CommandTraceRecord> seed_trace;
         seed_trace.reserve(config.steps_per_seed);
-        for (std::size_t s_idx = slice.s_begin; s_idx < slice.s_end; ++s_idx) {
-            if (stop_requested.load(std::memory_order_relaxed)) {
-                return;
+        while (!stop_requested.load(std::memory_order_relaxed)) {
+            std::size_t const batch_begin =
+                    next_seed_idx.fetch_add(kWorkStealBatchSize, std::memory_order_relaxed);
+            if (batch_begin >= config.num_seeds) {
+                break;
             }
-            std::uint64_t const seed = config.base_seed + static_cast<std::uint64_t>(s_idx);
-            try {
-                runFuzzSeed(
-                        seed,
-                        seed_ctx,
-                        scratch_pool,
-                        contract_guard,
-                        initial_snapshot,
-                        seed_trace,
-                        out);
-            } catch (std::exception const & ex) {
-                failure_collector.record(
-                        seed,
-                        seed_trace.size(),
-                        "RegistryCommandFuzzer",
-                        "exception",
-                        std::string{"[UncaughtException] "} + ex.what(),
-                        {},
-                        formatCommandTrace(seed_trace));
+            std::size_t const batch_end = std::min(config.num_seeds, batch_begin + kWorkStealBatchSize);
+            for (std::size_t s_idx = batch_begin; s_idx < batch_end; ++s_idx) {
+                if (stop_requested.load(std::memory_order_relaxed)) {
+                    return;
+                }
+                std::uint64_t const seed = config.base_seed + static_cast<std::uint64_t>(s_idx);
+                try {
+                    runFuzzSeed(
+                            seed,
+                            seed_ctx,
+                            scratch_pool,
+                            contract_guard,
+                            initial_snapshot,
+                            seed_trace,
+                            out);
+                } catch (std::exception const & ex) {
+                    failure_collector.record(
+                            seed,
+                            seed_trace.size(),
+                            "RegistryCommandFuzzer",
+                            "exception",
+                            std::string{"[UncaughtException] "} + ex.what(),
+                            {},
+                            formatCommandTrace(seed_trace));
+                }
             }
         }
     };
 
     if (num_workers <= 1U) {
-        run_worker(WorkerSlice{.worker_idx = 0U, .s_begin = 0U, .s_end = config.num_seeds});
+        run_worker(0U);
     } else {
         std::vector<std::thread> pool;
         pool.reserve(num_workers);
-        std::size_t const chunk = (config.num_seeds + num_workers - 1U) / num_workers;
         for (std::size_t w = 0U; w < num_workers; ++w) {
-            std::size_t const s_begin = w * chunk;
-            std::size_t const s_end = std::min(config.num_seeds, s_begin + chunk);
-            if (s_begin >= s_end) {
-                break;
-            }
-            pool.emplace_back(
-                    run_worker,
-                    WorkerSlice{.worker_idx = w, .s_begin = s_begin, .s_end = s_end});
+            pool.emplace_back(run_worker, w);
         }
         for (std::thread & t: pool) {
             t.join();

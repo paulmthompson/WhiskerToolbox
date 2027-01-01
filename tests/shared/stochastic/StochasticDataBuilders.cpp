@@ -7,6 +7,7 @@
 #include "stochastic/StochasticDataBuilders.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -163,24 +164,31 @@ constexpr std::int32_t kDefaultCanvasExtent = 32;
 }// namespace
 
 std::shared_ptr<TimeFrame> makeFuzzTimeFrame(std::uint8_t const clock_mode) {
-    std::vector<int> ticks;
-    ticks.reserve(static_cast<std::size_t>(kClockFrameCount));
-    int running = 0;
-    for (int i = 0; i < static_cast<int>(kClockFrameCount); ++i) {
-        ticks.push_back(running);
-        switch (clock_mode % 3U) {
-            case 0U:
-                running += 1;
-                break;
-            case 1U:
-                running += 10;
-                break;
-            default:
-                running += 1 + ((i * 7 + 3) % 9);
-                break;
+    static std::array<std::shared_ptr<TimeFrame>, 3> const kCachedClocks = []() {
+        std::array<std::shared_ptr<TimeFrame>, 3> clocks;
+        for (std::size_t mode = 0U; mode < clocks.size(); ++mode) {
+            std::vector<int> ticks;
+            ticks.reserve(static_cast<std::size_t>(kClockFrameCount));
+            int running = 0;
+            for (int i = 0; i < static_cast<int>(kClockFrameCount); ++i) {
+                ticks.push_back(running);
+                switch (mode) {
+                    case 0U:
+                        running += 1;
+                        break;
+                    case 1U:
+                        running += 10;
+                        break;
+                    default:
+                        running += 1 + ((i * 7 + 3) % 9);
+                        break;
+                }
+            }
+            clocks[mode] = std::make_shared<TimeFrame>(std::move(ticks));
         }
-    }
-    return std::make_shared<TimeFrame>(std::move(ticks));
+        return clocks;
+    }();
+    return kCachedClocks[clock_mode % 3U];
 }
 
 DataTypeVariant buildFuzzContainer(FuzzContainerSpec const & spec) {

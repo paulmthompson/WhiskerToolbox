@@ -28,6 +28,10 @@
 class DataManager;
 class TensorData;
 
+namespace Neuralyzer::TensorDesign {
+class CompiledTensorDesignPlan;
+}
+
 namespace Neuralyzer::TestStochastic {
 
 /**
@@ -89,12 +93,19 @@ collectTensorDesignJsonSeeds();
  * @brief Verify output shape, derived `RowDescriptor` contract, and 3-way bit-exact parity
  *        (`buildLazy` vs. `materialize(dm)` vs. `CompiledTensorDesignShadowOp::evaluate(overlay)`).
  *
+ * When @p precompiled_plan is supplied, reuses it instead of re-compiling @p spec.
+ * When @p keep_registered_key is non-null and non-empty, leaves the registered materialized
+ * tensor in @p dm under `*keep_registered_key` so callers can immediately run downstream
+ * lineage checks without re-compiling or re-materializing.
+ *
  * @return `std::nullopt` when all invariants hold, or a diagnostic description of the first violation.
  */
 [[nodiscard]] std::optional<std::string> verifyDesignedTensorInvariants(
         DataManager & dm,
         TensorDesign::DesignSpec const & spec,
-        TensorData & lazy_tensor);
+        TensorData & lazy_tensor,
+        TensorDesign::CompiledTensorDesignPlan const * precompiled_plan = nullptr,
+        std::string const * keep_registered_key = nullptr);
 
 }// namespace Neuralyzer::TestStochastic
 

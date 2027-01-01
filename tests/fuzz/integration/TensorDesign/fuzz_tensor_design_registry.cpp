@@ -43,7 +43,6 @@ using Neuralyzer::TensorDesign::ColumnSpec;
 using Neuralyzer::TensorDesign::CompiledTensorDesignPlan;
 using Neuralyzer::TensorDesign::DesignSpec;
 using Neuralyzer::TensorDesign::parseAndExpandDesignSpecJson;
-using Neuralyzer::TensorDesign::populateDataManager;
 using Neuralyzer::TensorDesign::RowSourceKind;
 using Neuralyzer::TensorDesign::serializeDesignSpecJson;
 using Neuralyzer::Transforms::V2::ElementRegistry;
@@ -185,20 +184,20 @@ void FuzzTypedTensorDesignExecution(
         return;
     }
 
-    auto const inv_err = verifyDesignedTensorInvariants(dm, spec, *lazy);
+    std::string const lineage_key = "__fuzz_td_lineage__";
+    auto const inv_err =
+            verifyDesignedTensorInvariants(dm, spec, *lazy, &*plan, &lineage_key);
     EXPECT_FALSE(inv_err.has_value())
             << inv_err.value_or("") << "\nSpec JSON: " << serializeDesignSpecJson(spec);
     if (inv_err.has_value()) {
         return;
     }
 
-    DesignSpec lineage_spec = spec;
-    lineage_spec.tensor_key = "__fuzz_td_lineage__";
-    if (!populateDataManager(dm, lineage_spec, /*materialize=*/true)) {
+    EntityId const tensor_id = dm.resolveDataKey(lineage_key);
+    if (!tensor_id.isValid()) {
+        // Eager materialization returned NullContainerOutput (empty-slice fallback); no OpNode registered.
         return;
     }
-    EntityId const tensor_id = dm.resolveDataKey(lineage_spec.tensor_key);
-    ASSERT_TRUE(tensor_id.isValid());
 
     std::mt19937_64 lineage_rng(ws_spec.rng_seed ^ 0x9E3779B97F4A7C15ULL);
     auto const report = verifyTensorDesignMetamorphicLineage(
@@ -240,7 +239,7 @@ void FuzzArbitraryTensorDesignJson(
         return;
     }
 
-    auto const inv_err = verifyDesignedTensorInvariants(dm, *spec_opt, *lazy);
+    auto const inv_err = verifyDesignedTensorInvariants(dm, *spec_opt, *lazy, &*plan);
     EXPECT_FALSE(inv_err.has_value()) << inv_err.value_or("");
 }
 FUZZ_TEST(TensorDesignRegistryFuzz, FuzzArbitraryTensorDesignJson)

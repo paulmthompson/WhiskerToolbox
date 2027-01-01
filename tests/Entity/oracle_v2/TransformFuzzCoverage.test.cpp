@@ -777,38 +777,35 @@ TEST_CASE("ShadowOracle TransformsV2 - Bounded 1-to-4 step randomized pipeline c
         ++stats.seeds_completed;
     };
 
-    struct WorkerSlice {
-        std::size_t worker_idx = 0;
-        std::size_t s_begin = 0;
-        std::size_t s_end = 0;
-    };
+    std::atomic<std::size_t> next_seed_idx{0U};
+    constexpr std::size_t kWorkStealBatchSize = 16U;
 
-    auto run_worker = [&](WorkerSlice const slice) {
-        WorkerStats & stats = worker_stats[slice.worker_idx];
+    auto run_worker = [&](std::size_t const worker_idx) {
+        WorkerStats & stats = worker_stats[worker_idx];
         PipelineVerifyScratch scratch;
-        for (std::size_t s_idx = slice.s_begin; s_idx < slice.s_end; ++s_idx) {
-            if (stop_requested.load(std::memory_order_relaxed)) {
-                return;
+        while (!stop_requested.load(std::memory_order_relaxed)) {
+            std::size_t const batch_begin =
+                    next_seed_idx.fetch_add(kWorkStealBatchSize, std::memory_order_relaxed);
+            if (batch_begin >= num_seeds) {
+                break;
             }
-            run_seed(start_seed + static_cast<std::uint64_t>(s_idx), scratch, stats);
+            std::size_t const batch_end = std::min(num_seeds, batch_begin + kWorkStealBatchSize);
+            for (std::size_t s_idx = batch_begin; s_idx < batch_end; ++s_idx) {
+                if (stop_requested.load(std::memory_order_relaxed)) {
+                    return;
+                }
+                run_seed(start_seed + static_cast<std::uint64_t>(s_idx), scratch, stats);
+            }
         }
     };
 
     if (num_workers <= 1U) {
-        run_worker(WorkerSlice{.worker_idx = 0U, .s_begin = 0U, .s_end = num_seeds});
+        run_worker(0U);
     } else {
         std::vector<std::thread> pool;
         pool.reserve(num_workers);
-        std::size_t const chunk = (num_seeds + num_workers - 1U) / num_workers;
         for (std::size_t w = 0U; w < num_workers; ++w) {
-            std::size_t const s_begin = w * chunk;
-            std::size_t const s_end = std::min(num_seeds, s_begin + chunk);
-            if (s_begin >= s_end) {
-                break;
-            }
-            pool.emplace_back(
-                    run_worker,
-                    WorkerSlice{.worker_idx = w, .s_begin = s_begin, .s_end = s_end});
+            pool.emplace_back(run_worker, w);
         }
         for (std::thread & t: pool) {
             t.join();

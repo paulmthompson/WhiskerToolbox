@@ -1270,17 +1270,20 @@ using Lineage::OpNode;
     }
     if (feeds_analog_external_slot ||
         std::holds_alternative<std::shared_ptr<AnalogTimeSeries>>(payload)) {
+        std::vector<std::int64_t> sorted_starts;
+        sorted_starts.reserve(elem_windows.size());
+        for (ClockTicksWindow const & ew: elem_windows) {
+            sorted_starts.push_back(ew.start.getValue());
+        }
+        std::ranges::sort(sorted_starts);
+        auto const [dup_b, dup_e] = std::ranges::unique(sorted_starts);
+        sorted_starts.erase(dup_b, dup_e);
+
         for (std::size_t i = 0U; i < hold.size(); ++i) {
-            std::int64_t const cur_start = elem_windows[i].start.getValue();
-            std::optional<std::int64_t> min_next_start;
-            for (ClockTicksWindow const & ew: elem_windows) {
-                std::int64_t const cand = ew.start.getValue();
-                if (cand > cur_start && (!min_next_start.has_value() || cand < *min_next_start)) {
-                    min_next_start = cand;
-                }
-            }
-            if (min_next_start.has_value() && *min_next_start - 1 > hold[i].end.getValue()) {
-                hold[i].end = ClockTicks{*min_next_start - 1};
+            auto const it = std::ranges::upper_bound(
+                    sorted_starts, elem_windows[i].start.getValue());
+            if (it != sorted_starts.end() && (*it - 1) > hold[i].end.getValue()) {
+                hold[i].end = ClockTicks{*it - 1};
             }
         }
     }
@@ -1293,7 +1296,6 @@ struct TensorDagRootInfo {
     std::shared_ptr<TimeFrame> clock{};
     std::vector<ClockTicksWindow> elem_windows{};
     std::vector<ClockTicksWindow> external_hold_windows{};
-    std::vector<ClockTicksWindow> analog_external_hold_windows{};
     bool feeds_slot0 = false;
     bool feeds_external_slot = false;
     bool feeds_analog_external_slot = false;
@@ -1305,6 +1307,11 @@ struct IntermediateOpReplayEntry {
     VersionedEntityId target_vid{};
     OpNode op{};
     std::unordered_set<EntityId> upstream_root_ids{};
+    std::optional<TensorDesign::CompiledTensorDesignShadowOp> compiled_td_op{};
+    std::optional<Transforms::V2::TransformPipeline> compiled_pipeline{};
+    std::optional<VersionedEntityId> pipeline_input_vid{};
+    std::shared_ptr<TimeFrame> target_clock{};
+    std::optional<DataTypeVariant> base_payload{};
 };
 
 void setPayloadTimeFrameIfUnset(
@@ -1330,17 +1337,70 @@ void setPayloadTimeFrameIfUnset(
             payload);
 }
 
-[[nodiscard]] bool replayIntermediateOpIntoOverlay(
+[[nodiscard]] std::optional<IntermediateOpReplayEntry> compileIntermediateOpReplayEntry(
         DataManager const & dm,
+        EntityRegistry const & reg,
+        VersionedEntityId const target_vid,
+        OpNode op) {
+    if (op.steps.empty()) {
+        return std::nullopt;
+    }
+    IntermediateOpReplayEntry entry;
+    entry.target_vid = target_vid;
+    entry.op = std::move(op);
+
+    if (entry.op.steps.front().operation_name == "TensorDesign") {
+        auto sub_td = TensorDesign::CompiledTensorDesignShadowOp::compile(entry.op, dm);
+        if (!sub_td.has_value()) {
+            return std::nullopt;
+        }
+        entry.compiled_td_op = std::move(*sub_td);
+        return entry;
+    }
+
+    for (OpInputEdge const & in_edge: entry.op.inputs) {
+        if (in_edge.kind == OpInputKind::DataContainer && in_edge.input_slot_idx == 0U &&
+            in_edge.source.id.isValid()) {
+            entry.pipeline_input_vid = in_edge.source;
+            break;
+        }
+    }
+    if (!entry.pipeline_input_vid.has_value()) {
+        return std::nullopt;
+    }
+
+    Transforms::V2::Examples::PipelineDescriptor desc;
+    desc.steps.reserve(entry.op.steps.size());
+    for (std::size_t i = 0U; i < entry.op.steps.size(); ++i) {
+        auto step_desc = Transforms::V2::makePipelineStepDescriptor(
+                entry.op.steps[i].operation_name,
+                entry.op.steps[i].params_json,
+                "s_" + std::to_string(i));
+        if (!step_desc.has_value()) {
+            return std::nullopt;
+        }
+        desc.steps.push_back(std::move(*step_desc));
+    }
+    auto loaded = Transforms::V2::Examples::loadPipelineFromDescriptor(desc);
+    if (!loaded) {
+        return std::nullopt;
+    }
+    entry.compiled_pipeline = std::move(loaded.value());
+
+    if (auto const meta = reg.containerMeta(entry.target_vid.id);
+        meta.has_value() && meta->clock_entity_id.isValid()) {
+        entry.target_clock = dm.getClock(meta->clock_entity_id);
+    }
+    entry.base_payload = dm.getPayload(entry.target_vid);
+    return entry;
+}
+
+[[nodiscard]] bool replayIntermediateOpIntoOverlay(
         EntityRegistry const & reg,
         IntermediateOpReplayEntry const & entry,
         OverlayPayloadProvider & overlay) {
-    if (!entry.op.steps.empty() && entry.op.steps.front().operation_name == "TensorDesign") {
-        auto sub_td = TensorDesign::CompiledTensorDesignShadowOp::compile(entry.op, dm);
-        if (!sub_td.has_value()) {
-            return false;
-        }
-        auto sub_res = sub_td->evaluate(overlay);
+    if (entry.compiled_td_op.has_value()) {
+        auto sub_res = entry.compiled_td_op->evaluate(overlay);
         if (!sub_res.has_value() || !*sub_res) {
             return false;
         }
@@ -1348,91 +1408,72 @@ void setPayloadTimeFrameIfUnset(
         return true;
     }
 
-    std::optional<VersionedEntityId> in_vid;
-    for (OpInputEdge const & in_edge: entry.op.inputs) {
-        if (in_edge.kind == OpInputKind::DataContainer && in_edge.input_slot_idx == 0U &&
-            in_edge.source.id.isValid()) {
-            in_vid = in_edge.source;
-            break;
-        }
-    }
-    if (!in_vid.has_value()) {
+    if (!entry.compiled_pipeline.has_value() || !entry.pipeline_input_vid.has_value()) {
         return false;
     }
-    auto const in_payload = overlay.getPayload(*in_vid);
+    auto const in_payload = overlay.getPayload(*entry.pipeline_input_vid);
     if (!in_payload.has_value()) {
-        return false;
-    }
-
-    Transforms::V2::Examples::PipelineDescriptor desc;
-    for (std::size_t i = 0U; i < entry.op.steps.size(); ++i) {
-        auto step_desc = Transforms::V2::makePipelineStepDescriptor(
-                entry.op.steps[i].operation_name,
-                entry.op.steps[i].params_json,
-                "s_" + std::to_string(i));
-        if (!step_desc.has_value()) {
-            return false;
-        }
-        desc.steps.push_back(std::move(*step_desc));
-    }
-    auto loaded = Transforms::V2::Examples::loadPipelineFromDescriptor(desc);
-    if (!loaded) {
         return false;
     }
 
     Transforms::V2::ComputeContext ctx;
     ctx.payload_provider = &overlay;
     ctx.entity_registry = &reg;
-    auto out_res = Transforms::V2::executePipeline(*in_payload, loaded.value(), ctx);
+    auto out_res = Transforms::V2::executePipeline(*in_payload, *entry.compiled_pipeline, ctx);
     if (!out_res.has_value()) {
         return false;
     }
 
-    if (auto const meta = reg.containerMeta(entry.target_vid.id);
-        meta.has_value() && meta->clock_entity_id.isValid()) {
-        setPayloadTimeFrameIfUnset(*out_res, dm.getClock(meta->clock_entity_id));
+    if (entry.target_clock) {
+        setPayloadTimeFrameIfUnset(*out_res, entry.target_clock);
     }
-    if (auto const base_mid = dm.getPayload(entry.target_vid); base_mid.has_value()) {
-        carryReplayedDiscreteEntityIds(*base_mid, *out_res);
+    if (entry.base_payload.has_value()) {
+        carryReplayedDiscreteEntityIds(*entry.base_payload, *out_res);
     }
     overlay.putPayload(entry.target_vid, std::move(*out_res));
     return true;
 }
 
-[[nodiscard]] bool canReplayIntermediateOpBaseline(
+[[nodiscard]] std::optional<IntermediateOpReplayEntry> tryCompileAndVerifyIntermediateOpBaseline(
         DataManager const & dm,
         EntityRegistry const & reg,
         VersionedEntityId const curr_vid,
         OpNode const & prod,
         std::span<VersionedEntityId const> const data_parents) {
     if (data_parents.empty() || prod.steps.empty()) {
-        return false;
+        return std::nullopt;
     }
     auto const live_curr = dm.getPayload(curr_vid);
     if (!live_curr.has_value()) {
-        return false;
+        return std::nullopt;
     }
     if (prod.steps.front().operation_name != "TensorDesign") {
         auto const curr_meta = reg.containerMeta(curr_vid.id);
         auto const parent_meta = reg.containerMeta(data_parents.front().id);
         if (!curr_meta.has_value() || !parent_meta.has_value() ||
             curr_meta->clock_entity_id != parent_meta->clock_entity_id) {
-            return false;
+            return std::nullopt;
         }
     }
     for (VersionedEntityId const p_vid: data_parents) {
         if (!dm.getPayload(p_vid).has_value()) {
-            return false;
+            return std::nullopt;
         }
     }
+    auto compiled = compileIntermediateOpReplayEntry(dm, reg, curr_vid, prod);
+    if (!compiled.has_value()) {
+        return std::nullopt;
+    }
     OverlayPayloadProvider baseline_overlay(&dm);
-    IntermediateOpReplayEntry const probe{.target_vid = curr_vid, .op = prod};
-    if (!replayIntermediateOpIntoOverlay(dm, reg, probe, baseline_overlay)) {
-        return false;
+    if (!replayIntermediateOpIntoOverlay(reg, *compiled, baseline_overlay)) {
+        return std::nullopt;
     }
     auto const replayed = baseline_overlay.getPayload(curr_vid);
-    return replayed.has_value() &&
-           hashContainerBitExact(*replayed) == hashContainerBitExact(*live_curr);
+    if (!replayed.has_value() ||
+        hashContainerBitExact(*replayed) != hashContainerBitExact(*live_curr)) {
+        return std::nullopt;
+    }
+    return compiled;
 }
 
 [[nodiscard]] std::vector<VersionedEntityId> extractContainerCohortSlot0Members(
@@ -1648,7 +1689,8 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
     // Iteratively walk upstream DataContainer DAG (filtering out TimeFrameClock and ConditionFactor edges)
     std::unordered_map<EntityId, TensorDagRootInfo> roots_by_id;
     std::vector<IntermediateOpReplayEntry> intermediate_ops;
-    std::unordered_set<EntityId> visited_intermediate;
+    std::unordered_map<EntityId, std::size_t> intermediate_idx_by_id;
+    std::unordered_map<EntityId, std::optional<IntermediateOpReplayEntry>> baseline_cache;
     std::unordered_map<EntityId, std::unordered_set<EntityId>> leaf_roots_by_node;
 
     struct ParentEdgeRef {
@@ -1706,12 +1748,17 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
                     }
                 }
                 leaf_roots_by_node[frame.curr_vid.id].insert(leaf_roots.begin(), leaf_roots.end());
-                if (frame.prod.has_value() &&
-                    visited_intermediate.insert(frame.curr_vid.id).second) {
-                    intermediate_ops.push_back(IntermediateOpReplayEntry{
-                            .target_vid = frame.curr_vid,
-                            .op = std::move(*frame.prod),
-                            .upstream_root_ids = std::move(leaf_roots)});
+                if (auto const idx_it = intermediate_idx_by_id.find(frame.curr_vid.id);
+                    idx_it != intermediate_idx_by_id.end()) {
+                    intermediate_ops[idx_it->second].upstream_root_ids.insert(
+                            leaf_roots.begin(), leaf_roots.end());
+                } else if (auto const cache_it = baseline_cache.find(frame.curr_vid.id);
+                           cache_it != baseline_cache.end() && cache_it->second.has_value()) {
+                    IntermediateOpReplayEntry entry = std::move(*cache_it->second);
+                    cache_it->second.reset();
+                    entry.upstream_root_ids = std::move(leaf_roots);
+                    intermediate_idx_by_id.emplace(frame.curr_vid.id, intermediate_ops.size());
+                    intermediate_ops.push_back(std::move(entry));
                 }
                 continue;
             }
@@ -1738,8 +1785,16 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
                         parent_vids.push_back(ie.source);
                     }
                 }
-                if (!canReplayIntermediateOpBaseline(
-                            dm, *reg, frame.curr_vid, *frame.prod, parent_vids)) {
+                bool replayable = intermediate_idx_by_id.contains(frame.curr_vid.id);
+                if (!replayable) {
+                    auto [cache_it, inserted] = baseline_cache.try_emplace(frame.curr_vid.id);
+                    if (inserted) {
+                        cache_it->second = tryCompileAndVerifyIntermediateOpBaseline(
+                                dm, *reg, frame.curr_vid, *frame.prod, parent_vids);
+                    }
+                    replayable = cache_it->second.has_value();
+                }
+                if (!replayable) {
                     frame.data_parents.clear();
                     step_has_temporal = frame.temporal_on_path;
                 }
@@ -1760,10 +1815,6 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
                     }
                     it->second.elem_windows =
                             extractElementClockTicksWindows(*payload_opt, it->second.clock.get());
-                    it->second.external_hold_windows = buildExternalHoldWindows(
-                            *payload_opt, it->second.elem_windows, it->second.clock.get(), false);
-                    it->second.analog_external_hold_windows = buildExternalHoldWindows(
-                            *payload_opt, it->second.elem_windows, it->second.clock.get(), true);
                 }
                 it->second.feeds_slot0 = it->second.feeds_slot0 || frame.via_slot0;
                 it->second.feeds_external_slot = it->second.feeds_external_slot || frame.via_ext;
@@ -1869,6 +1920,17 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
 
     if (roots_by_id.empty()) {
         return report;
+    }
+
+    // Lazily build hold windows only for roots that actually feed an external column slot.
+    for (auto & [_, root]: roots_by_id) {
+        if (root.feeds_external_slot) {
+            root.external_hold_windows = buildExternalHoldWindows(
+                    root.payload,
+                    root.elem_windows,
+                    root.clock.get(),
+                    root.feeds_analog_external_slot);
+        }
     }
 
     std::shared_ptr<TimeFrame> const dst_clock = [&]() -> std::shared_ptr<TimeFrame> {
@@ -2014,9 +2076,7 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
 
             if (root.feeds_external_slot) {
                 if (!q_wins.empty()) {
-                    auto const & hold_wins = root.feeds_analog_external_slot
-                                                     ? root.analog_external_hold_windows
-                                                     : root.external_hold_windows;
+                    auto const & hold_wins = root.external_hold_windows;
                     for (std::size_t s = 0U; s < n_src; ++s) {
                         if (overlaps_any_inf(hold_wins[s])) {
                             claimed.insert(s);
@@ -2055,7 +2115,7 @@ MetamorphicVerificationReport verifyTensorDesignMetamorphicLineage(
             bool replay_ok = true;
             for (IntermediateOpReplayEntry const & mid: intermediate_ops) {
                 if (mid.upstream_root_ids.contains(root.vid.id)) {
-                    if (!replayIntermediateOpIntoOverlay(dm, *reg, mid, overlay)) {
+                    if (!replayIntermediateOpIntoOverlay(*reg, mid, overlay)) {
                         replay_ok = false;
                         break;
                     }

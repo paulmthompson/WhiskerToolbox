@@ -776,6 +776,52 @@ std::string synthesizePropagateUncertaintyCommandJson(
     auto const all_live = collectNonMediaLiveContainers(dm);
     EntityRegistry const * reg = dm.getEntityRegistry();
 
+    auto emit_negative_fault = [&](std::string const & target_key_hint) -> std::string {
+        commands::PropagateUncertaintyParams bad;
+        bad.target_key = target_key_hint.empty()
+                                 ? (all_live.empty() ? std::string{"__missing_unc_target__"}
+                                                     : all_live.front().key)
+                                 : target_key_hint;
+        bad.output_key = "unc_bad_" + std::to_string(++next_symbol_serial);
+        bad.num_draws = 4U;
+        bad.root_uncertainties = {
+                commands::RootUncertaintyInput{.data_key = bad.target_key, .isotropic_sd = 0.05}};
+
+        switch (randomIndex(rng, 6U)) {
+            case 0U:
+                bad.target_key = "__missing_unc_target__";
+                break;
+            case 1U:
+                bad.output_key.clear();
+                bad.output_draws_key = std::nullopt;
+                break;
+            case 2U:
+                bad.output_draws_key = bad.output_key;
+                break;
+            case 3U:
+                bad.confidence_level = 1.25;
+                break;
+            case 4U:
+                bad.feature_col = 9999U;
+                break;
+            default:
+                bad.root_uncertainties.clear();
+                break;
+        }
+        return rfl::json::write(bad);
+    };
+
+    if (inject_fault) {
+        std::string hint;
+        for (LiveContainerEntry const & entry: all_live) {
+            if (entry.data_type == DM_DataType::Tensor || entry.data_type == DM_DataType::Analog) {
+                hint = entry.key;
+                break;
+            }
+        }
+        return emit_negative_fault(hint);
+    }
+
     auto is_perturbable_live_root = [&](EntityId const cid) -> bool {
         if (!cid.isValid() || !dm.hasData(cid)) {
             return false;
@@ -808,9 +854,22 @@ std::string synthesizePropagateUncertaintyCommandJson(
         bool has_temporal_or_global_coupling = false;
     };
 
-    std::vector<UncertaintyCandidate> candidates;
+    std::optional<UncertaintyCandidate> chosen_candidate;
     if (reg != nullptr) {
-        for (LiveContainerEntry const & entry: all_live) {
+        // Shuffle eligible Analog/Tensor entries and stop on the first replayable DAG candidate
+        // instead of compiling & evaluating every container in the workspace.
+        std::vector<std::size_t> order;
+        order.reserve(all_live.size());
+        for (std::size_t idx = 0U; idx < all_live.size(); ++idx) {
+            if (all_live[idx].data_type == DM_DataType::Analog ||
+                all_live[idx].data_type == DM_DataType::Tensor) {
+                order.push_back(idx);
+            }
+        }
+        std::ranges::shuffle(order, rng);
+
+        for (std::size_t const idx: order) {
+            LiveContainerEntry const & entry = all_live[idx];
             std::size_t target_cols = 0U;
             if (entry.data_type == DM_DataType::Analog) {
                 auto const a = dm.getData<AnalogTimeSeries>(entry.container_id);
@@ -818,15 +877,13 @@ std::string synthesizePropagateUncertaintyCommandJson(
                     continue;
                 }
                 target_cols = 1U;
-            } else if (entry.data_type == DM_DataType::Tensor) {
+            } else {
                 auto const t = dm.getData<TensorData>(entry.container_id);
                 if (t == nullptr || t->ndim() != 2U || t->numRows() == 0U ||
                     t->numColumns() == 0U) {
                     continue;
                 }
                 target_cols = t->numColumns();
-            } else {
-                continue;
             }
 
             auto const prod = reg->findProducerOp(
@@ -912,47 +969,17 @@ std::string synthesizePropagateUncertaintyCommandJson(
                 }
             }
             if (!cand.root_keys.empty()) {
-                candidates.push_back(std::move(cand));
+                chosen_candidate = std::move(cand);
+                break;
             }
         }
     }
 
-    if (inject_fault || candidates.empty()) {
-        commands::PropagateUncertaintyParams bad;
-        bad.target_key = candidates.empty()
-                                 ? (all_live.empty() ? std::string{"__missing_unc_target__"}
-                                                     : all_live.front().key)
-                                 : candidates.front().target_key;
-        bad.output_key = "unc_bad_" + std::to_string(++next_symbol_serial);
-        bad.num_draws = 4U;
-        bad.root_uncertainties = {
-                commands::RootUncertaintyInput{.data_key = bad.target_key, .isotropic_sd = 0.05}};
-
-        switch (randomIndex(rng, 6U)) {
-            case 0U:
-                bad.target_key = "__missing_unc_target__";
-                break;
-            case 1U:
-                bad.output_key.clear();
-                bad.output_draws_key = std::nullopt;
-                break;
-            case 2U:
-                bad.output_draws_key = bad.output_key;
-                break;
-            case 3U:
-                bad.confidence_level = 1.25;
-                break;
-            case 4U:
-                bad.feature_col = 9999U;
-                break;
-            default:
-                bad.root_uncertainties.clear();
-                break;
-        }
-        return rfl::json::write(bad);
+    if (!chosen_candidate.has_value()) {
+        return emit_negative_fault({});
     }
 
-    UncertaintyCandidate const & cand = candidates[randomIndex(rng, candidates.size())];
+    UncertaintyCandidate const & cand = *chosen_candidate;
     commands::PropagateUncertaintyParams params;
     params.target_key = cand.target_key;
     params.strategy = (!cand.has_temporal_or_global_coupling && ((rng() % 3ULL) == 0ULL))

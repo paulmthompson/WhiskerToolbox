@@ -23,8 +23,8 @@ namespace {
 using namespace Neuralyzer::TestStochastic;
 using Neuralyzer::Transforms::V2::executePipelineWithProvenance;
 using Neuralyzer::Transforms::V2::PipelineExecutionProvenance;
+using Neuralyzer::Transforms::V2::Examples::loadPipelineFromDescriptor;
 using Neuralyzer::Transforms::V2::Examples::loadPipelineFromJson;
-using Neuralyzer::Transforms::V2::Examples::savePipelineToJson;
 
 auto samplePayloadDomain() {
     return fuzztest::StructOf<FuzzSamplePayload>(
@@ -66,7 +66,7 @@ void FuzzTypedPipelineExecution(
         return;
     }
 
-    auto loaded = loadPipelineFromJson(savePipelineToJson(*descriptor));
+    auto loaded = loadPipelineFromDescriptor(*descriptor);
     if (!loaded) {
         return;
     }
@@ -95,7 +95,7 @@ void FuzzPreReductionBindingsExecution(
         return;
     }
 
-    auto loaded = loadPipelineFromJson(savePipelineToJson(*descriptor));
+    auto loaded = loadPipelineFromDescriptor(*descriptor);
     if (!loaded) {
         return;
     }
@@ -152,7 +152,7 @@ void FuzzContainerToScalarReductionExecution(
         return;
     }
 
-    auto loaded = loadPipelineFromJson(savePipelineToJson(*descriptor));
+    auto loaded = loadPipelineFromDescriptor(*descriptor);
     if (!loaded) {
         return;
     }
